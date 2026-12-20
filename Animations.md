@@ -3869,3 +3869,27 @@ banks into every turn (`BANK`, eased, drawn on the rig only: its goods ride it l
 along where their camera looks (`StallCore.ChestHang(root, way)`; the server reads the way from CameraSync and relays
 the buyer's to everybody, `Stall.ChestFacing`), the way eased round them at `TURN`, so it swings round the body and
 never cuts through it. Checked by reasoning and the linters only: the playtest drew no 3D and took no console keys.
+
+## 67. The results stage's walk, idle and cheer: the commander's stride carried home (2026-12-20)
+
+The squad's walk from their pods to their squares in the recovery bay (`LobbyEnteringController/Arrival`), and the stage's
+idle and the MVP's cheer, all our own in place of Roblox's R6 clips (the user: "I don't like the roblox default").
+`Assets/animations/StageWalk` (README.md) bakes them as KeyframeSequences from lune.
+
+- **The walk is the commander's stride** (section 64: the reference legs of section 56, hips at the height the weighted
+  legs stand them at, chest, arms and head each on a beat of its own) with a carriage of its own. Three styles were
+  filmed (Stroll, Swagger, Stride); **the user picked Stroll**: easy and loose, arms swinging free, chin level.
+- **Shorter strides than the commander's** (Reach 0.8): at the reference's own the legs part 74 degrees and the hips
+  sink into what reads from three quarters as a crouch.
+- **A sole never goes under the floor**: a leg whose sole would be takes it in its knee (slid up into its hip), as
+  `pod_clips.ground` does. The generator prints the lowest sole (0.000).
+- **One cycle in place**, a Footstep marker as each foot lands (Left at 0, Right at half): the root carries the body
+  and the clip is played at the body's speed over its own (`avatarClips.WALK_SPEED`), over the idle at a weight that
+  shrinks the stride as the body slows (`Arrival`'s reach). The pod's GetOut hands to it mid-stride, on its foot.
+- **A body that wears a movement walks in it** (a glide, the Stampede, a broom, a toad) over the idle alone, its hover
+  lifted as the dressing room's copy is (`classAvatar.HoverOf`). Test with `results 4 mix` (Commands.md).
+- **The idle and the cheer**: three takes of each (`stage_clips.luau`); **the user picked At Ease and Fist Pump**, for the classes screen's turntable too (`avatarClips`: no Roblox clip is left in the lobby). An idle is a mood
+  loop and stays subtle (the reference idle's size: a breath twice a loop, a slow look, the weight on one leg, every
+  part on its own phase, whole cycles so it joins itself). A cheer runs its curves through their keys, each part late
+  on the one before, from a dip of anticipation to its blow and back to the stand.
+

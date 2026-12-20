@@ -342,9 +342,13 @@ local function runButton(state: Types.TAdminState, actions: Types.TAdminActions,
 				end,
 				create("UICorner")({ CornerRadius = UDim.new(0, 6) }),
 			}),
-			DetailParts.SlabWords(nil, word, nil, nil, function()
-				return if blocked() then 0.25 else 0
-			end),
+			DetailParts.SlabWords({
+				Word = word,
+				Kind = kind,
+				Transparency = function(): number
+					return if blocked() then 0.25 else 0
+				end,
+			}),
 		}),
 	}) :: TextButton
 end

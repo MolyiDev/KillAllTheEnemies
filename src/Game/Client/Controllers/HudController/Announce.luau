@@ -13,6 +13,7 @@ local EnemiesCore = require(ReplicatedStorage.Shared.Core.EnemiesCore)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local BossBar = require(script.Parent.BossBar)
 local EventPanel = require(script.Parent.EventPanel)
 local Types = require(script.Parent.Types)
@@ -112,7 +113,7 @@ local Morph = table.freeze({
 
 -- What counted kinds count up over (seconds) and the word under the count; a kind leaves them out for the nuke's.
 local COUNT_SECONDS = EnemiesCore.NUKE_SECONDS
-local COUNT_LABEL = "KILLED"
+local COUNT_LABEL = Translate.Mark("KILLED")
 -- A treasure's loot counts up over the fountain's landings (CoinsController's Treasure).
 local LOOT_SECONDS = 1.6
 local GEM_ACCENT = Theme.Color.Gem
@@ -133,75 +134,91 @@ type TKind = {
 	-- A second count beside the first (an event that pays Gold and Gems both): the word under it. Either count at 0
 	-- is left out while the other is not.
 	SecondLabel: string?,
+	-- The name is a player's (who used the item, who came in): drawn as it is, never translated.
+	IsName: boolean?,
+	-- The sentence the name stands in (a body's: "{name} DOWN"), translated whole.
+	Named: string?,
 }
 
 local KINDS: { [string]: TKind } = table.freeze({
-	Nuke = table.freeze({ Icon = EIcons.Bomb, Accent = Palette.Gold, Words = "NUKED ALL ENEMIES", IsCounted = true }),
+	Nuke = table.freeze({
+		Icon = EIcons.Bomb,
+		Accent = Palette.Gold,
+		Words = Translate.Mark("NUKED ALL ENEMIES"),
+		IsCounted = true,
+		IsName = true,
+	}),
 	-- The run's mission (MissionsController): what it is for as it starts, and the way home once it is done.
 	MissionOn = table.freeze({
 		Icon = EIcons.MeteorCrystal,
 		Accent = Color3.fromRGB(226, 110, 255),
-		Words = "BREAK THE CRYSTALS",
+		Words = Translate.Mark("BREAK THE CRYSTALS"),
 		IsCounted = false,
 	}),
 	MissionDone = table.freeze({
 		Icon = EIcons.MeteorCrystal,
 		Accent = Palette.Green,
-		Words = "PODS ARE COMING!",
+		Words = Translate.Mark("PODS ARE COMING!"),
 		IsCounted = false,
 	}),
 	-- A treasure body (EventsController.Treasure): it came on, it fell with this player's loot, or it got away.
 	GoldOn = table.freeze({
 		Icon = EIcons.GoldZombie,
 		Accent = Palette.Gold,
-		Words = "KILL IT BEFORE IT DIGS AWAY",
+		Words = Translate.Mark("KILL IT BEFORE IT DIGS AWAY"),
 		IsCounted = false,
+		Named = Translate.Mark("{name}!"),
 	}),
 	GemOn = table.freeze({
 		Icon = EIcons.GemZombie,
 		Accent = GEM_ACCENT,
-		Words = "KILL IT BEFORE IT DIGS AWAY",
+		Words = Translate.Mark("KILL IT BEFORE IT DIGS AWAY"),
 		IsCounted = false,
+		Named = Translate.Mark("{name}!"),
 	}),
 	GoldDown = table.freeze({
 		Icon = EIcons.GoldZombie,
 		Accent = Palette.Gold,
-		Words = "JACKPOT!",
+		Words = Translate.Mark("JACKPOT!"),
 		IsCounted = true,
 		CountSeconds = LOOT_SECONDS,
-		CountLabel = "GOLD",
+		CountLabel = Translate.Mark("GOLD"),
+		Named = Translate.Mark("{name} DOWN"),
 	}),
 	GemDown = table.freeze({
 		Icon = EIcons.GemZombie,
 		Accent = GEM_ACCENT,
-		Words = "JACKPOT!",
+		Words = Translate.Mark("JACKPOT!"),
 		IsCounted = true,
 		CountSeconds = LOOT_SECONDS,
-		CountLabel = "GEMS",
+		CountLabel = Translate.Mark("GEMS"),
+		Named = Translate.Mark("{name} DOWN"),
 	}),
 	-- It fell, but this player never hit it: the loot is split by damage.
 	GoldNone = table.freeze({
 		Icon = EIcons.GoldZombie,
 		Accent = Palette.Grey,
-		Words = "NO HITS, NO LOOT",
+		Words = Translate.Mark("NO HITS, NO LOOT"),
 		IsCounted = false,
+		Named = Translate.Mark("{name} DOWN"),
 	}),
 	GemNone = table.freeze({
 		Icon = EIcons.GemZombie,
 		Accent = Palette.Grey,
-		Words = "NO HITS, NO LOOT",
+		Words = Translate.Mark("NO HITS, NO LOOT"),
 		IsCounted = false,
+		Named = Translate.Mark("{name} DOWN"),
 	}),
 	GoldAway = table.freeze({
 		Icon = EIcons.GoldZombie,
 		Accent = Palette.Grey,
-		Words = "GOT AWAY",
+		Words = Translate.Mark("GOT AWAY"),
 		IsCounted = false,
 	}),
 	GemAway = table.freeze({
 		Icon = EIcons.GemZombie,
 		Accent = Palette.Grey,
-		Words = "GOT AWAY",
+		Words = Translate.Mark("GOT AWAY"),
 		IsCounted = false,
 	}),
 	-- The Cursed Totem (EventsController.Totem): falling, broken (its prize counted up, or nothing for a player who
@@ -209,27 +226,27 @@ local KINDS: { [string]: TKind } = table.freeze({
 	TotemOn = table.freeze({
 		Icon = EIcons.CursedTotem,
 		Accent = Theme.Color.Curse,
-		Words = "BREAK IT FOR ITS LOOT",
+		Words = Translate.Mark("BREAK IT FOR ITS LOOT"),
 		IsCounted = false,
 	}),
 	TotemDown = table.freeze({
 		Icon = EIcons.CursedTotem,
 		Accent = Theme.Color.Curse,
-		Words = "CURSE BROKEN",
+		Words = Translate.Mark("CURSE BROKEN"),
 		IsCounted = true,
 		CountSeconds = LOOT_SECONDS,
-		CountLabel = "GOLD",
+		CountLabel = Translate.Mark("GOLD"),
 	}),
 	TotemNone = table.freeze({
 		Icon = EIcons.CursedTotem,
 		Accent = Palette.Grey,
-		Words = "NO HITS, NO LOOT",
+		Words = Translate.Mark("NO HITS, NO LOOT"),
 		IsCounted = false,
 	}),
 	TotemGone = table.freeze({
 		Icon = EIcons.CursedTotem,
 		Accent = Palette.Grey,
-		Words = "THE CURSE FADED",
+		Words = Translate.Mark("THE CURSE FADED"),
 		IsCounted = false,
 	}),
 	-- The treasure hunt (EventsController.Hunt), landing where its panel (HuntPanel) stood: over with this player's
@@ -237,22 +254,22 @@ local KINDS: { [string]: TKind } = table.freeze({
 	HuntDone = table.freeze({
 		Icon = EIcons.TreasureHunt,
 		Accent = Palette.Gold,
-		Words = "TREASURE FOUND!",
+		Words = Translate.Mark("TREASURE FOUND!"),
 		IsCounted = true,
 		CountSeconds = LOOT_SECONDS,
-		CountLabel = "GOLD",
-		SecondLabel = "GEMS",
+		CountLabel = Translate.Mark("GOLD"),
+		SecondLabel = Translate.Mark("GEMS"),
 	}),
 	HuntNone = table.freeze({
 		Icon = EIcons.TreasureHunt,
 		Accent = Palette.Grey,
-		Words = "NO DIGGING, NO LOOT",
+		Words = Translate.Mark("NO DIGGING, NO LOOT"),
 		IsCounted = false,
 	}),
 	HuntGone = table.freeze({
 		Icon = EIcons.TreasureHunt,
 		Accent = Palette.Grey,
-		Words = "TIME UP",
+		Words = Translate.Mark("TIME UP"),
 		IsCounted = false,
 	}),
 	-- The meteor shower (EventsController.Meteor), landing where its panel (MeteorPanel) stood: over with this player's
@@ -260,16 +277,16 @@ local KINDS: { [string]: TKind } = table.freeze({
 	MeteorDone = table.freeze({
 		Icon = EIcons.MeteorShower,
 		Accent = Palette.Violet,
-		Words = "CRYSTALS MINED!",
+		Words = Translate.Mark("CRYSTALS MINED!"),
 		IsCounted = true,
 		CountSeconds = LOOT_SECONDS,
-		CountLabel = "GOLD",
-		SecondLabel = "GEMS",
+		CountLabel = Translate.Mark("GOLD"),
+		SecondLabel = Translate.Mark("GEMS"),
 	}),
 	MeteorNone = table.freeze({
 		Icon = EIcons.MeteorShower,
 		Accent = Palette.Grey,
-		Words = "NO MINING, NO LOOT",
+		Words = Translate.Mark("NO MINING, NO LOOT"),
 		IsCounted = false,
 	}),
 	-- The Gem Drill (EventsController.Drill), landing where its panel (DrillPanel) stood: dug to its jackpot with this
@@ -277,31 +294,31 @@ local KINDS: { [string]: TKind } = table.freeze({
 	DrillDone = table.freeze({
 		Icon = EIcons.GemDrill,
 		Accent = GEM_ACCENT,
-		Words = "JACKPOT STRUCK!",
+		Words = Translate.Mark("JACKPOT STRUCK!"),
 		IsCounted = true,
 		CountSeconds = LOOT_SECONDS,
-		CountLabel = "GOLD",
-		SecondLabel = "GEMS",
+		CountLabel = Translate.Mark("GOLD"),
+		SecondLabel = Translate.Mark("GEMS"),
 	}),
 	DrillBroken = table.freeze({
 		Icon = EIcons.GemDrill,
 		Accent = Theme.Color.HealthLow,
-		Words = "DRILL DESTROYED",
+		Words = Translate.Mark("DRILL DESTROYED"),
 		IsCounted = true,
 		CountSeconds = LOOT_SECONDS,
-		CountLabel = "GOLD",
-		SecondLabel = "GEMS",
+		CountLabel = Translate.Mark("GOLD"),
+		SecondLabel = Translate.Mark("GEMS"),
 	}),
 	DrillNone = table.freeze({
 		Icon = EIcons.GemDrill,
 		Accent = Palette.Grey,
-		Words = "DRILL DESTROYED",
+		Words = Translate.Mark("DRILL DESTROYED"),
 		IsCounted = false,
 	}),
 	DrillGone = table.freeze({
 		Icon = EIcons.GemDrill,
 		Accent = Palette.Grey,
-		Words = "DRILL RECALLED",
+		Words = Translate.Mark("DRILL RECALLED"),
 		IsCounted = false,
 	}),
 	-- The Crystal Siege (EventsController.Siege), landing where its panel (SiegePanel) stood: held to the end with this
@@ -309,51 +326,51 @@ local KINDS: { [string]: TKind } = table.freeze({
 	SiegeDone = table.freeze({
 		Icon = EIcons.SiegeCrystal,
 		Accent = Color3.fromRGB(60, 255, 205),
-		Words = "CRYSTAL HELD!",
+		Words = Translate.Mark("CRYSTAL HELD!"),
 		IsCounted = true,
 		CountSeconds = LOOT_SECONDS,
-		CountLabel = "GOLD",
-		SecondLabel = "GEMS",
+		CountLabel = Translate.Mark("GOLD"),
+		SecondLabel = Translate.Mark("GEMS"),
 	}),
 	SiegeBroken = table.freeze({
 		Icon = EIcons.SiegeCrystal,
 		Accent = Theme.Color.HealthLow,
-		Words = "CRYSTAL SHATTERED",
+		Words = Translate.Mark("CRYSTAL SHATTERED"),
 		IsCounted = true,
 		CountSeconds = LOOT_SECONDS,
-		CountLabel = "GOLD",
-		SecondLabel = "GEMS",
+		CountLabel = Translate.Mark("GOLD"),
+		SecondLabel = Translate.Mark("GEMS"),
 	}),
 	SiegeGone = table.freeze({
 		Icon = EIcons.SiegeCrystal,
 		Accent = Palette.Grey,
-		Words = "SIEGE CALLED OFF",
+		Words = Translate.Mark("SIEGE CALLED OFF"),
 		IsCounted = true,
 		CountSeconds = LOOT_SECONDS,
-		CountLabel = "GOLD",
-		SecondLabel = "GEMS",
+		CountLabel = Translate.Mark("GOLD"),
+		SecondLabel = Translate.Mark("GEMS"),
 	}),
 	-- The Crusher (EventsController.Crusher), landing where its panel (CrusherPanel) stood: its slams done with this
 	-- player's Gold and Gems from them counted up, done with nothing crushed, or recalled as a boss came.
 	CrusherDone = table.freeze({
 		Icon = EIcons.Crusher,
 		Accent = Palette.Gold,
-		Words = "CRUSHED IT!",
+		Words = Translate.Mark("CRUSHED IT!"),
 		IsCounted = true,
 		CountSeconds = LOOT_SECONDS,
-		CountLabel = "GOLD",
-		SecondLabel = "GEMS",
+		CountLabel = Translate.Mark("GOLD"),
+		SecondLabel = Translate.Mark("GEMS"),
 	}),
 	CrusherNone = table.freeze({
 		Icon = EIcons.Crusher,
 		Accent = Palette.Grey,
-		Words = "NOTHING CRUSHED",
+		Words = Translate.Mark("NOTHING CRUSHED"),
 		IsCounted = false,
 	}),
 	CrusherGone = table.freeze({
 		Icon = EIcons.Crusher,
 		Accent = Palette.Grey,
-		Words = "CRUSHER RECALLED",
+		Words = Translate.Mark("CRUSHER RECALLED"),
 		IsCounted = false,
 	}),
 	-- The Hot Potato (EventsController.Potato), landing where its panel (PotatoPanel) stood: its holder's SACRIFICE with
@@ -362,34 +379,34 @@ local KINDS: { [string]: TKind } = table.freeze({
 	PotatoSacrifice = table.freeze({
 		Icon = EIcons.HotPotato,
 		Accent = POTATO_ACCENT,
-		Words = "SACRIFICE!",
+		Words = Translate.Mark("SACRIFICE!"),
 		IsCounted = true,
 		CountSeconds = LOOT_SECONDS,
-		CountLabel = "GOLD",
-		SecondLabel = "GEMS",
+		CountLabel = Translate.Mark("GOLD"),
+		SecondLabel = Translate.Mark("GEMS"),
 	}),
 	PotatoBoom = table.freeze({
 		Icon = EIcons.HotPotato,
 		Accent = POTATO_ACCENT,
-		Words = "BOOM!",
+		Words = Translate.Mark("BOOM!"),
 		IsCounted = true,
 		CountSeconds = LOOT_SECONDS,
-		CountLabel = "KILLED",
-		SecondLabel = "GOLD",
+		CountLabel = Translate.Mark("KILLED"),
+		SecondLabel = Translate.Mark("GOLD"),
 	}),
 	PotatoSpared = table.freeze({
 		Icon = EIcons.HotPotato,
 		Accent = Palette.Gold,
-		Words = "SPARED!",
+		Words = Translate.Mark("SPARED!"),
 		IsCounted = true,
 		CountSeconds = LOOT_SECONDS,
-		CountLabel = "KILLED",
-		SecondLabel = "GOLD",
+		CountLabel = Translate.Mark("KILLED"),
+		SecondLabel = Translate.Mark("GOLD"),
 	}),
 	PotatoDefused = table.freeze({
 		Icon = EIcons.HotPotato,
 		Accent = Palette.Grey,
-		Words = "BOMB DEFUSED",
+		Words = Translate.Mark("BOMB DEFUSED"),
 		IsCounted = false,
 	}),
 	-- The Boulder Run (EventsController.Boulder), landing where its panel (BoulderPanel) stood: burst with this player's
@@ -397,37 +414,40 @@ local KINDS: { [string]: TKind } = table.freeze({
 	BoulderBurst = table.freeze({
 		Icon = EIcons.Boulder,
 		Accent = BOULDER_ACCENT,
-		Words = "THE BOULDER BURST!",
+		Words = Translate.Mark("THE BOULDER BURST!"),
 		IsCounted = true,
 		CountSeconds = LOOT_SECONDS,
-		CountLabel = "GOLD",
-		SecondLabel = "GEMS",
+		CountLabel = Translate.Mark("GOLD"),
+		SecondLabel = Translate.Mark("GEMS"),
 	}),
 	BoulderCrumbled = table.freeze({
 		Icon = EIcons.Boulder,
 		Accent = Palette.Grey,
-		Words = "THE BOULDER CRUMBLED",
+		Words = Translate.Mark("THE BOULDER CRUMBLED"),
 		IsCounted = false,
 	}),
 	Heal = table.freeze({
 		Icon = EIcons.Potion,
 		Accent = Palette.Green,
-		Words = "HEALED ALL PLAYERS",
+		Words = Translate.Mark("HEALED ALL PLAYERS"),
 		IsCounted = false,
+		IsName = true,
 	}),
 	-- The results' REVIVE: the squad back up and the crowd thrown away.
 	Revive = table.freeze({
 		Icon = EIcons.Revive,
 		Accent = Palette.Pink,
-		Words = "REVIVED THE SQUAD",
+		Words = Translate.Mark("REVIVED THE SQUAD"),
 		IsCounted = false,
+		IsName = true,
 	}),
 	-- A friend came into the run.
 	Joined = table.freeze({
 		Icon = EIcons.AddFriend,
 		Accent = Palette.Green,
-		Words = "JOINED THE SQUAD",
+		Words = Translate.Mark("JOINED THE SQUAD"),
 		IsCounted = false,
+		IsName = true,
 	}),
 })
 
@@ -477,6 +497,8 @@ local function line(top: number, size: number, right: () -> number, props: { [an
 		TextXAlignment = Enum.TextXAlignment.Left,
 		TextTruncate = Enum.TextTruncate.AtEnd,
 		ZIndex = 2,
+		-- Translated by the caller, as the banner measured it.
+		AutoLocalize = false,
 		props,
 	})
 end
@@ -559,6 +581,15 @@ end
 local function sizeOf(rect: TRect?): UDim2
 	if not rect then return UDim2.new() end
 	return UDim2.fromOffset(math.round(rect.Size.X), math.round(rect.Size.Y))
+end
+
+-- The name line in the player's language: a player's name as it is, a body's or an event's translated, in its kind's
+-- sentence when it has one.
+local function nameText(look: TKind, name: string): string
+	local upper = string.upper(name)
+	if look.IsName then return upper end
+	local words = Translate.T(upper)
+	return if look.Named then Translate.F(look.Named, { name = words }) else words
 end
 
 -- The two flights between the banner and an event's bar, over both. `bannerRect` is where the banner stands (its
@@ -688,6 +719,8 @@ local function flights(state: Types.THudState, kind: () -> TKind, bannerRect: ()
 			TextTruncate = Enum.TextTruncate.AtEnd,
 			ZIndex = 7,
 			TextColor3 = color,
+			-- Translated by the caller, as the banner measured it.
+			AutoLocalize = false,
 			Text = text,
 			TextTransparency = function()
 				local now = flight()
@@ -773,12 +806,12 @@ local function flights(state: Types.THudState, kind: () -> TKind, bannerRect: ()
 				return sizeOf(if now then now.Rect else nil)
 			end,
 			words(Layout.NAME_TOP, Layout.NAME_SIZE, accent, function()
-				return string.upper(announce.Name())
+				return nameText(kind(), announce.Name())
 			end),
 			words(Layout.WORDS_TOP, Layout.WORDS_SIZE, function()
 				return Palette.White
 			end, function()
-				return kind().Words
+				return Translate.T(kind().Words)
 			end),
 			create("Frame")({
 				Name = "Tint",
@@ -885,7 +918,8 @@ end
 -- How wide a count's column is for `total` under `label`. Every number it counts up through has at most its digits.
 local function countWidth(total: number, label: string): number
 	local number = EventPanel.Width(string.rep("0", #tostring(total)), Layout.COUNT_SIZE)
-	local widest = math.max(number * (1 + Timing.COUNT_PUNCH_SCALE), EventPanel.Width(label, Layout.COUNT_LABEL_SIZE))
+	local widest =
+		math.max(number * (1 + Timing.COUNT_PUNCH_SCALE), EventPanel.Width(Translate.T(label), Layout.COUNT_LABEL_SIZE))
 	return math.ceil(widest) + Layout.COUNT_PAD * 2
 end
 
@@ -948,8 +982,8 @@ function Announce.Build(
 		return Layout.TEXT_RIGHT + firstWidth() + secondWidth()
 	end)
 	local width = derive(function(): number
-		local name = EventPanel.Width(string.upper(announce.Name()), Layout.NAME_SIZE)
-		local words = EventPanel.Width(kind().Words, Layout.WORDS_SIZE)
+		local name = EventPanel.Width(nameText(kind(), announce.Name()), Layout.NAME_SIZE)
+		local words = EventPanel.Width(Translate.T(kind().Words), Layout.WORDS_SIZE)
 		local fitted = Layout.TEXT_LEFT + math.ceil(math.max(name, words)) + textRight()
 		return math.clamp(fitted, Layout.WIDTH_LEAST, Layout.WIDTH_MOST)
 	end)
@@ -1001,6 +1035,7 @@ function Announce.Build(
 				FontFace = Font.Display,
 				TextSize = Layout.COUNT_SIZE,
 				TextColor3 = accent,
+				AutoLocalize = false,
 				Text = function()
 					return tostring(math.round(total() * Motion.Out(Progress(elapsed(), 0, countSeconds()))))
 				end,
@@ -1018,7 +1053,11 @@ function Announce.Build(
 				FontFace = Font.DisplayBold,
 				TextSize = Layout.COUNT_LABEL_SIZE,
 				TextColor3 = Palette.Lavender,
-				Text = label,
+				-- Measured by countWidth.
+				AutoLocalize = false,
+				Text = function()
+					return Translate.T(label())
+				end,
 			}),
 		})
 	end
@@ -1107,13 +1146,13 @@ function Announce.Build(
 				line(Layout.NAME_TOP, Layout.NAME_SIZE, textRight, {
 					TextColor3 = accent,
 					Text = function()
-						return string.upper(announce.Name())
+						return nameText(kind(), announce.Name())
 					end,
 				}),
 				line(Layout.WORDS_TOP, Layout.WORDS_SIZE, textRight, {
 					TextColor3 = Palette.White,
 					Text = function()
-						return kind().Words
+						return Translate.T(kind().Words)
 					end,
 				}),
 				-- The counts at its right end, a hidden one taking no room.

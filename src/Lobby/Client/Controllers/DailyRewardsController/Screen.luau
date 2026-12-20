@@ -9,9 +9,11 @@ local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
+local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local DailyRewardsCore = require(ReplicatedStorage.Shared.Core.DailyRewardsCore)
 local formatCountdown = require(ReplicatedStorage.GlobalShared.Utils.Functions.formatCountdown)
 local Cards = require(script.Parent.Cards)
@@ -180,24 +182,29 @@ local function tab(
 				Padding = UDim.new(0, Layout.LOCK_GAP),
 				SortOrder = Enum.SortOrder.LayoutOrder,
 			}),
-			Components.Picture(EIcons.Lock, {
+			Lettered.Picture({
+				Picture = EIcons.Lock,
+				Longest = Layout.LOCK_GLYPH,
+				LetterSize = Layout.TAB_TEXT,
+				Color = Palette.Lavender,
 				LayoutOrder = 1,
-				Size = Components.PictureBox(Layout.LOCK_GLYPH),
 				ImageTransparency = faded,
 				Visible = function()
 					return not isOpen()
 				end,
 			}),
-			Label({
+			-- The tab bar's colours (TabBar): lavender, pink when picked.
+			Lettered.Words({
 				LayoutOrder = 2,
-				AutomaticSize = Enum.AutomaticSize.X,
-				Size = UDim2.fromOffset(0, Layout.TAB_TEXT),
-				TextSize = Layout.TAB_TEXT,
-				TextColor3 = function()
-					return if isPicked() then Palette.White else Palette.Lavender
+				Size = Layout.TAB_TEXT,
+				Color = function(): Color3
+					return if isPicked() then Palette.Pink else Palette.Lavender
 				end,
 				TextTransparency = faded,
-				Text = `WEEK {week}`,
+				IsVerbatim = true,
+				Text = function()
+					return Translate.F("WEEK {week}", { week = week })
+				end,
 			}),
 		}),
 	})
@@ -284,8 +291,9 @@ local function timer(state: Types.TDailyState, elapsed: () -> number, shown: () 
 				TextXAlignment = Enum.TextXAlignment.Left,
 				TextSize = Layout.TIMER_TEXT,
 				TextColor3 = Palette.Lavender,
+				AutoLocalize = false,
 				Text = function()
-					return `NEXT REWARD IN  {formatCountdown(state.SecondsLeft())}`
+					return Translate.F("NEXT REWARD IN  {time}", { time = formatCountdown(state.SecondsLeft()) })
 				end,
 			}),
 		}),

@@ -30,10 +30,12 @@ local SAMPLE_SQUAD = table.freeze({
 -- waves a boss comes.
 local SAMPLE_XP_PER_WAVE = 4
 local SAMPLE_BOSS_EVERY = 20
+-- The movements the `results` command's `mix` hands out, one a member in turn (TData.TMovement).
+local SAMPLE_MOVEMENTS = table.freeze({ "Stampede", "Glide", "ToadRide", "BroomRide", "WingFlight" })
 
 local ResultsService = {}
 
--- Not in the AFK world, whose map has no elevator: the run waits in the profile for the lobby.
+-- Not in the AFK world, which shows no results: the run waits in the profile for the lobby.
 local function show(player: Player)
 	if AfkCore.IsAfkWorld() then return end
 	local profile = DatabaseService.Get(player)
@@ -41,25 +43,65 @@ local function show(player: Player)
 	if record then ServerNetworkResults.Show.Fire(player, record) end
 end
 
--- A run that never happened, written as the Game place would write it: a squad of `size` with `player` in it.
-local function sample(player: Player, profile: TProfile.TProfile, size: number): TProfile.TMatchRecord
+-- The look id of the movement cosmetic `name` moves in (TData.TMovement), or nil.
+local function movementLook(name: string): number?
+	for _, look in EquipmentCore.Looks do
+		if look.Cosmetic and look.Cosmetic.Movement == name then return look.Id end
+	end
+	return nil
+end
+
+-- `dress` (nil: bare) packed with its movement swapped for `movement` (nil: as it is, false: none).
+local function packWith(dress: EquipmentCore.TDress?, movement: (string | false)?): { number }
+	local worn: EquipmentCore.TDress = dress or { Slots = {}, Paints = {}, Adjusts = {} }
+	if movement ~= nil then worn.Slots.Movement = if movement then movementLook(movement) or 0 else 0 end
+	local packed = {}
+	EquipmentCore.PackDress(worn, packed)
+	return packed
+end
+
+-- What member `index` of the made-up squad moves in, by the command's `movement` word: nil keeps the player's own
+-- (the mates walk), false is none.
+local function movementOf(movement: string?, index: number): (string | false)?
+	if not movement then return if index == 1 then nil else false end
+	if movement == "none" then return false end
+	if movement == "mix" then return SAMPLE_MOVEMENTS[(index - 1) % #SAMPLE_MOVEMENTS + 1] end
+	for _, name in SAMPLE_MOVEMENTS do
+		if string.lower(name) == movement then return name end
+	end
+	return false
+end
+
+-- A run that never happened, written as the Game place would write it: a squad of `size` with `player` in it, each
+-- moving as `movement` says (CommandTypes.stageMovement; nil: the player's own movement, the mates none).
+local function sample(
+	player: Player,
+	profile: TProfile.TProfile,
+	size: number,
+	movement: string?
+): TProfile.TMatchRecord
 	local random = Random.new()
-	local dress = {}
-	EquipmentCore.PackDress(EquipmentCore.DressOf(EquipmentCore.SaveOf(profile.Equipment)), dress)
+	local own = EquipmentCore.DressOf(EquipmentCore.SaveOf(profile.Equipment))
 	local squad: { TProfile.TMatchMember } = {
 		{
 			UserId = player.UserId,
 			Name = player.Name,
 			ClassId = EClassesIds.Human,
 			Kills = random:NextInteger(150, 1200),
-			Dress = dress,
+			Dress = packWith(own, movementOf(movement, 1)),
 		},
 	}
 	local squadKills = squad[1].Kills
 	for index = 1, math.min(size, #SAMPLE_SQUAD + 1) - 1 do
 		local mate = SAMPLE_SQUAD[index]
 		local kills = random:NextInteger(150, 1200)
-		squad[#squad + 1] = { UserId = mate.UserId, Name = mate.Name, ClassId = EClassesIds.Human, Kills = kills }
+		squad[#squad + 1] = {
+			UserId = mate.UserId,
+			Name = mate.Name,
+			ClassId = EClassesIds.Human,
+			Kills = kills,
+			Dress = packWith(nil, movementOf(movement, index + 1)),
+		}
 		squadKills += kills
 	end
 
@@ -98,15 +140,22 @@ end
 local function registerResults()
 	Conch.register("results", {
 		permissions = { PERMISSION_DEV },
-		description = "Show the lobby's results of a made-up run, with a squad of this many (1 to 4).",
+		description = "Show the lobby's results of a made-up run, with a squad of this many (1 to 4), each moving in "
+			.. "a movement (or a different one each: mix) to watch it out of their pods.",
 		arguments = function()
-			return CommandTypes.squadSize("size", "How many in the squad, you included.")
+			return CommandTypes.squadSize("size", "How many in the squad, you included."),
+				Conch.args.optional(
+					CommandTypes.stageMovement(
+						"movement",
+						"glide, wingflight, broomride, stampede, toadride, mix or none. Default: yours, the rest walk."
+					)
+				)
 		end,
-		callback = function(size: number)
+		callback = function(size: number, movement: string?)
 			local player = commandContext.Player()
 			local profile = if player then DatabaseService.Get(player) else nil
 			if not player or not profile then return end
-			local record = sample(player, profile, math.clamp(math.floor(size), 1, 4))
+			local record = sample(player, profile, math.clamp(math.floor(size), 1, 4), movement)
 			ServerNetworkResults.Show.Fire(player, record)
 			commandContext.Log("normal", `Results of wave {record.Wave} shown.`)
 		end,

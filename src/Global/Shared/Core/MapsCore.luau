@@ -36,7 +36,6 @@ MapsCore.BOSS_EVERY = 20
 -- Which boss of a run opens each difficulty on a map, killed there on the one before it (0 is open from the start).
 -- Said as a boss everywhere, never as its wave: reaching wave 20 is not killing what comes in it.
 MapsCore.UNLOCK_BOSSES = table.freeze({ 0, 1, 2, 2 })
-local BOSS_WORDS = table.freeze({ "first", "second" })
 local BOSS_MARKS = table.freeze({ "1ST", "2ND" })
 MapsCore.LIST = table.freeze({
 	-- No mission is played on it, so the lobby offers it nobody.
@@ -164,6 +163,12 @@ local function easierOn(difficultyIndex: number): number?
 end
 
 -- The name of the one whose boss opens it, for the words.
+-- `template` in a client's translation (UI/Translate's T) when it passes one, its {gaps} filled from `values`.
+local function filled(translate: ((string) -> string)?, template: string, values: { [string]: any }): string
+	local line = if translate then translate(template) else template
+	return (string.gsub(line, "{(%w+)}", values))
+end
+
 local function gateNameOf(difficultyIndex: number): string
 	return MapsCore.DIFFICULTIES[easierOn(difficultyIndex) or 1]
 end
@@ -208,11 +213,19 @@ function MapsCore.HardestOpen(profile: TProfile.TProfile, mapName: string): numb
 end
 
 -- What a locked difficulty asks for.
-function MapsCore.DifficultyRequirementText(difficultyIndex: number): string
+function MapsCore.DifficultyRequirementText(difficultyIndex: number, translate: ((string) -> string)?): string
 	local difficulty = MapsCore.DIFFICULTIES[difficultyIndex] or MapsCore.DIFFICULTIES[1]
-	if not SwitchesCore.IsOn("Difficulties", difficulty) then return `{difficulty} is closed for now` end
-	local boss = BOSS_WORDS[MapsCore.UNLOCK_BOSSES[difficultyIndex]]
-	return `Kill the {boss} boss on {gateNameOf(difficultyIndex)} to play {difficulty}`
+	local word = if translate then translate(difficulty) else difficulty
+	if not SwitchesCore.IsOn("Difficulties", difficulty) then
+		return filled(translate, "{difficulty} is closed for now", { difficulty = word })
+	end
+	local gate = gateNameOf(difficultyIndex)
+	local values = { gate = if translate then translate(gate) else gate, difficulty = word }
+	-- One sentence a boss, so a language words its own "first" and "second".
+	if MapsCore.UNLOCK_BOSSES[difficultyIndex] == 2 then
+		return filled(translate, "Kill the second boss on {gate} to play {difficulty}", values)
+	end
+	return filled(translate, "Kill the first boss on {gate} to play {difficulty}", values)
 end
 
 -- The same for its card, in two lines: the boss, and where.
@@ -222,12 +235,21 @@ function MapsCore.DifficultyCardText(difficultyIndex: number): (string, string)
 	return `KILL {boss} BOSS`, `ON {string.upper(gateNameOf(difficultyIndex))}`
 end
 
--- What a refusal to join a locked map's party says (GDD 8: show the exact requirement).
-function MapsCore.RequirementText(map: TMap): string
-	if not MapsCore.IsOn(map) then return `{map.DisplayName} is closed for now` end
+-- What a refusal to join a locked map's party says (GDD 8: show the exact requirement), in a client's translation when
+-- it passes one.
+function MapsCore.RequirementText(map: TMap, translate: ((string) -> string)?): string
+	local name = if translate then translate(map.DisplayName) else map.DisplayName
+	if not MapsCore.IsOn(map) then return filled(translate, "{map} is closed for now", { map = name }) end
 	local previous = MapsCore.GateOf(map)
-	if map.UnlockBossKills <= 0 or not previous then return `Reach level {map.UnlockLevel}` end
-	return `Reach level {map.UnlockLevel} and beat the boss of {previous.DisplayName} {map.UnlockBossKills} times`
+	if map.UnlockBossKills <= 0 or not previous then
+		return filled(translate, "Reach level {level}", { level = map.UnlockLevel })
+	end
+	local gate = if translate then translate(previous.DisplayName) else previous.DisplayName
+	return filled(
+		translate,
+		"Reach level {level} and beat the boss of {map} {count} times",
+		{ level = map.UnlockLevel, map = gate, count = map.UnlockBossKills }
+	)
 end
 
 return MapsCore

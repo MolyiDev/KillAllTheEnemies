@@ -10,11 +10,13 @@ local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local Heading = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Heading)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
+local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local TabBar = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TabBar)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local TitleText = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TitleText)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
 local TitlesCore = require(ReplicatedStorage.GlobalShared.Core.TitlesCore)
 local TrialsCore = require(ReplicatedStorage.GlobalShared.Core.TrialsCore)
@@ -258,8 +260,8 @@ Parts.LOOKS = table.freeze({
 	ExtraBrew = { Accent = Palette.Violet, Picture = EIcons.Cauldron, Art = "Orbit" },
 	-- The level rewards' premium row, in the level plate's pink.
 	LevelPass = { Accent = Palette.Pink, Picture = EIcons.Rank, Art = "Rays" },
-	-- Repainting cosmetics, beside the pink premium row in violet.
-	Colors = { Accent = Palette.Violet, Picture = EIcons.PaintPalette, Art = "Dots" },
+	-- STYLE PASS: repainting and moving cosmetics, beside the pink premium row in violet.
+	Colors = { Accent = Palette.Violet, Picture = EIcons.StyleHat, Art = "Dots" },
 })
 
 function Parts.Label(props: { [any]: any }): TextLabel
@@ -462,9 +464,10 @@ function Parts.Pair(
 	}, props)
 end
 
--- A bundle's title as a chip: the title on an ink plate edged in its rarity, drawn as a head tag draws it (UI/TitleText,
--- moving on `clock` while `isAnimated`), then TITLE quiet in the rarity, as Pair's two halves. `light` whitens the title; `height` as
--- Pair's. The title's particles stay inside the plate's room (TitleText.REACH).
+-- A bundle's title as a chip: the title on an ink plate, drawn as a head tag draws it (UI/TitleText, moving on `clock`
+-- while `isAnimated`), then TITLE quiet in the rarity, one tag under one edge (Components.TagPair, so the halves meet
+-- on a straight line). `light` whitens the title; `height` as Pair's. The title's particles stay inside the plate's
+-- room (TitleText.REACH).
 function Parts.TitlePair(
 	entry: TitlesCore.TTitle,
 	light: () -> number,
@@ -478,50 +481,34 @@ function Parts.TitlePair(
 	local textSize = math.round(tall * 0.7)
 	local pad = math.round(tall * 0.42)
 	local width = TitleText.Width(entry, textSize)
-	return create("Frame")({
-		Name = "TitlePair",
-		AutomaticSize = Enum.AutomaticSize.X,
-		Size = UDim2.fromOffset(0, tall),
-		BackgroundTransparency = 1,
+	local plate = create("Frame")({
+		Name = "Plate",
+		Size = function()
+			return UDim2.fromOffset(width() + 2 * pad, tall)
+		end,
+		BackgroundColor3 = Palette.Ink,
+		BorderSizePixel = 0,
 		ZIndex = 4,
-		create("UIListLayout")({
-			FillDirection = Enum.FillDirection.Horizontal,
-			VerticalAlignment = Enum.VerticalAlignment.Center,
-			SortOrder = Enum.SortOrder.LayoutOrder,
+		TitleText.Build({
+			Title = entry,
+			TextSize = textSize,
+			Clock = clock,
+			IsAnimated = isAnimated,
+			Flash = light,
+		}, {
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0.5, 0.5),
+			ZIndex = 5,
 		}),
-		create("Frame")({
-			Name = "Plate",
-			LayoutOrder = 1,
-			Size = function()
-				return UDim2.fromOffset(width() + 2 * pad, tall)
-			end,
-			BackgroundColor3 = Palette.Ink,
-			BorderSizePixel = 0,
-			ZIndex = 4,
-			create("UICorner")({ CornerRadius = UDim.new(0, 4) }),
-			Components.Border(4, { { Name = "Edge", Px = 2, Color = rarity.Accent } }, 6),
-			TitleText.Build({
-				Title = entry,
-				TextSize = textSize,
-				Clock = clock,
-				IsAnimated = isAnimated,
-				Flash = light,
-			}, {
-				AnchorPoint = Vector2.new(0.5, 0.5),
-				Position = UDim2.fromScale(0.5, 0.5),
-				ZIndex = 5,
-			}),
-		}),
-		Components.Tag({
-			Accent = rarity.Accent,
-			Text = "TITLE",
-			IsQuiet = true,
-			Height = tall,
-			TextSize = math.round(tall / 2),
-			Pad = pad,
-		}, { LayoutOrder = 2 }),
-		props,
 	})
+	return Components.TagPair({
+		Accent = rarity.Accent,
+		Plate = plate,
+		Kind = "TITLE",
+		Height = tall,
+		TextSize = math.round(tall / 2),
+		Pad = pad,
+	}, props)
 end
 
 -- A card's cheer, 0 to 1 as each part of it runs off the offer's granted stamp (the latest of several offers'): Flash
@@ -610,19 +597,22 @@ local function robuxWord(robux: () -> number, size: number, transparency: () -> 
 			SortOrder = Enum.SortOrder.LayoutOrder,
 			Padding = UDim.new(0, math.round(size * 0.3)),
 		}),
-		Components.Icon("Robux", {
-			LayoutOrder = 1,
-			Size = Components.GlyphBox(math.round(size * 0.95)),
+		-- Lettered in the price slab's green.
+		Lettered.Picture({
+			Picture = "Robux",
+			Longest = math.round(size * 0.95),
+			LetterSize = size,
+			Color = Components.SlabColor("Go"),
 			ImageTransparency = transparency,
+			LayoutOrder = 1,
 			ZIndex = 5,
 		}),
-		Parts.Label({
+		Lettered.Words({
 			LayoutOrder = 2,
-			AutomaticSize = Enum.AutomaticSize.X,
-			Size = UDim2.fromOffset(0, size),
-			TextSize = size,
-			TextYAlignment = Enum.TextYAlignment.Center,
+			Size = size,
+			Color = Components.SlabColor("Go"),
 			TextTransparency = transparency,
+			IsVerbatim = true,
 			Text = function()
 				return Components.Commas(robux())
 			end,
@@ -743,22 +733,22 @@ function Parts.Price(
 						SortOrder = Enum.SortOrder.LayoutOrder,
 						Padding = UDim.new(0, 8),
 					}),
-					Components.Picture(EIcons.Check, {
+					Lettered.Picture({
+						Picture = EIcons.Check,
+						Longest = math.round(textSize * 0.9),
+						LetterSize = math.round(textSize * 0.8),
+						Color = Palette.Green,
+						IsLetter = true,
 						LayoutOrder = 1,
-						Size = Components.PictureBox(math.round(textSize * 0.9)),
-						ImageColor3 = Palette.Green,
 						ImageTransparency = function()
 							return 1 - owned()
 						end,
 						ZIndex = 5,
 					}),
-					Parts.Label({
+					Lettered.Words({
 						LayoutOrder = 2,
-						AutomaticSize = Enum.AutomaticSize.X,
-						Size = UDim2.fromOffset(0, textSize),
-						TextSize = math.round(textSize * 0.8),
-						TextYAlignment = Enum.TextYAlignment.Center,
-						TextColor3 = Palette.Lavender,
+						Size = math.round(textSize * 0.8),
+						Color = Palette.Lavender,
 						TextTransparency = function()
 							return 1 - owned()
 						end,
@@ -807,16 +797,27 @@ function Parts.Try(
 	local isFree = function(): boolean
 		return mode() == "Free"
 	end
-	local ink = function(): Color3
-		return if isFree() then Palette.Ink else Palette.White
+	local kind = derive(function(): string
+		local current = mode()
+		return if current == "Free" then "Gold" elseif current == "On" then "Steel" else "Off"
+	end)
+	-- Lettered in the slab's colour, as every slab's words.
+	local color = function(): Color3
+		return Components.SlabColor(kind())
 	end
 	local lower = derive(function(): string
 		local trial = if mode() == "On" then state.Trials()[offer.Name] else nil
-		if not trial then return `FOR {TrialsCore.LengthOf(offer.Name)}` end
+		if not trial then
+			return Translate.F(
+				"FOR {hours} HOURS",
+				{ hours = math.round((TrialsCore.SECONDS[offer.Name] or 0) / 3600) }
+			)
+		end
 		state.PopupClock()
-		return `{formatCountdown(trial.EndsAt - Workspace:GetServerTimeNow())} LEFT`
+		return Translate.F("{time} LEFT", { time = formatCountdown(trial.EndsAt - Workspace:GetServerTimeNow()) })
 	end)
 	local upper = 0.42 * size.Y
+	local upperText = math.round(upper * 0.86)
 	local small = math.round(0.2 * size.Y)
 
 	return Components.Button({
@@ -832,10 +833,7 @@ function Parts.Try(
 		hand.Events,
 		create("UIScale")({ Scale = hand.Scale }),
 		Components.Slab({
-			Kind = function()
-				local current = mode()
-				return if current == "Free" then "Gold" elseif current == "On" then "Steel" else "Off"
-			end,
+			Kind = kind,
 			Brackets = hand.Rise,
 			GlowTransparency = function()
 				return 0.6 - 0.3 * hand.Light()
@@ -869,35 +867,34 @@ function Parts.Try(
 					SortOrder = Enum.SortOrder.LayoutOrder,
 					Padding = UDim.new(0, math.round(upper * 0.22)),
 				}),
-				Components.Picture(EIcons.Stopwatch, {
+				Lettered.Picture({
+					Picture = EIcons.Stopwatch,
+					Longest = math.round(upper * 0.95),
+					LetterSize = upperText,
+					Weight = Lettered.GLYPH_WEIGHT,
+					Color = color,
 					LayoutOrder = 1,
-					Size = Components.PictureBox(math.round(upper * 0.95)),
 					ZIndex = 5,
 				}),
-				Parts.Label({
+				Lettered.Words({
 					LayoutOrder = 2,
-					AutomaticSize = Enum.AutomaticSize.X,
-					Size = UDim2.fromOffset(0, upper),
-					TextSize = math.round(upper * 0.86),
-					TextYAlignment = Enum.TextYAlignment.Center,
-					TextColor3 = ink,
+					Size = upperText,
+					Color = color,
 					Text = function()
 						return if mode() == "On" then "TRYING" else "TRY FREE"
 					end,
 					ZIndex = 5,
 				}),
 			}),
-			Parts.Label({
+			-- Through F: a count in a sentence.
+			Lettered.Words({
 				Name = "Lower",
 				AnchorPoint = Vector2.new(0.5, 0.5),
 				Position = UDim2.fromScale(0.5, 0.76),
-				Size = UDim2.new(1, -16, 0, small),
-				TextSize = small,
-				TextXAlignment = Enum.TextXAlignment.Center,
-				TextYAlignment = Enum.TextYAlignment.Center,
-				TextColor3 = ink,
-				TextTransparency = 0.15,
-				AutoLocalize = false,
+				Size = small,
+				MaxWidth = size.X - 16,
+				Color = color,
+				IsVerbatim = true,
 				Text = lower,
 				ZIndex = 5,
 			}),
@@ -939,12 +936,16 @@ function Parts.Gift(
 			Size = UDim2.fromScale(1, 1),
 			Hand.WashLayer(hand, 3, 3),
 			Components.Sheen(hand.Glint, 3),
-			Components.Picture(EIcons.GiftBox, {
+			-- Lettered in the slab's colour. At 0.62 the box's corners met the slab's inner stroke (the user, 2026-11-30); the
+			-- stroke is gone (the user, 2026-12-05) and the size was kept.
+			Lettered.Picture({
+				Picture = EIcons.GiftBox,
+				Longest = math.round(size * 0.5),
+				LetterSize = math.round(size * 0.5),
+				Weight = Lettered.GLYPH_WEIGHT,
+				Color = Components.SlabColor("Violet"),
 				AnchorPoint = Vector2.new(0.5, 0.5),
 				Position = UDim2.fromScale(0.5, 0.5),
-				-- At 0.62 the box's corners met the slab's inner stroke (the user, 2026-11-30); the stroke is gone (the user,
-				-- 2026-12-05) and the size was kept.
-				Size = Components.PictureBox(math.round(size * 0.5)),
 				ZIndex = 5,
 				create("UIScale")({
 					Scale = function()

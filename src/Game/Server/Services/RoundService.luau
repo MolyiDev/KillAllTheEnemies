@@ -27,6 +27,7 @@ local NavService = require(script.Parent.NavService)
 local crowdFlow = require(script.Parent.Parent.Utils.crowdFlow)
 local director = require(script.Parent.Parent.Utils.director)
 local passives = require(script.Parent.Parent.Utils.passives)
+local unsavedRun = require(script.Parent.Parent.Utils.unsavedRun)
 local upgradeStats = require(script.Parent.Parent.Utils.upgradeStats)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local LeaderboardsCore = require(ReplicatedStorage.GlobalShared.Core.LeaderboardsCore)
@@ -227,6 +228,7 @@ local reusableStuckDistances: { number } = {}
 local reusableStuckPlayers: { number } = {}
 local reusableStuckSectors: { number } = {}
 local sentRemaining = 0
+local sentOwed = 0
 local nextRemainingAt = 0
 -- Oldest first, and the kills counted since the last round was reached (OnRoundKilled).
 local uncountedRounds: { TUncountedRound } = {}
@@ -285,8 +287,20 @@ function RoundService.IsRestTime(): boolean
 	return isRestOwed or RoundService.State == ERoundState.Resting
 end
 
+-- Wave bodies still to come across the open rounds: the skip waits for them all (the user's, 2026-12-20, as Survive a
+-- Million Monkeys: at the cap a wave holds until it has room to finish pouring in).
+local function countOwed(): number
+	local owed = 0
+	for _, open in openRounds do
+		owed += open.ToSpawn
+	end
+
+	return owed
+end
+
 local function canSkip(): boolean
 	return RoundService.State == ERoundState.Fighting
+		and countOwed() == 0
 		and TimeCore.GameClock >= skipOpensAt
 		and wavesHeldUntil == 0
 		and not isRestOwed
@@ -409,8 +423,9 @@ local function fight()
 	local key = RoundService.RecordKey
 	-- Something bought in the run raises the record and never the boards' figure (LeaderboardsCore.HoldBoard).
 	local isBought = PurchasesService.HasSoldForRun()
+	local isUnsaved = unsavedRun.IsOn
 	for _, player in Players:GetPlayers() do
-		if lateJoiners[player] or runCheats.IsMarked(player) then continue end
+		if isUnsaved or lateJoiners[player] or runCheats.IsMarked(player) then continue end
 		DatabaseService.Update(player, function(profile)
 			local record: TProfile.TRecord = profile.Records[key] or { HighestReached = 0, HighestCompleted = 0 }
 			if record.HighestReached >= round then return false end
@@ -423,6 +438,8 @@ local function fight()
 	end
 
 	sentRemaining = countRemaining()
+	-- The client takes the whole count as owed until the first Remaining: the skip shows shut as the wave opens.
+	sentOwed = sentRemaining
 	ServerNetworkRounds.Started.FireAll(round, sentRemaining, RoundCore.GetSkipAfterSeconds(round))
 	RoundService.OnRoundStarted:Fire(round)
 	-- A wave everyone skips as it opens (an early one, on auto-skip) goes into the next countdown on this frame: both
@@ -828,27 +845,10 @@ local function countRoundsKilled()
 	end
 end
 
--- A boss has come: what every open wave still owes is cut (the user's, 2026-12-17: skipped waves poured thousands into
--- the fight, and earlier into the extraction). Only the bodies on the map are fought with it, so its wave clears and
--- pays before the rest, and the waves go on from the countdown after it. The rounds' kill counts shrink by as many, so
--- no pod or free revive waits on a body that never comes.
-local function cutOwed()
-	for _, open in openRounds do
-		local cut = open.ToSpawn
-		if cut == 0 then continue end
-		open.ToSpawn = 0
-		for _, uncounted in uncountedRounds do
-			if uncounted.Round == open.Round then
-				uncounted.Size -= cut
-			end
-		end
-	end
-
-	countRoundsKilled()
-end
-
 -- A boss comes once its way is full and the HUD has let it in (attachBoss), then plays its intro (BossIntroService),
--- and nothing more pours in until the rest after its fall (cutOwed). The upgrade pod takes off for it (UpgradesService).
+-- and the rest of the wave it came in goes on pouring in through its fight (the user's, 2026-12-20, as Survive a Million
+-- Monkeys: the skip waits for a wave to finish spawning, so only that one wave is ever owed). The upgrade pod takes off
+-- for it (UpgradesService).
 local function spawnBosses()
 	for _, open in openRounds do
 		if not open.IsBossPending or TimeCore.GameClock < open.BossAt then continue end
@@ -878,7 +878,6 @@ local function spawnBosses()
 			EnemyWorld:set(enemyEntity, Components.SummonScale, RoundCore.GetSummonHealthScale(open.Round, playerCount))
 		end
 		open.IsBossPending = false
-		cutOwed()
 	end
 end
 
@@ -1213,11 +1212,17 @@ local function payClear(round: number)
 	local gold, gems, xpPercent =
 		RoundCore.GetClearRewards(round, bossRounds[round] and not bossGemsPaid[round], bossesFallen)
 	local key = RoundService.RecordKey
+	local isUnsaved = unsavedRun.IsOn
 
 	for _, player in Players:GetPlayers() do
 		local paidGold = math.floor(gold * (1 + upgradeStats.Get(player, EUpgradesIds.Greed)) + 0.5)
 		EconomyService.AddGold(player, paidGold, EEconomySources.Wave)
 		local paidGems = EconomyService.AddGameplayGems(player, gems, EEconomySources.Wave)
+		-- The tutorial's run pays its Gold alone: no write at all, since a write clones the whole profile first.
+		if isUnsaved then
+			ServerNetworkRounds.Rewards.Fire(player, round, paidGold, paidGems, 0)
+			continue
+		end
 		local paidXp = xpPercent
 		local isLate = lateJoiners[player] == true
 		-- A run with console commands in it writes no record (its boss kills open difficulties as any do).
@@ -1348,6 +1353,7 @@ EnemiesService.OnEnemyRemoving:Connect(function(enemyEntity: jecs.Entity<any>, i
 		endWay(open.Round)
 		if not isKilled then return end
 		payBossGems(open.Round, enemyEntity)
+		if unsavedRun.IsOn then return end
 		-- The kill opens the next difficulty, not its wave's last body, and for everybody there, late or downed: the
 		-- lobby asks for a boss killed, and a squad may still fall to what it leaves standing.
 		for _, player in Players:GetPlayers() do
@@ -1478,10 +1484,11 @@ RunService.Heartbeat:Connect(function(dt: number)
 	end
 
 	local remaining = countRemaining()
-	if remaining ~= sentRemaining and TimeCore.GameClock >= nextRemainingAt then
-		sentRemaining = remaining
+	local owed = countOwed()
+	if (remaining ~= sentRemaining or owed ~= sentOwed) and TimeCore.GameClock >= nextRemainingAt then
+		sentRemaining, sentOwed = remaining, owed
 		nextRemainingAt = TimeCore.GameClock + Tune.REMAINING_INTERVAL
-		ServerNetworkRounds.Remaining.FireAll(remaining)
+		ServerNetworkRounds.Remaining.FireAll(remaining, owed)
 	end
 
 	-- The last few are shown to everyone wherever they are, so the HUD's outline can lead the party to them.

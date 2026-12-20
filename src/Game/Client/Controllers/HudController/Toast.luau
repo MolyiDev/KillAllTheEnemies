@@ -6,9 +6,11 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
+local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local GunPicture = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.GunPicture)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local GunsCore = require(ReplicatedStorage.GlobalShared.Core.GunsCore)
 local RelicsCore = require(ReplicatedStorage.GlobalShared.Core.RelicsCore)
@@ -285,23 +287,27 @@ function Toast.Build(state: Types.THudState): Frame
 					TextColor3 = accent,
 					Text = function()
 						local kind = toast.Kind()
-						if kind == "Weapon" then return "WEAPON UPGRADE" end
-						if kind == "Market" then return "NEW ON THE WEB OF FORTUNE" end
-						if kind == "Dropped" then return "DROPPED" end
+						if kind == "Weapon" then return Translate.T("WEAPON UPGRADE") end
+						if kind == "Market" then return Translate.T("NEW ON THE WEB OF FORTUNE") end
+						if kind == "Dropped" then return Translate.T("DROPPED") end
 						local slot = toast.Relic()
 						if not slot then return "" end
-						local rarity = rarityOf(slot.Relic).Text
-						if kind == "New" then return `NEW {rarity} RELIC` end
-						return `{rarity} RELIC  x{toast.Copies()}`
+						local rarity = Translate.T(rarityOf(slot.Relic).Text)
+						if kind == "New" then return Translate.F("NEW {rarity} RELIC", { rarity = rarity }) end
+						return Translate.F("{rarity} RELIC  x{copies}", { rarity = rarity, copies = toast.Copies() })
 					end,
 				}),
-				label({
+				-- Lettered in the accent; a loadout gun's name can be far longer than a relic's: it shrinks to fit about
+				-- its left middle.
+				Lettered.Words({
 					Name = "Name",
-					Position = UDim2.fromOffset(textLeft, Layout.NAME_Y),
-					Size = UDim2.fromOffset(textWidth, Layout.NAME_TEXT),
-					TextSize = Layout.NAME_TEXT,
-					-- A loadout gun's name can be far longer than a relic's: it shrinks to fit.
-					TextScaled = isWeapon,
+					AnchorPoint = Vector2.new(0, 0.5),
+					Position = UDim2.fromOffset(textLeft, Layout.NAME_Y + Layout.NAME_TEXT / 2),
+					Size = Layout.NAME_TEXT,
+					Color = accent,
+					MaxWidth = textWidth,
+					TextXAlignment = Enum.TextXAlignment.Left,
+					ZIndex = 4,
 					Text = function()
 						local sold = marketGun()
 						if sold then return string.upper(sold.Name) end
@@ -312,7 +318,6 @@ function Toast.Build(state: Types.THudState): Frame
 						local slot = toast.Relic()
 						return if slot then string.upper(slot.Relic.Name) else ""
 					end,
-					create("UITextSizeConstraint")({ MaxTextSize = Layout.NAME_TEXT }),
 				}),
 				label({
 					Name = "Line",
@@ -325,13 +330,16 @@ function Toast.Build(state: Types.THudState): Frame
 					Text = function()
 						local sold = marketGun()
 						if sold then
-							local rarity = (Theme.Rarities[sold.Rarity] or Theme.Rarities.Common).Text
-							return `A {rarity} weapon hangs in a cocoon for the next half hour. Find it in the lobby.`
+							local rarity = Translate.T((Theme.Rarities[sold.Rarity] or Theme.Rarities.Common).Text)
+							return Translate.F(
+								"A {rarity} weapon hangs in a cocoon for the next half hour. Find it in the lobby.",
+								{ rarity = rarity }
+							)
 						end
 						local slot = toast.Relic()
 						if not slot then return "" end
-						if isDropped() then return "Your teammates can pick it up." end
-						return RelicsCore.Describe(slot.Relic, toast.Copies())
+						if isDropped() then return Translate.T("Your teammates can pick it up.") end
+						return RelicsCore.Describe(slot.Relic, toast.Copies(), Translate.T)
 					end,
 				}),
 				pips(state, isWeapon, textLeft),

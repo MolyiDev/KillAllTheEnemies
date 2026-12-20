@@ -11,7 +11,7 @@ local data: TData.TUpgrade = {
 	Icon = EIcons.UpgradeRegeneration,
 	Value = 2,
 	MaxLevel = 2,
-	Description = "Heal %d more health a second",
+	Description = "Heal {n} more health a second",
 	PercentScale = 1,
 }
 

@@ -9,6 +9,7 @@
 -- mounts it alone.
 local StarterPlayer = game:GetService("StarterPlayer")
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local TypedLine = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TypedLine)
 
 local Font = Theme.Font
@@ -286,7 +287,8 @@ function Radio.New(parent: GuiObject, clock: () -> number, placed: ((top: number
 		sizes.PortraitW = Tune.PORTRAIT.X * facePixel
 		sizes.PortraitH = Tune.PORTRAIT.Y * facePixel
 		name.Layout({ Width = math.huge, TextSize = sizes.Name, LineHeight = math.round(sizes.Name * Tune.LINE_HEIGHT) })
-		nameW = math.ceil(TypedLine.Width(speaker, Font.Display, sizes.Name))
+		-- As the name's line draws it (TypedLine translates what it is given).
+		nameW = math.ceil(TypedLine.Width(Translate.T(speaker), Font.Display, sizes.Name))
 		local leftW = leadW() + leadGap() + nameW + 2 * px(Tune.RULE_GAP) + px(Tune.RULE_WIDTH)
 		local column = math.min(px(Tune.COLUMN), size.X - 2 * px(Tune.SIDE) - leftW)
 		line.Layout({

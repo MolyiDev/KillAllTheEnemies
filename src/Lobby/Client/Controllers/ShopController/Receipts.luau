@@ -4,6 +4,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local ColorsCore = require(ReplicatedStorage.GlobalShared.Core.ColorsCore)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local DonationsCore = require(ReplicatedStorage.GlobalShared.Core.DonationsCore)
@@ -101,6 +102,7 @@ local PERKS: { [string]: { Types.TReceiptRow } } = table.freeze({
 			Accent = Palette.Violet,
 			Picture = EIcons.PaintPalette,
 		},
+		{ Text = "MOVE, TURN AND SIZE YOUR LOOKS", Accent = Palette.Pink, Picture = EIcons.StyleHat },
 	},
 })
 
@@ -279,11 +281,14 @@ end
 function Receipts.Build(offer: ShopCore.TOffer, context: TContext): Types.TReceipt
 	local look = Parts.LOOKS[offer.Name]
 	local isPass = offer.Section == "Passes"
-	local tab = "THANK YOU!"
+	-- The tab and the name are drawn as given (a player's name may be in them): in the player's language here.
+	local tab = Translate.T("THANK YOU!")
 	if context.Receiver then
-		tab = if context.Receiver ~= "" then `GIFT TO {string.upper(context.Receiver)}` else "GIFT SENT!"
+		tab = if context.Receiver ~= ""
+			then Translate.F("GIFT TO {name}", { name = string.upper(context.Receiver) })
+			else Translate.T("GIFT SENT!")
 	elseif context.Giver ~= "" then
-		tab = `FROM {string.upper(context.Giver)}`
+		tab = Translate.F("FROM {name}", { name = string.upper(context.Giver) })
 	end
 
 	local receipt: Types.TReceipt = {
@@ -292,9 +297,12 @@ function Receipts.Build(offer: ShopCore.TOffer, context: TContext): Types.TRecei
 		Section = offer.Section,
 		Tab = tab,
 		Name = if offer.Section == "Gems"
-			then "GEM PACK"
-			elseif offer.Subtitle then `{offer.Title} {offer.Subtitle}`
-			else offer.Title,
+			then Translate.T("GEM PACK")
+			elseif offer.Subtitle then Translate.F("{title} {subtitle}", {
+				title = Translate.T(offer.Title),
+				subtitle = Translate.T(offer.Subtitle),
+			})
+			else Translate.T(offer.Title),
 		Accent = if look then look.Accent else Palette.Pink,
 		Picture = if look then look.Picture else nil,
 		Art = if look then look.Art else "Orbit",
@@ -336,7 +344,7 @@ end
 function Receipts.Trial(offer: ShopCore.TOffer, isRestricted: boolean): Types.TReceipt
 	local receipt = Receipts.Build(offer, { Giver = "", Refund = 0, IsRestricted = isRestricted })
 	receipt.Offer = ""
-	receipt.Tab = "FREE TRIAL!"
+	receipt.Tab = Translate.T("FREE TRIAL!")
 	receipt.Ribbon = TrialsCore.LengthOf(offer.Name)
 	receipt.RibbonColor = Palette.Gold
 	receipt.RibbonIsInk = true
@@ -352,7 +360,8 @@ function Receipts.Invite(name: string, gems: number, friends: number, most: numb
 		Offer = "",
 		Theme = "Invite",
 		Section = "Invite",
-		Tab = if isGift then "GIFT UNLOCKED!" else "FRIEND JOINED!",
+		Tab = if isGift then Translate.T("GIFT UNLOCKED!") else Translate.T("FRIEND JOINED!"),
+		-- The friend's name, never translated.
 		Name = string.upper(name),
 		Accent = Palette.Green,
 		Picture = if isGift then EIcons.InviteGift else EIcons.AddFriend,
@@ -377,26 +386,26 @@ end
 -- A purchase that could not be given (Shop.Undelivered), by its product: its name as the screen that sold it says it,
 -- and its picture.
 local UNDELIVERED: { [number]: { Name: string, Picture: string } } = table.freeze({
-	[EProducts.Revive] = { Name = "REVIVE", Picture = EIcons.Revive },
-	[EProducts.ReviveRun2] = { Name = "REVIVE", Picture = EIcons.Revive },
-	[EProducts.ReviveRun3] = { Name = "REVIVE", Picture = EIcons.Revive },
-	[EProducts.ReviveRun4] = { Name = "REVIVE", Picture = EIcons.Revive },
-	[EProducts.ReviveRun5] = { Name = "REVIVE", Picture = EIcons.Revive },
-	[EProducts.QuickRevive] = { Name = "REVIVE", Picture = EIcons.Revive },
-	[EProducts.ChargeUltimate] = { Name = "CHARGE NOW", Picture = EIcons.UltimateBurst },
-	[EProducts.DoubleGemsSmall] = { Name = "DOUBLE GEMS", Picture = EIcons.GemDouble },
-	[EProducts.DoubleGemsMedium] = { Name = "DOUBLE GEMS", Picture = EIcons.GemDouble },
-	[EProducts.DoubleGemsLarge] = { Name = "DOUBLE GEMS", Picture = EIcons.GemDouble },
-	[EProducts.DoubleGemsHuge] = { Name = "DOUBLE GEMS", Picture = EIcons.GemDouble },
-	[EProducts.DoubleGemsGiant] = { Name = "DOUBLE GEMS", Picture = EIcons.GemDouble },
-	[EProducts.DoubleGemsMega] = { Name = "DOUBLE GEMS", Picture = EIcons.GemDouble },
-	[EProducts.DoubleGemsUltra] = { Name = "DOUBLE GEMS", Picture = EIcons.GemDouble },
-	[EProducts.RunWeapon] = { Name = "OP WEAPON", Picture = EIcons.Rifle },
+	[EProducts.Revive] = { Name = Translate.Mark("REVIVE"), Picture = EIcons.Revive },
+	[EProducts.ReviveRun2] = { Name = Translate.Mark("REVIVE"), Picture = EIcons.Revive },
+	[EProducts.ReviveRun3] = { Name = Translate.Mark("REVIVE"), Picture = EIcons.Revive },
+	[EProducts.ReviveRun4] = { Name = Translate.Mark("REVIVE"), Picture = EIcons.Revive },
+	[EProducts.ReviveRun5] = { Name = Translate.Mark("REVIVE"), Picture = EIcons.Revive },
+	[EProducts.QuickRevive] = { Name = Translate.Mark("REVIVE"), Picture = EIcons.Revive },
+	[EProducts.ChargeUltimate] = { Name = Translate.Mark("CHARGE NOW"), Picture = EIcons.UltimateBurst },
+	[EProducts.DoubleGemsSmall] = { Name = Translate.Mark("DOUBLE GEMS"), Picture = EIcons.GemDouble },
+	[EProducts.DoubleGemsMedium] = { Name = Translate.Mark("DOUBLE GEMS"), Picture = EIcons.GemDouble },
+	[EProducts.DoubleGemsLarge] = { Name = Translate.Mark("DOUBLE GEMS"), Picture = EIcons.GemDouble },
+	[EProducts.DoubleGemsHuge] = { Name = Translate.Mark("DOUBLE GEMS"), Picture = EIcons.GemDouble },
+	[EProducts.DoubleGemsGiant] = { Name = Translate.Mark("DOUBLE GEMS"), Picture = EIcons.GemDouble },
+	[EProducts.DoubleGemsMega] = { Name = Translate.Mark("DOUBLE GEMS"), Picture = EIcons.GemDouble },
+	[EProducts.DoubleGemsUltra] = { Name = Translate.Mark("DOUBLE GEMS"), Picture = EIcons.GemDouble },
+	[EProducts.RunWeapon] = { Name = Translate.Mark("OP WEAPON"), Picture = EIcons.Rifle },
 	[EProducts.GoldPackSmall] = { Name = "$1,000", Picture = EIcons.GoldSack },
 	[EProducts.GoldPackLarge] = { Name = "$99,999", Picture = EIcons.GoldSack },
-	[EProducts.HealAll] = { Name = "HEAL ALL", Picture = EIcons.Potion },
-	[EProducts.NukeAll] = { Name = "NUKE ALL", Picture = EIcons.Bomb },
-	[EProducts.OutfitSlot] = { Name = "OUTFIT SLOT", Picture = EIcons.Hanger },
+	[EProducts.HealAll] = { Name = Translate.Mark("HEAL ALL"), Picture = EIcons.Potion },
+	[EProducts.NukeAll] = { Name = Translate.Mark("NUKE ALL"), Picture = EIcons.Bomb },
+	[EProducts.OutfitSlot] = { Name = Translate.Mark("OUTFIT SLOT"), Picture = EIcons.Hanger },
 })
 
 -- The most purchases one card tells of: five lines with the one that says why, the tallest a receipt gets.
@@ -439,8 +448,10 @@ function Receipts.Undelivered(purchases: { Types.TUndelivered }): Types.TReceipt
 		Offer = "",
 		Theme = "Gems",
 		Section = "Gems",
-		Tab = "GEMS FOR YOU!",
-		Name = if isOne then only.Name else `{#rows - 1} THINGS YOU BOUGHT`,
+		Tab = Translate.T("GEMS FOR YOU!"),
+		Name = if isOne
+			then Translate.T(only.Name)
+			else Translate.F("{count} THINGS YOU BOUGHT", { count = #rows - 1 }),
 		Accent = GEM,
 		Picture = if isOne then only.Picture else EIcons.GemChest,
 		Art = "Orbit",
@@ -477,8 +488,8 @@ local function auraReceipt(cosmetic: TData.TCosmetic, stat: string): Types.TRece
 		Offer = "",
 		Theme = `Crown{stat}`,
 		Section = "Crown",
-		Tab = "YOU ARE #1!",
-		Name = string.upper(cosmetic.Name),
+		Tab = Translate.T("YOU ARE #1!"),
+		Name = Translate.T(string.upper(cosmetic.Name)),
 		Accent = accent,
 		Picture = picture,
 		Art = "Rays",
@@ -498,33 +509,55 @@ local function auraReceipt(cosmetic: TData.TCosmetic, stat: string): Types.TRece
 end
 
 -- The thanks for a donation of `robux` (Leaderboards.Donated), `total` given in all: its tier's name and bill on the
--- card, and how hard it lands climbing with what was given.
+-- card, and how hard it lands climbing with what was given. What it unlocked is on its lines: the Donor Shades with a
+-- first donation, the title and bill of a tier newly reached.
 function Receipts.Donation(robux: number, total: number): Types.TReceipt
 	local tier = DonationsCore.TierOf(robux)
 	local accent = Theme.Rarities[tier.Rarity].Accent
 	local aura = AURA_PICTURES.Donations or EIcons.DonateHoard
+	local had, reached = DonationsCore.ReachedOf(total - robux), DonationsCore.ReachedOf(total)
+	local rows: { Types.TReceiptRow } = {
+		{ Count = robux, Prefix = "", Text = "ROBUX DONATED", Accent = Palette.Pink, Picture = EIcons.DonateBill },
+	}
+	if had == 0 and reached > 0 then
+		local legendary = Theme.Rarities.Legendary.Accent
+		table.insert(rows, {
+			Text = "DONOR SHADES",
+			Accent = legendary,
+			Picture = EIcons.LookDonorShades,
+			Tag = { Text = "COSMETIC", Color = legendary, IsInk = true },
+		})
+	end
+	if reached > had then
+		local new = DonationsCore.TIERS[reached]
+		local newAccent = Theme.Rarities[new.Rarity].Accent
+		table.insert(rows, {
+			Text = Translate.F("{title} ON YOUR TAG", { title = Translate.T(new.Name) }),
+			Accent = newAccent,
+			Picture = new.Picture,
+			Tag = { Text = "TITLE", Color = newAccent, IsInk = true },
+		})
+	end
+	table.insert(rows, {
+		Count = total,
+		Prefix = "",
+		Text = "IN ALL ON TOP DONATORS",
+		Accent = Palette.Gold,
+		Picture = EIcons.Trophy,
+	})
+	table.insert(rows, { Text = "THE #1 WEARS THE MONEY AURA", Accent = Palette.Gold, Picture = aura })
 	return {
 		Offer = "",
 		Theme = "Donation",
 		Section = "Donation",
-		Tab = "THANK YOU!",
-		Name = tier.Name,
+		Tab = Translate.T("THANK YOU!"),
+		Name = Translate.T(tier.Name),
 		Accent = accent,
 		Picture = tier.Picture,
 		Art = "Rays",
 		ArtAccent = Palette.Pink,
 		Tier = if robux >= 10000 then TOP_TIER elseif robux >= 1000 then "Legendary" else "Epic",
-		Rows = {
-			{ Count = robux, Prefix = "", Text = "ROBUX DONATED", Accent = Palette.Pink, Picture = EIcons.DonateBill },
-			{
-				Count = total,
-				Prefix = "",
-				Text = "IN ALL ON TOP DONATORS",
-				Accent = Palette.Gold,
-				Picture = EIcons.Trophy,
-			},
-			{ Text = "THE #1 WEARS THE MONEY AURA", Accent = Palette.Gold, Picture = aura },
-		},
+		Rows = rows,
 	}
 end
 
@@ -546,8 +579,8 @@ function Receipts.Crown(cosmeticId: number): Types.TReceipt?
 		Offer = "",
 		Theme = `Crown{stat}`,
 		Section = "Crown",
-		Tab = "YOU ARE #1!",
-		Name = string.upper(cosmetic.Name),
+		Tab = Translate.T("YOU ARE #1!"),
+		Name = Translate.T(string.upper(cosmetic.Name)),
 		Accent = accent,
 		Look = look.Id,
 		Art = "Rays",

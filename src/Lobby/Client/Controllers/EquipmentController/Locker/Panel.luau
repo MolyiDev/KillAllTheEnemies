@@ -15,6 +15,7 @@ local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local TabBar = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TabBar)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
 local panelTop = require(script.Parent.Parent.Parent.Parent.Utils.panelTop)
 local pageSpread = require(script.Parent.Parent.Parent.Parent.Utils.pageSpread)
@@ -316,14 +317,14 @@ local function countText(state: Types.TEquipmentState, owns: (EquipmentCore.TLoo
 			for _ in state.Outfits() do
 				saved += 1
 			end
-			return `{saved} / {state.OutfitSlots()} SAVED`
+			return Translate.F("{saved} / {slots} SAVED", { saved = saved, slots = state.OutfitSlots() })
 		end
 		if section.Key == "Titles" then
 			local owned = 0
 			for _ in TitlesController.State.Owned() do
 				owned += 1
 			end
-			return `{owned} / {#TitlesCore.TITLES} OWNED`
+			return Translate.F("{owned} / {total} OWNED", { owned = owned, total = #TitlesCore.TITLES })
 		end
 		local places: { [string]: true } = {}
 		for _, slot in section.Slots do
@@ -338,7 +339,7 @@ local function countText(state: Types.TEquipmentState, owns: (EquipmentCore.TLoo
 				end
 			end
 		end
-		return `{owned} / {total} OWNED`
+		return Translate.F("{owned} / {total} OWNED", { owned = owned, total = total })
 	end
 end
 

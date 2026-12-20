@@ -10,7 +10,9 @@ local AbilityColumn = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local Switched = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Switched)
+local TextFit = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TextFit)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local EProducts = require(ReplicatedStorage.Types.Enums.EProducts)
 local GunPicture = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.GunPicture)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
@@ -74,6 +76,9 @@ local KIT_SWING = 10
 local DEAL_RISE = 22
 local TEXT_DEAL_RISE = 11
 local LEAVE_RISE = 12
+-- The name's room across the band, and how far apart its two rows stand when it takes two (the band has the height).
+local NAME_ROOM = CARD - NAME.X * 2
+local NAME_ROW_PITCH = 20
 -- The card as a buy lands: a tilt that swings out and back and dies, and a refused click's shake this far to each
 -- side (Motion.Shake).
 local WOBBLE_DEG = 5
@@ -181,21 +186,25 @@ type TCardSpec = {
 	Picture: (motion: TCardMotion) -> GuiObject,
 }
 
-local function text(props: { [any]: any }): TextLabel
-	return create("TextLabel")({
-		BackgroundTransparency = 1,
-		FontFace = Font.Display,
-		TextColor3 = Palette.White,
-		TextXAlignment = Enum.TextXAlignment.Left,
-		TextYAlignment = Enum.TextYAlignment.Top,
-		ZIndex = 3,
-		props,
-	})
-end
-
 -- A card selling the next step of something. Green when the Gold covers it and steel when not, as his are; gold and
 -- MAX once there is nothing left to buy. A buy punches it gold, sends what was bought off (the show's own module)
 -- and deals the next one up with its price counting in.
+-- `words` as one row, or cut at the space nearest its middle into two when one row would be drawn under
+-- TextFit.LEAST in NAME_ROOM.
+local function nameRows(words: string): { string }
+	if TextFit.Width(words, TextFit.LEAST) <= NAME_ROOM then return { words } end
+	local middle = #words / 2
+	local best: number? = nil
+	local at = string.find(words, " ", 1, true)
+	while at do
+		if not best or math.abs(at - middle) < math.abs(best - middle) then best = at end
+		at = string.find(words, " ", at + 1, true)
+	end
+	if not best then return { words } end
+
+	return { string.sub(words, 1, best - 1), string.sub(words, best + 1) }
+end
+
 local function upgradeCard(spec: TCardSpec): TextButton
 	local stamps = spec.Stamps
 	local timing = spec.Timing
@@ -272,7 +281,7 @@ local function upgradeCard(spec: TCardSpec): TextButton
 		end
 
 		local cost = spec.Cost(false)
-		if not cost then return "MAX" end
+		if not cost then return Translate.Mark("MAX") end
 		local roll = Motion.Progress(since(), 0, timing.ROLL, timing.ROLL_AT)
 		return `${Components.Commas(math.floor(cost * Motion.Out(roll) + 0.5))}`
 	end
@@ -286,6 +295,33 @@ local function upgradeCard(spec: TCardSpec): TextButton
 	local textRise = function(): number
 		if leaving() < 1 then return -LEAVE_RISE * leaving() end
 		return TEXT_DEAL_RISE * (1 - Motion.Decelerate(deal()))
+	end
+
+	-- In the player's language, cut here, so the lettered rows below draw it as it is.
+	local rows = derive(function(): { string }
+		return nameRows(Translate.T(label()))
+	end)
+	local function nameRow(index: number, count: number, offset: number, size: number): Frame
+		return Lettered.Words({
+			Name = if count == 1 then "Name" else `Name{index}`,
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = function()
+				return UDim2.new(0.5, 0, 0, NAME.Y + NAME_TEXT / 2 + offset + math.round(textRise()))
+			end,
+			IsVerbatim = true,
+			Text = function()
+				local shown = rows()
+				return if #shown == count then shown[index] else ""
+			end,
+			Size = size,
+			Color = accent,
+			MaxWidth = NAME_ROOM,
+			TextTransparency = textTransparency,
+			ZIndex = 3,
+			Visible = function()
+				return #rows() == count
+			end,
+		})
 	end
 
 	return Components.Button({
@@ -342,24 +378,10 @@ local function upgradeCard(spec: TCardSpec): TextButton
 				TextTransparency = textTransparency,
 				Text = price,
 			}),
-			create("TextLabel")({
-				Name = "Name",
-				Position = function()
-					return UDim2.fromOffset(NAME.X, NAME.Y + math.round(textRise()))
-				end,
-				-- One line tall: scaled text wraps wherever two lines come out bigger.
-				Size = UDim2.new(1, -NAME.X * 2, 0, NAME_TEXT),
-				BackgroundTransparency = 1,
-				FontFace = Font.Display,
-				TextColor3 = Palette.White,
-				TextXAlignment = Enum.TextXAlignment.Center,
-				TextYAlignment = Enum.TextYAlignment.Center,
-				ZIndex = 3,
-				TextScaled = true,
-				TextTransparency = textTransparency,
-				Text = label,
-				create("UITextSizeConstraint")({ MaxTextSize = NAME_TEXT }),
-			}),
+			-- Lettered in the card's accent on its band, shrunk to fit its width; a long translation takes two rows.
+			nameRow(1, 1, 0, NAME_TEXT),
+			nameRow(1, 2, -NAME_ROW_PITCH / 2, TextFit.LEAST),
+			nameRow(2, 2, NAME_ROW_PITCH / 2, TextFit.LEAST),
 			Components.KeyBadge(spec.Key, KEY_SIZE, {
 				Position = UDim2.fromOffset(KEY.X, KEY.Y),
 				ZIndex = 3,
@@ -571,10 +593,14 @@ local function pack(state: Types.THudState, index: number, actions: Types.TActio
 				ZIndex = 5,
 				Components.Sheen(Hand.Sheen(hand, bought), 5),
 			}),
-			Components.Picture(EIcons.GoldSack, {
+			-- The sack and the Gold it brings, lettered in the slab's gold.
+			Lettered.Picture({
+				Picture = EIcons.GoldSack,
+				Longest = PACK_COINS_SIZE,
+				LetterSize = PACK_TEXT,
+				Color = Components.SlabColor("Gold"),
 				AnchorPoint = Vector2.new(0.5, 0.5),
 				Position = UDim2.fromOffset(PACK_COINS.X, PACK_COINS.Y),
-				Size = Components.PictureBox(PACK_COINS_SIZE),
 				ZIndex = 3,
 				create("UIScale")({
 					Scale = function()
@@ -582,13 +608,16 @@ local function pack(state: Types.THudState, index: number, actions: Types.TActio
 					end,
 				}),
 			}),
-			text({
+			Lettered.Words({
 				AnchorPoint = Vector2.new(0, 0.5),
 				Position = UDim2.new(0, PACK_VALUE, 0.5, 0),
-				Size = UDim2.new(1, -PACK_VALUE, 0, PACK_TEXT),
-				TextYAlignment = Enum.TextYAlignment.Center,
-				TextSize = PACK_TEXT,
 				Text = product.Value,
+				Size = PACK_TEXT,
+				Color = Components.SlabColor("Gold"),
+				MaxWidth = PACK.X - PACK_VALUE - 8,
+				IsVerbatim = true,
+				TextXAlignment = Enum.TextXAlignment.Left,
+				ZIndex = 3,
 			}),
 			Upgrades.PriceTag(product.Robux),
 		}),
@@ -617,13 +646,15 @@ function Upgrades.Build(state: Types.THudState, actions: Types.TActions): (Frame
 		Visible = function()
 			return state.Phase() ~= "Ended"
 		end,
-		text({
+		Lettered.Words({
 			Name = "Title",
-			Position = UDim2.fromOffset(LEFT, TITLE_TOP),
-			Size = UDim2.fromOffset(CARD, TITLE_TEXT),
-			TextSize = TITLE_TEXT,
-			TextColor3 = Palette.Lavender,
+			AnchorPoint = Vector2.new(0, 0.5),
+			Position = UDim2.fromOffset(LEFT, TITLE_TOP + TITLE_TEXT / 2),
+			Size = TITLE_TEXT,
+			Color = Palette.Lavender,
+			TextXAlignment = Enum.TextXAlignment.Left,
 			Text = "UPGRADES",
+			ZIndex = 2,
 			Visible = function()
 				return hudLocks.Shown("Health") or hudLocks.Shown("Weapon")
 			end,

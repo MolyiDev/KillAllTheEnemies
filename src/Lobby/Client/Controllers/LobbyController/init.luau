@@ -39,6 +39,7 @@ local KeybindsCore = require(ReplicatedStorage.GlobalShared.Core.KeybindsCore)
 local Icons = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Icons)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local Topbar = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Topbar)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local LoadingGate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.LoadingGate)
 local MapsCore = require(ReplicatedStorage.GlobalShared.Core.MapsCore)
 local MissionsCore = require(ReplicatedStorage.GlobalShared.Core.MissionsCore)
@@ -1806,7 +1807,7 @@ ServerNetworkLobby.PadRefused.On(function(index: number, reason: number)
 		state.PlayRefusedAt(now)
 		stir(now + Hud.PLAY_SECONDS)
 		uiSounds.Play("Back")
-		showNotice("PadsFull", "Try again in a moment.")
+		showNotice("PadsFull", Translate.Mark("Try again in a moment."))
 		return
 	end
 
@@ -1814,19 +1815,22 @@ ServerNetworkLobby.PadRefused.On(function(index: number, reason: number)
 	local mission = if pad then MissionsCore.Of(pad.Mission()) else nil
 	local map = if mission then MissionsCore.MapOf(mission) else nil
 	if reason == ERefusal.Locked and mission and state.Level() < mission.Level then
-		showNotice("Locked", `Reach level {mission.Level} for this mission, or be invited to it`)
+		showNotice(
+			"Locked",
+			Translate.F("Reach level {level} for this mission, or be invited to it", { level = mission.Level })
+		)
 	elseif reason == ERefusal.Locked and map and not isMapOpen(map) then
-		showNotice("Locked", MapsCore.RequirementText(map))
+		showNotice("Locked", MapsCore.RequirementText(map, Translate.T))
 	elseif reason == ERefusal.Locked and pad then
-		showNotice("Locked", MapsCore.DifficultyRequirementText(pad.Difficulty()))
+		showNotice("Locked", MapsCore.DifficultyRequirementText(pad.Difficulty(), Translate.T))
 	elseif reason == ERefusal.FriendsOnly then
-		showNotice("FriendsOnly", "Only the host's friends can join this party.")
+		showNotice("FriendsOnly", Translate.Mark("Only the host's friends can join this party."))
 	elseif reason == ERefusal.Busy then
-		showNotice("Note", "Someone is setting up this party.")
+		showNotice("Note", Translate.Mark("Someone is setting up this party."))
 	elseif reason == ERefusal.Idle then
-		showNotice("TimeUp", "The pad is free again.")
+		showNotice("TimeUp", Translate.Mark("The pad is free again."))
 	elseif reason == ERefusal.Expired then
-		showNotice("TimeUp", "That invite has run out.")
+		showNotice("TimeUp", Translate.Mark("That invite has run out."))
 	end
 end)
 

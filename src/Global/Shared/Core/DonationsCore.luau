@@ -11,7 +11,8 @@ local TData = require(ReplicatedStorage.Types.TData)
 local TProfile = require(ReplicatedStorage.Types.TProfile)
 
 export type TTier = {
-	-- What the donor is called for it, on its card and its receipt.
+	-- What the donor is called for it, on its receipt: the donor title it gives (TitlesCore, goal Donated at Robux),
+	-- in capitals. The donate screen draws that title itself.
 	Name: string,
 	Robux: number,
 	ProductId: number,
@@ -35,7 +36,7 @@ DonationsCore.TIERS = table.freeze({
 		Rarity = "Common",
 	}),
 	table.freeze({
-		Name = "FAN",
+		Name = "BIG FAN",
 		Robux = 100,
 		ProductId = EProducts.Donate100,
 		Picture = EIcons.DonateBills,
@@ -49,27 +50,30 @@ DonationsCore.TIERS = table.freeze({
 		Rarity = "Rare",
 	}),
 	table.freeze({
-		Name = "HERO",
+		Name = "HIGH ROLLER",
 		Robux = 10000,
 		ProductId = EProducts.Donate10000,
 		Picture = EIcons.DonateStacks,
 		Rarity = "Epic",
 	}),
 	table.freeze({
-		Name = "LEGEND",
+		Name = "TYCOON",
 		Robux = 100000,
 		ProductId = EProducts.Donate100000,
 		Picture = EIcons.DonateCase,
 		Rarity = "Legendary",
 	}),
 	table.freeze({
-		Name = "TITAN",
+		Name = "BILLIONAIRE",
 		Robux = 1000000,
 		ProductId = EProducts.Donate1000000,
 		Picture = EIcons.DonateHoard,
 		Rarity = "Mythic",
 	}),
 } :: { TTier })
+
+-- The look every donor owns, by its cosmetic's Name (Data/Cosmetics/DonorShades, TCosmetic.IsDonor).
+DonationsCore.SHADES = "Donor Shades"
 
 DonationsCore.ByProduct = {} :: { [number]: TTier }
 for _, tier in DonationsCore.TIERS do
@@ -85,6 +89,18 @@ function DonationsCore.TierOf(robux: number): (TTier, number)
 	end
 
 	return DonationsCore.TIERS[index], index
+end
+
+-- The tier `robux` given in all has reached (its index), 0 under the smallest: the bill worn, the titles owned.
+function DonationsCore.ReachedOf(robux: number): number
+	if robux < DonationsCore.TIERS[1].Robux then return 0 end
+	local _, index = DonationsCore.TierOf(robux)
+	return index
+end
+
+-- Whether `donations` make their owner a donor (the smallest tier given at least): what the Donor Shades are owned for.
+function DonationsCore.IsDonor(donations: TProfile.TDonations?): boolean
+	return donations ~= nil and DonationsCore.ReachedOf(donations.Robux) > 0
 end
 
 -- What `donations` hold for `period` at `time`: all of it, or this week's or today's (0 once that period is over).

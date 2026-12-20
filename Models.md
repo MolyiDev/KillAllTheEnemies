@@ -8946,3 +8946,90 @@ the six tier icons are drawn after it (`Assets/ui/rendered/STYLE.md`, `donate_bi
 - **A thing seen tumbling has a back of its own** (a different print), or a turn reads as the same face flicking.
 - **A plus on a note read as a first-aid mark**: the marks beside the medallion are studs.
 - `check.py` reads the two different prints as one mark turned over (`flipped`, allowed in `BillWave.allow`).
+
+
+## 125. The ten passives again, at the potions' pixel: each the thing its old icon drew, part by part (round 4 passed after three rounds of notes, uploaded, icons in the game; 2026-12-20)
+
+`Assets/models/TraderRobot/goods/passives.py` (docstring: its commands), from the user's "they look too simple compared
+to their old icon, for example the greed, speed or overcharge ... having in mind how the shards models of the enemies
+are made and the potions". The old icons are `preview/icons/before/`; round 3 (`goods.py`'s `PASSIVES`, 8 a stud) and
+its icons, ids and icon script are in `versions/round3/`, this round's first showing in `versions/round4/`.
+
+- **The pixel is the potions', 20 a stud** (section 122's switch, `PX, GROW`): at 8 a coin had no room for its rim and
+  skull and a facet was three pixels. **`goods.py` (the vase, 8 a stud) is built BEFORE `passives.py` is imported** in
+  one process: importing it moves the shared kit to 20.
+- **What each is**: Damage one round with a flat seven-point burst and its white heart standing behind the nose, only
+  the heart's ridge a pixel into the round; Fire Rate three of the SAME round (`BULLET`) in steel links; Regeneration a
+  cut heart on its point in a hoop whose arrow head is the hoop's own end; Armor the icon's outline (a bend between the
+  peak and each corner, each side turning on its way to the point), four facets from a ridge, a plain gold rim, nothing
+  on its back; Greed a magnet pulling three of the game's own pickup coins, tipped as the icon's; Lifesteal the giant
+  skeleton's fangs sunk in a ruby heart, a drop off its point; Haste plates, four turned posts each standing whole on a
+  plate's flat, sand worked out by height; Discount a tag with a percent, a string hung through its hole touching
+  nothing (`FLOATS`), scissors open on the cut; Speed a long low sneaker, the throat a gap between two flaps with a thin
+  tongue down it, three laces whose ends turn down into the sides, a wing of three feathers out of one shoulder;
+  Overcharge a cell tube between caps and rings, its bolt three plates sharing their edges.
+- **Into the game**: `export_goods.py` shrinks each passive to the room the glass leaves it as `StallController/Goods`
+  turns it about its own middle (`ROOM_RADIUS`, `ROOM_TALL`: 0.75 for Speed to 1.00 for Haste), drawn in ror first
+  (`preview_stall.luau`), then `upload_goods.py --go` (old ids out of `vases_ids.json`), `build_goods.luau`,
+  `put_goods.py`. Model 116606686961984, sheet 132660164014966, glow 97912358275901. The icons: `passive_icons.py
+  --ship`, then `Assets/ui/rendered/build.py --upload` (UI.md, Icons: take the changed pages' ids out first).
+- 3,628 triangles (214 to 712); 6 could still go (4 on the round's back no view sees, the tongue's underside), left in
+  since cutting them means another upload. `tools/models/check.py`: 0 to look at each, the `.allow` lines beside each
+  model in `passives/`. Blockbench tab `Passives`.
+
+Before building the next model for an icon (each line a note the user had to send, most more than once):
+
+1. **List the icon's parts and build those, no more and no fewer**: no fittings the icon does not show (a strap, a
+   grip, rivets, a boss, an eyelet, a toe cap were all taken off), none of its parts left out (the sole's line, the
+   tongue's shape). Removing a part is not making the rest plain: what stays keeps its detail (the posts).
+2. **Measure the outline off the icon's alpha, bend by bend**, and count its straight runs (the shield's side has four
+   where round 3 had three). Proportions too: the shoe was "tiny horizontally".
+3. **The game's own model for the game's own thing** (the pickup coin, `Events/WoodenChest/chest.py`), turned as the
+   icon turns it; **the same thing in two models is one model** (one `BULLET`).
+4. **Every part joins the way the thing is made**: an end turns into what it meets (a lace into the shoe's side), a
+   head is its bar's own end, a post stands whole on a flat, a thing in a ring touches it only where it is held, a ring
+   through a hole touches nothing, a sheet between blades is thinner than their gap. Close-ups in Blockbench of every
+   join before showing.
+5. **It is turned and seen from every side** (the stall spins it): judge the seven sides, not the icon's view alone.
+6. **One finish for the whole set** (Textures.md 4, "Ten passives"): the user compares a set side by side.
+7. **When a note says a piece touches too much, move it; do not rebuild it** ("leave the burst how it was before").
+
+## 126. The donors' pixel shades, a sprite given depth on the relics' kit at the potions' pixel (the Donor Shades): round 2 passed, uploaded and in the game (2026-12-20)
+
+`Assets/models/Equipment/DonorShades/shades.py` (`preview`, `export`, `unseen`, `joins`, `buried`): one pair every
+donor wears (Architecture.md, the leaderboards), worn on the head and on the #1 donor's statue.
+
+```sh
+cd Assets/models/Equipment/DonorShades
+python3 shades.py preview export     # DonorShades.bbmodel, DonorShadesOnHead.bbmodel, tex/, rig.json, preview/, and
+                                     # ../blocky/export/DonorShades (the meshes upload.py and build.sh take)
+cd .. && blender -b --factory-startup --python to_fbx.py -- "$PWD/blocky/export/DonorShades"
+python3 upload.py DonorShades && sh build.sh && python3 paint_map.py blocky/export/DonorShades DonorShades/shades.py
+```
+
+- **Round 1 was sent back whole** (`versions/round1/`: a gold brow bar with an emerald, a green mirrored visor, gold
+  octagon rims, at the worn pieces' 8 a stud): "they should look like these [the pixel shades everybody knows] but more
+  detailed to go with our style, I don't really want other colors other than tones of black on the sunglasses and gems
+  here don't go good. Also I think the pixel density of them is too big, just look our models of potions or passives".
+  **A thing everybody knows by one picture is that picture given depth**: never three designs of my own.
+- **The look** (`refs/pixel_shades.png`): a straight brow two pixels tall a pixel proud of the lenses, each lens four
+  rows stepping in a pixel a side, the glint three rows of dots on a slant fading down (the same on both lenses: a
+  reflection, allowed in `DonorShades.allow`), long temples hooking down behind the ear in two steps. **Blacks only**:
+  two ramps (frame, lens) cooled as the house darks are; the glint is the lens's own light tones, so a painted lens
+  glints in its colour. No glow map (a glint that glows would be repainted with the lens).
+- **The pixel is the potions', 20 a stud** (`rk.PX = tp.PX = 20`, `sk.UNIT = 20`, `P.k = 1/20`: a number is a pixel),
+  the user's call for this model, against the worn pieces' 8 (section 90's rule for what stands in the world).
+- **Every piece shares whole faces with the next; where two blocks of one piece meet, one face lies wholly inside the
+  other's**: a temple cut in two layers left a lower top a fifth of a pixel wide drawn, and a step whose two blocks
+  only shared an edge failed the kit's flicker check. 164 triangles in 5 pieces (160 is the least the shape takes); the
+  three lists: nothing unseen, the lenses' first two step undersides seen as strips (each the two triangles its step
+  needs), nothing under half a pixel.
+- **A worn model at another pixel goes through the worn pipeline from its own folder**: `export_obj.export(path,
+  wearing, 1/20, folder=<absolute blocky/export>)` writes it where `to_fbx.py`, `upload.py`, `build.sh` and
+  `fetch_meshes.py` find it; its HatAttachment `at` is the Head part's middle (the kit stands the model on the floor:
+  `rig.json`'s `head_middle`) plus 0.6 studs. `paint_map.py` takes the generator's `PAINT` as (name, ramp's tones, key).
+- **On an R15 statue** (`LeaderboardController/Shades`): placed from the head's FaceFrontAttachment, as far from it as
+  an R6 head's hat is from its face: an R15 head carries its HatAttachment higher, and worn by it the lenses sat 0.13
+  studs over the eyes (measured in a playtest).
+- The locker's picture: `live/capture.py look_donor_shades`, `LookDonorShades`. Mesh 103778769089292, colour Image
+  121485206971309 (`asset_ids.json`).

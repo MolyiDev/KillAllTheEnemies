@@ -10,7 +10,7 @@ local data: TData.TRelic = {
 	Enabled = true,
 	Rarity = ERarities.Common,
 	Icon = EIcons.RelicGhoulEye,
-	Description = "+%d%% crit chance",
+	Description = "+{n}% crit chance",
 	PercentScale = 100,
 	Stats = {
 		{ Stat = "CritChance", Value = 0.08, PerCopy = 0.06 },

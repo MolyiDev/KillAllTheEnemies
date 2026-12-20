@@ -8,6 +8,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
+local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local ExitButton = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ExitButton)
 local Heading = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Heading)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
@@ -139,6 +140,13 @@ local function redeemButton(state: Types.TCodesState, actions: Types.TCodesActio
 		return Timing.RATTLE_DEG * math.sin((state.Now() - state.AskedAt()) * 2 * math.pi * Timing.RATTLE_RATE)
 	end)
 
+	local redeemKind = function(): string
+		return if state.Text() ~= "" then "Go" else "Off"
+	end
+	local redeemColor = function(): Color3
+		return Components.SlabColor(redeemKind())
+	end
+
 	return Components.Button({
 		Name = "Redeem",
 		AnchorPoint = Vector2.new(0.5, 0.5),
@@ -153,9 +161,7 @@ local function redeemButton(state: Types.TCodesState, actions: Types.TCodesActio
 		hand.Events,
 		create("UIScale")({ Scale = hand.Scale }),
 		Components.Slab({
-			Kind = function()
-				return if state.Text() ~= "" then "Go" else "Off"
-			end,
+			Kind = redeemKind,
 			Brackets = true,
 			GlowTransparency = function()
 				return 0.6 - 0.3 * hand.Light()
@@ -177,16 +183,24 @@ local function redeemButton(state: Types.TCodesState, actions: Types.TCodesActio
 					Padding = UDim.new(0, Layout.BUTTON_GAP),
 					SortOrder = Enum.SortOrder.LayoutOrder,
 				}),
-				Components.Picture(EIcons.Ticket, {
+				Lettered.Picture({
 					Name = "Ticket",
+					Picture = EIcons.Ticket,
+					Longest = Layout.BUTTON_GLYPH,
+					LetterSize = Layout.BUTTON_TEXT,
+					Weight = Lettered.GLYPH_WEIGHT,
+					Color = redeemColor,
 					LayoutOrder = 1,
-					Size = Components.PictureBox(Layout.BUTTON_GLYPH),
 					Rotation = function()
 						return rattle() + turn()
 					end,
 					ZIndex = 5,
 				}),
-				Components.Tracked("REDEEM", Layout.BUTTON_TEXT, Layout.BUTTON_TRACKING, Font.Display, {
+				Lettered.Tracked({
+					Text = "REDEEM",
+					Size = Layout.BUTTON_TEXT,
+					Tracking = Layout.BUTTON_TRACKING,
+					Color = redeemColor,
 					Name = "Word",
 					LayoutOrder = 2,
 					ZIndex = 5,

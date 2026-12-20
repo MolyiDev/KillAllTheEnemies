@@ -10,8 +10,10 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
+local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local Switched = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Switched)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local EProducts = require(ReplicatedStorage.Types.Enums.EProducts)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
@@ -40,8 +42,6 @@ local GLYPH = Vector2.new(56, 44)
 local PICTURE_SIZE = 62
 local LABEL_Y = 90
 local LABEL_TEXT = 20
--- REVIVE ALL's: at 20 it ran to the card's edges. The card is always grown while it says it, so it still reads bigger.
-local REVIVE_TEXT = 18
 -- 136 px out: grown, breathing and under the hand, its brackets still stand 14 px off the strip's.
 local SPOT = Vector2.new(-136, CARD.Y + GAP / 2)
 -- A prompted card's size, its breath (share and beats a second) and how often the light runs across it.
@@ -81,7 +81,6 @@ type TItem = {
 	-- Either may be a source, for a card whose name follows the moment.
 	Picture: string | () -> string,
 	Label: string | () -> string,
-	LabelSize: (number | () -> number)?,
 	Accent: Color3,
 	Home: Vector2,
 	IsPrompted: () -> boolean,
@@ -91,6 +90,12 @@ type TItem = {
 }
 
 -- `drop`: how far under its spot a prompted card stands now.
+-- An item's label, its source words.
+local function wordsOf(item: TItem): string
+	local label = item.Label
+	return if type(label) == "function" then label() else label
+end
+
 local function card(state: Types.THudState, actions: Types.TActions, item: TItem, drop: () -> number): TextButton
 	local hand = Hand.React("Take")
 	local emphasis = Hand.Spring(function()
@@ -211,15 +216,17 @@ local function card(state: Types.THudState, actions: Types.TActions, item: TItem
 				end,
 			}),
 		}),
-		create("TextLabel")({
+		-- Lettered in the card's accent (grey while it can do nothing), its translation fitted inside the card.
+		Lettered.Words({
 			AnchorPoint = Vector2.new(0.5, 0.5),
 			Position = UDim2.new(0.5, 0, 0, LABEL_Y),
-			Size = UDim2.new(1, -8, 0, LABEL_TEXT),
-			BackgroundTransparency = 1,
-			FontFace = Font.Display,
-			TextSize = item.LabelSize or LABEL_TEXT,
-			TextColor3 = shaded(Palette.White, Palette.Grey),
-			Text = item.Label,
+			Text = function(): string
+				return wordsOf(item)
+			end,
+			Size = LABEL_TEXT,
+			Color = shaded(item.Accent, OFF_ACCENT),
+			-- 2 px off each edge: a long translation keeps 18 px (UI.md, words in every language).
+			MaxWidth = CARD.X - 4,
 			ZIndex = 2,
 		}),
 	}) :: TextButton
@@ -256,10 +263,7 @@ function Items.Build(state: Types.THudState, actions: Types.TActions, reach: () 
 				return if isReviving() then EIcons.Revive else EIcons.Potion
 			end,
 			Label = function(): string
-				return if isReviving() then "REVIVE ALL" else "HEAL ALL"
-			end,
-			LabelSize = function(): number
-				return if isReviving() then REVIVE_TEXT else LABEL_TEXT
+				return if isReviving() then Translate.Mark("REVIVE ALL") else Translate.Mark("HEAL ALL")
 			end,
 			Accent = Palette.Green,
 			Home = CARD / 2,
@@ -269,7 +273,7 @@ function Items.Build(state: Types.THudState, actions: Types.TActions, reach: () 
 		card(state, actions, {
 			Name = "NukeAll",
 			Picture = EIcons.Bomb,
-			Label = "NUKE ALL",
+			Label = Translate.Mark("NUKE ALL"),
 			Accent = Palette.Gold,
 			Home = Vector2.new(CARD.X / 2, CARD.Y * 1.5 + GAP),
 			IsPrompted = state.IsNukePrompted,

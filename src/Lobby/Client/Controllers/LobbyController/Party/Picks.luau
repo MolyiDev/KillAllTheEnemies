@@ -9,9 +9,11 @@ local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
+local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local MapsCore = require(ReplicatedStorage.GlobalShared.Core.MapsCore)
 local MissionsCore = require(ReplicatedStorage.GlobalShared.Core.MissionsCore)
@@ -25,8 +27,6 @@ local derive = vide.derive
 local source = vide.source
 local spring = vide.spring
 local Palette = Theme.Palette
-local Font = Theme.Font
-local Label = Parts.Label
 
 -- Px at 1080 from the panel's top left.
 local Layout = table.freeze({
@@ -214,58 +214,58 @@ local function rowX(left: number, width: number, index: number, count: number, g
 	return left + (each + gap) * (index - 1) + each / 2
 end
 
--- A word centred across its face at `Y` (a number, or a source of one), shrinking to fit WORD_PAD off its edges.
-local function faceWord(props: { [any]: any }): TextLabel
-	return Label({
+-- A word lettered centred across its face (`Width` px) at `Y` (a number, or a source of one), shrinking to fit WORD_PAD
+-- off its edges.
+local function faceWord(props: { [any]: any }): Frame
+	return Lettered.Words({
 		Name = props.Name,
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = function()
 			return UDim2.new(0.5, 0, 0, if type(props.Y) == "function" then props.Y() else props.Y)
 		end,
-		Size = UDim2.new(1, -2 * Layout.WORD_PAD, 0, props.TextSize),
-		TextXAlignment = Enum.TextXAlignment.Center,
-		TextYAlignment = Enum.TextYAlignment.Center,
-		TextScaled = true,
-		FontFace = props.FontFace,
-		TextColor3 = props.Color,
+		Size = props.TextSize,
+		MaxWidth = props.Width - 2 * Layout.WORD_PAD,
+		Color = props.Color,
 		Visible = props.Visible,
+		IsVerbatim = props.IsVerbatim,
 		ZIndex = 7,
 		Text = props.Text,
-		create("UITextSizeConstraint")({ MaxTextSize = props.TextSize }),
 	})
 end
 
 -- What a difficulty's card says under its name: its share of the prizes, or, locked, the boss that opens it.
-local function status(order: number, isLocked: () -> boolean, isPicked: () -> boolean): TextLabel
+local function status(order: number, width: number, isLocked: () -> boolean, color: () -> Color3): Frame
 	return faceWord({
 		Name = "Status",
 		Y = function()
 			return if isLocked() then Layout.LOCKED_STATUS_Y else Layout.STATUS_Y
 		end,
 		TextSize = Layout.STATUS_TEXT,
-		FontFace = Font.DisplayBold,
-		Color = function()
-			return if isPicked() then Palette.White else Palette.Lavender
-		end,
+		Width = width,
+		Color = color,
+		IsVerbatim = true,
 		Text = function()
-			if not isLocked() then return `PRIZES x{MissionsCore.PRIZE_SCALES[order] or 1}` end
-			return (MapsCore.DifficultyCardText(order))
+			if not isLocked() then
+				return Translate.F("PRIZES x{scale}", { scale = MissionsCore.PRIZE_SCALES[order] or 1 })
+			end
+			return Translate.T((MapsCore.DifficultyCardText(order)))
 		end,
 	})
 end
 
 -- A locked card's second line: the difficulty that boss is on.
-local function where(order: number, isLocked: () -> boolean): TextLabel
+local function where(order: number, width: number, isLocked: () -> boolean): Frame
 	return faceWord({
 		Name = "Where",
 		Y = Layout.LOCKED_WHERE_Y,
 		TextSize = Layout.STATUS_TEXT,
-		FontFace = Font.DisplayBold,
-		Color = Palette.Lavender,
+		Width = width,
+		Color = Parts.LOCKED,
+		IsVerbatim = true,
 		Visible = isLocked,
 		Text = function()
 			local _, place = MapsCore.DifficultyCardText(order)
-			return place
+			return Translate.T(place)
 		end,
 	})
 end
@@ -296,6 +296,12 @@ local function difficultyRow(state: Types.TLobbyState, actions: Types.TLobbyActi
 		end
 		local dealt = Parts.Dealt(state, elapsed, ScreenMotion.Deal(0.05, Gesture.DIFFICULTY_ROW, order))
 		local color = Parts.DIFFICULTY_COLORS[difficulty] or Palette.Green
+		-- Lavender, or the colour of the slab under it once picked.
+		local pickedColor = Components.SlabColor(Parts.DIFFICULTY_SLABS[difficulty] or "Go")
+		local wordColor = function(): Color3
+			if isLocked() then return Parts.LOCKED end
+			return if isPicked() then pickedColor else Palette.Lavender
+		end
 		centers[order] = rowX(Layout.LEFT, Layout.WIDTH, order, count, gap)
 		local center = Vector2.new(centers[order], y)
 
@@ -335,14 +341,12 @@ local function difficultyRow(state: Types.TLobbyState, actions: Types.TLobbyActi
 					return if isLocked() then Layout.LOCKED_NAME_Y else Layout.CARD_NAME_Y
 				end,
 				TextSize = Layout.CARD_NAME_TEXT,
-				Color = function()
-					if isLocked() then return Parts.LOCKED end
-					return if isPicked() then Palette.White else Palette.Lavender
-				end,
+				Width = width,
+				Color = wordColor,
 				Text = string.upper(difficulty),
 			}),
-			status(order, isLocked, isPicked),
-			where(order, isLocked),
+			status(order, width, isLocked, wordColor),
+			where(order, width, isLocked),
 			create("Frame")({
 				Name = "Flash",
 				Size = UDim2.fromScale(1, 1),
@@ -426,6 +430,8 @@ local function sizeRow(state: Types.TLobbyState, actions: Types.TLobbyActions, e
 	local width = (Layout.SIZE_WIDTH - Layout.SIZE_GAP * (count - 1)) / count
 	local tile = Vector2.new(width, Layout.ROW_HEIGHT)
 	local y = Layout.ROW_Y + Layout.ROW_HEIGHT / 2
+	local sizeKind = "Pink"
+	local sizeColor = Components.SlabColor(sizeKind)
 	local pieces = {}
 	local centers = table.create(count)
 	local scales = table.create(count)
@@ -439,7 +445,7 @@ local function sizeRow(state: Types.TLobbyState, actions: Types.TLobbyActions, e
 		end)
 		local color = function(): Color3
 			if isLocked() then return Parts.LOCKED end
-			return if isPicked() then Palette.White else Palette.Lavender
+			return if isPicked() then sizeColor else Palette.Lavender
 		end
 		centers[slot] = rowX(Layout.LEFT, Layout.SIZE_WIDTH, slot, count, Layout.SIZE_GAP)
 		pieces[#pieces + 1], scales[slot] = choice({
@@ -447,11 +453,18 @@ local function sizeRow(state: Types.TLobbyState, actions: Types.TLobbyActions, e
 			Center = Vector2.new(centers[slot], y),
 			Size = tile,
 			Face = {
-				faceWord({ Y = Layout.SIZE_TEXT_Y, TextSize = Layout.SIZE_TEXT, Color = color, Text = tostring(slot) }),
+				faceWord({
+					Y = Layout.SIZE_TEXT_Y,
+					TextSize = Layout.SIZE_TEXT,
+					Width = width,
+					Color = color,
+					IsVerbatim = true,
+					Text = tostring(slot),
+				}),
 				faceWord({
 					Y = Layout.SIZE_NAME_Y,
 					TextSize = Layout.SIZE_NAME_TEXT,
-					FontFace = Font.DisplayBold,
+					Width = width,
 					Color = color,
 					Text = Parts.PARTY_NAMES[slot] or tostring(slot),
 				}),
@@ -469,7 +482,7 @@ local function sizeRow(state: Types.TLobbyState, actions: Types.TLobbyActions, e
 	pieces[#pieces + 1] = glider({
 		Name = "SizeGlider",
 		KindAt = function()
-			return "Pink"
+			return sizeKind
 		end,
 		Picked = state.PickPlayers,
 		Centers = centers,
@@ -487,6 +500,8 @@ local function accessRow(state: Types.TLobbyState, actions: Types.TLobbyActions,
 	local width = (span - Layout.ACCESS_GAP) / 2
 	local y = Layout.ROW_Y + Layout.ROW_HEIGHT / 2
 	local size = Vector2.new(width, Layout.ROW_HEIGHT)
+	local accessKind = "Violet"
+	local accessColor = Components.SlabColor(accessKind)
 	-- The size row's tiles are its first columns of the wave; access comes on after them.
 	local firstColumn = PadsCore.MAX_PLAYERS + 1
 	local pieces = {}
@@ -511,8 +526,9 @@ local function accessRow(state: Types.TLobbyState, actions: Types.TLobbyActions,
 				faceWord({
 					Y = Layout.ACCESS_TEXT_Y,
 					TextSize = Layout.ACCESS_TEXT,
+					Width = width,
 					Color = function()
-						return if isPicked() then Palette.White else Palette.Lavender
+						return if isPicked() then accessColor else Palette.Lavender
 					end,
 					Text = if isFriendsOnly then "FRIENDS" else "PUBLIC",
 				}),
@@ -528,7 +544,7 @@ local function accessRow(state: Types.TLobbyState, actions: Types.TLobbyActions,
 	pieces[#pieces + 1] = glider({
 		Name = "AccessGlider",
 		KindAt = function()
-			return "Violet"
+			return accessKind
 		end,
 		Picked = function(): number
 			return if state.PickFriendsOnly() then 2 else 1

@@ -8,7 +8,7 @@
 -- meanwhile, the cut goes to black, gives the first back and takes the second. The accent's pieces and beams are lit in
 -- the shown thing's rarity (SetAccent), flashing toward white on a landing or a change, and the camera dips on one
 -- (Kick). The camera is written after CameraController (which only lays offsets on what it finds) every frame it is
--- taken, as the results elevator's is, and given back behind the cut out.
+-- taken, as the results' recovery bay's is, and given back behind the cut out.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")

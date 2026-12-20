@@ -14,6 +14,8 @@ local Hand = require(script.Parent.Hand)
 local Lettered = require(script.Parent.Lettered)
 local Motion = require(script.Parent.Motion)
 local Theme = require(script.Parent.Theme)
+local TextFit = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TextFit)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local hudLocks = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.hudLocks)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local TData = require(ReplicatedStorage.Types.TData)
@@ -48,6 +50,9 @@ local BAND = 44
 local PLATE_TOP = CARD - 3 - BAND
 local NAME_TEXT = 22
 local NAME = Vector2.new(14, PLATE_TOP + (BAND - NAME_TEXT) / 2)
+-- A name too long for one line at TextFit.LEAST (a longer language's) takes two of these, LINE_GAP apart, in the band.
+local NAME_LINES_TEXT = 18
+local NAME_LINE_GAP = 2
 -- His drawn rects at 1080: the cards' left edge from the screen's right, the title's right edge, and the glyph inside a
 -- card; the charge bar beside the ULT card. The column ends above Roblox's jump button on a phone.
 local RIGHT = 40 + CARD
@@ -246,6 +251,54 @@ local function modelPicture(kind: string, spec: { [string]: any }): ImageLabel
 	})
 end
 
+-- `words` in two lines, broken at the space that leaves the wider of them narrowest; one line when it holds no space.
+local function inTwo(words: string): { string }
+	local best: { string } = { words }
+	local bestWidth = math.huge
+	local at = string.find(words, " ", 1, true)
+	while at do
+		local first, second = string.sub(words, 1, at - 1), string.sub(words, at + 1)
+		local width = math.max(TextFit.Width(first, NAME_LINES_TEXT), TextFit.Width(second, NAME_LINES_TEXT))
+		if width < bestWidth then
+			best, bestWidth = { first, second }, width
+		end
+		at = string.find(words, " ", at + 1, true)
+	end
+
+	return best
+end
+
+-- A card's name on its band, in the card's accent: one line shrunk to the band's width, or two where the player's
+-- language makes it too long for one at TextFit.LEAST (the band holds two). Translated here, so drawn verbatim.
+local function cardName(words: () -> string, color: () -> Color3): () -> { Instance }
+	local room = CARD - NAME.X * 2
+	return function()
+		local shown = Translate.T(words())
+		return untrack(function()
+			local lines = if TextFit.Width(shown, TextFit.LEAST) > room then inTwo(shown) else { shown }
+			local count = #lines
+			local size = if count == 1 then NAME_TEXT else NAME_LINES_TEXT
+			local pieces = table.create(count)
+			for index, line in lines do
+				local offset = (index - (count + 1) / 2) * (size + NAME_LINE_GAP)
+				pieces[index] = Lettered.Words({
+					Name = if count == 1 then "Name" else `Name{index}`,
+					AnchorPoint = Vector2.new(0.5, 0.5),
+					Position = UDim2.new(0.5, 0, 0, math.round(PLATE_TOP + BAND / 2 + offset)),
+					Text = line,
+					IsVerbatim = true,
+					Size = size,
+					Color = color,
+					MaxWidth = room,
+					ZIndex = 4,
+				})
+			end
+
+			return pieces
+		end)
+	end
+end
+
 -- An ability's card: in its own colour with its price in Gold while it can be used (FREE when it costs nothing); steel
 -- when the Gold is short, and under a shade that drains off the top with the seconds left while it cools. A use punches
 -- it down and flashes it, the moment it is ready again it pops with a light across its face, and a press it refuses
@@ -258,6 +311,10 @@ local function abilityCard(state: TState, actions: TActions, index: number): Tex
 
 	local canUse = function(): boolean
 		return not isCooling() and state.Gold() >= ability.Cost()
+	end
+	local abilityAccent = function(): Color3
+		state.ClassId()
+		return if canUse() then ability.Accent else Palette.Steel
 	end
 	local hand = Hand.React("Take", canUse)
 
@@ -291,10 +348,7 @@ local function abilityCard(state: TState, actions: TActions, index: number): Tex
 		end,
 		hand.Events,
 		Components.Card({
-			Accent = function()
-				state.ClassId()
-				return if canUse() then ability.Accent else Palette.Steel
-			end,
+			Accent = abilityAccent,
 			Band = BAND,
 			Brackets = hand.Rise,
 			BracketTransparency = function()
@@ -365,23 +419,10 @@ local function abilityCard(state: TState, actions: TActions, index: number): Tex
 					return if cost > 0 then `${Components.Commas(cost)}` else "FREE"
 				end,
 			}),
-			create("TextLabel")({
-				Name = "Name",
-				Position = UDim2.fromOffset(NAME.X, NAME.Y),
-				Size = UDim2.new(1, -NAME.X * 2, 0, NAME_TEXT),
-				BackgroundTransparency = 1,
-				TextXAlignment = Enum.TextXAlignment.Center,
-				TextYAlignment = Enum.TextYAlignment.Center,
-				FontFace = Font.Display,
-				TextScaled = true,
-				TextColor3 = Palette.White,
-				ZIndex = 4,
-				Text = function()
-					state.ClassId()
-					return string.upper(ability.Name)
-				end,
-				create("UITextSizeConstraint")({ MaxTextSize = NAME_TEXT }),
-			}),
+			cardName(function()
+				state.ClassId()
+				return string.upper(ability.Name)
+			end, abilityAccent),
 			-- The cooldown, behind the model and over the rest of the picture's ground, not the name band: full as the
 			-- ability is used, draining off the top.
 			create("Frame")({
@@ -427,6 +468,9 @@ local function ultimate(state: TState, actions: TActions, top: number): ({ Frame
 
 	local isLit = function(): boolean
 		return ult.IsReady() or ult.Burning() > 0
+	end
+	local ultAccent = function(): Color3
+		return if isLit() then Palette.Gold else Palette.Steel
 	end
 
 	local breath = function(): number
@@ -527,9 +571,7 @@ local function ultimate(state: TState, actions: TActions, top: number): ({ Frame
 		end),
 		hand.Events,
 		Components.Card({
-			Accent = function()
-				return if isLit() then Palette.Gold else Palette.Steel
-			end,
+			Accent = ultAccent,
 			Band = BAND,
 			Brackets = hand.Rise,
 			BracketTransparency = function()
@@ -593,23 +635,10 @@ local function ultimate(state: TState, actions: TActions, top: number): ({ Frame
 					return if ult.IsReady() then "READY" else "ULT"
 				end,
 			}),
-			create("TextLabel")({
-				Name = "Name",
-				Position = UDim2.fromOffset(NAME.X, NAME.Y),
-				Size = UDim2.new(1, -NAME.X * 2, 0, NAME_TEXT),
-				BackgroundTransparency = 1,
-				TextXAlignment = Enum.TextXAlignment.Center,
-				TextYAlignment = Enum.TextYAlignment.Center,
-				FontFace = Font.Display,
-				TextScaled = true,
-				TextColor3 = Palette.White,
-				ZIndex = 4,
-				Text = function()
-					state.ClassId()
-					return string.upper(ult.Name)
-				end,
-				create("UITextSizeConstraint")({ MaxTextSize = NAME_TEXT }),
-			}),
+			cardName(function()
+				state.ClassId()
+				return string.upper(ult.Name)
+			end, ultAccent),
 			Components.KeyBadge(ult.Key, KEY_SIZE, {
 				Position = UDim2.fromOffset(KEY.X, KEY.Y),
 				ZIndex = 5,
@@ -649,6 +678,8 @@ local function ultimate(state: TState, actions: TActions, top: number): ({ Frame
 					BackgroundTransparency = 1,
 					FontFace = Font.Display,
 					Text = "X",
+					-- A mark, not a letter.
+					AutoLocalize = false,
 					TextSize = function()
 						return math.round(CARD * 0.42 * (0.6 + 0.4 * off()))
 					end,
@@ -722,18 +753,15 @@ end
 -- bolts land) and the ULT card's top, for what goes under it.
 function AbilityColumn.Build(state: TState, actions: TActions): ({ Instance }, { Frame }, Frame, number)
 	local cards: { Instance } = {
-		create("TextLabel")({
+		Lettered.Words({
 			Name = "Title",
-			AnchorPoint = Vector2.new(1, 0),
-			Position = UDim2.new(1, -TITLE_RIGHT, 0, TITLE_TOP),
-			Size = UDim2.fromOffset(CARD, TITLE_TEXT),
-			BackgroundTransparency = 1,
+			AnchorPoint = Vector2.new(1, 0.5),
+			Position = UDim2.new(1, -TITLE_RIGHT, 0, TITLE_TOP + TITLE_TEXT / 2),
+			Size = TITLE_TEXT,
+			Color = Palette.Lavender,
 			TextXAlignment = Enum.TextXAlignment.Right,
-			TextYAlignment = Enum.TextYAlignment.Top,
-			FontFace = Font.Display,
-			TextSize = TITLE_TEXT,
-			TextColor3 = Palette.Lavender,
 			Text = "ABILITIES",
+			ZIndex = 2,
 			Visible = function()
 				return hudLocks.Shown("Ability1")
 			end,

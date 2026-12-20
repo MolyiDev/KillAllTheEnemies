@@ -10,7 +10,7 @@ local data: TData.TRelic = {
 	Enabled = true,
 	Rarity = ERarities.Legendary,
 	Icon = EIcons.RelicPlagueBloom,
-	Description = "Your poison grows the longer it stays, up to %d%% stronger after 6 seconds",
+	Description = "Your poison grows the longer it stays, up to {n}% stronger after 6 seconds",
 	PercentScale = 100,
 	Stats = {
 		{ Stat = "PoisonRamp", Value = 1.5, PerCopy = 0.5 },

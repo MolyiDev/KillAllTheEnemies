@@ -19,13 +19,14 @@ event Started {
 	data: (u16, u16, f32)
 }
 
--- Bodies still to kill this round, spawned or still to come (the boss included), at most ten times a second while
--- it changes. Started carries the round's total, Cleared means 0.
+-- (bodies still to kill this round, spawned or still to come (the boss included); of them, wave bodies still to come:
+-- SKIP WAVE waits for 0) at most ten times a second while either changes. Started carries the round's total, Cleared
+-- means 0.
 event Remaining {
 	from: Server,
 	type: Reliable,
 	call: SingleAsync,
-	data: u16
+	data: (u16, u16)
 }
 
 -- A round paid: (round, isAllKilled). isAllKilled when it was the last one open, so no body is left anywhere (none

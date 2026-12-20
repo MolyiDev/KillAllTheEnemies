@@ -13,6 +13,7 @@ local vide = require(ReplicatedStorage.Packages.vide)
 local Network = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Network)
 local MatchController = require(script.Parent.MatchController)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local UiFade = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiFade)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
@@ -133,7 +134,9 @@ function RestController.ChoiceTip(choice: number): nearTip.TInfo?
 		Accent = accent,
 		IsInk = false,
 		Line = line,
-		Foot = if squadSize > 1 then `{count} OF {squadSize} CHOSE THIS` else "",
+		Foot = if squadSize > 1
+			then Translate.F("{count} OF {total} CHOSE THIS", { count = count, total = squadSize })
+			else "",
 	}
 end
 

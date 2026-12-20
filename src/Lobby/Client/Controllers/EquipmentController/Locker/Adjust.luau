@@ -2,8 +2,9 @@
 -- ADJUST (PlanCosmetics.md sections 3 and 4): where the picked slot's look sits, to take it out of another it goes
 -- through. A settings row a value (EquipmentCore.ADJUSTS: HEIGHT, FORWARD, SIDEWAYS, TURN, SIZE), the settings
 -- slider, the value as a field it can be typed into (Bits.NumberField: on a pad the row's stop, stepped by left and
--- right) and its own reset, lit gold only while the value has moved; the foot RESET ALL. The avatar moves with the
--- knob as it is dragged; the look is sent as it is let go.
+-- right) and its own reset, lit gold only while the value has moved; the foot RESET ALL, or, moving a look without the
+-- STYLE pass, the pass's gold slab (a try-on, as COLORS'). The avatar moves with the knob as it is dragged; the look is
+-- sent as it is let go.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
@@ -152,6 +153,9 @@ function Adjust.Build(state: Types.TEquipmentState, actions: Types.TEquipmentAct
 		local values = if current then state.Dress().Adjusts[current.Id] else nil
 		return values ~= nil and not EquipmentCore.IsAtRest(values)
 	end)
+	local isSelling = derive(function(): boolean
+		return not state.HasPass() and Parts.NeedsPassToMove(state.Dress())
+	end)
 	local rows = table.create(#ORDER)
 	for order, index in ORDER do
 		rows[order] = row(state, actions, look, index, order)
@@ -197,10 +201,13 @@ function Adjust.Build(state: Types.TEquipmentState, actions: Types.TEquipmentAct
 				Position = UDim2.new(0.5, 0, 1, -Layout.FOOT_FROM_BOTTOM + Layout.FOOT.Y / 2),
 				Size = UDim2.fromOffset(Look.RESET_ALL, Layout.FOOT.Y),
 				Visible = function()
-					return look() ~= nil
+					return look() ~= nil and not isSelling()
 				end,
 			}
 		),
+		Bits.UnlockPass(state, actions, function()
+			return isOn() and look() ~= nil and isSelling()
+		end),
 	})
 end
 

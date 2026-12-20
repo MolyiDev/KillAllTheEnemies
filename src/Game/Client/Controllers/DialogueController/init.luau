@@ -1,12 +1,13 @@
 -- Every line spoken in the game: a radio line in the bottom bar of the scene that says it (Radio). ECHO, the station's
--- AI, says every line the game itself says, with its face (Echo); another voice (a trooper of Bravo's on the radio)
--- has the meter. A scene tells it its letterbox's bar first (Begin), or that the line is said over the HUD, where it
+-- AI, says every line the game itself says, with its face (Echo); a trooper of Bravo's says theirs with theirs (Bravo:
+-- the face their head wears in the world); any other voice has the meter. A scene tells it its letterbox's bar first (Begin), or that the line is said over the HUD, where it
 -- stands over the Gold counter and the toast rises out of its way (hudLine), and lets go as it ends (End); a line
 -- takes no input, a scene's skip skipping it with the rest.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
+local Bravo = require(script.Bravo)
 local Echo = require(script.Echo)
 local Radio = require(script.Radio)
 local Gold = require(script.Parent.HudController.Gold)
@@ -21,6 +22,8 @@ local DialogueController = {}
 local screen: ScreenGui? = nil
 local radio: Radio.TRadio? = nil
 local echo: Radio.TPortrait? = nil
+-- Bravo's portraits, made as each first speaks.
+local bravo: { [number]: Radio.TPortrait } = {}
 
 -- Where a line over the HUD stands: its lowest edge in screen px over the screen's bottom.
 local function overGold(): number
@@ -63,6 +66,28 @@ end
 function DialogueController.EchoFrame(): GuiObject?
 	local current = echo
 	return if current then current.Frame else nil
+end
+
+-- Bravo's trooper `index` (1 Reyes to 4 Doc) says `text` over the radio as `speaker` in `color`, their face in `mood`
+-- (bravoFace's moods), as Echo.
+function DialogueController.Bravo(
+	text: string,
+	index: number,
+	speaker: string,
+	color: Color3,
+	mood: string?,
+	hold: number?
+)
+	local current = radio
+	if not current or not screen then return end
+	local portrait = bravo[index]
+	if not portrait then
+		portrait = Bravo.New(index)
+		bravo[index] = portrait
+	end
+	screen.Enabled = true
+	current.Say(text, speaker, color, hold, portrait, mood)
+	UiClock.Wake(step)
 end
 
 -- `text` said over the radio by `speaker` in `color` (a voice with no face: the meter jumps with it), as Echo.

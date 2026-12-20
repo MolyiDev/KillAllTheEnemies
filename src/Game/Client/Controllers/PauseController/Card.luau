@@ -6,8 +6,10 @@ local StarterPlayer = game:GetService("StarterPlayer")
 local TextService = game:GetService("TextService")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
+local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local TextSizeBoost = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TextSizeBoost)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 
@@ -73,13 +75,13 @@ Card.USUAL_TEXT_WIDTH = 330
 -- How long the card moves after the hold starts or ends.
 Card.MOTION_SECONDS = math.max(Timing.IN, Timing.OUT, Timing.FLASH, Timing.RING, Timing.SHEEN_DELAY + Timing.SHEEN)
 
--- The width `line` and PAUSED take, px at 1080: the widest of the two, so the card ends where its words do. Yields.
+-- The width `line` (in the player's language) and PAUSED take, px at 1080: the widest of the two, so the card ends where its words do. Yields.
 function Card.Measure(line: string): number
 	local boost = TextSizeBoost()
 	local params = Instance.new("GetTextBoundsParams")
 	params.Width = 0
 	params.Font = Font.Display
-	params.Text = "PAUSED"
+	params.Text = Translate.T("PAUSED")
 	params.Size = Layout.TITLE - boost
 	local title = TextService:GetTextBoundsAsync(params).X
 	params.Font = Font.Bold
@@ -157,18 +159,23 @@ local function card(state: TState): Frame
 			Name = "Panel",
 			Size = UDim2.fromScale(1, 1),
 			ZIndex = 1,
-			Components.Picture(EIcons.Pause, {
+			Lettered.Picture({
+				Picture = EIcons.Pause,
+				Longest = Layout.PICTURE,
+				LetterSize = Layout.TITLE,
+				Color = Palette.Lavender,
+				IsLetter = true,
 				AnchorPoint = Vector2.new(0.5, 0.5),
 				Position = UDim2.new(0, Layout.PICTURE_X, 0.5, 0),
-				Size = Components.PictureBox(Layout.PICTURE),
 				ZIndex = 4,
 			}),
-			label({
+			Lettered.Words({
 				Name = "Title",
 				Position = UDim2.fromOffset(Layout.TEXT_X, Layout.TITLE_TOP),
-				Size = UDim2.new(1, -Layout.TEXT_X, 0, Layout.TITLE + 4),
-				TextSize = Layout.TITLE,
 				Text = "PAUSED",
+				Size = Layout.TITLE,
+				Color = Palette.Lavender,
+				TextXAlignment = Enum.TextXAlignment.Left,
 				ZIndex = 5,
 			}),
 			label({
@@ -179,6 +186,8 @@ local function card(state: TState): Frame
 				TextSize = Layout.LINE,
 				TextColor3 = Palette.Lavender,
 				TextTruncate = Enum.TextTruncate.AtEnd,
+				-- Built in the player's language, a name in it.
+				AutoLocalize = false,
 				Text = state.Line,
 				ZIndex = 5,
 			}),

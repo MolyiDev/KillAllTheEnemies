@@ -7,6 +7,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
+local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local HoldButton = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.HoldButton)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
@@ -132,7 +133,11 @@ local function holdSlab(state: Types.TState, landed: () -> number): TextButton
 					{ LayoutOrder = 1, ZIndex = 5 },
 					Enum.KeyCode.ButtonA
 				),
-				Components.Tracked("HOLD TO CLOSE", Layout.HOLD_TEXT, Layout.HOLD_TRACKING, Font.Display, {
+				Lettered.Tracked({
+					Text = "HOLD TO CLOSE",
+					Size = Layout.HOLD_TEXT,
+					Tracking = Layout.HOLD_TRACKING,
+					Color = Components.SlabColor("Pink"),
 					Name = "Word",
 					LayoutOrder = 2,
 					ZIndex = 5,
@@ -244,18 +249,16 @@ function SaveNoticeUI.Build(state: Types.TState): { Instance }
 		warning,
 		-- Words fade by their own ink; the slab, built of many pieces, fades in a group. The title slides in from the
 		-- left as every title does (ScreenMotion.Title).
-		create("TextLabel")({
+		Lettered.Words({
 			Name = "Title",
 			AnchorPoint = Vector2.new(0.5, 0.5),
 			Position = function()
 				local slide = ScreenMotion.Title(state.IsOpen(), elapsed(), Timing.TITLE_DELAY)
 				return UDim2.fromOffset(Layout.SIZE.X / 2 + math.round(slide), Layout.TITLE_Y)
 			end,
-			Size = UDim2.new(1, 0, 0, Layout.TITLE_SIZE),
-			BackgroundTransparency = 1,
-			FontFace = Font.Display,
-			TextSize = Layout.TITLE_SIZE,
-			TextColor3 = Palette.White,
+			Size = Layout.TITLE_SIZE,
+			MaxWidth = Layout.SIZE.X - 40,
+			Color = Palette.Gold,
 			Text = "YOUR SAVE WAS REPAIRED",
 			ZIndex = 2,
 			TextTransparency = function()

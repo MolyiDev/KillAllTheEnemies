@@ -20,6 +20,7 @@ local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Heading = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Heading)
+local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local Showcase = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Showcase)
@@ -45,7 +46,6 @@ local derive = vide.derive
 local source = vide.source
 local Palette = Theme.Palette
 local Progress = Motion.Progress
-local Label = Parts.Label
 local PIECES = DataCore.Equipment.ById
 local STAND = avatarTurntable.STAND
 
@@ -609,17 +609,18 @@ local function slot(state: Types.TEquipmentState, actions: Types.TEquipmentActio
 			Size = UDim2.fromScale(1, 1),
 			Hand.WashLayer(hand, 3, 2),
 			Components.Sheen(Hand.Sheen(hand, landed), 3),
-			Label({
+			-- Fitted to the card in the player's language.
+			Lettered.Words({
 				Name = "Word",
-				AnchorPoint = Vector2.new(0.5, 0),
-				Position = UDim2.fromOffset(size.X / 2, Layout.SLOT_WORD_Y),
-				Size = UDim2.fromOffset(size.X, Layout.SLOT_WORD_TEXT),
-				TextXAlignment = Enum.TextXAlignment.Center,
-				TextSize = Layout.SLOT_WORD_TEXT,
-				TextColor3 = function()
-					return if isLit() then Palette.White else Palette.Lavender
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = UDim2.fromOffset(size.X / 2, Layout.SLOT_WORD_Y + Layout.SLOT_WORD_TEXT / 2),
+				Size = Layout.SLOT_WORD_TEXT,
+				MaxWidth = size.X - 8,
+				Color = function(): Color3
+					return if isLit() then accent() else Palette.Lavender
 				end,
 				Text = string.upper(slotName),
+				ZIndex = 4,
 			}),
 			-- Faded out with the flick, eased so it is all but gone before Visible cuts it. The piece's own look (a
 			-- piece's Id is its look's), painted as it is worn.
@@ -650,15 +651,15 @@ local function slot(state: Types.TEquipmentState, actions: Types.TEquipmentActio
 					end,
 				}),
 			}),
-			Label({
+			Lettered.Words({
 				Name = "Empty",
 				AnchorPoint = Vector2.new(0.5, 0.5),
 				Position = UDim2.fromOffset(Layout.SLOT_PICTURE.X, Layout.SLOT_PICTURE.Y),
-				Size = UDim2.fromOffset(size.X, Layout.SLOT_EMPTY_TEXT),
-				TextXAlignment = Enum.TextXAlignment.Center,
-				TextSize = Layout.SLOT_EMPTY_TEXT,
-				TextColor3 = Palette.Lavender,
+				Size = Layout.SLOT_EMPTY_TEXT,
+				MaxWidth = size.X - 8,
+				Color = Palette.Lavender,
 				Text = "EMPTY",
+				ZIndex = 4,
 				Visible = function()
 					return shown() == 0 and lifted() >= 0.6
 				end,

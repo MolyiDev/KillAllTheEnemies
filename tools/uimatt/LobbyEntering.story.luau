@@ -4,7 +4,8 @@
 --     --story tools/uimatt/LobbyEntering.story.luau --viewport 1920x1080 --scale 1 --background 40,40,60 --time 1.5 \
 --     --controls '{"Moment": "Rest", "Squad": 2}' --dir <out>
 -- Moment: Rest (everything landed, his numbers), Open (the screen going up 0.2 s in, for `rur-native sequence`).
--- Squad: 1 to 4. Bought: true for a run something was bought in with Robux. The stage behind is a still of the elevator (stage.png) with block bodies standing in for avatars.
+-- Squad: 1 to 4. Bought: true for a run something was bought in with Robux. The stage behind is a still of the recovery bay
+-- (Assets/models/Lobby/RecoveryBay/preview/stage.png, its film's last frame) with stand-ins for avatars.
 -- rur reads the project file as plain JSON, so strip its comments into a copy first. The group-owned images 403
 -- offline, so they are swapped for the local PNGs they were made from.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -74,15 +75,15 @@ local function swapImages(root: Instance)
 	root.DescendantAdded:Connect(swap)
 end
 
--- Where each slot's tag goes over the stage render (stage.png, ror's render of the elevator with block bodies on
--- Stage's spots, from Stage's camera): x, y in px and the head's distance (studs), worked out from the same camera.
+-- Where each slot's tag goes over the stage render (the bay's film, its bodies on Stage's spots, from Stage's camera): x,
+-- y in px and the head's distance (studs), worked out from the same camera.
 local HEADS = {
-	Vector3.new(869, 435, 16.9),
-	Vector3.new(573, 474, 19.9),
-	Vector3.new(1192, 474, 19.9),
-	Vector3.new(283, 471, 15.9),
+	Vector3.new(915, 481, 17.1),
+	Vector3.new(604, 491, 21.1),
+	Vector3.new(1239, 482, 20.8),
+	Vector3.new(307, 481, 21.0),
 }
-local STAGE = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/lobby/preview/entering/stage.png"
+local STAGE = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/models/Lobby/RecoveryBay/preview/stage.png"
 
 local ACTIONS = {
 	Close = function() end,

@@ -165,6 +165,8 @@ function Field.Build(state: Types.TCodesState, actions: Types.TCodesActions): Fr
 			BackgroundTransparency = 1,
 			FontFace = Font.Display,
 			TextSize = Layout.LETTER,
+			-- A letter of the code typed: never translated.
+			AutoLocalize = false,
 			Text = char,
 			TextColor3 = function()
 				local color = Palette.White:Lerp(Palette.Pink, pop())
@@ -209,6 +211,7 @@ function Field.Build(state: Types.TCodesState, actions: Types.TCodesActions): Fr
 			BackgroundTransparency = 1,
 			FontFace = Font.Display,
 			TextSize = Layout.LETTER,
+			AutoLocalize = false,
 			Text = function()
 				return if isGoing() then slot.Letter() else ""
 			end,
@@ -391,6 +394,7 @@ function Field.Build(state: Types.TCodesState, actions: Types.TCodesActions): Fr
 			TextSize = 1,
 			TextTransparency = 1,
 			PlaceholderText = "",
+			AutoLocalize = false,
 			Text = state.Text,
 			ZIndex = 7,
 			vide.action(function(instance: Instance)

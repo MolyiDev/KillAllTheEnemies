@@ -11,9 +11,11 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
+local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local uiSounds = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.uiSounds)
 local LevelRewardsCore = require(ReplicatedStorage.Shared.Core.LevelRewardsCore)
@@ -27,7 +29,6 @@ local source = vide.source
 local Palette = Theme.Palette
 local Font = Theme.Font
 local Progress = Motion.Progress
-local Label = Parts.Label
 
 -- In px at 1080, from the card's top left (Parts.Layout.CARD: 516 x 96), the order card's pieces where they fit.
 local Layout = table.freeze({
@@ -126,8 +127,8 @@ type TCardMotion = {
 -- The plaque's words, glyph and colour for a reward claimed or behind the pass (a level's own is the card's).
 type TPlaqueLook = { Text: string, Glyph: string, Color: Color3 }
 local PLAQUE_LOOKS: { [string]: TPlaqueLook } = table.freeze({
-	Claimed = table.freeze({ Text = "CLAIMED", Glyph = EIcons.Check, Color = Palette.Green }),
-	Locked = table.freeze({ Text = "LOCKED", Glyph = EIcons.Lock, Color = Palette.Gold }),
+	Claimed = table.freeze({ Text = Translate.Mark("CLAIMED"), Glyph = EIcons.Check, Color = Palette.Green }),
+	Locked = table.freeze({ Text = Translate.Mark("LOCKED"), Glyph = EIcons.Lock, Color = Palette.Gold }),
 })
 
 local Card = {}
@@ -324,7 +325,11 @@ local function claimButton(motion: TCardMotion, press: () -> ()): TextButton
 				local glint = hand.Glint()
 				return if glint < 1 then glint else motion.Idle()
 			end, 3),
-			Components.Tracked("CLAIM", Layout.BUTTON_TEXT, 2, Font.Display, {
+			Lettered.Tracked({
+				Text = "CLAIM",
+				Size = Layout.BUTTON_TEXT,
+				Tracking = 2,
+				Color = Components.SlabColor("Go"),
 				AnchorPoint = Vector2.new(0.5, 0.5),
 				Position = UDim2.fromScale(0.5, 0.5),
 				ZIndex = 4,
@@ -358,6 +363,11 @@ local function plaque(motion: TCardMotion, level: number): Frame
 	local look = derive(function(): TPlaqueLook
 		local current = word()
 		return if current == "Level" then levelLook else PLAQUE_LOOKS[current] or levelLook
+	end)
+	local plaqueText = derive(function(): string
+		local current = look()
+		if current == levelLook then return Translate.F("LEVEL {level}", { level = level }) end
+		return Translate.T(current.Text)
 	end)
 
 	return Parts.Plaque({
@@ -395,28 +405,45 @@ local function plaque(motion: TCardMotion, level: number): Frame
 				SortOrder = Enum.SortOrder.LayoutOrder,
 				Padding = UDim.new(0, 8),
 			}),
-			Components.Picture(function(): string
-				return look().Glyph
-			end, {
+			-- The white-plastic tick is lettered as a letter is; the padlock and the rank are pictures of their own.
+			Lettered.Picture({
+				Picture = EIcons.Check,
+				Longest = Layout.PLAQUE_GLYPH,
+				LetterSize = Layout.PLAQUE_TEXT,
+				Color = Palette.Green,
+				IsLetter = true,
 				LayoutOrder = 1,
-				Size = Components.PictureBox(Layout.PLAQUE_GLYPH),
-				ImageColor3 = function(): Color3
-					-- The white-plastic tick takes its colour; the padlock and the rank are pictures of their own.
-					return if word() == "Claimed" then Palette.Green else Palette.White
+				ZIndex = 4,
+				Visible = function()
+					return word() == "Claimed"
 				end,
 			}),
-			Label({
-				LayoutOrder = 2,
-				AutomaticSize = Enum.AutomaticSize.X,
-				Size = UDim2.fromOffset(0, Layout.PLAQUE_TEXT),
-				TextSize = Layout.PLAQUE_TEXT,
-				TextYAlignment = Enum.TextYAlignment.Center,
-				TextColor3 = function(): Color3
+			Lettered.Picture({
+				Picture = function(): string
+					return look().Glyph
+				end,
+				Longest = Layout.PLAQUE_GLYPH,
+				LetterSize = Layout.PLAQUE_TEXT,
+				Color = function(): Color3
 					return look().Color
 				end,
-				Text = function(): string
-					return look().Text
+				LayoutOrder = 1,
+				ZIndex = 4,
+				Visible = function()
+					return word() ~= "Claimed"
 				end,
+			}),
+			-- Fitted beside its glyph on the plaque, in the player's language.
+			Lettered.Words({
+				LayoutOrder = 2,
+				Size = Layout.PLAQUE_TEXT,
+				MaxWidth = Layout.PLAQUE_SIZE.X - Layout.PLAQUE_GLYPH - 28,
+				Color = function(): Color3
+					return look().Color
+				end,
+				IsVerbatim = true,
+				Text = plaqueText,
+				ZIndex = 4,
 			}),
 		}),
 	})
@@ -450,16 +477,21 @@ local function tile(
 			Thickness = 1,
 			ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
 		}),
-		Components.Picture(function(): string
-			return Parts.PictureOf(motion.Reward())
-		end, {
+		-- Lettered with the reward's words, in the card's colour.
+		Lettered.Picture({
 			Name = "Picture",
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.fromScale(0.5, 0.5),
-			Size = Components.PictureBox(Layout.PICTURE),
-			ImageColor3 = function(): Color3
+			Picture = function(): string
+				return Parts.PictureOf(motion.Reward())
+			end,
+			Longest = Layout.PICTURE,
+			LetterSize = Layout.TITLE_TEXT,
+			Weight = Lettered.GLYPH_WEIGHT,
+			Color = motion.Accent,
+			Tint = function(): Color3
 				return if isDim() then Parts.DIM_PICTURE else Palette.White
 			end,
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0.5, 0.5),
 			ZIndex = 2,
 			vide.action(function(instance: Instance)
 				actions.MarkGlyph(row, level, instance :: GuiObject)
@@ -470,11 +502,15 @@ local function tile(
 				end,
 			}),
 		}),
-		Components.Picture(EIcons.Lock, {
+		Lettered.Picture({
 			Name = "Lock",
+			Picture = EIcons.Lock,
+			Longest = Layout.LOCK,
+			LetterSize = Layout.TITLE_TEXT,
+			Weight = Lettered.GLYPH_WEIGHT,
+			Color = Palette.Gold,
 			AnchorPoint = Vector2.new(0.5, 0.5),
 			Position = UDim2.fromScale(1, 0),
-			Size = Components.PictureBox(Layout.LOCK),
 			Visible = motion.IsLockShown,
 			ImageTransparency = function()
 				return Motion.Accelerate(motion.LockOff())
@@ -619,19 +655,21 @@ function Card.Build(
 				return Progress(state.Now(), motion.StrikeAt(), Timing.SWEEP)
 			end, 3),
 			tile(motion, hand, actions, row, level),
-			Label({
+			Lettered.Words({
 				Name = "Title",
 				AnchorPoint = Vector2.new(0, 0.5),
 				Position = UDim2.fromOffset(Layout.TITLE_X, Card.SIZE.Y / 2),
-				Size = UDim2.fromOffset(Layout.BUTTON.X - Layout.TITLE_X - 12, Layout.TITLE_TEXT),
-				TextSize = Layout.TITLE_TEXT,
-				TextYAlignment = Enum.TextYAlignment.Center,
-				TextColor3 = function(): Color3
-					return if motion.IsReached() and not motion.IsLocked() then Palette.White else Palette.Lavender
+				Size = Layout.TITLE_TEXT,
+				MaxWidth = Layout.BUTTON.X - Layout.TITLE_X - 12,
+				TextXAlignment = Enum.TextXAlignment.Left,
+				Color = function(): Color3
+					return if motion.IsReached() and not motion.IsLocked() then motion.Accent() else Palette.Lavender
 				end,
+				IsVerbatim = true,
 				Text = function(): string
 					return Parts.TitleOf(motion.Reward())
 				end,
+				ZIndex = 4,
 			}),
 			claimButton(motion, press),
 			plaque(motion, level),

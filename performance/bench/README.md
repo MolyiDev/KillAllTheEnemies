@@ -9,7 +9,7 @@ after another, on the device it runs on. Started 2026-12-17.
 | --- | --- |
 | `python3 tools/bench/bench.py studio game\|lobby <label>` | A whole place in a playtest of its own, the MicroProfiler read for every phase (~45-60 min). `--fast`: without it (~25-35 min). `--only=screen/Shop,boss/`: the cases whose names hold a word. `--keep`: leave the playtest up |
 | `... --hidden` | Lets Studio's window be off the screen: what the scripts and the UI cost is right, the world is not drawn |
-| the console's `bench [words]` on a phone, then `python3 tools/bench/bench.py phone <label> [--dumps]` | The same cases on the phone, read off `adb logcat`; `--dumps` also fetches a MicroProfiler dump a case (`tools/phone/mp.py`). Not tried on the phone yet: the build with `bench` in it has to be published first |
+| the console's `bench [words]`, or the admin panel's BENCHMARK card (a phone has no console key), then `python3 tools/bench/bench.py phone <label> [--dumps]` | The same cases on the phone, read off `adb logcat` (long lines come in pieces it joins; it logs the skin's heat a case, saves after each and takes a dropped log up again); `--dumps` also fetches a MicroProfiler dump 1 s into every phase (`tools/phone/mp.py`). A word after `-` leaves out what holds it (`-flash,-admin`) |
 | `bench.py report <run>` / `case <run> <name>` / `compare <before> <after> [ms]` | The heaviest, the longest frames and what was left behind / one case with its timers / what moved |
 
 Runs are in `runs/` (the 2026-12-17 ones below).
@@ -77,3 +77,30 @@ Spiderlings 197 ms, Skull Staff 121, Cauldron 112, Big Bite 84, Midnight Ride 83
 72, the Spider Queen's intro 69, the Crusher's arrival 58.
 
 Not measured: what the match's world costs to draw; anything on the phone.
+
+## The phone, the whole Game place (2026-12-20)
+
+Galaxy A13, graphics level 1, run `runs/2026-12-20_0647-phone-game-full3.json` (150 cases, the admin panel's tabs left
+out). **The phone was hot the whole run (41.7 -> 44.4 C skin, throttled)**: read it for the order of costs, not their
+size. Medians of each group's phase P50 (ms a frame), the GPU's and the render CPU's:
+
+| Group | P50 | GPU | Render CPU | Triangles |
+| --- | --- | --- | --- | --- |
+| idle | 38.6 | 23.1 | 29.9 | 22k |
+| screen | 41.4 | 26.8 | 32.8 | 26k |
+| event, mission, boss, run | 38-43 | 24-32 | 37-39 | 23-30k |
+| enemy (5 of a type) | 51.6 | 34.1 | 37.2 | 71k |
+| crowd (60-255) | 54.9 | 35.4 | 42.1 | 118k |
+| gun (in a crowd of 90) | 58.5 | 47.0 | 46.6 | 229k |
+| ability (in the crowd) | 61.2 | 51.8 | 54.5 | 250k |
+| look (in the crowd) | 66.4 | 56.3 | 67.2 | 263k |
+| trick (in the crowd) | 76.0 | 76.2 | 73.4 | 290k |
+| abuse | 105.5 | 52.0 | 69.1 | 172k |
+
+Our code, mean ms a frame over every phase: `UiClock` 2.45, `WeaponController` 2.31, `EnemiesController` 2.02,
+`WeaponPadController` 1.07, `AbilityController` 1.04, `MissionsController` 0.94 (no mission in the run),
+`BodyPoseController1` 0.79, `PodController` 0.74 (no pod most of it), `EyeBookController` 1.0 (the Eye Book left in
+hand by the gun cases). Standing idle with nothing on: WeaponPad 0.56, Missions 0.88, Pod 0.59, UiClock 1.48.
+
+The first full run (`2026-12-20_0228-phone-game-full1.json`) is spoiled: the pool case crashed (no Highlight room)
+and everything after it was measured with its dead crowd still drawn; the phone froze at case 153.

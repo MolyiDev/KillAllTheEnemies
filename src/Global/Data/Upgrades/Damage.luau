@@ -11,7 +11,7 @@ local data: TData.TUpgrade = {
 	Icon = EIcons.UpgradeDamage,
 	Value = 0.1,
 	MaxLevel = 2,
-	Description = "+%d%% damage",
+	Description = "+{n}% damage",
 	PercentScale = 100,
 }
 

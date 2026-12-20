@@ -25,7 +25,7 @@
 -- read the run's clock, so how fast the player is matters: PACE=0.5 plays each wave's fighting in half the model's
 -- seconds (a quick human: the user reached the first boss in 0.4 of the model's time on 2026-12-11), PACE=1.5 in half
 -- as many again (one taking their time). SKIP=1 skips every wave as soon as it may (auto-skip): a wave takes its
--- fighting or the skip's 5 s (10 s from wave 6) with its countdown, whichever is longer. The clock is that real time.
+-- fighting or the skip's 5 s (10 s from wave 6) or its spawning, with its countdown, whichever is longer. The clock is that real time.
 -- TIME=0 brings nothing by time: every boss on its kills alone (every 20 waves), the pod every 5 waves and the events
 -- every 2 or 3, as before 2026-12-17. It is the class grid's measure (Balance.md section 15): a slower class meeting its
 -- bosses, pods and events sooner would hide what it is slower by.
@@ -245,7 +245,9 @@ for round = 1, LAST_WAVE do
 	local fightSeconds = waveSeconds * PACE
 	local countdown = RoundCore.PREPARE_SECONDS
 	if IS_SKIP then
-		local cadence = countdown + RoundCore.GetSkipAfterSeconds(round)
+		-- The skip also waits for the wave to finish spawning (RoundService.canSkip), the cap never reached here.
+		local spawning = count / RoundCore.SPAWNS_PER_SECOND
+		local cadence = countdown + math.max(RoundCore.GetSkipAfterSeconds(round), spawning)
 		countdown = math.max(cadence - fightSeconds, 0)
 	end
 	local took = countdown + fightSeconds

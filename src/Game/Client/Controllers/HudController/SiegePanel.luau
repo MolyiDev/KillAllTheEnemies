@@ -10,6 +10,7 @@ local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Co
 local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local BarJuice = require(script.Parent.BarJuice)
 local EventPanel = require(script.Parent.EventPanel)
 local HealthBar = require(script.Parent.HealthBar)
@@ -283,8 +284,10 @@ function SiegePanel.Build(
 	local hint = Lettered.Words({
 		Name = "Hint",
 		Text = function()
-			if siege.IsMounted() then return `SHIELD DROPS IN {siege.ShieldLeft()}` end
-			return "GET ON A TURRET!"
+			if siege.IsMounted() then
+				return Translate.F("SHIELD DROPS IN {seconds}", { seconds = siege.ShieldLeft() })
+			end
+			return Translate.Mark("GET ON A TURRET!")
 		end,
 		Size = Layout.HINT_SIZE,
 		Color = Palette.Gold,
@@ -327,11 +330,12 @@ function SiegePanel.Build(
 				}),
 			})
 		),
-		EventPanel.Label("CRYSTALS"),
+		EventPanel.Label(Translate.Mark("CRYSTALS")),
 	})
 
+	-- Drawn on a count's label (never the engine's), so translated here.
 	local stepName = derive(function(): string
-		return SiegeCore.Tune.STEP_NAMES[siege.Step()] or "GOLD"
+		return Translate.T(SiegeCore.Tune.STEP_NAMES[siege.Step()] or "GOLD")
 	end)
 	local stepSize = derive(function(): number
 		local most = Layout.STEP_SIZES[siege.Step()] or Shared.COUNT_SIZE
@@ -377,7 +381,7 @@ function SiegePanel.Build(
 				end,
 			}),
 		}, stepSize),
-		EventPanel.Label("PRIZE"),
+		EventPanel.Label(Translate.Mark("PRIZE")),
 	})
 
 	return EventPanel.Build({
@@ -385,13 +389,13 @@ function SiegePanel.Build(
 		BarBottom = barBottom,
 		ClearOfSquare = clearOfSquare,
 		Picture = EIcons.SiegeCrystal,
-		Title = "DEFEND THE CRYSTAL",
+		Title = Translate.Mark("DEFEND THE CRYSTAL"),
 		Accent = accent,
 		Word = function()
 			local how = outcome()
-			if how == EOutcome.Broken then return "CRYSTAL SHATTERED" end
-			if how == EOutcome.Recalled then return "SIEGE CALLED OFF" end
-			return "CRYSTAL HELD!"
+			if how == EOutcome.Broken then return Translate.Mark("CRYSTAL SHATTERED") end
+			if how == EOutcome.Recalled then return Translate.Mark("SIEGE CALLED OFF") end
+			return Translate.Mark("CRYSTAL HELD!")
 		end,
 		WordColor = function()
 			return if outcome() == EOutcome.Done then Palette.White else Palette.Lavender

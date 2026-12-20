@@ -14,7 +14,7 @@ local data: TData.TUpgrade = {
 	Value = 0.4,
 	PotionValue = 2,
 	MaxLevel = 2,
-	Description = "Every kill heals %d health",
+	Description = "Every kill heals {n} health",
 	PercentScale = 1,
 }
 

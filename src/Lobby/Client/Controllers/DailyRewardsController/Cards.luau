@@ -15,11 +15,13 @@ local Stamp = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Stamp)
 local GunPicture = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.GunPicture)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Icons = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Icons)
+local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local Ribbon = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Ribbon)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local Showcase = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Showcase)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local DailyRewardsCore = require(ReplicatedStorage.Shared.Core.DailyRewardsCore)
 local WeaponParts = require(script.Parent.Parent.WeaponsController.Parts)
 local Parts = require(script.Parent.Parts)
@@ -30,7 +32,6 @@ local create = vide.create
 local derive = vide.derive
 local Palette = Theme.Palette
 local Progress = Motion.Progress
-local Label = Parts.Label
 local WEEK = DailyRewardsCore.WEEK
 
 -- His drawn rects in px at 1080: the cards' corners on the screen, then each piece from its card's top left.
@@ -123,8 +124,6 @@ local RAYS_GLOW_ALPHA = 0.45
 -- His claimed gem: the glyph, dimmed into the face.
 local CLAIMED_GEM = 0.72
 local CLAIMED_VALUE = 0.7
--- How see-through the edge round white words on a plate or a slab is (ItemCard's plate).
-local WORD_STROKE = 0.6
 local DISC_FILL = 0.9
 local DISC_LINE = 0.45
 -- How much of the art behind the prize goes once the day is claimed.
@@ -212,15 +211,6 @@ Cards.CLAIM_SECONDS = Timing.STAMP_DELAY + Timing.STAMP + Timing.SETTLE + Timing
 Cards.TURN_SECONDS = Timing.STAMP_DELAY + Timing.STAMP + Timing.SETTLE + 0.5
 -- Tomorrow's card has winked this long after a week has turned.
 Cards.WINK_AFTER_TURN_SECONDS = Timing.WINK_AFTER_TURN + Timing.WINK
-
--- White words edged dark, on a plate or a slab (ItemCard's plate title).
-local function plateWords(props: { [any]: any }): TextLabel
-	return Label({
-		TextYAlignment = Enum.TextYAlignment.Center,
-		create("UIStroke")({ Color = Color3.new(), Transparency = WORD_STROKE, Thickness = 1.5 }),
-		props,
-	})
-end
 
 -- ============================== A card's state ==============================
 
@@ -555,12 +545,13 @@ local function claimTag(card: TCard, middleY: number, isPrize: boolean): { Insta
 				return 1 - gone()
 			end,
 		}),
-		plateWords({
+		Lettered.Words({
 			AnchorPoint = Vector2.new(0.5, 0.5),
 			Position = UDim2.fromScale(0.5, 0.5),
-			Size = UDim2.new(1, 0, 0, Parts.CLAIM_TEXT),
-			TextSize = Parts.CLAIM_TEXT,
+			Size = Parts.CLAIM_TEXT,
+			Color = Components.SlabColor("Go"),
 			Text = "CLAIM NOW",
+			MaxWidth = Parts.CLAIM_SLAB.X - 12,
 			ZIndex = 4,
 		}),
 	})
@@ -672,12 +663,15 @@ end
 local function gemsPieces(card: TCard): { Instance }
 	return {
 		rays(card),
-		Label({
+		Lettered.Words({
 			Name = "Value",
 			AnchorPoint = Vector2.new(0.5, 0),
 			Position = UDim2.fromOffset(card.Size.X / 2, Layout.VALUE_TOP),
-			Size = UDim2.fromOffset(card.Size.X - 20, Layout.VALUE_TEXT),
-			TextSize = Layout.VALUE_TEXT,
+			Size = Layout.VALUE_TEXT,
+			Color = Parts.GEM_BLUE,
+			IsVerbatim = true,
+			MaxWidth = card.Size.X - 20,
+			ZIndex = 4,
 			Text = function()
 				local gems = DailyRewardsCore.GemsOf(card.Day())
 				local counted = math.round(gems * Motion.Out(card.Counted()) / 5) * 5
@@ -788,13 +782,16 @@ local function prizePieces(card: TCard, art: Frame?): { Instance }
 				}),
 			}),
 		vide.switch(card.Day)(ribbons),
-		Label({
+		Lettered.Words({
 			Name = "Name",
 			AnchorPoint = Vector2.new(0.5, 0),
 			Position = UDim2.fromOffset(Layout.DISC.X, Layout.NAME_TOP),
-			Size = UDim2.fromOffset(Layout.NAME_SIZE.X, Layout.NAME_SIZE.Y),
-			TextScaled = true,
-			TextYAlignment = Enum.TextYAlignment.Center,
+			Size = Layout.NAME_SIZE.Y,
+			MaxWidth = Layout.NAME_SIZE.X,
+			Color = function(): Color3
+				local tier = rarity()
+				return if tier then tier.Accent else Parts.GEM_BLUE
+			end,
 			Text = function()
 				local current = gun()
 				if current then return string.upper(current.Name) end
@@ -804,7 +801,6 @@ local function prizePieces(card: TCard, art: Frame?): { Instance }
 				return if card.IsGemsPrize() then claimedDim(card) else 0
 			end,
 			ZIndex = 6,
-			create("UITextSizeConstraint")({ MaxTextSize = Layout.NAME_SIZE.Y }),
 		}),
 		-- His gold tag, in the gun's own rarity.
 		Components.Tag({
@@ -814,8 +810,9 @@ local function prizePieces(card: TCard, art: Frame?): { Instance }
 			end,
 			Text = function()
 				local tier = rarity()
-				return `{if tier then tier.Text else "LEGENDARY"} WEAPON`
+				return Translate.F("{rarity} WEAPON", { rarity = Translate.T(if tier then tier.Text else "LEGENDARY") })
 			end,
+			AutoLocalize = false,
 			IsInk = function()
 				local tier = rarity()
 				return not tier or tier.IsInk
@@ -1019,7 +1016,7 @@ local function face(
 			create("UIScale")({ Scale = card.Scale }),
 			Hand.WashLayer(hand, 3, 2),
 			Components.Sheen(card.Sheen, 7),
-			plateWords({
+			Lettered.Words({
 				Name = "Day",
 				AnchorPoint = Vector2.new(0.5, 0.5),
 				-- In the middle of the plate, which is inside the card's rim and edge.
@@ -1027,10 +1024,13 @@ local function face(
 					size.X / 2,
 					Layout.CARD_EDGE + (if card.IsPrize then Layout.PRIZE_BAND else Layout.BAND) / 2
 				),
-				Size = UDim2.fromOffset(size.X - 20, if card.IsPrize then Layout.PRIZE_DAY_TEXT else Layout.DAY_TEXT),
-				TextSize = if card.IsPrize then Layout.PRIZE_DAY_TEXT else Layout.DAY_TEXT,
+				Size = if card.IsPrize then Layout.PRIZE_DAY_TEXT else Layout.DAY_TEXT,
+				Color = card.Accent,
+				IsVerbatim = true,
+				MaxWidth = size.X - 20,
+				ZIndex = 4,
 				Text = function()
-					return `DAY {card.Day()}`
+					return Translate.F("DAY {day}", { day = card.Day() })
 				end,
 			}),
 			gemGlyph,

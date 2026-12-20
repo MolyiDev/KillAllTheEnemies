@@ -12,10 +12,13 @@ local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
+local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local Switched = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Switched)
+local TextFit = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TextFit)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local SpinsCore = require(ReplicatedStorage.Shared.Core.SpinsCore)
 local formatCountdown = require(ReplicatedStorage.GlobalShared.Utils.Functions.formatCountdown)
 local countPicker = require(script.Parent.Parent.Parent.Utils.countPicker)
@@ -108,10 +111,6 @@ local Screen = {}
 
 Screen.LEAVE_SECONDS = ScreenMotion.LEAVE_SECONDS
 
-local function plural(count: number, word: string): string
-	return if count == 1 then `{count} {word}` else `{count} {word}S`
-end
-
 -- SPIN: his green slab with the die, and how many it turns past one (SPIN x3). Selling spins it turns his violet Robux
 -- slab with the price of that many; with nothing to spin and nothing for sale, or while the reels turn, it is the grey
 -- one. The die rolls a quarter turn for every card that passes the first reel's pointer.
@@ -126,6 +125,14 @@ local function spinButton(
 		local mode = state.Mode()
 		return mode == "Spin" or mode == "Buy"
 	end)
+	local kind = derive(function(): string
+		local mode = state.Mode()
+		if mode == "Spin" then return "Go" end
+		return if mode == "Buy" then "Violet" else "Off"
+	end)
+	local color = function(): Color3
+		return Components.SlabColor(kind())
+	end
 	local hand = Hand.React("Operate", isLive)
 	local roll = derive(function(): number
 		return -90 * reading().X
@@ -256,11 +263,7 @@ local function spinButton(
 			}),
 		}),
 		Components.Slab({
-			Kind = function()
-				local mode = state.Mode()
-				if mode == "Spin" then return "Go" end
-				return if mode == "Buy" then "Violet" else "Off"
-			end,
+			Kind = kind,
 			Brackets = true,
 			GlowTransparency = function()
 				return 0.6 - 0.3 * hand.Light() - Timing.BECKON_GLOW * Motion.Bump(beckoned())
@@ -282,27 +285,32 @@ local function spinButton(
 					Padding = UDim.new(0, Layout.BUTTON_GAP),
 					SortOrder = Enum.SortOrder.LayoutOrder,
 				}),
-				Components.Picture(EIcons.Dice, {
+				Lettered.Picture({
+					Picture = EIcons.Dice,
+					Longest = Layout.DIE,
+					LetterSize = Layout.BUTTON_TEXT,
+					Color = color,
 					Name = "Die",
 					LayoutOrder = 1,
-					Size = Components.PictureBox(Layout.DIE),
 					Rotation = function()
 						return roll() + kick() + beckonRoll()
 					end,
 					ZIndex = 5,
 				}),
-				Components.Tracked("SPIN", Layout.BUTTON_TEXT, Layout.BUTTON_TRACKING, Font.Display, {
+				Lettered.Tracked({
 					Name = "Word",
+					Text = "SPIN",
+					Size = Layout.BUTTON_TEXT,
+					Tracking = Layout.BUTTON_TRACKING,
+					Color = color,
 					LayoutOrder = 2,
 					ZIndex = 5,
 				}),
-				Parts.Label({
+				Lettered.Words({
 					Name = "Count",
 					LayoutOrder = 3,
-					AutomaticSize = Enum.AutomaticSize.X,
-					Size = UDim2.fromOffset(0, Layout.BUTTON_COUNT_TEXT),
-					TextSize = Layout.BUTTON_COUNT_TEXT,
-					TextYAlignment = Enum.TextYAlignment.Center,
+					Size = Layout.BUTTON_COUNT_TEXT,
+					Color = color,
 					Visible = function()
 						return state.Batch() > 1
 					end,
@@ -350,10 +358,12 @@ end
 local function spinsLeft(state: Types.TSpinsState): TextLabel
 	local text = derive(function(): string
 		local free = state.FreeLeft()
-		if free > 0 then return `{plural(free, "FREE SPIN")} LEFT TODAY` end
+		if free == 1 then return Translate.T("1 FREE SPIN LEFT TODAY") end
+		if free > 0 then return Translate.F("{count} FREE SPINS LEFT TODAY", { count = free }) end
 		local bought = state.Bought()
-		if bought > 0 then return `{plural(bought, "EXTRA SPIN")} LEFT` end
-		return "NO FREE SPINS LEFT TODAY"
+		if bought == 1 then return Translate.T("1 EXTRA SPIN LEFT") end
+		if bought > 0 then return Translate.F("{count} EXTRA SPINS LEFT", { count = bought }) end
+		return Translate.T("NO FREE SPINS LEFT TODAY")
 	end)
 	local sting, strikeSting = Hand.Kick(Timing.STING_PERIOD, 1)
 	local last = nil
@@ -375,6 +385,8 @@ local function spinsLeft(state: Types.TSpinsState): TextLabel
 		TextColor3 = function()
 			return Palette.Lavender:Lerp(Palette.White, math.clamp(sting(), 0, 1))
 		end,
+		-- Translated here, with its count in it.
+		AutoLocalize = false,
 		Text = text,
 	})
 end
@@ -542,10 +554,18 @@ function Screen.Build(
 								Name = "Clock",
 								Position = UDim2.fromOffset(Layout.CLOCK.X, Layout.CLOCK.Y),
 								Size = UDim2.fromOffset(320, Layout.CLOCK_TEXT),
-								TextSize = Layout.CLOCK_TEXT,
+								-- Fitted to the words alone: the clock's digits keep one width.
+								TextSize = TextFit.Fit(function(): string
+									return Translate.F("NEXT FREE SPIN  {time}", { time = "00:00:00" })
+								end, Layout.CLOCK_TEXT, 320),
 								TextColor3 = Palette.Lavender,
+								-- Translated here, with its clock in it: rewritten every second.
+								AutoLocalize = false,
 								Text = function()
-									return `NEXT FREE SPIN  {formatCountdown(state.SecondsLeft())}`
+									return Translate.F(
+										"NEXT FREE SPIN  {time}",
+										{ time = formatCountdown(state.SecondsLeft()) }
+									)
 								end,
 							}),
 							picker,

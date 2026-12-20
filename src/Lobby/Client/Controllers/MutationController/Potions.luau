@@ -17,7 +17,9 @@ local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lett
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local Scrollbar = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Scrollbar)
+local TextFit = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TextFit)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local PotionsCore = require(ReplicatedStorage.GlobalShared.Core.PotionsCore)
 local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
@@ -70,6 +72,7 @@ local Layout = table.freeze({
 	DISSOLVE = Rect.new(1382, 432, 1592, 466),
 	CANCEL = Rect.new(1230, 432, 1360, 466),
 	ACTION_TEXT = 20,
+	ACTION_GLYPH = 20,
 	-- The refund's or a closed slot's price's bottom, over the name plate (ItemCard's band: 190 - 3 - 44).
 	CARD_REFUND_BOTTOM = 140,
 	-- A closed bag slot's lock: smaller and raised, so its price stands clear under it.
@@ -95,7 +98,7 @@ local Potions = {}
 
 Potions.CRUNCH = Timing.CRUNCH
 
-local SLOT_WORDS = table.freeze({ "1ST SLOT", "2ND SLOT", "3RD SLOT" })
+local SLOT_WORDS = table.freeze({ Translate.Mark("1ST SLOT"), Translate.Mark("2ND SLOT"), Translate.Mark("3RD SLOT") })
 
 local function potionById(state: Types.TLabState, potionId: number): Types.TPotion?
 	for _, potion in state.Potions() do
@@ -155,17 +158,22 @@ local function slot(state: Types.TLabState, actions: Types.TLabActions, index: n
 		return state.Gems() < PotionsCore.GEM_SLOT_PRICE
 	end)
 
+	-- In the player's language: drawn with AutoLocalize off.
 	local title = derive(function(): string
 		local held = potion()
-		if held then return string.upper(DataCore.Potions.ById[held.Recipe].Name) end
-		if isOpen() then return "EMPTY SLOT" end
-		return `UNLOCK {SLOT_WORDS[index] or "SLOT"}`
+		if held then return Translate.T(string.upper(DataCore.Potions.ById[held.Recipe].Name)) end
+		if isOpen() then return Translate.T("EMPTY SLOT") end
+		return Translate.F("UNLOCK {slot}", { slot = Translate.T(SLOT_WORDS[index] or "SLOT") })
 	end)
 	local lines = derive(function(): { string }
 		local held = potion()
 		if held then return Parts.EffectLines(DataCore.Potions.ById[held.Recipe], held.Rarity) end
-		if isOpen() then return { "Pick a potion below", "to drink it next match" } end
-		return { if kind() == 3 then "Bought once, yours for good" else "With the Extra Potion Slot pass" }
+		if isOpen() then return { Translate.T("Pick a potion below"), Translate.T("to drink it next match") } end
+		return {
+			if kind() == 3
+				then Translate.T("Bought once, yours for good")
+				else Translate.T("With the Extra Potion Slot pass"),
+		}
 	end)
 	local layout = derive(function()
 		return Layout.SLOT_LINES[#lines()] or Layout.SLOT_LINES[2]
@@ -180,12 +188,15 @@ local function slot(state: Types.TLabState, actions: Types.TLabActions, index: n
 				return UDim2.fromOffset(Layout.SLOT_SIZE.X - Layout.SLOT_TEXT_X - 12, layout().Text)
 			end,
 			FontFace = Font.DisplayBold,
+			-- Fitted in the player's language: a closed slot's price stands under its one line.
 			TextSize = function()
-				return layout().Text
+				local size = layout().Text
+				return TextFit.Size(lines()[at] or "", size, Layout.SLOT_SIZE.X - Layout.SLOT_TEXT_X - 12, size - 3)
 			end,
 			TextColor3 = function()
 				return if potion() then Palette.White else Palette.Lavender
 			end,
+			AutoLocalize = false,
 			Text = function()
 				return lines()[at] or ""
 			end,
@@ -278,10 +289,11 @@ local function slot(state: Types.TLabState, actions: Types.TLabActions, index: n
 				TextSize = 20,
 				TextColor3 = Palette.Lavender,
 				TextXAlignment = Enum.TextXAlignment.Right,
+				AutoLocalize = false,
 				Text = function()
 					local held = potion()
 					if held then return Parts.MatchesWord(held.Matches) end
-					return SLOT_WORDS[index] or ""
+					return if SLOT_WORDS[index] then Translate.T(SLOT_WORDS[index]) else ""
 				end,
 			}),
 			Label({
@@ -293,6 +305,7 @@ local function slot(state: Types.TLabState, actions: Types.TLabActions, index: n
 				TextColor3 = function()
 					return if isOpen() and not potion() then Palette.Lavender else Palette.White
 				end,
+				AutoLocalize = false,
 				Text = title,
 			}),
 			line(1),
@@ -339,6 +352,7 @@ local function slot(state: Types.TLabState, actions: Types.TLabActions, index: n
 						if kind() == 2 then return Palette.White end
 						return if gemsShort() then Palette.Lavender else Palette.Gold
 					end,
+					AutoLocalize = false,
 					Text = function()
 						if kind() == 2 then return Components.Commas(ShopCore.ByName.PotionSlot.Robux) end
 						return Components.Commas(PotionsCore.GEM_SLOT_PRICE)
@@ -589,9 +603,10 @@ local function potionCard(
 					FontFace = Font.DisplayBold,
 					TextSize = 20,
 					TextColor3 = Palette.Gold,
+					AutoLocalize = false,
 					Text = function()
 						local held = potion()
-						return if held then `+{refundOf(held)} SHARDS` else ""
+						return if held then Translate.F("+{count} SHARDS", { count = refundOf(held) }) else ""
 					end,
 				}),
 			}),
@@ -604,6 +619,7 @@ local function potionCard(
 				IsLeaning = true,
 				TextXAlignment = Enum.TextXAlignment.Right,
 				ZIndex = 5,
+				IsVerbatim = true,
 				Text = function()
 					local held = potion()
 					return if held and held.Matches > 1 then `x{held.Matches}` else ""
@@ -743,6 +759,7 @@ local function bagCell(
 						local cost = price()
 						return if isNext() and cost and state.Gems() >= cost then Palette.Gold else Palette.Lavender
 					end,
+					AutoLocalize = false,
 					Text = function()
 						local cost = price()
 						return if cost then Components.Commas(cost) else ""
@@ -839,6 +856,10 @@ local function action(
 	press: () -> ()
 ): TextButton
 	local hand = Hand.React("Operate", isLive)
+	-- Lettered in the slab's colour.
+	local color = function(): Color3
+		return Components.SlabColor(kind())
+	end
 
 	return Components.Button({
 		Name = "Action",
@@ -884,22 +905,26 @@ local function action(
 					Padding = UDim.new(0, 6),
 					SortOrder = Enum.SortOrder.LayoutOrder,
 				}),
-				Components.Picture(EIcons.Shard, {
+				Lettered.Picture({
+					Picture = EIcons.Shard,
+					Longest = Layout.ACTION_GLYPH,
+					LetterSize = Layout.ACTION_TEXT,
+					Weight = Lettered.GLYPH_WEIGHT,
+					Color = color,
 					LayoutOrder = 1,
-					Size = Components.PictureBox(20),
 					Visible = function()
 						return kind() ~= "Steel"
 					end,
+					ZIndex = 4,
 				}),
-				Label({
+				-- Translated where the words are made.
+				Lettered.Words({
 					LayoutOrder = 2,
-					AutomaticSize = Enum.AutomaticSize.X,
-					Size = UDim2.fromOffset(0, Layout.ACTION_TEXT),
-					TextSize = Layout.ACTION_TEXT,
-					TextColor3 = function()
-						return if isLive() then Palette.White else Palette.Lavender
-					end,
+					Size = Layout.ACTION_TEXT,
+					Color = color,
+					IsVerbatim = true,
 					Text = word,
+					ZIndex = 4,
 				}),
 			}),
 		}),
@@ -932,12 +957,12 @@ function Potions.Build(state: Types.TLabState, actions: Types.TLabActions, shown
 	local info = derive(function(): string
 		if state.IsDissolving() then
 			if picked() == 0 then return "PICK POTIONS TO DISSOLVE" end
-			return `+{pickedRefund(state)} SHARDS BACK`
+			return Translate.F("+{count} SHARDS BACK", { count = pickedRefund(state) })
 		end
 		local count = #state.Potions()
 		-- The bag's empty slots stand where this said it on the grid.
 		if count == 0 then return "NO POTIONS YET: BREW ONE ON THE MUTATE PAGE" end
-		return `{count} / {PotionsCore.BagSize(state.BagSlots())} POTIONS`
+		return Translate.F("{count} / {size} POTIONS", { count = count, size = PotionsCore.BagSize(state.BagSlots()) })
 	end)
 
 	return {
@@ -958,15 +983,17 @@ function Potions.Build(state: Types.TLabState, actions: Types.TLabActions, shown
 			end,
 		}),
 		action(Layout.CANCEL, function()
-			return "CANCEL"
+			return Translate.T("CANCEL")
 		end, function()
 			return "Steel"
 		end, function()
 			return true
 		end, state.IsDissolving, buttons, actions.CancelDissolve),
 		action(Layout.DISSOLVE, function()
-			if not state.IsDissolving() then return "DISSOLVE" end
-			return if picked() == 0 then "DISSOLVE" else `DISSOLVE {picked()}`
+			if not state.IsDissolving() then return Translate.T("DISSOLVE") end
+			return if picked() == 0
+				then Translate.T("DISSOLVE")
+				else Translate.F("DISSOLVE {count}", { count = picked() })
 		end, function()
 			if not state.IsDissolving() then return "Violet" end
 			return if picked() > 0 then "Red" else "Off"

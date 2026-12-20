@@ -385,18 +385,19 @@ function EquipmentService.GiveCosmetic(profile: TProfile.TProfile, name: string)
 	profile.Equipment = save
 end
 
--- Whether `player`'s paint is drawn and may be changed: the COLORS pass held, or tried (the game's own day of it,
--- TrialsCore, or Roblox's session). Paint kept without either (from a trial now over) stays in the save, drawn in the
--- looks' own colours until the pass is bought.
-local function canPaint(player: Player, profile: TProfile.TProfile): boolean
+-- Whether `player`'s paint and ADJUST are drawn and may be changed: the STYLE pass (ShopCore's "Colors") held, or tried
+-- (the game's own day of it, TrialsCore, or Roblox's session). What is kept without either (from a trial now over, or
+-- ADJUST from before it needed the pass) stays in the save, drawn in the looks' own colours and at rest until the pass
+-- is bought.
+local function canStyle(player: Player, profile: TProfile.TProfile): boolean
 	if ShopCore.HasPass(profile, ColorsCore.PASS) or passTrials.Has(player, ColorsCore.PASS) then return true end
 	return TrialsCore.IsOn(TrialsCore.Of(profile, ColorsCore.PASS), os.time())
 end
 
 -- The Ids of the pieces `save` wears, which count whatever is drawn (every client shapes everybody's weapons by them:
--- PassivesCore.Shape); the look Ids drawn on the avatar (DrawnList); and how those are painted (in their own colours
--- unless `isPainted`) and moved (PackLooks).
-local function wornOf(save: TSave, isPainted: boolean): ({ number }, { number }, { number })
+-- PassivesCore.Shape); the look Ids drawn on the avatar (DrawnList); and how those are painted and moved (PackLooks: in
+-- their own colours and at rest unless `isStyled`).
+local function wornOf(save: TSave, isStyled: boolean): ({ number }, { number }, { number })
 	local worn = {}
 	for _, item in countedOf(save) do
 		table.insert(worn, item.Id)
@@ -416,9 +417,10 @@ local function wornOf(save: TSave, isPainted: boolean): ({ number }, { number },
 	end
 	local looks = {}
 	EquipmentCore.PackLooks(list, function(look)
-		if not isPainted then return table.create(#EquipmentCore.ColorSlotsOf(look), ColorsCore.OWN) end
+		if not isStyled then return table.create(#EquipmentCore.ColorSlotsOf(look), ColorsCore.OWN) end
 		return EquipmentCore.PaintOf(save, look)
 	end, function(look)
+		if not isStyled then return EquipmentCore.RestAdjust() end
 		return EquipmentCore.AdjustOf(save, look)
 	end, looks)
 
@@ -436,7 +438,7 @@ local function sizeBody(player: Player, classId: number)
 end
 
 local function broadcast(player: Player, profile: TProfile.TProfile)
-	local worn, drawn, looks = wornOf(EquipmentCore.SaveOf(profile.Equipment), canPaint(player, profile))
+	local worn, drawn, looks = wornOf(EquipmentCore.SaveOf(profile.Equipment), canStyle(player, profile))
 	local class = AbilitiesCore.PlayedClass(profile.SelectedClass).Id
 	local key = `{table.concat(worn, ",")}/{table.concat(drawn, ",")}/{class}/{table.concat(looks, ",")}`
 	local last = sent[player]
@@ -626,13 +628,13 @@ ClientNetworkEquipment.Unequip.On(function(player: Player, itemId: number)
 	EquipmentService.SyncLooks(player)
 end)
 
--- Every look owned and in its place, every paint and value valid, and any paint but a look's own colours or what is saved
--- already only with the COLORS pass or its trial, so a player without either can still take a look back to its own
--- colours and change the rest (EquipmentCore.CanWear).
+-- Every look owned and in its place, every paint and value valid, and any paint but a look's own colours, any ADJUST off
+-- its rest, or what is saved already only with the STYLE pass or its trial, so a player without either can still take a
+-- look back to its own colours and place and change the rest (EquipmentCore.CanWear).
 ClientNetworkEquipment.Dress.On(function(player: Player, bytes: { number })
 	local dress = EquipmentCore.UnpackDress(bytes, 1)
 	local profile = DatabaseService.Get(player)
-	local hasPass = profile ~= nil and canPaint(player, profile)
+	local hasPass = profile ~= nil and canStyle(player, profile)
 	change(player, function(save)
 		if not EquipmentCore.CanWear(save, dress, hasPass) then return false end
 		-- Nothing switched off is put on; one worn already stays in the save, undrawn.
@@ -647,7 +649,7 @@ ClientNetworkEquipment.Dress.On(function(player: Player, bytes: { number })
 	EquipmentService.SyncLooks(player)
 end)
 
--- Never needs the COLORS pass: a look's own colours are free. Outfits keep their own (TOutfit.Colors).
+-- Never needs the STYLE pass: a look's own colours are free. Outfits keep their own (TOutfit.Colors).
 ClientNetworkEquipment.ClearColors.On(function(player: Player)
 	change(player, function(save)
 		if not save.Colors then return false end

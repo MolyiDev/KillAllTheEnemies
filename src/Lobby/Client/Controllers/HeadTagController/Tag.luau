@@ -326,9 +326,14 @@ local function vipSlab(grown: () -> number, sheen: () -> number, isShown: () -> 
 				Name = "Slab",
 				Size = UDim2.fromScale(1, 1),
 				Components.Sheen(sheen, 5),
-				Components.Tracked("VIP", Layout.TAG_TEXT, Layout.TAG_TRACKING, Font.Display, {
+				Lettered.Tracked({
+					Text = "VIP",
+					Size = Layout.TAG_TEXT,
+					Tracking = Layout.TAG_TRACKING,
+					Color = Components.SlabColor("Gold"),
 					AnchorPoint = Vector2.new(0.5, 0.5),
 					Position = UDim2.fromScale(0.5, 0.5),
+					ZIndex = 4,
 				}),
 			}),
 		}),
@@ -393,6 +398,8 @@ local function stat(spec: TStat): Frame
 		Lettered.Words({
 			LayoutOrder = 2,
 			Text = spec.Text,
+			-- A number (1.2K), never translated.
+			IsVerbatim = true,
 			Size = Layout.STAT_TEXT,
 			Color = spec.Color,
 			Clock = spec.Clock,
@@ -698,6 +705,8 @@ function Tag.Build(
 		}),
 		Lettered.Words({
 			Text = string.upper(name),
+			-- The player's name, never translated.
+			IsVerbatim = true,
 			Size = Layout.NAME_TEXT,
 			Color = accent,
 			TextXAlignment = Enum.TextXAlignment.Left,
@@ -849,9 +858,14 @@ function Tag.Build(
 			Name = "Slab",
 			Size = UDim2.fromScale(1, 1),
 			Components.Sheen(bannerSheen, 5, Layout.BANNER_SIZE.X / Layout.BANNER_SIZE.Y),
-			Components.Tracked("LEVEL UP", Layout.BANNER_TEXT, Layout.BANNER_TRACKING, Font.Display, {
+			Lettered.Tracked({
+				Text = "LEVEL UP",
+				Size = Layout.BANNER_TEXT,
+				Tracking = Layout.BANNER_TRACKING,
+				Color = Components.SlabColor("Gold"),
 				AnchorPoint = Vector2.new(0.5, 0.5),
 				Position = UDim2.fromScale(0.5, 0.5),
+				ZIndex = 4,
 			}),
 		}),
 	})

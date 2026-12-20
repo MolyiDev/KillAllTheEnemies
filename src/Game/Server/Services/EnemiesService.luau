@@ -45,10 +45,8 @@ local StandingQuery = World:query(Components.HumanoidRootPart):with(Tags.Charact
 local ENEMY_IMMUNITY_TIME = 0.35
 local AOI_TICK_SECONDS = 0.25
 local BOSS_BAR_SECONDS = 0.1
--- A body climbing out of the floor is let go this long before its Spawn clip ends (TEnemy.RiseSeconds): the clip's
--- last half second only settles it into its Idle, so its walk or a blow takes over there (EnemiesController's
--- Tomb.Release). Held to the end, it stands a tick, a packet and a fade more before it walks.
-local RISE_WALKS_EARLY = 0.6
+-- A body climbing out of the floor is let go this long before its Spawn clip ends (EnemiesCore's).
+local RISE_WALKS_EARLY = EnemiesCore.RISE_WALKS_EARLY
 -- A body going under the floor (Burrow) is held this long past its sink, so it is still held when it comes up.
 local BURROW_HOLD_SPARE = 0.5
 -- A shield's spark goes out at most this often: a minigun on it is a stream of sparks, not a flood of events.
@@ -518,6 +516,21 @@ local function onNewlySubscribed(player: Player, instanceId: number)
 	local position = EnemyWorld:get(entity, Components.Position)
 	if not dataId or not position then return end
 	ServerNetworkEnemies.Added.Fire(player, instanceId, dataId, position :: any, false, formOf(entity))
+end
+
+-- A body just spawned, shown climbing out of the floor (isArriving) to every player not shown it yet, wherever their
+-- camera was as it came up: a scene's dead, whose rise the camera cuts to after they are raised.
+local function onArrivalSubscribed(player: Player, instanceId: number)
+	local entity = EnemyWorldRef:Search(instanceId)
+	if not entity then return end
+	local dataId = EnemyWorld:get(entity, Components.DataId)
+	local position = EnemyWorld:get(entity, Components.Position)
+	if not dataId or not position then return end
+	ServerNetworkEnemies.Added.Fire(player, instanceId, dataId, position :: any, true, formOf(entity))
+end
+
+function EnemiesService.ShowArrivalToEveryone(instanceId: number)
+	AOIService.SubscribeEveryone(instanceId, onArrivalSubscribed)
 end
 
 -- Shows one body to every player who has not been shown it, wherever it is: a boss and its guards, which the whole

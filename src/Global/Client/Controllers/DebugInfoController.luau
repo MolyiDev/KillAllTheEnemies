@@ -313,6 +313,8 @@ DebugInfoController.OnStart = function()
 
 		gui = create("ScreenGui")({
 			Name = "DebugInfo",
+			-- Staff only: never translated, so none of its words go to the cloud table (off here is off under it).
+			AutoLocalize = false,
 			ResetOnSpawn = false,
 			IgnoreGuiInset = true,
 			ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets,

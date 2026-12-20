@@ -45,16 +45,17 @@ lobby's `TrialsController` (the last question, `Question`). The game's own trial
 is in Roblox's Shop, which the game turns off with every Roblox UI; `ShopCore.TRIALS`, `passTrials`). Check: `lune run
 tools/lune/trials.luau "$PWD"`; console `trials end|clear`.
 
-- **Only COLORS has one** (the user's, 2026-12-19): a day of real time (`TrialsCore.SECONDS`), once a player, never
-  once held, and bought at any time during it. **Offered only to a player with something of theirs to paint**
-  (`TrialsCore.HasPaintable`: a piece or cosmetic earned or bought, never the one everybody has): the server sends
+- **Only the STYLE PASS has one** (the user's, 2026-12-19; COLORS until 2026-12-20, still `"Colors"` in code, the save
+  and on Roblox's ids): a day of real time (`TrialsCore.SECONDS`), once a player, never once held, and bought at any
+  time during it. It gives all the pass does, paint and ADJUST. **Offered only to a player with something of theirs to
+  paint or move** (`TrialsCore.HasStylable`: a piece or cosmetic earned or bought, never the one everybody has): the server sends
   which offers may start with `Shop.Trials`, so TRY appears once the first one is owned. Class bundles had one game each and were taken out: a bundle sells on
   the wish to see its class in a real match, which a free match answers, and the class is sold for Gems already.
 - **TRY**: between GIFT and BUY on the offer card, gold; its question (the shared `UI/Dialog`) says what it gives and
   for how long; the server starts it and answers `Shop.TrialStarted` (the card leaves, a receipt as a purchase's lands:
   FREE TRIAL!, the length on the ribbon, LET'S GO!) and `Shop.Trials` (the state every screen reads: TRY turns steel
   and counts down).
-- **Nothing is lent**: paint shows only with the pass or a trial on (`EquipmentService.canPaint`); a timed end redraws
+- **Nothing is lent**: paint and ADJUST show only with the pass or a trial on (`EquipmentService.canStyle`); a timed end redraws
   the player (`TrialsService`'s wait), in a match too. Paint kept past it stays in the save, on worn looks and in
   outfits, and comes back with the pass (Paint, below); NO THANKS takes none of it (the user's, 2026-12-19). Kept paint
   goes back on without the pass (`EquipmentCore.IsKeptPaint`, the locker's `Parts.AddsPaint`), so an outfit painted
@@ -1714,7 +1715,7 @@ Brood) adds its own stats, or ties its pieces' tricks together, once one of its 
   the locker's every change sent as `Equipment.Dress` and checked by `CanWear`; `Equipment.Looks` answers with what is
   owned, worn, painted and saved as outfits.
 - **ADJUST** moves a Head or Extra look (`EquipmentCore.ADJUSTS`, the weld's C0 past its attachment and its size;
-  `equipmentPieces.Attach`), saved by look. Up to nine **outfits** (`TEquipmentSave.Outfits`, never the class): one slot
+  `equipmentPieces.Attach`), saved by look, with the STYLE PASS (Paint and ADJUST, below). Up to nine **outfits** (`TEquipmentSave.Outfits`, never the class): one slot
   free, the rest bought one at a time with one developer product (`EProducts.OutfitSlot`,
   `TEquipmentSave.OutfitSlots`, granted by EquipmentService after the dialog closes).
 - **An aura is a cosmetic of its own slot** (`TCosmetic.Aura`: the Lich's through `doomFx`, a champion's through
@@ -1724,15 +1725,19 @@ Brood) adds its own stats, or ties its pieces' tricks together, once one of its 
   (`EquipmentService.GiveCosmetic`), and a cosmetic added to a bundle reaches those who got it before as they load
   (`ShopService`).
 
-**Paint (the COLORS pass**, `ColorsCore`; Models.md section 63 has each model's slots and calls).
+**Paint and ADJUST (the STYLE PASS**, ShopCore's `"Colors"`, `ColorsCore.PASS`; COLORS until 2026-12-20, when it took
+ADJUST too; Models.md section 63 has each model's slots and calls).
 
 - **The pass's Roblox free trial paints for its session** (`ShopCore.TRIALS`, the only pass that may have one): the
   server hears it from Roblox (`UserOwnsGamePassAsync` yes, `GetPassOwnershipAsync`'s Owned no) as the player joins, as
   a prompt closes and on `Shop.CheckTrials` (the locker opening, Roblox's menu closing), keeps it in
-  `GlobalServer/Utils/passTrials` and never saves it. **Paint is drawn for everybody only with the pass or its trial**
-  (`EquipmentService.canPaint`): without either the save keeps it and the world draws the looks' own colours, the
-  locker still shows it under UNLOCK COLORS, and a dress sending it back as saved is accepted (`EquipmentCore.CanWear`,
-  the locker's `Parts.AddsPaint`), so only new paint is a try-on and the rest of the locker still saves.
+  `GlobalServer/Utils/passTrials` and never saves it. **Paint and ADJUST are drawn for everybody only with the pass or
+  its trial** (`EquipmentService.canStyle`): without either the save keeps them and the world draws the looks' own
+  colours at rest, the locker still shows them under UNLOCK STYLE (`Locker/Bits.UnlockPass`, the foot of COLORS and of
+  ADJUST), and a dress sending them back as saved is accepted (`EquipmentCore.CanWear`, `IsKeptPaint`, `IsKeptAdjust`,
+  the locker's `Parts.AddsPaint` and `AddsAdjust`), so only new paint or a new move is a try-on and the rest of the
+  locker still saves. ADJUST was free before 2026-12-20: what players moved then is kept and drawn at rest until they
+  get the pass.
 
 - `TCosmetic.Colors` or a piece's `TEquipment.Colors` names its colour slots, each painted its own colour, any colour or
   **a two-stop gradient** (`ColorsCore.TPaint`: Top, Bottom, Middle, Blend; saved as a code a slot,
@@ -1791,8 +1796,8 @@ a piece can be several, one a limb; their model file draws them Pixelated).
 beside the word), one panel with the place's slots, ITEMS | COLORS | ADJUST, a foot slab, OUTFITS, UNDO | REDO |
 RANDOM | RESET | FRONT under the avatar, which stays turned as the hand leaves it there until FRONT), over one stage.
 
-- Every change in the locker is worn on the avatar at once and sent whole; a paint past a look's own colours without
-  the pass is tried on, never sent, and the foot sells the pass.
+- Every change in the locker is worn on the avatar at once and sent whole; a paint past a look's own colours or a move
+  off its rest without the pass is tried on, never sent, and the foot sells the pass.
 - The stage and the classes page each dress a bare copy of the avatar through `Lobby/Client/Utils/classAvatar` (a
   class's size, then `PutOn` a dress, `Move` its movement), so a change on one page shows on the other: a stage never
   copies the live body's worn pieces, which a screen opened before the change kept. Another class shown on CLASSES
@@ -1825,7 +1830,9 @@ films' mounts (`mounts.sh`), so a change here is filmed as it is.
   running out and cooling; bits of the desk thrown that bounce on it and on the floor; the broken edge light spitting for
   three seconds. `Smash` is the headset spiked into the desk: the same layers, fewer, from a copy of the holder placed where
   it lands (an emitter moved and fired in one frame draws once). No cracks: the user did not want lines out of the dent.
-- **`Screens`**: the vitals, the squads, the dig, the signs, the header, the desk's small screens.
+- **`Screens`**: the vitals, the squads, the dig (Fossil Dig from above, `Assets/ui/station/digmap`: the four's pixels
+  pinging on their beats and going out with their lines, the dead closing on them, the T-Rex before them; written only
+  as a piece changes), the signs, the header, the desk's small screens.
 - **`Space`**: the lobby's sky pieces (`Models.SkyPieces`) hung for the room's windows (the giant behind the last pod, the
   moon in the left side window, three belts of rocks) or for a scene out in space (`Hang`, `ShowRocks`).
 - **`Look`**: the place lit as the station on this client and put back after (the lobby's sky, bloom 1 at 24 over 2, no
@@ -1835,7 +1842,8 @@ films' mounts (`mounts.sh`), so a change here is filmed as it is.
   (sent back), pinned the room's red went grey through its windows.
 - **`Shots`**: where the scene is seen from, the films' and the game's one set of numbers. `Fly`: `station look`'s camera.
 - **`Scene`**: the whole scene on one clock (`Scene.T`), from the roar cut dead to the pod through its hatch: the losses,
-  the fist, the headset torn off and spiked into the desk, the walk, the pod, the name card, the launch (`dropPodLaunch`,
+  the fist, the headset torn off and spiked into the desk, ECHO readying the pod unasked (its line, then `Room.Run`), the
+  walk, the pod, the name card, the launch (`dropPodLaunch`,
   the lobby's, moved to GlobalClient Utils for it). It returns the camera; whoever plays it gives a stage (`TStage`: the
   room, the pod, the body, the headset, and hooks for the cues, the lines, the card, the flash, the black, the grade). The
   films' `Shots/Vitals` is that stage in ree; the game's is `init`'s `begin`.
@@ -1860,15 +1868,29 @@ films' mounts (`mounts.sh`), so a change here is filmed as it is.
   `Models.Planet`, under the station, +Y toward it) while **`Rain`** brings the meteor event's violet rocks down on it from
   every side (`Impacts`, copied from the films' spread by `Assets/models/Station/spread/spread.py`) and the crystals' light
   runs out from each: `Models.PlanetSpread`, a shell a step, each holding every step before it, so one is shown at a time
-  and nothing stacks. Then inside the pod (a second pod stood apart at `Fall.CABIN`, rider and cabin shaken as one, the
-  Pilot's line), then on fire over the map from above its path, the meteor's fire trail on it (`meteorFx`'s carrier), the
-  pods' blaze and shock rings (`upgradePodFx`), speed lines and clouds. Its stage (`Fall.TDrop`) is the landing's too.
+  and nothing stacks. Then on fire over the map from above its path, ECHO's one line over it, the meteor's fire trail on
+  it (`meteorFx`'s carrier), the pods' blaze and shock rings (`upgradePodFx`), speed lines and clouds; the look inside
+  was cut (the user, 2026-12-20). The second pod stood apart at `Fall.CABIN` is made here for the landing's dark pod.
+  Its stage (`Fall.TDrop`) is the landing's too.
 - **`Landing`** (shot 6): the run's own pod (`dropPodShow`: its fall on fire, legs, brake, crater, settle, doors) lands
   where the server said, seen from the eyes the arrival's are worked out from (`podViews`, which the server checks clear
   before it picks the spot); a bigger blast over it (`meteorFx.Land` at `BLAST`), the impact frame, the title (`Overlay.
   Title`), the crowd walking in, the hull drummed on in the dark (the cabin again, `Look.Shot("Dark")`), the door, the
   game's `GetOut`, and the camera turned round onto the player's own view (`podViews.Turn` to `CameraController.
   ReturnPose`), on which it hands back. The pod shuts and lifts off behind them (`init`'s `leave`).
+- **Bravo's faces** (`Client/Utils/bravoFace`, 2026-12-20; Assets/models/Bravo/faces, round 3): **one face a trooper
+  for their head and their portrait, as ECHO's is**. The face is the head's front, a 20 x 20 grid at 16 pixels a stud
+  (the helmet leaves about 14 x 11 in sight), and the portrait (32 x 24) is the helmeted head at that same pixel with
+  those very pixels for its face. `Data` is written by `face.py` (never by hand), `Draw` draws it (`lune run
+  tools/lune/bravo_face.luau` checks it against `face.py` pixel for pixel, after `parity.py`), `Clock` is its life (a
+  pure function of the mood, the line and the time: blinks, glances inside the eye, a mood change blinking through with
+  a hop, the mouth at ECHO's voice pace, a cut voice's static). Both are drawn into EditableImages at 8 texels a pixel
+  and sampled smoothly (a head's Decal by `ColorMapContent`, every head of a trooper sharing one), at UiClock's time,
+  so the mouth on the head moves with the line on the radio; a client refused an EditableImage shows the uploaded
+  stills (`upload_stills.py`). Who sets the moods: `Dig`'s `FACES` beats and each line's own (`DialogueController.Bravo`
+  from `Dig`'s and `Scene`'s `Radio`), the crystal field (held still in a fright, straining on a knock), the tutorial's
+  ALIVE plates (`extractedPanel`: relieved, then each one's glad look as the stamp lands). A scene showing heads calls
+  `bravoFace.Step()` every frame (it writes a picture only when its face changed).
 - **`Dig`** (2026-12-20, the films' `Shots/Fall` and `Shots/Bravo` ported onto the map the run is played on; on from the
   load, before `Scene`, only in the tutorial, `SetDig` from `TutorialController` giving it Bravo's places): the station
   and its sky out of the world and the tutorial's dusk up (`Look.Off`); Bravo (`Client/Utils/bravoSquad`: a blocky R6 body
@@ -1877,18 +1899,54 @@ films' mounts (`mounts.sh`), so a change here is filmed as it is.
   the lobby's is, and held by `BodyPoseController`'s own hold once they fight) **standing easy at their posts, on the floor, knowing
   nothing** (the user's, 2026-12-20: `Commander`'s poses on the same bodies, `GuardLow`, `GuardSide`, `Radio`, each
   glancing about; they look up at the meteor, are thrown back on their heels by the hit, and are in their ring with
-  their guns up from the cut to the dead rising); the meteor (the shower's rock 4.4 times over, its carrier's fire) down
-  into the pit by the heap, the impact frame, the pit's rock thrown up, a wave tearing the floor out from it and the
-  field's crystals bursting up as it passes, each with its own sparkle, chips and torn floor (`OnDigBeat` "Grow" ->
-  `TutorialController/Field.Grow`: the field is buried as it is laid, `Field.Bury`); a green shard thrown high out of
-  the crater, coming down point first into the heap's skull, beating twice and sinking in as his eyes light; the first hand out of the sand by
-  Mira's boot and then the dead all round them, **the server's own crowd** (`EBeats.DigHand`, `DigRise`: raised round
-  Bravo's middle, where the body waits hidden, so they close on Bravo; `TutorialService` drops the nearest within
-  `DIG_REACH` every `DIG_EVERY` as their guns fire on what this client draws); the quake, the T-Rex (a copy of the boss's
-  rig on its own clips: `DiveRise`, `Charge`, `Summon`; **the mesh's front is its +Z**, so its pivot is turned to look
-  where he does) out from under his heap (`fossilHeap.Gone`; `DigRex` throws down the dead round the pit), his run up
-  out of the pit at them (`DigCharge`: the dead in his lane trampled) until he stands over the four, the roar seen from
-  their side so the whole of him is in the frame, the hard cut (`DigOver`: the crowd cleared, the body parked, Bravo's own four
+  their guns up from the cut to the dead rising). **Bravo stand before the dig's front** (`TutorialService/Field`'s
+  `BRAVO_FROM_HEAP` along `BRAVO_FRONT`, the Fossil Dig's west: the pit straight ahead, the heap in its middle, as in
+  the mockup; the user's, 2026-12-20). Before anything, each has a way of their own, all breathing over their pose
+  (`Commander.Breathe`: the chest rising and the weight swayed from foot to foot; held as the sky lights, hard from the
+  blast on): Reyes on the radio, Kane shifting his weight, Doc talking, and Mira, who faces the lens, looking her rifle
+  over with her whole body (`MIRA`'s poses, the rifle turned in her hand: its weld let go and the rifle placed from the
+  hand each frame, `holdFromHand`), never turning to the sky, only glancing up over her shoulder; the blast throws all four back off their posts on a spring,
+  each taking it their own way (`POSTS`' `Takes`: braced, or ducked with arms over the head), and knocks Mira's rifle
+  out of her hands to bounce and lie down on the sand (`dropRifle`, `stepDropped`), back in her hands under the cut to
+  the hand. The meteor is the shower's own (`meteorPieces.GrowRock`: its plates opening on
+  their beat and its heart glowing as in any shower, at 3.2 times its size, its carrier's fire grown with it) in the
+  T-Rex's green (`TakeRock`'s `Venom` colourway: Meteor and MeteorCrystal have a `green` folder, painted by their
+  generators, that no shower picks), with the green shard standing out of its breaks, steep enough to come over the canyon's wall, **the lens following it** (a
+  spring on the look, `aim`, never ahead of it, in close while it is far) down into the pit beside the heap; the impact
+  frame, the pit's rock thrown up, a wave tearing the floor out from it and the field's crystals bursting up as it
+  passes, each with its own sparkle, chips and torn floor (`OnDigBeat` "Grow" -> `TutorialController/Field.Grow`: the
+  field is buried as it is laid, `Field.Bury`), each heard from where it stands, one voice at a time on a take and a
+  pitch of its own (`Field`'s `hear`). The green shard flies out of the crater (a curve whose last stretch runs along its own length into
+  the bone, end over end slowing to come in point first, a green streak behind it) into **the top of his skull** (the
+  rig's Head bone on the Rebuild clip's first frame, `HEAD_IN_HEAP`: the heap's parts take no rays), drives in and
+  springs back and rocks on its point, beats twice (light running down it into the bone, `RebuildPulse`), sinks in
+  from the second, and his stones wake green round a heartbeat (`fossilHeap.Wake`, a scene's level in place of the
+  boss's way) as his eyes take his glare (`trexFx.Glare`). **The crystals raise the dead** (the user's, 2026-12-20): the
+  field's crystal nearest past Mira beats quicker, goes white and lets go in a pulse (`OnDigBeat` "Raise" ->
+  `Field.Raise`: the mission's giant crystal's fuse run down, then its breath, a ring and its tick; `whiten`, a white
+  Neon copy of each prism faded in and out), and every body that climbs out has its crystal flash white again and throw
+  its light into the floor where it comes up (`Dig`'s `linkDead` -> "Link" -> `Field.Link`, a siege soul) and the first hand comes out beside it,
+  seen past her (`TutorialCore.DigHand`); then every crystal round them does, and the dead climb out, **the server's
+  own crowd**, by the crystals that woke them and **on every side** (`EBeats.DigHand`, `DigRise`; `TutorialService`'s
+  `raiseDig`: each on the next bearing round Bravo, the golden angle on, by that side's crystal or on its open floor;
+  shown as arriving to every client, `EnemiesService.ShowArrivalToEveryone`, so each plays its climb wherever the
+  camera was), closing on Bravo. **The four are the same bodies throughout**: under the cut to the overhead each stands on guard in
+  the ring (`formRing`) and is handed to the game's hold in their own time once the crystals let go (`handOver`,
+  `HAND_OVER`: `BodyPoseController.DrawFromHands` carries the gun up from where Commander left the arms), then fights in
+  a stance of their own, heaving (`BodyPoseController.Stance`, `STANCES`), swinging onto the dead on a spring; `TutorialService` drops the nearest within `DIG_REACH` every `DIG_EVERY` as
+  their guns fire on what this client draws; the quake, the T-Rex (a copy of the boss's rig on its own clips:
+  `Rebuild`, `DiveSink`, `DiveRise`, `Summon`; **the mesh's front is its +Z**, so its pivot is turned to look where he
+  does) **pulling himself together out of his heap on his Rebuild** (its first frame is the heap's pose, so the swap
+  shows nothing; the boss intro's own beats and shots, `REBUILD`, `REBUILD_SHOTS`; `DigRex` throws down the dead round
+  the pit), cut before its roar into his dive (the boss's: the floor heaving ahead of him), **his crack racing at them
+  under the sand**, bending round onto them from the way he faced (the boss's glowing steps and shouldered floor;
+  `TutorialCore.DigCrack` on both sides: `DigCharge`, the server throwing down the dead over it as it passes, and the
+  field keeping its crystals off it), seen low beside them down the open floor, up out of the floor before them (the four
+  thrown back from him and every gun turned on him: `jolt`, a shove and a lean on springs about their feet, as the quake
+  and his landing jolt them too) and his one roar over the four from their side, **on his Summon's own Roar marker**
+  (`T.ROAR_CLIP`, `T.ROAR`: the clip from just after his rise lands, its jaws open 0.85 s in, slowed from there,
+  `ROAR_SPEED`, so it is still roaring at full at the hard cut as his voice is; the four lean back from it, heads up at
+  him, and hold fire as it hits), the hard cut (`DigOver`: the crowd cleared, the body parked, Bravo's own four
   crystals grown under the cut). Its sounds are the game's own, layered flat; Bravo's lines are typed, unvoiced.
 - **`init`** plays `Dig`, `Scene`, `Fall` and `Landing` on one clock (`LENGTH` after the dig's), hides the player's own body (`hiddenBodies`)
   while the copy plays and gives it back once `BodyPoseController.TakenOver`. `Look.Shot` gives each shot its light
@@ -1915,7 +1973,10 @@ films' mounts (`mounts.sh`), so a change here is filmed as it is.
   each step (`Cutscenes.TutorialStep`, `TutorialCore.ESteps`). The run is **scripted** (`RoundService.IsScripted`): it
   pays its kills, but no wave starts, no boss's way fills, no chest or weapon pad comes by itself, and **no upgrade pod
   or event comes at all** (the user's, 2026-12-19: `UpgradesService` never owes one, `EventsService` refuses to start
-  one). The class
+  one). **It keeps nothing** (the user's, 2026-12-20): its kills pay run Gold alone, and `Server/Utils/unsavedRun`, on
+  with `TutorialService.SetOn`, keeps every saved reward off (`AddGameplayGems` pays 0; no XP, records, difficulty
+  opened, shards, boss pieces, index, orders, feats, boss kills or leaderboard kills; `saveRun` writes nothing): a new
+  system that saves what a run earned asks it too. The class
   is the Human whatever the save says (`AbilityService.RunClass`). A blow leaves the commander 1 health at the least
   (a `CharacterService` guard). Its beats: the Decoy thrown out of the dark pod's door for them on its press
   (`AbilityService.CastFor`, the landing held until it: `Landing.IsWaiting`, the prompt's ladder 4 / 8 / 12 s), far out
@@ -1949,7 +2010,7 @@ films' mounts (`mounts.sh`), so a change here is filmed as it is.
   (VFX.md 107). The landing's Decoy is thrown as its ramp comes down, from the doorway (`AbilityController.SetThrowFrom`:
   the body throwing it sits hidden in the seat), and heard on the thrower's own client (a cast it did not press). The
   intro opens in the black until the planet's pictures are fetched (`Planet.IsLoaded`, 8 s at most), and it gives up its
-  camera only after 3 s with no frame (half a second ended it on a hitch). Its end pays the first Gems (`EEconomySources.Tutorial`), marks `Tutorial.Step`, turns
+  camera only after 3 s with no frame (half a second ended it on a hitch). Its end pays nothing (its results show no Gems), marks `Tutorial.Step`, turns
   the tutorial off and sends the squad home (`TutorialService.OnFinished`, MatchService).
 - **`TutorialService/Field`** lays the crystal field from one seed: the meteor shower's own crystal (Models.md 78) at
   sizes of its own, Bravo's four back to back between the pit and the landing, Reyes's the nearest the pit (the
@@ -2024,6 +2085,13 @@ the design; Models.md 100 the model; Animations.md 57 the clips.
   standing player, door toward them: `Rest.Pods`), `Board` / `Unboard` / `SendBack` (RestService's handlers: the root
   is anchored in the seat, freed `GET_OUT_DELAY` plus the clip after it asks to leave), `Extract` (the lift-off's
   scene, then `OnExtractionDone`).
+- **After `OnExtractionDone`** (MatchService): whoever went home waits under the EXTRACTED panel's PLAY AGAIN and LOBBY
+  for `PodCore.EXTRACTED_SECONDS`. The whole squad: the run is held as under the wipe's results (State Ended with
+  `isHomeward`: the same votes, countdown and LOBBY, no revive or doubling) and every vote starts it over in place. A
+  lot going home while the rest fights on votes apart (`homewardLots`, the results' `ReturnTimer` and
+  `PlayAgainVotes` fired to it alone) and goes to a fresh run of the same map, difficulty and mission on a reserved
+  server of its own (`launchRun`: a token through `JoinData`, as a lobby pad's). Out of time, voters go on to a fresh
+  run and the rest to the lobby (UI.md, "The trip home").
 - **`RestService`**: `Rest.Choose` is now made at the pod. Extract needs the body at its door; None gets it out again;
   Continue sends the pod back and cannot be taken back. With everybody chosen the timer is cut to
   `RestCore.CHOSEN_SECONDS` (a choice taken back puts it where it was). A player with no pod (down as it opened) is
@@ -2476,6 +2544,20 @@ a total.
   (`VipController`, which owns the chat's one callback: chat draws no pictures). The tiers' pictures are banknotes
   climbing to a hoard (`DonateBill` to `DonateHoard`), on the donate screen, the board's sign and DONATE, the prompt and
   the receipts.
+- **Every donor wears the Donor Shades** (2026-12-20; `Data/Cosmetics/DonorShades`, `TCosmetic.IsDonor`, a Head look worn
+  over the avatar's own hats and hair): one pair for every donor, never a colour a tier. `LeaderboardService`'s
+  `giveShades` puts them in with a donation's grant, in the receipt's one write (`EquipmentService.GiveCosmetic`: worn
+  when a head slot is free), and gives them to an earlier donor as they load (`DonationsCore.IsDonor`); switched off,
+  they wait for a load once the switch is back on. The first donation's receipt lists them, and a tier newly reached
+  lists its title (`Receipts.Donation`). The #1 donor's statue wears them (`LeaderboardController/Shades`): welded to
+  its R15 head, placed from its FaceFrontAttachment as an R6 head's hat sits from its face, drawn in the statue's
+  folder; they come down onto its face as it lands and slide down its nose at each flare of its aura (only the
+  Weld's C0 moves). Headless: `tools/lune/leaderboards.luau` (once over two donations, on load, never twice).
+- **The donate screen shows what a donation gives** (2026-12-20): each pillar's name is the title its tier gives
+  (`TitlesCore`, goal Donated at its Robux, drawn by `TitleText` in its own look; the tiers' `Name`s are those
+  titles), a check on every tier reached, and under the staircase the player's own head tag (`HeadTagController/Tag`,
+  their `Public` figures) wearing the title and bill of the tier under the hand or the next one up, the Donor Shades
+  card and the Money Aura's (#1 DONOR ONLY, or YOURS).
 
 #### The range
 
@@ -2783,7 +2865,7 @@ guns, abilities and dummies, every screen, the pads, the player list and head ta
   only, capped).
 - The plaza's AFK keeper (`Workspace.Lobby.Map.Extra.AFKWorld`, its Custom-style prompt `Travel`, its words set in each
   place) takes a player there from the lobby and back; its prompt is drawn in the house look by `PromptController`.
-- Results are never shown there (no elevator: `ResultsService` leaves the run for the lobby).
+- Results are never shown there (`ResultsService` leaves the run for the lobby).
 - Its map is its own (Maps.md section 10): made by `tools/afk/layout.py` from a copy of the lobby's kept in
   `ServerStorage.AfkWorldSource`, the pads standing round the plaza with their ships, invisible walls round it all; lit
   as the lobby is. The beds left in the air float on a force (`AfkController/Levitation`: a client-only bob on the

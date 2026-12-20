@@ -26,6 +26,7 @@ local COPIED = table.freeze({
 	"fxPaint",
 	"blasts",
 	"inertialBlend",
+	"frameLabel",
 	"heldRide",
 })
 -- The modules the moves are handed (GargoyleMoves' show.Fx).

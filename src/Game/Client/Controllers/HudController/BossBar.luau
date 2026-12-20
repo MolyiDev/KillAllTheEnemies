@@ -32,6 +32,7 @@ local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Co
 local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local BarJuice = require(script.Parent.BarJuice)
 local EventPanel = require(script.Parent.EventPanel)
@@ -919,6 +920,7 @@ local function shareLine(
 		TextSize = Layout.SHARE_TEXT,
 		TextColor3 = Palette.Lavender,
 		ZIndex = 3,
+		AutoLocalize = false,
 		Text = tostring(rank),
 		TextTransparency = function()
 			return 1 - arrived()
@@ -953,8 +955,10 @@ local function shareLine(
 			TextColor3 = function()
 				return if line.IsSelf() then SELF_INK else Palette.White
 			end,
+			-- A player's name is never translated.
+			AutoLocalize = false,
 			Text = function()
-				return if line.IsSelf() then "YOU" else string.upper(line.Name())
+				return if line.IsSelf() then Translate.T("YOU") else string.upper(line.Name())
 			end,
 		}),
 		create("Frame")({
@@ -1300,7 +1304,7 @@ local function drop(state: Types.THudState, look: TDropsLook, index: number, cou
 		end,
 		BandText = function(): string
 			if isOwned() then return "" end
-			if isWon() then return "WON" end
+			if isWon() then return Translate.T("WON") end
 			local current = row()
 			if not current then return "" end
 			local k = counted()
@@ -1456,6 +1460,8 @@ local function dropCards(state: Types.THudState, look: TDropsLook): { Instance }
 				BorderSizePixel = 0,
 				TextSize = Layout.DROP_CHIP_TEXT,
 				TextColor3 = piece.BandInk,
+				-- A chance rewritten as it counts up: never the engine's (BandText translates its one word).
+				AutoLocalize = false,
 				Text = piece.BandText,
 				ZIndex = 4,
 				create("UICorner")({ CornerRadius = UDim.new(0, 2) }),

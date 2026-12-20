@@ -10,7 +10,7 @@ local data: TData.TRelic = {
 	Enabled = true,
 	Rarity = ERarities.Common,
 	Icon = EIcons.RelicTrollTooth,
-	Description = "+%d%% damage",
+	Description = "+{n}% damage",
 	PercentScale = 100,
 	Stats = {
 		{ Stat = "Damage", Value = 0.08, PerCopy = 0.08 },

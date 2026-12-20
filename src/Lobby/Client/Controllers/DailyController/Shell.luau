@@ -13,6 +13,7 @@ local ExitButton = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Ex
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local TabBar = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TabBar)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local Types = require(script.Parent.Types)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 
@@ -167,8 +168,8 @@ function Shell.Build(
 		end,
 		Width = Layout.PANEL_WIDTH,
 		Info = function(index: number): string
-			if index == 1 then return `DAY {pages.Day()} STREAK` end
-			return `{pages.FreePerDay()} FREE SPINS EVERY DAY`
+			if index == 1 then return Translate.F("DAY {day} STREAK", { day = pages.Day() }) end
+			return Translate.F("{count} FREE SPINS EVERY DAY", { count = pages.FreePerDay() })
 		end,
 		HasRule = true,
 		-- On a pad the tabs stand right of LB's picture, inside the panel.

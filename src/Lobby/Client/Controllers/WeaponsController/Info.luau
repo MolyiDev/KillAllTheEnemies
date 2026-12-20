@@ -12,6 +12,7 @@ local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local DetailParts = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.DetailParts)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
+local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local Heading = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Heading)
 local LevelStars = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.LevelStars)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
@@ -19,6 +20,7 @@ local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.
 local ShardParts = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ShardParts)
 local StatParts = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.StatParts)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local LoadoutCore = require(ReplicatedStorage.GlobalShared.Core.LoadoutCore)
@@ -38,7 +40,6 @@ local derive = vide.derive
 local Palette = Theme.Palette
 local Font = Theme.Font
 local Progress = Motion.Progress
-local Label = Parts.Label
 local GUNS = DataCore.Weapons.ById
 -- What each gun that does more than shoot does, by gun Id: the ? is only on these.
 local SPECIALS = Specials.ByGunId
@@ -137,11 +138,11 @@ local STAR_OFF = Color3.fromRGB(61, 57, 76)
 local lift = panelTop.Lift(Layout.PANEL_Y)
 
 -- What a gun's bullets do that its three numbers do not show, each an outlined tag as the index's attack tags are:
--- its word, and whether this gun has it.
+-- its word in the player's language, and whether this gun has it.
 local TRAITS = table.freeze({
 	{
 		Word = function(gun: TData.TGun): string
-			return `{gun.Pellets} PELLETS`
+			return Translate.F("{count} PELLETS", { count = gun.Pellets })
 		end,
 		Has = function(gun: TData.TGun): boolean
 			return gun.Pellets > 1
@@ -149,7 +150,7 @@ local TRAITS = table.freeze({
 	},
 	{
 		Word = function(): string
-			return "FANS OUT"
+			return Translate.T("FANS OUT")
 		end,
 		Has = function(gun: TData.TGun): boolean
 			return (gun.FanDeg or 0) > 0
@@ -157,7 +158,7 @@ local TRAITS = table.freeze({
 	},
 	{
 		Word = function(gun: TData.TGun): string
-			return `PIERCES {gun.Pierce}`
+			return Translate.F("PIERCES {count}", { count = gun.Pierce })
 		end,
 		-- A beam's pierce is the whole line: it says so in its own words.
 		Has = function(gun: TData.TGun): boolean
@@ -166,7 +167,7 @@ local TRAITS = table.freeze({
 	},
 	{
 		Word = function(): string
-			return "HITS ALL IN LINE"
+			return Translate.T("HITS ALL IN LINE")
 		end,
 		Has = function(gun: TData.TGun): boolean
 			return gun.IsBeam == true
@@ -174,7 +175,7 @@ local TRAITS = table.freeze({
 	},
 	{
 		Word = function(): string
-			return "KNOCKBACK"
+			return Translate.T("KNOCKBACK")
 		end,
 		Has = function(gun: TData.TGun): boolean
 			return (gun.Knockback or 0) > 0
@@ -182,7 +183,7 @@ local TRAITS = table.freeze({
 	},
 	{
 		Word = function(): string
-			return "EXPLODES"
+			return Translate.T("EXPLODES")
 		end,
 		Has = function(gun: TData.TGun): boolean
 			return (gun.SplashRadius or 0) > 0
@@ -192,7 +193,7 @@ local TRAITS = table.freeze({
 		-- Asked of every gun, whatever its Has says: the word is built before the trait is picked.
 		Word = function(gun: TData.TGun): string
 			local chain = gun.Chain
-			return if chain then `CHAINS {chain.Jumps}` else "CHAINS"
+			return if chain then Translate.F("CHAINS {count}", { count = chain.Jumps }) else Translate.T("CHAINS")
 		end,
 		Has = function(gun: TData.TGun): boolean
 			return gun.Chain ~= nil
@@ -313,11 +314,18 @@ local function slab(
 			create("UIScale")({ Scale = hand.Scale }),
 			Hand.WashLayer(hand, 3, 3),
 			Components.Sheen(hand.Glint, 3),
-			DetailParts.SlabWords(function(): string?
-				return look().Picture
-			end, function(): string
-				return look().Word
-			end, nil, pop),
+			DetailParts.SlabWords({
+				Glyph = function(): string?
+					return look().Picture
+				end,
+				Word = function(): string
+					return look().Word
+				end,
+				Kind = function(): string
+					return look().Kind
+				end,
+				Pop = pop,
+			}),
 		}),
 		props,
 	}) :: TextButton
@@ -335,6 +343,7 @@ local function trait(order: number, gun: () -> TData.TGun, accent: () -> Color3)
 		Height = Layout.TAG_HEIGHT,
 		TextSize = Layout.TAG_TEXT,
 		Pad = Layout.TRAIT_PAD,
+		AutoLocalize = false,
 	}, {
 		Name = "Trait",
 		LayoutOrder = order,
@@ -568,7 +577,11 @@ function Info.Build(state: Types.TWeaponsState, actions: Types.TWeaponsActions, 
 			local kind = way()
 			if kind == "Daily" then
 				-- In the daily rewards' pink (the card's DAY chip), live: a press shows that day's card.
-				return { Kind = "Pink", Picture = EIcons.GiftBox, Word = `DAY {DailyRewardsCore.DayOf(current.Name)}` }
+				return {
+					Kind = "Pink",
+					Picture = EIcons.GiftBox,
+					Word = Translate.F("DAY {day}", { day = DailyRewardsCore.DayOf(current.Name) }),
+				}
 			elseif kind == "Bundle" then
 				local offer = ShopCore.BundleOf(current.Name)
 				-- The shop's bag, never the gift box: a bundle is bought, and the box reads as free.
@@ -635,10 +648,13 @@ function Info.Build(state: Types.TWeaponsState, actions: Types.TWeaponsActions, 
 				Size = UDim2.fromScale(1, 1),
 				create("UIScale")({ Scale = hand.Scale }),
 				Hand.WashLayer(hand, 3, 2),
-				Components.Tracked(word, DetailParts.Look.SMALL_TEXT, DetailParts.Look.SLAB_TRACKING, Font.Display, {
+				Lettered.Tracked({
+					Text = word,
+					Size = DetailParts.Look.SMALL_TEXT,
+					Tracking = DetailParts.Look.SLAB_TRACKING,
+					Color = Palette.Lavender,
 					AnchorPoint = Vector2.new(0.5, 0.5),
 					Position = UDim2.fromScale(0.5, 0.5),
-					Color = Palette.Lavender,
 					ZIndex = 4,
 				}),
 			}),
@@ -792,21 +808,19 @@ function Info.Build(state: Types.TWeaponsState, actions: Types.TWeaponsActions, 
 				}),
 				titleRow("NameRow", Timing.ROWS.NAME, true, function()
 					return {
-						Label({
+						-- Lettered in its rarity's colour, fitted beside the ? a special gun has.
+						Lettered.Words({
 							Name = "Name",
-							Position = UDim2.fromOffset(Layout.NAME.X, Layout.NAME.Y),
-							Size = function()
-								local width = if hasSpecial()
-									then Layout.NAME_SIZE.X - Layout.HELP_SIZE - Layout.HELP_GAP
-									else Layout.NAME_SIZE.X
-								return UDim2.fromOffset(width, Layout.NAME_SIZE.Y)
-							end,
-							TextScaled = true,
-							TextYAlignment = Enum.TextYAlignment.Center,
+							AnchorPoint = Vector2.new(0, 0.5),
+							Position = UDim2.fromOffset(Layout.NAME.X, Layout.NAME.Y + Layout.NAME_SIZE.Y / 2),
 							Text = function()
 								return string.upper(gun().Name)
 							end,
-							create("UITextSizeConstraint")({ MaxTextSize = Layout.NAME_SIZE.Y }),
+							Size = Layout.NAME_SIZE.Y,
+							Color = accent,
+							MaxWidth = Layout.NAME_SIZE.X - Layout.HELP_SIZE - Layout.HELP_GAP,
+							TextXAlignment = Enum.TextXAlignment.Left,
+							ZIndex = 4,
 						}),
 					}
 				end),
@@ -869,12 +883,18 @@ function Info.Build(state: Types.TWeaponsState, actions: Types.TWeaponsActions, 
 								RichText = true,
 								Text = function()
 									local current = asked()
-									if not current then return "LOCKED" end
-									if current >= LoadoutCore.MAX_LEVEL then return `LV {current} MAX` end
-									return `LV {current} <font color="#{NEXT_LEVEL}">→ {current + 1}</font>`
+									if not current then return Translate.T("LOCKED") end
+									if current >= LoadoutCore.MAX_LEVEL then
+										return Translate.F("LV {level} MAX", { level = current })
+									end
+									return Translate.F(
+										"LV {level} <font color='#{color}'>→ {next}</font>",
+										{ level = current, color = NEXT_LEVEL, next = current + 1 }
+									)
 								end,
 							}, {
 								Name = "Level",
+								AutoLocalize = false,
 								Position = UDim2.fromOffset(Layout.HEADER_RIGHT, Layout.HEADER_ROW.Y),
 							}),
 							Heading.Rule({ Width = Layout.RULE_WIDTH, Drawn = ruled }, {
@@ -889,7 +909,10 @@ function Info.Build(state: Types.TWeaponsState, actions: Types.TWeaponsActions, 
 							Cost = cost,
 							Gems = state.Gems,
 							Maxed = function(): string
-								return `LEVEL {LoadoutCore.MAX_LEVEL} OF {LoadoutCore.MAX_LEVEL}`
+								return Translate.F("LEVEL {level} OF {most}", {
+									level = LoadoutCore.MAX_LEVEL,
+									most = LoadoutCore.MAX_LEVEL,
+								})
 							end,
 							Refused = refused,
 							Shards = { Types = SHARD_TYPES, Costs = shards, Held = heldShards },

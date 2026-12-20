@@ -12,10 +12,12 @@ local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Co
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Heading = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Heading)
 local ItemCard = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ItemCard)
+local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local Scrollbar = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Scrollbar)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
 local Parts = require(script.Parent.Parts)
@@ -152,14 +154,19 @@ local function tab(
 	local size = Layout.TAB_SIZE
 	local position = UDim2.fromOffset(Layout.TAB_LEFTS[index] + size.X / 2, Layout.TAB_TOP + size.Y / 2)
 
-	local mark = Components.Picture(FILTER_MARKS[filter], {
+	-- A white mark lettered as a letter, lavender warming to the picked slab's pink, as a tab's word does.
+	local mark = Lettered.Picture({
 		Name = `{filter}Mark`,
+		Picture = FILTER_MARKS[filter],
+		Longest = Layout.TAB_MARK,
+		LetterSize = Layout.TAB_MARK,
+		Weight = Lettered.GLYPH_WEIGHT,
+		Color = function()
+			return Palette.Lavender:Lerp(Palette.Pink, math.clamp(picked(), 0, 1))
+		end,
+		IsLetter = true,
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = position,
-		Size = Components.PictureBox(Layout.TAB_MARK),
-		ImageColor3 = function()
-			return Palette.Lavender:Lerp(Palette.White, math.clamp(picked(), 0, 1))
-		end,
 		ZIndex = 6,
 		create("UIScale")({ Scale = grown }),
 	})
@@ -477,7 +484,7 @@ local function countText(state: Types.TEquipmentState): () -> string
 				count += 1
 			end
 		end
-		return `{count} / {#items} OWNED`
+		return Translate.F("{count} / {total} OWNED", { count = count, total = #items })
 	end
 end
 

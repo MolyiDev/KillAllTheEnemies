@@ -94,6 +94,8 @@ local isMoved = false
 local isHidden = false
 -- The game clock (TimeCore.GameClock) when he was last up.
 local goneAt = -math.huge
+-- How awake a scene holds it (Wake), in place of the boss's way; nil when no scene does.
+local sceneWay: number? = nil
 local beatPhase = 0
 local jolts: { TJolt } = {}
 local nextShiverAt = 0
@@ -177,6 +179,12 @@ function fossilHeap.Gone()
 	fossilHeap.Hide()
 end
 
+-- Held `level` awake (0 to 1) by a scene, on the scene's own clock (the tutorial's green shard sinking into his skull):
+-- drawn at once, the boss's way not followed. Nil hands it back to the way.
+function fossilHeap.Wake(level: number?)
+	sceneWay = if level then math.clamp(level, 0, 1) else nil
+end
+
 -- How far the heap is from the camera, and whether any of it is in view.
 local function seen(camera: Camera): (number, boolean)
 	local middle = boneRest.Position
@@ -251,9 +259,11 @@ function fossilHeap.Step(dt: number, now: number, way: number, isUp: boolean)
 		setHidden(false)
 	end
 
-	-- The way, followed.
+	-- The way, followed; a scene's level drawn as it is.
 	local target = math.clamp(way, 0, 1)
-	if shown < target then
+	if sceneWay then
+		shown = sceneWay
+	elseif shown < target then
 		shown = math.min(shown + Tune.FOLLOW * dt, target)
 	else
 		shown = math.max(shown - Tune.FOLLOW_DOWN * dt, target)

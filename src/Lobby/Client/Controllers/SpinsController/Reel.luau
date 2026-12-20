@@ -13,6 +13,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
+local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
@@ -87,8 +88,6 @@ local WELL_FACE = Color3.fromRGB(11, 8, 25)
 -- What lies over the well's floor takes its corner inside the edge.
 local WELL_INNER_CORNER = Components.WELL_CORNER - Components.WELL_EDGE
 local LINE_TRANSPARENCY = 0.44
--- The edge round the word on a card's plate (ItemCard's).
-local PLATE_STROKE = 0.6
 -- His cards' edge is their accent a little darker; the glow is the accent itself.
 local EDGE_SHARE = 0.85
 local CARD_TINT = 0.4
@@ -412,21 +411,23 @@ local function card(
 			end,
 			ZIndex = 4,
 		}),
-		Parts.Label({
+		-- The prize's amount and word lettered in its colour.
+		Lettered.Words({
 			Name = "Value",
 			AnchorPoint = Vector2.new(0.5, 0),
 			Position = UDim2.fromOffset(Layout.CARD_WIDTH / 2, Layout.VALUE_Y),
-			Size = UDim2.fromOffset(Layout.CARD_WIDTH, Layout.VALUE_TEXT),
-			TextXAlignment = Enum.TextXAlignment.Center,
-			TextSize = Layout.VALUE_TEXT,
-			TextColor3 = accent,
+			Text = amount,
+			Size = Layout.VALUE_TEXT,
+			Color = accent,
+			MaxWidth = Layout.CARD_WIDTH - 8,
+			IsVerbatim = true,
 			TextTransparency = bigFaded,
 			Visible = function()
 				return slim() < 0.99
 			end,
-			Text = amount,
+			ZIndex = 4,
 		}),
-		Parts.Label({
+		Lettered.Words({
 			Name = "Word",
 			AnchorPoint = Vector2.new(0.5, 0.5),
 			Position = function()
@@ -435,24 +436,16 @@ local function card(
 					math.round(height() - Layout.CARD_EDGE - Layout.PLATE / 2)
 				)
 			end,
-			Size = UDim2.fromOffset(Layout.CARD_WIDTH, Layout.WORD_TEXT),
-			TextXAlignment = Enum.TextXAlignment.Center,
-			TextYAlignment = Enum.TextYAlignment.Center,
-			TextSize = Layout.WORD_TEXT,
+			Text = function()
+				return if prize().Kind == "Xp" then "XP" else "GEMS"
+			end,
+			Size = Layout.WORD_TEXT,
+			Color = accent,
 			TextTransparency = bigFaded,
 			Visible = function()
 				return slim() < 0.99
 			end,
-			Text = function()
-				return if prize().Kind == "Xp" then "XP" else "GEMS"
-			end,
-			create("UIStroke")({
-				Color = Color3.new(),
-				Thickness = 1.5,
-				Transparency = function()
-					return PLATE_STROKE + (1 - PLATE_STROKE) * bigFaded()
-				end,
-			}),
+			ZIndex = 4,
 		}),
 		create("Frame")({
 			Name = "SlimRow",
@@ -485,18 +478,21 @@ local function card(
 				ImageTransparency = slimFaded,
 				ZIndex = 4,
 			}),
-			Parts.Label({
+			-- Drawn at its most size and scaled down with the card's height (a lettered word's size is fixed).
+			Lettered.Words({
 				Name = "Value",
 				LayoutOrder = 2,
-				AutomaticSize = Enum.AutomaticSize.X,
-				Size = function()
-					return UDim2.fromOffset(0, slimValue())
-				end,
-				TextSize = slimValue,
-				TextYAlignment = Enum.TextYAlignment.Center,
-				TextColor3 = accent,
-				TextTransparency = slimFaded,
 				Text = amount,
+				Size = Layout.SLIM_VALUE,
+				Color = accent,
+				IsVerbatim = true,
+				TextTransparency = slimFaded,
+				ZIndex = 4,
+				create("UIScale")({
+					Scale = function()
+						return slimValue() / Layout.SLIM_VALUE
+					end,
+				}),
 			}),
 		}),
 		create("Frame")({

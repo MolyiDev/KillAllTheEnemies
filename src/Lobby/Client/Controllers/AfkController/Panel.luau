@@ -13,6 +13,7 @@ local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Heading = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Heading)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local Types = require(script.Parent.Types)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 
@@ -159,6 +160,7 @@ local function chip(
 			Name = "Figure",
 			LayoutOrder = 2,
 			Text = figure,
+			IsVerbatim = true,
 			Size = Layout.CHIP_TEXT,
 			Color = color,
 			Clock = now,
@@ -214,6 +216,7 @@ local function pop(state: Types.TAfkState, text: () -> string, color: Color3, de
 		end,
 		Visible = isShown,
 		Text = text,
+		IsVerbatim = true,
 		Size = Layout.POP_TEXT,
 		Color = color,
 		Clock = state.Now,
@@ -310,7 +313,7 @@ function Panel.Build(
 	end)
 	local nextIn = derive(function(): string
 		local left = math.ceil(math.max(state.NextAt() - state.Clock(), 0))
-		return `+{state.GemsPer()} IN {clock(left)}`
+		return Translate.F("+{gems} IN {time}", { gems = state.GemsPer(), time = clock(left) })
 	end)
 
 	local flash = function(): number
@@ -448,7 +451,9 @@ function Panel.Build(
 		Visible = derive(function(): boolean
 			return statusShown() > 0
 		end),
+		-- Said in the player's language already (AfkController's say).
 		Text = state.Status,
+		IsVerbatim = true,
 		Size = Layout.STATUS_TEXT,
 		Color = function(): Color3
 			return if state.StatusKind() == "Bad" then Palette.Pink else Palette.Gold

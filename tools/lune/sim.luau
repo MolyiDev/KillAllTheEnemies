@@ -116,7 +116,8 @@ print(
 	)
 )
 
--- 255 enemies on the south strip, below the wall.
+-- The cap's worth of enemies on the south strip, below the wall (BODIES=740 tries another crowd).
+local BODIES = tonumber(process.env.BODIES) or EnemiesCore.MAX_ALIVE
 local query = EnemyWorld:query(
 	Components.Position,
 	Components.Velocity,
@@ -144,7 +145,7 @@ local rng = {
 		return lo + seed % (hi - lo + 1)
 	end,
 }
-for i = 1, EnemiesCore.MAX_ALIVE do
+for i = 1, BODIES do
 	local data = roster[(i % #roster) + 1]
 	local x, z = cellCenter(rng:NextInteger(2, 77), rng:NextInteger(1, 12))
 	local pos = vector.create(x, 0, z)
@@ -272,7 +273,7 @@ for t = 1, 600 do
 	expireWarnings()
 	local n = enemiesUpdate(query, tick, aggro)
 	times[t] = os.clock() - c0
-	assert(n == EnemiesCore.MAX_ALIVE)
+	assert(n == BODIES)
 	refloodCrowded()
 end
 table.sort(times)

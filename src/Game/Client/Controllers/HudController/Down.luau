@@ -15,6 +15,7 @@ local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion
 local Stamp = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Stamp)
 local Switched = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Switched)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local Types = require(script.Parent.Types)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local EProducts = require(ReplicatedStorage.Types.Enums.EProducts)
@@ -58,6 +59,7 @@ local Layout = table.freeze({
 	HEAD_SIZE = 68,
 	NAME = Vector2.new(98, 14),
 	NAME_TEXT = 26,
+	NAME_WIDTH = 330,
 	BAR = Vector2.new(98, 56),
 	BAR_SIZE = Vector2.new(260, 12),
 	HEALTH_TEXT = 20,
@@ -389,7 +391,7 @@ local function title(state: Types.THudState): CanvasGroup
 			}),
 			Lettered.Words({
 				LayoutOrder = 2,
-				Text = "YOU DIED",
+				Text = Translate.Mark("YOU DIED"),
 				Size = Layout.TITLE_TEXT,
 				Color = Palette.Pink,
 			}),
@@ -413,15 +415,20 @@ end
 
 -- One row of the plate: a picture and a word, centred, grown from its middle by `scale` (0 to 1 and over).
 local function plateRow(
-	name: string,
-	picture: string,
-	text: string,
-	scale: () -> number,
-	pictureScale: () -> number,
-	tint: Color3?
+	spec: {
+		Name: string,
+		Picture: string,
+		Text: string,
+		Scale: () -> number,
+		PictureScale: () -> number,
+		-- The words' and picture's lettered colour; IsLetter for a white picture that takes the words' face.
+		Color: Color3,
+		IsLetter: boolean?,
+	}
 ): Frame
+	local scale = spec.Scale
 	return create("Frame")({
-		Name = name,
+		Name = spec.Name,
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.5),
 		AutomaticSize = Enum.AutomaticSize.X,
@@ -446,21 +453,24 @@ local function plateRow(
 			LayoutOrder = 1,
 			Size = UDim2.fromOffset(Layout.PLATE_SKULL, Layout.PLATE_SKULL),
 			BackgroundTransparency = 1,
-			Components.Picture(picture, {
+			Lettered.Picture({
+				Picture = spec.Picture,
+				Longest = Layout.PLATE_SKULL,
+				LetterSize = Layout.PLATE_TEXT,
+				Color = spec.Color,
+				IsLetter = spec.IsLetter,
 				AnchorPoint = Vector2.new(0.5, 0.5),
 				Position = UDim2.fromScale(0.5, 0.5),
-				Size = Components.PictureBox(Layout.PLATE_SKULL),
-				ImageColor3 = tint,
 				ZIndex = 4,
-				create("UIScale")({ Scale = pictureScale }),
+				create("UIScale")({ Scale = spec.PictureScale }),
 			}),
 		}),
-		label({
+		Lettered.Words({
 			LayoutOrder = 2,
-			AutomaticSize = Enum.AutomaticSize.X,
-			Size = UDim2.fromOffset(0, Layout.PLATE_TEXT),
-			TextSize = Layout.PLATE_TEXT,
-			Text = text,
+			Text = spec.Text,
+			Size = Layout.PLATE_TEXT,
+			Color = spec.Color,
+			ZIndex = 4,
 		}),
 	})
 end
@@ -593,8 +603,23 @@ local function plate(state: Types.THudState): Frame
 					Position = UDim2.fromScale(0.5, 0.5),
 					Size = UDim2.fromOffset(size.X, size.Y),
 					create("UIScale")({ Scale = stamped }),
-					plateRow("Died", EIcons.Skull, "YOU DIED", deadScale, skull, Palette.Pink),
-					plateRow("Reviving", EIcons.Revive, "REVIVING", reviveScale, heart),
+					plateRow({
+						Name = "Died",
+						Picture = EIcons.Skull,
+						Text = Translate.Mark("YOU DIED"),
+						Scale = deadScale,
+						PictureScale = skull,
+						Color = Palette.Pink,
+						IsLetter = true,
+					}),
+					plateRow({
+						Name = "Reviving",
+						Picture = EIcons.Revive,
+						Text = Translate.Mark("REVIVING"),
+						Scale = reviveScale,
+						PictureScale = heart,
+						Color = Palette.Green,
+					}),
 					flash(whiteFlash, 9),
 					ring(ringLife, ringColor, 2),
 				}),
@@ -663,10 +688,16 @@ local function arrowButton(
 			Size = UDim2.fromScale(1, 1),
 			ZIndex = 5,
 			Hand.WashLayer(hand, 7, 3),
-			Components.Picture(EIcons.Arrow, {
+			-- A white arrow lettered as a letter on the slab.
+			Lettered.Picture({
+				Picture = EIcons.Arrow,
+				Longest = Layout.ARROW_PICTURE,
+				LetterSize = Layout.ARROW_PICTURE,
+				Weight = Lettered.GLYPH_WEIGHT,
+				Color = Components.SlabColor("Violet"),
+				IsLetter = true,
 				AnchorPoint = Vector2.new(0.5, 0.5),
 				Position = UDim2.fromScale(0.5, 0.5),
-				Size = Components.PictureBox(Layout.ARROW_PICTURE),
 				Rotation = if isLeft then 180 else 0,
 				ZIndex = 6,
 			}),
@@ -772,16 +803,24 @@ local function spectateCard(state: Types.THudState, actions: Types.TActions): Fr
 						ZIndex = 6,
 					}),
 				}),
-				label({
+				-- A player's name, lettered and never translated; a long one shrinks to fit about its left middle.
+				Lettered.Words({
 					Name = "Name",
+					AnchorPoint = Vector2.new(0, 0.5),
 					Position = function()
-						return UDim2.fromOffset(Layout.NAME.X + math.round(swapOffset()), Layout.NAME.Y)
+						return UDim2.fromOffset(
+							Layout.NAME.X + math.round(swapOffset()),
+							Layout.NAME.Y + Layout.NAME_TEXT / 2
+						)
 					end,
-					Size = UDim2.fromOffset(330, Layout.NAME_TEXT),
-					TextSize = Layout.NAME_TEXT,
-					TextTruncate = Enum.TextTruncate.AtEnd,
-					TextTransparency = swapTransparency,
 					Text = down.Watched,
+					Size = Layout.NAME_TEXT,
+					Color = Palette.Lavender,
+					MaxWidth = Layout.NAME_WIDTH,
+					IsVerbatim = true,
+					TextXAlignment = Enum.TextXAlignment.Left,
+					TextTransparency = swapTransparency,
+					ZIndex = 4,
 				}),
 				create("Frame")({
 					Name = "Track",
@@ -963,10 +1002,14 @@ local function reviveButton(state: Types.THudState, actions: Types.TActions): Te
 					LayoutOrder = 1,
 					Size = UDim2.fromOffset(Layout.REVIVE_HEART, Layout.REVIVE_HEART),
 					BackgroundTransparency = 1,
-					Components.Picture(EIcons.Revive, {
+					Lettered.Picture({
+						Picture = EIcons.Revive,
+						Longest = Layout.REVIVE_HEART,
+						LetterSize = Layout.REVIVE_TEXT,
+						Weight = Lettered.GLYPH_WEIGHT,
+						Color = Components.SlabColor("Go"),
 						AnchorPoint = Vector2.new(0.5, 0.5),
 						Position = UDim2.fromScale(0.5, 0.5),
-						Size = Components.PictureBox(Layout.REVIVE_HEART),
 						ImageTransparency = function()
 							return if stamp() <= 0 then 1 else 0
 						end,
@@ -974,7 +1017,11 @@ local function reviveButton(state: Types.THudState, actions: Types.TActions): Te
 						create("UIScale")({ Scale = heart }),
 					}),
 				}),
-				Components.Tracked("REVIVE", Layout.REVIVE_TEXT, 3, Font.Display, {
+				Lettered.Tracked({
+					Text = Translate.Mark("REVIVE"),
+					Size = Layout.REVIVE_TEXT,
+					Tracking = 3,
+					Color = Components.SlabColor("Go"),
 					LayoutOrder = 2,
 					ZIndex = 6,
 				}),
@@ -1039,6 +1086,8 @@ local function chip(state: Types.THudState, reach: () -> number, index: number):
 					Size = UDim2.fromOffset(size.X - Layout.CHIP_SKULL - 30, size.Y),
 					TextSize = Layout.CHIP_TEXT,
 					TextTruncate = Enum.TextTruncate.AtEnd,
+					-- A player's name.
+					AutoLocalize = false,
 					Text = name,
 				}),
 			}),

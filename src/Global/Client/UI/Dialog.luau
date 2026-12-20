@@ -4,6 +4,8 @@
 -- screen behind it, the tile throws one ring, and the words and buttons drop in after it, as every screen's pieces do
 -- (ScreenMotion). A click on the dim is the way back. The settings' RESET ALL and the shop's free trials ask through it.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local StarterPlayer = game:GetService("StarterPlayer")
+local TextService = game:GetService("TextService")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(script.Parent.Components)
 local DetailParts = require(script.Parent.DetailParts)
@@ -11,6 +13,8 @@ local Hand = require(script.Parent.Hand)
 local Motion = require(script.Parent.Motion)
 local ScreenMotion = require(script.Parent.ScreenMotion)
 local Theme = require(script.Parent.Theme)
+local TextSizeBoost = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TextSizeBoost)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 
 local create = vide.create
 local derive = vide.derive
@@ -40,7 +44,8 @@ export type TSpec = {
 	Tile: TTile,
 	Title: string | () -> string,
 	Body: string | () -> string,
-	-- Lines of body words to make room for: his two, more for a longer answer.
+	-- Lines of body words to make room for: his two, more for a longer answer (more again where the player's language
+	-- wraps the words to more).
 	BodyLines: number?,
 	-- The way back: its word and what a press (or the dim) does.
 	Back: string,
@@ -117,6 +122,24 @@ local function text(value: string | () -> string): () -> string
 	return function(): string
 		return value
 	end
+end
+
+-- How many lines `words` (source words, as the engine draws them translated) wrap to in the player's language, their
+-- markup left out. Measured in GothamBlack, a little wider than the body's face, so the box is never a line short.
+local function linesOf(words: string): number
+	local plain = string.gsub(Translate.T(words), "%b<>", "")
+	if plain == "" then return 0 end
+	local isMeasured, bounds = pcall(
+		TextService.GetTextSize,
+		TextService,
+		plain,
+		math.max(1, Layout.BODY_LINE - TextSizeBoost()),
+		Enum.Font.GothamBlack,
+		Vector2.new(Layout.BODY_WIDTH, 1e4)
+	)
+	if not isMeasured then return 0 end
+
+	return math.ceil(bounds.Y / Layout.BODY_LINE - 0.25)
 end
 
 -- Where each piece stands for a tile of `tileSize` and `lines` of body: the title's, the body's and the buttons' tops,
@@ -198,8 +221,9 @@ local function tile(spec: TSpec, elapsed: () -> number, width: number): Frame
 	})
 end
 
--- His dark way back: a quiet panel beside the answer. Under the hand its edge and its word come alight.
-local function backButton(spec: TSpec, buttonsY: number): TextButton
+-- His dark way back: a quiet panel beside the answer, its top `buttonsUp` px over the window's foot. Under the hand its
+-- edge and its word come alight.
+local function backButton(spec: TSpec, buttonsUp: number): TextButton
 	local events, isHovered, isPressed = Hand.Track()
 	local hover = Hand.Spring(function()
 		return if isHovered() then 1 else 0
@@ -211,7 +235,7 @@ local function backButton(spec: TSpec, buttonsY: number): TextButton
 	return Components.Button({
 		Name = "Cancel",
 		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromOffset(Layout.CANCEL_X + Layout.CANCEL_SIZE.X / 2, buttonsY + Layout.CANCEL_SIZE.Y / 2),
+		Position = UDim2.new(0, Layout.CANCEL_X + Layout.CANCEL_SIZE.X / 2, 1, -buttonsUp + Layout.CANCEL_SIZE.Y / 2),
 		Size = UDim2.fromOffset(Layout.CANCEL_SIZE.X, Layout.CANCEL_SIZE.Y),
 		BackgroundTransparency = 1,
 		Activated = spec.OnBack,
@@ -284,7 +308,7 @@ function Dialog.Slab(
 			Size = UDim2.fromScale(1, 1),
 			Hand.WashLayer(hand, 3, 3),
 			Components.Sheen(Hand.Sheen(hand, call), 3),
-			DetailParts.SlabWords(glyph, word),
+			DetailParts.SlabWords({ Glyph = glyph, Word = word, Kind = kind }),
 		}),
 		props,
 	}) :: TextButton
@@ -292,9 +316,18 @@ end
 
 function Dialog.Build(spec: TSpec): Frame
 	local tileSize = spec.Tile.Size or Layout.TILE_SIZE
-	local titleY, bodyY, bodyHeight, buttonsY, height = placesOf(tileSize, spec.BodyLines or Layout.BODY_LINES)
 	local width = Layout.WIDTH
 	local title, body = text(spec.Title), text(spec.Body)
+	local lines = derive(function(): number
+		return math.max(spec.BodyLines or Layout.BODY_LINES, linesOf(body()))
+	end)
+	local titleY, bodyY, _, buttonsY, height = placesOf(tileSize, Layout.BODY_LINES)
+	-- The buttons stand this far over the window's foot, however many lines the body takes.
+	local buttonsUp = height - buttonsY
+	local function sized(): (number, number)
+		local _, _, bodyHeight, _, total = placesOf(tileSize, lines())
+		return bodyHeight, total
+	end
 
 	-- Seconds since the dialog was opened or shut, held once every gesture is over.
 	local elapsed = derive(function(): number
@@ -343,7 +376,10 @@ function Dialog.Build(spec: TSpec): Frame
 			Name = "Window",
 			AnchorPoint = Vector2.new(0.5, 0.5),
 			Position = UDim2.fromScale(0.5, 0.5),
-			Size = UDim2.fromOffset(width, height),
+			Size = function()
+				local _, total = sized()
+				return UDim2.fromOffset(width, total)
+			end,
 			BackgroundTransparency = 1,
 			ZIndex = 2,
 			create("UIScale")({
@@ -401,7 +437,10 @@ function Dialog.Build(spec: TSpec): Frame
 				Position = function()
 					return UDim2.fromOffset(Layout.BODY_X, bodyY + dropping(Timing.BODY_DELAY))
 				end,
-				Size = UDim2.fromOffset(Layout.BODY_WIDTH, bodyHeight),
+				Size = function()
+					local bodyHeight = sized()
+					return UDim2.fromOffset(Layout.BODY_WIDTH, bodyHeight)
+				end,
 				BackgroundTransparency = 1,
 				FontFace = Font.DisplayBold,
 				TextSize = Layout.BODY_LINE,
@@ -430,12 +469,14 @@ function Dialog.Build(spec: TSpec): Frame
 					Position = UDim2.fromOffset(Layout.MARGIN, Layout.MARGIN),
 					Size = UDim2.new(1, -2 * Layout.MARGIN, 1, -2 * Layout.MARGIN),
 					BackgroundTransparency = 1,
-					backButton(spec, buttonsY),
+					backButton(spec, buttonsUp),
 					spec.Answer({
-						Position = UDim2.fromOffset(
+						-- His answer stands a px higher than CANCEL, both middles level.
+						Position = UDim2.new(
+							0,
 							Layout.ANSWER_X + Layout.ANSWER_SIZE.X / 2,
-							-- His answer stands a px higher than CANCEL, both middles level.
-							buttonsY - 1 + Layout.ANSWER_SIZE.Y / 2
+							1,
+							Layout.ANSWER_SIZE.Y / 2 - buttonsUp - 1
 						),
 						Size = UDim2.fromOffset(Layout.ANSWER_SIZE.X, Layout.ANSWER_SIZE.Y),
 					}),

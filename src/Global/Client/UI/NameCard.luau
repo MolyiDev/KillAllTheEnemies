@@ -117,7 +117,8 @@ local SPLIT = table.freeze({
 export type TCard = {
 	-- Fills its parent: the owner parents it (a ScreenGui with ScreenInsets None) and steps it.
 	Root: Frame,
-	Set: (name: string, role: string, color: Color3) -> (),
+	-- `isNameVerbatim` for a player's name (drawn as it is); anything else is translated.
+	Set: (name: string, role: string, color: Color3, isNameVerbatim: boolean?) -> (),
 	-- `age`: seconds since it came in (negative: not yet, hidden). `out`: seconds since it began to go (nil: staying).
 	Step: (age: number, out: number?) -> (),
 	-- How long its exit takes: drawn nothing once `out` passes it.
@@ -367,6 +368,8 @@ function NameCard.new(look: string, zIndex: number?, centreY: number?): TCard
 	TypedLine.Warm(FONT)
 	local lookKind = LOOKS[look] or LOOKS.Impact
 	local rowsOf = LOOK_ROWS[look] or LOOK_ROWS.Impact
+	local verbatimName = table.clone(rowsOf.Name)
+	verbatimName.IsVerbatim = true
 
 	local root = frame("NameCard", base, nil)
 	root.Visible = false
@@ -399,12 +402,13 @@ function NameCard.new(look: string, zIndex: number?, centreY: number?): TCard
 	made = {
 		Root = root,
 		OutSeconds = lookKind.OutSeconds,
-		Set = function(nameText: string, roleText: string, color: Color3)
+		Set = function(nameText: string, roleText: string, color: Color3, isNameVerbatim: boolean?)
 			for _, child in card:GetChildren() do
 				if not child:IsA("UIScale") then child:Destroy() end
 			end
 			-- The name in front of the line: a look may slide the line out from under it.
-			local nameRow = buildRow(card, string.upper(nameText), Tune.NAME_SIZE, 0, color, base + 16, rowsOf.Name)
+			local nameOptions = if isNameVerbatim then verbatimName else rowsOf.Name
+			local nameRow = buildRow(card, string.upper(nameText), Tune.NAME_SIZE, 0, color, base + 16, nameOptions)
 			local roleRow = buildRow(
 				card,
 				string.upper(roleText),

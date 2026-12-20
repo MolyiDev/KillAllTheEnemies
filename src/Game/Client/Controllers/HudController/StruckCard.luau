@@ -15,6 +15,7 @@ local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion
 local Pad = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Pad)
 local OrderLook = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.OrderLook)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local TextFit = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TextFit)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local uiSounds = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.uiSounds)
 local Types = require(script.Parent.Types)
@@ -297,13 +298,15 @@ function StruckCard.Build(state: Types.THudState, spec: TSpec): Frame
 				Name = "Kicker",
 				Position = UDim2.fromOffset(Layout.WORDS_X, Layout.KICKER_Y),
 				Size = UDim2.fromOffset(Layout.TITLE_SIZE.X, Layout.KICKER_TEXT),
-				TextSize = Layout.KICKER_TEXT,
+				TextSize = TextFit.Fit(spec.Kicker, Layout.KICKER_TEXT, Layout.TITLE_SIZE.X),
 				TextColor3 = function()
 					return Palette.Lavender:Lerp(
 						accent():Lerp(Palette.White, 0.3),
 						Progress(elapsed(), Timing.STRIKE, Timing.MARK)
 					)
 				end,
+				-- Built by its owner in the player's language (a rarity in a sentence).
+				AutoLocalize = false,
 				Text = spec.Kicker,
 			}),
 			label({

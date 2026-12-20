@@ -2,11 +2,13 @@
 -- blocky R6 body each in the squad's kit (Models.Equipment's Bravo Helmet, Vest, Boots and Pack, worn as any piece is)
 -- with a gun of their own built as a character's is (buildGunTool: the SCAR, the Machine Gun, the Sniper, the Pump
 -- Shotgun) and held by BodyPoseController's own hold, aimed ahead of where the body faces. The intro's dig stands them
--- on guard and has them fire into the dead (Fire); the crystal field stands them inside their crystals.
+-- on guard and has them fire into the dead (Fire); the crystal field stands them inside their crystals. Each wears
+-- their own face under the helmet (bravoFace: the one their radio portrait shows), alive while its scene steps it.
 -- Warm builds the bodies ahead (an avatar is fetched for them), New hands out a copy; nothing of them collides.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local BodyPoseController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.BodyPoseController)
+local bravoFace = require(script.Parent.bravoFace)
 local equipmentPieces = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.equipmentPieces)
 local gunFx = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.gunFx)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
@@ -65,10 +67,6 @@ local function dress(blank: Model, index: number): Model?
 		colors.TorsoColor3, colors.LeftArmColor3, colors.RightArmColor3 = SUIT, SUIT, SUIT
 		colors.LeftLegColor3, colors.RightLegColor3 = SUIT, SUIT
 	end
-	-- No painted face under the helmet: the blank body's smile read as a joke on them.
-	local head = model:FindFirstChild("Head")
-	local face = if head then head:FindFirstChildWhichIsA("Decal") else nil
-	if face then face:Destroy() end
 	for _, name in KIT do
 		for _, accessory in equipmentPieces.CloneModel(name) do
 			equipmentPieces.Attach(model, accessory, model)
@@ -141,6 +139,9 @@ function bravoSquad.New(index: number, parent: Instance, frame: CFrame, isStill:
 	local model = template:Clone()
 	local root = model:FindFirstChild("HumanoidRootPart") :: BasePart
 	root.CFrame = frame
+	-- Their own face, never the blank body's smile (it read as a joke on them).
+	local head = model:FindFirstChild("Head")
+	if head and head:IsA("BasePart") then bravoFace.Wear(index, head) end
 	model.Parent = parent
 	-- Only once parented: the Humanoid turns its Torso's collision on as it enters the Workspace.
 	quiet(model)

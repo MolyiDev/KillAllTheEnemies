@@ -244,11 +244,9 @@ Section 8 took four rounds of "no"; every one was answerable before building, fr
 - **Centre everything on the way in**: door, label, hall, and the arrows, which run all the way to the door.
 - **Nothing near a title competes with it** (a neighbour's neon band beside the label was called out).
 - **A body near a door must not go white**: measure a pale block in renders against one in the plaza (section 8).
-- **Far is not hidden**: the results elevator, 700 studs off at z -717, was seen through the PLAY hall's window. A set
-  only one screen uses is stored out of the world in the place and brought in by the client while it shows: the show
-  rooms (`ReplicatedStorage.Models`, cloned), the elevator (`ReplicatedStorage.ResultsElevator`, at the coordinates it
-  was built at, moved into the Workspace by `LobbyEnteringController`'s `Stage.Begin` and back, put as it was, by
-  `Stage.End`).
+- **Far is not hidden**: the old results elevator, 700 studs off at z -717, was seen through the PLAY hall's window. A
+  set only one screen uses is stored out of the world and brought in by the client while it shows: the show rooms and
+  the results' recovery bay (`ReplicatedStorage.Models`, Rojo's, cloned and parented only while their screen is up).
 - **Removing a thing means the building, the model and its pointers** (the black market: kiosk, zone, its arrow strip).
   Its data elsewhere (a gun rarity of the same name) is not it.
 
@@ -336,8 +334,7 @@ sh Assets/models/Lobby/AfkWorld/preview_levitation.sh [north|south|close|east]  
 - **Nobody leaves the map**: invisible walls (`AfkWorld.Blockers`, Transparency 1) flush with the floor's own edges,
   from 100 under the floor to 200 over it, closing every side but the range's front (walls 2 studs past the floor's
   end let a body slide out under them).
-- **Lit as the lobby is** (a night look was "too dark"), and **no results elevator** (`ResultsService` shows none
-  here).
+- **Lit as the lobby is** (a night look was "too dark"), and **no results** (`ResultsService` shows none here).
 
 ### Engine and tool facts found here
 
@@ -404,8 +401,7 @@ Assets/ui/leaderboards/preview_statues.sh room|both|front|side   # BARE=1 for th
 
 Where the camera goes while the classes screen is up (CLASSES, EQUIPMENT, COSMETICS), so the avatar is seen in the
 world, aura, glide, broom and all. The user's rules: **the player stays in the plaza** (only the camera moves; the
-avatar on the pedestal is a copy on that client alone), and **it is a place of its own in the map's style**, not the
-results elevator. It is a model Rojo maps to `ReplicatedStorage.Models.DressingRoom` (Lobby and AFK), which
+avatar on the pedestal is a copy on that client alone), and **it is a place of its own in the map's style**. It is a model Rojo maps to `ReplicatedStorage.Models.DressingRoom` (Lobby and AFK), which
 `Lobby/Client/Utils/dressingRoom` clones far from both maps (`Tune.PLACE`, y 250, z 4000) and parents only while the
 screen is up: no change to the AFK layout, nothing streams.
 
@@ -898,3 +894,30 @@ SHEET=16 SIZE=960x540 Assets/cinematics/intro/film.sh 3                    # sho
 - **What the screen throws is paler than the screen** (a cyan light turned every grey cyan), and a key is lit, not Neon.
 - The numbers the code shares with the generator (`Bridge.LAST`, `FIST`, `FLOOR`) change in both.
 - For the game: 717 parts (174 of them bevels), 424 stud Textures, 20 lights (one casts shadows), not measured on a phone.
+
+## 20. The results' recovery bay
+
+Where the results are shown in the lobby (in place of the elevator, removed 2026-12-20): the squad's pods come back up
+through hatches in the station's floor, the MVP's last, and each steps out and walks to their square under the match
+stats (`LobbyEnteringController/Stage` and `Arrival`; UIMatt.md, Lobby Entering). The user's, 2026-12-20: four hatches
+and no more (no empty fifth for symmetry: the room is centred on the four instead), diagonal back corners with a flag
+each (the station's far corners; square ones read as "strange"), nothing of a pod seen before its hatch opens, every body
+ending turned where the MVP looks (the lens), only the game's own clips (the pod's Seat and GetOut, the players' walk, the
+stage's idle and cheer) and the movement each wears.
+
+```
+lune run Assets/models/Lobby/RecoveryBay/bay.luau Assets/models/Lobby/RecoveryBay/RecoveryBay.rbxm   # the game's (Rojo)
+Assets/models/Lobby/RecoveryBay/film.sh [WxH]     # the offline film it was designed on (the intro's kit), preview/
+```
+
+- **Built in the station's pieces** (section 19's helpers, copied into `bay.luau`): pocketed lights, bevelled window
+  frames, a foot and a cornice with cream light, flags clear of the wall, pilasters with a blue light each. A cornice
+  runs on into a diagonal corner wall by as far as it stands out, so it meets it instead of crossing the other.
+- **Placed high over the station's middle** (`Stage`'s `PLACE`, y 620, above the lobby's ring of drifting rocks) and
+  turned 35 degrees, so the lobby's own giant and moon (SkyController, hung from the eye) stand behind its walls; its
+  windows hold its own: the planet copied small, low in the back left, and the giant small and far through the right
+  window, each inside 470 studs of the eye on every graphics level (the lowest draws 500).
+- **The numbers the code shares with the generator** (the hatches' places, their row, the chutes' depth, the squares)
+  are in both, `bay.luau` and `Stage.luau`: change them together.
+- 415 parts, 424 stud Textures, 14 SpotLights (no shadows) and 6 PointLights, in the world only while the results are up.
+

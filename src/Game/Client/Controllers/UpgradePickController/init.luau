@@ -24,6 +24,7 @@ local fovPunch = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.fo
 local wornEquipment = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.wornEquipment)
 local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local UpgradesCore = require(ReplicatedStorage.GlobalShared.Core.UpgradesCore)
@@ -232,7 +233,7 @@ UpgradePickController.OnStart = function()
 			}),
 			Lettered.Words({
 				Text = function()
-					return `x{marker.Owed()} UPGRADES`
+					return Translate.F("x{count} UPGRADES", { count = marker.Owed() })
 				end,
 				Size = 30,
 				Color = Theme.Palette.Gold,
@@ -263,7 +264,7 @@ UpgradePickController.OnStart = function()
 				}),
 				Lettered.Words({
 					Text = function()
-						return `HOT {marker.Seconds()}`
+						return Translate.F("HOT {seconds}", { seconds = marker.Seconds() })
 					end,
 					Size = 26,
 					Color = upgradePodPieces.Palette.Hot,
@@ -274,6 +275,8 @@ UpgradePickController.OnStart = function()
 				}),
 			}),
 			Lettered.Words({
+				-- A time alone.
+				IsVerbatim = true,
 				Text = function()
 					return `{marker.Seconds()}s`
 				end,

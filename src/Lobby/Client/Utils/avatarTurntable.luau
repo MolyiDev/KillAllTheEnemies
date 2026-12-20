@@ -2,8 +2,8 @@
 -- A copy of the player's avatar standing on a stage's floor in a ViewportFrame, facing the lens, and the art behind it
 -- (his rings and floor, or a Showcase look): the classes screen's and the equipment page's. It stands still until the
 -- player turns it, as the weapons screen's gun does (turntable: a drag or the pad's right stick turns it, a quick drag
--- throws it spinning, and let go it comes home to face the lens); a click makes it cheer (a hop, a whole turn, Roblox's
--- cheer clip and a ring across the floor).
+-- throws it spinning, and let go it comes home to face the lens); a click makes it cheer (a hop, a whole turn, the lobby's
+-- cheer clip, avatarClips.CHEER, and a ring across the floor).
 --
 -- In a place with the dressing room (dressingRoom) the copy stands on its disc in the world, where its aura and its
 -- glide or broom are seen and the room is the art; elsewhere (a story) it stands in a ViewportFrame spanning the whole

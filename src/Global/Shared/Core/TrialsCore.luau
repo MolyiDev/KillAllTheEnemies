@@ -1,5 +1,5 @@
--- The shop's free trials, the game's own (never Roblox's pass trials, ShopCore.TRIALS): COLORS for a day, once a player,
--- and bought at any time during it. The rules, the same on both sides: TrialsService starts and ends them,
+-- The shop's free trials, the game's own (never Roblox's pass trials, ShopCore.TRIALS): STYLE PASS for a day, once a
+-- player, and bought at any time during it. The rules, the same on both sides: TrialsService starts and ends them,
 -- ShopController offers and tells.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
@@ -30,13 +30,14 @@ function TrialsCore.IsOn(trial: TProfile.TTrial?, now: number): boolean
 	return now < trial.EndsAt
 end
 
--- Whether `profile` earned or bought a look COLORS can paint (a worn piece or a cosmetic, a class's own parts too; never
--- one everybody has, TEquipment.EarlyUnlock): a trial of it is offered only then, with something of theirs to show.
-function TrialsCore.HasPaintable(profile: TProfile.TProfile): boolean
+-- Whether `profile` earned or bought a look the STYLE pass can paint or move (a worn piece or a cosmetic, a class's own
+-- parts too; never one everybody has, TEquipment.EarlyUnlock): a trial of it is offered only then, with something of
+-- theirs to show.
+function TrialsCore.HasStylable(profile: TProfile.TProfile): boolean
 	local save = EquipmentCore.SaveOf(profile.Equipment)
 	local cosmetics = save.CosmeticsOwned or {}
 	for _, look in EquipmentCore.Looks do
-		if #EquipmentCore.ColorSlotsOf(look) == 0 then continue end
+		if #EquipmentCore.ColorSlotsOf(look) == 0 and not EquipmentCore.CanAdjust(look) then continue end
 		local isOwned = if look.Piece then save.Owned[look.Piece.Name] == true else cosmetics[look.Name] == true
 		if isOwned then return true end
 	end
@@ -45,12 +46,12 @@ function TrialsCore.HasPaintable(profile: TProfile.TProfile): boolean
 end
 
 -- Whether `profile` may start a trial of `name` now: never one held for good, never twice, and never with nothing of
--- theirs to paint.
+-- theirs to paint or move.
 function TrialsCore.CanStart(profile: TProfile.TProfile, name: string): (boolean, TRefusal)
 	if not TrialsCore.SECONDS[name] then return false, "None" end
 	if ShopCore.HasPass(profile, name) then return false, "Owned" end
 	if TrialsCore.Of(profile, name) then return false, "Tried" end
-	if not TrialsCore.HasPaintable(profile) then return false, "Bare" end
+	if not TrialsCore.HasStylable(profile) then return false, "Bare" end
 	return true, "None"
 end
 

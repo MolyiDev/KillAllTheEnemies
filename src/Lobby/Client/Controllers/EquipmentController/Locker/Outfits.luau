@@ -22,6 +22,7 @@ local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local Scrollbar = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Scrollbar)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local lookPaint = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.lookPaint)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
@@ -476,7 +477,7 @@ local function card(
 			if seconds and seconds < Open.POP then return "UNLOCK" end
 			if seconds and seconds < Open.WORD_UNTIL then return "UNLOCKED!" end
 			if isArmed() then return "DELETE?" end
-			return if outfit() then `OUTFIT {index}` else "SAVE HERE"
+			return if outfit() then Translate.F("OUTFIT {number}", { number = index }) else "SAVE HERE"
 		end,
 		Lit = function(): number
 			return if outfit() or kind() == "Buy" then 1 else 0
@@ -650,6 +651,7 @@ local function card(
 						TextSize = Look.PRICE_TEXT,
 						TextColor3 = Palette.White,
 						TextTransparency = priceFade,
+						AutoLocalize = false,
 						Text = Components.Commas(EquipmentCore.OUTFIT_SLOT_ROBUX),
 						ZIndex = 6,
 						create("UIStroke")({ Color = Palette.Ink, Transparency = 0.4, Thickness = 1.5 }),
@@ -798,8 +800,8 @@ local function foot(state: Types.TEquipmentState, actions: Types.TEquipmentActio
 					0,
 					{
 						Word = {
-							TextColor3 = function()
-								return if isSaved() then Palette.White else Palette.Lavender
+							Color = function(): Color3
+								return if isSaved() then RED else Palette.Lavender
 							end,
 							TextTransparency = function()
 								return if isSaved() then 0 else 0.45

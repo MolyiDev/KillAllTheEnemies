@@ -5,7 +5,10 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
+local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
+local TextFit = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TextFit)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local MapsCore = require(ReplicatedStorage.GlobalShared.Core.MapsCore)
 local Parts = require(script.Parent.Parts)
 local TData = require(ReplicatedStorage.Types.TData)
@@ -25,6 +28,7 @@ local Layout = table.freeze({
 	NAME_Y = 60,
 	NAME_STEP = 44,
 	NAME_TEXT = 46,
+	NAME_WIDTH = 440,
 	GOAL_Y = 158,
 	GOAL_TEXT = 22,
 	PICTURE = 266,
@@ -34,6 +38,9 @@ local Layout = table.freeze({
 	PRIZES_HEIGHT = 46,
 	PRIZE_X = 132,
 	PRIZE_STEP = 170,
+	PRIZE_PICTURE = 34,
+	PRIZE_TEXT = 26,
+	PRIZES_TEXT = 20,
 })
 
 local Card = {}
@@ -61,24 +68,24 @@ function Card.Build(
 	local accent = derive(function(): Color3
 		return mission().Accent
 	end)
-	local function line(
-		name: string,
-		y: number,
-		textSize: number,
-		text: () -> string,
-		extra: { [any]: any }?
-	): TextLabel
-		return Label({
-			Name = name,
+	local nameMiddle = Layout.NAME_Y + (Layout.NAME_TEXT + Lettered.DeepOf(Layout.NAME_TEXT)) / 2
+	-- A name row, lettered in the mission's colour; a long one shrinks to fit about its left middle.
+	local function name(row: number): Frame
+		return Lettered.Words({
+			Name = `Name{row}`,
+			AnchorPoint = Vector2.new(0, 0.5),
 			Position = function()
-				return UDim2.fromOffset(22 + math.round(spec.Slide()), y)
+				return UDim2.fromOffset(22 + math.round(spec.Slide()), nameMiddle + Layout.NAME_STEP * (row - 1))
 			end,
-			Size = UDim2.fromOffset(440, textSize + 4),
-			TextSize = textSize,
+			Text = function()
+				return mission().Title[row] or ""
+			end,
+			Size = Layout.NAME_TEXT,
+			Color = accent,
+			MaxWidth = Layout.NAME_WIDTH,
+			TextXAlignment = Enum.TextXAlignment.Left,
 			TextTransparency = spec.Hidden,
-			Text = text,
 			ZIndex = 8,
-			extra or {},
 		})
 	end
 	local prizes = {}
@@ -89,23 +96,26 @@ function Card.Build(
 			Size = UDim2.new(0, Layout.PRIZE_STEP - 10, 1, 0),
 			BackgroundTransparency = 1,
 			ZIndex = 7,
-			Components.Picture(picture, {
+			Lettered.Picture({
+				Picture = picture,
+				Longest = Layout.PRIZE_PICTURE,
+				LetterSize = Layout.PRIZE_TEXT,
+				Color = Parts.PRIZE_COLORS[slot],
 				AnchorPoint = Vector2.new(0.5, 0.5),
 				Position = UDim2.new(0, 20, 0.5, 0),
-				Size = Components.PictureBox(34),
 				ZIndex = 7,
 			}),
-			Label({
+			Lettered.Words({
 				AnchorPoint = Vector2.new(0, 0.5),
 				Position = UDim2.new(0, 44, 0.5, 0),
-				Size = UDim2.fromOffset(120, 26),
-				TextYAlignment = Enum.TextYAlignment.Center,
-				TextSize = 26,
-				AutoLocalize = false,
 				Text = function()
 					local gems, xp = Parts.PrizeWords(mission(), spec.Difficulty())
-					return if slot == 1 then gems else `{xp} XP`
+					return if slot == 1 then gems else Translate.F("{xp} XP", { xp = xp })
 				end,
+				IsVerbatim = true,
+				Size = Layout.PRIZE_TEXT,
+				Color = Parts.PRIZE_COLORS[slot],
+				TextXAlignment = Enum.TextXAlignment.Left,
 				ZIndex = 7,
 			}),
 		})
@@ -185,28 +195,37 @@ function Card.Build(
 				TextSize = Layout.TAG_TEXT,
 			}, { LayoutOrder = 3, Visible = spec.IsFriendsOnly, ZIndex = 7 }),
 		}),
-		line("NameTop", Layout.NAME_Y, Layout.NAME_TEXT, function()
-			return mission().Title[1] or ""
-		end),
-		line("NameLow", Layout.NAME_Y + Layout.NAME_STEP, Layout.NAME_TEXT, function()
-			return mission().Title[2] or ""
-		end),
-		line("Goal", Layout.GOAL_Y, Layout.GOAL_TEXT, function()
-			return mission().Goal
-		end, { FontFace = Font.DisplayBold, TextColor3 = Color3.fromRGB(226, 216, 255) }),
+		name(1),
+		name(2),
+		Label({
+			Name = "Goal",
+			Position = function()
+				return UDim2.fromOffset(22 + math.round(spec.Slide()), Layout.GOAL_Y)
+			end,
+			Size = UDim2.fromOffset(Layout.NAME_WIDTH, Layout.GOAL_TEXT + 4),
+			TextSize = TextFit.Fit(function()
+				return mission().Goal
+			end, Layout.GOAL_TEXT, Layout.NAME_WIDTH),
+			TextTransparency = spec.Hidden,
+			Text = function()
+				return mission().Goal
+			end,
+			FontFace = Font.DisplayBold,
+			TextColor3 = Color3.fromRGB(226, 216, 255),
+			ZIndex = 8,
+		}),
 		Components.Well({}, {
 			Name = "Prizes",
 			Position = UDim2.fromOffset(20, Layout.PRIZES_Y),
 			Size = UDim2.fromOffset(size.X - 40, Layout.PRIZES_HEIGHT),
 			ZIndex = 6,
-			Label({
+			Lettered.Words({
 				AnchorPoint = Vector2.new(0, 0.5),
 				Position = UDim2.new(0, 16, 0.5, 0),
-				Size = UDim2.fromOffset(100, 22),
-				TextYAlignment = Enum.TextYAlignment.Center,
-				TextSize = 20,
-				TextColor3 = Palette.Gold,
 				Text = "PRIZES",
+				Size = Layout.PRIZES_TEXT,
+				Color = Palette.Gold,
+				TextXAlignment = Enum.TextXAlignment.Left,
 				ZIndex = 7,
 			}),
 			prizes,

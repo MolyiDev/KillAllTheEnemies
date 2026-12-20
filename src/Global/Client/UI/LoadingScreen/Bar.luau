@@ -8,6 +8,7 @@ local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local Types = require(script.Parent.Types)
 
 local create = vide.create
@@ -228,12 +229,12 @@ function Bar.Build(state: Types.TState, clock: Types.TClock): { Instance }
 			plate,
 			create("TextLabel")({
 				Name = "Phase",
-				-- Rewritten as its dots step: not sent to translation each time.
+				-- Rewritten as its dots step: translated once, without them (the phase's words are Marked where written).
 				AutoLocalize = false,
 				Size = UDim2.fromOffset(0, Layout.CAPTION),
 				TextSize = Layout.CAPTION,
 				Text = function()
-					return (if isPaid() then "READY" else state.Phase()) .. dots()
+					return (if isPaid() then Translate.T("READY") else Translate.T(state.Phase())) .. dots()
 				end,
 				TextColor3 = function()
 					return if isPaid() then Palette.Green else Palette.Lavender

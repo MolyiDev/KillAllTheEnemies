@@ -190,6 +190,8 @@ local function namePlate(heart: BasePart, model: Model): TNamePlate
 		local lettered = Lettered.Words({
 			Name = "Words",
 			Text = text,
+			-- A player's name.
+			IsVerbatim = true,
 			Size = NameLook.SIZE,
 			Color = tint,
 			AnchorPoint = Vector2.new(0.5, 0.5),

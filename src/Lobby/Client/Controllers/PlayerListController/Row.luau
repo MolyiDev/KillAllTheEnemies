@@ -11,8 +11,10 @@ local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Heading = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Heading)
+local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
+local TextFit = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TextFit)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local Parts = require(script.Parent.Parts)
 local Types = require(script.Parent.Types)
@@ -63,6 +65,18 @@ export type TBoard = {
 }
 
 local Row = {}
+
+-- `name` as it fits `room` px at `size`: whole, or cut short with an ellipsis.
+local function cutTo(name: string, size: number, room: number): string
+	if TextFit.Width(name, size) <= room then return name end
+	local length = utf8.len(name) or #name
+	for keep = length - 1, 1, -1 do
+		local cut = string.sub(name, 1, (utf8.offset(name, keep + 1) or #name + 1) - 1) .. "…"
+		if TextFit.Width(cut, size) <= room then return cut end
+	end
+
+	return "…"
+end
 
 local function label(props: { [any]: any }): TextLabel
 	return create("TextLabel")({
@@ -405,43 +419,50 @@ function Row.Build(
 				create("UICorner")({ CornerRadius = UDim.new(0, 3) }),
 			}),
 		}),
-		Components.Picture(function()
-			return if entry.IsVip() then EIcons.Crown else EIcons.Friends
-		end, {
+		Lettered.Picture({
 			Name = "Badge",
+			Picture = function()
+				return if entry.IsVip() then EIcons.Crown else EIcons.Friends
+			end,
+			Longest = Layout.BADGE,
+			LetterSize = Layout.NAME_TEXT,
+			Weight = Lettered.GLYPH_WEIGHT,
+			Color = Palette.Lavender,
 			AnchorPoint = Vector2.new(0, 0.5),
 			Position = UDim2.new(0, Layout.NAME_X, 0.5, 0),
-			Size = Components.PictureBox(Layout.BADGE),
 			Visible = hasBadge,
 			ZIndex = 4,
 		}),
-		label({
+		Lettered.Words({
 			Name = "Name",
 			AnchorPoint = Vector2.new(0, 0.5),
 			Position = function()
 				return UDim2.new(0, nameX(), 0.5, 0)
 			end,
-			Size = function()
+			Size = Layout.NAME_TEXT,
+			Color = Palette.Lavender,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			-- The player's name, never translated, cut short to the room left of the figures (less a badge and the
+			-- scrollbar's room): shrunk to fit instead, a long one drew far under the least size.
+			IsVerbatim = true,
+			Text = function()
 				local nameRight = board.Width()
 					- (ROW_WIDTH - Layout.LEVEL_X + Layout.LEVEL_WIDTH / 2 + Layout.NAME_GAP)
-				return UDim2.fromOffset(nameRight - nameX(), Layout.NAME_TEXT)
+				return cutTo(entry.Name, Layout.NAME_TEXT, nameRight - nameX())
 			end,
-			FontFace = Font.Bold,
-			TextSize = Layout.NAME_TEXT,
-			TextXAlignment = Enum.TextXAlignment.Left,
-			TextTruncate = Enum.TextTruncate.AtEnd,
-			Text = entry.Name,
+			ZIndex = 4,
 		}),
-		label({
+		Lettered.Words({
 			Name = "Level",
 			AnchorPoint = Vector2.new(0.5, 0.5),
 			-- The figures hang off the row's right edge, so they ride in with it as the scrollbar takes its room.
 			Position = UDim2.new(1, Layout.LEVEL_X - ROW_WIDTH, 0.5, 0),
-			Size = UDim2.fromOffset(Layout.LEVEL_WIDTH, Layout.FIGURE_TEXT),
-			TextSize = Layout.FIGURE_TEXT,
-			TextColor3 = function()
-				return Palette.White:Lerp(Palette.Gold, levelGlow())
+			Size = Layout.FIGURE_TEXT,
+			Color = function(): Color3
+				return Palette.Pink:Lerp(Palette.Gold, levelGlow())
 			end,
+			IsVerbatim = true,
+			ZIndex = 4,
 			Text = function()
 				if not entry.HasFigures() then return "-" end
 				return tostring(math.max(math.floor(entry.Level() * counted() + 0.5), 1))
@@ -453,16 +474,17 @@ function Row.Build(
 				end,
 			}),
 		}),
-		label({
+		Lettered.Words({
 			Name = "Gems",
 			AnchorPoint = Vector2.new(1, 0.5),
 			Position = UDim2.new(1, Layout.GEMS_RIGHT - ROW_WIDTH, 0.5, 0),
-			Size = UDim2.fromOffset(Layout.GEMS_WIDTH, Layout.FIGURE_TEXT),
-			TextSize = Layout.FIGURE_TEXT,
+			Size = Layout.FIGURE_TEXT,
 			TextXAlignment = Enum.TextXAlignment.Right,
-			TextColor3 = function()
+			Color = function(): Color3
 				return GEM_BLUE:Lerp(Palette.White, gemsGain())
 			end,
+			IsVerbatim = true,
+			ZIndex = 4,
 			Text = function()
 				if not entry.HasFigures() then return "-" end
 				return Parts.Gems(gemsRolled())

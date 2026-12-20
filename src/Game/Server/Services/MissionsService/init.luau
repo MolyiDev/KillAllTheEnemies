@@ -117,6 +117,11 @@ function MissionsService.Choose(name: string?)
 	chosen = if data and data.Enabled then data else nil
 end
 
+-- The mission this server's runs are for, by its data's Name (nil: none): what PLAY AGAIN's new run takes on.
+function MissionsService.ChosenName(): string?
+	return if chosen then chosen.Name else nil
+end
+
 -- The console's `mission`: the run takes mission `name` on now, its first stage as soon as it may come. Returns whether
 -- there is one of that name.
 function MissionsService.Begin(name: string): boolean

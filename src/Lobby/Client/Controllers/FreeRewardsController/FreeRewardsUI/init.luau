@@ -14,10 +14,13 @@ local ExitButton = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Ex
 local GunPicture = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.GunPicture)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Heading = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Heading)
+local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local Ribbon = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Ribbon)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
+local TextFit = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TextFit)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local FreeRewardsCore = require(ReplicatedStorage.Shared.Core.FreeRewardsCore)
 local LoadoutCore = require(ReplicatedStorage.GlobalShared.Core.LoadoutCore)
 local Backdrop = require(script.Parent.Parent.ShopController.Backdrop)
@@ -93,6 +96,7 @@ local Layout = table.freeze({
 	TAG_Y = 194,
 	TAG_HEIGHT = 34,
 	TAG_TEXT = 24,
+	TAG_GEM = 26,
 	BUTTON_Y = 258,
 	BUTTON_SIZE = Vector2.new(222, 52),
 	-- The tick slapped onto a claimed card, over its picture.
@@ -312,32 +316,61 @@ local function stepCard(
 		if status == "Asked" then return EIcons.Replay end
 		return nil
 	end
+	local howWords = function(): string
+		local status = stepState.Status()
+		if status == "Asked" then return "COME BACK TO CLAIM" end
+		if status == "Ready" then return "WELCOME BACK!" end
+		return step.How
+	end
 	local buttonWord = function(): string
 		local status = stepState.Status()
 		if status == "Done" then return "CLAIMED" end
 		if status == "Ready" then return "CLAIM" end
 		if status == "Asked" then return "REJOIN" end
-		if status == "Waiting" then return "WAIT" .. dots() end
+		if status == "Waiting" then return Translate.T("WAIT") .. dots() end
 		return step.Go
 	end
 
 	local gemGlyph: ImageLabel = nil
-	local tag = Components.Tag({
-		Accent = Palette.Gold,
-		Text = `+{Components.Commas(step.Gems)}`,
-		IsInk = true,
-		Height = Layout.TAG_HEIGHT,
-		TextSize = Layout.TAG_TEXT,
-		Pad = 12,
-		Icon = EIcons.Gem,
-		Transparency = function()
-			return if isDone() then 0.5 else 0
-		end,
-	}, {
+	-- The step's number on its slab, lettered in the slab's colour.
+	local numberKind = "Violet"
+	local numberColor = Components.SlabColor(numberKind)
+	-- The step's Gems lettered in gold, a gem before them.
+	local gemsFade = function(): number
+		return if isDone() then 0.5 else 0
+	end
+	local tag = create("Frame")({
 		Name = "Gems",
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromOffset(size.X / 2, Layout.TAG_Y),
+		AutomaticSize = Enum.AutomaticSize.X,
+		Size = UDim2.fromOffset(0, Layout.TAG_HEIGHT),
+		BackgroundTransparency = 1,
 		ZIndex = 4,
+		create("UIListLayout")({
+			FillDirection = Enum.FillDirection.Horizontal,
+			VerticalAlignment = Enum.VerticalAlignment.Center,
+			SortOrder = Enum.SortOrder.LayoutOrder,
+			Padding = UDim.new(0, 6),
+		}),
+		Lettered.Picture({
+			Picture = EIcons.Gem,
+			Longest = Layout.TAG_GEM,
+			LetterSize = Layout.TAG_TEXT,
+			Color = Palette.Gold,
+			ImageTransparency = gemsFade,
+			LayoutOrder = 1,
+			ZIndex = 4,
+		}),
+		Lettered.Words({
+			Text = `+{Components.Commas(step.Gems)}`,
+			IsVerbatim = true,
+			Size = Layout.TAG_TEXT,
+			Color = Palette.Gold,
+			TextTransparency = gemsFade,
+			LayoutOrder = 2,
+			ZIndex = 4,
+		}),
 	})
 	-- Where the Gems fly from: the tag's middle (its glyph is laid out inside it).
 	gemGlyph = create("ImageLabel")({
@@ -378,7 +411,7 @@ local function stepCard(
 			Size = UDim2.fromScale(1, 1),
 			Hand.WashLayer(hand, 4, 3),
 			Components.Sheen(hand.Glint, 4),
-			DetailParts.SlabWords(buttonGlyph, buttonWord, { ZIndex = 5 }),
+			DetailParts.SlabWords({ Glyph = buttonGlyph, Word = buttonWord, Kind = buttonKind }, { ZIndex = 5 }),
 		}),
 	})
 
@@ -420,16 +453,19 @@ local function stepCard(
 				ZIndex = 2,
 				flashLayer(flash, 8, 10),
 				-- The step's number on its own small slab in the corner.
-				Components.Slab({ Kind = "Violet" }, {
+				Components.Slab({ Kind = numberKind }, {
 					Name = "Number",
 					AnchorPoint = Vector2.new(0.5, 0.5),
 					Position = UDim2.fromOffset(Layout.NUMBER.X, Layout.NUMBER.Y),
 					Size = UDim2.fromOffset(Layout.NUMBER_SIZE, Layout.NUMBER_SIZE),
 					ZIndex = 4,
-					label({
-						Size = UDim2.fromScale(1, 1),
+					Lettered.Words({
+						AnchorPoint = Vector2.new(0.5, 0.5),
+						Position = UDim2.fromScale(0.5, 0.5),
+						Size = Layout.NUMBER_TEXT,
+						Color = numberColor,
+						IsVerbatim = true,
 						Text = tostring(index),
-						TextSize = Layout.NUMBER_TEXT,
 						ZIndex = 5,
 					}),
 				}),
@@ -452,29 +488,24 @@ local function stepCard(
 						end,
 					}),
 				}),
-				label({
+				Lettered.Words({
 					Name = "Title",
 					AnchorPoint = Vector2.new(0.5, 0.5),
 					Position = UDim2.fromOffset(size.X / 2, Layout.STEP_TITLE_Y),
-					Size = UDim2.fromOffset(size.X - 24, Layout.STEP_TITLE_TEXT),
+					Size = Layout.STEP_TITLE_TEXT,
+					MaxWidth = size.X - 24,
+					Color = look.Accent,
 					Text = step.Title,
-					TextSize = Layout.STEP_TITLE_TEXT,
-					TextScaled = true,
 					ZIndex = 4,
-					create("UITextSizeConstraint")({ MaxTextSize = Layout.STEP_TITLE_TEXT }),
 				}),
 				label({
 					Name = "How",
 					AnchorPoint = Vector2.new(0.5, 0.5),
 					Position = UDim2.fromOffset(size.X / 2, Layout.HOW_Y),
 					Size = UDim2.fromOffset(size.X - 24, Layout.HOW_TEXT),
-					Text = function()
-						local status = stepState.Status()
-						if status == "Asked" then return "COME BACK TO CLAIM" end
-						if status == "Ready" then return "WELCOME BACK!" end
-						return step.How
-					end,
-					TextSize = Layout.HOW_TEXT,
+					Text = howWords,
+					-- Fitted to the card in the player's language.
+					TextSize = TextFit.Fit(howWords, Layout.HOW_TEXT, size.X - 24),
 					TextColor3 = function()
 						local status = stepState.Status()
 						return if status == "Asked" or status == "Ready" then Palette.Gold else Palette.Lavender
@@ -541,6 +572,11 @@ local function claimButton(
 		if not isReady() or state.IsGrandDone() then return 0 end
 		return 0.5 + 0.5 * math.sin(breath() * 2 * math.pi / Timing.GLOW_PERIOD)
 	end
+	local grandKind = derive(function(): string
+		if state.IsGrandDone() then return "Go" end
+		if state.IsGrandWaiting() then return "Steel" end
+		return if isReady() then "Gold" else "Off"
+	end)
 
 	return Components.Button({
 		Name = "Claim",
@@ -563,11 +599,7 @@ local function claimButton(
 		}),
 		echo(Layout.CLAIM_SIZE, Palette.Gold, readyRing, 4),
 		Components.Slab({
-			Kind = function()
-				if state.IsGrandDone() then return "Go" end
-				if state.IsGrandWaiting() then return "Steel" end
-				return if isReady() then "Gold" else "Off"
-			end,
+			Kind = grandKind,
 			Brackets = hand.Rise,
 			GlowTransparency = function()
 				return 0.6 - 0.3 * hand.Light() - 0.25 * pulse()
@@ -577,15 +609,21 @@ local function claimButton(
 			Size = UDim2.fromScale(1, 1),
 			Hand.WashLayer(hand, 4, 3),
 			Components.Sheen(Hand.Sheen(hand, call), 4, Layout.CLAIM_SIZE.X / Layout.CLAIM_SIZE.Y),
-			DetailParts.SlabWords(function(): string?
-				if state.IsGrandDone() then return EIcons.Check end
-				if state.IsGrandWaiting() then return nil end
-				return if isReady() then EIcons.GiftBox else EIcons.Lock
-			end, function(): string
-				if state.IsGrandDone() then return "CLAIMED" end
-				if state.IsGrandWaiting() then return "WAIT" .. string.rep(".", 1 + math.floor(breath() * 3) % 3) end
-				return if isReady() then "CLAIM" else "LOCKED"
-			end, { ZIndex = 5 }),
+			DetailParts.SlabWords({
+				Glyph = function(): string?
+					if state.IsGrandDone() then return EIcons.Check end
+					if state.IsGrandWaiting() then return nil end
+					return if isReady() then EIcons.GiftBox else EIcons.Lock
+				end,
+				Word = function(): string
+					if state.IsGrandDone() then return "CLAIMED" end
+					if state.IsGrandWaiting() then
+						return Translate.T("WAIT") .. string.rep(".", 1 + math.floor(breath() * 3) % 3)
+					end
+					return if isReady() then "CLAIM" else "LOCKED"
+				end,
+				Kind = grandKind,
+			}, { ZIndex = 5 }),
 		}),
 	}) :: TextButton
 end
@@ -753,6 +791,10 @@ function FreeRewardsUI.Build(
 	local isReady = derive(function(): boolean
 		return done() >= #STEPS
 	end)
+	local columnWords = function(): string
+		if state.IsGrandDone() then return "THE SCAR IS YOURS!" end
+		return if isReady() then "EVERY STEP DONE!" else "DO EVERY STEP TO UNLOCK"
+	end
 
 	-- The panel in the middle of the room between the lobby's top row (panelTop, its gap under it counted) and the
 	-- panels' bottom line over EXIT, never lower than its laid-out place: px it is moved up by.
@@ -840,13 +882,14 @@ function FreeRewardsUI.Build(
 				ZIndex = 2,
 				backdrop,
 				flashLayer(prizeFlash, 9, 10),
-				label({
+				Lettered.Words({
 					Name = "GunName",
 					AnchorPoint = Vector2.new(0.5, 0.5),
 					Position = UDim2.fromOffset(Layout.GUN_MIDDLE.X, Layout.GUN_NAME_Y),
-					Size = UDim2.fromOffset(400, Layout.NAME_TEXT),
+					Size = Layout.NAME_TEXT,
+					MaxWidth = 400,
+					Color = if rarity then rarity.Accent else Palette.Gold,
 					Text = FreeRewardsCore.GRAND_GUN,
-					TextSize = Layout.NAME_TEXT,
 					ZIndex = 6,
 				}),
 				-- The gun's rarity, as the weapons screen tags it.
@@ -863,14 +906,14 @@ function FreeRewardsUI.Build(
 					Position = UDim2.fromOffset(Layout.GUN_MIDDLE.X, Layout.GUN_NAME_Y - 44),
 					ZIndex = 6,
 				}),
-				label({
+				Lettered.Words({
 					Name = "Plus",
 					AnchorPoint = Vector2.new(0.5, 0.5),
 					Position = UDim2.fromOffset(Layout.PLUS.X, Layout.PLUS.Y),
-					Size = UDim2.fromOffset(Layout.PLUS_TEXT, Layout.PLUS_TEXT),
+					Size = Layout.PLUS_TEXT,
+					Color = Palette.Gold,
+					IsVerbatim = true,
 					Text = "+",
-					TextSize = Layout.PLUS_TEXT,
-					TextColor3 = Palette.Gold,
 					ZIndex = 5,
 				}),
 				Components.Picture(EIcons.GemHeap, {
@@ -889,13 +932,15 @@ function FreeRewardsUI.Build(
 					}),
 				}),
 				grandGlyph,
-				label({
+				Lettered.Words({
 					Name = "GemsWords",
 					AnchorPoint = Vector2.new(0.5, 0.5),
 					Position = UDim2.fromOffset(Layout.GEMS_MIDDLE.X, Layout.GEMS_TEXT_Y),
-					Size = UDim2.fromOffset(300, Layout.NAME_TEXT),
-					Text = `{Components.Commas(FreeRewardsCore.GRAND_GEMS)} GEMS`,
-					TextSize = Layout.NAME_TEXT,
+					Size = Layout.NAME_TEXT,
+					MaxWidth = 300,
+					Color = Theme.Color.Gem,
+					IsVerbatim = true,
+					Text = Translate.F("{count} GEMS", { count = Components.Commas(FreeRewardsCore.GRAND_GEMS) }),
 					ZIndex = 5,
 				}),
 				-- The claim column: what it takes, the notches, the count and the slab.
@@ -904,27 +949,25 @@ function FreeRewardsUI.Build(
 					AnchorPoint = Vector2.new(0.5, 0.5),
 					Position = UDim2.fromOffset(Layout.COLUMN_X, Layout.COLUMN_TITLE_Y),
 					Size = UDim2.fromOffset(Layout.CLAIM_SIZE.X + 60, 30),
-					Text = function()
-						if state.IsGrandDone() then return "THE SCAR IS YOURS!" end
-						return if isReady() then "EVERY STEP DONE!" else "DO EVERY STEP TO UNLOCK"
-					end,
-					TextSize = 30,
+					Text = columnWords,
+					-- Fitted to the column in the player's language.
+					TextSize = TextFit.Fit(columnWords, 30, Layout.CLAIM_SIZE.X + 60),
 					TextColor3 = function()
 						return if isReady() then Palette.Gold else Palette.White
 					end,
 					ZIndex = 5,
 				}),
 				notches(state, isReady),
-				label({
+				Lettered.Words({
 					Name = "Count",
 					AnchorPoint = Vector2.new(0.5, 0.5),
 					Position = UDim2.fromOffset(Layout.COLUMN_X, Layout.COUNT_Y),
-					Size = UDim2.fromOffset(200, Layout.COUNT_TEXT),
+					Size = Layout.COUNT_TEXT,
+					Color = Palette.Lavender,
+					IsVerbatim = true,
 					Text = function()
-						return `{done()} / {#STEPS} DONE`
+						return Translate.F("{done} / {total} DONE", { done = done(), total = #STEPS })
 					end,
-					TextSize = Layout.COUNT_TEXT,
-					TextColor3 = Palette.Lavender,
 					ZIndex = 5,
 				}),
 				claimButton(state, actions, isReady),

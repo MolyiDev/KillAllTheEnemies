@@ -13,6 +13,7 @@ local AnalyticsEventsService = require(ServerScriptService.GlobalServer.Services
 local DatabaseService = require(ServerScriptService.GlobalServer.Services.DatabaseService)
 local EnemiesService = require(script.Parent.EnemiesService)
 local RoundService = require(script.Parent.RoundService)
+local unsavedRun = require(script.Parent.Parent.Utils.unsavedRun)
 local PrizesCore = require(ReplicatedStorage.GlobalShared.Core.PrizesCore)
 local OrdersCore = require(ReplicatedStorage.GlobalShared.Core.OrdersCore)
 local SwitchesCore = require(ReplicatedStorage.GlobalShared.Core.SwitchesCore)
@@ -64,7 +65,8 @@ end
 
 -- Counts `amount` of `metric` for `player`; `enemyId` is the body it was about, for the orders that name one.
 function OrderProgressService.Add(player: Player, metric: OrdersCore.TMetric, amount: number, enemyId: number?)
-	if amount <= 0 or not player.Parent or not SwitchesCore.IsSystemOn(ESystems.Orders) then return end
+	if amount <= 0 or not player.Parent or unsavedRun.IsOn then return end
+	if not SwitchesCore.IsSystemOn(ESystems.Orders) then return end
 	local counts = pending[player]
 	if not counts then
 		counts = {}

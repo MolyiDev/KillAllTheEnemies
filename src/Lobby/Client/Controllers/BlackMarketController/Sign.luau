@@ -9,8 +9,10 @@ local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Heading = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Heading)
+local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
+local TextFit = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TextFit)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local BlackMarketCore = require(ReplicatedStorage.GlobalShared.Core.BlackMarketCore)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
@@ -36,6 +38,7 @@ local Layout = table.freeze({
 	RULE_Y = 126,
 	TIMER_Y = 155,
 	CAPTION_TEXT = 20,
+	CAPTION_CLEAR = 120,
 	TIMER_TEXT = 40,
 	THREAD_Y = 185,
 	THREAD = 8,
@@ -61,13 +64,6 @@ local Timing = table.freeze({
 	TICK = 0.28,
 	TICK_DAMPING = 0.42,
 })
-local NAME_RAMP = ColorSequence.new({
-	ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 250, 226)),
-	ColorSequenceKeypoint.new(0.45, Color3.fromRGB(255, 214, 96)),
-	ColorSequenceKeypoint.new(0.55, Color3.fromRGB(255, 178, 38)),
-	ColorSequenceKeypoint.new(1, Color3.fromRGB(226, 112, 20)),
-})
-local NAME_EDGE = Color3.fromRGB(58, 22, 8)
 local SILK = Color3.fromRGB(238, 241, 247)
 local TRACK = Color3.fromRGB(8, 6, 18)
 local TRACK_EDGE = Color3.fromRGB(70, 58, 110)
@@ -156,21 +152,22 @@ local function sureRow(state: Types.TState, name: string, index: number, windows
 			IsInk = look.IsInk,
 			Width = Layout.TAG_WIDTH,
 			Height = Layout.TAG_HEIGHT,
-			TextSize = Layout.TAG_TEXT,
+			TextSize = TextFit.Fit(look.Text, Layout.TAG_TEXT, Layout.TAG_WIDTH - 12),
 		}, {
 			Name = "Rarity",
 			AnchorPoint = Vector2.new(0, 0.5),
 			Position = UDim2.fromScale(0, 0.5),
 			ZIndex = 5,
 		}),
-		label({
+		Lettered.Words({
 			Name = "Time",
 			AnchorPoint = Vector2.new(1, 0.5),
 			Position = UDim2.fromScale(1, 0.5),
-			Size = UDim2.new(1, -Layout.TAG_WIDTH, 0, Layout.TIME_TEXT + 6),
-			TextSize = Layout.TIME_TEXT,
+			Size = Layout.TIME_TEXT,
+			Color = look.Accent,
 			TextXAlignment = Enum.TextXAlignment.Right,
-			AutoLocalize = false,
+			IsVerbatim = true,
+			ZIndex = 5,
 			Text = function()
 				return clockWord(state.SecondsLeft() + (windows() - 1) * BlackMarketCore.WINDOW_SECONDS)
 			end,
@@ -236,58 +233,67 @@ function Sign.Build(
 					}),
 				}),
 				wheel(state, elapsed),
-				label({
+				-- Lettered: her silk's steel over the fortune's gold.
+				Lettered.Words({
 					Name = "Kicker",
+					AnchorPoint = Vector2.new(0, 0.5),
 					Position = function()
 						return UDim2.fromOffset(
 							Layout.WORDS_X + math.round(ScreenMotion.Title(state.IsOpen(), elapsed(), 0.04)),
 							Layout.KICKER_Y
 						)
 					end,
-					Size = UDim2.fromOffset(width - Layout.WORDS_X - Layout.PAD, Layout.KICKER_TEXT + 4),
-					TextSize = Layout.KICKER_TEXT,
-					TextColor3 = SILK,
+					Size = Layout.KICKER_TEXT,
+					MaxWidth = width - Layout.WORDS_X - Layout.PAD,
+					Color = Palette.Steel,
+					TextXAlignment = Enum.TextXAlignment.Left,
 					Text = "WEB OF",
+					ZIndex = 5,
 				}),
-				label({
+				Lettered.Words({
 					Name = "Name",
+					AnchorPoint = Vector2.new(0, 0.5),
 					Position = function()
 						return UDim2.fromOffset(
 							Layout.WORDS_X + math.round(ScreenMotion.Title(state.IsOpen(), elapsed(), 0.1)),
 							Layout.NAME_Y
 						)
 					end,
-					Size = UDim2.fromOffset(width - Layout.WORDS_X - Layout.PAD, Layout.NAME_TEXT + 6),
-					TextSize = Layout.NAME_TEXT,
+					Size = Layout.NAME_TEXT,
+					MaxWidth = width - Layout.WORDS_X - Layout.PAD,
+					Color = Palette.Gold,
+					TextXAlignment = Enum.TextXAlignment.Left,
 					Text = "FORTUNE",
-					create("UIGradient")({ Rotation = 90, Color = NAME_RAMP }),
-					create("UIStroke")({ Color = NAME_EDGE, Thickness = 2 }),
+					ZIndex = 5,
 				}),
 				Components.Hairline(1, Heading.RULE, Heading.RULE_TRANSPARENCY, {
 					Position = UDim2.fromOffset(Layout.PAD, Layout.RULE_Y),
 					Size = UDim2.new(1, -2 * Layout.PAD, 0, 1),
-					ZIndex = 4,
+					ZIndex = 5,
 				}),
 				label({
 					Name = "Caption",
 					Position = UDim2.fromOffset(Layout.PAD, Layout.TIMER_Y),
-					Size = UDim2.fromOffset(210, Layout.CAPTION_TEXT + 6),
-					TextSize = Layout.CAPTION_TEXT,
+					-- As far as the timer's widest clock (an hour's) leaves.
+					Size = UDim2.fromOffset(width - 2 * Layout.PAD - Layout.CAPTION_CLEAR, Layout.CAPTION_TEXT + 6),
+					TextSize = TextFit.Fit(function()
+						return if state.IsOwnStock() then "YOUR ROLL ENDS IN" else "NEW COCOONS IN"
+					end, Layout.CAPTION_TEXT, width - 2 * Layout.PAD - Layout.CAPTION_CLEAR),
 					TextColor3 = Palette.Lavender,
 					Text = function()
 						return if state.IsOwnStock() then "YOUR ROLL ENDS IN" else "NEW COCOONS IN"
 					end,
 				}),
-				label({
+				Lettered.Words({
 					Name = "Timer",
 					AnchorPoint = Vector2.new(1, 0.5),
 					Position = UDim2.new(1, -Layout.PAD, 0, Layout.TIMER_Y - 1),
-					Size = UDim2.fromOffset(150, Layout.TIMER_TEXT + 6),
-					TextSize = Layout.TIMER_TEXT,
+					Size = Layout.TIMER_TEXT,
 					TextXAlignment = Enum.TextXAlignment.Right,
-					AutoLocalize = false,
-					TextColor3 = function()
-						return if isLast() then MYTHIC else Palette.White
+					IsVerbatim = true,
+					ZIndex = 5,
+					Color = function(): Color3
+						return if isLast() then MYTHIC else Palette.Gold
 					end,
 					Text = function()
 						return clockWord(state.SecondsLeft())

@@ -6,15 +6,20 @@
 -- opens it too. A pick deals the details in again. Not drawn on COSMETICS: the locker has its own.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
+local TextService = game:GetService("TextService")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local DetailParts = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.DetailParts)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
+local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local Heading = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Heading)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local StatParts = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.StatParts)
+local TextFit = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TextFit)
+local TextSizeBoost = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TextSizeBoost)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
 local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
@@ -285,7 +290,10 @@ local function preview(state: Types.TEquipmentState, item: () -> any, sway: () -
 			end,
 			Height = Layout.TAG_SIZE.Y,
 			Width = Layout.TAG_SIZE.X,
-			TextSize = Layout.TAG_TEXT,
+			-- Fitted to his fixed width in the player's language.
+			TextSize = TextFit.Fit(function(): string
+				return rarity().Text
+			end, Layout.TAG_TEXT, Layout.TAG_SIZE.X - 8),
 			-- The word centred in his fixed width, as before.
 			Pad = 0,
 		}, {
@@ -449,9 +457,12 @@ local function setRow(state: Types.TEquipmentState, item: () -> any): { Instance
 				TextSize = Layout.STAT_LABEL_TEXT,
 				TextYAlignment = Enum.TextYAlignment.Center,
 				TextColor3 = nameColor,
+				AutoLocalize = false,
 				Text = function()
 					local current = set()
-					return if current then `{string.upper(current.Name)} SET` else ""
+					return if current
+						then Translate.F("{set} SET", { set = Translate.T(string.upper(current.Name)) })
+						else ""
 				end,
 				ZIndex = 5,
 			}),
@@ -463,6 +474,7 @@ local function setRow(state: Types.TEquipmentState, item: () -> any): { Instance
 				FontFace = Font.DisplayBold,
 				TextSize = Layout.STAT_LABEL_TEXT,
 				TextColor3 = nameColor,
+				AutoLocalize = false,
 				Text = function()
 					return `{worn()} / {#EquipmentCore.SET_SLOTS}`
 				end,
@@ -499,10 +511,13 @@ local function help(
 	opened: () -> number
 ): { Instance }
 	local dealt = Parts.Dealt(state, rowAt(Rows.NAME), Timing.DEAL)
-	local texts = {}
-	for _, piece in EquipmentCore.All do
-		texts[piece.Id] = EquipmentCore.WhereFrom(piece)
-	end
+	local texts = derive(function(): { [number]: string }
+		local each = {}
+		for _, piece in EquipmentCore.All do
+			each[piece.Id] = EquipmentCore.WhereFrom(piece, Translate.T)
+		end
+		return each
+	end)
 
 	return {
 		DetailParts.Help(actions.ToggleHelp, function(): number
@@ -531,7 +546,12 @@ end
 
 -- His slab's words for each state: EQUIP, EQUIPPED (UNEQUIP? under the hand), or for a piece not got who drops it or
 -- the bundle that gives it.
-local function slabWords(state: Types.TEquipmentState, item: () -> any, hand: Hand.TReaction): { Instance }
+local function slabWords(
+	state: Types.TEquipmentState,
+	item: () -> any,
+	hand: Hand.TReaction,
+	kind: () -> string
+): { Instance }
 	local isOwned = derive(function(): boolean
 		local current = item()
 		return current ~= nil and Parts.IsOwned(state, current.Id, false)
@@ -551,32 +571,39 @@ local function slabWords(state: Types.TEquipmentState, item: () -> any, hand: Ha
 	end)
 	-- Every slab's words (DetailParts.SlabWords): EQUIPPED with its check, struck in from big as it goes on.
 	return {
-		DetailParts.SlabWords(EIcons.Check, "EQUIPPED", {
+		DetailParts.SlabWords({
+			Glyph = EIcons.Check,
+			Word = "EQUIPPED",
+			Kind = kind,
+			Pop = function(): number
+				return (Timing.CHECK_FROM - 1) * (1 - Motion.Decelerate(checked()))
+			end,
+			Transparency = asking,
+		}, {
 			Name = "Equipped",
 			Visible = function()
 				return isWorn() and asking() < 0.99
 			end,
-		}, function(): number
-			return (Timing.CHECK_FROM - 1) * (1 - Motion.Decelerate(checked()))
-		end, asking),
-		DetailParts.SlabWords(
-			nil,
-			"UNEQUIP?",
-			{
-				Name = "Unequip",
-				Visible = function()
-					return isWorn() and asking() > 0.01
-				end,
-			},
-			nil,
-			function(): number
+		}),
+		DetailParts.SlabWords({
+			Word = "UNEQUIP?",
+			Kind = kind,
+			Transparency = function(): number
 				return 1 - asking()
-			end
-		),
-		DetailParts.SlabWords(nil, function(): string
-			local current = item()
-			return if current and Parts.IsOff(current) then "UNAVAILABLE" else "EQUIP"
-		end, {
+			end,
+		}, {
+			Name = "Unequip",
+			Visible = function()
+				return isWorn() and asking() > 0.01
+			end,
+		}),
+		DetailParts.SlabWords({
+			Word = function(): string
+				local current = item()
+				return if current and Parts.IsOff(current) then "UNAVAILABLE" else "EQUIP"
+			end,
+			Kind = kind,
+		}, {
 			Name = "Equip",
 			Visible = function()
 				return isOwned() and not isWorn()
@@ -650,6 +677,11 @@ local function slab(state: Types.TEquipmentState, actions: Types.TEquipmentActio
 		local current = item()
 		return current ~= nil and not isOwned() and isSold(current)
 	end)
+	local kind = derive(function(): string
+		local current = item()
+		if current and isOwned() and Parts.IsOff(current) then return "Off" end
+		return if isOwned() or isOnSale() then "Go" else "Off"
+	end)
 	local hand = Hand.React("Operate", function(): boolean
 		return isOwned() or isOnSale()
 	end)
@@ -685,18 +717,14 @@ local function slab(state: Types.TEquipmentState, actions: Types.TEquipmentActio
 			end,
 		}),
 		Components.Slab({
-			Kind = function()
-				local current = item()
-				if current and isOwned() and Parts.IsOff(current) then return "Off" end
-				return if isOwned() or isOnSale() then "Go" else "Off"
-			end,
+			Kind = kind,
 			Brackets = true,
 		}, {
 			Name = "Face",
 			Size = UDim2.fromScale(1, 1),
 			Hand.WashLayer(hand, 3, 3),
 			Components.Sheen(Hand.Sheen(hand, landed), 3),
-			slabWords(state, item, hand),
+			slabWords(state, item, hand, kind),
 			create("Frame")({
 				Name = "Flash",
 				Size = UDim2.fromScale(1, 1),
@@ -715,16 +743,42 @@ local function slab(state: Types.TEquipmentState, actions: Types.TEquipmentActio
 	}) :: TextButton
 end
 
--- What the description says of `piece`: what its trick does, its name and numbers lit gold (rich text), or
--- its own words for a piece with none.
+-- What the description says of `piece` in the player's language: what its trick does, its name and numbers lit gold
+-- (rich text), or its own words for a piece with none.
 local function describe(piece: any): string
 	local trick = piece.Trick
-	if not trick then return piece.Description end
+	if not trick then return Translate.T(piece.Description) end
 	local gold = Palette.Gold:ToHex()
 	local name, sentence = TricksCore.Text(trick, function(words: string): string
 		return `<font color="#{gold}">{words}</font>`
-	end)
-	return `<font color="#{gold}">{string.upper(name)}.</font> {sentence}`
+	end, Translate.T)
+	return `<font color="#{gold}">{Translate.T(string.upper(name))}.</font> {sentence}`
+end
+
+-- The size `text` (rich text, wrapped) is drawn at to stand in `room` px: `size`, or smaller down to TextFit.LEAST for a
+-- long one in another language. Measured once a text and size, the tags left out.
+local wrappedFits: { [string]: number } = {}
+local function wrappedSize(text: string, size: number, room: Vector2): number
+	local key = `{size}|{text}`
+	local known = wrappedFits[key]
+	if known then return known end
+	local plain = string.gsub(text, "<[^>]*>", "")
+	local fitted = size
+	while fitted > TextFit.LEAST do
+		local isMeasured, bounds = pcall(
+			TextService.GetTextSize,
+			TextService,
+			plain,
+			math.max(1, fitted - TextSizeBoost()),
+			Enum.Font.GothamBold,
+			Vector2.new(room.X, 1e4)
+		)
+		if not isMeasured or bounds.Y <= room.Y then break end
+		fitted -= 1
+	end
+	wrappedFits[key] = fitted
+
+	return fitted
 end
 
 -- `sway` is seconds the page has been up, read by the preview's model only.
@@ -734,11 +788,16 @@ function Info.Build(state: Types.TEquipmentState, actions: Types.TEquipmentActio
 		return PIECES[state.Selected()]
 	end)
 	local maxStats = 0
-	local descriptions = {}
 	for _, piece in EquipmentCore.All do
 		maxStats = math.max(maxStats, #piece.Stats)
-		descriptions[piece.Id] = describe(piece)
 	end
+	local descriptions = derive(function(): { [number]: string }
+		local each = {}
+		for _, piece in EquipmentCore.All do
+			each[piece.Id] = describe(piece)
+		end
+		return each
+	end)
 	local nameSlide, nameFaded = titleOf(state, Rows.NAME)
 	-- Again as a piece is picked.
 	local described = Parts.Dealt(state, rowAt(Rows.DESCRIPTION), Timing.DEAL, state.SelectedAt)
@@ -791,20 +850,26 @@ function Info.Build(state: Types.TEquipmentState, actions: Types.TEquipmentActio
 				Components.Sheen(landed, 3),
 				header(state, item),
 				preview(state, item, sway),
-				Label({
+				-- Lettered in its rarity's colour, fitted short of the ?.
+				Lettered.Words({
 					Name = "ItemName",
+					AnchorPoint = Vector2.new(0, 0.5),
 					Position = function()
-						return UDim2.fromOffset(Layout.NAME.X + nameSlide(), Layout.NAME.Y)
+						return UDim2.fromOffset(Layout.NAME.X + nameSlide(), Layout.NAME.Y + Layout.NAME_TEXT / 2)
 					end,
-					Size = UDim2.fromOffset(Layout.HELP.X - Layout.NAME.X - 16, Layout.NAME_TEXT),
-					TextSize = Layout.NAME_TEXT,
-					TextScaled = true,
-					TextTransparency = nameFaded,
 					Text = function()
 						local current = item()
 						return if current then string.upper(current.Name) else ""
 					end,
-					create("UITextSizeConstraint")({ MaxTextSize = Layout.NAME_TEXT }),
+					Size = Layout.NAME_TEXT,
+					Color = function(): Color3
+						local current = item()
+						return Parts.RARITIES[if current then current.Rarity else "Common"].Accent
+					end,
+					MaxWidth = Layout.HELP.X - Layout.NAME.X - 16,
+					TextXAlignment = Enum.TextXAlignment.Left,
+					TextTransparency = nameFaded,
+					ZIndex = 4,
 				}),
 				rows,
 				setRow(state, item),
@@ -829,16 +894,25 @@ function Info.Build(state: Types.TEquipmentState, actions: Types.TEquipmentActio
 					end,
 					Size = UDim2.fromOffset(Layout.DESCRIPTION_WIDTH, Layout.DESCRIPTION_HEIGHT),
 					FontFace = Font.DisplayBold,
-					TextSize = Layout.DESCRIPTION_TEXT,
+					TextSize = function()
+						local current = item()
+						local text = if current then descriptions()[current.Id] or "" else ""
+						return wrappedSize(
+							text,
+							Layout.DESCRIPTION_TEXT,
+							Vector2.new(Layout.DESCRIPTION_WIDTH, Layout.DESCRIPTION_HEIGHT)
+						)
+					end,
 					TextColor3 = Palette.Lavender,
 					TextWrapped = true,
 					RichText = true,
 					TextTransparency = function()
 						return 1 - Motion.Out(described())
 					end,
+					AutoLocalize = false,
 					Text = function()
 						local current = item()
-						return if current then descriptions[current.Id] or "" else ""
+						return if current then descriptions()[current.Id] or "" else ""
 					end,
 				}),
 				help(state, actions, item, helpOpened),

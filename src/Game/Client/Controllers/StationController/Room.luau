@@ -30,7 +30,7 @@ Room.SQUAD = {
 	{ Name = "REYES", Role = "SQUAD LEAD", Mark = Color3.fromRGB(255, 200, 60), Rack = 3 },
 	{ Name = "KANE", Role = "HEAVY", Mark = Color3.fromRGB(255, 110, 70), Rack = 2 },
 	{ Name = "MIRA", Role = "SCOUT", Mark = Color3.fromRGB(90, 230, 255), Rack = 1 },
-	{ Name = "DOC", Role = "MEDIC", Mark = Color3.fromRGB(240, 240, 240), Rack = 4 },
+	{ Name = "DOC", Role = "MEDIC", Mark = Color3.fromRGB(110, 230, 120), Rack = 4 },
 }
 
 local BLOCK = houseFire.Sprites.BLOCK
@@ -211,7 +211,12 @@ function Room.New(model: any, at: CFrame)
 	end
 	set.Vitals = Screens.Vitals(model.Screen.Face, Room.SQUAD)
 	set.Squads = Screens.Squads(model.Sides.SquadsFace)
-	set.Dig = Screens.Dig(model.Sides.DigFace)
+	set.Dig = Screens.Dig(model.Sides.DigFace, Room.SQUAD)
+	-- Each spike of a line pings its trooper on the map too, and goes on to whoever plays the room (Room.Step's onBeat).
+	set.Beat = function(index: number, isRacing: boolean)
+		Screens.DigBeat(set.Dig, index)
+		if set.Heard then set.Heard(index, isRacing) end
+	end
 	set.Wings = { Screens.Wing(model.Desk.WingLeftFace, 1), Screens.Wing(model.Desk.WingRightFace, 4) }
 	set.Header = Screens.Header(model.Last.Header)
 
@@ -362,6 +367,7 @@ end
 -- A trooper's line (Screens.Mode), and everything in the room that is theirs.
 function Room.Mode(set, index: number, mode: string)
 	Screens.Mode(set.Vitals, index, mode)
+	Screens.DigMode(set.Dig, index, mode)
 	local i = Room.SQUAD[index].Rack
 	if mode == "Race" or mode == "Flat" then
 		for _, name in { "Rim", "Conduit", "Sign" } do
@@ -621,8 +627,9 @@ function Room.Step(set, clock: number, dt: number, onBeat: ((number, boolean) ->
 	end
 	stepLights(set, dt)
 	stepPasses(set, dt)
-	Screens.StepVitals(set.Vitals, clock, dt, onBeat or function() end)
-	Screens.StepDig(set.Dig, clock, if set.Lost >= 4 then nil else C.Green)
+	set.Heard = onBeat
+	Screens.StepVitals(set.Vitals, clock, dt, set.Beat)
+	Screens.StepDig(set.Dig, clock, dt)
 
 	local spit = Punch.Step(set.Punch, dt, set.At.Y)
 	if spit > 0 then

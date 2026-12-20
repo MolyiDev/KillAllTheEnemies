@@ -10,7 +10,7 @@ local data: TData.TRelic = {
 	Enabled = true,
 	Rarity = ERarities.Common,
 	Icon = EIcons.RelicCrocScale,
-	Description = "Take %d%% less damage",
+	Description = "Take {n}% less damage",
 	PercentScale = 100,
 	Stats = {
 		{ Stat = "Armor", Value = 0.08, PerCopy = 0.06 },

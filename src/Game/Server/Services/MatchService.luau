@@ -10,6 +10,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local ServerScriptService = game:GetService("ServerScriptService")
+local HttpService = game:GetService("HttpService")
 local TeleportService = game:GetService("TeleportService")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local Network = require(ServerScriptService.GlobalServer.Network)
@@ -47,6 +48,7 @@ local WeaponService = require(script.Parent.WeaponService)
 local arenaMap = require(ServerScriptService.Server.Utils.arenaMap)
 local abilitiesArena = require(ServerScriptService.Server.Utils.abilitiesArena)
 local tricksArena = require(ServerScriptService.Server.Utils.tricksArena)
+local unsavedRun = require(ServerScriptService.Server.Utils.unsavedRun)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
 local ConfigsCore = require(ReplicatedStorage.GlobalShared.Core.ConfigsCore)
@@ -59,6 +61,7 @@ local SwitchesCore = require(ReplicatedStorage.GlobalShared.Core.SwitchesCore)
 local ArenaCore = require(ReplicatedStorage.Shared.Core.ArenaCore)
 local EnemiesCore = require(ReplicatedStorage.Shared.Core.EnemiesCore)
 local WeaponPadCore = require(ReplicatedStorage.Shared.Core.WeaponPadCore)
+local PodCore = require(ReplicatedStorage.Shared.Core.PodCore)
 local RestCore = require(ReplicatedStorage.Shared.Core.RestCore)
 local RoundCore = require(ReplicatedStorage.Shared.Core.RoundCore)
 local StallCore = require(ReplicatedStorage.Shared.Core.StallCore)
@@ -113,8 +116,6 @@ local Tune = table.freeze({
 	REVIVE_SLOW = table.freeze({ At = 0, Scale = 0.3, In = 0, Hold = 0.3, Out = 0.55 }),
 	REVIVE_RELEASE_SECONDS = 4,
 	RETURN_RETRIES = 3,
-	-- Once a pod has taken a player home, the EXTRACTED card shows this long before they go back to the lobby.
-	EXTRACTED_SECONDS = 4.5,
 	RETURN_RETRY_SECONDS = 2,
 	-- Each player's line on the squad screen goes out at most this often, and only when it has changed.
 	SCORE_INTERVAL = 0.25,
@@ -232,6 +233,13 @@ local returnLeft = 0
 local holdLeft = 0
 local buying: { [Player]: boolean } = {}
 local playAgainVotes: { [Player]: boolean } = {}
+-- The whole squad went home in its pods and waits under its EXTRACTED panel: the results' countdown and PLAY AGAIN
+-- votes (State Ended), with nothing to buy and nobody to revive.
+local isHomeward = false
+-- Players who went home while the run goes on without them, each lot under its panel until all of it votes PLAY AGAIN
+-- (a fresh run of their own, together) or its countdown runs out (who voted goes on to one, the rest to the lobby).
+type THomeward = { Players: { Player }, Votes: { [Player]: boolean }, Left: number }
+local homewardLots: { THomeward } = {}
 local wasHeld = false
 -- Players whose body is on its way, bought back up or come into the run: nobody stands, and it is not a wipe.
 local reviving: { [Player]: boolean } = {}
@@ -416,6 +424,7 @@ local function resetRun()
 	arrivalThread = nil
 	table.clear(buying)
 	table.clear(playAgainVotes)
+	isHomeward = false
 	table.clear(reviving)
 	table.clear(testDowns)
 	table.clear(blastsDue)
@@ -543,6 +552,89 @@ local function returnToLobby()
 	end
 end
 
+-- PLAY AGAIN after going home: `players` sent together into a fresh run of this one's map, difficulty and mission, on a
+-- reserved server of their own, as a lobby pad sends a party. One that cannot go is sent to the lobby.
+local function launchRun(players: { Player })
+	if #players == 0 then return end
+	for _, player in players do
+		returning[player] = true
+	end
+
+	local ok, err = pcall(function()
+		local token = HttpService:GenerateGUID(false)
+		local code = TeleportService:ReserveServer(EPlaceIds.Game)
+		JoinData.StoreAsync(token, {
+			SupposedPlayers = #players,
+			PadName = "PlayAgain",
+			MapName = MatchService.MapName,
+			Difficulty = MatchService.Difficulty,
+			Mission = MissionsService.ChosenName(),
+			AccessCode = code,
+			HostUserId = players[1].UserId,
+		})
+		TeleportService:TeleportToPrivateServer(EPlaceIds.Game, code, players, nil, { SecureToken = token })
+	end)
+	if ok then return end
+
+	warn(`[MatchService] PLAY AGAIN's new run failed: {err}`)
+	for _, player in players do
+		returning[player] = nil
+		task.spawn(teleportToLobby, player)
+	end
+end
+
+-- A wait to play again run out: `voters` go on to a fresh run together, the rest of `players` to the lobby.
+local function sendOn(voters: { Player }, players: { Player })
+	launchRun(voters)
+	for _, player in players do
+		if not table.find(voters, player) then task.spawn(teleportToLobby, player) end
+	end
+end
+
+-- Who of `lot` voted PLAY AGAIN.
+local function votersOf(lot: THomeward): { Player }
+	local voters = {}
+	for _, player in lot.Players do
+		if lot.Votes[player] then table.insert(voters, player) end
+	end
+
+	return voters
+end
+
+-- A lot gone home sets off once all of it voted, else hears its count and countdown.
+local function checkHomeward(lot: THomeward)
+	local voters = votersOf(lot)
+	if #lot.Players > 0 and #voters < #lot.Players then
+		for _, player in lot.Players do
+			ServerNetworkGame.ReturnTimer.Fire(player, math.max(lot.Left, 0), false)
+			ServerNetworkGame.PlayAgainVotes.Fire(player, #voters, #lot.Players)
+		end
+		return
+	end
+
+	local index = table.find(homewardLots, lot)
+	if index then table.remove(homewardLots, index) end
+	launchRun(voters)
+end
+
+-- The lot gone home that `player` is in, if any.
+local function homewardOf(player: Player): THomeward?
+	for _, lot in homewardLots do
+		if table.find(lot.Players, player) then return lot end
+	end
+
+	return nil
+end
+
+-- `player` is out of the lot they went home with (the lobby, or gone): the rest sets off without waiting for them.
+local function leaveHomeward(player: Player)
+	local lot = homewardOf(player)
+	if not lot then return end
+	table.remove(lot.Players, table.find(lot.Players, player) :: number)
+	lot.Votes[player] = nil
+	checkHomeward(lot)
+end
+
 -- A friend who came in after the run ended: back to the lobby. Studio cannot teleport, and its loop starts the run over
 -- with everybody in it.
 local function sendLateArrivalBack(player: Player)
@@ -566,7 +658,9 @@ end
 
 -- Writes `player`'s run as it stands into their profile for the lobby to show (TProfile.LastMatch), with the longest
 -- run on the map, and a trophy the first time this run beats their best wave. As the run ends, and as they leave it.
+-- The tutorial's is never written (unsavedRun).
 local function saveRun(player: Player, wave: number, seconds: number)
+	if unsavedRun.IsOn then return end
 	local run = runs[player]
 	local score = scores[player]
 	if not run or not score then return end
@@ -740,7 +834,7 @@ end
 -- the crowd away (EnemiesService's ReviveBlast) and lets the match go. Who came into the run after it ended is on their
 -- way to the lobby. False when the squad is not wiped under the results.
 function MatchService.ReviveSquad(buyer: Player): boolean
-	if MatchService.State ~= EMatchState.Ended then return false end
+	if MatchService.State ~= EMatchState.Ended or isHomeward then return false end
 	MatchService.State = EMatchState.Running
 	table.clear(buying)
 	table.clear(playAgainVotes)
@@ -776,11 +870,23 @@ local function setOffBlast(player: Player, at: Vector3)
 	EnemiesService.ReviveBlast(getCharacterEntityFromPlayer(player), at :: any)
 end
 
--- The results' countdown ran out.
+-- The results' countdown ran out. Gone home, who voted PLAY AGAIN goes on to a fresh run, the rest to the lobby.
 local function leaveResults()
+	local voters = {}
+	if isHomeward then
+		for _, player in Players:GetPlayers() do
+			if playAgainVotes[player] then table.insert(voters, player) end
+		end
+	end
+
 	MatchService.State = EMatchState.Returning
 	resetRun()
-	returnToLobby()
+	if #voters == 0 or RunService:IsStudio() or EPlaceIds.Lobby == 0 then
+		returnToLobby()
+		return
+	end
+
+	sendOn(voters, Players:GetPlayers())
 end
 
 -- Whether a friend invited now may come in: the run has not ended and there is room in the squad.
@@ -955,6 +1061,7 @@ MatchService.OnPlayerDisconnected = function(player: Player)
 	playAgainVotes[player] = nil
 	reviving[player] = nil
 	testDowns[player] = nil
+	leaveHomeward(player)
 	-- Leaving can be what makes the rest of the party "everyone", or what leaves nobody standing.
 	task.defer(tryStart)
 	task.defer(tryArrive)
@@ -992,12 +1099,12 @@ EnemiesService.OnEnemyKilled:Connect(function(killerPlayer: Player?, count: numb
 	if score then
 		score.Kills += count
 	end
-	if killerPlayer then LeaderboardService.AddKills(killerPlayer, count) end
+	if killerPlayer and not unsavedRun.IsOn then LeaderboardService.AddKills(killerPlayer, count) end
 end)
 
 -- A boss put down counts for everybody in the run, the downed too: the map after this one opens on these (MapsCore).
 EnemiesService.OnEnemyDied:Connect(function(_, enemyData: TData.TEnemy)
-	if not enemyData.IsBoss or MatchService.State ~= EMatchState.Running then return end
+	if not enemyData.IsBoss or MatchService.State ~= EMatchState.Running or unsavedRun.IsOn then return end
 	local mapName = MatchService.MapName
 	for player in runs do
 		DatabaseService.Update(player, function(profile)
@@ -1073,9 +1180,10 @@ TutorialService.OnFinished:Connect(function()
 	returnToLobby()
 end)
 
--- The pods have taken `players` home: their run is saved as it stands, and once their EXTRACTED card has shown they
--- go back to the lobby. All of the squad: the run is over. Some: the run goes on without them, their bodies gone from
--- it at once. Studio cannot teleport: everybody extracting starts the run over, and somebody leaving alone stays.
+-- The pods have taken `players` home: their run is saved as it stands, and they wait under their EXTRACTED panel to play
+-- again or go back to the lobby. All of the squad: the run is over. Some: the run goes on without them, their bodies
+-- gone from it at once. Studio cannot teleport: PLAY AGAIN or the countdown starts the run over, and somebody leaving
+-- alone stays.
 PodService.OnExtractionDone:Connect(function(players: { Player })
 	if MatchService.State ~= EMatchState.Running or #players == 0 then return end
 	local wave = getWaveReached()
@@ -1093,12 +1201,17 @@ PodService.OnExtractionDone:Connect(function(players: { Player })
 		end
 	end
 
+	-- The whole squad: the run is over and held under the panel's PLAY AGAIN and LOBBY, as under the results.
 	if isEveryone then
-		MatchService.State = EMatchState.Returning
-		task.delay(Tune.EXTRACTED_SECONDS, function()
-			resetRun()
-			returnToLobby()
-		end)
+		MatchService.State = EMatchState.Ended
+		isHomeward = true
+		TimeService.SetTimeScale(0)
+		returnLeft = PodCore.EXTRACTED_SECONDS
+		holdLeft = 0
+		wasHeld = false
+		table.clear(playAgainVotes)
+		sendReturnTimer()
+		checkPlayAgain()
 		return
 	end
 
@@ -1107,8 +1220,11 @@ PodService.OnExtractionDone:Connect(function(players: { Player })
 		leaving[player] = true
 		local character = player.Character
 		if character then character:Destroy() end
-		task.delay(Tune.EXTRACTED_SECONDS, teleportToLobby, player)
 	end
+
+	local lot: THomeward = { Players = table.clone(players), Votes = {}, Left = PodCore.EXTRACTED_SECONDS }
+	table.insert(homewardLots, lot)
+	checkHomeward(lot)
 end)
 
 -- After a clear, every player here has earned its Xp (RoundService pays all of them), a boss wave's as BOSSES on the
@@ -1317,7 +1433,7 @@ end)
 -- same receipt a purchase does (registerDoubleGems), so nothing is granted here. The countdown waits for the ad as
 -- it does for a prompt. Only under the results, with Gems to double, and one ad at a time.
 ClientNetworkGame.WatchAd.On(function(player: Player)
-	if MatchService.State ~= EMatchState.Ended or buying[player] then return end
+	if MatchService.State ~= EMatchState.Ended or isHomeward or buying[player] then return end
 	local tier = doubleGems.GetTier(EconomyService.GetRunGems(player) - (bonusGems[player] or 0))
 	if not tier or not SwitchesCore.IsProductOn(tier.ProductId) then return end
 
@@ -1338,6 +1454,13 @@ end)
 
 -- Needs no character: everybody is down. Counted once, and only under the results.
 ClientNetworkGame.VotePlayAgain.On(function(player: Player)
+	local lot = homewardOf(player)
+	if lot then
+		if lot.Votes[player] then return end
+		lot.Votes[player] = true
+		checkHomeward(lot)
+		return
+	end
 	if MatchService.State ~= EMatchState.Ended or playAgainVotes[player] then return end
 	playAgainVotes[player] = true
 	checkPlayAgain()
@@ -1351,6 +1474,7 @@ ClientNetworkGame.LeaveToLobby.On(function(player: Player)
 	if MatchService.State == EMatchState.Returning then return end
 	if RunService:IsStudio() or EPlaceIds.Lobby == 0 then return end
 	if not isRunOver() then leaving[player] = true end
+	leaveHomeward(player)
 	task.spawn(teleportToLobby, player)
 end)
 
@@ -1397,6 +1521,17 @@ RunService.Heartbeat:Connect(function(dt: number)
 	end
 
 	if returnLeft <= 0 then leaveResults() end
+end)
+
+-- Each lot gone home's countdown, in real seconds: run out, who voted goes on to a fresh run, the rest to the lobby.
+RunService.Heartbeat:Connect(function(dt: number)
+	for index = #homewardLots, 1, -1 do
+		local lot = homewardLots[index]
+		lot.Left -= dt
+		if lot.Left > 0 then continue end
+		table.remove(homewardLots, index)
+		sendOn(votersOf(lot), lot.Players)
+	end
 end)
 
 -- A teleport can fail after the call returns (the lobby busy, a flaky hop). A run that is over has nothing to keep

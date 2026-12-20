@@ -3,6 +3,7 @@
 -- its width and its height, standing in the field's middle. Bench: tools/uimatt/StallPlates.story.luau.
 local StarterPlayer = game:GetService("StarterPlayer")
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local TypedLine = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TypedLine)
 
 local NameFit = {}
@@ -23,9 +24,10 @@ local Tune = table.freeze({
 -- The share of the board's width a name may take before it is cut short with dots.
 NameFit.ROOM = Tune.WIDE / 220
 
--- `name`'s letters' size in px, and how far up (px) its words' middle stands from the board's.
+-- `name`'s letters' size in px, and how far up (px) its words' middle stands from the board's. Measured in the player's
+-- language, as the board's words draw it.
 function NameFit.Fit(name: string): (number, number)
-	local perPx = math.max(TypedLine.Width(name, FONT, 1), 1e-3)
+	local perPx = math.max(TypedLine.Width(Translate.T(name), FONT, 1), 1e-3)
 	local size = math.max(math.min(Tune.TALL, math.floor(Tune.WIDE / perPx)), 12)
 	return size, math.round(Tune.FIELD_UP + Tune.LIFT * size)
 end

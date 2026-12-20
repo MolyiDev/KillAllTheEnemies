@@ -10,6 +10,7 @@ local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local healthUpgrades = require(ReplicatedStorage.Shared.Utils.healthUpgrades)
 local Hotbar = require(script.Parent.Hotbar)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
@@ -115,7 +116,9 @@ local function plus(state: Types.THudState, since: () -> number): Frame
 
 	return Lettered.Words({
 		Name = "Gain",
-		Text = `+{healthUpgrades.GAIN} HEALTH`,
+		Text = function()
+			return Translate.F("+{gain} HEALTH", { gain = healthUpgrades.GAIN })
+		end,
 		Size = PLUS_TEXT,
 		Color = Palette.Green,
 		IsLeaning = true,

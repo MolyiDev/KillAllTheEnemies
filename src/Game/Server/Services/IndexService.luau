@@ -15,6 +15,7 @@ local EnemiesService = require(script.Parent.EnemiesService)
 local EventsService = require(script.Parent.EventsService)
 local RelicsService = require(script.Parent.RelicsService)
 local UpgradesService = require(script.Parent.UpgradesService)
+local unsavedRun = require(script.Parent.Parent.Utils.unsavedRun)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local TData = require(ReplicatedStorage.Types.TData)
 local TPlayerEvents = require(ReplicatedStorage.Types.Events.TPlayerEvents)
@@ -158,6 +159,7 @@ RunService.Heartbeat:Connect(function()
 end)
 
 EnemiesService.OnEnemyDied:Connect(function(_, enemyData: TData.TEnemy, killer: Player?)
+	if unsavedRun.IsOn then return end
 	local name = enemyData.Name
 	if killer then add(killer, name, 1) end
 	for _, player in Players:GetPlayers() do
@@ -183,6 +185,7 @@ local function eventCounts(player: Player, eventId: number): { Met: number, Comp
 end
 
 EventsService.OnEventMet:Connect(function(player: Player, eventId: number)
+	if unsavedRun.IsOn then return end
 	local counts = eventCounts(player, eventId)
 	if counts then
 		counts.Met += 1
@@ -190,6 +193,7 @@ EventsService.OnEventMet:Connect(function(player: Player, eventId: number)
 end)
 
 EventsService.OnEventCompleted:Connect(function(player: Player, eventId: number)
+	if unsavedRun.IsOn then return end
 	local counts = eventCounts(player, eventId)
 	if counts then
 		counts.Completed += 1
@@ -197,6 +201,7 @@ EventsService.OnEventCompleted:Connect(function(player: Player, eventId: number)
 end)
 
 RelicsService.OnFound:Connect(function(player: Player, relicId: number)
+	if unsavedRun.IsOn then return end
 	local relic = DataCore.Relics.ById[relicId]
 	if not relic then return end
 	local byName = pendingRelics[player]
@@ -208,6 +213,7 @@ RelicsService.OnFound:Connect(function(player: Player, relicId: number)
 end)
 
 UpgradesService.OnFound:Connect(function(player: Player, upgradeId: number)
+	if unsavedRun.IsOn then return end
 	local upgrade = DataCore.Upgrades.ById[upgradeId]
 	if not upgrade then return end
 	local byName = pendingPassives[player]

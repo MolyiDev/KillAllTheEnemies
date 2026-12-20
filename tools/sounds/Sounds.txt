@@ -2779,11 +2779,6 @@ UI/Shared/PotionIn/PotionIn_1|rbxassetid://119011826868293|1.383|1|UI|PlayOnRemo
 UI/Shared/PotionIn/PotionIn_2|rbxassetid://119011826868293|1.382|1.0121|UI|PlayOnRemove,RollOff=Inverse
 UI/Shared/PotionIn/PotionIn_3|rbxassetid://119011826868293|1.396|1.0242|UI|PlayOnRemove,RollOff=Inverse
 UI/Shared/Dissolve|rbxassetid://90973015465637|1.169|1|UI|PlayOnRemove,RollOff=Inverse
-UI/Shared/ShaftPass|rbxassetid://131314249793891|0.335|1|UI|PlayOnRemove,RollOff=Inverse
-UI/Shared/SquadLand/SquadLand_1|rbxassetid://127087187859380|1.076|1|UI|PlayOnRemove,RollOff=Inverse
-UI/Shared/SquadLand/SquadLand_2|rbxassetid://127087187859380|1.09|1.0308|UI|PlayOnRemove,RollOff=Inverse
-UI/Shared/SquadLand/SquadLand_3|rbxassetid://127087187859380|1.119|1.0619|UI|PlayOnRemove,RollOff=Inverse
-UI/Shared/SquadLandMvp|rbxassetid://83288964893262|1.281|1|UI|PlayOnRemove,RollOff=Inverse
 UI/Shared/Heart|rbxassetid://124283716694765|0.371|1|UI|PlayOnRemove,RollOff=Inverse
 UI/Shared/OpenResults|rbxassetid://123866218490532|1.412|1|UI|PlayOnRemove,RollOff=Inverse
 UI/Shared/Unlock|rbxassetid://114438311773821|1.155|1|UI|PlayOnRemove,RollOff=Inverse
@@ -2792,7 +2787,6 @@ UI/Shared/RarityStep|rbxassetid://119449300622780|1.139|1|UI|PlayOnRemove,RollOf
 UI/Shared/Stamp|rbxassetid://87730016016468|1.077|1|UI|PlayOnRemove,RollOff=Inverse
 UI/Shared/ReelStart|rbxassetid://77392522595274|1.011|1|UI|PlayOnRemove,RollOff=Inverse
 UI/Shared/Back|rbxassetid://73132531303246|0.454|1|UI|PlayOnRemove,RollOff=Inverse
-UI/Shared/Elevator|rbxassetid://110110185075437|0.193|1|UI|Looped,RollOff=Inverse
 UI/Shared/GemLand/GemLand_1|rbxassetid://101628228654169|0.649|1|UI|PlayOnRemove,RollOff=Inverse
 UI/Shared/GemLand/GemLand_2|rbxassetid://130851629542822|0.613|1|UI|PlayOnRemove,RollOff=Inverse
 UI/Shared/GemLand/GemLand_3|rbxassetid://139596346349501|0.693|1|UI|PlayOnRemove,RollOff=Inverse

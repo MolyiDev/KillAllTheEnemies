@@ -7,11 +7,13 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
+local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local Heading = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Heading)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local Scrollbar = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Scrollbar)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
 local Parts = require(script.Parent.Parts)
 local Types = require(script.Parent.Types)
@@ -107,6 +109,7 @@ local function row(
 			Size = UDim2.fromOffset(300, 28),
 			TextSize = 28,
 			TextTruncate = Enum.TextTruncate.AtEnd,
+			AutoLocalize = false,
 			Text = player.DisplayName,
 		}),
 		Label({
@@ -117,6 +120,7 @@ local function row(
 			TextSize = 20,
 			TextColor3 = Palette.Lavender,
 			TextTruncate = Enum.TextTruncate.AtEnd,
+			AutoLocalize = false,
 			Text = `@{player.Name}`,
 		}),
 		Components.Button({
@@ -137,9 +141,14 @@ local function row(
 				Size = UDim2.fromScale(1, 1),
 				Hand.WashLayer(hand, 3, 3),
 				Components.Sheen(hand.Glint, 3),
-				Components.Tracked("SELECT", 24, 1, Font.Display, {
+				Lettered.Tracked({
+					Text = "SELECT",
+					Size = 24,
+					Tracking = 1,
+					Color = Components.SlabColor("Go"),
 					AnchorPoint = Vector2.new(0.5, 0.5),
 					Position = UDim2.fromScale(0.5, 0.5),
+					ZIndex = 4,
 				}),
 			}),
 		}),
@@ -167,8 +176,11 @@ function Gift.Build(state: Types.TShopState, actions: Types.TShopActions): { Ins
 	local offerTitle = function(): string
 		local offer = ShopCore.ByName[shownOffer()]
 		if not offer then return "" end
-		if offer.Section == "Gems" then return offer.Title end
-		return if offer.Subtitle then `{offer.Title} {offer.Subtitle}` else offer.Title
+		if offer.Section == "Gems" or not offer.Subtitle then return Translate.T(offer.Title) end
+		return Translate.F("{title} {subtitle}", {
+			title = Translate.T(offer.Title),
+			subtitle = Translate.T(offer.Subtitle),
+		})
 	end
 
 	local listHeight = Layout.PANEL.Y - Layout.HEADER - 24
@@ -269,8 +281,9 @@ function Gift.Build(state: Types.TShopState, actions: Types.TShopActions): { Ins
 						TextSize = 20,
 						TextColor3 = Palette.Gold,
 						TextTruncate = Enum.TextTruncate.AtEnd,
+						AutoLocalize = false,
 						Text = function()
-							return `GIVES {offerTitle()}`
+							return Translate.F("GIVES {offer}", { offer = offerTitle() })
 						end,
 					}),
 					Heading.Rule({ Width = Layout.PANEL.X - 48 }, {

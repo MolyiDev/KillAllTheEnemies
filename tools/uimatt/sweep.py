@@ -21,12 +21,17 @@ import tempfile
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 LOBBY_CONTROLLERS = set(os.listdir(os.path.join(ROOT, "src/Lobby/Client/Controllers")))
 GAME_CONTROLLERS = set(os.listdir(os.path.join(ROOT, "src/Game/Client/Controllers")))
+# The game's own client Utils (a story of one, as ExtractCard's of extractedPanel, runs on the game's place).
+GAME_UTILS = {name.split(".")[0] for name in os.listdir(os.path.join(ROOT, "src/Game/Client/Utils"))}
+LOBBY_UTILS = {name.split(".")[0] for name in os.listdir(os.path.join(ROOT, "src/Lobby/Client/Utils"))} if os.path.isdir(
+    os.path.join(ROOT, "src/Lobby/Client/Utils")) else set()
 
 
 def plain_project(name):
     # rur reads the project as plain JSON; ours are JSONC.
     text = open(os.path.join(ROOT, f"{name}.project.json")).read()
-    path = os.path.join(ROOT, f".sweep_{name}.project.json")
+    # One per run (beside the project: its paths are relative), so runs side by side never delete each other's.
+    path = os.path.join(ROOT, f".sweep_{name}_{os.getpid()}.project.json")
     with open(path, "w") as file:
         file.write(re.sub(r"(?m)^\s*//.*$", "", text))
     return path
@@ -43,7 +48,8 @@ def stories(filters):
         found = re.search(r"Moment\s*=\s*\{([^}]*)\}", text)
         moments = re.findall(r'"([^"]+)"', found.group(1)) if found else [None]
         controllers = set(re.findall(r"Client\.Controllers\.(\w+)", text))
-        place = "game" if (controllers & GAME_CONTROLLERS) or "/src/Game/" in path else "lobby"
+        utils = set(re.findall(r"Client\.Utils\.(\w+)", text))
+        place = "game" if (controllers & GAME_CONTROLLERS) or (utils & (GAME_UTILS - LOBBY_UTILS)) or "/src/Game/" in path else "lobby"
         if controllers & LOBBY_CONTROLLERS:
             place = "lobby"
         for moment in moments:

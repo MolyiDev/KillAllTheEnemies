@@ -19,6 +19,7 @@ local Components = require(ReplicatedStorage.GlobalShared.ECS.Components)
 local Tags = require(ReplicatedStorage.GlobalShared.ECS.Tags)
 local EnemyWorld = require(ReplicatedStorage.GlobalShared.ECS.Worlds.EnemyWorld)
 local runCheats = require(ServerScriptService.GlobalServer.Utils.runCheats)
+local unsavedRun = require(script.Parent.Parent.Utils.unsavedRun)
 local EWeaponsIds = require(ReplicatedStorage.Types.Enums.Data.EWeaponsIds)
 local EFeats = require(ReplicatedStorage.Types.Enums.EFeats)
 local TData = require(ReplicatedStorage.Types.TData)
@@ -56,7 +57,7 @@ local hasBossFallen = false
 
 -- Adds `amount` to `player`'s `feat`.
 function FeatsService.Count(player: Player, feat: string, amount: number)
-	if amount <= 0 then return end
+	if amount <= 0 or unsavedRun.IsOn then return end
 	local counts = sums[player]
 	if not counts then
 		counts = {}
@@ -67,6 +68,7 @@ end
 
 -- `player`'s best `feat` is at least `value`.
 function FeatsService.Reach(player: Player, feat: string, value: number)
+	if unsavedRun.IsOn then return end
 	local counts = bests[player]
 	if not counts then
 		counts = {}

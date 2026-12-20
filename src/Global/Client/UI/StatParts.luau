@@ -6,11 +6,15 @@
 -- a bar at its left. A panel places them; a stat that levels goes through LevelRow, so a level lands the same way on
 -- every screen.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(script.Parent.Components)
+local Lettered = require(script.Parent.Lettered)
 local Motion = require(script.Parent.Motion)
 local Theme = require(script.Parent.Theme)
 local UiClock = require(script.Parent.UiClock)
+local TextFit = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TextFit)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 
 local create = vide.create
 local derive = vide.derive
@@ -26,6 +30,8 @@ StatParts.Look = table.freeze({
 	ROW_HEIGHT = 54,
 	LINE_ROW_HEIGHT = 44,
 	WORDS_HEIGHT = 36,
+	-- The share of the row the caption and the numbers each take.
+	NUMBERS_SHARE = 0.6,
 	BAR_Y = 42,
 	BAR_HEIGHT = 10,
 	LINE_Y = 41,
@@ -218,13 +224,17 @@ end
 -- A stat's row, ROW_HEIGHT high: its picture, caption and number, the next level's words after the number in green,
 -- and under them a level bar of `Cells` cells, or a line where `Cells` is nil. `spec` fields that may be sources: Icon
 -- (an EIcons picture, nil for none), Caption, Value (its words), Next (the words after it, "→ 270" or "+5.5"; nil or ""
--- for none), ValueText (the number's TextSize, nil for VALUE_TEXT: smaller for a long line of words), Color (the
--- number's), Flash (0 to 1, the number lit green as a level lands), Punch (0 to 1, the picture swelling as it lands),
+-- for none), ValueWidth (px the number may take, shrunk to fit past it: a long line of words), Color (the number's
+-- lettered colour, else the bar's Accent, else gold: never white, which leaves its lower half and block without a
+-- colour), Flash (0 to 1, the number lit green as a level lands), Punch (0 to 1, the picture swelling as it lands),
 -- Accent (the bar's). Plain: Cells, and the bar's sources Fill, Ghost and Head (`bar`). `props` places the row.
 function StatParts.Meter(spec: { [string]: any }, props: { [any]: any }): Frame
 	local flash = spec.Flash or zero
 	local punch = spec.Punch or zero
 	local hasIcon = spec.Icon ~= nil
+	local color = function(): Color3
+		return read(spec.Color) or read(spec.Accent) or Palette.Gold
+	end
 
 	return create("Frame")({
 		Name = "Stat",
@@ -232,10 +242,14 @@ function StatParts.Meter(spec: { [string]: any }, props: { [any]: any }): Frame
 		BackgroundTransparency = 1,
 		ZIndex = 4,
 		if hasIcon
-			then Components.Picture(spec.Icon, {
+			then Lettered.Picture({
+				Picture = spec.Icon,
+				Longest = Look.ICON,
+				LetterSize = Look.VALUE_TEXT,
+				Weight = Lettered.GLYPH_WEIGHT,
+				Color = color,
 				AnchorPoint = Vector2.new(0.5, 0.5),
 				Position = UDim2.fromOffset(Look.ICON / 2, Look.WORDS_HEIGHT / 2),
-				Size = Components.PictureBox(Look.ICON),
 				ZIndex = 6,
 				create("UIScale")({
 					Scale = function()
@@ -247,7 +261,7 @@ function StatParts.Meter(spec: { [string]: any }, props: { [any]: any }): Frame
 		label({
 			Name = "Caption",
 			Position = UDim2.fromOffset(if hasIcon then Look.CAPTION_X else 0, 0),
-			Size = UDim2.new(0.6, 0, 0, Look.WORDS_HEIGHT),
+			Size = UDim2.new(Look.NUMBERS_SHARE, 0, 0, Look.WORDS_HEIGHT),
 			FontFace = Font.DisplayBold,
 			TextSize = Look.CAPTION_TEXT,
 			TextColor3 = Palette.Lavender,
@@ -257,7 +271,7 @@ function StatParts.Meter(spec: { [string]: any }, props: { [any]: any }): Frame
 			Name = "Numbers",
 			AnchorPoint = Vector2.new(1, 0),
 			Position = UDim2.fromScale(1, 0),
-			Size = UDim2.new(0.6, 0, 0, Look.WORDS_HEIGHT),
+			Size = UDim2.new(Look.NUMBERS_SHARE, 0, 0, Look.WORDS_HEIGHT),
 			BackgroundTransparency = 1,
 			ZIndex = 6,
 			create("UIListLayout")({
@@ -267,35 +281,33 @@ function StatParts.Meter(spec: { [string]: any }, props: { [any]: any }): Frame
 				SortOrder = Enum.SortOrder.LayoutOrder,
 				Padding = UDim.new(0, Look.NEXT_GAP),
 			}),
-			label({
+			-- Lettered; a fit shrinks it toward the row's right.
+			Lettered.Words({
 				Name = "Value",
 				LayoutOrder = 1,
-				AutomaticSize = Enum.AutomaticSize.X,
-				Size = UDim2.fromOffset(0, Look.WORDS_HEIGHT),
-				TextSize = if spec.ValueText ~= nil
-					then function()
-						return read(spec.ValueText) or Look.VALUE_TEXT
-					end
-					else Look.VALUE_TEXT,
-				TextColor3 = function()
-					return (read(spec.Color) or Palette.White):Lerp(Palette.Green, flash())
-				end,
+				AnchorPoint = Vector2.new(1, 1),
 				Text = spec.Value,
+				Size = Look.VALUE_TEXT,
+				Color = function()
+					return color():Lerp(Palette.Green, flash())
+				end,
+				MaxWidth = spec.ValueWidth,
+				TextXAlignment = Enum.TextXAlignment.Right,
+				ZIndex = 6,
 			}),
-			label({
+			Lettered.Words({
 				Name = "Next",
 				LayoutOrder = 2,
-				AutomaticSize = Enum.AutomaticSize.X,
-				Size = UDim2.fromOffset(0, Look.NEXT_TEXT + 6),
-				TextSize = Look.NEXT_TEXT,
-				TextColor3 = Palette.Green,
 				Text = function()
 					return read(spec.Next) or ""
 				end,
+				Size = Look.NEXT_TEXT,
+				Color = Palette.Green,
 				Visible = function()
 					local words = read(spec.Next)
 					return words ~= nil and words ~= ""
 				end,
+				ZIndex = 6,
 			}),
 		}),
 		if spec.Cells
@@ -333,6 +345,7 @@ function StatParts.Bonus(spec: { [string]: any }, props: { [any]: any }): Frame
 	local height = if isStacked then Look.STACKED_HEIGHT else Look.BONUS_HEIGHT
 	local icon = if isStacked then Look.STACKED_ICON else Look.BONUS_HEIGHT - 10
 	local wordsLeft = Look.BONUS_ICON_X + icon + 10
+	local amountText = if isStacked then Look.STACKED_AMOUNT_TEXT else Look.BONUS_AMOUNT_TEXT
 
 	return create("Frame")({
 		Name = "Bonus",
@@ -361,10 +374,13 @@ function StatParts.Bonus(spec: { [string]: any }, props: { [any]: any }): Frame
 			Components.Corner(Look.BONUS_CORNER, "Left"),
 			create("UIGradient")({ Transparency = Colors.BAND }),
 		}),
-		Components.Picture(spec.Icon, {
+		Lettered.Picture({
+			Picture = spec.Icon,
+			Longest = icon,
+			LetterSize = amountText,
+			Color = accent,
 			AnchorPoint = Vector2.new(0.5, 0.5),
 			Position = UDim2.fromOffset(Look.BONUS_ICON_X + icon / 2, height / 2),
-			Size = Components.PictureBox(icon),
 			ImageTransparency = fade,
 			ZIndex = 6,
 		}),
@@ -380,31 +396,37 @@ function StatParts.Bonus(spec: { [string]: any }, props: { [any]: any }): Frame
 				SortOrder = Enum.SortOrder.LayoutOrder,
 				Padding = UDim.new(0, if isStacked then 0 else Look.BONUS_GAP),
 			}),
-			label({
+			Lettered.Words({
 				Name = "Amount",
 				LayoutOrder = 1,
-				AutomaticSize = Enum.AutomaticSize.X,
-				Size = UDim2.fromOffset(
-					0,
-					if isStacked then Look.STACKED_AMOUNT_TEXT + 2 else Look.BONUS_AMOUNT_TEXT + 2
-				),
-				TextSize = if isStacked then Look.STACKED_AMOUNT_TEXT else Look.BONUS_AMOUNT_TEXT,
-				TextColor3 = accent,
-				TextTransparency = fade,
 				Text = spec.Amount,
+				Size = amountText,
+				Color = accent,
+				TextTransparency = fade,
+				TextXAlignment = Enum.TextXAlignment.Left,
+				ZIndex = 6,
 				-- With no amount, the words alone stand in the middle.
 				Visible = function()
 					return read(spec.Amount) ~= ""
 				end,
 			}),
+			-- Stacked, as wide as its words; in a row, the room the amount leaves, where a longer language's words take a
+			-- second line (the row holds two).
 			label({
 				Name = "Words",
 				LayoutOrder = 2,
-				AutomaticSize = Enum.AutomaticSize.X,
-				Size = UDim2.fromOffset(
-					0,
-					if isStacked then Look.STACKED_WORDS_TEXT + 2 else Look.BONUS_WORDS_TEXT + 3
-				),
+				AutomaticSize = if isStacked then Enum.AutomaticSize.X else Enum.AutomaticSize.None,
+				Size = if isStacked
+					then UDim2.fromOffset(0, Look.STACKED_WORDS_TEXT + 2)
+					else function()
+						local amount = read(spec.Amount) or ""
+						local amountWidth = if amount == ""
+							then 0
+							else math.ceil(TextFit.Width(Translate.T(amount), amountText)) + Look.BONUS_GAP
+						return UDim2.new(1, -amountWidth, 1, 0)
+					end,
+				TextWrapped = not isStacked,
+				LineHeight = if isStacked then 1 else 0.95,
 				FontFace = Font.DisplayBold,
 				TextSize = if isStacked then Look.STACKED_WORDS_TEXT else Look.BONUS_WORDS_TEXT,
 				TextTransparency = fade,

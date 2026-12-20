@@ -10,7 +10,7 @@ local data: TData.TRelic = {
 	Enabled = true,
 	Rarity = ERarities.Common,
 	Icon = EIcons.RelicOgreKnuckle,
-	Description = "+%d%% damage to bosses",
+	Description = "+{n}% damage to bosses",
 	PercentScale = 100,
 	Stats = {
 		{ Stat = "BossDamage", Value = 0.15, PerCopy = 0.1 },

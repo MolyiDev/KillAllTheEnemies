@@ -8,6 +8,7 @@ local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local EventPanel = require(script.Parent.EventPanel)
 local Types = require(script.Parent.Types)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
@@ -176,7 +177,7 @@ function HuntPanel.Build(
 				}),
 			})
 		),
-		EventPanel.Label("PILES LEFT"),
+		EventPanel.Label(Translate.Mark("PILES LEFT")),
 	})
 
 	local isHurry = function(): boolean
@@ -203,7 +204,7 @@ function HuntPanel.Build(
 				end,
 			}),
 		}),
-		EventPanel.Label("TIME LEFT"),
+		EventPanel.Label(Translate.Mark("TIME LEFT")),
 	})
 
 	return EventPanel.Build({
@@ -211,10 +212,10 @@ function HuntPanel.Build(
 		BarBottom = barBottom,
 		ClearOfSquare = clearOfSquare,
 		Picture = EIcons.TreasureHunt,
-		Title = "TREASURE HUNT",
+		Title = Translate.Mark("TREASURE HUNT"),
 		Accent = accent,
 		Word = function()
-			return if isFound() then "ALL FOUND!" else "TIME UP"
+			return if isFound() then Translate.Mark("ALL FOUND!") else Translate.Mark("TIME UP")
 		end,
 		WordColor = function()
 			return if isFound() then Palette.White else Palette.Grey

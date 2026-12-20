@@ -15,6 +15,7 @@ local SettingsController = require(Players.LocalPlayer.PlayerScripts.GlobalClien
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local UiFade = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiFade)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
@@ -212,11 +213,14 @@ local function chip(): Frame
 					TextSize = Layout.CHIP_TEXT,
 					TextXAlignment = Enum.TextXAlignment.Left,
 					TextColor3 = color,
+					AutoLocalize = false,
 					Text = function()
 						local kind = DataCore.Shards.ById[chipKind()]
 						if not kind then return "" end
-						local word = PotionsCore.ShardWord(kind)
-						return `+{chipCount()} {word} {if chipCount() == 1 then "SHARD" else "SHARDS"}`
+						local word = Translate.T(PotionsCore.ShardWord(kind))
+						local count = chipCount()
+						if count == 1 then return Translate.F("+1 {kind} SHARD", { kind = word }) end
+						return Translate.F("+{count} {kind} SHARDS", { count = count, kind = word })
 					end,
 					vide.action(function(instance: Instance)
 						local label = instance :: TextLabel
@@ -241,7 +245,7 @@ local function effectLines(entry: { Recipe: number, Rarity: number }): { string 
 	local effects = PotionsCore.Effects(recipe, entry.Rarity)
 	local described = table.create(#effects)
 	for index, effect in effects do
-		described[index] = PotionsCore.Describe(effect)
+		described[index] = PotionsCore.Describe(effect, Translate.T)
 	end
 
 	return PotionsCore.TwoToALine(described)
@@ -364,9 +368,11 @@ local function banner(): Frame
 								return look().Accent
 							end,
 							TextTransparency = alpha,
+							AutoLocalize = false,
 							Text = function()
 								local recipe = DataCore.Potions.ById[entry().Recipe]
-								return if recipe then `{string.upper(recipe.Name)}  ·  {look().Text}` else ""
+								if not recipe then return "" end
+								return `{Translate.T(string.upper(recipe.Name))}  ·  {Translate.T(look().Text)}`
 							end,
 						}),
 						create("TextLabel")({
@@ -382,6 +388,7 @@ local function banner(): Frame
 							TextTransparency = alpha,
 							TextYAlignment = Enum.TextYAlignment.Top,
 							LineHeight = Layout.EFFECT_LINE / 15,
+							AutoLocalize = false,
 							Text = function()
 								return table.concat(lines(), "\n")
 							end,

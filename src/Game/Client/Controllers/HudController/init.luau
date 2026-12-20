@@ -81,6 +81,7 @@ local Shop = require(script.Shop)
 local Squad = require(script.Squad)
 local Teammates = require(script.Teammates)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local UiFade = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiFade)
 local Upgrades = require(script.Upgrades)
@@ -248,6 +249,7 @@ local state: Types.THudState = {
 	CanSkip = source(false),
 	SkipProgress = source(0),
 	SkipOpenedAt = source(-math.huge),
+	ViewSwappedAt = source(-math.huge),
 	VotesAt = source(-math.huge),
 	IsAutoSkip = source(false),
 	Boss = {
@@ -740,7 +742,11 @@ local function updateRound(now: number, gameNow: number)
 		or MatchController.IsRestOwed
 		or RestController.IsWaiting
 		or (siegeBar.IsStanding and siegeBar.Outcome < 0)
-	local canSkip = phase == "Fighting" and gameNow >= MatchController.SkipOpensAt and not isBossHeld
+	-- Nor while the wave still has bodies to come (RoundService waits for it to finish spawning).
+	local canSkip = phase == "Fighting"
+		and gameNow >= MatchController.SkipOpensAt
+		and not isBossHeld
+		and MatchController.Owed == 0
 	if canSkip and not wasSkipOpen then stamp(state.SkipOpenedAt, now) end
 	wasSkipOpen = canSkip
 	state.CanSkip(canSkip)
@@ -833,7 +839,7 @@ local function seeTotem()
 	local totem = EventsController.Totem.Bar
 	local isUp = totem.InstanceId ~= 0 and totem.Outcome < 0
 	bossSeen.DataId = if isUp then EEnemiesIds.CursedTotem else 0
-	bossSeen.Name = if isUp then "CURSED TOTEM" else ""
+	bossSeen.Name = if isUp then Translate.Mark("CURSED TOTEM") else ""
 	bossSeen.Share = math.clamp(totem.Health, 0, 1)
 	fillShare(bossSeen.Top[1], totem.FirstId, totem.FirstShare, 1)
 	fillShare(bossSeen.Top[2], totem.SecondId, totem.SecondShare, 1)
@@ -1051,9 +1057,10 @@ local function updateHealth(now: number, dt: number)
 	state.BarMax(barMax)
 	state.IsDown(isDown)
 	local head = state.Head()
-	state.IsFirstPerson(
-		head ~= nil and (Workspace.CurrentCamera.CFrame.Position - head.Position).Magnitude < Tune.FIRST_PERSON_STUDS
-	)
+	local isFirstPerson = head ~= nil
+		and (Workspace.CurrentCamera.CFrame.Position - head.Position).Magnitude < Tune.FIRST_PERSON_STUDS
+	if isFirstPerson ~= state.IsFirstPerson() then stamp(state.ViewSwappedAt, now) end
+	state.IsFirstPerson(isFirstPerson)
 
 	local hurtWeight = math.min(HealthController.HurtShare / Tune.HURT_HEAVY_SHARE, 1)
 	local hurt = (Tune.HURT_LIGHT + (Tune.HURT_HEAVY - Tune.HURT_LIGHT) * hurtWeight)
@@ -1899,6 +1906,7 @@ local actions: Types.TActions = {
 	ToggleAutoSkip = function()
 		MatchController.SetAutoSkip(not ProfileController.IsAutoSkip)
 	end,
+	ToggleView = CameraController.ToggleFirstPerson,
 	UpgradeWeapon = WeaponRunController.Upgrade,
 	UpgradeHealth = HealthController.Upgrade,
 	CastAbility = AbilityController.Cast,
@@ -2151,8 +2159,12 @@ NetworkMeta.Server.Held.Upgrades.On(function(player: Player, list: { any })
 				Tag = look.Text,
 				Accent = look.Accent,
 				IsInk = look.IsInk,
-				Line = string.format(data.Description, math.floor(held.Sum * data.PercentScale + 0.5)),
-				Foot = `LEVEL {held.Level} OF {data.MaxLevel}`,
+				Line = (string.gsub(
+					Translate.T(data.Description),
+					"{n}",
+					tostring(math.floor(held.Sum * data.PercentScale + 0.5))
+				)),
+				Foot = Translate.F("LEVEL {level} OF {most}", { level = held.Level, most = data.MaxLevel }),
 			},
 			Copies = held.Level,
 		})
@@ -2180,8 +2192,8 @@ NetworkMeta.Server.Held.Charges.On(function(player: Player, list: { any })
 				Tag = "ONE USE",
 				Accent = if look then look.Accent else Theme.Palette.Violet,
 				IsInk = if look then look.IsInk else false,
-				Line = ability.Description or "",
-				Foot = `STACK x{held.Count}`,
+				Line = Translate.T(ability.Description or ""),
+				Foot = Translate.F("STACK x{copies}", { copies = held.Count }),
 			},
 			Copies = held.Count,
 		})
@@ -2213,7 +2225,7 @@ EventsController.Treasure.OnStarted:Connect(function(enemyData: TData.TEnemy)
 	isTotemNewest = false
 	local treasure = enemyData.Treasure
 	if not treasure then return end
-	announceEvent(if treasure.Currency == "Gems" then "GemOn" else "GoldOn", treasure.Title .. "!")
+	announceEvent(if treasure.Currency == "Gems" then "GemOn" else "GoldOn", treasure.Title)
 end)
 
 EventsController.Treasure.OnEnded:Connect(function(enemyData: TData.TEnemy, outcome: number, amount: number)
@@ -2221,7 +2233,7 @@ EventsController.Treasure.OnEnded:Connect(function(enemyData: TData.TEnemy, outc
 	if not treasure then return end
 	local prefix = if treasure.Currency == "Gems" then "Gem" else "Gold"
 	if outcome == EventsController.Treasure.EOutcome.Killed then
-		announceEventEnd(if amount > 0 then prefix .. "Down" else prefix .. "None", treasure.Title .. " DOWN", amount)
+		announceEventEnd(if amount > 0 then prefix .. "Down" else prefix .. "None", treasure.Title, amount)
 	elseif outcome == EventsController.Treasure.EOutcome.DugOut then
 		announceEventEnd(prefix .. "Away", treasure.Title, 0)
 	end
@@ -2230,12 +2242,12 @@ end)
 -- The Cursed Totem: falling (its banner under the bar it will take), broken, or sunk (a run ending says nothing).
 EventsController.Totem.OnFalling:Connect(function()
 	isTotemNewest = true
-	announceEvent("TotemOn", "CURSED TOTEM!")
+	announceEvent("TotemOn", Translate.Mark("CURSED TOTEM!"))
 end)
 
 EventsController.Totem.OnEnded:Connect(function(outcome: number, paid: number)
 	if outcome == EventsController.Totem.EOutcome.Broken then
-		announceEventEnd(if paid > 0 then "TotemDown" else "TotemNone", "CURSED TOTEM", paid)
+		announceEventEnd(if paid > 0 then "TotemDown" else "TotemNone", Translate.Mark("CURSED TOTEM"), paid)
 	elseif outcome == EventsController.Totem.EOutcome.Sank then
 		announceEventEnd("TotemGone", "CURSED TOTEM", 0)
 	end
@@ -2279,7 +2291,7 @@ EventsController.Hunt.OnEnded:Connect(function(outcome: number, gold: number, ge
 		then "HuntDone"
 		elseif outcome == EventsController.Hunt.EOutcome.AllFound then "HuntNone"
 		else "HuntGone"
-	announce(kind, "TREASURE HUNT", gold, EventPanels.Hunt.LEAVE_SECONDS, gems)
+	announce(kind, Translate.Mark("TREASURE HUNT"), gold, EventPanels.Hunt.LEAVE_SECONDS, gems)
 end)
 
 -- The meteor shower: its panel lands (it is its own announcement) and stays; over, it stamps how it went and leaves,
@@ -2330,7 +2342,7 @@ EventsController.Meteor.OnEnded:Connect(function(outcome: number, gold: number, 
 	end)
 	if isGone then return end
 	local kind = if gold + gems > 0 then "MeteorDone" else "MeteorNone"
-	announce(kind, "METEOR SHOWER", gold, EventPanels.Meteor.LEAVE_SECONDS, gems)
+	announce(kind, Translate.Mark("METEOR SHOWER"), gold, EventPanels.Meteor.LEAVE_SECONDS, gems)
 end)
 
 -- The Gem Drill: its panel lands as it falls (it is its own announcement) and stays; over, it stamps how it went and
@@ -2385,7 +2397,7 @@ EventsController.Drill.OnEnded:Connect(function(outcome: number, gold: number, g
 		elseif outcome == EOutcome.Recalled then "DrillGone"
 		elseif gold + gems > 0 then "DrillBroken"
 		else "DrillNone"
-	announce(kind, "GEM DRILL", gold, EventPanels.Drill.LEAVE_SECONDS, gems)
+	announce(kind, Translate.Mark("GEM DRILL"), gold, EventPanels.Drill.LEAVE_SECONDS, gems)
 end)
 
 -- The Boulder Run: its panel lands as it starts heaving up (it is its own announcement) and stays; over, it stamps how
@@ -2427,7 +2439,7 @@ EventsController.Boulder.OnEnded:Connect(function(outcome: number, gold: number,
 	end)
 	if isGone then return end
 	local kind = if outcome == EOutcome.Burst then "BoulderBurst" else "BoulderCrumbled"
-	announce(kind, "BOULDER RUN", gold, EventPanels.Boulder.LEAVE_SECONDS, gems)
+	announce(kind, Translate.Mark("BOULDER RUN"), gold, EventPanels.Boulder.LEAVE_SECONDS, gems)
 end)
 
 -- The Hot Potato: its panel lands as the bomb is let go (it is its own announcement) and stays; over, it stamps how it
@@ -2481,7 +2493,7 @@ EventsController.Potato.OnEnded:Connect(function(outcome: number)
 	elseif outcome ~= EOutcome.Defused then
 		count, second = seen.Kills, seen.OwnGold
 	end
-	announce(kind, "HOT POTATO", count, EventPanels.Potato.LEAVE_SECONDS, second)
+	announce(kind, Translate.Mark("HOT POTATO"), count, EventPanels.Potato.LEAVE_SECONDS, second)
 end)
 
 -- The Crusher: its panel lands as it falls (it is its own announcement) and stays; over, it stamps how it went and
@@ -2507,17 +2519,17 @@ EventsController.Crusher.OnEnded:Connect(function(outcome: number, gold: number,
 		kind, count = EventPanels.Crusher.Ended(state, outcome, gold, gems, now)
 		state.Now(now)
 	end)
-	if kind then announce(kind, "CRUSHER", count, EventPanels.Crusher.LEAVE_SECONDS, gems) end
+	if kind then announce(kind, Translate.Mark("CRUSHER"), count, EventPanels.Crusher.LEAVE_SECONDS, gems) end
 end)
 
 -- The run's mission: said as it starts and as it is done; its plate opens on a stage's two bars as it comes (a pair of
 -- crystals, the drill) and closes once it is done.
 MissionsController.OnBegun:Connect(function()
-	announce("MissionOn", "MISSION", 0)
+	announce("MissionOn", Translate.Mark("MISSION"), 0)
 end)
 
 MissionsController.OnDone:Connect(function()
-	announce("MissionDone", "MISSION DONE", 0, EventPanels.Mission.LEAVE_SECONDS)
+	announce("MissionDone", Translate.Mark("MISSION DONE"), 0, EventPanels.Mission.LEAVE_SECONDS)
 end)
 
 MissionsController.OnStageStarted:Connect(function(stage)
@@ -2561,7 +2573,7 @@ EventsController.Siege.OnEnded:Connect(function(outcome: number, _, gold: number
 		kind, count = EventPanels.Siege.Ended(state, outcome, gold, now)
 		state.Now(now)
 	end)
-	if kind then announce(kind, "CRYSTAL SIEGE", count, EventPanels.Siege.LEAVE_SECONDS, gems) end
+	if kind then announce(kind, Translate.Mark("CRYSTAL SIEGE"), count, EventPanels.Siege.LEAVE_SECONDS, gems) end
 end)
 
 MatchController.OnHealedAll:Connect(function(buyer: Player)

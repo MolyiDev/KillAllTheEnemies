@@ -1,14 +1,18 @@
 -- The tutorial's cinematic in numbered scenes (PlanTutorial.md, "The scenes, numbered"), so "scene 3" names one place in
 -- it: each scene is a stretch of one part's own clock (the dig, the station, the fall, the landing, the scan, the Cannon
--- and the escape), and the tag in the screen's top right corner (StationController: on in Studio, `station scenes` flips it) shows
--- the one playing and how far into it. A beat moved in a part moves its scene with it: the edges are read off the
--- parts' own beats, never written here as numbers.
+-- and the escape), and the tag in the screen's top right corner (StationController: on in Studio, `station scenes`
+-- flips it) shows the one playing and how far into it. A beat moved in a part moves its scene with it: the edges are
+-- read off the parts' own beats, never written here as numbers. `tutorial scene <n>` starts at one (IntroAt, EscapeAt;
+-- the server sets up the story's: TutorialCore.SCENES, whose numbers are this list's).
 -- A plain module: StationController asks it which scene a part's clock is in and draws the tag it makes.
 local Players = game:GetService("Players")
+local SoundService = game:GetService("SoundService")
 local StarterPlayer = game:GetService("StarterPlayer")
+local Workspace = game:GetService("Workspace")
 local Cannon = require(script.Parent.Cannon)
 local Dig = require(script.Parent.Dig)
 local Escape = require(script.Parent.Escape)
+local Fall = require(script.Parent.Fall)
 local Landing = require(script.Parent.Landing)
 local Scene = require(script.Parent.Scene)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
@@ -28,25 +32,25 @@ local STATION_T = Scene.T :: any
 local LANDING_T = Landing.T :: any
 local ESCAPE_T = Escape.T :: any
 
-local function scene(number: number, name: string, part: TPart, from: number): TScene
+local function entry(number: number, name: string, part: TPart, from: number): TScene
 	return table.freeze({ Number = number, Name = name, Part = part, From = from })
 end
 
 Scenes.LIST = table.freeze({
-	scene(1, "THE QUIET EVENING", "Dig", 0),
-	scene(2, "BRAVO'S STAND", "Dig", DIG_T.SHOT2),
-	scene(3, "THE COMMAND DECK", "Station", 0),
-	scene(4, "TO THE POD", "Station", STATION_T.DESK_END),
-	scene(5, "THE DROP", "Station", STATION_T.LAUNCH),
-	scene(5, "THE DROP", "Fall", 0),
-	scene(6, "THE LANDING", "Landing", 0),
-	scene(7, "THE DECOY", "Landing", LANDING_T.CUT_INSIDE),
-	scene(8, "THE SCAN", "Scan", 0),
-	scene(9, "THE T-REX'S CHARGE", "Cannon", 0),
-	scene(10, "THE ORBITAL CANNON", "Fired", 0),
-	scene(11, "LIFT-OFF", "Escape", 0),
-	scene(12, "OVER THE PLANET", "Escape", ESCAPE_T.CUT_SPACE),
-	scene(13, "THE DIG, AFTER", "Escape", ESCAPE_T.CUT_DIG),
+	entry(1, "THE QUIET EVENING", "Dig", 0),
+	entry(2, "BRAVO'S STAND", "Dig", DIG_T.SHOT2),
+	entry(3, "THE COMMAND DECK", "Station", 0),
+	entry(4, "TO THE POD", "Station", STATION_T.DESK_END),
+	entry(5, "THE DROP", "Station", STATION_T.LAUNCH),
+	entry(5, "THE DROP", "Fall", 0),
+	entry(6, "THE LANDING", "Landing", 0),
+	entry(7, "THE DECOY", "Landing", LANDING_T.CUT_INSIDE),
+	entry(8, "THE SCAN", "Scan", 0),
+	entry(9, "THE T-REX'S CHARGE", "Cannon", 0),
+	entry(10, "THE ORBITAL CANNON", "Fired", 0),
+	entry(11, "LIFT-OFF", "Escape", 0),
+	entry(12, "OVER THE PLANET", "Escape", ESCAPE_T.CUT_SPACE),
+	entry(13, "THE DIG, AFTER", "Escape", ESCAPE_T.CUT_DIG),
 })
 
 -- Scene 5 starts in the station (the hatch) and goes on in the fall: its seconds count from its start in the station.
@@ -67,6 +71,59 @@ function Scenes.Of(part: TPart, t: number): (TScene?, number)
 	end
 
 	return found, into
+end
+
+-- The first of scene `number`'s stretches.
+local function first(number: number): TScene?
+	for _, scene in Scenes.LIST do
+		if scene.Number == number then return scene end
+	end
+	return nil
+end
+
+-- Where scene `number` starts on the intro's clock, whose dig is `digLength` long (0 with no dig to play, which starts
+-- it at scene 3: so do scenes 1 and 2 then); nil for a scene past the intro.
+function Scenes.IntroAt(number: number, digLength: number): number?
+	local scene = first(number)
+	if not scene then return nil end
+	local part = scene.Part
+	if part == "Dig" then return if digLength > 0 then scene.From else 0 end
+	if part == "Station" then return digLength + scene.From end
+	if part == "Landing" then return digLength + STATION_T.LENGTH + Fall.LENGTH + scene.From end
+
+	return nil
+end
+
+-- Where scene `number` starts on the escape's clock; nil for one before it.
+function Scenes.EscapeAt(number: number): number?
+	local scene = first(number)
+	return if scene and scene.Part == "Escape" then scene.From else nil
+end
+
+-- Every sound playing now: what a skip started is what is not in it (Settle).
+function Scenes.Sounding(): { [Sound]: boolean }
+	local playing = {}
+	for _, root in { SoundService, Workspace } :: { Instance } do
+		for _, item in root:GetDescendants() do
+			if item:IsA("Sound") and item.IsPlaying then playing[item] = true end
+		end
+	end
+
+	return playing
+end
+
+-- After a skip (a scene's clock run on to where `tutorial scene` starts it, in one frame): every one-shot it started is
+-- stopped, as is every burst it threw, so the scene opens on what stands there and on the beds (Looped) it would hear.
+function Scenes.Settle(before: { [Sound]: boolean })
+	for _, root in { SoundService, Workspace } :: { Instance } do
+		for _, item in root:GetDescendants() do
+			if item:IsA("Sound") then
+				if item.IsPlaying and not item.Looped and not before[item] then item:Stop() end
+			elseif item:IsA("ParticleEmitter") or item:IsA("Trail") then
+				(item :: any):Clear()
+			end
+		end
+	end
 end
 
 -- The Cannon's scene: the charge until the press, then the Cannon fired (its clock from the press).

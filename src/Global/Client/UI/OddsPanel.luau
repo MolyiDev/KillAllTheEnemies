@@ -5,10 +5,12 @@
 -- odds before a purchase, adding up to 100%: the percents are tenths that always do, what rounding down leaves going to
 -- the largest remainders. One look wherever odds are shown.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(script.Parent.Components)
 local Heading = require(script.Parent.Heading)
 local Theme = require(script.Parent.Theme)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 
 local create = vide.create
 local derive = vide.derive
@@ -164,11 +166,13 @@ function OddsPanel.Build(
 					return if isGone() then Look.GONE_TEXT else Look.PERCENT_TEXT
 				end,
 				TextXAlignment = Enum.TextXAlignment.Right,
+				-- A percentage, or the words for an outcome no longer possible.
+				AutoLocalize = false,
 				TextColor3 = function()
 					return if isGone() then Palette.Lavender else Palette.White
 				end,
 				Text = function()
-					if isGone() then return outcome.Gone end
+					if isGone() then return Translate.T(outcome.Gone) end
 					return string.format("%.1f%%", (tenths()[index] or 0) / 10)
 				end,
 				ZIndex = 5,

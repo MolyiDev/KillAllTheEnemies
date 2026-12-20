@@ -10,7 +10,7 @@ local data: TData.TRelic = {
 	Enabled = true,
 	Rarity = ERarities.Common,
 	Icon = EIcons.RelicFrogHeart,
-	Description = "+%d max health",
+	Description = "+{n} max health",
 	PercentScale = 1,
 	Stats = {
 		{ Stat = "MaxHealth", Value = 20, PerCopy = 20 },

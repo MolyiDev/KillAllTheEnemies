@@ -10,6 +10,7 @@ local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local EventPanel = require(script.Parent.EventPanel)
 local Types = require(script.Parent.Types)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
@@ -397,7 +398,7 @@ function MeteorPanel.Build(
 				}),
 			})
 		),
-		EventPanel.Label("INCOMING"),
+		EventPanel.Label(Translate.Mark("INCOMING")),
 	})
 
 	local goldColumn = EventPanel.Column(2, {
@@ -432,7 +433,7 @@ function MeteorPanel.Build(
 				return goldSize(shower.Gold())
 			end)
 		),
-		EventPanel.Label("GOLD MINED"),
+		EventPanel.Label(Translate.Mark("GOLD MINED")),
 	})
 
 	return EventPanel.Build({
@@ -440,10 +441,10 @@ function MeteorPanel.Build(
 		BarBottom = barBottom,
 		ClearOfSquare = clearOfSquare,
 		Picture = EIcons.MeteorShower,
-		Title = "METEOR SHOWER",
+		Title = Translate.Mark("METEOR SHOWER"),
 		Accent = accent,
 		Word = function()
-			return if isAllMined() then "ALL MINED!" else "SHOWER OVER"
+			return if isAllMined() then Translate.Mark("ALL MINED!") else Translate.Mark("SHOWER OVER")
 		end,
 		WordColor = function()
 			return if isAllMined() then Palette.White else Palette.Lavender

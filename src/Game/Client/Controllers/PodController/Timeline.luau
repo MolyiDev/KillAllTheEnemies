@@ -1,6 +1,8 @@
 -- The drop pods' scenes on their clocks (PodController): each beat's time in the arrival and the lift-off. A scene's
 -- clock is real seconds since it began; PodCore has how long each holds the match.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local StarterPlayer = game:GetService("StarterPlayer")
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local PodCore = require(ReplicatedStorage.Shared.Core.PodCore)
 local podClips = require(ReplicatedStorage.GlobalShared.Utils.podClips)
 
@@ -24,8 +26,8 @@ local ARRIVAL = {
 	SKIP_TO = 0,
 	-- ECHO's, with its face's mood. Rich text: a word in a `<font color>` is lit and bobs (DialogueController).
 	LINES = table.freeze({
-		{ 0.5, "Determined", "Pods away. Brace for the <font color='#FFC13B'>ground</font>!" },
-		{ 5.3, "Glad", "Doors open. <font color='#FFC13B'>Good hunting</font>, squad!" },
+		{ 0.5, "Determined", Translate.Mark("Pods away. Brace for the <font color='#FFC13B'>ground</font>!") },
+		{ 5.3, "Glad", Translate.Mark("Doors open. <font color='#FFC13B'>Good hunting</font>, squad!") },
 	}),
 }
 ARRIVAL.DRAW = ARRIVAL.LAST_LAND + ARRIVAL.OUT_AFTER + podClips.CLIPS.GetOut.Seconds + 0.1
@@ -49,8 +51,8 @@ Timeline.EXTRACTION = table.freeze({
 	SHOT_AWAY = 6.3,
 	FADE_OUT = 8,
 	LINES = table.freeze({
-		{ 0.3, "Tender", "Pods sealed. Bringing you <font color='#FFC13B'>home</font>!" },
-		{ 4.3, "Wink", "Clean lift. Next stop: <font color='#FFC13B'>orbit</font>." },
+		{ 0.3, "Tender", Translate.Mark("Pods sealed. Bringing you <font color='#FFC13B'>home</font>!") },
+		{ 4.3, "Wink", Translate.Mark("Clean lift. Next stop: <font color='#FFC13B'>orbit</font>.") },
 	}),
 })
 

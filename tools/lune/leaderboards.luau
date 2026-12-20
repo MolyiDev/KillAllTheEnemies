@@ -19,6 +19,9 @@ local FRAME = 1 / 20
 local DAY = 86400
 
 local failures = 0
+-- The look every donor owns (DonationsCore.SHADES).
+local SHADES = "Donor Shades"
+
 local function check(ok: any, what: string)
 	if ok then
 		print(`    ok: {what}`)
@@ -366,11 +369,22 @@ function World:Start(isLobby: boolean?)
 			ReleaseCosmetic = function(player, _, now)
 				if now == math.huge then server.Uncrowned[player.UserId] = true end
 			end,
+			-- Into the draft, as EquipmentService's: owned, and counted so a grant given twice shows.
+			GiveCosmetic = function(profile, name)
+				local save = profile.Equipment or { Owned = {}, Equipped = {} }
+				save.CosmeticsOwned = table.clone(save.CosmeticsOwned or {})
+				save.CosmeticsOwned[name] = true
+				save.Given = (save.Given or 0) + 1
+				profile.Equipment = save
+			end,
 		},
 		["ReplicatedStorage/GlobalShared/Core/DataCore"] = { Cosmetics = { All = cosmetics } },
 		["ReplicatedStorage/GlobalShared/Core/SwitchesCore"] = {
 			IsSystemOn = function()
 				return self.IsOn
+			end,
+			IsOn = function()
+				return true
 			end,
 		},
 		["ServerScriptService/GlobalServer/Utils/runCheats"] = {
@@ -918,6 +932,34 @@ do
 	board = lobby.Boards[allTime]
 	check(board.Values[1] == 110 and board.Values[2] == 50, "the reads keep them")
 	check(lobby.Statues.Donations == ANN, "Ann stands on the donor's plinth")
+	local function shadesOf(userId: number): number
+		local save = lobby.Profiles[userId].Equipment
+		return if save and save.CosmeticsOwned and save.CosmeticsOwned[SHADES] then save.Given else 0
+	end
+	check(shadesOf(ANN) == 1, `Ann got the Donor Shades once over two donations (given {shadesOf(ANN)} times)`)
+	check(shadesOf(BOB) == 1, "Bob's first donation gave them too")
+	check(#lobby.Errors == 0, `no errors ({errorsOf(lobby)})`)
+end
+
+print("A donor from before the Donor Shades gets them as they load; somebody who never gave does not")
+do
+	local world = World.new()
+	local lobby = world:Start(true)
+	world:Join(lobby, BOB)
+	local ann = { UserId = ANN, Name = "Ann", Parent = true }
+	lobby.Players[ANN] = ann
+	lobby.Profiles[ANN] = { Records = {}, Donations = { Robux = 1000, Week = 0, WeekRobux = 0, Day = 0, DayRobux = 0 } }
+	lobby.Task.spawn(lobby.Service.OnDataLoaded, ann)
+	world:Run(1)
+	local save = lobby.Profiles[ANN].Equipment
+	check(
+		save and save.CosmeticsOwned and save.CosmeticsOwned[SHADES] and save.Given == 1,
+		"Ann, who gave before, has them"
+	)
+	lobby.Task.spawn(lobby.Service.OnDataLoaded, ann)
+	world:Run(1)
+	check(lobby.Profiles[ANN].Equipment.Given == 1, "and is not given them again on her next load")
+	check(lobby.Profiles[BOB].Equipment == nil, "Bob, who never gave, has none")
 	check(#lobby.Errors == 0, `no errors ({errorsOf(lobby)})`)
 end
 

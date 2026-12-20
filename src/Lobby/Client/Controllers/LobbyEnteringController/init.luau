@@ -1,12 +1,11 @@
 -- The results of the last run, back in the lobby (UIMatt.md, Lobby Entering): the server sends the run the profile
 -- holds as it loads (Results.Show), whether the player came back from it or walked out of it and came in again, and
--- LOBBY drops it (Results.Dismiss). The camera goes to the elevator (Stage), where the squad stands with their tags
--- over their heads (Squad); Header and Stats are over it. This owns the state, loads the squad's avatars, cuts to black
+-- LOBBY drops it (Results.Dismiss). The camera goes to the station's recovery bay (Stage), where the squad's pods come
+-- home and they step out under their tags (Squad); Header and Stats are over it. This owns the state, loads the squad's avatars, cuts to black
 -- and back across each jump of the camera, and drives the stage and the clock.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
-local SoundService = game:GetService("SoundService")
 local StarterPlayer = game:GetService("StarterPlayer")
 local Workspace = game:GetService("Workspace")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
@@ -26,7 +25,6 @@ local Stage = require(script.Stage)
 local Stats = require(script.Stats)
 local Types = require(script.Types)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
-local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
 local classAvatar = require(script.Parent.Parent.Utils.classAvatar)
 local fitBody = require(ReplicatedStorage.GlobalShared.Utils.Functions.fitBody)
@@ -51,11 +49,8 @@ local Timing = table.freeze({
 	-- CLOSE (the camera goes back to the player there), then out of it.
 	CUT_OPEN = 0.5,
 	CUT_CLOSE = 0.35,
-	-- The cut starts lifting, and the first of the shaft's landings goes by.
+	-- The cut starts lifting.
 	LIFTS = 0.05,
-	FIRST_PASS = 0.3,
-	-- The elevator's hum comes up with the picture.
-	HUM_IN = 0.5,
 })
 local RENDER_STEP = "LobbyEnteringStage"
 
@@ -79,11 +74,8 @@ LobbyEnteringController.IsOpen = state.IsOpen
 local generation = 0
 local isStaged = false
 
--- The screen's sounds (each piece adds its own beats) and the elevator's hum under them, made the first time.
+-- The screen's sounds: each piece adds its own beats (the bay's own are its pods', Stage's).
 local score = uiSounds.NewScore()
-local hum: Sound? = nil
-local humVolume = 0
-local nextPass = 0
 
 local function elapsed(): number
 	return state.Now() - state.ToggledAt()
@@ -132,45 +124,16 @@ local function startSounds()
 	score.Add(Timing.LIFTS, function()
 		uiSounds.Play("OpenLastRun")
 	end)
-	nextPass = Timing.FIRST_PASS
 	Header.Score(state, score)
-	Squad.Score(state, score, Stage.DROP_SECONDS)
+	Squad.Score(state, score)
 	Stats.Score(state, score)
-
-	if not hum then
-		local clip = SoundsCore.FindNamed("UI.Shared", "Elevator")
-		if not clip then return end
-		local made = clip:Clone()
-		made.Parent = SoundService
-		hum, humVolume = made, clip.Volume
-	end
-	local sound = hum :: Sound
-	sound.Volume = 0
-	sound:Play()
 end
 
--- The hum follows the picture: up as the cut lifts, gone with the screen.
 local function stepSounds()
-	if state.IsOpen() then
-		score.Step(elapsed())
-		-- The shaft's landings go by for as long as the screen is up.
-		if elapsed() >= nextPass then
-			nextPass += Stage.PASS_SECONDS
-			uiSounds.Play("ShaftPass")
-		end
-	end
-	local sound = hum
-	if not sound or not sound.IsPlaying then return end
-	if state.IsOpen() then
-		sound.Volume = humVolume * Progress(elapsed(), Timing.LIFTS, Timing.HUM_IN)
-		return
-	end
-	local left = 1 - Progress(elapsed(), 0, Timing.CLOSE)
-	sound.Volume = humVolume * left
-	if left <= 0 then sound:Stop() end
+	if state.IsOpen() then score.Step(elapsed()) end
 end
 
--- Into the elevator.
+-- Into the bay.
 local function stage()
 	if isStaged then RunService:UnbindFromRenderStep(RENDER_STEP) end
 	isStaged = Stage.Begin()

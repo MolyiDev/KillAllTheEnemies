@@ -46,6 +46,7 @@ local PassivesCore = require(ReplicatedStorage.GlobalShared.Core.PassivesCore)
 local RelicsCore = require(ReplicatedStorage.GlobalShared.Core.RelicsCore)
 local RoundCore = require(ReplicatedStorage.Shared.Core.RoundCore)
 local StallCore = require(ReplicatedStorage.Shared.Core.StallCore)
+local TutorialCore = require(ReplicatedStorage.Shared.Core.TutorialCore)
 local OrdersCore = require(ReplicatedStorage.GlobalShared.Core.OrdersCore)
 local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
 local Components = require(ReplicatedStorage.GlobalShared.ECS.Components)
@@ -1188,8 +1189,8 @@ local function registerRestart()
 end
 
 -- `tutorial on` starts the run over as the tutorial's: everything of the run cleared, every body fresh and parked off the
--- map, and the intro (the station, the fall, the landing) in place of the pods' arrival. `tutorial off` starts it over
--- as an ordinary run.
+-- map, and the intro (the station, the fall, the landing) in place of the pods' arrival. `tutorial scene <n>` does the
+-- same from one of its numbered scenes (TutorialService.SetOn). `tutorial off` starts it over as an ordinary run.
 local function registerTutorial()
 	Conch.register("tutorial", {
 		permissions = { PERMISSION_DEV },
@@ -1201,12 +1202,27 @@ local function registerTutorial()
 					arguments = { args.literal("on") },
 				},
 				{
+					description = "The run over as the tutorial from one of its scenes (PlanTutorial.md, the scenes, numbered)",
+					arguments = { args.literal("scene"), CommandTypes.tutorialScene("scene", "Its number, 1 to 13") },
+				},
+				{
 					description = "The run over as an ordinary one, with the pods' arrival",
 					arguments = { args.literal("off") },
 				},
 			})
 		end,
-		callback = function(word: string)
+		callback = function(word: string, scene: number?)
+			if word == "scene" then
+				local number = math.floor(scene or 0)
+				if number < 1 or number > TutorialCore.SCENES.LAST then
+					commandContext.Log("error", `No scene {scene}: they are 1 to {TutorialCore.SCENES.LAST}.`)
+					return
+				end
+				TutorialService.SetOn(true, number)
+				MatchService.Restart()
+				commandContext.Log("normal", `Tutorial from scene {number}.`)
+				return
+			end
 			TutorialService.SetOn(word == "on")
 			MatchService.Restart()
 			commandContext.Log(

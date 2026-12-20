@@ -10,6 +10,7 @@ local vide = require(ReplicatedStorage.Packages.vide)
 local NetworkMeta = require(StarterPlayer.StarterPlayerScripts.GlobalClient.NetworkMeta)
 local AbuseBanner = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.AbuseBanner)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local bodyPull = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.bodyPull)
 local frameLabel = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.frameLabel)
@@ -284,7 +285,7 @@ ServerNetworkAbuse.Ended.On(stop)
 
 ServerNetworkAbuse.Announced.On(function(by: string, byId: number, text: string)
 	announce({
-		Title = `{string.upper(by)} SAYS`,
+		Title = Translate.F("{name} SAYS", { name = string.upper(by) }),
 		Text = text,
 		IsSpeech = true,
 		By = by,

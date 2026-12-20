@@ -20,6 +20,7 @@ local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion
 local Notice = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Notice)
 local Pad = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Pad)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local Twinkle = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Twinkle)
 local SwitchesCore = require(ReplicatedStorage.GlobalShared.Core.SwitchesCore)
 local Types = require(script.Parent.Types)
@@ -99,6 +100,8 @@ local Layout = table.freeze({
 	TOUCH_RAIL_TOP = 40,
 	-- A card's picture's longer side.
 	CARD_PICTURE = 80,
+	-- The cards' one-word names, bigger than a card's own (ItemCard's 21 read as small: the user, 2026-12-20).
+	CARD_TITLE = 28,
 	-- The action row: each slab's left from the screen's middle, their bottom from the screen's bottom.
 	-- Each slab is laid out at his size inside and drawn at its spec's Scale: PLAY up, WEAPONS and CHARACTER down, so
 	-- PLAY is the one the eye lands on. Their middles from the screen's middle and their bottoms on one line. 58 px
@@ -332,8 +335,6 @@ local XpBar = table.freeze({
 	TRACK_LIP = 0.86,
 	FILL_LIP = 0.4,
 	FILL_UNDER = 0.6,
-	-- White on colour (LV and the level on the badge) is edged in the dark this see-through, as a card's name on its plate.
-	INK_EDGE = 0.6,
 	-- The gloss slab's corner, which the badge's flash takes.
 	BADGE_CORNER = 6,
 	FED_PERIOD = 0.12,
@@ -517,21 +518,21 @@ Hud.RAIL_CLEAR = 0
 -- Theme's bounds. Fitted to the height under Roblox's top bar it drew everything 15% smaller on a phone, whose bar is
 -- 58 of its 394 points.
 -- Each system as the player knows it (Hud.ClosedWord).
-local CLOSED_NAMES = table.freeze({
-	[ESystems.BlackMarket] = "The Web of Fortune",
-	[ESystems.MutationLab] = "The Mutation Lab",
-	[ESystems.LevelRewards] = "This screen",
-	[ESystems.FreeRewards] = "This screen",
-	[ESystems.Codes] = "Codes",
-	[ESystems.Donations] = "Donating",
+-- Whole sentences, each translated as one (TopNotice draws its line through T).
+local CLOSED_LINES = table.freeze({
+	[ESystems.BlackMarket] = Translate.Mark("The Web of Fortune is closed for now."),
+	[ESystems.MutationLab] = Translate.Mark("The Mutation Lab is closed for now."),
+	[ESystems.LevelRewards] = Translate.Mark("This screen is closed for now."),
+	[ESystems.FreeRewards] = Translate.Mark("This screen is closed for now."),
+	[ESystems.Codes] = Translate.Mark("Codes are closed for now."),
+	[ESystems.Donations] = Translate.Mark("Donating is closed for now."),
 } :: { [string]: string })
 
 -- What the lobby says in place of opening a screen whose system is switched off live (SwitchesCore), nil while it is on.
 -- Here for LobbyController, whose main chunk has no local left to require either module.
 function Hud.ClosedWord(system: string): string?
 	if SwitchesCore.IsSystemOn(system) then return nil end
-	if system == ESystems.Codes then return "Codes are closed for now." end
-	return `{CLOSED_NAMES[system] or "This"} is closed for now.`
+	return CLOSED_LINES[system] or Translate.Mark("This is closed for now.")
 end
 
 function Hud.ScaleFor(viewportHeight: number): number
@@ -688,18 +689,6 @@ local function waiting(state: Types.TLobbyState, name: TNotice?, delay: number, 
 			Position = UDim2.fromOffset(at.X, at.Y),
 		}),
 	}
-end
-
-local function label(props: { [any]: any }): TextLabel
-	return create("TextLabel")({
-		BackgroundTransparency = 1,
-		TextXAlignment = Enum.TextXAlignment.Left,
-		TextYAlignment = Enum.TextYAlignment.Top,
-		FontFace = Font.Display,
-		TextColor3 = Palette.White,
-		ZIndex = 4,
-		props,
-	})
 end
 
 -- ============================== Bursts ==============================
@@ -985,21 +974,26 @@ local function levelPlate(state: Types.TLobbyState, actions: Types.TLobbyActions
 				Size = UDim2.fromScale(1, 1),
 				Hand.WashLayer(hand, 3, 3),
 				Components.Sheen(Hand.Sheen(punch, called), 3),
-				Components.Picture(EIcons.Rank, {
+				Lettered.Picture({
 					Name = "Rank",
+					Picture = EIcons.Rank,
+					Longest = Layout.RANK_PICTURE,
+					LetterSize = Layout.XP_TEXT,
+					Weight = Lettered.GLYPH_WEIGHT,
+					Color = Palette.Gold,
 					AnchorPoint = Vector2.new(0.5, 0.5),
 					Position = UDim2.fromOffset(Layout.RANK.X, Layout.RANK.Y),
-					Size = Components.PictureBox(Layout.RANK_PICTURE),
 					ZIndex = 4,
 				}),
-				label({
+				Lettered.Words({
 					Name = "Caption",
-					Position = UDim2.fromOffset(Layout.XP.X, Layout.XP.Y),
-					Size = UDim2.fromOffset(60, Layout.XP_TEXT),
-					FontFace = Font.DisplayBold,
-					TextSize = Layout.XP_TEXT,
-					TextColor3 = Palette.Gold,
+					AnchorPoint = Vector2.new(0, 0.5),
+					Position = UDim2.fromOffset(Layout.XP.X, Layout.XP.Y + Layout.XP_TEXT / 2),
+					Size = Layout.XP_TEXT,
+					Color = Palette.Gold,
+					TextXAlignment = Enum.TextXAlignment.Left,
 					Text = "XP",
+					ZIndex = 4,
 				}),
 				-- Lettered in the XP's gold, the level's share then its whole, faint (no rich text in two labels).
 				create("Frame")({
@@ -1169,17 +1163,14 @@ local function levelPlate(state: Types.TLobbyState, actions: Types.TLobbyActions
 				}),
 				Components.Sheen(Hand.Sheen(punch, called), 3),
 				flashLayer("Flash", flash, XpBar.BADGE_FLASH, Components.Corner(XpBar.BADGE_CORNER, "Right"), 3),
-				label({
+				Lettered.Words({
 					Name = "LV",
-					AnchorPoint = Vector2.new(0.5, 0),
-					Position = UDim2.fromOffset(badgeMiddle, Layout.BADGE_LV),
-					Size = UDim2.fromOffset(badgeSide, Layout.BADGE_LV_TEXT),
-					TextXAlignment = Enum.TextXAlignment.Center,
-					FontFace = Font.DisplayBold,
-					TextSize = Layout.BADGE_LV_TEXT,
+					AnchorPoint = Vector2.new(0.5, 0.5),
+					Position = UDim2.fromOffset(badgeMiddle, Layout.BADGE_LV + Layout.BADGE_LV_TEXT / 2),
+					Size = Layout.BADGE_LV_TEXT,
+					Color = Palette.Pink,
 					Text = "LV",
 					ZIndex = 5,
-					create("UIStroke")({ Color = Color3.new(), Thickness = 1.5, Transparency = XpBar.INK_EDGE }),
 				}),
 				-- A new level punched in from big and faint, lettered in gold; three figures drawn smaller to fit.
 				Lettered.Words({
@@ -1550,7 +1541,7 @@ local function railCard(
 		Accent = spec.Accent,
 		Glow = spec.Glow,
 		Title = spec.Name,
-		IsLettered = true,
+		TitleSize = if isWide then nil else Layout.CARD_TITLE,
 		GlowLift = function()
 			return if waits.IsCalling() then Gesture.CALL_GLOW else 0
 		end,

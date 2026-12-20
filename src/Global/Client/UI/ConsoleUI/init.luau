@@ -322,6 +322,8 @@ local function app()
 
 	return create("ScreenGui")({
 		Name = "Command Executor",
+		-- Staff only: never translated, so none of its words go to the cloud table (off here is off under it).
+		AutoLocalize = false,
 		Enabled = opened,
 		DisplayOrder = 100_000,
 		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,

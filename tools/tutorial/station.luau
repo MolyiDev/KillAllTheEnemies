@@ -894,12 +894,13 @@ end
 ----------------------------------------------------------------------------------------------------------------------
 local screen = group("Screen")
 local screenAt = CFrame.new(0, 10, -15.7) * CFrame.Angles(-0.08, 0, 0)
-piece(screen, "Case", V(34.4, 14.6, 0.5), screenAt * CFrame.new(0, 0, -0.6), "Black")
+-- Narrower than the wall between the wings, so the side screens stand clear of it from anywhere up the room.
+piece(screen, "Case", V(30.4, 14.6, 0.5), screenAt * CFrame.new(0, 0, -0.6), "Black")
 surround(
 	panels,
 	"Bezel",
 	screenAt * CFrame.Angles(0, math.pi, 0) * CFrame.new(0, 0, 0.35),
-	33,
+	29,
 	13.4,
 	{ 1, 1, 0.8, 0.8 },
 	1.15,
@@ -909,11 +910,11 @@ surround(
 )
 piece(screen, "Arm", V(22, 8, 1.6), CFrame.new(0, 9.6, -17.3), "Dark")
 -- Its Front faces the room.
-piece(screen, "Face", V(31, 11.6, 0.3), screenAt * CFrame.Angles(0, math.pi, 0), "Black")
-ring(screen, "Frame", screenAt * CFrame.Angles(0, math.pi, 0), 32.4, 12.8, 0.35, 0.34, "Cyan")
+piece(screen, "Face", V(27, 11.6, 0.3), screenAt * CFrame.Angles(0, math.pi, 0), "Black")
+ring(screen, "Frame", screenAt * CFrame.Angles(0, math.pi, 0), 28.4, 12.8, 0.35, 0.34, "Cyan")
 -- A lip under it, studded, that the light catches.
 box(screen, "Lip", V(-19, 1.4, SCREEN), V(19, 2.4, SCREEN + 1.8), "Pillar", { Studs = "Top Back", Tile = 1 })
-neon(screen, "Frame", V(-17, 1.2, SCREEN + 1.5), V(17, 1.4, SCREEN + 1.7), "Cyan")
+neon(screen, "Frame", V(-15, 1.2, SCREEN + 1.5), V(15, 1.4, SCREEN + 1.7), "Cyan")
 
 local sides = group("Sides")
 for side, name in { [-1] = "SquadsFace", [1] = "DigFace" } do

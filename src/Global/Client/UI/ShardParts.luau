@@ -4,11 +4,13 @@
 -- that colour with how much of it is in. A type short of its price keeps its gap open, so what is missing is seen
 -- before it is read.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(script.Parent.Components)
 local Hand = require(script.Parent.Hand)
 local Motion = require(script.Parent.Motion)
 local Theme = require(script.Parent.Theme)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local PotionsCore = require(ReplicatedStorage.GlobalShared.Core.PotionsCore)
 local ShardsCore = require(ReplicatedStorage.GlobalShared.Core.ShardsCore)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
@@ -201,12 +203,16 @@ local function cell(spec: TSpec, index: number): Frame
 				Size = UDim2.new(1, -Look.SINGLE_X, 0, Look.SINGLE_AMOUNT + 2),
 				TextSize = Look.SINGLE_AMOUNT,
 				RichText = true,
+				AutoLocalize = false,
 				TextColor3 = function()
 					return color():Lerp(Palette.White, 0.25 + 0.75 * refused())
 				end,
 				TextTransparency = textShown,
 				Text = function()
-					return `{amount()} <font size="{Look.SINGLE_WORD}">{word()}</font>`
+					return Translate.F(
+						"{amount} <font size='{size}'>{shards}</font>",
+						{ amount = amount(), size = Look.SINGLE_WORD, shards = Translate.T(word()) }
+					)
 				end,
 			}),
 			label({
@@ -222,7 +228,7 @@ local function cell(spec: TSpec, index: number): Frame
 				end,
 				TextTransparency = textShown,
 				Text = function()
-					return `YOU HAVE {counted()}`
+					return Translate.F("YOU HAVE {held}", { held = counted() })
 				end,
 				swell(),
 			}),

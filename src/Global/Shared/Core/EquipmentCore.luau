@@ -440,7 +440,7 @@ function EquipmentCore.PaintOf(save: TSave, look: TLook): { ColorsCore.TPaint }
 end
 
 -- Whether `paints` on `look` are paint `save` keeps already: as it is worn, or in one of its outfits (TOutfit.Colors).
--- Kept paint goes back on without the COLORS pass (from a trial that is over: drawn in the looks' own colours until it is
+-- Kept paint goes back on without the STYLE pass (from a trial that is over: drawn in the looks' own colours until it is
 -- bought), so an outfit made during the trial can still be worn (CanWear).
 function EquipmentCore.IsKeptPaint(save: TSave, look: TLook, paints: { ColorsCore.TPaint }): boolean
 	if ColorsCore.SamePaints(paints, EquipmentCore.PaintOf(save, look)) then return true end
@@ -473,6 +473,30 @@ function EquipmentCore.AdjustOf(save: TSave, look: TLook): { number }
 	end
 
 	return values
+end
+
+-- Whether ADJUST's `values` are the ones `kept` holds (a saved list, or nil for a look never moved), a value it lacks
+-- being at rest.
+function EquipmentCore.SameAdjust(values: { number }, kept: { number }?): boolean
+	for index in EquipmentCore.ADJUSTS do
+		local value = if kept and type(kept[index]) == "number" then kept[index] else EquipmentCore.ADJUST_REST
+		if values[index] ~= value then return false end
+	end
+
+	return true
+end
+
+-- Whether ADJUST's `values` on `look` are kept by `save` already: as it is worn, or in one of its outfits (TOutfit.Adjust).
+-- As IsKeptPaint: kept values go back on without the STYLE pass (drawn at rest until it is bought), so an outfit made
+-- during a trial can still be worn (CanWear).
+function EquipmentCore.IsKeptAdjust(save: TSave, look: TLook, values: { number }): boolean
+	if EquipmentCore.SameAdjust(values, if save.Adjust then save.Adjust[look.Name] else nil) then return true end
+	for _, outfit in save.Outfits or {} do
+		local kept = if outfit.Adjust then outfit.Adjust[look.Name] else nil
+		if kept and EquipmentCore.SameAdjust(values, kept) then return true end
+	end
+
+	return false
 end
 
 -- Whether ADJUST's `values` leave a look where its model puts it.
@@ -614,8 +638,9 @@ function EquipmentCore.DressOf(save: TSave): TDress
 end
 
 -- Whether `save` may wear `dress`: every look owned and in a slot of its place, none in two slots, every paint and
--- ADJUST value valid, and any paint other than a look's own colours only with the COLORS pass or its trial (`hasPass`),
--- or as `save` keeps it already: paint from a trial that is over stays as it was, and only new paint needs the pass.
+-- ADJUST value valid, and any paint other than a look's own colours or ADJUST off its rest only with the STYLE pass or its
+-- trial (`hasPass`), or as `save` keeps it already: what a trial that is over left stays as it was, and only new paint
+-- or a new move needs the pass.
 function EquipmentCore.CanWear(save: TSave, dress: TDress, hasPass: boolean): boolean
 	local seen: { [number]: true } = {}
 	for slot, lookId in dress.Slots do
@@ -641,6 +666,13 @@ function EquipmentCore.CanWear(save: TSave, dress: TDress, hasPass: boolean): bo
 		if not look or not EquipmentCore.CanAdjust(look) or #values ~= #EquipmentCore.ADJUSTS then return false end
 		for _, value in values do
 			if value ~= math.floor(value) or value < 0 or value > 100 then return false end
+		end
+		if
+			not hasPass
+			and not EquipmentCore.IsAtRest(values)
+			and not EquipmentCore.IsKeptAdjust(save, look, values)
+		then
+			return false
 		end
 	end
 
@@ -933,17 +965,29 @@ local CROWN_FOR = table.freeze({
 function EquipmentCore.CosmeticFrom(cosmetic: TData.TCosmetic, bundle: string?): string
 	local board = cosmetic.Leaderboard
 	if board then return `Worn by {CROWN_FOR[board]}, and for a day after losing the spot.` end
+	if cosmetic.IsDonor then return "Every player who donates to the game gets them, from 10 Robux." end
 	if bundle then return `Comes with the {bundle}.` end
 	return "Not obtainable yet."
 end
 
--- Where a piece comes from, as the screen's ? says it.
-function EquipmentCore.WhereFrom(item: TEquipment): string
-	if item.EarlyUnlock then return "Every player starts with one." end
+-- Where a piece comes from, as the screen's ? says it. `translate` (the client's Translate.T) puts it in the player's
+-- language; nil, English.
+function EquipmentCore.WhereFrom(item: TEquipment, translate: ((string) -> string)?): string
+	local function T(text: string): string
+		return if translate then translate(text) else text
+	end
+	local function F(template: string, values: { [string]: string | number }): string
+		return (string.gsub(T(template), "{(%w+)}", values :: any))
+	end
+
+	if item.EarlyUnlock then return T("Every player starts with one.") end
 	local drop = item.Drop
 	local source = EquipmentCore.SourceOf(item)
-	if not drop or not source then return "Not obtainable yet." end
-	return `Drops from the {source} ({math.round(drop.Chance * 100)}% chance).`
+	if not drop or not source then return T("Not obtainable yet.") end
+	return F(
+		"Drops from the {source} ({chance}% chance).",
+		{ source = T(source), chance = math.round(drop.Chance * 100) }
+	)
 end
 
 return table.freeze(EquipmentCore)

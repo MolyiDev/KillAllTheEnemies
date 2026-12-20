@@ -4,7 +4,7 @@
 
 **Kill All The Monsters** is a co-op Roblox wave-survival shooter. The loop follows Roblox's *Survive a Million
 Monkeys* (counted waves, run cash spent on upgrades, a class picked in the lobby) with **many more enemy types**; the
-number alive stays capped at about 255 (below). Players queue on a pad in the **Lobby** place and are teleported
+number alive capped at 740, as Survive a Million Monkeys holds (below). Players queue on a pad in the **Lobby** place and are teleported
 together into the **Game** place to survive escalating waves. Luau on `jecs` (ECS), `Ignis` (loader and lifecycles),
 `Signal`, `Butler`, `Blink` (network codegen), `vide` for UI; packages via Wally.
 
@@ -421,10 +421,13 @@ clamped.
 
 This is the part that makes the game: keep its rules when the enemies change. Architecture.md has the numbers.
 
-- **The cap is 255 alive, and it stays** (`EnemiesCore.MAX_ALIVE`): every living body carries its own hit-flash
-  Highlight, and the engine draws at most 255 Highlights. **Nothing else may use a Highlight.** The game grows by enemy
-  TYPES (behaviours, attacks, elites, bosses) and by health / damage / mix per wave, never by more bodies. Reserves are
-  unparented clones (their Highlights take no slot).
+- **The cap is 740 alive** (`EnemiesCore.MAX_ALIVE`, the user's, 2026-12-20) **and the engine draws at most 255
+  Highlights**, every parented one counted (a corpse's, a parked rig's, a disabled one): so only the bodies nearest the
+  camera wear a rig with its hit-flash Highlight bound in, the rest a plain rig of their type, and a body crossing the
+  line takes the other kind of rig by its Root alone (`EnemiesController`'s `Swap`, never a Highlight re-aimed or
+  added: performance/crowd-740-2026-12-18). A far body shows no flash, glow or outline until it comes near.
+  **Nothing else may use a Highlight.** Reserves are unparented clones (their Highlights take no slot). **The skip
+  waits for a wave to finish spawning**, and a boss's wave goes on pouring in through its fight (`RoundService`).
 - **An enemy's model has no emissive map** (the user's, 2026-12-13: a write to `EmissiveStrength` or `EmissiveTint`
   on a skinned mesh in a crowd rebuilds its whole cluster, performance/17, so a glow there can never move, and a
   map nothing may write is an image a variant for nothing). What is "alight" on an enemy (eyes, a stone, a crystal)
@@ -625,6 +628,11 @@ never from Wally.
   (`tools/uimatt/phone_measure.py`, `phone_frame.py`; UI.md, "Phones, round 2"). On a desk screen
   (`GuiService.ViewportDisplaySize` Medium, no touch) a HUD draws it at `Theme.DESK_SCALE` (0.8) through
   `Theme.HudScale`; what stays big takes `Theme.FitScale`.
+- **Words are translated** (UI.md, "Words in every language"): fixed words on a label are Roblox's (AutoLocalize on);
+  a sentence built with a count or a name is one `Translate.F("WAVE {wave}", ...)` template and words the code measures
+  or cuts into letters go through `Translate.T` first (`UI/Translate`), each on a label with AutoLocalize off, as are
+  numbers alone (damage numbers), names, codes and staff tools. Every word holds one 40% longer:
+  `python3 tools/uimatt/textfit.py <Story>` after a UI change, `UI/TextFit` for a fixed box.
 - **A screen's sound is asked for by what happens** (`GlobalClient/Utils/uiSounds`: stamped, a number up, a reward by
   rarity, a card dealt), the same on every screen, never another screen's cue by its path; flying Gems and XP are heard
   from `UI/GemPayout` itself, and a press with a button has its click already (Sounds.md 8).

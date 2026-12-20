@@ -10,7 +10,7 @@ local data: TData.TRelic = {
 	Enabled = true,
 	Rarity = ERarities.Rare,
 	Icon = EIcons.RelicSilverRounds,
-	Description = "+%d%% damage to monsters at full health. Ammo: one held at a time",
+	Description = "+{n}% damage to monsters at full health. Ammo: one held at a time",
 	PercentScale = 100,
 	Stats = {
 		{ Stat = "FreshDamage", Value = 0.6, PerCopy = 0.3 },

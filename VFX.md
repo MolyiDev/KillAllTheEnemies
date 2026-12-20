@@ -4025,10 +4025,8 @@ to the floor, which a low Brightness leaves visible. Films: `Assets/effects/ligh
 - **Range at least 12**, and one under 24 grown by up to 1.5x, so the fade is wide. Where a light was kept small "or it
   dyed the crowd", Brightness was the dye: the wider ranges hold the dye down because they are four to eight times
   dimmer.
-- **The lobby's results-elevator beacons** (the `Warning` parts' six PointLights at 6 over 28 and three SurfaceLights at
-  5 over 30, pulsed by `LobbyEnteringController/Stage` from the place's own value): 0.7, saved in the Lobby place. At 6
-  they washed the shaft's walls flat red; at 0.35 they tinted nothing in the dark shaft (`preview/beacons`: before,
-  after at 0.35, after_0.7).
+- **The lobby's results-elevator beacons** (0.7; at 6 they washed the shaft's walls flat red, at 0.35 they tinted
+  nothing in the dark shaft): the elevator was removed on 2026-12-20 for the recovery bay (Maps.md section 20).
 - **Every new kit's lights are checked against this section before it is called done**, above all a light driven by a
   glow value (its peak with every pulse, flash and climb added in, never its resting value). The Crystal Siege, built
   after this section, ran its gem's light at `0.6 + 1.6 x glow` over 25 to 50 studs: 1 falling, 2.7 full, 6.2 on a
@@ -4064,8 +4062,7 @@ to the floor, which a low Brightness leaves visible. Films: `Assets/effects/ligh
   (0.14 a glow, 0.56 on a roar -> 0.0875); the Orbital beam (0.56, 0.8 landing -> 0.245, 0.35); the Crusher's thrust
   0.22 -> 0.218. Capped at 0.8: the T-Rex's flashes (a stomp, shield up and break at x1.5 reached 1.2) and the
   harpoon's slam (0.43 + 15% a body, Pierce uncapped). Gun lights at least 12 studs (the UZI's were 8.3).
-- Lights left alone, as the user asked: Pirate Cove's torches (1 over 8 to 25), the lobby's signs, planters and the
-  elevator car's lamps, and the SHOP theatre's light (`showRoom` reads its brightness from the place's model).
+- Lights left alone, as the user asked: Pirate Cove's torches (1 over 8 to 25), the lobby's signs and planters, and the SHOP theatre's light (`showRoom` reads its brightness from the place's model).
 
 
 ## 87. Kill All The Monsters: the meteor shower, meteors on fire and smoke, a crater of their rock and crystals that burst (built 2026-12-10)
@@ -4897,6 +4894,10 @@ never one a script moves**), `upgradepod/preview/before_land` and `land`, `meteo
   it (hunt, boulder run, potato, crusher, mummy, chest, gem drill, treasure, reach, totem, meteor, upgrade pod). Of the
   generated kits only the Lich's two smokes lacked it (`ray_hit`, `ray_mark`); `lich_effects.luau` is regenerated and
   still to be run into both places.
+- **Smoke draws behind what shares its place** (2026-12-20, the tutorial's meteor: its trail and fire went on and off
+  frame to frame under its smoke): two emitters at one point with the same `ZOffset` are sorted in no fixed order, so
+  `houseFire.Sheet` sets every puff to `houseFire.SMOKE_BEHIND` (-0.6), and a kit that wants one in front sets its own
+  after it. Big puffs need more (the meteor's trailing smoke is -2, its giant in the tutorial that times its size).
 - **Left as they were**: tumbling pieces that are objects, not light (the chest's fountain and confetti, the hunt's
   clods, the Crusher's dizzy stars), and the bay's blue light shaft.
 

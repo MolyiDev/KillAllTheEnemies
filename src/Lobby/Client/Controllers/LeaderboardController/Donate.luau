@@ -2,25 +2,34 @@
 -- The donate screen, opened from TOP DONATORS (its DONATE, or the prompt at the #1 donor's plinth): a window of the
 -- lobby panels' look holding the tiers (DonationsCore.TIERS) as a staircase, one pillar a tier, each taller than the
 -- last from 10 Robux on the left to a million on the right, so giving more reads as climbing toward #1: each pillar its
--- tier's bill standing on top, bigger a step up, its name and its price on his green slab at its foot, the rarity
--- ladder's colours from grey to red. Under them, what this player has given and where it puts them.
+-- tier's bill standing on top, bigger a step up, the title it gives drawn in that title's own look, its price on his
+-- green slab at its foot, a check on every tier already reached, the rarity ladder's colours from grey to red. Under
+-- them what a donor gets, so every pillar says what it is for: the player's own head tag wearing the title and the bill
+-- of the tier under the hand (or the next one up), the Donor Shades every donor wears, and the Money Aura of the #1.
+-- Under those, what this player has given and where it puts them.
 --
 -- The window drops in and the pillars rise out of its floor one after another, left to right, each bill landing big
 -- and settling as its pillar catches the light; under the hand a pillar rises and its bill swells and tilts. Pressed,
 -- the pillar goes in and holds while Roblox's purchase dialog is up; thanked (the donation granted), it flashes and its
--- bill jumps. Closed by EXIT or a click on the dim.
+-- bill jumps. Closed by EXIT or a click on the dim. A pillar under the hand puts its title and bill on the tag, which
+-- stamps the title down and punches the bill in as the real tag does; the shades drop onto their card as it opens.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
+local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local ExitButton = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ExitButton)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Heading = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Heading)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local TitleText = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TitleText)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local DonationsCore = require(ReplicatedStorage.GlobalShared.Core.DonationsCore)
 local LeaderboardsCore = require(ReplicatedStorage.GlobalShared.Core.LeaderboardsCore)
+local TitlesCore = require(ReplicatedStorage.GlobalShared.Core.TitlesCore)
+local Tag = require(script.Parent.Parent.HeadTagController.Tag)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 
 local create = vide.create
@@ -47,6 +56,11 @@ export type TState = {
 	-- What this player has given in all and where it puts them on TOP DONATORS of all time (0 past the rows read).
 	Total: Source<number>,
 	Rank: Source<number>,
+	-- This player, for their own head tag drawn as each tier would dress it: their name, what their tag shows
+	-- (HeadTagController.Public; nil until the server has said) and whether they wear VIP.
+	Name: string,
+	Public: () -> Tag.TPublic?,
+	IsVip: () -> boolean,
 }
 
 export type TActions = {
@@ -57,7 +71,9 @@ export type TActions = {
 -- Px at 1080, from the panel's top left unless said otherwise.
 local Layout = table.freeze({
 	WIDTH = 1240,
-	HEIGHT = 594,
+	HEIGHT = 770,
+	-- Its top: under Roblox's top bar on the user's phone (159 px tall at 1080), with room for its brackets.
+	TOP = 172,
 	-- The header, as every window's (Heading's Window title), and the rule under it.
 	TITLE_ROW = Vector2.new(32, 48),
 	RULE = Vector2.new(31, 96),
@@ -73,25 +89,50 @@ local Layout = table.freeze({
 	-- HOVER_PX from its foot (a share of the tallest's height carried its brackets onto the rule).
 	SPACE = 22,
 	HOVER_PX = 8,
-	FLOOR_Y = 472,
-	PILLAR_H = 226,
-	STEP = 24,
+	FLOOR_Y = 428,
+	PILLAR_H = 200,
+	STEP = 20,
 	-- The floor's line this far under the pillars' feet: their brackets and SPACE.
 	FLOOR_GAP = 30,
 	-- A pillar's bill: its longest side, BILL_STEP more a step up, centred between BILL_TOP under the pillar's top
 	-- and NAME_ROOM over its plate (its name's room), so a tall pillar has no empty band over its name.
-	BILL = 92,
+	BILL = 84,
 	BILL_STEP = 12,
 	BILL_TOP = 22,
 	NAME_ROOM = 42,
-	-- The foot: the name plate's height, the price slab in it, the name just over it.
+	-- The foot: the name plate's height, the price slab in it, the tracking of a card's name over it.
 	BAND = 56,
 	PRICE = Vector2.new(156, 44),
 	PRICE_TEXT = 22,
-	NAME_TEXT = 22,
 	NAME_TRACKING = 2,
-	-- What you have given, under the floor.
-	STAND_Y = 546,
+	-- What a donor gets, under the floor: a band REWARDS_H tall from REWARDS_Y, between the panel's sides less SIDE: the
+	-- tag's plate TAG_W wide, then the two cards, REWARDS_GAP apart.
+	REWARDS_Y = 480,
+	REWARDS_H = 216,
+	SIDE = 32,
+	TAG_W = 600,
+	REWARDS_GAP = 20,
+	-- The words over the tag (its plate's top row), and the tag in it at TAG_SCALE of its own size (Tag.BOX).
+	CAPTION_TEXT = 20,
+	CAPTION_Y = 26,
+	TAG_SCALE = 0.62,
+	TAG_Y = 128,
+	-- A reward card: its picture over its name (each its own longest side: the shades are wide and thin), its name over
+	-- the band holding its tag.
+	SHADES_PICTURE = 210,
+	AURA_PICTURE = 136,
+	REWARD_BAND = 52,
+	REWARD_NAME_TEXT = 22,
+	REWARD_TAG = 34,
+	REWARD_TAG_TEXT = 20,
+	-- A pillar's title: drawn at TITLE_TEXT, shrunk to TITLE_WIDTH where it is wider.
+	TITLE_TEXT = 26,
+	TITLE_WIDTH = 150,
+	-- The check on a tier already reached, in its card's top right.
+	CHECK = 34,
+	CHECK_IN = 14,
+	-- What you have given, under the rewards.
+	STAND_Y = 732,
 	STAND_TEXT = 28,
 	-- The room round a piece inside the group that fades it, for glows and brackets (a CanvasGroup clips).
 	MARGIN = 40,
@@ -122,12 +163,33 @@ local Timing = table.freeze({
 	STAGGER = 0.06,
 	-- The line under the pillars comes in this long after the last pillar starts.
 	LINES_LEAD = 0.08,
+	-- The rewards rise in after the pillars, a step of STAGGER apart, from the floor's line's.
+	REWARDS_LEAD = 0.04,
+	-- The shades drop onto their card from SHADES_DROP px over it, decelerating over SHADES_DROP_SECONDS (as the meme's
+	-- come down), and settle SHADES_SETTLE px past their rest; a light crosses the card every SHEEN_EVERY seconds.
+	-- (inside the card and the room round it: the group that fades it clips anything further out)
+	SHADES_DROP = 70,
+	SHADES_DROP_SECONDS = 0.9,
+	SHADES_SETTLE = 6,
+	SHADES_SETTLE_SECONDS = 0.3,
+	SHEEN_EVERY = 4.5,
+	SHEEN_SECONDS = 0.9,
+	-- The aura floats FLOAT px over FLOAT_SECONDS.
+	FLOAT = 5,
+	FLOAT_SECONDS = 2.8,
 })
 
 local Donate = {}
 
 -- How far a Take button grows at a press's peak, as a share of its size (Hand's KINDS: its Lift and Pop past 1).
 local PRESS_PEAK = 0.085
+-- The donor title each tier gives (TitlesCore's, goal Donated at the tier's Robux), by the tier's index.
+local TIER_TITLES = {} :: { TitlesCore.TTitle }
+for index, tier in DonationsCore.TIERS do
+	for _, entry in TitlesCore.TITLES do
+		if entry.Goal.Kind == "Donated" and entry.Goal.Target == tier.Robux then TIER_TITLES[index] = entry end
+	end
+end
 
 Donate.LEAVE_SECONDS = ScreenMotion.LEAVE_SECONDS
 Donate.SETTLED = Timing.SETTLED
@@ -175,6 +237,28 @@ local function price(robux: number): Frame
 	})
 end
 
+-- Tier `index`'s title as its look draws it, on the screen's clock, shrunk to TITLE_WIDTH where it is wider.
+local function titleOf(state: TState, index: number, props: { [any]: any }): Frame
+	local entry = TIER_TITLES[index]
+	if not entry then return create("Frame")({ BackgroundTransparency = 1, props }) end
+	local width = TitleText.Width(entry, Layout.TITLE_TEXT)
+
+	return create("Frame")({
+		Size = UDim2.fromOffset(Layout.TITLE_WIDTH, Layout.TITLE_TEXT * 2),
+		BackgroundTransparency = 1,
+		props,
+		create("UIScale")({
+			Scale = function()
+				return math.min(1, Layout.TITLE_WIDTH / math.max(width(), 1))
+			end,
+		}),
+		TitleText.Build(
+			{ Title = entry, TextSize = Layout.TITLE_TEXT, Clock = state.Now, IsAnimated = state.IsOpen },
+			{ AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), ZIndex = 7 }
+		),
+	})
+end
+
 -- One tier's pillar, `size` big, its foot's middle at `foot` (px on the panel), rising in at `at` (seconds into the
 -- open), its bill `bill` px.
 local function pillar(
@@ -187,8 +271,11 @@ local function pillar(
 	bill: number,
 	at: number,
 	elapsed: () -> number
-): CanvasGroup
+): (CanvasGroup, Hand.TReaction)
 	local accent = Theme.Rarities[tier.Rarity].Accent
+	local isReached = derive(function(): boolean
+		return state.Total() >= tier.Robux
+	end)
 	local isLive = derive(function(): boolean
 		return tier.ProductId ~= 0 and state.Asking() == 0
 	end)
@@ -284,11 +371,21 @@ local function pillar(
 					create("UIScale")({ Scale = billScale }),
 				}),
 			}),
-			Components.Tracked(tier.Name, Layout.NAME_TEXT, Layout.NAME_TRACKING, Font.Display, {
-				Name = "TierName",
+			titleOf(state, index, {
+				Name = "TierTitle",
 				AnchorPoint = Vector2.new(0.5, 0.5),
 				Position = UDim2.new(0.5, 0, 1, -Layout.BAND - 22),
 				ZIndex = 7,
+			}),
+			-- Reached already: a check in the card's corner.
+			Components.Picture(EIcons.Check, {
+				Name = "Reached",
+				AnchorPoint = Vector2.new(1, 0),
+				Position = UDim2.new(1, -Layout.CHECK_IN, 0, Layout.CHECK_IN),
+				Size = Components.PictureBox(Layout.CHECK),
+				ImageColor3 = accent,
+				Visible = isReached,
+				ZIndex = 8,
 			}),
 			Components.Slab({ Kind = if tier.ProductId ~= 0 then "Go" else "Off" }, {
 				Name = "Price",
@@ -330,6 +427,165 @@ local function pillar(
 		end,
 		ZIndex = 4,
 		button,
+	}),
+		hand
+end
+
+-- What a tag shows before the server has said (the preview still wears the tier's title and bill).
+local NO_PUBLIC = table.freeze({ Level = 1, ClassId = 1, Kills = 0, BestWave = 0, Gems = 0, Title = 0 })
+
+-- A piece of the rewards band in `rect` (px on the screen), rising out of the band and fading in as the pillars do from
+-- `at` seconds into the open: a group with MARGIN round it for glows and brackets (a CanvasGroup clips).
+local function rising(state: TState, elapsed: () -> number, at: number, rect: Rect, child: Instance): CanvasGroup
+	local risen = derive(function(): number
+		return ScreenMotion.Piece(state.IsOpen(), elapsed(), at)
+	end)
+	local faded = derive(function(): number
+		if not state.IsOpen() then return 1 - ScreenMotion.Shown(false, elapsed()) end
+		return 1 - Motion.Out(Progress(elapsed(), at, Shared.FADE))
+	end)
+	return create("CanvasGroup")({
+		Name = child.Name,
+		Position = function()
+			local rise = math.round(Timing.RISE * (1 - risen()))
+			return UDim2.fromOffset(rect.Min.X - Layout.MARGIN, rect.Min.Y - Layout.MARGIN + rise)
+		end,
+		Size = UDim2.fromOffset(rect.Width + 2 * Layout.MARGIN, rect.Height + 2 * Layout.MARGIN),
+		BackgroundTransparency = 1,
+		GroupTransparency = faded,
+		Visible = function()
+			return faded() < 1
+		end,
+		ZIndex = 4,
+		child,
+	})
+end
+
+-- The player's own head tag dressed as tier `preview()` would dress it: its title on top, its bill after the name.
+-- A change of tier stamps the title down and punches the bill in, as the real tag does when either changes.
+local function tagPlate(state: TState, preview: () -> number, size: Vector2): Frame
+	local public = derive(function(): Tag.TPublic?
+		local shown = table.clone(state.Public() or NO_PUBLIC)
+		local entry = TIER_TITLES[preview()]
+		shown.Title = if entry then entry.Id else 0
+		return shown
+	end)
+	local tag = Tag.Build(state.Name, public, state.IsVip, preview, state.Now, state.IsOpen)
+	-- Dealt in each time the screen opens.
+	vide.effect(function()
+		if not state.IsOpen() then return end
+		vide.untrack(function()
+			tag.Arrive(false)
+		end)
+	end)
+
+	return Components.DarkPlate({}, {
+		Name = "TagPlate",
+		Position = UDim2.fromOffset(Layout.MARGIN, Layout.MARGIN),
+		Size = UDim2.fromOffset(size.X, size.Y),
+		Lettered.Words({
+			Name = "Caption",
+			Text = "ON YOUR HEAD TAG",
+			Size = Layout.CAPTION_TEXT,
+			Color = Palette.White,
+			AnchorPoint = Vector2.new(0, 0.5),
+			Position = UDim2.fromOffset(20, Layout.CAPTION_Y),
+			ZIndex = 5,
+		}),
+		Lettered.Words({
+			Name = "From",
+			Text = function()
+				local tier = DonationsCore.TIERS[preview()]
+				return Translate.F("FROM {robux} ROBUX", { robux = Components.Commas(tier.Robux) })
+			end,
+			IsVerbatim = true,
+			Size = Layout.CAPTION_TEXT,
+			Color = Palette.Gold,
+			AnchorPoint = Vector2.new(1, 0.5),
+			Position = UDim2.fromOffset(size.X - 20, Layout.CAPTION_Y),
+			ZIndex = 5,
+		}),
+		create("Frame")({
+			Name = "Tag",
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromOffset(size.X / 2, Layout.TAG_Y),
+			Size = UDim2.fromOffset(Tag.BOX.X, Tag.BOX.Y),
+			BackgroundTransparency = 1,
+			ZIndex = 5,
+			create("UIScale")({ Scale = Layout.TAG_SCALE }),
+			tag.Frame,
+		}),
+	})
+end
+
+export type TReward = {
+	Name: string,
+	Picture: string,
+	-- The picture's longest side, px.
+	PictureSize: number,
+	Accent: Color3,
+	-- Its tag's words: who it is for, or YOURS once it is.
+	For: string,
+	IsOwned: () -> boolean,
+	-- How far the picture is over its rest (px, down positive) and its size against its rest (nil: as it is), by the
+	-- screen's clock.
+	Lift: () -> number,
+	Swell: (() -> number)?,
+	-- A Components.Sheen's travel across the card.
+	Sheen: () -> number,
+}
+
+-- A reward's card: its picture over its name, its tag on the band.
+local function rewardCard(spec: TReward, size: Vector2): Frame
+	local pictureY = (size.Y - Layout.REWARD_BAND - Layout.NAME_ROOM) / 2 + 6
+
+	return Components.Card({
+		Accent = spec.Accent,
+		Band = Layout.REWARD_BAND,
+		Tint = 0.4,
+		Tall = true,
+	}, {
+		Name = spec.Name,
+		Position = UDim2.fromOffset(Layout.MARGIN, Layout.MARGIN),
+		Size = UDim2.fromOffset(size.X, size.Y),
+		ZIndex = 4,
+		Components.Sheen(spec.Sheen, 7, size.X / size.Y),
+		Components.Picture(spec.Picture, {
+			Name = "Picture",
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = function()
+				return UDim2.fromOffset(size.X / 2, math.round(pictureY + spec.Lift()))
+			end,
+			Size = Components.PictureBox(spec.PictureSize),
+			ZIndex = 6,
+			create("UIScale")({ Scale = spec.Swell or 1 }),
+		}),
+		Lettered.Tracked({
+			Text = string.upper(spec.Name),
+			Size = Layout.REWARD_NAME_TEXT,
+			Tracking = Layout.NAME_TRACKING,
+			Color = spec.Accent,
+			Name = "RewardName",
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.new(0.5, 0, 1, -Layout.REWARD_BAND - 22),
+			ZIndex = 7,
+		}),
+		Components.Tag({
+			Text = function()
+				return if spec.IsOwned() then "YOURS" else spec.For
+			end,
+			Accent = function()
+				return if spec.IsOwned() then Palette.Green else spec.Accent
+			end,
+			IsInk = true,
+			Height = Layout.REWARD_TAG,
+			TextSize = Layout.REWARD_TAG_TEXT,
+		}, {
+			Name = "For",
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.new(0.5, 0, 1, -Layout.REWARD_BAND / 2),
+			ZIndex = 8,
+		}),
 	})
 end
 
@@ -370,12 +626,13 @@ function Donate.Build(state: TState, actions: TActions): { Instance }
 		return ScreenMotion.Count(state.IsOpen(), elapsed(), linesAt)
 	end)
 
-	local corner = Vector2.new((1920 - Layout.WIDTH) / 2, (1080 - Layout.HEIGHT) / 2 - 20)
+	local corner = Vector2.new((1920 - Layout.WIDTH) / 2, Layout.TOP)
 	local count = #DonationsCore.TIERS
 	local rowWidth = count * Layout.PILLAR + (count - 1) * Layout.GAP
 	local left = corner.X + (Layout.WIDTH - rowWidth) / 2
 
 	local pillars = {}
+	local hands = {}
 	for index, tier in DonationsCore.TIERS do
 		local foot = Vector2.new(
 			left + (index - 1) * (Layout.PILLAR + Layout.GAP) + Layout.PILLAR / 2,
@@ -384,8 +641,91 @@ function Donate.Build(state: TState, actions: TActions): { Instance }
 		local size = Vector2.new(Layout.PILLAR, Layout.PILLAR_H + (index - 1) * Layout.STEP)
 		local bill = Layout.BILL + (index - 1) * Layout.BILL_STEP
 		local at = ScreenMotion.Deal(0, 1, index, Timing.STAGGER)
-		pillars[index] = pillar(state, actions, index, tier, foot, size, bill, at, elapsed)
+		pillars[index], hands[index] = pillar(state, actions, index, tier, foot, size, bill, at, elapsed)
 	end
+
+	-- The tier the rewards show: the pillar under the hand, else the next one up from what this player has given (the
+	-- top one once every tier is reached).
+	local preview = derive(function(): number
+		for index, hand in hands do
+			if hand.IsHovered() then return index end
+		end
+		return math.min(DonationsCore.ReachedOf(state.Total()) + 1, #DonationsCore.TIERS)
+	end)
+	local rewards = {}
+	local top = corner.Y + Layout.REWARDS_Y
+	local cardWidth = (Layout.WIDTH - 2 * Layout.SIDE - Layout.TAG_W - 2 * Layout.REWARDS_GAP) / 2
+	local tagSize = Vector2.new(Layout.TAG_W, Layout.REWARDS_H)
+	local cardSize = Vector2.new(cardWidth, Layout.REWARDS_H)
+	local function rect(x: number, size: Vector2): Rect
+		return Rect.new(corner.X + x, top, corner.X + x + size.X, top + size.Y)
+	end
+	local function rewardAt(order: number): number
+		return linesAt + Timing.REWARDS_LEAD + order * Timing.STAGGER
+	end
+	rewards[1] = rising(state, elapsed, rewardAt(0), rect(Layout.SIDE, tagSize), tagPlate(state, preview, tagSize))
+	-- The shades come down onto their card as the meme's do, settle a hair past their rest, and catch a light now and then.
+	local shadesAt = rewardAt(1)
+	local shadesX = Layout.SIDE + Layout.TAG_W + Layout.REWARDS_GAP
+	rewards[2] = rising(
+		state,
+		elapsed,
+		shadesAt,
+		rect(shadesX, cardSize),
+		rewardCard({
+			Name = "Donor Shades",
+			Picture = EIcons.LookDonorShades,
+			PictureSize = Layout.SHADES_PICTURE,
+			Accent = Theme.Rarities.Legendary.Accent,
+			For = "EVERY DONOR",
+			IsOwned = function(): boolean
+				return DonationsCore.ReachedOf(state.Total()) > 0
+			end,
+			Lift = function(): number
+				local into = elapsed() - shadesAt - Shared.DEAL * 0.5
+				if not state.IsOpen() or into >= Timing.SHADES_DROP_SECONDS + Timing.SHADES_SETTLE_SECONDS then
+					return 0
+				end
+				if into < 0 then return -Timing.SHADES_DROP end
+				if into < Timing.SHADES_DROP_SECONDS then
+					return -Timing.SHADES_DROP * (1 - Motion.Decelerate(into / Timing.SHADES_DROP_SECONDS))
+				end
+				local settle = (into - Timing.SHADES_DROP_SECONDS) / Timing.SHADES_SETTLE_SECONDS
+				return Timing.SHADES_SETTLE * math.sin(math.pi * settle)
+			end,
+			Sheen = function(): number
+				local since = (state.Now() - state.ToggledAt()) % Timing.SHEEN_EVERY
+				return math.clamp(since / Timing.SHEEN_SECONDS, 0, 1)
+			end,
+		}, cardSize)
+	)
+	rewards[3] = rising(
+		state,
+		elapsed,
+		rewardAt(2),
+		rect(shadesX + cardWidth + Layout.REWARDS_GAP, cardSize),
+		rewardCard({
+			Name = "Money Aura",
+			Picture = EIcons.AuraMoney,
+			PictureSize = Layout.AURA_PICTURE,
+			Accent = Theme.Rarities.Mythic.Accent,
+			For = "#1 DONOR ONLY",
+			IsOwned = function(): boolean
+				return state.Rank() == 1
+			end,
+			Lift = function(): number
+				return Timing.FLOAT * math.sin(state.Now() * 2 * math.pi / Timing.FLOAT_SECONDS)
+			end,
+			-- Breathing a beat after its float.
+			Swell = function(): number
+				return 1 + Timing.BREATH * math.sin(state.Now() * 2 * math.pi / Timing.FLOAT_SECONDS + 1.3)
+			end,
+			Sheen = function(): number
+				local since = (state.Now() - state.ToggledAt() + Timing.SHEEN_EVERY / 2) % Timing.SHEEN_EVERY
+				return math.clamp(since / Timing.SHEEN_SECONDS, 0, 1)
+			end,
+		}, cardSize)
+	)
 
 	local chrome = create("CanvasGroup")({
 		Name = "Chrome",
@@ -447,12 +787,20 @@ function Donate.Build(state: TState, actions: TActions): { Instance }
 			RichText = true,
 			Text = function()
 				local total = math.round(state.Total() * counted())
-				if state.Total() <= 0 then return "YOU HAVE NOT DONATED YET" end
+				if state.Total() <= 0 then return Translate.T("YOU HAVE NOT DONATED YET") end
 				local gold = Palette.Gold:ToHex()
-				local given = `YOU HAVE DONATED <font color="#{gold}">{Components.Commas(total)} ROBUX</font>`
+				local robux = Components.Commas(total)
 				local rank = state.Rank()
-				if rank <= 0 then return given end
-				return `{given}  ·  <font color="#{gold}">#{rank}</font> ON {LeaderboardsCore.TITLES.Donations}`
+				if rank <= 0 then
+					return Translate.F("YOU HAVE DONATED <font color='#{gold}'>{robux} ROBUX</font>", {
+						gold = gold,
+						robux = robux,
+					})
+				end
+				return Translate.F(
+					"YOU HAVE DONATED <font color='#{gold}'>{robux} ROBUX</font>  ·  <font color='#{gold}'>#{rank}</font> ON {board}",
+					{ gold = gold, robux = robux, rank = rank, board = Translate.T(LeaderboardsCore.TITLES.Donations) }
+				)
 			end,
 		}),
 	})
@@ -505,6 +853,7 @@ function Donate.Build(state: TState, actions: TActions): { Instance }
 				chrome,
 				floor,
 				pillars,
+				rewards,
 				lines,
 			}),
 			ExitButton.Build(exitGone, actions.Close),

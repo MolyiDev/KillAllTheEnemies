@@ -12,8 +12,10 @@ local vide = require(ReplicatedStorage.Packages.vide)
 local AbilityPicture = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.AbilityPicture)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
+local TextFit = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TextFit)
 local TextSizeBoost = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TextSizeBoost)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local TData = require(ReplicatedStorage.Types.TData)
 
 local create = vide.create
@@ -154,8 +156,17 @@ function Passive.Build(spec: TSpec): Frame?
 	end)
 	local size = Layout.SIZE
 	local box = Layout.BOX_SIZE
-	local extra = vide.source(extraByLine[passive.Description] or 0)
-	if not extraByLine[passive.Description] then task.spawn(measureExtra, passive.Description, extra) end
+	-- The line as drawn, in the player's language, measured again as that changes.
+	local extra = vide.source(0)
+	vide.effect(function()
+		local line = Translate.T(passive.Description)
+		local known = extraByLine[line]
+		if known then
+			extra(known)
+		else
+			task.defer(measureExtra, line, extra)
+		end
+	end)
 	local height = function(): number
 		return size.Y + extra()
 	end
@@ -256,7 +267,7 @@ function Passive.Build(spec: TSpec): Frame?
 					IsInk = rarity.IsInk,
 					Height = Layout.TAG_SIZE.Y,
 					Width = Layout.TAG_SIZE.X,
-					TextSize = Layout.TAG_TEXT,
+					TextSize = TextFit.Fit("PASSIVE", Layout.TAG_TEXT, Layout.TAG_SIZE.X - 12),
 					Pad = 0,
 				}, {
 					Name = "Tag",
@@ -293,7 +304,10 @@ function Passive.Build(spec: TSpec): Frame?
 					FontFace = Font.DisplayBold,
 					TextSize = Layout.LINE_TEXT,
 					TextColor3 = Palette.Lavender,
-					Text = passive.Description,
+					AutoLocalize = false,
+					Text = function()
+						return Translate.T(passive.Description)
+					end,
 				}),
 			}),
 		}),

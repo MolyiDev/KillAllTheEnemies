@@ -75,10 +75,11 @@ event TutorialCount {
 }
 
 -- The tutorial's crystal field (TutorialService), to each player it is for as the intro starts: every crystal standing
--- on the dig, Bravo's four first.
+-- on the dig, Bravo's four first; and the scene it starts at (`tutorial scene <n>`: StationController/Scenes' number, 0
+-- from the start).
 event TutorialField {
 	from: Server,
 	type: Reliable,
 	call: SingleAsync,
-	data: Crystal.Type[]
+	data: (Crystal.Type[], u8)
 }

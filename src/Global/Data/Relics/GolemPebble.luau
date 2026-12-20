@@ -10,7 +10,7 @@ local data: TData.TRelic = {
 	Enabled = true,
 	Rarity = ERarities.Common,
 	Icon = EIcons.RelicGolemPebble,
-	Description = "Your defenses get +%d%% health",
+	Description = "Your defenses get +{n}% health",
 	PercentScale = 100,
 	Stats = {
 		{ Stat = "DefenseHealth", Value = 0.2, PerCopy = 0.2 },

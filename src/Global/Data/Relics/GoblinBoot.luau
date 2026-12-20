@@ -10,7 +10,7 @@ local data: TData.TRelic = {
 	Enabled = true,
 	Rarity = ERarities.Common,
 	Icon = EIcons.RelicGoblinBoot,
-	Description = "+%d%% walk speed",
+	Description = "+{n}% walk speed",
 	PercentScale = 100,
 	Stats = {
 		{ Stat = "WalkSpeed", Value = 0.06, PerCopy = 0.04 },

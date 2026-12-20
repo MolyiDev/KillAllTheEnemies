@@ -488,6 +488,7 @@ function Notice.Build(spec: TSpec, props: { [any]: any }): Frame
 			FontFace = Theme.Font.Display,
 			TextSize = textSize,
 			TextColor3 = ink,
+			AutoLocalize = false,
 			TextTransparency = function()
 				return faded(0)
 			end,

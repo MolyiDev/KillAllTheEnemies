@@ -7,6 +7,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
+local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local Dialog = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Dialog)
 local ExitButton = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ExitButton)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
@@ -155,6 +156,12 @@ local function plusButton(
 		return state.PressedAt()[Parts.PLUS] ~= nil
 	end)
 	local isMember = state.IsPlusMember
+	local plusKind = function(): string
+		return if isMember() then "Go" else "Violet"
+	end
+	local plusColor = function(): Color3
+		return Components.SlabColor(plusKind())
+	end
 
 	-- The big word with its mark: each look's own, one shown.
 	local function headline(word: string, mark: string, isShown: () -> boolean): Frame
@@ -173,7 +180,14 @@ local function plusButton(
 				Padding = UDim.new(0, 14),
 			}),
 			Components.Mark(mark, Layout.PLUS_MARK, nil, { LayoutOrder = 1, ZIndex = 5 }),
-			Components.Tracked(word, Layout.PLUS_TEXT, 2, Font.Display, { LayoutOrder = 2, ZIndex = 5 }),
+			Lettered.Tracked({
+				Text = word,
+				Size = Layout.PLUS_TEXT,
+				Tracking = 2,
+				Color = plusColor,
+				LayoutOrder = 2,
+				ZIndex = 5,
+			}),
 		})
 	end
 
@@ -202,9 +216,7 @@ local function plusButton(
 			end,
 		}),
 		Components.Slab({
-			Kind = function()
-				return if isMember() then "Go" else "Violet"
-			end,
+			Kind = plusKind,
 			Brackets = hand.Rise,
 			GlowTransparency = function()
 				return math.max(0.5 - 0.3 * hand.Light() - 0.4 * cheer.Flash(), 0)

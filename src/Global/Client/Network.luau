@@ -854,11 +854,12 @@ function SerdesFunctions.Server_Rounds_ReadEVENT_Started(): (number, number, num
 	return Value1, Value2, Value3
 end
 
-function SerdesFunctions.Server_Rounds_ReadEVENT_Remaining(): (number)
-	-- Read BLOCK: 2 bytes
-	local BLOCK_START = Read(2)
-	local Value = buffer.readu16(RecieveBuffer, BLOCK_START + 0)
-	return Value
+function SerdesFunctions.Server_Rounds_ReadEVENT_Remaining(): (number, number)
+	-- Read BLOCK: 4 bytes
+	local BLOCK_START = Read(4)
+	local Value1 = buffer.readu16(RecieveBuffer, BLOCK_START + 0)
+	local Value2 = buffer.readu16(RecieveBuffer, BLOCK_START + 2)
+	return Value1, Value2
 end
 
 function SerdesFunctions.Server_Rounds_ReadEVENT_Cleared(): (number, boolean)
@@ -3499,14 +3500,14 @@ function SerdesFunctions.Server_Cutscenes_ReadEVENT_TutorialCount(): (number, nu
 	return Value1, Value2
 end
 
-function SerdesFunctions.Server_Cutscenes_ReadEVENT_TutorialField(): ({ { At: Vector3, Yaw: number, Size: number, Look: number } })
-	-- Read BLOCK: 2 bytes
-	local BLOCK_START = Read(2)
+function SerdesFunctions.Server_Cutscenes_ReadEVENT_TutorialField(): ({ { At: Vector3, Yaw: number, Size: number, Look: number } }, number)
+	-- Read BLOCK: 3 bytes
+	local BLOCK_START = Read(3)
 	-- START ARRAY
 	local Length = buffer.readu16(RecieveBuffer, BLOCK_START + 0)
 	if Length < 0 then error(`Expected "Length" to be larger than 0, got {Length} instead.`) end
 	if Length > 65535 then error(`Expected "Length" to be smaller than 65535, got {Length} instead.`) end
-	local Value = table.create(Length)
+	local Value1 = table.create(Length)
 		-- Read BLOCK: 21 bytes
 	local ARRAY_START_1 = Read(21 * Length)
 	for Index = 1, Length do
@@ -3536,10 +3537,11 @@ function SerdesFunctions.Server_Cutscenes_ReadEVENT_TutorialField(): ({ { At: Ve
 		local OPERATION_OFFSET_5 = ARRAY_START_1
 		ARRAY_START_1 += 1
 		Item_1.Look = buffer.readu8(RecieveBuffer, OPERATION_OFFSET_5)
-		table.insert(Value, Item_1)
+		table.insert(Value1, Item_1)
 	end
 	-- END ARRAY
-	return Value
+	local Value2 = buffer.readu8(RecieveBuffer, BLOCK_START + 2)
+	return Value1, Value2
 end
 
 function SerdesFunctions.Server_Rest_ReadEVENT_Started(): (number, number)
@@ -6076,14 +6078,14 @@ Reliable.OnClientEvent:Connect(function(Buffer: buffer, Instances: {Instance})
 				table.insert(Queue.Reliable[46], {Value1, Value2, Value3} :: {any})
 			end
 		elseif Index == 47 then
-			local Value: number = SerdesFunctions.Server_Rounds_ReadEVENT_Remaining()
+			local Value1: number, Value2: number = SerdesFunctions.Server_Rounds_ReadEVENT_Remaining()
 			if Events.Reliable[47] ~= nil then
-				task.spawn(Events.Reliable[47], Value)
+				task.spawn(Events.Reliable[47], Value1, Value2)
 			else
 				if #Queue.Reliable[47] > 256 then
 					warn("[Blink]: Event queue of \"Remaining\" exceeded 256, did you forget to implement a listener?")
 				end
-				table.insert(Queue.Reliable[47], {Value} :: {any})
+				table.insert(Queue.Reliable[47], {Value1, Value2} :: {any})
 			end
 		elseif Index == 48 then
 			local Value1: number, Value2: boolean = SerdesFunctions.Server_Rounds_ReadEVENT_Cleared()
@@ -7466,14 +7468,14 @@ Reliable.OnClientEvent:Connect(function(Buffer: buffer, Instances: {Instance})
 				table.insert(Queue.Reliable[185], {Value1, Value2} :: {any})
 			end
 		elseif Index == 186 then
-			local Value: { { At: Vector3, Yaw: number, Size: number, Look: number } } = SerdesFunctions.Server_Cutscenes_ReadEVENT_TutorialField()
+			local Value1: { { At: Vector3, Yaw: number, Size: number, Look: number } }, Value2: number = SerdesFunctions.Server_Cutscenes_ReadEVENT_TutorialField()
 			if Events.Reliable[186] ~= nil then
-				task.spawn(Events.Reliable[186], Value)
+				task.spawn(Events.Reliable[186], Value1, Value2)
 			else
 				if #Queue.Reliable[186] > 256 then
 					warn("[Blink]: Event queue of \"TutorialField\" exceeded 256, did you forget to implement a listener?")
 				end
-				table.insert(Queue.Reliable[186], {Value} :: {any})
+				table.insert(Queue.Reliable[186], {Value1, Value2} :: {any})
 			end
 		elseif Index == 187 then
 			local Value1: number, Value2: number = SerdesFunctions.Server_Rest_ReadEVENT_Started()
@@ -8708,7 +8710,7 @@ local Returns = table.freeze({
 				end
 			},
 			Remaining = {
-				On = function(Listener: (Value: number) -> ()): () -> ()
+				On = function(Listener: (Value1: number, Value2: number) -> ()): () -> ()
 					Events.Reliable[47] = Listener
 					for Index, Arguments in Queue.Reliable[47] do
 						task.spawn(Listener, table.unpack(Arguments))
@@ -10892,7 +10894,7 @@ local Returns = table.freeze({
 				end
 			},
 			TutorialField = {
-				On = function(Listener: (Value: { { At: Vector3, Yaw: number, Size: number, Look: number } }) -> ()): () -> ()
+				On = function(Listener: (Value1: { { At: Vector3, Yaw: number, Size: number, Look: number } }, Value2: number) -> ()): () -> ()
 					Events.Reliable[186] = Listener
 					for Index, Arguments in Queue.Reliable[186] do
 						task.spawn(Listener, table.unpack(Arguments))

@@ -9,6 +9,7 @@ local vide = require(ReplicatedStorage.Packages.vide)
 local Card = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.PauseController.Card)
 local BakedLooks = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.BakedLooks)
 local Icons = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Icons)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 
 local create = vide.create
 local source = vide.source
@@ -47,7 +48,10 @@ return {
 		local t = os.clock()
 		local age = AGES[moment] or 5
 		local isLeaving = moment == "Leave"
-		local line = if moment == "Host" then "Close the menu to play on" else "NightRaider42 has the menu open"
+		-- As the controller words it (PauseController's lineFor).
+		local line = if moment == "Host"
+			then Translate.T("Close the menu to play on")
+			else Translate.F("{name} has the menu open", { name = "NightRaider42" })
 		local isMeasured, measured = pcall(Card.Measure, line)
 		if not isMeasured then warn(`[Pause.story] measure failed: {measured}`) end
 		local state: Card.TState = {

@@ -9,6 +9,7 @@ local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local Types = require(script.Parent.Types)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 
@@ -180,8 +181,10 @@ function TopNotice.Build(state: Types.TLobbyState): Frame
 				FontFace = Font.DisplayBold,
 				TextSize = Layout.LINE_TEXT,
 				TextColor3 = Palette.White,
+				-- Every line comes in English (a sentence with a value already through F): translated here.
+				AutoLocalize = false,
 				Text = function()
-					return state.Notice().Text
+					return Translate.T(state.Notice().Text)
 				end,
 				ZIndex = 4,
 				measured(2),

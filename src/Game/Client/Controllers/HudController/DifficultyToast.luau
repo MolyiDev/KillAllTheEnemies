@@ -8,6 +8,7 @@ local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Co
 local DifficultyLook = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.DifficultyLook)
 local PrizeParts = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.PrizeParts)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local MapsCore = require(ReplicatedStorage.GlobalShared.Core.MapsCore)
 local MissionsCore = require(ReplicatedStorage.GlobalShared.Core.MissionsCore)
 local StruckCard = require(script.Parent.StruckCard)
@@ -89,7 +90,7 @@ function DifficultyToast.Build(state: Types.THudState, isMine: () -> boolean): F
 			return DifficultyLook.COLORS[difficulty()]
 		end,
 		Kicker = function(): string
-			return "DIFFICULTY UNLOCKED"
+			return Translate.T("DIFFICULTY UNLOCKED")
 		end,
 		Title = function(): string
 			return string.upper(difficulty())
@@ -142,8 +143,9 @@ function DifficultyToast.Build(state: Types.THudState, isMine: () -> boolean): F
 					TextColor3 = function()
 						return Palette.Gold:Lerp(Palette.White, PrizeParts.FLASH_WHITE * flash(1))
 					end,
+					AutoLocalize = false,
 					Text = function()
-						return `PRIZES x{MissionsCore.PRIZE_SCALES[index() or 1]}`
+						return Translate.F("PRIZES x{scale}", { scale = MissionsCore.PRIZE_SCALES[index() or 1] })
 					end,
 					ZIndex = 5,
 				}),

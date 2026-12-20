@@ -3,10 +3,13 @@
 -- it, its picture breaking out of the plate; or, for an announcement, their own words. One at a time (AbuseController
 -- queues them): the plate opens from its middle, its words come up, and it shuts the same way.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(script.Parent.Components)
+local Lettered = require(script.Parent.Lettered)
 local Motion = require(script.Parent.Motion)
 local Theme = require(script.Parent.Theme)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 
 local create = vide.create
 local derive = vide.derive
@@ -15,8 +18,9 @@ local Font = Theme.Font
 local Progress = Motion.Progress
 
 export type TBanner = {
+	-- Source words, translated here; an announcement's is already in the player's language (it holds the name).
 	Title: string,
-	-- The line under it, or the whole of what is announced.
+	-- The line under it (source words), or the whole of what is announced (the admin's own, never translated).
 	Text: string,
 	IsSpeech: boolean,
 	-- The admin's name and UserId.
@@ -41,6 +45,7 @@ local Layout = table.freeze({
 	PICTURE = 168,
 	PICTURE_X = 790,
 	TITLE = 58,
+	SPEECH_TITLE = 28,
 	TEXT = 26,
 	SPEECH = 34,
 })
@@ -206,27 +211,45 @@ function AbuseBanner.Build(current: () -> TBanner?, shownAt: () -> number, now: 
 						}),
 						Components.Border(8, { { Name = "Edge", Px = 3, Color = accent } }, 6),
 					}),
-					label("Title", {
+					-- Lettered in the banner's accent; a speech's line, smaller, by the holder's scale (the words keep their
+					-- own for their fit).
+					create("Frame")({
+						Name = "Title",
+						AnchorPoint = Vector2.new(0, 0.5),
 						Position = function()
 							local y = if not isSpeech() then 26 elseif isLong() then 22 else 34
+							local tall = if isSpeech() then Layout.SPEECH_TITLE else Layout.TITLE
 							return UDim2.fromOffset(
 								Layout.WORDS_X,
-								y + math.round(Timing.SLIDE * (1 - Motion.Out(worded())))
+								y + tall / 2 + math.round(Timing.SLIDE * (1 - Motion.Out(worded())))
 							)
 						end,
-						Size = function()
-							return if isSpeech()
-								then UDim2.fromOffset(Layout.WIDTH - Layout.WORDS_X - 30, 28)
-								else UDim2.fromOffset(Layout.PICTURE_X - Layout.WORDS_X - 70, Layout.TITLE)
-						end,
-						TextScaled = true,
-						TextColor3 = function()
-							return if isSpeech() then accent():Lerp(Palette.White, 0.35) else Palette.White
-						end,
-						Text = function()
-							local banner = current()
-							return if banner then banner.Title else ""
-						end,
+						Size = UDim2.fromOffset(Layout.PICTURE_X - Layout.WORDS_X - 70, Layout.TITLE),
+						BackgroundTransparency = 1,
+						ZIndex = 6,
+						create("UIScale")({
+							Scale = function()
+								return if isSpeech() then Layout.SPEECH_TITLE / Layout.TITLE else 1
+							end,
+						}),
+						Lettered.Words({
+							AnchorPoint = Vector2.new(0, 0.5),
+							Position = UDim2.fromScale(0, 0.5),
+							Size = Layout.TITLE,
+							MaxWidth = Layout.PICTURE_X - Layout.WORDS_X - 70,
+							Color = accent,
+							TextXAlignment = Enum.TextXAlignment.Left,
+							IsVerbatim = true,
+							ZIndex = 6,
+							TextTransparency = function()
+								return 1 - words()
+							end,
+							Text = function()
+								local banner = current()
+								if not banner then return "" end
+								return if banner.IsSpeech then banner.Title else Translate.T(banner.Title)
+							end,
+						}),
 					}),
 					label("Text", {
 						Position = function()
@@ -256,7 +279,11 @@ function AbuseBanner.Build(current: () -> TBanner?, shownAt: () -> number, now: 
 						Text = function()
 							local banner = current()
 							if not banner then return "" end
-							return if banner.IsSpeech then banner.Text else `{banner.Text}. From {banner.By}`
+							if banner.IsSpeech then return banner.Text end
+							return Translate.F(
+								"{what}. From {name}",
+								{ what = Translate.T(banner.Text), name = banner.By }
+							)
 						end,
 					}),
 				}),

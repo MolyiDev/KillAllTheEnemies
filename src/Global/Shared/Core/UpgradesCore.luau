@@ -85,9 +85,12 @@ function UpgradesCore.Amount(data: TData.TUpgrade, rarity: number): number
 	return data.Value * UpgradesCore.PICK_SCALE * (UpgradesCore.MULTIPLIERS[rarity] or 1)
 end
 
--- The card's line: its own amount, as the player reads it.
-function UpgradesCore.Describe(data: TData.TUpgrade, rarity: number): string
-	return string.format(data.Description, math.floor(UpgradesCore.Amount(data, rarity) * data.PercentScale + 0.5))
+-- The card's line: its own amount, as the player reads it. A client passes its translation (UI/Translate's T), which
+-- gets the line with its gap, before the amount goes in.
+function UpgradesCore.Describe(data: TData.TUpgrade, rarity: number, translate: ((string) -> string)?): string
+	local line = if translate then translate(data.Description) else data.Description
+	local amount = math.floor(UpgradesCore.Amount(data, rarity) * data.PercentScale + 0.5)
+	return (string.gsub(line, "{n}", tostring(amount)))
 end
 
 -- An ability's cooldown after Haste: divided, so it shortens less with each pick and never reaches 0.

@@ -12,6 +12,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
+local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local Scrollbar = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Scrollbar)
@@ -26,10 +27,8 @@ local create = vide.create
 local derive = vide.derive
 local source = vide.source
 local Palette = Theme.Palette
-local Font = Theme.Font
 local Progress = Motion.Progress
 local Layout = Parts.Layout
-local Label = Parts.Label
 
 local Timing = table.freeze({
 	-- A row's three pieces (node, free, premium) are a diagonal of the deal's wave; rows far into a long list start no
@@ -76,32 +75,51 @@ end
 
 -- The XP into the next level and what it takes, right of the line between the player's node and the next one, coming
 -- in once the open's fill has reached it.
-local function xpCount(state: Types.TLevelsState): TextLabel
+local function xpCount(state: Types.TLevelsState): Frame
 	local shown = derive(function(): number
 		if not state.IsOpen() then return 1 end
 		return Motion.Out(Progress(state.Now(), state.OpenedAt() + Timing.FILL_DELAY + Timing.FILL * 0.8, Timing.XP_IN))
 	end)
+	local faded = function(): number
+		return 1 - shown()
+	end
 
-	return Label({
+	return create("Frame")({
 		Name = "Xp",
 		AnchorPoint = Vector2.new(0, 0.5),
 		Position = function()
 			local gapMiddle = Parts.RowMiddle(state, state.Level()) + Layout.ROW_STEP / 2
 			return UDim2.fromOffset(Layout.XP_X - math.round(Timing.XP_SLIDE * (1 - shown())), gapMiddle)
 		end,
-		Size = UDim2.fromOffset(Layout.FREE_X - Layout.XP_X - 8, Layout.XP_TEXT),
-		FontFace = Font.DisplayBold,
-		TextSize = Layout.XP_TEXT,
-		TextYAlignment = Enum.TextYAlignment.Center,
-		TextTransparency = function()
-			return 1 - shown()
-		end,
-		RichText = true,
-		-- Written as the XP changes only.
-		Text = function(): string
-			return `{math.floor(state.Xp())}<font color="#B9A9D9"> / 100 XP</font>`
-		end,
+		Size = UDim2.fromOffset(Layout.FREE_X - Layout.XP_X - 8, Layout.XP_TEXT + Lettered.DeepOf(Layout.XP_TEXT)),
+		BackgroundTransparency = 1,
 		ZIndex = 4,
+		create("UIListLayout")({
+			FillDirection = Enum.FillDirection.Horizontal,
+			VerticalAlignment = Enum.VerticalAlignment.Center,
+			SortOrder = Enum.SortOrder.LayoutOrder,
+			Padding = UDim.new(0, 6),
+		}),
+		-- Written as the XP changes only.
+		Lettered.Words({
+			LayoutOrder = 1,
+			Size = Layout.XP_TEXT,
+			Color = Palette.Pink,
+			IsVerbatim = true,
+			Text = function(): string
+				return tostring(math.floor(state.Xp()))
+			end,
+			TextTransparency = faded,
+			ZIndex = 4,
+		}),
+		Lettered.Words({
+			LayoutOrder = 2,
+			Size = Layout.XP_TEXT,
+			Color = Palette.Lavender,
+			Text = "/ 100 XP",
+			TextTransparency = faded,
+			ZIndex = 4,
+		}),
 	})
 end
 
@@ -204,39 +222,27 @@ local function line(state: Types.TLevelsState, canvas: () -> number, fill: () ->
 	})
 end
 
--- A node's level words, LV over the number, as the HUD's level badge has them.
-local function nodeWords(level: number, color: Color3, isInked: boolean): { Instance }
-	local function edge(): UIStroke?
-		if not isInked then return nil end
-		return create("UIStroke")({ Color = Color3.new(), Thickness = 1.5, Transparency = 0.6 })
-	end
-
+-- A node's level words, LV over the number, as the HUD's level badge has them, lettered in `color`.
+local function nodeWords(level: number, color: Color3): { Instance }
 	return {
-		Label({
+		Lettered.Words({
 			Name = "LV",
 			AnchorPoint = Vector2.new(0.5, 0),
 			Position = UDim2.fromOffset(Layout.NODE / 2, Layout.NODE_LV),
-			Size = UDim2.fromOffset(Layout.NODE, Layout.NODE_LV_TEXT),
-			TextXAlignment = Enum.TextXAlignment.Center,
-			FontFace = Font.DisplayBold,
-			TextSize = Layout.NODE_LV_TEXT,
-			TextColor3 = color,
+			Size = Layout.NODE_LV_TEXT,
+			Color = color,
 			Text = "LV",
 			ZIndex = 5,
-			edge(),
 		}),
-		Label({
+		Lettered.Words({
 			Name = "Number",
 			AnchorPoint = Vector2.new(0.5, 0.5),
 			Position = UDim2.fromOffset(Layout.NODE / 2, Layout.NODE_NUMBER),
-			Size = UDim2.fromOffset(Layout.NODE, Layout.NODE_NUMBER_TEXT),
-			TextXAlignment = Enum.TextXAlignment.Center,
-			TextYAlignment = Enum.TextYAlignment.Center,
-			TextSize = if level >= 1000 then Layout.NODE_NUMBER_TEXT_LONG else Layout.NODE_NUMBER_TEXT,
-			TextColor3 = color,
+			Size = if level >= 1000 then Layout.NODE_NUMBER_TEXT_LONG else Layout.NODE_NUMBER_TEXT,
+			Color = color,
+			IsVerbatim = true,
 			Text = tostring(level),
 			ZIndex = 5,
-			edge(),
 		}),
 	}
 end
@@ -289,7 +295,7 @@ local function node(state: Types.TLevelsState, level: number, fill: () -> number
 		Components.DarkPlate({}, {
 			Name = "Dark",
 			Size = UDim2.fromScale(1, 1),
-			nodeWords(level, if isMilestone then Palette.Gold else Palette.Lavender, false),
+			nodeWords(level, if isMilestone then Palette.Gold else Palette.Lavender),
 		}),
 		create("Frame")({
 			Name = "Ring",
@@ -347,7 +353,7 @@ local function node(state: Types.TLevelsState, level: number, fill: () -> number
 				end,
 				create("UICorner")({ CornerRadius = UDim.new(0, 6) }),
 			}),
-			nodeWords(level, if isMilestone then Palette.Ink else Palette.White, not isMilestone),
+			nodeWords(level, if isMilestone then Palette.Gold else Palette.Pink),
 		}),
 	})
 end

@@ -8,12 +8,14 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
+local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local ExitButton = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ExitButton)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Heading = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Heading)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
 local LevelRewardsCore = require(ReplicatedStorage.Shared.Core.LevelRewardsCore)
 local Card = require(script.Parent.Card)
@@ -29,7 +31,6 @@ local Palette = Theme.Palette
 local Font = Theme.Font
 local Progress = Motion.Progress
 local Layout = Parts.Layout
-local Label = Parts.Label
 
 local Shared = ScreenMotion.Timing
 local Timing = table.freeze({
@@ -136,7 +137,10 @@ local function header(state: Types.TLevelsState, elapsed: () -> number): { Insta
 		}),
 		Heading.Info({
 			Text = function(): string
-				return `LEVEL {state.Level()}  ·  {math.floor(state.Xp())} / 100 XP`
+				return Translate.F(
+					"LEVEL {level}  ·  {xp} / 100 XP",
+					{ level = state.Level(), xp = math.floor(state.Xp()) }
+				)
 			end,
 			Slide = slide,
 			Shown = shown,
@@ -216,27 +220,29 @@ local function unlockButton(state: Types.TLevelsState, actions: Types.TLevelsAct
 					SortOrder = Enum.SortOrder.LayoutOrder,
 					Padding = UDim.new(0, 10),
 				}),
-				Components.Tracked("UNLOCK", Layout.UNLOCK_TEXT, 2, Font.Display, {
+				Lettered.Tracked({
+					Text = "UNLOCK",
+					Size = Layout.UNLOCK_TEXT,
+					Tracking = 2,
+					Color = Components.SlabColor("Gold"),
 					LayoutOrder = 1,
-					Color = Palette.Ink,
+					ZIndex = 4,
 				}),
-				create("Frame")({
+				Lettered.Picture({
+					Picture = "Robux",
+					Longest = Layout.UNLOCK_GLYPH,
+					LetterSize = Layout.UNLOCK_TEXT,
+					Color = Components.SlabColor("Gold"),
 					LayoutOrder = 2,
-					Size = Components.GlyphBox(Layout.UNLOCK_GLYPH),
-					BackgroundTransparency = 1,
-					Components.Icon("Robux", {
-						Size = UDim2.fromScale(1, 1),
-						ImageColor3 = Palette.Ink,
-					}),
+					ZIndex = 4,
 				}),
-				Label({
+				Lettered.Words({
 					LayoutOrder = 3,
-					AutomaticSize = Enum.AutomaticSize.X,
-					Size = UDim2.fromOffset(0, Layout.UNLOCK_TEXT),
-					TextSize = Layout.UNLOCK_TEXT,
-					TextYAlignment = Enum.TextYAlignment.Center,
-					TextColor3 = Palette.Ink,
+					Size = Layout.UNLOCK_TEXT,
+					Color = Components.SlabColor("Gold"),
+					IsVerbatim = true,
 					Text = if offer then Components.Commas(offer.Robux) else "",
+					ZIndex = 4,
 				}),
 			}),
 		}),
@@ -402,12 +408,16 @@ local function claimAll(state: Types.TLevelsState, actions: Types.TLevelsActions
 		local phase = (state.Pulse() + Timing.IDLE_OFFSET) % Timing.IDLE_PERIOD
 		return math.min(phase / Timing.IDLE_CROSS, 1)
 	end)
-	local textColor = function(): Color3
-		if isOffer() then return Palette.Ink end
-		return if isLive() then Palette.White else Palette.Lavender
-	end
 	local offer = ShopCore.ByName[LevelRewardsCore.PASS]
 	local size = Layout.CLAIM_ALL_SIZE
+
+	local claimKind = function(): string
+		if isOffer() then return "Gold" end
+		return if isLive() then "Go" else "Off"
+	end
+	local claimColor = function(): Color3
+		return Components.SlabColor(claimKind())
+	end
 
 	return Components.Button({
 		Name = "ClaimAll",
@@ -433,10 +443,7 @@ local function claimAll(state: Types.TLevelsState, actions: Types.TLevelsActions
 			end,
 		}),
 		Components.Slab({
-			Kind = function()
-				if isOffer() then return "Gold" end
-				return if isLive() then "Go" else "Off"
-			end,
+			Kind = claimKind,
 			GlowTransparency = function()
 				return 0.6 - 0.3 * hand.Light()
 			end,
@@ -462,40 +469,59 @@ local function claimAll(state: Types.TLevelsState, actions: Types.TLevelsActions
 					SortOrder = Enum.SortOrder.LayoutOrder,
 					Padding = UDim.new(0, 14),
 				}),
-				Components.Picture(function(): string
-					return if isOffer() then EIcons.Crown else EIcons.Check
-				end, {
+				-- The white-plastic tick lettered as a letter is; the crown is a picture of its own.
+				Lettered.Picture({
+					Picture = EIcons.Check,
+					Longest = Layout.CLAIM_ALL_CHECK,
+					LetterSize = Layout.CLAIM_ALL_TEXT,
+					Color = claimColor,
+					IsLetter = true,
 					LayoutOrder = 1,
-					Size = Components.PictureBox(Layout.CLAIM_ALL_CHECK),
-					-- The white-plastic tick takes the word's colour; the crown is a picture of its own.
-					ImageColor3 = function(): Color3
-						return if isOffer() then Palette.White else textColor()
-					end,
-				}),
-				Components.Tracked("CLAIM ALL", Layout.CLAIM_ALL_TEXT, 2, Font.Display, {
-					LayoutOrder = 2,
-					Color = textColor,
 					Visible = function()
 						return not isOffer()
 					end,
+					ZIndex = 4,
 				}),
-				Components.Tracked("CLAIM ALL PREMIUM", Layout.CLAIM_ALL_TEXT, 2, Font.Display, {
-					LayoutOrder = 2,
-					Color = Palette.Ink,
+				Lettered.Picture({
+					Picture = EIcons.Crown,
+					Longest = Layout.CLAIM_ALL_CHECK,
+					LetterSize = Layout.CLAIM_ALL_TEXT,
+					Color = claimColor,
+					LayoutOrder = 1,
 					Visible = isOffer,
+					ZIndex = 4,
+				}),
+				Lettered.Tracked({
+					Text = "CLAIM ALL",
+					Size = Layout.CLAIM_ALL_TEXT,
+					Tracking = 2,
+					Color = claimColor,
+					LayoutOrder = 2,
+					Visible = function()
+						return not isOffer()
+					end,
+					ZIndex = 4,
+				}),
+				Lettered.Tracked({
+					Text = "CLAIM ALL PREMIUM",
+					Size = Layout.CLAIM_ALL_TEXT,
+					Tracking = 2,
+					Color = Components.SlabColor("Gold"),
+					LayoutOrder = 2,
+					Visible = isOffer,
+					ZIndex = 4,
 				}),
 				create("Frame")({
 					LayoutOrder = 3,
 					Size = UDim2.fromOffset(72, Layout.CLAIM_ALL_TEXT),
 					BackgroundTransparency = 1,
-					Label({
+					Lettered.Words({
 						AnchorPoint = Vector2.new(0.5, 0.5),
 						Position = UDim2.fromScale(0.5, 0.5),
-						Size = UDim2.fromScale(1, 1),
-						TextXAlignment = Enum.TextXAlignment.Center,
-						TextYAlignment = Enum.TextYAlignment.Center,
-						TextSize = Layout.CLAIM_ALL_TEXT,
-						TextColor3 = textColor,
+						Size = Layout.CLAIM_ALL_TEXT,
+						Color = claimColor,
+						IsVerbatim = true,
+						ZIndex = 4,
 						Text = function()
 							return `({shownCount()})`
 						end,
@@ -519,23 +545,21 @@ local function claimAll(state: Types.TLevelsState, actions: Types.TLevelsActions
 						SortOrder = Enum.SortOrder.LayoutOrder,
 						Padding = UDim.new(0, 8),
 					}),
-					create("Frame")({
+					Lettered.Picture({
+						Picture = "Robux",
+						Longest = Layout.CLAIM_ALL_TEXT,
+						LetterSize = Layout.CLAIM_ALL_TEXT,
+						Color = Components.SlabColor("Gold"),
 						LayoutOrder = 1,
-						Size = Components.GlyphBox(Layout.CLAIM_ALL_TEXT),
-						BackgroundTransparency = 1,
-						Components.Icon("Robux", {
-							Size = UDim2.fromScale(1, 1),
-							ImageColor3 = Palette.Ink,
-						}),
+						ZIndex = 4,
 					}),
-					Label({
+					Lettered.Words({
 						LayoutOrder = 2,
-						AutomaticSize = Enum.AutomaticSize.X,
-						Size = UDim2.fromOffset(0, Layout.CLAIM_ALL_TEXT),
-						TextSize = Layout.CLAIM_ALL_TEXT,
-						TextYAlignment = Enum.TextYAlignment.Center,
-						TextColor3 = Palette.Ink,
+						Size = Layout.CLAIM_ALL_TEXT,
+						Color = Components.SlabColor("Gold"),
+						IsVerbatim = true,
 						Text = if offer then Components.Commas(offer.Robux) else "",
+						ZIndex = 4,
 					}),
 				}),
 			}),

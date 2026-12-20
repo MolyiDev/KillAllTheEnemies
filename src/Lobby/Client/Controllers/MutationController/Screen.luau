@@ -18,6 +18,7 @@ local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local TabBar = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TabBar)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local Brew = require(script.Parent.Brew)
 local Flight = require(script.Parent.Flight)
 local Mutate = require(script.Parent.Mutate)
@@ -89,8 +90,10 @@ end
 -- The brews left today, or how long until there are more: the header's words (TabBar's Info), the same on both tabs.
 local function brewsWords(state: Types.TLabState): string
 	local left = state.BrewsLeft()
-	if left > 0 then return if left == 1 then "1 BREW LEFT" else `{left} BREWS LEFT` end
-	return `NEW BREWS IN {formatCountdown(state.BrewsBackAt() - state.Clock())}`
+	if left > 0 then
+		return if left == 1 then Translate.T("1 BREW LEFT") else Translate.F("{left} BREWS LEFT", { left = left })
+	end
+	return Translate.F("NEW BREWS IN {time}", { time = formatCountdown(state.BrewsBackAt() - state.Clock()) })
 end
 
 -- The shards a dissolve gave back, rising over the MUTATE tab as the last of them lands, then fading.
@@ -201,6 +204,8 @@ local function toast(state: Types.TLabState): TextLabel
 		TextTransparency = function()
 			return 1 - shown()
 		end,
+		-- Translated where the refusal is made.
+		AutoLocalize = false,
 		Text = state.RefusedText,
 		Visible = function()
 			return shown() > 0

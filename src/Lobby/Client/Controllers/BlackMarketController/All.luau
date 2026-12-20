@@ -10,6 +10,7 @@ local GunPicture = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Gu
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local Stamp = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Stamp)
+local TextFit = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TextFit)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local BlackMarketCore = require(ReplicatedStorage.GlobalShared.Core.BlackMarketCore)
 local TData = require(ReplicatedStorage.Types.TData)
@@ -224,7 +225,7 @@ local function card(
 				Size = UDim2.fromOffset(Layout.CARD.X - 24, Layout.NAME_TEXT + 4),
 				BackgroundTransparency = 1,
 				FontFace = Font.Display,
-				TextSize = Layout.NAME_TEXT,
+				TextSize = TextFit.Fit(string.upper(gun.Name), Layout.NAME_TEXT, Layout.CARD.X - 24),
 				TextColor3 = function()
 					return Palette.White:Lerp(Palette.Lavender, dim())
 				end,

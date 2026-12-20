@@ -13,6 +13,7 @@ local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local Scrollbar = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Scrollbar)
 local TabBar = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TabBar)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
 local Cards = require(script.Parent.Cards)
@@ -174,7 +175,7 @@ local function layout(state: Types.TShopState, actions: Types.TShopActions)
 		bestSaving = math.max(bestSaving, ShopCore.Saving(offer))
 	end
 	header(2, function(): string
-		return `SAVE UP TO {math.floor(bestSaving * 100)}%`
+		return Translate.F("SAVE UP TO {percent}%", { percent = math.floor(bestSaving * 100) })
 	end)
 	local bundleX = 0
 	for _, entry in
@@ -201,7 +202,7 @@ local function layout(state: Types.TShopState, actions: Types.TShopActions)
 		bestBonus = math.max(bestBonus, ShopCore.GemsBonus(offer))
 	end
 	header(3, function(): string
-		return `UP TO +{math.floor(bestBonus * 100)}% MORE GEMS`
+		return Translate.F("UP TO +{percent}% MORE GEMS", { percent = math.floor(bestBonus * 100) })
 	end)
 	for index, offer in packs do
 		if index == #packs and index > 4 then
@@ -520,6 +521,8 @@ local function message(state: Types.TShopState): TextLabel
 		Visible = function()
 			return shown() > 0
 		end,
+		-- Said in the player's language already (a name may be in it).
+		AutoLocalize = false,
 		Text = state.Message,
 		ZIndex = 4,
 	})

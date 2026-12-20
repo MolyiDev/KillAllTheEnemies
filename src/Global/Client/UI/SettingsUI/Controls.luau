@@ -10,6 +10,7 @@ local KeyImages = require(ReplicatedStorage.GlobalShared.Utils.KeyImages)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local Components = require(script.Parent.Parent.Components)
 local Hand = require(script.Parent.Parent.Hand)
+local Lettered = require(script.Parent.Parent.Lettered)
 local Motion = require(script.Parent.Parent.Motion)
 local Pad = require(script.Parent.Parent.Pad)
 local Theme = require(script.Parent.Parent.Theme)
@@ -277,6 +278,7 @@ function Controls.Slider(
 			TextColor3 = Palette.White,
 			TextXAlignment = Enum.TextXAlignment.Right,
 			Visible = hasValue ~= false,
+			AutoLocalize = false,
 			Text = function()
 				return tostring(shown())
 			end,
@@ -414,6 +416,10 @@ function Controls.KeySlot(
 						return if (utf8.len(cap()) or 1) <= 1 then Layout.KEY_CAP_TEXT else Layout.KEY_WORDS
 					end,
 					TextColor3 = Palette.White,
+					-- A key's name stays as it is; the wheel's words are words.
+					AutoLocalize = function()
+						return KeybindsCore.WordsOf(value()) ~= nil
+					end,
 					Text = cap,
 					ZIndex = 2,
 				}),
@@ -425,6 +431,8 @@ function Controls.KeySlot(
 				Size = UDim2.new(1, -12, 0, Layout.KEY_EMPTY),
 				BackgroundTransparency = 1,
 				FontFace = Font.Display,
+				-- A longer language's PRESS A BUTTON takes a second line (the box holds two of KEY_ASK).
+				TextWrapped = true,
 				TextSize = function()
 					if isListening() then return Layout.KEY_ASK end
 					return if value() == KeybindsCore.NONE then Layout.KEY_EMPTY else Layout.KEY_WORDS
@@ -614,15 +622,20 @@ function Controls.Reset(
 			}, {
 				Name = "Face",
 				Size = UDim2.fromScale(1, 1),
-				Components.Picture(EIcons.Reset, {
+				-- The white arrow lettered as a letter, lavender warming to gold under the hand.
+				Lettered.Picture({
 					Name = "Arrow",
-					AnchorPoint = Vector2.new(0.5, 0.5),
-					Position = UDim2.fromScale(0.5, 0.5),
-					Size = Components.PictureBox(Layout.RESET_GLYPH),
-					ZIndex = 2,
-					ImageColor3 = function()
+					Picture = EIcons.Reset,
+					Longest = Layout.RESET_GLYPH,
+					LetterSize = Layout.RESET_GLYPH,
+					Weight = Lettered.GLYPH_WEIGHT,
+					Color = function()
 						return Palette.Lavender:Lerp(Palette.Gold, math.clamp(lit(), 0, 1))
 					end,
+					IsLetter = true,
+					AnchorPoint = Vector2.new(0.5, 0.5),
+					Position = UDim2.fromScale(0.5, 0.5),
+					ZIndex = 2,
 					ImageTransparency = idle,
 					Rotation = spin,
 				}),
@@ -651,6 +664,12 @@ function Controls.ResetSlab(
 	local ink = function(): number
 		return if isEnabled() then 0 else 0.5
 	end
+	local kind = function(): string
+		return if isEnabled() then "Red" else "Off"
+	end
+	local color = function(): Color3
+		return Components.SlabColor(kind())
+	end
 
 	return Components.Button({
 		Name = "ResetSlab",
@@ -663,9 +682,7 @@ function Controls.ResetSlab(
 		events,
 		create("UIScale")({ Scale = scale }),
 		Components.Slab({
-			Kind = function()
-				return if isEnabled() then "Red" else "Off"
-			end,
+			Kind = kind,
 			Brackets = true,
 			GlowTransparency = function()
 				return Lerp(0.6, 0.35, hover())
@@ -684,15 +701,24 @@ function Controls.ResetSlab(
 					VerticalAlignment = Enum.VerticalAlignment.Center,
 					Padding = UDim.new(0, Layout.SLAB_GAP),
 				}),
-				Components.Picture(EIcons.Reset, {
-					Size = Components.PictureBox(Layout.SLAB_GLYPH),
-					ImageColor3 = Palette.White,
+				Lettered.Picture({
+					Picture = EIcons.Reset,
+					Longest = Layout.SLAB_GLYPH,
+					LetterSize = Layout.SLAB_TEXT_SIZE,
+					Color = color,
+					IsLetter = true,
 					ImageTransparency = ink,
 					LayoutOrder = 1,
+					ZIndex = 4,
 				}),
-				Components.Tracked(text, Layout.SLAB_TEXT_SIZE, Layout.SLAB_TRACKING, Font.Display, {
+				Lettered.Tracked({
+					Text = text,
+					Size = Layout.SLAB_TEXT_SIZE,
+					Tracking = Layout.SLAB_TRACKING,
+					Color = color,
 					TextTransparency = ink,
 					LayoutOrder = 2,
+					ZIndex = 4,
 				}),
 			}),
 		}),

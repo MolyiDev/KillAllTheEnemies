@@ -8,6 +8,7 @@
 -- turns a letter (ClipsDescendants does not clip a turned piece).
 local StarterPlayer = game:GetService("StarterPlayer")
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local TypedLine = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TypedLine)
 
 local LetterRows = {}
@@ -122,6 +123,9 @@ export type TRowOptions = {
 	Echoes: number,
 	HasShine: boolean,
 	HasHalves: boolean,
+	-- Drawn as it is, never translated (the game's name); anything else is translated here, before it is cut into
+	-- letters (UI/Translate's T).
+	IsVerbatim: boolean?,
 }
 
 export type TSpark = {
@@ -282,6 +286,7 @@ function LetterRows.Build(
 	zIndex: number,
 	options: TRowOptions
 ): TRow
+	if not options.IsVerbatim then text = Translate.T(text) end
 	local deep = math.max(1, math.round(size * Tune.DEEP_SHARE))
 	local ink = math.clamp(math.round(size * Theme.INK_SHARE), 1, Tune.INK_MAX)
 	local isSmall = size <= Tune.SMALL

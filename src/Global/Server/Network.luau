@@ -610,11 +610,12 @@ function SerdesFunctions.Server_Rounds_WriteEVENT_Started(Value1: number, Value2
 	buffer.writef32(SendBuffer, BLOCK_START + 5, Value3)
 end
 
-function SerdesFunctions.Server_Rounds_WriteEVENT_Remaining(Value: number): ()
-	-- Allocate BLOCK: 3 bytes
-	local BLOCK_START = Allocate(3)
+function SerdesFunctions.Server_Rounds_WriteEVENT_Remaining(Value1: number, Value2: number): ()
+	-- Allocate BLOCK: 5 bytes
+	local BLOCK_START = Allocate(5)
 	buffer.writeu8(SendBuffer, BLOCK_START + 0, 47)
-	buffer.writeu16(SendBuffer, BLOCK_START + 1, Value)
+	buffer.writeu16(SendBuffer, BLOCK_START + 1, Value1)
+	buffer.writeu16(SendBuffer, BLOCK_START + 3, Value2)
 end
 
 function SerdesFunctions.Server_Rounds_WriteEVENT_Cleared(Value1: number, Value2: boolean): ()
@@ -3034,16 +3035,16 @@ function SerdesFunctions.Server_Cutscenes_WriteEVENT_TutorialCount(Value1: numbe
 	buffer.writeu8(SendBuffer, BLOCK_START + 2, Value2)
 end
 
-function SerdesFunctions.Server_Cutscenes_WriteEVENT_TutorialField(Value: { { At: Vector3, Yaw: number, Size: number, Look: number } }): ()
-	-- Allocate BLOCK: 3 bytes
-	local BLOCK_START = Allocate(3)
+function SerdesFunctions.Server_Cutscenes_WriteEVENT_TutorialField(Value1: { { At: Vector3, Yaw: number, Size: number, Look: number } }, Value2: number): ()
+	-- Allocate BLOCK: 4 bytes
+	local BLOCK_START = Allocate(4)
 	buffer.writeu8(SendBuffer, BLOCK_START + 0, 186)
 	-- START ARRAY
-	buffer.writeu16(SendBuffer, BLOCK_START + 1, #Value)
+	buffer.writeu16(SendBuffer, BLOCK_START + 1, #Value1)
 		-- Allocate BLOCK: 21 bytes
-	local ARRAY_START_1 = Allocate(21 * #Value)
-	for Index = 1, #Value do
-		local Item_1 = Value[Index]
+	local ARRAY_START_1 = Allocate(21 * #Value1)
+	for Index = 1, #Value1 do
+		local Item_1 = Value1[Index]
 		local Vector = Item_1.At
 		-- Allocate 4
 		local OPERATION_OFFSET_0 = ARRAY_START_1
@@ -3071,6 +3072,7 @@ function SerdesFunctions.Server_Cutscenes_WriteEVENT_TutorialField(Value: { { At
 		buffer.writeu8(SendBuffer, OPERATION_OFFSET_5, Item_1.Look)
 	end
 	-- END ARRAY
+	buffer.writeu8(SendBuffer, BLOCK_START + 3, Value2)
 end
 
 function SerdesFunctions.Server_Rest_WriteEVENT_Started(Value1: number, Value2: number): ()
@@ -7579,14 +7581,14 @@ local Returns = table.freeze({
 				end,
 			},
 			Remaining = {
-				Fire = function(Player: Player, Value: number): ()
+				Fire = function(Player: Player, Value1: number, Value2: number): ()
 					Load(PlayersMap[Player])
-					SerdesFunctions.Server_Rounds_WriteEVENT_Remaining(Value)
+					SerdesFunctions.Server_Rounds_WriteEVENT_Remaining(Value1, Value2)
 					PlayersMap[Player] = Save()
 				end,
-				FireAll = function(Value: number): ()
+				FireAll = function(Value1: number, Value2: number): ()
 					Load()
-					SerdesFunctions.Server_Rounds_WriteEVENT_Remaining(Value)
+					SerdesFunctions.Server_Rounds_WriteEVENT_Remaining(Value1, Value2)
 					local Buffer, Size, Instances = SendBuffer, SendCursor, SendInstances
 					for _, Player in Players:GetPlayers() do
 						Load(PlayersMap[Player])
@@ -7596,9 +7598,9 @@ local Returns = table.freeze({
 						PlayersMap[Player] = Save()
 					end
 				end,
-				FireList = function(List: {Player}, Value: number): ()
+				FireList = function(List: {Player}, Value1: number, Value2: number): ()
 					Load()
-					SerdesFunctions.Server_Rounds_WriteEVENT_Remaining(Value)
+					SerdesFunctions.Server_Rounds_WriteEVENT_Remaining(Value1, Value2)
 					local Buffer, Size, Instances = SendBuffer, SendCursor, SendInstances
 					for _, Player in List do
 						Load(PlayersMap[Player])
@@ -7608,9 +7610,9 @@ local Returns = table.freeze({
 						PlayersMap[Player] = Save()
 					end
 				end,
-				FireExcept = function(Except: Player, Value: number): ()
+				FireExcept = function(Except: Player, Value1: number, Value2: number): ()
 					Load()
-					SerdesFunctions.Server_Rounds_WriteEVENT_Remaining(Value)
+					SerdesFunctions.Server_Rounds_WriteEVENT_Remaining(Value1, Value2)
 					local Buffer, Size, Instances = SendBuffer, SendCursor, SendInstances
 					for _, Player in Players:GetPlayers() do
 						if Player == Except then
@@ -14616,14 +14618,14 @@ local Returns = table.freeze({
 				end,
 			},
 			TutorialField = {
-				Fire = function(Player: Player, Value: { { At: Vector3, Yaw: number, Size: number, Look: number } }): ()
+				Fire = function(Player: Player, Value1: { { At: Vector3, Yaw: number, Size: number, Look: number } }, Value2: number): ()
 					Load(PlayersMap[Player])
-					SerdesFunctions.Server_Cutscenes_WriteEVENT_TutorialField(Value)
+					SerdesFunctions.Server_Cutscenes_WriteEVENT_TutorialField(Value1, Value2)
 					PlayersMap[Player] = Save()
 				end,
-				FireAll = function(Value: { { At: Vector3, Yaw: number, Size: number, Look: number } }): ()
+				FireAll = function(Value1: { { At: Vector3, Yaw: number, Size: number, Look: number } }, Value2: number): ()
 					Load()
-					SerdesFunctions.Server_Cutscenes_WriteEVENT_TutorialField(Value)
+					SerdesFunctions.Server_Cutscenes_WriteEVENT_TutorialField(Value1, Value2)
 					local Buffer, Size, Instances = SendBuffer, SendCursor, SendInstances
 					for _, Player in Players:GetPlayers() do
 						Load(PlayersMap[Player])
@@ -14633,9 +14635,9 @@ local Returns = table.freeze({
 						PlayersMap[Player] = Save()
 					end
 				end,
-				FireList = function(List: {Player}, Value: { { At: Vector3, Yaw: number, Size: number, Look: number } }): ()
+				FireList = function(List: {Player}, Value1: { { At: Vector3, Yaw: number, Size: number, Look: number } }, Value2: number): ()
 					Load()
-					SerdesFunctions.Server_Cutscenes_WriteEVENT_TutorialField(Value)
+					SerdesFunctions.Server_Cutscenes_WriteEVENT_TutorialField(Value1, Value2)
 					local Buffer, Size, Instances = SendBuffer, SendCursor, SendInstances
 					for _, Player in List do
 						Load(PlayersMap[Player])
@@ -14645,9 +14647,9 @@ local Returns = table.freeze({
 						PlayersMap[Player] = Save()
 					end
 				end,
-				FireExcept = function(Except: Player, Value: { { At: Vector3, Yaw: number, Size: number, Look: number } }): ()
+				FireExcept = function(Except: Player, Value1: { { At: Vector3, Yaw: number, Size: number, Look: number } }, Value2: number): ()
 					Load()
-					SerdesFunctions.Server_Cutscenes_WriteEVENT_TutorialField(Value)
+					SerdesFunctions.Server_Cutscenes_WriteEVENT_TutorialField(Value1, Value2)
 					local Buffer, Size, Instances = SendBuffer, SendCursor, SendInstances
 					for _, Player in Players:GetPlayers() do
 						if Player == Except then

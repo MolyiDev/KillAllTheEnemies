@@ -137,6 +137,7 @@ local EEquipmentIds = require(ReplicatedStorage.Types.Enums.Data.EEquipmentIds)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local Icons = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Icons)
 local Pad = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Pad)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local KeyImages = require(ReplicatedStorage.GlobalShared.Utils.KeyImages)
@@ -354,8 +355,12 @@ local function relicSlots(index: number): { any }
 				Tag = look.Text,
 				Accent = look.Accent,
 				IsInk = look.IsInk,
-				Line = string.format(data.Description, math.floor(data.Value * 2.5 * level * data.PercentScale + 0.5)),
-				Foot = `LEVEL {level} OF {data.MaxLevel}`,
+				Line = (string.gsub(
+					Translate.T(data.Description),
+					"{n}",
+					tostring(math.floor(data.Value * 2.5 * level * data.PercentScale + 0.5))
+				)),
+				Foot = Translate.F("LEVEL {level} OF {most}", { level = level, most = data.MaxLevel }),
 			}, level)
 		)
 	end
@@ -370,8 +375,8 @@ local function relicSlots(index: number): { any }
 				Tag = "ONE USE",
 				Accent = look.Accent,
 				IsInk = look.IsInk,
-				Line = ability.Description or "",
-				Foot = `STACK x{card}`,
+				Line = Translate.T(ability.Description or ""),
+				Foot = Translate.F("STACK x{copies}", { copies = card }),
 			}, card)
 		)
 	end
@@ -441,6 +446,7 @@ local function state(phase: string, moment: string)
 		CanSkip = source(phase == "Fighting"),
 		SkipProgress = source(if phase == "Fighting" then 1 else 0.3),
 		SkipOpenedAt = source(-math.huge),
+		ViewSwappedAt = source(-math.huge),
 		VotesAt = source(-math.huge),
 		IsAutoSkip = source(false),
 		Boss = {
@@ -807,6 +813,7 @@ local function noop() end
 local ACTIONS = {
 	VoteStart = noop,
 	ToggleAutoSkip = noop,
+	ToggleView = noop,
 	UpgradeWeapon = noop,
 	UpgradeHealth = noop,
 	CastAbility = noop,
@@ -827,6 +834,8 @@ return {
 		Touch = false,
 		-- Drawn as with a pad in hand (Pad.IsActive): its buttons' pictures instead of the keys.
 		Pad = false,
+		-- The camera in first person: the view button's eye (with Touch), the health bar over the Gold.
+		FirstPerson = false,
 		-- The debug readout up in the corner, as the settings' DEBUG INFO draws it in a match.
 		Debug = false,
 		-- ECHO says a line over the HUD (DialogueController's out of a scene) half a second in: it stands over the Gold
@@ -956,6 +965,7 @@ return {
 		relicCounts = if moment == "SquadKinds" or moment == "SquadKindsLand" then KIND_RELICS else SQUAD_RELICS
 		cardsLandAt = if moment == "SquadKindsLand" then math.huge else -math.huge
 		local hudState = state(props.controls.Phase(), moment)
+		hudState.IsFirstPerson(props.controls.FirstPerson())
 		if props.controls.Downed() then
 			hudState.Downed(table.freeze({
 				{ DisplayName = "Player2" },
@@ -1725,7 +1735,7 @@ return {
 			end)
 		elseif moment == "Treasure" then
 			hudState.Announce.Kind("GoldOn")
-			hudState.Announce.Name("GOLD ZOMBIE!")
+			hudState.Announce.Name("GOLD ENEMY")
 			hudState.Announce.Count(0)
 			hudState.Announce.At(at)
 		elseif moment == "TreasureJackpot" then

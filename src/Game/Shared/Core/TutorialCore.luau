@@ -24,17 +24,71 @@ TutorialCore.EBeats = table.freeze({
 	DigRise = 10,
 	DigRex = 11,
 	DigOver = 12,
-	-- The T-Rex's run from the pit at Bravo: the dead in his way thrown down.
+	-- The T-Rex under the sand, his crack running from the pit at Bravo: the dead over it thrown down as it passes.
 	DigCharge = 13,
 })
 
--- Where the dig's first hand comes up: this far out from the third of Bravo's crystals (Mira's), away from their middle.
-TutorialCore.DIG_HAND_OUT = 6
--- Where it comes up, from Bravo's middle and Mira's crystal (both sides work it out the same).
-function TutorialCore.DigHand(bravo: Vector3, mira: Vector3): Vector3
-	local out = (mira - bravo) * Vector3.new(1, 0, 1)
+-- A crystal's reach on the floor at size 1 (the meteor crystal's rock is about 9 across): TutorialService/Field lays
+-- the field by it, and the dig's dead climb out just past it.
+TutorialCore.CRYSTAL_FOOT = 4.2
+-- Where the dig's first hand comes up: beside the field's crystal nearest the point this far out past Mira's crystal
+-- (away from Bravo's middle), this far off its foot on its side toward them. The dead climb out by the crystals that
+-- woke them (the user's, 2026-12-20), never beside one of the four.
+TutorialCore.DIG_HAND_OUT = 15
+TutorialCore.DIG_HAND_GAP = 2
+-- The T-Rex's way under the sand at Bravo (both sides time it alike: the client's crack, the server's trampled lane):
+-- from this far ahead of where he went down (the boss's dive heaves the floor there), over this many seconds, to
+-- where he bursts up this far short of their middle (his head reaches about 15 ahead of his feet: never over them),
+-- bending round onto them from the way he faced (its bend this share of the way out), as this many points.
+TutorialCore.DIG_TUNNEL_FROM = 15
+TutorialCore.DIG_TUNNEL_SECONDS = 0.85
+TutorialCore.DIG_REX_NEAR = 30
+TutorialCore.DIG_CRACK_BEND = 0.3
+TutorialCore.DIG_CRACK_POINTS = 24
+
+type TCrystalSpot = { At: Vector3, Size: number }
+
+-- Where it comes up, from Bravo's middle, Mira's crystal and the field's crystals (the first four Bravo's).
+function TutorialCore.DigHand(bravo: Vector3, mira: Vector3, crystals: { TCrystalSpot }): Vector3
+	local flat = Vector3.new(1, 0, 1)
+	local out = (mira - bravo) * flat
 	out = if out.Magnitude > 1e-3 then out.Unit else Vector3.zAxis
-	return mira + out * TutorialCore.DIG_HAND_OUT
+	local wanted = mira + out * TutorialCore.DIG_HAND_OUT
+	local best: TCrystalSpot? = nil
+	local bestAt = math.huge
+	for i, crystal in crystals do
+		if i <= 4 then continue end
+		local away = ((crystal.At - wanted) * flat).Magnitude
+		if away < bestAt then
+			best, bestAt = crystal, away
+		end
+	end
+	if not best then return wanted end
+	local toward = (bravo - best.At) * flat
+	toward = if toward.Magnitude > 1e-3 then toward.Unit else -out
+	local spot = best.At + toward * (TutorialCore.CRYSTAL_FOOT * best.Size + TutorialCore.DIG_HAND_GAP)
+	return Vector3.new(spot.X, bravo.Y, spot.Z)
+end
+
+-- The T-Rex's crack: from DIG_TUNNEL_FROM ahead of his stage (BossesCore.HeapStage: he dives the way his Rebuild
+-- leaves him facing), bending round onto Bravo, to DIG_REX_NEAR short of their middle; DIG_CRACK_POINTS points along it.
+function TutorialCore.DigCrack(stage: CFrame, bravo: Vector3): { Vector3 }
+	local flat = Vector3.new(1, 0, 1)
+	local face = stage.ZVector * flat
+	face = if face.Magnitude > 1e-3 then face.Unit else Vector3.zAxis
+	local from = stage.Position + face * TutorialCore.DIG_TUNNEL_FROM
+	local toBravo = (bravo - from) * flat
+	local distance = toBravo.Magnitude
+	local run = math.max(distance - TutorialCore.DIG_REX_NEAR, 0)
+	local to = if distance > 1e-3 then from + toBravo.Unit * run else from
+	local bend = from + face * (run * TutorialCore.DIG_CRACK_BEND)
+	local count = TutorialCore.DIG_CRACK_POINTS
+	local points = table.create(count)
+	for i = 1, count do
+		local u = (i - 1) / (count - 1)
+		points[i] = from * ((1 - u) * (1 - u)) + bend * (2 * (1 - u) * u) + to * (u * u)
+	end
+	return points
 end
 
 -- What the server tells its player (Cutscenes.TutorialStep: the step, a place, a second place), each once, in order.
@@ -101,5 +155,14 @@ TutorialCore.CANNON_OUT = 0.5
 TutorialCore.SLOW_SCALE = 0.11
 -- The escape's scene (real seconds), held as a cutscene: the lift-off, the climb, the window, the dig, the results.
 TutorialCore.ESCAPE_SECONDS = 34
+-- Its results come up this far into it, and stay until it ends and the squad goes to the lobby.
+TutorialCore.ESCAPE_RESULTS_AT = 29
+-- The mission its results say comes next: Rescue Bravo (Data/Missions/Bravo).
+TutorialCore.NEXT_MISSION = 4
+-- `tutorial scene <n>`: the scenes past the intro the server sets the story up for (StationController/Scenes' numbers,
+-- PlanTutorial.md "The scenes, numbered": change them together). 1 to 7 are the intro's, played from their start on its
+-- client; SCAN the story from the scan, CHARGE from the stand's end (the T-Rex's arrival), CANNON the same with the
+-- Cannon called at once, ESCAPE to LAST the escape (its client plays it from the scene's start).
+TutorialCore.SCENES = table.freeze({ SCAN = 8, CHARGE = 9, CANNON = 10, ESCAPE = 11, LAST = 13 })
 
 return table.freeze(TutorialCore)

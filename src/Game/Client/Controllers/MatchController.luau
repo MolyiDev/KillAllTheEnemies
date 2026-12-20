@@ -59,6 +59,15 @@ export type TResults = {
 	HasVoted: boolean,
 }
 
+-- Gone home in a pod: the EXTRACTED panel's PLAY AGAIN count and its countdown to the lobby (the results' events, heard
+-- with no results up).
+export type THomeward = {
+	ReturnAt: number,
+	Votes: number,
+	VotesNeeded: number,
+	HasVoted: boolean,
+}
+
 export type TScore = { ClassId: number, Kills: number, Deaths: number, Gold: number }
 
 local MatchController = {}
@@ -92,11 +101,14 @@ MatchController.MapName = MapsCore.DEFAULT
 -- Everybody is down and the run is held under the results (MatchEnded), until a revive resumes it or it starts over.
 MatchController.IsEnded = false
 MatchController.Results = nil :: TResults?
+MatchController.Homeward = nil :: THomeward?
 MatchController.Round = 0
 MatchController.IsPreparing = false
 -- TimeCore.GameClock the preparation ends at, and the one the wave being fought can be skipped from.
 MatchController.PrepareEndsAt = 0
 MatchController.SkipOpensAt = 0
+-- Wave bodies still to come: SKIP WAVE opens only at 0 (RoundService waits for a wave to finish spawning).
+MatchController.Owed = 0
 MatchController.Votes = 0
 MatchController.VotesNeeded = 0
 -- Bodies still to kill in the rounds being fought.
@@ -165,7 +177,7 @@ end
 
 -- PLAY AGAIN on the results. The count comes back from the server.
 function MatchController.VotePlayAgain()
-	local results = MatchController.Results
+	local results: { HasVoted: boolean }? = MatchController.Results or MatchController.Homeward
 	if not results or results.HasVoted then return end
 	results.HasVoted = true
 	ClientNetworkGame.VotePlayAgain.Fire()
@@ -246,6 +258,7 @@ local function leaveResults()
 	MatchController.IsRunning = true
 	MatchController.IsEnded = false
 	MatchController.Results = nil
+	MatchController.Homeward = nil
 	MatchController.IsReviveHeld = false
 	heldDoubling = 0
 end
@@ -301,9 +314,23 @@ ServerNetworkGame.ReviveBlast.On(function(player: Player, origin: Vector3)
 	MatchController.OnReviveBlast:Fire(player, origin, isFirst)
 end)
 
+-- With no results up, the panel of a trip home is what they are for.
+local function homeward(): THomeward
+	local home = MatchController.Homeward
+	if home then return home end
+	local made: THomeward = { ReturnAt = math.huge, Votes = 0, VotesNeeded = 0, HasVoted = false }
+	MatchController.Homeward = made
+	return made
+end
+
 ServerNetworkGame.PlayAgainVotes.On(function(votes: number, needed: number)
 	local results = MatchController.Results
-	if not results then return end
+	if not results then
+		local home = homeward()
+		home.Votes, home.VotesNeeded = votes, needed
+		changed()
+		return
+	end
 	results.Votes = votes
 	results.VotesNeeded = needed
 	changed()
@@ -311,7 +338,11 @@ end)
 
 ServerNetworkGame.ReturnTimer.On(function(seconds: number, isHeld: boolean)
 	local results = MatchController.Results
-	if not results then return end
+	if not results then
+		homeward().ReturnAt = os.clock() + seconds
+		changed()
+		return
+	end
 	results.ReturnAt = os.clock() + seconds
 	results.ReturnSeconds = seconds
 	results.IsReturnHeld = isHeld
@@ -369,6 +400,7 @@ ServerNetworkRounds.Started.On(function(round: number, bodies: number, skipInSec
 	MatchController.IsPreparing = false
 	MatchController.SkipOpensAt = TimeCore.GameClock + skipInSeconds
 	MatchController.Remaining = bodies
+	MatchController.Owed = bodies
 	MatchController.ReviveProductId = 0
 	local climb = math.min(1, (round - 1) / (RoundCore.BOSS_EVERY - 1))
 	baseTension = TENSION_FIRST + (TENSION_PEAK - TENSION_FIRST) * climb
@@ -383,8 +415,9 @@ end)
 
 ServerNetworkRounds.Surge.On(surgeShow.Play)
 
-ServerNetworkRounds.Remaining.On(function(remaining: number)
+ServerNetworkRounds.Remaining.On(function(remaining: number, owed: number)
 	MatchController.Remaining = remaining
+	MatchController.Owed = owed
 	changed()
 end)
 
@@ -397,6 +430,7 @@ ServerNetworkRounds.Cleared.On(function(round: number, isAllKilled: boolean)
 	end
 	if round ~= MatchController.Round then return end
 	MatchController.Remaining = 0
+	MatchController.Owed = 0
 	changed()
 end)
 

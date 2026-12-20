@@ -25,7 +25,7 @@ local WHITE = Color3.new(1, 1, 1)
 local Crystal = meteorFx.CRYSTAL
 -- A template folder's colour as the effects draw it (its chips, its light).
 local WAY_COLORS: { [string]: Color3 } =
-	table.freeze({ violet = Crystal.Hue, pink = Crystal.Pink, cyan = Crystal.Cyan })
+	table.freeze({ violet = Crystal.Hue, pink = Crystal.Pink, cyan = Crystal.Cyan, green = Crystal.Green })
 local MIDDLES = meteorLayouts.MIDDLES
 -- The colourways in the order a meteor's id picks them (paletteOf).
 local PALETTES =
@@ -166,6 +166,8 @@ export type TRock = {
 	-- It tumbles about this axis at this rate (radians a second).
 	Axis: Vector3,
 	Spin: number,
+	-- How many times its own size it is drawn (1 but for a scene's GrowRock).
+	Scale: number,
 }
 
 local random = Random.new()
@@ -312,16 +314,19 @@ local function newRock(
 		Glow = -1,
 		Axis = if axis.Magnitude > 1e-3 then axis.Unit else Vector3.xAxis,
 		Spin = random:NextNumber(7, 11),
+		Scale = 1,
 	}
 end
 
 -- Meteor `meteorId` (carrying a crystal with `hasCrystal`): one freed before, or a new one in `parent`. A plain one is
 -- fire; one that carries a crystal is the colourway its crystal will be (NewCrystal picks it from the same id), with
--- that crystal's prisms standing in its breaks.
-function meteorPieces.TakeRock(meteorId: number, hasCrystal: boolean, parent: Instance): TRock
+-- that crystal's prisms standing in its breaks. `paletteName` (a meteorLayouts.PALETTES key) takes a colourway no
+-- shower picks: the tutorial's meteor, in the T-Rex's green (Venom).
+function meteorPieces.TakeRock(meteorId: number, hasCrystal: boolean, parent: Instance, paletteName: string?): TRock
 	local shapes = if hasCrystal then CRYSTAL_SHAPES else PLAIN_SHAPES
 	local layout = shapes[meteorId % #shapes + 1]
-	local palette = if hasCrystal then paletteOf(meteorId) else nil
+	local named = if paletteName then meteorLayouts.PALETTES[paletteName] else nil
+	local palette = if not hasCrystal then nil elseif named then named else paletteOf(meteorId)
 	local way = if palette then palette[1] else FIRE_WAY
 	local key = `{layout.Name}/{way}`
 	local free = freeRocks[key]
@@ -330,9 +335,21 @@ function meteorPieces.TakeRock(meteorId: number, hasCrystal: boolean, parent: In
 	return newRock(layout, way, palette, key, parent)
 end
 
+-- Drawn `scale` times its own size from here on (a scene's one giant meteor): its plates, prisms and joints grown
+-- with it, its opening too (PlaceRock). Never freed after: FreeRock destroys it, so no shower draws it grown.
+function meteorPieces.GrowRock(rock: TRock, scale: number)
+	rock.Model:ScaleTo(scale)
+	rock.Scale = scale
+	table.clear(rock.Pixels)
+end
+
 -- Done with (it landed, or burned up): out of sight, kept for the next meteor. Its plates are shut by its next
 -- PlaceRock, which writes every joint again (none is written while it is hidden).
 function meteorPieces.FreeRock(rock: TRock)
+	if rock.Scale ~= 1 then
+		rock.Model:Destroy()
+		return
+	end
 	rock.Root.CFrame = HIDDEN
 	table.clear(rock.Pixels)
 	local free = freeRocks[rock.Key]
@@ -346,7 +363,9 @@ end
 -- Where it is at `at`, tumbling with `clock`, `fallen` seconds after it was let go and `share` of its fall done: its
 -- plates stand out on a quickening beat, wider as it comes, its heart glowing with them.
 function meteorPieces.PlaceRock(rock: TRock, at: Vector3, clock: number, fallen: number, share: number)
-	rock.Root.CFrame = CFrame.new(at) * CFrame.fromAxisAngle(rock.Axis, rock.Spin * clock) * HEART_OFFSET
+	local scale = rock.Scale
+	local heart = if scale == 1 then HEART_OFFSET else CFrame.new(meteorShapes.HEART * scale)
+	rock.Root.CFrame = CFrame.new(at) * CFrame.fromAxisAngle(rock.Axis, rock.Spin * clock) * heart
 
 	local beat = 0.5
 		+ 0.5 * math.sin(2 * math.pi * (Tune.OPEN_BEAT_FROM * fallen + 0.5 * Tune.OPEN_BEAT_RAMP * fallen * fallen))
@@ -357,7 +376,7 @@ function meteorPieces.PlaceRock(rock: TRock, at: Vector3, clock: number, fallen:
 		local pixel = math.round(reach * reaches[i])
 		if pixel == pixels[i] then continue end
 		pixels[i] = pixel
-		joint.Transform = CFrame.new(lines[i] * (pixel / Tune.PIXELS))
+		joint.Transform = CFrame.new(lines[i] * (pixel * scale / Tune.PIXELS))
 	end
 
 	-- HEART_FULL at its widest (both parts of the opening at full).

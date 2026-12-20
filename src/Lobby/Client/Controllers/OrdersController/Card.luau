@@ -12,8 +12,8 @@ local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
-local ItemCard = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ItemCard)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
+local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local PrizeParts = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.PrizeParts)
 local SegmentBar = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.SegmentBar)
 local Stamp = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Stamp)
@@ -223,30 +223,31 @@ local function motionOf(state: Types.TOrdersState, board: number, slot: number):
 	}
 end
 
--- The count under the bar: pops and goes pink on each tick, green once full.
-local function countLabel(clock: () -> number, motion: TCardMotion, y: number): TextLabel
+-- The count under the bar: gold, popping and going pink on each tick, green once full.
+local function countLabel(clock: () -> number, motion: TCardMotion, y: number): Frame
 	local function hot(length: number): number
 		local at = motion.TickAt()
 		return if at == -math.huge then 0 else punch(clock(), at, length)
 	end
 
-	return Label({
+	return Lettered.Words({
 		Name = "Count",
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromOffset(Layout.SIZE.X / 2, y + Layout.COUNT_TEXT / 2),
-		Size = UDim2.fromOffset(Layout.SIZE.X - 2 * Layout.BAR_INSET, Layout.COUNT_TEXT),
-		TextSize = Layout.COUNT_TEXT,
+		Size = Layout.COUNT_TEXT,
 		ZIndex = 5,
+		-- A count, or the day it was earned (translated where it is built).
+		IsVerbatim = true,
 		Text = function()
 			local caption = if motion.Caption then motion.Caption() else nil
 			if caption then return caption end
 			local shown = math.floor(motion.Count() + 1e-6)
 			return `{Components.Commas(shown)} / {Components.Commas(motion.Goal())}`
 		end,
-		TextColor3 = function()
+		Color = function()
 			local isFull = motion.Count() >= motion.Goal()
-			local base = if isFull then Parts.DONE:Lerp(Palette.White, 0.4) else Palette.White
-			return base:Lerp(Parts.FILLING:Lerp(Palette.White, 0.4), hot(Beat.TICK_HOT))
+			local base = if isFull then Parts.DONE else Palette.Gold
+			return base:Lerp(Parts.FILLING, hot(Beat.TICK_HOT))
 		end,
 		create("UIScale")({
 			Scale = function()
@@ -274,19 +275,18 @@ local function words(motion: TCardMotion): Frame
 			SortOrder = Enum.SortOrder.LayoutOrder,
 			Padding = UDim.new(0, 4),
 		}),
-		Label({
+		-- The longest names are shrunk to the card, measured in the player's language.
+		Lettered.Words({
 			Name = "Title",
 			LayoutOrder = 1,
-			Size = UDim2.fromOffset(width, Layout.NAME_TEXT + 4),
-			-- The longest names run past the card at their own size.
-			TextSize = derive(function(): number
-				local order = motion.Order()
-				return ItemCard.LineFit(if order then order.Title else "", width, Layout.NAME_TEXT)
-			end),
+			Size = Layout.NAME_TEXT,
+			MaxWidth = width,
+			Color = motion.Accent,
 			Text = function()
 				local order = motion.Order()
 				return if order then order.Title else ""
 			end,
+			ZIndex = 4,
 		}),
 		Label({
 			Name = "Goal",

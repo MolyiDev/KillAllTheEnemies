@@ -29,6 +29,7 @@ local diceFx = require(script.Parent.Parent.Parent.GlobalClient.Utils.diceFx)
 local domeFx = require(script.Parent.Parent.Parent.GlobalClient.Utils.domeFx)
 local uiSounds = require(script.Parent.Parent.Parent.GlobalClient.Utils.uiSounds)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local GunsCore = require(ReplicatedStorage.GlobalShared.Core.GunsCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
@@ -440,7 +441,7 @@ local function writePrompts()
 	for _, face in faces do
 		local card = face.Card
 		if face.Index == DIE_FACE then
-			face.Prompt.ObjectText = if hand then `{hand.RerollPrice} GOLD` else ""
+			face.Prompt.ObjectText = if hand then Translate.F("{price} GOLD", { price = hand.RerollPrice }) else ""
 		elseif card then
 			local rarity = RARITIES[rarityOf(shown, card)]
 			face.Prompt.ObjectText = if rarity then rarity.Text else ""
@@ -1261,7 +1262,7 @@ local function newPrompt(index: number): ProximityPrompt
 	local prompt = Instance.new("ProximityPrompt")
 	prompt.Name = `UpgradePod{index}`
 	prompt.Style = Enum.ProximityPromptStyle.Custom
-	prompt.ActionText = if index == DIE_FACE then "REROLL" else ""
+	prompt.ActionText = if index == DIE_FACE then Translate.Mark("REROLL") else ""
 	prompt.ObjectText = ""
 	prompt.KeyboardKeyCode = Enum.KeyCode.F
 	-- X and the face buttons are abilities and the jump; the stick's press is free.

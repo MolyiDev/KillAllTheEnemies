@@ -6,6 +6,7 @@
 -- The view files are nonstrict: a vide tree mixes properties and children in one table, which strict mode reads as
 -- an array of whatever its first child is and rejects. The state they read is typed in Types.luau, strictly.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local StarterPlayer = game:GetService("StarterPlayer")
 local UserInputService = game:GetService("UserInputService")
 local vide = require(ReplicatedStorage.Packages.vide)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
@@ -16,6 +17,7 @@ local Icons = require(script.Parent.Icons)
 local Pad = require(script.Parent.Pad)
 local PixelSnap = require(script.Parent.PixelSnap)
 local Theme = require(script.Parent.Theme)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 
 local create = vide.create
 local action = vide.action
@@ -1517,6 +1519,11 @@ local function gloss(look: () -> { [string]: Color3 }, fields: () -> string?, sp
 	})
 end
 
+-- A slab kind's full colour (a third down its face): what words lettered on it take, so their block is its deep tone.
+function Components.SlabColor(kind: string): Color3
+	return GLOSS[kind].Mid
+end
+
 -- His glossy slab (SKIP WAVE, the countdown, the money packs, every button) in the gloss look, in its kind's own
 -- colour all through. `spec` fields may be sources: Kind ("Go", "Gold", "Pink", "Violet", "Steel", "Red" or "Off"),
 -- GlowTransparency, Brackets, BracketsClosed, SquareSide (the side it meets another piece flush on, as
@@ -1775,9 +1782,16 @@ end
 
 -- Two words as one tag: `spec.Text` strong ("+15,000", "+ HEAVY SNIPER") and `spec.Kind` quiet (GEMS, UNCOMMON) in one
 -- accent, under one edge, so they read as one piece. `spec` as Components.Tag's (Flash whitens the strong half only).
+-- `spec.Plate`, a frame of the pair's height with no corner or edge of its own, stands in for the strong half (a title's
+-- lettered plate): the pair rounds it and edges it with the other half.
 function Components.TagPair(spec: TProps, props: TProps?): Frame
 	local tall = spec.Height or 30
 	local function half(isQuiet: boolean): Frame
+		if not isQuiet and spec.Plate then
+			spec.Plate.LayoutOrder = 1
+			Components.Corner(Look.TAG_CORNER, "Right").Parent = spec.Plate
+			return spec.Plate
+		end
 		local each = table.clone(spec)
 		each.Text = if isQuiet then spec.Kind else spec.Text
 		each.IsQuiet = isQuiet
@@ -2043,6 +2057,8 @@ function Components.KeyBadge(key: any, size: number, props: TProps?, padKey: any
 			Size = UDim2.fromScale(1, 1),
 			BackgroundTransparency = 1,
 			FontFace = Font.Display,
+			-- A key's name, never translated: a lone letter sent to translation comes back as a word.
+			AutoLocalize = false,
 			-- A letter fills the cap; a word (SPACE, LMB) is drawn down to fit across it.
 			TextSize = function()
 				local length = utf8.len(read(name)) or 1
@@ -2064,11 +2080,13 @@ function Components.Tracked(text: string, size: number, tracking: number, font: 
 	local transparency = props.TextTransparency or 0
 	local letters = {}
 	local count = 0
-	-- By character, not byte: a letter may be more than one.
-	for _, code in utf8.codes(text) do
+	-- By character, not byte: a letter may be more than one. Translated whole before it is cut, each letter then kept
+	-- from the engine's own translation.
+	for _, code in utf8.codes(Translate.T(text)) do
 		count += 1
 		letters[count] = create("TextLabel")({
 			LayoutOrder = count,
+			AutoLocalize = false,
 			AutomaticSize = Enum.AutomaticSize.X,
 			Size = UDim2.fromOffset(0, size),
 			BackgroundTransparency = 1,

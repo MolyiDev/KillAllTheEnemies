@@ -3,8 +3,8 @@
 -- the avatar, the picked piece on the right. COSMETICS is the locker (PlanCosmetics.md section 4, Locker/): a rail of
 -- body places, one panel with the place's slots, ITEMS | COLORS | ADJUST and a foot slab, OUTFITS, and UNDO | REDO |
 -- RANDOM | RESET under the avatar. Every change in the locker is worn on the avatar at once and sent as the whole look
--- (Equipment.Dress), so UNDO and REDO are only looks sent again; a paint other than a look's own colours without the
--- COLORS pass is tried on (shown, never sent) and the foot sells the pass. What may be worn is EquipmentService's to
+-- (Equipment.Dress), so UNDO and REDO are only looks sent again; a paint other than a look's own colours or an ADJUST
+-- off its rest without the STYLE pass is tried on (shown, never sent) and the foot sells the pass. What may be worn is EquipmentService's to
 -- decide: a look it refused goes back to what it saved. The classes screen (LobbyController) holds the page and says
 -- when it is on show and on which tab (ShowFor); the page builds itself into that screen (BuildPage).
 local MarketplaceService = game:GetService("MarketplaceService")
@@ -238,15 +238,23 @@ local function filled(dress: TDress): TDress
 	return dress
 end
 
--- Whether the look being made is a try-on: painted past the looks' own colours and what is saved, without the pass or
--- its trial. Reads vide sources.
+-- Whether `dress` is a try-on: painted past the looks' own colours or moved off their rest, past what is saved, without
+-- the STYLE pass or its trial. Reads vide sources.
+local function isTryOnOf(dress: TDress): boolean
+	if state.HasPass() then return false end
+	local outfits = state.Outfits()
+	return Parts.AddsPaint(dress, state.SavedPaints(), outfits)
+		or Parts.AddsAdjust(dress, state.SavedAdjusts(), outfits)
+end
+
+-- Whether the look being made is a try-on (isTryOnOf). Reads vide sources.
 local function isTryOn(): boolean
-	return not state.HasPass() and Parts.AddsPaint(state.Dress(), state.SavedPaints(), state.Outfits())
+	return isTryOnOf(state.Dress())
 end
 
 -- Sends `dress` to be worn, unless it is a try-on (shown only).
 local function send(dress: TDress)
-	if not state.HasPass() and Parts.AddsPaint(dress, state.SavedPaints(), state.Outfits()) then return end
+	if isTryOnOf(dress) then return end
 	local bytes = {}
 	EquipmentCore.PackDress(dress, bytes)
 	looksAsked += 1
@@ -524,7 +532,7 @@ function EquipmentController.SetShown(isShown: boolean, isByScreen: boolean)
 		state.IsHelpOpen(false)
 		stamp(state.ShownAt)
 	end)
-	-- A COLORS trial started in Roblox's Shop is told by nothing else for now.
+	-- A STYLE PASS trial started in Roblox's Shop is told by nothing else for now.
 	if isShown and not state.HasPass() then ShopController.CheckTrials() end
 end
 

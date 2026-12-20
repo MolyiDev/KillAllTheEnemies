@@ -11,7 +11,7 @@ local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
-local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
@@ -45,6 +45,7 @@ local Tune = table.freeze({
 	SCAN_SECONDS = 3.2,
 	ARROW = 124,
 	TOGGLE = 104,
+	BUY_TEXT = 58,
 	BUY = Vector2.new(440, 112),
 	DOT = 16,
 	-- The UI's corner brackets: round each button (legs and stroke), round the whole projection (and its inset).
@@ -179,16 +180,6 @@ local function shownMark(picture: () -> string?, props)
 	end)
 end
 
-local function label(props)
-	return create("TextLabel")({
-		BackgroundTransparency = 1,
-		FontFace = Theme.Font.Display,
-		TextColor3 = WHITE,
-		AutoLocalize = false,
-		props,
-	})
-end
-
 -- ============================== The marquee ==============================
 
 local function marqueeSurface(state: TState, face: BasePart, faces: TFaces)
@@ -203,7 +194,12 @@ local function marqueeSurface(state: TState, face: BasePart, faces: TFaces)
 		local name = state.Offer()
 		local offer = if name then ShopCore.ByName[name] else nil
 		if not offer then return "" end
-		if offer.Subtitle and offer.Subtitle ~= "BUNDLE" then return `{offer.Title} {offer.Subtitle}` end
+		if offer.Subtitle and offer.Subtitle ~= "BUNDLE" then
+			return Translate.F("{title} {subtitle}", {
+				title = Translate.T(offer.Title),
+				subtitle = Translate.T(offer.Subtitle),
+			})
+		end
 		return offer.Title
 	end)
 	local picture = markOf(state, faces)
@@ -492,40 +488,40 @@ local function hologram(state: TState, actions: TActions, face: BasePart)
 						Padding = UDim.new(0, 14),
 						SortOrder = Enum.SortOrder.LayoutOrder,
 					}),
-					label({
+					-- Lettered in the look's own colour.
+					Lettered.Words({
 						Name = "Word",
 						LayoutOrder = 1,
-						AutomaticSize = Enum.AutomaticSize.X,
-						Size = UDim2.fromOffset(0, Tune.BUY.Y),
 						Text = function()
 							return if state.IsOwned() then "OWNED" else "BUY"
 						end,
-						TextSize = 58,
+						Size = Tune.BUY_TEXT,
+						Color = state.Accent,
 						ZIndex = 22,
-						create("UIStroke")({ Color = state.Accent, Thickness = 4 }),
 					}),
 					show(function()
 						return not state.IsOwned()
 					end, function()
-						return Components.Icon("Robux", {
+						return Lettered.Picture({
+							Picture = "Robux",
+							Longest = 46,
+							LetterSize = Tune.BUY_TEXT,
+							Color = state.Accent,
 							LayoutOrder = 2,
-							Size = UDim2.fromOffset(46, 46),
-							ImageColor3 = WHITE,
 							ZIndex = 22,
 						})
 					end),
 					show(function()
 						return not state.IsOwned()
 					end, function()
-						return label({
+						return Lettered.Words({
 							Name = "Price",
 							LayoutOrder = 3,
-							AutomaticSize = Enum.AutomaticSize.X,
-							Size = UDim2.fromOffset(0, Tune.BUY.Y),
 							Text = price,
-							TextSize = 58,
+							IsVerbatim = true,
+							Size = Tune.BUY_TEXT,
+							Color = state.Accent,
 							ZIndex = 22,
-							create("UIStroke")({ Color = state.Accent, Thickness = 4 }),
 						})
 					end),
 				}),

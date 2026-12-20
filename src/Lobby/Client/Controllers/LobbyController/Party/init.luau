@@ -16,7 +16,7 @@ local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lett
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
-local MissionsCore = require(ReplicatedStorage.GlobalShared.Core.MissionsCore)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local uiSounds = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.uiSounds)
 local Page = require(script.Page)
@@ -111,7 +111,7 @@ local function clock(state: Types.TLobbyState, slide: () -> number, shown: () ->
 
 	return Heading.Info({
 		Text = function()
-			return `CLOSES IN {math.max(seconds(), 0)}s`
+			return Translate.F("CLOSES IN {seconds}s", { seconds = math.max(seconds(), 0) })
 		end,
 		Glyph = EIcons.Stopwatch,
 		Color = function()
@@ -167,8 +167,11 @@ local function createButton(state: Types.TLobbyState, actions: Types.TLobbyActio
 	local hand = Hand.React("Operate", isLive)
 	local dealt = Parts.Dealt(state, elapsed, ScreenMotion.Deal(0.05, Gesture.CREATE_ROW))
 	local word = derive(function(): string
-		if not state.IsHost() then return "HOST IS PICKING" end
-		return if isLive() then "CREATE" else MissionsCore.ClosedText(Parts.PickedMission(state))
+		if not state.IsHost() then return Translate.T("HOST IS PICKING") end
+		if isLive() then return Translate.T("CREATE") end
+		local mission = Parts.PickedMission(state)
+		if not mission.Enabled then return Translate.T("COMING SOON") end
+		return Translate.F("LEVEL {level}", { level = mission.Level })
 	end)
 	-- Asked and not answered yet. The server answers by moving the pad on, so a press it turned down is let go after a
 	-- while rather than holding CREATE in.
@@ -277,6 +280,7 @@ local function createButton(state: Types.TLobbyState, actions: Types.TLobbyActio
 				Lettered.Words({
 					Name = "Closed",
 					Text = word,
+					IsVerbatim = true,
 					Size = Layout.CREATE_CLOSED_TEXT,
 					Color = wordColor,
 					LayoutOrder = 2,

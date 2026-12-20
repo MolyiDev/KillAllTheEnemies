@@ -8,6 +8,7 @@ local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
+local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local WeaponsParts = require(script.Parent.Parent.Controllers.WeaponsController.Parts)
@@ -112,22 +113,28 @@ function skinStrip.Build(spec: TSpec): { Instance }
 				TextColor3 = Palette.Lavender,
 				Text = "SKIN",
 			}),
-			Label({
-				Position = UDim2.fromOffset(Layout.SKIN_NAME.X, Layout.SKIN_NAME.Y),
-				Size = UDim2.fromOffset(240, Layout.SKIN_NAME_TEXT),
-				TextSize = Layout.SKIN_NAME_TEXT,
+			Lettered.Words({
+				AnchorPoint = Vector2.new(0, 0.5),
+				Position = UDim2.fromOffset(Layout.SKIN_NAME.X, Layout.SKIN_NAME.Y + Layout.SKIN_NAME_TEXT / 2),
+				Size = Layout.SKIN_NAME_TEXT,
+				MaxWidth = 240,
+				Color = Palette.Gold,
+				TextXAlignment = Enum.TextXAlignment.Left,
+				ZIndex = 4,
 				Text = function(): string
 					local skins = spec.Skins()
 					local skin = if skins then skins[spec.Look()] else nil
 					return if skin then string.upper(skin.Name) else "DEFAULT"
 				end,
 			}),
-			Label({
-				AnchorPoint = Vector2.new(1, 0),
-				Position = UDim2.fromOffset(Layout.SKIN_COUNT_RIGHT, Layout.SKIN_COUNT_Y),
-				Size = UDim2.fromOffset(100, Layout.SKIN_COUNT_TEXT),
+			Lettered.Words({
+				AnchorPoint = Vector2.new(1, 0.5),
+				Position = UDim2.fromOffset(Layout.SKIN_COUNT_RIGHT, Layout.SKIN_COUNT_Y + Layout.SKIN_COUNT_TEXT / 2),
+				Size = Layout.SKIN_COUNT_TEXT,
+				Color = Palette.Lavender,
 				TextXAlignment = Enum.TextXAlignment.Right,
-				TextSize = Layout.SKIN_COUNT_TEXT,
+				IsVerbatim = true,
+				ZIndex = 4,
 				Text = function(): string
 					return `{spec.Look() + 1} / {looks()}`
 				end,

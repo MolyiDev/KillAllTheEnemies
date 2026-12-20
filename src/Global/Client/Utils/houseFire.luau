@@ -204,13 +204,18 @@ function houseFire.Soot(emitter: ParticleEmitter, size: number): ParticleEmitter
 	emitter.Color = ColorSequence.new(Flame.Soot, Flame.SootPale)
 	emitter.LightEmission = 0.05
 	emitter.LightInfluence = 0
-	emitter.ZOffset = -0.6
+	emitter.ZOffset = houseFire.SMOKE_BEHIND
 	return emitter
 end
 
 -- The puff sprite is four puffs on a 2x2 sheet (the kits' FLIPBOOK_GRID2X2): an emitter drawing it without the sheet
--- draws all four on every particle, a clump of balls. Every emitter of the puff goes through here.
+-- draws all four on every particle, a clump of balls. Every emitter of the puff goes through here, and is set back
+-- behind whatever shares its place (SMOKE_BEHIND): two emitters at one point with the same ZOffset are sorted in no
+-- fixed order, so smoke over a fire or a ribbon covered it on one frame and not the next (the user's, 2026-12-20). A
+-- kit that wants a puff in front sets its own ZOffset after this.
+houseFire.SMOKE_BEHIND = -0.6
 function houseFire.Sheet(emitter: ParticleEmitter)
+	emitter.ZOffset = houseFire.SMOKE_BEHIND
 	emitter.FlipbookLayout = Enum.ParticleFlipbookLayout.Grid2x2
 	emitter.FlipbookMode = Enum.ParticleFlipbookMode.Loop
 	emitter.FlipbookFramerate = NumberRange.new(0)

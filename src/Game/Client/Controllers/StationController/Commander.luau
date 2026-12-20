@@ -194,6 +194,51 @@ Commander.POSES = table.freeze({
 		LegR = { 0.04, 0, 0.08 },
 		LegL = { -0.06, 0, -0.06 },
 	}),
+	-- Mira at ease: the rifle brought up before the chest in the right hand, the left hand to it, the weight back on one
+	-- leg, looking it over (Dig turns it in the hand and the head follows it: LookPoint).
+	Inspect = pose({
+		Torso = { 0, -0.02, 0, -0.06, -0.12, 0.02 },
+		Head = { -0.3, 0, 0 },
+		ArmR = { 1.25, 0, -0.42 },
+		ArmL = { 1.05, 0, 0.62 },
+		LegR = { -0.08, 0, 0.14 },
+		LegL = { 0.12, 0, -0.06 },
+	}),
+	-- Mira bringing it up close to her eyes, leaning in over it, the weight forward.
+	InspectHigh = pose({
+		Torso = { 0, -0.05, -0.1, -0.16, -0.2, 0 },
+		Head = { -0.45, 0.1, 0.08 },
+		ArmR = { 1.6, 0, -0.5 },
+		ArmL = { 1.4, 0, 0.7 },
+		LegR = { 0.1, 0, 0.12 },
+		LegL = { -0.12, 0, -0.08 },
+	}),
+	-- Mira turned the other way over it, the weight on her left leg, the rifle tipped out, the head cocked.
+	InspectTilt = pose({
+		Torso = { 0.06, 0, 0, -0.04, 0.14, -0.04 },
+		Head = { -0.25, -0.15, -0.12 },
+		ArmR = { 1.12, 0, -0.18 },
+		ArmL = { 0.92, 0, 0.48 },
+		LegR = { 0.14, 0, 0.08 },
+		LegL = { -0.1, 0, -0.14 },
+	}),
+	-- On guard, the dead about to come: the gun up before the belt in both hands, square on the legs (Dig hands the
+	-- body to the game's hold from here: only the arms are posed, so nothing but the draw moves at the hand-over).
+	Ready = pose({
+		ArmR = { 0.95, 0, -0.35 },
+		ArmL = { 1.15, 0, 0.6 },
+		LegR = { 0.04, 0, 0.1 },
+		LegL = { -0.04, 0, -0.1 },
+	}),
+	-- Thrown down by a blast: dropped low on bent legs, turned from it, both arms over the head.
+	Duck = pose({
+		Torso = { 0, -0.48, 0.2, -0.42, 0.22, 0.06 },
+		Head = { -0.45, 0.15, 0 },
+		ArmR = { 2.55, 0, -0.55 },
+		ArmL = { 2.45, 0, 0.6 },
+		LegR = { 0.85, 0, 0.12 },
+		LegL = { -0.45, 0, -0.12 },
+	}),
 	-- The gun let drop, the head back: looking up at something far too big.
 	Awe = pose({
 		Torso = { 0, -0.04, 0.12, 0.12, 0, 0 },
@@ -459,7 +504,15 @@ export type TBody = {
 	Anchor: CFrame?,
 	Style: string,
 	OnStep: ((foot: string, scale: number) -> ())?,
+	-- Breathing (Breathe): breaths a second, how deep, its phase and its clock, nil for none; and the pose with the
+	-- breath on it, reused.
+	Breath: TBreath?,
+	Shown: { number },
 }
+
+-- A body breathing over its pose: the chest rising and opening with each breath, the head kept level, and the weight
+-- swayed slowly from foot to foot (its legs stand where they are).
+type TBreath = { Rate: number, Depth: number, Phase: number, Clock: number }
 
 -- The caller (its Body part, which every other part is welded to, and its Button's weld) held before the chest: the
 -- thumb `Reach` studs off the button (0 pressing it), brought `Share` of the way up (0 to 1).
@@ -548,6 +601,8 @@ function Commander.New(model: Model, clips: Clips.TClips?): TBody
 		Anchor = nil,
 		Style = "Stalk",
 		OnStep = nil,
+		Breath = nil,
+		Shown = table.create(COUNT, 0),
 	}
 end
 
@@ -565,6 +620,23 @@ function Commander.Pose(body: TBody, target: { number }, frequency: number?, dam
 		blend(body, 0.3)
 		body.Clip = nil
 	end
+end
+
+-- The body breathes over whatever it does, `rate` breaths a second, `depth` deep (1 a calm breath), each on its own
+-- `phase`; nil stops it. Its rate and depth change with no jump.
+function Commander.Breathe(body: TBody, rate: number?, depth: number?, phase: number?)
+	if not rate then
+		body.Breath = nil
+		return
+	end
+	local breath = body.Breath
+	if breath then
+		-- The same moment of the breath at the new rate.
+		breath.Phase += 2 * math.pi * (breath.Rate - rate) * breath.Clock
+		breath.Rate, breath.Depth = rate, depth or 1
+		return
+	end
+	body.Breath = { Rate = rate, Depth = depth or 1, Phase = phase or 0, Clock = 0 }
 end
 
 -- Puts the body on a pose at once (a cut).
@@ -702,8 +774,14 @@ local function drive(body: TBody, dt: number)
 			local off = wrap(wanted - yaw)
 			local heading = Vector3.new(-math.sin(yaw), 0, -math.cos(yaw))
 				:Lerp(to.Unit, 1 - math.clamp(math.abs(off) / 1.4, 0, 0.75))
-			local step =
-				math.min(body.Speed * math.max(0.12, math.cos(math.min(math.abs(off), 1.5))) * dt, to.Magnitude)
+			-- Never the way it faces while that is away from the goal: turned round on the spot first, or a body
+			-- facing a desk walks into it as it turns from it.
+			local step = if heading:Dot(to) <= 0
+				then 0
+				else math.min(
+					body.Speed * math.max(0.12, math.cos(math.min(math.abs(off), 1.5))) * dt,
+					to.Magnitude
+				)
 			position += heading.Unit * step
 			position = Vector3.new(position.X, position.Y + (goal.Y - position.Y) * math.min(1, dt * 8), position.Z)
 		end
@@ -939,7 +1017,28 @@ function Commander.Step(body: TBody, dt: number)
 		speeds[i] += accel * dt
 		value[i] += speeds[i] * dt
 	end
-	local parts = frames(value)
+	-- The breath over the pose, never into its springs.
+	local shown = value
+	local breath = body.Breath
+	if breath then
+		breath.Clock += dt
+		local clock = breath.Clock
+		local depth = breath.Depth
+		local inhale = math.sin(2 * math.pi * breath.Rate * clock + breath.Phase)
+		local sway = math.sin(2 * math.pi * breath.Rate * 0.29 * clock + breath.Phase * 1.7)
+		shown = body.Shown
+		for i = 1, COUNT do
+			shown[i] = value[i]
+		end
+		shown[TORSO + 1] += 0.035 * depth * inhale
+		shown[TORSO + 3] += 0.035 * depth * inhale
+		shown[HEAD] -= 0.03 * depth * inhale
+		shown[ARM_R + 2] += 0.035 * depth * inhale
+		shown[ARM_L + 2] -= 0.035 * depth * inhale
+		shown[TORSO] += 0.06 * depth * sway
+		shown[TORSO + 5] += 0.025 * depth * sway
+	end
+	local parts = frames(shown)
 
 	-- The stride over it, as fast as the body goes (a turn on the spot steps round too).
 	local pace = velocity.Magnitude + math.abs(body.TurnSpeed) * Tune.TURN_STEPS

@@ -7,6 +7,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(script.Parent.Components)
+local Lettered = require(script.Parent.Lettered)
 local Motion = require(script.Parent.Motion)
 local Theme = require(script.Parent.Theme)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
@@ -23,6 +24,11 @@ Stamp.Look = table.freeze({
 	TEXT = 24,
 	PAD = 0,
 	SLANT = -9,
+	-- The lettered check's longer side and the gap after it, and the word's room beside them (6 px each side): a longer
+	-- language's word is drawn smaller to stay on it.
+	CHECK = 29,
+	GAP = 10,
+	WORD_ROOM = 139,
 })
 -- A header's: as wide as its word (the tag's own room each side), level.
 Stamp.HeaderLook = table.freeze({
@@ -99,11 +105,45 @@ function Stamp.Build(spec: TSpec, props: { [any]: any }?): Frame
 		end
 		else accent:Lerp(Palette.White, STRIKE_RING_WHITE)
 
+	-- A stamp's tick and word are lettered over a bare tag; a header keeps the tag's own word, which sizes it.
+	local lettered = if isHeader
+		then nil
+		else create("Frame")({
+			Name = "Words",
+			Size = UDim2.fromScale(1, 1),
+			BackgroundTransparency = 1,
+			ZIndex = 4,
+			create("UIListLayout")({
+				FillDirection = Enum.FillDirection.Horizontal,
+				HorizontalAlignment = Enum.HorizontalAlignment.Center,
+				VerticalAlignment = Enum.VerticalAlignment.Center,
+				SortOrder = Enum.SortOrder.LayoutOrder,
+				Padding = UDim.new(0, look.GAP),
+			}),
+			Lettered.Picture({
+				Picture = EIcons.Check,
+				Longest = look.CHECK,
+				LetterSize = look.TEXT,
+				Color = accent,
+				IsLetter = true,
+				LayoutOrder = 1,
+				ZIndex = 4,
+			}),
+			Lettered.Words({
+				Text = spec.Text,
+				IsVerbatim = spec.AutoLocalize == false,
+				Size = look.TEXT,
+				Color = accent,
+				MaxWidth = look.WORD_ROOM,
+				LayoutOrder = 2,
+				ZIndex = 4,
+			}),
+		})
+
 	return Components.Tag({
 		Accent = accent,
 		IsInk = spec.IsInk,
-		Text = spec.Text,
-		Icon = if isHeader then nil else EIcons.Check,
+		Text = if isHeader then spec.Text else "",
 		Height = look.HEIGHT,
 		Width = look.WIDTH,
 		TextSize = look.TEXT,
@@ -162,6 +202,7 @@ function Stamp.Build(spec: TSpec, props: { [any]: any }?): Frame
 				end,
 			}),
 		}),
+		lettered,
 		props,
 	})
 end

@@ -10,16 +10,19 @@ local Players = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local StarterPlayer = game:GetService("StarterPlayer")
 local TextService = game:GetService("TextService")
 local Workspace = game:GetService("Workspace")
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(script.Parent.Components)
 local Hand = require(script.Parent.Hand)
+local Lettered = require(script.Parent.Lettered)
 local Motion = require(script.Parent.Motion)
 local Pad = require(script.Parent.Pad)
 local TextSizeBoost = require(script.Parent.TextSizeBoost)
 local Theme = require(script.Parent.Theme)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local UiClock = require(script.Parent.UiClock)
 local WorldWords = require(script.Parent.WorldWords)
 local frameLabel = require(script.Parent.Parent.Utils.frameLabel)
@@ -233,6 +236,8 @@ end
 -- How wide `text` is drawn at `size` in `font`; an estimate when TextService cannot say (it throws on a failed
 -- font load), so a plate is never left unmade. Yields.
 local function measure(params: GetTextBoundsParams, text: string, size: number, font: Font): number
+	-- As the line draws it, in the player's language.
+	text = Translate.T(text)
 	params.Text = text
 	params.Font = font
 	params.Size = math.max(1, size - TextSizeBoost())
@@ -564,13 +569,17 @@ end
 
 -- A line of the prompt's words (`line`: Text, Size, Font, Color, Y, Width, Delay), sliding in from the left `Delay`
 -- after the plate arrives.
-local function words(tl: TTimeline, line): TextLabel
+local function arrivalOf(tl: TTimeline, line): () -> number
 	local changedAt = line.ChangedAt
-	local arrived = derive(function(): number
+	return derive(function(): number
 		local from = tl.ShownAt()
 		if changedAt then from = math.max(from, changedAt()) end
 		return Progress(tl.Now(), from, 0.32, line.Delay)
 	end)
+end
+
+local function words(tl: TTimeline, line): TextLabel
+	local arrived = arrivalOf(tl, line)
 
 	return create("TextLabel")({
 		AnchorPoint = Vector2.new(0, 0.5),
@@ -582,6 +591,32 @@ local function words(tl: TTimeline, line): TextLabel
 		FontFace = line.Font,
 		TextSize = line.Size,
 		TextColor3 = line.Color,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextTransparency = function()
+			return 1 - Motion.Out(math.min(arrived() / 0.6, 1))
+		end,
+		-- Translated here, as Measure measured it: the engine's own translation would draw words of another width.
+		AutoLocalize = false,
+		Text = function(): string
+			local text = line.Text
+			return Translate.T(if type(text) == "function" then text() else text)
+		end,
+		ZIndex = 10,
+	})
+end
+
+-- The prompt's action lettered (`line` as words' less Font, Color as its colour), sliding in as a line does.
+local function titleWords(tl: TTimeline, line): Frame
+	local arrived = arrivalOf(tl, line)
+
+	return Lettered.Words({
+		AnchorPoint = Vector2.new(0, 0.5),
+		Position = function()
+			return UDim2.fromOffset(Layout.WORDS_LEFT - 20 * (1 - Motion.Decelerate(arrived())), line.Y)
+		end,
+		Size = line.Size,
+		MaxWidth = line.Width,
+		Color = line.Color,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		TextTransparency = function()
 			return 1 - Motion.Out(math.min(arrived() / 0.6, 1))
@@ -844,12 +879,11 @@ function WorldPrompt.Plate(spec: TSpec, tl: TTimeline): TextButton
 				ZIndex = 10,
 			}
 		),
-		words(tl, {
+		titleWords(tl, {
 			Text = spec.Title,
 			ChangedAt = spec.ChangedAt,
 			Size = Layout.TITLE,
-			Font = Font.Display,
-			Color = WHITE,
+			Color = Palette.Pink,
 			Y = Layout.TITLE_Y,
 			Width = spec.WordsWidth,
 			Delay = 0.1,

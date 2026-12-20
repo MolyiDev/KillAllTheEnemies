@@ -15,6 +15,7 @@ local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local uiSounds = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.uiSounds)
 local Types = require(script.Parent.Types)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
@@ -161,8 +162,8 @@ local function pours(state: Types.TState): { TPour }
 	local record = state.Record()
 	if not record then return {} end
 	local sources = {
-		{ Word = "WAVES", Amount = record.XpWaves },
-		{ Word = "BOSSES", Amount = record.XpBosses },
+		{ Word = Translate.Mark("WAVES"), Amount = record.XpWaves },
+		{ Word = Translate.Mark("BOSSES"), Amount = record.XpBosses },
 	}
 	local total = 0
 	for _, entry in sources do
@@ -206,7 +207,8 @@ local function chip(clock: Types.TClock, pour: TPour, index: number): Frame
 	local poured = function(): number
 		return clock.Since(pour.At, pour.Seconds)
 	end
-	local words = `{pour.Word}   {plus(pour.Amount)}`
+	-- In the player's language, both copies (the unseen one sizes the chip) drawn as they are.
+	local words = Translate.F("{word}   {xp}", { word = Translate.T(pour.Word), xp = plus(pour.Amount) })
 	-- In derives: the tag repaints only when they change. Its words whiten as the Xp pours.
 	local flash = derive(function(): number
 		return 0.5 * Motion.Bump(poured())
@@ -230,6 +232,7 @@ local function chip(clock: Types.TClock, pour: TPour, index: number): Frame
 			AutomaticSize = Enum.AutomaticSize.X,
 			TextSize = Layout.CHIP_TEXT,
 			TextTransparency = 1,
+			AutoLocalize = false,
 			Text = words,
 			create("UIPadding")({
 				PaddingLeft = UDim.new(0, Layout.CHIP_PADDING),
@@ -245,6 +248,7 @@ local function chip(clock: Types.TClock, pour: TPour, index: number): Frame
 				Accent = Palette.Green,
 				IsQuiet = true,
 				Text = words,
+				AutoLocalize = false,
 				Height = Layout.CHIP_HEIGHT,
 				TextSize = Layout.CHIP_TEXT,
 				Pad = Layout.CHIP_PADDING,
@@ -312,7 +316,7 @@ function Header.Build(state: Types.TState, clock: Types.TClock): Frame
 		return math.floor(value() + 1e-6)
 	end)
 	local levelText = derive(function(): string
-		return `LV {level()}`
+		return Translate.F("LV {level}", { level = level() })
 	end)
 	local fillPx = derive(function(): number
 		return math.round((value() - level()) * Layout.BAR_SIZE.X)
@@ -444,11 +448,16 @@ function Header.Build(state: Types.TState, clock: Types.TClock): Frame
 				return 1 + Timing.BADGE_SCALE * (1 - stamped()) + Timing.PUNCH * punch()
 			end,
 		}),
-		Components.Picture(EIcons.Rank, {
+		-- Lettered in the card's gold, as the LV beside it.
+		Lettered.Picture({
 			Name = "Rank",
+			Picture = EIcons.Rank,
+			Longest = Layout.BADGE_GLYPH,
+			LetterSize = Layout.LV_TEXT,
+			Weight = Lettered.GLYPH_WEIGHT,
+			Color = Palette.Gold,
 			AnchorPoint = Vector2.new(0.5, 0.5),
 			Position = UDim2.fromScale(0.5, 0.5),
-			Size = Components.PictureBox(Layout.BADGE_GLYPH),
 			ZIndex = 4,
 		}),
 		create("Frame")({
@@ -505,6 +514,7 @@ function Header.Build(state: Types.TState, clock: Types.TClock): Frame
 					AutomaticSize = Enum.AutomaticSize.X,
 					TextSize = Layout.LV_TEXT,
 					TextTransparency = 1,
+					AutoLocalize = false,
 					Text = levelText,
 				}),
 				create("Frame")({
@@ -512,14 +522,15 @@ function Header.Build(state: Types.TState, clock: Types.TClock): Frame
 					Position = UDim2.fromScale(0.5, 0.5),
 					Size = UDim2.new(),
 					BackgroundTransparency = 1,
-					label({
+					Lettered.Words({
 						Name = "LV",
 						AnchorPoint = Vector2.new(0.5, 0.5),
-						Size = UDim2.fromOffset(0, Layout.LV_TEXT),
-						AutomaticSize = Enum.AutomaticSize.X,
-						TextSize = Layout.LV_TEXT,
+						Size = Layout.LV_TEXT,
+						Color = Palette.Pink,
 						TextTransparency = titleHidden,
+						IsVerbatim = true,
 						Text = levelText,
+						ZIndex = 4,
 						create("UIScale")({
 							Scale = function()
 								return 1 + Timing.PUNCH * punch()
@@ -528,17 +539,16 @@ function Header.Build(state: Types.TState, clock: Types.TClock): Frame
 					}),
 				}),
 			}),
-			label({
+			Lettered.Words({
 				Name = "Rank",
 				LayoutOrder = 2,
-				Size = UDim2.fromOffset(0, Layout.RANK_TEXT),
-				AutomaticSize = Enum.AutomaticSize.X,
-				TextSize = Layout.RANK_TEXT,
-				TextColor3 = Palette.Gold,
+				Size = Layout.RANK_TEXT,
+				Color = Palette.Gold,
 				TextTransparency = titleHidden,
 				Text = function()
 					return Header.RankName(level())
 				end,
+				ZIndex = 4,
 			}),
 		}),
 		-- Lettered in green, slamming in as each pour starts to roll it.
@@ -547,8 +557,9 @@ function Header.Build(state: Types.TState, clock: Types.TClock): Frame
 			AnchorPoint = Vector2.new(1, 0.5),
 			Position = UDim2.fromOffset(Layout.GAINED_RIGHT, Layout.GAINED_Y + Layout.GAINED_TEXT / 2),
 			Text = function()
-				return `{plus(gained())} XP`
+				return Translate.F("{xp} XP", { xp = plus(gained()) })
 			end,
+			IsVerbatim = true,
 			Size = Layout.GAINED_TEXT,
 			Color = Palette.Green,
 			Clock = clock.Elapsed,
@@ -612,17 +623,18 @@ function Header.Build(state: Types.TState, clock: Types.TClock): Frame
 				end,
 				create("UICorner")({ CornerRadius = UDim.new(0, 2) }),
 			}),
-			label({
+			-- Lettered in the XP's gold, as the lobby's level plate. Through F: a count in a sentence.
+			Lettered.Words({
 				Name = "Count",
-				Size = UDim2.fromScale(1, 1),
-				TextXAlignment = Enum.TextXAlignment.Center,
-				FontFace = Font.DisplayBold,
-				TextSize = Layout.BAR_TEXT,
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = UDim2.fromScale(0.5, 0.5),
+				Size = Layout.BAR_TEXT,
+				Color = Palette.Gold,
+				IsVerbatim = true,
 				ZIndex = 3,
 				Text = function()
-					return `{math.floor((value() - level()) * 100 + 1e-6)} / 100 XP`
+					return Translate.F("{xp} / 100 XP", { xp = math.floor((value() - level()) * 100 + 1e-6) })
 				end,
-				Components.Ink(Layout.BAR_TEXT),
 			}),
 		}),
 	})

@@ -9,6 +9,7 @@ local TextService = game:GetService("TextService")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local LeaderboardsCore = require(ReplicatedStorage.GlobalShared.Core.LeaderboardsCore)
 local Types = require(script.Parent.Types)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
@@ -73,17 +74,21 @@ function Sign.Build(board: Types.TBoard, sign: TSign, face: BasePart): SurfaceGu
 			Color = board.Accent,
 		})
 	end
-	task.spawn(function()
-		local params = Instance.new("GetTextBoundsParams")
-		params.Text = LeaderboardsCore.TITLES[board.Stat]
-		params.Font = Theme.Font.Display
-		params.Size = textSize
-		params.Width = math.huge
-		local ok, bounds = pcall(TextService.GetTextBoundsAsync, TextService, params)
-		if not ok then return end
-		local width = bounds.X + 2 * (markSize + Tune.GAP)
-		local room = canvas.X - 2 * Tune.MARGIN
-		if width > room then fit(room / width) end
+	-- Measured as lettered, in the player's language, again as it changes (deferred: no source set inside the effect).
+	vide.effect(function()
+		local title = Translate.T(LeaderboardsCore.TITLES[board.Stat])
+		task.defer(function()
+			local params = Instance.new("GetTextBoundsParams")
+			params.Text = title
+			params.Font = Theme.Font.Display
+			params.Size = textSize
+			params.Width = math.huge
+			local ok, bounds = pcall(TextService.GetTextBoundsAsync, TextService, params)
+			if not ok then return end
+			local width = bounds.X + 2 * (markSize + Tune.GAP)
+			local room = canvas.X - 2 * Tune.MARGIN
+			fit(if width > room then room / width else 1)
+		end)
 	end)
 
 	return create("SurfaceGui")({

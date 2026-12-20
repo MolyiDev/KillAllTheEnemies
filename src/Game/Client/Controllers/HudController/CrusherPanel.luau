@@ -10,6 +10,7 @@ local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local crusherTune = require(ReplicatedStorage.Shared.Utils.crusherTune)
 local EventPanel = require(script.Parent.EventPanel)
 local Types = require(script.Parent.Types)
@@ -403,7 +404,7 @@ function CrusherPanel.Build(
 	-- Right of the pips, drawn smaller for a big crowd rather than over them, and its punch (grown from its right edge,
 	-- toward the pips) only as far as its room.
 	local countText = derive(function(): string
-		return `\u{00D7}{crusher.Count()} UNDER`
+		return Translate.F("×{count} UNDER", { count = crusher.Count() })
 	end)
 	local countRoom = derive(function(): number
 		return width - crusher.SlamsTotal() * (Layout.PIP + Layout.PIP_GAP) - Layout.PIP_GAP
@@ -445,19 +446,30 @@ function CrusherPanel.Build(
 		pips[index] = pip(state, index, isOver)
 	end
 
-	local goldColumn =
-		payColumn(state, 1, EIcons.GoldCoin, "GOLD", GOLD, crusher.Gold, crusher.GoldFrom, crusher.GoldAt)
-	local gemsColumn = payColumn(state, 2, EIcons.Gem, "GEMS", GEM, crusher.Gems, crusher.GemsFrom, crusher.GemsAt)
+	local goldColumn = payColumn(
+		state,
+		1,
+		EIcons.GoldCoin,
+		Translate.Mark("GOLD"),
+		GOLD,
+		crusher.Gold,
+		crusher.GoldFrom,
+		crusher.GoldAt
+	)
+	local gemsColumn =
+		payColumn(state, 2, EIcons.Gem, Translate.Mark("GEMS"), GEM, crusher.Gems, crusher.GemsFrom, crusher.GemsAt)
 
 	return EventPanel.Build({
 		Name = "CrusherPanel",
 		BarBottom = barBottom,
 		ClearOfSquare = clearOfSquare,
 		Picture = EIcons.Crusher,
-		Title = "CRUSHER",
+		Title = Translate.Mark("CRUSHER"),
 		Accent = accent,
 		Word = function()
-			return if outcome() == EOutcome.Done then "ALL CRUSHED!" else "CRUSHER RECALLED"
+			return if outcome() == EOutcome.Done
+				then Translate.Mark("ALL CRUSHED!")
+				else Translate.Mark("CRUSHER RECALLED")
 		end,
 		WordColor = function()
 			return if outcome() == EOutcome.Done then Palette.White else Palette.Lavender

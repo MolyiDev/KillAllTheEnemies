@@ -18,6 +18,7 @@ local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local Showcase = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Showcase)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
@@ -906,7 +907,8 @@ local function titleLine(
 	textSize: number,
 	shift: () -> number
 ): Frame
-	return fittedWords(`{first} {second}`, accent, Layout.TITLE_LINE_WIDTH, textSize, {
+	local words = Translate.F("{title} {subtitle}", { title = Translate.T(first), subtitle = Translate.T(second) })
+	return fittedWords(words, accent, Layout.TITLE_LINE_WIDTH, textSize, {
 		Name = "Title",
 		AnchorPoint = Vector2.new(0, 0.5),
 		Position = function()
@@ -934,13 +936,14 @@ local function overPrice(size: Vector2, small: string, big: string | () -> strin
 			TextXAlignment = Enum.TextXAlignment.Center,
 			Text = small,
 		}),
-		faceWords({
-			Position = UDim2.fromOffset(0, 30),
-			Size = UDim2.fromOffset(420, 52),
-			TextSize = 52,
-			TextColor3 = Palette.Gold,
-			TextXAlignment = Enum.TextXAlignment.Center,
+		Lettered.Words({
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromOffset(210, 30 + 26),
+			Size = 52,
+			MaxWidth = 420,
+			Color = Palette.Gold,
 			Text = big,
+			ZIndex = 4,
 		}),
 	})
 end
@@ -1399,8 +1402,8 @@ function Cards.Plus(
 	local shift = function(): number
 		return math.round(ScreenMotion.Title(true, since(), Timing.TITLE_DELAY))
 	end
-	-- Its name in his two lines: every word but the last white, the last in the accent.
-	local words = string.split(string.upper(data.Name), " ")
+	-- Its name in his two lines: every word but the last white, the last in the accent. Split once translated whole.
+	local words = string.split(Translate.T(string.upper(data.Name)), " ")
 	local last = table.remove(words)
 	local first = if #words > 0 then table.concat(words, " ") else last
 	local second = if #words > 0 then last else ""
@@ -2089,13 +2092,15 @@ function Cards.GemPack(
 			TextXAlignment = Enum.TextXAlignment.Left,
 			ZIndex = 4,
 		}),
-		faceWords({
+		Lettered.Words({
 			Name = "Gems",
-			Position = UDim2.fromOffset(332, 88),
-			Size = UDim2.fromOffset(200, 26),
-			TextSize = 26,
-			TextColor3 = look.Accent,
+			AnchorPoint = Vector2.new(0, 0.5),
+			Position = UDim2.fromOffset(332, 88 + 13),
+			Size = 26,
+			Color = look.Accent,
 			Text = "GEMS",
+			TextXAlignment = Enum.TextXAlignment.Left,
+			ZIndex = 4,
 		}),
 		if bonus > 0.05
 			then Parts.Tag(`+{math.floor(bonus * 100)}% MORE`, Palette.Gold, true, false, {

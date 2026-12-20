@@ -763,10 +763,7 @@ end
 
 -- The tier `donations` have reached, 0 for none: what is under the smallest tier wears no bill.
 local function donorTierOf(donations: TProfile.TDonations?): number
-	local robux = DonationsCore.Of(donations, "AllTime", os.time())
-	if robux < DonationsCore.TIERS[1].Robux then return 0 end
-	local _, index = DonationsCore.TierOf(robux)
-	return index
+	return DonationsCore.ReachedOf(DonationsCore.Of(donations, "AllTime", os.time()))
 end
 
 local function donorLists(): ({ number }, { number })
@@ -814,6 +811,24 @@ local function donate(player: Player, robux: number, donations: TProfile.TDonati
 	end
 end
 
+-- Whether `profile` is owed the Donor Shades: a donor without them. Switched off (SwitchesCore), they wait for the next
+-- load after the switch is back on.
+local function isOwedShades(profile: TProfile.TProfile): boolean
+	if not DonationsCore.IsDonor(profile.Donations) then return false end
+	if not SwitchesCore.IsOn("Cosmetics", DonationsCore.SHADES) then return false end
+	local owned = if profile.Equipment then profile.Equipment.CosmeticsOwned else nil
+	return not (owned and owned[DonationsCore.SHADES])
+end
+
+-- Puts the Donor Shades into `profile` (a draft) when it is owed them: owned for good, and worn when a head slot is free
+-- (a first donation's prize is seen at once; an earlier donor's hat stays). Returns whether it gave them.
+local function giveShades(profile: TProfile.TProfile): boolean
+	if not isOwedShades(profile) then return false end
+	EquipmentService.GiveCosmetic(profile, DonationsCore.SHADES)
+
+	return true
+end
+
 -- Gives `player` a donation of `robux` as a receipt would (the console's `donate`, to try the board and its show):
 -- written to their save as a real one, in Studio's stores there. False when their profile is not open.
 function LeaderboardService.Donate(player: Player, robux: number): boolean
@@ -821,6 +836,7 @@ function LeaderboardService.Donate(player: Player, robux: number): boolean
 	local isWritten = DatabaseService.Update(player, function(profile)
 		donations = DonationsCore.Added(profile.Donations, robux, os.time())
 		profile.Donations = donations
+		giveShades(profile)
 		return true
 	end)
 	if not isWritten or not donations then return false end
@@ -856,6 +872,9 @@ LeaderboardService.OnDataLoaded = function(player: Player)
 	if not profile then return end
 	-- Everybody hears of a new donor, the joiner among them; a joiner who brings none is told who is here.
 	if not setDonor(player, profile.Donations) then ServerNetworkLeaderboards.Donors.Fire(player, donorLists()) end
+	-- A donor from before the shades existed (or after a reset) gets them now. Asked of the cached profile first: a write
+	-- copies the whole profile, and every donor's load asks.
+	if isOwedShades(profile) then DatabaseService.Update(player, giveShades) end
 	-- Kept off the boards (`unboard`): they read them, and post nothing.
 	local isOff = profile.IsOffBoards == true
 	forgotten[player.UserId] = if isOff then true else nil
@@ -920,6 +939,7 @@ for _, tier in DonationsCore.TIERS do
 			if isAd then return true end
 			local donations = DonationsCore.Added(profile.Donations, tier.Robux, os.time())
 			profile.Donations = donations
+			giveShades(profile)
 			return true, function()
 				donate(player, tier.Robux, donations)
 			end

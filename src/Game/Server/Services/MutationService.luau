@@ -19,6 +19,7 @@ local EnemiesService = require(script.Parent.EnemiesService)
 local RoundService = require(script.Parent.RoundService)
 local UpgradesService = require(script.Parent.UpgradesService)
 local upgradeStats = require(script.Parent.Parent.Utils.upgradeStats)
+local unsavedRun = require(script.Parent.Parent.Utils.unsavedRun)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local PotionsCore = require(ReplicatedStorage.GlobalShared.Core.PotionsCore)
 local ShardsCore = require(ReplicatedStorage.GlobalShared.Core.ShardsCore)
@@ -166,7 +167,7 @@ end)
 EnemiesService.OnEnemyDied:Connect(function(position: vector, enemy: TData.TEnemy, killer: Player?)
 	local dropped = enemy.Shard
 	local shard = PotionsCore.ShardOf(enemy)
-	if not dropped or not shard then return end
+	if not dropped or not shard or unsavedRun.IsOn then return end
 	if not enemy.IsBoss then
 		if killer and random:NextNumber() < dropped.Chance then drop(killer, shard, position) end
 		return

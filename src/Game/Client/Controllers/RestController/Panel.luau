@@ -9,6 +9,7 @@ local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Co
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local RestCore = require(ReplicatedStorage.Shared.Core.RestCore)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 
@@ -38,7 +39,8 @@ local Timing = table.freeze({
 	DROP = 40,
 })
 
--- A choice: its look and words. `Line` gets the bosses the run has beaten.
+-- A choice: its look and words (the title as source words, the line in the player's language). `Line` gets the bosses
+-- the run has beaten.
 type TOption = {
 	Choice: number,
 	Kind: string,
@@ -54,19 +56,22 @@ local OPTIONS: { TOption } = {
 	{
 		Choice = EChoices.Continue,
 		Kind = "Pink",
-		Title = "KEEP GOING",
+		Title = Translate.Mark("KEEP GOING"),
 		Line = function(bosses: number): string
-			return `Leave your pod. Next boss: +{percent(RestCore.ExtractBonus(bosses + 1))} Gems`
+			return Translate.F(
+				"Leave your pod. Next boss: +{bonus} Gems",
+				{ bonus = percent(RestCore.ExtractBonus(bosses + 1)) }
+			)
 		end,
 	},
 	{
 		Choice = EChoices.Extract,
 		Kind = "Go",
-		Title = "EXTRACT",
+		Title = Translate.Mark("EXTRACT"),
 		Line = function(bosses: number): string
 			local bonus = RestCore.ExtractBonus(bosses)
-			if bonus <= 0 then return "Sit in your pod: home with no bonus Gems" end
-			return `Sit in your pod: home with +{percent(bonus)} Gems`
+			if bonus <= 0 then return Translate.T("Sit in your pod: home with no bonus Gems") end
+			return Translate.F("Sit in your pod: home with +{bonus} Gems", { bonus = percent(bonus) })
 		end,
 	},
 }

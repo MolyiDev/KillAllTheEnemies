@@ -12,6 +12,8 @@ locker's built screen is UI.md, "the cosmetics locker".
 - **Movement is a cosmetic too**: walk, glide, wing flight, broom ride. A gliding Minotaur is fine.
 - **Gradients: two stops a colour slot, inside the COLORS pass** (no separate purchase).
 - **Outfits (saved looks) never hold the class**, for now.
+- **The COLORS pass became the STYLE PASS** (the user's, 2026-12-20): it unlocks ADJUST too (height, turn, size of a
+  head or extra look), its trial gives both, and without it the locker's ADJUST is a try-on that sells it, as COLORS is.
 - **The cosmetics screen follows Just Volleyball's locker** (`/mnt/HDD/just_volleyball`, decompiled Godot:
   `game/character/locker.gd`) in our gloss look, phone and console friendly, clear of Roblox's top-left buttons; the
   user prefers it to Roblox's avatar editor, though that editor's row of pictures of what is worn is kept.

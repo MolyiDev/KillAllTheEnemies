@@ -15,6 +15,7 @@
 -- The root is the word itself in clear ink, sized to it (AutomaticSize): every layer fills it at Scale, so it never
 -- feeds the size back, and the particles live in a holder of their own for the same reason.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local StarterPlayer = game:GetService("StarterPlayer")
 local TextService = game:GetService("TextService")
 local vide = require(ReplicatedStorage.Packages.vide)
 local TitlesCore = require(ReplicatedStorage.GlobalShared.Core.TitlesCore)
@@ -22,6 +23,7 @@ local Medal = require(script.Parent.Medal)
 local Theme = require(script.Parent.Theme)
 local TitleInk = require(script.Parent.TitleInk)
 local Twinkle = require(script.Parent.Twinkle)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local UiClock = require(script.Parent.UiClock)
 
 local create = vide.create
@@ -180,9 +182,10 @@ local TitleText = {}
 -- cut off.
 TitleText.REACH = 0.4
 
--- The words a title is drawn with.
+-- The words a title is drawn with, in the player's language (measured, and cut into letters for some looks: the
+-- labels keep the engine's own translation off).
 function TitleText.Words(entry: TitlesCore.TTitle): string
-	return if entry.Look.IsTitleCase then entry.Name else string.upper(entry.Name)
+	return Translate.T(if entry.Look.IsTitleCase then entry.Name else string.upper(entry.Name))
 end
 
 function TitleText.FontOf(look: TitlesCore.TLook): Font
@@ -212,10 +215,11 @@ local widths: { [string]: vide.Source<number> } = {}
 -- How wide `entry` is drawn for a caller's `textSize`, its crest included, in design px: a source, for a box that fits
 -- it.
 function TitleText.Width(entry: TitlesCore.TTitle, textSize: number, isBare: boolean?): () -> number
-	local key = `{entry.Id}@{textSize}@{isBare == true}`
+	local words = TitleText.Words(entry)
+	-- By the words drawn, not the title: one measured before the translator came keeps the English width.
+	local key = `{entry.Id}|{words}@{textSize}@{isBare == true}`
 	local width = widths[key]
 	if width then return width end
-	local words = TitleText.Words(entry)
 	local drawn = TitleText.DrawnSize(entry, textSize)
 	local _, room = crestOf(entry, textSize, isBare)
 	width = vide.source(room + math.ceil((utf8.len(words) or #words) * drawn * 0.72))
@@ -302,6 +306,7 @@ local function layer(
 	props: { [any]: any }
 ): TextLabel
 	return create("TextLabel")({
+		AutoLocalize = false,
 		Name = name,
 		Size = UDim2.fromScale(1, 1),
 		BackgroundTransparency = 1,
@@ -596,7 +601,7 @@ end
 function TitleText.Build(spec: TSpec, props: { [any]: any }?): TextLabel
 	local entry = spec.Title
 	local look = entry.Look
-	local words = spec.Text or TitleText.Words(entry)
+	local words = if spec.Text then Translate.T(spec.Text) else TitleText.Words(entry)
 	local font = TitleText.FontOf(look)
 	local size = TitleText.DrawnSize(entry, spec.TextSize)
 	local clock = spec.Clock
@@ -730,6 +735,7 @@ function TitleText.Build(spec: TSpec, props: { [any]: any }?): TextLabel
 				Size = UDim2.fromOffset(0, size),
 				BackgroundTransparency = 1,
 				create("TextLabel")({
+					AutoLocalize = false,
 					AutomaticSize = Enum.AutomaticSize.X,
 					Position = function()
 						return UDim2.fromOffset(0, lift())
@@ -938,6 +944,7 @@ function TitleText.Build(spec: TSpec, props: { [any]: any }?): TextLabel
 	end
 
 	return create("TextLabel")({
+		AutoLocalize = false,
 		Name = "Title",
 		AutomaticSize = Enum.AutomaticSize.XY,
 		BackgroundTransparency = 1,

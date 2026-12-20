@@ -34,6 +34,9 @@ local sinceStep = math.huge
 local floorRate: number? = nil
 local frameTime = 1 / 60
 local hasStepped = true
+-- Each gesture's MicroProfiler label, the script and line that started it, made once: a phone's dump names which
+-- gestures its time goes to (weak: a gesture let go takes its label with it).
+local labels: { [(number) -> boolean]: string } = setmetatable({}, { __mode = "k" }) :: any
 
 function UiClock.Now(): number
 	return now
@@ -59,6 +62,12 @@ function UiClock.FromOs(at: number): number
 	return at - lost
 end
 
+-- Called from Wake or Motion: the line that called them.
+local function callerLabel(): string
+	local source, line = debug.info(3, "sl")
+	return `UiClock {string.match(source or "?", "[^%.]+$")}:{line or 0}`
+end
+
 local function wake(stepper: (number) -> boolean)
 	if isStepping then
 		woken[stepper] = true
@@ -70,6 +79,7 @@ end
 -- Runs `stepper` with the clock every frame from the next one until it answers false. A stepper writes its clock
 -- first and answers after, so its last write is at or past the end of what it draws.
 function UiClock.Wake(stepper: (number) -> boolean)
+	if not labels[stepper] then labels[stepper] = callerLabel() end
 	wake(stepper)
 end
 
@@ -82,6 +92,7 @@ function UiClock.Motion(clock: (number) -> any): (number) -> ()
 		clock(at)
 		return at < untilAt
 	end
+	labels[step] = callerLabel()
 
 	return function(at: number)
 		if at <= untilAt then return end
@@ -111,7 +122,10 @@ RunService.PreRender:Connect(frameLabel("UiClock", function()
 
 	isStepping = true
 	for stepper in steppers do
-		if not stepper(now) then steppers[stepper] = nil end
+		debug.profilebegin(labels[stepper] or "UiClock ?")
+		local isGoing = stepper(now)
+		debug.profileend()
+		if not isGoing then steppers[stepper] = nil end
 	end
 	isStepping = false
 

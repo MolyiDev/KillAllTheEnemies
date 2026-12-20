@@ -4,33 +4,55 @@
 -- wears across its foot (the settings rows' glass, PRIZES over the row). A prize can be dim (not won yet) and lit, and
 -- flashes as it is paid.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(script.Parent.Components)
+local Lettered = require(script.Parent.Lettered)
 local Theme = require(script.Parent.Theme)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local PrizesCore = require(ReplicatedStorage.GlobalShared.Core.PrizesCore)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 
 local create = vide.create
 local Palette = Theme.Palette
-local Font = Theme.Font
 
 type TPrize = PrizesCore.TPrize
 
 -- What each kind is drawn as: its picture, its words' colour, and the word after a count (nil: the number alone, or
--- the thing's own name for a kind with no count).
+-- the thing's own name for a kind with no count). Never white: the lettering's lower half and block take the colour.
 export type TKindLook = { Picture: string, Color: Color3, Word: string?, Plural: string? }
 
 local KINDS: { [PrizesCore.TKind]: TKindLook } = table.freeze({
 	Gems = { Picture = EIcons.Gem, Color = Palette.Gold },
-	Xp = { Picture = EIcons.Rank, Color = Palette.White, Word = "XP", Plural = "XP" },
-	Spins = { Picture = EIcons.PrizeWheel, Color = Palette.Pink, Word = "SPIN", Plural = "SPINS" },
-	Brews = { Picture = EIcons.Flask, Color = Palette.Green, Word = "BREW", Plural = "BREWS" },
-	OutfitSlots = { Picture = EIcons.Hanger, Color = Palette.Steel, Word = "OUTFIT SLOT", Plural = "OUTFIT SLOTS" },
-	Gun = { Picture = EIcons.Rifle, Color = Palette.White },
-	Class = { Picture = EIcons.ClassHuman, Color = Palette.White },
-	Equipment = { Picture = EIcons.Helmet, Color = Palette.White },
-	Cosmetic = { Picture = EIcons.Crown, Color = Palette.White },
+	Xp = {
+		Picture = EIcons.Rank,
+		Color = Theme.Color.Xp,
+		Word = Translate.Mark("{amount} XP"),
+		Plural = Translate.Mark("{amount} XP"),
+	},
+	Spins = {
+		Picture = EIcons.PrizeWheel,
+		Color = Palette.Pink,
+		Word = Translate.Mark("{amount} SPIN"),
+		Plural = Translate.Mark("{amount} SPINS"),
+	},
+	Brews = {
+		Picture = EIcons.Flask,
+		Color = Palette.Green,
+		Word = Translate.Mark("{amount} BREW"),
+		Plural = Translate.Mark("{amount} BREWS"),
+	},
+	OutfitSlots = {
+		Picture = EIcons.Hanger,
+		Color = Palette.Steel,
+		Word = Translate.Mark("{amount} OUTFIT SLOT"),
+		Plural = Translate.Mark("{amount} OUTFIT SLOTS"),
+	},
+	Gun = { Picture = EIcons.Rifle, Color = Palette.Gold },
+	Class = { Picture = EIcons.ClassHuman, Color = Palette.Gold },
+	Equipment = { Picture = EIcons.Helmet, Color = Palette.Gold },
+	Cosmetic = { Picture = EIcons.Crown, Color = Palette.Gold },
 } :: any)
 
 -- The band: the settings rows' face and accent (SettingsUI), a hint of the card's own accent at its top.
@@ -46,9 +68,10 @@ local BAND = table.freeze({
 	RULE_WIDTH = 0.62,
 	ROW_Y = 46,
 	ROW_HEIGHT = 44,
-	-- A row of three is drawn smaller, so it fits a 300 px card.
+	-- A row of three is drawn smaller, so it fits a 300 px card: its words then still at least LEAST_TEXT.
 	SIZE_TWO = 28,
 	SIZE_THREE = 24,
+	WORDS = 24,
 })
 
 local PrizeParts = {}
@@ -62,26 +85,30 @@ PrizeParts.FLASH_WHITE = 0.6
 -- The least a word is drawn at (no word under 20 px at 1080).
 local LEAST_TEXT = 20
 
--- The words after a prize's picture: "60", "15 XP", "2 SPINS", a gun's or a piece's name.
+-- The words after a prize's picture in the player's language: "60", "15 XP", "2 SPINS", a gun's or a piece's name. A
+-- counted kind's Word and Plural are templates with the amount's gap.
 function PrizeParts.WordsOf(prize: TPrize): string
 	local look = KINDS[prize.Kind]
 	if PrizesCore.IsCounted(prize.Kind) then
 		local amount = prize.Amount or 0
-		local word = if amount == 1 then look.Word else look.Plural
-		return if word then `{Components.Commas(amount)} {word}` else Components.Commas(amount)
+		local template = if amount == 1 then look.Word else look.Plural
+		local shown = Components.Commas(amount)
+		return if template then Translate.F(template, { amount = shown }) else shown
 	end
 	if prize.Kind == "Class" then
 		local class = DataCore.Classes.ById[prize.ClassId or 0]
-		return if class then string.upper(class.Name) else ""
+		return if class then Translate.T(string.upper(class.Name)) else ""
 	end
 
-	return string.upper(prize.Name or "")
+	return Translate.T(string.upper(prize.Name or ""))
 end
 
 export type TRowSpec = {
 	Prizes: () -> { TPrize },
-	-- A prize's picture size in px; its words a little smaller.
-	Size: number | () -> number,
+	-- A prize's picture size in px; its words a little smaller unless TextSize says, the whole row scaled by Scale.
+	Size: number,
+	TextSize: number?,
+	Scale: (() -> number)?,
 	-- 0 (dim, not won) to 1 (lit), and its payout flash 0 to 1, by the prize's place in the list.
 	Lit: ((order: number) -> number)?,
 	Flash: ((order: number) -> number)?,
@@ -90,12 +117,13 @@ export type TRowSpec = {
 	ZIndex: number?,
 }
 
--- The prizes in one row, centred in the frame `props` places.
+-- The prizes in one row, centred in the frame `props` places, each picture and its words lettered.
 function PrizeParts.Row(spec: TRowSpec, props: { [any]: any }): Frame
 	local zIndex = spec.ZIndex or 6
-	local function size(): number
-		local value = spec.Size
-		return if type(value) == "function" then value() else value
+	local size = spec.Size
+	local textSize = spec.TextSize or math.max(LEAST_TEXT, math.round(size * 0.82))
+	local scale = spec.Scale or function(): number
+		return 1
 	end
 	local function lit(order: number): number
 		return if spec.Lit then spec.Lit(order) else 1
@@ -108,37 +136,38 @@ function PrizeParts.Row(spec: TRowSpec, props: { [any]: any }): Frame
 		local look = vide.derive(function(): TKindLook
 			return KINDS[prize().Kind] or KINDS["Gems" :: PrizesCore.TKind]
 		end)
+		local color = function(): Color3
+			local dim = look().Color:Lerp(Palette.Grey, 0.3 * (1 - lit(order)))
+			return dim:Lerp(Palette.White, PrizeParts.FLASH_WHITE * flash(order))
+		end
 
 		return create("Frame")({
 			Name = `Prize{order}`,
 			LayoutOrder = order,
 			BackgroundTransparency = 1,
 			AutomaticSize = Enum.AutomaticSize.X,
-			Size = function()
-				return UDim2.fromOffset(0, size())
-			end,
+			Size = UDim2.fromOffset(0, size),
 			ZIndex = zIndex,
 			create("UIListLayout")({
 				FillDirection = Enum.FillDirection.Horizontal,
 				VerticalAlignment = Enum.VerticalAlignment.Center,
 				SortOrder = Enum.SortOrder.LayoutOrder,
-				Padding = function()
-					return UDim.new(0, math.round(size() * 0.15))
-				end,
+				Padding = UDim.new(0, math.round(size * 0.15)),
 			}),
 			create("UIScale")({
 				Scale = function()
-					return 1 + PrizeParts.FLASH_GROW * flash(order)
+					return scale() * (1 + PrizeParts.FLASH_GROW * flash(order))
 				end,
 			}),
-			Components.Picture(function(): string
-				return look().Picture
-			end, {
+			Lettered.Picture({
 				Name = "Picture",
-				LayoutOrder = 1,
-				Size = function()
-					return UDim2.fromOffset(size(), size())
+				Picture = function(): string
+					return look().Picture
 				end,
+				Longest = size,
+				LetterSize = textSize,
+				Color = color,
+				LayoutOrder = 1,
 				ZIndex = zIndex,
 				ImageTransparency = function()
 					return 0.35 * (1 - lit(order))
@@ -147,26 +176,16 @@ function PrizeParts.Row(spec: TRowSpec, props: { [any]: any }): Frame
 					if spec.Mark then spec.Mark(order, instance :: GuiObject) end
 				end),
 			}),
-			create("TextLabel")({
+			Lettered.Words({
 				Name = "Words",
 				LayoutOrder = 2,
-				BackgroundTransparency = 1,
-				AutomaticSize = Enum.AutomaticSize.X,
-				Size = function()
-					return UDim2.fromOffset(0, size())
-				end,
-				FontFace = Font.Display,
-				TextSize = function()
-					return math.max(LEAST_TEXT, math.round(size() * 0.82))
-				end,
+				Size = textSize,
+				IsVerbatim = true,
 				ZIndex = zIndex,
 				Text = function()
 					return PrizeParts.WordsOf(prize())
 				end,
-				TextColor3 = function()
-					local color = look().Color:Lerp(Palette.Grey, 0.3 * (1 - lit(order)))
-					return color:Lerp(Palette.White, PrizeParts.FLASH_WHITE * flash(order))
-				end,
+				Color = color,
 			}),
 		})
 	end)
@@ -179,9 +198,7 @@ function PrizeParts.Row(spec: TRowSpec, props: { [any]: any }): Frame
 			HorizontalAlignment = Enum.HorizontalAlignment.Center,
 			VerticalAlignment = Enum.VerticalAlignment.Center,
 			SortOrder = Enum.SortOrder.LayoutOrder,
-			Padding = function()
-				return UDim.new(0, math.round(size() * 0.6))
-			end,
+			Padding = UDim.new(0, math.round(size * 0.6)),
 		}),
 		chips,
 		props,
@@ -292,15 +309,12 @@ function PrizeParts.Band(spec: TBandSpec): Frame
 			end,
 			create("UICorner")({ CornerRadius = UDim.new(0, BAND.CORNER) }),
 		}),
-		create("TextLabel")({
+		Lettered.Words({
 			Name = "Title",
 			AnchorPoint = Vector2.new(0.5, 0),
 			Position = UDim2.new(0.5, 0, 0, BAND.TITLE_Y),
-			Size = UDim2.fromOffset(200, BAND.TITLE_TEXT),
-			BackgroundTransparency = 1,
-			FontFace = Font.Display,
-			TextSize = BAND.TITLE_TEXT,
-			TextColor3 = Palette.Lavender,
+			Size = BAND.TITLE_TEXT,
+			Color = Palette.Lavender,
 			Text = "PRIZES",
 			ZIndex = zIndex + 2,
 		}),
@@ -313,8 +327,10 @@ function PrizeParts.Band(spec: TBandSpec): Frame
 		}),
 		PrizeParts.Row({
 			Prizes = spec.Prizes,
-			Size = function(): number
-				return if #spec.Prizes() >= 3 then BAND.SIZE_THREE else BAND.SIZE_TWO
+			Size = BAND.SIZE_TWO,
+			TextSize = BAND.WORDS,
+			Scale = function(): number
+				return if #spec.Prizes() >= 3 then BAND.SIZE_THREE / BAND.SIZE_TWO else 1
 			end,
 			Lit = spec.Lit,
 			Flash = spec.Flash,

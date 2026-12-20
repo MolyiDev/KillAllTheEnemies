@@ -590,13 +590,12 @@ RANGE_FRONT_Z = (-59, 33)
 def hub(layout):
     """The PLAY hall comes down and the pads stand round the plaza where the SHOP and LEADERBOARDS stood, so a party
     forms among the players hanging out; the west end, where PLAY stood, is a garden with AFK in big letters. Nothing
-    stands in a pad or its rails, nobody gets out past the walls, and the results elevator is the lobby's alone."""
+    stands in a pad or its rails, and nobody gets out past the walls."""
     holder = layout.folder("AfkWorld", layout.index_of("Lobby.Map"), "Folder")
     layout.drop("Lobby.Map.Buildings.SHOP")
     layout.drop("Lobby.Map.Buildings.LEADERBOARDS")
     layout.drop("Lobby.Map.Buildings.PLAY")
     layout.drop("Lobby.Map.Floor.stairs")
-    layout.drop("Lobby.Map.ResultsElevator")
     drop_arrows(layout, "Shop", "Leaderboards", "Play")
     # What stood on the PLAY deck or its front, now over nothing.
     for dotted in ("Lobby.Map.Scenery.Decorations.PlantBeds.plantbed", "Lobby.Map.Scenery.Decorations.PlantBeds.plantbed2",

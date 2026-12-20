@@ -6,12 +6,12 @@
 -- grows it at most to its room (`MostScale`).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
-local TextService = game:GetService("TextService")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
-local TextSizeBoost = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TextSizeBoost)
+local TextFit = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TextFit)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local Types = require(script.Parent.Types)
 
 local create = vide.create
@@ -96,43 +96,17 @@ EventPanel.LEAVE_SECONDS = Timing.HOLD + Timing.OUT
 -- How long its landing's gestures run.
 EventPanel.LANDING_SECONDS = Timing.SHEEN_DELAY + Timing.SHEEN
 
--- Each text's width at a size, measured once (names and words repeat all match).
-local widths: { [string]: number } = {}
+-- How wide `text` (in the language drawn) is drawn at `size` px (UI/TextFit's measure).
+EventPanel.Width = TextFit.Width
 
--- How wide `text` is drawn at `size` px. Measured in GothamBlack, a little wider than the Heavy drawn, so a fitted text
--- is never short of room; asked at the player's Text Size boost less (TextSizeBoost). A measure that fails is guessed
--- wide.
-function EventPanel.Width(text: string, size: number): number
-	local key = size .. "|" .. text
-	local known = widths[key]
-	if known then return known end
-
-	local isMeasured, bounds = pcall(
-		TextService.GetTextSize,
-		TextService,
-		text,
-		math.max(1, size - TextSizeBoost()),
-		Enum.Font.GothamBlack,
-		Vector2.new(1e4, 1e4)
-	)
-	local width = if isMeasured then bounds.X else #text * size * 0.8
-	widths[key] = width
-
-	return width
-end
-
--- The size `text` is drawn at to fit `room` px: `size`, or smaller for a long one.
+-- The size `text` is drawn at to fit `room` px: `size`, or smaller for a long one, in the player's language.
 function EventPanel.FitSize(text: string, size: number, room: number): number
-	local width = EventPanel.Width(text, size)
-	if width <= room then return size end
-	return math.max(math.floor(size * room / width), Layout.FIT_LEAST)
+	return TextFit.Size(text, size, room, Layout.FIT_LEAST)
 end
 
 -- A label's TextSize that keeps `text` (it may change) inside `room` px.
 function EventPanel.Fit(text: () -> string, size: number, room: number): () -> number
-	return derive(function(): number
-		return EventPanel.FitSize(text(), size, room)
-	end)
+	return TextFit.Fit(text, size, room, Layout.FIT_LEAST)
 end
 
 -- `format(name)`, the name cut short with "..." until the whole fits `room` px at FIT_LEAST: the words round a long
@@ -149,9 +123,7 @@ function EventPanel.Named(format: (name: string) -> string, name: string, room: 
 end
 
 -- How far a punch or swell may grow `text` drawn at `size` before it leaves `room` px (never under 1).
-function EventPanel.MostScale(text: string, size: number, room: number): number
-	return math.max(room / EventPanel.Width(text, size), 1)
-end
+EventPanel.MostScale = TextFit.MostScale
 
 -- Its clocks off the HUD's: seconds since it landed (held once its landing is done, so nothing reading it is worked out
 -- again each frame), seconds since it ended (negative while it runs, held once it has left), whether it is up (off over
@@ -238,17 +210,26 @@ function EventPanel.Column(index: number, props: { [any]: any }): Frame
 	})
 end
 
--- A column's label, under its count.
+-- A column's label, under its count: `text` its source words (Translate.Mark), drawn in the player's language. A
+-- translation too long for the column at FIT_LEAST takes a second line, in the room under the first.
 function EventPanel.Label(text: string): TextLabel
 	return create("TextLabel")({
 		Name = "Label",
 		Position = UDim2.fromOffset(2, Layout.LABEL_TOP),
-		Size = UDim2.new(1, -2, 0, Layout.LABEL_SIZE),
+		Size = UDim2.new(1, -2, 0, Layout.LABEL_SIZE * 2),
+		TextWrapped = true,
+		TextYAlignment = Enum.TextYAlignment.Top,
 		BackgroundTransparency = 1,
 		FontFace = Font.DisplayBold,
-		TextSize = EventPanel.FitSize(text, Layout.LABEL_SIZE, EventPanel.COLUMN_ROOM),
+		TextSize = EventPanel.Fit(function()
+			return text
+		end, Layout.LABEL_SIZE, EventPanel.COLUMN_ROOM),
 		TextColor3 = Palette.Lavender,
-		Text = text,
+		-- Fitted to its translation.
+		AutoLocalize = false,
+		Text = function()
+			return Translate.T(text)
+		end,
 	})
 end
 
@@ -385,10 +366,16 @@ function EventPanel.Build(spec: TSpec, clocks: TClocks): (Frame, () -> number)
 					Size = UDim2.fromOffset(EventPanel.ROW_WIDTH, Layout.NAME_SIZE),
 					BackgroundTransparency = 1,
 					FontFace = Font.Display,
-					TextSize = EventPanel.FitSize(spec.Title, Layout.NAME_SIZE, EventPanel.ROW_WIDTH),
+					TextSize = EventPanel.Fit(function()
+						return spec.Title
+					end, Layout.NAME_SIZE, EventPanel.ROW_WIDTH),
 					TextXAlignment = Enum.TextXAlignment.Left,
 					TextColor3 = accent,
-					Text = spec.Title,
+					-- Fitted to its translation.
+					AutoLocalize = false,
+					Text = function()
+						return Translate.T(spec.Title)
+					end,
 					ZIndex = 2,
 				}),
 				spec.Children,
@@ -420,7 +407,11 @@ function EventPanel.Build(spec: TSpec, clocks: TClocks): (Frame, () -> number)
 					TextSize = wordSize,
 					TextXAlignment = Enum.TextXAlignment.Left,
 					TextColor3 = spec.WordColor,
-					Text = word,
+					-- Fitted to its translation.
+					AutoLocalize = false,
+					Text = function()
+						return Translate.T(word())
+					end,
 					ZIndex = 3,
 					Visible = function()
 						return ended() >= Timing.COLUMNS_OUT

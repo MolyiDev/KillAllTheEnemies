@@ -4,7 +4,7 @@
 -- slider, its value as a field it can be typed into (Bits.NumberField) and a reset; the picker on the right (a square
 -- of the hue, white across and black down, the hue bar, then the slot's own colour and a curated row of quick colours,
 -- and under them the colours picked last, so one colour goes on every bone of a look exactly). Everything paints the
--- avatar as it moves (a drag is sent as it ends); without the COLORS pass a colour is tried on and the foot sells the
+-- avatar as it moves (a drag is sent as it ends); without the STYLE pass a colour is tried on and the foot sells the
 -- pass, else the foot is RANDOM | RESET. A chip painted pops, the picker's ring and the knobs follow the hand, and a
 -- quick colour picked rings.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -14,6 +14,7 @@ local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
+local TextFit = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TextFit)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local Controls = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.SettingsUI.Controls)
 local ColorsCore = require(ReplicatedStorage.GlobalShared.Core.ColorsCore)
@@ -276,7 +277,8 @@ local function fadeRow(
 			Name = word,
 			Position = UDim2.fromOffset(Look.LEFT, top - Look.SLIDER_TEXT / 2),
 			Size = UDim2.fromOffset(Look.SLIDER_LABEL, Look.SLIDER_TEXT),
-			TextSize = Look.SLIDER_TEXT,
+			-- Fitted to its column in the player's language.
+			TextSize = TextFit.Fit(word, Look.SLIDER_TEXT, Look.SLIDER_LABEL),
 			FontFace = Font.DisplayBold,
 			Text = word,
 		}),
@@ -702,27 +704,9 @@ local function foot(state: Types.TEquipmentState, actions: Types.TEquipmentActio
 	return {
 		plate(1, "RANDOM", EIcons.Dice, actions.RandomColors),
 		plate(2, "RESET", EIcons.Reset, actions.ResetColors),
-		Bits.Pressable({
-			Name = "UnlockColors",
-			Face = Components.Slab,
-			FaceSpec = { Kind = "Gold", Marks = true, Brackets = true },
-			Hand = Hand.React("Operate"),
-			Dealt = Bits.Dealt(state, 0.1, state.TabAt),
-			Flash = function()
-				return Motion.Fade(state.Now(), state.UnlockedAt(), Timing.FLASH)
-			end,
-			Activated = actions.BuyPass,
-			Visible = function()
-				return isOn() and isSelling()
-			end,
-			Position = UDim2.new(0.5, 0, 1, y),
-			Size = Layout.FOOT,
-			Children = {
-				Bits.GlyphWord(EIcons.PaintPalette, "UNLOCK COLORS", 30, 32, {
-					Word = { TextColor3 = Palette.Ink },
-				}),
-			},
-		}),
+		Bits.UnlockPass(state, actions, function()
+			return isOn() and isSelling()
+		end),
 	}
 end
 

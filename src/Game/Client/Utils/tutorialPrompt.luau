@@ -14,6 +14,7 @@ local AbilityColumn = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local Spotlight = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Spotlight)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local KeybindsController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.KeybindsController)
 local EKeybindsPlatform = require(ReplicatedStorage.Types.Enums.EKeybindsPlatform)
 
@@ -50,7 +51,6 @@ export type TPrompt = {
 -- button goes under the dim, in its hole.
 local SPOTLIGHT_ORDER = 52
 local CARD_ORDER = 51
-local SHOULDERS = "OR ANY SHOULDER BUTTON"
 
 -- The abilities column's card `slot`, drawn as the HUD draws it, in a root as the HUD's: the device's safe area, a
 -- 1080-tall design scaled as Theme.HudScale scales it. Hands back the card and what takes it down.
@@ -84,7 +84,11 @@ local function drawnCard(spec: TSpec): (GuiObject, () -> ())
 					TextSize = Card.NAME_TEXT,
 					TextColor3 = Palette.White,
 					TextXAlignment = Enum.TextXAlignment.Left,
-					Text = spec.Name or "",
+					-- A source word (Translate.Mark), translated here.
+					AutoLocalize = false,
+					Text = function()
+						return Translate.T(spec.Name or "")
+					end,
 					ZIndex = 6,
 				}),
 				Components.KeyBadge(key, Card.KEY_SIZE, {
@@ -127,13 +131,16 @@ function tutorialPrompt.Show(spec: TSpec): TPrompt
 		target, unmount = drawnCard(spec)
 	end
 	local spotlight = Spotlight.New(SPOTLIGHT_ORDER)
+	-- Spotlight letters its word, which translates itself.
 	spotlight.Focus(target :: GuiObject, spec.Accent, spec.Word)
 	local isGone = false
 
 	return {
 		SetLevel = function(level: number)
 			spotlight.SetUrgent(level >= 2)
-			if level >= 3 then spotlight.Focus(target :: GuiObject, spec.Accent, `{spec.Word}  {SHOULDERS}`) end
+			if level < 3 then return end
+			local words = Translate.F("{word}  OR ANY SHOULDER BUTTON", { word = Translate.T(spec.Word) })
+			spotlight.Focus(target :: GuiObject, spec.Accent, words)
 		end,
 		SetLineFrom = function(from: GuiObject?)
 			spotlight.SetLineFrom(from)

@@ -61,6 +61,14 @@ local SWAPS = {
 	[Icons.SHOWCASE] = ROOT .. "Showcase.png",
 	[Icons.SHOWCASE_FLOOR] = ROOT .. "ShowcaseFloor.png",
 }
+-- Every rendered picture page by its number (pages listed above by hand went stale as pages were added), and the gloss
+-- faces' baked pages, without which every baked card, plate and slab draws as its glow alone.
+for index, image in Icons.PICTURE_PAGES do
+	SWAPS[image] = `file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures{index}.png`
+end
+for page, image in require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.BakedLooks).Pages do
+	SWAPS[image] = `file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/baked/BakedPage{page}.png`
+end
 local MOMENT_AT = 0.2
 -- The bench's backdrops, not uploaded yet (Assets/ui/shop/backdrops/make.py).
 local BACKDROPS = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/shop/backdrops/"

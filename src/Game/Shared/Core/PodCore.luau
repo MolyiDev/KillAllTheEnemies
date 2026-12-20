@@ -16,6 +16,9 @@ PodCore.SKIP_FADE_SECONDS = 0.3
 PodCore.ARRIVAL_SKIP_TAIL_SECONDS = 2.8
 PodCore.ARRIVAL_AFTER_SKIP_SECONDS = PodCore.SKIP_FADE_SECONDS + PodCore.ARRIVAL_SKIP_TAIL_SECONDS
 PodCore.EXTRACTION_SECONDS = 9
+-- Once a pod has taken a player home, the EXTRACTED panel waits this long for PLAY AGAIN or LOBBY before they go back
+-- to the lobby (the results' wait).
+PodCore.EXTRACTED_SECONDS = 20
 -- A squad is at most this many.
 PodCore.SLOTS = 4
 -- An R6 body's root is this far over its feet.

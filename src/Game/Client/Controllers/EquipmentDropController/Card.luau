@@ -9,6 +9,7 @@ local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local GunPicture = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.GunPicture)
+local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local Showcase = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Showcase)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
@@ -231,20 +232,22 @@ function Card.Build(spec: TSpec): ScreenGui
 							Text = "NEW EQUIPMENT",
 							ZIndex = 4,
 						}),
-						create("TextLabel")({
+						-- Lettered in its rarity's colour.
+						Lettered.Words({
 							Name = "ItemName",
+							AnchorPoint = Vector2.new(0, 0.5),
 							Position = function()
 								return UDim2.fromOffset(
 									Layout.TEXT_LEFT,
-									Layout.NAME_TOP + math.round(Timing.WORDS_FROM * (1 - wordsIn()))
+									Layout.NAME_TOP
+										+ Layout.NAME_SIZE / 2
+										+ math.round(Timing.WORDS_FROM * (1 - wordsIn()))
 								)
 							end,
-							Size = UDim2.fromOffset(size.X - Layout.TEXT_LEFT - 16, Layout.NAME_SIZE),
-							BackgroundTransparency = 1,
-							FontFace = Font.Display,
-							TextScaled = true,
+							Size = Layout.NAME_SIZE,
+							MaxWidth = size.X - Layout.TEXT_LEFT - 16,
 							TextXAlignment = Enum.TextXAlignment.Left,
-							TextColor3 = Palette.White,
+							Color = accent,
 							TextTransparency = function()
 								return 1 - wordsIn()
 							end,
@@ -253,7 +256,6 @@ function Card.Build(spec: TSpec): ScreenGui
 								return if current then string.upper(current.Name) else ""
 							end,
 							ZIndex = 4,
-							create("UITextSizeConstraint")({ MaxTextSize = Layout.NAME_SIZE }),
 						}),
 						Components.Tag({
 							Accent = accent,

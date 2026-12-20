@@ -1858,6 +1858,25 @@ size, a ramp a type round its `TShard.Color`.
 - **A face under 7 pixels across takes no lit edge** (the burst's spikes were stripes); its shoulder line is a tone up,
   not two.
 
+### Ten passives at 20 a stud, one finish for the set (Models.md 125, 2026-12-20)
+
+`Assets/models/TraderRobot/goods/passives.py`, on the potions' painters. The user judges a set side by side: "the armor
+doesn't look like something as the regeneration or life steal ... make it have coherence".
+
+- **One finish on every piece of a set** (`polish`, wrapped round a painter by `gloss`): the cut hearts' own, a facet's
+  edge toward the light a tone up, its far edge a tone down, a slanted bar of shine two pixels wide across a wide lit
+  facet. **Never on a hull the kit cut into triangles** (a shoe's side, a magnet's flat, the shield's facets): each
+  triangle took its own edge and the face read as noise. Such a face stays one tone, or is rebuilt as real facets first.
+- **A cut stone's table takes its body's tone** (`stone(table_tone=)`), its glint a stamp by its upper corner on the
+  half toward the light: two tones up the table was a pale patch with a stepped outline.
+- **An icon's shines are painted where the icon has them**: the shield's white sliver down the ridge's lit side and
+  deep one down its far side, one glint, nothing else (rivets and bands of shine were not the icon's).
+- **A lit line along a bent bar is worked out from the bar's own middle line** (`np.hypot` from the arc's centre), never
+  from each stretch's picture: `left == 0` drew a tick at every bend of the magnet.
+- **A mark near white on a light face goes on another ramp with its shadow a pixel under it** (the tag's percent was
+  tone 0 on tone 1 and could not be seen), placed by where it is clear (past the hole, short of the blades), never by
+  the picture's middle.
+
 ## 5. Measuring a model (the scripts that produced this)
 
 The originals are meshes of triangulated boxes:

@@ -23,10 +23,13 @@ local NetworkMeta = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Netw
 local CameraController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.CameraController)
 local GamepadController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.GamepadController)
 local PromptController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.PromptController)
+local VipController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.VipController)
+local HeadTagController = require(script.Parent.HeadTagController)
 local LobbyController = require(script.Parent.LobbyController)
 local ShopController = require(script.Parent.ShopController)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local Scrollbar = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Scrollbar)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local DonationsCore = require(ReplicatedStorage.GlobalShared.Core.DonationsCore)
 local LeaderboardsCore = require(ReplicatedStorage.GlobalShared.Core.LeaderboardsCore)
@@ -184,6 +187,11 @@ local donate: Donate.TState = {
 	ThankedAt = source(-math.huge),
 	Total = source(0),
 	Rank = source(0),
+	Name = LocalPlayer.Name,
+	Public = HeadTagController.Public(LocalPlayer),
+	IsVip = function(): boolean
+		return VipController.IsVip(LocalPlayer.UserId)
+	end,
 }
 local stirDonate = UiClock.Motion(donate.Now)
 local askedAt = 0
@@ -357,7 +365,10 @@ local function showDouble()
 	-- Both their numbers on each plaque while one player is first on both; nil: each statue its own board's number.
 	local detail = nil
 	if killsFirst and waveFirst and killsFirst.UserId == waveFirst.UserId then
-		detail = `{Components.Commas(killsFirst.Value)} KILLS  WAVE {Components.Commas(waveFirst.Value)}`
+		detail = Translate.F("{kills} KILLS  WAVE {wave}", {
+			kills = Components.Commas(killsFirst.Value),
+			wave = Components.Commas(waveFirst.Value),
+		})
 	end
 	for _, view in { kills, wave } do
 		local statue = view.Statue
@@ -514,7 +525,9 @@ ServerNetworkLeaderboards.Donated.On(function(userId: number, name: string, robu
 		uiSounds.Reward(tier.Rarity)
 	end
 	if userId ~= LocalPlayer.UserId then
-		LobbyController.ShowToast(`{name} donated {Components.Commas(robux)} Robux. Thank you!`)
+		LobbyController.ShowToast(
+			Translate.F("{name} donated {robux} Robux. Thank you!", { name = name, robux = Components.Commas(robux) })
+		)
 		return
 	end
 

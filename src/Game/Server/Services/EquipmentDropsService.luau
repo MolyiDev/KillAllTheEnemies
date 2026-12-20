@@ -12,6 +12,7 @@ local DatabaseService = require(ServerScriptService.GlobalServer.Services.Databa
 local EquipmentService = require(ServerScriptService.GlobalServer.Services.EquipmentService)
 local EnemiesService = require(script.Parent.EnemiesService)
 local passives = require(script.Parent.Parent.Utils.passives)
+local unsavedRun = require(script.Parent.Parent.Utils.unsavedRun)
 local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
 local SwitchesCore = require(ReplicatedStorage.GlobalShared.Core.SwitchesCore)
 local TData = require(ReplicatedStorage.Types.TData)
@@ -108,6 +109,7 @@ EquipmentDropsService.OnPlayerDisconnected = function(player: Player)
 end :: TPlayerEvents.OnPlayerDisconnected
 
 EnemiesService.OnEnemyDied:Connect(function(_, enemyData: TData.TEnemy)
+	if unsavedRun.IsOn then return end
 	-- The pieces switched off (SwitchesCore) are left out: the promises below are kept with the others, or at a later
 	-- fight.
 	local drops = {}

@@ -8,6 +8,7 @@ local Common = require(GlobalBench.Common)
 local FlashCrowd = require(script.Parent.FlashCrowd)
 local Kit = require(GlobalBench.Kit)
 local Types = require(GlobalBench.Types)
+local DownedController = require(script.Parent.Parent.Controllers.DownedController)
 local EnemiesController = require(script.Parent.Parent.Controllers.EnemiesController)
 local MatchController = require(script.Parent.Parent.Controllers.MatchController)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
@@ -34,6 +35,13 @@ local isReady = false
 local SELF = `@{Players.LocalPlayer.Name}`
 local home: CFrame? = nil
 
+-- Nobody dies in what is measured: asked again before every case (started from the admin panel, its own guard ends as it
+-- closes), and a body that went down meanwhile stood up again.
+local function guard()
+	Kit.Command(`god {SELF} on`)
+	if DownedController.IsDown then Kit.Command(`revive {SELF}`) end
+end
+
 -- The run on, nobody able to die in it, no wave pouring over what is measured.
 local function readyRun(): string?
 	if isReady then return nil end
@@ -42,10 +50,11 @@ local function readyRun(): string?
 		if os.clock() - from > Tune.RUN_WAIT_SECONDS then return "no run on" end
 		task.wait(0.5)
 	end
+	-- Before the wait: a run already going is a crowd on them meanwhile.
+	guard()
+	Kit.Command("pause spawns")
 	-- Down from the pod.
 	task.wait(12)
-	Kit.Command(`god {SELF} on`)
-	Kit.Command("pause spawns")
 	Kit.Command("enemy clear")
 	Kit.Command(`gold {Tune.GOLD}`)
 	local root = Kit.Root()
@@ -61,6 +70,7 @@ end
 local function emptied(): string?
 	local why = readyRun()
 	if why then return why end
+	guard()
 	Kit.Command("enemy clear")
 	goHome()
 	task.wait(1)
@@ -71,6 +81,7 @@ end
 local function crowded(count: number): string?
 	local why = readyRun()
 	if why then return why end
+	guard()
 	goHome()
 	local missing = count - EnemiesController.Count
 	if missing > count * 0.2 then

@@ -203,6 +203,7 @@ function Moments.Shard(moment: TMoment, flight: number): (() -> Vector3)?
 	end
 end
 
+-- Scene 8: THE SCAN.
 local function scan(moment: TMoment, t: number): (Vector3, Vector3, number)
 	local body = moment.Body
 	if once(moment, "ready", 0) then Commander.Pose(body, Commander.POSES.CallerReady, 6, 0.8) end

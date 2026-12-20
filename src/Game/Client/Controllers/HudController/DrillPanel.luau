@@ -11,6 +11,7 @@ local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local EventPanel = require(script.Parent.EventPanel)
 local HealthBar = require(script.Parent.HealthBar)
 local Overhead = require(script.Parent.Overhead)
@@ -356,22 +357,31 @@ function DrillPanel.Build(
 		veins[index] = veinGem(state, index, isOver)
 	end
 
-	local gemsColumn = payColumn(state, 1, EIcons.Gem, "GEMS", GEM, drill.Gems, drill.GemsFrom, drill.GemsAt)
-	local goldColumn =
-		payColumn(state, 2, EIcons.GoldCoin, "GOLD", Palette.Gold, drill.Gold, drill.GoldFrom, drill.GoldAt)
+	local gemsColumn =
+		payColumn(state, 1, EIcons.Gem, Translate.Mark("GEMS"), GEM, drill.Gems, drill.GemsFrom, drill.GemsAt)
+	local goldColumn = payColumn(
+		state,
+		2,
+		EIcons.GoldCoin,
+		Translate.Mark("GOLD"),
+		Palette.Gold,
+		drill.Gold,
+		drill.GoldFrom,
+		drill.GoldAt
+	)
 
 	return EventPanel.Build({
 		Name = "DrillPanel",
 		BarBottom = barBottom,
 		ClearOfSquare = clearOfSquare,
 		Picture = EIcons.GemDrill,
-		Title = "GEM DRILL",
+		Title = Translate.Mark("GEM DRILL"),
 		Accent = accent,
 		Word = function()
 			local how = outcome()
-			if how == EOutcome.Done then return "JACKPOT!" end
-			if how == EOutcome.Broken then return "DRILL DESTROYED" end
-			return "DRILL RECALLED"
+			if how == EOutcome.Done then return Translate.Mark("JACKPOT!") end
+			if how == EOutcome.Broken then return Translate.Mark("DRILL DESTROYED") end
+			return Translate.Mark("DRILL RECALLED")
 		end,
 		WordColor = function()
 			return if outcome() == EOutcome.Done then Palette.White else Palette.Lavender

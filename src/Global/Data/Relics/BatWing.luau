@@ -10,7 +10,7 @@ local data: TData.TRelic = {
 	Enabled = true,
 	Rarity = ERarities.Common,
 	Icon = EIcons.RelicBatWing,
-	Description = "+%d%% fire rate",
+	Description = "+{n}% fire rate",
 	PercentScale = 100,
 	Stats = {
 		{ Stat = "FireRate", Value = 0.08, PerCopy = 0.06 },

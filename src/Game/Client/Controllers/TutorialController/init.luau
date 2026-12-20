@@ -29,6 +29,7 @@ local siegeFx = require(script.Parent.Parent.Utils.siegeFx)
 local bravoSquad = require(script.Parent.Parent.Utils.bravoSquad)
 local storyRun = require(script.Parent.Parent.Utils.storyRun)
 local tutorialPrompt = require(script.Parent.Parent.Utils.tutorialPrompt)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local UiFade = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiFade)
 local hudLocks = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.hudLocks)
@@ -55,6 +56,7 @@ local TCharacterEvents = require(ReplicatedStorage.Types.Events.TCharacterEvents
 local ServerNetworkCutscenes = Network.Server.Cutscenes
 local ClientNetworkCutscenes = Network.Client.Cutscenes
 local ESteps = TutorialCore.ESteps
+local SCENES = TutorialCore.SCENES
 local EBeats = TutorialCore.EBeats
 local LocalPlayer = Players.LocalPlayer
 
@@ -165,8 +167,8 @@ local function feet(): Vector3?
 	return if root then root.Position - Vector3.yAxis * PodCore.ROOT_HEIGHT else nil
 end
 
--- ECHO says `text` (rich text: a <font color> word is lit) with its face in `mood` (it feels, the commander acts),
--- held `hold` seconds once typed.
+-- ECHO says `text` (rich text: a word lit in <font color='#FFC13B'>, source words written Translate.Mark: the line
+-- translates them whole) with its face in `mood` (it feels, the commander acts), held `hold` seconds once typed.
 local function say(text: string, hold: number?, mood: EchoFace.TMood?)
 	-- In a scene the line sits in its letterbox; out of one, lifted bare over the HUD.
 	local isScene = StationController.IsSceneUp()
@@ -175,10 +177,6 @@ local function say(text: string, hold: number?, mood: EchoFace.TMood?)
 	end, not isScene)
 	DialogueController.Echo(text, mood, hold)
 	uiSounds.Play("Radio")
-end
-
-local function lit(word: string): string
-	return `<font color='#FFC13B'>{word}</font>`
 end
 
 -- `run` in `seconds` of game time (the server's beats are on it too).
@@ -212,7 +210,7 @@ local function gate(slot: number): boolean
 	end
 	if TimeCore.GameClock - run.NotYetAt >= Tune.NOT_YET_EVERY then
 		run.NotYetAt = TimeCore.GameClock
-		say(`Not yet, Commander. {lit("Save it.")}`, 1.6, "Thinking")
+		say(Translate.Mark("Not yet, Commander. <font color='#FFC13B'>Save it.</font>"), 1.6, "Thinking")
 	end
 	return true
 end
@@ -252,7 +250,7 @@ local function onCleared(run: TStory, at: Vector3)
 	siegeFx.Wave(at, Tune.CLEAR_REACH, Tune.CLEAR_SECONDS, Tune.DECOY_PINK, 7)
 	siegeFx.Wave(at, Tune.CLEAR_REACH * 0.55, Tune.CLEAR_SECONDS * 0.7, Color3.new(1, 1, 1), 3)
 	hudLocks.Open("Ability1", UiClock.Now())
-	say(`...{lit("Not one of them left.")}`, 1.6, "Wow")
+	say(Translate.Mark("...<font color='#FFC13B'>Not one of them left.</font>"), 1.6, "Wow")
 	run.Goal.Set(nil)
 end
 
@@ -266,8 +264,12 @@ local function showBuy(run: TStory)
 	if run.BuyShownAt or not isHudUp() then return end
 	run.BuyShownAt = os.clock()
 	hudLocks.Open("Weapon", UiClock.Now())
-	run.Goal.Set("BUY A WEAPON")
-	say(`You came down with nothing, Commander. {lit("Buy a gun.")}`, 2.4, "Determined")
+	run.Goal.Set(Translate.Mark("BUY A WEAPON"))
+	say(
+		Translate.Mark("You came down with nothing, Commander. <font color='#FFC13B'>Buy a gun.</font>"),
+		2.4,
+		"Determined"
+	)
 end
 
 -- Lights the weapon card once it has come in.
@@ -277,7 +279,9 @@ local function lightBuy(run: TStory)
 	local target = hudButton("Hud", "Weapon")
 	if not target or target.AbsoluteSize.X <= 0 then return end
 	run.BuySince = os.clock()
-	local word = if run.Step == ESteps.Upgrade then "BUY THE DOUBLE BARREL" else "BUY YOUR FIRST WEAPON"
+	local word = if run.Step == ESteps.Upgrade
+		then Translate.Mark("BUY THE DOUBLE BARREL")
+		else Translate.Mark("BUY YOUR FIRST WEAPON")
 	local prompt = tutorialPrompt.Show({ Target = target, Accent = Tune.BUY_GREEN, Word = word })
 	prompt.SetLineFrom(DialogueController.EchoFrame())
 	run.BuyPrompt = prompt
@@ -310,22 +314,22 @@ local function onWave(run: TStory)
 	clearBuy(run)
 	hudLocks.Open("Ability2", UiClock.Now())
 	uiSounds.Unlock()
-	run.Goal.Set(`CLEAR THE WAVE 0/{TutorialCore.WAVE}`)
-	say(`Here they come. {lit("Clear them out.")}`, 2, "Alarmed")
+	run.Goal.Set(Translate.F("CLEAR THE WAVE {dead}/{total}", { dead = 0, total = TutorialCore.WAVE }))
+	say(Translate.Mark("Here they come. <font color='#FFC13B'>Clear them out.</font>"), 2, "Alarmed")
 end
 
 -- The few down: their Gold buys the Double Barrel from the same card, lit as the first was.
 local function onUpgrade(run: TStory)
-	run.Goal.Set("BUY THE DOUBLE BARREL")
-	say(`That's enough Gold for the {lit("Double Barrel.")}`, 2.2, "Glad")
+	run.Goal.Set(Translate.Mark("BUY THE DOUBLE BARREL"))
+	say(Translate.Mark("That's enough Gold for the <font color='#FFC13B'>Double Barrel.</font>"), 2.2, "Glad")
 	run.IsBuyWanted = true
 end
 
 -- The Double Barrel bought: more of them, to try it on.
 local function onMore(run: TStory)
 	clearBuy(run)
-	run.Goal.Set(`CLEAR THE WAVE 0/{TutorialCore.MORE}`)
-	say(`More of them. {lit("Try it out.")}`, 1.8, "Determined")
+	run.Goal.Set(Translate.F("CLEAR THE WAVE {dead}/{total}", { dead = 0, total = TutorialCore.MORE }))
+	say(Translate.Mark("More of them. <font color='#FFC13B'>Try it out.</font>"), 1.8, "Determined")
 end
 
 -- The caller rings out: a burst of the crystals' light off it, the wave thrown out over the field, its boom.
@@ -340,7 +344,7 @@ end
 local function onScan(run: TStory, bravo: Vector3, reyes: Vector3)
 	run.Bravo, run.Reyes = bravo, reyes
 	run.Goal.Set(nil)
-	say(`Something's in the crystals. {lit("Scanning.")}`, 1.8, "Scanning")
+	say(Translate.Mark("Something's in the crystals. <font color='#FFC13B'>Scanning.</font>"), 1.8, "Scanning")
 	later(run, Tune.SCAN_MOMENT - 1.25, function()
 		moment("Scan", bravo, nil, function(beat: string)
 			local field = run.Field
@@ -351,7 +355,7 @@ local function onScan(run: TStory, bravo: Vector3, reyes: Vector3)
 		end, { "Pulse" })
 	end)
 	later(run, Tune.SCAN_MOMENT + 2.4, function()
-		say(`It's Bravo... {lit("inside?")}`, 2.2, "Surprised")
+		say(Translate.Mark("It's Bravo... <font color='#FFC13B'>inside?</font>"), 2.2, "Surprised")
 		EdgeMarkController.Add(Marks.Bravo, {
 			Picture = EIcons.MeteorCrystal,
 			Accent = TutorialCore.VIOLET,
@@ -375,17 +379,25 @@ local function onAlive(run: TStory)
 	end
 	later(run, 2.6, function()
 		run.IsAliveSaid = true
-		say(`They're {lit("alive!")} Nothing gets through that crystal.`, 2.6, "Glad")
+		say(
+			Translate.Mark("They're <font color='#FFC13B'>alive!</font> Nothing gets through that crystal."),
+			2.6,
+			"Glad"
+		)
 	end)
 end
 
 -- The dead climb out round the four: the minigun, to hold them off. The ULT card stays out of sight until the T-Rex's
 -- charge (the user's, 2026-12-19: no Cannon before its moment), and nothing is said of it (2026-12-20).
 local function onStand(run: TStory)
-	run.Goal.Set("HOLD THEM OFF")
+	run.Goal.Set(Translate.Mark("HOLD THEM OFF"))
 	run.StandUntil = TimeCore.GameClock + TutorialCore.STAND
 	run.StandShown = -1
-	say(`They're coming for them! {lit("Hold them off")} while the Cannon charges.`, 2.6, "Alarmed")
+	say(
+		Translate.Mark("They're coming for them! <font color='#FFC13B'>Hold them off</font> while the Cannon charges."),
+		2.6,
+		"Alarmed"
+	)
 end
 
 -- The Cannon's prompt: the ULT card where the HUD keeps it, or drawn at its place while a scene has the HUD down.
@@ -400,7 +412,7 @@ local function showCannonPrompt(run: TStory)
 		Action = EKeybinds.Ultimate,
 		Name = "ULT",
 		Accent = Tune.CANNON_RED,
-		Word = "CALL THE ORBITAL CANNON",
+		Word = Translate.Mark("CALL THE ORBITAL CANNON"),
 	})
 	prompt.SetLineFrom(DialogueController.EchoFrame())
 	run.Prompt = prompt
@@ -467,7 +479,7 @@ local function onShard(run: TStory)
 	uiSounds.Play("GemBurst")
 	run.Goal.Set(nil)
 	later(run, 0.9, function()
-		say(`It {lit("broke!")} If that breaks, theirs can.`, 2.6, "Glad")
+		say(Translate.Mark("It <font color='#FFC13B'>broke!</font> If that breaks, theirs can."), 2.6, "Glad")
 	end)
 end
 
@@ -475,11 +487,11 @@ local function onOnePod(run: TStory, at: Vector3, door: Vector3)
 	local frame = CFrame.lookAt(at, Vector3.new(door.X, at.Y, door.Z))
 	run.PodFrame = frame
 	-- Said while they fight on (the user's, 2026-12-20: no scene, the dead are on them).
-	say(`They can't come with you yet. {lit("One pod")}, coming down.`, 2.6, "Sad")
+	say(Translate.Mark("They can't come with you yet. <font color='#FFC13B'>One pod</font>, coming down."), 2.6, "Sad")
 	later(run, Tune.ONE_POD_LINES, function()
 		local pod = dropPodShow.New(frame, os.clock() + TutorialCore.POD_FALL, LocalPlayer.DisplayName)
 		run.Pod = pod
-		run.Goal.Set("GET TO THE POD")
+		run.Goal.Set(Translate.Mark("GET TO THE POD"))
 		EdgeMarkController.Add(Marks.Pod, {
 			Picture = EIcons.GemChest,
 			Accent = Color3.fromRGB(51, 217, 128),
@@ -502,7 +514,7 @@ local function onOnePod(run: TStory, at: Vector3, door: Vector3)
 		anchor.CFrame = frame * CFrame.new(dropPodRig.Points.DoorPrompt)
 		local prompt = Instance.new("ProximityPrompt")
 		prompt.Name = "TutorialExtract"
-		prompt.ActionText = "EXTRACT"
+		prompt.ActionText = Translate.Mark("EXTRACT")
 		prompt.ObjectText = ""
 		prompt.HoldDuration = 0.6
 		prompt.MaxActivationDistance = TutorialCore.POD_REACH
@@ -519,14 +531,16 @@ local function onOnePod(run: TStory, at: Vector3, door: Vector3)
 	end)
 end
 
-local function onEscape(run: TStory, at: Vector3)
+local function onEscape(run: TStory, at: Vector3, door: Vector3)
 	run.Goal.Set(nil)
 	EdgeMarkController.End(Marks.Pod, "Done")
 	if run.PodAnchor then run.PodAnchor:Destroy() end
 	run.PodAnchor = nil
 	if run.Pod then dropPodShow.Destroy(run.Pod) end
 	run.Pod = nil
-	local frame = run.PodFrame or CFrame.new(at)
+	-- No one pod seen fall (`tutorial scene` at the escape): its door toward the point the server gives.
+	local frame = run.PodFrame
+		or if door.Magnitude > 0 then CFrame.lookAt(at, Vector3.new(door.X, at.Y, door.Z)) else CFrame.new(at)
 	StationController.Escape(frame, run.Reyes, function(text: string, hold: number?)
 		say(text, hold, "Tender")
 	end, function(beat: string)
@@ -540,7 +554,7 @@ local function onEscape(run: TStory, at: Vector3)
 		elseif beat == "Clear" then
 			ClientNetworkCutscenes.TutorialBeat.Fire(EBeats.Clear)
 		elseif beat == "Results" then
-			run.CloseResults = Screens.Results(300)
+			run.CloseResults = Screens.Results()
 		end
 	end)
 end
@@ -596,7 +610,9 @@ local function stepStand(run: TStory)
 	if left == run.StandShown then return end
 	run.StandShown = left
 	run.Goal.Note(
-		if left > 0 then `ORBITAL CANNON CHARGING  0:{string.format("%02d", left)}` else "ORBITAL CANNON READY"
+		if left > 0
+			then Translate.F("ORBITAL CANNON CHARGING  {time}", { time = `0:{string.format("%02d", left)}` })
+			else Translate.T("ORBITAL CANNON READY")
 	)
 end
 
@@ -696,7 +712,7 @@ local function onWall(part: BasePart, at: Vector3, from: Vector3)
 	local isBravo = Field.Strike(field, part, at, from)
 	if isBravo and run.IsAliveSaid and not run.IsGunsSaid then
 		run.IsGunsSaid = true
-		say(`Guns won't {lit("touch")} it.`, 1.6, "Worried")
+		say(Translate.Mark("Guns won't <font color='#FFC13B'>touch</font> it."), 1.6, "Worried")
 	end
 end
 
@@ -711,7 +727,7 @@ TutorialController.OnSelfCharacterRemoving = function()
 end
 
 -- A tutorial run starts: its field stands from the first frame (the landing comes down among it).
-ServerNetworkCutscenes.TutorialField.On(function(crystals)
+ServerNetworkCutscenes.TutorialField.On(function(crystals, scene: number)
 	stop()
 	local specs: { Field.TSpec } = {}
 	for i, crystal in crystals do
@@ -751,7 +767,8 @@ ServerNetworkCutscenes.TutorialField.On(function(crystals)
 		IsGrown = false,
 		IsBravoGrown = false,
 	}
-	local field = (story :: TStory).Field
+	local run = story :: TStory
+	local field = run.Field
 	if field then
 		-- Under the sand until the intro's meteor (Field.Grow), and its dig played where Bravo stand.
 		Field.Bury(field)
@@ -760,7 +777,17 @@ ServerNetworkCutscenes.TutorialField.On(function(crystals)
 		for i = 1, 4 do
 			bravo += specs[i].At / 4
 		end
-		StationController.SetDig({ Stands = stands, Bravo = bravo, Hand = TutorialCore.DigHand(bravo, mira) })
+		StationController.SetDig({ Stands = stands, Bravo = bravo, Hand = TutorialCore.DigHand(bravo, mira, specs) })
+		-- As the scan will say (Reyes is the first of the four): a story started past it has them all the same.
+		run.Bravo, run.Reyes = bravo, specs[1].At
+		-- Started past the intro (`tutorial scene`): the crystals stand from the first frame, and past the scan Bravo's
+		-- four are lit in theirs.
+		if scene >= SCENES.SCAN then
+			run.IsGrown, run.IsBravoGrown = true, true
+			Field.Grow(field, nil, false)
+			Field.Grow(field, nil, true)
+			if scene >= SCENES.CHARGE then Field.Reveal(field, bravo) end
+		end
 	else
 		StationController.SetDig(nil)
 	end
@@ -770,6 +797,14 @@ ServerNetworkCutscenes.TutorialField.On(function(crystals)
 	bravoSquad.Warm()
 	-- Each button out of sight until it is taught (Ballarc's way), the paid ones for the whole story.
 	hudLocks.LockAll()
+	StationController.Jump(if scene > 0 then scene else nil)
+	-- Started past the waves: the buttons they taught are out already.
+	if scene >= SCENES.SCAN then
+		local now = UiClock.Now()
+		hudLocks.Open("Weapon", now)
+		hudLocks.Open("Ability1", now)
+		hudLocks.Open("Ability2", now)
+	end
 	AbilityController.Gate = gate
 	WeaponController.OnWall = onWall
 	storyRun.IsOn(true)
@@ -790,10 +825,17 @@ local function grow(run: TStory, from: Vector3?, isBravo: boolean)
 	Field.Grow(field, from, isBravo)
 end
 
-StationController.OnDigBeat:Connect(function(name: string, from: Vector3?, isBravo: boolean)
+-- `detail`: a Grow's whether it is Bravo's four, a Raise's reach (StationController.OnDigBeat).
+StationController.OnDigBeat:Connect(function(name: string, from: Vector3?, detail: any, seconds: number?)
 	local run = story
-	if not run or name ~= "Grow" then return end
-	grow(run, from, isBravo)
+	if not run then return end
+	if name == "Grow" then
+		grow(run, from, detail == true)
+	elseif name == "Raise" and run.Field and from and seconds then
+		Field.Raise(run.Field, from, detail, seconds)
+	elseif name == "Link" and run.Field and from then
+		Field.Link(run.Field, from)
+	end
 end)
 
 ServerNetworkCutscenes.TutorialStep.On(function(number: number, at: Vector3, to: Vector3)
@@ -820,7 +862,7 @@ ServerNetworkCutscenes.TutorialStep.On(function(number: number, at: Vector3, to:
 	elseif number == ESteps.OnePod then
 		onOnePod(run, at, to)
 	elseif number == ESteps.Escape then
-		onEscape(run, at)
+		onEscape(run, at, to)
 	elseif number == ESteps.Cleared then
 		onCleared(run, at)
 	elseif number == ESteps.Buy then
@@ -837,7 +879,11 @@ end)
 ServerNetworkCutscenes.TutorialCount.On(function(dead: number, total: number)
 	local run = story
 	if not run or (run.Step ~= ESteps.Wave and run.Step ~= ESteps.More) then return end
-	run.Goal.Set(if dead >= total then "WAVE CLEARED" else `CLEAR THE WAVE {dead}/{total}`)
+	run.Goal.Set(
+		if dead >= total
+			then Translate.Mark("WAVE CLEARED")
+			else Translate.F("CLEAR THE WAVE {dead}/{total}", { dead = dead, total = total })
+	)
 end)
 
 TutorialController.OnStart = function()

@@ -9,6 +9,7 @@ local Heading = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Headi
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local PotionsCore = require(ReplicatedStorage.GlobalShared.Core.PotionsCore)
 local panelTop = require(script.Parent.Parent.Parent.Utils.panelTop)
@@ -79,22 +80,25 @@ function Parts.FaceOf(shard: TData.TShard): TData.TEnemy
 	return DataCore.Enemies.ById[shard.Face]
 end
 
--- A type of shards named in full: BASIC SHARDS.
+-- A type of shards named in full (BASIC SHARDS), in the player's language: drawn with AutoLocalize off.
 function Parts.ShardsWord(shard: TData.TShard): string
-	return `{PotionsCore.ShardWord(shard)} SHARDS`
+	return Translate.F("{shard} SHARDS", { shard = Translate.T(PotionsCore.ShardWord(shard)) })
 end
 
--- A potion's effect lines at `rarity`.
+-- A potion's effect lines at `rarity`, in the player's language.
 function Parts.EffectLines(recipe: TData.TPotion, rarity: number): { string }
 	local lines = {}
 	for index, effect in PotionsCore.Effects(recipe, rarity) do
-		lines[index] = PotionsCore.Describe(effect)
+		lines[index] = PotionsCore.Describe(effect, Translate.T)
 	end
 	return lines
 end
 
+-- How many matches a potion lasts, in the player's language.
 function Parts.MatchesWord(matches: number): string
-	return if matches == 1 then "LASTS 1 MATCH" else `LASTS {matches} MATCHES`
+	return if matches == 1
+		then Translate.T("LASTS 1 MATCH")
+		else Translate.F("LASTS {matches} MATCHES", { matches = matches })
 end
 
 function Parts.Label(props: { [any]: any }): TextLabel

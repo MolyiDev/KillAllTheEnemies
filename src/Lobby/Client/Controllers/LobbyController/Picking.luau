@@ -5,6 +5,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local NetworkMeta = require(StarterPlayer.StarterPlayerScripts.GlobalClient.NetworkMeta)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local MapsCore = require(ReplicatedStorage.GlobalShared.Core.MapsCore)
 local MissionsCore = require(ReplicatedStorage.GlobalShared.Core.MissionsCore)
@@ -51,7 +52,7 @@ function Picking.New(state: Types.TLobbyState, deps: TDeps): TPicking
 	local function isRefused(): boolean
 		if state.IsHost() then return false end
 		deny()
-		deps.Notice("Vote", "Press a mission to vote for it.")
+		deps.Notice("Vote", Translate.Mark("Press a mission to vote for it."))
 		return true
 	end
 
@@ -165,7 +166,7 @@ function Picking.New(state: Types.TLobbyState, deps: TDeps): TPicking
 		if not Parts.IsDifficultyOpen(state, Parts.PickedMap(state), index) then
 			state.PartyRefusedAt(now)
 			deny()
-			deps.Notice("Locked", MapsCore.DifficultyRequirementText(index))
+			deps.Notice("Locked", MapsCore.DifficultyRequirementText(index, Translate.T))
 			return
 		end
 

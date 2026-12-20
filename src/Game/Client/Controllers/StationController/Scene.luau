@@ -4,10 +4,12 @@
 -- clock from its first frame, the camera worked out from it, so the game and the offline films play it the same.
 -- A plain module: whoever plays it (StationController, the films' shots) gives it a stage, the hooks it calls for what
 -- is drawn or heard outside the room (TStage), and steps it.
+local StarterPlayer = game:GetService("StarterPlayer")
 local Commander = require(script.Parent.Commander)
 local Headset = require(script.Parent.Headset)
 local Room = require(script.Parent.Room)
 local Shots = require(script.Parent.Shots)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 
 local Scene = {}
 
@@ -28,8 +30,8 @@ export type TStage = {
 	Stop: (name: string, fade: number?) -> (),
 	-- ECHO says it, its face in `mood` (EchoFace.TMood's words).
 	Say: (text: string, hold: number?, mood: string?) -> (),
-	-- A trooper's voice over the radio, the meter jumping with it.
-	Radio: (text: string, hold: number, speaker: string, color: Color3) -> (),
+	-- Trooper `who` (Room.SQUAD) on the radio, their face in `mood` (bravoFace's moods).
+	Radio: (text: string, hold: number, who: number, mood: string) -> (),
 	Hush: () -> (),
 	-- The name card: a name shows it, nil takes it away.
 	Card: (name: string?) -> (),
@@ -44,15 +46,43 @@ local LOSSES = table.freeze({
 	{
 		Who = 2,
 		Say = 0.25,
-		Text = "It's out of the pit! Fall back! Fall ba--",
+		Text = Translate.Mark("It's out of the pit! Fall back! Fall ba--"),
 		Voice = "Kane",
+		Mood = "Shout",
 		Race = 0.2,
 		Flat = 1.35,
 		Dark = 1.9,
 	},
-	{ Who = 4, Say = 2.0, Text = "Kane's down! I can't reach hi--", Voice = "Doc", Race = 1.6, Flat = 2.8, Dark = 3.3 },
-	{ Who = 3, Say = 3.4, Text = "No. No, no, NO--", Voice = "Mira", Race = 2.8, Flat = 4.15, Dark = 4.6 },
-	{ Who = 1, Say = 4.8, Text = "Commander... anyone...", Voice = "Reyes", Race = 4.2, Flat = 5.85, Dark = 6.35 },
+	{
+		Who = 4,
+		Say = 2.0,
+		Text = Translate.Mark("Kane's down! I can't reach hi--"),
+		Voice = "Doc",
+		Mood = "Effort",
+		Race = 1.6,
+		Flat = 2.8,
+		Dark = 3.3,
+	},
+	{
+		Who = 3,
+		Say = 3.4,
+		Text = Translate.Mark("No. No, no, NO--"),
+		Voice = "Mira",
+		Mood = "Scared",
+		Race = 2.8,
+		Flat = 4.15,
+		Dark = 4.6,
+	},
+	{
+		Who = 1,
+		Say = 4.8,
+		Text = Translate.Mark("Commander... anyone..."),
+		Voice = "Reyes",
+		Mood = "Worried",
+		Race = 4.2,
+		Flat = 5.85,
+		Dark = 6.35,
+	},
 })
 -- The beats, in seconds from the scene's first frame. The desk:
 local T = table.freeze({
@@ -67,8 +97,14 @@ local T = table.freeze({
 	LET_GO = 10.12,
 	LANDS = 10.38,
 	AFTER = 10.3,
-	RESOLVE = 11.55,
-	TURN = 12.25,
+	-- The lens and the eyes come back off the thrown headset (their own beat: ECHO's waits longer).
+	LOOK_BACK = 11.55,
+	-- ECHO readies the pod (its line, then the way to it lit down the room) after both breaths over the desk, so the
+	-- throw has its silence first; they straighten and turn to it.
+	READY = 11.7,
+	RUN = 12.05,
+	RESOLVE = 12.3,
+	TURN = 12.85,
 	DESK_END = 13.9,
 })
 -- The lane (the cut opens on them coming down it), then the pod: the last strides up to its ramp's foot, the game's
@@ -95,13 +131,15 @@ T = table.freeze({
 	LET_GO = T.LET_GO,
 	LANDS = T.LANDS,
 	AFTER = T.AFTER,
+	LOOK_BACK = T.LOOK_BACK,
+	READY = T.READY,
+	RUN = T.RUN,
 	RESOLVE = T.RESOLVE,
 	TURN = T.TURN,
 	DESK_END = DESK_END,
 	CUT_POD = CUT_POD,
 	GET_IN = GET_IN,
 	CARD = CARD,
-	SAY2 = CARD + 1.05,
 	LAUNCH = LAUNCH,
 	-- The pod is through the hatch and the planet is next (the films' space; the game's run).
 	LENGTH = LAUNCH + 3.2,
@@ -253,7 +291,7 @@ local function once(scene: TScene, name: string, at: number, t: number): boolean
 end
 
 ----------------------------------------------------------------------------------------------------------------------
--- The desk
+-- Scene 3: THE COMMAND DECK (the desk, 0 to T.DESK_END)
 ----------------------------------------------------------------------------------------------------------------------
 -- The headset as the hand has it: by its band where it closed on it, swinging under the hand as the hand moves.
 local function inHand(scene: TScene, dt: number): CFrame
@@ -290,8 +328,7 @@ local function desk(scene: TScene, t: number, dt: number)
 	for i, loss in LOSSES do
 		if once(scene, "race" .. i, loss.Race, t) then Room.Mode(room, loss.Who, "Race") end
 		if once(scene, "say" .. i, loss.Say, t) then
-			local who = Room.SQUAD[loss.Who]
-			stage.Radio(loss.Text, 9, who.Name, who.Mark)
+			stage.Radio(loss.Text, 9, loss.Who, loss.Mood)
 			stage.Cue("Voice/" .. loss.Voice)
 			-- The last one: the head comes up to it.
 			if i == 4 then Commander.Pose(body, P.Console, 3, 1) end
@@ -367,9 +404,13 @@ local function desk(scene: TScene, t: number, dt: number)
 	-- Spent: two hard breaths over the desk, then up straight and round.
 	if once(scene, "heave1", T.AFTER + 0.5, t) then Commander.Kick(body, C.TORSO + 3, 0.9) end
 	if once(scene, "heave2", T.AFTER + 0.95, t) then Commander.Kick(body, C.TORSO + 3, 0.8) end
-	if once(scene, "resolve", T.RESOLVE, t) then
-		Commander.Pose(body, P.Resolve, 3.2, 1)
-		body.LookPoint = nil
+	if once(scene, "resolve", T.RESOLVE, t) then Commander.Pose(body, P.Resolve, 3.2, 1) end
+	if once(scene, "lookBack", T.LOOK_BACK, t) then body.LookPoint = nil end
+	-- ECHO, unasked: the last pod readied, and the way to it lit down the room behind them.
+	if once(scene, "ready", T.READY, t) then stage.Say(Translate.Mark("Your pod is ready."), 1.4, "Neutral") end
+	if once(scene, "run", T.RUN, t) then
+		stage.Cue("Deck/Run")
+		scene.PodAt = t + Room.Run(room)
 	end
 	if once(scene, "turn", T.TURN, t) then
 		local stand = stage.At * Room.STAND
@@ -422,9 +463,6 @@ local function desk(scene: TScene, t: number, dt: number)
 			scene.ImpactFor = 0.04
 			Room.Smash(room, strike)
 			Headset.Break(stage.Headset, { "Aerial" }, way * 6 + Vector3.new(0, 10, 0), scene.Random)
-			-- The desk lets its light go, down the room.
-			stage.Cue("Deck/Run")
-			scene.PodAt = t + Room.Run(room)
 		end
 		-- Up off it end over end, down and a short hop, skidding on, spinning, rocking to a stop on its cups.
 		local lift, flip = 0, 0
@@ -463,7 +501,7 @@ local function desk(scene: TScene, t: number, dt: number)
 		end)
 		local whip = math.sin(since * 26) * math.exp(-since * 5)
 		Headset.Move(stage.Headset, "Boom", CFrame.Angles(whip * 0.3, 0, 0))
-		if t < T.RESOLVE then body.LookPoint = frame.Position end
+		if t < T.LOOK_BACK then body.LookPoint = frame.Position end
 	end
 	if scene.PodAt and once(scene, "pod", scene.PodAt, t) then
 		power(stage, 2, stage.Rig.Colors.Ready)
@@ -486,10 +524,11 @@ local function deskCamera(scene: TScene, t: number): (CFrame, number)
 		stage.Room.Rim = 2
 		wobble = 0.02 + wobble * 0.5
 		-- Up with the headset while it is over the head; then round after it as it is flung, out to the floor past the
-		-- desk's end, and back to them as they straighten.
+		-- desk's end, and back to them as they get their breath.
 		local up = ease(span(t, T.GRIP - 0.1, T.WIND_UP + 0.15)) * (1 - ease(span(t, T.SWING - 0.05, T.LET_GO + 0.1)))
 		look += Vector3.new(0, 1.1 * up, 0)
-		local follow = ease(span(t, T.LET_GO - 0.04, T.LANDS + 0.15)) * (1 - ease(span(t, T.RESOLVE, T.TURN + 0.4)))
+		local follow = ease(span(t, T.LET_GO - 0.04, T.LANDS + 0.15))
+			* (1 - ease(span(t, T.LOOK_BACK, T.LOOK_BACK + 1.1)))
 		local lying = scene.Lying
 		local at = if lying then stage.At:PointToObjectSpace(lying.Position) else STRIKE
 		look = look:Lerp(at + Vector3.new(-1.5, 0.9, 0), 0.62 * follow)
@@ -511,7 +550,7 @@ local function deskCamera(scene: TScene, t: number): (CFrame, number)
 end
 
 ----------------------------------------------------------------------------------------------------------------------
--- The lane and the pod
+-- Scene 4: TO THE POD (the lane and the pod, T.DESK_END to T.LAUNCH)
 ----------------------------------------------------------------------------------------------------------------------
 local function lane(scene: TScene, t: number, dt: number): (CFrame, number)
 	local stage = scene.Stage
@@ -544,9 +583,6 @@ local function lane(scene: TScene, t: number, dt: number): (CFrame, number)
 		Room.Quake(room, 1)
 		scene.Quake = 1
 		stage.Cue("Deck/Pass", 0.8)
-	end
-	if once(scene, "say", T.DESK_END + 0.8, t) then
-		stage.Say("Commander? There's nobody left to send.", 1.4, "Worried")
 	end
 
 	if t < CUT_POD then
@@ -600,7 +636,6 @@ local function lane(scene: TScene, t: number, dt: number): (CFrame, number)
 		stage.Cue("Intro/CardHit")
 		scene.Shake = 0.8
 	end
-	if once(scene, "say2", T.SAY2, t) then stage.Say("...Opening the bay.", 1.1, "Sad") end
 
 	-- One move: from down the corridor in to a low place under their eyes, the pod tall behind them.
 	local head = seat(stage).Position + Vector3.new(0, 1.9, 0)
@@ -616,7 +651,7 @@ local function lane(scene: TScene, t: number, dt: number): (CFrame, number)
 end
 
 ----------------------------------------------------------------------------------------------------------------------
--- The drop
+-- Scene 5: THE DROP (the hatch, T.LAUNCH to the end; it goes on in Fall)
 ----------------------------------------------------------------------------------------------------------------------
 local function drop(scene: TScene, t: number, dt: number): (CFrame, number)
 	local stage = scene.Stage

@@ -276,6 +276,13 @@ said not to let any icon escape, even ones left flat "on purpose":
   follows the name as well as the offset).
 - **Below about 18 px a picture is its biggest shape**: for a small slot pick the take whose main shape says the thing
   alone.
+- **Uploading a changed picture** (2026-12-20, the passives): `build.py --upload` sends only the pages whose pixels
+  differ from the `Pictures*.png` already on disk, so a dry `build.py` run first (to look) makes the upload keep every
+  old id and nothing changes in the game. Take the changed pages out of `asset_ids.json` before `--upload` (which
+  pages: compare the cells against a copy taken before the build, counting only pixels with alpha: the bleed under
+  transparent pixels moves on every build). Read `build.py`'s `NAMES` just before the upload and tell the other
+  sessions: a block another session has appended unapproved goes up with yours (it did once: their pages had to be
+  rebuilt and re-uploaded).
 - **Offline**: each story's `SWAPS` maps an atlas's uploaded id to its local PNG, keyed by one picture on that page, so
   a re-upload needs no story edit; a new atlas page needs a line in every story (`tools/uimatt/*.story.luau` and the
   three in `src/Lobby/Client/Stories`).
@@ -1624,6 +1631,39 @@ scene hands its bar over first (`Begin(barShare)`, as it does to `CutsceneContro
   colour)` is left for a voice with no face (Bravo's troopers on the radio, the meter jumping).
 - Story: `tools/uimatt/Dialogue.story.luau` (Pods, Loss, Long, Leave, Echo, Shop); films in `Assets/ui/dialogue/preview/`.
 
+### The trip home: EXTRACTED (2026-12-20, rendered in rur, seen in a Game place playtest)
+
+`Game/Client/Utils/extractedPanel` is the panel a run's extraction ends on (PodController, over the lift-off's black)
+and the tutorial's results (TutorialController/Screens, over the escape's black): one panel in the results screen's
+look, so the two read as siblings of SQUAD WIPED. Its buttons, card brackets and light are the results' own
+(`Utils/resultParts`, which Results draws with too). Story: `tools/uimatt/ExtractCard.story.luau` (Extracted,
+NoMission, Voted, Tutorial), filmed by `Assets/ui/extracted/render.sh` (`PHONE=1` at the phone's density, `TO=<s>` for
+longer); the old card's film is kept in `Assets/ui/extracted/preview/before`.
+
+- **A trip home is not the end of farming** (the user's, round 2): the run's panel holds PLAY AGAIN and LOBBY under the
+  results' countdown (`PodCore.EXTRACTED_SECONDS`, 20 s). The whole squad home: MatchService holds the run as under the
+  wipe's results (State Ended, `isHomeward`: nothing to buy, no revive) and all of it voting starts the run over in
+  place. Some of the squad home while the rest fights on: that lot votes on its own (`homewardLots`) and goes together
+  to a fresh run of this one's map, difficulty and mission on a reserved server (`launchRun`, as a pad sends a party).
+  The countdown out: who voted goes on to a fresh run, the rest to the lobby. The client hears it on the results'
+  events with no results up (`MatchController.Homeward`).
+- **The countdown is RETURNING IN and a badge whose seconds drop in**, the results' gesture, ticking higher over the
+  last five; no bar (the user did not like the flat bar).
+- **Stats are the details panels' stats** (`StatParts.Meter` over a line, counting in turn, the picture punching as it
+  lands), never ink plates edged in colour (sent back).
+- **Every picture beside words is lettered with them** (`Lettered.Picture`): the pod, the plates' gems and flag, the
+  stats, Bravo's faces, the shard, the mission's trooper. Bravo's two are pictures of the mission's render
+  (`bravo_head`, `bravo_bust`, cut from `Assets/ui/missionmap/art/bravo.png`).
+- **Each source of Gems is a plate that pays in turn** (RUN GEMS, the bonus, the mission), each its own
+  `GemPayout`, thrown at `PAY_REACH` of the lobby's reach so no Gem leaves the panel; the count and TOTAL climb only on
+  landings, the gem swells on a smoothed pressure and the last landing strikes it (a white flash of `GemWhite`, one
+  echo of its shape, a sheen across the card, a Legendary reward); PLAY AGAIN then catches the light now and then.
+- **The HUD stays away while it is up** (`UiFade` hidden until `hideCard`): the crosshair's ScreenGui is over
+  everything and once showed over the black. The mouse is freed for the buttons; a pad lands on PLAY AGAIN.
+- **The tutorial's says what comes next**: the sample is in the lab, ANALYZING (its scan running down the shard)
+  "A WAY TO BREAK THE CRYSTALS", and the next mission's card (`TutorialCore.NEXT_MISSION`, the Bravo mission's own
+  title, accent, count and trooper) says BREAK THEIR CRYSTALS. ALIVE is `UI/Stamp` at 0.84, its word at 20 px.
+
 ### A story's spotlight: a button taught in its own place (2026-12-18, played in the Game place)
 
 The user, after SAMM's and Ballarc's tutorials: "it presents the buttons where they are, not in a rare position that
@@ -1633,6 +1673,17 @@ through the hole; it irises down onto the target and back out on a spring (UiClo
 the next, rings the hole in the speaker's colour (breathing with it), writes what to do under it (kept inside the
 screen: the abilities column's word ran off its edge) and runs squares from ECHO's face to it while ECHO speaks.
 `hudLocks` hides every button a story has not taught yet (the pieces read `Shown(name)`, required by one path).
+
+### The view button: first person on a touch screen (2026-12-20, rendered in rur, the swap seen in a Game place playtest)
+
+`HudController/ViewButton`, between the wave plate and SKIP WAVE, on a touch screen only (a mouse has its wheel, a pad
+its R3). It calls `CameraController.ToggleFirstPerson` (into first person, back out to the distance it went in from) and
+shows the view the camera is in, an eye or a figure from behind (`EIcons.ViewFirst` / `ViewThird`, white plastic),
+crossfading when the view changes however it changed (`state.ViewSwappedAt`). Its face is AUTO-SKIP's, field for field,
+so one baked picture serves both; the face is 74 px, level with SKIP WAVE, and the press lands on 120 px round it (a
+phone draws 1080 px as 394 points, and a finger wants 44). Its middle is halfway between the widest plate's edge and
+SKIP WAVE, following the skip block's step for the top bar; with less than 120 px between them (a 4:3 tablet) it is not
+drawn. The Hud story's `FirstPerson` control shows the eye. Previews: `Assets/ui/phone/preview/viewbutton/`.
 
 ### Superseded here
 
@@ -7208,6 +7259,15 @@ after SAMM's room; not Ballarc's kind (backend, filters, run cards). Architectur
   life size, never colliding or queried, posed by each client on its board's keyed loop in its board's aura. A new #1:
   the old one sinks into the plinth, the new one falls on, lands with a square ring, pixels and a thud, and cheers.
 - **Everything drawn is made inside a `vide.mount`**: a board built outside one fails at its first derive.
+- **The donate screen sells by showing what is got** (2026-12-20, `LeaderboardController/Donate`; story
+  `tools/uimatt/Donate.story.luau`, Rest, New, Top, Open; renders `Assets/ui/leaderboards/preview/donations/donate_*`):
+  each pillar is named by the title it gives, drawn in that title's own animated look (shrunk to the pillar's width), a
+  check on every tier reached; under the staircase the player's real head tag (`Tag.Build`) wearing the title and bill
+  of the pillar under the hand, else the next tier up, so a hover stamps the title down and punches the bill in as the
+  real tag will; the Donor Shades card (they come down onto it as it opens, inside the room the fading group leaves:
+  dropped from further they slid in from a cut line) and the Money Aura's. **A panel taller than about 770 at 1080
+  goes under Roblox's top bar on the phone** (159 px tall): the window's top is pinned at 172 (`Layout.TOP`), never
+  centred.
 
 ## Kill All The Monsters: the Shark Launcher's card (`Cards.Shark`, `Stage/Shark`, 2026-12-08, rendered in rur, its stage run in a Lobby playtest)
 
@@ -7598,6 +7658,74 @@ stays for words that come and go letter by letter. Before / after and lean films
   first, or they keep the old upload.
 - **Benches map every picture page through `Icons.PICTURE_PAGES`** (build.py writes the pages in order): a bench that
   listed pages by hand drew the late pages, the under-layers among them, as nothing.
+- **Round 4, titles and the pods** (2026-12-20, the user: "look where should also have this style to match
+  everything"): `Heading.Title` (every window, panel and section title, in the rule's lavender unless it names a colour)
+  and `Heading.Info` (the gold counts and timers; one with `RichText` stays plain, lettered words take one colour), each
+  with its glyph lettered; the pods' queue and the board over each pad (the mission's name in its colour, the prizes in
+  the Gems' blue and the XP's gold, the countdown in its bar's pink then gold, the host's buttons in their slab's
+  colour, FRIEND BOOST); the index's category rows and its picked name (its threat's, rarity's or own colour, the locked
+  grey while unknown). **A lettered word swapped for a `Parts.Label` takes the label's ZIndex** (4): `Lettered.Words`
+  defaults to 1, and the index's PASSIVES row drew its words under its own opaque face. The pictures' outlines asked
+  for are found by `tools/uimatt/compare.py rest` (each story's `[LETTER-MISS]` lines) and baked as
+  `build.py`'s `LETTERED_SCREENS`.
+- **Round 5, everything else that names or presses** (2026-12-20): a details panel's slab words
+  (`DetailParts.SlabWords`, now one spec with the slab's `Kind`, its colour from `Components.SlabColor`) and SHOW /
+  HIDE; every panel's big name in its rarity's or kind's colour; every card's title (`ItemCard`, a lettered row a line,
+  each with its own white top: one label over two lines split white and colour across the pair); the tab bars' words
+  and gold info; a stat's number and the next level's (`StatParts`, a long one fitted by `ValueWidth`; captions and a
+  bonus's words stay plain beside them); every spaced-out word on a slab across both places, in its slab's colour; the
+  match's results (its title, its buttons through `caption`), SKIP WAVE and NEXT WAVE IN, PAUSED, the relic toast's
+  name and the HUD cards' names. A word on a slab takes the slab's kind into a local both read, never a copy of its
+  logic. Previews: `Assets/ui/lettered_buttons/preview/round5_*`.
+- **Rounds 6 and 7, what is bought, won, counted and named** (2026-12-20, the user: "the 'x gems' and its icon ...
+  the 'You died' ... the things you can get from the spins ... and more things", then "do all of the 12 groups"): the
+  cost block's gem and price, the class list, spin prizes, HEAL / NUKE, the Gold packs, the down plate and the spectated
+  name; then the daily cards (day plates, amounts, GEMS, CLAIM NOW, day 7's name, the WEEK tabs), every stamp's tick and
+  word (`UI/Stamp`: CLAIMED, COMPLETE; a header stamp keeps the tag's own word, which sizes it), the level road (titles,
+  plaques, LV nodes, the XP count), the order cards and their toast, every prize row (`UI/PrizeParts`: a row has one
+  size, a three-prize band is scaled down, its words still 20 px), both results screens (captions, numbers, the
+  countdown, votes, BEST lines, LOBBY), the black market cards (names, shard types and counts, BUY, RESTOCK), the
+  mission map's choices (a picked one in its slab's colour), free rewards, the invite cards' names and slab words, the
+  HUD's AUTO-SKIP, vote count, countdown and column headings, the locker's buttons (`Bits.GlyphWord`) and slot words,
+  the lab's counts (`countPicker`), the leaderboards' rows and the player list. Left plain: tags (a stamp's plate is
+  one, its word is not), sentences, captions under a name, settings rows, key letters, admin, loading and debug. **A
+  lettered name in a narrow column is cut short, never fitted** (the player list's: fitted to its 102 px it drew 13 px
+  letters). Roblox's own marks (Robux) are always the copies: build.py cannot bake a glyph. Previews:
+  `Assets/ui/lettered_buttons/preview/round7_sheet*`.
+- **Round 8, the rest and the lobby's world** (2026-12-20, the user: "the 'Web of fortune' title", "the wave counter",
+  "'AFK World Free gems' and 'Free Rewards'", "the 'Play' too in the lobby"): the market's sign, the HUD's WAVE and
+  WAITING FOR SQUAD, EXTRACTED (its light a `Shine`), a boss drop's name, the receipts' names, the shop's big Gems words,
+  prices and OWNED, the theatre's BUY, a weapon's skin, the admin banner's title, the save notice's title, the house
+  prompt's action (`WorldPrompt`, pink; its line under stays plain) and the stall tip's name. **A sign saved with the
+  lobby's map is lettered in the map** (`tools/lobby/lettered_signs.luau`, run in Edit on the Lobby and the AFK place,
+  their `AfkWorldSource` too): a block label and a face label, scaled with the billboard (TextScaled), **their ink a share of the letters' size**
+  (`UIStroke.StrokeSizingMode` ScaledSize, 0.06: a stroke in px stayed as thick far off, "the stroke is really thick"). Drawn
+  by code at run time first, it was "not changed in the lobby": what stands in the map is changed in the map.
+  **The PLAY marquee is a picture**, four wrapping Beams: `Assets/ui/lettered_buttons/play_marquee/make.py` draws it
+  lettered, turned a quarter clockwise: **a Beam lays a picture's height along its length** (unturned, the words drew
+  as streaks; ror shows a Beam's texture as the game does, so check one there first). The old settings are in its
+  header. **A lettered word with a fit (`MaxWidth`) never takes a UIScale of its
+  own**: its holder does, or the two fight. Previews: `Assets/ui/lettered_buttons/preview/round8_*`.
+- **Round 9, glyphs and icons** (2026-12-20, the user: "these icons should have the style", "some icons have too much
+  stroke", "these texts should be bigger"): every glyph beside lettered words is a `Lettered.Picture` at
+  **`Lettered.GLYPH_WEIGHT` (80)**, given as `Weight` (its outline a share of the picture), never the letters' ink: a
+  title's 2 px ink round its 23 px glyph was 125 and swamped a thin rifle (TIER 1). One weight also means one bake a
+  picture, whatever its size. Done in the shared parts (`Heading.Title`, `TabBar`, `StatParts.Meter`, the locker's
+  `Bits.GlyphWord`) and on the after-run cards, the level badges and plates, the player list, the level rewards'
+  tiles, the index's category tiles, the invite gift, the shop's gift and TRY FREE, the lab's slabs, the down plate's
+  arrows and heart, the settings' reset arrows and the locker's rail and filters. **A white glyph takes the words'
+  face** (`IsLetter`): on a dark plate a near-black outline round a picture barely reads, and the face is what reads
+  as lettered. `Tint` dims a face (a reward out of reach). **A picture whose name is a source falls back to the copies
+  while what it names has no bake** (`vide.switch` on the lookup): it drew no outline at all before, and the index's
+  titles drew bare. Still bake every picture it can show: the copies are 18 labels. The tab bars' white twins are unworn (kept in build.py so no cell moves). The lobby's rail cards' names are
+  `ItemCard`'s `TitleSize` 28 (21 read as small). Left plain: card art (the rail's pictures, shop goods, gun and ability
+  cards), tags, the theatre's hologram and kill feed chips.
+- **A lettered word is never white** (the user's, 2026-12-20: "the 'Yours' label on the boss chest doesn't have the
+  middle color"): white leaves the face's lower half and the block without a colour. A name takes the boss bar's
+  share colours (yours green, others' steel), a count gold, a stat number its bar's accent, XP `Theme.Color.Xp`.
+  White passes only as a flash or a slam's cooling. To find any: a scratch copy of `src` whose `faceColors` (Lettered,
+  WorldWords' `Accent`, TypedLine, LetterRows) logs a near-white colour as an error, run through `tools/uimatt/sweep.py`
+  (the chest tag, out of every story, was found by reading `Accent(` calls).
 - **A long lettered word fits with `MaxWidth`** (`Lettered.Words`): measured by `GetTextBoundsAsync` at the size less
   the Text Size boost, apart from the screen's UIScale (a label's TextBounds comes back under it on a phone), shrunk
   about the frame's AnchorPoint. Never a fit of a screen's own: the statue's plaque, the shop's titles and the pod's
@@ -7667,3 +7795,64 @@ stands between the Gold counter and the toast under the crosshair (the user's as
 - **A story that draws the line warms `Theme.Font.Display`** as DialogueController does as it starts, or the line is
   laid out from the stand-in advance and its letters stand apart. Bench: `Hud.story.luau`'s `Echo` control (with
   `Market` for the toast), `Dialogue.story.luau`'s moments.
+
+## Kill All The Monsters: words in every language (`UI/Translate`, 2026-12-20)
+
+Roblox translates the game from one cloud table (Creator Hub, Localization): its text capture fills the table with
+the words players see and its automatic translation fills each language. A label's fixed words need nothing from us
+(AutoLocalize, on by default). What capture cannot reach goes through `UI/Translate`, read from the same table:
+
+| What the label shows | How | AutoLocalize |
+| --- | --- | --- |
+| Fixed words, a data record's name or line set as it is | nothing: the engine translates it | on |
+| A sentence with a count, a name or a value in it | `Translate.F("WAVE {wave}", { wave = n })`, the template whole | off |
+| Words the code measures, fits, places by, or cuts into letters | `Translate.T(words)` first, measuring that | off |
+| A number, price, time or percentage alone (a damage number, the Gold counter) | as it is (cost: performance/optimization-2026-11-26 RESULTS) | off |
+| A player's name, a code, what a player typed, a key's name (E, SHIFT) | as it is (`IsVerbatim` on a lettered piece) | off |
+| A tool only staff see (admin panel, console, debug info, benches) | as it is: off on its ScreenGui turns off all under it | off |
+
+- **One sentence, one template.** Never `"WAVE " .. n` or a sentence cut across labels: a language puts its gap
+  elsewhere, and capture would store every count as its own string (the table fills, the quota goes). A count that
+  changes the word is two templates (`"1 ENEMY LEFT"`, `"{count} ENEMIES LEFT"`). A coloured number goes in as the
+  value (`{ count = "<font color='#ff5'>3</font>" }`), the tags of the sentence stay in the template.
+- **Everything shared translates for you**: `Lettered` (Words, Tracked), `WorldWords`, `LetterRows` (NameCard; the
+  game's title is verbatim), `TypedLine`, `TitleText`, `TabBar`'s measure, `WorldPrompt`, `Components.Tracked`. Pass
+  them the source words; a text with no letter skips the lookup. A name or code given to them says `IsVerbatim`.
+- **A data line with a number is a template too**: Upgrades' and Relics' `Description` hold `{n}`, and
+  `UpgradesCore.Describe`, `RelicsCore.Describe` and `PotionsCore.Describe` take the client's `Translate.T` to translate
+  the line before the number goes in.
+- **Write T and F's text in the call** (`Translate.T("CLAIM")`, never a variable holding it): the extractor
+  (`python3 tools/localization/extract.py`) lists the literals for the table. A word kept in a table and translated
+  later is written `Translate.Mark("EASY")` there. Data names and lines are listed from `src/Global/Data`.
+- **Never `string.upper` a translated text** (Luau's upper is ASCII only: an é stays small). Upper-case the source.
+- **Inside a vide scope it redraws by itself** when the translator arrives (a second or so after joining) or the player
+  changes language; a piece that builds once from T (a word cut into letters) is a function child reading T.
+- Names that read the same in every language are `Translate`'s `KEPT` (ECHO).
+
+### Every word must hold a longer one
+
+A German or Portuguese line runs about 40% longer than the English, a short word up to twice (OWNED, IM BESITZ), and
+Chinese, Japanese, Korean, Thai and Arabic draw in Roblox's fallback font (our faces have none of their letters).
+
+- **`python3 tools/uimatt/textfit.py [Story ...]`** renders every story's every Moment in English and in the
+  pseudo-language (every letter accented, every text 40% longer: "[ŠĤÖP]"), and lists what spills its own box, runs
+  past what clips it, leaves its plate or panel, or shrinks under 18 px, only in the second; and what stays English
+  (never translated: a name or code is right to). The pseudo run rewrites the labels the engine would translate, as it
+  would, so fixed words grow too. Run it after any UI change.
+- **How a word makes room, in order**: the layout grows with it (AutomaticSize, a list with room in its panel); a
+  lettered piece's `MaxWidth` shrinks it into its space; a box with height wraps to a second line; a fixed box fits it
+  (`TextSize = TextFit.Fit(words, size, room)`, `UI/TextFit`: measured in the player's language, never under 18 px at
+  1080; not `TextScaled`, whose cap counts after the UIScales and so grows a phone's words); "..." only for a name.
+- **In Studio**, the console's `pseudo` (Commands.md) shows the pseudo-language on every screen, and Studio's own
+  Player Emulator (Test, Language) shows a real one once the table has it.
+
+### Setting it up, and each release
+
+The Creator Hub's Localization holds the settings (text capture, translated text in the experience, the languages; set
+2026-12-20: 18 languages). Each release, `python3 tools/localization/upload.py` says what the table lacks and
+`--upload` adds it through Open Cloud (`ROBLOX_OPEN_CLOUD_KEY`, scope legacy-universe:manage; .env before the shell's
+own, which is an older key), then reads the table back. It only adds: a row already there, and every translation in it,
+stays. Measured on the first upload (2,020 rows): automatic translation fills an uploaded row within a minute or two,
+templates with their {gaps} kept whole; a request takes at most 50 rows though the limits call says 300.
+`extract.py` alone still writes the same list as a CSV (`tools/localization/out/sources.csv`) for the hub's Update via
+CSV.

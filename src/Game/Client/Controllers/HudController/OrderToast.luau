@@ -11,6 +11,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
+local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local PrizeParts = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.PrizeParts)
 local OrderLook = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.OrderLook)
@@ -44,6 +45,7 @@ local Layout = table.freeze({
 	KICKER = Vector2.new(112, 12),
 	KICKER_TEXT = 20,
 	TITLE = Vector2.new(112, 34),
+	TITLE_TEXT = 29,
 	TITLE_SIZE = Vector2.new(310, 30),
 	STRIP = Vector2.new(112, 70),
 	STRIP_HEIGHT = 30,
@@ -275,16 +277,19 @@ local function orderCard(state: Types.THudState, isMine: () -> boolean): Frame
 					return KICKERS[board()]
 				end,
 			}),
-			label({
+			Lettered.Words({
 				Name = "Title",
-				Position = UDim2.fromOffset(Layout.TITLE.X, Layout.TITLE.Y),
-				Size = UDim2.fromOffset(Layout.TITLE_SIZE.X, Layout.TITLE_SIZE.Y),
-				TextScaled = true,
+				AnchorPoint = Vector2.new(0, 0.5),
+				Position = UDim2.fromOffset(Layout.TITLE.X, Layout.TITLE.Y + Layout.TITLE_SIZE.Y / 2),
+				Size = Layout.TITLE_TEXT,
+				MaxWidth = Layout.TITLE_SIZE.X,
+				TextXAlignment = Enum.TextXAlignment.Left,
+				Color = accent,
 				Text = function()
 					local current = order()
 					return if current then current.Title else ""
 				end,
-				create("UITextSizeConstraint")({ MaxTextSize = 29 }),
+				ZIndex = 4,
 			}),
 			strip,
 			Stamp.Build({

@@ -11,11 +11,14 @@ local StarterPlayer = game:GetService("StarterPlayer")
 local Players = game:GetService("Players")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
+local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local Scrollbar = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Scrollbar)
 local TabBar = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TabBar)
+local TextFit = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TextFit)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local LeaderboardsCore = require(ReplicatedStorage.GlobalShared.Core.LeaderboardsCore)
 local formatCountdown = require(ReplicatedStorage.GlobalShared.Utils.Functions.formatCountdown)
 local Types = require(script.Parent.Types)
@@ -106,10 +109,12 @@ local MEDALS = table.freeze({
 	Color3.fromRGB(196, 212, 232),
 	Color3.fromRGB(226, 142, 78),
 })
--- Past the podium: light rows, alternating, ink words; the player's own a light pink.
+-- Past the podium: light rows, alternating; the player's own a light pink. Their words are lettered in violet (a rank
+-- on the podium in its medal's colour).
 local ROW_FACE = Color3.fromRGB(240, 237, 250)
 local ROW_FACE_ALT = Color3.fromRGB(222, 217, 240)
 local OWN_FACE = Color3.fromRGB(255, 214, 232)
+local ROW_WORDS = Palette.Violet
 
 local TABS = table.freeze({
 	{ Word = LeaderboardsCore.PERIOD_WORDS.AllTime, Glyph = EIcons.Trophy, Gesture = "Turn" },
@@ -118,15 +123,15 @@ local TABS = table.freeze({
 })
 
 local VALUE_WORDS = table.freeze({
-	Kills = "KILLS",
-	Wave = "WAVE",
-	Donations = "ROBUX",
+	Kills = Translate.Mark("KILLS"),
+	Wave = Translate.Mark("WAVE"),
+	Donations = Translate.Mark("ROBUX"),
 })
 
 local EMPTY = table.freeze({
-	Kills = { "NO KILLS YET", "PLAY A RUN AND TOP THE BOARD" },
-	Wave = { "NO WAVES YET", "SURVIVE A RUN AND TOP THE BOARD" },
-	Donations = { "NO DONATIONS YET", "BE THE FIRST TO SUPPORT THE GAME" },
+	Kills = { Translate.Mark("NO KILLS YET"), Translate.Mark("PLAY A RUN AND TOP THE BOARD") },
+	Wave = { Translate.Mark("NO WAVES YET"), Translate.Mark("SURVIVE A RUN AND TOP THE BOARD") },
+	Donations = { Translate.Mark("NO DONATIONS YET"), Translate.Mark("BE THE FIRST TO SUPPORT THE GAME") },
 })
 
 -- The canvas, in design px, of a board drawn on `screen`.
@@ -293,14 +298,14 @@ local function slotRow(board: Types.TBoard, slot: Types.TSlot, index: number, wi
 			ZIndex = 6,
 			create("UICorner")({ CornerRadius = UDim.new(0, 8) }),
 		}),
-		label({
+		Lettered.Words({
 			Name = "Rank",
-			Position = UDim2.fromOffset(0, 0),
-			Size = UDim2.fromOffset(Layout.RANK_W, Layout.ROW_H),
-			TextXAlignment = Enum.TextXAlignment.Center,
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromOffset(Layout.RANK_W / 2, Layout.ROW_H / 2),
+			IsVerbatim = true,
 			Text = tostring(index),
-			TextSize = if medal then 38 else 32,
-			TextColor3 = Palette.Ink,
+			Size = if medal then 38 else 32,
+			Color = medal or ROW_WORDS,
 			ZIndex = 4,
 		}),
 		if index == 1
@@ -326,30 +331,32 @@ local function slotRow(board: Types.TBoard, slot: Types.TSlot, index: number, wi
 				ZIndex = 4,
 			}
 		),
-		label({
+		Lettered.Words({
 			Name = "Name",
-			Position = UDim2.fromOffset(Layout.NAME_X, 0),
-			Size = UDim2.new(1, -Layout.NAME_X - 200, 1, 0),
+			AnchorPoint = Vector2.new(0, 0.5),
+			Position = UDim2.fromOffset(Layout.NAME_X, Layout.ROW_H / 2),
+			MaxWidth = width - Layout.NAME_X - 200,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			IsVerbatim = true,
 			Text = function()
 				local row = slot.Row()
 				return if row then row.Name else ""
 			end,
-			TextSize = Layout.NAME_TEXT,
-			TextColor3 = Palette.Ink,
-			TextTruncate = Enum.TextTruncate.AtEnd,
+			Size = Layout.NAME_TEXT,
+			Color = ROW_WORDS,
 			ZIndex = 4,
 		}),
-		label({
+		Lettered.Words({
 			Name = "Value",
-			AnchorPoint = Vector2.new(1, 0),
-			Position = UDim2.new(1, -Layout.VALUE_RIGHT, 0, 0),
-			Size = UDim2.fromOffset(200, Layout.ROW_H),
+			AnchorPoint = Vector2.new(1, 0.5),
+			Position = UDim2.new(1, -Layout.VALUE_RIGHT, 0, Layout.ROW_H / 2),
 			TextXAlignment = Enum.TextXAlignment.Right,
+			IsVerbatim = true,
 			Text = function()
 				return Components.Commas(value())
 			end,
-			TextSize = Layout.VALUE_TEXT,
-			TextColor3 = Palette.Ink,
+			Size = Layout.VALUE_TEXT,
+			Color = ROW_WORDS,
 			ZIndex = 4,
 		}),
 	})
@@ -376,7 +383,7 @@ local function emptyWords(board: Types.TBoard, width: number, height: number): F
 			TextXAlignment = Enum.TextXAlignment.Center,
 			TextSize = 38,
 			Text = function()
-				return if rows() == nil then "LOADING" else EMPTY[board.Stat][1]
+				return if rows() == nil then Translate.T("LOADING") else Translate.T(EMPTY[board.Stat][1])
 			end,
 			ZIndex = 3,
 		}),
@@ -389,7 +396,7 @@ local function emptyWords(board: Types.TBoard, width: number, height: number): F
 			FontFace = Font.DisplayBold,
 			TextColor3 = Palette.Lavender,
 			Text = function()
-				return if rows() == nil then "" else EMPTY[board.Stat][2]
+				return if rows() == nil then "" else Translate.T(EMPTY[board.Stat][2])
 			end,
 			ZIndex = 3,
 		}),
@@ -403,6 +410,9 @@ local function ownRow(board: Types.TBoard, actions: Types.TActions, width: numbe
 	local own = derive(function()
 		return board.Own[board.Period()]()
 	end)
+	-- The pinned row's slab, which its words take their colour from.
+	local ownKind = "Pink"
+	local ownColor = Components.SlabColor(ownKind)
 
 	return create("TextButton")({
 		Name = "Own",
@@ -420,32 +430,38 @@ local function ownRow(board: Types.TBoard, actions: Types.TActions, width: numbe
 		end,
 		hand.Events,
 		create("UIScale")({ Scale = grown }),
-		Components.Slab({ Kind = "Pink", Brackets = hand.Rise }, {
+		Components.Slab({ Kind = ownKind, Brackets = hand.Rise }, {
 			Name = "Slab",
 			Size = UDim2.fromScale(1, 1),
 			ZIndex = 4,
 			Hand.WashLayer(hand, 6, 8),
 			Components.Sheen(hand.Glint, 6, width / Layout.OWN_H),
 		}),
-		label({
+		Lettered.Words({
 			Name = "You",
-			Position = UDim2.fromOffset(18, 0),
-			Size = UDim2.fromOffset(80, Layout.OWN_H),
+			AnchorPoint = Vector2.new(0, 0.5),
+			Position = UDim2.fromOffset(18, Layout.OWN_H / 2),
+			TextXAlignment = Enum.TextXAlignment.Left,
 			Text = "YOU",
-			TextSize = 26,
+			Size = 26,
+			MaxWidth = 72,
+			Color = ownColor,
 			ZIndex = 7,
 		}),
-		label({
+		Lettered.Words({
 			Name = "Rank",
-			Position = UDim2.fromOffset(92, 0),
-			Size = UDim2.fromOffset(110, Layout.OWN_H),
+			AnchorPoint = Vector2.new(0, 0.5),
+			Position = UDim2.fromOffset(92, Layout.OWN_H / 2),
+			TextXAlignment = Enum.TextXAlignment.Left,
+			IsVerbatim = true,
+			Color = ownColor,
 			Text = function()
 				local stand = own()
 				if not stand then return "#-" end
 				if stand.Rank > 0 then return `#{stand.Rank}` end
 				return if stand.Value > 0 then `#{LeaderboardsCore.FETCH}+` else "#-"
 			end,
-			TextSize = 30,
+			Size = 30,
 			ZIndex = 7,
 		}),
 		headshot(
@@ -459,26 +475,30 @@ local function ownRow(board: Types.TBoard, actions: Types.TActions, width: numbe
 				ZIndex = 7,
 			}
 		),
-		label({
+		Lettered.Words({
 			Name = "Name",
-			Position = UDim2.fromOffset(276, 0),
-			Size = UDim2.new(1, -276 - 180, 1, 0),
+			AnchorPoint = Vector2.new(0, 0.5),
+			Position = UDim2.fromOffset(276, Layout.OWN_H / 2),
+			MaxWidth = width - 276 - 180,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			IsVerbatim = true,
 			Text = LocalPlayer.Name,
-			TextSize = Layout.NAME_TEXT,
-			TextTruncate = Enum.TextTruncate.AtEnd,
+			Size = Layout.NAME_TEXT,
+			Color = ownColor,
 			ZIndex = 7,
 		}),
-		label({
+		Lettered.Words({
 			Name = "Value",
-			AnchorPoint = Vector2.new(1, 0),
-			Position = UDim2.new(1, -Layout.VALUE_RIGHT, 0, 0),
-			Size = UDim2.fromOffset(170, Layout.OWN_H),
+			AnchorPoint = Vector2.new(1, 0.5),
+			Position = UDim2.new(1, -Layout.VALUE_RIGHT, 0, Layout.OWN_H / 2),
 			TextXAlignment = Enum.TextXAlignment.Right,
+			IsVerbatim = true,
 			Text = function()
 				local stand = own()
 				return Components.Commas(if stand then stand.Value else 0)
 			end,
-			TextSize = 30,
+			Size = 30,
+			Color = ownColor,
 			ZIndex = 7,
 		}),
 	}) :: TextButton
@@ -543,7 +563,11 @@ local function donateButton(board: Types.TBoard, actions: Types.TActions, width:
 						}),
 					}),
 				}),
-				Components.Tracked("DONATE", Layout.DONATE_TEXT, Layout.DONATE_TRACKING, Font.Display, {
+				Lettered.Tracked({
+					Text = "DONATE",
+					Size = Layout.DONATE_TEXT,
+					Tracking = Layout.DONATE_TRACKING,
+					Color = Components.SlabColor("Gold"),
 					Name = "Word",
 					LayoutOrder = 2,
 					ZIndex = 7,
@@ -629,7 +653,9 @@ function Board.Build(board: Types.TBoard, actions: Types.TActions, canvas: Vecto
 		label({
 			Position = UDim2.fromOffset(Layout.NAME_X, 0),
 			Size = UDim2.fromOffset(300, 24),
-			Text = "PLAYER",
+			Text = function()
+				return Translate.T("PLAYER")
+			end,
 			TextSize = Layout.HEADS_TEXT,
 			TextColor3 = Palette.Lavender,
 			ZIndex = 3,
@@ -643,7 +669,7 @@ function Board.Build(board: Types.TBoard, actions: Types.TActions, canvas: Vecto
 			TextXAlignment = Enum.TextXAlignment.Center,
 			Text = function()
 				if board.Period() == 1 then return "" end
-				return `RESETS IN {formatCountdown(board.SecondsLeft())}`
+				return Translate.F("RESETS IN {time}", { time = formatCountdown(board.SecondsLeft()) })
 			end,
 			TextSize = Layout.HEADS_TEXT,
 			TextColor3 = Palette.Gold,
@@ -654,7 +680,9 @@ function Board.Build(board: Types.TBoard, actions: Types.TActions, canvas: Vecto
 			Position = UDim2.new(1, -Layout.VALUE_RIGHT, 0, 0),
 			Size = UDim2.fromOffset(200, 24),
 			TextXAlignment = Enum.TextXAlignment.Right,
-			Text = VALUE_WORDS[board.Stat],
+			Text = function()
+				return Translate.T(VALUE_WORDS[board.Stat])
+			end,
 			TextSize = Layout.HEADS_TEXT,
 			TextColor3 = Palette.Lavender,
 			ZIndex = 3,
@@ -710,8 +738,14 @@ function Board.Build(board: Types.TBoard, actions: Types.TActions, canvas: Vecto
 				Position = UDim2.fromOffset(canvas.X / 2, canvas.Y - inset - Layout.OWN_BOTTOM / 2),
 				Size = UDim2.fromOffset(panelSize.X, Layout.NOTE_TEXT),
 				TextXAlignment = Enum.TextXAlignment.Center,
-				Text = "RUNS WITH ROBUX ITEMS BOUGHT IN THEM DON'T COUNT",
-				TextSize = Layout.NOTE_TEXT,
+				Text = function()
+					return Translate.T("RUNS WITH ROBUX ITEMS BOUGHT IN THEM DON'T COUNT")
+				end,
+				TextSize = TextFit.Fit(
+					"RUNS WITH ROBUX ITEMS BOUGHT IN THEM DON'T COUNT",
+					Layout.NOTE_TEXT,
+					panelSize.X - 24
+				),
 				TextColor3 = Palette.Lavender,
 				TextTransparency = 0.25,
 				ZIndex = 3,

@@ -2,8 +2,8 @@
 --   rur-native sequence --headless --offline --rojo <game.project.json without its comments> \
 --     --story tools/uimatt/Dialogue.story.luau --viewport 1920x1080 --scale 1 \
 --     --controls '{"Moment": "Pods"}' --from 0 --duration 6 --fps 30 --dir <out>
--- Moment: Pods (the arrival's two lines, ECHO's), Loss (the station's troopers: a voice cut off mid-word, the next
--- one, the last one held), Long (a line that wraps to two rows), Leave (a short hold falling out and the face switching
+-- Moment: Pods (the arrival's two lines, ECHO's), Loss (the station's troopers with their faces: a voice cut off
+-- mid-word, the next one, the last one held), Dig (Reyes on the radio at the dig), Long (a line that wraps to two rows), Leave (a short hold falling out and the face switching
 -- off), Echo (the station's lines: worried, sad, determined), Field (the crystal field's lines and the signs beside
 -- the face, a voice cut off), Shop (ECHO at its stall).
 -- The outlined box on the bar's right is where HOLD TO SKIP rides (CutsceneController), for the line to clear.
@@ -11,7 +11,9 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
+local Bravo = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.DialogueController.Bravo)
 local Echo = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.DialogueController.Echo)
+local bravoFace = require(StarterPlayer.StarterPlayerScripts.Client.Utils.bravoFace)
 local Radio = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.DialogueController.Radio)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local TypedLine = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TypedLine)
@@ -27,22 +29,30 @@ local SQUAD = table.freeze({
 	Reyes = Color3.fromRGB(255, 200, 60),
 	Kane = Color3.fromRGB(255, 110, 70),
 	Mira = Color3.fromRGB(90, 230, 255),
-	Doc = Color3.fromRGB(240, 240, 240),
+	Doc = Color3.fromRGB(110, 230, 120),
 })
 
--- Each moment's beats: at a second, ECHO says a line (text, mood, hold), a trooper says one (text, speaker, colour,
--- hold), or the voice is cut.
+-- Each moment's beats: at a second, ECHO says a line (text, mood, hold), a Bravo trooper says one with their face
+-- (text, index, mood, hold), another voice says one (text, speaker, colour, hold), or the voice is cut.
 local MOMENTS: { [string]: { { any } } } = {
 	Pods = {
 		{ 0.3, "Echo", `Pods away. Brace for the {GOLD}ground{END}!`, "Determined" },
 		{ 3.2, "Echo", `Doors open. {GOLD}Good hunting{END}, squad!`, "Glad" },
 	},
 	Loss = {
-		{ 0.3, "Say", "It's out of the pit! Fall back! Fall ba--", "KANE", SQUAD.Kane, 9 },
+		{ 0.3, "Bravo", "It's out of the pit! Fall back! Fall ba--", 2, "Shout", 9 },
 		{ 1.4, "Cut" },
-		{ 2.05, "Say", "Kane's down! I can't reach hi--", "DOC", SQUAD.Doc, 9 },
+		{ 2.05, "Bravo", "Kane's down! I can't reach hi--", 4, "Effort", 9 },
 		{ 2.85, "Cut" },
-		{ 3.5, "Say", "Commander... anyone...", "REYES", SQUAD.Reyes, 2 },
+		{ 3.5, "Bravo", "No. No, no, NO--", 3, "Scared", 9 },
+		{ 4.5, "Cut" },
+		{ 5.2, "Bravo", "Commander... anyone...", 1, "Worried", 2 },
+	},
+	-- The dig: Reyes on the radio at ease, then calling it in.
+	Dig = {
+		{ 0.3, "Bravo", "Command, Bravo. All quiet down here.", 1, "Bored", 1.2 },
+		{ 3.2, "Bravo", "...Command?", 1, "Alarmed", 0.8 },
+		{ 5.0, "Bravo", "Command, Bravo! Contact, all sides!", 1, "Shout", 1.5 },
 	},
 	Long = {
 		{
@@ -91,7 +101,7 @@ end
 return {
 	vide = vide,
 	controls = {
-		Moment = { "Pods", "Loss", "Long", "Leave", "Echo", "Field", "Shop" },
+		Moment = { "Pods", "Loss", "Dig", "Long", "Leave", "Echo", "Field", "Shop" },
 	},
 	story = function(props)
 		local moment = props.controls.Moment()
@@ -146,6 +156,8 @@ return {
 			Clock = clock,
 		})
 
+		bravoFace.SetClock(clock)
+		local squad = {}
 		local beats = MOMENTS[moment] or MOMENTS.Pods
 		local done = 0
 		RunService.Heartbeat:Connect(function()
@@ -158,6 +170,12 @@ return {
 					radio.Cut()
 				elseif kind == "Echo" then
 					radio.Say(beat[3], Echo.NAME, Echo.COLOR, beat[5], echo, beat[4])
+				elseif kind == "Bravo" then
+					local index = beat[4]
+					squad[index] = squad[index] or Bravo.New(index)
+					local name = ({ "REYES", "KANE", "MIRA", "DOC" })[index]
+					local color = SQUAD[({ "Reyes", "Kane", "Mira", "Doc" })[index]]
+					radio.Say(beat[3], name, color, beat[6], squad[index], beat[5])
 				else
 					radio.Say(beat[3], beat[4], beat[5], beat[6])
 				end

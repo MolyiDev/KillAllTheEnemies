@@ -1,10 +1,11 @@
--- The tutorial's fall (PlanTutorial.md section 2, shot 5 after the hatch), on from the station's scene's clock: out in
--- space the pod falls at the planet while meteors come down all over it from every side and the crystals' light runs out
--- from each; a look inside, the pod and its rider shaken as one while the Pilot says the one thing there is to say; then
--- on fire over the map, the clouds torn through, the lens beside it. The landing goes on from its end (Landing).
+-- The tutorial's fall, all of it Scene 5: THE DROP (PlanTutorial.md section 2, shot 5 after the hatch), on from the
+-- station's scene's clock: out in space the pod falls at the planet while meteors come down all over it from every side
+-- and the crystals' light runs out from each; then on fire over the map, the clouds torn through, the lens beside it,
+-- while ECHO says the one thing there is to say. The landing goes on from its end (Landing).
 -- A plain module: StationController gives it the stage (TDrop: what it draws with, and the hooks for what is drawn or
 -- heard outside it) and steps it.
 local Players = game:GetService("Players")
+local StarterPlayer = game:GetService("StarterPlayer")
 local Commander = require(script.Parent.Commander)
 local Planet = require(script.Parent.Planet)
 local Rain = require(script.Parent.Rain)
@@ -13,6 +14,7 @@ local Space = require(script.Parent.Space)
 local fallLean = require(script.Parent.Parent.Parent.Utils.fallLean)
 local meteorFx = require(script.Parent.Parent.Parent.Utils.meteorFx)
 local upgradePodFx = require(script.Parent.Parent.Parent.Utils.upgradePodFx)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local dropPodRig = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.dropPodRig)
 local fxBudget = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.fxBudget)
 local houseFire = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.houseFire)
@@ -53,9 +55,8 @@ export type TDrop = {
 
 -- The beats, in seconds from the fall's first frame (the station's scene's end: the pod through its hatch).
 local T = table.freeze({
-	INSIDE = 4.4,
-	BLAZE = 7.1,
-	LENGTH = 9.0,
+	BLAZE = 4.4,
+	LENGTH = 6.3,
 })
 Fall.T = T
 Fall.LENGTH = T.LENGTH :: number
@@ -106,7 +107,7 @@ local Heard = table.freeze({
 	PASS_DB = 1.2,
 	PASS_SIZE_MID = 8,
 })
--- The look inside: a pod stood apart, far from the station and any map, its rider shaken with it (the landing's too).
+-- The look inside, the landing's (scene 7): a pod stood apart, far from the station and any map, made here and handed on.
 Fall.CABIN = CFrame.new(2600, 6000, 0) * CFrame.Angles(0, -math.pi / 2, 0)
 local UP = Vector3.yAxis
 local AWAY = CFrame.new(0, -1e5, 0)
@@ -333,7 +334,7 @@ local function space(fall: TFall, age: number, dt: number): (CFrame, number)
 	Commander.Place(body, seat(pod))
 	Commander.Step(body, dt)
 
-	local u = ease(age / T.INSIDE)
+	local u = ease(age / T.BLAZE)
 	-- From wide, the whole round of the world under it, in over its shoulder.
 	local eye = at + Vector3.new(-34 + u * 18, 25 + u, 26 - u * 15)
 	local look = at + Vector3.new(16 - u * 8, -26 - u * 10, -12 + u * 4)
@@ -341,7 +342,7 @@ local function space(fall: TFall, age: number, dt: number): (CFrame, number)
 	local planet = stage.Planet
 	local rain = fall.Rain
 	if planet then
-		local rate = (Tune.SPREAD_TO - Tune.SPREAD_FROM) / T.INSIDE
+		local rate = (Tune.SPREAD_TO - Tune.SPREAD_FROM) / T.BLAZE
 		local share = Tune.SPREAD_FROM + rate * age
 		Planet.Spread(planet, share)
 		if rain then
@@ -353,38 +354,6 @@ local function space(fall: TFall, age: number, dt: number): (CFrame, number)
 	return frame, 78 - u * 8
 end
 
--- The look inside, `age` seconds in: the cabin and its rider rattle as one, the fire's light flickering through.
-local function inside(fall: TFall, age: number, dt: number): (CFrame, number)
-	local stage = fall.Stage
-	local body = stage.Body
-	local rig = fall.Cabin
-	if once(fall, "inside") then
-		stage.Leave()
-		stage.Look("Inside")
-		rig.Model.Parent = stage.Folder
-		stage.Pod.Model.Parent = nil
-		Commander.Clip(body, "Ride", 1, 0, 0.05)
-		stage.Say("Find them, Commander. <font color='#FFC13B'>Bring them home.</font>", 1.4, "Determined")
-		stage.Cue("Intro/Reentry")
-		-- The server raises the dead round the landing now: they are out of the ground as the pod comes down.
-		stage.Beat(1)
-	end
-	local u = age / (T.BLAZE - T.INSIDE)
-	local rattle = 0.22 + u * 0.4
-	local offset = shake(fall.Clock * 2 + 3, rattle * 1.3)
-	local frame = Fall.CABIN * CFrame.new(offset.Position * 0.6) * CFrame.Angles(0, 0, offset.Position.X * 0.02)
-	dropPodRig.Place(rig, frame)
-	Commander.Place(body, seat(rig))
-	Commander.Step(body, dt)
-	local flicker = 0.7 + 0.3 * math.sin(fall.Clock * 37) * math.sin(fall.Clock * 11)
-	fall.CabinLight.Brightness = (0.9 + u * 1.2) * flicker
-
-	-- The lens bolted to the cabin, a little loose.
-	local head = (Fall.CABIN * PodCore.SEAT).Position + Vector3.new(0, 0.9, 0)
-	local eye = head + Fall.CABIN:VectorToWorldSpace(Vector3.new(0.5, 0.35, -4.9 + u * 0.5))
-	return CFrame.lookAt(eye, head + Vector3.new(0, -0.3, 0)) * shake(fall.Clock, 0.12 + u * 0.16), 58
-end
-
 -- On fire over the map, `age` seconds in: the lens beside it and shaking, the clouds whipping by.
 local function blaze(fall: TFall, age: number, dt: number): (CFrame, number)
 	local stage = fall.Stage
@@ -392,6 +361,7 @@ local function blaze(fall: TFall, age: number, dt: number): (CFrame, number)
 	local way = Fall.Way(stage)
 	local landing = stage.Landing.Position
 	if once(fall, "blaze") then
+		stage.Leave()
 		stage.Look(nil)
 		stage.Hush()
 		fall.Cabin.Model.Parent = nil
@@ -400,6 +370,13 @@ local function blaze(fall: TFall, age: number, dt: number): (CFrame, number)
 		dropPodRig.Heat(pod, 1)
 		power(pod, 4, dropPodRig.Colors.Leaving)
 		stage.Cue("Intro/Blaze")
+		stage.Say(
+			Translate.Mark("Find them, Commander. <font color='#FFC13B'>Bring them home.</font>"),
+			1.4,
+			"Determined"
+		)
+		-- The server raises the dead round the landing now: they are out of the ground as the pod comes down.
+		stage.Beat(1)
 	end
 	local u = age / (T.LENGTH - T.BLAZE)
 	local at = landing + way * (Tune.BLAZE_FROM + (Tune.BLAZE_TO - Tune.BLAZE_FROM) * u)
@@ -458,10 +435,8 @@ end
 function Fall.Step(fall: TFall, t: number, dt: number): (CFrame, number)
 	fall.Clock += dt
 	local frame, fov
-	if t < T.INSIDE then
+	if t < T.BLAZE then
 		frame, fov = space(fall, t, dt)
-	elseif t < T.BLAZE then
-		frame, fov = inside(fall, t - T.INSIDE, dt)
 	else
 		frame, fov = blaze(fall, t - T.BLAZE, dt)
 	end

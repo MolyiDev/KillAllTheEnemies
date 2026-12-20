@@ -9,7 +9,7 @@
 --               them back out, SEND IT BACK on its lever sends it home empty. A pod nobody sits in leaves empty as the
 --               rest ends.
 --   Lift-off    for whoever sits in one as the rest ends: the pods light their bells and climb out of sight, and those
---               they took get the EXTRACTED card with what the run paid them.
+--               they took get the EXTRACTED panel with what the run paid them (Utils/extractedPanel).
 --
 -- The scenes are drawn with copies of the bodies in them (Riders), the bodies themselves hidden on this client
 -- meanwhile. A scene runs off its own clock (real seconds since it began), so the camera, the pods and the squad agree,
@@ -33,22 +33,23 @@ local RestController = require(script.Parent.RestController)
 -- Through PlayerScripts, the copy that runs (see HudController).
 local CameraController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.CameraController)
 local BodyPoseController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.BodyPoseController)
+local GamepadController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.GamepadController)
+local ProfileController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.ProfileController)
 local PromptController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.PromptController)
 local WeaponController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.WeaponController)
 local Riders = require(script.Riders)
 local Shots = require(script.Shots)
 local Timeline = require(script.Timeline)
 local dropPodShow = require(script.Parent.Parent.Utils.dropPodShow)
+local extractedPanel = require(script.Parent.Parent.Utils.extractedPanel)
 local meteorFx = require(script.Parent.Parent.Utils.meteorFx)
 local padPrompt = require(script.Parent.Parent.Utils.padPrompt)
 local nearTip = require(script.Parent.Parent.Utils.nearTip)
 local podGuide = require(script.Parent.Parent.Utils.podGuide)
 local upgradePodFx = require(script.Parent.Parent.Utils.upgradePodFx)
-local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
-local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local LoadingGate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.LoadingGate)
-local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local UiFade = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiFade)
 local cameraPath = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.cameraPath)
 local dropPodRig = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.dropPodRig)
@@ -81,8 +82,6 @@ local span = Timeline.Span
 local Colors = dropPodRig.Colors
 
 local Tune = table.freeze({
-	-- Between a row's captions and numbers on the extraction card.
-	ROW_GAP = 14,
 	-- The black at a scene's start lifts over this long; a skip goes to black this fast (and the arrival's lifts off its
 	-- cut this fast), and the end's black lifts off the handed-back view over this long.
 	FADE_IN = 1,
@@ -109,11 +108,8 @@ local Tune = table.freeze({
 	FAR_BLUR = 0.3,
 	-- The black held over the world from the loading screen's lift until the arrival begins, at most this long.
 	HOLD_SECONDS = 12,
-	-- The EXTRACTED card: its title's punch, the Gems counting up after it.
-	CARD_IN = 0.6,
-	COUNT_AFTER = 0.7,
-	COUNT_SECONDS = 1.4,
-	COUNT_TICKS = 12,
+	-- The EXTRACTED panel's ScreenGui stands over the black's (PodScene, 50).
+	PANEL_ORDER = 55,
 	-- A rest's pod: open this long after it lands; its prompts are held this long and reach this far; a landing
 	-- shakes the view within SHAKE_REACH of it.
 	REST_OPEN_AFTER = 0.9,
@@ -223,7 +219,7 @@ local restPods: { [Player]: TRestPod } = {}
 local handing: { { Rider: Riders.TRider, At: number } } = {}
 local isSeatHeld = false
 local selfRoot: BasePart? = nil
--- What the overlay draws: the bars (0 to 1), the black (0 to 1) and the card.
+-- What the overlay draws: the bars (0 to 1) and the black (0 to 1), held under the EXTRACTED panel while it is up.
 local bars = source(0)
 local black = source(0)
 local isOverlayUp = source(false)
@@ -232,12 +228,7 @@ local endedAt = -math.huge
 local isHeld = source(false)
 local heldUntil = math.huge
 local isCardUp = source(false)
-local cardAt = source(-math.huge)
-local cardRunGems = source(0)
-local cardBonus = source(0)
-local cardShare = source(0)
-local cardMission = source(0)
-local now = source(0)
+local card: extractedPanel.TPanel? = nil
 -- The Gems the run pays this player for extracting, sent as the scene starts.
 local paid = { RunGems = 0, Bonus = 0, Share = 0, Mission = 0 }
 
@@ -386,6 +377,58 @@ local function ownLookAt(scene: TScene): Vector3?
 	return if selfRoot then selfRoot.Position + scene.Frame.LookVector * 10 else nil
 end
 
+-- The panel's PLAY AGAIN count and countdown, as the server last said them.
+local function tellCard()
+	if not card then return end
+	local home = MatchController.Homeward
+	if not home then
+		card.Set(nil, 0, 0, false)
+		return
+	end
+	card.Set(if home.ReturnAt < math.huge then home.ReturnAt else nil, home.Votes, home.VotesNeeded, home.HasVoted)
+end
+
+-- The EXTRACTED panel up over the black, with what the run paid and what it was, until this player plays again or goes
+-- to the lobby. The mouse is theirs for its buttons.
+local function showCard()
+	if card then card.Close() end
+	local score = MatchController.Scores[LocalPlayer]
+	isCardUp(true)
+	CameraController.SetMouseFreed("Extracted", true)
+	card = extractedPanel.Extracted(
+		{
+			RunGems = paid.RunGems,
+			Bonus = paid.Bonus,
+			Share = paid.Share,
+			Mission = paid.Mission,
+			-- A countdown already open is for the wave after the last one fought.
+			Wave = math.max(
+				if MatchController.IsPreparing then MatchController.Round - 1 else MatchController.Round,
+				0
+			),
+			Kills = if score then score.Kills else 0,
+			Seconds = math.floor(TimeCore.GameClock),
+			Bosses = RestController.Bosses(),
+			TotalGems = ProfileController.Gems,
+		},
+		Tune.PANEL_ORDER,
+		{
+			PlayAgain = MatchController.VotePlayAgain,
+			Lobby = MatchController.LeaveToLobby,
+		}
+	)
+	tellCard()
+end
+
+local function hideCard()
+	isCardUp(false)
+	if not card then return end
+	card.Close()
+	card = nil
+	CameraController.SetMouseFreed("Extracted", false)
+	UiFade.SetHidden(false)
+end
+
 local function finish(scene: TScene)
 	playing = nil
 	-- Ended before the draw (another scene began): every body takes over where its pod leaves it.
@@ -421,22 +464,16 @@ local function finish(scene: TScene)
 	end
 
 	CameraController.Script(nil, ownLookAt(scene))
-	UiFade.SetHidden(false)
-
 	if scene.Kind == "Extraction" and scene.IsMine then
-		-- The card stays over the black until this player is sent to the lobby.
-		cardRunGems(paid.RunGems)
-		cardBonus(paid.Bonus)
-		cardShare(paid.Share)
-		cardMission(paid.Mission)
-		cardAt(os.clock())
-		isCardUp(true)
-		uiSounds.Reward("Legendary")
+		-- The panel stays over the black until this player is sent to the lobby, the HUD (the crosshair over
+		-- everything) kept away under it.
+		showCard()
 		black(1)
 		bars(0)
 		return
 	end
 
+	UiFade.SetHidden(false)
 	endedAt = os.clock()
 	isOverlayUp(true)
 end
@@ -617,17 +654,17 @@ local function addPrompts(rest: TRestPod)
 	local bonus = math.floor(RestCore.ExtractBonus(RestController.Bosses()) * 100 + 0.5)
 	local mission = MissionsController.State
 	local prize = if mission.IsDone then mission.Gems else 0
-	local words = "EXTRACT  NO BONUS GEMS"
+	local words = Translate.Mark("EXTRACT  NO BONUS GEMS")
 	if prize > 0 and bonus > 0 then
-		words = `EXTRACT  +{prize} GEMS  +{bonus}%`
+		words = Translate.F("EXTRACT  +{prize} GEMS  +{bonus}%", { prize = prize, bonus = bonus })
 	elseif prize > 0 then
-		words = `EXTRACT  +{prize} GEMS`
+		words = Translate.F("EXTRACT  +{prize} GEMS", { prize = prize })
 	elseif bonus > 0 then
-		words = `EXTRACT  +{bonus}% GEMS`
+		words = Translate.F("EXTRACT  +{bonus}% GEMS", { bonus = bonus })
 	end
 	local extract = newPrompt(PodCore.PROMPT_EXTRACT, words, door)
-	local out = newPrompt(PodCore.PROMPT_GET_OUT, "GET OUT", door)
-	local send = newPrompt(PodCore.PROMPT_SEND_BACK, "SEND IT BACK", lever)
+	local out = newPrompt(PodCore.PROMPT_GET_OUT, Translate.Mark("GET OUT"), door)
+	local send = newPrompt(PodCore.PROMPT_SEND_BACK, Translate.Mark("SEND IT BACK"), lever)
 	rest.ExtractPrompt, rest.OutPrompt, rest.SendPrompt = extract, out, send
 	padPrompt.SetPod("RestPod", frame.Position, PodCore.PROMPT_REACH)
 	extract.Triggered:Connect(function()
@@ -942,7 +979,7 @@ local function start(scene: TScene)
 	black(1)
 	isHeld(false)
 	isOverlayUp(false)
-	isCardUp(false)
+	hideCard()
 	PodController.IsPlaying(true)
 	-- The bodies it hands back move on while it holds the match: drawing their guns, their glides easing in.
 	BodyPoseController.RunThroughHold(true)
@@ -1109,163 +1146,6 @@ end
 
 -- ============================== The overlay ==============================
 
-local function label(props: { [any]: any }): TextLabel
-	return create("TextLabel")({
-		BackgroundTransparency = 1,
-		FontFace = Font.Display,
-		TextColor3 = Palette.White,
-		props,
-	})
-end
-
--- EXTRACTED: the title punching down, then the run's Gems and the bonus counting up into what was paid.
-local function card()
-	local age = function(): number
-		return now() - cardAt()
-	end
-	local titleIn = function(): number
-		return Motion.Progress(now(), cardAt(), Tune.CARD_IN)
-	end
-	local counted = function(): number
-		return Motion.Out(Motion.Progress(now(), cardAt() + Tune.COUNT_AFTER, Tune.COUNT_SECONDS))
-	end
-
-	-- A row of pieces (a caption, a number), all lettered in the row's colour, fading in `delay` after the card.
-	local function row(order: number, color: Color3, size: number, delay: number, pieces: { string | () -> string })
-		local fade = function(): number
-			return 1 - Motion.Progress(now(), cardAt() + delay, 0.35)
-		end
-		local children = table.create(#pieces)
-		for index, text in pieces do
-			children[index] = Lettered.Words({
-				LayoutOrder = index,
-				Text = text,
-				Size = size,
-				Color = color,
-				TextTransparency = fade,
-			})
-		end
-
-		return create("Frame")({
-			Name = `Row{order}`,
-			LayoutOrder = order,
-			Size = UDim2.fromOffset(900, size + 8),
-			BackgroundTransparency = 1,
-			create("UIListLayout")({
-				FillDirection = Enum.FillDirection.Horizontal,
-				HorizontalAlignment = Enum.HorizontalAlignment.Center,
-				VerticalAlignment = Enum.VerticalAlignment.Center,
-				Padding = UDim.new(0, Tune.ROW_GAP),
-				SortOrder = Enum.SortOrder.LayoutOrder,
-			}),
-			children,
-		})
-	end
-
-	return create("Frame")({
-		Name = "Card",
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromScale(0.5, 0.5),
-		Size = UDim2.fromOffset(900, 420),
-		BackgroundTransparency = 1,
-		ZIndex = 11,
-		Visible = isCardUp,
-		create("UIListLayout")({
-			FillDirection = Enum.FillDirection.Vertical,
-			HorizontalAlignment = Enum.HorizontalAlignment.Center,
-			VerticalAlignment = Enum.VerticalAlignment.Center,
-			Padding = UDim.new(0, 10),
-			SortOrder = Enum.SortOrder.LayoutOrder,
-		}),
-		label({
-			Name = "Title",
-			LayoutOrder = 1,
-			Size = UDim2.fromOffset(900, 120),
-			TextSize = 104,
-			Text = "EXTRACTED",
-			TextTransparency = function()
-				return 1 - titleIn()
-			end,
-			create("UIScale")({
-				Scale = function()
-					return 1.35 - 0.35 * Motion.Out(titleIn())
-				end,
-			}),
-			create("UIStroke")({ Color = Palette.GoBottom, Thickness = 4 }),
-			create("UIGradient")({
-				Color = ColorSequence.new({
-					ColorSequenceKeypoint.new(0, Palette.Green),
-					ColorSequenceKeypoint.new(0.5, Palette.Green:Lerp(Palette.White, 0.85)),
-					ColorSequenceKeypoint.new(1, Palette.Green),
-				}),
-				Offset = function()
-					return Vector2.new(-1 + 2 * Motion.Out(math.clamp(age() / 2.2, 0, 1)), 0)
-				end,
-			}),
-		}),
-		create("Frame")({
-			Name = "Total",
-			LayoutOrder = 2,
-			Size = UDim2.fromOffset(900, 80),
-			BackgroundTransparency = 1,
-			create("UIListLayout")({
-				FillDirection = Enum.FillDirection.Horizontal,
-				HorizontalAlignment = Enum.HorizontalAlignment.Center,
-				VerticalAlignment = Enum.VerticalAlignment.Center,
-				Padding = UDim.new(0, 12),
-				SortOrder = Enum.SortOrder.LayoutOrder,
-			}),
-			Lettered.Picture({
-				Picture = EIcons.GemHeap,
-				Longest = 76,
-				LetterSize = 72,
-				Color = Theme.Color.Gem,
-				IsLeaning = true,
-				LayoutOrder = 1,
-				ImageTransparency = function()
-					return 1 - Motion.Progress(now(), cardAt() + Tune.COUNT_AFTER, 0.3)
-				end,
-			}),
-			Lettered.Words({
-				LayoutOrder = 2,
-				Size = 72,
-				Color = Theme.Color.Gem,
-				IsLeaning = true,
-				Text = function()
-					local total = cardRunGems() + cardBonus() + cardMission()
-					return `+{Components.Commas(math.floor(total * counted() + 0.5))}`
-				end,
-				TextTransparency = function()
-					return 1 - Motion.Progress(now(), cardAt() + Tune.COUNT_AFTER, 0.3)
-				end,
-			}),
-		}),
-		row(3, Palette.White, 30, Tune.COUNT_AFTER + 0.2, {
-			"RUN GEMS",
-			function()
-				return Components.Commas(cardRunGems())
-			end,
-		}),
-		row(4, Palette.Gold, 30, Tune.COUNT_AFTER + 0.45, {
-			"EXTRACTION BONUS",
-			function()
-				return `+{math.floor(cardShare() * 100 + 0.5)}%`
-			end,
-			function()
-				return `+{Components.Commas(cardBonus())}`
-			end,
-		}),
-		row(5, Palette.Green, 30, Tune.COUNT_AFTER + 0.7, {
-			function()
-				return if cardMission() > 0 then "MISSION DONE" else ""
-			end,
-			function()
-				return if cardMission() > 0 then `+{Components.Commas(cardMission())}` else ""
-			end,
-		}),
-	})
-end
-
 local function overlay()
 	local function bar(isTop: boolean)
 		return create("Frame")({
@@ -1291,7 +1171,6 @@ local function overlay()
 		BackgroundTransparency = 1,
 		ZIndex = 9,
 		scale,
-		card(),
 	})
 	local function fit()
 		local s = Theme.HudScale(Workspace.CurrentCamera.ViewportSize.Y)
@@ -1325,17 +1204,7 @@ local function overlay()
 	})
 end
 
--- The card's Gems tick up as they count.
-local lastTick = -1
-local function stepCard()
-	if not isCardUp() then return end
-	local u = Motion.Progress(os.clock(), cardAt() + Tune.COUNT_AFTER, Tune.COUNT_SECONDS)
-	local tick = math.floor(u * Tune.COUNT_TICKS)
-	if tick ~= lastTick and tick > 0 and tick <= Tune.COUNT_TICKS and u < 1 then
-		uiSounds.Count(tick - 1, Tune.COUNT_TICKS)
-	end
-	lastTick = tick
-end
+MatchController.OnChanged:Connect(tellCard)
 
 ServerNetworkCutscenes.Arrival.On(beginArrival)
 
@@ -1384,9 +1253,9 @@ RestController.OnEnded:Connect(function()
 	end
 end)
 
--- A new run (Studio's loop after everybody extracted) takes the card and every pod down.
+-- A new run (Studio's loop after everybody extracted) takes the panel and every pod down.
 MatchController.OnMatchStarted:Connect(function()
-	isCardUp(false)
+	hideCard()
 	if not isHeld() then black(0) end
 	clearRest()
 end)
@@ -1427,16 +1296,18 @@ PodController.OnStart = function()
 	PromptController.Draw(PodCore.PROMPT_EXTRACT, EIcons.GemChest)
 	PromptController.Draw(PodCore.PROMPT_GET_OUT)
 	PromptController.Draw(PodCore.PROMPT_SEND_BACK, EIcons.WaveFlag)
+	GamepadController.Screen({
+		IsOpen = isCardUp,
+		First = GamepadController.FirstIn("Extracted", { "PlayAgain", "Lobby" }),
+		Root = GamepadController.RootOf("Extracted"),
+	})
 	vide.mount(overlay, LocalPlayer:WaitForChild("PlayerGui"))
 	RunService.PreRender:Connect(frameLabel("PodController", function(dt: number)
-		-- os.clock, as the scenes' own: they run while the match's clocks are held.
-		now(os.clock())
 		if isHeld() and os.clock() >= heldUntil then release() end
 		stepLeaving(dt)
 		stepHanding()
 		stepRests(dt)
 		stepAfter()
-		stepCard()
 	end))
 end
 

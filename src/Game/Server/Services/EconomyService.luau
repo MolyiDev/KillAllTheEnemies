@@ -8,6 +8,7 @@ local Network = require(ServerScriptService.GlobalServer.Network)
 local AnalyticsEventsService = require(ServerScriptService.GlobalServer.Services.AnalyticsEventsService)
 local DatabaseService = require(ServerScriptService.GlobalServer.Services.DatabaseService)
 local passives = require(script.Parent.Parent.Utils.passives)
+local unsavedRun = require(script.Parent.Parent.Utils.unsavedRun)
 local MapsCore = require(ReplicatedStorage.GlobalShared.Core.MapsCore)
 local MissionsCore = require(ReplicatedStorage.GlobalShared.Core.MissionsCore)
 local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
@@ -78,7 +79,7 @@ end
 -- passes, the Gems passive and friends in the run scale these and only these: packs and bundles grant their advertised
 -- amount (GDD 19). `source` is AddGold's.
 function EconomyService.AddGameplayGems(player: Player, amount: number, source: string): number
-	if amount <= 0 then return 0 end
+	if amount <= 0 or unsavedRun.IsOn then return 0 end
 	local boost = 1 + passives.Get(player, "Gems") + countFriends(player) * ShopCore.FRIEND_GEMS
 	local granted, left = 0, 0
 	local isGranted = DatabaseService.Update(player, function(profile)

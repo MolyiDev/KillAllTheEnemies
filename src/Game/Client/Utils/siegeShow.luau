@@ -6,6 +6,7 @@
 -- What the world round it does (the camera, words and figures, coins, a gun's shot, this player's body and mount) comes
 -- through Context, which the controller fills and a film fakes.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local StarterPlayer = game:GetService("StarterPlayer")
 local Workspace = game:GetService("Workspace")
 local fallLean = require(script.Parent.fallLean)
 local chestFx = require(script.Parent.chestFx)
@@ -16,6 +17,7 @@ local siegeFx = require(script.Parent.siegeFx)
 local siegePieces = require(script.Parent.siegePieces)
 local domeFx = require(script.Parent.Parent.Parent.GlobalClient.Utils.domeFx)
 local upgradePodFx = require(script.Parent.upgradePodFx)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
 local SiegeCore = require(ReplicatedStorage.Shared.Core.SiegeCore)
@@ -509,7 +511,7 @@ local function newPrompt(index: number): ProximityPrompt
 	local prompt = Instance.new("ProximityPrompt")
 	prompt.Name = `SiegeTurret{index}`
 	prompt.Style = Enum.ProximityPromptStyle.Custom
-	prompt.ActionText = "USE TURRET"
+	prompt.ActionText = Translate.Mark("USE TURRET")
 	prompt.ObjectText = ""
 	prompt.KeyboardKeyCode = Enum.KeyCode.F
 	prompt.GamepadKeyCode = Enum.KeyCode.ButtonL3

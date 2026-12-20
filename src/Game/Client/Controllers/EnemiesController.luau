@@ -9,12 +9,14 @@
 -- each, many times a second in a fight (performance/ingame-2026-12-12). Apart, a change rebuilds its home's rigs only.
 -- So every Root.Transform written adds the rig's shift (shiftOf) and every one read takes it off.
 --
--- EVERY BODY OWNS ITS HIT-FLASH HIGHLIGHT, cloned with it and never re-aimed: re-aiming one costs +16 ms
--- (performance/13, 14). A rig done with its body is PARKED for the next of its type (Root far away, still in the
--- folder), never destroyed while it can be reused: destroying one from a crowd rebuilt the crowd's FastCluster
--- (~4.6 ms) and parenting a new one 3-4 times, where parking and taking one back rebuilt nothing (VFX.md 76). A parked
--- rig keeps its Highlight, so it holds one of the 255 slots and is the first to give way. Reserves hold clones that
--- were never parented, whose Highlights take no slot.
+-- A HIT-FLASH HIGHLIGHT IS BOUND INTO A RIG, cloned with it and never re-aimed: re-aiming one costs +16 ms
+-- (performance/13, 14). The engine draws 255 Highlights and up to EnemiesCore.MAX_ALIVE bodies stand, so only the bodies
+-- nearest the camera wear a rig with one; the rest wear a plain rig of their type, and a body crossing the line takes
+-- the other kind of rig by its Root alone, which rebuilds nothing (Swap; performance/crowd-740-2026-12-18). A rig done
+-- with its body is PARKED for the next of its type (Root far away, still in the folder), never destroyed while it can be
+-- reused: destroying one from a crowd rebuilt the crowd's FastCluster (~4.6 ms) and parenting a new one 3-4 times, where
+-- parking and taking one back rebuilt nothing (VFX.md 76). A parked rig keeps its Highlight, so it holds one of the 255
+-- slots and is the first to give way. Reserves hold clones that were never parented, whose Highlights take no slot.
 local ContentProvider = game:GetService("ContentProvider")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -73,9 +75,6 @@ local RiggedQuery = EnemyWorld:query(Components.CFrame, Components.Bone, Compone
 -- Every body with a model, for reaching its clips (modelTracks).
 local ModelQuery = EnemyWorld:query(Components.InstanceId, Components.Model):cached()
 
-local exp = math.exp
-local sin = math.sin
-local cos = math.cos
 local rad = math.rad
 local random = math.random
 
@@ -106,9 +105,16 @@ local Tune = table.freeze({
 	-- bosses. Rigs under 256 studs apart still shared a cluster; 1024 apart never did. A home holds RIGS_PER_HOME:
 	-- one rig a home made every rig a cluster of its own, and the engine's per-cluster work (light tiles, placing)
 	-- cost 0.3 ms a frame more than 16 a home, whose rebuilds cost ~0.9 ms (performance/ingame-2026-12-12).
-	HOME_ROW = 8,
+	HOME_ROW = 12,
 	HOME_SPACING = 1024,
 	RIGS_PER_HOME = 16,
+	-- Only the bodies nearest the camera wear a rig with a Highlight (Swap): those in a radius rescaled to the slots
+	-- left free (every parented Highlight counts, a corpse's and a parked rig's too) less HIGHLIGHT_MARGIN, sorted one
+	-- frame in SWAP_STRIDE and swapped a few a frame. A parked rig with one holds a slot, so few are kept.
+	HIGHLIGHT_MARGIN = 12,
+	SWAP_STRIDE = 4,
+	MAX_SWAPS_PER_FRAME = 4,
+	PARKED_FLASH_PER_TYPE = 12,
 	-- The killing blow's shove, studs/s at the shoulders; the whole body gets BASE_SHARE of it. Spread is the
 	-- random turn off straight-away-from-the-killer, so a crowd killed together does not fall in one direction.
 	KNOCK_SPEED = 12,
@@ -196,7 +202,7 @@ local Tune = table.freeze({
 	-- reads as weightless, as a flinch does (a boss takes none). Its blows show where they land
 	-- (EnemyImpacts.EmitBossHit); a full flash is kept for its moments (Flash).
 	BOSS_FLASH_TRANSPARENCY = 0.8,
-	-- The engine renders this many Highlights in the whole DataModel (EnemiesCore.MAX_ALIVE).
+	-- The engine renders this many Highlights in the whole DataModel, a disabled one or a parked rig's counted too.
 	MAX_HIGHLIGHTS = 255,
 	-- The last few of a wave (RoundCore.LAST_SHOWN) are outlined through walls on their own Flash. Magenta, measured
 	-- against every colour the schoolyard is built from at half coverage: CIELAB difference at least 35 (its violet
@@ -439,6 +445,16 @@ local flashHighlights: { [number]: Highlight } = {}
 local highlightCount = 0
 -- Every living rig is outlined: the wave is down to its last few.
 local isMarkingLast = false
+-- The rigs worn near and far (Tune.HIGHLIGHT_MARGIN): a plain rig's key is its type's key negated, so the templates,
+-- reserves, parked pools and ragdoll rigs are kept by it as by the other's; the radius the nearest wear Highlights
+-- within, and the bodies waiting to be swapped, those letting one go first. One table for the 200 locals; its functions
+-- (Wears, Rig, Step) are defined below.
+local Swap = {
+	RadiusSq = Tune.MAX_RENDER_DISTANCE * Tune.MAX_RENDER_DISTANCE,
+	ToPlain = {} :: { number },
+	ToFlash = {} :: { number },
+	Queued = {} :: { [number]: boolean },
+}
 
 local rigQueue: { number } = {}
 local rigQueueHead = 1
@@ -692,6 +708,18 @@ end
 local function getTemplate(enemyData: TData.TEnemy, key: number): TData.TEnemyModel?
 	local cached = templates[key]
 	if cached then return cached end
+	-- A plain rig (Swap): the type's own template with its Highlight taken out.
+	if key < 0 then
+		local own = getTemplate(enemyData, -key)
+		if not own then return nil end
+		local plain = own:Clone()
+		local flash = plain:FindFirstChild("Flash")
+		if flash then flash:Destroy() end
+		templates[key] = plain
+		groundLifts[key] = groundLifts[-key]
+		ragdollRigs[key] = ragdollRigs[-key]
+		return plain
+	end
 	-- An event's prop is its controller's to draw (TEnemy.IsProp): no rig, so no Highlight slot.
 	if enemyData.IsProp then return nil end
 	if not EnemiesCore.HasModel(enemyData) then
@@ -1057,7 +1085,9 @@ local function parkRig(model: TData.TEnemyModel)
 	end
 	model.PrimaryPart.Root.Transform = FAR_AWAY_CFRAME
 
-	local highlight = (model :: TRig).Flash
+	-- A plain rig (Swap) has none to rest.
+	local highlight = model:FindFirstChild("Flash") :: Highlight?
+	if not highlight then return end
 	highlight.FillColor = Tune.FLASH_COLOR
 	highlight.FillTransparency = 1
 	highlight.Enabled = true
@@ -1071,13 +1101,16 @@ local function retireRig(model: TData.TEnemyModel, hasFlash: boolean)
 	local mesh = model.PrimaryPart
 	local key = rigKeys[model] or (if enemyData then enemyData.Id else nil)
 	local pool = if key then parked[key] else nil
-	local isKept = hasFlash
+	-- A plain rig (Swap) holds no slot, so more of them are kept.
+	local isPlain = key ~= nil and key < 0
+	local most = if isPlain then Tune.PARKED_PER_TYPE else Tune.PARKED_FLASH_PER_TYPE
+	local isKept = (hasFlash or isPlain)
 		and enemyData ~= nil
 		and isReusable(enemyData)
-		and model:FindFirstChild("Flash") ~= nil
+		and (isPlain or model:FindFirstChild("Flash") ~= nil)
 		and mesh.Transparency == 0
 		and mesh.LocalTransparencyModifier == 0
-		and (pool == nil or #pool < Tune.PARKED_PER_TYPE)
+		and (pool == nil or #pool < most)
 	if not enemyData or not isKept then
 		if hasFlash then
 			highlightCount -= 1
@@ -1096,7 +1129,9 @@ end
 
 -- A parked rig destroyed for the Highlight slot it holds: true when there was one.
 local function evictParked(): boolean
-	for _, pool in parked do
+	for key, pool in parked do
+		-- A plain rig's pool (Swap) frees no slot.
+		if key < 0 then continue end
 		local model = table.remove(pool)
 		if not model then continue end
 		highlightCount -= 1
@@ -1194,24 +1229,33 @@ local function attachRig(
 	isParked: boolean
 )
 	local bone = model.PrimaryPart.Root
-	local highlight = (model :: TRig).Flash
-	flashHighlights[instanceId] = highlight
-	-- A parked rig of the type may have worn another body's glow (SetGlow): its outline's colour is set every time.
-	local ownGlow = ownGlows[instanceId]
-	local treasure = enemyData.Treasure
-	highlight.OutlineColor = ownGlow or (if treasure then treasure.Color else Tune.LAST_OUTLINE_COLOR)
-	if treasure or ownGlow then
-		alwaysMarked[instanceId] = true
-		setMarked(highlight, true)
-		highlight.OutlineTransparency = Tune.TREASURE_OUTLINE_TRANSPARENCY
-	elseif isMarkingLast and not enemyData.Boss then
-		setMarked(highlight, true)
-	end
-	local glow = ownGlow or enemyData.Glow
-	if glow then
-		glowing[instanceId] = glow
-		highlight.FillColor = glow
-		highlight.FillTransparency = BossesCore.GLOW_TRANSPARENCY
+	-- None on a plain rig (Swap): the body shows no flash, glow or outline until it comes near.
+	local highlight = model:FindFirstChild("Flash") :: Highlight?
+	if highlight then
+		flashHighlights[instanceId] = highlight
+		-- A parked rig of the type may have worn another body's glow (SetGlow): its outline's colour is set every time.
+		local ownGlow = ownGlows[instanceId]
+		local treasure = enemyData.Treasure
+		highlight.OutlineColor = ownGlow or (if treasure then treasure.Color else Tune.LAST_OUTLINE_COLOR)
+		if treasure or ownGlow then
+			alwaysMarked[instanceId] = true
+			setMarked(highlight, true)
+			highlight.OutlineTransparency = Tune.TREASURE_OUTLINE_TRANSPARENCY
+		elseif isMarkingLast and not enemyData.Boss then
+			setMarked(highlight, true)
+		end
+		local glow = ownGlow or enemyData.Glow
+		if glow then
+			glowing[instanceId] = glow
+			highlight.FillColor = glow
+			highlight.FillTransparency = BossesCore.GLOW_TRANSPARENCY
+		end
+		-- A debuff taken while it wore a plain rig (SetTint) shows on this one.
+		local tint = tints[instanceId]
+		if tint then
+			highlight.FillColor = tint.Color
+			highlight.FillTransparency = tint.Transparency
+		end
 	end
 	-- Parked, not placed: the render loop reads the far-away CFrame as "coming into view" and snaps it onto its
 	-- live position on this same frame, or leaves it parked at no cost if it is off screen.
@@ -1223,10 +1267,12 @@ local function attachRig(
 	rigData[model] = enemyData
 	rigKeys[model] = rigKeyOf(enemyData, instanceId)
 	if not isParked then
-		if highlightCount >= Tune.MAX_HIGHLIGHTS then evictParked() end
+		if highlight and highlightCount >= Tune.MAX_HIGHLIGHTS then evictParked() end
 		homeRig(model, enemyData)
 		model.Parent = EnemiesFolder
-		highlightCount += 1
+		if highlight then
+			highlightCount += 1
+		end
 	end
 
 	-- Loaded, not played: a playing track on a parked body walks its root back to the model origin. The loop starts
@@ -1241,6 +1287,19 @@ local function attachRig(
 		local legs = spiderLegs.New(model, model.PrimaryPart, bone)
 		if legs then legRigs[instanceId] = legs end
 	end
+end
+
+-- Whether a body should wear a rig with a Highlight: one that never swaps (a boss, legs on IK, a body that never
+-- walks), the one body worth chasing (a treasure's, a cursed one's: outlined wherever they are), or one within the
+-- radius while slots are free.
+function Swap.Wears(instanceId: number, enemyData: TData.TEnemy): boolean
+	if not isReusable(enemyData) or enemyData.Treasure or ownGlows[instanceId] then return true end
+	if highlightCount >= Tune.MAX_HIGHLIGHTS - Tune.HIGHLIGHT_MARGIN then return false end
+	local at = positions[instanceId]
+	if not at then return false end
+	local dx, dy, dz = at.X - cameraX, at.Y - cameraY, at.Z - cameraZ
+
+	return dx * dx + dy * dy + dz * dz <= Swap.RadiusSq
 end
 
 -- Gives out this frame's bodies and returns what is left of the clone budget for the refill. Getting a rig is queued
@@ -1269,6 +1328,7 @@ local function drainRigQueue(cloneBudget: number): number
 		end
 
 		local key = rigKeyOf(enemyData, instanceId)
+		if not Swap.Wears(instanceId, enemyData) then key = -key end
 		local template = getTemplate(enemyData, key)
 		local reserve = reserveFor(key)
 		-- A parked rig first: taking it back costs nothing.
@@ -1312,6 +1372,94 @@ local function refillReserves(cloneBudget: number)
 		end
 
 		if cloneBudget <= 0 then return end
+	end
+end
+
+-- `instanceId`'s body takes a rig of the other kind (Swap), put where it stands by its Root alone: one with a
+-- Highlight (`toFlash`) or a plain one. Only a body at rest swaps: one playing its clips, climbing out or going under,
+-- driven, set stiff, hidden or mid-flash keeps its rig. Taken from the parked and the reserves, never a clone of its own:
+-- the refill builds them. Returns whether it swapped.
+function Swap.Rig(instanceId: number, toFlash: boolean): boolean
+	local entity = EnemyWorldRef:Search(instanceId)
+	local enemyData = if entity then EnemyWorld:get(entity, Components.Data) else nil
+	local old = if entity then EnemyWorld:get(entity, Components.Model) :: TData.TEnemyModel? else nil
+	if not entity or not enemyData or not old then return false end
+	local hasFlash = (flashHighlights[instanceId] :: Highlight?) ~= nil
+	if hasFlash == toFlash or not isReusable(enemyData) then return false end
+	if isAnimated[instanceId] or flashTarget[instanceId] or stiffYaws[instanceId] or drivers[instanceId] then
+		return false
+	end
+	if Tomb.RisingFrom[instanceId] or Tomb.BurrowingFrom[instanceId] then return false end
+	if EnemiesController.Hidden[instanceId] ~= nil then return false end
+	if toFlash and highlightCount >= Tune.MAX_HIGHLIGHTS and not evictParked() then return false end
+
+	local key = rigKeyOf(enemyData, instanceId)
+	if not toFlash then key = -key end
+	if not getTemplate(enemyData, key) then return false end
+	local pool = parked[key]
+	local model: TData.TEnemyModel? = if pool then table.remove(pool) else nil
+	local isParked = model ~= nil
+	if not model then
+		local reserve = reserveFor(key)
+		model = table.remove(reserve)
+	end
+	if not model then return false end
+
+	-- Drawn again from its packet this frame: the old rig goes to rest, the new one comes in from far away.
+	isShown[instanceId] = nil
+	isWalking[instanceId] = nil
+	flashHighlights[instanceId] = nil
+	retireRig(old, hasFlash)
+	attachRig(entity, instanceId, enemyData, model, isParked)
+
+	return true
+end
+
+-- Sorts every rigged body near or far of the radius one frame in SWAP_STRIDE and rescales it to the slots free (the
+-- animated radius's way), then swaps a few: bodies letting a Highlight go first, so the slot is there for one coming
+-- near.
+function Swap.Step()
+	if renderFrame % Tune.SWAP_STRIDE == 0 then
+		local radiusSq = Swap.RadiusSq
+		local wanted, worn = 0, 0
+		for _, _, _, instanceId, enemyData in RiggedQuery do
+			if not isReusable(enemyData) or enemyData.Treasure or ownGlows[instanceId] then continue end
+			local hasFlash = (flashHighlights[instanceId] :: Highlight?) ~= nil
+			if hasFlash then
+				worn += 1
+			end
+			local at = positions[instanceId]
+			if not at then continue end
+			local dx, dy, dz = at.X - cameraX, at.Y - cameraY, at.Z - cameraZ
+			local isNear = dx * dx + dy * dy + dz * dz <= radiusSq
+			if isNear then
+				wanted += 1
+			end
+			if isNear == hasFlash or Swap.Queued[instanceId] then continue end
+			Swap.Queued[instanceId] = true
+			table.insert(if isNear then Swap.ToFlash else Swap.ToPlain, instanceId)
+		end
+
+		-- Every slot not worn by a body that swaps is taken already: corpses, parked rigs, bosses, treasures.
+		local free = math.max(Tune.MAX_HIGHLIGHTS - Tune.HIGHLIGHT_MARGIN - (highlightCount - worn), 0)
+		if wanted > free then
+			radiusSq *= free / wanted
+		elseif wanted < free * Tune.ANIMATED_REGROW then
+			radiusSq = math.min(math.max(radiusSq, 1) * Tune.ANIMATED_GROWTH, MAX_RENDER_DISTANCE_SQ)
+		end
+		Swap.RadiusSq = radiusSq
+	end
+
+	local swaps = Tune.MAX_SWAPS_PER_FRAME
+	for _, queue in { Swap.ToPlain, Swap.ToFlash } do
+		while swaps > 0 do
+			local instanceId = table.remove(queue)
+			if not instanceId then break end
+			Swap.Queued[instanceId] = nil
+			if Swap.Rig(instanceId, queue == Swap.ToFlash) then
+				swaps -= 1
+			end
+		end
 	end
 end
 
@@ -1566,9 +1714,12 @@ local function removeEnemy(
 			then startDeathClip(model, deathClip, cframe :: CFrame, groundLifts[rigKeyOf(enemyData, instanceId)])
 			else nil
 		if clipCorpse then
+			-- A body on a plain rig (Swap) falls with no flash.
 			local highlight = flashHighlights[instanceId]
-			setMarked(highlight, false)
-			highlight.FillTransparency = 0
+			if highlight then
+				setMarked(highlight, false)
+				highlight.FillTransparency = 0
+			end
 			clipCorpse.highlight = highlight
 			clipCorpse.flashRemaining = Tune.FLASH_TIME
 			clipCorpses[#clipCorpses + 1] = clipCorpse
@@ -1630,8 +1781,10 @@ local function removeEnemy(
 			-- Every killing blow flashes (a kill that does not flash reads as a miss). The flash is
 			-- spent by duration, so it is a corpse's Highlight that gives way when the budget is full.
 			local highlight = flashHighlights[instanceId]
-			setMarked(highlight, false)
-			highlight.FillTransparency = 0
+			if highlight then
+				setMarked(highlight, false)
+				highlight.FillTransparency = 0
+			end
 			corpse.highlight = highlight
 			corpse.flashRemaining = Tune.FLASH_TIME
 			if isMelt then
@@ -1640,7 +1793,7 @@ local function removeEnemy(
 			end
 			corpses[#corpses + 1] = corpse
 		elseif not clipCorpse then
-			retireRig(model, true)
+			retireRig(model, (flashHighlights[instanceId] :: Highlight?) ~= nil)
 		end
 
 		-- The killing blow shows a hit's light with more of the body knocked off, and a body that goes on the spot a
@@ -1771,7 +1924,7 @@ function Tomb.IsFromFront(instanceId: number, at: Vector3, from: Vector3): boole
 	if not yaw then return false end
 	local dx, dz = from.X - at.X, from.Z - at.Z
 	local length = math.sqrt(dx * dx + dz * dz)
-	return length > 1e-3 and (sin(yaw) * dx + cos(yaw) * dz) / length >= EnemiesCore.FRONT_GUARD_COS
+	return length > 1e-3 and (math.sin(yaw) * dx + math.cos(yaw) * dz) / length >= EnemiesCore.FRONT_GUARD_COS
 end
 
 local function onDamaged(
@@ -1806,7 +1959,7 @@ local function onDamaged(
 		and Tomb.IsFromFront(instanceId, cframe.Position, attackerPosition)
 	then
 		local yaw = yaws[instanceId] or 0
-		local face = Vector3.new(sin(yaw), 0, cos(yaw))
+		local face = Vector3.new(math.sin(yaw), 0, math.cos(yaw))
 		mummyFx.Glance(at + face * Tune.GUARD_LID_AHEAD, attackerPosition)
 		return at
 	end
@@ -1927,7 +2080,7 @@ end
 -- The rigs' facing convention: forward is the NEGATED (sin, 0, cos) of the yaw, and goes into fromMatrix negated again.
 -- Unnegated, every body walks backwards.
 local function buildTarget(position: Vector3, yaw: number): CFrame
-	local forward = Vector3.new(-sin(yaw), 0, -cos(yaw))
+	local forward = Vector3.new(-math.sin(yaw), 0, -math.cos(yaw))
 	local right = forward:Cross(V3_YAXIS).Unit
 	return CFrame.fromMatrix(position, right, V3_YAXIS, -forward)
 end
@@ -1942,9 +2095,9 @@ local function flinched(instanceId: number, cf: CFrame, elapsed: number): CFrame
 		return cf
 	end
 
-	local lean = sin(phase) * exp(-phase * Tune.FLINCH_DAMPER)
+	local lean = math.sin(phase) * math.exp(-phase * Tune.FLINCH_DAMPER)
 	local shake = if elapsed < Tune.FLINCH_SHAKE_TIME
-		then sin(elapsed * Tune.FLINCH_SHAKE_SPEED) * (1 - elapsed / Tune.FLINCH_SHAKE_TIME) * Tune.FLINCH_SHAKE_STUDS
+		then math.sin(elapsed * Tune.FLINCH_SHAKE_SPEED) * (1 - elapsed / Tune.FLINCH_SHAKE_TIME) * Tune.FLINCH_SHAKE_STUDS
 		else 0
 	local away = flinchAway[instanceId]
 	-- The axis that tips the top toward `away`, and also the sideways the shake runs along.
@@ -2100,11 +2253,11 @@ local function update(dt: number)
 	cameraX, cameraY, cameraZ = cameraPosition.X, cameraPosition.Y, cameraPosition.Z
 	lookX, lookY, lookZ = look.X, look.Y, look.Z
 	local halfFov = rad(camera.DiagonalFieldOfView) / 2
-	local threshold = cos(halfFov)
+	local threshold = math.cos(halfFov)
 	thresholdSq = threshold * threshold
-	apexShiftPerRadius = 1 / sin(halfFov)
+	apexShiftPerRadius = 1 / math.sin(halfFov)
 
-	local lerpAlpha = 1 - exp(-TimeCore.GetEnemyDeltaTime(TimeCore.RENDER_DT) * dt)
+	local lerpAlpha = 1 - math.exp(-TimeCore.GetEnemyDeltaTime(TimeCore.RENDER_DT) * dt)
 	local enemyClock = TimeCore.EnemyClock
 	local staleBefore = enemyClock - STALE_TIME
 	local wantsIdleGroan = enemyClock >= nextIdleGroan
@@ -2330,6 +2483,16 @@ local function update(dt: number)
 		-- point and pace (Loops.Play) so a round that arrived together does not march in step; a boss's is its own.
 		local stiffYaw = stiffYaws[instanceId]
 		local isMoving = moving[instanceId] == true
+		-- Climbing out, its walk held on the server until RISE_WALKS_EARLY before its rise is through: a shove from the
+		-- crowd is no walk, and a walk let in here cut its Spawn clip with it half in the floor.
+		local risingFrom = Tomb.RisingFrom[instanceId]
+		if
+			isMoving
+			and risingFrom
+			and enemyClock - risingFrom < (enemyData.RiseSeconds or 0) - EnemiesCore.RISE_WALKS_EARLY
+		then
+			isMoving = false
+		end
 		local walkClip = clips.Walk
 		if isAnimated[instanceId] and isMoving ~= isWalking[instanceId] and walkClip and not stiffYaw then
 			isWalking[instanceId] = isMoving
@@ -2511,7 +2674,9 @@ ServerNetworkEnemies.DamagedMultiple.On(
 function Tomb.StripsToGraves(at: Vector3, yaw: number, attack: TData.TEnemyAttack)
 	local raises = attack.Raises
 	if not raises then return end
-	local hands = at + Vector3.new(sin(yaw), 0, cos(yaw)) * Tune.WRAP_HANDS_AHEAD + Vector3.yAxis * Tune.WRAP_HANDS_UP
+	local hands = at
+		+ Vector3.new(math.sin(yaw), 0, math.cos(yaw)) * Tune.WRAP_HANDS_AHEAD
+		+ Vector3.yAxis * Tune.WRAP_HANDS_UP
 	local reachSq = attack.Range * attack.Range
 	local left = attack.Count or 1
 	for _, corpse in corpses do
@@ -2646,7 +2811,7 @@ ServerNetworkEnemies.AttackStarted.On(function(instanceId: number, attackIndex: 
 		if dome and dome.Part and yaw then
 			local toX, toZ = dome.Center.x - at.X, dome.Center.z - at.Z
 			local flatLen = math.sqrt(toX * toX + toZ * toZ)
-			if flatLen > 1e-3 and sin(yaw) * toX + cos(yaw) * toZ > -0.25 * flatLen then
+			if flatLen > 1e-3 and math.sin(yaw) * toX + math.cos(yaw) * toZ > -0.25 * flatLen then
 				local fistY = at.Y + enemyData.CollisionSize.Y * 0.6
 				local dir = Vector3.new(at.X - dome.Center.x, fistY - dome.Center.y, at.Z - dome.Center.z)
 				if dir.Magnitude > 1e-3 then
@@ -2807,7 +2972,10 @@ EnemiesController.OnStart = function()
 	for _, enemyData in DataCore.Enemies.All do
 		if enemyData.IsBoss or enemyData.IsProp then continue end
 		for look = 1, if enemyData.Looks then #enemyData.Looks else 1 do
-			table.insert(unbuiltRigs, { Data = enemyData, Key = enemyData.Id + (look - 1) * Tune.LOOK_KEY_STEP })
+			local key = enemyData.Id + (look - 1) * Tune.LOOK_KEY_STEP
+			table.insert(unbuiltRigs, { Data = enemyData, Key = key })
+			-- Its plain rig too (Swap), built off the first: the list is taken from its end.
+			table.insert(unbuiltRigs, 1, { Data = enemyData, Key = -key })
 		end
 	end
 	-- PreSimulation runs after the Animator has posed the rigs for the frame, so these root writes land last.
@@ -2821,6 +2989,7 @@ EnemiesController.OnStart = function()
 			budget -= 1
 		end
 		refillReserves(budget)
+		Swap.Step()
 		debug.profileend()
 		update(dt)
 		debug.profilebegin("Enemies.blends")

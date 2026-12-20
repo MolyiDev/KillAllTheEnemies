@@ -28,6 +28,7 @@ local COPIED = table.freeze({
 	"fxPaint",
 	"blasts",
 	"inertialBlend",
+	"frameLabel",
 	"toadRide",
 	"toadHop",
 	"toadRideFx",

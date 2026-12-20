@@ -13,9 +13,11 @@ local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local Heading = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Heading)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
+local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local uiSounds = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.uiSounds)
 local Scrim = require(script.Parent.Scrim)
 local Types = require(script.Parent.Types)
@@ -23,7 +25,6 @@ local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 
 local create = vide.create
 local Palette = Theme.Palette
-local Font = Theme.Font
 local Progress = Motion.Progress
 local Lerp = Motion.Lerp
 
@@ -88,11 +89,10 @@ local Timing = table.freeze({
 	ASK_SHEEN = 0.8,
 })
 
--- His cards' accents (the orange is his "SQUAD KILLS"), and how faint the big picture is.
+-- His cards' accents (the orange is his "SQUAD KILLS").
 local Colors = table.freeze({
 	KILLS = Color3.fromRGB(255, 128, 38),
 	WAVE = Color3.fromRGB(89, 191, 255),
-	GLYPH_TRANSPARENCY = 0.45,
 })
 
 -- One card: its accent, word, picture, the number it counts to and how that is written, its line under it (and a
@@ -138,11 +138,13 @@ local CARDS: { TCard } = {
 			return `+{Components.Commas(value)}`
 		end,
 		Sub = function(state)
-			return `TOTAL: {Components.Commas(state.TotalGems())}`
+			return Translate.F("TOTAL: {gems}", { gems = Components.Commas(state.TotalGems()) })
 		end,
 		SubRight = function(state)
 			local record = state.Record()
-			return `BEST: {Components.Commas(if record then bestOf(record.Gems, record.BestGemsBefore) else 0)}`
+			return Translate.F("BEST: {best}", {
+				best = Components.Commas(if record then bestOf(record.Gems, record.BestGemsBefore) else 0),
+			})
 		end,
 		IsNewBest = function(state)
 			local record = state.Record()
@@ -161,11 +163,13 @@ local CARDS: { TCard } = {
 		Format = Components.Commas,
 		Sub = function(state)
 			local record = state.Record()
-			return `YOU: {Components.Commas(if record then record.Kills else 0)}`
+			return Translate.F("YOU: {kills}", { kills = Components.Commas(if record then record.Kills else 0) })
 		end,
 		SubRight = function(state)
 			local record = state.Record()
-			return `BEST: {Components.Commas(if record then bestOf(record.Kills, record.BestKillsBefore) else 0)}`
+			return Translate.F("BEST: {best}", {
+				best = Components.Commas(if record then bestOf(record.Kills, record.BestKillsBefore) else 0),
+			})
 		end,
 		-- Measured on the player's own kills, which the line under it shows beside the best.
 		IsNewBest = function(state)
@@ -185,7 +189,10 @@ local CARDS: { TCard } = {
 		Format = tostring,
 		Sub = function(state)
 			local record = state.Record()
-			return `BEST: {if record then math.max(record.Wave, record.BestWaveBefore) else 0}`
+			return Translate.F(
+				"BEST: {best}",
+				{ best = if record then math.max(record.Wave, record.BestWaveBefore) else 0 }
+			)
 		end,
 		IsNewBest = function(state)
 			local record = state.Record()
@@ -204,7 +211,9 @@ local CARDS: { TCard } = {
 		Format = clockText,
 		Sub = function(state)
 			local record = state.Record()
-			return `BEST: {clockText(if record then math.max(record.Seconds, record.BestSecondsBefore) else 0)}`
+			return Translate.F("BEST: {best}", {
+				best = clockText(if record then math.max(record.Seconds, record.BestSecondsBefore) else 0),
+			})
 		end,
 		IsNewBest = function(state)
 			local record = state.Record()
@@ -214,17 +223,6 @@ local CARDS: { TCard } = {
 }
 
 local Stats = {}
-
-local function label(props: { [any]: any }): TextLabel
-	return create("TextLabel")({
-		BackgroundTransparency = 1,
-		FontFace = Font.Display,
-		TextColor3 = Palette.White,
-		TextXAlignment = Enum.TextXAlignment.Left,
-		ZIndex = 4,
-		props,
-	})
-end
 
 -- A piece of the column at `y`, `height` tall: it drops in and fades up from `delay`, as every screen's pieces do
 -- (ScreenMotion), and leaves with the screen. A title (`isTitle`) only fades here: it slides in on its own.
@@ -350,21 +348,24 @@ local function card(state: Types.TState, clock: Types.TClock, spec: TCard, delay
 	}, {
 		Name = spec.Name,
 		Size = UDim2.fromScale(1, 1),
-		label({
-			Position = UDim2.fromOffset(Layout.LABEL.X, Layout.LABEL.Y),
-			Size = UDim2.fromOffset(300, Layout.LABEL_TEXT),
-			TextSize = Layout.LABEL_TEXT,
-			TextColor3 = spec.Accent,
+		Lettered.Words({
+			AnchorPoint = Vector2.new(0, 0.5),
+			Position = UDim2.fromOffset(Layout.LABEL.X, Layout.LABEL.Y + Layout.LABEL_TEXT / 2),
+			Size = Layout.LABEL_TEXT,
+			Color = spec.Accent,
+			TextXAlignment = Enum.TextXAlignment.Left,
 			Text = spec.Word,
+			ZIndex = 4,
 		}),
-		label({
+		Lettered.Words({
 			Name = "Value",
 			AnchorPoint = Vector2.new(0, 0.5),
 			Position = UDim2.fromOffset(Layout.VALUE.X, Layout.VALUE.Y + Layout.VALUE_TEXT / 2),
-			Size = UDim2.fromOffset(300, Layout.VALUE_TEXT),
-			TextSize = Layout.VALUE_TEXT,
-			-- Written on most frames of its count.
-			AutoLocalize = false,
+			Size = Layout.VALUE_TEXT,
+			Color = spec.Accent,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			IsVerbatim = true,
+			ZIndex = 4,
 			Text = function()
 				return spec.Format(math.round(spec.Value(state) * counted()))
 			end,
@@ -375,36 +376,43 @@ local function card(state: Types.TState, clock: Types.TClock, spec: TCard, delay
 				end,
 			}),
 		}),
-		label({
-			Position = UDim2.fromOffset(Layout.SUB.X, Layout.SUB.Y),
-			Size = UDim2.fromOffset(300, Layout.SUB_TEXT),
-			FontFace = Font.DisplayBold,
-			TextSize = Layout.SUB_TEXT,
-			TextColor3 = Palette.Lavender,
+		-- Through F: a count in a sentence.
+		Lettered.Words({
+			AnchorPoint = Vector2.new(0, 0.5),
+			Position = UDim2.fromOffset(Layout.SUB.X, Layout.SUB.Y + Layout.SUB_TEXT / 2),
+			Size = Layout.SUB_TEXT,
+			Color = Palette.Lavender,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			IsVerbatim = true,
+			ZIndex = 4,
 			Text = function()
 				return spec.Sub(state)
 			end,
 		}),
 		if subRight
-			then label({
+			then Lettered.Words({
 				Name = "SubRight",
-				AnchorPoint = Vector2.new(1, 0),
-				Position = UDim2.new(1, -Layout.SUB_RIGHT, 0, Layout.SUB.Y),
-				Size = UDim2.fromOffset(200, Layout.SUB_TEXT),
-				FontFace = Font.DisplayBold,
-				TextSize = Layout.SUB_TEXT,
-				TextColor3 = Palette.Lavender,
+				AnchorPoint = Vector2.new(1, 0.5),
+				Position = UDim2.new(1, -Layout.SUB_RIGHT, 0, Layout.SUB.Y + Layout.SUB_TEXT / 2),
+				Size = Layout.SUB_TEXT,
+				Color = Palette.Lavender,
 				TextXAlignment = Enum.TextXAlignment.Right,
+				IsVerbatim = true,
+				ZIndex = 4,
 				Text = function()
 					return subRight(state)
 				end,
 			})
 			else nil,
-		Components.Picture(spec.Picture, {
+		-- Lettered with the card's words, whole: a faded one let its outline through its face.
+		Lettered.Picture({
+			Picture = spec.Picture,
+			Longest = Layout.GLYPH_SIZE,
+			LetterSize = Layout.VALUE_TEXT,
+			Weight = Lettered.GLYPH_WEIGHT,
+			Color = spec.Accent,
 			AnchorPoint = Vector2.new(0.5, 0.5),
 			Position = UDim2.fromOffset(Layout.GLYPH.X, Layout.GLYPH.Y),
-			Size = Components.PictureBox(Layout.GLYPH_SIZE),
-			ImageTransparency = Colors.GLYPH_TRANSPARENCY,
 			ZIndex = 3,
 			create("UIScale")({
 				Scale = function()
@@ -473,16 +481,21 @@ local function lobbyButton(state: Types.TState, clock: Types.TClock, actions: Ty
 					Padding = UDim.new(0, 22),
 					SortOrder = Enum.SortOrder.LayoutOrder,
 				}),
-				label({
+				Lettered.Words({
 					LayoutOrder = 1,
-					Size = UDim2.fromOffset(0, Layout.LOBBY_TEXT),
-					AutomaticSize = Enum.AutomaticSize.X,
-					TextSize = Layout.LOBBY_TEXT,
+					Size = Layout.LOBBY_TEXT,
+					Color = Components.SlabColor("Go"),
 					Text = "LOBBY",
+					ZIndex = 4,
 				}),
-				Components.Picture(EIcons.Arrow, {
+				Lettered.Picture({
+					Picture = EIcons.Arrow,
+					Longest = Layout.ARROW,
+					LetterSize = Layout.LOBBY_TEXT,
+					Color = Components.SlabColor("Go"),
+					IsLetter = true,
 					LayoutOrder = 2,
-					Size = Components.PictureBox(Layout.ARROW),
+					ZIndex = 4,
 				}),
 			}),
 			Hand.WashLayer(hand, 3, 4),

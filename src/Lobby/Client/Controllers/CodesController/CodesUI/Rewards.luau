@@ -175,6 +175,7 @@ local function card(
 				Size = UDim2.fromOffset(Layout.CARD.X, Layout.VALUE_TEXT),
 				TextSize = Layout.VALUE_TEXT,
 				TextColor3 = accent,
+				AutoLocalize = false,
 				Text = function()
 					return Components.Commas(counted())
 				end,

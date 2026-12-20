@@ -190,6 +190,8 @@ local seatView: TSeatView? = nil
 local isSeated = false
 local seatBlend = 0
 local seatZoom = 0
+-- The distance ToggleFirstPerson went into first person from, and goes back out to.
+local thirdPersonZoom = PAD_ZOOMS[2]
 
 -- The recoil spring, per axis (studs; +Y up). Generic until a caller sets its own shape.
 local recoilK = 25 * 25
@@ -558,6 +560,18 @@ function CameraController.Seat(view: TSeatView?)
 	isSeated = false
 	setZoomLimits()
 	pinZoom(seatZoom)
+end
+
+-- The touch screen's view button: into first person, and back out to the distance it went in from (a pinch's own, or
+-- the usual one when the player pinched in).
+function CameraController.ToggleFirstPerson()
+	local dialed = if isSeated then seatZoom else ZoomController.GetTargetZoom()
+	if dialed > Tune.FIRST_PERSON_ZOOM then
+		thirdPersonZoom = dialed
+		pinZoom(PAD_ZOOMS[3])
+		return
+	end
+	pinZoom(thirdPersonZoom)
 end
 
 -- The view on the seat, turned as the player turns `framed` (the PlayerModule's camera).

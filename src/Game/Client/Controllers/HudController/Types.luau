@@ -459,6 +459,8 @@ export type THudState = {
 	-- UiClock time it opened.
 	SkipProgress: Source<number>,
 	SkipOpenedAt: Source<number>,
+	-- When the view last went into first person or out of it (the view button's picture swapping).
+	ViewSwappedAt: Source<number>,
 	VotesAt: Source<number>,
 	IsAutoSkip: Source<boolean>,
 
@@ -756,6 +758,8 @@ export type THudState = {
 export type TActions = {
 	VoteStart: () -> (),
 	ToggleAutoSkip: () -> (),
+	-- The view button (touch): into first person or back out.
+	ToggleView: () -> (),
 	UpgradeWeapon: () -> (),
 	UpgradeHealth: () -> (),
 	CastAbility: (slot: number) -> (),

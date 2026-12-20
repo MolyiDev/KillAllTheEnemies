@@ -1233,7 +1233,8 @@ export type TUpgrade = {
 	PotionValue: number?,
 	-- How many times it can be picked in a run.
 	MaxLevel: number,
-	-- The card's line, with %d where the card's own amount goes (UpgradesCore.Amount, times PercentScale).
+	-- The card's line, with {n} where the card's own amount goes (UpgradesCore.Amount, times PercentScale): a gap a
+	-- translation can move (UI/Translate).
 	Description: string,
 	-- 100 where the stat is a share shown as a percentage, 1 where it is shown as it is.
 	PercentScale: number,
@@ -1279,10 +1280,10 @@ export type TRelic = {
 	Enabled: boolean,
 	-- ERarities: Common, Rare, Epic or Legendary.
 	Rarity: number,
-	-- Its line, with %d where the number its copies make goes (RelicsCore.Describe: its first stat's, or its kind's
-	-- `Numbers.Value` and `PerCopy`).
+	-- Its line, with {n} where the number its copies make goes (RelicsCore.Describe: its first stat's, or its kind's
+	-- `Numbers.Value` and `PerCopy`), a gap a translation can move (UI/Translate).
 	Description: string,
-	-- 100 where the %d is a share shown as a percentage, 1 where it is shown as it is.
+	-- 100 where the {n} is a share shown as a percentage, 1 where it is shown as it is.
 	PercentScale: number,
 	-- Its picture, wherever it is shown: its model rendered at the angle relics.py gives it
 	-- (Assets/models/Relics/icons.py), an EIcons name.
@@ -1474,6 +1475,9 @@ export type TCosmetic = {
 	-- #1 on a board of this stat ("Both": on a board of each at once), and for LeaderboardsCore.CROWN_HOLD_SECONDS after
 	-- a lobby last saw them there, then taken back.
 	Leaderboard: ("Kills" | "Wave" | "Both" | "Donations")?,
+	-- A donor's (the Donor Shades): owned for good by everybody who has donated anything (DonationsCore), given with the
+	-- first donation and to an earlier donor as they load (LeaderboardService).
+	IsDonor: boolean?,
 	-- A class's own part (the class's Name): owned with the class, given as it is (EquipmentCore.ClassLooks). A class's
 	-- movement is its bundle's, never its own: what is seen the most is what the bundle sells.
 	Class: string?,

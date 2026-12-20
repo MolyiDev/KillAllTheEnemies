@@ -8,6 +8,7 @@
 -- bought with their Gold and a bigger wave to try it on, the caller's scan
 -- finding Bravo shut in crystal, the stand with the minigun while the Cannon charges, the T-Rex out of the floor
 -- before them in slow motion, the Cannon, the shard out of his armor into their hand, one pod home, the escape. No upgrade pod, no event.
+-- Its kills pay run Gold alone: nothing of it is kept but the tutorial being done (unsavedRun, on while `IsOn`).
 -- The client draws it (TutorialController), told each step (TutorialCore.ESteps). The commander cannot die: a blow
 -- leaves them 1 health at the least.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -32,6 +33,7 @@ local Shockwave = require(script.Parent.EventsService.Shockwave)
 local Field = require(script.Field)
 local Foot = require(ServerScriptService.Server.Utils.navFoot)
 local mapRoom = require(ServerScriptService.Server.Utils.mapRoom)
+local unsavedRun = require(ServerScriptService.Server.Utils.unsavedRun)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local AbilitiesCore = require(ReplicatedStorage.GlobalShared.Core.AbilitiesCore)
 local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
@@ -54,6 +56,7 @@ local ServerNetworkCutscenes = Network.Server.Cutscenes
 local ClientNetworkCutscenes = Network.Client.Cutscenes
 local EBeats = TutorialCore.EBeats
 local ESteps = TutorialCore.ESteps
+local SCENES = TutorialCore.SCENES
 local EnemyBodies = EnemyWorld:query(Components.Position):with(Tags.Enemy):cached()
 
 local TutorialService = {}
@@ -105,10 +108,21 @@ local Tune = table.freeze({
 	DIG_EVERY = 0.3,
 	-- None reaches the four: one this near drops at once.
 	DIG_CLOSE = 6.5,
+	-- The first hand comes up at TutorialCore.DigHand, or this many studs on toward Bravo where that is walled.
+	DIG_HAND_STEPS = table.freeze({ 0, 2, 4, 6, 8 }),
+	-- The dead climb out this far off a crystal's foot, on a side of it within this of facing Bravo (radians).
+	DIG_OFF_FOOT = NumberRange.new(3, 6),
+	DIG_BESIDE = math.rad(75),
+	-- Each one comes up on the next bearing round Bravo (the golden angle on from the last, so every side fills, the
+	-- user's, 2026-12-20: "it should feel full in all directions"), by the field's crystal nearest it within DIG_SECTOR
+	-- either side, or on the open floor there with none.
+	DIG_STEP = math.pi * (3 - math.sqrt(5)),
+	DIG_SECTOR = math.rad(40),
 	DIG_REX = 26,
-	-- His run at Bravo tramples a lane this wide either side of his way, up to this short of their middle.
-	DIG_REX_WIDE = 9,
-	DIG_REX_NEAR = 12,
+	-- His crack at Bravo throws down every body over a lane this wide either side of it as it passes, and as he
+	-- bursts up at its end every one this near him.
+	DIG_REX_WIDE = 7,
+	DIG_REX_UP = 10,
 	-- The Decoy is thrown out of the pod's door (TutorialCore.DECOY_AT) and set off as its life ends (its flight, then
 	-- TutorialCore.DECOY_LIFE: the commander is out and watching the crowd on it by then), taking every monster on the
 	-- dig with it.
@@ -222,8 +236,6 @@ local Tune = table.freeze({
 	ONE_POD_LINES = 3.5,
 	POD_OUT = 15,
 	POD_MOST = 40,
-	-- What the first session pays (Gems, scaled as any run's): the trip's results (PlanTutorial.md section 4).
-	PAYOUT = 300,
 })
 
 type TStory = {
@@ -257,6 +269,8 @@ type TStory = {
 	Wave: { any },
 	WaveRaised: number,
 	WaveDead: number,
+	-- `tutorial scene <n>`'s scene it was started at (0 from the start): at CANNON the Cannon is called as its prompt is up.
+	JumpTo: number,
 }
 
 -- Who is playing the intro, and the last beat each has reached.
@@ -272,6 +286,11 @@ local madeGod: { [Player]: boolean } = {}
 local digFor: Player? = nil
 local digKillAt = 0
 local digKeepAt = 0
+-- The bearing round Bravo the last of the dig's dead came up on (Tune.DIG_STEP).
+local digBearing = 0
+-- The T-Rex's crack under the sand at Bravo while it runs (DigCharge): the game clock it set out, its way
+-- (TutorialCore.DigCrack) and how long it is across the floor.
+local digCrack: { At: number, Points: { vector }, Length: number }? = nil
 -- Who has thrown the Decoy out of their pod, the game clock it was thrown and where it landed; once set off, gone.
 local thrown: { [Player]: { At: number, Feet: Vector3, IsOff: boolean } } = {}
 local random = Random.new()
@@ -281,11 +300,16 @@ local field: Field.TField? = nil
 -- The floor walled under each pod standing on the map (the landing's, the one pod's): the crowd walks round a pod,
 -- never in through its shell.
 local podFloors: { [string]: { number } } = {}
+-- `tutorial scene <n>`: the scene the next tutorial starts at (Begin takes it), nil from the start.
+local jumpTo: number? = nil
 
 -- Starts the next run as the tutorial or as an ordinary one: the tutorial is always played as the Human, whose
--- Decoy and Orbital Cannon it teaches.
-function TutorialService.SetOn(isOn: boolean)
+-- Decoy and Orbital Cannon it teaches. `scene` (`tutorial scene <n>`, StationController/Scenes' number): the tutorial
+-- starts there.
+function TutorialService.SetOn(isOn: boolean, scene: number?)
 	TutorialService.IsOn = isOn
+	unsavedRun.IsOn = isOn
+	jumpTo = if isOn then scene else nil
 	AbilityService.RunClass = if isOn then EClassesIds.Human else nil
 end
 
@@ -313,6 +337,10 @@ end
 
 local function toVector3(at: vector): Vector3
 	return Vector3.new(at.x, at.y, at.z)
+end
+
+local function toVector(at: Vector3): vector
+	return vector.create(at.X, at.Y, at.Z)
 end
 
 -- Holds `player`'s root at `at`, still, or lets it go there.
@@ -346,8 +374,51 @@ local function raiseAt(id: number, x: number, z: number, y: number, isShown: boo
 	if not Foot.IsOpen(at, 1) then return nil end
 	local instanceId, entity = EnemiesService.Spawn(id, at)
 	if not instanceId or not entity then return nil end
-	if isShown then EnemiesService.ShowBodyToEveryone(instanceId) end
+	-- Climbing out for everybody, wherever their camera was as it came up (a scene cuts to them after).
+	if isShown then EnemiesService.ShowArrivalToEveryone(instanceId) end
 	return entity
+end
+
+-- Where one of the dig's dead climbs out: just past the foot of the field's crystal (never Bravo's four) between `near`
+-- and `far` studs from Bravo's middle whose bearing from them is nearest `bearing`, within DIG_SECTOR of it, on a side
+-- of it facing them give or take DIG_BESIDE (the dead are woken by the crystals: the user's, 2026-12-20). Nil when no
+-- crystal stands there.
+local function besideCrystal(laid: Field.TField, near: number, far: number, bearing: number): (number?, number?)
+	local bravo = laid.Bravo
+	local crystal, off = nil, Tune.DIG_SECTOR
+	for i, each in laid.Crystals do
+		if i <= 4 then continue end
+		local away = flat(each.At, bravo)
+		if away < near or away > far then continue end
+		local turn = math.atan2(each.At.z - bravo.z, each.At.x - bravo.x) - bearing
+		local apart = math.abs((turn + math.pi) % (2 * math.pi) - math.pi)
+		if apart <= off then
+			crystal, off = each, apart
+		end
+	end
+	if not crystal then return nil, nil end
+	local toward = math.atan2(bravo.z - crystal.At.z, bravo.x - crystal.At.x)
+	local angle = toward + random:NextNumber(-Tune.DIG_BESIDE, Tune.DIG_BESIDE)
+	local out = TutorialCore.CRYSTAL_FOOT * crystal.Size
+		+ random:NextNumber(Tune.DIG_OFF_FOOT.Min, Tune.DIG_OFF_FOOT.Max)
+	return crystal.At.x + math.cos(angle) * out, crystal.At.z + math.sin(angle) * out
+end
+
+-- One of the dig's dead raised on the next bearing round Bravo: beside its crystal (besideCrystal), or out on the open
+-- floor that way with none there (or none of its spots open).
+local function raiseDig(laid: Field.TField, id: number, near: number, far: number)
+	local bravo = laid.Bravo
+	digBearing = (digBearing + Tune.DIG_STEP) % (2 * math.pi)
+	for _ = 1, 3 do
+		local x, z = besideCrystal(laid, near, far, digBearing)
+		if not x or not z then break end
+		if raiseAt(id, x, z, bravo.y, true) then return end
+	end
+	for _ = 1, 4 do
+		local angle = digBearing + random:NextNumber(-Tune.DIG_SECTOR, Tune.DIG_SECTOR) / 2
+		local out = random:NextNumber(near, far)
+		if raiseAt(id, bravo.x + math.cos(angle) * out, bravo.z + math.sin(angle) * out, bravo.y, true) then return end
+	end
 end
 
 -- `count` of the run's first dead climbing out between `near` and `far` studs from the landing, each shown to every
@@ -395,7 +466,7 @@ end
 -- The pod is coming down: its rider is sat in it where it will land, and the dead climb out round it.
 local function coming(player: Player)
 	if digFor == player then
-		digFor = nil
+		digFor, digCrack = nil, nil
 		EnemiesService.ClearAll()
 	end
 	if field then Field.WallBravo(field) end
@@ -520,6 +591,7 @@ local function open(player: Player)
 		Wave = {},
 		WaveRaised = 0,
 		WaveDead = -1,
+		JumpTo = 0,
 	}
 end
 
@@ -737,7 +809,9 @@ local function board(run: TStory)
 	-- Played before the phase is the escape's: a scene still playing ends as this one starts, and its end must not be
 	-- taken for the escape's.
 	CutsceneService.Play(TutorialCore.ESCAPE_SECONDS)
-	tell(run.Player, ESteps.Escape, vector.create(frame.X, frame.Y, frame.Z))
+	-- With the door's way: a client that never saw the pod fall (`tutorial scene`) faces it by that.
+	local door = (frame * CFrame.new(0, 0, -10)).Position
+	tell(run.Player, ESteps.Escape, vector.create(frame.X, frame.Y, frame.Z), vector.create(door.X, door.Y, door.Z))
 	phaseTo(run, "Escape")
 end
 
@@ -856,7 +930,7 @@ local function stepStory(run: TStory)
 		end
 		if since >= Tune.SLOW_MOST then charge(run) end
 	elseif phase == "Charge" then
-		if os.clock() - run.SinceReal >= Tune.CANNON_MOST then
+		if run.JumpTo == SCENES.CANNON or os.clock() - run.SinceReal >= Tune.CANNON_MOST then
 			local at = rexAt(run) or feet or vector.zero
 			AbilityService.CastFor(player, AbilitiesCore.UltimateSlot(AbilityService.GetClass(player)), toVector3(at))
 			-- Refused (no meter, no body): the scene plays all the same.
@@ -888,12 +962,11 @@ local function stepStory(run: TStory)
 	end
 end
 
--- The story is over: the first session's Gems, the tutorial marked done, and the run ended.
+-- The story is over: the tutorial marked done (its run paid nothing to keep: unsavedRun), and the run ended.
 local function finish(run: TStory)
 	story = nil
 	local player = run.Player
 	if player.Parent then
-		EconomyService.AddGameplayGems(player, Tune.PAYOUT, EEconomySources.Tutorial)
 		DatabaseService.Update(player, function(profile)
 			profile.Tutorial.Step = math.max(profile.Tutorial.Step, 1)
 			return true
@@ -901,6 +974,40 @@ local function finish(run: TStory)
 	end
 	TutorialService.SetOn(false)
 	TutorialService.OnFinished:Fire()
+end
+
+-- `tutorial scene <n>` past the intro: the landing taken as played (the run on, everybody stood out where its pod would
+-- be, hurtable), the story set up as it stands by that scene (the pistol and the Double Barrel bought, the minigun) and
+-- moved on to its step: the scan; the stand's end, so the T-Rex comes; or the one pod's door, so the escape plays.
+local function jumpStory(players: { Player }, scene: number)
+	RoundService.IsScripted = true
+	RoundService.Begin()
+	RoundService.HoldWaves(math.huge)
+	for _, player in players do
+		open(player)
+	end
+	local run = story
+	if not run then return end
+	local player = run.Player
+	run.JumpTo = scene
+	for _ = 1, 2 do
+		local price = WeaponService.NextPrice(player) or 0
+		if price > 0 then EconomyService.AddGold(player, price, EEconomySources.Tutorial) end
+		WeaponService.Upgrade(player)
+	end
+	if scene >= SCENES.ESCAPE then
+		run.PodFrame = podFrame(run)
+		board(run)
+		return
+	end
+	if scene >= SCENES.CHARGE then
+		WeaponService.GiveForRun(player, DataCore.Weapons.ById[EWeaponsIds.StarterSmg])
+		phaseTo(run, "Stand")
+		run.Since -= TutorialCore.STAND
+		return
+	end
+	phaseTo(run, "Stretch")
+	run.Since -= Tune.STRETCH
 end
 
 -- The intro starts for `players` in place of the arrival (MatchService): their bodies parked off the map in god mode,
@@ -914,6 +1021,9 @@ function TutorialService.Begin(players: { Player }): boolean
 	end
 	local frame = PodService.LandingFor(roots)
 	if not frame then return false end
+	-- `tutorial scene <n>`'s scene, once: 0 from the start.
+	local scene = jumpTo or 0
+	jumpTo = nil
 	-- A fresh story: nothing of the run before it left standing (the console's `tutorial on` mid-run).
 	EnemiesService.ClearAll()
 	freePods()
@@ -930,6 +1040,9 @@ function TutorialService.Begin(players: { Player }): boolean
 	else
 		warn("[TutorialService] no room for the crystal field on this map: the story after the landing will not play")
 	end
+	-- Past the intro the story starts at once (scenes 1 to 7 are the intro's, run on to on its client); with no field
+	-- there is no story to start in, and the intro plays.
+	local isPastIntro = scene >= SCENES.SCAN and field ~= nil
 	-- In Bravo's ring for the dig (the dead it raises close on them), off the map with no field to stand in.
 	local waitAt = if field then CFrame.new(toVector3(field.Bravo) + Vector3.yAxis * PodCore.ROOT_HEIGHT) else Tune.PARK
 	for _, player in players do
@@ -937,8 +1050,14 @@ function TutorialService.Begin(players: { Player }): boolean
 		CharacterService.SetGod(player, true)
 		hold(player, waitAt, true)
 		beats[player] = 0
-		ServerNetworkCutscenes.TutorialField.Fire(player, crystals :: any)
-		ServerNetworkCutscenes.TutorialIntro.Fire(player, { At = frame.Position, Yaw = PodCore.YawOf(frame) })
+		ServerNetworkCutscenes.TutorialField.Fire(player, crystals :: any, scene)
+		if not isPastIntro then
+			ServerNetworkCutscenes.TutorialIntro.Fire(player, { At = frame.Position, Yaw = PodCore.YawOf(frame) })
+		end
+	end
+	if isPastIntro then
+		jumpStory(players, scene)
+		return true
 	end
 	if endThread then task.cancel(endThread) end
 	endThread = task.delay(Tune.INTRO_SECONDS, function()
@@ -955,7 +1074,7 @@ end
 function TutorialService.Stop()
 	if endThread then task.cancel(endThread) end
 	endThread = nil
-	digFor = nil
+	digFor, digCrack = nil, nil
 	for player in beats do
 		local root = rootOf(player)
 		if root then root.Anchored = false end
@@ -988,14 +1107,18 @@ local function digBeat(player: Player, beat: number)
 	if beats[player] ~= 0 or not laid then return end
 	local bravo = laid.Bravo
 	if beat == EBeats.DigHand then
-		local hand = TutorialCore.DigHand(toVector3(bravo), toVector3(laid.Crystals[3].At))
-		raiseAt(EEnemiesIds.Basic, hand.X, hand.Z, bravo.y, true)
+		-- Out from its crystal toward them until the floor is open: the nav grid walls a crystal past its drawn foot.
+		local hand = TutorialCore.DigHand(toVector3(bravo), toVector3(laid.Crystals[3].At), laid.Crystals :: any)
+		local toward = Vector3.new(bravo.x - hand.X, 0, bravo.z - hand.Z)
+		toward = if toward.Magnitude > 1e-3 then toward.Unit else Vector3.zero
+		for _, step in Tune.DIG_HAND_STEPS do
+			local at = hand + toward * step
+			if raiseAt(EEnemiesIds.Basic, at.X, at.Z, bravo.y, true) then break end
+		end
 	elseif beat == EBeats.DigRise then
 		digFor, digKillAt, digKeepAt = player, TimeCore.GameClock + 1.4, TimeCore.GameClock + 2.5
 		for i = 1, Tune.DIG_RISE do
-			local angle = (i / Tune.DIG_RISE + random:NextNumber(-0.3, 0.3) / Tune.DIG_RISE) * math.pi * 2
-			local out = random:NextNumber(Tune.DIG_NEAR, Tune.DIG_FAR)
-			raiseAt(pickMix(i), bravo.x + math.cos(angle) * out, bravo.z + math.sin(angle) * out, bravo.y, true)
+			raiseDig(laid, pickMix(i), Tune.DIG_NEAR, Tune.DIG_FAR)
 		end
 	elseif beat == EBeats.DigRex then
 		local near = {}
@@ -1004,26 +1127,56 @@ local function digBeat(player: Player, beat: number)
 		end
 		if #near > 0 then EnemiesService.KillMultiple(nil, near, Tune.BLAST_DAMAGE) end
 	elseif beat == EBeats.DigCharge then
-		-- His run from the pit to them: every body in his way goes down under him.
-		local from = laid.Pit
-		local along = vector.create(bravo.x - from.x, 0, bravo.z - from.z)
-		local length = vector.magnitude(along)
-		if length < 1 then return end
-		along /= length
-		local trampled = {}
-		for entity, position in EnemyBodies do
-			local away = vector.create(position.x - from.x, 0, position.z - from.z)
-			local run = vector.dot(away, along)
-			if run < 0 or run > length - Tune.DIG_REX_NEAR then continue end
-			if vector.magnitude(away - along * run) <= Tune.DIG_REX_WIDE then table.insert(trampled, entity) end
+		-- His crack under the sand at them (TutorialCore.DigCrack and DIG_TUNNEL_SECONDS: the client draws it on the same
+		-- clock): every body over it goes down as it passes (stepDig).
+		local points = table.create(#laid.Crack)
+		local length = 0
+		for i, point in laid.Crack do
+			points[i] = toVector(point)
+			if i > 1 then
+				length += flat(points[i], points[i - 1])
+			end
 		end
-		if #trampled > 0 then EnemiesService.KillMultiple(nil, trampled, Tune.BLAST_DAMAGE) end
+		digCrack = { At = TimeCore.GameClock, Points = points, Length = length }
 	elseif beat == EBeats.DigOver then
-		digFor = nil
+		digFor, digCrack = nil, nil
 		EnemiesService.ClearAll()
 		Field.WallBravo(laid)
 		hold(player, Tune.PARK, true)
 	end
+end
+
+-- The T-Rex's crack at Bravo, a step: every body it has passed under goes down, and as it reaches its end (he bursts
+-- up there) every one near him.
+local function stepCrack(now: number)
+	local crack = digCrack
+	if not crack then return end
+	local points = crack.Points
+	local share = math.min((now - crack.At) / TutorialCore.DIG_TUNNEL_SECONDS, 1)
+	local passed = crack.Length * share
+	local last = points[#points]
+	local trampled = {}
+	for entity, position in EnemyBodies do
+		-- How far off the crack this body stands, and how far along it the point of it nearest the body is.
+		local along, nearest, nearestAt = 0, math.huge, 0
+		for i = 2, #points do
+			local a, b = points[i - 1], points[i]
+			local ab = vector.create(b.x - a.x, 0, b.z - a.z)
+			local length = vector.magnitude(ab)
+			if length < 1e-3 then continue end
+			local ap = vector.create(position.x - a.x, 0, position.z - a.z)
+			local run = math.clamp(vector.dot(ap, ab) / length, 0, length)
+			local off = vector.magnitude(ap - ab * (run / length))
+			if off < nearest then
+				nearest, nearestAt = off, along + run
+			end
+			along += length
+		end
+		local isOver = nearest <= Tune.DIG_REX_WIDE and nearestAt <= passed
+		if isOver or (share >= 1 and flat(position, last) <= Tune.DIG_REX_UP) then table.insert(trampled, entity) end
+	end
+	if #trampled > 0 then EnemiesService.KillMultiple(nil, trampled, Tune.BLAST_DAMAGE) end
+	if share >= 1 then digCrack = nil end
 end
 
 -- Bravo's guns on the dig: the nearest of the dead within reach of their middle drops, one at a time; and more climb
@@ -1032,6 +1185,7 @@ local function stepDig()
 	local laid = field
 	local now = TimeCore.GameClock
 	if not digFor or not laid then return end
+	stepCrack(now)
 	local bravo = laid.Bravo
 	if now >= digKeepAt then
 		digKeepAt = now + Tune.DIG_KEEP_EVERY
@@ -1040,9 +1194,7 @@ local function stepDig()
 			alive += 1
 		end
 		for i = 1, math.min(Tune.DIG_KEEP - alive, Tune.DIG_KEEP_BATCH) do
-			local angle = random:NextNumber(0, math.pi * 2)
-			local out = random:NextNumber(Tune.DIG_NEAR + 10, Tune.DIG_FAR + 8)
-			raiseAt(pickMix(alive + i), bravo.x + math.cos(angle) * out, bravo.z + math.sin(angle) * out, bravo.y, true)
+			raiseDig(laid, pickMix(alive + i), Tune.DIG_NEAR + 10, Tune.DIG_FAR + 8)
 		end
 	end
 	local isDue = now >= digKillAt

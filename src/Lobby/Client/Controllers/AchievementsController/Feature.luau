@@ -14,6 +14,7 @@ local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion
 local Stamp = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Stamp)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local TitleText = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TitleText)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local AchievementsCore = require(ReplicatedStorage.GlobalShared.Core.AchievementsCore)
 local TitlesCore = require(ReplicatedStorage.GlobalShared.Core.TitlesCore)
 local Card = require(script.Parent.Parent.OrdersController.Card)
@@ -51,6 +52,21 @@ local Look = table.freeze({
 	FILL = 0.4,
 })
 local SECRET_NOTE = "A secret one. Find out how."
+-- The months' short names, translated where the day is drawn (os.date's are English).
+local MONTHS = table.freeze({
+	Translate.Mark("JAN"),
+	Translate.Mark("FEB"),
+	Translate.Mark("MAR"),
+	Translate.Mark("APR"),
+	Translate.Mark("MAY"),
+	Translate.Mark("JUN"),
+	Translate.Mark("JUL"),
+	Translate.Mark("AUG"),
+	Translate.Mark("SEP"),
+	Translate.Mark("OCT"),
+	Translate.Mark("NOV"),
+	Translate.Mark("DEC"),
+})
 
 local Feature = {}
 
@@ -186,7 +202,11 @@ local function motionOf(state: Types.TAchievementsState): Card.TCardMotion
 		Caption = function(): string?
 			local at = state.DoneAt()[entry().Id]
 			if not at or at <= 0 or marked() <= 0 then return nil end
-			return string.upper(os.date("%b %d, %Y", at))
+			local day = os.date("*t", at)
+			return Translate.F(
+				"{month} {day}, {year}",
+				{ month = Translate.T(MONTHS[day.month]), day = string.format("%02d", day.day), year = day.year }
+			)
 		end,
 	}
 end
@@ -247,8 +267,10 @@ function Feature.Build(
 	local rarityTag = {
 		Accent = accent,
 		Text = function(): string
-			return Theme.Rarities[entry().Rarity].Text
+			return Translate.T(Theme.Rarities[entry().Rarity].Text)
 		end,
+		-- Its pair's half is a share alone (5%).
+		AutoLocalize = false,
 		IsInk = function(): boolean
 			return Theme.Rarities[entry().Rarity].IsInk
 		end,

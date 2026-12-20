@@ -14,6 +14,7 @@ local GraphicsQualityController = require(script.Parent.GraphicsQualityControlle
 local WeaponController = require(script.Parent.WeaponController)
 local targetHits = require(script.Parent.Parent.Utils.targetHits)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local UiFade = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiFade)
 local frameLabel = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.frameLabel)
 
@@ -259,6 +260,8 @@ screenGui.Name = "FloatingNumbers"
 -- WorldToViewportPoint counts from the top of the window, under the topbar too.
 screenGui.IgnoreGuiInset = true
 screenGui.ResetOnSpawn = false
+-- Digits rewritten every hit, never looked up (a word in a blow's place is translated before it is drawn).
+screenGui.AutoLocalize = false
 -- Under the HUD's three roots (HudController, -2 to 0): a number never covers a button.
 screenGui.DisplayOrder = -3
 screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
@@ -321,13 +324,13 @@ end
 local function setText(popup: TPopup)
 	local word = popup.Word
 	if word then
-		popup.Label.Text = word
+		popup.Label.Text = Translate.T(word)
 		return
 	end
 	local amount = formatAmount(popup.Amount)
 	popup.Label.Text = if popup.Style == Styles.Gold
 		then `+${amount}`
-		elseif popup.Style == Styles.Gems then `+{amount} GEMS`
+		elseif popup.Style == Styles.Gems then Translate.F("+{amount} GEMS", { amount = amount })
 		else amount
 end
 
@@ -471,7 +474,8 @@ function DamageNumbersController.ShowGems(position: Vector3, amount: number)
 end
 
 -- `word` over `position` in a blow's place (a mound hit from too far: EventsController.Hunt). Shown with the damage
--- numbers off too: it says why nothing was dealt.
+-- numbers off too: it says why nothing was dealt. `word` is the source words (written `Translate.Mark` where they are
+-- kept), translated here.
 function DamageNumbersController.ShowWord(position: Vector3, word: string)
 	local anchor = scattered(position + Tune.DAMAGE_LIFT, Tune.DEFAULT_HALF_WIDTH)
 	if ownSpawns >= maxOwnSpawns or not isWorthShowing(anchor, ownDistance) then return end

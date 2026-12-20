@@ -9,7 +9,9 @@ local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Co
 local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
+local TextFit = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TextFit)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local MapsCore = require(ReplicatedStorage.GlobalShared.Core.MapsCore)
 local MissionsCore = require(ReplicatedStorage.GlobalShared.Core.MissionsCore)
 local Parts = require(script.Parent.Parts)
@@ -44,6 +46,7 @@ local Layout = table.freeze({
 	PRIZE_STEP = 220,
 	PRIZE_PICTURE = 46,
 	PRIZE_TEXT = 36,
+	PRIZES_TEXT = 21,
 })
 local Timing = table.freeze({
 	-- The old page's words are gone before the new ones come: crossfaded, two names were read over each other.
@@ -219,7 +222,11 @@ local function pageOf(state: Types.TLobbyState, elapsed: () -> number, mission: 
 				Accent = Palette.Gold,
 				IsInk = true,
 				Icon = EIcons.Lock,
-				Text = MissionsCore.ClosedText(mission),
+				Text = function()
+					if not mission.Enabled then return Translate.T("COMING SOON") end
+					return Translate.F("LEVEL {level}", { level = mission.Level })
+				end,
+				AutoLocalize = false,
 				Height = Layout.TAG,
 				TextSize = Layout.TAG_TEXT,
 				Transparency = faded,
@@ -239,7 +246,7 @@ local function pageOf(state: Types.TLobbyState, elapsed: () -> number, mission: 
 			end,
 			Size = UDim2.fromOffset(560, Layout.GOAL_TEXT + 5),
 			FontFace = Font.DisplayBold,
-			TextSize = Layout.GOAL_TEXT,
+			TextSize = TextFit.Fit(mission.Goal, Layout.GOAL_TEXT, 560),
 			Text = mission.Goal,
 			TextColor3 = Color3.fromRGB(226, 216, 255),
 			TextTransparency = faded,
@@ -258,7 +265,6 @@ end
 
 -- What it pays: each number rolls from what it was to what it is, for another mission or a harder one.
 local function prizes(state: Types.TLobbyState, elapsed: () -> number): Frame
-	local colors = { Theme.Color.Gem, Palette.Gold }
 	local words = { "GEMS", "XP" }
 	local changedAt = derive(function(): number
 		return math.max(state.MissionAt(), state.DifficultyAt())
@@ -290,10 +296,13 @@ local function prizes(state: Types.TLobbyState, elapsed: () -> number): Frame
 			Size = UDim2.fromOffset(Layout.PRIZE_STEP - 10, Layout.PRIZES_HEIGHT),
 			BackgroundTransparency = 1,
 			ZIndex = 5,
-			Components.Picture(picture, {
+			Lettered.Picture({
+				Picture = picture,
+				Longest = Layout.PRIZE_PICTURE,
+				LetterSize = Layout.PRIZE_TEXT,
+				Color = Parts.PRIZE_COLORS[slot],
 				AnchorPoint = Vector2.new(0.5, 0.5),
 				Position = UDim2.new(0, 26, 0.5, 0),
-				Size = Components.PictureBox(Layout.PRIZE_PICTURE),
 				ZIndex = 5,
 				create("UIScale")({
 					Scale = function()
@@ -301,19 +310,22 @@ local function prizes(state: Types.TLobbyState, elapsed: () -> number): Frame
 					end,
 				}),
 			}),
-			Label({
+			-- Lettered in its prize's colour; a change slams it in, cooling from white.
+			Lettered.Words({
 				AnchorPoint = Vector2.new(0, 0.5),
 				Position = UDim2.new(0, 60, 0.5, 0),
-				Size = UDim2.fromOffset(150, Layout.PRIZE_TEXT),
-				TextYAlignment = Enum.TextYAlignment.Center,
-				TextSize = Layout.PRIZE_TEXT,
-				AutoLocalize = false,
-				TextColor3 = function()
-					return Palette.White:Lerp(colors[slot], math.clamp(lift(), 0, 1))
-				end,
 				Text = function()
-					return if slot == 1 then `+{Components.Commas(value())}` else `+{value()} XP`
+					if slot == 1 then return `+{Components.Commas(value())}` end
+					return Translate.F("+{xp} XP", { xp = value() })
 				end,
+				IsVerbatim = true,
+				Size = Layout.PRIZE_TEXT,
+				Color = Parts.PRIZE_COLORS[slot],
+				Clock = state.Now,
+				SlamAt = function(): number
+					return changedAt() + Timing.ROLL_DELAY + Timing.ROLL_STAGGER * slot
+				end,
+				TextXAlignment = Enum.TextXAlignment.Left,
 				ZIndex = 5,
 			}),
 		})
@@ -326,14 +338,13 @@ local function prizes(state: Types.TLobbyState, elapsed: () -> number): Frame
 		Size = UDim2.fromOffset(Layout.WIDTH - 2 * Layout.PAD, Layout.PRIZES_HEIGHT),
 		ZIndex = 4,
 		create("UIScale")({ Scale = Parts.Dealt(state, elapsed, ScreenMotion.Deal(0.05, Timing.PRIZES_ROW)) }),
-		Label({
+		Lettered.Words({
 			AnchorPoint = Vector2.new(0, 0.5),
 			Position = UDim2.new(0, 20, 0.5, 0),
-			Size = UDim2.fromOffset(120, 24),
-			TextYAlignment = Enum.TextYAlignment.Center,
-			TextSize = 21,
-			TextColor3 = Palette.Gold,
 			Text = "PRIZES",
+			Size = Layout.PRIZES_TEXT,
+			Color = Palette.Gold,
+			TextXAlignment = Enum.TextXAlignment.Left,
 			ZIndex = 5,
 		}),
 		band,

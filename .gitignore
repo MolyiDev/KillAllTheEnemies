@@ -21,3 +21,5 @@ wally.lock
 /lobby.rbxl
 /afk.rbxl
 /research/
+tools/localization/out/
+.sweep_*.project.json

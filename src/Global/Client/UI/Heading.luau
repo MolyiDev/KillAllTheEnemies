@@ -2,10 +2,12 @@
 -- Every screen's words that name things, one look each wherever they stand (the user, 2026-11-30: the same element was
 -- drawn several ways from screen to screen): his lavender rule, a window's title, a panel's title, a section's title
 -- inside a panel, and the gold words that say a count, a timer or a state. A screen places them and drives their
--- motion (ScreenMotion.Title / Shown / Rule); their sizes, colours and spacing live here and nowhere else.
+-- motion (ScreenMotion.Title / Shown / Rule); their sizes, colours and spacing live here and nowhere else. Titles and
+-- the gold words are lettered as the billboards' words are, their glyphs with them, standing level.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(script.Parent.Components)
+local Lettered = require(script.Parent.Lettered)
 local Motion = require(script.Parent.Motion)
 local PixelSnap = require(script.Parent.PixelSnap)
 local Theme = require(script.Parent.Theme)
@@ -46,6 +48,9 @@ local TITLE_SIZES = table.freeze({
 	Panel = { Look.PANEL_TITLE, Look.PANEL_GLYPH },
 	Section = { Look.SECTION_TITLE, Look.SECTION_GLYPH },
 })
+
+-- A title's lettered colour where it names none: the rule's lavender under its white face.
+local TITLE_COLOR = Palette.Lavender
 
 -- His rule's lavender, sampled off the art, and how far it lets the panel through.
 Heading.RULE = Color3.fromRGB(140, 111, 210)
@@ -133,7 +138,7 @@ function Heading.Rule(
 end
 
 -- A title's row: its glyph (nil for none) and words, laid left to right from the frame's left, on its middle line.
--- `kind` is "Window", "Panel" or "Section". `spec.Color` tints the words (white by default); `spec.Slide` (px added to
+-- `kind` is "Window", "Panel" or "Section". `spec.Color` is the words' lettered colour (the rule's lavender by default); `spec.Slide` (px added to
 -- X, ScreenMotion.Title) and `spec.Shown` (0 to 1, ScreenMotion.Shown) are its motion, nil for still. Returns the row,
 -- placed by `props` (its AnchorPoint is (0, 0.5): Position is the row's left and middle; with `spec.Align` "Right" it
 -- is the row's right end, for a title that mirrors one across the screen).
@@ -150,6 +155,7 @@ function Heading.Title(
 	props: { [any]: any }
 ): Frame
 	local size, glyphSize = table.unpack(TITLE_SIZES[kind])
+	local color = spec.Color or TITLE_COLOR
 	local isRight = spec.Align == "Right"
 	local faded = function(): number
 		return if spec.Shown then 1 - spec.Shown() else 0
@@ -185,24 +191,24 @@ function Heading.Title(
 				SortOrder = Enum.SortOrder.LayoutOrder,
 			}),
 			if spec.Glyph
-				then Components.Picture(spec.Glyph, {
+				then Lettered.Picture({
+					Picture = spec.Glyph,
+					Longest = glyphSize,
+					LetterSize = size,
+					Weight = Lettered.GLYPH_WEIGHT,
+					Color = color,
 					LayoutOrder = 1,
-					Size = Components.PictureBox(glyphSize),
 					ImageTransparency = faded,
 					ZIndex = 4,
 				})
 				else nil,
-			create("TextLabel")({
+			Lettered.Words({
 				LayoutOrder = 2,
-				AutomaticSize = Enum.AutomaticSize.X,
-				Size = UDim2.fromOffset(0, size),
-				BackgroundTransparency = 1,
-				FontFace = Font.Display,
-				TextSize = size,
-				TextColor3 = spec.Color or Palette.White,
+				Text = spec.Text,
+				Size = size,
+				Color = color,
 				TextTransparency = faded,
 				TextXAlignment = Enum.TextXAlignment.Left,
-				Text = spec.Text,
 				ZIndex = 4,
 			}),
 		}),
@@ -211,7 +217,8 @@ end
 
 -- His gold words for a count, a timer or a state (2 BREWS LEFT, RESETS IN 6D 2H, DISCOVERED 3 / 8), right-aligned on
 -- the frame's right and middle, with their glyph (nil for none) before them. `spec.Slide` and `spec.Shown` as a title's;
--- `spec.RichText` for words with a part in another colour (the level an upgrade reaches, in green).
+-- `spec.RichText` for words with a part in another colour (the level an upgrade reaches, in green), which stay plain:
+-- lettered words take one colour.
 function Heading.Info(
 	spec: {
 		Text: any,
@@ -226,6 +233,9 @@ function Heading.Info(
 	local faded = function(): number
 		return if spec.Shown then 1 - spec.Shown() else 0
 	end
+
+	local color = spec.Color or Palette.Gold
+	local isLettered = spec.RichText ~= true
 
 	local height = math.max(Look.INFO, Look.INFO_GLYPH)
 
@@ -256,28 +266,47 @@ function Heading.Info(
 				Padding = UDim.new(0, Look.INFO_GAP),
 				SortOrder = Enum.SortOrder.LayoutOrder,
 			}),
-			if spec.Glyph
-				then Components.Picture(spec.Glyph, {
+			if spec.Glyph and isLettered
+				then Lettered.Picture({
+					Picture = spec.Glyph,
+					Longest = Look.INFO_GLYPH,
+					LetterSize = Look.INFO,
+					Color = color,
+					LayoutOrder = 1,
+					ImageTransparency = faded,
+					ZIndex = 4,
+				})
+				elseif spec.Glyph then Components.Picture(spec.Glyph, {
 					LayoutOrder = 1,
 					Size = Components.PictureBox(Look.INFO_GLYPH),
 					ImageTransparency = faded,
 					ZIndex = 4,
 				})
 				else nil,
-			create("TextLabel")({
-				LayoutOrder = 2,
-				AutomaticSize = Enum.AutomaticSize.X,
-				Size = UDim2.fromOffset(0, Look.INFO),
-				BackgroundTransparency = 1,
-				FontFace = Font.DisplayBold,
-				TextSize = Look.INFO,
-				TextColor3 = spec.Color or Palette.Gold,
-				TextTransparency = faded,
-				TextXAlignment = Enum.TextXAlignment.Right,
-				RichText = spec.RichText == true,
-				Text = spec.Text,
-				ZIndex = 4,
-			}),
+			if isLettered
+				then Lettered.Words({
+					LayoutOrder = 2,
+					Text = spec.Text,
+					Size = Look.INFO,
+					Color = color,
+					TextTransparency = faded,
+					TextXAlignment = Enum.TextXAlignment.Right,
+					ZIndex = 4,
+				})
+				else create("TextLabel")({
+					LayoutOrder = 2,
+					AutomaticSize = Enum.AutomaticSize.X,
+					Size = UDim2.fromOffset(0, Look.INFO),
+					BackgroundTransparency = 1,
+					FontFace = Font.DisplayBold,
+					TextSize = Look.INFO,
+					TextColor3 = color,
+					TextTransparency = faded,
+					TextXAlignment = Enum.TextXAlignment.Right,
+					RichText = true,
+					Text = spec.Text,
+					ZIndex = 4,
+				}),
 		}),
 	})
 end

@@ -63,7 +63,7 @@ local squad = {
 local vitals = Screens.Vitals(copy.Screen.Face, squad)
 Screens.StepVitals(vitals, 1, 1 / 60, function() end)
 Screens.Squads(copy.Sides.SquadsFace)
-Screens.StepDig(Screens.Dig(copy.Sides.DigFace), 1, Screens.Colors.Green)
+Screens.StepDig(Screens.Dig(copy.Sides.DigFace, squad), 1, 1 / 60)
 for _, who in squad do
 	Screens.Sign(copy.Racks["Rack" .. who.Rack].Sign, who)
 end

@@ -13,6 +13,7 @@ local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Co
 local ExitButton = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ExitButton)
 local GunPicture = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.GunPicture)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
+local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local OddsPanel = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.OddsPanel)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
@@ -37,7 +38,6 @@ local Types = require(script.Parent.Types)
 local create = vide.create
 local derive = vide.derive
 local Palette = Theme.Palette
-local Font = Theme.Font
 local Progress = Motion.Progress
 local Timing = ScreenMotion.Timing
 
@@ -116,18 +116,6 @@ function Screen.IsHushed(state: Types.TState, now: number): boolean
 	return since >= 0 and since <= HUSH_SECONDS
 end
 
-local function Label(props: { [any]: any }): TextLabel
-	return create("TextLabel")({
-		BackgroundTransparency = 1,
-		FontFace = Font.Display,
-		TextColor3 = Palette.White,
-		TextXAlignment = Enum.TextXAlignment.Left,
-		TextYAlignment = Enum.TextYAlignment.Center,
-		ZIndex = 4,
-		props,
-	})
-end
-
 -- 0 to 1: how far a sale's show has the cards stood aside (in over 0.25 s, back once the weapon has been held up).
 local function hushOf(state: Types.TState): () -> number
 	return derive(function(): number
@@ -153,6 +141,9 @@ local function costRow(
 	local isEnough = function(): boolean
 		return held() >= cost.Amount
 	end
+	local faded = function(): number
+		return OWNED_FADE * dim()
+	end
 
 	return create("Frame")({
 		Name = `Cost{cost.Shard.Id}`,
@@ -160,47 +151,66 @@ local function costRow(
 		Size = UDim2.fromOffset(Layout.CARD.X - 2 * Layout.COST_INSET, Layout.COST_ROW),
 		BackgroundTransparency = 1,
 		ZIndex = 4,
-		Components.Picture(cost.Shard.Icon, {
+		Lettered.Picture({
 			Name = "Shard",
+			Picture = cost.Shard.Icon,
+			Longest = Layout.SHARD,
+			LetterSize = Layout.COST_TEXT,
+			Color = cost.Shard.Color,
 			AnchorPoint = Vector2.new(0, 0.5),
 			Position = UDim2.fromScale(0, 0.5),
-			Size = Components.PictureBox(Layout.SHARD),
-			ImageTransparency = function()
-				return OWNED_FADE * dim()
-			end,
+			ImageTransparency = faded,
 			ZIndex = 4,
 		}),
-		Label({
+		Lettered.Words({
 			Name = "Kind",
-			Position = UDim2.fromOffset(Layout.SHARD + 6, 0),
-			Size = UDim2.new(1, -(Layout.SHARD + 6 + Layout.COUNT_WIDTH), 1, 0),
-			TextSize = Layout.KIND_TEXT,
-			TextColor3 = Palette.Lavender,
-			TextTransparency = function()
-				return OWNED_FADE * dim()
-			end,
+			AnchorPoint = Vector2.new(0, 0.5),
+			Position = UDim2.new(0, Layout.SHARD + 6, 0.5, 0),
+			Size = Layout.KIND_TEXT,
+			MaxWidth = Layout.CARD.X - 2 * Layout.COST_INSET - Layout.SHARD - 6 - Layout.COUNT_WIDTH,
+			Color = cost.Shard.Color,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			TextTransparency = faded,
 			Text = PotionsCore.ShardWord(cost.Shard),
+			ZIndex = 4,
 		}),
-		Label({
+		-- Held, then what is asked in lavender.
+		create("Frame")({
 			Name = "Count",
 			AnchorPoint = Vector2.new(1, 0),
 			Position = UDim2.fromScale(1, 0),
 			Size = UDim2.new(0, Layout.COUNT_WIDTH, 1, 0),
-			TextSize = Layout.COST_TEXT,
-			TextXAlignment = Enum.TextXAlignment.Right,
-			AutoLocalize = false,
-			RichText = true,
-			TextColor3 = function()
-				if isOwned() then return Palette.Lavender end
-				return if isEnough() then Palette.Green else Palette.White
-			end,
-			TextTransparency = function()
-				return OWNED_FADE * dim()
-			end,
-			Text = function()
-				local now, asked = ShardParts.Count(math.round(count())), ShardParts.Count(cost.Amount)
-				return `{now}<font transparency="0.45">/{asked}</font>`
-			end,
+			BackgroundTransparency = 1,
+			ZIndex = 4,
+			create("UIListLayout")({
+				FillDirection = Enum.FillDirection.Horizontal,
+				HorizontalAlignment = Enum.HorizontalAlignment.Right,
+				VerticalAlignment = Enum.VerticalAlignment.Center,
+				SortOrder = Enum.SortOrder.LayoutOrder,
+			}),
+			Lettered.Words({
+				LayoutOrder = 1,
+				Size = Layout.COST_TEXT,
+				Color = function(): Color3
+					if isOwned() then return Palette.Lavender end
+					return if isEnough() then Palette.Green else Palette.Gold
+				end,
+				TextTransparency = faded,
+				IsVerbatim = true,
+				Text = function()
+					return ShardParts.Count(math.round(count()))
+				end,
+				ZIndex = 4,
+			}),
+			Lettered.Words({
+				LayoutOrder = 2,
+				Size = Layout.COST_TEXT,
+				Color = Palette.Lavender,
+				TextTransparency = faded,
+				IsVerbatim = true,
+				Text = `/{ShardParts.Count(cost.Amount)}`,
+				ZIndex = 4,
+			}),
 		}),
 	})
 end
@@ -275,6 +285,10 @@ local function card(
 		local leftAt = state.LeftAt()
 		if leftAt <= state.DealtAt() then return 0 end
 		return Motion.Accelerate(Progress(state.Now() - leftAt, (index - 1) * ShowTiming.REEL_GAP, Layout.LEAVE))
+	end)
+	-- The BUY slab's look, which its word takes its colour from.
+	local buyKind = derive(function(): string
+		return if not isOwned() and canPay() then "Go" else "Off"
 	end)
 	local isLive = function(): boolean
 		return not isOwned() and canPay() and state.Pending() == 0 and hush() == 0 and leaving() == 0
@@ -397,18 +411,17 @@ local function card(
 					ZIndex = 3,
 					Hand.WashLayer(hand, 6, 2),
 					cardTop(rarity, gun, dim, hand.Wash),
-					Label({
+					Lettered.Words({
 						Name = "Name",
-						AnchorPoint = Vector2.new(0.5, 0),
-						Position = UDim2.fromOffset(Layout.CARD.X / 2, Layout.NAME_Y),
-						Size = UDim2.fromOffset(Layout.CARD.X - 24, Layout.NAME_TEXT + 6),
-						TextSize = Layout.NAME_TEXT,
-						TextXAlignment = Enum.TextXAlignment.Center,
-						TextScaled = #gun.Name > 14,
-						TextColor3 = function()
-							return Palette.White:Lerp(Palette.Lavender, dim())
+						AnchorPoint = Vector2.new(0.5, 0.5),
+						Position = UDim2.fromOffset(Layout.CARD.X / 2, Layout.NAME_Y + (Layout.NAME_TEXT + 6) / 2),
+						Size = Layout.NAME_TEXT,
+						MaxWidth = Layout.CARD.X - 24,
+						Color = function(): Color3
+							return rarity.Accent:Lerp(Palette.Lavender, dim())
 						end,
 						Text = string.upper(gun.Name),
+						ZIndex = 4,
 					}),
 					rows,
 					Components.Button({
@@ -428,9 +441,7 @@ local function card(
 						buyHand.Events,
 						create("UIScale")({ Scale = buyHand.Scale }),
 						Components.Slab({
-							Kind = function()
-								return if not isOwned() and canPay() then "Go" else "Off"
-							end,
+							Kind = buyKind,
 							Brackets = buyHand.Rise,
 							GlowTransparency = function()
 								return if isLive() then 0.6 - 0.3 * buyHand.Light() else 0.85
@@ -439,18 +450,20 @@ local function card(
 							Name = "Slab",
 							Size = UDim2.fromScale(1, 1),
 							Hand.WashLayer(buyHand, 3, 3),
-							Label({
+							Lettered.Words({
 								Name = "Word",
-								Size = UDim2.fromScale(1, 1),
-								TextSize = Layout.SLAB_TEXT,
-								TextXAlignment = Enum.TextXAlignment.Center,
-								TextColor3 = function()
-									return if not isOwned() and canPay() then Palette.White else Palette.Lavender
+								AnchorPoint = Vector2.new(0.5, 0.5),
+								Position = UDim2.fromScale(0.5, 0.5),
+								Size = Layout.SLAB_TEXT,
+								MaxWidth = Layout.SLAB.X - 16,
+								Color = function(): Color3
+									return Components.SlabColor(buyKind())
 								end,
 								Text = function()
 									if state.Pending() == gun.Id or isSelling() then return "SOLD" end
 									return if canPay() then "BUY" else "NOT ENOUGH"
 								end,
+								ZIndex = 4,
 							}),
 						}),
 					}),
@@ -470,6 +483,8 @@ local function restock(state: Types.TState, actions: Types.TActions, shown: () -
 	local hand = Hand.React("Operate", function(): boolean
 		return state.CanRestock()
 	end)
+	local restockKind = "Violet"
+	local restockColor = Components.SlabColor(restockKind)
 	-- The owned weapons by Name, as the Core's odds want them.
 	local each = derive(function(): { [number]: number }
 		local owned = {}
@@ -524,7 +539,7 @@ local function restock(state: Types.TState, actions: Types.TActions, shown: () -
 				end,
 			}),
 			Components.Slab({
-				Kind = "Violet",
+				Kind = restockKind,
 				Brackets = hand.Rise,
 				GlowTransparency = function()
 					return 0.6 - 0.3 * hand.Light()
@@ -545,28 +560,31 @@ local function restock(state: Types.TState, actions: Types.TActions, shown: () -
 						Padding = UDim.new(0, 12),
 						SortOrder = Enum.SortOrder.LayoutOrder,
 					}),
-					Label({
+					Lettered.Words({
 						Name = "Word",
 						LayoutOrder = 1,
-						AutomaticSize = Enum.AutomaticSize.X,
-						Size = UDim2.fromOffset(0, Layout.RESTOCK_TEXT + 4),
-						TextSize = Layout.RESTOCK_TEXT,
+						Size = Layout.RESTOCK_TEXT,
+						Color = restockColor,
 						Text = "RESTOCK",
+						ZIndex = 4,
 					}),
-					Components.Icon("Robux", {
+					Lettered.Picture({
 						Name = "Robux",
+						Picture = "Robux",
+						Longest = Layout.ROBUX,
+						LetterSize = Layout.RESTOCK_TEXT,
+						Color = restockColor,
 						LayoutOrder = 2,
-						Size = Components.GlyphBox(Layout.ROBUX),
-						ImageColor3 = Palette.White,
+						ZIndex = 4,
 					}),
-					Label({
+					Lettered.Words({
 						Name = "Price",
 						LayoutOrder = 3,
-						AutomaticSize = Enum.AutomaticSize.X,
-						Size = UDim2.fromOffset(0, Layout.RESTOCK_TEXT + 4),
-						TextSize = Layout.RESTOCK_TEXT,
-						AutoLocalize = false,
+						Size = Layout.RESTOCK_TEXT,
+						Color = restockColor,
+						IsVerbatim = true,
 						Text = tostring(BlackMarketCore.RESTOCK_PRICE),
+						ZIndex = 4,
 					}),
 				}),
 			}),

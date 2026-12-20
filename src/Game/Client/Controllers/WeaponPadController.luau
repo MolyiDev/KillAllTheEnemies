@@ -14,6 +14,7 @@ local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local NetworkMeta = require(StarterPlayer.StarterPlayerScripts.GlobalClient.NetworkMeta)
 local PromptController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.PromptController)
 local WeaponController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.WeaponController)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local glowView = require(script.Parent.Parent.Utils.glowView)
 local padPrompt = require(script.Parent.Parent.Utils.padPrompt)
 local weaponPadShow = require(script.Parent.Parent.Utils.weaponPadShow)
@@ -131,7 +132,7 @@ local function newShown(spot: Vector3, gun: TData.TGun): TShown
 	local prompt = Instance.new("ProximityPrompt")
 	prompt.Name = WeaponPadCore.PROMPT
 	prompt.Style = Enum.ProximityPromptStyle.Custom
-	prompt.ActionText = "BUY"
+	prompt.ActionText = Translate.Mark("BUY")
 	prompt.ObjectText = ""
 	prompt.KeyboardKeyCode = Enum.KeyCode.F
 	-- X and the face buttons are abilities and the jump; the stick's press is free (the pod's).

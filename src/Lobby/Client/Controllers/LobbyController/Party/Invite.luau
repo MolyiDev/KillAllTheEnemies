@@ -13,6 +13,7 @@ local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Heading = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Heading)
+local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local Scrollbar = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Scrollbar)
@@ -327,6 +328,9 @@ local function slabWord(state: Types.TLobbyState, look: () -> TLook, changedAt: 
 	local glyph = derive(function(): string?
 		return look().Glyph
 	end)
+	local color = derive(function(): Color3
+		return Components.SlabColor(look().Kind)
+	end)
 
 	return create("Frame")({
 		Name = "Word",
@@ -347,25 +351,26 @@ local function slabWord(state: Types.TLobbyState, look: () -> TLook, changedAt: 
 			SortOrder = Enum.SortOrder.LayoutOrder,
 			Padding = UDim.new(0, 8),
 		}),
-		Components.Picture(function()
-			return glyph() or EIcons.Check
-		end, {
+		-- Lettered in the slab's colour; the white tick as a letter is.
+		Lettered.Picture({
+			Picture = function()
+				return glyph() or EIcons.Check
+			end,
+			Longest = Layout.SLAB_GLYPH,
+			LetterSize = Layout.SLAB_TEXT,
+			Color = color,
+			IsLetter = true,
 			LayoutOrder = 1,
-			Size = Components.PictureBox(Layout.SLAB_GLYPH),
 			Visible = function()
 				return glyph() ~= nil
 			end,
 			ZIndex = 6,
 		}),
-		Label({
+		Lettered.Words({
 			LayoutOrder = 2,
-			AutomaticSize = Enum.AutomaticSize.X,
-			Size = UDim2.fromOffset(0, Layout.SLAB_TEXT),
-			TextSize = Layout.SLAB_TEXT,
-			TextYAlignment = Enum.TextYAlignment.Center,
-			TextColor3 = function()
-				return if look().Kind == "Off" then Palette.Lavender else Palette.White
-			end,
+			Size = Layout.SLAB_TEXT,
+			MaxWidth = Layout.SLAB.X - Layout.SLAB_GLYPH - 20,
+			Color = color,
 			ZIndex = 6,
 			Text = function()
 				return look().Word
@@ -591,15 +596,16 @@ local function card(state: Types.TLobbyState, actions: Types.TLobbyActions, spec
 			ZIndex = 3,
 			Hand.WashLayer(hand, 4, 3),
 			headOf(spec, accent, headOffset, hand.Rise),
-			Label({
+			Lettered.Words({
 				Name = "Title",
-				AnchorPoint = Vector2.new(0.5, 0),
-				Position = UDim2.fromOffset(size.X / 2, Layout.NAME_Y),
-				Size = UDim2.fromOffset(size.X - 24, Layout.NAME_TEXT),
-				TextSize = Layout.NAME_TEXT,
-				TextXAlignment = Enum.TextXAlignment.Center,
-				TextTruncate = Enum.TextTruncate.AtEnd,
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = UDim2.fromOffset(size.X / 2, Layout.NAME_Y + Layout.NAME_TEXT / 2),
+				Size = Layout.NAME_TEXT,
+				MaxWidth = size.X - 24,
+				Color = accent,
 				ZIndex = 6,
+				-- A player's card is titled with their display name, never translated; ALL FRIENDS (a picture's) is.
+				IsVerbatim = spec.Picture == nil,
 				Text = spec.Title,
 			}),
 			Label({

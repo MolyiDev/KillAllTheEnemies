@@ -50,6 +50,7 @@ local fxLater = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.fxL
 local warmAssets = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.warmAssets)
 local EchoFace = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.EchoFace)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local UiComponents = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local WorldPrompt = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.WorldPrompt)
 local WorldWords = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.WorldWords)
@@ -369,9 +370,10 @@ end
 
 -- What a good's tip says (over it while its prompt is up, as Survive a Million Monkeys' shop; its price is on the
 -- BUY plate): its name, its rarity (an ability: ONE USE in its class's colour; the dice: REROLL), what it does with
--- the copy bought counted, its stock `left` and the copies `owned` this player has.
+-- the copy bought counted, its stock `left` and the copies `owned` this player has. The title as source words, the
+-- line and the foot in the player's language (the tip draws them as they are).
 local function tipOf(good: Goods.TGood, left: number, owned: number): nearTip.TInfo?
-	local stock = `{left} IN STOCK`
+	local stock = Translate.F("{left} IN STOCK", { left = left })
 	if good.Kind == "Relic" then
 		local relic = DataCore.Relics.ById[good.Id] :: TData.TRelic?
 		if not relic then return nil end
@@ -381,8 +383,10 @@ local function tipOf(good: Goods.TGood, left: number, owned: number): nearTip.TI
 			Tag = look.Text,
 			Accent = look.Accent,
 			IsInk = look.IsInk,
-			Line = RelicsCore.Describe(relic, owned + 1),
-			Foot = if owned > 0 then `{stock}, YOU HAVE {owned}` else stock,
+			Line = RelicsCore.Describe(relic, owned + 1, Translate.T),
+			Foot = if owned > 0
+				then Translate.F("{left} IN STOCK, YOU HAVE {owned}", { left = left, owned = owned })
+				else stock,
 		}
 	elseif good.Kind == "Card" then
 		local upgrade = DataCore.Upgrades.ById[good.Id] :: TData.TUpgrade?
@@ -393,7 +397,7 @@ local function tipOf(good: Goods.TGood, left: number, owned: number): nearTip.TI
 			Tag = look.Text,
 			Accent = look.Accent,
 			IsInk = look.IsInk,
-			Line = UpgradesCore.Describe(upgrade, good.Rarity),
+			Line = UpgradesCore.Describe(upgrade, good.Rarity, Translate.T),
 			Foot = stock,
 		}
 	elseif good.Kind == "Ability" then
@@ -407,19 +411,23 @@ local function tipOf(good: Goods.TGood, left: number, owned: number): nearTip.TI
 			Tag = "ONE USE",
 			Accent = accent,
 			IsInk = if look then look.IsInk else false,
-			Line = ability.Description or "Cast it once from the slot beside your gun.",
+			Line = if ability.Description
+				then Translate.T(ability.Description)
+				else Translate.T("Cast it once from the slot beside your gun."),
 			Foot = stock,
 		}
 	end
 	local epic = Theme.RaritiesByNumber[ERarities.Epic]
 	local rollsLeft = math.max(StallTune.DICE_ROLLS - rolls, 0)
 	return {
-		Title = "DICE",
+		Title = Translate.Mark("DICE"),
 		Tag = "REROLL",
 		Accent = epic.Accent,
 		IsInk = epic.IsInk,
-		Line = "Deals you a new counter of relics, yours alone to buy from.",
-		Foot = `{rollsLeft} {if rollsLeft == 1 then "ROLL" else "ROLLS"} LEFT`,
+		Line = Translate.T("Deals you a new counter of relics, yours alone to buy from."),
+		Foot = if rollsLeft == 1
+			then Translate.T("1 ROLL LEFT")
+			else Translate.F("{rolls} ROLLS LEFT", { rolls = rollsLeft }),
 	}
 end
 
@@ -427,18 +435,18 @@ end
 local function chestTip(): nearTip.TInfo
 	local odds = {}
 	for _, entry in StallCore.ChestOdds() do
-		table.insert(odds, `{entry.Name} {entry.Percent}%`)
+		table.insert(odds, `{Translate.T(entry.Name)} {entry.Percent}%`)
 	end
 	local mythic = Theme.Rarities.Mythic
 	return {
-		Title = "MYTHIC CHEST",
+		Title = Translate.Mark("MYTHIC CHEST"),
 		Tag = mythic.Text,
 		Accent = mythic.Accent,
 		IsInk = mythic.IsInk,
-		Line = `3 items, one Epic or better, and Gold and {StallCore.Chest.GEMS} Gems. Each item: {table.concat(
-			odds,
-			", "
-		)}.`,
+		Line = Translate.F(
+			"3 items, one Epic or better, and Gold and {gems} Gems. Each item: {odds}.",
+			{ gems = StallCore.Chest.GEMS, odds = table.concat(odds, ", ") }
+		),
 		Foot = "",
 	}
 end
@@ -562,14 +570,14 @@ local function onPress(good: Goods.TGood)
 	local price = priceOf(good)
 	if not price then return end
 	if MatchController.Gold < price then
-		refuse(good, "NOT ENOUGH GOLD")
+		refuse(good, Translate.Mark("NOT ENOUGH GOLD"))
 		cannotAfford(if good.Kind == "Dice" then "StallDice" else "Stall")
 		HudController.DenyGold()
 		return
 	end
 	local charges = AbilityController.Charges
 	if good.Kind == "Ability" and not AbilitiesCore.HasRoomFor(charges.Abilities, charges.Counts, good.Id) then
-		refuse(good, "HOTBAR FULL")
+		refuse(good, Translate.Mark("HOTBAR FULL"))
 		return
 	end
 	setMood("Thinking")
@@ -808,7 +816,7 @@ local function newBuyPrompt(placed: Pieces.TPieces)
 	local prompt = Instance.new("ProximityPrompt")
 	prompt.Name = StallCore.PROMPT
 	prompt.Style = Enum.ProximityPromptStyle.Custom
-	prompt.ActionText = "BUY"
+	prompt.ActionText = Translate.Mark("BUY")
 	prompt.ObjectText = ""
 	prompt.KeyboardKeyCode = Enum.KeyCode.F
 	-- X and the face buttons are abilities and the jump; the stick's press is free (the pod's, the pad's).
@@ -911,7 +919,7 @@ local function stepBuy(root: BasePart?, dt: number)
 
 	local target = Goods.PromptAt(best)
 	if best ~= current then
-		prompt.ActionText = if best.Kind == "Dice" then "ROLL" else "BUY"
+		prompt.ActionText = if best.Kind == "Dice" then Translate.Mark("ROLL") else Translate.Mark("BUY")
 		prompt.ObjectText = best.Name
 		buyGood = best
 		-- From nothing it stands there at once; from another good it glides across.
@@ -991,8 +999,8 @@ local function newChestPrompt(placed: Pieces.TPieces, chest: Pieces.TChest)
 	local prompt = Instance.new("ProximityPrompt")
 	prompt.Name = StallCore.CHEST_PROMPT
 	prompt.Style = Enum.ProximityPromptStyle.Custom
-	prompt.ActionText = "OPEN"
-	prompt.ObjectText = "MYTHIC CHEST"
+	prompt.ActionText = Translate.Mark("OPEN")
+	prompt.ObjectText = Translate.Mark("MYTHIC CHEST")
 	prompt.KeyboardKeyCode = Enum.KeyCode.F
 	prompt.GamepadKeyCode = Enum.KeyCode.ButtonL3
 	prompt.HoldDuration = StallTune.CHEST_HOLD
@@ -1221,7 +1229,11 @@ local function stepGoods(placed: Pieces.TPieces, camera: Vector3)
 		local price = priceOf(good)
 		local isOut = isSoldOut(good)
 		if isOut then
-			Goods.SetTag(good, if good.Kind == "Dice" then "NO ROLLS" else "SOLD OUT", Tune.SHORT)
+			Goods.SetTag(
+				good,
+				if good.Kind == "Dice" then Translate.Mark("NO ROLLS") else Translate.Mark("SOLD OUT"),
+				Tune.SHORT
+			)
 		elseif price then
 			Goods.SetTag(good, UiComponents.Commas(price), if gold >= price then Palette.Gold else Tune.SHORT)
 		end

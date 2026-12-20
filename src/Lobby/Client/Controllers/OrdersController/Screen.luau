@@ -13,6 +13,7 @@ local ExitButton = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Ex
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local TabBar = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TabBar)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local AchievementsCore = require(ReplicatedStorage.GlobalShared.Core.AchievementsCore)
 local OrdersCore = require(ReplicatedStorage.GlobalShared.Core.OrdersCore)
@@ -208,9 +209,12 @@ function Screen.Build(
 				-- Each board's own clock, so the words going out keep their board's time.
 				Info = function(index: number): string
 					if index == Parts.ACHIEVEMENTS then
-						return `{achievements.DoneCount()} / {AchievementsCore.COUNT} DONE`
+						return Translate.F(
+							"{done} / {total} DONE",
+							{ done = achievements.DoneCount(), total = AchievementsCore.COUNT }
+						)
 					end
-					return `NEW ORDERS IN {formatCountdown(secondsLeftOf(state, index))}`
+					return Translate.F("NEW ORDERS IN {time}", { time = formatCountdown(secondsLeftOf(state, index)) })
 				end,
 				HasRule = true,
 				-- What another tab has finished that the player has not seen yet.

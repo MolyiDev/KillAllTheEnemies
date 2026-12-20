@@ -12,6 +12,7 @@ local UserInputService = game:GetService("UserInputService")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local frameLabel = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.frameLabel)
 local Backdrop = require(script.Backdrop)
 local Bar = require(script.Bar)
@@ -178,7 +179,7 @@ function LoadingScreen.new(parent: Instance, options: TOptions?): TLoadingScreen
 		CoveredAt = if mode == "Cover" then shownAt + Backdrop.COVER_SECONDS else shownAt,
 		BeganAt = source(NEVER),
 		Metrics = source(nil),
-		Phase = source(settings.Text or "LOADING"),
+		Phase = source(settings.Text or Translate.Mark("LOADING")),
 		Reading = source(0),
 		PaidAt = source(NEVER),
 		SkipAt = source(NEVER),

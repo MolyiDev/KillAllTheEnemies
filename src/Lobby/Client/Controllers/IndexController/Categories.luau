@@ -8,9 +8,11 @@ local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Heading = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Heading)
+local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local Ribbon = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Ribbon)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local Parts = require(script.Parent.Parts)
 local panelTop = require(script.Parent.Parent.Parent.Utils.panelTop)
 local Types = require(script.Parent.Types)
@@ -20,7 +22,6 @@ local create = vide.create
 local derive = vide.derive
 local Palette = Theme.Palette
 local Font = Theme.Font
-local Label = Parts.Label
 
 -- His drawn rects in px at 1080, from the panel's top left.
 local Layout = table.freeze({
@@ -170,11 +171,15 @@ local function pageCard(
 					BorderSizePixel = 0,
 					ClipsDescendants = true,
 					create("UICorner")({ CornerRadius = UDim.new(0, 1) }),
-					Components.Picture(category.Picture, {
+					Lettered.Picture({
 						Name = "Glyph",
+						Picture = category.Picture,
+						Longest = Layout.TILE_PICTURE,
+						LetterSize = Layout.NAME_TEXT,
+						Weight = Lettered.GLYPH_WEIGHT,
+						Color = accent,
 						AnchorPoint = Vector2.new(0.5, 0.5),
 						Position = UDim2.fromScale(0.5, 0.5),
-						Size = Components.PictureBox(Layout.TILE_PICTURE),
 						create("UIScale")({
 							Scale = function()
 								return 1 + Timing.GLYPH_GROW * hand.Rise()
@@ -183,24 +188,26 @@ local function pageCard(
 					}),
 				}),
 			}),
-			Label({
+			Lettered.Words({
 				Name = "Word",
 				Position = UDim2.fromOffset(Layout.NAME.X, Layout.NAME.Y),
-				Size = UDim2.fromOffset(260, Layout.NAME_TEXT),
-				TextSize = Layout.NAME_TEXT,
 				Text = category.Word,
+				Size = Layout.NAME_TEXT,
+				Color = accent,
+				TextXAlignment = Enum.TextXAlignment.Left,
+				ZIndex = 4,
 			}),
-			Label({
+			Lettered.Words({
 				Name = "Found",
 				AnchorPoint = Vector2.new(0, 0.5),
 				Position = UDim2.fromOffset(Layout.FOUND.X, Layout.FOUND.Y + Layout.FOUND_TEXT / 2),
-				Size = UDim2.fromOffset(200, Layout.FOUND_TEXT),
-				FontFace = Font.DisplayBold,
-				TextSize = Layout.FOUND_TEXT,
-				TextColor3 = accent,
 				Text = function()
-					return `{found()} / {Parts.Size(category)}  FOUND`
+					return Translate.F("{found} / {total}  FOUND", { found = found(), total = Parts.Size(category) })
 				end,
+				Size = Layout.FOUND_TEXT,
+				Color = accent,
+				TextXAlignment = Enum.TextXAlignment.Left,
+				ZIndex = 4,
 				create("UIScale")({
 					Scale = function()
 						return 1 + punch()

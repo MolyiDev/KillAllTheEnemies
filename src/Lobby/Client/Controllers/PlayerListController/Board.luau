@@ -12,6 +12,7 @@ local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Heading = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Heading)
+local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local Scrollbar = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Scrollbar)
@@ -113,6 +114,30 @@ local function header(
 		})
 	end
 
+	-- A column's picture over its figures, lettered in their colour. It moves left with them as the scrollbar takes
+	-- its room.
+	local function columnPicture(name: string, picture: string, color: Color3, x: number): Frame
+		return Lettered.Picture({
+			Name = name,
+			Picture = picture,
+			Longest = Layout.COLUMN_PICTURE,
+			LetterSize = Layout.FIGURE_TEXT,
+			Weight = Lettered.GLYPH_WEIGHT,
+			Color = color,
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = function()
+				return UDim2.fromOffset(math.round(x - barRoom()), Layout.HEADER_MIDDLE)
+			end,
+			ImageTransparency = function()
+				return 1 - columns()
+			end,
+			Visible = function()
+				return columns() > 0
+			end,
+			ZIndex = 4,
+		})
+	end
+
 	return Components.Button({
 		Name = "Header",
 		Size = UDim2.fromOffset(Layout.WIDTH, Layout.HEADER),
@@ -132,37 +157,8 @@ local function header(
 		}, {
 			Position = UDim2.fromOffset(Layout.TITLE_X, Layout.HEADER_MIDDLE),
 		}),
-		Components.Picture(EIcons.Rank, {
-			Name = "LevelColumn",
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			-- Over their columns, which move left as the scrollbar takes its room.
-			Position = function()
-				return UDim2.fromOffset(math.round(LEVEL_PICTURE_X - barRoom()), Layout.HEADER_MIDDLE)
-			end,
-			Size = Components.PictureBox(Layout.COLUMN_PICTURE),
-			ImageTransparency = function()
-				return 1 - columns()
-			end,
-			Visible = function()
-				return columns() > 0
-			end,
-			ZIndex = 4,
-		}),
-		Components.Picture(EIcons.Gem, {
-			Name = "GemsColumn",
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = function()
-				return UDim2.fromOffset(math.round(GEMS_PICTURE_X - barRoom()), Layout.HEADER_MIDDLE)
-			end,
-			Size = Components.PictureBox(Layout.COLUMN_PICTURE),
-			ImageTransparency = function()
-				return 1 - columns()
-			end,
-			Visible = function()
-				return columns() > 0
-			end,
-			ZIndex = 4,
-		}),
+		columnPicture("LevelColumn", EIcons.Rank, Palette.Pink, LEVEL_PICTURE_X),
+		columnPicture("GemsColumn", EIcons.Gem, Theme.Color.Gem, GEMS_PICTURE_X),
 		create("Frame")({
 			Name = "Chevron",
 			Position = function()

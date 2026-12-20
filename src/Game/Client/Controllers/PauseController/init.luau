@@ -12,6 +12,7 @@ local vide = require(ReplicatedStorage.Packages.vide)
 local Network = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Network)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local UiFade = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiFade)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
@@ -45,9 +46,10 @@ end
 
 -- What the card says while `holderId` holds the match.
 local function lineFor(holderId: number): string
-	if holderId == LocalPlayer.UserId then return "Close the menu to play on" end
+	if holderId == LocalPlayer.UserId then return Translate.T("Close the menu to play on") end
 	local holder = Players:GetPlayerByUserId(holderId)
-	return `{if holder then holder.DisplayName else "The host"} has the menu open`
+	if not holder then return Translate.T("The host has the menu open") end
+	return Translate.F("{name} has the menu open", { name = holder.DisplayName })
 end
 
 local state: Card.TState = {

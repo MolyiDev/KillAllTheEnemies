@@ -844,7 +844,7 @@ local OFFER_ICONS = table.freeze({
 	PotionSlot = { EIcons.PotionRack, "Violet" },
 	ExtraBrew = { EIcons.Cauldron, "Green" },
 	LevelPass = { EIcons.Ticket, "Gold" },
-	Colors = { EIcons.PaintPalette, "Pink" },
+	Colors = { EIcons.StyleHat, "Pink" },
 }) :: { [string]: { string } }
 
 local function store(): { TSection }

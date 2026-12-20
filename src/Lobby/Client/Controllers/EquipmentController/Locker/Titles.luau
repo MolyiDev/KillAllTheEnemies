@@ -16,6 +16,7 @@ local GraphicsQualityController =
 	require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.GraphicsQualityController)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
+local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local Ribbon = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Ribbon)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
@@ -23,6 +24,7 @@ local Scrollbar = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Scr
 local SegmentBar = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.SegmentBar)
 local TabBar = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TabBar)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local TitleText = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TitleText)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local TitlesCore = require(ReplicatedStorage.GlobalShared.Core.TitlesCore)
@@ -136,7 +138,7 @@ end
 
 -- The figure after a bar: how far, or COMPLETE.
 local function figureText(have: number, target: number): string
-	if have >= target then return "COMPLETE" end
+	if have >= target then return Translate.T("COMPLETE") end
 	return `{Components.Commas(have)} / {Components.Commas(target)}`
 end
 
@@ -557,13 +559,12 @@ function Titles.Build(
 						end,
 						ZIndex = 6,
 					}),
-					Bits.Label({
+					Lettered.Words({
 						AnchorPoint = Vector2.new(0.5, 0),
 						Position = UDim2.new(0.5, 0, 1, 1),
-						Size = UDim2.fromOffset(110, Look.STATE_TEXT),
-						TextSize = Look.STATE_TEXT,
-						TextXAlignment = Enum.TextXAlignment.Center,
-						TextColor3 = function()
+						Size = Look.STATE_TEXT,
+						ZIndex = 5,
+						Color = function(): Color3
 							if isWorn() then return Palette.Green end
 							return if isBundleTitle(entry) then Palette.Gold else Palette.Lavender
 						end,

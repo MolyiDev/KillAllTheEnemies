@@ -16,6 +16,7 @@ local RunService = game:GetService("RunService")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
+local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local GunPicture = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.GunPicture)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
@@ -529,22 +530,14 @@ local function card(view: TView): Frame
 		behind,
 		shown,
 		over,
-		Label({
+		-- Lettered in the card's accent, stamped down with the card; the frame holds the stamp's scale, the words their fit.
+		create("Frame")({
 			Name = "Name",
 			AnchorPoint = Vector2.new(0.5, 0.5),
 			Position = UDim2.fromOffset(size.X / 2, size.Y - edge - Layout.BAND / 2),
 			Size = UDim2.fromOffset(size.X - 40, Layout.NAME_TEXT),
-			TextSize = Layout.NAME_TEXT,
-			TextXAlignment = Enum.TextXAlignment.Center,
-			TextYAlignment = Enum.TextYAlignment.Center,
-			TextScaled = true,
-			AutoLocalize = false,
-			Text = receipt.Name,
+			BackgroundTransparency = 1,
 			ZIndex = 5,
-			TextTransparency = function()
-				local t = stamp()
-				return if t < 0 then 1 else 1 - math.min(t / Look.STAMP_FADE, 1)
-			end,
 			create("UIScale")({
 				Scale = function()
 					local t = stamp()
@@ -552,7 +545,20 @@ local function card(view: TView): Frame
 					return Look.STAMP_FROM - (Look.STAMP_FROM - 1) * t * t
 				end,
 			}),
-			create("UITextSizeConstraint")({ MaxTextSize = Layout.NAME_TEXT }),
+			Lettered.Words({
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = UDim2.fromScale(0.5, 0.5),
+				Size = Layout.NAME_TEXT,
+				MaxWidth = size.X - 40,
+				Color = receipt.Accent,
+				IsVerbatim = true,
+				Text = receipt.Name,
+				ZIndex = 5,
+				TextTransparency = function()
+					local t = stamp()
+					return if t < 0 then 1 else 1 - math.min(t / Look.STAMP_FADE, 1)
+				end,
+			}),
 		}),
 		Components.Sheen(sheen, 7, size.X / size.Y),
 		flashLayer(flash, 8),
@@ -720,6 +726,8 @@ local function row(view: TView, data: Types.TReceiptRow, index: number): Frame
 						Size = UDim2.fromScale(1, 1),
 						TextSize = Layout.COUNT_TEXT,
 						TextYAlignment = Enum.TextYAlignment.Center,
+						-- A rolling number, never translated.
+						AutoLocalize = false,
 						Text = function()
 							return countText(data, shownCount())
 						end,
@@ -882,16 +890,15 @@ local function continueButton(view: TView, actions: Types.TReceiptActions): Text
 				Size = UDim2.fromOffset(size.X, size.Y),
 				Hand.WashLayer(hand, 3, 3),
 				Components.Sheen(hand.Glint, 3),
-				Components.Tracked(
-					view.Receipt.Button or "AWESOME!",
-					Layout.BUTTON_TEXT,
-					Layout.BUTTON_TRACKING,
-					Font.Display,
-					{
-						AnchorPoint = Vector2.new(0.5, 0.5),
-						Position = UDim2.fromScale(0.5, 0.5),
-					}
-				),
+				Lettered.Tracked({
+					Text = view.Receipt.Button or "AWESOME!",
+					Size = Layout.BUTTON_TEXT,
+					Tracking = Layout.BUTTON_TRACKING,
+					Color = Components.SlabColor("Go"),
+					AnchorPoint = Vector2.new(0.5, 0.5),
+					Position = UDim2.fromScale(0.5, 0.5),
+					ZIndex = 4,
+				}),
 			}),
 		}),
 	}) :: TextButton

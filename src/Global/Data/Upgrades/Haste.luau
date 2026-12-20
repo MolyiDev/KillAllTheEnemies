@@ -11,7 +11,7 @@ local data: TData.TUpgrade = {
 	Icon = EIcons.UpgradeHaste,
 	Value = 0.08,
 	MaxLevel = 2,
-	Description = "Abilities recharge %d%% faster",
+	Description = "Abilities recharge {n}% faster",
 	PercentScale = 100,
 }
 

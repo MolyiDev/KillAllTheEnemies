@@ -7,6 +7,7 @@ local vide = require(ReplicatedStorage.Packages.vide)
 local Medal = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Medal)
 local PrizeParts = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.PrizeParts)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local AchievementsCore = require(ReplicatedStorage.GlobalShared.Core.AchievementsCore)
 local PrizesCore = require(ReplicatedStorage.GlobalShared.Core.PrizesCore)
 local StruckCard = require(script.Parent.StruckCard)
@@ -42,8 +43,11 @@ function AchievementToast.Build(state: Types.THudState, isMine: () -> boolean): 
 		Kicker = function(): string
 			local current = entry()
 			-- Which title is told in the lobby, where its name is struck into it.
-			local more = if current and current.GivesTitle then " + TITLE" else ""
-			return `{rarity().Text} ACHIEVEMENT{more}`
+			local rarityText = Translate.T(rarity().Text)
+			if current and current.GivesTitle then
+				return Translate.F("{rarity} ACHIEVEMENT + TITLE", { rarity = rarityText })
+			end
+			return Translate.F("{rarity} ACHIEVEMENT", { rarity = rarityText })
 		end,
 		Title = function(): string
 			local current = entry()

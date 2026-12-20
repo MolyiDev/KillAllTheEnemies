@@ -45,12 +45,14 @@ local Fire = table.freeze({
 	Soot = Color3.fromRGB(38, 31, 33),
 	Smoke = Color3.fromRGB(74, 66, 68),
 })
--- The crystal: pale, its violet, its pink and cyan (the cluster's three), a deep tone and what it cools to.
+-- The crystal: pale, its violet, its pink and cyan (the cluster's three), the T-Rex's green (the tutorial's meteor
+-- alone: TutorialCore.GREEN), a deep tone and what it cools to.
 local Crystal = table.freeze({
 	Pale = Color3.fromRGB(244, 226, 255),
 	Hue = Color3.fromRGB(176, 104, 255),
 	Pink = Color3.fromRGB(255, 112, 218),
 	Cyan = Color3.fromRGB(92, 214, 255),
+	Green = Color3.fromRGB(96, 255, 140),
 	Deep = Color3.fromRGB(98, 38, 196),
 	Cool = Color3.fromRGB(40, 16, 84),
 })
@@ -814,6 +816,8 @@ function meteorFx.NewCarrier(tint: Color3?): TCarrier
 	smoke.RotSpeed = NumberRange.new(-20, 20)
 	smoke.Color = colors(Fire.Soot, Fire.Smoke)
 	smoke.LightInfluence = 0.6
+	-- Well behind the fire and the ribbon it trails (its puffs are many studs across: SMOKE_BEHIND is too little here).
+	smoke.ZOffset = -2
 
 	-- Sparks flicking off it.
 	local sparks = newEmitter("Sparks", Sprites.BLOCK, part)

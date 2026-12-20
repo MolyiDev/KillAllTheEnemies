@@ -36,6 +36,8 @@ type TTool = {
 	Word: string,
 	IsMark: boolean?,
 	Glyph: string,
+	-- A white glyph, lettered as a letter is (the words' face).
+	IsLetter: boolean?,
 	-- Its plate's width (nil: a square), and whether it opens a group (a wider gap before it).
 	Width: number?,
 	OpensGroup: boolean?,
@@ -52,6 +54,7 @@ local TOOLS: { TTool } = {
 		Word = "UNDO",
 		IsMark = true,
 		Glyph = EIcons.Undo,
+		IsLetter = true,
 		Swing = -30,
 		Press = function(actions)
 			actions.Undo()
@@ -64,6 +67,7 @@ local TOOLS: { TTool } = {
 		Word = "REDO",
 		IsMark = true,
 		Glyph = EIcons.Redo,
+		IsLetter = true,
 		Swing = 30,
 		Press = function(actions)
 			actions.Redo()
@@ -85,6 +89,7 @@ local TOOLS: { TTool } = {
 	{
 		Word = "RESET",
 		Glyph = EIcons.Reset,
+		IsLetter = true,
 		Width = 170,
 		Spin = 360,
 		Press = function(actions)
@@ -162,7 +167,7 @@ local function tool(
 				Layout.TOOL_TEXT,
 				if spec.IsMark then Layout.TOOL_MARK else Layout.TOOL_GLYPH,
 				{
-					Glyph = { Rotation = turn, ImageTransparency = idle },
+					Glyph = { Rotation = turn, ImageTransparency = idle, IsLetter = spec.IsLetter },
 					Word = { TextTransparency = idle },
 				}
 			),

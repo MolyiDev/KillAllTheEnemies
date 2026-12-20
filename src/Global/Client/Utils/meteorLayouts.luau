@@ -13,6 +13,7 @@ meteorLayouts.PALETTES = table.freeze({
 	Amethyst = table.freeze({ "violet", "pink", "cyan" }),
 	Frost = table.freeze({ "cyan", "violet", "pink" }),
 	Rose = table.freeze({ "pink", "violet", "cyan" }),
+	Venom = table.freeze({ "green", "green", "green" }),
 })
 
 -- Each mesh's middle (where its MeshPart's CFrame sits) from its own origin: a prism's foot, a rock's feet.

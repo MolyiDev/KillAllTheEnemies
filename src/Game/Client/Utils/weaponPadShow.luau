@@ -144,6 +144,8 @@ type TWeapon = {
 	Middle: Vector3,
 	PivotIn: CFrame,
 	Own: number,
+	-- The scale it was last drawn at: asked of the model, it is an engine call every frame.
+	Scale: number,
 	Over: number,
 	Under: number,
 	BornAt: number,
@@ -205,6 +207,8 @@ export type TPad = {
 	Anchor: Attachment,
 	Bursts: { [string]: ParticleEmitter },
 	Light: PointLight,
+	-- Its Brightness as last written.
+	Bright: number,
 	FlashAt: number,
 	SignHost: Attachment,
 	Sign: TSign,
@@ -228,6 +232,8 @@ weaponPadShow.LEVELS = Tune.LEVELS
 
 local particles = scaledEmitters.New()
 local random = Random.new()
+-- Each emitter's Rate as last written, so a frame asks no property (weak: an emitter goes with its pad).
+local rates: { [ParticleEmitter]: number } = setmetatable({}, { __mode = "k" }) :: any
 
 local function numbers(points: { number }): NumberSequence
 	local keys = table.create(#points // 2)
@@ -393,6 +399,7 @@ local function newWeapon(gun: TGun, folder: Folder, clock: number, size: number)
 		Middle = middle,
 		PivotIn = axes:ToObjectSpace(model:GetPivot()),
 		Own = model:GetScale(),
+		Scale = model:GetScale(),
 		Over = top - height,
 		Under = height - bottom,
 		BornAt = clock,
@@ -406,7 +413,10 @@ end
 local function placeWeapon(weapon: TWeapon, at: Vector3, right: Vector3, rollDeg: number, share: number)
 	local drawn = math.max(math.round(share / Tune.SIZE_STEP) * Tune.SIZE_STEP, Tune.SIZE_STEP)
 	local scale = weapon.Own * drawn
-	if math.abs(weapon.Model:GetScale() - scale) > 1e-4 then weapon.Model:ScaleTo(scale) end
+	if math.abs(weapon.Scale - scale) > 1e-4 then
+		weapon.Model:ScaleTo(scale)
+		weapon.Scale = scale
+	end
 	local frame = CFrame.fromMatrix(at, right, UP) * CFrame.Angles(0, 0, math.rad(rollDeg))
 	local pivotIn = weapon.PivotIn
 	weapon.Model:PivotTo(frame * CFrame.new((pivotIn.Position - weapon.Middle) * drawn) * pivotIn.Rotation)
@@ -704,6 +714,7 @@ function weaponPadShow.New(spot: Vector3, gun: TGun, gui: Instance, clock: numbe
 		Anchor = anchor,
 		Bursts = {},
 		Light = light,
+		Bright = 0,
 		FlashAt = -math.huge,
 		SignHost = signHost,
 		Sign = newSign(board, gui),
@@ -785,7 +796,8 @@ end
 
 local function setRate(emitter: ParticleEmitter, rate: number)
 	local rounded = math.round(rate)
-	if emitter.Rate == rounded then return end
+	if rates[emitter] == rounded then return end
+	rates[emitter] = rounded
 	emitter.Rate = rounded
 	emitter.Enabled = rounded > 0
 end
@@ -1019,7 +1031,10 @@ function weaponPadShow.Step(
 	local glow = if hasWeapon then Tune.LIGHT else 0
 	local flash = Tune.LIGHT_FLASH * math.exp(-Tune.LIGHT_DECAY * (clock - pad.FlashAt))
 	local bright = math.round((glow + flash) * 20) / 20
-	if pad.Light.Brightness ~= bright then pad.Light.Brightness = bright end
+	if pad.Bright ~= bright then
+		pad.Bright = bright
+		pad.Light.Brightness = bright
+	end
 	return true
 end
 

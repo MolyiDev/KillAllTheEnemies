@@ -3,6 +3,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
+local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
@@ -107,19 +108,15 @@ function Parts.Shown(state: Types.TDailyState, elapsed: () -> number): () -> num
 end
 
 -- The GEMS word in the gem's blue, `size` big (his small tag's unless given), centred on where `props` puts it.
-function Parts.GemsWord(props: { [any]: any }, size: number?): TextLabel
-	local text = size or Parts.GEMS_TEXT
-	return Parts.Label({
-		Name = "GemsWord",
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Size = UDim2.fromOffset(160, text),
-		TextYAlignment = Enum.TextYAlignment.Center,
-		TextSize = text,
-		TextColor3 = Parts.GEM_BLUE,
-		Text = "GEMS",
-		ZIndex = 5,
-		props,
-	})
+function Parts.GemsWord(props: { [any]: any }, size: number?): Frame
+	local words = table.clone(props)
+	words.Name = "GemsWord"
+	words.AnchorPoint = Vector2.new(0.5, 0.5)
+	words.Size = size or Parts.GEMS_TEXT
+	words.Color = Parts.GEM_BLUE
+	words.Text = "GEMS"
+	words.ZIndex = 5
+	return Lettered.Words(words)
 end
 
 return Parts

@@ -22,6 +22,7 @@ local GraphicsQualityController =
 local AfkCore = require(ReplicatedStorage.Shared.Core.AfkCore)
 local GemPayout = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.GemPayout)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local Levitation = require(script.Levitation)
 local Panel = require(script.Panel)
@@ -46,8 +47,8 @@ local Tune = table.freeze({
 })
 
 local FAILS = table.freeze({
-	[AfkCore.EFail.Studio] = "MOVING SERVERS ONLY WORKS IN THE PUBLISHED GAME",
-	[AfkCore.EFail.Teleport] = "COULDN'T MOVE YOU, TRYING AGAIN SOON",
+	[AfkCore.EFail.Studio] = Translate.Mark("MOVING SERVERS ONLY WORKS IN THE PUBLISHED GAME"),
+	[AfkCore.EFail.Teleport] = Translate.Mark("COULDN'T MOVE YOU, TRYING AGAIN SOON"),
 })
 
 local AfkController = {}
@@ -240,8 +241,8 @@ local function everySecond()
 	if left <= AfkCore.REJOIN_WARNING_SECONDS then
 		say(
 			if left > 0
-				then `IDLE: MOVING YOU TO A NEW SERVER IN {Panel.Clock(left)}`
-				else "MOVING YOU TO A NEW SERVER...",
+				then Translate.F("IDLE: MOVING YOU TO A NEW SERVER IN {time}", { time = Panel.Clock(left) })
+				else Translate.T("MOVING YOU TO A NEW SERVER..."),
 			"Warn"
 		)
 	elseif state.Status() ~= "" then
@@ -406,7 +407,7 @@ end)
 ServerNetworkAfk.Failed.On(function(reason: number)
 	if not isAfkWorld then return end
 	failUntil = os.clock() + Tune.FAIL_SECONDS
-	say(FAILS[reason] or FAILS[AfkCore.EFail.Teleport], "Bad")
+	say(Translate.T(FAILS[reason] or FAILS[AfkCore.EFail.Teleport]), "Bad")
 end)
 
 return Ignis.Register(AfkController)

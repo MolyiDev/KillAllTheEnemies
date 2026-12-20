@@ -32,6 +32,7 @@ local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.
 local Scrollbar = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Scrollbar)
 local TabBar = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TabBar)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
@@ -1322,7 +1323,9 @@ ServerNetworkShop.GiftResult.On(function(index: number, receiver: string, result
 		setPrompting(false)
 		refuse(offer.Name)
 		say(
-			if receiver ~= "" then `{string.upper(receiver)} CANNOT TAKE THIS GIFT` else "THEY LEFT THE SERVER",
+			if receiver ~= ""
+				then Translate.F("{name} CANNOT TAKE THIS GIFT", { name = string.upper(receiver) })
+				else Translate.T("THEY LEFT THE SERVER"),
 			Palette.Pink
 		)
 		return

@@ -12,6 +12,7 @@ local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local uiSounds = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.uiSounds)
 local Types = require(script.Parent.Types)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
@@ -252,7 +253,7 @@ function EnemiesLeft.Build(
 		Name = "Words",
 		LayoutOrder = 3,
 		Text = function()
-			return if left.Count() == 1 then "ENEMY LEFT" else "ENEMIES LEFT"
+			return if left.Count() == 1 then Translate.Mark("ENEMY LEFT") else Translate.Mark("ENEMIES LEFT")
 		end,
 		Size = Layout.WORDS_SIZE,
 		Color = color,

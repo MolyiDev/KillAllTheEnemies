@@ -10,7 +10,7 @@ local data: TData.TRelic = {
 	Enabled = true,
 	Rarity = ERarities.Rare,
 	Icon = EIcons.RelicBoneHourglass,
-	Description = "Abilities recharge %d%% faster",
+	Description = "Abilities recharge {n}% faster",
 	PercentScale = 100,
 	Stats = {
 		{ Stat = "Haste", Value = 0.08, PerCopy = 0.06 },

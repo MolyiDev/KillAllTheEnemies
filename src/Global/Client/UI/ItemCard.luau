@@ -8,6 +8,7 @@
 -- Flash, Ring and Pop: a white flash, one ring of the accent off the card's outline and a pop of the card, the same on
 -- every screen.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local StarterPlayer = game:GetService("StarterPlayer")
 local TextService = game:GetService("TextService")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(script.Parent.Components)
@@ -15,6 +16,8 @@ local Hand = require(script.Parent.Hand)
 local Lettered = require(script.Parent.Lettered)
 local Motion = require(script.Parent.Motion)
 local Theme = require(script.Parent.Theme)
+local TextFit = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TextFit)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 
 local create = vide.create
 local derive = vide.derive
@@ -95,6 +98,9 @@ export type TSpec = {
 	Title: string | () -> string,
 	-- The most the title may grow to, for a set of cards drawn at one size (ItemCard.TitleFit). nil: the card's own.
 	TitleMax: (() -> number)?,
+	-- The title's own most size in place of the card's (Look.TITLE_TEXT): a card whose name is one short word (the
+	-- lobby's rail).
+	TitleSize: number?,
 	-- 0 to 1: how far the thing is the player's (owned, discovered); the title goes from lavender to white. nil: 1.
 	Lit: (() -> number)?,
 	IsSelected: (() -> boolean)?,
@@ -115,8 +121,6 @@ export type TSpec = {
 	IsWide: boolean?,
 	-- Smaller words and chips (Look.COMPACT_*), for a small card whose picture matters most.
 	IsCompact: boolean?,
-	-- The title lettered as the billboards' words are, in the accent, on one line (a button's word: the lobby rail).
-	IsLettered: boolean?,
 	-- Badges, chips, ribbons and the rest, laid over the face (ItemCard.TopLeft / TopRight place a badge).
 	Children: { any }?,
 	Activated: (() -> ())?,
@@ -127,15 +131,17 @@ export type TSpec = {
 local ItemCard = {}
 
 ItemCard.BADGE = Look.BADGE
+ItemCard.Look = Look
 
 -- Each title's layout by text, room, most size and line count (`layoutOf`): a source, nil until measured.
 local layouts: { [string]: any } = {}
 
 -- `text` in Font.Display at the biggest size up to `most` that fits a box `room` px at 1080: on one line with
--- `isOneLine`, else broken between words into lines within its width and height. The lines are cut once, here, and
--- drawn unwrapped at a fixed size: scaled text under a UITextSizeConstraint, which bounds the size after the UIScales,
--- wrapped onto another line as a card shrank under a press. Yields.
-local function layOut(text: string, room: Vector2, most: number, isOneLine: boolean): TTitle
+-- `isOneLine`, else broken between words into lines within its width and height. Under TextFit.LEAST (or `most` where
+-- that is less) only for a word that fits no line: a one-line title that `canBreak` takes a second line first. The
+-- lines are cut once, here, and drawn unwrapped at a fixed size: scaled text under a UITextSizeConstraint, which bounds
+-- the size after the UIScales, wrapped onto another line as a card shrank under a press. Yields.
+local function layOut(text: string, room: Vector2, most: number, isOneLine: boolean, canBreak: boolean?): TTitle
 	local width = room.X
 	local params = Instance.new("GetTextBoundsParams")
 	params.Font = Font.Display
@@ -148,8 +154,8 @@ local function layOut(text: string, room: Vector2, most: number, isOneLine: bool
 	end
 
 	-- Greedy, as the engine wraps: each word goes on the line before it while the line still fits.
-	local function wrap(textSize: number): string?
-		if isOneLine then return if measure(text, textSize).X <= width then text else nil end
+	local function wrap(textSize: number, isOne: boolean): string?
+		if isOne then return if measure(text, textSize).X <= width then text else nil end
 
 		local lines = {}
 		local count = 0
@@ -173,11 +179,24 @@ local function layOut(text: string, room: Vector2, most: number, isOneLine: bool
 		return if measure(laid, textSize).Y * Look.TITLE_LINE_HEIGHT <= room.Y then laid else nil
 	end
 
-	local size = most
-	local laid = wrap(size)
-	while not laid and size > 8 do
-		size -= 1
-		laid = wrap(size)
+	local function fit(isOne: boolean, from: number, least: number): (string?, number)
+		local size = from
+		local laid = wrap(size, isOne)
+		while not laid and size > least do
+			size -= 1
+			laid = wrap(size, isOne)
+		end
+		return laid, size
+	end
+
+	local least = math.min(most, TextFit.LEAST)
+	local laid, size = fit(isOneLine, most, least)
+	if not laid and isOneLine and canBreak then
+		laid, size = fit(false, most, least)
+	end
+	-- A word too long for the card's width at the least size (no space to break it at): smaller, not out of the card.
+	if not laid then
+		laid, size = fit(isOneLine and not canBreak, least, 8)
 	end
 
 	params:Destroy()
@@ -185,31 +204,38 @@ local function layOut(text: string, room: Vector2, most: number, isOneLine: bool
 end
 
 -- The source of `text`'s layout (layOut), measured once off the thread for every card that asks.
-local function layoutOf(text: string, room: Vector2, most: number, isOneLine: boolean): () -> TTitle?
-	local key = `{text}|{room.X}|{room.Y}|{most}|{isOneLine}`
+local function layoutOf(
+	text: string,
+	room: Vector2,
+	most: number,
+	isOneLine: boolean,
+	canBreak: boolean?
+): () -> TTitle?
+	local key = `{text}|{room.X}|{room.Y}|{most}|{isOneLine}|{canBreak}`
 	local found = layouts[key]
 	if found then return found end
 	local laid = vide.source(nil :: TTitle?)
 	layouts[key] = laid
 	-- Deferred: a measure that does not yield would set the source inside the derive that asked for it.
 	task.defer(function()
-		local isMeasured, result = pcall(layOut, text, room, most, isOneLine)
+		local isMeasured, result = pcall(layOut, text, room, most, isOneLine, canBreak)
 		laid(if isMeasured then result else { Text = text, Size = most })
 	end)
 	return laid
 end
 
--- The box a card `size` big lays its title in: a card's band, or one line on a compact or wide card.
+-- The box a card `size` big lays its title in: a card's band, or one line on a wide card. A compact card's title is
+-- one line, broken onto a second (its band holds two) rather than shrunk under the least size.
 local function titleRoom(size: Vector2, isCompact: boolean?, isWide: boolean?): Vector2
 	if isWide then return Vector2.new(size.X - size.Y - Look.WIDE_TITLE_INSET, Look.WIDE_TITLE_TEXT) end
-	if isCompact then return Vector2.new(size.X - 2 * Look.TITLE_INSET, Look.COMPACT_TITLE_TEXT) end
+	if isCompact then return Vector2.new(size.X - 2 * Look.TITLE_INSET, Look.COMPACT_BAND) end
 	return Vector2.new(size.X - 2 * Look.TITLE_INSET, Look.BAND - 4)
 end
 
 -- The one size a set of cards `size` big draws its titles at (TitleMax): the biggest, up to a card's title size, that
--- fits every one of `titles` in its band, wrapping to a second line on a card and on one line on a compact one. A row
--- whose names each shrank to fit read as names at three sizes (the user, 2026-11-30). Measured off the thread; the
--- card's own size until then.
+-- fits every one of `titles` in its band, wrapping to a second line on a card, on a compact one only past the least.
+-- A row whose names each shrank to fit read as names at three sizes (the user, 2026-11-30). Measured off the thread;
+-- the card's own size until then.
 function ItemCard.TitleFit(titles: { string }, size: Vector2, isCompact: boolean?): () -> number
 	local most = if isCompact then Look.COMPACT_TITLE_TEXT else Look.TITLE_TEXT
 	local fitted = vide.source(most)
@@ -217,16 +243,17 @@ function ItemCard.TitleFit(titles: { string }, size: Vector2, isCompact: boolean
 	task.spawn(function()
 		local best = most
 		for _, text in titles do
-			local isMeasured, laid = pcall(layOut, text, room, best, isCompact == true)
-			if isMeasured then best = laid.Size end
+			local isMeasured, laid = pcall(layOut, Translate.T(text), room, best, isCompact == true, isCompact == true)
+			-- A word too long for any line at the least size shrinks on its own card, not every card's.
+			if isMeasured then best = math.max(laid.Size, math.min(most, TextFit.LEAST)) end
 		end
 		fitted(best)
 	end)
 	return fitted
 end
 
--- The size `text` is drawn at on one line `width` px wide, `most` where it fits: for a name on a card of its own.
--- Read inside a derive.
+-- The size `text` (in the language drawn: Translate.T) is drawn at on one line `width` px wide, `most` where it fits:
+-- for a name on a card of its own. Read inside a derive.
 function ItemCard.LineFit(text: string, width: number, most: number): number
 	local laid = layoutOf(text, Vector2.new(width, most * 2), most, true)()
 	return if laid then laid.Size else most
@@ -313,26 +340,52 @@ function ItemCard.Build(spec: TSpec): TextButton
 	-- The title's lines and size, cut at rest (layOut); nothing is drawn until they are measured, which a card being dealt
 	-- in from nothing never shows.
 	local room = titleRoom(size, spec.IsCompact, isWide)
-	local mostTitle = if isWide
-		then Look.WIDE_TITLE_TEXT
+	local mostTitle = if spec.TitleSize
+		then spec.TitleSize
+		elseif isWide then Look.WIDE_TITLE_TEXT
 		elseif spec.IsCompact then Look.COMPACT_TITLE_TEXT
 		else Look.TITLE_TEXT
 	local isOneLine = isWide or spec.IsCompact == true
 	local givenTitle = spec.Title
 	local titleMax = spec.TitleMax
-	-- A lettered title fits itself (Lettered's MaxWidth): it is never measured here.
-	local title = if spec.IsLettered
-		then nil
-		else derive(function(): TTitle?
-			local text = if type(givenTitle) == "function" then givenTitle() else givenTitle
-			local most = if titleMax then math.min(titleMax(), mostTitle) else mostTitle
-			return layoutOf(text, room, most, isOneLine)()
-		end)
+	-- Laid out in the player's language, so its lines are drawn as they are.
+	local title = derive(function(): TTitle?
+		local text = Translate.T(if type(givenTitle) == "function" then givenTitle() else givenTitle)
+		local most = if titleMax then math.min(titleMax(), mostTitle) else mostTitle
+		return layoutOf(text, room, most, isOneLine, spec.IsCompact == true)()
+	end)
 	local titleAnchor = if isWide then Vector2.new(0, 0.5) else Vector2.new(0.5, 0.5)
 	local titleAt = if isWide
 		then UDim2.fromOffset(size.Y, size.Y / 2)
 		else UDim2.fromOffset(size.X / 2, bandTop + band / 2)
 	local titleAlignment = if isWide then Enum.TextXAlignment.Left else Enum.TextXAlignment.Center
+	local titleLines = derive(function(): { string }
+		local laid = title()
+		return if laid then string.split(laid.Text, "\n") else {}
+	end)
+	-- Line `index` of the title, the lines standing as one block about the room's middle.
+	local function titleLine(index: number): Frame
+		return Lettered.Words({
+			Name = `Line{index}`,
+			AnchorPoint = Vector2.new(if isWide then 0 else 0.5, 0.5),
+			Position = function()
+				local count = math.max(#titleLines(), 1)
+				local offset = (index - (count + 1) / 2) * mostTitle * Look.TITLE_LINE_HEIGHT
+				return UDim2.new(if isWide then 0 else 0.5, 0, 0.5, math.round(offset))
+			end,
+			Text = function()
+				return titleLines()[index] or ""
+			end,
+			IsVerbatim = true,
+			Size = mostTitle,
+			Color = function(): Color3
+				if isWide and lit then return Palette.Lavender:Lerp(accent(), lit()) end
+				return accent()
+			end,
+			TextXAlignment = titleAlignment,
+			ZIndex = 5,
+		})
+	end
 	local isRinging = if ring
 		then derive(function(): boolean
 			local at = ring()
@@ -432,52 +485,24 @@ function ItemCard.Build(spec: TSpec): TextButton
 				}),
 				spec.Picture,
 			}),
-			if not title
-				then Lettered.Words({
-					Name = "Title",
-					AnchorPoint = titleAnchor,
-					Position = titleAt,
-					Text = givenTitle,
-					Size = mostTitle,
-					MaxWidth = room.X,
-					Color = accent,
-					TextXAlignment = titleAlignment,
-					ZIndex = 5,
-				})
-				else create("TextLabel")({
-					Name = "Title",
-					AnchorPoint = titleAnchor,
-					Position = titleAt,
-					Size = UDim2.fromOffset(room.X, room.Y),
-					TextXAlignment = titleAlignment,
-					BackgroundTransparency = 1,
-					FontFace = Font.Display,
-					-- Cut into lines already (layOut). Not TextScaled, so TextSizeController holds it against the phone's Text
-					-- Size setting.
-					TextWrapped = false,
-					TextSize = function()
+			-- Lettered in the accent, a line a piece (each with its own white top), in the lines and size layOut cut:
+			-- drawn at the most size and scaled down to it, a lettered word's size being fixed.
+			create("Frame")({
+				Name = "Title",
+				AnchorPoint = titleAnchor,
+				Position = titleAt,
+				Size = UDim2.fromOffset(room.X, room.Y),
+				BackgroundTransparency = 1,
+				ZIndex = 5,
+				create("UIScale")({
+					Scale = function()
 						local laid = title()
-						return if laid then laid.Size else mostTitle
+						return if laid then laid.Size / mostTitle else 1
 					end,
-					LineHeight = Look.TITLE_LINE_HEIGHT,
-					-- On a plate the name is white and edged in the plate's dark, which a lavender name did not read on.
-					TextColor3 = function()
-						if not isWide then return Palette.White end
-						return if lit then Palette.Lavender:Lerp(Palette.White, lit()) else Palette.White
-					end,
-					Text = function()
-						local laid = title()
-						return if laid then laid.Text else ""
-					end,
-					ZIndex = 5,
-					if not isWide
-						then create("UIStroke")({
-							Color = Color3.new(),
-							Transparency = Light.PLATE_STROKE,
-							Thickness = 1.5,
-						})
-						else nil,
 				}),
+				titleLine(1),
+				if isWide then nil else titleLine(2),
+			}),
 			spec.Children,
 			if flash
 				then create("Frame")({

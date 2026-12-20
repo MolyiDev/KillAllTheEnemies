@@ -4,13 +4,16 @@
 -- his cost block, SHOW / HIDE for what is worn on the avatar, and a slab's glyph and spaced-out word. The weapons
 -- screen's are the model; a panel places them and drives their entrance.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(script.Parent.Components)
 local Hand = require(script.Parent.Hand)
+local Lettered = require(script.Parent.Lettered)
 local Motion = require(script.Parent.Motion)
 local ShardParts = require(script.Parent.ShardParts)
 local Theme = require(script.Parent.Theme)
 local UiClock = require(script.Parent.UiClock)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local ShardsCore = require(ReplicatedStorage.GlobalShared.Core.ShardsCore)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 
@@ -38,6 +41,7 @@ DetailParts.Look = table.freeze({
 	COST_VALUE = Vector2.new(96, 12),
 	COST_VALUE_TEXT = 40,
 	COST_CURRENCY_TEXT = 21,
+	COST_CURRENCY_GAP = 6,
 	BALANCE = Vector2.new(96, 58),
 	BALANCE_TEXT = 20,
 	-- The same beside a price in shards (ShardParts), which takes the block's right half: the gem, the words' left and
@@ -163,8 +167,11 @@ function DetailParts.Explain(
 			return given
 		end
 	local textWidth = spec.Width - 2 * Look.EXPLAIN_PAD
+	-- In the player's language (T of words a caller already translated comes back as they are), drawn and measured as
+	-- they are, never looked up again by the engine.
 	local text = derive(function(): string?
-		return texts()[spec.Key()]
+		local words = texts()[spec.Key()]
+		return if words then Translate.T(words) else nil
 	end)
 	-- The words' height as drawn, in design px by text, read off a hidden copy outside the panel's opening UIScale:
 	-- the box is shut until the ? is pressed, so the copy has been drawn by then. A measure (GetTextBoundsAsync) wraps
@@ -211,6 +218,7 @@ function DetailParts.Explain(
 					FontFace = Font.DisplayBold,
 					TextSize = Look.EXPLAIN_TEXT,
 					TextWrapped = true,
+					AutoLocalize = false,
 					TextTransparency = function()
 						return 1 - opened()
 					end,
@@ -231,6 +239,7 @@ function DetailParts.Explain(
 			TextSize = Look.EXPLAIN_TEXT,
 			TextWrapped = true,
 			TextTransparency = 1,
+			AutoLocalize = false,
 			Text = function()
 				return text() or ""
 			end,
@@ -301,6 +310,9 @@ function DetailParts.Cost(
 		end
 		return flash()
 	end)
+	local priceColor = function(): Color3
+		return Palette.Gold:Lerp(Palette.Pink, refused())
+	end
 	local crown, strikeCrown = Hand.Kick(Look.CROWN_PERIOD, Look.CROWN_DAMPING)
 	local crowned = derive(function(): number
 		if not spec.Now or not spec.CrownedAt then return 1 end
@@ -388,16 +400,20 @@ function DetailParts.Cost(
 			end,
 			BorderStrokePosition = Enum.BorderStrokePosition.Inner,
 		}),
-		Components.Picture(function()
-			if isGift() then return EIcons.GiftBox end
-			return if isMaxed() then EIcons.Crown else EIcons.Gem
-		end, {
+		-- Lettered with the price, in its gold (pink as a press is refused).
+		Lettered.Picture({
+			Picture = function(): string
+				if isGift() then return EIcons.GiftBox end
+				return if isMaxed() then EIcons.Crown else EIcons.Gem
+			end,
+			Longest = Look.GEM,
+			LetterSize = Look.COST_VALUE_TEXT,
+			Color = priceColor,
 			Name = "Gem",
 			AnchorPoint = Vector2.new(0.5, 0.5),
 			Position = function()
 				return UDim2.fromOffset(Motion.Lerp(Look.GEM_MIDDLE.X, Look.SPLIT_GEM_X, split()), Look.GEM_MIDDLE.Y)
 			end,
-			Size = Components.PictureBox(Look.GEM),
 			ZIndex = 5,
 			create("UIScale")({
 				Scale = function()
@@ -416,28 +432,53 @@ function DetailParts.Cost(
 				Refused = flash,
 			})
 			else nil,
-		label({
+		-- The price lettered, GEMS small after it; the row shrinks as the shards take the block's right half.
+		create("Frame")({
 			Name = "Price",
+			AnchorPoint = Vector2.new(0, 0.5),
 			Position = function()
-				return UDim2.fromOffset(wordsLeft(Look.COST_VALUE.X), Look.COST_VALUE.Y)
+				return UDim2.fromOffset(
+					wordsLeft(Look.COST_VALUE.X),
+					Look.COST_VALUE.Y + (Look.COST_VALUE_TEXT + 2) / 2
+				)
 			end,
 			Size = UDim2.fromOffset(spec.Width - Look.COST_VALUE.X - 12, Look.COST_VALUE_TEXT + 2),
-			TextSize = function()
-				return math.round(Motion.Lerp(Look.COST_VALUE_TEXT, Look.SPLIT_VALUE_TEXT, split()))
-			end,
-			TextYAlignment = Enum.TextYAlignment.Center,
-			RichText = true,
-			TextColor3 = function()
-				return Palette.Gold:Lerp(Palette.Pink, refused())
-			end,
-			Text = function()
-				if isGift() then return "DAILY REWARD" end
-				local price = spec.Cost()
-				if not price then return "MAX LEVEL" end
-				if isSplit() then return Components.Commas(price) end
-				return `{Components.Commas(price)} <font size="{Look.COST_CURRENCY_TEXT}">GEMS</font>`
-			end,
+			BackgroundTransparency = 1,
 			ZIndex = 5,
+			create("UIScale")({
+				Scale = function()
+					return Motion.Lerp(1, Look.SPLIT_VALUE_TEXT / Look.COST_VALUE_TEXT, split())
+				end,
+			}),
+			create("UIListLayout")({
+				FillDirection = Enum.FillDirection.Horizontal,
+				VerticalAlignment = Enum.VerticalAlignment.Bottom,
+				SortOrder = Enum.SortOrder.LayoutOrder,
+				Padding = UDim.new(0, Look.COST_CURRENCY_GAP),
+			}),
+			Lettered.Words({
+				Name = "Value",
+				LayoutOrder = 1,
+				Text = function()
+					if isGift() then return Translate.Mark("DAILY REWARD") end
+					local price = spec.Cost()
+					return if price then Components.Commas(price) else Translate.Mark("MAX LEVEL")
+				end,
+				Size = Look.COST_VALUE_TEXT,
+				Color = priceColor,
+				ZIndex = 5,
+			}),
+			Lettered.Words({
+				Name = "Currency",
+				LayoutOrder = 2,
+				Text = "GEMS",
+				Size = Look.COST_CURRENCY_TEXT,
+				Color = priceColor,
+				Visible = function(): boolean
+					return not isGift() and spec.Cost() ~= nil and not isSplit()
+				end,
+				ZIndex = 5,
+			}),
 		}),
 		label({
 			Name = "Balance",
@@ -448,16 +489,17 @@ function DetailParts.Cost(
 			FontFace = Font.DisplayBold,
 			TextSize = Look.BALANCE_TEXT,
 			TextYAlignment = Enum.TextYAlignment.Center,
+			AutoLocalize = false,
 			TextColor3 = function()
 				return Palette.Lavender:Lerp(Palette.Pink, refused())
 			end,
 			Text = function()
-				if isGift() then return giftWords() or "" end
-				if isMaxed() then return spec.Maxed() end
+				if isGift() then return Translate.T(giftWords() or "") end
+				if isMaxed() then return Translate.T(spec.Maxed()) end
 				local gems = spec.Gems()
 				-- Past six figures they would run under the shards.
 				local held = if isSplit() and gems >= 100000 then ShardParts.Count(gems) else Components.Commas(gems)
-				return `YOU HAVE {held}`
+				return Translate.F("YOU HAVE {held}", { held = held })
 			end,
 			ZIndex = 5,
 		}),
@@ -465,17 +507,26 @@ function DetailParts.Cost(
 	})
 end
 
--- A slab's words: its glyph (an EIcons name, "Plus" for Roblox's flat Plus mark, nil for none) and the spaced-out
--- word, centred in the slab. `word` may change: a word's letters are laid out once, so the row is laid out again with
--- it. `glyph` may change too (a function), and answer nil to leave the glyph out. `pop` swells the glyph,
--- `transparency` fades both.
+-- A slab's glyph (nil for none) and spaced-out word, lettered in the slab's colour, centred on it. `spec` fields that
+-- may be sources: Glyph (an EIcons picture or Roblox's Plus mark; a source follows it), Word, Kind (the slab's, whose
+-- colour the words take). Pop (added to the glyph's scale) and Transparency are sources or nil. `props` goes on the row.
 function DetailParts.SlabWords(
-	glyph: any?,
-	word: string | () -> string,
-	props: { [any]: any }?,
-	pop: (() -> number)?,
-	transparency: (() -> number)?
+	spec: {
+		Glyph: any?,
+		Word: string | () -> string,
+		Kind: string | () -> string,
+		Pop: (() -> number)?,
+		Transparency: (() -> number)?,
+	},
+	props: { [any]: any }?
 ): Frame
+	local glyph, word, pop, transparency = spec.Glyph, spec.Word, spec.Pop, spec.Transparency
+	local kind = spec.Kind
+	local color = if type(kind) == "function"
+		then function(): Color3
+			return Components.SlabColor(kind())
+		end
+		else Components.SlabColor(kind)
 	local text = if type(word) == "string"
 		then function(): string
 			return word
@@ -508,7 +559,7 @@ function DetailParts.SlabWords(
 				LayoutOrder = 1,
 				Size = Components.PictureBox(Look.SLAB_GLYPH),
 				BackgroundTransparency = 1,
-				Visible = if type(glyph) == "function"
+				Visible = if isLive
 					then function(): boolean
 						return glyph() ~= nil
 					end
@@ -519,26 +570,27 @@ function DetailParts.SlabWords(
 						return 1 + (if pop then pop() else 0)
 					end,
 				}),
-				-- A fixed glyph is drawn as it is; one that changes (a function) follows it, and hides for a flat mark.
-				if isLive
-					then Components.Picture(function()
-						local name = glyphOf()
-						return if name and not Components.IsFlatMark(name) then name else EIcons.Rank
-					end, {
+				-- Lettered with the words; a glyph that changes (a function) follows it, and hides for a flat mark.
+				if isLive or glyph ~= PLUS
+					then Lettered.Picture({
+						Picture = if isLive
+							then function(): string?
+								local name = glyphOf()
+								return if name and not Components.IsFlatMark(name) then name else EIcons.Rank
+							end
+							else glyph,
+						Longest = Look.SLAB_GLYPH,
+						LetterSize = Look.SLAB_TEXT,
+						Color = color,
 						AnchorPoint = Vector2.new(0.5, 0.5),
 						Position = UDim2.fromScale(0.5, 0.5),
-						Size = UDim2.fromScale(1, 1),
 						ImageTransparency = transparency,
-						Visible = function(): boolean
-							local name = glyphOf()
-							return name ~= nil and not Components.IsFlatMark(name)
-						end,
-					})
-					elseif glyph ~= PLUS then Components.Picture(glyph, {
-						AnchorPoint = Vector2.new(0.5, 0.5),
-						Position = UDim2.fromScale(0.5, 0.5),
-						Size = UDim2.fromScale(1, 1),
-						ImageTransparency = transparency,
+						Visible = if isLive
+							then function(): boolean
+								local name = glyphOf()
+								return name ~= nil and not Components.IsFlatMark(name)
+							end
+							else nil,
 					})
 					else nil,
 				-- Roblox's Plus mark, the one flat mark a slab wears (GET ROBLOX PLUS), white as a slab's words are. Only
@@ -561,10 +613,14 @@ function DetailParts.SlabWords(
 		derive(function()
 			local shown = current()
 			return vide.untrack(function()
-				return Components.Tracked(shown, Look.SLAB_TEXT, Look.SLAB_TRACKING, Font.Display, {
+				return Lettered.Tracked({
+					Text = shown,
+					Size = Look.SLAB_TEXT,
+					Tracking = Look.SLAB_TRACKING,
+					Color = color,
+					TextTransparency = transparency,
 					LayoutOrder = 2,
 					ZIndex = 4,
-					TextTransparency = transparency,
 				})
 			end)
 		end),
@@ -646,11 +702,14 @@ function DetailParts.Show(
 	end
 
 	local function word(text: string, isHide: boolean): Frame
-		return Components.Tracked(text, Look.SMALL_TEXT, Look.SLAB_TRACKING, Font.Display, {
+		return Lettered.Tracked({
 			Name = text,
 			AnchorPoint = Vector2.new(0.5, 0.5),
 			Position = wordAt(isHide),
-			Color = function()
+			Text = text,
+			Size = Look.SMALL_TEXT,
+			Tracking = Look.SLAB_TRACKING,
+			Color = function(): Color3
 				return Palette.Lavender:Lerp(Palette.White, flash())
 			end,
 			TextTransparency = dim,

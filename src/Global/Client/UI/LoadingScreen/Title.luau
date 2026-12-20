@@ -145,6 +145,8 @@ local function letter(
 
 	return create("TextLabel")({
 		Name = `Letter{char}`,
+		-- The game's name, the same in every language.
+		AutoLocalize = false,
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Size = UDim2.fromOffset(math.ceil(width) + 8, line.Size),
 		BackgroundTransparency = 1,

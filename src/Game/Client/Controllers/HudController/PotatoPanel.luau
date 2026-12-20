@@ -11,6 +11,7 @@ local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local WorldWords = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.WorldWords)
 local EventPanel = require(script.Parent.EventPanel)
@@ -167,7 +168,12 @@ function PotatoPanel.Marker(state: Types.THudState): BillboardGui
 		Height = Layout.MARK_HEIGHT,
 		IsUp = isUp,
 		Bar = function(props)
-			local holder = WorldWords.new({ Name = "Holder", Size = Layout.MARK_NAME, MaxWidth = Layout.MARK_WIDTH })
+			local holder = WorldWords.new({
+				Name = "Holder",
+				Size = Layout.MARK_NAME,
+				MaxWidth = Layout.MARK_WIDTH,
+				IsVerbatim = true,
+			})
 			holder.Accent(ACCENT)
 			holder.Root.AnchorPoint = Vector2.new(0.5, 1)
 			holder.Root.Position = UDim2.fromScale(0.5, 1)
@@ -219,11 +225,11 @@ function PotatoPanel.Marker(state: Types.THudState): BillboardGui
 end
 
 local function fallingOn(name: string): string
-	return `FALLING ON {name}`
+	return Translate.F("FALLING ON {name}", { name = name })
 end
 
 local function hasIt(name: string): string
-	return `{name} HAS IT`
+	return Translate.F("{name} HAS IT", { name = name })
 end
 
 -- The fuse strip's cell `index`: dark between beeps, lit red on one (from its middle out), warmer as it heats.
@@ -326,7 +332,9 @@ function PotatoPanel.Build(
 	local holderRoom = EventPanel.ROW_WIDTH / (1 + Timing.HOLDER_SWELL)
 	local holderText = derive(function(): string
 		if potato.IsSelfHolder() then
-			return if potato.IsFalling() then "INCOMING... ON YOU!" else "YOU HAVE IT! PASS IT!"
+			return if potato.IsFalling()
+				then Translate.T("INCOMING... ON YOU!")
+				else Translate.T("YOU HAVE IT! PASS IT!")
 		end
 		local format = if potato.IsFalling() then fallingOn else hasIt
 		return EventPanel.Named(format, string.upper(potato.Holder()), holderRoom)
@@ -365,12 +373,21 @@ function PotatoPanel.Build(
 		cells[index] = fuseCell(state, index, beepAge, isOver)
 	end
 
-	local passes = countColumn(state, 1, EIcons.HotPotato, "PASSES", potato.Passes, nil, potato.PassedAt, Timing.PASS)
+	local passes = countColumn(
+		state,
+		1,
+		EIcons.HotPotato,
+		Translate.Mark("PASSES"),
+		potato.Passes,
+		nil,
+		potato.PassedAt,
+		Timing.PASS
+	)
 	local kills = countColumn(
 		state,
 		2,
 		EIcons.MonsterHorde,
-		"KILLED",
+		Translate.Mark("KILLED"),
 		potato.Kills,
 		potato.KillsFrom,
 		potato.KillsAt,
@@ -382,13 +399,13 @@ function PotatoPanel.Build(
 		BarBottom = barBottom,
 		ClearOfSquare = clearOfSquare,
 		Picture = EIcons.HotPotato,
-		Title = "HOT POTATO",
+		Title = Translate.Mark("HOT POTATO"),
 		Accent = accent,
 		Word = function()
 			local how = outcome()
-			if how == EOutcome.Blew then return "BOOM!" end
-			if how == EOutcome.Spared then return "SPARED!" end
-			return "DEFUSED"
+			if how == EOutcome.Blew then return Translate.Mark("BOOM!") end
+			if how == EOutcome.Spared then return Translate.Mark("SPARED!") end
+			return Translate.Mark("DEFUSED")
 		end,
 		WordColor = function()
 			return if outcome() == EOutcome.Defused then Palette.Lavender else Palette.White

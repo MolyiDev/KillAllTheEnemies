@@ -10,11 +10,13 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
+local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local Stamp = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Stamp)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local TitleText = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TitleText)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local TitlesCore = require(ReplicatedStorage.GlobalShared.Core.TitlesCore)
 local Types = require(script.Parent.Types)
 
@@ -199,7 +201,11 @@ local function wearButton(actions: Types.TToastActions, elapsed, isUp): TextButt
 			ZIndex = 5,
 			Hand.WashLayer(hand, 3, 3),
 			Components.Sheen(Hand.Sheen(hand, call), 3, size.X / size.Y),
-			Components.Tracked("WEAR", Layout.WEAR_TEXT, 2, Font.Display, {
+			Lettered.Tracked({
+				Text = "WEAR",
+				Size = Layout.WEAR_TEXT,
+				Tracking = 2,
+				Color = Components.SlabColor("Go"),
 				AnchorPoint = Vector2.new(0.5, 0.5),
 				Position = UDim2.fromScale(0.5, 0.5),
 				ZIndex = 6,
@@ -450,8 +456,9 @@ function Toast.Build(state: Types.TToastState, actions: Types.TToastActions): Sc
 			Visible = function()
 				return state.More() > 0
 			end,
+			AutoLocalize = false,
 			Text = function()
-				return `+{state.More()} MORE`
+				return Translate.F("+{count} MORE", { count = state.More() })
 			end,
 		}),
 		wearButton(actions, elapsed, isUp),

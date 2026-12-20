@@ -5,6 +5,7 @@
 -- running up to its value as it lands, and EXIT drops in under the panel. The rows scroll between the header and the footer, which
 -- stay put; the panel keeps clear of the top of the screen. Closed by EXIT or by a click on the dim.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(script.Parent.Components)
 local ExitButton = require(script.Parent.ExitButton)
@@ -13,6 +14,7 @@ local Motion = require(script.Parent.Motion)
 local ScreenMotion = require(script.Parent.ScreenMotion)
 local Theme = require(script.Parent.Theme)
 local Scrollbar = require(script.Parent.Scrollbar)
+local TextFit = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TextFit)
 local Confirm = require(script.Confirm)
 local Controls = require(script.Controls)
 local Types = require(script.Types)
@@ -64,6 +66,11 @@ local Layout = table.freeze({
 	LABEL_SIZE = 27,
 	DESCRIPTION_Y = 38,
 	DESCRIPTION_SIZE = 20,
+	-- How wide a row's label and description may run, to 24 px short of its control: a slider's reach, a switch, a
+	-- keybind's first slot (a longer language's words take the room; past it they are drawn smaller).
+	SLIDER_ROOM = 440,
+	SWITCH_ROOM = 738,
+	KEY_ROOM = 544,
 	SLIDER_X = 654,
 	SWITCH_X = 823,
 	-- A keybind row's two slots' middles, side by side before its reset.
@@ -292,12 +299,13 @@ function SettingsUI.Build(state: Types.TSettingsState, actions: Types.TActions):
 	local cards: { GuiObject } = table.create(#state.Volumes + #state.Toggles + #state.Keybinds)
 
 	-- One row: his violet card with its words on the left and its controls on the right. `spec` is Order (its place in
-	-- the deal), Y, Text, Description (nil for none), ResetAt (the UiClock time its reset last sent it home) and Build,
-	-- which is handed the row's count-up and whether the pad's selection is on it, and returns what stands on the
-	-- right. On a pad the whole card is the stop, as the hand's hover is: its left and right stay on it, where they move
+	-- the deal), Y, Text, Description (nil for none), Room (how wide they run), ResetAt (the UiClock time its reset last
+	-- sent it home) and Build, which is handed the row's count-up and whether the pad's selection is on it, and returns
+	-- what stands on the right. On a pad the whole card is the stop, as the hand's hover is: its left and right stay on it, where they move
 	-- its control (SettingsController).
 	local function row(spec: { [string]: any }): Frame
 		local text: string, description: string? = spec.Text, spec.Description
+		local room: number = spec.Room
 		local order: number = spec.Order
 		local delay = waveAt(spec.Y)
 		local isComing = comesIn(spec.Y)
@@ -388,17 +396,17 @@ function SettingsUI.Build(state: Types.TSettingsState, actions: Types.TActions):
 						Layout.LABEL_X,
 						if description then Layout.LABEL_HIGH_Y else Layout.LABEL_Y
 					),
-					Size = UDim2.fromOffset(440, Layout.LABEL_SIZE),
-					TextSize = Layout.LABEL_SIZE,
+					Size = UDim2.fromOffset(room, Layout.LABEL_SIZE),
+					TextSize = TextFit.Fit(text, Layout.LABEL_SIZE, room),
 					Text = text,
 				}),
 				if description
 					then label({
 						Name = "Description",
 						Position = UDim2.fromOffset(Layout.LABEL_X, Layout.DESCRIPTION_Y),
-						Size = UDim2.fromOffset(440, Layout.DESCRIPTION_SIZE),
+						Size = UDim2.fromOffset(room, Layout.DESCRIPTION_SIZE),
 						FontFace = Font.DisplayBold,
-						TextSize = Layout.DESCRIPTION_SIZE,
+						TextSize = TextFit.Fit(description, Layout.DESCRIPTION_SIZE, room),
 						TextColor3 = Palette.Lavender,
 						Text = description,
 					})
@@ -427,6 +435,7 @@ function SettingsUI.Build(state: Types.TSettingsState, actions: Types.TActions):
 			Order = index,
 			Y = volumeYs[index],
 			Text = volume.Label,
+			Room = Layout.SLIDER_ROOM,
 			ResetAt = volume.ResetAt,
 			Build = function(counted: () -> number, isPicked: () -> boolean)
 				return {
@@ -454,6 +463,7 @@ function SettingsUI.Build(state: Types.TSettingsState, actions: Types.TActions):
 			Y = toggleYs[index],
 			Text = toggle.Label,
 			Description = toggle.Description,
+			Room = Layout.SWITCH_ROOM,
 			ResetAt = toggle.ResetAt,
 			Build = function(_, isPicked: () -> boolean)
 				return {
@@ -481,6 +491,7 @@ function SettingsUI.Build(state: Types.TSettingsState, actions: Types.TActions):
 			Y = keybindYs[index],
 			Text = keybind.Label,
 			Description = keybind.Description,
+			Room = Layout.KEY_ROOM,
 			ResetAt = keybind.ResetAt,
 			Build = function(_, isPicked: () -> boolean)
 				local pieces = {}

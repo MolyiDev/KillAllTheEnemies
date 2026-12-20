@@ -13,6 +13,7 @@ local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local MissionsCore = require(ReplicatedStorage.GlobalShared.Core.MissionsCore)
 local PadsCore = require(ReplicatedStorage.Shared.Core.PadsCore)
@@ -348,19 +349,23 @@ local function hostButton(
 				ZIndex = 6,
 				create("UICorner")({ CornerRadius = UDim.new(0, 3) }),
 			}),
-			Components.Picture(spec.Picture, {
+			Lettered.Picture({
+				Picture = spec.Picture,
+				Longest = Layout.HOST_GLYPH,
+				LetterSize = spec.TextSize,
+				Color = spec.Color,
 				AnchorPoint = Vector2.new(0.5, 0.5),
 				Position = UDim2.new(0, 42, 0.5, 0),
-				Size = Components.PictureBox(Layout.HOST_GLYPH),
 				ZIndex = 5,
 			}),
-			Label({
+			Lettered.Words({
 				AnchorPoint = Vector2.new(0, 0.5),
 				Position = UDim2.new(0, 72, 0.5, 0),
-				Size = UDim2.fromOffset(size.X - 80, 34),
-				TextYAlignment = Enum.TextYAlignment.Center,
-				TextSize = spec.TextSize,
 				Text = spec.Text,
+				Size = spec.TextSize,
+				Color = spec.Color,
+				MaxWidth = size.X - 80,
+				TextXAlignment = Enum.TextXAlignment.Left,
 				ZIndex = 5,
 			}),
 		}),
@@ -426,21 +431,18 @@ local function clock(
 		Size = UDim2.fromOffset(size.X, size.Y),
 		ZIndex = 3,
 		create("UIScale")({ Scale = dealt }),
-		Label({
+		Lettered.Words({
 			Name = "Seconds",
 			AnchorPoint = Vector2.new(0.5, 0.5),
 			Position = UDim2.new(0.5, 0, 0.5, -8),
-			Size = UDim2.fromOffset(size.X, Layout.CLOCK_TEXT),
-			TextXAlignment = Enum.TextXAlignment.Center,
-			TextYAlignment = Enum.TextYAlignment.Center,
-			TextSize = Layout.CLOCK_TEXT,
-			TextColor3 = function()
-				return if isFull() or isGoing() then Palette.Gold else Palette.White
-			end,
-			ZIndex = 5,
 			Text = function()
-				return if isGoing() then "GO" else `{math.max(seconds(), 0)}s`
+				return if isGoing() then Translate.T("GO") else `{math.max(seconds(), 0)}s`
 			end,
+			IsVerbatim = true,
+			Size = Layout.CLOCK_TEXT,
+			-- The bar's colour: pink counting, gold once the pad is full or going.
+			Color = hot,
+			ZIndex = 5,
 			create("UIScale")({
 				Scale = function()
 					return 1 + punch()
@@ -515,18 +517,14 @@ local function status(state: Types.TLobbyState, view: () -> { [string]: any }): 
 				wordWidth(math.ceil(bounds.X / math.max(vide.untrack(state.PageScale), 0.01)))
 			end),
 		}),
-		Label({
+		Lettered.Words({
 			Name = "Word",
 			AnchorPoint = Vector2.new(0.5, 0.5),
 			Position = UDim2.fromScale(0.5, 0.5),
-			Size = UDim2.new(1, 0, 0, Layout.STATUS_TEXT),
-			TextXAlignment = Enum.TextXAlignment.Center,
-			TextYAlignment = Enum.TextYAlignment.Center,
-			TextSize = Layout.STATUS_TEXT,
-			TextColor3 = Palette.Gold,
-			ZIndex = 6,
 			Text = word,
-			create("UIPadding")({ PaddingTop = UDim.new(0, 2) }),
+			Size = Layout.STATUS_TEXT,
+			Color = Palette.Gold,
+			ZIndex = 6,
 		}),
 	})
 end
@@ -553,6 +551,9 @@ local function boost(state: Types.TLobbyState, actions: Types.TLobbyActions, dea
 	end)
 	local size = Layout.BOOST_SIZE
 	local textLeft = Layout.BOOST_TEXT_LEFT
+	local boostColor = function(): Color3
+		return if isLit() then Theme.Color.Gem else Palette.Lavender
+	end
 	local valueLeft = textLeft + Layout.BOOST_GEM + Layout.BOOST_GEM_GAP
 
 	local panel = Components.Panel({ Brackets = true, HasInsetLine = false }, {
@@ -566,47 +567,52 @@ local function boost(state: Types.TLobbyState, actions: Types.TLobbyActions, dea
 				return dealt() * (1 + punch())
 			end,
 		}),
-		Components.Picture(EIcons.Friends, {
+		Lettered.Picture({
+			Picture = EIcons.Friends,
+			Longest = Layout.BOOST_PICTURE,
+			LetterSize = Layout.BOOST_VALUE_TEXT,
+			Color = Palette.Lavender,
 			AnchorPoint = Vector2.new(0.5, 0.5),
 			Position = UDim2.fromOffset(Layout.BOOST_PICTURE_X, size.Y / 2),
-			Size = Components.PictureBox(Layout.BOOST_PICTURE),
 			ZIndex = 5,
 		}),
-		Label({
+		Lettered.Words({
 			Name = "Title",
-			Position = UDim2.fromOffset(textLeft, Layout.BOOST_TITLE_Y),
-			Size = UDim2.fromOffset(size.X - textLeft, Layout.BOOST_TITLE_TEXT),
-			TextSize = Layout.BOOST_TITLE_TEXT,
-			TextColor3 = Palette.Lavender,
-			ZIndex = 5,
+			AnchorPoint = Vector2.new(0, 0.5),
+			Position = UDim2.fromOffset(textLeft, Layout.BOOST_TITLE_Y + Layout.BOOST_TITLE_TEXT / 2),
 			Text = "FRIEND BOOST",
+			Size = Layout.BOOST_TITLE_TEXT,
+			Color = Palette.Lavender,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			ZIndex = 5,
 		}),
-		Components.Picture(EIcons.Gem, {
+		Lettered.Picture({
+			Picture = EIcons.Gem,
+			Longest = Layout.BOOST_GEM,
+			LetterSize = Layout.BOOST_VALUE_TEXT,
+			Color = boostColor,
 			AnchorPoint = Vector2.new(0.5, 0.5),
 			Position = UDim2.fromOffset(textLeft + Layout.BOOST_GEM / 2, Layout.BOOST_VALUE_Y),
-			Size = Components.PictureBox(Layout.BOOST_GEM),
 			ImageTransparency = function()
 				return if isLit() then 0 else 0.45
 			end,
 			ZIndex = 5,
 		}),
-		Label({
+		Lettered.Words({
 			Name = "Value",
 			AnchorPoint = Vector2.new(0, 0.5),
 			Position = UDim2.fromOffset(valueLeft, Layout.BOOST_VALUE_Y),
-			Size = UDim2.fromOffset(size.X - valueLeft, Layout.BOOST_VALUE_TEXT),
-			TextYAlignment = Enum.TextYAlignment.Center,
-			TextSize = Layout.BOOST_VALUE_TEXT,
-			TextColor3 = function()
-				return if isLit() then Theme.Color.Gem else Palette.Lavender
+			Text = function()
+				return Translate.F("+{percent}% GEMS", { percent = percent() })
 			end,
+			IsVerbatim = true,
+			Size = Layout.BOOST_VALUE_TEXT,
+			Color = boostColor,
 			TextTransparency = function()
 				return if isLit() then 0 else 0.3
 			end,
+			TextXAlignment = Enum.TextXAlignment.Left,
 			ZIndex = 5,
-			Text = function()
-				return `+{percent()}% GEMS`
-			end,
 		}),
 		create("Frame")({
 			Name = "Flash",
@@ -794,8 +800,12 @@ function Queue.Build(state: Types.TLobbyState, actions: Types.TLobbyActions, bac
 					AnchorPoint = Vector2.new(0.5, 0.5),
 					Position = UDim2.fromOffset(Layout.CARD.X, Layout.COUNT_Y),
 					Text = function()
-						return `{view().Count} / {view().MaxPlayers} PLAYERS`
+						return Translate.F(
+							"{count} / {most} PLAYERS",
+							{ count = view().Count, most = view().MaxPlayers }
+						)
 					end,
+					IsVerbatim = true,
 					Size = Layout.COUNT_TEXT,
 					Color = Palette.Lavender,
 				}),

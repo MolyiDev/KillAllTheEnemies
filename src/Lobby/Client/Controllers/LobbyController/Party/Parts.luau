@@ -10,6 +10,8 @@ local DifficultyLook = require(StarterPlayer.StarterPlayerScripts.GlobalClient.U
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
+local TextFit = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TextFit)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local MapsCore = require(ReplicatedStorage.GlobalShared.Core.MapsCore)
 local MissionsCore = require(ReplicatedStorage.GlobalShared.Core.MissionsCore)
@@ -53,6 +55,8 @@ Parts.SOFT = "rbxassetid://131076345923453"
 
 -- A party by its size.
 Parts.PARTY_NAMES = table.freeze({ "SOLO", "DUO", "TRIO", "QUAD" })
+-- Room either side of a difficulty tag's word (DifficultyTag), both sides together.
+Parts.TAG_PAD = 16
 Parts.DIFFICULTY_PICTURES = DifficultyLook.PICTURES
 Parts.DIFFICULTY_COLORS = DifficultyLook.COLORS
 -- How hot each difficulty burns the screen (its panel's edge and glow, its rule, the map's picture), 0 to 1.
@@ -142,9 +146,12 @@ function Parts.PrizeWords(mission: TData.TMission, index: number): (string, stri
 	return `+{Components.Commas(gems)}`, `+{xp}`
 end
 Parts.PRIZE_PICTURES = table.freeze({ EIcons.Gem, EIcons.Rank })
+-- Each prize's lettered colour, beside its picture: the Gems' blue and the XP's gold.
+Parts.PRIZE_COLORS = table.freeze({ Theme.Color.Gem, Palette.Gold })
 
--- A difficulty's name on its own slab, `props` placing it.
-function Parts.DifficultyTag(difficulty: () -> string, textSize: number, props: { [any]: any }): Frame
+-- A difficulty's name on its own slab `size` big, `props` placing it: wider for a word longer in the player's language
+-- (from its left), never narrower.
+function Parts.DifficultyTag(difficulty: () -> string, textSize: number, size: Vector2, props: { [any]: any }): Frame
 	return Components.Slab({
 		Kind = function()
 			return Parts.DIFFICULTY_SLABS[difficulty()] or "Go"
@@ -152,6 +159,10 @@ function Parts.DifficultyTag(difficulty: () -> string, textSize: number, props: 
 	}, {
 		Name = "Difficulty",
 		ZIndex = 6,
+		Size = function()
+			local words = TextFit.Width(Translate.T(string.upper(difficulty())), textSize)
+			return UDim2.fromOffset(math.max(size.X, math.ceil(words) + Parts.TAG_PAD), size.Y)
+		end,
 		Parts.Label({
 			AnchorPoint = Vector2.new(0.5, 0.5),
 			Position = UDim2.fromScale(0.5, 0.5),

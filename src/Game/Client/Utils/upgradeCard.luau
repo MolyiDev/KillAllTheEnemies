@@ -13,6 +13,7 @@ local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Co
 local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local Ribbon = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Ribbon)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local UpgradesCore = require(ReplicatedStorage.GlobalShared.Core.UpgradesCore)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
@@ -200,7 +201,7 @@ local function hotTag(state: TCardState, isHot: () -> boolean): Frame
 			ZIndex = 4,
 		}),
 		Lettered.Words({
-			Text = "HOT +1",
+			Text = Translate.Mark("HOT +1"),
 			Size = HotLook.TAG_TEXT,
 			Color = HOT,
 			IsLeaning = true,
@@ -302,7 +303,7 @@ function Card.Front(state: TCardState): Frame
 			Corner = "TopRight",
 			Text = function()
 				local level = state.Level()
-				return if level > 1 then `LV {level}` else "NEW"
+				return if level > 1 then Translate.F("LV {level}", { level = level }) else Translate.T("NEW")
 			end,
 			Color = accent,
 			IsInk = function()
@@ -353,9 +354,11 @@ function Card.Front(state: TCardState): Frame
 			TextColor3 = Palette.Lavender,
 			TextWrapped = true,
 			TextYAlignment = Enum.TextYAlignment.Top,
+			-- Translated before its number goes in.
+			AutoLocalize = false,
 			Text = function()
 				local upgrade = data()
-				return if upgrade then UpgradesCore.Describe(upgrade, state.Rarity()) else ""
+				return if upgrade then UpgradesCore.Describe(upgrade, state.Rarity(), Translate.T) else ""
 			end,
 		}),
 		tag(state, function()

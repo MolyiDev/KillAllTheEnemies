@@ -16,6 +16,7 @@ local Notice = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Notice
 local ItemCard = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ItemCard)
 local Scrollbar = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Scrollbar)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local LoadoutCore = require(ReplicatedStorage.GlobalShared.Core.LoadoutCore)
@@ -291,9 +292,16 @@ local function card(
 					end,
 				}),
 				if giftDay
-					then ItemCard.Chip(`DAY {giftDay}`, Palette.Pink, false, EIcons.GiftBox, {
-						Position = UDim2.fromOffset(0, 0),
-					})
+					then ItemCard.Chip(
+						Translate.F("DAY {day}", { day = giftDay }),
+						Palette.Pink,
+						false,
+						EIcons.GiftBox,
+						{
+							Position = UDim2.fromOffset(0, 0),
+							AutoLocalize = false,
+						}
+					)
 					elseif way == "Plus" then ItemCard.Chip("PLUS", Palette.Violet, false, "Plus", {
 						Position = UDim2.fromOffset(0, 0),
 					})
@@ -310,6 +318,7 @@ local function card(
 						EIcons.Gem,
 						{
 							Position = UDim2.fromOffset(0, 0),
+							AutoLocalize = false,
 						}
 					)
 					else Parts.Badge("Lock", ItemCard.BADGE, {}),
@@ -656,7 +665,7 @@ function List.Build(state: Types.TWeaponsState, actions: Types.TWeaponsActions, 
 				Heading.Title("Panel", {
 					Glyph = EIcons.Rifle,
 					Text = function()
-						return `TIER {state.Tier()}`
+						return Translate.F("TIER {tier}", { tier = state.Tier() })
 					end,
 					Slide = tierSlide,
 					Shown = tierShown,
@@ -666,7 +675,7 @@ function List.Build(state: Types.TWeaponsState, actions: Types.TWeaponsActions, 
 				}),
 				Heading.Info({
 					Text = function()
-						return `{owned()} / {total()} OWNED`
+						return Translate.F("{owned} / {total} OWNED", { owned = owned(), total = total() })
 					end,
 					Slide = tierSlide,
 					Shown = tierShown,

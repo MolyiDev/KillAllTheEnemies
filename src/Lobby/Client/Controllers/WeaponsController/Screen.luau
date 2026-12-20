@@ -14,6 +14,7 @@ local Notice = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Notice
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local TabBar = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TabBar)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local LoadoutCore = require(ReplicatedStorage.GlobalShared.Core.LoadoutCore)
 local Flight = require(script.Parent.Flight)
@@ -126,7 +127,9 @@ local function tab(state: Types.TWeaponsState, actions: Types.TWeaponsActions, e
 		end,
 		Hand = hand,
 		Accent = accent,
-		Title = `TIER {tier}`,
+		Title = function()
+			return Translate.F("TIER {tier}", { tier = tier })
+		end,
 		IsSelected = isPicked,
 		Sheen = glint,
 		Grown = function()

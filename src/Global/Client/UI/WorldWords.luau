@@ -10,10 +10,12 @@
 -- their own, which TextSizeController follows. A picture beside the words is lettered too: a flat white mark (an
 -- Icons cell: ArrowBold) takes the face's colours as a letter does, a rendered picture (the coin) keeps its own, and
 -- both stand on the block in the ink outline, drawn from tinted copies of the picture. Steps on UiClock while shown or
--- moving, writing only what changed.
+-- moving, writing only what changed. The words are translated here (UI/Translate's T: cut into letters, the engine's
+-- own translation cannot reach them).
 local StarterPlayer = game:GetService("StarterPlayer")
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local TypedLine = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TypedLine)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 
@@ -157,6 +159,8 @@ export type TOptions = {
 	LeadLettered: boolean?,
 	Trail: string?,
 	TrailRotation: number?,
+	-- Drawn as they are, never translated: a player's name, a code.
+	IsVerbatim: boolean?,
 }
 
 export type TWords = {
@@ -676,7 +680,7 @@ function WorldWords.new(options: TOptions): TWords
 	-- The words as `wanted`: a letter that changed (or is new) slams in where it stands, one that stays slides to
 	-- its new place, and one past the end goes at once.
 	local function set(wanted: string)
-		local nextText = fitted(wanted)
+		local nextText = fitted(if options.IsVerbatim then wanted else Translate.T(wanted))
 		if nextText == text and hasText then return end
 		text = nextText
 		hasText = true

@@ -15,6 +15,7 @@ local dropPodShow = require(script.Parent.Parent.Parent.Utils.dropPodShow)
 local meteorFx = require(script.Parent.Parent.Parent.Utils.meteorFx)
 local upgradePodFx = require(script.Parent.Parent.Parent.Utils.upgradePodFx)
 local GameTitle = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.GameTitle)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local dropPodRig = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.dropPodRig)
 local podClips = require(ReplicatedStorage.GlobalShared.Utils.podClips)
 local PodCore = require(ReplicatedStorage.Shared.Core.PodCore)
@@ -186,6 +187,9 @@ local function hit(landing: TLanding)
 	stage.Beat(2)
 end
 
+----------------------------------------------------------------------------------------------------------------------
+-- Scene 6: THE LANDING (0 to T.CUT_INSIDE) and the end of scene 7 (outside again from T.OPEN)
+----------------------------------------------------------------------------------------------------------------------
 -- The camera while it is outside: (eye, look, field of view).
 local function outside(landing: TLanding, t: number): (Vector3, Vector3, number)
 	local stage = landing.Stage
@@ -235,6 +239,9 @@ local function outside(landing: TLanding, t: number): (Vector3, Vector3, number)
 	return turned, pivot, Tune.EXIT_FOV + (podViews.FOV_SQUAD - Tune.EXIT_FOV) * ease(span(t, T.TURN, T.HAND))
 end
 
+----------------------------------------------------------------------------------------------------------------------
+-- Scene 7: THE DECOY (T.CUT_INSIDE to the hand back)
+----------------------------------------------------------------------------------------------------------------------
 -- Inside, in the dark: the hull drummed on, the cabin jumping with each blow.
 local function inside(landing: TLanding, t: number, dt: number): CFrame
 	local stage = landing.Stage
@@ -317,6 +324,7 @@ function Landing.Step(landing: TLanding, t: number, dt: number): (CFrame, number
 		landing.Held += t - T.WAIT
 		t = T.WAIT
 	end
+	-- Scene 6.
 	if once(landing, "start", 0, t) then
 		stage.Cue("Intro/Incoming")
 		stage.Pod.Model.Parent = nil
@@ -337,6 +345,7 @@ function Landing.Step(landing: TLanding, t: number, dt: number): (CFrame, number
 	end
 	if once(landing, "titleOut", T.TITLE_OUT, t) then stage.Title(false) end
 
+	-- Scene 7 (from T.CUT_INSIDE: the cut inside is the camera's, below).
 	if once(landing, "press", T.WAIT + 0.001, t) then
 		landing.Jolt = 1
 		Commander.Kick(body, 1, 2)
@@ -348,7 +357,7 @@ function Landing.Step(landing: TLanding, t: number, dt: number): (CFrame, number
 	end
 	-- The server throws it (TutorialService's Decoy beat) as the shot outside looks at the doorway.
 	if once(landing, "throw", T.THROW, t) then stage.Beat(4) end
-	if once(landing, "go", T.THROW + 0.9, t) then stage.Say("They can't resist it. Go!", 2, "Glad") end
+	if once(landing, "go", T.THROW + 0.9, t) then stage.Say(Translate.Mark("They can't resist it. Go!"), 2, "Glad") end
 
 	local frame, fov
 	if t >= T.CUT_DOOR and t < T.OPEN then

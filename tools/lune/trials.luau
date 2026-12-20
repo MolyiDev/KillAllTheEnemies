@@ -230,6 +230,43 @@ if painted then
 	print("COLORS: an outfit painted during the trial is worn after it, its paint kept")
 end
 
+-- ADJUST is the pass's too: a new move needs it, one kept (worn, or in an outfit) goes back on without it, and a look put
+-- back at rest never needs it.
+profile = profileOf()
+save = profile.Equipment
+local movable = nil
+for _, look in EquipmentCore.Looks do
+	if look.Piece and save.Owned[look.Piece.Name] and EquipmentCore.CanAdjust(look) then
+		movable = look
+		break
+	end
+end
+check(movable, "no movable look to test ADJUST with")
+if movable then
+	local dress = EquipmentCore.DressOf(save)
+	EquipmentCore.PutOn(dress, movable, nil, function()
+		return true
+	end)
+	local moved = EquipmentCore.RestAdjust()
+	moved[1] = 80
+	dress.Adjusts[movable.Id] = moved
+	check(not EquipmentCore.CanWear(save, dress, false), "a new move is worn without the pass")
+	check(EquipmentCore.CanWear(save, dress, true), "a move cannot be worn with the pass")
+	EquipmentCore.Wear(save, dress)
+	save.Outfits = { ["1"] = EquipmentCore.OutfitOf(EquipmentCore.DressOf(save)) }
+	check(EquipmentCore.CanWear(save, EquipmentCore.DressOf(save), false), "a kept move cannot be worn after the trial")
+	save.Adjust = nil
+	local outfit = EquipmentCore.DressOfOutfit(save, save.Outfits["1"])
+	check(EquipmentCore.CanWear(save, outfit, false), "an outfit moved during the trial cannot be worn after it")
+	local rest = EquipmentCore.CloneDress(outfit)
+	rest.Adjusts[movable.Id] = EquipmentCore.RestAdjust()
+	check(EquipmentCore.CanWear(save, rest, false), "a look put back at rest needs the pass")
+	local other = EquipmentCore.CloneDress(outfit)
+	other.Adjusts[movable.Id][2] = 20
+	check(not EquipmentCore.CanWear(save, other, false), "a move new to the player is worn without the pass")
+	print("STYLE PASS: ADJUST needs it, a kept move does not")
+end
+
 if failures > 0 then
 	print(`{failures} checks failed`)
 	process.exit(1)

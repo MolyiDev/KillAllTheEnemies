@@ -12,22 +12,21 @@ local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Co
 local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local Heading = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Heading)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local TextFit = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TextFit)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local GunPicture = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.GunPicture)
-local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local rewardFlights = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.rewardFlights)
 local uiSounds = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.uiSounds)
+local resultParts = require(script.Parent.Parent.Parent.Utils.resultParts)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local Types = require(script.Parent.Types)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 
 local create = vide.create
 local derive = vide.derive
-local source = vide.source
-local spring = vide.spring
 local Palette = Theme.Palette
-local Font = Theme.Font
 local Progress = Motion.Progress
 local Lerp = Motion.Lerp
 
@@ -148,6 +147,9 @@ local Layout = table.freeze({
 	DOUBLE_GEM_AT = Vector2.new(1052, 413),
 })
 
+-- The room a stat's caption has: to its plate's right edge.
+local STAT_LABEL_ROOM = Layout.STAT.X - Layout.STAT_LABEL.X - 8
+
 -- The open and shut is every screen's (ScreenMotion); only the dim is deeper, over a fight.
 local Shared = ScreenMotion.Timing
 local Timing = table.freeze({
@@ -223,10 +225,6 @@ local Timing = table.freeze({
 	-- A count that changed swells its number.
 	VOTE = 0.3,
 	VOTE_SCALE = 0.2,
-	-- A button under the hand, and one pressed.
-	HOVER_SCALE = 1.03,
-	PRESS_SCALE = 0.96,
-	HOVER_GLOW = 0.38,
 	-- The buttons that are bought catch the light in turn, and REVIVE's heart beats twice a cycle.
 	ASK_EVERY = 3.4,
 	ASK_SHEEN = 0.8,
@@ -338,17 +336,6 @@ Results.Seconds = table.freeze({
 	DOUBLED = Timing.FIRST_LAND + Timing.SPREAD + Timing.LAND_FLASH + 0.1,
 	GESTURE = math.max(Timing.TICK, Timing.VOTE) + 0.05,
 })
-
-local function label(props: { [any]: any }): TextLabel
-	return create("TextLabel")({
-		BackgroundTransparency = 1,
-		FontFace = Font.Display,
-		TextColor3 = Palette.White,
-		TextXAlignment = Enum.TextXAlignment.Left,
-		ZIndex = 2,
-		props,
-	})
-end
 
 -- 7550 -> "7.6K", as his big numbers are written (his 15.1K is twice his 7.6K, so they are rounded, not cut).
 local function compact(value: number): string
@@ -467,119 +454,9 @@ local function dealt(
 	})
 end
 
--- His brackets round a card, fainter than a button's.
-local function cardBrackets(): Frame
-	return Components.Brackets(nil, 0.65, 22)
-end
-
--- A light crossing its parent's face as `travel` runs 0 to 1, cut to the face.
-local function sheen(travel: () -> number): Frame
-	return create("Frame")({
-		Name = "SheenWindow",
-		Size = UDim2.fromScale(1, 1),
-		BackgroundTransparency = 1,
-		ClipsDescendants = true,
-		ZIndex = 3,
-		Components.Sheen(travel, 3),
-	})
-end
-
--- A glyph and a word side by side in the middle of a button, as he sets them.
-local function caption(spec: { [string]: any }): Frame
-	return create("Frame")({
-		Name = "Caption",
-		Size = UDim2.fromScale(1, 1),
-		BackgroundTransparency = 1,
-		ZIndex = 4,
-		create("UIListLayout")({
-			FillDirection = Enum.FillDirection.Horizontal,
-			HorizontalAlignment = Enum.HorizontalAlignment.Center,
-			VerticalAlignment = Enum.VerticalAlignment.Center,
-			Padding = UDim.new(0, spec.Gap),
-			SortOrder = Enum.SortOrder.LayoutOrder,
-		}),
-		-- In a holder of its own, so a picture that swells (IconChild, a UIScale) does not push the word about. Robux
-		-- is the flat glyph (Glyph), as Roblox draws it.
-		if spec.Icon
-			then create("Frame")({
-				LayoutOrder = 1,
-				Size = Components.PictureBox(spec.IconSize),
-				BackgroundTransparency = 1,
-				Visible = spec.IsIconShown,
-				Components.Picture(spec.Icon, {
-					AnchorPoint = Vector2.new(0.5, 0.5),
-					Position = UDim2.fromScale(0.5, 0.5),
-					Size = UDim2.fromScale(1, 1),
-					spec.IconChild,
-				}),
-			})
-			elseif spec.Glyph then create("Frame")({
-				LayoutOrder = 1,
-				Size = Components.GlyphBox(spec.IconSize),
-				BackgroundTransparency = 1,
-				Visible = spec.IsIconShown,
-				Components.Icon(spec.Glyph, {
-					AnchorPoint = Vector2.new(0.5, 0.5),
-					Position = UDim2.fromScale(0.5, 0.5),
-					Size = UDim2.fromScale(1, 1),
-					ImageColor3 = Palette.White,
-				}),
-			})
-			else nil,
-		label({
-			LayoutOrder = 2,
-			Size = UDim2.fromOffset(0, spec.TextSize),
-			AutomaticSize = Enum.AutomaticSize.X,
-			TextSize = spec.TextSize,
-			Text = spec.Text,
-		}),
-	})
-end
-
--- One of his glossy buttons at `at` of what holds it. `spec`: Name, At (may be a source), IsShown (a source, or nil
--- for always), Size, Kind (may be a source), Icon, IconSize,
--- IconChild, IsIconShown, Text (may be a source), TextSize, Gap, Activated (nil for one that does nothing), IsLive (a
--- source: it answers the hand), Light (a source of a sheen's travel, or nil).
-local function slabButton(spec: { [string]: any }): TextButton
-	local isLive = spec.IsLive or function()
-		return spec.Activated ~= nil
-	end
-	local hand = Hand.React("Operate", isLive)
-
-	return Components.Button({
-		Name = spec.Name,
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = function()
-			local at = if type(spec.At) == "function" then spec.At() else spec.At
-			return UDim2.fromOffset(at.X + spec.Size.X / 2, at.Y + spec.Size.Y / 2)
-		end,
-		Size = UDim2.fromOffset(spec.Size.X, spec.Size.Y),
-		BackgroundTransparency = 1,
-		ZIndex = 2,
-		Visible = spec.IsShown,
-		Active = isLive,
-		Activated = function()
-			if not spec.Activated or not isLive() then return end
-			hand.Commit()
-			spec.Activated()
-		end,
-		hand.Events,
-		create("UIScale")({ Scale = hand.Scale }),
-		Components.Slab({
-			Kind = spec.Kind,
-			Brackets = hand.Rise,
-			GlowTransparency = function()
-				return Lerp(0.6, Timing.HOVER_GLOW, hand.Light())
-			end,
-		}, {
-			Name = "Face",
-			Size = UDim2.fromScale(1, 1),
-			caption(spec),
-			Hand.WashLayer(hand, 3, 4),
-			sheen(if spec.Light then Hand.Sheen(hand, spec.Light) else hand.Glint),
-		}),
-	}) :: TextButton
-end
+local cardBrackets = resultParts.CardBrackets
+local sheen = resultParts.Sheen
+local slabButton = resultParts.SlabButton
 
 -- The header: SQUAD WIPED under its skull, and the countdown to the lobby at the other end.
 local function header(state: Types.THudState, clock: TClock): { Instance }
@@ -623,31 +500,46 @@ local function header(state: Types.THudState, clock: TClock): { Instance }
 		create("Frame")({
 			Name = "TitleWindow",
 			Position = UDim2.fromOffset(Layout.TITLE.X, Layout.TITLE.Y),
-			Size = UDim2.fromOffset(620, Layout.TITLE_SIZE),
+			-- Room under the words for their lettered block and ink, which the window would clip.
+			Size = UDim2.fromOffset(
+				620,
+				Layout.TITLE_SIZE + Lettered.DeepOf(Layout.TITLE_SIZE) + Lettered.InkOf(Layout.TITLE_SIZE)
+			),
 			BackgroundTransparency = 1,
 			ClipsDescendants = true,
 			ZIndex = 2,
-			label({
+			Lettered.Words({
 				Name = "Title",
 				Position = function()
 					return UDim2.fromOffset(slide(), 0)
 				end,
-				Size = UDim2.fromScale(1, 1),
-				TextSize = Layout.TITLE_SIZE,
+				Text = Translate.Mark("SQUAD WIPED"),
+				Size = Layout.TITLE_SIZE,
+				Color = Palette.Pink,
+				TextXAlignment = Enum.TextXAlignment.Left,
 				TextTransparency = hidden,
-				Text = "SQUAD WIPED",
+				ZIndex = 2,
 			}),
 		}),
-		label({
+		-- Its left edge his, until a longer translation grows it left, away from the badge.
+		Lettered.Words({
 			Name = "Returning",
-			Position = UDim2.fromOffset(Layout.RETURN.X, Layout.RETURN.Y),
-			Size = UDim2.fromOffset(150, Layout.RETURN_SIZE),
-			TextSize = Layout.RETURN_SIZE,
-			TextColor3 = Palette.Lavender,
+			AnchorPoint = Vector2.new(0, 0.5),
+			Position = function()
+				local width = math.ceil(TextFit.Width(Translate.T("RETURNING IN"), Layout.RETURN_SIZE))
+				return UDim2.fromOffset(
+					math.min(Layout.RETURN.X, Layout.BADGE.X - width),
+					Layout.RETURN.Y + Layout.RETURN_SIZE / 2
+				)
+			end,
+			Size = Layout.RETURN_SIZE,
+			Color = Palette.Lavender,
+			TextXAlignment = Enum.TextXAlignment.Left,
 			TextTransparency = function()
 				return 1 - counted()
 			end,
 			Text = "RETURNING IN",
+			ZIndex = 2,
 		}),
 		-- The seconds are its own label over a wordless tag, so they can drop on each tick.
 		Components.Tag({
@@ -670,16 +562,16 @@ local function header(state: Types.THudState, clock: TClock): { Instance }
 					return 1 + Timing.LAST_SWELL * swell * swell
 				end,
 			}),
-			label({
+			Lettered.Words({
 				Name = "Seconds",
 				ZIndex = 5,
+				AnchorPoint = Vector2.new(0.5, 0.5),
 				Position = function()
-					return UDim2.fromOffset(0, -math.round(Timing.TICK_DROP * tick()))
+					return UDim2.new(0.5, 0, 0.5, -math.round(Timing.TICK_DROP * tick()))
 				end,
-				Size = UDim2.fromScale(1, 1),
-				TextXAlignment = Enum.TextXAlignment.Center,
-				TextSize = Layout.BADGE_TEXT,
-				TextColor3 = Palette.Ink,
+				Size = Layout.BADGE_TEXT,
+				Color = Palette.Green,
+				IsVerbatim = true,
 				TextTransparency = function()
 					return math.max(1 - counted(), 0.6 * tick())
 				end,
@@ -751,24 +643,36 @@ local function stat(spec: { [string]: any }): Frame
 				ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
 			}),
 		}),
-		Components.Picture(spec.Icon, {
+		Lettered.Picture({
+			Picture = spec.Icon,
+			Longest = Layout.STAT_ICON_SIZE,
+			LetterSize = Layout.STAT_VALUE_SIZE,
+			Color = spec.Color,
 			AnchorPoint = Vector2.new(0.5, 0.5),
 			Position = UDim2.fromOffset(Layout.STAT_ICON.X, Layout.STAT_ICON.Y),
-			Size = Components.PictureBox(Layout.STAT_ICON_SIZE),
 			ZIndex = 2,
 		}),
-		label({
-			Position = UDim2.fromOffset(Layout.STAT_LABEL.X, Layout.STAT_LABEL.Y),
-			Size = UDim2.fromOffset(150, Layout.STAT_LABEL_SIZE),
-			TextSize = Layout.STAT_LABEL_SIZE,
-			TextColor3 = Palette.Lavender,
+		-- Fitted to its translation.
+		Lettered.Words({
+			AnchorPoint = Vector2.new(0, 0.5),
+			Position = UDim2.fromOffset(Layout.STAT_LABEL.X, Layout.STAT_LABEL.Y + Layout.STAT_LABEL_SIZE / 2),
+			Size = Layout.STAT_LABEL_SIZE,
+			MaxWidth = STAT_LABEL_ROOM,
+			Color = Palette.Lavender,
+			TextXAlignment = Enum.TextXAlignment.Left,
 			Text = spec.Label,
+			ZIndex = 2,
 		}),
-		label({
-			Position = UDim2.fromOffset(Layout.STAT_VALUE.X, Layout.STAT_VALUE.Y),
-			Size = UDim2.fromOffset(160, Layout.STAT_VALUE_SIZE),
-			TextSize = Layout.STAT_VALUE_SIZE,
+		Lettered.Words({
+			AnchorPoint = Vector2.new(0, 0.5),
+			Position = UDim2.fromOffset(Layout.STAT_VALUE.X, Layout.STAT_VALUE.Y + Layout.STAT_VALUE_SIZE / 2),
+			Size = Layout.STAT_VALUE_SIZE,
+			MaxWidth = Layout.STAT.X - Layout.STAT_VALUE.X - 8,
+			Color = spec.Color,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			IsVerbatim = true,
 			Text = spec.Value,
+			ZIndex = 2,
 		}),
 	})
 end
@@ -894,12 +798,14 @@ local function waveCard(state: Types.THudState, clock: TClock): Frame
 		Name = "Wave",
 		Size = UDim2.fromScale(1, 1),
 		cardBrackets(),
-		label({
-			Position = UDim2.fromOffset(Layout.WAVE_LABEL.X, Layout.WAVE_LABEL.Y),
-			Size = UDim2.fromOffset(240, Layout.WAVE_LABEL_SIZE),
-			TextSize = Layout.WAVE_LABEL_SIZE,
-			TextColor3 = Palette.Pink,
+		Lettered.Words({
+			AnchorPoint = Vector2.new(0, 0.5),
+			Position = UDim2.fromOffset(Layout.WAVE_LABEL.X, Layout.WAVE_LABEL.Y + Layout.WAVE_LABEL_SIZE / 2),
+			Size = Layout.WAVE_LABEL_SIZE,
+			Color = Palette.Pink,
+			TextXAlignment = Enum.TextXAlignment.Left,
 			Text = "WAVE REACHED",
+			ZIndex = 2,
 		}),
 		-- Lettered in the card's pink, slamming in as the count lands.
 		Lettered.Words({
@@ -945,8 +851,9 @@ local function waveCard(state: Types.THudState, clock: TClock): Frame
 			Name = "Kills",
 			At = Layout.KILLS,
 			Edge = Colors.KILLS_EDGE,
+			Color = Palette.Pink,
 			Icon = EIcons.Skull,
-			Label = "SQUAD KILLS",
+			Label = Translate.Mark("SQUAD KILLS"),
 			Value = function()
 				return Components.Commas(math.round(results.SquadKills() * stats()))
 			end,
@@ -955,8 +862,9 @@ local function waveCard(state: Types.THudState, clock: TClock): Frame
 			Name = "Time",
 			At = Layout.TIME,
 			Edge = Colors.TIME_EDGE,
+			Color = Palette.Gold,
 			Icon = EIcons.Stopwatch,
-			Label = "TIME SURVIVED",
+			Label = Translate.Mark("TIME SURVIVED"),
 			Value = function()
 				local seconds = math.round(results.Seconds() * stats())
 				return `{seconds // 60}:{string.format("%02d", seconds % 60)}`
@@ -1052,12 +960,14 @@ local function gemsCard(clock: TClock, gems: TGems): Frame
 		Name = "Gems",
 		Size = UDim2.fromScale(1, 1),
 		cardBrackets(),
-		label({
-			Position = UDim2.fromOffset(Layout.GEMS_LABEL.X, Layout.GEMS_LABEL.Y),
-			Size = UDim2.fromOffset(240, Layout.GEMS_LABEL_SIZE),
-			TextSize = Layout.GEMS_LABEL_SIZE,
-			TextColor3 = Colors.GEM,
+		Lettered.Words({
+			AnchorPoint = Vector2.new(0, 0.5),
+			Position = UDim2.fromOffset(Layout.GEMS_LABEL.X, Layout.GEMS_LABEL.Y + Layout.GEMS_LABEL_SIZE / 2),
+			Size = Layout.GEMS_LABEL_SIZE,
+			Color = Colors.GEM,
+			TextXAlignment = Enum.TextXAlignment.Left,
 			Text = "GEMS EARNED",
+			ZIndex = 2,
 		}),
 		-- Lettered with the count beside it.
 		Lettered.Picture({
@@ -1100,14 +1010,14 @@ local function gemsCard(clock: TClock, gems: TGems): Frame
 				end,
 			}),
 		}),
-		label({
-			AnchorPoint = Vector2.new(1, 0),
-			Position = UDim2.fromOffset(Layout.TOTAL_RIGHT, Layout.TOTAL_LABEL_Y),
-			Size = UDim2.fromOffset(120, Layout.TOTAL_LABEL_SIZE),
+		Lettered.Words({
+			AnchorPoint = Vector2.new(1, 0.5),
+			Position = UDim2.fromOffset(Layout.TOTAL_RIGHT, Layout.TOTAL_LABEL_Y + Layout.TOTAL_LABEL_SIZE / 2),
+			Size = Layout.TOTAL_LABEL_SIZE,
+			Color = Palette.Lavender,
 			TextXAlignment = Enum.TextXAlignment.Right,
-			TextSize = Layout.TOTAL_LABEL_SIZE,
-			TextColor3 = Palette.Lavender,
 			Text = "TOTAL",
+			ZIndex = 2,
 		}),
 		create("Frame")({
 			Name = "Total",
@@ -1176,13 +1086,15 @@ local function doubleCard(state: Types.THudState, actions: Types.TActions): Fram
 			Position = UDim2.fromOffset(Layout.BONUS.X, Layout.BONUS.Y),
 			ZIndex = 2,
 		}),
-		label({
+		Lettered.Words({
 			Position = UDim2.fromOffset(Layout.DOUBLE_LABEL.X, Layout.DOUBLE_LABEL.Y),
-			Size = UDim2.fromOffset(380, Layout.DOUBLE_LABEL_SIZE),
-			TextSize = Layout.DOUBLE_LABEL_SIZE,
 			Text = function()
-				return if isDone() then "GEMS DOUBLED" else "DOUBLE YOUR GEMS"
+				return if isDone() then Translate.Mark("GEMS DOUBLED") else Translate.Mark("DOUBLE YOUR GEMS")
 			end,
+			Size = Layout.DOUBLE_LABEL_SIZE,
+			Color = Colors.BONUS,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			ZIndex = 2,
 		}),
 		create("Frame")({
 			Name = "Doubled",
@@ -1198,15 +1110,20 @@ local function doubleCard(state: Types.THudState, actions: Types.TActions): Fram
 				Padding = UDim.new(0, Layout.DOUBLE_GEM_GAP),
 				SortOrder = Enum.SortOrder.LayoutOrder,
 			}),
-			Components.Picture(EIcons.Gem, {
+			Lettered.Picture({
+				Picture = EIcons.Gem,
+				Longest = Layout.DOUBLE_GEM_SIZE,
+				LetterSize = Layout.DOUBLE_VALUE_SIZE,
+				Color = Colors.GEM,
 				LayoutOrder = 1,
-				Size = Components.PictureBox(Layout.DOUBLE_GEM_SIZE),
+				ZIndex = 2,
 			}),
-			label({
+			Lettered.Words({
 				LayoutOrder = 2,
-				Size = UDim2.fromOffset(0, Layout.DOUBLE_VALUE_SIZE),
-				AutomaticSize = Enum.AutomaticSize.X,
-				TextSize = Layout.DOUBLE_VALUE_SIZE,
+				Size = Layout.DOUBLE_VALUE_SIZE,
+				Color = Colors.GEM,
+				IsVerbatim = true,
+				ZIndex = 2,
 				Text = function()
 					return compact(if isDone() then results.Gems() + results.Doubled() else results.Gems() * 2)
 				end,
@@ -1226,8 +1143,8 @@ local function doubleCard(state: Types.THudState, actions: Types.TActions): Fram
 			IconSize = 24,
 			IsIconShown = isOffered,
 			Text = function()
-				if isDone() then return "DOUBLED" end
-				return if isOffered() then tostring(results.DoubleRobux()) else "NO GEMS YET"
+				if isDone() then return Translate.Mark("DOUBLED") end
+				return if isOffered() then tostring(results.DoubleRobux()) else Translate.Mark("NO GEMS YET")
 			end,
 			TextSize = 26,
 			Gap = 16,
@@ -1247,7 +1164,7 @@ local function doubleCard(state: Types.THudState, actions: Types.TActions): Fram
 			Kind = "Steel",
 			Icon = EIcons.Advert,
 			IconSize = 21,
-			Text = "WATCH AD",
+			Text = Translate.Mark("WATCH AD"),
 			TextSize = 23,
 			Gap = 14,
 			Activated = actions.WatchAd,
@@ -1269,70 +1186,19 @@ local function doubleCard(state: Types.THudState, actions: Types.TActions): Fram
 	})
 end
 
--- LOBBY: his dark panel. Under the hand it swells as the slabs do and its edge lights.
-local function lobbyButton(actions: Types.TActions): TextButton
-	local isHovered = source(false)
-	local isPressed = source(false)
-	local hover = Hand.Spring(function()
-		return if isHovered() then 1 else 0
-	end, 0.2, 0.9)
-	local scale = spring(function()
-		return if isPressed() then Timing.PRESS_SCALE elseif isHovered() then Timing.HOVER_SCALE else 1
-	end, 0.16, 0.9)
-
-	return Components.Button({
-		Name = "Lobby",
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromScale(0.5, 0.5),
-		Size = UDim2.fromScale(1, 1),
-		BackgroundTransparency = 1,
-		Activated = actions.LeaveToLobby,
-		MouseEnter = function()
-			isHovered(true)
-		end,
-		MouseLeave = function()
-			isHovered(false)
-			isPressed(false)
-		end,
-		MouseButton1Down = function()
-			isPressed(true)
-		end,
-		MouseButton1Up = function()
-			isPressed(false)
-		end,
-		create("UIScale")({ Scale = scale }),
-		Components.Panel({
-			Brackets = true,
-			HasInsetLine = false,
-			Stroke = function()
-				return Palette.EdgePink:Lerp(Palette.Pink, 0.7 * hover())
-			end,
-		}, {
-			Name = "Face",
-			Size = UDim2.fromScale(1, 1),
-			caption({
-				Icon = EIcons.Arrow,
-				IconSize = 22,
-				Text = "LOBBY",
-				TextSize = 32,
-				Gap = 18,
-			}),
-		}),
-	}) :: TextButton
-end
-
 -- The PLAY AGAIN count: his dark plate. The number swells as it changes.
 local function votes(state: Types.THudState): Frame
 	local results = state.Results
 	return Components.Panel({ Brackets = true, HasInsetLine = false }, {
 		Name = "Votes",
 		Size = UDim2.fromScale(1, 1),
-		label({
+		Lettered.Words({
 			AnchorPoint = Vector2.new(0.5, 0.5),
 			Position = UDim2.new(0.5, 0, 0, Layout.VOTES_VALUE_Y + Layout.VOTES_VALUE_SIZE / 2),
-			Size = UDim2.new(1, 0, 0, Layout.VOTES_VALUE_SIZE),
-			TextXAlignment = Enum.TextXAlignment.Center,
-			TextSize = Layout.VOTES_VALUE_SIZE,
+			Size = Layout.VOTES_VALUE_SIZE,
+			Color = Palette.Green,
+			IsVerbatim = true,
+			ZIndex = 2,
 			Text = function()
 				return `{results.Votes()}/{results.VotesNeeded()}`
 			end,
@@ -1343,13 +1209,13 @@ local function votes(state: Types.THudState): Frame
 				end,
 			}),
 		}),
-		label({
-			Position = UDim2.fromOffset(0, Layout.VOTES_LABEL_Y),
-			Size = UDim2.new(1, 0, 0, Layout.VOTES_LABEL_SIZE),
-			TextXAlignment = Enum.TextXAlignment.Center,
-			TextSize = Layout.VOTES_LABEL_SIZE,
-			TextColor3 = Palette.Lavender,
+		Lettered.Words({
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.new(0.5, 0, 0, Layout.VOTES_LABEL_Y + Layout.VOTES_LABEL_SIZE / 2),
+			Size = Layout.VOTES_LABEL_SIZE,
+			Color = Palette.Lavender,
 			Text = "VOTED",
+			ZIndex = 2,
 		}),
 	})
 end
@@ -1575,7 +1441,7 @@ function Results.Build(state: Types.THudState, actions: Types.TActions): Frame
 				Layout.LOBBY,
 				Layout.LOBBY_SIZE,
 				Timing.LOBBY_DELAY,
-				lobbyButton(actions)
+				resultParts.LobbyButton(actions.LeaveToLobby)
 			),
 			dealt(
 				state,
@@ -1593,7 +1459,7 @@ function Results.Build(state: Types.THudState, actions: Types.TActions): Frame
 					end,
 					Icon = EIcons.Replay,
 					IconSize = 33,
-					Text = "PLAY AGAIN",
+					Text = Translate.Mark("PLAY AGAIN"),
 					TextSize = 38,
 					Gap = 19,
 					Activated = actions.PlayAgain,
@@ -1624,7 +1490,7 @@ function Results.Build(state: Types.THudState, actions: Types.TActions): Frame
 							return 1 + Timing.BEAT_SCALE * heartbeat(results.Beat())
 						end,
 					}),
-					Text = "REVIVE",
+					Text = Translate.Mark("REVIVE"),
 					TextSize = 40,
 					Gap = 16,
 					Activated = actions.Revive,

@@ -4,7 +4,8 @@
 -- often or is short (a count, a price, a call): it moves as one piece, slamming down from big as it lands and white
 -- cooling to its colours. No idle (the user's, 2026-12-19). It leans only where something happens or lands (a gain, a
 -- spend, a count in a corner, the ultimate's word): names, titles, signs, rows and prices stand level (the user's
--- picks, 2026-12-19). Words that should come and go letter by letter are WorldWords'.
+-- picks, 2026-12-19). Words that should come and go letter by letter are WorldWords'. The words are translated here
+-- (UI/Translate's T: the labels are measured and fitted, so the engine's own translation is off on them).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local StarterPlayer = game:GetService("StarterPlayer")
@@ -15,11 +16,13 @@ local Icons = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Icons)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local TextSizeBoost = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TextSizeBoost)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 
 local create = vide.create
 local derive = vide.derive
 local effect = vide.effect
 local source = vide.source
+local untrack = vide.untrack
 
 local Lettered = {}
 
@@ -69,12 +72,17 @@ local Under = table.freeze({
 	STEP = 5,
 })
 
+-- A glyph's outline beside its words (a tab's, a title's, a stat's): the letters' 2 px ink round a 23 px glyph is
+-- 125, and swamped its detail ("too much stroke").
+Lettered.GLYPH_WEIGHT = 80
+
 -- The missing bakes Studio has named already.
 local warned: { [string]: boolean } = {}
 
 -- Keys Words, Tracked and Picture read themselves; the rest goes on the frame holding the pieces.
 local OWN_KEYS = table.freeze({
 	Text = true,
+	IsVerbatim = true,
 	Size = true,
 	Tracking = true,
 	Color = true,
@@ -94,10 +102,14 @@ local OWN_KEYS = table.freeze({
 	Rotation = true,
 	ImageTransparency = true,
 	IsLetter = true,
+	Weight = true,
+	Tint = true,
 })
 
 export type TWords = {
 	Text: string | () -> string,
+	-- Drawn as it is, never translated: a player's name, a code, what a player typed.
+	IsVerbatim: boolean?,
 	-- The letters' size in px.
 	Size: number,
 	Color: Color3 | () -> Color3,
@@ -135,6 +147,11 @@ export type TPicture = {
 	IsLetter: boolean?,
 	-- The outline's px, where its words hold their own (it picks the baked weight as the letters' ink does).
 	Ink: number?,
+	-- The outline as a share of the picture (Under.STEP steps), in place of the letters' ink: a glyph beside words
+	-- (Lettered.GLYPH_WEIGHT), whose letters' ink would swamp it.
+	Weight: number?,
+	-- The face's ImageColor3 (a reward out of reach, dimmed); the outline and block keep theirs.
+	Tint: (Color3 | () -> Color3)?,
 	-- Turned this much more, on its own.
 	Rotation: (number | () -> number)?,
 	ImageTransparency: (number | () -> number)?,
@@ -152,6 +169,13 @@ end
 
 local function read(value: any): any
 	return if type(value) == "function" then value() else value
+end
+
+-- The words in the player's language, read again as the language changes.
+local function translated(text: string | () -> string): () -> string
+	return function(): string
+		return Translate.T(read(text))
+	end
 end
 
 local function faceColors(color: Color3, hot: number, isSmall: boolean): ColorSequence
@@ -207,8 +231,9 @@ function Lettered.Words(props: TWords): Frame
 	local alignment = props.TextXAlignment or Enum.TextXAlignment.Center
 	local transparency = props.TextTransparency or 0
 	local zIndex = props.ZIndex or 1
+	local text = if props.IsVerbatim then props.Text else translated(props.Text)
 
-	local fit = if props.MaxWidth then fitOf(props.Text, size, props.MaxWidth) else nil
+	local fit = if props.MaxWidth then fitOf(text, size, props.MaxWidth) else nil
 	local slam = nil
 	local hot: any = 0
 	if clock and slamAt then
@@ -235,7 +260,7 @@ function Lettered.Words(props: TWords): Frame
 			TextXAlignment = alignment,
 			TextYAlignment = Enum.TextYAlignment.Center,
 			Rotation = lean,
-			Text = props.Text,
+			Text = text,
 			TextTransparency = transparency,
 			ZIndex = layer,
 			extras,
@@ -298,7 +323,7 @@ function Lettered.Words(props: TWords): Frame
 			Size = UDim2.fromOffset(0, size),
 			AutomaticSize = Enum.AutomaticSize.X,
 			TextSize = size,
-			Text = props.Text,
+			Text = text,
 			TextTransparency = 1,
 			ZIndex = zIndex,
 		}),
@@ -330,6 +355,8 @@ end
 
 export type TTracked = {
 	Text: string,
+	-- Drawn as it is, never translated (Words').
+	IsVerbatim: boolean?,
 	Size: number,
 	-- Px between letters (a button's spaced-out word: PLAY, CREATE).
 	Tracking: number,
@@ -340,25 +367,38 @@ export type TTracked = {
 	[any]: any,
 }
 
+local function lettersOf(words: string, part: "Block" | "Face", layer: number, props: TTracked): { Instance }
+	local letters: { Instance } = {}
+	local count = 0
+	-- By character, not byte: a letter may be more than one.
+	for _, code in utf8.codes(words) do
+		count += 1
+		letters[count] = Lettered.Words({
+			Text = utf8.char(code),
+			IsVerbatim = true,
+			Size = props.Size,
+			Color = props.Color,
+			TextTransparency = props.TextTransparency,
+			Part = part,
+			LayoutOrder = count,
+			ZIndex = layer,
+		})
+	end
+
+	return letters
+end
+
 -- Words spaced out a letter at a time, lettered: a TextLabel has no tracking, so each letter is its own, every block on
 -- a row under every face (a letter's ink would paint over its neighbour's face, as the Gold counter's digits did).
 function Lettered.Tracked(props: TTracked): Frame
 	local zIndex = props.ZIndex or 1
 	local function row(part: "Block" | "Face", layer: number): Frame
-		local letters = {}
-		local count = 0
-		-- By character, not byte: a letter may be more than one.
-		for _, code in utf8.codes(props.Text) do
-			count += 1
-			letters[count] = Lettered.Words({
-				Text = utf8.char(code),
-				Size = props.Size,
-				Color = props.Color,
-				TextTransparency = props.TextTransparency,
-				Part = part,
-				LayoutOrder = count,
-				ZIndex = layer,
-			})
+		-- Cut into letters again when the language changes.
+		local function letters(): { Instance }
+			local words = if props.IsVerbatim then props.Text else Translate.T(props.Text)
+			return untrack(function()
+				return lettersOf(words, part, layer, props)
+			end)
 		end
 
 		return create("Frame")({
@@ -403,6 +443,12 @@ local function faceGradient(props: TPicture, rotation: any): UIGradient
 	})
 end
 
+-- The outline's px round the picture: its Weight's share of it, else its words' ink.
+local function inkOf(props: TPicture): number
+	if props.Weight then return props.Weight / 100 * Theme.INK_SHARE * props.Longest end
+	return props.Ink or Lettered.InkOf(props.LetterSize)
+end
+
 -- The copies' way (tinted copies of the picture: 18 ImageLabels), kept for a picture with no baked under-layer (a
 -- flat mark, or one not yet in build.py's LETTERED: Studio prints it).
 local function copiesOf(props: TPicture, rotation: any, deepColor: any, box: UDim2): { Instance }
@@ -411,7 +457,7 @@ local function copiesOf(props: TPicture, rotation: any, deepColor: any, box: UDi
 	local isLetter = isMark or props.IsLetter == true
 	local letterSize = props.LetterSize
 	local deep = Lettered.DeepOf(letterSize)
-	local ink = props.Ink or Lettered.InkOf(letterSize)
+	local ink = inkOf(props)
 	local transparency = props.ImageTransparency or 0
 	local zIndex = props.ZIndex or 1
 
@@ -444,7 +490,8 @@ local function copiesOf(props: TPicture, rotation: any, deepColor: any, box: UDi
 		copies[count] = copy(INK, 2, way * ink)
 	end
 	count += 1
-	copies[count] = copy(WHITE, 3, Vector2.zero, if isLetter then { faceGradient(props, rotation) } else nil)
+	copies[count] =
+		copy(props.Tint or WHITE, 3, Vector2.zero, if isLetter then { faceGradient(props, rotation) } else nil)
 	return copies
 end
 
@@ -468,6 +515,58 @@ local function warnMissing(name: string, weight: number)
 	print(`[LETTER-MISS] {key}: no baked under-layer (Assets/ui/rendered/build.py LETTERED)`)
 end
 
+-- The baked way: the under-layer build.py bakes for `weight` and the picture over it.
+local function bakedOf(props: TPicture, weight: number, box: UDim2, rotation: any, deepColor: any): { Instance }
+	local name = props.Picture
+	local transparency = props.ImageTransparency or 0
+	local zIndex = props.ZIndex or 1
+	local under = derive(function(): any
+		return underOf(read(name), weight)
+	end)
+	-- The under-layer's cell holds the picture LETTER_SCALE as big and LETTER_LIFT px above its middle: drawn
+	-- that much bigger, its middle carried down the picture's turned way.
+	local side = box.X.Offset / Under.SCALE
+	local lift = Under.LIFT / Icons.PICTURE_CELL_SIZE.Y * side
+	return {
+		create("ImageLabel")({
+			Name = "Under",
+			BackgroundTransparency = 1,
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Size = UDim2.fromOffset(side, side),
+			Position = if type(rotation) == "function"
+				then function(): UDim2
+					return underPlace(lift, rotation())
+				end
+				else underPlace(lift, rotation),
+			Rotation = rotation,
+			Image = function(): string
+				local found = under()
+				return if found then found.Image else ""
+			end,
+			ImageRectOffset = function(): Vector2
+				local found = under()
+				return if found then found.Offset else Vector2.zero
+			end,
+			ImageRectSize = Icons.PICTURE_CELL_SIZE,
+			ScaleType = Enum.ScaleType.Fit,
+			ImageColor3 = deepColor,
+			ImageTransparency = transparency,
+			ZIndex = zIndex,
+		}),
+		Components.Picture(name, {
+			Name = "Face",
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0.5, 0.5),
+			Size = box,
+			Rotation = rotation,
+			ImageColor3 = props.Tint,
+			ImageTransparency = transparency,
+			ZIndex = zIndex + 1,
+			if props.IsLetter then faceGradient(props, rotation) else nil,
+		}),
+	}
+end
+
 -- A picture beside lettered words, lettered with them as the chests' coin is: an ink outline round it and its block in
 -- the words' deep tone, its face in its own colours (a white picture with IsLetter takes the words' face). Two
 -- ImageLabels: the under-layer build.py bakes (one bevelled outline round the picture and its block swept down under
@@ -477,11 +576,9 @@ function Lettered.Picture(props: TPicture): Frame
 	local isMark = type(name) == "string" and Components.IsFlatMark(name)
 	local box = if isMark then Components.GlyphBox(props.Longest) else Components.PictureBox(props.Longest)
 	-- The letters' ink over the picture's share, in the steps it is baked in: the outline the copies drew.
-	local ink = props.Ink or Lettered.InkOf(props.LetterSize)
-	local weight = math.round(ink / (Theme.INK_SHARE * props.Longest) * 100 / Under.STEP) * Under.STEP
+	local weight = math.round(inkOf(props) / (Theme.INK_SHARE * props.Longest) * 100 / Under.STEP) * Under.STEP
 	local lean = if props.IsLeaning then Tune.LEAN else 0
 	local turn = props.Rotation or 0
-	local transparency = props.ImageTransparency or 0
 	local zIndex = props.ZIndex or 1
 
 	-- Written once where nothing turns or changes colour (a head tag's, a sign's), as a binding only where it does.
@@ -496,58 +593,35 @@ function Lettered.Picture(props: TPicture): Frame
 		end
 		else (props.Color :: Color3):Lerp(INK, Tune.DEEP)
 
-	local pieces
-	if type(name) == "string" and not underOf(name, weight) then
-		warnMissing(name, weight)
+	local pieces: any
+	-- Roblox's own marks are glyphs build.py cannot bake: always the copies.
+	if isMark then
 		pieces = copiesOf(props, rotation, deepColor, box)
+	elseif type(name) == "string" then
+		if underOf(name, weight) then
+			pieces = bakedOf(props, weight, box, rotation, deepColor)
+		else
+			warnMissing(name, weight)
+			pieces = copiesOf(props, rotation, deepColor, box)
+		end
 	else
-		local under = derive(function(): any
-			local current = read(name)
-			local found = underOf(current, weight)
-			if current and not found then warnMissing(current, weight) end
-			return found
+		-- A source: the copies stand in while what it names has no bake, or it would draw bare.
+		local isBaked = derive(function(): boolean
+			local current = (name :: () -> string?)()
+			if current and not underOf(current, weight) then
+				warnMissing(current, weight)
+				return false
+			end
+			return true
 		end)
-		-- The under-layer's cell holds the picture LETTER_SCALE as big and LETTER_LIFT px above its middle: drawn
-		-- that much bigger, its middle carried down the picture's turned way.
-		local side = box.X.Offset / Under.SCALE
-		local lift = Under.LIFT / Icons.PICTURE_CELL_SIZE.Y * side
-		pieces = {
-			create("ImageLabel")({
-				Name = "Under",
-				BackgroundTransparency = 1,
-				AnchorPoint = Vector2.new(0.5, 0.5),
-				Size = UDim2.fromOffset(side, side),
-				Position = if type(rotation) == "function"
-					then function(): UDim2
-						return underPlace(lift, rotation())
-					end
-					else underPlace(lift, rotation),
-				Rotation = rotation,
-				Image = function(): string
-					local found = under()
-					return if found then found.Image else ""
-				end,
-				ImageRectOffset = function(): Vector2
-					local found = under()
-					return if found then found.Offset else Vector2.zero
-				end,
-				ImageRectSize = Icons.PICTURE_CELL_SIZE,
-				ScaleType = Enum.ScaleType.Fit,
-				ImageColor3 = deepColor,
-				ImageTransparency = transparency,
-				ZIndex = zIndex,
-			}),
-			Components.Picture(name, {
-				Name = "Face",
-				AnchorPoint = Vector2.new(0.5, 0.5),
-				Position = UDim2.fromScale(0.5, 0.5),
-				Size = box,
-				Rotation = rotation,
-				ImageTransparency = transparency,
-				ZIndex = zIndex + 1,
-				if props.IsLetter then faceGradient(props, rotation) else nil,
-			}),
-		}
+		pieces = vide.switch(isBaked)({
+			[true] = function()
+				return bakedOf(props, weight, box, rotation, deepColor)
+			end,
+			[false] = function()
+				return copiesOf(props, rotation, deepColor, box)
+			end,
+		})
 	end
 
 	return create("Frame")({

@@ -95,7 +95,7 @@ function Screens.Vitals(face: BasePart, squad)
 	local live = text(root, {
 		Position = UDim2.fromScale(0.62, 0.035),
 		Size = UDim2.fromScale(0.355, 0.085),
-		Text = "DIG SITE  -  LIVE",
+		Text = "FOSSIL DIG  -  LIVE",
 		TextColor3 = GREEN,
 		TextXAlignment = Enum.TextXAlignment.Right,
 	})
@@ -118,6 +118,7 @@ function Screens.Vitals(face: BasePart, squad)
 			Position = UDim2.fromScale(0.03, 0.1),
 			Size = UDim2.fromScale(0.17, 0.5),
 			Text = who.Name,
+			AutoLocalize = false,
 			FontFace = DISPLAY,
 		})
 		text(row, {
@@ -142,6 +143,8 @@ function Screens.Vitals(face: BasePart, squad)
 			Position = UDim2.fromScale(0.835, 0.08),
 			Size = UDim2.fromScale(0.1, 0.62),
 			Text = "118",
+			-- Rewritten every frame.
+			AutoLocalize = false,
 			FontFace = DISPLAY,
 			TextColor3 = GREEN,
 			TextXAlignment = Enum.TextXAlignment.Right,
@@ -330,6 +333,7 @@ function Screens.Squads(face: BasePart)
 			Position = UDim2.fromScale(0.05, 0.2),
 			Size = UDim2.fromScale(0.5, 0.6),
 			Text = name,
+			AutoLocalize = false,
 			FontFace = DISPLAY,
 			TextColor3 = if isBravo then WHITE else Color3.fromRGB(110, 100, 112),
 		})
@@ -347,78 +351,338 @@ function Screens.Squads(face: BasePart)
 	return { Rows = list, Root = root }
 end
 
--- The dig as a map: its grid, the pit, and a square ring closing on where they are.
-function Screens.Dig(face: BasePart)
-	local _, root = page(face, 50, 1.1)
-	text(root, {
-		Position = UDim2.fromScale(0.06, 0.06),
-		Size = UDim2.fromScale(0.88, 0.12),
-		Text = "DIG SITE",
-		TextColor3 = CYAN,
-	})
-	local map = box(root, {
-		Position = UDim2.fromScale(0.06, 0.23),
-		Size = UDim2.fromScale(0.88, 0.7),
-		BackgroundColor3 = Color3.fromRGB(12, 30, 42),
-		BackgroundTransparency = 0.2,
-		ClipsDescendants = true,
-	})
-	for i = 1, 7 do
-		box(map, {
-			Position = UDim2.fromScale(i / 8, 0),
-			Size = UDim2.new(0, 2, 1, 0),
-			BackgroundColor3 = CYAN,
-			BackgroundTransparency = 0.85,
-		})
-		if i < 5 then
-			box(map, {
-				Position = UDim2.fromScale(0, i / 5),
-				Size = UDim2.new(1, 0, 0, 2),
-				BackgroundColor3 = CYAN,
-				BackgroundTransparency = 0.85,
-			})
-		end
-	end
-	-- The land in the grid's own cells, the pit in it.
-	for y, row in { "00111100", "01111110", "11122111", "01122110", "00111100" } do
-		for x = 1, #row do
-			local kind = row:sub(x, x)
-			if kind == "0" then continue end
-			box(map, {
-				Position = UDim2.new((x - 1) / 8, 3, (y - 1) / 5, 3),
-				Size = UDim2.new(1 / 8, -4, 1 / 5, -4),
-				BackgroundColor3 = if kind == "2" then Color3.fromRGB(20, 56, 74) else Color3.fromRGB(44, 120, 140),
-				BackgroundTransparency = 0.35,
-			})
-		end
-	end
-	local pin = box(map, {
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromScale(0.5, 0.6),
-		Size = UDim2.fromOffset(22, 22),
-		BackgroundColor3 = GREEN,
-	})
-	local echo = box(map, {
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromScale(0.5, 0.6),
-		Size = UDim2.fromOffset(60, 60),
-		BackgroundTransparency = 1,
-	})
-	local line = Instance.new("UIStroke")
-	line.Thickness = 5
-	line.LineJoinMode = Enum.LineJoinMode.Miter
-	line.Parent = echo
-	return { Pin = pin, Echo = echo, Line = line, Root = root }
+-- Fossil Dig from above (Assets/ui/station/digmap: the island's heights as a holo map, the T-Rex's mark beside it on one
+-- sheet), in map pixels: the four where they stood, the dead closing on them, the T-Rex up before them and his crack
+-- back to the pit. Each line lost on the big screen goes out here too.
+local DIG_MAP = "rbxassetid://92027557993562"
+local MAP = 48
+local PIT = Vector2.new(26, 23)
+local BRAVO = Vector2.new(14.5, 32.5)
+-- Back to back: each trooper a pixel off their middle.
+local BLIPS = { Vector2.new(-1, -1), Vector2.new(1, -1), Vector2.new(-1, 1), Vector2.new(1, 1) }
+-- His skull (16 sheet pixels a side, jaws to the left: at them), its middle and its width in map pixels.
+local REX = Vector2.new(20, 29)
+local REX_WIDE = 8
+-- The dead on the map: how many dots there can be, how many stand there at first and at the end, how far out they come
+-- from, how near they close (map pixels), and how fast (map pixels a second).
+local HOSTILES =
+	{ Most = 44, From = 16, To = 44, Over = 6.5, Out = { 9, 20 }, Ring = { 2.4, 4.2 }, Speed = { 1.6, 3.4 } }
+
+local function onMap(point: Vector2): UDim2
+	return UDim2.fromScale(point.X / MAP, point.Y / MAP)
 end
 
--- `tint` the signal's, nil with nobody on the line.
-function Screens.StepDig(dig, clock: number, tint: Color3?)
-	local share = clock * 0.8 % 1
-	dig.Pin.BackgroundColor3 = tint or RED
-	dig.Pin.BackgroundTransparency = if tint == nil and math.sin(clock * 9) < 0 then 0.7 else 0
-	dig.Echo.Size = UDim2.fromOffset(170 - 140 * share, 170 - 140 * share)
-	dig.Line.Color = tint or RED
-	dig.Line.Transparency = if tint then 1 - share else 1
+local function dot(parent: Instance, color: Color3, size: number, z: number): Frame
+	return box(parent, {
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Size = UDim2.fromScale(size / MAP, size / MAP),
+		BackgroundColor3 = color,
+		ZIndex = z,
+	})
+end
+
+local function ring(parent: Instance, color: Color3, z: number): (Frame, UIStroke)
+	local frame = box(parent, {
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		BackgroundTransparency = 1,
+		ZIndex = z,
+	})
+	local line = Instance.new("UIStroke")
+	line.Color = color
+	line.Thickness = 3
+	line.LineJoinMode = Enum.LineJoinMode.Miter
+	line.Parent = frame
+	return frame, line
+end
+
+function Screens.Dig(face: BasePart, squad)
+	local _, root = page(face, 50, 1.1)
+	text(root, {
+		Position = UDim2.fromScale(0.05, 0.055),
+		Size = UDim2.fromScale(0.55, 0.12),
+		Text = "FOSSIL DIG",
+		TextColor3 = CYAN,
+	})
+	local live = text(root, {
+		Position = UDim2.fromScale(0.6, 0.075),
+		Size = UDim2.fromScale(0.35, 0.085),
+		Text = "LIVE",
+		TextColor3 = GREEN,
+		TextXAlignment = Enum.TextXAlignment.Right,
+	})
+	box(root, {
+		Position = UDim2.fromScale(0.05, 0.2),
+		Size = UDim2.new(0.9, 0, 0, 3),
+		BackgroundColor3 = CYAN,
+		BackgroundTransparency = 0.6,
+	})
+
+	-- The map: square, the left of the screen.
+	local frame = box(root, {
+		Position = UDim2.fromScale(0.05, 0.25),
+		Size = UDim2.fromScale(0.68 * face.Size.Y / face.Size.X, 0.68),
+		BackgroundColor3 = Color3.fromRGB(10, 24, 34),
+		ClipsDescendants = true,
+	})
+	local picture = Instance.new("ImageLabel")
+	picture.BackgroundTransparency = 1
+	picture.Size = UDim2.fromScale(1, 1)
+	picture.Image = DIG_MAP
+	picture.ImageRectOffset = Vector2.zero
+	picture.ImageRectSize = Vector2.new(MAP, MAP)
+	picture.ImageColor3 = CYAN
+	picture.ResampleMode = Enum.ResamplerMode.Pixelated
+	picture.Parent = frame
+	-- A sweep across it, its leading edge bright.
+	local sweep = box(frame, { Size = UDim2.fromScale(0.3, 1), BackgroundColor3 = CYAN, ZIndex = 2 })
+	local fade = Instance.new("UIGradient")
+	fade.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 1),
+		NumberSequenceKeypoint.new(0.92, 0.82),
+		NumberSequenceKeypoint.new(0.96, 0.3),
+		NumberSequenceKeypoint.new(1, 0.3),
+	})
+	fade.Parent = sweep
+
+	-- The crack, from the pit to where he came up: a pixel at every step along it.
+	local crack = {}
+	local bend = PIT:Lerp(REX, 0.5) + Vector2.new(-2.5, -1.5)
+	for i = 1, 9 do
+		local u = i / 10
+		local at = PIT * ((1 - u) * (1 - u)) + bend * (2 * (1 - u) * u) + REX * (u * u)
+		local made = dot(frame, RED, 1, 3)
+		made.Position = onMap(Vector2.new(math.floor(at.X) + 0.5, math.floor(at.Y) + 0.5))
+		crack[i] = { Frame = made, IsLit = true }
+	end
+	-- The pit, ringed.
+	local pit = ring(frame, RED, 3)
+	pit.Position, pit.Size = onMap(PIT), UDim2.fromScale(5 / MAP, 5 / MAP)
+
+	local hostiles = {}
+	for i = 1, HOSTILES.Most do
+		local made = dot(frame, RED, 1, 4)
+		made.Visible = false
+		hostiles[i] = { Frame = made, At = BRAVO, Stop = 3, Speed = 2, Phase = 0, Pixel = -1, IsDim = false }
+	end
+
+	local rex = Instance.new("ImageLabel")
+	rex.AnchorPoint = Vector2.new(0.5, 0.5)
+	rex.BackgroundTransparency = 1
+	rex.Position = onMap(REX)
+	rex.Size = UDim2.fromScale(REX_WIDE / MAP, REX_WIDE / MAP)
+	rex.Image = DIG_MAP
+	rex.ImageRectOffset = Vector2.new(MAP, 0)
+	rex.ImageRectSize = Vector2.new(16, 16)
+	rex.ImageColor3 = RED
+	rex.ResampleMode = Enum.ResamplerMode.Pixelated
+	rex.ZIndex = 6
+	rex.Parent = frame
+	local rexScale = Instance.new("UIScale")
+	rexScale.Parent = rex
+	local rexPing, rexLine = ring(frame, RED, 5)
+	rexPing.Position = onMap(REX)
+
+	local blips = {}
+	for i, who in squad do
+		local at = BRAVO + BLIPS[i]
+		local made = dot(frame, who.Mark, 1, 8)
+		made.Position = onMap(at)
+		local ping, line = ring(frame, who.Mark, 7)
+		ping.Position = onMap(at)
+		ping.Visible = false
+		blips[i] = {
+			Dot = made,
+			Ping = ping,
+			Line = line,
+			Mark = who.Mark,
+			Mode = "Live",
+			Age = 0,
+			Beat = -1,
+			Shown = who.Mark,
+		}
+	end
+
+	-- The column beside the map: the dead counted, and the squad's four.
+	local side = box(root, {
+		Position = UDim2.fromScale(0.05 + 0.68 * face.Size.Y / face.Size.X + 0.04, 0.25),
+		Size = UDim2.fromScale(0.86 - 0.68 * face.Size.Y / face.Size.X - 0.04, 0.68),
+		BackgroundTransparency = 1,
+	})
+	text(side, { Size = UDim2.fromScale(1, 0.15), Text = "HOSTILES", TextColor3 = PALE })
+	local count = text(side, {
+		Position = UDim2.fromScale(0, 0.16),
+		Size = UDim2.fromScale(1, 0.3),
+		Text = "0",
+		-- Rewritten as it counts.
+		AutoLocalize = false,
+		FontFace = DISPLAY,
+		TextColor3 = RED,
+	})
+	text(
+		side,
+		{ Position = UDim2.fromScale(0, 0.55), Size = UDim2.fromScale(1, 0.15), Text = "SQUAD", TextColor3 = PALE }
+	)
+	local marks = {}
+	for i, who in squad do
+		marks[i] = box(side, {
+			Position = UDim2.fromScale((i - 1) * 0.25, 0.75),
+			Size = UDim2.fromScale(0.2, 0.2),
+			BackgroundColor3 = who.Mark,
+		})
+	end
+
+	return {
+		Root = root,
+		Live = live,
+		Picture = picture,
+		Sweep = sweep,
+		Crack = crack,
+		Hostiles = hostiles,
+		Rex = rex,
+		RexScale = rexScale,
+		RexPing = rexPing,
+		RexLine = rexLine,
+		Blips = blips,
+		Count = count,
+		Marks = marks,
+		Shown = 0,
+		Counted = -1,
+		Age = 0,
+		Lost = 0,
+		WasLost = false,
+		WasBlinked = false,
+		WasFlicker = false,
+		Random = Random.new(7),
+	}
+end
+
+-- A trooper's line, as the big screen has it (Screens.Mode).
+function Screens.DigMode(dig, index: number, mode: string)
+	local blip = dig.Blips[index]
+	blip.Mode, blip.Age = mode, 0
+	if mode ~= "Dark" then return end
+	dig.Lost += 1
+	blip.Beat = 0
+end
+
+-- A spike of trooper `index`'s heart: their pixel pings.
+function Screens.DigBeat(dig, index: number)
+	dig.Blips[index].Beat = 0
+end
+
+local function spawnHostile(dig, hostile)
+	local r = dig.Random
+	local angle = r:NextNumber(0, math.pi * 2)
+	local out = r:NextNumber(HOSTILES.Out[1], HOSTILES.Out[2])
+	local at = BRAVO + Vector2.new(math.cos(angle), math.sin(angle)) * out
+	hostile.At = Vector2.new(math.clamp(at.X, 1, MAP - 1), math.clamp(at.Y, 1, MAP - 1))
+	hostile.Stop = r:NextNumber(HOSTILES.Ring[1], HOSTILES.Ring[2])
+	hostile.Speed = r:NextNumber(HOSTILES.Speed[1], HOSTILES.Speed[2])
+	hostile.Phase = r:NextNumber(0, 10)
+	hostile.Frame.Visible = true
+end
+
+-- Every piece is written only when what it shows changes (a pixel, a blink, a colour): a write lays the page out again.
+function Screens.StepDig(dig, clock: number, dt: number)
+	dig.Age += dt
+	local isLost = dig.Lost >= 4
+	dig.Sweep.Position = UDim2.fromScale((clock * 0.55) % 1.3 - 0.3, 0)
+	if isLost ~= dig.WasLost then
+		dig.WasLost = isLost
+		dig.Live.Text = if isLost then "NO SIGNAL" else "LIVE"
+		dig.Live.TextColor3 = if isLost then RED else GREEN
+		-- With nobody left on the line the picture is the dead's.
+		dig.Picture.ImageColor3 = if isLost then CYAN:Lerp(RED, 0.55) else CYAN
+	end
+	if isLost then
+		local isBlinked = math.sin(clock * 9) <= 0
+		if isBlinked ~= dig.WasBlinked then
+			dig.WasBlinked = isBlinked
+			dig.Live.TextTransparency = if isBlinked then 0.7 else 0
+		end
+		local isFlicker = math.sin(clock * 31) > 0.85
+		if isFlicker ~= dig.WasFlicker then
+			dig.WasFlicker = isFlicker
+			dig.Picture.ImageTransparency = if isFlicker then 0.5 else 0
+		end
+	end
+
+	-- The dead: more of them as it goes, each coming in on the four and milling at the ring round them; once all four
+	-- are gone they close over the middle.
+	local wanted = math.floor(HOSTILES.From + (HOSTILES.To - HOSTILES.From) * math.min(dig.Age / HOSTILES.Over, 1))
+	local hostiles = dig.Hostiles
+	while dig.Shown < math.min(wanted, HOSTILES.Most) do
+		dig.Shown += 1
+		spawnHostile(dig, hostiles[dig.Shown])
+	end
+	for i = 1, dig.Shown do
+		local hostile = hostiles[i]
+		local to = BRAVO - hostile.At
+		local stop = if isLost then hostile.Stop * 0.55 else hostile.Stop
+		if to.Magnitude > stop then
+			hostile.At += to.Unit * math.min(hostile.Speed * dt, to.Magnitude - stop)
+		end
+		-- Whole map pixels, wandering a little round where they are.
+		local phase = hostile.Phase
+		local x = math.floor(hostile.At.X + math.sin(clock * 3 + phase) * 0.5)
+		local y = math.floor(hostile.At.Y + math.cos(clock * 2.3 + phase) * 0.5)
+		local pixel = y * MAP + x
+		if pixel ~= hostile.Pixel then
+			hostile.Pixel = pixel
+			hostile.Frame.Position = onMap(Vector2.new(x + 0.5, y + 0.5))
+		end
+		local isDim = math.sin(clock * 7 + phase) > 0.8
+		if isDim ~= hostile.IsDim then
+			hostile.IsDim = isDim
+			hostile.Frame.BackgroundTransparency = if isDim then 0.5 else 0
+		end
+	end
+	local count = dig.Shown * 9 + math.floor(dig.Age * 13)
+	if count ~= dig.Counted then
+		dig.Counted = count
+		dig.Count.Text = tostring(count)
+	end
+
+	-- Him: beating as his crystal does, a ping going out from him.
+	local thump = (clock * 1.6) % 1
+	dig.RexScale.Scale = 1 + 0.16 * math.exp(-thump * 9)
+	local wave = (clock * 0.9) % 1
+	dig.RexPing.Size = UDim2.fromScale((REX_WIDE + 6 * wave) / MAP, (REX_WIDE + 6 * wave) / MAP)
+	dig.RexLine.Transparency = wave
+	for i, crack in dig.Crack do
+		local isLit = math.sin(clock * 6 - i * 0.8) > 0.3
+		if isLit == crack.IsLit then continue end
+		crack.IsLit = isLit
+		crack.Frame.BackgroundTransparency = if isLit then 0 else 0.6
+	end
+
+	for i, blip in dig.Blips do
+		blip.Age += dt
+		local mode = blip.Mode
+		local isDark = mode == "Dark"
+		-- A loss: out in a flash and a big ring, then a dull red pixel where they were.
+		local isFlash = isDark and blip.Age < 0.07
+		local color = if isDark
+			then (if isFlash then WHITE else Color3.fromRGB(110, 24, 24))
+			elseif mode == "Race" then (if math.sin(blip.Age * 30) > 0 then WHITE else RED)
+			elseif mode == "Flat" then RED
+			else blip.Mark
+		if color ~= blip.Shown then
+			blip.Shown = color
+			blip.Dot.BackgroundColor3 = color
+			blip.Line.Color = if isDark then (if isFlash then WHITE else RED) else color
+			dig.Marks[i].BackgroundColor3 = if isDark then Color3.fromRGB(70, 30, 32) else color
+		end
+		-- A ring going out: a beat's small one (DigBeat), a loss's big one (DigMode).
+		local since = blip.Beat
+		if since < 0 then continue end
+		local u = math.min(since / (if isDark then 0.6 else 0.45), 1)
+		local wide = 1 + (if isDark then 9 else 4) * u
+		blip.Ping.Visible = u < 1
+		blip.Ping.Size = UDim2.fromScale(wide / MAP, wide / MAP)
+		blip.Line.Transparency = u
+		blip.Beat = if u >= 1 then -1 else since + dt
+	end
 end
 
 -- A picture knocked sideways, `strength` of the way, dying out.
@@ -442,6 +706,7 @@ function Screens.Sign(face: BasePart, who)
 		Position = UDim2.fromScale(0.15, 0.1),
 		Size = UDim2.fromScale(0.8, 0.34),
 		Text = who.Name,
+		AutoLocalize = false,
 		FontFace = DISPLAY,
 	})
 	local role = text(root, {

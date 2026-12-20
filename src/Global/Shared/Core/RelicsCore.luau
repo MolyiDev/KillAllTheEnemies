@@ -122,12 +122,11 @@ local function written(value: number): string
 	return string.format("%.1f", rounded)
 end
 
--- `relic`'s line at `copies` (at least one).
-function RelicsCore.Describe(relic: TRelic, copies: number): string
+-- `relic`'s line at `copies` (at least one), in a client's translation when it passes one (UpgradesCore.Describe's).
+function RelicsCore.Describe(relic: TRelic, copies: number, translate: ((string) -> string)?): string
 	local number = written(shown(relic, math.max(copies, 1)))
-	local text = string.gsub(relic.Description, "%%d", number)
-	text = string.gsub(text, "%%%%", "%%")
-	return text
+	local line = if translate then translate(relic.Description) else relic.Description
+	return (string.gsub(line, "{n}", number))
 end
 
 -- Whether a relic may be given now: one of DataCore's All and not switched off (SwitchesCore).

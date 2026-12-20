@@ -12,16 +12,18 @@
 -- (a panel's top left), over `Width`.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TextService = game:GetService("TextService")
+local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(script.Parent.Components)
 local Hand = require(script.Parent.Hand)
 local Heading = require(script.Parent.Heading)
-local Icons = require(script.Parent.Icons)
+local Lettered = require(script.Parent.Lettered)
 local Motion = require(script.Parent.Motion)
 local Notice = require(script.Parent.Notice)
 local ScreenMotion = require(script.Parent.ScreenMotion)
 local Theme = require(script.Parent.Theme)
 local TextSizeBoost = require(script.Parent.TextSizeBoost)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 
 local create = vide.create
 local derive = vide.derive
@@ -144,18 +146,6 @@ export type TSpec = {
 	PadKeys: string?,
 }
 
-local function label(props: { [any]: any }): TextLabel
-	return create("TextLabel")({
-		BackgroundTransparency = 1,
-		TextXAlignment = Enum.TextXAlignment.Left,
-		TextYAlignment = Enum.TextYAlignment.Top,
-		FontFace = Font.Display,
-		TextColor3 = Palette.White,
-		ZIndex = 4,
-		props,
-	})
-end
-
 -- 0 to 1 over a pick's gesture of `seconds`, from the last pick; 1 when nothing was picked since the screen opened.
 local function sincePick(spec: TSpec, seconds: number): () -> number
 	return derive(function(): number
@@ -188,7 +178,8 @@ function TabBar.Metrics(tabs: { TTab }, scale: number?): TMetrics
 		local isMeasured, bounds = pcall(
 			TextService.GetTextSize,
 			TextService,
-			info.Word,
+			-- The word as Lettered draws it, in the player's language.
+			Translate.T(info.Word),
 			measureSize,
 			Enum.Font.GothamBlack,
 			Vector2.new(1e4, 1e4)
@@ -232,7 +223,7 @@ local function tab(spec: TSpec, metrics: TMetrics, index: number, shift: () -> n
 		if spec.IsLive and not spec.IsLive() then return false end
 		return not isPicked()
 	end)
-	-- 1 on the tab on show, gliding to 0 as another is picked: the word and glyph go from lavender to white with it.
+	-- 1 on the tab on show, gliding to 0 as another is picked: the word and glyph go from lavender to pink with it.
 	local picked = Hand.Spring(function(): number
 		return if spec.Picked() == index then 1 else 0
 	end, Timing.PICK_PERIOD)
@@ -275,8 +266,9 @@ local function tab(spec: TSpec, metrics: TMetrics, index: number, shift: () -> n
 	local scale = derive(function(): number
 		return (1 - drop()) * hand.Scale()
 	end)
-	local ink = function(): Color3
-		return Palette.Lavender:Lerp(Palette.White, math.clamp(picked(), 0, 1))
+	-- Lettered in the plate's lavender, warming to the pink slab's colour as it glides under.
+	local color = function(): Color3
+		return Palette.Lavender:Lerp(Palette.Pink, math.clamp(picked(), 0, 1))
 	end
 	local calling = Hand.Spring(function(): number
 		return if isCalling() then 1 else 0
@@ -310,25 +302,18 @@ local function tab(spec: TSpec, metrics: TMetrics, index: number, shift: () -> n
 				LayoutOrder = 1,
 				Size = UDim2.fromOffset(metrics.Glyph, metrics.Glyph),
 				BackgroundTransparency = 1,
-				Components.Picture(info.Glyph, {
+				Lettered.Picture({
+					Picture = info.Glyph,
+					Longest = metrics.Glyph,
+					LetterSize = metrics.Text,
+					Weight = Lettered.GLYPH_WEIGHT,
+					Color = color,
 					AnchorPoint = Vector2.new(0.5, 0.5),
 					Position = function()
 						return UDim2.new(0.5, 0, 0.5, math.round(hop()))
 					end,
-					Size = Components.PictureBox(metrics.Glyph),
 					Rotation = turn,
-					ImageColor3 = ink,
-					-- Picked, it goes white with its word: a tint cannot whiten a picture in colour, so its white twin
-					-- (Assets/ui/rendered/build.py's WHITE) fades in over it, turning and hopping with it.
-					if Icons.Pictures[info.Glyph .. "White"]
-						then Components.Picture(info.Glyph .. "White", {
-							Name = "White",
-							Size = UDim2.fromScale(1, 1),
-							ImageTransparency = function()
-								return 1 - math.clamp(picked(), 0, 1)
-							end,
-						})
-						else nil,
+					ZIndex = 4,
 					create("UIScale")({
 						Scale = function()
 							local punch = 0
@@ -341,13 +326,12 @@ local function tab(spec: TSpec, metrics: TMetrics, index: number, shift: () -> n
 					}),
 				}),
 			}),
-			label({
+			Lettered.Words({
 				LayoutOrder = 2,
-				AutomaticSize = Enum.AutomaticSize.X,
-				Size = UDim2.fromOffset(0, metrics.Text),
-				TextSize = metrics.Text,
-				TextColor3 = ink,
 				Text = info.Word,
+				Size = metrics.Text,
+				Color = color,
+				ZIndex = 4,
 			}),
 		}),
 	})
@@ -457,7 +441,7 @@ end
 
 -- One tab's words at the header's right, the header's title. The ones coming slide in from the left as every title
 -- does (ScreenMotion.Title) as the ones going slide on out to the right, both fading.
-local function words(spec: TSpec, index: number): TextLabel
+local function words(spec: TSpec, index: number): Frame
 	local comingAt = function(): number
 		return math.max(spec.PickedAt() + Timing.INFO_GAP, spec.OpenedAt() + (spec.Delay or 0) + Shared.TITLE_DELAY)
 	end
@@ -478,7 +462,8 @@ local function words(spec: TSpec, index: number): TextLabel
 		return 1 - ScreenMotion.Shown(true, spec.Now() - comingAt(), 0)
 	end)
 
-	return label({
+	-- Every screen's gold words, lettered as Heading.Info's are.
+	return Lettered.Words({
 		Name = `Info{index}`,
 		AnchorPoint = Vector2.new(1, 0),
 		Position = function()
@@ -488,13 +473,11 @@ local function words(spec: TSpec, index: number): TextLabel
 				origin.Y + Layout.INFO_Y
 			)
 		end,
-		Size = UDim2.fromOffset(600, Layout.INFO_TEXT),
+		Size = Layout.INFO_TEXT,
+		Color = Palette.Gold,
 		TextXAlignment = Enum.TextXAlignment.Right,
-		-- Every screen's gold words (Heading.Info).
-		FontFace = Font.DisplayBold,
-		TextSize = Layout.INFO_TEXT,
-		TextColor3 = Palette.Gold,
 		TextTransparency = faded,
+		ZIndex = 4,
 		Visible = function()
 			return faded() < 1
 		end,

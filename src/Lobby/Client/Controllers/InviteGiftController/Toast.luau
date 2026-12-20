@@ -10,10 +10,13 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
+local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local Stamp = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Stamp)
+local TextFit = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TextFit)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local Types = require(script.Parent.Types)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 
@@ -40,8 +43,8 @@ local Layout = table.freeze({
 	-- head's bottom right corner, as the reference's does.
 	GIFT_PICTURE = 64,
 	ONLINE = 14,
-	-- "Invite @name to play!", shrinking to fit before the X: TextScaled in its box, never a UITextSizeConstraint, whose
-	-- sizes are screen px (a phone's 0.3 drew a 16 px floor three times the box and over INVITE).
+	-- "Invite @name to play!", shrinking to fit before the X (TextFit, in design px: a UITextSizeConstraint's are screen
+	-- px, and a phone's 0.3 drew a 16 px floor three times the box and over INVITE), a long name cut short past 18 px.
 	LINE = Vector2.new(98, 22),
 	LINE_TEXT = 20,
 	INVITE = Vector2.new(98, 56),
@@ -247,7 +250,14 @@ local function inviteButton(state: Types.TToastState, actions: Types.TToastActio
 					SortOrder = Enum.SortOrder.LayoutOrder,
 					Padding = UDim.new(0, 8),
 				}),
-				Components.Tracked("INVITE", Layout.BUTTON_TEXT, 2, Font.Display, { LayoutOrder = 1, ZIndex = 6 }),
+				Lettered.Tracked({
+					Text = "INVITE",
+					Size = Layout.BUTTON_TEXT,
+					Tracking = 2,
+					Color = Components.SlabColor("Go"),
+					LayoutOrder = 1,
+					ZIndex = 6,
+				}),
 				create("Frame")({
 					LayoutOrder = 2,
 					Size = UDim2.fromOffset(Layout.ARROW + 5, Layout.ARROW),
@@ -385,6 +395,11 @@ function Toast.Build(state: Types.TToastState, actions: Types.TToastActions): Sc
 		return Progress(elapsed(), Gesture.GEMS_DELAY + Gesture.STAMP, Gesture.STAMP_GLOW)
 	end)
 	local friend = state.Friend
+	local line = derive(function(): string
+		local current = friend()
+		if not current then return Translate.T("Invite a friend to play!") end
+		return Translate.F("Invite @{name} to play!", { name = current.Username })
+	end)
 	local size = Layout.SIZE
 	local margin = Layout.MARGIN
 	local tagFall, tagStruck = Stamp.FromMoment(elapsed, function(): number?
@@ -480,22 +495,30 @@ function Toast.Build(state: Types.TToastState, actions: Types.TToastActions): Sc
 				Name = "Line",
 				Position = UDim2.fromOffset(Layout.LINE.X, Layout.LINE.Y),
 				Size = UDim2.fromOffset(Layout.CLOSE.X - Layout.CLOSE_SIZE / 2 - 8 - Layout.LINE.X, Layout.LINE_TEXT),
-				TextScaled = true,
+				TextSize = TextFit.Fit(
+					line,
+					Layout.LINE_TEXT,
+					Layout.CLOSE.X - Layout.CLOSE_SIZE / 2 - 8 - Layout.LINE.X
+				),
+				TextTruncate = Enum.TextTruncate.AtEnd,
 				ZIndex = 6,
-				Text = function()
-					local current = friend()
-					return if current then `Invite @{current.Username} to play!` else "Invite a friend to play!"
-				end,
+				-- Through F: a name in a sentence.
+				AutoLocalize = false,
+				Text = line,
 			}),
 		}),
 		inviteButton(state, actions, elapsed, isUp),
 		timeBar(elapsed),
 		-- What the friend's first join pays: the gem grows in from nothing, the count stamps down, both punched.
-		Components.Picture(EIcons.Gem, {
+		Lettered.Picture({
 			Name = "Gem",
+			Picture = EIcons.Gem,
+			Longest = Layout.GEM_SIZE,
+			LetterSize = Layout.COUNT_TEXT,
+			Weight = Lettered.GLYPH_WEIGHT,
+			Color = Palette.Gold,
 			AnchorPoint = Vector2.new(0.5, 0.5),
 			Position = UDim2.fromOffset(Layout.GEM.X, Layout.GEM.Y),
-			Size = Components.PictureBox(Layout.GEM_SIZE),
 			ZIndex = 6,
 			create("UIScale")({
 				Scale = function()
@@ -505,30 +528,38 @@ function Toast.Build(state: Types.TToastState, actions: Types.TToastActions): Sc
 				end,
 			}),
 		}),
-		label({
+		-- In a holder carrying the stamp's scale: the words' own fit is a UIScale of theirs.
+		create("Frame")({
 			Name = "Count",
 			AnchorPoint = Vector2.new(0, 0.5),
 			Position = UDim2.fromOffset(Layout.COUNT.X, Layout.COUNT.Y),
-			Size = UDim2.fromOffset(size.X - Layout.COUNT.X - 14, Layout.COUNT_TEXT),
-			TextSize = Layout.COUNT_TEXT,
-			TextYAlignment = Enum.TextYAlignment.Center,
-			TextScaled = true,
+			Size = UDim2.fromOffset(0, Layout.COUNT_TEXT),
+			BackgroundTransparency = 1,
 			ZIndex = 6,
-			Text = function()
-				return `+{Components.Commas(state.Gems())}`
-			end,
-			TextColor3 = function()
-				return Palette.Gold:Lerp(Palette.White, stampGlow())
-			end,
-			TextTransparency = function()
-				local t = stamp()
-				return if t < 0 then 1 else 1 - math.min(t / Gesture.STAMP_FADE, 1)
-			end,
 			create("UIScale")({
 				Scale = function()
 					local t = stamp()
 					if t < 0 then return Gesture.STAMP_FROM end
 					return Gesture.STAMP_FROM - (Gesture.STAMP_FROM - 1) * t * t + Gesture.COUNT_PUNCH * punch()
+				end,
+			}),
+			Lettered.Words({
+				AnchorPoint = Vector2.new(0, 0.5),
+				Position = UDim2.fromScale(0, 0.5),
+				Size = Layout.COUNT_TEXT,
+				MaxWidth = size.X - Layout.COUNT.X - 14,
+				TextXAlignment = Enum.TextXAlignment.Left,
+				IsVerbatim = true,
+				ZIndex = 6,
+				Text = function()
+					return `+{Components.Commas(state.Gems())}`
+				end,
+				Color = function()
+					return Palette.Gold:Lerp(Palette.White, stampGlow())
+				end,
+				TextTransparency = function()
+					local t = stamp()
+					return if t < 0 then 1 else 1 - math.min(t / Gesture.STAMP_FADE, 1)
 				end,
 			}),
 		}),

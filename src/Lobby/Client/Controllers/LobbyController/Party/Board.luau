@@ -8,8 +8,10 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
+local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local MapsCore = require(ReplicatedStorage.GlobalShared.Core.MapsCore)
 local PadsCore = require(ReplicatedStorage.Shared.Core.PadsCore)
 local Parts = require(script.Parent.Parts)
@@ -21,7 +23,6 @@ local create = vide.create
 local derive = vide.derive
 local source = vide.source
 local Palette = Theme.Palette
-local Label = Parts.Label
 local EPhase = PadsCore.EPhase
 
 -- Px of the board as it is laid out.
@@ -77,6 +78,29 @@ local function punchOn(value: () -> any, strength: (any) -> number): () -> numbe
 	return punch
 end
 
+-- Row `row` of the mission's name, lettered in its colour: the rows stand up from the card's foot, so a name of one
+-- row sits where the last of two would.
+local function nameRow(mission: () -> TData.TMission, row: number): Frame
+	return Lettered.Words({
+		Name = `Name{row}`,
+		AnchorPoint = Vector2.new(0, 1),
+		Position = function()
+			local below = #mission().Title - row
+			return UDim2.new(0, Layout.INSET, 1, -Layout.INSET + 4 - below * Layout.NAME_TEXT)
+		end,
+		Text = function()
+			return mission().Title[row] or ""
+		end,
+		Size = Layout.NAME_TEXT,
+		Color = function()
+			return mission().Accent
+		end,
+		MaxWidth = Layout.BOX.X - 2 * Layout.INSET,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		ZIndex = 8,
+	})
+end
+
 local function card(pad: Types.TPadView, mission: () -> TData.TMission, difficulty: () -> string): Frame
 	local count = derive(function(): string
 		return `{pad.Count()}/{pad.MaxPlayers()}`
@@ -106,9 +130,8 @@ local function card(pad: Types.TPadView, mission: () -> TData.TMission, difficul
 			Parts.MissionPicture(mission, Layout.PICTURE_X, function(): number
 				return Layout.PICTURE_Y
 			end, Layout.PICTURE),
-			Parts.DifficultyTag(difficulty, Layout.TAG_TEXT, {
+			Parts.DifficultyTag(difficulty, Layout.TAG_TEXT, Layout.TAG, {
 				Position = UDim2.fromOffset(Layout.INSET - 4, Layout.INSET - 4),
-				Size = UDim2.fromOffset(Layout.TAG.X, Layout.TAG.Y),
 			}),
 			Parts.Plaque({
 				Name = "Count",
@@ -116,21 +139,22 @@ local function card(pad: Types.TPadView, mission: () -> TData.TMission, difficul
 				Position = UDim2.new(1, -Layout.INSET + 4, 0, Layout.INSET - 4),
 				Size = UDim2.fromOffset(Layout.COUNT.X, Layout.COUNT.Y),
 				ZIndex = 6,
-				Components.Picture(EIcons.Player, {
+				Lettered.Picture({
+					Picture = EIcons.Player,
+					Longest = Layout.COUNT_GLYPH,
+					LetterSize = Layout.COUNT_TEXT,
+					Color = Palette.Lavender,
 					AnchorPoint = Vector2.new(0.5, 0.5),
 					Position = UDim2.fromOffset(24, Layout.COUNT.Y / 2),
-					Size = Components.PictureBox(Layout.COUNT_GLYPH),
 					ZIndex = 7,
 				}),
-				Label({
+				Lettered.Words({
 					AnchorPoint = Vector2.new(0.5, 0.5),
 					Position = UDim2.new(0.5, 14, 0.5, 1),
-					Size = UDim2.new(1, -44, 0, Layout.COUNT_TEXT),
-					TextXAlignment = Enum.TextXAlignment.Center,
-					TextYAlignment = Enum.TextYAlignment.Center,
-					TextSize = Layout.COUNT_TEXT,
-					ZIndex = 7,
 					Text = count,
+					Size = Layout.COUNT_TEXT,
+					Color = Palette.Lavender,
+					ZIndex = 7,
 					create("UIScale")({
 						Scale = function()
 							return 1 + countPunch()
@@ -138,18 +162,8 @@ local function card(pad: Types.TPadView, mission: () -> TData.TMission, difficul
 					}),
 				}),
 			}),
-			Label({
-				Name = "Name",
-				AnchorPoint = Vector2.new(0, 1),
-				Position = UDim2.new(0, Layout.INSET, 1, -Layout.INSET + 4),
-				Size = UDim2.new(1, -2 * Layout.INSET, 0, 2 * Layout.NAME_TEXT),
-				TextSize = Layout.NAME_TEXT,
-				ZIndex = 8,
-				Text = function()
-					return table.concat(mission().Title, "\n")
-				end,
-				create("UIStroke")({ Color = Color3.fromRGB(16, 10, 34), Thickness = 3, Transparency = 0.25 }),
-			}),
+			nameRow(mission, 1),
+			nameRow(mission, 2),
 		}),
 	})
 end
@@ -177,39 +191,38 @@ local function plate(pad: Types.TPadView): Frame
 		Position = UDim2.fromOffset(0, Layout.PLATE_TOP),
 		Size = UDim2.fromOffset(Layout.BOX.X, Layout.PLATE_HEIGHT),
 		ZIndex = 2,
-		Label({
+		Lettered.Words({
 			Name = "Seconds",
 			AnchorPoint = Vector2.new(0.5, 0.5),
 			Position = UDim2.new(0, Layout.SECONDS_X, 0.5, -4),
-			Size = UDim2.fromOffset(120, Layout.SECONDS_TEXT),
-			TextXAlignment = Enum.TextXAlignment.Center,
-			TextYAlignment = Enum.TextYAlignment.Center,
-			TextSize = Layout.SECONDS_TEXT,
-			TextColor3 = function()
-				return if isFull() or isGoing() then Palette.Gold else Palette.White
-			end,
 			Text = function()
-				return if isGoing() then "GO" else `{seconds()}s`
+				return if isGoing() then Translate.T("GO") else `{seconds()}s`
 			end,
+			IsVerbatim = true,
+			Size = Layout.SECONDS_TEXT,
+			-- The bar's colour: pink counting, gold once the pad is full or going.
+			Color = hot,
+			ZIndex = 4,
 			create("UIScale")({
 				Scale = function()
 					return 1 + tick()
 				end,
 			}),
 		}),
-		Label({
+		Lettered.Words({
 			Name = "Status",
 			AnchorPoint = Vector2.new(1, 0.5),
 			Position = UDim2.new(1, -Layout.STATUS_RIGHT, 0.5, -4),
-			Size = UDim2.fromOffset(260, Layout.STATUS_TEXT),
-			TextXAlignment = Enum.TextXAlignment.Right,
-			TextYAlignment = Enum.TextYAlignment.Center,
-			TextSize = Layout.STATUS_TEXT,
-			TextColor3 = Palette.Gold,
 			Text = function()
 				if isGoing() then return "TELEPORTING" end
 				return if isFull() then "PARTY FULL" else "WAITING FOR PLAYERS"
 			end,
+			Size = Layout.STATUS_TEXT,
+			Color = Palette.Gold,
+			TextXAlignment = Enum.TextXAlignment.Right,
+			-- Clear of the seconds on its left.
+			MaxWidth = Layout.BOX.X - Layout.STATUS_RIGHT - Layout.SECONDS_X - Layout.SECONDS_TEXT,
+			ZIndex = 4,
 		}),
 		Parts.CountdownBar(share, Layout.BAR, hot, {
 			AnchorPoint = Vector2.new(0.5, 1),

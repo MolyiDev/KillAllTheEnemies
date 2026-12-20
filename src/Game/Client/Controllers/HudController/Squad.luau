@@ -12,7 +12,10 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
+local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local TextFit = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TextFit)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local Pad = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Pad)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
@@ -526,6 +529,8 @@ local function row(
 						Size = UDim2.fromOffset(Layout.KILLS_X - Layout.ROWS.X - Layout.NAME.X - 24, Layout.NAME_SIZE),
 						TextSize = Layout.NAME_SIZE,
 						TextTruncate = Enum.TextTruncate.AtEnd,
+						-- A player's name.
+						AutoLocalize = false,
 						Text = function()
 							return string.upper(member().Name)
 						end,
@@ -772,9 +777,14 @@ local function inviteRow(
 						Name = "Slab",
 						Size = UDim2.fromScale(1, 1),
 						Components.Sheen(hand.Glint, 3, slab.X / slab.Y),
-						Components.Tracked("INVITE", Layout.INVITE_TEXT, 2, Font.Display, {
+						Lettered.Tracked({
+							Text = Translate.Mark("INVITE"),
+							Size = Layout.INVITE_TEXT,
+							Tracking = 2,
+							Color = Components.SlabColor("Go"),
 							AnchorPoint = Vector2.new(0.5, 0.5),
 							Position = UDim2.fromScale(0.5, 0.5),
+							ZIndex = 4,
 						}),
 						create("Frame")({
 							Name = "Flash",
@@ -852,11 +862,16 @@ local function leaveButton(
 		end)
 	end)
 
+	-- `text`: its source words (Lettered translates them).
 	local function word(name: string, text: string): Frame
 		local present = Hand.Spring(function(): number
 			return if leave.Word() == name then 1 else 0
 		end, Timing.LEAVE_WORD_PERIOD)
-		return Components.Tracked(text, Layout.LEAVE_TEXT, 2, Font.Display, {
+		return Lettered.Tracked({
+			Text = text,
+			Size = Layout.LEAVE_TEXT,
+			Tracking = 2,
+			Color = Components.SlabColor("Pink"),
 			AnchorPoint = Vector2.new(0.5, 0.5),
 			Position = function()
 				return UDim2.new(0, Layout.LEAVE_TEXT_X, 0.5, -math.round(Timing.LEAVE_WORD_DROP * (1 - present())))
@@ -864,6 +879,7 @@ local function leaveButton(
 			TextTransparency = function()
 				return 1 - present()
 			end,
+			ZIndex = 4,
 		})
 	end
 
@@ -937,9 +953,9 @@ local function leaveButton(
 					end,
 				}),
 			}),
-			word("Rest", "RETURN TO LOBBY"),
-			word("Hold", "HOLD TO LEAVE"),
-			word("Sent", "LEAVING..."),
+			word("Rest", Translate.Mark("RETURN TO LOBBY")),
+			word("Hold", Translate.Mark("HOLD TO LEAVE")),
+			word("Sent", Translate.Mark("LEAVING...")),
 			create("Frame")({
 				Name = "Flash",
 				Size = UDim2.fromScale(1, 1),
@@ -1080,18 +1096,26 @@ local function header(state: Types.THudState, elapsed: () -> number): Frame
 				label({
 					Position = UDim2.fromOffset(Layout.TITLE.X, Layout.TITLE.Y),
 					Size = UDim2.fromOffset(150, Layout.TITLE_SIZE),
-					TextSize = Layout.TITLE_SIZE,
+					-- Fitted to its translation, short of the line beside it.
+					TextSize = TextFit.Fit("SQUAD", Layout.TITLE_SIZE, Layout.INFO.X - Layout.TITLE.X - 4),
 					TextTransparency = hidden,
-					Text = "SQUAD",
+					AutoLocalize = false,
+					Text = function()
+						return Translate.T("SQUAD")
+					end,
 				}),
 				label({
 					Position = UDim2.fromOffset(Layout.INFO.X, Layout.INFO.Y),
 					Size = UDim2.fromOffset(400, Layout.INFO_SIZE),
 					TextSize = Layout.INFO_SIZE,
 					TextTransparency = hidden,
+					AutoLocalize = false,
 					Text = function()
 						local seconds = state.RunSeconds()
-						return `WAVE {state.Round()}  ·  {seconds // 60}:{string.format("%02d", seconds % 60)}`
+						return Translate.F("WAVE {wave}  ·  {time}", {
+							wave = state.Round(),
+							time = `{seconds // 60}:{string.format("%02d", seconds % 60)}`,
+						})
 					end,
 				}),
 			}),
@@ -1117,11 +1141,17 @@ local function relicsWords(state: Types.THudState): string
 			end
 		end
 	end
-	if count == 0 then return "ITEMS" end
-	if relics == 0 then return `ITEMS {count}` end
-	local verb = if Pad.IsTouch() then "TAP" elseif Pad.IsActive() then "SELECT" else "HOVER"
+	if count == 0 then return Translate.T("ITEMS") end
+	if relics == 0 then return Translate.F("ITEMS {count}", { count = count }) end
 	-- The count in the word's own lavender, the hint well apart from it (the user: one colour for the word and its count).
-	return `ITEMS {count}    ·    <font color="#{Palette.Green:ToHex()}">{verb} A RELIC TO DROP</font>`
+	local values = { count = count, color = Palette.Green:ToHex() }
+	if Pad.IsTouch() then
+		return Translate.F('ITEMS {count}    ·    <font color="#{color}">TAP A RELIC TO DROP</font>', values)
+	end
+	if Pad.IsActive() then
+		return Translate.F('ITEMS {count}    ·    <font color="#{color}">SELECT A RELIC TO DROP</font>', values)
+	end
+	return Translate.F('ITEMS {count}    ·    <font color="#{color}">HOVER A RELIC TO DROP</font>', values)
 end
 
 -- The squad screen. `pin` is a story's: its relic tip pinned on a card from the start.
@@ -1285,7 +1315,11 @@ function Squad.Build(state: Types.THudState, actions: Types.TActions, pin: TPin?
 				return UDim2.fromOffset(x + math.round(slide), Layout.COLUMNS_Y)
 			end,
 			Size = UDim2.fromOffset(width or 160, Layout.COLUMNS_SIZE),
-			TextSize = Layout.COLUMNS_SIZE,
+			-- Fitted to its translation, its colour's tags left out of the measure.
+			TextSize = TextFit.Fit(function(): string
+				local words = if type(text) == "function" then text() else text
+				return (string.gsub(words, "<[^>]*>", ""))
+			end, Layout.COLUMNS_SIZE, width or 160),
 			TextColor3 = Palette.Lavender,
 			TextTransparency = function()
 				if not state.IsSquadOpen() then return 0 end
@@ -1293,7 +1327,9 @@ function Squad.Build(state: Types.THudState, actions: Types.TActions, pin: TPin?
 			end,
 			RichText = true,
 			AutoLocalize = false,
-			Text = text,
+			Text = function(): string
+				return if type(text) == "function" then text() else Translate.T(text)
+			end,
 		})
 	end
 
@@ -1353,10 +1389,10 @@ function Squad.Build(state: Types.THudState, actions: Types.TActions, pin: TPin?
 					Size = UDim2.new(1, -Layout.MARGIN * 2, 1, -Layout.MARGIN * 2),
 					header(state, elapsed),
 					closeButton(actions),
-					column("PLAYER", Layout.PLAYER_X),
-					column("KILLS", Layout.KILLS_X),
-					column("DEATHS", Layout.DEATHS_X),
-					column("CASH", Layout.CASH_X),
+					column(Translate.Mark("PLAYER"), Layout.PLAYER_X),
+					column(Translate.Mark("KILLS"), Layout.KILLS_X),
+					column(Translate.Mark("DEATHS"), Layout.DEATHS_X),
+					column(Translate.Mark("CASH"), Layout.CASH_X),
 					column(function(): string
 						return relicsWords(state)
 					end, Layout.RELICS_X, Layout.RELICS_COLUMN),
@@ -1395,7 +1431,7 @@ function Squad.Build(state: Types.THudState, actions: Types.TActions, pin: TPin?
 					local key = tip.Last()
 					if not key then return "" end
 					local info = key.Slot.Info
-					return if info then info.Foot else `STACK x{key.Slot.Copies()}`
+					return if info then info.Foot else Translate.F("STACK x{copies}", { copies = key.Slot.Copies() })
 				end,
 				CanDrop = function(): boolean
 					local key = tip.Last()

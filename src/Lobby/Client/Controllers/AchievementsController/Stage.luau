@@ -19,6 +19,7 @@ local OrderLook = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Ord
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local TitleText = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TitleText)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local Twinkle = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Twinkle)
 local AchievementsCore = require(ReplicatedStorage.GlobalShared.Core.AchievementsCore)
 local TitlesCore = require(ReplicatedStorage.GlobalShared.Core.TitlesCore)
@@ -566,12 +567,17 @@ function Stage.Build(state: Types.TAchievementsState, actions: Types.TAchievemen
 			kickers[rarity] = function()
 				return Components.TagPair({
 					Accent = look.Accent,
-					Text = look.Text,
+					Text = function(): string
+						return Translate.T(look.Text)
+					end,
 					-- How few have it is what makes a rare one feel it; until that is known, what it is.
 					Kind = function(): string
 						local share = state.Shares()[index()]
-						return if share then `{Parts.ShareWords(share)} OF PLAYERS HAVE IT` else "ACHIEVEMENT"
+						return if share
+							then Translate.F("{share} OF PLAYERS HAVE IT", { share = Parts.ShareWords(share) })
+							else Translate.T("ACHIEVEMENT")
 					end,
+					AutoLocalize = false,
 					IsInk = look.IsInk,
 					Height = 40,
 					TextSize = Layout.KICKER_TEXT,

@@ -389,10 +389,19 @@ function Parts.OwnColor(look: EquipmentCore.TLook, slot: number): Color3
 	return (Parts.SlotColors(look, slot, table.create(slot, ColorsCore.OWN)))
 end
 
--- Whether `dress` paints a look it wears past its own colours, which needs the COLORS pass (without it, a try-on).
+-- Whether `dress` paints a look it wears past its own colours, which needs the STYLE pass (without it, a try-on).
 function Parts.NeedsPass(dress: EquipmentCore.TDress): boolean
 	for lookId, paints in dress.Paints do
 		if EquipmentCore.SlotWith(dress.Slots, lookId) and not ColorsCore.IsAllOwn(paints) then return true end
+	end
+
+	return false
+end
+
+-- Whether `dress` moves a look it wears off its rest (ADJUST), which needs the STYLE pass (without it, a try-on).
+function Parts.NeedsPassToMove(dress: EquipmentCore.TDress): boolean
+	for lookId, values in dress.Adjusts do
+		if EquipmentCore.SlotWith(dress.Slots, lookId) and not EquipmentCore.IsAtRest(values) then return true end
 	end
 
 	return false
@@ -416,7 +425,7 @@ local function isKeptPaint(
 end
 
 -- Whether `dress` paints a look it wears past its own colours and past the paint kept for it (`saved`: each look's
--- paints as worn; `outfits`: the saved outfits'): what only the COLORS pass or its trial may send (without either, a
+-- paints as worn; `outfits`: the saved outfits'): what only the STYLE pass or its trial may send (without either, a
 -- try-on). Paint kept from a trial that is over goes back as it is, so it never stops the rest of the locker or an
 -- outfit from being worn (EquipmentCore.IsKeptPaint).
 function Parts.AddsPaint(
@@ -427,6 +436,37 @@ function Parts.AddsPaint(
 	for lookId, paints in dress.Paints do
 		if not EquipmentCore.SlotWith(dress.Slots, lookId) or ColorsCore.IsAllOwn(paints) then continue end
 		if not isKeptPaint(lookId, paints, saved, outfits) then return true end
+	end
+
+	return false
+end
+
+-- Whether ADJUST's `values` on look `lookId` are kept already: as worn (`saved`) or in an outfit (`outfits`).
+local function isKeptAdjust(
+	lookId: number,
+	values: { number },
+	saved: { [number]: { number } },
+	outfits: { [number]: EquipmentCore.TDress }
+): boolean
+	if EquipmentCore.SameAdjust(values, saved[lookId]) then return true end
+	for _, outfit in outfits do
+		local inOutfit = outfit.Adjusts[lookId]
+		if inOutfit and EquipmentCore.SameAdjust(values, inOutfit) then return true end
+	end
+
+	return false
+end
+
+-- Whether `dress` moves a look it wears off its rest and off what is kept for it (`saved`, `outfits`): as AddsPaint, what
+-- only the STYLE pass or its trial may send (EquipmentCore.IsKeptAdjust).
+function Parts.AddsAdjust(
+	dress: EquipmentCore.TDress,
+	saved: { [number]: { number } },
+	outfits: { [number]: EquipmentCore.TDress }
+): boolean
+	for lookId, values in dress.Adjusts do
+		if not EquipmentCore.SlotWith(dress.Slots, lookId) or EquipmentCore.IsAtRest(values) then continue end
+		if not isKeptAdjust(lookId, values, saved, outfits) then return true end
 	end
 
 	return false

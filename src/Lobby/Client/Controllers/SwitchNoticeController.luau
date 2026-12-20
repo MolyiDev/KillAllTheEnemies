@@ -6,6 +6,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local LoadingGate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.LoadingGate)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local AbilitiesCore = require(ReplicatedStorage.GlobalShared.Core.AbilitiesCore)
 local LoadoutCore = require(ReplicatedStorage.GlobalShared.Core.LoadoutCore)
 local SwitchesCore = require(ReplicatedStorage.GlobalShared.Core.SwitchesCore)
@@ -34,11 +35,19 @@ local function nextLine(): (string?, string?)
 	local class = LobbyController.PickedOff()
 	if class and not told[class.Name] then
 		local played = AbilitiesCore.PlayedClass(class.Id)
-		return `{class.Name} is off for now: you play as {played.Name}.`, class.Name
+		return Translate.F(
+			"{class} is off for now: you play as {played}.",
+			{ class = Translate.T(class.Name), played = Translate.T(played.Name) }
+		),
+			class.Name
 	end
 	for _, gun in WeaponsController.PickedOff() do
 		if told[gun.Name] then continue end
-		return `{gun.Name} is off for now: you hold the {LoadoutCore.Starters[gun.Tier].Name}.`, gun.Name
+		return Translate.F(
+			"{gun} is off for now: you hold the {starter}.",
+			{ gun = Translate.T(gun.Name), starter = Translate.T(LoadoutCore.Starters[gun.Tier].Name) }
+		),
+			gun.Name
 	end
 
 	return nil, nil

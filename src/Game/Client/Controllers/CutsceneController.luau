@@ -16,10 +16,13 @@ local Network = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Network)
 local GamepadController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.GamepadController)
 local KeybindsController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.KeybindsController)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
+local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local HoldButton = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.HoldButton)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local Pad = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Pad)
+local TextFit = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TextFit)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local KeybindsCore = require(ReplicatedStorage.GlobalShared.Core.KeybindsCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
@@ -173,9 +176,16 @@ local function plate()
 	local wordsX = function(): number
 		return Layout.KEY_X + keyWidth() + Layout.KEY_GAP
 	end
+	-- HOLD TO SKIP's room, grown by as much as the player's language makes it (or WAITING) longer than the English.
+	local wordsRoom = derive(function(): number
+		local english = TextFit.Width("HOLD TO SKIP", Layout.TEXT)
+		local skip = TextFit.Width(Translate.T("HOLD TO SKIP"), Layout.TEXT)
+		local waiting = TextFit.Width(Translate.T("WAITING"), Layout.TEXT)
+		return math.max(Layout.WORDS, math.ceil(Layout.WORDS * math.max(skip, waiting) / english))
+	end)
 	local width = function(): number
 		local past = if hasCount() then Layout.COUNT_GAP + Layout.COUNT.X + Layout.COUNT_EDGE else Layout.WORDS_EDGE
-		return wordsX() + Layout.WORDS + past
+		return wordsX() + wordsRoom() + past
 	end
 	local textX = function(): UDim2
 		return UDim2.new(0, wordsX(), 0.5, 0)
@@ -239,6 +249,7 @@ local function plate()
 						FontFace = Font.Display,
 						TextSize = Layout.SPACE_TEXT,
 						TextColor3 = Palette.White,
+						AutoLocalize = false,
 						Text = function()
 							local key = SKIP_KEY()
 							return if key then Components.KeyLabel(key) else ""
@@ -251,18 +262,27 @@ local function plate()
 					Position = UDim2.new(0, Layout.KEY_X, 0.5, 0),
 					ZIndex = 4,
 				}),
-				Components.Tracked("HOLD TO SKIP", Layout.TEXT, 2, Font.Display, {
+				Lettered.Tracked({
+					Text = "HOLD TO SKIP",
+					Size = Layout.TEXT,
+					Tracking = 2,
+					Color = Palette.White,
 					AnchorPoint = Vector2.new(0, 0.5),
 					Position = textX,
 					Visible = function()
 						return not isSent()
 					end,
+					ZIndex = 4,
 				}),
-				Components.Tracked("WAITING", Layout.TEXT, 2, Font.Display, {
+				Lettered.Tracked({
+					Text = "WAITING",
+					Size = Layout.TEXT,
+					Tracking = 2,
+					Color = Palette.Lavender,
 					AnchorPoint = Vector2.new(0, 0.5),
 					Position = textX,
-					Color = Palette.Lavender,
 					Visible = isSent,
+					ZIndex = 4,
 				}),
 				Components.Slab({
 					Kind = function()
@@ -280,6 +300,7 @@ local function plate()
 						FontFace = Font.Display,
 						TextSize = Layout.COUNT_TEXT,
 						TextColor3 = Palette.White,
+						AutoLocalize = false,
 						Text = function()
 							return `{votes()}/{needed()}`
 						end,

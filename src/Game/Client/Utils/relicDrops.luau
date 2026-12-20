@@ -7,6 +7,7 @@
 -- with a hop, a flash and a burst; picked up, it is gone in a burst and relicShow carries it into its taker from where
 -- it hung. One lying unseen (glowView) writes nothing. Built in code (VFX.md 30); a drop's parts are its own.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local StarterPlayer = game:GetService("StarterPlayer")
 local Workspace = game:GetService("Workspace")
 local glowView = require(script.Parent.glowView)
 local kindMark = require(script.Parent.kindMark)
@@ -14,6 +15,7 @@ local relicShow = require(script.Parent.relicShow)
 local fxBudget = require(script.Parent.Parent.Parent.GlobalClient.Utils.fxBudget)
 local scaledEmitters = require(script.Parent.Parent.Parent.GlobalClient.Utils.scaledEmitters)
 local voxels = require(script.Parent.Parent.Parent.GlobalClient.Utils.voxels)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local RelicsCore = require(ReplicatedStorage.GlobalShared.Core.RelicsCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local TData = require(ReplicatedStorage.Types.TData)
@@ -461,7 +463,7 @@ local function buildAnchor(drop: TDrop, parent: Instance)
 	local prompt = Instance.new("ProximityPrompt")
 	prompt.Name = PROMPT
 	prompt.Style = Enum.ProximityPromptStyle.Custom
-	prompt.ActionText = "GRAB"
+	prompt.ActionText = Translate.Mark("GRAB")
 	prompt.ObjectText = string.upper(drop.Relic.Name)
 	prompt.KeyboardKeyCode = Enum.KeyCode.F
 	-- X and the face buttons are abilities and the jump; the stick's press is free (the pod's).

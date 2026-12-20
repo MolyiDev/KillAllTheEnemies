@@ -79,6 +79,7 @@ local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClo
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local GunsCore = require(ReplicatedStorage.GlobalShared.Core.GunsCore)
 local Icons = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Icons)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 
 local source = vide.source
 local create = vide.create
@@ -199,7 +200,8 @@ return {
 					return if isFloor then 1 else 2
 				end,
 				Foot = function()
-					return if isFloor then "DROPPED BY MOLYI" else "STACK x2"
+					if isFloor then return Translate.F("DROPPED BY {name}", { name = "MOLYI" }) end
+					return Translate.F("STACK x{copies}", { copies = 2 })
 				end,
 				CanDrop = function()
 					return not isFloor

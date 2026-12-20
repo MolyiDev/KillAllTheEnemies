@@ -21,6 +21,7 @@ local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.
 local Ribbon = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Ribbon)
 local Scrollbar = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Scrollbar)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local EventPicture = require(script.Parent.EventPicture)
 local Parts = require(script.Parent.Parts)
@@ -570,7 +571,10 @@ function Grid.Build(state: Types.TIndexState, actions: Types.TIndexActions, elap
 				}),
 				Heading.Info({
 					Text = function()
-						return `DISCOVERED {found()} / {Parts.Size(category())}`
+						return Translate.F(
+							"DISCOVERED {found} / {total}",
+							{ found = found(), total = Parts.Size(category()) }
+						)
 					end,
 					Slide = headerSlide,
 					Shown = headerShown,

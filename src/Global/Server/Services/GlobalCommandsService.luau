@@ -924,7 +924,7 @@ GlobalCommandsService.OnStart = function()
 	registerTrials()
 	registerStandIn(
 		"trial",
-		"Try the passes a Roblox free trial unlocks (COLORS) for this session, or not.",
+		"Try the passes a Roblox free trial unlocks (STYLE PASS) for this session, or not.",
 		ShopService.SetTrialOverride
 	)
 end

@@ -17,6 +17,7 @@ local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Co
 local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local fxBudget = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.fxBudget)
 local gargoyleFx = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.gargoyleFx)
 local Aura = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.championAura)
@@ -24,6 +25,7 @@ local voxels = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.voxe
 local LeaderboardsCore = require(ReplicatedStorage.GlobalShared.Core.LeaderboardsCore)
 local Crown = require(script.Parent.Crown)
 local Pose = require(script.Parent.Pose)
+local Shades = require(script.Parent.Shades)
 local Types = require(script.Parent.Types)
 
 local create = vide.create
@@ -69,11 +71,20 @@ local Tune = table.freeze({
 -- What a statue must have before it is taken: what it is posed, crowned and dressed by.
 local READY_PARTS = table.freeze({ "HumanoidRootPart", "Head", "UpperTorso", "RightHand", "LeftHand" })
 
+-- Drawn in the player's language (the plaque's lettered title takes them verbatim).
 local TITLES = table.freeze({
-	Kills = `#1 {LeaderboardsCore.TITLES.Kills}`,
-	Wave = `#1 {LeaderboardsCore.TITLES.Wave}`,
-	Both = "#1 ON BOTH",
-	Donations = "#1 TOP DONATOR",
+	Kills = function(): string
+		return Translate.F("#1 {board}", { board = Translate.T(LeaderboardsCore.TITLES.Kills) })
+	end,
+	Wave = function(): string
+		return Translate.F("#1 {board}", { board = Translate.T(LeaderboardsCore.TITLES.Wave) })
+	end,
+	Both = function(): string
+		return Translate.T("#1 ON BOTH")
+	end,
+	Donations = function(): string
+		return Translate.T("#1 TOP DONATOR")
+	end,
 })
 -- The plaque's lettered lines' sizes in px of its canvas, and the widest the name is drawn (shrunk to fit past it).
 local Plaque = table.freeze({
@@ -116,6 +127,8 @@ export type TStatue = {
 	Motes: ParticleEmitter?,
 	Burst: ParticleEmitter?,
 	Crown: Crown.TCrown?,
+	-- The #1 donor's Donor Shades (TOP DONATORS' statue only).
+	Shades: Shades.TShades?,
 	Plate: SurfaceGui?,
 	Folder: Folder,
 }
@@ -145,7 +158,7 @@ local function buildPlate(statue: TStatue, plate: BasePart): SurfaceGui
 	end
 	local function name(): string
 		local shown = row()
-		return if shown then shown.Name else "NOBODY YET"
+		return if shown then shown.Name else Translate.T("NOBODY YET")
 	end
 	return create("SurfaceGui")({
 		Name = `LeaderboardPlate{statue.Kind}`,
@@ -165,8 +178,9 @@ local function buildPlate(statue: TStatue, plate: BasePart): SurfaceGui
 		Lettered.Words({
 			LayoutOrder = 1,
 			Text = function()
-				return TITLES[statue.Shown()]
+				return TITLES[statue.Shown()]()
 			end,
+			IsVerbatim = true,
 			Size = Plaque.TITLE,
 			Color = accent,
 		}),
@@ -179,6 +193,7 @@ local function buildPlate(statue: TStatue, plate: BasePart): SurfaceGui
 				AnchorPoint = Vector2.new(0.5, 0.5),
 				Position = UDim2.fromScale(0.5, 0.5),
 				Text = name,
+				IsVerbatim = true,
 				Size = Plaque.NAME,
 				Color = accent,
 				MaxWidth = Plaque.NAME_WIDTH,
@@ -187,6 +202,7 @@ local function buildPlate(statue: TStatue, plate: BasePart): SurfaceGui
 		Lettered.Words({
 			LayoutOrder = 3,
 			Text = statue.Detail,
+			IsVerbatim = true,
 			Size = Plaque.DETAIL,
 			Color = Palette.Gold,
 		}),
@@ -212,6 +228,10 @@ local function undress(statue: TStatue)
 	if statue.Aura then
 		Aura.Shed(statue.Aura)
 		statue.Aura = nil
+	end
+	if statue.Shades then
+		Shades.Destroy(statue.Shades)
+		statue.Shades = nil
 	end
 end
 
@@ -299,6 +319,7 @@ function Statue.New(kind: Types.TKind, accent: Color3, holder: Instance, pedesta
 		Motes = nil,
 		Burst = nil,
 		Crown = nil,
+		Shades = nil,
 		Plate = nil,
 		Folder = folder,
 	}
@@ -364,11 +385,11 @@ function Statue.Show(statue: TStatue, row: Types.TRow?, detail: string?)
 	elseif not row then
 		statue.Detail("")
 	elseif statue.Kind == "Kills" then
-		statue.Detail(`{Components.Commas(row.Value)} KILLS`)
+		statue.Detail(Translate.F("{count} KILLS", { count = Components.Commas(row.Value) }))
 	elseif statue.Kind == "Donations" then
-		statue.Detail(`{Components.Commas(row.Value)} ROBUX`)
+		statue.Detail(Translate.F("{robux} ROBUX", { robux = Components.Commas(row.Value) }))
 	else
-		statue.Detail(`WAVE {Components.Commas(row.Value)}`)
+		statue.Detail(Translate.F("WAVE {wave}", { wave = Components.Commas(row.Value) }))
 	end
 end
 
@@ -387,14 +408,19 @@ local function flare(statue: TStatue, now: number)
 	if not (aura and aura.Flare) then return end
 	Aura.Flare(aura, statue.Look)
 	if statue.Crown then Crown.Flare(statue.Crown, now) end
+	if statue.Shades then Shades.Peek(statue.Shades, now) end
 end
 
--- Its crown and aura as its look has them. The #1 donor's prize is its aura alone: no crown is looked for.
+-- Its crown and aura as its look has them. The #1 donor wears the Donor Shades and the Money Aura, no crown.
 local function dress(statue: TStatue, model: Model, now: number)
 	local look = statue.Look
 	statue.Clock = Pose.Cue(look) - Tune.CUE_LEAD
 	statue.Crown = if look ~= "Donations" then Crown.New(look, statue.Scale, statue.Folder) else nil
 	statue.Aura = Aura.Wear(look, model, statue.Scale, statue.Folder)
+	local head = model:FindFirstChild("Head")
+	if statue.Kind == "Donations" and head and head:IsA("BasePart") then
+		statue.Shades = Shades.New(head, statue.Scale, statue.Folder)
+	end
 	-- Placed now: it is moved only while a player is near, and until then it stood at the world's origin.
 	stepCrown(statue, model, now)
 end
@@ -403,6 +429,7 @@ local function land(statue: TStatue, model: Model, now: number, isNear: boolean)
 	statue.HasLanded = true
 	dress(statue, model, now)
 	if not isNear then return end
+	if statue.Shades then Shades.Drop(statue.Shades, now) end
 
 	local stand = statue.Stand
 	local floor = stand.Position - UP * (stand.Size.Y / 2)
@@ -503,6 +530,7 @@ function Statue.Step(statue: TStatue, now: number, dt: number, isNear: boolean)
 		if isCued then flare(statue, now) end
 	end
 	stepCrown(statue, model, now)
+	if statue.Shades then Shades.Step(statue.Shades, now) end
 end
 
 return Statue

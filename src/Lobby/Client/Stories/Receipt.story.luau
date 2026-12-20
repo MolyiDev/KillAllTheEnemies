@@ -64,6 +64,11 @@ local SWAPS = {
 	[Icons.SHOWCASE] = ROOT .. "Showcase.png",
 	[Icons.SHOWCASE_FLOOR] = ROOT .. "ShowcaseFloor.png",
 }
+-- Every rendered picture page by its number: a page listed above by hand went stale as pages were added (the donors'
+-- bills and the Donor Shades drew blank).
+for index, image in Icons.PICTURE_PAGES do
+	SWAPS[image] = `file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures{index}.png`
+end
 -- The card faces' pictures, local (Assets/ui/shop/backdrops), for Offline.
 local BACKDROPS = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/shop/backdrops/"
 local BACKDROP_FILES = {
@@ -182,6 +187,9 @@ local OFFERS: { any } = {
 		Invite = { Name = "Builderman", Friends = 1, Most = 20, Gems = 5000, IsGift = true },
 	},
 	{ Label = "Donation", Donation = { Robux = 500, Total = 1750 } },
+	-- A first donation (the Donor Shades and its first title on its lines), and one that reaches a new tier.
+	{ Label = "Donation first", Donation = { Robux = 100, Total = 100 } },
+	{ Label = "Donation new tier", Donation = { Robux = 10000, Total = 11750 } },
 	{ Label = "Money Aura", Crown = ECosmeticsIds.MoneyAura },
 	{ Label = "Undelivered nuke", Undelivered = { EProducts.NukeAll } },
 	{ Label = "Undelivered weapon", Undelivered = { EProducts.RunWeapon } },

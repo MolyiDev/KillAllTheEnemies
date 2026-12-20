@@ -1,37 +1,13 @@
--- The extraction shot's card (PodController's card: EXTRACTED, the Gems counted up beside a gem heap, the rows) for
--- rur, over the black it stands on, its count finished (1,240 = 800 run Gems, +30% 240, a mission's 200). A copy of the
--- controller's card as this tree has it (the controller cannot be required offline):
---   ./render.sh <tree> ExtractCard game 1920x1080 4 '' <out.png>
+-- The panel a trip home ends on (Utils/extractedPanel) for rur, over the black it stands on, played from its start:
+-- Extracted (800 run Gems, +30% 240, a mission's 200, a squad of two), NoMission (no mission done), Voted (this player
+-- voted PLAY AGAIN), Tutorial (the tutorial's results).
+--   Assets/ui/extracted/render.sh [Moment ...]
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local BakedLooks = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.BakedLooks)
-local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local Icons = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Icons)
-local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
-local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
-local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
-local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
-
-local create = vide.create
-local source = vide.source
-local Palette = Theme.Palette
-local Font = Theme.Font
-
-local Tune = table.freeze({
-	-- Between a row's captions and numbers on the extraction card.
-	ROW_GAP = 14,
-	CARD_IN = 0.6,
-	COUNT_AFTER = 0.7,
-	COUNT_SECONDS = 1.4,
-})
-local isCardUp = source(true)
-local cardAt = source(-math.huge)
-local cardRunGems = source(800)
-local cardBonus = source(240)
-local cardShare = source(0.3)
-local cardMission = source(200)
-local now = source(0)
+local extractedPanel = require(StarterPlayer.StarterPlayerScripts.Client.Utils.extractedPanel)
 
 -- Group-owned pictures and gloss pages 403 offline: each from its file.
 local ASSETS = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/"
@@ -97,182 +73,67 @@ local function swapAll(root: Instance)
 	root.DescendantAdded:Connect(swapOne)
 end
 
-local function label(props: { [any]: any }): TextLabel
-	return create("TextLabel")({
-		BackgroundTransparency = 1,
-		FontFace = Font.Display,
-		TextColor3 = Palette.White,
-		props,
-	})
-end
-
--- EXTRACTED: the title punching down, then the run's Gems and the bonus counting up into what was paid.
-local function card()
-	local age = function(): number
-		return now() - cardAt()
-	end
-	local titleIn = function(): number
-		return Motion.Progress(now(), cardAt(), Tune.CARD_IN)
-	end
-	local counted = function(): number
-		return Motion.Out(Motion.Progress(now(), cardAt() + Tune.COUNT_AFTER, Tune.COUNT_SECONDS))
-	end
-
-	-- A row of pieces (a caption, a number), all lettered in the row's colour, fading in `delay` after the card.
-	local function row(order: number, color: Color3, size: number, delay: number, pieces: { string | () -> string })
-		local fade = function(): number
-			return 1 - Motion.Progress(now(), cardAt() + delay, 0.35)
-		end
-		local children = table.create(#pieces)
-		for index, text in pieces do
-			children[index] = Lettered.Words({
-				LayoutOrder = index,
-				Text = text,
-				Size = size,
-				Color = color,
-				TextTransparency = fade,
-			})
-		end
-
-		return create("Frame")({
-			Name = `Row{order}`,
-			LayoutOrder = order,
-			Size = UDim2.fromOffset(900, size + 8),
-			BackgroundTransparency = 1,
-			create("UIListLayout")({
-				FillDirection = Enum.FillDirection.Horizontal,
-				HorizontalAlignment = Enum.HorizontalAlignment.Center,
-				VerticalAlignment = Enum.VerticalAlignment.Center,
-				Padding = UDim.new(0, Tune.ROW_GAP),
-				SortOrder = Enum.SortOrder.LayoutOrder,
-			}),
-			children,
-		})
-	end
-
-	return create("Frame")({
-		Name = "Card",
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromScale(0.5, 0.5),
-		Size = UDim2.fromOffset(900, 420),
-		BackgroundTransparency = 1,
-		ZIndex = 11,
-		Visible = isCardUp,
-		create("UIListLayout")({
-			FillDirection = Enum.FillDirection.Vertical,
-			HorizontalAlignment = Enum.HorizontalAlignment.Center,
-			VerticalAlignment = Enum.VerticalAlignment.Center,
-			Padding = UDim.new(0, 10),
-			SortOrder = Enum.SortOrder.LayoutOrder,
-		}),
-		label({
-			Name = "Title",
-			LayoutOrder = 1,
-			Size = UDim2.fromOffset(900, 120),
-			TextSize = 104,
-			Text = "EXTRACTED",
-			TextTransparency = function()
-				return 1 - titleIn()
-			end,
-			create("UIScale")({
-				Scale = function()
-					return 1.35 - 0.35 * Motion.Out(titleIn())
-				end,
-			}),
-			create("UIStroke")({ Color = Palette.GoBottom, Thickness = 4 }),
-			create("UIGradient")({
-				Color = ColorSequence.new({
-					ColorSequenceKeypoint.new(0, Palette.Green),
-					ColorSequenceKeypoint.new(0.5, Palette.Green:Lerp(Palette.White, 0.85)),
-					ColorSequenceKeypoint.new(1, Palette.Green),
-				}),
-				Offset = function()
-					return Vector2.new(-1 + 2 * Motion.Out(math.clamp(age() / 2.2, 0, 1)), 0)
-				end,
-			}),
-		}),
-		create("Frame")({
-			Name = "Total",
-			LayoutOrder = 2,
-			Size = UDim2.fromOffset(900, 80),
-			BackgroundTransparency = 1,
-			create("UIListLayout")({
-				FillDirection = Enum.FillDirection.Horizontal,
-				HorizontalAlignment = Enum.HorizontalAlignment.Center,
-				VerticalAlignment = Enum.VerticalAlignment.Center,
-				Padding = UDim.new(0, 12),
-				SortOrder = Enum.SortOrder.LayoutOrder,
-			}),
-			Lettered.Picture({
-				Picture = EIcons.GemHeap,
-				Longest = 76,
-				LetterSize = 72,
-				Color = Theme.Color.Gem,
-				IsLeaning = true,
-				LayoutOrder = 1,
-				ImageTransparency = function()
-					return 1 - Motion.Progress(now(), cardAt() + Tune.COUNT_AFTER, 0.3)
-				end,
-			}),
-			Lettered.Words({
-				LayoutOrder = 2,
-				Size = 72,
-				Color = Theme.Color.Gem,
-				IsLeaning = true,
-				Text = function()
-					local total = cardRunGems() + cardBonus() + cardMission()
-					return `+{Components.Commas(math.floor(total * counted() + 0.5))}`
-				end,
-				TextTransparency = function()
-					return 1 - Motion.Progress(now(), cardAt() + Tune.COUNT_AFTER, 0.3)
-				end,
-			}),
-		}),
-		row(3, Palette.White, 30, Tune.COUNT_AFTER + 0.2, {
-			"RUN GEMS",
-			function()
-				return Components.Commas(cardRunGems())
-			end,
-		}),
-		row(4, Palette.Gold, 30, Tune.COUNT_AFTER + 0.45, {
-			"EXTRACTION BONUS",
-			function()
-				return `+{math.floor(cardShare() * 100 + 0.5)}%`
-			end,
-			function()
-				return `+{Components.Commas(cardBonus())}`
-			end,
-		}),
-		row(5, Palette.Green, 30, Tune.COUNT_AFTER + 0.7, {
-			function()
-				return if cardMission() > 0 then "MISSION DONE" else ""
-			end,
-			function()
-				return if cardMission() > 0 then `+{Components.Commas(cardMission())}` else ""
-			end,
-		}),
-	})
-end
-
 return {
 	vide = vide,
-	story = function()
-		local stage = create("Frame")({
-			Name = "Stage",
-			Size = UDim2.fromScale(1, 1),
-			BackgroundColor3 = Color3.new(0, 0, 0),
-		})
+	controls = {
+		Moment = { "Extracted", "NoMission", "Voted", "Tutorial" },
+	},
+	story = function(props)
+		local stage = Instance.new("Frame")
+		stage.Name = "Stage"
+		stage.Size = UDim2.fromScale(1, 1)
+		stage.BackgroundColor3 = Color3.new(0, 0, 0)
+		stage.BorderSizePixel = 0
 		swapAll(stage)
-		local at = os.clock()
-		cardAt(at)
-		now(at)
-		task.spawn(function()
-			while stage.Parent ~= nil or os.clock() - at < 10 do
-				now(os.clock())
-				task.wait()
+		extractedPanel.Host = stage
+		local moment = props.controls.Moment()
+		local close
+		if moment == "Tutorial" then
+			-- Data/Missions/Bravo's fields the panel reads (a story cannot require DataCore), its picture from its file.
+			close = extractedPanel.Tutorial(
+				{ "REYES", "KANE", "MIRA", "DOC" },
+				{
+					Title = { "RESCUE", "BRAVO" },
+					Accent = Color3.fromRGB(89, 191, 255),
+					Count = 4,
+				} :: any,
+				70,
+				5
+			)
+		else
+			local panel
+			local hasVoted = moment == "Voted"
+			local function tell()
+				panel.Set(os.clock() + 20, if hasVoted then 1 else 0, 2, hasVoted)
 			end
+			panel = extractedPanel.Extracted(
+				{
+					RunGems = 800,
+					Bonus = 240,
+					Share = 0.3,
+					Mission = if moment == "NoMission" then 0 else 200,
+					Wave = 21,
+					Kills = 1384,
+					Seconds = 820,
+					Bosses = 2,
+					TotalGems = 16365,
+				},
+				55,
+				{
+					PlayAgain = function()
+						hasVoted = true
+						tell()
+					end,
+					Lobby = function() end,
+				}
+			)
+			tell()
+			close = panel.Close
+		end
+		stage.Destroying:Connect(function()
+			close()
+			extractedPanel.Host = nil
 		end)
-		vide.mount(card, stage)
 		return stage
 	end,
 }

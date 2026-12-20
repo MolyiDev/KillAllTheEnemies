@@ -11,6 +11,7 @@ local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
+local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 -- By the PlayerScripts path: a second copy of a controller would register twice.
@@ -28,6 +29,8 @@ local Palette = Theme.Palette
 local Font = Theme.Font
 local Progress = Motion.Progress
 local LOOKS = EquipmentCore.LookById
+-- The STYLE pass's slab, which its words take their colour from.
+local UNLOCK_KIND = "Gold"
 
 local Bits = {}
 
@@ -474,6 +477,8 @@ function Bits.NumberField(
 			PlaceholderText = "",
 			TextXAlignment = Enum.TextXAlignment.Center,
 			ZIndex = 6,
+			-- A number, typed or shown.
+			AutoLocalize = false,
 			-- Typing, it is the hand's; otherwise the value.
 			Text = function()
 				local current = box
@@ -545,8 +550,13 @@ function Bits.Jolt(state: Types.TEquipmentState, isAbout: () -> boolean): () -> 
 	end)
 end
 
--- A row of a glyph and a word, centred, for a plate's face. Either may be nil: a lone one is centred alone.
+-- A row of a glyph and a word, centred, for a plate's face, lettered in `props.Word.Color` (lavender unless given). Either
+-- may be nil: a lone one is centred alone. `props.Glyph.IsLetter`: a white glyph, given the words' face.
 function Bits.GlyphWord(glyph: any, word: any, textSize: number, glyphSize: number, props: { [any]: any }?): Frame
+	local glyphProps = if props and props.Glyph then props.Glyph else {}
+	local wordProps = if props and props.Word then props.Word else {}
+	local color = wordProps.Color or Palette.Lavender
+
 	return create("Frame")({
 		Name = "Words",
 		BackgroundTransparency = 1,
@@ -560,25 +570,60 @@ function Bits.GlyphWord(glyph: any, word: any, textSize: number, glyphSize: numb
 			SortOrder = Enum.SortOrder.LayoutOrder,
 		}),
 		if glyph
-			then Components.Picture(glyph, {
+			then Lettered.Picture({
 				Name = "Glyph",
+				Picture = glyph,
+				Longest = glyphSize,
+				LetterSize = textSize,
+				Weight = Lettered.GLYPH_WEIGHT,
+				Color = color,
+				IsLetter = glyphProps.IsLetter,
+				Rotation = glyphProps.Rotation,
+				ImageTransparency = glyphProps.ImageTransparency,
+				Visible = glyphProps.Visible,
 				LayoutOrder = 1,
-				Size = UDim2.fromOffset(glyphSize, glyphSize),
 				ZIndex = 6,
-				props and props.Glyph,
 			})
 			else nil,
 		if word ~= nil
-			then Bits.Label({
+			then Lettered.Words({
 				Name = "Word",
 				LayoutOrder = 2,
-				AutomaticSize = Enum.AutomaticSize.XY,
-				TextSize = textSize,
+				Size = textSize,
 				Text = word,
+				Color = color,
+				TextTransparency = wordProps.TextTransparency,
 				ZIndex = 6,
-				props and props.Word,
 			})
 			else nil,
+	})
+end
+
+-- The STYLE pass's gold slab across the foot (COLORS and ADJUST, while a look is tried on without it): opens the pass's
+-- offer, and flashes as the pass comes in. Shown while `isShown`.
+function Bits.UnlockPass(
+	state: Types.TEquipmentState,
+	actions: Types.TEquipmentActions,
+	isShown: () -> boolean
+): TextButton
+	return Bits.Pressable({
+		Name = "UnlockPass",
+		Face = Components.Slab,
+		FaceSpec = { Kind = UNLOCK_KIND, Marks = true, Brackets = true },
+		Hand = Hand.React("Operate"),
+		Dealt = Bits.Dealt(state, 0.1, state.TabAt),
+		Flash = function()
+			return Motion.Fade(state.Now(), state.UnlockedAt(), Bits.Timing.FLASH)
+		end,
+		Activated = actions.BuyPass,
+		Visible = isShown,
+		Position = UDim2.new(0.5, 0, 1, -Bits.Layout.FOOT_FROM_BOTTOM + Bits.Layout.FOOT.Y / 2),
+		Size = Bits.Layout.FOOT,
+		Children = {
+			Bits.GlyphWord(EIcons.StyleHat, "UNLOCK STYLE", 30, 32, {
+				Word = { Color = Components.SlabColor(UNLOCK_KIND) },
+			}),
+		},
 	})
 end
 

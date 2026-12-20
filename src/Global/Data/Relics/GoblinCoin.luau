@@ -10,7 +10,7 @@ local data: TData.TRelic = {
 	Enabled = true,
 	Rarity = ERarities.Common,
 	Icon = EIcons.RelicGoblinCoin,
-	Description = "Gold jackpots on kills come %d%% more often",
+	Description = "Gold jackpots on kills come {n}% more often",
 	PercentScale = 100,
 	Stats = {
 		{ Stat = "JackpotChance", Value = 0.5, PerCopy = 0.25 },

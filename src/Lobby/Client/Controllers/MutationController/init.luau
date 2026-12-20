@@ -24,6 +24,7 @@ local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local Kept = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Kept)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local ERarities = require(ReplicatedStorage.Types.Enums.ERarities)
 local Brew = require(script.Brew)
@@ -351,7 +352,7 @@ local function dissolvePicked()
 	end
 
 	if #ids == 0 then
-		refuse("Dissolve", "PICK POTIONS THAT ARE NOT IN A SLOT")
+		refuse("Dissolve", Translate.T("PICK POTIONS THAT ARE NOT IN A SLOT"))
 		return
 	end
 	vide.batch(function()
@@ -359,7 +360,7 @@ local function dissolvePicked()
 		state.IsDissolving(false)
 		state.DissolveAt(now)
 		state.DissolvePicks({})
-		state.Gained(`+{total} SHARDS`)
+		state.Gained(Translate.F("+{total} SHARDS", { total = total }))
 		state.GainedAt(lastLanding)
 	end)
 	stir(lastLanding + 2)
@@ -375,7 +376,7 @@ local actions: Types.TLabActions = {
 		local face = Parts.FaceOf(Parts.Shard(shardId))
 		local isKnown = state.Discovered()[shardId] or (state.Energy()[shardId] or 0) > 0
 		if not isKnown then
-			refuse(`Energy{shardId}`, "KILL ONE IN A MATCH TO UNLOCK ITS SHARDS")
+			refuse(`Energy{shardId}`, Translate.T("KILL ONE IN A MATCH TO UNLOCK ITS SHARDS"))
 			return
 		end
 		local picks = table.clone(state.Picks())
@@ -458,7 +459,7 @@ local actions: Types.TLabActions = {
 		local now = UiClock.Now()
 		if state.IsDissolving() then
 			if table.find(state.Equipped(), potionId) then
-				refuse(`Potion{potionId}`, "TAKE IT OUT OF ITS SLOT TO DISSOLVE IT")
+				refuse(`Potion{potionId}`, Translate.T("TAKE IT OUT OF ITS SLOT TO DISSOLVE IT"))
 				return
 			end
 			local picks = table.clone(state.DissolvePicks())
@@ -481,7 +482,7 @@ local actions: Types.TLabActions = {
 				end
 			end
 			if #state.Equipped() >= open then
-				refuse(`Potion{potionId}`, "YOUR SLOTS ARE FULL: TAKE ONE OUT FIRST")
+				refuse(`Potion{potionId}`, Translate.T("YOUR SLOTS ARE FULL: TAKE ONE OUT FIRST"))
 				return
 			end
 		end
@@ -512,7 +513,10 @@ local actions: Types.TLabActions = {
 			if state.Gems() < PotionsCore.GEM_SLOT_PRICE then
 				refuse(
 					`Slot{index}`,
-					`NOT ENOUGH GEMS: THIS SLOT COSTS {Components.Commas(PotionsCore.GEM_SLOT_PRICE)}`
+					Translate.F(
+						"NOT ENOUGH GEMS: THIS SLOT COSTS {price}",
+						{ price = Components.Commas(PotionsCore.GEM_SLOT_PRICE) }
+					)
 				)
 				cannotAfford("PotionSlot")
 				return
@@ -523,7 +527,7 @@ local actions: Types.TLabActions = {
 		end
 		local passId = ShopCore.ByName.PotionSlot.GamePassId
 		if passId == 0 or not ShopCore.IsOnSale(ShopCore.ByName.PotionSlot) then
-			refuse(`Slot{index}`, "THE 3RD SLOT IS NOT ON SALE YET")
+			refuse(`Slot{index}`, Translate.T("THE 3RD SLOT IS NOT ON SALE YET"))
 			return
 		end
 		MarketplaceService:PromptGamePassPurchase(LocalPlayer, passId)
@@ -532,7 +536,10 @@ local actions: Types.TLabActions = {
 		local price = PotionsCore.BagSlotPrice(state.BagSlots())
 		if not price then return end
 		if state.Gems() < price then
-			refuse("BagSlot", `NOT ENOUGH GEMS: THIS SLOT COSTS {Components.Commas(price)}`)
+			refuse(
+				"BagSlot",
+				Translate.F("NOT ENOUGH GEMS: THIS SLOT COSTS {price}", { price = Components.Commas(price) })
+			)
 			return
 		end
 		ClientNetworkMutation.BuyBagSlot.Fire()
@@ -870,7 +877,7 @@ ServerNetworkMutation.Brewed.On(function(potionIds: { number })
 	end
 	if #batch == 0 then
 		settleBrew()
-		if #potionIds == 0 then refuse("Brew", "THE BREW FIZZLED: CHECK YOUR SHARDS AND BREWS") end
+		if #potionIds == 0 then refuse("Brew", Translate.T("THE BREW FIZZLED: CHECK YOUR SHARDS AND BREWS")) end
 		return
 	end
 
@@ -895,7 +902,7 @@ ServerNetworkMutation.Dissolved.On(function(potionIds: { number })
 	if #potionIds > 0 then return end
 	state.Leaving({})
 	state.GainedAt(-math.huge)
-	refuse("Dissolve", "THOSE POTIONS COULD NOT BE DISSOLVED")
+	refuse("Dissolve", Translate.T("THOSE POTIONS COULD NOT BE DISSOLVED"))
 end)
 
 MarketplaceService.PromptProductPurchaseFinished:Connect(

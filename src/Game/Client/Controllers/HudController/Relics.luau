@@ -13,10 +13,12 @@ local Workspace = game:GetService("Workspace")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
+local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local TextSizeBoost = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TextSizeBoost)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local frameLabel = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.frameLabel)
 local RelicsCore = require(ReplicatedStorage.GlobalShared.Core.RelicsCore)
 local RestPanel = require(script.Parent.Parent.RestController.Panel)
@@ -636,7 +638,7 @@ function Relics.Tip(spec: TTipSpec, props: { [any]: any }): CanvasGroup
 			Tag = look.Text,
 			Accent = look.Accent,
 			IsInk = look.IsInk,
-			Line = RelicsCore.Describe(current, spec.Copies()),
+			Line = RelicsCore.Describe(current, spec.Copies(), Translate.T),
 			Foot = "",
 		}
 	end)
@@ -673,6 +675,9 @@ function Relics.Tip(spec: TTipSpec, props: { [any]: any }): CanvasGroup
 	local sellPrice = derive(function(): number?
 		return if spec.SellPrice then spec.SellPrice() else nil
 	end)
+	local dropKind = function(): string
+		return if sellPrice() then "Gold" else "Pink"
+	end
 	-- os.clock SELL last read on the button: a press just after it turns back into DROP (the rest ending under the
 	-- hand) was meant as a sale, and does nothing.
 	local soldUntil = 0
@@ -789,20 +794,30 @@ function Relics.Tip(spec: TTipSpec, props: { [any]: any }): CanvasGroup
 			Components.Panel({ Stroke = accent, Glow = accent, GlowTransparency = 0.55, HasInsetLine = false }, {
 				Name = "Panel",
 				Size = UDim2.fromScale(1, 1),
-				label({
+				-- Lettered in its rarity's colour; the holder pops, the words keep their own scale for their fit.
+				create("Frame")({
 					Name = "Name",
 					AnchorPoint = Vector2.new(0, 0.5),
 					Position = UDim2.fromOffset(Layout.TIP_PAD, Layout.TIP_NAME_Y + Layout.TIP_NAME / 2),
-					Size = UDim2.new(1, -2 * Layout.TIP_PAD - 130, 0, Layout.TIP_NAME),
-					TextSize = Layout.TIP_NAME,
-					TextTruncate = Enum.TextTruncate.AtEnd,
-					TextTransparency = dipped,
-					Text = title,
+					Size = UDim2.fromOffset(Layout.TIP_WIDTH - 2 * Layout.TIP_PAD - 130, Layout.TIP_NAME),
+					BackgroundTransparency = 1,
 					ZIndex = 3,
 					create("UIScale")({
 						Scale = function()
 							return 1 + 0.08 * namePop()
 						end,
+					}),
+					Lettered.Words({
+						AnchorPoint = Vector2.new(0, 0.5),
+						Position = UDim2.fromScale(0, 0.5),
+						Size = Layout.TIP_NAME,
+						MaxWidth = Layout.TIP_WIDTH - 2 * Layout.TIP_PAD - 130,
+						Color = accent,
+						TextXAlignment = Enum.TextXAlignment.Left,
+						TextTransparency = dipped,
+						-- A relic's or an upgrade's name, in capitals as the table holds it.
+						Text = title,
+						ZIndex = 3,
 					}),
 				}),
 				Components.Tag({
@@ -858,9 +873,7 @@ function Relics.Tip(spec: TTipSpec, props: { [any]: any }): CanvasGroup
 					hand.Events,
 					create("UIScale")({ Scale = hand.Scale }),
 					Components.Slab({
-						Kind = function(): string
-							return if sellPrice() then "Gold" else "Pink"
-						end,
+						Kind = dropKind,
 						GlowTransparency = function()
 							return 0.6 - 0.3 * hand.Light()
 						end,
@@ -871,7 +884,14 @@ function Relics.Tip(spec: TTipSpec, props: { [any]: any }): CanvasGroup
 						Components.Sheen(hand.Glint, 3, Layout.TIP_WIDTH / Layout.TIP_DROP),
 						-- The word alone: a down arrow is a picture to author at its angle (UI.md, "Rotation"), not the up
 						-- one turned, whose light would come from below.
-						Components.Tracked("DROP", Layout.TIP_DROP_TEXT, 2, Font.Display, {
+						Lettered.Tracked({
+							Text = Translate.Mark("DROP"),
+							Size = Layout.TIP_DROP_TEXT,
+							Tracking = 2,
+							Color = function(): Color3
+								return Components.SlabColor(dropKind())
+							end,
+							ZIndex = 4,
 							AnchorPoint = Vector2.new(0.5, 0.5),
 							Position = UDim2.fromScale(0.5, 0.5),
 							TextTransparency = function(): number
@@ -893,7 +913,8 @@ function Relics.Tip(spec: TTipSpec, props: { [any]: any }): CanvasGroup
 							end,
 							Text = function(): string
 								local price = sellPrice()
-								return if price then `SELL  ${Components.Commas(price)}` else ""
+								if not price then return "" end
+								return Translate.F("SELL  {price}", { price = `${Components.Commas(price)}` })
 							end,
 							ZIndex = 4,
 						}),
@@ -1068,7 +1089,7 @@ function Relics.NearTip(state: Types.THudState): ScreenGui
 			local info = lastInfo()
 			if info then return info.Foot end
 			local name = by()
-			return if name == "" then "" else `DROPPED BY {string.upper(name)}`
+			return if name == "" then "" else Translate.F("DROPPED BY {name}", { name = string.upper(name) })
 		end,
 		CanDrop = function()
 			return false

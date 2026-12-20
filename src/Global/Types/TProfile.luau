@@ -25,7 +25,7 @@ export type TMatchMember = {
 	Name: string,
 	ClassId: number,
 	Kills: number,
-	-- What they wore (EquipmentCore.PackDress), for their avatar in the lobby's elevator. Nil in a run saved before it
+	-- What they wore (EquipmentCore.PackDress), for their avatar on the results' stage. Nil in a run saved before it
 	-- was added, or when their profile was not open: the avatar stands in its own clothes.
 	Dress: { number }?,
 }

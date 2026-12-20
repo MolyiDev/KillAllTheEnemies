@@ -1,6 +1,7 @@
 --!nonstrict
 -- The top of the screen (UIMatt.md, In-Game HUD): the wave plate in the middle with the boss strip under it (BossBar),
--- and SKIP WAVE with its vote count and auto-skip on the right. Every rect is the designer's drawn one, at 1080.
+-- and SKIP WAVE with its vote count and auto-skip on the right. Every rect is the designer's drawn one, at 1080. The
+-- touch screen's view button between them is ours (ViewButton).
 --
 -- One plate carries the whole round. While a wave is fought it reads WAVE n and the boss strip hangs under it; when the
 -- wave is cleared the title lifts out, the plate takes his NEXT WAVE IN plate's shape and words, the strip slides back
@@ -15,11 +16,14 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
+local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Pad = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Pad)
 local BossBar = require(script.Parent.BossBar)
+local ViewButton = require(script.Parent.ViewButton)
 local storyRun = require(script.Parent.Parent.Parent.Utils.storyRun)
 local Types = require(script.Parent.Types)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
@@ -122,15 +126,6 @@ local EVENT_GAP = 18
 local COUNTING_DROP = Layout.TOP + Layout.PREP_PLATE.Y + Layout.COUNT_GAP + Layout.COUNT + EVENT_GAP - BossBar.TOP
 
 local Wave = {}
-
-local function label(props: { [any]: any }): TextLabel
-	return create("TextLabel")({
-		BackgroundTransparency = 1,
-		FontFace = Font.Display,
-		TextColor3 = Palette.White,
-		props,
-	})
-end
 
 -- One outline leaving an element. It grows by PIXELS at one weight (a UIScale fattens the line and runs a wide plate
 -- off sideways), and it stays Visible: an element turned Visible is drawn at its last layout for a frame, which was the
@@ -364,30 +359,33 @@ local function plate(state: Types.THudState): ({ Instance }, () -> number)
 			BackgroundTransparency = 1,
 			ClipsDescendants = true,
 			ZIndex = 2,
-			label({
+			Lettered.Words({
 				Name = "Waiting",
-				Size = UDim2.fromScale(1, 1),
-				TextSize = Layout.CAPTION_SIZE,
-				TextColor3 = Palette.Lavender,
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = UDim2.fromScale(0.5, 0.5),
+				Size = Layout.CAPTION_SIZE,
+				MaxWidth = Layout.PREP_PLATE.X - 24,
+				Color = Palette.Lavender,
 				Text = "WAITING FOR SQUAD",
 				Visible = function()
 					return phase() == "Waiting"
 				end,
 			}),
-			label({
+			-- Lettered in the wave's pink.
+			Lettered.Words({
 				Name = "Title",
 				AnchorPoint = Vector2.new(0.5, 0.5),
-				Size = UDim2.fromScale(1, 1),
-				TextSize = Layout.TITLE_SIZE,
+				Size = Layout.TITLE_SIZE,
 				Position = function()
 					return UDim2.new(0.5, 0, 0.5, math.round(title().X))
 				end,
 				TextTransparency = function()
 					return title().Y
 				end,
-				TextColor3 = Palette.White,
+				Color = Palette.Pink,
+				IsVerbatim = true,
 				Text = function()
-					return `WAVE {shownRound()}`
+					return Translate.F("WAVE {wave}", { wave = shownRound() })
 				end,
 				create("UIScale")({
 					Scale = function()
@@ -395,36 +393,34 @@ local function plate(state: Types.THudState): ({ Instance }, () -> number)
 					end,
 				}),
 			}),
-			label({
+			Lettered.Words({
 				Name = "Caption",
 				AnchorPoint = Vector2.new(0.5, 0.5),
 				Position = function()
 					return UDim2.new(0.5, 0, 0.5, math.round(caption().X))
 				end,
-				Size = UDim2.fromScale(1, 1),
-				TextSize = Layout.CAPTION_SIZE,
+				Text = Translate.Mark("NEXT WAVE IN"),
+				Size = Layout.CAPTION_SIZE,
+				Color = Palette.Lavender,
 				TextTransparency = function()
 					return caption().Y
 				end,
-				TextColor3 = Palette.White,
-				Text = "NEXT WAVE IN",
 			}),
-			label({
+			Lettered.Words({
 				Name = "Rest",
 				AnchorPoint = Vector2.new(0.5, 0.5),
 				Position = function()
 					return UDim2.new(0.5, 0, 0.5, math.round(rest().X))
 				end,
-				Size = UDim2.fromScale(1, 1),
-				TextSize = Layout.REST_SIZE,
-				TextTransparency = function()
-					return rest().Y
+				Text = function()
+					return if isPaused() then Translate.Mark("PAUSED") else Translate.Mark("REST")
 				end,
-				TextColor3 = function()
+				Size = Layout.REST_SIZE,
+				Color = function(): Color3
 					return if isPaused() then Palette.Lavender else Palette.Green
 				end,
-				Text = function()
-					return if isPaused() then "PAUSED" else "REST"
+				TextTransparency = function()
+					return rest().Y
 				end,
 				create("UIScale")({
 					Scale = function()
@@ -452,10 +448,11 @@ local function plate(state: Types.THudState): ({ Instance }, () -> number)
 	})
 
 	-- His countdown square, under the NEXT WAVE IN plate.
+	local countKind = derive(function(): string
+		return if isPaused() then "Steel" else "Go"
+	end)
 	local countdown = Components.Slab({
-		Kind = function()
-			return if isPaused() then "Steel" else "Go"
-		end,
+		Kind = countKind,
 	}, {
 		Name = "Countdown",
 		AnchorPoint = Vector2.new(0.5, 0.5),
@@ -486,17 +483,19 @@ local function plate(state: Types.THudState): ({ Instance }, () -> number)
 			end,
 			create("UICorner")({ CornerRadius = UDim.new(0, 4) }),
 		}),
-		label({
+		-- Lettered in its slab's colour, GO drawn smaller by its scale.
+		Lettered.Words({
 			Name = "Number",
 			AnchorPoint = Vector2.new(0.5, 0.5),
 			Position = UDim2.fromScale(0.5, 0.5),
-			Size = UDim2.fromScale(1, 1),
-			TextSize = function()
-				return if isGo() then Layout.GO_TEXT else Layout.COUNT_TEXT
+			Size = Layout.COUNT_TEXT,
+			Color = function(): Color3
+				return Components.SlabColor(countKind())
 			end,
 			ZIndex = 4,
+			IsVerbatim = true,
 			Text = function()
-				return if isGo() then "GO" else tostring(state.Countdown())
+				return if isGo() then Translate.T("GO") else tostring(state.Countdown())
 			end,
 			-- Paused, the number breathes.
 			TextTransparency = function()
@@ -507,7 +506,7 @@ local function plate(state: Types.THudState): ({ Instance }, () -> number)
 				Scale = function()
 					local k = beat()
 					local punch = if isHot() and not isGo() then 0.45 else 0.3
-					return 1 + punch * k * k
+					return (if isGo() then Layout.GO_TEXT / Layout.COUNT_TEXT else 1) * (1 + punch * k * k)
 				end,
 			}),
 		}),
@@ -547,8 +546,11 @@ local function skipButton(state: Types.THudState, actions: Types.TActions): Text
 		return 0.08 * k * k
 	end
 
-	local ink = function()
-		return if isLive() then Palette.White else Palette.Lavender
+	local kind = function(): string
+		return if isLive() then "Go" else "Off"
+	end
+	local color = function(): Color3
+		return Components.SlabColor(kind())
 	end
 
 	return create("TextButton")({
@@ -572,9 +574,7 @@ local function skipButton(state: Types.THudState, actions: Types.TActions): Text
 			end,
 		}),
 		Components.Slab({
-			Kind = function()
-				return if isLive() then "Go" else "Off"
-			end,
+			Kind = kind,
 			GlowTransparency = function()
 				if not isLive() then return 1 end
 				return 0.6 - 0.3 * hand.Light()
@@ -625,22 +625,23 @@ local function skipButton(state: Types.THudState, actions: Types.TActions): Text
 				Padding = UDim.new(0, Layout.SKIP_GAP),
 				SortOrder = Enum.SortOrder.LayoutOrder,
 			}),
-			Components.Picture(EIcons.Skip, {
+			Lettered.Picture({
+				Picture = EIcons.Skip,
+				Longest = Layout.SKIP_ICON,
+				LetterSize = Layout.SKIP_TEXT,
+				Color = color,
+				IsLetter = true,
 				LayoutOrder = 1,
-				Size = Components.PictureBox(Layout.SKIP_ICON),
-				ImageColor3 = ink,
 				Visible = function()
 					return not Pad.IsActive()
 				end,
 			}),
 			Components.PadGlyph(state.PadKeys.Skip, Layout.SKIP_PAD_KEY, { LayoutOrder = 1 }),
-			label({
+			Lettered.Words({
 				LayoutOrder = 2,
-				Size = UDim2.fromOffset(0, Layout.SKIP_SIZE.Y),
-				AutomaticSize = Enum.AutomaticSize.X,
-				TextSize = Layout.SKIP_TEXT,
-				TextColor3 = ink,
-				Text = "SKIP WAVE",
+				Text = Translate.Mark("SKIP WAVE"),
+				Size = Layout.SKIP_TEXT,
+				Color = color,
 			}),
 		}),
 	}) :: TextButton
@@ -656,15 +657,15 @@ local function votes(state: Types.THudState): Frame
 		Name = "Votes",
 		Position = UDim2.new(1, -Layout.VOTES.X, 0, Layout.VOTES.Y),
 		Size = UDim2.fromOffset(Layout.VOTES_SIZE.X, Layout.VOTES_SIZE.Y),
-		label({
+		Lettered.Words({
 			AnchorPoint = Vector2.new(0.5, 0.5),
 			Position = UDim2.fromScale(0.5, 0.5),
-			Size = UDim2.fromScale(1, 1),
-			TextSize = Layout.VOTES_TEXT,
+			Size = Layout.VOTES_TEXT,
 			ZIndex = 2,
-			TextColor3 = function()
-				return Palette.White:Lerp(Palette.Green, punch())
+			Color = function(): Color3
+				return Palette.Green:Lerp(Palette.White, 0.5 * punch())
 			end,
+			IsVerbatim = true,
 			Text = function()
 				return `{state.Votes()}/{state.VotesNeeded()}`
 			end,
@@ -726,17 +727,17 @@ local function autoSkip(state: Types.THudState, actions: Types.TActions): TextBu
 			Position = UDim2.new(0, Layout.AUTO_LABEL + Layout.AUTO_PAD_KEY / 2, 0.5, 0),
 			ZIndex = 2,
 		}),
-		label({
+		Lettered.Words({
+			AnchorPoint = Vector2.new(0, 0.5),
 			Position = function()
 				local shift = if Pad.IsActive() then Layout.AUTO_PAD_KEY + Layout.AUTO_PAD_GAP else 0
-				return UDim2.fromOffset(Layout.AUTO_LABEL + shift, 0)
+				return UDim2.new(0, Layout.AUTO_LABEL + shift, 0.5, 0)
 			end,
-			Size = UDim2.fromScale(0.6, 1),
+			Size = Layout.AUTO_TEXT,
 			TextXAlignment = Enum.TextXAlignment.Left,
-			TextSize = Layout.AUTO_TEXT,
 			ZIndex = 2,
-			TextColor3 = function()
-				return if isOn() then Palette.White else Palette.Lavender
+			Color = function(): Color3
+				return if isOn() then Palette.Green else Palette.Lavender
 			end,
 			Text = "AUTO-SKIP",
 		}),
@@ -776,12 +777,16 @@ local function autoSkip(state: Types.THudState, actions: Types.TActions): TextBu
 	}) :: TextButton
 end
 
--- The block steps left as far as the top bar's right icons need: on a phone they reached into the vote count.
+-- How far the skip block steps left for the top bar's right icons: on a phone they reached into the vote count.
+local function skipShift(state: Types.THudState): number
+	return math.max(0, state.TopbarRight() + Theme.EDGE - SKIP_BLOCK_RIGHT)
+end
+
 local function skipBlock(state: Types.THudState, actions: Types.TActions): Frame
 	return create("Frame")({
 		Name = "Skip",
 		Position = function()
-			return UDim2.fromOffset(-math.max(0, state.TopbarRight() + Theme.EDGE - SKIP_BLOCK_RIGHT), 0)
+			return UDim2.fromOffset(-skipShift(state), 0)
 		end,
 		Size = UDim2.fromScale(1, 1),
 		BackgroundTransparency = 1,
@@ -811,6 +816,17 @@ function Wave.Build(
 	local function isWaves(): boolean
 		return not storyRun.IsOn()
 	end
+	-- The band between the widest plate and SKIP WAVE, as tall as SKIP WAVE, in px from the top left (ViewButton).
+	local viewRoom = derive(function(): Rect
+		local width = state.ScreenWidth()
+		local top = Layout.SKIP.Y
+		return Rect.new(
+			width / 2 + Layout.PLATE.X / 2,
+			top,
+			width - Layout.SKIP.X - skipShift(state),
+			top + Layout.SKIP_SIZE.Y
+		)
+	end)
 	return create("Frame")({
 		Name = "Wave",
 		Size = UDim2.fromScale(1, 1),
@@ -823,6 +839,8 @@ function Wave.Build(
 			plateParts,
 			skipBlock(state, actions),
 		}),
+		-- Outside Waves: a story run's fights have a view to change too.
+		ViewButton.Build(state, actions, viewRoom),
 		bossWindow,
 	}),
 		barDrop,

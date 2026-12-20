@@ -11,7 +11,7 @@ local data: TData.TUpgrade = {
 	Icon = EIcons.UpgradeFireRate,
 	Value = 0.08,
 	MaxLevel = 2,
-	Description = "Shoot %d%% faster",
+	Description = "Shoot {n}% faster",
 	PercentScale = 100,
 }
 

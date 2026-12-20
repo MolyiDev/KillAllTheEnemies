@@ -18,12 +18,14 @@ local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Icons = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Icons)
+local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local StatParts = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.StatParts)
 local Showcase = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Showcase)
 local TextSizeBoost = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TextSizeBoost)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local PotionsCore = require(ReplicatedStorage.GlobalShared.Core.PotionsCore)
@@ -105,7 +107,6 @@ local Layout = table.freeze({
 	STATS_TOP = 626,
 	STATS_WIDTH = 392,
 	-- PAYS's words when an event pays three things: GOLD + GEMS + RELICS at the rows' 32 ran over the caption.
-	PAYS_LONG_TEXT = 26,
 	ROW_GAP = 4,
 	CHIP_GAP = 12,
 	EFFECTS_GAP = 10,
@@ -162,11 +163,11 @@ local Timing = table.freeze({
 })
 
 -- What an unknown enemy's panel says, and an unknown recipe's.
-local UNKNOWN_DESCRIPTION = "Kill one in a run to discover it."
-local UNKNOWN_RECIPE = "Brew it in the Mutation Lab to discover it."
-local UNKNOWN_EVENT = "Meet it in a run to discover it."
-local UNKNOWN_RELIC = "Find it in a run to discover it."
-local UNKNOWN_PASSIVE = "Pick it in a run to discover it."
+local UNKNOWN_DESCRIPTION = Translate.Mark("Kill one in a run to discover it.")
+local UNKNOWN_RECIPE = Translate.Mark("Brew it in the Mutation Lab to discover it.")
+local UNKNOWN_EVENT = Translate.Mark("Meet it in a run to discover it.")
+local UNKNOWN_RELIC = Translate.Mark("Find it in a run to discover it.")
+local UNKNOWN_PASSIVE = Translate.Mark("Pick it in a run to discover it.")
 -- What a rarer brew adds and how long the rarest lasts, worded off the lab's rules.
 
 -- The panel is raised to just under the top bar, its bottom staying put: the stage grows into the room, its picture
@@ -231,10 +232,12 @@ local MOST_EFFECTS = 4
 -- A tag (Components.Tag): the category strong in its colour (lettered white on pink and violet as the rarities are, ink
 -- on the brighter ones), or a quiet one in it.
 -- `width` fixes its width (its word centred in it); nil sizes it to its word.
+-- `word` is measured (its width), so drawn as T answers it.
 local function tag(word: string, color: Color3, isFilled: boolean, order: number, width: number?): Frame
 	return Components.Tag({
 		Accent = color,
-		Text = word,
+		Text = Translate.T(word),
+		AutoLocalize = false,
 		IsInk = color ~= Palette.Pink and color ~= Palette.Violet,
 		IsQuiet = not isFilled,
 		Height = Layout.TAG_HEIGHT,
@@ -791,6 +794,15 @@ function Info.Build(state: Types.TIndexState, actions: Types.TIndexActions, elap
 		local current = relic()
 		return if current then Parts.RelicRarity(current) else nil
 	end)
+	local nameColor = derive(function(): Color3
+		local recipe = potion()
+		if recipe then return if isBrewed() then Parts.PotionColor(recipe) else Parts.LOCKED end
+		local current = event()
+		if current then return if isMet() then current.Accent else Parts.LOCKED end
+		local found = relicRarity()
+		if found then return if isFound() then found.Accent else Parts.LOCKED end
+		return if isKnown() then Parts.Threat(enemy()).Accent else Parts.LOCKED
+	end)
 	-- The passive the picked record stands for, on the PASSIVES page.
 	local passive = derive(function(): TData.TUpgrade?
 		local current = relic()
@@ -921,8 +933,8 @@ function Info.Build(state: Types.TIndexState, actions: Types.TIndexActions, elap
 					})
 				)
 			end
-			local width = widths[word]
-			if not width then measureTag(word) end
+			local width = widths[Translate.T(word)]
+			if not width then measureTag(Translate.T(word)) end
 			table.insert(row, tag(word, color, false, 2 * index - 1, width))
 		end
 
@@ -955,6 +967,8 @@ function Info.Build(state: Types.TIndexState, actions: Types.TIndexActions, elap
 		local currentRelic = relic()
 		local isRelicShown = isFound()
 		local widths = tagWidths()
+		-- Built again in another language.
+		Translate.Version()
 		return vide.untrack(function()
 			if currentRelic then
 				local isPassive = (currentRelic :: any).Passive ~= nil
@@ -1118,14 +1132,19 @@ function Info.Build(state: Types.TIndexState, actions: Types.TIndexActions, elap
 					}),
 				}, nil, true),
 				row("NameRow", Timing.ROWS.NAME, {
-					Label({
+					-- Lettered in what it is's colour (its threat, rarity or own), the locked grey while unknown; a long
+					-- name shrinks to fit about its left middle.
+					Lettered.Words({
 						Name = "Name",
+						AnchorPoint = Vector2.new(0, 0.5),
 						Position = function()
-							return UDim2.fromOffset(Layout.NAME.X, Layout.NAME.Y + lift())
+							return UDim2.fromOffset(Layout.NAME.X, Layout.NAME.Y + Layout.NAME_SIZE.Y / 2 + lift())
 						end,
-						Size = UDim2.fromOffset(Layout.NAME_SIZE.X, Layout.NAME_SIZE.Y),
-						TextScaled = true,
-						TextYAlignment = Enum.TextYAlignment.Center,
+						Size = Layout.NAME_SIZE.Y,
+						MaxWidth = Layout.NAME_SIZE.X,
+						Color = nameColor,
+						TextXAlignment = Enum.TextXAlignment.Left,
+						ZIndex = 4,
 						Text = function()
 							local recipe = potion()
 							if recipe then return if isBrewed() then string.upper(recipe.Name) else Parts.UNKNOWN end
@@ -1135,7 +1154,6 @@ function Info.Build(state: Types.TIndexState, actions: Types.TIndexActions, elap
 							if found then return if isFound() then string.upper(found.Name) else Parts.UNKNOWN end
 							return if isKnown() then string.upper(enemy().Name) else Parts.UNKNOWN
 						end,
-						create("UITextSizeConstraint")({ MaxTextSize = Layout.NAME_SIZE.Y }),
 					}),
 				}, nil, true),
 				row("DescriptionRow", Timing.ROWS.DESCRIPTION, {
@@ -1149,22 +1167,34 @@ function Info.Build(state: Types.TIndexState, actions: Types.TIndexActions, elap
 						TextSize = Layout.DESCRIPTION_TEXT,
 						TextWrapped = true,
 						TextColor3 = Palette.Lavender,
+						-- A passive's and a relic's lines hold numbers: every line is translated here.
+						AutoLocalize = false,
 						Text = function()
 							local recipe = potion()
-							if recipe then return if isBrewed() then recipe.Description else UNKNOWN_RECIPE end
+							if recipe then
+								return Translate.T(if isBrewed() then recipe.Description else UNKNOWN_RECIPE)
+							end
 							local current = event()
-							if current then return if isMet() then current.Description else UNKNOWN_EVENT end
-							-- A relic's line as one copy makes it.
+							if current then
+								return Translate.T(if isMet() then current.Description else UNKNOWN_EVENT)
+							end
+							-- Its passive read off this record, never passive(): inside a page switch's batch that derive
+							-- can still hold the last page's answer, and a passive's record handed to RelicsCore throws.
 							local found = relic()
-							local upgrade = passive()
+							local upgrade = if found then (found :: any).Passive :: TData.TUpgrade? else nil
 							-- A passive's line as its Common card words it ("+25% damage").
 							if upgrade then
 								return if isFound()
-									then UpgradesCore.Describe(upgrade, ERarities.Common)
-									else UNKNOWN_PASSIVE
+									then UpgradesCore.Describe(upgrade, ERarities.Common, Translate.T)
+									else Translate.T(UNKNOWN_PASSIVE)
 							end
-							if found then return if isFound() then RelicsCore.Describe(found, 1) else UNKNOWN_RELIC end
-							return if isKnown() then enemy().Description else UNKNOWN_DESCRIPTION
+							-- A relic's line as one copy makes it.
+							if found then
+								return if isFound()
+									then RelicsCore.Describe(found, 1, Translate.T)
+									else Translate.T(UNKNOWN_RELIC)
+							end
+							return Translate.T(if isKnown() then enemy().Description else UNKNOWN_DESCRIPTION)
 						end,
 					}),
 				}),
@@ -1275,10 +1305,7 @@ function Info.Build(state: Types.TIndexState, actions: Types.TIndexActions, elap
 								local current = event()
 								return if current and isMet() then Parts.PaysText(current) else Parts.UNKNOWN
 							end,
-							ValueText = function()
-								local current = event()
-								return if current and isMet() and #current.Pays > 2 then Layout.PAYS_LONG_TEXT else nil
-							end,
+							ValueWidth = Layout.STATS_WIDTH * StatParts.Look.NUMBERS_SHARE,
 							Color = function()
 								if not isMet() then return Palette.Lavender end
 								return if paysGems() then Theme.Color.Gem else Palette.Gold

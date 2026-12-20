@@ -11,6 +11,7 @@ local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local BarJuice = require(script.Parent.BarJuice)
 local HealthBar = require(script.Parent.HealthBar)
 local Types = require(script.Parent.Types)
@@ -486,7 +487,7 @@ function MissionPanel.Build(state: Types.THudState): Frame
 					return Palette.White:Lerp(accent(), Motion.Fade(age(), 0, Timing.COUNT))
 				end,
 				Text = function()
-					return if panel.IsDone() then "DONE!" else `{panel.Done()} / {count()}`
+					return if panel.IsDone() then Translate.T("DONE!") else `{panel.Done()} / {count()}`
 				end,
 				ZIndex = 2,
 				create("UIScale")({

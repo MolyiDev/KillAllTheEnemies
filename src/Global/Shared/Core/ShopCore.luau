@@ -302,8 +302,9 @@ ShopCore.OFFERS = table.freeze({
 		499,
 		"A second, bigger reward on every level, and every one you have already passed."
 	),
-	-- Every swatch for repainting cosmetics (ColorsCore.PASS); a slot's own colour is free.
-	pass("Colors", "COLORS", 199, "Paint your equipment and cosmetics in any of 32 colors, every part its own color."),
+	-- STYLE PASS, Name "Colors" (ColorsCore.PASS: the save, the pass and its gift keep the old key): every swatch for
+	-- repainting cosmetics and ADJUST for moving them. A slot's own colour and a look's rest are free.
+	pass("Colors", "STYLE PASS", 199, "Paint your looks any color, every part its own, and move, turn and size them."),
 } :: { TOffer })
 
 ShopCore.ByName = {} :: { [string]: TOffer }

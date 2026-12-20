@@ -7,6 +7,7 @@ local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local LevelRewardsCore = require(ReplicatedStorage.Shared.Core.LevelRewardsCore)
 local panelTop = require(script.Parent.Parent.Parent.Utils.panelTop)
 local Types = require(script.Parent.Types)
@@ -137,12 +138,16 @@ function Parts.PictureOf(reward: LevelRewardsCore.TReward): string
 	return EIcons.GemVault
 end
 
--- A reward's words: how many of what.
+-- A reward's words, how many of what, in the player's language.
 function Parts.TitleOf(reward: LevelRewardsCore.TReward): string
 	local amount = reward.Amount
-	if reward.Kind == "Spins" then return if amount == 1 then "1 SPIN" else `{amount} SPINS` end
-	if reward.Kind == "Brews" then return if amount == 1 then "1 BREW" else `{amount} BREWS` end
-	return `{Components.Commas(amount)} GEMS`
+	if reward.Kind == "Spins" then
+		return if amount == 1 then Translate.T("1 SPIN") else Translate.F("{count} SPINS", { count = amount })
+	end
+	if reward.Kind == "Brews" then
+		return if amount == 1 then Translate.T("1 BREW") else Translate.F("{count} BREWS", { count = amount })
+	end
+	return Translate.F("{count} GEMS", { count = Components.Commas(amount) })
 end
 
 -- How many rewards wait on both rows now. Reads sources.

@@ -311,6 +311,9 @@ local function stepGrade(cannon: TCannon, dt: number)
 	grade.TintColor = WHITE:Lerp(Tune.SLOW_TINT, share)
 end
 
+----------------------------------------------------------------------------------------------------------------------
+-- Scene 10: THE ORBITAL CANNON, in space and back on the ground
+----------------------------------------------------------------------------------------------------------------------
 local function enterSpace(cannon: TCannon)
 	cannon.IsSpace = true
 	-- The station's light (it takes the slow grade off while it is up, and puts it back after).
@@ -427,6 +430,9 @@ local function back(cannon: TCannon, p: number): (Vector3, Vector3, number, numb
 	return eye, look, 64 + math.min(cannon.Shake, 2) * 2.5, 0.03 + cannon.Shake
 end
 
+----------------------------------------------------------------------------------------------------------------------
+-- Scene 9: THE T-REX'S CHARGE (up to the press)
+----------------------------------------------------------------------------------------------------------------------
 -- Before the press: a look at him coming at them, then the commander with the caller up, the camera coming round to
 -- their side and onto him; it waits there.
 local function waiting(cannon: TCannon, t: number): (Vector3, Vector3, number, number)
@@ -446,6 +452,9 @@ local function waiting(cannon: TCannon, t: number): (Vector3, Vector3, number, n
 	return eye, look, 50 + u * 10, 0.04 + cannon.Shake * 0.6
 end
 
+----------------------------------------------------------------------------------------------------------------------
+-- Scene 10: THE ORBITAL CANNON (from the press; space and back are above, from enterSpace)
+----------------------------------------------------------------------------------------------------------------------
 -- Down onto the hands over the left shoulder (p: seconds from the press): the thumb lifted off the button and down on it.
 local function hands(cannon: TCannon, p: number): (CFrame, number)
 	local body = cannon.Body

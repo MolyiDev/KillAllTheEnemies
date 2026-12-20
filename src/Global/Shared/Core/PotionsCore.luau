@@ -190,10 +190,12 @@ function PotionsCore.Effects(potion: TData.TPotion, rarity: number): { TEffect }
 	return effects
 end
 
--- An effect's line, as the run upgrade's card words it ("+15% gun damage").
-function PotionsCore.Describe(effect: TEffect): string
+-- An effect's line, as the run upgrade's card words it ("+15% gun damage"), in a client's translation when it passes
+-- one (UpgradesCore.Describe's).
+function PotionsCore.Describe(effect: TEffect, translate: ((string) -> string)?): string
 	local upgrade = DataCore.Upgrades.ById[effect.Upgrade]
-	return string.format(upgrade.Description, math.floor(effect.Amount * upgrade.PercentScale + 0.5))
+	local line = if translate then translate(upgrade.Description) else upgrade.Description
+	return (string.gsub(line, "{n}", tostring(math.floor(effect.Amount * upgrade.PercentScale + 0.5))))
 end
 
 function PotionsCore.MatchesOf(rarity: number): number

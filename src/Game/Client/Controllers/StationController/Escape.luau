@@ -6,6 +6,7 @@
 -- A plain module: StationController makes it and steps it as the camera's script.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local StarterPlayer = game:GetService("StarterPlayer")
 local Workspace = game:GetService("Workspace")
 local Clips = require(script.Parent.Clips)
 local Commander = require(script.Parent.Commander)
@@ -17,6 +18,7 @@ local dropPodShow = require(script.Parent.Parent.Parent.Utils.dropPodShow)
 local greenShard = require(script.Parent.Parent.Parent.Utils.greenShard)
 local meteorFx = require(script.Parent.Parent.Parent.Utils.meteorFx)
 local upgradePodFx = require(script.Parent.Parent.Parent.Utils.upgradePodFx)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local dropPodRig = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.dropPodRig)
 local podClips = require(ReplicatedStorage.GlobalShared.Utils.podClips)
 local BossesCore = require(ReplicatedStorage.Shared.Core.BossesCore)
@@ -49,7 +51,7 @@ local T = table.freeze({
 	BEAT = 26.0,
 	EYE = 26.9,
 	BLACK = 28.4,
-	RESULTS = 29.0,
+	RESULTS = TutorialCore.ESCAPE_RESULTS_AT,
 })
 Escape.T = T
 Escape.LENGTH = TutorialCore.ESCAPE_SECONDS
@@ -247,6 +249,7 @@ local function eyeOf(): (Vector3?, CFrame?)
 	return skull.Position, frame
 end
 
+-- Scene 11: LIFT-OFF's camera (0 to T.CUT_SPACE).
 local function outside(escape: TEscape, t: number): (Vector3, Vector3, number)
 	local frame = escape.Args.Pod
 	local pod = escape.Pod
@@ -264,6 +267,7 @@ local function outside(escape: TEscape, t: number): (Vector3, Vector3, number)
 	return eye, podAt + UP * (4 + u * 10), 62 + u * 6
 end
 
+-- Scene 12: OVER THE PLANET's camera (T.CUT_SPACE to T.CUT_DIG).
 -- The pod over the planet, in the cabin's frame (its window toward -Z, its floor at y = 0): first from outside and
 -- above, the planet filling the frame beyond it; then through its window from in front (the films' shot: the whole
 -- cabin and the commander sat in it); then in on the face and the shard. No eye is inside the pod's shell: over the
@@ -285,6 +289,7 @@ local function inside(t: number): (Vector3, Vector3, number)
 	return eye, cabin * Vector3.new(0, 4.1, -0.35), 38 - u * 4
 end
 
+-- Scene 13: THE DIG, AFTER's camera (T.CUT_DIG to the end).
 local function dig(escape: TEscape, t: number): (Vector3, Vector3, number)
 	local reyes = escape.Args.Reyes
 	if t < T.CUT_PIT then
@@ -308,6 +313,7 @@ function Escape.Step(escape: TEscape, dt: number): (CFrame, number)
 	local args = escape.Args
 	local body = escape.Body
 	local pod = escape.Pod
+	-- Scene 11.
 	if once(escape, "seat", podClips.CLIPS.GetIn.Seconds) and body then Commander.Clip(body, "Seat", 1, 0, 0.2) end
 	if once(escape, "shut", T.SHUT) and pod then dropPodShow.Shut(pod, T.SHUT) end
 	if once(escape, "lift", T.LIFT) and pod then
@@ -320,13 +326,17 @@ function Escape.Step(escape: TEscape, dt: number): (CFrame, number)
 	if body and pod and not escape.IsInside then Commander.Place(body, PodCore.SeatRoot(pod.Frame)) end
 	if t >= T.LIFT + 0.5 and t < T.CUT_SPACE then escape.Shake = math.max(escape.Shake, 0.5) end
 
+	-- Scene 12.
 	if once(escape, "inside", T.CUT_SPACE) then
 		goInside(escape)
 		args.OnBeat("Clear")
 	end
-	if once(escape, "say", T.SAY) then args.Say("<font color='#59FFAA'>We'll go back for them.</font>", 3.2) end
+	if once(escape, "say", T.SAY) then
+		args.Say(Translate.Mark("<font color='#59FFAA'>We'll go back for them.</font>"), 3.2)
+	end
 	if once(escape, "nod", T.NOD) and body then Commander.Kick(body, Commander.CHANNELS.HEAD, -2.4) end
 	if once(escape, "turn", T.TURN) and body then Commander.Kick(body, Commander.CHANNELS.ARM_L, 1.8) end
+	-- Scene 13.
 	if once(escape, "dig", T.CUT_DIG) then goOut(escape) end
 	if once(escape, "knock", T.KNOCK) then args.OnBeat("Knock") end
 	if once(escape, "beat", T.BEAT) then args.OnBeat("Beat") end

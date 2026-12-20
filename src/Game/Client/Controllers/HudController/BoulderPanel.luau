@@ -9,6 +9,7 @@ local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local EventPanel = require(script.Parent.EventPanel)
 local Types = require(script.Parent.Types)
@@ -223,7 +224,7 @@ local function countColumn(
 end
 
 local function chasing(name: string): string
-	return `CHASING {name}`
+	return Translate.F("CHASING {name}", { name = name })
 end
 
 local function plain(shown: number): string
@@ -265,10 +266,12 @@ function BoulderPanel.Build(
 	end
 
 	local huntText = derive(function(): string
-		if boulder.IsStunned() then return "IT'S STUNNED!" end
-		if boulder.IsHunted() then return "IT'S AFTER YOU! RUN!" end
+		if boulder.IsStunned() then return Translate.T("IT'S STUNNED!") end
+		if boulder.IsHunted() then return Translate.T("IT'S AFTER YOU! RUN!") end
 		local name = boulder.Target()
-		if name == "" then return if boulder.Left() <= 0 then "IT'S CRACKING..." else "ROLLING ON..." end
+		if name == "" then
+			return if boulder.Left() <= 0 then Translate.T("IT'S CRACKING...") else Translate.T("ROLLING ON...")
+		end
 		return EventPanel.Named(chasing, string.upper(name), EventPanel.ROW_WIDTH)
 	end)
 	-- A long name drawn smaller (cut short past that), and the swell as it turns on you grown only as far as the row.
@@ -338,24 +341,34 @@ function BoulderPanel.Build(
 		state,
 		1,
 		EIcons.MonsterHorde,
-		"FLATTENED",
+		Translate.Mark("FLATTENED"),
 		plain,
 		boulder.Kills,
 		boulder.KillsFrom,
 		boulder.KillsAt,
 		Timing.ROLL
 	)
-	local size = countColumn(state, 2, EIcons.Boulder, "SIZE", sized, boulder.Steps, nil, boulder.GrewAt, Timing.STEP)
+	local size = countColumn(
+		state,
+		2,
+		EIcons.Boulder,
+		Translate.Mark("SIZE"),
+		sized,
+		boulder.Steps,
+		nil,
+		boulder.GrewAt,
+		Timing.STEP
+	)
 
 	return EventPanel.Build({
 		Name = "BoulderPanel",
 		BarBottom = barBottom,
 		ClearOfSquare = clearOfSquare,
 		Picture = EIcons.Boulder,
-		Title = "BOULDER RUN",
+		Title = Translate.Mark("BOULDER RUN"),
 		Accent = accent,
 		Word = function()
-			return if outcome() == EOutcome.Burst then "IT BURST!" else "IT CRUMBLED"
+			return if outcome() == EOutcome.Burst then Translate.Mark("IT BURST!") else Translate.Mark("IT CRUMBLED")
 		end,
 		WordColor = function()
 			return if outcome() == EOutcome.Burst then Palette.White else Palette.Lavender

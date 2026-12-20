@@ -11,7 +11,7 @@ local data: TData.TUpgrade = {
 	Icon = EIcons.UpgradeOvercharge,
 	Value = 0.1,
 	MaxLevel = 2,
-	Description = "Ultimate charges %d%% faster",
+	Description = "Ultimate charges {n}% faster",
 	PercentScale = 100,
 }
 

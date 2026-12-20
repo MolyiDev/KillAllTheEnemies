@@ -253,7 +253,8 @@ function GameTitle.new(zIndex: number?, centreY: number?): TTitle
 			0,
 			spec.Color,
 			base + 2 + spec.Beat * 10,
-			{ Echoes = 2, HasShine = true, HasHalves = false }
+			-- The game's name reads the same in every language.
+			{ Echoes = 2, HasShine = true, HasHalves = false, IsVerbatim = true }
 		)
 		LetterRows.Lay(row)
 		local word: TWord = { Row = row, Spec = spec, Order = order - 1, HitAt = hitOf(spec.Beat) }

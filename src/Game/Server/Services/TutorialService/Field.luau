@@ -27,7 +27,7 @@ local Tune = table.freeze({
 	FRONT = 46,
 	FRONT_HALF = math.rad(55),
 	BRAVO_CLEAR = 17,
-	-- Clear of the T-Rex's way from the pit to Bravo (studs either side of it).
+	-- Clear of the T-Rex's crack from the pit to Bravo (TutorialCore.DigCrack; studs either side of it).
 	CHARGE_CLEAR = 11,
 	-- Studs between two crystals' edges, at the least.
 	GAP = 5,
@@ -36,13 +36,18 @@ local Tune = table.freeze({
 	SIZE_MAX = 1.9,
 	BIG_SHARE = 0.18,
 	BIG_SIZE = 2.6,
-	-- A crystal's reach on the floor at size 1 (the meteor crystal's rock is about 9 across), and its height.
-	FOOT = 4.2,
+	-- A crystal's reach on the floor at size 1, and its height.
+	FOOT = TutorialCore.CRYSTAL_FOOT,
 	HEIGHT = 10,
 	-- The floor under a crystal: no corner of it this much off its middle's height.
 	LEVEL = 1.2,
-	-- Bravo's middle: this far from the pit's toward the landing (more tried if there is no room), and each of the four
-	-- this far out from it.
+	-- Bravo's middle: before the dig's front, this far from the heap's middle along BRAVO_FRONT (the Fossil Dig's
+	-- west, the open floor the pods come down on: the pit straight ahead of them, the heap in the middle of it and
+	-- room for his crack at them, as in the mockup, and far enough out that he comes up before them, never over them:
+	-- the user's, 2026-12-20); with no room there, this far from the
+	-- pit's toward the landing (more tried), and each of the four this far out from it.
+	BRAVO_FRONT = vector.create(-1, 0, 0),
+	BRAVO_FROM_HEAP = 70,
 	BRAVO_OUT = { 50, 44, 56, 62, 38 },
 	BRAVO_TURNS = { 0, 18, -18, 34, -34 },
 	BRAVO_SPREAD = 3.4,
@@ -59,8 +64,9 @@ export type TField = {
 	-- Bravo's middle, and Reyes's crystal (the first of the four, the nearest the pit).
 	Bravo: vector,
 	Reyes: vector,
-	-- Where the pit's heap is (the T-Rex's rise).
+	-- Where the pit's heap is (the T-Rex's rise), and his crack from it at Bravo (TutorialCore.DigCrack).
 	Pit: vector,
+	Crack: { Vector3 },
 	-- Each crystal's walled floor, by its index (Bravo's four once WallBravo has run).
 	Nodes: { [number]: { number } },
 }
@@ -77,6 +83,16 @@ local function fromSegment(point: vector, a: vector, b: vector): number
 	local length2 = vector.dot(ab, ab)
 	local t = if length2 > 1e-6 then math.clamp(vector.dot(ap, ab) / length2, 0, 1) else 0
 	return vector.magnitude(ap - ab * t)
+end
+
+-- How far `point` is from the crack `points` (TutorialCore.DigCrack), across the floor.
+local function fromCrack(point: vector, points: { Vector3 }): number
+	local nearest = math.huge
+	for i = 2, #points do
+		local a, b = points[i - 1], points[i]
+		nearest = math.min(nearest, fromSegment(point, vector.create(a.X, 0, a.Z), vector.create(b.X, 0, b.Z)))
+	end
+	return nearest
 end
 
 -- The floor at (x, z) near `y`, if it is level enough round it for a crystal `size` big.
@@ -105,12 +121,15 @@ local function isApart(feet: vector, size: number, crystals: { TCrystal }): bool
 	return true
 end
 
--- Bravo's middle: from the pit toward the landing, the first place with room for the four.
+-- Bravo's middle: before the dig's front, or from the pit toward the landing, the first place with room for the four.
 local function bravoAt(pit: vector, landing: vector): vector?
+	local size = TutorialCore.BRAVO_SIZE
+	local front = pit + Tune.BRAVO_FRONT * Tune.BRAVO_FROM_HEAP
+	local frontFeet = levelFloor(front.x, front.z, landing.y, size)
+	if frontFeet and fits(frontFeet, size) then return frontFeet end
 	local way = vector.create(landing.x - pit.x, 0, landing.z - pit.z)
 	if vector.magnitude(way) < 1e-3 then way = vector.create(0, 0, 1) end
 	way = vector.normalize(way)
-	local size = TutorialCore.BRAVO_SIZE
 	for _, out in Tune.BRAVO_OUT do
 		for _, turn in Tune.BRAVO_TURNS do
 			local angle = math.rad(turn)
@@ -138,6 +157,12 @@ function Field.Build(landing: CFrame): TField?
 	local pit = if heapAt then vector.create(heapAt.X, heapAt.Y, heapAt.Z) else landingAt + vector.create(0, 0, -60)
 	local bravo = bravoAt(pit, landingAt)
 	if not bravo then return nil end
+	-- His crack at them out of his Rebuild's stage (TutorialCore.DigCrack, as the client draws it).
+	local bravoAt3 = Vector3.new(bravo.x, bravo.y, bravo.z)
+	-- With no heap, a stage at the pit facing them (a stage's ahead is its +Z).
+	local pitAt3 = Vector3.new(pit.x, pit.y, pit.z)
+	local stage = if heap then BossesCore.HeapStage(heap) else CFrame.lookAt(pitAt3, pitAt3 * 2 - bravoAt3)
+	local crack = TutorialCore.DigCrack(stage, bravoAt3)
 
 	local crystals: { TCrystal } = {}
 	-- Bravo's four, back to back: each turned out from the middle, Reyes's the nearest the pit. The commander comes to
@@ -176,7 +201,7 @@ function Field.Build(landing: CFrame): TField?
 		local cosine = if distance > 1e-3 then vector.dot(away / distance, door) else 1
 		if distance < Tune.FRONT + foot and cosine > math.cos(Tune.FRONT_HALF) then continue end
 		if flat(feet, bravo) < Tune.BRAVO_CLEAR + foot then continue end
-		if fromSegment(feet, pit, bravo) < Tune.CHARGE_CLEAR + foot then continue end
+		if fromCrack(feet, crack) < Tune.CHARGE_CLEAR + foot then continue end
 		if not isApart(feet, size, crystals) or not fits(feet, size) then continue end
 		local look = random:NextInteger(0, Tune.LOOKS)
 		table.insert(crystals, { At = feet, Yaw = random:NextNumber(0, math.pi * 2), Size = size, Look = look })
@@ -196,6 +221,7 @@ function Field.Build(landing: CFrame): TField?
 		Bravo = bravo,
 		Reyes = crystals[1].At,
 		Pit = pit,
+		Crack = crack,
 		Nodes = nodes,
 	}
 end

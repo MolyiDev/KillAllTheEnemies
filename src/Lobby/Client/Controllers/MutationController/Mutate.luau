@@ -22,7 +22,9 @@ local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.
 local Scrollbar = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Scrollbar)
 local Showcase = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Showcase)
 local Switched = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Switched)
+local TextFit = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TextFit)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local PotionsCore = require(ReplicatedStorage.GlobalShared.Core.PotionsCore)
 local Brew = require(script.Parent.Brew)
@@ -52,8 +54,10 @@ local Layout = table.freeze({
 	ENEMY = 116,
 	BAND = 45,
 	BAND_TEXT = 21,
+	-- A shard's words on its band, short of the band's ends.
+	INGREDIENT_NAME_WIDTH = 214,
 	PLUS = Vector2.new(597, 401),
-	PLUS_SIZE = 34,
+	PLUS_TEXT = 56,
 	ARROW = Vector2.new(909, 401),
 	ARROW_SIZE = 44,
 	RESULT = Rect.new(952, Parts.TOP, 1592, 516),
@@ -238,24 +242,26 @@ function Mutate.BuyCount(state: Types.TLabState): number
 	return best
 end
 
-local NO_BREWS = "NO BREWS LEFT TODAY"
+local NO_BREWS = Translate.Mark("NO BREWS LEFT TODAY")
 
 -- Why BREW cannot brew now, as its words, or nil when it can. Out of brews with the shards ready, it may sell one
--- instead (Mutate.Mode).
+-- instead (Mutate.Mode). In the player's language.
 function Mutate.Blocker(state: Types.TLabState): string?
 	local picks = state.Picks()
-	if Brew.IsBusy(state) then return "BREWING..." end
-	if #picks < 2 then return if #picks == 0 then "PICK 2 SHARDS" else "PICK 1 MORE SHARD" end
+	if Brew.IsBusy(state) then return Translate.T("BREWING...") end
+	if #picks < 2 then return if #picks == 0 then Translate.T("PICK 2 SHARDS") else Translate.T("PICK 1 MORE SHARD") end
 	local recipe = PotionsCore.RecipeOf(picks[1], picks[2])
-	if recipe and not Switched.IsOn("Potions", recipe.Name) then return "NOT AVAILABLE RIGHT NOW" end
+	if recipe and not Switched.IsOn("Potions", recipe.Name) then return Translate.T("NOT AVAILABLE RIGHT NOW") end
 	local energy = state.Energy()
 	for _, shardId in picks do
 		local kind = Parts.Shard(shardId)
-		if (energy[shardId] or 0) < kind.Cost then return `NOT ENOUGH {Parts.ShardsWord(kind)}` end
+		if (energy[shardId] or 0) < kind.Cost then
+			return Translate.F("NOT ENOUGH {shards}", { shards = Parts.ShardsWord(kind) })
+		end
 	end
 	-- Before the brews: a full bag never sells one.
-	if bagRoom(state) <= 0 then return "POTION BAG FULL" end
-	if state.BrewsLeft() <= 0 then return NO_BREWS end
+	if bagRoom(state) <= 0 then return Translate.T("POTION BAG FULL") end
+	if state.BrewsLeft() <= 0 then return Translate.T(NO_BREWS) end
 	return nil
 end
 
@@ -263,7 +269,7 @@ end
 function Mutate.Mode(state: Types.TLabState): "Brew" | "Buy" | "Off"
 	local blocker = Mutate.Blocker(state)
 	if not blocker then return "Brew" end
-	local isOutOfBrews = blocker == NO_BREWS and affordable(state) > 0 and not Brew.IsBusy(state)
+	local isOutOfBrews = blocker == Translate.T(NO_BREWS) and affordable(state) > 0 and not Brew.IsBusy(state)
 	if isOutOfBrews and state.CanBuyBrew() and Mutate.BuyCount(state) > 0 then return "Buy" end
 	return "Off"
 end
@@ -378,6 +384,7 @@ local function ingredient(state: Types.TLabState, actions: Types.TLabActions, in
 				true,
 				20,
 				{
+					AutoLocalize = false,
 					Position = UDim2.fromOffset(Layout.COST_TAG.Min.X, Layout.COST_TAG.Min.Y),
 					Size = UDim2.fromOffset(Layout.COST_TAG.Width, Layout.COST_TAG.Height),
 					Visible = function()
@@ -428,16 +435,15 @@ local function ingredient(state: Types.TLabState, actions: Types.TLabActions, in
 					return pick() == nil
 				end,
 			}),
-			Label({
+			Lettered.Words({
 				Name = "Name",
 				AnchorPoint = Vector2.new(0.5, 0.5),
 				Position = UDim2.new(0.5, 0, 1, -Layout.BAND / 2),
-				Size = UDim2.new(1, -16, 0, Layout.BAND_TEXT),
-				TextSize = Layout.BAND_TEXT,
-				TextXAlignment = Enum.TextXAlignment.Center,
-				TextColor3 = function()
-					return if pick() then Palette.White else Palette.Lavender
+				Size = Layout.BAND_TEXT,
+				Color = function(): Color3
+					return if pick() then accent() else Palette.Lavender
 				end,
+				MaxWidth = Layout.INGREDIENT_NAME_WIDTH,
 				Text = function()
 					local shardId = pick()
 					if not shardId then return "PICK A SHARD" end
@@ -643,11 +649,12 @@ local function resultCard(state: Types.TLabState, actions: Types.TLabActions, sh
 			local kind = Parts.Shard(picks[1])
 			local described = table.create(#kind.Upgrades)
 			for index, upgradeId in kind.Upgrades do
-				described[index] = PotionsCore.Describe({ Upgrade = upgradeId, Amount = PotionsCore.Value(upgradeId) })
+				described[index] =
+					PotionsCore.Describe({ Upgrade = upgradeId, Amount = PotionsCore.Value(upgradeId) }, Translate.T)
 			end
 			return described
 		end
-		return { "Each shard adds its own power", "Rarer potions add up to 3x" }
+		return { Translate.T("Each shard adds its own power"), Translate.T("Rarer potions add up to 3x") }
 	end)
 	local isNew = derive(function(): boolean
 		if brewing() then return false end
@@ -669,12 +676,17 @@ local function resultCard(state: Types.TLabState, actions: Types.TLabActions, sh
 		if brewing() then return "" end
 		local shownPotion = state.Shown()
 		local made = #state.Batch()
-		if shownPotion and made > 1 then return `BEST OF {made}: {Parts.MatchesWord(shownPotion.Matches)}` end
+		if shownPotion and made > 1 then
+			return Translate.F(
+				"BEST OF {count}: {matches}",
+				{ count = made, matches = Parts.MatchesWord(shownPotion.Matches) }
+			)
+		end
 		if shownPotion then return Parts.MatchesWord(shownPotion.Matches) end
 		if not recipe() then return "" end
 		local chances = PotionsCore.Chances(state.Luck())
 		local mythic = chances[Parts.MAX_RARITY] * 100
-		return `MYTHIC {string.format("%.0f", mythic)}%: LASTS 2 MATCHES`
+		return Translate.F("MYTHIC {chance}%: LASTS 2 MATCHES", { chance = string.format("%.0f", mythic) })
 	end)
 	local isFaded = derive(function(): boolean
 		return state.Shown() == nil and recipe() == nil
@@ -728,13 +740,16 @@ local function resultCard(state: Types.TLabState, actions: Types.TLabActions, sh
 				return UDim2.fromOffset(textWidth, effectsLayout().Text)
 			end,
 			FontFace = Font.Display,
+			-- Fitted to its line in the player's language (the lines are translated where they are built).
 			TextSize = function()
-				return effectsLayout().Text
+				local size = effectsLayout().Text
+				return TextFit.Size(lines()[index] or "", size, textWidth, math.min(size, TextFit.LEAST))
 			end,
 			TextColor3 = function()
 				return if isFaded() then Palette.Lavender else Palette.White
 			end,
 			TextTransparency = textAway,
+			AutoLocalize = false,
 			Text = function()
 				return lines()[index] or ""
 			end,
@@ -884,17 +899,19 @@ local function resultCard(state: Types.TLabState, actions: Types.TLabActions, sh
 						Visible = isLucky,
 					}, Layout.TAG_PAD),
 				}),
-				Label({
+				Lettered.Words({
 					Name = "Name",
-					Position = UDim2.fromOffset(Layout.TEXT_X, Layout.NAME_Y),
-					Size = UDim2.fromOffset(textWidth, Layout.NAME_TEXT),
-					TextSize = Layout.NAME_TEXT,
-					TextTruncate = Enum.TextTruncate.AtEnd,
-					TextColor3 = function()
-						return if isFaded() then Palette.Lavender else Palette.White
-					end,
-					TextTransparency = textAway,
+					AnchorPoint = Vector2.new(0, 0.5),
+					Position = UDim2.fromOffset(Layout.TEXT_X, Layout.NAME_Y + Layout.NAME_TEXT / 2),
 					Text = nameText,
+					Size = Layout.NAME_TEXT,
+					Color = function(): Color3
+						return if isFaded() then Palette.Lavender else accent()
+					end,
+					MaxWidth = textWidth,
+					TextXAlignment = Enum.TextXAlignment.Left,
+					TextTransparency = textAway,
+					ZIndex = 4,
 				}),
 				effectLine(1),
 				effectLine(2),
@@ -934,9 +951,14 @@ local function resultCard(state: Types.TLabState, actions: Types.TLabActions, sh
 						AutomaticSize = Enum.AutomaticSize.X,
 						Size = UDim2.fromOffset(0, 15),
 						FontFace = Font.DisplayBold,
-						TextSize = 20,
+						-- Fitted beside the rarity's tag, both in the player's language.
+						TextSize = function()
+							local tag = TextFit.Width(Translate.T(rarityText()), Layout.TAG_TEXT) + 2 * Layout.TAG_PAD
+							return TextFit.Size(rarityWords(), 20, textWidth - tag - Layout.TAG_GAP)
+						end,
 						TextColor3 = Palette.Lavender,
 						TextTransparency = textAway,
+						AutoLocalize = false,
 						Text = rarityWords,
 					}),
 				}),
@@ -946,7 +968,7 @@ local function resultCard(state: Types.TLabState, actions: Types.TLabActions, sh
 
 	return {
 		card,
-		Label({
+		Lettered.Words({
 			Name = "Plus",
 			AnchorPoint = Vector2.new(0.5, 0.5),
 			Position = function()
@@ -955,14 +977,14 @@ local function resultCard(state: Types.TLabState, actions: Types.TLabActions, sh
 					Layout.PLUS.Y + topShift() - math.round(ScreenMotion.Timing.PIECE_DROP * (1 - shown()))
 				)
 			end,
-			Size = UDim2.fromOffset(Layout.PLUS_SIZE * 2, Layout.PLUS_SIZE * 2),
-			TextSize = 56,
-			TextXAlignment = Enum.TextXAlignment.Center,
-			TextYAlignment = Enum.TextYAlignment.Center,
+			Size = Layout.PLUS_TEXT,
+			Color = Palette.Lavender,
+			IsVerbatim = true,
 			TextTransparency = function()
 				return 1 - shown()
 			end,
 			Text = "+",
+			ZIndex = 4,
 		}),
 		Components.Picture(EIcons.Arrow, {
 			Name = "Into",
@@ -1127,8 +1149,9 @@ local function energyCard(
 						if not isKnown() then return Palette.Lavender end
 						return kind.Color:Lerp(Dimmed.DARK, Dimmed.COUNT * dim())
 					end,
+					IsVerbatim = true,
 					Text = function()
-						if not isKnown() then return "LOCKED" end
+						if not isKnown() then return Translate.T("LOCKED") end
 						return `x{math.max(math.round(count()), 0)}`
 					end,
 				}),
@@ -1175,11 +1198,11 @@ local function brewButton(state: Types.TLabState, actions: Types.TLabActions): T
 		local current = mode()
 		if current == "Buy" then
 			local count = Mutate.BuyCount(state)
-			return if count == 1 then "BUY A BREW" else `BUY {count} BREWS`
+			return if count == 1 then Translate.T("BUY A BREW") else Translate.F("BUY {count} BREWS", { count = count })
 		end
 		if current == "Off" then return Mutate.Blocker(state) or "" end
 		local count = Mutate.Count(state)
-		return if count == 1 then "BREW POTION" else `BREW {count} POTIONS`
+		return if count == 1 then Translate.T("BREW POTION") else Translate.F("BREW {count} POTIONS", { count = count })
 	end)
 	local hand = Hand.React("Operate", isLive)
 	local shake = shakeOf(state, "Brew")
@@ -1187,6 +1210,15 @@ local function brewButton(state: Types.TLabState, actions: Types.TLabActions): T
 		if not isLive() then return 1 end
 		return Progress(state.Now(), state.CalledAt(), Timing.CALL)
 	end)
+
+	local brewKind = function(): string
+		local current = mode()
+		if current == "Brew" then return "Go" end
+		return if current == "Buy" then "Violet" else "Off"
+	end
+	local brewColor = function(): Color3
+		return Components.SlabColor(brewKind())
+	end
 
 	return Components.Button({
 		Name = "Brew",
@@ -1205,11 +1237,7 @@ local function brewButton(state: Types.TLabState, actions: Types.TLabActions): T
 		hand.Events,
 		create("UIScale")({ Scale = hand.Scale }),
 		Components.Slab({
-			Kind = function()
-				local current = mode()
-				if current == "Brew" then return "Go" end
-				return if current == "Buy" then "Violet" else "Off"
-			end,
+			Kind = brewKind,
 			Brackets = hand.Rise,
 			GlowTransparency = function()
 				return if isLive() then 0.6 - 0.3 * hand.Light() else 0.85
@@ -1231,42 +1259,53 @@ local function brewButton(state: Types.TLabState, actions: Types.TLabActions): T
 					Padding = UDim.new(0, 14),
 					SortOrder = Enum.SortOrder.LayoutOrder,
 				}),
-				Components.Picture(EIcons.Flask, {
+				Lettered.Picture({
+					Picture = EIcons.Flask,
+					Longest = Layout.BREW_GLYPH,
+					LetterSize = Layout.BREW_TEXT,
+					Weight = Lettered.GLYPH_WEIGHT,
+					Color = brewColor,
 					LayoutOrder = 1,
-					Size = Components.PictureBox(Layout.BREW_GLYPH),
 					ImageTransparency = function()
 						return if isLive() then 0 else 0.4
 					end,
+					ZIndex = 4,
 				}),
 				-- Letter-spaced as every primary slab's word is; spaced by letter, so built again as the words change.
 				function()
 					local text = words()
 					return vide.untrack(function()
-						return Components.Tracked(text, Layout.BREW_TEXT, 2, Font.Display, {
+						return Lettered.Tracked({
+							Text = text,
+							Size = Layout.BREW_TEXT,
+							Tracking = 2,
+							Color = brewColor,
 							LayoutOrder = 2,
-							Color = function()
-								return if isLive() then Palette.White else Palette.Lavender
-							end,
+							ZIndex = 4,
 						})
 					end)
 				end,
-				Components.Icon("Robux", {
+				Lettered.Picture({
 					Name = "Robux",
+					Picture = "Robux",
+					Longest = Layout.ROBUX,
+					LetterSize = Layout.BREW_TEXT,
+					Color = brewColor,
 					LayoutOrder = 3,
-					Size = Components.GlyphBox(Layout.ROBUX),
-					ImageColor3 = Palette.White,
 					Visible = isBuy,
+					ZIndex = 4,
 				}),
-				Label({
+				Lettered.Words({
 					Name = "Price",
 					LayoutOrder = 4,
-					AutomaticSize = Enum.AutomaticSize.X,
-					Size = UDim2.fromOffset(0, Layout.BREW_TEXT),
-					TextSize = Layout.BREW_TEXT,
+					Size = Layout.BREW_TEXT,
+					Color = brewColor,
 					Visible = isBuy,
+					IsVerbatim = true,
 					Text = function()
 						return tostring(PotionsCore.BREW_PRICES[Mutate.BuyCount(state)] or 0)
 					end,
+					ZIndex = 4,
 				}),
 			}),
 		}),

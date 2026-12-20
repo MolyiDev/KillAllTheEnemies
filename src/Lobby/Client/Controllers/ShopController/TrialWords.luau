@@ -16,12 +16,12 @@ end
 -- TRY's question: what it gives and for how long.
 function TrialWords.Confirm(name: string): string
 	local length = marked(TrialsCore.LengthOf(name), GOLD)
-	return `Paint your looks in any color, every part its own, free for {length}. Then they show their own colors again until you buy it.`
+	return `Paint your looks any color and move, turn and size them, free for {length}. Then they show their own colors and places again until you buy it.`
 end
 
 -- As a trial ends: what buying it keeps.
 function TrialWords.Ended(): string
-	return `Your free trial is over: your looks show their own colors again. Get {marked("COLORS", WHITE)} and your paint comes back for good.`
+	return `Your free trial is over: your looks show their own colors and places again. Get {marked("STYLE PASS", WHITE)} and your style comes back for good.`
 end
 
 return table.freeze(TrialWords)

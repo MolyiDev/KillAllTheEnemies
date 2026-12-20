@@ -3,6 +3,9 @@
 -- match started) and what it is waiting for meanwhile, and the screen says when it starts lifting off the world, so
 -- what comes in next (the lobby's HUD) is seen arriving rather than played under the cover. Both sides require it by
 -- the StarterPlayer path, so they share one copy.
+local StarterPlayer = game:GetService("StarterPlayer")
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
+
 local LoadingGate = {}
 
 local DEADLINE_SECONDS = 120
@@ -10,8 +13,8 @@ local DEADLINE_SECONDS = 120
 LoadingGate.IsLoaded = false
 LoadingGate.IsReady = false
 LoadingGate.IsLifted = false
--- The words under the bar once the assets are in, while the place gets ready.
-LoadingGate.Waiting = "GETTING READY"
+-- The words under the bar once the assets are in, while the place gets ready (source words: the bar translates them).
+LoadingGate.Waiting = Translate.Mark("GETTING READY")
 
 local loadedCallbacks: { () -> () } = {}
 local liftedCallbacks: { () -> () } = {}

@@ -9,6 +9,7 @@ local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
+local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
@@ -138,25 +139,28 @@ local function trigger(props: TProps, open: () -> number): TextButton
 			Size = UDim2.fromScale(1, 1),
 			Hand.WashLayer(hand, 3, 2),
 			Components.Sheen(hand.Glint, 3, rect.Width / rect.Height),
-			label({
+			Lettered.Words({
 				Name = "Caption",
-				Position = UDim2.fromOffset(20, 12),
-				Size = UDim2.fromOffset(120, Layout.CAPTION_TEXT),
-				FontFace = Font.DisplayBold,
-				TextSize = Layout.CAPTION_TEXT,
-				TextColor3 = Palette.Lavender,
+				AnchorPoint = Vector2.new(0, 0.5),
+				Position = UDim2.fromOffset(20, 12 + Layout.CAPTION_TEXT / 2),
+				Size = Layout.CAPTION_TEXT,
+				MaxWidth = rect.Width - 40,
+				Color = Palette.Lavender,
+				TextXAlignment = Enum.TextXAlignment.Left,
 				Text = props.Caption,
+				ZIndex = 4,
 			}),
-			label({
+			Lettered.Words({
 				Name = "Count",
 				AnchorPoint = Vector2.new(0, 0.5),
 				Position = UDim2.fromOffset(20, rect.Height - 28),
-				Size = UDim2.fromOffset(120, Layout.TRIGGER_TEXT),
-				TextSize = Layout.TRIGGER_TEXT,
-				TextYAlignment = Enum.TextYAlignment.Center,
-				TextColor3 = function()
-					return if props.IsLive() then Palette.White else Palette.Lavender
+				Size = Layout.TRIGGER_TEXT,
+				TextXAlignment = Enum.TextXAlignment.Left,
+				Color = function(): Color3
+					return if props.IsLive() then Palette.Pink else Palette.Lavender
 				end,
+				IsVerbatim = true,
+				ZIndex = 4,
 				Text = function()
 					return countPicker.Word(props.Picked())
 				end,
@@ -166,12 +170,17 @@ local function trigger(props: TProps, open: () -> number): TextButton
 					end,
 				}),
 			}),
-			Components.Picture(EIcons.Arrow, {
+			-- A white arrow lettered as a letter of its count.
+			Lettered.Picture({
 				Name = "Chevron",
+				Picture = EIcons.Arrow,
+				Longest = Layout.CHEVRON,
+				LetterSize = Layout.TRIGGER_TEXT,
+				Weight = Lettered.GLYPH_WEIGHT,
+				Color = Palette.Pink,
+				IsLetter = true,
 				AnchorPoint = Vector2.new(0.5, 0.5),
 				Position = UDim2.new(1, -36, 0.5, 0),
-				Size = Components.PictureBox(Layout.CHEVRON),
-				ImageColor3 = Palette.Pink,
 				-- Up while shut (the menu unrolls up), down while open.
 				Rotation = function()
 					return -90 + 180 * open()
@@ -251,6 +260,7 @@ local function menu(props: TProps, open: () -> number): { Instance }
 				TextTransparency = function()
 					return if isReachable() then 0 else 0.35
 				end,
+				AutoLocalize = false,
 				Text = countPicker.Word(count),
 				ZIndex = 5,
 			}),
@@ -287,6 +297,7 @@ local function menu(props: TProps, open: () -> number): { Instance }
 					TextSize = Layout.PRICE_TEXT,
 					TextYAlignment = Enum.TextYAlignment.Center,
 					TextColor3 = Palette.Gold,
+					AutoLocalize = false,
 					Text = function()
 						local robux = price()
 						return if robux then tostring(robux) else ""

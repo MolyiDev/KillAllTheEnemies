@@ -11,7 +11,7 @@ local data: TData.TUpgrade = {
 	Icon = EIcons.UpgradeSpeed,
 	Value = 0.05,
 	MaxLevel = 2,
-	Description = "Move %d%% faster",
+	Description = "Move {n}% faster",
 	PercentScale = 100,
 }
 

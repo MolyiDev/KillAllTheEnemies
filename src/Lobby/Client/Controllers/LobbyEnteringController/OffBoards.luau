@@ -13,6 +13,7 @@ local Pad = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Pad)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local TextSizeBoost = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TextSizeBoost)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local Types = require(script.Parent.Types)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 
@@ -47,8 +48,8 @@ local Layout = table.freeze({
 -- After LOBBY's (Stats' LOBBY_DELAY).
 local DELAY = 1.2
 
-local WORD = "OFF THE LEADERBOARDS"
-local LINE = "Something was bought with Robux in this run."
+local WORD = Translate.Mark("OFF THE LEADERBOARDS")
+local LINE = Translate.Mark("Something was bought with Robux in this run.")
 
 local OffBoards = {}
 
@@ -64,15 +65,20 @@ end
 
 function OffBoards.Build(state: Types.TState, clock: Types.TClock): CanvasGroup
 	local width = source(Layout.SIZE.X)
-	task.spawn(function()
-		local params = Instance.new("GetTextBoundsParams")
-		params.Width = 100000
-		local words = math.max(
-			measure(params, WORD, Layout.WORD_TEXT, Font.Display),
-			measure(params, LINE, Layout.LINE_TEXT, Font.DisplayBold)
-		)
-		params:Destroy()
-		width(math.min(math.ceil(Layout.WORDS_X + words + Layout.RIGHT), Layout.MOST))
+	-- Measured as the engine draws the labels, in the player's language, again as it changes (deferred: no source is
+	-- set inside the effect).
+	vide.effect(function()
+		local word, line = Translate.T(WORD), Translate.T(LINE)
+		task.defer(function()
+			local params = Instance.new("GetTextBoundsParams")
+			params.Width = 100000
+			local words = math.max(
+				measure(params, word, Layout.WORD_TEXT, Font.Display),
+				measure(params, line, Layout.LINE_TEXT, Font.DisplayBold)
+			)
+			params:Destroy()
+			width(math.min(math.ceil(Layout.WORDS_X + words + Layout.RIGHT), Layout.MOST))
+		end)
 	end)
 	local isShown = function(): boolean
 		local record = state.Record()

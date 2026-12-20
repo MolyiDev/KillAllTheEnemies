@@ -9,11 +9,14 @@
 -- the light runs along it; on show it catches the light every CALL_PERIOD, the ribbons on one screen one after
 -- another; taken off, it flashes and is pulled out through the corner.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(script.Parent.Components)
 local Motion = require(script.Parent.Motion)
 local Theme = require(script.Parent.Theme)
 local UiClock = require(script.Parent.UiClock)
+local TextFit = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TextFit)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 
 local create = vide.create
 local derive = vide.derive
@@ -153,6 +156,8 @@ function Ribbon.Build(spec: TSpec): Frame
 	local shift = along / math.sqrt(2) + thickness / 2 + Look.SHADE + 2
 	-- Long enough to run off both edges at any swell; the clip cuts it.
 	local length = math.ceil(along * math.sqrt(2) + 3 * thickness)
+	-- The word's room inside the band's short side (MinAlong's): a longer language's word is drawn smaller to fit it.
+	local wordRoom = along * math.sqrt(2) - 3 * thickness
 
 	-- The caller's IsShown read once for every piece below, and passed on only when it changes.
 	local isShown = derive(spec.IsShown)
@@ -342,12 +347,17 @@ function Ribbon.Build(spec: TSpec): Frame
 				Size = UDim2.new(1, 0, 0, spec.TextSize),
 				BackgroundTransparency = 1,
 				FontFace = Theme.Font.Display,
-				TextSize = spec.TextSize,
+				TextSize = TextFit.Fit(function()
+					return read(spec.Text)
+				end, spec.TextSize, wordRoom, math.min(spec.TextSize, TextFit.LEAST)),
 				TextColor3 = function()
 					return if read(spec.IsInk) then Palette.Ink else Palette.White
 				end,
+				-- Translated here, as TextFit measured it (a caller's word may be an F of a level): the engine's own
+				-- translation would store every one.
+				AutoLocalize = false,
 				Text = function()
-					return read(spec.Text)
+					return Translate.T(read(spec.Text))
 				end,
 				ZIndex = 4,
 				create("UIScale")({

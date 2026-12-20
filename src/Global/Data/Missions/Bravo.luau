@@ -10,7 +10,7 @@ local data: TData.TMission = {
 	Short = "BRAVO",
 	Goal = "Free the four troopers. They fight with you.",
 	CountLabel = "BRAVO",
-	Picture = "rbxassetid://138668974191370",
+	Picture = "rbxassetid://131596605617861",
 	Hero = { X = -196, Y = 84, Size = 372 },
 	Accent = Color3.fromRGB(89, 191, 255),
 	MapName = "FossilDig",

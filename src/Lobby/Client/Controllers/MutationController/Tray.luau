@@ -14,6 +14,7 @@ local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion
 local Showcase = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Showcase)
 local TextSizeBoost = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TextSizeBoost)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local PotionsCore = require(ReplicatedStorage.GlobalShared.Core.PotionsCore)
 local Brew = require(script.Parent.Brew)
 local Parts = require(script.Parent.Parts)
@@ -165,8 +166,10 @@ function Tray.Title(state: Types.TLabState, soulsShown: () -> number): () -> str
 		local times = Brew.Times(state)
 		if not times then return "SELECT SHARDS" end
 		local count = countOf(state, times)
-		if not times.Cards or state.Now() < times.LandAt then return `BREWING {count} POTIONS` end
-		return `{count} POTIONS BREWED`
+		if not times.Cards or state.Now() < times.LandAt then
+			return Translate.F("BREWING {count} POTIONS", { count = count })
+		end
+		return Translate.F("{count} POTIONS BREWED", { count = count })
 	end)
 end
 
@@ -184,8 +187,8 @@ function Tray.Info(state: Types.TLabState, soulsShown: () -> number): () -> stri
 				opened += 1
 			end
 		end
-		if opened < #cards then return `{opened} / {#cards} OPENED` end
-		return `BEST: {Parts.Rarity(cards[#cards].Rarity).Text}`
+		if opened < #cards then return Translate.F("{opened} / {count} OPENED", { opened = opened, count = #cards }) end
+		return Translate.F("BEST: {rarity}", { rarity = Translate.T(Parts.Rarity(cards[#cards].Rarity).Text) })
 	end)
 end
 
@@ -271,9 +274,10 @@ local function trayCard(state: Types.TLabState, index: number): Frame
 		local current = step()
 		return if current > 0 then Parts.Rarity(current).Accent else Parts.LOCKED
 	end)
+	-- Measured to fit its card (tagFit), so in the player's language.
 	local tagWord = derive(function(): string
 		local current = step()
-		return if current > 0 then Parts.Rarity(current).Text else "?"
+		return if current > 0 then Translate.T(Parts.Rarity(current).Text) else "?"
 	end)
 	local isInk = derive(function(): boolean
 		local current = step()
@@ -465,7 +469,14 @@ local function trayCard(state: Types.TLabState, index: number): Frame
 					return Motion.Lerp(Timing.STAMP_FROM, 1, stamped)
 				end,
 			}),
-			Parts.Tag(tagWord, accent, isInk, tagText, { Size = UDim2.fromOffset(0, Layout.TAG_HEIGHT) }, tagPad),
+			Parts.Tag(
+				tagWord,
+				accent,
+				isInk,
+				tagText,
+				{ Size = UDim2.fromOffset(0, Layout.TAG_HEIGHT), AutoLocalize = false },
+				tagPad
+			),
 		}),
 	})
 

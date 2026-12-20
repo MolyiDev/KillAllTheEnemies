@@ -113,14 +113,17 @@ end
 -- `scale` is the screen's px per design px; `target` where they land now, in screen px (nil while there is none: they
 -- land where it was last seen). `picture` is what flies, the gem unless said. In the "Reel" look the pieces land in
 -- order along a line, from `target(0)` to `target(1)` for the last. `shouldAlwaysFly` is for what is no reward (a bought
--- charge's bolts), which flies whatever REWARD FLIGHTS says.
+-- charge's bolts), which flies whatever REWARD FLIGHTS says. `throwShare` (1 unless said) is the share of the throw and the
+-- carry a burst flies, for one thrown inside a panel it must not leave.
 function GemPayout.Build(
 	scale: () -> number,
 	target: (share: number) -> Vector2?,
 	picture: string?,
 	look: ("Burst" | "Reel")?,
-	shouldAlwaysFly: boolean?
+	shouldAlwaysFly: boolean?,
+	throwShare: number?
 ): TPayout
+	local reachShare = throwShare or 1
 	local isReel = look == "Reel"
 	-- The numbers both looks have, by the same names.
 	local throw = if isReel then Reel else Tune
@@ -252,10 +255,10 @@ function GemPayout.Build(
 				IsLive = true,
 				From = from,
 				Out = out,
-				Reach = random:NextNumber(throw.REACH_MIN, throw.REACH_MAX) * unit,
+				Reach = random:NextNumber(throw.REACH_MIN, throw.REACH_MAX) * unit * reachShare,
 				HangAt = hangAt,
 				Arrive = arrive,
-				Carry = random:NextNumber(Tune.CARRY_MIN, Tune.CARRY_MAX) * unit,
+				Carry = random:NextNumber(Tune.CARRY_MIN, Tune.CARRY_MAX) * unit * reachShare,
 				Bend = random:NextNumber(Tune.BEND_MIN, Tune.BEND_MAX),
 				Land = if isReel
 					then Vector2.new(0, random:NextNumber(-1, 1) * Reel.LAND_JITTER * unit)

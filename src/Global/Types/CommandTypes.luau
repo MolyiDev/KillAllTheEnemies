@@ -388,6 +388,11 @@ return {
 	crownBoard = choice("crown_board", wordsOf({ "kills", "wave", "both", "donations", "clear" })),
 	trickName = choice("trick_name", wordsOf({ "roar", "shield", "stomp", "impale", "jar", "trophy" })),
 	onOff = choice("on_off", wordsOf({ "on", "off" })),
+	-- What the `results` squad moves in: everybody one movement, a different one each (mix), or none.
+	stageMovement = choice(
+		"stage_movement",
+		wordsOf({ "mix", "none", "glide", "wingflight", "broomride", "stampede", "toadride" })
+	),
 	padAction = choice("pad_action", wordsOf({ "climb", "buy" })),
 	shopAction = choice("shop_action", wordsOf({ "chest", "charge" })),
 	missionWord = choice("mission_word", wordsOf({ "crystals", "drill", "next", "clear", "fuel", "down" })),
@@ -410,6 +415,8 @@ return {
 
 	-- How many of something: copies, bodies, potions.
 	count = number("count", { 1, 2, 3, 5, 10, 25, 50, 100 }),
+	-- One of the tutorial's numbered scenes (PlanTutorial.md, "The scenes, numbered").
+	tutorialScene = number("tutorial_scene", { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13 }),
 	-- A sum of something: Gold, Gems, shards, kills.
 	amount = number("amount", { 100, 1000, 10000, 100000, 1000000 }),
 	xp = number("xp", { { 100, "a level" }, { 500, "5 levels" }, { 1000, "10 levels" } }),

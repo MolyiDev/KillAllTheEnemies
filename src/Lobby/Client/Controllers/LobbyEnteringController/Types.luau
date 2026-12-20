@@ -17,7 +17,7 @@ export type TMember = {
 	Dress: EquipmentCore.TDress?,
 	-- Most kills (alone, that is them).
 	IsMvp: boolean,
-	-- Where they stand (Stage's spots, 1 on the dais), and the order they step on in (the MVP last).
+	-- Where they stand (Stage's spots, 1 in front), and the order their pods come in (the MVP last).
 	Slot: number,
 	Order: number,
 	-- Their avatar once it has loaded, and os.clock() of that (math.huge before).

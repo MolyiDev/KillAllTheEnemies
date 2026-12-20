@@ -9,9 +9,11 @@
 --
 -- Each character's advance in a font is measured once (`Warm`), and lines are laid out from those: no measure yields.
 -- Every letter carries its own UITextSizeConstraint, so TextSizeController leaves it alone while its size moves.
+local StarterPlayer = game:GetService("StarterPlayer")
 local TextService = game:GetService("TextService")
 local TextSizeBoost = require(script.Parent.TextSizeBoost)
 local Theme = require(script.Parent.Theme)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 
 export type TLayout = {
 	-- The column the rows wrap to, the letters' size and a row's height, in screen px.
@@ -104,6 +106,8 @@ local Tune = table.freeze({
 	-- Advance as a share of the TextSize: a generous stand-in until a character is measured.
 	Advance = 0.62,
 	MeasureSize = 100,
+	-- How many 0.05 s waits a line gives its new letters to be measured before it is laid out on what it has.
+	MeasureTries = 40,
 	-- The billboards' lettering (WorldWords, Lettered): the block DeepShare of the size under the face, in the accent
 	-- DeepTone of the way to ink; the ink InkShare of the size, InkMax px at most; the face's lower half Pale..Paler of
 	-- the way to white (Pale), or DeepPale..DeepPaler (Deep, and a lit word).
@@ -373,6 +377,8 @@ function TypedLine.new(font: Font, zIndex: number, palette: TPalette?): TLine
 	local colors: { Color3 | false } = {}
 	local count = 0
 	local revealed = 0
+	-- Counts the lines set, so a measure that comes back for an older one lays nothing out.
+	local setAt = 0
 	local rows = 1
 	local widest = 0
 	local glyphs: { TGlyph } = {}
@@ -809,7 +815,8 @@ function TypedLine.new(font: Font, zIndex: number, palette: TPalette?): TLine
 		end,
 		Set = function(richText: string, accent: Color3)
 			hide()
-			count = read(richText, letters, colors)
+			-- Translated whole, its <font> runs in it (a line built with Translate.F comes back as it is).
+			count = read(Translate.T(richText), letters, colors)
 			revealed = 0
 			waveClock = 0
 			for index = #glyphs + 1, count do
@@ -841,6 +848,20 @@ function TypedLine.new(font: Font, zIndex: number, palette: TPalette?): TLine
 				if glyph.IsWave then table.insert(waving, glyph) end
 			end
 			lay()
+			-- A translation brings letters outside the measured ASCII set (an accent, Cyrillic): laid out on the stand-in
+			-- width until they are measured, then again (unless another line came meanwhile).
+			local plain = table.concat(letters, "", 1, count)
+			if TypedLine.Measure(plain, font) then return end
+			setAt += 1
+			local this = setAt
+			task.spawn(function()
+				for _ = 1, Tune.MeasureTries do
+					task.wait(0.05)
+					if this ~= setAt then return end
+					if TypedLine.Measure(plain, font) then break end
+				end
+				if this == setAt then lay() end
+			end)
 		end,
 		Rows = function(): number
 			return rows

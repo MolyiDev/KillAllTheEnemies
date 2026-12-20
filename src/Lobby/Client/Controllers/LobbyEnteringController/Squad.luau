@@ -3,7 +3,7 @@
 -- (Stage), the name with MVP on the one with the most kills, the class, and the run's kills counting up. Each tag
 -- follows its head on the screen (TMember.HeadAt) and is drawn smaller the farther the head is.
 --
--- A tag drops in once its body has landed, its kills count up, and the MVP's badge is stamped on.
+-- A tag drops in once its pod has locked in, its kills count up, and the MVP's badge is stamped on.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local TextService = game:GetService("TextService")
@@ -13,6 +13,7 @@ local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lett
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local TextSizeBoost = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TextSizeBoost)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local uiSounds = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.uiSounds)
 local Scrim = require(script.Parent.Scrim)
@@ -49,10 +50,11 @@ local Layout = table.freeze({
 })
 
 local Timing = table.freeze({
-	SQUAD_DELAY = 0.45,
-	STAGGER = 0.24,
+	-- When the first pod locks in (its hatch opens Stage.LEAD_SECONDS before: as the cut lifts), and the next after it.
+	SQUAD_DELAY = 1.9,
+	STAGGER = 0.6,
 	WAIT_AT_MOST = 2,
-	-- After the body steps on: it falls for Stage's DROP, then the tag drops in.
+	-- After a pod locks in, its rider's tag drops in.
 	TAG_DELAY = 0.5,
 	TAG = 0.38,
 	TAG_DROP = 18,
@@ -68,8 +70,8 @@ local Timing = table.freeze({
 
 local Squad = {}
 
--- When `member` steps on, in seconds after the screen went up: its turn, or as its avatar arrives if that is later.
--- One whose avatar is slow to come steps on without it after a while, and drops in when it arrives.
+-- When `member`'s pod locks in, in seconds after the screen went up: its turn, or as its avatar arrives if that is
+-- later. One whose avatar is slow to come rides in without it after a while, and walks out when it arrives.
 function Squad.ArriveAt(state: Types.TState, member: Types.TMember): number
 	local turn = Timing.SQUAD_DELAY + member.Order * Timing.STAGGER
 	return math.max(turn, math.min(member.LoadedAt() - state.ToggledAt(), turn + Timing.WAIT_AT_MOST))
@@ -92,7 +94,8 @@ local function measureInfo(member: Types.TMember, className: string)
 	local top = name + if member.IsMvp then Layout.MVP.X + Layout.MVP_GAP else 0
 	local skull = Components.PictureBox(Layout.SKULL).X.Offset
 	local kills = skull + Layout.KILLS_GAP + width(Components.Commas(member.Kills), Layout.KILLS_TEXT)
-	member.InfoWidth(math.ceil(math.max(top, width(className, Layout.CLASS_TEXT), kills)))
+	-- The class as it is lettered: in the player's language.
+	member.InfoWidth(math.ceil(math.max(top, width(Translate.T(className), Layout.CLASS_TEXT), kills)))
 end
 
 local function tag(state: Types.TState, clock: Types.TClock, member: Types.TMember): CanvasGroup
@@ -179,6 +182,8 @@ local function tag(state: Types.TState, clock: Types.TClock, member: Types.TMemb
 				Name = "Name",
 				LayoutOrder = 2,
 				Text = string.upper(member.Name),
+				-- The player's name, never translated.
+				IsVerbatim = true,
 				Size = Layout.NAME_TEXT,
 				Color = nameColor,
 				ZIndex = 4,
@@ -290,20 +295,15 @@ local function layer(name: string, zIndex: number, children: () -> { Instance })
 	})
 end
 
--- The squad's sounds: each body landing (the MVP's harder), its tag dropping in, its kills, the MVP's badge stamped. A
--- body falls for `dropSeconds`; one whose avatar is late to come lands as it comes.
-function Squad.Score(state: Types.TState, score: uiSounds.TScore, dropSeconds: number)
+-- The squad's sounds: each tag dropping in, its kills, the MVP's badge stamped (a pod locking in is heard from the pod,
+-- Stage's).
+function Squad.Score(state: Types.TState, score: uiSounds.TScore)
 	for order, member in state.Members() do
 		local function after(delay: number): () -> number
 			return function(): number
 				return Squad.ArriveAt(state, member) + delay
 			end
 		end
-		score.Add(function(): number
-			return math.max(Squad.ArriveAt(state, member) + dropSeconds, member.LoadedAt() - state.ToggledAt())
-		end, function()
-			uiSounds.Play(if member.IsMvp then "SquadLandMvp" else "SquadLand")
-		end)
 		score.Add(after(Timing.TAG_DELAY + Timing.TAG_LANDS), function()
 			uiSounds.Play("Deal", -2)
 		end)

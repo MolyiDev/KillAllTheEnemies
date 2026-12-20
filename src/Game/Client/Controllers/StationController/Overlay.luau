@@ -9,6 +9,7 @@ local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local GameTitle = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.GameTitle)
 local NameCard = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.NameCard)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 
 local Overlay = {}
 
@@ -134,7 +135,7 @@ end
 -- The commander's name card brought in for `name`, or sent off (nil).
 function Overlay.Card(overlay: TOverlay, name: string?)
 	if name then
-		overlay.Card.Set(name, "Commander", GOLD)
+		overlay.Card.Set(name, Translate.Mark("COMMANDER"), GOLD, true)
 		overlay.CardAge, overlay.CardOut = 0, -1
 	elseif overlay.CardAge >= 0 and overlay.CardOut < 0 then
 		overlay.CardOut = 0

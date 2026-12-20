@@ -235,73 +235,126 @@ local function percent(share: number): string
 end
 
 -- `trick` as the equipment screen says it: its name, then a sentence with every number passed through `accent` (the
--- screen colours them).
-function TricksCore.Text(trick: TTrick, accent: (string) -> string): (string, string)
+-- screen colours them). `translate` (the client's Translate.T) puts each template in the player's language before its
+-- gaps are filled; nil, English.
+function TricksCore.Text(trick: TTrick, accent: (string) -> string, translate: ((string) -> string)?): (string, string)
+	local function T(text: string): string
+		return if translate then translate(text) else text
+	end
+	local function F(template: string, values: { [string]: string | number }): string
+		return (string.gsub(T(template), "{(%w+)}", values :: any))
+	end
+	local function seconds(value: number): string
+		return accent(F("{n} s", { n = value }))
+	end
+	local function studs(value: number): string
+		return accent(F("{n} studs", { n = value }))
+	end
+
 	if trick == "Roar" then
 		local roar = TricksCore.TRICKS.Roar
 		return roar.Name,
-			`Hurt under {accent(percent(roar.UNDER))} health, you roar: every monster within {accent(
-				`{roar.RADIUS} studs`
-			)} is shoved back and every blow takes {accent("half")} for {accent(`{roar.SECONDS} s`)}. Every {accent(
-				`{roar.RECHARGE} s`
-			)}.`
+			F(
+				"Hurt under {under} health, you roar: every monster within {radius} is shoved back and every blow takes {half} for {seconds}. Every {recharge}.",
+				{
+					under = accent(percent(roar.UNDER)),
+					radius = studs(roar.RADIUS),
+					half = accent(T("half")),
+					seconds = seconds(roar.SECONDS),
+					recharge = seconds(roar.RECHARGE),
+				}
+			)
 	end
 	if trick == "Impale" then
 		local impale = TricksCore.TRICKS.Impale
 		return impale.Name,
-			`The legs stab the monsters within their reach on their own for {accent(`{impale.STAB_GUN_SECONDS} s`)} of your gun's damage. Every {accent(
-				`{impale.KILLS} kills`
-			)} they impale every monster within {accent(`{impale.RADIUS} studs`)} for {accent(
-				`{impale.GUN_SECONDS} s`
-			)} of it.`
+			F(
+				"The legs stab the monsters within their reach on their own for {stab} of your gun's damage. Every {kills} they impale every monster within {radius} for {seconds} of it.",
+				{
+					stab = seconds(impale.STAB_GUN_SECONDS),
+					kills = accent(F("{n} kills", { n = impale.KILLS })),
+					radius = studs(impale.RADIUS),
+					seconds = seconds(impale.GUN_SECONDS),
+				}
+			)
 	end
 	if trick == "Bite" then
 		local bite = TricksCore.TRICKS.Bite
 		return bite.Name,
-			`The legs bring the monsters that fall within their reach to your fangs: each one eaten gives {accent(
-				`{bite.HEAL} health`
-			)} back and {accent(`+{percent(bite.STACK)}`)} damage for {accent(`{bite.SECONDS} s`)}, up to {accent(
-				`+{percent(bite.MOST)}`
-			)}. Everything you hit is poisoned.`
+			F(
+				"The legs bring the monsters that fall within their reach to your fangs: each one eaten gives {heal} back and {stack} damage for {seconds}, up to {most}. Everything you hit is poisoned.",
+				{
+					heal = accent(F("{n} health", { n = bite.HEAL })),
+					stack = accent(`+{percent(bite.STACK)}`),
+					seconds = seconds(bite.SECONDS),
+					most = accent(`+{percent(bite.MOST)}`),
+				}
+			)
 	end
 	if trick == "SilkTrail" then
 		local silk = TricksCore.TRICKS.SilkTrail
 		return silk.Name,
-			`Running lays webs behind you for {accent(`{silk.SECONDS} s`)}: monsters that cross them are slowed {accent(
-				percent(silk.SLOW)
-			)} for {accent(`{silk.SLOW_SECONDS} s`)}.`
+			F(
+				"Running lays webs behind you for {seconds}: monsters that cross them are slowed {slow} for {slowSeconds}.",
+				{
+					seconds = seconds(silk.SECONDS),
+					slow = accent(percent(silk.SLOW)),
+					slowSeconds = seconds(silk.SLOW_SECONDS),
+				}
+			)
 	end
 	if trick == "SoulJar" then
 		local jar = TricksCore.TRICKS.SoulJar
 		return jar.Name,
-			`Every monster that dies within {accent(`{jar.RADIUS} studs`)} sends its soul into the jar ({accent(
-				`{jar.TWICE}`
-			)} for your arcane kills). At {accent(`{jar.FULL} souls`)} it opens: for {accent(`{jar.SECONDS} s`)} its rays strike the monsters round you, {accent(
-				`{math.round(1 / jar.RAY_EVERY)} a second`
-			)}, each dealing {accent(`{jar.RAY_GUN_SECONDS} s`)} of your gun's damage.`
+			F(
+				"Every monster that dies within {radius} sends its soul into the jar ({twice} for your arcane kills). At {full} it opens: for {seconds} its rays strike the monsters round you, {rate}, each dealing {ray} of your gun's damage.",
+				{
+					radius = studs(jar.RADIUS),
+					twice = accent(tostring(jar.TWICE)),
+					full = accent(F("{n} souls", { n = jar.FULL })),
+					seconds = seconds(jar.SECONDS),
+					rate = accent(F("{n} a second", { n = math.round(1 / jar.RAY_EVERY) })),
+					ray = seconds(jar.RAY_GUN_SECONDS),
+				}
+			)
 	end
 	if trick == "Trophies" then
 		local trophies = TricksCore.TRICKS.Trophies
 		return trophies.Name,
-			`Every {accent(`{trophies.KILLS} melee kills`)} hang a skull on your belt, up to {accent(`{trophies.MOST}`)}. A blow breaks one: the skull takes {accent(
-				percent(1 - trophies.TAKEN)
-			)} of it and bursts, dealing {accent(`{trophies.GUN_SECONDS} s`)} of your gun's damage to every monster within {accent(
-				`{trophies.RADIUS} studs`
-			)} and throwing them back.`
+			F(
+				"Every {kills} hang a skull on your belt, up to {most}. A blow breaks one: the skull takes {taken} of it and bursts, dealing {seconds} of your gun's damage to every monster within {radius} and throwing them back.",
+				{
+					kills = accent(F("{n} melee kills", { n = trophies.KILLS })),
+					most = accent(tostring(trophies.MOST)),
+					taken = accent(percent(1 - trophies.TAKEN)),
+					seconds = seconds(trophies.GUN_SECONDS),
+					radius = studs(trophies.RADIUS),
+				}
+			)
 	end
 	if trick == "Stomp" then
 		local stomp = TricksCore.TRICKS.Stomp
 		return stomp.Name,
-			`Land a jump to shake the ground: monsters within {accent(`{stomp.RADIUS} studs`)} take {accent(
-				`{stomp.GUN_SECONDS} s`
-			)} of your gun's damage and are thrown back. Every {accent(`{stomp.RECHARGE} s`)}.`
+			F(
+				"Land a jump to shake the ground: monsters within {radius} take {seconds} of your gun's damage and are thrown back. Every {recharge}.",
+				{
+					radius = studs(stomp.RADIUS),
+					seconds = seconds(stomp.GUN_SECONDS),
+					recharge = seconds(stomp.RECHARGE),
+				}
+			)
 	end
 
 	local shield = TricksCore.TRICKS.BoneShield
 	return shield.Name,
-		`Every {accent(`{shield.GROW} s`)} a plate of bone grows on your back and takes the next blow whole, then bursts: monsters within {accent(
-			`{shield.RADIUS} studs`
-		)} take {accent(`{shield.GUN_SECONDS} s`)} of your gun's damage.`
+		F(
+			"Every {grow} a plate of bone grows on your back and takes the next blow whole, then bursts: monsters within {radius} take {seconds} of your gun's damage.",
+			{
+				grow = seconds(shield.GROW),
+				radius = studs(shield.RADIUS),
+				seconds = seconds(shield.GUN_SECONDS),
+			}
+		)
 end
 
 return table.freeze(TricksCore)

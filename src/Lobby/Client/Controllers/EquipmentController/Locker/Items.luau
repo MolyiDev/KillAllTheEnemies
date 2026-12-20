@@ -13,7 +13,7 @@ local ItemCard = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Item
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local Scrollbar = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Scrollbar)
-local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
 local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
 local Bits = require(script.Parent.Bits)
@@ -25,7 +25,6 @@ local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local create = vide.create
 local derive = vide.derive
 local source = vide.source
-local Palette = Theme.Palette
 local Layout = Bits.Layout
 local Timing = Bits.Timing
 local Progress = Motion.Progress
@@ -39,7 +38,11 @@ local LAST_MIDDLE = Layout.HEADER.X + (Layout.COLUMNS - 1) * Layout.CARD_STEP.X 
 local TICK_FROM = 1.8
 local TICK = 0.32
 -- Where a look no bundle gives comes from, on its foot: a champion's prize, a boss's piece.
-local CROWN_FOR = table.freeze({ Kills = "#1 ON MOST KILLS", Wave = "#1 ON HIGHEST WAVE", Both = "#1 ON BOTH BOARDS" })
+local CROWN_FOR = table.freeze({
+	Kills = Translate.Mark("#1 ON MOST KILLS"),
+	Wave = Translate.Mark("#1 ON HIGHEST WAVE"),
+	Both = Translate.Mark("#1 ON BOTH BOARDS"),
+})
 
 local Items = {}
 
@@ -56,17 +59,20 @@ local function titleSize(): () -> number
 	return fitted
 end
 
--- What the foot says of a locked `look`, and whether a press takes the player somewhere to get it (gold).
+-- What the foot says of a locked `look` in the player's language, and whether a press takes the player somewhere to
+-- get it (gold).
 function Items.WayTo(look: EquipmentCore.TLook): (string, boolean)
 	local cosmetic = look.Cosmetic
-	if cosmetic and cosmetic.Class then return `GET THE {string.upper(cosmetic.Class)}`, true end
-	if cosmetic and cosmetic.Leaderboard then return CROWN_FOR[cosmetic.Leaderboard], false end
+	if cosmetic and cosmetic.Class then
+		return Translate.F("GET THE {class}", { class = Translate.T(string.upper(cosmetic.Class)) }), true
+	end
+	if cosmetic and cosmetic.Leaderboard then return Translate.T(CROWN_FOR[cosmetic.Leaderboard]), false end
 	local offer = Parts.BundleOf(look)
-	if offer then return `GET {ShopCore.FullTitle(offer)}`, true end
+	if offer then return Translate.F("GET {offer}", { offer = Translate.T(ShopCore.FullTitle(offer)) }), true end
 	local piece = look.Piece
 	local boss = if piece then EquipmentCore.SourceOf(piece) else nil
-	if boss then return `DROPS FROM THE {boss}`, false end
-	return "LOCKED", false
+	if boss then return Translate.F("DROPS FROM THE {boss}", { boss = Translate.T(boss) }), false end
+	return Translate.T("LOCKED"), false
 end
 
 -- One card: look `lookId` (0 for NONE / WALK) at grid place `order`.
@@ -293,9 +299,9 @@ local function foot(
 	local words = derive(function(): string
 		local look = picked()
 		if look and isLocked() then return (Items.WayTo(look)) end
-		if not look then return if isWorn() then "EMPTY" else "TAKE OFF" end
-		if Parts.IsOff(look) then return "UNAVAILABLE" end
-		return if isWorn() then "WORN" else "WEAR"
+		if not look then return if isWorn() then Translate.T("EMPTY") else Translate.T("TAKE OFF") end
+		if Parts.IsOff(look) then return Translate.T("UNAVAILABLE") end
+		return if isWorn() then Translate.T("WORN") else Translate.T("WEAR")
 	end)
 	local kind = derive(function(): string
 		local look = picked()
@@ -352,9 +358,10 @@ local function foot(
 							return not isLocked() and picked() ~= nil
 						end,
 					},
+					-- Lettered in the slab's colour.
 					Word = {
-						TextColor3 = function()
-							return if kind() == "Gold" then Palette.Ink else Palette.White
+						Color = function(): Color3
+							return Components.SlabColor(kind())
 						end,
 					},
 				}

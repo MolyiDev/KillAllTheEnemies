@@ -18,6 +18,7 @@ local Signal = require(ReplicatedStorage.Packages.Signal)
 local Network = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Network)
 local CutsceneController = require(script.Parent.CutsceneController)
 local DialogueController = require(script.Parent.DialogueController)
+local MatchController = require(script.Parent.MatchController)
 local Clips = require(script.Clips)
 local Commander = require(script.Commander)
 local Cues = require(script.Cues)
@@ -41,6 +42,7 @@ local AbilityController = require(Players.LocalPlayer.PlayerScripts.GlobalClient
 local BodyPoseController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.BodyPoseController)
 local CameraController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.CameraController)
 local UiFade = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiFade)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local dropPodLaunch = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.dropPodLaunch)
 local hudLocks = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.hudLocks)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
@@ -61,9 +63,11 @@ local args = Conch.args
 
 local StationController = {}
 
--- The dig's beats for what the tutorial draws itself ("Grow": the field's crystals shoot up round the meteor, from
--- (Vector3?, nil: at once) and whether they are Bravo's own four).
-StationController.OnDigBeat = Signal.new()
+-- The dig's beats for what the tutorial draws itself: "Grow" (the field's crystals shoot up round the meteor, from
+-- (Vector3?, nil: at once) and whether they are Bravo's own four) and "Raise" (the field's crystals within a reach of
+-- a point raise their dead: the point, the reach and how long they charge) and "Link" (one of the dead climbing out
+-- there: the crystal that raised it throws its light into it).
+StationController.OnDigBeat = Signal.new() :: Signal.Signal<string, Vector3?, any, number?>
 
 -- Far over any map, so nothing of one is in its windows.
 local AT = CFrame.new(0, 6000, 0)
@@ -114,6 +118,10 @@ type TStation = {
 	-- key's lift too, and a lift let through threw a second doll), and the gate it held them over (the story's).
 	IsGated: boolean,
 	WasGate: ((slot: number) -> boolean)?,
+	-- `tutorial scene <n>`'s scene, the intro run on to its start once it is loaded; whether it is being run on now (its
+	-- lines unsaid).
+	Jump: number?,
+	IsSkipping: boolean,
 }
 local station: TStation? = nil
 -- With no frame asked for in this long, another scene has the camera: the station goes, or the match stays lit as it is.
@@ -149,6 +157,12 @@ local holdAt: number? = nil
 local isFrozen = false
 -- Where the tutorial's dig is played (SetDig): Bravo's four places, their middle and the first hand's spot.
 local digPlaces: { Stands: { CFrame }, Bravo: Vector3, Hand: Vector3 }? = nil
+-- `tutorial scene <n>`: the scene the tutorial starts at (Jump), taken by the first of its scenes to play.
+local jumpScene: number? = nil
+-- A scene run on to where it starts is stepped this many seconds at a time (each step's beats in order).
+local SKIP_STEP = 0.1
+-- The landing's pod lifting off behind the commander after the hand back (leave): stops it now, all of it gone.
+local stopLeaving: (() -> ())? = nil
 -- The numbered scene playing, in the screen's corner (Scenes): on in Studio, `station scenes` flips it.
 local isSceneTagOn = RunService:IsStudio()
 local sceneTag: Scenes.TTag? = nil
@@ -200,6 +214,8 @@ local function open(): TStation?
 		IsDecoyAsked = false,
 		PromptInput = nil,
 		IsGated = false,
+		Jump = nil,
+		IsSkipping = false,
 		WasGate = nil,
 		Dig = nil,
 		DigStage = nil,
@@ -339,10 +355,13 @@ local function begin(made: TStation, landing: CFrame): string?
 	DialogueController.Begin(function(): number
 		return Overlay.BARS
 	end)
+	-- A line on the way to where `tutorial scene` starts it is never said.
 	local function say(text: string, hold: number?, mood: string?)
+		if made.IsSkipping then return end
 		DialogueController.Echo(text, mood :: any, hold)
 	end
 	local function hush()
+		if made.IsSkipping then return end
 		DialogueController.Cut()
 	end
 	local function flash(strength: number, rate: number?, color: Color3?)
@@ -365,8 +384,10 @@ local function begin(made: TStation, landing: CFrame): string?
 			Cues.Stop(cues, name, fade)
 		end,
 		Say = say,
-		Radio = function(text: string, hold: number, speaker: string, color: Color3)
-			DialogueController.Say(text, speaker, color, hold)
+		Radio = function(text: string, hold: number, who: number, mood: string)
+			if made.IsSkipping then return end
+			local trooper = Room.SQUAD[who]
+			DialogueController.Bravo(text, who, trooper.Name, trooper.Mark, mood, hold)
 		end,
 		Hush = hush,
 		Card = function(name: string?)
@@ -383,9 +404,10 @@ local function begin(made: TStation, landing: CFrame): string?
 			Bravo = places.Bravo,
 			Hand = places.Hand,
 			Folder = made.Folder,
-			Radio = function(text: string, hold: number, who: number)
+			Radio = function(text: string, hold: number, who: number, mood: string)
+				if made.IsSkipping then return end
 				local trooper = Room.SQUAD[who]
-				DialogueController.Say(text, trooper.Name, trooper.Mark, hold)
+				DialogueController.Bravo(text, who, trooper.Name, trooper.Mark, mood, hold)
 			end,
 			Hush = hush,
 			Flash = flash,
@@ -394,7 +416,17 @@ local function begin(made: TStation, landing: CFrame): string?
 				beat(made, number)
 			end,
 			Grow = function(from: Vector3?, isBravo: boolean)
+				-- Stopped for a new run (stopAll): its crystals are the new field's, grown by the new dig.
+				if not made.IsTutorial then return end
 				StationController.OnDigBeat:Fire("Grow", from, isBravo)
+			end,
+			Raise = function(from: Vector3, reach: number, seconds: number)
+				if not made.IsTutorial then return end
+				StationController.OnDigBeat:Fire("Raise", from, reach, seconds)
+			end,
+			Link = function(at: Vector3)
+				if not made.IsTutorial then return end
+				StationController.OnDigBeat:Fire("Link", at)
 			end,
 		}
 	end
@@ -460,18 +492,24 @@ local function leave(made: TStation, landing: Landing.TLanding)
 	local body = made.Hidden
 	local copy = (made.Drop :: Fall.TDrop).Body.Model
 	if body then BodyPoseController.TakeOver(body) end
+	if stopLeaving then stopLeaving() end
 	local connection: RBXScriptConnection
+	local function finish()
+		connection:Disconnect()
+		if stopLeaving == finish then stopLeaving = nil end
+		unhide(made)
+		copy:Destroy()
+		Landing.Destroy(landing)
+		made.Folder:Destroy()
+	end
+	stopLeaving = finish
 	connection = RunService.Heartbeat:Connect(frameLabel("StationLeave", function(dt: number)
 		local waited = os.clock() - since
 		if copy.Parent and (not body or BodyPoseController.TakenOver(body) or waited >= HAND_WAIT) then
 			unhide(made)
 			copy:Destroy()
 		end
-		if not Landing.Leave(landing, Landing.LENGTH + waited, dt) then return end
-		connection:Disconnect()
-		unhide(made)
-		Landing.Destroy(landing)
-		made.Folder:Destroy()
+		if Landing.Leave(landing, Landing.LENGTH + waited, dt) then finish() end
 	end))
 end
 
@@ -543,7 +581,7 @@ local function waitForDecoy(made: TStation, landing: Landing.TLanding, t: number
 		-- the press is seen on it, and its cooldown after.
 		hudLocks.Open("Ability1", UiClock.Now())
 		UiFade.SetKept(true)
-		DialogueController.Echo("They're at the door. Give them something to hold.", "Worried", 3)
+		DialogueController.Echo(Translate.Mark("They're at the door. Give them something to hold."), "Worried", 3)
 		made.IsGated, made.WasGate = true, AbilityController.Gate
 		AbilityController.Gate = function(slot: number): boolean
 			if slot == 1 then pressDecoy(made, landing) end
@@ -579,6 +617,21 @@ local function waitForDecoy(made: TStation, landing: Landing.TLanding, t: number
 	elseif up >= LADDER[1] then
 		lit.SetLevel(2)
 	end
+end
+
+-- `tutorial scene <n>`: the intro run on to `target` seconds on its first frame, `step` (show) at a time, its lines
+-- unsaid, then what the steps set off settled (Scenes.Settle). Whether it still plays.
+local function skipIntro(made: TStation, target: number, step: (dt: number) -> any): boolean
+	if target <= 0 then return true end
+	made.IsSkipping = true
+	local sounding = Scenes.Sounding()
+	while station == made and made.Clock < target - 1e-3 do
+		step(math.min(SKIP_STEP, target - made.Clock))
+	end
+	made.IsSkipping = false
+	Scenes.Settle(sounding)
+
+	return station == made
 end
 
 -- A frame of the intro; gives back the camera's.
@@ -628,6 +681,14 @@ local function show(dt: number): (CFrame, number)
 			made.Dig = Dig.New(stage)
 		else
 			made.Scene = Scene.New(pending)
+		end
+	end
+	local jump = made.Jump
+	if jump then
+		made.Jump = nil
+		if not skipIntro(made, Scenes.IntroAt(jump, made.DigLength) or 0, show) then
+			local camera = Workspace.CurrentCamera
+			return camera.CFrame, camera.FieldOfView
 		end
 	end
 	if holdAt then dt = math.clamp(holdAt - made.Clock, 0, dt) end
@@ -754,6 +815,19 @@ local function endMoment(made: Moments.TMoment)
 	CameraController.Script(nil, (made.Body.Frame * CFrame.new(0, 1.5, -20)).Position)
 end
 
+-- A moment gone where it is, its beats unsaid (another scene took the camera, or a new run started): `body` (the one it
+-- hid) let go and shown.
+local function dropMoment(made: Moments.TMoment, body: Model?)
+	if moment ~= made then return end
+	moment = nil
+	tagScene(nil)
+	Moments.Destroy(made)
+	local root = if body and body.Parent then body:FindFirstChild("HumanoidRootPart") else nil
+	if root and root:IsA("BasePart") then root.Anchored = false end
+	if body then hiddenBodies.Show(body) end
+	UiFade.SetHidden(false)
+end
+
 -- Whether one of its scenes has the camera now (the intro, a moment, the escape): a line said then sits in its
 -- letterbox.
 -- Whether the station's scene (the intro, or the console's look at the station) has the camera.
@@ -765,6 +839,12 @@ end
 -- middle and the first hand's spot (TutorialCore.DigHand); nil plays the intro from the station.
 function StationController.SetDig(places: { Stands: { CFrame }, Bravo: Vector3, Hand: Vector3 }?)
 	digPlaces = places
+end
+
+-- `tutorial scene <n>` (TutorialService): the tutorial starts at scene `scene` (Scenes' number; nil from the start). The
+-- first of its scenes to play takes it: the intro and the escape are run on to the scene's start, a moment starts there.
+function StationController.Jump(scene: number?)
+	jumpScene = scene
 end
 
 -- For looking at a frame of a scene (a probe's, the console's `station hold`): the intro's clock held once it gets
@@ -784,6 +864,7 @@ function StationController.Moment(kind: Moments.TKind, spec: Moments.TArgs): boo
 	if not character then return false end
 	local made = Moments.New(kind, character, spec)
 	if not made then return false end
+	jumpScene = nil
 	moment = made
 	momentAt = os.clock()
 	local root = character:FindFirstChild("HumanoidRootPart")
@@ -811,13 +892,7 @@ function StationController.Moment(kind: Moments.TKind, spec: Moments.TArgs): boo
 	task.spawn(function()
 		while moment == made do
 			if os.clock() - momentAt > MOMENT_LOST_SECONDS then
-				moment = nil
-				tagScene(nil)
-				local root2 = if character.Parent then character:FindFirstChild("HumanoidRootPart") else nil
-				if root2 and root2:IsA("BasePart") then root2.Anchored = false end
-				Moments.Destroy(made)
-				hiddenBodies.Show(character)
-				UiFade.SetHidden(false)
+				dropMoment(made, character)
 				return
 			end
 			task.wait(0.2)
@@ -869,11 +944,17 @@ function StationController.Escape(
 	if escape or station then return false end
 	local character = selfCharacter
 	if moment then endMoment(moment) end
+	-- `tutorial scene <n>` past its start: run on to the scene's on its first frame, its line unsaid on the way.
+	local skipTo = if jumpScene then Scenes.EscapeAt(jumpScene) else nil
+	jumpScene = nil
+	local isSkipping = false
 	local made = Escape.New(character, {
 		Pod = pod,
 		Reyes = reyes,
 		Name = Players.LocalPlayer.DisplayName,
-		Say = say,
+		Say = function(text: string, hold: number?)
+			if not isSkipping then say(text, hold) end
+		end,
 		OnBeat = onBeat,
 	})
 	escape = made
@@ -888,12 +969,43 @@ function StationController.Escape(
 	CameraController.Script(function(dt: number): (CFrame, number)
 		local camera = Workspace.CurrentCamera
 		if escape ~= made then return camera.CFrame, camera.FieldOfView end
+		local target = skipTo
+		if target and target > 0 then
+			skipTo = nil
+			isSkipping = true
+			local sounding = Scenes.Sounding()
+			while escape == made and made.Clock < target - 1e-3 do
+				Escape.Step(made, math.min(SKIP_STEP, target - made.Clock))
+			end
+			isSkipping = false
+			Scenes.Settle(sounding)
+		end
 		local frame, fov = Escape.Step(made, if isFrozen then 0 else dt)
 		tagScene(Scenes.Of("Escape", made.Clock))
 		if made.Clock >= Escape.LENGTH then task.defer(endEscape, made) end
 		return frame, fov
 	end)
 	return true
+end
+
+-- A new run (the match started over, or the tutorial's intro sent again): every scene of the last one stopped where it
+-- is, as a scene starts only once the last has stopped, so none plays on into the new run. It tells the server
+-- nothing: the intro's "cut short" beat would stand the new run's body out of a pod and start its story behind the new
+-- intro.
+local function stopAll()
+	local made = station
+	if made then
+		made.IsTutorial = false
+		close(false)
+	end
+	if stopLeaving then stopLeaving() end
+	local held = moment
+	if held then
+		dropMoment(held, selfCharacter)
+		CameraController.Script(nil)
+	end
+	local running = escape
+	if running then endEscape(running) end
 end
 
 StationController.OnSelfCharacterAdded = function(character: TCharacter.TCharacter)
@@ -906,14 +1018,26 @@ end
 
 -- The tutorial's run starts on the intro, its pod landing at `pod`.
 ServerNetworkCutscenes.TutorialIntro.On(function(pod)
-	if station then close(false) end
+	stopAll()
 	holdAt = nil
 	warmAssets.Place("Station")
 	local refused = enter(show, PodCore.Frame(pod.At, pod.Yaw), true)
-	if not refused then return end
+	if not refused then
+		-- The scene it starts at, told just before it (the field's).
+		local made = station
+		if made then made.Jump = jumpScene end
+		jumpScene = nil
+		return
+	end
 	warn(`[StationController] the tutorial's intro did not play: {refused}`)
 	-- Nobody is left parked: the server stands the body out and goes on.
 	ClientNetworkCutscenes.TutorialBeat.Fire(3)
+end)
+
+-- A run started over: nothing of the last plays on, and a scene it was to start at is forgotten.
+MatchController.OnMatchStarted:Connect(function()
+	jumpScene = nil
+	stopAll()
 end)
 
 -- Held to skip (the escape is the server's cutscene): it ends now, its results unshown.

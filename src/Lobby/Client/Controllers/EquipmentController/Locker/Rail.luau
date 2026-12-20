@@ -5,9 +5,9 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
-local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local ItemCard = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ItemCard)
+local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local pageSpread = require(script.Parent.Parent.Parent.Parent.Utils.pageSpread)
@@ -41,6 +41,10 @@ local function card(state: Types.TEquipmentState, actions: Types.TEquipmentActio
 		return if isPicked() then 1 else 0
 	end, 0.3)
 
+	local accent = function(): Color3
+		return if isPicked() then Palette.Pink else Palette.Violet
+	end
+
 	return ItemCard.Build({
 		Name = section.Key,
 		Size = Layout.RAIL_CARD,
@@ -51,9 +55,7 @@ local function card(state: Types.TEquipmentState, actions: Types.TEquipmentActio
 		Hand = Hand.React("Take", function(): boolean
 			return not isPicked()
 		end),
-		Accent = function(): Color3
-			return if isPicked() then Palette.Pink else Palette.Violet
-		end,
+		Accent = accent,
 		Title = section.Word,
 		IsWide = true,
 		IsSelected = isPicked,
@@ -61,11 +63,17 @@ local function card(state: Types.TEquipmentState, actions: Types.TEquipmentActio
 			return Motion.Decelerate(dealt())
 		end,
 		Sheen = dealt,
-		Picture = Components.Picture(section.Glyph, {
+		-- Lettered as a letter of its title: the pictures are white pieces, and take the words' face.
+		Picture = Lettered.Picture({
+			Picture = section.Glyph,
+			Longest = Layout.RAIL_GLYPH,
+			LetterSize = ItemCard.Look.WIDE_TITLE_TEXT,
+			Weight = Lettered.GLYPH_WEIGHT,
+			Color = accent,
+			IsLetter = true,
 			Name = "Picture",
 			AnchorPoint = Vector2.new(0.5, 0.5),
 			Position = UDim2.fromScale(0.5, 0.5),
-			Size = UDim2.fromOffset(Layout.RAIL_GLYPH, Layout.RAIL_GLYPH),
 			ZIndex = 5,
 			create("UIScale")({
 				Scale = function()

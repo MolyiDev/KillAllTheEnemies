@@ -23,6 +23,7 @@ local DetailParts = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.D
 local AbilityPicture = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.AbilityPicture)
 local ExitButton = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ExitButton)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
+local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local Heading = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Heading)
 local ItemCard = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ItemCard)
 local LevelStars = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.LevelStars)
@@ -34,7 +35,9 @@ local StatParts = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Sta
 local TabBar = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TabBar)
 local Switched = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Switched)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local TextFit = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TextFit)
 local TextSizeBoost = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TextSizeBoost)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local AbilitiesCore = require(ReplicatedStorage.GlobalShared.Core.AbilitiesCore)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local ShardsCore = require(ReplicatedStorage.GlobalShared.Core.ShardsCore)
@@ -767,23 +770,24 @@ local function classCard(
 					}),
 				}),
 			}),
-			label({
+			-- The rarity and the name lettered in the rarity's colour.
+			Lettered.Words({
 				Name = "Rarity",
 				Position = UDim2.fromOffset(Layout.RARITY.X, Layout.RARITY.Y),
-				Size = UDim2.fromOffset(200, Layout.RARITY_TEXT),
-				TextSize = Layout.RARITY_TEXT,
-				TextColor3 = rarity,
 				Text = rarityLook.Text,
+				Size = Layout.RARITY_TEXT,
+				Color = rarity,
+				TextXAlignment = Enum.TextXAlignment.Left,
+				ZIndex = 4,
 			}),
-			label({
+			Lettered.Words({
 				Name = "ClassName",
 				Position = UDim2.fromOffset(Layout.CLASS_NAME.X, Layout.CLASS_NAME.Y),
-				Size = UDim2.fromOffset(260, Layout.CLASS_NAME_TEXT),
-				TextSize = Layout.CLASS_NAME_TEXT,
-				TextColor3 = function()
-					return if isOwned() then Palette.White else Palette.Lavender
-				end,
 				Text = string.upper(class.Name),
+				Size = Layout.CLASS_NAME_TEXT,
+				Color = rarity,
+				TextXAlignment = Enum.TextXAlignment.Left,
+				ZIndex = 4,
 			}),
 			-- What a class not owned costs, on his price's line.
 			if class.Price
@@ -810,20 +814,23 @@ local function classCard(
 						SortOrder = Enum.SortOrder.LayoutOrder,
 						Padding = UDim.new(0, 6),
 					}),
-					Components.Picture(EIcons.Gem, {
+					Lettered.Picture({
+						Picture = EIcons.Gem,
+						Longest = Layout.GEM,
+						LetterSize = Layout.PRICE_TEXT,
+						Color = Theme.Color.Gem,
 						Name = "Gem",
 						LayoutOrder = 1,
-						Size = Components.PictureBox(Layout.GEM),
 						ZIndex = 4,
 					}),
-					label({
+					Lettered.Words({
 						Name = "Amount",
 						LayoutOrder = 2,
-						AutomaticSize = Enum.AutomaticSize.X,
-						Size = UDim2.fromOffset(0, Layout.PRICE_TEXT),
-						TextSize = Layout.PRICE_TEXT,
-						TextYAlignment = Enum.TextYAlignment.Center,
 						Text = Components.Commas(class.Price),
+						Size = Layout.PRICE_TEXT,
+						Color = Theme.Color.Gem,
+						IsVerbatim = true,
+						ZIndex = 4,
 					}),
 				})
 				else nil,
@@ -833,7 +840,7 @@ local function classCard(
 				IsInk = true,
 				Height = Layout.TAG_SIZE.Y,
 				Width = Layout.TAG_SIZE.X,
-				TextSize = Layout.TAG_TEXT,
+				TextSize = TextFit.Fit("EQUIPPED", Layout.TAG_TEXT, Layout.TAG_SIZE.X - 12),
 				Pad = 0,
 			}, {
 				Name = "Equipped",
@@ -893,7 +900,7 @@ local function classList(state: Types.TLobbyState, actions: Types.TLobbyActions,
 					count += 1
 				end
 			end
-			return `{count} / {#all} OWNED`
+			return Translate.F("{owned} / {total} OWNED", { owned = count, total = #all })
 		end, {
 			Position = function()
 				return UDim2.fromOffset(
@@ -1012,7 +1019,7 @@ local WORDS: { [TData.TAbilityStat]: (number: string) -> string } = table.freeze
 	Cooldown = seconds,
 	Duration = seconds,
 	ChargeKills = function(number: string): string
-		return `{number} KILLS`
+		return Translate.F("{count} KILLS", { count = number })
 	end,
 	AngleDeg = function(number: string): string
 		return `{number}°`
@@ -1200,20 +1207,24 @@ end
 -- that comes back under the screen's UIScale.
 local function descriptionHeights(abilities: { TData.TAbility }): () -> { number }
 	local heights = vide.source({})
-	task.spawn(function()
-		local params = Instance.new("GetTextBoundsParams")
-		params.Font = Font.DisplayBold
-		params.Size = math.max(1, Layout.DESCRIPTION_TEXT - TextSizeBoost())
-		params.Width = Layout.DESCRIPTION_WIDTH - 2 * Layout.DESCRIPTION_PAD
+	-- Measured in the player's language, again as it changes (deferred: a source is never set inside the effect).
+	vide.effect(function()
+		Translate.Version()
+		task.defer(function()
+			local params = Instance.new("GetTextBoundsParams")
+			params.Font = Font.DisplayBold
+			params.Size = math.max(1, Layout.DESCRIPTION_TEXT - TextSizeBoost())
+			params.Width = Layout.DESCRIPTION_WIDTH - 2 * Layout.DESCRIPTION_PAD
 
-		local measured = table.create(#abilities)
-		for index, ability in abilities do
-			params.Text = ability.Description or ""
-			local isMeasured, bounds = pcall(TextService.GetTextBoundsAsync, TextService, params)
-			if isMeasured then measured[index] = math.ceil(bounds.Y) end
-		end
+			local measured = table.create(#abilities)
+			for index, ability in abilities do
+				params.Text = Translate.T(ability.Description or "")
+				local isMeasured, bounds = pcall(TextService.GetTextBoundsAsync, TextService, params)
+				if isMeasured then measured[index] = math.ceil(bounds.Y) end
+			end
 
-		heights(measured)
+			heights(measured)
+		end)
 	end)
 	return heights
 end
@@ -1277,25 +1288,31 @@ local function details(
 	end
 
 	return {
-		label({
+		-- Lettered in its kind's colour, fitted short of the ?.
+		Lettered.Words({
 			Name = "AbilityName",
+			AnchorPoint = Vector2.new(0, 0.5),
 			Position = function()
 				return UDim2.fromOffset(
 					Layout.ABILITY_NAME.X - math.round(Shared.TITLE_SLIDE * (1 - Motion.Decelerate(named()))),
-					Layout.ABILITY_NAME.Y
+					Layout.ABILITY_NAME.Y + Layout.ABILITY_NAME_TEXT / 2
 				)
-			end,
-			Size = UDim2.fromOffset(Layout.HELP.X - Layout.ABILITY_NAME.X - 16, Layout.ABILITY_NAME_TEXT),
-			TextSize = Layout.ABILITY_NAME_TEXT,
-			TextScaled = true,
-			TextTransparency = function()
-				return 1 - Motion.Out(namedFade())
 			end,
 			Text = function()
 				local ability = shownAbility()
 				return if ability then string.upper(ability.Name) else ""
 			end,
-			create("UITextSizeConstraint")({ MaxTextSize = Layout.ABILITY_NAME_TEXT }),
+			Size = Layout.ABILITY_NAME_TEXT,
+			Color = function(): Color3
+				local ability = shownAbility()
+				return if ability then ACCENTS[ability.Kind] or Palette.Steel else Palette.Steel
+			end,
+			MaxWidth = Layout.HELP.X - Layout.ABILITY_NAME.X - 16,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			TextTransparency = function()
+				return 1 - Motion.Out(namedFade())
+			end,
+			ZIndex = 4,
 		}),
 		DetailParts.Help(
 			function()
@@ -1336,9 +1353,10 @@ local function details(
 				TextTransparency = function()
 					return 1 - helpShown()
 				end,
+				AutoLocalize = false,
 				Text = function()
 					local ability = shownAbility()
-					return if ability then ability.Description or "" else ""
+					return if ability then Translate.T(ability.Description or "") else ""
 				end,
 			}),
 		}),
@@ -1438,7 +1456,7 @@ local function costLine(
 			Cost = cost,
 			Gems = state.Gems,
 			Maxed = function(): string
-				return `LEVEL {MAX_LEVEL} OF {MAX_LEVEL}`
+				return Translate.F("LEVEL {level} OF {most}", { level = MAX_LEVEL, most = MAX_LEVEL })
 			end,
 			Refused = refused,
 			Shards = {
@@ -1561,7 +1579,7 @@ local function classInfo(state: Types.TLobbyState, actions: Types.TLobbyActions,
 	local word = derive(function(): string
 		local asked = levels.Asked()
 		if asked >= MAX_LEVEL then return "MAX LEVEL" end
-		return if isOwned() then `UPGRADE TO LV {asked + 1}` else "LOCKED"
+		return if isOwned() then Translate.F("UPGRADE TO LV {level}", { level = asked + 1 }) else "LOCKED"
 	end)
 	-- The foot's second slab: EQUIPPED on the one worn, EQUIP on one owned (the weapons screen's violet), and where a
 	-- class not owned comes from.
@@ -1653,9 +1671,13 @@ local function classInfo(state: Types.TLobbyState, actions: Types.TLobbyActions,
 				IsShown = isOwned,
 				Kind = upgradeKind,
 				Content = {
-					DetailParts.SlabWords(function()
-						return if isOwned() then EIcons.Rank else EIcons.Lock
-					end, word),
+					DetailParts.SlabWords({
+						Glyph = function()
+							return if isOwned() then EIcons.Rank else EIcons.Lock
+						end,
+						Word = word,
+						Kind = upgradeKind,
+					}),
 				},
 				IsLive = canPay,
 				OnPress = function()
@@ -1666,7 +1688,7 @@ local function classInfo(state: Types.TLobbyState, actions: Types.TLobbyActions,
 				Index = 2,
 				At = Layout.EQUIP,
 				Kind = wearKind,
-				Content = { DetailParts.SlabWords(wearGlyph, wearWord) },
+				Content = { DetailParts.SlabWords({ Glyph = wearGlyph, Word = wearWord, Kind = wearKind }) },
 				IsLive = function(): boolean
 					return canWear() or (not isOwned() and price ~= nil)
 				end,

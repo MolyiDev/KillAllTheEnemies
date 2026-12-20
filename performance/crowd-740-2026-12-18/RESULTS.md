@@ -92,6 +92,26 @@ copy of Mummy4 at Performance; run `performance/bench/runs/2026-12-20_*-phone-fl
   (~44 -> 51-54), the GPU 32 -> 45-55 ms: ~530 triangles a body drawn, as the lean mummy has.
 - The first phase after a case's build runs slower (assets and the GC settling): compare the later phases.
 
+## The server at 740 (2026-12-20)
+
+`tools/lune/sim.luau` (now `BODIES=740`) and `tools/lune/swarm.luau <repo> - 740 stand mummy`, run by `ree lune` (native
+code, closer to the server's `--!native` than plain lune):
+
+| What | 255 | 740 |
+| --- | --- | --- |
+| `enemiesUpdate` a 10 Hz tick, the sim's strip (every body packed on one strip: the worst density) | 3.49 ms | 18.08 ms |
+| `enemiesUpdate` a tick, the swarm round one standing player (a fight's shape) | 6.8 ms | 11.1 ms |
+| A position packet with every body in view (deltas) | 1,576 B | 4,494 B |
+
+- **The crowd update grows with density, not count**: each body asks its neighbours within ~6 studs, so a strip three
+  times as full costs ~5x; round a player the extra bodies stand in the outer rings and it costs 1.6x. ~+4% of a server
+  core at 10 Hz in a fight.
+- **The stream**: 4.5 KB a tick is ~45 KB/s with the whole crowd in view, near what Roblox lets a player receive. The
+  packer already sends only what is in the camera's cone and render distance, and far bodies less often
+  (`EnemyPacker.PackFiltered`), so a real view is less; measure a client's `DataReceiveKbps` in a 740 playtest before
+  shipping.
+- Ids and the packet's counts are 16-bit: 740 fits.
+
 ## Not measured yet
 
 - **Highlights on parked rigs**: 101 were in the place before the crowd. Whether a parked rig's Highlight takes one of

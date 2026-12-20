@@ -27,6 +27,7 @@ local sceneProps = require(script.Parent.Parent.Utils.sceneProps)
 local cannotAfford = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.cannotAfford)
 local fovPunch = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.fovPunch)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local WorldWords = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.WorldWords)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
@@ -111,6 +112,10 @@ table.freeze(CHEST_WARDS)
 -- Its price's grey while this player is short, and its warning red.
 local SHORT = Color3.fromRGB(176, 176, 182)
 local WARN_RED = Color3.fromRGB(230, 60, 72)
+-- A boss's chest tag: its owner's name in the boss bar's share colours (this player's green, anybody else's steel),
+-- never white, which leaves the lettering's lower half and block without a colour.
+local OWN_TAG = Palette.Green
+local OTHER_TAG = Palette.Steel
 
 -- A coin flying into a bought chest: shown once its turn comes (Start, chestClock).
 type TCoinFlight = { Part: BasePart, From: Vector3, To: Vector3, Start: number, Pitch: number, IsOut: boolean }
@@ -337,14 +342,17 @@ local function newTag(chest: TShown): TTag
 	list.SortOrder = Enum.SortOrder.LayoutOrder
 	list.Parent = gui
 
+	local isOwn = owner == LocalPlayer
 	local main = WorldWords.new({
 		Name = "Main",
 		Size = Tune.TAG_TEXT,
 		Lead = if owner then nil else EIcons.GoldCoin,
+		-- Another player's name.
+		IsVerbatim = owner ~= nil and not isOwn,
 	})
 	if owner then
-		main.Accent(Palette.White)
-		main.Set(if owner == LocalPlayer then "YOURS" else string.upper(owner.DisplayName))
+		main.Accent(if isOwn then OWN_TAG else OTHER_TAG)
+		main.Set(if isOwn then "YOURS" else string.upper(owner.DisplayName))
 	else
 		main.Accent(priceAccent(chest))
 		main.Set(tostring(priceOf(chest)))
@@ -352,7 +360,7 @@ local function newTag(chest: TShown): TTag
 	main.Root.LayoutOrder = 2
 	main.Root.Parent = gui
 
-	local seconds = WorldWords.new({ Name = "Seconds", Size = Tune.TAG_SECONDS })
+	local seconds = WorldWords.new({ Name = "Seconds", Size = Tune.TAG_SECONDS, IsVerbatim = true })
 	seconds.Accent(WARN_RED)
 	seconds.Set("")
 	seconds.Root.LayoutOrder = 1
@@ -378,8 +386,8 @@ local function newPrompt(chest: TShown): ProximityPrompt
 	local prompt = Instance.new("ProximityPrompt")
 	prompt.Name = ChestsCore.PROMPT
 	prompt.Style = Enum.ProximityPromptStyle.Custom
-	prompt.ActionText = "OPEN"
-	prompt.ObjectText = if chest.Owner then "" else `{priceOf(chest)} GOLD`
+	prompt.ActionText = Translate.Mark("OPEN")
+	prompt.ObjectText = if chest.Owner then "" else Translate.F("{price} GOLD", { price = priceOf(chest) })
 	prompt.KeyboardKeyCode = Enum.KeyCode.F
 	-- X and the face buttons are abilities and the jump; the stick's press is free (the pod's).
 	prompt.GamepadKeyCode = Enum.KeyCode.ButtonL3
@@ -398,7 +406,7 @@ local function onTriggered(chest: TShown)
 	if not chest.Owner and MatchController.Gold < priceOf(chest) then
 		chest.FlashUntil = chestClock + Tune.REFUSE_FLASH
 		chest.Tag.Main.Shake()
-		DamageNumbersController.ShowWord(mouthOf(chest) + UP * 2, "NOT ENOUGH GOLD")
+		DamageNumbersController.ShowWord(mouthOf(chest) + UP * 2, Translate.Mark("NOT ENOUGH GOLD"))
 		play(EVENTS, "HuntTooFar", mouthOf(chest))
 		cannotAfford("Chest")
 		return
@@ -486,7 +494,7 @@ local function stepWaiting(chest: TShown, clock: number)
 	local shownPrice = chest.Price
 	local price = priceOf(chest)
 	if price ~= shownPrice then
-		chest.Prompt.ObjectText = `{price} GOLD`
+		chest.Prompt.ObjectText = Translate.F("{price} GOLD", { price = price })
 		tag.Main.Set(tostring(price))
 	end
 	local isShort = MatchController.Gold < price

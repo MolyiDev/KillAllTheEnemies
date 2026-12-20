@@ -7,7 +7,8 @@
 -- in: it falls into its slot and its card rings), Extras (EXTRAS, the Bull Tail worn), Body, Aura (the Lich Aura
 -- worn), Movement (MOVEMENT on Glide, Broom Ride picked and locked: the Witch is not owned), Colors (the Witch Hat's
 -- COLORS, its HAT slot a gradient Violet to Pink, BOTTOM picked, four colours in RECENT), Tryon (the same without the COLORS pass: the foot
--- sells it), Adjust (the horns' ADJUST, moved up and forward), Outfits (three slots open and saved, the second picked,
+-- sells it), Adjust (the horns' ADJUST, moved up and forward), AdjustTryon (the same without the STYLE pass: the foot
+-- sells it), Outfits (three slots open and saved, the second picked,
 -- the fourth for sale, the rest dim), Unlock (the fourth slot bought 0.2 s in: its padlock breaks), Arm (DELETE pressed
 -- once on the second 0.2 s in), Delete (the second deleted 0.2 s in: its picture blows away), Random (RANDOM pressed 0.2 s in:
 -- the slots flicker), Turned (the avatar turned off the front 0.2 s in: FRONT lights), Titles (TITLES: eleven owned,
@@ -90,6 +91,7 @@ end
 local vide = require(ReplicatedStorage.Packages.vide)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local Icons = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Icons)
+local BakedLooks = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.BakedLooks)
 local Showcase = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Showcase)
 local dressingRoom = require(StarterPlayer.StarterPlayerScripts.Client.Utils.dressingRoom)
 local EClassesIds = require(ReplicatedStorage.Types.Enums.Data.EClassesIds)
@@ -126,11 +128,17 @@ local SWAPS = {
 	[Icons.Pictures.Shard.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures19.png",
 	[Icons.Pictures.ShoppingBagWhite.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures24.png",
 	[Icons.Pictures.GearWhite.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures25.png",
+	[Icons.Pictures.StyleHat.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures44.png",
+	[Icons.Pictures.StyleHatUnder90.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures45.png",
 	[Icons.IMAGE] = ROOT .. "Icons.png",
 	[Icons.PANEL_TEXTURE] = ROOT .. "PanelTexture.png",
 	[Icons.SHOWCASE] = ROOT .. "Showcase.png",
 	[Icons.SHOWCASE_FLOOR] = ROOT .. "ShowcaseFloor.png",
 }
+-- The gloss faces' baked atlas pages: without them every baked card, plate and slab draws as its glow alone.
+for page, image in BakedLooks.Pages do
+	SWAPS[image] = `file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/baked/BakedPage{page}.png`
+end
 local MOMENT_AT = 0.2
 -- The equipment's meshes and textures are the group's, which offline asset delivery refuses, and a MeshPart's MeshId
 -- cannot be written: each handle is swapped for a Part with a SpecialMesh reading the local copies, each named by its
@@ -239,6 +247,7 @@ return {
 			"Colors",
 			"Tryon",
 			"Adjust",
+			"AdjustTryon",
 			"Outfits",
 			"Unlock",
 			"Arm",
@@ -297,7 +306,7 @@ return {
 			elseif moment == "Outfits" or moment == "Unlock" or moment == "Arm" or moment == "Delete" then "Outfits"
 			elseif moment == "Titles" or moment == "TitleWear" then "Titles"
 			else "Head"
-		local slot = if moment == "Adjust"
+		local slot = if moment == "Adjust" or moment == "AdjustTryon"
 			then "Head2"
 			elseif moment == "Wear" then "Head3"
 			elseif section == "Extras" then "Extra1"
@@ -307,7 +316,7 @@ return {
 			else "Head1"
 		local tab = if moment == "Colors" or moment == "Tryon"
 			then "Colors"
-			elseif moment == "Adjust" then "Adjust"
+			elseif moment == "Adjust" or moment == "AdjustTryon" then "Adjust"
 			else "Items"
 		local picked = if moment == "Movement" then LOOK + ECosmeticsIds.BroomRide else dress.Slots[slot] or 0
 		local outfits = {}
@@ -402,7 +411,7 @@ return {
 			RollUntil = source(-math.huge),
 			IsTurned = source(false),
 			FrontAt = source(-math.huge),
-			HasPass = source(moment ~= "Tryon"),
+			HasPass = source(moment ~= "Tryon" and moment ~= "AdjustTryon"),
 			UnlockedAt = source(-math.huge),
 			RecentColors = source({ swatch("Violet"), swatch("Pink"), swatch("Tan"), swatch("Teal") }),
 			Avatar = source(dummy()),

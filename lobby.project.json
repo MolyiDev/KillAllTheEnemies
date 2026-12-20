@@ -249,6 +249,12 @@
                 "Armoury": {
                     "$path": "Assets/models/Lobby/Armoury/Armoury.rbxm"
                 },
+                // The recovery bay the results' camera goes to, where the squad's pods come home (Stage), cloned by the
+                // client only while the results are up (Assets/models/Lobby/RecoveryBay/bay.luau, Maps.md section 20).
+                // Rojo's too.
+                "RecoveryBay": {
+                    "$path": "Assets/models/Lobby/RecoveryBay/RecoveryBay.rbxm"
+                },
                 // The equipment's accessories, worn on every avatar and drawn on the equipment screen
                 // (Assets/models/Equipment/build.sh, Models.md section 22). Rojo's too.
                 "Equipment": {

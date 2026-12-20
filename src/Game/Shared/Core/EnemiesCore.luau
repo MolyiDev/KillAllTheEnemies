@@ -10,15 +10,15 @@ local EnemiesCore = {}
 -- moves it with room to spare (no Actors, no snapshot packing, no decoding), and every body can afford real
 -- behaviour - attacks with wind-ups, staggers, readable swings - instead of being a dot in a flow field.
 --
--- 255 IS THE HIGHLIGHT CEILING. Every living body carries its own hit-flash Highlight (EnemiesController says why they
--- are never pooled or re-aimed), and the engine renders 255 Highlights across the whole DataModel. A client only holds
--- rigs for the enemies it has been shown (AOIService), so it is usually under this; when it is not, a dying body's
--- death flash is what gives way (EnemiesController.MAX_HIGHLIGHTS), never a living body's hit flash. Nothing else in
--- the game may use a Highlight.
+-- 740 ALIVE, AS SURVIVE A MILLION MONKEYS HOLDS (the user's, 2026-12-20). The engine renders 255 Highlights across the
+-- whole DataModel, so only the bodies nearest a client's camera wear a rig with its hit-flash Highlight bound in, the
+-- rest plain rigs, a body crossing the line swapping rigs by its root bone (EnemiesController's Swap; measured in
+-- performance/crowd-740-2026-12-18: no rebuild, the server and the stream at 740 too). A far body shows no flash, glow
+-- or outline until it comes near. Nothing else in the game may use a Highlight.
 --
 -- Spawning HOLDS at the cap rather than dropping (RoundService), so a stalled team faces a steady press instead
--- of a round quietly deleting itself.
-EnemiesCore.MAX_ALIVE = 255
+-- of a round quietly deleting itself; the skip waits for a wave to finish spawning.
+EnemiesCore.MAX_ALIVE = 740
 
 -- Every positional query about enemies goes through here, on both sides. The rigs are useless for it: each body is a
 -- skinned MeshPart anchored at the origin with its root bone carrying the world CFrame, so raycasts and
@@ -29,6 +29,11 @@ EnemiesCore.EnemiesSpatialHash = SpatialHash.new()
 -- Where the blow lands in every enemy attack clip, in seconds (tools/rig/r6_zombie.py IMPACT). The renderer plays a
 -- clip at ATTACK_CLIP_IMPACT / Delay speed, so the swing meets the server's wind-up whatever the attack's Delay.
 EnemiesCore.ATTACK_CLIP_IMPACT = 0.6
+-- A body climbing out of the floor is let go this long before its Spawn clip ends (TEnemy.RiseSeconds): the clip's
+-- last half second only settles it into its Idle, so its walk or a blow takes over there (EnemiesController's
+-- Tomb.Release). Held to the end, it stands a tick, a packet and a fade more before it walks. Before that the client
+-- takes no walk from it: a shove from the crowd moved it, read as a walk and cut its climb with it half in the floor.
+EnemiesCore.RISE_WALKS_EARLY = 0.6
 
 -- A blow counts as from in front of a body that guards its front (TEnemy.FrontGuard) when the way to whoever dealt it
 -- is within this cosine of the way it faces: 60 degrees either side, the lid's width held out ahead.

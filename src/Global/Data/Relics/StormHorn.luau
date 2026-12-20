@@ -10,7 +10,7 @@ local data: TData.TRelic = {
 	Enabled = true,
 	Rarity = ERarities.Rare,
 	Icon = EIcons.RelicStormHorn,
-	Description = "Your Ultimate fills %d%% faster",
+	Description = "Your Ultimate fills {n}% faster",
 	PercentScale = 100,
 	Stats = {
 		{ Stat = "UltimateCharge", Value = 0.1, PerCopy = 0.08 },

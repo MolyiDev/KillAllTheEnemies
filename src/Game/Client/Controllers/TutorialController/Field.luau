@@ -12,6 +12,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 local Scan = require(script.Parent.Scan)
+local bravoFace = require(script.Parent.Parent.Parent.Utils.bravoFace)
 local bravoSquad = require(script.Parent.Parent.Parent.Utils.bravoSquad)
 local meteorFx = require(script.Parent.Parent.Parent.Utils.meteorFx)
 local meteorPieces = require(script.Parent.Parent.Parent.Utils.meteorPieces)
@@ -45,6 +46,17 @@ type TCrystal = {
 	Outline: Highlight?,
 	Glow: number,
 	GlowShown: number,
+	-- Raising its dead (Raise): the field's clock its beat began quickening and the one it lets go on, nil when it is
+	-- not.
+	ChargeFrom: number?,
+	RaiseAt: number?,
+	-- Its prisms gone white (the raise's flash, the user's, 2026-12-20: "they go white"): a white copy of each, made at
+	-- the first, how white they are now (0 to 1, settling at WHITE_RATE) and the step last written.
+	Whites: { BasePart }?,
+	White: number,
+	WhiteShown: number,
+	-- The field's clock a knock's strain leaves the trooper's face at (back to the held fright), nil when none is.
+	StrainUntil: number?,
 }
 
 export type TField = {
@@ -60,8 +72,18 @@ export type TField = {
 	ScanReach: number,
 	ScanSeconds: number,
 	IsRevealed: boolean,
-	-- The field's clock a crystal's burst was last heard at.
+	-- The field's clock a crystal's burst was last heard at, its take and pitch, its voice, and the voice before it
+	-- fading out under it (its volume then, and the field's clock it began fading at).
 	HeardAt: number,
+	HeardTake: number,
+	HeardSpeed: number,
+	Voice: Sound?,
+	Fading: Sound?,
+	FadingFrom: number,
+	FadingAt: number,
+	-- The field's clock a raise's tick was last heard at, and a link's.
+	TickAt: number,
+	LinkAt: number,
 }
 
 local Tune = table.freeze({
@@ -69,6 +91,8 @@ local Tune = table.freeze({
 	FOREVER = 1e9,
 	-- A struck crystal's sparks, at most this often.
 	HIT_EVERY = 0.07,
+	-- A knock's strain on the trooper's face before it holds still again.
+	STRAIN_SECONDS = 0.9,
 	-- Bravo's light from within once revealed.
 	INNER = 0.35,
 	-- A collider round a crystal's foot (its rock is about 8 across at size 1), as tall as a body.
@@ -77,10 +101,21 @@ local Tune = table.freeze({
 	-- Grow's run out from the meteor (studs a second), each crystal up to this much later than its distance says.
 	GROW_SPEED = 80,
 	GROW_JITTER = 0.25,
-	-- A crystal bursting up: the chips it throws, the rock it shoulders aside, and how often one is heard.
+	-- A crystal bursting up: the chips it throws (the floor it shoulders aside is the floor's own colour).
 	BURST_CHIPS = 7,
-	BURST_ROCK = Color3.fromRGB(190, 152, 116),
-	BURST_HEARD = 0.22,
+	-- Each burst is heard from its crystal, one voice at a time (the user's, 2026-12-20: like the coins, never over
+	-- each other): none within BURST_HEARD of the last (dropped, never stacked), and the last fading out under the new
+	-- one over VOICE_FADE. Never the last's take, and pitched by its size (a big one deeper: SPEED_AT_1 at size 1,
+	-- SPEED_BY_SIZE less a size more, held to SPEED_MIN and SPEED_MAX) give or take SPEED_JITTER, at least SPEED_APART
+	-- off the last's.
+	BURST_HEARD = 0.26,
+	VOICE_FADE = 0.12,
+	SPEED_AT_1 = 1.1,
+	SPEED_BY_SIZE = 0.14,
+	SPEED_MIN = 0.84,
+	SPEED_MAX = 1.2,
+	SPEED_JITTER = 0.04,
+	SPEED_APART = 0.05,
 	-- Lights only on these: Bravo's and the biggest (a light on every crystal is light for nothing at a distance).
 	LIT_SIZE = 2.4,
 	-- The outline round each trooper: this colour, its fill this clear at rest once seen and on a knock's flare, which
@@ -91,10 +126,32 @@ local Tune = table.freeze({
 	SHELL_FLARE = 0.1,
 	GLOW_RATE = 3,
 	GLOW_STEPS = 6,
+	-- A crystal raising its dead (Raise) beats as the mission's giant crystal does toward its raise
+	-- (MissionsController/Kinds/Crystals): a fuse of RAISE_FUSE seconds run down to RAISE_LEFT, then let go on the
+	-- raise in a breath, a ring of RAISE_RING studs and a flash; its tick heard once in RAISE_HEARD.
+	RAISE_FUSE = 13,
+	RAISE_LEFT = 3,
+	RAISE_RING = 10,
+	RAISE_HEARD = 0.2,
+	-- Each lets go up to this much after the time asked (never all on one frame).
+	RAISE_JITTER = 0.12,
+	-- Raising, a crystal goes white: up to WHITE_CHARGE of it as its beat quickens, all of it on the raise, settling
+	-- back at WHITE_RATE (a second's share), written in WHITE_STEPS steps; its white copy WHITE_GROW times its prism.
+	WHITE_CHARGE = 0.45,
+	WHITE_RATE = 3.2,
+	WHITE_STEPS = 12,
+	WHITE_GROW = 1.05,
+	-- One of the dead climbing out (Link): the crystal nearest it within LINK_REACH flashes LINK_WHITE white and throws
+	-- its light into the floor where it comes up (a soul LINK_SIZE times a siege soul's), heard once in LINK_HEARD.
+	LINK_REACH = 26,
+	LINK_WHITE = 0.85,
+	LINK_SIZE = 2.2,
+	LINK_HEARD = 0.12,
 })
 
 -- A trooper waits this far under its spire until the scan finds it.
 local HIDDEN_DEPTH = 600
+local FLAT = Vector3.new(1, 0, 1)
 
 -- Every crystal of `specs` stood up at once, grown (the dig has been like this since the meteor).
 function Field.New(specs: { TSpec }): TField
@@ -114,6 +171,14 @@ function Field.New(specs: { TSpec }): TField
 		ScanSeconds = 1,
 		IsRevealed = false,
 		HeardAt = -math.huge,
+		HeardTake = 0,
+		HeardSpeed = 0,
+		Voice = nil,
+		Fading = nil,
+		FadingFrom = 0,
+		FadingAt = 0,
+		TickAt = -math.huge,
+		LinkAt = -math.huge,
 	}
 	for i, spec in specs do
 		local turn = CFrame.Angles(0, spec.Yaw, 0)
@@ -138,6 +203,11 @@ function Field.New(specs: { TSpec }): TField
 			Outline = nil,
 			Glow = 0,
 			GlowShown = 0,
+			ChargeFrom = nil,
+			RaiseAt = nil,
+			Whites = nil,
+			White = 0,
+			WhiteShown = 0,
 		}
 		for _, item in crystal.Model:GetDescendants() do
 			if item:IsA("BasePart") and item.Transparency < 1 then
@@ -200,6 +270,94 @@ function Field.Grow(field: TField, from: Vector3?, isBravo: boolean)
 	end
 end
 
+-- Crystal `entry`'s prisms at least `level` white (its white copies made on its first).
+local function whiten(entry: TCrystal, level: number)
+	if not entry.Whites then
+		local whites = {}
+		for _, item in entry.Crystal.Prisms do
+			local white = item.Part:Clone()
+			white:ClearAllChildren()
+			white.Name = "White"
+			white.Material = Enum.Material.Neon
+			white.Color = Color3.new(1, 1, 1)
+			white.Transparency = 1
+			white.Size *= Tune.WHITE_GROW
+			white.Anchored = false
+			white.CanCollide, white.CanQuery, white.CanTouch, white.Massless = false, false, false, true
+			white.CastShadow = false
+			white.CFrame = item.Part.CFrame
+			local weld = Instance.new("WeldConstraint")
+			weld.Part0, weld.Part1 = item.Part, white
+			weld.Parent = white
+			white.Parent = item.Part
+			table.insert(whites, white)
+		end
+		entry.Whites = whites
+	end
+	entry.White = math.max(entry.White, level)
+end
+
+-- Crystal `entry`'s white settling back, written only on a new step.
+local function stepWhite(entry: TCrystal, dt: number)
+	local whites = entry.Whites
+	if not whites then return end
+	entry.White *= math.exp(-Tune.WHITE_RATE * dt)
+	if entry.White < 0.02 then entry.White = 0 end
+	local shown = math.round(entry.White * Tune.WHITE_STEPS) / Tune.WHITE_STEPS
+	if shown == entry.WhiteShown then return end
+	entry.WhiteShown = shown
+	for _, white in whites do
+		white.Transparency = 1 - shown
+	end
+end
+
+-- The field's crystals within `reach` of `from` (never Bravo's four) raise their dead: each beats quicker and brighter
+-- for `seconds`, then lets go in a pulse (raise, each within RAISE_JITTER of the rest), as the dead climb out beside
+-- it.
+function Field.Raise(field: TField, from: Vector3, reach: number, seconds: number)
+	for _, entry in field.Crystals do
+		if entry.IsBravo then continue end
+		local away = (entry.Spec.At - from) * FLAT
+		if away.Magnitude > reach then continue end
+		entry.ChargeFrom = field.Clock
+		entry.RaiseAt = field.Clock + seconds + math.random() * Tune.RAISE_JITTER
+	end
+end
+
+-- One of the dead climbing out at `at`: the crystal that raised it (the nearest within LINK_REACH, never Bravo's four)
+-- flashes white and throws its light down into the floor there, which bursts violet as it goes in. Nothing with none
+-- near.
+function Field.Link(field: TField, at: Vector3)
+	local nearest, nearestAt = nil, Tune.LINK_REACH
+	for _, entry in field.Crystals do
+		if entry.IsBravo then continue end
+		local away = ((entry.Spec.At - at) * FLAT).Magnitude
+		if away < nearestAt then
+			nearest, nearestAt = entry, away
+		end
+	end
+	if not nearest then return end
+	whiten(nearest, Tune.LINK_WHITE)
+	local from = meteorPieces.MiddleOf(nearest.Crystal)
+	local spot = at + Vector3.new(0, 0.4, 0)
+	siegeFx.Soul(
+		from,
+		function()
+			return spot
+		end,
+		TutorialCore.VIOLET,
+		true,
+		function()
+			siegeFx.Glints(spot, 10, TutorialCore.VIOLET)
+			siegeFx.Wave(spot, 6, 0.35, TutorialCore.VIOLET, 1.2, true)
+		end,
+		Tune.LINK_SIZE
+	)
+	if field.Clock - field.LinkAt < Tune.LINK_HEARD then return end
+	field.LinkAt = field.Clock
+	SoundsCore.PlayWorldNamed("Events", "SiegeSoul", from)
+end
+
 -- A shot landed on `part` from `from`: its crystal jolts and throws sparks, never a mark. Returns whether it was one
 -- of Bravo's four.
 function Field.Strike(field: TField, part: BasePart, at: Vector3, from: Vector3): boolean?
@@ -220,6 +378,14 @@ function Field.Scan(field: TField, from: Vector3, reach: number, seconds: number
 	field.ScanReach, field.ScanSeconds = reach, seconds
 	siegeFx.Wave(from, reach, seconds, TutorialCore.VIOLET, 5, true)
 	siegeFx.Wave(from, reach * 0.55, seconds * 0.55, Color3.new(1, 1, 1), 2.5, true)
+end
+
+-- `tutorial scene <n>` past the scan: every crystal as the scan leaves it (swept, Bravo's four lit from within), on the
+-- next step, with none of its wave.
+function Field.Reveal(field: TField, from: Vector3)
+	field.ScanFrom = from
+	field.ScanAt = field.Clock - 1
+	field.ScanReach, field.ScanSeconds = 1e5, 1e-3
 end
 
 -- Trooper `entry`'s body made, outlined (unseen until reveal sets its light), and stood in its spire once swept; kept
@@ -246,6 +412,9 @@ local function standTrooper(field: TField, entry: TCrystal)
 	outline.Parent = trooper.Model
 	entry.Outline = outline
 	entry.GlowShown = -1
+	-- Shut in mid-fright: the face held still as the crystal took them.
+	bravoFace.SetMood(entry.Index, "Scared")
+	bravoFace.SetStill(entry.Index, true)
 end
 
 -- Bravo's four light from within and their troopers' outlines show through the crystal.
@@ -277,6 +446,12 @@ function Field.Knock(field: TField, index: number)
 	if inner then inner.Brightness = 0.8 end
 	if entry.Glow > 0 then entry.Glow = 1 + (Tune.SHELL_REST - Tune.SHELL_FLARE) / (1 - Tune.SHELL_REST) end
 	meteorFx.Hit(entry.Spec.At, middle)
+	-- The face inside strains with the blow.
+	if entry.IsBravo and entry.Trooper then
+		bravoFace.SetStill(index, false)
+		bravoFace.SetMood(index, "Effort")
+		entry.StrainUntil = field.Clock + Tune.STRAIN_SECONDS
+	end
 end
 
 -- The outline's fill for glow `glow` (1 at rest, more flaring): written in whole steps, its edge solid once seen.
@@ -308,30 +483,96 @@ function Field.At(field: TField, index: number): (Vector3?, Vector3?)
 	return entry.Spec.At, meteorPieces.TopOf(entry.Crystal)
 end
 
+-- Crystal `entry`'s burst heard from where it stands (Tune.BURST_HEARD): a take and a pitch of its own, the last
+-- voice let go under it.
+local function hear(field: TField, entry: TCrystal, middle: Vector3)
+	if field.Clock - field.HeardAt < Tune.BURST_HEARD then return end
+	local takes = SoundsCore.FindTakes("Events", "CrystalGrow")
+	if not takes or #takes == 0 then return end
+	field.HeardAt = field.Clock
+	local index = math.random(#takes)
+	if #takes > 1 and index == field.HeardTake then index = index % #takes + 1 end
+	field.HeardTake = index
+	local speed = math.clamp(
+		Tune.SPEED_AT_1 - Tune.SPEED_BY_SIZE * (entry.Spec.Size - 1),
+		Tune.SPEED_MIN,
+		Tune.SPEED_MAX
+	) + (math.random() * 2 - 1) * Tune.SPEED_JITTER
+	if math.abs(speed - field.HeardSpeed) < Tune.SPEED_APART then
+		speed += if speed < field.HeardSpeed then -Tune.SPEED_APART else Tune.SPEED_APART
+	end
+	field.HeardSpeed = speed
+	-- The one still fading is let go now: never more than two at once, and the older on its way out.
+	local fading = field.Fading
+	if fading then fading.Volume = 0 end
+	local last = field.Voice
+	field.Fading = if last and last.Parent then last else nil
+	if last then
+		field.FadingFrom, field.FadingAt = last.Volume, field.Clock
+	end
+	local voice = SoundsCore.PlayWorldSound(takes[index], middle)
+	voice.PlaybackSpeed *= speed
+	field.Voice = voice
+end
+
 -- Crystal `entry` breaks the sand: its sparkle and ring, chips of it thrown, the floor shouldered up round it.
 local function burst(field: TField, entry: TCrystal)
 	local feet = entry.Spec.At
 	local middle = meteorPieces.MiddleOf(entry.Crystal)
 	meteorFx.Grow(feet, middle)
 	siegeFx.Chips(feet + Vector3.new(0, 2, 0), math.ceil(Tune.BURST_CHIPS * entry.Spec.Size), TutorialCore.VIOLET)
-	trexFx.Burrow(
-		feet,
-		Vector3.yAxis,
-		Tune.BURST_ROCK,
-		Vector3.new(math.sin(entry.Spec.Yaw), 0, math.cos(entry.Spec.Yaw))
-	)
+	-- The floor's colour just past its foot (a ray at its feet would find the crystal itself: shots land on it).
+	local past = Vector3.new(TutorialCore.CRYSTAL_FOOT * entry.Spec.Size + 1, 6, 0)
+	local _, normal, color = trexFx.FloorUnder(feet + past)
+	trexFx.Burrow(feet, normal, color, Vector3.new(math.sin(entry.Spec.Yaw), 0, math.cos(entry.Spec.Yaw)))
 	for _, item in entry.Crystal.Prisms do
 		item.Flash = 1
 	end
-	if field.Clock - field.HeardAt < Tune.BURST_HEARD then return end
-	field.HeardAt = field.Clock
-	SoundsCore.PlayFlatNamed("Events", "CrystalGrow")
+	hear(field, entry, middle)
+end
+
+-- Crystal `entry` lets go of its dead: its breath, a ring out over the floor and every prism flashing, its tick heard
+-- (one at a time, as the mission's crystal's raise).
+local function raise(field: TField, entry: TCrystal)
+	local crystal = entry.Crystal
+	local middle = meteorPieces.MiddleOf(crystal)
+	meteorFx.Breath(middle, crystal.Tint)
+	meteorFx.Sparkle(middle, 6)
+	siegeFx.Wave(entry.Spec.At, Tune.RAISE_RING * entry.Spec.Size, 0.45, TutorialCore.VIOLET, 1.4, true)
+	for _, item in crystal.Prisms do
+		item.Flash = 1
+	end
+	whiten(entry, 1)
+	if field.Clock - field.TickAt < Tune.RAISE_HEARD then return end
+	field.TickAt = field.Clock
+	SoundsCore.PlayWorldNamed("Events", "CrystalTick", middle)
+end
+
+-- The voice let go under the newest burst, fading out (Tune.VOICE_FADE).
+local function stepFading(field: TField)
+	local fading = field.Fading
+	if not fading then return end
+	local share = (field.Clock - field.FadingAt) / Tune.VOICE_FADE
+	if share >= 1 or not fading.Parent then
+		fading.Volume = 0
+		field.Fading = nil
+		return
+	end
+	fading.Volume = field.FadingFrom * (1 - share)
 end
 
 -- One frame of the field: each crystal's shine and jolts, the scan's ring passing, the four lighting.
 function Field.Step(field: TField, dt: number)
 	field.Clock += dt
 	local clock = field.Clock
+	for _, entry in field.Crystals do
+		local strain = entry.StrainUntil
+		if not strain or clock < strain then continue end
+		entry.StrainUntil = nil
+		bravoFace.SetMood(entry.Index, "Scared")
+		bravoFace.SetStill(entry.Index, true)
+	end
+	bravoFace.Step()
 	local parts, frames = field.Parts, field.Frames
 	table.clear(parts)
 	table.clear(frames)
@@ -363,14 +604,36 @@ function Field.Step(field: TField, dt: number)
 		if inner and entry.IsSwept then
 			inner.Brightness = Tune.INNER + (inner.Brightness - Tune.INNER) * math.exp(-dt * 3)
 		end
-		count = meteorPieces.Step(entry.Crystal, clock, dt, Tune.FOREVER, Tune.FOREVER, parts, frames, count)
+		-- Raising: its fuse run down toward its raise, let go on it.
+		local left, fuse = Tune.FOREVER, Tune.FOREVER
+		local raiseAt, chargeFrom = entry.RaiseAt, entry.ChargeFrom
+		if raiseAt and chargeFrom then
+			if clock >= raiseAt then
+				entry.RaiseAt, entry.ChargeFrom = nil, nil
+				raise(field, entry)
+			else
+				local share = (clock - chargeFrom) / math.max(raiseAt - chargeFrom, 1e-3)
+				left, fuse = Tune.RAISE_FUSE - (Tune.RAISE_FUSE - Tune.RAISE_LEFT) * share, Tune.RAISE_FUSE
+				whiten(entry, Tune.WHITE_CHARGE * share * share)
+			end
+		end
+		stepWhite(entry, dt)
+		count = meteorPieces.Step(entry.Crystal, clock, dt, left, fuse, parts, frames, count)
 	end
 	if count > 0 then Workspace:BulkMoveTo(parts, frames, Enum.BulkMoveMode.FireCFrameChanged) end
 	if from and scanned > field.ScanSeconds then field.ScanFrom = nil end
+	stepFading(field)
 end
 
 function Field.Destroy(field: TField)
 	for _, entry in field.Crystals do
+		-- Its white copies go with it: a crystal freed is used again.
+		local whites = entry.Whites
+		if whites then
+			for _, white in whites do
+				white:Destroy()
+			end
+		end
 		meteorPieces.FreeCrystal(entry.Crystal)
 	end
 	field.Folder:Destroy()

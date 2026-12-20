@@ -9,9 +9,11 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
+local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local Stamp = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Stamp)
+local TextFit = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TextFit)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local MapsCore = require(ReplicatedStorage.GlobalShared.Core.MapsCore)
 local MissionsCore = require(ReplicatedStorage.GlobalShared.Core.MissionsCore)
@@ -248,7 +250,14 @@ local function button(
 					SortOrder = Enum.SortOrder.LayoutOrder,
 					Padding = UDim.new(0, 10),
 				}),
-				Components.Tracked(spec.Word, Layout.BUTTON_TEXT, 2, Font.Display, { LayoutOrder = 1, ZIndex = 6 }),
+				Lettered.Tracked({
+					Text = spec.Word,
+					Size = Layout.BUTTON_TEXT,
+					Tracking = 2,
+					Color = Components.SlabColor(spec.Kind),
+					LayoutOrder = 1,
+					ZIndex = 6,
+				}),
 				-- The arrow leans on toward the party under the hand.
 				if spec.Arrow
 					then create("Frame")({
@@ -383,13 +392,17 @@ function Invitation.Build(state: Types.TLobbyState, actions: Types.TLobbyActions
 			Position = function()
 				return UDim2.fromOffset(math.round(Gesture.SLIDE * (1 - wordsDealt())), 0)
 			end,
-			Label({
+			Lettered.Words({
 				Name = "Name",
-				Position = UDim2.fromOffset(Layout.NAME.X, Layout.NAME.Y),
-				Size = UDim2.fromOffset(size.X - Layout.NAME.X - 22, Layout.NAME_TEXT),
-				TextSize = Layout.NAME_TEXT,
-				TextTruncate = Enum.TextTruncate.AtEnd,
+				AnchorPoint = Vector2.new(0, 0.5),
+				Position = UDim2.fromOffset(Layout.NAME.X, Layout.NAME.Y + Layout.NAME_TEXT / 2),
+				Size = Layout.NAME_TEXT,
+				MaxWidth = size.X - Layout.NAME.X - 22,
+				Color = Palette.Pink,
+				TextXAlignment = Enum.TextXAlignment.Left,
 				ZIndex = 6,
+				-- A display name, never translated.
+				IsVerbatim = true,
 				Text = function()
 					local current = state.Invitation()
 					return if current then current.DisplayName else ""
@@ -400,7 +413,7 @@ function Invitation.Build(state: Types.TLobbyState, actions: Types.TLobbyActions
 				Position = UDim2.fromOffset(Layout.SAYS.X, Layout.SAYS.Y),
 				Size = UDim2.fromOffset(size.X - Layout.SAYS.X - 22, Layout.SAYS_TEXT),
 				FontFace = Font.DisplayBold,
-				TextSize = Layout.SAYS_TEXT,
+				TextSize = TextFit.Fit("invited you to their party", Layout.SAYS_TEXT, size.X - Layout.SAYS.X - 22),
 				TextColor3 = Palette.Lavender,
 				ZIndex = 6,
 				Text = "invited you to their party",
