@@ -30,6 +30,7 @@ local EconomyService = require(script.Parent.EconomyService)
 local EnemiesService = require(script.Parent.EnemiesService)
 local EnemyAttacksService = require(script.Parent.EnemyAttacksService)
 local EnemyMovementService = require(script.Parent.EnemyMovementService)
+local EquipmentDropsService = require(script.Parent.EquipmentDropsService)
 local EventsService = require(script.Parent.EventsService)
 local FeatsService = require(script.Parent.FeatsService)
 local PodService = require(script.Parent.PodService)
@@ -319,7 +320,12 @@ local function arrive()
 	arrivalThread = nil
 
 	-- The tutorial's intro brings them down instead, and begins the waves itself once they are out.
-	if TutorialService.IsOn and TutorialService.Begin(Players:GetPlayers()) then return end
+	if TutorialService.IsOn then
+		if TutorialService.Begin(Players:GetPlayers()) then return end
+		-- No room for its landing on this map: an ordinary run, kept as one.
+		warn("[MatchService] the tutorial has nowhere to land: an ordinary run instead")
+		TutorialService.SetOn(false)
+	end
 	PodService.Arrive(Players:GetPlayers())
 	RoundService.Begin()
 end
@@ -383,6 +389,20 @@ local function startMatch()
 	if arrivalThread then task.cancel(arrivalThread) end
 	arrivalThread = task.delay(Tune.LIFT_WAIT_SECONDS, arrive)
 	tryArrive()
+end
+
+-- How far into the place `player` has come, once both their profile and the party's token are read: the funnel's steps
+-- before the run is on (what came first is told again and counted once).
+local function logArrival(player: Player)
+	if not dataPlayers[player] or not fetchedPlayers[player] then return end
+	local isTutorial = TutorialService.IsOn
+	AnalyticsEventsService.LogOnboarding(player, if isTutorial then "ArrivedInTutorial" else "ArrivedInRun")
+	if loadedPlayers[player] then
+		AnalyticsEventsService.LogOnboarding(player, if isTutorial then "TutorialLoaded" else "RunLoaded")
+	end
+	if liftedPlayers[player] then
+		AnalyticsEventsService.LogOnboarding(player, if isTutorial then "TutorialScreenLifted" else "RunScreenLifted")
+	end
 end
 
 local function tryStart()
@@ -529,7 +549,10 @@ local function teleportToLobby(player: Player)
 	if not isRunOver() and not leaving[player] then return end
 	returning[player] = true
 	local ok, err = pcall(TeleportService.TeleportAsync, TeleportService, EPlaceIds.Lobby, { player })
-	if ok then return end
+	if ok then
+		AnalyticsEventsService.LogOnboarding(player, "SentToLobby")
+		return
+	end
 	warn(`[MatchService] return of {player.Name} to the lobby failed: {err}`)
 	if countFailedReturn(player) then task.delay(Tune.RETURN_RETRY_SECONDS, teleportToLobby, player) end
 end
@@ -940,7 +963,13 @@ local function placeArena()
 	if map and not MapsCore.IsOn(map) then MatchService.MapName = MapsCore.FirstOn().Name end
 	arenaMap.Place(MatchService.MapName)
 	arrivalTimes.Mark("map placed")
-	ArenaCore.Bake()
+	-- Nobody plays yet, but the players' arrival is being answered: most of each frame.
+	ArenaCore.Bake(
+		ArenaCore.RestAfter(function()
+			return 0.01
+		end),
+		true
+	)
 	isArenaBaked = true
 	arrivalTimes.Mark("baked")
 	tryStart()
@@ -1000,6 +1029,8 @@ MatchService.OnPlayerConnected = function(player: Player)
 				MatchService.Difficulty = difficulty
 			end
 			if not message.IsInvited then MissionsService.Choose(message.Mission) end
+			-- Before anything of the run is set up: its class, and that nothing of it is kept.
+			if message.IsTutorial then TutorialService.SetOn(true) end
 			if not message.IsInvited and message.HostUserId then RestService.SetHost(message.HostUserId) end
 			if type(message.AccessCode) == "string" and not accessCode then
 				accessCode = message.AccessCode
@@ -1014,6 +1045,7 @@ MatchService.OnPlayerConnected = function(player: Player)
 	if not player.Parent then return end
 	fetchedPlayers[player] = true
 	arrivalTimes.Mark(`{player.Name} token`)
+	logArrival(player)
 	tryStart()
 end :: TPlayerEvents.OnPlayerConnected
 
@@ -1023,6 +1055,7 @@ end :: TPlayerEvents.OnPlayerConnected
 MatchService.OnDataLoaded = function(player: Player)
 	dataPlayers[player] = true
 	arrivalTimes.Mark(`{player.Name} profile`)
+	logArrival(player)
 	if MatchService.State == EMatchState.Running then
 		beginRun(player, RoundService.IsLateJoiner(player))
 		MutationService.Drink(player)
@@ -1087,12 +1120,15 @@ CharacterService.OnCharacterDied:Connect(function(_, player: Player?)
 	local score = if player then scores[player] else nil
 	if player and score and MatchService.State == EMatchState.Running then
 		score.Deaths += 1
-		DatabaseService.Update(player, function(profile)
-			local stats = profile.Stats or { Deaths = 0, Trophies = 0 }
-			stats.Deaths += 1
-			profile.Stats = stats
-			return true
-		end)
+		-- The tutorial keeps nothing, a fall out of its map either (a save with one would be no new player's).
+		if not unsavedRun.IsOn then
+			DatabaseService.Update(player, function(profile)
+				local stats = profile.Stats or { Deaths = 0, Trophies = 0 }
+				stats.Deaths += 1
+				profile.Stats = stats
+				return true
+			end)
+		end
 	end
 	-- After every other listener: a boss may claim the body to finish it (BossService), and a claimed body is not
 	-- down for good yet.
@@ -1135,7 +1171,7 @@ EnemiesService.OnEnemyRemoving:Connect(function(enemyEntity: any)
 end)
 
 -- The pods lift off with `players` after the rest: the run pays each of them its extraction bonus now, on top of
--- the Gems their play earned, and the prize of the mission they did, so the scene's EXTRACTED card shows it. A squad that
+-- the Gems their play earned, and the prize of the mission they did (its roll for a piece of armor too), so the scene's EXTRACTED card shows it. A squad that
 -- falls never gets here: both are lost with it.
 RestService.OnExtract:Connect(function(players: { Player }, bossesBeaten: number)
 	if MatchService.State ~= EMatchState.Running then return end
@@ -1158,7 +1194,9 @@ RestService.OnExtract:Connect(function(players: { Player }, bossesBeaten: number
 			end
 		end
 		local prize = 0
+		local pieceId = 0
 		if missionGems > 0 or missionXp > 0 then
+			pieceId = EquipmentDropsService.RollMission(player)
 			local isPaid = DatabaseService.Update(player, function(profile)
 				profile.Gems += missionGems
 				prizes.AddXp(profile, missionXp)
@@ -1174,7 +1212,7 @@ RestService.OnExtract:Connect(function(players: { Player }, bossesBeaten: number
 				end
 			end
 		end
-		ServerNetworkCutscenes.Extracted.Fire(player, runGems, paid, share, prize)
+		ServerNetworkCutscenes.Extracted.Fire(player, runGems, paid, share, prize, pieceId)
 	end
 end)
 
@@ -1198,6 +1236,7 @@ PodService.OnExtractionDone:Connect(function(players: { Player })
 	for _, player in players do
 		saveRun(player, wave, seconds)
 		RunAnalyticsService.End(player, "Extracted", wave, seconds)
+		AnalyticsEventsService.LogOnboarding(player, "FirstRunOver")
 	end
 
 	local isEveryone = true
@@ -1420,6 +1459,7 @@ end)
 ClientNetworkGame.GameLoaded.On(function(player: Player)
 	loadedPlayers[player] = true
 	arrivalTimes.Mark(`{player.Name} loaded`)
+	logArrival(player)
 	resendScores()
 	CharacterService.SendAll(player)
 	tryStart()
@@ -1429,6 +1469,7 @@ end)
 ClientNetworkGame.ScreenLifted.On(function(player: Player)
 	liftedPlayers[player] = true
 	arrivalTimes.Mark(`{player.Name} lifted`)
+	logArrival(player)
 	tryArrive()
 end)
 
@@ -1482,7 +1523,15 @@ end)
 ClientNetworkGame.LeaveToLobby.On(function(player: Player)
 	if MatchService.State == EMatchState.Returning then return end
 	if RunService:IsStudio() or EPlaceIds.Lobby == 0 then return end
-	if not isRunOver() then leaving[player] = true end
+	if not isRunOver() then
+		leaving[player] = true
+		-- Out of the tutorial by choice: never sent back into it.
+		if TutorialService.IsOn then
+			TutorialService.Decline(player)
+		else
+			AnalyticsEventsService.LogOnboarding(player, "FirstRunOver")
+		end
+	end
 	leaveHomeward(player)
 	task.spawn(teleportToLobby, player)
 end)

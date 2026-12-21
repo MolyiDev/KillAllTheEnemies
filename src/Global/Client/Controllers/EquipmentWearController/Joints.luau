@@ -12,6 +12,7 @@ local Brood = require(script.Parent.Brood)
 local BullTail = require(script.Parent.BullTail)
 local Crown = require(script.Parent.Crown)
 local GargoyleTail = require(script.Parent.GargoyleTail)
+local MiniGoober = require(script.Parent.MiniGoober)
 local Phylactery = require(script.Parent.Phylactery)
 local Spitters = require(script.Parent.Spitters)
 local Trophies = require(script.Parent.Trophies)
@@ -113,6 +114,8 @@ export type TRig = {
 	-- The Phylactery's float, lid, skull, fire and chain, and the Trophy Belt's skulls and ring; nil for none.
 	Phylactery: Phylactery.TRig?,
 	Trophies: Trophies.TRig?,
+	-- The Mini GOOBER (MiniGoober), nil for none.
+	Goober: MiniGoober.TRig?,
 	-- The Minotaur's tail (BullTail), nil for none.
 	Bull: BullTail.TRig?,
 	-- The Gargoyle's tail (GargoyleTail), nil for none.
@@ -191,6 +194,7 @@ function Joints.Rig(parts: { equipmentPieces.TPiece }): TRig?
 	local brood = Brood.Rig(parts)
 	local phylactery = Phylactery.Rig(parts)
 	local trophies = Trophies.Rig(parts)
+	local goober = MiniGoober.Rig(parts)
 	local crown = Crown.Rig(parts)
 	local wings = Wings.Rig(parts)
 	local spitters = Spitters.Rig(parts)
@@ -200,6 +204,7 @@ function Joints.Rig(parts: { equipmentPieces.TPiece }): TRig?
 		and not brood
 		and not phylactery
 		and not trophies
+		and not goober
 		and not bull
 		and not gargoyle
 		and not crown
@@ -227,6 +232,7 @@ function Joints.Rig(parts: { equipmentPieces.TPiece }): TRig?
 		Brood = brood,
 		Phylactery = phylactery,
 		Trophies = trophies,
+		Goober = goober,
 		Bull = bull,
 		Gargoyle = gargoyle,
 		Crown = crown,
@@ -448,6 +454,8 @@ function Joints.Step(rig: TRig, dt: number, now: number, root: BasePart, beat: W
 	if phylactery then Phylactery.Step(phylactery, dt, now) end
 	local trophies = rig.Trophies
 	if trophies then Trophies.Step(trophies, dt, now, root) end
+	local goober = rig.Goober
+	if goober then MiniGoober.Step(goober, dt, now) end
 	local bull = rig.Bull
 	if bull then BullTail.Step(bull, dt, now, root) end
 	local gargoyle = rig.Gargoyle

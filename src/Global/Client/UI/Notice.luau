@@ -1,6 +1,6 @@
 --!nonstrict
 -- The chip on a button that says something waits behind it (UI.md "Notices"): an up arrow while something there can
--- be bought or raised with what the player holds, "!" (or how many) while something there is new or ready to claim.
+-- be bought or raised with what the player holds, "!" while something there is new or ready to claim, never how many.
 -- One look for every button in both places (GAME_LOOK), so a player learns it once; the others stay drawable for the
 -- bench (Stories/Notice) until one is picked.
 --
@@ -30,10 +30,8 @@ export type TSpec = {
 	Kind: TKind,
 	-- Its side in px.
 	Size: number,
-	-- Whether it is up; nil to follow Count. Read as a vide source.
-	IsShown: (() -> boolean)?,
-	-- How many wait (New only): worn instead of "!", and up while above 0. Read as a vide source.
-	Count: (() -> number)?,
+	-- Whether it is up. Read as a vide source.
+	IsShown: () -> boolean,
 	-- The caller's clock and its call stamp (UiClock time): each stamp, `CallDelay` later, the chip calls. The
 	-- caller keeps Now ticking for Notice.CALL_SECONDS past the stamp and the delay. Read as vide sources.
 	Now: (() -> number)?,
@@ -75,7 +73,6 @@ local Look = table.freeze({
 	LIP_TRANSPARENCY = 0.7,
 	MARK = 0.66,
 	ARROW = 0.6,
-	COUNT_TEXT = 0.64,
 	-- The Framed look's bracket legs, and how faint they and its edge are at rest.
 	BRACKET_LEG = 0.3,
 	BRACKET_TRANSPARENCY = 0.35,
@@ -97,8 +94,6 @@ local MOTIONS = table.freeze({
 		POP_DAMPING = 0.32,
 		ARRIVE_POP = 0.5,
 		LEAVE_SWELL = 0.24,
-		COUNT_POP = 0.3,
-		COUNT_DOWN_POP = -0.12,
 		ARRIVE_TURN = -22,
 		HAS_SPARKS = true,
 		HAS_BELL = true,
@@ -112,8 +107,6 @@ local MOTIONS = table.freeze({
 		POP_DAMPING = 0.7,
 		ARRIVE_POP = 0.12,
 		LEAVE_SWELL = 0.08,
-		COUNT_POP = 0.14,
-		COUNT_DOWN_POP = -0.06,
 		ARRIVE_TURN = 0,
 		HAS_SPARKS = false,
 		HAS_BELL = false,
@@ -356,11 +349,7 @@ function Notice.Build(spec: TSpec, props: { [any]: any }): Frame
 	local moves = LOOKS[look]
 	local kind = spec.Kind
 	local isUpgrade = kind == "Upgrade"
-	local count = spec.Count
-	local isShown = derive(function(): boolean
-		if spec.IsShown then return spec.IsShown() end
-		return count ~= nil and count() > 0
-	end)
+	local isShown = derive(spec.IsShown)
 
 	local function target(): number
 		return if isShown() then 1 else 0
@@ -404,19 +393,15 @@ function Notice.Build(spec: TSpec, props: { [any]: any }): Frame
 		return math.min(travel() / Tune.RING_LIFE, 1)
 	end)
 
-	local function burst(popBy: number)
-		strikePop(popBy)
-		strikeFlash(1)
-		throwBurst({ position = 0, velocity = Tune.BURST_SPEED })
-	end
-
 	-- Up: it comes in with a flash and one ring. Down: it swells, then shrinks away.
 	local wasShown = isShown()
 	vide.effect(function()
 		local up = isShown()
 		vide.untrack(function()
 			if up and not wasShown then
-				burst(moves.ARRIVE_POP)
+				strikePop(moves.ARRIVE_POP)
+				strikeFlash(1)
+				throwBurst({ position = 0, velocity = Tune.BURST_SPEED })
 				if strikeTurn then strikeTurn(moves.ARRIVE_TURN) end
 			elseif wasShown and not up then
 				strikePop(moves.LEAVE_SWELL)
@@ -424,26 +409,6 @@ function Notice.Build(spec: TSpec, props: { [any]: any }): Frame
 			wasShown = up
 		end)
 	end)
-
-	-- The count it wears: the last one above 0, so it shrinks away still wearing it. Going up while up bursts again;
-	-- going down gives a little.
-	local worn
-	if count then
-		worn = vide.source(math.max(count(), 1))
-		local last = count()
-		vide.effect(function()
-			local current = count()
-			vide.untrack(function()
-				if current > 0 then worn(current) end
-				if current > last and last > 0 then
-					burst(moves.COUNT_POP)
-				elseif current < last and current > 0 then
-					strikePop(moves.COUNT_DOWN_POP)
-				end
-				last = current
-			end)
-		end)
-	end
 
 	-- The call, 0 to 1 from the stamp (1 at rest), and only while it is up.
 	local called = derive(function(): number
@@ -476,51 +441,26 @@ function Notice.Build(spec: TSpec, props: { [any]: any }): Frame
 	end)
 
 	local ink = markColor(look, kind)
-	local mark
-	if count then
-		local textSize = math.round(size * Look.COUNT_TEXT)
-		mark = create("TextLabel")({
-			Name = "Count",
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.fromScale(0.5, 0.5),
-			Size = UDim2.fromScale(1, 1),
-			BackgroundTransparency = 1,
-			FontFace = Theme.Font.Display,
-			TextSize = textSize,
-			TextColor3 = ink,
-			AutoLocalize = false,
-			TextTransparency = function()
-				return faded(0)
-			end,
-			Text = function()
-				local current = worn()
-				return if current > 9 then "9+" else tostring(current)
-			end,
-			ZIndex = 4,
-			if look == "Sticker" then Components.Ink(textSize, 1) else nil,
-		})
-	else
-		local picture = if look == "Sticker"
-			then (if isUpgrade then EIcons.UpArrow else EIcons.Exclamation)
-			else (if isUpgrade then EIcons.ArrowUp else EIcons.Exclamation)
-		mark = Components.Picture(picture, {
-			Name = "Mark",
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = if arrowY
-				then function()
-					return UDim2.new(0.5, 0, 0.5, arrowY())
-				end
-				else UDim2.fromScale(0.5, 0.5),
-			Size = Components.PictureBox(
-				math.round(size * (if isUpgrade and look ~= "Sticker" then Look.ARROW else Look.MARK))
-			),
-			ImageColor3 = ink,
-			ImageTransparency = function()
-				return faded(0)
-			end,
-			ZIndex = 4,
-		})
-	end
+	local picture = if look == "Sticker"
+		then (if isUpgrade then EIcons.UpArrow else EIcons.Exclamation)
+		else (if isUpgrade then EIcons.ArrowUp else EIcons.Exclamation)
+	local mark = Components.Picture(picture, {
+		Name = "Mark",
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = if arrowY
+			then function()
+				return UDim2.new(0.5, 0, 0.5, arrowY())
+			end
+			else UDim2.fromScale(0.5, 0.5),
+		Size = Components.PictureBox(
+			math.round(size * (if isUpgrade and look ~= "Sticker" then Look.ARROW else Look.MARK))
+		),
+		ImageColor3 = ink,
+		ImageTransparency = function()
+			return faded(0)
+		end,
+		ZIndex = 4,
+	})
 
 	local inner = {
 		-- The arrow leaves through the top and comes back from under it.

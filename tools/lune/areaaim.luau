@@ -51,6 +51,14 @@ local function lobCast(from, offset)
 	return nil, nil, 0
 end
 
+-- The flat floor alone (AreaAimCore's CastArena).
+local function castArena(from, offset)
+	local length = offset.Magnitude
+	local floorAt = if offset.Y < 0 then -from.Y / (offset.Y / length) else math.huge
+	if floorAt > length then return nil, length end
+	return { Normal = Vector3.yAxis, Position = from + offset / length * floorAt } :: any, floorAt
+end
+
 local function gunNamed(name)
 	for _, candidate in DataCore.Weapons.Every do
 		if candidate.Name == name then return candidate end
@@ -68,7 +76,7 @@ local function try(label: string, aim: Vector3, aimed: number, radius: number, i
 		Radius = radius,
 		IsStraight = isStraight,
 		Lob = lob,
-		CastLob = if lob then lobCast else nil,
+		CastArena = castArena,
 		CastWall = function(_, vector)
 			return vector.Magnitude
 		end,
@@ -143,7 +151,7 @@ for _, gunName in { "Grenade Launcher", "Potion Flask" } do
 				Radius = radius,
 				IsStraight = false,
 				Lob = if isTraced then gun else nil,
-				CastLob = if isTraced then lobCast else nil,
+				CastArena = castArena,
 				CastWall = function(_, vector)
 					return vector.Magnitude
 				end,

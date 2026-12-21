@@ -274,8 +274,9 @@ function Screen.Build(state: Types.TLabState, actions: Types.TLabActions): { any
 		end,
 		HasRule = true,
 		Shift = shift,
-		Badge = function(index: number): number
-			return if index == 2 then state.Unseen() else 0
+		-- A brew that could go, which the LAB card calls for; potions brewed and not looked at.
+		IsWaiting = function(index: number): boolean
+			return if index == 1 then Parts.CanBrew(state) else state.Unseen() > 0
 		end,
 		IsLive = Parts.Uncovered(state),
 		LandedAt = function(index: number): number

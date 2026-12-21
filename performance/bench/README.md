@@ -104,3 +104,60 @@ hand by the gun cases). Standing idle with nothing on: WeaponPad 0.56, Missions 
 
 The first full run (`2026-12-20_0228-phone-game-full1.json`) is spoiled: the pool case crashed (no Highlight room)
 and everything after it was measured with its dead crowd still drawn; the phone froze at case 153.
+
+## Editable images: the memory limit and what painting costs (2026-12-21)
+
+The lobby's `paint/` cases (`Common.Paint`): `paint/budget` fills editable images until the client refuses one,
+`paint/look` times `lookPaint.Paint` on the Spider Legs' texture (256 x 80, glowing; a gun's is about 128 x 128).
+
+| | PC (Studio) | Galaxy A13 (level 1, 38.9 C skin, throttled) |
+| --- | --- | --- |
+| Limit | 80 MiB, then nil with no error | the same 80 MiB, the game stayed open |
+| Paint at 4x, first time / again | 4.7 / 3.2 ms | 58 / 27 ms (the first's longest frame 218 ms: paint map and glow mask too) |
+| Paint at 2x | 1.6-1.7 ms | 17-19 ms |
+
+**Since then (same day)** a painting for a body in the world is built by six Actors (`paintWorker`), 2 ms of each frame at
+most on every thread, one finished a frame (`lookPaint`'s `SLICE`, `build`), its pixel loops native (`paintPixels`; Roblox
+compiles native code on Android clients); a picture's is still built at once. `paint/look` notes how long a painting was
+in the building (`lookPaint.LastBuildMs`), `paint/crowd` how long twelve looks asked for at once took to be on.
+
+**Twelve paintings at 4x asked for at once, PC playtest** (a frame with nothing going on is ~4 ms):
+
+| | Longest frame | All on after |
+| --- | --- | --- |
+| As it was: at once | 27-29 ms | the same frame |
+| A slice a painting (a bug: each new one had 2 ms more) | 11-13 ms | 28-38 ms |
+| A slice a frame, on the main thread | 5.5-6 ms | 61-64 ms |
+| A slice a frame, six Actors, pixels sent back to the main thread | 11-13 ms | 75 ms |
+| **A slice a frame, six Actors, each writing its own band into the image (what ships)** | 6-7 ms (8 before a band's pixels were reserved in its slice) | 63-68 ms |
+
+**What an Actor hands back is copied**, and a painting is 1.25 MiB: the 12 ms frames were those the pixels of four arrived
+in. An Actor can be sent the EditableImage itself and write into it once serial, so only "done" comes back
+(`paintWorker`). A PC gains nothing by them (its pixels are 1.1 ms a painting).
+
+**The phone decides it** (Galaxy A13, level 1, 39.2 C skin, ~42 ms a frame with nothing going on;
+`runs/2026-12-21_1216-phone-paint-actors.json`), the same twelve, two runs each:
+
+| | All on after | Longest frame |
+| --- | --- | --- |
+| A slice a frame, on the main thread | 4.41, 4.32 s | 82, 84 ms |
+| A slice a frame, six Actors writing the image | **1.70, 0.98 s** | 112, 171 ms |
+
+So the Actors ship. A painting's pixels are 21-24 ms there, its image 1 to 2, its colours 1 to 2. The longest frames are
+of the whole 8 s phase, not of the painting: a trace on the PC (five rounds) held no frame past 7.6 ms while twelve were
+painted, and its one long cluster (17-22 ms) came 2.6 s after they were on. `paint/crowd` now notes both apart
+(`Painting`, `After`).
+
+**As it shipped, on the phone** (39.4 C skin, ~47 ms a frame at rest, its longest at rest 59-68;
+`runs/2026-12-21_1240-phone-paint-shipped.json`), three rounds of the twelve: all on after 1.19, 1.15 and 1.04 s, the
+longest frame while painting 110, 79 and 60 ms. By the third round painting shows in no frame, and in the second by
+little. The first's long one is likely the first time three of the models are painted (their paint maps read in one go and
+their glow masks made): both are spread over frames since, not measured there yet.
+
+**The frame waits for parallel work** (create.roblox.com/docs/scripting/multithreading, Best practices). A 60 ms job that
+hands nothing back: the longest frame 62.7 ms on the main thread, 61.8 in one Actor, 12.8 split over six; cut into 2 ms a
+frame it held none past 6.3 ms anywhere, and was done after 125 ms on the main thread, 126 in one Actor, 23 over six. So
+cutting a job keeps the frame short, and Actors make a cut job finish sooner.
+
+The filling images were on nothing: what 80 MiB of paintings drawn in a match does to the phone's memory is not measured.
+Runs: `runs/2026-12-21_1106-lobby-paint-budget.json`, `runs/2026-12-21_1119-phone-paint-budget.json`.

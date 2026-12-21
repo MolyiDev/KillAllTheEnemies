@@ -19,6 +19,7 @@ local Icons = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Icons)
 local MapsCore = require(ReplicatedStorage.GlobalShared.Core.MapsCore)
 local MissionsCore = require(ReplicatedStorage.GlobalShared.Core.MissionsCore)
 local PadsCore = require(ReplicatedStorage.Shared.Core.PadsCore)
+local EEquipmentIds = require(ReplicatedStorage.Types.Enums.Data.EEquipmentIds)
 local Party = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.LobbyController.Party)
 local PadExit = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.LobbyController.Party.Exit)
 local Turn = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.MissionMapController.Turn)
@@ -55,6 +56,10 @@ local SWAPS = {
 }
 for _, mission in MissionsCore.LIST do
 	SWAPS[mission.Picture] = `{ROOT}missionmap/game/Mission_{mission.Name}.png`
+end
+-- Every other rendered picture page by its number.
+for page, image in Icons.PICTURE_PAGES do
+	SWAPS[image] = `{ROOT}rendered/Pictures{page}.png`
 end
 for page, image in BakedLooks.Pages do
 	SWAPS[image] = `{ROOT}baked/BakedPage{page}.png`
@@ -160,6 +165,10 @@ return {
 			CreatedAt = source(-math.huge),
 			PartyRefusedAt = source(-math.huge),
 			PartyCallAt = source(-math.huge),
+			-- The Bravo Vest won already.
+			OwnsPiece = function(pieceId: number): boolean
+				return pieceId == EEquipmentIds.BravoVest
+			end,
 			Now = source(start),
 		}
 

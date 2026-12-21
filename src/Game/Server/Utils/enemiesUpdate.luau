@@ -2,9 +2,10 @@
 --!optimize 2
 -- One fixed step of every enemy, on the main thread. Called by EnemyMovementService at TimeCore.FIXED_DT.
 --
--- SERIAL ON PURPOSE: at 255 enemies a parallel pipeline (Actors, snapshots, a decoder per worker) costs more in
--- serialisation than the math it carries (performance/audit-2026-10-21/REPORT.md), so this reads the live spatial
--- hash, ECS and flowfields directly and writes straight back.
+-- SERIAL ON PURPOSE: each body reads what the ones before it wrote in the same step (the hash, who aims at whom, the
+-- crowd's heat), and at this cap a parallel pipeline (Actors, snapshots, a decoder per worker) costs more in
+-- serialisation than the math it carries (performance/19-actors.md, performance/audit-2026-10-21/REPORT.md). So this
+-- reads the live spatial hash, ECS and flowfields directly and writes straight back.
 --
 -- Everything that reaches outside EnemyWorld's columns is deferred to after the loop. Writes inside the loop are
 -- column stores on components the entity already has, which jecs allows mid-query.

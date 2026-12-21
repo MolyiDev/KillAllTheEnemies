@@ -8,8 +8,11 @@
 -- In: the tabs drop onto the top edge and grow, one after another; the words are the header's title (ScreenMotion.Title)
 -- and the rule draws out behind them. A pick: the slab glides to the tab, the tab's glyph hops or turns, the light
 -- crosses the slab, the words change places (the going ones on out to the right, the coming ones in from the left),
--- and a light runs down the rule. Placed in a parent laid out on his 1920 x 1080, from `Origin`, the header's top left
--- (a panel's top left), over `Width`.
+-- and a light runs down the rule. A tab off show whose page has something waiting calls as the button that opened the
+-- screen does (Notice): the "!" on its corner, its glow lit, the light crossing it.
+--
+-- Placed in a parent laid out on his 1920 x 1080, from `Origin`, the header's top left (a panel's top left), over
+-- `Width`.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TextService = game:GetService("TextService")
 local StarterPlayer = game:GetService("StarterPlayer")
@@ -24,11 +27,12 @@ local ScreenMotion = require(script.Parent.ScreenMotion)
 local Theme = require(script.Parent.Theme)
 local TextSizeBoost = require(script.Parent.TextSizeBoost)
 local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
+local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 
 local create = vide.create
 local derive = vide.derive
+local source = vide.source
 local Palette = Theme.Palette
-local Font = Theme.Font
 local Progress = Motion.Progress
 local Shared = ScreenMotion.Timing
 
@@ -48,7 +52,11 @@ local Layout = table.freeze({
 	TAB_TEXT = 22,
 	TAB_GLYPH = 26,
 	TAB_GAP = 12,
-	BADGE = 30,
+	-- The Notice's side (a card's, ItemCard.BADGE) and its middle off the tab's top right corner: under it, as a panel's
+	-- inner line runs 10 px in from its edge and a chip on the corner itself stood across it (6 px clear at rest, 3
+	-- under the hand), and a little out, clear of the longest word.
+	NOTICE = 30,
+	NOTICE_AT = Vector2.new(2, 5),
 	-- The page's words end where the rule does.
 	INFO_INSET = 31,
 	INFO_Y = 38,
@@ -76,17 +84,19 @@ local Timing = table.freeze({
 	HOP_DAMPING = 0.45,
 	TURN_PERIOD = 0.9,
 	TURN_DAMPING = 0.85,
-	-- A tab whose page has something waiting, off show: its glow lit this much, the light crossing it CALL long each
-	-- time the owner calls.
+	-- A tab whose page has something waiting, off show: its glow lit this much, and every CALL_EVERY (the first
+	-- CALL_FIRST after it comes to wait) the light crosses it over CALL, each tab CALL_STAGGER after the one before.
 	CALL = 0.7,
 	CALL_GLOW = 0.3,
+	CALL_EVERY = 2.6,
+	CALL_FIRST = 1.2,
+	CALL_STAGGER = 0.12,
 	REFUSE = 0.42,
 	REFUSE_SHAKE = 8,
 	-- Something landing in a tab punches its glyph this much, easing back over LANDED.
 	LANDED = 0.35,
 	LANDED_PUNCH = 0.45,
 })
-TabBar.CALL_SECONDS = Timing.CALL
 -- A pick's gesture, for a row of picks that is not a tab bar but must answer a pick alike (the weapons screen's tiers):
 -- the light crossing the picked one over GLINT, its picture hopping HOP px.
 TabBar.Gesture = table.freeze({
@@ -132,12 +142,15 @@ export type TSpec = {
 	-- Seconds after the screen opens that the bar starts coming in (its panel's delay).
 	Delay: number?,
 	Shift: (() -> number)?,
-	-- Optional: a tab refusing a press (shaken), a tab calling for the hand, a tab's count of new things.
+	-- Optional: a tab refusing a press (shaken).
 	Refused: (() -> number?)?,
 	RefusedAt: (() -> number)?,
-	IsCalling: ((index: number) -> boolean)?,
-	CallAt: (() -> number)?,
-	Badge: ((index: number) -> number)?,
+	-- Optional: whether something waits on tab `index`'s page (to claim, to use, or not seen yet). It calls while it is
+	-- not the one on show; whatever lights the button that opens the screen must light a tab here too.
+	IsWaiting: ((index: number) -> boolean)?,
+	-- What a calling tab wears, as its screen's button does: "New" (the default) the "!", "Upgrade" the up arrow, its
+	-- glow in the arrow's gold.
+	WaitingKind: Notice.TKind?,
 	IsLive: (() -> boolean)?,
 	-- Optional: the UI clock stamp something last flew into tab `index` (the lab's potions and souls): its glyph punches.
 	LandedAt: ((index: number) -> number)?,
@@ -213,7 +226,75 @@ local function away(spec: TSpec, delay: number): () -> number
 	end)
 end
 
-local function tab(spec: TSpec, metrics: TMetrics, index: number, shift: () -> number): ({ Instance }, () -> number)
+type TCall = {
+	-- By tab: whether something waits on its page while another's is on show.
+	IsCalling: { () -> boolean },
+	Now: () -> number,
+	At: () -> number,
+}
+
+-- The bar's call: which tabs do, a clock of its own, written only while a light crosses, and the stamp of the last one.
+-- It runs only while the screen is up and a tab calls.
+local function caller(spec: TSpec): TCall
+	local now, at = source(UiClock.Now()), source(-math.huge)
+	local isWaiting = spec.IsWaiting
+	local calling = table.create(#spec.Tabs)
+	for index in spec.Tabs do
+		calling[index] = derive(function(): boolean
+			return isWaiting ~= nil and spec.Picked() ~= index and isWaiting(index)
+		end)
+	end
+	local call = { IsCalling = calling, Now = now, At = at }
+	if not isWaiting then return call end
+
+	local isAnyCalling = derive(function(): boolean
+		if not spec.IsOpen() then return false end
+		for _, isCalling in calling do
+			if isCalling() then return true end
+		end
+		return false
+	end)
+	local crossing = math.max(Timing.CALL, Notice.CALL_SECONDS) + Timing.CALL_STAGGER * (#spec.Tabs - 1)
+	local nextAt, endsAt = math.huge, -math.huge
+	local isCrossing = false
+	local isGone = false
+
+	local function step(clock: number): boolean
+		if isGone then return false end
+		local isOn = isAnyCalling()
+		if isOn and clock >= nextAt then
+			nextAt = clock + Timing.CALL_EVERY
+			endsAt = clock + crossing
+			isCrossing = true
+			at(clock)
+		end
+		-- Written once past its end too, so no light is left part way across.
+		if isCrossing then
+			now(clock)
+			isCrossing = clock < endsAt
+		end
+
+		return isOn or isCrossing
+	end
+	vide.effect(function()
+		if not isAnyCalling() then return end
+		nextAt = UiClock.Now() + Timing.CALL_FIRST
+		UiClock.Wake(step)
+	end)
+	vide.cleanup(function()
+		isGone = true
+	end)
+
+	return call
+end
+
+local function tab(
+	spec: TSpec,
+	metrics: TMetrics,
+	index: number,
+	shift: () -> number,
+	call: TCall
+): ({ Instance }, () -> number)
 	local info = spec.Tabs[index]
 	local drop = away(spec, (spec.Delay or 0) + Shared.TABS_DELAY + Shared.TABS_STAGGER * (index - 1))
 	local isPicked = derive(function(): boolean
@@ -242,12 +323,14 @@ local function tab(spec: TSpec, metrics: TMetrics, index: number, shift: () -> n
 			end
 		end)
 	end)
-	local isCalling = derive(function(): boolean
-		return spec.IsCalling ~= nil and spec.Picked() ~= index and spec.IsCalling(index)
-	end)
+	local isCalling = call.IsCalling[index]
+	local callDelay = Timing.CALL_STAGGER * (index - 1)
 	local called = derive(function(): number
-		if not isCalling() or not spec.CallAt then return 1 end
-		return Progress(spec.Now(), spec.CallAt(), Timing.CALL)
+		if not isCalling() then return 1 end
+		return Progress(call.Now(), call.At(), Timing.CALL, callDelay)
+	end)
+	local hasLanded = derive(function(): boolean
+		return drop() <= 0
 	end)
 	local left = tabLeft(spec, metrics, index)
 	local size = metrics.Size
@@ -270,6 +353,7 @@ local function tab(spec: TSpec, metrics: TMetrics, index: number, shift: () -> n
 	local color = function(): Color3
 		return Palette.Lavender:Lerp(Palette.Pink, math.clamp(picked(), 0, 1))
 	end
+	local callColor = if spec.WaitingKind == "Upgrade" then Palette.Gold else Palette.Pink
 	local calling = Hand.Spring(function(): number
 		return if isCalling() then 1 else 0
 	end, Timing.PICK_PERIOD)
@@ -334,6 +418,21 @@ local function tab(spec: TSpec, metrics: TMetrics, index: number, shift: () -> n
 				ZIndex = 4,
 			}),
 		}),
+		-- Here rather than on the button: it rides the hand's scale over the glider too.
+		if spec.IsWaiting
+			then Notice.Build({
+				Kind = spec.WaitingKind or "New",
+				Size = Layout.NOTICE,
+				IsShown = function(): boolean
+					return spec.IsOpen() and hasLanded() and isCalling()
+				end,
+				Now = call.Now,
+				CallAt = call.At,
+				CallDelay = callDelay,
+			}, {
+				Position = UDim2.new(1, Layout.NOTICE_AT.X, 0, Layout.NOTICE_AT.Y),
+			})
+			else nil,
 	})
 
 	local button = Components.Button({
@@ -356,7 +455,7 @@ local function tab(spec: TSpec, metrics: TMetrics, index: number, shift: () -> n
 		-- His dark shade at rest, warming to a pink glow under the hand or while it calls.
 		Components.DarkPlate({
 			Glow = function()
-				return Color3.new():Lerp(Palette.Pink, lit())
+				return Color3.new():Lerp(callColor:Lerp(Palette.Pink, math.clamp(hand.Light(), 0, 1)), lit())
 			end,
 			GlowTransparency = function()
 				return 0.6 - Timing.CALL_GLOW * lit()
@@ -377,31 +476,7 @@ local function tab(spec: TSpec, metrics: TMetrics, index: number, shift: () -> n
 		}),
 	}) :: TextButton
 
-	local pieces = { button, word }
-	if spec.Badge then
-		table.insert(
-			pieces,
-			Notice.Build({
-				Kind = "New",
-				Size = Layout.BADGE,
-				Count = function()
-					return if spec.IsOpen() then spec.Badge(index) else 0
-				end,
-			}, {
-				AnchorPoint = Vector2.new(0.5, 0.5),
-				Position = function()
-					local origin = spec.Origin()
-					return UDim2.fromOffset(
-						origin.X + left + size.X + math.round(shift()),
-						origin.Y + Layout.TAB_Y - math.round(Shared.TABS_DROP * drop())
-					)
-				end,
-				ZIndex = 9,
-			})
-		)
-	end
-
-	return pieces, hand.Scale
+	return { button, word }, hand.Scale
 end
 
 -- His pink slab under the tab on show, gliding from one to the other, the light crossing it as it is picked. It grows
@@ -507,8 +582,9 @@ function TabBar.Build(spec: TSpec): { Instance }
 	end
 	local pieces = {}
 	local scales = {}
+	local call = caller(spec)
 	for index in spec.Tabs do
-		local tabPieces, scale = tab(spec, metrics, index, shift)
+		local tabPieces, scale = tab(spec, metrics, index, shift, call)
 		for _, piece in tabPieces do
 			table.insert(pieces, piece)
 		end

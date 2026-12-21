@@ -1,13 +1,14 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local EEnemiesIds = require(ReplicatedStorage.Types.Enums.Data.EEnemiesIds)
 local EEquipmentIds = require(ReplicatedStorage.Types.Enums.Data.EEquipmentIds)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local TData = require(ReplicatedStorage.Types.TData)
 
+-- Replaced by the Bravo Pack (2026-12-21). A save's own became that piece
+-- (DatabaseService's migration 2 -> 3).
 local data: TData.TEquipment = {
 	Id = EEquipmentIds.HipPack,
 	Name = "Hip Pack",
-	Enabled = true,
+	Enabled = false,
 	Slot = "Accessory",
 	Rarity = "Epic",
 	Description = "A pouch on the belt with room for every coin a monster drops.",
@@ -16,7 +17,6 @@ local data: TData.TEquipment = {
 	Material = "Leather",
 	Icon = EIcons.LookHipPack,
 	Colors = { "Leather", "Metal", "Gold", "Pennant" },
-	Drop = { Enemy = EEnemiesIds.TRex, Chance = 0.05 },
 }
 
 return table.freeze(data)

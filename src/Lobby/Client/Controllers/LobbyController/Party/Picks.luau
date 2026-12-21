@@ -32,7 +32,7 @@ local Palette = Theme.Palette
 local Layout = table.freeze({
 	LEFT = 30,
 	WIDTH = 728,
-	CARD_Y = 344,
+	CARD_Y = 384,
 	CARD_HEIGHT = 144,
 	CARD_GAP = 22,
 	EMBLEM = 84,
@@ -51,20 +51,20 @@ local Layout = table.freeze({
 	-- A word keeps this far off its face's edge, shrinking to fit.
 	WORD_PAD = 8,
 	-- The second row: party size on the left, access on the right, ROW_GAP between them.
-	ROW_Y = 510,
-	ROW_HEIGHT = 108,
+	ROW_Y = 550,
+	ROW_HEIGHT = 100,
 	SIZE_WIDTH = 440,
 	SIZE_GAP = 18,
 	SIZE_TEXT = 52,
-	SIZE_TEXT_Y = 42,
-	SIZE_NAME_Y = 87,
+	SIZE_TEXT_Y = 38,
+	SIZE_NAME_Y = 81,
 	SIZE_NAME_TEXT = 20,
 	ROW_GAP = 28,
 	ACCESS_GAP = 18,
 	ACCESS_GLYPH = 54,
-	ACCESS_GLYPH_Y = 40,
+	ACCESS_GLYPH_Y = 36,
 	ACCESS_TEXT = 20,
-	ACCESS_TEXT_Y = 87,
+	ACCESS_TEXT_Y = 81,
 })
 
 local Gesture = table.freeze({

@@ -42,35 +42,35 @@
       "name": "Snack Time",
       "description": "Secret: Something big is hungry.",
       "icon": "Assets/ui/achievements/badges/SnackTime.png",
-      "badgeId": 0
+      "badgeId": 3819879412193646
     },
     {
       "name_in_code": "HotHands",
       "name": "Hot Hands",
       "description": "Secret: Somebody has to be holding it.",
       "icon": "Assets/ui/achievements/badges/HotHands.png",
-      "badgeId": 0
+      "badgeId": 2303792734239818
     },
     {
       "name_in_code": "SpidersGuest",
       "name": "Spider's Guest",
       "description": "Secret: There is a cave in the lobby. Walk in.",
       "icon": "Assets/ui/achievements/badges/SpidersGuest.png",
-      "badgeId": 0
+      "badgeId": 3235530127646495
     },
     {
       "name_in_code": "NewMe",
       "name": "New Me",
       "description": "Own a second class. Being Human was fine.",
       "icon": "Assets/ui/achievements/badges/NewMe.png",
-      "badgeId": 0
+      "badgeId": 3180609392310304
     },
     {
       "name_in_code": "Diehard",
       "name": "Diehard",
       "description": "Reach wave 25 on any map. Past the boss and still standing.",
       "icon": "Assets/ui/achievements/badges/Diehard.png",
-      "badgeId": 0
+      "badgeId": 2599700290553193
     },
     {
       "name_in_code": "GunShow",

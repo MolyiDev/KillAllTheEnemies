@@ -40,7 +40,8 @@ local Timing = table.freeze({
 })
 
 -- A choice: its look and words (the title as source words, the line in the player's language). `Line` gets the bosses
--- the run has beaten and the Gems of the run's mission while it is not done (0: none, or done).
+-- the run has beaten and the Gems of the run's mission this choice can cost (0: none): EXTRACT's while it is not done,
+-- KEEP GOING's once it is.
 type TOption = {
 	Choice: number,
 	Kind: string,
@@ -57,11 +58,16 @@ local OPTIONS: { TOption } = {
 		Choice = EChoices.Continue,
 		Kind = "Pink",
 		Title = Translate.Mark("KEEP GOING"),
-		Line = function(bosses: number): string
-			return Translate.F(
+		Line = function(bosses: number, missionGems: number): string
+			local stay = Translate.F(
 				"Leave your pod. Next boss: +{bonus} Gems",
 				{ bonus = percent(RestCore.ExtractBonus(bosses + 1)) }
 			)
+			if missionGems <= 0 then return stay end
+			local risk = Translate.F("Die and you lose the mission's {gems} Gems", {
+				gems = Components.Commas(missionGems),
+			})
+			return `{stay}. {risk}`
 		end,
 	},
 	{
@@ -217,8 +223,8 @@ function Panel.Build(state: TState, actions: TActions, scale: UIScale): Frame
 	})
 end
 
--- What choosing `choice` pays with `bosses` beaten and the run's mission's `missionGems` still to earn (0: none), for
--- the tip beside its prompt: its title, its look's accent and its line; nil for a choice with no words.
+-- What choosing `choice` pays with `bosses` beaten and the run's mission's `missionGems` it can cost (0: none), for the
+-- tip beside its prompt: its title, its look's accent and its line; nil for a choice with no words.
 function Panel.Option(choice: number, bosses: number, missionGems: number): (string?, Color3?, string?)
 	for _, option in OPTIONS do
 		if option.Choice ~= choice then continue end

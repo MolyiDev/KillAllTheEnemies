@@ -386,7 +386,7 @@ return {
 	switchKind = choice("switch_kind", wordsOf(SwitchesCore.KINDS :: any)),
 	switchName = register("switch_name", "name", tostring, switchNames),
 	crownBoard = choice("crown_board", wordsOf({ "kills", "wave", "both", "donations", "clear" })),
-	trickName = choice("trick_name", wordsOf({ "roar", "shield", "stomp", "impale", "jar", "trophy" })),
+	trickName = choice("trick_name", wordsOf({ "roar", "shield", "stomp", "impale", "jar", "trophy", "goober" })),
 	onOff = choice("on_off", wordsOf({ "on", "off" })),
 	-- What the `results` squad moves in: everybody one movement, a different one each (mix), or none.
 	stageMovement = choice(
@@ -395,7 +395,7 @@ return {
 	),
 	padAction = choice("pad_action", wordsOf({ "climb", "buy" })),
 	shopAction = choice("shop_action", wordsOf({ "chest", "charge" })),
-	missionWord = choice("mission_word", wordsOf({ "crystals", "drill", "next", "clear", "fuel", "down" })),
+	missionWord = choice("mission_word", wordsOf({ "crystals", "drill", "next", "clear", "fuel", "down", "armor" })),
 	eventKind = choice(
 		"event_kind",
 		wordsOf({

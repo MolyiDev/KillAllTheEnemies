@@ -6,14 +6,15 @@
 -- Moment: Story (the whole life: in at 0.2, held at 1.4 and let go half full, held again at 2.5 to full at 3.3, gone
 -- at 4.5), Rest, Enter (in at 0.2), Hold (held from 0.2), LetGo (held from 0.2, let go at 0.6), Done (full at 0.2),
 -- Leave (gone at 0.2), Alone (at rest with no words under its title: GET OUT, the title in the middle), Extract (at
--- rest, the drop pod's EXTRACT over what it pays). The plate is drawn at the 1080 design size; the Gem swaps to its
--- local PNG.
+-- rest, the drop pod's EXTRACT over what it pays). The plate is drawn at the 1080 design size; the pictures
+-- swap to their local PNGs. Touch: drawn as on a touch screen (Pad.IsTouch), the hand where the key stands.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local BakedLooks = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.BakedLooks)
 local Icons = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Icons)
+local Pad = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Pad)
 local WorldPrompt = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.WorldPrompt)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 
@@ -22,12 +23,11 @@ local source = vide.source
 
 local ROOT = "file:///home/molyi/Projects/KillAllTheMonsters/"
 local BACKDROP = ROOT .. "Assets/models/Lobby/AfkWorld/preview/current_plaza.png"
-local SWAPS = {
-	[Icons.Pictures.Gem.Image] = ROOT .. "Assets/ui/rendered/Pictures1.png",
-	[Icons.Pictures.ShoppingBagWhite.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures24.png",
-	[Icons.Pictures.GearWhite.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures25.png",
-}
--- The baked gloss faces are group-owned and 403 offline: each page from its file.
+local SWAPS = {}
+-- The icons and the baked gloss faces are group-owned and 403 offline: each page from its file.
+for page, image in Icons.PICTURE_PAGES do
+	SWAPS[image] = `{ROOT}Assets/ui/rendered/Pictures{page}.png`
+end
 for page, image in BakedLooks.Pages do
 	SWAPS[image] = `{ROOT}Assets/ui/baked/BakedPage{page}.png`
 end
@@ -63,9 +63,11 @@ return {
 	vide = vide,
 	controls = {
 		Moment = { "Story", "Rest", "Enter", "Hold", "LetGo", "Done", "Leave", "Alone", "Extract" },
+		Touch = false,
 	},
 	story = function(props)
 		local moment = props.controls.Moment()
+		Pad.IsTouch(props.controls.Touch())
 		local start = os.clock()
 		local now = source(start)
 		local tl = WorldPrompt.Timeline(now)

@@ -738,7 +738,7 @@ end
 function FreeRewardsUI.Build(
 	state: Types.TFreeRewardsState,
 	actions: Types.TFreeRewardsActions
-): ({ Instance }, { ImageLabel }, ImageLabel)
+): ({ Instance }, { ImageLabel }, ImageLabel, Frame)
 	local elapsed = derive(function(): number
 		return math.min(state.Now() - state.ToggledAt(), Timing.SETTLED)
 	end)
@@ -999,6 +999,9 @@ function FreeRewardsUI.Build(
 			)
 		end,
 		Size = UDim2.fromOffset(Layout.GUN_BOX.X, Layout.GUN_BOX.Y),
+		Visible = function()
+			return not state.IsGunOut()
+		end,
 		ZIndex = 4,
 		create("UIScale")({
 			Scale = function()
@@ -1154,7 +1157,8 @@ function FreeRewardsUI.Build(
 		}),
 	},
 		stepGlyphs,
-		grandGlyph
+		grandGlyph,
+		gunPicture
 end
 
 return FreeRewardsUI

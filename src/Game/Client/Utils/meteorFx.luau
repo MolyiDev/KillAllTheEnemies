@@ -971,6 +971,12 @@ function meteorFx.EndCrater(crater: TCrater, delay: number)
 	end
 end
 
+-- The slabs of a crater within `reach` of `at` (across the floor) sinking now: a way through it (a pod's ramp down on
+-- them, whoever walks up it knee deep in them otherwise).
+function meteorFx.ClearRocks(at: Vector3, reach: number)
+	brokenFloor.SinkNear(slabs, at, reach, 0)
+end
+
 -- ============================== Its crystal
 
 -- A crystal grown at `feet`: its sparkle and ring out of the crater.

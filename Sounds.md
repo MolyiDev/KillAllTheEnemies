@@ -957,6 +957,33 @@ place, and in a playtest every Sound added for a while (`game.DescendantAdded`, 
   covers only its own moments, never its presses.
 - Gems on offer sit under Gems paid (-11 under -8.5).
 
+### The Starter Pack's badge (`Review/StarterPack/`, 12 cues and the game's stamp shipped in two rounds)
+
+- **A pick can replace a shared sound**: its sticker is `UI/Shared/Stamp` now, everywhere (the user's words). It stands at the
+  old one's level, the badge playing it louder.
+- **A burst of many landings reads by its dips**: burst -10, each landing -14 to -15 with the level falling between them, and
+  the name -8 out of the deepest dip. What comes again and again (its call every 7 s) stays silent.
+- **What spins on a fixed curve is one baked file** (the prize wheel's 32 pegs), a turn cutting the last one's
+  (`PlayUICut`). Changing `Badge.luau`'s `spin`, `BURST_AT`, `ROLL` or its ending (`PULL_AT` to `SHUT`) asks for a new bake.
+- **"What sounds are you using here?"** is answered on the page: a button for each layer of the cue.
+
+### The bundles' badges (`Review/Bundles/`, round 1 out)
+
+What each bundle's things land with, what they do under the hand (one baked file on every thing's act, `Badge.luau`'s
+`acted`) and the price popping in. Changing `Looks.luau`'s `Leaves` or an `Act`, or `Tune.ACT`, asks for a new bake.
+
+### The Mini GOOBER (`Review/MiniGoober/`, round 1's suggestions shipped)
+
+`Sounds.Equipment.Goober` (`Voice.<face>`, `Pop`, `Throw.<good>`, `Bomb`, `Kit`, `Bag`) and the badge's
+`UI/StarterPack/Goober` and `Rifle` (the Revolver's landing is in `Revisions/StarterPackRevolver-v1`).
+
+- **A worn piece's act is voiced on the trick's own clock**, never the drawing's (`EquipmentTricksController/Tricks/Service`
+  reads `MiniGoober.Act`): his act still throws when nobody sees him make the thing, and is heard then.
+- **A take baked with a lead is shipped trimmed to its beat** where the lead is silent or 27 dB under (`ship_picks.py`'s
+  `TRIM`); a wind-up keeps its lead and is played at its own beat (the throw at `WIND`, 0.3 s before it leaves).
+- **GOOBER at his small size is his stall's cues 1.18x as fast** (the cap, the draw), offered beside new families.
+- **His face's sound plays on every throw and on a change to hurt**, never on the first word (a late joiner's).
+
 ### The match's potions banner and souls (`Review/MatchMutation/`, shipped)
 
 - **The souls' count is a bag, not a climb**: the picked takes play as authored. (A number on a screen climbs: "One thing
@@ -1771,7 +1798,7 @@ The tutorial's drop and the mission map's planet, one family for both (`Sounds.S
 - **A giant robot's servos are the Mecha pack's**, never a small robot's motor slowed (zapsplat's still centre at 1.4 to
   2.1 kHz at 0.55) nor a car window's motor (recorded foley, sent back with the rest of round 1).
 
-### Bravo's and GOOBER's voices (`Review/BravoVoices/`, 36 lines: 30 shipped in three rounds, the missions' six on 2026-12-20)
+### Bravo's and GOOBER's voices (`Review/BravoVoices/`: 30 shipped in three rounds, the missions' six on 2026-12-20, five said anew and four of the tutorial's added on 2026-12-21)
 
 - **The voices are made of sounds, flowing as the tutorial's first stand-ins did** (`Assets/cinematics/intro/voices.py`):
   syllables run into each other, 10 to 30 ms apart, each on its own pitch glide, pauses only at a phrase's end. Sent
@@ -1784,13 +1811,14 @@ The tutorial's drop and the mission map's planet, one family for both (`Sounds.S
   `EchoVoice/round7/robot.py`: three copies through a tiny reverb, two 10% down, one through a 45-band vocoder with 5%
   noise) with an octave double at -9 dB, then the Ultron stack (`round8/ultron.py`, overdrive 0.35). Unlike AE, all of
   the pitch swing is kept, so GOOBER's moods stay in it ("too boring" flattened).
-- **A line finds its voice by its words**: `DialogueController/Voices.luau` (written by `round3/ship.py luau`) maps each
+- **A line finds its voice by its words**: `UI/Radio/Voices.luau` (written by `round3/ship.py luau`) maps each
   line's text, rich-text tags taken out, to its name under `Sounds.Voices.Bravo` or `.Goober`;
-  `DialogueController.Goober` and `Bravo` start it, any new line (a faceless `Say` too) replaces it, a skip
+  `UI/Radio/speak` plays it for `DialogueController.Goober` and `Bravo` and for the lobby's line; any new line (a faceless `Say` too)
+  replaces it, a skip
   (`End(true)`) stops it, and a scene's `Cut` lets it play out (a cut line's file holds its own static burst). **A line whose words change goes silent** until it is rendered again
   (`ship.py`'s `NOW_SAYS`, then `copy`, upload, `lines`, `luau`); `ship.py check` lists lines the code no longer says.
-- Levels: one Volume a speaker (`TARGET_DB` -13 in game, on Focus, so the crowd ducks under it), the lines' balance as
-  reviewed. `late_swell.py` flags lines that start a sentence again after a pause: speech, not a fault.
+- Levels: one Volume a speaker (`TARGET_DB` -13 in game, on Focus, so the crowd ducks under it), kept in `ship.py`'s
+  `VOLUMES` (worked out again with each line added, it moved every older one), the lines' balance as reviewed. `late_swell.py` flags lines that start a sentence again after a pause: speech, not a fault.
 
 ### Sources
 

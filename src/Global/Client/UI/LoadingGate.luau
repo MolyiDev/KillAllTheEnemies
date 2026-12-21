@@ -13,6 +13,10 @@ local DEADLINE_SECONDS = 120
 LoadingGate.IsLoaded = false
 LoadingGate.IsReady = false
 LoadingGate.IsLifted = false
+-- The place wants the screen kept up over it, ready or not: the player is being sent on to another one.
+LoadingGate.IsHeld = false
+-- The join's own screen while it is up (LoadingScreen.client), for a teleport that leaves from under it.
+LoadingGate.Screen = nil :: any
 -- The words under the bar once the assets are in, while the place gets ready (source words: the bar translates them).
 LoadingGate.Waiting = Translate.Mark("GETTING READY")
 

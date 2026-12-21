@@ -1,0 +1,82 @@
+---
+paths:
+  - "src/**/Client/**"
+  - "Assets/effects/**"
+  - "VFX.md"
+  - "performance/**"
+---
+
+# What a client draws: graphics quality, effects, per-frame cost
+
+### What a client draws (graphics quality)
+
+There is no graphics setting of our own: `GraphicsQualityController` (global) turns the player's Roblox graphics level
+into a tier (levels 1-3 Low, 4-6 Medium, 7-10 High; Automatic is High on a PC, Medium on a phone, one tier down if the
+place cannot hold 45 fps over its first 20 s) and a `Scale` (0.4 at level 1 to 1.6 at 10, 1 on Automatic). The norm
+is the device's (PC / phone) and the slider moves it. New distances and counts a client spends on (bodies drawn or
+animated, numbers, effects) read `Scale()` and follow `OnChanged`; never a settings row for them. The tier also
+switches the place's Lighting (Medium: SunRays, DepthOfField off; Low: Bloom, shadows off).
+
+- **Every loose pixel is a studded voxel** (VFX.md 105): an emitter built in code with the `block` sprite calls
+  `voxels.Dress(emitter)` (`GlobalClient/Utils/voxels`) beside its Texture, and a kit's generator does it through
+  `pistol/voxel.py`, the same rule (change both). What lies on the floor, a streak and a flash's heart stay flat.
+- **Solid pieces an effect stands are thinned by hand**: `fxBudget.Share()` of them below High, and one distance check before
+  the floor is looked for under each (`minotaurFx.IsNear`, `SpikeShare`): `fxBudget.Emit` covers particles alone.
+- **An effect that follows a held tool rides its Handle** (`Client/Utils/heldRide`: a part on a Weld, attachments on a
+  welded carrier; in first person the host is `ViewmodelController.GetHandlePart()`), never placed in the world from a
+  Handle read at PreRender: the body's lean, the aim's turn and first person's copy move it later in the frame, and
+  RunService connections fire last-connected-first. Never on the tool itself (first person's copy is its clone). VFX.md
+  section 6.
+- **A glow that moves never lives inside a Humanoid's model or on a skinned mesh** (VFX.md 76, performance/17): each is
+  one FastCluster, and an `EmissiveStrength` / `EmissiveTint` write (or `Material`, `Size`, `Transparency` crossing 0)
+  rebuilds all of it (1.9 ms a dressed avatar, every frame it changes); `SurfaceAppearance.Color` and a Weld's `C1` are
+  free. Worn pieces, class marks and held Tools' models are drawn outside the character
+  (`GlobalClient/Utils/wornLooks`), so **anything that hides, fades or copies a body covers `wornLooks.Parts` too**, and
+  anything that looks into a held Tool asks `wornLooks.ModelOf` / `ToolDescendants` / `CloneTool`, never `tool.Model` or
+  `tool:Clone()` (Architecture.md, What a client draws). The glows are kept: never drop one to save the rebuild.
+- **A Sound under `ReplicatedStorage.Sounds` comes with no `SoundId`** (a Sound in the DataModel fetches its audio on
+  its own: every client downloaded all 2,397 at the join, performance/load-2026-12-13): `SoundsCore` fills it in from
+  `GlobalShared.Utils.soundIds` as it is warmed, looked up or played, so a cue is reached only through `SoundsCore`, and
+  `warmAssets` fetches only what comes next (the held and next ladder gun, the events in play, the next boss).
+- **Every client per-frame hook carries its own MicroProfiler label**: `RunService.X:Connect(frameLabel("Name", fn))`
+  (`GlobalClient/Utils/frameLabel`), or a phone's dump shows all our code as one `Script_Client`.
+- **UI gestures step at `UiClock`'s rate** (`SetRate`, set by tier: 24 a second below High, slower with a low frame
+  rate, never under 8; 60 on High): a new UI clock is a `UiClock.Motion`, never a PreRender of its own writing a
+  ScreenGui every frame; the HUD's whole update runs on its steps (`UiClock.HasStepped`). **`UiClock` is required by
+  `StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock` everywhere**: each require path is a copy of its own at
+  run time, and the rate `GraphicsQualityController` once set on its own copy stepped nothing else (performance/phone,
+  round 13).
+- **A stream of world cues plays on kept voices** (`SoundsCore`: a Crowd clip's one-shots, `crowdVoice`; pools for
+  what fires many times a frame), never a Sound cloned and played each time: on a phone each fresh clone loads its
+  audio again, and the engine's sound step went 5-6 ms -> 0.4 ms (performance/phone). Below High the Crowd bus is held
+  to a few voices at once (`SetCrowdVoices`).
+- **Every particle burst goes through `fxBudget.Emit(emitter, count, at?)`**, never `emitter:Emit`: scaled by tier,
+  thinned with distance from the camera's focus (none behind it), spent from one estimate of live burst particles.
+  Ground warnings (`telegraphFx`) stay out: a warning is the hitbox. VFX.md section 5.
+- **An emitter moved and fired twice in one frame draws only one of the bursts**, and ror and ree draw both: a boss kit
+  throws through `Client/Utils/kitLayers` (`Place`), anything else takes its copies in turn.
+- **A joint that moves every frame is moved by a Motor6D's `Transform`, never its `C0` or `C1`**: a `C0`/`C1` write
+  solves the whole assembly again (4.7 us on a dressed body of 51 parts, against 0.23 us; performance/18). Worn pieces'
+  joints are Motor6Ds (`equipmentPieces.Move`), their `C1` at rest; a body pose's `C0` is written only when it moved.
+- **A drawn thing is written only when it changes, and sized from a small set**: a row of Beams or Attachments that does
+  not move is laid once (each write is an engine call), and `kitLayers.PlaceSized` keeps a copy for every size asked,
+  so a size from a moving number makes copies without end: round it to a few steps. **"Has it changed" is asked of a
+  number you kept, never of the property**: it holds fewer digits, so `part.Transparency ~= 0.04` is true for ever.
+- **A thing of many parts rides one part of it**: every piece on a Weld to its heart, only the heart placed each frame
+  (the Boulder: one write a frame where it cost 38).
+- **Never `Pixelated` on an appearance built on an EditableImage**: the engine then samples a tiny copy and the whole
+  hat came out one flat colour; a painting is drawn 4x and sampled smoothly (`lookPaint`'s SCALE), and ree / ror do not
+  show the fault. **A client's editable images share about 78 MiB** (measured 2026-12-07): spend them on the nearest.
+- **Effects** (VFX.md): a finisher that hits the floor breaks it with `Client/Utils/brokenFloor` (64); a thing far over
+  the play is scenery fed to `fxBudget` with the camera's focus as its place (`lichFx.Feed`, `lichFx.Stand`: 67); every
+  kit follows the sweep's look (a deep tone among the bright, ramps that end dark, staged beats, sparks that hang:
+  VFX.md 68 and 69), filmed before and after (`Assets/effects/vfxpacks/sweep/pair.sh`); a beat that waits is
+  `delay=` in the template or `Client/Utils/fxLater`, never `task.delay`; **a streak flies thick and glowing and is gone
+  before it settles or points down** (69); a new boss's kit follows section 44 (no Neon lines on the floor), an
+  explosion the shared glow layers (51). **Fire is the house fire** (`GlobalClient/Utils/houseFire`: square pixels
+  cooling while solid, an unlit twin, soot), never a coloured puff or soft glow, and every emitter of the `puff` sprite
+  takes its 2x2 sheet (`houseFire.Sheet`; VFX.md 101). **A light is a soft glow, never a full disc** (86): a PointLight that stays
+  peaks at 0.35 with every pulse and flash added in, a flash at 0.8, Range at least 12; past it the light washes its
+  own model's paint flat. A preview whose log says `yielded` or `script error` drew nothing.
+- The measurements behind all of it, the harnesses to re-run, and how far ree / rur / ror match Studio:
+  `performance/optimization-2026-11-26/RESULTS.md`.

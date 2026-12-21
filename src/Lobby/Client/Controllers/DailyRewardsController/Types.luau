@@ -35,6 +35,8 @@ export type TDailyState = {
 	ClaimedAt: Source<number>,
 	ClaimedGems: Source<number>,
 	ClaimedGun: Source<number>,
+	-- The claimed gun is out of its card, being revealed (weaponReveal): ClaimedAt is the moment it is back.
+	IsGunOut: Source<boolean>,
 	-- When today's card last came up (the screen opening, or midnight while it is up): it pings once it is in place.
 	ReadyAt: Source<number>,
 	-- A day another screen sent the player to see (0 for none: the weapons screen's DAY 7 slab for the gun it gives):

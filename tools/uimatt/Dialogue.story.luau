@@ -1,26 +1,31 @@
--- The radio line in a scene's bottom bar (DialogueController/Radio) over a stand-in picture, for rur:
+-- The radio line in a scene's bottom bar (UI/Radio) over a stand-in picture, for rur:
 --   rur-native sequence --headless --offline --rojo <game.project.json without its comments> \
 --     --story tools/uimatt/Dialogue.story.luau --viewport 1920x1080 --scale 1 \
 --     --controls '{"Moment": "Pods"}' --from 0 --duration 6 --fps 30 --dir <out>
 -- Moment: Pods (the arrival's two lines, GOOBER's), Loss (the station's troopers with their faces: a voice cut off
--- mid-word, the next one, the last one held), Dig (Reyes on the radio at the dig), Long (a line that wraps to two rows), Leave (a short hold falling out and the face switching
--- off), Goober (the station's lines: worried, sad, determined), Field (the crystal field's lines and the signs beside
--- the face, a voice cut off), Shop (GOOBER at its stall).
+-- mid-word, the next one, the last one held), Dig (Reyes on the radio at the dig), Long (a line that wraps to two
+-- rows), Longest (the game's longest), German, Russian and Japanese (it in longer languages, by their letters and with
+-- no spaces), Leave (a short hold falling out and the face switching off), Goober (the station's lines: worried, sad,
+-- determined), Field (the crystal field's lines and the signs beside the face, a voice cut off), Shop (GOOBER at its
+-- stall).
 -- The outlined box on the bar's right is where HOLD TO SKIP rides (CutsceneController), for the line to clear.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local StarterPlayer = game:GetService("StarterPlayer")
+local Workspace = game:GetService("Workspace")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Bravo = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.DialogueController.Bravo)
-local Goober = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.DialogueController.Goober)
+local Goober = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Radio.Goober)
 local bravoFace = require(StarterPlayer.StarterPlayerScripts.Client.Utils.bravoFace)
-local Radio = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.DialogueController.Radio)
+local Radio = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Radio)
+local sceneBar = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Radio.sceneBar)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local TypedLine = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TypedLine)
 
 local create = vide.create
 
-local BARS = 0.11
+-- The station's; the pods' is 0.11.
+local BARS = 0.1
 local GOLD = "<font color='#FFC13B'>"
 local END = "</font>"
 -- The face's sheets as local files: rur cannot fetch the group's images.
@@ -62,6 +67,40 @@ local MOMENTS: { [string]: { { any } } } = {
 			"Determined",
 		},
 	},
+	-- The longest line in the game, and it as long as a German one.
+	Longest = {
+		{
+			0.3,
+			"Goober",
+			`Your guns are loaded with {GOLD}crystal rounds.{END} Break every crystal that falls.`,
+			"Determined",
+		},
+	},
+	German = {
+		{
+			0.3,
+			"Goober",
+			`Your guns are loaded with brand new {GOLD}crystal rounds.{END} Break every single crystal that falls down from the sky.`,
+			"Determined",
+		},
+	},
+	-- Letters measured only once the line is up, and a language with no spaces to wrap at.
+	Russian = {
+		{
+			0.3,
+			"Goober",
+			`Ваше оружие заряжено {GOLD}кристальными патронами.{END} Разбейте каждый падающий кристалл.`,
+			"Determined",
+		},
+	},
+	Japanese = {
+		{
+			0.3,
+			"Goober",
+			`武器にはクリスタル弾が装填されています。{GOLD}落ちてくるクリスタル{END}をすべて破壊してください。頼みましたよ、司令官。`,
+			"Determined",
+		},
+	},
 	Leave = {
 		{ 0.3, "Goober", `Clean lift. Next stop: {GOLD}orbit{END}.`, "Wink", 0.8 },
 	},
@@ -91,7 +130,9 @@ local function bar(isTop: boolean): Frame
 		Name = if isTop then "Top" else "Bottom",
 		AnchorPoint = Vector2.new(0, if isTop then 0 else 1),
 		Position = UDim2.fromScale(0, if isTop then 0 else 1),
-		Size = UDim2.fromScale(1, BARS),
+		Size = function()
+			return UDim2.fromScale(1, sceneBar.Share(BARS))
+		end,
 		BackgroundColor3 = Color3.new(0, 0, 0),
 		BorderSizePixel = 0,
 		ZIndex = 0,
@@ -101,13 +142,27 @@ end
 return {
 	vide = vide,
 	controls = {
-		Moment = { "Pods", "Loss", "Dig", "Long", "Leave", "Goober", "Field", "Shop" },
+		Moment = {
+			"Pods",
+			"Loss",
+			"Dig",
+			"Long",
+			"Longest",
+			"German",
+			"Russian",
+			"Japanese",
+			"Leave",
+			"Goober",
+			"Field",
+			"Shop",
+		},
 	},
 	story = function(props)
 		local moment = props.controls.Moment()
 		TypedLine.Warm(Theme.Font.Bold)
 		TypedLine.Warm(Theme.Font.Display)
 
+		local skipScale = Theme.HudScale(Workspace.CurrentCamera.ViewportSize.Y)
 		local area = create("Frame")({
 			Name = "Area",
 			BackgroundTransparency = 1,
@@ -131,9 +186,10 @@ return {
 			create("Frame")({
 				Name = "SkipStandIn",
 				AnchorPoint = Vector2.new(1, 0.5),
-				Position = UDim2.new(1, -28, 1 - BARS / 2, 0),
+				Position = UDim2.new(1, math.round(-28 * skipScale), 1 - sceneBar.Share(BARS) / 2, 0),
 				Size = UDim2.fromOffset(356, 66),
 				BackgroundTransparency = 1,
+				create("UIScale")({ Scale = skipScale }),
 				create("UIStroke")({ Color = Color3.fromRGB(255, 46, 139), Thickness = 1, Transparency = 0.4 }),
 			}),
 			area,
@@ -145,7 +201,7 @@ return {
 		end
 		local radio = Radio.New(area, clock)
 		radio.SetBar(function(): number
-			return BARS
+			return sceneBar.Share(BARS)
 		end)
 
 		local goober = Goober.New(clock, {

@@ -1,19 +1,32 @@
 -- The Crystal Siege's own effects (siegeShow draws them; the fall, crater and blaze are meteorFx's and
--- upgradePodFx's): shockwaves of the house look's squares, souls flying into the crystal, glints and chips, prize pillars and the world's tint. Pieces are
--- pooled loose Parts in one folder, written each frame only while they move.
+-- upgradePodFx's), the missions' and the tutorial's crystals' too: pulses running out over the floor (one flat Part
+-- each, two pictures on it: VFX.md 113), souls flying into the crystal, glints and chips (particles), prize pillars
+-- and the world's tint. Parts are pooled in one folder, written each frame only while they move.
+local ContentProvider = game:GetService("ContentProvider")
 local Lighting = game:GetService("Lighting")
 local Workspace = game:GetService("Workspace")
+local fxBudget = require(script.Parent.Parent.Parent.GlobalClient.Utils.fxBudget)
+local scaledEmitters = require(script.Parent.Parent.Parent.GlobalClient.Utils.scaledEmitters)
+local voxels = require(script.Parent.Parent.Parent.GlobalClient.Utils.voxels)
 
 local UP = Vector3.yAxis
+local WHITE = Color3.new(1, 1, 1)
 local HIDDEN = CFrame.new(0, -10000, 0)
 
 local Tune = table.freeze({
-	-- A shockwave's squares: this many round it, each SQUARE_SHARE of its share of the ring long, THICK across, lifted
-	-- off the floor; it runs out easing to a stop and fades over its last FADE share.
-	WAVE_SQUARES = 48,
-	SQUARE_SHARE = 0.55,
-	WAVE_LIFT = 0.35,
-	FADE = 0.55,
+	-- A pulse's sheet: this thick, its circle this share of the picture's half (the warnings' FILL), lifted off the
+	-- floor by WAVE_LIFT.
+	WAVE_THICKNESS = 0.05,
+	WAVE_FILL = 0.94,
+	WAVE_LIFT = 0.3,
+	-- Its tint past its colour: white-hot at HOT, down to its colour's own at COOL (the pictures are drawn at half
+	-- light), by the square of what is left of its run; written in STEPS of it, as its see-through is.
+	HOT = 4.4,
+	COOL = 1.7,
+	STEPS = 20,
+	-- The rim goes out over this stretch of its run, and the squares torn off behind it over this later one.
+	FRONT_OUT = table.freeze({ 0.35, 0.74 }),
+	TILES_OUT = table.freeze({ 0.62, 1 }),
 	-- A soul: its ball SOUL_SIZE across (own a little bigger), flying an arc SOUL_ARC up plus a share of how far it
 	-- goes, SOUL_SECONDS plus SOUL_PER_STUD a stud (to SOUL_MOST), faster as it goes. At most SOUL_LIMIT in the air.
 	SOUL_SIZE = 0.6,
@@ -28,31 +41,32 @@ local Tune = table.freeze({
 	PILLAR_TALL = 42,
 	PILLAR_UP = 0.18,
 	PILLAR_SECONDS = 1.8,
-	-- A glint: a square GLINT_SIZE across popping out of its spot at GLINT_SPEED, drifting up, turning and shrinking
-	-- away over GLINT_SECONDS; a chip: a bigger one thrown out and falling (CHIP_*). At most GLINT_LIMIT at once.
-	GLINT_SIZE = NumberRange.new(0.25, 0.6),
-	GLINT_SPEED = NumberRange.new(3, 9),
-	GLINT_RISE = 4,
-	GLINT_SECONDS = NumberRange.new(0.35, 0.7),
-	CHIP_SIZE = NumberRange.new(0.4, 0.9),
-	CHIP_SPEED = NumberRange.new(10, 22),
-	CHIP_UP = NumberRange.new(8, 18),
-	CHIP_SECONDS = NumberRange.new(0.6, 1),
-	GRAVITY = 60,
-	GLINT_LIMIT = 140,
+	-- Glints and chips: copies of each colour's emitters, taken in turn (one moved and fired twice in a frame draws
+	-- one burst).
+	COPIES = 4,
 	-- The world's tint at its full: TintColor toward its colour by TINT, a little more contrast.
 	TINT = 0.14,
 	CONTRAST = 0.06,
 })
 
+-- A pulse's pictures (Assets/effects/pulses/pulse_pictures.py, pulse_ids.json): its rim with the light trailing in
+-- from it, and the squares torn off behind; From: the least thickness over its radius they are drawn for.
+type TWidth = { From: number, Front: string, Tiles: string }
+local WIDTHS: { TWidth } = {
+	{ From = 0.12, Front = "rbxassetid://134626683860508", Tiles = "rbxassetid://117747286566833" },
+	{ From = 0.045, Front = "rbxassetid://72440489890955", Tiles = "rbxassetid://137055204911156" },
+	{ From = 0, Front = "rbxassetid://106505194819396", Tiles = "rbxassetid://104602488168120" },
+}
+
+-- A pulse's flat Part and the two pictures on its top, and what was last written on them.
+type TSheet = { Part: Part, Front: Decal, Tiles: Decal, Heat: number, FrontOut: number, TilesOut: number }
+
 type TWave = {
-	Center: Vector3,
 	To: number,
 	Seconds: number,
 	Age: number,
 	Color: Color3,
-	Thick: number,
-	Squares: { Part },
+	Sheet: TSheet,
 	IsSteady: boolean,
 }
 
@@ -71,27 +85,23 @@ type TSoul = {
 
 type TPillar = { At: Vector3, Age: number, Part: Part, Height: number }
 
-type TGlint = {
-	Square: Part,
-	From: Vector3,
-	Velocity: Vector3,
-	Spin: Vector3,
-	Size: number,
-	Seconds: number,
-	Age: number,
-}
+-- One copy of a colour's glints and chips, on an attachment of its own; a colour's copies, `Next` the one that throws
+-- next.
+type TSpark = { At: Attachment, Glint: ParticleEmitter, Chip: ParticleEmitter }
+type TSparks = { Copies: { TSpark }, Next: number }
 
 local siegeFx = {}
-siegeFx.Tune = Tune
 
 local folder: Folder? = nil
 local random = Random.new()
-local freeSquares: { Part } = {}
+local freePillars: { Part } = {}
+local freeSheets: { TSheet } = {}
 local freeSouls: { TSoul } = {}
 local waves: { TWave } = {}
 local souls: { TSoul } = {}
 local pillars: { TPillar } = {}
-local glints: { TGlint } = {}
+local sparks: { [string]: TSparks } = {}
+local particles = scaledEmitters.New()
 local tint: ColorCorrectionEffect? = nil
 local tintShown = -1
 
@@ -121,27 +131,38 @@ local function newPart(name: string): Part
 	return part
 end
 
-local function takeSquare(color: Color3): Part
-	local square = table.remove(freeSquares) or newPart("Square")
-	square.Color = color
-	square.Transparency = 0
-	return square
-end
-
-local function giveSquare(square: Part)
-	square.CFrame = HIDDEN
-	table.insert(freeSquares, square)
-end
-
 local function easeOut(t: number): number
 	local u = 1 - math.clamp(t, 0, 1)
 	return 1 - u * u * u
 end
 
--- ============================== Shockwaves
+-- ============================== Pulses
 
--- A shockwave out from `center` (on the floor) to `radius` over `seconds`, its squares `thick` across, in `color`. It
--- slows as it goes; `isSteady`, it runs at one speed, for a burst that takes each body as it reaches it.
+local function newSheet(): TSheet
+	local part = newPart("Pulse")
+	part.Material = Enum.Material.SmoothPlastic
+	part.Transparency = 1
+	local function picture(name: string, order: number): Decal
+		local decal = Instance.new("Decal")
+		decal.Name = name
+		decal.Face = Enum.NormalId.Top
+		decal.ZIndex = order
+		decal.Parent = part
+		return decal
+	end
+	return {
+		Part = part,
+		Front = picture("Front", 2),
+		Tiles = picture("Tiles", 1),
+		Heat = -1,
+		FrontOut = -1,
+		TilesOut = -1,
+	}
+end
+
+-- A pulse out over the floor from `center` to `radius` over `seconds`, about `thick` across, in `color`: white-hot as
+-- it leaves, cooling to its colour, its squares left behind as it goes. It slows as it goes; `isSteady`, it runs at one
+-- speed, for a burst that takes each body as it reaches it.
 function siegeFx.Wave(
 	center: Vector3,
 	radius: number,
@@ -150,46 +171,62 @@ function siegeFx.Wave(
 	thick: number,
 	isSteady: boolean?
 )
-	local squares = table.create(Tune.WAVE_SQUARES)
-	for index = 1, Tune.WAVE_SQUARES do
-		squares[index] = takeSquare(color)
+	local sheet = table.remove(freeSheets) or newSheet()
+	for _, width in WIDTHS do
+		if thick / radius < width.From then continue end
+		sheet.Front.Texture, sheet.Tiles.Texture = width.Front, width.Tiles
+		break
 	end
+	sheet.Heat, sheet.FrontOut, sheet.TilesOut = -1, -1, -1
+	-- Turned as it likes, so no two show the same squares.
+	sheet.Part.CFrame = CFrame.new(center + UP * Tune.WAVE_LIFT)
+		* CFrame.Angles(0, random:NextInteger(0, 3) * math.pi / 2, 0)
 	table.insert(waves, {
-		Center = center,
 		To = radius,
 		Seconds = seconds,
 		Age = 0,
 		Color = color,
-		Thick = thick,
-		Squares = squares,
+		Sheet = sheet,
 		IsSteady = isSteady == true,
 	})
+end
+
+-- How far out a picture is at `t` of a pulse's run, in Tune.STEPS steps.
+local function outAt(t: number, over: { number }): number
+	local u = math.clamp((t - over[1]) / (over[2] - over[1]), 0, 1)
+	return math.round(u * u * Tune.STEPS) / Tune.STEPS
 end
 
 local function stepWave(wave: TWave, dt: number): boolean
 	wave.Age += dt
 	local t = wave.Age / wave.Seconds
+	local sheet = wave.Sheet
 	if t >= 1 then
-		for _, square in wave.Squares do
-			giveSquare(square)
-		end
+		sheet.Part.CFrame = HIDDEN
+		table.insert(freeSheets, sheet)
 		return false
 	end
 	local radius = math.max(wave.To * (if wave.IsSteady then t else easeOut(t)), 0.5)
-	local count = #wave.Squares
-	local length = 2 * math.pi * radius / count * Tune.SQUARE_SHARE
-	local fade = math.clamp((t - (1 - Tune.FADE)) / Tune.FADE, 0, 1)
-	local thick = wave.Thick * (1 - 0.6 * t)
-	for index, square in wave.Squares do
-		local angle = index / count * 2 * math.pi
-		local out = Vector3.new(math.sin(angle), 0, math.cos(angle))
-		square.Size = Vector3.new(thick, 0.18, math.max(length, thick))
-		square.CFrame = CFrame.lookAt(
-			wave.Center + out * radius + UP * Tune.WAVE_LIFT,
-			wave.Center + UP * Tune.WAVE_LIFT
-		) * CFrame.Angles(0, math.pi / 2, 0)
-		square.Transparency = 0.1 + 0.9 * fade * fade
+	local across = 2 * radius / Tune.WAVE_FILL
+	sheet.Part.Size = Vector3.new(across, Tune.WAVE_THICKNESS, across)
+
+	local heat = math.round((1 - t) * (1 - t) * Tune.STEPS) / Tune.STEPS
+	if heat ~= sheet.Heat then
+		sheet.Heat = heat
+		local gain = Tune.COOL + (Tune.HOT - Tune.COOL) * heat
+		local color = Color3.new(wave.Color.R * gain, wave.Color.G * gain, wave.Color.B * gain)
+		sheet.Front.Color3, sheet.Tiles.Color3 = color, color
 	end
+	local frontOut, tilesOut = outAt(t, Tune.FRONT_OUT), outAt(t, Tune.TILES_OUT)
+	if frontOut ~= sheet.FrontOut then
+		sheet.FrontOut = frontOut
+		sheet.Front.Transparency = frontOut
+	end
+	if tilesOut ~= sheet.TilesOut then
+		sheet.TilesOut = tilesOut
+		sheet.Tiles.Transparency = tilesOut
+	end
+
 	return true
 end
 
@@ -260,11 +297,11 @@ function siegeFx.Soul(
 	soul.Top.Position = UP * half
 	soul.Bottom.Position = -UP * half
 	soul.Ball.Size = Vector3.one * size
-	soul.Ball.Color = if isOwn then color:Lerp(Color3.new(1, 1, 1), 0.45) else color
+	soul.Ball.Color = if isOwn then color:Lerp(WHITE, 0.45) else color
 	soul.Ball.Transparency = 0
 	soul.Ball.CFrame = CFrame.new(from)
 	-- A bigger one's trail wide enough to show its colour: white, it would be a white streak.
-	soul.Trail.Color = ColorSequence.new(if scale then color else Color3.new(1, 1, 1), color)
+	soul.Trail.Color = ColorSequence.new(if scale then color else WHITE, color)
 	soul.Trail:Clear()
 	soul.Trail.Enabled = true
 	table.insert(souls, soul)
@@ -292,7 +329,8 @@ end
 
 -- A pillar of light in `color` out of `at` (the floor), the bigger the `height` share.
 function siegeFx.Pillar(at: Vector3, color: Color3, height: number)
-	local part = takeSquare(color)
+	local part = table.remove(freePillars) or newPart("Pillar")
+	part.Color = color
 	table.insert(pillars, { At = at, Age = 0, Part = part, Height = height })
 end
 
@@ -301,7 +339,8 @@ local function stepPillar(pillar: TPillar, dt: number): boolean
 	local height = pillar.Height
 	local t = pillar.Age / Tune.PILLAR_SECONDS
 	if t >= 1 then
-		giveSquare(pillar.Part)
+		pillar.Part.CFrame = HIDDEN
+		table.insert(freePillars, pillar.Part)
 		return false
 	end
 	local tall = Tune.PILLAR_TALL * height * easeOut(pillar.Age / Tune.PILLAR_UP)
@@ -314,64 +353,90 @@ end
 
 -- ============================== Glints and chips
 
-local function throwSquare(at: Vector3, color: Color3, velocity: Vector3, size: number, seconds: number)
-	if #glints >= Tune.GLINT_LIMIT then return end
-	local square = takeSquare(color)
-	square.Size = Vector3.one * size
-	table.insert(glints, {
-		Square = square,
-		From = at,
-		Velocity = velocity,
-		Spin = Vector3.new(random:NextNumber(-8, 8), random:NextNumber(-8, 8), random:NextNumber(-8, 8)),
-		Size = size,
-		Seconds = seconds,
-		Age = 0,
-	})
-end
-
-local function between(range: NumberRange): number
-	return random:NextNumber(range.Min, range.Max)
-end
-
--- `count` glints out of `at` in `color` (and white), drifting up and shrinking away: the crystal's sparkle.
-function siegeFx.Glints(at: Vector3, count: number, color: Color3)
-	for index = 1, count do
-		local way = Vector3.new(random:NextNumber(-1, 1), random:NextNumber(-0.3, 1), random:NextNumber(-1, 1))
-		local unit = if way.Magnitude > 1e-3 then way.Unit else UP
-		local shade = if index % 3 == 0 then Color3.new(1, 1, 1) else color
-		throwSquare(at, shade, unit * between(Tune.GLINT_SPEED), between(Tune.GLINT_SIZE), between(Tune.GLINT_SECONDS))
+local function numbers(...: Vector2): NumberSequence
+	local keys = {}
+	for i, point in { ... } do
+		keys[i] = NumberSequenceKeypoint.new(point.X, point.Y)
 	end
+	return NumberSequence.new(keys)
+end
+
+-- `color`'s emitters, made once: an emitter's Color repaints the particles it already threw.
+local function newSparks(color: Color3): TSparks
+	local ramp = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, WHITE),
+		ColorSequenceKeypoint.new(0.18, color:Lerp(WHITE, 0.25)),
+		ColorSequenceKeypoint.new(0.6, color),
+		ColorSequenceKeypoint.new(1, color:Lerp(Color3.new(), 0.5)),
+	})
+	local function emitter(name: string, at: Attachment): ParticleEmitter
+		local made = Instance.new("ParticleEmitter")
+		made.Name = name
+		made.Texture = voxels.BLOCK
+		made.LightInfluence = 0
+		made.Rate = 0
+		made.Enabled = false
+		made.EmissionDirection = Enum.NormalId.Top
+		made.Color = ramp
+		made.Parent = at
+		return made
+	end
+	local copies = table.create(Tune.COPIES)
+	for i = 1, Tune.COPIES do
+		local at = Instance.new("Attachment")
+		at.Name = "SiegeSparks"
+		at.Parent = Workspace.Terrain
+		-- Jumping out quick and hanging there, drifting up.
+		local glint = emitter("Glint", at)
+		glint.SpreadAngle = Vector2.new(110, 110)
+		glint.Lifetime = NumberRange.new(0.4, 0.85)
+		glint.Speed = NumberRange.new(7, 20)
+		glint.Drag = 5
+		glint.Acceleration = Vector3.new(0, 5, 0)
+		glint.Size = numbers(Vector2.new(0, 0.9), Vector2.new(0.25, 0.65), Vector2.new(1, 0))
+		glint.LightEmission = 0.8
+		glint.Brightness = 1.7
+		-- A bigger piece of it thrown out and falling, in its colour to the end.
+		local chip = emitter("Chip", at)
+		chip.SpreadAngle = Vector2.new(60, 60)
+		chip.Lifetime = NumberRange.new(0.6, 1)
+		chip.Speed = NumberRange.new(15, 30)
+		chip.Drag = 0.6
+		chip.Acceleration = Vector3.new(0, -60, 0)
+		chip.Size = numbers(Vector2.new(0, 1.2), Vector2.new(0.7, 1), Vector2.new(1, 0))
+		chip.LightEmission = 0.4
+		chip.Brightness = 1.4
+		for _, each in { glint, chip } do
+			voxels.Dress(each)
+			scaledEmitters.Add(particles, each)
+		end
+		copies[i] = { At = at, Glint = glint, Chip = chip }
+	end
+	return { Copies = copies, Next = 1 }
+end
+
+-- The copy of `color`'s emitters that throws next, moved to `at`.
+local function sparkAt(at: Vector3, color: Color3): TSpark
+	local key = color:ToHex()
+	local kept = sparks[key]
+	if not kept then
+		kept = newSparks(color)
+		sparks[key] = kept
+	end
+	local spark = kept.Copies[kept.Next]
+	kept.Next = kept.Next % #kept.Copies + 1
+	spark.At.WorldPosition = at
+	return spark
+end
+
+-- `count` glints out of `at` in `color`, jumping out, hanging and shrinking away: the crystal's sparkle.
+function siegeFx.Glints(at: Vector3, count: number, color: Color3)
+	fxBudget.Emit(sparkAt(at, color).Glint, count, at)
 end
 
 -- `count` chips of the crystal knocked off `at`, thrown out and falling.
 function siegeFx.Chips(at: Vector3, count: number, color: Color3)
-	for _ = 1, count do
-		local out = Vector3.new(random:NextNumber(-1, 1), 0, random:NextNumber(-1, 1))
-		local unit = if out.Magnitude > 1e-3 then out.Unit else Vector3.xAxis
-		local velocity = unit * between(Tune.CHIP_SPEED) + UP * between(Tune.CHIP_UP)
-		throwSquare(at, color, velocity, between(Tune.CHIP_SIZE), -between(Tune.CHIP_SECONDS))
-	end
-end
-
--- A glint rises and shrinks; a chip (its Seconds negative) falls under gravity, shrinking at its end.
-local function stepGlint(glint: TGlint, dt: number): boolean
-	glint.Age += dt
-	local isChip = glint.Seconds < 0
-	local seconds = math.abs(glint.Seconds)
-	local t = glint.Age / seconds
-	if t >= 1 then
-		giveSquare(glint.Square)
-		return false
-	end
-	local age = glint.Age
-	local at = if isChip
-		then glint.From + glint.Velocity * age - UP * 0.5 * Tune.GRAVITY * age * age
-		else glint.From + glint.Velocity * (1 - math.exp(-6 * age)) / 6 + UP * Tune.GLINT_RISE * age
-	local shrink = if isChip then math.clamp((1 - t) * 3, 0, 1) else 1 - t * t
-	local spin = glint.Spin * age
-	glint.Square.Size = Vector3.one * math.max(glint.Size * shrink, 0.05)
-	glint.Square.CFrame = CFrame.new(at) * CFrame.Angles(spin.X, spin.Y, spin.Z)
-	return true
+	fxBudget.Emit(sparkAt(at, color).Chip, count, at)
 end
 
 -- ============================== The world's tint
@@ -392,7 +457,7 @@ function siegeFx.Tint(share: number, color: Color3)
 		tint = made
 	end
 	made.Enabled = true
-	made.TintColor = Color3.new(1, 1, 1):Lerp(color, Tune.TINT * stepped)
+	made.TintColor = WHITE:Lerp(color, Tune.TINT * stepped)
 	made.Contrast = Tune.CONTRAST * stepped
 end
 
@@ -411,16 +476,21 @@ end
 
 -- Once a frame, with the seconds the match moved (0 while it is stopped).
 function siegeFx.Step(dt: number)
+	scaledEmitters.Tick(particles)
 	if dt <= 0 then return end
 	stepAll(waves, stepWave, dt)
 	stepAll(souls, stepSoul, dt)
 	stepAll(pillars, stepPillar, dt)
-	stepAll(glints, stepGlint, dt)
 end
 
--- Whether anything of it is still moving.
-function siegeFx.IsBusy(): boolean
-	return #waves + #souls + #pillars + #glints > 0
-end
+-- Fetched as the client starts, before the first is thrown: a pulse is over sooner than its pictures come in.
+task.spawn(function()
+	local ids = {}
+	for _, width in WIDTHS do
+		table.insert(ids, width.Front)
+		table.insert(ids, width.Tiles)
+	end
+	ContentProvider:PreloadAsync(ids)
+end)
 
 return siegeFx

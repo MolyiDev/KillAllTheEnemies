@@ -3,6 +3,7 @@
 -- the barrel to the right, the lower one drawn black. One frame draws its contents once, so the shadow has to be a
 -- second frame. A gun or a look shown still is its render instead (Gun: TGun.Icon, Look: TLook.Icon, no
 -- ViewportFrame), at the size this framing gives it; the live picture is for what is painted.
+local GuiService = game:GetService("GuiService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
@@ -311,7 +312,9 @@ function GunPicture.Build(picture: () -> TPicture?, spec: { [any]: any }, props:
 		for _, part in drawn:GetDescendants() do
 			if part:IsA("BasePart") then table.insert(parts, part) end
 		end
-		lookPaint.Paint(parts, wanted.Model, wanted.Paints)
+		-- On a phone's screen a card is a few dozen px of model: the far size, a quarter of the memory and less time.
+		local isSmall = GuiService.ViewportDisplaySize == Enum.DisplaySize.Small
+		lookPaint.Paint(parts, wanted.Model, wanted.Paints, if isSmall then lookPaint.FAR_SCALE else nil)
 	end
 
 	vide.effect(function()

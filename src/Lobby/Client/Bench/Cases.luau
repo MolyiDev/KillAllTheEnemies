@@ -186,6 +186,7 @@ function Cases.Build(): { Types.TCase }
 		task.wait(RangeCore.ABILITY_QUICK_SECONDS)
 	end)
 	Common.Looks(cases, inRange)
+	Common.Paint(cases)
 
 	return cases
 end

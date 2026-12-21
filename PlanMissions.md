@@ -41,8 +41,9 @@ Rules (the user's, 2026-12-16, after "I see it as a really easy mission, I don't
   save those up for the black market and would think theirs are being spent.
 - **Pods after every boss, the mission done or not** (the user's, 2026-12-20, replacing "no pods before the mission is
   done": the stall missing after a boss felt strange). Extracting before it is done keeps the run's Gems and the extract
-  bonus and loses the mission's prize; the pod's tip says MISSION NOT DONE first. **Dying keeps what was earned**; what is
-  lost is the mission's prize and the extract bonus.
+  bonus and loses the mission's prize; the pod's tip says MISSION NOT DONE first. **Dying keeps what was earned**, a
+  boss's pieces too (the user's, 2026-12-21); what is lost is the mission's prize (its roll for Bravo's armor with it) and the
+  extract bonus. The tip for staying and the results both say the prize is lost.
 - **Survival is no longer a mode of its own**, it is what comes after the mission. Waves count from the first, so the
   wave records and their boards stay as they are.
 - **The mission is apart from the events** (the user's, 2026-12-16: "it should be something apart and have the events on top of it"): a Gold
@@ -73,8 +74,8 @@ more. The pods come once all of it is done.
 **Locked by level** (the user's): every mission is on the planet from the start, the ones ahead with the level they open at, so a new
 player sees what they are working toward. The levels follow the story (the user's, 2026-12-20): Break the crystals at once, Guard the
 drill at level 5, Rescue Bravo at 10, the T-Rex after it (15 for now). A run of about 20 waves is about a level (4% a wave and the
-mission's prize), so about four runs to the drill and five more to Bravo. **A player who has it can bring anybody they invite**, whatever their level; a
-stranger walking onto the pad needs it themselves.
+mission's prize), so about four runs to the drill and five more to Bravo. **A player who has it can bring anybody they invite**,
+whatever their level; a stranger walking onto the pad needs it themselves.
 
 Order to make them: crystals (nearly all of it exists, and it is the fiction's own: the crystals wake the dead), the
 drill, Bravo (the story's next chapter since 2026-12-20), the T-Rex, the rocket.
@@ -239,7 +240,7 @@ mission), a globe picture without poles.
 | 2 | Its pay, the waves' pay, the difficulties' unlock, through `run.luau` | Before anybody earns it |
 | 3 | The map screen with two missions (crystals, the drill) | Two is the least a choice needs |
 | 4 | The return: CLEARED, the place healed, the new one | The reason to come back |
-| 5 | The T-Rex's mission, then Bravo's with the dig | Content on a thing that works |
+| 5 | Bravo's mission with the dig, then the T-Rex's | Content on a thing that works |
 
 Analytics from the first: mission picked, each stage done, done, extracted or stayed, and where squads fall.
 

@@ -845,7 +845,8 @@ local function prizePieces(card: TCard, art: Frame?): { Instance }
 	}
 end
 
--- Day 7's gun on its disc (its render), spinning round once as it is claimed, over the card's group.
+-- Day 7's gun on its disc (its render), spinning round once as it is claimed, over the card's group; gone from it while
+-- it is revealed.
 local function gunPicture(state: Types.TDailyState, card: TCard): Frame
 	local gun = card.Gun
 
@@ -863,7 +864,7 @@ local function gunPicture(state: Types.TDailyState, card: TCard): Frame
 		Position = UDim2.new(0.5, Layout.DISC.X - card.Size.X / 2, 0.5, Layout.DISC.Y - card.Size.Y / 2),
 		Size = UDim2.fromOffset(Layout.GUN_BOX, Layout.GUN_BOX),
 		Visible = function()
-			return gun() ~= nil
+			return gun() ~= nil and not state.IsGunOut()
 		end,
 		ZIndex = 2,
 	})
@@ -924,7 +925,7 @@ end
 
 -- What is drawn over the card's group, riding it: the claim's flash and ring (in the gun's rarity on day 7), today's
 -- ping, and day 7's gun with its art's particles (`artFront`) and its CLAIMED stamp over it.
-local function effects(state: Types.TDailyState, card: TCard, artFront: Frame?): { Instance }
+local function effects(state: Types.TDailyState, card: TCard, artFront: Frame?, gunPiece: Frame?): { Instance }
 	local claimShare = card.ClaimShare
 	local pieces = {
 		flash("Flash", function()
@@ -951,7 +952,7 @@ local function effects(state: Types.TDailyState, card: TCard, artFront: Frame?):
 		end, Timing.PING_REACH, Palette.Green, 0.2),
 	}
 	if card.IsPrize then
-		table.insert(pieces, gunPicture(state, card))
+		table.insert(pieces, gunPiece)
 		table.insert(pieces, claimedStamp(card))
 	end
 	if artFront then table.insert(pieces, artFront) end
@@ -1041,13 +1042,14 @@ end
 
 -- ============================== The week ==============================
 
--- The week's cards, the effects over each, and each card's gem glyph by its place in the week.
+-- The week's cards, the effects over each, each card's gem glyph by its place in the week, and day 7's gun's picture.
 function Cards.Build(
 	state: Types.TDailyState,
 	actions: Types.TDailyActions,
 	elapsed: () -> number,
 	shown: () -> number
-): ({ Instance }, { ImageLabel })
+): ({ Instance }, { ImageLabel }, Frame)
+	local gunPiece: Frame
 	local children = table.create(2 * WEEK)
 	local glyphs = table.create(WEEK)
 	for slot = 1, WEEK do
@@ -1057,6 +1059,7 @@ function Cards.Build(
 		local art, artFront = nil, nil
 		if card.IsPrize then
 			art, artFront = prizeArt(state, card)
+			gunPiece = gunPicture(state, card)
 		end
 		local topLeft = function(): UDim2
 			local at = card.Corner + card.Offset()
@@ -1086,11 +1089,11 @@ function Cards.Build(
 			BackgroundTransparency = 1,
 			ZIndex = 4,
 			create("UIScale")({ Scale = card.Scale }),
-			effects(state, card, artFront),
+			effects(state, card, artFront, if card.IsPrize then gunPiece else nil),
 		})
 	end
 
-	return children, glyphs
+	return children, glyphs, gunPiece
 end
 
 return Cards

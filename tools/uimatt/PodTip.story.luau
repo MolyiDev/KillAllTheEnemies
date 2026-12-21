@@ -4,7 +4,8 @@
 --     --story tools/uimatt/PodTip.story.luau --viewport 1920x1080 --scale 1 --time 1.5 \
 --     --controls '{"Moment": "Early"}' --dir <out>
 -- Moments: Early (the run's mission not done: MISSION NOT DONE under the line, a squad of two), Solo (the same alone),
--- Done (the mission done or none: no warning), Finish (Early, the mission done 0.8 s in: the warning goes).
+-- Done (the mission done or none: no warning), Finish (Early, the mission done 0.8 s in: the warning goes), Stay (KEEP
+-- GOING at the lever, the mission done: what dying loses).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 if not ReplicatedStorage:FindFirstChild("JABBY_REMOTES") then
@@ -82,7 +83,7 @@ end
 return {
 	vide = vide,
 	controls = {
-		Moment = { "Early", "Solo", "Done", "Finish" },
+		Moment = { "Early", "Solo", "Done", "Finish", "Stay" },
 	},
 	story = function(props)
 		local moment = props.controls.Moment()
@@ -93,7 +94,8 @@ return {
 		stage.BorderSizePixel = 0
 		swapImages(stage)
 
-		local isEarly = source(moment ~= "Done")
+		local isEarly = source(moment ~= "Done" and moment ~= "Stay")
+		local isStay = moment == "Stay"
 		if moment == "Finish" then task.delay(0.8, isEarly, false) end
 		local bosses = 1
 		local tip = Relics.Tip({
@@ -102,11 +104,11 @@ return {
 			end,
 			Info = function()
 				local early = isEarly()
-				local title, accent, line =
-					RestPanel.Option(RestCore.EChoices.Extract, bosses, if early then 100 else 0)
+				local choice = if isStay then RestCore.EChoices.Continue else RestCore.EChoices.Extract
+				local title, accent, line = RestPanel.Option(choice, bosses, if early or isStay then 100 else 0)
 				return {
 					Title = title,
-					Tag = "HOME",
+					Tag = if isStay then "NEXT BOSS" else "HOME",
 					Accent = accent,
 					IsInk = false,
 					Line = line,

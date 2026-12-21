@@ -419,6 +419,7 @@ local function buildRig(model: Model, humanoid: Humanoid): Types.TRig?
 		StanceDropVelocity = 0,
 		StanceNod = 0,
 		StanceNodVelocity = 0,
+		Act = nil,
 		IsAhead = false,
 		IsTravelling = false,
 		WantChest = 0,
@@ -472,6 +473,22 @@ function BodyPoseController.Stance(model: Model?, chest: number, drop: number, n
 	local rig = if model then rigs[model] else nil
 	if not rig then return end
 	rig.WantChest, rig.WantDrop, rig.WantNod = chest, drop, nod
+end
+
+-- A scene has `model` act over its hold until the next call: its left hand off the gun and that arm turned `arm` about
+-- its shoulder (in the torso's frame: x forward and up, z out to the side), eased there and, with nil, back; its head
+-- turned toward `look` (nil: with its aim). The tutorial's squad: an arm out to hold the others in.
+function BodyPoseController.Act(model: Model?, arm: CFrame?, look: Vector3?)
+	local rig = if model then rigs[model] else nil
+	if not rig then return end
+	local act = rig.Act
+	if not act then
+		if not arm and not look then return end
+		act = { Turn = arm or CFrame.identity, Share = 0, Want = nil, Look = nil }
+		rig.Act = act
+	end
+	local acted = act :: Types.TAct
+	acted.Want, acted.Look = arm, look
 end
 
 -- `model` looks the way its body goes (its torso, head and gun square on the root) instead of where it aims, until
@@ -597,6 +614,19 @@ local function render(dt: number)
 		if headOf then
 			rig.HeadPoint, rig.HeadWeight, rig.HeadNod = headOf(model)
 		end
+		local act = rig.Act
+		if act then
+			local want = act.Want
+			local ease = 1 - math.exp(-Tune.ACT_RATE * dt)
+			-- From rest it goes straight to where it is asked; already out, it swings there.
+			if want then act.Turn = if act.Share < 0.05 then want else act.Turn:Lerp(want, ease) end
+			act.Share += ((if want then 1 else 0) - act.Share) * ease
+			if act.Look then
+				rig.HeadPoint, rig.HeadWeight = act.Look, 1
+			elseif not headOf then
+				rig.HeadPoint, rig.HeadWeight = nil, 0
+			end
+		end
 		local seatPose: Types.TSeatPose? = nil
 		if not isHeld then
 			for _, seatOf in seats do
@@ -706,6 +736,8 @@ local function animate()
 		if not handle or not handle.Parent or rig.Humanoid.Health <= 0 then continue end
 		local isLocal = model == localCharacter
 		Aim.Hold(rig, if isLocal and not rig.IsAhead then target else nil, isLocal and isFirstPerson)
+		local act = rig.Act
+		if act and act.Share > 0.01 then splay(rig, rig.Left, act.Turn, act.Share) end
 	end
 
 	-- Pancaked bodies last, over the clips and the hold.

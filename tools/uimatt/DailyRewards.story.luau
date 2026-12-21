@@ -15,8 +15,12 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
+local BakedLooks = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.BakedLooks)
 local Icons = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Icons)
 local Showcase = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Showcase)
+local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
+local RevealScreen = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.RevealScreen)
+local weaponReveal = require(StarterPlayer.StarterPlayerScripts.Client.Utils.weaponReveal)
 local EWeaponsIds = require(ReplicatedStorage.Types.Enums.Data.EWeaponsIds)
 local GemPayout = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.GemPayout)
 local Screen = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.DailyRewardsController.Screen)
@@ -60,6 +64,14 @@ local ANSWER = 0.1
 -- The HUD's Gems glyph at 1080 (LobbyController's Hud: the pill 154 left of the middle, its glyph 55 into it, 44 down
 -- from the screen's top).
 local PILL = Vector2.new(960 - 154 + 55, 44)
+
+for page, image in BakedLooks.Pages do
+	SWAPS[image] = `file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/baked/BakedPage{page}.png`
+end
+for page, image in Icons.PICTURE_PAGES do
+	SWAPS[image] = `file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures{page}.png`
+end
+SWAPS["rbxassetid://131076345923453"] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/effects/pistol/soft.png"
 
 local function swapImages(root: Instance)
 	local function swap(instance: Instance)
@@ -112,6 +124,7 @@ return {
 			ClaimedAt = source(-math.huge),
 			ClaimedGems = source(0),
 			ClaimedGun = source(0),
+			IsGunOut = source(false),
 			ReadyAt = source(if moment == "Enter" or moment == "Focus" then at else -math.huge),
 			FocusDay = source(if moment == "Focus" then 7 else 0),
 			Refused = source(0),
@@ -142,7 +155,7 @@ return {
 		local top = Shell.Top(morph, function(): Vector2
 			return SPIN_PANEL
 		end)
-		local children, glyphs = Screen.Build(state, {
+		local children, glyphs, gunPicture = Screen.Build(state, {
 			Claim = noop,
 			PickWeek = noop,
 			Refuse = noop,
@@ -195,8 +208,16 @@ return {
 				state.IsClaimable(false)
 				state.ClaimedDay(day)
 				state.ClaimedGems(gems)
-				state.ClaimedGun(if moment == "Prize" then EWeaponsIds.M107 else 0)
+				state.ClaimedGun(if moment == "Prize" then EWeaponsIds.RocketLauncher else 0)
 				state.ClaimedAt(math.max(now, at + 0.14))
+				if moment == "Prize" then
+					local gun = DataCore.Weapons.ById[EWeaponsIds.RocketLauncher]
+					state.ClaimedAt(state.ClaimedAt() + weaponReveal.Seconds(gun))
+					state.IsGunOut(true)
+					weaponReveal.Play(gun, gunPicture, function()
+						state.IsGunOut(false)
+					end)
+				end
 			end
 			if isAnswered and not isReleased and now >= state.ClaimedAt() and gems > 0 then
 				isReleased = true
@@ -241,6 +262,7 @@ return {
 			}),
 		})
 		swapImages(root)
+		RevealScreen.Host = root
 		return root
 	end,
 }

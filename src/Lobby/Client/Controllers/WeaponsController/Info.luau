@@ -16,6 +16,7 @@ local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lett
 local Heading = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Heading)
 local LevelStars = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.LevelStars)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
+local PriceStrike = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.PriceStrike)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local ShardParts = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ShardParts)
 local StatParts = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.StatParts)
@@ -29,6 +30,7 @@ local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
 local DailyRewardsCore = require(ReplicatedStorage.Shared.Core.DailyRewardsCore)
 local Parts = require(script.Parent.Parts)
 local Specials = require(script.Parent.Specials)
+local lobbyGuide = require(script.Parent.Parent.Parent.Utils.lobbyGuide)
 local panelTop = require(script.Parent.Parent.Parent.Utils.panelTop)
 local pageSpread = require(script.Parent.Parent.Parent.Utils.pageSpread)
 local Types = require(script.Parent.Types)
@@ -88,6 +90,8 @@ local Layout = table.freeze({
 	COST_WIDTH = 472,
 	ACTION = Vector2.new(23, 543),
 	SLAB_SIZE = Vector2.new(474, 78),
+	-- The line that strikes a price out on it: about its gem and three figures.
+	STRIKE_WIDTH = 150,
 	TRY = Vector2.new(24, 666),
 	-- 22 apart (his 16): under a press one's brackets reach 14 px out, and his crossed.
 	SHOW = Vector2.new(271, 666),
@@ -285,12 +289,14 @@ local function statRow(
 end
 
 -- His slab with a picture and a spaced-out word (every slab's: DetailParts.SlabWords), both changing with `look`
--- ({ Kind, Picture, Word }). `pop` swells the picture.
+-- ({ Kind, Picture, Word }). `pop` swells the picture. `strike`, for a slab whose price can be struck out and given
+-- away.
 local function slab(
 	look: () -> { Kind: string, Picture: string?, Word: string },
 	hand: Hand.TReaction,
 	pop: (() -> number)?,
-	props: { [any]: any }
+	props: { [any]: any },
+	strike: PriceStrike.TStrike?
 ): TextButton
 	return Components.Button({
 		AnchorPoint = Vector2.new(0.5, 0.5),
@@ -314,18 +320,32 @@ local function slab(
 			create("UIScale")({ Scale = hand.Scale }),
 			Hand.WashLayer(hand, 3, 3),
 			Components.Sheen(hand.Glint, 3),
-			DetailParts.SlabWords({
-				Glyph = function(): string?
-					return look().Picture
-				end,
-				Word = function(): string
-					return look().Word
-				end,
-				Kind = function(): string
-					return look().Kind
-				end,
-				Pop = pop,
-			}),
+			DetailParts.SlabWords(
+				{
+					Glyph = function(): string?
+						return look().Picture
+					end,
+					Word = function(): string
+						return look().Word
+					end,
+					Kind = function(): string
+						return look().Kind
+					end,
+					Pop = pop,
+				},
+				if strike
+					then {
+						AnchorPoint = Vector2.new(0.5, 0.5),
+						Position = UDim2.fromScale(0.5, 0.5),
+						create("UIScale")({
+							Scale = function()
+								return PriceStrike.Scale(strike.Since())
+							end,
+						}),
+					}
+					else nil
+			),
+			if strike then PriceStrike.Build(strike, Layout.STRIKE_WIDTH, Palette.Green) else nil,
 		}),
 		props,
 	}) :: TextButton
@@ -421,7 +441,15 @@ function Info.Build(state: Types.TWeaponsState, actions: Types.TWeaponsActions, 
 	end)
 	-- A purchase waits for every answer (its Sync is held while its Gems fly). BoughtAt is where a purchase's Gems
 	-- land, in the future while they fly.
+	local isGift = derive(function(): boolean
+		return lobbyGuide.IsGift("Gun")
+	end)
+	local struck = PriceStrike.Since(state.Now, lobbyGuide.StruckAt)
+	local isStruck = derive(function(): boolean
+		return isGift() and PriceStrike.IsFree(struck())
+	end)
 	local canBuy = derive(function(): boolean
+		if isGift() then return level() == nil and state.Pending() == nil and state.Now() >= state.BoughtAt() end
 		if level() or way() ~= "Gems" or state.Gems() - owed() < gun().Price then return false end
 		return state.Pending() == nil and owed() == 0 and state.Now() >= state.BoughtAt()
 	end)
@@ -600,6 +628,8 @@ function Info.Build(state: Types.TWeaponsState, actions: Types.TWeaponsActions, 
 				if state.IsPlusMember() then return { Kind = "Go", Picture = EIcons.GiftBox, Word = "CLAIM FREE" } end
 				return { Kind = "Violet", Picture = "Plus", Word = "GET ROBLOX PLUS" }
 			end
+			-- The tutorial's gift, once its price is struck out.
+			if isStruck() then return { Kind = "Go", Picture = EIcons.GiftBox, Word = "FREE" } end
 			return {
 				Kind = if canBuy() then "Gold" else "Off",
 				Picture = EIcons.Gem,
@@ -997,7 +1027,7 @@ function Info.Build(state: Types.TWeaponsState, actions: Types.TWeaponsActions, 
 							actions.Get()
 						end
 					end,
-				}),
+				}, { IsOn = isGift, Since = struck }),
 			}),
 		}),
 	})

@@ -387,6 +387,10 @@ RangeTricksService.OnStart = function()
 		end,
 		-- The dummies stand on their spots: nothing to slow.
 		Slow = function() end,
+		Crowd = RangeService.CrowdOf,
+		HealthOf = RangeTricksService.HealthOf,
+		-- The range makes no Gold: its bag is only seen.
+		Pay = function() end,
 		Heal = RangeTricksService.Heal,
 		-- A range shot's damage is the gun's alone (RangeService.GunDamage): the bite's stack is the match's.
 		Boost = function() end,

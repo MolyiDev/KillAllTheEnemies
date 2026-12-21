@@ -10,6 +10,10 @@
 -- A character's field also keeps a second cost, CrowdDist, that prices the floor the crowd stands stalled on
 -- (Congestion, written by enemiesUpdate), so the bodies behind a crowd that cannot get through route round it to the
 -- player's open sides and other ways in. Dist stays the floor's own: what "nearest" means, and every other reader's.
+--
+-- A field is flooded a slice of a frame at a time into a spare buffer and shown whole when it is done (one was 5.8 to
+-- 6.6 ms of a frame: performance/19-actors.md), so Dist and CrowdDist are other buffers after each flood: read them off
+-- the field each time, never keep one.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
@@ -28,9 +32,15 @@ local CONGESTION_MAX = 40
 -- One bucket per possible cost remainder: the largest step cost plus one.
 local BUCKETS = COST_DIAGONAL + CONGESTION_MAX + 1
 -- A field is rebuilt only when its source moved to a new node or a barricade changed the graph, and no faster than
--- these, so a party running around costs a handful of floods a second.
-local REBUILDS_PER_FRAME = 1
+-- this, so a party running around costs a handful of floods a second.
 local MIN_REBUILD_SECONDS = 0.25
+-- What the floods take of a frame, in seconds, and what they take while more than BEHIND are due (one player on the move
+-- asks for two at a time; four ask for more than the first slice gives).
+local SLICE = 0.002
+local SLICE_BEHIND = 0.0035
+local BEHIND = 2
+-- How many cost steps a flood goes between looks at the clock.
+local STEPS_A_LOOK = 8
 
 export type TNavField = {
 	Dist: buffer,
@@ -60,12 +70,46 @@ NavService.BarricadeField = nil :: TNavField?
 
 local characterNodes: { [number]: number } = {}
 local barricadeSources: { number } = {}
-local blockedVisited: { number } = {}
-local bucketLists: { { number } } = table.create(BUCKETS)
-local bucketCounts: { number } = table.create(BUCKETS, 0)
-for i = 1, BUCKETS do
-	bucketLists[i] = {}
+
+-- A flood on its way: what it fills, over which nodes, and how far it is. Its lists are its own, so one done at once
+-- (Flood, DistTo) never meets the one being sliced.
+type TRun = {
+	Dist: buffer,
+	IsPriced: boolean,
+	Cost: number,
+	Pending: number,
+	Lists: { { number } },
+	Counts: { number },
+	-- The blocked nodes it went through.
+	Visited: { number },
+	VisitedCount: number,
+}
+
+local function newRun(): TRun
+	local lists = table.create(BUCKETS)
+	for i = 1, BUCKETS do
+		lists[i] = {}
+	end
+	return {
+		Dist = buffer.create(0),
+		IsPriced = false,
+		Cost = 0,
+		Pending = 0,
+		Lists = lists,
+		Counts = table.create(BUCKETS, 0),
+		Visited = {},
+		VisitedCount = 0,
+	}
 end
+
+local wholeRun = newRun()
+local slicedRun = newRun()
+-- The field being flooded in slices (nil for none), which of its costs, and the buffer it is flooded into: the last
+-- one a field gave up.
+local slicedField: TNavField? = nil
+local isSlicedCrowd = false
+local isBehind = false
+local spare = buffer.create(0)
 
 local function newField(nodeCount: number, isCrowdAware: boolean): TNavField
 	return {
@@ -81,35 +125,51 @@ local function newField(nodeCount: number, isCrowdAware: boolean): TNavField
 	}
 end
 
--- Floods `dist` from `field`'s sources over the REVERSE links (ArenaCore's packed incoming lists), so each node's cost
--- is its cost to walk TO a source, each step onto a node costing its Congestion too when `isCrowdAware`. Dial's
--- algorithm: link costs are small integers, so a ring of buckets replaces the heap and a flood is linear in the nodes.
-local function floodInto(nav: ArenaCore.TNavGrid, field: TNavField, dist: buffer, isCrowdAware: boolean)
+-- Starts `run` on flooding `dist` from `field`'s sources, each step onto a node costing its Congestion too when
+-- `isCrowdAware`.
+local function begin(run: TRun, nav: ArenaCore.TNavGrid, field: TNavField, dist: buffer, isCrowdAware: boolean)
 	local nodeCount = nav.NodeCount
 	buffer.fill(dist, 0, 0xFF, nodeCount * 4)
-	local blocked = NavService.Blocked
-	local congestion = NavService.Congestion
-	local isPriced = isCrowdAware and buffer.len(congestion) >= nodeCount
-	local incomingStart = nav.IncomingStart
-	local incomingNode = nav.IncomingNode
-	local incomingCost = nav.IncomingCost
-
+	run.Dist = dist
+	run.IsPriced = isCrowdAware and buffer.len(NavService.Congestion) >= nodeCount
+	run.Cost, run.Pending, run.VisitedCount = 0, 0, 0
+	local counts = run.Counts
 	for i = 1, BUCKETS do
-		bucketCounts[i] = 0
+		counts[i] = 0
 	end
 
-	local pending = 0
+	local first = run.Lists[1]
 	for _, source in field.Sources do
 		if source < 0 or source >= nodeCount then continue end
 		writeu32(dist, source * 4, 0)
-		bucketCounts[1] += 1
-		bucketLists[1][bucketCounts[1]] = source
-		pending += 1
+		counts[1] += 1
+		first[counts[1]] = source
+		run.Pending += 1
 	end
+end
 
-	local blockedCount = 0
-	local cost = 0
+-- Carries `run` on until it is done (true) or the clock is past `untilAt` (nil: to its end). It goes over the REVERSE
+-- links (ArenaCore's packed incoming lists), so each node's cost is its cost to walk TO a source. Dial's algorithm: link
+-- costs are small integers, so a ring of buckets replaces the heap and a flood is linear in the nodes. Congestion may
+-- change between slices (a node is priced once, as the flood leaves it); Blocked may not (SetBlocked starts it over).
+local function advance(run: TRun, nav: ArenaCore.TNavGrid, untilAt: number?): boolean
+	local dist = run.Dist
+	local isPriced = run.IsPriced
+	local blocked = NavService.Blocked
+	local congestion = NavService.Congestion
+	local incomingStart = nav.IncomingStart
+	local incomingNode = nav.IncomingNode
+	local incomingCost = nav.IncomingCost
+	local bucketLists, bucketCounts, blockedVisited = run.Lists, run.Counts, run.Visited
+	local blockedCount = run.VisitedCount
+	local pending = run.Pending
+	local cost = run.Cost
+
 	while pending > 0 do
+		if untilAt and cost % STEPS_A_LOOK == 0 and os.clock() >= untilAt then
+			run.Cost, run.Pending, run.VisitedCount = cost, pending, blockedCount
+			return false
+		end
 		local slot = cost % BUCKETS + 1
 		local list = bucketLists[slot]
 		-- Step costs are 10 to 14 + CONGESTION_MAX, never 0, so nothing is added to this slot while it is walked: the
@@ -148,6 +208,12 @@ local function floodInto(nav: ArenaCore.TNavGrid, field: TNavField, dist: buffer
 	for i = 1, blockedCount do
 		writeu32(dist, blockedVisited[i] * 4, INF)
 	end
+	return true
+end
+
+local function floodInto(nav: ArenaCore.TNavGrid, field: TNavField, dist: buffer, isCrowdAware: boolean)
+	begin(wholeRun, nav, field, dist, isCrowdAware)
+	advance(wholeRun, nav)
 end
 
 local function floodPlain(nav: ArenaCore.TNavGrid, field: TNavField)
@@ -170,6 +236,20 @@ end
 local function flood(nav: ArenaCore.TNavGrid, field: TNavField)
 	floodPlain(nav, field)
 	floodCrowd(nav, field)
+end
+
+-- Drops the flood being sliced: its field asks again.
+local function dropSliced()
+	local field = slicedField
+	if not field then return end
+	slicedField = nil
+	if isSlicedCrowd then
+		field.IsCrowdDirty = true
+		field.CrowdRebuiltAt = -math.huge
+	else
+		field.IsDirty = true
+		field.RebuiltAt = -math.huge
+	end
 end
 
 local function markAllDirty()
@@ -225,6 +305,7 @@ function NavService.SetBlocked(nodes: { number }, isBlocked: boolean)
 		end
 	end
 
+	dropSliced()
 	markAllDirty()
 end
 
@@ -264,56 +345,93 @@ function NavService.Reset()
 	table.clear(characterNodes)
 	table.clear(barricadeSources)
 	NavService.BarricadeField = nil
+	slicedField = nil
 	local nav = ArenaCore.Nav
+	spare = buffer.create(if nav then math.max(nav.NodeCount, 1) * 4 else 0)
 	NavService.Blocked = buffer.create(if nav then math.max(nav.NodeCount, 1) else 1)
 	NavService.Congestion = buffer.create(if nav then math.max(nav.NodeCount, 1) else 1)
 end
 
 ArenaCore.OnBaked:Connect(NavService.Reset)
 
-RunService.Heartbeat:Connect(function()
-	local nav = ArenaCore.Nav
-	if not nav then return end
-	local now = os.clock()
-	local budget = REBUILDS_PER_FRAME
-	-- Oldest dirty cost first, a field's own or its crowd's, so one player moving constantly cannot starve another.
-	while budget > 0 do
-		local oldest: TNavField? = nil
-		local oldestAt = math.huge
-		local isCrowd = false
-		for _, field in NavService.CharacterFields do
-			if field.IsDirty and now - field.RebuiltAt >= MIN_REBUILD_SECONDS and field.RebuiltAt < oldestAt then
+-- The field to flood next, whether it is its crowd's cost, and how many are due: the oldest dirty one, a field's own or
+-- its crowd's, so one player moving constantly cannot starve another.
+local function nextDirty(now: number): (TNavField?, boolean, number)
+	local oldest: TNavField? = nil
+	local oldestAt = math.huge
+	local isCrowd = false
+	local due = 0
+	for _, field in NavService.CharacterFields do
+		if field.IsDirty and now - field.RebuiltAt >= MIN_REBUILD_SECONDS then
+			due += 1
+			if field.RebuiltAt < oldestAt then
 				oldest, oldestAt, isCrowd = field, field.RebuiltAt, false
 			end
-			if
-				field.IsCrowdDirty
-				and now - field.CrowdRebuiltAt >= MIN_REBUILD_SECONDS
-				and field.CrowdRebuiltAt < oldestAt
-			then
+		end
+		if field.IsCrowdDirty and now - field.CrowdRebuiltAt >= MIN_REBUILD_SECONDS then
+			due += 1
+			if field.CrowdRebuiltAt < oldestAt then
 				oldest, oldestAt, isCrowd = field, field.CrowdRebuiltAt, true
 			end
 		end
+	end
 
-		local barricades = NavService.BarricadeField
-		if
-			barricades
-			and barricades.IsDirty
-			and now - barricades.RebuiltAt >= MIN_REBUILD_SECONDS
-			and barricades.RebuiltAt < oldestAt
-		then
+	local barricades = NavService.BarricadeField
+	if barricades and barricades.IsDirty and now - barricades.RebuiltAt >= MIN_REBUILD_SECONDS then
+		due += 1
+		if barricades.RebuiltAt < oldestAt then
 			oldest, isCrowd = barricades, false
 		end
-
-		if not oldest then return end
-		debug.profilebegin(if isCrowd then "NavFloodCrowd" else "NavFlood")
-		if isCrowd then
-			floodCrowd(nav, oldest)
-		else
-			floodPlain(nav, oldest)
-		end
-		debug.profileend()
-		budget -= 1
 	end
-end)
+
+	return oldest, isCrowd, due
+end
+
+-- The flood just done takes its field's place of the buffer it had, which the next is flooded into.
+local function showSliced(field: TNavField)
+	if isSlicedCrowd then
+		spare, field.CrowdDist = field.CrowdDist :: buffer, slicedRun.Dist
+		field.IsCrowdReady = true
+	else
+		spare, field.Dist = field.Dist, slicedRun.Dist
+		field.IsReady = true
+	end
+end
+
+-- One slice of a frame for all the floods asked for, however many (a frame can hold the end of one and the start of the
+-- next). A field is clean, and its clock runs, from when its flood begins: whatever changes meanwhile dirties it again.
+function NavService.Step()
+	local nav = ArenaCore.Nav
+	if not nav then return end
+	local now = os.clock()
+	local untilAt = now + (if isBehind then SLICE_BEHIND else SLICE)
+	repeat
+		local field = slicedField
+		if not field then
+			local dirty, isCrowd, due = nextDirty(now)
+			isBehind = due > BEHIND
+			if not dirty then return end
+			field, slicedField, isSlicedCrowd = dirty, dirty, isCrowd
+			if isCrowd then
+				dirty.IsCrowdDirty = false
+				dirty.CrowdRebuiltAt = now
+			else
+				dirty.IsDirty = false
+				dirty.RebuiltAt = now
+			end
+			begin(slicedRun, nav, dirty, spare, isCrowd)
+		end
+
+		debug.profilebegin(if isSlicedCrowd then "NavFloodCrowd" else "NavFlood")
+		local isDone = advance(slicedRun, nav, untilAt)
+		debug.profileend()
+		if isDone then
+			slicedField = nil
+			showSliced(field :: TNavField)
+		end
+	until os.clock() >= untilAt
+end
+
+RunService.Heartbeat:Connect(NavService.Step)
 
 return Ignis.Register(NavService)

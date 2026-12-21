@@ -16,6 +16,7 @@ local Hand = require(script.Parent.Hand)
 local Icons = require(script.Parent.Icons)
 local Pad = require(script.Parent.Pad)
 local PixelSnap = require(script.Parent.PixelSnap)
+local TextFit = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TextFit)
 local Theme = require(script.Parent.Theme)
 local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 
@@ -28,6 +29,9 @@ local Palette = Theme.Palette
 type TProps = { [any]: any }
 
 local NO_PROPS = table.freeze({})
+-- A word key's word, and the least room either side of it.
+local WORD_KEY_TEXT = 20
+local WORD_KEY_PAD = 10
 -- The share of a pad glyph's picture its button fills, and how far and how fast it dips while held.
 local PAD_GLYPH_SHARE = 0.75
 local PAD_GLYPH_DIP = 0.18
@@ -2031,11 +2035,11 @@ function Components.KeyBadge(key: any, size: number, props: TProps?, padKey: any
 			Name = "Key",
 			Size = UDim2.fromOffset(size, size),
 			BackgroundTransparency = 1,
-			Components.KeyBadge(key, size, {
-				Visible = function()
-					return not Pad.IsActive() and not Pad.IsTouch() and read(key) ~= nil
-				end,
-			}),
+			-- No key on a pad, never a second Visible over the badge's own: a key changing there wrote the badge's last, and
+			-- the cap came back behind the glyph.
+			Components.KeyBadge(function(): Enum.KeyCode?
+				return if Pad.IsActive() then nil else read(key)
+			end, size),
 			Components.PadGlyph(padKey, size),
 			props or NO_PROPS,
 		})
@@ -2063,6 +2067,42 @@ function Components.KeyBadge(key: any, size: number, props: TProps?, padKey: any
 			TextSize = function()
 				local length = utf8.len(read(name)) or 1
 				return math.round(size * math.min(0.63, 1.5 / math.max(length, 1)))
+			end,
+			TextColor3 = Palette.White,
+			Text = name,
+			ZIndex = 2,
+		}),
+		props or NO_PROPS,
+	})
+end
+
+Components.WORD_KEY_SIZE = Vector2.new(84, 38)
+
+-- A key named by a word (SPACE) as a wide cap (WORD_KEY_SIZE), where a KeyBadge's square draws the word at a third of
+-- the cap: smaller only for a rebound key's longer name. `key` as KeyBadge's; not drawn on a pad or a touch screen.
+function Components.WordKey(key: any, props: TProps?): Frame
+	local size = Components.WORD_KEY_SIZE
+	local room = size.X - 2 * WORD_KEY_PAD
+	local name = function(): string
+		local current = read(key)
+		return if current then Components.KeyLabel(current) else ""
+	end
+
+	return Components.Plaque({
+		Name = "Key",
+		Size = UDim2.fromOffset(size.X, size.Y),
+		Visible = function()
+			return read(key) ~= nil and not Pad.IsTouch() and not Pad.IsActive()
+		end,
+		create("TextLabel")({
+			Size = UDim2.fromScale(1, 1),
+			BackgroundTransparency = 1,
+			FontFace = Font.Display,
+			-- A key's name, never translated.
+			AutoLocalize = false,
+			TextSize = function()
+				local width = TextFit.Width(name(), WORD_KEY_TEXT)
+				return if width <= room then WORD_KEY_TEXT else math.floor(WORD_KEY_TEXT * room / width)
 			end,
 			TextColor3 = Palette.White,
 			Text = name,

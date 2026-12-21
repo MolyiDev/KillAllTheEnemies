@@ -27,6 +27,7 @@ local Network = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Network)
 local CutsceneController = require(script.Parent.CutsceneController)
 local DialogueController = require(script.Parent.DialogueController)
 local EdgeMarkController = require(script.Parent.EdgeMarkController)
+local EquipmentDropController = require(script.Parent.EquipmentDropController)
 local MatchController = require(script.Parent.MatchController)
 local MissionsController = require(script.Parent.MissionsController)
 local RestController = require(script.Parent.RestController)
@@ -46,6 +47,7 @@ local meteorFx = require(script.Parent.Parent.Utils.meteorFx)
 local padPrompt = require(script.Parent.Parent.Utils.padPrompt)
 local nearTip = require(script.Parent.Parent.Utils.nearTip)
 local podGuide = require(script.Parent.Parent.Utils.podGuide)
+local sceneBar = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Radio.sceneBar)
 local upgradePodFx = require(script.Parent.Parent.Utils.upgradePodFx)
 local LoadingGate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.LoadingGate)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
@@ -54,7 +56,9 @@ local UiFade = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiFade
 local cameraPath = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.cameraPath)
 local dropPodRig = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.dropPodRig)
 local frameLabel = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.frameLabel)
+local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
+local SwitchesCore = require(ReplicatedStorage.GlobalShared.Core.SwitchesCore)
 local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
 local podClips = require(ReplicatedStorage.GlobalShared.Utils.podClips)
 local PodCore = require(ReplicatedStorage.Shared.Core.PodCore)
@@ -230,7 +234,7 @@ local heldUntil = math.huge
 local isCardUp = source(false)
 local card: extractedPanel.TPanel? = nil
 -- The Gems the run pays this player for extracting, sent as the scene starts.
-local paid = { RunGems = 0, Bonus = 0, Share = 0, Mission = 0, IsMissionLeft = false }
+local paid = { RunGems = 0, Bonus = 0, Share = 0, Mission = 0, IsMissionLeft = false, PieceId = 0 }
 
 -- ============================== The scenes
 
@@ -388,6 +392,29 @@ local function tellCard()
 	card.Set(if home.ReturnAt < math.huge then home.ReturnAt else nil, home.Votes, home.VotesNeeded, home.HasVoted)
 end
 
+-- The done mission's roll for a piece of armor, as the panel plays it: what was owned is asked with the piece it gave left
+-- out (the server sent it with the rest). Nil with no mission done, or with every piece owned already.
+local function armorRolled()
+	if paid.Mission <= 0 then return nil end
+	local pieces, owned = {}, {}
+	local lacking = 0
+	local won = nil
+	for _, piece in EquipmentCore.MISSION_PIECES do
+		local isWon = piece.Id == paid.PieceId
+		local isOwned = not isWon and EquipmentDropController.Owned[piece.Id] == true
+		if not isOwned and not isWon and not SwitchesCore.IsOn("Equipment", piece.Name) then continue end
+		table.insert(pieces, piece)
+		if isWon then won = piece end
+		if isOwned then owned[piece.Id] = true end
+		if not isOwned then
+			lacking += 1
+		end
+	end
+	if lacking == 0 then return nil end
+
+	return { Pieces = pieces, Owned = owned, Won = won }
+end
+
 -- The EXTRACTED panel up over the black, with what the run paid and what it was, until this player plays again or goes
 -- to the lobby. The mouse is theirs for its buttons.
 local function showCard()
@@ -411,6 +438,7 @@ local function showCard()
 			Seconds = math.floor(TimeCore.GameClock),
 			Bosses = RestController.Bosses(),
 			TotalGems = ProfileController.Gems,
+			Armor = armorRolled(),
 		},
 		Tune.PANEL_ORDER,
 		{
@@ -586,7 +614,7 @@ end
 
 -- The letterbox's bars as drawn, each a share of the screen's height (the skip plate rides the bottom one).
 local function barShare(): number
-	return Tune.BARS * (1 - (1 - bars()) ^ 3)
+	return sceneBar.Share(Tune.BARS) * (1 - (1 - bars()) ^ 3)
 end
 
 -- ============================== A rest's pods
@@ -1133,6 +1161,14 @@ local function release()
 	UiFade.SetHidden(false)
 end
 
+-- The tutorial's intro has the screen in the arrival's place, out of a black of its own: the hold ends unseen. Left to
+-- run out, it covered the intro's first seconds and then put the HUD up over it.
+function PodController.EndHold()
+	if not isHeld() then return end
+	isHeld(false)
+	if not playing then black(0) end
+end
+
 -- After a scene: the black lifts off the player's own view and the bars slide away.
 local function stepAfter()
 	if not isOverlayUp() then return end
@@ -1213,14 +1249,17 @@ ServerNetworkCutscenes.Arrival.On(beginArrival)
 
 ServerNetworkCutscenes.Extraction.On(beginExtraction)
 
-ServerNetworkCutscenes.Extracted.On(function(runGems: number, bonus: number, share: number, mission: number)
-	paid.RunGems = runGems
-	paid.Bonus = bonus
-	paid.Share = share
-	paid.Mission = mission
-	-- Read as it pays, before a whole squad home ends the run and its mission with it.
-	paid.IsMissionLeft = mission <= 0 and MissionsController.IsUndone()
-end)
+ServerNetworkCutscenes.Extracted.On(
+	function(runGems: number, bonus: number, share: number, mission: number, pieceId: number)
+		paid.RunGems = runGems
+		paid.Bonus = bonus
+		paid.Share = share
+		paid.Mission = mission
+		paid.PieceId = pieceId
+		-- Read as it pays, before a whole squad home ends the run and its mission with it.
+		paid.IsMissionLeft = mission <= 0 and MissionsController.IsUndone()
+	end
+)
 
 ServerNetworkRest.Pods.On(function(players: { Player }, pods: { { At: Vector3, Yaw: number } })
 	local landAt = os.clock() + PodCore.REST_FALL_SECONDS
@@ -1230,7 +1269,8 @@ ServerNetworkRest.Pods.On(function(players: { Player }, pods: { { At: Vector3, Y
 	end
 end)
 
--- The mission done in the rest itself (a crystal shot down in it): EXTRACT's tip drops its warning.
+-- The mission done in the rest itself (a crystal shot down in it): EXTRACT's tip drops its warning, KEEP GOING's
+-- says what dying loses.
 MissionsController.OnDone:Connect(function()
 	local own = restPods[LocalPlayer]
 	if own then tellChoice(own) end
@@ -1266,6 +1306,9 @@ end)
 
 -- A new run (Studio's loop after everybody extracted) takes the panel and every pod down.
 MatchController.OnMatchStarted:Connect(function()
+	-- A run started over under a scene of the last one's whose camera the new run's own takes (the tutorial's intro):
+	-- never stepped again, it stayed "playing", and the body could not walk for the whole run (TimeController).
+	if playing then finish(playing) end
 	hideCard()
 	if not isHeld() then black(0) end
 	clearRest()

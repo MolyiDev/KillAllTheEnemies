@@ -14,8 +14,6 @@ export type TDailyScreenState = {
 	-- The page on show (1 DAILY, 2 SPIN) and when it was picked.
 	Tab: Source<number>,
 	TabAt: Source<number>,
-	-- When the light last crossed a tab whose page has something waiting, every few seconds while it is not on show.
-	CallAt: Source<number>,
 	-- A tab press turned down (the reel still turning), and when.
 	Refused: Source<number>,
 	RefusedAt: Source<number>,

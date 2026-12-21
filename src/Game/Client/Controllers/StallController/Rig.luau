@@ -151,11 +151,13 @@ function Rig.Play(rig: TRig, name: string, clock: number, blend: number?)
 	local track = trackOf(rig, name)
 	if not track then return end
 	local playing = rig.Track
-	if playing then rig.Blend:Start(blend or BLEND) end
-	if playing and playing ~= track then playing:Stop(0) end
+	if playing then
+		rig.Blend:Start(blend or BLEND)
+		rig.Blend:Run()
+		if playing ~= track then playing:Stop(0) end
+	end
 	track:Play(0, 1, 0)
 	track.TimePosition = 0
-	if playing then rig.Blend:Run() end
 	rig.Playing, rig.Track = name, track
 	rig.StartedAt = clock
 end

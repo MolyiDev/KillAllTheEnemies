@@ -278,7 +278,10 @@ return function(H)
 	local area = {
 		Bodies = bodies,
 		Origin = EYE,
-		CastLob = lobCast,
+		CastArena = function(from, offset)
+			local floor = Crowd.FlatCast(from, offset)
+			return floor, if floor then floor.Distance else offset.Magnitude
+		end,
 		CastWall = function(_, vector)
 			return vector.Magnitude
 		end,
@@ -292,6 +295,7 @@ return function(H)
 			if body == target then area.Aimed = index end
 		end
 		lobPad = gun.HitRadius + LAG_PAD
+		area.LobPad = lobPad
 		area.Range = gun.Range
 		area.Aim = Crowd.ChestOf(target)
 		area.Radius = gun.SplashRadius

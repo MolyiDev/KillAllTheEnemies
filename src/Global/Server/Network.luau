@@ -410,11 +410,17 @@ function SerdesFunctions.Client_Cutscenes_ReadEVENT_VoteSkip(): (nil)
 	return Value
 end
 
-function SerdesFunctions.Client_Cutscenes_ReadEVENT_TutorialBeat(): (number)
-	-- Read BLOCK: 1 bytes
-	local BLOCK_START = Read(1)
-	local Value = buffer.readu8(RecieveBuffer, BLOCK_START + 0)
-	return Value
+function SerdesFunctions.Client_Cutscenes_ReadEVENT_TutorialBeat(): (number, number?)
+	-- Read BLOCK: 2 bytes
+	local BLOCK_START = Read(2)
+	local Value1 = buffer.readu8(RecieveBuffer, BLOCK_START + 0)
+	local Value2
+	if buffer.readu8(RecieveBuffer, BLOCK_START + 1) == 1 then
+		-- Read BLOCK: 1 bytes
+		local BLOCK_START = Read(1)
+		Value2 = buffer.readu8(RecieveBuffer, BLOCK_START + 0)
+	end
+	return Value1, Value2
 end
 
 function SerdesFunctions.Client_Rest_ReadEVENT_Choose(): (number)
@@ -2991,14 +2997,15 @@ function SerdesFunctions.Server_Cutscenes_WriteEVENT_Extraction(Value1: { Player
 	-- END ARRAY
 end
 
-function SerdesFunctions.Server_Cutscenes_WriteEVENT_Extracted(Value1: number, Value2: number, Value3: number, Value4: number): ()
-	-- Allocate BLOCK: 15 bytes
-	local BLOCK_START = Allocate(15)
+function SerdesFunctions.Server_Cutscenes_WriteEVENT_Extracted(Value1: number, Value2: number, Value3: number, Value4: number, Value5: number): ()
+	-- Allocate BLOCK: 16 bytes
+	local BLOCK_START = Allocate(16)
 	buffer.writeu8(SendBuffer, BLOCK_START + 0, 182)
 	buffer.writeu32(SendBuffer, BLOCK_START + 1, Value1)
 	buffer.writeu32(SendBuffer, BLOCK_START + 5, Value2)
 	buffer.writef32(SendBuffer, BLOCK_START + 9, Value3)
 	buffer.writeu16(SendBuffer, BLOCK_START + 13, Value4)
+	buffer.writeu8(SendBuffer, BLOCK_START + 15, Value5)
 end
 
 function SerdesFunctions.Server_Cutscenes_WriteEVENT_TutorialIntro(Value: { At: Vector3, Yaw: number }): ()
@@ -6272,14 +6279,14 @@ Reliable.OnServerEvent:Connect(function(Player: Player, Buffer: buffer, Instance
 				table.insert(Queue.Reliable[23], {Player, Value} :: {any})
 			end
 		elseif Index == 24 then
-			local Value: number = SerdesFunctions.Client_Cutscenes_ReadEVENT_TutorialBeat()
+			local Value1: number, Value2: number? = SerdesFunctions.Client_Cutscenes_ReadEVENT_TutorialBeat()
 			if Events.Reliable[24] ~= nil then
-				task.spawn(Events.Reliable[24], Player, Value)
+				task.spawn(Events.Reliable[24], Player, Value1, Value2)
 			else
 				if #Queue.Reliable[24] > 256 then
 					warn("[Blink]: Event queue of \"TutorialBeat\" exceeded 256, did you forget to implement a listener?")
 				end
-				table.insert(Queue.Reliable[24], {Player, Value} :: {any})
+				table.insert(Queue.Reliable[24], {Player, Value1, Value2} :: {any})
 			end
 		elseif Index == 25 then
 			local Value: number = SerdesFunctions.Client_Rest_ReadEVENT_Choose()
@@ -6762,7 +6769,7 @@ local Returns = table.freeze({
 				end
 			},
 			TutorialBeat = {
-				On = function(Listener: (Player: Player, Value: number) -> ()): () -> ()
+				On = function(Listener: (Player: Player, Value1: number, Value2: number?) -> ()): () -> ()
 					Events.Reliable[24] = Listener
 					for Index, Arguments in Queue.Reliable[24] do
 						task.spawn(Listener, table.unpack(Arguments))
@@ -14455,14 +14462,14 @@ local Returns = table.freeze({
 				end,
 			},
 			Extracted = {
-				Fire = function(Player: Player, Value1: number, Value2: number, Value3: number, Value4: number): ()
+				Fire = function(Player: Player, Value1: number, Value2: number, Value3: number, Value4: number, Value5: number): ()
 					Load(PlayersMap[Player])
-					SerdesFunctions.Server_Cutscenes_WriteEVENT_Extracted(Value1, Value2, Value3, Value4)
+					SerdesFunctions.Server_Cutscenes_WriteEVENT_Extracted(Value1, Value2, Value3, Value4, Value5)
 					PlayersMap[Player] = Save()
 				end,
-				FireAll = function(Value1: number, Value2: number, Value3: number, Value4: number): ()
+				FireAll = function(Value1: number, Value2: number, Value3: number, Value4: number, Value5: number): ()
 					Load()
-					SerdesFunctions.Server_Cutscenes_WriteEVENT_Extracted(Value1, Value2, Value3, Value4)
+					SerdesFunctions.Server_Cutscenes_WriteEVENT_Extracted(Value1, Value2, Value3, Value4, Value5)
 					local Buffer, Size, Instances = SendBuffer, SendCursor, SendInstances
 					for _, Player in Players:GetPlayers() do
 						Load(PlayersMap[Player])
@@ -14472,9 +14479,9 @@ local Returns = table.freeze({
 						PlayersMap[Player] = Save()
 					end
 				end,
-				FireList = function(List: {Player}, Value1: number, Value2: number, Value3: number, Value4: number): ()
+				FireList = function(List: {Player}, Value1: number, Value2: number, Value3: number, Value4: number, Value5: number): ()
 					Load()
-					SerdesFunctions.Server_Cutscenes_WriteEVENT_Extracted(Value1, Value2, Value3, Value4)
+					SerdesFunctions.Server_Cutscenes_WriteEVENT_Extracted(Value1, Value2, Value3, Value4, Value5)
 					local Buffer, Size, Instances = SendBuffer, SendCursor, SendInstances
 					for _, Player in List do
 						Load(PlayersMap[Player])
@@ -14484,9 +14491,9 @@ local Returns = table.freeze({
 						PlayersMap[Player] = Save()
 					end
 				end,
-				FireExcept = function(Except: Player, Value1: number, Value2: number, Value3: number, Value4: number): ()
+				FireExcept = function(Except: Player, Value1: number, Value2: number, Value3: number, Value4: number, Value5: number): ()
 					Load()
-					SerdesFunctions.Server_Cutscenes_WriteEVENT_Extracted(Value1, Value2, Value3, Value4)
+					SerdesFunctions.Server_Cutscenes_WriteEVENT_Extracted(Value1, Value2, Value3, Value4, Value5)
 					local Buffer, Size, Instances = SendBuffer, SendCursor, SendInstances
 					for _, Player in Players:GetPlayers() do
 						if Player == Except then

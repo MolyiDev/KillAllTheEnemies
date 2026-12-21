@@ -16,6 +16,8 @@ export type TCase = {
 	Before: (() -> string?)?,
 	After: (() -> ())?,
 	Phases: { TPhase },
+	-- What the case found out beside its frames, asked for once its phases are over: kept in its result.
+	Note: (() -> { [string]: any })?,
 	-- Run this many times, 1 unless said: what a first time costs (assets, objects made) shows against the next.
 	Times: number?,
 }

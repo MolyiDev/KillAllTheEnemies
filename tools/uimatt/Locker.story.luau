@@ -367,7 +367,7 @@ local ITEMS = {
 	},
 	Horns = { Name = "Horns", Rarity = "Legendary", Model = "Horns", From = "Minotaur", Worn = true },
 	LichCrown = { Name = "Lich Crown", Rarity = "Mythic", Model = "LichCrown", From = "Lich" },
-	KnightHelmet = { Name = "Knight Helmet", Rarity = "Common", Look = EEquipmentIds.KnightHelmet },
+	CommanderHeadset = { Name = "Commander Headset", Rarity = "Common", Look = EEquipmentIds.CommanderHeadset },
 	RexSkull = { Name = "Rex Skull", Rarity = "Epic", Look = EEquipmentIds.RexSkull },
 	QueensFangs = { Name = "Queen's Fangs", Rarity = "Legendary", Look = EEquipmentIds.QueensFangs },
 	KillsCrown = {
@@ -393,7 +393,7 @@ local ITEMS = {
 	},
 	Wings = { Name = "Stone Wings", Rarity = "Epic", Model = "GargoyleWings", Yaw = 20, From = "Gargoyle", Worn = true },
 	Tail = { Name = "Bull Tail", Rarity = "Legendary", Model = "BullTail", Yaw = 120, From = "Minotaur", Worn = true },
-	HipPack = { Name = "Hip Pack", Rarity = "Epic", Look = EEquipmentIds.HipPack },
+	BravoPack = { Name = "Bravo Pack", Rarity = "Epic", Look = EEquipmentIds.BravoPack },
 	Phylactery = { Name = "Phylactery", Rarity = "Mythic", Look = EEquipmentIds.Phylactery },
 	TrophyBelt = {
 		Name = "Trophy Belt",
@@ -430,7 +430,7 @@ local SECTIONS: { [string]: TSection } = {
 			"WitchHat",
 			"Horns",
 			"LichCrown",
-			"KnightHelmet",
+			"CommanderHeadset",
 			"RexSkull",
 			"QueensFangs",
 			"KillsCrown",
@@ -443,7 +443,7 @@ local SECTIONS: { [string]: TSection } = {
 		Word = "EXTRAS",
 		Glyph = EIcons.Amulet,
 		Slots = { "Wings", "Tail", false :: any },
-		Items = { "None", "Wings", "Tail", "HipPack", "Phylactery", "TrophyBelt" },
+		Items = { "None", "Wings", "Tail", "BravoPack", "Phylactery", "TrophyBelt" },
 	},
 	Aura = { Word = "AURA", Glyph = EIcons.Soul, Slots = { false :: any }, Items = {} },
 	Movement = {

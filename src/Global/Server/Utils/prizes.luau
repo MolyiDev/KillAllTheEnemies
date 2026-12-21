@@ -3,7 +3,6 @@
 -- claim, a receipt) are saved together; the caller sends its own answer and syncs afterwards.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
-local DatabaseService = require(ServerScriptService.GlobalServer.Services.DatabaseService)
 local EquipmentService = require(ServerScriptService.GlobalServer.Services.EquipmentService)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
@@ -103,9 +102,7 @@ function prizes.Grant(profile: TProfile.TProfile, list: { PrizesCore.TPrize }, c
 			table.insert(given, prize)
 		elseif kind == "Equipment" then
 			-- A piece has no Gems price, so one held already is nothing more. EquipmentService sends the new one.
-			local save = profile.Equipment or DatabaseService.DeepClone(EquipmentCore.EMPTY)
-			save.Owned[prize.Name :: string] = true
-			profile.Equipment = save
+			EquipmentService.GivePiece(profile, prize.Name :: string, prize.IsEquipped)
 			table.insert(given, prize)
 		elseif kind == "Cosmetic" then
 			EquipmentService.GiveCosmetic(profile, prize.Name :: string)

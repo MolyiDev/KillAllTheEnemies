@@ -1,30 +1,55 @@
--- A story's spotlight on one button in its own place (the tutorial's, ported from Ballarc's, its PlanTutorial.md 4.3):
--- the screen dimmed everywhere but the target, a ring pulsing round the hole in the speaker's colour, the key to press
--- lettered under it, and squares marching from the speaker's face to it. The hole is one Frame the target's size wearing
--- a huge UIStroke in the dim's colour, so the dim covers all but the target and the target stays pressable through it.
--- It irises down from the whole screen onto the target and back out, never pops, and glides from one target to the
--- next. Drawing only: its owner says what to light. A target is a GuiObject or a world point (a square round where it
--- falls on the screen). Stepped on UiClock (UI.md, "UI time is UiClock") while it is up.
+-- A story's spotlight on one button in its own place: the screen dimmed everywhere but the target, a ring pulsing round
+-- the hole in the speaker's colour, the call beside it (the key that presses it, drawn as its own HUD piece draws it, and
+-- what it does: the user's, 2026-12-21, "it may be too little on the actual square of the ability"), and squares marching
+-- from the speaker's face to the key. The hole is one Frame the target's size wearing a huge UIStroke in the dim's
+-- colour, so the target stays pressable through it. It irises onto the target and back out, never pops, and glides from
+-- one target to the next. Drawing only: its owner says what to light. Stepped on UiClock while it is up.
+-- The key never moves on its own: a cap dipping by itself reads as a press the player did not make. Its light breathes
+-- with the ring's, and it moves for a hand (Press, Clear).
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local Workspace = game:GetService("Workspace")
 local vide = require(ReplicatedStorage.Packages.vide)
+local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
+local Pad = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Pad)
+local TextFit = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TextFit)
+local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local uiSounds = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.uiSounds)
 
 export type TTarget = GuiObject | () -> Vector3?
 
+-- What is written beside the target.
+export type TCall = {
+	-- What the press does: "THROW THE DECOY".
+	Word: string,
+	-- The key that presses it, on a keyboard and on a pad, as the target's own badge is given them (sources: a key bound
+	-- again, or a pad picked up, is drawn at once). With neither the word stands alone (a button for the mouse: the ring
+	-- says to click it); a touch screen says TAP.
+	Key: (() -> Enum.KeyCode?)?,
+	PadKey: (() -> Enum.KeyCode?)?,
+	-- A press on the call itself: it reads as a button, on a touch screen above all.
+	Press: (() -> ())?,
+	-- Px at 1080 (on the HUD's scale) kept clear beside the target before the call: a bar the HUD draws there.
+	Clear: number?,
+	-- The call over its target, for one along the screen's foot with others beside it.
+	IsAbove: boolean?,
+}
+
 export type TSpotlight = {
-	-- Lights `target`, ringed in `color`, `word` written under it (the key: "PRESS V").
-	Focus: (target: TTarget, color: Color3, word: string?) -> (),
+	-- Lights `target`, ringed in `color`, `call` beside it.
+	Focus: (target: TTarget, color: Color3, call: TCall?) -> (),
 	-- The squares run from the middle of this GuiObject (the speaker's face) to the target while it is on screen; nil
 	-- hides them.
 	SetLineFrom: (from: GuiObject?) -> (),
 	-- Grows the ring and the word: the press is overdue.
 	SetUrgent: (isUrgent: boolean) -> (),
-	-- Irises back out.
+	-- Its press went in, whatever comes of it: the key goes down.
+	Press: () -> (),
+	-- The press was taken: the call punched out and a ring thrown off the target, as it irises back out.
 	Clear: () -> (),
 	-- Gone: now, or once its iris is out if it is irising out (Clear).
 	Destroy: () -> (),
@@ -51,9 +76,39 @@ local Tune = table.freeze({
 	DOT = 8,
 	DOT_GAP = 22,
 	DOT_SPEED = 80,
-	WORD = 30,
-	WORD_GAP = 22,
-	URGENT_SCALE = 1.3,
+	-- The line ends this far off the key. A square fades in over its first DOT_IN and out over its last DOT_OUT, or this
+	-- share of a short line, which would never be solid: one hidden whole at the end left a hole until the next came up,
+	-- and the tip blinked 4 times a second.
+	DOT_CLEAR = 8,
+	DOT_IN = 14,
+	DOT_OUT = 66,
+	DOT_OUT_MOST = 0.4,
+	-- How far over the speaker's face they rise before they turn for the key.
+	DOT_RISE = 34,
+	WORD = 46,
+	KEY = 78,
+	KEY_GAP = 20,
+	TAP_PAD = 22,
+	WORD_GAP = 30,
+	-- The call stands beside the target, on the side with the most room, never under it: under a card at the screen's
+	-- edge it lay across the squares from the speaker's face. Drawn smaller where a long language outgrows that room, and
+	-- under the target only where neither side has this share of its size.
+	LEAST_BESIDE = 0.6,
+	EDGE = 24,
+	URGENT_SCALE = 1.25,
+	URGENT_RING = 1.3,
+	-- The call lands this much bigger, and taken it punches out this much and is gone.
+	CALL_FROM = 0.45,
+	TAKEN_PUNCH = 0.22,
+	TAKEN_PUNCH_SECONDS = 0.09,
+	TAKEN_SECONDS = 0.3,
+	-- The key under a press: how far down, and how long it is coming back.
+	KEY_DIP = 0.2,
+	KEY_SECONDS = 0.22,
+	-- The ring thrown off the target as its press is taken.
+	ECHO_REACH = 150,
+	ECHO_SECONDS = 0.45,
+	ECHO_RING = 14,
 	STROKE = 6000,
 	-- A target lost for less than this keeps its hole: a FadeGroup hides its content for a frame as it moves it out of
 	-- its CanvasGroup (the HUD's kept column at the end of its fade in), and one frame of goal 0 flung the iris open
@@ -62,6 +117,8 @@ local Tune = table.freeze({
 })
 
 local WHITE = Color3.new(1, 1, 1)
+local TAP = Translate.Mark("TAP")
+local create = vide.create
 
 type TSpring = { X: number, V: number, Goal: number, Hz: number, Damping: number }
 
@@ -111,6 +168,206 @@ local function edgeDistance(half: Vector2, direction: Vector2): number
 	return math.min(alongX, alongY)
 end
 
+-- Where the call stands by a target of `size` at `at`, its size at a scale of 1 `natural` and its scale `wanted` at the
+-- most: the point of it that is held (its AnchorPoint), where, and its scale.
+local function placeCall(
+	call: TCall,
+	at: Vector2,
+	size: Vector2,
+	natural: Vector2,
+	wanted: number,
+	viewport: Vector2,
+	unit: number
+): (Vector2, Vector2, number)
+	local gap, edge = Tune.WORD_GAP * unit, Tune.EDGE * unit
+	local clear = (call.Clear or 0) * Theme.HudScale(viewport.Y)
+	local leftRoom = at.X - gap - clear - edge
+	local rightRoom = viewport.X - (at.X + size.X) - gap - clear - edge
+	local room = math.max(leftRoom, rightRoom)
+	local width = math.max(natural.X, 1)
+	if not call.IsAbove and room >= width * unit * Tune.LEAST_BESIDE then
+		-- Held by the end at the target, so it grows away from it.
+		local isLeft = leftRoom >= rightRoom
+		local x = if isLeft then at.X - gap - clear else at.X + size.X + gap + clear
+		return Vector2.new(if isLeft then 1 else 0, 0.5),
+			Vector2.new(x, at.Y + size.Y / 2),
+			math.min(wanted, room / width)
+	end
+
+	-- Under it, or over one with no room under, held inside the screen.
+	local fit = math.min(wanted, (viewport.X - edge * 2) / width)
+	local tall = natural.Y * fit
+	local isAbove = call.IsAbove or at.Y + size.Y + gap + tall + edge > viewport.Y
+	local half = width * fit / 2 + edge
+	local x = math.clamp(at.X + size.X / 2, half, math.max(half, viewport.X - half))
+	local y = if isAbove then at.Y - gap - tall / 2 else at.Y + size.Y + gap + tall / 2
+	return Vector2.new(0.5, 0.5), Vector2.new(x, y), fit
+end
+
+-- The call drawn: the target's own key badge (Components.KeyBadge, the pad's glyph on a pad) grown, or TAP on the
+-- same cap on a touch screen, lit in `tint` as far as `glow`, then the word lettered. `dip` (0 to 1) is the key pressed.
+local function callRow(
+	call: () -> TCall?,
+	tint: () -> Color3,
+	alpha: () -> number,
+	dip: () -> number,
+	glow: () -> number
+): Frame
+	local function keyOf(name: "Key" | "PadKey"): Enum.KeyCode?
+		local current = call()
+		local key = if current then current[name] else nil
+		return if key then key() else nil
+	end
+	local function key(): Enum.KeyCode?
+		return keyOf("Key")
+	end
+	local function padKey(): Enum.KeyCode?
+		return keyOf("PadKey")
+	end
+	local isRound = function(): boolean
+		return Pad.IsActive() and not Pad.IsTouch()
+	end
+	local tapSize = math.round(Tune.KEY * 0.5)
+	local width = vide.derive(function(): number
+		if not Pad.IsTouch() then return Tune.KEY end
+		return math.max(Tune.KEY, TextFit.Width(Translate.T(TAP), tapSize) + Tune.TAP_PAD * 2)
+	end)
+
+	return create("Frame")({
+		Name = "Row",
+		AutomaticSize = Enum.AutomaticSize.XY,
+		BackgroundTransparency = 1,
+		create("Frame")({
+			Name = "Line",
+			AutomaticSize = Enum.AutomaticSize.XY,
+			BackgroundTransparency = 1,
+			create("UIListLayout")({
+				FillDirection = Enum.FillDirection.Horizontal,
+				VerticalAlignment = Enum.VerticalAlignment.Center,
+				SortOrder = Enum.SortOrder.LayoutOrder,
+				Padding = UDim.new(0, Tune.KEY_GAP),
+			}),
+			create("Frame")({
+				Name = "Key",
+				LayoutOrder = 1,
+				BackgroundTransparency = 1,
+				Size = function()
+					return UDim2.fromOffset(width(), Tune.KEY)
+				end,
+				Visible = function()
+					if call() == nil then return false end
+					return Pad.IsTouch() or (if Pad.IsActive() then padKey() else key()) ~= nil
+				end,
+				create("Frame")({
+					Name = "Cap",
+					AnchorPoint = Vector2.new(0.5, 0.5),
+					Position = UDim2.fromScale(0.5, 0.5),
+					Size = UDim2.fromScale(1, 1),
+					BackgroundTransparency = 1,
+					create("UIScale")({
+						Scale = function()
+							return 1 - Tune.KEY_DIP * dip()
+						end,
+					}),
+					-- Its light, on an ink face of the cap's own shape: the cap's, or a pad button's disc.
+					create("Frame")({
+						Name = "Under",
+						AnchorPoint = Vector2.new(0.5, 0.5),
+						Position = UDim2.fromScale(0.5, 0.5),
+						Size = function()
+							return if isRound() then UDim2.fromScale(0.9, 0.9) else UDim2.fromScale(1, 1)
+						end,
+						BackgroundColor3 = Theme.Palette.Ink,
+						BorderSizePixel = 0,
+						create("UICorner")({
+							CornerRadius = function()
+								return if isRound() then UDim.new(0.5, 0) else UDim.new(0, 6)
+							end,
+						}),
+						create("UIShadow")({
+							BlurRadius = UDim.new(0, 26),
+							Offset = UDim2.new(),
+							Spread = UDim2.fromOffset(4, 4),
+							Color = tint,
+							Transparency = function()
+								return 0.55 - 0.4 * glow()
+							end,
+							ZIndex = -1,
+						}),
+					}),
+					Components.KeyBadge(key, Tune.KEY, { ZIndex = 2 }, padKey),
+					-- The cap's edge lit with it: the badge's own is a hair at this size.
+					create("Frame")({
+						Name = "Lit",
+						Size = UDim2.fromScale(1, 1),
+						BackgroundTransparency = 1,
+						ZIndex = 4,
+						Visible = function()
+							return not isRound()
+						end,
+						create("UICorner")({ CornerRadius = UDim.new(0, 5) }),
+						create("UIStroke")({
+							Color = tint,
+							Thickness = 3,
+							BorderStrokePosition = Enum.BorderStrokePosition.Inner,
+							Transparency = function()
+								return 0.35 - 0.35 * glow()
+							end,
+						}),
+					}),
+					Components.Plaque({
+						Name = "Tap",
+						Size = UDim2.fromScale(1, 1),
+						ZIndex = 2,
+						Visible = Pad.IsTouch,
+						create("TextLabel")({
+							Size = UDim2.fromScale(1, 1),
+							BackgroundTransparency = 1,
+							FontFace = Theme.Font.Display,
+							-- Measured translated (width), so drawn translated here, never by the engine.
+							AutoLocalize = false,
+							TextSize = tapSize,
+							TextColor3 = WHITE,
+							Text = function()
+								return Translate.T(TAP)
+							end,
+							ZIndex = 2,
+						}),
+					}),
+				}),
+			}),
+			Lettered.Words({
+				LayoutOrder = 2,
+				Text = function()
+					local current = call()
+					return if current then current.Word else ""
+				end,
+				Size = Tune.WORD,
+				Color = tint,
+				TextTransparency = alpha,
+				ZIndex = 3,
+			}),
+		}),
+		create("TextButton")({
+			Name = "Press",
+			Size = UDim2.fromScale(1, 1),
+			BackgroundTransparency = 1,
+			Text = "",
+			-- Never the pad's: a selection on it would hold the body and take the button from the ability.
+			Selectable = false,
+			ZIndex = 5,
+			Visible = function()
+				local current = call()
+				return current ~= nil and current.Press ~= nil
+			end,
+			Activated = function()
+				local current = vide.untrack(call)
+				if current and current.Press then current.Press() end
+			end,
+		}),
+	})
+end
+
 local Spotlight = {}
 
 -- A spotlight in a ScreenGui of its own at `order` (over the HUD and a scene's letterbox, under the lines spoken).
@@ -149,33 +406,46 @@ function Spotlight.New(order: number): TSpotlight
 	ringStroke.LineJoinMode = Enum.LineJoinMode.Miter
 	ringStroke.Parent = ring
 
-	-- The word, lettered in the ring's colour (UI/Lettered), sized by the screen and the urgency through its scale.
-	local word = Instance.new("Frame")
-	word.Name = "Word"
-	word.AnchorPoint = Vector2.new(0.5, 0)
-	word.AutomaticSize = Enum.AutomaticSize.X
-	word.BackgroundTransparency = 1
-	word.ZIndex = 3
-	word.Parent = screen
-	local wordScale = Instance.new("UIScale")
-	wordScale.Parent = word
+	local echo = Instance.new("Frame")
+	echo.Name = "Echo"
+	echo.BackgroundTransparency = 1
+	echo.ZIndex = 2
+	echo.Visible = false
+	echo.Parent = screen
+	local echoStroke = Instance.new("UIStroke")
+	echoStroke.LineJoinMode = Enum.LineJoinMode.Miter
+	echoStroke.Parent = echo
+
+	-- The call: the key and the word in a row, sized by the screen and the urgency through its scale.
+	local callScale = Instance.new("UIScale")
+	local callAt = Instance.new("Frame")
+	callAt.Name = "Call"
+	callAt.AutomaticSize = Enum.AutomaticSize.XY
+	callAt.BackgroundTransparency = 1
+	callAt.ZIndex = 3
+	callAt.Visible = false
+	callScale.Parent = callAt
+	callAt.Parent = screen
+	local capAt: GuiObject
 	local drawnAlpha = 1
-	local unmountWord, wordText, wordColor, wordAlpha, lettered = vide.root(function()
-		local text = vide.source("")
+	local drawnGlow = 0
+	local unmountCall, shown, callColor, callAlpha, keyDip, keyGlow = vide.root(function()
+		local call = vide.source(nil :: TCall?)
 		local tint = vide.source(WHITE)
 		local alpha = vide.source(drawnAlpha)
-		local made = Lettered.Words({
-			Text = text,
-			Size = Tune.WORD,
-			Color = tint,
-			TextTransparency = alpha,
-			ZIndex = 3,
-		})
-		made.Parent = word
-		return text, tint, alpha, made
+		local dip = vide.source(0)
+		local glow = vide.source(drawnGlow)
+		local row = callRow(call, tint, alpha, dip, glow)
+		row.Parent = callAt
+		capAt = (row:FindFirstChild("Line") :: Instance):FindFirstChild("Key") :: GuiObject
+		return call, tint, alpha, dip, glow
 	end)
 
+	-- The squares, how many are out, and the size and colour they all wear.
+	local color = WHITE
 	local dots: { Frame } = {}
+	local dotFades: { number } = {}
+	local dotsOut, dotSide, dotColor = 0, 0, WHITE
 	local function dotAt(index: number): Frame
 		local existing = dots[index]
 		if existing then return existing end
@@ -184,13 +454,76 @@ function Spotlight.New(order: number): TSpotlight
 		dot.AnchorPoint = Vector2.new(0.5, 0.5)
 		dot.BorderSizePixel = 0
 		dot.ZIndex = 2
+		dot.Visible = false
+		dot.Size = UDim2.fromOffset(dotSide, dotSide)
+		dot.BackgroundColor3 = dotColor
 		dot.Parent = screen
 		dots[index] = dot
+		dotFades[index] = 0
 		return dot
+	end
+	local function showDots(count: number)
+		for index = math.min(count, dotsOut) + 1, math.max(count, dotsOut) do
+			dots[index].Visible = index <= count
+		end
+		dotsOut = count
+	end
+	local function dressDots(side: number, newColor: Color3)
+		if side == dotSide and newColor == dotColor then return end
+		dotSide, dotColor = side, newColor
+		for _, dot in dots do
+			dot.Size = UDim2.fromOffset(side, side)
+			dot.BackgroundColor3 = newColor
+		end
+	end
+
+	-- From `face` (the speaker's) to a box of half size `half` round `to`, marching. Out of the face's top and up clear of
+	-- its line first (`isUnder`: its chin and down): its name and words run on beside it, and squares straight off its side
+	-- struck through them. Returns how many are out.
+	local function marchDots(
+		face: GuiObject,
+		to: Vector2,
+		half: Vector2,
+		isUnder: boolean,
+		unit: number,
+		at: number
+	): number
+		local start = face.AbsolutePosition - origin.AbsolutePosition
+		start += Vector2.new(face.AbsoluteSize.X / 2, if isUnder then face.AbsoluteSize.Y else 0)
+		local rise = Tune.DOT_RISE * unit * (if isUnder then 0.5 else 1)
+		local out = if isUnder then 1 else -1
+		local bend = start + Vector2.new(0, rise * out)
+		local delta = to - bend
+		if delta.Magnitude <= 1 then return 0 end
+		dressDots(math.max(2, math.round(Tune.DOT * unit)), color)
+		local gap = Tune.DOT_GAP * unit
+		local direction = delta.Unit
+		local reach = rise + delta.Magnitude - edgeDistance(half, direction) - Tune.DOT_CLEAR * unit
+		local fadeIn = Tune.DOT_IN * unit
+		local fadeOut = math.min(Tune.DOT_OUT * unit, reach * Tune.DOT_OUT_MOST)
+		local distance = (at * Tune.DOT_SPEED * unit) % gap
+		local count = 0
+		while distance < reach do
+			local point = if distance < rise
+				then start + Vector2.new(0, distance * out)
+				else bend + direction * (distance - rise)
+			-- In twentieths, so the squares along the middle write nothing.
+			local solid = math.min(distance / fadeIn, (reach - distance) / fadeOut, 1)
+			local fade = math.round((1 - solid) * 20) / 20
+			distance += gap
+			count += 1
+			local dot = dotAt(count)
+			dot.Position = UDim2.fromOffset(math.round(point.X), math.round(point.Y))
+			if dotFades[count] ~= fade then
+				dotFades[count] = fade
+				dot.BackgroundTransparency = fade
+			end
+		end
+
+		return count
 	end
 
 	local target: TTarget? = nil
-	local color = WHITE
 	local lineFrom: GuiObject? = nil
 	local iris = spring(Tune.IRIS_HZ, Tune.IRIS_DAMPING)
 	local urgent = spring(Tune.URGENT_HZ, Tune.URGENT_DAMPING)
@@ -209,12 +542,10 @@ function Spotlight.New(order: number): TSpotlight
 	local isDead = false
 	-- Destroyed while irising out: it goes once the iris is out.
 	local isDestroyWanted = false
-
-	local function hideDots(from: number)
-		for index = from, #dots do
-			dots[index].Visible = false
-		end
-	end
+	-- The last press on it and the one taken (clock).
+	local pressedAt, takenAt = -math.huge, -math.huge
+	-- The call's size at a scale of 1.
+	local natural = Vector2.zero
 
 	local function step(at: number): boolean
 		if isDead then return false end
@@ -225,7 +556,7 @@ function Spotlight.New(order: number): TSpotlight
 		stepSpring(urgent, dt)
 		local viewport = screen.AbsoluteSize
 		local unit = viewport.Y / 1080
-		local scale = 1 + urgent.X * (Tune.URGENT_SCALE - 1)
+		local scale = 1 + urgent.X * (Tune.URGENT_RING - 1)
 		local originAt = origin.AbsolutePosition
 
 		local current = target
@@ -265,54 +596,79 @@ function Spotlight.New(order: number): TSpotlight
 		ringStroke.Thickness = math.max(2, math.round(Tune.RING * unit * scale))
 		ringStroke.Transparency = 1 - math.clamp(share, 0, 1)
 
-		-- The word under the target, or over one it would fall off the screen's foot under.
-		local wordScaled = math.round(Tune.WORD * unit * scale * 20) / 20 / Tune.WORD
-		local wordSize = Tune.WORD * wordScaled
-		local wordGap = Tune.WORD_GAP * unit * scale
-		local isAbove = tightPosition.Y + tightSize.Y + (Tune.WORD_GAP + Tune.WORD) * unit * Tune.URGENT_SCALE
-			> viewport.Y
-		if wordScale.Scale ~= wordScaled then wordScale.Scale = wordScaled end
-		-- Held inside the screen: a button at its edge (the abilities column) has its word run off it.
-		local half = lettered.AbsoluteSize.X / 2 + wordGap
-		local wordX = math.clamp(position.X + size.X / 2, half, math.max(half, viewport.X - half))
-		word.Position = UDim2.fromOffset(
-			math.round(wordX),
-			math.round(if isAbove then position.Y - wordGap - wordSize else position.Y + size.Y + wordGap)
-		)
+		-- The call lands with the iris; taken, it punches out and shrinks away while the iris opens.
+		local taken = clock - takenAt
+		local grown = 1 + Tune.CALL_FROM * (1 - share)
+		if isLeaving then
+			local punch = math.min(taken / Tune.TAKEN_PUNCH_SECONDS, 1)
+			local gone =
+				math.clamp((taken - Tune.TAKEN_PUNCH_SECONDS) / (Tune.TAKEN_SECONDS - Tune.TAKEN_PUNCH_SECONDS), 0, 1)
+			grown = (1 + Tune.TAKEN_PUNCH * punch) * (1 - gone * gone)
+		end
+		local call = shown()
+		local isCallUp = call ~= nil and share > 0.12 and grown > 0.02
+		if callAt.Visible ~= isCallUp then callAt.Visible = isCallUp end
+		if call and isCallUp then
+			-- Its size at a scale of 1, so what it is scaled by never feeds back into where it stands (kept as it shrinks
+			-- away: a size read back off a scale near 0 is noise).
+			if not isLeaving then natural = callAt.AbsoluteSize / callScale.Scale end
+			local wanted = unit * (1 + urgent.X * (Tune.URGENT_SCALE - 1))
+			local anchor, spot, fit = placeCall(call, tightPosition, tightSize, natural, wanted, viewport, unit)
+			-- Clear of the speaker's line, which runs on from its face: over it where the two would meet.
+			local speaker = lineFrom
+			if speaker and speaker.Parent and speaker.AbsoluteSize.Y > 0 then
+				local edge = Tune.EDGE * unit
+				local half = natural.Y * fit * (1 - anchor.Y)
+				local top = speaker.AbsolutePosition.Y - originAt.Y - edge
+				local foot = top + speaker.AbsoluteSize.Y + edge * 2
+				if spot.Y + half > top and spot.Y - half < foot then spot = Vector2.new(spot.X, top - half) end
+			end
+			-- In steps, so a swell writes its labels a few times, not every step.
+			local drawn = math.max(math.round(fit * grown * 100) / 100, 0.01)
+			if callScale.Scale ~= drawn then callScale.Scale = drawn end
+			if callAt.AnchorPoint ~= anchor then callAt.AnchorPoint = anchor end
+			callAt.Position = UDim2.fromOffset(math.round(spot.X), math.round(spot.Y))
+			keyDip(math.round(math.clamp(1 - (clock - pressedAt) / Tune.KEY_SECONDS, 0, 1) * 20) / 20)
+			local lit = math.round((if isLeaving then 1 else pulse) * 10) / 10
+			if lit ~= drawnGlow then
+				drawnGlow = lit
+				keyGlow(lit)
+			end
+		end
 		-- In tenths: the fade writes its labels ten times, not every step.
 		local alpha = math.round((1 - math.clamp(share, 0, 1)) * 10) / 10
 		if alpha ~= drawnAlpha then
 			drawnAlpha = alpha
-			wordAlpha(alpha)
+			callAlpha(alpha)
 		end
 
-		-- From the speaker's face to the hole, marching toward the target, once the iris is nearly closed.
-		local count = 0
-		local from = lineFrom
-		if from and from.Parent and from.AbsoluteSize.X > 0 and share > 0.6 then
-			local startHalf = from.AbsoluteSize / 2
-			local start = from.AbsolutePosition - originAt + startHalf
-			local to = position + size / 2
-			local delta = to - start
-			if delta.Magnitude > 1 then
-				local direction = delta.Unit
-				local gap = Tune.DOT_GAP * unit
-				local reach = delta.Magnitude - edgeDistance(size / 2, direction) - gap
-				local distance = edgeDistance(startHalf, direction) + (clock * Tune.DOT_SPEED * unit) % gap
-				local side = math.max(2, math.round(Tune.DOT * unit))
-				while distance < reach do
-					count += 1
-					local dot = dotAt(count)
-					local point = start + direction * distance
-					dot.Position = UDim2.fromOffset(math.round(point.X), math.round(point.Y))
-					dot.Size = UDim2.fromOffset(side, side)
-					dot.BackgroundColor3 = color
-					dot.Visible = true
-					distance += gap
-				end
-			end
+		-- The ring thrown off the target as its press is taken.
+		local thrown = taken / Tune.ECHO_SECONDS
+		local isThrown = thrown >= 0 and thrown < 1
+		if echo.Visible ~= isThrown then echo.Visible = isThrown end
+		if isThrown then
+			local reach = Tune.ECHO_REACH * unit * (1 - (1 - thrown) ^ 3)
+			echo.Position = UDim2.fromOffset(math.round(tightPosition.X - reach), math.round(tightPosition.Y - reach))
+			echo.Size = UDim2.fromOffset(math.round(tightSize.X + reach * 2), math.round(tightSize.Y + reach * 2))
+			echoStroke.Color = WHITE:Lerp(color, math.min(thrown * 2, 1))
+			echoStroke.Thickness = math.max(1, math.round(Tune.ECHO_RING * unit * (1 - thrown)))
+			echoStroke.Transparency = thrown ^ 1.5
 		end
-		hideDots(count + 1)
+
+		-- To the key (the target with none), once the iris is nearly closed.
+		local count = 0
+		local face = lineFrom
+		if face and face.Parent and face.AbsoluteSize.X > 0 and share > 0.6 then
+			local to, half = position + size / 2, size / 2
+			if callAt.Visible then
+				local cap = if capAt.Visible then capAt else callAt
+				half = cap.AbsoluteSize / 2
+				to = cap.AbsolutePosition - originAt + half
+			end
+			-- A call over a button at the screen's foot is under the face.
+			count = marchDots(face, to, half, call ~= nil and call.IsAbove == true, unit, clock)
+		end
+		showDots(count)
 
 		if isLeaving and iris.X <= 0.02 and settled(iris) then
 			isLeaving = false
@@ -322,7 +678,7 @@ function Spotlight.New(order: number): TSpotlight
 			lastAt = nil
 			if isDestroyWanted then
 				isDead = true
-				unmountWord()
+				unmountCall()
 				screen:Destroy()
 			end
 			return false
@@ -341,7 +697,7 @@ function Spotlight.New(order: number): TSpotlight
 	screen.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
 
 	return {
-		Focus = function(next: TTarget, nextColor: Color3, nextWord: string?)
+		Focus = function(next: TTarget, nextColor: Color3, nextCall: TCall?)
 			local wasShown = target ~= nil and not isLeaving
 			if wasShown and next ~= target and iris.X > 0.5 then
 				isGliding = true
@@ -350,12 +706,14 @@ function Spotlight.New(order: number): TSpotlight
 			elseif not wasShown then
 				isGliding = false
 				iris.X, iris.V = 0, 0
+				urgent.X, urgent.V, urgent.Goal = 0, 0, 0
+				takenAt = -math.huge
 				uiSounds.Play("Open")
 			end
 			target = next
 			color = nextColor
-			wordText(nextWord or "")
-			wordColor(nextColor)
+			shown(nextCall)
+			callColor(nextColor)
 			isLeaving = false
 			iris.Hz, iris.Damping = Tune.IRIS_HZ, Tune.IRIS_DAMPING
 			iris.Goal = 1
@@ -367,14 +725,18 @@ function Spotlight.New(order: number): TSpotlight
 		SetUrgent = function(isUrgent: boolean)
 			urgent.Goal = if isUrgent then 1 else 0
 		end,
+		Press = function()
+			pressedAt = clock
+		end,
 		Clear = function()
 			if not target or isLeaving then return end
 			-- The squares stay until the iris is too open for them (share 0.6), going with it.
 			isGliding = false
 			isLeaving = true
+			pressedAt, takenAt = clock, clock
 			iris.Hz, iris.Damping = Tune.LEAVE_HZ, Tune.LEAVE_DAMPING
+			-- Its urgency stays through it (Focus takes it off): eased down here, a loud call shrank under its own punch.
 			iris.Goal = 0
-			urgent.Goal = 0
 			wake()
 		end,
 		Destroy = function()
@@ -385,7 +747,7 @@ function Spotlight.New(order: number): TSpotlight
 			end
 			isDead = true
 			target = nil
-			unmountWord()
+			unmountCall()
 			screen:Destroy()
 		end,
 	}

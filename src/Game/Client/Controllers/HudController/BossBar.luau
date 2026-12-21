@@ -283,6 +283,9 @@ local OTHER_INK = Palette.Steel
 
 local BossBar = {}
 
+-- The drops' cards as built, in the drops' order (CardAt).
+local cardFrames: { Frame } = table.create(MOST_DROPS)
+
 BossBar.MOST_DROPS = MOST_DROPS
 BossBar.EVENT_FLIGHT_IN = Timing.EVENT_FLIGHT_IN
 BossBar.EVENT_LIFT = Timing.EVENT_LIFT
@@ -544,6 +547,18 @@ local function updateTreasure(
 	memory.Cut, memory.CutVelocity = roll(memory.Cut, memory.CutVelocity, target, ShareRoll.CUT_PERIOD, dt)
 	bar.Cut(math.floor(memory.Cut + 0.5))
 	return memory.Cut ~= target or (seconds >= 0 and seconds <= Timing.LAST_SECONDS)
+end
+
+-- Where the card of the boss's drop `itemId` stands (its middle, an AbsolutePosition), nil with none up: what a won
+-- piece bursts out of (EquipmentDropController).
+function BossBar.CardAt(bar: Types.TBossBar, itemId: number): Vector2?
+	for index, row in bar.Drops() do
+		local frame = cardFrames[index]
+		if row.Id ~= itemId or not frame then continue end
+		return if frame.Visible then frame.AbsolutePosition + frame.AbsoluteSize / 2 else nil
+	end
+
+	return nil
 end
 
 -- One frame of the bar: writes `bar` from `seen`. Returns the UiClock time the HUD's clock must run until for what this
@@ -1504,6 +1519,7 @@ local function dropCards(state: Types.THudState, look: TDropsLook): { Instance }
 				return if piece.IsWon() then Progress(state.Now(), piece.WonAt(), Timing.RING) else 1
 			end, WON_REACH, piece.Accent, 1),
 		})
+		cardFrames[index] = frames[index + 1] :: Frame
 	end
 
 	return frames

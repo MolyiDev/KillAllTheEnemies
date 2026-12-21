@@ -31,6 +31,8 @@ export type TFreeRewardsState = {
 	IsGrandDone: Source<boolean>,
 	IsGrandWaiting: Source<boolean>,
 	GrandAt: Source<number>,
+	-- The gun is out of the prize's card, being revealed (weaponReveal): GrandAt is the moment it is back.
+	IsGunOut: Source<boolean>,
 	ReadyAt: Source<number>,
 	-- UiClock time a press on the prize before every step is done (its slab shakes, the steps not done call).
 	GrandNudgedAt: Source<number>,

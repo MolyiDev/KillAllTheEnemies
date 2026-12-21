@@ -41,6 +41,10 @@ export type TSeatPose = {
 	HandUp: Vector3,
 }
 
+-- A scene's acting over a body's hold (BodyPoseController.Act): its left arm off the gun, turned `Turn` about its
+-- shoulder in the torso's frame, `Share` of the way there (0 to 1, eased toward `Want`); and what its head turns to.
+export type TAct = { Turn: CFrame, Share: number, Want: CFrame?, Look: Vector3? }
+
 export type TRig = {
 	Model: Model,
 	Humanoid: Humanoid,
@@ -138,6 +142,8 @@ export type TRig = {
 	StanceDropVelocity: number,
 	StanceNod: number,
 	StanceNodVelocity: number,
+	-- What a scene has it act over its hold (BodyPoseController.Act), made the first time one is asked for.
+	Act: TAct?,
 	-- The body looks the way it goes, not where it aims (BodyPoseController.Ahead).
 	IsAhead: boolean,
 	-- Its clips carry its torso far from a root that stays (BodyPoseController.Adopt's isTravelling).

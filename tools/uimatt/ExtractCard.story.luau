@@ -1,5 +1,6 @@
 -- The panel a trip home ends on (Utils/extractedPanel) for rur, over the black it stands on, played from its start:
--- Extracted (800 run Gems, +30% 240, a mission's 200, a squad of two), NoMission (no mission done), MissionLeft (home
+-- Extracted (800 run Gems, +30% 240, a mission's 200 and its armor roll missed, a squad of two), ArmorWon (the roll
+-- gives the Bravo Vest, the pack owned before it), ArmorLast (it gives the last piece), NoMission (no mission done), MissionLeft (home
 -- with the run's mission not done, its prize left behind), Voted (this player voted PLAY AGAIN), Tutorial (the
 -- tutorial's results).
 --   Assets/ui/extracted/render.sh [Moment ...]
@@ -8,6 +9,9 @@ local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local BakedLooks = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.BakedLooks)
 local Icons = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Icons)
+local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
+local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
+local EEquipmentIds = require(ReplicatedStorage.Types.Enums.Data.EEquipmentIds)
 local extractedPanel = require(StarterPlayer.StarterPlayerScripts.Client.Utils.extractedPanel)
 
 -- Group-owned pictures and gloss pages 403 offline: each from its file.
@@ -45,7 +49,12 @@ local PAGE_IDS = {
 	"131435511215708",
 	"74353764744934",
 }
-local SWAPS = { [Icons.IMAGE] = ASSETS .. "hud/Icons.png" }
+local SWAPS = {
+	[Icons.IMAGE] = ASSETS .. "hud/Icons.png",
+	[Icons.SHOWCASE] = ASSETS .. "hud/Showcase.png",
+	[Icons.SHOWCASE_FLOOR] = ASSETS .. "hud/ShowcaseFloor.png",
+	["rbxassetid://131076345923453"] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/effects/pistol/soft.png",
+}
 -- Every rendered picture page by its number (the lettered pictures' baked under-layers are on the late ones).
 for index, image in Icons.PICTURE_PAGES do
 	SWAPS[image] = `file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures{index}.png`
@@ -77,7 +86,7 @@ end
 return {
 	vide = vide,
 	controls = {
-		Moment = { "Extracted", "NoMission", "MissionLeft", "Voted", "Tutorial" },
+		Moment = { "Extracted", "ArmorWon", "ArmorLast", "NoMission", "MissionLeft", "Voted", "Tutorial" },
 	},
 	story = function(props)
 		local stage = Instance.new("Frame")
@@ -119,6 +128,22 @@ return {
 					Seconds = 820,
 					Bosses = 2,
 					TotalGems = 16365,
+					Armor = if moment == "NoMission" or moment == "MissionLeft"
+						then nil
+						else {
+							Pieces = EquipmentCore.MISSION_PIECES,
+							Owned = if moment == "ArmorLast"
+								then {
+									[EEquipmentIds.BravoHelmet] = true,
+									[EEquipmentIds.BravoVest] = true,
+									[EEquipmentIds.BravoPack] = true,
+								}
+								else { [EEquipmentIds.BravoPack] = true },
+							Won = if moment == "ArmorWon"
+								then DataCore.Equipment.ById[EEquipmentIds.BravoVest]
+								elseif moment == "ArmorLast" then DataCore.Equipment.ById[EEquipmentIds.BravoBoots]
+								else nil,
+						},
 				},
 				55,
 				{

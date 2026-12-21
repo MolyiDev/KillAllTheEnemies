@@ -3140,6 +3140,7 @@ python3 film.py look <Clip>[@seconds]     # one moment from the front, three qua
 python3 film.py sheet <Clip> [n]          # n moments of a clip, front over side
 python3 pod_clips.py json && lune run clips_to_rbxm.luau   # clips/<Clip>.rbxm: KeyframeSequences, 60 keys a second, Action
 python3 upload.py [--go]                  # ids.json (permanent: a changed clip needs its name taken out first)
+                                          # and `put_station.py clips` from the root: the station samples its own copies
 python3 pod_clips.py luau                 # src/Global/Shared/Utils/podClips.luau (ids, seconds, loops, events, steps, POSES, OUTS)
 ```
 
@@ -3154,6 +3155,15 @@ python3 pod_clips.py luau                 # src/Global/Shared/Utils/podClips.lua
   put hands and feet into numbers, so clips seam by `mix` (a one-shot's ends are carried into the clip it joins:
   every seam reads 0.0000 off). `ground` slides a leg up by however much its sole's lowest corner is under the floor
   it is over (the cabin 0.8, the ramp's slope, the ground 0): a `max`, never a switch.
+- **A sat R6 leg turns about the Torso's foot, as Roblox's own sit** (the user's, 2026-12-21, of a body that "looks a
+  little silly seated": B of four heights, `preview/sit_1_cushion_lowered.png`): half its stud of thickness over that
+  line, half under, so 1.5 of the Torso's 2 studs show over the thighs. The first clips had the legs slid 0.5 up onto
+  the cushion (`SAT_R`, `SAT_L`), which hid half the Torso. **So a seat's cushion is half a stud UNDER the seated
+  Torso's foot**: the pod's went from 2.5 to 2.0 and nothing else moved (the root, the head on its rest, the hands,
+  the cameras). Every seated clip was made and uploaded again; PoseLounge sits 0.14 lower for its slouch, and PoseEdge
+  0.36 higher and 0.33 further out, over the arm rests' deeper sides. The clips and ids before:
+  `Assets/models/_before_seat_b`. The kit reads the cushion and the step off the pod's `rig.json` (`drop_pod.py`
+  first, then the clips). In a Game playtest: the Torso's foot 0.5 over the cushion through Ride, Impact and Seat.
 - **A limb pointing ahead shows its front to the sky** (`limb_turn`): a direction alone leaves the turn about the
   limb's length open, and a sat leg must show its shin up as a hip turned 90 degrees does.
 - **`measure` knows the pod**: the seat's pieces, the pack, the step, the walls (they lean in), the ceiling and each
@@ -3616,8 +3626,10 @@ cd -; Assets/models/TraderRobot/anim/film.sh arrival|shop|reroll|idle|clip <Clip
 - **The contract**: the game stands an anchored `Heart` at the robot's hover place (`StallCore.Layout.ROBOT`) and hangs
   the `Root` part from it on a Motor6D whose C0 and C1 are the waist ring's place in each ((0, 2.05, 0) over the bell's
   mouth); every other joint is the manifest's (`export_robot/manifest.json` `motors`). The Root's Pose is the whole
-  body's move, so **Arrive and Leave carry their own 70 studs of sky**: code lifts the robot only before Arrive's first pose and past Leave's end (`Robot`'s `place`, whose SKY, CLIMB_SPEED and CLIMB_ACCEL are read off these clips: change them together). Proved in
-  numbers: the Transforms put through the manifest's C0 and C1 stand every part where the film has it (0.0002 studs).
+  body's move, so **Arrive and Leave carry their own 70 studs of sky**: code lifts the robot only
+  before Arrive's first pose and past Leave's end (`Robot`'s `place` and `climb`, whose SKY, CLIMB_SPEED and CLIMB_ACCEL
+  are read off these clips: change them together). Proved in numbers: the Transforms put through the manifest's C0 and
+  C1 stand every part where the film has it (0.0002 studs).
   The top Pose is `Heart`, weight 0.
 - **HOVER** is the Idle's first frame. Every clip but Arrive starts on it and every clip but Leave ends on it (`measure`
   prints both, 0.00 to 0.02 studs): the hover's bob is a whole number of beats over each clip (`hover`), and the head's
@@ -3893,3 +3905,128 @@ idle and the MVP's cheer, all our own in place of Roblox's R6 clips (the user: "
   part on its own phase, whole cycles so it joins itself). A cheer runs its curves through their keys, each part late
   on the one before, from a dip of anticipation to its blow and back to the stand.
 
+
+## 68. A live body handed to a copy mid stride, and feet that stay down (the tutorial's one pod, 2026-12-21, filmed in ree / ror, measured in Studio)
+
+The user: "the pod entrance is just too fast and the player slides to it". The live body ran at 22 studs a second to the
+ramp's foot and a copy started the clip there: 1.25 studs in a frame and a dead stop. `StationController/Boarding`,
+`Assets/cinematics/boarding/film.sh` (films it, `measure.py` prints the slide), before and after in its `preview/`.
+
+- **The live body slows before it is handed over** (the game's own walk under it), a few strides out: a copy taken over
+  at a full run has to run too, and the commander's stride at 22 studs a second sinks and skates.
+- **`Commander.Match`**: the copy starts where the live body is, in its pose (read off its parts, let go of over 0.28 s),
+  at the phase whose legs are nearest both in place and in speed. Its way in is one curve from that speed to a walk's.
+- **The copy is on the live body, unseen, before it takes over** (`Commander.Mirror`, `Boarding`'s `shadow`): a joint's
+  Transform reaches its part a frame or two late, and an anchored root showed it sat in the pod for two frames.
+- **A foot that is down stays on its spot** (`TStyle.IsFirm`, `hold`): the leg is moved over whole by what its sole is off
+  the place it came down, let back over the swing; never turned (56). Its strides are shorter (Reach 0.8), or the hips
+  sink at each toe-off and the other foot skims the floor. In Studio: 0.000 to 0.007 studs of slide a step.
+- **A copy stood in a live body throws it**: a Humanoid turns its parts' collision on as it enters the Workspace, so it
+  is turned off once parented, not before (the player went fifteen studs up).
+- **A scene on ground nobody chose plans its camera first** (`StationController/Eyes`): every move is tried over the real
+  ground before it is flown, on the clearer side, its corrections smoothed over the whole of it, and nothing right
+  before the lens over the middle of its frame. **A ray misses what has CanQuery off** (the dig's bones, trees and
+  cactus: his skull was once behind them): Eyes reads their boxes once and meets them by hand. With them and the
+  crystals' real prisms counted, of 400 places on the dig 118 had a fault in scene 11 or the run, now 31, most a sample
+  or two; of 447 falls 52 hid some of his skull in scene 13, now none (`tools/tutorial/pod_sweep.py`).
+- **The steps are fitted to the way** (`Commander.StepTo`), so the clip finds the left foot coming down as its own first
+  step does.
+
+## 69. A photo drawn from a jacket in one move, and looked at through the commander's eyes (scene 12, 2026-12-21, filmed in ror)
+
+The user: the take-out was "tweaking a little like shaking goes out -> in -> out"; the close-up "not as good as it can
+be"; no hand on the photo's corner; "BRAVO + GOOBER + ME" took the feeling out of it (now THE TEAM).
+
+- **Plot a held thing's own path before touching its keys** (`Assets/cinematics/photo/pod_path.sh`: place, speed and turn
+  at 60 Hz, and every turn back on its way). The fist was on 26 keys, several of them "beside the way": the print stopped
+  dead at the slot's mouth (9.4 studs/s to 0.8), was flung to x 1.14, y 1.15 and came back to 0.37, 0.7: three strokes, four
+  turns back across, three ahead. No report on speed changes a frame had shown it.
+- **A gesture is a stroke**: one cubic curve between two places and one smootherstep of time (`ACT.Right`, `stroke`), so
+  speed rises once and falls once. Grip to pocket, pocket to held, held to low, low to pocket, press: five rows where
+  there were 26. Now one peak (4 studs/s) and no turn back on any axis.
+- **What is held is placed from the fingers, not from the arm**: a point on the fist times the print's own turn (on its
+  own stroke, 0.12 s late). Carried in the arm's frame it took every roll of the arm.
+- **A thing leaves a pocket along its own length**, deep past the fingers until they close on it (`PINCH_IN`), or it pops
+  into view the frame it is shown.
+- **A seat clip's arm has a roll of its own**: let go of it over the whole stroke, or a quarter of a second spins it.
+- **An arm slid into its shoulder past its limit kinks the path**: bend the stroke away from the joint.
+- **A close-up is a place in the world**: the print is a real card (`StationController/Print`), seen from the commander's
+  eyes with the planet behind it, where the last one was a picture on flat dark. The planet is not moved there: the pod
+  is seen to come round about its climb, so it is still leaving it. Two versions were mocked up: this, and one
+  take from the front with the picture turned to the lens (no cut, but nobody shows a photo away from themself, and it
+  loses the planet).
+- **A photo with the player in it**: the picture taken once without them, and their own avatar drawn over it in a
+  ViewportFrame on the same lens (they stand in front of everybody). Only their body is run to the flash for it, not the
+  whole set.
+- **Only Studio proves what the engine draws** (0.752, 2026-12-21; ree and ror drew all three): a ViewportFrame in a
+  SurfaceGui standing in the Workspace draws nothing (the gui goes in the PlayerGui with an `Adornee`); an EditableImage
+  draws nothing on a Humanoid's own Head, though an uploaded picture does (`bravoFace.Wear` puts the face on a clear shell
+  over the head); and an image fetched by PreloadAsync still comes in late the first time it is drawn (`Print` draws it
+  unseen under the letterbox first).
+- **In and out of a memory**: the swap to the live set is under the light the paper catches; the moment is then alive
+  inside the same paper on the same grid, and the paper clears. The way back is under the shutter's flash.
+
+## 70. Five people waiting for a photo who never wait: one cause to the next (scene 12's moment, 2026-12-21, filmed in ror, played in Studio)
+
+The user: "one of bravo team is at the left still for some time ... make her/him be doing something like seeing the phone
+and then throwing it ... they need to feel human". `StationController/Photo` (acting) and `PhotoProps`; the film is
+`Assets/cinematics/photo/photo.sh lens`, before and after in its `preview/life_before_after.mp4`.
+
+- **List the waiting first**: a row a body, a column every half second, what they are thinking in it. The old six
+  seconds had Doc stood 1.4 s at the edge of a wide screen, Reyes 2.8 s, Mira 3.2 s, all of them until their cue.
+- **A chain, not five gestures**: each beat is the cause of the next (the head slides in, the phone flies, one ducks, one
+  catches it, she swats him), so everybody has something to look at and the eye is carried across the picture. All of
+  them looking at one thing that moves says "together" more than any pose.
+- **Start in the middle**: on the first frame a fist is already on its way, a cup at a mouth, a foot in the air. The
+  paper and the flash cover the first 0.6 s, so what must be read starts after it.
+- **A thing in the hand is what makes a person**: absorbed is a chest over a phone (the dig's Inspect poses), late is a mug.
+  A prop is always in a hand or in the air: the phone is thrown from where the hand is, falls slower than the world
+  (34 studs/s2, 0.9 s over the group), turns over as it goes, and the catching hand is put on the spot it comes down on.
+- **A hand on a point is a layer** (`HOLDS`, `Commander.ArmTo`): a share keyed over the pose, so a fist bump, a hand
+  before a mouth, a swat and an arm round somebody meet what they touch while both bodies move.
+- **R6's arm straight up only comes to the top of the helmet**, beside the face: a raised hand in front of a low lens hides its
+  owner. Out to the side, or a thing held up in it.
+- **Compose the last frame first, on the widest avatar** (`BODY=dressed`): four abreast and the fifth in the gap, off the
+  floor; every face whole. Then walk the beats back from it.
+- **Hips move, soles do not** (`plant`): a leg follows the chest over it, and leaning ones slid a stud over the moment; each
+  leg is moved over whole to where it stands (0.1 now).
+- **A look at somebody who passes behind you goes round the back of the head**: let go of them before they do (a head
+  turned 9 degrees in a frame).
+- **Key a gesture's peak for the time its spring needs**: beckons 0.25 s apart never got up. One raise, held, one scoop.
+
+## 71. The same four people in the dig, the crystal and the photo (squad Bravo's tells, 2026-12-21, filmed in ror through the game's own Dig and Field)
+
+The user: "you can clearly know that the one that had its weapon thrown to the floor its the one that in the photo
+recreation also dropped something". `Bravo.md` says who does what; this is what made it read.
+
+- **One line of the body, one pose, used in every scene** (`Commander.POSES`: `MiraChase`, `DocCover`), never a likeness
+  posed again. Judge it first in the scene where it is smallest.
+- **A tell is a silhouette, so design it as one**: R6 has short fat limbs and a kit with a pack, and an arm in front of
+  the body or beside the helmet is not there. It reads when it leaves the outline: turned so the side with the arm is the
+  lens's (Kane and Doc swapped places for it), a gun carried on past the hand, something held clear above the head.
+- **Two who mean something together make one picture**: Kane over Doc, his gun a roof, says it at 45 studs; the same
+  Kane with his arms wide, side on, was one more block.
+- **Spread them for the eye that will look**: the four back to back in a square were one white clump from where the
+  player stands. In a row along the way they come from, up off the dark rock, their fill nearly solid, each is made out.
+- **An arm over a helmet**: the shoulder on that side is the high one (the chest rolled, the head tipped away and
+  down), or the arm goes through the helmet.
+- **A gesture must get there**: a pose at rate 5 to 6 takes 0.4 s with the left arm's pace, and beats 0.4 s apart never
+  arrived. Talking hands are at 12.
+- **Film the game's own scene, never a copy of its beats**: `Assets/cinematics/bravo_dig/dig.sh` runs `Dig` itself on
+  stand-in bodies (`before` is the frozen files laid over); `bravo_shut/field.sh` runs `Field`, `bare` for the bodies alone.
+
+## 72. A pocket butler who floats, frets and throws: one act on springs, in code (the Mini GOOBER, 2026-12-21, the film liked, unplayed)
+
+`EquipmentWearController/MiniGoober`, on the lantern's method (section 32) written in the root's own space.
+
+- **A floating thing with a face turns it to who it belongs to**: its wearer's camera is behind them both, so facing ahead it
+  showed them its back all match. It looks back at them once a thing has landed, as long as they are hurt, and one
+  glance in three.
+- **The act only says where each channel should be** (`choose` fills `wanted`), and every channel is a spring toward it (rise,
+  pitch, turn, nod, each arm, the tie, the thruster), each at a rate of its own: the overlap, the overshoot and the way
+  back to the idle come free, and no two parts move in step. What hits (the pop, the whip, the cap landing) is a kick to
+  a spring's speed (`beat`).
+- **What is in the air is its own**: the cap was the head's child and was whipped about with the throw, through the thing it
+  was thrown over. In the air it stands upright over where the head was, and eases back onto the head as it lands.
+- **Notice, make, wind up, throw, settle**: 0.2, 0.22, 0.3, 0.16 s. The cap is at its top as the thing leaves under it.
+- The numbers: 0.0002 studs a frame of second difference floating, 0.08 at the whip; about 5 us a step in ree.

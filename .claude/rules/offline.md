@@ -1,0 +1,32 @@
+---
+paths:
+  - "Assets/**"
+  - "tools/ree/**"
+  - "tools/reference/**"
+  - "tools/unity/**"
+  - "tools/uimatt/**"
+  - "VFX.md"
+---
+
+# Seeing effects, models and UI offline (ror, ree, rur), and reading references
+
+- **Seeing effects and UI offline:** `ror` (model or effect to PNGs and MP4), `ree` (Luau against an emulated engine)
+  and `rur-native` (Roblox UI), in `~/.local/bin`, docs in `~/.local/share/roblox-tools/`; workflow VFX.md section 25.
+  - Point `ROR_ROBLOX_CONTENT` (ror, ree) **and** `RUR_ROBLOX_CONTENT` (rur) at Vinegar's Studio `content` folder, or
+    built-in fonts and textures (and a rur ViewportFrame) silently draw nothing. Group-owned images 403: swap ids for
+    local PNGs or set `ROBLOX_ASSET_DELIVERY_API_KEY`. Never hand them a `.ROBLOSECURITY` cookie or
+    `ROR_STUDIO_COOKIE=1`.
+  - ror does not draw `ResampleMode = Pixelated` (judge pixel art in Blender and Studio); it draws a MeshPart at `Size /
+    InitialSize` of its bounds (set both in lune); it draws a SurfaceAppearance's maps from `file://` paths and its
+    `Color`: film a model whose glow or tint matters with them (`Assets/effects/boulder/local_rock.luau`), never a bare
+    `TextureID` copy. A round not yet uploaded is drawn from its `.obj` files (`Assets/effects/tyrant/obj_mesh.py`). A
+    kit's burst templates are `Enabled = false`; a film's `print`s are in its `record/events.json`.
+  - **A film's BEFORE is frozen the day the new one goes in** (`git show HEAD:<file>`, kept beside the film): taken from `src`
+    it is the new code, and looks right (VFX.md 25).
+  - **A body that travels is filmed with the camera carried with it** (`--camera-track` keys from a first film:
+    `Assets/effects/gargoyle/preview_flight.sh follow`). **A drawn reach is filmed from straight above with the dealt
+    reach drawn on, counting lit pixels along the axes** (VFX.md 62: a template's own numbers were off by a third).
+
+- **References:** `python3 tools/clipshake.py <clip> <start s> <seconds> [crop]` prints a reference clip's camera
+  shake (measure it before tuning ours); `python3 -I tools/unity/psdump.py <Assets> <prefab or folder>` prints a Unity
+  game's particle systems (`../Guns N Goblins`); ideas taken from one are filmed before and after first (VFX.md 50).

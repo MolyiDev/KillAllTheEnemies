@@ -106,6 +106,8 @@ local state: Types.TShopState = {
 	IsOpen = source(false),
 	ToggledAt = source(-math.huge),
 	Owned = source({} :: { [string]: boolean }),
+	StarterEndsAt = source(0),
+	IsStarterOver = source(false),
 	Trying = source({} :: { [string]: boolean }),
 	IsRestricted = source(true),
 	Page = source(1),
@@ -215,6 +217,37 @@ end
 -- Whether the player holds pass `name` (ShopCore.OFFERS' Name: "Colors"), as Shop.State last said. Reads a vide source.
 function ShopController.Owns(name: string): boolean
 	return state.Owned()[name] == true
+end
+
+-- When the Starter Pack stops being offered to the player, os.time(); 0 while there is none to offer: its clock not
+-- started (their first match), over, held already or off sale. Reads vide sources.
+function ShopController.StarterEndsAt(): number
+	local offer = ShopCore.ByName[ShopCore.STARTER]
+	if state.Owned()[offer.Name] or not Parts.IsOffered(state, offer) then return 0 end
+	return state.StarterEndsAt()
+end
+
+-- Whether offer `name` may be offered to the player now: not theirs, and on sale to them. Reads vide sources.
+function ShopController.IsOffering(name: string): boolean
+	local offer = ShopCore.ByName[name]
+	return not state.Owned()[name] and Parts.IsOffered(state, offer)
+end
+
+-- The bundle the lobby's badge offers the player today, by Name: one they do not hold, a day each. nil until the Starter
+-- Pack is behind them, held or over (its clock starts after their first match), and once every bundle is theirs. Reads
+-- vide sources.
+function ShopController.BundleOfDay(): string?
+	if not state.Owned()[ShopCore.STARTER] and not state.IsStarterOver() then return nil end
+	local bundle = ShopCore.BundleOn(Workspace:GetServerTimeNow(), function(offer: ShopCore.TOffer): boolean
+		return ShopController.IsOffering(offer.Name)
+	end)
+	return if bundle then bundle.Name else nil
+end
+
+-- The Robux offer `name` costs the player (regional pricing), its listed price until Roblox has said. Reads a vide source.
+function ShopController.PriceOf(name: string): number
+	local prices = if state.Prices then state.Prices() else nil
+	return if prices and prices[name] then prices[name] else ShopCore.ByName[name].Robux
 end
 
 -- Whether the player is trying offer `name` now: the game's own free trial of it on (Shop.Trials, TrialsCore), or
@@ -435,7 +468,7 @@ end
 function ShopController.ShowOffer(name: string)
 	local offer = ShopCore.ByName[name]
 	if not offer or not Popup.CanShow(name) then return end
-	if not ShopCore.IsOnSale(offer) then
+	if not Parts.IsOffered(state, offer) then
 		uiSounds.Play("Back")
 		return
 	end
@@ -532,23 +565,24 @@ local actions: Types.TShopActions = {
 		stir(now + TabBar.PICK_SECONDS)
 		SoundsCore.PlayClick()
 	end,
-	-- A pass through Roblox's game pass prompt, anything else through its product prompt; the price holds in until the
-	-- prompt is answered.
+	-- An offer with a product through Roblox's product prompt, a pass through its own; the price holds in until the prompt
+	-- is answered.
 	Buy = function(name: string)
 		local offer = ShopCore.ByName[name]
 		if not offer then return end
-		local id = if offer.GamePassId ~= 0 then offer.GamePassId else offer.ProductId
-		if id == 0 or not ShopCore.IsOnSale(offer) or (offer.IsRandomItem and state.IsRestricted()) then
+		local isPass = offer.ProductId == 0
+		local id = if isPass then offer.GamePassId else offer.ProductId
+		if id == 0 or not Parts.IsOffered(state, offer) then
 			refuse(name)
 			return
 		end
 
 		stampOffer(state.PressedAt, name)
 		setPrompting(true)
-		if offer.GamePassId ~= 0 then
-			MarketplaceService:PromptGamePassPurchase(LocalPlayer, offer.GamePassId)
+		if isPass then
+			MarketplaceService:PromptGamePassPurchase(LocalPlayer, id)
 		else
-			MarketplaceService:PromptProductPurchase(LocalPlayer, offer.ProductId)
+			MarketplaceService:PromptProductPurchase(LocalPlayer, id)
 		end
 	end,
 	OpenGift = function(name: string)
@@ -556,7 +590,7 @@ local actions: Types.TShopActions = {
 		-- A bundle holding spins or brews may not be bought for somebody else where random items are restricted.
 		local isRandom = offer ~= nil and (offer.IsRandomItem or ShopCore.HasRandomContent(offer))
 		local isOn = offer ~= nil
-			and ShopCore.IsOnSale(offer)
+			and Parts.IsOffered(state, offer)
 			and SwitchesCore.IsSystemOn(ESystems.Gifts)
 			and SwitchesCore.IsProductOn(offer.GiftProductId)
 		if not offer or not isOn or offer.GiftProductId == 0 or (isRandom and state.IsRestricted()) then
@@ -945,6 +979,17 @@ local function step(now: number)
 		state.Popup(nil)
 	end
 
+	-- The Starter Pack's time running out: its card goes from the shop, and leaves if it is the one up over the lobby.
+	local endsAt = state.StarterEndsAt()
+	if
+		endsAt > 0
+		and not state.IsStarterOver()
+		and ShopCore.IsOver(ShopCore.STARTER, endsAt, Workspace:GetServerTimeNow())
+	then
+		state.IsStarterOver(true)
+		if key == ShopCore.STARTER then ShopController.ClosePopup() end
+	end
+
 	-- Before its beats: one leaving this frame lets the next in on the frame after, so the view is built again.
 	pump(now)
 	stepReceipt(now)
@@ -1047,16 +1092,18 @@ local function avatarCopy(): Model?
 end
 
 -- Asks Roblox what this player pays for each offer: it prices them by region (and Plus), and its prompt asks that, so
--- the slab says it too. One it does not answer for keeps its listed price, as every sum in Gems does.
+-- the slab says it too. One it does not answer for keeps its listed price, as every sum in Gems does. A pass Roblox has
+-- off sale is taken off every screen until a later join finds it on.
 local function fetchPrices()
 	local prices: { [string]: number } = {}
 	for _, offer in ShopCore.OFFERS do
-		local isPass = offer.GamePassId ~= 0
+		local isPass = offer.ProductId == 0
 		local id = if isPass then offer.GamePassId else offer.ProductId
 		if id == 0 then continue end
 		local infoType = if isPass then Enum.InfoType.GamePass else Enum.InfoType.Product
 		local ok, info = pcall(MarketplaceService.GetProductInfoAsync, MarketplaceService, id, infoType)
 		if not ok or type(info) ~= "table" then continue end
+		if isPass and info.IsForSale == false then ShopCore.OffSale[offer.Name] = true end
 		local robux = info.PriceInRobux
 		if type(robux) == "number" and robux > 0 then prices[offer.Name] = robux end
 	end
@@ -1293,7 +1340,7 @@ MarketplaceService.PromptGamePassPurchaseFinished:Connect(function(player: Playe
 	if offer and not isPurchased then clearOffer(state.PressedAt, offer.Name) end
 end)
 
-ServerNetworkShop.State.On(function(owned: { number }, isRestricted: boolean, trying: { number })
+ServerNetworkShop.State.On(function(owned: { number }, isRestricted: boolean, trying: { number }, starterEndsAt: number)
 	local byName, tryingByName = {}, {}
 	for _, index in owned do
 		local offer = ShopCore.OFFERS[index]
@@ -1308,6 +1355,8 @@ ServerNetworkShop.State.On(function(owned: { number }, isRestricted: boolean, tr
 		state.Owned(byName)
 		state.Trying(tryingByName)
 		state.IsRestricted(isRestricted)
+		state.StarterEndsAt(starterEndsAt)
+		state.IsStarterOver(ShopCore.IsOver(ShopCore.STARTER, starterEndsAt, Workspace:GetServerTimeNow()))
 	end)
 end)
 

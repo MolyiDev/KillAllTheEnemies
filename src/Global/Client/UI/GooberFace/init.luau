@@ -23,6 +23,8 @@ export type TFace = {
 	Sign: (sign: string, hold: number?) -> (),
 	-- Holds the face still (a stunned beat), or lets it live again.
 	SetStill: (isStill: boolean) -> (),
+	-- A portrait's sign beside its head (in a letterbox's bar, which nothing may leave) or over its corner (the rest).
+	SetSignBeside: (isBeside: boolean) -> (),
 	-- The sign beside it now, for whoever draws it as parts (the robot's cubes): its cubes born at `from` (the
 	-- screen's middle in the sign's studs), nil while none is up. The pose is the face's own, reused every call.
 	SignPose: (from: { number }) -> Signs.TPose?,
@@ -76,6 +78,8 @@ local Tune = table.freeze({
 	-- A portrait's sign: its middle in face pixels from the bezel's top left (over its top right corner), its cubes
 	-- SIGN_PIXELS face pixels apart, each CUBE of that wide.
 	SIGN_AT = Vector2.new(33, -8),
+	-- The same where nothing may stand over the head: beside it, on the side its name is not.
+	SIGN_BESIDE = Vector2.new(-10, 12),
 	SIGN_PIXELS = 2.5,
 	CUBE = 0.88,
 })
@@ -163,11 +167,14 @@ function GooberFace.New(parent: Instance, options: TOptions): TFace
 	-- Where a portrait's sign bursts from: the screen's middle, in the sign's studs.
 	local signK = Tune.SIGN_PIXELS / Signs.PITCH
 	local screenMiddle = Vector2.new(Tune.BEZEL_INSET + width / 2, Tune.BEZEL_INSET + height / 2)
-	local signFrom = {
-		(screenMiddle.X - Tune.SIGN_AT.X) / signK,
-		(Tune.SIGN_AT.Y - screenMiddle.Y) / signK,
-		0.5,
-	}
+	local signAt = Tune.SIGN_AT
+	local signFrom = { 0, 0, 0.5 }
+	local function placeSign(at: Vector2)
+		signAt = at
+		signFrom[1] = (screenMiddle.X - at.X) / signK
+		signFrom[2] = (at.Y - screenMiddle.Y) / signK
+	end
+	placeSign(signAt)
 
 	local layers: { TLayer } = table.create(#LAYERS)
 	for index, name in LAYERS do
@@ -245,8 +252,8 @@ function GooberFace.New(parent: Instance, options: TOptions): TFace
 				hideSquare(square)
 				continue
 			end
-			local px = math.round(Tune.SIGN_AT.X * pixel + x * k)
-			local py = math.round(Tune.SIGN_AT.Y * pixel - (y + shown.Y) * k)
+			local px = math.round(signAt.X * pixel + x * k)
+			local py = math.round(signAt.Y * pixel - (y + shown.Y) * k)
 			local color = math.round(cube.R / 8) * 1e6 + math.round(cube.G / 8) * 1e3 + math.round(cube.B / 8)
 			local image = square.Image
 			if size ~= square.Size then
@@ -307,6 +314,9 @@ function GooberFace.New(parent: Instance, options: TOptions): TFace
 		end,
 		SetStill = function(isStill: boolean)
 			Clock.SetStill(state, isStill)
+		end,
+		SetSignBeside = function(isBeside: boolean)
+			placeSign(if isBeside then Tune.SIGN_BESIDE else Tune.SIGN_AT)
 		end,
 		SignPose = function(from: { number }): Signs.TPose?
 			local shown = Signs.Sample(state.SignWas, state.Sign, state.SignAt, state.SignUntil, now(), from, pose)

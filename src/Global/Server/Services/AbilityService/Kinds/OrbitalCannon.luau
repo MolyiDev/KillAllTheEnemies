@@ -355,6 +355,12 @@ function OrbitalCannon.IsOut(player: Player): boolean
 	return beams[player] ~= nil
 end
 
+-- A story puts out `player`'s beam before its time (the tutorial's, once it has done what it was called for).
+function OrbitalCannon.Detonate(player: Player)
+	local beam = beams[player]
+	if beam and beam.HasFired then endBeam(beam) end
+end
+
 function OrbitalCannon.Clear()
 	for _, beam in beams do
 		endBeam(beam)

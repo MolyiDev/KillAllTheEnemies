@@ -99,6 +99,15 @@ local SENTENCE_MARKS = table.freeze({ ["."] = true, ["!"] = true, ["?"] = true }
 local CLAUSE_MARKS = table.freeze({ [","] = true, [";"] = true, [":"] = true })
 -- Marks that land harder: a shout or a question.
 local LOUD_MARKS = table.freeze({ ["!"] = true, ["?"] = true })
+-- What never starts a row in Japanese or Chinese: closing marks, small kana and the long vowel's stroke.
+local NEVER_FIRST: { [string]: boolean } = {}
+for _, code in
+	utf8.codes(
+		"、。，．・：；！？）」』】〕》〉…ー々ぁぃぅぇぉっゃゅょァィゥェォッャュョ,.!?:;)"
+	)
+do
+	NEVER_FIRST[utf8.char(code)] = true
+end
 -- What a cut voice's letters flicker to.
 local STATIC = table.freeze({ "#", "%", "/", "_", "=", "-", "+", "*", "\\", ":" })
 
@@ -327,6 +336,17 @@ local function read(richText: string, letters: { string }, colors: { Color3 | fa
 end
 
 -- ===== A line =====
+
+-- Whether `letter` is kana or a Han character (U+3000 to U+9FFF, by its first byte): they are written with no spaces.
+local function isUnspaced(letter: string): boolean
+	local lead = string.byte(letter)
+	return lead ~= nil and lead >= 0xE3 and lead <= 0xE9
+end
+
+-- Whether a row may end between two letters with no space there.
+local function canBreak(before: string, after: string): boolean
+	return (isUnspaced(before) or isUnspaced(after)) and not NEVER_FIRST[after]
+end
 
 local function easeOut(u: number): number
 	local v = 1 - math.clamp(u, 0, 1)
@@ -639,7 +659,8 @@ function TypedLine.new(font: Font, zIndex: number, palette: TPalette?): TLine
 
 	-- Wraps the line at whole words to the column and puts every letter at its resting centre, rows from the left.
 	local function lay()
-		-- Pass one: every letter's row. A word goes whole onto the next row when it does not fit.
+		-- Pass one: every letter's row. A word goes whole onto the next row when it does not fit; where a language is
+		-- written with no spaces each letter is a word, with the marks that close it.
 		local rowOf = table.create(count)
 		local row = 1
 		local x = 0
@@ -660,6 +681,7 @@ function TypedLine.new(font: Font, zIndex: number, palette: TPalette?): TLine
 				local wordEnd = index
 				local wordW = 0
 				while wordEnd <= count and letters[wordEnd] ~= " " and letters[wordEnd] ~= "\n" do
+					if wordEnd > index and canBreak(letters[wordEnd - 1], letters[wordEnd]) then break end
 					wordW += advance(wordEnd)
 					wordEnd += 1
 				end

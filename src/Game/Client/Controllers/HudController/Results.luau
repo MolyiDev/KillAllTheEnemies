@@ -85,6 +85,8 @@ local Layout = table.freeze({
 	GEMS_CARD = Vector2.new(632, 190),
 	GEMS_LABEL = Vector2.new(28, 24),
 	GEMS_LABEL_SIZE = 22,
+	-- The most GEMS EARNED may take in a longer language: short of MISSION PRIZE LOST at its longest.
+	GEMS_LABEL_WIDTH = 195,
 	GEM = Vector2.new(65, 109),
 	GEM_SIZE = 67,
 	GEMS_VALUE = Vector2.new(122, 60),
@@ -95,6 +97,12 @@ local Layout = table.freeze({
 	TOTAL_LABEL_SIZE = 20,
 	TOTAL_VALUE_Y = 89,
 	TOTAL_VALUE_SIZE = 36,
+	-- MISSION PRIZE LOST, level with GEMS EARNED and ending over TOTAL: its letters and sign as the pod tip's warning
+	-- (Relics), and the most its words may take.
+	LOST_SIZE = 20,
+	LOST_ICON = 28,
+	LOST_GAP = 10,
+	LOST_WIDTH = 330,
 
 	DOUBLE = Vector2.new(579, 336),
 	DOUBLE_CARD = Vector2.new(632, 210),
@@ -201,6 +209,9 @@ local Timing = table.freeze({
 	GEMS_COUNT = 0.9,
 	GEMS_FLY_DELAY = 1.0,
 	GEMS_SHEEN_DELAY = 0.45,
+	-- The mission's lost prize comes in as the count of the run's Gems ends (GEMS_COUNT_DELAY and GEMS_COUNT).
+	LOST_DELAY = 1.4,
+	LOST = 0.3,
 	-- A flight: thrown out of the gem against drag, hung, then pulled into its target faster and faster. The first
 	-- lands FIRST_LAND after the throw and the rest over SPREAD, in a shuffled order.
 	THROW = 0.42,
@@ -955,7 +966,65 @@ local function landedZero(): number
 	return 0
 end
 
-local function gemsCard(clock: TClock, gems: TGems): Frame
+-- The done mission's prize the squad fell with: its sign and words, in the gold of MISSION NOT DONE.
+local function missionLost(results: Types.TResults, clock: TClock): Frame
+	-- In a derive: every layer of its lettering reads it.
+	local hidden = derive(function(): number
+		return 1 - Motion.Out(clock.Since(Timing.LOST_DELAY, Timing.LOST))
+	end)
+
+	return create("Frame")({
+		Name = "MissionLost",
+		AnchorPoint = Vector2.new(1, 0.5),
+		Position = UDim2.fromOffset(Layout.TOTAL_RIGHT, Layout.GEMS_LABEL.Y + Layout.GEMS_LABEL_SIZE / 2),
+		Size = UDim2.fromOffset(Layout.LOST_ICON + Layout.LOST_GAP + Layout.LOST_WIDTH, Layout.LOST_ICON),
+		BackgroundTransparency = 1,
+		ZIndex = 2,
+		create("UIListLayout")({
+			FillDirection = Enum.FillDirection.Horizontal,
+			HorizontalAlignment = Enum.HorizontalAlignment.Right,
+			VerticalAlignment = Enum.VerticalAlignment.Center,
+			Padding = UDim.new(0, Layout.LOST_GAP),
+			SortOrder = Enum.SortOrder.LayoutOrder,
+		}),
+		create("Frame")({
+			Name = "Sign",
+			LayoutOrder = 1,
+			Size = UDim2.fromOffset(Layout.LOST_ICON, Layout.LOST_ICON),
+			BackgroundTransparency = 1,
+			Lettered.Picture({
+				Picture = EIcons.Warning,
+				Longest = Layout.LOST_ICON,
+				LetterSize = Layout.LOST_SIZE,
+				Weight = Lettered.GLYPH_WEIGHT,
+				Color = Palette.Gold,
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = UDim2.fromScale(0.5, 0.5),
+				ImageTransparency = hidden,
+				ZIndex = 2,
+			}),
+		}),
+		Lettered.Words({
+			LayoutOrder = 2,
+			Size = Layout.LOST_SIZE,
+			MaxWidth = Layout.LOST_WIDTH,
+			Color = Palette.Gold,
+			IsVerbatim = true,
+			TextTransparency = hidden,
+			Text = function()
+				return Translate.F(
+					"MISSION PRIZE LOST  {gems} GEMS",
+					{ gems = Components.Commas(results.MissionLost()) }
+				)
+			end,
+			ZIndex = 2,
+		}),
+	})
+end
+
+local function gemsCard(state: Types.THudState, clock: TClock, gems: TGems): Frame
+	local results = state.Results
+
 	return Components.Card({ Accent = Colors.GEMS, Tint = 0.5, Edge = 2, Wide = true }, {
 		Name = "Gems",
 		Size = UDim2.fromScale(1, 1),
@@ -964,11 +1033,18 @@ local function gemsCard(clock: TClock, gems: TGems): Frame
 			AnchorPoint = Vector2.new(0, 0.5),
 			Position = UDim2.fromOffset(Layout.GEMS_LABEL.X, Layout.GEMS_LABEL.Y + Layout.GEMS_LABEL_SIZE / 2),
 			Size = Layout.GEMS_LABEL_SIZE,
+			MaxWidth = Layout.GEMS_LABEL_WIDTH,
 			Color = Colors.GEM,
 			TextXAlignment = Enum.TextXAlignment.Left,
 			Text = "GEMS EARNED",
 			ZIndex = 2,
 		}),
+		-- Built only with a prize lost: hidden, it would still read the clock on every results screen.
+		vide.show(function()
+			return results.MissionLost() > 0
+		end, function()
+			return missionLost(results, clock)
+		end),
 		-- Lettered with the count beside it.
 		Lettered.Picture({
 			Name = "Gem",
@@ -1424,7 +1500,15 @@ function Results.Build(state: Types.THudState, actions: Types.TActions): Frame
 				}),
 			}),
 			dealt(state, clock, "WaveCard", Layout.WAVE, Layout.WAVE_CARD, Timing.WAVE_DELAY, waveCard(state, clock)),
-			dealt(state, clock, "GemsCard", Layout.GEMS, Layout.GEMS_CARD, Timing.GEMS_DELAY, gemsCard(clock, gems)),
+			dealt(
+				state,
+				clock,
+				"GemsCard",
+				Layout.GEMS,
+				Layout.GEMS_CARD,
+				Timing.GEMS_DELAY,
+				gemsCard(state, clock, gems)
+			),
 			dealt(
 				state,
 				clock,

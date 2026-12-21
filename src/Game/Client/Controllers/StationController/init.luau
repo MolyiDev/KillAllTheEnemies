@@ -10,7 +10,6 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local StarterPlayer = game:GetService("StarterPlayer")
-local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 local Conch = require(ReplicatedStorage.Packages.conch)
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
@@ -19,6 +18,7 @@ local Network = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Network)
 local CutsceneController = require(script.Parent.CutsceneController)
 local DialogueController = require(script.Parent.DialogueController)
 local MatchController = require(script.Parent.MatchController)
+local PodController = require(script.Parent.PodController)
 local Clips = require(script.Clips)
 local Commander = require(script.Commander)
 local Cues = require(script.Cues)
@@ -27,7 +27,9 @@ local Fall = require(script.Fall)
 local Fly = require(script.Fly)
 local Headset = require(script.Headset)
 local Landing = require(script.Landing)
+local Boarding = require(script.Boarding)
 local Escape = require(script.Escape)
+local Eyes = require(script.Eyes)
 local Look = require(script.Look)
 local Moments = require(script.Moments)
 local Overlay = require(script.Overlay)
@@ -42,6 +44,7 @@ local AbilityController = require(Players.LocalPlayer.PlayerScripts.GlobalClient
 local BodyPoseController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.BodyPoseController)
 local CameraController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.CameraController)
 local UiFade = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiFade)
+local LoadingGate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.LoadingGate)
 local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local dropPodLaunch = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.dropPodLaunch)
 local hudLocks = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.hudLocks)
@@ -85,6 +88,8 @@ type TStation = {
 	Pod: any,
 	Clock: number,
 	SteppedAt: number,
+	-- When the server was last told it still plays (os.clock()).
+	ToldAt: number,
 	Scene: Scene.TScene?,
 	-- The scene's stage while its sounds come in, and since when (os.clock()).
 	Pending: Scene.TStage?,
@@ -100,14 +105,9 @@ type TStation = {
 	LandingAt: CFrame?,
 	-- The tutorial's run plays it: the server is told its beats.
 	IsTutorial: boolean,
-	-- The player's own body, kept out of view while the commander's copy plays.
-	Hidden: Model?,
-	-- The Decoy's prompt while the landing waits for it, and since when (os.clock()); whether its wait has begun (the
-	-- HUD's card kept up, the line said), the prompt lit once the card is drawn.
+	-- The Decoy's prompt while the landing waits for it, and whether it has been asked for.
 	Prompt: tutorialPrompt.TPrompt?,
-	PromptSince: number,
 	IsDecoyAsked: boolean,
-	PromptInput: RBXScriptConnection?,
 	-- The dig before the station (shots 1 and 2), its stage, and how long it is on the intro's clock (0 with none).
 	Dig: Dig.TDig?,
 	DigStage: Dig.TStage?,
@@ -129,21 +129,20 @@ local station: TStation? = nil
 local LOST_SECONDS = 3
 -- A moment on the dig gives up its camera after as long with no frame, or its beats would go unsaid.
 local MOMENT_LOST_SECONDS = 3
--- The Decoy's prompt in the pod (PlanTutorial.md section 3's ladder): bigger at the first, any shoulder or trigger on a
--- pad at the second, thrown for them at the last (seconds up).
-local LADDER = table.freeze({ 4, 8, 12 })
-local SHOULDERS = table.freeze({
-	[Enum.KeyCode.ButtonL1] = true,
-	[Enum.KeyCode.ButtonR1] = true,
-	[Enum.KeyCode.ButtonL2] = true,
-	[Enum.KeyCode.ButtonR2] = true,
-})
+-- How often a scene is looked at for that. Counted in looks, never on the clock: a client that froze whole (a phone put
+-- in the background, a long load) is on the clock seconds late as it comes back, and lost its intro for it.
+local LOST_LOOK = 0.2
+-- The intro is stepped at most this much a frame: a freeze holds it where it was, and nobody comes back to a scene that
+-- went by without them. (The Cannon's and the escape's follow the server's clock, and catch up instead.)
+local MOST_STEP = 0.25
 -- The pod's doll dances these in turn through its life (the user's, 2026-12-20): 67 last, its hands a blur as it pops.
 local DECOY_DANCES = table.freeze({ "Gangnam", "SixSeven" })
 -- The scene waits in the black this long at most for its sounds and the planet's pictures: a cue first played before
 -- its audio is here starts late or not at all (the first radio lines and beeps, in the first playtest), and the
 -- planet's map streamed in on screen in stripes.
 local LOAD_SECONDS = 8
+-- And this long at most under the loading screen, were it never to lift.
+local COVER_SECONDS = 40
 -- And this long at least past the planet's pictures being fetched, it drawn whole under the black (Planet.Warm): its
 -- shells stream in sharp over a few seconds of being drawn, and the fall shows a new one every 0.3 s.
 local WARM_SECONDS = 3
@@ -153,6 +152,8 @@ local HAND_WAIT = 0.3
 local PLAY_AHEAD = 22
 -- The player's own body, copied as the commander.
 local selfCharacter: Model? = nil
+-- Whether the player's own body is kept out of view, a copy of it standing in (hideSelf).
+local isSelfHidden = false
 -- `station play <seconds>`: the intro held still once its clock gets there, to look at a moment of it.
 local holdAt: number? = nil
 -- A probe's: every moment's and the escape's clock stopped where it is, to look at a frame of it.
@@ -169,8 +170,16 @@ local stopLeaving: (() -> ())? = nil
 local isSceneTagOn = RunService:IsStudio()
 local sceneTag: Scenes.TTag? = nil
 
--- The corner tag shows `scene` (nil hides it).
+-- The last scene the server was told is on.
+local toldScene = 0
+
+-- The server is told each of the tutorial's scenes as it starts (it says how far a new player gets), and the corner tag
+-- shows `scene` (nil hides it).
 local function tagScene(scene: Scenes.TScene?, into: number?)
+	if scene and scene.Number ~= toldScene then
+		toldScene = scene.Number
+		ClientNetworkCutscenes.TutorialBeat.Fire(TutorialCore.EBeats.Scene, scene.Number)
+	end
 	if not isSceneTagOn then scene = nil end
 	local tag = sceneTag
 	if not tag then
@@ -198,6 +207,7 @@ local function open(): TStation?
 		Pod = dropPodRig.New(),
 		Clock = 0,
 		SteppedAt = os.clock(),
+		ToldAt = 0,
 		Scene = nil,
 		Pending = nil,
 		PendingSince = 0,
@@ -210,11 +220,8 @@ local function open(): TStation?
 		Folder = folder,
 		LandingAt = nil,
 		IsTutorial = false,
-		Hidden = nil,
 		Prompt = nil,
-		PromptSince = 0,
 		IsDecoyAsked = false,
-		PromptInput = nil,
 		IsGated = false,
 		Jump = nil,
 		IsSkipping = false,
@@ -244,12 +251,17 @@ local function beat(made: TStation, number: number)
 	if made.IsTutorial then ClientNetworkCutscenes.TutorialBeat.Fire(number) end
 end
 
--- The player's own body shown again.
-local function unhide(made: TStation)
-	local body = made.Hidden
-	if not body then return end
-	made.Hidden = nil
-	hiddenBodies.Show(body)
+-- The player's own body out of view until showSelf. Asked again every frame (OnStart): a mount or a piece worn late is
+-- on it only later.
+local function hideSelf()
+	isSelfHidden = true
+	if selfCharacter then hiddenBodies.Hide(selfCharacter) end
+end
+
+local function showSelf()
+	if not isSelfHidden then return end
+	isSelfHidden = false
+	if selfCharacter then hiddenBodies.Show(selfCharacter) end
 end
 
 -- Everything of the intro gone. `isLost`: another scene has the camera and the HUD, and gives them back itself.
@@ -276,12 +288,10 @@ local function close(isLost: boolean)
 	beat(made, 3)
 	if made.Prompt then made.Prompt.Destroy() end
 	made.Prompt = nil
-	if made.PromptInput then made.PromptInput:Disconnect() end
-	made.PromptInput = nil
 	UiFade.SetKept(false)
 	ungate(made)
 	AbilityController.SetThrowFrom(nil)
-	unhide(made)
+	showSelf()
 	if made.Cues then Cues.StopAll(made.Cues) end
 	if made.Overlay then
 		made.Overlay.Destroy()
@@ -340,12 +350,8 @@ local function begin(made: TStation, landing: CFrame): string?
 	if not model then return "No avatar to play the commander with." end
 	model.Parent = made.Room.Model
 	-- Copied first: the copy is drawn, the body is not.
-	local character = selfCharacter
-	if character then
-		hiddenBodies.Hide(character)
-		made.Hidden = character
-	end
-	local overlay = Overlay.New()
+	hideSelf()
+	local overlay = Overlay.New(true)
 	local cues = Cues.New()
 	made.Overlay, made.Cues = overlay, cues
 	made.PendingSince = os.clock()
@@ -356,9 +362,7 @@ local function begin(made: TStation, landing: CFrame): string?
 		Cues.Play(cues, name, volume)
 	end
 	-- The lines go in the letterbox's bottom bar (DialogueController); a hush is a voice cut off mid-word.
-	DialogueController.Begin(function(): number
-		return Overlay.BARS
-	end)
+	DialogueController.Begin(Overlay.Bar)
 	-- A line on the way to where `tutorial scene` starts it is never said.
 	local function say(text: string, hold: number?, mood: string?)
 		if made.IsSkipping then return end
@@ -493,26 +497,30 @@ end
 -- behind them. Runs until the pod is gone.
 local function leave(made: TStation, landing: Landing.TLanding)
 	local since = os.clock()
-	local body = made.Hidden
+	local body = selfCharacter
 	local copy = (made.Drop :: Fall.TDrop).Body.Model
 	if body then BodyPoseController.TakeOver(body) end
 	if stopLeaving then stopLeaving() end
 	local connection: RBXScriptConnection
+	-- Once: a later scene may have hidden the body again by the time the pod is gone.
+	local isCopyUp = true
+	local function handOver()
+		if not isCopyUp then return end
+		isCopyUp = false
+		showSelf()
+		copy:Destroy()
+	end
 	local function finish()
 		connection:Disconnect()
 		if stopLeaving == finish then stopLeaving = nil end
-		unhide(made)
-		copy:Destroy()
+		handOver()
 		Landing.Destroy(landing)
 		made.Folder:Destroy()
 	end
 	stopLeaving = finish
 	connection = RunService.Heartbeat:Connect(frameLabel("StationLeave", function(dt: number)
 		local waited = os.clock() - since
-		if copy.Parent and (not body or BodyPoseController.TakenOver(body) or waited >= HAND_WAIT) then
-			unhide(made)
-			copy:Destroy()
-		end
+		if not body or BodyPoseController.TakenOver(body) or waited >= HAND_WAIT then handOver() end
 		if Landing.Leave(landing, Landing.LENGTH + waited, dt) then finish() end
 	end))
 end
@@ -543,7 +551,7 @@ local function handBack(made: TStation)
 	if landing then
 		leave(made, landing)
 	else
-		unhide(made)
+		showSelf()
 		made.Folder:Destroy()
 	end
 end
@@ -557,8 +565,6 @@ local function pressDecoy(made: TStation, landing: Landing.TLanding)
 	AbilityController.Gate = function(_: number): boolean
 		return true
 	end
-	if made.PromptInput then made.PromptInput:Disconnect() end
-	made.PromptInput = nil
 	DialogueController.End()
 	local prompt = made.Prompt
 	made.Prompt = nil
@@ -569,8 +575,8 @@ local function pressDecoy(made: TStation, landing: Landing.TLanding)
 	end
 end
 
--- The Decoy pressed for them (a shoulder from the ladder's second step, its top): the same press as the key's, down
--- the same path (the gate below).
+-- The Decoy pressed for them (its prompt up too long) or on its call: the same press as the key's, down the same path
+-- (the gate below).
 local function pressFor(made: TStation, landing: Landing.TLanding)
 	AbilityController.Cast(1)
 	-- No slot to press (the class not named yet): the scene goes on all the same, and the server throws it as the door
@@ -579,12 +585,11 @@ local function pressFor(made: TStation, landing: Landing.TLanding)
 end
 
 -- Shut in the dark pod (the tutorial's only): the Decoy's slot is the one way out. Its press is the scene's (the gate),
--- its prompt climbs the ladder, and at its top the Decoy is thrown for them.
-local function waitForDecoy(made: TStation, landing: Landing.TLanding, t: number)
+-- and with none for long enough it is thrown for them (tutorialPrompt), its card drawn or not.
+local function waitForDecoy(made: TStation, landing: Landing.TLanding, t: number, dt: number)
 	if not made.IsTutorial or not Landing.IsWaiting(landing, t) then return end
 	if not made.IsDecoyAsked then
 		made.IsDecoyAsked = true
-		made.PromptSince = os.clock()
 		-- The HUD's own card, where it always is, kept up over the dark (the rest of the HUD comes back at the hand back):
 		-- the press is seen on it, and its cooldown after.
 		hudLocks.Open("Ability1", UiClock.Now())
@@ -613,33 +618,22 @@ local function waitForDecoy(made: TStation, landing: Landing.TLanding, t: number
 			return if at then (at * CFrame.new(TutorialCore.DECOY_AT)).Position else nil
 		end)
 		AbilityController.SetDances(DECOY_DANCES)
-		made.PromptInput = UserInputService.InputBegan:Connect(function(input: InputObject)
-			if SHOULDERS[input.KeyCode] and os.clock() - made.PromptSince >= LADDER[2] then pressFor(made, landing) end
-		end)
-		return
-	end
-	-- At the ladder's top, card drawn or not.
-	local up = os.clock() - made.PromptSince
-	if up >= LADDER[3] then
-		pressFor(made, landing)
+		local prompt = tutorialPrompt.Show({
+			Card = "Ability1",
+			IsSlow = true,
+			Action = AbilityController.ACTIONS[1],
+			Accent = Color3.fromRGB(255, 120, 196),
+			Word = Translate.Mark("THROW THE DECOY"),
+			Press = function()
+				pressFor(made, landing)
+			end,
+		})
+		prompt.SetLineFrom(DialogueController.GooberFrame())
+		made.Prompt = prompt
 		return
 	end
 	local prompt = made.Prompt
-	if not prompt then
-		local card = tutorialPrompt.HudCard(1)
-		if not card then return end
-		local shown =
-			tutorialPrompt.Show({ Target = card, Accent = Color3.fromRGB(255, 120, 196), Word = "THROW THE DECOY" })
-		shown.SetLineFrom(DialogueController.GooberFrame())
-		made.Prompt = shown
-		prompt = shown
-	end
-	local lit = prompt :: tutorialPrompt.TPrompt
-	if up >= LADDER[2] then
-		lit.SetLevel(3)
-	elseif up >= LADDER[1] then
-		lit.SetLevel(2)
-	end
+	if prompt and prompt.Step(dt) then pressFor(made, landing) end
 end
 
 -- `tutorial scene <n>`: the intro run on to `target` seconds on its first frame, `step` (show) at a time, its lines
@@ -669,6 +663,11 @@ local function show(dt: number): (CFrame, number)
 		return camera.CFrame, camera.FieldOfView
 	end
 	made.SteppedAt = os.clock()
+	if made.SteppedAt - made.ToldAt >= TutorialCore.INTRO_TOLD_EVERY then
+		made.ToldAt = made.SteppedAt
+		beat(made, TutorialCore.EBeats.Playing)
+	end
+	dt = math.min(dt, MOST_STEP)
 	local pending = made.Pending
 	if pending then
 		-- In the black until its sounds and the planet's pictures are here, the planet filling the lens under it.
@@ -676,7 +675,10 @@ local function show(dt: number): (CFrame, number)
 		local now = os.clock()
 		local loadedAt = if planet then planet.LoadedAt else nil
 		local isWarm = not planet or (loadedAt ~= nil and now - loadedAt >= WARM_SECONDS)
-		if not (isWarm and soundsIn()) and now - made.PendingSince < LOAD_SECONDS then
+		local waited = now - made.PendingSince
+		-- Nothing of it plays under the loading screen of a client slower than the server waited for.
+		local isCovered = not LoadingGate.IsLifted and waited < COVER_SECONDS
+		if isCovered or (not (isWarm and soundsIn()) and waited < LOAD_SECONDS) then
 			if planet then
 				if not planet.Model.Parent then
 					Planet.Warm(planet, true)
@@ -762,14 +764,14 @@ local function show(dt: number): (CFrame, number)
 			Fall.Clear(fall)
 			landing = Landing.New(made.Drop :: Fall.TDrop, fall.Cabin, fall.CabinLight, function(): CFrame?
 				return (CameraController.ReturnPose(ownLookAt(made)))
-			end, made.Hidden)
+			end, selfCharacter)
 			made.Landing = landing
 		end
 		local landingAt = math.min(t - LANDING_FROM, Landing.LENGTH + Landing.Held(landing :: Landing.TLanding))
 		frame, fov = Landing.Step(landing :: Landing.TLanding, landingAt, dt)
 		-- On the landing's beats: the Decoy's wait is held out of its clock.
 		tagScene(Scenes.Of("Landing", landingAt - Landing.Held(landing :: Landing.TLanding)))
-		waitForDecoy(made, landing :: Landing.TLanding, t - LANDING_FROM)
+		waitForDecoy(made, landing :: Landing.TLanding, t - LANDING_FROM, dt)
 	end
 	if made.Planet then Planet.Fit(made.Planet, frame.Position) end
 	Overlay.Step(made.Overlay :: Overlay.TOverlay, dt)
@@ -780,6 +782,24 @@ local function show(dt: number): (CFrame, number)
 	local held = if landed then Landing.Held(landed) else 0
 	if t >= LENGTH + held then task.defer(handBack, made) end
 	return frame, fov
+end
+
+-- `onLost` once no frame has been asked of a scene for `seconds` of the client running: `steppedAt` answers when the
+-- last was (nil once the scene is over).
+local function watchLost(seconds: number, steppedAt: () -> number?, onLost: () -> ())
+	task.spawn(function()
+		local last, looks = steppedAt(), 0
+		while last do
+			task.wait(LOST_LOOK)
+			local at = steppedAt()
+			looks = if at == last then looks + 1 else 0
+			last = at
+			if at and looks * LOST_LOOK > seconds then
+				onLost()
+				return
+			end
+		end
+	end)
 end
 
 -- Brings it in and gives its camera to `step`; why not, or nil. `landing`: where the pod lands, for the intro.
@@ -801,11 +821,10 @@ local function enter(step: (dt: number) -> (CFrame, number), landing: CFrame?, i
 	end
 	UiFade.SetHidden(true)
 	CameraController.Script(step)
-	task.spawn(function()
-		while station == made do
-			if os.clock() - made.SteppedAt > LOST_SECONDS then close(true) end
-			task.wait(0.2)
-		end
+	watchLost(LOST_SECONDS, function(): number?
+		return if station == made then made.SteppedAt else nil
+	end, function()
+		close(true)
 	end)
 	return nil
 end
@@ -816,8 +835,8 @@ end
 local moment: Moments.TMoment? = nil
 local momentAt = 0
 local escape: Escape.TEscape? = nil
--- The run to the one pod before the escape (Board), until the escape takes it over.
-local boarding: Escape.TRun? = nil
+-- The run to the one pod before the escape (StationController.Board), until the escape takes it over.
+local boarding: Boarding.TRun? = nil
 
 local function endMoment(made: Moments.TMoment)
 	if moment ~= made then return end
@@ -832,11 +851,9 @@ local function endMoment(made: Moments.TMoment)
 		root.Anchored = false
 	end
 	Moments.Destroy(made)
-	if character then hiddenBodies.Show(character) end
+	showSelf()
 	UiFade.SetHidden(false)
-	DialogueController.Begin(function(): number
-		return Overlay.BARS
-	end)
+	DialogueController.Begin(Overlay.Bar)
 	CameraController.Script(nil, (made.Body.Frame * CFrame.new(0, 1.5, -20)).Position)
 end
 
@@ -849,15 +866,19 @@ local function dropMoment(made: Moments.TMoment, body: Model?)
 	Moments.Destroy(made)
 	local root = if body and body.Parent then body:FindFirstChild("HumanoidRootPart") else nil
 	if root and root:IsA("BasePart") then root.Anchored = false end
-	if body then hiddenBodies.Show(body) end
+	showSelf()
 	UiFade.SetHidden(false)
 end
 
--- Whether one of its scenes has the camera now (the intro, a moment, the escape): a line said then sits in its
--- letterbox.
 -- Whether the station's scene (the intro, or the console's look at the station) has the camera.
 function StationController.IsPlaying(): boolean
 	return station ~= nil
+end
+
+-- What is left of the intro dropped, the player's own view and HUD back at once: the server went on without it (this
+-- client was away too long).
+function StationController.CutIntro()
+	close(false)
 end
 
 -- Where the tutorial's intro plays its dig (shots 1 and 2): Bravo's four places in their crystals (facing out), their
@@ -879,6 +900,8 @@ function StationController.Hold(seconds: number?, isStopped: boolean?)
 	isFrozen = isStopped == true
 end
 
+-- Whether one of its scenes has the camera now (the intro, a moment, the run to the pod, the escape): a line said then
+-- sits in its letterbox.
 function StationController.IsSceneUp(): boolean
 	return station ~= nil or moment ~= nil or escape ~= nil or boarding ~= nil
 end
@@ -897,7 +920,7 @@ function StationController.Moment(kind: Moments.TKind, spec: Moments.TArgs): boo
 		root.AssemblyLinearVelocity = Vector3.zero
 		root.Anchored = true
 	end
-	hiddenBodies.Hide(character)
+	hideSelf()
 	UiFade.SetHidden(true)
 	CameraController.Script(function(dt: number): (CFrame, number)
 		local camera = Workspace.CurrentCamera
@@ -914,14 +937,10 @@ function StationController.Moment(kind: Moments.TKind, spec: Moments.TArgs): boo
 		return frame, fov
 	end)
 	-- Another scene took the camera (a boss's intro): the moment ends where it is, its beats unsaid.
-	task.spawn(function()
-		while moment == made do
-			if os.clock() - momentAt > MOMENT_LOST_SECONDS then
-				dropMoment(made, character)
-				return
-			end
-			task.wait(0.2)
-		end
+	watchLost(MOMENT_LOST_SECONDS, function(): number?
+		return if moment == made then momentAt else nil
+	end, function()
+		dropMoment(made, character)
 	end)
 	return true
 end
@@ -944,28 +963,50 @@ function StationController.ShardMoment(flight: number): () -> Vector3?
 	end
 end
 
--- The run to the one pod (between scenes 10 and 11, no prompt: the user's, 2026-12-20): the player's own body runs to
--- its door at `pod` on its own (Escape's run), the camera chasing it and coming round onto the escape's first shot, and
--- `onIn` once they are in at the door. The escape takes the camera and the letterbox from it. False when it cannot
--- play (a scene has the camera, no body): `onIn` is called at once.
-function StationController.Board(pod: CFrame, onIn: () -> ()): boolean
+-- The copy of the player that gets into the one pod made ahead of the run to it, while it falls: made as the run starts,
+-- it held up that very frame. With it, the map's scenery its cameras are planned round (Eyes).
+local rider: Boarding.TRider? = nil
+local riderOf: Model? = nil
+function StationController.WarmBoard()
+	local character = selfCharacter
+	if rider or not character then return end
+	Eyes.Warm()
+	rider, riderOf = Boarding.Rider(character), character
+end
+
+-- The one made ready for `character`, if it is still theirs; it is the caller's from here.
+local function takeRider(character: Model?): Boarding.TRider?
+	local made, of = rider, riderOf
+	rider, riderOf = nil, nil
+	if made and of ~= character then
+		Boarding.DropRider(made)
+		return nil
+	end
+	return made
+end
+
+-- The run to the one pod (between scenes 10 and 11, no prompt: the user's, 2026-12-20): from the moment its place is
+-- settled at `pod`, landing `landsIn` seconds from now and drawn at `where()` until then, the player's own body is run
+-- to its door (Boarding), the camera coming round behind them onto the escape's first shot, and `onIn` once the escape
+-- is to take over, a few strides out. It takes the camera and the letterbox from it. False when it cannot play (a scene
+-- has the camera, no body): `onIn` is called once the pod is down.
+function StationController.Board(pod: CFrame, landsIn: number, where: () -> Vector3, onIn: () -> ()): boolean
 	local character = selfCharacter
 	local root = if character then character:FindFirstChild("HumanoidRootPart") else nil
-	if boarding or escape or station or moment or not root or not root:IsA("BasePart") then
-		onIn()
+	if boarding or escape or station or moment or not character or not root or not root:IsA("BasePart") then
+		task.delay(math.max(landsIn, 0) + 0.2, onIn)
 		return false
 	end
 	local camera = Workspace.CurrentCamera
-	local made = Escape.NewRun(pod, root, camera.CFrame, camera.FieldOfView)
+	local made =
+		Boarding.New(pod, character, root, camera.CFrame, camera.FieldOfView, landsIn, where, takeRider(character))
 	boarding = made
 	UiFade.SetHidden(true)
-	DialogueController.Begin(function(): number
-		return Overlay.BARS
-	end)
+	DialogueController.Begin(Overlay.Bar)
 	local isTold = false
 	CameraController.Script(function(dt: number): (CFrame, number)
 		if boarding ~= made then return camera.CFrame, camera.FieldOfView end
-		local frame, fov, isIn = Escape.StepRun(made, root, if isFrozen then 0 else dt)
+		local frame, fov, isIn = Boarding.Step(made, root, if isFrozen then 0 else dt)
 		if isIn and not isTold then
 			isTold = true
 			task.defer(onIn)
@@ -980,15 +1021,10 @@ local function endBoarding()
 	local made = boarding
 	if not made then return end
 	boarding = nil
-	Escape.EndRun(made)
+	Boarding.End(made, true)
 	CameraController.Script(nil)
 	UiFade.SetHidden(false)
 end
-
--- The tutorial's escape (Escape) from the pod at `pod`, held as a scene (the server's cutscene: hold to skip works);
--- `say` says its line (GOOBER's, with its face), `onBeat` hears its beats (Dome, Lift, Clear, Eye, Beat, Results);
--- `dome`, the pod's dome standing since it landed, is the scene's from then (one is raised with none). It ends at its
--- length or on a skip.
 
 local function endEscape(made: Escape.TEscape)
 	if escape ~= made then return end
@@ -1000,14 +1036,23 @@ local function endEscape(made: Escape.TEscape)
 	CameraController.Script(nil)
 	UiFade.SetHidden(false)
 	local character = selfCharacter
-	if character then hiddenBodies.Show(character) end
+	if character then
+		-- Held off its ride or its glide since the pod's blast (Boarding).
+		BodyPoseController.Hold(character, false)
+	end
+	showSelf()
 end
 
+-- The tutorial's escape (Escape) from the pod at `pod`, held as a scene (the server's cutscene: hold to skip works);
+-- `say` says its line (GOOBER's, with its face), `onBeat` hears its beats (Lift, Clear, Results);
+-- `dome`, the pod's dome standing since it landed, and `stood`, the pod as it stands (on os.clock), are the scene's from
+-- then (each made with none). It ends at its length or on a skip.
 function StationController.Escape(
 	pod: CFrame,
 	say: (text: string, hold: number?) -> (),
 	onBeat: (name: string) -> (),
-	dome: Escape.TDome?
+	dome: Escape.TDome?,
+	stood: Escape.TPod?
 ): boolean
 	if escape or station then return false end
 	-- From the run to its door: the scene goes on from its camera and letterbox.
@@ -1028,16 +1073,13 @@ function StationController.Escape(
 		end,
 		OnBeat = onBeat,
 		Dome = dome,
+		Show = stood,
 	})
 	escape = made
-	if character then hiddenBodies.Hide(character) end
+	hideSelf()
 	UiFade.SetHidden(true)
-	DialogueController.Begin(function(): number
-		return Overlay.BARS
-	end)
-	CutsceneController.Begin(function(): number
-		return Overlay.BARS
-	end)
+	DialogueController.Begin(Overlay.Bar)
+	CutsceneController.Begin(Overlay.Bar)
 	CameraController.Script(function(dt: number): (CFrame, number)
 		local camera = Workspace.CurrentCamera
 		if escape ~= made then return camera.CFrame, camera.FieldOfView end
@@ -1079,6 +1121,7 @@ local function stopAll()
 	local running = escape
 	if running then endEscape(running) end
 	endBoarding()
+	takeRider(nil)
 end
 
 StationController.OnSelfCharacterAdded = function(character: TCharacter.TCharacter)
@@ -1086,6 +1129,8 @@ StationController.OnSelfCharacterAdded = function(character: TCharacter.TCharact
 end :: TCharacterEvents.OnCharacterAdded
 
 StationController.OnSelfCharacterRemoving = function()
+	-- Let go of here; the next body is hidden in its turn while a scene still wants it so.
+	if isSelfHidden and selfCharacter then hiddenBodies.Show(selfCharacter) end
 	selfCharacter = nil
 end
 
@@ -1094,7 +1139,9 @@ ServerNetworkCutscenes.TutorialIntro.On(function(pod)
 	stopAll()
 	holdAt = nil
 	warmAssets.Place("Station")
+	toldScene = 0
 	local refused = enter(show, PodCore.Frame(pod.At, pod.Yaw), true)
+	PodController.EndHold()
 	if not refused then
 		-- The scene it starts at, told just before it (the field's).
 		local made = station
@@ -1120,6 +1167,9 @@ CutsceneController.OnSkipped:Connect(function()
 end)
 
 StationController.OnStart = function()
+	RunService.PreRender:Connect(frameLabel("StationController", function()
+		if isSelfHidden and selfCharacter then hiddenBodies.Hide(selfCharacter) end
+	end))
 	Conch.register("station", {
 		permissions = {},
 		description = "Play the tutorial's intro on your client alone, or fly round its station; again to leave.",

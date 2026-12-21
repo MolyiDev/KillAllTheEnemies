@@ -20,7 +20,6 @@ local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Tra
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local LoadoutCore = require(ReplicatedStorage.GlobalShared.Core.LoadoutCore)
-local ShardsCore = require(ReplicatedStorage.GlobalShared.Core.ShardsCore)
 local DailyRewardsCore = require(ReplicatedStorage.Shared.Core.DailyRewardsCore)
 local Parts = require(script.Parent.Parts)
 local panelTop = require(script.Parent.Parent.Parent.Utils.panelTop)
@@ -33,7 +32,6 @@ local derive = vide.derive
 local source = vide.source
 local spring = vide.spring
 local Palette = Theme.Palette
-local Font = Theme.Font
 local Progress = Motion.Progress
 local GUNS = DataCore.Weapons.ById
 
@@ -78,6 +76,8 @@ local FIRST_MIDDLE = Layout.CARD_XS[1] + Layout.CARD.X / 2
 local LAST_MIDDLE = Layout.CARD_XS[#Layout.CARD_XS] + Layout.CARD.X / 2
 local WIDE_RULE = Layout.SECTION_RULE_WIDTH + Scrollbar.Widen(0)
 local TICK = ItemCard.TopRight(Layout.CARD.X)
+-- The Notice's on a gun not owned: its price takes the whole top row.
+local BUY_NOTICE = ItemCard.OverBand(Layout.CARD)
 
 local Timing = table.freeze({
 	-- The panel arrives first: picking a gun is what the screen is for.
@@ -201,11 +201,10 @@ local function card(
 		return Progress(state.Now(), state.BoughtAt(), Timing.RING)
 	end)
 	local canUpgrade = derive(function(): boolean
-		local current = level()
-		if not current or Parts.IsOff(gun) then return false end
-		local cost = LoadoutCore.UpgradeCost(gun, current)
-		if not cost or state.Gems() < cost then return false end
-		return ShardsCore.Covers(state.Energy(), LoadoutCore.UpgradeShards(gun, current))
+		return level() ~= nil and Parts.IsOffered(state, gun)
+	end)
+	local canBuy = derive(function(): boolean
+		return level() == nil and Parts.IsOffered(state, gun)
 	end)
 
 	-- The purchase's pop, struck the frame the Gems land.
@@ -267,6 +266,14 @@ local function card(
 				Position = UDim2.fromOffset(NOTICE.X, NOTICE.Y),
 				ZIndex = 5,
 			}),
+			-- Only the ones it can ever show on: a tier lists many that Gems never buy.
+			if way == "Gems" or way == "Plus"
+				then Notice.Build({ Kind = "Upgrade", Size = ItemCard.BADGE, IsShown = canBuy }, {
+					Name = "CanBuy",
+					Position = UDim2.fromOffset(BUY_NOTICE.X, BUY_NOTICE.Y),
+					ZIndex = 5,
+				})
+				else nil,
 			-- Thrown off as the purchase lands: up, turning, growing and fading as one picture.
 			create("CanvasGroup")({
 				Name = if isPriced then "Price" else "Lock",

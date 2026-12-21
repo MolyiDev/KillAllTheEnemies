@@ -17,6 +17,7 @@ local ServerScriptService = game:GetService("ServerScriptService")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local NetworkMeta = require(ServerScriptService.GlobalServer.NetworkMeta)
 local DatabaseService = require(script.Parent.DatabaseService)
+local hasPlayed = require(script.Parent.Parent.Utils.hasPlayed)
 local runCheats = require(script.Parent.Parent.Utils.runCheats)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local ECannotAfford = require(ReplicatedStorage.Types.Enums.ECannotAfford)
@@ -76,6 +77,11 @@ type TOnboarding = {
 	-- False for who played before the funnel was, or began it under other steps: nothing more of theirs is logged.
 	IsCounted: boolean,
 	IsDirty: boolean,
+	-- The furthest step told of them, and os.clock() as it was (as they came into this server, for one from before).
+	Last: string?,
+	LastAt: number,
+	-- The last thing told of them is that they were sent on (SENT_STEPS): leaving this server is no drop.
+	IsSentOn: boolean,
 }
 
 local AnalyticsEventsService = {}
@@ -129,6 +135,15 @@ local TRANSACTION_TYPES: { [string]: string } = table.freeze({
 	[EEconomySources.StallSale] = "Gameplay",
 })
 
+-- Roblox tells 100 items apart, so the item is kept for weapons, classes and chests: what these bought rides the event's
+-- third field instead, in the place of a shard's type.
+local BOUGHT_IN_FIELD = table.freeze({
+	[EEconomySources.Ability] = true,
+	[EEconomySources.AbilityLevel] = true,
+	[EEconomySources.Brew] = true,
+	[EEconomySources.Stall] = true,
+})
+
 -- THE RUN'S FUNNEL: what every run that goes on passes, in this order. Roblox counts every earlier step as done once a
 -- later one is logged, so nothing a run can skip may be a step (a first purchase is an event of its own, FirstBuy).
 -- "Cleared" is the wave cleared, never reached: the opening waves can be skipped the moment they start.
@@ -156,22 +171,102 @@ local RUN_STEPS = table.freeze({
 -- THE ONBOARDING FUNNEL, each step named for what the player has done. Roblox counts each once a player for good, so
 -- the ones done are kept in the profile by name, with the version of the list they began under.
 --
--- CHANGING THE STEPS (the tutorial's: PlanTutorial.md section 7): put them in their place here and raise the version.
--- Whoever began under another version is logged no further, so the new numbers hold only players who could pass them.
-local ONBOARDING_VERSION = 1
+-- Every step here is one everybody passes, in this order, however they play: Roblox counts every step before the one
+-- logged as done, so what a player can skip (moving, shooting, pressing a prompt themselves) is told by TutorialBeat.
+--
+-- CHANGING THE STEPS: put them in their place here and raise the version. Whoever began under another version is
+-- logged no further, so the new numbers hold only players who could pass them. 100 steps at most.
+local ONBOARDING_VERSION = 2
 local ONBOARDING_STEPS = table.freeze({
+	-- The lobby, on the way through (LobbyTutorialService).
+	"Joined",
 	"LobbyLoaded",
+	"SentToTutorial",
+	-- The tutorial's run loads (MatchService).
+	"ArrivedInTutorial",
+	"TutorialLoaded",
+	"TutorialScreenLifted",
+	-- Its intro, on the client's word (TutorialService's SCENE_STEPS and beats).
+	"SceneQuietEvening",
+	"SceneDeadRising",
+	"SceneRexBurst",
+	"SceneCommandDeck",
+	"SceneToThePod",
+	"SceneTheDrop",
+	"SceneTheLanding",
+	"PodHit",
+	"SceneInsideThePod",
+	"DecoyAsked",
+	"DecoyThrown",
+	-- Its story, on the server's clock (TutorialService's phases).
+	"PodOpened",
+	"DecoyPopped",
+	"Wave1Started",
+	"Wave1FirstKill",
+	"Wave1Cleared",
+	"GunOffered",
+	"GunBought",
+	"Wave2Started",
+	"ScanCalled",
+	"Wave2HalfDead",
+	"Wave2Cleared",
+	"CrystalAsked",
+	"StandStarted",
+	"StandHalfway",
+	"TRexArrived",
+	"TRexIntroOver",
+	"CannonAsked",
+	"CannonCalled",
+	"TRexDown",
+	"ShardTaken",
+	"PodCalled",
+	"PodLanded",
+	"PodBoarded",
+	"SceneLiftOff",
+	"ScenePhoto",
+	"SceneDigAfter",
+	"TutorialOver",
+	"SentToLobby",
+	-- The lobby's two gifts (LobbyTutorialService).
+	"ArrivedInLobby",
+	"LobbyScreenLifted",
+	"WeaponsAsked",
+	"WeaponsOpened",
+	"UziAsked",
+	"UziTaken",
+	"CharacterAsked",
+	"CharacterOpened",
+	"DecoyLevelAsked",
+	"DecoyLevelTaken",
+	"LobbyIsTheirs",
+	-- The first real run.
 	"PadEntered",
+	"PartyMade",
 	"SentToRun",
 	"ArrivedInRun",
+	"RunLoaded",
 	"RunStarted",
+	"RunScreenLifted",
+	"FirstWaveStarted",
 	"FirstKill",
 	"FirstWaveCleared",
 	"FirstRunOver",
 	"BackInLobby",
+	-- And the one after.
 	"SecondRun",
 	"SecondRunCleared5",
 })
+local STEP_INDEX: { [string]: number } = {}
+for index, step in ONBOARDING_STEPS do
+	STEP_INDEX[step] = index
+end
+-- A step past one of these is told only of who did it. Somebody who never played the tutorial (it could not be reached,
+-- a friend's match came first) still goes on to a first run, and its steps would count the whole tutorial as done.
+local GATES = table.freeze({ "SentToTutorial", "TutorialOver" })
+-- The steps a player leaves the server on because they were sent on: going then is no drop.
+local SENT_STEPS = table.freeze(
+	{ SentToTutorial = true, TutorialOver = true, SentToLobby = true, SentToRun = true } :: { [string]: boolean }
+)
 
 -- The last wave of each band a wave is told by, where its number alone would be too many values.
 local BANDS = table.freeze({
@@ -292,8 +387,8 @@ end
 
 local function add(player: Player, currency: TCurrency, change: number, source: string, item: string?, detail: string?)
 	if change == 0 or source == EEconomySources.Console then return end
-	-- Roblox tells 100 items apart: they are kept for what is bought, and which event or code paid rides a field.
-	if change > 0 and not detail then
+	-- Which event or code paid rides the field too.
+	if BOUGHT_IN_FIELD[source] or (change > 0 and not detail) then
 		detail, item = item, nil
 	end
 	local entries = moved[player]
@@ -379,28 +474,74 @@ end
 
 -- ============================== Onboarding ==============================
 
--- Whether a profile with no onboarding kept has been in a run: a player from before the funnel.
-local function hasPlayed(profile: TProfile.TProfile): boolean
-	return profile.LastMatch ~= nil or profile.Stats ~= nil or profile.Index ~= nil or next(profile.Records) ~= nil
-end
-
 local function readOnboarding(profile: TProfile.TProfile): TOnboarding
 	local saved = profile.Onboarding
-	if not saved then return { Done = {}, IsCounted = not hasPlayed(profile), IsDirty = false } end
+	local state: TOnboarding = {
+		Done = if saved then table.clone(saved.Done) else {},
+		-- None kept but runs played: a player from before the funnel.
+		IsCounted = if saved then saved.Version == ONBOARDING_VERSION else not hasPlayed(profile),
+		IsDirty = false,
+		Last = nil,
+		LastAt = os.clock(),
+		IsSentOn = false,
+	}
+	for index = #ONBOARDING_STEPS, 1, -1 do
+		if not state.Done[ONBOARDING_STEPS[index]] then continue end
+		state.Last = ONBOARDING_STEPS[index]
+		break
+	end
 
-	return { Done = table.clone(saved.Done), IsCounted = saved.Version == ONBOARDING_VERSION, IsDirty = false }
+	return state
 end
 
--- `player` has done `step` (ONBOARDING_STEPS), the first time it is told.
+-- `player` has done `step` (ONBOARDING_STEPS), the first time it is told. Kept even where it is not sent on (GATES):
+-- which of their runs is their first is read off it.
 function AnalyticsEventsService.LogOnboarding(player: Player, step: string)
 	local state = onboarding[player]
-	if not state or not state.IsCounted or state.Done[step] or isSilent(player) then return end
-	local index = table.find(ONBOARDING_STEPS, step)
+	if not state or not state.IsCounted then return end
+	-- Told again as well: somebody back for a second go at the tutorial is sent on once more.
+	state.IsSentOn = SENT_STEPS[step] == true
+	if state.Done[step] or isSilent(player) then return end
+	local index = STEP_INDEX[step]
 	if not index then return end
 
 	state.Done[step] = true
 	state.IsDirty = true
+	for _, gate in GATES do
+		if index > STEP_INDEX[gate] and not state.Done[gate] then return end
+	end
+	if not state.Last or index > STEP_INDEX[state.Last] then
+		state.Last, state.LastAt = step, os.clock()
+	end
 	send(player, "LogOnboardingFunnelStepEvent", index, step)
+end
+
+-- Whether `player` has been told to have done `step` before now, whichever server it was in.
+function AnalyticsEventsService.HasDone(player: Player, step: string): boolean
+	local state = onboarding[player]
+	return state ~= nil and state.Done[step] == true
+end
+
+-- A beat of the tutorial over for `player` after `seconds` of it, and how it ended (TutorialService's THow): what the
+-- funnel cannot say, whose steps are passed whether the player did them or the show went on without them.
+function AnalyticsEventsService.LogTutorialBeat(player: Player, beat: string, seconds: number, how: string)
+	logCustom(player, "TutorialBeat", math.floor(seconds * 10 + 0.5) / 10, beat, how)
+end
+
+-- A new player starts with no tutorial: "Invited" (on to a friend's match), "Failed" (the teleport), "GaveUp" (sent too
+-- many times and never through it) or "SwitchedOff".
+function AnalyticsEventsService.LogTutorialMissed(player: Player, why: string)
+	logCustom(player, "TutorialMissed", 1, why)
+end
+
+-- `player` is gone before their first run was over, and not because they were sent on: the step they had last done and
+-- the seconds they stood on it. The funnel counts a player once; this tells every time one leaves.
+local function logDrop(player: Player)
+	local state = onboarding[player]
+	if not state or not state.IsCounted or state.Done.FirstRunOver then return end
+	local last = state.Last
+	if not last or state.IsSentOn then return end
+	logCustom(player, "OnboardingLeft", math.floor(os.clock() - state.LastAt + 0.5), last, where())
 end
 
 local function saveOnboarding(player: Player)
@@ -597,12 +738,12 @@ AnalyticsEventsService.OnDataLoaded = function(player: Player)
 	lastProfiles[player] = profile
 	onboarding[player] = readOnboarding(profile)
 
-	if IS_MATCH then
-		AnalyticsEventsService.LogOnboarding(player, "ArrivedInRun")
-	elseif not IS_AFK then
-		AnalyticsEventsService.LogOnboarding(player, "LobbyLoaded")
-		if onboarding[player].Done.RunStarted then AnalyticsEventsService.LogOnboarding(player, "BackInLobby") end
-	end
+	-- A match's arrival is MatchService's to tell: which run it is comes with the party's token.
+	if IS_MATCH or IS_AFK then return end
+	local done = onboarding[player].Done
+	AnalyticsEventsService.LogOnboarding(player, "Joined")
+	if done.TutorialOver then AnalyticsEventsService.LogOnboarding(player, "ArrivedInLobby") end
+	if done.RunStarted then AnalyticsEventsService.LogOnboarding(player, "BackInLobby") end
 end :: TPlayerEvents.OnDataLoaded
 
 AnalyticsEventsService.OnPlayerDisconnected = function(player: Player)
@@ -611,6 +752,7 @@ AnalyticsEventsService.OnPlayerDisconnected = function(player: Player)
 	saveOnboarding(player)
 	-- After the other hooks: they end the run they walk out of and write the last of what they gathered.
 	task.defer(function()
+		logDrop(player)
 		flush(player, where())
 		runs[player] = nil
 		onboarding[player] = nil
@@ -635,12 +777,6 @@ DatabaseService.OnProfileChanged:Connect(function(player: Player, profile: TProf
 	local gems = profile.Gems - before.Gems
 	add(player, "Gems", gems, source, item)
 
-	-- A potion is brewed from two types, which its name says: told whole, under one item (Roblox tells 100 apart).
-	local isBrew = source == EEconomySources.Brew
-	local function addShards(shard: string, change: number)
-		add(player, "Shards", change, source, if isBrew then nil else item, if isBrew then item else shard)
-	end
-
 	local hasMoved = gems ~= 0
 	local held: { [string]: number } = if profile.Mutation then profile.Mutation.Energy else {}
 	local heldBefore: { [string]: number } = if before.Mutation then before.Mutation.Energy else {}
@@ -648,12 +784,12 @@ DatabaseService.OnProfileChanged:Connect(function(player: Player, profile: TProf
 		local change = amount - (heldBefore[shard] or 0)
 		if change == 0 then continue end
 		hasMoved = true
-		addShards(shard, change)
+		add(player, "Shards", change, source, item, shard)
 	end
 	for shard, amount in heldBefore do
 		if held[shard] then continue end
 		hasMoved = true
-		addShards(shard, -amount)
+		add(player, "Shards", -amount, source, item, shard)
 	end
 	if hasMoved and not said and IS_STUDIO then
 		warn("[AnalyticsEventsService] Gems or shards moved by a write that names no source (SetSource)")

@@ -936,6 +936,18 @@ function RangeService.NearestDummy(at: Vector3, radius: number): (number?, Vecto
 	return found, foundFeet, if found then dummies[found].Aim else nil
 end
 
+-- How many dummies stand within `radius` of `at` across the floor, and the middle of them (nil for none).
+function RangeService.CrowdOf(at: Vector3, radius: number): (number, Vector3?)
+	local count, sum = 0, Vector3.zero
+	for _, feet in RangeService.StandingDummies() do
+		if ((at - feet) * FLAT_XZ).Magnitude > radius then continue end
+		count += 1
+		sum += feet
+	end
+
+	return count, if count > 0 then sum / count else nil
+end
+
 -- The dummy of `index` takes `damage` from the character of id `instanceId` as one blow, if it stands, and `mark` on it
 -- when given and it is left standing (a piece's trick, as the match's DebuffsService.Lay).
 function RangeService.StrikeDummy(instanceId: number, index: number, damage: number, mark: TData.TDebuffMark?)

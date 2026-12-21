@@ -15,6 +15,7 @@ local ShardsCore = require(ReplicatedStorage.GlobalShared.Core.ShardsCore)
 local Info = require(script.Parent.Info)
 local Stage = require(script.Parent.Stage)
 local Types = require(script.Parent.Types)
+local lobbyGuide = require(script.Parent.Parent.Parent.Utils.lobbyGuide)
 
 local derive = vide.derive
 
@@ -47,6 +48,8 @@ function Flight.Build(state: Types.TWeaponsState): { ImageLabel }
 		Now = state.Now,
 		PaidAt = state.PaidAt,
 		From = gemsFrom,
+		ThrowAngle = lobbyGuide.GemThrow,
+		Grow = lobbyGuide.GemSize,
 		To = gunTo,
 		OnLanded = onBought,
 	}))

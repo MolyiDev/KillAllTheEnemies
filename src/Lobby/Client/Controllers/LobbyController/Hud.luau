@@ -24,6 +24,7 @@ local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Tra
 local Twinkle = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Twinkle)
 local SwitchesCore = require(ReplicatedStorage.GlobalShared.Core.SwitchesCore)
 local Types = require(script.Parent.Types)
+local lobbyGuide = require(script.Parent.Parent.Parent.Utils.lobbyGuide)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local ESystems = require(ReplicatedStorage.Types.Enums.ESystems)
 
@@ -296,6 +297,9 @@ local Arrive = table.freeze({
 	COUNTER = 0.2,
 	GLYPH = 0.3,
 	CARDS = { 0.18, 0.25, 0.32, 0.39, 0.46 },
+	-- A slab the tutorial shows for the first time lands this long after it sets off, with a pop this big.
+	SHOWN_LANDS = 0.2,
+	SHOWN_POP = 0.16,
 	-- How far each piece starts past its rest, in px: off the screen's edge, glow included.
 	FROM_BOTTOM = 220,
 	FROM_TOP = 190,
@@ -502,6 +506,9 @@ local LEVEL_CHIPS: TChipSpec = table.freeze({
 
 local Hud = {}
 
+-- For LobbyController, whose main chunk has no local left to require it.
+Hud.Guide = lobbyGuide
+
 -- The pad's buttons that open the lobby's cards and slabs while no screen is up: each one's key and action name.
 local padKeys: { { Key: Enum.KeyCode, Action: string } } = {}
 for _, spec in CARDS do
@@ -576,13 +583,21 @@ end
 -- `aside` is what sends it away while it is up: "Covered", any screen over the lobby; "Plate", any but the daily and
 -- codes screens (the level plate, which their XP flies into); "Bare", only settings or a screen that takes the whole
 -- view. Derived, so it is written only while it moves.
-local function awayOf(state: Types.TLobbyState, delay: number, aside: ("Covered" | "Plate" | "Bare")?): () -> number
+-- `piece` names it for the tutorial (lobbyGuide), which keeps it off its edge until it is shown.
+local function awayOf(
+	state: Types.TLobbyState,
+	delay: number,
+	aside: ("Covered" | "Plate" | "Bare")?,
+	piece: string?
+): () -> number
 	local leaveDelay = delay * Arrive.LEAVE_STAGGER
 	local returnDelay = Arrive.RETURN_DELAY + delay * Arrive.RETURN_STAGGER
 
 	return derive(function(): number
 		local now = state.Now()
-		local away = 1 - Motion.Decelerate(Progress(now, state.EnteredAt(), Arrive.SLIDE, delay))
+		local enteredAt = state.EnteredAt()
+		if piece then enteredAt = math.max(enteredAt, lobbyGuide.OpenedAt(piece)) end
+		local away = 1 - Motion.Decelerate(Progress(now, enteredAt, Arrive.SLIDE, delay))
 		if aside then
 			local at, isAside
 			if aside == "Bare" then
@@ -607,9 +622,10 @@ local function arrival(
 	state: Types.TLobbyState,
 	delay: number,
 	from: Vector2,
-	aside: ("Covered" | "Plate" | "Bare")?
+	aside: ("Covered" | "Plate" | "Bare")?,
+	piece: string?
 ): () -> UDim2
-	local away = awayOf(state, delay, aside)
+	local away = awayOf(state, delay, aside, piece)
 	return derive(function(): UDim2
 		local t = away()
 		return UDim2.fromOffset(math.round(from.X * t), math.round(from.Y * t))
@@ -617,9 +633,11 @@ local function arrival(
 end
 
 -- The light crossing a piece as it lands: 0 to 1, and 1 at rest.
-local function landing(state: Types.TLobbyState, delay: number): () -> number
+local function landing(state: Types.TLobbyState, delay: number, piece: string?): () -> number
 	return derive(function(): number
-		return Progress(state.Now(), state.EnteredAt(), Arrive.SHEEN, delay + Arrive.SLIDE - Arrive.SHEEN_LEAD)
+		local at = state.EnteredAt()
+		if piece then at = math.max(at, lobbyGuide.OpenedAt(piece)) end
+		return Progress(state.Now(), at, Arrive.SHEEN, delay + Arrive.SLIDE - Arrive.SHEEN_LEAD)
 	end)
 end
 
@@ -627,11 +645,11 @@ end
 -- in place, 1 gone), coming in `delay` after the lobby opens and sent off by any screen over it; and the light crossing
 -- it as it lands. The caller turns the share into its own travel.
 function Hud.Away(state: Types.TLobbyState, delay: number): () -> number
-	return awayOf(state, delay, "Covered")
+	return awayOf(state, delay, "Covered", "Rail")
 end
 
 function Hud.Landing(state: Types.TLobbyState, delay: number): () -> number
-	return landing(state, delay)
+	return landing(state, delay, "Rail")
 end
 
 -- What waits behind a button, as the button shows it: whether it calls (lights its glow), the light crossing it on
@@ -769,8 +787,8 @@ end
 -- and bar on a lit dark plate, the level on a pink gloss badge at its left end, the bar sunk into the plate with a gloss
 -- fill (XpBar has the beats).
 local function levelPlate(state: Types.TLobbyState, actions: Types.TLobbyActions): TextButton
-	local arrive = arrival(state, Arrive.LEVEL, Vector2.new(0, -Arrive.FROM_TOP), "Plate")
-	local landed = landing(state, Arrive.LEVEL)
+	local arrive = arrival(state, Arrive.LEVEL, Vector2.new(0, -Arrive.FROM_TOP), "Plate", "Top")
+	local landed = landing(state, Arrive.LEVEL, "Top")
 	local hand = Hand.React("Operate")
 	local waits = waiting(state, "Levels", Arrive.LEVEL, Layout.LEVEL_NOTICE_SIZE, Layout.LEVEL_NOTICE)
 	-- The light crossing the plate: as it lands, then each time it calls for the rewards waiting behind it.
@@ -1304,8 +1322,8 @@ local function gemsCounter(state: Types.TLobbyState, actions: Types.TLobbyAction
 	local shift = Hand.Spring(function(): number
 		return rowShift(state)
 	end, Counter.DOCK_PERIOD)
-	local arrive = arrival(state, Arrive.COUNTER, Vector2.new(0, -Arrive.FROM_TOP), "Bare")
-	local landed = landing(state, Arrive.COUNTER)
+	local arrive = arrival(state, Arrive.COUNTER, Vector2.new(0, -Arrive.FROM_TOP), "Bare", "Top")
+	local landed = landing(state, Arrive.COUNTER, "Top")
 	local glyphAway = derive(function(): number
 		return 1 - Motion.Decelerate(Progress(state.Now(), state.EnteredAt(), Arrive.SLIDE, Arrive.GLYPH))
 	end)
@@ -1517,8 +1535,8 @@ local function railCard(
 	spec: TCardSpec
 ): TextButton
 	local delay = Arrive.CARDS[index]
-	local arrive = arrival(state, delay, Vector2.new(-Arrive.FROM_RAIL, 0), "Covered")
-	local landed = landing(state, delay)
+	local arrive = arrival(state, delay, Vector2.new(-Arrive.FROM_RAIL, 0), "Covered", "Rail")
+	local landed = landing(state, delay, "Rail")
 	local hand = Hand.React("Operate")
 	local action = if spec.Action then (actions :: any)[spec.Action] else nil
 	local waits = waiting(state, spec.Notice, delay, Layout.CARD_NOTICE_SIZE, Layout.CARD_NOTICE)
@@ -1626,35 +1644,59 @@ local function launchFlash(beats: TPlayBeats): Frame
 end
 
 -- The launch's one ring, the slab's own shape growing by px; the slab's, not carried by its punch.
-local function launchRing(beats: TPlayBeats): Frame
+local function launchRing(travel: () -> number): Frame
 	return create("Frame")({
 		Name = "Ring",
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.5),
 		Size = function()
-			local grow = math.round(Play.RING_REACH * Motion.Out(beats.Ring()))
+			local grow = math.round(Play.RING_REACH * Motion.Out(travel()))
 			return UDim2.new(1, 2 * grow, 1, 2 * grow)
 		end,
 		BackgroundTransparency = 1,
 		Visible = function()
-			local t = beats.Ring()
+			local t = travel()
 			return t > 0 and t < 1
 		end,
 		create("UICorner")({ CornerRadius = UDim.new(0, 4) }),
 		create("UIStroke")({
 			Color = Palette.White,
 			Thickness = Play.RING_LINE,
-			Transparency = beats.Ring,
+			Transparency = travel,
 			LineJoinMode = Enum.LineJoinMode.Miter,
 		}),
 	})
 end
 
+-- A slab the tutorial shows for the first time (lobbyGuide) lands with a pop and one ring: how much it is grown, and the
+-- ring, which is there only while the tutorial runs.
+local function showing(state: Types.TLobbyState, piece: string, delay: number): (() -> number, () -> any)
+	local pop, strikePop = Hand.Kick(Gesture.HOP_PERIOD, Gesture.HOP_DAMPING)
+	local ring = vide.show(lobbyGuide.IsOn, function()
+		local travel = derive(function(): number
+			return Progress(state.Now(), lobbyGuide.OpenedAt(piece), Play.RING_SECONDS, delay + Arrive.SHOWN_LANDS)
+		end)
+		local hasLanded = derive(function(): boolean
+			return travel() > 0
+		end)
+		vide.effect(function()
+			if not hasLanded() then return end
+			vide.untrack(function()
+				strikePop(Arrive.SHOWN_POP)
+			end)
+		end)
+		return launchRing(travel)
+	end)
+
+	return pop, ring
+end
+
 -- One of the row's slabs: his flat slab in its colour, its glyph and its spaced-out word.
 local function slab(state: Types.TLobbyState, actions: Types.TLobbyActions, index: number, spec: TSlabSpec): TextButton
 	local delay = Arrive.SLABS[index]
-	local arrive = arrival(state, delay, Vector2.new(0, Arrive.FROM_BOTTOM), "Covered")
-	local landed = landing(state, delay)
+	local arrive = arrival(state, delay, Vector2.new(0, Arrive.FROM_BOTTOM), "Covered", spec.Name)
+	local landed = landing(state, delay, spec.Name)
+	local shownPop, shownRing = showing(state, spec.Name, delay)
 	local hand = Hand.React("Operate")
 	local hop, strikeHop = Hand.Kick(Gesture.HOP_PERIOD, Gesture.HOP_DAMPING)
 	local recoil, strikeRecoil = Hand.Kick(Gesture.KICK_PERIOD, Gesture.KICK_DAMPING)
@@ -1741,7 +1783,12 @@ local function slab(state: Types.TLobbyState, actions: Types.TLobbyActions, inde
 		end,
 		Size = UDim2.fromOffset(size.X, size.Y),
 		BackgroundTransparency = 1,
-		create("UIScale")({ Scale = scale }),
+		create("UIScale")({
+			Scale = function()
+				return scale * (1 + shownPop())
+			end,
+		}),
+		shownRing,
 		Activated = function()
 			hand.Commit()
 			if spec.Picture == EIcons.Rifle then
@@ -1752,7 +1799,7 @@ local function slab(state: Types.TLobbyState, actions: Types.TLobbyActions, inde
 			if action then action() end
 		end,
 		hand.Events,
-		if beats then launchRing(beats) else nil,
+		if beats then launchRing(beats.Ring) else nil,
 		Components.PadGlyph(spec.PadKey, Layout.SLAB_PAD_KEY, {
 			AnchorPoint = Vector2.new(0.5, 0.5),
 			Position = UDim2.fromScale(1, 0),

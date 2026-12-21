@@ -171,11 +171,13 @@ local function capture(self: TInertialBlend)
 	local gap = math.max(self.ShownGap, 1e-3)
 	for i, joint in self.Joints do
 		local fresh = freshOf(self, i, joint)
-		local shown, before = self.Shown[i], self.ShownBefore[i]
+		local shown = self.Shown[i]
 		if not shown then
 			self.Offsets[i] = false
 			continue
 		end
+		-- Switched on its second frame, there is none before the one shown: it was standing.
+		local before = self.ShownBefore[i] or shown
 
 		local inverse = fresh.Rotation:Inverse()
 		local axis, angle = (shown.Rotation * inverse):ToAxisAngle()

@@ -39,4 +39,7 @@ return table.freeze({
 	HostPause = "HostPause",
 	-- Monsters going under the floor and coming up nearer, and the surges climbing out round a player.
 	Burrowing = "Burrowing",
+	-- New players sent to the tutorial's run as they first join: they start in the lobby, with no tutorial. One already
+	-- in it plays it out.
+	Tutorial = "Tutorial",
 })

@@ -5298,3 +5298,120 @@ what flies is what the HUD shows.
   `coinFlight` (the boss Gems' stubs, a `DataCore` of the shard types alone) over a crowd of stand-ins: one kill a type,
   a blast of five, a boss's; `preview/shards_*.mp4`. Not played in Studio yet (2026-12-20: the Game Studio was in
   another session's tutorial playtest).
+
+## 113. Kill All The Monsters: a pulse running out over the floor, one Part and two pictures (built 2026-12-21; filmed in ror, run in a Studio playtest, its look not seen there)
+
+The user, on the tutorial's crystals: "The pulses that come out of the crystals and zombies on spawns are parts? We don't
+really use that kind of effect for things, we use decals because a lot of parts can lag a lot." They were:
+`siegeFx.Wave` stood 48 neon Parts a pulse and wrote the Size, CFrame and Transparency of each every frame, one pulse a
+body coming up. Now each is **one flat Part with two Decals on its top** (`Assets/effects/pulses/`): the Crystal Siege's,
+both missions' and the tutorial's all go through it, the call the same.
+
+- **Two pictures in the warnings' language** (`pulse_pictures.py`, on `make_telegraph_textures.py`): the front, a white
+  rim with its light trailing in, and the squares torn off behind it, fewer and smaller the further back, a third of
+  them deep. The rim goes out first and the squares are left lying a moment, so it breaks up instead of fading as a hoop.
+- **One tint past 1 makes both tones**: behind the rim the pictures are drawn at half light, so the tint leaves the rim
+  white-hot and the rest the pulse's colour, cooling as it runs (`HOT` to `COOL`).
+- **Three widths (Fat, Mid, Thin), picked by thickness over radius**: a picture's rim grows with it, so a wide pulse
+  takes a thin one. A fat one at 38 studs lay as a white slab, as section 111's did.
+- **Written as little as it can be**: its Size a frame, its tint and its two see-throughs in 20 steps, its CFrame once.
+- **Glints and chips are particles** (studded voxels, `fxBudget.Emit`, a set of emitters a colour, copies in turn), no
+  more a Part each.
+- **The beats**: a crystal letting go throws a tight white pulse and its own past it, with chips; a body's shard into
+  the sand a small one with three chips off it; the field's anger a white one, then the violet front, and **every
+  crystal it reaches answers with a pulse of its own**.
+- **Cost** (`cost.sh`, ree, the stand's 240 bodies over 18 s, script alone): 0.90 ms a frame to 0.05, at most 290 Parts
+  out to 8. In a Studio playtest at most 12 were seen out at once.
+- The pictures are fetched as the client starts: a pulse is over sooner than they come in.
+
+## 114. Kill All The Monsters: the way to a thing that changes, the crystal the tutorial asks for (built 2026-12-21; played in Studio)
+
+The user: arrows on the player's feet toward the crystal GOOBER asks for, and "the crystal selected to shoot should
+change depending on the player distance ... towards the camera". `TutorialController/Shoot` points, `Pick` chooses,
+`Client/Utils/podGuide` (section 100) lays the arrows: `NewRound` for a thing with no door (the trail ends short of it
+on the player's side), `Aim` to turn it onto another.
+
+- **Nearest, by what the lens sees, with memory**: a crystal is picked well on the screen (0.8 of the lens's half
+  width) and let go of only at its edge (0.97), 0.3 s after; another takes its place only when it is 6 studs or 18%
+  nearer, and after 0.6 s. Every test wants its own band: the one with none (abreast of the body) flickered.
+  `tools/lune/crystal_pick.luau` counts it over the dig's own field.
+- **A trail that changes its end swings about the feet**: each arrow keeps its place in the row from the player and goes
+  round by angle, the further ones later (55 ms to close two thirds, 9 ms more an arrow), so it whips. Eased straight
+  from the old line to the new, it slides across the floor.
+- **A mark over one of a field must stand over it**: a pinned edge mark slides along the band under the top bar toward the
+  middle of the screen, and a tall crystal's top is in that band: it stood over its neighbour. `TSpec.IsUpright` holds
+  it straight over the thing, under the band.
+- **A shot's pellets are one blow only once they have all landed**: counted on the first, a blast over two crystals was
+  the wrong one's. The blow is taken on the next step, the asked one's if any pellet found it.
+- **Beats that call are 0.5 s apart**: a big crystal going white fills a third of the screen, and three at 0.36 s
+  were close to a strobe.
+- Films: `Assets/effects/crystalguide/preview.sh behind|above` (the real Field, Shoot, Pick and podGuide, the mark a gold
+  block), and stills of the playtest beside them. It costs 0.008 ms a frame, 1.0 at its worst (the first trail made).
+- **The arrows' floor leaves out what they lead to** (`Field.FloorParams`): crystals are in the arena, and an arrow by
+  one climbed its rock.
+
+## 115. Kill All The Monsters: the pod leaving the planet, a flight told with a pod that stands still (built 2026-12-21; filmed in ror through the real Escape, run in a Studio playtest)
+
+The user, on the tutorial's scene 12: "It was supposed to see the player flying out of the earth, not the pod looking at
+the earth, the pod should be shaking a little while the player is inside". It was a parked pod turning until the planet
+stood in its window. Now `StationController/Climb`; films: `Assets/cinematics/space/film.sh [from] [to] [label]` (10 s
+for 5 s of film; `preview/before.mp4`, `after.mp4`).
+
+- **The pod stands still and the world goes by**: it must end where the next shot's camera, rider and light are, so the
+  planet is what moves (its height 100 to 860 studs in 3.4 s, a planet of radius 984; its angle under the pod 76 to 36
+  degrees, so it swings from under the floor to behind the hull) and everything shed is thrown down at the climb's own
+  speed. It read as flight from the first film.
+- **What says "leaving"**, in order of what it gave: the horizon coming into the frame as a curve; the pod coming up into
+  the frame from under it (the last shot sent it out of the top of its own); shreds torn down past it; the fire under it.
+- **Whose shot it is**: the door is turned to the lens (35 degrees, square again by the window), the visor shut and its
+  glass cleared to 0.85. An open canopy hid them from above, and in space it is wrong.
+- **Clouds over a pixel planet are flat white squares drawn out down their way** (`VelocityParallel`, Squash -1.6): the
+  kits' round puffs were balloons over it, studded cubes were bricks. ZOffset -8 keeps them off the pod.
+- **A burst on the frame of a cut is thinned to nothing**: `fxBudget` measures from the camera's Focus, still in the last
+  place. Throw it on the second frame, under the cut's flash.
+- **A picture that fills the frame on a cut must have been drawn before it**: fetched is not enough, the engine streams
+  its full size only once it is on screen, and the planet opened as a purple blur for 2 s. `Planet.Ghost` draws it a
+  thousandth of its size before the lens at 0.995 see-through under the scene before. Not yet seen sharp on the cut
+  in Studio (its window was hidden by then: 2026-12-21).
+- **A shake that is not a tremor**: smooth noise at 6 cycles a second (small) over a heave at 1.7 (twice as big) and a bump
+  that rings down at uneven moments, about the pod's middle. The lens rides 0.45 of the heave and none of the rattle; the
+  torso takes the heave 0.07 s late, the head 0.13, what is held 0.1. At the window it is about 0.1 studs in all, 2 px
+  of 1080 a frame at the most.
+
+## 116. Kill All The Monsters: the tutorial's beats answered, for a player with no patience (built 2026-12-21; played in Studio)
+
+The user: "maintain the attention of any player, even tiktok players". Read off a run's log second by second: what is new
+on the screen, what is won and not answered, what asks for attention twice at once. What was wrong was mostly silence:
+
+- **A success written over in the frame it is won is not a success.** The server says WAVE CLEARED and BUY THE DOUBLE
+  BARREL together, so the first wave's end was never seen. The goal is held done (green, ticked, its bar run full,
+  0.55 s; a wave 0.95) and what comes next waits its turn (`Screens.Goal`'s `Done`), the lit card and GOOBER's line with it.
+- **A scripted run starts no round, so nothing a round answers with happened**: no green edge and cue on a clear
+  (`MatchController.GreetClear`), no music at all. Look for what hangs on the thing a script skips before making anything.
+  The run's own track climbs by beat: 0.35, 0.55, 0.25 to shoot the crystal, 0.95 for the stand.
+- **A wave's last kill is a boss's slow beat, shorter** (0.25 for 0.28 s; none for a wave GOOBER ended for them).
+- **The same slam on every kill is noise, a bar filling is progress**: the count is written with a small swell, a part of
+  the bar struck (`UI/SegmentBar`), the tick climbing. The stand's 18 s had nothing new between GOOBER's lines: the
+  same bar is the Cannon's charge, struck every 3.6 s, and the crystals' anger runs out again at 9 s as the pours grow.
+- **One thing owns each second**: a countdown's last three are struck, and tick, but not under the T-Rex's steps.
+- **A stopped match never reaches the end of its own countdown** (the boss's intro pauses the clock a hair before): what
+  ends with it was shown 14 s late, after the intro.
+- **A gift that shows its price reads as a purchase**: the minigun's -9,000 flew off the Gold counter.
+
+## 117. Kill All The Monsters: the Mini GOOBER's throws, a thing made in his head and three ways of landing (built 2026-12-21; the film liked, filmed again through the game's own code, unplayed)
+
+Kit `GooberFx` (`Assets/effects/minigoober`, `preview.sh`: `front`, `close`, `self`), drawn by `GlobalClient/Utils/gooberFx`
+under `EquipmentTricksController/Tricks/Service`; his act is Animations.md 72.
+
+- **A thing thrown every few seconds is made where it is seen made**: the cap pops off in his own cyan and the thing comes up
+  out of his head, held over it through the wind-up. It never appears in the air.
+- **Each thing has one hue from its trail to its landing** (green, fire, gold), and his cyan is only the pop: from behind, the
+  trail says which it is before it lands. The flat med kit is turned side on to its wearer's camera, or its cross is
+  never seen.
+- **A bought effect is not a small one's**: the med kit first landed as HEAL ALL's, whose rings and pool covered the floor every
+  few seconds. `Mend` is that look at a body's size.
+- **The bomb's shove is from its wearer, its damage from the bomb**: what stands between the two would be thrown at them.
+- **The part is kept unseen while what it shed fades** (`LINGER`): destroyed as it lands, its trail went with it.
+- Its lights fill with the kills and beat when due (`Local.Hold`), as the Phylactery's do: no bar, no number.
+
+Open: silent until its sound round; the blast under the place's bloom; a wearer in first person (the thing comes in from the left).

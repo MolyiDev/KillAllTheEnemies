@@ -147,6 +147,9 @@ export type TLobbyState = {
 	-- When the difficulty was last picked, and what it was before.
 	DifficultyAt: Source<number>,
 	DifficultyFrom: Source<string>,
+	-- Whether this player has the piece of equipment of this data Id (EquipmentController.OwnsPiece): the
+	-- armor among the prizes.
+	OwnsPiece: (pieceId: number) -> boolean,
 	-- When CREATE last went through, and when a press on something locked was refused.
 	CreatedAt: Source<number>,
 	PartyRefusedAt: Source<number>,

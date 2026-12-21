@@ -15,6 +15,7 @@ local Bite = require(script.Tricks.Bite)
 local BoneShield = require(script.Tricks.BoneShield)
 local Impale = require(script.Tricks.Impale)
 local Roar = require(script.Tricks.Roar)
+local Service = require(script.Tricks.Service)
 local SilkTrail = require(script.Tricks.SilkTrail)
 local SoulJar = require(script.Tricks.SoulJar)
 local Stomp = require(script.Tricks.Stomp)
@@ -44,6 +45,7 @@ local TRICKS: { [TData.TEquipmentTrick]: Types.TTrick } = table.freeze({
 	SilkTrail = SilkTrail,
 	SoulJar = SoulJar,
 	Trophies = Trophies,
+	Service = Service,
 })
 -- Which trick draws each thing that can go off (TricksCore.FIRED).
 local FIRED_BY: { [number]: Types.TTrick } = table.freeze({
@@ -65,6 +67,10 @@ local FIRED_BY: { [number]: Types.TTrick } = table.freeze({
 	[TricksCore.FIRED.TrophyTaken] = Trophies,
 	[TricksCore.FIRED.TrophyBroke] = Trophies,
 	[TricksCore.FIRED.Trophies] = Trophies,
+	[TricksCore.FIRED.ServeMedKit] = Service,
+	[TricksCore.FIRED.ServeBomb] = Service,
+	[TricksCore.FIRED.ServeGoldBag] = Service,
+	[TricksCore.FIRED.ServiceFill] = Service,
 })
 
 local EquipmentTricksController = {}

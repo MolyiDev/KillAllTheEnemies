@@ -103,6 +103,10 @@ export type TShopState = {
 	ToggledAt: Source<number>,
 	-- The passes and bundles this player holds, by offer Name (Shop.State).
 	Owned: Source<{ [string]: boolean }>,
+	-- When the Starter Pack stops being offered (Shop.State), os.time(); 0 while its clock has not started.
+	StarterEndsAt: Source<number>,
+	-- Whether it has: written once as it ends, so the shop is built again without it.
+	IsStarterOver: Source<boolean>,
 	-- The passes this player is trying for the session (a Roblox free trial, ShopCore.TRIALS), by offer Name.
 	Trying: Source<{ [string]: boolean }>,
 	IsRestricted: Source<boolean>,

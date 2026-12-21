@@ -132,6 +132,7 @@ local OPTIONAL_TYPES: { [string]: string } = table.freeze({
 	Donations = "table",
 	Trials = "table",
 	TrialsDeclined = "table",
+	StarterEndsAt = "number",
 })
 
 local DatabaseService = {}
@@ -540,6 +541,68 @@ local MIGRATIONS: DocumentService.Migrations = {
 				moved.Found = found
 			end
 			migrated.Mutation = moved
+			return migrated
+		end),
+	},
+	-- 2 -> 3: the first three pieces of equipment gave way to the commander's headset and squad Bravo's (2026-12-21).
+	-- Each is saved by its Name, as a piece, as a look and in the outfits. How the old one was painted and moved is
+	-- let go: its colour slots and its shape were others.
+	{
+		backwardsCompatible = false,
+		migrate = guarded(function(data: any): any
+			local renamed = {
+				["Knight Helmet"] = "Commander Headset",
+				["Knight Shoulders"] = "Bravo Vest",
+				["Hip Pack"] = "Bravo Pack",
+			}
+			local equipment = data.Equipment
+			if type(equipment) ~= "table" then return data end
+
+			-- Names kept as values, by slot.
+			local function slots(held: any): any
+				if type(held) ~= "table" then return held end
+				local moved = {}
+				for slot, name in held do
+					moved[slot] = renamed[name] or name
+				end
+				return moved
+			end
+			-- Things kept by name, the old names' let go.
+			local function without(byName: any): any
+				if type(byName) ~= "table" then return byName end
+				local kept = table.clone(byName)
+				for name in renamed do
+					kept[name] = nil
+				end
+				return kept
+			end
+
+			local moved = table.clone(equipment)
+			if type(equipment.Owned) == "table" then
+				local owned = {}
+				for name, isOwned in equipment.Owned do
+					owned[renamed[name] or name] = isOwned
+				end
+				moved.Owned = owned
+			end
+			moved.Equipped = slots(equipment.Equipped)
+			moved.Looks = slots(equipment.Looks)
+			moved.Colors = without(equipment.Colors)
+			moved.Adjust = without(equipment.Adjust)
+			if type(equipment.Outfits) == "table" then
+				local outfits = {}
+				for number, outfit in equipment.Outfits do
+					if type(outfit) ~= "table" then continue end
+					local copy = table.clone(outfit)
+					copy.Looks = slots(outfit.Looks)
+					copy.Colors = without(outfit.Colors)
+					copy.Adjust = without(outfit.Adjust)
+					outfits[number] = copy
+				end
+				moved.Outfits = outfits
+			end
+			local migrated = table.clone(data)
+			migrated.Equipment = moved
 			return migrated
 		end),
 	},

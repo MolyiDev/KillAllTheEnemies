@@ -247,6 +247,7 @@ local state: Types.TLobbyState = {
 	CreatedAt = source(-math.huge),
 	PartyRefusedAt = source(-math.huge),
 	PartyCallAt = source(-math.huge),
+	OwnsPiece = EquipmentController.OwnsPiece,
 	Notice = source({ Kind = "Note", Text = "" } :: Types.TNotice),
 	NoticeAt = source(-math.huge),
 	NoticeAskedAt = source(-math.huge),
@@ -415,8 +416,9 @@ function LobbyController.TopInset(): number
 	return state.TopInset()
 end
 
+-- The tutorial's lobby part (LobbyTutorialController) counts: nothing comes in over it.
 function LobbyController.IsCovered(): boolean
-	return state.IsCovered()
+	return state.IsCovered() or Hud.Guide.IsOn()
 end
 
 function LobbyController.EnteredAt(): number
@@ -554,7 +556,9 @@ end
 local function updateControls()
 	local isHeld = state.CurrentPad() ~= 0 or os.clock() < stunnedUntil
 	-- A pad's left stick works a menu's selection too: the body stands while one is up.
-	PlayerModule:GetControls():Enable(not isHeld and not state.IsCovered() and not GamepadController.IsMenuOpen())
+	-- The tutorial's lobby part holds it too: there is nowhere to go but where it points.
+	local isStill = isHeld or state.IsCovered() or GamepadController.IsMenuOpen() or vide.untrack(Hud.Guide.IsOn)
+	PlayerModule:GetControls():Enable(not isStill)
 	if isHeld == isMovementSunk then return end
 	isMovementSunk = isHeld
 	holdStill(isHeld)
@@ -900,6 +904,8 @@ local function upgradeAbility(classId: number, slot: number)
 		refuseUpgrade()
 		return
 	end
+	-- The tutorial's gift is GOOBER's to pay (the server knows it too): the only press it lets through.
+	local isGift = Hud.Guide.IsGift("Level")
 	local key = Classes.UpgradeKey(classId, slot)
 	local levels = state.ClassLevels()[classId]
 	local level = if levels then levels[slot] or 1 else 1
@@ -913,6 +919,7 @@ local function upgradeAbility(classId: number, slot: number)
 	end
 	local cost = AbilitiesCore.UpgradeCost(class, level)
 	if not cost then return end
+	if isGift then cost = 0 end
 	if state.Gems() - owed < cost or not Classes.HasShards(state, class, level, pressed) then
 		refuseUpgrade()
 		local ability = AbilitiesCore.AbilityAt(class, slot)
@@ -1172,8 +1179,8 @@ local function updateInvitation(now: number, realNow: number)
 		return
 	end
 
-	-- None comes on under the loading screen.
-	if not LoadingGate.IsLifted then return end
+	-- None comes on under the loading screen, nor over the tutorial.
+	if not LoadingGate.IsLifted or Hud.Guide.IsOn() then return end
 	if #invitationQueue == 0 or now < state.InvitationGoneAt() + Invitation.LEAVE_SECONDS then return end
 	while invitationQueue[1] and not isInvitationLive(invitationQueue[1], realNow) do
 		table.remove(invitationQueue, 1)
@@ -1263,7 +1270,7 @@ local actions: Types.TLobbyActions = {
 		setClassesOpen(true)
 	end,
 	OpenWeapons = function()
-		WeaponsController.Open()
+		WeaponsController.Open(Hud.Guide.FirstGun())
 	end,
 	OpenOrders = function()
 		OrdersController.Open()
@@ -1349,6 +1356,22 @@ local actions: Types.TLobbyActions = {
 		stir(UiClock.Now() + seconds)
 	end,
 }
+Hud.Guide.Guard(actions :: any, { "Stir", "MarkGemsGlyph", "MarkXpBar", "CloseInvite" })
+
+-- Keeps the HUD's clock running for a gesture another controller starts on it (the tutorial showing a slab).
+LobbyController.Stir = actions.Stir
+
+-- Puts ability `slot` of class `classId` on the classes screen as it opens, whichever was left up.
+function LobbyController.ShowAbility(classId: number, slot: number)
+	vide.batch(function()
+		state.ShownClass(classId)
+		state.ShownAbility(slot)
+	end)
+end
+
+function LobbyController.CloseClasses()
+	setClassesOpen(false)
+end
 
 -- The top row's room right of the screen's middle, up to our first icon there: written only as it changes, since the
 -- icon moves under the hand.
@@ -1588,28 +1611,6 @@ local function isAnythingWaiting(): boolean
 		or state.CanUpgradeClasses()
 end
 
--- Whether the Gems held buy a class not owned yet, or (with the shards, for a last level) raise any owned class's ability
--- a level.
-local function canUpgradeClasses(): boolean
-	local gems, byClass, owned = state.Gems(), state.ClassLevels(), state.OwnedClasses()
-	for _, class in DataCore.Classes.All do
-		if Classes.IsOff(class) then continue end
-		if not owned[class.Id] then
-			if class.Price and class.Price <= gems then return true end
-			continue
-		end
-		local levels = byClass[class.Id]
-		for slot = 1, AbilitiesCore.UltimateSlot(class) do
-			local level = if levels then levels[slot] or 1 else 1
-			local cost = AbilitiesCore.UpgradeCost(class, level)
-			if not cost or cost > gems then continue end
-			if Classes.HasShards(state, class, level) then return true end
-		end
-	end
-
-	return false
-end
-
 local function update()
 	local now = UiClock.Now()
 	local realNow = os.clock()
@@ -1626,6 +1627,7 @@ local function update()
 			and not SettingsController.IsOpen()
 			and not CodesController.IsOpen()
 			and not ShopController.HasReceipt()
+			and not Hud.Guide.IsTalking()
 		if state.IsDailyReady() and not hasOpenedDaily and isFree then
 			hasOpenedDaily = true
 			DailyController.Open()
@@ -1637,7 +1639,7 @@ local function update()
 	-- The surprise gift's toast waits for the loading screen to lift, and stands aside while anything covers the lobby or
 	-- a party's invite is on show.
 	local isInvited = state.Invitation() ~= nil and state.InvitationGoneAt() < state.InvitationAt()
-	InviteGiftController.SetBlocked(not LoadingGate.IsLifted or isScreenUp() or isInvited)
+	InviteGiftController.SetBlocked(not LoadingGate.IsLifted or isScreenUp() or isInvited or Hud.Guide.IsOn())
 	InviteGiftController.SetRightMargin(state.RightMargin())
 	if now >= nextPartyCall then
 		nextPartyCall = now + Party.CALL_SECONDS
@@ -1742,6 +1744,7 @@ local function isTopbarShown(): boolean
 		and state.CurrentPad() == 0
 		and not BlackMarketController.IsOpen()
 		and not BlackMarketController.IsVisiting()
+		and not Hud.Guide.IsOn()
 end
 
 LobbyController.IsTopbarShown = isTopbarShown
@@ -2730,6 +2733,10 @@ LobbyController.OnStart = function()
 			state.IndexCount(IndexController.NewCount())
 		end)
 		vide.effect(function()
+			Hud.Guide.IsOn()
+			vide.untrack(updateControls)
+		end)
+		vide.effect(function()
 			state.OrdersReady(OrdersController.UnseenCount())
 		end)
 		vide.effect(function()
@@ -2742,7 +2749,7 @@ LobbyController.OnStart = function()
 			state.CanBrew(MutationController.CanBrew())
 		end)
 		vide.effect(function()
-			state.CanUpgradeClasses(canUpgradeClasses())
+			state.CanUpgradeClasses(Classes.HasAnyOffer(state))
 		end)
 		vide.effect(function()
 			local held = DailyRewardsController.HeldGems()

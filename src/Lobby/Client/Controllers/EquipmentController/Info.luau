@@ -514,7 +514,9 @@ local function help(
 	local texts = derive(function(): { [number]: string }
 		local each = {}
 		for _, piece in EquipmentCore.All do
-			each[piece.Id] = EquipmentCore.WhereFrom(piece, Translate.T)
+			local bundle = ShopCore.PieceBundleOf(piece.Name)
+			each[piece.Id] =
+				EquipmentCore.WhereFrom(piece, if bundle then ShopCore.FullTitle(bundle) else nil, Translate.T)
 		end
 		return each
 	end)

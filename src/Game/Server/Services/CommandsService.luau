@@ -16,6 +16,7 @@ local ChestsService = require(script.Parent.ChestsService)
 local DebuffsService = require(script.Parent.DebuffsService)
 local EconomyService = require(script.Parent.EconomyService)
 local EnemiesService = require(script.Parent.EnemiesService)
+local EquipmentDropsService = require(script.Parent.EquipmentDropsService)
 local EventsService = require(script.Parent.EventsService)
 local EnemyMovementService = require(script.Parent.EnemyMovementService)
 local MatchService = require(script.Parent.MatchService)
@@ -545,11 +546,11 @@ end
 local function registerMission()
 	Conch.register("mission", {
 		permissions = { PERMISSION_DEV },
-		description = "Give the run a mission now (crystals, drill): no pods after a boss until it is done. next ends the stage on as done, or brings the next one; clear takes the mission off; fuel and down fill a cell of the mission's drill or break it down.",
+		description = "Give the run a mission now (crystals, drill): no pods after a boss until it is done. next ends the stage on as done, or brings the next one; clear takes the mission off; fuel and down fill a cell of the mission's drill or break it down; armor makes your next completed mission give a piece for sure.",
 		arguments = function()
 			return CommandTypes.missionWord(
 				"mission",
-				"crystals or drill; next for its next stage; clear takes it off; fuel or down for its drill."
+				"crystals or drill; next for its next stage; clear takes it off; fuel or down for its drill; armor for a sure piece."
 			)
 		end,
 		callback = function(word: string)
@@ -575,6 +576,13 @@ local function registerMission()
 						elseif word == "fuel" then "One cell of fuel."
 						else "The drill broke down."
 				)
+				return
+			end
+			if word == "armor" then
+				local player = commandContext.Player()
+				if not player then return end
+				EquipmentDropsService.MakeSure(player)
+				commandContext.Log("normal", "Your next completed mission gives a piece of Bravo's armor you lack.")
 				return
 			end
 			local name = MISSION_WORDS[word]

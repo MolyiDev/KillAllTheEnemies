@@ -421,13 +421,16 @@ ServerNetworkRounds.Remaining.On(function(remaining: number, owed: number)
 	changed()
 end)
 
+-- A clear field greeted: the green edge and the cue (a round's, and a wave of the tutorial's, which has no rounds).
+function MatchController.GreetClear()
+	MatchController.WaveDoneAt = os.clock()
+	SoundsCore.PlayUINamed("UI", "WaveDone")
+end
+
 -- The green edge and the cue greet a clear field only: never a wave cleared while one skipped past still pours in.
 -- Only the newest round's clear empties the count: an older one skipped past clears with the newer still open.
 ServerNetworkRounds.Cleared.On(function(round: number, isAllKilled: boolean)
-	if isAllKilled then
-		MatchController.WaveDoneAt = os.clock()
-		SoundsCore.PlayUINamed("UI", "WaveDone")
-	end
+	if isAllKilled then MatchController.GreetClear() end
 	if round ~= MatchController.Round then return end
 	MatchController.Remaining = 0
 	MatchController.Owed = 0

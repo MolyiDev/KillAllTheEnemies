@@ -86,6 +86,9 @@ export type TPiece = {
 	BodyAttachment: Attachment?,
 	-- Where a piece that turns on a joint turns (a tail bone, a jaw: EquipmentWearController's Joints), in the handle.
 	Pivot: Attachment?,
+	-- The other faces of a screen (an accessory's Faces: the Mini GOOBER's), each an appearance by its name, the one shown
+	-- on its handle (ShowFace). Never painted, and no part of the piece's glow.
+	Faces: Folder?,
 	-- A Motor6D, its C1 the piece's rest: what moves it every frame writes its Transform (Move).
 	Weld: Motor6D?,
 	-- Where the cosmetics locker's ADJUST moves it, in its body attachment's space (EquipmentCore.AdjustFrame, its
@@ -159,6 +162,7 @@ local function pieceOf(accessory: Accessory): TPiece?
 	end
 	if not attachment then return nil end
 	local mesh = handle:FindFirstChildOfClass("SpecialMesh")
+	local faces = accessory:FindFirstChild("Faces")
 
 	return {
 		Accessory = accessory,
@@ -167,6 +171,7 @@ local function pieceOf(accessory: Accessory): TPiece?
 		Attachment = attachment,
 		BodyAttachment = nil,
 		Pivot = pivot,
+		Faces = if faces and faces:IsA("Folder") then faces else nil,
 		Weld = nil,
 		Adjust = CFrame.identity,
 		-- Its handle hangs the other way from the attachment it is worn by.
@@ -289,6 +294,16 @@ local function pose(piece: TPiece, offset: Vector3, spinDeg: number, scale: Vect
 	weld.C1 = CFrame.new(own.Position * scale) * own.Rotation * moved:Inverse()
 	-- Its way on and off is written to the C1 (a few frames, scaled about its spot): a joint's Transform is let go.
 	weld.Transform = CFrame.identity
+end
+
+-- Shows face `name` on a screen (TPiece.Faces); nothing when it shows it already.
+function equipmentPieces.ShowFace(piece: TPiece, name: string)
+	local faces = piece.Faces
+	local face = if faces then faces:FindFirstChild(name) else nil
+	if not face then return end
+	local shown = piece.Handle:FindFirstChildOfClass("SurfaceAppearance")
+	if shown then shown.Parent = faces end
+	face.Parent = piece.Handle
 end
 
 -- Holds `piece` moved by `moved` (in its spot's space: the body attachment's), as a joint turns it; identity is its

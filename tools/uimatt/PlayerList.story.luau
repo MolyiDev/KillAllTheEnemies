@@ -16,6 +16,7 @@ local RunService = game:GetService("RunService")
 local StarterPlayer = game:GetService("StarterPlayer")
 local Workspace = game:GetService("Workspace")
 local vide = require(ReplicatedStorage.Packages.vide)
+local BakedLooks = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.BakedLooks)
 local Icons = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Icons)
 local Board = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.PlayerListController.Board)
 local Invitation = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.LobbyController.Party.Invitation)
@@ -51,6 +52,9 @@ local SWAPS = {
 	[Icons.IMAGE] = ROOT .. "hud/Icons.png",
 	[Icons.PANEL_TEXTURE] = ROOT .. "hud/PanelTexture.png",
 }
+for page, image in BakedLooks.Pages do
+	SWAPS[image] = `file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/baked/BakedPage{page}.png`
+end
 -- Offline there are no avatar thumbnails: a head is drawn as the rendered player bust instead.
 local HEAD = Icons.Pictures.Player
 local MOMENT_AT = 0.2

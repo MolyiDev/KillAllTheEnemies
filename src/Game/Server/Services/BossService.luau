@@ -145,6 +145,10 @@ local Tune = table.freeze({
 	DIVE_LUNGE_STUDS = 22,
 	DIVE_CATCH = 4,
 	MAX_UNDER = 6,
+	-- A story's dive: up wherever it is asked for after this long under, its circle this long (it is a scene's, nobody
+	-- has to dodge it), so little is left for its place to go wrong in.
+	STORY_UNDER = 2,
+	STORY_WARNING = 0.6,
 	-- Caught up, it darts on under the floor to where it comes up (TEnemyAttack.Lead ahead of its target) in this
 	-- long: the crack shoots out ahead of them as their circle shows.
 	DIVE_DART_SECONDS = 0.2,
@@ -311,7 +315,12 @@ type TBurrow = {
 	-- A dive to a body it is to finish: up exactly on Spot, facing Face, after nobody.
 	Spot: vector?,
 	Face: number?,
+	-- A story's dive (DiveTo): where it comes up, asked until it breaks the floor (`untilUp` seconds on).
+	Aim: TDiveAim?,
 }
+
+-- Where a story has a boss come up, `untilUp` seconds from now, and the way it faces; nil keeps the last answer.
+export type TDiveAim = (untilUp: number) -> (vector?, number?)
 
 -- A pounce in the air (stepLeap): from where it left to where it lands, over Flight seconds from LeftAt.
 type TLeap = {
@@ -1230,7 +1239,8 @@ local function startDive(
 	now: number,
 	targetFeet: vector,
 	spot: vector?,
-	face: number?
+	face: number?,
+	aim: TDiveAim?
 )
 	setBusy(boss, index, math.huge)
 	schedule(boss, now + boss.Kit.DiveUnder, function()
@@ -1251,7 +1261,7 @@ local function startDive(
 		boss.Burrow = {
 			Index = index,
 			Attack = attack,
-			Warning = attack.Delay,
+			Warning = if aim then Tune.STORY_WARNING else attack.Delay,
 			StartedAt = clock,
 			Head = from,
 			Heading = yaw,
@@ -1261,6 +1271,7 @@ local function startDive(
 			LegAt = clock,
 			Spot = spot,
 			Face = face,
+			Aim = aim,
 		}
 	end)
 end
@@ -1293,6 +1304,25 @@ local function diveAim(burrow: TBurrow): vector
 	return vector.create(feet.x + direction.x * length, y, feet.z + direction.z * length)
 end
 
+-- The floor of the nav grid at `at`, looked for from its height; where there is none, `target`'s own.
+local function landingAt(at: vector, target: vector): vector
+	local nav = ArenaCore.Nav
+	if not nav then return at end
+	local node = ArenaCore.NodeAt(nav, at.x, at.y, at.z, ArenaCore.MAX_STEP)
+	return if node ~= NO_NODE
+		then vector.create(at.x, ArenaCore.NodeHeight(nav, node), at.z)
+		else vector.create(target.x, floorAt(target.x, target.z, target.y + 0.75), target.z)
+end
+
+-- A story's dive asked where it comes up now, `untilUp` seconds before it does.
+local function askAim(burrow: TBurrow, untilUp: number)
+	local aim = burrow.Aim
+	if not aim then return end
+	local spot, face = aim(untilUp)
+	if not spot then return end
+	burrow.Spot, burrow.TargetFeet, burrow.Face = spot, spot, face or burrow.Face
+end
+
 -- Its head stops: caught up, it darts on to its aim (diveAim) on its target's floor; given up, it stays where it is
 -- (theirs off the grid). Its circle is shown there, and up through it as the circle resolves.
 local function surface(boss: TBoss, burrow: TBurrow, now: number, isCaught: boolean)
@@ -1304,14 +1334,7 @@ local function surface(boss: TBoss, burrow: TBurrow, now: number, isCaught: bool
 
 	local spot = if isCaught then burrow.Spot or diveAim(burrow) else head
 	local fromY = if isCaught then spot.y + 0.75 else head.y
-	local landing = vector.create(spot.x, fromY, spot.z)
-	local nav = ArenaCore.Nav
-	if nav then
-		local node = ArenaCore.NodeAt(nav, spot.x, fromY, spot.z, ArenaCore.MAX_STEP)
-		landing = if node ~= NO_NODE
-			then vector.create(spot.x, ArenaCore.NodeHeight(nav, node), spot.z)
-			else vector.create(target.x, floorAt(target.x, target.z, target.y + 0.75), target.z)
-	end
+	local landing = landingAt(vector.create(spot.x, fromY, spot.z), target)
 
 	-- Caught: the crack's last leg to its head, then the dart on; given up, its last leg to where it comes up.
 	if not isCaught then burrow.Head = landing end
@@ -1323,6 +1346,12 @@ local function surface(boss: TBoss, burrow: TBurrow, now: number, isCaught: bool
 	local riseAt = now + warning - kit.DiveRiseImpact
 	schedule(boss, riseAt, function()
 		if not EnemyWorld:contains(entity) then return end
+		-- A story's: its place settled only as it breaks the floor.
+		if burrow.Aim then
+			askAim(burrow, 0)
+			local up = burrow.Spot or landing
+			landing = landingAt(vector.create(up.x, up.y + 0.75, up.z), burrow.TargetFeet)
+		end
 		local toward = nearestTarget(landing)
 		local direction = if toward then flatDirection(landing, toward) else nil
 		local yaw = burrow.Face or if direction then yawOf(direction) else burrow.Heading
@@ -1342,7 +1371,9 @@ end
 
 -- A frame of the tunnel: turned toward its target as far as its turn allows, then on along its heading.
 local function stepBurrow(boss: TBoss, burrow: TBurrow, now: number, dt: number)
-	-- Whom it went down for while they stand, then whoever is nearest its head; a spot stays where it is.
+	-- Whom it went down for while they stand, then whoever is nearest its head; a spot stays where it is, a story's
+	-- where the story has it now.
+	askAim(burrow, burrow.Warning - boss.Kit.DiveRiseImpact)
 	if not burrow.Spot then
 		local feet = feetOf(burrow.Target)
 		if not feet then
@@ -1359,8 +1390,8 @@ local function stepBurrow(boss: TBoss, burrow: TBurrow, now: number, dt: number)
 		surface(boss, burrow, now, true)
 		return
 	end
-	if under >= Tune.MAX_UNDER then
-		surface(boss, burrow, now, false)
+	if under >= (if burrow.Aim then Tune.STORY_UNDER else Tune.MAX_UNDER) then
+		surface(boss, burrow, now, burrow.Aim ~= nil)
 		return
 	end
 
@@ -2379,14 +2410,15 @@ local function diveToBody(
 	now: number,
 	position: vector,
 	spot: vector,
-	face: number
+	face: number,
+	aim: TDiveAim?
 )
 	local toward = flatDirection(position, spot)
 	local yaw = if toward then yawOf(toward) else face
 	boss.StrandedSince = nil
 	EnemyWorld:set(boss.Entity, Components.Yaw, yaw)
 	fireMove(boss, EBossMoves.Attack, index, position, position, yaw)
-	startDive(boss, index, attack, now, spot, spot, face)
+	startDive(boss, index, attack, now, spot, spot, face, aim)
 end
 
 -- About how long a dive to a body takes, from its sink to its feet found again.
@@ -2657,17 +2689,19 @@ function BossService.ForceNext(name: string): number
 	return count
 end
 
--- A story has boss `entity` go under the floor where it stands and come up at `spot` facing `yaw`, whatever its dive's
--- cooldown (the tutorial's T-Rex, out of the ground right before the commander). False while it is in a move or under
--- already, or for a boss with no dive: ask again.
-function BossService.DiveTo(entity: any, spot: vector, yaw: number): boolean
+-- A story has boss `entity` go under the floor where it stands and come up where `aim` answers, whatever its dive's
+-- cooldown (the tutorial's T-Rex, out of the ground right before the commander): asked now, all the way under and as it
+-- breaks the floor, so it is right before somebody who ran on meanwhile. False while it is in a move or under already,
+-- with no answer, or for a boss with no dive: ask again.
+function BossService.DiveTo(entity: any, aim: TDiveAim): boolean
 	local boss = bosses[entity]
 	if not boss or boss.IsBusy or boss.Burrow then return false end
 	local index, attack = travelOf(boss)
 	if not index or not attack or attack.Kind ~= "Dive" then return false end
 	local position = EnemyWorld:get(entity, Components.Position)
-	if not position then return false end
-	diveToBody(boss, index, attack, TimeCore.EnemyClock, position, spot, yaw)
+	local spot, yaw = aim(boss.Kit.DiveUnder)
+	if not position or not spot then return false end
+	diveToBody(boss, index, attack, TimeCore.EnemyClock, position, spot, yaw or 0, aim)
 	return true
 end
 

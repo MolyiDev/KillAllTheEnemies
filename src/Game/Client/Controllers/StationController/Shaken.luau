@@ -1,12 +1,16 @@
--- Squad Bravo's four from the meteor's hit to the cut to the first hand (scene 1, PlanTutorial.md): each thrown by the
--- blast their own way, getting their feet back, ducking as the floor's wave passes under them and the crystals burst
--- up, looking round at them and at one another, and back at the crater; Mira, the blast at her back, thrown forward
--- with her rifle flung out of her hands, catching herself low, going for it on the sand and up with it. Every body on
--- its own beats, its parts on Commander's springs (no two on one clock, none held still).
+-- Squad Bravo's four from the meteor's hit to the cut to the first hand (scene 1, PlanTutorial.md), each on their own
+-- tell (Bravo.md is the rule: who does what is never changed here): Reyes back on the radio before he is upright, an arm
+-- out to his people as he counts them; Kane putting himself between Doc and the crater; Mira's rifle flung out of her
+-- hands and her after it, down for it on the sand and up with it; Doc down under his own arm, then up beside Kane. Each
+-- ducks as the floor's wave passes under them and the crystals burst up. Every body on its own beats, its parts on
+-- Commander's springs (no two on one clock, none held still).
 -- A plain module: Dig steps it for each of the four, and so does the offline film (Assets/cinematics/bravo_life).
 local Commander = require(script.Parent.Commander)
+local Curve = require(script.Parent.Curve)
 
 local Shaken = {}
+
+local ease = Curve.Ease
 
 local UP = Vector3.yAxis
 local FLAT = Vector3.new(1, 0, 1)
@@ -26,6 +30,11 @@ local Tune = table.freeze({
 	GRAB = 0.28,
 	REACH_OUT = 0.22,
 	UP = 0.4,
+	-- Kane to where he covers Doc: this far from Doc toward the crater, and this far to the left of him, so the arm he
+	-- throws out with the gun in it (his right) is across Doc; at this pace.
+	SHIELD_OUT = 1.6,
+	SHIELD_SIDE = 3.3,
+	SHIELD_SPEED = 11,
 	-- The floor's wave passing under each of them: thrown away from the crater (radians a second of lean), dipped (studs
 	-- a second down) and the head ducked.
 	WAVE_LEAN = 1.8,
@@ -40,7 +49,8 @@ local function kick(part: string, offset: number, speed: number): TKick
 end
 
 -- A beat of one of the four (seconds after the hit): a pose sprung to (its pace and damping), pushes, what they look at
--- from then on (a name: see lookAt; "None" lets the head go), and Mira's "Go" for her rifle.
+-- from then on (a name: see lookAt; "None" lets the head go), and what they go for: Mira's "Go" for her rifle, Kane's
+-- "Shield" to before Doc.
 type TBeat = {
 	At: number,
 	Pose: string?,
@@ -50,48 +60,54 @@ type TBeat = {
 	Look: string?,
 	Act: string?,
 }
-local function beat(at: number, pose: string?, rate: number, damp: number, kicks: { TKick }?, look: string?): TBeat
-	return table.freeze({ At = at, Pose = pose, Rate = rate, Damp = damp, Kicks = kicks, Look = look, Act = nil })
+local function beat(
+	at: number,
+	pose: string?,
+	rate: number,
+	damp: number,
+	kicks: { TKick }?,
+	look: string?,
+	act: string?
+): TBeat
+	return table.freeze({ At = at, Pose = pose, Rate = rate, Damp = damp, Kicks = kicks, Look = look, Act = act })
 end
 
 local BEATS: { { TBeat } } = table.freeze({
-	-- Reyes, nearest the crater: blown back on his heels, bent over dazed with a hand to his helmet, shaking his head,
-	-- back on the radio staring at the crater, a look to Kane, back at it.
+	-- Reyes: blown back on his heels, a hand to the radio before he is upright, the other arm out behind him, and he
+	-- counts them: Kane, Doc, Mira; then at the crater, that arm still keeping them back.
 	table.freeze({
 		beat(0, "ReyesThrown", 9, 0.55, { kick("TORSO", 3, 2.6), kick("HEAD", 0, -2.2) }, "None"),
-		beat(0.34, "ReyesDazed", 4.5, 0.75, { kick("HEAD", 1, 2.6) }, nil),
-		beat(0.6, nil, 0, 0, { kick("HEAD", 1, -3.4), kick("HEAD", 2, 1.5) }, nil),
-		beat(0.95, "Radio", 4, 0.85, nil, "Crater"),
-		beat(1.4, nil, 0, 0, { kick("TORSO", 4, 0.8) }, "Kane"),
-		beat(1.75, nil, 0, 0, nil, "Crater"),
+		beat(0.32, "ReyesLow", 9, 0.75, { kick("HEAD", 1, 2) }, "Doc"),
+		beat(0.8, "RadioOut", 8, 0.8, { kick("TORSO", 4, 0.8) }, "Kane"),
+		beat(1.2, nil, 0, 0, nil, "Mira"),
+		beat(1.55, "RadioHold", 8, 0.8, nil, "Crater"),
 		beat(2.6, nil, 0, 0, nil, "Skull"),
 	}),
-	-- Kane: turned away hunched over his machine gun, then hunkered under it looking out left as the crystals burst up,
-	-- then right, a look to Doc, up on guard at the crater.
+	-- Kane: hunched over his machine gun, his first look for Doc, and he goes and puts himself between Doc and it, wide,
+	-- an arm across him.
 	table.freeze({
 		beat(0, "KaneThrown", 8, 0.6, { kick("TORSO", 4, -2.2), kick("TORSO", 1, -1.5) }, "None"),
-		beat(0.42, "KaneHunker", 4.2, 0.8, nil, "Left"),
-		beat(1, "KaneHunkerRight", 3.6, 0.85, nil, "Right"),
-		beat(1.42, nil, 0, 0, nil, "Doc"),
-		beat(1.72, "Ready", 3.5, 0.9, { kick("TORSO", 5, 0.6) }, "Crater"),
+		beat(0.3, "KaneHunker", 6, 0.75, nil, "Doc"),
+		beat(0.4, "KaneWall", 9, 0.8, nil, nil, "Shield"),
+		beat(1.3, nil, 0, 0, { kick("TORSO", 1, -1.2) }, "Crater"),
 		beat(2.6, nil, 0, 0, nil, "Skull"),
 	}),
-	-- Mira, the blast at her back: thrown forward, her arms flung out (the rifle out of them: Dig), catching herself
-	-- low with a hand toward the sand, eyes on the rifle as it falls, then after it (Go, and the rest in stepMira).
+	-- Mira, the blast at her back: her rifle out of her hands (Dig) and her after it, her right arm out for it; catching
+	-- herself low, eyes on it as it falls, then to it (Go, and the rest in stepMira).
 	table.freeze({
-		beat(0, "MiraThrown", 10, 0.55, { kick("TORSO", 3, -2.8), kick("HEAD", 0, 1.5) }, "Rifle"),
-		beat(0.3, "MiraCatch", 6, 0.7, { kick("ARM_L", 0, -2) }, nil),
-		table.freeze({ At = 0.45, Pose = nil, Rate = 0, Damp = 0, Kicks = nil, Look = nil, Act = "Go" }),
+		beat(0, "MiraChase", 15, 0.55, { kick("TORSO", 3, -2.8), kick("HEAD", 0, 1.5) }, "Rifle"),
+		beat(0.34, "MiraCatch", 6, 0.7, { kick("ARM_L", 0, -2) }, nil),
+		beat(0.48, nil, 0, 0, nil, nil, "Go"),
 	}),
-	-- Doc: dropped low with an arm over his head, his head up at the sky as it rains, halfway up with his shotgun and a
-	-- look to Kane, at the crater, low on guard.
+	-- Doc: down small, an arm over his helmet, his gun hugged; from under it he looks for Kane, up at what is still
+	-- falling (down again), and up with a hand out to Kane.
 	table.freeze({
-		beat(0, "DocThrown", 9, 0.55, { kick("TORSO", 1, -2) }, "None"),
-		beat(0.48, nil, 0, 0, { kick("HEAD", 0, 1.8) }, "Sky"),
-		beat(0.98, "DocRise", 3.8, 0.8, { kick("TORSO", 5, -0.7) }, "Kane"),
-		beat(1.5, nil, 0, 0, nil, "Crater"),
-		beat(1.8, "GuardLow", 3, 0.9, nil, nil),
-		beat(2.4, nil, 0, 0, nil, "Skull"),
+		beat(0, "DocCover", 13, 0.6, { kick("TORSO", 1, -2.4) }, "None"),
+		beat(0.45, nil, 0, 0, { kick("HEAD", 0, 1.4) }, "Kane"),
+		beat(0.95, "DocPeek", 9, 0.75, { kick("HEAD", 0, 1.6) }, "Sky"),
+		beat(1.2, "DocCover", 12, 0.65, { kick("TORSO", 1, -1.4) }, "Kane"),
+		beat(1.65, "DocReach", 8, 0.75, nil, "Kane"),
+		beat(2.6, nil, 0, 0, nil, "Skull"),
 	}),
 })
 
@@ -105,8 +121,8 @@ export type TAround = {
 }
 
 -- One of the four: its body and who it is, its next beat, what it looks at, when the floor's wave reaches it (seconds
--- after the hit) and whether it has; Mira's way to her rifle (walking to it, the moment she knelt by it, the reach's
--- weight, and whether her hand has closed on it).
+-- after the hit) and whether it has; Mira's way to her rifle (walking to it, the moment she knelt by it, whether her hand
+-- has closed on it, and whether she is up with it).
 export type TShaken = {
 	Body: Commander.TBody,
 	Index: number,
@@ -116,7 +132,6 @@ export type TShaken = {
 	HasFlinched: boolean,
 	IsGoing: boolean,
 	KneltAt: number?,
-	Reach: number,
 	HasGrabbed: boolean,
 	IsUp: boolean,
 }
@@ -131,29 +146,19 @@ function Shaken.New(body: Commander.TBody, index: number, waveAt: number): TShak
 		HasFlinched = false,
 		IsGoing = false,
 		KneltAt = nil,
-		Reach = 0,
 		HasGrabbed = false,
 		IsUp = false,
 	}
 end
 
-local function ease(share: number): number
-	share = math.clamp(share, 0, 1)
-	return share * share * (3 - 2 * share)
-end
-
--- The point named `look` for `shaken`: the crater, the skull, high over the crater (what rains out of the sky), the
--- rifle, out to their left or right over the crystals, one of the others' heads; nil for none.
-local function lookAt(shaken: TShaken, look: string?, around: TAround): Vector3?
+-- The point named `look`: the crater, the skull, high over the crater (what rains out of the sky), the
+-- rifle, one of the others' heads; nil for none.
+local function lookAt(look: string?, around: TAround): Vector3?
 	if not look or look == "None" then return nil end
-	local frame = shaken.Body.Frame
-	local head = frame.Position + UP * 1.5
 	if look == "Crater" then return around.Crater + UP * 4 end
 	if look == "Skull" then return around.Skull + UP * 6 end
 	if look == "Sky" then return around.Crater + UP * 50 end
 	if look == "Rifle" then return around.Rifle end
-	if look == "Left" then return head + frame.LookVector * 12 - frame.RightVector * 18 + UP * 2 end
-	if look == "Right" then return head + frame.LookVector * 12 + frame.RightVector * 18 + UP * 2 end
 	local other = NAMES[look]
 	return if other then around.Heads[other] else nil
 end
@@ -176,16 +181,16 @@ local function stepMira(shaken: TShaken, h: number, around: TAround): boolean
 	local since = h - knelt
 	local isGrab = not shaken.HasGrabbed and since >= Tune.GRAB
 	if isGrab then shaken.HasGrabbed = true end
-	shaken.Reach = if shaken.HasGrabbed
+	local weight = if shaken.HasGrabbed
 		then 1 - ease((since - Tune.GRAB) / Tune.REACH_OUT)
 		else ease((since - Tune.REACH_AFTER) / Tune.REACH_IN)
 	if rifle and not shaken.HasGrabbed then
 		Commander.Reach(body, function()
 			return rifle
-		end, shaken.Reach)
-	elseif shaken.Reach > 0 then
+		end, weight)
+	elseif weight > 0 then
 		local reach = body.Reach
-		if reach then reach.Weight = shaken.Reach end
+		if reach then reach.Weight = weight end
 	else
 		Commander.Reach(body, nil)
 	end
@@ -219,8 +224,19 @@ local function goForRifle(shaken: TShaken, h: number, around: TAround)
 	local way = toward.Unit
 	local stop = rifle - way * Tune.GO_SHORT - way:Cross(UP) * Tune.GO_LEFT
 	Commander.Go(body, { Vector3.new(stop.X, from.Y, stop.Z) }, Tune.GO_SPEED, way)
-	Commander.Pose(body, (Commander.POSES :: any).MiraThrown, 5, 0.85)
+	Commander.Pose(body, (Commander.POSES :: any).MiraChase, 5, 0.85)
 	shaken.IsGoing = true
+end
+
+-- Kane's Shield: to between Doc and the crater, facing it.
+local function goBeforeDoc(shaken: TShaken, around: TAround)
+	local body = shaken.Body
+	local from, doc = body.Frame.Position, around.Heads[NAMES.Doc]
+	if not doc then return end
+	local toward = (around.Crater - doc) * FLAT
+	toward = if toward.Magnitude > 1e-3 then toward.Unit else body.Frame.LookVector * FLAT
+	local to = doc + toward * Tune.SHIELD_OUT - toward:Cross(UP) * Tune.SHIELD_SIDE
+	Commander.Go(body, { Vector3.new(to.X, from.Y, to.Z) }, Tune.SHIELD_SPEED, toward)
 end
 
 -- A frame of `shaken`, `h` seconds after the hit, with the crater, the skull, the others and the rifle where `around`
@@ -240,6 +256,7 @@ function Shaken.Step(shaken: TShaken, h: number, around: TAround): boolean
 		end
 		if due.Look then shaken.Look = due.Look end
 		if due.Act == "Go" then goForRifle(shaken, h, around) end
+		if due.Act == "Shield" then goBeforeDoc(shaken, around) end
 	end
 	if not shaken.HasFlinched and h >= shaken.WaveAt then
 		shaken.HasFlinched = true
@@ -251,7 +268,7 @@ function Shaken.Step(shaken: TShaken, h: number, around: TAround): boolean
 		Commander.Kick(body, Commander.CHANNELS.HEAD, -Tune.WAVE_HEAD)
 	end
 	local isGrab = if shaken.Index == NAMES.Mira then stepMira(shaken, h, around) else false
-	body.LookPoint = lookAt(shaken, shaken.Look, around)
+	body.LookPoint = lookAt(shaken.Look, around)
 	return isGrab
 end
 

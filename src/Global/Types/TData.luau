@@ -1405,7 +1405,7 @@ export type TMission = {
 	Debrief: TMissionLine?,
 }
 
--- A line GOOBER says, voiced (DialogueController/Voices finds its file by these words): rich text, a word lit in
+-- A line GOOBER says, voiced (UI/Radio/Voices finds its file by these words): rich text, a word lit in
 -- `<font color='#FFC13B'>`, and its face's mood (GooberFace.TMood's words).
 export type TMissionLine = {
 	Text: string,
@@ -1518,7 +1518,16 @@ export type TEquipmentSet = {
 
 -- What a piece does on its own in a match, past its stats (TricksCore.TRICKS has each one's numbers and words): the
 -- code behind each is a kind module on each side (EquipmentTricksService/Tricks, EquipmentTricksController/Tricks).
-export type TEquipmentTrick = "Roar" | "BoneShield" | "Stomp" | "Impale" | "Bite" | "SilkTrail" | "SoulJar" | "Trophies"
+export type TEquipmentTrick =
+	"Roar"
+	| "BoneShield"
+	| "Stomp"
+	| "Impale"
+	| "Bite"
+	| "SilkTrail"
+	| "SoulJar"
+	| "Trophies"
+	| "Service"
 
 -- A piece of equipment, kept for good once got (TProfile.Equipment) and worn on the avatar while it is in its slot.
 export type TEquipment = {
@@ -1540,6 +1549,11 @@ export type TEquipment = {
 	-- Everybody owns it from their first visit, so the profile never needs to hold it.
 	EarlyUnlock: boolean?,
 	Drop: TEquipmentDrop?,
+	-- The chance a completed mission, whichever it is, gives it to each player a pod takes home (one roll a
+	-- mission, so one piece at most: EquipmentCore.MissionPieceAt).
+	MissionChance: number?,
+	-- Worn over the avatar's own hats and hair, hiding none of them (EquipmentCore.Covers), as TCosmetic's.
+	OverAccessories: boolean?,
 	-- The set it belongs to: a key of EquipmentCore.SETS.
 	Set: string?,
 	-- Its own look's colour slots for the COLORS pass, as TCosmetic.Colors: the names, in its paint map's order, main

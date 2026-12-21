@@ -41,6 +41,13 @@ local Tune = table.freeze({
 	BREW_GEMS = ShopCore.RANDOM_ITEM_GEMS,
 })
 
+-- What the shop's card tells of the premium row: the most a plain level pays, and the pile every so many levels.
+LevelRewardsCore.PREMIUM = table.freeze({
+	Gems = Tune.GEMS_MOST * Tune.PREMIUM_SCALE,
+	JackpotGems = Tune.PREMIUM_JACKPOT_GEMS,
+	JackpotEvery = Tune.JACKPOT_EVERY,
+})
+
 -- What `level` pays on `row`. `isRandomRestricted`: the player may not be paid random items, so a premium spin or brew
 -- is Gems.
 function LevelRewardsCore.RewardAt(level: number, row: TRow, isRandomRestricted: boolean): TReward

@@ -14,6 +14,7 @@ local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Tra
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local bodyPull = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.bodyPull)
 local frameLabel = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.frameLabel)
+local screenTop = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.screenTop)
 local uiSounds = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.uiSounds)
 local AbuseCore = require(ReplicatedStorage.GlobalShared.Core.AbuseCore)
 local AdminCore = require(ReplicatedStorage.GlobalShared.Core.AdminCore)
@@ -200,7 +201,9 @@ AbuseController.OnStart = function()
 				Size = UDim2.fromOffset(Tune.DESIGN.X, Tune.DESIGN.Y),
 				BackgroundTransparency = 1,
 				create("UIScale")({ Scale = scale }),
-				AbuseBanner.Build(banner, shownAt, now),
+				AbuseBanner.Build(banner, shownAt, now, function(): number
+					return screenTop.Bottom() / scale()
+				end),
 			}),
 		})
 	end, LocalPlayer:WaitForChild("PlayerGui"))

@@ -258,7 +258,7 @@ return {
 		local ownedPick = props.controls.Owned()
 		local at = UiClock.Now() + MOMENT_AT
 		local helmet, shoulders, hipPack =
-			EEquipmentIds.KnightHelmet, EEquipmentIds.KnightShoulders, EEquipmentIds.HipPack
+			EEquipmentIds.CommanderHeadset, EEquipmentIds.BravoVest, EEquipmentIds.BravoPack
 		local brood = { EEquipmentIds.QueensFangs, EEquipmentIds.SpiderLegs, EEquipmentIds.SilkBoots }
 		local tyrant = { EEquipmentIds.RexSkull, EEquipmentIds.FossilPlate, EEquipmentIds.RexLegs }
 		local skull = tyrant[1]
@@ -311,6 +311,7 @@ return {
 			ShownClass = source(EClassesIds.Human),
 			ClassPickedAt = source(-math.huge),
 			OwnedClasses = source({ [EClassesIds.Human] = true }),
+			CanUpgradeClasses = source(true),
 			EquippedClass = source(EClassesIds.Human),
 			ClassEquippedAt = source(-math.huge),
 			ShownAbility = source(1),

@@ -4,7 +4,7 @@
 --
 -- A claim is shown in the order it is paid: the card winds up while the server is asked, lets go on the answer, and
 -- its Gems fly into the HUD's Gems pill (GemPayout), which holds what is still in the air (HeldGems) and takes each slice
--- as it lands.
+-- as it lands. A week's gun is revealed between the two (weaponReveal), and its card let go as it slams back in.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local StarterPlayer = game:GetService("StarterPlayer")
@@ -18,7 +18,9 @@ local GemPayout = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Gem
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local Screen = require(script.Screen)
+local weaponReveal = require(StarterPlayer.StarterPlayerScripts.Client.Utils.weaponReveal)
 local Types = require(script.Types)
+local TData = require(ReplicatedStorage.Types.TData)
 local frameLabel = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.frameLabel)
 local uiSounds = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.uiSounds)
 
@@ -42,8 +44,8 @@ local Tune = table.freeze({
 	SHOWN_AFTER = 0.35,
 })
 
--- A day's reward let go, by its place in the week: the small days, the big two (Cards' pink), a week's pile. The gun is
--- the best there is.
+-- A day's reward let go, by its place in the week: the small days, the big two (Cards' pink), a week's pile. A gun is
+-- heard by its reveal.
 local DAY_RARITIES = table.freeze({ "Rare", "Rare", "Rare", "Rare", "Epic", "Epic", "Legendary" })
 
 local DailyRewardsController = {}
@@ -68,6 +70,7 @@ local state: Types.TDailyState = {
 	ClaimedAt = source(-math.huge),
 	ClaimedGems = source(0),
 	ClaimedGun = source(0),
+	IsGunOut = source(false),
 	ReadyAt = source(-math.huge),
 	FocusDay = source(0),
 	Refused = source(0),
@@ -86,6 +89,10 @@ local stir = UiClock.Motion(state.Now)
 -- The newest State, applied at once unless a claim is waiting on its answer (that State is the claim's own, and is
 -- applied with it).
 local latest: { Day: number, IsClaimable: boolean, SecondsLeft: number, Owned: { number } }? = nil
+-- Day 7's gun as it is drawn on its card (what it is revealed out of), and one to reveal and when.
+local gunPicture: GuiObject? = nil
+local revealGun: TData.TGun? = nil
+local revealAt = math.huge
 -- A claim's let-go, still to come: its moment, and the impact its stamp makes.
 local releaseAt = math.huge
 local impactAt = math.huge
@@ -184,6 +191,8 @@ function DailyRewardsController.SetShown(isShown: boolean, delay: number?)
 	local focus = state.FocusDay()
 	local week = if focus > 0 then DailyRewardsCore.WeekOf(focus) else nextWeek()
 	local at = UiClock.Now() + (delay or 0)
+	local gun = DailyRewardsCore.GunOf(week * DailyRewardsCore.WEEK)
+	if gun then weaponReveal.Warm(gun) end
 	vide.batch(function()
 		state.IsOpen(true)
 		stamp(state.ToggledAt, at)
@@ -263,7 +272,8 @@ local function release(now: number)
 	impactAt = now + Screen.IMPACT_SECONDS
 	local gems = state.ClaimedGems()
 	local slot = (state.ClaimedDay() - 1) % DailyRewardsCore.WEEK + 1
-	uiSounds.Reward(if DataCore.Weapons.ById[state.ClaimedGun()] then "Mythic" else DAY_RARITIES[slot])
+	-- A gun was heard as it was revealed.
+	if state.ClaimedGun() == 0 then uiSounds.Reward(DAY_RARITIES[slot]) end
 	local glyph = glyphs[slot]
 	if gems <= 0 or not payout or not glyph or not state.IsOpen() then
 		heldGems(0)
@@ -295,8 +305,9 @@ function DailyRewardsController.BuildPage(lift: () -> number): (Frame, Instance)
 		return glyph.AbsolutePosition + glyph.AbsoluteSize / 2
 	end)
 	payout = built
-	local children, cardGlyphs = Screen.Build(state, actions, lift)
+	local children, cardGlyphs, gunPiece = Screen.Build(state, actions, lift)
 	glyphs = cardGlyphs
+	gunPicture = gunPiece
 
 	return create("Frame")({
 		Name = "DailyRewards",
@@ -316,6 +327,14 @@ end
 DailyRewardsController.OnStart = function()
 	RunService.PreRender:Connect(frameLabel("DailyRewardsController", function()
 		local now = UiClock.Now()
+		local gun = revealGun
+		if gun and gunPicture and now >= revealAt then
+			revealGun = nil
+			state.IsGunOut(true)
+			weaponReveal.Play(gun, gunPicture, function()
+				state.IsGunOut(false)
+			end)
+		end
 		if now >= releaseAt then release(now) end
 		if now >= impactAt then
 			impactAt = math.huge
@@ -379,6 +398,12 @@ ServerNetworkDailyRewards.Claimed.On(function(day: number, gems: number, gunId: 
 		state.ClaimedGems(gems)
 		state.ClaimedGun(gunId)
 		releaseAt = math.max(now, state.PressedAt() + Screen.WIND_UP_SECONDS)
+		-- A gun is revealed first: its card stays wound until it slams back in, and is let go by it.
+		local gun = DataCore.Weapons.ById[gunId]
+		if gun and gunPicture and state.IsOpen() then
+			revealGun, revealAt = gun, releaseAt
+			releaseAt += weaponReveal.Seconds(gun)
+		end
 		stamp(state.ClaimedAt, releaseAt)
 		stir(releaseAt + Screen.CLAIM_SECONDS + Tune.MOTION_SECONDS)
 		shownAt = releaseAt + Screen.CLAIM_SECONDS + Tune.SHOWN_AFTER

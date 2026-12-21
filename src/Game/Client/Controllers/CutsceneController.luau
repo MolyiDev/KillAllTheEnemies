@@ -57,9 +57,6 @@ local Layout = table.freeze({
 	KEY = 38,
 	KEY_X = 16,
 	KEY_GAP = 12,
-	-- The keyboard's cap is a wide key (SPACE by default).
-	SPACE_KEY = 76,
-	SPACE_TEXT = 16,
 	TEXT = 25,
 	-- HOLD TO SKIP's room at TEXT: 185 drawn at 1080, more on a small screen, where each letter's box rounds up to a
 	-- whole px. Measure it again after changing the words or TEXT.
@@ -172,7 +169,7 @@ local function plate()
 		return not Pad.IsActive() and not Pad.IsTouch() and SKIP_KEY() ~= nil
 	end
 	local keyWidth = derive(function(): number
-		return if isKeyboard() then Layout.SPACE_KEY else Layout.KEY
+		return if isKeyboard() then Components.WORD_KEY_SIZE.X else Layout.KEY
 	end)
 	-- The squad's count shows only with somebody else to wait for.
 	local hasCount = function(): boolean
@@ -241,26 +238,11 @@ local function plate()
 			}, {
 				Name = "Plate",
 				Size = UDim2.fromScale(1, 1),
-				Components.Plaque({
+				Components.WordKey(SKIP_KEY, {
 					Name = "SpaceKey",
 					AnchorPoint = Vector2.new(0, 0.5),
 					Position = UDim2.new(0, Layout.KEY_X, 0.5, 0),
-					Size = UDim2.fromOffset(Layout.SPACE_KEY, Layout.KEY),
-					Visible = isKeyboard,
 					ZIndex = 4,
-					create("TextLabel")({
-						Size = UDim2.fromScale(1, 1),
-						BackgroundTransparency = 1,
-						FontFace = Font.Display,
-						TextSize = Layout.SPACE_TEXT,
-						TextColor3 = Palette.White,
-						AutoLocalize = false,
-						Text = function()
-							local key = SKIP_KEY()
-							return if key then Components.KeyLabel(key) else ""
-						end,
-						ZIndex = 2,
-					}),
 				}),
 				Components.PadGlyph(SKIP_PAD_KEY, Layout.KEY, {
 					AnchorPoint = Vector2.new(0, 0.5),

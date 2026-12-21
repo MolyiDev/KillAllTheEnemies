@@ -1,17 +1,22 @@
 --!nonstrict
 -- The mission on the map's panel: its picture standing out over the panel's top, its map, name and its chapter of the
--- story (TMission.Story), and what it pays at the picked difficulty. Another picked, its page slides in from the right
--- as the old one's words go, the panel's colour turns to it and the prizes roll from what they were.
+-- story (TMission.Story), and what it pays at the picked difficulty: Gems, XP, and the pieces of armor any mission may
+-- give, each with its chance or its tick (PieceCard). Another picked, its page slides in from the right as the old one's
+-- words go, the panel's colour turns to it, the prizes roll from what they were and a light runs along the armor.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
+local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
+local PieceCard = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.PieceCard)
+local Switched = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Switched)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local TextFit = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TextFit)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
+local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
 local MapsCore = require(ReplicatedStorage.GlobalShared.Core.MapsCore)
 local MissionsCore = require(ReplicatedStorage.GlobalShared.Core.MissionsCore)
 local Parts = require(script.Parent.Parts)
@@ -21,6 +26,7 @@ local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 
 local create = vide.create
 local derive = vide.derive
+local source = vide.source
 local Palette = Theme.Palette
 local Font = Theme.Font
 local Label = Parts.Label
@@ -38,19 +44,26 @@ local Layout = table.freeze({
 	NAME_STEP = 57,
 	NAME_TEXT = 60,
 	NAME_WIDTH = 460,
-	-- The story's few lines under the name, wrapped in its column left of the picture.
+	-- The story under the name, wrapped in its column left of the picture: STORY_LINES as written, and room for one
+	-- more at TextFit's least.
 	STORY_Y = 184,
 	STORY_TEXT = 21,
 	STORY_WIDTH = 450,
 	STORY_LINES = 3,
-	STORY_LINE = 24,
+	STORY_HEIGHT = 72,
 	PRIZES_Y = 268,
-	PRIZES_HEIGHT = 56,
-	PRIZE_X = 150,
-	PRIZE_STEP = 220,
+	PRIZES_HEIGHT = 96,
+	-- The well's left: its word over the Gems and the XP. Its right: a card a piece of armor.
+	PRIZES_WORD = Vector2.new(20, 24),
+	PRIZE_X = 14,
+	PRIZE_MIDDLE = 63,
+	PRIZE_STEP = 154,
 	PRIZE_PICTURE = 46,
 	PRIZE_TEXT = 36,
 	PRIZES_TEXT = 21,
+	PIECE = Vector2.new(74, 82),
+	PIECE_GAP = 10,
+	PIECES_RIGHT = 9,
 })
 local Timing = table.freeze({
 	-- The old page's words are gone before the new ones come: crossfaded, two names were read over each other.
@@ -71,6 +84,12 @@ local Timing = table.freeze({
 	SHEEN = 0.6,
 	HERO_ROW = 1,
 	PRIZES_ROW = 2,
+	-- The armor pops in a card after another once its well has landed, and the light crosses one after another.
+	PIECES_IN = 0.34,
+	PIECE_STEP = 0.06,
+	PIECE = 0.34,
+	PIECE_SHEEN = 0.4,
+	PIECE_SHEEN_DELAY = 0.45,
 })
 
 local Page = {}
@@ -248,13 +267,11 @@ local function pageOf(state: Types.TLobbyState, elapsed: () -> number, mission: 
 			Position = function()
 				return UDim2.fromOffset(Layout.PAD + storySlide(), Layout.STORY_Y)
 			end,
-			Size = UDim2.fromOffset(Layout.STORY_WIDTH, Layout.STORY_LINE * Layout.STORY_LINES),
+			Size = UDim2.fromOffset(Layout.STORY_WIDTH, Layout.STORY_HEIGHT),
 			FontFace = Font.DisplayBold,
-			-- A longer language's words drawn smaller to stay in its lines (TextFit measures in a wider face than this
-			-- one, which makes up for what a wrapped line wastes); at TextFit's least a fourth line still fits.
+			-- TextFit measures in a wider face than this one, which makes up for what a wrapped line wastes.
 			TextSize = TextFit.Fit(mission.Story, Layout.STORY_TEXT, Layout.STORY_WIDTH * Layout.STORY_LINES),
 			TextWrapped = true,
-			LineHeight = Layout.STORY_LINE / Layout.STORY_TEXT * 0.84,
 			Text = mission.Story,
 			TextColor3 = Color3.fromRGB(226, 216, 255),
 			TextTransparency = faded,
@@ -269,6 +286,70 @@ local function pageOf(state: Types.TLobbyState, elapsed: () -> number, mission: 
 			}),
 		}),
 	}
+end
+
+-- The armor any mission may give, a card a piece at the well's right end; and the piece under the hand (nil for none).
+local function armor(state: Types.TLobbyState, elapsed: () -> number): (() -> TData.TEquipment?, { Instance })
+	local named = source(nil :: TData.TEquipment?)
+	local list = EquipmentCore.MISSION_PIECES
+	local size = Layout.PIECE
+	local cards = table.create(#list)
+	for index, piece in list do
+		-- Pressed, it only answers the hand (a finger's way to read its name).
+		local hand = Hand.React("Take")
+		local popped = derive(function(): number
+			if not state.IsChoosing() then return 1 end
+			local t = Progress(elapsed(), Timing.PIECES_IN + Timing.PIECE_STEP * (index - 1), Timing.PIECE)
+			return if t <= 0 then 0 else Motion.OutBack(t)
+		end)
+		local sheen = derive(function(): number
+			local late = Timing.PIECE_STEP * 1.5 * (index - 1)
+			local opening = Progress(elapsed(), Timing.PIECES_IN + Timing.PIECE + late, Timing.PIECE_SHEEN)
+			if state.IsChoosing() and opening > 0 and opening < 1 then return opening end
+			return Progress(state.Now(), state.MissionAt(), Timing.PIECE_SHEEN, Timing.PIECE_SHEEN_DELAY + late)
+		end)
+		vide.effect(function()
+			if hand.IsHovered() then
+				named(piece)
+			elseif vide.untrack(named) == piece then
+				named(nil)
+			end
+		end)
+		local left = Layout.WIDTH - 2 * Layout.PAD - Layout.PIECES_RIGHT
+		left -= (#list - index + 1) * size.X + (#list - index) * Layout.PIECE_GAP
+
+		cards[index] = Components.Button({
+			Name = piece.ModelName,
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromOffset(left + size.X / 2, Layout.PRIZES_HEIGHT / 2),
+			Size = UDim2.fromOffset(size.X, size.Y),
+			BackgroundTransparency = 1,
+			Visible = function()
+				return Switched.IsOn("Equipment", piece.Name)
+			end,
+			ZIndex = 9,
+			Activated = hand.Commit,
+			hand.Events,
+			create("UIScale")({
+				Scale = function()
+					return popped() * hand.Scale()
+				end,
+			}),
+			PieceCard.Build({
+				Piece = piece,
+				Size = size,
+				IsOwned = function()
+					return state.OwnsPiece(piece.Id)
+				end,
+				PictureScale = function()
+					return 1 + 0.07 * hand.Rise()
+				end,
+				Sheen = Hand.Sheen(hand, sheen),
+			}, {}),
+		})
+	end
+
+	return named, cards
 end
 
 -- What it pays: each number rolls from what it was to what it is, for another mission or a harder one.
@@ -300,8 +381,8 @@ local function prizes(state: Types.TLobbyState, elapsed: () -> number): Frame
 		band[slot] = create("Frame")({
 			Name = words[slot],
 			AnchorPoint = Vector2.new(0, 0.5),
-			Position = UDim2.new(0, Layout.PRIZE_X + (slot - 1) * Layout.PRIZE_STEP, 0.5, 0),
-			Size = UDim2.fromOffset(Layout.PRIZE_STEP - 10, Layout.PRIZES_HEIGHT),
+			Position = UDim2.fromOffset(Layout.PRIZE_X + (slot - 1) * Layout.PRIZE_STEP, Layout.PRIZE_MIDDLE),
+			Size = UDim2.fromOffset(Layout.PRIZE_STEP, Layout.PRIZE_PICTURE),
 			BackgroundTransparency = 1,
 			ZIndex = 5,
 			Lettered.Picture({
@@ -339,6 +420,8 @@ local function prizes(state: Types.TLobbyState, elapsed: () -> number): Frame
 		})
 	end
 
+	local named, pieces = armor(state, elapsed)
+
 	return Components.Well({}, {
 		Name = "Prizes",
 		AnchorPoint = Vector2.new(0.5, 0.5),
@@ -348,14 +431,22 @@ local function prizes(state: Types.TLobbyState, elapsed: () -> number): Frame
 		create("UIScale")({ Scale = Parts.Dealt(state, elapsed, ScreenMotion.Deal(0.05, Timing.PRIZES_ROW)) }),
 		Lettered.Words({
 			AnchorPoint = Vector2.new(0, 0.5),
-			Position = UDim2.new(0, 20, 0.5, 0),
-			Text = "PRIZES",
+			Position = UDim2.fromOffset(Layout.PRIZES_WORD.X, Layout.PRIZES_WORD.Y),
+			-- The armor under the hand says its name here.
+			Text = function()
+				local piece = named()
+				return if piece then string.upper(piece.Name) else "PRIZES"
+			end,
 			Size = Layout.PRIZES_TEXT,
-			Color = Palette.Gold,
+			Color = function()
+				local piece = named()
+				return if piece then Theme.Rarities[piece.Rarity].Accent else Palette.Gold
+			end,
 			TextXAlignment = Enum.TextXAlignment.Left,
 			ZIndex = 5,
 		}),
 		band,
+		pieces,
 	})
 end
 

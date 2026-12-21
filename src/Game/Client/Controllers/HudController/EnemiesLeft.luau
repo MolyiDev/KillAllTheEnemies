@@ -141,13 +141,13 @@ end
 
 -- `below` is the bottom edge of what stands in the middle over it (the strip, the bar, an event's panel), `clearOfSquare`
 -- the highest the countdown's square leaves free and `bannerBelow` a banner's bottom edge while one stands there (0
--- otherwise).
+-- otherwise). Returns it, and its own bottom edge while it is up (0 otherwise).
 function EnemiesLeft.Build(
 	state: Types.THudState,
 	below: () -> number,
 	clearOfSquare: () -> number,
 	bannerBelow: () -> number
-): Frame
+): (Frame, () -> number)
 	local left = state.EnemiesLeft
 	-- Each gesture's age, held at its end so a still label works nothing out while the HUD's clock runs for others.
 	local landed = derive(function(): number
@@ -197,6 +197,9 @@ function EnemiesLeft.Build(
 		return held
 	end
 	local middle = Hand.Spring(target, FOLLOW_PERIOD)
+	local function bottom(): number
+		return if left.IsShown() then target() + Layout.HEIGHT / 2 else 0
+	end
 	vide.effect(function()
 		left.At()
 		vide.untrack(function()
@@ -293,7 +296,8 @@ function EnemiesLeft.Build(
 		Components.FadeGroup("Fade", function(): number
 			return 1 - transparency()
 		end, { Size = UDim2.fromScale(1, 1) }, { row }),
-	})
+	}),
+		bottom
 end
 
 return EnemiesLeft

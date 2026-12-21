@@ -215,8 +215,8 @@ export type TLobPath = {
 
 -- What a lob meets on its way from `from` along `offset`: how far along it (nil for nothing), the arena's surface
 -- (nil for a body), and the caller's index of the body (0 for the arena). Each side casts its own: the server its
--- bodies, a client the ones it draws, both the arena through sightCast.
-export type TLobCast = (from: Vector3, offset: Vector3) -> (number?, RaycastResult?, number)
+-- bodies, a client the ones it draws, both the arena through sightCast. `leg` and `t`: the leg `from` is on and when.
+export type TLobCast = (from: Vector3, offset: Vector3, leg: TLobLeg, t: number) -> (number?, RaycastResult?, number)
 
 -- Every gun by its Tool's name, each of its looks too, and each gun's looks by the skin's Name.
 local byName: { [string]: TData.TGun } = {}
@@ -456,7 +456,7 @@ function GunsCore.Lob(gun: TData.TGun, origin: Vector3, target: Vector3, cast: T
 		local stepEnd = math.min(t + tune.LOB_STEP, limit)
 		local to = GunsCore.LobPoint(leg, gravity, stepEnd)
 		local step = to - from
-		local distance, surface, body = cast(from, step)
+		local distance, surface, body = cast(from, step, leg, t)
 		if distance then
 			local share = distance / math.max(step.Magnitude, EPSILON)
 			local hitTime = t + (stepEnd - t) * share

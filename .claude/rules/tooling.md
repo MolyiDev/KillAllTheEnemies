@@ -1,0 +1,39 @@
+---
+paths:
+  - "tools/**"
+  - "performance/**"
+  - "PlanLaunch.md"
+---
+
+# Publishing tools, benches, the phone, the old places
+
+- **Badges, passes and bundles:** `tools/badges/publish.py` and `tools/shop/create_bundles.py`, dry runs until `--create`,
+  and `--create` only on the user's yes; `tools/shop/update_icons.py [--update]` sets the store pictures from
+  `Assets/ui/store/make.py`'s icons; `tools/shop/create_run_products.py [--create --reprice]` the run's products priced
+  in `RunProductsCore` (revives, doublings, HEAL ALL, NUKE). `tools/shop/starter_pack.py`: the Starter Pack's
+  product (sold five days a player, its old pass off sale). A bundle's new price:
+  ShopCore first, then `--reprice <Bundle>`.
+
+- **The benchmark of everything** (`performance/bench/README.md`): `python3 tools/bench/bench.py studio game|lobby <label>
+  [--only=word,word] [--fast]` runs every screen, gun, ability, look, trick, enemy, boss move, event, mission and place
+  one after another in a playtest, with the MicroProfiler read for each; the console's `bench` runs the same on a
+  phone, read by `bench.py phone <label>` (`--catch` fetches the profiler as a frame of 200 ms or more has passed); `report`, `case` and `compare` read a run. Its cases come from `DataCore`, the
+  console's words and every `GamepadController.Screen`'s `Bench` field, so **a new screen gives its `Bench` (how it is
+  opened, what else is pressed on it)** and everything else joins by itself. Studio's window must be on show. A change
+  that could cost frames is run through its cases before and after.
+- **Performance benches:** `performance/optimization-2026-11-26/harness/` runs the game's modules in ree (`mounts.sh`
+  server code, `runfx.sh` client utils, `Context.StandIn` for a before / after, priced by `Context.WorkSeconds()`). ree
+  runs no GC: judge allocation-bound work by `--profile alloc`. The `studio_*_bench.py` ones were written for the
+  retired Tripwire daemon: port them to `tools/studio_mcp.py` first. **What a write costs the renderer** (a FastCluster
+  rebuild) is counted with `performance/scripts/fastcluster-probe.luau` (its header lists the traps); `performance/17`.
+- **On the phone** (the user's Android over USB, any Roblox game, ours or another of the genre): `tools/phone/bench.py
+  <s> <label>` (real frame times, clocks, temperatures, threads), `mp.py <label> [frames]` (the MicroProfiler dump
+  over USB in seconds), `mpread.py <dump> [--under=TIMER] [--parents=TIMER]` (any dump summed per timer, through
+  LibMP), `restart.py` (every server onto the latest publish). With the settings' MEGA DEBUG on (staff only), the client prints
+  `[perf]` counts to `adb logcat`. `performance/phone/README.md` opens with where the work stands and what is next,
+  then the setup and the traps: a frame rounds up to the next refresh, Studio at 240 fps understates per-event work.
+
+- **The old places, offline:** `research/OldGame` and `research/OldLobby` (gitignored) dump the user's saved copies
+  (`GameOld.rbxl`, `LobbyOld.rbxl` in Vinegar's `Documents/KillAllTheMonsters`: every script as a file, `_tree.txt`,
+  `_assets.txt`): grep them instead of reading scripts through the Studio MCP; regenerate with
+  `tools/oldplaces/dump.luau`. `research/Review-*.md` review what to port.

@@ -27,6 +27,8 @@ export type TMessage = {
 	IsInvited: boolean?,
 	-- The party's host as it left the pad: the one who pauses the match's rests. nil on an invite.
 	HostUserId: number?,
+	-- A new player's run is the tutorial (LobbyTutorialService): theirs alone, and nothing of it is kept.
+	IsTutorial: boolean?,
 	-- When the lobby launched the party, as unix milliseconds: the match times its arrival from it (arrivalTimes).
 	SentAtMs: number?,
 }

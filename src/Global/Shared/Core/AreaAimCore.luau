@@ -2,9 +2,9 @@
 -- Where a shot that bursts does most (a rocket, a grenade, a fireball, a flask, a Potion Toss): the body to send it at
 -- among the drawn bodies near the aim (GunsCore.TBodies), counting what its burst would reach where it would really
 -- burst: a straight shot on the first body in its way, a lobbed gun's shot where its own flight takes it (GunsCore.Lob:
--- the grenade's and the flask's are all but straight, measured by tools/lune/areaaim.luau), anything else on its spot. A body under the crosshair
--- stays in the burst; between spots worth the same, the one nearer the aim wins. Pure: the client gathers the bodies
--- and asks, and the server deals wherever the shot lands, as it does for any aim.
+-- the grenade's and the flask's are all but straight, measured by tools/lune/areaaim.luau), anything else on its spot.
+-- A body under the crosshair stays in the burst; between spots worth the same, the one nearer the aim wins. Pure: the
+-- client gathers the bodies and asks, and the server deals wherever the shot lands, as it does for any aim.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local GunsCore = require(ReplicatedStorage.GlobalShared.Core.GunsCore)
 local TData = require(ReplicatedStorage.Types.TData)
@@ -14,6 +14,7 @@ local AreaAimCore = {}
 -- Called for every spot weighed: kept in locals (a call into another module is not inlined).
 local castBodies = GunsCore.CastBodies
 local traceLob = GunsCore.Lob
+local lobPoint = GunsCore.LobPoint
 
 AreaAimCore.Tune = table.freeze({
 	-- A body counts as reached when its middle is within EDGE of the burst's radius across the floor (what is drawn
@@ -29,6 +30,9 @@ AreaAimCore.Tune = table.freeze({
 	AIMED = 0.35,
 	-- A straight shot's way to a spot is looked along this wide (a body's own radius on top).
 	PAD = 0.3,
+	-- How many of a lob's steps one ray looks through the arena for, only a stretch it meets something in then looked at
+	-- step by step (a grenade's way is all but straight over them).
+	LOB_AHEAD = 4,
 	-- The best few spots are checked for a wall in the way, best first.
 	CHECKS = 4,
 })
@@ -47,10 +51,12 @@ export type TAreaShot = {
 	Reach: number?,
 	-- It flies straight (bursting on the first body in its way), or comes down on its spot.
 	IsStraight: boolean,
-	-- A lobbed gun (TGun.Lob) whose shot it is, traced through CastLob (the bodies, then the arena): where its flight
-	-- really bursts. Nil for anything else.
+	-- A lobbed gun (TGun.Lob) whose shot it is, its flight traced against the bodies (each LobPad wider, nil for none)
+	-- and the arena (CastArena: what a ray meets and how far, its own length for nothing): where it really bursts. Nil
+	-- for anything else.
 	Lob: TData.TGun?,
-	CastLob: GunsCore.TLobCast?,
+	LobPad: number?,
+	CastArena: ((from: Vector3, offset: Vector3) -> (RaycastResult?, number))?,
 	-- How far a ray goes before the arena stops it (its whole length when nothing does).
 	CastWall: (origin: Vector3, vector: Vector3) -> number,
 }
@@ -80,14 +86,96 @@ local function reached(bodies: GunsCore.TBodies, at: Vector3, radius: number): n
 	return count
 end
 
+-- The bodies a shot from one point toward another can meet at all, whatever its height: those the upright plane through
+-- both goes through. Each spot is weighed by a flight of its own, and against every body drawn that was most of a lobbed
+-- shot's cost (performance/19-actors.md).
+local lane = GunsCore.NewBodies()
+local laneIndex: { number } = {}
+local laneFrom, laneSide = Vector3.zero, Vector3.zero
+-- How far off its plane a flight still counts as in it, and how much wider the plane gathers.
+local LANE_OFF, LANE_WIDER = 0.05, 0.1
+
+local function gatherLane(bodies: GunsCore.TBodies, origin: Vector3, point: Vector3, pad: number)
+	local wayX, wayZ = point.X - origin.X, point.Z - origin.Z
+	local length = math.sqrt(wayX * wayX + wayZ * wayZ)
+	-- Straight up or down: no plane, so every body.
+	local sideX, sideZ = 0, 0
+	if length > 1e-3 then
+		sideX, sideZ = -wayZ / length, wayX / length
+	end
+	laneFrom, laneSide = origin, Vector3.new(sideX, 0, sideZ)
+
+	local xs, zs, radii, floors, heights = bodies.X, bodies.Z, bodies.Radius, bodies.FloorY, bodies.Height
+	local fromX, fromZ = origin.X, origin.Z
+	local count = 0
+	for index = 1, bodies.Count do
+		local off = (xs[index] - fromX) * sideX + (zs[index] - fromZ) * sideZ
+		local reach = radii[index] + pad + LANE_WIDER
+		if off > reach or off < -reach then continue end
+		count += 1
+		laneIndex[count] = index
+		lane.X[count], lane.Z[count] = xs[index], zs[index]
+		lane.FloorY[count], lane.Height[count], lane.Radius[count] = floors[index], heights[index], radii[index]
+	end
+	lane.Count = count
+end
+
+-- What the shot whose lob laneCast is tracing asks it of.
+local lobShot: TAreaShot? = nil
+-- The leg its arena was last looked ahead on, how far along it (seconds) the way is known to be clear, and how far it is
+-- being looked at step by step.
+local aheadLeg: GunsCore.TLobLeg? = nil
+local clearTo, slowTo = 0, 0
+
+-- A lob's cast (GunsCore.TLobCast): the arena, then the bodies nearer than what it met.
+local function laneCast(
+	from: Vector3,
+	offset: Vector3,
+	leg: GunsCore.TLobLeg,
+	t: number
+): (number?, RaycastResult?, number)
+	local shot = lobShot :: TAreaShot
+	local length = offset.Magnitude
+	if length < 1e-6 then return nil, nil, 0 end
+	local castArena = shot.CastArena :: (Vector3, Vector3) -> (RaycastResult?, number)
+
+	if leg ~= aheadLeg then
+		aheadLeg, clearTo, slowTo = leg, 0, 0
+	end
+	if t >= clearTo - 1e-6 and t >= slowTo - 1e-6 then
+		local ahead = t + AreaAimCore.Tune.LOB_AHEAD * GunsCore.Tune.LOB_STEP
+		local lob = (shot.Lob :: TData.TGun).Lob :: TData.TGunLob
+		if castArena(from, lobPoint(leg, lob.Gravity, ahead) - from) then
+			slowTo = ahead
+		else
+			clearTo = ahead
+		end
+	end
+	local wall, wallDistance = nil, length
+	if t < slowTo - 1e-6 then
+		wall, wallDistance = castArena(from, offset)
+	end
+
+	-- A bounce off a wall leaves the plane: then any body can be in the way.
+	local off = from - laneFrom
+	local isInLane = math.abs(off:Dot(laneSide)) < LANE_OFF and math.abs((off + offset):Dot(laneSide)) < LANE_OFF
+	local among = if isInLane then lane else shot.Bodies
+	local body, distance = castBodies(among, from, offset / length, wallDistance, shot.LobPad or 0, -1)
+	if body > 0 then return distance, nil, if isInLane then laneIndex[body] else body end
+	if wall then return wallDistance, wall, 0 end
+	return nil, nil, 0
+end
+
 -- Where a shot sent at body `index` bursts (where it touches what stops it, at that body's floor): a straight one on
 -- the first body in its way, a lobbed gun's where its flight ends, anything else on that body's middle.
 local function burstOf(shot: TAreaShot, index: number): Vector3
 	local bodies = shot.Bodies
 	local point = AreaAimCore.Point(bodies, index)
-	local lob, castLob = shot.Lob, shot.CastLob
-	if lob and castLob then
-		local path = traceLob(lob, shot.Origin, point, castLob)
+	local lob = shot.Lob
+	if lob and shot.CastArena then
+		gatherLane(bodies, shot.Origin, point, shot.LobPad or 0)
+		lobShot, aheadLeg = shot, nil
+		local path = traceLob(lob, shot.Origin, point, laneCast)
 		local body = path.Body
 		return if body > 0 then Vector3.new(path.At.X, bodies.FloorY[body], path.At.Z) else path.At
 	end
@@ -96,10 +184,11 @@ local function burstOf(shot: TAreaShot, index: number): Vector3
 		local length = offset.Magnitude
 		if length > 1e-3 then
 			local unit = offset / length
-			local body, distance = castBodies(bodies, shot.Origin, unit, length, AreaAimCore.Tune.PAD, -1)
+			gatherLane(bodies, shot.Origin, point, AreaAimCore.Tune.PAD)
+			local body, distance = castBodies(lane, shot.Origin, unit, length, AreaAimCore.Tune.PAD, -1)
 			if body > 0 then
 				local touch = shot.Origin + unit * distance
-				return Vector3.new(touch.X, bodies.FloorY[body], touch.Z)
+				return Vector3.new(touch.X, lane.FloorY[body], touch.Z)
 			end
 		end
 	end

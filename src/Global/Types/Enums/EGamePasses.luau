@@ -3,6 +3,7 @@
 return table.freeze({
 	DoubleGems = 2036078508,
 	DoubleXp = 2037002480,
+	DoubleShards = 2129548507,
 	ExtraSpin = 2037986450,
 	Vip = 2036606478,
 	Luck = 2093323733,

@@ -17,6 +17,7 @@ local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local LoadoutCore = require(ReplicatedStorage.GlobalShared.Core.LoadoutCore)
 local ShardsCore = require(ReplicatedStorage.GlobalShared.Core.ShardsCore)
 local SwitchesCore = require(ReplicatedStorage.GlobalShared.Core.SwitchesCore)
+local LobbyTutorialCore = require(ReplicatedStorage.Shared.Core.LobbyTutorialCore)
 local EEconomySources = require(ReplicatedStorage.Types.Enums.EEconomySources)
 local TData = require(ReplicatedStorage.Types.TData)
 local TPlayerEvents = require(ReplicatedStorage.Types.Events.TPlayerEvents)
@@ -121,8 +122,10 @@ ClientNetworkLoadout.Buy.On(function(player: Player, gunId: number)
 		and not gun.IsBlackMarket
 		and DatabaseService.Update(player, function(profile)
 			if LoadoutCore.LevelOf(profile.Loadout.Owned, gun) then return false end
-			if profile.Gems < gun.Price then return false end
-			profile.Gems -= gun.Price
+			-- The tutorial's gift costs nothing.
+			local price = LobbyTutorialCore.PriceOf(profile, gun)
+			if profile.Gems < price then return false end
+			profile.Gems -= price
 			AnalyticsEventsService.SetSource(profile, EEconomySources.Weapon, gun.Name)
 			profile.Loadout.Owned[gun.Name] = 1
 			profile.Loadout.Equipped[tostring(gun.Tier)] = gun.Name

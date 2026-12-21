@@ -280,6 +280,10 @@ return {
 			WornCopy = source(nil),
 		}
 
+		state.CanUpgradeClasses = function(): boolean
+			return Classes.HasAnyOffer(state)
+		end
+
 		-- Each press answered as it is made: the first ability's level rises and its Gems set off.
 		local answered = 0
 		RunService.Heartbeat:Connect(function()

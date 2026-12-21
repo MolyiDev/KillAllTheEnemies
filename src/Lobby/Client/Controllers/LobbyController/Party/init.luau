@@ -16,6 +16,7 @@ local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lett
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local Timer = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Timer)
 local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local uiSounds = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.uiSounds)
@@ -43,8 +44,8 @@ local Layout = table.freeze({
 	TITLE = Vector2.new(70, 212),
 	CLOCK = Vector2.new(252, 260),
 	-- CREATE across the panel's foot.
-	CREATE = Vector2.new(30, 642),
-	CREATE_SIZE = Vector2.new(728, 112),
+	CREATE = Vector2.new(30, 672),
+	CREATE_SIZE = Vector2.new(728, 84),
 	CREATE_TEXT = 44,
 	CREATE_CLOSED_TEXT = 36,
 	CREATE_TRACKING = 4,
@@ -74,12 +75,8 @@ local Gesture = table.freeze({
 	REFUSED = 0.35,
 	REFUSED_SHAKE = 7,
 	PENDING = 1.5,
-	-- The time left to pick: in its last seconds every second punches it and warms it to pink, and the last few tick.
-	HURRY_SECONDS = 10,
+	-- The time left to pick ticks from this many seconds.
 	TICK_SECONDS = 5,
-	CLOCK_PUNCH = 0.22,
-	CLOCK_PERIOD = 0.3,
-	CLOCK_DAMPING = 0.5,
 })
 
 local Party = {}
@@ -95,42 +92,30 @@ Party.CALL_SECONDS = 2.6
 Party.MAP_SECONDS = 1.35
 Party.BACK_SECONDS = 1
 
--- The time the host has left to pick (PadsCore.CHOOSE_SECONDS, run by the server), in Heading's gold words. In its last
--- seconds every second punches it and warms it toward pink, and the last few tick.
+-- The time the host has left to pick (PadsCore.CHOOSE_SECONDS, run by the server); the last few tick.
 local function clock(state: Types.TLobbyState, slide: () -> number, shown: () -> number): Frame
 	local seconds = derive(function(): number
 		local pad = state.Pads[state.CurrentPad()]
 		return if pad then pad.Seconds() else -1
 	end)
-	local punch, strikePunch = Hand.Kick(Gesture.CLOCK_PERIOD, Gesture.CLOCK_DAMPING)
 	Parts.OnChange(seconds, function(current: number)
-		if current < 0 or current > Gesture.HURRY_SECONDS then return end
-		strikePunch(Gesture.CLOCK_PUNCH)
 		if current > 0 and current <= Gesture.TICK_SECONDS then SoundsCore.PlayUINamed("UI", "CountdownTick") end
 	end)
 
-	return Heading.Info({
-		Text = function()
+	return Timer.Build({
+		Seconds = seconds,
+		Text = function(): string
 			return Translate.F("CLOSES IN {seconds}s", { seconds = math.max(seconds(), 0) })
 		end,
-		Glyph = EIcons.Stopwatch,
-		Color = function()
-			local current = seconds()
-			if current < 0 or current > Gesture.HURRY_SECONDS then return Palette.Gold end
-			return Palette.Pink:Lerp(Palette.Gold, current / Gesture.HURRY_SECONDS)
-		end,
+		Size = Heading.Look.INFO,
 		Slide = slide,
-		Shown = function()
+		Shown = function(): number
 			return if seconds() >= 0 then shown() else 0
 		end,
 	}, {
 		Name = "Clock",
+		AnchorPoint = Vector2.new(1, 0.5),
 		Position = UDim2.fromOffset(Layout.CLOCK.X, Layout.CLOCK.Y),
-		create("UIScale")({
-			Scale = function()
-				return 1 + punch()
-			end,
-		}),
 	})
 end
 

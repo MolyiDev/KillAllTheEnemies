@@ -217,11 +217,10 @@ function Screen.Build(
 					return Translate.F("NEW ORDERS IN {time}", { time = formatCountdown(secondsLeftOf(state, index)) })
 				end,
 				HasRule = true,
-				-- What another tab has finished that the player has not seen yet.
-				Badge = function(index: number): number
-					if index == state.Board() then return 0 end
-					if index == Parts.ACHIEVEMENTS then return achievements.UnseenCount() end
-					return Parts.UnseenCount(state.Boards()[index])
+				-- What a tab has finished that the player has not been shown, and paid, yet.
+				IsWaiting = function(index: number): boolean
+					if index == Parts.ACHIEVEMENTS then return achievements.UnseenCount() > 0 end
+					return Parts.UnseenCount(state.Boards()[index]) > 0
 				end,
 				-- On a pad the tabs stand right of LB's picture, inside the panel.
 				Shift = Components.PadTabShift(),

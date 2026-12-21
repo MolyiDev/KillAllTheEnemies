@@ -7,6 +7,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local TeleportService = game:GetService("TeleportService")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
+local LoadingGate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.LoadingGate)
 local LoadingScreen = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.LoadingScreen)
 local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local EPlaceIds = require(ReplicatedStorage.Types.Enums.EPlaceIds)
@@ -47,20 +48,35 @@ local function plainGui(): ScreenGui
 	return plain
 end
 
+-- The teleport carries a still copy of `from`, once its title is up and while `isStill` it is the one on the screen.
+local function carry(from: LoadingScreen.TLoadingScreen, isStill: () -> boolean)
+	task.spawn(function()
+		from.WaitReady()
+		if not isStill() then return end
+		local snapshot = from.Snapshot()
+		if snapshot then TeleportService:SetTeleportGui(snapshot) end
+	end)
+end
+
 -- Puts the cover up over the game with `words` over the bar, and hands the teleport a still copy once its title is
--- up. A cover already up stays as it is.
+-- up. A cover already up stays as it is. Gone before the join's own screen has lifted (a new player on to the tutorial),
+-- that screen is the cover: a second one closed in over the same title.
 function TeleportCoverController.Cover(words: string)
 	if screen then return end
+	local joining = LoadingGate.Screen
+	if joining and not LoadingGate.IsLifted then
+		carry(joining, function(): boolean
+			return LoadingGate.Screen == joining
+		end)
+		return
+	end
 	local made = screenGui("TeleportCover")
 	made.Parent = Player:WaitForChild("PlayerGui")
 	local current = LoadingScreen.new(made, { Mode = "Cover", Text = words })
 	gui = made
 	screen = current
-	task.spawn(function()
-		current.WaitReady()
-		if screen ~= current then return end
-		local snapshot = current.Snapshot()
-		if snapshot then TeleportService:SetTeleportGui(snapshot) end
+	carry(current, function(): boolean
+		return screen == current
 	end)
 end
 

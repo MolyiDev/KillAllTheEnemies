@@ -117,7 +117,7 @@ export type TLabState = {
 	-- Pictures in the air (TFlight), and when the last one landed on each tab (1 MUTATE, 2 POTIONS).
 	Flights: Source<{ TFlight }>,
 	LandedAt: Source<{ number }>,
-	-- Potions landed on the POTIONS tab since it was last on show: its badge.
+	-- Potions landed on the POTIONS tab since it was last on show: the tab calls while there are any.
 	Unseen: Source<number>,
 	-- Picking potions to dissolve: whether the grid is picking, when that last changed, the potions picked, and the
 	-- potions dissolving (still drawn while they crunch) with when they went.

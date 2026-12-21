@@ -118,7 +118,8 @@ Filled in as the work is reviewed.
 - Done 2026-12-16, not playtested (films: `bundles_launch/round2/`): the Gargoyle's show flies and its statues wear their
   paint (the models were only wrong in the film, the flight was made plainer in the show too), a class already owned pays
   its Gems price back in every bundle, and no bundle's hero stands behind its card's words (0 s in all five).
-- On Roblox now: Premium Rewards (LevelPass) is off sale though the shop lists it; the Colors pass says 27 colors and
+- On Roblox now: Premium Rewards (LevelPass) is off sale (2026-12-21: putting it on sale was blocked as a live change
+  to wait for the user; since then the shop hides any pass Roblox has off sale, `ShopCore.OffSale`); the Colors pass says 27 colors and
   has 32.
 - **Free trials** (Architecture.md, Free trials): the game's own TRY on COLORS alone (a day; the class bundles' one game
   taken out the same day), built 2026-12-19, rendered in rur, not playtested; it needs only a publish. **Roblox's own pass free trials stay

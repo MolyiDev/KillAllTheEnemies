@@ -19,6 +19,7 @@ local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Co
 local HeadTagController = require(script.Parent.HeadTagController)
 local LobbyController = require(script.Parent.LobbyController)
 local RangeController = require(script.Parent.RangeController)
+local StarterPackController = require(script.Parent.StarterPackController)
 local TitleToastController = require(script.Parent.TitleToastController)
 local TrialsController = require(script.Parent.TrialsController)
 local Board = require(script.Board)
@@ -42,7 +43,8 @@ local state: Types.TPlayerListState = {
 	EnteredAt = LobbyController.EnteredAt,
 	Away = LobbyController.Away,
 	Landing = LobbyController.Landing,
-	-- The lobby's cards on the right, and a title won's toast and a free trial's, which stand where the gift's does.
+	-- The lobby's cards on the right, a title won's toast and a free trial's, which stand where the gift's does, and the
+	-- Starter Pack's badge.
 	RightCardTop = function(): number?
 		local top = LobbyController.RightCardTop()
 		if TitleToastController.IsShowing() then
@@ -50,6 +52,9 @@ local state: Types.TPlayerListState = {
 		end
 		if TrialsController.IsShowing() then
 			top = if top then math.min(top, TrialsController.TOP) else TrialsController.TOP
+		end
+		if StarterPackController.IsStanding() then
+			top = if top then math.min(top, StarterPackController.TOP) else StarterPackController.TOP
 		end
 		return top
 	end,

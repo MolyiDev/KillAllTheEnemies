@@ -115,13 +115,12 @@ local function tabs(state: Types.TShopState, actions: Types.TShopActions, elapse
 	})
 end
 
--- The offers on show, by section, in the catalog's order, and no paid random items where they are restricted.
+-- The offers on show, by section, in the catalog's order.
 local function offersOf(state: Types.TShopState, section: ShopCore.TSection): { ShopCore.TOffer }
 	local list = {}
 	for _, offer in ShopCore.OFFERS do
 		if offer.Section ~= section then continue end
-		if not Parts.IsShown(offer) then continue end
-		if offer.IsRandomItem and state.IsRestricted() then continue end
+		if not Parts.IsOffered(state, offer) then continue end
 		table.insert(list, offer)
 	end
 
@@ -184,7 +183,7 @@ local function layout(state: Types.TShopState, actions: Types.TShopActions)
 			{ Name = "ArsenalBundle", Build = Cards.Arsenal },
 		}
 	do
-		if not Parts.IsShown(ShopCore.ByName[entry.Name]) then continue end
+		if not Parts.IsOffered(state, ShopCore.ByName[entry.Name]) then continue end
 		place(function(spec)
 			return entry.Build(state, actions, spec)
 		end, bundleX, y, CardLayout.BUNDLE)
@@ -222,19 +221,22 @@ local function layout(state: Types.TShopState, actions: Types.TShopActions)
 	end
 	y += Layout.SECTION_GAP - Layout.GAP
 
-	-- GAMEPASSES: VIP across the row, then the rest two by two.
+	-- GAMEPASSES: VIP across the row (and PREMIUM REWARDS under it while the rest are odd), then the rest two by two.
 	header(4, function(): string
 		return "YOURS FOREVER"
 	end)
 	local column = 0
+	local vip, widePass = ShopCore.ByName.Vip, Parts.WidePass(state)
+	local function wide(offer: ShopCore.TOffer)
+		place(function(spec)
+			return Cards.Pass(state, actions, offer, spec)
+		end, 0, y, CardLayout.PASS_WIDE, { IsWide = true })
+		y += CardLayout.PASS_WIDE.Y + Layout.GAP
+	end
+	if Parts.IsOffered(state, vip) then wide(vip) end
+	if widePass then wide(widePass) end
 	for _, offer in offersOf(state, "Passes") do
-		if offer.Name == "Vip" then
-			place(function(spec)
-				return Cards.Pass(state, actions, offer, spec)
-			end, 0, y, CardLayout.PASS_WIDE, { IsWide = true })
-			y += CardLayout.PASS_WIDE.Y + Layout.GAP
-			continue
-		end
+		if offer == vip or offer == widePass then continue end
 		place(function(spec)
 			return Cards.Pass(state, actions, offer, spec)
 		end, column * (half + Layout.GAP), y, CardLayout.PASS)
@@ -407,8 +409,9 @@ local function window(state: Types.TShopState, actions: Types.TShopActions, elap
 		ElasticBehavior = Enum.ElasticBehavior.Never,
 		ZIndex = 3,
 		vide.changed("CanvasPosition", function(position: Vector2)
-			-- Also heard once as the list is made, before it is `frame`: at 0 then, in any units.
-			canvasY(if frame then position.Y / Scrollbar.Units(frame) else position.Y)
+			-- Also heard once as the list is made, before it is `frame`, at 0: taken, it lit FEATURED's tab, and the open
+			-- after it went there whatever section was asked for.
+			if frame then canvasY(position.Y / Scrollbar.Units(frame)) end
 		end),
 		pieces,
 	}) :: ScrollingFrame

@@ -10,6 +10,7 @@ local Components = require(script.Parent.Components)
 local Hand = require(script.Parent.Hand)
 local Lettered = require(script.Parent.Lettered)
 local Motion = require(script.Parent.Motion)
+local PriceStrike = require(script.Parent.PriceStrike)
 local ShardParts = require(script.Parent.ShardParts)
 local Theme = require(script.Parent.Theme)
 local UiClock = require(script.Parent.UiClock)
@@ -41,6 +42,8 @@ DetailParts.Look = table.freeze({
 	COST_VALUE = Vector2.new(96, 12),
 	COST_VALUE_TEXT = 40,
 	COST_CURRENCY_TEXT = 21,
+	-- The line that strikes the price out (PriceStrike): about two figures and GEMS.
+	STRIKE_WIDTH = 128,
 	COST_CURRENCY_GAP = 6,
 	BALANCE = Vector2.new(96, 58),
 	BALANCE_TEXT = 20,
@@ -276,6 +279,8 @@ function DetailParts.Cost(
 		Gems: () -> number,
 		Maxed: () -> string,
 		Gift: (() -> string?)?,
+		GiftTitle: string?,
+		Strike: PriceStrike.TStrike?,
 		Refused: (() -> number)?,
 		Shards: {
 			Types: number,
@@ -290,6 +295,7 @@ function DetailParts.Cost(
 	local flash = spec.Refused or function(): number
 		return 0
 	end
+	local strike = spec.Strike
 	local shards = spec.Shards
 	local split = if shards
 		then Hand.Spring(function(): number
@@ -422,6 +428,17 @@ function DetailParts.Cost(
 			}),
 		}),
 		Components.Sheen(crowned, 6),
+		if strike
+			then PriceStrike.Build(
+				strike,
+				Look.STRIKE_WIDTH,
+				Palette.Pink,
+				UDim2.fromOffset(
+					Look.COST_VALUE.X + Look.STRIKE_WIDTH / 2,
+					Look.COST_VALUE.Y + (Look.COST_VALUE_TEXT + 2) / 2
+				)
+			)
+			else nil,
 		if shards
 			then ShardParts.Cells({
 				Width = spec.Width,
@@ -447,7 +464,8 @@ function DetailParts.Cost(
 			ZIndex = 5,
 			create("UIScale")({
 				Scale = function()
-					return Motion.Lerp(1, Look.SPLIT_VALUE_TEXT / Look.COST_VALUE_TEXT, split())
+					local struck = if strike then PriceStrike.Scale(strike.Since()) else 1
+					return Motion.Lerp(1, Look.SPLIT_VALUE_TEXT / Look.COST_VALUE_TEXT, split()) * struck
 				end,
 			}),
 			create("UIListLayout")({
@@ -460,7 +478,7 @@ function DetailParts.Cost(
 				Name = "Value",
 				LayoutOrder = 1,
 				Text = function()
-					if isGift() then return Translate.Mark("DAILY REWARD") end
+					if isGift() then return spec.GiftTitle or Translate.Mark("DAILY REWARD") end
 					local price = spec.Cost()
 					return if price then Components.Commas(price) else Translate.Mark("MAX LEVEL")
 				end,

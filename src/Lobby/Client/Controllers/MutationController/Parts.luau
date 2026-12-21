@@ -55,6 +55,20 @@ function Parts.CardsGrowth(): number
 	return Parts.Lift() + Parts.ROOM - Parts.TopGrowth()
 end
 
+-- Whether a brew could go now: one left, and two types with enough shards. Reads vide sources.
+function Parts.CanBrew(state: Types.TLabState): boolean
+	if state.BrewsLeft() <= 0 then return false end
+	local enough = 0
+	local energy = state.Energy()
+	for _, shard in PotionsCore.SHARDS do
+		if (energy[shard.Id] or 0) >= shard.Cost then
+			enough += 1
+		end
+	end
+
+	return enough >= 2
+end
+
 -- The screen's open and shut is every screen's (ScreenMotion).
 Parts.Timing = ScreenMotion.Timing
 

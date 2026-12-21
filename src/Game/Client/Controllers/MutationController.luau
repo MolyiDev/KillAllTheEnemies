@@ -1,8 +1,8 @@
 --!nonstrict
 -- The Mutation Lab's part of a match on this player's screen: the shards a kill dropped for them (Mutation.EnergyDropped),
 -- each its type's model popping out of the body, hanging and pulled into the player as a coin is (shardDrops), a chip
--- right of the money plate counting it as it lands; and the potions they drank as the run started
--- (Mutation.Drunk), on a banner over the money plate. Built from his panel and his flat tags.
+-- beside the Gold counter counting it as it lands; and the potions they drank as the run started (Mutation.Drunk), on a
+-- banner over the counter. Both are placed from the counter (HudController/Gold) and drawn at the HUD's scale.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -25,7 +25,9 @@ local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local ERarities = require(ReplicatedStorage.Types.Enums.ERarities)
 local frameLabel = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.frameLabel)
+local hudLine = require(script.Parent.Parent.Utils.hudLine)
 local shardDrops = require(script.Parent.Parent.Utils.shardDrops)
+local Gold = require(script.Parent.HudController.Gold)
 local TCharacter = require(ReplicatedStorage.Types.TCharacter)
 -- By the StarterPlayer path: the copy SettingsController writes.
 local rewardFlights = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.rewardFlights)
@@ -39,27 +41,30 @@ local Palette = Theme.Palette
 local Font = Theme.Font
 local Progress = Motion.Progress
 
+-- In px at 1080, under the HUD's scale.
 local Layout = table.freeze({
-	DESIGN_HEIGHT = 1080,
-	-- Right of his money plate (its right edge 1096, its middle 901), clear of the hotbar under it: the chip's left middle,
-	-- so it punches out from the plate's side and never over it.
-	CHIP = Vector2.new(1120, 902),
+	-- The chip's left middle stands this far off the Gold counter's right middle, so the two share one line and the chip
+	-- punches out from the counter's side, never over it.
+	CHIP_GAP = 24,
 	-- The chip at its narrowest; a longer word (a boss's, a big count) widens it to the right. Its words start at
 	-- CHIP_TEXT_X and stand CHIP_TEXT_END clear of its right edge, measured on a label CHIP_TEXT_ROOM wide.
-	CHIP_SIZE = Vector2.new(250, 44),
-	CHIP_TEXT_X = 48,
-	CHIP_TEXT_END = 16,
-	CHIP_TEXT_ROOM = 480,
-	BOLT = 26,
+	CHIP_SIZE = Vector2.new(312, 54),
+	CHIP_TEXT_X = 60,
+	CHIP_TEXT_END = 20,
+	CHIP_TEXT_ROOM = 600,
+	BOLT = 32,
 	-- The picture's middle in from the chip's left: where a shard lands.
-	CHIP_PICTURE_X = 26,
-	CHIP_TEXT = 17,
-	-- Over the money plate, under the middle of the view.
-	BANNER_BOTTOM = 840,
+	CHIP_PICTURE_X = 32,
+	CHIP_TEXT = 22,
+	-- How far over the screen's bottom the banner ends: over the Gold counter, as a line said over the HUD does.
+	BANNER_BOTTOM = Gold.HEIGHT + hudLine.OVER_GOLD,
 	ROW = 64,
 	-- Effects go two to a line; a potion of a boss's shards (three or four) takes this much more for its second line.
-	EFFECT_LINE = 18,
-	BANNER_WIDTH = 560,
+	EFFECT_LINE = 24,
+	EFFECT_TEXT = 20,
+	NAME_TEXT = 22,
+	TITLE_TEXT = 24,
+	BANNER_WIDTH = 720,
 	BOTTLE = 48,
 	-- Room round a panel inside the group that fades it, for its glow and brackets (a CanvasGroup clips).
 	MARGIN = 64,
@@ -176,7 +181,7 @@ local function chip(): Frame
 		Name = "EnergyChip",
 		AnchorPoint = Vector2.new(0, 0.5),
 		Position = function()
-			return UDim2.fromOffset(Layout.CHIP.X - math.round(24 * (1 - shown())), Layout.CHIP.Y)
+			return Gold.RIGHT + UDim2.fromOffset(Layout.CHIP_GAP - math.round(24 * (1 - shown())), 0)
 		end,
 		Size = function()
 			local width = Layout.CHIP_TEXT_X + wordsWidth() + Layout.CHIP_TEXT_END
@@ -294,7 +299,7 @@ local function banner(): Frame
 		Name = "Drunk",
 		AnchorPoint = Vector2.new(0.5, 1),
 		Position = function()
-			return UDim2.fromOffset(960, Layout.BANNER_BOTTOM + math.round(20 * (1 - shown())))
+			return UDim2.new(0.5, 0, 1, math.round(20 * (1 - shown())) - Layout.BANNER_BOTTOM)
 		end,
 		Size = function()
 			return UDim2.fromOffset(Layout.BANNER_WIDTH, height())
@@ -315,10 +320,10 @@ local function banner(): Frame
 				Size = UDim2.new(1, -Layout.MARGIN * 2, 1, -Layout.MARGIN * 2),
 				create("TextLabel")({
 					Position = UDim2.fromOffset(20, 14),
-					Size = UDim2.new(1, -40, 0, 20),
+					Size = UDim2.new(1, -40, 0, Layout.TITLE_TEXT),
 					BackgroundTransparency = 1,
 					FontFace = Font.Display,
-					TextSize = 20,
+					TextSize = Layout.TITLE_TEXT,
 					TextXAlignment = Enum.TextXAlignment.Left,
 					TextColor3 = Palette.Gold,
 					Text = "POTIONS ACTIVE THIS MATCH",
@@ -359,10 +364,10 @@ local function banner(): Frame
 						}),
 						create("TextLabel")({
 							Position = UDim2.fromOffset(Layout.BOTTLE + 14, 4),
-							Size = UDim2.new(1, -Layout.BOTTLE - 14, 0, 20),
+							Size = UDim2.new(1, -Layout.BOTTLE - 14, 0, Layout.NAME_TEXT),
 							BackgroundTransparency = 1,
 							FontFace = Font.Display,
-							TextSize = 20,
+							TextSize = Layout.NAME_TEXT,
 							TextXAlignment = Enum.TextXAlignment.Left,
 							TextColor3 = function()
 								return look().Accent
@@ -382,12 +387,12 @@ local function banner(): Frame
 							end,
 							BackgroundTransparency = 1,
 							FontFace = Font.DisplayBold,
-							TextSize = 15,
+							TextSize = Layout.EFFECT_TEXT,
 							TextXAlignment = Enum.TextXAlignment.Left,
 							TextColor3 = Palette.White,
 							TextTransparency = alpha,
 							TextYAlignment = Enum.TextYAlignment.Top,
-							LineHeight = Layout.EFFECT_LINE / 15,
+							LineHeight = Layout.EFFECT_LINE / Layout.EFFECT_TEXT,
 							AutoLocalize = false,
 							Text = function()
 								return table.concat(lines(), "\n")
@@ -433,10 +438,6 @@ local function throwDropped()
 	table.clear(dropped)
 end
 
-local function updateScale()
-	scale(math.max(Workspace.CurrentCamera.ViewportSize.Y / Layout.DESIGN_HEIGHT, 0.01))
-end
-
 MutationController.OnStart = function()
 	vide.mount(function()
 		return create("ScreenGui")({
@@ -450,10 +451,9 @@ MutationController.OnStart = function()
 			UiFade.Group({
 				create("Frame")({
 					Name = "Root",
-					AnchorPoint = Vector2.new(0.5, 0),
-					Position = UDim2.fromScale(0.5, 0),
+					-- The HUD's own root (HudController's hudRoot): 1 / scale, so under its UIScale it fills the screen.
 					Size = function()
-						return UDim2.fromOffset(1920, Layout.DESIGN_HEIGHT)
+						return UDim2.fromScale(1 / scale(), 1 / scale())
 					end,
 					BackgroundTransparency = 1,
 					create("UIScale")({ Scale = scale }),
@@ -478,12 +478,12 @@ MutationController.OnStart = function()
 		end
 		if clock >= motionUntil then return end
 
+		-- Read while something is up, as the HUD reads its own: it follows the device in hand too, not the screen alone.
+		scale(Theme.HudScale(Workspace.CurrentCamera.ViewportSize.Y))
 		local step = math.min(dt, UiClock.MAX_STEP)
 		clock += step
 		now(clock)
 	end))
-	Workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(updateScale)
-	updateScale()
 end
 
 MutationController.OnSelfCharacterAdded = function(character: TCharacter.TCharacter)

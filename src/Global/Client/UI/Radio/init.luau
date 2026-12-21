@@ -11,6 +11,7 @@ local StarterPlayer = game:GetService("StarterPlayer")
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local TypedLine = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TypedLine)
+local sceneBar = require(script.sceneBar)
 
 local Font = Theme.Font
 
@@ -19,6 +20,8 @@ export type TPortrait = {
 	Frame: GuiObject,
 	-- The line comes in (`isSlam`: after silence or another speaker) with `mood`, the face's own word for it.
 	Arrive: (text: string, mood: string?, isSlam: boolean) -> (),
+	-- Whether the line is in a letterbox's bar, which nothing of the face may leave (told before Arrive).
+	SetInBar: ((isInBar: boolean) -> ())?,
 	-- The line falls out and nothing follows it.
 	Leave: () -> (),
 	-- The voice cut off mid-word.
@@ -39,10 +42,14 @@ export type TRadio = {
 	Leave: () -> (),
 	-- The bottom bar's height as drawn, a share of the screen's; or `bare`, the px over the screen's bottom the line's
 	-- lowest edge stands at with no bar drawn (a line out of a scene, over the HUD), no trace running along its edge.
-	SetBar: (bar: () -> number, bare: (() -> number)?) -> (),
+	-- `room` keeps a bare line to a part of the screen (the lobby's, between a page's panels): its middle and the most
+	-- it takes across, in px; its words then keep to a bar's rows, drawn smaller if they must.
+	SetBar: (bar: () -> number, bare: (() -> number)?, room: TRoom?) -> (),
 	-- One frame at `now` (UiClock time); returns whether it is still up.
 	Step: (now: number) -> boolean,
 }
+
+export type TRoom = () -> (number, number)
 
 type TState = "Hidden" | "Typing" | "Held" | "Swapping" | "Leaving" | "Cutting"
 type TPending = {
@@ -66,38 +73,44 @@ type TSizes = {
 	TraceW: number,
 	PortraitW: number,
 	PortraitH: number,
+	-- What the portrait slams in from, so as not to leave the bar.
+	Slam: number,
+	-- The least room the line takes in a bar (sceneBar.Least).
+	Room: number,
 }
 
 local Tune = table.freeze({
-	-- Sizes in px at 1080, scaled by Theme.HudScale.
-	TEXT = 30,
-	-- A row is its letters and their block under them.
-	LINE_HEIGHT = 1.3,
-	NAME = 24,
+	-- Sizes in px at 1080, scaled by Theme.HudScale (the words', a row's and the face's are sceneBar's).
+	NAME = 32,
+	-- In a bar, words that would take more than its rows (a longer language) are drawn smaller, down to this.
+	TEXT_LEAST = 22,
 	METER_BARS = 4,
 	METER_WIDTH = 5,
 	METER_GAP = 3,
-	METER_HEIGHT = 26,
+	METER_HEIGHT = 34,
 	METER_MIN = 4,
-	-- A portrait in the meter's place: its pixels (32 x 24 of them) PORTRAIT_PIXEL screen px each at 1080, never
-	-- fewer than 2 (whole px, so a face pixel stays square); it slams in from PORTRAIT_SLAM with the name and leaves
-	-- shrinking to PORTRAIT_OUT as the line fades.
-	PORTRAIT = Vector2.new(32, 24),
-	PORTRAIT_PIXEL = 4,
+	-- A portrait in the meter's place slams in from PORTRAIT_SLAM with the name (from less where its bar is low, so it
+	-- never leaves it: PORTRAIT_CLEAR px are kept to the bar's edges) and leaves shrinking to PORTRAIT_OUT as the line
+	-- fades.
 	-- Over the HUD the face is smaller: the line stands between the Gold counter and the toast.
 	PORTRAIT_PIXEL_BARE = 3,
 	PORTRAIT_SLAM = 1.15,
+	PORTRAIT_CLEAR = 2,
 	PORTRAIT_OUT = 0.85,
 	PORTRAIT_GAP_AFTER = 16,
 	-- meter | name | rule | words.
 	METER_GAP_AFTER = 10,
 	RULE_GAP = 18,
 	RULE_WIDTH = 2,
-	RULE_HEIGHT = 30,
-	-- The words' column at most, and the room kept clear at each side of the screen: HOLD TO SKIP rides the bar's
-	-- right end (CutsceneController), and the line stays centred.
-	COLUMN = 900,
+	RULE_HEIGHT = 40,
+	-- The words' column at most, in a bar and over the HUD, and the room kept clear at the screen's right: HOLD TO SKIP
+	-- rides the bar's right end (CutsceneController). A line is centred, moved left only where it would reach that
+	-- room (a narrow screen), as far as EDGE from the left (GOOBER's sign stands there). Over the HUD both sides keep
+	-- SIDE.
+	COLUMN = 1100,
+	COLUMN_BARE = 900,
 	SIDE = 470,
+	EDGE = 100,
 	-- Seconds a letter, and before the first types (the name's slam).
 	LETTER = 0.018,
 	TYPE_AFTER = 0.12,
@@ -146,8 +159,16 @@ end
 
 -- The radio line, drawn under `parent` (a frame filling the screen), timed on `clock` (UiClock.Now); `placed` is told
 -- where a bare line's top stands in px over the screen's bottom as it comes in, and nil as it goes, for what must
--- make room for it.
-function Radio.New(parent: GuiObject, clock: () -> number, placed: ((top: number?) -> ())?): TRadio
+-- make room for it. `sizeOf` is the screen's size in px (`parent`'s own unless given).
+function Radio.New(
+	parent: GuiObject,
+	clock: () -> number,
+	placed: ((top: number?) -> ())?,
+	sizeOf: (() -> Vector2)?
+): TRadio
+	local function screenSize(): Vector2
+		return if sizeOf then sizeOf() else parent.AbsoluteSize
+	end
 	local state: TState = "Hidden"
 	local bar = function(): number
 		return 0.1
@@ -178,14 +199,21 @@ function Radio.New(parent: GuiObject, clock: () -> number, placed: ((top: number
 		TraceW = 0,
 		PortraitW = 0,
 		PortraitH = 0,
+		Slam = 1,
+		Room = 0,
 	}
 	local portrait: TPortrait? = nil
 	local bare: (() -> number)? = nil
+	local room: TRoom? = nil
 	-- The speaker whose name is up, and how many of its letters have stamped in.
 	local nameText = ""
 	local nameShown = 0
 	local traceX = 0
 	local nameW = 0
+	-- The words' column at most, and their widest row as placed.
+	local columnW = 0
+	local wordsW = 0
+	local groupW = 0
 	local groupH = 0
 	local meterLevels = table.create(Tune.METER_BARS, 0)
 	local meterFloor = 0
@@ -200,6 +228,7 @@ function Radio.New(parent: GuiObject, clock: () -> number, placed: ((top: number
 		PortraitScale = -1,
 		IsPortraitShown = false,
 		Center = Vector2.zero,
+		WindowH = -1,
 	}
 
 	-- ===== The instances =====
@@ -212,7 +241,14 @@ function Radio.New(parent: GuiObject, clock: () -> number, placed: ((top: number
 	local group = frame("Group", 1)
 	group.AnchorPoint = Vector2.new(0.5, 0.5)
 	group.BackgroundTransparency = 1
-	group.Parent = root
+	-- The bar as drawn (with the trace on its edge): a letter or a sign's cube landing never shows past it.
+	local window = frame("Bar", 1)
+	window.AnchorPoint = Vector2.new(0, 1)
+	window.Position = UDim2.fromScale(0, 1)
+	window.BackgroundTransparency = 1
+	window.ClipsDescendants = true
+	window.Parent = root
+	group.Parent = window
 
 	local trace = frame("Trace", 1)
 	-- Its bottom on the bar's top edge.
@@ -269,12 +305,10 @@ function Radio.New(parent: GuiObject, clock: () -> number, placed: ((top: number
 		return px(if portrait then Tune.PORTRAIT_GAP_AFTER else Tune.METER_GAP_AFTER)
 	end
 
-	-- Everything sized for the line up and the screen as it is: the column, the words in it, the pieces left of it.
+	-- Everything but the words sized for the line up and the screen as it is: their column, the pieces left of it.
 	local function layout(speaker: string)
-		local size = parent.AbsoluteSize
+		local size = screenSize()
 		scale = Theme.HudScale(size.Y)
-		local textSize = px(Tune.TEXT)
-		sizes.LineH = math.round(textSize * Tune.LINE_HEIGHT)
 		sizes.Name = px(Tune.NAME)
 		sizes.MeterTall = px(Tune.METER_HEIGHT)
 		sizes.MeterLow = px(Tune.METER_MIN)
@@ -282,30 +316,54 @@ function Radio.New(parent: GuiObject, clock: () -> number, placed: ((top: number
 		sizes.RuleW = px(Tune.RULE_WIDTH)
 		sizes.RuleTall = px(Tune.RULE_HEIGHT)
 		sizes.TraceH = px(Tune.TRACE_HEIGHT)
-		local facePixel =
-			math.max(2, math.round((if bare then Tune.PORTRAIT_PIXEL_BARE else Tune.PORTRAIT_PIXEL) * scale))
-		sizes.PortraitW = Tune.PORTRAIT.X * facePixel
-		sizes.PortraitH = Tune.PORTRAIT.Y * facePixel
-		name.Layout({ Width = math.huge, TextSize = sizes.Name, LineHeight = math.round(sizes.Name * Tune.LINE_HEIGHT) })
+		local facePixel = sceneBar.FacePixel(if bare then Tune.PORTRAIT_PIXEL_BARE else sceneBar.PORTRAIT_PIXEL, scale)
+		sizes.PortraitW = sceneBar.PORTRAIT.X * facePixel
+		sizes.PortraitH = sceneBar.PORTRAIT.Y * facePixel
+		sizes.Room = sceneBar.Least(size.Y)
+		sizes.Slam = if bare
+			then Tune.PORTRAIT_SLAM
+			else math.clamp((sizes.Room - 2 * Tune.PORTRAIT_CLEAR) / sizes.PortraitH, 1, Tune.PORTRAIT_SLAM)
+		name.Layout({
+			Width = math.huge,
+			TextSize = sizes.Name,
+			LineHeight = math.round(sizes.Name * sceneBar.LINE_HEIGHT),
+		})
 		-- As the name's line draws it (TypedLine translates what it is given).
 		nameW = math.ceil(TypedLine.Width(Translate.T(speaker), Font.Display, sizes.Name))
 		local leftW = leadW() + leadGap() + nameW + 2 * px(Tune.RULE_GAP) + px(Tune.RULE_WIDTH)
-		local column = math.min(px(Tune.COLUMN), size.X - 2 * px(Tune.SIDE) - leftW)
-		line.Layout({
-			Width = math.max(textSize * 6, column),
-			TextSize = textSize,
-			LineHeight = sizes.LineH,
-		})
+		local column = if bare
+			then math.min(px(Tune.COLUMN_BARE), size.X - 2 * px(Tune.SIDE) - leftW)
+			else math.min(px(Tune.COLUMN), size.X - px(Tune.SIDE) - px(Tune.EDGE) - leftW)
+		if bare and room then
+			local _, most = room()
+			column = most - leftW
+		end
+		columnW = math.max(px(sceneBar.TEXT) * 6, column)
+	end
+
+	-- The words laid out in their column, smaller until they take no more rows than a bar holds and no row is wider than
+	-- the column (a word longer than it).
+	local function fit()
+		local textSize = px(sceneBar.TEXT)
+		local least = px(Tune.TEXT_LEAST)
+		local mostRows = if bare and not room then math.huge else sceneBar.ROWS
+		while true do
+			sizes.LineH = math.round(textSize * sceneBar.LINE_HEIGHT)
+			line.Layout({ Width = columnW, TextSize = textSize, LineHeight = sizes.LineH })
+			local isFitting = line.Rows() <= mostRows and line.Width() <= columnW
+			if isFitting or textSize <= least then return end
+			textSize -= 1
+		end
 	end
 
 	-- Places the pieces along the group once the line is set: the group's width is the words' widest row.
 	local function place()
-		local wordsW = math.ceil(line.Width())
+		wordsW = line.Width()
 		local wordsH = line.Rows() * sizes.LineH
 		local lead = leadW()
 		local ruleX = lead + leadGap() + nameW + px(Tune.RULE_GAP)
 		local wordsX = ruleX + sizes.RuleW + px(Tune.RULE_GAP)
-		local groupW = wordsX + wordsW
+		groupW = wordsX + math.ceil(wordsW)
 		local leadH = if portrait then sizes.PortraitH else sizes.MeterTall
 		groupH = math.max(wordsH, leadH)
 		group.Size = UDim2.fromOffset(groupW, groupH)
@@ -354,14 +412,22 @@ function Radio.New(parent: GuiObject, clock: () -> number, placed: ((top: number
 	end
 
 	local function draw(now: number, fade: number)
-		local size = parent.AbsoluteSize
+		local size = screenSize()
 		local barH = math.round(size.Y * bar() / 2) * 2
-		local center = Vector2.new(math.round(size.X / 2), size.Y - barH / 2)
-		if bare then center = Vector2.new(center.X, size.Y - bare() - math.ceil(groupH / 2)) end
-		if center ~= drawn.Center then
-			drawn.Center = center
-			group.Position = UDim2.fromOffset(center.X, center.Y)
-			trace.Position = UDim2.new(0, traceX, 0.5, -barH / 2)
+		-- A bar sliding in or away carries the line with it: its middle never nearer the bar's top than the line needs.
+		local roomH = math.max(barH, sizes.Room)
+		local center = if bare
+			then Vector2.new(math.round(if room then (room()) else size.X / 2), size.Y - bare() - math.ceil(groupH / 2))
+			else Vector2.new(
+				math.min(math.round(size.X / 2), size.X - px(Tune.SIDE) - math.ceil(groupW / 2)),
+				size.Y - barH + math.ceil(roomH / 2)
+			)
+		local windowH = if bare then size.Y else barH + sizes.TraceH
+		if center ~= drawn.Center or windowH ~= drawn.WindowH then
+			drawn.Center, drawn.WindowH = center, windowH
+			window.Size = UDim2.new(1, 0, 0, windowH)
+			group.Position = UDim2.fromOffset(center.X, center.Y - (size.Y - windowH))
+			trace.Position = UDim2.new(0, traceX, 0.5, size.Y - barH - center.Y)
 		end
 
 		local age = now - arrivedAt
@@ -394,7 +460,7 @@ function Radio.New(parent: GuiObject, clock: () -> number, placed: ((top: number
 		drawMeter(fade)
 
 		if not portrait then return end
-		local shown = if isSlam then Tune.PORTRAIT_SLAM + (1 - Tune.PORTRAIT_SLAM) * slam else 1
+		local shown = if isSlam then sizes.Slam + (1 - sizes.Slam) * slam else 1
 		shown *= 1 - (1 - Tune.PORTRAIT_OUT) * fade
 		-- In hundredths: a slam is a few writes, never one a frame at rest.
 		shown = math.round(shown * 100) / 100
@@ -441,6 +507,8 @@ function Radio.New(parent: GuiObject, clock: () -> number, placed: ((top: number
 		if shown then
 			shown.Frame.Size = UDim2.fromScale(1, 1)
 			shown.Frame.Parent = portraitSlot
+			-- Kept to a part of the screen, something stands over it: the face's sign goes beside it there too.
+			if shown.SetInBar then shown.SetInBar(bare == nil or room ~= nil) end
 			shown.Arrive(given.Text, given.Mood, isSlam or portrait ~= shown)
 		end
 		portrait = shown
@@ -460,6 +528,7 @@ function Radio.New(parent: GuiObject, clock: () -> number, placed: ((top: number
 			name.Hop()
 		end
 		line.Set(given.Text, given.Color)
+		fit()
 		place()
 		nextAt = now + Tune.TYPE_AFTER
 		meterFloor = Tune.TALKING
@@ -501,6 +570,12 @@ function Radio.New(parent: GuiObject, clock: () -> number, placed: ((top: number
 				hideAll()
 				return false
 			end
+		end
+
+		-- Letters a translation brought were laid out on a stand-in width, and have been measured since.
+		if (state == "Typing" or state == "Held") and line.Width() ~= wordsW then
+			fit()
+			place()
 		end
 
 		if state == "Typing" then
@@ -608,9 +683,10 @@ function Radio.New(parent: GuiObject, clock: () -> number, placed: ((top: number
 			pending = nil
 			leave(clock())
 		end,
-		SetBar = function(nextBar: () -> number, nextBare: (() -> number)?)
+		SetBar = function(nextBar: () -> number, nextBare: (() -> number)?, nextRoom: TRoom?)
 			bar = nextBar
 			bare = nextBare
+			room = nextRoom
 		end,
 		Step = step,
 	}

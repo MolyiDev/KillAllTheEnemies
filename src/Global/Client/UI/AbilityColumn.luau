@@ -194,6 +194,8 @@ AbilityColumn.Card = table.freeze({
 -- The column's right edge and the charge bar's, from the screen's right, for what stands under it (CHARGE NOW).
 AbilityColumn.RIGHT = RIGHT
 AbilityColumn.CHARGE_RIGHT = CHARGE_RIGHT
+-- The charge bar's far edge, its brackets past it, for what stands beside the ULT card (UI/Spotlight's call).
+AbilityColumn.CHARGE_LEFT = CHARGE_RIGHT + 16
 -- Each ability's card colour, by kind (AccentOf).
 local ACCENTS: { [string]: Color3 } = table.freeze({
 	Decoy = Palette.Pink,

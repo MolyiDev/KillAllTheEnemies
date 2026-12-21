@@ -72,6 +72,16 @@ local PERKS: { [string]: { Types.TReceiptRow } } = table.freeze({
 			Picture = EIcons.Rank,
 		},
 	},
+	DoubleShards = {
+		{
+			Count = 2,
+			Prefix = "",
+			Suffix = "x",
+			Text = "SHARDS FROM EVERY KILL",
+			Accent = Palette.Gold,
+			Picture = EIcons.ShardMagic,
+		},
+	},
 	ExtraSpin = {
 		{ Count = 1, Text = "FREE DAILY SPIN, EVERY DAY", Accent = Palette.Green, Picture = EIcons.PrizeWheel },
 	},
@@ -83,6 +93,14 @@ local PERKS: { [string]: { Types.TReceiptRow } } = table.freeze({
 			Text = "LUCK ON SPINS AND BREWS",
 			Accent = Palette.Green,
 			Picture = EIcons.Clover,
+		},
+		{
+			Count = 2,
+			Prefix = "",
+			Suffix = "x",
+			Text = "EQUIPMENT CHANCE",
+			Accent = Palette.Green,
+			Picture = EIcons.Horseshoe,
 		},
 	},
 	PotionSlot = {

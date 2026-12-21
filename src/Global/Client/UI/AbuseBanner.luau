@@ -6,6 +6,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(script.Parent.Components)
+local Hand = require(script.Parent.Hand)
 local Lettered = require(script.Parent.Lettered)
 local Motion = require(script.Parent.Motion)
 local Theme = require(script.Parent.Theme)
@@ -33,8 +34,10 @@ export type TBanner = {
 }
 
 local Layout = table.freeze({
-	-- On the 1920 x 1080, its middle.
+	-- On the 1920 x 1080: its middle, or lower where what stands at the top (Build's `under`) reaches down to it, GAP
+	-- under that (both sets of brackets in it).
 	Y = 285,
+	GAP = 24,
 	WIDTH = 900,
 	HEIGHT = 148,
 	-- An announcement of more letters than this has a third line.
@@ -64,12 +67,20 @@ local Timing = table.freeze({
 	-- The picture rocks up and down this far and this often while it is up.
 	BOB = 6,
 	BOB_SECONDS = 1.1,
+	-- How it follows what stands over it as that comes and goes.
+	FOLLOW = 0.3,
 })
 
 local AbuseBanner = {}
 
--- `current` is the one up (nil for none), `shownAt` when it came and `now` the clock, all sources.
-function AbuseBanner.Build(current: () -> TBanner?, shownAt: () -> number, now: () -> number): Frame
+-- `current` is the one up (nil for none), `shownAt` when it came and `now` the clock, all sources; `under` is the bottom
+-- edge of what already stands in the middle at the top, on the 1920 x 1080 (0: nothing).
+function AbuseBanner.Build(
+	current: () -> TBanner?,
+	shownAt: () -> number,
+	now: () -> number,
+	under: () -> number
+): Frame
 	local isUp = derive(function(): boolean
 		return current() ~= nil
 	end)
@@ -102,13 +113,31 @@ function AbuseBanner.Build(current: () -> TBanner?, shownAt: () -> number, now: 
 		local banner = current()
 		return banner ~= nil and banner.IsSpeech and (utf8.len(banner.Text) or 0) > Layout.LONG
 	end
-	local height = derive(function(): number
+	local function heightNow(): number
 		return if isLong() then Layout.SPEECH_HEIGHT else Layout.HEIGHT
-	end)
+	end
+	local height = derive(heightNow)
 	local function isSpeech(): boolean
 		local banner = current()
 		return banner ~= nil and banner.IsSpeech
 	end
+
+	-- Its middle, followed only while it is up: the HUD's pieces moving all match move nothing here. Put there at once as
+	-- it comes, eased after.
+	local held = Layout.Y
+	local function target(): number
+		if not current() then return held end
+		-- Not `height`: a derive may still hold the last banner's as this one is put in place.
+		held = math.max(Layout.Y, math.ceil(under() + Layout.GAP + heightNow() / 2))
+		return held
+	end
+	local middle = Hand.Spring(target, Timing.FOLLOW)
+	vide.effect(function()
+		shownAt()
+		vide.untrack(function()
+			middle(target())
+		end)
+	end)
 
 	local function label(name: string, props: { [any]: any }): TextLabel
 		return create("TextLabel")({
@@ -129,7 +158,9 @@ function AbuseBanner.Build(current: () -> TBanner?, shownAt: () -> number, now: 
 	return create("Frame")({
 		Name = "AbuseBanner",
 		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromOffset(960, Layout.Y),
+		Position = function()
+			return UDim2.fromOffset(960, math.round(middle()))
+		end,
 		Size = function()
 			-- It opens sideways from its middle: the height is whole almost at once.
 			local share = math.max(open(), 0)

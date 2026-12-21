@@ -25,6 +25,9 @@ local SQUAD = table.freeze({
 	{ Name = "MIRA", Gun = EWeaponsIds.Dragunov, Skin = Color3.fromRGB(245, 208, 176) },
 	{ Name = "DOC", Gun = EWeaponsIds.Spas12, Skin = Color3.fromRGB(234, 184, 146) },
 })
+-- Each one's face as the crystal took them (bravoFace's moods): their own fear (Bravo.md), held still for as long as
+-- they are shut in it.
+bravoSquad.SHUT_MOODS = table.freeze({ "Shout", "Determined", "Scared", "Worried" })
 local SUIT = Color3.fromRGB(44, 52, 86)
 local KIT = table.freeze({ "BravoHelmet", "BravoVest", "BravoBoots", "BravoPack" })
 -- A shot's voices kept a gun (a stream of world cues plays on kept voices).

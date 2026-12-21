@@ -174,7 +174,14 @@ local function place(entry: TEntry)
 	local fromMiddle = wanted - frame.BoxMiddle
 	local over = math.max(math.abs(fromMiddle.X) / frame.BoxHalf.X, math.abs(fromMiddle.Y) / frame.BoxHalf.Y)
 	local isPinned = isBehind or over > 1
-	if over > 1 then wanted = frame.BoxMiddle + fromMiddle / over end
+	local isHeld = over > 1 and entry.Spec.IsUpright == true and not isBehind and isBaseInView(world, entry.Spec.Height)
+	if isHeld then
+		-- Straight in from where it would stand, each way by itself: over the thing, or beside it at its height.
+		isPinned = math.abs(fromMiddle.X) > frame.BoxHalf.X
+		wanted = frame.BoxMiddle + fromMiddle:Max(-frame.BoxHalf):Min(frame.BoxHalf)
+	elseif over > 1 then
+		wanted = frame.BoxMiddle + fromMiddle / over
+	end
 
 	local last = entry.At
 	local isEased = last ~= nil and (isPinned or (wanted - last).Magnitude > Tune.CATCH_UP * frame.Scale)
@@ -183,6 +190,8 @@ local function place(entry: TEntry)
 
 	local toward = spot - at
 	local angle = entry.Angle
+	-- Held under its top, it still points down at the thing.
+	if isHeld and not isPinned then toward = Vector2.yAxis end
 	if toward.Magnitude >= 1 then
 		local target = math.atan2(toward.Y, toward.X)
 		angle = if angle then turnToward(angle, target, follow(frame.Dt, Tune.TURN)) else target

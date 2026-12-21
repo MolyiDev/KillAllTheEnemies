@@ -34,7 +34,7 @@ local Layout = table.freeze({
 	BODY_TEXT_SIZE = 24,
 	-- A primary slab's 72 px face (78 with its rim), its word letter spaced, the key it is held by beside it.
 	HOLD = Vector2.new(360, 384),
-	HOLD_SIZE = Vector2.new(420, 78),
+	HOLD_SIZE = Vector2.new(460, 78),
 	HOLD_TEXT = 30,
 	HOLD_TRACKING = 3,
 	KEY = 38,
@@ -127,12 +127,8 @@ local function holdSlab(state: Types.TState, landed: () -> number): TextButton
 					Padding = UDim.new(0, Layout.KEY_GAP),
 					SortOrder = Enum.SortOrder.LayoutOrder,
 				}),
-				Components.KeyBadge(
-					Enum.KeyCode.Space,
-					Layout.KEY,
-					{ LayoutOrder = 1, ZIndex = 5 },
-					Enum.KeyCode.ButtonA
-				),
+				Components.WordKey(Enum.KeyCode.Space, { LayoutOrder = 1, ZIndex = 5 }),
+				Components.PadGlyph(Enum.KeyCode.ButtonA, Layout.KEY, { LayoutOrder = 1, ZIndex = 5 }),
 				Lettered.Tracked({
 					Text = "HOLD TO CLOSE",
 					Size = Layout.HOLD_TEXT,

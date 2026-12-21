@@ -81,6 +81,8 @@ return table.freeze({
 	GiftGemsLarge = 3735378923,
 	GiftGemsHuge = 3735378944,
 	GiftGemsMega = 3735378953,
+	-- Sold for a few days a player (ShopCore.STARTER_SECONDS), so a product: a pass stays for sale on the game's page.
+	StarterPack = 3749520600,
 	GiftStarterPack = 3735379100,
 	GiftArsenalBundle = 3735379120,
 	GiftMinotaurBundle = 3739919416,
@@ -91,6 +93,7 @@ return table.freeze({
 	GiftSharkLauncher = 3741498231,
 	GiftDoubleGems = 3735379234,
 	GiftDoubleXp = 3735379262,
+	GiftDoubleShards = 3749585674,
 	GiftExtraSpin = 3735379280,
 	GiftVip = 3735379313,
 	GiftLuck = 3735379332,

@@ -2,12 +2,13 @@
 -- day, more bought with Robux (PRODUCTS), up to MAX_COUNT spun at once, each landing on one of seven prizes drawn by weight.
 -- The reel shows the seven in this order, over and over; the server draws which one it stops on.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local luckyOdds = require(ReplicatedStorage.GlobalShared.Utils.luckyOdds)
 local EProducts = require(ReplicatedStorage.Types.Enums.EProducts)
 local TProfile = require(ReplicatedStorage.Types.TProfile)
 
 -- A prize: Gems, or XP as a share of a level in percent (the profile's Xp), and how often it is drawn against the
--- others. `IsJackpot` is the rare one, drawn in his violet and celebrated harder. `IsLucky`: the Luck pass multiplies
--- its weight (ShopCore.Luck).
+-- others. `IsJackpot` is the rare one, drawn in his violet and celebrated harder. `IsLucky`: the Luck pass makes it
+-- that many times as likely (ShopCore.Luck).
 export type TPrize = {
 	Kind: "Gems" | "Xp",
 	Amount: number,
@@ -54,20 +55,9 @@ function SpinsCore.FreeLeft(spins: TProfile.TSpins?, today: number, perDay: numb
 	return math.max(perDay - spins.Used, 0)
 end
 
--- A prize's index in PRIZES, drawn by weight, a lucky prize's multiplied by `luck`.
+-- A prize's index in PRIZES, drawn by weight, the lucky ones `luck` times as likely.
 function SpinsCore.Draw(random: Random, luck: number): number
-	local total = 0
-	for _, prize in SpinsCore.PRIZES do
-		total += prize.Weight * (if prize.IsLucky then luck else 1)
-	end
-
-	local roll = random:NextNumber() * total
-	for index, prize in SpinsCore.PRIZES do
-		roll -= prize.Weight * (if prize.IsLucky then luck else 1)
-		if roll < 0 then return index end
-	end
-
-	return #SpinsCore.PRIZES
+	return luckyOdds.Pick(SpinsCore.PRIZES, luck, random:NextNumber())
 end
 
 -- The prize the reel's slot `slot` holds: the seven repeat along the reel, slot 1 holding the first.

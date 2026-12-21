@@ -5,6 +5,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
+local luckyOdds = require(ReplicatedStorage.GlobalShared.Utils.luckyOdds)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local EProducts = require(ReplicatedStorage.Types.Enums.EProducts)
 local ERarities = require(ReplicatedStorage.Types.Enums.ERarities)
@@ -60,19 +61,14 @@ PotionsCore.MULTIPLIERS = table.freeze({
 	[ERarities.Legendary] = 2,
 	[ERarities.Mythic] = 3,
 })
+-- `IsLucky`: the Luck pass makes it that many times as likely (ShopCore.Luck).
 local RARITY_WEIGHTS = table.freeze({
 	{ Rarity = ERarities.Common, Weight = 450 },
 	{ Rarity = ERarities.Uncommon, Weight = 250 },
 	{ Rarity = ERarities.Rare, Weight = 150 },
-	{ Rarity = ERarities.Epic, Weight = 100 },
-	{ Rarity = ERarities.Legendary, Weight = 40 },
-	{ Rarity = ERarities.Mythic, Weight = 10 },
-})
--- The Luck pass multiplies these rarities' weights (ShopCore.Luck).
-local LUCKY = table.freeze({
-	[ERarities.Epic] = true,
-	[ERarities.Legendary] = true,
-	[ERarities.Mythic] = true,
+	{ Rarity = ERarities.Epic, Weight = 100, IsLucky = true },
+	{ Rarity = ERarities.Legendary, Weight = 40, IsLucky = true },
+	{ Rarity = ERarities.Mythic, Weight = 10, IsLucky = true },
 })
 -- The share of each of its shards a potion gives back when dissolved, by rarity (rounded down).
 PotionsCore.REFUNDS = table.freeze({
@@ -202,35 +198,19 @@ function PotionsCore.MatchesOf(rarity: number): number
 	return if rarity == ERarities.Mythic then PotionsCore.MYTHIC_MATCHES else 1
 end
 
--- `roll` is in [0, 1); `luck` multiplies the lucky rarities' weights.
-function PotionsCore.RollRarity(roll: number, luck: number): number
-	local total = 0
-	for _, entry in RARITY_WEIGHTS do
-		total += entry.Weight * (if LUCKY[entry.Rarity] then luck else 1)
-	end
-
-	local pick = roll * total
-	for _, entry in RARITY_WEIGHTS do
-		pick -= entry.Weight * (if LUCKY[entry.Rarity] then luck else 1)
-		if pick < 0 then return entry.Rarity end
-	end
-
-	return ERarities.Common
-end
-
 -- Each rarity's chance out of a brew, 0 to 1, with `luck`.
 function PotionsCore.Chances(luck: number): { [number]: number }
-	local total = 0
-	for _, entry in RARITY_WEIGHTS do
-		total += entry.Weight * (if LUCKY[entry.Rarity] then luck else 1)
-	end
-
 	local chances = {}
-	for _, entry in RARITY_WEIGHTS do
-		chances[entry.Rarity] = entry.Weight * (if LUCKY[entry.Rarity] then luck else 1) / total
+	for index, chance in luckyOdds.Chances(RARITY_WEIGHTS, luck) do
+		chances[RARITY_WEIGHTS[index].Rarity] = chance
 	end
 
 	return chances
+end
+
+-- The rarity `roll`, in [0, 1), lands on.
+function PotionsCore.RollRarity(roll: number, luck: number): number
+	return RARITY_WEIGHTS[luckyOdds.Pick(RARITY_WEIGHTS, luck, roll)].Rarity
 end
 
 -- The free brews a day for `profile`. The passes add nothing where paid random items are restricted: there a brew a

@@ -374,6 +374,12 @@ function WeaponService.StepOf(player: Player): number
 	return steps[player] or 1
 end
 
+-- The game clock `player` last fired at, -math.huge before they have with the gun in hand.
+function WeaponService.ShotAt(player: Player): number
+	local entry = armed[player]
+	return if entry and entry.ShotCount > 0 then entry.ShotAt else -math.huge
+end
+
 -- The next step of `player`'s ladder and its price, nil at its top: from nothing in hand (Disarm), its first gun at
 -- GunsCore.FIRST_PRICE.
 local function offerOf(player: Player): (GunsCore.TLadderStep?, number)

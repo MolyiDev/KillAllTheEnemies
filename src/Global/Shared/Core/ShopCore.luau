@@ -30,7 +30,8 @@ export type TOffer = {
 	Robux: number,
 	-- A developer product to buy it for oneself, 0 for a pass.
 	ProductId: number,
-	-- A game pass, 0 for a product. Owned for good once bought.
+	-- A game pass, 0 for a product. Owned for good once bought. An offer with both (the Starter Pack) is sold by its
+	-- product and held as a pass is; its old pass, off sale, still counts for whoever bought it.
 	GamePassId: number,
 	-- The developer product that buys it for somebody else.
 	GiftProductId: number,
@@ -47,7 +48,8 @@ local ShopCore = {}
 ShopCore.VIP_GEMS = 0.1
 -- What each Roblox friend playing in the same run adds to the Gems it pays (the lobby's queue shows it beforehand).
 ShopCore.FRIEND_GEMS = 0.05
--- What the Luck pass multiplies a lucky prize's weight by (SpinsCore.PRIZES' IsLucky).
+-- How many times as likely the Luck pass makes a lucky spin prize (SpinsCore), a lucky potion rarity (PotionsCore) and
+-- each piece a boss drops (EquipmentDropsService).
 ShopCore.LUCK = 2
 -- The Gems a spin or a brew in a bundle is paid as where paid random items are restricted, and what it counts for in
 -- a bundle's worth. The level rewards' premium row pays the same (LevelRewardsCore).
@@ -58,6 +60,23 @@ ShopCore.TRIALS = table.freeze({
 	Colors = true,
 } :: { [string]: boolean })
 
+-- The offer sold for a few days a player (TProfile.StarterEndsAt), counted from the first lobby after their first match:
+-- before it they cannot tell what is in it. A deadline shown is a real one: past it the shop, its card, its gift and the
+-- lobby's badge (StarterPackController) are all gone.
+ShopCore.STARTER = "StarterPack"
+ShopCore.STARTER_SECONDS = 5 * 86400
+
+-- What the lobby's badge offers once the Starter Pack is held or over, one a day (ShopCore.BundleOn).
+ShopCore.BADGE_BUNDLES = table.freeze({
+	"WitchBundle",
+	"MinotaurBundle",
+	"SharkLauncher",
+	"BogMonsterBundle",
+	"LichBundle",
+	"ArsenalBundle",
+	"GargoyleBundle",
+})
+
 local gems = PrizesCore.Gems
 local class = PrizesCore.Class
 local piece = PrizesCore.Equipment
@@ -67,13 +86,13 @@ local brews = PrizesCore.Brews
 local outfitSlots = PrizesCore.OutfitSlots
 
 -- A gun the shop sells: never one kept for another way of getting it.
-local function gun(name: string): TContent
+local function gun(name: string, isEquipped: boolean?): TContent
 	local data = LoadoutCore.ByName[name]
 	assert(data, `ShopCore: no gun named {name}`)
 	assert(not data.IsDailyPrize, `ShopCore: {name} is the daily rewards' prize`)
 	assert(not data.IsPlus, `ShopCore: {name} is Roblox Plus members' own`)
 	assert(not data.IsFreeReward, `ShopCore: {name} is the free rewards' prize`)
-	return PrizesCore.Gun(name)
+	return PrizesCore.Gun(name, nil, isEquipped)
 end
 
 local function pass(name: string, title: string, robux: number, description: string, isRandom: boolean?): TOffer
@@ -234,21 +253,23 @@ ShopCore.OFFERS = table.freeze({
 			gems(2000),
 		},
 	},
-	-- The way in, once (the user's, 2026-12-09): a head start across the game and nothing a bundle sells, so no bundle
-	-- loses to it. Enough Gems for the first class, a gun felt in the first match, and spins, brews and an outfit slot
-	-- that send the player into the other screens. Bought before 2026-12-09 it held the Potion Flask and Broom Ride,
-	-- which its buyers keep.
+	-- The way in, once (the user's, 2026-12-09 and 21): a head start across the game and nothing a bundle sells, so no
+	-- bundle loses to it. The lobby's tutorial has given the UZI, so its gun is a later tier's and the one every player
+	-- knows, its accessory is its own and worn from the next run's first wave (both put on as it is bought), the Gems are
+	-- the first class's, and spins, brews and an outfit slot send the player into the other screens. Bought before
+	-- 2026-12-21 it held the Revolver, before 2026-12-09 the Potion Flask and Broom Ride, which its buyers keep.
 	{
 		Name = "StarterPack",
 		Section = "Bundles",
 		Title = "STARTER PACK",
-		Description = "Grants the following, once:\n- Revolver\n- 6,000 Gems\n- 3 Daily Spins\n- 3 Mutation Lab Brews\n- 1 Outfit Slot",
+		Description = "Grants the following, once:\n- AK-47\n- Mini GOOBER\n- 6,000 Gems\n- 3 Daily Spins\n- 3 Mutation Lab Brews\n- 1 Outfit Slot",
 		Robux = 99,
-		ProductId = 0,
+		ProductId = EProducts.StarterPack,
 		GamePassId = EGamePasses.StarterPack,
 		GiftProductId = EProducts.GiftStarterPack,
 		Contents = {
-			gun("Revolver"),
+			gun("AK-47", true),
+			piece("Mini GOOBER", true),
 			gems(6000),
 			spins(3),
 			brews(3),
@@ -279,23 +300,36 @@ ShopCore.OFFERS = table.freeze({
 		349,
 		"A VIP tag over your head and in chat, 10% more Gems from every run, one more free daily spin and one more daily brew in the Mutation Lab."
 	),
-	pass("DoubleGems", "DOUBLE GEMS", 249, "Permanently double every Gem a run pays."),
-	pass("DoubleXp", "DOUBLE XP", 199, "Permanently double every XP a run pays, so you level up twice as fast."),
-	pass("ExtraSpin", "EXTRA DAILY SPIN", 99, "One more free daily spin, every day.", true),
+	-- In pairs, as the screen lays them two to a row.
+	pass(
+		"DoubleGems",
+		"DOUBLE GEMS",
+		249,
+		"Permanently double every Gem a run pays. Daily and weekly orders are not doubled."
+	),
+	pass(
+		"DoubleXp",
+		"DOUBLE XP",
+		199,
+		"Permanently double every XP a run pays. Daily and weekly orders are not doubled."
+	),
+	pass("DoubleShards", "DOUBLE SHARDS", 249, "Permanently double every shard a kill drops."),
 	pass(
 		"Luck",
 		"DOUBLE LUCK",
 		199,
-		"Twice the luck on the daily spins and in the Mutation Lab: the best prizes and potions come up twice as often.",
+		"Twice the chance of the best spins, potions, and boss and mission equipment.",
 		true
 	),
+	pass("ExtraSpin", "EXTRA DAILY SPIN", 99, "One more free daily spin, every day.", true),
+	pass("ExtraBrew", "EXTRA DAILY BREW", 129, "One more free brew in the Mutation Lab, every day.", true),
 	pass(
 		"PotionSlot",
 		"EXTRA POTION SLOT",
 		249,
 		"One more potion slot in the Mutation Lab: drink one more potion every match."
 	),
-	pass("ExtraBrew", "EXTRA DAILY BREW", 129, "One more free brew in the Mutation Lab, every day.", true),
+	-- Drawn across the row while the small passes would come out odd (Parts.WidePass).
 	pass(
 		"LevelPass",
 		"PREMIUM REWARDS",
@@ -332,10 +366,14 @@ local NEEDS = table.freeze({
 	LevelPass = ESystems.LevelRewards,
 } :: { [string]: string })
 
+-- Passes Roblox itself has off sale, by offer Name: its prompt would only fail. Written by the lobby's client as it asks
+-- for the prices (ShopController), so it is empty on the server.
+ShopCore.OffSale = {} :: { [string]: boolean }
+
 -- Whether `offer` may be sold now (SwitchesCore): not switched off itself, nor anything it gives, nor the system it is
 -- for. Asked before a prompt only: an offer paid for, here or on the game's page, is granted whatever this says.
 function ShopCore.IsOnSale(offer: TOffer): boolean
-	if not SwitchesCore.IsOn("Products", offer.Name) then return false end
+	if ShopCore.OffSale[offer.Name] or not SwitchesCore.IsOn("Products", offer.Name) then return false end
 	local needed = NEEDS[offer.Name]
 	if needed and not SwitchesCore.IsSystemOn(needed) then return false end
 	for _, content in offer.Contents do
@@ -391,6 +429,24 @@ function ShopCore.CosmeticBundleOf(name: string): TOffer?
 	end
 
 	return nil
+end
+
+-- Whether offer `name` is over for a player whose Starter Pack ends at `endsAt` (0 while its clock has not started), at
+-- `now`, both os.time(). A purchase that went through is granted whatever this says.
+function ShopCore.IsOver(name: string, endsAt: number, now: number): boolean
+	return name == ShopCore.STARTER and endsAt > 0 and now >= endsAt
+end
+
+-- The bundle of the day at `now` (os.time(), the days UTC's) out of those `isOffered` says a player may be offered, each
+-- in its turn: nil when there is none.
+function ShopCore.BundleOn(now: number, isOffered: (offer: TOffer) -> boolean): TOffer?
+	local offers = {}
+	for _, name in ShopCore.BADGE_BUNDLES do
+		local offer = ShopCore.ByName[name]
+		if isOffered(offer) then table.insert(offers, offer) end
+	end
+	if #offers == 0 then return nil end
+	return offers[now // 86400 % #offers + 1]
 end
 
 -- What an offer is called in one line: MINOTAUR BUNDLE, STARTER PACK.
@@ -474,6 +530,11 @@ end
 
 function ShopCore.RunXpScale(profile: TProfile.TProfile): number
 	return if ShopCore.HasPass(profile, "DoubleXp") then 2 else 1
+end
+
+-- How many shards a kill's drop gives. The count, never the drop's chance: a multiplier as Double Gems is, not luck sold.
+function ShopCore.ShardsPerDrop(profile: TProfile.TProfile): number
+	return if ShopCore.HasPass(profile, "DoubleShards") then 2 else 1
 end
 
 -- The free daily spins the passes add. Nothing where paid random items are restricted: there a pass's spin would be

@@ -358,13 +358,20 @@ function Parts.IsOff(subject: any): boolean
 	return not Switched.IsOn("Equipment", piece.Name)
 end
 
+-- Whether offer `name` is over for the player (ShopCore.IsOver): written by EquipmentController, as ShopController, which
+-- knows it, requires this module.
+Parts.IsOfferOver = function(_name: string): boolean
+	return false
+end
+
 -- The offer only a bundle is the way to `subject` by, or nil: a piece (or a piece's look, EquipmentCore.TLook) no boss
--- drops, or a cosmetic (or a cosmetic's look).
+-- drops, or a cosmetic (or a cosmetic's look). Nil too once the offer is over: nothing here sells it any more.
 function Parts.BundleOf(subject: any): ShopCore.TOffer?
 	local cosmetic = subject.Cosmetic
 	if cosmetic then return ShopCore.CosmeticBundleOf(cosmetic.Name) end
 	local piece = subject.Piece or subject
-	return ShopCore.PieceBundleOf(piece.Name)
+	local offer = ShopCore.PieceBundleOf(piece.Name)
+	return if offer and not Parts.IsOfferOver(offer.Name) then offer else nil
 end
 
 -- Whether `look` (EquipmentCore.TLook) can be repainted here: it has colour slots and a paint map, or is an aura

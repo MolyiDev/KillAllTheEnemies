@@ -10,7 +10,8 @@ PlanAbilities.md the classes.
 
 ## 1. The user's rules
 
-- **Equipment comes from a boss or a shop bundle**, nothing else (the Knight Helmet, everybody's first piece, aside).
+- **Equipment comes from a boss or a shop bundle**, nothing else, two aside: the Commander Headset, everybody's first
+  piece, and squad Bravo's armor, which completed missions give (the user's, 2026-12-21).
   Never bought with Gems.
 - **Weapons and classes come from one of three places**: Gems, a boss's drop, or a shop bundle.
 - **A bundle is a monster with a class made for it** (section 6): the class, its weapon(s), one accessory, its
@@ -123,7 +124,7 @@ A fourth slot outside every set (built 2026-12-04: `EquipmentCore.SET_SLOTS` is 
 
 - **Worn on the neck, the back or the waist, never the head** (R6's `NeckAttachment`, `BodyBackAttachment`,
   `WaistCenterAttachment`).
-- **Free pieces fill it too**, so Robux never buys a slot play cannot fill (the Hip Pack is one). A bundle's accessory
+- **Free pieces fill it too**, so Robux never buys a slot play cannot fill (the Bravo Pack is one). A bundle's accessory
   sits in a boss's band: a trick for flavour, never bigger numbers.
 
 ## 5. The roster
@@ -132,7 +133,19 @@ Chances are each player's own roll as the boss dies (`EquipmentDropsService`); n
 
 ### Everybody's
 
-The Knight Helmet (Head, Common, +20 max HP).
+The **Commander Headset** (Head, Common, +20 max HP), worn over the avatar's own hair and hats
+(`TEquipment.OverAccessories`). It took the Knight Helmet's place on 2026-12-21.
+
+### Any completed mission: squad Bravo's armor
+
+Built 2026-12-21, in place of the Knight Shoulders and the Hip Pack (not the game's style; their data stays, disabled, and
+a save's own became the new ones: `DatabaseService`'s migration 2 -> 3). Bravo Helmet (Head, +30 max HP), Bravo Vest (Torso,
+-10% damage taken), Bravo Boots (Legs, +5% walk speed), Bravo Pack (Accessory, +20% kill Gold), all Rare, no set bonus: by
+the time all four are in, the boss sets are better and these are for their looks.
+
+**One roll a mission** (`EquipmentDropsService.RollMission`, as a pod takes the player home, with the mission's prize):
+`TEquipment.MissionChance`, 5% a piece, any mission, any difficulty, no luck passive. A piece owned already leaves its 5%
+to nobody, so it is 20% for the first and 5% for the last: about 42 missions for all four on average.
 
 ### Every boss: the kind pieces
 
@@ -155,8 +168,7 @@ Monkeys' Missile Launcher stats on each (no trick):
 
 ### The T-Rex (waves 15 and 45): the Tyrant set, melee and shove
 
-Built (data in `Data/Equipment`, tricks in `TricksCore`): Knight Shoulders (Torso, Uncommon), Hip Pack (Accessory,
-Rare: kills pay a jackpot twice as often), Rex Skull (Head, Epic, **Roar**), Fossil Plate (Torso, Legendary, **Bone
+Built (data in `Data/Equipment`, tricks in `TricksCore`): Rex Skull (Head, Epic, **Roar**), Fossil Plate (Torso, Legendary, **Bone
 Shield**), Rex Legs (Legs, Mythic, **Stomp**, the user's). The set: every stomp grows the Fossil Plate back, and Roar
 recharges twice as fast. A boss's first fall drops one of its own pieces the player lacks, by the pieces' chances,
 never a kind piece.
@@ -188,6 +200,7 @@ piece:
 | Minotaur | defence | **Trophy Belt** (skulls hung by melee kills; a blow taken breaks one, which takes half and bursts) | built |
 | Lich | damage | **Phylactery** (a soul lantern floating beside the head, filled by kills near it, then soul rays) | built |
 | Siren | sustain | first proposal a **Shell Necklace**: kills in quick succession build a song, at full song the wearer and teammates near heal and the Boombox and Guitar charge faster | later (the user's) |
+| Starter Pack | service | **Mini GOOBER** (Epic, not a monster's: a small GOOBER by the shoulder; every 40 kills he throws his wearer a med kit if hurt, a bomb if crowded, else a bag of Gold; +10% Gold from kills) | built 2026-12-21, silent until its round |
 | Gargoyle, Mandrake | open | none yet (`ShopCore` says so) | open |
 | the next | crowd control | the War Horn's Call to Arms can come back here (melee swings wider, shoving twice as far for 6 s) | open |
 
@@ -244,7 +257,7 @@ no second twin.
 | 3 | Assault Rifle | AK-47, Sniper | Grenade Launcher, SCAR (the free rewards') | Freeze Ray | Lightning Staff | **Electric Guitar (Siren)**, **Boulder (Gargoyle)**: both bundle-only, so the free twin must be built (the Prism Gun) |
 | 4 | Minigun | Heavy Sniper, Machine Gun | Rocket Launcher | Harpoon Gun (also the Arsenal's); Ice Hammer (planned, open) | Laser Cannon | Eye Book (the free one), **Double Axe (Minotaur)**, **Skull Staff (Lich)**, **Tornado Fist (its own pack)**, **Shark Launcher (its own pass)** |
 
-The rest stay on Gems, some also a shortcut in a bundle or a day's reward (the Revolver in the Starter Pack, the
+The rest stay on Gems, some also a shortcut in a bundle or a day's reward (the AK-47 in the Starter Pack, the
 Rocket Launcher on week 1's day 7). In code: `TGun.Bundle` (never sold for Gems by `LoadoutService`, warned if named
 as a day's prize); a bundle's gun keeps its `Price` as its worth; the weapons screen shows the bundle in its place.
 

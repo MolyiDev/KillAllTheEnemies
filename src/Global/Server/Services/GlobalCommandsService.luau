@@ -83,6 +83,7 @@ local UNMARKED = table.freeze({
 	resetdata = true,
 	savebackup = true,
 	savehealth = true,
+	starterpack = true,
 	switch = true,
 	trials = true,
 	titles = true,
@@ -402,15 +403,15 @@ local function registerDonate()
 	})
 end
 
--- `trick <roar|shield|stomp|impale|jar|trophy>` sets one of your worn pieces' tricks off now, ready or not (`shield`
+-- `trick <roar|shield|stomp|impale|jar|trophy|goober>` sets one of your worn pieces' tricks off now, ready or not (`shield`
 -- grows the plate, `impale` rears the Spider Legs unfed, `jar` opens the Phylactery unfilled, `trophy` hangs a skull
--- on the Trophy Belt): in a match, or in the lobby's shooting range.
+-- on the Trophy Belt, `goober` has the Mini GOOBER throw what you need now): in a match, or in the lobby's shooting range.
 local function registerTrick()
 	Conch.register("trick", {
 		permissions = { PERMISSION_DEV },
-		description = "Set off a worn piece's trick now: roar, shield (grows the plate), stomp, impale, jar or trophy.",
+		description = "Set off a worn piece's trick now: roar, shield (grows the plate), stomp, impale, jar, trophy or goober.",
 		arguments = function()
-			return CommandTypes.trickName("trick", "roar, shield, stomp, impale, jar or trophy.")
+			return CommandTypes.trickName("trick", "roar, shield, stomp, impale, jar, trophy or goober.")
 		end,
 		callback = function(name: string)
 			local player = commandContext.Player()
@@ -423,9 +424,10 @@ local function registerTrick()
 				elseif wanted == "impale" then "Impale"
 				elseif wanted == "jar" then "SoulJar"
 				elseif wanted == "trophy" then "Trophies"
+				elseif wanted == "goober" then "Service"
 				else nil
 			if not trick then
-				commandContext.Log("error", "roar, shield, stomp, impale, jar or trophy.")
+				commandContext.Log("error", "roar, shield, stomp, impale, jar, trophy or goober.")
 				return
 			end
 			local isWorn = EquipmentTricksService.Force(player, trick)
@@ -855,6 +857,39 @@ local function registerTrials()
 	})
 end
 
+-- `starterpack 30` leaves your Starter Pack 30 seconds; `starterpack clear` forgets its clock, which the next lobby you
+-- load into starts again. With the pack held, `take offer` it first to see its badge.
+local function registerStarterPack()
+	Conch.register("starterpack", {
+		permissions = { PERMISSION_DEV },
+		description = "Set how long your Starter Pack is still offered, or forget its clock.",
+		arguments = function()
+			return args.overload({
+				{
+					description = "Leave it this many seconds",
+					arguments = { CommandTypes.amount("seconds", "How many seconds.") },
+				},
+				{ description = "Forget its clock", arguments = { args.literal("clear") } },
+			})
+		end,
+		callback = function(word: number | string)
+			local player = commandContext.Player()
+			if not player then return end
+			local seconds = if type(word) == "number" then math.max(math.floor(word), 1) else nil
+			if not ShopService.SetStarterLeft(player, seconds) then
+				commandContext.Log("error", "Your profile is not loaded.")
+				return
+			end
+			commandContext.Log(
+				"normal",
+				if seconds
+					then `Your Starter Pack is offered for {seconds} s more.`
+					else "Your Starter Pack's clock is forgotten: it starts in the next lobby you load into."
+			)
+		end,
+	})
+end
+
 local function registerStandIn(name: string, description: string, set: (Player, boolean?) -> ())
 	Conch.register(name, {
 		permissions = { PERMISSION_DEV },
@@ -922,6 +957,7 @@ GlobalCommandsService.OnStart = function()
 		ShopService.SetRestrictedOverride
 	)
 	registerTrials()
+	registerStarterPack()
 	registerStandIn(
 		"trial",
 		"Try the passes a Roblox free trial unlocks (STYLE PASS) for this session, or not.",

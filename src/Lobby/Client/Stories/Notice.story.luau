@@ -1,8 +1,7 @@
 -- Every look of the chip a button wears while something waits behind it (GlobalClient/UI/Notice) side by side, one row a
--- look, on stand-ins for the buttons that wear it: the WEAPONS slab (the up arrow), the INDEX card (a count), a card
--- with "!" (no count) and the top bar's Daily button (a count), at their sizes and places in the lobby. Moment: Rest,
--- Arrive (it comes), Call (the lobby's call), CountUp (5 to 6), Clear (it goes), each played again every LOOP seconds
--- from MOMENT_AT. The look the game draws is Notice.GAME_LOOK.
+-- look, on stand-ins for the buttons that wear it: the WEAPONS slab (the up arrow), the INDEX and ORDERS cards
+-- and the top bar's Daily button (the "!"), at their sizes and places in the lobby. Moment: Rest, Arrive (it comes),
+-- Call (the lobby's call), Clear (it goes), each played again every LOOP seconds from MOMENT_AT. The look the game draws is Notice.GAME_LOOK.
 --
 -- A generic story (render + subscribe), as UI Labs reads its controls as UILabs.Choose / Boolean objects; the gallery
 -- is rebuilt on every change and scaled down to fit the widget.
@@ -53,7 +52,7 @@ local SWAPS = {
 	[Icons.IMAGE] = ROOT .. "Icons.png",
 	[Icons.PANEL_TEXTURE] = ROOT .. "PanelTexture.png",
 }
-local MOMENTS = { "Rest", "Arrive", "Call", "CountUp", "Clear" }
+local MOMENTS = { "Rest", "Arrive", "Call", "Clear" }
 local MOMENT_AT = 1
 local LOOP = 2.6
 local BACKGROUND = Color3.fromRGB(40, 40, 60)
@@ -174,7 +173,6 @@ local function gallery(target: Frame, moment: string, isOffline: boolean): Frame
 	local start = os.clock()
 	local now = source(start)
 	local isShown = source(moment ~= "Arrive")
-	local count = source(if moment == "CountUp" then 5 else 6)
 	local callAt = source(-math.huge)
 	local ticker = RunService.Heartbeat:Connect(function()
 		local clock = os.clock()
@@ -185,9 +183,6 @@ local function gallery(target: Frame, moment: string, isOffline: boolean): Frame
 			if isShown() ~= isAfter then isShown(isAfter) end
 		elseif moment == "Clear" then
 			if isShown() == isAfter then isShown(not isAfter) end
-		elseif moment == "CountUp" then
-			local due = if isAfter then 6 else 5
-			if count() ~= due then count(due) end
 		elseif moment == "Call" then
 			local due = loopAt + MOMENT_AT
 			if callAt() ~= due then callAt(due) end
@@ -197,15 +192,11 @@ local function gallery(target: Frame, moment: string, isOffline: boolean): Frame
 		ticker:Disconnect()
 	end)
 
-	local function counted(): number
-		return if isShown() then count() else 0
-	end
-	local function chip(look: string, kind: "Upgrade" | "New", size: number, at: Vector2, isCounted: boolean): Frame
+	local function chip(look: string, kind: "Upgrade" | "New", size: number, at: Vector2): Frame
 		return Notice.Build({
 			Kind = kind,
 			Size = size,
 			IsShown = isShown,
-			Count = if isCounted then counted else nil,
 			Now = now,
 			CallAt = callAt,
 			Look = look :: any,
@@ -225,10 +216,10 @@ local function gallery(target: Frame, moment: string, isOffline: boolean): Frame
 				Size = UDim2.fromOffset(LABEL - 20, 20),
 				TextXAlignment = Enum.TextXAlignment.Left,
 			}),
-			slab(Vector2.new(LABEL + 160, y), chip(look, "Upgrade", 48, SLAB_NOTICE, false)),
-			card(Vector2.new(LABEL + 400, y), EIcons.MonsterBook, INDEX_RED, chip(look, "New", 40, CARD_NOTICE, true)),
-			card(Vector2.new(LABEL + 560, y), EIcons.Scroll, Palette.Steel, chip(look, "New", 40, CARD_NOTICE, false)),
-			topbar(Vector2.new(LABEL + 740, y), chip(look, "New", 26, Vector2.zero, true)),
+			slab(Vector2.new(LABEL + 160, y), chip(look, "Upgrade", 48, SLAB_NOTICE)),
+			card(Vector2.new(LABEL + 400, y), EIcons.MonsterBook, INDEX_RED, chip(look, "New", 40, CARD_NOTICE)),
+			card(Vector2.new(LABEL + 560, y), EIcons.Scroll, Palette.Steel, chip(look, "New", 40, CARD_NOTICE)),
+			topbar(Vector2.new(LABEL + 740, y), chip(look, "New", 26, Vector2.zero)),
 		})
 	end
 

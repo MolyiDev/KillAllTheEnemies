@@ -5,6 +5,8 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TData = require(ReplicatedStorage.Types.TData)
 
 type TTrick = TData.TEquipmentTrick
+-- What the Mini GOOBER throws its wearer (Service).
+export type TGood = "MedKit" | "Bomb" | "GoldBag"
 
 local TricksCore = {}
 
@@ -18,6 +20,7 @@ TricksCore.ORDER = table.freeze({
 	"SilkTrail",
 	"SoulJar",
 	"Trophies",
+	"Service",
 } :: { TTrick })
 -- What happened, on the wire (Tricks.Fired), and what its point is.
 TricksCore.FIRED = table.freeze({
@@ -52,7 +55,21 @@ TricksCore.FIRED = table.freeze({
 	-- The belt's skulls: the point's X how many (under 0: not in play, every one shown), its Y the share of the way to
 	-- the next.
 	Trophies = 18,
+	-- The Mini GOOBER starts throwing one of its goods (SERVED says which): the point is where a bomb will land, moved
+	-- along with its wearer; nothing for the others.
+	ServeMedKit = 19,
+	ServeBomb = 20,
+	ServeGoldBag = 21,
+	-- The kills toward its next throw: the point's X the share of the way (under 0: not in play, drawn calm), its Y 1
+	-- while its wearer is hurt enough for a med kit.
+	ServiceFill = 22,
 })
+-- What happened (FIRED), by what is thrown.
+TricksCore.SERVED = table.freeze({
+	MedKit = TricksCore.FIRED.ServeMedKit,
+	Bomb = TricksCore.FIRED.ServeBomb,
+	GoldBag = TricksCore.FIRED.ServeGoldBag,
+} :: { [TGood]: number })
 -- Tricks.Charged's seconds for a trick no longer worn.
 TricksCore.NOT_WORN = 255
 
@@ -174,6 +191,30 @@ TricksCore.TRICKS = table.freeze({
 		RADIUS = 10,
 		GUN_SECONDS = 0.1,
 		SHOVE = 10,
+	}),
+	-- The Mini GOOBER: every KILLS of the wearer's kills it throws them what they need most, REST apart at least: a med
+	-- kit of HEAL of their health under HURT of it, a bomb with CROWD monsters or more within CROWD_RADIUS (every body
+	-- within RADIUS of it takes GUN_SECONDS of the held gun's damage, and what stands within RADIUS of the wearer is
+	-- shoved SHOVE away from them), else a bag of the Gold of GOLD_KILLS kills. It leaves his head THROW after he starts
+	-- (EquipmentWearController/MiniGoober's act) and lands its FLIGHT later: only then does it count, on both sides. The
+	-- wearer hears the kills toward the next in FILL_STEPS steps.
+	-- A bomb is worth the Spider Legs' impales, kill for kill. The bag alone would be a fifth more Gold: a wave mostly
+	-- crowds its wearer, so few throws are bags, and the piece stays under the Hip Pack.
+	Service = table.freeze({
+		Name = "At Your Service",
+		KILLS = 40,
+		REST = 8,
+		HURT = 0.5,
+		HEAL = 0.4,
+		CROWD = 5,
+		CROWD_RADIUS = 14,
+		RADIUS = 12,
+		GUN_SECONDS = 0.8,
+		SHOVE = 12,
+		GOLD_KILLS = 8,
+		THROW = 0.72,
+		FLIGHT = table.freeze({ MedKit = 0.5, Bomb = 0.55, GoldBag = 0.42 } :: { [TGood]: number }),
+		FILL_STEPS = 8,
 	}),
 })
 
@@ -315,6 +356,18 @@ function TricksCore.Text(trick: TTrick, accent: (string) -> string, translate: (
 					seconds = seconds(jar.SECONDS),
 					rate = accent(F("{n} a second", { n = math.round(1 / jar.RAY_EVERY) })),
 					ray = seconds(jar.RAY_GUN_SECONDS),
+				}
+			)
+	end
+	if trick == "Service" then
+		local service = TricksCore.TRICKS.Service
+		return service.Name,
+			F(
+				"Every {kills} he throws you what you need most: a med kit for {heal} of your health when you're hurt, a bomb dealing {seconds} of your gun's damage and throwing back the monsters round you when they crowd you, or a bag of Gold.",
+				{
+					kills = accent(F("{n} kills", { n = service.KILLS })),
+					heal = accent(percent(service.HEAL)),
+					seconds = seconds(service.GUN_SECONDS),
 				}
 			)
 	end

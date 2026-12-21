@@ -123,6 +123,9 @@ export type TLanding = {
 	-- Seconds the clock has been held at WAIT for the Decoy, and whether it was pressed (or fired for them).
 	Held: number,
 	IsPressed: boolean,
+	-- How fast what moves in the shot runs: down to TutorialCore.PROMPT_SLOW while the Decoy is waited for (the match's
+	-- clock slowed with it: TutorialService), back to 1 on the press.
+	Pace: number,
 }
 
 local function ease(share: number): number
@@ -177,6 +180,7 @@ function Landing.New(
 		Own = own,
 		Held = 0,
 		IsPressed = false,
+		Pace = 1,
 	}
 	local pod = landing.Pod
 	if pod then
@@ -360,6 +364,14 @@ function Landing.Step(landing: TLanding, t: number, dt: number): (CFrame, number
 	local stage = landing.Stage
 	local body = stage.Body
 	local pod = landing.Pod
+	-- Under the Decoy's prompt nothing moves enough to look at but the card (the user's, 2026-12-21): the fists, the
+	-- cabin's jumps, what crawls over the slits and the commander all run slow, and are let go at once by the press.
+	if Landing.IsWaiting(landing, t) then
+		landing.Pace = math.max(landing.Pace - dt / TutorialCore.PROMPT_IN, TutorialCore.PROMPT_SLOW)
+	elseif landing.Pace < 1 then
+		landing.Pace = math.min(landing.Pace + dt / TutorialCore.PROMPT_OUT, 1)
+	end
+	dt *= landing.Pace
 	landing.Clock += dt
 	-- Held at the wait until the Decoy is pressed: what moves meanwhile runs on the scene's own clock (Clock).
 	t -= landing.Held

@@ -45,8 +45,8 @@ export type TDress = {
 
 local EquipmentCore = {}
 
--- Seconds a dropped piece's card is up on its winner's screen (EquipmentDropController): the upgrade hands a boss held
--- back wait for it (UpgradesService).
+-- Seconds a dropped piece is shown on its winner's screen (EquipmentDropController's reveal, 4.3 s at the most, a Mythic's):
+-- the upgrade hands a boss held back wait for it (UpgradesService).
 EquipmentCore.DROP_SHOW_SECONDS = 4.6
 EquipmentCore.SLOTS = table.freeze({ "Head", "Torso", "Legs", "Accessory" } :: { TData.TEquipmentSlot })
 -- The places a look is worn, in the locker rail's order, and the look slots of each: HEAD and EXTRAS three, the
@@ -257,6 +257,17 @@ for _, list in dropsByEnemy do
 	end)
 	table.freeze(list)
 end
+-- Every piece a completed mission may give (TEquipment.MissionChance), in slot order: what the mission map's prizes and
+-- the EXTRACTED panel's roll show.
+EquipmentCore.MISSION_PIECES = {} :: { TEquipment }
+for _, item in EquipmentCore.All do
+	if item.MissionChance then table.insert(EquipmentCore.MISSION_PIECES, item) end
+end
+table.sort(EquipmentCore.MISSION_PIECES, function(a: TEquipment, b: TEquipment): boolean
+	local slots = EquipmentCore.SLOTS
+	return (table.find(slots, a.Slot) or 0) < (table.find(slots, b.Slot) or 0)
+end)
+table.freeze(EquipmentCore.MISSION_PIECES)
 local NO_DROPS: { TEquipment } = table.freeze({})
 local NO_LOOKS: { TLook } = table.freeze({})
 local NO_COLORS: { string } = table.freeze({})
@@ -400,9 +411,10 @@ function EquipmentCore.AuraOf(look: TLook): TLook?
 end
 
 -- Whether `look` hides the avatar's own accessories where it is worn (a helm over the hats and hair): a part of the
--- body (TCosmetic.OverAccessories: horns, a tail, wings) is worn with them.
+-- body (OverAccessories: horns, a tail, wings) or a headset is worn with them.
 function EquipmentCore.Covers(look: TLook): boolean
-	return not (look.Cosmetic and look.Cosmetic.OverAccessories)
+	local owner = look.Cosmetic or look.Piece
+	return not (owner and owner.OverAccessories)
 end
 
 -- The colour slots `look` can be repainted (TCosmetic.Colors or the piece's TEquipment.Colors, the COLORS pass): none
@@ -945,8 +957,21 @@ function EquipmentCore.DropsOf(enemyId: number): { TEquipment }
 	return dropsByEnemy[enemyId] or NO_DROPS
 end
 
--- Who hands a piece out, in capitals: the boss that drops it, or nil for a piece everybody has.
+-- The piece `roll` (0 to 1) of a completed mission gives: each of `pieces` on its own MissionChance, side by side, so
+-- one at most; nil for none. A piece not among them (owned already, switched off) leaves its share to nobody.
+function EquipmentCore.MissionPieceAt(pieces: { TEquipment }, roll: number): TEquipment?
+	for _, item in pieces do
+		roll -= item.MissionChance or 0
+		if roll < 0 then return item end
+	end
+
+	return nil
+end
+
+-- Who hands a piece out, in capitals: the boss that drops it, MISSIONS for one they give, or nil for a piece everybody
+-- has.
 function EquipmentCore.SourceOf(item: TEquipment): string?
+	if item.MissionChance then return "MISSIONS" end
 	local drop = item.Drop
 	local enemy = if drop then DataCore.Enemies.ById[drop.Enemy] else nil
 	return if enemy then string.upper(enemy.Name) else nil
@@ -970,9 +995,9 @@ function EquipmentCore.CosmeticFrom(cosmetic: TData.TCosmetic, bundle: string?):
 	return "Not obtainable yet."
 end
 
--- Where a piece comes from, as the screen's ? says it. `translate` (the client's Translate.T) puts it in the player's
--- language; nil, English.
-function EquipmentCore.WhereFrom(item: TEquipment, translate: ((string) -> string)?): string
+-- Where a piece comes from, as the screen's ? says it: `bundle` is the title of the offer that gives it, nil for none.
+-- `translate` (the client's Translate.T) puts it in the player's language; nil, English.
+function EquipmentCore.WhereFrom(item: TEquipment, bundle: string?, translate: ((string) -> string)?): string
 	local function T(text: string): string
 		return if translate then translate(text) else text
 	end
@@ -981,6 +1006,13 @@ function EquipmentCore.WhereFrom(item: TEquipment, translate: ((string) -> strin
 	end
 
 	if item.EarlyUnlock then return T("Every player starts with one.") end
+	if item.MissionChance then
+		return F(
+			"Completing any mission can give it ({chance}% chance).",
+			{ chance = math.round(item.MissionChance * 100) }
+		)
+	end
+	if bundle then return F("Comes with the {bundle}.", { bundle = bundle }) end
 	local drop = item.Drop
 	local source = EquipmentCore.SourceOf(item)
 	if not drop or not source then return T("Not obtainable yet.") end

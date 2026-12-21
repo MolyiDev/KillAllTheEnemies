@@ -1,9 +1,8 @@
--- The card a boss drop is shown on in a match (EquipmentDropController.Card), for rur to render at moments of its
--- reveal:
+-- A boss's piece revealed over a match (EquipmentDropController/DropReveal), for rur to render at moments of it:
 --   rur-native render --headless --rojo <game.project.json without its comments> \
 --     --story tools/uimatt/EquipmentDrop.story.luau --viewport 1920x1080 --scale 1 --background 40,40,60 --time 1.5 \
---     --controls '{"Piece": "KnightShoulders"}' --dir <out>
--- The drop goes up 0.2 s in. rur reads the project file as plain JSON, so strip its comments into a copy first. The
+--     --controls '{"Piece": "RexSkull"}' --dir <out>
+-- The piece leaves its card 0.6 s in. rur reads the project file as plain JSON, so strip its comments into a copy first. The
 -- group-owned images 403 offline, so they are swapped for the local PNGs they were made from (the piece is its render,
 -- on the pictures' pages).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -74,7 +73,9 @@ end
 local vide = require(ReplicatedStorage.Packages.vide)
 local Icons = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Icons)
 local EEquipmentIds = require(ReplicatedStorage.Types.Enums.Data.EEquipmentIds)
-local Card = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.EquipmentDropController.Card)
+local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
+local RevealScreen = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.RevealScreen)
+local DropReveal = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.EquipmentDropController.DropReveal)
 
 local source = vide.source
 local create = vide.create
@@ -108,7 +109,11 @@ local SWAPS = {
 	[Icons.SHOWCASE] = ROOT .. "Showcase.png",
 	[Icons.SHOWCASE_FLOOR] = ROOT .. "ShowcaseFloor.png",
 }
-local MOMENT_AT = 0.2
+
+for page, image in Icons.PICTURE_PAGES do
+	SWAPS[image] = `{RENDERED}Pictures{page}.png`
+end
+SWAPS["rbxassetid://131076345923453"] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/effects/pistol/soft.png"
 
 local function swapImages(root: Instance)
 	local function swap(instance: Instance)
@@ -127,27 +132,26 @@ end
 return {
 	vide = vide,
 	controls = {
-		Piece = { "KnightShoulders", "HipPack", "KnightHelmet" },
+		Piece = { "RexSkull", "FossilPlate", "RexLegs", "QueensFangs", "SpiderLegs", "SilkBoots" },
 	},
 	story = function(props)
-		local now = source(os.clock())
-		RunService.Heartbeat:Connect(function()
-			now(os.clock())
-		end)
-		local gui = Card.Build({
-			Scale = source(1),
-			Now = now,
-			Item = source(EEquipmentIds[props.controls.Piece()]),
-			At = source(os.clock() + MOMENT_AT),
-		})
+		-- As over a match on a 1920 x 1080: its card at the boss bar's drops, the body under the middle.
 		local root = create("Frame")({
-			Name = "Root",
+			Name = "Stage",
 			BackgroundTransparency = 1,
 			Size = UDim2.fromScale(1, 1),
 		})
-		for _, child in gui:GetChildren() do
-			child.Parent = root
-		end
+		RevealScreen.Host = root
+		local piece = DataCore.Equipment.ById[EEquipmentIds[props.controls.Piece()]]
+		RevealScreen.Play(
+			DropReveal.SpecOf(piece, function(): Vector2?
+				return Vector2.new(1210, 238)
+			end, function(): Vector2?
+				return Vector2.new(960, 760)
+			end),
+			2,
+			function() end
+		)
 		swapImages(root)
 		return root
 	end,

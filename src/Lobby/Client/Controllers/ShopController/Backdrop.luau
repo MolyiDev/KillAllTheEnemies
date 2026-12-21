@@ -13,6 +13,7 @@ local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Co
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local ColorsCore = require(ReplicatedStorage.GlobalShared.Core.ColorsCore)
+local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local frameLabel = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.frameLabel)
 
@@ -63,7 +64,7 @@ local GOLD_PALE = Color3.fromRGB(255, 232, 160)
 
 -- A set of pieces: Gradient ("Deep" or "Duo"), Tile and Tiles (one or a list of TTile), Rays, Sight (turning round
 -- the thing on show), Scan, Confetti, Glints (how many), pieces that Rise or Fall ({ Kind "Square" or "Picture",
--- Picture, Count, Speed, Size, Sway, Color, or Colors taken in turn }), Smoke, Spiral (an IMAGES name stirred behind the thing on show), Turns
+-- Picture or Pictures taken in turn, Count, Speed, Size, Sway, Color or Colors taken in turn }), Smoke, Spiral (an IMAGES name stirred behind the thing on show), Turns
 -- (a list of TTurn), Flash (a glow bursting as a spin lands), Silhouette (a shark passing far behind: TPasser), Waves (a
 -- list of TWave: the sea's blocky surface, the last one over the thing on show).
 type TSet = { [string]: any }
@@ -112,6 +113,13 @@ for _, name in { "Red", "Orange", "Yellow", "Lime", "Mint", "Cyan", "Sky", "Lave
 end
 table.freeze(SWATCH_CHIPS)
 
+-- Every shard type's own picture.
+local SHARDS = {}
+for index, shard in DataCore.Shards.All do
+	SHARDS[index] = shard.Icon
+end
+table.freeze(SHARDS)
+
 -- Themes: pieces of its own for each offer, its family's where it has none (the Sparkle the user liked, 2026-12-05).
 local THEMES: { [string]: TSet } = table.freeze({
 	-- A present being opened: the sunburst, confetti bursting out of the crate, glints round it.
@@ -129,6 +137,18 @@ local THEMES: { [string]: TSet } = table.freeze({
 	DoubleGems = {
 		Tile = DOTS,
 		Fall = { Kind = "Picture", Picture = EIcons.Gem, Count = 8, Speed = 60, Size = 28, Sway = 14 },
+	},
+	-- Double Shards: the dot field with a shard of every type falling through it.
+	DoubleShards = {
+		Tile = DOTS,
+		Fall = {
+			Kind = "Picture",
+			Pictures = SHARDS,
+			Count = 10,
+			Speed = 60,
+			Size = 32,
+			Sway = 14,
+		},
 	},
 	-- The passes' own, from what each is about (the user's picks, 2026-12-05). VIP: a padded wall buttoned with studs,
 	-- a gold shine passing over its puffs.
@@ -872,7 +892,8 @@ local function drift(ctx: TContext, pieces, isFalling: boolean): { Instance }
 				local t = along()
 				return math.max(1 - ctx.Shown(), 1 - math.min(t / 0.12, (1 - t) / 0.12, 1))
 			end
-			built[index] = Components.Picture(pieces.Picture, props)
+			local picture = if pieces.Pictures then pieces.Pictures[index % #pieces.Pictures + 1] else pieces.Picture
+			built[index] = Components.Picture(picture, props)
 		else
 			props.Size = function()
 				local d = math.round(pieces.Size * scale * Motion.Bump(along()))

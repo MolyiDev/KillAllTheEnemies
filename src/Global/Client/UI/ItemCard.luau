@@ -41,12 +41,6 @@ local Look = table.freeze({
 	-- it, bigger, in from the picture and the right edge.
 	WIDE_TITLE_TEXT = 30,
 	WIDE_TITLE_INSET = 18,
-	-- A compact card (a row of small ones beside its own info, the classes screen's abilities): a slimmer band and a
-	-- one-line title, and smaller chips, so the picture has the room; what it names is written out beside it.
-	COMPACT_BAND = 30,
-	COMPACT_TITLE_TEXT = 16,
-	COMPACT_BADGE = 24,
-	COMPACT_CHIP_TEXT = 15,
 	CORNER = 8,
 	BADGE = 30,
 	CHIP_TEXT = 20,
@@ -119,8 +113,6 @@ export type TSpec = {
 	Picture: Instance?,
 	-- A line rather than a card: the picture at the left and the title beside it, with no band.
 	IsWide: boolean?,
-	-- Smaller words and chips (Look.COMPACT_*), for a small card whose picture matters most.
-	IsCompact: boolean?,
 	-- Badges, chips, ribbons and the rest, laid over the face (ItemCard.TopLeft / TopRight place a badge).
 	Children: { any }?,
 	Activated: (() -> ())?,
@@ -138,10 +130,10 @@ local layouts: { [string]: any } = {}
 
 -- `text` in Font.Display at the biggest size up to `most` that fits a box `room` px at 1080: on one line with
 -- `isOneLine`, else broken between words into lines within its width and height. Under TextFit.LEAST (or `most` where
--- that is less) only for a word that fits no line: a one-line title that `canBreak` takes a second line first. The
--- lines are cut once, here, and drawn unwrapped at a fixed size: scaled text under a UITextSizeConstraint, which bounds
--- the size after the UIScales, wrapped onto another line as a card shrank under a press. Yields.
-local function layOut(text: string, room: Vector2, most: number, isOneLine: boolean, canBreak: boolean?): TTitle
+-- that is less) only for a word that fits no line. The lines are cut once, here, and drawn unwrapped at a fixed size:
+-- scaled text under a UITextSizeConstraint, which bounds the size after the UIScales, wrapped onto another line as a
+-- card shrank under a press. Yields.
+local function layOut(text: string, room: Vector2, most: number, isOneLine: boolean): TTitle
 	local width = room.X
 	local params = Instance.new("GetTextBoundsParams")
 	params.Font = Font.Display
@@ -154,8 +146,8 @@ local function layOut(text: string, room: Vector2, most: number, isOneLine: bool
 	end
 
 	-- Greedy, as the engine wraps: each word goes on the line before it while the line still fits.
-	local function wrap(textSize: number, isOne: boolean): string?
-		if isOne then return if measure(text, textSize).X <= width then text else nil end
+	local function wrap(textSize: number): string?
+		if isOneLine then return if measure(text, textSize).X <= width then text else nil end
 
 		local lines = {}
 		local count = 0
@@ -179,24 +171,21 @@ local function layOut(text: string, room: Vector2, most: number, isOneLine: bool
 		return if measure(laid, textSize).Y * Look.TITLE_LINE_HEIGHT <= room.Y then laid else nil
 	end
 
-	local function fit(isOne: boolean, from: number, least: number): (string?, number)
+	local function fit(from: number, least: number): (string?, number)
 		local size = from
-		local laid = wrap(size, isOne)
+		local laid = wrap(size)
 		while not laid and size > least do
 			size -= 1
-			laid = wrap(size, isOne)
+			laid = wrap(size)
 		end
 		return laid, size
 	end
 
 	local least = math.min(most, TextFit.LEAST)
-	local laid, size = fit(isOneLine, most, least)
-	if not laid and isOneLine and canBreak then
-		laid, size = fit(false, most, least)
-	end
+	local laid, size = fit(most, least)
 	-- A word too long for the card's width at the least size (no space to break it at): smaller, not out of the card.
 	if not laid then
-		laid, size = fit(isOneLine and not canBreak, least, 8)
+		laid, size = fit(least, 8)
 	end
 
 	params:Destroy()
@@ -204,46 +193,38 @@ local function layOut(text: string, room: Vector2, most: number, isOneLine: bool
 end
 
 -- The source of `text`'s layout (layOut), measured once off the thread for every card that asks.
-local function layoutOf(
-	text: string,
-	room: Vector2,
-	most: number,
-	isOneLine: boolean,
-	canBreak: boolean?
-): () -> TTitle?
-	local key = `{text}|{room.X}|{room.Y}|{most}|{isOneLine}|{canBreak}`
+local function layoutOf(text: string, room: Vector2, most: number, isOneLine: boolean): () -> TTitle?
+	local key = `{text}|{room.X}|{room.Y}|{most}|{isOneLine}`
 	local found = layouts[key]
 	if found then return found end
 	local laid = vide.source(nil :: TTitle?)
 	layouts[key] = laid
 	-- Deferred: a measure that does not yield would set the source inside the derive that asked for it.
 	task.defer(function()
-		local isMeasured, result = pcall(layOut, text, room, most, isOneLine, canBreak)
+		local isMeasured, result = pcall(layOut, text, room, most, isOneLine)
 		laid(if isMeasured then result else { Text = text, Size = most })
 	end)
 	return laid
 end
 
--- The box a card `size` big lays its title in: a card's band, or one line on a wide card. A compact card's title is
--- one line, broken onto a second (its band holds two) rather than shrunk under the least size.
-local function titleRoom(size: Vector2, isCompact: boolean?, isWide: boolean?): Vector2
+-- The box a card `size` big lays its title in: a card's band, or one line on a wide card.
+local function titleRoom(size: Vector2, isWide: boolean?): Vector2
 	if isWide then return Vector2.new(size.X - size.Y - Look.WIDE_TITLE_INSET, Look.WIDE_TITLE_TEXT) end
-	if isCompact then return Vector2.new(size.X - 2 * Look.TITLE_INSET, Look.COMPACT_BAND) end
 	return Vector2.new(size.X - 2 * Look.TITLE_INSET, Look.BAND - 4)
 end
 
 -- The one size a set of cards `size` big draws its titles at (TitleMax): the biggest, up to a card's title size, that
--- fits every one of `titles` in its band, wrapping to a second line on a card, on a compact one only past the least.
--- A row whose names each shrank to fit read as names at three sizes (the user, 2026-11-30). Measured off the thread;
--- the card's own size until then.
-function ItemCard.TitleFit(titles: { string }, size: Vector2, isCompact: boolean?): () -> number
-	local most = if isCompact then Look.COMPACT_TITLE_TEXT else Look.TITLE_TEXT
+-- fits every one of `titles` in its band, wrapping to a second line. A
+-- row whose names each shrank to fit read as names at three sizes (the user, 2026-11-30). Measured off the thread; the
+-- card's own size until then.
+function ItemCard.TitleFit(titles: { string }, size: Vector2): () -> number
+	local most = Look.TITLE_TEXT
 	local fitted = vide.source(most)
-	local room = titleRoom(size, isCompact)
+	local room = titleRoom(size)
 	task.spawn(function()
 		local best = most
 		for _, text in titles do
-			local isMeasured, laid = pcall(layOut, Translate.T(text), room, best, isCompact == true, isCompact == true)
+			local isMeasured, laid = pcall(layOut, Translate.T(text), room, best, false)
 			-- A word too long for any line at the least size shrinks on its own card, not every card's.
 			if isMeasured then best = math.max(laid.Size, math.min(most, TextFit.LEAST)) end
 		end
@@ -270,6 +251,12 @@ function ItemCard.TopRight(width: number): Vector2
 	return Vector2.new(width - Look.CORNER - half, Look.CORNER + half)
 end
 
+-- A badge's middle over the band's right end on a card `size` px: for one whose top row a price fills.
+function ItemCard.OverBand(size: Vector2): Vector2
+	local half = Look.BADGE / 2
+	return Vector2.new(size.X - Look.CORNER - half, size.Y - Look.BAND - Look.CORNER - half)
+end
+
 -- The middle of the room over the band on a card `size` px: where the picture stands.
 function ItemCard.PictureAt(size: Vector2): Vector2
 	return Vector2.new(size.X / 2, math.round((size.Y - Look.BAND) / 2))
@@ -277,22 +264,15 @@ end
 
 -- A chip in the top left corner (a price, ULT): a quiet word tag in `color` (Components.Tag), or with `isSolid` a strong
 -- one with ink words. `picture` (an EIcons name, or Roblox's flat Plus in the words' colour) stands before the words.
-function ItemCard.Chip(
-	text: string,
-	color: Color3,
-	isSolid: boolean?,
-	picture: string?,
-	props: { [any]: any }?,
-	isCompact: boolean?
-): Frame
+function ItemCard.Chip(text: string, color: Color3, isSolid: boolean?, picture: string?, props: { [any]: any }?): Frame
 	return Components.Tag({
 		Accent = color,
 		IsQuiet = not isSolid,
 		IsInk = isSolid == true,
 		Text = text,
 		Icon = picture,
-		Height = if isCompact then Look.COMPACT_BADGE else Look.BADGE,
-		TextSize = if isCompact then Look.COMPACT_CHIP_TEXT else Look.CHIP_TEXT,
+		Height = Look.BADGE,
+		TextSize = Look.CHIP_TEXT,
 	}, {
 		Name = "Chip",
 		Position = UDim2.fromOffset(Look.CORNER, Look.CORNER),
@@ -322,8 +302,7 @@ function ItemCard.Build(spec: TSpec): TextButton
 			return given
 		end
 	local isWide = spec.IsWide == true
-	local band = if spec.IsCompact then Look.COMPACT_BAND else Look.BAND
-	local bandTop = if isWide then size.Y else size.Y - Look.EDGE - band
+	local bandTop = if isWide then size.Y else size.Y - Look.EDGE - Look.BAND
 	local pop, strikePop = Hand.Kick(Gesture.POP_PERIOD, Gesture.POP_DAMPING)
 	-- What a card that cannot be picked (the rail's) cannot do is not built. Picked, only its glow lifts and its
 	-- brackets close: its name plate stays as it is (the user, 2026-11-30).
@@ -333,31 +312,24 @@ function ItemCard.Build(spec: TSpec): TextButton
 			return if isSelected() then 1 else 0
 		end, Gesture.PICK_PERIOD)
 	end
-	local pictureAt = if isWide
-		then Vector2.new(size.Y / 2, size.Y / 2)
-		else Vector2.new(size.X / 2, math.round((size.Y - band) / 2))
+	local pictureAt = if isWide then Vector2.new(size.Y / 2, size.Y / 2) else ItemCard.PictureAt(size)
 	local pictureBox = if isWide then Vector2.new(size.Y, size.Y) else Vector2.new(size.X, bandTop)
 	-- The title's lines and size, cut at rest (layOut); nothing is drawn until they are measured, which a card being dealt
 	-- in from nothing never shows.
-	local room = titleRoom(size, spec.IsCompact, isWide)
-	local mostTitle = if spec.TitleSize
-		then spec.TitleSize
-		elseif isWide then Look.WIDE_TITLE_TEXT
-		elseif spec.IsCompact then Look.COMPACT_TITLE_TEXT
-		else Look.TITLE_TEXT
-	local isOneLine = isWide or spec.IsCompact == true
+	local room = titleRoom(size, isWide)
+	local mostTitle = if spec.TitleSize then spec.TitleSize elseif isWide then Look.WIDE_TITLE_TEXT else Look.TITLE_TEXT
 	local givenTitle = spec.Title
 	local titleMax = spec.TitleMax
 	-- Laid out in the player's language, so its lines are drawn as they are.
 	local title = derive(function(): TTitle?
 		local text = Translate.T(if type(givenTitle) == "function" then givenTitle() else givenTitle)
 		local most = if titleMax then math.min(titleMax(), mostTitle) else mostTitle
-		return layoutOf(text, room, most, isOneLine, spec.IsCompact == true)()
+		return layoutOf(text, room, most, isWide)()
 	end)
 	local titleAnchor = if isWide then Vector2.new(0, 0.5) else Vector2.new(0.5, 0.5)
 	local titleAt = if isWide
 		then UDim2.fromOffset(size.Y, size.Y / 2)
-		else UDim2.fromOffset(size.X / 2, bandTop + band / 2)
+		else UDim2.fromOffset(size.X / 2, bandTop + Look.BAND / 2)
 	local titleAlignment = if isWide then Enum.TextXAlignment.Left else Enum.TextXAlignment.Center
 	local titleLines = derive(function(): { string }
 		local laid = title()
@@ -430,7 +402,7 @@ function ItemCard.Build(spec: TSpec): TextButton
 				)
 			end,
 			Tint = Look.TINT,
-			Band = if isWide then nil else band,
+			Band = if isWide then nil else Look.BAND,
 			Brackets = hand.Rise,
 			BracketLength = Look.BRACKET_LENGTH,
 			BracketTransparency = function()

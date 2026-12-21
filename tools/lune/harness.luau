@@ -43,8 +43,9 @@ local STUBS = {
 }
 
 -- PlaceId: what `game.PlaceId` reads, for a module that does one thing in the lobby and another in a match.
--- Task: the `task` modules are given.
-local Harness = { Gravity = 196.2, Heartbeats = {}, PlaceId = 0, Task = require("@lune/task") }
+-- Task, Os: the `task` and `os` modules are given (a check on a clock of its own stands them in).
+local Harness =
+	{ Gravity = 196.2, Heartbeats = {}, PlaceId = 0, Task = require("@lune/task"), Os = os, Seed = nil :: number? }
 local cache = {}
 local proxyOf
 
@@ -94,11 +95,16 @@ local services = {
 local Random = {}
 Random.__index = Random
 
+-- What a Random made with no seed starts from: the clock, or each its own from Harness.Seed on, for a check that must
+-- run the same again.
+local function unseeded(): number
+	if not Harness.Seed then return os.clock() * 1e6 end
+	Harness.Seed += 1
+	return Harness.Seed
+end
+
 function Random.new(seed: number?)
-	return setmetatable(
-		{ State = (math.floor(seed or os.clock() * 1e6) * 2654435761 + 1013904223) % 4294967296 },
-		Random
-	)
+	return setmetatable({ State = (math.floor(seed or unseeded()) * 2654435761 + 1013904223) % 4294967296 }, Random)
 end
 
 function Random:NextNumber(low: number?, high: number?): number
@@ -157,10 +163,16 @@ local function requireModule(proxy)
 		Vector2 = roblox.Vector2,
 		Random = Random,
 		Color3 = roblox.Color3,
+		NumberRange = {
+			new = function(low: number, high: number?)
+				return { Min = low, Max = high or low }
+			end,
+		},
 		Enum = (roblox :: any).Enum,
 		debug = { profilebegin = function() end, profileend = function() end },
 		warn = print,
 		task = Harness.Task,
+		os = Harness.Os,
 	}, { __index = _G })
 	local fn =
 		luau.load(luau.compile(fs.readFile(file)), { debugName = path, environment = env, codegenEnabled = true })

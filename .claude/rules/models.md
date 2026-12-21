@@ -1,0 +1,51 @@
+---
+paths:
+  - "Assets/models/**"
+  - "Assets/animations/**"
+  - "tools/rig/**"
+  - "tools/models/**"
+  - "Models.md"
+  - "Textures.md"
+  - "Animations.md"
+---
+
+# Models, rigs, equipment pieces, clips
+
+- **Models** (each kind's section is the method: read it first). Enemy rigs: `tools/rig/`, Models.md 7-8; **a
+  horde enemy is R6's parts at R6's size, square-edged with the round head as eight flats of four pixels and soft normals (the lean pass, Models.md 120), sculpted where its design has a
+  thing (a brow and jaws on the head, cloth proud of the flesh, a hole with what is in it), the paint restrained, no
+  spikes or claws** (Models.md 92, whose method comes first, and Textures.md 4, "An R6 horde enemy": never
+  a body of its own, never bare boxes or a face of paint alone, never limbs thinned to fit under cloth; up to 1,000
+  triangles). A new one starts from `Assets/models/Enemies/Zombie/zombie.py`, whose head, jaw, torso, arms and legs
+  swap (`DESIGNS`); **"variants" asked for are whole different designs, each finished as if it ships**; before one
+  is shown: every build check, `cross`, `unseen.py`, the FBX read back, and each new piece seen in Blockbench from
+  over and under it (it and the game draw one side of a face, the offline renders both). **How its pieces MEET is
+  judged piece by piece in Blockbench** (Models.md 93, "Before building the next one", from the mummy, whose folder
+  is the newest kit to copy: a loose end, a knot, a beard is its source's own mesh carried on at its thickness, never
+  a block of its own; a band or a collar goes all round the part at its full width; nothing passes through anything;
+  few named pieces), and **"the most optimized" is three lists, not the camera survey alone** (93, step 10: a face
+  under half a pixel is triangles for nothing). Blockbench:
+  `Assets/models/GunSources/StarterMinigun/bbrender.py` draws a `.bbmodel` offline, the Blockbench MCP edits the user's
+  open tab (`blockbench_load.js`), Models.md 18; **Blockbench turns a mesh about Z first and a cube about X first**
+  (compare each mesh's bounds in the tab after the first load, Models.md 59). Guns: `GunSources/BlockyPack/`
+  (Models.md 20-21; **few plain boxes**, a taper a mesh, never steps of boxes; grips placed by running the hold code on
+  a stand-in first, Models.md 23; **`check_winding.py` passes before an upload**: Roblox draws one side of a face, the
+  previews both); hand-painted guns on `GunSources/painted/gunkit.py` (Models.md 19). Equipment
+  (`Assets/models/Equipment/`, 0.125 studs a pixel; Models.md 22, 36, 37, 41, 62, 73): **the head is round**
+  (`bbfile.HEAD_PROFILE`), a piece goes round a body part, never through it, no flicker, a boss's miniature is measured
+  from its mesh, the fit prints a count for each rule (read them first); **never write a property into a model file by
+  hand** (`ResampleMode` left every MeshPart a blank box: count blank MeshParts in a playtest after any change); import
+  `make_rex.py`, never run it for its kit. Generated creatures and placed models (Models.md 42, 57, 68, 72, 77):
+  **pieces are connected**, **variety is poses of the one mesh**, **a loose budget still asks for the most optimized
+  model**, **a fitting (hinge, lug, pin) is modelled as what it is, never a plain box**, and **a face open to the air
+  is never left out** (the user turns the model over in Blockbench: only what is wholly inside another part goes).
+  **A painted model's pixel is measured, never taken from its docstring** (`tools/pixel_density.py`, with the scale
+  the game draws it at: a `ScaleTo`, a `CollisionSize` it is grown to): 8 a stud in the game, never finer because the
+  model is big (Models.md 90).
+  **An R6 enemy's clips** (a horde type's Idle, Walk, blows, Spawn): Animations.md 55's "Before authoring" list first,
+  then its legs from section 56's table (`Assets/animations/R6Reference/legs.py`): **a walk's leg hangs ahead of and
+  behind the hip, straight, never aimed from its foot at its hip**; curves pass through their keys, no two parts of a
+  body on one number, no rule that switches in a frame. The kit is `Assets/models/Enemies/Mummy/anim_kit.py`.
+  **A creature's blow**: look the real move up first (Animations.md 35, "Before authoring a creature's blow"). A
+  reference animation the user sends is rendered from every side and above first (`tools/reference/render_motion.py`,
+  Animations.md 46).

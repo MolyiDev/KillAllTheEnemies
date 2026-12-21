@@ -253,6 +253,8 @@ return {
 			IsOpen = source(false),
 			ToggledAt = source(-math.huge),
 			Owned = source({}),
+			StarterEndsAt = source(0),
+			IsStarterOver = source(false),
 			IsRestricted = source(false),
 			Page = source(1),
 			PagePrev = source(1),

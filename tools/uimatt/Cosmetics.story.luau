@@ -271,7 +271,7 @@ return {
 		local crown = LOOK + ECosmeticsIds.LichCrown
 		local glide = LOOK + ECosmeticsIds.Glide
 		local aura = LOOK + ECosmeticsIds.LichAura
-		local owned = { [EEquipmentIds.KnightHelmet] = true, [EEquipmentIds.KnightShoulders] = true }
+		local owned = { [EEquipmentIds.CommanderHeadset] = true, [EEquipmentIds.BravoVest] = true }
 		local ownedLooks = {}
 		for _, id in
 			{ hat, horns, tail, crown, glide, aura, LOOK + ECosmeticsIds.StoneWings, LOOK + ECosmeticsIds.WingFlight }
@@ -290,7 +290,7 @@ return {
 			Slots = {
 				Head1 = hat,
 				Head2 = horns,
-				Torso = EEquipmentIds.KnightShoulders,
+				Torso = EEquipmentIds.BravoVest,
 				Extra1 = tail,
 				Aura = aura,
 				Movement = glide,
@@ -324,7 +324,7 @@ return {
 			outfits[1] = dress
 			outfits[2] = { Slots = { Head1 = crown, Aura = aura, Movement = glide }, Paints = {}, Adjusts = {} }
 			outfits[3] = {
-				Slots = { Head1 = EEquipmentIds.KnightHelmet, Torso = EEquipmentIds.KnightShoulders },
+				Slots = { Head1 = EEquipmentIds.CommanderHeadset, Torso = EEquipmentIds.BravoVest },
 				Paints = {},
 				Adjusts = {},
 			}
@@ -343,6 +343,7 @@ return {
 			ShownClass = source(EClassesIds.Human),
 			ClassPickedAt = source(-math.huge),
 			OwnedClasses = source({ [EClassesIds.Human] = true }),
+			CanUpgradeClasses = source(true),
 			EquippedClass = source(EClassesIds.Human),
 			ClassEquippedAt = source(-math.huge),
 			ShownAbility = source(1),
@@ -368,10 +369,10 @@ return {
 			ModeAt = source(-math.huge),
 			Filter = source("All"),
 			FilterAt = source(-math.huge),
-			Selected = source(EEquipmentIds.KnightHelmet),
+			Selected = source(EEquipmentIds.CommanderHeadset),
 			SelectedAt = source(-math.huge),
 			Owned = source(owned),
-			Equipped = source({ Head = EEquipmentIds.KnightHelmet, Torso = EEquipmentIds.KnightShoulders }),
+			Equipped = source({ Head = EEquipmentIds.CommanderHeadset, Torso = EEquipmentIds.BravoVest }),
 			Pending = source(nil),
 			ChangedItem = source(0),
 			ChangedSlot = source(""),

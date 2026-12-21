@@ -1,11 +1,12 @@
 -- To one player: what the shop shows them, as their profile loads and when it changes. (the offers they hold for good,
 -- by index in ShopCore.OFFERS; whether paid random items are restricted for them; the passes they are trying for this
--- session, a Roblox free trial of one of ShopCore.TRIALS)
+-- session, a Roblox free trial of one of ShopCore.TRIALS; when their Starter Pack ends, os.time(), 0 while its clock has
+-- not started)
 event State {
 	from: Server,
 	type: Reliable,
 	call: SingleAsync,
-	data: (u8[], boolean, u8[])
+	data: (u8[], boolean, u8[], f64)
 }
 
 -- To one player, once an offer is theirs: bought by them, or given (the giver's display name, "" when bought), and the

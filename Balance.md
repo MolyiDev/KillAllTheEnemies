@@ -1315,6 +1315,9 @@ raises its type's income**: give it a lower `Chance`, or measure again and copy 
   in about the same runs (about 25,000 Gems' worth). A kill drops nothing of a full type; a potion dissolved and the
   console's gifts fill only to it; a save already over it keeps what it holds. `blackmarket.luau` fails on any
   price, market or level, over its type's cap: raise the cap with the price.
+- **DOUBLE SHARDS** (249 Robux, 2026-12-21; `ShopCore.ShardsPerDrop`): a drop gives two shards at the same chance, so
+  every shard price takes half the runs (the Eye Book 16 hours -> about 8 for a regular). Prices, `SHARDS_PER_GEM` and the
+  caps are for a player without it. A pass of its own and not part of DOUBLE LUCK: nearly all of the currency is a kill's.
 - Measure again after a drop chance, a spawn weight, an `IntroRound`, the boss order or a wave's Gems changes, and
   copy the 2-player, wave-40 row into `SHARDS_PER_GEM`.
 
@@ -1457,6 +1460,15 @@ after the first month (the runs again on 2026-12-19, with the growing wave Gems 
 - **The last two levels of each ask for shards as well** (section 16), which leaves these Gems as they are.
 - **The lab's Gem slot** is 100,000 (500,000 before, twice everything else Gems sell).
 - **A spin** averages 146 Gems (66 before; bundles count one as 150): 2,500, 400, 200, 100 and 50.
+- **DOUBLE LUCK is a true double** (2026-12-21, `tools/lune/luck.luau`): each lucky spin prize and each potion from Epic up
+  comes up twice as often, the rest giving up the room (`Utils/luckyOdds`). Doubling the weights
+  alone made it 1.7 times while the card said twice. A spin averages 214 Gems with it (193 before), Epic or better potions
+  30% (26%). **It doubles each piece's chance from a boss too**, added to the DropLuck passive: a 1% Mythic takes 35 fights on
+  average (45 without; the 60th promises it), a 3% piece 17 (33). Pieces never drop twice, so it is sooner, never stronger.
+  **A completed mission's Bravo armor too** (2026-12-21): each lacking piece's 5% is 10%, one with all four missing 40%.
+  Never relics, upgrade cards, crits or jackpots: power in every run, which counts on no leaderboard once Robux buys it.
+- **DOUBLE GEMS and DOUBLE XP leave the orders alone** and say so; no DOUBLE ORDERS, which would sell their buyers what they
+  thought they had.
 - **DOUBLE YOUR GEMS** asks the small price (11) up to 550 Gems and the medium (22) to 825 (30 and 100 before: 33 Robux
   doubled a 104 Gem run), so past the small one it is never dearer than the same Gems in a pack. **Since 2026-12-19 it has
   seven tiers** (`RunProductsCore.DOUBLE_GEMS`): 33 from 825, 99 from 2,500, 249 from 7,000, 499 from 15,000 and 999 from

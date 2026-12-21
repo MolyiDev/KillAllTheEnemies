@@ -1,30 +1,29 @@
---!nonstrict
--- A piece of equipment a boss dropped for this player (Equipment.Dropped, EquipmentDropsService), shown on its card
--- (Card) with the reveal's sound.
+-- A piece of equipment a boss dropped for this player (Equipment.Dropped, EquipmentDropsService), revealed (UI/Reveal):
+-- it bursts out of its card on the boss bar once that has been struck WON, is named with what it does over the crosshair,
+-- and flies into the body that now has it. Several wait their turn.
 --
--- Its own ScreenGui over the HUD: the boss's death often clears the wave, and the upgrade pick hides the HUD while it
--- is up, so a drop waits for the pick to be over and then plays whole. Several wait their turn.
+-- The fight may go on under it: the shade is behind the piece alone, and it takes no press.
+local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local RunService = game:GetService("RunService")
 local StarterPlayer = game:GetService("StarterPlayer")
 local Workspace = game:GetService("Workspace")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
-local vide = require(ReplicatedStorage.Packages.vide)
 local NetworkMeta = require(StarterPlayer.StarterPlayerScripts.GlobalClient.NetworkMeta)
-local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
-local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
+local PieceCard = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.PieceCard)
+local Reveal = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Reveal)
+local RevealScreen = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.RevealScreen)
 local wornEquipment = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.wornEquipment)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
-local Card = require(script.Card)
-local frameLabel = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.frameLabel)
-local uiSounds = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.uiSounds)
+local DropReveal = require(script.DropReveal)
+local TCharacter = require(ReplicatedStorage.Types.TCharacter)
+local TData = require(ReplicatedStorage.Types.TData)
 
 local ServerNetworkEquipment = NetworkMeta.Server.Equipment
-local LocalPlayer = Players.LocalPlayer
 
-local source = vide.source
 local PIECES = DataCore.Equipment.ById
+-- Over the HUD, under the upgrade pick and the settings.
+local DISPLAY_ORDER = 2
 
 local EquipmentDropController = {}
 
@@ -32,56 +31,74 @@ local EquipmentDropController = {}
 -- boss bar's drops.
 EquipmentDropController.Owned = {} :: { [number]: boolean }
 EquipmentDropController.WonAt = {} :: { [number]: number }
+-- Where a piece's card stands on the boss bar now, by its Id (its middle, an AbsolutePosition), nil with none up: the
+-- HUD's, which requires this one.
+EquipmentDropController.CardAt = nil :: ((itemId: number) -> Vector2?)?
 
-local scale = source(1)
--- The card's clock, run while a drop is up.
-local now = source(UiClock.Now())
-local stir = UiClock.Motion(now)
--- The piece on show (0 for none) and when it went up.
-local shownItem = source(0)
-local shownAt = source(-math.huge)
--- Drops still to show, oldest first.
+-- The boss that drops `items` has come: fetches what the reveal of each this player lacks is drawn from.
+function EquipmentDropController.Warm(items: { TData.TEquipment })
+	local pictures = {}
+	for _, item in items do
+		if EquipmentDropController.Owned[item.Id] then continue end
+		table.insert(pictures, item.Icon)
+		local white = PieceCard.WhiteOf(item)
+		if white then table.insert(pictures, white) end
+	end
+	Reveal.Warm(pictures)
+end
+
+-- Drops still to show, oldest first, and whether one is up.
 local queue: { number } = {}
+local isShowing = false
+local selfRoot: BasePart? = nil
 
-local function updateScale()
-	scale(math.max(Workspace.CurrentCamera.ViewportSize.Y / Theme.DESIGN_HEIGHT, 0.01))
-end
-
--- Puts the next drop up, if one waits and the screen is free for it.
-local function showNext()
-	if #queue == 0 then return end
-	local at = UiClock.Now()
-	if at - shownAt() < Card.SECONDS then return end
-	local itemId = table.remove(queue, 1)
-	local item = PIECES[itemId]
-	if not item then return end
-
-	vide.batch(function()
-		shownItem(itemId)
-		shownAt(at)
-		now(at)
-	end)
-	stir(at + Card.SECONDS)
-	uiSounds.Reward(item.Rarity, -1)
-end
-
-EquipmentDropController.OnStart = function()
-	vide.mount(function()
-		return Card.Build({ Scale = scale, Now = now, Item = shownItem, At = shownAt })
-	end, LocalPlayer:WaitForChild("PlayerGui"))
-
-	-- Between drops, the next one is looked for each frame (a table read).
-	RunService.PreRender:Connect(frameLabel("EquipmentDropController", showNext))
-
+-- Where the player's body is on the screen, as an AbsolutePosition (which counts from under Roblox's top bar): its foot in first person, or while it is out of view.
+local function bodyAt(): Vector2
 	local camera = Workspace.CurrentCamera
-	camera:GetPropertyChangedSignal("ViewportSize"):Connect(updateScale)
-	updateScale()
+	local size = camera.ViewportSize
+	local inset = GuiService:GetGuiInset()
+	local low = Vector2.new(size.X / 2, size.Y * 0.88) - inset
+	local root = selfRoot
+	if not root then return low end
+	local point, isSeen = camera:WorldToViewportPoint(root.Position)
+	if not isSeen or (root.Position - camera.CFrame.Position).Magnitude < 3 then return low end
+
+	return Vector2.new(point.X, point.Y) - inset
+end
+
+-- Shows the next drop, if one waits and none is up.
+local function showNext()
+	if isShowing or #queue == 0 then return end
+	local itemId = table.remove(queue, 1) :: number
+	local item = PIECES[itemId]
+	if not item then
+		showNext()
+		return
+	end
+	isShowing = true
+
+	local spec = DropReveal.SpecOf(item, function(): Vector2?
+		return if EquipmentDropController.CardAt then EquipmentDropController.CardAt(itemId) else nil
+	end, bodyAt)
+	RevealScreen.Play(spec, DISPLAY_ORDER, function()
+		isShowing = false
+		showNext()
+	end)
+end
+
+EquipmentDropController.OnSelfCharacterAdded = function(character: TCharacter.TCharacter)
+	selfRoot = character.HumanoidRootPart
+end
+
+EquipmentDropController.OnSelfCharacterRemoving = function()
+	selfRoot = nil
 end
 
 ServerNetworkEquipment.Dropped.On(function(itemId: number)
 	if not PIECES[itemId] then return end
 	EquipmentDropController.WonAt[itemId] = os.clock()
 	table.insert(queue, itemId)
+	showNext()
 end)
 
 ServerNetworkEquipment.Sync.On(function(ownedIds: { number }, equippedIds: { number })

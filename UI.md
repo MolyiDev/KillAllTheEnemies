@@ -194,8 +194,10 @@ reorganised for mobile where it helps, not a phone-only layout or a text floor. 
 - **Words on something that scales (a press, a deal) never re-wrap**: the size cap applies after the UIScales, so a
   shrinking card wrapped its title onto another line. `ItemCard` cuts its lines once at rest (`layOut`, `\n` between)
   and draws them unwrapped at a fixed size.
-- **Small cards whose picture matters** take `ItemCard`'s `IsCompact` (slim band, one-line 16 px name, small chips;
-  the name written out beside them). A line across a grid's columns takes `IsWide`.
+- **A small card whose picture matters is made taller, never its words smaller**: the classes screen's abilities had a
+  slim band of 16 px names (`ItemCard`'s `IsCompact`, gone since 2026-12-21); at 143 x 162 with every card's band the
+  picture kept its size, `PICTURE_DROP` under the price. A line across a grid's columns takes `IsWide`.
+- **A key named by a word (SPACE) is `Components.WordKey`**, a wide cap at 20 px: `KeyBadge`'s square draws it at 11.
 - **Clear the phone's own controls** (on the 2411 x 1080 canvas): Roblox's top bar is 159 tall, its buttons end 647
   in; thumbstick top about 818, jump button top about 830 at the right; the fire button about 354-602 from the right,
   572-821 down. The match HUD's columns end above them; HEAL ALL / NUKE ALL / CHARGE NOW stand beside the abilities.
@@ -341,6 +343,19 @@ something is new or ready (ORDERS, INDEX, LAB, the top bar's Daily). **One sign 
 beside a "!"** (the user, 2026-11-26). The weapons slab and tabs share one rule, `WeaponsController/Parts.HasOffer`;
 the signals are written into the lobby state (`CanUpgradeWeapons`, `CanUpgradeClasses`, `IndexCount`, `OrdersReady`).
 Benches: `src/Lobby/Client/Stories/Notice.story.luau`, `tools/uimatt/LobbyHud.story.luau`.
+
+- **The mark leads all the way to the thing** (the user, 2026-12-21: with only the button marked they claimed the daily
+  orders and never knew an achievement waited one tab over). Whatever lights a button's "!" lights the tab it is on too,
+  the same way: `TabBar`'s `IsWaiting(index)` gives a tab off show the "!" on its top right corner, the lit glow and the
+  light crossing it every 2.6 s, on a clock of the bar's own. Never a count (the orders' tabs wore a small "1" and it
+  was not seen) and never the light alone (the daily screen's SPIN). A screen whose button gets a new reason to call
+  gives its tab the same reason.
+  CHARACTER's up arrow goes the same way: the CLASSES tab (`WaitingKind = "Upgrade"`, a gold glow), the class's card, the
+  ability's card, each asking the rule under it (`Classes.HasAnyOffer`, `HasOffer`, `CanRaise`).
+  WEAPONS' too (`WeaponsController/Parts.IsOffered`): on a gun owned in the top left corner, on one the Gems held can
+  buy over the band's right end (`ItemCard.OverBand`), as a price fills the top row.
+- **A Notice never crosses a panel's inner line** (10 px in from its edge; the user, 2026-12-21): on a tab its middle is
+  5 px under the corner and 2 out (`TabBar.Layout.NOTICE_AT`), clear of the line and of the longest word.
 
 - **A badge is one of his pieces, not a sticker** (the first chip, gold or red with a thick ink rim, a chunky arrow,
   sparks and a swinging "!", was "too childish"): the Plaque is his key badge (ink square, 2 px edge) in the accent;
@@ -925,7 +940,7 @@ Stories `tools/uimatt/Daily.story.luau`, `TopbarDaily.story.luau`.
 - **Siblings stack by ZIndex, not order** (`ZIndexBehavior.Sibling`): back, pages, header and flights are layers.
   **The header is over the pages, the flights over the header.**
 - **Words that change places wait for the ones going** (`INFO_GAP`).
-- **A tab calls for its page in light** every 2.6 s while its page has something waiting. While the reel turns, a tab
+- **A tab calls for its page** while something waits there ("Notices": the mark leads all the way). While the reel turns, a tab
   picked shakes and is refused.
 - **A claim shown moves on to SPIN by itself** while a spin waits there (`DailyRewardsController.ClaimsShown`), and
   the tab's glyph strikes on any pick (`TabAt`), so a pick the screen makes looks like the hand's.
@@ -1020,6 +1035,13 @@ rur's loopback client while `MatchMutation.harness.luau` fires its real Blink ev
 - **Fading a panel's words is not fading the panel**: face, glow and brackets stayed solid, then "disappear in a snap".
   Each panel sits in a CanvasGroup standing `MARGIN` out round it, faded whole.
 - **A chip beside a plate grows from its side** (left middle, away from the plate).
+- **A piece beside or over another is placed from that piece, under its scale**, never by numbers copied from it: the
+  chip and the banner kept the money plate's old place at the full scale, so once the Gold counter moved and the HUD
+  drew at `Theme.HudScale` the chip hung 14 px low on a PC and 62 on a phone, and the banner covered the counter there.
+  They read `Gold.RIGHT` and `Gold.HEIGHT` now (`Assets/ui/hud/preview/mutation/beside-the-gold-counter.png`). What is
+  drawn over the HUD in the middle of the top from a ScreenGui of its own asks `GlobalClient/Utils/screenTop` for the
+  bottom edge of what stands there (`HudController` answers), as the admin banner does: at a fixed place it covered the
+  boss's DAMAGE SHARE and DROPS.
 - **A new kind takes the chip over in place**, punched: restarting its way in blinked it out for a frame.
 
 ### A page under another screen's tab: Equipment (2026-11-23)
@@ -1064,7 +1086,7 @@ PieceColors, PaintPiece (render 1 s in). Renders in `Assets/ui/equipment/preview
   opens its bundle. On the pad X is COLORS / DONE and B leaves painting before it shuts the screen.
 - **A row a colour slot**: a `DarkPlate` with a gloss chip of its colour, the slot's name and the swatch's (OWN COLOR
   for a slot's own) in gold, the slot being painted closed in its brackets; the chip swells as its swatch changes.
-- **A swatch card is a colour, not a picture**: compact `ItemCard` with the swatch as accent, ORIGINAL first with the
+- **A swatch card is a colour, not a picture**: `ItemCard` with the swatch as accent, ORIGINAL first with the
   Replay mark. **No name on it**: four across, names fit only at 13 px, under the 20 px floor; the name is written on
   the row. The lock sits top right on every swatch but ORIGINAL until the pass is held.
 - **Without the pass a pick is a free try-on**: shown everywhere, never sent; the slab is UNLOCK COLORS with Roblox's
@@ -1101,11 +1123,18 @@ catalog in `GlobalShared.Core.ShopCore`, grants in the global `ShopService`. Sto
 - **A card is not a button**: it lights and opens its brackets without growing, so two 884 px cards fit 24 px apart.
   Only the price and the gift are pressed (Take; the gift's box rides its slab with 6% of its own; their gap from
   `giftGap`).
+- **A ScrollingFrame says its `CanvasPosition` is 0 as it is made** (`vide.changed` hears it): the shop took that as the
+  player's scroll, lit FEATURED and so opened there whatever section was asked for, on its first open. Ignore it until the
+  frame is held. A story's `ToggledAt` at `-math.huge` hid it: the screen takes that for no open yet, and no section below the
+  first was ever drawn or measured by `textfit.py`.
 - **A grant is beats on its card off one stamp** (`GrantedAt`): flash and one ring, chips punched in turn, the price
   turning OWNED at the flash's peak, the Gems bursting into the pill. The server fires `Granted` in the frame it writes
   the profile, never after the save.
 - **Paid random items are not offered where PolicyService restricts them** (no Extra Daily Spin or 2x Luck pass, no
   VIP spin chip, no spin or luck granted there).
+- **The passes never leave a hole** (the user likes the shop symmetric, 2026-12-21): two to a row in `ShopCore.OFFERS`' pairs,
+  and while the small ones on show are odd, PREMIUM REWARDS (the dearest) goes across the row under VIP with its perks as
+  chips (`Parts.WidePass`). Never a pass made up to fill the row. Restricted players see other counts: check both.
 - **Cards big enough to want what they sell**: the hero across the row (1792 x 440), bundles 884 x 440, Gem packs two
   to a row (884 x 230) with the biggest across, passes 884 x 240. Small cards four to a row were sent back.
 - **Every offer has its own picture** (`LOOKS` in Cards; store thumbnails `Assets/ui/store/make.py`).
@@ -1154,7 +1183,7 @@ tints them; `upload.py` writes their ids into `Backdrop.IMAGES`. The bench's oth
   black copy 4 px down at 0.15); Sparkle for the Gem packs; the Arsenal's bolted wall, turning sight and scanner line;
   the Starter Pack's turning sunburst; the brewing passes' smoke over a stirring whirlpool; VIP a quilted
   stud-buttoned wall with a gold shine ("pretty premium"); Double XP chevrons climbing with a wave of light; Double
-  Luck drifting clovers with a gold shimmer; Premium Rewards slanted shafts of light with gold motes; Extra Daily Spin
+  Luck drifting clovers with a gold shimmer; Double Shards every type's shard falling; Premium Rewards slanted shafts of light with gold motes; Extra Daily Spin
   the wheel spun up, coasting to a stop and flashing.
 - **Never copy the reference's motifs** (warning stripes "straight out copied", an ammo belt "gives too much the look
   samm already has", searchlights): take the principle (a backdrop that fits what is sold, moving), never the picture.
@@ -1622,14 +1651,21 @@ flair, so they may be loud (a face of their own, ramps, glow, particles); the ch
 
 Every line in the game (the station intro, the pods' arrival and extraction, the tutorial) is `DialogueController.Goober`
 or `.Say`, drawn by
-`DialogueController/Radio` **in the scene's bottom bar, never in a box**: lines are only said under a letterbox, so a
+`GlobalClient/UI/Radio` (shared with the Lobby since 2026-12-21) **in the scene's bottom bar, never in a box**: lines are only said under a letterbox, so a
 scene hands its bar over first (`Begin(barShare)`, as it does to `CutsceneController`) and lets go as it ends
 (`End()`, `End(true)` on a skip's cut to black). Ported from Last Wave's dialogue card, its letters
 (`GlobalClient/UI/TypedLine`) in our fonts and ink.
 
 - **The pieces, left to right, centred as one**: a voice meter (four bars kicked by each letter typed, flat once the
   line is whole), the speaker's name in their colour, a thin rule, the words. Laid out in screen px from the frame's
-  size (no UIScale), so every bar and rule is a whole pixel. The column keeps `SIDE` clear at each end for HOLD TO SKIP.
+  size (no UIScale), so every bar and rule is a whole pixel. The column keeps `SIDE` clear at the right for HOLD TO SKIP.
+- **Nothing of a line leaves the bar** (the user's, 2026-12-21: "the little heads should not go out of the black bars,
+  just like the text"). A letterbox with lines takes its height from `Client/Utils/sceneBar.Share(share)`, never its own
+  constant: the share it asks for, or what the face (whole px, so 48 px on a phone) or two rows need with their margins,
+  0.142 of the user's phone. Words are 40 px at 1080 (30 read as a caption to the face); a longer language that would
+  take a third row is drawn smaller (Japanese and Chinese wrap between letters, `TypedLine`'s `canBreak`), and fitted again once its
+  letters are measured. In a bar GOOBER's sign stands beside its head (`SetSignBeside`), over the HUD over
+  its corner. The line is clipped to the bar as drawn, and rides with a bar that slides.
 - **A line comes in**: a trace in the speaker's colour drawn out along the bar's **top edge** (first drawn through the
   words' middle, it read as a strikethrough), the name slamming in white and cooling to its colour; each letter slams
   from 1.45x, rises the last of the way and cools from the speaker's colour to white. A `<font color>` word is lit and
@@ -1640,12 +1676,13 @@ scene hands its bar over first (`Begin(barShare)`, as it does to `CutsceneContro
 - Every letter and the name hold their own `UITextSizeConstraint` (written with the size), so `TextSizeController`
   leaves them alone while they slam.
 - **GOOBER says every line the game says** (the user's, 2026-12-18: no RADIO, no PILOT): `DialogueController.Goober(text,
-  mood, hold)` draws GOOBER's face (`DialogueController/Goober`, `GlobalClient/UI/GooberFace` with `IsPortrait`) where the
+  mood, hold)` draws GOOBER's face (`UI/Radio/Goober`, `GlobalClient/UI/GooberFace` with `IsPortrait`) where the
   meter was, 32 x 24 face pixels at 4 px each (whole px, never under 2), slamming in with the name and shrinking as the
   line fades. The radio drives it through `Radio.TPortrait`: a line after silence boots the screen on in its mood, the
   mouth talks at the voice's pace, a cut voice glitches it and the last line out switches it off. `Say(text, speaker,
   colour)` is left for a voice with no face (Bravo's troopers on the radio, the meter jumping).
-- Story: `tools/uimatt/Dialogue.story.luau` (Pods, Loss, Long, Leave, Goober, Shop); films in `Assets/ui/dialogue/preview/`.
+- Story: `tools/uimatt/Dialogue.story.luau` (its header lists the moments; Longest, German,
+  Russian and Japanese are the ones that can outgrow a bar); films in `Assets/ui/dialogue/preview/`.
 
 ### The trip home: EXTRACTED (2026-12-20, rendered in rur, seen in a Game place playtest)
 
@@ -1681,10 +1718,53 @@ longer); the old card's film is kept in `Assets/ui/extracted/preview/before`.
   Before it, the tip over the pod's EXTRACT says so: its line adds "The mission isn't done: its 100 Gems stay behind"
   and a row under it letters MISSION NOT DONE beside the warning sign (`nearTip.TInfo.Warning`, drawn by the HUD's relic
   tip: `Relics.Tip`, its row eased in and out, its words faded ahead of the row closing). Story:
-  `tools/uimatt/PodTip.story.luau` (Early, Solo, Done, Finish); renders in `Assets/ui/podtip/preview/`.
+  `tools/uimatt/PodTip.story.luau` (Early, Solo, Done, Finish, Stay); renders in `Assets/ui/podtip/preview/`.
+- **What dying costs once the mission is done** (2026-12-21, rendered in rur, not playtested): KEEP GOING's tip adds "Die
+  and you lose the mission's 100 Gems" (Moment `Stay`), and SQUAD WIPED's Gems card says MISSION PRIZE LOST 100 GEMS by the
+  warning sign, level with GEMS EARNED, fading in once the count is up (`Results`' `missionLost`, Moment `MissionLost`).
+  The amount carries no minus: "-100" right over TOTAL read as taken from the player's Gems.
 - **The tutorial's says what comes next**: the sample is in the lab, ANALYZING (its scan running down the shard)
   "A WAY TO BREAK THE CRYSTALS", and the next mission's card (`TutorialCore.NEXT_MISSION`, the Bravo mission's own
   title, accent, count and trooper) says BREAK THEIR CRYSTALS. ALIVE is `UI/Stamp` at 0.84, its word at 20 px.
+
+### The roll for armor (`Utils/armorRoll`, `UI/PieceCard`, 2026-12-21, rendered in rur, its values read in a Game playtest)
+
+- **The mission map says it among the PRIZES**: a card a piece (`PieceCard`: its picture, its 5% on the rarity's band, a green
+  tick once owned), and the piece under the hand says its name where PRIZES stands. The well grew 56 -> 96 px; the room came
+  out of CREATE (112 -> 84) and the size row (108 -> 100).
+- **EXTRACTED plays it on a strip over its buttons**, after the Gems' strike, while there is a piece left to win. A light runs
+  along the four, the same first pass whatever comes of it. **A miss is only that pass** (0.7 s, no word, no thump): four in
+  five are misses. **A win is the light coming round again**, slower at each card, stopping with the brackets shut: the card
+  shakes and whitens, the piece bursts out over the darkened panel, is struck white, named with what it adds, and flies home
+  to its tick. The fourth runs a light along all of them and says COMPLETE.
+- A light that hops keeps a share of itself until the next hop (`Timing.REST`): faded out in a fixed 0.3 s it left the strip
+  dark between the slow last steps, and read as over.
+- Moments: `ArmorWon`, `ArmorLast`, `Extracted` (a miss) in `ExtractCard.story.luau`; in a match, `mission armor`.
+
+### Something won: one reveal (`UI/Reveal`, 2026-12-21, rendered in rur)
+
+The user liked EXTRACTED's reveal and asked for it wherever something is got; a boss's drop, a small NEW EQUIPMENT card
+beside the bar's own roll, was "pretty underwhelming" next to it. The reveal is a shared part now: **out of the card it was
+won on, struck white with rays, rings, chips and a flash of its colour, named with what it does, then into where it is
+kept**. The rarity sets how much (`POWER`: chips, rings, rays, seconds). A caller gives the two ends, the middle and the dark.
+
+- **In a match** (`EquipmentDropController/DropReveal`) it leaves its own card on the boss bar 0.6 s after WON strikes it
+  (`BossBar.CardAt`), stands between the bar and the crosshair, shades only what is behind it (the squad may still be
+  shooting) and flies into the player's body. `EquipmentCore.DROP_SHOW_SECONDS` must stay longer than the longest one (4.3 s,
+  a Mythic): the upgrade pod waits by it.
+- **In the lobby** (`Lobby/Client/Utils/weaponReveal`, on the user's yes, 2026-12-21): day 7's weapon and the free rewards'
+  SCAR, over the darkened screen, and **back into the card they came out of: that landing is what claims it** (day 7's card
+  stays wound until then, `ClaimedAt` being the moment it is home; the stamp, the spin and the Gems follow). Its picture is
+  off the card while it is out (`IsGunOut`). A weapon owned already pays Gems and is not revealed.
+- **`UI/RevealScreen.Play`** is any reveal over the whole screen: its ScreenGui, clock and sounds; a caller hands it the
+  layout, the words and the two places read off the screen. A story sets its `Host`. An AbsolutePosition counts from under
+  Roblox's top bar: a point projected from the world has the GUI inset taken off first.
+- **Not for what comes often or has a stage of its own**: relics, Gems, achievements, the shop's receipts, the market.
+- **A picture on a card is fitted by what is drawn, never by its box** (`PieceCard.DRAWN`): sized up by the box, the vest and
+  the pack stood on the band and out of the edge, and the user asked whether it was meant.
+- A piece needs its white twin (`rendered/build.py`'s `WHITE_ARMOR`, `WHITE_PIECES`), or it is never struck white, and `Reveal.Warm`
+  ahead of the moment (as the boss comes, as the panel opens): drawn nowhere else, the first one was still being fetched.
+- Moments: `EquipmentDrop.story.luau` (a control a boss piece), `DailyRewards` (Prize), `FreeRewards` (Grand).
 
 ### A story's spotlight: a button taught in its own place (2026-12-18, played in the Game place)
 
@@ -1692,9 +1772,41 @@ The user, after SAMM's and Ballarc's tutorials: "it presents the buttons where t
 you never will have them, and unlocks them one by one". `GlobalClient/UI/Spotlight` (ported from Ballarc's) dims the
 screen round one target in one Frame wearing a 6000 px UIStroke in the dim's night blue, so the target stays pressable
 through the hole; it irises down onto the target and back out on a spring (UiClock-stepped), glides from one target to
-the next, rings the hole in the speaker's colour (breathing with it), writes what to do under it (kept inside the
-screen: the abilities column's word ran off its edge) and runs squares from GOOBER's face to it while GOOBER speaks.
+the next, rings the hole in the speaker's colour (breathing with it), writes the call beside it and runs squares from
+GOOBER's face to it while GOOBER speaks.
+
+**The call is the real key, big, then what it does** (the user's, 2026-12-21, of "OR ANY SHOULDER BUTTON": "I don't even
+know what that means"; the badge on the card "may be too little"): `Components.KeyBadge` on the sources the card's own
+badge reads, TAP on the same cap on a touch screen, and the whole call takes a press. It stands beside the target on the
+side with room, never under it: under a card at the screen's edge it lay across the squares. They leave the speaker's face
+by its top, rise clear of its line and lead to the key (straight off its side they struck through its name). **A marching
+line melts into what it leads to** (`DOT_OUT`, its last 66 px, or 40% of a short line, which was never solid otherwise): the last square hidden whole left a hole until the next
+came up, and the tip blinked 4 times a second (the user's, 2026-12-21). The
+key never dips by itself (that reads as a press nobody made); its light breathes, and it goes down for a hand. Traps:
+**a badge given a second `Visible` in its props has two writers**, and whichever source changes last wins (the keyboard
+cap came back behind the pad's glyph: `KeyBadge` now drops its key on a pad); a piece leaving at a scale near 0 cannot
+be measured by it, so its size is kept from before. Pictures: `Assets/ui/tutorial_prompt/render.sh`.
+
 `hudLocks` hides every button a story has not taught yet (the pieces read `Shown(name)`, required by one path).
+
+**In the lobby** (2026-12-21, played in a Lobby playtest on a desk screen and the simulated Galaxy A16;
+`LobbyTutorialController`):
+
+- **The dim does not stop a press.** Survive a Million Monkeys' does not either: a tap on its dimmed EXIT threw the player
+  out of the step. `Shield` puts four catchers round the lit button, and `Utils/lobbyGuide.Guard` holds every screen's
+  actions to the one press asked for, so a pad's keys are held too.
+- **A button for the mouse wears no key**: the words stand alone (a CLICK cap was taken off, the user's, 2026-12-21: the ring says
+  it), a touch screen says TAP and a pad draws its button. One along the screen's foot wears its
+  call over it (`IsAbove`), GOOBER's line over that: the line's place is worked out from the slabs, the call at its loudest
+  and what a phone keeps clear at the bottom, or the call jumps over the line.
+- **A line kept to a part of the screen** is `Radio.SetBar`'s `room` (its middle and the most it takes across): between a page's
+  two panels, where EXIT and the skins make way for it. GOOBER's sign then stands beside its head.
+- **A price given away is struck out in front of the player** (`UI/PriceStrike`): a line across it, a breath, FREE slammed over
+  it. Whoever pays is seen paying: the Gems fly out of GOOBER's face (`lobbyGuide.SetPayer`), bigger than a purchase's.
+- **What it was worth is said big** (`LobbyTutorialController/Payoff`): the page alone never says it, as an upgraded ability goes
+  straight on to its next level's stats. The one number it changes counts up from what they had, its gain stamped after.
+- A button is looked up by what is drawn, never with `GamepadController.FirstIn`: a page takes the selection off its buttons
+  that have a pad key, and the finder skips them.
 
 ### The view button: first person on a touch screen (2026-12-20, rendered in rur, the swap seen in a Game place playtest)
 
@@ -7204,6 +7316,10 @@ The AFK place runs the lobby's whole HUD, so its own UI is two pieces built from
   (reading `Visible` back is an engine call).
 - **An echo off a wide piece grows by px on every side, on the piece's own corner**: scaled, the outline ran six times
   as far out at its ends, and a corner grown with it read rounder (both sent back).
+- **On a touch screen a hand stands where the key does** (`EIcons.Tap`, 82 px tall, 2026-12-21; the space was left empty
+  before): white, gold while held as the key's letter is, and pressed in with it. It has the open ring of Roblox's own
+  (`textures/ui/Controls/TouchTapIcon`; without it the hand pointed, never tapped) and a flat, evenly lit finger
+  (modelled round, it stood up at the viewer). `Prompt.story.luau` with `"Touch": true`.
 - `Show` yields while it measures the words: `PromptController` marks a prompt as being drawn and takes the plate down
   at once if it was hidden meanwhile.
 
@@ -7246,6 +7362,48 @@ card over the screen, a Plus gun opening a Plus card. Renders `Assets/ui/offer/p
   draws a Picture or a flat mark.
 - A daily reward's gun goes to its day: the DAY n slab swaps to the daily screen on that week and the day's card pings
   twice (`DailyRewardsController.Focus`).
+
+## Kill All The Monsters: The Starter Pack's badge (`StarterPackController/Badge`, 2026-12-21, rendered in rur, played in the Lobby)
+
+"The most satisfying and juicier it can be", liked whole in its first round ("I really like everything"). What made it:
+
+- **A picture cut into its pieces moves as things, not as a picture**: `Assets/ui/rendered/starter/layers.py` draws each
+  model of the shop's own picture alone at the whole picture's framing (a face, an outline with its block, a white
+  silhouette), so the pieces at rest are that picture and each can fly, land and be pushed on its own. Outlines all lie
+  under every face, so the heap reads as one outline.
+- **The way in is one cause after another**: light pulled into a point, the spikes bursting out of it with one echo of their
+  own shape, each thing thrown out on a bowed path and landing white, each landing knocking what is there already, the
+  name slammed under it lifting the heap, the saving slapped on turning it, the time wound up last.
+- **The thing does what it is**: the prize wheel spins under its pointer, which each wedge carries and lets go; under the hand
+  GOOBER tips his head and the brew tips. The hand spreads the pieces, the front ones furthest; a press pulls them
+  in and throws them out, and the card opens 0.16 s later so the throw is seen.
+- **A piece hung on another is cut by it and moves with it** (2026-12-21, the hanger over the AK-47's barrel): laid flat on
+  top its hook would ring the barrel's front, so `layers.py`'s `BEHIND` draws it without what the barrel hides, and it
+  takes the rifle's `Depth`, or the hand would pull it off.
+- **At rest only the light moves**, on a clock of its own (none on Low); every 7 s it calls.
+- **Its sounds are laid from its own beats** (`Badge.AddArrival`, a score the controller steps while it is in sight; Sounds.md
+  8): a beat moved in `Timing` moves its sound, but the burst, the wheel's turn, the time's roll and the
+  ending are baked on theirs.
+- **A row with ticking digits is laid out for its widest digits**, or it shivers every second.
+- **A time running out is `UI/Timer`** (the user, 2026-12-21: this badge's and the mission map's "should be the same
+  component"): stopwatch and words, gold then pink, each of the last 10 seconds landing both as one piece about their
+  middle with the words white. The screen gives the seconds, the words and the place; it runs its own clock. Never a
+  second one built by hand. Any other glyph beside words lands with them too: `Lettered.Slam` on the row, `IsHeld` on
+  the words.
+- A light across lettered words is a white copy of them and of their outline behind a moving band (`Lettered`'s `Shine` is
+  near invisible).
+
+### The bundles on the same badge (2026-12-21; films `Assets/ui/rendered/bundles/preview/`)
+
+- **A bundle's picture is what it gives, in one heap out of painted spikes** (the user on the Starter Pack's: "looks sick"):
+  a hero piece, the weapon across it, the small things and Gems at the foot, all the game's own models. The burst is
+  never the colour of what stands before it, and shows round the heap, never past it: long spikes shrink the goods.
+  A launcher is turned so its mouth comes at us; near-black guns are lifted, or four are one dark heap.
+- **Each thing acts as what it is** on a call, the hand and a press (`Types.TAct`: the axe spins, the broom flies a loop,
+  guns kick one after another), and rests between.
+- **Robux's glyph by lettered words is lettered too** (`Lettered.Picture`), never a bare `Components.Mark` (the user's).
+- The saving goes on the corner that hides nothing (`Looks`' `Sticker`); under 5% there is none (the Witch's and the
+  Mandrake's), as on the shop's card.
 
 ## Kill All The Monsters: the leaderboards (`LeaderboardController`, 2026-12-06, rendered in rur, played in the Lobby)
 
@@ -7809,7 +7967,7 @@ stands between the Gold counter and the toast under the crosshair (the user's as
   same speaker goes on; lit words bob and rock; once the line is whole **a light of its own colour crosses it**
   (Lettered's Shine: warming to white did not show on letters already near white); it falls out tipping.
 - **Plain words take the billboards' pale lower half, lit words and the name the deep one** (Lettered's at a card's
-  size), so the gold words stand out of the speaker's colour. Display face, 30 px, rows 1.3 of it for the block.
+  size), so the gold words stand out of the speaker's colour. Display face, 40 px (30 until 2026-12-21), rows 1.3 of it for the block.
 - **Over the HUD** the line's lowest edge stands `hudLine.OVER_GOLD` over `Gold.HEIGHT`, GOOBER's face at 3 px a pixel
   (4 in a scene), and **the toast rises out of its way** while it is up (`Utils/hudLine`: the line's top, eased as
   room over 0.14 s, about the face's slam, so the two meet for two frames at most at 60 fps). Easing the line's top

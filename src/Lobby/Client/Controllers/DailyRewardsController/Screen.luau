@@ -306,7 +306,7 @@ function Screen.Build(
 	state: Types.TDailyState,
 	actions: Types.TDailyActions,
 	lift: () -> number
-): ({ Instance }, { ImageLabel })
+): ({ Instance }, { ImageLabel }, Frame)
 	local elapsed = Parts.Elapsed(state)
 	local shown = Parts.Shown(state, elapsed)
 	-- Px the window stands off its place: dropping in decelerating as it opens, lifted accelerating as it shuts.
@@ -315,7 +315,7 @@ function Screen.Build(
 	end)
 	local tabsFaded = Parts.FadedOut(state, elapsed, shown, Timing.TABS_DELAY)
 
-	local cards, glyphs = Cards.Build(state, actions, elapsed, shown)
+	local cards, glyphs, gunPicture = Cards.Build(state, actions, elapsed, shown)
 	local tabs = table.create(DailyRewardsCore.WEEKS)
 	local scales = table.create(DailyRewardsCore.WEEKS)
 	for week = 1, DailyRewardsCore.WEEKS do
@@ -341,7 +341,8 @@ function Screen.Build(
 			}),
 		}),
 	},
-		glyphs
+		glyphs,
+		gunPicture
 end
 
 return Screen

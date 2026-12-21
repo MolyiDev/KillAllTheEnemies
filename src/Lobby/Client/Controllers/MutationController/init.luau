@@ -166,15 +166,7 @@ end
 
 -- What the LAB card wears: a brew could go now (a brew left, and two types with enough shards). Reads vide sources.
 function MutationController.CanBrew(): boolean
-	if state.BrewsLeft() <= 0 then return false end
-	local enough = 0
-	local energy = state.Energy()
-	for _, shard in PotionsCore.SHARDS do
-		if (energy[shard.Id] or 0) >= shard.Cost then
-			enough += 1
-		end
-	end
-	return enough >= 2
+	return Parts.CanBrew(state)
 end
 
 -- The recipes found (potion data Id -> { Brewed, IsNew }), for the index's POTIONS page. Reads a vide source.

@@ -14,7 +14,8 @@ export type TKind = "Gems" | "Xp" | "Spins" | "Brews" | "Gun" | "Class" | "Equip
 
 -- Amount for a counted kind (Gems, Xp, Spins, Brews, OutfitSlots); Name for a gun, piece or cosmetic; ClassId for a
 -- class. A thing held already pays GemsIfOwned instead (a gun or a class with none set: its price; else nothing).
--- IsEquipped puts a gun given in its tier's slot, as a gun bought is.
+-- IsEquipped puts a gun given in its tier's slot, as a gun bought is, and a piece of equipment on in a slot with none or
+-- everybody's own (never over one that was won).
 export type TPrize = {
 	Kind: TKind,
 	Amount: number?,
@@ -61,9 +62,9 @@ function PrizesCore.Class(classId: number): TPrize
 end
 
 -- A piece of equipment, by its Name.
-function PrizesCore.Equipment(name: string): TPrize
+function PrizesCore.Equipment(name: string, isEquipped: boolean?): TPrize
 	assert(EquipmentCore.ByName[name], `PrizesCore: no piece of equipment named {name}`)
-	return { Kind = "Equipment", Name = name }
+	return { Kind = "Equipment", Name = name, IsEquipped = isEquipped }
 end
 
 -- A cosmetic (Data/Cosmetics), by its Name.

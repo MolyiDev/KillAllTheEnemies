@@ -50,7 +50,7 @@ leaderboards; anything that helps their run takes them off. Yours comes off eith
 | Command | What it does |
 | --- | --- |
 | `imacheater` | Keep leaderboards, records, trophies, achievements and analytics on even with commands (again to stop) |
-| `bench [words]` | Measure everything this place has on your device, one thing after another (every screen, ability, gun, monster, boss move, event, look), for 25 minutes or so: leave the game alone meanwhile. With words, only what is named with one of them: `bench "ability,screen/Shop"`; a word after `-` leaves out what holds it (`bench "screen,-admin"`). `bench stop` ends it. Your class and looks are put back after. Read it with `tools/bench/bench.py` (performance/bench) |
+| `bench [words]` | Measure everything this place has on your device, one thing after another (every screen, ability, gun, monster, boss move, event, look), for 25 minutes or so: leave the game alone meanwhile. With words, only what is named with one of them: `bench "ability,screen/Shop"`; a word after `-` leaves out what holds it (`bench "screen,-admin"`). Capitals, accents and spaces do not matter (`Paìnt / Crowd` is `paint/crowd`), and words that match nothing say so on the screen. `bench stop` ends it. Your class and looks are put back after. Read it with `tools/bench/bench.py` (performance/bench) |
 | `analytics` | Print every analytics event in the server's output as it happens (again to stop). Using any other command stops your analytics, and the whole squad's for that run |
 | `gems <amount> [who]` | Give Gems, saved |
 | `level weapon\|class <name\|all> <1-6> [who]` | Own a weapon, or a class with every ability, at that level, lower than now too. A run going takes it at once (abilities keep their cooldowns) |
@@ -65,10 +65,11 @@ leaderboards; anything that helps their run takes them off. Yours comes off eith
 | `donate <robux>` | Studio only: donate as a tier's receipt would, into your save and onto TOP DONATORS, with the room's money show and your receipt, and the Donor Shades with the first |
 | `achievements finish <name\|all>` | Finish an achievement (or all) and pay it, with its notice in a match or its moment on the ORDERS screen's tab (no badge) |
 | `achievements unsee` / `achievements clear` | Play every finished one again on the tab's next look / forget them all |
-| `trick <roar\|shield\|stomp\|impale\|jar\|trophy>` | Set off a worn piece's trick |
+| `trick <roar\|shield\|stomp\|impale\|jar\|trophy\|goober>` | Set off a worn piece's trick |
 | `plus on\|off\|reset` | Count as a Roblox Plus member or not |
 | `premium on\|off\|reset` | Count as Premium or not (AFK Gems) |
 | `trial on\|off\|reset` | Count as on Roblox's own free trial of COLORS for this session, or not |
+| `starterpack <seconds>\|clear` | How long your Starter Pack is still offered (its badge in the lobby, its card in the shop); `clear` forgets its clock, which starts again in the next lobby you load into. Holding it already, `take offer` it first |
 | `trials end\|clear` | End your free trial of COLORS (TRY on its card) now, its question coming in the lobby; `clear` also forgets it, so it can be tried again |
 | `policy on\|off\|reset` | Paid random items off (on) or allowed (off) |
 | `gift <thing> ... [who]` | Give something to keep: `weapon`, `class`, `gear` or `cosmetic` `<name\|all>`, `shards <type\|all> <amount>`, `potion <name\|all> <rarity\|random> <count>`, `order <daily\|weekly\|all> <place 1-5, or 0 for every one>` (finished and paid), `offer <name>` (a store bundle, pass or pack, shown as a gift from you), `achievement <name\|all>` (finished and paid as if earned, with its Roblox badge) |
@@ -128,6 +129,7 @@ leaderboards; anything that helps their run takes them off. Yours comes off eith
 | `mission crystals`, `mission drill` | Give the run a mission now (PlanMissions.md): its first stage comes as soon as no boss is out; the pods still come after every boss, and going home before it is done leaves its prize behind |
 | `mission next` | End the stage on as done (it pays nobody), or let the next one come now |
 | `mission clear` | Take the mission off: the run is the waves alone again |
+| `mission armor` | Your next completed mission gives a piece of Bravo's armor you lack for sure (it is rolled as the pod takes you home) |
 | `mission fuel`, `mission down` | Guard the Drill: one cell of fuel for the drill standing, or break it down now |
 | `siege <crystals>` | Give yourself this many crystals in the Crystal Siege standing and end it now as held, to see a prize step and its chest: 12 a Wooden Chest, 28 Rare, 50 Epic, 80 Legendary |
 | `pad <climb\|buy>` | The weapon pads: move your offer on to the next better weapon, or give you the one offered as if you had paid for it (WeaponPadService) |
@@ -163,6 +165,7 @@ leaderboards; anything that helps their run takes them off. Yours comes off eith
 | `levels set <level>` | Set your level |
 | `levels pass` | Give or take the premium pass |
 | `levels reset` | Unclaim every level reward |
+| `tutorial on` / `tutorial off` / `tutorial run` (the Lobby's) | Play the tutorial's lobby part again from its first gift: your UZI and your Decoy's levels go back to a new player's, everything else is kept / end it / all of it as a new player has it: sent to its run at once, then back here for the gifts (a live server only: Studio cannot teleport). The run itself is the Game place's `tutorial` |
 | `titles give <title\|all> [who]` | Own a title without its goal (its name without spaces: `armyofone`) |
 | `titles new` / `titles clear` | Make every owned title NEW and its toast due again (it plays next visit) / take back every title given, seen and worn |
 | `index discover\|forget <name\|enemies\|potions\|events\|relics\|passives\|all>` | Discover or forget index entries (an event: met; a relic or a passive: found once) |

@@ -125,10 +125,13 @@ end
 
 -- What choosing `choice` (an EChoices) says on the tip at the player's pod: its name, its accent, what it pays and how
 -- many of the squad chose it. EXTRACT with the run's mission not done warns that its prize stays behind (a rest comes
--- after every boss, the mission done or not). Nil for a choice with no words.
+-- after every boss, the mission done or not); KEEP GOING with it done says that dying loses it, as only a pod home pays
+-- it. Nil for a choice with no words.
 function RestController.ChoiceTip(choice: number): nearTip.TInfo?
 	local isEarly = choice == EChoices.Extract and MissionsController.IsUndone()
-	local title, accent, line = Panel.Option(choice, bosses(), if isEarly then MissionsController.State.Gems else 0)
+	local mission = MissionsController.State
+	local isAtRisk = isEarly or (choice == EChoices.Continue and mission.IsDone)
+	local title, accent, line = Panel.Option(choice, bosses(), if isAtRisk then mission.Gems else 0)
 	if not title or not accent or not line then return nil end
 	local count = counts[choice] or 0
 	return {

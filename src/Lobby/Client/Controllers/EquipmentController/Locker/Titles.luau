@@ -23,6 +23,7 @@ local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.
 local Scrollbar = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Scrollbar)
 local SegmentBar = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.SegmentBar)
 local TabBar = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TabBar)
+local TextFit = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TextFit)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local TitleText = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TitleText)
@@ -55,30 +56,34 @@ local Look = table.freeze({
 	BOTTOM_ROOM = 24,
 	-- The rows: as wide as the grid's cards reach, 22 apart (a press's brackets), the first CARD_TOP under the window's
 	-- top.
-	ROW = Vector2.new(632, 92),
-	STEP = 114,
+	ROW = Vector2.new(632, 110),
+	STEP = 132,
 	CARD_TOP = 18,
-	ROW_TITLE = Vector2.new(24, 28),
+	ROW_TITLE = Vector2.new(24, 29),
 	ROW_TEXT = 30,
-	ROW_TITLE_WIDTH = 440,
-	LINE_Y = 54,
-	LINE_TEXT = 16,
-	-- The bar, and its figure after it, all clear of the rarity's column (the widest figure, 999,999 / 1,000,000).
-	BAR = Vector2.new(24, 66),
-	BAR_WIDTH = 290,
-	FIGURE_X = 326,
-	FIGURE_WIDTH = 160,
-	FIGURE_TEXT = 15,
+	ROW_TITLE_WIDTH = 394,
+	-- The line's room, clear of the state's column. A longer language's line or rarity is drawn down to LEAST to fit.
+	LEAST = 16,
+	LINE_Y = 62,
+	LINE_TEXT = 20,
+	LINE_WIDTH = 430,
+	-- The bar, and its figure after it, all clear of the state's column (the widest figure, 999,999 / 1,000,000).
+	BAR = Vector2.new(24, 78),
+	BAR_WIDTH = 220,
+	FIGURE_X = 256,
+	FIGURE_WIDTH = 184,
+	FIGURE_TEXT = 20,
 	-- On the right, clear of NEW's band across the corner: the rarity's word along the top, under it the state: its
 	-- middle, the padlock's or tick's size, the word under it.
-	RARITY_Y = 22,
-	RARITY_TEXT = 14,
-	STATE = Vector2.new(532, 48),
+	RARITY_Y = 23,
+	RARITY_TEXT = 20,
+	RARITY_WIDTH = 124,
+	STATE = Vector2.new(490, 56),
 	STATE_GLYPH = 30,
-	STATE_TEXT = 15,
+	STATE_TEXT = 20,
 	NEW_ALONG = 72,
 	NEW_THICKNESS = 22,
-	NEW_TEXT = 14,
+	NEW_TEXT = 20,
 	-- Over the avatar's head: the title alone in px (room round it for its particles, TitleText.REACH), drawn at
 	-- PX_STUDS (the dressing room's lens draws a stud about 80 px at 1080), its bottom HEAD_GAP studs over the head's
 	-- top.
@@ -327,8 +332,8 @@ function Titles.Build(
 			Width = Layout.PANEL_SIZE.X,
 			Fill = true,
 			HasRule = true,
-			Badge = function(index: number): number
-				return if index == 2 then TitlesController.NewCount() else 0
+			IsWaiting = function(index: number): boolean
+				return index == 2 and TitlesController.NewCount() > 0
 			end,
 		}),
 	})
@@ -348,6 +353,7 @@ function Titles.Build(
 		local id = entry.Id
 		local rarity = Theme.Rarities[entry.Rarity]
 		local target = TitlesCore.TargetOf(entry)
+		local description = TitlesCore.DescriptionOf(entry)
 		local hand = Hand.React("Take")
 		local refusedAt = source(-math.huge)
 		local order = derive(function(): number
@@ -482,11 +488,11 @@ function Titles.Build(
 				Bits.Label({
 					Name = "Line",
 					Position = UDim2.fromOffset(Look.ROW_TITLE.X, Look.LINE_Y - Look.LINE_TEXT / 2),
-					Size = UDim2.fromOffset(Look.FIGURE_X + Look.FIGURE_WIDTH - Look.ROW_TITLE.X, Look.LINE_TEXT),
-					TextSize = Look.LINE_TEXT,
+					Size = UDim2.fromOffset(Look.LINE_WIDTH, Look.LINE_TEXT),
+					TextSize = TextFit.Fit(description, Look.LINE_TEXT, Look.LINE_WIDTH, Look.LEAST),
 					FontFace = Font.DisplayBold,
 					TextColor3 = Palette.Lavender,
-					Text = TitlesCore.DescriptionOf(entry),
+					Text = description,
 				}),
 				SegmentBar.Build({
 					Width = Look.BAR_WIDTH,
@@ -527,8 +533,8 @@ function Titles.Build(
 					Name = "Rarity",
 					AnchorPoint = Vector2.new(0.5, 0.5),
 					Position = UDim2.fromOffset(Look.STATE.X, Look.RARITY_Y),
-					Size = UDim2.fromOffset(110, Look.RARITY_TEXT),
-					TextSize = Look.RARITY_TEXT,
+					Size = UDim2.fromOffset(Look.RARITY_WIDTH, Look.RARITY_TEXT),
+					TextSize = TextFit.Fit(rarity.Text, Look.RARITY_TEXT, Look.RARITY_WIDTH, Look.LEAST),
 					TextXAlignment = Enum.TextXAlignment.Center,
 					TextColor3 = accent,
 					Text = rarity.Text,

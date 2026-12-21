@@ -24,6 +24,7 @@ local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local NetworkMeta = require(ServerScriptService.GlobalServer.NetworkMeta)
 local AnalyticsEventsService = require(ServerScriptService.GlobalServer.Services.AnalyticsEventsService)
 local DatabaseService = require(ServerScriptService.GlobalServer.Services.DatabaseService)
+local LobbyTutorialService = require(script.Parent.LobbyTutorialService)
 local JoinData = require(ServerScriptService.GlobalServer.Utils.JoinData)
 local InvitesCore = require(ReplicatedStorage.GlobalShared.Core.InvitesCore)
 local MapsCore = require(ReplicatedStorage.GlobalShared.Core.MapsCore)
@@ -460,6 +461,7 @@ function LobbyService.Join(player: Player, pad: TPad, isInvited: boolean?)
 	pad.Spots[player] = spot
 	padOfPlayer[player] = pad
 	AnalyticsEventsService.LogOnboarding(player, "PadEntered")
+	if pad.Phase == EPhase.Open then AnalyticsEventsService.LogOnboarding(player, "PartyMade") end
 	arrivingUntil[player] = os.clock() + Tune.ARRIVAL_GRACE_SECONDS
 
 	-- Sat in its pod at once; a body still loading is held by the first poll that finds its root.
@@ -573,6 +575,8 @@ local function startTeleport(pad: TPad)
 	local run = pad.Run
 	-- A pose far from the seat has a clip of its own back into it; the rest fade there.
 	for _, member in pad.Members do
+		-- As they go, not once they are there: a teleport that fails leaves them in an ordinary lobby.
+		LobbyTutorialService.Finish(member)
 		local seat = seated[member]
 		local out = if seat then podClips.OUTS[seat.Pose] else nil
 		playClip(member, out or "Seat", if out then Tune.LAUNCH_FADE else Tune.POSE_FADE)
@@ -769,7 +773,11 @@ end
 local function sendToMatch(player: Player, jobId: string)
 	if RunService:IsStudio() or EPlaceIds.Game == 0 then return end
 	local match = JoinData.FindOpenAsync(jobId)
-	if not match or not player.Parent then return end
+	if not player.Parent then return end
+	if not match then
+		LobbyTutorialService.TurnAway(player)
+		return
+	end
 
 	local token = HttpService:GenerateGUID(false)
 	local ok, err = pcall(function()
@@ -785,7 +793,12 @@ local function sendToMatch(player: Player, jobId: string)
 			SecureToken = token,
 		})
 	end)
-	if not ok then warn(`[LobbyService] sending {player.Name} on to their friend's match failed: {err}`) end
+	if ok then
+		LobbyTutorialService.PassOn(player)
+		return
+	end
+	warn(`[LobbyService] sending {player.Name} on to their friend's match failed: {err}`)
+	LobbyTutorialService.TurnAway(player)
 end
 
 LobbyService.OnPlayerConnected = function(player: Player)
@@ -969,6 +982,9 @@ ClientNetworkLobby.PickParty.On(
 		end
 
 		pad.Phase = EPhase.Open
+		for _, member in pad.Members do
+			AnalyticsEventsService.LogOnboarding(member, "PartyMade")
+		end
 		pad.IsTimeAdded = false
 		runFor(pad, PadsCore.COUNTDOWN_SECONDS)
 		shortenIfFull(pad)

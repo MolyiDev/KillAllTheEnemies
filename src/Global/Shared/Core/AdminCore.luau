@@ -839,6 +839,7 @@ local OFFER_ICONS = table.freeze({
 	Vip = { EIcons.Crown, "Gold" },
 	DoubleGems = { EIcons.GemDouble, "Steel" },
 	DoubleXp = { EIcons.XpWings, "Violet" },
+	DoubleShards = { EIcons.ShardDouble, "Gold" },
 	ExtraSpin = { EIcons.SpinPlus, "Pink" },
 	Luck = { EIcons.Clover, "Green" },
 	PotionSlot = { EIcons.PotionRack, "Violet" },

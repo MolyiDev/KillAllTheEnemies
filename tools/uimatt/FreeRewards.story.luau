@@ -13,7 +13,11 @@ local RunService = game:GetService("RunService")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local FreeRewardsCore = require(ReplicatedStorage.Shared.Core.FreeRewardsCore)
+local BakedLooks = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.BakedLooks)
 local Icons = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Icons)
+local LoadoutCore = require(ReplicatedStorage.GlobalShared.Core.LoadoutCore)
+local RevealScreen = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.RevealScreen)
+local weaponReveal = require(StarterPlayer.StarterPlayerScripts.Client.Utils.weaponReveal)
 local FreeRewardsUI = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.FreeRewardsController.FreeRewardsUI)
 local Backdrop = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.ShopController.Backdrop)
 
@@ -81,6 +85,14 @@ for _, handle in if scar then scar:GetDescendants() else {} do
 	handle:Destroy()
 end
 
+for page, image in BakedLooks.Pages do
+	SWAPS[image] = `file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/baked/BakedPage{page}.png`
+end
+for page, image in Icons.PICTURE_PAGES do
+	SWAPS[image] = `file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures{page}.png`
+end
+SWAPS["rbxassetid://131076345923453"] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/effects/pistol/soft.png"
+
 local function swapImages(root: Instance)
 	local function swap(instance: Instance)
 		if not (instance:IsA("ImageLabel") or instance:IsA("ImageButton")) then return end
@@ -116,6 +128,7 @@ return {
 	},
 	story = function(props)
 		local moment = props.controls.Moment()
+		local gunPicture: any
 		local steps = {}
 		for index in FreeRewardsCore.STEPS do
 			steps[index] = {
@@ -134,6 +147,7 @@ return {
 			IsGrandDone = source(false),
 			IsGrandWaiting = source(false),
 			GrandAt = source(-math.huge),
+			IsGunOut = source(false),
 			ReadyAt = source(-math.huge),
 			GrandNudgedAt = source(-math.huge),
 			Message = source("EVERY STEP PAYS GEMS. DO THEM ALL FOR THE SCAR!"),
@@ -192,12 +206,16 @@ return {
 			doneUpTo(4)
 			state.IsGrandWaiting(true)
 			at(CLAIM_AT, function()
-				state.IsGrandWaiting(false)
-				state.IsGrandDone(true)
-				state.GrandAt(os.clock())
-				state.Message("THE SCAR IS YOURS! FIND IT IN WEAPONS")
-				state.MessageKind("Good")
-				state.MessageAt(os.clock())
+				state.IsGunOut(true)
+				weaponReveal.Play(LoadoutCore.ByName[FreeRewardsCore.GRAND_GUN], gunPicture, function()
+					state.IsGunOut(false)
+					state.IsGrandWaiting(false)
+					state.IsGrandDone(true)
+					state.GrandAt(os.clock())
+					state.Message("THE SCAR IS YOURS! FIND IT IN WEAPONS")
+					state.MessageKind("Good")
+					state.MessageAt(os.clock())
+				end)
 			end)
 		end
 
@@ -210,10 +228,11 @@ return {
 			connection:Disconnect()
 		end)
 
-		local children = FreeRewardsUI.Build(state, {
+		local children, _, _, gunPiece = FreeRewardsUI.Build(state, {
 			Close = function() end,
 			Press = function() end,
 		})
+		gunPicture = gunPiece
 		local root = create("Frame")({
 			Name = "FreeRewards",
 			Size = UDim2.fromScale(1, 1),
@@ -221,6 +240,7 @@ return {
 			children,
 		})
 		swapImages(root)
+		RevealScreen.Host = root
 		return root
 	end,
 }

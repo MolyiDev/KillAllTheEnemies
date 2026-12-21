@@ -1,6 +1,7 @@
 -- The banner of what an admin sets loose (AbuseBanner), for rur to render as Admin.story is (its header has the command).
 -- Moment: Disco, GemRain (a thing begun), Speech and LongSpeech (an announcement, one of the most letters), for `render`
--- at 1.5 s or `sequence` from 0.
+-- at 1.5 s or `sequence` from 0. Under: what stands over it, its bottom edge in px (the boss's bar: 274 on a phone, 219
+-- on a PC).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local StarterPlayer = game:GetService("StarterPlayer")
@@ -103,7 +104,7 @@ local BANNERS = {
 
 return {
 	vide = vide,
-	controls = { Moment = { "Disco", "GemRain", "Speech", "LongSpeech" } },
+	controls = { Moment = { "Disco", "GemRain", "Speech", "LongSpeech" }, Under = 0 },
 	story = function(props)
 		local from = UiClock.Now() + 0.1
 		local now = source(UiClock.Now())
@@ -119,7 +120,7 @@ return {
 				return BANNERS[moment]
 			end, function()
 				return from
-			end, now),
+			end, now, props.controls.Under),
 		})
 		swapImages(root)
 		return root

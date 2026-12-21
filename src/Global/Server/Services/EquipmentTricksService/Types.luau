@@ -42,6 +42,12 @@ export type TField = {
 	StrikeOne: (wearer: TWearer, target: any, damage: number, mark: TData.TDebuffMark?) -> (),
 	-- Everything within `radius` of `center` on its floor walks at `share` of its speed for `seconds` (never a boss).
 	Slow: (center: Vector3, radius: number, share: number, seconds: number) -> (),
+	-- How many standing bodies are within `radius` of `center` across its floor, and the middle of them (nil for none).
+	Crowd: (center: Vector3, radius: number) -> (number, Vector3?),
+	-- `player`'s health and its most.
+	HealthOf: (player: Player) -> (number, number),
+	-- `player` is paid the Gold of `kills` ordinary kills, its coins thrown out of `at`. Nothing where no Gold is made.
+	Pay: (player: Player, kills: number, at: Vector3) -> (),
 	-- `player`'s body gets `amount` health back.
 	Heal: (player: Player, amount: number) -> (),
 	-- `player`'s blows deal `share` more for as long as it is set (0 takes it off): a trick's stack of damage.

@@ -7,7 +7,8 @@
 -- match, opening 0.2 s in: three bars fill from where they were seen, two finished orders are stamped one after
 -- the other and pay their Gems into the counter and their XP into the level plate), Deal (a new day's board, never
 -- looked at, dealt in), Weekly (the weekly board at rest), Tab (WEEKLY picked 0.2 s in, its finished order replayed),
--- Close (shutting 0.6 s in).
+-- Close (shutting 0.6 s in), Waiting (opening on DAILY 0.2 s in with a weekly order and an achievement finished and
+-- not seen: both their tabs call).
 -- The ACHIEVEMENTS tab: Wall (at rest, a player of some weeks, the nearest on the card), WallNone (a new player's),
 -- WallAll (every one done), WallSecret (a secret one picked), WallTitle (one that gives a title picked), WallScroll
 -- (scrolled to its end 0.6 s in), WallTab (picked 0.2 s in from DAILY), WallOpen (the screen opening on it 0.2 s in,
@@ -45,35 +46,14 @@ local create = vide.create
 local REPO = "file:///home/molyi/Projects/KillAllTheMonsters/"
 local RENDERED = REPO .. "Assets/ui/rendered/"
 local SWAPS = {
-	["rbxassetid://121967489305929"] = RENDERED .. "Pictures1.png",
-	["rbxassetid://103977304531430"] = RENDERED .. "Pictures2.png",
-	["rbxassetid://120452785674769"] = RENDERED .. "Pictures3.png",
-	["rbxassetid://97937910191948"] = RENDERED .. "Pictures4.png",
-	["rbxassetid://91545896495335"] = RENDERED .. "Pictures5.png",
-	["rbxassetid://84093583395783"] = RENDERED .. "Pictures6.png",
-	[Icons.Pictures.ClassLich.Image] = RENDERED .. "Pictures7.png",
-	[Icons.Pictures.AuraLichWhite.Image] = RENDERED .. "Pictures8.png",
-	[Icons.Pictures.WaveTally.Image] = RENDERED .. "Pictures9.png",
-	[Icons.Pictures.MeteorCrystal.Image] = RENDERED .. "Pictures10.png",
-	[Icons.Pictures.RelicGolemPebble.Image] = RENDERED .. "Pictures11.png",
-	[Icons.Pictures.RelicHuntersTally.Image] = RENDERED .. "Pictures12.png",
-	[Icons.Pictures.WeaponBoombox.Image] = RENDERED .. "Pictures13.png",
-	[Icons.Pictures.WeaponLaserCannon.Image] = RENDERED .. "Pictures14.png",
-	[Icons.Pictures.WeaponUmp45.Image] = RENDERED .. "Pictures15.png",
-	[Icons.Pictures.PassiveSceneStoneHeart.Image] = RENDERED .. "Pictures16.png",
-	[Icons.Pictures.EnemySlammerSilhouette.Image] = RENDERED .. "Pictures17.png",
-	[Icons.Pictures.LookWitchHat.Image] = RENDERED .. "Pictures18.png",
-	[Icons.Pictures.Shard.Image] = RENDERED .. "Pictures19.png",
-	[Icons.Pictures.ShoppingBagWhite.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures24.png",
-	[Icons.Pictures.GearWhite.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures25.png",
-	[Icons.Pictures.Rocket.Image] = RENDERED .. "Pictures28.png",
-	[Icons.Pictures.CritDamage.Image] = RENDERED .. "Pictures29.png",
-	[Icons.Pictures.Horseshoe.Image] = RENDERED .. "Pictures30.png",
 	[Icons.SHOWCASE] = REPO .. "Assets/ui/hud/Showcase.png",
 	[Icons.MEDAL] = REPO .. "Assets/ui/hud/Medal.png",
 	[Icons.IMAGE] = REPO .. "Assets/ui/hud/Icons.png",
 	[Icons.PANEL_TEXTURE] = REPO .. "Assets/ui/hud/PanelTexture.png",
 }
+for page, image in Icons.PICTURE_PAGES do
+	SWAPS[image] = `{RENDERED}Pictures{page}.png`
+end
 for page, image in BakedLooks.Pages do
 	SWAPS[image] = `{REPO}Assets/ui/baked/BakedPage{page}.png`
 end
@@ -138,7 +118,7 @@ local function boardsOf(moment: string, now: number)
 		daily.Progress = { 0, 0, 0, 0, 0 }
 		daily.Claimed = { false, false, false, false, false }
 		daily.Seen = nil
-	elseif moment == "Tab" then
+	elseif moment == "Tab" or moment == "Waiting" then
 		weekly.Progress = { 2410, 200, 15, 1, 150 }
 		weekly.Claimed = { false, true, true, false, true }
 		weekly.Seen = { 1830, 200, 14, 1, 150 }
@@ -228,7 +208,7 @@ local function achievementsOf(moment: string)
 		finish(name)
 		seen[indexOf(name)] = from
 	end
-	if moment == "Finish" or moment == "FinishSkip" or moment == "FinishClose" then
+	if moment == "Finish" or moment == "FinishSkip" or moment == "FinishClose" or moment == "Waiting" then
 		finishNow("BugSpray", 0)
 		seen[indexOf("HordeBreaker")] = 4100
 	elseif moment == "FinishCommon" then
@@ -378,6 +358,7 @@ return {
 			"Weekly",
 			"Tab",
 			"Close",
+			"Waiting",
 			"Wall",
 			"WallNone",
 			"WallAll",
@@ -407,7 +388,11 @@ return {
 		local boards = boardsOf(moment, start)
 		local isFinish = string.sub(moment, 1, 6) == "Finish"
 		local isWall = isFinish or string.sub(moment, 1, 4) == "Wall"
-		local isOpening = moment == "Return" or moment == "Deal" or moment == "WallOpen" or isFinish
+		local isOpening = moment == "Return"
+			or moment == "Deal"
+			or moment == "WallOpen"
+			or moment == "Waiting"
+			or isFinish
 		local board = if moment == "Weekly" then 2 elseif isWall and moment ~= "WallTab" then Parts.ACHIEVEMENTS else 1
 
 		local state = {

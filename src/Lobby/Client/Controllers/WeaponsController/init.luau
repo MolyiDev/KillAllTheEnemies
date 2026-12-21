@@ -45,6 +45,7 @@ local TData = require(ReplicatedStorage.Types.TData)
 local Types = require(script.Types)
 local frameLabel = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.frameLabel)
 local uiSounds = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.uiSounds)
+local lobbyGuide = require(script.Parent.Parent.Utils.lobbyGuide)
 
 local ServerNetworkLoadout = NetworkMeta.Server.Loadout
 local ClientNetworkLoadout = NetworkMeta.Client.Loadout
@@ -215,6 +216,7 @@ end
 
 -- The pad's L2 / R2: the look `by` on from the one on show, with a swatch's own click.
 local function stepLook(by: number)
+	if lobbyGuide.IsOn() then return end
 	if pickLook(state.Look() + by) then SoundsCore.PlayClick() end
 end
 
@@ -229,7 +231,7 @@ end
 
 -- The tier `step` tabs on from the one up, round past the end (the pad's shoulders).
 function WeaponsController.TurnTab(step: number)
-	if not state.IsOpen() then return end
+	if not state.IsOpen() or lobbyGuide.IsOn() then return end
 	pickTier((state.Tier() - 1 + step) % LoadoutCore.TIERS + 1)
 end
 
@@ -294,7 +296,8 @@ end
 local function buy(gunId: number)
 	local gun = DataCore.Weapons.ById[gunId]
 	if not gun or not canAsk(gunId) then return end
-	if state.Gems() < gun.Price then
+	-- The tutorial's gift is GOOBER's to pay (the server knows it too).
+	if state.Gems() < gun.Price and not lobbyGuide.IsGift("Gun") then
 		refuse(state.LockedAt)
 		cannotAfford("Weapon", gun.Id)
 		return
@@ -437,6 +440,8 @@ local actions: Types.TWeaponsActions = {
 	end,
 }
 
+lobbyGuide.Guard(actions :: any, { "Stir" })
+
 local function apply(loadout: TLoadout)
 	state.Levels(loadout.Levels)
 	state.Equipped(loadout.Equipped)
@@ -448,7 +453,7 @@ end
 -- Where Gems set off, from where the HUD's glyph stands now: both are measured from under the top bar, so the
 -- difference is the glyph's place in the screen's 1920 x 1080 however the two guis are scaled.
 local function measureGemsFrom()
-	local glyph, page = gemsTarget, root
+	local glyph, page = lobbyGuide.Payer() or gemsTarget, root
 	if glyph and glyph.Parent and page then
 		state.GemsFrom((glyph.AbsolutePosition + glyph.AbsoluteSize / 2 - page.AbsolutePosition) / state.Scale())
 	end
@@ -569,7 +574,7 @@ WeaponsController.OnStart = function()
 	local firstCard = GamepadController.FirstIn("Weapons", { "Cards>", "Exit" })
 	GamepadController.Screen({
 		IsOpen = WeaponsController.IsOpen,
-		Close = WeaponsController.Close,
+		Close = actions.Close,
 		Bench = { Open = WeaponsController.Open },
 		First = function(): GuiObject?
 			local gun = selectedGun()

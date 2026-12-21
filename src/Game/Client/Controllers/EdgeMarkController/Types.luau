@@ -14,6 +14,9 @@ type Source<T> = vide.Source<T>
 --   top is over the view (a tall thing up close).
 -- - IsPinnable: false shows it only while its thing is on screen, never pinned to the edge (a second mark on the same
 --   thing as another, which would pin on top of it).
+-- - IsUpright: with its Height, a thing whose foot is on screen keeps its mark straight over it, held down under the
+--   top band where its top is up in it, or beside it at the screen's sides; without it the mark slides along the band
+--   toward the middle, over whatever stands there (one crystal of a field of them).
 export type TSpec = {
 	Picture: string,
 	Accent: Color3,
@@ -23,6 +26,7 @@ export type TSpec = {
 	ShowFrom: number?,
 	Height: number?,
 	IsPinnable: boolean?,
+	IsUpright: boolean?,
 }
 
 -- How a mark ended: the thing taken (Done), gone out of reach (Lost), or simply taken off (Gone).

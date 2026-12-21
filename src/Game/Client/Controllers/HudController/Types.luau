@@ -117,6 +117,8 @@ export type TResults = {
 	-- The Gems the run had earned as it ended, and the profile's Gems then (which already held them).
 	Gems: Source<number>,
 	TotalGems: Source<number>,
+	-- The done mission's Gems the squad fell with, which only a pod home pays (0: no mission, or not done).
+	MissionLost: Source<number>,
 	-- What doubling them costs in Robux, 0 with nothing to double or once it is done.
 	DoubleRobux: Source<number>,
 	-- An ad that pays the doubling can be shown right now.

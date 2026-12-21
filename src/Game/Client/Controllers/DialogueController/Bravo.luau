@@ -1,7 +1,8 @@
 -- A Bravo trooper as a speaker in the radio line: their pixel portrait in the meter's place (bravoFace, the same face
 -- their head wears in the world), in the line's mood, the mouth at the voice's pace, torn into static and dark when
 -- the voice is cut.
-local Radio = require(script.Parent.Radio)
+local StarterPlayer = game:GetService("StarterPlayer")
+local Radio = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Radio)
 local bravoFace = require(script.Parent.Parent.Parent.Utils.bravoFace)
 
 local Bravo = {}

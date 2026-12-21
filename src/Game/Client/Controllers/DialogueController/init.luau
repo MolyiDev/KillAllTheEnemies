@@ -3,20 +3,19 @@
 -- theirs (Bravo: the face their head wears in the world); any other voice has the meter. A scene tells it its
 -- letterbox's bar first (Begin), or that the line is said over the HUD, where it stands over the Gold counter and the
 -- toast rises out of its way (hudLine), and lets go as it ends (End); a line takes no input, a scene's skip skipping it
--- with the rest. GOOBER's and Bravo's lines are voiced (Voices: a line's file by its words), one voice at a time.
+-- with the rest. GOOBER's and Bravo's lines are voiced (UI/Radio/speak), one voice at a time.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local SoundService = game:GetService("SoundService")
 local StarterPlayer = game:GetService("StarterPlayer")
+local Workspace = game:GetService("Workspace")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local Bravo = require(script.Bravo)
-local Goober = require(script.Goober)
-local Radio = require(script.Radio)
-local Voices = require(script.Voices)
 local Gold = require(script.Parent.HudController.Gold)
-local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local hudLine = require(script.Parent.Parent.Utils.hudLine)
 local GooberFace = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.GooberFace)
+local Radio = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Radio)
+local Goober = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Radio.Goober)
+local speak = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Radio.speak)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local TypedLine = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TypedLine)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
@@ -28,43 +27,21 @@ local radio: Radio.TRadio? = nil
 local goober: Radio.TPortrait? = nil
 -- Bravo's portraits, made as each first speaks.
 local bravo: { [number]: Radio.TPortrait } = {}
--- The line's voice playing: a new line takes its place, a skip stops it.
-local voice: Sound? = nil
 
-local function hush()
-	local current = voice
-	if not current then return end
-	voice = nil
-	current:Destroy()
-end
-
--- `speaker`'s voice (Voices' key: Bravo, Goober) for the line `text` (rich text), if it has one. A cut line's voice
--- holds its own cut (the radio's static burst at the word it breaks on), so a scene's Cut lets it play out.
-local function speak(speaker: string, text: string)
-	hush()
-	local name = Voices[speaker][(string.gsub(text, "<[^>]*>", ""))]
-	local source = if name then SoundsCore.FindNamed("Voices." .. speaker, name) else nil
-	if not source then return end
-	local made = source:Clone()
-	made.Parent = SoundService
-	made:Play()
-	voice = made
-	made.Ended:Once(function()
-		if voice == made then voice = nil end
-		made:Destroy()
-	end)
+-- The camera's, never the ScreenGui's own: switched off it has no size of the screen's yet, and a match's first line was
+-- laid out for one 600 px tall.
+local function screenSize(): Vector2
+	return Workspace.CurrentCamera.ViewportSize
 end
 
 -- Where a line over the HUD stands: its lowest edge in screen px over the screen's bottom.
 local function overGold(): number
-	local height = if screen then screen.AbsoluteSize.Y else 1080
-	return math.round(Theme.HudScale(height) * (Gold.HEIGHT + hudLine.OVER_GOLD))
+	return math.round(Theme.HudScale(screenSize().Y) * (Gold.HEIGHT + hudLine.OVER_GOLD))
 end
 
 -- A line over the HUD came in with its top `top` screen px over the screen's bottom, or went (nil).
 local function placed(top: number?)
-	local height = if screen then screen.AbsoluteSize.Y else 1080
-	hudLine.Set(if top then top / Theme.HudScale(height) else 0, UiClock.Now())
+	hudLine.Set(if top then top / Theme.HudScale(screenSize().Y) else 0, UiClock.Now())
 end
 
 local function step(now: number): boolean
@@ -88,7 +65,7 @@ function DialogueController.Goober(text: string, mood: GooberFace.TMood?, hold: 
 	if not current or not screen then return end
 	screen.Enabled = true
 	current.Say(text, Goober.NAME, Goober.COLOR, hold, goober, mood)
-	speak("Goober", text)
+	speak.Say("Goober", text)
 	UiClock.Wake(step)
 end
 
@@ -118,7 +95,7 @@ function DialogueController.Bravo(
 	end
 	screen.Enabled = true
 	current.Say(text, speaker, color, hold, portrait, mood)
-	speak("Bravo", text)
+	speak.Say("Bravo", text)
 	UiClock.Wake(step)
 end
 
@@ -129,7 +106,7 @@ function DialogueController.Say(text: string, speaker: string, color: Color3, ho
 	screen.Enabled = true
 	current.Say(text, speaker, color, hold)
 	-- A voice with no face has no file: the line before stops all the same.
-	hush()
+	speak.Hush()
 	UiClock.Wake(step)
 end
 
@@ -143,7 +120,7 @@ function DialogueController.End(isAtOnce: boolean?)
 	local current = radio
 	if not current then return end
 	if isAtOnce then
-		hush()
+		speak.Hush()
 		current.Clear()
 		if screen then screen.Enabled = false end
 		return
@@ -168,7 +145,7 @@ DialogueController.OnStart = function()
 	area.BackgroundTransparency = 1
 	area.Size = UDim2.fromScale(1, 1)
 	area.Parent = made
-	radio = Radio.New(area, UiClock.Now, placed)
+	radio = Radio.New(area, UiClock.Now, placed, screenSize)
 	goober = Goober.New(UiClock.Now)
 	made.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
 	screen = made

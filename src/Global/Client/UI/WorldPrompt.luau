@@ -1,8 +1,8 @@
 --!nonstrict
 -- The house look of a Custom-style ProximityPrompt (Roblox draws nothing for one): a dark plate over the prompt's part
--- with the key to press, the prompt's own words (ActionText over ObjectText, as each prompt sets them in Studio) and a
--- picture of what it gives hanging off its far end. Roblox still reads the prompt's key and pad button itself;
--- PromptController shows the plate for the prompts a system asks it to draw.
+-- with the key to press (a hand on a touch screen), the prompt's own words (ActionText over ObjectText, as each prompt
+-- sets them in Studio) and a picture of what it gives hanging off its far end. Roblox still reads the prompt's key and
+-- pad button itself; PromptController shows the plate for the prompts a system asks it to draw.
 --
 -- Every frame of it is a function of one timeline of stamps (TTimeline: shown, held, let go, gone through, hidden),
 -- which the prompt's own events set, so tools/uimatt/Prompt.story.luau draws the game's plate from a script.
@@ -27,6 +27,7 @@ local UiClock = require(script.Parent.UiClock)
 local WorldWords = require(script.Parent.WorldWords)
 local frameLabel = require(script.Parent.Parent.Utils.frameLabel)
 local uiSounds = require(script.Parent.Parent.Utils.uiSounds)
+local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 
 local create = vide.create
 local derive = vide.derive
@@ -113,6 +114,8 @@ local Layout = table.freeze({
 	HEIGHT = 100,
 	KEY = 58,
 	KEY_LEFT = 26,
+	-- The hand in the key's place on a touch screen: this tall, the ring round its fingertip included.
+	TAP = 82,
 	WORDS_LEFT = 104,
 	WORDS_RIGHT = 28,
 	TITLE = 34,
@@ -508,10 +511,14 @@ local function echo(
 	})
 end
 
--- The key to press: the house Plaque on a keyboard, whose edge and letter `lit` (0 to 1) turns gold over a glow, and
--- the pad's glyph on a pad. A touch screen has no key (the plate itself is pressed).
+-- What to press: the key's Plaque on a keyboard, whose edge and letter `lit` (0 to 1) turns gold over a glow; the pad's
+-- glyph on a pad; on a touch screen, where the plate itself is pressed, a tapping hand `lit` turns gold too.
 local function keyCap(spec: TSpec, lit: () -> number, scale: () -> number, props): Frame
 	local size = Layout.KEY
+	local tint = derive(function(): Color3
+		return WHITE:Lerp(GOLD, lit())
+	end)
+
 	return create("Frame")({
 		Name = "Key",
 		AnchorPoint = Vector2.new(0.5, 0.5),
@@ -556,13 +563,19 @@ local function keyCap(spec: TSpec, lit: () -> number, scale: () -> number, props
 				FontFace = Font.Display,
 				TextSize = math.round(size * 0.6),
 				Text = Components.KeyLabel(spec.Key),
-				TextColor3 = function()
-					return WHITE:Lerp(GOLD, lit())
-				end,
+				TextColor3 = tint,
 				ZIndex = 4,
 			}),
 		}),
 		Components.PadGlyph(spec.PadKey, size),
+		Components.Picture(EIcons.Tap, {
+			Name = "Tap",
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0.5, 0.5),
+			Size = Components.PictureBox(Layout.TAP),
+			Visible = Pad.IsTouch,
+			ImageColor3 = tint,
+		}),
 		props,
 	})
 end

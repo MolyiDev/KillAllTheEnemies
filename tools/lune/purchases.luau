@@ -213,10 +213,11 @@ silent = setmetatable({}, {
 })
 
 local Enum = setmetatable({}, {
-	__index = function()
+	__index = function(_, kind)
 		return setmetatable({}, {
 			__index = function(_, item)
-				return item
+				-- The one kind whose Name is read (AnalyticsEventsService's fields).
+				return if kind == "AnalyticsCustomFieldKeys" then { Name = item } else item
 			end,
 		})
 	end,
@@ -479,6 +480,8 @@ function World:Start(isMatch: boolean?)
 			end,
 		},
 		game = {
+			-- The Lobby (EPlaceIds).
+			PlaceId = 105859632802526,
 			GetService = function(_, name)
 				return services[name] or proxyOf(name)
 			end,
@@ -1233,6 +1236,68 @@ case("A game pass with Gems in it: the server crashes after the grant, then it s
 	print(`    after a crash and two loads: {gemsOf(world:Stored(A))} saved`)
 	check(gems > 0 and world:Stored(A).Gems == gems, "its contents were not given exactly once")
 	check(world:Stored(A).Entitlements.StarterPack, "the pass is not held")
+end)
+
+case("The Starter Pack by its product: a crash, held after it, and a second copy paid as Gems", function()
+	local world, server = open()
+	local receipt = world:Buy(server, A, STARTER.ProductId)
+	local gems = server.Database.Get(server.Players[A]).Gems
+	check(gems > 0, "not granted at once")
+	world:Run(0.05)
+	world:Crash(server)
+	world:Settle({ A })
+	check(receipt.IsTold, "never answered")
+	local stored = world:Stored(A)
+	print(`    after a crash: held {stored.Entitlements.StarterPack == true}, {stored.Gems} Gems`)
+	check(stored.Entitlements.StarterPack == true and stored.Gems == gems, "its contents were not given exactly once")
+
+	server = world:Start()
+	world:Join(server, A)
+	world:Run(5)
+	world:Buy(server, A, STARTER.ProductId)
+	world:Run(5)
+	world:Settle({ A })
+	local paid = world:Stored(A).Gems - gems
+	print(`    bought again: {paid} Gems in its place`)
+	check(paid == ShopCore.RobuxToGems(STARTER.Robux), "a second copy was lost")
+end)
+
+case("The Starter Pack's clock: from the first lobby after a match, once, and no gift of it past its end", function()
+	local world, server = open()
+	check(server.Database.Get(server.Players[A]).StarterEndsAt == nil, "started before a match")
+	server.Database.Update(server.Players[A], function(profile)
+		profile.LastMatch = { Wave = 3 }
+		return true
+	end)
+	world:Leave(server, A)
+	world:Run(60)
+	world:Settle({ A })
+	local endsAt = world:Stored(A).StarterEndsAt
+	check(type(endsAt) == "number", "not started after a match")
+	world:Settle({ A })
+	check(world:Stored(A).StarterEndsAt == endsAt, "started again on the next load")
+	print(`    ends at {endsAt}, the same after another load`)
+
+	server = world:Start()
+	world:Join(server, A)
+	world:Join(server, B)
+	world:Run(5)
+	local index = table.find(ShopCore.OFFERS, STARTER)
+	local function pickIsKept(): boolean
+		server.Task.spawn(server.Net.Handlers.Gift, server.Players[A], index, B)
+		world:Run(5)
+		return server.Database.Get(server.Players[A]).PendingGift ~= nil
+	end
+	server.Database.Update(server.Players[A], function(profile)
+		profile.StarterEndsAt = 1
+		return true
+	end)
+	check(not pickIsKept(), "a gift of it was let through past its end")
+	server.Database.Update(server.Players[A], function(profile)
+		profile.StarterEndsAt = 1e12
+		return true
+	end)
+	check(pickIsKept(), "a gift of it was refused in its time")
 end)
 
 -- A lobby that can tell a trial from a purchase, A in it.

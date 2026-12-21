@@ -9,9 +9,13 @@ local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local GunPicture = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.GunPicture)
 local Hotbar = require(script.Parent.Hotbar)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
+local storyRun = require(script.Parent.Parent.Parent.Utils.storyRun)
 local Types = require(script.Parent.Types)
 
 local create = vide.create
+
+-- A step bought lands this long after its press at the most (the server's answer).
+local ASKED_WITHIN = 3
 
 local WeaponUpgrade = {}
 
@@ -113,7 +117,10 @@ function WeaponUpgrade.Build(state: Types.THudState, from: () -> UDim2, size: nu
 			return state.Phase() ~= "Ended"
 		end,
 		Hotbar.Spend(function()
-			return since(state)
+			-- A story's gun given with no press for it (the tutorial's minigun) cost nothing: no price leaves the counter.
+			local weapon = state.Weapon
+			local isGift = storyRun.IsOn() and weapon.BoughtAt() - weapon.AskedAt() > ASKED_WITHIN
+			return if isGift then -1 else since(state)
 		end, function()
 			local held = state.Weapon.Held()
 			return if held then held.Price else 0

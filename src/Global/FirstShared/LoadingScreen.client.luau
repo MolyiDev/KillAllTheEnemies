@@ -137,6 +137,7 @@ if not ok then
 end
 firstCover:Destroy()
 if arriving and not isArrival then arriving:Destroy() end
+LoadingGate.Screen = screen
 screen.SetPhase("LOADING", 0, ASSETS_SHARE)
 
 -- Every image the UI draws from (Icons' atlases, the panel texture and the showcase art), and the UI's sounds and the
@@ -205,6 +206,7 @@ if trexSounds then
 end
 
 local function leave()
+	LoadingGate.Screen = nil
 	screen.Leave(LoadingGate.MarkLifted, function()
 		gui:Destroy()
 	end)
@@ -216,8 +218,11 @@ if game.PlaceId ~= EPlaceIds.Game then
 		-- The skip hears every tap, those on an ad's own buttons too.
 		playerPresence.WaitAsync(LocalPlayer)
 		-- All of it came in behind the ad: the screen is on its way out, with nothing left to skip.
-		if screen.IsLeaving() or (LoadingGate.IsLoaded and LoadingGate.IsReady) then return end
-		screen.ShowSkip(leave)
+		if screen.IsLeaving() or LoadingGate.IsHeld or (LoadingGate.IsLoaded and LoadingGate.IsReady) then return end
+		screen.ShowSkip(function()
+			-- Held since it was shown: the player is on their way somewhere else, with nothing here to skip to.
+			if not LoadingGate.IsHeld then leave() end
+		end)
 	end)
 end
 
@@ -236,7 +241,9 @@ step("past ads")
 
 -- A run's late joiner is given a body only once their ad is over (CharacterService): the screen waits for it.
 local function isPlaceReady(): boolean
-	return LoadingGate.IsReady and (game.PlaceId ~= EPlaceIds.Game or LocalPlayer.Character ~= nil)
+	return LoadingGate.IsReady
+		and not LoadingGate.IsHeld
+		and (game.PlaceId ~= EPlaceIds.Game or LocalPlayer.Character ~= nil)
 end
 
 local waited = 0

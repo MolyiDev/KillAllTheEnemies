@@ -29,6 +29,7 @@ local prizes = require(script.Parent.Parent.Utils.prizes)
 local userKey = require(script.Parent.Parent.Utils.userKey)
 local getStoreName = require(ReplicatedStorage.GlobalShared.Utils.Functions.getStoreName)
 local EEconomySources = require(ReplicatedStorage.Types.Enums.EEconomySources)
+local EPlaceIds = require(ReplicatedStorage.Types.Enums.EPlaceIds)
 local ESystems = require(ReplicatedStorage.Types.Enums.ESystems)
 local TPlayerEvents = require(ReplicatedStorage.Types.Events.TPlayerEvents)
 local TProfile = require(ReplicatedStorage.Types.TProfile)
@@ -54,6 +55,7 @@ local Tune = table.freeze({
 	TRIAL_CHECK_SECONDS = 5,
 })
 
+local IS_MATCH = game.PlaceId == EPlaceIds.Game
 local GIFT_SENT = 0
 local GIFT_REFUSED = 1
 
@@ -126,8 +128,9 @@ function ShopService.IsPremium(player: Player): boolean
 end
 
 -- Puts what `offer` gives into the profile. A pass or bundle gives its contents once; a gun or a class already
--- owned is paid as its price in Gems, and an outfit slot past the last as its Robux. `isGift`: a pass the receiver got meanwhile
--- is paid as its Robux in Gems, so a gift is never wasted. `isRandomRestricted`: spins and brews are paid as
+-- owned is paid as its price in Gems, and an outfit slot past the last as its Robux. A pass held already is paid as its
+-- Robux in Gems: a gift the receiver got meanwhile, or the Starter Pack's product bought twice before the first reached
+-- them, so nothing paid for is lost. `isGift` says who paid. `isRandomRestricted`: spins and brews are paid as
 -- ShopCore.RANDOM_ITEM_GEMS each (the receipt words them so, not as a refund). Returns the Gems paid in place of what
 -- was held already, for the receipt to say.
 local function grant(
@@ -146,10 +149,8 @@ local function grant(
 	freeTrials.End(profile, offer.Name, true)
 	if offer.GamePassId ~= 0 then
 		if ShopCore.HasPass(profile, offer.Name) then
-			if isGift then
-				refund = ShopCore.RobuxToGems(offer.Robux)
-				profile.Gems += refund
-			end
+			refund = ShopCore.RobuxToGems(offer.Robux)
+			profile.Gems += refund
 			return refund
 		end
 		profile.Entitlements[offer.Name] = true
@@ -197,16 +198,34 @@ end
 -- Sends the shop's State when it changed (or always, `isForced`), and the VIP list when this player's VIP did.
 local function send(player: Player, profile: TProfile.TProfile, isForced: boolean?)
 	local owned, isRestricted, trying = stateOf(player, profile)
-	local key = `{table.concat(owned, ",")}|{isRestricted}|{table.concat(trying, ",")}`
+	local starterEndsAt = profile.StarterEndsAt or 0
+	local key = `{table.concat(owned, ",")}|{isRestricted}|{table.concat(trying, ",")}|{starterEndsAt}`
 	if isForced or lastState[player] ~= key then
 		lastState[player] = key
-		ServerNetworkShop.State.Fire(player, owned, isRestricted, trying)
+		ServerNetworkShop.State.Fire(player, owned, isRestricted, trying, starterEndsAt)
 	end
 
 	local isVip = ShopCore.HasPass(profile, "Vip")
 	if (vips[player] == true) == isVip then return end
 	vips[player] = if isVip then true else nil
 	sendVips()
+end
+
+-- Puts the end of `player`'s Starter Pack `seconds` from now, or forgets it (nil: its clock starts again in the next
+-- lobby they load into). The console's `starterpack`.
+function ShopService.SetStarterLeft(player: Player, seconds: number?): boolean
+	return DatabaseService.Update(player, function(profile)
+		profile.StarterEndsAt = if seconds then os.time() + seconds else nil
+		return true
+	end)
+end
+
+-- Starts the clock of `player`'s Starter Pack in the first lobby they load into with a match behind them, held already
+-- or not, so its card goes from every shop in the end.
+local function startStarterClock(player: Player)
+	local profile = DatabaseService.Get(player)
+	if IS_MATCH or not profile or profile.StarterEndsAt or not profile.LastMatch then return end
+	ShopService.SetStarterLeft(player, ShopCore.STARTER_SECONDS)
 end
 
 -- A pass bought, on the game's page or here: its contents once.
@@ -589,6 +608,7 @@ ShopService.OnPlayerConnected = function(player: Player)
 end :: TPlayerEvents.OnPlayerConnected
 
 ShopService.OnDataLoaded = function(player: Player)
+	startStarterClock(player)
 	local profile = DatabaseService.Get(player)
 	if not profile then return end
 	send(player, profile, true)
@@ -683,12 +703,15 @@ ClientNetworkShop.Gift.On(function(player: Player, index: number, userId: number
 	-- the giver may not: they would be buying random items for somebody else, and a restricted receiver is paid Gems
 	-- in their place (grant).
 	local isGiverRestricted = ShopService.IsRandomRestricted(player)
+	local giverProfile = DatabaseService.Get(player)
+	local starterEndsAt = if giverProfile then giverProfile.StarterEndsAt or 0 else 0
 	local isRandomRefused = if offer.IsRandomItem
 		then isGiverRestricted or (receiver ~= nil and ShopService.IsRandomRestricted(receiver))
 		else ShopCore.HasRandomContent(offer) and isGiverRestricted
 	local isOff = not SwitchesCore.IsSystemOn(ESystems.Gifts)
 		or not ShopCore.IsOnSale(offer)
 		or not SwitchesCore.IsProductOn(offer.GiftProductId)
+		or ShopCore.IsOver(offer.Name, starterEndsAt, os.time())
 	if
 		not receiver
 		or isOff

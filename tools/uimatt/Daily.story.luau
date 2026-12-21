@@ -94,7 +94,6 @@ return {
 			ToggledAt = source(enteredAt),
 			Tab = source(startTab),
 			TabAt = source(-math.huge),
-			CallAt = source(-math.huge),
 			Refused = source(0),
 			RefusedAt = source(-math.huge),
 		}
@@ -118,6 +117,7 @@ return {
 			ClaimedAt = source(-math.huge),
 			ClaimedGems = source(0),
 			ClaimedGun = source(0),
+			IsGunOut = source(false),
 			ReadyAt = source(enteredAt),
 			FocusDay = source(0),
 			Refused = source(0),
@@ -193,16 +193,11 @@ return {
 
 		-- What DailyController does on the moment.
 		local isDone = false
-		local nextCall = now + 0.6
 		RunService.Heartbeat:Connect(function()
 			local clock = os.clock()
 			shell.Now(clock)
 			rewards.Now(clock)
 			spins.Now(clock)
-			if clock >= nextCall then
-				nextCall = clock + 2.6
-				shell.CallAt(clock)
-			end
 			if isDone or clock < at then return end
 			isDone = true
 			if moment == "ToSpin" or moment == "ToDaily" then

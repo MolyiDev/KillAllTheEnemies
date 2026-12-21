@@ -4,7 +4,8 @@
 -- (the wave counted up and slammed down, the kills, the time, the bosses as the details panels' stats) and what it paid
 -- on a blue one, each source of Gems a plate of its own that bursts its Gems into the total in turn (UI/GemPayout,
 -- UI.md 5j), the last landing striking the gem; then PLAY AGAIN (a new run straight away) and LOBBY under the
--- countdown to the lobby. The tutorial's (PlanTutorial.md 4) is the same panel: Bravo's four stamped ALIVE (each
+-- countdown to the lobby. A mission done rolls for a piece of Bravo's armor on a strip between them (Utils/armorRoll),
+-- once the Gems are in. The tutorial's (PlanTutorial.md 4) is the same panel: Bravo's four stamped ALIVE (each
 -- their own live face, bravoFace's, relieved and then glad as the stamp lands), the crystal sample in the lab, and the
 -- mission it leads to. Every picture by words is lettered with them (Lettered.Picture).
 -- Drawing only, on UiClock; the owner closes it.
@@ -27,6 +28,7 @@ local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Tra
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local uiSounds = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.uiSounds)
 local bravoFace = require(script.Parent.bravoFace)
+local armorRoll = require(script.Parent.armorRoll)
 local resultParts = require(script.Parent.resultParts)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
@@ -103,6 +105,9 @@ local Layout = table.freeze({
 	AGAIN_SIZE = Vector2.new(566, 100),
 	VOTES = Vector2.new(938, 620),
 	VOTES_SIZE = Vector2.new(110, 100),
+	-- The armor's strip, over the buttons: the panel grows by it and they go down by as much.
+	ARMOR = Vector2.new(32, 620),
+	ARMOR_ROOM = armorRoll.HEIGHT + 24,
 	VOTES_VALUE_Y = 24,
 	VOTES_VALUE_SIZE = 37,
 	VOTES_LABEL_Y = 66,
@@ -184,6 +189,9 @@ local Timing = table.freeze({
 	-- Each plate bursts its Gems this long after the one before it; the first this long after the panel.
 	PAY = 1.05,
 	PAY_STEP = 0.45,
+	-- The armor's strip dealt, and its light setting off this long after the last plate pays: the Gems' strike is down.
+	ARMOR = 0.58,
+	ARMOR_ROLL = 1.95,
 	-- A plate paying: its white wash.
 	WASH = 0.35,
 	-- The gem swells with how hard Gems land in it and strikes on the last: a white flash of it, one echo of its shape.
@@ -257,6 +265,9 @@ export type TRun = {
 	Bosses: number,
 	-- The player's Gems now, the bonus and the mission's already in them.
 	TotalGems: number,
+	-- The roll of a done mission for a piece of armor: the pieces there are, those owned before it and the one it gave.
+	-- Nil with no mission done, or nothing left to win.
+	Armor: { Pieces: { TData.TEquipment }, Owned: { [number]: boolean }, Won: TData.TEquipment? }?,
 }
 
 -- The run's panel: what its buttons do, `Set` what the server says of them (the os.clock the countdown ends at, nil
@@ -836,6 +847,11 @@ function extractedPanel.Extracted(run: TRun, order: number, buttons: TButtons): 
 		end
 	end
 
+	local armor = run.Armor
+	local below = Vector2.new(0, if armor then Layout.ARMOR_ROOM else 0)
+	local height = Layout.PANEL_HEIGHT_BUTTONS + below.Y
+	local roll: armorRoll.TRoll? = nil
+
 	-- The player's Gems before what extracting just paid (the run's own were in them as each wave paid).
 	local totalBefore = math.max(run.TotalGems - run.Bonus - run.Mission, 0)
 
@@ -1037,14 +1053,33 @@ function extractedPanel.Extracted(run: TRun, order: number, buttons: TButtons): 
 		})
 		gem = gemsCard:FindFirstChild("GemHolder", true) :: Frame
 
+		if armor then
+			local made = armorRoll.Build({
+				Pieces = armor.Pieces,
+				Owned = armor.Owned,
+				Won = armor.Won,
+				At = Layout.ARMOR,
+				Panel = Vector2.new(Layout.PANEL_WIDTH, height),
+				StartAt = lastPay + Timing.ARMOR_ROLL,
+				OpenedAt = openedAt,
+				Elapsed = clock.Elapsed,
+			})
+			made.AddSounds(score)
+			roll = made
+			clock.Stir(made.EndAt + Timing.TAIL)
+		end
+
 		return {
 			dealt(clock, "Run", Layout.LEFT, Layout.LEFT_SIZE, Timing.LEFT, runCard(clock, run)),
 			dealt(clock, "GemsCard", Layout.GEMS, Layout.GEMS_SIZE, Timing.GEMS, gemsCard),
 			rowPieces,
+			if roll
+				then { dealt(clock, "Armor", Layout.ARMOR, armorRoll.SIZE, Timing.ARMOR, roll.Strip), roll.Reveal }
+				else nil,
 			dealt(
 				clock,
 				"LobbyButton",
-				Layout.LOBBY,
+				Layout.LOBBY + below,
 				Layout.LOBBY_SIZE,
 				Timing.BUTTONS,
 				resultParts.LobbyButton(buttons.Lobby)
@@ -1052,7 +1087,7 @@ function extractedPanel.Extracted(run: TRun, order: number, buttons: TButtons): 
 			dealt(
 				clock,
 				"AgainButton",
-				Layout.AGAIN,
+				Layout.AGAIN + below,
 				Layout.AGAIN_SIZE,
 				Timing.BUTTONS + Timing.BUTTON_STEP,
 				resultParts.SlabButton({
@@ -1077,7 +1112,7 @@ function extractedPanel.Extracted(run: TRun, order: number, buttons: TButtons): 
 			dealt(
 				clock,
 				"VotesPlate",
-				Layout.VOTES,
+				Layout.VOTES + below,
 				Layout.VOTES_SIZE,
 				Timing.BUTTONS + Timing.BUTTON_STEP * 2,
 				votesPlate(clock, votes, votesAt)
@@ -1104,7 +1139,7 @@ function extractedPanel.Extracted(run: TRun, order: number, buttons: TButtons): 
 	local close = mount({
 		Name = "Extracted",
 		Order = order,
-		Height = Layout.PANEL_HEIGHT_BUTTONS,
+		Height = height,
 		-- Past the last plate's Gems landing (GemPayout hands any left over at its deadline).
 		Length = payAt + 1.6 + Timing.TAIL,
 		ReturnAt = returnAt,
@@ -1135,7 +1170,9 @@ function extractedPanel.Extracted(run: TRun, order: number, buttons: TButtons): 
 			-- From a moment after the strike (or the plates' last pay with none), a light crosses PLAY AGAIN now and then.
 			local travel = 0
 			if not hasVoted() then
-				local since = elapsed - (if strikeAt() == math.huge then payAt + 1.6 else strikeAt()) - Timing.ASK_AFTER
+				local from = if strikeAt() == math.huge then payAt + 1.6 else strikeAt()
+				if roll then from = math.max(from, roll.EndAt) end
+				local since = elapsed - from - Timing.ASK_AFTER
 				if since > 0 then travel = math.clamp((since % Timing.ASK_EVERY) / Timing.ASK_SHEEN, 0, 1) end
 			end
 			if travel >= 1 then travel = 0 end

@@ -321,6 +321,9 @@ export type TProfile = {
 	DifficultyBest: { [string]: number }?,
 	-- Game passes and one-time products, by name ("DoubleGems", "Vip", "StarterPack").
 	Entitlements: { [string]: boolean },
+	-- When the Starter Pack stops being offered to them (ShopCore.STARTER_SECONDS), os.time(). Nil until the first lobby
+	-- after their first match, so adding it needed no store wipe.
+	StarterEndsAt: number?,
 	-- The shop's free trials taken, by offer Name (TrialsCore): each offer once. Nil until the first, so adding it
 	-- needed no store wipe.
 	Trials: { [string]: TTrial }?,
@@ -336,6 +339,8 @@ export type TProfile = {
 	Receipts: { string },
 	Tutorial: {
 		Step: number,
+		-- How many times the lobby has sent them to the tutorial's run (LobbyTutorialService). Nil until the first.
+		Sent: number?,
 	},
 	-- The steps of the first sessions' funnel this player has done (AnalyticsEventsService), each true, and which version
 	-- of the steps they began it under. Nil until the first, so adding it needed no store wipe.

@@ -12,4 +12,10 @@ return table.freeze({
 	SilkBoots = 15,
 	Phylactery = 16,
 	TrophyBelt = 17,
+	CommanderHeadset = 18,
+	BravoHelmet = 19,
+	BravoVest = 20,
+	BravoBoots = 21,
+	BravoPack = 22,
+	MiniGoober = 23,
 })

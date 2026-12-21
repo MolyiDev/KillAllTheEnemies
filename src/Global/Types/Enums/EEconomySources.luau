@@ -8,6 +8,8 @@ return table.freeze({
 	-- A boss's chest pays; one for sale on the map is paid for.
 	Chest = "Chest",
 	Relic = "Relic",
+	-- What a worn piece's trick hands its wearer (the Mini GOOBER's bag).
+	Equipment = "Equipment",
 	Extract = "Extract",
 	-- A daily or weekly order; and the mission a run was for.
 	Order = "Order",

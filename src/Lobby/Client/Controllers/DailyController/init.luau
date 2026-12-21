@@ -5,7 +5,6 @@
 -- claimed and shown, it moves on to SPIN by itself while a spin waits there.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local RunService = game:GetService("RunService")
 local StarterPlayer = game:GetService("StarterPlayer")
 local Workspace = game:GetService("Workspace")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
@@ -19,7 +18,6 @@ local DailyRewardsController = require(script.Parent.DailyRewardsController)
 local SpinsController = require(script.Parent.SpinsController)
 local Shell = require(script.Shell)
 local Types = require(script.Types)
-local frameLabel = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.frameLabel)
 local uiSounds = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.uiSounds)
 
 local LocalPlayer = Players.LocalPlayer
@@ -35,8 +33,6 @@ local Tune = table.freeze({
 	MOTION_SECONDS = 1.8,
 	-- A page picked comes in this long after the other starts to leave, so the two do not stand on each other.
 	SWITCH_DELAY = 0.15,
-	-- A tab whose page has something waiting, off show, catches the light this often.
-	CALL_EVERY = 2.6,
 })
 
 -- The pages, by tab.
@@ -52,13 +48,11 @@ local state: Types.TDailyScreenState = {
 	ToggledAt = source(-math.huge),
 	Tab = source(DAILY),
 	TabAt = source(-math.huge),
-	CallAt = source(-math.huge),
 	Refused = source(0),
 	RefusedAt = source(-math.huge),
 }
 
 local stir = UiClock.Motion(state.Now)
-local nextCall = math.huge
 
 -- Whether the screen is up. Reads a vide source, so a view that calls it follows it.
 function DailyController.IsOpen(): boolean
@@ -113,7 +107,6 @@ function DailyController.Open(tab: number?)
 		stamp(state.ToggledAt, now)
 		state.TabAt(-math.huge)
 	end)
-	nextCall = now + Tune.CALL_EVERY
 	showPages()
 	SoundsCore.SetMuffled("Daily", true)
 	BlurController.SetBlurred("Daily", true)
@@ -282,18 +275,6 @@ DailyController.OnStart = function()
 			layer("Flights", 4, { spinsFlights, rewardsFlights }),
 		})
 	end, LocalPlayer:WaitForChild("PlayerGui"))
-
-	RunService.PreRender:Connect(frameLabel("DailyController", function()
-		local now = UiClock.Now()
-		if state.IsOpen() and now >= nextCall then
-			nextCall = now + Tune.CALL_EVERY
-			-- The call keeps the clock ticking only while its light crosses.
-			if isWaiting(if state.Tab() == DAILY then SPIN else DAILY) then
-				state.CallAt(now)
-				stir(now + Shell.CALL_SECONDS)
-			end
-		end
-	end))
 
 	local camera = Workspace.CurrentCamera
 	camera:GetPropertyChangedSignal("ViewportSize"):Connect(updateScale)

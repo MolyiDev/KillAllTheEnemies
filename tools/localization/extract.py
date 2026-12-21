@@ -8,10 +8,10 @@ Localization, the table, Update via CSV), and checks how they are written.
 What goes in: every literal given to `Translate.T`, `Translate.F` or `Translate.Mark` (or a local `T`, `F` taken from
 them); every literal a client file or a Shared Core gives a word field (Text, Title, Word, Caption...: a lettered piece
 translates its own words through T, the engine's capture never sees them) or `:Set(...)`; every literal in capitals in
-those files (the UI's words: "PLAY", "WAVE REACHED"); and every record's Name, Description, Short, Title, Goal, Story and Text
-under src/Global/Data plus the Names in the Shared Cores, each Name in capitals too (drawn upper-cased). A word set on a label
-the engine translates is listed as well: uploaded early, it is translated before a player first sees it. Uploading
-fills only blank rows and keeps every translation already there.
+those files (the UI's words: "PLAY", "WAVE REACHED"); and every record's Name, Description, Short, Title, Goal, Story
+and Text under src/Global/Data plus the Names in the Shared Cores, each Name in capitals too (drawn upper-cased). A word
+set on a label the engine translates is listed as well: uploaded early, it is translated before a player first sees it.
+Uploading fills only blank rows and keeps every translation already there.
 
 Checks: a template built in the call (`T("WAVE " .. n)`, an interpolated string) instead of F's gaps, and an F whose
 values do not name every gap of its template.

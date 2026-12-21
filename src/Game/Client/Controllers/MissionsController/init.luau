@@ -8,15 +8,15 @@ local StarterPlayer = game:GetService("StarterPlayer")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local Signal = require(ReplicatedStorage.Packages.Signal)
 local NetworkMeta = require(StarterPlayer.StarterPlayerScripts.GlobalClient.NetworkMeta)
-local CutsceneController = require(script.Parent.CutsceneController)
 local DialogueController = require(script.Parent.DialogueController)
 local Crystals = require(script.Kinds.Crystals)
 local Drill = require(script.Kinds.Drill)
 local Types = require(script.Types)
+local UiFade = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiFade)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local warmAssets = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.warmAssets)
 local frameLabel = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.frameLabel)
-local uiSounds = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.uiSounds)
+local uiSounds = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.uiSounds)
 local TData = require(ReplicatedStorage.Types.TData)
 
 local ServerNetworkMissions = NetworkMeta.Server.Missions
@@ -45,23 +45,20 @@ local state = MissionsController.State
 local KINDS: { Types.TMissionKind } = { Crystals, Drill }
 -- The stage the HUD's plate is on: the last to come, whichever mission's.
 local stage: Types.TStageBar = KINDS[1].Bar
--- GOOBER's line kept for when the scene up ends: a scene's own lines sit in its letterbox, and a line said over the
--- HUD under it would take that place.
-local waiting: TData.TMissionLine? = nil
+-- GOOBER's line still to say, until the HUD it stands over is up: a scene hides it, and has its letterbox for lines of
+-- its own.
+local line: TData.TMissionLine? = nil
 
-local function bare(): number
+local function noBar(): number
 	return 0
 end
 
-local function say(line: TData.TMissionLine?)
-	if not line then return end
-	if CutsceneController.IsPlaying() then
-		waiting = line
-		return
-	end
-	waiting = nil
-	DialogueController.Begin(bare, true)
-	DialogueController.Goober(line.Text, line.Mood :: any)
+local function sayLine()
+	local said = line
+	if not said or UiFade.IsHidden() then return end
+	line = nil
+	DialogueController.Begin(noBar, true)
+	DialogueController.Goober(said.Text, said.Mood :: any)
 	uiSounds.Play("Radio")
 end
 
@@ -69,7 +66,7 @@ local function step()
 	for _, kind in KINDS do
 		kind.Step()
 	end
-	if waiting and not CutsceneController.IsPlaying() then say(waiting) end
+	sayLine()
 end
 
 function MissionsController.Stage(): Types.TStageBar
@@ -103,22 +100,19 @@ ServerNetworkMissions.State.On(function(id: number, done: number, nextRound: num
 	state.NextRound = nextRound
 	state.IsDone = isDone
 	state.Gems = gems
+	local data = DataCore.Missions.ById[id]
 	if isNew then
 		-- Its pieces fetched before its first stage comes: one cloned for the first time is drawn late.
-		local data = DataCore.Missions.ById[id]
 		warmAssets.Mission(if data and not isDone then data.Name else nil)
 		for _, kind in KINDS do
 			kind.Clear()
 		end
-		waiting = nil
-		if id ~= 0 and not isDone then
-			MissionsController.OnBegun:Fire()
-			say(if data then data.Brief else nil)
-		end
+		local isBegun = id ~= 0 and not isDone
+		line = if data and isBegun then data.Brief else nil
+		if isBegun then MissionsController.OnBegun:Fire() end
 	elseif isDone and not wasDone then
+		line = if data then data.Debrief else nil
 		MissionsController.OnDone:Fire()
-		local data = DataCore.Missions.ById[id]
-		say(if data then data.Debrief else nil)
 	end
 end)
 

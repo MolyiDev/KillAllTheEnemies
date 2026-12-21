@@ -5,6 +5,7 @@ local ServerScriptService = game:GetService("ServerScriptService")
 local Conch = require(ReplicatedStorage.Packages.conch)
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local ClassesService = require(script.Parent.ClassesService)
+local LobbyTutorialService = require(script.Parent.LobbyTutorialService)
 local LoadoutService = require(script.Parent.LoadoutService)
 local LobbyService = require(script.Parent.LobbyService)
 local RangeService = require(script.Parent.RangeService)
@@ -12,11 +13,13 @@ local AnalyticsEventsService = require(ServerScriptService.GlobalServer.Services
 local DatabaseService = require(ServerScriptService.GlobalServer.Services.DatabaseService)
 local EquipmentService = require(ServerScriptService.GlobalServer.Services.EquipmentService)
 local SaveCommandsService = require(ServerScriptService.GlobalServer.Services.SaveCommandsService)
+local AbilitiesCore = require(ReplicatedStorage.GlobalShared.Core.AbilitiesCore)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
 local MapsCore = require(ReplicatedStorage.GlobalShared.Core.MapsCore)
 local OrdersCore = require(ReplicatedStorage.GlobalShared.Core.OrdersCore)
 local TitlesCore = require(ReplicatedStorage.GlobalShared.Core.TitlesCore)
+local LobbyTutorialCore = require(ReplicatedStorage.Shared.Core.LobbyTutorialCore)
 local LevelRewardsCore = require(ReplicatedStorage.Shared.Core.LevelRewardsCore)
 local commandContext = require(ServerScriptService.GlobalServer.Utils.commandContext)
 local commandSaves = require(ServerScriptService.GlobalServer.Utils.commandSaves)
@@ -567,6 +570,71 @@ local function registerTitles()
 	})
 end
 
+-- `tutorial on` puts you back where the tutorial's run leaves a new player, its two gifts not had yet, and plays the
+-- lobby's part of it (LobbyTutorialService); `tutorial off` ends it. `tutorial run` plays all of it as a new player does:
+-- sent to its run from here (a live server only), and back to the gifts.
+local function registerTutorial()
+	Conch.register("tutorial", {
+		permissions = { PERMISSION_DEV },
+		description = "Play the lobby's part of the tutorial again (your UZI and your Decoy's levels go back to a new player's), or end it.",
+		arguments = function()
+			return args.overload({
+				{
+					description = "Play it, from the first gift",
+					arguments = { args.literal("on") },
+				},
+				{
+					description = "End it",
+					arguments = { args.literal("off") },
+				},
+				{
+					description = "Play all of it: sent to its run as a new player is, then back here for the gifts",
+					arguments = { args.literal("run") },
+				},
+			})
+		end,
+		callback = function(verb: string)
+			local isOn = verb ~= "off"
+			local isRun = verb == "run"
+			local isDone = commit(function(profile)
+				profile.Tutorial.Step = if isRun
+					then 0
+					elseif isOn then LobbyTutorialCore.RUN_DONE
+					else LobbyTutorialCore.ALL_DONE
+				if not isOn then return end
+				local gun, class = LobbyTutorialCore.GUN, LobbyTutorialCore.CLASS
+				profile.Loadout.Owned[gun.Name] = nil
+				if profile.Loadout.Equipped[tostring(gun.Tier)] == gun.Name then
+					profile.Loadout.Equipped[tostring(gun.Tier)] = nil
+				end
+				local ability = AbilitiesCore.AbilityAt(class, LobbyTutorialCore.SLOT)
+				if ability and profile.AbilityLevels then
+					profile.AbilityLevels[AbilitiesCore.LevelKey(class, ability)] = nil
+				end
+			end, function(player)
+				syncGuns(player)
+				syncClasses(player)
+			end)
+			if not isDone then return end
+			local player = commandContext.Player()
+			if isRun and not (player and LobbyTutorialService.Send(player)) then
+				commandContext.Log(
+					"error",
+					"Nowhere to send you: Studio cannot teleport, or you are on your way already."
+				)
+				return
+			end
+			commandContext.Log(
+				"normal",
+				if isRun
+					then "Off to the tutorial."
+					elseif isOn then "The tutorial, from the lobby."
+					else "Tutorial over."
+			)
+		end,
+	})
+end
+
 -- A weapon or class given or taken from here or from the admin panel: the lobby's screens and the class worn follow.
 SaveCommandsService.OnChanged:Connect(syncAll)
 
@@ -578,6 +646,7 @@ CommandsService.OnStart = function()
 	registerMaps()
 	registerLevels()
 	registerTitles()
+	registerTutorial()
 end
 
 return Ignis.Register(CommandsService)

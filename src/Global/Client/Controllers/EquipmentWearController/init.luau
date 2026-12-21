@@ -34,6 +34,7 @@ local Brood = require(script.Brood)
 local Crown = require(script.Crown)
 local GargoyleTail = require(script.GargoyleTail)
 local Joints = require(script.Joints)
+local MiniGoober = require(script.MiniGoober)
 local Phylactery = require(script.Phylactery)
 local Spitters = require(script.Spitters)
 local Trophies = require(script.Trophies)
@@ -43,6 +44,7 @@ local ColorsCore = require(ReplicatedStorage.GlobalShared.Core.ColorsCore)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
+local TricksCore = require(ReplicatedStorage.GlobalShared.Core.TricksCore)
 local Components = require(ReplicatedStorage.GlobalShared.ECS.Components)
 local World = require(ReplicatedStorage.GlobalShared.ECS.Worlds.World)
 local TCharacter = require(ReplicatedStorage.Types.TCharacter)
@@ -76,10 +78,11 @@ local Tune = table.freeze({
 	AURA_MAX_DT = 0.1,
 	-- Painted looks (lookPaint): sorted by distance from the camera (the local player's first) every PAINT_EVERY
 	-- seconds; the nearest PAINT_COUNT x the graphics scale painted, those within PAINT_NEAR studs at lookPaint's
-	-- NEAR_SCALE and the rest at FAR_SCALE (a full lobby of 24 with four painted slots each would be well past the 78
+	-- NEAR_SCALE and the rest at FAR_SCALE (a full lobby of 24 with four painted slots each would be well past the 80
 	-- MiB). The worst case at the top graphics level: 26 looks, every one the biggest texture (the Spider Legs', 256 x
 	-- 80: 1.25 MiB at NEAR_SCALE) in its own colours, 32.5 MiB, with every glowing model's mask (4.8 MiB) and the
-	-- classes screen's own (1.25 MiB) 38.6 MiB: recount it for a texture past 256 x 80. One painted already holds its
+	-- classes screen's own (1.25 MiB) 38.6 MiB, and up to four on their way beside what they replace (5 MiB): recount it
+	-- for a texture past 256 x 80. One painted already holds its
 	-- place and its scale for PAINT_HOLD times the distance, so two bodies at about one distance never swap paintings
 	-- every pass.
 	PAINT_EVERY = 0.5,
@@ -156,10 +159,11 @@ local wearers: { [Model]: TWearer } = {}
 -- Every piece in motion, the leaving ones too: the frame loop runs only while this has any.
 local moving: { TWorn } = {}
 -- What the tricks last said of each body's Phylactery (how full, and whether it is in play) and Trophy Belt (skulls
--- shown, -1 every one), so a piece put on again is drawn as it was.
+-- shown, -1 every one), and whether its Mini GOOBER frets, so a piece put on again is drawn as it was.
 local jarFills: { [Model]: number } = {}
 local jarsInPlay: { [Model]: boolean } = {}
 local trophiesShown: { [Model]: number } = {}
+local goobersFretting: { [Model]: boolean } = {}
 -- The moving looks of the bodies a screen stands up (Stage) and each one's root, stepped while it is in the world.
 local staged: { [Model]: { Rigs: { [any]: Joints.TRig }, Root: BasePart } } = {}
 -- The auras the bodies a screen stands up wear (StageAura): its kind, a champion's as championAura wears it, and the
@@ -192,7 +196,8 @@ function EquipmentWearController.SurfacesOf(character: Model, trick: TData.TEqui
 		local item = worn.Item
 		if not item or item.Trick ~= trick then continue end
 		for _, part in worn.Parts do
-			local surface = part.Handle:FindFirstChildOfClass("SurfaceAppearance")
+			-- A screen is as bright whatever its piece's glow does.
+			local surface = if part.Faces then nil else part.Handle:FindFirstChildOfClass("SurfaceAppearance")
 			if surface then table.insert(found, surface) end
 		end
 	end
@@ -550,6 +555,7 @@ local function twinPiece(
 	twin.Attachment = attachment :: Attachment
 	twin.Mesh = if piece.Mesh then (twins[piece.Mesh] :: any) :: SpecialMesh? else nil
 	twin.Pivot = if piece.Pivot then (twins[piece.Pivot] :: any) :: Attachment? else nil
+	twin.Faces = if piece.Faces then (twins[piece.Faces] :: any) :: Folder? else nil
 	twin.Weld = if piece.Weld then (twins[piece.Weld] :: any) :: Motor6D? else nil
 	local bodyAttachment = piece.BodyAttachment
 	local limb = if bodyAttachment and bodyAttachment.Parent
@@ -688,6 +694,35 @@ function EquipmentWearController.TrophyBreak(character: Model, index: number)
 	if belt then Trophies.Break(belt, index) end
 end
 
+-- The Mini GOOBER `character` wears (its rig), or nil.
+local function gooberOf(character: Model): MiniGoober.TRig?
+	local wearer = wearers[character]
+	if not wearer then return nil end
+	for _, worn in wearer.Worn do
+		local rig = worn.Rig
+		if rig and rig.Goober then return rig.Goober end
+	end
+	return nil
+end
+
+-- Whether `character`'s Mini GOOBER frets over them.
+function EquipmentWearController.GooberFret(character: Model, isFretting: boolean)
+	goobersFretting[character] = isFretting
+	local goober = gooberOf(character)
+	if goober then MiniGoober.SetFretting(goober, isFretting) end
+end
+
+-- `character`'s Mini GOOBER starts throwing `good` toward `target` (world), `show` told each beat it is seen making.
+function EquipmentWearController.GooberThrow(
+	character: Model,
+	good: TricksCore.TGood,
+	target: Vector3,
+	show: MiniGoober.TShow
+)
+	local goober = gooberOf(character)
+	if goober then MiniGoober.Throw(goober, good, target, os.clock(), show) end
+end
+
 local function isNearCamera(part: BasePart): boolean
 	local offset = part.Position - Workspace.CurrentCamera.CFrame.Position
 	return offset:Dot(offset) < Tune.MOTION_RANGE * Tune.MOTION_RANGE
@@ -771,6 +806,7 @@ local function putOn(wearer: TWearer, look: EquipmentCore.TLook, isMoved: boolea
 		Phylactery.SetFill(rig.Phylactery, jarFills[character] or 1, jarsInPlay[character] == true)
 	end
 	if rig and rig.Trophies then Trophies.Show(rig.Trophies, trophiesShown[wearer.Character] or -1) end
+	if rig and rig.Goober then MiniGoober.SetFretting(rig.Goober, goobersFretting[wearer.Character] == true) end
 	local first = parts[1]
 	-- The crown forms itself over the head: it never falls on.
 	local isFormed = rig ~= nil and rig.Crown ~= nil
@@ -1201,6 +1237,7 @@ EquipmentWearController.OnCharacterRemoving = function(character: TCharacter.TCh
 	jarFills[character] = nil
 	jarsInPlay[character] = nil
 	trophiesShown[character] = nil
+	goobersFretting[character] = nil
 	local wearer = wearers[character]
 	if not wearer then return end
 	wearers[character] = nil

@@ -3,7 +3,7 @@
 -- cut and switching off as the last line falls out.
 local StarterPlayer = game:GetService("StarterPlayer")
 local GooberFace = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.GooberFace)
-local Radio = require(script.Parent.Radio)
+local Radio = require(script.Parent)
 
 local Goober = {}
 
@@ -29,6 +29,7 @@ function Goober.New(clock: () -> number, options: GooberFace.TOptions?): Radio.T
 			if isSlam then face.PowerOn() end
 			face.Say(text)
 		end,
+		SetInBar = face.SetSignBeside,
 		Leave = function()
 			face.PowerOff()
 		end,

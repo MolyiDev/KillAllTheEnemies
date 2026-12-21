@@ -49,6 +49,14 @@ event PadRefused {
 	data: (u8, u8)
 }
 
+-- To one player: the step of the tutorial's lobby part they are on (LobbyTutorialCore.ESteps), as it changes.
+event TutorialStep {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: u8
+}
+
 -- To one player: the party on this pad invites them. (pad, inviter's userId, seconds it stands)
 event Invited {
 	from: Server,

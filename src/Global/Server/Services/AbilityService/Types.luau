@@ -158,7 +158,7 @@ export type TKind = {
 	-- A body is leaving the field: anything kept on it goes.
 	BodyRemoving: ((body: TBody) -> ())?,
 	-- A story sets `player`'s last cast of it off now, its whole effect as at its end (the tutorial's Decoy popping in
-	-- the shot that watches it).
+	-- the shot that watches it), or puts it out before its time (its Orbital Cannon).
 	Detonate: ((player: Player) -> ())?,
 	-- A story has `player`'s next cast of it stand `seconds`, whatever lands on it, reaching `reach` studs where it has
 	-- a reach (nil keeps its own); nil seconds takes that back.

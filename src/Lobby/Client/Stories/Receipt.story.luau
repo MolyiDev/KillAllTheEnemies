@@ -167,6 +167,7 @@ local OFFERS: { any } = {
 	{ Label = "Double Gems, gift received", Offer = "DoubleGems", Giver = "Builderman", Refund = 0 },
 	{ Label = "Double Luck", Offer = "Luck", Giver = "", Refund = 0 },
 	{ Label = "Double XP", Offer = "DoubleXp", Giver = "", Refund = 0 },
+	{ Label = "Double Shards", Offer = "DoubleShards", Giver = "", Refund = 0 },
 	{ Label = "Premium rewards", Offer = "LevelPass", Giver = "", Refund = 0 },
 	{ Label = "Extra spin", Offer = "ExtraSpin", Giver = "", Refund = 0 },
 	{ Label = "Potion slot", Offer = "PotionSlot", Giver = "", Refund = 0 },

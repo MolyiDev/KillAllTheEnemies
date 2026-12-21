@@ -12,6 +12,7 @@ local EquipmentService = require(script.Parent.EquipmentService)
 local commandContext = require(script.Parent.Parent.Utils.commandContext)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
+local plainWords = require(ReplicatedStorage.GlobalShared.Utils.plainWords)
 local TPlayerEvents = require(ReplicatedStorage.Types.Events.TPlayerEvents)
 local TProfile = require(ReplicatedStorage.Types.TProfile)
 
@@ -114,12 +115,13 @@ Conch.register("bench", {
 	callback = function(filter: string?)
 		local player = commandContext.Player()
 		if not player then return end
-		if filter == "stop" then
+		local words = plainWords(filter or "", "/,%-")
+		if words == "stop" then
 			ServerNetworkConsole.Bench.Fire(player, { IsOn = false, Filter = "" })
 			commandContext.Log("normal", "Benchmark stopped.")
 			return
 		end
-		if not start(player, filter or "") then
+		if not start(player, words) then
 			commandContext.Log("error", "Your save is not open yet.")
 			return
 		end

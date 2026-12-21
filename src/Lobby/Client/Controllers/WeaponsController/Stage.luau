@@ -17,6 +17,7 @@ local Showcase = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Show
 local GunPicture = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.GunPicture)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local Parts = require(script.Parent.Parts)
+local lobbyGuide = require(script.Parent.Parent.Parent.Utils.lobbyGuide)
 local armoury = require(script.Parent.Parent.Parent.Utils.armoury)
 local skinStrip = require(script.Parent.Parent.Parent.Utils.skinStrip)
 local Turntable = require(script.Parent.Parent.Parent.Utils.turntable)
@@ -233,7 +234,9 @@ function Stage.Build(state: Types.TWeaponsState, actions: Types.TWeaponsActions,
 		return Motion.Lerp(Timing.GROW_FROM, 1, Motion.Decelerate(turnedIn())) + pop() + turntable.Grown()
 	end
 
+	-- No way out but the tutorial's own while it runs: EXIT and the skins make room for GOOBER's line.
 	local exitGone = derive(function(): number
+		if lobbyGuide.IsOn() then return 1 end
 		return ScreenMotion.Gone(state.IsOpen(), elapsed())
 	end)
 
@@ -260,6 +263,9 @@ function Stage.Build(state: Types.TWeaponsState, actions: Types.TWeaponsActions,
 		end,
 		Pick = actions.PickLook,
 		Wear = actions.Equip,
+		Visible = function(): boolean
+			return not lobbyGuide.IsOn()
+		end,
 		PlateDrop = Parts.Drop(state, elapsed, skinStrip.DELAYS.PLATE, ScreenMotion.Timing.PIECE_DROP),
 		PlateFade = Parts.Faded(state, elapsed, skinStrip.DELAYS.PLATE),
 		PlateLanded = Parts.Landed(state, elapsed, skinStrip.DELAYS.PLATE),

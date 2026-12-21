@@ -16,6 +16,7 @@ local AbilitiesCore = require(ReplicatedStorage.GlobalShared.Core.AbilitiesCore)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local ShardsCore = require(ReplicatedStorage.GlobalShared.Core.ShardsCore)
 local SwitchesCore = require(ReplicatedStorage.GlobalShared.Core.SwitchesCore)
+local LobbyTutorialCore = require(ReplicatedStorage.Shared.Core.LobbyTutorialCore)
 local EEconomySources = require(ReplicatedStorage.Types.Enums.EEconomySources)
 local TData = require(ReplicatedStorage.Types.TData)
 local TPlayerEvents = require(ReplicatedStorage.Types.Events.TPlayerEvents)
@@ -95,6 +96,8 @@ ClientNetworkClasses.Upgrade.On(function(player: Player, classId: number, slot: 
 			if not table.find(profile.OwnedClasses, class.Id) then return false end
 			local level = AbilitiesCore.LevelOf(profile.AbilityLevels, class, ability)
 			local cost = AbilitiesCore.UpgradeCost(class, level)
+			-- The tutorial's gift costs nothing.
+			if cost and LobbyTutorialCore.IsLevelFree(profile, class, slot) then cost = 0 end
 			if not cost or profile.Gems < cost then return false end
 			-- Last of the checks: it takes them.
 			local shards = AbilitiesCore.UpgradeShards(class, level)

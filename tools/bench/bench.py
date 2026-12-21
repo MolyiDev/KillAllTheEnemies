@@ -7,10 +7,11 @@ each measured by the game itself (src/*/Client/Bench) and, in Studio, by its Mic
         names hold a word, and stops it (--keep leaves it up). About 45 minutes for a whole place, 25 with --fast, which
         leaves the MicroProfiler out: frame lengths and the labelled hooks only. The window must be on show the whole time;
         --hidden runs without: what the scripts and the UI cost is right, what the world costs to draw is missing.
-    python3 tools/bench/bench.py phone <label> [--dumps]
+    python3 tools/bench/bench.py phone <label> [--dumps] [--catch]
         Reads a bench running on the phone (adb logcat) until it is done: start it there with the console's `bench`
         or the admin panel. --dumps fetches a MicroProfiler dump 1 s into every phase (tools/phone/mp.py); the dump
-        hitches the phone, so read a phase's max and p99 from a run without it.
+        hitches the phone, so read a phase's max and p99 from a run without it. --catch fetches one only as a frame of
+        200 ms or more has just passed, which it still holds.
     python3 tools/bench/bench.py report <run.json> [top]       the worst cases, hitches and leaks
     python3 tools/bench/bench.py case <run.json> <name>        one case whole, with its timers
     python3 tools/bench/bench.py compare <before.json> <after.json> [over ms]
@@ -63,6 +64,8 @@ def one_line(record):
     if record.get("Skipped"):
         return f"  skipped: {record['Skipped']}"
     parts = [f"{p['Phase']} {p['Mean']:.1f}/{p['P99']:.1f}/{p['Max']:.0f}" for p in record["Phases"]]
+    if record.get("Note"):
+        parts.append(json.dumps(record["Note"]))
     return "  " + "  ".join(parts) + (f"  ERROR {record['Error'][:160]}" if record.get("Error") else "")
 
 
@@ -156,7 +159,7 @@ return string.sub(value.Value, {len(text.encode()) + 1}, {len(text.encode()) + 6
 
 # ============================== The phone ==============================
 
-def phone_run(label, with_dumps):
+def phone_run(label, with_dumps, catch=False):
     sys.path.insert(0, str(ROOT / "tools" / "phone"))
     import mp
     import phone
@@ -183,7 +186,7 @@ def phone_run(label, with_dumps):
             log = subprocess.Popen(["adb", "logcat", "-v", "raw", *follow], stdout=subprocess.PIPE, text=True,
                                    errors="replace")
             for line in log.stdout:
-                found = re.search(r"\[bench\] (START|CASE|PHASE|RESULT|DONE)(\+?) (.*)$", line)
+                found = re.search(r"\[bench\] (START|CASE|PHASE|FREEZE|RESULT|DONE)(\+?) (.*)$", line)
                 if not found:
                     continue
                 # Roblox on Android cuts a printed line at about 1,000 bytes: the runner sends a long one in pieces.
@@ -208,6 +211,12 @@ def phone_run(label, with_dumps):
                     # Inside the phase: a case's set-up (the 740 rigs built) is over by then.
                     time.sleep(1)
                     mp.fetch(re.sub(r"[^\w]+", "-", f"{case} {data['Phase']}"), 30)
+                elif kind == "FREEZE":
+                    print(f"  FREEZE {case} {data['Phase']} {data['Ms']} ms", flush=True)
+                    if catch:
+                        # The profiler holds its last frames, the long one among them.
+                        time.sleep(0.5)
+                        mp.fetch(re.sub(r"[^\w]+", "-", f"freeze {case} {data['Phase']}"), 60)
                 elif kind == "RESULT":
                     key = (data["Case"], data["Pass"])
                     if key in seen:
@@ -319,7 +328,7 @@ if __name__ == "__main__":
     if words[0] == "studio" and len(words) == 3:
         studio_run(words[1], words[2], flag("only"), flag("keep"), flag("fast"), flag("hidden"))
     elif words[0] == "phone" and len(words) == 2:
-        phone_run(words[1], flag("dumps"))
+        phone_run(words[1], flag("dumps"), flag("catch"))
     elif words[0] == "report":
         report(words[1], int(words[2]) if len(words) > 2 else 25)
     elif words[0] == "case":

@@ -19,6 +19,7 @@ local Network = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Network)
 local CameraController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.CameraController)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local ArenaCore = require(ReplicatedStorage.Shared.Core.ArenaCore)
+local LoadingGate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.LoadingGate)
 local TelegraphCore = require(ReplicatedStorage.Shared.Core.TelegraphCore)
 local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
 local sightCast = require(ReplicatedStorage.GlobalShared.Utils.sightCast)
@@ -54,6 +55,9 @@ local Look = floorWarning.Look
 local CANCEL_COLOR = Color3.new(0.55, 0.5, 0.55)
 
 local Tune = table.freeze({
+	-- What baking the nav grid takes of a frame, and while the loading screen covers it.
+	BAKE_SECONDS = 0.004,
+	BAKE_COVERED_SECONDS = 0.012,
 	-- Trim: a part this thin or thinner, lying flat, whose top is at most SKIN_REACH above a floor. The pitch's grass,
 	-- stripes and lines stand 0.1-0.4 above the slab enemies walk on.
 	SKIN_MAX_THICKNESS = 1,
@@ -911,13 +915,18 @@ end
 local function bakeArena()
 	local arena = Workspace:WaitForChild("Arena", math.huge)
 	if not arena then return end
-	ArenaCore.Bake()
+	-- Most of each frame while the loading screen is up, a little of it once the player sees the world.
+	local rest = ArenaCore.RestAfter(function()
+		return if LoadingGate.IsLifted then Tune.BAKE_SECONDS else Tune.BAKE_COVERED_SECONDS
+	end)
+	ArenaCore.Bake(rest, false)
 	local nav = ArenaCore.Nav
 	if not nav then return end
 
 	table.clear(skin)
 	table.clear(floorColors)
-	for _, part in arena:GetDescendants() do
+	for index, part in arena:GetDescendants() do
+		if index % 64 == 0 then rest() end
 		if not part:IsA("BasePart") or part.CanQuery or part.Transparency >= 1 then continue end
 		if part.Size.Y > Tune.SKIN_MAX_THICKNESS or math.abs(part.CFrame.UpVector.Y) < 0.99 then continue end
 		stampTrim(nav, part)

@@ -50,7 +50,9 @@ ArenaCore.OPPOSITE = table.freeze({ 2, 1, 4, 3, 8, 7, 6, 5 })
 local DIAG_SIDE_A = { 0, 0, 0, 0, 1, 1, 2, 2 }
 local DIAG_SIDE_B = { 0, 0, 0, 0, 3, 4, 3, 4 }
 
-local RAYS_PER_YIELD = 4096
+-- How many rays and how many nodes go by between Bake's looks at whether to rest.
+local RAYS_A_LOOK = 64
+local NODES_A_LOOK = 128
 
 export type TNavGrid = {
 	Width: number,
@@ -137,10 +139,21 @@ function ArenaCore.PostsOf(folder: Instance?): { TPost }
 	return posts
 end
 
--- Bakes Workspace.Arena into ArenaCore.Nav. Yields (a few frames on a big map). Call before enemies spawn.
+-- A rest for Bake: waits for the next frame each time the work since the last took `seconds()` of one.
+function ArenaCore.RestAfter(seconds: () -> number): () -> ()
+	local from = os.clock()
+	return function()
+		if os.clock() - from < seconds() then return end
+		task.wait()
+		from = os.clock()
+	end
+end
+
+-- Bakes Workspace.Arena into ArenaCore.Nav, resting as `rest` says (RestAfter). Yields. Call before enemies spawn.
+-- `isFlooded`: with the reversed links flowfields flood over, which only the server does.
 -- Each cell is rays straight down, the next starting just under the last hit: inside the part, which a raycast
 -- ignores, so it finds what is under a bridge. A hit on Blockers ends the column.
-function ArenaCore.Bake()
+function ArenaCore.Bake(rest: () -> (), isFlooded: boolean)
 	local arena = Workspace:FindFirstChild("Arena")
 	if not arena or not arena:IsA("Model") then
 		ArenaCore.Nav = nil
@@ -208,7 +221,7 @@ function ArenaCore.Bake()
 				local origin = Vector3.new(worldX, fromY, worldZ)
 				local hit = Workspace:Raycast(origin, Vector3.new(0, bottomY - fromY, 0), rayParams)
 				rays += 1
-				if rays % RAYS_PER_YIELD == 0 then task.wait() end
+				if rays % RAYS_A_LOOK == 0 then rest() end
 				if not hit then break end
 				if blockers and hit.Instance:IsDescendantOf(blockers) then break end
 				if hit.Material == Enum.Material.Water then break end
@@ -231,21 +244,24 @@ function ArenaCore.Bake()
 
 	ArenaCore.Posts = ArenaCore.PostsOf(postsFolder)
 
-	local nav = ArenaCore.Build(width, depth, cellSize, originX, originZ, floors)
+	local nav = ArenaCore.Build(width, depth, cellSize, originX, originZ, floors, rest, not isFlooded)
 	ArenaCore.Nav = nav
 	ArenaCore.OnBaked:Fire(nav)
 end
 
 -- Builds the nav graph from sampled floors: `floors[z * width + x + 1]` is cell (x, z)'s floor heights, highest first.
 -- Pure, so a synthetic map can be built and flooded in tests without a place. A link is one-way where a drop is
--- allowed and the climb back is not.
+-- allowed and the climb back is not. `rest`, when given, is called often through the links, the long part of it (whole,
+-- they held a frame); `isOneWay` leaves the reversed links out.
 function ArenaCore.Build(
 	width: number,
 	depth: number,
 	cellSize: number,
 	originX: number,
 	originZ: number,
-	floors: { { number } }
+	floors: { { number } },
+	rest: (() -> ())?,
+	isOneWay: boolean?
 ): TNavGrid
 	local cellCount = width * depth
 	local cellFirst = buffer.create(cellCount * 4)
@@ -295,6 +311,7 @@ function ArenaCore.Build(
 
 	local dx, dz = ArenaCore.DX, ArenaCore.DZ
 	for from = 0, nodeCount - 1 do
+		if rest and from % NODES_A_LOOK == 0 then rest() end
 		local cell = readu32(nodeCell, from * 4)
 		local cx = cell % width
 		local cz = cell // width
@@ -316,11 +333,14 @@ function ArenaCore.Build(
 		end
 	end
 
+	if isOneWay then return nav end
+
 	-- Reverse the links into packed incoming lists: count, prefix-sum, fill.
 	local incomingCount = table.create(nodeCount, 0)
 	local total = 0
 
 	for from = 0, nodeCount - 1 do
+		if rest and from % NODES_A_LOOK == 0 then rest() end
 		for d = 1, 8 do
 			local to = buffer.readi32(nodeLinks, from * 32 + (d - 1) * 4)
 			if to == ArenaCore.NO_NODE then continue end
@@ -344,6 +364,7 @@ function ArenaCore.Build(
 	local incomingCost = buffer.create(math.max(total, 1))
 
 	for from = 0, nodeCount - 1 do
+		if rest and from % NODES_A_LOOK == 0 then rest() end
 		for d = 1, 8 do
 			local to = buffer.readi32(nodeLinks, from * 32 + (d - 1) * 4)
 			if to == ArenaCore.NO_NODE then continue end

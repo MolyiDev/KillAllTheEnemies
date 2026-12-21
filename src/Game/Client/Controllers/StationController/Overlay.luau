@@ -11,6 +11,7 @@ local GameTitle = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Gam
 local NameCard = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.NameCard)
 local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
+local sceneBar = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Radio.sceneBar)
 
 local Overlay = {}
 
@@ -18,7 +19,7 @@ local create = vide.create
 local source = vide.source
 
 local Tune = table.freeze({
-	-- The bars' share of the screen's height each.
+	-- The bars' share of the screen's height each, taller where a line needs it (Overlay.Bar).
 	BARS = 0.1,
 	-- The name card's middle, a share of the screen's height: over the commander's chest.
 	CARD_Y = 0.58,
@@ -28,8 +29,10 @@ local Tune = table.freeze({
 })
 local GOLD = Color3.fromRGB(255, 190, 70)
 
--- The bars' share of the screen's height each.
-Overlay.BARS = Tune.BARS
+-- The bars' share of the screen's height each, on this screen.
+function Overlay.Bar(): number
+	return sceneBar.Share(Tune.BARS)
+end
 
 export type TOverlay = {
 	Destroy: () -> (),
@@ -38,11 +41,11 @@ export type TOverlay = {
 	-- Seconds since the name card came in (negative: none), and since it began to go (negative: staying).
 	CardAge: number,
 	CardOut: number,
-	Card: NameCard.TCard,
+	Card: NameCard.TCard?,
 	-- Seconds since the title started falling (negative: none), and since it began to go (negative: staying).
 	TitleAge: number,
 	TitleOut: number,
-	Title: GameTitle.TTitle,
+	Title: GameTitle.TTitle?,
 	Flash: number,
 	FlashRate: number,
 	Black: number,
@@ -51,7 +54,9 @@ export type TOverlay = {
 	Set: { [string]: (any) -> () },
 }
 
-function Overlay.New(): TOverlay
+-- With `isIntro`, the name card and the title too, which nothing after the intro shows: made with every overlay, they
+-- were two thirds of the frame a scene starts on (3 ms on a desktop, 2026-12-21).
+function Overlay.New(isIntro: boolean?): TOverlay
 	local flash = source(0)
 	local flashColor = source(Color3.new(1, 1, 1))
 	local black = source(1)
@@ -64,7 +69,7 @@ function Overlay.New(): TOverlay
 			AnchorPoint = Vector2.new(0, if isTop then 0 else 1),
 			Position = UDim2.fromScale(0, if isTop then 0 else 1),
 			Size = function()
-				return UDim2.fromScale(1, Tune.BARS * (1 - (1 - bars()) ^ 3))
+				return UDim2.fromScale(1, Overlay.Bar() * (1 - (1 - bars()) ^ 3))
 			end,
 			BackgroundColor3 = Color3.new(0, 0, 0),
 			BorderSizePixel = 0,
@@ -109,10 +114,10 @@ function Overlay.New(): TOverlay
 		return made
 	end, Players.LocalPlayer:WaitForChild("PlayerGui"))
 	-- Under the flash and the black, both of them: the landing's flash lights the title's first hit.
-	local card = NameCard.new("Impact", 9, Tune.CARD_Y)
-	card.Root.Parent = made
-	local title = GameTitle.new(9)
-	title.Root.Parent = made
+	local card = if isIntro then NameCard.new("Impact", 9, Tune.CARD_Y) else nil
+	if card then card.Root.Parent = made end
+	local title = if isIntro then GameTitle.new(9) else nil
+	if title then title.Root.Parent = made end
 	-- Unmounting a root lets its reactions go, not what it made. Once: a scene cut short while its bars leave asks again.
 	local isDestroyed = false
 	local function destroy()
@@ -154,8 +159,8 @@ function Overlay.Leave(overlay: TOverlay)
 	overlay.IsLeaving = true
 	local set = overlay.Set
 	set.Flash(0)
-	overlay.Title.Root.Visible = false
-	overlay.Card.Root.Visible = false
+	if overlay.Title then overlay.Title.Root.Visible = false end
+	if overlay.Card then overlay.Card.Root.Visible = false end
 	local fromBlack = overlay.Black
 	local from = UiClock.Now()
 	UiClock.Wake(function(now: number): boolean
@@ -170,8 +175,10 @@ end
 
 -- The commander's name card brought in for `name`, or sent off (nil).
 function Overlay.Card(overlay: TOverlay, name: string?)
+	local card = overlay.Card
+	if not card then return end
 	if name then
-		overlay.Card.Set(name, Translate.Mark("COMMANDER"), GOLD, true)
+		card.Set(name, Translate.Mark("COMMANDER"), GOLD, true)
 		overlay.CardAge, overlay.CardOut = 0, -1
 	elseif overlay.CardAge >= 0 and overlay.CardOut < 0 then
 		overlay.CardOut = 0
@@ -180,6 +187,7 @@ end
 
 -- The game's title brought in (true: its first word starts falling, to hit GameTitle.FALL later), or taken off.
 function Overlay.Title(overlay: TOverlay, isShown: boolean)
+	if not overlay.Title then return end
 	if isShown then
 		overlay.TitleAge, overlay.TitleOut = 0, -1
 	elseif overlay.TitleAge >= 0 and overlay.TitleOut < 0 then
@@ -226,13 +234,14 @@ function Overlay.Step(overlay: TOverlay, dt: number)
 		overlay.Flash = math.max(0, overlay.Flash - overlay.FlashRate * dt)
 		set.Flash(overlay.Flash)
 	end
-	if overlay.TitleAge >= 0 then
-		overlay.TitleAge, overlay.TitleOut = advance(overlay.TitleAge, overlay.TitleOut, dt, overlay.Title.OutSeconds)
-		overlay.Title.Step(overlay.TitleAge, if overlay.TitleOut >= 0 then overlay.TitleOut else nil)
+	local title, card = overlay.Title, overlay.Card
+	if title and overlay.TitleAge >= 0 then
+		overlay.TitleAge, overlay.TitleOut = advance(overlay.TitleAge, overlay.TitleOut, dt, title.OutSeconds)
+		title.Step(overlay.TitleAge, if overlay.TitleOut >= 0 then overlay.TitleOut else nil)
 	end
-	if overlay.CardAge >= 0 then
-		overlay.CardAge, overlay.CardOut = advance(overlay.CardAge, overlay.CardOut, dt, overlay.Card.OutSeconds)
-		overlay.Card.Step(overlay.CardAge, if overlay.CardOut >= 0 then overlay.CardOut else nil)
+	if card and overlay.CardAge >= 0 then
+		overlay.CardAge, overlay.CardOut = advance(overlay.CardAge, overlay.CardOut, dt, card.OutSeconds)
+		card.Step(overlay.CardAge, if overlay.CardOut >= 0 then overlay.CardOut else nil)
 	end
 end
 

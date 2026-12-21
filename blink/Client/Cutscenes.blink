@@ -7,11 +7,12 @@ event VoteSkip {
 }
 
 -- The tutorial reached a beat (TutorialCore.EBeats): the intro's, in order (1 the pod is coming down, 2 it hits, 3 its
--- door is open), then what the player did (the Decoy pressed in the pod, the Cannon's prompt run out, the pod home
--- held). Each is taken once a player; the server moves on by itself if one never comes.
+-- door is open), then what the player did and what their screen shows. The server moves on by itself if one never comes.
+-- Its second value is the crystal a Struck or an Answered is about (its index in the field), or the scene a Scene is, on
+-- this event as the network has no id to spare.
 event TutorialBeat {
 	from: Client,
 	type: Reliable,
 	call: SingleAsync,
-	data: u8
+	data: (u8, u8?)
 }

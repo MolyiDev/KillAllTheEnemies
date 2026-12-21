@@ -212,6 +212,28 @@ local function putOnEmpty(save: TSave, look: TLook, isForced: boolean): boolean
 	return true
 end
 
+-- Puts `item`, owned, on in its slot of `save`. A piece equipped is seen (PlanCosmetics.md): a save still drawing what its
+-- pieces are (no look slot set by hand) follows the new piece of itself; a dressed one has the new piece's look put where
+-- the old piece's was drawn, else into an empty slot of its place, else left as dressed.
+local function equip(save: TSave, item: TData.TEquipment)
+	local old = EquipmentCore.EquippedOf(save, item.Slot)
+	local dress = EquipmentCore.DressOf(save)
+	save.Equipped[item.Slot] = item.Name
+	if not save.Looks then
+		-- Its look follows it in: the old piece's goes, and forgets its paint.
+		EquipmentCore.ForgetUndrawn(save)
+		return
+	end
+
+	local look = EquipmentCore.LookOfPiece[item.Id]
+	if EquipmentCore.SlotWith(dress.Slots, look.Id) then return end
+	local oldSlot = if old then EquipmentCore.SlotWith(dress.Slots, EquipmentCore.LookOfPiece[old.Id].Id) else nil
+	local slot = oldSlot or EquipmentCore.EmptySlotOf(dress.Slots, look.Place)
+	if not slot then return end
+	EquipmentCore.PutOn(dress, look, slot, canWearIn(save))
+	EquipmentCore.Wear(save, dress)
+end
+
 -- Takes `look` off whatever slot of `save` draws it. Returns whether one did.
 local function takeOffDrawn(save: TSave, look: TLook): boolean
 	local dress = EquipmentCore.DressOf(save)
@@ -383,6 +405,18 @@ function EquipmentService.GiveCosmetic(profile: TProfile.TProfile, name: string)
 	local look = EquipmentCore.LookByName[name]
 	if look then putOnEmpty(save, look, false) end
 	profile.Equipment = save
+end
+
+-- Puts piece `name` into `profile`'s equipment (a prize's: prizes.Grant); `isEquipped` puts it on as well, in a slot with
+-- none or everybody's own piece, never over one that was won.
+function EquipmentService.GivePiece(profile: TProfile.TProfile, name: string, isEquipped: boolean?)
+	local item = EquipmentCore.ByName[name]
+	local save = profile.Equipment or DatabaseService.DeepClone(EquipmentCore.EMPTY)
+	save.Owned[name] = true
+	profile.Equipment = save
+	if not isEquipped then return end
+	local old = EquipmentCore.EquippedOf(save, item.Slot)
+	if not old or old.EarlyUnlock then equip(save, item) end
 end
 
 -- Whether `player`'s paint and ADJUST are drawn and may be changed: the STYLE pass (ShopCore's "Colors") held, or tried
@@ -577,33 +611,12 @@ end)
 
 -- The handlers need no character: the equipment is the player's own, changed from the menu whatever their body is
 -- doing. A change is a look and a choice, not a grant, so the next save carries it.
--- A piece equipped is seen (PlanCosmetics.md): a save still drawing what its pieces are (no look slot set by hand)
--- follows the new piece of itself; a dressed one has the new piece's look put where the old piece's was drawn, else
--- into an empty slot of its place, else left as dressed.
 ClientNetworkEquipment.Equip.On(function(player: Player, itemId: number)
 	local item = PIECES[itemId]
 	if item and item.Enabled and SwitchesCore.IsOn("Equipment", item.Name) then
 		change(player, function(save)
 			if not EquipmentCore.IsOwned(save, item) or EquipmentCore.IsEquipped(save, item) then return false end
-			local old = EquipmentCore.EquippedOf(save, item.Slot)
-			local dress = EquipmentCore.DressOf(save)
-			save.Equipped[item.Slot] = item.Name
-			if not save.Looks then
-				-- Its look follows it in: the old piece's goes, and forgets its paint.
-				EquipmentCore.ForgetUndrawn(save)
-				return true
-			end
-
-			local look = EquipmentCore.LookOfPiece[item.Id]
-			if EquipmentCore.SlotWith(dress.Slots, look.Id) then return true end
-			local oldSlot = if old
-				then EquipmentCore.SlotWith(dress.Slots, EquipmentCore.LookOfPiece[old.Id].Id)
-				else nil
-			local slot = oldSlot or EquipmentCore.EmptySlotOf(dress.Slots, look.Place)
-			if slot then
-				EquipmentCore.PutOn(dress, look, slot, canWearIn(save))
-				EquipmentCore.Wear(save, dress)
-			end
+			equip(save, item)
 			return true
 		end)
 	end

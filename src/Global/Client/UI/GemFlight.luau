@@ -46,13 +46,15 @@ export type TSpec = {
 	-- Each landing: whether it was the last, and how many are in.
 	OnLanded: ((isLast: boolean, count: number) -> ())?,
 	-- Something other than Gems: its picture, each piece's tint, its longer side in px and the way it is thrown
-	-- (THROW_ANGLE's degrees).
+	-- (THROW_ANGLE's degrees; a function of one that changes from one flight to the next).
 	Picture: string?,
 	-- A picture a piece (each shard's type), in place of Picture.
 	PictureOf: ((index: number) -> string)?,
 	Color: ((index: number) -> Color3)?,
 	Size: number?,
-	ThrowAngle: number?,
+	-- How many times that size they fly at, for one worth more than the rest (1 unless given).
+	Grow: (() -> number)?,
+	ThrowAngle: (number | () -> number)?,
 	-- Whether they fly at all, for a flight only some purchases have.
 	IsOn: (() -> boolean)?,
 }
@@ -60,6 +62,7 @@ export type TSpec = {
 local GemFlight = {}
 
 -- How long from the Gems setting off to the last landing: the moment what they buy is shown.
+GemFlight.THROW_ANGLE = Tune.THROW_ANGLE
 GemFlight.SECONDS = (Tune.COUNT - 1) * Tune.STAGGER + Tune.FLIGHT
 
 -- 0 to 1 for piece `index`, `salt` telling one use from another: the same throw for the same piece every time, so a
@@ -98,12 +101,17 @@ function GemFlight.Build(spec: TSpec): { ImageLabel }
 	local picture = spec.Picture or EIcons.Gem
 	local pictureOf = spec.PictureOf
 	local color = spec.Color
-	local throwAngle = spec.ThrowAngle or Tune.THROW_ANGLE
+	local grow = spec.Grow
+	local givenAngle = spec.ThrowAngle or Tune.THROW_ANGLE
+	local throwAngle = if type(givenAngle) == "function"
+		then givenAngle
+		else function(): number
+			return givenAngle
+		end
 	local pieces = table.create(Tune.COUNT)
 	for index = 1, Tune.COUNT do
-		local angle = math.rad(throwAngle + (GemFlight.Scatter(index, 1) - 0.5) * Tune.FAN)
-		local throw = Vector2.new(math.cos(angle), -math.sin(angle))
-			* (Tune.THROW_MIN + (Tune.THROW_MAX - Tune.THROW_MIN) * GemFlight.Scatter(index, 2))
+		local fan = (GemFlight.Scatter(index, 1) - 0.5) * Tune.FAN
+		local reach = Tune.THROW_MIN + (Tune.THROW_MAX - Tune.THROW_MIN) * GemFlight.Scatter(index, 2)
 		local bend = (Tune.BEND_MIN + (Tune.BEND_MAX - Tune.BEND_MIN) * GemFlight.Scatter(index, 3))
 			* (if index % 2 == 0 then 1 else -1)
 		local t = derive(function(): number
@@ -130,6 +138,8 @@ function GemFlight.Build(spec: TSpec): { ImageLabel }
 					local from, to = spec.From(index), spec.To()
 					local trip = to - from
 					local side = Vector2.new(-trip.Y, trip.X) * bend
+					local angle = math.rad(throwAngle() + fan)
+					local throw = Vector2.new(math.cos(angle), -math.sin(angle)) * reach
 					local along = Tune.LINEAR * progress + (1 - Tune.LINEAR) * progress * progress
 					local at = bezier(from, from + throw, to + side - trip * 0.15, to, along)
 					return UDim2.fromOffset(at.X, at.Y)
@@ -148,7 +158,7 @@ function GemFlight.Build(spec: TSpec): { ImageLabel }
 				ZIndex = 20,
 				create("UIScale")({
 					Scale = function()
-						return 1 - 0.45 * t()
+						return (1 - 0.45 * t()) * (if grow then grow() else 1)
 					end,
 				}),
 			}

@@ -149,6 +149,8 @@ local Gold = {}
 
 -- Where the counter's top stands over the screen's bottom, for what must stay clear of it.
 Gold.HEIGHT = Layout.BOTTOM + Layout.HEIGHT
+-- The middle of the counter's right side, for what stands beside it.
+Gold.RIGHT = UDim2.new(0.5, Layout.WIDTH / 2, 1, -Layout.BOTTOM - Layout.HEIGHT / 2)
 -- The middle of the count along the slab's top, where a price leaves it.
 Gold.COUNT_TOP = UDim2.new(0.5, 43, 1, -Gold.HEIGHT)
 -- How long a bought pack's show runs, for the clock.

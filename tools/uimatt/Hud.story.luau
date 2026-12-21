@@ -24,7 +24,7 @@
 -- bar: Boss (up mid-fight, still), BossArrive, BossFight (a stream of hits that empties a segment, then a big one),
 -- BossShare (the damage share from nobody: a squadmate comes onto it, then the local player, who streams hits past
 -- them, then lands a big one, 0.2 s in),
--- BossFall (the Knight Shoulders won half a second after it, the Hip Pack missed), BossOwned (still, its second
+-- BossFall (the Bravo Vest won half a second after it, the Bravo Pack missed), BossOwned (still, its second
 -- drop owned already), BossShield (its guards' shield up, one of four down), Way (kills streaming onto the way to the next boss,
 -- completing its second segment), WayFull (the last kills fill it, it charges, and the boss comes on); the player's:
 -- Hurt, Heal; the squadmates' over their heads (Teammates): Mates (one whole, one hit twice, one with bought levels
@@ -175,8 +175,8 @@ local BarJuice = require(hud.BarJuice)
 local BossBar = require(hud.BossBar)
 -- GOOBER's line over the HUD (Goober): the dialogue's radio, GOOBER's face and the room the toast makes for it.
 local GooberBench = {
-	Radio = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.DialogueController.Radio),
-	Face = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.DialogueController.Goober),
+	Radio = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Radio),
+	Face = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Radio.Goober),
 	Line = require(StarterPlayer.StarterPlayerScripts.Client.Utils.hudLine),
 	Typed = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TypedLine),
 	-- The face's sheets as local files: rur cannot fetch the group's images.
@@ -744,6 +744,7 @@ local function state(phase: string, moment: string)
 				Kind = "Decoy",
 				Icon = EIcons.AbilityDecoy,
 				Key = Enum.KeyCode.Q,
+				PadKey = Enum.KeyCode.ButtonX,
 				Accent = Color3.fromRGB(255, 46, 139),
 				Cost = source(40),
 				Cooling = source(0),
@@ -758,6 +759,7 @@ local function state(phase: string, moment: string)
 				Kind = "FoamCannon",
 				Icon = EIcons.AbilityFoamCannon,
 				Key = Enum.KeyCode.E,
+				PadKey = Enum.KeyCode.ButtonB,
 				Accent = Color3.fromRGB(158, 186, 217),
 				Cost = source(50),
 				Cooling = source(0.6),
@@ -773,6 +775,7 @@ local function state(phase: string, moment: string)
 			Kind = "OrbitalCannon",
 			Icon = EIcons.AbilityOrbitalCannon,
 			Key = Enum.KeyCode.G,
+			PadKey = Enum.KeyCode.ButtonY,
 			Charge = source(0.62),
 			IsReady = source(false),
 			Burning = source(0),
@@ -2138,7 +2141,7 @@ return {
 			}
 		end
 		-- A stand-in third piece, so the bench shows a list as long as the reference's.
-		table.insert(seen.Drops, { Id = EEquipmentIds.KnightHelmet, Chance = 0.3, IsOwned = false })
+		table.insert(seen.Drops, { Id = EEquipmentIds.CommanderHeadset, Chance = 0.3, IsOwned = false })
 		-- A treasure body, by seconds since the story began (u, from the moment): up from the start but in Treasure,
 		-- where it comes on; its health and the two lines' shares and cuts as EventsService sends them, ten times a second.
 		local isTreasureMoment = string.sub(moment, 1, 8) == "Treasure"
@@ -2229,7 +2232,7 @@ return {
 		end
 		if moment == "BossFall" then
 			task.delay(MOMENT_AT + 1.1, function()
-				seen.WonAt[EEquipmentIds.KnightShoulders] = os.clock()
+				seen.WonAt[EEquipmentIds.BravoVest] = os.clock()
 			end)
 		end
 		-- The bodies still to kill (Rounds.Remaining) the wave's last few read, by the story's seconds: none outside their

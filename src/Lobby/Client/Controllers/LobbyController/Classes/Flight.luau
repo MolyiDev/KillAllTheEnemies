@@ -10,6 +10,7 @@ local LevelStars = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Le
 local ShardFlight = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ShardFlight)
 local ShardsCore = require(ReplicatedStorage.GlobalShared.Core.ShardsCore)
 local Types = require(script.Parent.Parent.Types)
+local lobbyGuide = require(script.Parent.Parent.Parent.Parent.Utils.lobbyGuide)
 
 local create = vide.create
 local derive = vide.derive
@@ -69,6 +70,8 @@ function Flight.Build(state: Types.TLobbyState, ends: TEnds): Frame
 				return trip().From
 			end,
 			To = to,
+			ThrowAngle = lobbyGuide.GemThrow,
+			Grow = lobbyGuide.GemSize,
 			OnLanded = function(isLast: boolean, landed: number)
 				LevelStars.PlayLanding(isLast, landed, shards ~= nil, ends.IsTop)
 			end,

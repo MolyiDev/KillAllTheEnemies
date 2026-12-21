@@ -256,12 +256,12 @@ local function cameraStep(dt: number): (CFrame, number)
 	return shown, Tune.FOV
 end
 
--- A scene holds the camera: a boss's intro or execution, the pods', or the tutorial's intro.
+-- A scene holds the camera: a boss's intro or execution, the pods', or any of the tutorial's.
 local function isSceneUp(): boolean
 	return BossIntroController.IsPlaying()
 		or BossController.IsExecutionOn()
 		or PodController.IsPlaying()
-		or StationController.IsPlaying()
+		or StationController.IsSceneUp()
 end
 
 -- This client's player just went down.

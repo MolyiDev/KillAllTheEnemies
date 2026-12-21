@@ -75,6 +75,8 @@ local Under = table.freeze({
 -- A glyph's outline beside its words (a tab's, a title's, a stat's): the letters' 2 px ink round a 23 px glyph is
 -- 125, and swamped its detail ("too much stroke").
 Lettered.GLYPH_WEIGHT = 80
+-- How long a landing runs, its cooling included.
+Lettered.LAND_SECONDS = math.max(Tune.SLAM, Tune.COOL)
 
 -- The missing bakes Studio has named already.
 local warned: { [string]: boolean } = {}
@@ -88,6 +90,7 @@ local OWN_KEYS = table.freeze({
 	Color = true,
 	Clock = true,
 	SlamAt = true,
+	IsHeld = true,
 	IsLeaning = true,
 	Ink = true,
 	Shine = true,
@@ -116,6 +119,8 @@ export type TWords = {
 	-- When it lands (slams in, cooling from white), on its owner's clock: both or neither.
 	Clock: (() -> number)?,
 	SlamAt: (() -> number)?,
+	-- Its row slams it (Lettered.Slam on the row, its glyph with it): only the white cooling is drawn here.
+	IsHeld: boolean?,
 	-- Leaning as the billboards do (see the header for which pieces lean).
 	IsLeaning: boolean?,
 	-- The outline's px, where a piece holds its own (else a share of the letters).
@@ -165,6 +170,12 @@ end
 
 function Lettered.DeepOf(size: number): number
 	return math.max(1, math.round(size * Tune.DEEP_SHARE))
+end
+
+-- The scale at `now` of what lands at `slamAt`, down from big to 1: for a row whose glyph and words land as one piece
+-- (its words take IsHeld).
+function Lettered.Slam(now: number, slamAt: number): number
+	return Motion.Lerp(Tune.POP, 1, Motion.Decelerate(Motion.Progress(now, slamAt, Tune.SLAM)))
 end
 
 local function read(value: any): any
@@ -237,10 +248,11 @@ function Lettered.Words(props: TWords): Frame
 	local slam = nil
 	local hot: any = 0
 	if clock and slamAt then
-		slam = function(): number
-			local t = Motion.Progress(clock(), slamAt(), Tune.SLAM)
-			return Motion.Lerp(Tune.POP, 1, Motion.Decelerate(t))
-		end
+		slam = if props.IsHeld
+			then nil
+			else function(): number
+				return Lettered.Slam(clock(), slamAt())
+			end
 		-- In tenths, so the cooling writes its gradient ten times, not every frame.
 		hot = derive(function(): number
 			return math.ceil(Motion.Fade(clock(), slamAt(), Tune.COOL) * 10) / 10

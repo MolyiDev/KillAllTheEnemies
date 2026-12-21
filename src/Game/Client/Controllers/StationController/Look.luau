@@ -3,7 +3,11 @@
 -- the pod on fire, inside it in the dark. The room writes Ambient itself (Room.Step); LightingStyle cannot be set at run
 -- time, so the place's own stays.
 local Lighting = game:GetService("Lighting")
+local Players = game:GetService("Players")
 local Room = require(script.Parent.Room)
+-- Through PlayerScripts, the copy that runs.
+local GraphicsQualityController =
+	require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.GraphicsQualityController)
 
 local Look = {}
 
@@ -87,6 +91,9 @@ local undo: { () -> () } = {}
 -- The photo's warm tint at full, and the share last written.
 local PHOTO_TINT = Color3.fromRGB(255, 226, 188)
 local photoShare = 0
+-- The soft dark past what the lens is held close on (Focus), and how far it is sharp to as last written.
+local focus: DepthOfFieldEffect? = nil
+local focusStuds = 0
 
 local function set(instance: any, props: { [string]: any })
 	for key, value in props do
@@ -176,7 +183,29 @@ function Look.Photo(share: number)
 	effect.Brightness = 0.03 * share
 end
 
+-- Sharp to `studs` from the lens and soft past it, for a lens held close on something (the high tier's alone, as the
+-- place's own blur is); nil takes it off.
+function Look.Focus(studs: number?)
+	local blur = focus
+	if not studs or GraphicsQualityController.Tier() < GraphicsQualityController.HIGH then
+		if blur then blur:Destroy() end
+		focus = nil
+		return
+	end
+	studs = math.round(studs * 10) / 10
+	if blur and studs == focusStuds then return end
+	focusStuds = studs
+	local made = blur or Instance.new("DepthOfFieldEffect")
+	made.Name = "StationFocus"
+	made.FocusDistance, made.InFocusRadius = studs, studs * 0.5
+	-- Far off, everything is sharp.
+	made.NearIntensity, made.FarIntensity = 0, 0.4 * math.clamp(6 / studs, 0, 1)
+	made.Parent = Lighting
+	focus = made
+end
+
 function Look.Off()
+	Look.Focus(nil)
 	for i = #undo, 1, -1 do
 		undo[i]()
 	end

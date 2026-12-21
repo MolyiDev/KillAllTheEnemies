@@ -22,6 +22,7 @@ local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Tra
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
+local LevelRewardsCore = require(ReplicatedStorage.Shared.Core.LevelRewardsCore)
 local LoadoutCore = require(ReplicatedStorage.GlobalShared.Core.LoadoutCore)
 local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
 local TitlesCore = require(ReplicatedStorage.GlobalShared.Core.TitlesCore)
@@ -72,8 +73,10 @@ local Layout = table.freeze({
 	TAG = 36,
 	CHIP = 38,
 	CHIP_STEP = 46,
-	-- VIP's perks: the second column's left from the first's (its longest chip is 413 px).
+	-- A wide pass's perks: the second column's left from the first's (the longest chip is 413 px in English), further only
+	-- where a longer language needs it, PERK_GAP past the longest.
 	PERK_COLUMN = 440,
+	PERK_GAP = 14,
 	-- Room round a card in its fading group for its glow (Look.GLOW_BLUR and GLOW_DROP) and its brackets: a group
 	-- clips what it draws, and the glow cut off while it fades would pop out whole as it lands.
 	FADE_MARGIN = 44,
@@ -1942,7 +1945,7 @@ end
 
 -- ============================== BUNDLES ==============================
 
--- STARTER PACK: once only, a gun, Gems, spins, brews and an outfit slot, its crate in the prize's rays.
+-- STARTER PACK: once only, a gun, an accessory of its own, Gems, spins, brews and an outfit slot, in the prize's rays.
 function Cards.StarterPack(state: Types.TShopState, actions: Types.TShopActions, spec: TCardSpec): Frame
 	local offer = ShopCore.ByName.StarterPack
 	local look = LOOKS[offer.Name]
@@ -1952,7 +1955,8 @@ function Cards.StarterPack(state: Types.TShopState, actions: Types.TShopActions,
 	local light = hand.Light
 	local cheer = Parts.Cheer(state, offer.Name)
 	local since = sinceSeen(state, spec)
-	local center = Vector2.new(650, 196)
+	-- Clear of the accessory's EXCLUSIVE tag, the longest of its rows.
+	local center = Vector2.new(700, 196)
 
 	return card(state, hand, offer.Name, cheer, accent, size, spec, {
 		art(state, spec, offer, size, {
@@ -2156,8 +2160,32 @@ end
 
 -- ============================== PASSES ==============================
 
--- A pass: its own picture in its look on the left, its name, what it does, the price and the gift. `IsWide` lays VIP
--- across the row with its perks as chips.
+-- What a pass laid across the row gives, a chip each: VIP's or PREMIUM REWARDS'.
+local function perksOf(state: Types.TShopState, offer: ShopCore.TOffer): { string }
+	if offer.Name == LevelRewardsCore.PASS then
+		local premium = LevelRewardsCore.PREMIUM
+		return {
+			"+ A SECOND REWARD ON EVERY LEVEL",
+			"+ EVERY LEVEL YOU ALREADY PASSED",
+			`+ UP TO {Components.Commas(premium.Gems)} GEMS A LEVEL`,
+			`+ {Components.Commas(premium.JackpotGems)} GEMS EVERY {premium.JackpotEvery} LEVELS`,
+		}
+	end
+
+	local perks = {
+		"+ VIP TAG IN CHAT AND OVER YOUR HEAD",
+		`+ {math.floor(ShopCore.VIP_GEMS * 100)}% MORE GEMS FROM EVERY RUN`,
+	}
+	if not state.IsRestricted() then
+		table.insert(perks, "+ 1 MORE FREE DAILY SPIN")
+		table.insert(perks, "+ 1 MORE DAILY BREW IN THE LAB")
+	end
+
+	return perks
+end
+
+-- A pass: its own picture in its look on the left, its name, what it does, the price and the gift. `IsWide` lays it
+-- across the row with its perks as chips (Parts.WidePass, and VIP always).
 function Cards.Pass(
 	state: Types.TShopState,
 	actions: Types.TShopActions,
@@ -2180,14 +2208,11 @@ function Cards.Pass(
 
 	local body
 	if isWide then
-		local perks = {
-			{ Text = "+ VIP TAG IN CHAT AND OVER YOUR HEAD", Color = look.Accent },
-			{ Text = `+ {math.floor(ShopCore.VIP_GEMS * 100)}% MORE GEMS FROM EVERY RUN`, Color = look.Accent },
-		}
-		if not state.IsRestricted() then
-			table.insert(perks, { Text = "+ 1 MORE FREE DAILY SPIN", Color = look.Accent })
-			table.insert(perks, { Text = "+ 1 MORE DAILY BREW IN THE LAB", Color = look.Accent })
-		end
+		local perks = perksOf(state, offer)
+		local secondColumn = derive(function(): number
+			local longest = math.max(Parts.ChipWidth(perks[1], Layout.CHIP), Parts.ChipWidth(perks[2], Layout.CHIP))
+			return math.max(Layout.PERK_COLUMN, longest + Layout.PERK_GAP)
+		end)
 		local row = {}
 		for index, perk in perks do
 			local pop = derive(function(): number
@@ -2195,11 +2220,12 @@ function Cards.Pass(
 			end)
 			-- Two to a column, the columns side by side: four stacked ran out past the card's bottom.
 			local column = (index - 1) // 2
-			local place =
-				UDim2.fromOffset(column * Layout.PERK_COLUMN, ((index - 1) % 2) * Layout.CHIP_STEP + Layout.CHIP / 2)
-			row[index] = Parts.Chip(perk.Text, perk.Color, pop, {
+			local y = ((index - 1) % 2) * Layout.CHIP_STEP + Layout.CHIP / 2
+			row[index] = Parts.Chip(perk, look.Accent, pop, {
 				AnchorPoint = Vector2.new(0, 0.5),
-				Position = place,
+				Position = function()
+					return UDim2.fromOffset(column * secondColumn(), y)
+				end,
 			}, Layout.CHIP)
 		end
 		body = create("Frame")({

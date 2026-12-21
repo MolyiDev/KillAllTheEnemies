@@ -1,8 +1,9 @@
 -- The Mutation Lab's part of a match (PotionsCore): the shards kills drop, and the potions each player drinks as a run
 -- starts. A kill drops a shard of its type (TEnemy.Shard) for its killer on its own chance; a boss's drops for everybody
--- in the match, each on their own roll, and none of a type held to its cap (ShardsCore.MaxHeld). A drop is told to its
--- player at once (Mutation.EnergyDropped) and gathered in memory, written every FLUSH_SECONDS and once more as the player
--- leaves, since a nuke can drop a dozen in one frame and a profile write clones the whole profile.
+-- in the match, each on their own roll, two at a time with the Double Shards pass (ShopCore.ShardsPerDrop), and none of a
+-- type held to its cap (ShardsCore.MaxHeld). A drop is told to its player at once (Mutation.EnergyDropped) and gathered
+-- in memory, written every FLUSH_SECONDS and once more as the player leaves, since a nuke can drop a dozen in one frame
+-- and a profile write clones the whole profile.
 --
 -- A potion drunk adds its effects to the run upgrades' sums (upgradeStats), so every service that reads an upgrade
 -- reads the potion too, from the run's start. It is used up by one match (a Mythic by two), counted only once the player
@@ -23,6 +24,7 @@ local unsavedRun = require(script.Parent.Parent.Utils.unsavedRun)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local PotionsCore = require(ReplicatedStorage.GlobalShared.Core.PotionsCore)
 local ShardsCore = require(ReplicatedStorage.GlobalShared.Core.ShardsCore)
+local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
 local SwitchesCore = require(ReplicatedStorage.GlobalShared.Core.SwitchesCore)
 local EEconomySources = require(ReplicatedStorage.Types.Enums.EEconomySources)
 local ERarities = require(ReplicatedStorage.Types.Enums.ERarities)
@@ -119,13 +121,18 @@ local function drop(player: Player, shard: TData.TShard, at: vector)
 	local profile = DatabaseService.Get(player)
 	local mutation = if profile then profile.Mutation else nil
 	local held = if mutation then mutation.Energy[shard.Name] or 0 else 0
-	if held + waiting >= ShardsCore.MaxHeld(shard) then return end
+	local room = ShardsCore.MaxHeld(shard) - held - waiting
+	local count = math.min(if profile then ShopCore.ShardsPerDrop(profile) else 1, room)
+	if count <= 0 then return end
 	if not counts then
 		counts = {}
 		pending[player] = counts
 	end
-	counts[shard] = waiting + 1
-	ServerNetworkMutation.EnergyDropped.Fire(player, shard.Id, Vector3.new(at.x, at.y, at.z))
+	counts[shard] = waiting + count
+	-- One a shard: each pops out of the body and is counted as it lands.
+	for _ = 1, count do
+		ServerNetworkMutation.EnergyDropped.Fire(player, shard.Id, Vector3.new(at.x, at.y, at.z))
+	end
 end
 
 -- Kept when the profile is not open, so it goes in with the next flush.

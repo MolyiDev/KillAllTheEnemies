@@ -269,6 +269,8 @@ Motes.THEMES = table.freeze({
 		Colors = { Palette.Violet, VIOLET_PALE, Palette.White },
 		Alpha = 0.9,
 	},
+	-- Double Shards: a shower of every type's colour.
+	DoubleShards = recolored(GEM_SHOWER, { Palette.Pink, Palette.Green, Palette.Violet, Palette.Gold, Palette.White }),
 	-- Double Luck: green and gold drifting up, shimmering.
 	Luck = {
 		Way = "Rise",

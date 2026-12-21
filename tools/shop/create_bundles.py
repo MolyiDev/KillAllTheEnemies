@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Creates a shop bundle on Roblox: its game pass and the developer product that gifts it, on sale, with their store
-pictures, and writes both ids into EGamePasses and EProducts. The ids are all the shop waits for.
+"""Creates a shop bundle or pass on Roblox: its game pass and the developer product that gifts it, on sale, with their
+store pictures, and writes both ids into EGamePasses and EProducts. The ids are all the shop waits for.
 
     python3 tools/shop/create_bundles.py                                the dry run: what is there, what would be made
     python3 tools/shop/create_bundles.py --create                       makes what is missing, every bundle of BUNDLES
@@ -45,6 +45,10 @@ BUNDLES = {
     "GargoyleBundle": "gargoyle_bundle",
     "BogMonsterBundle": "mandrake_bundle",
     "WitchBundle": "witch_bundle",
+    "DoubleShards": "double_shards",
+    "DoubleGems": "double_gems",
+    "DoubleXp": "double_xp",
+    "Luck": "luck",
 }
 
 
@@ -102,8 +106,11 @@ def listed(url, field, key):
 
 
 def offer_of(name):
-    """The offer's title, price and description, off its block in ShopCore.OFFERS."""
+    """The offer's title, price and description, off its pass() call or its block in ShopCore.OFFERS."""
     source = SHOP.read_text()
+    passed = re.search(rf'\bpass\(\s*"{name}",\s*"([^"]+)",\s*(\d+),\s*"((?:[^"\\]|\\.)*)"', source)
+    if passed:
+        return passed[1].title().replace("Xp", "XP"), int(passed[2]), passed[3].replace("\\n", "\n")
     start = source.find(f'Name = "{name}",')
     if start < 0:
         raise SystemExit(f"ShopCore has no offer {name}")

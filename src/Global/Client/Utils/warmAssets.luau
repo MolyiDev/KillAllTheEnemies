@@ -235,6 +235,9 @@ local PLACES = table.freeze({
 			{ "Sounds", "Voices", "Goober", "DoorsOpen" },
 			{ "Sounds", "Voices", "Goober", "PodsSealed" },
 			{ "Sounds", "Voices", "Goober", "CleanLift" },
+			-- And as a run takes its mission on (TMission.Brief), said in the frame the client first hears which it is.
+			{ "Sounds", "Voices", "Goober", "CrystalsBrief" },
+			{ "Sounds", "Voices", "Goober", "DrillBrief" },
 		},
 		-- Every enemy's body staged (each is textured by a SurfaceAppearance, which PreloadAsync skips): the first of a
 		-- type would otherwise come in untextured and its paint snap on. So is whatever any run shows, event or none:
@@ -385,6 +388,8 @@ local PLACES = table.freeze({
 			{ "Sounds", "UI", "ClickHud" },
 			{ "Sounds", "UI", "HoverHud" },
 			{ "Sounds", "UI", "InviteGift" },
+			{ "Sounds", "UI", "StarterPack" },
+			{ "Sounds", "UI", "Bundles" },
 			{ "Sounds", "UI", "WeaponUpgrade" },
 			{ "Sounds", "UI", "Order" },
 		},
@@ -415,14 +420,19 @@ local EVENTS = table.freeze({
 } :: { [string]: TEvent })
 
 -- The same for what each mission's stages play and draw, by its data's Name (MissionsController), its models by their
--- paths under ReplicatedStorage.Models.
-type TMission = { Cues: { string }, Drawn: { { string } } }
+-- paths under ReplicatedStorage.Models; Voice is GOOBER's line as it is done (TMission.Debrief).
+type TMission = { Cues: { string }, Voice: string, Drawn: { { string } } }
 local MISSIONS = table.freeze({
 	-- Drawn from the meteor shower's pieces.
-	Crystals = { Cues = { "Meteor", "Crystal" }, Drawn = { { "Events", "Meteor" }, { "Events", "MeteorCrystal" } } },
+	Crystals = {
+		Cues = { "Meteor", "Crystal" },
+		Voice = "CrystalsDone",
+		Drawn = { { "Events", "Meteor" }, { "Events", "MeteorCrystal" } },
+	},
 	-- Its own cues, the Gem Drill's it shares and a soul's.
 	Drill = {
 		Cues = { "Mega", "Drill", "SiegeSoul" },
+		Voice = "DrillDone",
 		Drawn = { { "Missions", "MegaDrill" } },
 	},
 } :: { [string]: TMission })
@@ -439,8 +449,9 @@ local BOSS_EXTRAS = table.freeze({
 	},
 } :: { [string]: TBossExtra })
 
--- What a worn piece's trick plays, by TEquipment.Trick: its folder under Sounds.Equipment and the kits it throws.
-type TTrickExtra = { Sounds: string, Effects: { string } }
+-- What a worn piece's trick plays, by TEquipment.Trick: its folder under Sounds.Equipment, the kits it throws and the
+-- folder of models it clones (Models.Equipment's).
+type TTrickExtra = { Sounds: string, Effects: { string }, Drawn: string? }
 local TYRANT: TTrickExtra = { Sounds = "Tyrant", Effects = { "TRexFx" } }
 local BROOD: TTrickExtra = { Sounds = "Brood", Effects = { "SpiderFx", "TRexFx" } }
 local TRICK_EXTRAS = table.freeze({
@@ -452,6 +463,7 @@ local TRICK_EXTRAS = table.freeze({
 	Impale = BROOD,
 	SoulJar = { Sounds = "Lich", Effects = { "SoulFx" } },
 	Trophies = { Sounds = "Minotaur", Effects = { "TrophyFx" } },
+	Service = { Sounds = "Goober", Effects = { "GooberFx" }, Drawn = "MiniGooberGoods" },
 } :: { [string]: TTrickExtra })
 
 -- PreloadAsync alone does not ready a model: it skips SurfaceAppearance (every model of ours is textured by one), and
@@ -1052,6 +1064,7 @@ function warmAssets.Mission(name: string?)
 	local drawn: { Instance } = {}
 	local cues = folderAt({ "Sounds", "Events" })
 	if cues then addPrefixed(cues, mission.Cues, assets) end
+	addOnce(folderAt({ "Sounds", "Voices", "Goober", mission.Voice }), assets)
 	for _, path in mission.Drawn do
 		addDrawn(folderAt({ "Models", path[1], path[2] }), assets, drawn)
 	end
@@ -1173,7 +1186,9 @@ function warmAssets.Pieces(pieces: { TData.TEquipment })
 		for _, kit in extra.Effects do
 			addOnce(if effects then effects:FindFirstChild(kit) else nil, assets)
 		end
-		fetch(assets, {}, group)
+		local drawn: { Instance } = {}
+		if extra.Drawn then addDrawn(folderAt({ "Models", "Equipment", extra.Drawn }), assets, drawn) end
+		fetch(assets, drawn, group)
 	end
 end
 

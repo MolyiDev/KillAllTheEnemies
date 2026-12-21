@@ -8,6 +8,8 @@ local Tune = {
 	-- Aim: how far the torso and head turn toward it, and how fast the pose follows it (exponential).
 	TWIST_TORSO = math.rad(80),
 	TWIST_HEAD = math.rad(55),
+	-- A scene's acting over the hold (BodyPoseController.Act): how fast the arm goes there and back (a second's share).
+	ACT_RATE = 11,
 	-- A worn piece turning the head toward a point (BodyPoseController.HeadOf) turns it at most this much on top of the
 	-- aim, and tips it at most this much (the user: "you can make the player head move a little but don't make it do
 	-- unnatural things").

@@ -11,6 +11,7 @@ local MarketplaceService = game:GetService("MarketplaceService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
+local Workspace = game:GetService("Workspace")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local vide = require(ReplicatedStorage.Packages.vide)
 local NetworkMeta = require(StarterPlayer.StarterPlayerScripts.GlobalClient.NetworkMeta)
@@ -19,6 +20,7 @@ local ColorsCore = require(ReplicatedStorage.GlobalShared.Core.ColorsCore)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
+local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
 local SwitchesCore = require(ReplicatedStorage.GlobalShared.Core.SwitchesCore)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local ShopController = require(script.Parent.ShopController)
@@ -510,6 +512,12 @@ function EquipmentController.Owns(look: TLook): boolean
 	return owns(look)
 end
 
+-- Whether the player owns the piece of equipment of data Id `pieceId`. Reads a vide source.
+function EquipmentController.OwnsPiece(pieceId: number): boolean
+	local look = EquipmentCore.LookById[pieceId]
+	return look ~= nil and owns(look)
+end
+
 -- Fills in `dress`, in place, with the saved paint and ADJUST of each look it draws and holds none for (one a class
 -- change put on). Reads vide sources.
 function EquipmentController.FillSaved(dress: TDress)
@@ -594,6 +602,10 @@ end
 local function unequip(itemId: number, slot: string)
 	ask("Unequip", itemId, slot)
 	ClientNetworkEquipment.Unequip.Fire(itemId)
+end
+
+Parts.IsOfferOver = function(name: string): boolean
+	return ShopCore.IsOver(name, ShopController.StarterEndsAt(), Workspace:GetServerTimeNow())
 end
 
 -- The slab of a piece not owned: the bundle that gives it shows its card (ShopController's offer card); else the

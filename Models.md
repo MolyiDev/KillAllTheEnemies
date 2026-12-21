@@ -7578,10 +7578,11 @@ python3 drop_pod.py preview    # the same, and preview/*.png (pod_views.py); `pr
   cabin's back, a step, an arm rest and a grip each side, a head rest); the lever in its box on the left wall (the
   second prompt); the band, the roof with a vent over each wall and the name plate over the door, the collar, the
   beacon.
-- **1,320 triangles, 9 bones, 75 meshes, one 448 x 144 map** at 8 a stud (632 pictures, 205 different; round 1 was 1,400): `Root`,
+- **1,320 triangles, 9 bones, 75 meshes, one 256 x 240 map** (448 x 144 with the high seat) at 8 a stud (632 pictures, 205 different; round 1 was 1,400): `Root`,
   `Ramp`, `Visor`, `Leg1` to `Leg4`, `Beacon`, `Lever`. The file's pose is `Landed` (down, shut, legs braced).
 - **The window frames a seated body because the seat is high and forward**: an R6 body's legs do not bend, so a seat
-  can be any height off the floor. The cushion is 1.7 over the cabin's floor (a pedestal with a step) and 3 studs
+  can be any height off the floor. The cushion is 1.2 over the cabin's floor (a pedestal with a step; 1.7 until
+  2026-12-21, below) and 3 studs
   behind the glass, so the pane (3.5 to 7.3 up) shows the head and the chest, at the biggest body too (1.12:
   `preview/cabin.png`, drawn with a stand-in body, `pod_views.rider`). A normal chair's height put only the head in
   the window; a lower window needs a ramp too short to reach the floor.
@@ -7653,8 +7654,8 @@ lune run Assets/models/DropPod/build_pod.luau [local]    # drop_pod.rbxm (or dro
 python3 Assets/models/DropPod/put_pod.py game lobby afk  # ReplicatedStorage.Models.Events.DropPod, then saves
 ```
 
-- **What went up** (group 34796361, `pod_ids.json`): the FBX as Model 86673652156161, the colour map (image
-  120365691935780) and the glow map (image 140103582847485).
+- **What went up** (group 34796361, `pod_ids.json`): the FBX as Model 105487308409395, the colour map (image
+  87960893763999) and the glow map (image 134609310566914), since 2026-12-21; the high seat's are under `seat_high`.
 - **The parts** (24, 1,320 triangles): `Body` (the Root's), `Ramp`, `Visor`, `Leg1` to `Leg4`, `Beacon`, `Lever`;
   and what glows, each riding its bone: `Light1` to `Light10`, `Slit` (the four walls' strips, one part), `Cabin`
   (the lamp over the seat), `Thrust` (the bells), all the Root's; `Lamp` (the Beacon's); `Glass` (the Visor's pane,
@@ -7670,7 +7671,7 @@ python3 Assets/models/DropPod/put_pod.py game lobby afk  # ReplicatedStorage.Mod
   the lever pulls by -75; the beacon and its lamp rise 0.7 up +Y. `export_pod.py` checks each against every pose of
   `drop_pod.POSES` and prints the signs: the half turn changes the sign of a turn about x, as section 81 found.
 - **`Body` holds the places the game stands things at**, as Attachments (`manifest.json`'s `attachments`, from
-  `rig.json`): `Seat` (0, 2.5, -0.4), `GripRight` and `GripLeft` (+-1.55, 3.55, -1.7; right is +X), `Step`,
+  `rig.json`): `Seat` (0, 2, -0.4), `GripRight` and `GripLeft` (+-1.55, 3.55, -1.7; right is +X), `Step`,
   `DoorPrompt` (0, 3.6, -4.2), `LeverPrompt` (-4.18, 4.22, 0), `NamePlate`, `Bell`, `Bell1` to `Bell4`, `Vent1` to
   `Vent3`, `CabinLamp`, `BeaconTop`.
 - Every part wears the colour map Pixelated (written by lune, set again in Studio by `put_pod.py` and read back) and
@@ -7685,6 +7686,12 @@ python3 Assets/models/DropPod/put_pod.py game lobby afk  # ReplicatedStorage.Mod
   blank, all Pixelated, the pivot at the origin.
 - A changed mesh needs `model` out of `pod_ids.json` (and the upload files deleted); a changed map, `color` and
   `emissive` (the UVs move with the map's packing, so then the mesh too).
+- **The seat lowered** (2026-12-21, the user's pick: Animations.md 57, "A sat R6 leg"): the cushion half a stud down
+  (`SEAT_Y` 2.0, four pixels), the step two pixels down with it (`STEP`: left where it was, it stood 0.09 under the
+  cushion, a slit), the arm rests' heads and the grips where they were (`ARM_Y`) and their sides deeper to meet the
+  cushion. The same 1,320 triangles, every part the same place and size, one 256 x 240 map; the survey finds none unseen.
+  **The drop bays hold 16 pods each in the Lobby and the AFK place, copies built into the place**: `put_pod.py` swaps
+  them too, or the old seat stays there. The files before: `Assets/models/_before_seat_b/DropPod`.
 
 ## 101. The mummies into the game, in place of the zombies (sections 93 to 99; Animations.md 55): uploaded, built and in the Game and Lobby places (2026-12-14)
 
@@ -8081,6 +8088,13 @@ python3 unseen.py [faces]     # the survey's three lists, over and under it (it 
   from its front, from under it and from behind and above.
 - **Not done**: the paint slots (it is a scene's prop, not a cosmetic), the upload, the
   scene's code (the headset off, the drop on the desk), a film of the boom and the aerial's whip.
+- **The worn piece** (everybody's first, `Data/Equipment/CommanderHeadset`, 2026-12-21): `wear.py` writes the same model as
+  one mesh into `../blocky/export/CommanderHeadset` from the file's own faces (`export_obj.py` takes boxes' rectangles and
+  dropped nine in ten of these slanted ones without a word: read its triangle count), then the worn pipeline: `to_fbx.py`,
+  `upload.py CommanderHeadset`, `build.sh`, `paint_map.py blocky/export/CommanderHeadset CommanderHeadset/wear.py`. Its paint
+  slots are Bravo's four; the lamps' white is a tone of its own, since the plates' ramp holds pure white too.
+- **A card picture can have an angle of its own** (`rendered/live/Capture.story.luau`'s `LOOK_VIEWS`): the Bravo Pack from
+  behind with its aerial lowered, the boots standing apart.
 
 ## 106. The Human's two gadgets: the Decoy, an R6 body with the doll in its paint, and the Foam Cannon, a pressurised tank on a gun's frame: in Blockbench, the Decoy's round 2 and the cannon's round 1, not uploaded (2026-12-15)
 
@@ -9074,3 +9088,95 @@ cd ../../../../.. && lune run Assets/models/Enemies/Zombie/head/build_head.luau 
   tooth; nothing wound to look in. Mesh 124636249551430 (Model 124426949390679), map 85377928895616, big map
   138451907954364. Seen in `bbrender` (`preview/sheet.png`, `face.png`, `cut.png`, `held.png`) and ror
   (`preview/ror/`); not in Blockbench (its MCP was down) nor in Studio.
+
+## 128. A phone and a coffee mug held for seven seconds, on the relics' kit at the held things' 20 pixels (the squad's photo): uploaded, built by `squadProps` (2026-12-21)
+
+`Assets/models/PhotoProps/` (`photo_props.py`, `export.py`, `build_local.luau`, `upload.py`, `ids.json`): what Mira and Doc
+have in their hands in scene 12's photo (Animations.md 70, Bravo.md).
+
+- **The relics' kit serves any small thing**: its shapes, checks and painters are in pixels, so a held one is written the
+  same and only its export is scaled (8 pixels a stud to 20: `SCALE`). The phone is 14 x 24 pixels (0.7 x 1.2 studs), 76
+  triangles; the mug 18 x 15, 132.
+- **What is seen is the back**: a phone being read shows the lens its case, so the case has the colour (coral, the one warm
+  thing in a navy and white squad) and the mark (GOOBER's face as a sticker); the screen is bright so it blinks as it turns over.
+- **Whose it is, in one mark**: the medic's green cross on the mug (his rack's own green).
+- `check.py` 0 to look at with five `.allow` lines (the cut corners, the round wall, the chat's bubbles). Seen in the kit's
+  render, ror and Studio; not in Blockbench (its MCP was down).
+
+## 129. GOOBER made again small, never shrunk: a head the wearer's size with a butler under it, its face a cell on its own screen (the Mini GOOBER, the Starter Pack's accessory): passed, uploaded and in the game (2026-12-21)
+
+The Starter Pack's Epic accessory (PlanEquipment.md): a small GOOBER floating beside its wearer.
+`Assets/models/Equipment/MiniGoober/mini_goober.py`, on the satellite's file as its kit, as GOOBER
+(`Assets/models/TraderRobot/robot.py`) and the commander's headset (section 105) are.
+
+```sh
+cd Assets/models/Equipment/MiniGoober
+python3 mini_goober.py            # MiniGoober.bbmodel (the glad face on its screen), tex/ (the game's map has a BLANK
+                                  # screen), rig.json; exits 1 on a kit check, an arm through the body, a pose past a
+                                  # limit or a map pixel no paint slot owns
+python3 mini_goober.py preview    # the same, and preview/*.png (mini_views.py)
+python3 unseen.py faces           # the three lists, in all six poses
+python3 face/faces.py             # face/mini_goober_face.png (16 x 10 a cell), cells.json, face/preview/sheet.png
+```
+
+- **A miniature of one of our models is built again, not scaled**: GOOBER is 17 studs and 27 bones; at a head's size
+  its lapels, rivets, fingers and hinges are all under a pixel. What makes it GOOBER is kept as one bold piece each
+  (the screen-head between two navy rails, the ears' lights, the cap with its gold brim and point, the gold bow tie,
+  white hands with gold tips, the gold ring over the thruster) and the rest is left out or is paint (the shirt, a
+  button, the clips, the hatch). Show it beside its source at one scale AND with the two heads drawn as tall.
+- **366 triangles, 7 bones (`Root`, `Thruster`, `BowTie`, `Head`, `Cap`, `ArmL`, `ArmR`), 12 meshes, a 96 x 16 map, 8 a
+  stud (measured).** 1.5 x 2.93 x 1.125 studs: its head is the wearer's head, and the user passed the whole at that
+  size with its body and arms.
+- **Sizes are written in pixels and turned to studs by one number** (`P`), every visible height a whole count: at
+  this size a quarter of a pixel is a third of a piece.
+- **A big head limits everything under it, so the limits are in `rig.json` and one pose stands at all of them at
+  once** (`Edge`): the head nods 6 and tilts 4 degrees over a one-pixel neck, the bow tie wiggles 15 (a full turn hits
+  the chin), the arms stop under the head's foot rail (forward 95, out 100), so its cheer is arms flung wide and the
+  cap hopping, never hands over the head.
+- **A limb seated in a block turns on the block's END, never under it**: round 1 hung the arms under the shoulder
+  yoke and, raised, they came out through its top. The kit lets a seated piece be in its seat (`tt.SEATED`), so its
+  crossing check said nothing: `check_arms` asks every pose how deep an arm is in anything past its seat. **Add such
+  a check for whatever `SEATED` exempts.**
+- **A twin's paint is the first one's**: the cap band's light and the top rail's gold clips never showed, because a
+  `ROUND` piece's sides, and two blocks of one `kind`, share one picture. A side with a mark of its own is out of
+  `ROUND`, and two blocks painted differently are two kinds (`RailTop`, `RailFoot`).
+- **A face of one colour is one pixel of the map**: the blank screen needs one pixel off its tone (its gloss, in a
+  corner) or `pd.pack` gives it no 8 x 5 place to draw a face on.
+- **Paintable from the start with this kit's ramps** (section 63): `PAINT` Suit, Shell, Gold, Light (`PAINT_GLOWS`),
+  steel and the screen's dark fixed. The pods' cyan and hull ramps share their white, so the light's ramp here drops
+  it; `check_paint` in the generator asks section 63's rule (a pixel in one slot or fixed, nothing lit outside the
+  Light) before any upload exists for `paint_map.py` to read.
+- **The face is a sheet of cells for its own screen, at the faces' own 16 a stud** (16 x 10 on the 1.0 x 0.625 stud
+  screen; Textures.md section 4, "A face of 16 x 10 on a small screen"): two rounds at the model's 8 a stud (8 x 5)
+  were sent back, and the rule was already the user's (memory `character-faces-in-pixels`: 8 a stud is too coarse
+  for a face, the one exception to section 90). **Read the faces' rule before drawing a face on anything.** The
+  Screen is its own mesh, blank in the game's map (8 x 5 of it), `rig.json` its place and the face's 16 x 10.
+- **One face of a file at a finer pixel is a second texture, not a finer map**: in `MiniGoober.bbmodel` the screen's
+  front wears `MiniGoober_screen_glad.png` (16 x 10) with `uv_width`, `uv_height` 8 x 5, its UVs moved to that
+  texture's own corner (`face_into_file`), so the rest of the map stays 96 x 16 at 8 a stud. Blockbench,
+  `bbrender.py` and `Assets/ui/rendered/abilities/kit.py` all read a texture's own UV size. `check.py` then says
+  "NOT painted in pixels (faces differ)" and skips `diagonal` and `stretch` for the whole file, so the generator
+  also writes `MiniGooberBlank.bbmodel` (the game's file, one pixel size) and `check.py` is run on both.
+- `check.py` 0 to look at, no `.allow`; the three lists: only the top rail's underside is a strip (kept, open to the
+  air). In Blockbench as the tab `MiniGoober`.
+- **Not done**: the upload, `paint_map.py`, the wear code (following, looking, the cheer and the panic), the face on
+  the screen in the game, a film of it moving.
+
+**The export and his three goods (2026-12-21, after the faces passed; the goods are round 1, not yet passed).**
+
+- `python3 export.py` writes `export/MiniGoober/` in the worn pieces' own format (`../blocky/export/Phylactery/`: a
+  `.json` with `texture`, `emissive`, `unit_studs`, `meshes`, one `.obj` a mesh, read by `effects/tyrant/obj_mesh.py`
+  and `effects/accessories/make_worn.luau`) straight from the kit's faces, with no upload: eight meshes
+  (`MiniGoober` the Root, `Thruster`, `BowTie`, `Head`, `Screen`, `Cap`, `ArmL`, `ArmR`), each with its bone's pivot.
+  **The kit's space (x its left, z its front) is turned half a turn about y for Roblox (-Z its front, -X its left),
+  never mirrored**, and the script asserts ArmL is at -X. `Screen`'s front UVs are a whole face cell (0 to 1) and
+  its sides read the cell's top left pixel, which every `face_<Mood>.png` paints as the glass's gloss. `export/film/`
+  is every map 16 times larger by nearest neighbour, for ror. **An export is proved by reading it back**:
+  `export/proof.png` draws the `.json` and `.obj` files put together beside the `.bbmodel`'s own render.
+- `goods/goods.py` builds what his trick throws (MedKit, Bomb, GoldBag) on his kit, one mesh each with its origin at
+  the middle of its bounds (a first build measures it, the second takes it off: it tumbles about it), 84, 142 and
+  134 triangles. What they taught: **a row on a face that narrows is asked by its row (`p.j == 0`), never
+  `p.over == 0`**, which is its two slanted edges too (the sack's cord came out as dots down its sides); **a mark
+  needs its face's height in pixels first** (a 5 x 5 coin on a belly 3 pixels tall was a yellow label); **a thing
+  that tumbles says what it is from under too** (the bomb's foot has a hot light, the sack's the coin), and a pair
+  of flat things stand at different turns (two coins both edge on from the side were two sticks).

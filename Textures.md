@@ -1877,6 +1877,26 @@ doesn't look like something as the regeneration or life steal ... make it have c
   tone 0 on tone 1 and could not be seen), placed by where it is clear (past the hole, short of the blades), never by
   the picture's middle.
 
+### A face of 16 x 10 on a small screen (the Mini GOOBER, 2026-12-21)
+
+`Assets/models/Equipment/MiniGoober/face/faces.py` (15 cells; `face/preview/before_after.png` is its three rounds side
+by side). The screen is 1.0 x 0.625 studs on a model painted at 8 a stud.
+
+- **A face is drawn at 16 a stud whatever its model's pixel is** (the user's rule, memory
+  `character-faces-in-pixels`; section 1's one exception). Rounds 1 and 2 drew it at the model's 8 (8 x 5): round 1's
+  panic eyes, squares with a hole, read as "9" and "P" and its glad eyes touched the screen's edges; round 2 kept a
+  dark margin, which left 6 x 3, and its glad face was a squiggle at the shop's size. No rule of drawing saves 8 x 5:
+  two arches, a gap and a margin are 9 columns.
+- **A miniature's face is its source's faces drawn again by hand for its grid, never scaled**: GOOBER's own shapes
+  (the pill eyes with a glint, the two arches over a smile, the rings round a pupil for alarm) at 4 or 5 pixels an eye.
+- **A dark pixel between anything lit and the screen's edge, and between any two features, corners too**: the
+  generator asserts both (it counts the groups of lit pixels that touch: two eyes and a mouth are three). Eyes over a
+  mouth with no dark row between were one "U".
+- **No hole with a tail** (a digit or a letter). A wide-open eye is a ring round a pupil, which reads as an eye; a
+  ring alone is an "O".
+- **Judge every cell at the size the match camera draws it and on the worn model**, beside its large drawing: the
+  sheet draws each cell twice.
+
 ## 5. Measuring a model (the scripts that produced this)
 
 The originals are meshes of triangulated boxes:

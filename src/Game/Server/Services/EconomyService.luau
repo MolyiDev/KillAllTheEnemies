@@ -44,7 +44,7 @@ function EconomyService.AddGold(player: Player, amount: number, source: string, 
 	local balance = (gold[player] or 0) + added
 	gold[player] = balance
 	sendGold(player)
-	AnalyticsEventsService.LogGold(player, added, balance, source, item)
+	if not unsavedRun.IsOn then AnalyticsEventsService.LogGold(player, added, balance, source, item) end
 end
 
 -- Takes `amount` if he has it. The one way Gold is spent, so a cost is checked and paid in a single step.
@@ -54,7 +54,7 @@ function EconomyService.TrySpendGold(player: Player, amount: number, source: str
 	if amount < 0 or balance < amount then return false end
 	gold[player] = balance - amount
 	sendGold(player)
-	AnalyticsEventsService.LogGold(player, -amount, balance - amount, source, item)
+	if not unsavedRun.IsOn then AnalyticsEventsService.LogGold(player, -amount, balance - amount, source, item) end
 	return true
 end
 

@@ -21,10 +21,12 @@ local NetworkMeta = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Netw
 local CameraController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.CameraController)
 local GamepadController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.GamepadController)
 local PromptController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.PromptController)
+local LoadoutCore = require(ReplicatedStorage.GlobalShared.Core.LoadoutCore)
 local FreeRewardsCore = require(ReplicatedStorage.Shared.Core.FreeRewardsCore)
 local FreeRewardsUI = require(script.FreeRewardsUI)
 local GemPayout = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.GemPayout)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
+local weaponReveal = require(StarterPlayer.StarterPlayerScripts.Client.Utils.weaponReveal)
 local Types = require(script.FreeRewardsUI.Types)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local EPlaceIds = require(ReplicatedStorage.Types.Enums.EPlaceIds)
@@ -37,6 +39,7 @@ local LocalPlayer = Players.LocalPlayer
 local Status = FreeRewardsCore.Status
 local STEPS = FreeRewardsCore.STEPS
 local GRAND = FreeRewardsCore.GRAND
+local GRAND_GUN = LoadoutCore.ByName[FreeRewardsCore.GRAND_GUN]
 local source = vide.source
 local create = vide.create
 
@@ -116,6 +119,7 @@ local function buildState(): Types.TFreeRewardsState
 		IsGrandDone = source(false),
 		IsGrandWaiting = source(false),
 		GrandAt = source(-math.huge),
+		IsGunOut = source(false),
 		ReadyAt = source(-math.huge),
 		GrandNudgedAt = source(-math.huge),
 		Message = source(MESSAGES.Hint),
@@ -146,6 +150,8 @@ local gemsTarget: GuiObject? = nil
 local payout: GemPayout.TPayout? = nil
 local stepGlyphs: { ImageLabel } = {}
 local grandGlyph: ImageLabel? = nil
+-- The prize's gun as it is drawn on its card: what it is revealed out of.
+local gunPicture: GuiObject? = nil
 
 -- Set while Roblox's favorite or community prompt is up: asking again while one is throws.
 local isPrompting = false
@@ -221,6 +227,7 @@ function FreeRewardsController.Open()
 		state.MessageKind("Hint")
 		state.MessageAt(-math.huge)
 	end)
+	if not FreeRewardsCore.Has(mask, GRAND) then weaponReveal.Warm(GRAND_GUN) end
 	CameraController.SetMouseFreed("FreeRewards", true)
 	stir(now + Tune.MOTION_SECONDS)
 	uiSounds.Play("Open")
@@ -446,7 +453,39 @@ local function applyMask()
 	end)
 end
 
--- The answer to a claim: a paid step stamps its card and throws its Gems; the prize turns its gun and throws its own.
+-- Claim `index` done, `status` saying whether just now: its card stamped, or the prize's gun turned, and its Gems thrown
+-- after (`canFly`).
+local function paid(index: number, status: number, canFly: boolean)
+	local now = UiClock.Now()
+	vide.batch(function()
+		if index == GRAND then
+			state.IsGrandWaiting(false)
+			state.IsGrandDone(true)
+			if status == Status.Paid then state.GrandAt(now) end
+		else
+			local step = state.Steps[index]
+			step.Status("Done")
+			if status == Status.Paid then step.DoneAt(now) end
+		end
+	end)
+	applyMask()
+	if status ~= Status.Paid then return end
+
+	-- The Gems wait for the stamp, then fly.
+	if canFly then burstAt[index] = now + Tune.BURST_DELAY end
+	if index == GRAND then
+		say(MESSAGES.Grand, "Good")
+	else
+		local isLast = FreeRewardsCore.Done(mask) >= #STEPS and not FreeRewardsCore.Has(mask, GRAND)
+		say(if isLast then MESSAGES.Ready else MESSAGES.Paid, "Good")
+		if isLast then readyCueAt = now + Tune.READY_DELAY end
+		uiSounds.Reward("Rare")
+	end
+	stir(now + Tune.MOTION_SECONDS)
+end
+
+-- The answer to a claim: a paid step stamps its card and throws its Gems; the prize's gun is
+-- revealed (weaponReveal), then turns on its card and throws its own.
 local function answer(index: number, status: number, gems: number)
 	askedAt[index] = nil
 	local now = UiClock.Now()
@@ -474,38 +513,27 @@ local function answer(index: number, status: number, gems: number)
 		return
 	end
 
-	vide.batch(function()
-		if index == GRAND then
-			state.IsGrandWaiting(false)
-			state.IsGrandDone(true)
-			if status == Status.Paid then state.GrandAt(now) end
-		else
-			local step = state.Steps[index]
-			step.Status("Done")
-			if status == Status.Paid then step.DoneAt(now) end
-		end
-	end)
-	applyMask()
-	if status ~= Status.Paid then return end
-
-	-- The Gems wait for the stamp, then fly; with the screen shut or no counter, the HUD has them now.
-	local canFly = gems > 0 and state.IsOpen() and gemsTarget ~= nil and gemsTarget.Parent ~= nil
-	if canFly then
-		owing[index] = gems
-		burstAt[index] = now + Tune.BURST_DELAY
-	end
+	-- Held from the HUD's counter at once: the profile has them already. With the screen shut or no counter, it has them
+	-- now.
+	local canFly = status == Status.Paid
+		and gems > 0
+		and state.IsOpen()
+		and gemsTarget ~= nil
+		and gemsTarget.Parent ~= nil
+	if canFly then owing[index] = gems end
 	updateHeld()
 
-	if index == GRAND then
-		say(MESSAGES.Grand, "Good")
-		uiSounds.Reward("Mythic")
-	else
-		local isLast = FreeRewardsCore.Done(mask) >= #STEPS and not FreeRewardsCore.Has(mask, GRAND)
-		say(if isLast then MESSAGES.Ready else MESSAGES.Paid, "Good")
-		if isLast then readyCueAt = now + Tune.READY_DELAY end
-		uiSounds.Reward("Rare")
+	local picture = gunPicture
+	if index == GRAND and status == Status.Paid and picture and state.IsOpen() then
+		-- The gun is revealed out of the prize's card first, which is claimed as it slams back in.
+		state.IsGunOut(true)
+		weaponReveal.Play(GRAND_GUN, picture, function()
+			state.IsGunOut(false)
+			paid(index, status, canFly)
+		end)
+		return
 	end
-	stir(now + Tune.MOTION_SECONDS)
+	paid(index, status, canFly)
 end
 
 local function throw(index: number, now: number)
@@ -680,9 +708,10 @@ FreeRewardsController.OnStart = function()
 			return glyph.AbsolutePosition + glyph.AbsoluteSize / 2
 		end)
 		payout = built
-		local children, glyphs, prizeGlyph = FreeRewardsUI.Build(state, actions)
+		local children, glyphs, prizeGlyph, gunPiece = FreeRewardsUI.Build(state, actions)
 		stepGlyphs = glyphs
 		grandGlyph = prizeGlyph
+		gunPicture = gunPiece
 
 		return create("ScreenGui")({
 			Name = "FreeRewards",

@@ -63,3 +63,11 @@ event AnswerInvite {
 	call: SingleAsync,
 	data: (u8, boolean)
 }
+
+-- How far into the tutorial's lobby part I am (LobbyTutorialCore.ESeen): only counted, for the onboarding funnel.
+event TutorialSeen {
+	from: Client,
+	type: Reliable,
+	call: SingleAsync,
+	data: u8
+}

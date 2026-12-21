@@ -5,6 +5,7 @@
     python3 tools/tutorial/put_station.py           # ReplicatedStorage.Models.Station, .SkyPieces, .StationHeadset,
                                                     # .Planet, .PlanetSpread and .StationClips (the commander's), and
                                                     # saves the place
+    python3 tools/tutorial/put_station.py clips     # the commander's clips alone (a pod clip made again), and saves
     python3 tools/tutorial/put_station.py look      # and a copy to look at in the Lobby place, Workspace.StationPreview
     python3 tools/tutorial/put_station.py clear     # the copies taken out of both
 
@@ -179,6 +180,12 @@ def send(studio, path="Assets/models/Station/Station.rbxm"):
         studio.luau(BASE64 + f'\ndecodeInto("{text}", shared.__station, {offset})\nreturn true')
 
 
+def put_clips(studio):
+    for name in CLIPS:
+        send(studio, f"Assets/animations/Pod/clips/{name}.rbxm")
+        print(name, studio.luau(CLIP), "keyframes")
+
+
 def main(argv):
     if argv == ["clear"]:
         for place in ("game", "lobby"):
@@ -187,6 +194,11 @@ def main(argv):
             studio.close()
         return
     studio = edit("game")
+    if argv == ["clips"]:
+        put_clips(studio)
+        print(studio.call("save_place"))
+        studio.close()
+        return
     send(studio)
     counts = studio.luau(STORE)
     print(json.dumps(counts))
@@ -209,9 +221,7 @@ def main(argv):
         print(name, json.dumps(made))
         if made["blank"] or made["soft"]:
             raise SystemExit(f"NOT SAVED: a piece of {name} came in blank or not Pixelated")
-    for name in CLIPS:
-        send(studio, f"Assets/animations/Pod/clips/{name}.rbxm")
-        print(name, studio.luau(CLIP), "keyframes")
+    put_clips(studio)
     studio.luau(CLEAR)
     print(studio.call("save_place"))
     studio.close()

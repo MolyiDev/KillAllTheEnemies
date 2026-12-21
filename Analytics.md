@@ -39,28 +39,38 @@ of new players.**
 
 ## The onboarding funnel
 
-Once a player, for good. **Where do we lose somebody who opened the game for the first time?**
+Once a player, for good. **Where exactly do we lose somebody who opened the game for the first time?** Every step is
+something everybody passes, whatever they do (Roblox counts each earlier step as done once a later one comes): what a
+player may do or not (move, shoot, press a prompt themselves) is `TutorialBeat`'s, below. 70 steps of Roblox's 100,
+version 2 (`ONBOARDING_VERSION`; 2026-12-21, with the tutorial's way in). A step is told where it happens:
 
-| # | Step | Done when |
+| # | Steps | Done when (where) |
 | --- | --- | --- |
-| 1 | `LobbyLoaded` | Their profile is open in the lobby, the first time |
-| 2 | `PadEntered` | They are on a party's pad, walked on or by PLAY |
-| 3 | `SentToRun` | The party's teleport went out |
-| 4 | `ArrivedInRun` | The Game place has loaded their profile. The gap from 3 is lost to the teleport or the load |
-| 5 | `RunStarted` | The run begins. The gap from 4 is the loading screen and the wait for the party |
-| 6 | `FirstKill` | |
-| 7 | `FirstWaveCleared` | |
-| 8 | `FirstRunOver` | The results are up, they extracted, or they pressed RETURN TO LOBBY. Closing the game mid run is not it |
-| 9 | `BackInLobby` | |
-| 10 | `SecondRun` | |
-| 11 | `SecondRunCleared5` | Wave 5 cleared in it |
+| 1 | `Joined` | Their profile is open in the lobby, the first time (AnalyticsEventsService) |
+| 2-3 | `LobbyLoaded`, `SentToTutorial` | Past their loading and any pre-roll ad, then the teleport to the tutorial's run went out (LobbyTutorialService). The gap is the lobby's load |
+| 4-6 | `ArrivedInTutorial`, `TutorialLoaded`, `TutorialScreenLifted` | The Game place has their profile, their client its assets, their loading screen lifted (MatchService). 3 to 4 is the teleport |
+| 7-17 | `SceneQuietEvening`, `SceneDeadRising`, `SceneRexBurst`, `SceneCommandDeck`, `SceneToThePod`, `SceneTheDrop`, `SceneTheLanding`, `PodHit`, `SceneInsideThePod`, `DecoyAsked`, `DecoyThrown` | The intro: each numbered scene as it starts on their client (PlanTutorial.md, "The scenes, numbered"), the dig's beats, the pod's hit, the Decoy's prompt and the throw (TutorialService) |
+| 18-44 | `PodOpened`, `DecoyPopped`, `Wave1Started`, `Wave1FirstKill`, `Wave1Cleared`, `GunOffered`, `GunBought`, `Wave2Started`, `ScanCalled`, `Wave2HalfDead`, `Wave2Cleared`, `CrystalAsked`, `StandStarted`, `StandHalfway`, `TRexArrived`, `TRexIntroOver`, `CannonAsked`, `CannonCalled`, `TRexDown`, `ShardTaken`, `PodCalled`, `PodLanded`, `PodBoarded`, `SceneLiftOff`, `ScenePhoto`, `SceneDigAfter`, `TutorialOver` | The story, beat by beat on the server's clock (TutorialService's phases), the escape's scenes on the client's word |
+| 45 | `SentToLobby` | The teleport home went out (MatchService) |
+| 46-56 | `ArrivedInLobby`, `LobbyScreenLifted`, `WeaponsAsked`, `WeaponsOpened`, `UziAsked`, `UziTaken`, `CharacterAsked`, `CharacterOpened`, `DecoyLevelAsked`, `DecoyLevelTaken`, `LobbyIsTheirs` | The lobby's two gifts: each button lit, each page open (the client's word, `Lobby.TutorialSeen`), each gift had (the profile), the lobby handed over |
+| 57-67 | `PadEntered`, `PartyMade`, `SentToRun`, `ArrivedInRun`, `RunLoaded`, `RunStarted`, `RunScreenLifted`, `FirstWaveStarted`, `FirstKill`, `FirstWaveCleared`, `FirstRunOver` | The first real run, from a pad (or a party joined) to its end: the results, a pod home, or RETURN TO LOBBY |
+| 68-70 | `BackInLobby`, `SecondRun`, `SecondRunCleared5` | Back, and a second run to wave 5 |
 
-How far a first run gets is the Run funnel broken down by `First`, not here: a player who falls on wave 2 and comes back
-would count as having cleared the rest.
+How far a first run gets is the Run funnel broken down by `First`, not here.
 
-**Changing the steps** (the tutorial's, PlanTutorial.md section 7: `SentToTutorial`, `ArrivedInTutorial`, ...): put the
-names in their place in `ONBOARDING_STEPS`, raise `ONBOARDING_VERSION`, and call `LogOnboarding(player, "Name")` where
-each is done. Roblox keeps one step number a player for good, so:
+- **Who never had the tutorial is counted no further** than the step before it (`GATES`): a friend's match first, a
+  teleport that kept failing, the tutorial switched off, or sent three times and never through it (`TutorialMissed` says
+  which). Past `TutorialOver` only who finished it is counted. So every later step is somebody who played it all.
+- **The tutorial's run is no run** in the Run funnel or the economy: no `Started`, no `RunEnded`, no Gold told
+  (`unsavedRun`). Left half way, the next join sends them to it again from the start; steps done already are not told twice.
+- **`OnboardingLeft`** says, every time a player before the end of their first run leaves a server without being sent on,
+  the step they had last done and how long they stood on it: the funnel counts a player once, this every time.
+- `tutorial run` (the lobby's) plays all of it as a new player does, but a console command silences the analytics.
+
+**Changing the steps**: put the names in their place in `ONBOARDING_STEPS`, raise `ONBOARDING_VERSION`, and call
+`LogOnboarding(player, "Name")` where each is done; `tools/lune/analytics.luau` fails on a step no server code tells and
+plays a whole first session through every one of them, and `tools/lune/tutorial.luau` on one told out of order or never.
+Roblox keeps one step number a player for good, so:
 
 - The steps each player has done are saved by name (`TProfile.Onboarding`), with the version they began under. Whoever
   began under another version is logged no further, or their next step would count every new one before it as done.
@@ -85,10 +95,10 @@ amounts.
 | Field | Holds |
 | --- | --- |
 | Transaction type | Roblox's own, below |
-| Item (`itemSku`) | What was bought (a weapon, a class, an ability), else the source's name |
+| Item (`itemSku`) | What was bought when it is a weapon, a class or a chest, else the source's name |
 | 1 | The source, below |
 | 2 | Where: the wave band (`1-5`, `6-10`, `11-15`, `16-20`, `21-40`, `41-60`, `61+`), `Lobby` or `AFK` |
-| 3 | Which one paid (the event, the code, the offer), a shard's type (`Basic`, `Boss`...), or the potion brewed |
+| 3 | Which one paid (the event, the code, the offer), a shard's type (`Basic`, `Boss`...), or what was bought when it is an ability, a potion or a good of the stall (`BOUGHT_IN_FIELD`) |
 
 **Earned**
 
@@ -122,16 +132,16 @@ amounts.
 | `Weapon` | Gems (the lobby), Gold (a run's ladder) | Shop | the weapon |
 | `WeaponLevel` | Gems, Shards (the last two levels) | Shop | the weapon |
 | `Class` | Gems | Shop | the class |
-| `AbilityLevel` | Gems, Shards (the last two levels) | Shop | the ability |
+| `AbilityLevel` | Gems, Shards (the last two levels) | Shop | (the ability is field 3) |
 | `PotionSlot` | Gems | Shop | |
 | `PotionBag` | Gems | Shop | (a slot of the bag of potions held) |
 | `MarketWeapon` | Shards | Shop | the weapon (the shard type is field 3) |
 | `Brew` | Shards | Shop | (the potion is field 3) |
 | `Health` | Gold | Shop | |
 | `Chest` | Gold | Shop | the chest |
-| `Ability` | Gold | ContextualPurchase | the ability |
+| `Ability` | Gold | ContextualPurchase | (the ability is field 3) |
 | `Reroll` | Gold | ContextualPurchase | |
-| `Stall` | Gold | Shop | the good on the trader robot's stall (a relic, an upgrade card, an ability) |
+| `Stall` | Gold | Shop | (the good on the trader robot's stall, a relic, an upgrade card or an ability, is field 3) |
 | `StallDice` | Gold | ContextualPurchase | |
 
 - **`Unknown`** is a change whose code names no source: a gap to fill. Gems and shards are read off every change of the
@@ -150,6 +160,9 @@ amounts.
 | `ClassRun` | wave reached | class, result, map and difficulty | Which classes go far, and which nobody plays |
 | `WeaponTaken` | its level | tier, weapon | Which weapons are brought to runs and which are dead. Four a run |
 | `FirstBuy` | wave | what (`Weapon`, `Health`, `Ability`, `Chest`, `Reroll`), which of their runs | Do new players find that Gold is spent, and when. Runs started less these never bought anything |
+| `TutorialBeat` | seconds it took | the beat (a story phase: `Wave`, `Upgrade`, `Shoot`, `Charge`, ...; `Decoy`; `FirstMove`, `FirstShot`), how it ended | **Did the new player do it, or did the show do it for them?** `Played`, `Pressed` (the prompt by themselves), `PressedForThem` (its ladder ran out), `Ignored` (never done: the server went on), `Helped` (GOOBER's ray ended a wave they were not fighting), `Stuck` (forced on), `Left` (RETURN TO LOBBY in it). Many `PressedForThem` on one prompt: it is not understood |
+| `TutorialMissed` | 1 | why: `Invited`, `Failed`, `GaveUp`, `SwitchedOff` | New players who start with no tutorial, and why |
+| `OnboardingLeft` | seconds on the step | the last step done, where (wave band, `Lobby`) | **Every drop before a first run is over**, with how long they stood there |
 | `PlayerDeath` | wave | what downed them, class, wave band | Which enemy or event kills, when, and whom. An event's blow is the event's name |
 | `BossFight` | seconds | boss, outcome (`Beaten`, `Wiped`, `Left`), map and difficulty | Is each boss too hard, too easy or too long. One a player in it |
 | `RestChoice` | bosses beaten | choice (`Extracted`, `ExtractedEarly`, `SentBack`, `LeftEmpty`), `Boss 1` to `Boss 4+` | Is the extraction bonus worth taking, and does anybody notice the pod. `ExtractedEarly` is home with the run's mission not done (its prize left behind, since 2026-12-20): many of them, a mission too long or its prize too small |
@@ -189,7 +202,7 @@ under "Other".
 | Funnels, steps in one | 10, 100 | 2, 16 |
 | Currencies | 10 | 3 |
 | Transaction types | 20 | 8 |
-| Items (`itemSku`) | 100 | 94 at the very most. **Full soon**: past it, drop the items of `Ability` (field 1 and the class tell most of it) |
+| Items (`itemSku`) | 100 | 83 at the very most: a kind of thing with many names (abilities, potions, the stall's goods) rides field 3, so a new weapon or class is what fills it |
 | Field combinations | 8,000 | a few hundred |
 
 `lune run tools/lune/analytics.luau "$PWD" [events]` plays a four-player run to wave 40, a late joiner, a quit, a first

@@ -3,7 +3,8 @@
 -- Gems and its shards, that one Gem or one shard short takes nothing at all, that only the last two levels ask for
 -- shards and a starter or the free class for none, that a weapon only a bundle gives asks for at least as many as its
 -- tier's Mythic, and that what a screen lets through (ShardsCore.Covers) is what the server grants.
--- Run from the repo root after changing a price, ShardsCore, or either service's Upgrade:
+-- And the tutorial's two gifts (LobbyTutorialCore): each free once, on its own step alone, to a player with no Gems.
+-- Run from the repo root after changing a price, ShardsCore, either service's Upgrade, or LobbyTutorialCore:
 --   lune run tools/lune/levels.luau "$PWD"
 local process = require("@lune/process")
 local H = require("./harness")(process.args[1])
@@ -99,10 +100,16 @@ for _, name in { "LoadoutService", "ClassesService" } do
 	H.Replace(`{LOBBY}{name}`, `{process.args[1]}/src/Lobby/Server/Services/{name}.luau`)
 end
 
+H.Replace(
+	"ReplicatedStorage/Shared/Core/LobbyTutorialCore",
+	`{process.args[1]}/src/Lobby/Shared/Core/LobbyTutorialCore.luau`
+)
+
 local DataCore = H.require(GLOBAL .. "DataCore")
 local LoadoutCore = H.require(GLOBAL .. "LoadoutCore")
 local AbilitiesCore = H.require(GLOBAL .. "AbilitiesCore")
 local ShardsCore = H.require(GLOBAL .. "ShardsCore")
+local LobbyTutorialCore = H.require("ReplicatedStorage/Shared/Core/LobbyTutorialCore")
 H.require(LOBBY .. "LoadoutService")
 H.require(LOBBY .. "ClassesService")
 
@@ -271,7 +278,12 @@ for _, class in DataCore.Classes.All do
 				return AbilitiesCore.UpgradeShards(class, level)
 			end,
 			Own = function(level)
-				return { Gems = 0, OwnedClasses = { class.Id }, AbilityLevels = { [key] = level } }
+				return {
+					Gems = 0,
+					OwnedClasses = { class.Id },
+					AbilityLevels = { [key] = level },
+					Tutorial = { Step = LobbyTutorialCore.ALL_DONE },
+				}
 			end,
 			Level = function()
 				return profile.AbilityLevels[key]
@@ -284,6 +296,70 @@ for _, class in DataCore.Classes.All do
 		check((shardsAsked(thing, 1) == 0) == (class.Price == nil), `{thing.Name}: shards and price disagree`)
 	end
 end
+
+-- ============================== The tutorial's gifts ==============================
+
+local ESteps = LobbyTutorialCore.ESteps
+local giftGun, giftClass, giftSlot = LobbyTutorialCore.GUN, LobbyTutorialCore.CLASS, LobbyTutorialCore.SLOT
+local giftKey = AbilitiesCore.LevelKey(giftClass, AbilitiesCore.AbilityAt(giftClass, giftSlot))
+
+local function newPlayer(tutorialStep: number): any
+	return {
+		Gems = 0,
+		Loadout = { Owned = {}, Equipped = {} },
+		OwnedClasses = { giftClass.Id },
+		Tutorial = { Step = tutorialStep },
+	}
+end
+local function buy(gun)
+	handlers["Loadout.Buy"](player, gun.Id)
+end
+local function raise(slot: number)
+	handlers["Classes.Upgrade"](player, giftClass.Id, slot)
+end
+local function levels(): { [string]: number }
+	return profile.AbilityLevels or {}
+end
+
+for _, tutorialStep in { 0, LobbyTutorialCore.ALL_DONE } do
+	profile = newPlayer(tutorialStep)
+	buy(giftGun)
+	raise(giftSlot)
+	check(next(profile.Loadout.Owned) == nil, `the gun was given on tutorial step {tutorialStep}`)
+	check(next(levels()) == nil, `the level was given on tutorial step {tutorialStep}`)
+end
+
+profile = newPlayer(LobbyTutorialCore.RUN_DONE)
+check(LobbyTutorialCore.StepOf(profile) == ESteps.Weapon, "the tutorial does not start on the gun")
+raise(giftSlot)
+check(next(levels()) == nil, "the level was given before the gun")
+for _, gun in DataCore.Weapons.All do
+	if gun ~= giftGun then buy(gun) end
+end
+check(next(profile.Loadout.Owned) == nil, "another gun was given")
+buy(giftGun)
+check(profile.Loadout.Owned[giftGun.Name] == 1 and profile.Gems == 0, "the gun was not given")
+check(profile.Loadout.Equipped[tostring(giftGun.Tier)] == giftGun.Name, "the gun given is not in hand")
+check(LobbyTutorialCore.StepOf(profile) == ESteps.Ability, "the gun given does not lead to the ability")
+handlers["Loadout.Upgrade"](player, giftGun.Id)
+check(profile.Loadout.Owned[giftGun.Name] == 1, "a level of the gun was given")
+for slot = 1, AbilitiesCore.UltimateSlot(giftClass) do
+	if slot ~= giftSlot then raise(slot) end
+end
+check(next(levels()) == nil, "another ability's level was given")
+raise(giftSlot)
+raise(giftSlot)
+check(levels()[giftKey] == 2 and profile.Gems == 0, `the ability is on level {levels()[giftKey]}, not 2`)
+check(LobbyTutorialCore.StepOf(profile) == ESteps.None, "the level given does not end the tutorial")
+
+-- Gems of their own are left alone, and the gift is still taken once.
+profile = newPlayer(LobbyTutorialCore.RUN_DONE)
+profile.Gems = 5000
+buy(giftGun)
+raise(giftSlot)
+check(profile.Gems == 5000, `the gifts took {5000 - profile.Gems} Gems`)
+raise(giftSlot)
+check(profile.Gems == 5000 - AbilitiesCore.UpgradeCost(giftClass, 2), "the level after the gift is not at its price")
 
 print(`{checks} checks, {failures} failed`)
 if failures > 0 then process.exit(1) end

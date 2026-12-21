@@ -1,0 +1,95 @@
+---
+paths:
+  - "src/Game/**"
+  - "PlanEvents.md"
+  - "PlanMissions.md"
+  - "PlanRelics.md"
+  - "PlanTutorial.md"
+---
+
+# The run (Game place): who owns what
+
+Who owns what (Architecture.md, The run, has each one's detail):
+
+- **PodService** + **PodCore** (the drop pods: everybody comes down in a pod of their own as a run starts, and at
+  the rest after a boss a pod falls by each player; **sitting in it is extracting, leaving it is the run going on**,
+  never a button: `RestService` asks, `PodController` draws; PlanTutorial.md 4b). Every body in a pod is a copy
+  playing a `podClips` clip with its root held in the seat (`PodController/Riders`); the pod is `dropPodRig`
+  (global, the lobby's too) moved by `dropPodShow`.
+- **MatchService** (arrival, setup, the wipe, revives), **RoundService** + **RoundCore** (waves, the boss, rewards paid
+  once per clear, kill Gold), **BossService** (executions: a player killed while a boss is up is finished in a scene
+  every client plays; PlanBosses.md). A scene camera sees past what stands in it (`Client/Utils/clearView`, which
+  writes `LocalTransparencyModifier`, never `Transparency`); a new scene camera steps a view of its own.
+- **PauseService**: the host's Roblox menu holds the match (`TimeCore.IsMenuPaused`, apart from the console's pause);
+  `PauseController` greys the world and shows PAUSED. Anybody else's menu holds nothing.
+- **UpgradesService**: two hands of three cards owed every 5 waves' kills or 2 minutes of waves, whichever first, brought
+  by the upgrade pod (`UpgradesCore.WAVES_PER_POD`, `POD_EVERY_SECONDS`, `HANDS_PER_POD`) and picked at its faces with a held prompt; **the game never stops for a pick** (no
+  pause, no held countdown, no untouchable picker). `Client/Utils/upgradePodShow` draws the pod (VFX.md 88).
+- **EventsService**: the run's events (PlanEvents.md), one at a time: the treasure bodies (`TEnemy.Treasure`, the Gold
+  and Gem Zombies: they flee through `TTick.Flees`, spill their loot as hurt, split a jackpot by damage or dig out) and
+  the Cursed Totem (`EventsService/Kinds/Totem`: falls into a crater and raises stronger monsters; breaking it pays a
+  prize split by damage, by the event, never by its kill), the treasure hunt (`EventsService/Kinds/Hunt`: dirt mounds
+  scattered over the map, dug only from near, `TEnemy.HitReach`, a Wooden Chest under one a player), the meteor
+  shower (`EventsService/Kinds/Meteor`: warned meteors, a few leaving a crystal mined from near for Gold and Gems before
+  its fuse bursts it), the Gem Drill (`EventsService/Kinds/Drill`: a ward the crowd is drawn to bite, paying every
+  player at each vein it digs to) and the Hot Potato (`EventsService/Kinds/Potato`: a bomb over a head, passed by
+  walking into a teammate, killing its holder, never the last one up, and the monsters round them); each one a kind (`EventsService/Kinds`, drawn by `EventsController/Kinds`) and on the
+  boss's bar in its place (the hunt and the shower each on a panel of its own kept up the whole event,
+  `HudController/HuntPanel`, `MeteorPanel` and `DrillPanel`, all built by `EventPanel`), so **an event never runs with a boss** (none starts in
+  a boss's wave, and a boss whose way fills while one runs waits for it to end, its prize or failure's show included: `Settles`, `RoundService.HoldBossArrival`) **nor with the upgrade pod** (one thing at a time: none starts with one out or due, a pod waits for one, and
+  neither comes for 12 s after the other ends). The Crusher (`EventsService/Kinds/Crusher`) is shot through a prop body whose only aim piece is high on it
+  (`TEnemy.AimPieces`), immune until armed. **HudController's main chunk is at Luau's 200-local limit**: it reaches
+  every event panel through `HudController/EventPanels`; a new panel goes there and keeps its sync in its own module. **A `Tags.Cursed` body pays nothing**: `EnemiesService` leaves it out of
+  `OnEnemyDied`, `OnEnemyKilled` and a volley's kill count, as it does a kill taken (`EnemiesService.AddKillTaker`: the
+  Crystal Siege takes every kill while it stands and pays it at its end), so a new kill reward hangs on those or checks
+  the tag.
+- **CharacterService**: ECS health (the Humanoid only mirrors it), the hurt window, regeneration, no auto-respawn,
+  avatars (`GlobalServer.Utils.loadCharacter`: R6, the player's own avatar whole, packages and head, **which is their
+  face**; never set `Head` to 0 for everybody or strip the rest of the description: a client draws a part as R6's own
+  only while a worn piece sits on it, `equipmentPieces.CoverAvatar`). `OnCharacterDied` fires before the downing health
+  is sent; what must run after every listener is deferred.
+- **EnemiesService** (spawn, damage, kill, batched per volley, events only to AOI subscribers), **AOIService** (a client
+  only holds enemies it has been shown), **EnemyAttacksService** + **TelegraphCore** (**the ground warning is the
+  hitbox**, flooded over the nav grid on both sides, so `TelegraphController` draws exactly what hits).
+- **WeaponService** + **GunsCore**: the client sends only its aim point and whether the aim is held; the server shoots
+  from the head with its own seed. **A shot is a line from the head, not the camera's** (`GunsCore.LineUp`). A gun that
+  fires no bullet names its spell (`TGun.Spell`, `WeaponService/Spells`); every other gun is data alone. **A gun's
+  effects are worked out from its data** (`gunFx.KitFor`, VFX.md 46: colour is how it fires, size its bullet's
+  damage): never pick a look for one. **A shot that bursts where it lands goes where its burst does most**
+  (`AreaAimCore`); a heal never moves off a teammate the crosshair is on. A player's area blow is dealt a little past
+  what is drawn, never short (VFX.md 30). **A melee weapon's first person shows what third person does**, keyed on the
+  swing's own clock (Viewmodel.md 20); when first person "looks strange", compare it with third person move by move.
+- **RelicsService** + **RelicsCore**: the run's relics (PlanRelics.md), copies stacking; their `Stats` reach every
+  reader through the one passive sum (`Utils/relicsHeld`, the client's `wornEquipment.SetRelics`), their `Kind`s act
+  through hooks called for holders only (`RelicsService.Hit` from weapons and abilities, never a relic's own blow).
+- **MissionsService**: what the run is for (PlanMissions.md), a kind a mission, its stages coming on later waves. **It is
+  apart from the events** (the user's, 2026-12-16): events, the upgrade pod and bosses come on top of a stage as in any
+  run, so whatever is set down on the map holds its floor (`mapRoom.Hold`; `IsClear` asks it) and a stage eases off under
+  a boss and through a rest. **The pods and the stall come after every boss, done or not** (the user's, 2026-12-20): a
+  pod taken home before it is done leaves the mission's prize behind, and the pod's EXTRACT tip says so first
+  (`MissionsService.IsUndone`). A stage never ends but by being done. **Its progress comes from kills, and what is not killing brings monsters of its own that keep coming**: one
+  monster kept alive must never make a mission safe.
+- **ChestsService** + **ChestsCore**: the chests that are no event's (PlanEvents.md section 12): one for sale turns up
+  on the map every so often under a stream of light (`Client/Utils/chestBeam`), each player's price their own; a boss
+  leaves each player a chest by their share of its damage. **A chest's rarity is never written on a screen**: its
+  model, light and sounds tell it. **Every chest's opening throws the crowd at once and stands a ward**
+  (`ChestsService.Ward`, an event's chest too): an open dome no monster enters and no blow crosses inward, while the
+  opener's shots go out; never a sealed dome round a chest.
+- **WeaponPadService** + **WeaponPadCore**: one pad a player, at the nearest of the map's points to them, selling a
+  last-tier weapon for the run alone, at its top level, **always dearer and measured stronger than theirs at the level they have it**
+  (`WeaponPadCore.POWER`: copy `guns.luau`'s two scores into it after changing a last-tier gun or the waves' health;
+  `tools/lune/pads.luau` fails on an old one).
+- **StallService** + **StallCore**: the trader robot's stall at every rest (PlanMonetization.md section 8), where the map
+  places it (its `Stall` folder, pivots only) or on open floor by the squad: relics, upgrade cards and one-use abilities
+  for run Gold, every player buying their own copies; the dice, the shredder and the Mythic Chest (Robux, a paid random
+  item). Its one-use abilities go to the hotbar, a slot an ability after the gun's (copies stack in it), ten slots in
+  all (`AbilityService.GiveCharge`, `CHARGED_SLOT`).
+  GOOBER and the chest play their uploaded clips on the stall's clock (`StallController/Rig`, `Clips` written by
+  `Assets/models/TraderRobot/anim/game_clips.py`), and **the chest's goods are timed on both sides from
+  `StallCore.Chest`**: change those numbers with its clips.
+- **AbilityService** + **AbilitiesCore**: classes; cooldowns, the ultimate's meter (kills, never time) and every effect
+  are the server's. **DefenseService**: the wards abilities stand (statues, pods), bitten as barricades (no placed
+  defenses of their own since 2026-12-09).
+- **EquipmentService** + **EquipmentCore** (global): pieces kept for good, sets, and **looks drawn apart from what
+  counts** (look slots, cosmetics, a class's parts and movement as cosmetics, paint, outfits; PlanCosmetics.md).
+  **EquipmentDropsService** rolls a boss's pieces.

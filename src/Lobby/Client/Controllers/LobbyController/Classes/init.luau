@@ -28,8 +28,10 @@ local Heading = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Headi
 local ItemCard = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ItemCard)
 local LevelStars = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.LevelStars)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
+local Notice = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Notice)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local Scrollbar = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Scrollbar)
+local PriceStrike = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.PriceStrike)
 local ShardParts = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ShardParts)
 local StatParts = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.StatParts)
 local TabBar = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TabBar)
@@ -41,6 +43,7 @@ local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Tra
 local AbilitiesCore = require(ReplicatedStorage.GlobalShared.Core.AbilitiesCore)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local ShardsCore = require(ReplicatedStorage.GlobalShared.Core.ShardsCore)
+local LobbyTutorialCore = require(ReplicatedStorage.Shared.Core.LobbyTutorialCore)
 local EClassesIds = require(ReplicatedStorage.Types.Enums.Data.EClassesIds)
 local TData = require(ReplicatedStorage.Types.TData)
 local Flight = require(script.Flight)
@@ -48,6 +51,7 @@ local Passive = require(script.Passive)
 local Stage = require(script.Stage)
 local avatarTurntable = require(script.Parent.Parent.Parent.Utils.avatarTurntable)
 local dressingRoom = require(script.Parent.Parent.Parent.Utils.dressingRoom)
+local lobbyGuide = require(script.Parent.Parent.Parent.Utils.lobbyGuide)
 local panelTop = require(script.Parent.Parent.Parent.Utils.panelTop)
 local pageSpread = require(script.Parent.Parent.Parent.Utils.pageSpread)
 local Types = require(script.Parent.Types)
@@ -107,34 +111,35 @@ local Layout = table.freeze({
 	PRICE_Y = 45,
 	PRICE_TEXT = 22,
 	GEM = 26,
+	-- The up arrow takes the price's place, which then stands this far left of it.
+	OFFER_GAP = 10,
 	-- The ability cards, from the info panel's corner, and inside one its picture's box.
 	-- 22 apart rather than his 12, over the panel's span: two cards' brackets crossed at his.
 	ABILITY_LEFTS = { 23, 188, 353 },
 	ABILITY_TOP = 88,
-	ABILITY_SIZE = Vector2.new(143, 128),
+	ABILITY_SIZE = Vector2.new(143, 162),
 	PICTURE_SIZE = 92,
-	-- The picture lowered by this share of it: its card's lit top edge leaves less room over its middle than the band
-	-- under it (Assets/ui/classes/cards/measure.py sizes each picture's Zoom to the room with it).
-	PICTURE_DROP = 0.0435,
+	-- The picture stands this far under the middle of the room over the band, clear of the price in the corner.
+	PICTURE_DROP = 9,
 	-- The picked ability's name, ?, stars, stat rows and the two slabs, from the info panel's corner.
-	ABILITY_NAME = Vector2.new(24, 240),
+	ABILITY_NAME = Vector2.new(24, 274),
 	-- Every details panel's name: 56, shrinking to fit its width.
 	ABILITY_NAME_TEXT = 56,
-	HELP = Vector2.new(456, 244),
+	HELP = Vector2.new(456, 278),
 	HELP_SIZE = DetailParts.Look.HELP_SIZE,
-	STARS = Vector2.new(35, 310),
+	STARS = Vector2.new(35, 344),
 	-- Every details panel's stars (the weapons screen's).
 	STAR_STEP = 32,
 	STAR_GLYPH = 23,
 	-- The stat rows (StatParts.Meter), their width and tops: as close under the stars and as far apart as the weapons
 	-- panel's.
 	STAT_X = 24,
-	STAT_TOPS = { 336, 398 },
+	STAT_TOPS = { 370, 432 },
 	STAT_WIDTH = 472,
 	-- The next level's price over UPGRADE, every details panel's cost block (DetailParts.Cost), 14 over the slab: clear
 	-- of its brackets at a press.
 	COST = Vector2.new(24, 542),
-	DESCRIPTION = Vector2.new(24, 296),
+	DESCRIPTION = Vector2.new(24, 330),
 	DESCRIPTION_WIDTH = 472,
 	DESCRIPTION_TEXT = 21,
 	DESCRIPTION_PAD = 16,
@@ -228,6 +233,8 @@ local Timing = table.freeze({
 	STAR = 0.3,
 	-- How fast the ?'s description comes and goes.
 	HELP = 0.14,
+	-- A price making room for the up arrow, or taking it back.
+	OFFER_PERIOD = 0.3,
 	-- A press refused: the price flashes and shakes this long, this many px.
 	REFUSED = 0.5,
 	JOLT = 7,
@@ -317,6 +324,38 @@ function Classes.HasShards(
 	asks: { Types.TUpgradeAsk }?
 ): boolean
 	return ShardsCore.Covers(state.Energy(), AbilitiesCore.UpgradeShards(class, level), asks)
+end
+
+-- What the up arrow (Notice) says, from the ability's card up to the button that opens the screen: each asks the one
+-- under it, so a lit button always leads to a lit card. All read vide sources.
+--
+-- Whether the Gems held (with the shards, for a last level) raise the ability in `slot` of an owned class a level.
+function Classes.CanRaise(state: Types.TLobbyState, class: TData.TClass, slot: number): boolean
+	if not state.OwnedClasses()[class.Id] or Classes.IsOff(class) then return false end
+	local levels = state.ClassLevels()[class.Id]
+	local level = if levels then levels[slot] or 1 else 1
+	local cost = AbilitiesCore.UpgradeCost(class, level)
+	if not cost or cost > state.Gems() then return false end
+	return Classes.HasShards(state, class, level)
+end
+
+-- Whether they buy `class`, not owned yet, or raise any of its abilities.
+function Classes.HasOffer(state: Types.TLobbyState, class: TData.TClass): boolean
+	if Classes.IsOff(class) then return false end
+	if not state.OwnedClasses()[class.Id] then return class.Price ~= nil and class.Price <= state.Gems() end
+	for slot = 1, AbilitiesCore.UltimateSlot(class) do
+		if Classes.CanRaise(state, class, slot) then return true end
+	end
+
+	return false
+end
+
+function Classes.HasAnyOffer(state: Types.TLobbyState): boolean
+	for _, class in DataCore.Classes.All do
+		if Classes.HasOffer(state, class) then return true end
+	end
+
+	return false
 end
 
 -- ============================== Pieces ==============================
@@ -643,6 +682,10 @@ local function tabs(state: Types.TLobbyState, actions: Types.TLobbyActions): { I
 		Width = 1920,
 		Centered = true,
 		Scale = tabScale(),
+		IsWaiting = function(index: number): boolean
+			return TAB_PAGES[index] == "Classes" and state.CanUpgradeClasses()
+		end,
+		WaitingKind = "Upgrade",
 	})
 end
 
@@ -687,6 +730,14 @@ local function classCard(
 	local isShown = derive(function(): boolean
 		return state.ShownClass() == class.Id
 	end)
+	local hasOffer = derive(function(): boolean
+		return Classes.HasOffer(state, class)
+	end)
+	-- Eased, or a price jumps onto the arrow while it still fades.
+	local offerRoom = Hand.Spring(function(): number
+		return if hasOffer() then ItemCard.BADGE + Layout.OFFER_GAP else 0
+	end, Timing.OFFER_PERIOD)
+	local priceY = Layout.PRICE_Y + Layout.CLASS_NAME_TEXT / 2
 	local rarityLook = Stage.RARITIES[class.Rarity]
 	local rarity = rarityLook.Accent
 	local size = Layout.CLASS_CARD_SIZE
@@ -795,10 +846,7 @@ local function classCard(
 					Name = "Price",
 					AnchorPoint = Vector2.new(1, 0.5),
 					Position = function()
-						return UDim2.fromOffset(
-							size.X + wider() - Layout.PRICE_RIGHT,
-							Layout.PRICE_Y + Layout.CLASS_NAME_TEXT / 2
-						)
+						return UDim2.fromOffset(size.X + wider() - Layout.PRICE_RIGHT - math.round(offerRoom()), priceY)
 					end,
 					AutomaticSize = Enum.AutomaticSize.X,
 					Size = UDim2.fromOffset(0, Layout.GEM),
@@ -834,6 +882,13 @@ local function classCard(
 					}),
 				})
 				else nil,
+			Notice.Build({ Kind = "Upgrade", Size = ItemCard.BADGE, IsShown = hasOffer }, {
+				Name = "HasOffer",
+				Position = function()
+					return UDim2.fromOffset(size.X + wider() - Layout.PRICE_RIGHT - ItemCard.BADGE / 2, priceY)
+				end,
+				ZIndex = 5,
+			}),
 			Components.Tag({
 				Accent = Palette.Green,
 				Text = "EQUIPPED",
@@ -953,6 +1008,7 @@ local function abilityCard(
 	end)
 	local size = Layout.ABILITY_SIZE
 	local middle = Layout.ABILITY_LEFTS[index] + size.X / 2
+	local offerAt = ItemCard.TopRight(size.X)
 
 	return ItemCard.Build({
 		Name = ability.Kind,
@@ -968,8 +1024,6 @@ local function abilityCard(
 		Title = string.upper(ability.Name),
 		-- One size for the row's names, whichever is longest.
 		TitleMax = titleMax,
-		-- The picked one's name stands written out under the row: the cards show what each is.
-		IsCompact = true,
 		IsSelected = isPicked,
 		Grown = function(): number
 			local _, scale = Components.Squeezed(0, 0, squeeze())
@@ -987,13 +1041,25 @@ local function abilityCard(
 			Icon = ability.Icon,
 		}, {
 			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.fromScale(0.5, 0.5),
+			Position = UDim2.new(0.5, 0, 0.5, Layout.PICTURE_DROP),
 			Size = UDim2.fromOffset(Layout.PICTURE_SIZE, Layout.PICTURE_SIZE),
 		}),
 		Children = {
 			if isUltimate
-				then ItemCard.Chip("ULT", Colors.ULT, true, nil, nil, true)
-				else ItemCard.Chip(`${ability.Cost or 0}`, Palette.Green, nil, nil, nil, true),
+				then ItemCard.Chip("ULT", Colors.ULT, true)
+				else ItemCard.Chip(`${ability.Cost or 0}`, Palette.Green),
+			-- In the right corner: the price or ULT has the left.
+			Notice.Build({
+				Kind = "Upgrade",
+				Size = ItemCard.BADGE,
+				IsShown = function(): boolean
+					return Classes.CanRaise(state, Classes.Shown(state), index)
+				end,
+			}, {
+				Name = "CanRaise",
+				Position = UDim2.fromOffset(offerAt.X, offerAt.Y),
+				ZIndex = 5,
+			}),
 		},
 		Activated = function()
 			actions.PickAbility(index)
@@ -1421,13 +1487,15 @@ end
 
 -- The next level's price over UPGRADE, every details panel's cost block: it flashes pink and shakes its head when a
 -- press is refused, and reads the top level once there is nothing left to buy.
--- `shards` is what the same level asks for besides, nil for none.
+-- `shards` is what the same level asks for besides, nil for none; `isGift`, whether GOOBER pays this one.
 local function costLine(
 	state: Types.TLobbyState,
 	cost: () -> number?,
 	shards: () -> { ShardsCore.TCost }?,
-	lastPaidAt: () -> number
+	lastPaidAt: () -> number,
+	isGift: () -> boolean
 ): { Instance }
+	local struck = PriceStrike.Since(state.Now, lobbyGuide.StruckAt)
 	local shown = dealt(state, Timing.ROW_COST, Timing.DEAL)
 	local refused = derive(function(): number
 		return Motion.Fade(state.Now(), state.UpgradeRefusedAt(), Timing.REFUSED)
@@ -1455,6 +1523,12 @@ local function costLine(
 			Width = width,
 			Cost = cost,
 			Gems = state.Gems,
+			-- The tutorial's gift: its price struck out, then nobody's but GOOBER's.
+			Gift = function(): string?
+				return if isGift() and PriceStrike.IsFree(struck()) then "GOOBER PAYS" else nil
+			end,
+			GiftTitle = "FREE",
+			Strike = { IsOn = isGift, Since = struck },
 			Maxed = function(): string
 				return Translate.F("LEVEL {level} OF {most}", { level = MAX_LEVEL, most = MAX_LEVEL })
 			end,
@@ -1492,7 +1566,7 @@ local function classInfo(state: Types.TLobbyState, actions: Types.TLobbyActions,
 	for index, ability in abilities do
 		names[index] = string.upper(ability.Name)
 	end
-	local titleMax = ItemCard.TitleFit(names, Layout.ABILITY_SIZE, true)
+	local titleMax = ItemCard.TitleFit(names, Layout.ABILITY_SIZE)
 	local cards = table.create(#abilities + 2)
 	for index, ability in abilities do
 		cards[index] = abilityCard(state, actions, index, ability, ability == class.Ultimate, squeeze, titleMax)
@@ -1561,10 +1635,18 @@ local function classInfo(state: Types.TLobbyState, actions: Types.TLobbyActions,
 	local shards = derive(function(): { ShardsCore.TCost }?
 		return AbilitiesCore.UpgradeShards(class, levels.Asked())
 	end)
+	-- The tutorial's gift: this ability's first level, until it is pressed for.
+	local isGift = derive(function(): boolean
+		return lobbyGuide.IsGift("Level")
+			and class == LobbyTutorialCore.CLASS
+			and state.ShownAbility() == LobbyTutorialCore.SLOT
+			and levels.Asked() == 1
+	end)
 	-- The Gems still owed for the presses waiting on the server, which the profile has not taken yet.
 	local canPay = derive(function(): boolean
 		local price = cost()
 		if not price or not isOwned() or Classes.IsOff(class) then return false end
+		if isGift() then return true end
 		local owed = 0
 		for _, ask in state.UpgradeAsks() do
 			owed += ask.Cost
@@ -1623,7 +1705,7 @@ local function classInfo(state: Types.TLobbyState, actions: Types.TLobbyActions,
 		levels.StarPaidAt[index] = LevelStars.PaidAt(paidAt, index)
 		flights[index] = Flight.Build(state, {
 			From = function(): Vector2?
-				return centreOf(state.GemsGlyph())
+				return centreOf(lobbyGuide.Payer() or state.GemsGlyph())
 			end,
 			To = function(): Vector2?
 				return centreOf(marks[index])
@@ -1663,7 +1745,7 @@ local function classInfo(state: Types.TLobbyState, actions: Types.TLobbyActions,
 				BackgroundTransparency = 1,
 				ZIndex = 4,
 				Visible = isOwned,
-				costLine(state, cost, shards, levels.StarPaidAt[STARS]),
+				costLine(state, cost, shards, levels.StarPaidAt[STARS], isGift),
 			}),
 			infoSlab(state, {
 				Index = 1,
@@ -1734,6 +1816,8 @@ end
 
 local function exitButton(state: Types.TLobbyState, actions: Types.TLobbyActions): TextButton
 	return ExitButton.Build(function(): number
+		-- No way out but the tutorial's own while it runs: GOOBER's line stands here.
+		if lobbyGuide.IsOn() then return 1 end
 		return ScreenMotion.Gone(state.IsClassesOpen(), elapsedOf(state))
 	end, actions.CloseClasses, { ZIndex = 5 })
 end

@@ -153,41 +153,47 @@ function Robot.Start(show: TShow, act: TAct, clock: number): boolean
 	return true
 end
 
--- Where its Heart stands at `clock`: its place, but up in the sky until its Arrive has posed it (its rest pose is at its
--- stall), and on up from the end of its Leave until it is gone.
+-- Its Heart `past` seconds past the end of its Leave: on up at the clip's own speed, then off into the sky.
+local function climb(show: TShow, rig: Rig.TRig, past: number, clock: number)
+	local frame = show.Frame + UP * (Tune.CLIMB_SPEED * past + 0.5 * Tune.CLIMB_ACCEL * past * past)
+	if past < Tune.CLIMB then
+		Rig.Place(rig, frame)
+		return
+	end
+
+	local exit = show.Exit
+	if not exit then
+		local middle, radius = Rig.BallOf(rig)
+		exit = skyExit.NewAround(middle, radius, clock)
+		show.Exit = exit
+	end
+	local placed = skyExit.Step(exit :: skyExit.TExit, frame, clock)
+	if placed then
+		Rig.Place(rig, placed)
+	else
+		show.IsGone = true
+		rig.Model.Parent = nil
+	end
+end
+
+-- Its Heart stood for `clock`: at its place, but up in the sky until its Arrive has posed it (its rest pose is at its
+-- stall), and climbing once its Leave has run out.
 local function place(show: TShow, clock: number)
+	if show.IsGone then return end
 	local rig = show.Rig
 	local past = if show.Clip == "Leave" then clock - show.ClipAt - (CLIPS.Leave.Seconds - Tune.LEAVE_HELD) else 0
 	if not rig then
 		show.IsGone = past > 0
 		return
 	end
-	if show.IsGone then return end
-
-	if past <= 0 then
-		if not show.IsPosed then show.IsPosed = Rig.IsPosed(rig) end
-		local isWaiting = show.Clip == "Arrive" and not show.IsPosed
-		Rig.Place(rig, if isWaiting then show.Frame + UP * Tune.SKY else show.Frame)
+	if past > 0 then
+		climb(show, rig, past, clock)
 		return
 	end
 
-	local frame = show.Frame + UP * (Tune.CLIMB_SPEED * past + 0.5 * Tune.CLIMB_ACCEL * past * past)
-	if past >= Tune.CLIMB then
-		local exit = show.Exit
-		if not exit then
-			local middle, radius = Rig.BallOf(rig)
-			exit = skyExit.NewAround(middle, radius, clock)
-			show.Exit = exit
-		end
-		local placed = skyExit.Step(exit :: skyExit.TExit, frame, clock)
-		if not placed then
-			show.IsGone = true
-			rig.Model.Parent = nil
-			return
-		end
-		frame = placed
-	end
-	Rig.Place(rig, frame)
+	if not show.IsPosed then show.IsPosed = Rig.IsPosed(rig) end
+	local isWaiting = show.Clip == "Arrive" and not show.IsPosed
+	Rig.Place(rig, if isWaiting then show.Frame + UP * Tune.SKY else show.Frame)
 end
 
 -- Whether it is up off its stall for good: from its launch on.

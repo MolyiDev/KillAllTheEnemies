@@ -11,11 +11,11 @@ TutorialCore.EBeats = table.freeze({
 	Coming = 1,
 	Hit = 2,
 	Open = 3,
-	-- The Decoy pressed in the dark pod (or fired for them): thrown out of its door.
+	-- The pod's door opens on the Decoy: thrown for them if their press was not.
 	Decoy = 4,
-	-- The Cannon's prompt ran out unpressed: it is called for them.
+	-- The thumb on the Cannon's button in its scene (after their press, or its prompt run out): it is called now.
 	Cannon = 5,
-	-- In at the one pod's door (the forced run there ended, or EXTRACT in an older client).
+	-- In at the one pod's door (the forced run there ended).
 	Extract = 6,
 	-- The escape's lift-off: the ring of the dead round the pod flattened by its blast.
 	Lift = 7,
@@ -29,9 +29,36 @@ TutorialCore.EBeats = table.freeze({
 	DigOver = 12,
 	-- The T-Rex under the sand, his crack running from the pit at Bravo: the dead over it thrown down as it passes.
 	DigCharge = 13,
-	-- The escape's door shut: the pod's dome goes up round it, throwing out the crowd pressed on it.
-	Dome = 14,
+	-- (14, once the escape's door shut, is no longer told.)
+	-- A shot at a crystal while one is asked for (ESteps.Shoot), and the one that makes STRIKES of them, sent as the
+	-- field is to answer: each with the crystal's index.
+	Struck = 15,
+	Answered = 18,
+	-- A prompt is up on their client (the Decoy's in the pod, the Double Barrel's card): the world crawls while this
+	-- keeps being told (PROMPT_TOLD_EVERY). The Cannon's needs none: its slow motion is the server's own.
+	PromptUp = 16,
+	-- And its press went in: time comes back.
+	PromptDown = 17,
+	-- The intro is still on their screen, told every INTRO_TOLD_EVERY of it: the server waits for it, however slow.
+	Playing = 19,
+	-- One of the cinematic's numbered scenes has started (StationController/Scenes), with its number; and a prompt is
+	-- being pressed for a player who never did. Both only tell how a new player gets on.
+	Scene = 20,
+	PressedFor = 21,
 })
+
+-- Real seconds between two of a client's words that the intro still plays (EBeats.Playing).
+TutorialCore.INTRO_TOLD_EVERY = 4
+
+-- The slow motion under a prompt (the user's, 2026-12-21: "all the times that the prompt appears the time should be
+-- slowed so the player is not distracted by the movement"): the world's speed, how long it takes to get there and to
+-- come back (real seconds). Slow, never stopped. Held on a lease: its client says the prompt is up every TOLD_EVERY,
+-- each word good for LEASE, so whatever becomes of that client the world is never left slow.
+TutorialCore.PROMPT_SLOW = 0.15
+TutorialCore.PROMPT_IN = 0.35
+TutorialCore.PROMPT_OUT = 0.3
+TutorialCore.PROMPT_TOLD_EVERY = 0.8
+TutorialCore.PROMPT_LEASE = 2.5
 
 -- A crystal's reach on the floor at size 1 (the meteor crystal's rock is about 9 across): TutorialService/Field lays
 -- the field by it, and the dig's dead climb out just past it.
@@ -62,7 +89,7 @@ function TutorialCore.DigHand(bravo: Vector3, mira: Vector3, crystals: { TCrysta
 	local best: TCrystalSpot? = nil
 	local bestAt = math.huge
 	for i, crystal in crystals do
-		if i <= 4 then continue end
+		if i <= #TutorialCore.BRAVO then continue end
 		local away = ((crystal.At - wanted) * flat).Magnitude
 		if away < bestAt then
 			best, bestAt = crystal, away
@@ -99,11 +126,13 @@ end
 -- What the server tells its player (Cutscenes.TutorialStep: the step, a place, a second place), each once, in order.
 TutorialCore.ESteps = table.freeze({
 	-- The scan: a ray from the sky lands SCAN_LANDS later and its shockwave runs out over the field (at: where the ray
-	-- lands; to: Reyes's crystal).
+	-- lands; to: Reyes's crystal). Told inside the second wave, which goes on under it (the client keeps that step).
 	Scan = 2,
-	-- The scan has found them: Reyes knocks from inside his crystal (at: the crystal), wherever the commander stands.
-	Alive = 3,
-	-- The stand in Bravo's place with the minigun while the Cannon comes round (at: Bravo's middle).
+	-- The wave is down and Bravo found: the commander shoots a crystal to see whether it breaks (at: nothing; their
+	-- client asks for the one they see, and any of the field's counts). It does not.
+	Shoot = 3,
+	-- The struck crystals let go of their dead: the stand with the minigun while the Cannon charges (at: the crystal
+	-- they shot, whose anger runs out over the field).
 	Stand = 4,
 	-- The T-Rex's charge in slow motion: the Cannon's prompt (at: where the T-Rex is).
 	Charge = 5,
@@ -113,14 +142,14 @@ TutorialCore.ESteps = table.freeze({
 	Down = 7,
 	-- The shard in their hand (at: the commander).
 	Shard = 8,
-	-- One pod home (at: where it lands; to: a point its door faces).
+	-- One pod home (at: where it is coming down now; to: a point its door faces).
 	OnePod = 9,
 	-- In the pod: the escape's scene, then the results.
 	Escape = 10,
 	-- The Decoy popped out of the pod's door and took every monster on the dig with it (at: where it stood).
 	Cleared = 11,
 	-- The first wave comes at the commander, the gun they landed with in hand (at: nothing): TutorialCount counts it
-	-- down. (12, once the first gun's buy, is no longer told: the commander lands armed.)
+	-- down.
 	Wave = 13,
 	-- The first wave down: its Gold buys the Double Barrel from the weapon card, the one buy taught (at: nothing).
 	Upgrade = 14,
@@ -129,10 +158,15 @@ TutorialCore.ESteps = table.freeze({
 	-- A wave's or the stand's crystal near the commander shines for POUR_CHARGE, then pours its dead out (at: its
 	-- feet). Told once for each crystal in turn, inside the step it serves (the client keeps that step).
 	Pour = 16,
+	-- The one pod still falling, steered to where the commander is now (at, to: as OnePod's), and its place settled
+	-- ONE_POD_LOCK before it lands (at, to): the run to it starts there. Told inside OnePod.
+	PodAim = 17,
+	PodLock = 18,
+	-- A wave nobody is ending (the commander does not shoot, or cannot find its last): GOOBER ends it with a ray out of
+	-- the sky (at: where it lands, SCAN_LANDS later, the whole wave falling with it). Told inside the wave.
+	Help = 19,
 })
 
--- The tutorial's run, both sides: standing this near the pod's ramp foot holds EXTRACT; the pod falls this long (game
--- seconds) once told.
 -- The Decoy out of the pod's door: where it lands in the pod's frame (out in front and off to the side the walk out's
 -- camera looks down: 40 studs, inside the Decoy's Range of 45 and the field's clear cone before the door), how long it
 -- stands, whatever bites it, and how far it draws the dead from (every one round the pod, so the walk out is clear).
@@ -149,6 +183,9 @@ TutorialCore.POUR_CHARGE = 1
 -- The scan's ray lands this long after the scan is told (game seconds): the client builds up to it, the server throws
 -- the dead round it on it.
 TutorialCore.SCAN_LANDS = 2.6
+-- How many shots the crystal takes before the field answers (ESteps.Shoot): the client counts what it draws landing on
+-- any of them, a shot's pellets as one. One for each word over it (TutorialController's WORDS), the last UNBREAKABLE.
+TutorialCore.STRIKES = 3
 -- The first wave's bodies (TutorialService raises them, the goal counts them), and the second's, after the Double Barrel
 -- (the user's, 2026-12-20: a few with the pistol, enough Gold for the next gun, then more to try it on).
 TutorialCore.WAVE = 6
@@ -158,23 +195,56 @@ TutorialCore.MORE = 16
 TutorialCore.LAST_MARKED = 3
 -- The shard's flight from the T-Rex's chest to the commander's hand (game seconds).
 TutorialCore.SHARD_FLIGHT = 1.6
-TutorialCore.POD_FALL = 4.2
 -- The one pod (the user's, 2026-12-20): called once the Cannon's blast has cleared the field, it lands this long (game
--- seconds) after GOOBER says so (its fall is drawn over the last of it); then the commander runs to it on their own,
--- no prompt, and is in.
+-- seconds) after GOOBER says so (its fall is drawn over the last of it), by the commander wherever they have got to
+-- (the user's, 2026-12-21: never a place chosen beforehand, nor marked): it steers after them until ONE_POD_LOCK before
+-- it lands. From there the body is run for them, no prompt: turned to it as it comes down, and in at its door.
 TutorialCore.ONE_POD_WAIT = 4
+TutorialCore.ONE_POD_LOCK = 0.95
 -- The pod's dome round it from its landing (studs: the user's, 2026-12-20, up as it lands and a little bigger), run
 -- into, clawed at by the dead until the lift-off bursts it.
 TutorialCore.POD_DOME_RADIUS = 14
--- The least flat distance from the one pod's middle to the T-Rex's feet where his remains lie (the user's, 2026-12-20:
--- never on or near them): his fossil heap's whole footprint (HEAP_SIZE round its Bone part, whatever way it lies),
--- the Bone part's way off his feet (HEAP_ROOT), the dome and a margin. About 52 studs.
+-- As far as the one pod's middle can need to be from the T-Rex's feet to stand clear of his remains, whatever way they
+-- lie (never on or near them: the user's, 2026-12-20): his fossil heap's whole footprint (HEAP_SIZE round its Bone
+-- part), the Bone part's way off his feet (HEAP_ROOT), the dome and a margin. About 52 studs. (TutorialService's PodSpot
+-- asks the heap itself, laid as he fell.)
 TutorialCore.REMAINS_CLEAR = math.sqrt((BossesCore.HEAP_SIZE.X / 2) ^ 2 + (BossesCore.HEAP_SIZE.Z / 2) ^ 2)
 	+ Vector3.new(BossesCore.HEAP_ROOT.X, 0, BossesCore.HEAP_ROOT.Z).Magnitude
 	+ TutorialCore.POD_DOME_RADIUS
 	+ 4
 -- The four in Bravo's crystals, in the field's first four: Reyes, who knocks, is the first.
 TutorialCore.BRAVO = table.freeze({ "REYES", "KANE", "MIRA", "DOC" })
+-- Where the four stand back to back in the dig's fight, and their crystals after it, off Bravo's middle: studs toward the
+-- pit, studs to their right as they face it, and which way each looks out (degrees from the pit, to the right). Strung
+-- out along the way to the pit, which the commander comes down with it on their right, so each is made out by
+-- themselves from there; Reyes the nearest the pit, Kane and Doc side by side on their left, where the fight's lens is,
+-- Mira at the back (Bravo.md).
+TutorialCore.BRAVO_SPOTS = table.freeze({
+	table.freeze({ Ahead = 7, Right = 0.6, Out = 20 }),
+	table.freeze({ Ahead = 2.2, Right = -2.6, Out = -55 }),
+	table.freeze({ Ahead = -7, Right = 0.6, Out = 160 }),
+	table.freeze({ Ahead = -1.6, Right = -2.2, Out = -120 }),
+})
+
+type TBravoSpot = { At: Vector3, Out: Vector3 }
+
+-- The four's places (at Bravo's height) and the ways they look out, for Bravo's middle and the pit's.
+function TutorialCore.BravoSpots(bravo: Vector3, pit: Vector3): { TBravoSpot }
+	local flat = Vector3.new(1, 0, 1)
+	local ahead = (pit - bravo) * flat
+	ahead = if ahead.Magnitude > 1e-3 then ahead.Unit else Vector3.zAxis
+	local right = ahead:Cross(Vector3.yAxis)
+	local spots = {}
+	for i, spot in TutorialCore.BRAVO_SPOTS do
+		local out = math.rad(spot.Out)
+		spots[i] = {
+			At = bravo + ahead * spot.Ahead + right * spot.Right,
+			Out = ahead * math.cos(out) + right * math.sin(out),
+		}
+	end
+	return spots
+end
+
 -- How much bigger than the meteor shower's Bravo's four crystals stand, a trooper's body inside each.
 TutorialCore.BRAVO_SIZE = 2.3
 -- The violet of the dig's crystals and the green of the T-Rex's (his stones, his guards' light: TRex's paint).
@@ -187,11 +257,12 @@ TutorialCore.CANNON_SECONDS = 8.3
 TutorialCore.CANNON_OUT = 0.5
 -- The slow motion under the T-Rex's charge: this share of the speed, held until the Cannon is called.
 TutorialCore.SLOW_SCALE = 0.11
--- The escape's scene (real seconds), held as a cutscene: the lift-off, the climb, the window, the dig, the results.
-TutorialCore.ESCAPE_SECONDS = 39
--- Its results come up this far into it, and stay until it ends and the squad goes to the lobby. Both stand after the
--- photo's moment (StationController/Escape's T: CUT_DIG + 5.8 and + 10.8): a longer moment moves them by as much.
-TutorialCore.ESCAPE_RESULTS_AT = 34
+-- The escape's scene (real seconds), held as a cutscene: the lift-off, the climb, the window, the dig, the results. Its
+-- length is StationController/Escape's, worked out from its beats; the server cannot read them, so this is kept by hand
+-- and the client warns with the number to write when the two part.
+TutorialCore.ESCAPE_SECONDS = 39.15
+-- Its results are up this long at its end, then the squad goes to the lobby.
+TutorialCore.ESCAPE_RESULTS_SECONDS = 5
 -- The mission its results say comes next: Rescue Bravo (Data/Missions/Bravo).
 TutorialCore.NEXT_MISSION = 4
 -- `tutorial scene <n>`: the scenes past the intro the server sets the story up for (StationController/Scenes' numbers,

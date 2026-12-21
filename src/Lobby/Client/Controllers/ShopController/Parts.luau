@@ -14,9 +14,11 @@ local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lett
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local TabBar = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TabBar)
+local TextFit = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TextFit)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local TitleText = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TitleText)
 local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
+local LevelRewardsCore = require(ReplicatedStorage.Shared.Core.LevelRewardsCore)
 local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
 local TitlesCore = require(ReplicatedStorage.GlobalShared.Core.TitlesCore)
 local TrialsCore = require(ReplicatedStorage.GlobalShared.Core.TrialsCore)
@@ -122,12 +124,33 @@ function Parts.IsShown(offer: ShopCore.TOffer?): boolean
 	return offer.GamePassId ~= 0 or offer.ProductId ~= 0 or Parts.Looks.Unmade
 end
 
+-- Whether `offer` is drawn for this player now: shown at all (IsShown), nothing random where it is restricted, and the
+-- Starter Pack only until its time is over. Reads vide sources.
+function Parts.IsOffered(state: Types.TShopState, offer: ShopCore.TOffer): boolean
+	-- Read again once Roblox has answered: ShopCore.OffSale comes with the prices and is no source.
+	if state.Prices then state.Prices() end
+	if not Parts.IsShown(offer) or (offer.IsRandomItem and state.IsRestricted()) then return false end
+	return offer.Name ~= ShopCore.STARTER or not state.IsStarterOver()
+end
+
+-- The pass laid across the row under VIP so the small ones, two to a row, never leave a hole: the dearest, while the
+-- small ones on show are an odd number. nil while they are even. Reads vide sources.
+function Parts.WidePass(state: Types.TShopState): ShopCore.TOffer?
+	local small = 0
+	for _, offer in ShopCore.OFFERS do
+		if offer.Section == "Passes" and offer.Name ~= "Vip" and Parts.IsOffered(state, offer) then
+			small += 1
+		end
+	end
+	local widest = ShopCore.ByName[LevelRewardsCore.PASS]
+	return if small % 2 == 1 and Parts.IsOffered(state, widest) then widest else nil
+end
+
 -- The offers on show now, as one word: what the screen was built for.
 function Parts.OnShow(state: Types.TShopState): string
 	local names = {}
 	for _, offer in ShopCore.OFFERS do
-		if not Parts.IsShown(offer) or (offer.IsRandomItem and state.IsRestricted()) then continue end
-		table.insert(names, offer.Name)
+		if Parts.IsOffered(state, offer) then table.insert(names, offer.Name) end
 	end
 
 	return table.concat(names, ",")
@@ -254,6 +277,7 @@ Parts.LOOKS = table.freeze({
 	Vip = { Accent = Palette.Gold, Picture = EIcons.Crown, Art = "Rays" },
 	DoubleGems = { Accent = Palette.Pink, Picture = EIcons.GemDouble, Art = "Dots" },
 	DoubleXp = { Accent = Palette.Violet, Picture = EIcons.XpWings, Art = "Dots" },
+	DoubleShards = { Accent = Palette.Gold, Picture = EIcons.ShardDouble, Art = "Dots" },
 	ExtraSpin = { Accent = Palette.Green, Picture = EIcons.SpinPlus, Art = "Orbit" },
 	Luck = { Accent = Palette.Green, Picture = EIcons.Clover, Art = "Dots" },
 	PotionSlot = { Accent = Palette.Pink, Picture = EIcons.PotionRack, Art = "Orbit" },
@@ -393,6 +417,11 @@ function Parts.Header(
 	})
 end
 
+-- A chip's room each side of its words, by its height.
+local function chipPad(height: number): number
+	return math.round(height * 0.47)
+end
+
 -- A word tag (Components.Tag): NEW WEAPON, LEGENDARY in `color` (lettered in ink or white); `isOutlined` is the quiet
 -- one, an ink face edged and lettered in the colour (MELEE WEAPON, 3 ITEMS). Sized to its word; `height` is his 30 where
 -- nil, its words 0.6 of it (his half drew a 22 px tag's word at 4 pt on a phone).
@@ -412,7 +441,7 @@ function Parts.Tag(
 		IsQuiet = isOutlined == true,
 		Height = tall,
 		TextSize = math.round(tall * 0.6),
-		Pad = math.round(tall * 0.47),
+		Pad = chipPad(tall),
 	}, props)
 end
 
@@ -426,7 +455,7 @@ function Parts.Chip(text: string, color: Color3, pop: () -> number, props: { [an
 		IsQuiet = true,
 		Height = tall,
 		TextSize = math.round(tall / 2),
-		Pad = math.round(tall * 0.47),
+		Pad = chipPad(tall),
 		Flash = pop,
 	}, {
 		create("UIScale")({
@@ -436,6 +465,11 @@ function Parts.Chip(text: string, color: Color3, pop: () -> number, props: { [an
 		}),
 		props or {},
 	})
+end
+
+-- How wide a Chip of `text` is drawn, in the player's language. Reads vide sources.
+function Parts.ChipWidth(text: string, height: number): number
+	return TextFit.Width(Translate.T(text), math.round(height / 2)) + 2 * chipPad(height)
 end
 
 -- What an offer gives as one tag of two words (Components.TagPair): "+ SANDAN GUN" strong in `color` (in ink on a bright

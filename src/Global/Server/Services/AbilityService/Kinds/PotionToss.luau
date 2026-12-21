@@ -392,7 +392,6 @@ local function bestMonsters(
 		Reach = ability.Range * 2,
 		IsStraight = false,
 		Lob = nil,
-		CastLob = nil,
 		CastWall = function(origin: Vector3, vector: Vector3): number
 			local _, length = field.Sight(origin, vector)
 			return length

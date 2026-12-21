@@ -1372,8 +1372,8 @@ local function step(dt: number)
 	-- Its fire goes out as it shrinks into the sky. Far over the play it is scenery: fed to the budget at the camera's
 	-- focus, so its height does not cull it (VFX.md 67).
 	local isFading = show.Exit ~= nil or show.IsGone
-	local view = Workspace.CurrentCamera
-	local budgetAt = if view and Robot.IsAway(show, clock) then view.Focus.Position else nil
+	local view = if Robot.IsAway(show, clock) then Workspace.CurrentCamera else nil
+	local budgetAt = if view then view.Focus.Position else nil
 	Pieces.Thrust(placed, show.Power, dt, isFading, budgetAt)
 
 	local current = face
@@ -1849,6 +1849,8 @@ end)
 
 -- The rest is over: the goods are swept off, GOOBER waves, its stands sink and it takes off; the chest dives home.
 ServerNetworkStall.Closed.On(function()
+	-- A stall still waiting for its models never comes: it would stand through the waves after.
+	waiting = nil
 	local placed = pieces
 	if not placed or leftAt then return end
 	leftAt = clock

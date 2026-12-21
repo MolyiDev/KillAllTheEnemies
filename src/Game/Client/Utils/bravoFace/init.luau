@@ -1,6 +1,6 @@
 --!strict
 -- Bravo's four faces, drawn live (Assets/models/Bravo/faces, round 3: one drawing for the head and the dialogue, as
--- GOOBER's is): each trooper's face on their head under the helmet (its Decal) and in their portrait (the radio's, the
+-- GOOBER's is): each trooper's face on their head under the helmet (Wear) and in their portrait (the radio's, the
 -- tutorial's results), both drawn from the one Clock at UiClock's time, so the mouth on the head moves with the line
 -- on the radio. Drawn into EditableImages at SCALE texels a pixel and sampled smoothly (never Pixelated on an
 -- EditableImage: the engine then samples a tiny copy); a client that refuses one shows the uploaded still face.
@@ -34,6 +34,9 @@ local STILLS = table.freeze({
 	SCALE = 4,
 })
 local CUT_FRAMES = 30
+-- The part a head's face is worn on, and how much bigger than the head it is: over its skin, under its helmet.
+local FACE = "Face"
+local OVER = 1.006
 
 export type TPortrait = {
 	Index: number,
@@ -155,17 +158,47 @@ function bravoFace.SetStill(index: number, isStill: boolean)
 	Clock.SetStill(troopers[index].State, isStill)
 end
 
--- Their face on `head` (a body's Head): its Decal, made if it has none. Every head of theirs shows the one picture.
-function bravoFace.Wear(index: number, head: BasePart)
-	local decal = head:FindFirstChildWhichIsA("Decal")
-	if not decal then
-		local made = Instance.new("Decal")
-		made.Name = "face"
-		made.Face = Enum.NormalId.Front
-		made.Parent = head
-		decal = made
+-- The part their face is worn on: the head's own shape a hair bigger and clear, carried by the head. The engine draws no
+-- EditableImage on a Humanoid's own Head (Studio 0.752, 2026-12-21: four blank heads, though the same Decal shows on any
+-- other part and a head shows an uploaded one), so the head's own Decal goes.
+local function faceOf(head: BasePart): Decal
+	local worn = head:FindFirstChild(FACE)
+	local kept = if worn then worn:FindFirstChildWhichIsA("Decal") else nil
+	if kept then return kept :: Decal end
+
+	local shell = head:Clone()
+	for _, item in head:GetChildren() do
+		if item:IsA("Decal") then item:Destroy() end
 	end
-	local face = decal :: Decal
+	for _, item in shell:GetChildren() do
+		if item:IsA("DataModelMesh") then
+			item.Scale *= OVER
+		else
+			item:Destroy()
+		end
+	end
+	shell.Name = FACE
+	if shell:IsA("MeshPart") then
+		shell.TextureID = ""
+		shell.Size *= OVER
+	end
+	shell.Transparency = 1
+	shell.Anchored, shell.Massless, shell.CastShadow = false, true, false
+	shell.CanCollide, shell.CanQuery, shell.CanTouch = false, false, false
+	local weld = Instance.new("Weld")
+	weld.Part0, weld.Part1 = head, shell
+	weld.Parent = shell
+	local face = Instance.new("Decal")
+	face.Name = "face"
+	face.Face = Enum.NormalId.Front
+	face.Parent = shell
+	shell.Parent = head
+	return face
+end
+
+-- Their face on `head` (a body's Head), on a part of its own over it. Every head of theirs shows the one picture.
+function bravoFace.Wear(index: number, head: BasePart)
+	local face = faceOf(head)
 	local trooper = troopers[index]
 	if not trooper.Head and not trooper.HasHeadFailed then
 		trooper.Head = editable(Vector2.new(Draw.N, Draw.N) * SCALE)

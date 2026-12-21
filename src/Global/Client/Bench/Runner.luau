@@ -10,6 +10,7 @@ local GraphicsQualityController =
 	require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.GraphicsQualityController)
 local Meter = require(script.Parent.Meter)
 local Types = require(script.Parent.Types)
+local plainWords = require(ReplicatedStorage.GlobalShared.Utils.plainWords)
 
 local Runner = {}
 
@@ -20,12 +21,16 @@ local Tune = table.freeze({
 	-- A frame this long in a phase is snapped (the profiler's own, when it is there), at most so many a phase.
 	HITCH_MS = 24,
 	HITCH_SNAPS = 1,
+	-- One this long is called out as it happens, once a phase: tools/bench then fetches the phone's profiler, which still
+	-- holds it (`--catch`).
+	FREEZE_MS = 200,
 	-- The profiler has a frame a few after it ended.
 	SNAP_AFTER_FRAMES = 4,
 	SNAP_FRAMES = 5,
 	-- Roblox on Android cuts a printed line at about 1,000 bytes: a longer one goes out in pieces, each but the last
 	-- marked `+`, which tools/bench joins.
 	PIECE = 700,
+	NOTHING_SECONDS = 4,
 })
 
 Runner.IsRunning = false
@@ -70,7 +75,12 @@ end
 local function runPhase(phase: Types.TPhase): Types.TReading
 	local snaps = 0
 	local framesToSnap = 0
+	local hasFrozen = false
 	Meter.OnFrame = function(ms: number)
+		if ms >= Tune.FREEZE_MS and not hasFrozen then
+			hasFrozen = true
+			say("FREEZE", { Phase = phase.Name, Ms = math.round(ms) })
+		end
 		if ms < Tune.HITCH_MS or snaps >= Tune.HITCH_SNAPS then return end
 		snaps += 1
 		framesToSnap = Tune.SNAP_AFTER_FRAMES
@@ -125,6 +135,7 @@ local function runCase(case: Types.TCase, pass: number): any
 			if isStopping then break end
 			table.insert(record.Phases, runPhase(phase))
 		end
+		if case.Note then record.Note = case.Note() end
 	end)
 	Meter.OnFrame = nil
 	if not isOk then record.Error = tostring(err) end
@@ -168,15 +179,15 @@ end
 
 -- Whether `name` holds one of `filter`'s words (parted by commas) and none of its words that start with `-`.
 local function isWanted(name: string, filter: string): boolean
-	local lower = string.lower(name)
+	local plain = plainWords(name, "/")
 	local isAsked, isAny = false, false
-	for _, word in string.split(string.lower(filter), ",") do
+	for _, word in string.split(plainWords(filter, "/,%-"), ",") do
 		if string.sub(word, 1, 1) == "-" then
 			local left = string.sub(word, 2)
-			if left ~= "" and string.find(lower, left, 1, true) then return false end
+			if left ~= "" and string.find(plain, left, 1, true) then return false end
 		elseif word ~= "" then
 			isAny = true
-			if string.find(lower, word, 1, true) then isAsked = true end
+			if string.find(plain, word, 1, true) then isAsked = true end
 		end
 	end
 	return isAsked or not isAny
@@ -233,6 +244,11 @@ function Runner.Run(cases: { Types.TCase }, filter: string, finish: () -> ())
 		Viewport = { viewport.X, viewport.Y },
 	})
 	local label, gui = makeLabel()
+	-- Told on the screen: on a phone a bench of nothing looks like one that ran.
+	if #wanted == 0 then
+		label.Text = `BENCH: NOTHING IS CALLED "{filter}"`
+		task.wait(Tune.NOTHING_SECONDS)
+	end
 	local count = 0
 	for index, case in wanted do
 		for pass = 1, case.Times or 1 do

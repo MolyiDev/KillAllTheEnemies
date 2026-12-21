@@ -4,14 +4,19 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 local jecs = require(ReplicatedStorage.Packages.jecs)
+local Network = require(ServerScriptService.GlobalServer.Network)
 local EquipmentTricksService = require(ServerScriptService.GlobalServer.Services.EquipmentTricksService)
 local CharacterService = require(ServerScriptService.Server.Services.CharacterService)
 local DebuffsService = require(ServerScriptService.Server.Services.DebuffsService)
+local EconomyService = require(ServerScriptService.Server.Services.EconomyService)
 local EnemiesService = require(ServerScriptService.Server.Services.EnemiesService)
 local EnemyMovementService = require(ServerScriptService.Server.Services.EnemyMovementService)
+local RoundService = require(ServerScriptService.Server.Services.RoundService)
 local WeaponService = require(ServerScriptService.Server.Services.WeaponService)
 local passives = require(script.Parent.passives)
+local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local EnemiesCore = require(ReplicatedStorage.Shared.Core.EnemiesCore)
+local RoundCore = require(ReplicatedStorage.Shared.Core.RoundCore)
 local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
 local sightCast = require(ReplicatedStorage.GlobalShared.Utils.sightCast)
 local Components = require(ReplicatedStorage.GlobalShared.ECS.Components)
@@ -20,7 +25,11 @@ local EnemyWorld = require(ReplicatedStorage.GlobalShared.ECS.Worlds.EnemyWorld)
 local World = require(ReplicatedStorage.GlobalShared.ECS.Worlds.World)
 local getCharacterEntityFromPlayer =
 	require(ReplicatedStorage.GlobalShared.Utils.Functions.getCharacterEntityFromPlayer)
+local EEconomySources = require(ReplicatedStorage.Types.Enums.EEconomySources)
+local EEnemiesIds = require(ReplicatedStorage.Types.Enums.Data.EEnemiesIds)
 local TData = require(ReplicatedStorage.Types.TData)
+
+local ServerNetworkEconomy = Network.Server.Economy
 
 local EnemiesSpatialHash = EnemiesCore.EnemiesSpatialHash
 
@@ -110,6 +119,31 @@ local function strikeOne(wearer: any, target: jecs.Entity<any>, damage: number, 
 	DebuffsService.Lay(wearer.CharacterEntity, mark, one, damage)
 end
 
+local function crowd(center: Vector3, reach: number): (number, Vector3?)
+	table.clear(candidates)
+	EnemiesSpatialHash:QueryRadiusAsPoints(center.X, center.Z, reach, collect)
+	local count, sum = 0, Vector3.zero
+	for _, enemyEntity in candidates do
+		local position = EnemyWorld:get(enemyEntity, Components.Position)
+		if not position or math.abs(position.y - center.Y) > Tune.RISE then continue end
+		local dx, dz = position.x - center.X, position.z - center.Z
+		if dx * dx + dz * dz > reach * reach then continue end
+		if (EnemyWorld:get(enemyEntity, Components.CurrentHealth) or 0) <= 0 then continue end
+		count += 1
+		sum += Vector3.new(position.x, position.y, position.z)
+	end
+
+	return count, if count > 0 then sum / count else nil
+end
+
+-- What a Basic drops this wave, times `kills`, as the player's own kills would pay it.
+local function pay(player: Player, kills: number, at: Vector3)
+	local each = RoundCore.GetKillGold(DataCore.Enemies.ById[EEnemiesIds.Basic], RoundService.Round)
+	local amount = math.round(each * kills * (1 + passives.Get(player, "KillGold")) * RoundService.KillGold)
+	EconomyService.AddGold(player, amount, EEconomySources.Equipment, "Mini GOOBER")
+	ServerNetworkEconomy.Coins.Fire(player, at :: any, amount, true)
+end
+
 local slowed: { jecs.Entity<any> } = {}
 
 local function slow(center: Vector3, reach: number, share: number, seconds: number)
@@ -150,6 +184,14 @@ function tricksArena.Install()
 		Nearest = nearest,
 		StrikeOne = strikeOne,
 		Slow = slow,
+		Crowd = crowd,
+		HealthOf = function(player: Player): (number, number)
+			local characterEntity = getCharacterEntityFromPlayer(player)
+			if not characterEntity then return 0, 0 end
+			return World:get(characterEntity, Components.CurrentHealth) or 0,
+				World:get(characterEntity, Components.MaxHealth) or 0
+		end,
+		Pay = pay,
 		Heal = function(player: Player, amount: number)
 			local characterEntity = getCharacterEntityFromPlayer(player)
 			if characterEntity then CharacterService.Heal(characterEntity, amount) end

@@ -153,21 +153,26 @@ function Parts.WayOf(gun: TData.TGun): TWay
 	return "Gems"
 end
 
--- Whether the Gems held buy one of `guns` not owned yet or (with the shards, for a last level) raise one that is, or a
--- Plus member has one to claim: the up arrow (Notice) on the WEAPONS slab, on a tier's tab. Reads vide sources.
+-- Whether the Gems held buy `gun`, not owned yet, or (with the shards, for a last level) raise it if it is, or a Plus
+-- member has it to claim: the up arrow (Notice) on its card. Reads vide sources.
+function Parts.IsOffered(state: Types.TWeaponsState, gun: TData.TGun): boolean
+	local level = state.Levels()[gun.Id]
+	-- A starter is always owned; before the first Sync it is only not listed yet.
+	if (not level and gun.Price == 0) or Parts.IsOff(gun) then return false end
+	local way = Parts.WayOf(gun)
+	if not level and way == "Plus" and state.IsPlusMember() then return true end
+	-- Not sold for Gems: a day's prize, a bundle's, Plus members', the free rewards', the black market's.
+	if not level and way ~= "Gems" then return false end
+	local cost = if level then LoadoutCore.UpgradeCost(gun, level) else gun.Price
+	if not cost or cost > state.Gems() then return false end
+	local shards = if level then LoadoutCore.UpgradeShards(gun, level) else nil
+	return ShardsCore.Covers(state.Energy(), shards)
+end
+
+-- Whether any of `guns` is offered: the arrow on the WEAPONS slab and on a tier's tab, so each leads to a card with one.
 function Parts.HasOffer(state: Types.TWeaponsState, guns: { TData.TGun }): boolean
-	local gems, levels = state.Gems(), state.Levels()
 	for _, gun in guns do
-		local level = levels[gun.Id]
-		-- A starter is always owned; before the first Sync it is only not listed yet.
-		if (not level and gun.Price == 0) or Parts.IsOff(gun) then continue end
-		local way = Parts.WayOf(gun)
-		if not level and way == "Plus" and state.IsPlusMember() then return true end
-		-- Not sold for Gems: a day's prize, a bundle's, Plus members', the free rewards', the black market's.
-		if not level and way ~= "Gems" then continue end
-		local cost = if level then LoadoutCore.UpgradeCost(gun, level) else gun.Price
-		local shards = if level then LoadoutCore.UpgradeShards(gun, level) else nil
-		if cost and cost <= gems and ShardsCore.Covers(state.Energy(), shards) then return true end
+		if Parts.IsOffered(state, gun) then return true end
 	end
 
 	return false

@@ -14,6 +14,7 @@ local CharacterService = require(script.Parent.CharacterService)
 local EnemiesService = require(script.Parent.EnemiesService)
 local EventsService = require(script.Parent.EventsService)
 local RoundService = require(script.Parent.RoundService)
+local unsavedRun = require(ServerScriptService.Server.Utils.unsavedRun)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local LoadoutCore = require(ReplicatedStorage.GlobalShared.Core.LoadoutCore)
 local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
@@ -53,8 +54,10 @@ local function settleEvent(player: Player)
 	AnalyticsEventsService.LogEvent(player, met.Name, met.IsCompleted, met.Wave)
 end
 
--- The run begins for `player`, or they came into it under way (`isLate`), their profile open.
+-- The run begins for `player`, or they came into it under way (`isLate`), their profile open. The tutorial's is no run of
+-- theirs: its own steps are TutorialService's to tell.
 function RunAnalyticsService.Begin(player: Player, mapName: string, difficulty: string, isLate: boolean)
+	if unsavedRun.IsOn then return end
 	local profile = DatabaseService.Get(player)
 	local weapons = {}
 	if profile then
@@ -149,6 +152,9 @@ end :: TPlayerEvents.OnPlayerDisconnected
 
 RoundService.OnRoundStarted:Connect(function(round: number)
 	AnalyticsEventsService.SetWave(round)
+	for player in inRun do
+		AnalyticsEventsService.LogOnboarding(player, "FirstWaveStarted")
+	end
 	if round <= 1 then
 		hasRested = false
 		lastEventName = ""
@@ -171,7 +177,7 @@ RoundService.OnRoundCleared:Connect(function(round: number)
 end)
 
 EnemiesService.OnEnemyDied:Connect(function(_, _, killer: Player?)
-	if killer then AnalyticsEventsService.LogKill(killer) end
+	if killer and inRun[killer] then AnalyticsEventsService.LogKill(killer) end
 end)
 
 EnemiesService.OnEnemyRemoving:Connect(function(enemyEntity: jecs.Entity<any>, isKilled: boolean)

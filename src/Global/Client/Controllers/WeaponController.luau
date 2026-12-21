@@ -849,7 +849,9 @@ local areaShot: AreaAimCore.TAreaShot = {
 	Radius = 0,
 	IsStraight = false,
 	Lob = nil,
-	CastLob = nil,
+	CastArena = function(from: Vector3, offset: Vector3): (RaycastResult?, number)
+		return sightCast(from, offset, WeaponController.SightParams)
+	end,
 	CastWall = lineUpShot.CastWall,
 }
 
@@ -882,7 +884,6 @@ local function areaPoint(
 	areaShot.Radius = radius
 	areaShot.IsStraight = isStraight
 	areaShot.Lob = lob
-	areaShot.CastLob = if lob then lobCast else nil
 	local index = AreaAimCore.Best(areaShot)
 	return if index > 0 then AreaAimCore.Point(bodies, index) else nil
 end

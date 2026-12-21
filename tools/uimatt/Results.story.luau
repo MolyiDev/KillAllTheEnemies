@@ -5,7 +5,8 @@
 --     --controls '{"Moment": "Rest"}' --dir <out>
 -- Moment: Rest (everything landed, his numbers), Open (the screen going up, 0.2 s in), Doubled (a doubling bought on
 -- a screen at rest), Voted (the local player's PLAY AGAIN vote), Last (the countdown's last seconds), Empty (a run
--- that earned nothing, no record), for `rur-native sequence`.
+-- that earned nothing, no record), MissionLost (Open, with a done mission's prize the squad fell with), for
+-- `rur-native sequence`.
 -- rur reads the project file as plain JSON, so strip its comments into a copy first. The HUD's group-owned images 403
 -- offline, so they are swapped for the local PNGs they were made from.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -14,6 +15,7 @@ local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Icons = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Icons)
 
+local BakedLooks = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.BakedLooks)
 local AvatarPose = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.AvatarPose)
 local Results = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.HudController.Results)
 
@@ -49,6 +51,10 @@ local SWAPS = {
 -- Every rendered picture page by its number (the lettered pictures' baked under-layers are on the late ones).
 for index, image in Icons.PICTURE_PAGES do
 	SWAPS[image] = `file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures{index}.png`
+end
+-- The gloss faces' baked pictures.
+for page, image in BakedLooks.Pages do
+	SWAPS[image] = `file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/baked/BakedPage{page}.png`
 end
 local MOMENT_AT = 0.2
 -- A clock at which nothing that repeats (the heart, the lights asking) is in the picture.
@@ -119,7 +125,7 @@ local ACTIONS = {
 return {
 	vide = vide,
 	controls = {
-		Moment = { "Rest", "Open", "Doubled", "Voted", "Last", "Empty" },
+		Moment = { "Rest", "Open", "Doubled", "Voted", "Last", "Empty", "MissionLost" },
 	},
 	story = function(props)
 		local moment = props.controls.Moment()
@@ -129,7 +135,7 @@ return {
 		-- His numbers: wave 21, 2,013 kills, 13:40, 7.6K Gems of 16,365, 0/2 voted, 20 seconds.
 		local results = {
 			IsOpen = source(true),
-			ToggledAt = source(if moment == "Open" or isEmpty then at else -math.huge),
+			ToggledAt = source(if moment == "Open" or moment == "MissionLost" or isEmpty then at else -math.huge),
 			Clock = source(if moment == "Rest" then math.huge else os.clock()),
 			Beat = source(if moment == "Rest" then REST_CLOCK else os.clock()),
 			Wave = source(if isEmpty then 1 else 21),
@@ -138,6 +144,7 @@ return {
 			Seconds = source(if isEmpty then 41 else 820),
 			Gems = source(if isEmpty then 0 else 7550),
 			TotalGems = source(if isEmpty then 120 else 16365),
+			MissionLost = source(0),
 			DoubleRobux = source(if isEmpty then 0 else 33),
 			CanWatchAd = source(moment == "Rest"),
 			Avatar = source(avatar()),
@@ -160,6 +167,9 @@ return {
 				results.DoubledAt(os.clock())
 				results.DoubleRobux(0)
 			end)
+		elseif moment == "MissionLost" then
+			-- As the HUD does: with the screen built long before, as it goes up.
+			task.delay(MOMENT_AT, results.MissionLost, 100)
 		elseif moment == "Voted" then
 			task.delay(MOMENT_AT, function()
 				results.HasVoted(true)

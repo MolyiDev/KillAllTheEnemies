@@ -254,6 +254,8 @@ return {
 			-- Opened long ago, not at -inf: the scroll is placed only on an open it has not seen (Screen), and -inf is its start.
 			ToggledAt = source(if moment == "Enter" or moment == "Leave" then at else -1000),
 			Owned = source(owned),
+			StarterEndsAt = source(0),
+			IsStarterOver = source(false),
 			IsRestricted = source(moment == "Restricted"),
 			Page = source(PAGES[moment] or 1),
 			PagePrev = source(1),

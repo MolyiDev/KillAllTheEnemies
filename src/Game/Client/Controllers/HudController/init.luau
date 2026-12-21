@@ -560,6 +560,7 @@ local state: Types.THudState = {
 		Seconds = source(0),
 		Gems = source(0),
 		TotalGems = source(0),
+		MissionLost = source(0),
 		DoubleRobux = source(0),
 		CanWatchAd = source(false),
 		Avatar = source(nil :: Model?),
@@ -1010,6 +1011,7 @@ local function updateBoss(now: number, dt: number)
 				{ Id = item.Id, Chance = drop.Chance, IsOwned = EquipmentDropController.Owned[item.Id] == true }
 		end
 		bossSeen.Drops = drops
+		EquipmentDropController.Warm(EquipmentCore.DropsOf(dropsBossId))
 	end
 	local wasId = bossMemory.DataId
 	stir(BossBar.Update(state.Boss, bossMemory, bossSeen, now, dt))
@@ -1490,7 +1492,11 @@ local function updateResults(now: number)
 		resultsUntil = now + (if run then Results.Seconds.OPEN else Tune.RESULTS_CLOSE_SECONDS)
 		-- The total as the run ended, which already holds its Gems: what a doubling adds is counted onto it as its
 		-- Gems land, whenever the profile's own number arrives.
-		if run then results.TotalGems(ProfileController.Gems) end
+		if run then
+			results.TotalGems(ProfileController.Gems)
+			local mission = MissionsController.State
+			results.MissionLost(if mission.IsDone then mission.Gems else 0)
+		end
 	end
 
 	results.Beat(if run then now else 0)
@@ -2740,6 +2746,9 @@ local function hudRoot(
 end
 
 HudController.OnStart = function()
+	EquipmentDropController.CardAt = function(itemId: number): Vector2?
+		return BossBar.CardAt(state.Boss, itemId)
+	end
 	-- The HUD's own bar replaces the platform's, which would show the same number twice.
 	StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Health, false)
 	StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Backpack, false)
@@ -2826,7 +2835,10 @@ HudController.OnStart = function()
 		end
 		local items = Items.Build(state, actions, barReach, middleBottom)
 		local announceBanner, bannerBottom = Announce.Build(state, eventBarDrop, middleBottom, clearOfSquare)
-		local enemiesLeft = EventPanels.EnemiesLeft.Build(state, middleBottom, clearOfSquare, bannerBottom)
+		local enemiesLeft, leftBottom = EventPanels.EnemiesLeft.Build(state, middleBottom, clearOfSquare, bannerBottom)
+		EventPanels.ScreenTop.Follow(function(): number
+			return state.Scale() * math.max(middleBottom(), clearOfSquare(), bannerBottom(), leftBottom())
+		end)
 		local upgrades, weaponPicture = Upgrades.Build(state, actions)
 		local abilitySlots, ultimateSlot, flight = Shop.Abilities(state, actions)
 		chargeFlight = flight

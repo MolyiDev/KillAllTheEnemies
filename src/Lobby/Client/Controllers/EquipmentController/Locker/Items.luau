@@ -70,6 +70,7 @@ function Items.WayTo(look: EquipmentCore.TLook): (string, boolean)
 	local offer = Parts.BundleOf(look)
 	if offer then return Translate.F("GET {offer}", { offer = Translate.T(ShopCore.FullTitle(offer)) }), true end
 	local piece = look.Piece
+	if piece and piece.MissionChance then return Translate.T("COMPLETE MISSIONS TO GET IT"), false end
 	local boss = if piece then EquipmentCore.SourceOf(piece) else nil
 	if boss then return Translate.F("DROPS FROM THE {boss}", { boss = Translate.T(boss) }), false end
 	return Translate.T("LOCKED"), false

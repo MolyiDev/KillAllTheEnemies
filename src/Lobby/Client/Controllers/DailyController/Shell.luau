@@ -57,7 +57,6 @@ local Timing = table.freeze({
 local Shell = {}
 
 Shell.LEAVE_SECONDS = ScreenMotion.LEAVE_SECONDS
-Shell.CALL_SECONDS = TabBar.CALL_SECONDS
 
 -- The panel's shape, 0 (DAILY's) to 1 (SPIN's) and a little past on the way: a spring toward the page on show, put on
 -- it outright as the screen opens.
@@ -176,8 +175,7 @@ function Shell.Build(
 		Shift = Components.PadTabShift(),
 		Refused = state.Refused,
 		RefusedAt = state.RefusedAt,
-		IsCalling = pages.IsWaiting,
-		CallAt = state.CallAt,
+		IsWaiting = pages.IsWaiting,
 	})
 
 	local back = {

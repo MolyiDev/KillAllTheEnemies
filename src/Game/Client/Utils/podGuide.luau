@@ -5,6 +5,8 @@
 -- ones come in at the far end, and a light runs down it toward the pod. Taken in (the player sits in it), what is left
 -- pours in at its door; let go, it fades where it lies. Local to this client. It plays no sound (the user's,
 -- 2026-12-19).
+-- The same trail leads to a thing with no door too (NewRound: the tutorial's crystal to shoot): straight from the player
+-- to so far short of it whatever side they come from, and swung round their feet onto another (Aim).
 -- On os.clock, as the rest's pods: it runs while the match is held.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -83,6 +85,14 @@ local Tune = table.freeze({
 	RUSH_EVERY = 0.045,
 	RUSH_TINT = 0.4,
 	POUR_PIXELS = 10,
+	-- Swung onto another thing (Aim): each arrow turned about the player's feet, SWING seconds to close two thirds and
+	-- SWING_LAG more for each one further out, so the trail whips round from the feet, for SWING_SECONDS; whitened by
+	-- SWING_TINT as it goes. The ones it gains come in SWING_DEAL after.
+	SWING = 0.055,
+	SWING_LAG = 0.009,
+	SWING_SECONDS = 0.75,
+	SWING_TINT = 0.8,
+	SWING_DEAL = 0.18,
 	-- Let go: shrinking to FADE_SCALE and gone in FADE seconds.
 	FADE = 0.25,
 	FADE_SCALE = 0.55,
@@ -139,6 +149,12 @@ type TPath = {
 
 export type TGuide = {
 	Door: Vector3,
+	-- How far out from the middle the trail ends, whether it ends on the player's side of it whatever side that is (no
+	-- door), what the floor is looked for on (nil: the arena), and os.clock it last swung onto another thing.
+	Stop: number,
+	IsRound: boolean,
+	Floor: RaycastParams?,
+	SwungAt: number,
 	Color: Color3,
 	Pale: Color3,
 	GetFrom: () -> Vector3?,
@@ -268,10 +284,22 @@ end
 local function plan(guide: TGuide, from: Vector3)
 	local path = guide.Path
 	local middle, front, side = path.Middle, path.Front, path.Side
-	local radius = Tune.RAMP_END
-	local finish = middle + front * radius
+	local radius = guide.Stop
 	local flatFrom = Vector3.new(from.X, middle.Y, from.Z)
 	path.From = from
+	if guide.IsRound then
+		-- Standing within its end, there is nothing left to walk: no arrow.
+		local out = flatFrom - middle
+		local away = out.Magnitude
+		if away > 1e-3 then front = out / away end
+		path.Front, path.Side = front, UP:Cross(front)
+		path.ArcLength = 0
+		path.LineStart = middle + front * radius
+		path.LineUnit = front
+		path.Length = math.max(away - radius, 0)
+		return
+	end
+	local finish = middle + front * radius
 
 	-- The nearest the straight line comes to the pod's middle.
 	local line = flatFrom - finish
@@ -307,9 +335,9 @@ local function pointAt(guide: TGuide, along: number): (Vector3, Vector3)
 	local path = guide.Path
 	local at, forward
 	if along <= path.ArcLength then
-		local angle = path.Sign * along / Tune.RAMP_END
+		local angle = path.Sign * along / guide.Stop
 		local cosA, sinA = math.cos(angle), math.sin(angle)
-		at = path.Middle + (path.Front * cosA + path.Side * sinA) * Tune.RAMP_END
+		at = path.Middle + (path.Front * cosA + path.Side * sinA) * guide.Stop
 		-- Back along the circle, toward the ramp's end.
 		forward = (path.Front * sinA - path.Side * cosA) * path.Sign
 	else
@@ -329,7 +357,7 @@ end
 -- The floor under `at`, and its normal.
 local function floorUnder(guide: TGuide, at: Vector3): (Vector3, Vector3)
 	local top = math.max(guide.Path.Middle.Y, guide.Path.From.Y) + Tune.FLOOR_FROM
-	local hit = sightCast(Vector3.new(at.X, top, at.Z), Vector3.new(0, -Tune.FLOOR_SEARCH, 0))
+	local hit = sightCast(Vector3.new(at.X, top, at.Z), Vector3.new(0, -Tune.FLOOR_SEARCH, 0), guide.Floor)
 	if not hit then return Vector3.new(at.X, guide.Path.Middle.Y, at.Z), UP end
 	return hit.Position, if hit.Normal.Y > 0.3 then hit.Normal else UP
 end
@@ -350,15 +378,28 @@ local function release(guide: TGuide, slot: TSlot, kind: TLeave, at: number): bo
 	return true
 end
 
+-- The place furthest out on the way as planned, AHEAD of the player's feet (0: none).
+local function topOf(guide: TGuide): number
+	local reach = guide.Path.Length - Tune.AHEAD
+	return if reach >= 0 then math.floor(reach / Tune.SPACING) + 1 else 0
+end
+
+-- Every arrow out let go where it lies.
+local function fadeAll(guide: TGuide)
+	local now = os.clock()
+	for _, slot in guide.Slots do
+		release(guide, slot, "Fade", now)
+	end
+end
+
 -- Which slots the trail wants for where the player stands now: the nearest MAX between them and the ramp's end. New
 -- ones come in; ones passed are picked up and ones past the far end fade. `isDeal` deals every new one in turn from
--- the player's end (the trail coming out) instead of one at a time as it is walked.
-local function place(guide: TGuide, isDeal: boolean)
+-- the player's end (the trail coming out) instead of one at a time as it is walked, the first `after` seconds on.
+local function place(guide: TGuide, isDeal: boolean, after: number?)
 	local from = guide.GetFrom()
 	if not from then return end
 	plan(guide, from)
-	local reach = guide.Path.Length - Tune.AHEAD
-	local top = if reach >= 0 then math.floor(reach / Tune.SPACING) + 1 else 0
+	local top = topOf(guide)
 	local bottom = math.max(1, top - Tune.MAX + 1)
 	local now = os.clock()
 	for index, slot in guide.Slots do
@@ -374,7 +415,7 @@ local function place(guide: TGuide, isDeal: boolean)
 	local dealt = 0
 	for index = top, bottom, -1 do
 		if guide.Slots[index] then continue end
-		local delay = if isDeal then dealt * Tune.DEAL_EVERY else 0
+		local delay = if isDeal then (after or 0) + dealt * Tune.DEAL_EVERY else 0
 		guide.Slots[index] = {
 			Index = index,
 			Arrow = table.remove(spare) or newArrow(),
@@ -424,10 +465,32 @@ local function frameOf(at: Vector3, normal: Vector3, forward: Vector3, lift: num
 	return CFrame.fromMatrix(at + normal * (Tune.LIFT + Tune.THICKNESS / 2 + lift), normal:Cross(along), normal)
 end
 
+-- An arrow at `last` swung toward `spot` about the player at `from`, `ease` of the way round and in or out: where it is
+-- now, and the way out from them there. Nil too near them to have a side.
+local function swing(from: Vector3, last: Vector3, spot: Vector3, ease: number): (Vector3?, Vector3)
+	local lastX, lastZ = last.X - from.X, last.Z - from.Z
+	local spotX, spotZ = spot.X - from.X, spot.Z - from.Z
+	local lastOut, spotOut = math.sqrt(lastX * lastX + lastZ * lastZ), math.sqrt(spotX * spotX + spotZ * spotZ)
+	if lastOut < 0.5 or spotOut < 0.5 then return nil, UP end
+	local angle = math.atan2(lastZ, lastX)
+	local gap = (math.atan2(spotZ, spotX) - angle + math.pi) % (2 * math.pi) - math.pi
+	angle += gap * ease
+	local out = lastOut + (spotOut - lastOut) * ease
+	local way = Vector3.new(math.cos(angle), 0, math.sin(angle))
+	return Vector3.new(from.X, spot.Y, from.Z) + way * out, way
+end
+
 -- The slots on the trail: coming in as a warning lands, easing to their spots, the light running down them.
 local function stepSlots(guide: TGuide, now: number, dt: number)
 	local wave = now / Tune.WAVE
 	local ease = follow(dt, Tune.FOLLOW)
+	local swung = (now - guide.SwungAt) / Tune.SWING_SECONDS
+	local top = 0
+	if swung < 1 then
+		for index in guide.Slots do
+			top = math.max(top, index)
+		end
+	end
 	for index, slot in guide.Slots do
 		local age = now - slot.ArriveAt
 		if age < 0 then continue end
@@ -440,6 +503,13 @@ local function stepSlots(guide: TGuide, now: number, dt: number)
 			local turned = slot.Forward:Lerp(forward, ease)
 			if (forward - slot.Forward).Magnitude > Tune.SETTLED and turned.Magnitude > 1e-3 then
 				forward = turned.Unit
+			end
+			if swung < 1 then
+				local share = follow(dt, Tune.SWING + Tune.SWING_LAG * (top - index))
+				local swept, way = swing(guide.Path.From, last, spot, share)
+				if swept then
+					at, forward = swept, way
+				end
 			end
 		end
 		slot.At, slot.Forward = at, forward
@@ -464,6 +534,8 @@ local function stepSlots(guide: TGuide, now: number, dt: number)
 			tint = 1 - t
 			glow = Tune.GLOW_POP + (Tune.GLOW - Tune.GLOW_POP) * t
 		end
+
+		if swung < 1 then tint = math.max(tint, stepped(Tune.SWING_TINT * (1 - swung) ^ 2)) end
 
 		-- The light passing: a sharp lift falling off over its share of the pass.
 		local phase = (wave + index * Tune.WAVE_LAG) % 1
@@ -565,13 +637,20 @@ end
 
 -- ===== API
 
--- A guide to the pod standing at `pod` (its door along its LookVector) in `color` (`pale` its light), from where
--- `getFrom` says the player stands (read every frame; nil: nowhere). Pours in at `door`. Hidden until SetShown.
-function podGuide.New(pod: CFrame, door: Vector3, color: Color3, pale: Color3, getFrom: () -> Vector3?): TGuide
-	local front = Vector3.new(pod.LookVector.X, 0, pod.LookVector.Z)
-	front = if front.Magnitude > 1e-3 then front.Unit else Vector3.zAxis
+local function newGuide(
+	middle: Vector3,
+	front: Vector3,
+	door: Vector3,
+	color: Color3,
+	pale: Color3,
+	getFrom: () -> Vector3?
+): TGuide
 	local guide: TGuide = {
 		Door = door,
+		Stop = Tune.RAMP_END,
+		IsRound = false,
+		Floor = nil,
+		SwungAt = -math.huge,
 		Color = color,
 		Pale = pale,
 		GetFrom = getFrom,
@@ -580,19 +659,78 @@ function podGuide.New(pod: CFrame, door: Vector3, color: Color3, pale: Color3, g
 		Slots = {},
 		Leaving = {},
 		Path = {
-			Middle = pod.Position,
+			Middle = middle,
 			Front = front,
 			Side = UP:Cross(front),
 			Sign = 1,
 			ArcLength = 0,
-			From = pod.Position,
-			LineStart = pod.Position,
+			From = middle,
+			LineStart = middle,
 			LineUnit = front,
 			Length = 0,
 		},
 	}
 	table.insert(guides, guide)
 	return guide
+end
+
+-- A guide to the pod standing at `pod` (its door along its LookVector) in `color` (`pale` its light), from where
+-- `getFrom` says the player stands (read every frame; nil: nowhere). Pours in at `door`. Hidden until SetShown.
+function podGuide.New(pod: CFrame, door: Vector3, color: Color3, pale: Color3, getFrom: () -> Vector3?): TGuide
+	local front = Vector3.new(pod.LookVector.X, 0, pod.LookVector.Z)
+	front = if front.Magnitude > 1e-3 then front.Unit else Vector3.zAxis
+	return newGuide(pod.Position, front, door, color, pale, getFrom)
+end
+
+-- A guide to a thing with no door standing at `middle` (its feet): straight to `stop` studs short of its middle on
+-- whatever side the player is, poured in at `door`. `floor`: what the arrows are laid on (nil: the arena, the thing
+-- itself with it).
+function podGuide.NewRound(
+	middle: Vector3,
+	stop: number,
+	door: Vector3,
+	color: Color3,
+	pale: Color3,
+	getFrom: () -> Vector3?,
+	floor: RaycastParams?
+): TGuide
+	local guide = newGuide(middle, Vector3.zAxis, door, color, pale, getFrom)
+	guide.Stop, guide.IsRound, guide.Floor = stop, true, floor
+	return guide
+end
+
+-- A round guide turned onto another thing: the arrows out swing about the player's feet onto it, each keeping its place
+-- in the row from them; the ones it gains are dealt in after, the ones past its end fade.
+function podGuide.Aim(guide: TGuide, middle: Vector3, stop: number, door: Vector3)
+	if guide.IsDestroyed then return end
+	local was = 0
+	for index in guide.Slots do
+		was = math.max(was, index)
+	end
+	guide.Path.Middle, guide.Stop, guide.Door = middle, stop, door
+	local from = guide.GetFrom()
+	if not guide.IsShown or not from then return end
+	plan(guide, from)
+	guide.SwungAt = os.clock()
+	local top = topOf(guide)
+	local kept: { [number]: TSlot } = {}
+	for index, slot in guide.Slots do
+		-- One with no place left on a shorter way is walked past (place picks it up) from a place of its own.
+		slot.Index = index + top - was
+		kept[slot.Index] = slot
+	end
+	guide.Slots = kept
+	for index, slot in kept do
+		if index < 1 then release(guide, slot, "Fade", os.clock()) end
+	end
+	place(guide, true, Tune.SWING_DEAL)
+end
+
+-- Dealt out again from the player's feet, what lies there fading: the trail calling a player who has not moved.
+function podGuide.Deal(guide: TGuide)
+	if guide.IsDestroyed or not guide.IsShown then return end
+	fadeAll(guide)
+	place(guide, true)
 end
 
 -- Shows the trail (dealt out from the player's end), or lets it go where it lies.
@@ -602,12 +740,8 @@ function podGuide.SetShown(guide: TGuide, isShown: boolean)
 	wake()
 	if isShown then
 		place(guide, true)
-		return
-	end
-
-	local now = os.clock()
-	for _, slot in guide.Slots do
-		release(guide, slot, "Fade", now)
+	else
+		fadeAll(guide)
 	end
 end
 

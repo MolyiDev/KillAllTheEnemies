@@ -253,8 +253,11 @@ return {
 			Scale = source(1),
 			Now = source(os.clock()),
 			IsOpen = source(moment ~= "Leave"),
-			ToggledAt = source(if moment == "Enter" or moment == "Leave" then at else -math.huge),
+			-- Long ago, never -math.huge: the screen takes that for no open yet, and skips the scroll to its section.
+			ToggledAt = source(if moment == "Enter" or moment == "Leave" then at else at - 60),
 			Owned = source(owned),
+			StarterEndsAt = source(0),
+			IsStarterOver = source(false),
 			IsRestricted = source(moment == "Restricted"),
 			Page = source(PAGES[moment] or 1),
 			PagePrev = source(1),
@@ -315,9 +318,11 @@ return {
 				OpenGift = noop,
 				CloseGift = noop,
 				SendGift = noop,
-				MarkScroll = function(frame: ScrollingFrame)
-					local y = SCROLLS[moment]
-					if y then frame.CanvasPosition = Vector2.new(0, y) end
+				-- Once the canvas has its size, as the controller holds it there.
+				MarkScroll = function(frame: ScrollingFrame, _, startY: number)
+					task.delay(0.1, function()
+						frame.CanvasPosition = Vector2.new(0, SCROLLS[moment] or startY)
+					end)
 				end,
 				Stir = noop,
 			}),

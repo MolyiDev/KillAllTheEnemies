@@ -1,23 +1,121 @@
--- The tutorial's two calls on the screen, for rur: the goal under the top bar (TutorialController/Screens.Goal: GOAL
--- over FIND BRAVO, slammed in at 0.2 s) and the spotlight's word under a lit button (UI/Spotlight, as
--- Utils/tutorialPrompt lights the Decoy's card in the dark pod: THROW THE DECOY in its pink, focused at 0.2 s). Each
--- screen's pieces are moved into the story's own tree, over a stand-in night arena and the abilities column's card:
---   ./render.sh <tree> TutorialCalls game 1920x1080 1.5 '{"Moment": "Goal"}' <out.png>
--- Moment: Goal, Spotlight.
+-- The tutorial's calls on the screen, for rur: the goal under the top bar (TutorialController/Screens.Goal: GOAL
+-- over FIND BRAVO, slammed in at 0.2 s; GoalWave a wave counted and won, GoalStand the charge's last seconds) and its three prompts (UI/Spotlight, as Utils/tutorialPrompt lights them), each
+-- on the real HUD's own card (the Hud story's, mounted beside it): Decoy (THE DECOY, scene 7), Barrel (the weapon card,
+-- the first wave's buy) and Cannon (the ULT card, scene 9), lit at 0.6 s, urgent from 2.2 s and taken at 3 s. Input:
+-- Keyboard, Pad, Touch, or Switch (keyboard, then the pad at 1.4 s, then touch at 1.9 s). A screen's pieces are moved
+-- into the story's own tree:
+--   Assets/ui/tutorial_prompt/render.sh [Moment ...]
+-- Before: the spotlight as it was (frozen beside the renders, mounted as ReplicatedStorage/SpotlightBefore).
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local BakedLooks = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.BakedLooks)
-local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local Icons = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Icons)
 local Spotlight = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Spotlight)
 local Screens = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.TutorialController.Screens)
-local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
+local Pad = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Pad)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
+local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
+local hudLocks = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.hudLocks)
+local storyRun = require(StarterPlayer.StarterPlayerScripts.Client.Utils.storyRun)
+local KeyImages = require(ReplicatedStorage.GlobalShared.Utils.KeyImages)
+local Stories = ReplicatedStorage:WaitForChild("UiStories")
+local Hud = require(Stories:WaitForChild("Hud.story")) :: any
 
 local create = vide.create
 
-local DECOY_PINK = Color3.fromRGB(255, 120, 196)
+-- As their callers light them (StationController, TutorialController).
+local CALLS = {
+	Decoy = {
+		Card = "Ability1",
+		Open = { "Ability1" },
+		Accent = Color3.fromRGB(255, 120, 196),
+		Word = "THROW THE DECOY",
+		Key = Enum.KeyCode.Q,
+		PadKey = Enum.KeyCode.ButtonX,
+		IsScene = true,
+	},
+	Barrel = {
+		Card = "Weapon",
+		Open = { "Ability1", "Ability2", "Weapon" },
+		Accent = Color3.fromRGB(96, 226, 120),
+		Word = "BUY THE DOUBLE BARREL",
+		Key = Enum.KeyCode.V,
+		PadKey = Enum.KeyCode.DPadDown,
+	},
+	Cannon = {
+		Card = "Ultimate",
+		Open = { "Ability1", "Ability2", "Weapon", "Ultimate" },
+		Accent = Color3.fromRGB(255, 70, 70),
+		Word = "CALL THE ORBITAL CANNON",
+		Key = Enum.KeyCode.G,
+		PadKey = Enum.KeyCode.ButtonY,
+		Clear = 78,
+		IsScene = true,
+	},
+}
+-- The Cannon's with no scene to be had: over the HUD, GOOBER's line over the Gold.
+CALLS.CannonOpen = table.clone(CALLS.Cannon) :: any
+CALLS.CannonOpen.IsScene = false
+
+-- The goal through a beat, as TutorialController drives it: a wave counted, won and the next goal; the stand's charge
+-- filling to its last seconds, held.
+local GOALS: { [string]: { any } } = {
+	Goal = {
+		{
+			0.2,
+			function(goal)
+				goal.Set("FIND BRAVO")
+			end,
+		},
+	},
+	GoalWave = {
+		{
+			0.2,
+			function(goal)
+				goal.Set("CLEAR THE WAVE 3/6")
+				goal.Fill(3, 6)
+			end,
+		},
+	},
+	GoalStand = {
+		{
+			0.2,
+			function(goal)
+				goal.Set("HOLD THEM OFF")
+				goal.Fill(14.2, 18)
+				goal.Note(Translate.F("ORBITAL CANNON CHARGING  {time}", { time = "0:04" }))
+			end,
+		},
+	},
+}
+for dead = 4, 5 do
+	table.insert(GOALS.GoalWave, {
+		0.4 + (dead - 3) * 0.4,
+		function(goal)
+			goal.Set(`CLEAR THE WAVE {dead}/6`, true)
+			goal.Fill(dead, 6)
+		end,
+	})
+end
+table.insert(GOALS.GoalWave, {
+	1.6,
+	function(goal)
+		goal.Done("WAVE CLEARED", 0.95, true)
+		goal.Set("BUY THE DOUBLE BARREL")
+	end,
+})
+for tenth = 1, 34 do
+	table.insert(GOALS.GoalStand, {
+		0.2 + tenth / 10,
+		function(goal)
+			goal.Fill(math.min(14.4 + tenth / 10, 18), 18)
+			local left = math.ceil(3.6 - tenth / 10)
+			goal.Note(Translate.F("ORBITAL CANNON CHARGING  {time}", { time = `0:0{left}` }), left <= 3)
+		end,
+	})
+end
 
 -- This run fetches no sounds: a cue's failed load would stop the call that plays it.
 for _, root in { StarterPlayer.StarterPlayerScripts, Players.LocalPlayer:FindFirstChild("PlayerScripts") } do
@@ -28,6 +126,7 @@ for _, root in { StarterPlayer.StarterPlayerScripts, Players.LocalPlayer:FindFir
 		local uiSounds = require(module) :: any
 		uiSounds.Play = function() end
 		uiSounds.Reward = function() end
+		uiSounds.Count = function() end
 	end
 end
 Players.LocalPlayer:WaitForChild("PlayerGui")
@@ -75,6 +174,12 @@ for page, image in BakedLooks.Pages do
 	SWAPS[image] = `{ASSETS}baked/BakedPage{page}.png`
 end
 
+local PAD_ART = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/keys/art/"
+-- The pad's glyphs, as the Hud story swaps them.
+for _, keyCode in { Enum.KeyCode.ButtonX, Enum.KeyCode.ButtonY, Enum.KeyCode.DPadDown } do
+	SWAPS[KeyImages.GetForPad(keyCode)] = `{PAD_ART}{keyCode.Name}.png`
+end
+
 local function swapOne(instance: Instance)
 	if not instance:IsA("ImageLabel") then return end
 	local function fix()
@@ -112,7 +217,9 @@ end
 return {
 	vide = vide,
 	controls = {
-		Moment = { "Goal", "Spotlight" },
+		Moment = { "Goal", "GoalWave", "GoalStand", "Decoy", "Barrel", "Cannon", "CannonOpen" },
+		Input = { "Keyboard", "Pad", "Touch", "Switch" },
+		Before = false,
 	},
 	story = function(props)
 		local moment = props.controls.Moment()
@@ -130,35 +237,118 @@ return {
 		})
 		swapAll(stage)
 
-		if moment == "Goal" then
-			local goal = Screens.Goal()
+		if string.sub(moment, 1, 4) == "Goal" then
+			local isBefore = props.controls.Before()
+			local screens = if isBefore
+				then require(ReplicatedStorage:WaitForChild("ScreensBefore")) :: any
+				else Screens
+			local goal = screens.Goal()
+			if isBefore then
+				-- The goal as it was: a slam on every count, no bar, and what came next written over a goal done at once.
+				local plain = goal
+				goal = table.clone(plain)
+				goal.Set = function(text: string?)
+					plain.Set(text)
+				end
+				goal.Fill = function() end
+				goal.Done = plain.Set
+			end
 			moveOver(stage, "TutorialGoal")
-			task.delay(0.2, function()
-				goal.Set("FIND BRAVO")
-			end)
+			for _, beat in GOALS[moment] do
+				task.delay(beat[1], function()
+					beat[2](goal)
+				end)
+			end
 			return stage
 		end
 
-		-- The abilities column's first card, where the HUD keeps the Decoy's.
-		local card = Components.Card({ Accent = DECOY_PINK, Band = 35 }, {
-			Name = "Decoy",
-			AnchorPoint = Vector2.new(1, 0),
-			Position = UDim2.new(1, -40, 0, 560),
-			Size = UDim2.fromOffset(150, 150),
-			ZIndex = 5,
-			Components.Picture(EIcons.AbilityDecoy, {
-				AnchorPoint = Vector2.new(0.5, 0.5),
-				Position = UDim2.fromScale(0.5, 0.45),
-				Size = Components.PictureBox(100),
-				ZIndex = 6,
-			}),
-		})
-		card.Parent = stage
-		local spotlight = Spotlight.New(52)
+		local call = CALLS[moment]
+		local input = props.controls.Input()
+		local controls = table.clone(props.controls)
+		for name, value in
+			{ Moment = "", Phase = "Fighting", Touch = input == "Touch", Pad = input == "Pad", Goober = true }
+		do
+			controls[name] = function()
+				return value
+			end
+		end
+		for _, name in { "FirstPerson", "Debug", "Downed" } do
+			controls[name] = function()
+				return false
+			end
+		end
+		-- As the story has the HUD then: no waves, only what it has taught.
+		storyRun.IsOn(true)
+		hudLocks.LockAll()
+		for _, name in call.Open do
+			hudLocks.Open(name, UiClock.Now() - 10)
+		end
+		local hud = Hud.story({ controls = controls })
+		hud.Parent = stage
+		if input == "Switch" then
+			task.delay(1.4, Pad.IsActive, true)
+			task.delay(1.9, function()
+				Pad.IsActive(false)
+				Pad.IsTouch(true)
+			end)
+		end
+
+		local card
+		for _, item in hud:GetDescendants() do
+			if item:IsA("GuiButton") and item.Name == call.Card then card = item end
+		end
+		local before = if props.controls.Before() then ReplicatedStorage:WaitForChild("SpotlightBefore") else nil
+		if call.IsScene then
+			-- A scene has the HUD down but the abilities column's kept pieces, its line in the letterbox's foot.
+			local line = hud:FindFirstChild("Dialogue") :: Frame
+			line.Position = UDim2.fromOffset(0, 282)
+			line.ZIndex = 60
+			line.Parent = stage
+			local node: Instance = card
+			while node ~= hud do
+				for _, piece in (node.Parent :: Instance):GetChildren() do
+					local isKept = piece == node
+						or string.find("Title Ability1 Ability2 Ultimate Charge", piece.Name, 1, true)
+					if piece:IsA("GuiObject") and not isKept then piece.Visible = false end
+				end
+				node = node.Parent :: Instance
+			end
+			for _, foot in { 0, 1 } do
+				create("Frame")({
+					AnchorPoint = Vector2.new(0, foot),
+					Position = UDim2.fromScale(0, foot),
+					Size = UDim2.fromScale(1, 0.1),
+					BackgroundColor3 = Color3.new(),
+					BorderSizePixel = 0,
+					ZIndex = 45,
+					Parent = stage,
+				})
+			end
+		end
+		local spotlight = if before then (require(before) :: any).New(52) else Spotlight.New(52)
 		moveOver(stage, "Spotlight")
-		task.delay(0.2, function()
-			spotlight.Focus(card, DECOY_PINK, "THROW THE DECOY")
+		task.delay(0.6, function()
+			if before then
+				spotlight.Focus(card, call.Accent, call.Word)
+			else
+				spotlight.Focus(card, call.Accent, {
+					Word = call.Word,
+					Key = function()
+						return call.Key
+					end,
+					PadKey = function()
+						return call.PadKey
+					end,
+					Clear = call.Clear,
+					Press = function() end,
+				})
+			end
+			for _, item in stage:GetDescendants() do
+				if item:IsA("GuiObject") and item.Name == "GooberPortrait" then spotlight.SetLineFrom(item) end
+			end
 		end)
+		task.delay(2.2, spotlight.SetUrgent, true)
+		task.delay(3, spotlight.Clear)
 		return stage
 	end,
 }

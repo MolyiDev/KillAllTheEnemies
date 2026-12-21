@@ -417,7 +417,10 @@ local function playWaves(G: any, first: number, last: number)
 			for _ = 1, 3 do
 				G.Economy.TrySpendGold(player, 10, G.Sources.Ability, "Potion Toss")
 			end
-			if wave % 7 == 0 then G.Economy.TrySpendGold(player, 50, G.Sources.Chest, "RareChest") end
+			if wave % 7 == 0 then
+				G.Economy.TrySpendGold(player, 50, G.Sources.Chest, "RareChest")
+				G.Economy.TrySpendGold(player, 5, G.Sources.Stall, "Vampire Fangs")
+			end
 			if random:NextNumber() < 0.15 then
 				local cause = { Name = "Croc Brute" }
 				bodies[cause] = cause
@@ -652,19 +655,104 @@ leave(G, guest)
 
 -- ============================== A first session ==============================
 
-print("\nA first session: the lobby, a run, the lobby, a second run")
+-- The funnel's list, off the service itself.
+local STEPS: { string } = {}
+do
+	local source = fs.readFile(`{ROOT}/src/Global/Server/Services/AnalyticsEventsService.luau`)
+	local list = string.match(source, "local ONBOARDING_STEPS = table%.freeze%({(.-)\n}%)") :: string
+	for line in string.gmatch(list, "[^\n]+") do
+		local name = string.match(line, '^%s*"(%w+)",')
+		if name then table.insert(STEPS, name) end
+	end
+end
+
+-- Tells `player` of every step from `first` to `last`, twice each.
+local function tellSteps(Now: any, player: any, first: string, last: string)
+	for index = table.find(STEPS, first) :: number, table.find(STEPS, last) :: number do
+		Now.Analytics.LogOnboarding(player, STEPS[index])
+		Now.Analytics.LogOnboarding(player, STEPS[index])
+	end
+end
+
+print("\nThe funnel's steps in the code")
+check(#STEPS <= 100, `{#STEPS} steps of Roblox's 100`)
+do
+	local told: { [string]: boolean } = {}
+	local function read(dir: string)
+		for _, name in fs.readDir(dir) do
+			local path = `{dir}/{name}`
+			if fs.isDir(path) then
+				read(path)
+			elseif string.sub(name, -5) == ".luau" then
+				local source = fs.readFile(path)
+				-- The service's own list tells nobody of anything.
+				if string.find(path, "AnalyticsEventsService", 1, true) then
+					source = string.gsub(source, "local ONBOARDING_STEPS = .-\n}%)", "", 1)
+					source = string.gsub(source, "local GATES = [^\n]+", "", 1)
+				end
+				for word in string.gmatch(source, '"(%w+)"') do
+					told[word] = true
+				end
+			end
+		end
+	end
+	for _, dir in { "Game", "Lobby", "Global" } do
+		read(`{ROOT}/src/{dir}/Server`)
+	end
+	local silent = {}
+	for _, step in STEPS do
+		if not told[step] then table.insert(silent, step) end
+	end
+	check(
+		#silent == 0,
+		`every step is told somewhere on the server{if #silent > 0 then `: not {table.concat(silent, ", ")}` else ""}`
+	)
+end
+
+print("\nA first session: the lobby, the tutorial, the lobby's gifts, a run, the lobby, a second run")
 from = mark()
 local new = newPlayer("New")
 G = load(PLACES.Lobby)
 join(new)
-G.Analytics.LogOnboarding(new, "PadEntered")
-G.Analytics.LogOnboarding(new, "PadEntered")
-G.Analytics.LogOnboarding(new, "SentToRun")
+tellSteps(G, new, "LobbyLoaded", "SentToTutorial")
 leave(G, new)
 table.clear(polls)
 G = load(PLACES.Game)
+local unsaved = H.require("ServerScriptService/Server/Utils/unsavedRun")
+unsaved.IsOn = true
 join(new)
 startRun(G, { new })
+playWaves(G, 1, 1)
+tellSteps(G, new, "ArrivedInTutorial", "Wave1Cleared")
+check(#since(from, new, "LogFunnelStepEvent") == 0, "the tutorial is no run of theirs")
+check(#since(from, new, "LogEconomyEvent") == 0, "and its Gold is not told")
+-- Closed in the middle of it, and back.
+local dropAt = mark()
+leave(G, new)
+local drops = customs(dropAt, new, "OnboardingLeft")
+check(#drops == 1 and field(drops[1], 1) == "Wave1Cleared", "closing the game says the step they stood on")
+G = load(PLACES.Lobby)
+join(new)
+tellSteps(G, new, "LobbyLoaded", "SentToTutorial")
+leave(G, new)
+G = load(PLACES.Game)
+unsaved = H.require("ServerScriptService/Server/Utils/unsavedRun")
+unsaved.IsOn = true
+join(new)
+startRun(G, { new })
+tellSteps(G, new, "ArrivedInTutorial", "SentToLobby")
+leave(G, new)
+G = load(PLACES.Lobby)
+join(new)
+tellSteps(G, new, "LobbyScreenLifted", "SentToRun")
+leave(G, new)
+check(#customs(dropAt, new, "OnboardingLeft") == 1, "and being sent on is no drop, the second time through either")
+table.clear(polls)
+G = load(PLACES.Game)
+join(new)
+tellSteps(G, new, "ArrivedInRun", "RunLoaded")
+startRun(G, { new })
+G.Analytics.LogOnboarding(new, "RunScreenLifted")
 playWaves(G, 1, 3)
 G.Analytics.LogOnboarding(new, "FirstRunOver")
 leave(G, new, function()
@@ -696,7 +784,7 @@ for _, entry in since(from, new, "LogOnboardingFunnelStepEvent") do
 	table.insert(steps, entry.Args[2])
 end
 print("    " .. table.concat(steps, " "))
-check(#steps == 11, `every step, once across five servers: {#steps} of 11`)
+check(#steps == #STEPS, `every step, once across eight servers: {#steps} of {#STEPS}`)
 local isAscending = true
 for at, index in indices do
 	if index ~= at then isAscending = false end
@@ -712,6 +800,36 @@ for _, entry in since(from, new, "LogEconomyEvent") do
 	if entry.Args[6] == "Giants Club" and field(entry, 2) == "Lobby" then bought = true end
 end
 check(bought, "a name with quotes goes out without them, in the lobby")
+
+print("\nA new player who never had the tutorial: a friend's match first")
+from = mark()
+local guestNew = newPlayer("Followed")
+G = load(PLACES.Lobby)
+join(guestNew)
+leave(G, guestNew)
+table.clear(polls)
+G = load(PLACES.Game)
+join(guestNew)
+G.Analytics.LogOnboarding(guestNew, "ArrivedInRun")
+startRun(G, { guestNew })
+playWaves(G, 1, 3)
+leave(G, guestNew, function()
+	G.Run.End(guestNew, "Wiped", 4, 100)
+end)
+G = load(PLACES.Game)
+join(guestNew)
+startRun(G, { guestNew })
+leave(G, guestNew)
+local followed = {}
+for _, entry in since(from, guestNew, "LogOnboardingFunnelStepEvent") do
+	table.insert(followed, entry.Args[2])
+end
+check(table.concat(followed, " ") == "Joined", "counted as joined and no further: nothing says they did the tutorial")
+numbers = {}
+for _, entry in since(from, guestNew, "LogFunnelStepEvent") do
+	if entry.Args[4] == "Started" then table.insert(numbers, field(entry, 3)) end
+end
+check(table.concat(numbers, " ") == "First Second", "and their runs are still First and Second")
 
 print("\nPlayers from before the funnel, and from before its steps changed")
 local veteran, renumbered = newPlayer("Old"), newPlayer("Renumbered")
@@ -733,7 +851,7 @@ saved[`User_{veteran.UserId}`] = deepFreeze({
 })
 local other = table.clone(saved[`User_{veteran.UserId}`])
 other.Records = {}
-other.Onboarding = { Version = 0, Done = { LobbyLoaded = true } }
+other.Onboarding = { Version = 1, Done = { LobbyLoaded = true } }
 saved[`User_{renumbered.UserId}`] = deepFreeze(other)
 from = mark()
 G = load(PLACES.Lobby)
@@ -779,8 +897,30 @@ check(size(custom) <= LIMIT.Names, `custom event names seen: {size(custom)} of {
 check(size(currencies) == 3, "currencies: 3 of 10")
 check(size(types) <= LIMIT.Types, `transaction types seen: {size(types)} of {LIMIT.Types}`)
 local Data = G.Data
-local most = #Data.Weapons.All + #Data.Classes.All + #Data.Abilities.All + size(G.Sources) + 4
-check(most <= LIMIT.Skus, `items (itemSku) at the very most: {most} of {LIMIT.Skus}`)
+-- All an item can be. What else is bought (an ability, a potion, a good of the stall) rides field 3
+-- (AnalyticsEventsService's BOUGHT_IN_FIELD).
+local items = { WoodenChest = true, RareChest = true, EpicChest = true, LegendaryChest = true }
+for _, source in G.Sources do
+	items[source] = true
+end
+for _, kind in { Data.Weapons.All, Data.Classes.All } do
+	for _, thing in kind do
+		items[thing.Name] = true
+	end
+end
+check(size(items) <= LIMIT.Skus, `items (itemSku) at the very most: {size(items)} of {LIMIT.Skus}`)
+local strays = {}
+for sku in skus do
+	-- The made-up weapon whose name has quotes, above.
+	if not items[sku] and sku ~= "Giants Club" then table.insert(strays, sku) end
+end
+check(#strays == 0, `no other item told{if #strays > 0 then `: {table.concat(strays, ", ")}` else ""}`)
+local toldInField = {}
+for _, entry in logged do
+	local detail = field(entry, 3)
+	if entry.Method == "LogEconomyEvent" and detail then toldInField[detail] = true end
+end
+check(toldInField["Potion Toss"] and toldInField["Vampire Fangs"], "an ability and a good of the stall told in field 3")
 print(`    field combinations seen: {size(combinations)} of {LIMIT.Fields}`)
 
 -- ============================== Writes with no source ==============================
