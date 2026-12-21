@@ -1,4 +1,4 @@
--- The line ECHO says over the HUD (DialogueController's, out of a scene) stands over the Gold counter, and the toast
+-- The line GOOBER says over the HUD (DialogueController's, out of a scene) stands over the Gold counter, and the toast
 -- under the crosshair (HudController/Toast) rises out of its way while it is up: where its top stands is kept here for
 -- both, in px at 1080 (under the HUD's scale) over the screen's bottom.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")

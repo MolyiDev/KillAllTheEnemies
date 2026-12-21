@@ -1,6 +1,8 @@
--- The debug readout's numbers (UI/DebugInfoUI), in both places, up while the settings' DEBUG INFO is on: FPS, ping,
--- the body's speed, shots in flight and particles here, and whatever a place counts of its own (Track). Sampled a few times a
--- second while it is up and not at all while it is down; a value that shows the same is not written again.
+-- The debug readout's numbers (UI/DebugInfoUI), in both places, up while the settings' DEBUG INFO or MEGA DEBUG is on:
+-- FPS, ping, the body's speed, shots in flight and particles here, and whatever a place counts of its own (Track).
+-- Sampled a few times a second while it is up and not at all while it is down; a value that shows the same is not
+-- written again. DEBUG INFO is anybody's, so it must cost nothing; MEGA DEBUG (staff only) adds the `[perf]` line,
+-- which walks the whole place and costs frames.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -39,7 +41,7 @@ local Tune = table.freeze({
 	DISPLAY_ORDER = -4,
 	-- Design px the column keeps left of a phone's jump button.
 	JUMP_GAP = 16,
-	-- While it is up, a line of counts it does not draw goes to the output this often (logCounts).
+	-- While MEGA DEBUG is on, a line of counts the readout does not draw goes to the output this often (logCounts).
 	LOG_SECONDS = 5,
 })
 local BAD = Color3.fromRGB(230, 60, 72)
@@ -104,6 +106,9 @@ local state: DebugInfoUI.TDebugInfoState = {
 }
 
 local isShown = false
+-- What each switch asks for: the readout is up for either, the `[perf]` line only for MEGA DEBUG.
+local isReadoutOn = false
+local isMega = false
 local stir = UiClock.Motion(state.Now)
 local nextSampleAt = -math.huge
 local nextLogAt = -math.huge
@@ -120,7 +125,7 @@ local isCovered = source(false)
 
 local DebugInfoController = {}
 
-function DebugInfoController.SetShown(shown: boolean)
+local function show(shown: boolean)
 	if isShown == shown then return end
 	isShown = shown
 	local now = UiClock.Now()
@@ -130,6 +135,19 @@ function DebugInfoController.SetShown(shown: boolean)
 	end)
 	stir(now + DebugInfoUI.SettleSeconds(#lines))
 	nextSampleAt = -math.huge
+end
+
+-- The settings' DEBUG INFO: the readout alone.
+function DebugInfoController.SetShown(shown: boolean)
+	isReadoutOn = shown
+	show(isReadoutOn or isMega)
+end
+
+-- The settings' MEGA DEBUG: the readout and the `[perf]` line every LOG_SECONDS.
+function DebugInfoController.SetMega(isOn: boolean)
+	isMega = isOn
+	nextLogAt = -math.huge
+	show(isReadoutOn or isMega)
 end
 
 -- Adds `read` to the line `name` (one of SPECS'): a line counts the sum of what it is given, and is drawn only once
@@ -183,9 +201,9 @@ end
 
 -- The sounds playing and loaded and the GUI drawn, which a MicroProfiler dump times but cannot count. On a phone the
 -- output reaches Android's log (adb logcat, FLog::Output), where tools/phone reads it (performance/phone). Walks the
--- places sounds live in and the PlayerGui each time: only while the readout is up.
+-- places sounds live in and the PlayerGui each time: only under MEGA DEBUG, as it hitches the frame it runs in.
 -- Sounds made in the world since the last line, by name: a fresh Sound played loads its audio again, and the engine's
--- sound step followed them on the phone (performance/phone, rounds 7 and 11). Counted only while the readout is up.
+-- sound step followed them on the phone (performance/phone, rounds 7 and 11). Counted only under MEGA DEBUG.
 local madeNames: { [string]: number } = {}
 local madeConnections: { RBXScriptConnection } = {}
 
@@ -258,10 +276,10 @@ local function update()
 		fpsFrom = now
 	end
 
-	if isShown and now >= nextLogAt then
+	if isMega and now >= nextLogAt then
 		nextLogAt = now + Tune.LOG_SECONDS
 		logCounts()
-	elseif not isShown and #madeConnections > 0 then
+	elseif not isMega and #madeConnections > 0 then
 		for _, connection in madeConnections do
 			connection:Disconnect()
 		end

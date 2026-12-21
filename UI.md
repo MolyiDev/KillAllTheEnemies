@@ -66,6 +66,8 @@ when the UI is modern-looking":
 - **A UIGradient blends its keys in squared space at 8 bits** (rur `docs/images.md`, measured against Studio): a dark
   key's channel under about 16 renders as 0 ((18, 11, 34) came out (16, 0, 36), a magenta cast). `Components.Gradient`
   puts each channel's brightest on the frame and lets the keys only scale it down. Every dark ramp goes through it.
+- **A UIGradient on text is worked out letter by letter, and again for its UIStroke** (performance/phone, round 16: 660 of
+  the HUD's 815 GUI effects a frame): text of one colour takes TextColor3, never a gradient of one colour.
 - **His TextScaled boxes are cut to the glyphs**: TextSize is the box's height, a cap is about 0.6 of it.
 - **TopbarPlus clips its icons** (widget and button) and clips the button again on every deselect: an icon wearing
   the HUD's panel is unclipped, and again after each deselect, or its shadow is cut.
@@ -1521,6 +1523,20 @@ of the first UI (an edge, one centred line), and the user sent it back: "the not
   to white, its own sound (`UI.InviteGift` `Stamp`) on the controller's clock. INVITE and X play only the universal
   button sounds.
 
+### A free trial told: the trial toast (2026-12-20, rendered in rur, seen in a Studio playtest)
+
+`TrialsController/Toast`: the STYLE PASS trial was only met by opening its card. It is the gift toast's sibling, the
+same card, place, motion, X and draining bar, so the right of the lobby has one kind of unasked offer: FREE TRIAL
+stamped on top, the offer's picture on a plaque where the friend's head stands, "Try STYLE PASS for free!", TRY and
+the stopwatch with 24 HOURS stamping down where the Gems do (white cooling to gold, the shop's TRY colour). One at a
+time on the right: it waits for the gift, a party's invite and a title won, never the other way. TRY opens the card
+with its question over it as the card's buttons deal in, so the press leads straight to TRY IT, with the price
+behind it for CANCEL.
+- **Every toast on the right is built from `UI/ToastParts`** (the gift's, a title won's, a free trial's): the
+  slide, landing flash and ring, the X, the draining bar, the green button (its arrow lettered as its word) and the
+  holder off the right edge. A toast owns only what is its own (a head, a stamped title, what it pays); the three were
+  moved onto it with every frame of their stories unchanged.
+
 ### Titles: words worn over the name (2026-12-13, rendered in rur, not playtested)
 
 The titles (Architecture.md, The lobby, Titles) after Survive a Million Monkeys' list. The words are the player's own
@@ -1604,7 +1620,7 @@ flair, so they may be loud (a face of their own, ramps, glow, particles); the ch
 
 ### Lines spoken: the radio in the letterbox (2026-12-17, rendered in rur, played in the Game place)
 
-Every line in the game (the station intro, the pods' arrival and extraction, the tutorial) is `DialogueController.Echo`
+Every line in the game (the station intro, the pods' arrival and extraction, the tutorial) is `DialogueController.Goober`
 or `.Say`, drawn by
 `DialogueController/Radio` **in the scene's bottom bar, never in a box**: lines are only said under a letterbox, so a
 scene hands its bar over first (`Begin(barShare)`, as it does to `CutsceneController`) and lets go as it ends
@@ -1623,13 +1639,13 @@ scene hands its bar over first (`Begin(barShare)`, as it does to `CutsceneContro
 - **Paced for voiced lines**: 0.018 s a letter, short holds at marks, so a station line reaches its `--` before its cut.
 - Every letter and the name hold their own `UITextSizeConstraint` (written with the size), so `TextSizeController`
   leaves them alone while they slam.
-- **ECHO says every line the game says** (the user's, 2026-12-18: no RADIO, no PILOT): `DialogueController.Echo(text,
-  mood, hold)` draws ECHO's face (`DialogueController/Echo`, `GlobalClient/UI/EchoFace` with `IsPortrait`) where the
+- **GOOBER says every line the game says** (the user's, 2026-12-18: no RADIO, no PILOT): `DialogueController.Goober(text,
+  mood, hold)` draws GOOBER's face (`DialogueController/Goober`, `GlobalClient/UI/GooberFace` with `IsPortrait`) where the
   meter was, 32 x 24 face pixels at 4 px each (whole px, never under 2), slamming in with the name and shrinking as the
   line fades. The radio drives it through `Radio.TPortrait`: a line after silence boots the screen on in its mood, the
   mouth talks at the voice's pace, a cut voice glitches it and the last line out switches it off. `Say(text, speaker,
   colour)` is left for a voice with no face (Bravo's troopers on the radio, the meter jumping).
-- Story: `tools/uimatt/Dialogue.story.luau` (Pods, Loss, Long, Leave, Echo, Shop); films in `Assets/ui/dialogue/preview/`.
+- Story: `tools/uimatt/Dialogue.story.luau` (Pods, Loss, Long, Leave, Goober, Shop); films in `Assets/ui/dialogue/preview/`.
 
 ### The trip home: EXTRACTED (2026-12-20, rendered in rur, seen in a Game place playtest)
 
@@ -1660,6 +1676,12 @@ longer); the old card's film is kept in `Assets/ui/extracted/preview/before`.
   echo of its shape, a sheen across the card, a Legendary reward); PLAY AGAIN then catches the light now and then.
 - **The HUD stays away while it is up** (`UiFade` hidden until `hideCard`): the crosshair's ScreenGui is over
   everything and once showed over the black. The mouse is freed for the buttons; a pad lands on PLAY AGAIN.
+- **Home with the mission not done** (2026-12-20: a rest comes after every boss, the mission done or not): the mission's
+  plate says MISSION NOT DONE by the warning sign, in gold, dimmed at +0 as an empty plate is (Moment `MissionLeft`).
+  Before it, the tip over the pod's EXTRACT says so: its line adds "The mission isn't done: its 100 Gems stay behind"
+  and a row under it letters MISSION NOT DONE beside the warning sign (`nearTip.TInfo.Warning`, drawn by the HUD's relic
+  tip: `Relics.Tip`, its row eased in and out, its words faded ahead of the row closing). Story:
+  `tools/uimatt/PodTip.story.luau` (Early, Solo, Done, Finish); renders in `Assets/ui/podtip/preview/`.
 - **The tutorial's says what comes next**: the sample is in the lab, ANALYZING (its scan running down the shard)
   "A WAY TO BREAK THE CRYSTALS", and the next mission's card (`TutorialCore.NEXT_MISSION`, the Bravo mission's own
   title, accent, count and trooper) says BREAK THEIR CRYSTALS. ALIVE is `UI/Stamp` at 0.84, its word at 20 px.
@@ -1671,7 +1693,7 @@ you never will have them, and unlocks them one by one". `GlobalClient/UI/Spotlig
 screen round one target in one Frame wearing a 6000 px UIStroke in the dim's night blue, so the target stays pressable
 through the hole; it irises down onto the target and back out on a spring (UiClock-stepped), glides from one target to
 the next, rings the hole in the speaker's colour (breathing with it), writes what to do under it (kept inside the
-screen: the abilities column's word ran off its edge) and runs squares from ECHO's face to it while ECHO speaks.
+screen: the abilities column's word ran off its edge) and runs squares from GOOBER's face to it while GOOBER speaks.
 `hudLocks` hides every button a story has not taught yet (the pieces read `Shown(name)`, required by one path).
 
 ### The view button: first person on a touch screen (2026-12-20, rendered in rur, the swap seen in a Game place playtest)
@@ -7775,7 +7797,7 @@ their sounds. Bench: `tools/uimatt/GameTitle.story.luau` (New, Shipped), films b
   own width the `0` sat inside the `6`; a single label of this font touches too, and a TextLabel has no tracking).
 
 
-## Kill All The Monsters: ECHO's line lettered and over the Gold counter (`DialogueController`, `TypedLine`, 2026-12-20, rendered in rur, not playtested)
+## Kill All The Monsters: GOOBER's line lettered and over the Gold counter (`DialogueController`, `TypedLine`, 2026-12-20, rendered in rur, not playtested)
 
 The radio line's words and speaker's name are lettered as the billboards are (`UI/TypedLine`, four labels a letter in
 four layers: block ink, block, face ink, a face white over its lower half in the colour), and a line said out of a scene
@@ -7788,12 +7810,12 @@ stands between the Gold counter and the toast under the crosshair (the user's as
   (Lettered's Shine: warming to white did not show on letters already near white); it falls out tipping.
 - **Plain words take the billboards' pale lower half, lit words and the name the deep one** (Lettered's at a card's
   size), so the gold words stand out of the speaker's colour. Display face, 30 px, rows 1.3 of it for the block.
-- **Over the HUD** the line's lowest edge stands `hudLine.OVER_GOLD` over `Gold.HEIGHT`, ECHO's face at 3 px a pixel
+- **Over the HUD** the line's lowest edge stands `hudLine.OVER_GOLD` over `Gold.HEIGHT`, GOOBER's face at 3 px a pixel
   (4 in a scene), and **the toast rises out of its way** while it is up (`Utils/hudLine`: the line's top, eased as
   room over 0.14 s, about the face's slam, so the two meet for two frames at most at 60 fps). Easing the line's top
   instead held the toast still for 0.1 s, while the top climbed to the toast's bottom.
 - **A story that draws the line warms `Theme.Font.Display`** as DialogueController does as it starts, or the line is
-  laid out from the stand-in advance and its letters stand apart. Bench: `Hud.story.luau`'s `Echo` control (with
+  laid out from the stand-in advance and its letters stand apart. Bench: `Hud.story.luau`'s `Goober` control (with
   `Market` for the toast), `Dialogue.story.luau`'s moments.
 
 ## Kill All The Monsters: words in every language (`UI/Translate`, 2026-12-20)
@@ -7827,7 +7849,7 @@ the words players see and its automatic translation fills each language. A label
 - **Never `string.upper` a translated text** (Luau's upper is ASCII only: an é stays small). Upper-case the source.
 - **Inside a vide scope it redraws by itself** when the translator arrives (a second or so after joining) or the player
   changes language; a piece that builds once from T (a word cut into letters) is a function child reading T.
-- Names that read the same in every language are `Translate`'s `KEPT` (ECHO).
+- Names that read the same in every language are `Translate`'s `KEPT` (GOOBER).
 
 ### Every word must hold a longer one
 

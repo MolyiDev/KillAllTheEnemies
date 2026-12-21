@@ -1,5 +1,5 @@
 --!strict
--- The sign that floats beside ECHO's face (a "!", a "?", the thinking dots, a coin, a star, a check): sixteen pixel
+-- The sign that floats beside GOOBER's face (a "!", a "?", the thinking dots, a coin, a star, a check): sixteen pixel
 -- cubes that burst out of the screen into a shape, fly from one shape into the next, live in it, and scatter when it
 -- goes. A pure function of the sign's change and the time, with no engine in it: the robot draws the cubes as parts,
 -- a portrait as squares, a film from lune, all from this. Units are studs on the robot (PITCH between cubes).

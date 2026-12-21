@@ -1,5 +1,6 @@
 -- The shop's free trials (TrialsCore) in every place: begun from the lobby's offer card (Shop.Try), told to their
--- player (Shop.Trials), and their player drawn again as one ends (COLORS' paint), in a match too.
+-- player (Shop.Trials) with the lobby's toast for each turned down (Shop.TrialDeclined), and their player drawn again as
+-- one ends (STYLE PASS' paint), in a match too.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
@@ -55,11 +56,17 @@ function TrialsService.Send(player: Player, isForced: boolean?)
 		if index and TrialsCore.CanStart(profile, name) then table.insert(open, index) end
 	end
 	table.sort(open)
+	local declined = {}
+	for name in profile.TrialsDeclined or {} do
+		local index = offerIndex[name]
+		if index then table.insert(declined, index) end
+	end
+	table.sort(declined)
 
-	local key = `{table.concat(keys, ",")}|{table.concat(open, ",")}`
+	local key = `{table.concat(keys, ",")}|{table.concat(open, ",")}|{table.concat(declined, ",")}`
 	if not isForced and lastSent[player] == key then return end
 	lastSent[player] = key
-	ServerNetworkShop.Trials.Fire(player, list, open)
+	ServerNetworkShop.Trials.Fire(player, list, open, declined)
 end
 
 -- The console's `trials end`: every trial of `player`'s that is on ends now, as its day would end it (its question then
@@ -85,13 +92,14 @@ function TrialsService.EndAll(player: Player): number
 	return count
 end
 
--- The console's `trials clear`: what is on ends (TrialsService.EndAll), then every trial is forgotten, so each offer can
--- be tried again.
+-- The console's `trials clear`: what is on ends (TrialsService.EndAll), then every trial and every toast turned down is
+-- forgotten, so each offer can be told of and tried again.
 function TrialsService.Forget(player: Player)
 	TrialsService.EndAll(player)
 	DatabaseService.Update(player, function(draft)
-		if not draft.Trials then return false end
+		if not draft.Trials and not draft.TrialsDeclined then return false end
 		draft.Trials = nil
+		draft.TrialsDeclined = nil
 		return true
 	end)
 	TrialsService.Send(player)
@@ -171,6 +179,16 @@ ClientNetworkShop.TrialAsked.On(function(player: Player, index: number)
 	if not offer then return end
 	DatabaseService.Update(player, function(draft)
 		return freeTrials.Answer(draft, offer.Name)
+	end)
+	TrialsService.Send(player)
+end)
+
+-- The lobby's toast of a trial that may start, shut with its X: only an offer that has a trial.
+ClientNetworkShop.TrialDeclined.On(function(player: Player, index: number)
+	local offer = ShopCore.OFFERS[index]
+	if not offer or not TrialsCore.SECONDS[offer.Name] then return end
+	DatabaseService.Update(player, function(draft)
+		return freeTrials.Decline(draft, offer.Name)
 	end)
 	TrialsService.Send(player)
 end)

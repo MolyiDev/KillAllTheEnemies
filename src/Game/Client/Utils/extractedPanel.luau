@@ -249,6 +249,8 @@ export type TRun = {
 	-- The bonus's share of the run's Gems (0.3: +30%).
 	Share: number,
 	Mission: number,
+	-- The run's mission was not done as the pod took them home: its prize stayed behind.
+	IsMissionLeft: boolean?,
 	Wave: number,
 	Kills: number,
 	Seconds: number,
@@ -795,6 +797,7 @@ end
 
 -- The run's EXTRACTED panel, over the black the lift-off ends on, with `buttons`' PLAY AGAIN and LOBBY.
 function extractedPanel.Extracted(run: TRun, order: number, buttons: TButtons): TPanel
+	local isMissionLeft = run.IsMissionLeft == true
 	-- The plates in the order they pay, each from when.
 	local rows = {
 		{
@@ -814,9 +817,12 @@ function extractedPanel.Extracted(run: TRun, order: number, buttons: TButtons): 
 		},
 		{
 			Name = "Mission",
-			Icon = EIcons.WaveFlag,
-			Label = if run.Mission > 0 then "MISSION DONE" else "NO MISSION",
-			Color = Palette.Green,
+			Icon = if isMissionLeft then EIcons.Warning else EIcons.WaveFlag,
+			Label = if isMissionLeft
+				then "MISSION NOT DONE"
+				elseif run.Mission > 0 then "MISSION DONE"
+				else "NO MISSION",
+			Color = if isMissionLeft then Palette.Gold else Palette.Green,
 			Amount = run.Mission,
 		},
 	}

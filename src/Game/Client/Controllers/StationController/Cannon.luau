@@ -1,14 +1,15 @@
 -- The tutorial's Orbital Cannon as a scene (PlanTutorial.md section 3; the ending film's shot, Assets/cinematics/intro/
--- src/Shots/Cannon.luau, ported shot for shot): the T-Rex bursts out of the floor before the commander and the world
--- slows to a crawl round them, its colour going grey and blue (never stopped: a body moving in stopped time looks
--- inhuman). They have the caller in both hands already; the camera comes round them onto him and the Cannon's prompt is
--- up. The scene holds there until the press (Press), then: down onto the hands, the thumb lifted and brought down on
--- the button; the satellite over the planet, its rails opening, Doomsday's gather in the cannon's red and the ray; back
--- behind the commander as he crawls in under the mark, a hand off the brow, and the beam with time coming back (the
--- real cast's, its TargetSeconds of game time after the press: the land waits for the game clock). He is right on them
--- the whole time (TutorialService has him come up REX_STOP off, his snout over them), the commander turned to wherever
--- he really comes from. The shard his armor throws out flies straight to them (Shard): a hand goes up and takes it out
--- of the air, and it hands back.
+-- src/Shots/Cannon.luau, ported shot for shot): the T-Rex comes at the commander and the world slows to a crawl round
+-- them, its colour going grey and blue (never stopped: a body moving in stopped time looks inhuman). They have the
+-- caller in both hands already; the camera comes round them onto him and the Cannon's prompt is up. The scene holds
+-- there until the press (Press), then: down onto the hands, the thumb lifted and brought down on the button, which is
+-- when the Cannon is called (the beat "Press": the real cast's call is heard on the button, never before); the
+-- satellite over the planet, its rails opening, Doomsday's gather in the cannon's red and the ray; back behind the
+-- commander as he crawls in under the mark, a hand off the brow, and the beam with time coming back (the real cast's,
+-- its TargetSeconds of game time after the thumb: the land waits for the game clock). The commander is turned to
+-- wherever he really comes from, and every shot on the ground is laid where the dig does not stand in its way
+-- (pickView: the player picks where they meet him). The shard his armor throws out flies straight to them (Shard): a
+-- hand goes up and takes it out of the air, and it hands back.
 -- A plain module: Moments makes one for its "Cannon" kind and steps it; the body and the overlay are the moment's.
 local Lighting = game:GetService("Lighting")
 local Players = game:GetService("Players")
@@ -31,10 +32,10 @@ local EEnemiesIds = require(ReplicatedStorage.Types.Enums.Data.EEnemiesIds)
 local Cannon = {}
 
 -- The beats (real seconds). Before the press, from the scene's start: a look at him coming, then the commander, the
--- prompt up as the camera comes round. From the press: the hands and the thumb, space, the satellite's gather and its
--- shot (the ray's own RAY_AT after the gather), back on the ground, the hand off the brow; the beam lands as the game
--- clock reaches it (at about LAND: TutorialCore.CANNON_SECONDS is timed to it), never before LAND_FIRST nor after
--- LAND_MOST; the scene ends AFTER after it.
+-- prompt up as the camera comes round. From the press: the hands and the thumb (PRESS: the call), space, the
+-- satellite's gather and its shot (the ray's own RAY_AT after the gather), back on the ground, the hand off the brow; the
+-- beam lands as the game clock reaches it (TutorialCore.CANNON_SECONDS, from the thumb, is timed to it), never before
+-- LAND_FIRST nor after LAND_MOST; the scene ends AFTER after it.
 local T = table.freeze({
 	OPENER = 1.1,
 	PROMPT = 2.5,
@@ -76,18 +77,55 @@ local Tune = table.freeze({
 	LIFT = 0.18,
 	-- Before the press the commander turns to him once he is this far off their front (radians).
 	TURN = math.rad(14),
-	-- A camera's eye is lifted in steps of this, up to this many, until nothing of the map stands close before it.
-	EYE_LIFT = 2,
-	EYE_TRIES = 4,
-	EYE_CLEAR = 10,
+	-- Each ground shot is laid where it sees its subject wherever the T-Rex was met (pickView): its eye turned about the
+	-- commander by these (radians, the shot as written first), mirrored across their front, then brought in to these
+	-- shares of its reach, until the lines from what it looks at to the lens and LENS_ROOM round it (studs, across and
+	-- up) are clear of the map. An eye still blocked on a frame by something near it is brought in along its line, up
+	-- to PULL_MOST, never nearer its subject than EYE_NEAREST.
+	VIEW_YAWS = table.freeze({ 0, 0.45, -0.45, 0.9, -0.9, 1.35, -1.35 }),
+	VIEW_REACHES = table.freeze({ 1, 0.75, 0.55 }),
+	LENS_ROOM = Vector2.new(1.6, 1),
+	LENS_PAST = 0.6,
+	EYE_NEAREST = 2.5,
+	PULL_MOST = 6,
+	-- Invisible walls hide nothing: a line is looked along past this many of them.
+	SEE_THROUGH = 4,
 })
 local AIM = Vector3.xAxis
 local SAT = Tune.PLANET.Position - AIM * (Planet.RADIUS + Tune.SAT_OFF)
 local UP = Vector3.yAxis
 local FLAT = Vector3.new(1, 0, 1)
 local WHITE = Color3.new(1, 1, 1)
+-- The close on the hand that takes the shard (off's axes): the eye, and the hand up, about where it goes.
+local CATCH_EYE = Vector3.new(-5.6, 0.4, 3.4)
+local CATCH_LOOK = Vector3.new(0.4, 2.4, 0.9)
+-- What the shot down onto the hands looks at (off's axes): the caller before the chest.
+local HANDS_LOOK = Vector3.new(1.75, 0.05, 0.05)
 local ORBITAL = DataCore.Abilities.ById[EAbilitiesIds.OrbitalCannon]
 local Bodies = EnemyWorld:query(Components.Data, Components.CFrame):with(Tags.Enemy):cached()
+
+-- A ground shot as it is laid out on the floor it is played on (pickView): its eye turned Yaw about the commander and
+-- brought in to Reach of its distance off them, both eye and what it looks at mirrored across their front (Mirror -1).
+type TView = { Yaw: number, Mirror: number, Reach: number }
+-- A point a shot passes through, in the commander's axes (off's): its eye and what it looks at, or a fixed world point
+-- for that (the T-Rex) with IsFixed.
+type TSample = { Eye: Vector3, Look: Vector3, IsFixed: boolean? }
+-- Each view in the order it is tried: the shot as written first, the least changed next.
+local VIEWS: { TView } = {}
+for _, reach in Tune.VIEW_REACHES do
+	for _, yaw in Tune.VIEW_YAWS do
+		table.insert(VIEWS, table.freeze({ Yaw = yaw, Mirror = 1, Reach = reach }))
+		table.insert(VIEWS, table.freeze({ Yaw = yaw, Mirror = -1, Reach = reach }))
+	end
+end
+-- The lens's middle and corners round it, in shares of LENS_ROOM (right, up): less room under it, over the floor.
+local LENS = table.freeze({
+	Vector2.zero,
+	Vector2.new(1, 0.6),
+	Vector2.new(-1, 0.6),
+	Vector2.new(1, -0.4),
+	Vector2.new(-1, -0.4),
+})
 
 -- Each cue the film's mix lays, as the game's own sounds layered (group, name, seconds after the beat), played flat.
 type TLayer = { Group: string, Name: string, At: number }
@@ -97,7 +135,8 @@ end
 local CUES: { [string]: { TLayer } } = table.freeze({
 	Slow = { layer("Events", "PodCool", 0), layer("Bosses.SpiderQueen", "Whoosh", 0) },
 	Button = { layer("Events", "CrusherButtonPress", 0), layer("Events", "CrusherBeep", 0.12) },
-	SatTurn = { layer("Events", "PodHum", 0), layer("Events", "CrusherRise", 0), layer("Events", "SiegeDeploy", 0.5) },
+	-- No PodHum here: it is the upgrade pod's looped bed, and played flat it never stops (it hummed on into the next run).
+	SatTurn = { layer("Events", "CrusherRise", 0), layer("Events", "SiegeDeploy", 0.5) },
 	SatCharge = {
 		layer("Events", "SiegeCharge", 0),
 		layer("Events", "PodCharge", 0.2),
@@ -143,6 +182,8 @@ export type TCannon = {
 	ShardFlight: number,
 	-- The map alone, for the cameras: the scene's own pieces and every body seen through.
 	Params: RaycastParams,
+	-- Each ground shot's view as picked (pickView), and the way the commander faced when it was.
+	Views: { [string]: { View: TView, Ahead: Vector3 } },
 }
 
 local function ease(share: number): number
@@ -211,6 +252,9 @@ function Cannon.New(
 	for _, player in Players:GetPlayers() do
 		if player.Character then table.insert(skipped, player.Character) end
 	end
+	-- The crowd and the T-Rex are seen through (nothing may raycast an enemy, and a lens behind one still sees past).
+	local enemies = Workspace:FindFirstChild("Enemies")
+	if enemies then table.insert(skipped, enemies) end
 	params.FilterDescendantsInstances = skipped
 	params.FilterType = Enum.RaycastFilterType.Exclude
 	return {
@@ -241,6 +285,7 @@ function Cannon.New(
 		ShardAt = nil,
 		ShardFlight = 0,
 		Params = params,
+		Views = {},
 	}
 end
 
@@ -283,6 +328,97 @@ end
 -- A point off the commander: `x` toward him, `y` up, `z` to their right (the film's axes).
 local function off(cannon: TCannon, x: number, y: number, z: number): Vector3
 	return cannon.Frame.Position + cannon.Ahead * x + UP * y + cannon.Side * z
+end
+
+-- `point` (off's axes) as `view` lays its shot out: an eye turned and brought in about the commander (`isEye`), what it
+-- looks at only mirrored with it, so the subject stays where it was.
+local function viewed(cannon: TCannon, view: TView, point: Vector3, isEye: boolean): Vector3
+	local x, z = point.X, point.Z * view.Mirror
+	if isEye then
+		local c, s = math.cos(view.Yaw), math.sin(view.Yaw)
+		x, z = (x * c - z * s) * view.Reach, (x * s + z * c) * view.Reach
+	end
+	return off(cannon, x, point.Y, z)
+end
+
+-- How far along from `from` toward `to` the first visible thing of the map stands, nil with none in the way.
+local function blockedAt(cannon: TCannon, from: Vector3, to: Vector3): number?
+	local params = cannon.Params
+	for _ = 1, Tune.SEE_THROUGH do
+		local hit = Workspace:Raycast(from, to - from, params)
+		if not hit then return nil end
+		local part = hit.Instance
+		if not part:IsA("BasePart") or part.Transparency < 0.95 then return hit.Distance end
+		-- An invisible wall hides nothing: seen through from now on.
+		params:AddToFilter(part)
+	end
+	return 0
+end
+
+-- Whether `look` is seen from `eye` with room round the lens: the lines from it to the lens's middle and corners (and
+-- a little past them) are clear. Cast from what is looked at, so an eye inside a crystal meets the crystal on the way.
+local function isSeen(cannon: TCannon, eye: Vector3, look: Vector3): boolean
+	local way = eye - look
+	if way.Magnitude < 1e-3 then return true end
+	local along = way.Unit
+	local right = along:Cross(UP)
+	right = if right.Magnitude > 1e-3 then right.Unit else cannon.Side
+	local up = right:Cross(along)
+	local room = Tune.LENS_ROOM
+	for _, corner in LENS do
+		local lens = eye + right * (corner.X * room.X) + up * (corner.Y * room.Y) + along * Tune.LENS_PAST
+		if blockedAt(cannon, look, lens) then return false end
+	end
+	return true
+end
+
+-- The view `key`'s shot is played from: picked on its first frame as the first of VIEWS through which every one of
+-- `samples` is seen (or the one seeing most), from wherever the commander met him; looked over again only once they
+-- have turned to him, keeping the view it had while it still sees them all.
+local function pickView(cannon: TCannon, key: string, samples: { TSample }): TView
+	local picked = cannon.Views[key]
+	if picked and picked.Ahead == cannon.Ahead then return picked.View end
+
+	local function seenOf(view: TView): number
+		local seen = 0
+		for _, sample in samples do
+			local eye = viewed(cannon, view, sample.Eye, true)
+			local look = if sample.IsFixed then sample.Look else viewed(cannon, view, sample.Look, false)
+			if isSeen(cannon, eye, look) then
+				seen += 1
+			end
+		end
+		return seen
+	end
+
+	local best, bestSeen = VIEWS[1], -1
+	if picked and seenOf(picked.View) == #samples then
+		best, bestSeen = picked.View, #samples
+	else
+		for _, view in VIEWS do
+			local seen = seenOf(view)
+			if seen > bestSeen then
+				best, bestSeen = view, seen
+			end
+			if seen == #samples then break end
+		end
+	end
+	cannon.Views[key] = { View = best, Ahead = cannon.Ahead }
+
+	return best
+end
+
+-- `eye` brought in along its line to `look` to just short of the first thing in the way, when that is near the lens
+-- (the lens in or against a crystal) and leaves room: the safety under a view that could not see everything. A thing
+-- far down the line only hides the subject for a moment; the lens is not thrown across the dig for it.
+local function keepSeen(cannon: TCannon, eye: Vector3, look: Vector3): Vector3
+	local way = eye - look
+	if way.Magnitude < 1e-3 then return eye end
+	local hitAt = blockedAt(cannon, look, eye + way.Unit * Tune.LENS_PAST)
+	if not hitAt then return eye end
+	local reach = hitAt - Tune.LENS_PAST
+	if reach < Tune.EYE_NEAREST or way.Magnitude - reach > Tune.PULL_MOST then return eye end
+	return look + way.Unit * reach
 end
 
 -- How slow the world looks (0 to 1): in with the crawl, out round the beam.
@@ -376,6 +512,14 @@ local function space(cannon: TCannon, p: number, dt: number): (CFrame, number)
 	return frame, 58 - u * 8 + fired * 12
 end
 
+-- The shot behind them (off's axes) `u` of the way from the cut back to just past the beam (its close on the hand is
+-- CATCH_EYE's).
+local function backEye(u: number): Vector3
+	return Vector3.new(-9.5 + u, -1.4, 4.8 - u * 0.8)
+end
+local function backLook(u: number): Vector3
+	return Vector3.new(8, 7.2 + u, -1.4)
+end
 -- Back on the ground behind the commander (p: seconds from the press): the mark on him, the goodbye, then the beam, and
 -- time with it.
 local function back(cannon: TCannon, p: number): (Vector3, Vector3, number, number)
@@ -407,10 +551,16 @@ local function back(cannon: TCannon, p: number): (Vector3, Vector3, number, numb
 	end
 	local landed = cannon.LandAt
 	local landP = if landed then landed - (cannon.PressAt :: number) else T.LAND_MOST
-	-- Behind them, low on the floor: him over them, slow, the line from the sky on him, the hand, the beam.
+	-- Behind them, low on the floor: him over them, slow, the line from the sky on him, the hand, the beam. Laid where
+	-- nothing of the dig stands in the way (Bravo's crystals were at their back): the shot's ends and the catch's eye.
+	local view = pickView(cannon, "back", {
+		{ Eye = backEye(0), Look = backLook(0) },
+		{ Eye = backEye(1), Look = backLook(1) },
+		{ Eye = CATCH_EYE, Look = CATCH_LOOK },
+	})
 	local u = ease(span(p, T.CUT_BACK, landP + 1))
-	local eye = off(cannon, -9.5 + u, -1.4, 4.8 - u * 0.8)
-	local look = off(cannon, 8, 7.2 + u, -1.4)
+	local eye = viewed(cannon, view, backEye(u), true)
+	local look = viewed(cannon, view, backLook(u), false)
 	-- Then in on the hand that takes the shard thrown out of his armor.
 	local shardAt = cannon.ShardAt
 	if shardAt then
@@ -424,7 +574,7 @@ local function back(cannon: TCannon, p: number): (Vector3, Vector3, number, numb
 			cannon.Kick = 5
 		end
 		local closing = ease(span(since, flight * 0.35, flight + 0.5))
-		eye = eye:Lerp(off(cannon, -5.6, 0.4, 3.4), closing)
+		eye = eye:Lerp(viewed(cannon, view, CATCH_EYE, true), closing)
 		look = look:Lerp(Commander.HandNow(body).Position + UP * 0.4, closing)
 	end
 	return eye, look, 64 + math.min(cannon.Shake, 2) * 2.5, 0.03 + cannon.Shake
@@ -433,30 +583,57 @@ end
 ----------------------------------------------------------------------------------------------------------------------
 -- Scene 9: THE T-REX'S CHARGE (up to the press)
 ----------------------------------------------------------------------------------------------------------------------
+-- The opener's eye and the swing's eye and look (off's axes), `u` of the way through each.
+local function openerEye(u: number): Vector3
+	return Vector3.new(6 + u * 1.5, -1.2 + u * 0.4, -9)
+end
+local function swingEye(u: number): Vector3
+	local angle = 0.62 + u * 1.75
+	local reach = 10.5 + u * 1.5
+	return Vector3.new(math.cos(angle) * reach, -0.6 - u * 0.5, math.sin(angle) * reach * 0.9)
+end
+local function swingLook(u: number): Vector3
+	return Vector3.new(1 + u * 9, 1.1 + u * 4.2, 0)
+end
+
 -- Before the press: a look at him coming at them, then the commander with the caller up, the camera coming round to
 -- their side and onto him; it waits there.
 local function waiting(cannon: TCannon, t: number): (Vector3, Vector3, number, number)
 	if once(cannon, "slow", 0, t) then cue(cannon, "Slow") end
 	if once(cannon, "prompt", T.PROMPT, t) then cannon.OnBeat("Prompt") end
 	if t < T.OPENER then
-		-- Low and out beside them: the T-Rex coming through the dead, at a crawl.
+		-- Low and out beside them: the T-Rex coming through the dead, at a crawl, wherever he comes from.
+		local rex = cannon.Rex + UP * 9
+		local view = pickView(cannon, "opener", {
+			{ Eye = openerEye(0), Look = rex, IsFixed = true },
+			{ Eye = openerEye(1), Look = rex, IsFixed = true },
+		})
 		local u = ease(t / T.OPENER)
-		local eye = off(cannon, 6 + u * 1.5, -1.2 + u * 0.4, -9)
-		return eye, cannon.Rex + UP * (9 + u), 54 + u * 4, 0.08 + cannon.Shake
+		return viewed(cannon, view, openerEye(u), true), rex + UP * u, 54 + u * 4, 0.08 + cannon.Shake
 	end
+	-- Round to their side and onto him: its start, its middle and its end seen.
+	local view = pickView(cannon, "swing", {
+		{ Eye = swingEye(0), Look = swingLook(0) },
+		{ Eye = swingEye(0.5), Look = swingLook(0.5) },
+		{ Eye = swingEye(1), Look = swingLook(1) },
+	})
 	local u = ease(span(t, T.OPENER, T.OPENER + T.SWING))
-	local angle = 0.62 + u * 1.75
-	local reach = 10.5 + u * 1.5
-	local eye = off(cannon, math.cos(angle) * reach, -0.6 - u * 0.5, math.sin(angle) * reach * 0.9)
-	local look = off(cannon, 1 + u * 9, 1.1 + u * 4.2, 0)
-	return eye, look, 50 + u * 10, 0.04 + cannon.Shake * 0.6
+	local eye = viewed(cannon, view, swingEye(u), true)
+	return eye, viewed(cannon, view, swingLook(u), false), 50 + u * 10, 0.04 + cannon.Shake * 0.6
 end
 
 ----------------------------------------------------------------------------------------------------------------------
 -- Scene 10: THE ORBITAL CANNON (from the press; space and back are above, from enterSpace)
 ----------------------------------------------------------------------------------------------------------------------
--- Down onto the hands over the left shoulder (p: seconds from the press): the thumb lifted off the button and down on it.
-local function hands(cannon: TCannon, p: number): (CFrame, number)
+-- The shot down onto the hands (off's axes), `u` of the way to the cut to space.
+local function handsEye(u: number): Vector3
+	return Vector3.new(0.5 + u * 0.15, 3.15 - u * 0.25, -2.5 + u * 0.3)
+end
+
+-- Down onto the hands over the left shoulder (p: seconds from the press): the thumb lifted off the button and down on it,
+-- and the Cannon called on that frame (Press: the real cast's call is heard on the button, and the beam's game time
+-- counts from it).
+local function hands(cannon: TCannon, p: number): (Vector3, Vector3, number, number)
 	local body = cannon.Body
 	if once(cannon, "hands", 0, p) then
 		Commander.Pose(body, Commander.POSES.DeviceUp, 4, 1)
@@ -470,30 +647,20 @@ local function hands(cannon: TCannon, p: number): (CFrame, number)
 	if once(cannon, "press", T.PRESS, p) then
 		cue(cannon, "Button")
 		Commander.Kick(body, Commander.CHANNELS.TORSO + 3, -0.5)
-		cannon.Shake = 0.18
+		cannon.Shake = 0.5
+		cannon.Kick = 4
+		-- The button's light through the lens: the Cannon's red, gone in a blink.
+		Overlay.Flash(cannon.Overlay, 0.22, 7, Color3.fromRGB(255, 96, 86))
+		cannon.PressGame = TimeCore.GameClock
 		cannon.OnBeat("Press")
 	end
+	local view = pickView(cannon, "hands", {
+		{ Eye = handsEye(0), Look = HANDS_LOOK },
+		{ Eye = handsEye(1), Look = HANDS_LOOK },
+	})
 	local u = ease(span(p, 0, T.CUT_SPACE))
-	local eye = off(cannon, 0.5 + u * 0.15, 3.15 - u * 0.25, -2.5 + u * 0.3)
-	local frame = CFrame.lookAt(eye, off(cannon, 1.75, 0.05, 0.05)) * shake(cannon.Clock, cannon.Shake * 0.4)
-	return frame, 50 - u * 8
-end
-
--- `eye` lifted until nothing of the map stands close before it on its way to `look` (Bravo's crystals at the
--- commander's back, the map's rocks), the scene's own pieces and the bodies seen through. Never pulled in along its
--- line: a cast from past the look point came back off the floor's own plates and put the lens inside the commander.
-local function clearEye(cannon: TCannon, eye: Vector3, look: Vector3): Vector3
-	local params = cannon.Params
-	for lift = 0, Tune.EYE_TRIES do
-		local from = eye + UP * (lift * Tune.EYE_LIFT)
-		local way = look - from
-		local reach = math.min(way.Magnitude, Tune.EYE_CLEAR)
-		-- Both ways: a ray that starts inside a part does not hit it.
-		local isBlocked = Workspace:Raycast(from, way.Unit * reach, params) ~= nil
-			or Workspace:Raycast(from + way.Unit * reach, -way.Unit * reach, params) ~= nil
-		if not isBlocked then return from end
-	end
-	return eye
+	local eye = viewed(cannon, view, handsEye(u), true)
+	return eye, viewed(cannon, view, HANDS_LOOK, false), 50 - u * 8, cannon.Shake * 0.4
 end
 
 -- A frame of the scene; gives back the camera, its field of view, and whether it is over.
@@ -513,18 +680,18 @@ function Cannon.Step(cannon: TCannon, dt: number): (CFrame, number, boolean)
 	local frame, fov
 	local pressAt = cannon.PressAt
 	local p = if pressAt then t - pressAt else 0
-	if pressAt and p < T.CUT_SPACE then
-		frame, fov = hands(cannon, p)
-	elseif pressAt and p < T.CUT_BACK then
+	if pressAt and p >= T.CUT_SPACE and p < T.CUT_BACK then
 		frame, fov = space(cannon, p, dt)
 	else
 		local eye, look, wide, shaken
-		if pressAt then
+		if pressAt and p < T.CUT_SPACE then
+			eye, look, wide, shaken = hands(cannon, p)
+		elseif pressAt then
 			eye, look, wide, shaken = back(cannon, p)
 		else
 			eye, look, wide, shaken = waiting(cannon, t)
 		end
-		eye = clearEye(cannon, eye, look)
+		eye = keepSeen(cannon, eye, look)
 		frame, fov = CFrame.lookAt(eye, look) * shake(cannon.Clock, shaken), wide
 	end
 	if cannon.Planet then Planet.Fit(cannon.Planet, frame.Position) end

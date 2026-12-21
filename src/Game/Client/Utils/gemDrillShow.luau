@@ -51,10 +51,11 @@ local Tune = table.freeze({
 	SPIN = 0.5,
 	SHOCK_EVERY = 0.15,
 	ZONE_RADIUS = 6 * SCALE,
-	-- Its landing: the meteor's blast at LAND_RADIUS, its crater standing CRATER_HOLD; it drives SINK studs in and
-	-- springs back, rocking ROCK rad, still after SETTLE_SECONDS.
+	-- Its landing: the meteor's blast at LAND_RADIUS, its crater standing until it lifts off or its husk sinks
+	-- (CRATER_HOLD only a bound: a bitten dig runs past 100 s); it drives SINK studs in and springs back, rocking ROCK
+	-- rad, still after SETTLE_SECONDS.
 	LAND_RADIUS = 10 * SCALE,
-	CRATER_HOLD = 50,
+	CRATER_HOLD = 600,
 	SINK = 1.4 * SCALE,
 	SETTLE_SECONDS = 1.4,
 	SETTLE_RATE = 6,
@@ -215,6 +216,8 @@ type TShown = {
 	LeftAt: number?,
 	LeaveHold: number,
 	IsLifting: boolean,
+	-- Its crater (drawn by its landing on this client), until it lifts off or its husk sinks.
+	Crater: meteorFx.TCrater?,
 	-- Its leaving once its climb is over.
 	Exit: skyExit.TExit?,
 	-- What it has done of its boot: legs stomped, powered, motor started, ground broken.
@@ -353,10 +356,19 @@ local function stepLoops(current: TShown, share: number)
 	loopCue.Step(current.Grind, grind, Tune.GRIND_LOW + (Tune.GRIND_HIGH - Tune.GRIND_LOW) * share)
 end
 
+-- Its crater going with it, `delay` seconds from now.
+local function endCrater(current: TShown, delay: number)
+	local crater = current.Crater
+	if not crater then return end
+	current.Crater = nil
+	meteorFx.EndCrater(crater, delay)
+end
+
 local function forget()
 	local current = shown
 	if not current then return end
 	shown = nil
+	endCrater(current, 0)
 	dropLoops(current)
 	local warning = current.Warning
 	if warning then upgradePodFx.FreeWarning(warning) end
@@ -396,6 +408,7 @@ local function newShown(at: Vector3, yaw: number, landsAt: number): TShown
 		LeftAt = nil,
 		LeaveHold = 0,
 		IsLifting = false,
+		Crater = nil,
 		Exit = nil,
 		Stomped = 0,
 		IsPowered = false,
@@ -452,7 +465,7 @@ local function land(current: TShown)
 		current.CarrierOffAt = drillClock
 	end
 	upgradePodFx.Run(current.Blaze, CFrame.new(current.At), false, 0)
-	meteorFx.Land(current.At, Tune.LAND_RADIUS, false, Tune.CRATER_HOLD)
+	current.Crater = meteorFx.Land(current.At, Tune.LAND_RADIUS, false, Tune.CRATER_HOLD)
 	upgradePodFx.Land(current.At)
 	play(EVENTS, "DrillLand", current.At)
 	feel(current.At, Tune.LAND_SHAKE, Tune.LAND_SHAKE_SECONDS, Tune.LAND_PUNCH, Tune.LAND_PUNCH_SECONDS)
@@ -751,6 +764,7 @@ local function stepStanding(current: TShown, now: number, dt: number)
 			current.IsLifting = true
 			upgradePodFx.Lift(current.At)
 			play(EVENTS, "DrillLift", current.At)
+			endCrater(current, 0)
 			dropLoops(current)
 			gemDrillPieces.Solid(drawn, false)
 			bar.IsHealthShown = false
@@ -1016,6 +1030,8 @@ function gemDrillShow.Ended(outcome: number, gold: number, gems: number)
 		local middle = gemDrillPieces.Middle(drawn)
 		if current.State ~= "Falling" then
 			gemDrillFx.Wreck(middle)
+			-- Its landing's crater sinks with the husk; the blast's own (after it, untouched) stands its few seconds.
+			endCrater(current, Tune.HUSK_HOLD)
 			meteorFx.Land(current.At, Tune.LAND_RADIUS * 0.8, false, 6)
 			-- What is thrown is gone from it; the husk stays, knocked over and smoking, until it sinks.
 			bar.IsHealthShown = false

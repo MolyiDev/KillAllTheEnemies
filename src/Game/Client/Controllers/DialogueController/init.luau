@@ -1,18 +1,22 @@
--- Every line spoken in the game: a radio line in the bottom bar of the scene that says it (Radio). ECHO, the station's
--- AI, says every line the game itself says, with its face (Echo); a trooper of Bravo's says theirs with theirs (Bravo:
--- the face their head wears in the world); any other voice has the meter. A scene tells it its letterbox's bar first (Begin), or that the line is said over the HUD, where it
--- stands over the Gold counter and the toast rises out of its way (hudLine), and lets go as it ends (End); a line
--- takes no input, a scene's skip skipping it with the rest.
+-- Every line spoken in the game: a radio line in the bottom bar of the scene that says it (Radio). GOOBER, the
+-- station's AI, says every line the game itself says, with its face (Goober); a trooper of Bravo's says theirs with
+-- theirs (Bravo: the face their head wears in the world); any other voice has the meter. A scene tells it its
+-- letterbox's bar first (Begin), or that the line is said over the HUD, where it stands over the Gold counter and the
+-- toast rises out of its way (hudLine), and lets go as it ends (End); a line takes no input, a scene's skip skipping it
+-- with the rest. GOOBER's and Bravo's lines are voiced (Voices: a line's file by its words), one voice at a time.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local SoundService = game:GetService("SoundService")
 local StarterPlayer = game:GetService("StarterPlayer")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local Bravo = require(script.Bravo)
-local Echo = require(script.Echo)
+local Goober = require(script.Goober)
 local Radio = require(script.Radio)
+local Voices = require(script.Voices)
 local Gold = require(script.Parent.HudController.Gold)
+local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local hudLine = require(script.Parent.Parent.Utils.hudLine)
-local EchoFace = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.EchoFace)
+local GooberFace = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.GooberFace)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local TypedLine = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TypedLine)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
@@ -21,9 +25,35 @@ local DialogueController = {}
 
 local screen: ScreenGui? = nil
 local radio: Radio.TRadio? = nil
-local echo: Radio.TPortrait? = nil
+local goober: Radio.TPortrait? = nil
 -- Bravo's portraits, made as each first speaks.
 local bravo: { [number]: Radio.TPortrait } = {}
+-- The line's voice playing: a new line takes its place, a skip stops it.
+local voice: Sound? = nil
+
+local function hush()
+	local current = voice
+	if not current then return end
+	voice = nil
+	current:Destroy()
+end
+
+-- `speaker`'s voice (Voices' key: Bravo, Goober) for the line `text` (rich text), if it has one. A cut line's voice
+-- holds its own cut (the radio's static burst at the word it breaks on), so a scene's Cut lets it play out.
+local function speak(speaker: string, text: string)
+	hush()
+	local name = Voices[speaker][(string.gsub(text, "<[^>]*>", ""))]
+	local source = if name then SoundsCore.FindNamed("Voices." .. speaker, name) else nil
+	if not source then return end
+	local made = source:Clone()
+	made.Parent = SoundService
+	made:Play()
+	voice = made
+	made.Ended:Once(function()
+		if voice == made then voice = nil end
+		made:Destroy()
+	end)
+end
 
 -- Where a line over the HUD stands: its lowest edge in screen px over the screen's bottom.
 local function overGold(): number
@@ -51,25 +81,26 @@ function DialogueController.Begin(bar: () -> number, isBare: boolean?)
 	if radio then radio.SetBar(bar, if isBare then overGold else nil) end
 end
 
--- ECHO says `text` with its face in `mood`, staying `hold` seconds once whole. Rich text: a word in a `<font color>` is
--- lit and bobs (and lifts its brows).
-function DialogueController.Echo(text: string, mood: EchoFace.TMood?, hold: number?)
+-- GOOBER says `text` with its face in `mood`, staying `hold` seconds once whole. Rich text: a word in a `<font color>`
+-- is lit and bobs (and lifts its brows).
+function DialogueController.Goober(text: string, mood: GooberFace.TMood?, hold: number?)
 	local current = radio
 	if not current or not screen then return end
 	screen.Enabled = true
-	current.Say(text, Echo.NAME, Echo.COLOR, hold, echo, mood)
+	current.Say(text, Goober.NAME, Goober.COLOR, hold, goober, mood)
+	speak("Goober", text)
 	UiClock.Wake(step)
 end
 
--- ECHO's face as it is drawn while it speaks (a story's spotlight runs its squares from it); its Parent is nil while it
--- is not up.
-function DialogueController.EchoFrame(): GuiObject?
-	local current = echo
+-- GOOBER's face as it is drawn while it speaks (a story's spotlight runs its squares from it); its Parent is nil while
+-- it is not up.
+function DialogueController.GooberFrame(): GuiObject?
+	local current = goober
 	return if current then current.Frame else nil
 end
 
 -- Bravo's trooper `index` (1 Reyes to 4 Doc) says `text` over the radio as `speaker` in `color`, their face in `mood`
--- (bravoFace's moods), as Echo.
+-- (bravoFace's moods), as Goober.
 function DialogueController.Bravo(
 	text: string,
 	index: number,
@@ -87,15 +118,18 @@ function DialogueController.Bravo(
 	end
 	screen.Enabled = true
 	current.Say(text, speaker, color, hold, portrait, mood)
+	speak("Bravo", text)
 	UiClock.Wake(step)
 end
 
--- `text` said over the radio by `speaker` in `color` (a voice with no face: the meter jumps with it), as Echo.
+-- `text` said over the radio by `speaker` in `color` (a voice with no face: the meter jumps with it), as Goober.
 function DialogueController.Say(text: string, speaker: string, color: Color3, hold: number?)
 	local current = radio
 	if not current or not screen then return end
 	screen.Enabled = true
 	current.Say(text, speaker, color, hold)
+	-- A voice with no face has no file: the line before stops all the same.
+	hush()
 	UiClock.Wake(step)
 end
 
@@ -109,6 +143,7 @@ function DialogueController.End(isAtOnce: boolean?)
 	local current = radio
 	if not current then return end
 	if isAtOnce then
+		hush()
 		current.Clear()
 		if screen then screen.Enabled = false end
 		return
@@ -134,7 +169,7 @@ DialogueController.OnStart = function()
 	area.Size = UDim2.fromScale(1, 1)
 	area.Parent = made
 	radio = Radio.New(area, UiClock.Now, placed)
-	echo = Echo.New(UiClock.Now)
+	goober = Goober.New(UiClock.Now)
 	made.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
 	screen = made
 end

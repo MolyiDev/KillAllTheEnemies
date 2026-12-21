@@ -140,12 +140,12 @@ to sell the relics".
   thumb), every fingertip gold. Model sheets of it and of every piece below: `concepts/round4/`, for the user to build. **No legs, no tail: it hovers on a blue fire thruster under the
   tuxedo**, so it is plainly a machine. Floating with nothing under it, or on a tail, is how the monsters fly, and the
   line is drawn there. Without legs it is easier to animate too.
-- **The robot is ECHO** (the user's, 2026-12-18; PlanTutorial.md section 1): the station's AI in its body, the voice
+- **The robot is GOOBER** (the user's, 2026-12-18; PlanTutorial.md section 1): the station's AI in its body, the voice
   and face that guide the player from the tutorial's first scene. The new player meets it in the station, beside the
   commander, and sees it stay behind when they drop: it is built to serve and to trade, not to fight, and somebody has
-  to fly the pods. **Its coming down at the rest is the payoff**: the first safe moment after a boss, ECHO in person
+  to fly the pods. **Its coming down at the rest is the payoff**: the first safe moment after a boss, GOOBER in person
   with goods for the squad. So the shop has a character players already know instead of a stranger.
-  - **Its screen face is ECHO's face sheet**, made once for both (worried, scared, glad, alarmed, sad, determined,
+  - **Its screen face is GOOBER's face sheet**, made once for both (worried, scared, glad, alarmed, sad, determined,
     thinking, neutral; blinks and a mouth that moves with its machine voice). At the stall: glad at a buy, sad at a
     sale, its eyes wide at a mythic chest bought. A mood changes on what a player does, never fidgeting.
   - It speaks at the stall as it does everywhere: a short line as a subtitle in its machine voice, never a paragraph.
@@ -169,7 +169,7 @@ to sell the relics".
     itself, a `Face` marker whose value is the mood (`Glad` the frame an item is set down), heard through
     `AnimationTrack:GetMarkerReachedSignal("Face")`; the blink on its own clock every 3 to 5 s over whatever mood is up;
     the mouth stepping 8 to 12 times a second while its voice plays, from the line's timing or its loudness. The same
-    sheet and code are ECHO's face in the tutorial.
+    sheet and code are GOOBER's face in the tutorial.
   - **Left out:** the head mesh's own texture swapped (`TextureID` cannot be sampled `Pixelated`, a SurfaceAppearance
     write on a skinned mesh rebuilds its cluster); a face drawn live on an EditableImage (never `Pixelated`, and its
     memory budget); eyes as pieces moved by bones (the faces change shape, ^ ^, o o, coins for SOLD, not just place).
@@ -177,10 +177,10 @@ to sell the relics".
   - **Made 2026-12-18, not uploaded or wired** (`Assets/models/TraderRobot/face/README.md`): the sheet of 15 moods
     (the eight, the stall's Wink, Sold and Wow, and the tutorial's Surprised, Confused, Tender and Scanning) in four
     layers (brows; eyes open, half and shut; a mouth family a mood; extras), a red page for the alarm, a glow sheet,
-    and `src/Global/Client/UI/EchoFace` (its `Clock`, a pure function of the state and the time, and the drawing,
+    and `src/Global/Client/UI/GooberFace` (its `Clock`, a pure function of the state and the time, and the drawing,
     written on change), filmed on the model and in the radio. **The signs** (the user's, 2026-12-18): "!", "?", the
     thinking dots, a coin, a star and a check float beside the head as sixteen pixel cubes that fly from one shape into
-    the next (`EchoFace/Signs`), so the screen keeps only the face.
+    the next (`GooberFace/Signs`), so the screen keeps only the face.
 - **The Mythic Chest comes from below, not from the robot** (the user's): the robot comes from the sky with goods
   (heaven, and someone from the player's own company), the chest stands for the enemies. A hole opens in the floor
   as if from hell and the chest flies up out of it on its own wings, beating, like a living thing. It is never held by
@@ -213,7 +213,7 @@ to sell the relics".
   - **Per player**, as the stock is: a roll changes only its roller's counter.
   - **The relics only.** The upgrade cards are measured against the pod's hands; rerolled, they would let a player pick
     what the pod deals by chance, and the pod would be a lesser gift.
-  - **Shown as a beat of ECHO's**: the robot sweeps the counter and lays out new goods, each item set down as at the
+  - **Shown as a beat of GOOBER's**: the robot sweeps the counter and lays out new goods, each item set down as at the
     build-up.
   - **A paid random item**: Gold can be bought with Robux, so the dice is behind PolicyService as the mythic chest is
     (section 4), and hidden where it is restricted.
@@ -252,14 +252,14 @@ one-use slot and its key, the Mythic Chest as product 3747575815 at 99 Robux (it
 its buyer and opening on its three goods, and the HUD's Gold packs beckoning at a buy refused for Gold (section 6's
 wobble). **The robot's and the chest's clips are uploaded and wired, 2026-12-18** (the user: "the robot clips and the
 chest clips are good"; Architecture.md, "The trader robot's stall"; played in a Game place playtest by probe on Fossil
-Dig, not by a person): ECHO comes down, conducts its stands up and draws every good out of its jacket onto its pad,
+Dig, not by a person): GOOBER comes down, conducts its stands up and draws every good out of its jacket onto its pad,
 snaps a good down again after a buy, sweeps and deals a new counter for the dice, shrugs at a refusal, flinches as the
 shredder bites, throws its arms up at the Mythic Chest and waves as it leaves; the chest bursts up out of its hole,
 peeks, flies to its buyer, pops open and spits its three goods one at a time (the server hands each over as it is
 spat), then flies home and dives. Each price stands over its good in the world's lettering as in Survive a Million
 Monkeys' shop (the plate under it standing up as it comes on), and a good's prompt shows the HUD's tip over it (name,
-rarity, what it does, stock, copies held); the chest's tip carries its odds; a gold trail on the floor leads each player to the stall until they get there; ECHO's signs fly beside its head
-as cubes; Fossil Dig's hole is a cell wider (16 studs, the chest's wings 15.4 across). After the user's play, the same day: ECHO's face uploaded and booted as it lands; the
+rarity, what it does, stock, copies held); the chest's tip carries its odds; a gold trail on the floor leads each player to the stall until they get there; GOOBER's signs fly beside its head
+as cubes; Fossil Dig's hole is a cell wider (16 studs, the chest's wings 15.4 across). After the user's play, the same day: GOOBER's face uploaded and booted as it lands; the
 rest's cards only by the player's own pod; pods kept well off the stall; the chest pressed from round its crater; the
 stall shown only once its models, clips and face are in. **Still to do**: every sound
 (the stall still borrows the hunt's, the pod's and the Crusher's cues); and the Gold chests and the upgrade reroll in a match, not gated yet.

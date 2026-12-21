@@ -3597,7 +3597,7 @@ table". Built in `StationController/Commander` (the game's and the films' one bo
   1.75 s in, breathing hard with the shoulders closing on the grips. PoseBoss (arms folded, a leg over the other) read
   as cocky after the squad was lost.
 
-## 65. The trader robot's clips: a hovering butler of rigid parts, its clips as functions of time on its own generator (ECHO at the stall, 2026-12-18, filmed in ror at the stall, judged good by the user, uploaded and wired the same day)
+## 65. The trader robot's clips: a hovering butler of rigid parts, its clips as functions of time on its own generator (GOOBER at the stall, 2026-12-18, filmed in ror at the stall, judged good by the user, uploaded and wired the same day)
 
 Fourteen clips for `Assets/models/TraderRobot` (27 bones of rigid MeshParts on Motor6Ds, PlanMonetization.md section 8),
 in `Assets/models/TraderRobot/anim/`. Section 35's method (a clip is a function of time, `measure` read before any
@@ -3616,7 +3616,7 @@ cd -; Assets/models/TraderRobot/anim/film.sh arrival|shop|reroll|idle|clip <Clip
 - **The contract**: the game stands an anchored `Heart` at the robot's hover place (`StallCore.Layout.ROBOT`) and hangs
   the `Root` part from it on a Motor6D whose C0 and C1 are the waist ring's place in each ((0, 2.05, 0) over the bell's
   mouth); every other joint is the manifest's (`export_robot/manifest.json` `motors`). The Root's Pose is the whole
-  body's move, so **Arrive and Leave carry their own 70 studs of sky**: nothing in code lifts the robot. Proved in
+  body's move, so **Arrive and Leave carry their own 70 studs of sky**: code lifts the robot only before Arrive's first pose and past Leave's end (`Robot`'s `place`, whose SKY, CLIMB_SPEED and CLIMB_ACCEL are read off these clips: change them together). Proved in
   numbers: the Transforms put through the manifest's C0 and C1 stand every part where the film has it (0.0002 studs).
   The top Pose is `Heart`, weight 0.
 - **HOVER** is the Idle's first frame. Every clip but Arrive starts on it and every clip but Leave ends on it (`measure`
@@ -3700,7 +3700,7 @@ tipping itself is right; the dropped fidgets.
   the front and leaves the way it came (a key 0.12 s before and 0.08 s after): straight to the lapel, the curled
   fingers went 0.4 to 0.66 through the chest.
 - **The face is part of the clip.** Every clip carries `faces` ((seconds, mood), on whole frames), baked as `Face`
-  markers whose Value is the mood (EchoFace's names). A one-shot ends on Neutral; Arrive and Setup end Glad, for the
+  markers whose Value is the mood (GooberFace's names). A one-shot ends on Neutral; Arrive and Setup end Glad, for the
   clip that follows. The film shows them (`face_png.py`: a picture a mood off the face sheet).
 - **A touch is measured, never assumed.** `k.gap(pose, a, b)`: how far two bones' pieces are apart. The snap's
   fingers were 1.2 studs apart and the clap's palms 1.2; the shapes were found by search on `gap` (`snap0`, `snap1`).

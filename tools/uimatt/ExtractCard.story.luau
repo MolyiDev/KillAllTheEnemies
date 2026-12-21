@@ -1,6 +1,7 @@
 -- The panel a trip home ends on (Utils/extractedPanel) for rur, over the black it stands on, played from its start:
--- Extracted (800 run Gems, +30% 240, a mission's 200, a squad of two), NoMission (no mission done), Voted (this player
--- voted PLAY AGAIN), Tutorial (the tutorial's results).
+-- Extracted (800 run Gems, +30% 240, a mission's 200, a squad of two), NoMission (no mission done), MissionLeft (home
+-- with the run's mission not done, its prize left behind), Voted (this player voted PLAY AGAIN), Tutorial (the
+-- tutorial's results).
 --   Assets/ui/extracted/render.sh [Moment ...]
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
@@ -76,7 +77,7 @@ end
 return {
 	vide = vide,
 	controls = {
-		Moment = { "Extracted", "NoMission", "Voted", "Tutorial" },
+		Moment = { "Extracted", "NoMission", "MissionLeft", "Voted", "Tutorial" },
 	},
 	story = function(props)
 		local stage = Instance.new("Frame")
@@ -111,7 +112,8 @@ return {
 					RunGems = 800,
 					Bonus = 240,
 					Share = 0.3,
-					Mission = if moment == "NoMission" then 0 else 200,
+					Mission = if moment == "NoMission" or moment == "MissionLeft" then 0 else 200,
+					IsMissionLeft = moment == "MissionLeft",
 					Wave = 21,
 					Kills = 1384,
 					Seconds = 820,

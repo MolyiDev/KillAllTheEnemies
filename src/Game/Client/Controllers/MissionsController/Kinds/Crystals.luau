@@ -39,7 +39,8 @@ local Tune = table.freeze({
 	FALL_LENGTH = 320,
 	ELEVATION = 50,
 	SMOKE_HOLD = 2.8,
-	-- How long its crater stays: a crystal has no fuse, so it is made long.
+	-- How long its crater stays: as long as its crystal, which ends it as it breaks (with its pedestal's sinking) or as
+	-- the mission is taken away, so this is only a bound.
 	CRATER = 600,
 	GROW_DELAY = 0.12,
 	GROW_FX_DELAY = 0.1,
@@ -133,6 +134,8 @@ Crystals.OnEnded = Signal.new()
 local bar = Crystals.Bar
 local falls: { [number]: TFall } = {}
 local crystals: { [number]: TStanding } = {}
+-- The crater each place's fall left, until its crystal is broken.
+local craters: { [number]: meteorFx.TCrater } = {}
 -- Bodies whose hits draw no flesh, each let go at an os.clock after its end.
 local releaseAt: { [number]: number } = {}
 local flashing: { { Warning: meteorFx.TWarning, At: Vector3, Radius: number } } = {}
@@ -198,6 +201,13 @@ local function dropFall(slot: number)
 	if carrier then meteorFx.FreeCarrier(carrier) end
 end
 
+local function endCrater(slot: number, delay: number)
+	local crater = craters[slot]
+	if not crater then return end
+	craters[slot] = nil
+	meteorFx.EndCrater(crater, delay)
+end
+
 local function release(instanceId: number)
 	releaseAt[instanceId] = os.clock() + Tune.BARREN_HOLD
 end
@@ -222,7 +232,8 @@ local function land(slot: number, fall: TFall)
 	end
 	local carrier = fall.Carrier
 	if carrier then meteorFx.Light(carrier, false, fall.At + UP * 2) end
-	meteorFx.Land(fall.At, fall.Radius, true, Tune.CRATER)
+	endCrater(slot, 0)
+	craters[slot] = meteorFx.Land(fall.At, fall.Radius, true, Tune.CRATER)
 	siegeFx.Wave(fall.At, Tune.BREAK_REACH, 0.5, COLOR, 2.5)
 	play("MeteorLand", fall.At)
 	feel(fall.At, Tune.LAND_SHAKE, Tune.LAND_SHAKE_SECONDS, Tune.LAND_PUNCH)
@@ -378,6 +389,9 @@ function Crystals.Clear()
 		dropCrystal(slot)
 		EdgeMarkController.End(markKey(slot), "Gone")
 	end
+	for slot in craters do
+		endCrater(slot, 0)
+	end
 	table.clear(waves)
 	if not bar.IsUp then return end
 	bar.IsUp = false
@@ -493,6 +507,7 @@ ServerNetworkMissions.CrystalBroken.On(
 			meteorPieces.Shatter(crystal.Drawn, clock)
 			meteorPieces.Sink(crystal.Drawn, clock + Tune.PEDESTAL_HOLD)
 		end
+		endCrater(slot, Tune.PEDESTAL_HOLD)
 		EdgeMarkController.End(markKey(slot), "Done")
 		local place = placeOf(slot)
 		place.State, place.Health = EPlace.Broken, 0

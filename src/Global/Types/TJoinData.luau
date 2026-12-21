@@ -27,6 +27,8 @@ export type TMessage = {
 	IsInvited: boolean?,
 	-- The party's host as it left the pad: the one who pauses the match's rests. nil on an invite.
 	HostUserId: number?,
+	-- When the lobby launched the party, as unix milliseconds: the match times its arrival from it (arrivalTimes).
+	SentAtMs: number?,
 }
 
 -- A match taking friends, as the lobby finds it (JoinData.OpenAsync).

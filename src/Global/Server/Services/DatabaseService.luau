@@ -131,6 +131,7 @@ local OPTIONAL_TYPES: { [string]: string } = table.freeze({
 	IsOffBoards = "boolean",
 	Donations = "table",
 	Trials = "table",
+	TrialsDeclined = "table",
 })
 
 local DatabaseService = {}

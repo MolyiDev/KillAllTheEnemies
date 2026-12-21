@@ -12,6 +12,7 @@ local DatabaseService = require(ServerScriptService.GlobalServer.Services.Databa
 local BlackMarketCore = require(ReplicatedStorage.GlobalShared.Core.BlackMarketCore)
 local LoadoutCore = require(ReplicatedStorage.GlobalShared.Core.LoadoutCore)
 local SwitchesCore = require(ReplicatedStorage.GlobalShared.Core.SwitchesCore)
+local unsavedRun = require(ServerScriptService.Server.Utils.unsavedRun)
 local ERarities = require(ReplicatedStorage.Types.Enums.ERarities)
 local ESystems = require(ReplicatedStorage.Types.Enums.ESystems)
 local TData = require(ReplicatedStorage.Types.TData)
@@ -40,7 +41,8 @@ BlackMarketService.OnStart = function()
 	task.spawn(function()
 		while true do
 			task.wait(BlackMarketCore.SecondsLeft(Workspace:GetServerTimeNow()) + TURN_MARGIN)
-			if not SwitchesCore.IsSystemOn(ESystems.BlackMarket) then continue end
+			-- The tutorial tells nothing that is not its own (the user's, 2026-12-20).
+			if not SwitchesCore.IsSystemOn(ESystems.BlackMarket) or unsavedRun.IsOn then continue end
 			local window = BlackMarketCore.WindowAt(Workspace:GetServerTimeNow())
 			for _, player in Players:GetPlayers() do
 				local profile = DatabaseService.Get(player)

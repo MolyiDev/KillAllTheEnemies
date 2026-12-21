@@ -1,5 +1,5 @@
 --!strict
--- ECHO's face over time (PlanTutorial.md section 1): which cell each layer shows at a moment and where, from the mood
+-- GOOBER's face over time (PlanTutorial.md section 1): which cell each layer shows at a moment and where, from the mood
 -- it was given, the line it is saying (timed at the voice's pace, not the typing's) and its own clocks (blinks,
 -- glances, a drop of sweat), and which sign floats beside it (Signs draws it). A pure function of its state and the
 -- time, with no engine in it, so a film run in lune and the game show the same face.

@@ -247,13 +247,15 @@ function Lettered.Words(props: TWords): Frame
 		end)
 	end
 
-	local function letters(name: string, drop: number, layer: number, extras: { any }): TextLabel
+	-- `color` is the text's own wherever it is one colour: a UIGradient on text is worked out letter by letter, and
+	-- again for its outline (performance/phone, round 16), so only the face and the light have one.
+	local function letters(name: string, drop: number, layer: number, color: any, extras: { any }): TextLabel
 		return create("TextLabel")({
 			Name = name,
 			BackgroundTransparency = 1,
 			FontFace = Theme.Font.Display,
 			AutoLocalize = false,
-			TextColor3 = WHITE,
+			TextColor3 = color,
 			Position = UDim2.fromOffset(0, drop),
 			Size = UDim2.new(1, 0, 0, size),
 			TextSize = size,
@@ -279,7 +281,7 @@ function Lettered.Words(props: TWords): Frame
 	local light = nil
 	if shine and props.Part ~= "Block" then
 		-- A third copy over the face, seen only in its band, so the face keeps its own colours.
-		light = letters("Shine", 0, zIndex + 2, {
+		light = letters("Shine", 0, zIndex + 2, WHITE, {
 			Visible = function(): boolean
 				return shine() > -1
 			end,
@@ -328,17 +330,12 @@ function Lettered.Words(props: TWords): Frame
 			ZIndex = zIndex,
 		}),
 		if props.Part ~= "Face"
-			then letters("Block", deep, zIndex, {
-				outline(),
-				create("UIGradient")({
-					Color = function(): ColorSequence
-						return ColorSequence.new(read(props.Color):Lerp(INK, Tune.DEEP))
-					end,
-				}),
-			})
+			then letters("Block", deep, zIndex, function(): Color3
+				return read(props.Color):Lerp(INK, Tune.DEEP)
+			end, { outline() })
 			else nil,
 		if props.Part ~= "Block"
-			then letters("Face", 0, zIndex + 1, {
+			then letters("Face", 0, zIndex + 1, WHITE, {
 				outline(),
 				create("UIGradient")({
 					Rotation = 90,

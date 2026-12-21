@@ -1,5 +1,5 @@
--- A free trial (TrialsCore) written on a profile's draft (DatabaseService.Update): begun, ended, bought or its end's
--- question answered. Plain functions: TrialsService decides when, ShopService settles a purchase.
+-- A free trial (TrialsCore) written on a profile's draft (DatabaseService.Update): begun, ended, bought, its end's
+-- question answered or its toast turned down. Plain functions: TrialsService decides when, ShopService settles a purchase.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TrialsCore = require(ReplicatedStorage.GlobalShared.Core.TrialsCore)
 local TProfile = require(ReplicatedStorage.Types.TProfile)
@@ -43,6 +43,18 @@ function freeTrials.Answer(profile: TProfile.TProfile, name: string): boolean
 	local answered = table.clone(trial)
 	answered.IsAsked = true
 	put(profile, name, answered)
+	return true
+end
+
+-- Turns down the lobby's toast telling `profile` of `name`'s free trial (TProfile.TrialsDeclined). Returns whether it
+-- changed.
+function freeTrials.Decline(profile: TProfile.TProfile, name: string): boolean
+	if not TrialsCore.SECONDS[name] then return false end
+	local declined = profile.TrialsDeclined
+	if declined and declined[name] then return false end
+	local copy = table.clone(declined or {})
+	copy[name] = true
+	profile.TrialsDeclined = copy
 	return true
 end
 

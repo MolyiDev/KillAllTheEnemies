@@ -51,3 +51,11 @@ event TrialAsked {
 	data: u8
 }
 
+-- The lobby's toast telling of a free trial that may start was shut with its X (offer): it is not told again.
+event TrialDeclined {
+	from: Client,
+	type: Reliable,
+	call: SingleAsync,
+	data: u8
+}
+

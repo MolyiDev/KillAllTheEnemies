@@ -66,7 +66,7 @@ local Tune = table.freeze({
 	-- Its carrier (fire, smoke, ribbon) stays where it landed this long, for its smoke to fade.
 	SMOKE_HOLD = 2.8,
 	-- A crystal's fuse and the reach of its burst (EventsService/Kinds/Meteor's FUSE_SECONDS and BURST_RADIUS); its
-	-- crater stands as long as its fuse and a little, a plain one's CRATER_PLAIN.
+	-- crater sinks with it (mined, burst or fizzled), CRATER_CRYSTAL only a bound; a plain one's stands CRATER_PLAIN.
 	FUSE = 13,
 	BURST_RADIUS = 15,
 	CRATER_PLAIN = 3.5,
@@ -159,6 +159,8 @@ type THum = {
 type TCrystal = {
 	Drawn: meteorPieces.TCrystal,
 	BurstAt: number,
+	-- The crater it stands in, ended as it sinks (nil: none drawn here, a player who came in on it).
+	Crater: meteorFx.TCrater?,
 	Warning: meteorFx.TWarning?,
 	-- On its own clock: its growing's sparkle (nil once thrown), its last chips, its reach's last flash, and whether its
 	-- fuse's cue was heard.
@@ -216,6 +218,8 @@ local bar = Meteor.Bar
 local slotOf: { [number]: TSlot } = {}
 -- Crystal-bearing meteors down whose crystal has not come, each with the meteorClock it is given up at.
 local awaited: { [number]: number } = {}
+-- Crystal-bearing meteors' craters, by meteor, until their crystal takes them.
+local craters: { [number]: meteorFx.TCrater } = {}
 
 -- The flat way (radians) the shower comes from.
 local showerYaw = 0
@@ -359,6 +363,7 @@ local function resetSlots(count: number, mined: number, burst: number)
 	table.clear(bar.Slots)
 	table.clear(slotOf)
 	table.clear(awaited)
+	table.clear(craters)
 	for index = 1, math.max(count, mined + burst) do
 		local slotState = if index <= mined
 			then ESlot.Mined
@@ -445,8 +450,14 @@ local function forgetAll()
 		meteorPieces.FreeCrystal(crystal.Drawn)
 		release(instanceId)
 		EdgeMarkController.End(markKey(instanceId), "Gone")
+		local crater = crystal.Crater
+		if crater then meteorFx.EndCrater(crater, 0) end
 	end
 	table.clear(crystals)
+	for _, crater in craters do
+		meteorFx.EndCrater(crater, 0)
+	end
+	table.clear(craters)
 end
 
 -- ============================== A meteor
@@ -474,7 +485,8 @@ local function land(meteor: TMeteor)
 	if meteor.HasCrystal then awaited[meteor.Id] = meteorClock + Tune.CRYSTAL_WAIT end
 
 	local hold = if meteor.HasCrystal then Tune.CRATER_CRYSTAL else Tune.CRATER_PLAIN
-	meteorFx.Land(meteor.At, meteor.Radius, meteor.HasCrystal, hold)
+	local crater = meteorFx.Land(meteor.At, meteor.Radius, meteor.HasCrystal, hold)
+	if meteor.HasCrystal then craters[meteor.Id] = crater end
 	play("MeteorLand", meteor.At)
 	feel(meteor.At, Tune.LAND_SHAKE, Tune.LAND_SHAKE_SECONDS, Tune.LAND_PUNCH, Tune.LAND_PUNCH_SECONDS)
 end
@@ -550,6 +562,11 @@ local function endCrystal(
 	end
 	meteorPieces.Sink(crystal.Drawn, sinkAt)
 	release(instanceId)
+	-- Its crater sinks with it.
+	local crater = crystal.Crater
+	if not crater then return end
+	crystal.Crater = nil
+	meteorFx.EndCrater(crater, math.max(sinkAt - meteorClock, 0))
 end
 
 local function stepCrystal(instanceId: number, crystal: TCrystal, now: number, dt: number, count: number): number
@@ -709,6 +726,7 @@ ServerNetworkEvents.MeteorCrystal.On(
 		local crystal: TCrystal = {
 			Drawn = drawn,
 			BurstAt = TimeCore.GameClock + burstIn,
+			Crater = if old then old.Crater else nil,
 			Warning = nil,
 			GrowFxAt = nil,
 			HitFxAt = -math.huge,
@@ -736,6 +754,8 @@ ServerNetworkEvents.MeteorCrystal.On(
 		local isJustDown = meteor ~= nil and meteor.LandedAt == nil
 		if meteor then land(meteor) end
 		awaited[meteorId] = nil
+		crystal.Crater = craters[meteorId] or crystal.Crater
+		craters[meteorId] = nil
 		local growAt = meteorClock + (if isJustDown then Tune.GROW_DELAY else 0)
 		meteorPieces.Grow(drawn, growAt)
 		crystal.GrowFxAt = growAt + Tune.GROW_FX_DELAY

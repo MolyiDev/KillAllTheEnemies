@@ -37,13 +37,13 @@ local Timing = Parts.Timing
 local Layout = table.freeze({
 	DESIGN = Vector2.new(1920, 1080),
 	-- The panel, from the screen's top left: right of the globe, under a phone's top bar (159), its bottom at 940.
-	PANEL = Vector2.new(1062, 190),
-	SIZE = Vector2.new(788, 750),
+	PANEL = Vector2.new(1062, 164),
+	SIZE = Vector2.new(788, 776),
 	-- From the screen's top left: the title over the globe, and the time left to pick under it.
 	TITLE = Vector2.new(70, 212),
 	CLOCK = Vector2.new(252, 260),
 	-- CREATE across the panel's foot.
-	CREATE = Vector2.new(30, 616),
+	CREATE = Vector2.new(30, 642),
 	CREATE_SIZE = Vector2.new(728, 112),
 	CREATE_TEXT = 44,
 	CREATE_CLOSED_TEXT = 36,

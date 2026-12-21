@@ -9,7 +9,7 @@ be held against others of the genre on the same phone.
 `tools/phone/restart.py` (Open Cloud `universes/10768635421:restartServers`, the `ROBLOX_OPEN_CLOUD_KEY`) puts the phone on
 the new version; the user plays a solo crowd run (`roblox://placeId=105859632802526`, PLAY, SOLO, CREATE: our buttons
 need a held press, `adb shell input swipe x y x y 110`); I take `mp.py` dumps at the peak and `bench.py` runs (never
-both at once), and with the settings' DEBUG INFO on, `adb logcat | grep "\[perf\]"` gives the probe's counts (its own
+both at once), and with the settings' MEGA DEBUG on (staff only; DEBUG INFO is the readout alone since 2026-12-20), `adb logcat | grep "\[perf\]"` gives the probe's counts (its own
 walk costs ~2 ms a frame: off for fps runs). Read a dump with `mpread.py <dump> [top] [--under=TIMER]
 [--parents=TIMER]`. Every client per-frame hook has its own MicroProfiler label (`GlobalClient/Utils/frameLabel`;
 `HudController`, `WeaponController` and `EnemiesController` also label their parts: `Hud.*`, `Weapon.*`,
@@ -73,6 +73,7 @@ core; the GPU sits at its lowest clock, 36-67% busy):
 | Command | What it gives |
 | --- | --- |
 | `python3 tools/phone/bench.py <s> <label> [--place ID]` | Frame times of whatever Roblox draws (SurfaceFlinger's gaps between presented frames: fps, p50-p99, share over 20 / 34 / 50 ms, hitches), every 5 s with temperatures, CPU and GPU clocks, GPU load, memory and Roblox's busiest threads. Saved as JSON in `runs/` |
+| `python3 tools/phone/session.py <label> [--every S]` | A whole game, until stopped or Roblox closes: `bench.py`'s windows end to end with a shot and a dump every minute between them, the client's log beside. Saved as it goes in `runs/<date>-<label>/` |
 | `python3 tools/phone/mp.py <label> [frames]` | The phone's MicroProfiler dump over USB (adb forwards port 1338), no browser or Wi-Fi: 30 frames in 3 s, 120 in 9 s. Saved in `mp/` (not in git) |
 | `performance/phone/script-profile.luau` (Studio MCP `execute_luau` on the Server, in a playtest) | The client's Luau by callback and function, ms a frame (ScriptProfilerService). The MicroProfiler calls all our client code `Script_Client`; this names the module and line |
 | `python3 tools/phone/restart.py` / `fetch_place.py <placeId> <dir>` | Restart every server on the latest publish; download a place's saved version and dump its scripts (what a publish ships) |
@@ -184,7 +185,7 @@ SAMM's fight. In Studio the sound step does not grow with idle loaded sounds (2,
 sounds played and stopped, and 100 playing cost 0.05 ms: the phone's 4.8 ms is not explained yet, so the debug readout
 now prints counts (below).
 
-**Probe**: with the settings' DEBUG INFO on, the client prints `[perf] fps sounds loaded playing looped guis objects |
+**Probe**: with the settings' MEGA DEBUG on, the client prints `[perf] fps sounds loaded playing looped guis objects |
 playing names` every 5 s, which on the phone reaches `adb logcat` (FLog::Output). `mpread.py --parents=TIMER` says
 which timers a timer ran under (who forced a Layout). Studio at 240 fps spreads per-event work over 16x the frames a
 phone at 15 has: compare event-driven costs per second, not per frame.
@@ -393,3 +394,58 @@ event panels' sync every frame of a fight, and nothing in it follows the world. 
 Studio, the rate forced to 24 at ~236 fps (10% of frames): `HudLive` written 475 -> 88 frames of 480, `HudGold`
 421 -> 36, `HudItems` 181 -> 67, `HudUltimate` 119 -> 4; no errors. Left: `EdgeMarks` every frame (its pointer is
 projected each frame, a small ScreenGui). To read on the phone.
+
+## Round 15, 2026-12-20: a whole solo game, recorded end to end
+
+`tools/phone/session.py` (new): 5 s windows from the results stage through the lobby, a Fossil Dig run (HUD wave 13, 4:35)
+and back, a shot and a 30-frame dump a minute between windows (`runs/2026-12-20_203802-whole-game/`, dumps
+`mp/2026-12-20_20*-whole-game-*`). The published version; skin 40.6 C at the start, 41.9-43.7 C in the fight (hotter than any
+round before), yet the CPU's clocks averaged ~1.9 GHz of 2.0 and the GPU 378 MHz at 46% busy: held by the CPU.
+
+| Phase | fps | p50 / p95 ms | Frames over 50 ms |
+| --- | --- | --- | --- |
+| Results stage before | 32.6 | 33 / 50 | 2% |
+| Leaving it for the lobby (27 s) | 16.4 | 50 / 102 | 47% |
+| The fight (4.5 min) | 16.7 | 50 / 102 | 48% |
+| Its worst 40 s (wave 8, a crowd) | 11.1 | 86 / 134 | 96% |
+| Results stage after, just loaded | 17.4 | 50 / 118 | 36% |
+
+ms a frame, against r11's two peaks (other waves and events, a cooler phone: read the size of a gap, not its decimals):
+
+| What | r11-peak-a / b | 211 s, start | 276 s, wave 8 | 343 s, Boulder Run | 403 s, wave 10 | 468 s, wave 13 |
+| --- | --- | --- | --- | --- | --- | --- |
+| CPU frame (mean) | 57.3 / 71.2 | 45.5 | 92.2 | 73.8 | 46.3 | 43.5 |
+| GUI drawing on Main (`Pass2d/PlayerGui` + `UI` + `fillGuiVertices`) | 9.5 / 10.1 | 14.3 | 20.7 | 19.3 | 15.4 | 16.3 |
+| `Process GuiEffect` calls | 105 / - | 674 | 779 | 766 | 759 | 862 |
+| `UpdateUILayouts` (`Layout` passes) | 3.4 / 5.3 (3-6) | (2.5) | 12.5 (7.9) | 11.0 (6.8) | 3.8 (3.4) | (1.5) |
+| `stepInstances` (Sound) | 2.2 / 1.7 | 2.2 | 4.6 | 3.1 | **0.2** | 2.7 |
+| `WarmAssetsHear` running | - | yes | yes | yes | **no** | yes |
+
+- **The GUI is dearer again: 7x the GuiEffects.** 105 a frame in r11, 196-231 in the bench match of 2026-12-20 02:00,
+  674-862 now. The lettered words (`UI/Lettered`, `LetterRows`, `WorldWords`: strokes and gradients on every word) came in
+  between: the suspect here, proven in round 16.
+- **The sound step follows our own fetching** (open since r11): 2.2-4.6 ms in the four fight dumps where `warmAssets`'
+  `stepHear` runs (itself ~1 ms), 0.2 in the one where it does not; `FMOD nonblocking` averaged 47% of a core over the
+  fight. It comes in bursts, not all run: ~2 min at the start, then 20-40 s after each countdown (round 16).
+- One dump each: `FastCluster::updateGeometry` 6.8 and `Enemies.rigs` 2.5 at wave 8.
+- Memory 825 -> 1031 MB over the fight.
+
+## Round 16, 2026-12-20: round 15's two causes, found in Studio and changed (not yet read on the phone)
+
+- **A UIGradient on text costs one GuiEffect a letter, two with a UIStroke on the label.** Studio, 40 labels of 10
+  letters: plain 57 effects a frame, stroke 57, gradient 457, both 857 (`fillGuiVertices` 0.11, 0.19, 0.20, 0.31 ms). The
+  HUD on show at wave 8 drew 815, the phone's 674-862; text gradients off 157, text strokes off 462, every other stroke or
+  gradient off ~815. (With the HUD hidden by a pod's scene it reads ~90: look at the screen before a census.)
+- `Lettered.Words`' block had a gradient of one colour: now its TextColor3. Studio, the old gradients put back and taken
+  off in turn, six pairs: 833 -> 502 effects, `fillGuiVertices` 0.65 -> 0.55 ms (noisy). Same picture but the block's
+  outline, which the gradient had darkened from the ink to near black (at most 16 of 255).
+- Left: the faces' own two-tone gradient, the rest of the count. Dropping it below High would be a change of look.
+- **The sounds.** Studio keeps all 1,163 a run holds loaded (1,100 ids, 1,654 s: Music 346, Enemies 305, the Stall 241,
+  the T-Rex 145), so no id is broken and Refresh there fetches nothing. The phone has held ~700 at best (r13), so each
+  countdown's Refresh fetched hundreds again, 2 started a frame and 6 at a time on Low, each likely pushing another out.
+  Refresh now leaves out the place's and the Sets' sounds (the Stall's lost ones come again as each rest opens), and what
+  comes next goes ahead of them in the queue: the held gun's and the boss's waited behind the place's, ~2 min on the
+  phone. The cost: a shared cue the phone let go of starts late once.
+- To read on the phone: `FMOD nonblocking`, `WarmAssetsHear` and `stepInstances` past the first two minutes;
+  `Process GuiEffect` (~500 expected). Next if the start's load still hurts: fetch the Stall's 132 sounds before the
+  first rest, not at the run's start.

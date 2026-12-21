@@ -24,6 +24,7 @@ local RelicsCore = require(ReplicatedStorage.GlobalShared.Core.RelicsCore)
 local RestPanel = require(script.Parent.Parent.RestController.Panel)
 local itemKinds = require(script.Parent.Parent.Parent.Utils.itemKinds)
 local Types = require(script.Parent.Types)
+local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local TData = require(ReplicatedStorage.Types.TData)
 
 local create = vide.create
@@ -71,6 +72,13 @@ local Layout = table.freeze({
 	TIP_LINE_HEIGHT = 26,
 	TIP_LINE_MOST = 260,
 	TIP_LINE_AIR = 10,
+	-- A warning under the line (TTipInfo.Warning): its row's height, its letters, its picture's longer side and the gap
+	-- after it, the air under the row.
+	TIP_WARN = 30,
+	TIP_WARN_TEXT = 20,
+	TIP_WARN_ICON = 28,
+	TIP_WARN_GAP = 10,
+	TIP_WARN_AIR = 8,
 	TIP_FOOT = 18,
 	TIP_DROP = 58,
 	TIP_DROP_TEXT = 26,
@@ -355,7 +363,7 @@ local function countMark(slot: Types.TRelicSlot, spec: TCardSpec, isBoosted: () 
 		local copies = slot.Copies()
 		return if copies > 1 then `x{copies}` else ""
 	end)
-	local function lettering(name: string, drop: number, zIndex: number, face: Instance): TextLabel
+	local function lettering(name: string, drop: number, zIndex: number, ink: any, face: Instance?): TextLabel
 		return label({
 			Name = name,
 			AnchorPoint = Vector2.new(1, 0.5),
@@ -367,6 +375,7 @@ local function countMark(slot: Types.TRelicSlot, spec: TCardSpec, isBoosted: () 
 			TextYAlignment = Enum.TextYAlignment.Center,
 			Rotation = Layout.LEAN,
 			Text = text,
+			TextColor3 = ink,
 			TextTransparency = hidden,
 			ZIndex = zIndex,
 			create("UIScale")({ Scale = scale }),
@@ -381,20 +390,15 @@ local function countMark(slot: Types.TRelicSlot, spec: TCardSpec, isBoosted: () 
 	end
 
 	return {
-		lettering(
-			"CopiesBlock",
-			Layout.COUNT_DEEP,
-			3,
-			create("UIGradient")({
-				Color = function(): ColorSequence
-					return ColorSequence.new(color():Lerp(INK, 0.45))
-				end,
-			})
-		),
+		-- One colour: a gradient on text is worked out letter by letter (Lettered.Words).
+		lettering("CopiesBlock", Layout.COUNT_DEEP, 3, function(): Color3
+			return color():Lerp(INK, 0.45)
+		end),
 		lettering(
 			"Copies",
 			0,
 			4,
+			Color3.new(1, 1, 1),
 			create("UIGradient")({
 				Rotation = 90,
 				Color = function(): ColorSequence
@@ -612,9 +616,20 @@ export type TTipSpec = {
 	OnHover: ((isHovered: boolean) -> ())?,
 }
 
--- How tall a tip is, with DROP or without, its line `lineTall` px.
-function Relics.TipHeight(canDrop: boolean, lineTall: number): number
-	local words = Layout.TIP_LINE_Y + lineTall + Layout.TIP_LINE_AIR + Layout.TIP_FOOT
+-- The bottom of a tip's words above its foot, its line `lineTall` px and its warning's row `warned` of the way in (0 to
+-- 1), and the air between them and the foot (less under a warning).
+local function wordsBottom(lineTall: number, warned: number): number
+	return Layout.TIP_LINE_Y + lineTall + warned * (Layout.TIP_LINE_AIR + Layout.TIP_WARN)
+end
+
+local function footGap(warned: number): number
+	return Layout.TIP_LINE_AIR + warned * (Layout.TIP_WARN_AIR - Layout.TIP_LINE_AIR)
+end
+
+-- How tall a tip is, with DROP or without, its line `lineTall` px, its warning's row `warned` and its foot `footed` of
+-- the way in (0 to 1): a tip with no foot ends under its line (or its warning), with no empty row kept for one.
+function Relics.TipHeight(canDrop: boolean, lineTall: number, warned: number, footed: number): number
+	local words = wordsBottom(lineTall, warned) + footed * (footGap(warned) + Layout.TIP_FOOT)
 	if canDrop then return words + Layout.TIP_GAP + Layout.TIP_DROP + Layout.TIP_PAD end
 	return words + Layout.TIP_PAD
 end
@@ -725,6 +740,69 @@ function Relics.Tip(spec: TTipSpec, props: { [any]: any }): CanvasGroup
 	local function dipped(): number
 		return 0.85 * swap()
 	end
+	-- Its warning (a pod's EXTRACT with the mission not done), kept as it goes so it fades on its own words.
+	local warningText = source("")
+	vide.effect(function()
+		local current = info()
+		local words = if current then current.Warning else nil
+		vide.untrack(function()
+			if words then warningText(words) end
+		end)
+	end)
+	-- How far in its warning's row and its foot are (0 to 1): each eases its room open and shut.
+	local warnShown = Hand.Spring(function(): number
+		local current = info()
+		return if current and current.Warning then 1 else 0
+	end, 0.1, 1)
+	local footShown = Hand.Spring(function(): number
+		return if spec.Foot() == "" then 0 else 1
+	end, 0.1, 1)
+	local function warned(): number
+		return math.clamp(warnShown(), 0, 1)
+	end
+	local function footed(): number
+		return math.clamp(footShown(), 0, 1)
+	end
+	-- Faded ahead of its row closing, so the foot rising never runs through its words.
+	local function warningFaded(): number
+		local shown = warned()
+		return 1 - (1 - dipped()) * shown * shown * shown
+	end
+	local warning = create("Frame")({
+		Name = "Warning",
+		Position = function()
+			return UDim2.fromOffset(Layout.TIP_PAD, math.round(Layout.TIP_LINE_Y + tallShown() + Layout.TIP_LINE_AIR))
+		end,
+		Size = UDim2.new(1, -2 * Layout.TIP_PAD, 0, Layout.TIP_WARN),
+		BackgroundTransparency = 1,
+		Visible = function()
+			return warned() > 0.01
+		end,
+		ZIndex = 3,
+		Lettered.Picture({
+			Name = "Picture",
+			Picture = EIcons.Warning,
+			Longest = Layout.TIP_WARN_ICON,
+			LetterSize = Layout.TIP_WARN_TEXT,
+			Weight = Lettered.GLYPH_WEIGHT,
+			Color = Palette.Gold,
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.new(0, Layout.TIP_WARN_ICON / 2, 0.5, 0),
+			ImageTransparency = warningFaded,
+			ZIndex = 3,
+		}),
+		Lettered.Words({
+			AnchorPoint = Vector2.new(0, 0.5),
+			Position = UDim2.new(0, Layout.TIP_WARN_ICON + Layout.TIP_WARN_GAP, 0.5, 0),
+			Size = Layout.TIP_WARN_TEXT,
+			MaxWidth = Layout.TIP_WIDTH - 2 * Layout.TIP_PAD - Layout.TIP_WARN_ICON - Layout.TIP_WARN_GAP,
+			Color = Palette.Gold,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			TextTransparency = warningFaded,
+			Text = warningText,
+			ZIndex = 3,
+		}),
+	})
 	local line = label({
 		Name = "Line",
 		Position = function()
@@ -746,7 +824,7 @@ function Relics.Tip(spec: TTipSpec, props: { [any]: any }): CanvasGroup
 		Size = function()
 			return UDim2.fromOffset(
 				Layout.TIP_WIDTH + 2 * Layout.TIP_PAD,
-				Relics.TipHeight(hasDrop(), tallShown()) + 2 * Layout.TIP_PAD
+				Relics.TipHeight(hasDrop(), tallShown(), warned(), footed()) + 2 * Layout.TIP_PAD
 			)
 		end,
 		GroupTransparency = function()
@@ -840,10 +918,15 @@ function Relics.Tip(spec: TTipSpec, props: { [any]: any }): CanvasGroup
 					ZIndex = 3,
 				}),
 				line,
+				warning,
 				label({
 					Name = "Foot",
 					Position = function()
-						return UDim2.fromOffset(Layout.TIP_PAD, Layout.TIP_LINE_Y + tallShown() + Layout.TIP_LINE_AIR)
+						local shown = warned()
+						return UDim2.fromOffset(
+							Layout.TIP_PAD,
+							math.round(wordsBottom(tallShown(), shown) + footGap(shown))
+						)
 					end,
 					Size = UDim2.new(1, -2 * Layout.TIP_PAD, 0, Layout.TIP_FOOT),
 					TextSize = Layout.TIP_FOOT,

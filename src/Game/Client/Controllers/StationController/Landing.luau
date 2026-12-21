@@ -11,11 +11,13 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local Commander = require(script.Parent.Commander)
 local Fall = require(script.Parent.Fall)
+local Riders = require(script.Parent.Parent.PodController.Riders)
 local dropPodShow = require(script.Parent.Parent.Parent.Utils.dropPodShow)
 local meteorFx = require(script.Parent.Parent.Parent.Utils.meteorFx)
 local upgradePodFx = require(script.Parent.Parent.Parent.Utils.upgradePodFx)
 local GameTitle = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.GameTitle)
 local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
+local BodyPoseController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.BodyPoseController)
 local dropPodRig = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.dropPodRig)
 local podClips = require(ReplicatedStorage.GlobalShared.Utils.podClips)
 local PodCore = require(ReplicatedStorage.Shared.Core.PodCore)
@@ -27,10 +29,14 @@ local Landing = {}
 -- The beats, in seconds from the landing's first frame (the fall's end). The pod hits at HIT, its fall drawn over the
 -- seconds before (dropPodShow's FALL_SHOWN), so it is in the sky as the shot opens.
 local HIT: number = dropPodShow.Tune.FALL_SHOWN
+-- The title holds a moment past its shine, then the crowd closes from every side with the camera coming down onto the
+-- hull, and the cut inside comes as their fists land: no stretch of the pod alone (the user's, 2026-12-20: "too much
+-- time focusing at the pod without doing nothing").
+local CUT_INSIDE = HIT + 5.6
 -- Shut in, in the dark, the scene waits at WAIT for the Decoy (the landing's clock held while it does: Held), then the
 -- door opens and the doll is thrown out far over them (THROW); the shot outside watches them turn and go for it, and
 -- at OPEN the commander gets up and walks out of the door it opened.
-local WAIT = HIT + 9.65
+local WAIT = CUT_INSIDE + 1.2
 local THROW = WAIT + 0.1 + dropPodShow.Tune.RAMP_AFTER + 0.12
 local OPEN = THROW + 1.5
 -- The commander gets up as the ramp comes down, and is out on its foot once the game's getting out has played (FOOT);
@@ -46,9 +52,11 @@ local T = table.freeze({
 	-- The title's first hit; it starts falling GameTitle.FALL before, and its second hit comes GameTitle.GAP after.
 	TITLE = HIT + 0.85,
 	TITLE_GAP = GameTitle.GAP,
-	TITLE_OUT = HIT + 3.05,
-	CUT_PUSH = HIT + 3.45,
-	CUT_INSIDE = HIT + 7.95,
+	TITLE_OUT = HIT + 2.5,
+	CUT_PUSH = HIT + 2.75,
+	-- The first fists on the hull, heard from outside just before the cut inside.
+	KNOCK = CUT_INSIDE - 0.55,
+	CUT_INSIDE = CUT_INSIDE,
 	WAIT = WAIT,
 	-- After the press (from WAIT): the door opens, the shot outside, the doll out of the doorway as the ramp comes down
 	-- (dropPodShow's RAMP_AFTER and RAMP_FALL), its pop, and at OPEN the cut to the door the commander comes out of.
@@ -62,6 +70,9 @@ local T = table.freeze({
 	-- The camera comes round behind them onto the player's own view, which it hands back on.
 	TURN = HAND - 1.3,
 	HAND = HAND,
+	-- Their gun drawn from their hands over the clip's last two steps, as every pod's rider draws theirs (Riders), so it
+	-- is up and held as the game holds it when the body takes over.
+	DRAW = FOOT - Riders.DRAW_BEFORE_END,
 	-- Off its ramp: the pod shuts behind them and lifts off.
 	FOOT = FOOT,
 	SHUT = FOOT + 0.05,
@@ -107,6 +118,8 @@ export type TLanding = {
 	Random: Random,
 	-- Gives the camera back on the player's own view (StationController): the view it hands back on, or nil.
 	ReturnPose: () -> CFrame?,
+	-- The player's own body (hidden under the commander's copy): the gun the copy draws is a copy of the one it holds.
+	Own: Model?,
 	-- Seconds the clock has been held at WAIT for the Decoy, and whether it was pressed (or fired for them).
 	Held: number,
 	IsPressed: boolean,
@@ -136,8 +149,15 @@ local function once(landing: TLanding, name: string, at: number, t: number): boo
 	return true
 end
 
--- `cabin` and its light: the fall's pod stood apart to look inside (Fall.Cabin's), handed on.
-function Landing.New(stage: Fall.TDrop, cabin: any, cabinLight: PointLight, returnPose: () -> CFrame?): TLanding
+-- `cabin` and its light: the fall's pod stood apart to look inside (Fall.Cabin's), handed on; `own`: the player's own
+-- body, hidden under the copy.
+function Landing.New(
+	stage: Fall.TDrop,
+	cabin: any,
+	cabinLight: PointLight,
+	returnPose: () -> CFrame?,
+	own: Model?
+): TLanding
 	local frame = podViews.Frame({ stage.Landing })
 	local landing: TLanding = {
 		Stage = stage,
@@ -154,12 +174,15 @@ function Landing.New(stage: Fall.TDrop, cabin: any, cabinLight: PointLight, retu
 		TurnFrom = nil,
 		Random = Random.new(31),
 		ReturnPose = returnPose,
+		Own = own,
 		Held = 0,
 		IsPressed = false,
 	}
 	local pod = landing.Pod
 	if pod then
-		dropPodShow.Timer(pod, dropPodRig.LIGHTS, dropPodRig.Colors.Leaving)
+		-- Lit and blue as it was through scenes 4 and 5 (the real arrival's colour), with no sweep on landing.
+		dropPodShow.Timer(pod, dropPodRig.LIGHTS, dropPodRig.Colors.Ready)
+		dropPodShow.Powered(pod)
 		pod.Feel = function(_at: Vector3, strength: number)
 			landing.Shake = math.max(landing.Shake, strength * 1.5)
 		end
@@ -185,6 +208,24 @@ local function hit(landing: TLanding)
 	landing.Shake = 3.4
 	Commander.Clip(stage.Body, "Impact", 1, 0, 0.05)
 	stage.Beat(2)
+end
+
+-- A fist on the hull from outside, `strength` of a full blow.
+local function knock(landing: TLanding, strength: number)
+	landing.Stage.Cue("Intro/Thud", strength)
+	landing.Shake = math.max(landing.Shake, 0.6 * strength)
+end
+
+-- The commander's gun drawn from their hands as they come off the ramp: a copy of the one their own body holds, drawn
+-- and held by the game's own hold (BodyPoseController), as a pod's rider draws theirs (Riders), so the body takes over
+-- with nothing jumping. Their walk out stays the clip's: the copy turns about where it puts them.
+local function draw(landing: TLanding)
+	local own = landing.Own
+	if not own then return end
+	local model = landing.Stage.Body.Model
+	BodyPoseController.Adopt(model, true)
+	BodyPoseController.Ahead(model, true)
+	Riders.DrawGun(model, own)
 end
 
 ----------------------------------------------------------------------------------------------------------------------
@@ -215,13 +256,14 @@ local function outside(landing: TLanding, t: number): (Vector3, Vector3, number)
 		local look = falling:Lerp(front.PodLook, ease(span(t, T.HIT - 0.15, T.HIT + 0.2)))
 		return base + back * kick + UP * (creep * 1.2), look, 56 + landing.Shake * 3
 	elseif t < T.CUT_INSIDE then
-		-- Up over their heads, turning slowly round the front of the pod as they close on it from every side.
-		local u = ease(span(t, T.CUT_PUSH - 0.3, T.CUT_INSIDE + 0.4))
+		-- Up over their heads, swinging round the front of the pod and coming down onto its hull as they close on it
+		-- from every side, so the cut inside comes as they reach it.
+		local u = ease(span(t, T.CUT_PUSH - 0.3, T.CUT_INSIDE + 0.3))
 		local out = front.Near - front.PodLook
-		local turn = CFrame.Angles(0, math.rad(28 - u * 42), 0)
-		local reach = (out * FLAT).Magnitude * (1.35 - u * 0.4)
-		local eye = front.PodLook + turn:VectorToWorldSpace((out * FLAT).Unit) * reach + UP * (18 - u * 9)
-		return eye, front.PodLook + UP * (u * 1.2 - 1), 56 - u * 6
+		local turn = CFrame.Angles(0, math.rad(28 - u * 46), 0)
+		local reach = (out * FLAT).Magnitude * (1.35 - u * 0.5)
+		local eye = front.PodLook + turn:VectorToWorldSpace((out * FLAT).Unit) * reach + UP * (16 - u * 9.5)
+		return eye, front.PodLook + UP * (u * 1.4 - 1), 58 - u * 8 + landing.Shake * 2
 	end
 	-- Out in front of the open door and over the heads of the dead, on the side away from the doll they are leaving
 	-- for (the field keeps that ground clear: TutorialService/Field's FRONT): the commander comes down the ramp behind
@@ -257,7 +299,8 @@ local function inside(landing: TLanding, t: number, dt: number): CFrame
 		dropPodRig.Lamp(rig, 0)
 		dropPodRig.Lights(rig, 2)
 		dropPodRig.Slit(rig, nil)
-		landing.ThudAt = landing.Clock + 0.4
+		-- A blow on the cut: the fists heard outside go on inside at once.
+		landing.ThudAt = landing.Clock + 0.12
 	end
 	-- On the scene's own clock: the landing's holds still while it waits for the Decoy, and the fists go on.
 	if landing.Clock >= landing.ThudAt then
@@ -344,16 +387,21 @@ function Landing.Step(landing: TLanding, t: number, dt: number): (CFrame, number
 		landing.Shake = math.max(landing.Shake, 1.5)
 	end
 	if once(landing, "titleOut", T.TITLE_OUT, t) then stage.Title(false) end
+	-- The first of them at the hull: their fists on it, heard from outside, each jolting the shot.
+	if once(landing, "knock", T.KNOCK, t) then knock(landing, 0.9) end
+	if once(landing, "knock2", T.KNOCK + 0.28, t) then knock(landing, 0.75) end
 
 	-- Scene 7 (from T.CUT_INSIDE: the cut inside is the camera's, below).
 	if once(landing, "press", T.WAIT + 0.001, t) then
 		landing.Jolt = 1
 		Commander.Kick(body, 1, 2)
 	end
-	if once(landing, "crack", T.CRACK, t) and pod then
+	if once(landing, "crack", T.CRACK, t) and pod then dropPodShow.Open(pod, T.CRACK) end
+	-- The inside's light and cabin go only as the camera leaves them: gone at the crack, the inside shot's last tenth
+	-- of a second drew the commander sat in the open sky (the cabin stands far over the map).
+	if once(landing, "lit", T.CUT_DOOR, t) then
 		stage.Look(nil)
 		landing.Cabin.Model.Parent = nil
-		dropPodShow.Open(pod, T.CRACK)
 	end
 	-- The server throws it (TutorialService's Decoy beat) as the shot outside looks at the doorway.
 	if once(landing, "throw", T.THROW, t) then stage.Beat(4) end
@@ -368,6 +416,7 @@ function Landing.Step(landing: TLanding, t: number, dt: number): (CFrame, number
 		if once(landing, "open", T.OPEN, t) then Commander.Clip(body, "Seat", 1, 0, 0.01) end
 		if once(landing, "down", T.DOWN, t) then stage.Beat(3) end
 		if once(landing, "out", T.OUT, t) then Commander.Clip(body, "GetOut", 1, 0, 0.2) end
+		if once(landing, "draw", T.DRAW, t) then draw(landing) end
 		-- Off the ramp: their eyes on the crowd on the doll, the pod shut and gone up behind them.
 		if once(landing, "watch", T.FOOT - 0.5, t) then
 			body.LookPoint = (landing.Frame * CFrame.new(TutorialCore.DECOY_AT)).Position + UP * 2

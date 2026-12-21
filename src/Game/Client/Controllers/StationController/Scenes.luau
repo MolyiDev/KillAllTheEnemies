@@ -1,9 +1,10 @@
 -- The tutorial's cinematic in numbered scenes (PlanTutorial.md, "The scenes, numbered"), so "scene 3" names one place in
--- it: each scene is a stretch of one part's own clock (the dig, the station, the fall, the landing, the scan, the Cannon
--- and the escape), and the tag in the screen's top right corner (StationController: on in Studio, `station scenes`
+-- it: each scene is a stretch of one part's own clock (the dig, the station, the fall, the landing, the Cannon and the
+-- escape), and the tag in the screen's top right corner (StationController: on in Studio, `station scenes`
 -- flips it) shows the one playing and how far into it. A beat moved in a part moves its scene with it: the edges are
 -- read off the parts' own beats, never written here as numbers. `tutorial scene <n>` starts at one (IntroAt, EscapeAt;
--- the server sets up the story's: TutorialCore.SCENES, whose numbers are this list's).
+-- the server sets up the story's: TutorialCore.SCENES, whose numbers are this list's). 8, the scan, is a beat in play
+-- with no scene (the user's, 2026-12-20): it keeps its number for `tutorial scene 8`, and no tag shows while it plays.
 -- A plain module: StationController asks it which scene a part's clock is in and draws the tag it makes.
 local Players = game:GetService("Players")
 local SoundService = game:GetService("SoundService")
@@ -21,7 +22,7 @@ local Scenes = {}
 
 -- Each part of the cinematic with a clock of its own. "Cannon" is the T-Rex's charge up to the press, "Fired" the
 -- Cannon's scene from the press (its clock from the press).
-export type TPart = "Dig" | "Station" | "Fall" | "Landing" | "Scan" | "Cannon" | "Fired" | "Escape"
+export type TPart = "Dig" | "Station" | "Fall" | "Landing" | "Cannon" | "Fired" | "Escape"
 
 -- Number: what the user calls it by. From: where it starts on its part's clock (it runs to the next one of the same
 -- part, or the part's end).
@@ -45,11 +46,10 @@ Scenes.LIST = table.freeze({
 	entry(5, "THE DROP", "Fall", 0),
 	entry(6, "THE LANDING", "Landing", 0),
 	entry(7, "THE DECOY", "Landing", LANDING_T.CUT_INSIDE),
-	entry(8, "THE SCAN", "Scan", 0),
 	entry(9, "THE T-REX'S CHARGE", "Cannon", 0),
 	entry(10, "THE ORBITAL CANNON", "Fired", 0),
 	entry(11, "LIFT-OFF", "Escape", 0),
-	entry(12, "OVER THE PLANET", "Escape", ESCAPE_T.CUT_SPACE),
+	entry(12, "THE PHOTO", "Escape", ESCAPE_T.CUT_SPACE),
 	entry(13, "THE DIG, AFTER", "Escape", ESCAPE_T.CUT_DIG),
 })
 

@@ -2929,9 +2929,19 @@ HudController.OnStart = function()
 				end,
 				true
 			),
-			hudRoot("HudUltimate", Tune.DISPLAY_ORDERS.Live, {
-				Components.FadeGroup("LowerLive", lowerShown, { Size = UDim2.fromScale(1, 1) }, { ultimateSlot }),
-			}),
+			-- Kept up as the abilities' cards are (the tutorial's ULT card lit in the Cannon's scene).
+			hudRoot(
+				"HudUltimate",
+				Tune.DISPLAY_ORDERS.Live,
+				{
+					Components.FadeGroup("LowerLive", lowerShown, { Size = UDim2.fromScale(1, 1) }, { ultimateSlot }),
+				},
+				nil,
+				function()
+					return not SettingsController.IsOpen() and not AdminController.IsOpen() and UiFade.IsKeptUp()
+				end,
+				true
+			),
 			-- The bought abilities' slots move on their own: one flying in, one cast, a refusal, the row closing up.
 			hudRoot("HudCharges", Tune.DISPLAY_ORDERS.Live, {
 				Components.FadeGroup(

@@ -605,14 +605,17 @@ local function words(tl: TTimeline, line): TextLabel
 	})
 end
 
--- The prompt's action lettered (`line` as words' less Font, Color as its colour), sliding in as a line does.
+-- The prompt's action lettered (`line` as words' less Font, Color as its colour, its Y a number or a function of the
+-- words), sliding in as a line does.
 local function titleWords(tl: TTimeline, line): Frame
 	local arrived = arrivalOf(tl, line)
+	local y = line.Y
 
 	return Lettered.Words({
 		AnchorPoint = Vector2.new(0, 0.5),
 		Position = function()
-			return UDim2.fromOffset(Layout.WORDS_LEFT - 20 * (1 - Motion.Decelerate(arrived())), line.Y)
+			local at = if type(y) == "function" then y() else y
+			return UDim2.fromOffset(Layout.WORDS_LEFT - 20 * (1 - Motion.Decelerate(arrived())), at)
 		end,
 		Size = line.Size,
 		MaxWidth = line.Width,
@@ -884,7 +887,12 @@ function WorldPrompt.Plate(spec: TSpec, tl: TTimeline): TextButton
 			ChangedAt = spec.ChangedAt,
 			Size = Layout.TITLE,
 			Color = Palette.Pink,
-			Y = Layout.TITLE_Y,
+			-- Alone (no words under it) it stands in the plate's middle, never over an empty line.
+			Y = function(): number
+				local given = spec.Sub
+				local sub = if type(given) == "function" then given() else given
+				return if sub == "" then height / 2 else Layout.TITLE_Y
+			end,
 			Width = spec.WordsWidth,
 			Delay = 0.1,
 		}),

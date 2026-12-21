@@ -103,6 +103,8 @@ local Tune = table.freeze({
 	-- The crater of its own dark rock: CRATER_SHARE of its warning's radius, its slabs this big, standing a while.
 	CRATER_SHARE = 0.8,
 	CRATER_SIZE = 0.5,
+	-- How far past its ring a crater's slab can rest (its jitter and the clumps stuck on it), for EndCrater.
+	CRATER_REACH = 4,
 	-- A crystal growing in its crater: its sparkle and a small ring of it.
 	GROW = table.freeze({ Core = 1, CrystalRays = 10, Glints = 14, CrystalRing = 1 }),
 	-- A blow on a crystal: its glints and a chip of it (the controller's HIT_FX_SECONDS apart).
@@ -202,7 +204,10 @@ export type TWarning = { Flat: floorWarning.TFlat, Age: number, LandedAt: number
 export type THum = { Part: Part, Motes: ParticleEmitter, Rate: number, Speed: number }
 
 -- A scorch left on the floor: its flat part and decal, and the clock it starts fading at.
-type TScorch = { Part: Part, Decal: Decal, FadeFrom: number, Shown: number }
+type TScorch = { Part: Part, Decal: Decal, Feet: Vector3, FadeFrom: number, Shown: number }
+
+-- A landing's crater, as Land made it, for EndCrater.
+export type TCrater = { Feet: Vector3, Radius: number }
 
 local kit: TKit? = nil
 local folder: Folder? = nil
@@ -901,7 +906,7 @@ local function newScorch(): TScorch
 	decal.Color3 = Fire.Soot
 	decal.Parent = part
 	part.Parent = meteorFx.Folder()
-	return { Part = part, Decal = decal, FadeFrom = 0, Shown = 0 }
+	return { Part = part, Decal = decal, Feet = Vector3.zero, FadeFrom = 0, Shown = 0 }
 end
 
 -- A scorch under a landing at `feet`, its warning `radius` out, fading after `hold`: one faded before, or a new one.
@@ -912,6 +917,7 @@ local function scorch(feet: Vector3, radius: number, hold: number)
 	-- Just over the floor: under the warnings' marks, over the floor's own studs.
 	mark.Part.CFrame = CFrame.new(feet + UP * 0.04) * CFrame.Angles(0, random:NextNumber(0, 2 * math.pi), 0)
 	mark.Decal.Transparency = Tune.SCORCH_CLEAR
+	mark.Feet = feet
 	mark.FadeFrom = clock + hold
 	mark.Shown = 1 - Tune.SCORCH_CLEAR
 	table.insert(scorches, mark)
@@ -921,8 +927,8 @@ end
 -- the fireball, rays and dark pixels, a ring of dust out along the floor and puffs of it rolling out, the smoke column,
 -- embers, its rock flung out in chunks (a few still hot), the crater of its own dark rock standing `hold` seconds on a
 -- scorched floor; with `hasCrystal` its crystal's sparkle; `isBare`, with no dust ring (a square frame: past 20 studs out it
--- reads as a pane on the floor, and what lands that big throws waves of its own).
-function meteorFx.Land(feet: Vector3, radius: number, hasCrystal: boolean, hold: number, isBare: boolean?)
+-- reads as a pane on the floor, and what lands that big throws waves of its own). Returns its crater.
+function meteorFx.Land(feet: Vector3, radius: number, hasCrystal: boolean, hold: number, isBare: boolean?): TCrater
 	gargoyleFx.Painted(paint, function()
 		gargoyleFx.Blow(feet, radius, 0, Tune.LAND_BRICKS, Fire.Hue)
 	end)
@@ -947,6 +953,22 @@ function meteorFx.Land(feet: Vector3, radius: number, hasCrystal: boolean, hold:
 		{ Size = Tune.CRATER_SIZE }
 	)
 	scorch(feet, radius, hold)
+
+	return { Feet = feet, Radius = radius }
+end
+
+-- A crater and its scorch going `delay` seconds from now instead of when its hold ends: what stood in it is gone (a
+-- crystal broken, a machine lifted off). What holds a crater for its own life calls this as it goes, and its hold is
+-- only a bound.
+function meteorFx.EndCrater(crater: TCrater, delay: number)
+	local feet = crater.Feet
+	brokenFloor.SinkNear(slabs, feet, crater.Radius * Tune.CRATER_SHARE + Tune.CRATER_REACH, delay)
+	local fadeFrom = clock + delay
+	for _, mark in scorches do
+		local off = mark.Feet - feet
+		if off.X * off.X + off.Z * off.Z > Tune.CRATER_REACH * Tune.CRATER_REACH then continue end
+		if mark.FadeFrom > fadeFrom then mark.FadeFrom = fadeFrom end
+	end
 end
 
 -- ============================== Its crystal

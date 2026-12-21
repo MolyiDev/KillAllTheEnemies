@@ -229,6 +229,10 @@ local UNKNOWN_CHIPS = table.freeze({ UNKNOWN_CHIP, UNKNOWN_CHIP })
 -- The most effects a recipe has: a chip each, two to a row.
 local MOST_EFFECTS = 4
 
+-- A word of the tags' row before it is built: a tag (Word, Color, IsFilled), or the "+" between a recipe's shards.
+type TTagWord = { Word: string, Color: Color3, IsFilled: boolean? } | { IsPlus: true }
+local PLUS: TTagWord = table.freeze({ IsPlus = true })
+
 -- A tag (Components.Tag): the category strong in its colour (lettered white on pink and violet as the rarities are, ink
 -- on the brighter ones), or a quiet one in it.
 -- `width` fixes its width (its word centred in it); nil sizes it to its word.
@@ -888,42 +892,131 @@ function Info.Build(state: Types.TIndexState, actions: Types.TIndexActions, elap
 		})
 	end
 
-	-- Each tag word's width in design px, measured off the thread (TextService waits for the font): a tag in the row
-	-- that shrinks to fit is given its width, so its word stays in its middle. Sized by its own word, the shrunk row
-	-- drew more room after the word than before it.
+	-- Each tag word's width in design px (its plate's pads included; the "+" bare), measured by TextService off the
+	-- thread, never off the drawn row: a tag is given its width, so its word stays in its middle, and the row's shrink
+	-- is worked out from these. Read back off the row, the shrink moved what it read (every label's text size is
+	-- rounded again under a new scale) and the tags grew and shrank for good.
 	local tagWidths = source({} :: { [string]: number })
 	local measuring: { [string]: boolean } = {}
-	local function measureTag(word: string)
-		if measuring[word] then return end
-		measuring[word] = true
+	local function widthKey(entry: any): string
+		return if entry.IsPlus then "+" else Translate.T(entry.Word)
+	end
+	-- The row's words not measured yet, in one task and one write: each write builds the row again.
+	local function measureTags(words: { TTagWord })
+		local asked: { [string]: number } = {}
+		for _, entry: any in words do
+			local word = widthKey(entry)
+			if measuring[word] then continue end
+			measuring[word] = true
+			asked[word] = if entry.IsPlus then 0 else Layout.TAG_PAD
+		end
+		if next(asked) == nil then return end
+
 		-- Deferred: asked from inside the tags' derive, a measure answered at once would write its source while vide
 		-- is still running that derive.
 		task.defer(function()
 			local params = Instance.new("GetTextBoundsParams")
 			params.Font = Font.Display
 			params.Size = Layout.TAG_TEXT - TextSizeBoost()
-			params.Text = word
-			local isMeasured, bounds = pcall(TextService.GetTextBoundsAsync, TextService, params)
-			if not isMeasured then return end
+			local measured = {}
+			for word, pad in asked do
+				params.Text = word
+				local isMeasured, bounds = pcall(TextService.GetTextBoundsAsync, TextService, params)
+				if isMeasured then measured[word] = math.ceil(bounds.X) + 2 * pad end
+			end
+			-- Cloned after the measures, which yield: another row's may have been written meanwhile.
 			local widths = table.clone(tagWidths())
-			widths[word] = math.ceil(bounds.X) + 2 * Layout.TAG_PAD
+			for word, width in measured do
+				widths[word] = width
+			end
 			tagWidths(widths)
 		end)
 	end
 
-	-- A recipe's shards as its tags, one plus the other; hidden until it is brewed.
-	local function recipeTags(recipe, isShown: boolean, widths: { [string]: number }): { Instance }
-		local row = {}
-		for index, shardId in recipe.Shards do
-			local shard = DataCore.Shards.ById[shardId]
-			local word = if isShown then LabParts.ShardsWord(shard) else Parts.UNKNOWN
-			local color = if isShown then shard.Color else Palette.Lavender
-			if index > 1 then
-				table.insert(
-					row,
-					Label({
+	-- What the tags' row says.
+	local tagWords = derive(function(): { TTagWord }
+		local currentRelic = relic()
+		if currentRelic then
+			local isPassive = (currentRelic :: any).Passive ~= nil
+			local words = if isPassive
+				then { { Word = "PASSIVE", Color = Parts.CATEGORIES[Parts.PASSIVES].Accent, IsFilled = true } }
+				else { { Word = "RELIC", Color = Parts.CATEGORIES[Parts.RELICS].Accent, IsFilled = true } }
+			if isFound() and not isPassive then
+				local look = Parts.RelicRarity(currentRelic)
+				table.insert(words, { Word = look.Word, Color = look.Accent })
+				if currentRelic.Slot == "Ammo" then table.insert(words, { Word = "AMMO", Color = look.Accent }) end
+			end
+			return words
+		end
+		local currentEvent = event()
+		if currentEvent then
+			local words = { { Word = "EVENT", Color = Parts.CATEGORIES[Parts.EVENTS].Accent, IsFilled = true } }
+			if isMet() then
+				for _, word in currentEvent.IndexTags do
+					table.insert(words, { Word = word, Color = currentEvent.Accent })
+				end
+			end
+			return words
+		end
+		local recipe = potion()
+		if recipe then
+			-- Its shards, one plus the other; hidden until it is brewed.
+			local isShown = isBrewed()
+			local words: { TTagWord } = {}
+			for index, shardId in recipe.Shards do
+				local shard = DataCore.Shards.ById[shardId]
+				if index > 1 then table.insert(words, PLUS) end
+				table.insert(words, {
+					Word = if isShown then LabParts.ShardsWord(shard) else Parts.UNKNOWN,
+					Color = if isShown then shard.Color else Palette.Lavender,
+				})
+			end
+			return words
+		end
+		local current = enemy()
+		local category = Parts.CATEGORIES[Parts.CategoryOf(current)]
+		local words =
+			{ { Word = if current.IsBoss then "BOSS" else "MONSTER", Color = category.Accent, IsFilled = true } }
+		if isKnown() then
+			for _, word in Parts.AttackWords(current) do
+				table.insert(words, { Word = word, Color = Parts.Threat(current).Accent })
+			end
+			-- What its kills drop for the lab and the black market.
+			local shard = PotionsCore.ShardOf(current)
+			if shard then table.insert(words, { Word = LabParts.ShardsWord(shard), Color = shard.Color }) end
+		end
+		return words
+	end)
+
+	-- How far the row is shrunk to fit the panel (two bosses' shards are wider than it): 1 until every word is measured.
+	local tagsFit = derive(function(): number
+		local widths = tagWidths()
+		Translate.Version()
+		local natural = 0
+		for index, entry in tagWords() do
+			local width = widths[widthKey(entry)]
+			if not width then return 1 end
+			natural += width + if index > 1 then Layout.TAG_GAP else 0
+		end
+		return math.min(1, Layout.NAME_SIZE.X / natural)
+	end)
+
+	-- Rebuilt for each pick, as the subject becomes known and as a word is measured: a row's tags are laid out once. The
+	-- old row is destroyed after vide has unparented it: it unparents a branch's instances after its cleanup, and a
+	-- destroyed instance's Parent is locked.
+	local tags = derive(function()
+		local words = tagWords()
+		local widths = tagWidths()
+		-- Built again in another language.
+		Translate.Version()
+		return vide.untrack(function()
+			measureTags(words)
+			local row = table.create(#words)
+			for index, entry: any in words do
+				if entry.IsPlus then
+					row[index] = Label({
 						Name = "Plus",
-						LayoutOrder = 2 * index - 2,
+						LayoutOrder = index,
 						AutomaticSize = Enum.AutomaticSize.X,
 						Size = UDim2.fromOffset(0, Layout.TAG_HEIGHT),
 						TextYAlignment = Enum.TextYAlignment.Center,
@@ -931,96 +1024,9 @@ function Info.Build(state: Types.TIndexState, actions: Types.TIndexActions, elap
 						TextColor3 = Palette.Lavender,
 						Text = "+",
 					})
-				)
-			end
-			local width = widths[Translate.T(word)]
-			if not width then measureTag(Translate.T(word)) end
-			table.insert(row, tag(word, color, false, 2 * index - 1, width))
-		end
-
-		return row
-	end
-
-	-- How far the tags' row is shrunk to fit the panel. Its natural width is its drawn width over the shrink (a UIScale
-	-- scales the drawn width with it), and a shrink is written only on a real change, so the fit never chases itself.
-	local tagsFit = source(1)
-	local tagsRoom: Frame? = nil
-	local tagsRow: Frame? = nil
-	local function fitTags()
-		local room, drawn = tagsRoom, tagsRow
-		if not room or not drawn or drawn.AbsoluteSize.X <= 0 then return end
-		local natural = drawn.AbsoluteSize.X / tagsFit()
-		local wanted = math.min(1, room.AbsoluteSize.X / natural)
-		if math.abs(wanted - tagsFit()) > 0.01 then tagsFit(wanted) end
-	end
-
-	-- Rebuilt for each pick and as the enemy becomes known: a row's tags are laid out once. The old row is destroyed
-	-- after vide has unparented it: it unparents a branch's instances after its cleanup, and a destroyed instance's
-	-- Parent is locked.
-	local tags = derive(function()
-		local current = enemy()
-		local isShown = isKnown()
-		local recipe = potion()
-		local isRecipeShown = isBrewed()
-		local currentEvent = event()
-		local isEventShown = isMet()
-		local currentRelic = relic()
-		local isRelicShown = isFound()
-		local widths = tagWidths()
-		-- Built again in another language.
-		Translate.Version()
-		return vide.untrack(function()
-			if currentRelic then
-				local isPassive = (currentRelic :: any).Passive ~= nil
-				local row = if isPassive
-					then { tag("PASSIVE", Parts.CATEGORIES[Parts.PASSIVES].Accent, true, 1) }
-					else { tag("RELIC", Parts.CATEGORIES[Parts.RELICS].Accent, true, 1) }
-				if isRelicShown and not isPassive then
-					local look = Parts.RelicRarity(currentRelic)
-					row[2] = tag(look.Word, look.Accent, false, 2)
-					if currentRelic.Slot == "Ammo" then row[3] = tag("AMMO", look.Accent, false, 3) end
+					continue
 				end
-				vide.cleanup(function()
-					for _, item in row do
-						task.defer(item.Destroy, item)
-					end
-				end)
-				return row
-			end
-			if currentEvent then
-				local row = { tag("EVENT", Parts.CATEGORIES[Parts.EVENTS].Accent, true, 1) }
-				if isEventShown then
-					for index, word in currentEvent.IndexTags do
-						row[index + 1] = tag(word, currentEvent.Accent, false, index + 1)
-					end
-				end
-				vide.cleanup(function()
-					for _, item in row do
-						task.defer(item.Destroy, item)
-					end
-				end)
-				return row
-			end
-			if recipe then
-				local row = recipeTags(recipe, isRecipeShown, widths)
-				vide.cleanup(function()
-					for _, item in row do
-						task.defer(item.Destroy, item)
-					end
-				end)
-				return row
-			end
-			local category = Parts.CATEGORIES[Parts.CategoryOf(current)]
-			local row = {
-				tag(if current.IsBoss then "BOSS" else "MONSTER", category.Accent, true, 1),
-			}
-			if isShown then
-				for index, word in Parts.AttackWords(current) do
-					row[index + 1] = tag(word, Parts.Threat(current).Accent, false, index + 1)
-				end
-				-- What its kills drop for the lab and the black market.
-				local shard = PotionsCore.ShardOf(current)
-				if shard then row[#row + 1] = tag(LabParts.ShardsWord(shard), shard.Color, false, #row + 1) end
+				row[index] = tag(entry.Word, entry.Color, entry.IsFilled == true, index, widths[widthKey(entry)])
 			end
 			vide.cleanup(function()
 				for _, item in row do
@@ -1104,9 +1110,6 @@ function Info.Build(state: Types.TIndexState, actions: Types.TIndexActions, elap
 						Size = UDim2.fromOffset(Layout.NAME_SIZE.X, Layout.TAG_HEIGHT),
 						BackgroundTransparency = 1,
 						ZIndex = 4,
-						vide.action(function(instance: Instance)
-							tagsRoom = instance :: Frame
-						end),
 						-- Shrunk from its left to fit the panel: two bosses' shards are wider than it.
 						create("Frame")({
 							Name = "Row",
@@ -1116,10 +1119,6 @@ function Info.Build(state: Types.TIndexState, actions: Types.TIndexActions, elap
 							Size = UDim2.fromOffset(0, Layout.TAG_HEIGHT),
 							BackgroundTransparency = 1,
 							ZIndex = 4,
-							vide.action(function(instance: Instance)
-								tagsRow = instance :: Frame
-								instance:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitTags)
-							end),
 							create("UIScale")({ Scale = tagsFit }),
 							create("UIListLayout")({
 								FillDirection = Enum.FillDirection.Horizontal,

@@ -9033,3 +9033,44 @@ python3 upload.py DonorShades && sh build.sh && python3 paint_map.py blocky/expo
   studs over the eyes (measured in a playtest).
 - The locker's picture: `live/capture.py look_donor_shades`, `LookDonorShades`. Mesh 103778769089292, colour Image
   121485206971309 (`asset_ids.json`).
+
+## 127. The zombie's own head cut off and held up by its hair, a prop the client builds from its ids (the photo's trophy): uploaded, built by `trophyHead` (2026-12-20)
+
+`Assets/models/Enemies/Zombie/head/`, asked for as "upload a zombie head from the zombie model for it" (a trooper of
+Bravo holds it up in the squad's photo, Scene 12; the whole mummy rig held before sank into him).
+
+```sh
+cd Assets/models/Enemies/Zombie/head
+python3 head.py [preview]     # ZombieHead.bbmodel, tex/, head.json (Grip, SIZE, CENTRE); its checks; preview/*.png
+python3 export.py             # export/ (one mesh in the game's frame about the Grip), meshes/ for ror; winding checked
+TO_FBX_EXPORT=$PWD/export blender -b --factory-startup --python ../../../Abilities/Witch/to_fbx.py
+python3 upload.py --go        # head_ids.json; a changed mesh: `model` out of it, upload.rbxm deleted, ids into trophyHead
+python3 ../../../../../tools/uimatt/strip.py export/ZombieHead/upload.rbxm export/ZombieHead/upload_stripped.rbxm Tags
+cd ../../../../.. && lune run Assets/models/Enemies/Zombie/head/build_head.luau [local]   # zombie_head.rbxm / _local.rbxmx
+```
+
+- **It is the zombie's head, built by `zombie.py` itself** (imported, design 2's `hair` over design 1's `hang` jaw, its
+  ramps, painters and checks), at the body's size, 8 a stud. What a severed head adds is built with the same helpers:
+  the chin ends on a flat and a sixteen-sided **neck** comes out of it, cut across in a ragged V (`torn`), its axis
+  where R6's neck joint is (1.2 px back: centred under the face it was 0.13 px from the hanging jaw); out of the cut the
+  spine's bone and a crystal of the infection; a **hank** gathered out of the mop, tapering to the fist (the hair
+  crystal of design 2 went: it stood where the fist closes); **dead eyes** (the slits dark, one ember), the jaw slack (7
+  degrees where the body hangs it 4) and a **tongue** in a bruise tone of its own lolling over the lower teeth, two slabs
+  cut by one line through both their corners (cut at 45 degrees, each kept a sliver of a face).
+- **A neck two pixels long goes all dark under the body's painters** (`shade` darkens two rows under the chin,
+  `ragged` two over a torn edge): its own painter keeps its skin and raws only the last row here and there.
+- **The Grip contract** (what a scene codes against): a Model whose PrimaryPart `Grip` is where a fist closes, the
+  head hanging along its -Y, the face along its -Z, every part unanchored, massless, out of every query and welded to
+  the Grip. The Grip is a fist's half (0.5 studs) and 0.3 px over the highest hair: an R6 hand centred on it clears the
+  crown, and the hank runs 0.34 studs up past it inside the hand. `SIZE` (1.423, 2.668, 1.555) and `CENTRE` (-0.030,
+  -0.994, -0.149) are the mesh's box in the Grip's frame.
+- **Built on the client from its ids, no place holding it** (`AssetService:CreateMeshPartAsync` on the uploaded mesh,
+  then a `TextureID`): a script cannot give that MeshPart Pixelated sampling, so the map is also uploaded eight times
+  up by nearest (`color_big`) and stays hard under smooth sampling. The first `New` yields for the mesh; `Warm` fetches
+  it ahead. A `ReplicatedStorage.Models.TrophyHead` is cloned instead where one is (an offline run with the local copy
+  mounted: ree checked the contract on it, the head 0.9935 under a Grip pivoted to y 10).
+- 426 triangles, one mesh, a 32 x 96 map, no glow map (the family has none). `check.py` 0 to look at, its five
+  `.allow` lines the mouth's gap, the bone out of the cut, the two round flats' diagonals and the zombie's own missing
+  tooth; nothing wound to look in. Mesh 124636249551430 (Model 124426949390679), map 85377928895616, big map
+  138451907954364. Seen in `bbrender` (`preview/sheet.png`, `face.png`, `cut.png`, `held.png`) and ror
+  (`preview/ror/`); not in Blockbench (its MCP was down) nor in Studio.

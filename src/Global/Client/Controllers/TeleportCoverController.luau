@@ -20,6 +20,9 @@ local DISPLAY_ORDER = 50_000
 
 local gui: ScreenGui? = nil
 local screen: LoadingScreen.TLoadingScreen? = nil
+-- os.clock before which a teleport's cover waits (HoldUntil), and the cover waiting for it.
+local holdUntil = 0
+local heldCover: thread? = nil
 
 local function screenGui(name: string): ScreenGui
 	local made = Instance.new("ScreenGui")
@@ -61,8 +64,18 @@ function TeleportCoverController.Cover(words: string)
 	end)
 end
 
+-- A teleport starting before `osClock` puts its cover up only then: the lobby's launch sends its party on as the pods
+-- drop, so the run's server boots under the fall, and the fall stays in view. 0 lets the next cover go up at once.
+function TeleportCoverController.HoldUntil(osClock: number)
+	holdUntil = osClock
+end
+
 -- A teleport that did not happen hands the game back: the cover leaves the way every loading screen does.
 function TeleportCoverController.Uncover()
+	if heldCover then
+		task.cancel(heldCover)
+		heldCover = nil
+	end
 	local current = screen
 	local made = gui
 	if not current or not made then return end
@@ -86,7 +99,15 @@ TeleportCoverController.OnStart = function()
 	TeleportService:SetTeleportGui(plainGui())
 	Player.OnTeleport:Connect(function(teleportState: Enum.TeleportState, placeId: number)
 		if teleportState == Enum.TeleportState.RequestedFromServer or teleportState == Enum.TeleportState.Started then
-			TeleportCoverController.Cover(wordsFor(placeId))
+			local waitSeconds = holdUntil - os.clock()
+			if waitSeconds <= 0 then
+				TeleportCoverController.Cover(wordsFor(placeId))
+			elseif not heldCover then
+				heldCover = task.delay(waitSeconds, function()
+					heldCover = nil
+					TeleportCoverController.Cover(wordsFor(placeId))
+				end)
+			end
 		elseif teleportState == Enum.TeleportState.Failed then
 			TeleportCoverController.Uncover()
 		end

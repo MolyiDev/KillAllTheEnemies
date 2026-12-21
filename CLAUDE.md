@@ -112,7 +112,7 @@ history; 97384805316642 is a spare. The ids live in the project files (`servePla
 - **On the phone** (the user's Android over USB, any Roblox game, ours or another of the genre): `tools/phone/bench.py
   <s> <label>` (real frame times, clocks, temperatures, threads), `mp.py <label> [frames]` (the MicroProfiler dump
   over USB in seconds), `mpread.py <dump> [--under=TIMER] [--parents=TIMER]` (any dump summed per timer, through
-  LibMP), `restart.py` (every server onto the latest publish). With the settings' DEBUG INFO on, the client prints
+  LibMP), `restart.py` (every server onto the latest publish). With the settings' MEGA DEBUG on (staff only), the client prints
   `[perf]` counts to `adb logcat`. `performance/phone/README.md` opens with where the work stands and what is next,
   then the setup and the traps: a frame rounds up to the next refresh, Studio at 240 fps understates per-event work.
 - **Maps:** built in Studio, saved with the Game place under `ServerStorage.Maps` (a Model per `MapsCore.LIST` name),
@@ -352,8 +352,9 @@ Who owns what (Architecture.md, The run, has each one's detail):
 - **MissionsService**: what the run is for (PlanMissions.md), a kind a mission, its stages coming on later waves. **It is
   apart from the events** (the user's, 2026-12-16): events, the upgrade pod and bosses come on top of a stage as in any
   run, so whatever is set down on the map holds its floor (`mapRoom.Hold`; `IsClear` asks it) and a stage eases off under
-  a boss. **No pods come after a boss until it is done** (`RoundService.HoldRests`), and a stage never ends but by being
-  done. **Its progress comes from kills, and what is not killing brings monsters of its own that keep coming**: one
+  a boss and through a rest. **The pods and the stall come after every boss, done or not** (the user's, 2026-12-20): a
+  pod taken home before it is done leaves the mission's prize behind, and the pod's EXTRACT tip says so first
+  (`MissionsService.IsUndone`). A stage never ends but by being done. **Its progress comes from kills, and what is not killing brings monsters of its own that keep coming**: one
   monster kept alive must never make a mission safe.
 - **ChestsService** + **ChestsCore**: the chests that are no event's (PlanEvents.md section 12): one for sale turns up
   on the map every so often under a stream of light (`Client/Utils/chestBeam`), each player's price their own; a boss
@@ -370,7 +371,7 @@ Who owns what (Architecture.md, The run, has each one's detail):
   for run Gold, every player buying their own copies; the dice, the shredder and the Mythic Chest (Robux, a paid random
   item). Its one-use abilities go to the hotbar, a slot an ability after the gun's (copies stack in it), ten slots in
   all (`AbilityService.GiveCharge`, `CHARGED_SLOT`).
-  ECHO and the chest play their uploaded clips on the stall's clock (`StallController/Rig`, `Clips` written by
+  GOOBER and the chest play their uploaded clips on the stall's clock (`StallController/Rig`, `Clips` written by
   `Assets/models/TraderRobot/anim/game_clips.py`), and **the chest's goods are timed on both sides from
   `StallCore.Chest`**: change those numbers with its clips.
 - **AbilityService** + **AbilitiesCore**: classes; cooldowns, the ultimate's meter (kills, never time) and every effect

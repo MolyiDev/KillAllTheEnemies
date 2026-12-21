@@ -69,6 +69,8 @@ local Tune = table.freeze({
 	OPEN_DAMPING = 0.33,
 	-- By then every spring has settled: the pose is laid once and kept.
 	OPEN_SECONDS = 1.6,
+	-- A doll dancing in turn (a story's) eases out of one dance into the next over this long.
+	DANCE_BLEND = 0.45,
 	-- A blow flops the head, arms and legs (radians a second into each one's swing forward and out) on this spring:
 	-- an inflatable's soft limbs, the legs stiffer, as they stand on the floor.
 	FLOP = table.freeze({ 0, 5, 9, 9, 3, 3 }),
@@ -187,6 +189,10 @@ type TDecoy = {
 	Flop: { number },
 	FlopVelocity: { number },
 	IsStill: boolean,
+	-- The dances it does in turn through its life, each an equal share of it (a story's), and scratch rows for the one
+	-- it leaves as it blends into the next; nil holds Pose all its life.
+	Dances: { decoyPose.TPose }?,
+	Leaving: { { number } },
 }
 
 local random = Random.new()
@@ -390,8 +396,15 @@ function decoyFx.SetFloorParams(params: RaycastParams?)
 end
 
 -- Throws a decoy: `key` names it (and picks its pose), and it goes from `from` to the floor at `to` in
--- `flightSeconds`, then stands for `lifeSeconds`.
-function decoyFx.Throw(key: number, from: Vector3, to: Vector3, flightSeconds: number, lifeSeconds: number)
+-- `flightSeconds`, then stands for `lifeSeconds`. `dances` (decoyPose names) it does in turn instead.
+function decoyFx.Throw(
+	key: number,
+	from: Vector3,
+	to: Vector3,
+	flightSeconds: number,
+	lifeSeconds: number,
+	dances: { string }?
+)
 	if decoys[key] then decoyFx.Pop(key) end
 
 	local now = TimeCore.GameClock
@@ -399,9 +412,16 @@ function decoyFx.Throw(key: number, from: Vector3, to: Vector3, flightSeconds: n
 	local doll = buildDoll()
 	pose(doll, decoyPose.TUCK)
 	local rows, target = table.create(#decoyPose.TUCK), table.create(#decoyPose.TUCK)
+	local leaving = table.create(#decoyPose.TUCK)
 	for index, row in decoyPose.TUCK do
 		rows[index] = table.clone(row)
 		target[index] = table.clone(row)
+		leaving[index] = table.clone(row)
+	end
+	local dancing: { decoyPose.TPose } = {}
+	for _, name in dances or {} do
+		local found = decoyPose.Named(name)
+		if found then table.insert(dancing, found) end
 	end
 	decoys[key] = {
 		Doll = doll,
@@ -421,12 +441,14 @@ function decoyFx.Throw(key: number, from: Vector3, to: Vector3, flightSeconds: n
 		LeanVelocityZ = 0,
 		SqueakedAt = -math.huge,
 		SwayPhase = random:NextNumber(0, math.pi * 2),
-		Pose = decoyPose.Of(key),
+		Pose = if #dancing > 0 then dancing[1] else decoyPose.Of(key),
 		Target = target,
 		Rows = rows,
 		Flop = table.create(#decoyPose.PARTS * 2, 0),
 		FlopVelocity = table.create(#decoyPose.PARTS * 2, 0),
 		IsStill = false,
+		Dances = if #dancing > 0 then dancing else nil,
+		Leaving = leaving,
 	}
 end
 
@@ -559,18 +581,50 @@ local function opening(seconds: number, hertz: number): number
 	return 1 - fade * (math.cos(damped * seconds) + zeta * omega / damped * math.sin(damped * seconds))
 end
 
+-- `held`'s rows `seconds` into it, on a stand `lifeSeconds` long from there: its own, or a dance's moved into `out`.
+local function posed(held: decoyPose.TPose, out: decoyPose.TRows, seconds: number, lifeSeconds: number): decoyPose.TRows
+	local move = held.Move
+	if not move then return held.Rows end
+	for part, row in held.Rows do
+		table.move(row, 1, #row, 1, out[part])
+	end
+	move(out, seconds, lifeSeconds)
+	return out
+end
+
+-- The pose `decoy` is in `opened` seconds after landing, of a stand `life` long: its own, or with dances the one whose
+-- share of its life this is, run as if its stand began there (67 speeding up to the pop), the one before it blended
+-- out over DANCE_BLEND.
+local function danced(decoy: TDecoy, opened: number, life: number): decoyPose.TRows
+	local dances = decoy.Dances
+	if not dances then return posed(decoy.Pose, decoy.Target, opened, life) end
+	local share = life / #dances
+	local index = math.clamp(math.floor(opened / share) + 1, 1, #dances)
+	local from = share * (index - 1)
+	decoy.Pose = dances[index]
+	local target = posed(decoy.Pose, decoy.Target, opened - from, life - from)
+	local into = (opened - from) / Tune.DANCE_BLEND
+	if index == 1 or into >= 1 then return target end
+
+	local before = from - share
+	local last = posed(dances[index - 1], decoy.Leaving, opened - before, life - before)
+	local k = into * into * (3 - 2 * into)
+	local blended = decoy.Target
+	for part, row in target do
+		local out, was = blended[part], last[part]
+		for channel, value in row do
+			out[channel] = was[channel] + (value - was[channel]) * k
+		end
+	end
+
+	return blended
+end
+
 -- The rows `decoy` stands in `opened` seconds after landing: each part between its fold and its pose (a dance's moved
 -- for this moment), its limbs' flops on top, the arms and legs pushed out by the `swell`.
 local function mix(decoy: TDecoy, opened: number, swell: number)
-	local tuck, target, rows, flop = decoyPose.TUCK, decoy.Pose.Rows, decoy.Rows, decoy.Flop
-	local move = decoy.Pose.Move
-	if move then
-		for part, row in target do
-			table.move(row, 1, #row, 1, decoy.Target[part])
-		end
-		target = decoy.Target
-		move(target, opened, decoy.EndsAt - decoy.LandsAt)
-	end
+	local tuck, rows, flop = decoyPose.TUCK, decoy.Rows, decoy.Flop
+	local target = danced(decoy, opened, decoy.EndsAt - decoy.LandsAt)
 
 	for part, row in rows do
 		local share = opening(opened - Tune.OPEN_DELAYS[part], Tune.OPEN_FREQUENCIES[part])
@@ -650,7 +704,11 @@ local function stand(decoy: TDecoy, now: number, dt: number)
 		)
 	-- Once its springs have settled a held pose is laid once and kept, until a blow or the swell moves it again.
 	local opened = now - decoy.LandsAt
-	local isStill = opened >= Tune.OPEN_SECONDS and swell == 0 and not isFlopping and not decoy.Pose.Move
+	local isStill = opened >= Tune.OPEN_SECONDS
+		and swell == 0
+		and not isFlopping
+		and not decoy.Pose.Move
+		and not decoy.Dances
 	if not isStill or not decoy.IsStill then
 		mix(decoy, opened, swell)
 		pose(decoy.Doll, decoy.Rows)

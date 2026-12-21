@@ -3075,10 +3075,25 @@ function SerdesFunctions.Server_Cutscenes_WriteEVENT_TutorialField(Value1: { { A
 	buffer.writeu8(SendBuffer, BLOCK_START + 3, Value2)
 end
 
+function SerdesFunctions.Server_Cutscenes_WriteEVENT_TutorialShard(Value1: Vector3, Value2: Vector3, Value3: number): ()
+	-- Allocate BLOCK: 29 bytes
+	local BLOCK_START = Allocate(29)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 187)
+	local Vector = Value1
+	buffer.writef32(SendBuffer, BLOCK_START + 1, Vector.X)
+	buffer.writef32(SendBuffer, BLOCK_START + 5, Vector.Y)
+	buffer.writef32(SendBuffer, BLOCK_START + 9, Vector.Z)
+	local Vector = Value2
+	buffer.writef32(SendBuffer, BLOCK_START + 13, Vector.X)
+	buffer.writef32(SendBuffer, BLOCK_START + 17, Vector.Y)
+	buffer.writef32(SendBuffer, BLOCK_START + 21, Vector.Z)
+	buffer.writef32(SendBuffer, BLOCK_START + 25, Value3)
+end
+
 function SerdesFunctions.Server_Rest_WriteEVENT_Started(Value1: number, Value2: number): ()
 	-- Allocate BLOCK: 6 bytes
 	local BLOCK_START = Allocate(6)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 187)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 188)
 	buffer.writef32(SendBuffer, BLOCK_START + 1, Value1)
 	buffer.writeu8(SendBuffer, BLOCK_START + 5, Value2)
 end
@@ -3086,7 +3101,7 @@ end
 function SerdesFunctions.Server_Rest_WriteEVENT_Timer(Value1: number, Value2: boolean, Value3: number): ()
 	-- Allocate BLOCK: 14 bytes
 	local BLOCK_START = Allocate(14)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 188)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 189)
 	buffer.writef32(SendBuffer, BLOCK_START + 1, Value1)
 	buffer.writeu8(SendBuffer, BLOCK_START + 5, Value2 and 1 or 0)
 	buffer.writef64(SendBuffer, BLOCK_START + 6, Value3)
@@ -3095,7 +3110,7 @@ end
 function SerdesFunctions.Server_Rest_WriteEVENT_Pods(Value1: { Player }, Value2: { { At: Vector3, Yaw: number } }): ()
 	-- Allocate BLOCK: 5 bytes
 	local BLOCK_START = Allocate(5)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 189)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 190)
 	-- START ARRAY
 	buffer.writeu16(SendBuffer, BLOCK_START + 1, #Value1)
 	for Index = 1, #Value1 do
@@ -3133,7 +3148,7 @@ end
 function SerdesFunctions.Server_Rest_WriteEVENT_Choice(Value1: Player, Value2: number): ()
 	-- Allocate BLOCK: 2 bytes
 	local BLOCK_START = Allocate(2)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 190)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 191)
 	table.insert(SendInstances, Value1 or Null)
 	buffer.writeu8(SendBuffer, BLOCK_START + 1, Value2)
 end
@@ -3141,13 +3156,13 @@ end
 function SerdesFunctions.Server_Rest_WriteEVENT_Ended(Value: nil): ()
 	-- Allocate BLOCK: 1 bytes
 	local BLOCK_START = Allocate(1)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 191)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 192)
 end
 
 function SerdesFunctions.Server_Tricks_WriteEVENT_Fired(Value1: number, Value2: number, Value3: Vector3): ()
 	-- Allocate BLOCK: 16 bytes
 	local BLOCK_START = Allocate(16)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 192)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 193)
 	buffer.writeu16(SendBuffer, BLOCK_START + 1, Value1)
 	buffer.writeu8(SendBuffer, BLOCK_START + 3, Value2)
 	local Vector = Value3
@@ -3159,7 +3174,7 @@ end
 function SerdesFunctions.Server_Tricks_WriteEVENT_Charged(Value1: number, Value2: number): ()
 	-- Allocate BLOCK: 6 bytes
 	local BLOCK_START = Allocate(6)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 193)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 194)
 	buffer.writeu8(SendBuffer, BLOCK_START + 1, Value1)
 	buffer.writef32(SendBuffer, BLOCK_START + 2, Value2)
 end
@@ -3167,7 +3182,7 @@ end
 function SerdesFunctions.Server_Events_WriteEVENT_InPlay(Value: { string }): ()
 	-- Allocate BLOCK: 3 bytes
 	local BLOCK_START = Allocate(3)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 194)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 195)
 	-- START ARRAY
 	buffer.writeu16(SendBuffer, BLOCK_START + 1, #Value)
 		-- Allocate BLOCK: 2 bytes
@@ -3188,7 +3203,7 @@ end
 function SerdesFunctions.Server_Events_WriteEVENT_TreasureStarted(Value1: number, Value2: number, Value3: number, Value4: number): ()
 	-- Allocate BLOCK: 11 bytes
 	local BLOCK_START = Allocate(11)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 195)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 196)
 	buffer.writeu16(SendBuffer, BLOCK_START + 1, Value1)
 	buffer.writeu16(SendBuffer, BLOCK_START + 3, Value2)
 	buffer.writef32(SendBuffer, BLOCK_START + 5, Value3)
@@ -3198,7 +3213,7 @@ end
 function SerdesFunctions.Server_Events_WriteEVENT_TreasureSpill(Value1: number, Value2: Vector3, Value3: Player, Value4: number): ()
 	-- Allocate BLOCK: 17 bytes
 	local BLOCK_START = Allocate(17)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 196)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 197)
 	buffer.writeu16(SendBuffer, BLOCK_START + 1, Value1)
 	local Vector = Value2
 	buffer.writef32(SendBuffer, BLOCK_START + 3, Vector.X)
@@ -3211,7 +3226,7 @@ end
 function SerdesFunctions.Server_Events_WriteEVENT_TreasureDigging(Value1: number, Value2: number): ()
 	-- Allocate BLOCK: 7 bytes
 	local BLOCK_START = Allocate(7)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 197)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 198)
 	buffer.writeu16(SendBuffer, BLOCK_START + 1, Value1)
 	buffer.writef32(SendBuffer, BLOCK_START + 3, Value2)
 end
@@ -3219,7 +3234,7 @@ end
 function SerdesFunctions.Server_Events_WriteEVENT_TreasureEnded(Value1: number, Value2: number, Value3: number, Value4: Vector3, Value5: number): ()
 	-- Allocate BLOCK: 20 bytes
 	local BLOCK_START = Allocate(20)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 198)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 199)
 	buffer.writeu16(SendBuffer, BLOCK_START + 1, Value1)
 	buffer.writeu16(SendBuffer, BLOCK_START + 3, Value2)
 	buffer.writeu8(SendBuffer, BLOCK_START + 5, Value3)
@@ -3233,7 +3248,7 @@ end
 function SerdesFunctions.Server_Events_WriteEVENT_TreasureShares(Value1: number, Value2: number, Value3: number, Value4: number, Value5: number, Value6: number, Value7: number, Value8: number, Value9: number, Value10: number): ()
 	-- Allocate BLOCK: 41 bytes
 	local BLOCK_START = Allocate(41)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 199)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 200)
 	buffer.writeu16(SendBuffer, BLOCK_START + 1, Value1)
 	buffer.writef32(SendBuffer, BLOCK_START + 3, Value2)
 	buffer.writef64(SendBuffer, BLOCK_START + 7, Value3)
@@ -3249,7 +3264,7 @@ end
 function SerdesFunctions.Server_Events_WriteEVENT_TotemFalling(Value1: Vector3, Value2: number, Value3: number): ()
 	-- Allocate BLOCK: 21 bytes
 	local BLOCK_START = Allocate(21)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 200)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 201)
 	local Vector = Value1
 	buffer.writef32(SendBuffer, BLOCK_START + 1, Vector.X)
 	buffer.writef32(SendBuffer, BLOCK_START + 5, Vector.Y)
@@ -3261,7 +3276,7 @@ end
 function SerdesFunctions.Server_Events_WriteEVENT_TotemLanded(Value1: number, Value2: Vector3, Value3: number, Value4: number): ()
 	-- Allocate BLOCK: 23 bytes
 	local BLOCK_START = Allocate(23)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 201)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 202)
 	buffer.writeu16(SendBuffer, BLOCK_START + 1, Value1)
 	local Vector = Value2
 	buffer.writef32(SendBuffer, BLOCK_START + 3, Vector.X)
@@ -3274,7 +3289,7 @@ end
 function SerdesFunctions.Server_Events_WriteEVENT_TotemRaised(Value1: number, Value2: { number }, Value3: number): ()
 	-- Allocate BLOCK: 9 bytes
 	local BLOCK_START = Allocate(9)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 202)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 203)
 	buffer.writeu16(SendBuffer, BLOCK_START + 1, Value1)
 	-- START ARRAY
 	buffer.writeu16(SendBuffer, BLOCK_START + 3, #Value2)
@@ -3294,7 +3309,7 @@ end
 function SerdesFunctions.Server_Events_WriteEVENT_TotemShares(Value1: number, Value2: number, Value3: number, Value4: number, Value5: number, Value6: number, Value7: number, Value8: number, Value9: number): ()
 	-- Allocate BLOCK: 37 bytes
 	local BLOCK_START = Allocate(37)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 203)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 204)
 	buffer.writeu16(SendBuffer, BLOCK_START + 1, Value1)
 	buffer.writef32(SendBuffer, BLOCK_START + 3, Value2)
 	buffer.writef64(SendBuffer, BLOCK_START + 7, Value3)
@@ -3309,7 +3324,7 @@ end
 function SerdesFunctions.Server_Events_WriteEVENT_TotemEnded(Value1: number, Value2: number, Value3: Vector3, Value4: number): ()
 	-- Allocate BLOCK: 18 bytes
 	local BLOCK_START = Allocate(18)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 204)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 205)
 	buffer.writeu16(SendBuffer, BLOCK_START + 1, Value1)
 	buffer.writeu8(SendBuffer, BLOCK_START + 3, Value2)
 	local Vector = Value3
@@ -3322,7 +3337,7 @@ end
 function SerdesFunctions.Server_Events_WriteEVENT_HuntStarted(Value1: number, Value2: number, Value3: number, Value4: number, Value5: number): ()
 	-- Allocate BLOCK: 9 bytes
 	local BLOCK_START = Allocate(9)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 205)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 206)
 	buffer.writef32(SendBuffer, BLOCK_START + 1, Value1)
 	buffer.writeu8(SendBuffer, BLOCK_START + 5, Value2)
 	buffer.writeu8(SendBuffer, BLOCK_START + 6, Value3)
@@ -3333,7 +3348,7 @@ end
 function SerdesFunctions.Server_Events_WriteEVENT_HuntMound(Value1: number, Value2: Vector3, Value3: number, Value4: number, Value5: boolean, Value6: boolean): ()
 	-- Allocate BLOCK: 22 bytes
 	local BLOCK_START = Allocate(22)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 206)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 207)
 	buffer.writeu16(SendBuffer, BLOCK_START + 1, Value1)
 	local Vector = Value2
 	buffer.writef32(SendBuffer, BLOCK_START + 3, Vector.X)
@@ -3348,7 +3363,7 @@ end
 function SerdesFunctions.Server_Events_WriteEVENT_HuntStep(Value1: number, Value2: number, Value3: boolean): ()
 	-- Allocate BLOCK: 5 bytes
 	local BLOCK_START = Allocate(5)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 207)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 208)
 	buffer.writeu16(SendBuffer, BLOCK_START + 1, Value1)
 	buffer.writeu8(SendBuffer, BLOCK_START + 3, Value2)
 	buffer.writeu8(SendBuffer, BLOCK_START + 4, Value3 and 1 or 0)
@@ -3357,7 +3372,7 @@ end
 function SerdesFunctions.Server_Events_WriteEVENT_HuntDug(Value1: number, Value2: Vector3, Value3: boolean, Value4: number): ()
 	-- Allocate BLOCK: 20 bytes
 	local BLOCK_START = Allocate(20)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 208)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 209)
 	buffer.writeu16(SendBuffer, BLOCK_START + 1, Value1)
 	local Vector = Value2
 	buffer.writef32(SendBuffer, BLOCK_START + 3, Vector.X)
@@ -3370,7 +3385,7 @@ end
 function SerdesFunctions.Server_Events_WriteEVENT_HuntCoins(Value1: number, Value2: Vector3, Value3: Player, Value4: number, Value5: number): ()
 	-- Allocate BLOCK: 18 bytes
 	local BLOCK_START = Allocate(18)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 209)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 210)
 	buffer.writeu16(SendBuffer, BLOCK_START + 1, Value1)
 	local Vector = Value2
 	buffer.writef32(SendBuffer, BLOCK_START + 3, Vector.X)
@@ -3384,7 +3399,7 @@ end
 function SerdesFunctions.Server_Events_WriteEVENT_HuntOpened(Value1: number, Value2: Vector3, Value3: { Player }, Value4: { number }, Value5: { number }): ()
 	-- Allocate BLOCK: 21 bytes
 	local BLOCK_START = Allocate(21)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 210)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 211)
 	buffer.writeu16(SendBuffer, BLOCK_START + 1, Value1)
 	local Vector = Value2
 	buffer.writef32(SendBuffer, BLOCK_START + 3, Vector.X)
@@ -3426,14 +3441,14 @@ end
 function SerdesFunctions.Server_Events_WriteEVENT_HuntTooFar(Value: number): ()
 	-- Allocate BLOCK: 3 bytes
 	local BLOCK_START = Allocate(3)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 211)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 212)
 	buffer.writeu16(SendBuffer, BLOCK_START + 1, Value)
 end
 
 function SerdesFunctions.Server_Events_WriteEVENT_HuntEnded(Value1: number, Value2: number, Value3: number): ()
 	-- Allocate BLOCK: 6 bytes
 	local BLOCK_START = Allocate(6)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 212)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 213)
 	buffer.writeu8(SendBuffer, BLOCK_START + 1, Value1)
 	buffer.writeu16(SendBuffer, BLOCK_START + 2, Value2)
 	buffer.writeu16(SendBuffer, BLOCK_START + 4, Value3)
@@ -3442,7 +3457,7 @@ end
 function SerdesFunctions.Server_Events_WriteEVENT_MeteorStarted(Value1: number, Value2: number, Value3: number, Value4: number, Value5: number, Value6: number): ()
 	-- Allocate BLOCK: 10 bytes
 	local BLOCK_START = Allocate(10)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 213)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 214)
 	buffer.writef32(SendBuffer, BLOCK_START + 1, Value1)
 	buffer.writeu8(SendBuffer, BLOCK_START + 5, Value2)
 	buffer.writeu8(SendBuffer, BLOCK_START + 6, Value3)
@@ -3454,7 +3469,7 @@ end
 function SerdesFunctions.Server_Events_WriteEVENT_MeteorFalling(Value1: number, Value2: Vector3, Value3: number, Value4: number, Value5: boolean): ()
 	-- Allocate BLOCK: 24 bytes
 	local BLOCK_START = Allocate(24)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 214)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 215)
 	buffer.writeu16(SendBuffer, BLOCK_START + 1, Value1)
 	local Vector = Value2
 	buffer.writef32(SendBuffer, BLOCK_START + 3, Vector.X)
@@ -3468,7 +3483,7 @@ end
 function SerdesFunctions.Server_Events_WriteEVENT_MeteorCrystal(Value1: number, Value2: Vector3, Value3: number, Value4: number, Value5: number, Value6: number, Value7: boolean): ()
 	-- Allocate BLOCK: 27 bytes
 	local BLOCK_START = Allocate(27)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 215)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 216)
 	buffer.writeu16(SendBuffer, BLOCK_START + 1, Value1)
 	local Vector = Value2
 	buffer.writef32(SendBuffer, BLOCK_START + 3, Vector.X)
@@ -3484,7 +3499,7 @@ end
 function SerdesFunctions.Server_Events_WriteEVENT_MeteorStep(Value1: number, Value2: number, Value3: Player, Value4: number, Value5: number): ()
 	-- Allocate BLOCK: 8 bytes
 	local BLOCK_START = Allocate(8)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 216)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 217)
 	buffer.writeu16(SendBuffer, BLOCK_START + 1, Value1)
 	buffer.writeu8(SendBuffer, BLOCK_START + 3, Value2)
 	table.insert(SendInstances, Value3 or Null)
@@ -3495,7 +3510,7 @@ end
 function SerdesFunctions.Server_Events_WriteEVENT_MeteorMined(Value1: number, Value2: Vector3, Value3: { Player }, Value4: { number }, Value5: { number }): ()
 	-- Allocate BLOCK: 21 bytes
 	local BLOCK_START = Allocate(21)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 217)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 218)
 	buffer.writeu16(SendBuffer, BLOCK_START + 1, Value1)
 	local Vector = Value2
 	buffer.writef32(SendBuffer, BLOCK_START + 3, Vector.X)
@@ -3537,7 +3552,7 @@ end
 function SerdesFunctions.Server_Events_WriteEVENT_MeteorBurst(Value1: number, Value2: Vector3, Value3: number): ()
 	-- Allocate BLOCK: 19 bytes
 	local BLOCK_START = Allocate(19)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 218)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 219)
 	buffer.writeu16(SendBuffer, BLOCK_START + 1, Value1)
 	local Vector = Value2
 	buffer.writef32(SendBuffer, BLOCK_START + 3, Vector.X)
@@ -3549,14 +3564,14 @@ end
 function SerdesFunctions.Server_Events_WriteEVENT_MeteorTooFar(Value: number): ()
 	-- Allocate BLOCK: 3 bytes
 	local BLOCK_START = Allocate(3)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 219)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 220)
 	buffer.writeu16(SendBuffer, BLOCK_START + 1, Value)
 end
 
 function SerdesFunctions.Server_Events_WriteEVENT_MeteorEnded(Value1: number, Value2: number, Value3: number): ()
 	-- Allocate BLOCK: 6 bytes
 	local BLOCK_START = Allocate(6)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 220)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 221)
 	buffer.writeu8(SendBuffer, BLOCK_START + 1, Value1)
 	buffer.writeu16(SendBuffer, BLOCK_START + 2, Value2)
 	buffer.writeu16(SendBuffer, BLOCK_START + 4, Value3)
@@ -3565,7 +3580,7 @@ end
 function SerdesFunctions.Server_Events_WriteEVENT_DrillFalling(Value1: Vector3, Value2: number, Value3: number): ()
 	-- Allocate BLOCK: 21 bytes
 	local BLOCK_START = Allocate(21)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 221)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 222)
 	local Vector = Value1
 	buffer.writef32(SendBuffer, BLOCK_START + 1, Vector.X)
 	buffer.writef32(SendBuffer, BLOCK_START + 5, Vector.Y)
@@ -3577,7 +3592,7 @@ end
 function SerdesFunctions.Server_Events_WriteEVENT_DrillLanded(Value1: Vector3, Value2: number, Value3: number, Value4: number, Value5: number, Value6: number, Value7: number, Value8: number, Value9: boolean): ()
 	-- Allocate BLOCK: 36 bytes
 	local BLOCK_START = Allocate(36)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 222)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 223)
 	local Vector = Value1
 	buffer.writef32(SendBuffer, BLOCK_START + 1, Vector.X)
 	buffer.writef32(SendBuffer, BLOCK_START + 5, Vector.Y)
@@ -3595,7 +3610,7 @@ end
 function SerdesFunctions.Server_Events_WriteEVENT_DrillProgress(Value1: number, Value2: number, Value3: number): ()
 	-- Allocate BLOCK: 13 bytes
 	local BLOCK_START = Allocate(13)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 223)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 224)
 	buffer.writef32(SendBuffer, BLOCK_START + 1, Value1)
 	buffer.writef32(SendBuffer, BLOCK_START + 5, Value2)
 	buffer.writef32(SendBuffer, BLOCK_START + 9, Value3)
@@ -3604,7 +3619,7 @@ end
 function SerdesFunctions.Server_Events_WriteEVENT_DrillVein(Value1: number, Value2: { Player }, Value3: { number }, Value4: { number }): ()
 	-- Allocate BLOCK: 8 bytes
 	local BLOCK_START = Allocate(8)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 224)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 225)
 	buffer.writeu8(SendBuffer, BLOCK_START + 1, Value1)
 	-- START ARRAY
 	buffer.writeu16(SendBuffer, BLOCK_START + 2, #Value2)
@@ -3642,7 +3657,7 @@ end
 function SerdesFunctions.Server_Events_WriteEVENT_DrillEnded(Value1: number, Value2: number, Value3: number): ()
 	-- Allocate BLOCK: 6 bytes
 	local BLOCK_START = Allocate(6)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 225)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 226)
 	buffer.writeu8(SendBuffer, BLOCK_START + 1, Value1)
 	buffer.writeu16(SendBuffer, BLOCK_START + 2, Value2)
 	buffer.writeu16(SendBuffer, BLOCK_START + 4, Value3)
@@ -3651,7 +3666,7 @@ end
 function SerdesFunctions.Server_Events_WriteEVENT_PotatoStarted(Value1: Player, Value2: number, Value3: number, Value4: number, Value5: number): ()
 	-- Allocate BLOCK: 14 bytes
 	local BLOCK_START = Allocate(14)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 226)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 227)
 	table.insert(SendInstances, Value1 or Null)
 	buffer.writef32(SendBuffer, BLOCK_START + 1, Value2)
 	buffer.writef32(SendBuffer, BLOCK_START + 5, Value3)
@@ -3662,7 +3677,7 @@ end
 function SerdesFunctions.Server_Events_WriteEVENT_PotatoPassed(Value1: Player, Value2: Player?, Value3: boolean, Value4: number): ()
 	-- Allocate BLOCK: 3 bytes
 	local BLOCK_START = Allocate(3)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 227)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 228)
 	table.insert(SendInstances, Value1 or Null)
 	table.insert(SendInstances, Value2 or Null)
 	buffer.writeu8(SendBuffer, BLOCK_START + 1, Value3 and 1 or 0)
@@ -3672,7 +3687,7 @@ end
 function SerdesFunctions.Server_Events_WriteEVENT_PotatoBlast(Value1: Player?, Value2: Vector3, Value3: number, Value4: number, Value5: boolean, Value6: { Player }, Value7: { number }, Value8: { number }): ()
 	-- Allocate BLOCK: 26 bytes
 	local BLOCK_START = Allocate(26)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 228)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 229)
 	table.insert(SendInstances, Value1 or Null)
 	local Vector = Value2
 	buffer.writef32(SendBuffer, BLOCK_START + 1, Vector.X)
@@ -3717,14 +3732,14 @@ end
 function SerdesFunctions.Server_Events_WriteEVENT_PotatoEnded(Value: number): ()
 	-- Allocate BLOCK: 2 bytes
 	local BLOCK_START = Allocate(2)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 229)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 230)
 	buffer.writeu8(SendBuffer, BLOCK_START + 1, Value)
 end
 
 function SerdesFunctions.Server_Events_WriteEVENT_SiegeFalling(Value1: Vector3, Value2: number, Value3: number, Value4: number): ()
 	-- Allocate BLOCK: 22 bytes
 	local BLOCK_START = Allocate(22)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 230)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 231)
 	local Vector = Value1
 	buffer.writef32(SendBuffer, BLOCK_START + 1, Vector.X)
 	buffer.writef32(SendBuffer, BLOCK_START + 5, Vector.Y)
@@ -3737,7 +3752,7 @@ end
 function SerdesFunctions.Server_Events_WriteEVENT_SiegeLanded(Value1: Vector3, Value2: number, Value3: number, Value4: number, Value5: number, Value6: boolean): ()
 	-- Allocate BLOCK: 27 bytes
 	local BLOCK_START = Allocate(27)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 231)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 232)
 	local Vector = Value1
 	buffer.writef32(SendBuffer, BLOCK_START + 1, Vector.X)
 	buffer.writef32(SendBuffer, BLOCK_START + 5, Vector.Y)
@@ -3752,7 +3767,7 @@ end
 function SerdesFunctions.Server_Events_WriteEVENT_SiegeGunners(Value1: { Player }, Value2: { number }): ()
 	-- Allocate BLOCK: 5 bytes
 	local BLOCK_START = Allocate(5)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 232)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 233)
 	-- START ARRAY
 	buffer.writeu16(SendBuffer, BLOCK_START + 1, #Value1)
 	for Index = 1, #Value1 do
@@ -3855,7 +3870,7 @@ end
 function SerdesFunctions.Server_Events_WriteEVENT_SiegeSouls(Value1: { number }, Value2: { Vector3 }): ()
 	-- Allocate BLOCK: 5 bytes
 	local BLOCK_START = Allocate(5)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 233)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 234)
 	-- START ARRAY
 	buffer.writeu16(SendBuffer, BLOCK_START + 1, #Value1)
 		-- Allocate BLOCK: 1 bytes
@@ -3894,7 +3909,7 @@ end
 function SerdesFunctions.Server_Events_WriteEVENT_SiegeProgress(Value1: number, Value2: number, Value3: number): ()
 	-- Allocate BLOCK: 9 bytes
 	local BLOCK_START = Allocate(9)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 234)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 235)
 	buffer.writef32(SendBuffer, BLOCK_START + 1, Value1)
 	buffer.writeu16(SendBuffer, BLOCK_START + 5, Value2)
 	buffer.writeu16(SendBuffer, BLOCK_START + 7, Value3)
@@ -3903,7 +3918,7 @@ end
 function SerdesFunctions.Server_Events_WriteEVENT_SiegeEnded(Value1: number, Value2: number, Value3: number, Value4: number, Value5: { Player }, Value6: { number }, Value7: { number }): ()
 	-- Allocate BLOCK: 13 bytes
 	local BLOCK_START = Allocate(13)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 235)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 236)
 	buffer.writeu8(SendBuffer, BLOCK_START + 1, Value1)
 	buffer.writeu8(SendBuffer, BLOCK_START + 2, Value2)
 	buffer.writeu16(SendBuffer, BLOCK_START + 3, Value3)
@@ -3944,7 +3959,7 @@ end
 function SerdesFunctions.Server_Events_WriteEVENT_BoulderRise(Value1: Vector3, Value2: number, Value3: number, Value4: number, Value5: boolean): ()
 	-- Allocate BLOCK: 24 bytes
 	local BLOCK_START = Allocate(24)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 236)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 237)
 	local Vector = Value1
 	buffer.writef32(SendBuffer, BLOCK_START + 1, Vector.X)
 	buffer.writef32(SendBuffer, BLOCK_START + 5, Vector.Y)
@@ -3972,14 +3987,14 @@ end
 function SerdesFunctions.Server_Events_WriteEVENT_BoulderTarget(Value: Player?): ()
 	-- Allocate BLOCK: 1 bytes
 	local BLOCK_START = Allocate(1)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 237)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 238)
 	table.insert(SendInstances, Value or Null)
 end
 
 function SerdesFunctions.Server_Events_WriteEVENT_BoulderSquash(Value1: Vector3, Value2: number, Value3: number): ()
 	-- Allocate BLOCK: 16 bytes
 	local BLOCK_START = Allocate(16)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 238)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 239)
 	local Vector = Value1
 	buffer.writef32(SendBuffer, BLOCK_START + 1, Vector.X)
 	buffer.writef32(SendBuffer, BLOCK_START + 5, Vector.Y)
@@ -3991,7 +4006,7 @@ end
 function SerdesFunctions.Server_Events_WriteEVENT_BoulderHit(Value1: Player, Value2: Vector3): ()
 	-- Allocate BLOCK: 13 bytes
 	local BLOCK_START = Allocate(13)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 239)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 240)
 	table.insert(SendInstances, Value1 or Null)
 	local Vector = Value2
 	buffer.writef32(SendBuffer, BLOCK_START + 1, Vector.X)
@@ -4002,7 +4017,7 @@ end
 function SerdesFunctions.Server_Events_WriteEVENT_BoulderBump(Value1: Vector3, Value2: number): ()
 	-- Allocate BLOCK: 17 bytes
 	local BLOCK_START = Allocate(17)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 240)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 241)
 	local Vector = Value1
 	buffer.writef32(SendBuffer, BLOCK_START + 1, Vector.X)
 	buffer.writef32(SendBuffer, BLOCK_START + 5, Vector.Y)
@@ -4013,7 +4028,7 @@ end
 function SerdesFunctions.Server_Events_WriteEVENT_BoulderSlam(Value1: Vector3, Value2: number, Value3: number): ()
 	-- Allocate BLOCK: 21 bytes
 	local BLOCK_START = Allocate(21)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 241)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 242)
 	local Vector = Value1
 	buffer.writef32(SendBuffer, BLOCK_START + 1, Vector.X)
 	buffer.writef32(SendBuffer, BLOCK_START + 5, Vector.Y)
@@ -4025,7 +4040,7 @@ end
 function SerdesFunctions.Server_Events_WriteEVENT_BoulderCrack(Value1: Vector3, Value2: number): ()
 	-- Allocate BLOCK: 17 bytes
 	local BLOCK_START = Allocate(17)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 242)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 243)
 	local Vector = Value1
 	buffer.writef32(SendBuffer, BLOCK_START + 1, Vector.X)
 	buffer.writef32(SendBuffer, BLOCK_START + 5, Vector.Y)
@@ -4036,7 +4051,7 @@ end
 function SerdesFunctions.Server_Events_WriteEVENT_BoulderEnded(Value1: number, Value2: Vector3, Value3: { Player }, Value4: { number }, Value5: { number }): ()
 	-- Allocate BLOCK: 20 bytes
 	local BLOCK_START = Allocate(20)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 243)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 244)
 	buffer.writeu8(SendBuffer, BLOCK_START + 1, Value1)
 	local Vector = Value2
 	buffer.writef32(SendBuffer, BLOCK_START + 2, Vector.X)
@@ -4078,7 +4093,7 @@ end
 function SerdesFunctions.Server_Events_WriteEVENT_CrusherFalling(Value1: Vector3, Value2: number): ()
 	-- Allocate BLOCK: 17 bytes
 	local BLOCK_START = Allocate(17)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 244)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 245)
 	local Vector = Value1
 	buffer.writef32(SendBuffer, BLOCK_START + 1, Vector.X)
 	buffer.writef32(SendBuffer, BLOCK_START + 5, Vector.Y)
@@ -4089,7 +4104,7 @@ end
 function SerdesFunctions.Server_Events_WriteEVENT_CrusherCycle(Value1: Vector3, Value2: number, Value3: number, Value4: number, Value5: number, Value6: boolean): ()
 	-- Allocate BLOCK: 24 bytes
 	local BLOCK_START = Allocate(24)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 245)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 246)
 	local Vector = Value1
 	buffer.writef32(SendBuffer, BLOCK_START + 1, Vector.X)
 	buffer.writef32(SendBuffer, BLOCK_START + 5, Vector.Y)
@@ -4104,14 +4119,14 @@ end
 function SerdesFunctions.Server_Events_WriteEVENT_CrusherCount(Value: number): ()
 	-- Allocate BLOCK: 2 bytes
 	local BLOCK_START = Allocate(2)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 246)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 247)
 	buffer.writeu8(SendBuffer, BLOCK_START + 1, Value)
 end
 
 function SerdesFunctions.Server_Events_WriteEVENT_CrusherTrigger(Value1: number, Value2: { Player }, Value3: number): ()
 	-- Allocate BLOCK: 8 bytes
 	local BLOCK_START = Allocate(8)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 247)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 248)
 	buffer.writeu8(SendBuffer, BLOCK_START + 1, Value1)
 	-- START ARRAY
 	buffer.writeu16(SendBuffer, BLOCK_START + 2, #Value2)
@@ -4126,7 +4141,7 @@ end
 function SerdesFunctions.Server_Events_WriteEVENT_CrusherImpact(Value1: number, Value2: number, Value3: { Player }, Value4: { Player }, Value5: { number }, Value6: { number }): ()
 	-- Allocate BLOCK: 12 bytes
 	local BLOCK_START = Allocate(12)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 248)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 249)
 	buffer.writeu8(SendBuffer, BLOCK_START + 1, Value1)
 	buffer.writeu16(SendBuffer, BLOCK_START + 2, Value2)
 	-- START ARRAY
@@ -4172,7 +4187,7 @@ end
 function SerdesFunctions.Server_Events_WriteEVENT_CrusherEnded(Value1: number, Value2: number, Value3: number): ()
 	-- Allocate BLOCK: 6 bytes
 	local BLOCK_START = Allocate(6)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 249)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 250)
 	buffer.writeu8(SendBuffer, BLOCK_START + 1, Value1)
 	buffer.writeu16(SendBuffer, BLOCK_START + 2, Value2)
 	buffer.writeu16(SendBuffer, BLOCK_START + 4, Value3)
@@ -4181,7 +4196,7 @@ end
 function SerdesFunctions.Server_Chests_WriteEVENT_ChestPlaced(Value1: number, Value2: number, Value3: number, Value4: Player?, Value5: Vector3, Value6: number, Value7: number, Value8: boolean): ()
 	-- Allocate BLOCK: 27 bytes
 	local BLOCK_START = Allocate(27)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 250)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 251)
 	buffer.writeu16(SendBuffer, BLOCK_START + 1, Value1)
 	buffer.writeu8(SendBuffer, BLOCK_START + 3, Value2)
 	buffer.writeu16(SendBuffer, BLOCK_START + 4, Value3)
@@ -4198,7 +4213,7 @@ end
 function SerdesFunctions.Server_Chests_WriteEVENT_ChestOpened(Value1: number, Value2: Player, Value3: number, Value4: number, Value5: number, Value6: number): ()
 	-- Allocate BLOCK: 12 bytes
 	local BLOCK_START = Allocate(12)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 251)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 252)
 	buffer.writeu16(SendBuffer, BLOCK_START + 1, Value1)
 	table.insert(SendInstances, Value2 or Null)
 	buffer.writef32(SendBuffer, BLOCK_START + 3, Value3)
@@ -4210,14 +4225,14 @@ end
 function SerdesFunctions.Server_Chests_WriteEVENT_ChestGone(Value: number): ()
 	-- Allocate BLOCK: 3 bytes
 	local BLOCK_START = Allocate(3)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 252)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 253)
 	buffer.writeu16(SendBuffer, BLOCK_START + 1, Value)
 end
 
 function SerdesFunctions.Server_Chests_WriteEVENT_ChestWarded(Value1: Vector3, Value2: number, Value3: number, Value4: number, Value5: boolean): ()
 	-- Allocate BLOCK: 23 bytes
 	local BLOCK_START = Allocate(23)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 253)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 254)
 	local Vector = Value1
 	buffer.writef32(SendBuffer, BLOCK_START + 1, Vector.X)
 	buffer.writef32(SendBuffer, BLOCK_START + 5, Vector.Y)
@@ -5490,6 +5505,12 @@ if not RunService:IsRunning() then
 				FireExcept = NOOP
 			},
 			TutorialField = {
+				Fire = NOOP,
+				FireAll = NOOP,
+				FireList = NOOP,
+				FireExcept = NOOP
+			},
+			TutorialShard = {
 				Fire = NOOP,
 				FireAll = NOOP,
 				FireList = NOOP,
@@ -14650,6 +14671,52 @@ local Returns = table.freeze({
 				FireExcept = function(Except: Player, Value1: { { At: Vector3, Yaw: number, Size: number, Look: number } }, Value2: number): ()
 					Load()
 					SerdesFunctions.Server_Cutscenes_WriteEVENT_TutorialField(Value1, Value2)
+					local Buffer, Size, Instances = SendBuffer, SendCursor, SendInstances
+					for _, Player in Players:GetPlayers() do
+						if Player == Except then
+							continue
+						end
+						Load(PlayersMap[Player])
+						local Position = Allocate(Size)
+						buffer.copy(SendBuffer, Position, Buffer, 0, Size)
+						table.move(Instances, 1, #Instances, #SendInstances + 1, SendInstances)
+						PlayersMap[Player] = Save()
+					end
+				end,
+			},
+			TutorialShard = {
+				Fire = function(Player: Player, Value1: Vector3, Value2: Vector3, Value3: number): ()
+					Load(PlayersMap[Player])
+					SerdesFunctions.Server_Cutscenes_WriteEVENT_TutorialShard(Value1, Value2, Value3)
+					PlayersMap[Player] = Save()
+				end,
+				FireAll = function(Value1: Vector3, Value2: Vector3, Value3: number): ()
+					Load()
+					SerdesFunctions.Server_Cutscenes_WriteEVENT_TutorialShard(Value1, Value2, Value3)
+					local Buffer, Size, Instances = SendBuffer, SendCursor, SendInstances
+					for _, Player in Players:GetPlayers() do
+						Load(PlayersMap[Player])
+						local Position = Allocate(Size)
+						buffer.copy(SendBuffer, Position, Buffer, 0, Size)
+						table.move(Instances, 1, #Instances, #SendInstances + 1, SendInstances)
+						PlayersMap[Player] = Save()
+					end
+				end,
+				FireList = function(List: {Player}, Value1: Vector3, Value2: Vector3, Value3: number): ()
+					Load()
+					SerdesFunctions.Server_Cutscenes_WriteEVENT_TutorialShard(Value1, Value2, Value3)
+					local Buffer, Size, Instances = SendBuffer, SendCursor, SendInstances
+					for _, Player in List do
+						Load(PlayersMap[Player])
+						local Position = Allocate(Size)
+						buffer.copy(SendBuffer, Position, Buffer, 0, Size)
+						table.move(Instances, 1, #Instances, #SendInstances + 1, SendInstances)
+						PlayersMap[Player] = Save()
+					end
+				end,
+				FireExcept = function(Except: Player, Value1: Vector3, Value2: Vector3, Value3: number): ()
+					Load()
+					SerdesFunctions.Server_Cutscenes_WriteEVENT_TutorialShard(Value1, Value2, Value3)
 					local Buffer, Size, Instances = SendBuffer, SendCursor, SendInstances
 					for _, Player in Players:GetPlayers() do
 						if Player == Except then

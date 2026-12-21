@@ -17,7 +17,7 @@ local Translate = {}
 
 -- Names that read the same in every language.
 local KEPT: { [string]: boolean } = {
-	ECHO = true,
+	GOOBER = true,
 }
 
 -- A translation is one engine call, the same all session, so kept; misses too (a count passed through T), up to a

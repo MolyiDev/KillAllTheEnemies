@@ -20,6 +20,8 @@ local MissionMapController = require(script.Parent.MissionMapController)
 -- Through PlayerScripts, the copy that runs.
 local BodyPoseController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.BodyPoseController)
 local CameraController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.CameraController)
+local TeleportCoverController =
+	require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.TeleportCoverController)
 local Bay = require(script.Bay)
 local Target = require(script.Target)
 local dropPodLaunch = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.dropPodLaunch)
@@ -501,11 +503,18 @@ local function step(dt: number)
 			bay.ReturnedAt = nil
 			table.clear(bay.Done)
 			findMembers(bay)
-			if isMine(bay) then ride(bay) end
+			if isMine(bay) then
+				ride(bay)
+				-- The teleport goes out as the pod drops (LobbyService): its cover waits for the fall.
+				TeleportCoverController.HoldUntil(now + PadsCore.LAUNCH_SECONDS)
+			end
 		elseif not isLeaving and bay.LaunchedAt then
 			bay.LaunchedAt = nil
 			bay.ReturnedAt = now
-			if riding == bay then ride(nil) end
+			if riding == bay then
+				ride(nil)
+				TeleportCoverController.HoldUntil(0)
+			end
 		end
 
 		local launchedAt, returnedAt = bay.LaunchedAt, bay.ReturnedAt

@@ -19,7 +19,16 @@ local data: TData.TMission = {
 	Xp = 25,
 	Count = 3,
 	StageRounds = { 3, 7, 12 },
-	Level = 3,
+	Level = 5,
+	Story = "Crystal rounds need crystal, and the lab is out. So they built the biggest drill they could. It runs on kills, and every monster wants it.",
+	Brief = {
+		Text = "The drill is on its way. Keep it running. <font color='#FFC13B'>Kills</font> are its fuel.",
+		Mood = "Determined",
+	},
+	Debrief = {
+		Text = "Samples secured. With these, the lab can build something <font color='#FFC13B'>stronger</font>.",
+		Mood = "Glad",
+	},
 }
 
 return table.freeze(data)

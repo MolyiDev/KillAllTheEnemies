@@ -266,6 +266,137 @@ Commander.POSES = table.freeze({
 		LegR = { 0.1, 0, 0.1 },
 		LegL = { -0.2, 0, -0.1 },
 	}),
+	-- Squad Bravo taking the meteor's blast (StationController/Shaken), each their own way, every sole on the sand (a
+	-- body sunk past half a stud takes its legs down with it, and they lean with its chest: their angles are solved for
+	-- the feet). Reyes blown back on his heels, an arm over his face, then bent over dazed, a hand to his helmet; Kane
+	-- turned away hunched over his machine gun, then hunkered under it looking left and right; Mira, the blast at her
+	-- back, thrown forward with her arms flung out (her rifle out of them), catching herself low, then down on a knee
+	-- reaching for the rifle on the sand, and once she is up on the hand out past her, her rifle at her shoulder; Doc
+	-- dropped low, an arm over his head, then halfway up with his shotgun.
+	ReyesThrown = pose({
+		Torso = { 0, -0.2, 0.25, 0.32, 0.18, 0.06 },
+		Head = { -0.3, 0.25, 0 },
+		ArmR = { -0.35, 0, 0.75 },
+		ArmL = { 2.25, 0, 0.45 },
+		LegR = { -0.3, 0, 0.12 },
+		LegL = { 0.34, 0, -0.12 },
+	}),
+	ReyesDazed = pose({
+		Torso = { 0.1, -0.28, 0.05, -0.22, -0.22, 0.08 },
+		Head = { -0.35, -0.2, 0.18 },
+		ArmR = { 0.25, 0, 0.3 },
+		ArmL = { 2.75, -0.3, 0.15 },
+		LegR = { 0.2, 0, 0.16 },
+		LegL = { -0.22, 0, -0.1 },
+	}),
+	KaneThrown = pose({
+		Torso = { 0, -0.3, 0, -0.28, -0.5, 0.04 },
+		Head = { -0.42, -0.35, 0 },
+		ArmR = { 1.25, 0, -0.62 },
+		ArmL = { 1.6, 0, 0.82 },
+		LegR = { 0.16, 0, 0.26 },
+		LegL = { -0.2, 0, -0.24 },
+	}),
+	KaneHunker = pose({
+		Torso = { 0, -0.4, 0, -0.18, 0.32, 0 },
+		Head = { 0.04, 0.2, 0 },
+		ArmR = { 1.05, 0, -0.38 },
+		ArmL = { 1.28, 0, 0.62 },
+		LegR = { 0.2, 0, 0.26 },
+		LegL = { -0.2, 0, -0.26 },
+	}),
+	KaneHunkerRight = pose({
+		Torso = { 0, -0.38, 0, -0.16, -0.34, 0 },
+		Head = { 0.04, -0.2, 0 },
+		ArmR = { 1.05, 0, -0.38 },
+		ArmL = { 1.28, 0, 0.62 },
+		LegR = { 0.22, 0, 0.24 },
+		LegL = { -0.18, 0, -0.26 },
+	}),
+	MiraThrown = pose({
+		Torso = { 0, -0.18, -0.25, -0.5, 0.1, -0.12 },
+		Head = { 0.3, 0, 0.05 },
+		ArmR = { 2.05, 0, 0.42 },
+		ArmL = { 1.75, 0, -0.5 },
+		LegR = { 0.4, 0, 0.1 },
+		LegL = { -0.36, 0, -0.08 },
+	}),
+	MiraCatch = pose({
+		Torso = { 0, -0.72, -0.1, -0.62, 0.18, 0.05 },
+		Head = { 0.4, 0, 0 },
+		ArmR = { 0.75, 0, 0.55 },
+		ArmL = { 0.55, 0, -0.35 },
+		LegR = { 1.18, 0, 0.1 },
+		LegL = { -0.49, 0, -0.1 },
+	}),
+	MiraGrab = pose({
+		Torso = { 0, -1.1, -0.1, -0.8, -0.15, 0 },
+		Head = { -0.35, 0, 0 },
+		ArmR = { 0.9, 0, 0.1 },
+		ArmL = { 0.7, 0, -0.45 },
+		LegR = { 1.93, 0, 0.12 },
+		LegL = { -0.41, 0, -0.1 },
+	}),
+	MiraAim = pose({
+		Torso = { 0, -0.12, 0.05, -0.08, 0.28, 0 },
+		Head = { -0.05, -0.25, 0 },
+		ArmR = { 1.4, 0, -0.3 },
+		ArmL = { 1.55, 0, 0.72 },
+		LegR = { -0.16, 0, 0.14 },
+		LegL = { 0.2, 0, -0.12 },
+	}),
+	DocThrown = pose({
+		Torso = { 0, -0.72, 0.05, -0.45, 0.25, 0.08 },
+		Head = { -0.5, 0.15, 0 },
+		ArmR = { 0.6, 0, 0.3 },
+		ArmL = { 2.5, 0, 0.55 },
+		LegR = { 1.1, 0, 0.15 },
+		LegL = { -0.62, 0, -0.15 },
+	}),
+	DocRise = pose({
+		Torso = { 0, -0.32, 0, -0.2, 0.15, 0 },
+		Head = { 0.1, 0, 0 },
+		ArmR = { 1.0, 0, -0.35 },
+		ArmL = { 1.2, 0, 0.6 },
+		LegR = { 0.25, 0, 0.12 },
+		LegL = { -0.22, 0, -0.12 },
+	}),
+	-- Squad Bravo as the crystal took each of them (TutorialController/Field), every one caught in a move of their own:
+	-- Reyes, the leader, braced in a lunge firing to the last; Kane thrown back with both arms crossed before his face,
+	-- his gun torn away; Mira in mid-stride reaching for the rifle she lost, looking back; Doc dropped low with an arm
+	-- over his head, the shotgun slipping out of his open hand.
+	ShutReyes = pose({
+		Torso = { 0, -0.2, 0, -0.1, 0.18, 0 },
+		Head = { 0.04, -0.14, 0 },
+		ArmR = { 1.5, 0, -0.18 },
+		ArmL = { 1.45, 0, 0.62 },
+		LegR = { -0.38, 0, 0.12 },
+		LegL = { 0.42, 0, -0.1 },
+	}),
+	ShutKane = pose({
+		Torso = { 0, -0.22, 0.25, 0.28, -0.35, 0.06 },
+		Head = { -0.25, 0.2, 0 },
+		ArmR = { 2.05, 0, -0.62 },
+		ArmL = { 2.2, 0, 0.66 },
+		LegR = { 0.38, 0, 0.16 },
+		LegL = { -0.42, 0, -0.1 },
+	}),
+	ShutMira = pose({
+		Torso = { 0, -0.12, -0.15, -0.32, 0.5, -0.05 },
+		Head = { 0.22, -0.55, 0 },
+		ArmR = { 1.35, 0, 0.2 },
+		ArmL = { -0.5, 0, -0.25 },
+		LegR = { 0.55, 0, 0.06 },
+		LegL = { -0.6, 0, -0.06 },
+	}),
+	ShutDoc = pose({
+		Torso = { 0, -0.5, 0.1, -0.38, -0.2, 0.1 },
+		Head = { -0.4, -0.1, 0.1 },
+		ArmR = { 0.55, 0, 0.45 },
+		ArmL = { 2.45, 0, 0.5 },
+		LegR = { 1.0, 0, 0.14 },
+		LegL = { -0.5, 0, -0.1 },
+	}),
 	-- Standing easy, chin a little down.
 	Cool = pose({
 		Torso = { 0, 0, 0, -0.03, 0, 0 },
@@ -508,6 +639,13 @@ export type TBody = {
 	-- breath on it, reused.
 	Breath: TBreath?,
 	Shown: { number },
+	-- How much of the arms is the pose's over a clip that plays on (Arms), 0 none.
+	ArmsOver: number,
+	-- A layer laid over the rest (Over), nil for none.
+	Over: ((parts: { CFrame }) -> ())?,
+	-- How much of each arm stays the pose's while the body strides (an arm carrying something), 0 none.
+	KeepR: number,
+	KeepL: number,
 }
 
 -- A body breathing over its pose: the chest rising and opening with each breath, the head kept level, and the weight
@@ -603,6 +741,10 @@ function Commander.New(model: Model, clips: Clips.TClips?): TBody
 		OnStep = nil,
 		Breath = nil,
 		Shown = table.create(COUNT, 0),
+		ArmsOver = 0,
+		Over = nil,
+		KeepR = 0,
+		KeepL = 0,
 	}
 end
 
@@ -668,6 +810,26 @@ function Commander.Clip(body: TBody, name: string, rate: number?, from: number?,
 	end
 	body.Clip = { Name = name, Time = from or 0, Rate = rate or 1, Steps = steps, Next = upcoming }
 	body.Gait, body.Speed, body.Path = 0, 0, nil
+end
+
+-- The arms on `target`'s (and the right hand where Reach puts it) over the clip playing, by `weight` (0 to 1, eased by
+-- whoever asks): the rest of the body stays the clip's (sat in a pod, a hand goes to the chest). Taken up from 0, the
+-- arms start on the target's, so only the weight moves them off the clip.
+function Commander.Arms(body: TBody, target: { number }, weight: number)
+	if body.ArmsOver <= 0 and weight > 0 then
+		for i = ARM_R, ARM_L + 2 do
+			body.Value[i], body.Velocity[i] = target[i], 0
+		end
+	end
+	body.Target = target
+	body.ArmsOver = math.clamp(weight, 0, 1)
+end
+
+-- A layer over whatever the body does (its clip, pose and reach), under the blend and the look: `over` is handed the
+-- six parts' frames on their Part0s (the torso on the root, the rest on the torso) each frame and rewrites what it acts
+-- (a scene's keyed acting over a seated clip). Nil lets it go.
+function Commander.Over(body: TBody, over: ((parts: { CFrame }) -> ())?)
+	body.Over = over
 end
 
 -- The right hand put on the point `at()` gives, by `weight` (0 to 1, eased by whoever asks); nil lets it go.
@@ -1052,7 +1214,10 @@ function Commander.Step(body: TBody, dt: number)
 		end
 		body.Phase = to % 1
 		local g = body.Gait * body.Gait * (3 - 2 * body.Gait)
+		local posed = parts
 		parts = stride(value, body.Phase, g, STYLES[body.Style])
+		if body.KeepR > 0 then parts[3] = parts[3]:Lerp(posed[3], body.KeepR) end
+		if body.KeepL > 0 then parts[4] = parts[4]:Lerp(posed[4], body.KeepL) end
 	end
 
 	-- A hand put somewhere, or both on the caller.
@@ -1068,11 +1233,29 @@ function Commander.Step(body: TBody, dt: number)
 	local clip = body.Clip
 	if clip and body.Clips then
 		clip.Time += dt * clip.Rate
+		local posed = out
 		out = Clips.At(body.Clips, clip.Name, clip.Time)
 		local due = clip.Steps[clip.Next]
 		if due and clip.Time >= due.At then
 			clip.Next += 1
 			if body.OnStep then body.OnStep(due.Foot, 1) end
+		end
+		local over = body.ArmsOver
+		if over > 0 then
+			out[3] = out[3]:Lerp(posed[3], over)
+			out[4] = out[4]:Lerp(posed[4], over)
+		end
+	end
+	local layer = body.Over
+	if layer then
+		local c0s, c1s = body.C0, body.C1
+		local laid = table.create(6)
+		for i = 1, 6 do
+			laid[i] = c0s[i] * out[i] * c1s[i]:Inverse()
+		end
+		layer(laid)
+		for i = 1, 6 do
+			out[i] = c0s[i]:Inverse() * laid[i] * c1s[i]
 		end
 	end
 

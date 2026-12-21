@@ -78,6 +78,9 @@ local crystal: BasePart? = nil
 local look: SurfaceAppearance? = nil
 local light: PointLight? = nil
 local boneRest = CFrame.identity
+-- Where the map has it (the pit), and whether it is laid elsewhere (Lay: boneRest is there then).
+local pitRest = CFrame.identity
+local isLaid = false
 -- The crystal's part in the bone's frame.
 local crystalFromBone = CFrame.identity
 local random = Random.new()
@@ -96,6 +99,8 @@ local isHidden = false
 local goneAt = -math.huge
 -- How awake a scene holds it (Wake), in place of the boss's way; nil when no scene does.
 local sceneWay: number? = nil
+-- Kept gone once gone (Hold).
+local isHeld = false
 local beatPhase = 0
 local jolts: { TJolt } = {}
 local nextShiverAt = 0
@@ -134,6 +139,7 @@ local function find(): boolean
 	heap, bone, crystal, look = found, bonePart, crystalPart, appearance
 	parts[1], parts[2] = bonePart, crystalPart
 	boneRest = bonePart.CFrame
+	pitRest, isLaid = boneRest, false
 	crystalFromBone = boneRest:ToObjectSpace(crystalPart.CFrame)
 	local chest = Instance.new("Attachment")
 	chest.Name = "FossilHeapChest"
@@ -162,9 +168,9 @@ local function moveTo(frame: CFrame)
 	Workspace:BulkMoveTo(parts, frames, Enum.BulkMoveMode.FireCFrameChanged)
 end
 
--- Gone at once: his body stands in for it (the Rebuild's first frame is its pose).
+-- Gone at once: his body stands in for it (the Rebuild's first frame is its pose). Laid (his remains), it stays.
 function fossilHeap.Hide()
-	if not find() then return end
+	if not find() or isLaid then return end
 	if isMoved then
 		isMoved = false
 		moveTo(boneRest)
@@ -175,8 +181,39 @@ end
 -- Gone as he bursts out from under it in a scene (the tutorial's intro): back once out of view after BACK_AFTER, as
 -- after his fall.
 function fossilHeap.Gone()
+	-- His remains stay where he fell whatever asks (the tutorial's every story step asked: they went as the pod boarded).
+	if isLaid then return end
 	goneAt = TimeCore.GameClock
 	fossilHeap.Hide()
+end
+
+-- Kept gone once it has gone, however long, while `held` (the tutorial: the T-Rex is up from the dig's rise on, wherever
+-- he walks, and his heap is not back in the pit behind him).
+function fossilHeap.Hold(held: boolean)
+	isHeld = held
+end
+
+-- Laid where the T-Rex fell (`stage`: his body's frame on the floor, turned as he lay, the frame his Rebuild would rise
+-- on), shown at once, asleep, and kept there whatever else asks (the tutorial's: his remains stay where he was killed);
+-- nil puts it back in the pit, gone until it is out of view as after any fall.
+function fossilHeap.Lay(stage: CFrame?)
+	if not find() then return end
+	isLaid = stage ~= nil
+	boneRest = if stage then stage * BossesCore.HEAP_ROOT:Inverse() else pitRest
+	isMoved = false
+	table.clear(jolts)
+	moveTo(boneRest)
+	if stage then
+		setHidden(false)
+		return
+	end
+	goneAt = TimeCore.GameClock
+	setHidden(true)
+end
+
+-- Where it is laid (its Bone part's frame), nil while it is the pit's.
+function fossilHeap.Laid(): CFrame?
+	return if isLaid then boneRest else nil
 end
 
 -- Held `level` awake (0 to 1) by a scene, on the scene's own clock (the tutorial's green shard sinking into his skull):
@@ -247,13 +284,15 @@ end
 -- he is in the match (his body anywhere); `now`: os.clock.
 function fossilHeap.Step(dt: number, now: number, way: number, isUp: boolean)
 	if not find() then return end
-	if isUp then
+	-- Laid, it is his remains: he is not up (a stale word for a frame or two after his fall).
+	if isUp and not isLaid then
 		goneAt = TimeCore.GameClock
 		fossilHeap.Hide()
 		return
 	end
 	local distance, isInView = seen(Workspace.CurrentCamera)
 	if isHidden then
+		if isHeld then return end
 		local gone = TimeCore.GameClock - goneAt
 		if gone < Tune.BACK_ANYWAY and (gone < Tune.BACK_AFTER or isInView) then return end
 		setHidden(false)

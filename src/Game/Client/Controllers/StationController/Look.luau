@@ -65,6 +65,12 @@ local SHOTS: { [string]: { [string]: any } } = table.freeze({
 		OutdoorAmbient = Color3.fromRGB(132, 136, 160),
 		ExposureCompensation = 0.25,
 	}),
+	-- The squad's old photo (Photo), taken in the station's drop bay on a calm day years ago: the station's own light
+	-- (Shot brings it first), its air a little warmer, nothing of the alarm or the loss.
+	Photo = table.freeze({
+		Ambient = Color3.fromRGB(236, 228, 214),
+		ExposureCompensation = 0.1,
+	}),
 	-- Inside it down on the map, shut in the dark.
 	-- The place's sky lights a room through the Environment scales whatever the ambient: off too.
 	Dark = table.freeze({
@@ -78,6 +84,9 @@ local SHOTS: { [string]: { [string]: any } } = table.freeze({
 })
 
 local undo: { () -> () } = {}
+-- The photo's warm tint at full, and the share last written.
+local PHOTO_TINT = Color3.fromRGB(255, 226, 188)
+local photoShare = 0
 
 local function set(instance: any, props: { [string]: any })
 	for key, value in props do
@@ -115,12 +124,14 @@ function Look.On()
 	end)
 end
 
--- A shot's light (SHOTS) over what is lit now; nil puts the place's own back.
+-- A shot's light (SHOTS) over what is lit now; nil puts the place's own back. The photo is in the station: its light
+-- comes over the station's (On, when it is not on already).
 function Look.Shot(name: string?)
 	if not name then
 		Look.Off()
 		return
 	end
+	if name == "Photo" then Look.On() end
 	set(Lighting, SHOTS[name])
 end
 
@@ -139,6 +150,30 @@ function Look.Impact(isOn: boolean)
 		grade = made
 	end
 	(grade :: ColorCorrectionEffect).Enabled = isOn
+end
+
+-- The photo's grade (Photo) by `share` (0 off, 1 the print): warm, a little faded and soft, as an old print is.
+function Look.Photo(share: number)
+	share = math.round(math.clamp(share, 0, 1) * 50) / 50
+	local grade = Lighting:FindFirstChild("StationPhoto") :: ColorCorrectionEffect?
+	if grade and share == photoShare then return end
+	if not grade then
+		if share <= 0 then return end
+		local made = Instance.new("ColorCorrectionEffect")
+		made.Name = "StationPhoto"
+		made.Parent = Lighting
+		table.insert(undo, function()
+			made:Destroy()
+		end)
+		grade = made
+	end
+	photoShare = share
+	local effect = grade :: ColorCorrectionEffect
+	effect.Enabled = share > 0
+	effect.TintColor = Color3.new(1, 1, 1):Lerp(PHOTO_TINT, share)
+	effect.Saturation = -0.2 * share
+	effect.Contrast = -0.06 * share
+	effect.Brightness = 0.03 * share
 end
 
 function Look.Off()

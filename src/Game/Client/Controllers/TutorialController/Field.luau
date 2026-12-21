@@ -2,20 +2,24 @@
 -- laid (TutorialService/Field) as the meteor shower's own cluster (meteorPieces) at its size, violet, standing under
 -- Workspace.Arena so a shot lands on it (sparks and a jolt: WeaponController.OnWall, Strike) and never breaks it, a
 -- collider round its foot so nobody walks through it. Bravo's four are the first four: a trooper of theirs inside each
--- (bravoSquad: their kit, their guns, the last stand they were taken in), unseen until the scan's ring reaches them,
--- when their crystals light from within and each body is outlined in a Highlight, seen through the crystal from
--- anywhere (the user's, 2026-12-20: four of them, over the crowd's 255; the tutorial's crowd is never near its cap;
--- the crystal itself stays solid, not a little clear: the outline is what shows them).
+-- (bravoSquad: their kit, each frozen in the move it was taken in, its gun held, caught beside it or gone: SHUT),
+-- unseen until the scan's ring reaches them, when their crystals light from within and each body is outlined in a
+-- Highlight, seen through the crystal from anywhere (the user's, 2026-12-20: four of them, over the crowd's 255; the
+-- tutorial's crowd is never near its cap; the crystal itself stays solid, not a little clear: the outline is what
+-- shows them).
 -- Knock shivers one from inside and flares its trooper's light. A plain module: TutorialController owns the field and
 -- steps it.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 local Scan = require(script.Parent.Scan)
+local Commander = require(script.Parent.Parent.StationController.Commander)
 local bravoFace = require(script.Parent.Parent.Parent.Utils.bravoFace)
 local bravoSquad = require(script.Parent.Parent.Parent.Utils.bravoSquad)
 local meteorFx = require(script.Parent.Parent.Parent.Utils.meteorFx)
 local meteorPieces = require(script.Parent.Parent.Parent.Utils.meteorPieces)
+local mummyFx = require(script.Parent.Parent.Parent.Utils.mummyFx)
+local raiseShard = require(script.Parent.Parent.Parent.Utils.raiseShard)
 local siegeFx = require(script.Parent.Parent.Parent.Utils.siegeFx)
 local trexFx = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.trexFx)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
@@ -81,9 +85,8 @@ export type TField = {
 	Fading: Sound?,
 	FadingFrom: number,
 	FadingAt: number,
-	-- The field's clock a raise's tick was last heard at, and a link's.
+	-- The field's clock a raise's tick was last heard at.
 	TickAt: number,
-	LinkAt: number,
 }
 
 local Tune = table.freeze({
@@ -141,12 +144,18 @@ local Tune = table.freeze({
 	WHITE_RATE = 3.2,
 	WHITE_STEPS = 12,
 	WHITE_GROW = 1.05,
-	-- One of the dead climbing out (Link): the crystal nearest it within LINK_REACH flashes LINK_WHITE white and throws
-	-- its light into the floor where it comes up (a soul LINK_SIZE times a siege soul's), heard once in LINK_HEARD.
+	-- A crystal letting go of a shard (Shard) flashes SHARD_WHITE white and its prisms SHARD_FLASH, SHARD_GLINTS glints
+	-- out of it; where the shard goes in, the sand is kicked up as a body SHARD_KICK studs tall climbing out kicks it
+	-- (mummyFx.Rise) and a ring runs SHARD_RING studs out over the floor.
+	SHARD_WHITE = 0.9,
+	SHARD_FLASH = 0.85,
+	SHARD_GLINTS = 6,
+	SHARD_KICK = 3.5,
+	SHARD_RING = 4.5,
+	-- One of the dead already climbing out (Link): the crystal nearest it within LINK_REACH lets go of a shard that
+	-- flies LINK_SECONDS.
 	LINK_REACH = 26,
-	LINK_WHITE = 0.85,
-	LINK_SIZE = 2.2,
-	LINK_HEARD = 0.12,
+	LINK_SECONDS = 0.35,
 })
 
 -- A trooper waits this far under its spire until the scan finds it.
@@ -178,7 +187,6 @@ function Field.New(specs: { TSpec }): TField
 		FadingFrom = 0,
 		FadingAt = 0,
 		TickAt = -math.huge,
-		LinkAt = -math.huge,
 	}
 	for i, spec in specs do
 		local turn = CFrame.Angles(0, spec.Yaw, 0)
@@ -324,11 +332,28 @@ function Field.Raise(field: TField, from: Vector3, reach: number, seconds: numbe
 	end
 end
 
--- One of the dead climbing out at `at`: the crystal that raised it (the nearest within LINK_REACH, never Bravo's four)
--- flashes white and throws its light down into the floor there, which bursts violet as it goes in. Nothing with none
--- near.
-function Field.Link(field: TField, at: Vector3)
-	local nearest, nearestAt = nil, Tune.LINK_REACH
+-- Where a shard goes into the sand (raiseShard's landing): the sand kicked up as a body's climb kicks it and a ring of
+-- the crystal's light run out over it, as the body under it starts to climb.
+local function shardIn(at: Vector3)
+	mummyFx.Rise(at, Tune.SHARD_KICK)
+	siegeFx.Wave(at + Vector3.new(0, 0.2, 0), Tune.SHARD_RING, 0.3, TutorialCore.VIOLET, 1, true)
+end
+
+-- Crystal `entry` lets go of a shard: it flashes white, glints, and the shard (raiseShard) dives into the floor at `at`
+-- over `seconds`.
+local function letGo(entry: TCrystal, at: Vector3, seconds: number)
+	whiten(entry, Tune.SHARD_WHITE)
+	for _, item in entry.Crystal.Prisms do
+		item.Flash = math.max(item.Flash, Tune.SHARD_FLASH)
+	end
+	local middle = meteorPieces.MiddleOf(entry.Crystal)
+	siegeFx.Glints(middle, Tune.SHARD_GLINTS, TutorialCore.VIOLET)
+	raiseShard.Fly(middle, at, seconds, shardIn)
+end
+
+-- The field's crystal nearest `at` within `reach` (never Bravo's four), or nil.
+local function nearestTo(field: TField, at: Vector3, reach: number): TCrystal?
+	local nearest, nearestAt = nil, reach
 	for _, entry in field.Crystals do
 		if entry.IsBravo then continue end
 		local away = ((entry.Spec.At - at) * FLAT).Magnitude
@@ -336,26 +361,22 @@ function Field.Link(field: TField, at: Vector3)
 			nearest, nearestAt = entry, away
 		end
 	end
-	if not nearest then return end
-	whiten(nearest, Tune.LINK_WHITE)
-	local from = meteorPieces.MiddleOf(nearest.Crystal)
-	local spot = at + Vector3.new(0, 0.4, 0)
-	siegeFx.Soul(
-		from,
-		function()
-			return spot
-		end,
-		TutorialCore.VIOLET,
-		true,
-		function()
-			siegeFx.Glints(spot, 10, TutorialCore.VIOLET)
-			siegeFx.Wave(spot, 6, 0.35, TutorialCore.VIOLET, 1.2, true)
-		end,
-		Tune.LINK_SIZE
-	)
-	if field.Clock - field.LinkAt < Tune.LINK_HEARD then return end
-	field.LinkAt = field.Clock
-	SoundsCore.PlayWorldNamed("Events", "SiegeSoul", from)
+	return nearest
+end
+
+-- One of the dead woken at `at` (the floor it climbs out of): the crystal standing at `from` (its foot, never Bravo's
+-- four) lets go of a shard into the sand there over `seconds` (TutorialService flies it as the body comes: it climbs
+-- out as the shard lands).
+function Field.Shard(field: TField, from: Vector3, at: Vector3, seconds: number)
+	local entry = nearestTo(field, from, math.huge)
+	if entry then letGo(entry, at, seconds) end
+end
+
+-- One of the dead already climbing out at `at`: the crystal nearest it within LINK_REACH lets go of a shard into it
+-- after the fact (LINK_SECONDS). Nothing with none near.
+function Field.Link(field: TField, at: Vector3)
+	local entry = nearestTo(field, at, Tune.LINK_REACH)
+	if entry then letGo(entry, at, Tune.LINK_SECONDS) end
 end
 
 -- A shot landed on `part` from `from`: its crystal jolts and throws sparks, never a mark. Returns whether it was one
@@ -388,6 +409,39 @@ function Field.Reveal(field: TField, from: Vector3)
 	field.ScanReach, field.ScanSeconds = 1e5, 1e-3
 end
 
+-- How each of Bravo's four was taken (the user's, 2026-12-20: never one stance for all four, and not every gun still in
+-- the hands): Commander's pose, and the gun held (Reyes, the leader, firing to the last), torn away and caught in the
+-- crystal (Flung: the handle's place from the root), slipping out of the open hand (Slipping: from where the hand
+-- would hold it), or gone (Mira's rifle was knocked onto the sand in the dig).
+local SHUT = table.freeze({
+	{ Pose = "ShutReyes", Gun = "Held" },
+	{ Pose = "ShutKane", Gun = "Flung", At = CFrame.new(2.4, 1.5, -0.6) * CFrame.Angles(0.9, 2.6, 1.4) },
+	{ Pose = "ShutMira", Gun = "Gone" },
+	{ Pose = "ShutDoc", Gun = "Slipping", At = CFrame.Angles(1.1, 0, 0.35) * CFrame.new(0, -0.3, 0.4) },
+})
+
+-- Trooper `trooper` (crystal `index`) frozen in the move it was taken in: its joints written once, with nothing left in
+-- it that writes them again (its Animator taken out), so it stands still in the crystal for nothing a frame.
+local function shut(trooper: bravoSquad.TTrooper, index: number)
+	local spec = SHUT[index]
+	if not spec then return end
+	local humanoid = trooper.Model:FindFirstChildOfClass("Humanoid")
+	local animator = if humanoid then humanoid:FindFirstChildOfClass("Animator") else nil
+	if animator then animator:Destroy() end
+	local body = Commander.New(trooper.Model, nil)
+	Commander.Snap(body, (Commander.POSES :: any)[spec.Pose])
+	Commander.Step(body, 1 / 60)
+	local gun = trooper.Gun
+	if spec.Gun == "Gone" then
+		bravoSquad.Loose(trooper, nil)
+	elseif spec.Gun == "Flung" then
+		bravoSquad.Loose(trooper, spec.At)
+	elseif spec.Gun == "Slipping" and gun then
+		local held = Commander.HandNow(body) * CFrame.Angles(-math.pi / 2, 0, 0)
+		bravoSquad.Loose(trooper, body.Frame:ToObjectSpace(held * spec.At * gun.Grip:Inverse()))
+	end
+end
+
 -- Trooper `entry`'s body made, outlined (unseen until reveal sets its light), and stood in its spire once swept; kept
 -- far under the floor until then (a Humanoid's model put back in the Workspace collides again).
 local function standTrooper(field: TField, entry: TCrystal)
@@ -400,8 +454,9 @@ local function standTrooper(field: TField, entry: TCrystal)
 		return
 	end
 	if not bravoSquad.IsReady() then return end
-	local trooper = bravoSquad.New(entry.Index, field.Folder, hidden)
+	local trooper = bravoSquad.New(entry.Index, field.Folder, hidden, true)
 	if not trooper then return end
+	shut(trooper, entry.Index)
 	entry.Trooper = trooper.Model
 	local outline = Instance.new("Highlight")
 	outline.FillColor = Tune.OUTLINE
@@ -623,9 +678,11 @@ function Field.Step(field: TField, dt: number)
 	if count > 0 then Workspace:BulkMoveTo(parts, frames, Enum.BulkMoveMode.FireCFrameChanged) end
 	if from and scanned > field.ScanSeconds then field.ScanFrom = nil end
 	stepFading(field)
+	raiseShard.Step(dt)
 end
 
 function Field.Destroy(field: TField)
+	raiseShard.Clear()
 	for _, entry in field.Crystals do
 		-- Its white copies go with it: a crystal freed is used again.
 		local whites = entry.Whites

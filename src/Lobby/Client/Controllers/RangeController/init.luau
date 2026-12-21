@@ -211,8 +211,8 @@ local corpses: { Rigs.TCorpse } = {}
 local isDrawingBodies = false
 local lastFrameAt = os.clock()
 local nextGatherAt = 0
--- The last FieldOfView written (frame).
-local fovWritten = BASE_FOV
+-- The last FieldOfView written (frame); nil while another holds the camera, so it is written again once given back.
+local fovWritten: number? = BASE_FOV
 local selfRoot: BasePart? = nil
 local selfHumanoid: Humanoid? = nil
 -- The pace an ability runs the body at (Steer.Pace) as last laid on its walk.
@@ -688,9 +688,12 @@ local function frame()
 	if next(corpses) then stepCorpses(dt) end
 
 	-- The view pushes in while the aim is held and on each heavy shot (WeaponController's focus and ShotFov), and out on
-	-- an ability's punch (fovPunch): nothing else in the lobby writes it.
+	-- a punch (fovPunch: an ability, the disco's every bar). Only on the player's own camera: written over a screen's
+	-- room or a scene, which hold it Scriptable at a FOV of their own, a punch threw the view out to 70 and back.
 	local fov = BASE_FOV + fovPunch.Step(dt) - WeaponController.FocusFov() - WeaponController.ShotFov()
-	if fov ~= fovWritten then
+	if camera.CameraType ~= Enum.CameraType.Custom then
+		fovWritten = nil
+	elseif fov ~= fovWritten then
 		fovWritten = fov
 		camera.FieldOfView = fov
 	end

@@ -49,11 +49,13 @@ local twinkles: { TTwinkle } = {}
 -- A thing whose climb is over at `clock` (the caller's), placed where it stands now.
 function skyExit.New(model: Model, clock: number): TExit
 	local box, size = model:GetBoundingBox()
-	return {
-		Middle = model:GetPivot():PointToObjectSpace(box.Position),
-		Radius = size.Magnitude / 2,
-		StartedAt = clock,
-	}
+	return skyExit.NewAround(model:GetPivot():PointToObjectSpace(box.Position), size.Magnitude / 2, clock)
+end
+
+-- The same for a thing whose model's box is not what is seen (a rig's clip holds it far over its Heart): a ball of
+-- `radius` round `middle`, in the frame Step is handed.
+function skyExit.NewAround(middle: Vector3, radius: number, clock: number): TExit
+	return { Middle = middle, Radius = radius, StartedAt = clock }
 end
 
 -- The pixels a stud covers `depth` studs from the camera, on a screen `screenHeight` pixels high.

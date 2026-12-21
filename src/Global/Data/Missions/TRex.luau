@@ -1,7 +1,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TData = require(ReplicatedStorage.Types.TData)
 
--- Kill the T-Rex (PlanMissions.md section 2): not built yet.
+-- Kill the T-Rex (PlanMissions.md section 2): not built yet. The chapter after Bravo is home.
 local data: TData.TMission = {
 	Id = 3,
 	Name = "TRex",
@@ -19,7 +19,8 @@ local data: TData.TMission = {
 	Xp = 40,
 	Count = 3,
 	StageRounds = { 4, 9, 14 },
-	Level = 8,
+	Level = 15,
+	Story = "Bravo is home, but the T-Rex has grown his crystal armor back. It is the purest crystal on the planet, and the lab wants it.",
 }
 
 return table.freeze(data)

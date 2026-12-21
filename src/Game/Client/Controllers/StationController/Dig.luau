@@ -5,8 +5,9 @@
 -- standing out of its breaks (in the T-Rex's green), comes down out of the sky with the lens on it into the pit by the T-Rex's heap: a wave
 -- tears the floor and the field's violet crystals burst up out of the sand as it passes (Grow). The green shard flies
 -- out of the crater into his skull and lodges there, beats twice, sinks into the bone, and his stones wake green round
--- a heartbeat (fossilHeap.Wake) as his eyes take his glare. The crystal out past Mira pulses and a hand comes up out
--- of the sand beside it, then every crystal round them pulses and the dead are climbing out on every side (the server's own crowd, which closes on them, and which their guns drop:
+-- a heartbeat (fossilHeap.Wake) as his eyes take his glare. The crystal out past Mira pulses and lets go of a shard into
+-- the sand beside it, and a hand comes up where it went in; then every crystal round them pulses and shards rain into
+-- the sand, the dead climbing out where each lands, on every side (the server's own crowd, which closes on them, and which their guns drop:
 -- TutorialService's dig), the four firing back to back. The ground shakes, the T-Rex bursts out from under his heap,
 -- roars over the pit, dives under the sand, and his crack races at them across the open floor until he bursts up
 -- before them and roars over them: hard cut, to the station. Bravo's own four crystals grow under the cut (they are
@@ -19,6 +20,7 @@ local StarterPlayer = game:GetService("StarterPlayer")
 local Workspace = game:GetService("Workspace")
 local BodyPoseController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.BodyPoseController)
 local Commander = require(script.Parent.Commander)
+local Shaken = require(script.Parent.Shaken)
 local bravoFace = require(script.Parent.Parent.Parent.Utils.bravoFace)
 local bravoSquad = require(script.Parent.Parent.Parent.Utils.bravoSquad)
 local fossilHeap = require(script.Parent.Parent.Parent.Utils.fossilHeap)
@@ -50,8 +52,9 @@ local Bodies = EnemyWorld:query(Components.CFrame):with(Tags.Enemy):cached()
 -- letting go (RAISE) as the dead climb out, "...Command?". Shot 2 (from SHOT2): round the four firing, the quake, the
 -- T-Rex pulling himself together out of his heap (his Rebuild, RISE: the boss's own spawn, cut before its roar), his
 -- dive straight from it, his crack at them under the sand, up before them (the four thrown back), and his one roar
--- (ROAR: his Summon's own, from ROAR_CLIP).
-local SHOT2 = 13.8
+-- (ROAR: his Summon's own, from ROAR_CLIP). The lens stays on the four for two seconds after the hit (to CUT_PIT), each
+-- thrown and getting up their own way (Shaken): every beat after it is that much later.
+local SHOT2 = 14.8
 local RISE = SHOT2 + 3.6
 -- Into his dive this far into his Rebuild: past its shake, before its breath in for the roar (from 4.9).
 local DIVE = RISE + 4.5
@@ -64,17 +67,17 @@ local T = table.freeze({
 	HIT = 4,
 	-- Mira's rifle out of her hands (just after the blast reaches her).
 	DROP = 4.06,
-	CUT_PIT = 4.95,
-	EJECT = 5.15,
-	LAND = 5.9,
-	PULSE = 6.45,
-	SINK = 7,
-	WAKE = 7.8,
-	CUT_HAND = 9,
-	HAND_RAISE = 9.6,
-	CUT_ALL = 11.4,
-	RAISE = 11.95,
-	FIRE = 12.35,
+	CUT_PIT = 5.95,
+	EJECT = 6.15,
+	LAND = 6.9,
+	PULSE = 7.45,
+	SINK = 8,
+	WAKE = 8.8,
+	CUT_HAND = 10,
+	HAND_RAISE = 10.6,
+	CUT_ALL = 12.4,
+	RAISE = 12.95,
+	FIRE = 13.35,
 	SHOT2 = SHOT2,
 	CONTACT = SHOT2 + 0.5,
 	QUAKE = SHOT2 + 2.6,
@@ -207,7 +210,8 @@ local Tune = table.freeze({
 	FOLLOW_CRACK = 9,
 	-- The crystals raising the dead (Field.Raise): the one by the first hand within this of it, then every one within
 	-- this of Bravo's middle (past where the dead come up: TutorialService's DIG_FAR); each beat sent this long after
-	-- the crystals let go (Field's RAISE_JITTER), so none climbs out before its crystal's pulse.
+	-- the crystals let go (Field's RAISE_JITTER), so no shard leaves a crystal before its pulse (each body climbs out
+	-- as its shard lands: TutorialService's shardDig).
 	HAND_CRYSTAL = 18,
 	RAISE_LATE = 0.12,
 	RING_CRYSTALS = 70,
@@ -226,10 +230,10 @@ local Tune = table.freeze({
 	-- them first, Doc, Mira, and Reyes off the radio after his line), firing once it is up.
 	HAND_OVER = table.freeze({ 0.95, 0.1, 0.5, 0.3 }),
 	DRAW_SECONDS = 0.45,
-	-- The blast throws each of the four back from the crater (studs a second, on a spring of this stiffness, and this
-	-- much harder the nearer), and leans them back with it (radians a second).
+	-- The blast throws each of the four away from the crater (studs a second, this much harder the nearer), skidding
+	-- to a stop where it leaves them (slowing at this rate: never sprung back onto their post).
 	BLAST_SHOVE = 9,
-	SHOVE_SPRING = 7,
+	SHOVE_DRAG = 7,
 	-- Her rifle out of her hands: up and away from the crater (studs a second), turning (radians a second), under this
 	-- gravity; it lands this far over the floor (its handle's middle), keeps this share of its fall's speed on the first
 	-- bounce (and of its run and turn), then slides to a stop at SKID and lies down over SETTLE seconds.
@@ -241,19 +245,43 @@ local Tune = table.freeze({
 	DROP_BOUNCE = 0.35,
 	DROP_SKID = 22,
 	DROP_SETTLE = 0.25,
+	-- Picked up off the sand: from where it lies into her hand over this long.
+	TAKE_SECONDS = 0.16,
+	-- Mira through the first hand's shot (seconds from the cut): her eyes on her rifle in her hands until LOOK_UP, a
+	-- half step back from the crystal's pulse (studs a second), and once the hand is out (seconds after HAND_RAISE) the
+	-- rifle up at it, another step back.
+	MIRA_CHECK = 0.4,
+	MIRA_STEP = 3.5,
+	MIRA_AIM = 0.95,
+	-- The four in the ring before each is handed to the game's hold: settling as they come in (two pushes each, a
+	-- channel past Commander's TORSO and its speed), the crystals' last beat (RAISE) shaking those handed over late, the head home this long before the
+	-- hand-over; and who glances at whom over their shoulder, from and to (seconds after CUT_ALL).
+	RING_SETTLE = table.freeze({
+		table.freeze({ 3, 1.8, 5, -1.4 }),
+		table.freeze({ 4, -1.6, 1, -1.8 }),
+		table.freeze({ 3, -2, 4, 1.5 }),
+		table.freeze({ 5, 1.6, 3, 1.4 }),
+	}),
+	RING_FLINCH = 2,
+	RING_FLINCH_BEFORE = 0.6,
+	HEAD_HOME = 0.35,
+	RING_GLANCES = table.freeze({
+		[1] = table.freeze({ Who = 3, From = 0.2, To = 0.65 }),
+		[3] = table.freeze({ Who = 1, From = 0.1, To = 0.4 }),
+	}),
 })
 -- Where each of the four stands at ease before anything happens, off Bravo's middle (studs toward the pit, and to
 -- their right as they face it), which way they face (Pit, Out from the middle, or at Kane), their pose, and whether
 -- the gun is in their hand (Reyes's is slung: the hand is on the radio). Spread over the first shot's frame, seen from
 -- behind; Mira is the one nearest where the first hand comes up (TutorialCore.DigHand), watching their backs.
 -- Mira, who faces the lens, looks her rifle over (Inspect) until the sky lights, and loses it to the blast (the user's,
--- 2026-12-20: personality, and a gun knocked to the floor); each one's own way of taking the blast (Takes).
-type TPost = { X: number, Z: number, Faces: string, Pose: string, HasGun: boolean, Takes: string, Guard: string }
+-- 2026-12-20: personality, and a gun knocked to the floor); each one's own way of taking the blast is Shaken's.
+type TPost = { X: number, Z: number, Faces: string, Pose: string, HasGun: boolean, Guard: string }
 local POSTS: { TPost } = table.freeze({
-	{ X = 4, Z = -5.5, Faces = "Pit", Pose = "Radio", HasGun = false, Takes = "Brace", Guard = "Radio" },
-	{ X = 7, Z = 3.5, Faces = "Pit", Pose = "GuardLow", HasGun = true, Takes = "Brace", Guard = "Ready" },
-	{ X = -7.2, Z = 1.8, Faces = "Out", Pose = "Inspect", HasGun = true, Takes = "Duck", Guard = "Ready" },
-	{ X = -1, Z = -8, Faces = "Kane", Pose = "GuardLow", HasGun = true, Takes = "Duck", Guard = "GuardLow" },
+	{ X = 4, Z = -5.5, Faces = "Pit", Pose = "Radio", HasGun = false, Guard = "Radio" },
+	{ X = 7, Z = 3.5, Faces = "Pit", Pose = "GuardLow", HasGun = true, Guard = "Ready" },
+	{ X = -7.2, Z = 1.8, Faces = "Out", Pose = "Inspect", HasGun = true, Guard = "Ready" },
+	{ X = -1, Z = -8, Faces = "Kane", Pose = "GuardLow", HasGun = true, Guard = "GuardLow" },
 })
 -- Mira looking her rifle over (stepMira, seconds from the dig's start): up close to her eyes as she turns it over
 -- (Tune.TURN_OVER), down, turned the other way over it as she turns it back (TURN_BACK), down with a pat on its side,
@@ -279,6 +307,8 @@ local HEAD_IN_HEAP =
 	CFrame.new(-13.4682, -1.631, 23.9911, 0.616, -0.3121, 0.7233, 0.0004, -0.918, -0.3965, 0.7878, 0.2446, -0.5653)
 local EYE = Vector3.new(1.7, -0.5, 1.8)
 local SKULL_MIDDLE = Vector3.new(0, -1, 4)
+-- The same, for the escape's last look at his heap where he fell (Escape).
+Dig.SKULL = table.freeze({ Head = HEAD_IN_HEAP, Eye = EYE, Middle = SKULL_MIDDLE })
 -- His Rebuild's beats on its clip's seconds, as the boss intro lays them (BossIntroController's REBUILD, from
 -- Assets/models/Bosses/TRex/anim/rebuild.py's markers: change them together); the dig stops before its roar (DIVE).
 local REBUILD = table.freeze({
@@ -330,8 +360,13 @@ local HAND_OVER_KEYS = keysOf("handOver", #Tune.HAND_OVER)
 -- Each guard's beats (stepGuards), named once.
 local GUARD_KEYS = table.create(#POSTS)
 for i in POSTS do
-	GUARD_KEYS[i] =
-		table.freeze({ Up = `guard{i}up`, Brace = `guard{i}brace`, Stare = `guard{i}stare`, Hand = `guard{i}hand` })
+	GUARD_KEYS[i] = table.freeze({
+		Up = `guard{i}up`,
+		Brace = `guard{i}brace`,
+		Hand = `guard{i}hand`,
+		Settle = `guard{i}settle`,
+		Flinch = `guard{i}flinch`,
+	})
 end
 -- The boss intro's own Rebuild shots, in his stage's frame (x to his left, y up, z ahead; BossesCore's REBUILD_SHOTS
 -- as authored there, before they are turned into the Intro's keys): each from and to on the clip's seconds, its eye,
@@ -399,7 +434,6 @@ export type TStage = {
 	Beat: (number: number) -> (),
 	Grow: (from: Vector3?, isBravo: boolean) -> (),
 	Raise: (from: Vector3, reach: number, seconds: number) -> (),
-	Link: (at: Vector3) -> (),
 }
 
 -- The T-Rex: his rig, its Animator, his clips as loaded and the one playing, where his walk last was, and his bones
@@ -445,6 +479,11 @@ type TGuard = {
 	Axis: Vector3,
 	Middle: Vector3,
 	Dropped: TDropped?,
+	-- Its moves from the hit to the hand's cut (Shaken), and once picked up off the sand, how the rifle lay in the
+	-- hand's frame and when (placeRifle turns it into the hand).
+	Shaken: Shaken.TShaken?,
+	TakenFrom: CFrame?,
+	TakenAt: number,
 	-- The trooper its body is (bravoSquad's, its gun and muzzle), and whether it has been handed to the game's hold
 	-- (handOver: a trooper of the ring from then on, posed here no more).
 	Trooper: bravoSquad.TTrooper,
@@ -474,6 +513,8 @@ export type TDig = {
 	Reach: number,
 	-- The four at ease (until the dead are up), then the four in the ring with their guns up.
 	Guards: { TGuard },
+	-- What the four react to after the hit (Shaken), refilled each frame.
+	Around: Shaken.TAround,
 	Troopers: { bravoSquad.TTrooper },
 	Facing: { Vector3 },
 	Random: Random,
@@ -522,8 +563,7 @@ export type TDig = {
 	CrackHeardAt: number,
 	CrackHead: Vector3?,
 	Enemies: { Vector3 },
-	-- Every one of the dead seen climbing out (Link), and the clock the crystals round the ring let go on.
-	Seen: { [any]: boolean },
+	-- The clock the crystals round the ring let go on.
 	RaisedAt: number,
 	-- What the effects are thinned by distance from (the shot's subject, not a point before the lens).
 	Focus: Vector3,
@@ -912,6 +952,9 @@ local function standGuards(dig: TDig)
 			Axis = Vector3.zAxis,
 			Middle = Vector3.zero,
 			Dropped = nil,
+			Shaken = nil,
+			TakenFrom = nil,
+			TakenAt = 0,
 			Trooper = trooper,
 			IsHanded = false,
 		}
@@ -942,15 +985,44 @@ end
 
 -- `guard`'s rifle in the hand, turned `roll` about its length (its weld is let go: holdFromHand). After the pose's
 -- frame, from the hand it has this frame (HandNow: a part is a frame late).
-local function placeRifle(guard: TGuard, roll: number)
+local function placeRifle(dig: TDig, guard: TGuard, roll: number)
 	local handle = guard.Handle
 	if not handle or guard.Dropped then return end
 	local middle = CFrame.new(guard.Middle)
-	handle.CFrame = Commander.HandNow(guard.Body)
+	local held = Commander.HandNow(guard.Body)
 		* guard.Hold
 		* middle
 		* CFrame.fromAxisAngle(guard.Axis, roll)
 		* middle:Inverse()
+	-- Just picked up: turned into the hand about where the hand closed on it (its grip), from how it lay.
+	local hand = Commander.HandNow(guard.Body)
+	local from = guard.TakenFrom
+	if from then
+		local u = (dig.Clock - guard.TakenAt) / Tune.TAKE_SECONDS
+		if u >= 1 then
+			guard.TakenFrom = nil
+		else
+			local inHand = hand:ToObjectSpace(held)
+			local grip = inHand:Inverse().Position
+			local share = ease(u)
+			local turned = from.Rotation:Lerp(inHand.Rotation, share)
+			held = hand
+				* CFrame.new(from:PointToWorldSpace(grip):Lerp(Vector3.zero, share))
+				* turned
+				* CFrame.new(-grip)
+		end
+	end
+	handle.CFrame = held
+end
+
+-- `guard`'s rifle picked up off the sand by the hand that closed on it (Shaken): turned into it from how it lies (kept
+-- in the hand's frame, so it rises with the hand).
+local function takeRifle(dig: TDig, guard: TGuard)
+	local handle = guard.Handle
+	if not handle or not guard.Dropped then return end
+	guard.Dropped = nil
+	guard.TakenFrom, guard.TakenAt = Commander.HandNow(guard.Body):ToObjectSpace(handle.CFrame), dig.Clock
+	SoundsCore.PlayWorldRandom("Guns", "GrenadeLauncherBounce", handle.Position)
 end
 
 -- `guard`'s rifle knocked out of the hand by the blast: up and away from the crater, turning end over end.
@@ -1033,7 +1105,7 @@ local function stepDropped(dig: TDig, guard: TGuard, dropped: TDropped, dt: numb
 	dropped.Handle.CFrame = dropped.Frame
 end
 
--- The blast reaches the four: each thrown back off their post from the crater (harder the nearer), leaning back.
+-- The blast reaches the four: each thrown away from the crater (harder the nearer).
 local function blast(dig: TDig)
 	for _, guard in dig.Guards do
 		local away = (guard.Post.Position - dig.Crater) * FLAT
@@ -1043,17 +1115,28 @@ local function blast(dig: TDig)
 	end
 end
 
--- `guard` sprung back onto its post after a shove, placed only while it moves.
+-- Where `guard` stands from here: its post moved to where the shove has it (never sprung back: a return is a move of
+-- its own).
+local function settleShove(guard: TGuard)
+	guard.Post = guard.Body.Frame
+	guard.Shove, guard.ShoveSpeed = Vector3.zero, Vector3.zero
+end
+
+-- `guard` skidding off its post after a shove until it stops where it is left, placed only while it moves (the feet
+-- skid: Place takes no stride from it). A body walking (Shaken's Mira) takes its post from where the shove left it.
 local function stepShove(guard: TGuard, dt: number)
-	local shove, speed = guard.Shove, guard.ShoveSpeed
-	if shove.Magnitude < 1e-3 and speed.Magnitude < 1e-3 then return end
-	shove, speed = spring(shove, speed, Vector3.zero, Tune.SHOVE_SPRING, dt)
-	if shove.Magnitude < 1e-3 and speed.Magnitude < 1e-2 then
-		shove, speed = Vector3.zero, Vector3.zero
+	local speed = guard.ShoveSpeed
+	if speed.Magnitude < 1e-3 then return end
+	if guard.Body.Path then
+		settleShove(guard)
+		return
 	end
-	guard.Shove, guard.ShoveSpeed = shove, speed
+	local slowed = speed * math.exp(-Tune.SHOVE_DRAG * dt)
+	guard.Shove += (speed - slowed) / Tune.SHOVE_DRAG
+	guard.ShoveSpeed = if slowed.Magnitude < 0.05 then Vector3.zero else slowed
 	-- Its turn kept (a guard turns on the spot: Face).
-	Commander.Place(guard.Body, guard.Body.Frame.Rotation + guard.Post.Position + shove)
+	Commander.Place(guard.Body, guard.Body.Frame.Rotation + guard.Post.Position + guard.Shove)
+	if guard.ShoveSpeed == Vector3.zero then settleShove(guard) end
 end
 
 -- Mira looking her rifle over until the blast (MIRA: her whole body with it, the rifle turned in her hand as she goes,
@@ -1078,22 +1161,91 @@ local function stepMira(dig: TDig, guard: TGuard, t: number): number
 end
 
 -- The four on guard in the ring (formRing) until each brings their gun up: looking out over the crystals each their own
--- way, a look round as the crystals let go.
-local function ringLook(dig: TDig, i: number, guard: TGuard): Vector3
+-- way (Reyes and Mira a glance at each other over the shoulder), a look round as the crystals let go, and the head
+-- home just before the hand-over (the hold takes it from R6's rest: nil).
+local function ringLook(dig: TDig, i: number, guard: TGuard, t: number): Vector3?
+	if t >= T.RAISE + Tune.HAND_OVER[i] - Tune.HEAD_HOME then return nil end
+	local over = Tune.RING_GLANCES[i]
+	local other = if over then dig.Guards[over.Who] else nil
+	local since = t - T.CUT_ALL
+	if over and other and since >= over.From and since < over.To then return other.Body.Frame.Position + UP * 1.5 end
 	local post = guard.Post
 	local out = post.LookVector
 	local sweep = math.sin(dig.Clock * (0.7 + i * 0.13) + i * 2) * (if dig.Clock >= dig.RaisedAt then 0.9 else 0.4)
 	return post.Position + (out + post.RightVector * sweep).Unit * 25 + UP * 1.5
 end
 
+-- Guard `i` in the ring, a frame: settling as it comes in, and shaken by the crystals' last beat if it is handed over
+-- late enough for that to die away first (the hand-over puts every joint but the shoulders back to R6's rest).
+local function stepRing(dig: TDig, i: number, guard: TGuard, t: number)
+	local body = guard.Body
+	local keys = GUARD_KEYS[i]
+	local torso = Commander.CHANNELS.TORSO
+	if once(dig, keys.Settle, T.CUT_ALL + 0.04 * i, t) then
+		local settle = Tune.RING_SETTLE[i]
+		Commander.Kick(body, torso + settle[1], settle[2])
+		Commander.Kick(body, torso + settle[3], settle[4])
+	end
+	if Tune.HAND_OVER[i] >= Tune.RING_FLINCH_BEFORE and once(dig, keys.Flinch, T.RAISE + 0.03 * i, t) then
+		Commander.Kick(body, torso + 3, Tune.RING_FLINCH)
+		Commander.Kick(body, Commander.CHANNELS.HEAD, -Tune.RING_FLINCH)
+	end
+	body.LookPoint = ringLook(dig, i, guard, t)
+end
+
+-- What the four react to after the hit this frame: where each of them has their head, and Mira's rifle while it is out
+-- of her hands.
+local function gatherAround(dig: TDig)
+	local around = dig.Around
+	around.Rifle = nil
+	for i, guard in dig.Guards do
+		around.Heads[i] = guard.Body.Frame.Position + UP * 1.5
+		-- Where the hand closes on it: its grip, the hand's place in the handle's frame.
+		local dropped = guard.Dropped
+		if dropped then around.Rifle = dropped.Frame:PointToWorldSpace(guard.Hold:Inverse().Position) end
+	end
+end
+
+-- Mira through the first hand's shot: her eyes on the rifle she has just picked up, then up on the crystal out past
+-- her as it beats quicker; its pulse jolts her back a half step, she looks down at the sand by it as it stirs, and as
+-- the hand breaks out she steps back again bringing the rifle up at it.
+local function stepMiraHand(dig: TDig, guard: TGuard, t: number)
+	local body = guard.Body
+	local hand = dig.Stage.Hand
+	local away = (guard.Post.Position - hand) * FLAT
+	away = if away.Magnitude > 1e-3 then away.Unit else -guard.Post.LookVector
+	if once(dig, "miraJolt", T.HAND_RAISE, t) then
+		Commander.Kick(body, Commander.CHANNELS.TORSO + 3, 2.2)
+		Commander.Kick(body, Commander.CHANNELS.HEAD, 2)
+		guard.ShoveSpeed += away * Tune.MIRA_STEP
+	end
+	if t >= T.HAND_RAISE + 0.3 and once(dig, "miraDown", 0, t) then
+		Commander.Pose(body, Commander.POSES.LookDown, 3.4, 1)
+	end
+	local isAiming = t >= T.HAND_RAISE + Tune.MIRA_AIM
+	if isAiming and once(dig, "miraAim", 0, t) then
+		Commander.Pose(body, Commander.POSES.MiraAim, 6.5, 0.8)
+		Commander.Kick(body, Commander.CHANNELS.TORSO + 3, 1.6)
+		guard.ShoveSpeed += away * Tune.MIRA_STEP
+	end
+	local handle = guard.Handle
+	if t < T.CUT_HAND + Tune.MIRA_CHECK and handle then
+		body.LookPoint = handle.CFrame:PointToWorldSpace(guard.Middle)
+	elseif isAiming then
+		body.LookPoint = hand + UP * 2
+	else
+		body.LookPoint = hand + UP * (if t >= T.HAND_RAISE + 0.3 then 1 else 4)
+	end
+end
+
 -- The four at ease, a frame: easy and breathing until the sky lights (Mira looking her rifle over: stepMira), the rest
--- looking up at it each in their own time, thrown back by the hit each their own way (Mira's rifle knocked out of her
--- hands), then staring at what stands in the pit; under the cut to the hand each on guard their own way, breathing hard
--- (Mira with her rifle back, to the crystal out past her as it beats, and down at the sand as it stirs); in the ring
--- on guard until each is handed to the game's hold (handOver).
+-- looking up at it each in their own time, thrown by the hit each their own way and getting up again (Shaken: Mira's
+-- rifle knocked out of her hands and picked up off the sand); under the cut to the hand each on guard their own way,
+-- breathing hard (Mira: stepMiraHand); in the ring on guard until each is handed to the game's hold (handOver).
 local function stepGuards(dig: TDig, t: number, dt: number)
 	local poses = Commander.POSES
 	local meteor = dig.Meteor
+	gatherAround(dig)
 	for i, guard in dig.Guards do
 		if guard.IsHanded then continue end
 		local body = guard.Body
@@ -1101,7 +1253,7 @@ local function stepGuards(dig: TDig, t: number, dt: number)
 		local isMira = guard.Handle ~= nil and POSTS[i].Pose == "Inspect"
 		local roll = 0
 		if dig.Done.ring then
-			body.LookPoint = ringLook(dig, i, guard)
+			stepRing(dig, i, guard, t)
 		elseif t < T.HIT and isMira then
 			roll = stepMira(dig, guard, t)
 		elseif t < T.LOOK_UP + i * 0.09 then
@@ -1120,45 +1272,38 @@ local function stepGuards(dig: TDig, t: number, dt: number)
 				Commander.Breathe(body, Tune.HELD_BREATH[1], Tune.HELD_BREATH[2])
 			end
 			body.LookPoint = if meteor then meteor.Carrier.Part.Position else dig.Pit + dig.Way * 200
-		elseif t < T.HIT + 1.2 then
-			if once(dig, keys.Brace, 0, t) then
-				local takes = (poses :: any)[POSTS[i].Takes]
-				Commander.Pose(body, takes, 6.5 + i * 0.4, 0.85)
-				Commander.Kick(body, Commander.CHANNELS.TORSO + 3, 2.4 + i * 0.3)
-				Commander.Breathe(body, Tune.ALARM_BREATH[1], Tune.ALARM_BREATH[2])
-				body.LookPoint = nil
-			end
-			if t >= T.DROP then dropRifle(dig, guard) end
 		elseif t < T.CUT_HAND then
-			if once(dig, keys.Stare, 0, t) then Commander.Pose(body, poses.Awe, 3, 1) end
-			body.LookPoint = dig.Skull + UP * 6
+			-- Thrown by the hit, each their own way, and up again (Shaken), Mira's rifle knocked out of her hands.
+			local shaken = guard.Shaken
+			if not shaken then
+				local distance = ((guard.Post.Position - dig.Crater) * FLAT).Magnitude
+				shaken = Shaken.New(body, i, distance / Tune.WAVE_SPEED)
+				guard.Shaken = shaken
+				Commander.Breathe(body, Tune.ALARM_BREATH[1], Tune.ALARM_BREATH[2])
+			end
+			-- Once: picked up, it stays in her hands.
+			if isMira and once(dig, "dropRifle", T.DROP, t) then dropRifle(dig, guard) end
+			if Shaken.Step(shaken :: Shaken.TShaken, t - T.HIT, dig.Around) then takeRifle(dig, guard) end
 		else
 			if once(dig, keys.Hand, 0, t) then
-				-- Under the cut: each on guard their own way (Reyes back on the radio), Mira's rifle in her hands again
-				-- (picked up off the sand), turned to the crystal out past her.
+				-- Under the cut: each on guard their own way (Reyes back on the radio) where the blast left them, Mira's
+				-- rifle in her hands (picked up off the sand), turned to the crystal out past her.
+				settleShove(guard)
 				Commander.Snap(body, (poses :: any)[POSTS[i].Guard])
 				body.LookPoint = dig.Pit + UP * 4
-				guard.Dropped = nil
+				guard.Dropped, guard.TakenFrom = nil, nil
 				if isMira then
 					local at = guard.Post.Position
 					Commander.Place(body, CFrame.lookAt(at, at + ((dig.Stage.Hand - at) * FLAT).Unit))
+					guard.Post = body.Frame
+					Commander.Kick(body, Commander.CHANNELS.ARM_L, 1.6)
 				end
 			end
-			if isMira then
-				-- Its pulse jolts her back a step; she looks down at the sand by it as the hand breaks out.
-				if once(dig, "miraJolt", T.HAND_RAISE, t) then
-					Commander.Kick(body, Commander.CHANNELS.TORSO + 3, 2.2)
-					Commander.Kick(body, Commander.CHANNELS.HEAD, 2)
-				end
-				if t >= T.HAND_RAISE + 0.3 and once(dig, "miraDown", 0, t) then
-					Commander.Pose(body, poses.LookDown, 3.4, 1)
-				end
-				body.LookPoint = dig.Stage.Hand + UP * (if t >= T.HAND_RAISE + 0.3 then 1 else 4)
-			end
+			if isMira then stepMiraHand(dig, guard, t) end
 		end
 		stepShove(guard, dt)
 		Commander.Step(body, dt)
-		placeRifle(guard, roll)
+		placeRifle(dig, guard, roll)
 		local dropped = guard.Dropped
 		if dropped then stepDropped(dig, guard, dropped, dt) end
 	end
@@ -1214,8 +1359,11 @@ local function formRing(dig: TDig, isAtOnce: boolean)
 		for i, guard in dig.Guards do
 			local frame = ringFrame(dig, i)
 			guard.Post, guard.Shove, guard.ShoveSpeed = frame, Vector3.zero, Vector3.zero
-			-- Reyes, his gun slung, stays on the radio until his line is out.
-			Commander.Snap(guard.Body, if POSTS[i].HasGun then poses.Ready else poses.Radio)
+			-- Reyes, his gun slung, stays on the radio until his line is out. Sprung quick enough that the settling
+			-- (stepRing) is gone before the first hand-over.
+			local pose = if POSTS[i].HasGun then poses.Ready else poses.Radio
+			Commander.Snap(guard.Body, pose)
+			Commander.Pose(guard.Body, pose, 6.5, 1)
 			Commander.Place(guard.Body, frame)
 			Commander.Breathe(guard.Body, Tune.ALARM_BREATH[1], Tune.ALARM_BREATH[2])
 		end
@@ -1309,6 +1457,7 @@ function Dig.New(stage: TStage): TDig
 		Side = side,
 		Reach = reach,
 		Guards = {},
+		Around = { Crater = crater, Skull = skull, Heads = {}, Rifle = nil },
 		Troopers = {},
 		Facing = {},
 		Random = Random.new(19),
@@ -1361,7 +1510,6 @@ function Dig.New(stage: TStage): TDig
 		CrackHeardAt = -math.huge,
 		CrackHead = nil,
 		Enemies = {},
-		Seen = {},
 		RaisedAt = math.huge,
 		Focus = bravo,
 		Params = params,
@@ -2023,20 +2171,23 @@ local function camera(dig: TDig, t: number, dt: number): (Vector3, Vector3, numb
 	if t < T.CUT_PIT then
 		-- Behind the four of them, the pit and the evening beyond; as it is seen the lens goes up onto the meteor, in
 		-- close on it while it is far, follows it down into the pit, and drops from the blast onto the four as it throws
-		-- them (Mira's rifle out of her hands).
+		-- them, holding on them as they get up (Mira's rifle out of her hands and picked up off the sand).
 		dig.Shot = 1
 		local u = ease(span(t, 0, T.LOOK_UP + 0.6))
 		local eye = place(dig, -23 + u * 3.5, 5.2 - u * 0.8, -6 + u * 1.5)
 		local target = if t < T.SEEN
 			then place(dig, reach * 0.85, 5, 0)
 			elseif t < T.HIT then meteorAt(dig, t)
-			else (dig.Crater + UP * 7):Lerp(
-				place(dig, reach * 0.3, 2.5, 0),
-				ease(span(t, T.HIT + 0.15, T.CUT_PIT)) * 0.6
-			)
+			else (dig.Crater + UP * 7):Lerp(place(dig, 2, 1.4, 0), ease(span(t, T.HIT + 0.1, T.HIT + 1.1)))
 		local far = ease(span(t, T.SEEN, T.SEEN + 0.6)) * (1 - ease(span(t, T.HIT - 0.9, T.HIT - 0.1)))
-		dig.Focus = if t < T.SEEN then dig.Stage.Bravo elseif t < T.HIT then target else dig.Crater
-		return eye, aim(dig, 1, eye, target, Tune.FOLLOW_METEOR, dt), 58 - far * 12 + shook * 2, 0.05 + shook
+		dig.Focus = if t < T.SEEN
+			then dig.Stage.Bravo
+			elseif t < T.HIT then target
+			elseif t < T.HIT + 0.6 then dig.Crater
+			else dig.Stage.Bravo
+		-- A little wider once on the four, Mira's rifle on the sand between her and the lens.
+		local wide = 5 * ease(span(t, T.HIT + 0.2, T.HIT + 1.2))
+		return eye, aim(dig, 1, eye, target, Tune.FOLLOW_METEOR, dt), 58 - far * 12 + wide + shook * 2, 0.05 + shook
 	elseif t < T.CUT_HAND then
 		-- Over the pit, the smoking crater and his skull both in it: the shard out of the one and into the other, the
 		-- lens with it; then in on his face as it sinks, onto his eyes as they light.
@@ -2137,17 +2288,6 @@ local function camera(dig: TDig, t: number, dt: number): (Vector3, Vector3, numb
 	return eye, (dig.CrackTo + UP * 3):Lerp(held, up), 58 + roared * 4, 0.08 + shook + roared * 1.1
 end
 
--- Every one of the dead newly climbing out, from the first hand on: the crystal that raised it throws its light into it
--- (Field.Link through the stage), so each body is seen to come of a crystal.
-local function linkDead(dig: TDig)
-	local seen = dig.Seen
-	for entity, frame in Bodies do
-		if seen[entity] or frame.Position.X >= 1e5 then continue end
-		seen[entity] = true
-		dig.Stage.Link(frame.Position)
-	end
-end
-
 -- A frame of the dig `t` seconds in; gives back the camera.
 function Dig.Step(dig: TDig, t: number, dt: number): (CFrame, number)
 	dig.Clock += dt
@@ -2164,7 +2304,6 @@ function Dig.Step(dig: TDig, t: number, dt: number): (CFrame, number)
 	end
 	stepGuards(dig, t, dt)
 	stepSquad(dig, t, dt)
-	if t >= T.HAND_RAISE then linkDead(dig) end
 	local eyeLight = dig.EyeLight
 	if eyeLight then eyeLight.Brightness = Tune.EYE_HELD + (eyeLight.Brightness - Tune.EYE_HELD) * math.exp(-dt * 3) end
 	meteorFx.Step(1)

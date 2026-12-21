@@ -8,14 +8,15 @@
 -- forward), ResetAll (the confirm accepted: every row going home), Toggle (a switch turned on), Scroll (the scroll
 -- running from its top to its end from 0.2 s), Controls (scrolled to the key bindings, two changed from their default and
 -- one slot emptied), Listen (the same, a slot waiting for a key), Pad (the controller's list, scrolled further, ABILITY 2
--- waiting for a button), for `rur-native sequence`. Reach: the px at the top kept free, the
--- lobby's Gems row at 1080 (73) or a bare Roblox top bar (58).
+-- waiting for a button), Staff (scrolled to INTERFACE, the staff's MEGA DEBUG on), for `rur-native sequence`. Reach:
+-- the px at the top kept free, the lobby's Gems row at 1080 (73) or a bare Roblox top bar (58).
 -- rur reads the project file as plain JSON, so strip its comments into a copy first. The group-owned images 403
 -- offline, so they are swapped for the local PNGs they were made from.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
+local BakedLooks = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.BakedLooks)
 local Icons = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Icons)
 local KeybindsCore = require(ReplicatedStorage.GlobalShared.Core.KeybindsCore)
 local KeyImages = require(ReplicatedStorage.GlobalShared.Utils.KeyImages)
@@ -50,6 +51,8 @@ local SWAPS = {
 	[Icons.IMAGE] = ROOT .. "Icons.png",
 	[Icons.PANEL_TEXTURE] = ROOT .. "PanelTexture.png",
 }
+-- The baked gloss faces' page, or every baked card draws as its glow alone (UI.md, "Baked faces").
+SWAPS[BakedLooks.Pages[1]] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/baked/BakedPage1.png"
 -- The pad's buttons' pictures, from the art they were uploaded from (a keyboard's key is drawn as a cap, no picture).
 local PAD_ART = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/keys/art/"
 for _, keyCode in Enum.KeyCode:GetEnumItems() do
@@ -90,6 +93,7 @@ return {
 			"Controls",
 			"Listen",
 			"Pad",
+			"Staff",
 		},
 		Reach = 73,
 	},
@@ -158,6 +162,9 @@ return {
 			}
 		end
 		local isListening = moment == "Listen" or moment == "Pad"
+		-- The staff row (SettingsController's megaDebugRow), as a console holder sees it.
+		local megaDebug = toggle(10, 3, "MEGA DEBUG", "Kills FPS: only for testing", moment == "Staff")
+		megaDebug.IsDanger = true
 
 		-- His values: music 100, sound effects 75, menu sounds 0, shake as it is, drag fire on, a typed name.
 		local state = {
@@ -178,6 +185,7 @@ return {
 				toggle(5, 2, "DRAG FIRE TO AIM", "Drag the fire button to look around", true),
 				toggle(6, 3, "DAMAGE NUMBERS", "Show the damage each hit deals", true, true),
 				toggle(7, 3, "DEBUG INFO", "FPS, ping, enemies and more in the corner", true),
+				megaDebug,
 				toggle(9, 3, "REWARD FLIGHTS", "Coins and Gems flying to you; you get them anyway", false, true),
 				toggle(8, 3, "HEAD TAGS", "Names and levels over players in the lobby", true, true),
 			},
@@ -257,6 +265,8 @@ return {
 			list.CanvasPosition = Vector2.new(0, 560)
 		elseif moment == "Pad" then
 			list.CanvasPosition = Vector2.new(0, 800)
+		elseif moment == "Staff" then
+			list.CanvasPosition = Vector2.new(0, 330)
 		elseif moment == "Scrolled" then
 			list.CanvasPosition = Vector2.new(0, 10_000)
 		elseif moment == "Scroll" then

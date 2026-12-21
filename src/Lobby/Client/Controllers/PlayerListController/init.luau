@@ -20,6 +20,7 @@ local HeadTagController = require(script.Parent.HeadTagController)
 local LobbyController = require(script.Parent.LobbyController)
 local RangeController = require(script.Parent.RangeController)
 local TitleToastController = require(script.Parent.TitleToastController)
+local TrialsController = require(script.Parent.TrialsController)
 local Board = require(script.Board)
 local Parts = require(script.Parts)
 local Types = require(script.Types)
@@ -41,11 +42,16 @@ local state: Types.TPlayerListState = {
 	EnteredAt = LobbyController.EnteredAt,
 	Away = LobbyController.Away,
 	Landing = LobbyController.Landing,
-	-- The lobby's cards on the right, and a title won's toast, which stands where the gift's does.
+	-- The lobby's cards on the right, and a title won's toast and a free trial's, which stand where the gift's does.
 	RightCardTop = function(): number?
 		local top = LobbyController.RightCardTop()
-		if not TitleToastController.IsShowing() then return top end
-		return if top then math.min(top, TitleToastController.TOP) else TitleToastController.TOP
+		if TitleToastController.IsShowing() then
+			top = if top then math.min(top, TitleToastController.TOP) else TitleToastController.TOP
+		end
+		if TrialsController.IsShowing() then
+			top = if top then math.min(top, TrialsController.TOP) else TrialsController.TOP
+		end
+		return top
 	end,
 	RightMargin = LobbyController.RightMargin,
 	IsFolded = source(false),

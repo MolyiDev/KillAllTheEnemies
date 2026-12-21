@@ -339,7 +339,7 @@ local function newTag(
 	billboard.Name = "StallPrice"
 	billboard.Adornee = anchor
 	billboard.ResetOnSpawn = false
-	-- In the world, never over it: a price behind ECHO was drawn through him.
+	-- In the world, never over it: a price behind GOOBER was drawn through him.
 	billboard.AlwaysOnTop = false
 	billboard.LightInfluence = 0
 	billboard.ClipsDescendants = false

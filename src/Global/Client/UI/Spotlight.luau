@@ -26,6 +26,7 @@ export type TSpotlight = {
 	SetUrgent: (isUrgent: boolean) -> (),
 	-- Irises back out.
 	Clear: () -> (),
+	-- Gone: now, or once its iris is out if it is irising out (Clear).
 	Destroy: () -> (),
 }
 
@@ -33,9 +34,13 @@ local Tune = table.freeze({
 	-- In the run, a cold night blue: the house lights down.
 	DIM = Color3.fromRGB(8, 10, 26),
 	DIM_TRANSPARENCY = 0.42,
-	-- The iris's spring (Hz, damping): about a fifth of a second onto the target, a little overshoot.
+	-- The iris's spring (Hz, damping): about a fifth of a second onto the target, a little overshoot; and back out once
+	-- the button is taken, slower and with none (half open in 0.2 s, the dim gone by 0.7 s), so the light lets go of it
+	-- rather than snapping off.
 	IRIS_HZ = 3.6,
 	IRIS_DAMPING = 0.72,
+	LEAVE_HZ = 1.4,
+	LEAVE_DAMPING = 1,
 	URGENT_HZ = 4,
 	URGENT_DAMPING = 0.6,
 	-- Sizes in px at 1080: a world target's hole, the room round a target, the ring and its breath.
@@ -50,6 +55,10 @@ local Tune = table.freeze({
 	WORD_GAP = 22,
 	URGENT_SCALE = 1.3,
 	STROKE = 6000,
+	-- A target lost for less than this keeps its hole: a FadeGroup hides its content for a frame as it moves it out of
+	-- its CanvasGroup (the HUD's kept column at the end of its fade in), and one frame of goal 0 flung the iris open
+	-- most of the way to the screen's edges and back.
+	MISS_GRACE = 0.2,
 })
 
 local WHITE = Color3.new(1, 1, 1)
@@ -193,8 +202,13 @@ function Spotlight.New(order: number): TSpotlight
 	local isGliding = false
 	local glidePosition, glideSize = Vector2.zero, Vector2.zero
 	local clock = 0
+	-- The target the last rect was taken from, and since when (clock) it has not been found.
+	local measured: TTarget? = nil
+	local missedAt: number? = nil
 	local lastAt: number? = nil
 	local isDead = false
+	-- Destroyed while irising out: it goes once the iris is out.
+	local isDestroyWanted = false
 
 	local function hideDots(from: number)
 		for index = from, #dots do
@@ -219,11 +233,13 @@ function Spotlight.New(order: number): TSpotlight
 			local position, size = rectOf(current, unit, originAt)
 			if position and size then
 				lastPosition, lastSize = position, size
+				measured, missedAt = current, nil
+				if not isLeaving then iris.Goal = 1 end
 			elseif not isLeaving then
-				-- Off the screen for now (a hidden piece): opened until it is back.
-				iris.Goal = 0
+				-- Off the screen for now (a hidden piece): opened until it is back, past a moment's blink.
+				missedAt = missedAt or clock
+				if measured ~= current or clock - (missedAt :: number) >= Tune.MISS_GRACE then iris.Goal = 0 end
 			end
-			if position and not isLeaving then iris.Goal = 1 end
 		end
 
 		local pad = Tune.PAD * unit * scale
@@ -304,6 +320,11 @@ function Spotlight.New(order: number): TSpotlight
 			screen.Enabled = false
 			isStepping = false
 			lastAt = nil
+			if isDestroyWanted then
+				isDead = true
+				unmountWord()
+				screen:Destroy()
+			end
 			return false
 		end
 
@@ -336,6 +357,7 @@ function Spotlight.New(order: number): TSpotlight
 			wordText(nextWord or "")
 			wordColor(nextColor)
 			isLeaving = false
+			iris.Hz, iris.Damping = Tune.IRIS_HZ, Tune.IRIS_DAMPING
 			iris.Goal = 1
 			wake()
 		end,
@@ -347,14 +369,20 @@ function Spotlight.New(order: number): TSpotlight
 		end,
 		Clear = function()
 			if not target or isLeaving then return end
-			lineFrom = nil
+			-- The squares stay until the iris is too open for them (share 0.6), going with it.
 			isGliding = false
 			isLeaving = true
+			iris.Hz, iris.Damping = Tune.LEAVE_HZ, Tune.LEAVE_DAMPING
 			iris.Goal = 0
 			urgent.Goal = 0
 			wake()
 		end,
 		Destroy = function()
+			if isDead or isDestroyWanted then return end
+			if isLeaving and isStepping then
+				isDestroyWanted = true
+				return
+			end
 			isDead = true
 			target = nil
 			unmountWord()

@@ -170,8 +170,6 @@ local prepareEndsAt = 0
 -- A boss has fallen (or a boss wave with no boss cleared): the next countdown with nothing left open is a rest first,
 -- and nothing is skipped until then, or a skip every wave (auto-skip) would keep a wave open and the rest away for good.
 local isRestOwed = false
--- Whether a mission still to be done keeps the rests away (HoldRests): a boss's fall owes none.
-local areRestsHeld = false
 -- TimeCore.GameClock the newest round's SKIP WAVE vote opens at.
 local skipOpensAt = 0
 -- An event holding the waves (HoldWaves) until this game clock, 0 for none: nothing is skipped and a countdown runs to
@@ -318,11 +316,6 @@ local function canRest(): boolean
 	return isRestOwed and not openRounds[1] and not isRestHeld
 end
 
--- A boss's way is done: its rest is owed, unless a mission holds them.
-local function oweBossRest()
-	if not areRestsHeld then setRestOwed(true) end
-end
-
 -- Players counted toward SKIP WAVE: a vote, or auto-skip, which votes as soon as it opens. There is no vote during a
 -- countdown: it always plays out.
 local function countVotes(): (number, number)
@@ -359,7 +352,7 @@ local function endWay(round: number)
 	way = table.clone(WAY_STUB)
 	way.Number = nextNumber
 	way.StartRound = round
-	oweBossRest()
+	setRestOwed(true)
 end
 
 -- The way is full: its boss comes in `open` (the wave being fought or opening) once the HUD has let it in, or waits
@@ -520,11 +513,6 @@ function RoundService.Rest()
 	RoundService.State = ERoundState.Resting
 	spawnAccumulator = 0
 	RoundService.OnRestStarted:Fire(round)
-end
-
--- No boss's fall brings a rest while held: the pods come once the run's mission is done (MissionsService).
-function RoundService.HoldRests(areHeld: boolean)
-	areRestsHeld = areHeld
 end
 
 -- The run's mission is done: a rest as after a boss, once nothing is left open. In a countdown with nothing open it
@@ -896,13 +884,8 @@ end
 
 -- Oldest round first, so a skipped wave finishes pouring in before the next one starts.
 local function spawnBodies(dt: number)
-	local toSpawn = 0
-	for _, open in openRounds do
-		toSpawn += open.ToSpawn
-	end
-
 	-- Nothing to pour: no banked burst for the next wave either.
-	if toSpawn == 0 then
+	if countOwed() == 0 then
 		spawnAccumulator = 0
 		return
 	end

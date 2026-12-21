@@ -173,10 +173,10 @@ local OrderToast = require(hud.OrderToast)
 local Toast = require(hud.Toast)
 local BarJuice = require(hud.BarJuice)
 local BossBar = require(hud.BossBar)
--- ECHO's line over the HUD (Echo): the dialogue's radio, ECHO's face and the room the toast makes for it.
-local EchoBench = {
+-- GOOBER's line over the HUD (Goober): the dialogue's radio, GOOBER's face and the room the toast makes for it.
+local GooberBench = {
 	Radio = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.DialogueController.Radio),
-	Face = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.DialogueController.Echo),
+	Face = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.DialogueController.Goober),
 	Line = require(StarterPlayer.StarterPlayerScripts.Client.Utils.hudLine),
 	Typed = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TypedLine),
 	-- The face's sheets as local files: rur cannot fetch the group's images.
@@ -838,9 +838,9 @@ return {
 		FirstPerson = false,
 		-- The debug readout up in the corner, as the settings' DEBUG INFO draws it in a match.
 		Debug = false,
-		-- ECHO says a line over the HUD (DialogueController's out of a scene) half a second in: it stands over the Gold
-		-- counter, and the toast (Market) rises out of its way.
-		Echo = false,
+		-- GOOBER says a line over the HUD (DialogueController's out of a scene) half a second in: it stands over the
+		-- Gold counter, and the toast (Market) rises out of its way.
+		Goober = false,
 		-- Three squadmates down: their chips by the boss strip, and HEAL ALL asking to be bought as REVIVE ALL.
 		Downed = false,
 		Moment = {
@@ -2485,9 +2485,9 @@ return {
 			})
 			layer(4, { debugUi }).Parent = root
 		end
-		if props.controls.Echo() then
+		if props.controls.Goober() then
 			-- Measured as DialogueController measures it as it starts, so the line is laid out from its letters' widths.
-			EchoBench.Typed.Warm(Theme.Font.Display)
+			GooberBench.Typed.Warm(Theme.Font.Display)
 			local area = create("Frame")({
 				Name = "Dialogue",
 				BackgroundTransparency = 1,
@@ -2495,29 +2495,29 @@ return {
 				ZIndex = 50,
 			})
 			area.Parent = root
-			local radio = EchoBench.Radio.New(area, os.clock, function(top: number?)
-				EchoBench.Line.Set(top or 0, os.clock())
+			local radio = GooberBench.Radio.New(area, os.clock, function(top: number?)
+				GooberBench.Line.Set(top or 0, os.clock())
 			end)
 			radio.SetBar(function(): number
 				return 0.1
 			end, function(): number
-				return Gold.HEIGHT + EchoBench.Line.OVER_GOLD
+				return Gold.HEIGHT + GooberBench.Line.OVER_GOLD
 			end)
-			local sheets = EchoBench.Sheets
-			local face = EchoBench.Face.New(os.clock, {
+			local sheets = GooberBench.Sheets
+			local face = GooberBench.Face.New(os.clock, {
 				Sheet = `{sheets}echo_face.png`,
 				Glow = `{sheets}echo_face_glow.png`,
 				Bezel = `{sheets}echo_bezel.png`,
 				Voxel = `{sheets}echo_voxel.png`,
 				Clock = os.clock,
 			})
-			local saidAt = startedAt + EchoBench.At
+			local saidAt = startedAt + GooberBench.At
 			local isSaid = false
 			RunService.Heartbeat:Connect(function()
 				local now = os.clock()
 				if not isSaid and now >= saidAt then
 					isSaid = true
-					radio.Say(EchoBench.Text, EchoBench.Face.NAME, EchoBench.Face.COLOR, 30, face, "Scanning")
+					radio.Say(GooberBench.Text, GooberBench.Face.NAME, GooberBench.Face.COLOR, 30, face, "Scanning")
 				end
 				radio.Step(now)
 			end)

@@ -125,7 +125,7 @@ leaderboards; anything that helps their run takes them off. Yours comes off eith
 | `goldpack <amount> [who]` | Give a Gold pack with its show |
 | `event gold\|gem\|totem\|hunt\|meteor\|drill\|potato\|boulder\|siege\|crusher` | Start a run event now, as a wave brings it: a Gold or Gem Enemy, the Cursed Totem, the treasure hunt, the meteor shower, the Gem Drill, the Hot Potato (from the console it comes for one player too: its blast then spares them), the Boulder Run, the Crystal Siege, or the Crusher. A refusal says why (an event running, the pod, too few standing) |
 | `event clear` | End the event running now, as a boss's wave does (what it paid is kept), so another can be started |
-| `mission crystals`, `mission drill` | Give the run a mission now (PlanMissions.md): its first stage comes as soon as no boss is out, and no pods come after a boss until it is done |
+| `mission crystals`, `mission drill` | Give the run a mission now (PlanMissions.md): its first stage comes as soon as no boss is out; the pods still come after every boss, and going home before it is done leaves its prize behind |
 | `mission next` | End the stage on as done (it pays nobody), or let the next one come now |
 | `mission clear` | Take the mission off: the run is the waves alone again |
 | `mission fuel`, `mission down` | Guard the Drill: one cell of fuel for the drill standing, or break it down now |

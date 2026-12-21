@@ -65,8 +65,8 @@ local StationController = {}
 
 -- The dig's beats for what the tutorial draws itself: "Grow" (the field's crystals shoot up round the meteor, from
 -- (Vector3?, nil: at once) and whether they are Bravo's own four) and "Raise" (the field's crystals within a reach of
--- a point raise their dead: the point, the reach and how long they charge) and "Link" (one of the dead climbing out
--- there: the crystal that raised it throws its light into it).
+-- a point raise their dead: the point, the reach and how long they charge; each one's shard into its body is the
+-- server's, TutorialShard).
 StationController.OnDigBeat = Signal.new() :: Signal.Signal<string, Vector3?, any, number?>
 
 -- Far over any map, so nothing of one is in its windows.
@@ -138,6 +138,8 @@ local SHOULDERS = table.freeze({
 	[Enum.KeyCode.ButtonL2] = true,
 	[Enum.KeyCode.ButtonR2] = true,
 })
+-- The pod's doll dances these in turn through its life (the user's, 2026-12-20): 67 last, its hands a blur as it pops.
+local DECOY_DANCES = table.freeze({ "Gangnam", "SixSeven" })
 -- The scene waits in the black this long at most for its sounds and the planet's pictures: a cue first played before
 -- its audio is here starts late or not at all (the first radio lines and beeps, in the first playtest), and the
 -- planet's map streamed in on screen in stripes.
@@ -257,6 +259,8 @@ local function ungate(made: TStation)
 	made.IsGated = false
 	AbilityController.Gate = made.WasGate
 	made.WasGate = nil
+	AbilityController.SetAimAt(nil)
+	AbilityController.SetDances(nil)
 end
 
 local function close(isLost: boolean)
@@ -358,7 +362,7 @@ local function begin(made: TStation, landing: CFrame): string?
 	-- A line on the way to where `tutorial scene` starts it is never said.
 	local function say(text: string, hold: number?, mood: string?)
 		if made.IsSkipping then return end
-		DialogueController.Echo(text, mood :: any, hold)
+		DialogueController.Goober(text, mood :: any, hold)
 	end
 	local function hush()
 		if made.IsSkipping then return end
@@ -424,10 +428,6 @@ local function begin(made: TStation, landing: CFrame): string?
 				if not made.IsTutorial then return end
 				StationController.OnDigBeat:Fire("Raise", from, reach, seconds)
 			end,
-			Link = function(at: Vector3)
-				if not made.IsTutorial then return end
-				StationController.OnDigBeat:Fire("Link", at)
-			end,
 		}
 	end
 	made.Drop = {
@@ -435,6 +435,10 @@ local function begin(made: TStation, landing: CFrame): string?
 		Room = made.Room,
 		Space = made.Space,
 		Pod = made.Pod,
+		Launch = function(): dropPodLaunch.TLaunch?
+			local scene = made.Scene
+			return if scene then scene.Launch else nil
+		end,
 		Body = body,
 		Planet = made.Planet,
 		Folder = made.Folder,
@@ -527,7 +531,8 @@ local function handBack(made: TStation)
 	UiFade.SetKept(false)
 	if made.Cues then Cues.StopAll(made.Cues) end
 	if made.Overlay then
-		made.Overlay.Destroy()
+		-- Its bars slide away over the player's view as the HUD comes back, never cut.
+		Overlay.Leave(made.Overlay)
 		DialogueController.End(true)
 	end
 	if made.Planet then Planet.Destroy(made.Planet) end
@@ -543,31 +548,34 @@ local function handBack(made: TStation)
 	end
 end
 
--- The Decoy taken: the light lets go of its card, which stays up with its cooldown running, and the landing goes on.
+-- The Decoy taken (its press goes on to cast it as every press does): the landing goes on, GOOBER's line falls out,
+-- and the light lets go of its card, which stays up with its cooldown running.
 local function pressDecoy(made: TStation, landing: Landing.TLanding)
 	if landing.IsPressed then return end
 	Landing.Press(landing)
-	-- Its slot stays the scene's: the press's own lift would throw a second doll.
-	AbilityController.Gate = function(slot: number): boolean
-		return slot == 1
+	-- Every slot stays the scene's until the hand back: the press's own lift would throw a second doll.
+	AbilityController.Gate = function(_: number): boolean
+		return true
 	end
 	if made.PromptInput then made.PromptInput:Disconnect() end
 	made.PromptInput = nil
+	DialogueController.End()
 	local prompt = made.Prompt
 	made.Prompt = nil
 	if prompt then
 		prompt.Done()
-		task.delay(0.4, prompt.Destroy)
+		-- Spotlight goes once its iris is out.
+		prompt.Destroy()
 	end
 end
 
--- The HUD's own Decoy card, once it is drawn.
-local function decoyCard(): GuiObject?
-	local gui = Players.LocalPlayer:FindFirstChildOfClass("PlayerGui")
-	local root = if gui then gui:FindFirstChild("HudAbilities") else nil
-	local card = if root then root:FindFirstChild("Ability1", true) else nil
-	if not card or not card:IsA("GuiObject") or card.AbsoluteSize.X <= 0 then return nil end
-	return card
+-- The Decoy pressed for them (a shoulder from the ladder's second step, its top): the same press as the key's, down
+-- the same path (the gate below).
+local function pressFor(made: TStation, landing: Landing.TLanding)
+	AbilityController.Cast(1)
+	-- No slot to press (the class not named yet): the scene goes on all the same, and the server throws it as the door
+	-- opens (TutorialService's Decoy beat).
+	pressDecoy(made, landing)
 end
 
 -- Shut in the dark pod (the tutorial's only): the Decoy's slot is the one way out. Its press is the scene's (the gate),
@@ -581,38 +589,53 @@ local function waitForDecoy(made: TStation, landing: Landing.TLanding, t: number
 		-- the press is seen on it, and its cooldown after.
 		hudLocks.Open("Ability1", UiClock.Now())
 		UiFade.SetKept(true)
-		DialogueController.Echo(Translate.Mark("They're at the door. Give them something to hold."), "Worried", 3)
+		-- Up until the Decoy is thrown (pressDecoy lets it fall out).
+		DialogueController.Goober(
+			Translate.Mark("They're at the door. Give them something to hold."),
+			"Worried",
+			math.huge
+		)
 		made.IsGated, made.WasGate = true, AbilityController.Gate
+		-- The slot is the scene's: its first press goes on down the path every press takes (the card's punch and its
+		-- cooldown, the throw's sound and kick, the server's cast and the doll), every other waits for the hand back.
 		AbilityController.Gate = function(slot: number): boolean
-			if slot == 1 then pressDecoy(made, landing) end
-			return true
+			if slot ~= 1 or landing.IsPressed then return true end
+			pressDecoy(made, landing)
+			return false
 		end
-		-- The doll leaves through the doorway: the body it is thrown by sits hidden behind the door.
+		-- The doll leaves through the doorway (the body it is thrown by sits hidden behind the door) far out over the
+		-- crowd to where the walk out looks (no crosshair is on the arena in the dark), dancing.
 		AbilityController.SetThrowFrom(function(): Vector3?
 			return Landing.DoorAt(landing)
 		end)
-		made.PromptInput = UserInputService.InputBegan:Connect(function(input: InputObject)
-			if SHOULDERS[input.KeyCode] and os.clock() - made.PromptSince >= LADDER[2] then
-				pressDecoy(made, landing)
-			end
+		AbilityController.SetAimAt(function(): Vector3?
+			local at = made.LandingAt
+			return if at then (at * CFrame.new(TutorialCore.DECOY_AT)).Position else nil
 		end)
+		AbilityController.SetDances(DECOY_DANCES)
+		made.PromptInput = UserInputService.InputBegan:Connect(function(input: InputObject)
+			if SHOULDERS[input.KeyCode] and os.clock() - made.PromptSince >= LADDER[2] then pressFor(made, landing) end
+		end)
+		return
+	end
+	-- At the ladder's top, card drawn or not.
+	local up = os.clock() - made.PromptSince
+	if up >= LADDER[3] then
+		pressFor(made, landing)
 		return
 	end
 	local prompt = made.Prompt
 	if not prompt then
-		local card = decoyCard()
+		local card = tutorialPrompt.HudCard(1)
 		if not card then return end
 		local shown =
 			tutorialPrompt.Show({ Target = card, Accent = Color3.fromRGB(255, 120, 196), Word = "THROW THE DECOY" })
-		shown.SetLineFrom(DialogueController.EchoFrame())
+		shown.SetLineFrom(DialogueController.GooberFrame())
 		made.Prompt = shown
 		prompt = shown
 	end
 	local lit = prompt :: tutorialPrompt.TPrompt
-	local up = os.clock() - made.PromptSince
-	if up >= LADDER[3] then
-		pressDecoy(made, landing)
-	elseif up >= LADDER[2] then
+	if up >= LADDER[2] then
 		lit.SetLevel(3)
 	elseif up >= LADDER[1] then
 		lit.SetLevel(2)
@@ -739,7 +762,7 @@ local function show(dt: number): (CFrame, number)
 			Fall.Clear(fall)
 			landing = Landing.New(made.Drop :: Fall.TDrop, fall.Cabin, fall.CabinLight, function(): CFrame?
 				return (CameraController.ReturnPose(ownLookAt(made)))
-			end)
+			end, made.Hidden)
 			made.Landing = landing
 		end
 		local landingAt = math.min(t - LANDING_FROM, Landing.LENGTH + Landing.Held(landing :: Landing.TLanding))
@@ -793,6 +816,8 @@ end
 local moment: Moments.TMoment? = nil
 local momentAt = 0
 local escape: Escape.TEscape? = nil
+-- The run to the one pod before the escape (Board), until the escape takes it over.
+local boarding: Escape.TRun? = nil
 
 local function endMoment(made: Moments.TMoment)
 	if moment ~= made then return end
@@ -855,7 +880,7 @@ function StationController.Hold(seconds: number?, isStopped: boolean?)
 end
 
 function StationController.IsSceneUp(): boolean
-	return station ~= nil or moment ~= nil or escape ~= nil
+	return station ~= nil or moment ~= nil or escape ~= nil or boarding ~= nil
 end
 
 function StationController.Moment(kind: Moments.TKind, spec: Moments.TArgs): boolean
@@ -919,8 +944,51 @@ function StationController.ShardMoment(flight: number): () -> Vector3?
 	end
 end
 
+-- The run to the one pod (between scenes 10 and 11, no prompt: the user's, 2026-12-20): the player's own body runs to
+-- its door at `pod` on its own (Escape's run), the camera chasing it and coming round onto the escape's first shot, and
+-- `onIn` once they are in at the door. The escape takes the camera and the letterbox from it. False when it cannot
+-- play (a scene has the camera, no body): `onIn` is called at once.
+function StationController.Board(pod: CFrame, onIn: () -> ()): boolean
+	local character = selfCharacter
+	local root = if character then character:FindFirstChild("HumanoidRootPart") else nil
+	if boarding or escape or station or moment or not root or not root:IsA("BasePart") then
+		onIn()
+		return false
+	end
+	local camera = Workspace.CurrentCamera
+	local made = Escape.NewRun(pod, root, camera.CFrame, camera.FieldOfView)
+	boarding = made
+	UiFade.SetHidden(true)
+	DialogueController.Begin(function(): number
+		return Overlay.BARS
+	end)
+	local isTold = false
+	CameraController.Script(function(dt: number): (CFrame, number)
+		if boarding ~= made then return camera.CFrame, camera.FieldOfView end
+		local frame, fov, isIn = Escape.StepRun(made, root, if isFrozen then 0 else dt)
+		if isIn and not isTold then
+			isTold = true
+			task.defer(onIn)
+		end
+		return frame, fov
+	end)
+	return true
+end
+
+-- The run to the pod let go of with no escape after it: the body, the camera and the HUD given back.
+local function endBoarding()
+	local made = boarding
+	if not made then return end
+	boarding = nil
+	Escape.EndRun(made)
+	CameraController.Script(nil)
+	UiFade.SetHidden(false)
+end
+
 -- The tutorial's escape (Escape) from the pod at `pod`, held as a scene (the server's cutscene: hold to skip works);
--- `say` says its line (ECHO's, with its face), `onBeat` hears its beats (Knock, Lift, Clear, Beat, Eye, Results). It ends at its length or on a skip.
+-- `say` says its line (GOOBER's, with its face), `onBeat` hears its beats (Dome, Lift, Clear, Eye, Beat, Results);
+-- `dome`, the pod's dome standing since it landed, is the scene's from then (one is raised with none). It ends at its
+-- length or on a skip.
 
 local function endEscape(made: Escape.TEscape)
 	if escape ~= made then return end
@@ -937,11 +1005,14 @@ end
 
 function StationController.Escape(
 	pod: CFrame,
-	reyes: Vector3,
 	say: (text: string, hold: number?) -> (),
-	onBeat: (name: string) -> ()
+	onBeat: (name: string) -> (),
+	dome: Escape.TDome?
 ): boolean
 	if escape or station then return false end
+	-- From the run to its door: the scene goes on from its camera and letterbox.
+	local run = boarding
+	boarding = nil
 	local character = selfCharacter
 	if moment then endMoment(moment) end
 	-- `tutorial scene <n>` past its start: run on to the scene's on its first frame, its line unsaid on the way.
@@ -950,12 +1021,13 @@ function StationController.Escape(
 	local isSkipping = false
 	local made = Escape.New(character, {
 		Pod = pod,
-		Reyes = reyes,
+		Run = run,
 		Name = Players.LocalPlayer.DisplayName,
 		Say = function(text: string, hold: number?)
 			if not isSkipping then say(text, hold) end
 		end,
 		OnBeat = onBeat,
+		Dome = dome,
 	})
 	escape = made
 	if character then hiddenBodies.Hide(character) end
@@ -1006,6 +1078,7 @@ local function stopAll()
 	end
 	local running = escape
 	if running then endEscape(running) end
+	endBoarding()
 end
 
 StationController.OnSelfCharacterAdded = function(character: TCharacter.TCharacter)

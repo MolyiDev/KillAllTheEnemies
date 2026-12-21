@@ -83,3 +83,13 @@ event TutorialField {
 	call: SingleAsync,
 	data: (Crystal.Type[], u8)
 }
+
+-- One of the intro dig's dead woken by its crystal (TutorialService), to the player the intro is for: a shard flies out
+-- of the crystal standing at the first place and dives into the sand at the second over the seconds given, and the body
+-- climbs out there as it lands.
+event TutorialShard {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (Vec.Type, Vec.Type, f32)
+}

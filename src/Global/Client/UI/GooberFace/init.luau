@@ -1,5 +1,5 @@
 --!strict
--- ECHO's face drawn (PlanTutorial.md section 1, PlanMonetization.md section 8): the face sheet's cells on four
+-- GOOBER's face drawn (PlanTutorial.md section 1, PlanMonetization.md section 8): the face sheet's cells on four
 -- ImageLabels over one another (brows, eyes, mouth, an extra), each with the soft light it throws drawn behind it. The
 -- robot's screen (a SurfaceGui) and every portrait (the radio's, the guide card's) draw it this one way: Clock says
 -- what shows, this writes only what changed. A layer moves by whole pixels of the face, never less. A portrait draws
@@ -36,7 +36,7 @@ export type TOptions = {
 	Glow: string?,
 	Bezel: string?,
 	Voxel: string?,
-	-- Off the robot: the glass and ECHO's head round it are drawn too.
+	-- Off the robot: the glass and GOOBER's head round it are drawn too.
 	IsPortrait: boolean?,
 	Seed: number?,
 	Clock: () -> number,
@@ -83,7 +83,7 @@ local Tune = table.freeze({
 local LAYERS = table.freeze({ "Brows", "Eyes", "Mouth", "Extra" })
 local INK = Color3.fromRGB(13, 10, 28)
 
-local EchoFace = {}
+local GooberFace = {}
 
 local function label(name: string, image: string, zIndex: number, isPixels: boolean): ImageLabel
 	local made = Instance.new("ImageLabel")
@@ -99,12 +99,12 @@ local function label(name: string, image: string, zIndex: number, isPixels: bool
 end
 
 -- The pictures it draws (content ids), for whoever fetches them before it is shown (warmAssets).
-function EchoFace.Pictures(): { string }
+function GooberFace.Pictures(): { string }
 	return { Tune.SHEET, Tune.GLOW, Tune.BEZEL, Tune.VOXEL }
 end
 
 -- The face drawn under `parent`, its clock `options.Clock` (UiClock.Now, or a scene's).
-function EchoFace.New(parent: Instance, options: TOptions): TFace
+function GooberFace.New(parent: Instance, options: TOptions): TFace
 	local state = Clock.New(options.Seed)
 	local now = options.Clock
 	local sheet = options.Sheet or Tune.SHEET
@@ -118,7 +118,7 @@ function EchoFace.New(parent: Instance, options: TOptions): TFace
 	local drawnBrightness = -1
 
 	local frame = Instance.new("Frame")
-	frame.Name = "EchoFace"
+	frame.Name = "GooberFace"
 	frame.BackgroundTransparency = 1
 	frame.Size = UDim2.fromScale(1, 1)
 
@@ -317,4 +317,4 @@ function EchoFace.New(parent: Instance, options: TOptions): TFace
 	}
 end
 
-return EchoFace
+return GooberFace

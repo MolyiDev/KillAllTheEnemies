@@ -100,7 +100,7 @@ GunsCore.PIECES = table.freeze({
 -- buy moves one step on. Set from the Gold a run has made by each step's wave (Balance.md section 9: the Minigun after
 -- the first boss).
 GunsCore.LADDER_PRICES = table.freeze({ 0, 150, 1100, 9000 })
--- The ladder's first gun bought from nothing in hand (WeaponService.Disarm: the tutorial teaches the buy on it).
+-- The ladder's first gun bought from nothing in hand (WeaponService.Disarm).
 GunsCore.FIRST_PRICE = 50
 
 -- Step `index` of a ladder, holding `gun`.

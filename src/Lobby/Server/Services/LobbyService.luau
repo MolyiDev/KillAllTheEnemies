@@ -7,7 +7,8 @@
 -- pad's bay at once (PadsCore.PODS: the host's in the middle, the rest outside), its root held in the seat (anchored)
 -- and its body in the pose of its place (PadsCore.POSES) until Exit, so a step aside cannot drop
 -- anyone out of a party that is about to leave. As the countdown ends the pods fall (PadsCore.LAUNCH_SECONDS,
--- DropBayController draws it) and the teleport follows. A party with room can invite anyone in the server, and
+-- DropBayController draws it), the teleport going out as they drop so the run's server boots under the fall (a reserved
+-- server starts only on its first teleport). A party with room can invite anyone in the server, and
 -- JOIN on the invite puts them on its pad from wherever they stand.
 --
 -- The client only carries a one-time token (GlobalServer.Utils.JoinData), so nothing it can edit reaches the match.
@@ -539,6 +540,30 @@ function LobbyService.SendMapRecords(player: Player)
 	ServerNetworkLobby.MapRecords.Fire(player, records)
 end
 
+-- The launch's clips on every member of `pad`, from the pods shutting to the ride down, until its run ends or the
+-- launch goes nowhere.
+local function playLaunch(pad: TPad, run: number)
+	local function isOn(): boolean
+		return pad.Phase == EPhase.Teleporting and pad.Run == run
+	end
+
+	task.wait(podClips.CLIPS.PoseDoorOut.Seconds - 0.05)
+	if not isOn() then return end
+	for _, member in pad.Members do
+		playClip(member, "Seat", Tune.LAUNCH_FADE)
+	end
+	task.wait(Tune.LAUNCH_DROP_AT - podClips.CLIPS.PoseDoorOut.Seconds + 0.05)
+	if not isOn() then return end
+	for _, member in pad.Members do
+		playClip(member, "Launch", Tune.LAUNCH_FADE)
+	end
+	task.wait(podClips.CLIPS.Launch.Seconds - 0.05)
+	if not isOn() then return end
+	for _, member in pad.Members do
+		playClip(member, "Ride", Tune.LAUNCH_FADE)
+	end
+end
+
 local function startTeleport(pad: TPad)
 	pad.Phase = EPhase.Teleporting
 	pad.EndsAt = nil
@@ -552,20 +577,12 @@ local function startTeleport(pad: TPad)
 		local out = if seat then podClips.OUTS[seat.Pose] else nil
 		playClip(member, out or "Seat", if out then Tune.LAUNCH_FADE else Tune.POSE_FADE)
 	end
-	task.wait(podClips.CLIPS.PoseDoorOut.Seconds - 0.05)
-	for _, member in pad.Members do
-		playClip(member, "Seat", Tune.LAUNCH_FADE)
-	end
-	task.wait(Tune.LAUNCH_DROP_AT - podClips.CLIPS.PoseDoorOut.Seconds + 0.05)
-	for _, member in pad.Members do
-		playClip(member, "Launch", Tune.LAUNCH_FADE)
-	end
-	task.wait(podClips.CLIPS.Launch.Seconds - 0.05)
-	for _, member in pad.Members do
-		playClip(member, "Ride", Tune.LAUNCH_FADE)
-	end
-	task.wait(math.max(PadsCore.LAUNCH_SECONDS - Tune.LAUNCH_DROP_AT - podClips.CLIPS.Launch.Seconds + 0.05, 0))
-	-- Emptied or started over while its pods fell.
+	task.spawn(playLaunch, pad, run)
+	-- The teleport goes out as the floor goes, not once the fall is over: a reserved server only starts booting when
+	-- its first teleport comes, so it boots under the fall. Each client holds its cover until its fall is over
+	-- (TeleportCoverController.HoldUntil), and has had the launch's state for this long already.
+	task.wait(Tune.LAUNCH_DROP_AT)
+	-- Emptied or started over while its pods shut.
 	if pad.Phase ~= EPhase.Teleporting or pad.Run ~= run or #pad.Members == 0 then return end
 
 	-- Read everything before the next yield: a member leaving mid-teleport can empty the pad.
@@ -577,12 +594,17 @@ local function startTeleport(pad: TPad)
 		Difficulty = pad.Difficulty,
 		Mission = pad.Mission.Name,
 		HostUserId = if pad.Host then pad.Host.UserId else nil,
+		SentAtMs = DateTime.now().UnixTimestampMillis,
 	}
 	local placeId = EPlaceIds.Game
 	local reservedCode = pad.ReservedCode
 
 	local ok, err = pcall(function()
-		if RunService:IsStudio() then error("Studio cannot teleport: play the lobby in a live server", 0) end
+		if RunService:IsStudio() then
+			-- The whole fall still plays before its pods come back up.
+			task.wait(PadsCore.LAUNCH_SECONDS - Tune.LAUNCH_DROP_AT)
+			error("Studio cannot teleport: play the lobby in a live server", 0)
+		end
 		if placeId == 0 then error("no arena place id (EPlaceIds)", 0) end
 		local token = HttpService:GenerateGUID(false)
 		-- The match is told its own code, to list itself for friends its players invite (JoinData.OpenAsync).

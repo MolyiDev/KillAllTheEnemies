@@ -60,6 +60,12 @@ tools/lune/trials.luau "$PWD"`; console `trials end|clear`.
   outfits, and comes back with the pass (Paint, below); NO THANKS takes none of it (the user's, 2026-12-19). Kept paint
   goes back on without the pass (`EquipmentCore.IsKeptPaint`, the locker's `Parts.AddsPaint`), so an outfit painted
   during the trial is still worn after it, in its looks' own colours.
+- **The toast**: once TRY may start, `TrialsController`'s toast (`Toast`) tells of it on the right, in the surprise
+  gift's place and its look (FREE TRIAL, the offer's picture, TRY, the length): once a lobby visit, after the lobby has
+  been clear 1.5 s, yielding to the gift, a party's invite and a title won (it stands aside and comes back). TRY opens
+  the offer card with its question (`ShopController.ShowTrial`, as the card's buttons deal in); the X turns it down for
+  good (`Shop.TrialDeclined`, `TProfile.TrialsDeclined`, sent back in `Shop.Trials`); run out, it comes again next
+  visit. `trials clear` forgets the turn-downs too. Story: `tools/uimatt/TrialToast.story.luau`.
 - **Bought during it**: `ShopService.grant` settles it (`freeTrials.End(..., true)`): no question at its end.
 - **The question**: a trial over, not bought, not answered: DID YOU LIKE IT?, its picture, NO THANKS or its price
   (`ShopController.PriceButton`), once the lobby is clear (no screen, receipt, results or pod); answered either way
@@ -336,18 +342,26 @@ the console gives one (`mission crystals`). A run with none is survival as befor
   each stage comes on at the earliest, the level its host needs; `MissionsCore` is what both places ask) **and a kind**
   (`MissionsService/Kinds` answering `Types.luau`, drawn by `MissionsController/Kinds`). `Enabled = false` is one still to come: on the
   planet, locked.
+- **Each is a chapter of the story** (the user's, 2026-12-20; PlanMissions.md, "The story through the missions"): its `Story` is the
+  paragraph on its page on the planet (the queue's card keeps the one-line `Goal`), and `MissionsController` has GOOBER say its `Brief`
+  over the HUD as the run takes it on (wave 1, a late joiner's arrival, the console's `mission`) and its `Debrief` as it is done, kept
+  while a scene is up (`CutsceneController.IsPlaying`) so it never takes a scene's letterbox. Each line is voiced
+  (`BravoVoices/round3/ship.py`'s `MISSIONS`): a line whose words change is silent until it is shipped again.
 - **It is apart from the run's events** (the user's, 2026-12-16: "it should be something apart and have the events on top of it"; it took
   their one slot for its first day). `MissionsService` steps its kind itself; an event, the upgrade pod or a boss comes
   while a stage stands, as in any run. Two things on the map at once keep off each other through `mapRoom.Hold(key, at, radius)`, which
   every placer already asks in `IsClear`: the totem, the drill, the Crusher, the siege, the upgrade pod and each crystal hold theirs from
   the moment they are let fall; mounds and meteors' crystals are seen by their walled nodes (`navFoot.IsOpen`).
-- **Under a boss** a stage eases off (the crystals raise nothing) and none starts; he never waits for one.
+- **Under a boss and through a rest** (`RoundService.IsRestTime`: owed or open) a stage eases off (the crystals raise nothing, the drill
+  draws no crowd and takes no bites) and none starts; he never waits for one.
 - **A stage comes once its wave has opened**, the countdown after it counting: on auto-skip an early wave is skipped the frame it
   opens, and a stage waiting for the fight came at wave 6 instead of 3. The next is at least `ROUNDS_BETWEEN` (2) waves after the last
   was done, so holding a wave open gets nobody further. A stage never ends but by being done.
-- **The rests**: `RoundService.HoldRests(true)` while it is not done (a boss's fall owes none); done, `OweRest` owes one, which opens
-  once nothing is left open and no event or upgrade pod is on the map (`HoldRestArrival`; no new one comes while it is owed). From
-  then on each boss's brings one as ever.
+- **The rests**: every boss's fall brings one, the mission done or not (the user's, 2026-12-20: the stall missing after a boss felt
+  strange). EXTRACT before it is done goes home without its prize: the pod's tip warns MISSION NOT DONE under its line
+  (`RestController.ChoiceTip`, `nearTip.TInfo.Warning`), the EXTRACTED panel's mission plate says MISSION NOT DONE, and the analytics
+  log `ExtractedEarly`. Done, `OweRest` owes one more, which opens once nothing is left open and no event or upgrade pod is on the map
+  (`HoldRestArrival`; no new one comes while it is owed).
 - **Its prize** (`MissionsCore.PrizeOf`: 100 Gems and 20% of a level on Normal, x1.5, x2 and x3 above) is paid by `MatchService` as a pod
   takes the player home with it done, beside the extraction bonus and **never through `EconomyService.AddGameplayGems`**, which
   scales by difficulty itself. The pod's prompt and the EXTRACTED card say it. A squad that falls loses it.
@@ -847,7 +861,7 @@ hears the count (`Weapons.Leveled`, 0 as a run starts over) and the card's buy s
 **The trader robot's stall** (`StallService`, `Shared/Core/StallCore`, `StallController` with its `Pieces`, `Goods`,
 `Rig`, `Robot`, `ChestShow` and `Clips`; built 2026-12-18, PlanMonetization.md section 8, the robot's and the chest's
 clips wired the same day; played in a Game place playtest by probe on Fossil Dig, not yet by a person; no sounds of its
-own yet): ECHO's shop at every rest after a boss.
+own yet): GOOBER's shop at every rest after a boss.
 
 - **When and where**: `RestService` opens it as the rest starts and closes it as the rest ends (the rest is then
   `StallCore.Tune.REST_SECONDS`, 90, against 45 without it; `Systems` switch `Stall`). A map places it by hand: its
@@ -862,7 +876,7 @@ own yet): ECHO's shop at every rest after a boss.
   face's pictures are fetched once with the run (`warmAssets.Set`, staged as a boss's models are), and this rest's relic
   and ability models as it opens; the stall stands up once all of it is in, or 8 s after the rest opened whatever is
   still coming (`WARM_WAIT`).
-- **ECHO on its clips** (`Robot`, Animations.md 65): the robot is a rig of rigid parts (`Rig`: an anchored Heart, a Motor6D
+- **GOOBER on its clips** (`Robot`, Animations.md 65): the robot is a rig of rigid parts (`Rig`: an anchored Heart, a Motor6D
   a joint from each part's `Joint`, an Animator), its 15 uploaded clips run on the stall's own clock (each track held at
   speed 0, its TimePosition written: a paused match holds it) and their events and face moods come from `Clips` (written
   by `Assets/models/TraderRobot/anim/game_clips.py` from the clips' `clips.json` and `ids.json`: run it after an upload).
@@ -875,8 +889,13 @@ own yet): ECHO's shop at every rest after a boss.
   relic is shredded, Wow at the Mythic Chest bought) cuts the idle or another reaction and is let go while a busy act
   plays (the good is dropped on from over its pad instead). It welcomes a player the first time they reach its counter,
   and idles with a fidget now and then (Welcome, or its SixSeven). Its blue thruster is the house fire repainted,
-  burning harder the faster its bell climbs or brakes. Its face is `EchoFace` on its Screen (the sheets
-  uploaded by `Assets/models/TraderRobot/face/upload_face.py`), booted as it stops over the floor, and the face's sign flies beside its head as 16 Neon cubes (`EchoFace`'s `SignPose`, `Pieces.DrawSign`).
+  burning harder the faster its bell climbs or brakes. **It is never at its stall before it lands** (2026-12-20): a rig's
+  first clip is not blended (`Rig.Play`: the blend slid it from its rest pose, at the stall, up to where Arrive falls
+  from), and `Robot`'s `place` holds its Heart 70 studs up until the Animator has posed it. **It leaves as the pods do**:
+  past the end of Leave (70 studs up) it climbs on for 0.6 s at the clip's own speed, then goes by `skyExit`
+  (`NewAround`, as its model's box reaches down to its Heart); Leave is its last act, so it never idles back at the stall
+  while the chest or the goods pack up. Its face is `GooberFace` on its Screen (the sheets
+  uploaded by `Assets/models/TraderRobot/face/upload_face.py`), booted as it stops over the floor, and the face's sign flies beside its head as 16 Neon cubes (`GooberFace`'s `SignPose`, `Pieces.DrawSign`).
 - **The goods**: six relics on the counter (three either side of the dice), four upgrades on the card stand and
   four one-use abilities on the ability stand (other classes' first). An upgrade and an ability each stand in the
   stall's vase (`ReplicatedStorage.Models.StallGoods`: `Vase`, `Glass` and `Light`, and each upgrade's passive; an
@@ -886,7 +905,7 @@ own yet): ECHO's shop at every rest after a boss.
   `export_vases/`), `upload_goods.py --go`, `tools/uimatt/strip.py`, `build_goods.luau`, `put_goods.py`;
   `preview_stall.luau` stands them all for ror. Every player sees the same goods and buys their
   own copies, two of each a rest; the dice give one player a new counter of their own (three rolls a rest, each twice
-  the last): ECHO sweeps the counter (Reroll: the old relics knocked off to the sides) and deals the new ones as it
+  the last): GOOBER sweeps the counter (Reroll: the old relics knocked off to the sides) and deals the new ones as it
   stocked them. Prices are waves of one player's Gold at the rest's wave (`ChestsCore.WaveGold`): a relic by its rarity
   at a chest's price for it, a card by its rarity, an ability by the charge; a relic sells back for half. Worked out on
   both sides from the wave the server sends: only what stands on the stands goes over the wire (`Stall`, Meta network).
@@ -897,7 +916,7 @@ own yet): ECHO's shop at every rest after a boss.
   screen (the side stands seen from aside) is put away until it is clear again. Each pad's plate (the stands' `Tag<pad>`, hinged at its foot) stands up
   (28 degrees back) as its price comes on and lies down at SOLD OUT and as the stall packs up; only its hinge Weld's C1
   is written, in half degree steps; the good's name is lettered on it (WorldWords, in its rarity's colour). A price is
-  drawn in the world, never over it (`AlwaysOnTop` off: the chest's showed through ECHO). Studio's screen capture draws
+  drawn in the world, never over it (`AlwaysOnTop` off: the chest's showed through GOOBER). Studio's screen capture draws
   no BillboardGui: judge these in a played view. A prompt plate and a world tip take no mouse wheel (the plate is a
   button only under a finger), so the camera zooms over them.
 - **One BUY prompt for the stall** (ROLL on the dice), as SAMM's: on the good the crosshair is nearest of those within 8
@@ -912,7 +931,7 @@ own yet): ECHO's shop at every rest after a boss.
   colour; the dice: REROLL), what it does with the copy bought counted, its stock and the copies the player has. It grows
   in from 0.6 over 0.3 s and goes over 0.2 s; from one good to the next it glides across with the BUY plate, its words
   dipping and coming back and its height eased. The Mythic Chest's tells what it holds and its odds.
-- **Buying** is a held prompt (F, a pad's L3) on each good: refused on the client with a word, a shake, ECHO's shrug and
+- **Buying** is a held prompt (F, a pad's L3) on each good: refused on the client with a word, a shake, GOOBER's shrug and
   the HUD's Gold packs beckoning (`HudController.DenyGold`), else asked; the server checks the body is by the good, its
   stock, that the player can hold one more, and the Gold. A relic rises out of its pad in its own light
   (`RelicsService.Grant` from the pad, relicShow), a card as the pod's orb landing in the body's rings
@@ -936,7 +955,7 @@ own yet): ECHO's shop at every rest after a boss.
   (`SELL_RING`, both sides), its middle 7.8 in front of the shredder (`RING_OUT`), and comes up with the shredder; every
   stand sinks as deep as it is tall (`Pieces`' `depthOf`: the shredder's rim once showed on the floor all rest). A copy
   sold goes in that order, on `StallCore.Tune`'s `SELL_THROW`, `SELL_SHRED` and `SELL_POUR`: thrown onto the hopper's
-  mouth (ECHO's Sad flinching), chewed down into the rollers shaking and shrinking while its chips spray out in its
+  mouth (GOOBER's Sad flinching), chewed down into the rollers shaking and shrinking while its chips spray out in its
   rarity's colours (`StallController/Shred`), then the machine kicks and its Gold pours out of the chute coin by coin
   (`CoinsController.Pour`). The seller's Gold is told before it is added and held back (`CoinsController.Hold`) until
   those coins land.
@@ -1842,7 +1861,7 @@ films' mounts (`mounts.sh`), so a change here is filmed as it is.
   (sent back), pinned the room's red went grey through its windows.
 - **`Shots`**: where the scene is seen from, the films' and the game's one set of numbers. `Fly`: `station look`'s camera.
 - **`Scene`**: the whole scene on one clock (`Scene.T`), from the roar cut dead to the pod through its hatch: the losses,
-  the fist, the headset torn off and spiked into the desk, ECHO readying the pod unasked (its line, then `Room.Run`), the
+  the fist, the headset torn off and spiked into the desk, GOOBER readying the pod unasked (its line, then `Room.Run`), the
   walk, the pod, the name card, the launch (`dropPodLaunch`,
   the lobby's, moved to GlobalClient Utils for it). It returns the camera; whoever plays it gives a stage (`TStage`: the
   room, the pod, the body, the headset, and hooks for the cues, the lines, the card, the flash, the black, the grade). The
@@ -1859,7 +1878,8 @@ films' mounts (`mounts.sh`), so a change here is filmed as it is.
 - **`Clips`**: KeyframeSequences sampled at any moment: `Models.StationClips` (GetIn, Launch and the commander's seat,
   `PoseCommand`, from `Assets/animations/Pod/pod_clips.py`; never uploaded: sampled, not played).
 - **`Overlay`** (vide): the letterbox, a radio line typed under its speaker's tag, the name card, the flash, the black;
-  stepped by the scene's clock. **`Cues`**: `Sounds.Station` (the films' cues rendered one file each by
+  stepped by the scene's clock. A scene that hands back to the player lets it go with `Overlay.Leave` (its bars slide
+  away and its black lifts on UiClock, then it destroys itself), never `Destroy`: the bars cut off read as a snap. **`Cues`**: `Sounds.Station` (the films' cues rendered one file each by
   `Assets/sounds/Station/render.py` and uploaded), flat; a bed (`Looped`) runs until the scene stops it, `Cut/All` cuts
   everything. `warmAssets.Place("Station")` fetches them as `station` is typed.
 - **Another scene taking the camera closes it** (`LOST_SECONDS` with no frame asked for): left open, the match stayed lit as
@@ -1868,23 +1888,28 @@ films' mounts (`mounts.sh`), so a change here is filmed as it is.
   `Models.Planet`, under the station, +Y toward it) while **`Rain`** brings the meteor event's violet rocks down on it from
   every side (`Impacts`, copied from the films' spread by `Assets/models/Station/spread/spread.py`) and the crystals' light
   runs out from each: `Models.PlanetSpread`, a shell a step, each holding every step before it, so one is shown at a time
-  and nothing stacks. Then on fire over the map from above its path, ECHO's one line over it, the meteor's fire trail on
-  it (`meteorFx`'s carrier), the pods' blaze and shock rings (`upgradePodFx`), speed lines and clouds; the look inside
-  was cut (the user, 2026-12-20). The second pod stood apart at `Fall.CABIN` is made here for the landing's dark pod.
+  and nothing stacks. The lobby's launch the scene left the hatch on (`dropPodLaunch`, handed on by the stage's
+  `Launch`) burns on down the fall in space, its jet, ribbon and tail, the hull heating as the lobby's pods do
+  (`Scene.Heat`). Then on fire over the map, the lens riding beside it so the fire it sheds streams up the frame (from
+  above and behind, the pod hid it), GOOBER's one line over it, every pod's burn (`dropPodShow.Burn`: the blaze, the
+  meteor's fire on it, the shock rings), speed lines and clouds; the look inside was cut (the user, 2026-12-20). Its
+  lights stay all up and blue from the moment they came on in scene 4 (`Colors.Ready`, the arrival's). The second pod stood apart at `Fall.CABIN` is made here for the landing's dark pod.
   Its stage (`Fall.TDrop`) is the landing's too.
 - **`Landing`** (shot 6): the run's own pod (`dropPodShow`: its fall on fire, legs, brake, crater, settle, doors) lands
   where the server said, seen from the eyes the arrival's are worked out from (`podViews`, which the server checks clear
   before it picks the spot); a bigger blast over it (`meteorFx.Land` at `BLAST`), the impact frame, the title (`Overlay.
-  Title`), the crowd walking in, the hull drummed on in the dark (the cabin again, `Look.Shot("Dark")`), the door, the
-  game's `GetOut`, and the camera turned round onto the player's own view (`podViews.Turn` to `CameraController.
+  Title`), the crowd walking in, the hull drummed on in the dark (the cabin again, `Look.Shot("Dark")`, kept until the
+  cut to the door: hidden a frame early, the commander sat in the open sky), the door, the game's `GetOut` with the
+  commander's gun drawn from their hands on its last two steps (the copy `Adopt`ed then and handed `Riders.DrawGun`, as
+  a pod's rider), and the camera turned round onto the player's own view (`podViews.Turn` to `CameraController.
   ReturnPose`), on which it hands back. The pod shuts and lifts off behind them (`init`'s `leave`).
 - **Bravo's faces** (`Client/Utils/bravoFace`, 2026-12-20; Assets/models/Bravo/faces, round 3): **one face a trooper
-  for their head and their portrait, as ECHO's is**. The face is the head's front, a 20 x 20 grid at 16 pixels a stud
+  for their head and their portrait, as GOOBER's is**. The face is the head's front, a 20 x 20 grid at 16 pixels a stud
   (the helmet leaves about 14 x 11 in sight), and the portrait (32 x 24) is the helmeted head at that same pixel with
   those very pixels for its face. `Data` is written by `face.py` (never by hand), `Draw` draws it (`lune run
   tools/lune/bravo_face.luau` checks it against `face.py` pixel for pixel, after `parity.py`), `Clock` is its life (a
   pure function of the mood, the line and the time: blinks, glances inside the eye, a mood change blinking through with
-  a hop, the mouth at ECHO's voice pace, a cut voice's static). Both are drawn into EditableImages at 8 texels a pixel
+  a hop, the mouth at GOOBER's voice pace, a cut voice's static). Both are drawn into EditableImages at 8 texels a pixel
   and sampled smoothly (a head's Decal by `ColorMapContent`, every head of a trooper sharing one), at UiClock's time,
   so the mouth on the head moves with the line on the radio; a client refused an EditableImage shows the uploaded
   stills (`upload_stills.py`). Who sets the moods: `Dig`'s `FACES` beats and each line's own (`DialogueController.Bravo`
@@ -1905,10 +1930,19 @@ films' mounts (`mounts.sh`), so a change here is filmed as it is.
   (`Commander.Breathe`: the chest rising and the weight swayed from foot to foot; held as the sky lights, hard from the
   blast on): Reyes on the radio, Kane shifting his weight, Doc talking, and Mira, who faces the lens, looking her rifle
   over with her whole body (`MIRA`'s poses, the rifle turned in her hand: its weld let go and the rifle placed from the
-  hand each frame, `holdFromHand`), never turning to the sky, only glancing up over her shoulder; the blast throws all four back off their posts on a spring,
-  each taking it their own way (`POSTS`' `Takes`: braced, or ducked with arms over the head), and knocks Mira's rifle
-  out of her hands to bounce and lie down on the sand (`dropRifle`, `stepDropped`), back in her hands under the cut to
-  the hand. The meteor is the shower's own (`meteorPieces.GrowRock`: its plates opening on
+  hand each frame, `holdFromHand`), never turning to the sky, only glancing up over her shoulder. **From the hit to the
+  hand's cut they are never still** (the user's, 2026-12-20: "completely still after putting them into a position";
+  `StationController/Shaken`, a plain module Dig steps for each, its beats on their own clocks): the blast skids each
+  off their post (never sprung back: the post moves to where it leaves them), each thrown their own way and getting up
+  again with every sole on the sand (`Commander`'s `ReyesThrown`, `KaneThrown`, `MiraThrown`, `DocThrown` and on,
+  their legs solved for the feet), ducking as the floor's wave passes under them, looking out at the crystals and at
+  one another and back at the crater, the lens holding on them two seconds after the hit (`Dig.T.CUT_PIT`). Mira has
+  the blast at her back: thrown forward, her rifle flung out of her arms ahead of her (`dropRifle`, `stepDropped`), she
+  catches herself low, goes for it on her stride, drops to a knee and reaches it (`Commander.Reach` on its grip), and
+  it turns into her hand about the grip as she comes up with it (`takeRifle`, `placeRifle`). Under the hand's cut she
+  checks it, looks up at the crystal, steps back from its pulse and from the hand, the rifle up at it
+  (`stepMiraHand`); in the ring each settles in and glances about (Reyes and Mira at each other), the head home just
+  before the hand-over (`stepRing`). Filmed offline: `Assets/cinematics/bravo_life/life.sh`. The meteor is the shower's own (`meteorPieces.GrowRock`: its plates opening on
   their beat and its heart glowing as in any shower, at 3.2 times its size, its carrier's fire grown with it) in the
   T-Rex's green (`TakeRock`'s `Venom` colourway: Meteor and MeteorCrystal have a `green` folder, painted by their
   generators, that no shower picks), with the green shard standing out of its breaks, steep enough to come over the canyon's wall, **the lens following it** (a
@@ -1924,13 +1958,19 @@ films' mounts (`mounts.sh`), so a change here is filmed as it is.
   boss's way) as his eyes take his glare (`trexFx.Glare`). **The crystals raise the dead** (the user's, 2026-12-20): the
   field's crystal nearest past Mira beats quicker, goes white and lets go in a pulse (`OnDigBeat` "Raise" ->
   `Field.Raise`: the mission's giant crystal's fuse run down, then its breath, a ring and its tick; `whiten`, a white
-  Neon copy of each prism faded in and out), and every body that climbs out has its crystal flash white again and throw
-  its light into the floor where it comes up (`Dig`'s `linkDead` -> "Link" -> `Field.Link`, a siege soul) and the first hand comes out beside it,
-  seen past her (`TutorialCore.DigHand`); then every crystal round them does, and the dead climb out, **the server's
-  own crowd**, by the crystals that woke them and **on every side** (`EBeats.DigHand`, `DigRise`; `TutorialService`'s
-  `raiseDig`: each on the next bearing round Bravo, the golden angle on, by that side's crystal or on its open floor;
-  shown as arriving to every client, `EnemiesService.ShowArrivalToEveryone`, so each plays its climb wherever the
-  camera was), closing on Bravo. **The four are the same bodies throughout**: under the cut to the overhead each stands on guard in
+  Neon copy of each prism faded in and out), and **each body is woken by a shard out of its crystal and climbs out only
+  as the shard lands** (the user's, 2026-12-20: the game's own Magic shard diving into the sand, never a ball of light):
+  the server picks the spot and its crystal (`TutorialService`'s `raiseDig`, `shardDig`), tells the client
+  (`Cutscenes.TutorialShard`: the crystal's foot, the spot, the flight's seconds) as the shard leaves, and spawns the
+  body when it lands (`stepShards`), so its rise waits for its shard; the client flashes the crystal white and flies
+  it (`Field.Shard` -> `Client/Utils/raiseShard`: `shardPieces`' Magic model and trails, spinning on its long axis,
+  arcing over and diving tip first, its pop, the house sand kicked up, `mummyFx.Rise`, and a ring; `SiegeSoul` as it
+  leaves, `MoundHit` as it goes in). The first hand comes out beside Mira's crystal, seen past her
+  (`TutorialCore.DigHand`); then every crystal round them does, and the dead climb out, **the server's own crowd**, by
+  the crystals that woke them and **on every side** (`EBeats.DigHand`, `DigRise`: each on the next bearing round
+  Bravo, the golden angle on, by that side's crystal or on its open floor, their shards leaving over
+  `DIG_SHARD_SPREAD`, thickest at first; shown as arriving to every client, `EnemiesService.ShowArrivalToEveryone`,
+  so each plays its climb wherever the camera was), closing on Bravo. **The four are the same bodies throughout**: under the cut to the overhead each stands on guard in
   the ring (`formRing`) and is handed to the game's hold in their own time once the crystals let go (`handOver`,
   `HAND_OVER`: `BodyPoseController.DrawFromHands` carries the gun up from where Commander left the arms), then fights in
   a stance of their own, heaving (`BodyPoseController.Stance`, `STANCES`), swinging onto the dead on a spring; `TutorialService` drops the nearest within `DIG_REACH` every `DIG_EVERY` as
@@ -1956,8 +1996,11 @@ films' mounts (`mounts.sh`), so a change here is filmed as it is.
   `tools/tutorial/shot.py <out> <name>` pulls what the client has in its Workspace and renders it offline from the
   client's own camera in about a second (the crowd as blocks, a boss as a block of its size; again with an eye, a look
   and a field of view to try another camera on the same moment): every scene camera here was judged on those frames.
-  **A scene camera is never brought in along its line to clear the map** (a cast from past the look point came back off
-  the floor's own plates and put the lens inside the commander): `clearEye` lifts the eye until its way is clear.
+  **A scene camera is never cast from past its look point** (that came back off the floor's own plates and put the lens
+  inside the commander). The Cannon's ground shots are laid out by `pickView`: on a shot's first frame its eye is turned
+  about the commander, mirrored and brought in (`VIEW_YAWS`, `VIEW_REACHES`) until the lines from what it looks at to
+  the lens's middle and corners are clear of the map (invisible walls seen through, the crowd and the commander
+  excluded); a frame still blocked near the lens is brought in along that line (`keepSeen`, `PULL_MOST`).
 - **TutorialService** (server): `tutorial on` sets `IsOn` and restarts the run (`MatchService.Restart`, every system of
   the run cleared and every body fresh); `MatchService`'s arrival then calls `TutorialService.Begin` in place of the pods':
   each body held hidden in Bravo's ring for the dig, then parked off the map (`PARK`), unhurtable, and told where its pod lands (`Cutscenes.TutorialIntro`, the landing
@@ -1983,32 +2026,67 @@ films' mounts (`mounts.sh`), so a change here is filmed as it is.
   and to one side (`TutorialCore.DECOY_AT`), standing `DECOY_LIFE` whatever bites it (`AbilityService.Keep`, a kind's
   optional `Keep`) so the commander is out and has their body back while the crowd is on it, unhurtable until it is set
   off as its life ends (`AbilityService.Detonate`) with every monster on the dig dying in its pop (`ESteps.Cleared`);
-  the first weapon's prompt follows the pop; out of the pod with nothing in hand (`WeaponService.Disarm`: step 0, gun 0 on
-  the wire, `WeaponController.IsUnarmed`), the first weapon, the ladder's first gun at `GunsCore.FIRST_PRICE`, bought
-  from its card (`ESteps.Buy`: the Gold made up if short, `WeaponService.Upgrade` for them at `BUY_MOST`), the Foam
-  Cannon's slot opened with it; a wave of `TutorialCore.WAVE` (6), counted on the goal (`Cutscenes.TutorialCount`, the
-  rest killed for them at `WAVE_MOST`); the Double Barrel from the same card (`ESteps.Upgrade`, its Gold made up the
-  same way: `offerNext`) and a wave of `TutorialCore.MORE` (16, `ESteps.More`); then a breath and the scan, with no goal
-  written (the user's, 2026-12-20); the scan's shockwave (`EventsService/Shockwave`); Reyes's knock wherever the
+  the first wave follows the pop (`OUT`); the commander lands armed (the user's, 2026-12-20: the ladder's first gun in
+  hand since the run began, nothing disarms them; the landing's copy draws a copy of it on the walk out,
+  `Riders.DrawGun`), the Foam Cannon's slot opened with a wave of `TutorialCore.WAVE` (6, `ESteps.Wave`), counted on the
+  goal (`Cutscenes.TutorialCount`, the rest killed for them at `WAVE_MOST`); the Double Barrel, the one buy taught, from
+  the weapon card coming in then (`ESteps.Upgrade`: its Gold made up if short, `offerNext`, `WeaponService.Upgrade` for
+  them at `BUY_MOST`) and a wave of `TutorialCore.MORE` (16, `ESteps.More`). Each wave pours out of the crystals
+  nearest the commander as the stand's dead do, smaller (`WAVE_POUR`: one crystal for the first, two for the second;
+  `planWave`, `stepWavePours` through the stand's `pickPour`, `ESteps.Pour` and `shardDig`, a body counted into its wave
+  as its shard lands), and its last `TutorialCore.LAST_MARKED` are outlined as a round's last few are
+  (`EnemiesController.MarkLast`, the round's own outline on the near rigs' Highlights, shown to the commander wherever
+  they are) with no ENEMIES LEFT words: the rounds count none of the tutorial's bodies. Up to the T-Rex nothing comes
+  but out of a crystal (no `KEEP` before him); then a breath and the scan, with no goal
+  written (the user's, 2026-12-20), in play with no scene: a ray from the sky lands `TutorialCore.SCAN_LANDS` after
+  the step, on open floor `SCAN_OUT` ahead of where the commander's body faces and clear of every crystal
+  (`scanSpot`, sent as the step's place), and its shockwave throws the dead round it (`EventsService/Shockwave`);
+  Reyes's knock wherever the
   commander stands (no walk to Bravo); the minigun at its top level for the stand (`WeaponService.GiveForRun`), which
-  lasts `TutorialCore.STAND` (the goal counts it down: `Screens.Goal`'s `Note`), the meter filled at its end; the T-Rex out of the heap (`BossIntroService.
-  Arrive`), unhurtable, then sent under the floor to burst out of it `REX_STOP` before the commander, facing them
-  (`BossService.DiveTo`, his own dive to a spot: his forced charge ran wide or stopped at the pit's edge 40 studs off);
+  lasts `TutorialCore.STAND` (the goal counts it down: `Screens.Goal`'s `Note`), the meter filled at its end. Its dead
+  pour out of the crystals nearest the commander, wherever they stand (`planPours`, `pickPour`, `stepPours`: `POUR.Total`
+  over the stand, a crystal after another every `POUR.Every` on the golden angle round them so they come from every
+  side, each shining `TutorialCore.POUR_CHARGE` (`ESteps.Pour`: `Field.Raise`, its burst) before its share climbs out
+  beside it over 1.3 to 2.6 s, each body under a shard it throws into the sand (`shardDig`, `Cutscenes.TutorialShard`), the last pours the biggest), raised through `EnemiesService` as a run's spawns are and
+  hunting as a run's crowd does, at `POUR.Health` times their health so the minigun takes a short burst a body (a Basic
+  three of its bullets, a Heavy thirteen) and a third to a half of the crowd is still on the commander at its end. Over its last seconds the T-Rex's steps are heard nearing (the client's `stepRex`),
+  and the heap stays gone for the whole story (`fossilHeap.Hold`): he walks in on his Intro (`BossIntroService.Arrive`'s
+  `isWalkIn`, on a stage whose floor nothing walls), unhurtable, then sent under the floor to burst out of it `REX_STOP` before the commander, facing them,
+  where their camera looks (`AOIService.GetCameraLook`), `REX_AWAY` off where he dove and clear of every crystal (`rexSpot`;
+  `BossService.DiveTo`, his own dive to a spot: his forced charge ran wide or stopped at the pit's edge 40 studs off);
   the slow motion `SLOW_AFTER` into that burst, the dead round the commander and in his way down as it starts (`clearGround`: the
   scene's cameras stand on that ground), the world at
   `SLOW_SCALE` and the monsters' own clock at a crawl (`TimeService.SetEnemyCrawl`); from the press their clock is
   put back (`CRAWL_CALLED`) so he is up and over them as the beam lands (his snout over them: the films' T-Rex is 1.8
-  times this one's size, so the same frame needs him that much nearer); the Cannon's press (the
-  client's `EBeats.Cannon`: its scene holds the press, the server casts) lets time come back as its scene's salute ends
-  (`TimeService.EndSlowMotion`, `TutorialCore.CANNON_SECONDS`), and he falls as the beam lands; the shard flown out
-  of him to the commander's hand over `SHARD_FLIGHT` (`StationController.ShardMoment`, nothing to pick up), one pod, and
-  the escape held as a cutscene. It starts on an empty map (`EnemiesService.ClearAll` in `Begin`), and **every pod
+  times this one's size, so the same frame needs him that much nearer); the Cannon's call (the
+  client's `EBeats.Cannon`, sent as the thumb comes down on the button in its scene, so the real cast's call and mark are
+  heard there and never on the player's press; `CANNON_MOST` casts for a client that never says) lets time come back as
+  its scene's salute ends (`TimeService.EndSlowMotion`, `TutorialCore.CANNON_SECONDS`, from the thumb), and he falls as
+  the beam lands, his feet kept as `RexFell` (the client lays his remains there: `TutorialController/Remains`, the
+  fossil heap moved where he fell, `fossilHeap.Lay`, his lying body taken in the same frame, `EnemiesController.TakeCorpse`); the shard flown out
+  of him to the commander's hand over `SHARD_FLIGHT` (`StationController.ShardMoment`, nothing to pick up), one pod
+  (the beam's blast kills every body left as he falls, `rexDown`; a few stir out of far crystals, `STIR`, through the
+  stand's own pour path; it lands `ONE_POD_WAIT` after GOOBER says so, `podFrame` picking floor clear for its dome with a
+  straight lane to its door; its dome goes up as it lands, the upgrade pod's own: `domeFx` on the client, `domes` and
+  `UpgradesService/Pod`'s `RaiseDome` on the server, held by `TutorialController` until the escape takes it over;
+  then the commander run to it with no prompt at their own run: `StationController.Board`, Escape's run, the body
+  driven through `AbilityController/Steer` as an ability drives it, its arrival the `Extract` beat, the escape started
+  on the client that frame), and the escape held as a cutscene that leaves the match running
+  (`CutsceneService.Play`'s `isLiveScene`: under a held match the crowd froze and the pod's fire stood still): its door
+  shut, the dead claw at the dome, and its lift-off bursts it (`Pod.BurstDome`, the `Lift` beat). It starts on an empty map (`EnemiesService.ClearAll` in `Begin`), and **every pod
   standing on the map walls its floor** (`navFoot`, held in `mapRoom`) as it comes to rest, crushing whoever it came
   down on: the crowd walks round the landing's and the one pod's shells, never in through them; no body is raised on
   walled floor. The dig is at dusk on the client while the story runs (`TutorialController/Dusk`, the mockup's light,
-  laid before the intro's station looks and put back after any scene's). The scan's wave is `TutorialController/Scan`
-  (VFX.md 107). The landing's Decoy is thrown as its ramp comes down, from the doorway (`AbilityController.SetThrowFrom`:
-  the body throwing it sits hidden in the seat), and heard on the thrower's own client (a cast it did not press). The
+  laid before the intro's station looks and put back after any scene's). The scan's ray is `TutorialController/Ray`
+  (the Orbital Cannon's mark and slam, smaller and violet, built in code: filmed by
+  `Assets/effects/tutorialscan/preview.sh ray`), and its wave out of the landing `TutorialController/Scan` (VFX.md 107)
+  with `Field.Scan` lighting each crystal as the front reaches it. The landing's Decoy is pressed as in any run (the user's, 2026-12-20: the same code): the scene's
+  gate (`AbilityController.Gate`) lets its first press of slot 1 through to `AbilityController.Cast`, so the card punches
+  and cools, the throw kicks and is heard (flat: its body is hidden), and the server casts it, paid (the landing's
+  hit made up its Gold and kept its doll: `AbilityService.Keep`, `TutorialCore.DECOY_LIFE` and `DECOY_REACH`, every one
+  of the dead round the pod), from the doorway (`SetThrowFrom`) to `TutorialCore.DECOY_AT` (`SetAimAt`), dancing
+  Gangnam then 67 into its pop (`SetDances`, `decoyFx`); the door's beat throws it for them only if no press came
+  through. It pops a little after the hand back (`setOff`). The
   intro opens in the black until the planet's pictures are fetched (`Planet.IsLoaded`, 8 s at most), and it gives up its
   camera only after 3 s with no frame (half a second ended it on a hitch). Its end pays nothing (its results show no Gems), marks `Tutorial.Step`, turns
   the tutorial off and sends the squad home (`TutorialService.OnFinished`, MatchService).
@@ -2021,25 +2099,27 @@ films' mounts (`mounts.sh`), so a change here is filmed as it is.
   struck through `WeaponController.OnWall` and never broken, a collider each; Bravo's four with a trooper inside that
   shows as the scan's ring reaches it, the crystal solid and lit from within and each body (`bravoSquad`, kept
   far under the floor until then, its boots on the dig's floor) outlined by a Highlight seen through it that flares on `Knock`: four Highlights over the crowd's 255,
-  the user's, 2026-12-20; the tutorial's crowd is never near its cap), ECHO's lines
-  (`DialogueController.Echo`, its face and a mood each, bare and lifted over the HUD out of a scene: `Begin(bar,
+  the user's, 2026-12-20; the tutorial's crowd is never near its cap), GOOBER's lines
+  (`DialogueController.Goober`, its face and a mood each, bare and lifted over the HUD out of a scene: `Begin(bar,
   isBare)`), the goal (`Screens.Goal`),
   the Cannon's prompt (`Utils/tutorialPrompt`, the ladder's), the green shard (`Utils/greenShard`: the T-Rex's own
-  shard model, `Models.Shards.TRex`, Models.md 123), the one pod and its EXTRACT, the results (`Screens.Results`). **Each HUD button is
+  shard model, `Models.Shards.TRex`, Models.md 123), the one pod and its countdown, the results (`Screens.Results`). **Each HUD button is
   taught in its own place** (the user's, 2026-12-18, Ballarc's way): every button is hidden through the story
   (`GlobalClient/Utils/hudLocks`, read by the abilities and upgrades columns, the item strip and CHARGE NOW) and opened
-  as it is taught (the Decoy in the dark pod, the weapon card at the buy, the Foam Cannon with the first gun, the ULT
+  as it is taught (the Decoy in the dark pod, the Foam Cannon with the first wave, the weapon card at the Double Barrel, the ULT
   card at the T-Rex's charge, never before: the user's, 2026-12-19); the Health card and every paid button stay hidden.
   The Decoy is taught on the HUD's own card: its ScreenGui stays up through the scene's hide (`UiFade.SetKept`,
   `GroupKept`), so the press and its cooldown are seen on it (the user's, 2026-12-20). A card comes in on the hotbar slot's spring, and the weapon card stands
   in the Health card's place while that one is hidden, sliding down to its own as it comes in (`Upgrades`' `Lift`). The
   buy waits for the HUD to be back (no scene up, the cutscene fade over) before the card opens and is lit. A lesson lights the real button (`Utils/tutorialPrompt` over
-  `GlobalClient/UI/Spotlight`: the screen dimmed round it, a ring, what to do under it, squares from ECHO's face), or
-  in a scene with the HUD down draws its card at the HUD's own place and scale. The ultimate's press is
+  `GlobalClient/UI/Spotlight`: the screen dimmed round it, a ring, what to do under it, squares from GOOBER's face,
+  irising out softly once taken), always the HUD's own: in a scene with the HUD down, the abilities column's roots
+  (`HudAbilities`, `HudUltimate`) are kept up through it (`UiFade.SetKept`) while the prompt is, never a copy drawn for
+  it. The ultimate's press is
   the story's until its moment (`AbilityController.Gate`). The HUD's wave pieces stay away (`Utils/storyRun`).
 - **The commander's moments** (`StationController.Moment`, `Moments`): the player's body hidden and held under a copy
-  (`Commander.Copy`) that plays the scan (the caller raised). At Reyes's crystal the knocks play with the player's own
-  body (no moment: the user's, 2026-12-19), and the one pod is ECHO's line while they fight on (2026-12-20). The caller and the
+  (`Commander.Copy`) that plays the Cannon's scene; the scan is no moment (a ray in play, 2026-12-20). At Reyes's crystal the knocks play with the player's own
+  body (no moment: the user's, 2026-12-19), and the one pod is GOOBER's line over a field the beam cleared (2026-12-20). The caller and the
   satellite are `ReplicatedStorage.Models.OrbitalCaller` and `Models.Satellite` (Models.md 103): rigid parts, a bone
   turned about its part's `Joint`; both fetched as the field is laid (`warmAssets.Place("Tutorial")`: drawn only when
   wanted, the satellite came in late).
@@ -2048,18 +2128,19 @@ films' mounts (`mounts.sh`), so a change here is filmed as it is.
   coming, the commander with the caller in both hands (`Commander.Device`: the film's hold, the left arm mirrored from
   the right's `armTo`) and the camera coming round onto him; the prompt on its `Prompt` beat, and **the scene holds
   until the press** (`StationController.PressMoment`, from `AbilityController.Gate`, a shoulder or the ladder's top:
-  `pressCannon`, which also sends `EBeats.Cannon`). Then the hands over the left shoulder, the thumb lifted and down on
-  the button; space: `Satellite` (the model posed as the film's: rails open, ring and lens run down the barrel and
+  `pressCannon`). Then the hands over the left shoulder, the thumb lifted and down on the button, whose `Press` beat
+  sends `EBeats.Cannon` (`castCannon`: the server casts then); space: `Satellite` (the model posed as the film's: rails open, ring and lens run down the barrel and
   turn, wings, dish, the shot's kick, the glow up its rails a level at a time) and Doomsday's gather and ray in red
   (`GlobalClient/Utils/cannonRayFx` and `cannonRayKit`, written by `tools/tutorial/cannon_rays.py` from `doomRayFx`
   and `lichFx`: run it again after changing either; the RayFx kit is `Effects.LichFx` recoloured on the client, its
   seals, runes and rings swapped for the house square frame: no magic circle on the Cannon, the user's, 2026-12-20);
   back behind the commander, the hand off the brow, and the land when the game clock reaches the real cast's beam (its
-  `TargetSeconds` after the press), with the film's impact frame; the scene follows the live T-Rex, and after the land
+  `TargetSeconds` after the thumb), with the film's impact frame; the scene follows the live T-Rex, and after the land
   looks down onto the shard his armor throws out (`StationController.ShardMoment`); its sounds are the film's mix laid from the game's
   own (`CUES`). **`Escape`**
-  (`StationController.Escape`): in, the door, the lift-off, the climb, the window with the shard (the films' two window
-  shots: over the shoulder from above, then from outside the glass onto the face), the dig (the knock, the heap's eye),
+  (`StationController.Escape`): in, the door, the lift-off, the climb, the window and the squad's old photo (`StationController/Photo`: a set staged far out of sight, played to
+  its flash and frozen; the print in the hands is that set seen through its own lens with the paper drawn round it on
+  the screen, so it shows the player's own body, never a picture made ahead or a ViewportFrame), the dig (the knock, the heap's eye),
   black, the results. The landing's walk out is filmed low from well out in front of the door, and the field keeps that
   ground clear (`TutorialService/Field`'s `FRONT`). The landing's crowd is heard by its own climbs and groans: the
   `Intro/Swarm` cue (22 groans layered by script) is no longer played.

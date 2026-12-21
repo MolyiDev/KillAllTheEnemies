@@ -27,8 +27,8 @@ local Progress = Motion.Progress
 local STEPS = #GunsCore.LADDER_PRICES
 
 -- In px at 1080: the card's size and how far over the screen's bottom (clear of the Gold counter and first person's
--- health bar), and how far over a line ECHO says over the HUD (hudLine) it rises while one is up; its picture's tile, its padding, its words' tops and sizes; the weapon's ladder steps' top, side and
--- gap (in the relic's line's place).
+-- health bar), and how far over a line GOOBER says over the HUD (hudLine) it rises while one is up; its picture's tile,
+-- its padding, its words' tops and sizes; the weapon's ladder steps' top, side and gap (in the relic's line's place).
 local Layout = table.freeze({
 	SIZE = Vector2.new(560, 120),
 	BOTTOM = 344,

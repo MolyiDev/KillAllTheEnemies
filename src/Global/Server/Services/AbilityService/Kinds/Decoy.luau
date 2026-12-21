@@ -38,13 +38,15 @@ type TDecoy = {
 	IsOut: boolean,
 	Blows: number,
 	HurtUntil: number,
+	-- How far it draws the crowd from (flat studs): the ability's Radius, or a story's (Keep).
+	Reach: number,
 }
 
 local Decoy = {}
 
 local decoys: { [number]: TDecoy } = {}
--- Whose next doll stands a story's own time (Keep), and how long.
-local kept: { [Player]: number } = {}
+-- Whose next doll stands a story's own time (Keep), how long, and how far it draws the crowd from (nil: its own).
+local kept: { [Player]: { Seconds: number, Reach: number? }? } = {}
 local nextDecoyId = 0
 
 -- Scratch, reused so a blast allocates nothing.
@@ -130,7 +132,7 @@ function Decoy.Cast(caster: Types.TCaster, ability: TData.TAbility, aimPoint: Ve
 	local flight = ability.FlightSeconds or 0
 	local keptFor = kept[player]
 	kept[player] = nil
-	local life = keptFor or ability.Duration
+	local life = if keptFor then keptFor.Seconds else ability.Duration
 	decoys[nextDecoyId] = {
 		Id = nextDecoyId,
 		Owner = player,
@@ -141,6 +143,7 @@ function Decoy.Cast(caster: Types.TCaster, ability: TData.TAbility, aimPoint: Ve
 		IsOut = false,
 		Blows = if keptFor then math.huge else ability.Blows or 1,
 		HurtUntil = 0,
+		Reach = if keptFor and keptFor.Reach then keptFor.Reach else ability.Radius or 0,
 	}
 	ServerNetworkAbilities.DecoyThrown.FireAll(nextDecoyId, caster.InstanceId, feet :: any, flight, life)
 end
@@ -151,7 +154,7 @@ function Decoy.Step(now: number, _: number, _: number)
 			pop(decoy, true)
 		elseif not decoy.IsOut and now >= decoy.LandsAt then
 			decoy.IsOut = true
-			Field.Get().SetLure(Tune.LURE_ID_BASE + decoy.Id, decoy.Feet, decoy.Ability.Radius, function(crusher)
+			Field.Get().SetLure(Tune.LURE_ID_BASE + decoy.Id, decoy.Feet, decoy.Reach, function(crusher)
 				strike(decoy, crusher)
 			end)
 		end
@@ -173,10 +176,11 @@ function Decoy.Detonate(player: Player)
 	end
 end
 
--- A story has the next doll `player` throws stand `seconds`, whatever blows land on it (the tutorial's, thrown from
--- the pod's door and watched until the commander is out and has seen what it does).
-function Decoy.Keep(player: Player, seconds: number)
-	kept[player] = seconds
+-- A story has the next doll `player` throws stand `seconds`, whatever blows land on it, drawing the crowd from `reach`
+-- (the tutorial's, thrown from the pod's door, taking every one of the dead round it, and watched until the commander
+-- is out and has seen what it does); nil seconds takes it back.
+function Decoy.Keep(player: Player, seconds: number?, reach: number?)
+	kept[player] = if seconds then { Seconds = seconds, Reach = reach } else nil
 end
 
 function Decoy.Clear()

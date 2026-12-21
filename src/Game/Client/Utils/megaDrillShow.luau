@@ -49,8 +49,8 @@ local Tune = table.freeze({
 	ZONE_SECONDS = 3,
 	-- The four fires it falls and lifts on: this far out, each way.
 	FIRE_OUT = 2 * SCALE,
-	-- Its landing: the meteor's blast at LAND_RADIUS, its crater kept; it drives SINK studs in and springs back, slower
-	-- than the Gem Drill for its weight.
+	-- Its landing: the meteor's blast at LAND_RADIUS, its crater kept until it lifts off (CRATER_HOLD only a bound); it
+	-- drives SINK studs in and springs back, slower than the Gem Drill for its weight.
 	LAND_RADIUS = 24,
 	CRATER_HOLD = 900,
 	SINK = 3.2,
@@ -215,6 +215,8 @@ type TShown = {
 	LeftAt: number?,
 	LeaveHold: number,
 	IsLifting: boolean,
+	-- Its crater (drawn by its landing on this client), until it lifts off.
+	Crater: meteorFx.TCrater?,
 	-- Its leaving once its climb is over.
 	Exit: skyExit.TExit?,
 	IsFoldHeard: boolean,
@@ -383,10 +385,19 @@ local function freeCarriers(current: TShown)
 	table.clear(current.Carriers)
 end
 
+-- Its crater going with it, `delay` seconds from now.
+local function endCrater(current: TShown, delay: number)
+	local crater = current.Crater
+	if not crater then return end
+	current.Crater = nil
+	meteorFx.EndCrater(crater, delay)
+end
+
 local function forget()
 	local current = shown
 	if not current then return end
 	shown = nil
+	endCrater(current, 0)
 	for _, loop in { current.Motor, current.Grind, current.Fire, current.Weld } do
 		loopCue.Drop(loop)
 	end
@@ -448,6 +459,7 @@ local function begin(site: number, at: Vector3, landsAt: number): TShown
 		LeftAt = nil,
 		LeaveHold = 0,
 		IsLifting = false,
+		Crater = nil,
 		Exit = nil,
 		IsFoldHeard = false,
 		Stomped = 0,
@@ -560,7 +572,7 @@ local function land(current: TShown)
 	end
 	current.CarriersOffAt = drillClock
 	stepFires(current, CFrame.new(at), false)
-	meteorFx.Land(at, Tune.LAND_RADIUS, false, Tune.CRATER_HOLD, true)
+	current.Crater = meteorFx.Land(at, Tune.LAND_RADIUS, false, Tune.CRATER_HOLD, true)
 	upgradePodFx.Land(at)
 	kit.BreakGround(at)
 	-- It is as wide as a house: the ground breaks at each corner of it, not out of its middle alone.
@@ -1285,6 +1297,8 @@ function megaDrillShow.Done(outcome: number, takers: { Player }, golds: { number
 	current.LeaveHold = if outcome == EOutcome.Recalled then Tune.RECALL_HOLD else Tune.LEAVE_HOLD
 	current.EruptingAt = nil
 	playDeep("DrillRetract", gemDrillPieces.Crown(drawn))
+	-- Its landing's crater sinks as it lifts off; its burst's own (after it, untouched) stands its few seconds.
+	endCrater(current, current.LeaveHold + Tune.FOLD)
 	if outcome == EOutcome.Recalled then return end
 
 	local isLast = outcome == EOutcome.Last

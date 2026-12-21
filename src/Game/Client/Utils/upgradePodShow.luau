@@ -61,6 +61,8 @@ local Tune = table.freeze({
 	ELEVATION = 48,
 	SPIN = 0.6,
 	SHOCK_EVERY = 0.15,
+	-- Its heat shield's underside, this far under its foot (export_pod/manifest.json's Shield): its fire burns over it.
+	SHIELD_UNDER = 2.1,
 	-- Its landing zone's radius on the floor, the meteor's landing at LAND_RADIUS (its slam, fireball and crater) and
 	-- the crater standing CRATER_HOLD seconds.
 	ZONE_RADIUS = 7,
@@ -759,23 +761,23 @@ local function stepFall(current: TShown, made: upgradePodPieces.TPod, madeRunner
 	local base = CFrame.lookAt(Vector3.zero, look)
 	local spin = CFrame.Angles(0, Tune.SPIN * 2 * math.pi * share, 0)
 	upgradePodPieces.PlaceFrame(made, CFrame.new(at) * tilt * base * spin)
-	local tip = at - way * 3
+	local blaze, fire, shock = upgradePodFx.FallPoints(at - tilt.UpVector * Tune.SHIELD_UNDER, tilt)
 
-	upgradePodFx.Run(madeRunner, CFrame.new(tip) * tilt, true, 1)
+	upgradePodFx.Run(madeRunner, blaze, true, 1)
 	local carrier = current.Carrier
 	if not carrier then
 		carrier = meteorFx.NewCarrier(nil)
 		current.Carrier = carrier
-		meteorFx.Light(carrier, true, tip)
+		meteorFx.Light(carrier, true, fire)
 	end
-	carrier.Part.CFrame = CFrame.new(tip)
+	carrier.Part.CFrame = CFrame.new(fire)
 	if not current.IsFallHeard then
 		current.IsFallHeard = true
 		play(EVENT_SOUNDS, "PodFall", current.At + way * Tune.FALL_LENGTH * 0.3)
 	end
 	if podClock - current.ShockAt >= Tune.SHOCK_EVERY then
 		current.ShockAt = podClock
-		upgradePodFx.Shock(tip - way * 1.5, way)
+		upgradePodFx.Shock(shock, way)
 	end
 end
 

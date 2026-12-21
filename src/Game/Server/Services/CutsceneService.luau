@@ -20,12 +20,17 @@ local CutsceneService = {}
 
 -- (wasSkipped), as a scene lets the match go: its own end or the skip.
 CutsceneService.OnEnded = Signal.new()
+-- Whether a hold skips the scenes (TutorialService.SetOn writes it: the tutorial's are never skipped, its client draws
+-- no plate either).
+CutsceneService.IsSkippable = true
 
 -- Real seconds the scene playing has left; 0 for none.
 local holdLeft = 0
 -- Real seconds the scene playing still runs on clients once skipped (0: it ends at the skip), and whether it was.
 local afterSkipSeconds = 0
 local isSkipped = false
+-- Whether the scene playing leaves the match running under it (Play's `isLive`).
+local isLive = false
 local skipVotes: { [Player]: boolean } = {}
 
 function CutsceneService.IsPlaying(): boolean
@@ -36,6 +41,7 @@ end
 local function finish(wasSkipped: boolean)
 	holdLeft = 0
 	isSkipped = false
+	isLive = false
 	table.clear(skipVotes)
 	TimeService.SetCutscene(false)
 	CutsceneService.OnEnded:Fire(wasSkipped)
@@ -55,7 +61,7 @@ end
 -- Ends the scene once everybody here has held to skip it, or (one that plays on after a skip) holds the match only as
 -- long as it still runs.
 local function checkSkip()
-	if holdLeft <= 0 or isSkipped then return end
+	if holdLeft <= 0 or isSkipped or not CutsceneService.IsSkippable then return end
 	sendVotes()
 	for _, player in Players:GetPlayers() do
 		if not skipVotes[player] then return end
@@ -72,14 +78,16 @@ end
 
 -- Holds the match for a scene `seconds` of real time long. The caller has told the clients what to play.
 -- `secondsAfterSkip`: how long it still plays once everybody has skipped it (the arrival cuts to its last beat), held
--- as well; by default a skip ends it at once.
-function CutsceneService.Play(seconds: number, secondsAfterSkip: number?)
+-- as well; by default a skip ends it at once. With `isLiveScene` the match is not stopped under it (the tutorial's
+-- escape: its crowd claws at the pod and its fire burns), and only the skip and the end are this service's.
+function CutsceneService.Play(seconds: number, secondsAfterSkip: number?, isLiveScene: boolean?)
 	-- The one before ends as if it ran out: its listeners settle what it was for.
 	if holdLeft > 0 then finish(false) end
 	holdLeft = math.max(seconds, 0.01)
 	afterSkipSeconds = secondsAfterSkip or 0
+	isLive = isLiveScene == true
 	table.clear(skipVotes)
-	TimeService.SetCutscene(true)
+	TimeService.SetCutscene(not isLive)
 	sendVotes()
 end
 
@@ -91,7 +99,7 @@ end :: TPlayerEvents.OnPlayerDisconnected
 
 -- Needs no character: a downed player watches too.
 ClientNetworkCutscenes.VoteSkip.On(function(player: Player)
-	if holdLeft <= 0 or isSkipped or skipVotes[player] then return end
+	if holdLeft <= 0 or isSkipped or skipVotes[player] or not CutsceneService.IsSkippable then return end
 	skipVotes[player] = true
 	checkSkip()
 end)
@@ -100,7 +108,7 @@ end)
 RunService.Heartbeat:Connect(function(dt: number)
 	if holdLeft <= 0 then return end
 	-- A run reset let go of the hold already (TimeCore.Reset).
-	if not TimeCore.IsCutscene then
+	if not TimeCore.IsCutscene and not isLive then
 		holdLeft = 0
 		table.clear(skipVotes)
 		return

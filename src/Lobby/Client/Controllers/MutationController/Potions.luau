@@ -3,7 +3,7 @@
 -- his pieces (the section headers, his cards and flat tags). A potion card pressed goes into the first free slot, or
 -- out of its slot; a slot pressed lets its potion go, or, closed, is bought (the Gems' slot) or prompts its pass. The
 -- grid is the bag (PotionsCore.BagSize): the potions, then its empty slots, then its closed ones, the first of those
--- bought for Gems on a press.
+-- bought for Gems on a press, its padlock breaking open as the slot comes back bought (the index's, Utils/padlock).
 -- DISSOLVE turns the grid to picking potions to give back a share of their shards: picked cards go red, and the second
 -- press crunches them and throws their shards into the MUTATE tab.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -25,6 +25,7 @@ local PotionsCore = require(ReplicatedStorage.GlobalShared.Core.PotionsCore)
 local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
 local Parts = require(script.Parent.Parts)
 local Types = require(script.Parent.Types)
+local padlock = require(script.Parent.Parent.Parent.Utils.padlock)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 
 local create = vide.create
@@ -92,11 +93,39 @@ local Timing = table.freeze({
 	CRUNCH = 0.32,
 	-- Picking starts or stops: the cards wobble once.
 	TURN = 0.25,
+	-- A bag slot opening pops the card on this spring.
+	POP_PERIOD = 0.28,
+	POP_DAMPING = 0.5,
+	-- Under the hand the next closed slot's padlock grows; pressed, it rattles on its spring (degrees).
+	LOCK_GROW = 0.1,
+	RATTLE_PERIOD = 0.11,
+	RATTLE_DAMPING = 0.22,
+	RATTLE = 14,
+})
+
+-- A bag slot bought opening, in seconds from its BagOpenedAt (init.luau stamps it LEAD after the answer, STAGGER apart
+-- for several at once): the padlock's shake, click and blowing away (padlock), the price fading at the click; the
+-- card's pop, flash and ring as the padlock goes, UNLOCKED! held, the empty bottle growing in and the gold cooling.
+local Open = table.freeze({
+	LEAD = 0.15,
+	STAGGER = 0.4,
+	CLICK = padlock.CLICK_SECONDS,
+	PRICE_FADE = 0.15,
+	POP = padlock.OPEN_SECONDS,
+	KICK = 0.2,
+	FLASH = 0.5,
+	RING = 0.55,
+	BOTTLE = 0.4,
+	WORD_UNTIL = 1.5,
+	COOL_AT = 1.1,
+	COOL = 0.5,
+	SECONDS = 1.6,
 })
 
 local Potions = {}
 
 Potions.CRUNCH = Timing.CRUNCH
+Potions.Open = Open
 
 local SLOT_WORDS = table.freeze({ Translate.Mark("1ST SLOT"), Translate.Mark("2ND SLOT"), Translate.Mark("3RD SLOT") })
 
@@ -660,9 +689,9 @@ local function potionCard(
 	})
 end
 
--- A cell of the bag past its potions, at grid cell `index()`: an open slot standing empty (`locked()` 0), or the
--- `locked()`th closed one, at the price it will cost once those before it are bought. Only the first closed one is
--- pressed: the slots are bought in order.
+-- A cell of the bag past its potions, at grid cell `index()` (its place in the bag): an open slot standing empty
+-- (`locked()` 0), or the `locked()`th closed one, at the price it will cost once those before it are bought. Only the
+-- first closed one is pressed: the slots are bought in order. A slot just bought breaks its padlock open (Open).
 local function bagCell(
 	state: Types.TLabState,
 	actions: Types.TLabActions,
@@ -676,16 +705,62 @@ local function bagCell(
 	local isNext = derive(function(): boolean
 		return locked() == 1
 	end)
+	-- What the slot at this place in the bag costs (or cost): the bags' slots are bought in order.
 	local price = derive(function(): number?
-		local nth = locked()
-		return if nth > 0 then PotionsCore.BagSlotPrice(state.BagSlots() + nth - 1) else nil
+		local bought = index() - PotionsCore.BAG_FREE - 1
+		return if bought >= 0 then PotionsCore.BagSlotPrice(bought) else nil
 	end)
+	-- When this slot's opening starts (UiClock), nil for none under way: init.luau forgets it once it is over, so a
+	-- cell reads the clock only while it opens.
+	local openedAt = derive(function(): number?
+		if not isEmpty() then return nil end
+		return state.BagOpenedAt()[index()]
+	end)
+	local isOpening = derive(function(): boolean
+		return openedAt() ~= nil
+	end)
+	-- Seconds into its opening (negative before it starts), nil for none.
+	local opening = function(): number?
+		local at = openedAt()
+		return if at then state.Now() - at else nil
+	end
+	-- Seconds since the opening's pop, nil before it and for a slot not opening.
+	local popped = function(): number?
+		local seconds = opening()
+		return if seconds and seconds >= Open.POP then seconds - Open.POP else nil
+	end
+	-- Seconds into the padlock's opening (padlock.Build): 0 shut, past its end once gone.
+	local unlocking = function(): number
+		if not isEmpty() then return 0 end
+		local seconds = opening()
+		return if seconds then math.max(seconds, 0) else padlock.SECONDS
+	end
+	local priceFade = function(): number
+		if not isEmpty() then return 0 end
+		local seconds = opening()
+		return if seconds then Progress(seconds, Open.CLICK, Open.PRICE_FADE) else 1
+	end
 	local hand = Hand.React("Take", isNext)
 	local accent = derive(function(): Color3
-		return if isNext() then Palette.Gold else Parts.LOCKED
+		if isNext() then return Palette.Gold end
+		local seconds = opening()
+		return if seconds
+			then Palette.Gold:Lerp(Parts.LOCKED, Progress(seconds, Open.COOL_AT, Open.COOL))
+			else Parts.LOCKED
 	end)
 	local dealt = cellDealt(state, vide.untrack(index), isSeen)
 	local shake = shakeOf(state, "BagSlot")
+	local rattle, strikeRattle = Hand.Kick(Timing.RATTLE_PERIOD, Timing.RATTLE_DAMPING)
+	local pop, strikePop = Hand.Kick(Timing.POP_PERIOD, Timing.POP_DAMPING)
+	local hasPopped = derive(function(): boolean
+		return popped() ~= nil
+	end)
+	vide.effect(function()
+		if not hasPopped() then return end
+		vide.untrack(function()
+			strikePop(Open.KICK)
+		end)
+	end)
 
 	return ItemCard.Build({
 		Name = "BagCell",
@@ -698,13 +773,30 @@ local function bagCell(
 		Hand = hand,
 		Accent = accent,
 		Title = function()
-			if isEmpty() then return "EMPTY" end
-			return if isNext() then "UNLOCK" else "LOCKED"
+			if isNext() then return "UNLOCK" end
+			if not isEmpty() then return "LOCKED" end
+			local seconds = opening()
+			if seconds and seconds < Open.POP then return "UNLOCK" end
+			if seconds and seconds < Open.WORD_UNTIL then return "UNLOCKED!" end
+			return "EMPTY"
 		end,
-		Lit = function()
-			return if isNext() then 1 else 0
+		-- A slot just bought cools with its accent.
+		Lit = function(): number
+			if isNext() then return 1 end
+			local seconds = opening()
+			return if seconds then 1 - Progress(seconds, Open.COOL_AT, Open.COOL) else 0
 		end,
 		Grown = dealt,
+		Pop = pop,
+		Flash = function(): number
+			local since = popped()
+			return if since then 1 - Progress(since, 0, Open.FLASH) else 0
+		end,
+		Ring = function(): number
+			local since = popped()
+			return if since then Progress(since, 0, Open.RING) else 1
+		end,
+		-- The empty slot's bottle, grown in as its padlock goes, or a dim padlock on a slot past the next.
 		Picture = Components.Picture(function()
 			return if isEmpty() then EIcons.PotionBottle else EIcons.Lock
 		end, {
@@ -720,14 +812,46 @@ local function bagCell(
 				return if isEmpty() then Parts.LOCKED else Palette.White
 			end,
 			ImageTransparency = function()
-				if isEmpty() then return 0.5 end
-				return if isNext() then 0 else 0.4
+				return if isEmpty() then 0.5 else 0.4
 			end,
+			Visible = function()
+				if isNext() then return false end
+				local seconds = opening()
+				return not seconds or seconds >= Open.POP
+			end,
+			create("UIScale")({
+				Scale = function()
+					local since = popped()
+					return if since then Motion.OutBack(Progress(since, 0, Open.BOTTLE)) else 1
+				end,
+			}),
 		}),
 		Activated = function()
-			if isNext() then actions.BuyBagSlot() end
+			if not isNext() then return end
+			strikeRattle(Timing.RATTLE)
+			actions.BuyBagSlot()
 		end,
 		Children = {
+			-- The next slot's padlock, broken open as it comes back bought.
+			create("Frame")({
+				Name = "Padlock",
+				BackgroundTransparency = 1,
+				Size = UDim2.fromScale(1, 1),
+				Visible = function()
+					return isNext() or isOpening()
+				end,
+				ZIndex = 5,
+				padlock.Build({
+					Unlocking = unlocking,
+					Turn = rattle,
+					Grow = function(): number
+						return Timing.LOCK_GROW * hand.Rise()
+					end,
+					At = ItemCard.PictureAt(Layout.CARD_SIZE) - Vector2.new(0, Layout.CARD_LOCK_RISE),
+					Longest = Layout.CARD_LOCK,
+					ZIndex = 5,
+				}),
+			}),
 			create("Frame")({
 				Name = "Price",
 				AnchorPoint = Vector2.new(0.5, 1),
@@ -736,7 +860,7 @@ local function bagCell(
 				BackgroundTransparency = 1,
 				ZIndex = 5,
 				Visible = function()
-					return price() ~= nil
+					return price() ~= nil and priceFade() < 1
 				end,
 				create("UIListLayout")({
 					FillDirection = Enum.FillDirection.Horizontal,
@@ -748,17 +872,20 @@ local function bagCell(
 				Components.Picture(EIcons.Gem, {
 					LayoutOrder = 1,
 					Size = Components.PictureBox(22),
+					ImageTransparency = priceFade,
 				}),
 				Label({
 					LayoutOrder = 2,
 					AutomaticSize = Enum.AutomaticSize.X,
 					Size = UDim2.fromOffset(0, 22),
 					TextSize = 22,
-					-- Gold only on the one a press buys now.
+					-- Gold only on the one a press buys now, and on the one just bought as it fades.
 					TextColor3 = function()
+						if isEmpty() then return Palette.Gold end
 						local cost = price()
 						return if isNext() and cost and state.Gems() >= cost then Palette.Gold else Palette.Lavender
 					end,
+					TextTransparency = priceFade,
 					AutoLocalize = false,
 					Text = function()
 						local cost = price()

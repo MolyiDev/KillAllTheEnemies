@@ -347,10 +347,15 @@ local function pickRaise(crystal: TCrystal): vector?
 	return nil
 end
 
+-- A boss up or a rest owed or open: it raises nothing (a rest comes whether the mission is done or not).
+local function isEasedOff(): boolean
+	return RoundService.IsBossTime() or RoundService.IsRestTime()
+end
+
 -- One raise: a few of the wave's monsters come up round it, a little tougher than the wave's, while it has room.
 local function raise(crystal: TCrystal, now: number)
 	crystal.RaiseAt = now + Tune.RAISE_SECONDS
-	if RoundService.IsBossTime() then return end
+	if isEasedOff() then return end
 	local extra = math.max(#Players:GetPlayers() - 1, 0)
 	local alive = 0
 	for _ in crystal.Brood do

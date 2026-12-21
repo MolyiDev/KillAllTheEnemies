@@ -94,6 +94,12 @@ local Tune = table.freeze({
 	ORB = 0.9,
 	ORB_TRAIL = 0.16,
 	ORB_TRAIL_WIDTH = 0.7,
+	-- How far over a falling pod's underside its fire is born (FallPoints; the blaze's own lift comes from BLAZE_SIZE):
+	-- the meteor's fire carried on it by half its 1-stud carrier and half a tail pixel at birth (meteorFx's TAIL_SIZE
+	-- 3.6 at houseFire.Tongue's 0.7 of it); a shock ring (6 studs at birth, flat across the path) by its half's rise
+	-- across a path 28 degrees off the pod's up (a drop pod coming upright as it brakes).
+	CARRIER_LIFT = 1.8,
+	SHOCK_LIFT = 1.5,
 })
 
 type TKit = { Anchor: Attachment, Bursts: { [string]: ParticleEmitter } }
@@ -510,7 +516,17 @@ function upgradePodFx.NewRunner(): TRunner
 	}
 end
 
--- Its runner at `frame` (its shield's middle while it falls, its foot once down): the blaze on with `isBlazing`, its
+-- Where a falling pod's fire is born, `base` the middle of its underside and `lean` its turn (its Top the pod's up):
+-- its runner's frame, the meteor's fire carried on it and where a shock ring is punched. All of it over the base: the
+-- pod outruns whatever it sheds, so fire born over its underside only streams up past it, and fire born under it was
+-- drawn below the pod every frame.
+function upgradePodFx.FallPoints(base: Vector3, lean: CFrame): (CFrame, Vector3, Vector3)
+	local up = lean.UpVector
+	local blazeLift = 0.5 + Tune.BLAZE_SIZE * 0.7 / 2
+	return CFrame.new(base + up * blazeLift) * lean, base + up * Tune.CARRIER_LIFT, base + up * Tune.SHOCK_LIFT
+end
+
+-- Its runner at `frame` (FallPoints' while it falls, its foot once down): the blaze on with `isBlazing`, its
 -- embers and steam at `heat` (0 to 1). Each Rate written only when it changes.
 function upgradePodFx.Run(runner: TRunner, frame: CFrame, isBlazing: boolean, heat: number)
 	if frame ~= runner.Frame then

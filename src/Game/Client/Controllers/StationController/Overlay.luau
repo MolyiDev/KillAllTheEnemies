@@ -1,8 +1,8 @@
 -- What is drawn over the station's scene: the letterbox, the commander's name card (UI/NameCard, drawn as a boss's
 -- intro draws its name: theirs over COMMANDER), the game's title slammed in over the landing (UI/GameTitle), a flash
 -- and the black.
--- Its radio lines are DialogueController's, in the bottom bar. Driven by the scene's own clock (Step), never by a clock
--- of its own: it shows only while the scene plays.
+-- Its radio lines are DialogueController's, in the bottom bar. Driven by the scene's own clock (Step) while the scene
+-- plays; once it hands back, its bars slide away on UiClock (Leave), as every scene's letterbox does.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
@@ -10,6 +10,7 @@ local vide = require(ReplicatedStorage.Packages.vide)
 local GameTitle = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.GameTitle)
 local NameCard = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.NameCard)
 local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
+local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 
 local Overlay = {}
 
@@ -21,6 +22,9 @@ local Tune = table.freeze({
 	BARS = 0.1,
 	-- The name card's middle, a share of the screen's height: over the commander's chest.
 	CARD_Y = 0.58,
+	-- After the hand back: the bars slide away and any black lifts off the player's view over this long (the boss
+	-- intro's and the pods' letterbox: BossIntroController's FADE_IN).
+	LEAVE = 0.8,
 })
 local GOLD = Color3.fromRGB(255, 190, 70)
 
@@ -29,6 +33,8 @@ Overlay.BARS = Tune.BARS
 
 export type TOverlay = {
 	Destroy: () -> (),
+	-- Whether its bars are sliding away after the hand back (Leave): it destroys itself once they are gone.
+	IsLeaving: boolean,
 	-- Seconds since the name card came in (negative: none), and since it began to go (negative: staying).
 	CardAge: number,
 	CardOut: number,
@@ -49,13 +55,17 @@ function Overlay.New(): TOverlay
 	local flash = source(0)
 	local flashColor = source(Color3.new(1, 1, 1))
 	local black = source(1)
+	-- The bars in (1) or gone (0), eased out as the boss intro's are.
+	local bars = source(1)
 
 	local function bar(isTop: boolean)
 		return create("Frame")({
 			Name = if isTop then "Top" else "Bottom",
 			AnchorPoint = Vector2.new(0, if isTop then 0 else 1),
 			Position = UDim2.fromScale(0, if isTop then 0 else 1),
-			Size = UDim2.fromScale(1, Tune.BARS),
+			Size = function()
+				return UDim2.fromScale(1, Tune.BARS * (1 - (1 - bars()) ^ 3))
+			end,
 			BackgroundColor3 = Color3.new(0, 0, 0),
 			BorderSizePixel = 0,
 			-- Over the flash: a hit lights the picture, never the bars.
@@ -103,8 +113,11 @@ function Overlay.New(): TOverlay
 	card.Root.Parent = made
 	local title = GameTitle.new(9)
 	title.Root.Parent = made
-	-- Unmounting a root lets its reactions go, not what it made.
+	-- Unmounting a root lets its reactions go, not what it made. Once: a scene cut short while its bars leave asks again.
+	local isDestroyed = false
 	local function destroy()
+		if isDestroyed then return end
+		isDestroyed = true
 		unmount()
 		made:Destroy()
 	end
@@ -112,6 +125,7 @@ function Overlay.New(): TOverlay
 	local overlay: TOverlay
 	overlay = {
 		Destroy = destroy,
+		IsLeaving = false,
 		CardAge = -1,
 		CardOut = -1,
 		Card = card,
@@ -127,9 +141,31 @@ function Overlay.New(): TOverlay
 			Flash = flash,
 			FlashColor = flashColor,
 			Black = black,
+			Bars = bars,
 		},
 	}
 	return overlay
+end
+
+-- The scene has handed back: its bars slide away and its black lifts off the player's own view on UiClock, the title
+-- and the name card gone, and then it is destroyed. A cut on the bars as the HUD came back read as a snap.
+function Overlay.Leave(overlay: TOverlay)
+	if overlay.IsLeaving then return end
+	overlay.IsLeaving = true
+	local set = overlay.Set
+	set.Flash(0)
+	overlay.Title.Root.Visible = false
+	overlay.Card.Root.Visible = false
+	local fromBlack = overlay.Black
+	local from = UiClock.Now()
+	UiClock.Wake(function(now: number): boolean
+		local left = 1 - math.clamp((now - from) / Tune.LEAVE, 0, 1)
+		set.Bars(left)
+		set.Black(fromBlack * left)
+		if left > 0 then return true end
+		overlay.Destroy()
+		return false
+	end)
 end
 
 -- The commander's name card brought in for `name`, or sent off (nil).
@@ -177,6 +213,7 @@ local function advance(age: number, out: number, dt: number, outSeconds: number)
 end
 
 function Overlay.Step(overlay: TOverlay, dt: number)
+	if overlay.IsLeaving then return end
 	local set = overlay.Set
 	if overlay.Black ~= overlay.BlackTarget then
 		local step = overlay.BlackRate * dt

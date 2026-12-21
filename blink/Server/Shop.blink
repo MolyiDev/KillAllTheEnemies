@@ -61,13 +61,13 @@ struct Trial {
 	IsAsked: boolean,
 }
 
--- To one player: every free trial they have taken, and the offers they may start one of now (TrialsCore.CanStart), as
--- their profile loads and when either changes.
+-- To one player: every free trial they have taken, the offers they may start one of now (TrialsCore.CanStart) and the
+-- offers whose trial's toast they turned down (TProfile.TrialsDeclined), as their profile loads and when any changes.
 event Trials {
 	from: Server,
 	type: Reliable,
 	call: SingleAsync,
-	data: (Trial[], u8[])
+	data: (Trial[], u8[], u8[])
 }
 
 -- To one player, once a free trial they asked for has begun (offer): its card celebrates it. Never on a load.

@@ -49,6 +49,7 @@ local arenaMap = require(ServerScriptService.Server.Utils.arenaMap)
 local abilitiesArena = require(ServerScriptService.Server.Utils.abilitiesArena)
 local tricksArena = require(ServerScriptService.Server.Utils.tricksArena)
 local unsavedRun = require(ServerScriptService.Server.Utils.unsavedRun)
+local arrivalTimes = require(ServerScriptService.Server.Utils.arrivalTimes)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
 local ConfigsCore = require(ReplicatedStorage.GlobalShared.Core.ConfigsCore)
@@ -94,8 +95,6 @@ local Tune = table.freeze({
 	WAIT_FOR_PARTY_SECONDS = 15,
 	-- How long the arena waits for the live switches (ConfigsCore): a fresh server has them in about a second.
 	SWITCHES_WAIT_SECONDS = 5,
-	-- Once the whole party is in, a beat before the first round so nobody spawns into a fight.
-	ALL_JOINED_SECONDS = 3,
 	-- The arrival waits for every loading screen to lift, at most this long once the run has started.
 	LIFT_WAIT_SECONDS = 10,
 	-- A run started over waits for its new bodies' avatars (undressedPlayers) at most this long from the restart.
@@ -314,6 +313,8 @@ end
 local function arrive()
 	if not isArrivalOwed then return end
 	isArrivalOwed = false
+	arrivalTimes.Mark("pods")
+	arrivalTimes.Report()
 	if arrivalThread and coroutine.running() ~= arrivalThread then task.cancel(arrivalThread) end
 	arrivalThread = nil
 
@@ -335,6 +336,7 @@ end
 
 local function startMatch()
 	MatchService.State = EMatchState.Running
+	arrivalTimes.Mark("started")
 	-- What is switched off now reaches what players carry, before anything below reads their weapons and class.
 	SwitchesCore.Settle()
 	MatchService.Difficulty = MapsCore.DifficultyOn(MatchService.Difficulty)
@@ -396,15 +398,10 @@ local function tryStart()
 
 	if present == 0 then return end
 
-	-- Before the timeout, the whole party; after it, whoever made it.
+	-- Before the timeout, the whole party; after it, whoever made it. No beat once they are: the screens are still up,
+	-- and the pods bring them down to a countdown once every one has lifted (arrive).
 	if not isWaitOver and present < math.max(MatchService.SupposedPlayers, 1) then return end
-	if isWaitOver then
-		startMatch()
-		return
-	end
-
-	if waitThread then task.cancel(waitThread) end
-	waitThread = task.delay(Tune.ALL_JOINED_SECONDS, startMatch)
+	startMatch()
 end
 
 -- The last wave reached: one still in its countdown, or behind the rest before it, was not (RoundService records one as
@@ -937,12 +934,15 @@ local function placeArena()
 	if not ConfigsCore.WaitFor(EConfigKeys.Disabled, Tune.SWITCHES_WAIT_SECONDS) then
 		warn("[MatchService] the live switches have not come: the run starts with nothing switched off")
 	end
+	arrivalTimes.Mark("switches")
 	local map = MapsCore.MAPS[MatchService.MapName]
 	-- Switched off while the party was on its way.
 	if map and not MapsCore.IsOn(map) then MatchService.MapName = MapsCore.FirstOn().Name end
 	arenaMap.Place(MatchService.MapName)
+	arrivalTimes.Mark("map placed")
 	ArenaCore.Bake()
 	isArenaBaked = true
+	arrivalTimes.Mark("baked")
 	tryStart()
 end
 
@@ -965,8 +965,10 @@ MatchService.OnStart = function()
 end
 
 MatchService.OnPlayerConnected = function(player: Player)
+	arrivalTimes.Mark(`{player.Name} in`)
 	scores[player] = table.clone(SCORE_STUB)
 	player.CharacterAppearanceLoaded:Connect(function()
+		arrivalTimes.Mark(`{player.Name} dressed`)
 		if not undressedPlayers[player] then return end
 		undressedPlayers[player] = nil
 		tryStart()
@@ -977,6 +979,7 @@ MatchService.OnPlayerConnected = function(player: Player)
 		playerPresence.WaitAsync(player)
 		if not player.Parent then return end
 		herePlayers[player] = true
+		arrivalTimes.Mark(`{player.Name} past ads`)
 		if reviving[player] then awaitBody(player) end
 		tryStart()
 	end)
@@ -988,6 +991,7 @@ MatchService.OnPlayerConnected = function(player: Player)
 		local message = takenTokens[token] or JoinData.TakeAsync(token)
 		if message then
 			takenTokens[token] = message
+			if message.SentAtMs then arrivalTimes.Launched(message.SentAtMs) end
 			MatchService.SupposedPlayers = math.max(MatchService.SupposedPlayers, message.SupposedPlayers)
 			if MapsCore.MAPS[message.MapName] and not isArenaPlaced then MatchService.MapName = message.MapName end
 			-- A friend invited in joins the run as it is set up.
@@ -1009,6 +1013,7 @@ MatchService.OnPlayerConnected = function(player: Player)
 
 	if not player.Parent then return end
 	fetchedPlayers[player] = true
+	arrivalTimes.Mark(`{player.Name} token`)
 	tryStart()
 end :: TPlayerEvents.OnPlayerConnected
 
@@ -1017,6 +1022,7 @@ end :: TPlayerEvents.OnPlayerConnected
 -- and goes back to the lobby.
 MatchService.OnDataLoaded = function(player: Player)
 	dataPlayers[player] = true
+	arrivalTimes.Mark(`{player.Name} profile`)
 	if MatchService.State == EMatchState.Running then
 		beginRun(player, RoundService.IsLateJoiner(player))
 		MutationService.Drink(player)
@@ -1071,6 +1077,7 @@ end :: TPlayerEvents.OnPlayerDisconnected
 
 CharacterService.OnCharacterReady:Connect(function(_, player: Player)
 	readyPlayers[player] = true
+	arrivalTimes.Mark(`{player.Name} body`)
 	reviving[player] = nil
 	testDowns[player] = nil
 	tryStart()
@@ -1412,6 +1419,7 @@ end)
 -- start for this player.
 ClientNetworkGame.GameLoaded.On(function(player: Player)
 	loadedPlayers[player] = true
+	arrivalTimes.Mark(`{player.Name} loaded`)
 	resendScores()
 	CharacterService.SendAll(player)
 	tryStart()
@@ -1420,6 +1428,7 @@ end)
 -- Nothing to validate either: it only lets the arrival play.
 ClientNetworkGame.ScreenLifted.On(function(player: Player)
 	liftedPlayers[player] = true
+	arrivalTimes.Mark(`{player.Name} lifted`)
 	tryArrive()
 end)
 

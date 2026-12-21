@@ -17,7 +17,8 @@ The globe is the lobby's own in ror, the screen the game's own UI parts in rur.
 2. **The waves go on as now**, auto-skip included. The mission is done on the map in the middle of them, in stages that
    each come on a later wave. Today's events stay as optional extras between the stages.
 3. **The mission done, the pods come**: today's rest (`RestService`, 45 s, EXTRACT at the pod's door, a full pod lifts
-   off), opened by the mission instead of by a boss.
+   off), opened by the mission as by a boss. A boss's rest comes too while it is not done (the user's, 2026-12-20), and
+   going home then leaves the mission's prize behind.
 4. **Extract or stay.** Staying is today's survival: pods again after each boss, each boss beaten adding its
    `EXTRACT_BONUS_PER_BOSS` (20%).
 
@@ -38,8 +39,10 @@ Rules (the user's, 2026-12-16, after "I see it as a really easy mission, I don't
   players break does not, since a swarm already leaves them less time to shoot it.
 - **FUEL** is what kills give a mission: a glow of its own that flies in by itself, only in the run. **Never the shards**: players
   save those up for the black market and would think theirs are being spent.
-- **No pods before the mission is done**, a boss's fall included. **Dying keeps what was earned**; what is lost is the
-  mission's prize and the extract bonus.
+- **Pods after every boss, the mission done or not** (the user's, 2026-12-20, replacing "no pods before the mission is
+  done": the stall missing after a boss felt strange). Extracting before it is done keeps the run's Gems and the extract
+  bonus and loses the mission's prize; the pod's tip says MISSION NOT DONE first. **Dying keeps what was earned**; what is
+  lost is the mission's prize and the extract bonus.
 - **Survival is no longer a mode of its own**, it is what comes after the mission. Waves count from the first, so the
   wave records and their boards stay as they are.
 - **The mission is apart from the events** (the user's, 2026-12-16: "it should be something apart and have the events on top of it"): a Gold
@@ -60,7 +63,7 @@ Each asks for something different: shoot targets, hold a spot, fight a boss, hun
 | **Break the crystals** (the easy one) | CRYSTALS 0 / 6 | Two giant crystals fall at waves 3, 7 and 12. Shoot them, in any order. The last one bursts and takes the whole crowd with it | Each raises its own dead for as long as it stands |
 | **Guard the drill** | FUEL, SITES 0 / 3 | It lands, massive, and needs FUEL: every kill inside its ring flies into it. Bitten down it breaks, until somebody has stood in its ring long enough to repair it (no prompt: the user's, 2026-12-16). Filled, it bursts and goes to the next site. As long as it takes | It only runs on kills |
 | **Kill the T-Rex** | ARMOR 0 / 3, then his bar | Stronger than the normal one, in the green crystal armor grown back since the tutorial's Cannon broke it, he attacks at about waves 4, 9 and 14: break a piece and he runs. At wave 20 he stays. **Each piece is an attack of his, and broken it is gone for good**: the head a crystal breath swept over the floor, the back crystals raining on marked spots, the tail a swing that throws them | He is the danger |
-| **Rescue Bravo** (story) | BRAVO 0 / 4 | Four troopers shut in crystal, back to back by the dig's pit where the tutorial's scan found them, marked from the landing. Crystal rounds would hurt them inside: their crystals open only to **the breaker**, made from the tutorial's shard. Monsters in the waves glow with a piece of the key, its charge; three pieces open one. **The trooper freed stays and fights beside the squad**, so each one makes the waves easier and feels like an upgrade | Keys only come with the waves; nobody is walked anywhere |
+| **Rescue Bravo** (story) | BRAVO 0 / 4 | Four troopers shut in crystal, back to back by the dig's pit where the tutorial's scan found them, marked from the landing. Crystal rounds would hurt them inside: their crystals open only to **the breaker**, made from the drill's samples (chapter 2). Monsters in the waves glow with a piece of the key, its charge; three pieces open one. **The trooper freed stays and fights beside the squad**, so each one makes the waves easier and feels like an upgrade | Keys only come with the waves; nobody is walked anywhere |
 | **Launch the rocket** | FUEL CELLS 0 / 3 | Kills fill a cell. Carrying one, slow and with no gun, wakes a pack out of the ground that hunts its carrier, **and another every few seconds until it is loaded**, carried or dropped. Then a countdown with a rush of its own, and it takes off and wipes the map | The packs keep coming |
 
 **Two or three in one run** (the user's, 2026-12-16): a bigger mission is made of these, their stages taking turns on later
@@ -68,32 +71,38 @@ waves (Guard the drill + Rescue Bravo; the T-Rex + the crystals + Bravo). The tr
 more. The pods come once all of it is done.
 
 **Locked by level** (the user's): every mission is on the planet from the start, the ones ahead with the level they open at, so a new
-player sees what they are working toward. **A player who has it can bring anybody they invite**, whatever their level; a
+player sees what they are working toward. The levels follow the story (the user's, 2026-12-20): Break the crystals at once, Guard the
+drill at level 5, Rescue Bravo at 10, the T-Rex after it (15 for now). A run of about 20 waves is about a level (4% a wave and the
+mission's prize), so about four runs to the drill and five more to Bravo. **A player who has it can bring anybody they invite**, whatever their level; a
 stranger walking onto the pad needs it themselves.
 
 Order to make them: crystals (nearly all of it exists, and it is the fiction's own: the crystals wake the dead), the
-drill, the rocket, the T-Rex, Bravo.
+drill, Bravo (the story's next chapter since 2026-12-20), the T-Rex, the rocket.
 
 ### The story through the missions
 
 Decided 2026-12-18 with the tutorial's story (PlanTutorial.md section 1): the tutorial finds Bravo shut in crystal,
 saves nobody, and brings back **a shard of the T-Rex's green armor**, the first crystal anything had broken. Every
-mission is then **a chapter of getting them out**, so playing the missions is playing the story. Each mission's card on
-the planet carries one line of ECHO's (the station's AI, PlanTutorial.md section 1), its face beside it, said again as the run starts:
+mission is then **a chapter of getting them out**, so playing the missions is playing the story.
 
-| Chapter | Mission | ECHO | What it gives the story |
-| --- | --- | --- | --- |
-| 1 | Break the crystals | "Your sample made crystal rounds. Test them." | Why guns break crystal in every real run (they could not in the tutorial) |
-| 2 | Guard the drill | "The lab needs more crystal for the breaker. Dig it out." | The breaker's making |
-| 3 | Kill the T-Rex | "He's grown his armor back. It's the purest crystal down there." | The breaker's heart, from the green crystal that got into him |
-| 4 | Rescue Bravo | "The breaker is ready. Bring them home." | The finale: BRAVO 0/4 counts four people the player has seen and heard knock |
+**Reordered 2026-12-20 (the user's)**: the crystals, the drill, then Bravo; the T-Rex comes after the rescue. The breaker
+is made from the drill's samples alone. Each chapter is told three times (`TMission.Story`, `Brief`, `Debrief`): a few
+sentences on its page on the planet, a line GOOBER says over the HUD as the run takes it on, and one as it is done that
+sets up the next. Every line is voiced (`BravoVoices/round3/ship.py`).
+
+| Chapter | Mission | Level | Page | GOOBER as it starts / as it is done |
+| --- | --- | --- | --- | --- |
+| 1 | Break the crystals | 1 | "The shard you brought back gave the lab an idea: bullets made of the same crystal. They should crack the giant ones that raise the dead." | "Your guns are loaded with crystal rounds. Break every crystal that falls." / "They work! Now the lab wants more crystal. Much more." |
+| 2 | Guard the drill | 5 | "Crystal rounds need crystal, and the lab is out. So they built the biggest drill they could. It runs on kills, and every monster wants it." | "The drill is on its way. Keep it running. Kills are its fuel." / "Samples secured. With these, the lab can build something stronger." |
+| 3 | Rescue Bravo | 10 | "With your samples the lab built the breaker. It opens the big crystals without hurting what is inside. Bravo has waited long enough." | "Kill monsters to charge the breaker. Free them one by one." / "All four are out. Welcome back, Bravo." |
+| 4 | Kill the T-Rex | 15 | "Bravo is home, but the T-Rex has grown his crystal armor back. It is the purest crystal on the planet, and the lab wants it." | Not written yet |
 
 - **The crystals that cannot be broken still cannot**: the dig's rooted violet ones (the field round Bravo) are the
   meteor's own, as Bravo's are; crystal rounds break the giant crystals that fall in a mission and the meteor shower's,
   and only the breaker opens a rooted one.
 - **The rocket has no chapter yet**: it stands as a mission of its own until the story needs it.
-- A chapter is never locked behind the one before by the story alone: what opens a mission stays the level (above). The
-  card's line reads as the next step to whoever reaches it.
+- A chapter is never locked behind the one before by the story alone: what opens a mission stays the level (above), and
+  an invited friend of any level can land in a later one, so each chapter's words read on their own.
 
 **A map with three missions plays as three maps**, which is the point for a team of one. A mission is a map and a goal;
 only `Baseplate` is in `MapsCore.LIST` today, so every pin leads there until the dig is built.
@@ -191,8 +200,8 @@ second on Hard, the second on Nightmare. It was wave 50 on the one before, and t
 `Rescue`), each answering the events' kind of contract (`Step`, `Clear`, `PlayerLeft`, plus its stages), and
 `Data/Missions` for names, places, pictures, stage waves and pay. It asks `EventsService` for the slot so the one thing at
 a time rule stays in one place. `MissionsCore` (global) works out the offer from the clock and what opens what.
-`RoundService` owes a rest when a mission says it is done, as it does for a boss (`setRestOwed`), and after a boss only
-once the mission is. The pad's token carries the mission (`TJoinData.TMessage`), checked again by the lobby's server on CREATE.
+`RoundService` owes a rest when a mission says it is done, as it does for a boss (`setRestOwed`), and after every boss
+whether it is done or not (2026-12-20; until then only once it was). The pad's token carries the mission (`TJoinData.TMessage`), checked again by the lobby's server on CREATE.
 
 **The globe.** A copy of the planet of the client's own, a tenth of its size, away from the lobby, under a camera of its
 own with the UI over it: a world view, never a ViewportFrame. The lobby's planet cannot be turned under the station.

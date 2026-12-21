@@ -143,6 +143,7 @@ local state: Types.TShopState = {
 	Prices = source({} :: { [string]: number }),
 	Trials = source({} :: { [string]: Types.TTrialView }),
 	TrialsOpen = source({} :: { [string]: boolean }),
+	TrialsDeclined = source({} :: { [string]: boolean }),
 	TryOffer = source(nil :: string?),
 	IsTryUp = source(false),
 	TryToggledAt = source(-math.huge),
@@ -168,6 +169,8 @@ local heldGems = source(0)
 local isLandingGems = source(false)
 -- The offer card's beats that have played since it opened.
 local popupPlayed = { Land = false, Row = false }
+-- The offer whose card was opened for its TRY (ShowTrial): its question comes as the card's buttons deal in.
+local tryOnDeal: string? = nil
 -- What a press on the Plus card's CLAIM FREE does: the weapons screen's claim of its gun.
 local plusClaim: (() -> ())? = nil
 -- The receipts waiting their turn, each with when its grant came in.
@@ -235,6 +238,25 @@ end
 function ShopController.AnswerTrial(name: string)
 	local index = table.find(ShopCore.OFFERS, ShopCore.ByName[name])
 	if index then ClientNetworkShop.TrialAsked.Fire(index) end
+end
+
+-- The offer whose free trial the lobby's toast should tell of (TrialsController's): one the player may start now, on
+-- sale and never turned down (Shop.TrialDeclined); nil for none. Reads vide sources.
+function ShopController.TrialToTell(): string?
+	local declined = state.TrialsDeclined()
+	for name in state.TrialsOpen() do
+		local offer = ShopCore.ByName[name]
+		if not offer or declined[name] or not ShopCore.IsOnSale(offer) then continue end
+		if Parts.TrialMode(state, offer) == "Free" then return name end
+	end
+
+	return nil
+end
+
+-- Tells the server the toast of offer `name`'s free trial was turned down (Shop.TrialDeclined): it is not told again.
+function ShopController.DeclineTrial(name: string)
+	local index = table.find(ShopCore.OFFERS, ShopCore.ByName[name])
+	if index then ClientNetworkShop.TrialDeclined.Fire(index) end
 end
 
 -- Asks the server to look for a free trial started in Roblox's Shop (Shop.CheckTrials), whose own event does not fire
@@ -421,6 +443,13 @@ function ShopController.ShowOffer(name: string)
 	openPopup(name)
 end
 
+-- Shows offer `name`'s card over the lobby with its TRY's question coming as the card's buttons deal in (the trial
+-- toast's TRY): CANCEL leaves the card, with its price, up.
+function ShopController.ShowTrial(name: string)
+	ShopController.ShowOffer(name)
+	if state.IsPopupUp() and state.Popup() == name then tryOnDeal = name end
+end
+
 -- Shows the Plus card of gun `gunId`, one Roblox Plus members get free: GET PLUS under it, or CLAIM FREE for a member,
 -- which calls `claim`.
 function ShopController.ShowPlus(gunId: number, claim: () -> ())
@@ -433,6 +462,7 @@ end
 -- Shuts the offer card: one step back, the gift list over it first. Its pieces leave with it (Popup.LEAVE_SECONDS).
 function ShopController.ClosePopup()
 	if not state.IsPopupUp() then return end
+	tryOnDeal = nil
 	if state.IsTryUp() then
 		closeTry()
 		return
@@ -902,7 +932,14 @@ local function step(now: number)
 		end
 		if not popupPlayed.Row and since >= Popup.ROW_AT then
 			popupPlayed.Row = true
-			uiSounds.Play("Deal")
+			local trying = tryOnDeal
+			tryOnDeal = nil
+			-- TRY's question opens with a sound of its own over the buttons' deal.
+			if trying and trying == key then
+				actions.Try(trying)
+			else
+				uiSounds.Play("Deal")
+			end
 		end
 	elseif key and now - state.PopupAt() > Popup.LEAVE_SECONDS then
 		state.Popup(nil)
@@ -1276,24 +1313,32 @@ end)
 
 GuiService.MenuClosed:Connect(ShopController.CheckTrials)
 
--- The free trials taken: TRY's state on every card, the locker's COLORS, the lobby's last question.
-ServerNetworkShop.Trials.On(function(list: { NetworkMetaTypes.Server_Shop_Trial }, open: { number })
-	local byName: { [string]: Types.TTrialView } = {}
-	for _, entry in list do
-		local offer = ShopCore.OFFERS[entry.Offer]
-		if not offer then continue end
-		byName[offer.Name] = { State = entry.State, EndsAt = entry.EndsAt, IsAsked = entry.IsAsked }
+-- The free trials taken: TRY's state on every card, the locker's COLORS, the lobby's toast and last question.
+ServerNetworkShop.Trials.On(
+	function(list: { NetworkMetaTypes.Server_Shop_Trial }, open: { number }, declined: { number })
+		local byName: { [string]: Types.TTrialView } = {}
+		for _, entry in list do
+			local offer = ShopCore.OFFERS[entry.Offer]
+			if not offer then continue end
+			byName[offer.Name] = { State = entry.State, EndsAt = entry.EndsAt, IsAsked = entry.IsAsked }
+		end
+		local openByName: { [string]: boolean } = {}
+		for _, index in open do
+			local offer = ShopCore.OFFERS[index]
+			if offer then openByName[offer.Name] = true end
+		end
+		local declinedByName: { [string]: boolean } = {}
+		for _, index in declined do
+			local offer = ShopCore.OFFERS[index]
+			if offer then declinedByName[offer.Name] = true end
+		end
+		vide.batch(function()
+			state.Trials(byName)
+			state.TrialsOpen(openByName)
+			state.TrialsDeclined(declinedByName)
+		end)
 	end
-	local openByName: { [string]: boolean } = {}
-	for _, index in open do
-		local offer = ShopCore.OFFERS[index]
-		if offer then openByName[offer.Name] = true end
-	end
-	vide.batch(function()
-		state.Trials(byName)
-		state.TrialsOpen(openByName)
-	end)
-end)
+)
 
 -- A free trial asked for has begun: the card leaves and its receipt plays.
 ServerNetworkShop.TrialStarted.On(function(index: number)

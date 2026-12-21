@@ -16,6 +16,13 @@ local TweenService = game:GetService("TweenService")
 local LocalPlayer = Players.LocalPlayer
 local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
 
+-- Each step's time since this script began, printed once the screen lifts: what the join is measured by.
+local startedAt = os.clock()
+local steps: { string } = {}
+local function step(name: string)
+	table.insert(steps, string.format("%s %.1fs", name, os.clock() - startedAt))
+end
+
 -- LoadingScreen's Backdrop.BASE: this cover goes up before any module can be required.
 local BASE = Color3.fromRGB(22, 16, 44)
 local SKIP_AFTER_SECONDS = 2
@@ -51,6 +58,7 @@ if arriving then arriving.Parent = PlayerGui end
 ReplicatedFirst:RemoveDefaultLoadingScreen()
 
 if not game:IsLoaded() then game.Loaded:Wait() end
+step("place loaded")
 
 local UI = StarterPlayer:WaitForChild("StarterPlayerScripts"):WaitForChild("GlobalClient"):WaitForChild("UI")
 local Icons = require(UI:WaitForChild("Icons"))
@@ -217,12 +225,14 @@ local completed, failedCount = preloadAssets(assets, ASSETS_SECONDS, screen.IsLe
 if not completed and not screen.IsLeaving() then warn("[LoadingScreen] Preload ran out of time; continuing") end
 if failedCount > 0 then warn(`[LoadingScreen] {failedCount} asset requests failed`) end
 if screen.IsLeaving() then return end
+step(`{#assets} assets in`)
 LoadingGate.MarkLoaded()
 
 LoadingGate.OnWaiting(function(text: string)
 	if not LoadingGate.IsReady then screen.SetPhase(text, ASSETS_SHARE, 1) end
 end)
 playerPresence.WaitAsync(LocalPlayer)
+step("past ads")
 
 -- A run's late joiner is given a body only once their ad is over (CharacterService): the screen waits for it.
 local function isPlaceReady(): boolean
@@ -236,5 +246,7 @@ end
 if screen.IsLeaving() then return end
 if not isPlaceReady() then warn("[LoadingScreen] The place never said it was ready; lifting anyway") end
 
+step("ready")
+print("[LoadingScreen] " .. table.concat(steps, " | "))
 screen.Complete()
 leave()

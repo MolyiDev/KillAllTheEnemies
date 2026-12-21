@@ -230,7 +230,7 @@ local heldUntil = math.huge
 local isCardUp = source(false)
 local card: extractedPanel.TPanel? = nil
 -- The Gems the run pays this player for extracting, sent as the scene starts.
-local paid = { RunGems = 0, Bonus = 0, Share = 0, Mission = 0 }
+local paid = { RunGems = 0, Bonus = 0, Share = 0, Mission = 0, IsMissionLeft = false }
 
 -- ============================== The scenes
 
@@ -240,9 +240,9 @@ local function due(scene: TScene, name: string, at: number): boolean
 	return true
 end
 
--- ECHO says it, its face in `mood` (one of EchoFace.TMood's words, from the timeline).
+-- GOOBER says it, its face in `mood` (one of GooberFace.TMood's words, from the timeline).
 local function say(mood: string, text: string)
-	DialogueController.Echo(text, mood :: any)
+	DialogueController.Goober(text, mood :: any)
 	uiSounds.Play("Radio")
 end
 
@@ -401,6 +401,7 @@ local function showCard()
 			Bonus = paid.Bonus,
 			Share = paid.Share,
 			Mission = paid.Mission,
+			IsMissionLeft = paid.IsMissionLeft,
 			-- A countdown already open is for the wave after the last one fought.
 			Wave = math.max(
 				if MatchController.IsPreparing then MatchController.Round - 1 else MatchController.Round,
@@ -599,12 +600,13 @@ local function feel(at: Vector3, strength: number)
 	if share > 0 then CameraController.Shake(Tune.SHAKE * strength * share, 0.4, Tune.SHAKE_SECONDS) end
 end
 
-local function newPrompt(name: string, text: string, parent: Instance): ProximityPrompt
+-- A prompt of the pod's: `text` lettered, `sub` the line under it ("" for none: the plate centres `text`).
+local function newPrompt(name: string, text: string, sub: string, parent: Instance): ProximityPrompt
 	local prompt = Instance.new("ProximityPrompt")
 	prompt.Name = name
 	prompt.Style = Enum.ProximityPromptStyle.Custom
 	prompt.ActionText = text
-	prompt.ObjectText = ""
+	prompt.ObjectText = sub
 	prompt.KeyboardKeyCode = Enum.KeyCode.F
 	-- X and the face buttons are abilities and the jump; the stick's press is free.
 	prompt.GamepadKeyCode = Enum.KeyCode.ButtonL3
@@ -654,17 +656,18 @@ local function addPrompts(rest: TRestPod)
 	local bonus = math.floor(RestCore.ExtractBonus(RestController.Bosses()) * 100 + 0.5)
 	local mission = MissionsController.State
 	local prize = if mission.IsDone then mission.Gems else 0
-	local words = Translate.Mark("EXTRACT  NO BONUS GEMS")
+	-- What it pays, on the line under EXTRACT.
+	local pays = Translate.Mark("NO BONUS GEMS")
 	if prize > 0 and bonus > 0 then
-		words = Translate.F("EXTRACT  +{prize} GEMS  +{bonus}%", { prize = prize, bonus = bonus })
+		pays = Translate.F("+{prize} GEMS  +{bonus}%", { prize = prize, bonus = bonus })
 	elseif prize > 0 then
-		words = Translate.F("EXTRACT  +{prize} GEMS", { prize = prize })
+		pays = Translate.F("+{prize} GEMS", { prize = prize })
 	elseif bonus > 0 then
-		words = Translate.F("EXTRACT  +{bonus}% GEMS", { bonus = bonus })
+		pays = Translate.F("+{bonus}% GEMS", { bonus = bonus })
 	end
-	local extract = newPrompt(PodCore.PROMPT_EXTRACT, words, door)
-	local out = newPrompt(PodCore.PROMPT_GET_OUT, Translate.Mark("GET OUT"), door)
-	local send = newPrompt(PodCore.PROMPT_SEND_BACK, Translate.Mark("SEND IT BACK"), lever)
+	local extract = newPrompt(PodCore.PROMPT_EXTRACT, Translate.Mark("EXTRACT"), pays, door)
+	local out = newPrompt(PodCore.PROMPT_GET_OUT, Translate.Mark("GET OUT"), "", door)
+	local send = newPrompt(PodCore.PROMPT_SEND_BACK, Translate.Mark("SEND IT BACK"), "", lever)
 	rest.ExtractPrompt, rest.OutPrompt, rest.SendPrompt = extract, out, send
 	padPrompt.SetPod("RestPod", frame.Position, PodCore.PROMPT_REACH)
 	extract.Triggered:Connect(function()
@@ -1215,6 +1218,8 @@ ServerNetworkCutscenes.Extracted.On(function(runGems: number, bonus: number, sha
 	paid.Bonus = bonus
 	paid.Share = share
 	paid.Mission = mission
+	-- Read as it pays, before a whole squad home ends the run and its mission with it.
+	paid.IsMissionLeft = mission <= 0 and MissionsController.IsUndone()
 end)
 
 ServerNetworkRest.Pods.On(function(players: { Player }, pods: { { At: Vector3, Yaw: number } })
@@ -1223,6 +1228,12 @@ ServerNetworkRest.Pods.On(function(players: { Player }, pods: { { At: Vector3, Y
 		local pod = pods[i]
 		if pod then addRest(player, PodCore.Frame(pod.At, pod.Yaw), landAt) end
 	end
+end)
+
+-- The mission done in the rest itself (a crystal shot down in it): EXTRACT's tip drops its warning.
+MissionsController.OnDone:Connect(function()
+	local own = restPods[LocalPlayer]
+	if own then tellChoice(own) end
 end)
 
 RestController.OnChoice:Connect(function(player: Player, choice: number)

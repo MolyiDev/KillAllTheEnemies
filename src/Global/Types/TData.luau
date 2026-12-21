@@ -1372,8 +1372,9 @@ export type TMission = {
 	Name: string,
 	-- false keeps it from players: it stands on the planet locked, coming soon. The console still starts it.
 	Enabled: boolean,
-	-- What the player reads: its name in two lines and in one short word (its pin's), its goal in one line, and what
-	-- its count counts. The map it is played on is named from MapName, never written here.
+	-- What the player reads: its name in two lines and in one short word (its pin's), its goal in one line (the
+	-- party's card over the pods), and what its count counts. The map it is played on is named from MapName, never
+	-- written here.
 	Title: { string },
 	Short: string,
 	Goal: string,
@@ -1396,6 +1397,19 @@ export type TMission = {
 	StageRounds: { number },
 	-- The player level its host needs. Whoever they invite comes along.
 	Level: number,
+	-- Its chapter of the story (PlanMissions.md, "The story through the missions"): a few sentences on its page on the
+	-- planet, and what GOOBER says over the HUD as the run takes it on (Brief) and as it is done (Debrief). One still
+	-- to come may have only its Story.
+	Story: string,
+	Brief: TMissionLine?,
+	Debrief: TMissionLine?,
+}
+
+-- A line GOOBER says, voiced (DialogueController/Voices finds its file by these words): rich text, a word lit in
+-- `<font color='#FFC13B'>`, and its face's mood (GooberFace.TMood's words).
+export type TMissionLine = {
+	Text: string,
+	Mood: string,
 }
 
 -- ============================== Equipment ==============================

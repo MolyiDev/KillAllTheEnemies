@@ -160,6 +160,8 @@ export type TShopState = {
 	Trials: Source<{ [string]: TTrialView }>,
 	-- The offers whose free trial the player may start now (Shop.Trials: TrialsCore.CanStart).
 	TrialsOpen: Source<{ [string]: boolean }>,
+	-- The offers whose free trial's toast the player turned down (Shop.Trials: TProfile.TrialsDeclined).
+	TrialsDeclined: Source<{ [string]: boolean }>,
 	-- The offer whose TRY is being confirmed (held while the dialog leaves), whether the dialog is up, when it last
 	-- opened or shut.
 	TryOffer: Source<string?>,

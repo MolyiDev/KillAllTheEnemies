@@ -23,14 +23,23 @@ import create_bundles as shop  # noqa: E402
 sys.path.insert(0, str(shop.PICTURES))
 import make  # noqa: E402
 
-# make.py's icon -> ("pass" or "product", its key in EGamePasses or EProducts).
+# make.py's icon -> ("pass" or "product", its key in EGamePasses or EProducts). An entry whose name is no icon of its
+# own takes a third, the make.py icon it shares (the revives that climb through a run).
 ICONS = {
     "revive": ("product", "Revive"),
+    "revive_run2": ("product", "ReviveRun2", "revive"),
+    "revive_run3": ("product", "ReviveRun3", "revive"),
+    "revive_run4": ("product", "ReviveRun4", "revive"),
+    "revive_run5": ("product", "ReviveRun5", "revive"),
     "quick_revive": ("product", "QuickRevive"),
     "charge_ultimate": ("product", "ChargeUltimate"),
     "double_gems_small": ("product", "DoubleGemsSmall"),
     "double_gems_medium": ("product", "DoubleGemsMedium"),
     "double_gems_large": ("product", "DoubleGemsLarge"),
+    "double_gems_huge": ("product", "DoubleGemsHuge"),
+    "double_gems_giant": ("product", "DoubleGemsGiant"),
+    "double_gems_mega": ("product", "DoubleGemsMega"),
+    "double_gems_ultra": ("product", "DoubleGemsUltra"),
     "gold_pack_small": ("product", "GoldPackSmall"),
     "gold_pack_large": ("product", "GoldPackLarge"),
     "extra_spin": ("product", "ExtraSpin"),
@@ -102,6 +111,12 @@ ICONS = {
     "market_harpoon_gun": ("product", "MarketHarpoonGun"),
     "market_laser_cannon": ("product", "MarketLaserCannon"),
     "market_eye_book": ("product", "MarketEyeBook"),
+    "donate_10": ("product", "Donate10"),
+    "donate_100": ("product", "Donate100"),
+    "donate_1000": ("product", "Donate1000"),
+    "donate_10000": ("product", "Donate10000"),
+    "donate_100000": ("product", "Donate100000"),
+    "donate_1000000": ("product", "Donate1000000"),
 }
 
 
@@ -109,8 +124,14 @@ def bracket(robux):
     return 1 if robux < 150 else 2 if robux < 400 else 3 if robux < 900 else 4
 
 
+def picture_of(icon):
+    entry = ICONS[icon]
+    return entry[2] if len(entry) > 2 else icon
+
+
 def juice_of(icon):
-    return make.JUICE[make.GIFTS.get(icon, icon)]
+    picture = picture_of(icon)
+    return make.JUICE[make.GIFTS.get(picture, picture)]
 
 
 def patch(url, key, image):
@@ -141,7 +162,7 @@ def main():
     covered = set()
     failed = 0
     for icon in wanted:
-        kind, name = ICONS[icon]
+        kind, name, *_ = ICONS[icon]
         item_id = shop.enum_id(shop.PASSES if kind == "pass" else shop.PRODUCTS, name)
         item = (passes if kind == "pass" else products).get(item_id)
         covered.add(item_id)
@@ -155,7 +176,7 @@ def main():
         if not item["isForSale"]:
             print(f"  {icon}: {item['name']} is off sale, left alone{note}")
             continue
-        image = shop.PICTURES / f"{icon}.png"
+        image = shop.PICTURES / f"{picture_of(icon)}.png"
         if not args.update:
             print(f"  {icon}: {item['name']}, {robux} Robux, would take {image.name}{note}")
             continue

@@ -20,6 +20,15 @@ local data: TData.TMission = {
 	Count = 6,
 	StageRounds = { 3, 7, 12 },
 	Level = 1,
+	Story = "The shard you brought back gave the lab an idea: bullets made of the same crystal. They should crack the giant ones that raise the dead.",
+	Brief = {
+		Text = "Your guns are loaded with <font color='#FFC13B'>crystal rounds</font>. Break every crystal that falls.",
+		Mood = "Determined",
+	},
+	Debrief = {
+		Text = "They work! Now the lab wants more crystal. <font color='#FFC13B'>Much more</font>.",
+		Mood = "Glad",
+	},
 }
 
 return table.freeze(data)

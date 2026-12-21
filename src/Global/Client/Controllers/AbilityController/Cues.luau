@@ -24,6 +24,12 @@ function Cues.PlayOnPart(name: string, part: BasePart)
 	SoundsCore.PlayNamedOnPart(Cues.SOUND_GROUP, name, part)
 end
 
+-- Heard the same wherever the view is: a cast from a place the view is not at (a story's throw from the pod's door,
+-- its view behind the door).
+function Cues.PlayFlat(name: string)
+	SoundsCore.PlayFlatNamed(Cues.SOUND_GROUP, name)
+end
+
 -- A loop (Looped in the tree) played under `parent` until it is faded out or its parent goes; nil when the tree has
 -- none yet.
 function Cues.Loop(name: string, parent: Instance): Sound?

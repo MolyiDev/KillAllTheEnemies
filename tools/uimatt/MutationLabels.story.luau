@@ -10,7 +10,8 @@
 -- (the same, `Count` potions at once in the tray, the rarest `Rarity`, each thrown into the POTIONS tab), Shown (a
 -- potion of `Rarity` on the card at rest), Menu (the count menu open), Buy (out of brews: BREW sells one for Robux),
 -- Potions (the POTIONS page: two slots open, one filled, the pass's closed, nine potions held), Full (every slot open
--- and filled), Dissolve (picking potions to dissolve, two picked), Enter / Leave (opening / shutting 0.2 s in: film
+-- and filled), BagOpen (Potions with a bag slot just bought breaking open 0.2 s in: film it with `rur-native
+-- sequence`), Dissolve (picking potions to dissolve, two picked), Enter / Leave (opening / shutting 0.2 s in: film
 -- them with `rur-native sequence`), Switch (POTIONS picked over MUTATE 0.2 s in: the tab bar's pick, to film). Shards:
 -- the two picked (Bosses: MAGIC and BOSS, four effect lines). Luck: 2 is the Luck pass. The
 -- group-owned images 403 offline, so they are swapped for the local PNGs they were made from. The enemy rigs live in
@@ -98,6 +99,7 @@ return {
 			"Potions",
 			"Full",
 			"Dissolve",
+			"BagOpen",
 			"Enter",
 			"Leave",
 			"Switch",
@@ -113,7 +115,7 @@ return {
 		local rarity = (ERarities :: any)[props.controls.Rarity()] :: number
 		local count = if moment == "Batch" then tonumber(props.controls.Count()) :: number else 1
 		local at = os.clock() + MOMENT_AT
-		local isPotions = moment == "Potions" or moment == "Full" or moment == "Dissolve"
+		local isPotions = moment == "Potions" or moment == "Full" or moment == "Dissolve" or moment == "BagOpen"
 		local isBrewing = moment == "Brew" or moment == "Batch"
 
 		local potions = {
@@ -178,7 +180,11 @@ return {
 			Equipped = source(if moment == "Full" then { 2, 4, 1 } else { 2 }),
 			-- The bag (PotionsCore.BagSize): whole on Full; on the POTIONS page an empty slot, the next to buy and the
 			-- rest closed past the nine held; room enough elsewhere for a batch of ten.
-			BagSlots = source(if moment == "Full" then 18 elseif isPotions then 4 else 13),
+			BagSlots = source(
+				if moment == "Full" then 18 elseif moment == "BagOpen" then 5 elseif isPotions then 4 else 13
+			),
+			-- BagOpen: the slot just bought breaks open 0.2 s in.
+			BagOpenedAt = source(if moment == "BagOpen" then { [PotionsCore.BagSize(5)] = at } else {}),
 			Slots = source(slots),
 			BrewsLeft = source(if moment == "Buy" then 0 elseif moment == "Batch" then 12 else 2),
 			BrewsPerDay = source(2),

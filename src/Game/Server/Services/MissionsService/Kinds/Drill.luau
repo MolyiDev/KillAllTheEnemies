@@ -270,9 +270,15 @@ local function crowding(): number
 	return math.max(EnemiesService.GetCount() / math.max(count, 1), 1)
 end
 
+-- A boss up or a rest owed or open: it draws no crowd and takes no bites (a rest comes whether the mission is done or
+-- not).
+local function isEasedOff(): boolean
+	return RoundService.IsBossTime() or RoundService.IsRestTime()
+end
+
 -- A bite or a blast on it. Its ward never breaks: what is down is this, and the mission is never lost.
 local function bitten(drill: TDrill, damage: number)
-	if drill.IsDown or drill.EruptsAt or RoundService.IsBossTime() then return end
+	if drill.IsDown or drill.EruptsAt or isEasedOff() then return end
 	drill.Health = math.max(drill.Health - damage / crowding(), 0)
 	drill.IsDirty = true
 	if drill.Health > 0 then return end
@@ -537,7 +543,7 @@ function Drill.Step(now: number, dt: number)
 
 	repair(drill, dt)
 	flushFuel(drill, now)
-	local pull = if drill.IsDown or drill.EruptsAt or RoundService.IsBossTime() then Tune.PULL_NONE else Tune.PULL
+	local pull = if drill.IsDown or drill.EruptsAt or isEasedOff() then Tune.PULL_NONE else Tune.PULL
 	if pull ~= drill.Pull then
 		drill.Pull = pull
 		DefenseService.SetPull(drill.WardId, pull)

@@ -324,6 +324,9 @@ export type TProfile = {
 	-- The shop's free trials taken, by offer Name (TrialsCore): each offer once. Nil until the first, so adding it
 	-- needed no store wipe.
 	Trials: { [string]: TTrial }?,
+	-- The offers whose free trial's toast in the lobby was turned down with its X, by offer Name: never told again (TRY
+	-- on its card still starts one). Nil until the first.
+	TrialsDeclined: { [string]: boolean }?,
 	-- A gift picked in the shop and not paid for yet (ShopService): the offer's Name and who gets it. Nil until the
 	-- first gift, so adding it needed no store wipe.
 	PendingGift: { Offer: string, UserId: number }?,

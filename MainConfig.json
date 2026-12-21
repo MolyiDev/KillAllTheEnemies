@@ -1,6 +1,6 @@
 {
     "Enemies": {
-        "MaxAlive": 255
+        "MaxAlive": 740
     },
     "Codes": {
         "LAUNCH": {

@@ -318,6 +318,17 @@ function brokenFloor.Crater(
 	end
 end
 
+-- Every slab of `pool` resting within `reach` studs of `center` (across the floor) sinks `delay` seconds from now, if
+-- it was to stand longer: what a long crater stood for is gone.
+function brokenFloor.SinkNear(pool: TPool, center: Vector3, reach: number, delay: number)
+	local sinksAt = pool.Clock + delay
+	for _, slab in pool.Slabs do
+		local off = slab.Rest.Position - center
+		if off.X * off.X + off.Z * off.Z > reach * reach then continue end
+		if slab.SinksAt > sinksAt then slab.SinksAt = sinksAt end
+	end
+end
+
 local function overshoot(u: number): number
 	local t = u - 1
 	return 1 + (Tune.OVERSHOOT + 1) * t * t * t + Tune.OVERSHOOT * t * t

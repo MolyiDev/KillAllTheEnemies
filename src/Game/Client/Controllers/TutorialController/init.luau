@@ -1,11 +1,12 @@
 -- The tutorial's story after the landing on this client (PlanTutorial.md section 3): what the server tells it, step by
 -- step (TutorialService, TutorialCore.ESteps), drawn and said. The crystal field (Field) stood over the dig from the
--- start, struck by shots and never broken; ECHO's lines (DialogueController, under its name, never a narrator); the goal
--- under the top bar (Screens.Goal); the commander's moments (StationController.Moment: the scan, the one pod, and the
--- Cannon from the T-Rex's charge, waiting on its prompt and its ladder for the press); the green shard
--- thrown out of his armor straight into the commander's hand; the one pod falling and its EXTRACT; the escape
--- (StationController.Escape) and the results (Screens.Results). The commander's ultimate is held back until its
--- moment: a press before it is answered by ECHO.
+-- start, struck by shots and never broken; GOOBER's lines (DialogueController, under its name, never a narrator); the
+-- goal under the top bar (Screens.Goal); the scan's ray from the sky and its wave, in play (Ray, Scan); the stand's
+-- crystals shining one after another and pouring the dead, and the T-Rex's steps nearing as it ends; the commander's
+-- moment (StationController.Moment: the Cannon from the T-Rex's charge, waiting on its prompt and its ladder for the
+-- press); the green shard thrown out of his armor straight into the commander's hand; the one pod falling and its
+-- EXTRACT; the escape (StationController.Escape) and the results (Screens.Results). The commander's ultimate is held
+-- back until its moment: a press before it is answered by GOOBER.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -16,13 +17,17 @@ local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local Network = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Network)
 local DialogueController = require(script.Parent.DialogueController)
 local EdgeMarkController = require(script.Parent.EdgeMarkController)
+local EnemiesController = require(script.Parent.EnemiesController)
 local MatchController = require(script.Parent.MatchController)
 local StationController = require(script.Parent.StationController)
 local Dusk = require(script.Dusk)
 local Field = require(script.Field)
+local Ray = require(script.Ray)
+local Remains = require(script.Remains)
 local Scan = require(script.Scan)
 local Screens = require(script.Screens)
 local dropPodShow = require(script.Parent.Parent.Utils.dropPodShow)
+local fossilHeap = require(script.Parent.Parent.Utils.fossilHeap)
 local greenShard = require(script.Parent.Parent.Utils.greenShard)
 local meteorFx = require(script.Parent.Parent.Utils.meteorFx)
 local siegeFx = require(script.Parent.Parent.Utils.siegeFx)
@@ -34,22 +39,21 @@ local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClo
 local UiFade = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiFade)
 local hudLocks = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.hudLocks)
 local warmAssets = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.warmAssets)
+local domeFx = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.domeFx)
 local upgradePodFx = require(script.Parent.Parent.Utils.upgradePodFx)
 -- Through PlayerScripts, the copies that run.
 local AbilityController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.AbilityController)
-local PromptController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.PromptController)
-local EchoFace = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.EchoFace)
+local CameraController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.CameraController)
+local GooberFace = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.GooberFace)
 local WeaponController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.WeaponController)
-local dropPodRig = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.dropPodRig)
 local frameLabel = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.frameLabel)
 local uiSounds = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.uiSounds)
 local AbilitiesCore = require(ReplicatedStorage.GlobalShared.Core.AbilitiesCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
-local PodCore = require(ReplicatedStorage.Shared.Core.PodCore)
+local BossesCore = require(ReplicatedStorage.Shared.Core.BossesCore)
 local TutorialCore = require(ReplicatedStorage.Shared.Core.TutorialCore)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
-local EKeybinds = require(ReplicatedStorage.Types.Enums.EKeybinds)
 local TCharacter = require(ReplicatedStorage.Types.TCharacter)
 local TCharacterEvents = require(ReplicatedStorage.Types.Events.TCharacterEvents)
 
@@ -65,11 +69,19 @@ local TutorialController = {}
 local Tune = table.freeze({
 	-- The lines' bottom bar in a scene (its letterbox's share); out of one the line stands over the HUD's Gold counter.
 	SCENE_BAR = 0.1,
-	-- The scan: the commander's moment starts so that its wave rings out on the server's throw (its SCAN_WAVE); the
-	-- wave runs out this far (past the field and up the canyon's walls) over this long, at one speed.
-	SCAN_MOMENT = 3.6,
+	-- The scan, played in the player's own view (the user's, 2026-12-20: no scene): a ray from the sky lands as the
+	-- server throws the dead round it (TutorialCore.SCAN_LANDS) and its wave runs out from it (Field lights each crystal
+	-- as the wave reaches it); GOOBER's word on Bravo SCAN_LINE after it lands. Its landing shakes every view within
+	-- SHAKE_REACH, hardest within SHAKE_NEAR. The wave runs out this far (past the field and up the canyon's walls)
+	-- over this long, at one speed.
+	SCAN_LINE = 2.4,
 	SCAN_REACH = 260,
 	SCAN_SECONDS = 2.6,
+	SCAN_SHAKE = 4.5,
+	SCAN_SHAKE_SECONDS = 0.6,
+	SCAN_SHAKE_ROUGHNESS = 0.35,
+	SHAKE_NEAR = 25,
+	SHAKE_REACH = 220,
 	-- The Cannon's prompt's ladder (real seconds up): bigger, any shoulder, called for them.
 	LADDER = table.freeze({ 4, 8, 12 }),
 	-- A press of the ultimate before its moment is answered, at most this often.
@@ -82,11 +94,20 @@ local Tune = table.freeze({
 	SHARD_HELD = 0.75,
 	SHARD_TRAIL = 0.035,
 	SHARD_SHOWN = 0.9,
-	-- The one pod: ECHO's line before it falls (TutorialService's ONE_POD_LINES).
-	ONE_POD_LINES = 3.5,
+	-- The one pod: its dome goes up this long after it lands (on its slam), it opens this long after, and the run to
+	-- it starts this long after (its blast and dome seen first).
+	DOME_AFTER = 0.08,
+	-- The beam's blast as he falls: a wave this far out over this long, at one speed.
+	BLAST_REACH = 110,
+	BLAST_SECONDS = 0.9,
+	RUN_AFTER = 0.45,
+	POD_OPENS = 0.15,
+	-- With no T-Rex killed (a jump to the escape), his remains are laid this far out before its door: as far off it as
+	-- the server keeps a pod off them where he really fell (TutorialCore.REMAINS_CLEAR), and a little more.
+	REMAINS_OUT = TutorialCore.REMAINS_CLEAR + 4,
 	-- Reyes's knocks from inside the crystal, as the commander reaches it.
 	KNOCKS = table.freeze({ 0.8, 1.25, 1.7 }),
-	-- The first weapon's card grows louder after this long unbought (the server buys it for them at its BUY_MOST).
+	-- The Double Barrel's card grows louder after this long unbought (the server buys it for them at its BUY_MOST).
 	BUY_LOUDER = 6,
 	-- The card is lit this long after it comes in (Upgrades' Arrive spring settling), never before it is seen.
 	BUY_ARRIVE = 0.45,
@@ -96,6 +117,20 @@ local Tune = table.freeze({
 	DECOY_PINK = Color3.fromRGB(255, 120, 196),
 	BUY_GREEN = Color3.fromRGB(96, 226, 120),
 	CANNON_RED = Color3.fromRGB(255, 70, 70),
+	-- The stand's pours (ESteps.Pour): each crystal shines (Field.Raise) and lets go with a burst this big, its shards
+	-- then flown into the sand one a body (TutorialShard, Field.Shard).
+	POUR_BURST = 8,
+	-- The T-Rex drawn by the fight (the user's, 2026-12-20: up since the dig, the noise brings him): his steps heard and
+	-- felt over the stand's last REX_STEPS seconds, the first to the last REX_STEP_EVERY apart, from REX_FAR to
+	-- REX_NEAR studs off toward the pit, REX_VOLUME loud and shaking the view REX_SHAKE over REX_SHAKE_SECONDS;
+	-- GOOBER's line on the first.
+	REX_STEPS = 4.6,
+	REX_STEP_EVERY = table.freeze({ 1.05, 0.6 }),
+	REX_FAR = 170,
+	REX_NEAR = 70,
+	REX_VOLUME = table.freeze({ 0.45, 1 }),
+	REX_SHAKE = table.freeze({ 0.12, 0.5 }),
+	REX_SHAKE_SECONDS = 0.35,
 })
 
 local SHOULDERS = table.freeze({
@@ -106,6 +141,8 @@ local SHOULDERS = table.freeze({
 })
 
 local Marks = table.freeze({ Bravo = "TutorialBravo", Pod = "TutorialPod" })
+-- The one pod's dome in the domes the client keeps (the escape's own key: it takes the dome over).
+local DOME_KEY = "TutorialPodDome"
 
 type TLater = { At: number, Run: () -> () }
 
@@ -120,14 +157,25 @@ type TStory = {
 	Rex: Vector3,
 	-- The Cannon's prompt under the charge, since when (os.clock()), and whether it is called.
 	Prompt: tutorialPrompt.TPrompt?,
-	-- The first weapon's card lit (or wanted lit while the HUD is not drawing it yet), and since when (os.clock()).
-	-- Shown (BuyShownAt, os.clock()) only once the landing's scene has handed back and the HUD is up again.
+	-- The weapon card lit for the Double Barrel (or wanted lit while the HUD is not drawing it yet), and since when.
+	-- Shown (BuyShownAt, os.clock()) only once no scene is up and the HUD is drawn.
 	BuyPrompt: tutorialPrompt.TPrompt?,
 	IsBuyWanted: boolean,
+	-- Whether GOOBER's line over the Double Barrel is meant up (until it is bought).
+	IsBuySaid: boolean,
 	BuyShownAt: number?,
 	BuySince: number,
 	PromptSince: number,
 	IsCalled: boolean,
+	-- Whether the call has gone to the server (on the thumb on the button in the Cannon's scene: its cast is heard
+	-- there, never before), and whether GOOBER's line over the prompt is still up.
+	IsCast: boolean,
+	IsReadySaid: boolean,
+	-- `tutorial scene <n>`'s scene the story started at (0 from the start): at the Cannon's, it is called as its prompt
+	-- comes up.
+	JumpTo: number,
+	-- The T-Rex's body frame while he is up under the charge: his remains are laid on it where he falls (Remains).
+	RexFrame: CFrame?,
 	NotYetAt: number,
 	-- Whether a shot into Bravo's crystals has been answered.
 	IsGunsSaid: boolean,
@@ -143,12 +191,19 @@ type TStory = {
 	-- The stand: the game clock the Cannon is charged at (the goal counts down to it), and the seconds last written.
 	StandUntil: number?,
 	StandShown: number,
-	-- The one pod: its show, its frame and its prompt's anchor.
+	-- The stand: the T-Rex's next step heard (nil once he is up).
+	RexStepAt: number?,
+	-- The one pod: its show, its frame, the game clock it lands at (the goal counts down to it) and the seconds last
+	-- written.
 	Pod: dropPodShow.TPod?,
 	PodFrame: CFrame?,
-	PodAnchor: Part?,
+	PodUntil: number?,
+	PodShown: number,
+	-- Its dome, up from its landing until the escape takes it over.
+	PodDome: domeFx.TDome?,
 	CloseResults: (() -> ())?,
-	-- The scan's wave while it runs out.
+	-- The scan's ray from the sky until it is gone, and its wave while it runs out.
+	Ray: Ray.TRay?,
 	Scan: Scan.TScan?,
 	-- Whether the field's crystals and Bravo's four have grown out of the sand (the intro's dig grows them).
 	IsGrown: boolean,
@@ -162,20 +217,15 @@ local selfRoot: BasePart? = nil
 local isDuskWanted = false
 local duskUndo: { () -> () }? = nil
 
-local function feet(): Vector3?
-	local root = selfRoot
-	return if root then root.Position - Vector3.yAxis * PodCore.ROOT_HEIGHT else nil
-end
-
--- ECHO says `text` (rich text: a word lit in <font color='#FFC13B'>, source words written Translate.Mark: the line
+-- GOOBER says `text` (rich text: a word lit in <font color='#FFC13B'>, source words written Translate.Mark: the line
 -- translates them whole) with its face in `mood` (it feels, the commander acts), held `hold` seconds once typed.
-local function say(text: string, hold: number?, mood: EchoFace.TMood?)
+local function say(text: string, hold: number?, mood: GooberFace.TMood?)
 	-- In a scene the line sits in its letterbox; out of one, lifted bare over the HUD.
 	local isScene = StationController.IsSceneUp()
 	DialogueController.Begin(function(): number
 		return Tune.SCENE_BAR
 	end, not isScene)
-	DialogueController.Echo(text, mood, hold)
+	DialogueController.Goober(text, mood, hold)
 	uiSounds.Play("Radio")
 end
 
@@ -188,19 +238,38 @@ local function ultimateSlot(): number
 	return AbilitiesCore.UltimateSlot(AbilityController.Class)
 end
 
+-- GOOBER's line over the Cannon's prompt falls out with the press.
+local function quietReady(run: TStory)
+	if not run.IsReadySaid then return end
+	run.IsReadySaid = false
+	DialogueController.End()
+end
+
+-- The server casts the Cannon (TutorialService's Cannon beat), once: its call, mark and beam are the real cast's.
+local function castCannon(run: TStory)
+	if run.IsCast then return end
+	run.IsCast = true
+	ClientNetworkCutscenes.TutorialBeat.Fire(EBeats.Cannon)
+end
+
 -- The Cannon called under the charge (the press, a shoulder on a pad, or the ladder's top): the scene goes on to the
--- hands and the server casts it (TutorialService's Cannon beat), once.
+-- hands and is cast as the thumb comes down on the button (its "Press" beat), so nothing of it is heard before; with no
+-- scene up, cast at once.
 local function pressCannon(run: TStory)
 	if run.IsCalled then return end
 	run.IsCalled = true
 	local prompt = run.Prompt
 	if prompt then prompt.Done() end
-	StationController.PressMoment()
-	ClientNetworkCutscenes.TutorialBeat.Fire(EBeats.Cannon)
+	quietReady(run)
+	-- The real ULT card's press (its flash, pop and swing: the HUD mirrors the slot's UsedAt). The cast itself is not
+	-- let down the ability's own path: that sends it at once and plays its call ahead (CastAhead), before the thumb.
+	local slot = AbilityController.Slots[ultimateSlot()]
+	if slot then slot.UsedAt = os.clock() end
+	if not StationController.PressMoment() then castCannon(run) end
 end
 
 -- The commander's ultimate is the story's: under the charge the press is the scene's (the server casts it); before,
--- ECHO says not yet.
+-- GOOBER says not yet.
 local function gate(slot: number): boolean
 	local run = story
 	if not run or slot ~= ultimateSlot() then return false end
@@ -222,15 +291,6 @@ local function clearPrompt(run: TStory)
 end
 
 -- ============================== The steps
-
--- The commander's moment, or what it would have set off if it cannot play (another scene has the camera).
-local function moment(kind: any, target: Vector3, size: number?, onBeat: (string) -> (), fallback: { string })
-	local isPlayed = StationController.Moment(kind, { Target = target, Size = size, OnBeat = onBeat })
-	if isPlayed then return end
-	for _, beat in fallback do
-		onBeat(beat)
-	end
-end
 
 -- A button the HUD is drawing now, by its root's name and its own (the weapon card, the ULT card): what the spotlight
 -- lights, so it is taught where it always is.
@@ -259,17 +319,12 @@ local function isHudUp(): boolean
 	return not StationController.IsSceneUp() and not UiFade.IsHidden() and UiFade.Shown() >= 1
 end
 
--- The weapon card comes in where it always is, with the goal and ECHO's line, once the HUD can be seen.
+-- The weapon card comes in where it always is once the HUD can be seen: first for the Double Barrel, the one buy taught
+-- (the commander lands armed: the user's, 2026-12-20).
 local function showBuy(run: TStory)
 	if run.BuyShownAt or not isHudUp() then return end
 	run.BuyShownAt = os.clock()
 	hudLocks.Open("Weapon", UiClock.Now())
-	run.Goal.Set(Translate.Mark("BUY A WEAPON"))
-	say(
-		Translate.Mark("You came down with nothing, Commander. <font color='#FFC13B'>Buy a gun.</font>"),
-		2.4,
-		"Determined"
-	)
 end
 
 -- Lights the weapon card once it has come in.
@@ -279,23 +334,21 @@ local function lightBuy(run: TStory)
 	local target = hudButton("Hud", "Weapon")
 	if not target or target.AbsoluteSize.X <= 0 then return end
 	run.BuySince = os.clock()
-	local word = if run.Step == ESteps.Upgrade
-		then Translate.Mark("BUY THE DOUBLE BARREL")
-		else Translate.Mark("BUY YOUR FIRST WEAPON")
-	local prompt = tutorialPrompt.Show({ Target = target, Accent = Tune.BUY_GREEN, Word = word })
-	prompt.SetLineFrom(DialogueController.EchoFrame())
+	local prompt = tutorialPrompt.Show({
+		Target = target,
+		Accent = Tune.BUY_GREEN,
+		Word = Translate.Mark("BUY THE DOUBLE BARREL"),
+	})
+	prompt.SetLineFrom(DialogueController.GooberFrame())
 	run.BuyPrompt = prompt
-end
-
--- Out of the pod: the first weapon (the user's, 2026-12-18: SAMM's first prompt), its card shown in its place and lit
--- once the HUD is back (stepBuy).
-local function onBuy(run: TStory)
-	run.IsBuyWanted = true
-	showBuy(run)
 end
 
 local function clearBuy(run: TStory)
 	run.IsBuyWanted = false
+	if run.IsBuySaid then
+		run.IsBuySaid = false
+		DialogueController.End()
+	end
 	local prompt = run.BuyPrompt
 	run.BuyPrompt = nil
 	if not prompt then return end
@@ -303,25 +356,26 @@ local function clearBuy(run: TStory)
 	task.delay(0.4, prompt.Destroy)
 end
 
--- Bought: a few of the dead come at them (TutorialCount counts them on the goal), and the Foam Cannon is theirs, in its
--- slot under the Decoy's (untaught: it is pressed to be found out). Bought for them before the HUD was back, the card
--- comes in now.
+-- Out of the pod, the gun they landed with in hand: a few of the dead come at them (TutorialCount counts them on the
+-- goal), and the Foam Cannon is theirs, in its slot under the Decoy's (untaught: it is pressed to be found out).
 local function onWave(run: TStory)
-	if not run.BuyShownAt then
-		run.BuyShownAt = os.clock()
-		hudLocks.Open("Weapon", UiClock.Now())
-	end
-	clearBuy(run)
 	hudLocks.Open("Ability2", UiClock.Now())
 	uiSounds.Unlock()
 	run.Goal.Set(Translate.F("CLEAR THE WAVE {dead}/{total}", { dead = 0, total = TutorialCore.WAVE }))
 	say(Translate.Mark("Here they come. <font color='#FFC13B'>Clear them out.</font>"), 2, "Alarmed")
 end
 
--- The few down: their Gold buys the Double Barrel from the same card, lit as the first was.
+-- GOOBER's line over the Double Barrel, up until it is bought (as the Decoy's is until its throw): clearBuy takes it
+-- down.
+local function sayBuy(run: TStory)
+	run.IsBuySaid = true
+	say(Translate.Mark("That's enough Gold for the <font color='#FFC13B'>Double Barrel.</font>"), math.huge, "Glad")
+end
+
+-- The few down: their Gold buys the Double Barrel from the weapon card, coming in and lit once the HUD is up (stepBuy).
 local function onUpgrade(run: TStory)
 	run.Goal.Set(Translate.Mark("BUY THE DOUBLE BARREL"))
-	say(Translate.Mark("That's enough Gold for the <font color='#FFC13B'>Double Barrel.</font>"), 2.2, "Glad")
+	sayBuy(run)
 	run.IsBuyWanted = true
 end
 
@@ -332,29 +386,34 @@ local function onMore(run: TStory)
 	say(Translate.Mark("More of them. <font color='#FFC13B'>Try it out.</font>"), 1.8, "Determined")
 end
 
--- The caller rings out: a burst of the crystals' light off it, the wave thrown out over the field, its boom.
+-- The scan's ray has landed at `at` (its burst is the ray's): the wave thrown out over the field from it, lighting
+-- each crystal as it reaches it, the view shaken by how near it is, its boom.
 local function pulse(run: TStory, at: Vector3)
 	if run.Scan then Scan.Destroy(run.Scan) end
 	run.Scan = Scan.New(at, Tune.SCAN_REACH, Tune.SCAN_SECONDS, TutorialCore.VIOLET)
-	meteorFx.Burst(at, at + Vector3.yAxis * 4, 10)
-	-- The Crystal Siege's wave stands in until the scan's own sound is made (Sounds.md 8).
+	local field = run.Field
+	if field then Field.Scan(field, at, Tune.SCAN_REACH, Tune.SCAN_SECONDS) end
+	local away = (Workspace.CurrentCamera.CFrame.Position - at).Magnitude
+	local share = 1 - math.clamp((away - Tune.SHAKE_NEAR) / (Tune.SHAKE_REACH - Tune.SHAKE_NEAR), 0, 1)
+	if share > 0 then
+		CameraController.Shake(Tune.SCAN_SHAKE * share, Tune.SCAN_SHAKE_ROUGHNESS, Tune.SCAN_SHAKE_SECONDS)
+	end
+	-- The Crystal Siege's landing from orbit and its wave stand in until the scan's own sounds are made (Sounds.md 8).
+	SoundsCore.PlayWorldNamed("Events", "SiegeLand", at)
 	SoundsCore.PlayFlatNamed("Events", "SiegeWave")
 end
 
-local function onScan(run: TStory, bravo: Vector3, reyes: Vector3)
-	run.Bravo, run.Reyes = bravo, reyes
+-- The scan (the user's, 2026-12-20: no scene, the player plays on): a ray from the sky onto `at`, landing as the
+-- server throws the dead round it, its wave out over the field from there; then GOOBER's word on Bravo.
+local function onScan(run: TStory, at: Vector3, reyes: Vector3)
+	run.Reyes = reyes
 	run.Goal.Set(nil)
 	say(Translate.Mark("Something's in the crystals. <font color='#FFC13B'>Scanning.</font>"), 1.8, "Scanning")
-	later(run, Tune.SCAN_MOMENT - 1.25, function()
-		moment("Scan", bravo, nil, function(beat: string)
-			local field = run.Field
-			local at = feet()
-			if beat ~= "Pulse" or not at then return end
-			pulse(run, at)
-			if field then Field.Scan(field, at, Tune.SCAN_REACH, Tune.SCAN_SECONDS) end
-		end, { "Pulse" })
-	end)
-	later(run, Tune.SCAN_MOMENT + 2.4, function()
+	if run.Ray then Ray.Destroy(run.Ray) end
+	run.Ray = Ray.New(at, TimeCore.GameClock + TutorialCore.SCAN_LANDS)
+	-- The Orbital Cannon's mark is the build-up's: something up there has found the spot.
+	SoundsCore.PlayWorldNamed("Abilities", "OrbitalMark", at)
+	later(run, TutorialCore.SCAN_LANDS + Tune.SCAN_LINE, function()
 		say(Translate.Mark("It's Bravo... <font color='#FFC13B'>inside?</font>"), 2.2, "Surprised")
 		EdgeMarkController.Add(Marks.Bravo, {
 			Picture = EIcons.MeteorCrystal,
@@ -391,40 +450,81 @@ end
 -- charge (the user's, 2026-12-19: no Cannon before its moment), and nothing is said of it (2026-12-20).
 local function onStand(run: TStory)
 	run.Goal.Set(Translate.Mark("HOLD THEM OFF"))
-	run.StandUntil = TimeCore.GameClock + TutorialCore.STAND
+	local untilAt = TimeCore.GameClock + TutorialCore.STAND
+	run.StandUntil = untilAt
 	run.StandShown = -1
+	run.RexStepAt = untilAt - Tune.REX_STEPS
+	later(run, TutorialCore.STAND - Tune.REX_STEPS, function()
+		say(Translate.Mark("All this noise... <font color='#FFC13B'>something big</font> heard it."), 2.4, "Worried")
+	end)
 	say(
-		Translate.Mark("They're coming for them! <font color='#FFC13B'>Hold them off</font> while the Cannon charges."),
+		Translate.Mark("They're coming for you! <font color='#FFC13B'>Hold them off</font> while the Cannon charges."),
 		2.6,
 		"Alarmed"
 	)
 end
 
--- The Cannon's prompt: the ULT card where the HUD keeps it, or drawn at its place while a scene has the HUD down.
+-- A crystal near the commander pours its dead (a wave, the stand): it shines quicker and whiter for POUR_CHARGE (Field.Raise),
+-- then lets go with a burst, its shards flying into the sand beside it (TutorialShard) as the dead climb out there.
+local function onPour(run: TStory, at: Vector3)
+	local field = run.Field
+	if not field then return end
+	Field.Raise(field, at, 1, TutorialCore.POUR_CHARGE)
+	local top = at
+	for i in field.Crystals do
+		local feetAt, topAt = Field.At(field, i)
+		if feetAt and topAt and (feetAt - at).Magnitude < 1 then
+			top = topAt
+			break
+		end
+	end
+	local middle = (at + top) / 2
+	later(run, TutorialCore.POUR_CHARGE, function()
+		meteorFx.Burst(at, middle, Tune.POUR_BURST)
+	end)
+end
+
+-- The Cannon's prompt: the ULT card where the HUD keeps it, or drawn at its place while a scene has the HUD down, the
+-- card coming ready as it does in a match (its pop, its swing, its breath) and GOOBER saying so, its squares from its
+-- face to the card until the press. `tutorial scene` at the Cannon calls it at once.
 local function showCannonPrompt(run: TStory)
 	if run.Prompt or run.IsCalled then return end
+	if run.JumpTo == SCENES.CANNON then
+		pressCannon(run)
+		return
+	end
 	run.PromptSince = os.clock()
 	local target = if StationController.IsSceneUp() then nil else hudButton("HudUltimate", "Ultimate")
+	AbilityController.ChargedAt = os.clock()
 	local prompt = tutorialPrompt.Show({
 		Target = target,
 		Slot = 3,
-		Picture = EIcons.AbilityOrbitalCannon,
-		Action = EKeybinds.Ultimate,
-		Name = "ULT",
 		Accent = Tune.CANNON_RED,
 		Word = Translate.Mark("CALL THE ORBITAL CANNON"),
 	})
-	prompt.SetLineFrom(DialogueController.EchoFrame())
 	run.Prompt = prompt
+	run.IsReadySaid = true
+	-- Up until the press, as the Decoy's and the Double Barrel's are (quietReady takes it down).
+	say(
+		Translate.Mark("The Orbital Cannon is <font color='#FFC13B'>ready!</font> Call it in, Commander!"),
+		math.huge,
+		"Determined"
+	)
+	uiSounds.Unlock()
+	prompt.SetLineFrom(DialogueController.GooberFrame())
 end
 
 -- The Cannon's scene: from the T-Rex's charge in slow motion to the beam on him (StationController/Cannon), waiting on
--- the press; with no scene to be had, the prompt on the HUD's card.
+-- the press and casting it on the thumb; with no scene to be had, the prompt on the HUD's card.
 local function cannonScene(run: TStory, rex: Vector3): boolean
 	return StationController.Moment("Cannon", {
 		Target = rex,
 		OnBeat = function(beat: string)
-			if beat == "Prompt" then showCannonPrompt(run) end
+			if beat == "Prompt" then
+				showCannonPrompt(run)
+			elseif beat == "Press" then
+				castCannon(run)
+			end
 		end,
 	})
 end
@@ -443,9 +543,12 @@ end
 -- Called (by the press, or by the server for them): the scene goes on, or plays from the press if it never could.
 local function onCannon(run: TStory, at: Vector3)
 	run.IsCalled = true
+	-- Cast on the server already: nothing more to send from the thumb.
+	run.IsCast = true
 	local prompt = run.Prompt
 	if prompt then prompt.Done() end
 	clearPrompt(run)
+	quietReady(run)
 	if StationController.PressMoment() then return end
 	if cannonScene(run, if run.Rex.Magnitude > 0 then run.Rex else at) then StationController.PressMoment() end
 end
@@ -467,11 +570,18 @@ local function onDown(run: TStory, from: Vector3)
 	run.Shard, run.ShardFrom, run.ShardSince = shard, from, os.clock()
 	run.ShardCaughtAt, run.ShardTrailAt = nil, 0
 	run.ShardHand = StationController.ShardMoment(TutorialCore.SHARD_FLIGHT)
+	-- His remains stay where he fell, his heap laid there once his body lies still.
+	local fell = run.RexFrame
+	later(run, Remains.AFTER, function()
+		if fell then Remains.Lay(fell) end
+	end)
 	-- His armor bursts where the beam found him.
 	meteorFx.Burst(from - Vector3.yAxis * 6, from, 8)
 	siegeFx.Chips(from, 20, TutorialCore.GREEN)
 	SoundsCore.PlayFlatNamed("Bosses.TRex", "ShieldBreak")
 	SoundsCore.PlayFlatNamed("Bosses.TRex", "Shatter")
+	-- The beam's blast over the whole field, every one of the dead left dropping with him (the server's rexDown).
+	siegeFx.Wave(from - Vector3.yAxis * 9, Tune.BLAST_REACH, Tune.BLAST_SECONDS, Tune.CANNON_RED, 4, true)
 end
 
 -- In their hand (the server's beat, as its flight ends).
@@ -483,72 +593,32 @@ local function onShard(run: TStory)
 	end)
 end
 
-local function onOnePod(run: TStory, at: Vector3, door: Vector3)
-	local frame = CFrame.lookAt(at, Vector3.new(door.X, at.Y, door.Z))
-	run.PodFrame = frame
-	-- Said while they fight on (the user's, 2026-12-20: no scene, the dead are on them).
-	say(Translate.Mark("They can't come with you yet. <font color='#FFC13B'>One pod</font>, coming down."), 2.6, "Sad")
-	later(run, Tune.ONE_POD_LINES, function()
-		local pod = dropPodShow.New(frame, os.clock() + TutorialCore.POD_FALL, LocalPlayer.DisplayName)
-		run.Pod = pod
-		run.Goal.Set(Translate.Mark("GET TO THE POD"))
-		EdgeMarkController.Add(Marks.Pod, {
-			Picture = EIcons.GemChest,
-			Accent = Color3.fromRGB(51, 217, 128),
-			Where = function(): Vector3?
-				return (frame * CFrame.new(0, 7.6, -4.4)).Position
-			end,
-			ShowFrom = 0,
-			Height = 7.6,
-		})
-	end)
-	later(run, Tune.ONE_POD_LINES + TutorialCore.POD_FALL, function()
-		local pod = run.Pod
-		if pod then dropPodShow.Open(pod, os.clock()) end
-		-- EXTRACT at its door: the held prompt every real run's extraction uses.
-		local anchor = Instance.new("Part")
-		anchor.Name = "TutorialPodPrompt"
-		anchor.Anchored, anchor.CanCollide, anchor.CanQuery, anchor.CanTouch = true, false, false, false
-		anchor.Transparency = 1
-		anchor.Size = Vector3.one
-		anchor.CFrame = frame * CFrame.new(dropPodRig.Points.DoorPrompt)
-		local prompt = Instance.new("ProximityPrompt")
-		prompt.Name = "TutorialExtract"
-		prompt.ActionText = Translate.Mark("EXTRACT")
-		prompt.ObjectText = ""
-		prompt.HoldDuration = 0.6
-		prompt.MaxActivationDistance = TutorialCore.POD_REACH
-		prompt.RequiresLineOfSight = false
-		prompt.Style = Enum.ProximityPromptStyle.Custom
-		prompt.KeyboardKeyCode = Enum.KeyCode.E
-		prompt.GamepadKeyCode = Enum.KeyCode.ButtonX
-		prompt.Triggered:Connect(function()
-			ClientNetworkCutscenes.TutorialBeat.Fire(EBeats.Extract)
-		end)
-		prompt.Parent = anchor
-		anchor.Parent = Workspace
-		run.PodAnchor = anchor
-	end)
-end
-
+-- The escape (StationController.Escape) from the one pod at `at`, its door toward `door`: told by the server as it
+-- boards them, and played at once by this client as its run reaches the door (no wait on the server between the last
+-- stride and the climb in); the second of the two finds it playing and does nothing.
 local function onEscape(run: TStory, at: Vector3, door: Vector3)
+	run.PodUntil = nil
+	run.Goal.Note(nil)
 	run.Goal.Set(nil)
 	EdgeMarkController.End(Marks.Pod, "Done")
-	if run.PodAnchor then run.PodAnchor:Destroy() end
-	run.PodAnchor = nil
 	if run.Pod then dropPodShow.Destroy(run.Pod) end
 	run.Pod = nil
 	-- No one pod seen fall (`tutorial scene` at the escape): its door toward the point the server gives.
 	local frame = run.PodFrame
 		or if door.Magnitude > 0 then CFrame.lookAt(at, Vector3.new(door.X, at.Y, door.Z)) else CFrame.new(at)
-	StationController.Escape(frame, run.Reyes, function(text: string, hold: number?)
+	-- No T-Rex killed (`tutorial scene` at the escape): his remains laid where the stand would have left him, out
+	-- before the pod's door past where the commander stood, so its last scene has them to look at.
+	if not fossilHeap.Laid() then
+		local spot = frame * Vector3.new(0, 0, -Tune.REMAINS_OUT)
+		fossilHeap.Lay(CFrame.lookAt(spot, Vector3.new(frame.X, spot.Y, frame.Z)))
+	end
+	local isPlaying = StationController.Escape(frame, function(text: string, hold: number?)
 		say(text, hold, "Tender")
 	end, function(beat: string)
-		local field = run.Field
-		if beat == "Knock" and field then
-			Field.Knock(field, 1)
+		if beat == "Dome" then
+			ClientNetworkCutscenes.TutorialBeat.Fire(EBeats.Dome)
 		elseif beat == "Lift" then
-			-- Its boosters' blast flattens the ring round it (the server's kills): a wave out over them.
+			-- Its fire bursts the dome and throws off the crowd clawing at it (the server's shove): a wave out over them.
 			ClientNetworkCutscenes.TutorialBeat.Fire(EBeats.Lift)
 			siegeFx.Wave(frame.Position, 45, 0.5, Color3.fromRGB(255, 196, 120), 3, true)
 		elseif beat == "Clear" then
@@ -556,6 +626,58 @@ local function onEscape(run: TStory, at: Vector3, door: Vector3)
 		elseif beat == "Results" then
 			run.CloseResults = Screens.Results()
 		end
+	end, run.PodDome)
+	-- The pod's dome is the escape's from here (it bursts it on the lift-off).
+	if isPlaying then run.PodDome = nil end
+end
+
+-- One pod (the user's, 2026-12-20: after the Cannon no fight, the way out): GOOBER calls it as the field lies cleared,
+-- the seconds to its landing counted under the goal while the dead only stir out of the crystals far off; its dome goes
+-- up the moment it lands (the upgrade pod's own, a little bigger than it was), it opens, and the commander runs to it
+-- on their own, no prompt (StationController.Board), into the dome and in at its door, where the escape takes over.
+local function onOnePod(run: TStory, at: Vector3, door: Vector3)
+	local frame = CFrame.lookAt(at, Vector3.new(door.X, at.Y, door.Z))
+	local wait = TutorialCore.ONE_POD_WAIT
+	run.PodFrame = frame
+	run.PodUntil = TimeCore.GameClock + wait
+	run.PodShown = -1
+	say(
+		Translate.Mark(
+			"They can't come with you yet. <font color='#FFC13B'>Your pod</font> is coming down, Commander. Get in!"
+		),
+		3,
+		"Sad"
+	)
+	run.Goal.Set(Translate.Mark("GET TO THE POD"))
+	run.Pod = dropPodShow.New(frame, os.clock() + wait, LocalPlayer.DisplayName)
+	domeFx.Warm()
+	EdgeMarkController.Add(Marks.Pod, {
+		Picture = EIcons.GemChest,
+		Accent = Color3.fromRGB(51, 217, 128),
+		Where = function(): Vector3?
+			return (frame * CFrame.new(0, 7.6, -4.4)).Position
+		end,
+		ShowFrom = 0,
+		Height = 7.6,
+	})
+	later(run, wait + Tune.DOME_AFTER, function()
+		if run.PodDome or not run.Pod then return end
+		run.PodDome = domeFx.New({ Key = DOME_KEY, At = frame.Position, Radius = TutorialCore.POD_DOME_RADIUS })
+	end)
+	later(run, wait + Tune.POD_OPENS, function()
+		local pod = run.Pod
+		if pod then dropPodShow.Open(pod, os.clock()) end
+	end)
+	later(run, wait + Tune.RUN_AFTER, function()
+		if not run.Pod then return end
+		run.PodUntil = nil
+		run.Goal.Note(nil)
+		run.Goal.Set(nil)
+		EdgeMarkController.End(Marks.Pod, "Done")
+		StationController.Board(frame, function()
+			ClientNetworkCutscenes.TutorialBeat.Fire(EBeats.Extract)
+			if story == run then onEscape(run, frame.Position, (frame * CFrame.new(0, 0, -10)).Position) end
+		end)
 	end)
 end
 
@@ -603,21 +725,71 @@ local function stepShard(run: TStory)
 end
 
 -- The stand's countdown under the goal: the seconds until the Cannon is charged, written as they change.
+local function between(range: { number }, u: number): number
+	return range[1] + (range[2] - range[1]) * u
+end
+
+-- The T-Rex's steps over the stand's last seconds, nearer and harder each, from the pit (or ahead of the view with
+-- none).
+local function stepRex(run: TStory, untilAt: number, now: number)
+	local stepAt = run.RexStepAt
+	if not stepAt or now < stepAt then return end
+	if now >= untilAt then
+		run.RexStepAt = nil
+		return
+	end
+	local u = math.clamp(1 - (untilAt - now) / Tune.REX_STEPS, 0, 1)
+	local root = selfRoot
+	local camera = Workspace.CurrentCamera.CFrame
+	local from = if root then root.Position else camera.Position
+	local heap = BossesCore.FindHeap()
+	local toward = if heap then (heap.PrimaryPart :: BasePart).Position - from else camera.LookVector
+	toward = Vector3.new(toward.X, 0, toward.Z)
+	toward = if toward.Magnitude > 1e-3 then toward.Unit else Vector3.zAxis
+	SoundsCore.PlayWorldNamed(
+		"Bosses.TRex",
+		"Step",
+		from + toward * (Tune.REX_FAR + (Tune.REX_NEAR - Tune.REX_FAR) * u),
+		between(Tune.REX_VOLUME, u)
+	)
+	CameraController.Shake(between(Tune.REX_SHAKE, u), Tune.REX_SHAKE_SECONDS / 3, Tune.REX_SHAKE_SECONDS)
+	run.RexStepAt = now + between(Tune.REX_STEP_EVERY, u)
+end
+
+-- The one pod's countdown under the goal: the seconds until it lands, written as they change.
+local function stepPod(run: TStory)
+	local untilAt = run.PodUntil
+	if not untilAt then return end
+	local left = math.max(math.ceil(untilAt - TimeCore.GameClock), 0)
+	if left == run.PodShown then return end
+	run.PodShown = left
+	run.Goal.Note(
+		if left > 0
+			then Translate.F("POD LANDING  {time}", { time = `0:{string.format("%02d", left)}` })
+			else Translate.T("POD DOWN")
+	)
+end
+
 local function stepStand(run: TStory)
 	local untilAt = run.StandUntil
 	if not untilAt then return end
-	local left = math.max(math.ceil(untilAt - TimeCore.GameClock), 0)
+	local now = TimeCore.GameClock
+	stepRex(run, untilAt, now)
+	local left = math.max(math.ceil(untilAt - now), 0)
 	if left == run.StandShown then return end
 	run.StandShown = left
-	run.Goal.Note(
-		if left > 0
-			then Translate.F("ORBITAL CANNON CHARGING  {time}", { time = `0:{string.format("%02d", left)}` })
-			else Translate.T("ORBITAL CANNON READY")
-	)
+	run.Goal.Note(if left > 0
+		then Translate.F("ORBITAL CANNON CHARGING  {time}", { time = `0:{string.format("%02d", left)}` })
+		-- Charged, but its press opens only with the T-Rex's charge (onCharge clears this): until then a press is
+		-- GOOBER's "not yet", which a READY here would contradict.
+		else Translate.T("THE T-REX IS COMING"))
 end
 
 local function stepBuy(run: TStory)
 	if not run.IsBuyWanted then return end
+	-- Another line said over it (a scene's end letting it fall, GOOBER's "not yet") and gone: it comes back.
+	local face = DialogueController.GooberFrame()
+	if run.IsBuySaid and not (face and face.Parent) then sayBuy(run) end
 	showBuy(run)
 	lightBuy(run)
 	local prompt = run.BuyPrompt
@@ -655,6 +827,15 @@ local function step(dt: number)
 	if not run then return end
 	local field = run.Field
 	if field then Field.Step(field, dt) end
+	local ray = run.Ray
+	if ray then
+		local isAlive, isLanded = Ray.Step(ray, TimeCore.GameClock, dt * TimeCore.TimeScale, TimeCore.TimeScale)
+		if isLanded then pulse(run, ray.Ground) end
+		if not isAlive then
+			run.Ray = nil
+			Ray.Destroy(ray)
+		end
+	end
 	local wave = run.Scan
 	if wave and not Scan.Step(wave, dt) then
 		run.Scan = nil
@@ -669,8 +850,11 @@ local function step(dt: number)
 			item.Run()
 		end
 	end
+	-- Where the T-Rex stands until he falls (the Down step comes as he is killed).
+	if run.Step == ESteps.Charge or run.Step == ESteps.Cannon then run.RexFrame = Remains.RexFrame() or run.RexFrame end
 	stepShard(run)
 	stepStand(run)
+	stepPod(run)
 	stepPrompt(run)
 	stepBuy(run)
 	local pod = run.Pod
@@ -679,6 +863,7 @@ local function step(dt: number)
 		upgradePodFx.Step(TimeCore.TimeScale)
 		meteorFx.Step(TimeCore.TimeScale)
 	end
+	if run.PodDome then domeFx.Step(TimeCore.TimeScale) end
 end
 
 local function stop()
@@ -686,15 +871,19 @@ local function stop()
 	if not run then return end
 	story = nil
 	isDuskWanted = false
+	fossilHeap.Hold(false)
+	Remains.Clear()
 	hudLocks.Release()
 	clearBuy(run)
+	quietReady(run)
 	if run.Field then Field.Destroy(run.Field) end
 	run.Goal.Destroy()
 	clearPrompt(run)
 	if run.Shard then run.Shard:Destroy() end
 	if run.Pod then dropPodShow.Destroy(run.Pod) end
-	if run.PodAnchor then run.PodAnchor:Destroy() end
+	if run.PodDome then domeFx.Drop(run.PodDome) end
 	if run.CloseResults then run.CloseResults() end
+	if run.Ray then Ray.Destroy(run.Ray) end
 	if run.Scan then Scan.Destroy(run.Scan) end
 	for _, key in Marks do
 		EdgeMarkController.End(key, "Gone")
@@ -702,9 +891,10 @@ local function stop()
 	if AbilityController.Gate == gate then AbilityController.Gate = nil end
 	WeaponController.OnWall = nil
 	storyRun.IsOn(false)
+	EnemiesController.MarkLast(false)
 end
 
--- A shot drawn landing on one of the field's crystals: it sparks and jolts. Bravo's, once they are known: ECHO.
+-- A shot drawn landing on one of the field's crystals: it sparks and jolts. Bravo's, once they are known: GOOBER.
 local function onWall(part: BasePart, at: Vector3, from: Vector3)
 	local run = story
 	local field = if run then run.Field else nil
@@ -744,6 +934,10 @@ ServerNetworkCutscenes.TutorialField.On(function(crystals, scene: number)
 		Prompt = nil,
 		PromptSince = 0,
 		IsCalled = false,
+		IsCast = false,
+		IsReadySaid = false,
+		JumpTo = scene,
+		RexFrame = nil,
 		NotYetAt = -math.huge,
 		IsGunsSaid = false,
 		IsAliveSaid = false,
@@ -755,13 +949,18 @@ ServerNetworkCutscenes.TutorialField.On(function(crystals, scene: number)
 		ShardTrailAt = 0,
 		StandUntil = nil,
 		StandShown = -1,
+		RexStepAt = nil,
 		Pod = nil,
 		PodFrame = nil,
-		PodAnchor = nil,
+		PodUntil = nil,
+		PodShown = -1,
+		PodDome = nil,
 		CloseResults = nil,
+		Ray = nil,
 		Scan = nil,
 		BuyPrompt = nil,
 		IsBuyWanted = false,
+		IsBuySaid = false,
 		BuyShownAt = nil,
 		BuySince = 0,
 		IsGrown = false,
@@ -808,6 +1007,8 @@ ServerNetworkCutscenes.TutorialField.On(function(crystals, scene: number)
 	AbilityController.Gate = gate
 	WeaponController.OnWall = onWall
 	storyRun.IsOn(true)
+	-- The T-Rex is up from the dig's rise on (it hides the heap): it stays gone for the whole story, wherever he is.
+	fossilHeap.Hold(true)
 	-- Now, before the intro's station (sent next) lays its own light over it, so the landing comes down at dusk.
 	isDuskWanted = true
 	stepDusk()
@@ -833,24 +1034,37 @@ StationController.OnDigBeat:Connect(function(name: string, from: Vector3?, detai
 		grow(run, from, detail == true)
 	elseif name == "Raise" and run.Field and from and seconds then
 		Field.Raise(run.Field, from, detail, seconds)
-	elseif name == "Link" and run.Field and from then
-		Field.Link(run.Field, from)
 	end
+end)
+
+-- One of the dig's dead woken by its crystal: its shard flies now, and the body climbs out as it lands (the server
+-- raises it then).
+ServerNetworkCutscenes.TutorialShard.On(function(from: Vector3, at: Vector3, seconds: number)
+	local run = story
+	if not run or not run.Field then return end
+	Field.Shard(run.Field, from, at, seconds)
 end)
 
 ServerNetworkCutscenes.TutorialStep.On(function(number: number, at: Vector3, to: Vector3)
 	local run = story
 	if not run then return end
-	-- The intro cut short (or never played): no crystal is left under the sand.
+	-- The intro cut short (or never played): no crystal is left under the sand, and the T-Rex is out of his heap.
 	grow(run, nil, false)
 	grow(run, nil, true)
-	run.Step = number
+	fossilHeap.Gone()
+	-- A crystal's pour is told inside a step (a wave's, the stand's), never one of its own.
+	if number ~= ESteps.Pour then
+		run.Step = number
+		if number ~= ESteps.Wave and number ~= ESteps.More then EnemiesController.MarkLast(false) end
+	end
 	if number == ESteps.Scan then
 		onScan(run, at, to)
 	elseif number == ESteps.Alive then
 		onAlive(run)
 	elseif number == ESteps.Stand then
 		onStand(run)
+	elseif number == ESteps.Pour then
+		onPour(run, at)
 	elseif number == ESteps.Charge then
 		onCharge(run, at)
 	elseif number == ESteps.Cannon then
@@ -865,8 +1079,6 @@ ServerNetworkCutscenes.TutorialStep.On(function(number: number, at: Vector3, to:
 		onEscape(run, at, to)
 	elseif number == ESteps.Cleared then
 		onCleared(run, at)
-	elseif number == ESteps.Buy then
-		onBuy(run)
 	elseif number == ESteps.Wave then
 		onWave(run)
 	elseif number == ESteps.Upgrade then
@@ -884,10 +1096,12 @@ ServerNetworkCutscenes.TutorialCount.On(function(dead: number, total: number)
 			then Translate.Mark("WAVE CLEARED")
 			else Translate.F("CLEAR THE WAVE {dead}/{total}", { dead = dead, total = total })
 	)
+	-- Its last few outlined as a round's are, with no ENEMIES LEFT words (MatchController.Remaining stays 0: the rounds
+	-- count none of it).
+	EnemiesController.MarkLast(dead < total and total - dead <= TutorialCore.LAST_MARKED)
 end)
 
 TutorialController.OnStart = function()
-	PromptController.Draw("TutorialExtract", EIcons.GemChest)
 	RunService.PreRender:Connect(frameLabel("TutorialController", step))
 	-- The Cannon's prompt's second rung: any shoulder or trigger on a pad calls it.
 	UserInputService.InputBegan:Connect(function(input: InputObject)

@@ -12,6 +12,7 @@ local Signal = require(ReplicatedStorage.Packages.Signal)
 local vide = require(ReplicatedStorage.Packages.vide)
 local Network = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Network)
 local MatchController = require(script.Parent.MatchController)
+local MissionsController = require(script.Parent.MissionsController)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
@@ -123,9 +124,11 @@ local function mount()
 end
 
 -- What choosing `choice` (an EChoices) says on the tip at the player's pod: its name, its accent, what it pays and how
--- many of the squad chose it. Nil for a choice with no words.
+-- many of the squad chose it. EXTRACT with the run's mission not done warns that its prize stays behind (a rest comes
+-- after every boss, the mission done or not). Nil for a choice with no words.
 function RestController.ChoiceTip(choice: number): nearTip.TInfo?
-	local title, accent, line = Panel.Option(choice, bosses())
+	local isEarly = choice == EChoices.Extract and MissionsController.IsUndone()
+	local title, accent, line = Panel.Option(choice, bosses(), if isEarly then MissionsController.State.Gems else 0)
 	if not title or not accent or not line then return nil end
 	local count = counts[choice] or 0
 	return {
@@ -134,6 +137,7 @@ function RestController.ChoiceTip(choice: number): nearTip.TInfo?
 		Accent = accent,
 		IsInk = false,
 		Line = line,
+		Warning = if isEarly then Translate.Mark("MISSION NOT DONE") else nil,
 		Foot = if squadSize > 1
 			then Translate.F("{count} OF {total} CHOSE THIS", { count = count, total = squadSize })
 			else "",

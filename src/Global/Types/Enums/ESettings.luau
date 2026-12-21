@@ -9,4 +9,6 @@ return table.freeze({
 	ShouldShowDebugInfo = 7,
 	ShouldShowHeadTags = 8,
 	ShouldShowRewardFlights = 9,
+	-- Staff only, this client's alone: never sent or saved (SettingsController's megaDebugRow).
+	ShouldRunMegaDebug = 10,
 })

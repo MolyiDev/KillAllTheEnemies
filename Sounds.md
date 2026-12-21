@@ -488,7 +488,10 @@ pieces, `HudController/Results`): a beat 0.3 s late is dropped, never played in 
   at a time too, 2026-12-11). `GlobalClient/Utils/warmAssets` starts each Sound where it stands, muted and stopped in
   the frame: the Game place's folders as the loading screen's assets are in, a class's, a gun's, a worn trick's, an
   event's and the next boss's bank as they become someone's or come into play, and again each wave's countdown
-  (`warmAssets.Refresh`), since the client lets go of what it fetched a minute or more ago. A new cue in a new folder
+  (`warmAssets.Refresh`), since the client lets go of what it fetched a minute or more ago. **The place's own lists
+  and a `Set`'s are left out of that** (2026-12-20): with them a run holds 1,163 Sounds, more than a phone keeps loaded,
+  and it was still loading 20-40 s into every wave (performance/phone, round 16). A `Set` asked for again (the stall, each
+  rest) fetches what it has lost, and what comes next is fetched ahead of both. A new cue in a new folder
   joins its `PLACES` list or a family; a new event's cues are its prefixes in `EVENTS`.
   **A Sound given its id fetches its audio by itself, but is not kept** (2026-12-19, a Lobby playtest): given its id and
   never played, it was loaded 0.46 s later; played the moment it got its id, it started 0.45 s late; woken by the
@@ -1745,11 +1748,11 @@ The tutorial's drop and the mission map's planet, one family for both (`Sounds.S
   entrance"): eight, every take sharing no recording with the one before (`make_round5.combos`).
 - **A level picked with a moment heard alone is checked against what plays under it in the game** (the user, after
   playing it: "the sounds of movement of the robot don't really play"): the arm servo at the review's -21 sat level
-  with ECHO's hum, or under it, in every band from 250 Hz to 8 kHz at its loudest tenth (the hum plays the whole rest).
+  with GOOBER's hum, or under it, in every band from 250 Hz to 8 kHz at its loudest tenth (the hum plays the whole rest).
   It goes 9 dB over the review (`ship.py`'s `ARMS_OVER_HUM`, in its lines' Volume, so no new upload). Measure a cue's
   loudest moments by band against the loop under it before calling a level done.
 - **A machine's sound is played by the machine's own beat, for everybody** ("the shredder doesn't have sounds?"): the
-  shredder's bite rode ECHO's flinch (the Sad clip), which is a reaction let go while ECHO is busy and is played for
+  shredder's bite rode GOOBER's flinch (the Sad clip), which is a reaction let go while GOOBER is busy and is played for
   the seller alone. It is `Cues.Play("Shredder", hopper)` as the relic lands, `CueTimes.Leads` starting it at its bite.
 
 - **Round 1 was "not how you do sfx"**: built by the Mummies kit from raw recordings (a car window's motor for servos,
@@ -1767,6 +1770,27 @@ The tutorial's drop and the mission map's planet, one family for both (`Sounds.S
   ones that belong together (`pools.ONLY`).
 - **A giant robot's servos are the Mecha pack's**, never a small robot's motor slowed (zapsplat's still centre at 1.4 to
   2.1 kHz at 0.55) nor a car window's motor (recorded foley, sent back with the rest of round 1).
+
+### Bravo's and GOOBER's voices (`Review/BravoVoices/`, 36 lines: 30 shipped in three rounds, the missions' six on 2026-12-20)
+
+- **The voices are made of sounds, flowing as the tutorial's first stand-ins did** (`Assets/cinematics/intro/voices.py`):
+  syllables run into each other, 10 to 30 ms apart, each on its own pitch glide, pauses only at a phrase's end. Sent
+  back: Undertale blips with silence between them ("the little sounds have little pauses in between"), and real voices,
+  ElevenLabs' or re-sung ("Only with sounds, not with voices"; ElevenLabs was the comparison only).
+- **Picked: set 5, the stand-ins' own synth with what read as a machine fixed** (`round3/flow.py`'s `synth_line`: a
+  Rosenberg pulse with jitter and shimmer instead of 25 equal sines, breath on the pulse, vowel bands gliding from one
+  syllable into the next, a speaker's tube length), Bravo's seven lines on `voices.py`'s own specs and radio.
+- **GOOBER: AE's whole chain** over the same synth (`round3/goober_full.py`): the user's tutorial (MRVPWR's short,
+  `EchoVoice/round7/robot.py`: three copies through a tiny reverb, two 10% down, one through a 45-band vocoder with 5%
+  noise) with an octave double at -9 dB, then the Ultron stack (`round8/ultron.py`, overdrive 0.35). Unlike AE, all of
+  the pitch swing is kept, so GOOBER's moods stay in it ("too boring" flattened).
+- **A line finds its voice by its words**: `DialogueController/Voices.luau` (written by `round3/ship.py luau`) maps each
+  line's text, rich-text tags taken out, to its name under `Sounds.Voices.Bravo` or `.Goober`;
+  `DialogueController.Goober` and `Bravo` start it, any new line (a faceless `Say` too) replaces it, a skip
+  (`End(true)`) stops it, and a scene's `Cut` lets it play out (a cut line's file holds its own static burst). **A line whose words change goes silent** until it is rendered again
+  (`ship.py`'s `NOW_SAYS`, then `copy`, upload, `lines`, `luau`); `ship.py check` lists lines the code no longer says.
+- Levels: one Volume a speaker (`TARGET_DB` -13 in game, on Focus, so the crowd ducks under it), the lines' balance as
+  reviewed. `late_swell.py` flags lines that start a sentence again after a pause: speech, not a fault.
 
 ### Sources
 

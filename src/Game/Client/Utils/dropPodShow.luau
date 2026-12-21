@@ -301,10 +301,65 @@ function dropPodShow.FallAt(at: CFrame, landAt: number, clock: number): Vector3
 	return at.Position + PodCore.FallWay(at) * Tune.FALL_LENGTH * share
 end
 
+-- What burns round a pod coming down out of the sky: its shield's blaze, the meteor's fire and light on it, and the rings
+-- it punches through the air. A pod's own (TPod has them), or a scene's that places a rig of its own (the tutorial's
+-- fall: StationController/Fall), so every pod's fall burns alike.
+export type TBurn = {
+	Runner: upgradePodFx.TRunner,
+	Carrier: meteorFx.TCarrier?,
+	ShockAt: number,
+}
+
+function dropPodShow.NewBurn(): TBurn
+	return { Runner = upgradePodFx.NewRunner(), Carrier = nil, ShockAt = -math.huge }
+end
+
+-- A frame of it on a pod at `at` falling down `way` (the way back up its path), leaned by `lean`, at `clock` (the
+-- caller's).
+function dropPodShow.Burn(burn: TBurn, at: Vector3, way: Vector3, lean: CFrame, clock: number)
+	-- `at` is its underside (the model's floor, its bells a tenth over it): nothing burns under that.
+	local blaze, fire, shock = upgradePodFx.FallPoints(at, lean)
+	upgradePodFx.Run(burn.Runner, blaze, true, 1)
+	local carrier = burn.Carrier
+	if not carrier then
+		carrier = meteorFx.NewCarrier(nil)
+		burn.Carrier = carrier
+		meteorFx.Light(carrier, true, fire)
+	end
+	carrier.Part.CFrame = CFrame.new(fire)
+	if clock - burn.ShockAt >= Tune.SHOCK_EVERY then
+		burn.ShockAt = clock
+		upgradePodFx.Shock(shock, way)
+	end
+end
+
+-- Done with: its runner gone and the meteor's fire handed back.
+function dropPodShow.EndBurn(burn: TBurn)
+	local carrier = burn.Carrier
+	if carrier then
+		meteorFx.FreeCarrier(carrier)
+		burn.Carrier = nil
+	end
+	burn.Runner.Part:Destroy()
+end
+
 -- How many of its lights to show, and its walls' strip (nil: off).
 function dropPodShow.Timer(pod: TPod, lit: number, slit: Color3?)
 	pod.LightsGoal = lit
 	pod.Slit = slit
+end
+
+-- Powered already as it comes down (a scene's pod whose lights were seen on before its fall): what Timer asked for shows
+-- from its first frame, with no sweep or power-on heard when it lands.
+function dropPodShow.Powered(pod: TPod)
+	local rig = pod.Rig
+	pod.LightsShown = pod.LightsGoal
+	pod.IsPowerHeard = true
+	dropPodRig.Lights(rig, math.floor(pod.LightsGoal))
+	dropPodRig.Slit(rig, pod.Slit)
+	dropPodRig.Lamp(rig, 1)
+	dropPodRig.Cabin(rig, 1)
+	dropPodRig.Beacon(rig, 1, 0)
 end
 
 -- Whether its doors stand open enough to walk through at `clock`.
@@ -385,15 +440,7 @@ local function stepFall(pod: TPod, clock: number, left: number)
 	dropPodRig.Legs(rig, 1 - ease(share / Tune.LEGS_FROM))
 	dropPodRig.Thrust(rig, 1 - span(share, 0, Tune.BRAKE_FROM))
 
-	local tip = at - way * 1.5
-	upgradePodFx.Run(pod.Runner, CFrame.new(tip) * lean, true, 1)
-	local carrier = pod.Carrier
-	if not carrier then
-		carrier = meteorFx.NewCarrier(nil)
-		pod.Carrier = carrier
-		meteorFx.Light(carrier, true, tip)
-	end
-	carrier.Part.CFrame = CFrame.new(tip)
+	dropPodShow.Burn(pod, at, way, lean, clock)
 	if not pod.IsFallHeard then
 		pod.IsFallHeard = true
 		play("PodFall", pod.At.Position + way * Tune.FALL_LENGTH * 0.3)
@@ -408,10 +455,6 @@ local function stepFall(pod: TPod, clock: number, left: number)
 	if not pod.IsBrakeHeard and left <= brakeLeft then
 		pod.IsBrakeHeard = true
 		if left > brakeLeft - Tune.CUE_LATE then SoundsCore.PlayNamedOnPart(SOUNDS, "DropPodBrake", rig.Heart) end
-	end
-	if clock - pod.ShockAt >= Tune.SHOCK_EVERY then
-		pod.ShockAt = clock
-		upgradePodFx.Shock(tip - way * 1.5, way)
 	end
 end
 

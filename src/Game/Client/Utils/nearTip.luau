@@ -5,8 +5,17 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local vide = require(ReplicatedStorage.Packages.vide)
 
--- What it says: its name, its tag's word and colours, its line and the line under it.
-export type TInfo = { Title: string, Tag: string, Accent: Color3, IsInk: boolean, Line: string, Foot: string }
+-- What it says: its name, its tag's word and colours, its line, a warning under it (source words, lettered beside the
+-- warning sign; nil: none) and the line under that.
+export type TInfo = {
+	Title: string,
+	Tag: string,
+	Accent: Color3,
+	IsInk: boolean,
+	Line: string,
+	Warning: string?,
+	Foot: string,
+}
 
 -- Its words, and where it stands: over the point `Around` studs above `At`.
 export type TNear = { Info: TInfo, At: Vector3, Around: number }

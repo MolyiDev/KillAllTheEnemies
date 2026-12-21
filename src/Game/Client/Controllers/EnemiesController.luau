@@ -10,13 +10,14 @@
 -- So every Root.Transform written adds the rig's shift (shiftOf) and every one read takes it off.
 --
 -- A HIT-FLASH HIGHLIGHT IS BOUND INTO A RIG, cloned with it and never re-aimed: re-aiming one costs +16 ms
--- (performance/13, 14). The engine draws 255 Highlights and up to EnemiesCore.MAX_ALIVE bodies stand, so only the bodies
--- nearest the camera wear a rig with one; the rest wear a plain rig of their type, and a body crossing the line takes
--- the other kind of rig by its Root alone, which rebuilds nothing (Swap; performance/crowd-740-2026-12-18). A rig done
--- with its body is PARKED for the next of its type (Root far away, still in the folder), never destroyed while it can be
--- reused: destroying one from a crowd rebuilt the crowd's FastCluster (~4.6 ms) and parenting a new one 3-4 times, where
--- parking and taking one back rebuilt nothing (VFX.md 76). A parked rig keeps its Highlight, so it holds one of the 255
--- slots and is the first to give way. Reserves hold clones that were never parented, whose Highlights take no slot.
+-- (performance/13, 14). The engine draws 255 Highlights and up to EnemiesCore.MAX_ALIVE bodies stand, so only the
+-- bodies nearest the camera wear a rig with one; the rest wear a plain rig of their type, and a body crossing the line
+-- takes the other kind of rig by its Root alone, which rebuilds nothing (Swap; performance/crowd-740-2026-12-18). A rig
+-- done with its body is PARKED for the next of its type (Root far away, still in the folder), never destroyed while it
+-- can be reused: destroying one from a crowd rebuilt the crowd's FastCluster (~4.6 ms) and parenting a new one 3-4
+-- times, where parking and taking one back rebuilt nothing (VFX.md 76). A parked rig keeps its Highlight, so it holds
+-- one of the 255 slots and is the first to give way. Reserves hold clones that were never parented, whose Highlights
+-- take no slot.
 local ContentProvider = game:GetService("ContentProvider")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -114,7 +115,12 @@ local Tune = table.freeze({
 	HIGHLIGHT_MARGIN = 12,
 	SWAP_STRIDE = 4,
 	MAX_SWAPS_PER_FRAME = 4,
-	PARKED_FLASH_PER_TYPE = 12,
+	-- Bodies asked a frame, swapped or not (one busy keeps its rig): a queue of busy ones is never walked whole.
+	MAX_SWAP_TRIES_PER_FRAME = 16,
+	-- The radius never regrows from under this: squeezed to nothing by a full budget, it is back in a second or two.
+	MIN_FLASH_RADIUS = 20,
+	-- 12 a type held 131 slots idle in a crowd of a dozen types, leaving the living 100 (Studio, 2026-12-20).
+	PARKED_FLASH_PER_TYPE = 4,
 	-- The killing blow's shove, studs/s at the shoulders; the whole body gets BASE_SHARE of it. Spread is the
 	-- random turn off straight-away-from-the-killer, so a crowd killed together does not fall in one direction.
 	KNOCK_SPEED = 12,
@@ -443,8 +449,9 @@ local legRigs: { [number]: spiderLegs.TLegs } = {}
 local flashHighlights: { [number]: Highlight } = {}
 -- Parented Highlights: living rigs plus corpses still flashing. Kept under MAX_HIGHLIGHTS.
 local highlightCount = 0
--- Every living rig is outlined: the wave is down to its last few.
+-- Every living rig is outlined: the wave is down to its last few. A scripted run counts its own waves (MarkLast).
 local isMarkingLast = false
+local isScriptedLast = false
 -- The rigs worn near and far (Tune.HIGHLIGHT_MARGIN): a plain rig's key is its type's key negated, so the templates,
 -- reserves, parked pools and ragdoll rigs are kept by it as by the other's; the radius the nearest wear Highlights
 -- within, and the bodies waiting to be swapped, those letting one go first. One table for the 200 locals; its functions
@@ -455,6 +462,8 @@ local Swap = {
 	ToFlash = {} :: { number },
 	Queued = {} :: { [number]: boolean },
 }
+-- The order they are taken in (Step), made once.
+Swap.InOrder = table.freeze({ Swap.ToPlain, Swap.ToFlash })
 
 local rigQueue: { number } = {}
 local rigQueueHead = 1
@@ -1183,6 +1192,25 @@ function EnemiesController.ClearCorpses()
 	table.clear(clipCorpses)
 end
 
+-- Takes away the body lying in its Death clip nearest `at`, within `reach`, for a prop laid in its place (the
+-- tutorial's T-Rex left as his fossil heap where he fell). Whether there was one.
+function EnemiesController.TakeCorpse(at: Vector3, reach: number): boolean
+	local nearest, nearestDistance = 0, reach
+	for index, corpse in clipCorpses do
+		local distance = (corpse.frame.Position - at).Magnitude
+		if distance <= nearestDistance then
+			nearest, nearestDistance = index, distance
+		end
+	end
+	if nearest == 0 then return false end
+	local corpse = clipCorpses[nearest]
+	retireRig(corpse.model, corpse.highlight ~= nil)
+	clipCorpses[nearest] = clipCorpses[#clipCorpses]
+	clipCorpses[#clipCorpses] = nil
+
+	return true
+end
+
 -- What a rig's Root.Transform adds for its home (homeRig): nothing for a rig at the origin.
 local function shiftOf(root: Bone): Vector3
 	return rootShifts[root] or Vector3.zero
@@ -1375,10 +1403,10 @@ local function refillReserves(cloneBudget: number)
 	end
 end
 
--- `instanceId`'s body takes a rig of the other kind (Swap), put where it stands by its Root alone: one with a
--- Highlight (`toFlash`) or a plain one. Only a body at rest swaps: one playing its clips, climbing out or going under,
--- driven, set stiff, hidden or mid-flash keeps its rig. Taken from the parked and the reserves, never a clone of its own:
--- the refill builds them. Returns whether it swapped.
+-- `instanceId`'s body takes a rig of the other kind (Swap), put where it stands by its Root alone: one with a Highlight
+-- (`toFlash`) or a plain one. Only a body at rest swaps: one playing its clips, climbing out or going under, driven,
+-- set stiff, hidden or mid-flash keeps its rig. Taken from the parked and the reserves, never a clone of its own: the
+-- refill builds them. Returns whether it swapped.
 function Swap.Rig(instanceId: number, toFlash: boolean): boolean
 	local entity = EnemyWorldRef:Search(instanceId)
 	local enemyData = if entity then EnemyWorld:get(entity, Components.Data) else nil
@@ -1399,10 +1427,7 @@ function Swap.Rig(instanceId: number, toFlash: boolean): boolean
 	local pool = parked[key]
 	local model: TData.TEnemyModel? = if pool then table.remove(pool) else nil
 	local isParked = model ~= nil
-	if not model then
-		local reserve = reserveFor(key)
-		model = table.remove(reserve)
-	end
+	if not model then model = table.remove(reserveFor(key)) end
 	if not model then return false end
 
 	-- Drawn again from its packet this frame: the old rig goes to rest, the new one comes in from far away.
@@ -1415,14 +1440,14 @@ function Swap.Rig(instanceId: number, toFlash: boolean): boolean
 	return true
 end
 
--- Sorts every rigged body near or far of the radius one frame in SWAP_STRIDE and rescales it to the slots free (the
--- animated radius's way), then swaps a few: bodies letting a Highlight go first, so the slot is there for one coming
--- near.
+-- Sorts every rigged body near (drawn, within the radius) or far one frame in SWAP_STRIDE and rescales the radius to
+-- the slots free (the animated radius's way), then swaps a few: bodies letting a Highlight go first, so the slot is
+-- there for one coming near.
 function Swap.Step()
 	if renderFrame % Tune.SWAP_STRIDE == 0 then
 		local radiusSq = Swap.RadiusSq
 		local wanted, worn = 0, 0
-		for _, _, _, instanceId, enemyData in RiggedQuery do
+		for _, cf, _, instanceId, enemyData in RiggedQuery do
 			if not isReusable(enemyData) or enemyData.Treasure or ownGlows[instanceId] then continue end
 			local hasFlash = (flashHighlights[instanceId] :: Highlight?) ~= nil
 			if hasFlash then
@@ -1431,7 +1456,9 @@ function Swap.Step()
 			local at = positions[instanceId]
 			if not at then continue end
 			local dx, dy, dz = at.X - cameraX, at.Y - cameraY, at.Z - cameraZ
-			local isNear = dx * dx + dy * dy + dz * dz <= radiusSq
+			-- Only one drawn: a body out of view is parked far away, and wearing one there held 180 of the slots while 57
+			-- in view had them (Studio at 740, 2026-12-20). Turned back to, it takes one a few a frame.
+			local isNear = cf.Position.X ~= FAR_AWAY_X and dx * dx + dy * dy + dz * dz <= radiusSq
 			if isNear then
 				wanted += 1
 			end
@@ -1445,16 +1472,18 @@ function Swap.Step()
 		if wanted > free then
 			radiusSq *= free / wanted
 		elseif wanted < free * Tune.ANIMATED_REGROW then
-			radiusSq = math.min(math.max(radiusSq, 1) * Tune.ANIMATED_GROWTH, MAX_RENDER_DISTANCE_SQ)
+			local least = Tune.MIN_FLASH_RADIUS * Tune.MIN_FLASH_RADIUS
+			radiusSq = math.min(math.max(radiusSq, least) * Tune.ANIMATED_GROWTH, MAX_RENDER_DISTANCE_SQ)
 		end
 		Swap.RadiusSq = radiusSq
 	end
 
-	local swaps = Tune.MAX_SWAPS_PER_FRAME
-	for _, queue in { Swap.ToPlain, Swap.ToFlash } do
-		while swaps > 0 do
+	local swaps, tries = Tune.MAX_SWAPS_PER_FRAME, Tune.MAX_SWAP_TRIES_PER_FRAME
+	for _, queue in Swap.InOrder do
+		while swaps > 0 and tries > 0 do
 			local instanceId = table.remove(queue)
 			if not instanceId then break end
+			tries -= 1
 			Swap.Queued[instanceId] = nil
 			if Swap.Rig(instanceId, queue == Swap.ToFlash) then
 				swaps -= 1
@@ -1828,6 +1857,24 @@ local function markLast(isMarked: boolean)
 			setMarked(highlight, isMarked)
 		end
 	end
+end
+
+-- The last few outlined while a round's wave or a scripted run's is down to them. The server shows a round's last few to
+-- everyone (RoundService), so every body held then is one of them.
+local function remark()
+	local remaining = MatchController.Remaining
+	local isRoundLast = MatchController.IsRunning
+		and not MatchController.IsPreparing
+		and remaining > 0
+		and remaining <= RoundCore.LAST_SHOWN
+	markLast(isScriptedLast or isRoundLast)
+end
+
+-- A scripted run's wave, counted by the run and not the rounds (the tutorial's: TutorialController), down to its last
+-- few or not: outlined as a round's are.
+function EnemiesController.MarkLast(isMarked: boolean)
+	isScriptedLast = isMarked
+	remark()
 end
 
 -- `from` is the fill it is struck at: 0 white, a boss's blow far fainter.
@@ -2863,16 +2910,7 @@ ServerNetworkEnemies.TypesForMatch.On(function(dataIds: { number })
 	end
 end)
 
--- The server shows the last few to everyone (RoundService), so every body held then is one of them.
-MatchController.OnChanged:Connect(function()
-	local remaining = MatchController.Remaining
-	markLast(
-		MatchController.IsRunning
-			and not MatchController.IsPreparing
-			and remaining > 0
-			and remaining <= RoundCore.LAST_SHOWN
-	)
-end)
+MatchController.OnChanged:Connect(remark)
 
 -- Every clip at the rate of the match's clock times the enemies': a freeze or a pause stops them where they stand, a
 -- slow motion slows them, and a thaw lets them go again. A body held stiff stays stopped. An ease fires the clock's

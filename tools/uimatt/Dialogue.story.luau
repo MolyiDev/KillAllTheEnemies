@@ -2,17 +2,17 @@
 --   rur-native sequence --headless --offline --rojo <game.project.json without its comments> \
 --     --story tools/uimatt/Dialogue.story.luau --viewport 1920x1080 --scale 1 \
 --     --controls '{"Moment": "Pods"}' --from 0 --duration 6 --fps 30 --dir <out>
--- Moment: Pods (the arrival's two lines, ECHO's), Loss (the station's troopers with their faces: a voice cut off
+-- Moment: Pods (the arrival's two lines, GOOBER's), Loss (the station's troopers with their faces: a voice cut off
 -- mid-word, the next one, the last one held), Dig (Reyes on the radio at the dig), Long (a line that wraps to two rows), Leave (a short hold falling out and the face switching
--- off), Echo (the station's lines: worried, sad, determined), Field (the crystal field's lines and the signs beside
--- the face, a voice cut off), Shop (ECHO at its stall).
+-- off), Goober (the station's lines: worried, sad, determined), Field (the crystal field's lines and the signs beside
+-- the face, a voice cut off), Shop (GOOBER at its stall).
 -- The outlined box on the bar's right is where HOLD TO SKIP rides (CutsceneController), for the line to clear.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Bravo = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.DialogueController.Bravo)
-local Echo = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.DialogueController.Echo)
+local Goober = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.DialogueController.Goober)
 local bravoFace = require(StarterPlayer.StarterPlayerScripts.Client.Utils.bravoFace)
 local Radio = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.DialogueController.Radio)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
@@ -32,12 +32,12 @@ local SQUAD = table.freeze({
 	Doc = Color3.fromRGB(110, 230, 120),
 })
 
--- Each moment's beats: at a second, ECHO says a line (text, mood, hold), a Bravo trooper says one with their face
+-- Each moment's beats: at a second, GOOBER says a line (text, mood, hold), a Bravo trooper says one with their face
 -- (text, index, mood, hold), another voice says one (text, speaker, colour, hold), or the voice is cut.
 local MOMENTS: { [string]: { { any } } } = {
 	Pods = {
-		{ 0.3, "Echo", `Pods away. Brace for the {GOLD}ground{END}!`, "Determined" },
-		{ 3.2, "Echo", `Doors open. {GOLD}Good hunting{END}, squad!`, "Glad" },
+		{ 0.3, "Goober", `Pods away. Brace for the {GOLD}ground{END}!`, "Determined" },
+		{ 3.2, "Goober", `Doors open. {GOLD}Good hunting{END}, squad!`, "Glad" },
 	},
 	Loss = {
 		{ 0.3, "Bravo", "It's out of the pit! Fall back! Fall ba--", 2, "Shout", 9 },
@@ -57,33 +57,33 @@ local MOMENTS: { [string]: { { any } } } = {
 	Long = {
 		{
 			0.3,
-			"Echo",
+			"Goober",
 			`Find them, Commander. {GOLD}Bring them home.{END} Every one of them, whatever it takes down there.`,
 			"Determined",
 		},
 	},
 	Leave = {
-		{ 0.3, "Echo", `Clean lift. Next stop: {GOLD}orbit{END}.`, "Wink", 0.8 },
+		{ 0.3, "Goober", `Clean lift. Next stop: {GOLD}orbit{END}.`, "Wink", 0.8 },
 	},
-	Echo = {
-		{ 0.4, "Echo", "Commander? There's nobody left to send.", "Worried", 1.4 },
-		{ 3.6, "Echo", "...Opening the bay.", "Sad", 1.1 },
-		{ 7.0, "Echo", `Find them, Commander. {GOLD}Bring them home.{END}`, "Determined", 1.4 },
+	Goober = {
+		{ 0.4, "Goober", "Commander? There's nobody left to send.", "Worried", 1.4 },
+		{ 3.6, "Goober", "...Opening the bay.", "Sad", 1.1 },
+		{ 7.0, "Goober", `Find them, Commander. {GOLD}Bring them home.{END}`, "Determined", 1.4 },
 	},
 	-- The crystal field (PlanTutorial.md section 3): the scan, the four found, alive, and a "?" and a "!" beside it.
 	Field = {
-		{ 0.3, "Echo", `Commander, I'm getting something from the crystals. {GOLD}Scanning.{END}`, "Scanning", 2 },
-		{ 4.6, "Echo", `There! Four of them... {GOLD}inside?{END}`, "Surprised", 2.2 },
-		{ 8.4, "Echo", `They're {GOLD}alive!{END} That's why we lost them.`, "Glad", 2 },
-		{ 11.6, "Echo", "Nothing gets through that.", "Worried", 1.8 },
-		{ 14.2, "Echo", `Not the Cannon! {GOLD}It'd take them with it.{END}`, "Alarmed", 9 },
+		{ 0.3, "Goober", `Commander, I'm getting something from the crystals. {GOLD}Scanning.{END}`, "Scanning", 2 },
+		{ 4.6, "Goober", `There! Four of them... {GOLD}inside?{END}`, "Surprised", 2.2 },
+		{ 8.4, "Goober", `They're {GOLD}alive!{END} That's why we lost them.`, "Glad", 2 },
+		{ 11.6, "Goober", "Nothing gets through that.", "Worried", 1.8 },
+		{ 14.2, "Goober", `Not the Cannon! {GOLD}It'd take them with it.{END}`, "Alarmed", 9 },
 		{ 15.3, "Cut" },
 	},
 	Shop = {
-		{ 0.5, "Echo", "Welcome, squad! Have a look.", "Wink", 1.4 },
-		{ 3.6, "Echo", "Sold! Pleasure doing business.", "Sold", 1.4 },
-		{ 7.0, "Echo", "Selling it? Fine... half price.", "Sad", 1.2 },
-		{ 10.2, "Echo", `A {GOLD}Mythic{END} chest?!`, "Wow", 2 },
+		{ 0.5, "Goober", "Welcome, squad! Have a look.", "Wink", 1.4 },
+		{ 3.6, "Goober", "Sold! Pleasure doing business.", "Sold", 1.4 },
+		{ 7.0, "Goober", "Selling it? Fine... half price.", "Sad", 1.2 },
+		{ 10.2, "Goober", `A {GOLD}Mythic{END} chest?!`, "Wow", 2 },
 	},
 }
 local function bar(isTop: boolean): Frame
@@ -101,7 +101,7 @@ end
 return {
 	vide = vide,
 	controls = {
-		Moment = { "Pods", "Loss", "Dig", "Long", "Leave", "Echo", "Field", "Shop" },
+		Moment = { "Pods", "Loss", "Dig", "Long", "Leave", "Goober", "Field", "Shop" },
 	},
 	story = function(props)
 		local moment = props.controls.Moment()
@@ -148,7 +148,7 @@ return {
 			return BARS
 		end)
 
-		local echo = Echo.New(clock, {
+		local goober = Goober.New(clock, {
 			Sheet = `{FACE}echo_face.png`,
 			Glow = `{FACE}echo_face_glow.png`,
 			Bezel = `{FACE}echo_bezel.png`,
@@ -168,8 +168,8 @@ return {
 				local kind = beat[2]
 				if kind == "Cut" then
 					radio.Cut()
-				elseif kind == "Echo" then
-					radio.Say(beat[3], Echo.NAME, Echo.COLOR, beat[5], echo, beat[4])
+				elseif kind == "Goober" then
+					radio.Say(beat[3], Goober.NAME, Goober.COLOR, beat[5], goober, beat[4])
 				elseif kind == "Bravo" then
 					local index = beat[4]
 					squad[index] = squad[index] or Bravo.New(index)

@@ -203,6 +203,8 @@ local selfHumanoid: Humanoid? = nil
 local sentCharges: { Abilities: { TData.TAbility }, Counts: { number } } = { Abilities = {}, Counts = {} }
 local ridingCharges: { [number]: number? } = {}
 local field: Types.TField? = nil
+-- Where a story aims the local player's casts (SetAimAt), nil for the crosshair.
+local storyAim: (() -> Vector3?)? = nil
 
 -- `class`'s ability in `slot` at its level in `levels` (each slot's, the ultimate last).
 local function leveledAt(class: TData.TClass, levels: { number }, slot: number): TData.TAbility
@@ -274,6 +276,18 @@ function AbilityController.SetThrowFrom(from: (() -> Vector3?)?)
 	Local.ThrowFrom = from
 end
 
+-- Where the local player's casts land while a story aims them (the tutorial's Decoy, pressed in the dark pod where
+-- no crosshair is over the arena); nil for the crosshair's point.
+function AbilityController.SetAimAt(at: (() -> Vector3?)?)
+	storyAim = at
+end
+
+-- The dances (decoyPose names) the local player's next dolls do in turn through their life (the tutorial's); nil
+-- for the one each doll's id picks.
+function AbilityController.SetDances(names: { string }?)
+	Local.Dances = names
+end
+
 -- Whether an ultimate empowers `ability` for the local player now: free, and back by the ultimate's own cooldown.
 local function isEmpowered(ability: TData.TAbility): boolean
 	if not ability.Cooldown or TimeCore.GameClock >= Local.EmpoweredUntil then return false end
@@ -317,7 +331,8 @@ end
 -- Where a cast of `ability` lands: the crosshair's point, as its kind takes it (AimAt), kept inside a dome the body
 -- stands in (struck where it is met).
 local function castAim(kind: Types.TKind, ability: TData.TAbility, root: BasePart): Vector3
-	local aim = aimPoint(root)
+	local aimed = if storyAim then storyAim() else nil
+	local aim = aimed or aimPoint(root)
 	local aimAt = kind.AimAt
 	if aimAt then aim = aimAt(ability, aim, root) end
 	local shelter = if domes.IsAny() then domes.Around(root.Position) else nil

@@ -1,7 +1,7 @@
 -- The run's mission (PlanMissions.md): what the run is for, done on the map in stages that each come on a later wave
--- while the waves go on as ever. Until it is done no rest comes after a boss, so nobody goes home; once it is, the rest
--- opens as after a boss (RoundService.OweRest) and from then on the run is survival, with a rest after each boss. A run
--- with no mission is survival from its first wave, as it always was.
+-- while the waves go on as ever. A rest comes after every boss whether it is done or not (the user's, 2026-12-20): a pod
+-- taken home before it is done leaves its prize behind (Prize). Its end opens a rest of its own (RoundService.OweRest),
+-- and from then on the run is survival. A run with no mission is survival from its first wave, as it always was.
 --
 -- A mission is never failed: a stage stands until it is done. It is apart from the run's events (the user, 2026-12-16):
 -- they, the upgrade pod and the bosses come on top of it as in any run, and it takes nothing of theirs. Only its start
@@ -92,7 +92,6 @@ local function clear()
 	if kind then kind.Reset() end
 	mission, running = nil, nil
 	isStageOn, isDone = false, false
-	RoundService.HoldRests(false)
 	EventsService.KeepOut(nil)
 	send()
 end
@@ -106,7 +105,6 @@ local function begin(data: TData.TMission, round: number)
 	stagesDone = 0
 	nextRound = math.max(data.StageRounds[1], round)
 	retryAt = 0
-	RoundService.HoldRests(true)
 	EventsService.KeepOut(kind.Without)
 	send()
 end
@@ -171,6 +169,11 @@ function MissionsService.Prize(): (number, number)
 	return MissionsCore.PrizeOf(data, difficultyIndex())
 end
 
+-- Whether the run has a mission still to do: a pod taking a player home now leaves its prize behind.
+function MissionsService.IsUndone(): boolean
+	return mission ~= nil and not isDone
+end
+
 -- Catches a player who came into the run up on it.
 function MissionsService.SendState(player: Player)
 	local kind = running
@@ -231,7 +234,6 @@ RunService.Heartbeat:Connect(function(dt: number)
 	if stagesDone >= #data.StageRounds then
 		if now < retryAt then return end
 		isDone = true
-		RoundService.HoldRests(false)
 		EventsService.KeepOut(nil)
 		send()
 		for _, player in Players:GetPlayers() do

@@ -1,16 +1,16 @@
 -- The trader robot's stall at the rest after a boss (StallService, StallCore; PlanMonetization.md section 8), as this
 -- player sees it, on the robot's and the chest's own clips (Robot, ChestShow, Animations.md 65 and 66), set up once
--- what it draws is in (warmStall). ECHO comes down out of the sky on its thruster, bows, conducts its stands up out of
--- the floor one by one, then draws every good out of its jacket and sets it on its pad (the dice flicked up off its
+-- what it draws is in (warmStall). GOOBER comes down out of the sky on its thruster, bows, conducts its stands up out
+-- of the floor one by one, then draws every good out of its jacket and sets it on its pad (the dice flicked up off its
 -- thumb, the cards and abilities thrown to the side stands), its plate standing up with its name and its price over it;
 -- then the Mythic Chest bursts up out of its hole behind it (where paid random items are allowed). One BUY prompt
 -- glides to the good under the crosshair, the good's price on its plate and its tip over it: held, it buys, refused
 -- here with a word, a shake, a shrug (and the HUD's Gold packs beckoning) when the Gold is short; bought, its copy
--- flies to its buyer and ECHO snaps a fresh one onto its pad while stock is left, or tips its cap. The dice: ECHO
+-- flies to its buyer and GOOBER snaps a fresh one onto its pad while stock is left, or tips its cap. The dice: GOOBER
 -- sweeps the counter clear and deals a new one. Stepping into the shredder's ring with relics opens the squad screen,
--- its DROP reading SELL; a relic sold is thrown into its hopper as ECHO flinches, chewed down into the rollers (Shred),
--- then its Gold pours out of the chute as the machine kicks. A trail on the floor leads a player to the stall until
--- they get there. What is bought is the server's: this only asks.
+-- its DROP reading SELL; a relic sold is thrown into its hopper as GOOBER flinches, chewed down into the rollers
+-- (Shred), then its Gold pours out of the chute as the machine kicks. A trail on the floor leads a player to the stall
+-- until they get there. What is bought is the server's: this only asks.
 local ContentProvider = game:GetService("ContentProvider")
 local MarketplaceService = game:GetService("MarketplaceService")
 local Players = game:GetService("Players")
@@ -48,7 +48,7 @@ local frameLabel = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.
 local fovPunch = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.fovPunch)
 local fxLater = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.fxLater)
 local warmAssets = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.warmAssets)
-local EchoFace = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.EchoFace)
+local GooberFace = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.GooberFace)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local UiComponents = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
@@ -84,9 +84,9 @@ local EVENTS = "Events"
 local ROBOT_CLIPS = Clips.Robot
 
 local Tune = table.freeze({
-	-- A good bought with stock left while ECHO is busy: a fresh one dropped onto its pad this long after.
+	-- A good bought with stock left while GOOBER is busy: a fresh one dropped onto its pad this long after.
 	RESTOCK = 0.9,
-	-- The die's tumble as ECHO sweeps the counter: TUMBLE seconds, HOP studs up, TURNS whole turns.
+	-- The die's tumble as GOOBER sweeps the counter: TUMBLE seconds, HOP studs up, TURNS whole turns.
 	TUMBLE = 0.6,
 	HOP = 1.6,
 	TURNS = 2,
@@ -115,8 +115,8 @@ local Tune = table.freeze({
 	MOOD_SECONDS = 1.6,
 	-- Its price over the chest: letters CHEST_TEXT px (a map chest's are 34) in a CHEST_TAG_SIZE box their slams draw
 	-- out of, its foot CHEST_TAG_UP plus CHEST_TAG_OVER over the chest's pivot (it hovers about 10 tall with its wings;
-	-- over ECHO's head, who stands before it, seen from the shop), both along the camera's up so it stays over the chest
-	-- off the middle of the screen, shown within CHEST_TAG_NEAR studs.
+	-- over GOOBER's head, who stands before it, seen from the shop), both along the camera's up so it stays over the
+	-- chest off the middle of the screen, shown within CHEST_TAG_NEAR studs.
 	CHEST_TEXT = 50,
 	CHEST_TAG_SIZE = Vector2.new(300, 90),
 	CHEST_TAG_UP = 11,
@@ -158,7 +158,7 @@ local Tune = table.freeze({
 	SHORT = Color3.fromRGB(150, 150, 160),
 	-- A purchase whose close is never heard (the server turned the ask down) is taken to be over after this long.
 	ASK_SECONDS = 20,
-	-- ECHO welcomes a player the first time they come within WELCOME_NEAR studs of the counter's front once it is
+	-- GOOBER welcomes a player the first time they come within WELCOME_NEAR studs of the counter's front once it is
 	-- stocked; a fidget welcomes them again while they stand within it.
 	WELCOME_NEAR = 16,
 	-- The trail on the floor to the stall: to COUNTER_OUT in front of the counter, poured in once the player is within
@@ -166,10 +166,10 @@ local Tune = table.freeze({
 	COUNTER_OUT = 3,
 	REACHED = 12,
 	PALE = Color3.fromRGB(255, 236, 170),
-	-- The view punched as ECHO stops over the floor, for a camera within NEAR studs of it.
+	-- The view punched as GOOBER stops over the floor, for a camera within NEAR studs of it.
 	NEAR = 40,
-	-- ECHO comes once the stall's models, clips and face are in (warmStall), or WARM_WAIT seconds after the rest opened
-	-- whatever is still coming.
+	-- GOOBER comes once the stall's models, clips and face are in (warmStall), or WARM_WAIT seconds after the rest
+	-- opened whatever is still coming.
 	WARM_WAIT = 8,
 	-- The Mythic Chest's pop throws its Gold and its Gems up out of its mouth in fountains of CHEST_COINS and
 	-- CHEST_GEMS pieces, their numbers over it NUMBERS_UP studs.
@@ -205,7 +205,7 @@ local robotShow: Robot.TShow? = nil
 local chestShow: ChestShow.TShow? = nil
 local goods: { [number]: Goods.TGood } = {}
 -- Goods gone from their pads but still dropping out, and goods the dice made stale (no longer this player's to buy)
--- still standing until ECHO sweeps them off.
+-- still standing until GOOBER sweeps them off.
 local leaving: { Goods.TGood } = {}
 local stale: { [Goods.TGood]: true } = {}
 local flights: { TFlight } = {}
@@ -223,7 +223,7 @@ local isDiceOffered = false
 local isChestOffered = false
 local isStocked = false
 local hasWelcomed = false
-local face: EchoFace.TFace? = nil
+local face: GooberFace.TFace? = nil
 local moodUntil = 0
 local tumbleAt = -math.huge
 local chestAgainAt: number? = nil
@@ -483,7 +483,7 @@ local function stepNearGood()
 end
 
 -- A mood held for a while (the face's own clip moods take over after).
-local function setMood(mood: EchoFace.TMood)
+local function setMood(mood: GooberFace.TMood)
 	local current = face
 	if not current then return end
 	current.SetMood(mood)
@@ -492,7 +492,7 @@ end
 
 -- ============================== The robot's hands and acts
 
--- ECHO's pinch on its `side` ("L" or "R") as it is now, nil without a rig.
+-- GOOBER's pinch on its `side` ("L" or "R") as it is now, nil without a rig.
 local function pinchOf(side: string): () -> CFrame?
 	return function(): CFrame?
 		local show = robotShow
@@ -517,13 +517,13 @@ local function sparkleAt(at: Vector3?, count: number)
 	if at then meteorFx.Sparkle(at, count) end
 end
 
--- The floor under ECHO.
+-- The floor under GOOBER.
 local function robotFeet(): Vector3
 	local placed = pieces
 	return if placed then placed.Robot.Frame.Position - UP * Layout.ROBOT.Y else Vector3.zero
 end
 
--- `act` for ECHO now (or after the busy act playing); false when it was let go.
+-- `act` for GOOBER now (or after the busy act playing); false when it was let go.
 local function act(robotAct: Robot.TAct): boolean
 	local show = robotShow
 	if not show then
@@ -774,7 +774,7 @@ local function rerollAct(): Robot.TAct
 	}
 end
 
--- A good set down again after a buy: ECHO snaps its fingers and points to it; dropped on if it cannot.
+-- A good set down again after a buy: GOOBER snaps its fingers and points to it; dropped on if it cannot.
 local function restock(stand: number, pad: number)
 	local good = newGood(stand, pad)
 	if not good then return end
@@ -957,7 +957,7 @@ local function newChestTag(placed: Pieces.TPieces)
 	gui.Name = "StallChestTag"
 	gui.Adornee = anchor
 	gui.ResetOnSpawn = false
-	-- In the world, never over it: drawn on top, it showed through ECHO standing before the chest.
+	-- In the world, never over it: drawn on top, it showed through GOOBER standing before the chest.
 	gui.AlwaysOnTop = false
 	gui.LightInfluence = 0
 	gui.ClipsDescendants = false
@@ -1254,10 +1254,11 @@ local function stepGoods(placed: Pieces.TPieces, camera: Vector3)
 end
 
 -- The sell corner: standing in its ring, the squad screen's relic tips read SELL, and its prompt opens that screen.
+-- Only once GOOBER has set the shredder down: the ring is there before it, unlit.
 local function stepRing(placed: Pieces.TPieces, root: BasePart?)
 	local ring = placed.Frames[EPieces.SellRing].Position
 	local isIn = false
-	if root and not leftAt then
+	if root and not leftAt and Pieces.IsShredderUp(placed, clock) then
 		local flat = Vector3.new(root.Position.X - ring.X, 0, root.Position.Z - ring.Z)
 		isIn = flat.Magnitude <= StallTune.SELL_RING
 	end
@@ -1274,7 +1275,7 @@ local function counterFront(placed: Pieces.TPieces): Vector3
 	return counter.Position + counter.LookVector * (Layout.COUNTER_SIZE.Z / 2 + Tune.COUNTER_OUT)
 end
 
--- The trail to the stall, until this player first gets there; ECHO's welcome when they do.
+-- The trail to the stall, until this player first gets there; GOOBER's welcome when they do.
 local function stepArrival(placed: Pieces.TPieces, root: BasePart?)
 	local front = counterFront(placed)
 	local distance = if root
@@ -1295,7 +1296,7 @@ local function stepArrival(placed: Pieces.TPieces, root: BasePart?)
 	end
 end
 
--- ECHO's idle fidget: a welcome for whoever stands at its counter, or now and then its little dance.
+-- GOOBER's idle fidget: a welcome for whoever stands at its counter, or now and then its little dance.
 local function fidget(): Robot.TAct?
 	if leftAt or not isStocked then return nil end
 	if Robot.IsDanceTurn() then return { Clip = "SixSeven", IsBusy = false } end
@@ -1368,9 +1369,12 @@ local function step(dt: number)
 	if not placed or not show then return end
 	Pieces.Step(placed, clock, dt)
 	Robot.Step(show, clock, dt, fidget)
-	local left = leftAt
-	local isFlown = left ~= nil and clock - left > ROBOT_CLIPS.Leave.Seconds
-	Pieces.Thrust(placed, show.Power, dt, isFlown)
+	-- Its fire goes out as it shrinks into the sky. Far over the play it is scenery: fed to the budget at the camera's
+	-- focus, so its height does not cull it (VFX.md 67).
+	local isFading = show.Exit ~= nil or show.IsGone
+	local view = Workspace.CurrentCamera
+	local budgetAt = if view and Robot.IsAway(show, clock) then view.Focus.Position else nil
+	Pieces.Thrust(placed, show.Power, dt, isFading, budgetAt)
 
 	local current = face
 	if current then
@@ -1379,7 +1383,7 @@ local function step(dt: number)
 			current.SetMood("Neutral")
 		end
 		current.Step(clock)
-		Pieces.DrawSign(placed, if isFlown then nil else current.SignPose(signFrom))
+		Pieces.DrawSign(placed, if isFading then nil else current.SignPose(signFrom))
 	end
 	fxLater.Step(calls, clock)
 
@@ -1394,9 +1398,9 @@ local function step(dt: number)
 	stepChest(placed, dt)
 	stepArrival(placed, root)
 
-	-- Gone once ECHO has flown, its goods have dropped out and the chest is home.
+	-- Gone once GOOBER has flown, its goods have dropped out and the chest is home.
 	local chest = chestShow
-	if isFlown and #leaving == 0 and #flights == 0 and #sales == 0 and not (chest and ChestShow.IsBusy(chest)) then
+	if show.IsGone and #leaving == 0 and #flights == 0 and #sales == 0 and not (chest and ChestShow.IsBusy(chest)) then
 		clear()
 	end
 end
@@ -1411,8 +1415,9 @@ local function relicsOf(ids: { number }): { TData.TRelic }
 end
 
 -- Fetches what the stall draws every rest, once for the run (warmAssets): its models (ReplicatedStorage.Models.Stall,
--- the vase and passives of StallGoods), ECHO's and the chest's clips, the face's pictures and its sounds (Sounds.Stall). Nothing of it is shown
--- before it is in: a mesh, a texture or a clip asked for as ECHO comes down came down late.
+-- the vase and passives of StallGoods), GOOBER's and the chest's clips, the face's pictures and its sounds
+-- (Sounds.Stall). Nothing of it is shown before it is in: a mesh, a texture or a clip asked for as GOOBER comes down
+-- came down late.
 local function warmStall()
 	local models = ReplicatedStorage:FindFirstChild("Models")
 	local drawn: { Instance } = {}
@@ -1437,7 +1442,7 @@ local function warmStall()
 	end
 	local sounds = ReplicatedStorage:FindFirstChild("Sounds")
 	local stallSounds = if sounds then sounds:FindFirstChild("Stall") else nil
-	warmAssets.Set("Stall", drawn, clipIds, EchoFace.Pictures(), function()
+	warmAssets.Set("Stall", drawn, clipIds, GooberFace.Pictures(), function()
 		isWarm = true
 	end, if stallSounds then { stallSounds } else nil)
 end
@@ -1463,17 +1468,16 @@ local function warmDealt(relicList: { TData.TRelic }, abilityList: { TData.TAbil
 	end)
 end
 
--- ECHO's arrival: down out of the sky, its stands conducted up, every good brought out.
+-- GOOBER's arrival: down out of the sky, its stands conducted up, every good brought out.
 local function arrive(placed: Pieces.TPieces)
 	local robot = placed.Robot
-	local show = Robot.New(robot.Rig, function(mood: string)
+	local show = Robot.New(robot.Rig, robot.Frame, function(mood: string)
 		local current = face
 		if not current then return end
 		moodUntil = 0
-		current.SetMood(mood :: EchoFace.TMood)
+		current.SetMood(mood :: GooberFace.TMood)
 	end, clock)
 	robotShow = show
-	if robot.Rig then Rig.Place(robot.Rig, robot.Frame) end
 	act({
 		Clip = "Arrive",
 		IsBusy = true,
@@ -1513,12 +1517,12 @@ local function arrive(placed: Pieces.TPieces)
 	act(stockAct())
 end
 
--- The stall stood up once what it draws is in: its pieces at `frames`, its goods, ECHO coming down to bring them.
+-- The stall stood up once what it draws is in: its pieces at `frames`, its goods, GOOBER coming down to bring them.
 local function setUp(frames: { CFrame }, hasChest: boolean)
 	local placed = Pieces.New(frames, false)
 	pieces = placed
 	leftAt = nil
-	local made = EchoFace.New(placed.Robot.Screen, {
+	local made = GooberFace.New(placed.Robot.Screen, {
 		Clock = function(): number
 			return clock
 		end,
@@ -1603,7 +1607,7 @@ StallController.OnStart = function()
 	end)
 end
 
--- The stall set up: its pieces where the server says, its goods as this player sees them, brought out by ECHO.
+-- The stall set up: its pieces where the server says, its goods as this player sees them, brought out by GOOBER.
 ServerNetworkStall.Opened.On(
 	function(
 		frames: { CFrame },
@@ -1643,7 +1647,7 @@ ServerNetworkStall.Opened.On(
 	end
 )
 
--- This player's own counter after a roll: ECHO sweeps the old relics off and deals the new ones.
+-- This player's own counter after a roll: GOOBER sweeps the old relics off and deals the new ones.
 ServerNetworkStall.Rolled.On(function(relicIds: { number }, rolled: number)
 	relics = relicsOf(relicIds)
 	rolls = rolled
@@ -1673,8 +1677,8 @@ ServerNetworkStall.DiceGone.On(function()
 	if placed then Pieces.SetTag(placed, EStands.Relics, StallCore.DICE_PAD, false, clock) end
 end)
 
--- Somebody bought a good: its copy flies to them; for this player, the pad's stock goes down and ECHO sets a fresh one
--- down while there is stock left, or tips its cap.
+-- Somebody bought a good: its copy flies to them; for this player, the pad's stock goes down and GOOBER sets a fresh
+-- one down while there is stock left, or tips its cap.
 ServerNetworkStall.Bought.On(function(buyer: Player, stand: number, pad: number, count: number)
 	local good = goodOn(stand, pad)
 	if not good then return end
@@ -1724,7 +1728,7 @@ ServerNetworkStall.Bought.On(function(buyer: Player, stand: number, pad: number,
 	})
 end)
 
--- Somebody sold a relic: it is thrown into the hopper (ECHO flinching as it bites, for its seller), chewed down into
+-- Somebody sold a relic: it is thrown into the hopper (GOOBER flinching as it bites, for its seller), chewed down into
 -- the rollers, and once it is gone its Gold pours out of the chute (held back from this player's counter until it
 -- lands: the Gold itself comes right after this).
 ServerNetworkStall.Sold.On(function(seller: Player, relicId: number, gold: number)
@@ -1771,7 +1775,7 @@ ServerNetworkStall.Sold.On(function(seller: Player, relicId: number, gold: numbe
 	if seller == LocalPlayer then act({ Clip = "Sad", IsBusy = false }) end
 end)
 
--- Somebody bought the Mythic Chest: it flies to them and opens, and ECHO throws its arms up.
+-- Somebody bought the Mythic Chest: it flies to them and opens, and GOOBER throws its arms up.
 ServerNetworkStall.ChestBought.On(function(buyer: Player)
 	if buyer == LocalPlayer then isAsking = false end
 	local show = chestShow
@@ -1843,7 +1847,7 @@ ServerNetworkStall.ChestFacing.On(function(player: Player, yaw: number)
 	chestLooks[player] = Vector3.new(-math.sin(angle), 0, -math.cos(angle))
 end)
 
--- The rest is over: the goods are swept off, ECHO waves, its stands sink and it takes off; the chest dives home.
+-- The rest is over: the goods are swept off, GOOBER waves, its stands sink and it takes off; the chest dives home.
 ServerNetworkStall.Closed.On(function()
 	local placed = pieces
 	if not placed or leftAt then return end

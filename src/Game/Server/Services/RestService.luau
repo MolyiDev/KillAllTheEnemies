@@ -12,6 +12,7 @@ local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local Signal = require(ReplicatedStorage.Packages.Signal)
 local Network = require(ServerScriptService.GlobalServer.Network)
 local AnalyticsEventsService = require(ServerScriptService.GlobalServer.Services.AnalyticsEventsService)
+local MissionsService = require(script.Parent.MissionsService)
 local PodService = require(script.Parent.PodService)
 local RoundService = require(script.Parent.RoundService)
 local StallService = require(script.Parent.StallService)
@@ -30,6 +31,8 @@ local CHOICE_NAMES = table.freeze({
 	[EChoices.Continue] = "SentBack",
 	[EChoices.Extract] = "Extracted",
 })
+-- Extracting with the run's mission still to do, its prize left behind.
+local EARLY_NAME = "ExtractedEarly"
 
 local RestService = {}
 
@@ -100,10 +103,14 @@ local function finish()
 	StallService.Close()
 
 	local leaving: { Player } = {}
+	local isEarly = MissionsService.IsUndone()
 	for _, player in Players:GetPlayers() do
 		local choice = choices[player]
 		if choice == EChoices.Extract then leaving[#leaving + 1] = player end
-		AnalyticsEventsService.LogRestChoice(player, CHOICE_NAMES[choice or EChoices.None], bossesBeaten)
+		local name = if choice == EChoices.Extract and isEarly
+			then EARLY_NAME
+			else CHOICE_NAMES[choice or EChoices.None]
+		AnalyticsEventsService.LogRestChoice(player, name, bossesBeaten)
 	end
 	table.clear(choices)
 	if #leaving == 0 then

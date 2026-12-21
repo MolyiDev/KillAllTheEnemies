@@ -5,11 +5,14 @@
 --     --controls '{"Moment": "Story"}' --dir <out>
 -- Moment: Story (the whole life: in at 0.2, held at 1.4 and let go half full, held again at 2.5 to full at 3.3, gone
 -- at 4.5), Rest, Enter (in at 0.2), Hold (held from 0.2), LetGo (held from 0.2, let go at 0.6), Done (full at 0.2),
--- Leave (gone at 0.2). The plate is drawn at the 1080 design size; the Gem swaps to its local PNG.
+-- Leave (gone at 0.2), Alone (at rest with no words under its title: GET OUT, the title in the middle), Extract (at
+-- rest, the drop pod's EXTRACT over what it pays). The plate is drawn at the 1080 design size; the Gem swaps to its
+-- local PNG.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
+local BakedLooks = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.BakedLooks)
 local Icons = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Icons)
 local WorldPrompt = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.WorldPrompt)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
@@ -24,6 +27,10 @@ local SWAPS = {
 	[Icons.Pictures.ShoppingBagWhite.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures24.png",
 	[Icons.Pictures.GearWhite.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures25.png",
 }
+-- The baked gloss faces are group-owned and 403 offline: each page from its file.
+for page, image in BakedLooks.Pages do
+	SWAPS[image] = `{ROOT}Assets/ui/baked/BakedPage{page}.png`
+end
 local TITLE = "AFK WORLD"
 local SUB = "EARN GEMS AND XP JUST BY BEING THERE"
 local HOLD_SECONDS = 0.8
@@ -37,6 +44,13 @@ local SCRIPTS = table.freeze({
 	LetGo = { { -5, "Arrive" }, { 0.2, "Hold" }, { 0.6, "Release" } },
 	Done = { { -5, "Arrive" }, { 0.2 - HOLD_SECONDS, "Hold" } },
 	Leave = { { -5, "Arrive" }, { 0.2, "Leave" } },
+	Alone = { { -5, "Arrive" } },
+	Extract = { { -5, "Arrive" } },
+})
+-- Each moment's words where they are not the AFK world's: { title, the line under it }.
+local WORDS = table.freeze({
+	Alone = { "GET OUT", "" },
+	Extract = { "EXTRACT", "NO BONUS GEMS" },
 })
 
 local function swapImages(root: Instance)
@@ -48,7 +62,7 @@ end
 return {
 	vide = vide,
 	controls = {
-		Moment = { "Story", "Rest", "Enter", "Hold", "LetGo", "Done", "Leave" },
+		Moment = { "Story", "Rest", "Enter", "Hold", "LetGo", "Done", "Leave", "Alone", "Extract" },
 	},
 	story = function(props)
 		local moment = props.controls.Moment()
@@ -76,13 +90,16 @@ return {
 		end
 		advance(start)
 
+		local words = WORDS[moment]
+		local title = if words then words[1] else TITLE
+		local sub = if words then words[2] else SUB
 		local plate = WorldPrompt.Plate({
-			Title = TITLE,
-			Sub = SUB,
+			Title = title,
+			Sub = sub,
 			Key = Enum.KeyCode.E,
 			PadKey = Enum.KeyCode.ButtonX,
-			Picture = EIcons.Gem,
-			WordsWidth = WorldPrompt.Measure(TITLE, SUB),
+			Picture = if moment == "Alone" then nil else EIcons.Gem,
+			WordsWidth = WorldPrompt.Measure(title, sub),
 			Hold = function() end,
 		}, tl)
 		plate.Position = UDim2.fromScale(0.5, 0.5)

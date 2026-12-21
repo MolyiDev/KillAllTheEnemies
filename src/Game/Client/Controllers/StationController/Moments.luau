@@ -1,7 +1,8 @@
 -- The commander's moments on the dig (PlanTutorial.md section 3), each a short scene with the player's avatar copied
--- as the commander (Commander) while the match runs on under it: the caller raised for the scan (its ring rings out on
--- the beat "Pulse"), and the Orbital Cannon as a scene of its own (Cannon: it waits for the press, Press, and says Prompt, Press and Land). Gestures are made with the
--- whole arm, the head and the body: an R6 hand has no fingers.
+-- as the commander (Commander) while the match runs on under it: the Orbital Cannon as a scene of its own (Cannon: it
+-- waits for the press, Press, and says Prompt, Press and Land). The scan is no moment (the user's, 2026-12-20: a ray
+-- from the sky in play, TutorialController/Ray). Gestures are made with the whole arm, the head and the body: an R6
+-- hand has no fingers.
 -- A plain module: StationController makes one, steps it as the camera's script and hands the camera back after.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
@@ -12,13 +13,13 @@ local Overlay = require(script.Parent.Overlay)
 
 local Moments = {}
 
-export type TKind = "Scan" | "Cannon"
+export type TKind = "Cannon"
 
--- What a moment is about: where it looks (Bravo's middle, the crystal, the T-Rex), and that thing's size.
+-- What a moment is about: where it looks (the T-Rex), and that thing's size.
 export type TArgs = {
 	Target: Vector3,
 	Size: number?,
-	-- Each named beat as it comes (Pulse, Prompt, Press, Land).
+	-- Each named beat as it comes (Prompt, Press, Land).
 	OnBeat: (name: string) -> (),
 }
 
@@ -26,7 +27,6 @@ export type TMoment = {
 	Kind: TKind,
 	Args: TArgs,
 	Clock: number,
-	Done: { [string]: boolean },
 	Body: Commander.TBody,
 	Model: Model,
 	-- Where the commander stands (the root's frame, turned to the target) and where they end (handed back to the body).
@@ -34,55 +34,13 @@ export type TMoment = {
 	EndFrame: CFrame,
 	Overlay: Overlay.TOverlay,
 	Caller: Model?,
-	CallerWeld: Weld?,
 	-- The caller's button's weld to its body, pressed in on "Press".
 	Button: Weld?,
-	Shake: number,
-	-- The lens kicked wider by a blow, easing back.
-	Kick: number,
-	Random: Random,
 	-- The Cannon's scene, for that kind.
 	Cannon: Cannon.TCannon?,
 }
 
-local Tune = table.freeze({
-	-- The Cannon's is its own (Cannon: it waits for the press).
-	LENGTHS = table.freeze({ Scan = 5.6 }),
-	-- The scan: the caller up, the ring out on PULSE (StationController starts it so that falls on the server's wave).
-	PULSE = 1.25,
-	-- The caller in the right hand (from the Right Arm's middle): at the hand's end, standing up out of the fist when
-	-- the arm is held out ahead (its +Y along the arm's -Z), its button's face out along the arm.
-	GRIP = CFrame.new(0, -1.0, -0.15) * CFrame.Angles(-math.pi / 2, 0, 0),
-	HAND = Vector3.new(0, -1, 0),
-})
-Moments.LENGTHS = Tune.LENGTHS
-Moments.PULSE = Tune.PULSE
-
-local UP = Vector3.yAxis
 local FLAT = Vector3.new(1, 0, 1)
-
-local function ease(share: number): number
-	share = math.clamp(share, 0, 1)
-	return share * share * (3 - 2 * share)
-end
-
-local function span(t: number, from: number, to: number): number
-	return math.clamp((t - from) / (to - from), 0, 1)
-end
-
-local function shake(clock: number, magnitude: number): CFrame
-	if magnitude <= 0 then return CFrame.identity end
-	local x = math.sin(clock * 31.7) * 0.5 + math.sin(clock * 53.3 + 1.3) * 0.3
-	local y = math.sin(clock * 37.9 + 2) * 0.5 + math.sin(clock * 47.1 + 0.4) * 0.3
-	return CFrame.new(x * 0.4 * magnitude, y * 0.4 * magnitude, 0)
-		* CFrame.Angles(y * 0.015 * magnitude, x * 0.015 * magnitude, 0)
-end
-
-local function once(moment: TMoment, name: string, at: number): boolean
-	if moment.Clock < at or moment.Done[name] then return false end
-	moment.Done[name] = true
-	return true
-end
 
 local function still(part: BasePart)
 	part.Anchored = false
@@ -123,13 +81,6 @@ local function newCaller(): (Model, Weld?)
 	return model, nil
 end
 
--- Where the caller is held: its Grip (on its Body), in the Body's own space.
-local function gripOf(caller: Model): CFrame
-	local body = caller.PrimaryPart :: BasePart
-	local grip = body:FindFirstChild("Grip")
-	return if grip and grip:IsA("Attachment") then grip.CFrame else CFrame.new(0, -0.6, 0)
-end
-
 -- `kind` played on a copy of `character` (its root's frame turned to the target), lit and letterboxed.
 function Moments.New(kind: TKind, character: Model, args: TArgs): TMoment?
 	local root = character:FindFirstChild("HumanoidRootPart")
@@ -150,34 +101,20 @@ function Moments.New(kind: TKind, character: Model, args: TArgs): TMoment?
 		Kind = kind,
 		Args = args,
 		Clock = 0,
-		Done = {},
 		Body = body,
 		Model = copy,
 		Frame = frame,
 		EndFrame = frame,
 		Overlay = Overlay.New(),
 		Caller = nil,
-		CallerWeld = nil,
 		Button = nil,
-		Shake = 0,
-		Kick = 0,
-		Random = Random.new(),
 		Cannon = nil,
 	}
 	-- The overlay opens in the black (the intro's way): a moment cuts in on the letterbox at once.
 	Overlay.Black(moment.Overlay, 0, 60)
-	if kind == "Scan" or kind == "Cannon" then
+	if kind == "Cannon" then
+		-- Held in both hands before the chest (Commander.Device), not in the fist.
 		local caller, button = newCaller()
-		local arm = copy:FindFirstChild("Right Arm")
-		-- The Cannon's is held in both hands before the chest (Commander.Device), not in the fist.
-		if kind == "Scan" and arm and arm:IsA("BasePart") and caller.PrimaryPart then
-			local weld = Instance.new("Weld")
-			weld.Part0, weld.Part1 = arm, caller.PrimaryPart
-			weld.C0 = Tune.GRIP
-			weld.C1 = gripOf(caller)
-			weld.Parent = caller.PrimaryPart
-			moment.CallerWeld = weld
-		end
 		caller.Parent = copy
 		moment.Caller, moment.Button = caller, button
 	end
@@ -203,58 +140,24 @@ function Moments.Shard(moment: TMoment, flight: number): (() -> Vector3)?
 	end
 end
 
--- Scene 8: THE SCAN.
-local function scan(moment: TMoment, t: number): (Vector3, Vector3, number)
-	local body = moment.Body
-	if once(moment, "ready", 0) then Commander.Pose(body, Commander.POSES.CallerReady, 6, 0.8) end
-	if once(moment, "up", Tune.PULSE - 0.32) then Commander.Pose(body, Commander.POSES.CallerUp, 11, 0.62) end
-	if once(moment, "pulse", Tune.PULSE) then
-		moment.Args.OnBeat("Pulse")
-		Overlay.Flash(moment.Overlay, 0.55, 3.2, Color3.fromRGB(214, 170, 255))
-		moment.Shake = 2.2
-		moment.Kick = 7
-	end
-	if once(moment, "down", Tune.PULSE + 2.4) then Commander.Pose(body, Commander.POSES.Cool, 4, 1) end
-	local frame = moment.Frame
-	if t < Tune.PULSE then
-		-- Low in front and to the side, looking up past the caller as it goes up.
-		local u = ease(t / Tune.PULSE)
-		-- Off the shoulder and over the heads round them, the caller going up past the lens.
-		local eye = frame * Vector3.new(-4.2 + u * 0.6, 3.4 - u * 0.6, -7.4 + u * 1.2)
-		return eye, frame.Position + UP * (1.5 + u * 1.8), 58 - u * 4
-	end
-	-- Up and back over them: the wave runs out across the field to the four, seen from inside it.
-	local u = ease(span(t, Tune.PULSE, Tune.PULSE + 2.2))
-	local near = frame * Vector3.new(-3, 0.8, -5)
-	local far = frame * Vector3.new(5, 20, 24)
-	local look = (frame.Position + UP * 3):Lerp(moment.Args.Target + UP * 4, u)
-	return near:Lerp(far, u), look, 56 + u * 12
-end
-
 -- A frame of the moment; gives back the camera, and whether it is over.
 function Moments.Step(moment: TMoment, dt: number): (CFrame, number, boolean)
 	moment.Clock += dt
-	local t = moment.Clock
 	local cannon = moment.Cannon
-	if cannon then
-		local frame, fov, isOver = Cannon.Step(cannon, dt)
-		Commander.Step(moment.Body, dt)
-		Overlay.Step(moment.Overlay, dt)
-		return frame, fov, isOver
+	if not cannon then
+		local camera = Workspace.CurrentCamera
+		return camera.CFrame, camera.FieldOfView, true
 	end
-	local eye, look, fov = scan(moment, t)
+	local frame, fov, isOver = Cannon.Step(cannon, dt)
 	Commander.Step(moment.Body, dt)
 	Overlay.Step(moment.Overlay, dt)
-	moment.Shake = math.max(0, moment.Shake - dt * 3)
-	local frame = CFrame.lookAt(eye, look) * shake(t, moment.Shake)
-	Workspace.CurrentCamera.Focus = frame * CFrame.new(0, 0, -12)
-	moment.Kick *= math.exp(-dt * 5)
-	return frame, fov + moment.Kick, t >= (Tune.LENGTHS :: any)[moment.Kind]
+	return frame, fov, isOver
 end
 
+-- Its letterbox slides away over the player's view (Overlay.Leave), never cut.
 function Moments.Destroy(moment: TMoment)
 	if moment.Cannon then Cannon.Destroy(moment.Cannon) end
-	moment.Overlay.Destroy()
+	Overlay.Leave(moment.Overlay)
 	moment.Model:Destroy()
 end
 

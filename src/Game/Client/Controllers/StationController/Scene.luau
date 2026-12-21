@@ -28,7 +28,7 @@ export type TStage = {
 	Walk: string?,
 	Cue: (name: string, volume: number?) -> (),
 	Stop: (name: string, fade: number?) -> (),
-	-- ECHO says it, its face in `mood` (EchoFace.TMood's words).
+	-- GOOBER says it, its face in `mood` (GooberFace.TMood's words).
 	Say: (text: string, hold: number?, mood: string?) -> (),
 	-- Trooper `who` (Room.SQUAD) on the radio, their face in `mood` (bravoFace's moods).
 	Radio: (text: string, hold: number, who: number, mood: string) -> (),
@@ -47,7 +47,6 @@ local LOSSES = table.freeze({
 		Who = 2,
 		Say = 0.25,
 		Text = Translate.Mark("It's out of the pit! Fall back! Fall ba--"),
-		Voice = "Kane",
 		Mood = "Shout",
 		Race = 0.2,
 		Flat = 1.35,
@@ -57,7 +56,6 @@ local LOSSES = table.freeze({
 		Who = 4,
 		Say = 2.0,
 		Text = Translate.Mark("Kane's down! I can't reach hi--"),
-		Voice = "Doc",
 		Mood = "Effort",
 		Race = 1.6,
 		Flat = 2.8,
@@ -67,7 +65,6 @@ local LOSSES = table.freeze({
 		Who = 3,
 		Say = 3.4,
 		Text = Translate.Mark("No. No, no, NO--"),
-		Voice = "Mira",
 		Mood = "Scared",
 		Race = 2.8,
 		Flat = 4.15,
@@ -77,7 +74,6 @@ local LOSSES = table.freeze({
 		Who = 1,
 		Say = 4.8,
 		Text = Translate.Mark("Commander... anyone..."),
-		Voice = "Reyes",
 		Mood = "Worried",
 		Race = 4.2,
 		Flat = 5.85,
@@ -97,9 +93,9 @@ local T = table.freeze({
 	LET_GO = 10.12,
 	LANDS = 10.38,
 	AFTER = 10.3,
-	-- The lens and the eyes come back off the thrown headset (their own beat: ECHO's waits longer).
+	-- The lens and the eyes come back off the thrown headset (their own beat: GOOBER's waits longer).
 	LOOK_BACK = 11.55,
-	-- ECHO readies the pod (its line, then the way to it lit down the room) after both breaths over the desk, so the
+	-- GOOBER readies the pod (its line, then the way to it lit down the room) after both breaths over the desk, so the
 	-- throw has its silence first; they straighten and turn to it.
 	READY = 11.7,
 	RUN = 12.05,
@@ -156,6 +152,10 @@ local CHARGE = 0.75
 local HATCH = 1.85
 local FALL = 1.97
 local PULL = 85
+-- Its hull heats from HEAT_FROM to HEAT_TO seconds after it drops, as the lobby's pods do (DropBayController).
+local HEAT_FROM, HEAT_TO = 0.4, 1.4
+-- How long it has been falling as the scene ends (the fall goes on from there: Fall).
+Scene.DROPPED = (T.LENGTH :: number) - LAUNCH - FALL
 
 -- The headset: where the right hand closes on its band (the headset's own space), where it strikes the deck's floor out
 -- past the desk's end and where it skids to (Room's space, the floor's height).
@@ -227,6 +227,11 @@ local function power(stage: TStage, level: number, slit: Color3?)
 	rig.Cabin(pod, level / 4)
 	rig.Lamp(pod, level / 4)
 	rig.Beacon(pod, level / 4, 0)
+end
+
+-- Its hull's heat `fallen` seconds after it dropped (0 before).
+function Scene.Heat(fallen: number): number
+	return math.clamp((fallen - HEAT_FROM) / (HEAT_TO - HEAT_FROM), 0, 1)
 end
 
 -- The commander's walking pace: their walk's own.
@@ -328,8 +333,8 @@ local function desk(scene: TScene, t: number, dt: number)
 	for i, loss in LOSSES do
 		if once(scene, "race" .. i, loss.Race, t) then Room.Mode(room, loss.Who, "Race") end
 		if once(scene, "say" .. i, loss.Say, t) then
+			-- Its voice comes with the line (DialogueController.Bravo).
 			stage.Radio(loss.Text, 9, loss.Who, loss.Mood)
-			stage.Cue("Voice/" .. loss.Voice)
 			-- The last one: the head comes up to it.
 			if i == 4 then Commander.Pose(body, P.Console, 3, 1) end
 		end
@@ -406,7 +411,7 @@ local function desk(scene: TScene, t: number, dt: number)
 	if once(scene, "heave2", T.AFTER + 0.95, t) then Commander.Kick(body, C.TORSO + 3, 0.8) end
 	if once(scene, "resolve", T.RESOLVE, t) then Commander.Pose(body, P.Resolve, 3.2, 1) end
 	if once(scene, "lookBack", T.LOOK_BACK, t) then body.LookPoint = nil end
-	-- ECHO, unasked: the last pod readied, and the way to it lit down the room behind them.
+	-- GOOBER, unasked: the last pod readied, and the way to it lit down the room behind them.
 	if once(scene, "ready", T.READY, t) then stage.Say(Translate.Mark("Your pod is ready."), 1.4, "Neutral") end
 	if once(scene, "run", T.RUN, t) then
 		stage.Cue("Deck/Run")
@@ -670,15 +675,12 @@ local function drop(scene: TScene, t: number, dt: number): (CFrame, number)
 		stage.Cue("Events/PodDoorSlam")
 		scene.Shake = 1.2
 	end
-	-- It charges: its walls beat faster, its lights run up its fins, it shakes on its leaves.
+	-- It charges: its walls beat amber over their blue, faster and faster, and it shakes on its leaves. Its lights stay
+	-- all the way up, as they came on while the commander sat.
 	local charge = span(u, CHARGE, FALL)
 	if once(scene, "charge", T.LAUNCH + CHARGE, t) then stage.Cue("Events/DropPodChargeUp") end
-	local isBeat = u < FALL and math.floor(u * (6 + 10 * charge)) % 2 == 0
-	power(
-		stage,
-		math.max(1, charge * 4),
-		if u < CHARGE then rig.Colors.Boarded elseif isBeat then rig.Colors.Leaving else rig.Colors.Boarded
-	)
+	local isBeat = u >= CHARGE and u < FALL and math.floor(u * (6 + 10 * charge)) % 2 == 0
+	power(stage, 4, if isBeat then rig.Colors.Leaving else rig.Colors.Ready)
 	if once(scene, "hatch", T.LAUNCH + HATCH, t) then
 		stage.Cue("Events/PodUnlatch")
 		stage.Cue("Intro/Hatch")
@@ -704,6 +706,7 @@ local function drop(scene: TScene, t: number, dt: number): (CFrame, number)
 	elseif fall <= 0 then
 		rig.Thrust(pod, 0.5 * charge)
 	end
+	rig.Heat(pod, Scene.Heat(fall))
 	stage.Launch.Step(scene.Launch, charge, fall, PULL * math.max(fall, 0))
 	Commander.Place(body, seat(stage))
 	Commander.Step(body, dt)

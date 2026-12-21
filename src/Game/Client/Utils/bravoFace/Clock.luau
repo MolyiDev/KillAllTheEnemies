@@ -1,7 +1,7 @@
 --!strict
 -- A Bravo trooper's face over time: what Draw is told at a moment (its TLook), from the mood it was given, the line it
--- is saying (timed at the voice's pace, ECHO's pace) and its own clocks. A pure function of its state and the time, so
--- the radio's portrait and the head in the world, sampled at one time, show the one face.
+-- is saying (timed at the voice's pace, GOOBER's pace) and its own clocks. A pure function of its state and the time,
+-- so the radio's portrait and the head in the world, sampled at one time, show the one face.
 --
 -- How it moves (Assets/models/Bravo/faces/README.md, round 3): a glance is the pupil a pixel inside the eye; a blink is
 -- the lid in two steps; a mood change blinks through and the head hops a pixel, its face a frame behind; a fright
@@ -36,7 +36,7 @@ local Tune = table.freeze({
 	OVERSHOOT = { 0.07, 0.3 },
 	SHAKE_SECONDS = 0.3,
 	SHAKE_STEP = 0.05,
-	-- Blinks, as ECHO's: one in about BLINK_EVERY seconds, give or take half BLINK_SPREAD, a second now and then.
+	-- Blinks, as GOOBER's: one in about BLINK_EVERY seconds, give or take half BLINK_SPREAD, a second now and then.
 	BLINK_EVERY = 3.6,
 	BLINK_SPREAD = 1.6,
 	DOUBLE_CHANCE = 0.25,
@@ -45,7 +45,7 @@ local Tune = table.freeze({
 	-- Glances: how long one is held, quicker in a fright.
 	GAZE_EVERY = 2.2,
 	GAZE_EVERY_AFRAID = 0.8,
-	-- The voice: ECHO's pace.
+	-- The voice: GOOBER's pace.
 	LETTER = 0.055,
 	CLAUSE = 0.14,
 	SENTENCE = 0.28,

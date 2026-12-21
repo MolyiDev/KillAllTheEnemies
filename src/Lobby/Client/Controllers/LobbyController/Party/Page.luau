@@ -1,7 +1,7 @@
 --!nonstrict
--- The mission on the map's panel: its picture standing out over the panel's top, its map, name and goal, and what it
--- pays at the picked difficulty. Another picked, its page slides in from the right as the old one's words go, the
--- panel's colour turns to it and the prizes roll from what they were.
+-- The mission on the map's panel: its picture standing out over the panel's top, its map, name and its chapter of the
+-- story (TMission.Story), and what it pays at the picked difficulty. Another picked, its page slides in from the right
+-- as the old one's words go, the panel's colour turns to it and the prizes roll from what they were.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
@@ -30,7 +30,7 @@ local Progress = Motion.Progress
 local Layout = table.freeze({
 	WIDTH = 788,
 	PAD = 30,
-	HERO = 232,
+	HERO = 258,
 	TAGS_Y = 24,
 	TAG = 32,
 	TAG_TEXT = 21,
@@ -38,9 +38,13 @@ local Layout = table.freeze({
 	NAME_STEP = 57,
 	NAME_TEXT = 60,
 	NAME_WIDTH = 460,
-	GOAL_Y = 188,
-	GOAL_TEXT = 23,
-	PRIZES_Y = 242,
+	-- The story's few lines under the name, wrapped in its column left of the picture.
+	STORY_Y = 184,
+	STORY_TEXT = 21,
+	STORY_WIDTH = 450,
+	STORY_LINES = 3,
+	STORY_LINE = 24,
+	PRIZES_Y = 268,
 	PRIZES_HEIGHT = 56,
 	PRIZE_X = 150,
 	PRIZE_STEP = 220,
@@ -118,7 +122,7 @@ local function pageOf(state: Types.TLobbyState, elapsed: () -> number, mission: 
 			return math.round(opening + turning)
 		end)
 	end
-	local tagsSlide, goalSlide = slide(0), slide(3)
+	local tagsSlide, storySlide = slide(0), slide(3)
 
 	local names = {}
 	local nameMiddle = Layout.NAME_Y + (Layout.NAME_TEXT + Lettered.DeepOf(Layout.NAME_TEXT)) / 2
@@ -240,14 +244,18 @@ local function pageOf(state: Types.TLobbyState, elapsed: () -> number, mission: 
 		}),
 		names,
 		Label({
-			Name = "Goal",
+			Name = "Story",
 			Position = function()
-				return UDim2.fromOffset(Layout.PAD + goalSlide(), Layout.GOAL_Y)
+				return UDim2.fromOffset(Layout.PAD + storySlide(), Layout.STORY_Y)
 			end,
-			Size = UDim2.fromOffset(560, Layout.GOAL_TEXT + 5),
+			Size = UDim2.fromOffset(Layout.STORY_WIDTH, Layout.STORY_LINE * Layout.STORY_LINES),
 			FontFace = Font.DisplayBold,
-			TextSize = TextFit.Fit(mission.Goal, Layout.GOAL_TEXT, 560),
-			Text = mission.Goal,
+			-- A longer language's words drawn smaller to stay in its lines (TextFit measures in a wider face than this
+			-- one, which makes up for what a wrapped line wastes); at TextFit's least a fourth line still fits.
+			TextSize = TextFit.Fit(mission.Story, Layout.STORY_TEXT, Layout.STORY_WIDTH * Layout.STORY_LINES),
+			TextWrapped = true,
+			LineHeight = Layout.STORY_LINE / Layout.STORY_TEXT * 0.84,
+			Text = mission.Story,
 			TextColor3 = Color3.fromRGB(226, 216, 255),
 			TextTransparency = faded,
 			Visible = isDrawn,

@@ -24,7 +24,7 @@ local ARRIVAL = {
 	HAND_BACK = 0,
 	-- A skip cuts to here, the pods down and shut just before they lift off.
 	SKIP_TO = 0,
-	-- ECHO's, with its face's mood. Rich text: a word in a `<font color>` is lit and bobs (DialogueController).
+	-- GOOBER's, with its face's mood. Rich text: a word in a `<font color>` is lit and bobs (DialogueController).
 	LINES = table.freeze({
 		{ 0.5, "Determined", Translate.Mark("Pods away. Brace for the <font color='#FFC13B'>ground</font>!") },
 		{ 5.3, "Glad", Translate.Mark("Doors open. <font color='#FFC13B'>Good hunting</font>, squad!") },

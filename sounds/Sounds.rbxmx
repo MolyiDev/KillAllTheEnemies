@@ -32736,7 +32736,7 @@
         </Properties>
         <Item class="Sound" referent="3668">
           <Properties>
-            <string name="Name">Kane</string>
+            <string name="Name">Pilot1</string>
             <float name="PlaybackSpeed">1</float>
             <float name="xmlRead_MaxDistance_3">10000</float>
             <float name="EmitterSize">10</float>
@@ -32746,46 +32746,6 @@
         </Item>
         <Item class="Sound" referent="3669">
           <Properties>
-            <string name="Name">Doc</string>
-            <float name="PlaybackSpeed">1</float>
-            <float name="xmlRead_MaxDistance_3">10000</float>
-            <float name="EmitterSize">10</float>
-            <token name="RollOffMode">3</token>
-            <float name="Volume">1</float>
-          </Properties>
-        </Item>
-        <Item class="Sound" referent="3670">
-          <Properties>
-            <string name="Name">Mira</string>
-            <float name="PlaybackSpeed">1</float>
-            <float name="xmlRead_MaxDistance_3">10000</float>
-            <float name="EmitterSize">10</float>
-            <token name="RollOffMode">3</token>
-            <float name="Volume">1</float>
-          </Properties>
-        </Item>
-        <Item class="Sound" referent="3671">
-          <Properties>
-            <string name="Name">Reyes</string>
-            <float name="PlaybackSpeed">1</float>
-            <float name="xmlRead_MaxDistance_3">10000</float>
-            <float name="EmitterSize">10</float>
-            <token name="RollOffMode">3</token>
-            <float name="Volume">1</float>
-          </Properties>
-        </Item>
-        <Item class="Sound" referent="3672">
-          <Properties>
-            <string name="Name">Pilot1</string>
-            <float name="PlaybackSpeed">1</float>
-            <float name="xmlRead_MaxDistance_3">10000</float>
-            <float name="EmitterSize">10</float>
-            <token name="RollOffMode">3</token>
-            <float name="Volume">1</float>
-          </Properties>
-        </Item>
-        <Item class="Sound" referent="3673">
-          <Properties>
             <string name="Name">Pilot2</string>
             <float name="PlaybackSpeed">1</float>
             <float name="xmlRead_MaxDistance_3">10000</float>
@@ -32794,7 +32754,7 @@
             <float name="Volume">1</float>
           </Properties>
         </Item>
-        <Item class="Sound" referent="3674">
+        <Item class="Sound" referent="3670">
           <Properties>
             <string name="Name">Pilot3</string>
             <float name="PlaybackSpeed">1</float>
@@ -32806,15 +32766,15 @@
         </Item>
       </Item>
     </Item>
-    <Item class="Folder" referent="3675">
+    <Item class="Folder" referent="3671">
       <Properties>
         <string name="Name">Space</string>
       </Properties>
-      <Item class="Folder" referent="3676">
+      <Item class="Folder" referent="3672">
         <Properties>
           <string name="Name">Void</string>
         </Properties>
-        <Item class="Sound" referent="3677">
+        <Item class="Sound" referent="3673">
           <Properties>
             <string name="Name">Space_Void_S1</string>
             <float name="PlaybackSpeed">1</float>
@@ -32825,11 +32785,11 @@
           </Properties>
         </Item>
       </Item>
-      <Item class="Folder" referent="3678">
+      <Item class="Folder" referent="3674">
         <Properties>
           <string name="Name">MeteorLand</string>
         </Properties>
-        <Item class="Sound" referent="3679">
+        <Item class="Sound" referent="3675">
           <Properties>
             <string name="Name">Space_MeteorLand_S1</string>
             <float name="PlaybackSpeed">1</float>
@@ -32839,7 +32799,7 @@
             <float name="Volume">0.448</float>
           </Properties>
         </Item>
-        <Item class="Sound" referent="3680">
+        <Item class="Sound" referent="3676">
           <Properties>
             <string name="Name">Space_MeteorLand_S2</string>
             <float name="PlaybackSpeed">1</float>
@@ -32849,7 +32809,7 @@
             <float name="Volume">0.536</float>
           </Properties>
         </Item>
-        <Item class="Sound" referent="3681">
+        <Item class="Sound" referent="3677">
           <Properties>
             <string name="Name">Space_MeteorLand_S3</string>
             <float name="PlaybackSpeed">1</float>
@@ -32859,7 +32819,7 @@
             <float name="Volume">0.731</float>
           </Properties>
         </Item>
-        <Item class="Sound" referent="3682">
+        <Item class="Sound" referent="3678">
           <Properties>
             <string name="Name">Space_MeteorLand_S4</string>
             <float name="PlaybackSpeed">1</float>
@@ -32869,7 +32829,7 @@
             <float name="Volume">0.585</float>
           </Properties>
         </Item>
-        <Item class="Sound" referent="3683">
+        <Item class="Sound" referent="3679">
           <Properties>
             <string name="Name">Space_MeteorLand_S5</string>
             <float name="PlaybackSpeed">1</float>
@@ -32879,7 +32839,7 @@
             <float name="Volume">0.545</float>
           </Properties>
         </Item>
-        <Item class="Sound" referent="3684">
+        <Item class="Sound" referent="3680">
           <Properties>
             <string name="Name">Space_MeteorLand_S6</string>
             <float name="PlaybackSpeed">1</float>
@@ -32890,11 +32850,11 @@
           </Properties>
         </Item>
       </Item>
-      <Item class="Folder" referent="3685">
+      <Item class="Folder" referent="3681">
         <Properties>
           <string name="Name">MeteorPass</string>
         </Properties>
-        <Item class="Sound" referent="3686">
+        <Item class="Sound" referent="3682">
           <Properties>
             <string name="Name">Space_MeteorPass_S1</string>
             <float name="PlaybackSpeed">1</float>
@@ -32904,7 +32864,7 @@
             <float name="Volume">0.547</float>
           </Properties>
         </Item>
-        <Item class="Sound" referent="3687">
+        <Item class="Sound" referent="3683">
           <Properties>
             <string name="Name">Space_MeteorPass_S2</string>
             <float name="PlaybackSpeed">1</float>
@@ -32914,7 +32874,7 @@
             <float name="Volume">0.524</float>
           </Properties>
         </Item>
-        <Item class="Sound" referent="3688">
+        <Item class="Sound" referent="3684">
           <Properties>
             <string name="Name">Space_MeteorPass_S3</string>
             <float name="PlaybackSpeed">1</float>
@@ -32925,11 +32885,11 @@
           </Properties>
         </Item>
       </Item>
-      <Item class="Folder" referent="3689">
+      <Item class="Folder" referent="3685">
         <Properties>
           <string name="Name">MeteorFall</string>
         </Properties>
-        <Item class="Sound" referent="3690">
+        <Item class="Sound" referent="3686">
           <Properties>
             <string name="Name">Space_MeteorFall_S1</string>
             <float name="PlaybackSpeed">1</float>
@@ -32939,7 +32899,7 @@
             <float name="Volume">0.221</float>
           </Properties>
         </Item>
-        <Item class="Sound" referent="3691">
+        <Item class="Sound" referent="3687">
           <Properties>
             <string name="Name">Space_MeteorFall_S2</string>
             <float name="PlaybackSpeed">1</float>
@@ -32949,7 +32909,7 @@
             <float name="Volume">0.21</float>
           </Properties>
         </Item>
-        <Item class="Sound" referent="3692">
+        <Item class="Sound" referent="3688">
           <Properties>
             <string name="Name">Space_MeteorFall_S3</string>
             <float name="PlaybackSpeed">1</float>
@@ -32959,7 +32919,7 @@
             <float name="Volume">0.211</float>
           </Properties>
         </Item>
-        <Item class="Sound" referent="3693">
+        <Item class="Sound" referent="3689">
           <Properties>
             <string name="Name">Space_MeteorFall_S4</string>
             <float name="PlaybackSpeed">1</float>
@@ -32969,7 +32929,7 @@
             <float name="Volume">0.212</float>
           </Properties>
         </Item>
-        <Item class="Sound" referent="3694">
+        <Item class="Sound" referent="3690">
           <Properties>
             <string name="Name">Space_MeteorFall_S5</string>
             <float name="PlaybackSpeed">1</float>
@@ -32979,7 +32939,7 @@
             <float name="Volume">0.214</float>
           </Properties>
         </Item>
-        <Item class="Sound" referent="3695">
+        <Item class="Sound" referent="3691">
           <Properties>
             <string name="Name">Space_MeteorFall_S6</string>
             <float name="PlaybackSpeed">1</float>
@@ -32990,11 +32950,11 @@
           </Properties>
         </Item>
       </Item>
-      <Item class="Folder" referent="3696">
+      <Item class="Folder" referent="3692">
         <Properties>
           <string name="Name">HeatHard</string>
         </Properties>
-        <Item class="Sound" referent="3697">
+        <Item class="Sound" referent="3693">
           <Properties>
             <string name="Name">Space_HeatHard_S1</string>
             <float name="PlaybackSpeed">1</float>
@@ -33005,11 +32965,11 @@
           </Properties>
         </Item>
       </Item>
-      <Item class="Folder" referent="3698">
+      <Item class="Folder" referent="3694">
         <Properties>
           <string name="Name">HeatNightmare</string>
         </Properties>
-        <Item class="Sound" referent="3699">
+        <Item class="Sound" referent="3695">
           <Properties>
             <string name="Name">Space_HeatNightmare_S1</string>
             <float name="PlaybackSpeed">1</float>
@@ -33020,11 +32980,11 @@
           </Properties>
         </Item>
       </Item>
-      <Item class="Folder" referent="3700">
+      <Item class="Folder" referent="3696">
         <Properties>
           <string name="Name">HeatHell</string>
         </Properties>
-        <Item class="Sound" referent="3701">
+        <Item class="Sound" referent="3697">
           <Properties>
             <string name="Name">Space_HeatHell_S1</string>
             <float name="PlaybackSpeed">1</float>
@@ -33035,11 +32995,11 @@
           </Properties>
         </Item>
       </Item>
-      <Item class="Folder" referent="3702">
+      <Item class="Folder" referent="3698">
         <Properties>
           <string name="Name">HeatNormal</string>
         </Properties>
-        <Item class="Sound" referent="3703">
+        <Item class="Sound" referent="3699">
           <Properties>
             <string name="Name">Space_HeatNormal_S1</string>
             <float name="PlaybackSpeed">1</float>
@@ -33051,15 +33011,15 @@
         </Item>
       </Item>
     </Item>
-    <Item class="Folder" referent="3704">
+    <Item class="Folder" referent="3700">
       <Properties>
         <string name="Name">Stall</string>
       </Properties>
-      <Item class="Folder" referent="3705">
+      <Item class="Folder" referent="3701">
         <Properties>
           <string name="Name">Fall</string>
         </Properties>
-        <Item class="Sound" referent="3706">
+        <Item class="Sound" referent="3702">
           <Properties>
             <string name="Name">Stall_Fall_1</string>
             <float name="PlaybackSpeed">1</float>
@@ -33069,7 +33029,7 @@
             <float name="Volume">1</float>
           </Properties>
         </Item>
-        <Item class="Sound" referent="3707">
+        <Item class="Sound" referent="3703">
           <Properties>
             <string name="Name">Stall_Fall_2</string>
             <float name="PlaybackSpeed">1</float>
@@ -33079,7 +33039,7 @@
             <float name="Volume">1</float>
           </Properties>
         </Item>
-        <Item class="Sound" referent="3708">
+        <Item class="Sound" referent="3704">
           <Properties>
             <string name="Name">Stall_Fall_3</string>
             <float name="PlaybackSpeed">1</float>
@@ -33089,7 +33049,7 @@
             <float name="Volume">1</float>
           </Properties>
         </Item>
-        <Item class="Sound" referent="3709">
+        <Item class="Sound" referent="3705">
           <Properties>
             <string name="Name">Stall_Fall_4</string>
             <float name="PlaybackSpeed">1</float>
@@ -33100,11 +33060,11 @@
           </Properties>
         </Item>
       </Item>
-      <Item class="Folder" referent="3710">
+      <Item class="Folder" referent="3706">
         <Properties>
           <string name="Name">Brake</string>
         </Properties>
-        <Item class="Sound" referent="3711">
+        <Item class="Sound" referent="3707">
           <Properties>
             <string name="Name">Stall_Brake_1</string>
             <float name="PlaybackSpeed">1</float>
@@ -33114,7 +33074,7 @@
             <float name="Volume">1</float>
           </Properties>
         </Item>
-        <Item class="Sound" referent="3712">
+        <Item class="Sound" referent="3708">
           <Properties>
             <string name="Name">Stall_Brake_2</string>
             <float name="PlaybackSpeed">1</float>
@@ -33124,7 +33084,7 @@
             <float name="Volume">1.04198</float>
           </Properties>
         </Item>
-        <Item class="Sound" referent="3713">
+        <Item class="Sound" referent="3709">
           <Properties>
             <string name="Name">Stall_Brake_3</string>
             <float name="PlaybackSpeed">1</float>
@@ -33134,7 +33094,7 @@
             <float name="Volume">1</float>
           </Properties>
         </Item>
-        <Item class="Sound" referent="3714">
+        <Item class="Sound" referent="3710">
           <Properties>
             <string name="Name">Stall_Brake_4</string>
             <float name="PlaybackSpeed">1</float>
@@ -33144,7 +33104,7 @@
             <float name="Volume">1.09535</float>
           </Properties>
         </Item>
-        <Item class="Sound" referent="3715">
+        <Item class="Sound" referent="3711">
           <Properties>
             <string name="Name">Stall_Brake_5</string>
             <float name="PlaybackSpeed">1</float>
@@ -33154,7 +33114,7 @@
             <float name="Volume">1.08564</float>
           </Properties>
         </Item>
-        <Item class="Sound" referent="3716">
+        <Item class="Sound" referent="3712">
           <Properties>
             <string name="Name">Stall_Brake_6</string>
             <float name="PlaybackSpeed">1</float>
@@ -33165,11 +33125,11 @@
           </Properties>
         </Item>
       </Item>
-      <Item class="Folder" referent="3717">
+      <Item class="Folder" referent="3713">
         <Properties>
           <string name="Name">Cap</string>
         </Properties>
-        <Item class="Sound" referent="3718">
+        <Item class="Sound" referent="3714">
           <Properties>
             <string name="Name">Stall_Cap_1</string>
             <float name="PlaybackSpeed">1</float>
@@ -33179,7 +33139,7 @@
             <float name="Volume">1</float>
           </Properties>
         </Item>
-        <Item class="Sound" referent="3719">
+        <Item class="Sound" referent="3715">
           <Properties>
             <string name="Name">Stall_Cap_2</string>
             <float name="PlaybackSpeed">1</float>
@@ -33190,11 +33150,11 @@
           </Properties>
         </Item>
       </Item>
-      <Item class="Folder" referent="3720">
+      <Item class="Folder" referent="3716">
         <Properties>
           <string name="Name">Jump</string>
         </Properties>
-        <Item class="Sound" referent="3721">
+        <Item class="Sound" referent="3717">
           <Properties>
             <string name="Name">Stall_Jump_1</string>
             <float name="PlaybackSpeed">1</float>
@@ -33204,7 +33164,7 @@
             <float name="Volume">1</float>
           </Properties>
         </Item>
-        <Item class="Sound" referent="3722">
+        <Item class="Sound" referent="3718">
           <Properties>
             <string name="Name">Stall_Jump_2</string>
             <float name="PlaybackSpeed">1</float>
@@ -33214,7 +33174,7 @@
             <float name="Volume">1.04822</float>
           </Properties>
         </Item>
-        <Item class="Sound" referent="3723">
+        <Item class="Sound" referent="3719">
           <Properties>
             <string name="Name">Stall_Jump_3</string>
             <float name="PlaybackSpeed">1</float>
@@ -33224,7 +33184,7 @@
             <float name="Volume">1</float>
           </Properties>
         </Item>
-        <Item class="Sound" referent="3724">
+        <Item class="Sound" referent="3720">
           <Properties>
             <string name="Name">Stall_Jump_4</string>
             <float name="PlaybackSpeed">1</float>
@@ -33234,7 +33194,7 @@
             <float name="Volume">1.05381</float>
           </Properties>
         </Item>
-        <Item class="Sound" referent="3725">
+        <Item class="Sound" referent="3721">
           <Properties>
             <string name="Name">Stall_Jump_5</string>
             <float name="PlaybackSpeed">1</float>
@@ -33244,7 +33204,7 @@
             <float name="Volume">1</float>
           </Properties>
         </Item>
-        <Item class="Sound" referent="3726">
+        <Item class="Sound" referent="3722">
           <Properties>
             <string name="Name">Stall_Jump_6</string>
             <float name="PlaybackSpeed">1</float>
@@ -33255,11 +33215,11 @@
           </Properties>
         </Item>
       </Item>
-      <Item class="Folder" referent="3727">
+      <Item class="Folder" referent="3723">
         <Properties>
           <string name="Name">Clap</string>
         </Properties>
-        <Item class="Sound" referent="3728">
+        <Item class="Sound" referent="3724">
           <Properties>
             <string name="Name">Stall_Clap_1</string>
             <float name="PlaybackSpeed">1</float>
@@ -33269,7 +33229,7 @@
             <float name="Volume">1</float>
           </Properties>
         </Item>
-        <Item class="Sound" referent="3729">
+        <Item class="Sound" referent="3725">
           <Properties>
             <string name="Name">Stall_Clap_2</string>
             <float name="PlaybackSpeed">1</float>
@@ -33279,7 +33239,7 @@
             <float name="Volume">1</float>
           </Properties>
         </Item>
-        <Item class="Sound" referent="3730">
+        <Item class="Sound" referent="3726">
           <Properties>
             <string name="Name">Stall_Clap_3</string>
             <float name="PlaybackSpeed">1</float>
@@ -33289,7 +33249,7 @@
             <float name="Volume">1</float>
           </Properties>
         </Item>
-        <Item class="Sound" referent="3731">
+        <Item class="Sound" referent="3727">
           <Properties>
             <string name="Name">Stall_Clap_4</string>
             <float name="PlaybackSpeed">1</float>
@@ -33299,7 +33259,7 @@
             <float name="Volume">1</float>
           </Properties>
         </Item>
-        <Item class="Sound" referent="3732">
+        <Item class="Sound" referent="3728">
           <Properties>
             <string name="Name">Stall_Clap_5</string>
             <float name="PlaybackSpeed">1</float>
@@ -33309,7 +33269,7 @@
             <float name="Volume">1</float>
           </Properties>
         </Item>
-        <Item class="Sound" referent="3733">
+        <Item class="Sound" referent="3729">
           <Properties>
             <string name="Name">Stall_Clap_6</string>
             <float name="PlaybackSpeed">1</float>
@@ -33320,11 +33280,11 @@
           </Properties>
         </Item>
       </Item>
-      <Item class="Folder" referent="3734">
+      <Item class="Folder" referent="3730">
         <Properties>
           <string name="Name">Charge</string>
         </Properties>
-        <Item class="Sound" referent="3735">
+        <Item class="Sound" referent="3731">
           <Properties>
             <string name="Name">Stall_Charge_1</string>
             <float name="PlaybackSpeed">1</float>
@@ -33334,7 +33294,7 @@
             <float name="Volume">1.4281</float>
           </Properties>
         </Item>
-        <Item class="Sound" referent="3736">
+        <Item class="Sound" referent="3732">
           <Properties>
             <string name="Name">Stall_Charge_2</string>
             <float name="PlaybackSpeed">1</float>
@@ -33344,7 +33304,7 @@
             <float name="Volume">1</float>
           </Properties>
         </Item>
-        <Item class="Sound" referent="3737">
+        <Item class="Sound" referent="3733">
           <Properties>
             <string name="Name">Stall_Charge_3</string>
             <float name="PlaybackSpeed">1</float>
@@ -33355,11 +33315,11 @@
           </Properties>
         </Item>
       </Item>
-      <Item class="Folder" referent="3738">
+      <Item class="Folder" referent="3734">
         <Properties>
           <string name="Name">Launch</string>
         </Properties>
-        <Item class="Sound" referent="3739">
+        <Item class="Sound" referent="3735">
           <Properties>
             <string name="Name">Stall_Launch_1</string>
             <float name="PlaybackSpeed">1</float>
@@ -33369,7 +33329,7 @@
             <float name="Volume">1.15127</float>
           </Properties>
         </Item>
-        <Item class="Sound" referent="3740">
+        <Item class="Sound" referent="3736">
           <Properties>
             <string name="Name">Stall_Launch_2</string>
             <float name="PlaybackSpeed">1</float>
@@ -33379,7 +33339,7 @@
             <float name="Volume">1.03411</float>
           </Properties>
         </Item>
-        <Item class="Sound" referent="3741">
+        <Item class="Sound" referent="3737">
           <Properties>
             <string name="Name">Stall_Launch_3</string>
             <float name="PlaybackSpeed">1</float>
@@ -33390,11 +33350,11 @@
           </Properties>
         </Item>
       </Item>
-      <Item class="Folder" referent="3742">
+      <Item class="Folder" referent="3738">
         <Properties>
           <string name="Name">Stands</string>
         </Properties>
-        <Item class="Sound" referent="3743">
+        <Item class="Sound" referent="3739">
           <Properties>
             <string name="Name">Stall_Stands_1</string>
             <float name="PlaybackSpeed">1</float>
@@ -33404,7 +33364,7 @@
             <float name="Volume">1</float>
           </Properties>
         </Item>
-        <Item class="Sound" referent="3744">
+        <Item class="Sound" referent="3740">
           <Properties>
             <string name="Name">Stall_Stands_2</string>
             <float name="PlaybackSpeed">1</float>
@@ -33414,7 +33374,7 @@
             <float name="Volume">1.05519</float>
           </Properties>
         </Item>
-        <Item class="Sound" referent="3745">
+        <Item class="Sound" referent="3741">
           <Properties>
             <string name="Name">Stall_Stands_3</string>
             <float name="PlaybackSpeed">1</float>
@@ -33425,11 +33385,11 @@
           </Properties>
         </Item>
       </Item>
-      <Item class="Folder" referent="3746">
+      <Item class="Folder" referent="3742">
         <Properties>
           <string name="Name">Draw</string>
         </Properties>
-        <Item class="Sound" referent="3747">
+        <Item class="Sound" referent="3743">
           <Properties>
             <string name="Name">Stall_Draw_1</string>
             <float name="PlaybackSpeed">1</float>
@@ -33439,7 +33399,7 @@
             <float name="Volume">1</float>
           </Properties>
         </Item>
-        <Item class="Sound" referent="3748">
+        <Item class="Sound" referent="3744">
           <Properties>
             <string name="Name">Stall_Draw_2</string>
             <float name="PlaybackSpeed">1</float>
@@ -33449,7 +33409,7 @@
             <float name="Volume">1</float>
           </Properties>
         </Item>
-        <Item class="Sound" referent="3749">
+        <Item class="Sound" referent="3745">
           <Properties>
             <string name="Name">Stall_Draw_3</string>
             <float name="PlaybackSpeed">1</float>
@@ -33459,7 +33419,7 @@
             <float name="Volume">1</float>
           </Properties>
         </Item>
-        <Item class="Sound" referent="3750">
+        <Item class="Sound" referent="3746">
           <Properties>
             <string name="Name">Stall_Draw_4</string>
             <float name="PlaybackSpeed">1</float>
@@ -33469,7 +33429,7 @@
             <float name="Volume">1</float>
           </Properties>
         </Item>
-        <Item class="Sound" referent="3751">
+        <Item class="Sound" referent="3747">
           <Properties>
             <string name="Name">Stall_Draw_5</string>
             <float name="PlaybackSpeed">1</float>
@@ -33479,7 +33439,7 @@
             <float name="Volume">1</float>
           </Properties>
         </Item>
-        <Item class="Sound" referent="3752">
+        <Item class="Sound" referent="3748">
           <Properties>
             <string name="Name">Stall_Draw_6</string>
             <float name="PlaybackSpeed">1</float>
@@ -33489,7 +33449,7 @@
             <float name="Volume">1</float>
           </Properties>
         </Item>
-        <Item class="Sound" referent="3753">
+        <Item class="Sound" referent="3749">
           <Properties>
             <string name="Name">Stall_Draw_7</string>
             <float name="PlaybackSpeed">1</float>
@@ -33499,7 +33459,7 @@
             <float name="Volume">1</float>
           </Properties>
         </Item>
-        <Item class="Sound" referent="3754">
+        <Item class="Sound" referent="3750">
           <Properties>
             <string name="Name">Stall_Draw_8</string>
             <float name="PlaybackSpeed">1</float>
@@ -33510,11 +33470,11 @@
           </Properties>
         </Item>
       </Item>
-      <Item class="Folder" referent="3755">
+      <Item class="Folder" referent="3751">
         <Properties>
           <string name="Name">Set</string>
         </Properties>
-        <Item class="Sound" referent="3756">
+        <Item class="Sound" referent="3752">
           <Properties>
             <string name="Name">Stall_Set_1</string>
             <float name="PlaybackSpeed">1</float>
@@ -33524,7 +33484,7 @@
             <float name="Volume">1</float>
           </Properties>
         </Item>
-        <Item class="Sound" referent="3757">
+        <Item class="Sound" referent="3753">
           <Properties>
             <string name="Name">Stall_Set_2</string>
             <float name="PlaybackSpeed">1</float>
@@ -33534,7 +33494,7 @@
             <float name="Volume">1</float>
           </Properties>
         </Item>
-        <Item class="Sound" referent="3758">
+        <Item class="Sound" referent="3754">
           <Properties>
             <string name="Name">Stall_Set_3</string>
             <float name="PlaybackSpeed">1</float>
@@ -33544,7 +33504,7 @@
             <float name="Volume">1</float>
           </Properties>
         </Item>
-        <Item class="Sound" referent="3759">
+        <Item class="Sound" referent="3755">
           <Properties>
             <string name="Name">Stall_Set_4</string>
             <float name="PlaybackSpeed">1</float>
@@ -33555,11 +33515,11 @@
           </Properties>
         </Item>
       </Item>
-      <Item class="Folder" referent="3760">
+      <Item class="Folder" referent="3756">
         <Properties>
           <string name="Name">Dice</string>
         </Properties>
-        <Item class="Sound" referent="3761">
+        <Item class="Sound" referent="3757">
           <Properties>
             <string name="Name">Stall_Dice_1</string>
             <float name="PlaybackSpeed">1</float>
@@ -33569,7 +33529,7 @@
             <float name="Volume">2.81088</float>
           </Properties>
         </Item>
-        <Item class="Sound" referent="3762">
+        <Item class="Sound" referent="3758">
           <Properties>
             <string name="Name">Stall_Dice_2</string>
             <float name="PlaybackSpeed">1</float>
@@ -33580,11 +33540,11 @@
           </Properties>
         </Item>
       </Item>
-      <Item class="Folder" referent="3763">
+      <Item class="Folder" referent="3759">
         <Properties>
           <string name="Name">Vases</string>
         </Properties>
-        <Item class="Sound" referent="3764">
+        <Item class="Sound" referent="3760">
           <Properties>
             <string name="Name">Stall_Vases_1</string>
             <float name="PlaybackSpeed">1</float>
@@ -33594,7 +33554,7 @@
             <float name="Volume">1</float>
           </Properties>
         </Item>
-        <Item class="Sound" referent="3765">
+        <Item class="Sound" referent="3761">
           <Properties>
             <string name="Name">Stall_Vases_2</string>
             <float name="PlaybackSpeed">1</float>
@@ -33605,11 +33565,11 @@
           </Properties>
         </Item>
       </Item>
-      <Item class="Folder" referent="3766">
+      <Item class="Folder" referent="3762">
         <Properties>
           <string name="Name">Snap</string>
         </Properties>
-        <Item class="Sound" referent="3767">
+        <Item class="Sound" referent="3763">
           <Properties>
             <string name="Name">Stall_Snap_1</string>
             <float name="PlaybackSpeed">1</float>
@@ -33619,7 +33579,7 @@
             <float name="Volume">1</float>
           </Properties>
         </Item>
-        <Item class="Sound" referent="3768">
+        <Item class="Sound" referent="3764">
           <Properties>
             <string name="Name">Stall_Snap_2</string>
             <float name="PlaybackSpeed">1</float>
@@ -33629,7 +33589,7 @@
             <float name="Volume">1</float>
           </Properties>
         </Item>
-        <Item class="Sound" referent="3769">
+        <Item class="Sound" referent="3765">
           <Properties>
             <string name="Name">Stall_Snap_3</string>
             <float name="PlaybackSpeed">1</float>
@@ -33639,7 +33599,7 @@
             <float name="Volume">1</float>
           </Properties>
         </Item>
-        <Item class="Sound" referent="3770">
+        <Item class="Sound" referent="3766">
           <Properties>
             <string name="Name">Stall_Snap_4</string>
             <float name="PlaybackSpeed">1</float>
@@ -33649,7 +33609,7 @@
             <float name="Volume">1</float>
           </Properties>
         </Item>
-        <Item class="Sound" referent="3771">
+        <Item class="Sound" referent="3767">
           <Properties>
             <string name="Name">Stall_Snap_5</string>
             <float name="PlaybackSpeed">1</float>
@@ -33659,7 +33619,7 @@
             <float name="Volume">1</float>
           </Properties>
         </Item>
-        <Item class="Sound" referent="3772">
+        <Item class="Sound" referent="3768">
           <Properties>
             <string name="Name">Stall_Snap_6</string>
             <float name="PlaybackSpeed">1</float>
@@ -33670,11 +33630,11 @@
           </Properties>
         </Item>
       </Item>
-      <Item class="Folder" referent="3773">
+      <Item class="Folder" referent="3769">
         <Properties>
           <string name="Name">Bought</string>
         </Properties>
-        <Item class="Sound" referent="3774">
+        <Item class="Sound" referent="3770">
           <Properties>
             <string name="Name">Stall_Bought_1</string>
             <float name="PlaybackSpeed">1</float>
@@ -33684,7 +33644,7 @@
             <float name="Volume">1</float>
           </Properties>
         </Item>
-        <Item class="Sound" referent="3775">
+        <Item class="Sound" referent="3771">
           <Properties>
             <string name="Name">Stall_Bought_2</string>
             <float name="PlaybackSpeed">1</float>
@@ -33694,7 +33654,7 @@
             <float name="Volume">1</float>
           </Properties>
         </Item>
-        <Item class="Sound" referent="3776">
+        <Item class="Sound" referent="3772">
           <Properties>
             <string name="Name">Stall_Bought_3</string>
             <float name="PlaybackSpeed">1</float>
@@ -33704,7 +33664,7 @@
             <float name="Volume">1</float>
           </Properties>
         </Item>
-        <Item class="Sound" referent="3777">
+        <Item class="Sound" referent="3773">
           <Properties>
             <string name="Name">Stall_Bought_4</string>
             <float name="PlaybackSpeed">1</float>
@@ -33714,7 +33674,7 @@
             <float name="Volume">1</float>
           </Properties>
         </Item>
-        <Item class="Sound" referent="3778">
+        <Item class="Sound" referent="3774">
           <Properties>
             <string name="Name">Stall_Bought_5</string>
             <float name="PlaybackSpeed">1</float>
@@ -33724,7 +33684,7 @@
             <float name="Volume">1</float>
           </Properties>
         </Item>
-        <Item class="Sound" referent="3779">
+        <Item class="Sound" referent="3775">
           <Properties>
             <string name="Name">Stall_Bought_6</string>
             <float name="PlaybackSpeed">1</float>
@@ -33735,11 +33695,11 @@
           </Properties>
         </Item>
       </Item>
-      <Item class="Folder" referent="3780">
+      <Item class="Folder" referent="3776">
         <Properties>
           <string name="Name">Refused</string>
         </Properties>
-        <Item class="Sound" referent="3781">
+        <Item class="Sound" referent="3777">
           <Properties>
             <string name="Name">Stall_Refused_1</string>
             <float name="PlaybackSpeed">1</float>
@@ -33749,7 +33709,7 @@
             <float name="Volume">1</float>
           </Properties>
         </Item>
-        <Item class="Sound" referent="3782">
+        <Item class="Sound" referent="3778">
           <Properties>
             <string name="Name">Stall_Refused_2</string>
             <float name="PlaybackSpeed">1</float>
@@ -33760,11 +33720,11 @@
           </Properties>
         </Item>
       </Item>
-      <Item class="Folder" referent="3783">
+      <Item class="Folder" referent="3779">
         <Properties>
           <string name="Name">Shredder</string>
         </Properties>
-        <Item class="Sound" referent="3784">
+        <Item class="Sound" referent="3780">
           <Properties>
             <string name="Name">Stall_Shredder_1</string>
             <float name="PlaybackSpeed">1</float>
@@ -33774,7 +33734,7 @@
             <float name="Volume">1</float>
           </Properties>
         </Item>
-        <Item class="Sound" referent="3785">
+        <Item class="Sound" referent="3781">
           <Properties>
             <string name="Name">Stall_Shredder_2</string>
             <float name="PlaybackSpeed">1</float>
@@ -33784,7 +33744,7 @@
             <float name="Volume">1</float>
           </Properties>
         </Item>
-        <Item class="Sound" referent="3786">
+        <Item class="Sound" referent="3782">
           <Properties>
             <string name="Name">Stall_Shredder_3</string>
             <float name="PlaybackSpeed">1</float>
@@ -33795,11 +33755,11 @@
           </Properties>
         </Item>
       </Item>
-      <Item class="Folder" referent="3787">
+      <Item class="Folder" referent="3783">
         <Properties>
           <string name="Name">Sweep</string>
         </Properties>
-        <Item class="Sound" referent="3788">
+        <Item class="Sound" referent="3784">
           <Properties>
             <string name="Name">Stall_Sweep_1</string>
             <float name="PlaybackSpeed">1</float>
@@ -33809,7 +33769,7 @@
             <float name="Volume">1</float>
           </Properties>
         </Item>
-        <Item class="Sound" referent="3789">
+        <Item class="Sound" referent="3785">
           <Properties>
             <string name="Name">Stall_Sweep_2</string>
             <float name="PlaybackSpeed">1</float>
@@ -33819,7 +33779,7 @@
             <float name="Volume">1</float>
           </Properties>
         </Item>
-        <Item class="Sound" referent="3790">
+        <Item class="Sound" referent="3786">
           <Properties>
             <string name="Name">Stall_Sweep_3</string>
             <float name="PlaybackSpeed">1</float>
@@ -33829,7 +33789,7 @@
             <float name="Volume">1</float>
           </Properties>
         </Item>
-        <Item class="Sound" referent="3791">
+        <Item class="Sound" referent="3787">
           <Properties>
             <string name="Name">Stall_Sweep_4</string>
             <float name="PlaybackSpeed">1</float>
@@ -33839,7 +33799,7 @@
             <float name="Volume">1</float>
           </Properties>
         </Item>
-        <Item class="Sound" referent="3792">
+        <Item class="Sound" referent="3788">
           <Properties>
             <string name="Name">Stall_Sweep_5</string>
             <float name="PlaybackSpeed">1</float>
@@ -33849,7 +33809,7 @@
             <float name="Volume">1</float>
           </Properties>
         </Item>
-        <Item class="Sound" referent="3793">
+        <Item class="Sound" referent="3789">
           <Properties>
             <string name="Name">Stall_Sweep_6</string>
             <float name="PlaybackSpeed">1</float>
@@ -33860,11 +33820,11 @@
           </Properties>
         </Item>
       </Item>
-      <Item class="Folder" referent="3794">
+      <Item class="Folder" referent="3790">
         <Properties>
           <string name="Name">Hole</string>
         </Properties>
-        <Item class="Sound" referent="3795">
+        <Item class="Sound" referent="3791">
           <Properties>
             <string name="Name">Stall_Hole_1</string>
             <float name="PlaybackSpeed">1</float>
@@ -33874,7 +33834,7 @@
             <float name="Volume">1.51073</float>
           </Properties>
         </Item>
-        <Item class="Sound" referent="3796">
+        <Item class="Sound" referent="3792">
           <Properties>
             <string name="Name">Stall_Hole_2</string>
             <float name="PlaybackSpeed">1</float>
@@ -33884,7 +33844,7 @@
             <float name="Volume">1.7103</float>
           </Properties>
         </Item>
-        <Item class="Sound" referent="3797">
+        <Item class="Sound" referent="3793">
           <Properties>
             <string name="Name">Stall_Hole_3</string>
             <float name="PlaybackSpeed">1</float>
@@ -33895,11 +33855,11 @@
           </Properties>
         </Item>
       </Item>
-      <Item class="Folder" referent="3798">
+      <Item class="Folder" referent="3794">
         <Properties>
           <string name="Name">Roar</string>
         </Properties>
-        <Item class="Sound" referent="3799">
+        <Item class="Sound" referent="3795">
           <Properties>
             <string name="Name">Stall_Roar_1</string>
             <float name="PlaybackSpeed">1</float>
@@ -33909,7 +33869,7 @@
             <float name="Volume">1.02804</float>
           </Properties>
         </Item>
-        <Item class="Sound" referent="3800">
+        <Item class="Sound" referent="3796">
           <Properties>
             <string name="Name">Stall_Roar_2</string>
             <float name="PlaybackSpeed">1</float>
@@ -33920,11 +33880,11 @@
           </Properties>
         </Item>
       </Item>
-      <Item class="Folder" referent="3801">
+      <Item class="Folder" referent="3797">
         <Properties>
           <string name="Name">Slam</string>
         </Properties>
-        <Item class="Sound" referent="3802">
+        <Item class="Sound" referent="3798">
           <Properties>
             <string name="Name">Stall_Slam_1</string>
             <float name="PlaybackSpeed">1</float>
@@ -33934,7 +33894,7 @@
             <float name="Volume">1</float>
           </Properties>
         </Item>
-        <Item class="Sound" referent="3803">
+        <Item class="Sound" referent="3799">
           <Properties>
             <string name="Name">Stall_Slam_2</string>
             <float name="PlaybackSpeed">1</float>
@@ -33944,7 +33904,7 @@
             <float name="Volume">1</float>
           </Properties>
         </Item>
-        <Item class="Sound" referent="3804">
+        <Item class="Sound" referent="3800">
           <Properties>
             <string name="Name">Stall_Slam_3</string>
             <float name="PlaybackSpeed">1</float>
@@ -33954,7 +33914,7 @@
             <float name="Volume">1.14179</float>
           </Properties>
         </Item>
-        <Item class="Sound" referent="3805">
+        <Item class="Sound" referent="3801">
           <Properties>
             <string name="Name">Stall_Slam_4</string>
             <float name="PlaybackSpeed">1</float>
@@ -33965,11 +33925,11 @@
           </Properties>
         </Item>
       </Item>
-      <Item class="Folder" referent="3806">
+      <Item class="Folder" referent="3802">
         <Properties>
           <string name="Name">Wings</string>
         </Properties>
-        <Item class="Sound" referent="3807">
+        <Item class="Sound" referent="3803">
           <Properties>
             <string name="Name">Stall_Wings_1</string>
             <float name="PlaybackSpeed">1</float>
@@ -33979,7 +33939,7 @@
             <float name="Volume">1</float>
           </Properties>
         </Item>
-        <Item class="Sound" referent="3808">
+        <Item class="Sound" referent="3804">
           <Properties>
             <string name="Name">Stall_Wings_2</string>
             <float name="PlaybackSpeed">1</float>
@@ -33990,11 +33950,11 @@
           </Properties>
         </Item>
       </Item>
-      <Item class="Folder" referent="3809">
+      <Item class="Folder" referent="3805">
         <Properties>
           <string name="Name">Shake</string>
         </Properties>
-        <Item class="Sound" referent="3810">
+        <Item class="Sound" referent="3806">
           <Properties>
             <string name="Name">Stall_Shake_1</string>
             <float name="PlaybackSpeed">1</float>
@@ -34004,7 +33964,7 @@
             <float name="Volume">1</float>
           </Properties>
         </Item>
-        <Item class="Sound" referent="3811">
+        <Item class="Sound" referent="3807">
           <Properties>
             <string name="Name">Stall_Shake_2</string>
             <float name="PlaybackSpeed">1</float>
@@ -34014,7 +33974,7 @@
             <float name="Volume">1</float>
           </Properties>
         </Item>
-        <Item class="Sound" referent="3812">
+        <Item class="Sound" referent="3808">
           <Properties>
             <string name="Name">Stall_Shake_3</string>
             <float name="PlaybackSpeed">1</float>
@@ -34024,7 +33984,7 @@
             <float name="Volume">1</float>
           </Properties>
         </Item>
-        <Item class="Sound" referent="3813">
+        <Item class="Sound" referent="3809">
           <Properties>
             <string name="Name">Stall_Shake_4</string>
             <float name="PlaybackSpeed">1</float>
@@ -34035,11 +33995,11 @@
           </Properties>
         </Item>
       </Item>
-      <Item class="Folder" referent="3814">
+      <Item class="Folder" referent="3810">
         <Properties>
           <string name="Name">Peek</string>
         </Properties>
-        <Item class="Sound" referent="3815">
+        <Item class="Sound" referent="3811">
           <Properties>
             <string name="Name">Stall_Peek_1</string>
             <float name="PlaybackSpeed">1</float>
@@ -34049,7 +34009,7 @@
             <float name="Volume">1</float>
           </Properties>
         </Item>
-        <Item class="Sound" referent="3816">
+        <Item class="Sound" referent="3812">
           <Properties>
             <string name="Name">Stall_Peek_2</string>
             <float name="PlaybackSpeed">1</float>
@@ -34060,11 +34020,11 @@
           </Properties>
         </Item>
       </Item>
-      <Item class="Folder" referent="3817">
+      <Item class="Folder" referent="3813">
         <Properties>
           <string name="Name">Clack</string>
         </Properties>
-        <Item class="Sound" referent="3818">
+        <Item class="Sound" referent="3814">
           <Properties>
             <string name="Name">Stall_Clack_1</string>
             <float name="PlaybackSpeed">1</float>
@@ -34074,7 +34034,7 @@
             <float name="Volume">1</float>
           </Properties>
         </Item>
-        <Item class="Sound" referent="3819">
+        <Item class="Sound" referent="3815">
           <Properties>
             <string name="Name">Stall_Clack_2</string>
             <float name="PlaybackSpeed">1</float>
@@ -34084,7 +34044,7 @@
             <float name="Volume">1</float>
           </Properties>
         </Item>
-        <Item class="Sound" referent="3820">
+        <Item class="Sound" referent="3816">
           <Properties>
             <string name="Name">Stall_Clack_3</string>
             <float name="PlaybackSpeed">1</float>
@@ -34094,7 +34054,7 @@
             <float name="Volume">1</float>
           </Properties>
         </Item>
-        <Item class="Sound" referent="3821">
+        <Item class="Sound" referent="3817">
           <Properties>
             <string name="Name">Stall_Clack_4</string>
             <float name="PlaybackSpeed">1</float>
@@ -34105,11 +34065,11 @@
           </Properties>
         </Item>
       </Item>
-      <Item class="Folder" referent="3822">
+      <Item class="Folder" referent="3818">
         <Properties>
           <string name="Name">Flip</string>
         </Properties>
-        <Item class="Sound" referent="3823">
+        <Item class="Sound" referent="3819">
           <Properties>
             <string name="Name">Stall_Flip_1</string>
             <float name="PlaybackSpeed">1</float>
@@ -34119,7 +34079,7 @@
             <float name="Volume">1</float>
           </Properties>
         </Item>
-        <Item class="Sound" referent="3824">
+        <Item class="Sound" referent="3820">
           <Properties>
             <string name="Name">Stall_Flip_2</string>
             <float name="PlaybackSpeed">1</float>
@@ -34129,7 +34089,7 @@
             <float name="Volume">1</float>
           </Properties>
         </Item>
-        <Item class="Sound" referent="3825">
+        <Item class="Sound" referent="3821">
           <Properties>
             <string name="Name">Stall_Flip_3</string>
             <float name="PlaybackSpeed">1</float>
@@ -34139,7 +34099,7 @@
             <float name="Volume">1</float>
           </Properties>
         </Item>
-        <Item class="Sound" referent="3826">
+        <Item class="Sound" referent="3822">
           <Properties>
             <string name="Name">Stall_Flip_4</string>
             <float name="PlaybackSpeed">1</float>
@@ -34150,11 +34110,11 @@
           </Properties>
         </Item>
       </Item>
-      <Item class="Folder" referent="3827">
+      <Item class="Folder" referent="3823">
         <Properties>
           <string name="Name">ChestBrake</string>
         </Properties>
-        <Item class="Sound" referent="3828">
+        <Item class="Sound" referent="3824">
           <Properties>
             <string name="Name">Stall_ChestBrake_1</string>
             <float name="PlaybackSpeed">1</float>
@@ -34164,7 +34124,7 @@
             <float name="Volume">1</float>
           </Properties>
         </Item>
-        <Item class="Sound" referent="3829">
+        <Item class="Sound" referent="3825">
           <Properties>
             <string name="Name">Stall_ChestBrake_2</string>
             <float name="PlaybackSpeed">1</float>
@@ -34174,7 +34134,7 @@
             <float name="Volume">1</float>
           </Properties>
         </Item>
-        <Item class="Sound" referent="3830">
+        <Item class="Sound" referent="3826">
           <Properties>
             <string name="Name">Stall_ChestBrake_3</string>
             <float name="PlaybackSpeed">1</float>
@@ -34184,7 +34144,7 @@
             <float name="Volume">1</float>
           </Properties>
         </Item>
-        <Item class="Sound" referent="3831">
+        <Item class="Sound" referent="3827">
           <Properties>
             <string name="Name">Stall_ChestBrake_4</string>
             <float name="PlaybackSpeed">1</float>
@@ -34195,11 +34155,11 @@
           </Properties>
         </Item>
       </Item>
-      <Item class="Folder" referent="3832">
+      <Item class="Folder" referent="3828">
         <Properties>
           <string name="Name">Rattle</string>
         </Properties>
-        <Item class="Sound" referent="3833">
+        <Item class="Sound" referent="3829">
           <Properties>
             <string name="Name">Stall_Rattle_1</string>
             <float name="PlaybackSpeed">1</float>
@@ -34209,7 +34169,7 @@
             <float name="Volume">1.34706</float>
           </Properties>
         </Item>
-        <Item class="Sound" referent="3834">
+        <Item class="Sound" referent="3830">
           <Properties>
             <string name="Name">Stall_Rattle_2</string>
             <float name="PlaybackSpeed">1</float>
@@ -34219,7 +34179,7 @@
             <float name="Volume">1.04951</float>
           </Properties>
         </Item>
-        <Item class="Sound" referent="3835">
+        <Item class="Sound" referent="3831">
           <Properties>
             <string name="Name">Stall_Rattle_3</string>
             <float name="PlaybackSpeed">1</float>
@@ -34229,7 +34189,7 @@
             <float name="Volume">1.19308</float>
           </Properties>
         </Item>
-        <Item class="Sound" referent="3836">
+        <Item class="Sound" referent="3832">
           <Properties>
             <string name="Name">Stall_Rattle_4</string>
             <float name="PlaybackSpeed">1</float>
@@ -34240,11 +34200,11 @@
           </Properties>
         </Item>
       </Item>
-      <Item class="Folder" referent="3837">
+      <Item class="Folder" referent="3833">
         <Properties>
           <string name="Name">Pop</string>
         </Properties>
-        <Item class="Sound" referent="3838">
+        <Item class="Sound" referent="3834">
           <Properties>
             <string name="Name">Stall_Pop_1</string>
             <float name="PlaybackSpeed">1</float>
@@ -34254,7 +34214,7 @@
             <float name="Volume">4.21927</float>
           </Properties>
         </Item>
-        <Item class="Sound" referent="3839">
+        <Item class="Sound" referent="3835">
           <Properties>
             <string name="Name">Stall_Pop_2</string>
             <float name="PlaybackSpeed">1</float>
@@ -34265,11 +34225,11 @@
           </Properties>
         </Item>
       </Item>
-      <Item class="Folder" referent="3840">
+      <Item class="Folder" referent="3836">
         <Properties>
           <string name="Name">Spit</string>
         </Properties>
-        <Item class="Sound" referent="3841">
+        <Item class="Sound" referent="3837">
           <Properties>
             <string name="Name">Stall_Spit_1</string>
             <float name="PlaybackSpeed">1</float>
@@ -34279,7 +34239,7 @@
             <float name="Volume">1.46913</float>
           </Properties>
         </Item>
-        <Item class="Sound" referent="3842">
+        <Item class="Sound" referent="3838">
           <Properties>
             <string name="Name">Stall_Spit_2</string>
             <float name="PlaybackSpeed">1</float>
@@ -34289,7 +34249,7 @@
             <float name="Volume">1.40183</float>
           </Properties>
         </Item>
-        <Item class="Sound" referent="3843">
+        <Item class="Sound" referent="3839">
           <Properties>
             <string name="Name">Stall_Spit_3</string>
             <float name="PlaybackSpeed">1</float>
@@ -34299,7 +34259,7 @@
             <float name="Volume">1.5206</float>
           </Properties>
         </Item>
-        <Item class="Sound" referent="3844">
+        <Item class="Sound" referent="3840">
           <Properties>
             <string name="Name">Stall_Spit_4</string>
             <float name="PlaybackSpeed">1</float>
@@ -34310,11 +34270,11 @@
           </Properties>
         </Item>
       </Item>
-      <Item class="Folder" referent="3845">
+      <Item class="Folder" referent="3841">
         <Properties>
           <string name="Name">Shimmy</string>
         </Properties>
-        <Item class="Sound" referent="3846">
+        <Item class="Sound" referent="3842">
           <Properties>
             <string name="Name">Stall_Shimmy_1</string>
             <float name="PlaybackSpeed">1</float>
@@ -34324,7 +34284,7 @@
             <float name="Volume">1</float>
           </Properties>
         </Item>
-        <Item class="Sound" referent="3847">
+        <Item class="Sound" referent="3843">
           <Properties>
             <string name="Name">Stall_Shimmy_2</string>
             <float name="PlaybackSpeed">1</float>
@@ -34334,7 +34294,7 @@
             <float name="Volume">1</float>
           </Properties>
         </Item>
-        <Item class="Sound" referent="3848">
+        <Item class="Sound" referent="3844">
           <Properties>
             <string name="Name">Stall_Shimmy_3</string>
             <float name="PlaybackSpeed">1</float>
@@ -34345,11 +34305,11 @@
           </Properties>
         </Item>
       </Item>
-      <Item class="Folder" referent="3849">
+      <Item class="Folder" referent="3845">
         <Properties>
           <string name="Name">Dive</string>
         </Properties>
-        <Item class="Sound" referent="3850">
+        <Item class="Sound" referent="3846">
           <Properties>
             <string name="Name">Stall_Dive_1</string>
             <float name="PlaybackSpeed">1</float>
@@ -34359,7 +34319,7 @@
             <float name="Volume">1.12207</float>
           </Properties>
         </Item>
-        <Item class="Sound" referent="3851">
+        <Item class="Sound" referent="3847">
           <Properties>
             <string name="Name">Stall_Dive_2</string>
             <float name="PlaybackSpeed">1</float>
@@ -34369,7 +34329,7 @@
             <float name="Volume">1.37385</float>
           </Properties>
         </Item>
-        <Item class="Sound" referent="3852">
+        <Item class="Sound" referent="3848">
           <Properties>
             <string name="Name">Stall_Dive_3</string>
             <float name="PlaybackSpeed">1</float>
@@ -34380,11 +34340,11 @@
           </Properties>
         </Item>
       </Item>
-      <Item class="Folder" referent="3853">
+      <Item class="Folder" referent="3849">
         <Properties>
           <string name="Name">Hum</string>
         </Properties>
-        <Item class="Sound" referent="3854">
+        <Item class="Sound" referent="3850">
           <Properties>
             <string name="Name">Stall_Hum_1</string>
             <bool name="Looped">true</bool>
@@ -34396,11 +34356,11 @@
           </Properties>
         </Item>
       </Item>
-      <Item class="Folder" referent="3855">
+      <Item class="Folder" referent="3851">
         <Properties>
           <string name="Name">ArmsSixSeven</string>
         </Properties>
-        <Item class="Sound" referent="3856">
+        <Item class="Sound" referent="3852">
           <Properties>
             <string name="Name">Stall_ArmsSixSeven_1</string>
             <float name="PlaybackSpeed">1</float>
@@ -34411,11 +34371,11 @@
           </Properties>
         </Item>
       </Item>
-      <Item class="Folder" referent="3857">
+      <Item class="Folder" referent="3853">
         <Properties>
           <string name="Name">ArmsArrive</string>
         </Properties>
-        <Item class="Sound" referent="3858">
+        <Item class="Sound" referent="3854">
           <Properties>
             <string name="Name">Stall_ArmsArrive_1</string>
             <float name="PlaybackSpeed">1</float>
@@ -34426,11 +34386,11 @@
           </Properties>
         </Item>
       </Item>
-      <Item class="Folder" referent="3859">
+      <Item class="Folder" referent="3855">
         <Properties>
           <string name="Name">ArmsSetup</string>
         </Properties>
-        <Item class="Sound" referent="3860">
+        <Item class="Sound" referent="3856">
           <Properties>
             <string name="Name">Stall_ArmsSetup_1</string>
             <float name="PlaybackSpeed">1</float>
@@ -34441,11 +34401,11 @@
           </Properties>
         </Item>
       </Item>
-      <Item class="Folder" referent="3861">
+      <Item class="Folder" referent="3857">
         <Properties>
           <string name="Name">ArmsStock</string>
         </Properties>
-        <Item class="Sound" referent="3862">
+        <Item class="Sound" referent="3858">
           <Properties>
             <string name="Name">Stall_ArmsStock_1</string>
             <float name="PlaybackSpeed">1</float>
@@ -34456,11 +34416,11 @@
           </Properties>
         </Item>
       </Item>
-      <Item class="Folder" referent="3863">
+      <Item class="Folder" referent="3859">
         <Properties>
           <string name="Name">ArmsReroll</string>
         </Properties>
-        <Item class="Sound" referent="3864">
+        <Item class="Sound" referent="3860">
           <Properties>
             <string name="Name">Stall_ArmsReroll_1</string>
             <float name="PlaybackSpeed">1</float>
@@ -34471,11 +34431,11 @@
           </Properties>
         </Item>
       </Item>
-      <Item class="Folder" referent="3865">
+      <Item class="Folder" referent="3861">
         <Properties>
           <string name="Name">ArmsSnapLeft</string>
         </Properties>
-        <Item class="Sound" referent="3866">
+        <Item class="Sound" referent="3862">
           <Properties>
             <string name="Name">Stall_ArmsSnapLeft_1</string>
             <float name="PlaybackSpeed">1</float>
@@ -34486,11 +34446,11 @@
           </Properties>
         </Item>
       </Item>
-      <Item class="Folder" referent="3867">
+      <Item class="Folder" referent="3863">
         <Properties>
           <string name="Name">ArmsSnapRight</string>
         </Properties>
-        <Item class="Sound" referent="3868">
+        <Item class="Sound" referent="3864">
           <Properties>
             <string name="Name">Stall_ArmsSnapRight_1</string>
             <float name="PlaybackSpeed">1</float>
@@ -34501,11 +34461,11 @@
           </Properties>
         </Item>
       </Item>
-      <Item class="Folder" referent="3869">
+      <Item class="Folder" referent="3865">
         <Properties>
           <string name="Name">ArmsSold</string>
         </Properties>
-        <Item class="Sound" referent="3870">
+        <Item class="Sound" referent="3866">
           <Properties>
             <string name="Name">Stall_ArmsSold_1</string>
             <float name="PlaybackSpeed">1</float>
@@ -34516,11 +34476,11 @@
           </Properties>
         </Item>
       </Item>
-      <Item class="Folder" referent="3871">
+      <Item class="Folder" referent="3867">
         <Properties>
           <string name="Name">ArmsThanks</string>
         </Properties>
-        <Item class="Sound" referent="3872">
+        <Item class="Sound" referent="3868">
           <Properties>
             <string name="Name">Stall_ArmsThanks_1</string>
             <float name="PlaybackSpeed">1</float>
@@ -34531,11 +34491,11 @@
           </Properties>
         </Item>
       </Item>
-      <Item class="Folder" referent="3873">
+      <Item class="Folder" referent="3869">
         <Properties>
           <string name="Name">ArmsShrug</string>
         </Properties>
-        <Item class="Sound" referent="3874">
+        <Item class="Sound" referent="3870">
           <Properties>
             <string name="Name">Stall_ArmsShrug_1</string>
             <float name="PlaybackSpeed">1</float>
@@ -34546,11 +34506,11 @@
           </Properties>
         </Item>
       </Item>
-      <Item class="Folder" referent="3875">
+      <Item class="Folder" referent="3871">
         <Properties>
           <string name="Name">ArmsSad</string>
         </Properties>
-        <Item class="Sound" referent="3876">
+        <Item class="Sound" referent="3872">
           <Properties>
             <string name="Name">Stall_ArmsSad_1</string>
             <float name="PlaybackSpeed">1</float>
@@ -34561,11 +34521,11 @@
           </Properties>
         </Item>
       </Item>
-      <Item class="Folder" referent="3877">
+      <Item class="Folder" referent="3873">
         <Properties>
           <string name="Name">ArmsWow</string>
         </Properties>
-        <Item class="Sound" referent="3878">
+        <Item class="Sound" referent="3874">
           <Properties>
             <string name="Name">Stall_ArmsWow_1</string>
             <float name="PlaybackSpeed">1</float>
@@ -34576,11 +34536,11 @@
           </Properties>
         </Item>
       </Item>
-      <Item class="Folder" referent="3879">
+      <Item class="Folder" referent="3875">
         <Properties>
           <string name="Name">ArmsWelcome</string>
         </Properties>
-        <Item class="Sound" referent="3880">
+        <Item class="Sound" referent="3876">
           <Properties>
             <string name="Name">Stall_ArmsWelcome_1</string>
             <float name="PlaybackSpeed">1</float>
@@ -34591,11 +34551,11 @@
           </Properties>
         </Item>
       </Item>
-      <Item class="Folder" referent="3881">
+      <Item class="Folder" referent="3877">
         <Properties>
           <string name="Name">ArmsLeave</string>
         </Properties>
-        <Item class="Sound" referent="3882">
+        <Item class="Sound" referent="3878">
           <Properties>
             <string name="Name">Stall_ArmsLeave_1</string>
             <float name="PlaybackSpeed">1</float>
@@ -34603,6 +34563,381 @@
             <float name="EmitterSize">25</float>
             <token name="RollOffMode">0</token>
             <float name="Volume">2.81838</float>
+          </Properties>
+        </Item>
+      </Item>
+    </Item>
+    <Item class="Folder" referent="3879">
+      <Properties>
+        <string name="Name">Voices</string>
+      </Properties>
+      <Item class="Folder" referent="3880">
+        <Properties>
+          <string name="Name">Bravo</string>
+        </Properties>
+        <Item class="Sound" referent="3881">
+          <Properties>
+            <string name="Name">Reyes_Quiet</string>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">10000</float>
+            <float name="EmitterSize">10</float>
+            <token name="RollOffMode">3</token>
+            <float name="Volume">1.507</float>
+          </Properties>
+        </Item>
+        <Item class="Sound" referent="3882">
+          <Properties>
+            <string name="Name">Reyes_Command</string>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">10000</float>
+            <float name="EmitterSize">10</float>
+            <token name="RollOffMode">3</token>
+            <float name="Volume">1.507</float>
+          </Properties>
+        </Item>
+        <Item class="Sound" referent="3883">
+          <Properties>
+            <string name="Name">Reyes_Contact</string>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">10000</float>
+            <float name="EmitterSize">10</float>
+            <token name="RollOffMode">3</token>
+            <float name="Volume">1.507</float>
+          </Properties>
+        </Item>
+        <Item class="Sound" referent="3884">
+          <Properties>
+            <string name="Name">Kane_FallBack</string>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">10000</float>
+            <float name="EmitterSize">10</float>
+            <token name="RollOffMode">3</token>
+            <float name="Volume">1.507</float>
+          </Properties>
+        </Item>
+        <Item class="Sound" referent="3885">
+          <Properties>
+            <string name="Name">Doc_KaneDown</string>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">10000</float>
+            <float name="EmitterSize">10</float>
+            <token name="RollOffMode">3</token>
+            <float name="Volume">1.507</float>
+          </Properties>
+        </Item>
+        <Item class="Sound" referent="3886">
+          <Properties>
+            <string name="Name">Mira_No</string>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">10000</float>
+            <float name="EmitterSize">10</float>
+            <token name="RollOffMode">3</token>
+            <float name="Volume">1.507</float>
+          </Properties>
+        </Item>
+        <Item class="Sound" referent="3887">
+          <Properties>
+            <string name="Name">Reyes_Anyone</string>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">10000</float>
+            <float name="EmitterSize">10</float>
+            <token name="RollOffMode">3</token>
+            <float name="Volume">1.507</float>
+          </Properties>
+        </Item>
+      </Item>
+      <Item class="Folder" referent="3888">
+        <Properties>
+          <string name="Name">Goober</string>
+        </Properties>
+        <Item class="Sound" referent="3889">
+          <Properties>
+            <string name="Name">Ready</string>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">10000</float>
+            <float name="EmitterSize">10</float>
+            <token name="RollOffMode">3</token>
+            <float name="Volume">1.122</float>
+          </Properties>
+        </Item>
+        <Item class="Sound" referent="3890">
+          <Properties>
+            <string name="Name">Door</string>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">10000</float>
+            <float name="EmitterSize">10</float>
+            <token name="RollOffMode">3</token>
+            <float name="Volume">1.122</float>
+          </Properties>
+        </Item>
+        <Item class="Sound" referent="3891">
+          <Properties>
+            <string name="Name">Resist</string>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">10000</float>
+            <float name="EmitterSize">10</float>
+            <token name="RollOffMode">3</token>
+            <float name="Volume">1.122</float>
+          </Properties>
+        </Item>
+        <Item class="Sound" referent="3892">
+          <Properties>
+            <string name="Name">FindThem</string>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">10000</float>
+            <float name="EmitterSize">10</float>
+            <token name="RollOffMode">3</token>
+            <float name="Volume">1.122</float>
+          </Properties>
+        </Item>
+        <Item class="Sound" referent="3893">
+          <Properties>
+            <string name="Name">HereThey</string>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">10000</float>
+            <float name="EmitterSize">10</float>
+            <token name="RollOffMode">3</token>
+            <float name="Volume">1.122</float>
+          </Properties>
+        </Item>
+        <Item class="Sound" referent="3894">
+          <Properties>
+            <string name="Name">Gold</string>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">10000</float>
+            <float name="EmitterSize">10</float>
+            <token name="RollOffMode">3</token>
+            <float name="Volume">1.122</float>
+          </Properties>
+        </Item>
+        <Item class="Sound" referent="3895">
+          <Properties>
+            <string name="Name">TryIt</string>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">10000</float>
+            <float name="EmitterSize">10</float>
+            <token name="RollOffMode">3</token>
+            <float name="Volume">1.122</float>
+          </Properties>
+        </Item>
+        <Item class="Sound" referent="3896">
+          <Properties>
+            <string name="Name">NotYet</string>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">10000</float>
+            <float name="EmitterSize">10</float>
+            <token name="RollOffMode">3</token>
+            <float name="Volume">1.122</float>
+          </Properties>
+        </Item>
+        <Item class="Sound" referent="3897">
+          <Properties>
+            <string name="Name">NotOne</string>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">10000</float>
+            <float name="EmitterSize">10</float>
+            <token name="RollOffMode">3</token>
+            <float name="Volume">1.122</float>
+          </Properties>
+        </Item>
+        <Item class="Sound" referent="3898">
+          <Properties>
+            <string name="Name">Scan</string>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">10000</float>
+            <float name="EmitterSize">10</float>
+            <token name="RollOffMode">3</token>
+            <float name="Volume">1.122</float>
+          </Properties>
+        </Item>
+        <Item class="Sound" referent="3899">
+          <Properties>
+            <string name="Name">Bravo</string>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">10000</float>
+            <float name="EmitterSize">10</float>
+            <token name="RollOffMode">3</token>
+            <float name="Volume">1.122</float>
+          </Properties>
+        </Item>
+        <Item class="Sound" referent="3900">
+          <Properties>
+            <string name="Name">Alive</string>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">10000</float>
+            <float name="EmitterSize">10</float>
+            <token name="RollOffMode">3</token>
+            <float name="Volume">1.122</float>
+          </Properties>
+        </Item>
+        <Item class="Sound" referent="3901">
+          <Properties>
+            <string name="Name">Guns</string>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">10000</float>
+            <float name="EmitterSize">10</float>
+            <token name="RollOffMode">3</token>
+            <float name="Volume">1.122</float>
+          </Properties>
+        </Item>
+        <Item class="Sound" referent="3902">
+          <Properties>
+            <string name="Name">Noise</string>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">10000</float>
+            <float name="EmitterSize">10</float>
+            <token name="RollOffMode">3</token>
+            <float name="Volume">1.122</float>
+          </Properties>
+        </Item>
+        <Item class="Sound" referent="3903">
+          <Properties>
+            <string name="Name">Coming</string>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">10000</float>
+            <float name="EmitterSize">10</float>
+            <token name="RollOffMode">3</token>
+            <float name="Volume">1.122</float>
+          </Properties>
+        </Item>
+        <Item class="Sound" referent="3904">
+          <Properties>
+            <string name="Name">Cannon</string>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">10000</float>
+            <float name="EmitterSize">10</float>
+            <token name="RollOffMode">3</token>
+            <float name="Volume">1.122</float>
+          </Properties>
+        </Item>
+        <Item class="Sound" referent="3905">
+          <Properties>
+            <string name="Name">Broke</string>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">10000</float>
+            <float name="EmitterSize">10</float>
+            <token name="RollOffMode">3</token>
+            <float name="Volume">1.122</float>
+          </Properties>
+        </Item>
+        <Item class="Sound" referent="3906">
+          <Properties>
+            <string name="Name">GetIn</string>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">10000</float>
+            <float name="EmitterSize">10</float>
+            <token name="RollOffMode">3</token>
+            <float name="Volume">1.122</float>
+          </Properties>
+        </Item>
+        <Item class="Sound" referent="3907">
+          <Properties>
+            <string name="Name">GoBack</string>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">10000</float>
+            <float name="EmitterSize">10</float>
+            <token name="RollOffMode">3</token>
+            <float name="Volume">1.122</float>
+          </Properties>
+        </Item>
+        <Item class="Sound" referent="3908">
+          <Properties>
+            <string name="Name">PodsAway</string>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">10000</float>
+            <float name="EmitterSize">10</float>
+            <token name="RollOffMode">3</token>
+            <float name="Volume">1.122</float>
+          </Properties>
+        </Item>
+        <Item class="Sound" referent="3909">
+          <Properties>
+            <string name="Name">DoorsOpen</string>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">10000</float>
+            <float name="EmitterSize">10</float>
+            <token name="RollOffMode">3</token>
+            <float name="Volume">1.122</float>
+          </Properties>
+        </Item>
+        <Item class="Sound" referent="3910">
+          <Properties>
+            <string name="Name">PodsSealed</string>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">10000</float>
+            <float name="EmitterSize">10</float>
+            <token name="RollOffMode">3</token>
+            <float name="Volume">1.122</float>
+          </Properties>
+        </Item>
+        <Item class="Sound" referent="3911">
+          <Properties>
+            <string name="Name">CleanLift</string>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">10000</float>
+            <float name="EmitterSize">10</float>
+            <token name="RollOffMode">3</token>
+            <float name="Volume">1.122</float>
+          </Properties>
+        </Item>
+        <Item class="Sound" referent="3912">
+          <Properties>
+            <string name="Name">CrystalsBrief</string>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">10000</float>
+            <float name="EmitterSize">10</float>
+            <token name="RollOffMode">3</token>
+            <float name="Volume">1.122</float>
+          </Properties>
+        </Item>
+        <Item class="Sound" referent="3913">
+          <Properties>
+            <string name="Name">CrystalsDone</string>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">10000</float>
+            <float name="EmitterSize">10</float>
+            <token name="RollOffMode">3</token>
+            <float name="Volume">1.122</float>
+          </Properties>
+        </Item>
+        <Item class="Sound" referent="3914">
+          <Properties>
+            <string name="Name">DrillBrief</string>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">10000</float>
+            <float name="EmitterSize">10</float>
+            <token name="RollOffMode">3</token>
+            <float name="Volume">1.122</float>
+          </Properties>
+        </Item>
+        <Item class="Sound" referent="3915">
+          <Properties>
+            <string name="Name">DrillDone</string>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">10000</float>
+            <float name="EmitterSize">10</float>
+            <token name="RollOffMode">3</token>
+            <float name="Volume">1.122</float>
+          </Properties>
+        </Item>
+        <Item class="Sound" referent="3916">
+          <Properties>
+            <string name="Name">BravoBrief</string>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">10000</float>
+            <float name="EmitterSize">10</float>
+            <token name="RollOffMode">3</token>
+            <float name="Volume">1.122</float>
+          </Properties>
+        </Item>
+        <Item class="Sound" referent="3917">
+          <Properties>
+            <string name="Name">BravoDone</string>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">10000</float>
+            <float name="EmitterSize">10</float>
+            <token name="RollOffMode">3</token>
+            <float name="Volume">1.122</float>
           </Properties>
         </Item>
       </Item>

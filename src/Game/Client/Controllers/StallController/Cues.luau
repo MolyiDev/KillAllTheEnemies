@@ -1,7 +1,7 @@
 -- The stall's sounds (Sounds.Stall; Assets/sounds/Review/Stall), on its clips' own clock: each clip's cues as the clip
--- passes them (CueTimes: a cue starts its lead before the clip's event, as it was reviewed), ECHO's arm servo one track
--- a clip (let go when the clip is cut), its thruster's hum while it hovers, and a cue the game plays on a beat of its own
--- (a buy, a refusal). Plain functions over a state its show keeps.
+-- passes them (CueTimes: a cue starts its lead before the clip's event, as it was reviewed), GOOBER's arm servo one
+-- track a clip (let go when the clip is cut), its thruster's hum while it hovers, and a cue the game plays on a beat of
+-- its own (a buy, a refusal). Plain functions over a state its show keeps.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local Clips = require(script.Parent.Clips)
@@ -16,7 +16,7 @@ local Tune = table.freeze({
 	-- The hum comes up and dies away over this long.
 	HUM_FADE = 0.6,
 })
--- Heard where it was played, not riding the body: what ECHO does as it flies off (its model goes soon after).
+-- Heard where it was played, not riding the body: what GOOBER does as it flies off (its model goes soon after).
 local FIXED = table.freeze({ Charge = true, Launch = true })
 
 type TFade = { Sound: Sound, Volume: number }
@@ -109,7 +109,7 @@ function Cues.Passed(
 	end
 end
 
--- ECHO's hum on `part` while `isOn` (it hovers), coming up and dying away over HUM_FADE.
+-- GOOBER's hum on `part` while `isOn` (it hovers), coming up and dying away over HUM_FADE.
 function Cues.Hum(state: TState, part: BasePart?, isOn: boolean, dt: number)
 	local want = if isOn and part then 1 else 0
 	if want == state.HumLevel and (want == 0 or state.Hum) then return end

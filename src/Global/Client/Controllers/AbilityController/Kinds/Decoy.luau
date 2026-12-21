@@ -36,7 +36,12 @@ function Decoy.CastAhead(_: TData.TAbility, root: BasePart, _: Vector3)
 	aheadAt = os.clock()
 	CameraController.AddRecoil(Tune.RECOIL, 0)
 	BodyPoseController.Kick(Local.Character, Tune.POSE_KICK)
-	Cues.PlayOnPart("DecoyThrow", root)
+	-- Thrown from where a story draws it (the pod's door) by a body it hides, which mutes what plays on it.
+	if Local.ThrowFrom then
+		Cues.PlayFlat("DecoyThrow")
+	else
+		Cues.PlayOnPart("DecoyThrow", root)
+	end
 end
 
 function Decoy.Step(_: number, dt: number)
@@ -54,7 +59,14 @@ ServerNetworkAbilities.DecoyThrown.On(
 			else feet + Vector3.new(0, 3, 0)
 		local isMine = throwerId == Local.Id
 		local throwFrom = if isMine and Local.ThrowFrom then Local.ThrowFrom() else nil
-		decoyFx.Throw(decoyId, throwFrom or from, feet, flightSeconds, lifeSeconds)
+		decoyFx.Throw(
+			decoyId,
+			throwFrom or from,
+			feet,
+			flightSeconds,
+			lifeSeconds,
+			if isMine then Local.Dances else nil
+		)
 		-- Heard already on the local player's own press; a throw cast for them (a story's) is heard now.
 		if isMine and os.clock() - aheadAt < Tune.AHEAD_HEARD then return end
 		if throwFrom then

@@ -13,6 +13,9 @@ Local.AimPoint = nil :: ((root: BasePart) -> Vector3)?
 Local.Sight = nil :: ((origin: Vector3, direction: Vector3) -> (RaycastResult?, number))?
 -- Where the local player's thrown things leave from instead of their hand (AbilityController.SetThrowFrom).
 Local.ThrowFrom = nil :: (() -> Vector3?)?
+-- The dances the local player's next dolls do in turn through their life, by decoyPose name, in place of the one
+-- their id picks (AbilityController.SetDances).
+Local.Dances = nil :: { string }?
 -- The GameClock until which the local player's ultimate is out (0 for none), and how long it lasts.
 Local.UltimateUntil = 0
 Local.UltimateSeconds = 0

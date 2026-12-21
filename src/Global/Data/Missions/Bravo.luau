@@ -1,7 +1,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TData = require(ReplicatedStorage.Types.TData)
 
--- Rescue Bravo (PlanMissions.md section 2): not built yet.
+-- Rescue Bravo (PlanMissions.md section 2): not built yet. The third chapter, after the drill.
 local data: TData.TMission = {
 	Id = 4,
 	Name = "Bravo",
@@ -19,7 +19,16 @@ local data: TData.TMission = {
 	Xp = 35,
 	Count = 4,
 	StageRounds = { 3, 6, 9, 12 },
-	Level = 5,
+	Level = 10,
+	Story = "With your samples the lab built the breaker. It opens the big crystals without hurting what is inside. Bravo has waited long enough.",
+	Brief = {
+		Text = "Kill monsters to charge the <font color='#FFC13B'>breaker</font>. Free them one by one.",
+		Mood = "Determined",
+	},
+	Debrief = {
+		Text = "All four are out. Welcome back, <font color='#FFC13B'>Bravo</font>.",
+		Mood = "Tender",
+	},
 }
 
 return table.freeze(data)

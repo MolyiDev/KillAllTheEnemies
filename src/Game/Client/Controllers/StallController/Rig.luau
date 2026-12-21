@@ -17,6 +17,8 @@ local BLEND = 0.22
 export type TRig = {
 	Model: Model,
 	Heart: BasePart,
+	-- The root part's joint to the Heart: the whole body's move in a clip.
+	Hung: Motor6D,
 	Parts: { [string]: BasePart },
 	Animator: Animator,
 	Blend: inertialBlend.TInertialBlend,
@@ -107,6 +109,7 @@ function Rig.New(
 	local rig: TRig = {
 		Model = model,
 		Heart = heart,
+		Hung = hung,
 		Parts = parts,
 		Animator = animator,
 		Blend = inertialBlend.new(inertialBlend.JointsOf(model), false),
@@ -141,16 +144,18 @@ function Rig.Warm(rig: TRig)
 	end
 end
 
--- Clip `name` from its start at `clock`, cut in from whatever played and blended over `blend` seconds.
+-- Clip `name` from its start at `clock`, cut in from whatever played and blended over `blend` seconds. A rig's first
+-- clip is never blended: all there is to blend from is the model's rest pose at its place (GOOBER stood at its stall,
+-- then slid up into the sky its Arrive falls from).
 function Rig.Play(rig: TRig, name: string, clock: number, blend: number?)
 	local track = trackOf(rig, name)
 	if not track then return end
-	rig.Blend:Start(blend or BLEND)
 	local playing = rig.Track
+	if playing then rig.Blend:Start(blend or BLEND) end
 	if playing and playing ~= track then playing:Stop(0) end
 	track:Play(0, 1, 0)
 	track.TimePosition = 0
-	rig.Blend:Run()
+	if playing then rig.Blend:Run() end
 	rig.Playing, rig.Track = name, track
 	rig.StartedAt = clock
 end
@@ -207,6 +212,26 @@ function Rig.Place(rig: TRig, frame: CFrame)
 	if rig.Written == frame then return end
 	rig.Written = frame
 	rig.Heart.CFrame = frame
+end
+
+-- Whether a clip moves its body now: false until the Animator has posed its first one, a frame or more after its Play.
+function Rig.IsPosed(rig: TRig): boolean
+	return rig.Hung.Transform ~= CFrame.identity
+end
+
+-- A ball holding its body as it is posed now: its middle on the Heart's frame, and its radius.
+function Rig.BallOf(rig: TRig): (Vector3, number)
+	local least, most = Vector3.one * math.huge, Vector3.one * -math.huge
+	for _, part in rig.Parts do
+		least, most = least:Min(part.Position), most:Max(part.Position)
+	end
+	local middle = (least + most) / 2
+	local radius = 0
+	for _, part in rig.Parts do
+		radius = math.max(radius, (part.Position - middle).Magnitude + part.Size.Magnitude / 2)
+	end
+
+	return rig.Heart.CFrame:PointToObjectSpace(middle), radius
 end
 
 -- An attachment's place in the world now (a pinch, the flame), nil without it.

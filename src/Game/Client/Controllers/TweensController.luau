@@ -1,6 +1,6 @@
 -- The camera's field of view: a boost with the character's speed, punches, and the push in while the aim is held
--- and on each heavy shot (WeaponController's focus and ShotFov). This module is the match's only writer of
--- FieldOfView: it writes it every frame, so a second writer would fight it.
+-- and on each heavy shot (WeaponController's focus and ShotFov). The match's writer of FieldOfView on the player's own
+-- camera; a scene or a held shot (CameraController) writes its own.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -27,8 +27,9 @@ local TweensController = {}
 
 local root: BasePart? = nil
 local fovBoost = 0
--- The last FieldOfView written: standing still, the view does not change, and a write is a reflection call.
-local fovWritten = 0
+-- The last FieldOfView written: standing still, the view does not change, and a write is a reflection call. nil while
+-- another holds the camera, so it is written again once given back.
+local fovWritten: number? = 0
 
 -- Punch the FOV out by `degrees` and ease it back over `returnSeconds` (fovPunch).
 function TweensController.PunchFov(degrees: number, returnSeconds: number)
@@ -46,9 +47,15 @@ local function updateFov(dt: number)
 	fovBoost += (boost - fovBoost) * math.clamp(dt * Tune.FOV_BOOST_RESPONSE, 0, 1)
 
 	local fov = Tune.BASE_FOV + fovBoost + fovPunch.Step(dt) - WeaponController.FocusFov() - WeaponController.ShotFov()
+	local camera = Workspace.CurrentCamera
+	-- A held shot writes its FOV only as it moves, so a punch written over it (the disco's every bar) stuck.
+	if camera.CameraType ~= Enum.CameraType.Custom then
+		fovWritten = nil
+		return
+	end
 	if fov == fovWritten then return end
 	fovWritten = fov
-	Workspace.CurrentCamera.FieldOfView = fov
+	camera.FieldOfView = fov
 end
 
 TweensController.OnSelfCharacterAdded = function(character: TCharacter.TCharacter)

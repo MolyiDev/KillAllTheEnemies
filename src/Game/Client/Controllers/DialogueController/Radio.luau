@@ -1,5 +1,5 @@
 -- The radio line in a scene's bottom bar, no box: a voice meter that jumps with each letter (or the speaker's own
--- face, ECHO's screen, in its place, booting on, talking and switching off with the line), the speaker's name, a thin
+-- face, GOOBER's screen, in its place, booting on, talking and switching off with the line), the speaker's name, a thin
 -- rule and the words typing in, all centred in the bar; out of a scene (bare) it stands over the HUD's Gold counter
 -- with no bar. Name and words are lettered as the billboards are (TypedLine): the name's letters stamp in one after
 -- another in its colour and hop when the same speaker goes on, the words stamp in as they are typed, and a light

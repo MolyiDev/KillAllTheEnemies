@@ -20,6 +20,8 @@ export type TToggleRow = {
 	Default: boolean,
 	-- Its section on the screen, by its place down the list (1 is the volumes').
 	Section: number,
+	-- Drawn red: a staff switch that costs frames.
+	IsDanger: boolean?,
 	IsOn: Source<boolean>,
 	-- The UiClock time it was last flipped by hand, and last sent home by its reset button.
 	ChangedAt: Source<number>,

@@ -40,6 +40,21 @@ def mean(values):
     return sum(values) / len(values) if values else None
 
 
+def summarize_window(first, ticks, layer, seconds):
+    """What the phone did over `seconds`: its frames (`layer`, timestats_take's), clocks, load, heat and memory."""
+    thermal = phone.temperatures()
+    return {
+        "frames": phone.frame_summary(layer["bins"]) if layer else None,
+        "temps": thermal["temps"],
+        "thermalStatus": thermal["status"],
+        "memory": phone.memory_mb(),
+        "cpuMhz": [mean([t["cpuMhz"][i] for t in ticks if len(t["cpuMhz"]) > i]) for i in range(2)],
+        "gpuMhz": mean([t["gpuMhz"] for t in ticks]),
+        "gpuBusy": mean([t["gpuBusy"] for t in ticks]),
+        "threads": thread_load(first, ticks[-1], seconds),
+    }
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("seconds", type=float)
@@ -81,21 +96,9 @@ def run_bench(args):
             if now - window_start < args.window and now - start < args.seconds:
                 continue
             layer = phone.timestats_take()
-            frames = phone.frame_summary(layer["bins"]) if layer else None
             if layer:
                 histograms.append(layer["bins"])
-            thermal = phone.temperatures()
-            window = {
-                "at": round(now - start, 1),
-                "frames": frames,
-                "temps": thermal["temps"],
-                "thermalStatus": thermal["status"],
-                "memory": phone.memory_mb(),
-                "cpuMhz": [mean([t["cpuMhz"][i] for t in ticks if len(t["cpuMhz"]) > i]) for i in range(2)],
-                "gpuMhz": mean([t["gpuMhz"] for t in ticks]),
-                "gpuBusy": mean([t["gpuBusy"] for t in ticks]),
-                "threads": thread_load(window_first, reading, now - window_start),
-            }
+            window = {"at": round(now - start, 1), **summarize_window(window_first, ticks, layer, now - window_start)}
             windows.append(window)
             print_window(window)
             ticks.clear()

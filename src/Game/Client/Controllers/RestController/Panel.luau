@@ -40,12 +40,12 @@ local Timing = table.freeze({
 })
 
 -- A choice: its look and words (the title as source words, the line in the player's language). `Line` gets the bosses
--- the run has beaten.
+-- the run has beaten and the Gems of the run's mission while it is not done (0: none, or done).
 type TOption = {
 	Choice: number,
 	Kind: string,
 	Title: string,
-	Line: (bosses: number) -> string,
+	Line: (bosses: number, missionGems: number) -> string,
 }
 
 local function percent(share: number): string
@@ -68,10 +68,16 @@ local OPTIONS: { TOption } = {
 		Choice = EChoices.Extract,
 		Kind = "Go",
 		Title = Translate.Mark("EXTRACT"),
-		Line = function(bosses: number): string
+		Line = function(bosses: number, missionGems: number): string
 			local bonus = RestCore.ExtractBonus(bosses)
-			if bonus <= 0 then return Translate.T("Sit in your pod: home with no bonus Gems") end
-			return Translate.F("Sit in your pod: home with +{bonus} Gems", { bonus = percent(bonus) })
+			local home = if bonus <= 0
+				then Translate.T("Sit in your pod: home with no bonus Gems")
+				else Translate.F("Sit in your pod: home with +{bonus} Gems", { bonus = percent(bonus) })
+			if missionGems <= 0 then return home end
+			local left = Translate.F("The mission isn't done: its {gems} Gems stay behind", {
+				gems = Components.Commas(missionGems),
+			})
+			return `{home}. {left}`
 		end,
 	},
 }
@@ -211,12 +217,14 @@ function Panel.Build(state: TState, actions: TActions, scale: UIScale): Frame
 	})
 end
 
--- What choosing `choice` pays with `bosses` beaten, for the tip beside its prompt: its title, its look's accent and
--- its line; nil for a choice with no words.
-function Panel.Option(choice: number, bosses: number): (string?, Color3?, string?)
+-- What choosing `choice` pays with `bosses` beaten and the run's mission's `missionGems` still to earn (0: none), for
+-- the tip beside its prompt: its title, its look's accent and its line; nil for a choice with no words.
+function Panel.Option(choice: number, bosses: number, missionGems: number): (string?, Color3?, string?)
 	for _, option in OPTIONS do
 		if option.Choice ~= choice then continue end
-		return option.Title, if option.Kind == "Go" then Palette.Green else Palette.Pink, option.Line(bosses)
+		return option.Title,
+			if option.Kind == "Go" then Palette.Green else Palette.Pink,
+			option.Line(bosses, missionGems)
 	end
 	return nil, nil, nil
 end

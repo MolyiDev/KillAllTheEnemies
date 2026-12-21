@@ -7,7 +7,8 @@
 -- standing in it, whose intro shots (BossesCore.INTRO_SHOTS) see the boss past the arena, so every map's intro
 -- frames it. What still stands in a shot, each client takes out of its own view (Client/Utils/clearView). The one
 -- exception is a boss with a Rebuild on a map holding its fossil heap (the T-Rex on the Fossil Dig): it rises out of
--- the heap where it lies, and whoever stands in the heap is thrown clear on the crystal's first beat.
+-- the heap where it lies, and whoever stands in the heap is thrown clear on the crystal's first beat (unless its
+-- caller asks for the walk-in: Arrive's `isWalkIn`).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
@@ -15,6 +16,7 @@ local Network = require(ServerScriptService.GlobalServer.Network)
 local CharacterService = require(script.Parent.CharacterService)
 local CutsceneService = require(script.Parent.CutsceneService)
 local EnemiesService = require(script.Parent.EnemiesService)
+local Foot = require(ServerScriptService.Server.Utils.navFoot)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local ArenaCore = require(ReplicatedStorage.Shared.Core.ArenaCore)
 local BossesCore = require(ReplicatedStorage.Shared.Core.BossesCore)
@@ -44,6 +46,9 @@ local Tune = table.freeze({
 	ROOM_X = table.freeze({ -10, 0, 10 }),
 	ROOM_Z = table.freeze({ -32.5, -20, -7.5, 5, 17.5, 25 }),
 	FLOOR_MATCH = 2.5,
+	-- Nothing walls the floor this far round each of those (navFoot): about half the samples' spacing, so a crystal
+	-- between two is seen.
+	ROOM_OPEN = 6,
 	-- The arena in every key of every shot (BossesCore.ShotsBlocked) costs this many floor samples a shot.
 	SHOT_COST = 3,
 	-- A player standing in the body's room (ROOM_X, ROOM_Z), or within ROOM_CLEAR of it, is walked through: each
@@ -95,7 +100,9 @@ local function scoreStage(stage: CFrame, floorY: number, enemyData: TData.TEnemy
 		for _, z in Tune.ROOM_Z do
 			local point = stage:PointToWorldSpace(Vector3.new(x, 0, z))
 			local y = ArenaCore.GetFloorY(point.X, point.Z, floorY + Tune.LEVEL)
-			if y and math.abs(y - floorY) <= Tune.FLOOR_MATCH then
+			if not y or math.abs(y - floorY) > Tune.FLOOR_MATCH then continue end
+			-- Floor something stands on (navFoot: a crystal, a pod, a chest) is no room: it would walk through it.
+			if Foot.IsOpen(vector.create(point.X, y, point.Z), Tune.ROOM_OPEN) then
 				score += 1
 			end
 		end
@@ -192,12 +199,14 @@ local function throwClear(heap: Model)
 end
 
 -- Spawns boss `dataId` on its stage and plays its intro for everyone. Returns its entity, or nil when it could not
--- (no room, nobody standing). Waits on nothing: the caller holds the spawn while an upgrade hand is open.
-function BossIntroService.Arrive(dataId: number, healthScale: number?, damageScale: number?): any?
+-- (no room, nobody standing). Waits on nothing: the caller holds the spawn while an upgrade hand is open. `isWalkIn`:
+-- its walk-in Intro on a stage round the party even where the map holds its heap (the tutorial's T-Rex, up since the
+-- dig).
+function BossIntroService.Arrive(dataId: number, healthScale: number?, damageScale: number?, isWalkIn: boolean?): any?
 	local enemyData = ENEMIES[dataId]
 	if not enemyData then return nil end
 	local kit = enemyData.Boss
-	local heap = if kit and kit.Rebuild then BossesCore.FindHeap() else nil
+	local heap = if kit and kit.Rebuild and not isWalkIn then BossesCore.FindHeap() else nil
 	local position: vector?, yaw = nil, 0
 	if heap then
 		local stage

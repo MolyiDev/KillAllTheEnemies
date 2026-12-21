@@ -77,6 +77,8 @@ export type TLabState = {
 	Equipped: Source<{ number }>,
 	-- The bag's slots bought on top of its free ones (PotionsCore.BagSize).
 	BagSlots: Source<number>,
+	-- When each bag slot bought while the screen is up starts breaking open (UiClock), by its place in the bag.
+	BagOpenedAt: Source<{ [number]: number }>,
 	Slots: Source<{ TSlot }>,
 	BrewsLeft: Source<number>,
 	BrewsPerDay: Source<number>,

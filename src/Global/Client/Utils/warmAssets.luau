@@ -230,6 +230,11 @@ local PLACES = table.freeze({
 			{ "Sounds", "UI", "Order" },
 			{ "Sounds", "UI", "Achievements" },
 			{ "Sounds", "UI", "Shared", "Open" },
+			-- GOOBER's lines as every run's pods drop and lift (PodController's Timeline).
+			{ "Sounds", "Voices", "Goober", "PodsAway" },
+			{ "Sounds", "Voices", "Goober", "DoorsOpen" },
+			{ "Sounds", "Voices", "Goober", "PodsSealed" },
+			{ "Sounds", "Voices", "Goober", "CleanLift" },
 		},
 		-- Every enemy's body staged (each is textured by a SurfaceAppearance, which PreloadAsync skips): the first of a
 		-- type would otherwise come in untextured and its paint snap on. So is whatever any run shows, event or none:
@@ -266,7 +271,8 @@ local PLACES = table.freeze({
 	-- drawn with and the pod it leaves in, the planet it falls at and the meteors coming down on it, and the pod's own
 	-- fall and landing (dropPodShow's Events cues).
 	Station = {
-		Sounds = { "Station" },
+		-- Voices: every line Bravo and GOOBER say in the tutorial (DialogueController).
+		Sounds = { "Station", "Voices" },
 		Effects = {},
 		Picked = {},
 		Fetched = {
@@ -290,7 +296,8 @@ local PLACES = table.freeze({
 	-- the ray's kit (Lich's, recoloured on the client) and the Cannon's beam, and the sounds the Cannon's scene layers.
 	-- Fetched as the field is laid, minutes before they are wanted: drawn only as needed, the satellite came in late.
 	Tutorial = {
-		Sounds = {},
+		-- Fetched again on the field: GOOBER's lines there come minutes after the station's fetch.
+		Sounds = { "Voices" },
 		Effects = { "LichFx", "HumanFx" },
 		Picked = {},
 		Fetched = {
@@ -468,6 +475,9 @@ type TGroup = {
 	Staged: { Instance },
 	Holders: { Model },
 	IsHeld: boolean,
+	-- A place's or a Set's, too big to fetch again every countdown (Refresh) and behind every other group's in the
+	-- queue.
+	IsBank: boolean,
 }
 local groups: { [string]: TGroup } = {}
 -- Instances already sent to PreloadAsync, for good (families and kits are shared between classes and guns), and the
@@ -504,10 +514,10 @@ local function folderAt(path: { string }): Instance?
 	return at
 end
 
--- A new group named `name`, nil when one is held already.
-local function newGroup(name: string): TGroup?
+-- A new group named `name` (`isBank`: TGroup's IsBank), nil when one is held already.
+local function newGroup(name: string, isBank: boolean?): TGroup?
 	if groups[name] then return nil end
-	local group: TGroup = { Sounds = {}, Heard = {}, Staged = {}, Holders = {}, IsHeld = true }
+	local group: TGroup = { Sounds = {}, Heard = {}, Staged = {}, Holders = {}, IsHeld = true, IsBank = isBank == true }
 	groups[name] = group
 	return group
 end
@@ -744,11 +754,12 @@ local function stepHear()
 	hearStep = nil
 end
 
--- Queues `sound` for stepHear unless it is loaded or already waiting.
-local function queueHear(sound: Sound)
+-- Queues `sound` of `group` for stepHear unless it is loaded or already waiting: ahead of all that waits, but a bank's
+-- behind it (a phone takes minutes over a place's sounds, and the held gun's waited for them).
+local function queueHear(sound: Sound, group: TGroup)
 	if queued[sound] or sound.IsLoaded then return end
 	queued[sound] = true
-	table.insert(hearQueue, sound)
+	table.insert(hearQueue, if group.IsBank then #hearQueue + 1 else hearNext, sound)
 	if not hearStep then hearStep = RunService.Heartbeat:Connect(frameLabel("WarmAssetsHear", stepHear)) end
 end
 
@@ -758,7 +769,7 @@ end
 -- the engine lets go of hundreds again as it needs the room, and only a start brings one back. What a Sound loads is
 -- kept only while a loaded Sound holds it (a muted copy started and destroyed had lost it 45 s later, the source
 -- started where it stands had not), and even then not for good: a match's earliest fetches were unloaded again a
--- minute in (the boss bank, 20 gun takes), so Refresh fetches what a held group has lost again.
+-- minute in (the boss bank, 20 gun takes), so what a held group has lost is fetched again (hearAgain).
 local function hearOnce(assets: { Instance }, group: TGroup)
 	for _, asset in assets do
 		local all = asset:GetDescendants()
@@ -769,8 +780,15 @@ local function hearOnce(assets: { Instance }, group: TGroup)
 			if sound.SoundId == "" then continue end
 			group.Heard[sound] = true
 			table.insert(group.Sounds, sound)
-			queueHear(sound)
+			queueHear(sound, group)
 		end
+	end
+end
+
+-- Fetches again every sound of `group` that has been unloaded since it was fetched.
+local function hearAgain(group: TGroup)
+	for _, sound in group.Sounds do
+		if sound.Parent then queueHear(sound, group) end
 	end
 end
 
@@ -1043,7 +1061,7 @@ end
 -- Fetches a set a place's own controller names (the trader robot's stall: its models, its clips, its face, its sounds)
 -- as group `Set <name>`, held for the run: each of `drawn` staged as a boss's models are, `clipIds` and `pictures`
 -- (content ids) fetched, every Sound under `sounds` heard. `done` is called once all of it is in (at once when it already
--- is), so what shows it can wait for it.
+-- is), so what shows it can wait for it. Asked for again (each rest, the stall), it fetches the sounds it has lost.
 function warmAssets.Set(
 	name: string,
 	drawn: { Instance },
@@ -1054,6 +1072,7 @@ function warmAssets.Set(
 )
 	local key = `Set {name}`
 	if setsReady[key] then
+		hearAgain(groups[key])
 		if done then done() end
 		return
 	end
@@ -1062,7 +1081,7 @@ function warmAssets.Set(
 		if done then table.insert(waiters, done) end
 		return
 	end
-	local group = newGroup(key)
+	local group = newGroup(key, true)
 	if not group then return end
 	local list: { () -> () } = {}
 	if done then table.insert(list, done) end
@@ -1092,14 +1111,14 @@ function warmAssets.Set(
 	end)
 end
 
--- Fetches again every sound a held group asked for that has been unloaded since: a few hundred property reads when
--- nothing has. Called each time a wave's countdown starts (MatchController), so what was fetched long ago is ready again
--- before the fighting.
+-- Fetches again the lost sounds of what comes next (the guns, classes and tricks in play, the next boss, the event, the
+-- mission): a few hundred property reads when none is lost. Called each time a wave's countdown starts
+-- (MatchController), so what was fetched long ago is ready again before the fighting. Never the banks': with them a run
+-- holds 1,163 Sounds, more than a phone keeps loaded, and it was still loading 20-40 s into every wave, 2-5 ms a frame
+-- (performance/phone, round 16).
 function warmAssets.Refresh()
 	for _, group in groups do
-		for _, sound in group.Sounds do
-			if sound.Parent then queueHear(sound) end
-		end
+		if not group.IsBank then hearAgain(group) end
 	end
 end
 
@@ -1107,7 +1126,7 @@ end
 function warmAssets.Place(name: string)
 	local place = PLACES[name]
 	if not place then return end
-	local group = newGroup(`Place {name}`)
+	local group = newGroup(`Place {name}`, true)
 	if not group then return end
 
 	local assets: { Instance } = {}

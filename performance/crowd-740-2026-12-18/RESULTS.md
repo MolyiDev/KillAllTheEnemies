@@ -112,6 +112,22 @@ code, closer to the server's `--!native` than plain lune):
   shipping.
 - Ids and the packet's counts are 16-bit: 740 fits.
 
+## Built: the game at 740 (2026-12-20)
+
+`EnemiesCore.MAX_ALIVE` 740, `MainConfig.json`'s `Enemies.MaxAlive` 740 (uploaded), `EnemiesController`'s `Swap`: a
+plain rig a type beside the one with its Highlight, the bodies drawn within a radius rescaled to the free slots wearing
+Highlights, up to 4 swaps a frame, releases first, only bodies at rest. Studio, `horde 740` over a kept playtest:
+
+| Moment | In view with a Highlight | In view plain | Out of view / spare with one | Highlights in the place | Received |
+| --- | --- | --- | --- | --- | --- |
+| First version (near by distance only) | 57 | 125 | 175 | 232 | 6-8 KB/s |
+| Near = drawn and within the radius | 155-208 | 10-402 | 15-41 | 179-220 | 10-26 KB/s (26 with 580 in view) |
+
+- Out of view a body is parked far away and kept its rig: the first version gave 175 slots to bodies nobody saw. A body
+  counts as near only while drawn now.
+- Spare Highlight rigs a type 12 -> 4: 12 held 131 slots idle in a crowd of a dozen types.
+- 740 alive on the server, Studio ~200-230 fps (capped at 240), no errors.
+
 ## Not measured yet
 
 - **Highlights on parked rigs**: 101 were in the place before the crowd. Whether a parked rig's Highlight takes one of

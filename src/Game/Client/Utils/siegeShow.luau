@@ -77,8 +77,8 @@ local Tune = table.freeze({
 	-- handlebar too (2.76 behind its pivot).
 	CLAMP_OUT = 10.2,
 	CLAMP_UP = 0.8,
-	-- Its landing: the meteor's blast at LAND_RADIUS, its crater standing CRATER_HOLD; it drives SINK studs in and
-	-- springs back.
+	-- Its landing: the meteor's blast at LAND_RADIUS, its crater standing until it sinks (CRATER_HOLD only a bound); it
+	-- drives SINK studs in and springs back.
 	LAND_RADIUS = 18,
 	CRATER_HOLD = 60,
 	SINK = 1.2,
@@ -305,6 +305,8 @@ type TShown = {
 	-- On the show's clock: landed and ended (nil until then).
 	LandedAt: number?,
 	EndedAt: number?,
+	-- Its crater (drawn by its landing on this client), until it sinks with it.
+	Crater: meteorFx.TCrater?,
 	Outcome: number,
 	IsUnlatched: boolean,
 	IsPowered: boolean,
@@ -442,10 +444,19 @@ end
 
 -- ============================== Its pieces
 
+-- Its crater going with it, `delay` seconds from now.
+local function endCrater(current: TShown, delay: number)
+	local crater = current.Crater
+	if not crater then return end
+	current.Crater = nil
+	meteorFx.EndCrater(crater, delay)
+end
+
 local function forget()
 	local current = shown
 	if not current then return end
 	shown = nil
+	endCrater(current, 0)
 	loopCue.Drop(current.Hum)
 	local warning = current.Warning
 	if warning then upgradePodFx.FreeWarning(warning) end
@@ -585,6 +596,7 @@ local function newShown(at: Vector3, yaw: number, count: number, landsAt: number
 		Blaze = upgradePodFx.NewRunner(),
 		LandedAt = nil,
 		EndedAt = nil,
+		Crater = nil,
 		Outcome = -1,
 		IsUnlatched = false,
 		IsPowered = false,
@@ -634,7 +646,7 @@ local function land(current: TShown)
 		current.CarrierOffAt = siegeClock
 	end
 	upgradePodFx.Run(current.Blaze, CFrame.new(current.At), false, 0)
-	meteorFx.Land(current.At, Tune.LAND_RADIUS, true, Tune.CRATER_HOLD)
+	current.Crater = meteorFx.Land(current.At, Tune.LAND_RADIUS, true, Tune.CRATER_HOLD)
 	upgradePodFx.Land(current.At)
 	siegeFx.Wave(current.At, Tune.NEAR_RADIUS, Tune.NEAR_SECONDS, Color3.new(1, 1, 1), Tune.NEAR_THICK)
 	siegeFx.Wave(current.At, Tune.WAVE_RADIUS, Tune.WAVE_SECONDS, COLOR, Tune.WAVE_THICK)
@@ -1146,6 +1158,7 @@ local function stepEnding(current: TShown, dt: number)
 	if sinking > 0 and not current.IsSinking then
 		current.IsSinking = true
 		play(Cue.Sink, current.At + UP * siegePieces.GEM_AT)
+		endCrater(current, 0)
 	end
 	for _, turret in current.Turrets do
 		placeTurret(current, turret, landedSince, dt, sink, 1 - sinking)

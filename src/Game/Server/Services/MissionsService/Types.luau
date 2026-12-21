@@ -1,7 +1,8 @@
 -- The contract every mission answers (Kinds/*, picked by init.luau by its data's Name). A kind owns its mission's pieces
 -- and their state; init.luau owns which mission the run has, when a stage comes, what the rests wait for and the word
 -- every client is sent. A stage is apart from the run's events: whatever event, upgrade pod or boss comes while it
--- stands comes on top of it, so a kind keeps its pieces off theirs (mapRoom.Hold) and eases off under a boss.
+-- stands comes on top of it, so a kind keeps its pieces off theirs (mapRoom.Hold) and eases off under a boss and through
+-- a rest (one comes after every boss, the mission done or not).
 
 export type TMissionKind = {
 	-- The mission's data Name.

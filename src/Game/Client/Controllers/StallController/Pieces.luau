@@ -17,7 +17,7 @@ local Clips = require(script.Parent.Clips)
 local Rig = require(script.Parent.Rig)
 local StallCore = require(ReplicatedStorage.Shared.Core.StallCore)
 local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
-local Signs = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.EchoFace.Signs)
+local Signs = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.GooberFace.Signs)
 
 local EPieces = StallCore.EPieces
 local EStands = StallCore.EStands
@@ -233,7 +233,7 @@ export type TRobot = {
 	Model: Model,
 	Frame: CFrame,
 	Rig: Rig.TRig?,
-	-- What its face (EchoFace) is drawn in, and the part it is on.
+	-- What its face (GooberFace) is drawn in, and the part it is on.
 	Screen: SurfaceGui,
 	Head: BasePart,
 	-- Its thruster's fire (nil on a stand-in), the light under it, and the pixels owed to the next frame.
@@ -555,7 +555,7 @@ local function newRobot(frame: CFrame, parent: Instance): TRobot
 	end
 
 	local screen = Instance.new("SurfaceGui")
-	screen.Name = "EchoScreen"
+	screen.Name = "GooberScreen"
 	screen.Face = Enum.NormalId.Front
 	screen.Adornee = screenPart
 	screen.LightInfluence = 0
@@ -763,13 +763,19 @@ end
 
 -- ============================== Public API
 
+-- GOOBER alone at `frame` under `parent`, rigged and lit as at its stall (a scene's: the tutorial's photo). Its sign's
+-- cubes are parked under `parent` too.
+function Pieces.NewRobot(frame: CFrame, parent: Instance): TRobot
+	return newRobot(frame, parent)
+end
+
 -- A new Mythic Chest kept down its hole (its Rise brings it up).
 function Pieces.NewChest(pieces: TPieces): TChest
 	return newChest(pieces.Frames[EPieces.MythicChest], pieces.Folder)
 end
 
--- Every piece at its place in `frames` (StallCore.PIECES' order): the robot up out of sight (its Arrive brings it
--- down), the stands under the floor (the robot conducts them up), the chest down its hole when it is offered.
+-- Every piece at its place in `frames` (StallCore.PIECES' order): the robot (Robot holds it up in the sky until its Arrive
+-- brings it down), the stands under the floor (the robot conducts them up), the chest down its hole when it is offered.
 function Pieces.New(frames: { CFrame }, hasChest: boolean): TPieces
 	local folder = Instance.new("Folder")
 	folder.Name = "Stall"
@@ -847,6 +853,12 @@ function Pieces.AreUp(pieces: TPieces, clock: number): boolean
 	return true
 end
 
+-- Whether the shredder has risen and stands (its ring is lit with it).
+function Pieces.IsShredderUp(pieces: TPieces, clock: number): boolean
+	local rise = pieces.Shredder.RiseAt
+	return rise ~= nil and clock - rise >= Tune.STAND
+end
+
 -- Price plate `pad` of `stand` stood up (its price on) or laid flat, from `clock`.
 function Pieces.SetTag(pieces: TPieces, stand: number, pad: number, isUp: boolean, clock: number)
 	local tag = Pieces.StandOf(pieces, stand).Tags[pad]
@@ -892,9 +904,14 @@ function Pieces.CloseHole(pieces: TPieces, clock: number)
 	chestHoleFx.Close((mouthOf(pieces)))
 end
 
--- The thruster's fire at `power` (0 hovering, 1 a hard climb or brake) over `dt`; off with 0 and `isOff`.
-function Pieces.Thrust(pieces: TPieces, power: number, dt: number, isOff: boolean?)
-	local robot = pieces.Robot
+-- The thruster's fire at `power` (0 hovering, 1 a hard climb or brake) over `dt`; off with 0 and `isOff`. `budgetAt` is
+-- where the particle budget takes it to be (nil: at its bell).
+function Pieces.Thrust(pieces: TPieces, power: number, dt: number, isOff: boolean?, budgetAt: Vector3?)
+	Pieces.ThrustRobot(pieces.Robot, power, dt, isOff, budgetAt)
+end
+
+-- The same for a robot of its own (NewRobot).
+function Pieces.ThrustRobot(robot: TRobot, power: number, dt: number, isOff: boolean?, budgetAt: Vector3?)
 	local light = robot.Light
 	local brightness = if isOff
 		then 0
@@ -906,7 +923,7 @@ function Pieces.Thrust(pieces: TPieces, power: number, dt: number, isOff: boolea
 	local count = math.floor(due)
 	robot.JetOwed = due - count
 	if count <= 0 then return end
-	local at = flame.WorldPosition
+	local at = budgetAt or flame.WorldPosition
 	fxBudget.Emit(jet, count, at)
 	if count >= 2 then fxBudget.Emit(shade, count // 2, at) end
 end

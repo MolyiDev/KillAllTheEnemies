@@ -170,6 +170,28 @@ function bravoSquad.Place(trooper: TTrooper, frame: CFrame)
 	trooper.Root.CFrame = frame
 end
 
+-- `trooper`'s gun out of their hand: its handle held at `handle` in the root's space (caught in the crystal beside
+-- them, moving with the body as it is placed), or taken away with nil.
+function bravoSquad.Loose(trooper: TTrooper, handle: CFrame?)
+	local gun = trooper.Gun
+	if not gun then return end
+	local part = gun:FindFirstChild("Handle")
+	local hand = trooper.Model:FindFirstChild("Right Arm")
+	local grip = if hand then hand:FindFirstChild("RightGrip") else nil
+	if not handle or not part or not part:IsA("BasePart") then
+		gun:Destroy()
+		trooper.Gun, trooper.Muzzle = nil, nil
+		return
+	end
+	if grip then grip:Destroy() end
+	local weld = Instance.new("Weld")
+	weld.Name = "Caught"
+	weld.Part0 = trooper.Root
+	weld.Part1 = part
+	weld.C0 = handle
+	weld.Parent = trooper.Root
+end
+
 -- How long between two of `trooper`'s shots (its gun's own rate).
 function bravoSquad.Every(trooper: TTrooper): number
 	local data = trooper.Data

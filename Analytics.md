@@ -152,7 +152,7 @@ amounts.
 | `FirstBuy` | wave | what (`Weapon`, `Health`, `Ability`, `Chest`, `Reroll`), which of their runs | Do new players find that Gold is spent, and when. Runs started less these never bought anything |
 | `PlayerDeath` | wave | what downed them, class, wave band | Which enemy or event kills, when, and whom. An event's blow is the event's name |
 | `BossFight` | seconds | boss, outcome (`Beaten`, `Wiped`, `Left`), map and difficulty | Is each boss too hard, too easy or too long. One a player in it |
-| `RestChoice` | bosses beaten | choice (`Extracted`, `SentBack`, `LeftEmpty`), `Boss 1` to `Boss 4+` | Is the extraction bonus worth taking, and does anybody notice the pod |
+| `RestChoice` | bosses beaten | choice (`Extracted`, `ExtractedEarly`, `SentBack`, `LeftEmpty`), `Boss 1` to `Boss 4+` | Is the extraction bonus worth taking, and does anybody notice the pod. `ExtractedEarly` is home with the run's mission not done (its prize left behind, since 2026-12-20): many of them, a mission too long or its prize too small |
 | `EventEnded` | 1 | event, `Completed` or `Missed`, wave band it came in | Which events players fail or ignore. `Completed` is being paid by it |
 | `UpgradePicked` | 1 | card, rarity, `Hand` or `Auto` | Which cards nobody wants, and (`Auto`) how many never reach the pod |
 | `OrderDone` | 1 | board, order | Which orders nobody finishes (`MissionDone` before 2026-12-17) |

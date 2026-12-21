@@ -3,6 +3,7 @@
 -- (KeybindsCore: the rows show the list of the device in hand, and a slot pressed waits for the key to put in it),
 -- and the screen's opening and shutting.
 -- A change is applied at once and sent to SettingsService to be saved; the saved values arrive once the profile loads.
+-- MEGA DEBUG alone is neither sent nor saved: staff only, it costs frames, so it ends with the session.
 local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -15,6 +16,7 @@ local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local vide = require(ReplicatedStorage.Packages.vide)
 local NetworkMeta = require(StarterPlayer.StarterPlayerScripts.GlobalClient.NetworkMeta)
 local CameraController = require(script.Parent.CameraController)
+local ConsoleController = require(script.Parent.ConsoleController)
 local DamageNumbersController = require(script.Parent.DamageNumbersController)
 local DebugInfoController = require(script.Parent.DebugInfoController)
 local GamepadController = require(script.Parent.GamepadController)
@@ -219,6 +221,20 @@ local function toggleRows(): { Types.TToggleRow }
 	return rows
 end
 
+-- Whoever the server gave a console gets this row under DEBUG INFO once it says so (ConsoleController.OnAccess). Not in
+-- SettingsCore, so the server neither saves it nor resets it.
+local megaDebugRow: Types.TToggleRow = {
+	Id = ESettings.ShouldRunMegaDebug,
+	Section = 3,
+	Label = "MEGA DEBUG",
+	Description = "Kills FPS: only for testing",
+	Default = false,
+	IsDanger = true,
+	IsOn = source(false),
+	ChangedAt = source(-math.huge),
+	ResetAt = source(-math.huge),
+}
+
 -- The list of bindings for the device in hand: a pad's while the player is on one, the keyboard's otherwise.
 local function platformInHand(): number
 	return if GamepadController.IsGamepad() then EKeybindsPlatform.Gamepad else EKeybindsPlatform.PC
@@ -275,6 +291,8 @@ local state: Types.TSettingsState = {
 	PickedSlot = source(1),
 	SavedAt = source(-math.huge),
 }
+-- Whether the staff row is in: the screen lays its rows out as it is built, so it is built again when this turns.
+local hasMegaDebug = source(false)
 
 -- Each action's row, for the key changes KeybindsCore announces by action.
 local keybindRowOf: { [string]: Types.TKeybindRow } = {}
@@ -365,6 +383,8 @@ local function applyToggle(row: Types.TToggleRow)
 		DamageNumbersController.IsDamageShown = row.IsOn()
 	elseif row.Id == ESettings.ShouldShowDebugInfo then
 		DebugInfoController.SetShown(row.IsOn())
+	elseif row.Id == ESettings.ShouldRunMegaDebug then
+		DebugInfoController.SetMega(row.IsOn())
 	elseif row.Id == ESettings.IsDragFireToAim then
 		TouchFireController.IsDragToAim = row.IsOn()
 	elseif row.Id == ESettings.ShouldShowHeadTags then
@@ -385,10 +405,15 @@ local function setVolume(row: Types.TVolumeRow, percent: number)
 	ClientNetworkSettings.SetVolume.Fire(row.Id, percent)
 end
 
+-- Whether a switch is kept in the profile (every one but the staff's).
+local function isSaved(row: Types.TToggleRow): boolean
+	return SettingsCore.Toggles[row.Id] ~= nil
+end
+
 local function setToggle(row: Types.TToggleRow, isOn: boolean)
 	row.IsOn(isOn)
 	applyToggle(row)
-	ClientNetworkSettings.SetToggle.Fire(row.Id, isOn)
+	if isSaved(row) then ClientNetworkSettings.SetToggle.Fire(row.Id, isOn) end
 end
 
 -- A row's slots and whether it is at its default, read again from KeybindsCore for the list on show.
@@ -447,13 +472,13 @@ local actions: Types.TActions = {
 		local now = UiClock.Now()
 		setToggle(row, isOn)
 		stamp(row.ChangedAt, now)
-		markSaved(now)
+		if isSaved(row) then markSaved(now) end
 	end,
 	ResetToggle = function(row: Types.TToggleRow)
 		local now = UiClock.Now()
 		setToggle(row, row.Default)
 		stamp(row.ResetAt, now)
-		markSaved(now)
+		if isSaved(row) then markSaved(now) end
 	end,
 	AskResetAll = function()
 		setConfirmOpen(true)
@@ -654,7 +679,26 @@ function SettingsController.SetTopReach(reach: () -> number)
 	updateScale()
 end
 
+-- The staff row, under DEBUG INFO; the screen is built again with it, so shut it first.
+local function addMegaDebug()
+	if hasMegaDebug() then return end
+	SettingsController.Close()
+	local debugIndex = 0
+	for index, row in state.Toggles do
+		if row.Id ~= ESettings.ShouldShowDebugInfo then continue end
+		debugIndex = index
+		break
+	end
+
+	table.insert(state.Toggles, debugIndex + 1, megaDebugRow)
+	hasMegaDebug(true)
+end
+
 SettingsController.OnStart = function()
+	local function build(): Frame
+		return SettingsUI.Build(state, actions)
+	end
+
 	vide.mount(function()
 		-- Drawn only while it is up or still leaving: shut, the screen costs nothing.
 		local isDrawn = vide.derive(function(): boolean
@@ -679,7 +723,7 @@ SettingsController.OnStart = function()
 					return UDim2.fromScale(1 / scale, 1 / scale)
 				end,
 				create("UIScale")({ Scale = state.Scale }),
-				SettingsUI.Build(state, actions),
+				vide.switch(hasMegaDebug)({ [false] = build, [true] = build }),
 			}),
 		})
 	end, LocalPlayer:WaitForChild("PlayerGui"))
@@ -761,6 +805,9 @@ SettingsController.OnStart = function()
 	camera:GetPropertyChangedSignal("ViewportSize"):Connect(updateScale)
 	GuiService:GetPropertyChangedSignal("TopbarInset"):Connect(updateScale)
 	updateScale()
+
+	ConsoleController.OnAccess:Connect(addMegaDebug)
+	if ConsoleController.IsDeveloper ~= nil then addMegaDebug() end
 end
 
 KeybindsCore.OnChanged:Connect(function(action: string, platform: number)
@@ -803,7 +850,10 @@ ServerNetworkSettings.Sync.On(
 				applyVolume(row)
 			end
 			for _, row in state.Toggles do
-				row.IsOn(toggles[row.Id])
+				-- The staff row is in no save.
+				local isOn = toggles[row.Id]
+				if isOn == nil then continue end
+				row.IsOn(isOn)
 				applyToggle(row)
 			end
 		end)

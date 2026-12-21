@@ -1,6 +1,6 @@
 --!strict
 -- Bravo's four faces, drawn live (Assets/models/Bravo/faces, round 3: one drawing for the head and the dialogue, as
--- ECHO's is): each trooper's face on their head under the helmet (its Decal) and in their portrait (the radio's, the
+-- GOOBER's is): each trooper's face on their head under the helmet (its Decal) and in their portrait (the radio's, the
 -- tutorial's results), both drawn from the one Clock at UiClock's time, so the mouth on the head moves with the line
 -- on the radio. Drawn into EditableImages at SCALE texels a pixel and sampled smoothly (never Pixelated on an
 -- EditableImage: the engine then samples a tiny copy); a client that refuses one shows the uploaded still face.

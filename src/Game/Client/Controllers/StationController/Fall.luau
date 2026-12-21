@@ -1,7 +1,7 @@
 -- The tutorial's fall, all of it Scene 5: THE DROP (PlanTutorial.md section 2, shot 5 after the hatch), on from the
 -- station's scene's clock: out in space the pod falls at the planet while meteors come down all over it from every side
 -- and the crystals' light runs out from each; then on fire over the map, the clouds torn through, the lens beside it,
--- while ECHO says the one thing there is to say. The landing goes on from its end (Landing).
+-- while GOOBER says the one thing there is to say. The landing goes on from its end (Landing).
 -- A plain module: StationController gives it the stage (TDrop: what it draws with, and the hooks for what is drawn or
 -- heard outside it) and steps it.
 local Players = game:GetService("Players")
@@ -10,11 +10,14 @@ local Commander = require(script.Parent.Commander)
 local Planet = require(script.Parent.Planet)
 local Rain = require(script.Parent.Rain)
 local Room = require(script.Parent.Room)
+local Scene = require(script.Parent.Scene)
 local Space = require(script.Parent.Space)
+local dropPodShow = require(script.Parent.Parent.Parent.Utils.dropPodShow)
 local fallLean = require(script.Parent.Parent.Parent.Utils.fallLean)
 local meteorFx = require(script.Parent.Parent.Parent.Utils.meteorFx)
 local upgradePodFx = require(script.Parent.Parent.Parent.Utils.upgradePodFx)
 local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
+local dropPodLaunch = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.dropPodLaunch)
 local dropPodRig = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.dropPodRig)
 local fxBudget = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.fxBudget)
 local houseFire = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.houseFire)
@@ -30,6 +33,8 @@ export type TDrop = {
 	Room: any,
 	Space: Space.TSpace,
 	Pod: any,
+	-- The lobby's launch the pod left its hatch on (the station's scene's): it burns on down the fall in space.
+	Launch: () -> dropPodLaunch.TLaunch?,
 	Body: Commander.TBody,
 	Planet: Planet.TPlanet?,
 	-- Where the fall's and the landing's own pieces go.
@@ -38,7 +43,7 @@ export type TDrop = {
 	Landing: CFrame,
 	Name: string,
 	Cue: (name: string, volume: number?) -> (),
-	-- ECHO says it, its face in `mood` (EchoFace.TMood's words).
+	-- GOOBER says it, its face in `mood` (GooberFace.TMood's words).
 	Say: (text: string, hold: number?, mood: string?) -> (),
 	Hush: () -> (),
 	Flash: (strength: number, rate: number?, color: Color3?) -> (),
@@ -65,22 +70,28 @@ local Tune = table.freeze({
 	-- Where the pod is through the hatch as this opens (the scene's PULL over its fall so far), and how it goes on.
 	FROM = 70,
 	SPEED = 62,
+	-- The air takes it: the lens shakes harder over the last BUILD seconds before the cut to the fire, up to SPACE_SHAKE,
+	-- and the cut is flashed in the fire's colour.
+	BUILD = 1.6,
+	SPACE_SHAKE = 0.55,
+	FLASH = 0.4,
 	-- How far the light has run over the planet as the cut opens on it, and as it leaves; the meteors' seconds in the air.
 	SPREAD_FROM = 0.05,
 	SPREAD_TO = 0.86,
 	RAIN_SECONDS = 1.5,
 	-- A landing is heard at most this often: a hundred come in 4 s, heard as one rain.
 	HIT_EVERY = 0.11,
-	-- On fire over the map: its distance down its way as the cut opens and as it ends, and the lens's.
+	-- On fire over the map: its distance down its way as the cut opens and as it ends.
 	BLAZE_FROM = 760,
 	BLAZE_TO = 530,
-	-- The lens rides above it, back up its way, looking down past it at the map.
-	BLAZE_BACK = 19,
-	BLAZE_SIDE = 16,
-	BLAZE_AIM = 25,
+	-- The lens rides beside it, a little back up its way, aimed BLAZE_AIM studs up its way (negative: above it), so the
+	-- pod is low in the frame and the fire it sheds streams up the whole of it. From above and behind it (as the arrival
+	-- is never seen) the pod hid its own fire and what it shed flew past the lens unseen.
+	BLAZE_BACK = 4,
+	BLAZE_SIDE = 26,
+	BLAZE_AIM = -10,
 	LINES = 18,
 	CLOUDS_EVERY = 1 / 16,
-	SHOCK_EVERY = 0.15,
 })
 -- The meteors heard from space (Assets/sounds/Review/SpaceMeteors, round 3's picks of 2026-12-18). A landing is
 -- Sounds.Space's, the mission map's own, DROP_DB over it (the rain levelled as one sound), louder nearer and bigger
@@ -130,14 +141,12 @@ export type TFall = {
 	OnSight: (size: number, lands: Vector3, left: number) -> (),
 	Cabin: any,
 	CabinLight: PointLight,
-	Runner: any,
-	-- The meteor's fire trail and light on it while it burns in (meteorFx's carrier).
-	Carrier: any,
+	-- Its fire as it burns in, every pod's (dropPodShow).
+	Burn: dropPodShow.TBurn,
 	Lines: { TLine },
 	Cloud: Part,
 	Puff: ParticleEmitter,
 	CloudAt: number,
-	ShockAt: number,
 	Random: Random,
 }
 
@@ -186,7 +195,7 @@ local function cabin(stage: TDrop): (any, PointLight)
 	dropPodRig.Legs(rig, 0)
 	dropPodRig.Visor(rig, 1)
 	dropPodRig.Ramp(rig, 0)
-	power(rig, 4, dropPodRig.Colors.Leaving)
+	power(rig, 4, dropPodRig.Colors.Ready)
 	rig.Model.Parent = nil
 	local glow = Instance.new("Part")
 	glow.Size = Vector3.one * 0.3
@@ -285,13 +294,11 @@ function Fall.New(stage: TDrop): TFall
 		PassAt = -math.huge,
 		Cabin = cabinRig,
 		CabinLight = cabinLight,
-		Runner = upgradePodFx.NewRunner(),
-		Carrier = nil,
+		Burn = dropPodShow.NewBurn(),
 		Lines = lines,
 		Cloud = cloud,
 		Puff = puff,
 		CloudAt = -math.huge,
-		ShockAt = -math.huge,
 		Random = random,
 		Eye = Vector3.zero,
 		Age = 0,
@@ -324,7 +331,7 @@ local function space(fall: TFall, age: number, dt: number): (CFrame, number)
 		stage.Look("Space")
 		spaceSounds.Play("Void", 0, 1)
 		dropPodRig.Thrust(pod, 1)
-		power(pod, 4, dropPodRig.Colors.Leaving)
+		power(pod, 4, dropPodRig.Colors.Ready)
 		Commander.Clip(body, "Ride", 1, 0, 0.3)
 	end
 	local home = stage.At * Room.LAST
@@ -333,6 +340,11 @@ local function space(fall: TFall, age: number, dt: number): (CFrame, number)
 	dropPodRig.Place(pod, CFrame.new(at) * CFrame.Angles(0, math.pi * 0.8 + age * 0.28, 0))
 	Commander.Place(body, seat(pod))
 	Commander.Step(body, dt)
+	-- The lobby's launch it left the hatch on burns on down the fall, its hull glowing as the lobby's do.
+	local fallen = Scene.DROPPED + age
+	local launch = stage.Launch()
+	if launch then dropPodLaunch.Step(launch, 1, fallen, Tune.SPEED) end
+	dropPodRig.Heat(pod, Scene.Heat(fallen))
 
 	local u = ease(age / T.BLAZE)
 	-- From wide, the whole round of the world under it, in over its shoulder.
@@ -350,7 +362,9 @@ local function space(fall: TFall, age: number, dt: number): (CFrame, number)
 			Rain.Step(rain, dt, share, rate, eye + (look - eye).Unit * 12, fall.OnHit, fall.OnSight)
 		end
 	end
-	local frame = CFrame.lookAt(eye, look) * CFrame.Angles(0, 0, 0.16 - u * 0.12) * shake(fall.Clock, 0.08)
+	local build = ease((age - T.BLAZE + Tune.BUILD) / Tune.BUILD)
+	local wobble = 0.08 + Tune.SPACE_SHAKE * build * build
+	local frame = CFrame.lookAt(eye, look) * CFrame.Angles(0, 0, 0.16 - u * 0.12) * shake(fall.Clock, wobble)
 	return frame, 78 - u * 8
 end
 
@@ -368,7 +382,8 @@ local function blaze(fall: TFall, age: number, dt: number): (CFrame, number)
 		pod.Model.Parent = stage.Folder
 		dropPodRig.Thrust(pod, 0)
 		dropPodRig.Heat(pod, 1)
-		power(pod, 4, dropPodRig.Colors.Leaving)
+		power(pod, 4, dropPodRig.Colors.Ready)
+		stage.Flash(Tune.FLASH, 5, FIRE)
 		stage.Cue("Intro/Blaze")
 		stage.Say(
 			Translate.Mark("Find them, Commander. <font color='#FFC13B'>Bring them home.</font>"),
@@ -393,20 +408,8 @@ local function blaze(fall: TFall, age: number, dt: number): (CFrame, number)
 	Commander.Place(body, seat(pod))
 	Commander.Step(body, dt)
 
-	-- Its shield's blaze and the rings it punches through the air, as every pod's fall (dropPodShow).
-	local tip = at - way * 1.5
-	upgradePodFx.Run(fall.Runner, CFrame.new(tip) * lean, true, 1)
-	local carrier = fall.Carrier
-	if not carrier then
-		carrier = meteorFx.NewCarrier(nil)
-		fall.Carrier = carrier
-		meteorFx.Light(carrier, true, tip)
-	end
-	carrier.Part.CFrame = CFrame.new(tip)
-	if fall.Clock - fall.ShockAt >= Tune.SHOCK_EVERY then
-		fall.ShockAt = fall.Clock
-		upgradePodFx.Shock(tip - way * 1.5, way)
-	end
+	-- Its shield's blaze, the meteor's fire on it and the rings it punches through the air: every pod's fall.
+	dropPodShow.Burn(fall.Burn, at, way, lean, fall.Clock)
 	for _, line in fall.Lines do
 		line.Along += line.Speed * dt
 		if line.Along > 80 then line.Along = -80 end
@@ -423,9 +426,7 @@ local function blaze(fall: TFall, age: number, dt: number): (CFrame, number)
 		fall.Cloud.CFrame = CFrame.new(cloudAt)
 		fxBudget.Emit(fall.Puff, 1, at)
 	end
-	-- Down past it at where it lands, the sky at the top of the frame, swaying as it bucks: aimed between the two, so
-	-- the pod is as far over the middle of the frame as the map under it (BLAZE_SIDE over BLAZE_BACK + BLAZE_AIM is
-	-- half the pod's angle off its way).
+	-- The way it came up the frame, swaying as it bucks.
 	local look = at - way * Tune.BLAZE_AIM
 	local sway = CFrame.Angles(0, 0, 0.14 * math.sin(age * 1.4))
 	return CFrame.lookAt(eye, look, way) * sway * shake(fall.Clock, 0.7 + u * 0.8), 70 + u * 16
@@ -452,9 +453,7 @@ function Fall.Clear(fall: TFall)
 	end
 	table.clear(fall.Lines)
 	fall.Cloud:Destroy()
-	upgradePodFx.Run(fall.Runner, AWAY, false, 0)
-	if fall.Carrier then meteorFx.FreeCarrier(fall.Carrier) end
-	fall.Carrier = nil
+	dropPodShow.EndBurn(fall.Burn)
 	if fall.Rain then Rain.Destroy(fall.Rain) end
 	fall.Rain = nil
 end

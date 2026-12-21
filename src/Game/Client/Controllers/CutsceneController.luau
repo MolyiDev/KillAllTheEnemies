@@ -29,6 +29,7 @@ local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local EKeybinds = require(ReplicatedStorage.Types.Enums.EKeybinds)
 local EKeybindsPlatform = require(ReplicatedStorage.Types.Enums.EKeybindsPlatform)
 local frameLabel = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.frameLabel)
+local storyRun = require(script.Parent.Parent.Utils.storyRun)
 
 local ServerNetworkCutscenes = Network.Server.Cutscenes
 local ClientNetworkCutscenes = Network.Client.Cutscenes
@@ -107,12 +108,14 @@ local barShare = source(function(): number
 end)
 
 local isUp = false
+-- Whether the scene up can be skipped: the tutorial's never are (storyRun), and no plate comes in for them.
+local isSkippable = false
 local hold = HoldButton.Clock({
 	Seconds = Tune.HOLD_SECONDS,
 	DrainSeconds = Tune.DRAIN_SECONDS,
 	Ticks = Tune.TICKS,
 	CanHold = function(): boolean
-		return isUp and not isSent()
+		return isUp and isSkippable and not isSent()
 	end,
 	OnDone = function()
 		isSent(true)
@@ -129,8 +132,10 @@ function CutsceneController.Begin(bar: () -> number)
 	barShare(bar)
 	if isUp then return end
 	isUp = true
+	isSkippable = not storyRun.IsOn()
 	hold.Reset()
 	isSent(false)
+	if not isSkippable then return end
 	isShown(true)
 	shownAt(UiClock.Now())
 end

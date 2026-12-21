@@ -66,7 +66,7 @@ StallCore.Tune = table.freeze({
 	SELL_RING = 4.8,
 	-- A relic sold (both sides' one timeline, from the sale): thrown into the hopper over SELL_THROW, chewed down into
 	-- the rollers over SELL_SHRED, then its Gold poured out of the chute over SELL_POUR. The shredder's sound
-	-- (Sounds.Stall.Shredder, on ECHO's Sad) bites at the landing and spits Gold about SELL_SHRED after it.
+	-- (Sounds.Stall.Shredder, on GOOBER's Sad) bites at the landing and spits Gold about SELL_SHRED after it.
 	SELL_THROW = 0.9,
 	SELL_SHRED = 0.7,
 	SELL_POUR = 0.55,

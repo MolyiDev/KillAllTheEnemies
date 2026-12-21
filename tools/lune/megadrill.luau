@@ -222,6 +222,9 @@ local drill = load("src/Game/Server/Services/MissionsService/Kinds/Drill.luau", 
 		IsBossTime = function()
 			return isBoss
 		end,
+		IsRestTime = function()
+			return false
+		end,
 		IsLateJoiner = function()
 			return false
 		end,

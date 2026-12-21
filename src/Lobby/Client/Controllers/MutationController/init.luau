@@ -90,6 +90,7 @@ local state: Types.TLabState = {
 	Potions = source({} :: { Types.TPotion }),
 	Equipped = source({} :: { number }),
 	BagSlots = source(0),
+	BagOpenedAt = source({} :: { [number]: number }),
 	Slots = source({ { Kind = SLOT_KINDS.Free, IsOpen = true } } :: { Types.TSlot }),
 	BrewsLeft = source(0),
 	BrewsPerDay = source(PotionsCore.BREWS_PER_DAY),
@@ -130,7 +131,7 @@ local state: Types.TLabState = {
 }
 
 local stir = UiClock.Motion(state.Now)
--- Sounds still to play, each at its moment.
+-- Sounds still to play and beats still due, each at its moment (dropped while the screen is shut).
 local dueSounds: { { At: number, Play: () -> () } } = {}
 -- What the next Brewed answers: the picks it was asked with.
 local isAsking = false
@@ -150,6 +151,8 @@ local nextCallAt = 0
 local landed: { [Types.TFlight]: boolean } = {}
 local landedCount = 0
 local random = Random.new()
+-- The bag slots bought as of the last Sync, nil before the first: more in the next were just bought.
+local knownBagSlots: number? = nil
 
 -- Whether the screen is up. Reads a vide source, so a view that calls it follows it.
 function MutationController.IsOpen(): boolean
@@ -206,6 +209,36 @@ local function schedule(at: number, play: () -> ())
 	table.insert(dueSounds, { At = at, Play = play })
 end
 
+-- The bag slots bought `was` -> `slots`: each breaks open in turn while the screen is up (Potions.Open), its sounds on
+-- its padlock's click and its pop, and is forgotten once over, so its cell reads no clock. Called inside a batch.
+local function openBagSlots(was: number, slots: number)
+	if not state.IsOpen() then return end
+	local now = UiClock.Now()
+	local open = Potions.Open
+	local opened = table.clone(state.BagOpenedAt())
+	for bought = was + 1, slots do
+		local order = bought - was - 1
+		local at = now + open.LEAD + open.STAGGER * order
+		local place = PotionsCore.BagSize(bought)
+		opened[place] = at
+		schedule(at + open.CLICK, function()
+			uiSounds.Play("Stamp")
+		end)
+		schedule(at + open.POP, function()
+			uiSounds.Unlock(order)
+		end)
+		schedule(at + open.SECONDS, function()
+			local current = state.BagOpenedAt()
+			if current[place] ~= at then return end
+			local kept = table.clone(current)
+			kept[place] = nil
+			state.BagOpenedAt(kept)
+		end)
+	end
+	state.BagOpenedAt(opened)
+	stir(now + open.LEAD + open.STAGGER * (slots - was - 1) + open.SECONDS)
+end
+
 -- A brew done or let go: the card goes back to showing what the picks make.
 local function settleBrew()
 	vide.batch(function()
@@ -242,6 +275,7 @@ function MutationController.Open()
 		state.IsOpen(true)
 		state.ToggledAt(UiClock.Now())
 		state.Clock(os.time())
+		state.BagOpenedAt({})
 	end)
 	stir(UiClock.Now() + Tune.MOTION_SECONDS)
 	SoundsCore.SetMuffled("Mutation", true)
@@ -542,8 +576,8 @@ local actions: Types.TLabActions = {
 			)
 			return
 		end
+		-- Heard as the slot breaks open (openBagSlots).
 		ClientNetworkMutation.BuyBagSlot.Fire()
-		uiSounds.Unlock()
 	end,
 	Stir = function(seconds: number)
 		stir(UiClock.Now() + seconds)
@@ -846,6 +880,8 @@ ServerNetworkMutation.Sync.On(function(lab)
 		state.Potions(potions)
 		state.Equipped(lab.Equipped)
 		state.BagSlots(lab.BagSlots)
+		if knownBagSlots and lab.BagSlots > knownBagSlots then openBagSlots(knownBagSlots, lab.BagSlots) end
+		knownBagSlots = lab.BagSlots
 		state.Slots(slots)
 		state.BrewsLeft(lab.BrewsLeft)
 		state.BrewsPerDay(lab.BrewsPerDay)

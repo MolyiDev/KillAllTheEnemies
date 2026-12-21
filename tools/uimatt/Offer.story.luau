@@ -286,6 +286,7 @@ return {
 			IsPlusMember = source(moment == "Member"),
 			Trials = source(trialsOf(moment)),
 			TrialsOpen = source({ Colors = true }),
+			TrialsDeclined = source({}),
 			TryOffer = source(if moment == "TryAsk" then key else nil),
 			IsTryUp = source(moment == "TryAsk"),
 			TryToggledAt = source(if moment == "TryAsk" then at else -math.huge),

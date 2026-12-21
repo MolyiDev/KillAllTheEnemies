@@ -67,6 +67,9 @@ export type TRider = {
 
 local Riders = {}
 
+-- How long before its getting out ends a copy draws its gun (the tutorial's landing draws the commander's on it too).
+Riders.DRAW_BEFORE_END = Tune.DRAW_BEFORE_END
+
 -- Puts `piece`, just added to the real body, on its copy: a body spawned a moment ago gets its clothes and accessories
 -- after it arrives, and a copy taken before them would stand in as a bare default body.
 local function dress(puppet: Model, humanoid: Humanoid, piece: Instance)
@@ -124,14 +127,13 @@ local function ridePuppet(puppet: Model, root: BasePart, worn: Instance, moved: 
 	end
 end
 
--- A copy of the gun the rider's body holds, put in its copy's hand: BodyPoseController draws it from where the arms
--- hang (DrawFromHands) and holds it as the body holds its own (the copy is Adopted). Nothing of it runs, sounds, glows
--- or collides.
-local function draw(rider: TRider)
-	local tool = rider.Body:FindFirstChildOfClass("Tool")
-	local puppet = rider.Puppet
+-- A copy of the gun `body` holds, put in the hand of `puppet` (its copy, Adopted by BodyPoseController), which draws it
+-- from where the arms hang (DrawFromHands) and holds it as the body holds its own. Nothing of it runs, sounds, glows or
+-- collides. Nil with no gun to copy.
+function Riders.DrawGun(puppet: Model, body: Model): Tool?
+	local tool = body:FindFirstChildOfClass("Tool")
 	local hand = puppet:FindFirstChild("Right Arm")
-	if rider.Gun or not tool or not hand or not hand:IsA("BasePart") then return end
+	if not tool or not hand or not hand:IsA("BasePart") then return nil end
 	local wasArchivable = tool.Archivable
 	tool.Archivable = true
 	local gun = wornLooks.CloneTool(tool)
@@ -139,7 +141,7 @@ local function draw(rider: TRider)
 	local handle = gun:FindFirstChild("Handle")
 	if not handle or not handle:IsA("BasePart") then
 		gun:Destroy()
-		return
+		return nil
 	end
 
 	for _, child in gun:GetDescendants() do
@@ -176,7 +178,13 @@ local function draw(rider: TRider)
 	grip.Parent = hand
 	BodyPoseController.DrawFromHands(puppet)
 	gun.Parent = puppet
-	rider.Gun = gun
+
+	return gun
+end
+
+local function draw(rider: TRider)
+	if rider.Gun then return end
+	rider.Gun = Riders.DrawGun(rider.Puppet, rider.Body)
 end
 
 -- A copy of `body` (`player`'s) to ride a pod, its root at `seat` (PodCore.SeatRoot). Nil when it cannot be copied

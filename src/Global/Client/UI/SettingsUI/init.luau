@@ -149,6 +149,10 @@ local Timing = table.freeze({
 -- His rows' violet edge and the face under it, sampled off the art.
 local ROW_ACCENT = Color3.fromRGB(118, 93, 180)
 local ROW_FACE = Color3.fromRGB(26, 17, 48)
+-- A staff switch that costs frames (TToggleRow.IsDanger): the same card in red.
+local DANGER_ACCENT = Color3.fromRGB(230, 60, 72)
+local DANGER_FACE = Color3.fromRGB(48, 12, 20)
+local DANGER_WORDS = Color3.fromRGB(255, 150, 158)
 
 local SettingsUI = {}
 
@@ -301,12 +305,13 @@ function SettingsUI.Build(state: Types.TSettingsState, actions: Types.TActions):
 	-- One row: his violet card with its words on the left and its controls on the right. `spec` is Order (its place in
 	-- the deal), Y, Text, Description (nil for none), Room (how wide they run), ResetAt (the UiClock time its reset last
 	-- sent it home) and Build, which is handed the row's count-up and whether the pad's selection is on it, and returns
-	-- what stands on the right. On a pad the whole card is the stop, as the hand's hover is: its left and right stay on it, where they move
-	-- its control (SettingsController).
+	-- what stands on the right; IsDanger draws it red. On a pad the whole card is the stop, as the hand's hover is: its
+	-- left and right stay on it, where they move its control (SettingsController).
 	local function row(spec: { [string]: any }): Frame
 		local text: string, description: string? = spec.Text, spec.Description
 		local room: number = spec.Room
 		local order: number = spec.Order
+		local isDanger = spec.IsDanger == true
 		local delay = waveAt(spec.Y)
 		local isComing = comesIn(spec.Y)
 		-- 0 to 1 as the row's own gesture runs after the screen opens; all done for a row out of view.
@@ -356,8 +361,8 @@ function SettingsUI.Build(state: Types.TSettingsState, actions: Types.TActions):
 				end,
 			}),
 			Components.Card({
-				Accent = ROW_ACCENT,
-				Face = ROW_FACE,
+				Accent = if isDanger then DANGER_ACCENT else ROW_ACCENT,
+				Face = if isDanger then DANGER_FACE else ROW_FACE,
 				Tint = 0.1,
 				Edge = 2,
 				Wide = true,
@@ -407,7 +412,7 @@ function SettingsUI.Build(state: Types.TSettingsState, actions: Types.TActions):
 						Size = UDim2.fromOffset(room, Layout.DESCRIPTION_SIZE),
 						FontFace = Font.DisplayBold,
 						TextSize = TextFit.Fit(description, Layout.DESCRIPTION_SIZE, room),
-						TextColor3 = Palette.Lavender,
+						TextColor3 = if isDanger then DANGER_WORDS else Palette.Lavender,
 						Text = description,
 					})
 					else nil,
@@ -463,6 +468,7 @@ function SettingsUI.Build(state: Types.TSettingsState, actions: Types.TActions):
 			Y = toggleYs[index],
 			Text = toggle.Label,
 			Description = toggle.Description,
+			IsDanger = toggle.IsDanger,
 			Room = Layout.SWITCH_ROOM,
 			ResetAt = toggle.ResetAt,
 			Build = function(_, isPicked: () -> boolean)
