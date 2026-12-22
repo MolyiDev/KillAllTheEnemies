@@ -136,40 +136,45 @@ function GemPayout.Build(
 	local pieces = table.create(Tune.POOL)
 	local icons = table.create(Tune.POOL)
 	local streaks = table.create(Tune.POOL)
-	for index = 1, Tune.POOL do
-		icons[index] = create("ImageLabel")({
-			Name = "Gem",
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			BackgroundTransparency = 1,
-			Image = flown.Image,
-			ImageRectOffset = flown.Offset,
-			ImageRectSize = Icons.PICTURE_CELL_SIZE,
-			ScaleType = Enum.ScaleType.Fit,
-			Visible = false,
-			ZIndex = 2,
-		})
-		streaks[index] = create("Frame")({
-			Name = "Streak",
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			BorderSizePixel = 0,
-			Visible = false,
-			ZIndex = 1,
-			create("UICorner")({ CornerRadius = UDim.new(0.5, 0) }),
-			-- Solid at the piece, nothing at its tail.
-			create("UIGradient")({
-				Transparency = NumberSequence.new(1, Tune.STREAK_TRANSPARENCY),
-			}),
-		})
-	end
-
 	local layer = create("Frame")({
 		Name = "Payout",
 		Size = UDim2.fromScale(1, 1),
 		BackgroundTransparency = 1,
 		ZIndex = 50,
-		streaks,
-		icons,
 	})
+
+	-- The pool, made on the first burst that flies: most payouts of a visit never do, and ORDERS holds ten of them (2,000
+	-- of its 3,700 objects were these).
+	local function fillPool()
+		if icons[1] then return end
+		for index = 1, Tune.POOL do
+			icons[index] = create("ImageLabel")({
+				Name = "Gem",
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				BackgroundTransparency = 1,
+				Image = flown.Image,
+				ImageRectOffset = flown.Offset,
+				ImageRectSize = Icons.PICTURE_CELL_SIZE,
+				ScaleType = Enum.ScaleType.Fit,
+				Visible = false,
+				ZIndex = 2,
+				Parent = layer,
+			})
+			streaks[index] = create("Frame")({
+				Name = "Streak",
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				BorderSizePixel = 0,
+				Visible = false,
+				ZIndex = 1,
+				Parent = layer,
+				create("UICorner")({ CornerRadius = UDim.new(0.5, 0) }),
+				-- Solid at the piece, nothing at its tail.
+				create("UIGradient")({
+					Transparency = NumberSequence.new(1, Tune.STREAK_TRANSPARENCY),
+				}),
+			})
+		end
+	end
 
 	-- The pool slot thrown last: each throw takes the one after it, so the oldest is reused.
 	local cursor = 0
@@ -212,6 +217,7 @@ function GemPayout.Build(
 			burstAt = now - Tune.DEADLINE
 			return
 		end
+		fillPool()
 		count = if isReel then math.clamp(math.round(4 + math.sqrt(total)), Reel.MIN, Reel.MAX) else Tune.COUNT
 		burstAt = now
 		lastNow = now

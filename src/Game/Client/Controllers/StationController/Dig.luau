@@ -20,6 +20,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local Workspace = game:GetService("Workspace")
 local BodyPoseController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.BodyPoseController)
+local FootstepsController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.FootstepsController)
 local AtEase = require(script.Parent.AtEase)
 local Commander = require(script.Parent.Commander)
 local Curve = require(script.Parent.Curve)
@@ -34,6 +35,7 @@ local meteorPieces = require(script.Parent.Parent.Parent.Utils.meteorPieces)
 local siegeFx = require(script.Parent.Parent.Parent.Utils.siegeFx)
 local trexSounds = require(script.Parent.Parent.Parent.Utils.trexSounds)
 local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
+local fingerHands = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.fingerHands)
 local trexFx = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.trexFx)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
@@ -210,7 +212,7 @@ local Tune = table.freeze({
 	-- Each brings their gun up in their own time once the crystals let go (seconds after T.RAISE, by trooper: Kane on
 	-- them first, Doc, Mira, and Reyes off the radio after his line), firing once it is up; out of what they were at into
 	-- the hold's own stance over READY seconds before (the hold poses from there: nothing jumps).
-	READY = 0.28,
+	READY = 0.42,
 	HAND_OVER = table.freeze({ 0.95, 0.3, 0.6, 0.45 }),
 	DRAW_SECONDS = 0.45,
 	-- The blast throws each of the four away from the crater (studs a second, this much harder the nearer), skidding
@@ -228,14 +230,20 @@ local Tune = table.freeze({
 	DROP_BOUNCE = 0.35,
 	DROP_SKID = 22,
 	DROP_SETTLE = 0.25,
-	-- Picked up off the sand: from where it lies into her hand over this long.
-	TAKE_SECONDS = 0.16,
-	-- Mira through the first hand's shot (seconds from the cut): her eyes on her rifle in her hands until LOOK_UP, a
-	-- half step back from the crystal's pulse (studs a second), and once the hand is out (seconds after HAND_RAISE) the
-	-- rifle up at it, another step back.
-	MIRA_CHECK = 0.4,
-	MIRA_STEP = 3.5,
-	MIRA_AIM = 0.95,
+	-- Picked up off the sand its grip stays in the hand that closed on it, and its length swings from how it lay to how
+	-- it is held over this long, going a little past (this much of a turn, radians) with its own weight.
+	TAKE_SECONDS = 0.62,
+	TAKE_PAST = 0.16,
+	-- What her hand was off its grip as it closed (within Shaken's CLOSE) is taken up over this long.
+	TAKE_CLOSE = 0.12,
+	-- Mira through the first hand's shot (seconds after HAND_RAISE, but for HEAR, before it): her eyes on her rifle until
+	-- the crystal beats quicker (HEAR) and she lifts them to it; its pulse takes her by surprise, her weight back
+	-- (PULSE); the shard gone into the sand, she bends to see (PEER); the hand breaks out and she is back off it on her
+	-- heels, a long step (START, this far over this long), the rifle coming up as she goes and at her shoulder (AIM),
+	-- and one short step more, her sight on it (SETTLE).
+	MIRA = table.freeze({ HEAR = 0.32, PULSE = 0.05, PEER = 0.42, START = 0.95, AIM = 1.17, SETTLE = 1.5 }),
+	MIRA_BACK = table.freeze({ 1.9, 0.5 }),
+	MIRA_MORE = table.freeze({ 0.55, 0.35 }),
 	-- The four in the ring before each is handed to the game's hold, each on their own tell (Bravo.md): the pose they are
 	-- found in, what it settles from (two pushes, a channel past Commander's TORSO and its speed), and who they look at
 	-- over their shoulder, from and to (seconds after CUT_ALL): Reyes counts the three of them, Kane looks for Doc, Doc
@@ -251,6 +259,12 @@ local Tune = table.freeze({
 		{ Pose = "DocPeek", Settle = { 5, 1.6, 3, 1.4 }, Looks = { { 2, 0, 0.5 } } },
 	}),
 	HEAD_HOME = 0.35,
+	-- Each comes out of the pose they were in into the hold's over this long as they are handed to it.
+	HAND_OVER_SECONDS = 0.28,
+	-- Kane's and Doc's playing hands (fingerHands: for their game alone) in the kit's navy, the fingers their own; taken
+	-- off this long after the meteor is seen, the lens up on it and neither hand in its frame.
+	GLOVE = Color3.fromRGB(38, 44, 82),
+	HANDS_OFF = 0.8,
 })
 -- Where each of the four stands before anything happens and what they are at is AtEase's; each one's own way of taking
 -- the blast is Shaken's.
@@ -431,6 +445,8 @@ type TGuard = {
 	Post: CFrame,
 	Shove: Vector3,
 	ShoveSpeed: Vector3,
+	-- Steps it takes by itself (stepOff): from where, by how much, since when and over how long.
+	Walk: { From: Vector3, By: Vector3, At: number, For: number }?,
 	Grip: Weld?,
 	Handle: BasePart?,
 	Hold: CFrame,
@@ -444,6 +460,11 @@ type TGuard = {
 	AtEase: AtEase.TAtEase,
 	TakenFrom: CFrame?,
 	TakenAt: number,
+	-- Its playing hand while its game is on (Kane's and Doc's left; nil else), and the shape it was last asked for.
+	Hand: fingerHands.THand?,
+	Shape: string?,
+	-- The joints' frames as it was handed to the game's hold (handOver), let go of over HAND_OVER_SECONDS.
+	Left: { CFrame }?,
 	-- The trooper its body is (bravoSquad's, its gun and muzzle), and whether it has been handed to the game's hold
 	-- (handOver: a trooper of the ring from then on, posed here no more).
 	Trooper: bravoSquad.TTrooper,
@@ -537,6 +558,8 @@ export type TDig = {
 	Yaw: { [number]: number },
 	YawSpeed: { [number]: number },
 	Base: { [number]: Vector3 },
+	-- The clock each was handed to the game's hold on.
+	HandedAt: { [number]: number },
 	Shove: { [number]: Vector3 },
 	ShoveSpeed: { [number]: Vector3 },
 	Tilt: { [number]: Vector3 },
@@ -545,6 +568,8 @@ export type TDig = {
 	Shot: number,
 	Lift: number,
 	LiftShot: number,
+	-- Where Mira stood as the first hand's shot cut in: its lens is laid out from there.
+	HandFrom: Vector3?,
 	-- A following lens: the shot it follows in, where it looks and how fast that turns (a spring).
 	LookShot: number,
 	LookDir: Vector3?,
@@ -758,9 +783,9 @@ local function markOf(dig: TDig, i: number): Vector3?
 end
 
 -- A frame of trooper `i`: turned toward `mark` (or out), thrown off its place and leant by what jolted it, acting its own
--- way over the hold (LastStand: in the fight, and through his roar, `isRoaring`), and firing on its mark once its aim
+-- way over the hold (LastStand: in the fight, and through his roar, `roared` seconds into it), and firing on its mark once its aim
 -- is near.
-local function stepTrooper(dig: TDig, i: number, mark: Vector3?, isRoaring: boolean, isFiring: boolean, dt: number)
+local function stepTrooper(dig: TDig, i: number, mark: Vector3?, roared: number?, isFiring: boolean, dt: number)
 	local trooper = dig.Troopers[i]
 	local root = trooper.Root
 	local from = dig.Base[i]
@@ -794,7 +819,13 @@ local function stepTrooper(dig: TDig, i: number, mark: Vector3?, isRoaring: bool
 	local feet = from - UP * 3 + shove
 	root.CFrame = CFrame.new(feet) * leant * CFrame.Angles(0, yaw, 0) * CFrame.new(0, 3, 0)
 	-- What they do over the hold (the game's own, BodyPoseController's Stance and Act), each on their own tell.
-	local acting = LastStand.Act(i, dig.Clock, trooper.NextShot - dig.Clock, isRoaring, dig.Around.Heads)
+	local acting = LastStand.Act(
+		i,
+		dig.Clock - dig.HandedAt[i],
+		roared,
+		dig.Around.Heads,
+		Vector3.new(-math.sin(yaw), 0, -math.cos(yaw))
+	)
 	BodyPoseController.Stance(trooper.Model, acting.Chest, acting.Drop, acting.Nod)
 	BodyPoseController.Act(trooper.Model, acting.Arm, acting.Look)
 	if not acting.CanFire then return end
@@ -853,6 +884,29 @@ local function holdFromHand(guard: TGuard, trooper: bravoSquad.TTrooper)
 	guard.Middle = reach / 2
 end
 
+-- A frame of `guard`'s playing hand: sprung to the shape its game asks of it, and off for good at HANDS_OFF.
+local function stepHand(guard: TGuard, t: number, dt: number)
+	local hand = guard.Hand
+	if not hand then return end
+	if t >= T.SEEN + Tune.HANDS_OFF then
+		fingerHands.Remove(hand)
+		guard.Hand = nil
+		return
+	end
+	local each = guard.AtEase
+	local shape = each.Shape
+	if shape and shape ~= guard.Shape then
+		-- Found in its first shape, never closing into it.
+		if guard.Shape then
+			fingerHands.Pose(hand, shape, each.ShapeRate)
+		else
+			fingerHands.Set(hand, shape)
+		end
+		guard.Shape = shape
+	end
+	fingerHands.Step(hand, dt)
+end
+
 -- The four at their posts, once their bodies are made (bravoSquad.Warm fetches them as the tutorial starts): each a
 -- body of Commander's, standing easy, its gun low in its hand or slung.
 local function standGuards(dig: TDig)
@@ -882,12 +936,17 @@ local function standGuards(dig: TDig)
 		local pose = (Commander.POSES :: any)[post.Pose]
 		Commander.Snap(body, pose)
 		Commander.Place(body, frame)
+		Commander.Stand(body)
+		body.OnStep = function(foot: string, scale: number)
+			FootstepsController.StepOn(model, foot, nil, scale)
+		end
 		local guard: TGuard = {
 			Body = body,
 			Model = model,
 			Post = frame,
 			Shove = Vector3.zero,
 			ShoveSpeed = Vector3.zero,
+			Walk = nil,
 			Grip = nil,
 			Handle = nil,
 			Hold = CFrame.identity,
@@ -898,10 +957,18 @@ local function standGuards(dig: TDig)
 			AtEase = AtEase.New(body, i),
 			TakenFrom = nil,
 			TakenAt = 0,
+			Hand = nil,
+			Shape = nil,
+			Left = nil,
 			Trooper = trooper,
 			IsHanded = false,
 		}
 		if post.IsTurned then holdFromHand(guard, trooper) end
+		if AtEase.IsPlaying(i) then
+			local head = model:FindFirstChild("Head")
+			local skin = if head and head:IsA("BasePart") then head.Color else Color3.new(1, 1, 1)
+			guard.Hand = fingerHands.Wear(model, "Left", { Skin = skin, Glove = Tune.GLOVE })
+		end
 		Commander.Breathe(body, Tune.CALM_BREATH[1], Tune.CALM_BREATH[2], i * 2.1)
 		dig.Guards[i] = guard
 	end
@@ -923,17 +990,21 @@ local function placeRifle(dig: TDig, guard: TGuard, roll: number, tip: number)
 	-- Just picked up: turned into the hand about where the hand closed on it (its grip), from how it lay.
 	local from = guard.TakenFrom
 	if from then
-		local u = (dig.Clock - guard.TakenAt) / Tune.TAKE_SECONDS
+		local since = dig.Clock - guard.TakenAt
+		local u = since / Tune.TAKE_SECONDS
 		if u >= 1 then
 			guard.TakenFrom = nil
 		else
 			local inHand = hand:ToObjectSpace(held)
 			local grip = inHand:Inverse().Position
-			local share = ease(u)
-			local turned = from.Rotation:Lerp(inHand.Rotation, share)
+			local swing = from.Rotation:Inverse() * inHand.Rotation
+			local axis, angle = swing:ToAxisAngle()
+			-- Slow off the sand (its weight), past the hold by TAKE_PAST and back into it.
+			local turned = angle * ease(u) + Tune.TAKE_PAST * math.sin(math.pi * math.clamp(u * 2 - 1, 0, 1)) ^ 2
 			held = hand
-				* CFrame.new(from:PointToWorldSpace(grip):Lerp(Vector3.zero, share))
-				* turned
+				* CFrame.new(from:PointToWorldSpace(grip) * (1 - ease(since / Tune.TAKE_CLOSE)))
+				* from.Rotation
+				* CFrame.fromAxisAngle(axis, turned)
 				* CFrame.new(-grip)
 		end
 	end
@@ -946,11 +1017,13 @@ local function takeRifle(dig: TDig, guard: TGuard)
 	local handle = guard.Handle
 	if not handle or not guard.Dropped then return end
 	guard.Dropped = nil
-	guard.TakenFrom, guard.TakenAt = Commander.HandNow(guard.Body):ToObjectSpace(handle.CFrame), dig.Clock
-	SoundsCore.PlayWorldRandom("Guns", "GrenadeLauncherBounce", handle.Position)
+	guard.TakenFrom = Commander.HandNow(guard.Body):ToObjectSpace(handle.CFrame)
+	guard.TakenAt = dig.Clock
 end
 
--- `guard`'s rifle knocked out of the hand by the blast: up and away from the crater, turning end over end.
+-- `guard`'s rifle knocked out of the hand by the blast: up and away from the crater, turning end over end. Its flight,
+-- both bounces and the hand closing on it again are one baked sound (Sounds.md 8, the tutorial): a change to its fall
+-- or to T.DROP asks for a new bake.
 local function dropRifle(dig: TDig, guard: TGuard)
 	local handle = guard.Handle
 	if not handle or guard.Dropped then return end
@@ -972,6 +1045,7 @@ local function dropRifle(dig: TDig, guard: TGuard)
 		Rest = nil,
 		IsStill = false,
 	}
+	sound("Station.Dig", "RifleFalls")
 end
 
 -- How `axis` (the rifle's length in its handle's frame) lies on the floor from `frame`: its length flat the way it
@@ -1012,7 +1086,6 @@ local function stepDropped(dig: TDig, guard: TGuard, dropped: TDropped, dt: numb
 			dropped.Bounces += 1
 			local floor, normal, color = trexFx.FloorUnder(at + UP * 4)
 			if floor then trexFx.Footfall(floor, normal, color, 0.12) end
-			SoundsCore.PlayWorldRandom("Guns", "GrenadeLauncherBounce", at)
 			local bounce = Tune.DROP_BOUNCE
 			velocity = Vector3.new(velocity.X * bounce, -velocity.Y * bounce, velocity.Z * bounce)
 			dropped.Spin = spin * bounce
@@ -1047,9 +1120,24 @@ local function settleShove(guard: TGuard)
 	guard.Shove, guard.ShoveSpeed = Vector3.zero, Vector3.zero
 end
 
+-- `guard` stepping `by` from where it stands over `seconds`, its feet under it (Commander.Stand).
+local function stepOff(dig: TDig, guard: TGuard, by: Vector3, seconds: number)
+	guard.Walk = { From = guard.Body.Frame.Position, By = by, At = dig.Clock, For = seconds }
+end
+
 -- `guard` skidding off its post after a shove until it stops where it is left, placed only while it moves (the feet
 -- skid: Place takes no stride from it). A body walking (Shaken's Mira) takes its post from where the shove left it.
-local function stepShove(guard: TGuard, dt: number)
+local function stepShove(dig: TDig, guard: TGuard, dt: number)
+	local walk = guard.Walk
+	if walk then
+		local u = (dig.Clock - walk.At) / walk.For
+		Commander.Place(guard.Body, guard.Body.Frame.Rotation + walk.From + walk.By * ease(u))
+		if u >= 1 then
+			guard.Walk = nil
+			settleShove(guard)
+		end
+		return
+	end
 	local speed = guard.ShoveSpeed
 	if speed.Magnitude < 1e-3 then return end
 	if guard.Body.Path then
@@ -1095,7 +1183,7 @@ local function stepRing(dig: TDig, i: number, guard: TGuard, t: number)
 		Commander.Kick(body, torso + settle[3], settle[4])
 	end
 	if once(dig, keys.Ready, T.RAISE + Tune.HAND_OVER[i] - Tune.READY, t) then
-		Commander.Pose(body, Commander.POSES.Ready, 13, 1)
+		Commander.Pose(body, Commander.POSES.Ready, 11, 1)
 	end
 	body.LookPoint = ringLook(dig, i, guard, t)
 end
@@ -1104,13 +1192,14 @@ end
 -- of her hands.
 local function gatherAround(dig: TDig)
 	local around = dig.Around
-	around.Rifle = nil
+	around.Rifle, around.Hand = nil, nil
 	local evening = dig.EaseAround
 	local meteor = dig.Meteor
 	evening.Meteor = if meteor then meteor.Carrier.Part.Position else nil
 	local mira = dig.Guards[3]
 	local handle = if mira then mira.Handle else nil
 	evening.Rifle = if handle then handle.CFrame:PointToWorldSpace(mira.Middle) else nil
+	if mira then around.Hand = Commander.HandNow(mira.Body).Position end
 	for i, guard in dig.Guards do
 		around.Heads[i] = guard.Body.Frame.Position + UP * 1.5
 		-- Where the hand closes on it: its grip, the hand's place in the handle's frame.
@@ -1119,35 +1208,38 @@ local function gatherAround(dig: TDig)
 	end
 end
 
--- Mira through the first hand's shot: her eyes on the rifle she has just picked up, then up on the crystal out past
--- her as it beats quicker; its pulse jolts her back a half step, she looks down at the sand by it as it stirs, and as
--- the hand breaks out she steps back again bringing the rifle up at it.
+-- Mira through the first hand's shot (Tune.MIRA): her eyes on the rifle she has just picked up, then on the crystal out
+-- past her as it beats quicker; its pulse, and she is back on her heels; down at the sand by it as it stirs, bent to see;
+-- and off it as the hand breaks out, a long step, the rifle up at it on the way.
 local function stepMiraHand(dig: TDig, guard: TGuard, t: number)
 	local body = guard.Body
+	local poses = Commander.POSES
 	local hand = dig.Stage.Hand
+	local beats = Tune.MIRA
+	local since = t - T.HAND_RAISE
 	local away = (guard.Post.Position - hand) * FLAT
 	away = if away.Magnitude > 1e-3 then away.Unit else -guard.Post.LookVector
-	if once(dig, "miraJolt", T.HAND_RAISE, t) then
-		Commander.Kick(body, Commander.CHANNELS.TORSO + 3, 2.2)
-		Commander.Kick(body, Commander.CHANNELS.HEAD, 2)
-		guard.ShoveSpeed += away * Tune.MIRA_STEP
+	if since >= -beats.HEAR and once(dig, "miraHear", 0, t) then Commander.Pose(body, poses.MiraHear, 5.5, 0.9) end
+	if since >= beats.PULSE and once(dig, "miraPulse", 0, t) then
+		Commander.Kick(body, Commander.CHANNELS.TORSO + 3, 1.3)
+		Commander.Kick(body, Commander.CHANNELS.TORSO + 2, 1)
 	end
-	if t >= T.HAND_RAISE + 0.3 and once(dig, "miraDown", 0, t) then
-		Commander.Pose(body, Commander.POSES.LookDown, 3.4, 1)
+	if since >= beats.PEER and once(dig, "miraPeer", 0, t) then Commander.Pose(body, poses.MiraPeer, 5, 0.95) end
+	if since >= beats.START and once(dig, "miraStart", 0, t) then
+		Commander.Pose(body, poses.MiraStartle, 10, 0.8)
+		stepOff(dig, guard, away * Tune.MIRA_BACK[1], Tune.MIRA_BACK[2])
 	end
-	local isAiming = t >= T.HAND_RAISE + Tune.MIRA_AIM
-	if isAiming and once(dig, "miraAim", 0, t) then
-		Commander.Pose(body, Commander.POSES.MiraAim, 6.5, 0.8)
-		Commander.Kick(body, Commander.CHANNELS.TORSO + 3, 1.6)
-		guard.ShoveSpeed += away * Tune.MIRA_STEP
+	if since >= beats.AIM and once(dig, "miraAim", 0, t) then Commander.Pose(body, poses.MiraAim, 8, 0.8) end
+	if since >= beats.SETTLE and once(dig, "miraSettle", 0, t) then
+		stepOff(dig, guard, away * Tune.MIRA_MORE[1], Tune.MIRA_MORE[2])
 	end
 	local handle = guard.Handle
-	if t < T.CUT_HAND + Tune.MIRA_CHECK and handle then
+	if since < -beats.HEAR and handle then
 		body.LookPoint = handle.CFrame:PointToWorldSpace(guard.Middle)
-	elseif isAiming then
-		body.LookPoint = hand + UP * 2
+	elseif since < beats.PEER then
+		body.LookPoint = hand + UP * 4
 	else
-		body.LookPoint = hand + UP * (if t >= T.HAND_RAISE + 0.3 then 1 else 4)
+		body.LookPoint = hand + UP * (if since >= beats.START then 2 else 0.5)
 	end
 end
 
@@ -1194,17 +1286,27 @@ local function stepGuards(dig: TDig, t: number, dt: number)
 				Commander.Snap(body, (poses :: any)[POSTS[i].Guard])
 				body.LookPoint = dig.Pit + UP * 4
 				guard.Dropped, guard.TakenFrom = nil, nil
+				local aside = POSTS[i].Aside
+				if aside then
+					local at = floorAt(dig, place(dig, aside.X, 0, aside.Z)) + UP * 3
+					Commander.Place(body, CFrame.lookAt(at, at + dig.Ahead))
+					guard.Post = body.Frame
+				end
 				if isMira then
 					local at = guard.Post.Position
 					Commander.Place(body, CFrame.lookAt(at, at + ((dig.Stage.Hand - at) * FLAT).Unit))
 					guard.Post = body.Frame
+					-- Found with her hand going over it for sand.
+					Commander.Snap(body, poses.InspectHigh)
+					Commander.Pose(body, poses.Inspect, 4, 0.9)
 					Commander.Kick(body, Commander.CHANNELS.ARM_L, 1.6)
 				end
 			end
 			if isMira then stepMiraHand(dig, guard, t) end
 		end
-		stepShove(guard, dt)
+		stepShove(dig, guard, dt)
 		Commander.Step(body, dt)
+		stepHand(guard, t, dt)
 		placeRifle(dig, guard, roll, tip)
 		local dropped = guard.Dropped
 		if dropped then stepDropped(dig, guard, dropped, dt) end
@@ -1231,11 +1333,14 @@ local function handOver(dig: TDig, i: number)
 			if part:IsA("BasePart") then part.LocalTransparencyModifier = 0 end
 		end
 	end
-	-- Every joint but the shoulders (Commander's 3 and 4) back to R6's own: the hold poses those itself.
+	-- Every joint but the shoulders (Commander's 3 and 4: the hold poses those itself) let go of from where it is
+	-- (stepHandOver).
 	local body = guard.Body
+	local left = table.create(6)
 	for j, joint in body.Joints do
-		if j ~= 3 and j ~= 4 then joint.Transform = CFrame.identity end
+		left[j] = joint.C0 * joint.Transform
 	end
+	guard.Left = left
 
 	local model = guard.Model
 	BodyPoseController.Adopt(model)
@@ -1243,11 +1348,26 @@ local function handOver(dig: TDig, i: number)
 	BodyPoseController.DrawFromHands(model)
 	local frame = body.Frame
 	trooper.NextShot = dig.Clock + Tune.DRAW_SECONDS
-	dig.Troopers[i] = trooper
+	dig.Troopers[i], dig.HandedAt[i] = trooper, dig.Clock
 	dig.Facing[i] = frame.LookVector * FLAT
 	dig.Base[i] = frame.Position
 	dig.Shove[i], dig.ShoveSpeed[i] = Vector3.zero, Vector3.zero
 	dig.Tilt[i], dig.TiltSpeed[i] = Vector3.zero, Vector3.zero
+end
+
+-- A trooper just handed to the game's hold, a frame: what was left of their pose eased into the hold's (which writes C0
+-- alone), then back to nothing over it.
+local function stepHandOver(dig: TDig, i: number)
+	local guard = dig.Guards[i]
+	local left = if guard then guard.Left else nil
+	if not left then return end
+	local u = (dig.Clock - dig.HandedAt[i]) / Tune.HAND_OVER_SECONDS
+	for j, joint in guard.Body.Joints do
+		if j == 3 or j == 4 then continue end
+		local held = joint.C0
+		joint.Transform = if u >= 1 then CFrame.identity else held:Inverse() * left[j]:Lerp(held, ease(u))
+	end
+	if u >= 1 then guard.Left = nil end
 end
 
 -- The dead are coming: under the cut, the four on guard in their ring, back to back (their crystals' places, facing
@@ -1399,6 +1519,7 @@ function Dig.New(stage: TStage): TDig
 		Yaw = {},
 		YawSpeed = {},
 		Base = {},
+		HandedAt = {},
 		Shove = {},
 		ShoveSpeed = {},
 		Tilt = {},
@@ -1406,6 +1527,7 @@ function Dig.New(stage: TStage): TDig
 		Shot = 0,
 		Lift = 0,
 		LiftShot = -1,
+		HandFrom = nil,
 		GreenFrom = greenFrom,
 		GreenBend = greenBend,
 		GreenTrail = nil,
@@ -1457,9 +1579,7 @@ local function hit(dig: TDig)
 	dig.Grade.Enabled = true
 	dig.Impact = 0.08
 	dig.Shake = 4.4
-	sound("Events", "MeteorLand")
-	sound("Items", "Nuke")
-	sound("Enemies.Attacks", "ExplodeBig")
+	sound("Station.Dig", "MeteorHit")
 	stage.Grow(crater, false)
 	blast(dig)
 end
@@ -1533,6 +1653,8 @@ local function stepGreen(dig: TDig, t: number, dt: number)
 	local lodged = dig.Lodged
 	local length = dig.GreenLength
 	if once(dig, "eject", T.EJECT, t) then
+		-- Its flight and its landing (T.LAND) in one.
+		sound("Station.Dig", "GreenShard")
 		local green = greenShard.New(Tune.GREEN_SIZE)
 		local part = green.PrimaryPart :: BasePart
 		part.Anchored = true
@@ -1577,7 +1699,6 @@ local function stepGreen(dig: TDig, t: number, dt: number)
 		trexFx.Rattle(dig.Skull, 0.7)
 		local ground, normal, color = trexFx.FloorUnder(dig.Skull + UP * 6)
 		if ground then trexFx.Footfall(ground, normal, color, 0.5) end
-		sound("Events", "CrystalHit")
 		dig.Shake = math.max(dig.Shake, 0.7)
 		light.Brightness = 0.8
 	end
@@ -1621,7 +1742,6 @@ local function wake(dig: TDig)
 	local stage = dig.Stage
 	local eyes = dig.Eyes
 	dig.WakeAt = dig.Clock
-	trexSounds.Play("Glare", dig.Skull)
 	trexFx.Glint(eyes[1], eyes[2])
 	trexFx.Rattle(dig.Skull, 1)
 	trexFx.Glare(function()
@@ -1651,12 +1771,12 @@ local FACES = table.freeze({
 	{ At = 0, Moods = { "Neutral", "Glad", "Neutral", "Worried" } },
 	{ At = T.SAY + 0.6, Moods = { "Bored", "Laugh", "Neutral", "Effort" } },
 	{ At = T.LOOK_UP, Moods = { "Neutral", "Surprised", "Neutral", "Alarmed" } },
-	{ At = T.LOOK_UP + 0.5, Moods = { "Alarmed", "Determined", "Neutral", "Scared" } },
+	{ At = T.LOOK_UP + 0.5, Moods = { "Alarmed", "Determined", "Neutral", "Alarmed" } },
 	{ At = T.HIT + 0.08, Moods = { "Effort", "Effort", "Scared", "Scared" } },
 	{ At = T.HIT + 0.9, Moods = { "Shout", "Determined", "Scared", "Worried" } },
-	{ At = T.RAISE, Moods = { "Alarmed", "Determined", "Surprised", "Scared" } },
-	{ At = T.CONTACT + 0.15, Moods = { "Shout", "Shout", "Determined", "Effort" } },
-	{ At = T.ROAR, Moods = { "Shout", "Shout", "Scared", "Scared" } },
+	{ At = T.RAISE, Moods = { "Determined", "Determined", "Surprised", "Alarmed" } },
+	{ At = T.CONTACT + 0.15, Moods = { "Shout", "Shout", "Determined", "Determined" } },
+	{ At = T.ROAR, Moods = { "Shout", "Shout", "Alarmed", "Effort" } },
 })
 local FACE_KEYS = keysOf("face", #FACES)
 
@@ -1673,13 +1793,16 @@ end
 -- Shot 1's events, on its clock.
 local function stepFall(dig: TDig, t: number, dt: number)
 	local stage = dig.Stage
+	-- The air over the dig, gone by the hit.
+	if once(dig, "evening", 0, t) then sound("Station.Dig", "Evening") end
 	if once(dig, "say", T.SAY, t) then
 		stage.Radio(Translate.Mark("Command, Bravo. All quiet down here."), 2.2, 1, "Bored")
 	end
 	if once(dig, "seen", T.SEEN, t) then
 		local meteor = newMeteor(stage.Folder)
 		dig.Meteor, dig.Carrier = meteor, meteor.Carrier
-		sound("Events", "MeteorFall")
+		-- Out of nothing, far off, to its hit (T.HIT).
+		sound("Station.Dig", "MeteorComing")
 	end
 	local meteor = dig.Meteor
 	if meteor and t < T.HIT then
@@ -1698,6 +1821,8 @@ local function stepFall(dig: TDig, t: number, dt: number)
 	end
 	if t >= T.EJECT then stepGreen(dig, t, dt) end
 	stepWake(dig, t, dt)
+	-- Heard from half a second before: air drawn in, then it catches on T.WAKE.
+	if once(dig, "waking", T.WAKE - 0.5, t) then sound("Station.Dig", "EyesWake") end
 	if once(dig, "wake", T.WAKE, t) then wake(dig) end
 	-- The dead come when the crystals raise them (the user's, 2026-12-20: a pulse, then they climb out): the one out
 	-- past Mira beats quicker from the cut to it and lets go, and the first hand comes up beside it, its whole climb in
@@ -1946,8 +2071,7 @@ local function stepStand(dig: TDig, t: number)
 		stage.Radio(Translate.Mark("Command, Bravo! Contact, all sides!"), 2.2, 1, "Shout")
 	end
 	if once(dig, "quake", T.QUAKE, t) then
-		sound("Events", "BoulderRumble")
-		sound("Bosses.TRex", "QuakeWave")
+		sound("Station.Dig", "Quake")
 		dig.Shake = 0.5
 		jolt(dig, dig.PitFloor, Tune.JOLT_QUAKE[1], Tune.JOLT_QUAKE[2])
 		local floor, normal, color = ground(dig.PitFloor)
@@ -1994,7 +2118,7 @@ end
 local function stepSquad(dig: TDig, t: number, dt: number)
 	if not next(dig.Troopers) then return end
 	gatherEnemies(dig)
-	local isRoaring = t >= T.ROAR and t < T.ROAR + Tune.ROAR_HOLD
+	local roared = if t >= T.ROAR and t < T.ROAR + Tune.ROAR_HOLD then t - T.ROAR else nil
 	local isFiring = t >= T.FIRE and not (t >= T.ROAR and t < T.ROAR + Tune.ROAR_FLINCH)
 	local floorY = dig.Stage.Bravo.Y
 	for i in dig.Troopers do
@@ -2016,7 +2140,8 @@ local function stepSquad(dig: TDig, t: number, dt: number)
 				mark = markOf(dig, i)
 			end
 		end
-		stepTrooper(dig, i, mark, isRoaring, isFiring, dt)
+		stepTrooper(dig, i, mark, roared, isFiring, dt)
+		stepHandOver(dig, i)
 	end
 end
 
@@ -2118,8 +2243,10 @@ local function camera(dig: TDig, t: number, dt: number): (Vector3, Vector3, numb
 		dig.Shot = 4
 		local u = ease(span(t, T.CUT_HAND, T.CUT_ALL))
 		local hand = dig.Stage.Hand
+		-- Off where she stood as it cut in: her post moves as a step of hers ends, and the lens jumped back with it.
 		local mira = dig.Guards[3]
-		local from = if mira then mira.Post.Position else dig.Stage.Bravo + UP * 3
+		local from = dig.HandFrom or (if mira then mira.Post.Position else dig.Stage.Bravo + UP * 3)
+		if mira then dig.HandFrom = from end
 		local toHand = (hand - from) * FLAT
 		toHand = if toHand.Magnitude > 1e-3 then toHand.Unit else -dig.Ahead
 		local across = toHand:Cross(UP)
@@ -2230,6 +2357,7 @@ function Dig.Destroy(dig: TDig)
 	if dig.Meteor then dropMeteor(dig.Meteor) end
 	if dig.Carrier then dig.Carrier.Part:Destroy() end
 	for _, guard in dig.Guards do
+		FootstepsController.Forget(guard.Model)
 		guard.Model:Destroy()
 	end
 	for _, trooper in dig.Troopers do

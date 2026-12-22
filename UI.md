@@ -1110,6 +1110,12 @@ PieceColors, PaintPiece (render 1 s in). Renders in `Assets/ui/equipment/preview
   stamp as the pass arrives, a refusal's. A splat on landing and a shimmer on the wave would be new cues, for a listening
   round (open).
 
+**On the weapons screen (2026-12-21).** Its first COLORS was the locker's panel dropped over the info panel: the skins and the info
+panel left in one frame and came back in one, EXIT closed the colours instead of the screen, and the user read it as not made for the
+weapons. A mode of a panel changes what is IN the panel (`WeaponsController/Info`, `rowMotion`'s `isPaint`): what goes fades over
+0.12 s, what comes deals in 0.07 s later as the open's wave, what both share (name, skins, bottom slab) never moves, and the button
+that opened it puts it away (`DetailParts.Show` with COLORS / DONE). Story moments Paint, PaintLocked, PaintDone.
+
 ### The shop (2026-11-23)
 
 `src/Lobby/Client/Controllers/ShopController` (init, Screen, Cards, Gift, Parts, Backdrop, Stage, Receipt), the
@@ -1488,6 +1494,26 @@ Bench `tools/uimatt/Loading.story.luau`.
   45 s at most), the tap to skip is not offered before then (it hears the taps on the ad's own buttons), and every
   sound bus is held silent by an `AdHold` equalizer. Checked on a simulated 20 s ad (a probe answering `IsHere`); the
   real one is the Player Emulator's Show Preroll Ad, which only a person can turn on.
+- **It waits for the UI's images and nothing else** (2026-12-21), asked for while the place still replicates and for 6 s
+  at most once it is in; the UI's sounds, the music, the dome and the T-Rex's kit come in behind it.
+- **What holds it is our own start, not the downloads.** On the A13 the lobby was ready 29 s after the screen began, 21 of
+  them after the place was in, with the client frozen (Survive a Million Monkeys: 26 s from launch to playable, ours 48
+  and 58). The lobby built every shut screen at the join, the locker's 16,000 objects twice (again as the profile came).
+- **A shut screen is never built at the join**: `UI/Kept`'s `Mount` (a whole screen), `Later` (a piece) or `Due` (a source
+  to switch on) builds it as it is first opened, or on its turn once the screen has lifted: one at a time, 0.2 s apart or
+  twice what the last one took. What a build hands its controller is nil until then. Studio, PC: 44,600 UI objects at the
+  lift -> 11,100, ready at 5.6-7.7 s -> 4.0-4.8 s. **On the A13: 29.3 and 29.4 s -> 11.9 and 10.9 s**, from the
+  screen's start; from the server connecting, 32 s -> 15.0 and 13.5 (Survive a Million Monkeys: about 18, one join timed
+  by hand). The UI's images still had none in as the 6 s ran out: some pop in after the lift.
+- **A spring stepped by hand blows up on a slow frame**: the results' camera kick (260, 22) threw the camera billions of
+  studs off under about 12 fps, which a phone just past its loading screen is. Solve it over `dt` (`Stage`'s `stepKick`)
+  or cap `dt`, and try it with the client slowed (a busy wait of 80 ms a frame).
+- **What is seldom opened is built only as it is opened** (the user, 2026-12-21: the settings, ORDERS, the locker's
+  TITLES, the staff's admin panel): `Kept.Mount(..., true)`, or `vide.show(Kept.Opened(isWanted), build)` for a piece.
+- **A screen is slow to build by its number of objects** (4-6 us each on a PC with vide, bound properties more), so build
+  what is seen: a payout's flying pieces on its first burst (`GemPayout`: ORDERS held 2,000 of its 3,700 for them), a
+  list's rows as they near the window (TITLES, whose looks are up to 60 pieces a row), the settings' rows out of sight a
+  moment later (`Kept.Soon`), a reel once it is drawn and its light once it turns (SPIN built five).
 - **Every moment is a stamp, math.huge until it happens, and an infinite age is NaN** in any curve that does more than
   clamp (`cos`, `sin`, `%`): ages go through `clock.Since`, -1 before the moment.
 - **A loading screen is a loading screen**: skulls, kicks, rings and a sound per letter were "too much to be just a
@@ -1724,8 +1750,8 @@ longer); the old card's film is kept in `Assets/ui/extracted/preview/before`.
   warning sign, level with GEMS EARNED, fading in once the count is up (`Results`' `missionLost`, Moment `MissionLost`).
   The amount carries no minus: "-100" right over TOTAL read as taken from the player's Gems.
 - **The tutorial's says what comes next**: the sample is in the lab, ANALYZING (its scan running down the shard)
-  "A WAY TO BREAK THE CRYSTALS", and the next mission's card (`TutorialCore.NEXT_MISSION`, the Bravo mission's own
-  title, accent, count and trooper) says BREAK THEIR CRYSTALS. ALIVE is `UI/Stamp` at 0.84, its word at 20 px.
+  "A WAY TO BREAK THE CRYSTALS", and the next mission's card (`TutorialCore.NEXT_MISSION`, the first PLAY's own
+  title, accent and count, with the meteor's crystal) says THE FIRST STEP TO BRAVO. ALIVE is `UI/Stamp` at 0.84, its word at 20 px.
 
 ### The roll for armor (`Utils/armorRoll`, `UI/PieceCard`, 2026-12-21, rendered in rur, its values read in a Game playtest)
 

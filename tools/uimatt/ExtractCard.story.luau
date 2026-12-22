@@ -99,13 +99,13 @@ return {
 		local moment = props.controls.Moment()
 		local close
 		if moment == "Tutorial" then
-			-- Data/Missions/Bravo's fields the panel reads (a story cannot require DataCore), its picture from its file.
+			-- Data/Missions/Crystals' fields the panel reads (a story cannot require DataCore), its picture from its file.
 			close = extractedPanel.Tutorial(
 				{ "REYES", "KANE", "MIRA", "DOC" },
 				{
-					Title = { "RESCUE", "BRAVO" },
-					Accent = Color3.fromRGB(89, 191, 255),
-					Count = 4,
+					Title = { "BREAK THE", "CRYSTALS" },
+					Accent = Color3.fromRGB(226, 110, 255),
+					Count = 6,
 				} :: any,
 				70,
 				5

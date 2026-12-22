@@ -10,6 +10,7 @@ local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(script.Parent.Components)
 local ExitButton = require(script.Parent.ExitButton)
 local Heading = require(script.Parent.Heading)
+local Kept = require(script.Parent.Kept)
 local Motion = require(script.Parent.Motion)
 local ScreenMotion = require(script.Parent.ScreenMotion)
 local Theme = require(script.Parent.Theme)
@@ -262,6 +263,17 @@ function SettingsUI.Build(state: Types.TSettingsState, actions: Types.TActions):
 		end
 	end
 
+	-- How far down the list is scrolled, in design px.
+	local scrolled = source(0)
+	-- Whether a row standing at `y` is in the list's window, or a row short of it, while the screen is open.
+	local function isNear(y: number): () -> boolean
+		return function(): boolean
+			if not state.IsOpen() then return false end
+			local top = y - Layout.LIST_TOP - scrolled()
+			return top > -2 * Layout.ROW_PITCH and top < listHeight() + Layout.ROW_PITCH
+		end
+	end
+
 	-- Where the wave down the list reaches a piece standing at `y`.
 	local function waveAt(y: number): number
 		return ScreenMotion.Deal(0, 1 + (y - Layout.FIRST_SECTION_Y) / Layout.ROW_PITCH, 1, nil, Timing.WAVE_CAP)
@@ -394,37 +406,42 @@ function SettingsUI.Build(state: Types.TSettingsState, actions: Types.TActions):
 					isHovered(false)
 					if state.PickedRow() == order then state.PickedRow(0) end
 				end,
-				Components.Brackets(hover, 0.65, 20),
-				label({
-					Name = "Label",
-					Position = UDim2.fromOffset(
-						Layout.LABEL_X,
-						if description then Layout.LABEL_HIGH_Y else Layout.LABEL_Y
-					),
-					Size = UDim2.fromOffset(room, Layout.LABEL_SIZE),
-					TextSize = TextFit.Fit(text, Layout.LABEL_SIZE, room),
-					Text = text,
-				}),
-				if description
-					then label({
-						Name = "Description",
-						Position = UDim2.fromOffset(Layout.LABEL_X, Layout.DESCRIPTION_Y),
-						Size = UDim2.fromOffset(room, Layout.DESCRIPTION_SIZE),
-						FontFace = Font.DisplayBold,
-						TextSize = TextFit.Fit(description, Layout.DESCRIPTION_SIZE, room),
-						TextColor3 = if isDanger then DANGER_WORDS else Palette.Lavender,
-						Text = description,
-					})
-					else nil,
-				spec.Build(counted, isPicked),
-				create("Frame")({
-					Name = "SheenWindow",
-					Size = UDim2.fromScale(1, 1),
-					BackgroundTransparency = 1,
-					ClipsDescendants = true,
-					ZIndex = 5,
-					Components.Sheen(sheen, 5),
-				}),
+				-- The card is there at once, as the pad's stop; what is on it out of the window comes a moment later.
+				Kept.Soon(function(): { any }
+					return {
+						Components.Brackets(hover, 0.65, 20),
+						label({
+							Name = "Label",
+							Position = UDim2.fromOffset(
+								Layout.LABEL_X,
+								if description then Layout.LABEL_HIGH_Y else Layout.LABEL_Y
+							),
+							Size = UDim2.fromOffset(room, Layout.LABEL_SIZE),
+							TextSize = TextFit.Fit(text, Layout.LABEL_SIZE, room),
+							Text = text,
+						}),
+						if description
+							then label({
+								Name = "Description",
+								Position = UDim2.fromOffset(Layout.LABEL_X, Layout.DESCRIPTION_Y),
+								Size = UDim2.fromOffset(room, Layout.DESCRIPTION_SIZE),
+								FontFace = Font.DisplayBold,
+								TextSize = TextFit.Fit(description, Layout.DESCRIPTION_SIZE, room),
+								TextColor3 = if isDanger then DANGER_WORDS else Palette.Lavender,
+								Text = description,
+							})
+							else nil,
+						spec.Build(counted, isPicked),
+						create("Frame")({
+							Name = "SheenWindow",
+							Size = UDim2.fromScale(1, 1),
+							BackgroundTransparency = 1,
+							ClipsDescendants = true,
+							ZIndex = 5,
+							Components.Sheen(sheen, 5),
+						}),
+					}
+				end, isNear(spec.Y)),
 			}),
 		})
 	end
@@ -525,7 +542,6 @@ function SettingsUI.Build(state: Types.TSettingsState, actions: Types.TActions):
 		})
 	end
 
-	local scrolled = source(0)
 	local range = derive(function(): number
 		return math.max(canvasHeight - listHeight(), 0)
 	end)

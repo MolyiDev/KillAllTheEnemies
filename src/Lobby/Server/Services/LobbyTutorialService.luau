@@ -220,7 +220,18 @@ function LobbyTutorialService.Finish(player: Player)
 	end)
 end
 
+-- A run played with the tutorial never seen through (a friend's match came first, it could not be reached, or it was left
+-- too often): the two gifts are theirs all the same, on their first time back in the lobby.
+local function oweGifts(player: Player)
+	DatabaseService.Update(player, function(profile)
+		if isAfkWorld or profile.Tutorial.Step ~= 0 or not hasPlayed(profile) then return false end
+		profile.Tutorial.Step = LobbyTutorialCore.RUN_DONE
+		return true
+	end)
+end
+
 LobbyTutorialService.OnDataLoaded = function(player: Player)
+	oweGifts(player)
 	local profile = DatabaseService.Get(player)
 	if not profile then return end
 	sendNew(player, profile)

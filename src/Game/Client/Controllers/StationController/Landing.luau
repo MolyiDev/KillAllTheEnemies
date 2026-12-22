@@ -18,6 +18,7 @@ local upgradePodFx = require(script.Parent.Parent.Parent.Utils.upgradePodFx)
 local GameTitle = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.GameTitle)
 local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local BodyPoseController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.BodyPoseController)
+local FootstepsController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.FootstepsController)
 local dropPodRig = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.dropPodRig)
 local podClips = require(ReplicatedStorage.GlobalShared.Utils.podClips)
 local PodCore = require(ReplicatedStorage.Shared.Core.PodCore)
@@ -413,6 +414,8 @@ function Landing.Step(landing: TLanding, t: number, dt: number): (CFrame, number
 	-- of a second drew the commander sat in the open sky (the cabin stands far over the map).
 	if once(landing, "lit", T.CUT_DOOR, t) then
 		stage.Look(nil)
+		-- The dead heard through the hull stay behind with it.
+		stage.Stop("Intro/Muffle", 0.15)
 		landing.Cabin.Model.Parent = nil
 	end
 	-- The server throws it (TutorialService's Decoy beat) as the shot outside looks at the doorway.
@@ -427,7 +430,13 @@ function Landing.Step(landing: TLanding, t: number, dt: number): (CFrame, number
 	else
 		if once(landing, "open", T.OPEN, t) then Commander.Clip(body, "Seat", 1, 0, 0.01) end
 		if once(landing, "down", T.DOWN, t) then stage.Beat(3) end
-		if once(landing, "out", T.OUT, t) then Commander.Clip(body, "GetOut", 1, 0, 0.2) end
+		if once(landing, "out", T.OUT, t) then
+			-- On the map from here: their steps are the game's own, no longer the station's tread.
+			body.OnStep = function(foot: string, _scale: number, isOnPod: boolean?)
+				FootstepsController.StepOn(body.Model, foot, if isOnPod then Enum.Material.Metal else nil)
+			end
+			Commander.Clip(body, "GetOut", 1, 0, 0.2)
+		end
 		if once(landing, "draw", T.DRAW, t) then draw(landing) end
 		-- Off the ramp: their eyes on the crowd on the doll, the pod shut and gone up behind them.
 		if once(landing, "watch", T.FOOT - 0.5, t) then

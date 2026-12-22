@@ -28,6 +28,8 @@ local LoadoutCore = require(ReplicatedStorage.GlobalShared.Core.LoadoutCore)
 local ShardsCore = require(ReplicatedStorage.GlobalShared.Core.ShardsCore)
 local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
 local DailyRewardsCore = require(ReplicatedStorage.Shared.Core.DailyRewardsCore)
+local Colors = require(script.Parent.Parent.EquipmentController.Locker.Colors)
+local Paint = require(script.Parent.Paint)
 local Parts = require(script.Parent.Parts)
 local Specials = require(script.Parent.Specials)
 local lobbyGuide = require(script.Parent.Parent.Parent.Utils.lobbyGuide)
@@ -96,6 +98,9 @@ local Layout = table.freeze({
 	-- 22 apart (his 16): under a press one's brackets reach 14 px out, and his crossed.
 	SHOW = Vector2.new(271, 666),
 	SMALL_SIZE = Vector2.new(225, 64),
+	-- With COLORS between them on a gun that can be painted: three across, 22 apart.
+	THIRD_SIZE = Vector2.new(142, 64),
+	THIRD_STEP = 165,
 	EQUIP = Vector2.new(23, 749),
 	-- The trait tags: their side padding (narrower than the rarity's, so three fit a row) and gap, both ways.
 	TRAIT_PAD = 14,
@@ -133,6 +138,11 @@ local Timing = table.freeze({
 	TICK_POP = 0.5,
 	-- The ? opening or shutting (the equipment page's).
 	HELP = 0.14,
+	-- COLORS and the stats changing places: what goes fades over SWAP_OUT, what comes starts dealing in at SWAP_LEAD.
+	SWAP_OUT = 0.12,
+	SWAP_LEAD = 0.07,
+	-- TRY and SHOW making room for COLORS, or closing up as it goes.
+	THIRDS = 0.2,
 })
 
 -- His colours that are not in the Palette: an unlit star. TRY's edge is every small button's (DetailParts).
@@ -140,6 +150,33 @@ local STAR_OFF = Color3.fromRGB(61, 57, 76)
 -- The panel is raised to just under the top bar, its bottom staying put: what is written on it rides up with the top,
 -- and so does the button under the cost; TRY, SHOW and EQUIP keep their place.
 local lift = panelTop.Lift(Layout.PANEL_Y)
+
+-- COLORS' rows between the name and the small buttons, from the panel's top left as his layout has it: what the panel is raised by
+-- goes to the picker's square. Two slots a line, the picker the panel's width, nine colours a line, and one line each for the gradient's
+-- switch with its two stops and for its fade.
+local PAINT_PLACES: Colors.TPlaces = table.freeze({
+	Slots = Vector2.new(24, 138),
+	SlotSize = Vector2.new(225, 42),
+	SlotGap = Vector2.new(22, 18),
+	Square = Vector2.new(24, 258),
+	SquareSize = Vector2.new(472, 112),
+	Grow = lift,
+	SlotLine = 60,
+	HueY = 388,
+	QuickY = 434,
+	Quick = 36,
+	QuickStep = Vector2.new(54.5, 54),
+	QuickAcross = 9,
+	Gradient = Vector2.new(24, 564),
+	SwitchRight = 249,
+	Stops = Vector2.new(271, 542),
+	StopSize = Vector2.new(102, 44),
+	StopGap = 21,
+	Middle = Vector2.new(24, 618),
+	Blend = Vector2.new(271, 618),
+	FadeWidth = 225,
+	IsBare = true,
+})
 
 -- What a gun's bullets do that its three numbers do not show, each an outlined tag as the index's attack tags are:
 -- its word in the player's language, and whether this gun has it.
@@ -206,6 +243,8 @@ local TRAITS = table.freeze({
 })
 
 local Info = {}
+
+type TSide = "Stats" | "Paint"
 
 -- The panel's middle across the page's 1920.
 Info.CENTER_X = 1920 - Layout.PANEL_RIGHT - Layout.SIZE.X / 2
@@ -373,7 +412,13 @@ local function trait(order: number, gun: () -> TData.TGun, accent: () -> Color3)
 	})
 end
 
-function Info.Build(state: Types.TWeaponsState, actions: Types.TWeaponsActions, elapsed: () -> number): Frame
+-- `paint`: COLORS, whose rows change places with the gun's stats.
+function Info.Build(
+	state: Types.TWeaponsState,
+	actions: Types.TWeaponsActions,
+	elapsed: () -> number,
+	paint: Paint.TPaint
+): Frame
 	local drop = Parts.Drop(state, elapsed, Timing.PANEL_DELAY)
 	local faded = Parts.Faded(state, elapsed, Timing.PANEL_DELAY)
 	local panelLanded = Parts.Landed(state, elapsed, Timing.PANEL_DELAY)
@@ -464,7 +509,14 @@ function Info.Build(state: Types.TWeaponsState, actions: Types.TWeaponsActions, 
 	end)
 	-- Row `order`'s way in, 0 to 1: its drop (decelerating) and its fade (on the clock, UI.md 5o), from its place in the
 	-- open's wave, and again from a pick for a row that shows the gun (`isPicked`), without the open's lead.
-	local function rowMotion(order: number, isPicked: boolean, column: number?): (() -> number, () -> number)
+	-- `side`: a row of COLORS or of the stats that give them their place; the ones on their way in are dealt in the same wave,
+	-- the others fade where they stand. nil: a row that is there for both.
+	local function rowMotion(
+		order: number,
+		isPicked: boolean,
+		column: number?,
+		side: TSide?
+	): (() -> number, () -> number)
 		local at = ScreenMotion.Deal(Timing.PANEL_DELAY, order, column)
 		local step = ScreenMotion.Timing.DEAL_STAGGER * (order - 1 + (column or 1) - 1)
 		local arrived = derive(function(): number
@@ -481,13 +533,51 @@ function Info.Build(state: Types.TWeaponsState, actions: Types.TWeaponsActions, 
 				Motion.Out(Progress(state.Now() - state.SelectedAt(), step, ScreenMotion.Timing.FADE))
 			)
 		end)
-		return arrived, shown
+		if not side then return arrived, shown end
+
+		local swapStep = Timing.SWAP_LEAD
+			+ ScreenMotion.Timing.DEAL_STAGGER * (order - Timing.ROWS.STARS + (column or 1) - 1)
+		local isIn = function(): boolean
+			return state.IsPainting() == (side == "Paint")
+		end
+		local swapArrived = derive(function(): number
+			if not isIn() then return arrived() end
+			return math.min(arrived(), ScreenMotion.Piece(true, state.Now() - state.PaintingAt(), swapStep))
+		end)
+		local swapShown = derive(function(): number
+			local since = state.Now() - state.PaintingAt()
+			if not isIn() then return math.min(shown(), 1 - Progress(since, 0, Timing.SWAP_OUT)) end
+			return math.min(shown(), Motion.Out(Progress(since, swapStep, ScreenMotion.Timing.FADE)))
+		end)
+		return swapArrived, swapShown
 	end
 
 	-- Row `order`'s pieces (or the one at `column` across it), laid on the panel as they stand, in a layer that drops
 	-- in and fades as it arrives.
-	local function row(name: string, order: number, isPicked: boolean, content: { any }, column: number?): { Instance }
-		local arrived, shown = rowMotion(order, isPicked, column)
+	local function row(
+		name: string,
+		order: number,
+		isPicked: boolean,
+		content: { any },
+		column: number?,
+		side: TSide?
+	): { Instance }
+		local arrived, shown = rowMotion(order, isPicked, column, side)
+		-- What has faded out takes no press.
+		if side then
+			content = {
+				create("Frame")({
+					Name = "Side",
+					Size = UDim2.fromScale(1, 1),
+					BackgroundTransparency = 1,
+					ZIndex = 4,
+					Visible = function()
+						return shown() > 0
+					end,
+					content,
+				}),
+			}
+		end
 		return Components.FadeGroup(name, shown, {
 			Position = function()
 				return UDim2.fromOffset(0, -math.round(ScreenMotion.Timing.PIECE_DROP * (1 - arrived())))
@@ -497,15 +587,29 @@ function Info.Build(state: Types.TWeaponsState, actions: Types.TWeaponsActions, 
 		}, content)
 	end
 
+	local function statsRow(
+		name: string,
+		order: number,
+		isPicked: boolean,
+		content: { any },
+		column: number?
+	): { Instance }
+		return row(name, order, isPicked, content, column, "Stats")
+	end
+	local function paintRow(name: string, order: number, content: { any }): { Instance }
+		return row(name, order, false, content, nil, "Paint")
+	end
+
 	-- A title's row (the gun's tag and name, the UPGRADE header): every title slides in from the left and fades on its
 	-- row's start (ScreenMotion.Title), never drops. `content` is handed how much of the row's rule is drawn.
 	local function titleRow(
 		name: string,
 		order: number,
 		isPicked: boolean,
-		content: (ruled: () -> number) -> { any }
+		content: (ruled: () -> number) -> { any },
+		side: TSide?
 	): { Instance }
-		local _, shown = rowMotion(order, isPicked)
+		local _, shown = rowMotion(order, isPicked, nil, side)
 		local at = ScreenMotion.Deal(Timing.PANEL_DELAY, order)
 		local step = ScreenMotion.Timing.DEAL_STAGGER * (order - 1)
 		local slide = derive(function(): number
@@ -592,14 +696,20 @@ function Info.Build(state: Types.TWeaponsState, actions: Types.TWeaponsActions, 
 		return { Kind = if canPay() then "Gold" else "Off", Picture = EIcons.Rank, Word = "UPGRADE" }
 	end)
 	local equipHand = Hand.React("Operate", function()
+		if state.IsSellingPass() then return true end
 		if state.Pending() ~= nil or Parts.IsOff(gun()) then return false end
-		if level() then return ownsLook() and not isEquipped() end
+		if level() then
+			if not ownsLook() then return Parts.IsGold(gun(), state.Look()) end
+			return not isEquipped()
+		end
 		local kind = way()
 		return if kind == "Gems" then canBuy() else true
 	end)
 	-- A gun not owned: how it is got (Parts.WayOf). A bundle's slab is its offer's name, Plus's what a press does.
 	local equipLook = derive(function()
 		local current = gun()
+		-- A paint tried on without the pass, as the locker's foot sells it.
+		if state.IsSellingPass() then return { Kind = "Gold", Picture = EIcons.StyleHat, Word = "UNLOCK STYLE" } end
 		if Parts.IsOff(current) then return { Kind = "Off", Picture = EIcons.Lock, Word = "UNAVAILABLE" } end
 		if not level() then
 			local kind = way()
@@ -636,7 +746,13 @@ function Info.Build(state: Types.TWeaponsState, actions: Types.TWeaponsActions, 
 				Word = Components.Commas(current.Price),
 			}
 		end
-		if not ownsLook() then return { Kind = "Off", Picture = EIcons.Lock, Word = "LOCKED" } end
+		if not ownsLook() then
+			-- The gold is given to donors: a press shows the donations.
+			if Parts.IsGold(current, state.Look()) then
+				return { Kind = "Pink", Picture = EIcons.DonateBill, Word = "DONATE" }
+			end
+			return { Kind = "Off", Picture = EIcons.Lock, Word = "LOCKED" }
+		end
 		if isEquipped() then return { Kind = "Go", Picture = EIcons.Check, Word = "EQUIPPED" } end
 		return { Kind = "Violet", Word = "EQUIP" }
 	end)
@@ -653,14 +769,31 @@ function Info.Build(state: Types.TWeaponsState, actions: Types.TWeaponsActions, 
 		end)
 	end)
 
-	local function small(word: string, at: Vector2, grow: UIScale, activate: (() -> ())?): TextButton
+	-- 1 with COLORS between TRY and SHOW, 0 with the two alone: they slide and narrow to make its room.
+	local thirds = Hand.Spring(function()
+		return if state.CanPaint() then 1 else 0
+	end, Timing.THIRDS)
+	local function smallAt(at: Vector2?, third: number): () -> UDim2
+		return function(): UDim2
+			local x = Layout.TRY.X + (third - 1) * Layout.THIRD_STEP + Layout.THIRD_SIZE.X / 2
+			if at then x = Motion.Lerp(at.X + Layout.SMALL_SIZE.X / 2, x, thirds()) end
+			return UDim2.fromOffset(math.round(x), Layout.TRY.Y + Layout.SMALL_SIZE.Y / 2)
+		end
+	end
+	local function smallSize(): UDim2
+		local width = Motion.Lerp(Layout.SMALL_SIZE.X, Layout.THIRD_SIZE.X, thirds())
+		return UDim2.fromOffset(2 * math.round(width / 2), Layout.SMALL_SIZE.Y)
+	end
+
+	-- `third`: its place of the three (1 to 3) while the gun can be painted; `at` its place otherwise.
+	local function small(word: string, at: Vector2, third: number, grow: UIScale?, activate: (() -> ())?): TextButton
 		local hand = Hand.React("Operate")
 		return Components.Button({
 			Name = word,
 			grow,
 			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.fromOffset(at.X + Layout.SMALL_SIZE.X / 2, at.Y + Layout.SMALL_SIZE.Y / 2),
-			Size = UDim2.fromOffset(Layout.SMALL_SIZE.X, Layout.SMALL_SIZE.Y),
+			Position = smallAt(at, third),
+			Size = smallSize,
 			BackgroundTransparency = 1,
 			ZIndex = 5,
 			Activated = function()
@@ -671,6 +804,7 @@ function Info.Build(state: Types.TWeaponsState, actions: Types.TWeaponsActions, 
 			Components.DarkPlate({
 				Stroke = DetailParts.SMALL_EDGE,
 				Brackets = hand.Rise,
+				HasRimLight = false,
 			}, {
 				Name = "Face",
 				AnchorPoint = Vector2.new(0.5, 0.5),
@@ -693,7 +827,7 @@ function Info.Build(state: Types.TWeaponsState, actions: Types.TWeaponsActions, 
 
 	-- SHOW, or HIDE on the gun worn (every details panel's: DetailParts.Show). Only the gun the answer was for rolls:
 	-- picking another gun just reads its word.
-	local function showButton(at: Vector2, grow: UIScale): TextButton
+	local function showButton(at: Vector2, third: number, grow: UIScale): TextButton
 		return DetailParts.Show({
 			Size = Layout.SMALL_SIZE,
 			IsWorn = function(): boolean
@@ -710,16 +844,41 @@ function Info.Build(state: Types.TWeaponsState, actions: Types.TWeaponsActions, 
 			OnPress = actions.Show,
 		}, {
 			grow,
-			Position = UDim2.fromOffset(at.X + Layout.SMALL_SIZE.X / 2, at.Y + Layout.SMALL_SIZE.Y / 2),
+			Position = smallAt(at, third),
+			Size = smallSize,
+		})
+	end
+
+	-- COLORS, reading DONE while they are up.
+	local function colorsButton(grow: UIScale): TextButton
+		return DetailParts.Show({
+			Name = "Colors",
+			Words = { Off = "COLORS", On = "DONE" },
+			Size = Layout.SMALL_SIZE,
+			IsWorn = state.IsPainting,
+			IsAnswered = function(): boolean
+				return true
+			end,
+			AnsweredAt = state.PaintingAt,
+			Now = state.Now,
+			OnPress = actions.Paint,
+		}, {
+			grow,
+			Position = smallAt(nil, 2),
+			Size = smallSize,
+			Visible = function()
+				return thirds() > 0.02
+			end,
 		})
 	end
 
 	-- A button growing onto its size on its row of the wave (`column` across a row of two).
-	local function grown(order: number, column: number?): UIScale
+	local function grown(order: number, column: number?, share: (() -> number)?): UIScale
 		local at = ScreenMotion.Deal(Timing.PANEL_DELAY, order, column)
 		return create("UIScale")({
 			Scale = function()
-				return ScreenMotion.Piece(state.IsOpen(), elapsed(), at)
+				local arrived = ScreenMotion.Piece(state.IsOpen(), elapsed(), at)
+				return if share then arrived * math.max(share(), 0) else arrived
 			end,
 		})
 	end
@@ -748,6 +907,23 @@ function Info.Build(state: Types.TWeaponsState, actions: Types.TWeaponsActions, 
 	for order in TRAITS do
 		traitTags[order] = trait(order, gun, accent)
 	end
+
+	-- COLORS' rows, raised with the panel's top.
+	local isPaintDrawn = derive(function(): boolean
+		return state.IsPainting() or state.Now() - state.PaintingAt() < Timing.SWAP_OUT
+	end)
+	local paintRows = create("Frame")({
+		Name = "PaintRows",
+		Position = function()
+			return UDim2.fromOffset(0, -lift())
+		end,
+		Size = UDim2.fromScale(1, 1),
+		BackgroundTransparency = 1,
+		ZIndex = 4,
+		paint.Build(PAINT_PLACES, isPaintDrawn, function(order: number, content: { any }): any
+			return paintRow(`Paint{order}`, Timing.ROWS.STARS + order - 1, content)
+		end),
+	})
 
 	local margin = Layout.MARGIN
 	local size = function(): UDim2
@@ -813,7 +989,7 @@ function Info.Build(state: Types.TWeaponsState, actions: Types.TWeaponsActions, 
 						}),
 					}
 				end),
-				row("TraitsRow", Timing.ROWS.TRAITS, true, {
+				statsRow("TraitsRow", Timing.ROWS.TRAITS, true, {
 					create("Frame")({
 						Name = "Traits",
 						-- In the middle of the band between the big slab's bottom and TRY / SHOW, which drops away from it
@@ -854,8 +1030,8 @@ function Info.Build(state: Types.TWeaponsState, actions: Types.TWeaponsActions, 
 						}),
 					}
 				end),
-				row("StarsRow", Timing.ROWS.STARS, true, { stars }),
-				row("Stat1", Timing.ROWS.STATS, true, {
+				statsRow("StarsRow", Timing.ROWS.STARS, true, { stars }),
+				statsRow("Stat1", Timing.ROWS.STATS, true, {
 					statRow(state, actions, 1, {
 						Caption = "DMG / SEC",
 						Icon = EIcons.Chart,
@@ -868,7 +1044,7 @@ function Info.Build(state: Types.TWeaponsState, actions: Types.TWeaponsActions, 
 						Gun = gun,
 					}),
 				}, 1),
-				row("Stat2", Timing.ROWS.STATS, true, {
+				statsRow("Stat2", Timing.ROWS.STATS, true, {
 					statRow(state, actions, 2, {
 						Caption = "DAMAGE",
 						Icon = EIcons.UpgradeDamage,
@@ -881,7 +1057,7 @@ function Info.Build(state: Types.TWeaponsState, actions: Types.TWeaponsActions, 
 						Gun = gun,
 					}),
 				}, 2),
-				row("Stat3", Timing.ROWS.STATS, true, {
+				statsRow("Stat3", Timing.ROWS.STATS, true, {
 					statRow(state, actions, 3, {
 						Caption = "FIRE RATE",
 						Icon = EIcons.UpgradeFireRate,
@@ -932,8 +1108,8 @@ function Info.Build(state: Types.TWeaponsState, actions: Types.TWeaponsActions, 
 								ZIndex = 4,
 							}),
 						}
-					end),
-					row("CostRow", Timing.ROWS.COST, false, {
+					end, "Stats"),
+					statsRow("CostRow", Timing.ROWS.COST, false, {
 						DetailParts.Cost({
 							Width = Layout.COST_WIDTH,
 							Cost = cost,
@@ -970,22 +1146,25 @@ function Info.Build(state: Types.TWeaponsState, actions: Types.TWeaponsActions, 
 				Position = UDim2.fromOffset(margin, margin),
 				Size = UDim2.fromOffset(Layout.SIZE.X, Layout.SIZE.Y),
 				BackgroundTransparency = 1,
-				slab(actionLook, actionHand, nil, {
-					Name = "Action",
-					Visible = isOwned,
-					grown(Timing.ROWS.ACTION),
-					-- Under the cost it pays, so it rides up with what is written on the panel.
-					Position = function()
-						return UDim2.fromOffset(
-							Layout.ACTION.X + Layout.SLAB_SIZE.X / 2,
-							Layout.ACTION.Y + Layout.SLAB_SIZE.Y / 2 - lift()
-						)
-					end,
-					Activated = function()
-						actionHand.Commit()
-						actions.Upgrade()
-					end,
+				statsRow("ActionRow", Timing.ROWS.ACTION, false, {
+					slab(actionLook, actionHand, nil, {
+						Name = "Action",
+						Visible = isOwned,
+						grown(Timing.ROWS.ACTION),
+						-- Under the cost it pays, so it rides up with what is written on the panel.
+						Position = function()
+							return UDim2.fromOffset(
+								Layout.ACTION.X + Layout.SLAB_SIZE.X / 2,
+								Layout.ACTION.Y + Layout.SLAB_SIZE.Y / 2 - lift()
+							)
+						end,
+						Activated = function()
+							actionHand.Commit()
+							actions.Upgrade()
+						end,
+					}),
 				}),
+				paintRows,
 				-- The ? and what it opens ride up with the name, as the button under the cost does.
 				DetailParts.Help(actions.ToggleHelp, helpArrived, {
 					Position = function()
@@ -1008,8 +1187,15 @@ function Info.Build(state: Types.TWeaponsState, actions: Types.TWeaponsActions, 
 						return UDim2.fromOffset(Layout.NAME.X + Layout.NAME_SIZE.X / 2, Layout.EXPLAIN_Y - lift())
 					end,
 				}),
-				small("TRY", Layout.TRY, grown(Timing.ROWS.SMALL, 1), actions.Try),
-				showButton(Layout.SHOW, grown(Timing.ROWS.SMALL, 2)),
+				statsRow("SmallRow", Timing.ROWS.STARS, false, {
+					small("TRY", Layout.TRY, 1, grown(Timing.ROWS.SMALL, 1), actions.Try),
+					showButton(Layout.SHOW, 3, grown(Timing.ROWS.SMALL, 2)),
+				}),
+				paintRow("PaintSmallRow", Timing.ROWS.STARS, {
+					small("RANDOM", Layout.TRY, 1, nil, actions.RandomColors),
+					small("RESET", Layout.SHOW, 3, nil, actions.ResetColors),
+				}),
+				colorsButton(grown(Timing.ROWS.SMALL, 2, thirds)),
 				slab(equipLook, equipHand, tickPop, {
 					Name = "Equip",
 					grown(Timing.ROWS.EQUIP),
@@ -1021,7 +1207,9 @@ function Info.Build(state: Types.TWeaponsState, actions: Types.TWeaponsActions, 
 					end,
 					Activated = function()
 						equipHand.Commit()
-						if level() then
+						if state.IsSellingPass() then
+							actions.BuyPass()
+						elseif level() then
 							actions.Equip()
 						else
 							actions.Get()

@@ -40,6 +40,7 @@ local Tags = require(ReplicatedStorage.GlobalShared.ECS.Tags)
 local EnemyWorld = require(ReplicatedStorage.GlobalShared.ECS.Worlds.EnemyWorld)
 local World = require(ReplicatedStorage.GlobalShared.ECS.Worlds.World)
 local domes = require(ReplicatedStorage.GlobalShared.Utils.domes)
+local isRealPoint = require(ReplicatedStorage.GlobalShared.Utils.isRealPoint)
 local getCharacterEntityFromPlayer =
 	require(ReplicatedStorage.GlobalShared.Utils.Functions.getCharacterEntityFromPlayer)
 local chestShapes = require(ReplicatedStorage.Shared.Utils.chestShapes)
@@ -267,7 +268,7 @@ type TTurret = {
 	IsHeld: boolean,
 	-- Game clock it was last mounted.
 	MountedAt: number,
-	-- Its gunner's aim as last sent (held to its slice when fired), whether the trigger is held, and the game clock it
+	-- Its gunner's aim as last sent (SiegeCore.Clamp as it is fired), whether the trigger is held, and the game clock it
 	-- came.
 	Aim: Vector3,
 	IsFiring: boolean,
@@ -1378,12 +1379,12 @@ ClientNetworkSiege.SiegeMount.On(function(player: Player, index: number)
 	sendGunners(siege)
 end)
 
--- The gunner's crosshair and trigger: taken as said (the shot is the server's, held to the turret's slice and its
--- rate), only from the turret's own gunner.
+-- The gunner's crosshair and trigger: taken as said (the shot is the server's, at the turret's rate; it turns all the
+-- way round), only from the turret's own gunner.
 ClientNetworkSiege.SiegeAim.On(function(player: Player, aim: Vector3, isFiring: boolean)
 	local siege = active
 	if not siege or TimeCore.IsPaused then return end
-	if aim.X ~= aim.X or aim.Y ~= aim.Y or aim.Z ~= aim.Z then return end
+	if not isRealPoint(aim) then return end
 	local turret = turretOf(siege, player)
 	if not turret then return end
 	turret.Aim = aim

@@ -334,8 +334,8 @@ end
 -- A step by `foot` ("Left" or "Right") of `body`, a copy this controller does not follow because its clip walks it
 -- while its root stays put (PodController's riders), its take played from that leg: on `material`, with no dust (a
 -- floor rays do not take: the pod's metal), or (nil) on the floor under the sole, heard and seen as a walking step.
--- Its voices are kept until Forget.
-function FootstepsController.StepOn(body: Model, foot: string, material: Enum.Material?)
+-- `share` of its volume (a foot only shifted lands softer). Its voices are kept until Forget.
+function FootstepsController.StepOn(body: Model, foot: string, material: Enum.Material?, share: number?)
 	local leg = body:FindFirstChild(if foot == "Left" then "Left Leg" else "Right Leg")
 	if not leg or not leg:IsA("BasePart") then return end
 	local voices = standInVoices[body]
@@ -345,13 +345,13 @@ function FootstepsController.StepOn(body: Model, foot: string, material: Enum.Ma
 	end
 
 	if material then
-		playTake(voices, leg, "Walk", material)
+		playTake(voices, leg, "Walk", material, false, share)
 		return
 	end
 	local floor = floorUnderSole(body, leg)
 	if not floor then return end
 
-	playTake(voices, leg, "Walk", floor.Material)
+	playTake(voices, leg, "Walk", floor.Material, false, share)
 	local color = floorColorOf(floor)
 	if not color then return end
 

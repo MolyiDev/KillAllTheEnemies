@@ -2,7 +2,7 @@
 -- key to { page, x, y, width, height, density, slice left, top, right, bottom }, in px of its page.
 return table.freeze({
 	Pages = table.freeze({
-		"rbxassetid://95975238970607",
+		"rbxassetid://73674056085698",
 	}),
 	Looks = table.freeze({
 		["Card{ Accent = Color3.fromRGB(108, 69, 196), Tint = 0.12, Edge = 3 }"] = {
@@ -974,6 +974,7 @@ return table.freeze({
 			48,
 		},
 		["DarkPlate{  }"] = { 1, 580, 850, 68, 60, 2, 32, 14, 36, 46 },
+		["DarkPlate{ HasRimLight = false }"] = { 1, 724, 852, 68, 60, 2, 32, 14, 36, 46 },
 		["FlatSlab{ Face = Color3.fromRGB(107, 110, 122) }"] = { 1, 796, 648, 68, 64, 2, 32, 16, 36, 48 },
 		["FlatSlab{ Face = Color3.fromRGB(140, 90, 255) }"] = { 1, 868, 648, 68, 64, 2, 32, 16, 36, 48 },
 		["FlatSlab{ Face = Color3.fromRGB(15, 157, 99) }"] = { 1, 220, 680, 68, 64, 2, 32, 16, 36, 48 },
@@ -1026,7 +1027,7 @@ return table.freeze({
 		["Panel{ Stroke = Color3.fromRGB(70, 60, 100) }"] = { 1, 508, 180, 68, 88, 2, 32, 28, 36, 60 },
 		["Panel{ Tall = true }"] = { 1, 4, 212, 68, 88, 2, 32, 28, 36, 60 },
 		["Panel{ Tall = true, HasInsetLine = false }"] = { 1, 76, 212, 68, 88, 2, 32, 28, 36, 60 },
-		["Plaque{  }"] = { 1, 724, 852, 68, 56, 2, 32, 12, 36, 44 },
+		["Plaque{  }"] = { 1, 796, 852, 68, 56, 2, 32, 12, 36, 44 },
 		['Slab{ Kind = "Go" }'] = { 1, 436, 748, 68, 64, 2, 32, 16, 36, 48 },
 		['Slab{ Kind = "Go", HasRimLight = false }'] = { 1, 508, 748, 68, 64, 2, 32, 16, 36, 48 },
 		['Slab{ Kind = "Go", SquareSide = "Right" }'] = { 1, 652, 760, 68, 64, 2, 32, 16, 36, 48 },

@@ -106,23 +106,24 @@ local Layout = table.freeze({
 	PRICE_TEXT = 22,
 	NAME_TRACKING = 2,
 	-- What a donor gets, under the floor: a band REWARDS_H tall from REWARDS_Y, between the panel's sides less SIDE: the
-	-- tag's plate TAG_W wide, then the two cards, REWARDS_GAP apart.
+	-- tag's plate TAG_W wide, then the three cards, REWARDS_GAP apart.
 	REWARDS_Y = 480,
 	REWARDS_H = 216,
 	SIDE = 32,
-	TAG_W = 600,
+	TAG_W = 480,
 	REWARDS_GAP = 20,
 	-- The words over the tag (its plate's top row), and the tag in it at TAG_SCALE of its own size (Tag.BOX).
 	CAPTION_TEXT = 20,
 	CAPTION_Y = 26,
-	TAG_SCALE = 0.62,
+	TAG_SCALE = 0.52,
 	TAG_Y = 128,
 	-- A reward card: its picture over its name (each its own longest side: the shades are wide and thin), its name over
 	-- the band holding its tag.
-	SHADES_PICTURE = 210,
+	SHADES_PICTURE = 180,
+	GOLD_PICTURE = 180,
 	AURA_PICTURE = 136,
 	REWARD_BAND = 52,
-	REWARD_NAME_TEXT = 22,
+	REWARD_NAME_TEXT = 20,
 	REWARD_TAG = 34,
 	REWARD_TAG_TEXT = 20,
 	-- A pillar's title: drawn at TITLE_TEXT, shrunk to TITLE_WIDTH where it is wider.
@@ -654,7 +655,7 @@ function Donate.Build(state: TState, actions: TActions): { Instance }
 	end)
 	local rewards = {}
 	local top = corner.Y + Layout.REWARDS_Y
-	local cardWidth = (Layout.WIDTH - 2 * Layout.SIDE - Layout.TAG_W - 2 * Layout.REWARDS_GAP) / 2
+	local cardWidth = (Layout.WIDTH - 2 * Layout.SIDE - Layout.TAG_W - 3 * Layout.REWARDS_GAP) / 3
 	local tagSize = Vector2.new(Layout.TAG_W, Layout.REWARDS_H)
 	local cardSize = Vector2.new(cardWidth, Layout.REWARDS_H)
 	local function rect(x: number, size: Vector2): Rect
@@ -704,6 +705,29 @@ function Donate.Build(state: TState, actions: TActions): { Instance }
 		elapsed,
 		rewardAt(2),
 		rect(shadesX + cardWidth + Layout.REWARDS_GAP, cardSize),
+		rewardCard({
+			Name = "Gold Weapons",
+			Picture = EIcons.WeaponAk47Gold,
+			PictureSize = Layout.GOLD_PICTURE,
+			Accent = Palette.Gold,
+			For = "10,000 ROBUX",
+			IsOwned = function(): boolean
+				return state.Total() >= DonationsCore.GOLD_ROBUX
+			end,
+			Lift = function(): number
+				return Timing.FLOAT * math.sin(state.Now() * 2 * math.pi / Timing.FLOAT_SECONDS + 2)
+			end,
+			Sheen = function(): number
+				local since = (state.Now() - state.ToggledAt() + Timing.SHEEN_EVERY / 4) % Timing.SHEEN_EVERY
+				return math.clamp(since / Timing.SHEEN_SECONDS, 0, 1)
+			end,
+		}, cardSize)
+	)
+	rewards[4] = rising(
+		state,
+		elapsed,
+		rewardAt(3),
+		rect(shadesX + 2 * (cardWidth + Layout.REWARDS_GAP), cardSize),
 		rewardCard({
 			Name = "Money Aura",
 			Picture = EIcons.AuraMoney,

@@ -171,6 +171,9 @@ local Tune = table.freeze({
 	-- GOOBER comes once the stall's models, clips and face are in (warmStall), or WARM_WAIT seconds after the rest
 	-- opened whatever is still coming.
 	WARM_WAIT = 8,
+	-- Building it all in one frame (3,600 instances, most of them the lettered names and prices) froze a phone for
+	-- 655 ms: a good a frame, or as many as fit in BUILD_SLICE seconds.
+	BUILD_SLICE = 0.004,
 	-- The Mythic Chest's pop throws its Gold and its Gems up out of its mouth in fountains of CHEST_COINS and
 	-- CHEST_GEMS pieces, their numbers over it NUMBERS_UP studs.
 	CHEST_COINS = 30,
@@ -264,6 +267,8 @@ local dealtWarmFor = 0
 local opened = 0
 local waiting: (() -> ())? = nil
 local waitingSince = 0
+-- What is left to build of a stall being set up, in order (buildSlice); GOOBER comes with the last of it.
+local building: { () -> () } = {}
 local lastFrameAt = os.clock()
 local signFrom = Pieces.SignFrom()
 -- Each buyer's look while their chest is with them (StallService's ChestFacing), laid flat.
@@ -1221,22 +1226,28 @@ local function stepPrices()
 	end
 end
 
+-- `good`'s price on its tag for a player with `gold`, or that it is out. Whether it is out.
+local function writePrice(good: Goods.TGood, gold: number): boolean
+	local isOut = isSoldOut(good)
+	if isOut then
+		Goods.SetTag(
+			good,
+			if good.Kind == "Dice" then Translate.Mark("NO ROLLS") else Translate.Mark("SOLD OUT"),
+			Tune.SHORT
+		)
+		return true
+	end
+	local price = priceOf(good)
+	if price then Goods.SetTag(good, UiComponents.Commas(price), if gold >= price then Palette.Gold else Tune.SHORT) end
+	return false
+end
+
 local function stepGoods(placed: Pieces.TPieces, camera: Vector3)
 	local gold = MatchController.Gold
 	for _, good in goods do
 		Goods.Step(good, clock, camera)
 		if good.Kind == "Dice" then stepDie(good) end
-		local price = priceOf(good)
-		local isOut = isSoldOut(good)
-		if isOut then
-			Goods.SetTag(
-				good,
-				if good.Kind == "Dice" then Translate.Mark("NO ROLLS") else Translate.Mark("SOLD OUT"),
-				Tune.SHORT
-			)
-		elseif price then
-			Goods.SetTag(good, UiComponents.Commas(price), if gold >= price then Palette.Gold else Tune.SHORT)
-		end
+		local isOut = writePrice(good, gold)
 		local isOn = good.IsOffered and not stale[good]
 		-- Its plate stands up as its price comes on, and lies down when it sells out or goes.
 		Pieces.SetTag(placed, good.Stand, good.Pad, isOn and not isOut, clock)
@@ -1310,6 +1321,7 @@ end
 
 local function clear()
 	waiting = nil
+	table.clear(building)
 	local show = robotShow
 	if show then Cues.Clear(show.Cues) end
 	for _, good in goods do
@@ -1517,11 +1529,7 @@ local function arrive(placed: Pieces.TPieces)
 	act(stockAct())
 end
 
--- The stall stood up once what it draws is in: its pieces at `frames`, its goods, GOOBER coming down to bring them.
-local function setUp(frames: { CFrame }, hasChest: boolean)
-	local placed = Pieces.New(frames, false)
-	pieces = placed
-	leftAt = nil
+local function newFace(placed: Pieces.TPieces)
 	local made = GooberFace.New(placed.Robot.Screen, {
 		Clock = function(): number
 			return clock
@@ -1529,11 +1537,10 @@ local function setUp(frames: { CFrame }, hasChest: boolean)
 	})
 	face = made
 	made.SetMood("Neutral")
-	for stand, count in StallCore.PADS do
-		for pad = 1, count do
-			newGood(stand, pad)
-		end
-	end
+end
+
+-- The last of a set-up: the chest, the prompts and GOOBER's arrival, all posed by the step of the same frame.
+local function finishSetUp(placed: Pieces.TPieces, hasChest: boolean)
 	if hasChest then
 		newChest(placed)
 		newChestTag(placed)
@@ -1552,6 +1559,37 @@ local function setUp(frames: { CFrame }, hasChest: boolean)
 		end
 	)
 	arrive(placed)
+end
+
+-- The stall stood up once what it draws is in, over a few frames (buildSlice): its pieces at `frames`, its goods, then
+-- GOOBER coming down to bring them. Nothing of it shows until he does: the stands are under the floor, the goods clear,
+-- GOOBER parked.
+local function setUp(frames: { CFrame }, hasChest: boolean)
+	local placed = Pieces.New(frames, false)
+	pieces = placed
+	leftAt = nil
+	table.insert(building, function()
+		newFace(placed)
+	end)
+	for stand, count in StallCore.PADS do
+		for pad = 1, count do
+			table.insert(building, function()
+				local good = newGood(stand, pad)
+				if good then writePrice(good, MatchController.Gold) end
+			end)
+		end
+	end
+	table.insert(building, function()
+		finishSetUp(placed, hasChest)
+	end)
+end
+
+local function buildSlice()
+	local startedAt = os.clock()
+	while building[1] and os.clock() - startedAt < Tune.BUILD_SLICE do
+		local job = table.remove(building, 1) :: () -> ()
+		job()
+	end
 end
 
 -- ============================== Wiring
@@ -1599,6 +1637,8 @@ StallController.OnStart = function()
 		if held and ((isWarm and dealtWarmFor == opened) or clock - waitingSince >= Tune.WARM_WAIT) then
 			waiting = nil
 			held()
+		elseif building[1] then
+			buildSlice()
 		end
 		step(dt)
 	end))
@@ -1851,6 +1891,11 @@ end)
 ServerNetworkStall.Closed.On(function()
 	-- A stall still waiting for its models never comes: it would stand through the waves after.
 	waiting = nil
+	-- Nor does one still being built.
+	if building[1] then
+		clear()
+		return
+	end
 	local placed = pieces
 	if not placed or leftAt then return end
 	leftAt = clock

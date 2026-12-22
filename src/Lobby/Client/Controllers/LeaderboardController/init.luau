@@ -27,7 +27,9 @@ local VipController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Con
 local HeadTagController = require(script.Parent.HeadTagController)
 local LobbyController = require(script.Parent.LobbyController)
 local ShopController = require(script.Parent.ShopController)
+local WeaponsController = require(script.Parent.WeaponsController)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
+local LoadingGate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.LoadingGate)
 local Scrollbar = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Scrollbar)
 local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
@@ -96,6 +98,9 @@ type TView = {
 }
 
 local LeaderboardController = {}
+
+-- The time left between two boards as they are made.
+local MOUNT_GAP_SECONDS = 0.2
 
 local views: { [LeaderboardsCore.TStat]: TView } = {}
 local isNear = false
@@ -543,6 +548,7 @@ end)
 
 -- The donate screen, one of the lobby's screens (LobbyController.AddScreen), drawn only while up or leaving.
 local function mountDonate()
+	WeaponsController.DonateAsked:Connect(askDonate)
 	LobbyController.AddScreen({ IsOpen = LeaderboardController.IsDonateOpen, Close = LeaderboardController.CloseDonate })
 	PromptController.Draw(Tune.PROMPT, EIcons.DonateBill)
 	GamepadController.Screen({
@@ -580,12 +586,14 @@ local function mountDonate()
 end
 
 LeaderboardController.OnStart = function()
-	task.spawn(function()
+	-- The boards hang in a room of their own: made once the loading screen lifts, a moment apart, so none holds it up.
+	LoadingGate.OnLifted(function()
 		local parts = findParts()
 		if not parts then return end
 		for stat, view in views do
 			local holder = parts:WaitForChild(stat, Tune.FIND_WAIT)
 			if holder then mount(view, holder) end
+			task.wait(MOUNT_GAP_SECONDS)
 		end
 		showDouble()
 		RunService.Heartbeat:Connect(frameLabel("LeaderboardController", step))

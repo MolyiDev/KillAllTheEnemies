@@ -20,6 +20,7 @@ type TBand = {
 	Width: number,
 	Rows: number,
 	Scale: number,
+	Seams: buffer?,
 	-- How far it is: the rows done and their pixels, made as it is begun (in parallel: a megabyte or more for each
 	-- painting that waits, all at once, would hold the frame).
 	Done: number,
@@ -59,6 +60,7 @@ local function paint()
 			paintPixels.Cells(band.Cells, band.Colors, band.Width, band.Done, band.Done, pixels, band.Scale)
 			band.Done += 1
 		end
+		if band.Seams then paintPixels.Seams(band.Seams, band.Colors, band.Width, pixels, band.Scale) end
 		table.remove(waiting, 1)
 		table.insert(painted, band)
 	end
@@ -74,7 +76,8 @@ actor:BindToMessage(
 		colors: buffer,
 		width: number,
 		rows: number,
-		scale: number
+		scale: number,
+		seams: buffer?
 	)
 		table.insert(waiting, {
 			Job = job,
@@ -85,6 +88,7 @@ actor:BindToMessage(
 			Width = width,
 			Rows = rows,
 			Scale = scale,
+			Seams = seams,
 			Done = 0,
 			Pixels = nil,
 		})

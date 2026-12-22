@@ -19,6 +19,7 @@ local Overlay = require(script.Parent.Overlay)
 local Photo = require(script.Parent.Photo)
 local Planet = require(script.Parent.Planet)
 local Print = require(script.Parent.Print)
+local Skull = require(script.Parent.Skull)
 local Pieces = require(script.Parent.Parent.StallController.Pieces)
 local Rig = require(script.Parent.Parent.StallController.Rig)
 local bravoFace = require(script.Parent.Parent.Parent.Utils.bravoFace)
@@ -106,7 +107,8 @@ local T = table.freeze({
 	BACK = AFTER,
 	IN = AFTER + 0.6,
 	CUT_DIG = CUT_DIG,
-	EYE = CUT_DIG + 1.2,
+	-- Scene 13: his skull stirs, rattles and settles (Skull's beats, counted from EYE), and his eye catches on EYE.
+	EYE = CUT_DIG + 2.15,
 	BLACK = CUT_DIG + 4,
 	RESULTS = CUT_DIG + 4.6,
 })
@@ -118,6 +120,8 @@ if math.abs(Escape.LENGTH - TutorialCore.ESCAPE_SECONDS) > 0.01 then
 end
 
 local Tune = table.freeze({
+	-- The photo's light is heard this long before its moment opens: its swell is loudest on it.
+	ALIVE_LEAD = 0.55,
 	-- The scene takes the camera from the run over this long.
 	FROM_BLEND = 1,
 	-- Scene 11's lens is kept clear this far ahead of it.
@@ -134,7 +138,7 @@ local Tune = table.freeze({
 	-- The window's shots (the cabin's frame: from outside its open front, on the shard's side and at the chest's
 	-- height, so the face tipped down to the print is seen past it and the right arm stays behind the body): the eye
 	-- easing from FROM to TO, its look from LOOK to ON (the print held up); and back on them after their own eyes'.
-	WINDOW_FROM = Vector3.new(-0.5, 4.9, -11.8),
+	WINDOW_FROM = Vector3.new(-0.5, 7.4, -11.8),
 	WINDOW_TO = Vector3.new(0.15, 5.4, -7.4),
 	WINDOW_LOOK = Vector3.new(0, 4.5, -1.0),
 	WINDOW_ON = Vector3.new(0.12, 4.35, -1.6),
@@ -152,10 +156,11 @@ local Tune = table.freeze({
 	EYES_OFF = Vector3.new(-0.16, 0.12, 0.1),
 	-- Up from the photo to the world they are leaving them on, low past the window.
 	EYES_UP = math.rad(-12),
-	-- The pod comes round about its own climb (its drive's line, so it goes on leaving the planet) for its window to look
-	-- back at it: this far, over this long from T.WINDOW, seen to turn while the photo comes out.
-	ROUND = math.rad(191),
-	ROUND_FOR = 2.3,
+	-- The sky's turn behind the climb, on the pod as it starts.
+	CLIMB_SKY = CFrame.Angles(0, math.rad(-16), 0),
+	-- The pod on the cabin's frame as its window looks back down at the planet (Climb.Upright: from standing on its
+	-- climb's line to this).
+	ROUND = CFrame.Angles(0, math.rad(191), 0),
 	-- The right fist on its way (the torso's frame): in under the jacket's edge at the middle of the chest, the print
 	-- drawn and put back from there, and pressed on it once it is in.
 	POCKET = Vector3.new(0.05, -0.05, -0.55),
@@ -209,10 +214,10 @@ local Tune = table.freeze({
 	FACE_COLOR = Color3.fromRGB(226, 234, 255),
 	FACE_BRIGHTNESS = 0.35,
 	FACE_RANGE = 14,
-	-- His crystals stirred to WAKE as the fire in his eyes catches (a little: the light is the eyes').
-	WAKE = 0.35,
-	-- The middle of a socket (the skull's frame), where its fire stands.
-	FIRE_AT = Vector3.new(1.7, -0.5, 2.5),
+	-- Scene 13's lens: how far into its move it is as his eye catches, once it has jumped at it, and as he heaves.
+	EYE_CREEP = 0.34,
+	EYE_JUMP = 0.7,
+	EYE_JUMP_SECONDS = 0.4,
 })
 -- Scene 12's acting in the pod, over the seat's clip (Commander.Over): each track its keys (Escape seconds), joined by
 -- curves through them; built on the pod's seat (Animations.md 57: the hands on the grips, the legs together) and the
@@ -334,23 +339,20 @@ local SHAKE = table.freeze({
 	{ T.BACK, 0.14 },
 	{ T.CUT_DIG, 0.2 },
 }) :: Curve.TKeys
--- Its drive (the bells' power), and its hum heard in the pod (a Volume): low under the photo and GOOBER's line.
+-- Its drive (the bells' power), and the quiet heard in the pod (a share of its Volume), in as the climb's own sound dies away.
 local DRIVE = table.freeze({
 	{ T.CUT_SPACE, 1 },
-	{ T.CUT_SPACE + 1.6, 0.9 },
-	{ T.WINDOW, 0.6 },
-	{ T.CUT_DIG, 0.5 },
+	{ T.CUT_SPACE + 1.7, 0.9 },
+	-- Let go of as it leaves the frame: it coasts from there.
+	{ T.CUT_SPACE + 2.8, 0.45 },
+	{ T.WINDOW, 0.35 },
+	{ T.CUT_DIG, 0.35 },
 }) :: Curve.TKeys
 local HUM = table.freeze({
-	{ T.CUT_SPACE, 0.1 },
-	{ T.CUT_SPACE + 1, 0.3 },
-	{ T.WINDOW - 0.8, 0.28 },
-	{ T.WINDOW + 0.4, 0.15 },
-	{ T.INSERT - 0.3, 0.12 },
-	{ T.INSERT + 0.2, 0.05 },
-	{ T.BACK - 0.2, 0.05 },
-	{ T.BACK + 0.3, 0.09 },
-	{ T.CUT_DIG - 0.3, 0.12 },
+	{ T.CUT_SPACE + 2.2, 0 },
+	{ T.WINDOW + 0.4, 1 },
+	{ T.CUT_DIG - 0.3, 1 },
+	{ T.CUT_DIG, 0 },
 }) :: Curve.TKeys
 
 -- The photo's set waits for its cast no later than this before its moment (seconds).
@@ -391,6 +393,8 @@ export type TEscape = {
 	PrintFrame: CFrame,
 	Shard: Model?,
 	FaceLight: Part?,
+	-- Scene 13: his skull, and the fire in its eyes.
+	Dead: Skull.TSkull?,
 	EyeFire: EyeFire.TEyeFire?,
 	-- The camera the run handed over, eased off over FROM_BLEND.
 	From: CFrame?,
@@ -500,6 +504,7 @@ function Escape.New(character: Model?, args: TArgs): TEscape
 		PrintFrame = CFrame.identity,
 		Shard = nil,
 		FaceLight = nil,
+		Dead = nil,
 		EyeFire = nil,
 		-- One that never got to the door is cut from (a flash of the black over it).
 		From = if run and not run.IsCut then run.Frame else nil,
@@ -539,11 +544,6 @@ local PHOTO_SOUNDS: { [string]: { any } } = table.freeze({
 	Tick = { "UI", "CountdownTick" },
 	-- The jacket it is kept in.
 	Jacket = { "UI.Shared", "EquipCloth" },
-	-- A sleeve: somebody turns, ducks or is pulled in.
-	Move = { "UI.Shared", "EquipCloth", 0.6 },
-	Fists = { "Events", "PotatoCatch", 0.45 },
-	Toss = { "Abilities", "PotionThrow", 0.6 },
-	Catch = { "Events", "PotatoCatch", 0.8 },
 })
 local function photoCue(name: string, pitch: number?)
 	local sound = PHOTO_SOUNDS[name]
@@ -602,6 +602,7 @@ local function newPhoto(escape: TEscape): Photo.TPhoto
 		Trophy = trophy,
 		Phone = squadProps.New("Phone"),
 		Mug = squadProps.New("Mug"),
+		Stage = bravoFace.Stage,
 		Mood = bravoFace.SetMood,
 		Still = bravoFace.SetStill,
 		Faces = bravoFace.Step,
@@ -614,6 +615,7 @@ local function dropPhoto(escape: TEscape)
 	local photo = escape.Photo
 	if not photo then return end
 	escape.Photo = nil
+	bravoFace.Stage(nil)
 	for index = 1, 4 do
 		bravoFace.SetStill(index, false)
 		bravoFace.SetMood(index, bravoSquad.SHUT_MOODS[index])
@@ -912,6 +914,11 @@ local function placePlanet(escape: TEscape, at: Vector3)
 	escape.PlanetFrame = CFrame.lookAt(middle, Fall.CABIN.Position) * CFrame.Angles(-math.pi / 2, 0, 0)
 end
 
+-- The cabin's frame at `t`: straight up off the planet, then bowed over until its window looks down at it.
+local function roundAt(t: number): CFrame
+	return Fall.CABIN * Tune.ROUND * CFrame.Angles(Climb.Upright(t - T.CUT_SPACE), 0, 0)
+end
+
 -- Out of the world into the pod at the window: the cabin stood apart, lit as inside, the planet ahead and below.
 local function goInside(escape: TEscape)
 	if escape.IsInside then return end
@@ -923,6 +930,8 @@ local function goInside(escape: TEscape)
 	end
 	Look.On()
 	Look.Shot("Window")
+	-- Nebulas on both sides of the pod as it climbs, until the cut to the commander's own eyes, that look the other way.
+	Look.TurnSky(roundAt(T.CUT_SPACE).Rotation * Tune.CLIMB_SKY * Fall.CABIN.Rotation:Inverse())
 	local holder = Instance.new("Part")
 	holder.Anchored, holder.CanCollide, holder.CanQuery, holder.CanTouch = true, false, false, false
 	holder.Transparency = 1
@@ -954,7 +963,7 @@ local function goInside(escape: TEscape)
 	end
 	escape.Cabin = cabin
 	escape.CabinFrame = Fall.CABIN
-	escape.Drive = if cabin then Climb.New(cabin, Fall.CABIN) else nil
+	escape.Drive = if cabin then Climb.New(cabin, roundAt(T.CUT_SPACE)) else nil
 	if escape.Planet then Planet.Ghost(escape.Planet, nil) end
 	local body = escape.Body
 	if body then
@@ -1011,7 +1020,7 @@ local function turnPlanet(escape: TEscape, age: number, eye: Vector3)
 	local planet = escape.Planet
 	if not planet then return end
 	placePlanet(escape, Climb.Planet(age))
-	planet.Frame = escape.PlanetFrame * CFrame.fromAxisAngle(Tune.PLANET_AXIS, Climb.Turned(age))
+	planet.Frame = escape.PlanetFrame * Climb.Turned(age, Tune.PLANET_AXIS, escape.Clock < T.INSERT)
 	Planet.Fit(planet, eye)
 end
 
@@ -1020,11 +1029,6 @@ local function outside(escape: TEscape, t: number): (Vector3, Vector3, number)
 	local pod = escape.Pod
 	local at = if pod then pod.Frame.Position else escape.Args.Pod.Position
 	return Boarding.View(escape.Shots, t, at, T.CUT_SPACE)
-end
-
--- The cabin's frame at `t`, come round to the planet from T.WINDOW on.
-local function roundAt(t: number): CFrame
-	return Fall.CABIN * CFrame.Angles(0, Tune.ROUND * stroke(span(t, T.WINDOW, T.WINDOW + Tune.ROUND_FOR)), 0)
 end
 
 -- The picture's height on the screen's while its moment plays: the whole of it between the letterbox's bars as drawn
@@ -1054,7 +1058,7 @@ end
 -- down onto the window with no cut (Climb.At); through its window from in front as the photo comes out, its back to the
 -- lens; through the commander's own eyes, where its picture is; and back on them as it goes in again. No eye is inside
 -- the pod's shell but theirs: over the shoulder, the head and the hull filled the frame.
-local WINDOW_LENS = table.freeze({ Eye = Tune.WINDOW_FROM, Look = Tune.WINDOW_LOOK, Fov = 40 })
+local WINDOW_LENS = table.freeze({ Eye = Tune.WINDOW_FROM, Look = Tune.WINDOW_LOOK, Fov = 44 })
 local function inside(t: number): (Vector3, Vector3, number, CFrame, number)
 	local cabin = roundAt(t)
 	if t < T.WINDOW then
@@ -1170,8 +1174,14 @@ function Escape.SkullShot(skull: CFrame, head: Vector3): Eyes.TShot
 	return function(u: number, index: number): (Vector3, Vector3)
 		local place = BEFORE_SKULL[index]
 		local turn, up, near = place[1], place[2], place[3]
-		local way = face * math.cos(turn) + across * math.sin(turn)
-		return head + way * ((10.8 - 3.2 * u) * near) + UP * (up - 0.8 * u), head + UP * 0.3
+		-- Round to his side as it goes in: his brow is seen from there.
+		local round = turn * (1 + 0.4 * u)
+		local way = face * math.cos(round) + across * math.sin(round)
+		-- In on the eye on the lens' side.
+		local side = if skull.XVector:Dot(across) * turn >= 0 then 1 else -1
+		local eye = EyeFire.Socket(skull, side) - face * 0.9 + UP * 0.35
+		local look = (head + UP * 0.3 + face * 1.4):Lerp(eye, u * 0.75)
+		return head + way * ((11.6 - 2.5 * u) * near) + UP * (up - 0.9 * u), look
 	end
 end
 
@@ -1269,7 +1279,8 @@ local function planSkull(pause: (() -> ())?): TSkull?
 end
 
 -- Scene 13: THE DIG, AFTER's camera (T.CUT_DIG to the end): low before his skull where he fell, off to its side,
--- slowly in on it as the flame in his eye lights. Nobody else (the user's, 2026-12-20: no Bravo here).
+-- creeping in on it, then at his eye in one jump as it catches, and on in as he heaves at it. Nobody else (the user's,
+-- 2026-12-20: no Bravo here).
 local function dig(escape: TEscape, t: number): (Vector3, Vector3, number)
 	local planned = escape.Skull or planSkull()
 	if not planned then
@@ -1277,20 +1288,27 @@ local function dig(escape: TEscape, t: number): (Vector3, Vector3, number)
 		return pod + Vector3.new(20, 8, 20), pod, 50
 	end
 	escape.Skull = planned
-	local u = ease(span(t, T.CUT_DIG, T.BLACK))
+	local jump = span(t, T.EYE + 0.1, T.EYE + 0.1 + Tune.EYE_JUMP_SECONDS)
+	local u = Tune.EYE_CREEP * span(t, T.CUT_DIG, T.EYE)
+		+ (Tune.EYE_JUMP - Tune.EYE_CREEP) * (1 - (1 - jump) ^ 3)
+		+ (1 - Tune.EYE_JUMP) * span(t, T.EYE + 0.1, T.BLACK) ^ 2
 	local from, look = Eyes.At(planned.Plan, planned.Shot, u)
 	local drift = Vector3.new(math.sin(t * 0.7) * 0.15, math.sin(t * 0.53 + 1) * 0.1, 0)
-	return from + drift, look, 44 - u * 7
+	return from + drift, look, 45 - u * 7
 end
 
--- The green fire lit in his eyes (EyeFire), his crystals stirring with it.
-local function lightEye(escape: TEscape)
-	local heap = BossesCore.FindHeap()
-	if not heap then return end
-	local skull = Escape.SkullOf((BossesCore.HeapStage(heap)))
-	local eyes = { skull * Tune.FIRE_AT, skull * (Tune.FIRE_AT * Vector3.new(-1, 1, 1)) }
-	escape.EyeFire = EyeFire.New(eyes, Workspace.CurrentCamera.CFrame.Position)
-	fossilHeap.Wake(Tune.WAKE)
+-- Scene 13's frame, seen by `lens`: his skull, and from T.EYE on the fire in its eyes.
+local function stepSkull(escape: TEscape, t: number, dt: number, lens: CFrame)
+	local dead = escape.Dead
+	if not dead then return end
+	local left = T.BLACK - t
+	local skull, jolt = Skull.Step(dead, t - T.EYE, left, dt, lens.Position)
+	escape.Shake = math.max(escape.Shake, jolt)
+	if once(escape, "eye", T.EYE) then escape.EyeFire = EyeFire.New(skull, lens.Position) end
+	local fire = escape.EyeFire
+	if not fire then return end
+	EyeFire.Step(fire, dt, skull, lens, Skull.Heave(left))
+	Skull.Light(dead, EyeFire.Caught(fire))
 end
 
 -- A frame of the escape; gives back the camera.
@@ -1350,25 +1368,30 @@ function Escape.Step(escape: TEscape, dt: number): (CFrame, number)
 	if once(escape, "made", T.LIVE - 0.05) then finishWork(escape) end
 	-- The hand in under the jacket, and the photo slid back in.
 	if once(escape, "reach", T.DRAW + 0.35) then photoCue("Jacket") end
-	if once(escape, "away", T.BACK + 0.25) then photoCue("Jacket", 0.92) end
+	if once(escape, "away", T.BACK + 0.25) then SoundsCore.PlayFlatNamed("Station.Photo", "Away") end
 	-- Into the commander's own eyes, the photo coming up before them; and out of them again.
-	if once(escape, "eyes", T.INSERT) then throughEyes(escape, true) end
+	if once(escape, "eyes", T.INSERT) then
+		throughEyes(escape, true)
+		Look.TurnSky(CFrame.identity)
+	end
 	local card = escape.Print
 	if card then lightPhoto(card, t) end
 	local photo = escape.Photo
 	if photo then
+		if once(escape, "alive", T.LIVE - Tune.ALIVE_LEAD) then SoundsCore.PlayFlatNamed("Station.Photo", "Alive") end
 		if once(escape, "into", T.LIVE - 0.1) then Overlay.Flash(escape.Overlay, 0.92, 2.4, Tune.INTO_FLASH) end
 		if once(escape, "live", T.LIVE) then
 			onPhoto(escape, true)
 			Photo.Live(photo)
+			-- All they do in it, baked on Photo's beats (BEATS, THROWN, CAUGHT): a beat moved asks for a new bake.
+			SoundsCore.PlayFlatNamed("Station.Photo", "Day")
 		end
 		Photo.Step(photo, dt)
 	end
 	if once(escape, "out", T.FLASH) then
 		if photo then
 			Overlay.Flash(escape.Overlay, 1, 1.5)
-			-- Its shutter.
-			SoundsCore.PlayFlatNamed("Station.Events", "PodUnlatch")
+			SoundsCore.PlayFlatNamed("Station.Photo", "Flash")
 			onPhoto(escape, false)
 		end
 		startWork(escape, function()
@@ -1390,17 +1413,18 @@ function Escape.Step(escape: TEscape, dt: number): (CFrame, number)
 	if once(escape, "say", T.SAY) then
 		args.Say(Translate.Mark("We'll come back for them, Commander. <font color='#59FFAA'>All of them.</font>"), 3.4)
 	end
-	-- Scene 13.
+	-- Scene 13. His skull's rig ahead of the cut, once the plan is made (it may lay him elsewhere): its clip has to come.
+	if t >= T.IN and (escape.Skull or t >= T.CUT_DIG) and once(escape, "skull", T.IN) then
+		local heap = BossesCore.FindHeap()
+		escape.Dead = if heap then Skull.New(heap) else nil
+	end
 	if once(escape, "dig", T.CUT_DIG) then goOut(escape) end
-	if once(escape, "eye", T.EYE) then lightEye(escape) end
-	-- Burning on into the black.
-	local eyeFire = escape.EyeFire
-	if eyeFire then EyeFire.Step(eyeFire, dt, 1 - span(t, T.BLACK + 0.4, T.BLACK + 0.7)) end
-	if once(escape, "black", T.BLACK) then Overlay.Black(escape.Overlay, 1, 1.6) end
+	-- Cut to black at the height of his heave.
+	if once(escape, "black", T.BLACK) then Overlay.Black(escape.Overlay, 1) end
 	if once(escape, "results", T.RESULTS) then args.OnBeat("Results") end
 
 	local eye, look, fov
-	local roll = 0
+	local up, roll = UP, 0
 	local lens: CFrame? = nil
 	if t < T.CUT_SPACE then
 		eye, look, fov = outside(escape, t)
@@ -1420,6 +1444,8 @@ function Escape.Step(escape: TEscape, dt: number): (CFrame, number)
 			local cabin
 			eye, look, fov, cabin, roll = inside(t)
 			placeCabin(escape, cabin)
+			-- Upright with the pod, not the world: the planet is down.
+			up = roundAt(t).UpVector
 		end
 		-- Its fire is under the window's shots: burnt only while the climb has it in the frame.
 		local drive = escape.Drive
@@ -1438,10 +1464,9 @@ function Escape.Step(escape: TEscape, dt: number): (CFrame, number)
 	upgradePodFx.Step(1)
 	meteorFx.Step(1)
 	domeFx.Step(1)
-	if t >= T.CUT_DIG then trexFx.StepUnlessDriven(dt, os.clock()) end
 	Overlay.Step(escape.Overlay, dt)
 	escape.Shake = math.max(0, escape.Shake - dt * 1.2)
-	local frame = lens or CFrame.lookAt(eye, look) * CFrame.Angles(0, 0, roll) * shake(t, escape.Shake)
+	local frame = lens or CFrame.lookAt(eye, look, up) * CFrame.Angles(0, 0, roll) * shake(t, escape.Shake)
 	local from = escape.From
 	if from and t < Tune.FROM_BLEND then
 		local share = ease(t / Tune.FROM_BLEND)
@@ -1457,6 +1482,12 @@ function Escape.Step(escape: TEscape, dt: number): (CFrame, number)
 			Planet.Ghost(planet, frame)
 			escape.DrawnAt = escape.DrawnAt or os.clock()
 		end
+	end
+	if escape.Dead and t < T.CUT_DIG then Skull.Warm(escape.Dead, frame) end
+	-- After the lens is where it is this frame: what his eye throws lies level with the picture.
+	if t >= T.CUT_DIG then
+		if t < T.RESULTS then stepSkull(escape, t, dt, frame) end
+		trexFx.StepUnlessDriven(dt, os.clock())
 	end
 	Workspace.CurrentCamera.Focus = frame * CFrame.new(0, 0, -12)
 	return frame, fov
@@ -1475,11 +1506,10 @@ function Escape.Destroy(escape: TEscape)
 	escape.Clear = nil
 	if escape.Robot then escape.Robot.Destroy() end
 	escape.Robot = nil
-	if escape.EyeFire then
-		EyeFire.Destroy(escape.EyeFire)
-		fossilHeap.Wake(nil)
-	end
+	if escape.EyeFire then EyeFire.Destroy(escape.EyeFire) end
 	escape.EyeFire = nil
+	if escape.Dead then Skull.Destroy(escape.Dead) end
+	escape.Dead = nil
 	escape.Overlay.Destroy()
 end
 

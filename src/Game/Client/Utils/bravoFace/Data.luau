@@ -529,6 +529,23 @@ local MOODS: { [string]: TMood } = table.freeze({
 		Sweat = false,
 		Tear = false,
 	}),
+	Beam = table.freeze({
+		Eyes = {
+			"open",
+			"open",
+		},
+		Brows = {
+			"raised",
+			"raised",
+		},
+		Mouth = "laugh",
+		Gaze = 0,
+		Pupil = 2,
+		Open = 2,
+		Blush = true,
+		Sweat = false,
+		Tear = false,
+	}),
 	Determined = table.freeze({
 		Eyes = {
 			"angry",

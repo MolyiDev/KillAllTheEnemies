@@ -341,7 +341,6 @@ local function desk(scene: TScene, t: number, dt: number)
 		if once(scene, "flat" .. i, loss.Flat, t) then
 			Room.Mode(room, loss.Who, "Flat")
 			stage.Hush()
-			stage.Cue("Deck/Cut")
 			stage.Cue("Deck/Flat" .. loss.Who)
 			-- The shoulders take it.
 			Commander.Kick(body, C.TORSO + 3, -1.5)
@@ -350,7 +349,7 @@ local function desk(scene: TScene, t: number, dt: number)
 		end
 		if once(scene, "dark" .. i, loss.Dark, t) then
 			Room.Mode(room, loss.Who, "Dark")
-			stage.Cue("Deck/Lost")
+			stage.Cue("Deck/Lost" .. loss.Who)
 			scene.Shake = 0.5
 			if i >= 2 then Commander.Pose(body, P.ConsoleLow, if i == 4 then 1.7 else 2.6, 1) end
 			-- Nobody left on the line.
@@ -414,7 +413,8 @@ local function desk(scene: TScene, t: number, dt: number)
 	-- GOOBER, unasked: the last pod readied, and the way to it lit down the room behind them.
 	if once(scene, "ready", T.READY, t) then stage.Say(Translate.Mark("Your pod is ready."), 1.4, "Neutral") end
 	if once(scene, "run", T.RUN, t) then
-		stage.Cue("Deck/Run")
+		-- The light's run and the pod waking at its end in one.
+		stage.Cue("Deck/PathLit")
 		scene.PodAt = t + Room.Run(room)
 	end
 	if once(scene, "turn", T.TURN, t) then
@@ -481,11 +481,7 @@ local function desk(scene: TScene, t: number, dt: number)
 		else
 			flip = math.pi
 		end
-		if once(scene, "land2", T.LANDS + 0.34, t) then
-			stage.Cue("Deck/HeadsetTap")
-			scene.Shake = math.max(scene.Shake, 0.35)
-		end
-		if once(scene, "land3", T.LANDS + 0.5, t) then stage.Cue("Deck/HeadsetTap", 0.6) end
+		if once(scene, "land2", T.LANDS + 0.34, t) then scene.Shake = math.max(scene.Shake, 0.35) end
 		local slide = math.exp(-since * 3.2)
 		local rock = math.exp(-math.max(since - 0.5, 0) * 4.6) * (if since > 0.5 then 1 else 0)
 		local spin = (1 - slide) * 4.2
@@ -508,10 +504,7 @@ local function desk(scene: TScene, t: number, dt: number)
 		Headset.Move(stage.Headset, "Boom", CFrame.Angles(whip * 0.3, 0, 0))
 		if t < T.LOOK_BACK then body.LookPoint = frame.Position end
 	end
-	if scene.PodAt and once(scene, "pod", scene.PodAt, t) then
-		power(stage, 2, stage.Rig.Colors.Ready)
-		stage.Cue("Deck/PodWakes")
-	end
+	if scene.PodAt and once(scene, "pod", scene.PodAt, t) then power(stage, 2, stage.Rig.Colors.Ready) end
 end
 
 -- The desk's camera: the long move up the room, then across the desk from the screen's side.
@@ -672,18 +665,16 @@ local function drop(scene: TScene, t: number, dt: number): (CFrame, number)
 	rig.Visor(pod, 1 - span(u, 0.22, SHUT + 0.2) ^ 2)
 	rig.Ramp(pod, 1 - shut * shut)
 	if shut >= 1 and once(scene, "shut", T.LAUNCH + SHUT + 0.2, t) then
-		stage.Cue("Events/PodDoorSlam")
+		-- The door, the charge and the trap door let go (HATCH) in one: a beat moved asks for a new bake.
+		stage.Cue("Deck/DoorAndCharge")
 		scene.Shake = 1.2
 	end
 	-- It charges: its walls beat amber over their blue, faster and faster, and it shakes on its leaves. Its lights stay
 	-- all the way up, as they came on while the commander sat.
 	local charge = span(u, CHARGE, FALL)
-	if once(scene, "charge", T.LAUNCH + CHARGE, t) then stage.Cue("Events/DropPodChargeUp") end
 	local isBeat = u >= CHARGE and u < FALL and math.floor(u * (6 + 10 * charge)) % 2 == 0
 	power(stage, 4, if isBeat then rig.Colors.Leaving else rig.Colors.Ready)
 	if once(scene, "hatch", T.LAUNCH + HATCH, t) then
-		stage.Cue("Events/PodUnlatch")
-		stage.Cue("Intro/Hatch")
 		stage.Launch.Hatch(scene.Launch)
 		scene.Shake = 1
 	end
@@ -727,9 +718,6 @@ function Scene.Step(scene: TScene, t: number, dt: number): (CFrame, number)
 	Room.Step(stage.Room, scene.Clock, dt, function(index: number, isRacing: boolean)
 		stage.Cue("Deck/Beep" .. index, if isRacing then 1 else 0.7)
 	end)
-	stage.Room.Punch.OnClink = function()
-		stage.Cue("Deck/Clink")
-	end
 
 	local frame, fov
 	if t < T.DESK_END then

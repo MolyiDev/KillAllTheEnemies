@@ -142,6 +142,16 @@ function Look.Shot(name: string?)
 	set(Lighting, SHOTS[name])
 end
 
+-- Its painted sky turned by `turn`, so a shot that looks at a bare side of it has its nebulas behind it. Only on a cut:
+-- the stars jump.
+function Look.TurnSky(turn: CFrame)
+	local sky = Lighting:FindFirstChild("DeepSpace") :: Sky?
+	if not sky then return end
+	-- SkyboxOrientation turns about Y, then X, then Z: the other way about to a part's Orientation.
+	local x, y, z = turn:Inverse():ToOrientation()
+	sky.SkyboxOrientation = -Vector3.new(math.deg(x), math.deg(y), math.deg(z))
+end
+
 -- The impact frame's grade (a blow's first frames): grey, hard and bright.
 function Look.Impact(isOn: boolean)
 	local grade = Lighting:FindFirstChild("StationImpact") :: ColorCorrectionEffect?

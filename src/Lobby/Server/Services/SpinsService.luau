@@ -87,10 +87,11 @@ SpinsService.OnStart = function()
 	task.delay(DailyRewardsCore.SecondsLeft(os.time()) + ROLLOVER_MARGIN, rollOver)
 
 	for count, productId in SpinsCore.PRODUCTS do
-		PurchasesService.Register(productId, function(_player: Player, profile: TProfile.TProfile)
-			local spins = profile.Spins or { Day = 0, Used = 0, Bought = 0 }
-			spins.Bought += count
-			profile.Spins = spins
+		PurchasesService.Register(productId, function(player: Player, profile: TProfile.TProfile)
+			-- As Gems where paid random items are restricted, where none is offered.
+			local isRestricted = ShopService.IsRandomRestricted(player)
+			grantPrizes.Grant(profile, { { Kind = "Spins", Amount = count } }, { IsRandomRestricted = isRestricted })
+			AnalyticsEventsService.SetSource(profile, EEconomySources.Robux, "Spins")
 			return true
 		end)
 	end

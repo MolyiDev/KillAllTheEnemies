@@ -20,6 +20,7 @@ local LoadoutCore = require(ReplicatedStorage.GlobalShared.Core.LoadoutCore)
 local Flight = require(script.Parent.Flight)
 local Info = require(script.Parent.Info)
 local List = require(script.Parent.List)
+local Paint = require(script.Parent.Paint)
 local Parts = require(script.Parent.Parts)
 local Stage = require(script.Parent.Stage)
 local Types = require(script.Parent.Types)
@@ -203,7 +204,8 @@ local function tabs(state: Types.TWeaponsState, actions: Types.TWeaponsActions, 
 	}, children)
 end
 
-function Screen.Build(state: Types.TWeaponsState, actions: Types.TWeaponsActions): { any }
+-- `paint`: COLORS (Paint), whose rows the info panel lays.
+function Screen.Build(state: Types.TWeaponsState, actions: Types.TWeaponsActions, paint: Paint.TPaint): { any }
 	local elapsed = Parts.Elapsed(state)
 	local dimFaded = Parts.Faded(state, elapsed, 0)
 	-- The armoury behind the screen is the stage and stays as lit as it is.
@@ -228,7 +230,7 @@ function Screen.Build(state: Types.TWeaponsState, actions: Types.TWeaponsActions
 		tabs(state, actions, elapsed),
 		List.Build(state, actions, elapsed),
 		Stage.Build(state, actions, elapsed),
-		Info.Build(state, actions, elapsed),
+		Info.Build(state, actions, elapsed, paint),
 		Flight.Build(state),
 	}
 end

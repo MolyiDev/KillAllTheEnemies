@@ -28,8 +28,10 @@ local EconomyService = require(script.Parent.EconomyService)
 local NavService = require(script.Parent.NavService)
 local PodService = require(script.Parent.PodService)
 local arenaMap = require(ServerScriptService.Server.Utils.arenaMap)
+local bodyWatch = require(ServerScriptService.Server.Utils.bodyWatch)
 local passives = require(ServerScriptService.Server.Utils.passives)
 local relicsHeld = require(ServerScriptService.Server.Utils.relicsHeld)
+local unsavedRun = require(ServerScriptService.Server.Utils.unsavedRun)
 local upgradeStats = require(ServerScriptService.Server.Utils.upgradeStats)
 local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
 local UpgradesCore = require(ReplicatedStorage.GlobalShared.Core.UpgradesCore)
@@ -39,6 +41,7 @@ local Tags = require(ReplicatedStorage.GlobalShared.ECS.Tags)
 local World = require(ReplicatedStorage.GlobalShared.ECS.Worlds.World)
 local characterRestart = require(ReplicatedStorage.GlobalShared.Utils.characterRestart)
 local domes = require(ReplicatedStorage.GlobalShared.Utils.domes)
+local isRealPoint = require(ReplicatedStorage.GlobalShared.Utils.isRealPoint)
 local playerPresence = require(ReplicatedStorage.GlobalShared.Utils.playerPresence)
 local getCharacterEntityFromPlayer =
 	require(ReplicatedStorage.GlobalShared.Utils.Functions.getCharacterEntityFromPlayer)
@@ -74,6 +77,8 @@ local Tune = table.freeze({
 	-- An R6 root's centre over its feet, and how far under where a body fell its floor is looked for.
 	ROOT_HEIGHT = 3,
 	FLOOR_PROBE = 60,
+	-- How often where each body is gets looked at (bodyWatch).
+	WATCH_SECONDS = 0.2,
 })
 
 local CharacterService = {}
@@ -124,6 +129,9 @@ local arriving: { [Player]: true } = {}
 local startedAt: { [Player]: CFrame } = {}
 -- When each player's Reset last stood their body again (os.clock).
 local restartedAt: { [Player]: number } = {}
+-- Players a pod took home while the run goes on without them (SetGone): no body of theirs comes back into it.
+local gone: { [Player]: true } = {}
+local watchAccumulator = 0
 
 -- A character's max health with no HEALTH level bought: the base and what the equipment it wears adds.
 local function baseMaxHealth(player: Player?): number
@@ -163,7 +171,17 @@ end
 -- Whether a revive of `player` would do anything: down, and not already on the way back up (a body still loading is
 -- not alive yet) or behind a pre-roll ad.
 function CharacterService.CanRevive(player: Player): boolean
-	return not (heldUntil[player] or arriving[player] or CharacterService.IsAlive(player))
+	return not (heldUntil[player] or arriving[player] or gone[player] or CharacterService.IsAlive(player))
+end
+
+-- A pod has taken `player` home and the run goes on without them: nothing revives them in it while they wait to leave
+-- the server.
+function CharacterService.SetGone(player: Player)
+	gone[player] = true
+end
+
+function CharacterService.IsGone(player: Player): boolean
+	return gone[player] == true
 end
 
 -- Where a body that fell at `fell` stands up: on the floor under it, facing the way it faced.
@@ -289,6 +307,7 @@ function CharacterService.RespawnAll()
 	table.clear(shieldedUntil)
 	table.clear(claims)
 	table.clear(arriving)
+	table.clear(gone)
 	for _, player in Players:GetPlayers() do
 		task.spawn(CharacterService.Spawn, player)
 	end
@@ -362,7 +381,9 @@ end
 local function fall(characterEntity: jecs.Entity<any>, player: Player?, source: any)
 	local root = World:get(characterEntity, Components.HumanoidRootPart)
 	if root then
-		if player then fellAt[player] = root.CFrame end
+		-- One that fell out of the map, or that its client put nowhere, comes back where the map spawns bodies.
+		local isOnMap = root:IsDescendantOf(Workspace) and isRealPoint(root.Position)
+		if player and isOnMap then fellAt[player] = root.CFrame end
 		local model = root.Parent
 		if model then
 			for _, part in model:GetDescendants() do
@@ -450,15 +471,20 @@ function CharacterService.AddGuard(guard: (
 	table.insert(guards, guard)
 end
 
--- The `kill` command: down at once, whatever the hurt window, the god command, a hold or a shield. `source` as Damage's.
-function CharacterService.Kill(characterEntity: jecs.Entity<any>, source: any)
-	if not World:has(characterEntity, Tags.Alive) then return end
+-- Down at once, a body that has lost Tags.Alive already too.
+local function bringDown(characterEntity: jecs.Entity<any>, source: any)
 	if (World:get(characterEntity, Components.CurrentHealth) or 0) <= 0 then return end
 	World:set(characterEntity, Components.CurrentHealth, 0)
 	local humanoid = World:get(characterEntity, Components.Humanoid)
 	if humanoid then humanoid.Health = 0 end
 	fall(characterEntity, getPlayerFromCharacterEntity(characterEntity), source)
 	sendHealth(characterEntity)
+end
+
+-- The `kill` command: down at once, whatever the hurt window, the god command, a hold or a shield. `source` as Damage's.
+function CharacterService.Kill(characterEntity: jecs.Entity<any>, source: any)
+	if not World:has(characterEntity, Tags.Alive) then return end
+	bringDown(characterEntity, source)
 end
 
 function CharacterService.Heal(characterEntity: jecs.Entity<any>, amount: number)
@@ -586,6 +612,8 @@ CharacterService.OnPlayerDisconnected = function(player: Player)
 	claims[player] = nil
 	startedAt[player] = nil
 	restartedAt[player] = nil
+	gone[player] = nil
+	bodyWatch.Forget(player)
 end :: TPlayerEvents.OnPlayerDisconnected
 
 CharacterService.OnCharacterAdded = function(character, characterEntity)
@@ -602,6 +630,13 @@ CharacterService.OnCharacterAdded = function(character, characterEntity)
 		bareHumanoid(humanoid)
 		humanoid.MaxHealth = maxHealth
 		humanoid.Health = maxHealth
+		-- A Humanoid's death is its client's to say, and can come with its health here still full (its client set it to 0,
+		-- the body fell out of the map): down as by a blow, or the squad's wipe would never be seen. A death dealt here has
+		-- taken the health already.
+		humanoid.Died:Once(function()
+			if not World:contains(characterEntity) or not character:IsDescendantOf(Workspace) then return end
+			bringDown(characterEntity, nil)
+		end)
 	end
 
 	World:set(characterEntity, Components.MaxHealth, maxHealth)
@@ -632,9 +667,36 @@ local function releaseHeld(now: number)
 	end
 end
 
+-- Where `player`'s body of root `root` is stood again: where they last stepped out of a pod, or first spawned this run.
+local function homeOf(player: Player, root: BasePart): CFrame?
+	local at = PodService.ExitOf(player) or startedAt[player]
+	-- Both are an avatar's own size's root (2 tall): a bigger body's root stands higher by as much.
+	return if at then at + Vector3.yAxis * Tune.ROOT_HEIGHT * (root.Size.Y / 2 - 1) else nil
+end
+
+-- Where every body is (bodyWatch): not one held, down, seated or a scene's, nor the tutorial's, which moves its own.
+local function watchBodies(seconds: number)
+	for _, player in Players:GetPlayers() do
+		local isFree = CharacterService.IsStanding(player) and not claims[player]
+		local characterEntity = if isFree then getCharacterEntityFromPlayer(player) else nil
+		local root = if characterEntity then World:get(characterEntity, Components.HumanoidRootPart) else nil
+		local humanoid = if characterEntity then World:get(characterEntity, Components.Humanoid) else nil
+		if root and humanoid and not root.Anchored and not humanoid.SeatPart then
+			bodyWatch.Look(player, root, humanoid, seconds, homeOf(player, root))
+		else
+			bodyWatch.Rest(player)
+		end
+	end
+end
+
 RunService.Heartbeat:Connect(function(dt: number)
 	if next(heldUntil) then releaseHeld(os.clock()) end
 	if TimeCore.IsPaused then return end
+	watchAccumulator += dt
+	if watchAccumulator >= Tune.WATCH_SECONDS then
+		if hasRunBegun and not unsavedRun.IsOn then watchBodies(watchAccumulator) end
+		watchAccumulator = 0
+	end
 	local now = TimeCore.GameClock
 	local scaledDt = TimeCore.GetDeltaTime(dt)
 
@@ -667,13 +729,11 @@ ClientNetworkCharacters.Restart.On(function(player: Player)
 	local characterEntity = getCharacterEntityFromPlayer(player)
 	local root = if characterEntity then World:get(characterEntity, Components.HumanoidRootPart) else nil
 	if not root or root.Anchored then return end
-	local at = PodService.ExitOf(player) or startedAt[player]
-	if not at then return end
+	local home = homeOf(player, root)
+	if not home then return end
 
 	restartedAt[player] = os.clock()
-	-- Both are an avatar's own size's root (2 tall): a bigger body's root stands higher by as much.
-	local scale = root.Size.Y / 2
-	root.CFrame = at + Vector3.yAxis * Tune.ROOT_HEIGHT * (scale - 1)
+	root.CFrame = home
 	root.AssemblyLinearVelocity = Vector3.zero
 	root.AssemblyAngularVelocity = Vector3.zero
 end)

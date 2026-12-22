@@ -12,7 +12,8 @@ local TProfile = require(ReplicatedStorage.Types.TProfile)
 
 local LobbyTutorialCore = {}
 
--- TProfile.Tutorial.Step: the run is done (the Game place's TutorialService writes it), and the first party after it has
+-- TProfile.Tutorial.Step: the run is done (the Game place's TutorialService writes it; the lobby's for whoever has played
+-- a run without it), and the first party after it has
 -- left (LobbyTutorialService.Finish).
 LobbyTutorialCore.RUN_DONE = 1
 LobbyTutorialCore.ALL_DONE = 2

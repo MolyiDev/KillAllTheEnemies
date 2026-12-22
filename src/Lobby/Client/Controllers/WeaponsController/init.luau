@@ -32,11 +32,14 @@ local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
 local ShardsCore = require(ReplicatedStorage.GlobalShared.Core.ShardsCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local SwitchesCore = require(ReplicatedStorage.GlobalShared.Core.SwitchesCore)
+local ColorsCore = require(ReplicatedStorage.GlobalShared.Core.ColorsCore)
 local LevelStars = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.LevelStars)
+local Kept = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Kept)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local cannotAfford = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.cannotAfford)
 local warmAssets = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.warmAssets)
+local Paint = require(script.Paint)
 local Parts = require(script.Parts)
 local Screen = require(script.Screen)
 local Specials = require(script.Specials)
@@ -88,6 +91,10 @@ WeaponsController.FreeRewardsAsked = Signal.new()
 -- way to it is the cave mouth's stairs.
 WeaponsController.MarketAsked = Signal.new()
 
+-- The gold skin's slab pressed by a player who has not given enough for it: LeaderboardController opens the donate screen
+-- in this one's place.
+WeaponsController.DonateAsked = Signal.new()
+
 -- A press refused for want of Gems, told to the analytics. Here for the lobby's class presses too: LobbyController's main
 -- chunk has no local left to require it.
 WeaponsController.CannotAfford = cannotAfford
@@ -131,9 +138,31 @@ local state: Types.TWeaponsState = {
 	RefusedAt = source(-math.huge),
 	LockedAt = source(-math.huge),
 	IsHelpOpen = source(false),
+	CanPaint = function(): boolean
+		return false
+	end,
+	IsPainting = function(): boolean
+		return false
+	end,
+	PaintingAt = function(): number
+		return -math.huge
+	end,
+	IsSellingPass = function(): boolean
+		return false
+	end,
 }
 
 local stir = UiClock.Motion(state.Now)
+-- COLORS. In a root of its own: what it works out is kept for as long as the client runs.
+local _, paint = vide.root(function()
+	return Paint.New(state, function(): boolean
+		return ShopController.Owns(ColorsCore.PASS) or ShopController.IsTrying(ColorsCore.PASS)
+	end, function(seconds: number)
+		stir(UiClock.Now() + seconds)
+	end)
+end)
+state.CanPaint, state.IsPainting = paint.CanPaint, paint.IsUp
+state.PaintingAt, state.IsSellingPass = paint.UpAt, paint.IsSelling
 -- Whether the screen has left for the offer card over it (ShopController's), and comes back as the card goes: it still
 -- counts as up (IsOpen), keeping its blur, its sound under water and its selection.
 local isCovered = source(false)
@@ -239,6 +268,7 @@ end
 -- slab opened).
 function WeaponsController.Open(gunId: number?)
 	if state.IsOpen() or isCovered() then return end
+	paint.Settle()
 	local gun = if gunId then DataCore.Weapons.ById[gunId] else nil
 	vide.batch(function()
 		state.IsOpen(true)
@@ -318,7 +348,10 @@ local function claim(gunId: number)
 end
 
 local actions: Types.TWeaponsActions = {
-	Close = WeaponsController.Close,
+	-- EXIT leaves the screen, its colours up or not: they are the panel's, and DONE puts them away.
+	Close = function()
+		WeaponsController.Close()
+	end,
 	PickTier = pickTier,
 	Select = selectGun,
 	PickLook = function(look: number)
@@ -400,7 +433,12 @@ local actions: Types.TWeaponsActions = {
 		local gun = selectedGun()
 		local look = state.Look()
 		if state.Pending() or not gun then return end
-		if Parts.IsOff(gun) or not state.Levels()[gun.Id] or not Parts.OwnsLook(state, gun.Id, look) then
+		local isOwned = Parts.OwnsLook(state, gun.Id, look)
+		if state.Levels()[gun.Id] and not isOwned and Parts.IsGold(gun, look) then
+			WeaponsController.DonateAsked:Fire()
+			return
+		end
+		if Parts.IsOff(gun) or not state.Levels()[gun.Id] or not isOwned then
 			refuse(state.LockedAt)
 			return
 		end
@@ -421,6 +459,17 @@ local actions: Types.TWeaponsActions = {
 		pendingGun = gun.Id
 		table.insert(asked, "Show")
 		ClientNetworkLoadout.Show.Fire(if state.Shown() == gun.Id then 0 else gun.Id)
+	end,
+	Paint = function()
+		if state.Pending() then return end
+		SoundsCore.PlayClick()
+		state.IsHelpOpen(false)
+		paint.Toggle()
+	end,
+	RandomColors = paint.Random,
+	ResetColors = paint.Reset,
+	BuyPass = function()
+		ShopController.ShowOffer(ColorsCore.PASS)
 	end,
 	ToggleHelp = function()
 		state.IsHelpOpen(not state.IsHelpOpen())
@@ -571,10 +620,20 @@ WeaponsController.OnStart = function()
 	-- it in the range, Select wears it on the back or not, L3 opens its ?
 	-- (on a gun that has one: Y is TRY's here). L2 / R2 step through its looks (while it has more than one); the right
 	-- stick turns the gun (Turntable).
+	local function isOnStats(): boolean
+		return not paint.IsUp()
+	end
 	local firstCard = GamepadController.FirstIn("Weapons", { "Cards>", "Exit" })
 	GamepadController.Screen({
 		IsOpen = WeaponsController.IsOpen,
-		Close = actions.Close,
+		-- B puts the colours away before it leaves.
+		Close = function()
+			if paint.IsUp() then
+				paint.Shut()
+			else
+				WeaponsController.Close()
+			end
+		end,
 		Bench = { Open = WeaponsController.Open },
 		First = function(): GuiObject?
 			local gun = selectedGun()
@@ -597,16 +656,21 @@ WeaponsController.OnStart = function()
 				Button = { "Equip" },
 				Press = function()
 					local gun = selectedGun()
-					if gun and state.Levels()[gun.Id] then
+					if state.IsSellingPass() then
+						actions.BuyPass()
+					elseif gun and state.Levels()[gun.Id] then
 						actions.Equip()
 					else
 						actions.Get()
 					end
 				end,
 			},
-			{ Key = Enum.KeyCode.ButtonX, Button = { "Action" }, Press = actions.Upgrade },
-			{ Key = Enum.KeyCode.ButtonY, Button = { "TRY" }, Press = actions.Try },
-			{ Key = Enum.KeyCode.ButtonSelect, Button = { "Show" }, Press = actions.Show },
+			{ Key = Enum.KeyCode.ButtonX, Button = { "Action" }, When = isOnStats, Press = actions.Upgrade },
+			{ Key = Enum.KeyCode.ButtonY, Button = { "TRY" }, When = isOnStats, Press = actions.Try },
+			{ Key = Enum.KeyCode.ButtonY, Button = { "RANDOM" }, When = paint.IsUp, Press = actions.RandomColors },
+			{ Key = Enum.KeyCode.ButtonSelect, Button = { "Show" }, When = isOnStats, Press = actions.Show },
+			{ Key = Enum.KeyCode.ButtonSelect, Button = { "RESET" }, When = paint.IsUp, Press = actions.ResetColors },
+			{ Key = Enum.KeyCode.ButtonR3, Button = { "Colors" }, When = paint.CanPaint, Press = actions.Paint },
 			{
 				Key = Enum.KeyCode.ButtonL3,
 				Button = { "Help" },
@@ -643,7 +707,7 @@ WeaponsController.OnStart = function()
 		state.Gems(ProfileController.Gems)
 	end)
 
-	vide.mount(function()
+	Kept.Mount(function()
 		vide.effect(function()
 			local isUp = ShopController.IsPopupUp()
 			vide.untrack(function()
@@ -662,7 +726,7 @@ WeaponsController.OnStart = function()
 			Size = UDim2.fromOffset(Tune.DESIGN.X, Tune.DESIGN.Y),
 			BackgroundTransparency = 1,
 			create("UIScale")({ Scale = state.Scale }),
-			Screen.Build(state, actions),
+			Screen.Build(state, actions, paint),
 		})
 
 		return create("ScreenGui")({
@@ -675,7 +739,7 @@ WeaponsController.OnStart = function()
 			Enabled = isDrawn,
 			root,
 		})
-	end, LocalPlayer:WaitForChild("PlayerGui"))
+	end, LocalPlayer:WaitForChild("PlayerGui"), state.IsOpen)
 
 	RunService.PreRender:Connect(frameLabel("WeaponsController", function()
 		local now = UiClock.Now()
@@ -684,7 +748,12 @@ WeaponsController.OnStart = function()
 			heldSync = nil
 			apply(held)
 		end
-		if state.IsOpen() or now - state.ToggledAt() < Tune.LEAVE_SECONDS then state.StageClock(now) end
+		if state.IsOpen() or now - state.ToggledAt() < Tune.LEAVE_SECONDS then
+			state.StageClock(now)
+		elseif not isCovered() then
+			-- Gone: the next open is on the stats, and a paint only tried on comes off unseen.
+			paint.Settle()
+		end
 	end))
 
 	local camera = Workspace.CurrentCamera

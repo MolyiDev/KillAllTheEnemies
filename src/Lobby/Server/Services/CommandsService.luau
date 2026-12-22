@@ -602,6 +602,7 @@ local function registerTutorial()
 					elseif isOn then LobbyTutorialCore.RUN_DONE
 					else LobbyTutorialCore.ALL_DONE
 				if not isOn then return end
+				profile.Tutorial.HasLanded = nil
 				local gun, class = LobbyTutorialCore.GUN, LobbyTutorialCore.CLASS
 				profile.Loadout.Owned[gun.Name] = nil
 				if profile.Loadout.Equipped[tostring(gun.Tier)] == gun.Name then

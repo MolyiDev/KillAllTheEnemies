@@ -56,6 +56,34 @@ local Tune = table.freeze({
 	-- A hand put on a point comes this far out of or into its shoulder (R6's elbow) to reach it.
 	SLIDE_OUT = 0.3,
 	SLIDE_IN = 0.55,
+	-- A body on feet of its own (Stand). A pose asked of it is come to by each part a little later than the one before
+	-- (the torso, the head, the right arm, the left: this many times the pose's pace), so nothing starts at once nor on
+	-- one frame.
+	STAND_LAG = table.freeze({ 3.4, 2.7, 2.2, 1.8 }),
+	-- A foot steps once it is this far off where the stance wants it (studs, radians), the other down; both may be off
+	-- the floor only past FOOT_RUSH. A step's seconds (and more for each stud of it) and how high it goes (the same).
+	FOOT_OFF = 0.32,
+	FOOT_TURN = 0.45,
+	FOOT_RUSH = 1.25,
+	FOOT_TIME = table.freeze({ 0.17, 0.07 }),
+	FOOT_RISE = table.freeze({ 0.14, 0.2 }),
+	-- A step this long lands at a walk's full volume, the smallest shift at this share of it.
+	FOOT_FULL = 1.4,
+	FOOT_SOFT = 0.3,
+	-- The leg tips this much of the way after a hip that has moved off its foot; the knee ahead as it is carried over.
+	FOOT_FOLLOW = 0.42,
+	FOOT_KNEE = 0.3,
+	-- The weight over the foot that is down while the other is carried: across, the roll with it, the sink, and its pace.
+	SWAY = table.freeze({ 0.13, 0.035, 0.05 }),
+	SWAY_RATE = 11,
+	-- Moved over its feet it leans that way (radians for each stud a second), its speed read this smoothly; and a foot
+	-- comes down this many seconds ahead of the body.
+	LEAN_SPEED = table.freeze({ 0.03, 0.02 }),
+	SPEED_RATE = 14,
+	FOOT_LEAD = 0.1,
+	-- The eyes of a standing body: how stiff the head turns onto what it looks at, and the share the chest takes.
+	LOOK_RATE = 9,
+	LOOK_CHEST = 0.16,
 })
 
 -- One leg of the reference walk (Assets/animations/R6Reference/arczi walk_v1, Animations.md 56) at sixteenths of its
@@ -172,6 +200,9 @@ local STAND_AHEAD = 0.12
 local LANDS = 0.0
 
 -- A pose in the channels: its torso's place and turn, its head, arms and legs as given, the rest at 0.
+-- FootR and FootL are for a body on feet of its own (Stand; no other reads them): where each sole stands off the root
+-- (across, ahead) and the leg's lean (its top ahead of its sole). Without them they are read off the legs' turns.
+local FEET: { [{ number }]: { { number } } } = {}
 function Commander.MakePose(spec: { [string]: { number } }): { number }
 	local out = table.create(COUNT, 0)
 	local function put(start: number, values: { number }?)
@@ -186,7 +217,9 @@ function Commander.MakePose(spec: { [string]: { number } }): { number }
 	put(ARM_L, spec.ArmL)
 	put(LEG_R, spec.LegR)
 	put(LEG_L, spec.LegL)
-	return table.freeze(out)
+	table.freeze(out)
+	if spec.FootR and spec.FootL then FEET[out] = { spec.FootR, spec.FootL } end
+	return out
 end
 local pose = Commander.MakePose
 
@@ -206,7 +239,7 @@ Commander.POSES = table.freeze({
 		Torso = { 0, -0.03, -0.05, -0.08, -0.2, 0.02 },
 		Head = { 0.02, 0, 0.1 },
 		ArmR = { 2.55, 0, 0.5 },
-		ArmL = { 1.45, 0, -0.6 },
+		ArmL = { 1.5, 0, -0.5 },
 		LegR = { -0.1, 0, 0.12 },
 		LegL = { 0.16, 0, -0.1 },
 	}),
@@ -214,7 +247,7 @@ Commander.POSES = table.freeze({
 		Torso = { 0, -0.08, 0.05, 0.04, 0.25, -0.04 },
 		Head = { 0.05, -0.1, 0.08 },
 		ArmR = { 2.55, 0, 0.5 },
-		ArmL = { -0.15, 0, -1.35 },
+		ArmL = { -1.6, 0, -0.75 },
 		LegR = { -0.2, 0, 0.16 },
 		LegL = { 0.24, 0, -0.16 },
 	}),
@@ -252,14 +285,94 @@ Commander.POSES = table.freeze({
 		ArmL = { 1.2, 0, 0.55 },
 		LegR = { -0.2, 0, 0.34 },
 		LegL = { 0.2, 0, -0.34 },
+		FootR = { 0.78, 0.3, -0.05 },
+		FootL = { -0.8, -0.35, 0.12 },
 	}),
 	KaneWall = pose({
 		Torso = { 0, -0.2, -0.08, -0.06, 0, 0 },
 		Head = { 0.08, 0, 0 },
-		ArmR = { 1.3, 0, 1 },
-		ArmL = { 1.1, 0, -1.15 },
+		ArmR = { 1.5, 0, 1 },
+		ArmL = { 1.5, 0, -1 },
 		LegR = { -0.2, 0, 0.42 },
 		LegL = { 0.2, 0, -0.42 },
+		FootR = { 0.8, 0.35, 0.02 },
+		FootL = { -0.82, -0.45, 0.2 },
+	}),
+	-- Rock, paper, scissors (AtEase): each with the left hand, the fist up and down on the count, then out between them.
+	-- Kane, his gun hung from the other fist as if it weighed nothing: all of it from the shoulders; won, his gun thrust
+	-- up and his fist with it, and a laugh with the whole chest. Doc, his own hugged, small over his hand; lost, his hand
+	-- to his helmet, and at once at Kane again: one more.
+	KaneFistUp = pose({
+		Torso = { 0, 0, 0, -0.02, -0.38, 0.03 },
+		Head = { 0.02, 0.3, 0 },
+		ArmR = { 0.02, 0, 0.3 },
+		ArmL = { 1.95, 0, 0.42 },
+		FootR = { 0.7, -0.4, 0.14 },
+		FootL = { -0.62, 0.35, 0 },
+	}),
+	KaneFistDown = pose({
+		Torso = { 0, -0.2, -0.12, -0.17, -0.46, 0 },
+		Head = { 0.12, 0.34, 0 },
+		ArmR = { -0.22, 0, 0.36 },
+		ArmL = { 1.05, 0, 0.42 },
+		FootR = { 0.7, -0.4, 0.14 },
+		FootL = { -0.62, 0.35, 0 },
+	}),
+	KaneThrow = pose({
+		Torso = { 0, -0.18, -0.25, -0.2, -0.5, 0.02 },
+		Head = { 0.12, 0.4, 0 },
+		ArmR = { -0.42, 0, 0.42 },
+		ArmL = { 1.4, 0, 0.34 },
+		FootR = { 0.7, -0.4, 0.14 },
+		FootL = { -0.62, 0.35, 0 },
+	}),
+	KaneWon = pose({
+		Torso = { 0.06, 0.03, 0.16, 0.26, 0.05, -0.06 },
+		Head = { 0.3, -0.05, 0.05 },
+		ArmR = { 2.75, 0, 0.42 },
+		ArmL = { 2.45, 0, -0.75 },
+		FootR = { 0.74, -0.3, 0.1 },
+		FootL = { -0.7, 0.2, 0 },
+	}),
+	KaneLaugh = pose({
+		Torso = { 0.04, -0.1, 0.1, 0.12, 0.1, -0.04 },
+		Head = { 0.42, 0, 0.08 },
+		ArmR = { 2.5, 0, 0.5 },
+		ArmL = { 2, 0, -0.95 },
+		FootR = { 0.74, -0.3, 0.1 },
+		FootL = { -0.7, 0.2, 0 },
+	}),
+	DocFistUp = pose({
+		Torso = { 0, -0.1, 0, -0.12, 0.14, 0.02 },
+		Head = { 0.05, -0.1, 0 },
+		ArmR = { 0.8, 0, -0.45 },
+		ArmL = { 1.95, 0, 0.02 },
+		FootR = { 0.48, -0.4, 0.2 },
+		FootL = { -0.48, 0.3, 0.02 },
+	}),
+	DocFistDown = pose({
+		Torso = { 0, -0.24, -0.1, -0.27, 0.08, 0 },
+		Head = { 0.16, -0.06, 0 },
+		ArmR = { 0.85, 0, -0.5 },
+		ArmL = { 1.15, 0, 0.02 },
+		FootR = { 0.48, -0.4, 0.2 },
+		FootL = { -0.48, 0.3, 0.02 },
+	}),
+	DocThrow = pose({
+		Torso = { 0, -0.24, -0.2, -0.3, 0.02, 0 },
+		Head = { 0.18, 0, 0 },
+		ArmR = { 0.85, 0, -0.5 },
+		ArmL = { 1.62, 0, 0 },
+		FootR = { 0.48, -0.4, 0.2 },
+		FootL = { -0.48, 0.3, 0.02 },
+	}),
+	DocLost = pose({
+		Torso = { 0, -0.3, 0.08, -0.38, 0.12, -0.1 },
+		Head = { -0.32, -0.1, 0.12 },
+		ArmR = { 0.95, 0, -0.55 },
+		ArmL = { 2.75, 0, 0.02 },
+		FootR = { 0.48, -0.4, 0.2 },
+		FootL = { -0.48, 0.3, 0.02 },
 	}),
 	-- Doc talking at Kane (AtEase), hunched over it, the shotgun hugged in his right hand and the left arm doing the
 	-- talking: up, out, at him; then up at the sky, already going down. DocPeek: still down, the arm coming off his helmet.
@@ -299,17 +412,21 @@ Commander.POSES = table.freeze({
 		Torso = { 0, -0.3, 0.15, 0.02, 0.1, -0.08 },
 		Head = { 0.3, 0, 0 },
 		ArmR = { 0.9, 0, -0.55 },
-		ArmL = { 2.65, 0, -0.15 },
+		ArmL = { 2.6, 0, -0.3 },
 		LegR = { 0.26, 0, 0.14 },
 		LegL = { -0.24, 0, -0.14 },
+		FootR = { 0.5, -0.35, 0.12 },
+		FootL = { -0.5, 0.3, -0.05 },
 	}),
 	DocPeek = pose({
 		Torso = { 0, -0.45, 0, -0.3, 0.1, -0.08 },
 		Head = { 0.05, -0.1, 0 },
 		ArmR = { 1, 0, -0.55 },
-		ArmL = { 2.3, 0, 0.4 },
+		ArmL = { 2.3, 0, 0.1 },
 		LegR = { 0.5, 0, 0.16 },
 		LegL = { -0.4, 0, -0.16 },
+		FootR = { 0.5, -0.8, 0.6 },
+		FootL = { -0.48, 0.42, 0.06 },
 	}),
 	-- Mira at ease: the rifle brought up before the chest in the right hand, the left hand to it, the weight back on one
 	-- leg, looking it over (Dig turns it in the hand and the head follows it: LookPoint).
@@ -325,8 +442,8 @@ Commander.POSES = table.freeze({
 	InspectHigh = pose({
 		Torso = { 0, -0.05, -0.1, -0.16, -0.2, 0 },
 		Head = { -0.45, 0.1, 0.08 },
-		ArmR = { 1.6, 0, -0.5 },
-		ArmL = { 1.4, 0, 0.7 },
+		ArmR = { 1.4, 0, -0.4 },
+		ArmL = { 1.25, 0, 0.35 },
 		LegR = { 0.1, 0, 0.12 },
 		LegL = { -0.12, 0, -0.08 },
 	}),
@@ -346,6 +463,8 @@ Commander.POSES = table.freeze({
 		ArmL = { 1.15, 0, 0.6 },
 		LegR = { 0.04, 0, 0.1 },
 		LegL = { -0.04, 0, -0.1 },
+		FootR = { 0.5, 0, 0 },
+		FootL = { -0.5, 0, 0 },
 	}),
 	-- The gun low, the eyes on the ground by the boots.
 	LookDown = pose({
@@ -365,9 +484,11 @@ Commander.POSES = table.freeze({
 		Torso = { 0, -0.2, 0.25, 0.32, 0.18, 0.06 },
 		Head = { -0.3, 0.25, 0 },
 		ArmR = { -0.35, 0, 0.75 },
-		ArmL = { 2.25, 0, 0.45 },
+		ArmL = { 1.85, 0, 0.35 },
 		LegR = { -0.3, 0, 0.12 },
 		LegL = { 0.34, 0, -0.12 },
+		FootR = { 0.52, 0.4, -0.12 },
+		FootL = { -0.55, -0.6, 0.12 },
 	}),
 	KaneThrown = pose({
 		Torso = { 0, -0.3, 0, -0.28, -0.5, 0.04 },
@@ -376,6 +497,8 @@ Commander.POSES = table.freeze({
 		ArmL = { 1.6, 0, 0.82 },
 		LegR = { 0.16, 0, 0.26 },
 		LegL = { -0.2, 0, -0.24 },
+		FootR = { 0.75, -0.45, 0.2 },
+		FootL = { -0.72, 0.35, 0.02 },
 	}),
 	KaneHunker = pose({
 		Torso = { 0, -0.4, 0, -0.18, 0.32, 0 },
@@ -384,6 +507,8 @@ Commander.POSES = table.freeze({
 		ArmL = { 1.28, 0, 0.62 },
 		LegR = { 0.2, 0, 0.26 },
 		LegL = { -0.2, 0, -0.26 },
+		FootR = { 0.72, 0.4, 0.06 },
+		FootL = { -0.72, -0.6, 0.4 },
 	}),
 	MiraCatch = pose({
 		Torso = { 0, -0.72, -0.1, -0.62, 0.18, 0.05 },
@@ -392,31 +517,73 @@ Commander.POSES = table.freeze({
 		ArmL = { 0.55, 0, -0.35 },
 		LegR = { 1.18, 0, 0.1 },
 		LegL = { -0.49, 0, -0.1 },
+		FootR = { 0.5, 0.65, 0.05 },
+		FootL = { -0.5, -0.95, 0.62 },
 	}),
 	MiraGrab = pose({
-		Torso = { 0, -1.1, -0.1, -0.8, -0.15, 0 },
+		Torso = { 0.12, -1.2, -0.25, -0.88, -0.2, -0.24 },
 		Head = { -0.35, 0, 0 },
 		ArmR = { 0.9, 0, 0.1 },
-		ArmL = { 0.7, 0, -0.45 },
+		ArmL = { 0.95, 0, -0.2 },
 		LegR = { 1.93, 0, 0.12 },
 		LegL = { -0.41, 0, -0.1 },
+		FootR = { 0.5, -1.2, 1.18 },
+		FootL = { -0.5, 0.62, 0.08 },
+	}),
+	-- Up off the knee with the rifle's weight hung from her right hand, the other out for her balance; then (the first
+	-- hand's shot) what she has heard; the sand by the crystal looked at, bent to it; and back from it on her heels.
+	MiraLift = pose({
+		Torso = { 0, -0.55, 0.05, -0.36, -0.1, -0.04 },
+		Head = { -0.1, 0, 0 },
+		ArmR = { 0.75, 0, 0.12 },
+		ArmL = { 0.45, 0, -0.55 },
+		FootR = { 0.5, -0.75, 0.5 },
+		FootL = { -0.5, 0.5, 0.04 },
+	}),
+	MiraHear = pose({
+		Torso = { 0.05, -0.05, 0.1, 0.04, 0.12, -0.03 },
+		Head = { 0.02, 0, 0.06 },
+		ArmR = { 1.05, 0, -0.2 },
+		ArmL = { 1, 0, 0.5 },
+		FootR = { 0.52, -0.2, 0.1 },
+		FootL = { -0.48, 0.15, 0 },
+	}),
+	MiraPeer = pose({
+		Torso = { -0.05, -0.22, -0.22, -0.34, -0.18, 0.05 },
+		Head = { -0.05, 0.1, -0.12 },
+		ArmR = { 0.72, 0, 0.08 },
+		ArmL = { 0.8, 0, 0.35 },
+		FootR = { 0.52, -0.35, 0.22 },
+		FootL = { -0.48, 0.5, 0.02 },
+	}),
+	MiraStartle = pose({
+		Torso = { 0, -0.2, 0.28, 0.24, 0.2, 0 },
+		Head = { -0.1, -0.1, 0 },
+		ArmR = { 1.2, 0, 0.3 },
+		ArmL = { 1.35, 0, 0.2 },
+		FootR = { 0.55, -0.7, 0.05 },
+		FootL = { -0.48, 0.35, -0.12 },
 	}),
 	MiraAim = pose({
-		Torso = { 0, -0.12, 0.05, -0.08, 0.28, 0 },
-		Head = { -0.05, -0.25, 0 },
-		ArmR = { 1.4, 0, -0.3 },
-		ArmL = { 1.55, 0, 0.72 },
+		Torso = { 0, -0.12, 0.05, -0.12, 0.12, 0.03 },
+		Head = { -0.05, -0.1, -0.1 },
+		ArmR = { 1.5, 0, 0.12 },
+		ArmL = { 1.5, 0, 0.8 },
 		LegR = { -0.16, 0, 0.14 },
 		LegL = { 0.2, 0, -0.12 },
+		FootR = { 0.5, -0.55, 0.16 },
+		FootL = { -0.5, 0.35, -0.02 },
 	}),
 	-- Reyes back on the radio before he is upright, that arm out behind him for the others.
 	ReyesLow = pose({
 		Torso = { 0, -0.5, 0.05, -0.38, 0.2, 0.05 },
 		Head = { -0.05, 0.1, 0.1 },
 		ArmR = { 2.45, 0, 0.4 },
-		ArmL = { -0.35, 0, -1.05 },
+		ArmL = { -1.5, 0, -0.4 },
 		LegR = { 0.4, 0, 0.14 },
 		LegL = { -0.42, 0, -0.14 },
+		FootR = { 0.5, 0.45, 0.05 },
+		FootL = { -0.52, -0.75, 0.5 },
 	}),
 	-- Doc up off the sand behind Kane, still hunched, a hand out to his back.
 	DocReach = pose({
@@ -426,6 +593,8 @@ Commander.POSES = table.freeze({
 		ArmL = { 1.75, 0, 0.05 },
 		LegR = { -0.2, 0, 0.14 },
 		LegL = { 0.26, 0, -0.14 },
+		FootR = { 0.5, -0.4, 0.2 },
+		FootL = { -0.5, 0.4, 0.04 },
 	}),
 	-- Squad Bravo's tells (Bravo.md): the one line of the body each has in the dig, in their crystal and in the photo
 	-- (Photo takes the chest, head and arms), so one could be laid over the other. MiraChase: what she held has just
@@ -439,14 +608,18 @@ Commander.POSES = table.freeze({
 		ArmL = { -0.8, 0, -0.12 },
 		LegR = { 0.82, 0, 0.06 },
 		LegL = { -0.53, 0, -0.06 },
+		FootR = { 0.45, 0.5, 0.05 },
+		FootL = { -0.45, -0.9, 0.62 },
 	}),
 	DocCover = pose({
 		Torso = { 0, -0.72, 0.05, -0.5, 0.2, -0.2 },
 		Head = { -0.3, -0.45, -0.25 },
 		ArmR = { 1, 0, -0.62 },
-		ArmL = { 2.95, 0, 0.5 },
+		ArmL = { 2.95, 0, 0.1 },
 		LegR = { 1.19, 0, 0.18 },
 		LegL = { -0.51, 0, -0.18 },
+		FootR = { 0.52, -1.15, 1.12 },
+		FootL = { -0.5, 0.5, 0.04 },
 	}),
 	-- The two others as the crystals took them: Reyes braced in a lunge, firing with one arm to the last, the other
 	-- thrown out behind him to keep his people back; Kane his back to the danger, wide, both arms up and out over Doc,
@@ -651,7 +824,8 @@ export type TBody = {
 	Frame: CFrame,
 	Anchor: CFrame?,
 	Style: string,
-	OnStep: ((foot: string, scale: number) -> ())?,
+	-- A foot come down ("Left", "Right"): of a stride, a clip (`isOnPod`: on the pod's metal) or a standing body's feet.
+	OnStep: ((foot: string, scale: number, isOnPod: boolean?) -> ())?,
 	-- Breathing (Breathe): breaths a second, how deep, its phase and its clock, nil for none; and the pose with the
 	-- breath on it, reused.
 	Breath: TBreath?,
@@ -665,6 +839,38 @@ export type TBody = {
 	-- How much of each arm stays the pose's while the body strides (an arm carrying something), 0 none.
 	KeepR: number,
 	KeepL: number,
+	-- Its feet (Stand), nil for a body whose legs are its pose's alone.
+	Stood: TStood?,
+}
+
+-- One foot of a standing body: its spot on the floor and the way it points, its leg's lean and how fast that turns;
+-- while it is carried to a new one, from where, for how long and how far into it (nil: down).
+type TFoot = {
+	Spot: Vector3,
+	Yaw: number,
+	Lean: number,
+	LeanSpeed: number,
+	From: Vector3,
+	FromYaw: number,
+	Age: number?,
+	For: number,
+	Rise: number,
+	-- How loud it lands (a share): as far as it was carried, a stance shifted softly.
+	Loud: number,
+}
+-- The two (right, left; nil until first stood), what the stance wants of them, the pose as its parts are come to, the
+-- weight's sway and its speed, where the body was and how fast it goes, and how fast the look turns.
+type TStood = {
+	Feet: { TFoot }?,
+	Want: { { number } },
+	Aim: { number },
+	Sway: number,
+	SwaySpeed: number,
+	Dip: number,
+	Was: Vector3?,
+	Speed: Vector3,
+	LookSpeedYaw: number,
+	LookSpeedPitch: number,
 }
 
 -- A body breathing over its pose: the chest rising and opening with each breath, the head kept level, and the weight
@@ -765,6 +971,7 @@ function Commander.New(model: Model, clips: Clips.TClips?): TBody
 		Planted = { { At = nil, Off = Vector3.zero }, { At = nil, Off = Vector3.zero } },
 		KeepR = 0,
 		KeepL = 0,
+		Stood = nil,
 	}
 end
 
@@ -811,6 +1018,13 @@ function Commander.Snap(body: TBody, target: { number })
 	body.Clip, body.Blend, body.Last, body.Path, body.Reach, body.Facing = nil, nil, nil, nil, nil, nil
 	body.Gait, body.Speed, body.TurnSpeed, body.LookYaw, body.LookPitch = 0, 0, 0, 0, 0
 	body.WasAt = nil
+	-- Its feet are stood afresh where it is next seen.
+	local stood = body.Stood
+	if stood then
+		stood.Feet, stood.Was, stood.Speed = nil, nil, Vector3.zero
+		stood.Aim = table.clone(target)
+		stood.Sway, stood.SwaySpeed, stood.Dip, stood.LookSpeedYaw, stood.LookSpeedPitch = 0, 0, 0, 0, 0
+	end
 end
 
 -- A push on one channel (radians or studs a second): a flinch that the spring takes back.
@@ -985,6 +1199,52 @@ local function frames(v: { number }): { CFrame }
 		under * limb(v, LEG_R, Vector3.new(0.5, -1, 0), Vector3.new(0, -1, 0)),
 		under * limb(v, LEG_L, Vector3.new(-0.5, -1, 0), Vector3.new(0, -1, 0)),
 	}
+end
+
+-- What pose `v` wants of the two feet: its own FootR and FootL, or where its legs' turns put their soles, never wider or
+-- longer than a stance is.
+local function footing(v: { number }): { { number } }
+	local known = FEET[v]
+	if known then return known end
+	local parts = frames(v)
+	local made = {}
+	for i, side in { 1, -1 } do
+		local leg = parts[1] * parts[4 + i]
+		local sole = leg * Vector3.new(0, -1, 0)
+		local up = leg.UpVector
+		made[i] = {
+			side * math.clamp(sole.X * side, 0.4, 0.82),
+			math.clamp(-sole.Z, -0.65, 0.6),
+			math.clamp(math.atan2(-up.Z, up.Y), -0.3, 0.35),
+		}
+	end
+	if table.isfrozen(v) then FEET[v] = made end
+	return made
+end
+
+-- The body stands on feet of its own from here: each sole stays on its spot on the floor whatever the body does over
+-- it, and is stepped to a new one, one at a time, when the stance or the body has moved off it (a shove is staggered
+-- out of, a turn is stepped round, a crouch puts a knee down); a pose is come to a part after another and the head turns
+-- on a spring. Walked (Go), it steps along on the same feet, its arms still the pose's. A clip has its own legs.
+function Commander.Stand(body: TBody)
+	body.Stood = {
+		Feet = nil,
+		Want = footing(body.Target),
+		Aim = table.clone(body.Value),
+		Sway = 0,
+		SwaySpeed = 0,
+		Dip = 0,
+		Was = nil,
+		Speed = Vector3.zero,
+		LookSpeedYaw = 0,
+		LookSpeedPitch = 0,
+	}
+end
+
+-- The stance a standing body's feet take, when its pose is worked out each frame (AtEase's keys) and names none.
+function Commander.Footing(body: TBody, target: { number })
+	local stood = body.Stood
+	if stood then stood.Want = footing(target) end
 end
 
 local function transforms(body: TBody, parts: { CFrame }): { CFrame }
@@ -1253,6 +1513,109 @@ local function hold(body: TBody, frame: CFrame, parts: { CFrame }, dt: number)
 	end
 end
 
+local function turnTo(from: number, to: number): number
+	return (to - from + math.pi) % (2 * math.pi) - math.pi
+end
+
+-- A standing body's feet, a frame: each kept on its spot or stepped to where the stance wants it, ahead of a body that
+-- is going somewhere; and the legs over them.
+local function tread(body: TBody, stood: TStood, v: { number }, parts: { CFrame }, dt: number)
+	local frame = body.Frame
+	local look = frame.LookVector
+	local yaw = math.atan2(-look.X, -look.Z)
+	local floor = frame.Position.Y - 3
+	local torso = frame * parts[1]
+	local want = stood.Want
+	local feet = stood.Feet
+	if not feet then
+		feet = table.create(2)
+		for i, foot in want do
+			local spot = frame * Vector3.new(foot[1], 0, -foot[2])
+			feet[i] = {
+				Spot = spot,
+				Yaw = yaw,
+				Lean = foot[3],
+				LeanSpeed = 0,
+				From = spot,
+				FromYaw = yaw,
+				Age = nil,
+				For = 0.2,
+				Rise = 0.2,
+				Loud = 1,
+			}
+		end
+		stood.Feet = feet
+	end
+	local made = feet :: { TFoot }
+	-- Whichever is furthest off is stepped, the other down (or both, thrown far).
+	local worst, most = 0, 0
+	for i, foot in made do
+		if foot.Age then continue end
+		local goal = frame * Vector3.new(want[i][1], 0, -want[i][2]) + stood.Speed * Tune.FOOT_LEAD
+		local off = ((goal - foot.Spot) * Vector3.new(1, 0, 1)).Magnitude
+		local turned = math.abs(turnTo(foot.Yaw, yaw))
+		local need = math.max(off / Tune.FOOT_OFF, turned / Tune.FOOT_TURN)
+		local other = made[3 - i]
+		local isFree = not other.Age or (other.Age :: number) > other.For * 0.7 or off > Tune.FOOT_RUSH
+		if need > 1 and need > most and isFree then
+			worst, most = i, need
+		end
+	end
+	if worst > 0 then
+		local foot = made[worst]
+		local goal = frame * Vector3.new(want[worst][1], 0, -want[worst][2])
+		local off = math.min(((goal - foot.Spot) * Vector3.new(1, 0, 1)).Magnitude, 2)
+		foot.From, foot.FromYaw, foot.Age = foot.Spot, foot.Yaw, 0
+		foot.For = Tune.FOOT_TIME[1] + Tune.FOOT_TIME[2] * off
+		foot.Rise = Tune.FOOT_RISE[1] + Tune.FOOT_RISE[2] * off
+		foot.Loud = math.clamp(off / Tune.FOOT_FULL, Tune.FOOT_SOFT, 1)
+	end
+
+	local carried = 0
+	local rate = math.clamp(body.Frequency, 6, 13)
+	for i, foot in made do
+		local wanted = want[i]
+		local lift, knee = 0, 0
+		local age = foot.Age
+		if age then
+			age += dt
+			local u = math.min(age / foot.For, 1)
+			local share = u * u * (3 - 2 * u)
+			local goal = frame * Vector3.new(wanted[1], 0, -wanted[2])
+				+ stood.Speed * (math.max(foot.For - age, 0) + Tune.FOOT_LEAD)
+			foot.Spot = foot.From:Lerp(goal, share)
+			foot.Yaw = foot.FromYaw + turnTo(foot.FromYaw, yaw) * share
+			local up = math.sin(math.pi * u)
+			lift, knee = foot.Rise * up * up, Tune.FOOT_KNEE * up * up
+			carried += if i == 1 then -up else up
+			foot.Age = if u >= 1 then nil else age
+			if u >= 1 and body.OnStep then body.OnStep(if i == 1 then "Right" else "Left", foot.Loud) end
+		end
+		-- Its lean: the stance's, and after the hip when the body has moved off the foot.
+		local at = frame:PointToObjectSpace(foot.Spot)
+		local behind = math.clamp(wanted[2] + at.Z, -1.2, 1.2)
+		local lean = wanted[3] + Tune.FOOT_FOLLOW * behind
+		foot.LeanSpeed += (rate * rate * (lean - foot.Lean) - 2 * rate * foot.LeanSpeed) * dt
+		foot.Lean += foot.LeanSpeed * dt
+		local tip = foot.Lean + knee
+		local side = if i == 1 then 0.5 else -0.5
+		local across = math.asin(math.clamp((at.X - side - v[TORSO] * 0.55) / 2, -0.5, 0.5)) * math.cos(tip)
+		-- The box's lowest edge on the floor.
+		local high = 0.5 * math.abs(math.sin(tip)) + 0.5 * math.abs(math.sin(across)) * math.cos(tip)
+		local stands = CFrame.new(foot.Spot.X, floor + high + lift, foot.Spot.Z)
+			* CFrame.Angles(0, foot.Yaw, 0)
+			* CFrame.Angles(-tip, 0, 0)
+			* CFrame.Angles(0, 0, across)
+			* CFrame.new(0, 1, 0)
+		parts[4 + i] = torso:ToObjectSpace(stands)
+	end
+	-- The weight over the foot that stays (read by the next frame's pose).
+	local pull = Tune.SWAY_RATE
+	stood.SwaySpeed += (pull * pull * (carried - stood.Sway) - 2 * pull * stood.SwaySpeed) * dt
+	stood.Sway += stood.SwaySpeed * dt
+	stood.Dip += (math.abs(carried) - stood.Dip) * (1 - math.exp(-pull * dt))
+end
+
 local function passed(from: number, to: number, at: number): boolean
 	if to < 1 then return from < at and to >= at end
 	return from < at or to - 1 >= at
@@ -1275,6 +1638,17 @@ function Commander.Step(body: TBody, dt: number)
 
 	-- The pose's springs.
 	local value, speeds, target = body.Value, body.Velocity, body.Target
+	local stood = body.Stood
+	if stood then
+		-- Its parts come to a new pose one after another, each easing out of what it was at.
+		if table.isfrozen(target) then stood.Want = footing(target) end
+		local aim, lags = stood.Aim, Tune.STAND_LAG
+		for i = 1, COUNT do
+			local lag = if i < HEAD then lags[1] elseif i < ARM_R then lags[2] elseif i < ARM_L then lags[3] else lags[4]
+			aim[i] += (target[i] - aim[i]) * (1 - math.exp(-lag * body.Frequency * dt))
+		end
+		target = aim
+	end
 	for i = 1, COUNT do
 		local omega = body.Frequency * PACE[i]
 		local accel = omega * omega * (target[i] - value[i]) - 2 * body.Damping * omega * speeds[i]
@@ -1302,10 +1676,29 @@ function Commander.Step(body: TBody, dt: number)
 		shown[TORSO] += 0.06 * depth * sway
 		shown[TORSO + 5] += 0.025 * depth * sway
 	end
+	if stood then
+		if shown == value then
+			shown = body.Shown
+			for i = 1, COUNT do
+				shown[i] = value[i]
+			end
+		end
+		shown[TORSO] += Tune.SWAY[1] * stood.Sway
+		shown[TORSO + 5] -= Tune.SWAY[2] * stood.Sway
+		shown[TORSO + 1] -= Tune.SWAY[3] * stood.Dip
+		shown[TORSO + 4] += Tune.LOOK_CHEST * body.LookYaw
+		local at = frame.Position
+		local went = if stood.Was then (at - stood.Was) * Vector3.new(1, 0, 1) / dt else Vector3.zero
+		stood.Was = at
+		stood.Speed += (went - stood.Speed) * (1 - math.exp(-Tune.SPEED_RATE * dt))
+		local along = frame:VectorToObjectSpace(stood.Speed)
+		shown[TORSO + 3] += Tune.LEAN_SPEED[1] * along.Z
+		shown[TORSO + 5] -= Tune.LEAN_SPEED[2] * along.X
+	end
 	local parts = frames(shown)
 
 	-- The stride over it, as fast as the body goes (a turn on the spot steps round too).
-	local pace = velocity.Magnitude + math.abs(body.TurnSpeed) * Tune.TURN_STEPS
+	local pace = if not stood then velocity.Magnitude + math.abs(body.TurnSpeed) * Tune.TURN_STEPS else 0
 	body.Gait += ((if pace > 0.5 then 1 else 0) - body.Gait) * (1 - math.exp(-Tune.GAIT_RATE * dt))
 	if body.Gait > 0.004 then
 		local from = body.Phase
@@ -1322,6 +1715,8 @@ function Commander.Step(body: TBody, dt: number)
 		if body.KeepR > 0 then parts[3] = parts[3]:Lerp(posed[3], body.KeepR) end
 		if body.KeepL > 0 then parts[4] = parts[4]:Lerp(posed[4], body.KeepL) end
 	end
+
+	if stood and not body.Clip then tread(body, stood, shown, parts, dt) end
 
 	-- A hand put somewhere, or both on the caller.
 	local reach = body.Reach
@@ -1340,7 +1735,7 @@ function Commander.Step(body: TBody, dt: number)
 		local due = clip.Steps[clip.Next]
 		if due and clip.Time >= due.At then
 			clip.Next += 1
-			if body.OnStep then body.OnStep(due.Foot, 1) end
+			if body.OnStep then body.OnStep(due.Foot, 1, due.OnPod) end
 		end
 	end
 	local layer = body.Over
@@ -1388,9 +1783,17 @@ function Commander.Step(body: TBody, dt: number)
 		wantYaw = math.clamp(math.atan2(-to.X, -to.Z), -1.15, 1.15)
 		wantPitch = math.clamp(math.atan2(to.Y, math.sqrt(to.X ^ 2 + to.Z ^ 2)), -0.7, 0.75)
 	end
-	local follow = 1 - math.exp(-5.5 * dt)
-	body.LookYaw += (wantYaw - body.LookYaw) * follow
-	body.LookPitch += (wantPitch - body.LookPitch) * follow
+	if stood then
+		local pull = Tune.LOOK_RATE
+		stood.LookSpeedYaw += (pull * pull * (wantYaw - body.LookYaw) - 1.8 * pull * stood.LookSpeedYaw) * dt
+		stood.LookSpeedPitch += (pull * pull * (wantPitch - body.LookPitch) - 1.8 * pull * stood.LookSpeedPitch) * dt
+		body.LookYaw += stood.LookSpeedYaw * dt
+		body.LookPitch += stood.LookSpeedPitch * dt
+	else
+		local follow = 1 - math.exp(-5.5 * dt)
+		body.LookYaw += (wantYaw - body.LookYaw) * follow
+		body.LookPitch += (wantPitch - body.LookPitch) * follow
+	end
 	if math.abs(body.LookYaw) + math.abs(body.LookPitch) > 0.002 then
 		local neck = CFrame.new(0, 1, 0)
 		headOut = c0s[2]:Inverse()

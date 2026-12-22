@@ -34,6 +34,9 @@ local CHOICE_NAMES = table.freeze({
 -- Extracting with the run's mission still to do, its prize left behind.
 local EARLY_NAME = "ExtractedEarly"
 
+-- The most the host's pause holds a rest with anybody else in the run (real seconds, in all).
+local PAUSE_MOST_SECONDS = 120
+
 local RestService = {}
 
 -- (players, bossesBeaten), as the pods lift off with the players extracting: the run pays them now, so the scene can
@@ -44,6 +47,8 @@ local isResting = false
 -- Game seconds left and whether it is paused.
 local secondsLeft = 0
 local isPaused = false
+-- Real seconds this rest has been paused with somebody else waiting on it.
+local pausedFor = 0
 -- The seconds the rest had left when everybody having chosen cut it short; nil while it runs its own length.
 local cutFrom: number? = nil
 -- The pad's host, and everybody here oldest first (who hosts in their stead).
@@ -178,6 +183,7 @@ local function start()
 	isResting = true
 	cutFrom = nil
 	isPaused = false
+	pausedFor = 0
 	table.clear(choices)
 	bossesBeaten = RoundService.BossesBeaten()
 	local hasStall = StallService.Open(false)
@@ -247,10 +253,16 @@ ClientNetworkRest.Choose.On(function(player: Player, choice: number)
 	checkChoices()
 end)
 
--- Only the host pauses it and lets it go.
+-- Whether the host's pause has kept the others as long as it may. Alone in the run, it never has.
+local function isPauseSpent(): boolean
+	return pausedFor >= PAUSE_MOST_SECONDS and #Players:GetPlayers() > 1
+end
+
+-- Only the host pauses it and lets it go, PAUSE_MOST_SECONDS a rest while others wait.
 ClientNetworkRest.Pause.On(function(player: Player, shouldPause: boolean)
 	if not isResting or isPaused == shouldPause then return end
 	if RestService.GetHost() ~= player then return end
+	if shouldPause and isPauseSpent() then return end
 	isPaused = shouldPause
 	sendTimer()
 end)
@@ -259,7 +271,14 @@ end)
 RunService.Heartbeat:Connect(function(dt: number)
 	if not isResting then return end
 	PodService.Step()
-	if isPaused then return end
+	if isPaused then
+		if #Players:GetPlayers() > 1 then
+			pausedFor += dt
+		end
+		if not isPauseSpent() then return end
+		isPaused = false
+		sendTimer()
+	end
 	secondsLeft -= TimeCore.GetDeltaTime(dt)
 	if secondsLeft <= 0 then finish() end
 end)

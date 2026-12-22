@@ -224,13 +224,17 @@ export type TProfile = {
 	-- once upgraded. Equipped: tier ("1".."4") -> Name; a tier never picked holds its starter. Shown: the owned gun worn
 	-- on the back (BackGunService), nil for none, so adding it needed no store wipe. Skins: gun Name -> the Name of
 	-- the skin it is held in (TData.TGunSkin; none for the gun's own look). SkinsOwned: gun Name -> skin Name -> true.
-	-- Both nil until the first skin is got or picked, so adding them needed none either.
+	-- HasGold: a donor of DonationsCore.GOLD_ROBUX, who owns every gun's gold skin. All nil until the first is got or
+	-- picked, so adding them needed none either. Paints: gun Name -> a code a colour slot (GunPaintCore, ColorsCore.Encode),
+	-- nil until the first gun is painted.
 	Loadout: {
 		Owned: { [string]: number },
 		Equipped: { [string]: string },
 		Shown: string?,
 		Skins: { [string]: string }?,
 		SkinsOwned: { [string]: { [string]: boolean } }?,
+		HasGold: boolean?,
+		Paints: { [string]: { string } }?,
 	},
 	-- The class abilities' levels (AbilitiesCore), by "Class.Ability" Name (2 to AbilitiesCore.MAX_LEVEL); an ability
 	-- is only in it once upgraded. Nil until the first upgrade, so adding it needed no store wipe.
@@ -341,6 +345,9 @@ export type TProfile = {
 		Step: number,
 		-- How many times the lobby has sent them to the tutorial's run (LobbyTutorialService). Nil until the first.
 		Sent: number?,
+		-- They have seen the intro down to the pod's landing (TutorialService): left half way, the tutorial starts there
+		-- the next time. Nil until then.
+		HasLanded: boolean?,
 	},
 	-- The steps of the first sessions' funnel this player has done (AnalyticsEventsService), each true, and which version
 	-- of the steps they began it under. Nil until the first, so adding it needed no store wipe.

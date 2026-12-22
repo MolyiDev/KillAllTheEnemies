@@ -40,3 +40,12 @@ event Claim {
 	call: SingleAsync,
 	data: u8
 }
+
+-- Paint an owned gun's own look (GunPaintService): a paint a slot of GunSlots (ColorsCore.Pack). Every slot its own colour takes the
+-- paint off. Anything else needs the STYLE PASS or a trial of it.
+event Paint {
+	from: Client,
+	type: Reliable,
+	call: SingleAsync,
+	data: (u8, u8[])
+}

@@ -26,6 +26,7 @@ local KeybindsCore = require(ReplicatedStorage.GlobalShared.Core.KeybindsCore)
 local SettingsCore = require(ReplicatedStorage.GlobalShared.Core.SettingsCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local padInUse = require(ReplicatedStorage.GlobalShared.Utils.padInUse)
+local Kept = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Kept)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local SettingsUI = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.SettingsUI)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
@@ -704,6 +705,12 @@ SettingsController.OnStart = function()
 		local isDrawn = vide.derive(function(): boolean
 			return state.IsOpen() or state.Now() - state.ToggledAt() < Tune.LEAVE_SECONDS
 		end)
+		-- Built the first time it is opened. Nil until then.
+		local isOpened = Kept.Opened(isDrawn)
+		local shownFor = vide.derive(function(): boolean?
+			if not isOpened() then return nil end
+			return hasMegaDebug()
+		end)
 
 		return create("ScreenGui")({
 			Name = "Settings",
@@ -723,7 +730,7 @@ SettingsController.OnStart = function()
 					return UDim2.fromScale(1 / scale, 1 / scale)
 				end,
 				create("UIScale")({ Scale = state.Scale }),
-				vide.switch(hasMegaDebug)({ [false] = build, [true] = build }),
+				vide.switch(shownFor)({ [false] = build, [true] = build }),
 			}),
 		})
 	end, LocalPlayer:WaitForChild("PlayerGui"))

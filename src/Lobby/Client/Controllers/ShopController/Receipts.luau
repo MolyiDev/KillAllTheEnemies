@@ -546,6 +546,14 @@ function Receipts.Donation(robux: number, total: number): Types.TReceipt
 			Tag = { Text = "COSMETIC", Color = legendary, IsInk = true },
 		})
 	end
+	if total >= DonationsCore.GOLD_ROBUX and total - robux < DonationsCore.GOLD_ROBUX then
+		table.insert(rows, {
+			Text = "GOLD FOR EVERY WEAPON",
+			Accent = Palette.Gold,
+			Picture = EIcons.WeaponAk47Gold,
+			Tag = { Text = "SKIN", Color = Palette.Gold, IsInk = true },
+		})
+	end
 	if reached > had then
 		local new = DonationsCore.TIERS[reached]
 		local newAccent = Theme.Rarities[new.Rarity].Accent

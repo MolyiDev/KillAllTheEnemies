@@ -12,6 +12,7 @@ local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
+local Kept = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Kept)
 local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
@@ -439,7 +440,7 @@ function Screen.Build(
 	actions: Types.TSpinsActions,
 	lift: () -> number,
 	shape: () -> Shape.TShape
-): ({ Instance }, { Instance }, () -> number)
+): ({ Instance }, { any }, () -> number)
 	-- Seconds since the screen opened or shut, held once every gesture is over, so the clock ticking for a spin works
 	-- none of the open out again.
 	local elapsed = derive(function(): number
@@ -482,7 +483,8 @@ function Screen.Build(
 	end)
 
 	-- Each reel: where it stands and how fast it turns (ReelMotion.At, as X and Y), its pieces, its landing's light,
-	-- and its prize's flight from its card into the HUD.
+	-- and its prize's flight from its card into the HUD. A reel is built the first time the page draws it, and its light and
+	-- flight the first time it turns: all five were 4,600 objects for a page most visits see with one reel, or never.
 	local readings = table.create(SpinsCore.MAX_COUNT)
 	local reels = table.create(SpinsCore.MAX_COUNT)
 	local fx = table.create(SpinsCore.MAX_COUNT)
@@ -494,11 +496,24 @@ function Screen.Build(
 			return Vector2.new(offset, speed)
 		end)
 		readings[index] = reading
-		reels[index] = Reel.Build(view, reading, elapsed)
-		fx[index] = Reel.BuildFx(view)
-		flights[index] = Payout.Build(state, index, function(): Vector2
-			local at = Vector2.new(Layout.PANEL.X, Layout.PANEL.Y + lift())
-			return at + Vector2.new(Reel.Layout.WELL_X + 1 + Reel.Layout.CENTER_X, view.WellY() + 1 + view.Face() / 2)
+		local isDrawn = Kept.Opened(function(): boolean
+			return state.IsOpen() and index <= state.Reels()
+		end)
+		local hasTurned = Kept.Opened(function(): boolean
+			return view.Spin() ~= nil
+		end)
+		reels[index] = vide.show(isDrawn, function(): { Instance }
+			return Reel.Build(view, reading, elapsed)
+		end)
+		fx[index] = vide.show(hasTurned, function(): { Instance }
+			return Reel.BuildFx(view)
+		end)
+		flights[index] = vide.show(hasTurned, function(): { Instance }
+			return Payout.Build(state, index, function(): Vector2
+				local at = Vector2.new(Layout.PANEL.X, Layout.PANEL.Y + lift())
+				return at
+					+ Vector2.new(Reel.Layout.WELL_X + 1 + Reel.Layout.CENTER_X, view.WellY() + 1 + view.Face() / 2)
+			end)
 		end)
 	end
 	local picker, isUncovered = countMenu(state, actions)

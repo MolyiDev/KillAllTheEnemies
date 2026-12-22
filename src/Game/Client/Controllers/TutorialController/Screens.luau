@@ -17,6 +17,7 @@ local UiFade = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiFade
 local uiSounds = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.uiSounds)
 local extractedPanel = require(script.Parent.Parent.Parent.Utils.extractedPanel)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
+local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local TutorialCore = require(ReplicatedStorage.Shared.Core.TutorialCore)
 
@@ -309,7 +310,7 @@ function Screens.Goal(): TGoal
 			end
 			if text then words(text) end
 			land()
-			if not isSilent then uiSounds.Play("Stamp") end
+			if not isSilent then SoundsCore.PlayFlatNamed("Station.Field", "GoalDone") end
 			if not wasHeld then
 				waiting = {}
 				UiClock.Wake(release)

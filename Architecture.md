@@ -249,6 +249,7 @@ once. A player whose class or weapon is off is told so once a visit, in the line
 | `Leaderboards` | neither posted nor read; crowns stay as they are |
 | `Executions` | a boss's kill is a plain down, no scene |
 | `HostPause` | the host's Roblox menu holds nothing |
+| `BodyWatch` | a body flying or too fast is neither put back nor kept off the boards |
 | `Burrowing` | no monster goes under to come up nearer, and no surges |
 | `Tutorial` | new players start in the lobby instead of being sent to the tutorial's run; one already in it plays it out |
 
@@ -906,7 +907,8 @@ own yet): GOOBER's shop at every rest after a boss.
 - **Nothing shows before it is in**: the stall's models (`Models.Stall`, `Models.StallGoods`), both rigs' clips and the
   face's pictures are fetched once with the run (`warmAssets.Set`, staged as a boss's models are), and this rest's relic
   and ability models as it opens; the stall stands up once all of it is in, or 8 s after the rest opened whatever is
-  still coming (`WARM_WAIT`).
+  still coming (`WARM_WAIT`). It is built over some frames, a good a frame (`buildSlice`: whole in one, its 3,600
+  instances froze a phone for 655 ms), GOOBER parked out of sight until the last.
 - **GOOBER on its clips** (`Robot`, Animations.md 65): the robot is a rig of rigid parts (`Rig`: an anchored Heart, a Motor6D
   a joint from each part's `Joint`, an Animator), its 15 uploaded clips run on the stall's own clock (each track held at
   speed 0, its TimePosition written: a paused match holds it) and their events and face moods come from `Clips` (written
@@ -1735,6 +1737,36 @@ The wards abilities stand (`TField.PlaceWard`: the Gargoyle's statues, the Mandr
 grid; a ward blocks its nodes and is the barricade field's target, bitten and blasted as a barricade. There are no
 placed defenses of their own (no data kind: removed 2026-12-09).
 
+#### The donors' gold guns
+
+- Every gun has a `Gold` skin as its last (`TGunSkin.IsGold`), added by `DataCore` when the gun has a `<Icon>Gold` picture: no data
+  file writes it, and the Fireball has none (all fire). It keeps the gun's own ModelName, so its kit, sounds, grips and heat are the
+  gun's; `GunsCore.GetModel` alone draws it from `ReplicatedStorage.Models.GoldGuns.<ModelName>`.
+- **Owned by what was given, never sold**: `TProfile.Loadout.HasGold`, written by `LeaderboardService.giveRewards` with the donation that
+  reaches `DonationsCore.GOLD_ROBUX` (10,000 in all), and on load for a donor from before. `LoadoutCore.OwnsLook` answers for all.
+  Locked, its slab on the weapons screen reads DONATE and opens the donate screen.
+- Made by `Assets/models/GunSources/Gold` (README there): the maps from the live textures and meshes, the models in each place
+  (`push.py`, **again after any gun's model or texture changes, and in the AFK place**), the icons (`icons.py`). A gun whose code
+  animates its glow, and a piece `gunSpin` heats, keep their own glow map: gold there has no steady shine.
+
+#### Painted guns (the STYLE PASS)
+
+- A gun's own look is painted by colour slots, as a worn look is (Paint and ADJUST, below); a skin, the gold among them, keeps its
+  colours. `GunSlots` (what each gun's slots are called and which parts wear its texture: a running game cannot read a
+  `ColorMap`) and `paintMaps/Gun<ModelName>` are written by `Assets/models/GunSources/Gold/paint_maps.py`, **run after any upload of a
+  gun's texture**. What no face uses is written as the nearest face's (`gold.gutters`): left in the old colour, it showed as a thin line
+  along every edge of a repainted gun. A gap one texel wide between two faces is
+  listed side by side in the map (`Seams`), and `paintPixels.Seams` draws each side in its own face's colour. The Fireball (all fire) and the Potion Flask (six textures) have none.
+- Saved by gun Name as codes (`TProfile.Loadout.Paints`, `GunPaintCore`), asked by `Loadout.Paint`, told to everybody by
+  `Loadout.Painted` only while `EquipmentService.CanStyle`: past a trial it stays in the save, undrawn.
+- `GunPaintController` draws it on every gun in a hand, in first person, and on the copies a place hands it (`Track`: a back, the
+  weapons screen's stage), the nearest ones only. A gun's code lights the appearance it had as it was taken in hand, so what is
+  written there is copied to the painting (the Minigun's barrels still heat red).
+- The weapons screen's COLORS (`WeaponsController/Paint`) is the locker's own colour rows (`Locker/Colors` with a `TSubject`) laid in the
+  info panel where the gun's stats and upgrade stand: the name, the skins and the bottom slab stay, COLORS reads DONE, TRY and SHOW
+  become RANDOM and RESET, and EXIT still leaves the screen. Without the pass a paint is a try-on that goes with the colours, and the
+  bottom slab sells the pass. Icons (cards, slots, the match's weapon card) stay in the gun's own colours.
+
 #### EquipmentService (equipment, cosmetics, paint)
 
 **EquipmentService** (global) + **EquipmentCore**: pieces kept for good (`Data/Equipment`, `TProfile.Equipment` by
@@ -1960,7 +1992,7 @@ films' mounts (`mounts.sh`), so a change here is filmed as it is.
   Head; every head of a trooper shares one), at UiClock's time,
   so the mouth on the head moves with the line on the radio; a client refused an EditableImage shows the uploaded
   stills (`upload_stills.py`). Who sets the moods: `Dig`'s `FACES` beats and each line's own (`DialogueController.Bravo`
-  from `Dig`'s and `Scene`'s `Radio`), the crystal field (held still in a fright, straining on a knock), the tutorial's
+  from `Dig`'s and `Scene`'s `Radio`), the crystal field (held still in a fright), the tutorial's
   ALIVE plates (`extractedPanel`: relieved, then each one's glad look as the stamp lands). A scene showing heads calls
   `bravoFace.Step()` every frame (it writes a picture only when its face changed).
 - **`Dig`** (2026-12-20, the films' `Shots/Fall` and `Shots/Bravo` ported onto the map the run is played on; on from the
@@ -2090,7 +2122,7 @@ films' mounts (`mounts.sh`), so a change here is filmed as it is.
   with no goal and no scene: a ray from the sky lands `TutorialCore.SCAN_LANDS` after,
   on open floor `SCAN_OUT` ahead of where the commander's body faces and clear of every crystal
   (`scanSpot`, sent as the step's place), and its shockwave throws the dead round it (`EventsService/Shockwave`);
-  GOOBER's word on Bravo and Reyes's knock follow (`onScan`). The wave down, **the commander shoots a crystal**
+  GOOBER's word on Bravo follows (`onScan`; they stay still: Reyes's knock is gone, 2026-12-22). The wave down, **the commander shoots a crystal**
   (`ESteps.Shoot`; which one is the client's to ask for, from what its player sees: `TutorialController/Pick`, pointed at
   by `Shoot` with its beat, its mark and `podGuide`'s arrows from their feet, VFX.md 114; any counts): the client counts
   the blows it draws landing (`onWall`; a swing, a lob or the foam by the crosshair, `stepHands`), each with a word in its
@@ -2122,9 +2154,9 @@ films' mounts (`mounts.sh`), so a change here is filmed as it is.
   fossil heap moved where he fell, `fossilHeap.Lay`, his lying body taken in the same frame, `EnemiesController.TakeCorpse`); the shard flown out
   of him to the commander's hand over `SHARD_FLIGHT` (`StationController.ShardMoment`, nothing to pick up), one pod
   (the beam's blast kills every body left as he falls, `rexDown`; a few stir out of far crystals, `STIR`, through the
-  stand's own pour path; it lands `ONE_POD_WAIT` after GOOBER says so, aimed after them while it falls (`aimPod`,
-  `TutorialService/PodSpot` on the real floor, `ESteps.PodAim` to the client, whose `dropPodShow.Steer` swings it over)
-  until `ONE_POD_LOCK` before it lands (`PodLock`); its dome goes up as it lands, the upgrade pod's own: `domeFx` on the client, `domes` and
+  stand's own pour path; it lands `ONE_POD_WAIT` after GOOBER says so, its place following them (`aimPod`,
+  `TutorialService/PodSpot` on the real floor, `ESteps.PodAim` to the client's `dropPodShow.Steer`)
+  until `ONE_POD_LOCK` before it lands (`PodLock`), before it is in sight: never steered where it is seen; its dome goes up as it lands, the upgrade pod's own: `domeFx` on the client, `domes` and
   `UpgradesService/Pod`'s `RaiseDome` on the server, held by `TutorialController` until the escape takes it over;
   from the lock the commander is run to it with no prompt: `StationController.Board`, `Boarding`'s run, the body driven
   through `AbilityController/Steer` as an ability drives it, a copy of them taking over a few strides out, that frame
@@ -2185,8 +2217,7 @@ films' mounts (`mounts.sh`), so a change here is filmed as it is.
   slow motion is the server's own (`charge`). The ultimate's press is
   the story's until its moment (`AbilityController.Gate`). The HUD's wave pieces stay away (`Utils/storyRun`).
 - **The commander's moments** (`StationController.Moment`, `Moments`): the player's body hidden and held under a copy
-  (`Commander.Copy`) that plays the Cannon's scene; the scan is no moment (a ray in play, 2026-12-20). At Reyes's crystal the knocks play with the player's own
-  body (no moment: the user's, 2026-12-19), and the one pod is GOOBER's line over a field the beam cleared (2026-12-20). The caller and the
+  (`Commander.Copy`) that plays the Cannon's scene; the scan is no moment (a ray in play, 2026-12-20). The one pod is GOOBER's line over a field the beam cleared (2026-12-20). The caller and the
   satellite are `ReplicatedStorage.Models.OrbitalCaller` and `Models.Satellite` (Models.md 103): rigid parts, a bone
   turned about its part's `Joint`; both fetched as the field is laid (`warmAssets.Place("Tutorial")`: drawn only when
   wanted, the satellite came in late).
@@ -2231,6 +2262,12 @@ Never a player kept from playing: three tries a join (18 s each with no teleport
 on to the lobby's gifts, never sent back) leave them in an ordinary lobby. A friend's match invite wins: they go to it,
 and a match that takes nobody sends them to the tutorial after all (`LobbyService`'s `sendToMatch`). The onboarding
 funnel is told every step on the way (Analytics.md). `tutorial run` in the lobby plays all of it as a new player does.
+
+- **Left half way, it starts at the landing the next time** (2026-12-21; played in Studio): the pod's hit writes
+  `Tutorial.HasLanded`, and `TutorialService.Begin` with no scene asked for starts such a save at scene 6, as `tutorial
+  scene 6` does (one 208 ms frame on a PC). `tutorial on` is always scene 1; `tutorial run` forgets the landing.
+- **A run played without it owes them the gifts** (2026-12-21; run headless): `LobbyTutorialService`'s `oweGifts` takes
+  `Tutorial.Step` 0 to `RUN_DONE` for whoever `hasPlayed`, as their profile opens in the lobby.
 
 #### The tutorial's lobby part (LobbyTutorialService, LobbyTutorialController; 2026-12-21, played in a Lobby playtest)
 
@@ -2548,6 +2585,8 @@ The rules are in CLAUDE.md; this is the detail behind them.
 
 ### What a client draws (graphics quality)
 
+- **Hands with fingers** (`GlobalClient/Utils/fingerHands`, Models.md 130) are worn for signs only (rock, paper, scissors, a
+  point, a V, a thumbs up), one or two on screen, and removed after; never everyday hands, never on a gun or a prop (the user's).
 - **Worn pieces, class marks and the lobby's back gun are drawn outside the character** (`GlobalClient/Utils/wornLooks`:
   welded to the body, in `Workspace.WornLooks`), and so is a held Tool's model (`wornLooks.Hold`, in
   `Workspace.HeldLooks`, on the Handle's Welds; the Tool and Handle stay in the hand).
@@ -3258,7 +3297,10 @@ CLAUDE.md keeps the short rules; this is the lore behind them.
   pad keys included (`ButtonR2` is the trigger, `ButtonL2` the aim, `Four` the range's fourth gun), except the ones
   Roblox keeps for its menus: `ButtonA`, `ButtonB` and the d-pad answer "permanently bound to a CoreGUI core action"
   (`ButtonL1` / `ButtonR1` open the lobby's screens). A simulated click is pressed and let go inside one frame, too
-  short to fire a shot but enough for a button's `Activated`. A touch cannot be played: touch is judged on a phone. A
+  short to fire a shot but enough for a button's `Activated`. **Click a button by `instance_path`** (its
+  full name from `LocalPlayer.PlayerGui`), after a `moveTo` on it and 250 ms: by x and y no button on the weapons screen answered, with
+  the inset added or not (2026-12-21). A screen opened from a probe can have another over it (the daily rewards): shut that first.
+  A touch cannot be played: touch is judged on a phone. A
   `keyDown` with no `keyUp` in the same call holds a key across later calls (the trigger held while a probe reads).
 - **To hold a gun in the lobby**: from the server, put the root at a booth (`RangeCore.BOOTHS[1]`,
   `CFrame.lookAlong(Vector3.new(48.5, 3, -20.5), Vector3.xAxis)`), wait two seconds for the range to hand the loadout

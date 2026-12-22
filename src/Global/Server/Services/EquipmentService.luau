@@ -428,6 +428,9 @@ local function canStyle(player: Player, profile: TProfile.TProfile): boolean
 	return TrialsCore.IsOn(TrialsCore.Of(profile, ColorsCore.PASS), os.time())
 end
 
+-- The same for a gun's paint (GunPaintService).
+EquipmentService.CanStyle = canStyle
+
 -- The Ids of the pieces `save` wears, which count whatever is drawn (every client shapes everybody's weapons by them:
 -- PassivesCore.Shape); the look Ids drawn on the avatar (DrawnList); and how those are painted and moved (PackLooks: in
 -- their own colours and at rest unless `isStyled`).

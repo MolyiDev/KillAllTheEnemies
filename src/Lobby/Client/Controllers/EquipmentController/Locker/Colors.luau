@@ -72,14 +72,74 @@ local Look = table.freeze({
 	RECENT_GLYPH = 28,
 	EMPTY_TEXT = 24,
 })
-local PICKER_WIDTH = Layout.PANEL_SIZE.X - Layout.HEADER.X - Look.PICKER_X
+
+-- Where the pieces stand, px at 1080 in the frame they are built in: the locker's below (LOCKER), and a subject's own (TSubject).
+export type TPlaces = {
+	Slots: Vector2,
+	SlotSize: Vector2,
+	SlotGap: Vector2,
+	Square: Vector2,
+	SquareSize: Vector2,
+	-- What the square is taller by, and what is under it lower (nil: nothing).
+	Grow: (() -> number)?,
+	-- What the square starts higher by, its bottom staying put, over a look with one line of slots (nil: nothing).
+	SlotLine: number?,
+	HueY: number,
+	QuickY: number,
+	Quick: number,
+	QuickStep: Vector2,
+	QuickAcross: number,
+	-- GRADIENT's left and middle, its switch's right end, and the first stop's top left.
+	Gradient: Vector2,
+	SwitchRight: number,
+	Stops: Vector2,
+	StopSize: Vector2,
+	StopGap: number,
+	-- MIDDLE's and BLEND's row: its left, its middle and its width. A bare one is the word and the slider alone.
+	Middle: Vector2,
+	Blend: Vector2,
+	FadeWidth: number,
+	IsBare: boolean,
+}
 -- The quick colours, after the slot's own: a curated few that go with everything (RANDOM keeps drawing from
 -- ColorsCore's own list).
 local QUICK =
 	table.freeze({ "Red", "Orange", "Gold", "Green", "Cyan", "Blue", "Violet", "Pink", "White", "Grey", "Black" })
 -- RECENT: the colours picked last, after its mark (EquipmentController keeps them).
-local RECENT = Look.QUICK_ACROSS - 1
+local RECENT = 5
 local RESET_SIZE = Controls.Layout.RESET * Look.RESET_SCALE
+
+local LOCKER: TPlaces
+do
+	-- Under the chips' two lines (a look has four colour slots at most): GRADIENT, then while it is on TOP | BOTTOM and
+	-- the fade's rows.
+	local top = Layout.CONTENT_TOP
+	local gradientTop = top + 2 * (Look.CHIP_ROW.Y + Look.CHIP_GAP.Y) - Look.CHIP_GAP.Y + Look.SWITCH_GAP
+	local stopsTop = gradientTop + Controls.Layout.SWITCH.Y + Look.STOP_GAP
+	local middleY = stopsTop + Look.STOP.Y + Look.SLIDER_GAP
+	local hueTop = top + Look.SQUARE_HEIGHT + Look.HUE_GAP
+	LOCKER = table.freeze({
+		Slots = Vector2.new(Look.LEFT, top),
+		SlotSize = Look.CHIP_ROW,
+		SlotGap = Look.CHIP_GAP,
+		Square = Vector2.new(Look.PICKER_X, top),
+		SquareSize = Vector2.new(Layout.PANEL_SIZE.X - Layout.HEADER.X - Look.PICKER_X, Look.SQUARE_HEIGHT),
+		HueY = hueTop,
+		QuickY = hueTop + Look.HUE + Look.QUICK_GAP,
+		Quick = Look.QUICK,
+		QuickStep = Vector2.new(Look.QUICK_STEP, Look.QUICK_STEP),
+		QuickAcross = Look.QUICK_ACROSS,
+		Gradient = Vector2.new(Look.LEFT, gradientTop + Controls.Layout.SWITCH.Y / 2),
+		SwitchRight = Look.LEFT + Look.COLUMN,
+		Stops = Vector2.new(Look.LEFT, stopsTop),
+		StopSize = Look.STOP,
+		StopGap = Look.STOP_GAP,
+		Middle = Vector2.new(Look.LEFT, middleY),
+		Blend = Vector2.new(Look.LEFT, middleY + Look.SLIDER_PITCH),
+		FadeWidth = Look.COLUMN,
+		IsBare = false,
+	})
+end
 
 local Colors = {}
 
@@ -160,8 +220,10 @@ local function slotRow(
 	actions: Types.TEquipmentActions,
 	look: () -> EquipmentCore.TLook?,
 	paints: () -> { ColorsCore.TPaint },
-	index: number
+	index: number,
+	places: TPlaces
 ): TextButton
+	local size, gap = places.SlotSize, places.SlotGap
 	local names = function(): { string }
 		local current = look()
 		return if current then EquipmentCore.ColorSlotsOf(current) else {}
@@ -186,10 +248,10 @@ local function slotRow(
 		Name = `Color{index}`,
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromOffset(
-			Look.LEFT + column * (Look.CHIP_ROW.X + Look.CHIP_GAP.X) + Look.CHIP_ROW.X / 2,
-			Layout.CONTENT_TOP + row * (Look.CHIP_ROW.Y + Look.CHIP_GAP.Y) + Look.CHIP_ROW.Y / 2
+			places.Slots.X + column * (size.X + gap.X) + size.X / 2,
+			places.Slots.Y + row * (size.Y + gap.Y) + size.Y / 2
 		),
-		Size = UDim2.fromOffset(Look.CHIP_ROW.X, Look.CHIP_ROW.Y),
+		Size = UDim2.fromOffset(size.X, size.Y),
 		BackgroundTransparency = 1,
 		Visible = function()
 			return names()[index] ~= nil
@@ -225,7 +287,7 @@ local function slotRow(
 				Name = "Word",
 				AnchorPoint = Vector2.new(0, 0.5),
 				Position = UDim2.new(0, 10 + Look.CHIP + 10, 0.5, 0),
-				Size = UDim2.fromOffset(Look.CHIP_ROW.X - Look.CHIP - 30, Look.CHIP_TEXT),
+				Size = UDim2.fromOffset(size.X - Look.CHIP - 30, Look.CHIP_TEXT),
 				TextSize = Look.CHIP_TEXT,
 				TextScaled = true,
 				Text = function()
@@ -244,16 +306,19 @@ local function fadeRow(
 	state: Types.TEquipmentState,
 	actions: Types.TEquipmentActions,
 	word: string,
-	top: number,
+	at: Vector2,
+	places: TPlaces,
 	value: () -> number,
 	set: (number, boolean) -> (),
 	default: number
 ): { Instance }
-	local right = Look.LEFT + Look.COLUMN
+	local left, top = at.X, at.Y
+	local right = left + places.FadeWidth
 	local resetX = right - RESET_SIZE / 2
 	local fieldX = right - RESET_SIZE - Look.FIELD_GAP - Look.FIELD.X / 2
-	local trackX = Look.LEFT + Look.SLIDER_LABEL + Look.KNOB.X / 2
-	local track = fieldX - Look.FIELD.X / 2 - Look.FIELD_GAP - Look.KNOB.X / 2 - trackX
+	local trackX = left + Look.SLIDER_LABEL + Look.KNOB.X / 2
+	local trackEnd = if places.IsBare then right else fieldX - Look.FIELD.X / 2 - Look.FIELD_GAP
+	local track = trackEnd - Look.KNOB.X / 2 - trackX
 	local last = 0
 	local grab, bind = dragOn(function(across: number)
 		last = math.round(across * 100)
@@ -267,15 +332,18 @@ local function fadeRow(
 		actions.Stir(0.5)
 		set(default, true)
 	end
-	local field, isPicked = Bits.NumberField(value, set, resetRow, Look.FIELD_TEXT, {
-		Position = UDim2.fromOffset(fieldX, top),
-		Size = UDim2.fromOffset(Look.FIELD.X, Look.FIELD.Y),
-	})
+	local field, isPicked
+	if not places.IsBare then
+		field, isPicked = Bits.NumberField(value, set, resetRow, Look.FIELD_TEXT, {
+			Position = UDim2.fromOffset(fieldX, top),
+			Size = UDim2.fromOffset(Look.FIELD.X, Look.FIELD.Y),
+		})
+	end
 
 	return {
 		Bits.Label({
 			Name = word,
-			Position = UDim2.fromOffset(Look.LEFT, top - Look.SLIDER_TEXT / 2),
+			Position = UDim2.fromOffset(left, top - Look.SLIDER_TEXT / 2),
 			Size = UDim2.fromOffset(Look.SLIDER_LABEL, Look.SLIDER_TEXT),
 			-- Fitted to its column in the player's language.
 			TextSize = TextFit.Fit(word, Look.SLIDER_TEXT, Look.SLIDER_LABEL),
@@ -328,31 +396,34 @@ local function fadeRow(
 				create("UICorner")({ CornerRadius = UDim.new(0, 4) }),
 			}),
 		}),
+		-- Last: a bare row has neither.
 		field,
-		Controls.Reset(
-			{ Now = state.Now } :: any,
-			function(): boolean
-				return math.round(value()) ~= default
-			end,
-			resetAt,
-			resetRow,
-			{
-				Name = word .. "Reset",
-				AnchorPoint = Vector2.new(0.5, 0.5),
-				Position = UDim2.fromOffset(resetX, top),
-				create("UIScale")({ Scale = Look.RESET_SCALE }),
-			},
-			isPicked
-		),
+		if field
+			then Controls.Reset(
+				{ Now = state.Now } :: any,
+				function(): boolean
+					return math.round(value()) ~= default
+				end,
+				resetAt,
+				resetRow,
+				{
+					Name = word .. "Reset",
+					AnchorPoint = Vector2.new(0.5, 0.5),
+					Position = UDim2.fromOffset(resetX, top),
+					create("UIScale")({ Scale = Look.RESET_SCALE }),
+				},
+				isPicked
+			)
+			else nil,
 	}
 end
 
--- TOP or BOTTOM: which stop the picker sets, its chip that stop's colour.
+-- TOP or BOTTOM (1 or 2 on a bare row: a gun's fade runs along it): which stop the picker sets, its chip that stop's colour.
 local function stopPlate(
 	state: Types.TEquipmentState,
 	actions: Types.TEquipmentActions,
 	isBottom: boolean,
-	top: number,
+	places: TPlaces,
 	color: () -> Color3
 ): TextButton
 	local isPicked = derive(function(): boolean
@@ -361,7 +432,10 @@ local function stopPlate(
 	local hand = Hand.React("Operate", function(): boolean
 		return not isPicked()
 	end)
-	local x = Look.LEFT + (if isBottom then Look.STOP.X + Look.STOP_GAP else 0)
+	local size = places.StopSize
+	local x = places.Stops.X + (if isBottom then size.X + places.StopGap else 0)
+	local word = if isBottom then "BOTTOM" else "TOP"
+	if places.IsBare then word = if isBottom then "2" else "1" end
 
 	return Bits.Pressable({
 		Name = if isBottom then "Bottom" else "Top",
@@ -374,8 +448,8 @@ local function stopPlate(
 		Activated = function()
 			actions.PickStop(isBottom)
 		end,
-		Position = UDim2.fromOffset(x + Look.STOP.X / 2, top + Look.STOP.Y / 2),
-		Size = Look.STOP,
+		Position = UDim2.fromOffset(x + size.X / 2, places.Stops.Y + size.Y / 2),
+		Size = size,
 		Children = {
 			chip(
 				function()
@@ -393,7 +467,7 @@ local function stopPlate(
 				Position = UDim2.new(0, 46, 0.5, 0),
 				AutomaticSize = Enum.AutomaticSize.XY,
 				TextSize = 20,
-				Text = if isBottom then "BOTTOM" else "TOP",
+				Text = word,
 			}),
 		},
 	})
@@ -408,6 +482,7 @@ local function swatchChip(
 	swatch: Color3?,
 	color: () -> Color3,
 	isOwn: () -> boolean,
+	size: number,
 	position: UDim2 | () -> UDim2
 ): TextButton
 	local isPicked = derive(function(): boolean
@@ -427,7 +502,7 @@ local function swatchChip(
 		Name = name,
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = position,
-		Size = UDim2.fromOffset(Look.QUICK, Look.QUICK),
+		Size = UDim2.fromOffset(size, size),
 		BackgroundTransparency = 1,
 		ZIndex = 4,
 		Activated = function()
@@ -474,14 +549,17 @@ local function swatchChip(
 end
 
 -- The picker: the square (saturation across, value down) of the stop's hue with its ring, the hue bar, the quick
--- colours and RECENT. `color` is the stop's colour now and `recent` the colours picked last (sources).
+-- colours and RECENT: returned in those three. `color` is the stop's colour now and `recent` the colours picked last (sources).
 local function picker(
 	state: Types.TEquipmentState,
 	actions: Types.TEquipmentActions,
 	color: () -> Color3,
 	isOwn: () -> boolean,
-	recent: () -> { Color3 }
-): { Instance }
+	recent: () -> { Color3 },
+	places: TPlaces,
+	grow: () -> number,
+	raise: () -> number
+): (Instance, Instance, { Instance })
 	-- Hue, saturation and value held apart from the colour, which is saved in whole bytes: read back from it, a pale or
 	-- dark pick jumped in the square as the hue moved. They follow the colour only when it becomes one they do not make
 	-- (another stop or slot, a quick colour, RANDOM).
@@ -518,112 +596,113 @@ local function picker(
 		end
 		actions.SetColor(held(), false)
 	end, release)
-	local x = Look.PICKER_X
-	local top = Layout.CONTENT_TOP
+	local x, width = places.Square.X, places.SquareSize.X
 	local hueKeys = table.create(7)
 	for index = 0, 6 do
 		hueKeys[index + 1] = ColorSequenceKeypoint.new(index / 6, Color3.fromHSV((index / 6) % 1, 1, 1))
 	end
-	local barTop = top + Look.SQUARE_HEIGHT + Look.HUE_GAP
 
-	local pieces = {
-		create("TextButton")({
-			Name = "Square",
-			Position = UDim2.fromOffset(x, top),
-			Size = UDim2.fromOffset(PICKER_WIDTH, Look.SQUARE_HEIGHT),
-			BackgroundColor3 = function()
-				return Color3.fromHSV(hue(), 1, 1)
-			end,
-			BorderSizePixel = 0,
-			AutoButtonColor = false,
-			Selectable = false,
-			Text = "",
-			ZIndex = 4,
-			InputBegan = grabSquare,
-			vide.action(bindSquare),
-			create("UICorner")({ CornerRadius = UDim.new(0, 10) }),
-			create("UIStroke")({ Color = Palette.Lavender, Transparency = 0.6, Thickness = 2 }),
-			create("Frame")({
-				Name = "White",
-				Size = UDim2.fromScale(1, 1),
-				BackgroundColor3 = Palette.White,
-				BorderSizePixel = 0,
-				ZIndex = 4,
-				create("UICorner")({ CornerRadius = UDim.new(0, 10) }),
-				create("UIGradient")({ Transparency = NumberSequence.new(0, 1) }),
-			}),
-			create("Frame")({
-				Name = "Black",
-				Size = UDim2.fromScale(1, 1),
-				BackgroundColor3 = Color3.new(),
-				BorderSizePixel = 0,
-				ZIndex = 4,
-				create("UICorner")({ CornerRadius = UDim.new(0, 10) }),
-				create("UIGradient")({ Rotation = 90, Transparency = NumberSequence.new(1, 0) }),
-			}),
-			create("Frame")({
-				Name = "Ring",
-				AnchorPoint = Vector2.new(0.5, 0.5),
-				Position = function()
-					return UDim2.fromScale(saturation(), 1 - value())
-				end,
-				Size = UDim2.fromOffset(Look.RING, Look.RING),
-				BackgroundColor3 = color,
-				Visible = function()
-					return not isOwn()
-				end,
-				ZIndex = 5,
-				create("UICorner")({ CornerRadius = UDim.new(0.5, 0) }),
-				create("UIStroke")({ Color = Palette.White, Thickness = 4 }),
-			}),
-		}),
-		create("TextButton")({
-			Name = "Hue",
-			Position = UDim2.fromOffset(x, barTop),
-			Size = UDim2.fromOffset(PICKER_WIDTH, Look.HUE),
+	local square = create("TextButton")({
+		Name = "Square",
+		Position = function()
+			return UDim2.fromOffset(x, places.Square.Y - raise())
+		end,
+		Size = function()
+			return UDim2.fromOffset(width, places.SquareSize.Y + grow() + raise())
+		end,
+		BackgroundColor3 = function()
+			return Color3.fromHSV(hue(), 1, 1)
+		end,
+		BorderSizePixel = 0,
+		AutoButtonColor = false,
+		Selectable = false,
+		Text = "",
+		ZIndex = 4,
+		InputBegan = grabSquare,
+		vide.action(bindSquare),
+		create("UICorner")({ CornerRadius = UDim.new(0, 10) }),
+		create("UIStroke")({ Color = Palette.Lavender, Transparency = 0.6, Thickness = 2 }),
+		create("Frame")({
+			Name = "White",
+			Size = UDim2.fromScale(1, 1),
 			BackgroundColor3 = Palette.White,
 			BorderSizePixel = 0,
-			AutoButtonColor = false,
-			Selectable = false,
-			Text = "",
 			ZIndex = 4,
-			InputBegan = grabHue,
-			vide.action(bindHue),
-			create("UICorner")({ CornerRadius = UDim.new(0.5, 0) }),
-			create("UIGradient")({ Color = ColorSequence.new(hueKeys) }),
-			create("Frame")({
-				Name = "Knob",
-				AnchorPoint = Vector2.new(0.5, 0.5),
-				Position = function()
-					return UDim2.fromScale(hue(), 0.5)
-				end,
-				Size = UDim2.fromOffset(Look.HUE_KNOB.X, Look.HUE_KNOB.Y),
-				BackgroundColor3 = Palette.White,
-				BorderSizePixel = 0,
-				ZIndex = 5,
-				create("UICorner")({ CornerRadius = UDim.new(0, 4) }),
-			}),
+			create("UICorner")({ CornerRadius = UDim.new(0, 10) }),
+			create("UIGradient")({ Transparency = NumberSequence.new(0, 1) }),
 		}),
-	}
+		create("Frame")({
+			Name = "Black",
+			Size = UDim2.fromScale(1, 1),
+			BackgroundColor3 = Color3.new(),
+			BorderSizePixel = 0,
+			ZIndex = 4,
+			create("UICorner")({ CornerRadius = UDim.new(0, 10) }),
+			create("UIGradient")({ Rotation = 90, Transparency = NumberSequence.new(1, 0) }),
+		}),
+		create("Frame")({
+			Name = "Ring",
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = function()
+				return UDim2.fromScale(saturation(), 1 - value())
+			end,
+			Size = UDim2.fromOffset(Look.RING, Look.RING),
+			BackgroundColor3 = color,
+			Visible = function()
+				return not isOwn()
+			end,
+			ZIndex = 5,
+			create("UICorner")({ CornerRadius = UDim.new(0.5, 0) }),
+			create("UIStroke")({ Color = Palette.White, Thickness = 4 }),
+		}),
+	})
+	local bar = create("TextButton")({
+		Name = "Hue",
+		Position = UDim2.fromOffset(x, places.HueY),
+		Size = UDim2.fromOffset(width, Look.HUE),
+		BackgroundColor3 = Palette.White,
+		BorderSizePixel = 0,
+		AutoButtonColor = false,
+		Selectable = false,
+		Text = "",
+		ZIndex = 4,
+		InputBegan = grabHue,
+		vide.action(bindHue),
+		create("UICorner")({ CornerRadius = UDim.new(0.5, 0) }),
+		create("UIGradient")({ Color = ColorSequence.new(hueKeys) }),
+		create("Frame")({
+			Name = "Knob",
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = function()
+				return UDim2.fromScale(hue(), 0.5)
+			end,
+			Size = UDim2.fromOffset(Look.HUE_KNOB.X, Look.HUE_KNOB.Y),
+			BackgroundColor3 = Palette.White,
+			BorderSizePixel = 0,
+			ZIndex = 5,
+			create("UICorner")({ CornerRadius = UDim.new(0, 4) }),
+		}),
+	})
 
 	-- The quick colours: the slot's own first (its colour back), then the curated few; under them RECENT's mark and
 	-- the colours picked last, newest first, over the places still empty.
-	local chipsTop = barTop + Look.HUE + Look.QUICK_GAP
+	local size = places.Quick
+	local pieces: { Instance } = {}
 	local function placeAt(place: number): UDim2
-		local column = place % Look.QUICK_ACROSS
-		local row = place // Look.QUICK_ACROSS
+		local column = place % places.QuickAcross
+		local row = place // places.QuickAcross
 		return UDim2.fromOffset(
-			x + column * Look.QUICK_STEP + Look.QUICK / 2,
-			chipsTop + row * Look.QUICK_STEP + Look.QUICK / 2
+			x + column * places.QuickStep.X + size / 2,
+			places.QuickY + row * places.QuickStep.Y + size / 2
 		)
 	end
 	for place = 0, #QUICK do
 		local name = QUICK[place]
 		local swatch = if name then ColorsCore.SWATCHES[ColorsCore.ByName[name]].Color else nil
-		table.insert(pieces, swatchChip(state, actions, name or "Own", swatch, color, isOwn, placeAt(place)))
+		table.insert(pieces, swatchChip(state, actions, name or "Own", swatch, color, isOwn, size, placeAt(place)))
 	end
 
-	local recentRow = 2 * Look.QUICK_ACROSS
+	local recentRow = #QUICK + 1
 	table.insert(
 		pieces,
 		Components.Picture(EIcons.Stopwatch, {
@@ -642,7 +721,7 @@ local function picker(
 				Name = `RecentEmpty{slot}`,
 				AnchorPoint = Vector2.new(0.5, 0.5),
 				Position = placeAt(recentRow + slot),
-				Size = UDim2.fromOffset(Look.QUICK - 8, Look.QUICK - 8),
+				Size = UDim2.fromOffset(size - 8, size - 8),
 				BackgroundTransparency = 1,
 				ZIndex = 4,
 				create("UICorner")({ CornerRadius = UDim.new(0, 6) }),
@@ -654,19 +733,24 @@ local function picker(
 	table.insert(
 		pieces,
 		vide.values(recent, function(swatch: Color3, index: () -> number): Instance
-			return swatchChip(state, actions, "Recent", swatch, color, isOwn, function(): UDim2
+			return swatchChip(state, actions, "Recent", swatch, color, isOwn, size, function(): UDim2
 				return placeAt(recentRow + index())
 			end)
 		end)
 	)
 
-	return pieces
+	return square, bar, pieces
 end
 
 -- The foot: RANDOM | RESET, or, painting past the look's own colours without the pass, the pass's gold slab.
-local function foot(state: Types.TEquipmentState, actions: Types.TEquipmentActions, isOn: () -> boolean): { Instance }
+local function foot(
+	state: Types.TEquipmentState,
+	actions: Types.TEquipmentActions,
+	isOn: () -> boolean,
+	needsPass: () -> boolean
+): { Instance }
 	local isSelling = derive(function(): boolean
-		return not state.HasPass() and Parts.NeedsPass(state.Dress())
+		return not state.HasPass() and needsPass()
 	end)
 	local half = (Layout.FOOT.X - 22) / 2
 	local y = -Layout.FOOT_FROM_BOTTOM + Layout.FOOT.Y / 2
@@ -710,18 +794,34 @@ local function foot(state: Types.TEquipmentState, actions: Types.TEquipmentActio
 	}
 end
 
-function Colors.Build(state: Types.TEquipmentState, actions: Types.TEquipmentActions): Frame
-	local look = derive(function(): EquipmentCore.TLook?
-		local current = LOOKS[state.Dress().Slots[state.Slot()] or 0]
-		return if current and Parts.CanPaint(current) then current else nil
-	end)
-	local paints = derive(function(): { ColorsCore.TPaint }
-		local current = look()
-		if not current then return {} end
-		return state.Dress().Paints[current.Id]
-			or state.SavedPaints()[current.Id]
-			or table.create(#EquipmentCore.ColorSlotsOf(current), ColorsCore.OWN)
-	end)
+-- Something else painted on this panel in place of the locker's worn look (the weapons screen's gun): it as a look (Id, ModelName its
+-- paint map's, Cosmetic.Colors its slots), its paints now, whether the colours are up and where their pieces stand. It draws its own
+-- RANDOM, RESET and way to the pass, and lays each of the four rows (the slots, the picker, the quick colours, the gradient) in a
+-- layer of its own (`Row`), for its way in.
+export type TSubject = {
+	Look: () -> EquipmentCore.TLook?,
+	Paints: () -> { ColorsCore.TPaint },
+	IsOn: () -> boolean,
+	Places: TPlaces,
+	Row: (order: number, content: { any }) -> any,
+}
+
+function Colors.Build(state: Types.TEquipmentState, actions: Types.TEquipmentActions, subject: TSubject?): Frame
+	local look = if subject
+		then subject.Look
+		else derive(function(): EquipmentCore.TLook?
+			local current = LOOKS[state.Dress().Slots[state.Slot()] or 0]
+			return if current and Parts.CanPaint(current) then current else nil
+		end)
+	local paints = if subject
+		then subject.Paints
+		else derive(function(): { ColorsCore.TPaint }
+			local current = look()
+			if not current then return {} end
+			return state.Dress().Paints[current.Id]
+				or state.SavedPaints()[current.Id]
+				or table.create(#EquipmentCore.ColorSlotsOf(current), ColorsCore.OWN)
+		end)
 	local paint = function(): ColorsCore.TPaint
 		return paints()[state.ColorSlot()] or ColorsCore.OWN
 	end
@@ -742,15 +842,31 @@ function Colors.Build(state: Types.TEquipmentState, actions: Types.TEquipmentAct
 	local isOwn = function(): boolean
 		return ColorsCore.IsOwn(paint())
 	end
-	local isOn = function(): boolean
-		return state.Tab() == "Colors" and state.Section() ~= "Movement" and state.Section() ~= "Outfits"
+	local isOn = if subject
+		then subject.IsOn
+		else function(): boolean
+			return state.Tab() == "Colors" and state.Section() ~= "Movement" and state.Section() ~= "Outfits"
+		end
+	local places = if subject then subject.Places else LOCKER
+	local function row(order: number, content: { any }): any
+		return if subject then subject.Row(order, content) else content
+	end
+	local grow = places.Grow or function(): number
+		return 0
+	end
+	local raise = derive(function(): number
+		local current = look()
+		return if current and #EquipmentCore.ColorSlotsOf(current) <= 2 then places.SlotLine or 0 else 0
+	end)
+	local underSquare = function(): UDim2
+		return UDim2.fromOffset(0, grow())
 	end
 	-- Its gestures run only while it is drawn (Parts.WhileOn).
 	state = Parts.WhileOn(state, isOn)
 
 	local rows = {}
 	for index = 1, 4 do
-		table.insert(rows, slotRow(state, actions, look, paints, index))
+		table.insert(rows, slotRow(state, actions, look, paints, index, places))
 	end
 	local switchRow = {
 		IsOn = isGradient,
@@ -766,12 +882,7 @@ function Colors.Build(state: Types.TEquipmentState, actions: Types.TEquipmentAct
 			actions.SetFade(key, value, isDone)
 		end
 	end
-	-- Under the chips' two lines (a look has four colour slots at most): GRADIENT, then while it is on TOP | BOTTOM and
-	-- the fade's rows.
-	local gradientTop = Layout.CONTENT_TOP + 2 * (Look.CHIP_ROW.Y + Look.CHIP_GAP.Y) - Look.CHIP_GAP.Y + Look.SWITCH_GAP
-	local stopsTop = gradientTop + Controls.Layout.SWITCH.Y + Look.STOP_GAP
-	local middleY = stopsTop + Look.STOP.Y + Look.SLIDER_GAP
-	local blendY = middleY + Look.SLIDER_PITCH
+	local square, bar, quick = picker(state, actions, pickerColor, isOwn, state.RecentColors, places, grow, raise)
 
 	return create("Frame")({
 		Name = "Colors",
@@ -787,104 +898,131 @@ function Colors.Build(state: Types.TEquipmentState, actions: Types.TEquipmentAct
 				return look() ~= nil
 			end,
 			ZIndex = 3,
-			create("Frame")({
-				Name = "ColorRows",
-				BackgroundTransparency = 1,
-				Size = UDim2.fromScale(1, 1),
-				ZIndex = 4,
-				rows,
-			}),
-			Bits.Label({
-				Name = "Gradient",
-				AnchorPoint = Vector2.new(0, 0.5),
-				Position = UDim2.fromOffset(Look.LEFT, gradientTop + Controls.Layout.SWITCH.Y / 2),
-				AutomaticSize = Enum.AutomaticSize.XY,
-				TextSize = 22,
-				FontFace = Font.DisplayBold,
-				Text = "GRADIENT",
-			}),
-			-- The switch and the stops, where the pad walks (LobbyController's List).
-			create("Frame")({
-				Name = "GradientRows",
-				BackgroundTransparency = 1,
-				Size = UDim2.fromScale(1, 1),
-				ZIndex = 4,
-				Controls.Switch(
-					{ Now = state.Now } :: any,
-					switchRow :: any,
-					{
-						SetToggle = function(_, isWanted: boolean)
-							actions.SetGradient(isWanted)
-						end,
-					} :: any,
-					{
-						AnchorPoint = Vector2.new(0.5, 0.5),
-						Position = UDim2.fromOffset(
-							Look.LEFT + Look.COLUMN - Controls.Layout.SWITCH.X / 2,
-							gradientTop + Controls.Layout.SWITCH.Y / 2
-						),
-					}
-				),
+			row(1, {
 				create("Frame")({
-					Name = "Stops",
+					Name = "ColorRows",
 					BackgroundTransparency = 1,
 					Size = UDim2.fromScale(1, 1),
-					Visible = isGradient,
 					ZIndex = 4,
-					stopPlate(state, actions, false, stopsTop, function()
-						return stopColor(false)
-					end),
-					stopPlate(state, actions, true, stopsTop, function()
-						return stopColor(true)
-					end),
-					fadeRow(
-						state,
-						actions,
-						"MIDDLE",
-						middleY,
-						fadeOf("Middle"),
-						setFade("Middle"),
-						ColorsCore.DEFAULT_MIDDLE
-					),
-					fadeRow(
-						state,
-						actions,
-						"BLEND",
-						blendY,
-						fadeOf("Blend"),
-						setFade("Blend"),
-						ColorsCore.DEFAULT_BLEND
-					),
+					rows,
 				}),
 			}),
-			create("Frame")({
-				Name = "QuickColors",
-				BackgroundTransparency = 1,
-				Size = UDim2.fromScale(1, 1),
-				ZIndex = 4,
-				picker(state, actions, pickerColor, isOwn, state.RecentColors),
+			-- The switch and the stops, where the pad walks (LobbyController's List).
+			row(4, {
+				create("Frame")({
+					Name = "GradientRows",
+					BackgroundTransparency = 1,
+					Position = underSquare,
+					Size = UDim2.fromScale(1, 1),
+					ZIndex = 4,
+					Bits.Label({
+						Name = "Gradient",
+						AnchorPoint = Vector2.new(0, 0.5),
+						Position = UDim2.fromOffset(places.Gradient.X, places.Gradient.Y),
+						AutomaticSize = Enum.AutomaticSize.XY,
+						TextSize = 22,
+						FontFace = Font.DisplayBold,
+						Text = "GRADIENT",
+					}),
+					Controls.Switch(
+						{ Now = state.Now } :: any,
+						switchRow :: any,
+						{
+							SetToggle = function(_, isWanted: boolean)
+								actions.SetGradient(isWanted)
+							end,
+						} :: any,
+						{
+							AnchorPoint = Vector2.new(0.5, 0.5),
+							Position = UDim2.fromOffset(
+								places.SwitchRight - Controls.Layout.SWITCH.X / 2,
+								places.Gradient.Y
+							),
+						}
+					),
+					create("Frame")({
+						Name = "Stops",
+						BackgroundTransparency = 1,
+						Size = UDim2.fromScale(1, 1),
+						Visible = isGradient,
+						ZIndex = 4,
+						stopPlate(state, actions, false, places, function()
+							return stopColor(false)
+						end),
+						stopPlate(state, actions, true, places, function()
+							return stopColor(true)
+						end),
+						fadeRow(
+							state,
+							actions,
+							"MIDDLE",
+							places.Middle,
+							places,
+							fadeOf("Middle"),
+							setFade("Middle"),
+							ColorsCore.DEFAULT_MIDDLE
+						),
+						fadeRow(
+							state,
+							actions,
+							"BLEND",
+							places.Blend,
+							places,
+							fadeOf("Blend"),
+							setFade("Blend"),
+							ColorsCore.DEFAULT_BLEND
+						),
+					}),
+				}),
+			}),
+			row(2, {
+				square,
+				create("Frame")({
+					Name = "HueRow",
+					BackgroundTransparency = 1,
+					Position = underSquare,
+					Size = UDim2.fromScale(1, 1),
+					ZIndex = 4,
+					bar,
+				}),
+			}),
+			row(3, {
+				create("Frame")({
+					Name = "QuickColors",
+					BackgroundTransparency = 1,
+					Position = underSquare,
+					Size = UDim2.fromScale(1, 1),
+					ZIndex = 4,
+					quick,
+				}),
 			}),
 		}),
-		Bits.Label({
-			Name = "Nothing",
-			AnchorPoint = Vector2.new(0.5, 0),
-			Position = UDim2.fromOffset(Layout.PANEL_SIZE.X / 2, Layout.CONTENT_TOP + 60),
-			AutomaticSize = Enum.AutomaticSize.XY,
-			TextSize = Look.EMPTY_TEXT,
-			TextColor3 = Palette.Lavender,
-			TextXAlignment = Enum.TextXAlignment.Center,
-			Text = function()
-				return if LOOKS[state.Dress().Slots[state.Slot()] or 0]
-					then "THIS LOOK KEEPS ITS OWN COLORS"
-					else "PUT SOMETHING ON TO PAINT IT"
-			end,
-			Visible = function()
-				return look() == nil
-			end,
-		}),
-		foot(state, actions, function()
-			return isOn() and look() ~= nil
-		end),
+		if subject
+			then nil
+			else Bits.Label({
+				Name = "Nothing",
+				AnchorPoint = Vector2.new(0.5, 0),
+				Position = UDim2.fromOffset(Layout.PANEL_SIZE.X / 2, Layout.CONTENT_TOP + 60),
+				AutomaticSize = Enum.AutomaticSize.XY,
+				TextSize = Look.EMPTY_TEXT,
+				TextColor3 = Palette.Lavender,
+				TextXAlignment = Enum.TextXAlignment.Center,
+				Text = function()
+					return if LOOKS[state.Dress().Slots[state.Slot()] or 0]
+						then "THIS LOOK KEEPS ITS OWN COLORS"
+						else "PUT SOMETHING ON TO PAINT IT"
+				end,
+				Visible = function()
+					return look() == nil
+				end,
+			}),
+		if subject
+			then nil
+			else foot(state, actions, function()
+				return isOn() and look() ~= nil
+			end, function(): boolean
+				return Parts.NeedsPass(state.Dress())
+			end),
 	})
 end
 

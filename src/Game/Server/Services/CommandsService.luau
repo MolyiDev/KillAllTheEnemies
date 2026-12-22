@@ -1231,7 +1231,8 @@ local function registerTutorial()
 				commandContext.Log("normal", `Tutorial from scene {number}.`)
 				return
 			end
-			TutorialService.SetOn(word == "on")
+			-- From its first scene, whatever this save has seen of it.
+			TutorialService.SetOn(word == "on", 1)
 			MatchService.Restart()
 			commandContext.Log(
 				"normal",

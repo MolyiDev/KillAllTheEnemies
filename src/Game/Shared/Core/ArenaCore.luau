@@ -38,6 +38,8 @@ ArenaCore.MAX_DROP = 8
 -- Open air a floor needs above it: an enemy's height, so nothing routes under a low beam.
 ArenaCore.CLEARANCE = 5
 ArenaCore.FLOOR_NORMAL_Y = 0.6
+-- Feet this far under every floor round them are under the map (IsUnderFloors).
+ArenaCore.UNDER_MAP = 2
 ArenaCore.NO_NODE = -1
 -- Integer link costs (Dial's algorithm needs integers): straight 10, diagonal 14.
 ArenaCore.COST_ORTHOGONAL = 10
@@ -428,6 +430,31 @@ function ArenaCore.NodeAt(nav: TNavGrid, x: number, feetY: number, z: number, to
 	end
 
 	return ArenaCore.NO_NODE
+end
+
+-- The cell (x, z) is in, which may be off the grid. For code outside the hot loops, which work it out themselves.
+function ArenaCore.CellOf(nav: TNavGrid, x: number, z: number): (number, number)
+	return floor((x - nav.OriginX) / nav.CellSize + 0.5), floor((z - nav.OriginZ) / nav.CellSize + 0.5)
+end
+
+-- Whether feet at `feetY` in cell (cx, cz) are under the map: UNDER_MAP studs under every floor of the cells round it. A
+-- cell with no floor at all (a hole, a wall's column, water) says nothing, and one floor at the feet's level is enough:
+-- the ground of a cell beside a pillar is often no floor to the bake while the body stands on it.
+function ArenaCore.IsUnderFloors(nav: TNavGrid, cx: number, cz: number, feetY: number): boolean
+	local hasFloor = false
+	for z = math.max(cz - 1, 0), math.min(cz + 1, nav.Depth - 1) do
+		for x = math.max(cx - 1, 0), math.min(cx + 1, nav.Width - 1) do
+			local cell = z * nav.Width + x
+			local count = readu8(nav.CellLayerCount, cell)
+			if count == 0 then continue end
+			hasFloor = true
+			-- Floors are highest first: the last is the lowest.
+			local lowest = readf32(nav.NodeHeight, (readu32(nav.CellFirstNode, cell * 4) + count - 1) * 4)
+			if feetY >= lowest - ArenaCore.UNDER_MAP then return false end
+		end
+	end
+
+	return hasFloor
 end
 
 function ArenaCore.NodeHeight(nav: TNavGrid, node: number): number

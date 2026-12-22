@@ -8,6 +8,7 @@
 local ContentProvider = game:GetService("ContentProvider")
 local Players = game:GetService("Players")
 local StarterPlayer = game:GetService("StarterPlayer")
+local fingerHands = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.fingerHands)
 local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 
 local Print = {}
@@ -25,7 +26,7 @@ Print.SIZE = Vector3.new(CELLS.X * STUDS_A_CELL, CELLS.Y * STUDS_A_CELL, STUDS_A
 -- The picture's height and its middle over the print's own, in studs.
 Print.TALL = PICTURE.Y * STUDS_A_CELL
 Print.RISE = (CELLS.Y / 2 - 1 - PICTURE.Y / 2) * STUDS_A_CELL
-Print.PICTURE = "rbxassetid://125537003447368"
+Print.PICTURE = "rbxassetid://115944466799717"
 
 local Tune = table.freeze({
 	PAPER = Color3.fromRGB(240, 231, 208),
@@ -187,7 +188,9 @@ end
 
 -- Its picture fetched ahead. Fetched is not drawn: an image comes in only once something draws it, so Print.New draws
 -- it too (a dark square in their hand for half a second, 2026-12-21).
+-- And what else the moment needs ahead: the fingers of Mira's V.
 function Print.Warm()
+	fingerHands.Warm()
 	task.spawn(function()
 		ContentProvider:PreloadAsync({ Print.PICTURE })
 	end)

@@ -646,6 +646,9 @@ export type TGunSkin = {
 	-- Its model's own, as the gun's (TGun's).
 	FlashOffset: Vector3?,
 	CasingPort: Vector3?,
+	-- The donors' gold, which every gun has as its last skin (DataCore adds it, no data file writes it): the gun's own
+	-- model in gold maps (GunsCore.GetModel), so its kit and its sounds stay the gun's.
+	IsGold: boolean?,
 }
 
 -- How a lobbed shot (TGun.Lob) flies: studs/s² it falls, seconds it hangs in the air on top of its time over the
@@ -998,6 +1001,7 @@ export type TGun = {
 	-- Its other looks, and on a record GunsCore.Look hands out, the Name of the one it is in.
 	Skins: { TGunSkin }?,
 	Skin: string?,
+	IsGold: boolean?,
 	-- Only on a record PassivesCore.Shape hands out, its holder's passives laid on: what the spells' own numbers
 	-- (their Cores' reaches, shoves and slows) are multiplied by, the shots a big move comes sooner, the crit chance and
 	-- crit damage added to GunsCore's, and what a second kind's part (the Fireball's splash, the Electric Guitar's pyro)

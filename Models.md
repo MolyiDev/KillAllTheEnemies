@@ -9180,3 +9180,31 @@ python3 face/faces.py             # face/mini_goober_face.png (16 x 10 a cell), 
   needs its face's height in pixels first** (a 5 x 5 coin on a belly 3 pixels tall was a yellow label); **a thing
   that tumbles says what it is from under too** (the bomb's foot has a hot light, the sack's the coin), and a pair
   of flat things stand at different turns (two coins both edge on from the side were two sticks).
+
+## 130. Hands with fingers for an R6 arm's signs, in any colour with no map: rigid bones, the paint in the corners' colours (rock paper scissors, a V): uploaded, built by `fingerHands` (2026-12-21)
+
+`Assets/models/Hands/`; the module is `src/Global/Client/Utils/fingerHands.luau` (its header and types are the API).
+
+```sh
+cd Assets/models/Hands
+python3 hands.py            # the twelve pieces: export/, meshes/ (ror), Hands.bbmodel, pieces.json; its own checks
+python3 poses.py            # is any finger inside another or the palm, a shape at a time; `seat <Shape>` finds a thumb
+python3 poses.py write      # shapes, joints and piece sizes into fingerHands.luau (then stylua): change them here only
+blender -b --factory-startup --python to_fbx.py && python3 upload.py --go   # take `model` out of ids.json for a new mesh
+cd ../../.. && lune run Assets/models/Hands/build_local.luau                # hands_local.rbxmx, for offline films
+Assets/models/Hands/turns.sh <label> [bare|kit]; Assets/models/Hands/sheet.sh film <label>
+```
+
+- **A `TextureID` hides a MeshPart's `Color` whatever its alpha**, and a client cannot make a SurfaceAppearance from an id
+  (`lookPaint`), so one map for every skin was impossible. **Corner colours multiply `Color` when the part has no
+  texture**: each face is painted a pixel at a time and cut along the pixels where the tone changes (366 triangles a
+  gloved hand). A tone only darkens, so the Color is lifted by the flat tone (`FLAT`). They come through the FBX
+  (`colors_type="SRGB"`) and Roblox's import unchanged: `build_local.luau uploaded` draws Roblox's own files, the same.
+- **Rigid parts, not a skinned mesh**: the look is square joints, glove and skin are two colours of one mesh, and in a
+  character's model they are in its one cluster. Eight hands all moving: 0.033 ms a frame of Luau on a PC.
+- **The hand hangs past the arm's end** (a fist 0.7 studs, open 1.25), its own pixel a seventh bigger (`GROWN`): at the
+  arm's 8 a stud it was lost under a bracer. A glove's cuff or a bare wrist joins it, wide enough for the palm to turn in.
+- **The joint is what makes a finger look right bent**: a bone runs on half its thickness past its hinge with its end cut,
+  the next starts inside it a step thinner. The last bone's top is drawn: a thumb's root was seen open.
+- **A shape reads by its colour as much as its outline**: the first bones in the glove's navy were lost on a navy suit;
+  bare fingers from the knuckle read at 30 pixels.

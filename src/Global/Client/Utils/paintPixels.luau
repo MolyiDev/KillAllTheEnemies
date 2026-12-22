@@ -46,6 +46,68 @@ function paintPixels.Cells(
 	end
 end
 
+-- A paint map's Seams (four letters each: texel * 4 + side, in the texels' order) read as Seams takes them, eight bytes each: the texel
+-- (four), the cell of the face its side touches (two) and the side (one: 0 left, 1 right, 2 up, 3 down). `index`: ReadRow's.
+function paintPixels.ReadSeams(text: string, index: buffer, cells: buffer, width: number): buffer
+	local seams = buffer.create(#text * 2)
+	for at = 0, #text - 1, 4 do
+		local code = 0
+		for letter = 1, 4 do
+			code = code * 64 + buffer.readu8(index, string.byte(text, at + letter))
+		end
+		local side = code % 4
+		local texel = code // 4
+		local past = if side == 0 then -1 elseif side == 1 then 1 elseif side == 2 then -width else width
+		buffer.writeu32(seams, at * 2, texel)
+		buffer.writeu16(seams, at * 2 + 4, buffer.readu16(cells, (texel + past) * 2))
+		buffer.writeu8(seams, at * 2 + 6, side)
+	end
+
+	return seams
+end
+
+-- The `seams` of the `count` texels from `first`, counted from it, for a band painted on its own; nil with none there.
+function paintPixels.SeamsIn(seams: buffer, first: number, count: number): buffer?
+	local from, past = 0, buffer.len(seams)
+	while from < past and buffer.readu32(seams, from) < first do
+		from += 8
+	end
+	while past > from and buffer.readu32(seams, past - 8) >= first + count do
+		past -= 8
+	end
+	if from == past then return nil end
+
+	local band = buffer.create(past - from)
+	buffer.copy(band, 0, seams, from, past - from)
+	for at = 0, past - from - 1, 8 do
+		buffer.writeu32(band, at, buffer.readu32(band, at) - first)
+	end
+
+	return band
+end
+
+-- One side of a texel, a pixel deep, in the colour of the face it touches, for each of `seams`: over Cells, at a `scale` of 2 or more.
+-- A texel two faces share would show one's colour along the other's edge, the painting being sampled smoothly.
+function paintPixels.Seams(seams: buffer, colors: buffer, width: number, pixels: buffer, scale: number)
+	local rowBytes = width * scale * 4
+	for at = 0, buffer.len(seams) - 1, 8 do
+		local texel = buffer.readu32(seams, at)
+		local color = buffer.readu32(colors, (buffer.readu16(seams, at + 4) - 1) * 4)
+		local side = buffer.readu8(seams, at + 6)
+		local x = texel % width
+		local start = (texel - x) / width * scale * rowBytes + x * scale * 4
+		if side == 1 then
+			start += (scale - 1) * 4
+		elseif side == 3 then
+			start += (scale - 1) * rowBytes
+		end
+		local step = if side < 2 then rowBytes else 4
+		for pixel = 0, scale - 1 do
+			buffer.writeu32(pixels, start + pixel * step, color)
+		end
+	end
+end
+
 -- Texels that are colours already (`texels`, RGBA8), only made bigger.
 function paintPixels.Enlarge(texels: buffer, width: number, from: number, to: number, pixels: buffer, scale: number)
 	local rowBytes = width * scale * 4

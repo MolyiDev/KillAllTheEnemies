@@ -403,7 +403,11 @@ function GunPicture.Gun(gun: () -> TData.TGun?, spec: { [any]: any }, props: { [
 		return function()
 			local current = gun()
 			if not current then return nil end
-			local wanted = `{current.Icon}{suffix}`
+			-- The rim and the white twin are outlines: a gold gun's are its own look's.
+			local icon = if current.IsGold and suffix ~= "Even"
+				then string.sub(current.Icon, 1, -#"Gold" - 1)
+				else current.Icon
+			local wanted = `{icon}{suffix}`
 			if Icons.Pictures[wanted] then return wanted end
 			return if fallback then current.Icon else nil
 		end

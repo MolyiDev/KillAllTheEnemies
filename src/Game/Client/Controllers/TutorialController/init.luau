@@ -40,11 +40,13 @@ local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Tra
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local UiFade = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiFade)
 local hudLocks = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.hudLocks)
+local fingerHands = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.fingerHands)
 local warmAssets = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.warmAssets)
 local domeFx = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.domeFx)
 local upgradePodFx = require(script.Parent.Parent.Utils.upgradePodFx)
 -- Through PlayerScripts, the copies that run.
 local AbilityController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.AbilityController)
+local Cues = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.AbilityController.Cues)
 local DamageNumbersController =
 	require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.DamageNumbersController)
 local CameraController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.CameraController)
@@ -93,12 +95,11 @@ local Tune = table.freeze({
 	SHAKE_REACH = 220,
 	-- A press of the ultimate before its moment is answered, at most this often.
 	NOT_YET_EVERY = 3,
-	-- The shard: how high its arc goes, how fast it spins, its size in the air and in the hand, how often it leaves a
+	-- The shard: how high its arc goes, how fast it spins, its size (one all the way, armor to hand), how often it leaves a
 	-- glint behind it, and how long it is held up once caught with no scene to hold it in.
 	SHARD_ARC = 7,
 	SHARD_SPIN = 9,
-	SHARD_SIZE = 1.4,
-	SHARD_HELD = 0.75,
+	SHARD_SIZE = 0.9,
 	SHARD_TRAIL = 0.035,
 	SHARD_SHOWN = 0.9,
 	-- The beam's blast as he falls: a wave this far out over this long, at one speed.
@@ -115,7 +116,7 @@ local Tune = table.freeze({
 	POD_MARK = 8,
 	POD_COOLS = 0.9,
 	-- The copy of them that gets in is made this long after it is called.
-	POD_WARM = 0.8,
+	POD_WARM = 0.4,
 	-- The rocks of its crater this near its ramp's foot sink as the ramp comes down.
 	POD_WAY = 4,
 	-- A goal done is held green this long before the next comes in, a wave's longer (its slow beat, its green edge and
@@ -137,8 +138,6 @@ local Tune = table.freeze({
 	-- A countdown's last seconds are struck, each a tick higher.
 	HOT_SECONDS = 3,
 	HOT_TICK = 0.12,
-	-- Reyes's knocks from inside his crystal, after GOOBER's word on Bravo.
-	KNOCKS = table.freeze({ 1.3, 1.75, 2.2 }),
 	-- The shots at the crystal (ESteps.Shoot): a shot's pellets are one blow, a blow at most this often, each with its
 	-- word over it (WORDS), the view shaken harder by each.
 	STRIKE_EVERY = 0.12,
@@ -191,7 +190,7 @@ local WORDS = table.freeze({
 local Marks = table.freeze({ Bravo = "TutorialBravo" })
 -- The one pod's dome in the domes the client keeps (the escape's own key: it takes the dome over).
 local DOME_KEY = "TutorialPodDome"
--- Told inside the step it serves (a wave's or the stand's pours, the scan, the pod steered), never one of its own.
+-- Told inside the step it serves (a wave's or the stand's pours, the scan, the pod's place), never one of its own.
 local INSIDE = table.freeze({
 	[ESteps.Pour] = true,
 	[ESteps.Scan] = true,
@@ -264,7 +263,7 @@ type TStory = {
 	-- written.
 	Pod: dropPodShow.TPod?,
 	PodFrame: CFrame?,
-	-- Its landing's warning on the floor, under it as it is steered.
+	-- Its landing's warning on the floor, under its place.
 	PodMark: upgradePodFx.TWarning?,
 	PodUntil: number?,
 	PodShown: number,
@@ -338,6 +337,8 @@ end
 local function castCannon(run: TStory)
 	if run.IsCast then return end
 	run.IsCast = true
+	-- The scene lands the beam with a sound of its own (Cannon's Land), never the cast's over it.
+	Cues.Hushed.OrbitalFire = StationController.IsSceneUp()
 	ClientNetworkCutscenes.TutorialBeat.Fire(EBeats.Cannon)
 end
 
@@ -477,13 +478,15 @@ local function stepHint(run: TStory, dt: number)
 	run.Goal.Note(shootWords())
 end
 
--- A ray from the sky onto `at`, landing SCAN_LANDS from now as `lands` answers (its burst is its own). The Orbital
--- Cannon's mark is its build-up's: something up there has found the spot.
+-- A ray from the sky onto `at`, landing SCAN_LANDS from now as `lands` answers (its burst is its own), its build-up and
+-- its slam one baked sound from the line's first frame.
 local function callRay(run: TStory, at: Vector3, lands: (ground: Vector3) -> ())
 	if run.Ray then Ray.Destroy(run.Ray) end
 	run.Ray = Ray.New(at, TimeCore.GameClock + TutorialCore.SCAN_LANDS)
 	run.RayLands = lands
-	SoundsCore.PlayWorldNamed("Abilities", "OrbitalMark", at)
+	later(run, TutorialCore.SCAN_LANDS - Ray.BUILD, function()
+		SoundsCore.PlayFlatNamed("Station.Field", "ScanRay")
+	end)
 end
 
 -- A wave nobody is ending: GOOBER ends it, a ray out of the sky onto the nearest of them at `at` and all of it falling
@@ -500,7 +503,6 @@ local function onHelp(run: TStory, at: Vector3)
 	callRay(run, at, function(ground: Vector3)
 		siegeFx.Wave(ground, Tune.HELP_REACH, Tune.HELP_SECONDS, TutorialCore.VIOLET, 5, true)
 		CameraController.Shake(Tune.SCAN_SHAKE, Tune.SHAKE_ROUGHNESS, Tune.SCAN_SHAKE_SECONDS)
-		SoundsCore.PlayWorldNamed("Events", "SiegeLand", ground)
 	end)
 end
 
@@ -542,14 +544,12 @@ local function pulse(run: TStory, at: Vector3)
 	local away = (Workspace.CurrentCamera.CFrame.Position - at).Magnitude
 	local share = 1 - Curve.Span(away, Tune.SHAKE_NEAR, Tune.SHAKE_REACH)
 	if share > 0 then CameraController.Shake(Tune.SCAN_SHAKE * share, Tune.SHAKE_ROUGHNESS, Tune.SCAN_SHAKE_SECONDS) end
-	-- The Crystal Siege's landing from orbit and its wave stand in until the scan's own sounds are made (Sounds.md 8).
-	SoundsCore.PlayWorldNamed("Events", "SiegeLand", at)
-	SoundsCore.PlayFlatNamed("Events", "SiegeWave")
+	SoundsCore.PlayFlatNamed("Station.Field", "ScanWave")
 end
 
 -- The scan (the user's, 2026-12-20: no scene, the player plays on; 2026-12-21: under the second wave, never a wait of
 -- its own): a ray from the sky onto `at`, landing as the server throws the dead round it, its wave out over the field
--- from there; then GOOBER's word on Bravo, and Reyes's knocks from inside (his outline flares through his crystal).
+-- from there; then GOOBER's word on Bravo, who stay still in their crystals (the user's, 2026-12-22).
 local function onScan(run: TStory, at: Vector3, reyes: Vector3)
 	say(Translate.Mark("Something's in the crystals. <font color='#FFC13B'>Scanning.</font>"), 1.8, "Scanning")
 	callRay(run, at, function(ground: Vector3)
@@ -566,12 +566,6 @@ local function onScan(run: TStory, at: Vector3, reyes: Vector3)
 			ShowFrom = 0,
 			Height = 12,
 		})
-		for _, knock in Tune.KNOCKS do
-			later(run, knock, function()
-				local field = run.Field
-				if field then Field.Knock(field, 1) end
-			end)
-		end
 	end)
 end
 
@@ -615,7 +609,7 @@ local function blow(run: TStory, shoot: Shoot.TShoot, index: number, at: Vector3
 	DamageNumbersController.ShowWord(at, WORDS[(run.Strikes - 1) % #WORDS + 1])
 	Shoot.Struck(shoot, index)
 	Field.Sting(field, at, share)
-	SoundsCore.PlayWorldNamed("Events", "CrystalHit", at)
+	SoundsCore.PlayFlatNamed("Station.Field", `Refused{math.min(run.Strikes, TutorialCore.STRIKES)}`)
 	CameraController.Shake(between(Tune.STRIKE_SHAKE, share), Tune.SHAKE_ROUGHNESS, Tune.STRIKE_SHAKE_SECONDS)
 	if run.Strikes < TutorialCore.STRIKES then ClientNetworkCutscenes.TutorialBeat.Fire(EBeats.Struck, index) end
 	if run.Strikes ~= TutorialCore.STRIKES then return end
@@ -674,7 +668,7 @@ local function swell(run: TStory, from: Vector3)
 	if not field then return end
 	Field.Anger(field, if root then Field.NearestTo(field, root.Position) or from else from)
 	CameraController.Shake(Tune.SWELL_SHAKE, Tune.SHAKE_ROUGHNESS, Tune.ANGER_SHAKE_SECONDS)
-	SoundsCore.PlayFlatNamed("Events", "SiegeWave")
+	SoundsCore.PlayFlatNamed("Station.Field", "Anger")
 end
 
 -- Not a scratch on it, and the crystals answer: the anger of the one they shot (`from`) runs out over the field, the
@@ -693,7 +687,10 @@ local function onStand(run: TStory, from: Vector3)
 	local field = run.Field
 	if field then Field.Anger(field, from) end
 	CameraController.Shake(Tune.ANGER_SHAKE, Tune.SHAKE_ROUGHNESS, Tune.ANGER_SHAKE_SECONDS)
-	SoundsCore.PlayFlatNamed("Events", "SiegeWave")
+	SoundsCore.PlayFlatNamed("Station.Field", "Anger")
+	-- The T-Rex's sounds came with the match and the client lets go of them in a minute or two; a run fetches them again at
+	-- each countdown, and the tutorial has none: his bite was heard after his scene.
+	warmAssets.Refresh()
 	local untilAt = TimeCore.GameClock + TutorialCore.STAND
 	run.StandUntil = untilAt
 	run.StandShown = -1
@@ -837,13 +834,14 @@ local function onDown(run: TStory, from: Vector3)
 	siegeFx.Chips(from, 20, TutorialCore.GREEN)
 	SoundsCore.PlayFlatNamed("Bosses.TRex", "ShieldBreak")
 	SoundsCore.PlayFlatNamed("Bosses.TRex", "Shatter")
+	-- Its flight and the hand closing on it (SHARD_FLIGHT) in one.
+	SoundsCore.PlayFlatNamed("Station.Cannon", "ShardCaught")
 	-- The beam's blast over the whole field, every one of the dead left dropping with him (the server's rexDown).
 	siegeFx.Wave(from - Vector3.yAxis * 9, Tune.BLAST_REACH, Tune.BLAST_SECONDS, Tune.CANNON_RED, 4, true)
 end
 
 -- In their hand (the server's beat, as its flight ends).
 local function onShard(run: TStory)
-	uiSounds.Play("GemBurst")
 	run.Goal.Set(nil)
 	later(run, 0.4, function()
 		say(Translate.Mark("It <font color='#FFC13B'>broke!</font> That's the sample we need."), 2, "Glad")
@@ -904,7 +902,7 @@ end
 
 -- One pod (the user's, 2026-12-20: after the Cannon no fight, the way out): GOOBER calls it as the field lies cleared,
 -- the seconds to its landing counted under the goal while the dead only stir out of the crystals far off. It comes down
--- by the commander wherever they are (onPodAim steers it there as it falls: the user's, 2026-12-21), with no mark on any
+-- by the commander wherever they are (onPodAim, settled before it is in sight: the user's, 2026-12-21), with no mark on any
 -- edge or map: it lands before them. Its dome goes up the moment it lands (the upgrade pod's own, a little bigger than
 -- it was) and it opens.
 local function onOnePod(run: TStory, at: Vector3, door: Vector3)
@@ -947,7 +945,7 @@ local function onOnePod(run: TStory, at: Vector3, door: Vector3)
 	end)
 end
 
--- Where it is coming down now (it swings over there), and with `isLocked` where it will: from then the commander's body
+-- Where it is coming down now, and with `isLocked` where it will: from then the commander's body
 -- is run for them, no prompt (StationController.Board): turned to it as it lands, and in at its door, where the escape
 -- takes over.
 local function onPodAim(run: TStory, at: Vector3, door: Vector3, isLocked: boolean)
@@ -956,7 +954,7 @@ local function onPodAim(run: TStory, at: Vector3, door: Vector3, isLocked: boole
 	if not untilAt then return end
 	local frame = podAt(at, door)
 	run.PodFrame = frame
-	if pod then dropPodShow.Steer(pod, frame, os.clock()) end
+	if pod then dropPodShow.Steer(pod, frame) end
 	if not isLocked then return end
 	local landsIn = math.max(untilAt - TimeCore.GameClock, 0)
 	run.PodUntil = nil
@@ -1006,11 +1004,9 @@ local function stepShard(run: TStory)
 		return
 	end
 	run.ShardCaughtAt = clock
-	shard:ScaleTo(Tune.SHARD_HELD / Tune.SHARD_SIZE)
 	siegeFx.Glints(target, 26, TutorialCore.GREEN)
 	siegeFx.Chips(target, 8, TutorialCore.GREEN)
 	meteorFx.Hit(target, target + Vector3.yAxis)
-	SoundsCore.PlayFlatNamed("Events", "CrystalHit")
 end
 
 -- The T-Rex's steps over the stand's last seconds, nearer and harder each, from the pit (or ahead of the view with
@@ -1055,7 +1051,7 @@ local function stepPod(run: TStory)
 	end
 end
 
--- The pod's landing warned of on the floor under it while it is seen coming, wherever it is steered.
+-- The pod's landing warned of on the floor under it while it is seen coming.
 local function stepPodMark(run: TStory, pod: dropPodShow.TPod, dt: number)
 	local left = pod.LandAt - os.clock()
 	local mark = run.PodMark
@@ -1189,6 +1185,7 @@ local function stop()
 	local run = story
 	if not run then return end
 	story = nil
+	Cues.Hushed.OrbitalFire = nil
 	music(nil)
 	isDuskWanted = false
 	fossilHeap.Hold(false)
@@ -1325,6 +1322,8 @@ ServerNetworkCutscenes.TutorialField.On(function(crystals, scene: number)
 	warmAssets.Place("Tutorial")
 	-- Squad Bravo's bodies, for the intro's dig and their crystals (their avatar is fetched).
 	bravoSquad.Warm()
+	-- And their fingers, in hand from the first frame.
+	fingerHands.Warm()
 	-- Each button out of sight until it is taught (Ballarc's way), the paid ones for the whole story.
 	hudLocks.LockAll()
 	StationController.Jump(if scene > 0 then scene else nil)

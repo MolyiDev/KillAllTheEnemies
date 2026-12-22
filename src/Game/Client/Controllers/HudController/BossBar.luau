@@ -34,6 +34,7 @@ local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
+local storyRun = require(script.Parent.Parent.Parent.Utils.storyRun)
 local BarJuice = require(script.Parent.BarJuice)
 local EventPanel = require(script.Parent.EventPanel)
 local EventPanels = require(script.Parent.EventPanels)
@@ -565,6 +566,9 @@ end
 -- frame started (-math.huge for nothing).
 function BossBar.Update(bar: Types.TBossBar, memory: TBossMemory, seen: TBossSeen, now: number, dt: number): number
 	memory.IsDigging = false
+	-- A story run (the tutorial) has no boss bar, so none of its cues either: its arrival was heard after the T-Rex's
+	-- intro as if it were his title's (the user's, 2026-12-21).
+	if storyRun.IsOn() then seen.DataId = 0 end
 	local runUntil = updateWay(bar, memory, seen, now, dt)
 	local share = seen.Share
 	if seen.DataId ~= 0 and seen.DataId ~= memory.DataId then

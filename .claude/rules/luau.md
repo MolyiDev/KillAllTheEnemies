@@ -196,6 +196,11 @@ relay, like `PlayerSync.CameraSync`).
 
 - Never take a player, a currency amount, a damage figure or a result from the client. Take the intent (`slot`,
   `abilityId`, `choice`) and work the rest out on the server.
+- **A point from a client goes through `Utils/isRealPoint` first** (an infinite aim stopped the crowd for a whole run, a
+  far one froze the server). A wait or a pause a client asks for has a limit when anybody else is held by it.
+- Where a body is, is its client's word: `bodyWatch` (Game place) puts back one flying or out of the crowd's reach and
+  takes its run off the boards. A new move that flies over 14 studs for more than 3 s, or runs over 60 studs a second,
+  has to be let through there.
 - Check a document's cache for nil in every handler, and never hold one across a yield: the player may have left and
   the document closed meanwhile.
 

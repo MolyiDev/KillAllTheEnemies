@@ -16,6 +16,9 @@ local allowed: { [number]: true } = {}
 -- analytics leave out (AnalyticsEventsService).
 local used: { [number]: true } = {}
 local touched: { [number]: true } = {}
+-- Whose body went where none can this run (bodyWatch): off the boards and the records as `marked`, and nothing else, as
+-- no command was used.
+local aside: { [number]: true } = {}
 
 -- `player` has used a command: this run no longer counts for them, unless they asked for it to.
 function runCheats.Mark(player: Player)
@@ -28,9 +31,18 @@ function runCheats.Mark(player: Player)
 	runCheats.OnMarked:Fire(player)
 end
 
+-- `player`'s run no longer counts for them, for something other than a command. False when it was so already, or they
+-- are let through.
+function runCheats.SetAside(player: Player): boolean
+	local userId = player.UserId
+	if allowed[userId] or aside[userId] then return false end
+	aside[userId] = true
+	return true
+end
+
 -- Whether `player`'s run is kept off the leaderboards and the records.
 function runCheats.IsMarked(player: Player): boolean
-	return marked[player.UserId] == true
+	return marked[player.UserId] == true or aside[player.UserId] == true
 end
 
 -- Whether `player` has used a command on this server without being let through.
@@ -55,17 +67,20 @@ function runCheats.Toggle(player: Player): boolean
 
 	allowed[userId] = true
 	marked[userId] = nil
+	aside[userId] = nil
 	used[userId] = nil
 	touched[userId] = nil
 	return true
 end
 
--- A new run: nobody has used a command in it yet.
+-- A new run: nobody has used a command in it yet, nor been set aside.
 function runCheats.ClearRun()
 	table.clear(marked)
 	table.clear(touched)
+	table.clear(aside)
 end
 
+-- Gone from the server. Set aside, they stay so if they come back into the same run.
 function runCheats.Forget(player: Player)
 	marked[player.UserId] = nil
 	allowed[player.UserId] = nil

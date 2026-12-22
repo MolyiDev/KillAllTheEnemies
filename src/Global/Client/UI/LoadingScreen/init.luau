@@ -71,10 +71,10 @@ local Tune = table.freeze({
 	-- The reading chases what is loaded at this rate (1/s), and once complete never slower than COMPLETE_SPEED a
 	-- second, so a load that finished early still fills rather than jumping.
 	FOLLOW_RATE = 4.5,
-	COMPLETE_SPEED = 0.9,
+	COMPLETE_SPEED = 2,
 	PAYOFF_SHARE = 0.995,
 	-- How long the payoff holds before Complete returns, and the most it waits for a bar that never fills.
-	HOLD_SECONDS = 0.6,
+	HOLD_SECONDS = 0.25,
 	COMPLETE_CAP_SECONDS = 10,
 	-- The way out: the bar closes, then the title shrinks and fades, while the backdrop's squares start opening.
 	CONTENT_SECONDS = 0.28,

@@ -21,6 +21,10 @@ local LEAD: { [string]: number } = table.freeze({
 	Hack = 0.25,
 })
 
+-- A cue whose audio is still not here this long after its start is dropped: the engine plays it whenever it comes, and
+-- the bite was heard over the player's own view, seconds after the scene.
+local LATE = 0.3
+
 type TFade = { Sound: Sound, Volume: number, StartedAt: number, Seconds: number }
 
 -- Each boss's move cues that may still be ringing, by its instance id; and the ones easing out.
@@ -52,6 +56,12 @@ end
 -- `owner` (a boss's instance id) when the cue is one of its moves, so its death can fade what is still ringing.
 function trexSounds.Play(name: string, at: Vector3, owner: number?)
 	local _, sound = SoundsCore.PlayWorldNamed(GROUP, name, at)
+	if sound and not sound.IsLoaded then
+		task.delay(LATE, function()
+			local holder = sound.Parent
+			if holder and not sound.IsLoaded then holder:Destroy() end
+		end)
+	end
 	if sound and owner then trexSounds.Ring(owner, sound) end
 end
 

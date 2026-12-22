@@ -768,6 +768,9 @@ function DetailParts.Show(
 				return Colors.SMALL_EDGE:Lerp(flashColor(), flash())
 			end,
 			Brackets = hand.Rise,
+			-- No line inside the edge, as on the small buttons beside it (the user, 2026-12-21).
+			HasInsetLine = false,
+			HasRimLight = false,
 		}, {
 			Name = "Face",
 			AnchorPoint = Vector2.new(0.5, 0.5),

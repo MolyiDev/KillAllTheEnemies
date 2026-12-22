@@ -18,6 +18,7 @@ local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local vide = require(ReplicatedStorage.Packages.vide)
 local NetworkMeta = require(StarterPlayer.StarterPlayerScripts.GlobalClient.NetworkMeta)
 local GemPayout = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.GemPayout)
+local Kept = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Kept)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local Stamp = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Stamp)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
@@ -491,7 +492,7 @@ OrdersController.OnStart = function()
 		Tabs = { First = "Tab1", Last = "Tab3" },
 	})
 	local isPayingOut = source(false)
-	vide.mount(function()
+	Kept.Mount(function()
 		-- Drawn only while it is up, still leaving, or its prizes are still in the air: shut, it costs nothing.
 		local isDrawn = vide.derive(function(): boolean
 			return state.IsOpen()
@@ -542,7 +543,7 @@ OrdersController.OnStart = function()
 			layers,
 			AchievementsController.BuildPayouts(state.Scale),
 		})
-	end, LocalPlayer:WaitForChild("PlayerGui"))
+	end, LocalPlayer:WaitForChild("PlayerGui"), state.IsOpen, true)
 
 	RunService.PreRender:Connect(frameLabel("OrdersController", function()
 		local now = UiClock.Now()

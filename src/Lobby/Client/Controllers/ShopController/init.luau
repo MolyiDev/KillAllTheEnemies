@@ -222,15 +222,12 @@ end
 -- When the Starter Pack stops being offered to the player, os.time(); 0 while there is none to offer: its clock not
 -- started (their first match), over, held already or off sale. Reads vide sources.
 function ShopController.StarterEndsAt(): number
-	local offer = ShopCore.ByName[ShopCore.STARTER]
-	if state.Owned()[offer.Name] or not Parts.IsOffered(state, offer) then return 0 end
-	return state.StarterEndsAt()
+	return if ShopController.IsOffering(ShopCore.STARTER) then state.StarterEndsAt() else 0
 end
 
 -- Whether offer `name` may be offered to the player now: not theirs, and on sale to them. Reads vide sources.
 function ShopController.IsOffering(name: string): boolean
-	local offer = ShopCore.ByName[name]
-	return not state.Owned()[name] and Parts.IsOffered(state, offer)
+	return not state.Owned()[name] and Parts.IsOffered(state, ShopCore.ByName[name])
 end
 
 -- The bundle the lobby's badge offers the player today, by Name: one they do not hold, a day each. nil until the Starter

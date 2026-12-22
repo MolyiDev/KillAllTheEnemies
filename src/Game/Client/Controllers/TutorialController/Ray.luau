@@ -345,6 +345,9 @@ local function light(ray: TRay, brightness: number, range: number)
 	ray.Light.Enabled = brightness > 0
 end
 
+-- Its build-up's seconds before it lands (its sound starts with it).
+Ray.BUILD = Tune.BUILD
+
 -- A ray landing on the floor at `at` at the game clock `landsAt`, its build-up starting BUILD before.
 function Ray.New(at: Vector3, landsAt: number): TRay
 	local hit = sightCast(at + UP * Tune.FLOOR_LOOK_UP, -UP * Tune.FLOOR_SEARCH)

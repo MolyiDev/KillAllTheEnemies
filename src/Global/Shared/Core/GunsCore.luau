@@ -242,6 +242,7 @@ for _, gun in DataCore.Weapons.Every do
 		worn.FlashOffset = skin.FlashOffset
 		worn.CasingPort = skin.CasingPort
 		worn.Skin = skin.Name
+		worn.IsGold = skin.IsGold
 		table.freeze(worn)
 		looks[skin.Name] = worn
 		byName[GunsCore.ToolName(worn)] = worn
@@ -263,8 +264,15 @@ end
 
 -- A model sits in the folder named for its gun's rarity: ReplicatedStorage.Models.Guns.<Rarity>.<ModelName>.
 -- A pixel art model's sharp pixels are its file's (Pixelated, written by its builder).
+-- In gold it is ReplicatedStorage.Models.GoldGuns.<ModelName> (Assets/models/GunSources/Gold/push.py), or the gun's own in a
+-- place without them.
 function GunsCore.GetModel(gun: TData.TGun): Model?
 	local models = ReplicatedStorage:FindFirstChild("Models")
+	if gun.IsGold then
+		local golden = if models then models:FindFirstChild("GoldGuns") else nil
+		local found = if golden then golden:FindFirstChild(gun.ModelName) else nil
+		if found and found:IsA("Model") then return found end
+	end
 	local guns = if models then models:FindFirstChild("Guns") else nil
 	local folder = if guns then guns:FindFirstChild(gun.Rarity) else nil
 	local model = if folder then folder:FindFirstChild(gun.ModelName) else nil

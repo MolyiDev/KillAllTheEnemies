@@ -148,7 +148,7 @@ local Layout = table.freeze({
 	NEXT_COUNT = Vector2.new(358, 34),
 	-- The mission's trooper standing at the card's right, cut by its foot.
 	NEXT_HERO = Vector2.new(494, 272),
-	NEXT_HERO_SIZE = 270,
+	NEXT_HERO_SIZE = 244,
 
 	-- The room round a dealt piece inside the group that fades it, for its glow and brackets (a CanvasGroup clips).
 	MARGIN = 48,
@@ -1401,7 +1401,7 @@ local function sampleCard(clock: TClock): Frame
 	})
 end
 
--- The next mission's card, drawn with its own words, picture and colour: what freeing them takes, the count at 0.
+-- The next mission's card, in its own words and colour, the count at 0: the first of the way to Bravo.
 local function nextCard(clock: TClock, mission: TData.TMission, dealtAt: number): Frame
 	local accent = mission.Accent
 	local wordAt = function(): number
@@ -1411,7 +1411,7 @@ local function nextCard(clock: TClock, mission: TData.TMission, dealtAt: number)
 		Name = "Next",
 		Size = UDim2.fromScale(1, 1),
 		resultParts.CardBrackets(),
-		-- One of the troopers to free, cut by the card's foot as the mission map stands them.
+		-- One of the crystals to break, cut by the card's foot.
 		create("Frame")({
 			Name = "HeroWindow",
 			Size = UDim2.fromScale(1, 1),
@@ -1420,7 +1420,7 @@ local function nextCard(clock: TClock, mission: TData.TMission, dealtAt: number)
 			ZIndex = 2,
 			Lettered.Picture({
 				Name = "Hero",
-				Picture = EIcons.BravoBust,
+				Picture = EIcons.MeteorCrystal,
 				Longest = Layout.NEXT_HERO_SIZE,
 				LetterSize = Layout.NEXT_WORD_SIZE,
 				Weight = Weights.HERO,
@@ -1479,7 +1479,7 @@ local function nextCard(clock: TClock, mission: TData.TMission, dealtAt: number)
 			MaxWidth = Layout.NEXT_BAR_WIDTH + 40,
 			Color = Palette.Lavender,
 			TextXAlignment = Enum.TextXAlignment.Left,
-			Text = "BREAK THEIR CRYSTALS",
+			Text = "THE FIRST STEP TO BRAVO",
 			TextTransparency = function()
 				return 1 - Motion.Out(clock.Since(Timing.NEXT_WORD + 0.15, 0.3))
 			end,
@@ -1517,7 +1517,7 @@ end
 local GLAD = table.freeze({ "Glad", "Grin", "Glad", "Reassure" })
 
 -- The tutorial's panel over the escape's black (PlanTutorial.md 4): Bravo found, all four alive, the crystal sample in
--- the lab, and `mission` next (RESCUE BRAVO 0 / 4). `names` are Bravo's four, in the field's order; the countdown runs
+-- the lab, and `mission` next (BREAK THE CRYSTALS 0 / 6). `names` are Bravo's four, in the field's order; the countdown runs
 -- the `leaveSeconds` to the lobby.
 function extractedPanel.Tutorial(
 	names: { string },

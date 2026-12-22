@@ -5,6 +5,7 @@
 -- an effect on IsOpen, never as it is built.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local vide = require(ReplicatedStorage.Packages.vide)
+local LoadingGate = require(script.Parent.LoadingGate)
 local UiClock = require(script.Parent.UiClock)
 
 local source = vide.source
@@ -80,6 +81,80 @@ function Kept.Soon(build: () -> any, isWanted: () -> boolean): () -> any
 	end
 
 	return vide.show(isBuilt, build)
+end
+
+-- How long after the loading screen starts lifting the shut screens start being built, and the least time left between
+-- two of them. A slow device is left longer: AHEAD_GAP_SHARE times what the last one held its frame.
+local AHEAD_SECONDS = 1.5
+local AHEAD_GAP_SECONDS = 0.2
+local AHEAD_GAP_SHARE = 2
+-- The pieces of shut screens not built yet, in the order they were asked for.
+local ahead: { { IsBuilt: (boolean?) -> boolean } } = {}
+local nextAheadAt = math.huge
+
+local function buildAhead(now: number): boolean
+	if now < nextAheadAt then return true end
+	while #ahead > 0 do
+		local piece = table.remove(ahead, 1) :: { IsBuilt: (boolean?) -> boolean }
+		-- Opened meanwhile: built already, and no turn is spent on it.
+		if vide.untrack(piece.IsBuilt) then continue end
+		local from = os.clock()
+		piece.IsBuilt(true)
+		nextAheadAt = UiClock.Now() + math.max(AHEAD_GAP_SECONDS, (os.clock() - from) * AHEAD_GAP_SHARE)
+		break
+	end
+
+	return #ahead > 0
+end
+
+LoadingGate.OnLifted(function()
+	nextAheadAt = UiClock.Now() + AHEAD_SECONDS
+	if #ahead > 0 then UiClock.Wake(buildAhead) end
+end)
+
+-- Whether a piece has been wanted yet, for good from then on: what is seldom opened (the settings, ORDERS), or a row a
+-- list has not scrolled to, is never built for a player who never comes to it.
+function Kept.Opened(isWanted: () -> boolean): vide.Source<boolean>
+	local isBuilt = source(false)
+	vide.effect(function()
+		if not isWanted() then return end
+		vide.untrack(function()
+			isBuilt(true)
+		end)
+	end)
+
+	return isBuilt
+end
+
+-- Whether a shut screen's piece is due: as it is first wanted, or on its turn once the loading screen has lifted. Never
+-- while it is up: every shut screen built at the join held a phone's loading screen (UI.md, "The loading screen").
+function Kept.Due(isWanted: () -> boolean): () -> boolean
+	local isBuilt = Kept.Opened(isWanted)
+	if not vide.untrack(isBuilt) then
+		table.insert(ahead, { IsBuilt = isBuilt })
+		if #ahead == 1 and LoadingGate.IsLifted then UiClock.Wake(buildAhead) end
+	end
+
+	return isBuilt
+end
+
+-- A shut screen's piece, for a frame's children, built when it is due and kept from then on.
+function Kept.Later(build: () -> any, isWanted: () -> boolean): () -> any
+	return vide.show(Kept.Due(isWanted), build)
+end
+
+-- A shut screen whole, its ScreenGui with it: `vide.mount` as it is due. What the build hands its controller (a glyph
+-- to fly Gems to, a payout's layer) is nil until then. `isOnOpen`: only as it is first opened, never on a turn.
+function Kept.Mount(build: () -> any, parent: Instance, isWanted: () -> boolean, isOnOpen: boolean?)
+	vide.root(function()
+		local isDue = if isOnOpen then Kept.Opened(isWanted) else Kept.Due(isWanted)
+		vide.effect(function()
+			if not isDue() then return end
+			vide.untrack(function()
+				vide.mount(build, parent)
+			end)
+		end)
+	end)
 end
 
 return Kept

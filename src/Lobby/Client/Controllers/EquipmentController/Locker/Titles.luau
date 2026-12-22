@@ -16,6 +16,7 @@ local GraphicsQualityController =
 	require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.GraphicsQualityController)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
+local Kept = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Kept)
 local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local Ribbon = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Ribbon)
@@ -343,6 +344,11 @@ function Titles.Build(
 		local top = Look.CARD_TOP + (order - 1) * Look.STEP
 		return top + Look.ROW.Y > scrollTop() and top < scrollTop() + windowHeight()
 	end
+	-- The same with a row's room to spare: a row is filled in (a title's look is up to 60 pieces) just before it scrolls in.
+	local function isNearWindow(order: number): boolean
+		local top = Look.CARD_TOP + (order - 1) * Look.STEP
+		return top + Look.ROW.Y + Look.STEP > scrollTop() and top < scrollTop() + windowHeight() + Look.STEP
+	end
 	-- The first row in the window, where the wave starts.
 	local firstInWindow = derive(function(): number
 		return math.floor(math.max(scrollTop() - Look.CARD_TOP, 0) / Look.STEP) + 1
@@ -414,6 +420,9 @@ function Titles.Build(
 			)
 		end)
 		local lit, punch = wornGesture(isWorn)
+		local isFilled = Kept.Opened(function(): boolean
+			return isOn() and isShown() and isNearWindow(order())
+		end)
 		-- Fixed, so the row's face is a baked picture (a Card whose colour is a source is drawn live): a locked row says
 		-- so by its padlock and its dimmed title.
 		local accent = rarity.Accent
@@ -442,161 +451,165 @@ function Titles.Build(
 					return math.max(dealt() * rise, 0.01)
 				end,
 			}),
-			Components.Card({
-				Accent = accent,
-				Tint = 0.2,
-				Wide = true,
-				Brackets = hand.Rise,
-				BracketsClosed = isOnHead,
-				BracketTransparency = function()
-					return if isOnHead() then 0 else 0.6 - 0.3 * hand.Light()
-				end,
-				GlowTransparency = function()
-					return 0.82 - 0.2 * hand.Light() - (if isOnHead() then 0.15 else 0) - 0.3 * lit()
-				end,
-			}, {
-				Name = "Card",
-				Size = UDim2.fromScale(1, 1),
-				Hand.WashLayer(hand, 3, 3),
-				Components.Sheen(Hand.Sheen(hand, landing), 4, Look.ROW.X / Look.ROW.Y),
-				create("Frame")({
-					Name = "Title",
-					AnchorPoint = Vector2.new(0, 0.5),
-					Position = UDim2.fromOffset(Look.ROW_TITLE.X, Look.ROW_TITLE.Y),
-					Size = UDim2.fromOffset(Look.ROW_TITLE_WIDTH, Look.ROW_TEXT),
-					BackgroundTransparency = 1,
-					ZIndex = 5,
-					create("UIScale")({
-						Scale = function()
-							return 1 + Timing.PUNCH * punch()
+			vide.show(isFilled, function(): { Instance }
+				return {
+					Components.Card({
+						Accent = accent,
+						Tint = 0.2,
+						Wide = true,
+						Brackets = hand.Rise,
+						BracketsClosed = isOnHead,
+						BracketTransparency = function()
+							return if isOnHead() then 0 else 0.6 - 0.3 * hand.Light()
 						end,
-					}),
-					fitted(entry, Look.ROW_TITLE_WIDTH, {
-						TextSize = Look.ROW_TEXT,
-						Clock = rowClock,
-						IsAnimated = isLive,
-						Flash = lit,
-						Transparency = function()
-							return if isOwned() then 0 else 0.3
+						GlowTransparency = function()
+							return 0.82 - 0.2 * hand.Light() - (if isOnHead() then 0.15 else 0) - 0.3 * lit()
 						end,
 					}, {
-						AnchorPoint = Vector2.new(0, 0.5),
-						Position = UDim2.fromScale(0, 0.5),
+						Name = "Card",
 						Size = UDim2.fromScale(1, 1),
+						Hand.WashLayer(hand, 3, 3),
+						Components.Sheen(Hand.Sheen(hand, landing), 4, Look.ROW.X / Look.ROW.Y),
+						create("Frame")({
+							Name = "Title",
+							AnchorPoint = Vector2.new(0, 0.5),
+							Position = UDim2.fromOffset(Look.ROW_TITLE.X, Look.ROW_TITLE.Y),
+							Size = UDim2.fromOffset(Look.ROW_TITLE_WIDTH, Look.ROW_TEXT),
+							BackgroundTransparency = 1,
+							ZIndex = 5,
+							create("UIScale")({
+								Scale = function()
+									return 1 + Timing.PUNCH * punch()
+								end,
+							}),
+							fitted(entry, Look.ROW_TITLE_WIDTH, {
+								TextSize = Look.ROW_TEXT,
+								Clock = rowClock,
+								IsAnimated = isLive,
+								Flash = lit,
+								Transparency = function()
+									return if isOwned() then 0 else 0.3
+								end,
+							}, {
+								AnchorPoint = Vector2.new(0, 0.5),
+								Position = UDim2.fromScale(0, 0.5),
+								Size = UDim2.fromScale(1, 1),
+							}),
+						}),
+						Bits.Label({
+							Name = "Line",
+							Position = UDim2.fromOffset(Look.ROW_TITLE.X, Look.LINE_Y - Look.LINE_TEXT / 2),
+							Size = UDim2.fromOffset(Look.LINE_WIDTH, Look.LINE_TEXT),
+							TextSize = TextFit.Fit(description, Look.LINE_TEXT, Look.LINE_WIDTH, Look.LEAST),
+							FontFace = Font.DisplayBold,
+							TextColor3 = Palette.Lavender,
+							Text = description,
+						}),
+						SegmentBar.Build({
+							Width = Look.BAR_WIDTH,
+							Now = state.Now,
+							Of = function(): number
+								return target
+							end,
+							Count = have,
+							Goal = have,
+							TimeOf = function(): number?
+								return nil
+							end,
+							FullAt = function(): number?
+								return nil
+							end,
+							ZIndex = 5,
+						}, {
+							Position = UDim2.fromOffset(Look.BAR.X, Look.BAR.Y),
+							-- A bundle's title has no way to it but the bundle: no count to show.
+							Visible = not isBundleTitle(entry),
+						}),
+						Bits.Label({
+							Name = "Figure",
+							AnchorPoint = Vector2.new(0, 0.5),
+							Position = UDim2.fromOffset(Look.FIGURE_X, Look.BAR.Y + SegmentBar.HEIGHT / 2),
+							Size = UDim2.fromOffset(Look.FIGURE_WIDTH, Look.FIGURE_TEXT),
+							TextSize = Look.FIGURE_TEXT,
+							AutoLocalize = false,
+							TextColor3 = function()
+								return if have() >= target or isOwned() then Palette.Green else Palette.White
+							end,
+							Visible = not isBundleTitle(entry),
+							Text = function()
+								return figureText(have(), target)
+							end,
+						}),
+						Bits.Label({
+							Name = "Rarity",
+							AnchorPoint = Vector2.new(0.5, 0.5),
+							Position = UDim2.fromOffset(Look.STATE.X, Look.RARITY_Y),
+							Size = UDim2.fromOffset(Look.RARITY_WIDTH, Look.RARITY_TEXT),
+							TextSize = TextFit.Fit(rarity.Text, Look.RARITY_TEXT, Look.RARITY_WIDTH, Look.LEAST),
+							TextXAlignment = Enum.TextXAlignment.Center,
+							TextColor3 = accent,
+							Text = rarity.Text,
+						}),
+						-- Under it: worn's tick, a padlock, or the bundle.
+						create("Frame")({
+							Name = "State",
+							AnchorPoint = Vector2.new(0.5, 0.5),
+							Position = UDim2.fromOffset(Look.STATE.X, Look.STATE.Y),
+							Size = UDim2.fromOffset(Look.STATE_GLYPH, Look.STATE_GLYPH),
+							BackgroundTransparency = 1,
+							ZIndex = 5,
+							Components.Picture(EIcons.Check, {
+								AnchorPoint = Vector2.new(0.5, 0.5),
+								Position = UDim2.fromScale(0.5, 0.5),
+								Size = Components.PictureBox(Look.STATE_GLYPH),
+								ImageColor3 = Palette.Green,
+								Visible = isWorn,
+								ZIndex = 6,
+							}),
+							Components.Picture(EIcons.Lock, {
+								AnchorPoint = Vector2.new(0.5, 0.5),
+								Position = UDim2.fromScale(0.5, 0.5),
+								Size = Components.PictureBox(Look.STATE_GLYPH - 4),
+								ImageTransparency = 0.25,
+								Visible = function()
+									return not isOwned()
+								end,
+								ZIndex = 6,
+							}),
+							Lettered.Words({
+								AnchorPoint = Vector2.new(0.5, 0),
+								Position = UDim2.new(0.5, 0, 1, 1),
+								Size = Look.STATE_TEXT,
+								ZIndex = 5,
+								Color = function(): Color3
+									if isWorn() then return Palette.Green end
+									return if isBundleTitle(entry) then Palette.Gold else Palette.Lavender
+								end,
+								Visible = function()
+									return isWorn() or not isOwned()
+								end,
+								Text = function()
+									if isWorn() then return "WORN" end
+									return if isBundleTitle(entry) then "BUNDLE" else "LOCKED"
+								end,
+							}),
+						}),
 					}),
-				}),
-				Bits.Label({
-					Name = "Line",
-					Position = UDim2.fromOffset(Look.ROW_TITLE.X, Look.LINE_Y - Look.LINE_TEXT / 2),
-					Size = UDim2.fromOffset(Look.LINE_WIDTH, Look.LINE_TEXT),
-					TextSize = TextFit.Fit(description, Look.LINE_TEXT, Look.LINE_WIDTH, Look.LEAST),
-					FontFace = Font.DisplayBold,
-					TextColor3 = Palette.Lavender,
-					Text = description,
-				}),
-				SegmentBar.Build({
-					Width = Look.BAR_WIDTH,
-					Now = state.Now,
-					Of = function(): number
-						return target
-					end,
-					Count = have,
-					Goal = have,
-					TimeOf = function(): number?
-						return nil
-					end,
-					FullAt = function(): number?
-						return nil
-					end,
-					ZIndex = 5,
-				}, {
-					Position = UDim2.fromOffset(Look.BAR.X, Look.BAR.Y),
-					-- A bundle's title has no way to it but the bundle: no count to show.
-					Visible = not isBundleTitle(entry),
-				}),
-				Bits.Label({
-					Name = "Figure",
-					AnchorPoint = Vector2.new(0, 0.5),
-					Position = UDim2.fromOffset(Look.FIGURE_X, Look.BAR.Y + SegmentBar.HEIGHT / 2),
-					Size = UDim2.fromOffset(Look.FIGURE_WIDTH, Look.FIGURE_TEXT),
-					TextSize = Look.FIGURE_TEXT,
-					AutoLocalize = false,
-					TextColor3 = function()
-						return if have() >= target or isOwned() then Palette.Green else Palette.White
-					end,
-					Visible = not isBundleTitle(entry),
-					Text = function()
-						return figureText(have(), target)
-					end,
-				}),
-				Bits.Label({
-					Name = "Rarity",
-					AnchorPoint = Vector2.new(0.5, 0.5),
-					Position = UDim2.fromOffset(Look.STATE.X, Look.RARITY_Y),
-					Size = UDim2.fromOffset(Look.RARITY_WIDTH, Look.RARITY_TEXT),
-					TextSize = TextFit.Fit(rarity.Text, Look.RARITY_TEXT, Look.RARITY_WIDTH, Look.LEAST),
-					TextXAlignment = Enum.TextXAlignment.Center,
-					TextColor3 = accent,
-					Text = rarity.Text,
-				}),
-				-- Under it: worn's tick, a padlock, or the bundle.
-				create("Frame")({
-					Name = "State",
-					AnchorPoint = Vector2.new(0.5, 0.5),
-					Position = UDim2.fromOffset(Look.STATE.X, Look.STATE.Y),
-					Size = UDim2.fromOffset(Look.STATE_GLYPH, Look.STATE_GLYPH),
-					BackgroundTransparency = 1,
-					ZIndex = 5,
-					Components.Picture(EIcons.Check, {
-						AnchorPoint = Vector2.new(0.5, 0.5),
-						Position = UDim2.fromScale(0.5, 0.5),
-						Size = Components.PictureBox(Look.STATE_GLYPH),
-						ImageColor3 = Palette.Green,
-						Visible = isWorn,
-						ZIndex = 6,
+					Ribbon.Build({
+						Corner = "TopRight",
+						Text = "NEW",
+						Color = Palette.Pink,
+						IsShown = function()
+							return newOnVisit()[id] == true and dealt() >= 1
+						end,
+						Along = Look.NEW_ALONG,
+						Thickness = Look.NEW_THICKNESS,
+						TextSize = Look.NEW_TEXT,
+						CallOrder = index,
+						ZIndex = 7,
 					}),
-					Components.Picture(EIcons.Lock, {
-						AnchorPoint = Vector2.new(0.5, 0.5),
-						Position = UDim2.fromScale(0.5, 0.5),
-						Size = Components.PictureBox(Look.STATE_GLYPH - 4),
-						ImageTransparency = 0.25,
-						Visible = function()
-							return not isOwned()
-						end,
-						ZIndex = 6,
-					}),
-					Lettered.Words({
-						AnchorPoint = Vector2.new(0.5, 0),
-						Position = UDim2.new(0.5, 0, 1, 1),
-						Size = Look.STATE_TEXT,
-						ZIndex = 5,
-						Color = function(): Color3
-							if isWorn() then return Palette.Green end
-							return if isBundleTitle(entry) then Palette.Gold else Palette.Lavender
-						end,
-						Visible = function()
-							return isWorn() or not isOwned()
-						end,
-						Text = function()
-							if isWorn() then return "WORN" end
-							return if isBundleTitle(entry) then "BUNDLE" else "LOCKED"
-						end,
-					}),
-				}),
-			}),
-			Ribbon.Build({
-				Corner = "TopRight",
-				Text = "NEW",
-				Color = Palette.Pink,
-				IsShown = function()
-					return newOnVisit()[id] == true and dealt() >= 1
-				end,
-				Along = Look.NEW_ALONG,
-				Thickness = Look.NEW_THICKNESS,
-				TextSize = Look.NEW_TEXT,
-				CallOrder = index,
-				ZIndex = 7,
-			}),
+				}
+			end),
 		}) :: TextButton
 	end
 

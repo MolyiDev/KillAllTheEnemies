@@ -502,6 +502,18 @@ function Stage.Begin(): boolean
 	return true
 end
 
+-- The kick's spring, solved over `dt` rather than stepped through it: stepped, frames slower than about 12 a second
+-- threw the camera billions of studs off, and a phone just past its loading screen showed empty space (2026-12-21).
+local function stepKick(dt: number)
+	local decay = Tune.KICK_DAMP / 2
+	local rate = math.sqrt(Tune.KICK_STIFF - decay * decay)
+	local fall = math.exp(-decay * dt)
+	local cos, sin = math.cos(rate * dt), math.sin(rate * dt) / rate
+	local from, speed = kick, kickSpeed
+	kick = fall * (from * cos + (speed + decay * from) * sin)
+	kickSpeed = fall * (speed * cos - (decay * speed + Tune.KICK_STIFF * from) * sin)
+end
+
 -- One frame of the scene: the worlds, the camera, the pods and the bodies. Writes each member's HeadAt.
 function Stage.Step(state: Types.TState, times: Types.TClock, dt: number, arriveAt: (Types.TMember) -> number)
 	if not bay then return end
@@ -516,8 +528,7 @@ function Stage.Step(state: Types.TState, times: Types.TClock, dt: number, arrive
 
 	showSince = if state.IsOpen() then times.Elapsed() else showSince + dt
 
-	kickSpeed += (-kick * Tune.KICK_STIFF - kickSpeed * Tune.KICK_DAMP) * dt
-	kick += kickSpeed * dt
+	stepKick(dt)
 	local camera = Workspace.CurrentCamera
 	local dolly = 1 - (1 - math.clamp(showSince / Tune.DOLLY, 0, 1)) ^ 3
 	local from = Tune.EYE_FROM:Lerp(Tune.EYE, dolly) + Vector3.new(0, kick, 0)

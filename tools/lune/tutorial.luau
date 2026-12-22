@@ -7,7 +7,7 @@
 -- or TutorialCore.
 -- The map comes out of the Game place open in Studio:
 --   python3 tools/maps/pull.py FossilDig <map.rbxm>
---   lune run tools/lune/tutorial.luau "$PWD" <map.rbxm> [a policy, all or spots] [another TutorialService/init.luau]
+--   lune run tools/lune/tutorial.luau "$PWD" <map.rbxm> [a policy, all, again or spots] [another TutorialService/init.luau]
 -- SEED sets the player's run and shots; LOG=1 prints every step told.
 local fs = require("@lune/fs")
 local process = require("@lune/process")
@@ -473,7 +473,16 @@ local function newGame()
 	local services = "ServerScriptService/Server/Services/"
 	H.Stub(services .. "EnemiesService", EnemiesService)
 
-	H.Stub("ServerScriptService/GlobalServer/Services/DatabaseService", { Update = function() end })
+	-- The save: what the tutorial writes of itself (HasLanded, Step).
+	G.Profile = { Tutorial = { Step = 0 } }
+	H.Stub("ServerScriptService/GlobalServer/Services/DatabaseService", {
+		Get = function()
+			return G.Profile
+		end,
+		Update = function(_, mutate)
+			return mutate(G.Profile) == true
+		end,
+	})
 	-- What the onboarding funnel is told, each step once as the real service keeps it, and how each beat ended.
 	G.Funnel, G.Beats = {}, {}
 	H.Stub("ServerScriptService/GlobalServer/Services/AnalyticsEventsService", {
@@ -1119,9 +1128,46 @@ local function spots(): boolean
 	return #rexNone == 0 and #pourNone == 0 and cut == 0
 end
 
+-- ============================== Left half way ==============================
+
+-- The scene the tutorial's client is told to start at (Cutscenes.TutorialField's third) by what the save has seen.
+local function again(): boolean
+	local isRight = true
+	local function starts(hasLanded: boolean?, asked: number?, wanted: number)
+		local G = newGame()
+		G.Profile.Tutorial.HasLanded = hasLanded
+		local told: number?
+		G.OnTold = function(event: string, _, _, scene: number)
+			if event == "TutorialField" then told = scene end
+		end
+		G.Service.SetOn(true, asked)
+		assert(G.Service.Begin({ G.Player }), "no field on this map")
+		if told ~= wanted then
+			print(`  FAIL: seen {hasLanded}, asked {asked}: starts at {told}, not {wanted}`)
+			isRight = false
+		end
+		G.Beat(G.TutorialCore.EBeats.Coming)
+		if G.Profile.Tutorial.HasLanded ~= hasLanded then
+			print("  FAIL: landed before the pod hit")
+			isRight = false
+		end
+		G.Beat(G.TutorialCore.EBeats.Hit)
+		if not G.Profile.Tutorial.HasLanded then
+			print("  FAIL: the landing is not kept")
+			isRight = false
+		end
+	end
+	starts(nil, nil, 0)
+	starts(true, nil, 6)
+	starts(true, 1, 1)
+	print(`left half way: {if isRight then "PASS" else "FAIL"}`)
+	return isRight
+end
+
 local isGood = true
-if WANTED == "all" or WANTED == "spots" then isGood = spots() end
-if WANTED ~= "spots" then
+if WANTED == "all" or WANTED == "again" then isGood = again() and isGood end
+if WANTED == "all" or WANTED == "spots" then isGood = spots() and isGood end
+if WANTED ~= "spots" and WANTED ~= "again" then
 	for _, name in if WANTED == "all" then ORDER else { WANTED } do
 		if not play(name) then isGood = false end
 	end

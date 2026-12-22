@@ -158,7 +158,7 @@ TutorialCore.ESteps = table.freeze({
 	-- A wave's or the stand's crystal near the commander shines for POUR_CHARGE, then pours its dead out (at: its
 	-- feet). Told once for each crystal in turn, inside the step it serves (the client keeps that step).
 	Pour = 16,
-	-- The one pod still falling, steered to where the commander is now (at, to: as OnePod's), and its place settled
+	-- The one pod still out of sight, its place moved to where the commander is now (at, to: as OnePod's), and its place settled
 	-- ONE_POD_LOCK before it lands (at, to): the run to it starts there. Told inside OnePod.
 	PodAim = 17,
 	PodLock = 18,
@@ -197,10 +197,12 @@ TutorialCore.LAST_MARKED = 3
 TutorialCore.SHARD_FLIGHT = 1.6
 -- The one pod (the user's, 2026-12-20): called once the Cannon's blast has cleared the field, it lands this long (game
 -- seconds) after GOOBER says so (its fall is drawn over the last of it), by the commander wherever they have got to
--- (the user's, 2026-12-21: never a place chosen beforehand, nor marked): it steers after them until ONE_POD_LOCK before
--- it lands. From there the body is run for them, no prompt: turned to it as it comes down, and in at its door.
+-- (the user's, 2026-12-21: never a place chosen beforehand, nor marked): its place follows them until ONE_POD_LOCK before
+-- it lands, just before it is in sight (dropPodShow's FALL_SHOWN, 2.2, and the message's way there), so its fall is one
+-- straight line (the user's, 2026-12-21: steered in sight it swung about the sky). From there the body is run for them,
+-- no prompt: turned to it as it comes down, and in at its door.
 TutorialCore.ONE_POD_WAIT = 4
-TutorialCore.ONE_POD_LOCK = 0.95
+TutorialCore.ONE_POD_LOCK = 2.4
 -- The pod's dome round it from its landing (studs: the user's, 2026-12-20, up as it lands and a little bigger), run
 -- into, clawed at by the dead until the lift-off bursts it.
 TutorialCore.POD_DOME_RADIUS = 14
@@ -263,8 +265,9 @@ TutorialCore.SLOW_SCALE = 0.11
 TutorialCore.ESCAPE_SECONDS = 39.15
 -- Its results are up this long at its end, then the squad goes to the lobby.
 TutorialCore.ESCAPE_RESULTS_SECONDS = 5
--- The mission its results say comes next: Rescue Bravo (Data/Missions/Bravo).
-TutorialCore.NEXT_MISSION = 4
+-- The mission its results say comes next: the one the first PLAY opens on, Break the Crystals (Data/Missions/Crystals).
+-- Rescue Bravo is levels away: the card says it is the way there.
+TutorialCore.NEXT_MISSION = 1
 -- `tutorial scene <n>`: the scenes past the intro the server sets the story up for (StationController/Scenes' numbers,
 -- PlanTutorial.md "The scenes, numbered": change them together). 1 to 7 are the intro's, played from their start on its
 -- client; SCAN the story from the scan, CHARGE from the stand's end (the T-Rex's arrival), CANNON the same with the

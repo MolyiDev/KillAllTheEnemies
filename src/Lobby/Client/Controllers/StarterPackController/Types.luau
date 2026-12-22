@@ -37,10 +37,8 @@ export type TBadgeLook = {
 	-- The light behind it.
 	Glow: Color3,
 	Things: { [string]: TThingLook },
-	-- Its sounds' bank folder (SoundsCore's dotted group): its things' landings and, past the Starter Pack, its Act.
+	-- Its sounds' bank folder (SoundsCore's dotted group): its things' landings and a bundle's Act.
 	Sounds: string,
-	-- How long before its thing lands a landing's sound starts (its flight is in it).
-	LandLead: number?,
 	-- Where the light catches it, from the picture's middle (shares of it), one after another.
 	Twinkles: { Vector2 },
 	-- The saving's middle from the badge's top left, when not at the picture's upper right.

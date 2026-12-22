@@ -9,6 +9,7 @@ local Components = require(script.Parent.Parent.Components)
 local Hand = require(script.Parent.Parent.Hand)
 local Heading = require(script.Parent.Parent.Heading)
 local ItemCard = require(script.Parent.Parent.ItemCard)
+local Kept = require(script.Parent.Parent.Kept)
 local Motion = require(script.Parent.Parent.Motion)
 local ScreenMotion = require(script.Parent.Parent.ScreenMotion)
 local Scrollbar = require(script.Parent.Parent.Scrollbar)
@@ -242,7 +243,7 @@ local function page(
 		end)
 	end
 
-	local pieces: { Instance } = {}
+	local pieces: { any } = {}
 	local row = 0
 	if hasProfile then
 		table.insert(
@@ -282,8 +283,17 @@ local function page(
 				Layout.LEFT + Layout.STEP.X * column + Layout.CARD.X / 2,
 				cardsTop + Layout.STEP.Y * line + Layout.CARD.Y / 2 + 8
 			)
-			local dealt = dealtAt(row + line, column + 1, middle.Y - Layout.CARD.Y / 2, middle.Y + Layout.CARD.Y / 2)
-			table.insert(pieces, card(state, actions, action, middle, dealt))
+			local cardTop, cardBottom = middle.Y - Layout.CARD.Y / 2, middle.Y + Layout.CARD.Y / 2
+			local dealt = dealtAt(row + line, column + 1, cardTop, cardBottom)
+			-- Out of the window as the page comes up: a moment later (Kept.Soon).
+			table.insert(
+				pieces,
+				Kept.Soon(function(): TextButton
+					return card(state, actions, action, middle, dealt)
+				end, function(): boolean
+					return isSeen(cardTop, cardBottom)
+				end)
+			)
 		end
 		row += math.ceil(#section.Actions / Layout.COLUMNS)
 	end

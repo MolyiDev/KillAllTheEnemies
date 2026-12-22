@@ -44,6 +44,7 @@ local UpgradesCore = require(ReplicatedStorage.GlobalShared.Core.UpgradesCore)
 local Components = require(ReplicatedStorage.GlobalShared.ECS.Components)
 local World = require(ReplicatedStorage.GlobalShared.ECS.Worlds.World)
 local domes = require(ReplicatedStorage.GlobalShared.Utils.domes)
+local isRealPoint = require(ReplicatedStorage.GlobalShared.Utils.isRealPoint)
 local getCharacterEntityFromPlayer =
 	require(ReplicatedStorage.GlobalShared.Utils.Functions.getCharacterEntityFromPlayer)
 local TData = require(ReplicatedStorage.Types.TData)
@@ -634,7 +635,7 @@ end
 local function cast(player: Player, slot: number, aimPoint: Vector3, isScripted: boolean)
 	local field = Field.Current
 	if not field or field.IsPaused() then return end
-	if aimPoint.X ~= aimPoint.X or aimPoint.Y ~= aimPoint.Y or aimPoint.Z ~= aimPoint.Z then return end
+	if not isRealPoint(aimPoint) then return end
 	local loadout = loadoutOf(player)
 	local now = field.Clock()
 	local characterEntity, root, instanceId = field.Caster(player)

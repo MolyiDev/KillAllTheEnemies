@@ -1,5 +1,5 @@
 -- The loading screen on joining either place (GlobalClient.UI.LoadingScreen draws it). It covers Roblox's default
--- screen at once, fills the bar with the icons and the UI's sounds (LOADING), then creeps while the place gets ready
+-- screen at once, fills the bar with the UI's images alone (LOADING), then creeps while the place gets ready
 -- (LoadingGate: the lobby's profile, a run's start), pays off and lifts off the world. A teleport in carries the still
 -- copy of the cover the last place drew (TeleportCoverController): it goes up first and the screen opens under it as
 -- an arrival, so the place change shows one unbroken screen.
@@ -28,7 +28,13 @@ local BASE = Color3.fromRGB(22, 16, 44)
 local SKIP_AFTER_SECONDS = 2
 -- The assets fill the bar this far, within this budget; the place's readiness fills the rest.
 local ASSETS_SHARE = 0.65
-local ASSETS_SECONDS = 15
+-- The most the screen waits for the UI's images, from the place being in. They go on coming in behind it, for as long
+-- as IMAGES_SECONDS; what nothing on the first screen shows has REST_SECONDS, after them.
+local ASSETS_SECONDS = 6
+local IMAGES_SECONDS = 60
+local REST_SECONDS = 60
+-- The UI's sounds and the music woken a frame, once the images are in.
+local WAKES_PER_FRAME = 6
 -- Past this, the screen pays off and lifts whatever the place says. Counted from the end of this player's own ad, and
 -- over playerPresence's cap and MatchService's waits together: a run starts once a squadmate's ad is over too.
 local READY_CAP_SECONDS = 75
@@ -57,11 +63,52 @@ local arriving = TeleportService:GetArrivingTeleportGui()
 if arriving then arriving.Parent = PlayerGui end
 ReplicatedFirst:RemoveDefaultLoadingScreen()
 
+-- Labels for the images named in `value` (an id, or a table of them, nested), each id once.
+local seen: { [string]: boolean } = {}
+local function addImages(value: any, into: { Instance })
+	if type(value) == "table" then
+		for _, inner in value do
+			addImages(inner, into)
+		end
+		return
+	end
+	if type(value) ~= "string" or string.sub(value, 1, 13) ~= "rbxassetid://" or seen[value] then return end
+	seen[value] = true
+	-- On a label, never the bare id (preloadAssets says why).
+	local label = Instance.new("ImageLabel")
+	label.Image = value
+	table.insert(into, label)
+end
+
+-- Every image the UI draws from (Icons' atlases, the panel texture and the showcase art): all the screen waits for.
+-- Asked for while the rest of the place still replicates, so the two downloads overlap: Icons and preloadAssets require
+-- nothing, so both load as soon as they are in themselves.
+local images: { Instance } = {}
+local areImagesIn = false
+local imagesShare = 0
+local onImagesShare: ((share: number) -> ())? = nil
+
+local function fetchImagesAsync()
+	local client = StarterPlayer:WaitForChild("StarterPlayerScripts"):WaitForChild("GlobalClient")
+	addImages(require(client:WaitForChild("UI"):WaitForChild("Icons")), images)
+	local fetch = require(client:WaitForChild("Utils"):WaitForChild("preloadAssets"))
+	local _, failedCount = fetch(images, IMAGES_SECONDS, function()
+		return false
+	end, function(share: number)
+		imagesShare = share
+		if onImagesShare then onImagesShare(share) end
+	end)
+	areImagesIn = true
+	if failedCount > 0 then warn(`[LoadingScreen] {failedCount} image requests failed`) end
+end
+
+task.spawn(fetchImagesAsync)
+
 if not game:IsLoaded() then game.Loaded:Wait() end
 step("place loaded")
+local placeLoadedAt = os.clock()
 
 local UI = StarterPlayer:WaitForChild("StarterPlayerScripts"):WaitForChild("GlobalClient"):WaitForChild("UI")
-local Icons = require(UI:WaitForChild("Icons"))
 local LoadingGate = require(UI:WaitForChild("LoadingGate"))
 local LoadingScreen = require(UI:WaitForChild("LoadingScreen"))
 local preloadAssets = require(UI.Parent:WaitForChild("Utils"):WaitForChild("preloadAssets"))
@@ -139,70 +186,61 @@ firstCover:Destroy()
 if arriving and not isArrival then arriving:Destroy() end
 LoadingGate.Screen = screen
 screen.SetPhase("LOADING", 0, ASSETS_SHARE)
+-- With none in yet it is left to creep.
+if imagesShare > 0 then screen.SetProgress(imagesShare) end
+onImagesShare = screen.SetProgress
 
--- Every image the UI draws from (Icons' atlases, the panel texture and the showcase art), and the UI's sounds and the
--- music, woken (their Sounds come with no id: SoundsCore).
-local assets: { Instance } = {}
-local seen: { [string]: boolean } = {}
-
-local function addImages(value: any)
-	if type(value) == "table" then
-		for _, inner in value do
-			addImages(inner)
-		end
-		return
-	end
-	if type(value) ~= "string" or string.sub(value, 1, 13) ~= "rbxassetid://" or seen[value] then return end
-	seen[value] = true
-	-- On a label, never the bare id (preloadAssets says why).
-	local label = Instance.new("ImageLabel")
-	label.Image = value
-	table.insert(assets, label)
-end
-
-addImages(Icons)
-local sounds = ReplicatedStorage:WaitForChild("Sounds")
-for _, name in { "UI", "Music" } do
-	local folder = sounds:FindFirstChild(name)
-	if not folder then continue end
-	for _, sound in folder:GetDescendants() do
-		if not sound:IsA("Sound") then continue end
-		SoundsCore.Wake(sound)
-		table.insert(assets, sound)
-	end
-end
-
--- Preload the dome and upgrade pod meshes/textures (and the boss dome effects/sounds they share) so the dome's
--- pixelated tiles appear immediately on its first rise, and a pod falls drawn, instead of streaming in late. An
--- event's own models come with it, a wave or more ahead (warmAssets.Events).
-local models = ReplicatedStorage:FindFirstChild("Models")
-local events = if models then models:FindFirstChild("Events") else nil
-if events then
-	for _, name in { "Dome", "UpgradePod" } do
-		local entry = events:FindFirstChild(name)
-		if not entry then continue end
-		table.insert(assets, entry)
-		for _, child in entry:GetDescendants() do
-			if child:IsA("Texture") then addImages(child.Texture) end
+-- What the first screen neither draws nor plays, fetched behind it: a wait on it held a cached PC's join 4 s (2026-12-21).
+-- The UI's sounds and the music come first, woken a few a frame (their Sounds come with no id: SoundsCore), and one
+-- asked for before its turn wakes by itself. Then the dome's and the upgrade pod's meshes and textures, with the boss
+-- dome's effects and cues they share, so the dome's pixelated tiles appear at once on its first rise and a pod falls
+-- drawn: a wave or more away. An event's own models come with it (warmAssets.Events).
+local function fetchRestAsync()
+	local sounds = ReplicatedStorage:WaitForChild("Sounds")
+	local woken = 0
+	for _, name in { "UI", "Music" } do
+		local folder = sounds:FindFirstChild(name)
+		if not folder then continue end
+		for _, sound in folder:GetDescendants() do
+			if not sound:IsA("Sound") then continue end
+			SoundsCore.Wake(sound)
+			woken += 1
+			if woken % WAKES_PER_FRAME == 0 then task.wait() end
 		end
 	end
-end
-local effects = ReplicatedStorage:FindFirstChild("Effects")
-local trexFxFolder = if effects then effects:FindFirstChild("TRexFx") else nil
-if trexFxFolder then table.insert(assets, trexFxFolder) end
-local bossesSounds = sounds:FindFirstChild("Bosses")
-local trexSounds = if bossesSounds then bossesSounds:FindFirstChild("TRex") else nil
-if trexSounds then
-	for _, name in { "ShieldUp", "ShieldHit", "ShieldBreak" } do
-		local cue = trexSounds:FindFirstChild(name)
-		if not cue then continue end
-		table.insert(assets, cue)
-		-- A clip, or a bag of takes (ShieldHit).
-		SoundsCore.Wake(cue)
-		for _, take in cue:GetChildren() do
-			SoundsCore.Wake(take)
+
+	local rest: { Instance } = {}
+	local models = ReplicatedStorage:FindFirstChild("Models")
+	local events = if models then models:FindFirstChild("Events") else nil
+	if events then
+		for _, name in { "Dome", "UpgradePod" } do
+			local entry = events:FindFirstChild(name)
+			if not entry then continue end
+			table.insert(rest, entry)
+			for _, child in entry:GetDescendants() do
+				if child:IsA("Texture") then addImages(child.Texture, rest) end
+			end
 		end
 	end
+	local effects = ReplicatedStorage:FindFirstChild("Effects")
+	local trexFxFolder = if effects then effects:FindFirstChild("TRexFx") else nil
+	if trexFxFolder then table.insert(rest, trexFxFolder) end
+	local bossesSounds = sounds:FindFirstChild("Bosses")
+	local trexSounds = if bossesSounds then bossesSounds:FindFirstChild("TRex") else nil
+	if trexSounds then
+		for _, name in { "ShieldUp", "ShieldHit", "ShieldBreak" } do
+			local cue = trexSounds:FindFirstChild(name)
+			if not cue then continue end
+			-- A clip, or a bag of takes (ShieldHit).
+			SoundsCore.Wake(cue)
+			for _, take in cue:GetChildren() do
+				SoundsCore.Wake(take)
+			end
+		end
+	end
+	preloadAssets(rest, REST_SECONDS, function()
+		return false
+	end, function() end)
 end
 
 local function leave()
@@ -226,11 +264,13 @@ if game.PlaceId ~= EPlaceIds.Game then
 	end)
 end
 
-local completed, failedCount = preloadAssets(assets, ASSETS_SECONDS, screen.IsLeaving, screen.SetProgress)
-if not completed and not screen.IsLeaving() then warn("[LoadingScreen] Preload ran out of time; continuing") end
-if failedCount > 0 then warn(`[LoadingScreen] {failedCount} asset requests failed`) end
+while not areImagesIn and not screen.IsLeaving() and os.clock() - placeLoadedAt < ASSETS_SECONDS do
+	task.wait()
+end
+onImagesShare = nil
+task.spawn(fetchRestAsync)
 if screen.IsLeaving() then return end
-step(`{#assets} assets in`)
+step(if areImagesIn then `{#images} images in` else `gave up on {#images} images at {math.floor(imagesShare * 100)}%`)
 LoadingGate.MarkLoaded()
 
 LoadingGate.OnWaiting(function(text: string)

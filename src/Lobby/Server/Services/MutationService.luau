@@ -16,6 +16,7 @@ local ShopService = require(ServerScriptService.GlobalServer.Services.ShopServic
 local commandContext = require(ServerScriptService.GlobalServer.Utils.commandContext)
 local commandSaves = require(ServerScriptService.GlobalServer.Utils.commandSaves)
 local commandTargets = require(ServerScriptService.GlobalServer.Utils.commandTargets)
+local prizes = require(ServerScriptService.GlobalServer.Utils.prizes)
 local savedThings = require(ServerScriptService.GlobalServer.Utils.savedThings)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local PotionsCore = require(ReplicatedStorage.GlobalShared.Core.PotionsCore)
@@ -333,10 +334,11 @@ MutationService.OnStart = function()
 
 	-- Each product sells its count of brews (one not created yet is 0, which Register skips).
 	for count, productId in PotionsCore.BREW_PRODUCTS do
-		PurchasesService.Register(productId, function(_player: Player, profile: TProfile.TProfile)
-			local mutation = profile.Mutation or PotionsCore.Empty()
-			mutation.BrewsBought = (mutation.BrewsBought or 0) + count
-			profile.Mutation = mutation
+		PurchasesService.Register(productId, function(player: Player, profile: TProfile.TProfile)
+			-- As Gems where paid random items are restricted, where none is offered.
+			local isRestricted = ShopService.IsRandomRestricted(player)
+			prizes.Grant(profile, { { Kind = "Brews", Amount = count } }, { IsRandomRestricted = isRestricted })
+			AnalyticsEventsService.SetSource(profile, EEconomySources.Robux, "Brews")
 			return true
 		end)
 	end

@@ -48,6 +48,8 @@ export type TPortrait = {
 
 type TTrooper = {
 	State: Clock.TState,
+	-- Their own state while a stage has them (Stage).
+	Kept: Clock.TState?,
 	-- The look last sampled, and the face drawn into Grid: drawn again only when the face's own fields change, each
 	-- drawing a new Version.
 	Look: Draw.TLook,
@@ -63,6 +65,8 @@ type TTrooper = {
 
 -- The time every face is drawn at (a story gives its own).
 local now = UiClock.Now
+-- The clock put aside while a stage has the faces.
+local keptNow: (() -> number)? = nil
 
 local function newLook(): Draw.TLook
 	return {
@@ -83,6 +87,7 @@ local troopers: { TTrooper } = {}
 for index, data in Data.TROOPERS do
 	troopers[index] = {
 		State = Clock.New(index * 1.7, data.HasGlasses),
+		Kept = nil,
 		Look = newLook(),
 		Drawn = newLook(),
 		Grid = table.create(Draw.N * Draw.N, 0),
@@ -156,6 +161,32 @@ end
 -- Held still (shut in the crystal) or let live again.
 function bravoFace.SetStill(index: number, isStill: boolean)
 	Clock.SetStill(troopers[index].State, isStill)
+end
+
+-- The four's faces taken onto a stage of their own (the squad's photo): each in `moods`, drawn at `clock`, their blinks
+-- and glances counted on it, nothing of the radio's (a voice cut off holds its mouth open) with them, so a stage run
+-- twice shows the same faces. Nil gives them back as they were.
+function bravoFace.Stage(clock: (() -> number)?, moods: { string }?)
+	for index, trooper in troopers do
+		local own = trooper.Kept or trooper.State
+		if not clock then
+			trooper.State, trooper.Kept = own, nil
+			continue
+		end
+		local state = Clock.New(index * 1.7, own.HasGlasses)
+		state.IsActing = true
+		local mood = if moods then moods[index] else nil
+		if mood then
+			state.Mood, state.Was = mood, mood
+		end
+		trooper.State, trooper.Kept = state, own
+	end
+	if clock then
+		keptNow = keptNow or now
+		now = clock
+	elseif keptNow then
+		now, keptNow = keptNow, nil
+	end
 end
 
 -- The part their face is worn on: the head's own shape a hair bigger and clear, carried by the head. The engine draws no

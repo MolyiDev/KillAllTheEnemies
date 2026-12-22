@@ -10,7 +10,6 @@ local PhotoProps = {}
 
 local UP = Vector3.yAxis
 local RIGHT, LEFT = 3, 4
-
 local Tune = table.freeze({
 	-- The phone's flight: out of Mira's hand (seconds of the moment) into Reyes's, where that is (the set's frame), how
 	-- hard it falls (studs a second a second: slower than the world's, so it is seen), how many times it turns over and
@@ -36,10 +35,10 @@ local Tune = table.freeze({
 })
 PhotoProps.THROWN, PhotoProps.CAUGHT, PhotoProps.CATCH = Tune.THROWN, Tune.CAUGHT, Tune.CATCH
 
+local FIST = CFrame.new(0, -1, 0)
 -- The phone on an arm: as it stands before Mira while she reads it (her chest's frame: over her fist, its screen to her
 -- face), taken into the frame of the arm her reading pose has; and in Reyes's hand, its screen out.
 local READING = CFrame.new(1, 0.5, 0) * CFrame.Angles(1.25, 0, -0.42) * CFrame.new(0.5, -0.5, 0)
-local FIST = CFrame.new(0, -1, 0)
 local IN_MIRAS = READING:Inverse()
 	* (CFrame.new((READING * FIST).Position + Vector3.new(-0.12, 0.42, -0.02)) * CFrame.Angles(-0.35, math.pi, 0))
 -- The way from Doc's fist to his cup (his own frame): across him and a little ahead.
@@ -130,11 +129,9 @@ local function stepPhone(props: TProps, set: CFrame, bodies: { [string]: Command
 end
 
 -- The mug on the end of Doc's right arm, held level whatever the arm does, tipping a little as it is carried about.
-local function stepMug(props: TProps, set: CFrame, doc: Commander.TBody, dt: number)
+local function stepMug(props: TProps, set: CFrame, doc: Commander.TBody, fist: Vector3, dt: number)
 	local mug = props.Mug
 	if not mug then return end
-	local arm = Commander.PartNow(doc, RIGHT)
-	local fist = arm * FIST.Position
 	local was = props.HandWas
 	local speed = if was and dt > 0 then set:VectorToObjectSpace((fist - was) / dt) else Vector3.zero
 	props.HandWas = fist
@@ -156,7 +153,7 @@ end
 -- A frame of them at `m` of the moment, `bodies` as they stand now.
 function PhotoProps.Step(props: TProps, set: CFrame, bodies: { [string]: Commander.TBody }, m: number, dt: number)
 	stepPhone(props, set, bodies, m)
-	if bodies.Doc then stepMug(props, set, bodies.Doc, dt) end
+	if bodies.Doc then stepMug(props, set, bodies.Doc, Commander.PartNow(bodies.Doc, RIGHT) * FIST.Position, dt) end
 end
 
 return PhotoProps

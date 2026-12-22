@@ -54,6 +54,11 @@ local running: { [number]: TRunning } = {}
 -- When each admin last announced (os.clock).
 local announcedAt: { [number]: number } = {}
 
+-- Whether any is going on: bodies may be flung, light or fast by it.
+function AbuseService.IsAny(): boolean
+	return next(running) ~= nil
+end
+
 local function idsOf(players: { Player }): { number }
 	local userIds = table.create(#players)
 	for index, player in players do

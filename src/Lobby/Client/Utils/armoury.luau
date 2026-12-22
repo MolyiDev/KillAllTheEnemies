@@ -10,6 +10,7 @@
 -- burst in the moment's colour, flares the gun's own glow and dips the camera. A gun whose model carries several looks
 -- of its body (`Body` and its `Body<Name>` twins: the Potion Flask's rainbow and five potions) shows each in turn, lit,
 -- hopping into the next in a burst of that look's glow. Only this client has any of it.
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local Workspace = game:GetService("Workspace")
@@ -20,6 +21,7 @@ local heldSize = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.h
 local showRoom = require(script.Parent.showRoom)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local GunsCore = require(ReplicatedStorage.GlobalShared.Core.GunsCore)
+local GunPaintController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.GunPaintController)
 
 local Progress = Motion.Progress
 
@@ -231,7 +233,9 @@ local function makeCopy(gunId: number, look: number): TCopy?
 	if not picture or not base then return nil end
 	local model = picture.Model:Clone()
 	GunPicture.HideTwins(model)
-	heldSize(model, GunsCore.Look(base, look))
+	local gun = GunsCore.Look(base, look)
+	heldSize(model, gun)
+	GunPaintController.Track(model, Players.LocalPlayer, gun)
 	-- The picture's turn, round wherever the scale left the model (only the frame's turn matters: its middle is measured).
 	local axes = CFrame.fromMatrix(model:GetBoundingBox().Position, picture.Barrel, picture.Up)
 

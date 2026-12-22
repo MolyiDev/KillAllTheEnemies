@@ -56,7 +56,8 @@ and breaks at runtime): `blink/.blink` for hot gameplay (both places), `blink/Me
 `Profile`, `Lobby`, `Console`), required as `GlobalClient.NetworkMeta` / `GlobalServer.NetworkMeta`. Domain files live
 in `blink/Client` and `blink/Server`, each imported by one network, never both. Single-value payloads are written bare
 (`data: boolean`): `(boolean)` does not parse. Blink comments are `--`, not `//`. Never use plain RemoteEvents for game
-traffic. **An event takes one listener in a place**: a second `.On` replaces the first without a word (the rest's cards
+traffic. `blink/postprocess.py` gives each player 120 events a second on each remote (240 at once) and drops the rest:
+nothing honest may send more, so what is dragged or held is sent on a beat, never every frame. **An event takes one listener in a place**: a second `.On` replaces the first without a word (the rest's cards
 stayed up once `PodController` took `Rest.Choice`). One system listens and passes it on as a signal
 (`MatchController.OnMatchStarted`, `RestController.OnChoice`).
 

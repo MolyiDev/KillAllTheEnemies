@@ -10,6 +10,7 @@ local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local ItemCard = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ItemCard)
+local Kept = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Kept)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local Scrollbar = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Scrollbar)
@@ -196,7 +197,14 @@ local function card(
 	})
 end
 
--- The grid of look place `place`, drawn while the picked slot is of it and ITEMS is the tab.
+-- Whether place `place`'s grid is the one drawn: the picked slot is of it, and ITEMS is the tab. Reads vide sources.
+local function isGridOn(state: Types.TEquipmentState, place: string): boolean
+	local current = state.Slot()
+	if EquipmentCore.PlaceOf[current] ~= place or Sections.OfSlot(current).Key ~= state.Section() then return false end
+	return #Sections.OfSlot(EquipmentCore.SlotsOf[place][1]).Tabs == 0 or state.Tab() == "Items"
+end
+
+-- The grid of look place `place`, drawn while isGridOn.
 local function grid(
 	state: Types.TEquipmentState,
 	actions: Types.TEquipmentActions,
@@ -209,11 +217,7 @@ local function grid(
 	local isPlain = #section.Tabs == 0
 	local top = (if isPlain then Layout.PLAIN_CONTENT_TOP else Layout.CONTENT_TOP) - Layout.CARD_TOP
 	local isOn = derive(function(): boolean
-		local current = state.Slot()
-		if EquipmentCore.PlaceOf[current] ~= place or Sections.OfSlot(current).Key ~= state.Section() then
-			return false
-		end
-		return isPlain or state.Tab() == "Items"
+		return isGridOn(state, place)
 	end)
 	-- One place's grid is drawn at a time: the others' deals never run (Parts.WhileOn).
 	state = Parts.WhileOn(state, isOn)
@@ -377,7 +381,8 @@ function Items.Build(
 	owns: (EquipmentCore.TLook) -> boolean,
 	height: () -> number
 ): Frame
-	-- Built again as what is owned changes, so owned cards stand first.
+	-- Built again as what is owned changes, so owned cards stand first: the one drawn at once, the others each on its
+	-- turn (Kept.Later). All of them at once were most of the page's 16,000 objects.
 	local grids = derive(function()
 		state.OwnedLooks()
 		state.Owned()
@@ -385,7 +390,14 @@ function Items.Build(
 			debug.profilebegin("LockerGrids")
 			local built = {}
 			for _, place in EquipmentCore.PLACES do
-				table.insert(built, grid(state, actions, owns, place, height))
+				table.insert(
+					built,
+					Kept.Later(function(): Frame
+						return grid(state, actions, owns, place, height)
+					end, function(): boolean
+						return isGridOn(state, place)
+					end)
+				)
 			end
 			debug.profileend()
 			return built

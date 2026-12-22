@@ -348,10 +348,11 @@ BlackMarketService.OnStart = function()
 
 	-- Granted once the dialog has closed, so she spins the new six in front of the buyer and never under it. The write
 	-- tells them of it (OnProfileChanged).
-	PurchasesService.Register(BlackMarketCore.RESTOCK_PRODUCT, function(_player: Player, profile: TProfile.TProfile)
+	PurchasesService.Register(BlackMarketCore.RESTOCK_PRODUCT, function(player: Player, profile: TProfile.TProfile)
 		-- Nothing left to roll (every weapon owned or switched off since the dialog opened): paid back as Gems, as a weapon
-		-- already owned is. A receipt is never declined, or it would come back for days.
-		if not restock(profile) then
+		-- already owned is. So is one bought where paid random items are restricted, which is never offered. A receipt is
+		-- never declined, or it would come back for days.
+		if ShopService.IsRandomRestricted(player) or not restock(profile) then
 			profile.Gems += ShopCore.RobuxToGems(BlackMarketCore.RESTOCK_PRICE)
 			AnalyticsEventsService.SetSource(profile, EEconomySources.Robux, "Restock")
 		end

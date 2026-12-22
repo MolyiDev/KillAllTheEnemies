@@ -90,6 +90,8 @@ local restrictedOverrides: { [Player]: boolean? } = {}
 -- The console's `trial`: trying every pass a trial unlocks (true), none (false), or as Roblox says (nil).
 local trialOverrides: { [Player]: boolean? } = {}
 local trialCheckedAt: { [Player]: number } = {}
+-- The passes Roblox is being asked about for each player (by offer), and whether as one just bought (confirmPass).
+local confirming: { [Player]: { [string]: { IsJustBought: boolean } } } = {}
 
 -- Whether paid random items (the spins' extras and luck) are off for this player.
 function ShopService.IsRandomRestricted(player: Player): boolean
@@ -333,10 +335,8 @@ local function followTrial(player: Player, offer: ShopCore.TOffer)
 	EquipmentService.Redraw(player)
 end
 
--- Grants `offer`'s pass once Roblox says it was bought, asking again (Tune.PASS_RETRY_SECONDS) while it does not
--- answer, and after a purchase's dialog (`isJustBought`) also while it says not bought: a trial's start closes that
--- dialog as a purchase too.
-local function confirmPass(player: Player, offer: ShopCore.TOffer, isJustBought: boolean)
+-- Asks Roblox about `offer`'s pass until confirmPass has its answer.
+local function askPass(player: Player, offer: ShopCore.TOffer, asking: { IsJustBought: boolean })
 	ShopService.AwaitPolicy(player)
 	local tries = 0
 	while player.Parent do
@@ -349,12 +349,32 @@ local function confirmPass(player: Player, offer: ShopCore.TOffer, isJustBought:
 			return
 		end
 		if isBought == false then followTrial(player, offer) end
-		if isBought == false and not isJustBought then return end
+		if isBought == false and not asking.IsJustBought then return end
 		tries += 1
 		local delay = Tune.PASS_RETRY_SECONDS[tries]
 		if not delay then return end
 		task.wait(delay)
 	end
+end
+
+-- Grants `offer`'s pass once Roblox says it was bought, asking again (Tune.PASS_RETRY_SECONDS) while it does not
+-- answer, and after a purchase's dialog (`isJustBought`) also while it says not bought: a trial's start closes that
+-- dialog as a purchase too. One asking at a time a pass: a client can say its dialog closed on a purchase as often as it
+-- likes, and each asking is several web calls.
+local function confirmPass(player: Player, offer: ShopCore.TOffer, isJustBought: boolean)
+	local mine = confirming[player] or {}
+	confirming[player] = mine
+	local current = mine[offer.Name]
+	if current then
+		current.IsJustBought = current.IsJustBought or isJustBought
+		return
+	end
+
+	local asking = { IsJustBought = isJustBought }
+	mine[offer.Name] = asking
+	local ok, err = pcall(askPass :: any, player, offer, asking)
+	mine[offer.Name] = nil
+	if not ok then warn(`[ShopService] asking about {offer.Name} for {player.Name} failed: {err}`) end
 end
 
 -- Passes bought where this server could not see: on the website, or in another server.
@@ -630,6 +650,7 @@ ShopService.OnPlayerDisconnected = function(player: Player)
 	restrictedOverrides[player] = nil
 	trialOverrides[player] = nil
 	trialCheckedAt[player] = nil
+	confirming[player] = nil
 	passTrials.Forget(player)
 	lastState[player] = nil
 	isClaiming[player] = nil

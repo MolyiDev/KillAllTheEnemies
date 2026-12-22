@@ -6,6 +6,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
+local Kept = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Kept)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local Grid = require(script.Parent.Grid)
 local Info = require(script.Parent.Info)
@@ -24,7 +25,7 @@ function Screen.Build(state: Types.TEquipmentState, actions: Types.TEquipmentAct
 	local isDrawn = Parts.IsDrawn(state)
 	-- Each tab's panels on a clock that runs only while they are drawn (Parts.ForMode).
 	local equipmentState, isEquipmentDrawn = Parts.ForMode(state, "Equipment")
-	local lockerState = Parts.ForMode(state, "Cosmetics")
+	local lockerState, isLockerDrawn = Parts.ForMode(state, "Cosmetics")
 
 	-- The preview's own clock: seconds since the page came up, written every frame only while EQUIPMENT is drawn, for
 	-- the sway of the piece on show. Its own, so the sway never keeps the gestures' clock ticking.
@@ -54,10 +55,19 @@ function Screen.Build(state: Types.TEquipmentState, actions: Types.TEquipmentAct
 			Size = UDim2.fromScale(1, 1),
 			BackgroundTransparency = 1,
 			Visible = isDrawn,
-			Stage.Build(state, actions),
-			Grid.Build(equipmentState, actions),
-			Info.Build(equipmentState, actions, sway),
-			Locker.Build(lockerState, actions),
+			Kept.Later(function(): any
+				return Stage.Build(state, actions)
+			end, isDrawn),
+			Kept.Later(function(): { Instance }
+				return { Grid.Build(equipmentState, actions), Info.Build(equipmentState, actions, sway) }
+			end, function(): boolean
+				return isDrawn() and isEquipmentDrawn()
+			end),
+			Kept.Later(function(): Instance
+				return Locker.Build(lockerState, actions)
+			end, function(): boolean
+				return isDrawn() and isLockerDrawn()
+			end),
 		}),
 	}
 end

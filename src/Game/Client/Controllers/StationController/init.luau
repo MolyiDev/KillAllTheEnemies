@@ -449,6 +449,9 @@ local function begin(made: TStation, landing: CFrame): string?
 		Landing = landing,
 		Name = Players.LocalPlayer.DisplayName,
 		Cue = cue,
+		Stop = function(name: string, fade: number?)
+			Cues.Stop(cues, name, fade)
+		end,
 		Say = say,
 		Hush = hush,
 		Flash = flash,

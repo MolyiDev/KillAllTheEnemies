@@ -26,6 +26,7 @@ local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local Heading = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Heading)
 local ItemCard = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ItemCard)
+local Kept = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Kept)
 local LevelStars = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.LevelStars)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local Notice = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Notice)
@@ -1914,18 +1915,22 @@ function Classes.Build(state: Types.TLobbyState, actions: Types.TLobbyActions, e
 		return ScreenMotion.Drop(false, elapsedOf(state))
 	end)
 	local nameSlid, nameShown = pageTitle(state, Timing.STAGE_NAME)
-	local stageFrame, celebrate = Stage.Build(state, shownClass, {
-		Rings = pagePresence(state, Timing.STAGE),
-		Name = nameSlid,
-		NameShown = nameShown,
-		Tag = classPresence(state, Timing.STAGE_TAG, Timing.PICK_TAG),
-		Body = pagePresence(state, Timing.AVATAR),
-		Drawn = isDrawn,
-	}, function(): boolean
-		return isPageShown(state)
-	end, {
-		vide.switch(state.ShownClass)(passives),
-	})
+	local function buildPage(): { Instance }
+		local stageFrame, celebrate = Stage.Build(state, shownClass, {
+			Rings = pagePresence(state, Timing.STAGE),
+			Name = nameSlid,
+			NameShown = nameShown,
+			Tag = classPresence(state, Timing.STAGE_TAG, Timing.PICK_TAG),
+			Body = pagePresence(state, Timing.AVATAR),
+			Drawn = isDrawn,
+		}, function(): boolean
+			return isPageShown(state)
+		end, {
+			vide.switch(state.ShownClass)(passives),
+		})
+
+		return { stageFrame, classList(state, actions, celebrate), infoPanel(state, actions) }
+	end
 
 	return create("ScreenGui")({
 		Name = "Classes",
@@ -1965,9 +1970,7 @@ function Classes.Build(state: Types.TLobbyState, actions: Types.TLobbyActions, e
 						Visible = function()
 							return isPageDrawn(state, coverSeconds)
 						end,
-						stageFrame,
-						classList(state, actions, celebrate),
-						infoPanel(state, actions),
+						Kept.Later(buildPage, isDrawn),
 					}),
 				}),
 				pageGroup("Equipment", closeShownOn(false), {

@@ -12,6 +12,7 @@ local EnemiesCore = require(ReplicatedStorage.Shared.Core.EnemiesCore)
 local EnemyPacker = require(ReplicatedStorage.Shared.Packers.EnemyPacker)
 local Components = require(ReplicatedStorage.GlobalShared.ECS.Components)
 local EnemyWorld = require(ReplicatedStorage.GlobalShared.ECS.Worlds.EnemyWorld)
+local isRealPoint = require(ReplicatedStorage.GlobalShared.Utils.isRealPoint)
 local TPlayerEvents = require(ReplicatedStorage.Types.Events.TPlayerEvents)
 
 local cos = math.cos
@@ -24,8 +25,6 @@ local INV_65535 = 1 / 65535
 
 -- Before the first CameraSync, accept everything within render distance in every direction.
 local NO_FRUSTUM = -1
--- Rejects malformed packets (NaN, infinity, absurd coordinates). Far beyond any arena.
-local MAX_CAM_COORD = 1e5
 -- How far a player is shown enemies. An arena fits well inside it; a settings menu can lower it per player.
 local RENDER_DISTANCE = 400
 -- Floors sin(FOV/2) for a cone squeezed to nothing (a malformed threshold), so the apex shift stays finite.
@@ -345,10 +344,7 @@ Network.Client.PlayerSync.CameraSync.On(
 	function(player: Player, camX: number, camY: number, camZ: number, yawQ: number, pitchQ: number, thresholdQ: number)
 		local state = playerStates[player]
 		if not state then return end
-		if camX ~= camX or camY ~= camY or camZ ~= camZ then return end
-		if math.abs(camX) > MAX_CAM_COORD or math.abs(camY) > MAX_CAM_COORD or math.abs(camZ) > MAX_CAM_COORD then
-			return
-		end
+		if not isRealPoint(Vector3.new(camX, camY, camZ)) then return end
 
 		local pitch = pitchQ * INV_32767 * HALF_PI
 		local yaw = yawQ * INV_32767 * PI

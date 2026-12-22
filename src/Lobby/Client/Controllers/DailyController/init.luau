@@ -13,6 +13,7 @@ local vide = require(ReplicatedStorage.Packages.vide)
 local BlurController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.BlurController)
 local GamepadController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.GamepadController)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
+local Kept = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Kept)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local DailyRewardsController = require(script.Parent.DailyRewardsController)
 local SpinsController = require(script.Parent.SpinsController)
@@ -217,7 +218,7 @@ DailyController.OnStart = function()
 		end,
 		Root = GamepadController.RootOf("Daily"),
 	})
-	vide.mount(function()
+	Kept.Mount(function()
 		vide.effect(function()
 			if DailyRewardsController.ClaimsShown() == 0 then return end
 			vide.untrack(moveOnToSpin)
@@ -274,7 +275,7 @@ DailyController.OnStart = function()
 			layer("Front", 3, front),
 			layer("Flights", 4, { spinsFlights, rewardsFlights }),
 		})
-	end, LocalPlayer:WaitForChild("PlayerGui"))
+	end, LocalPlayer:WaitForChild("PlayerGui"), state.IsOpen)
 
 	local camera = Workspace.CurrentCamera
 	camera:GetPropertyChangedSignal("ViewportSize"):Connect(updateScale)

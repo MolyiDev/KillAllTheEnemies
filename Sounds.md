@@ -967,10 +967,12 @@ place, and in a playtest every Sound added for a while (`game.DescendantAdded`, 
   (`PlayUICut`). Changing `Badge.luau`'s `spin`, `BURST_AT`, `ROLL` or its ending (`PULL_AT` to `SHUT`) asks for a new bake.
 - **"What sounds are you using here?"** is answered on the page: a button for each layer of the cue.
 
-### The bundles' badges (`Review/Bundles/`, round 1 out)
+### The bundles' badges (`Review/Bundles/`, 27 files shipped in one round)
 
 What each bundle's things land with, what they do under the hand (one baked file on every thing's act, `Badge.luau`'s
-`acted`) and the price popping in. Changing `Looks.luau`'s `Leaves` or an `Act`, or `Tune.ACT`, asks for a new bake.
+`acted`) and the price popping in, under `UI/Bundles/<Bundle>` (`Looks.luau`'s `Sounds`); a landing starts with its
+thing's flight, `Timing.FLY` before it lands. Changing
+`Looks.luau`'s `Leaves` or an `Act`, or `Tune.ACT`, asks for a new bake.
 
 ### The Mini GOOBER (`Review/MiniGoober/`, round 1's suggestions shipped)
 
@@ -1797,6 +1799,21 @@ The tutorial's drop and the mission map's planet, one family for both (`Sounds.S
   ones that belong together (`pools.ONLY`).
 - **A giant robot's servos are the Mecha pack's**, never a small robot's motor slowed (zapsplat's still centre at 1.4 to
   2.1 kHz at 0.55) nor a car window's motor (recorded foley, sent back with the rest of round 1).
+
+### The tutorial (`Review/Tutorial/`, 67 files shipped in two rounds, round 3 out)
+
+`Sounds.Station.Dig`, `Deck`, `Intro`, `Field`, `Cannon`, `Space`, `Photo`: every one plays flat.
+
+- **A run of moves on fixed beats is one baked file** (the rifle's fall, the photo's day, the shard's flight and catch, the
+  Cannon's charge): a beat moved there asks for a new bake (`tutorial_round1.py`).
+- **Gamemaster's electric pulse hums, power-ups and device flashes, its rune and glitchedtones read "too retro /
+  cartoonish"** at the head of a cue; under a juiced one they were taken.
+- **A thing that falls from far starts from nothing**: cut to its picture, a swell that began at full was "in a snap".
+- **A row of small hits is "too much punches, like a rattle"**; glass in a crash reads as crystal.
+- The Cannon's scene lands the beam itself, so the cast's own shot is held then (`AbilityController/Cues.Hushed`).
+- **A thing that is seen to hit once has one hit**: two small taps after the headset's crash were heard as wrong.
+- `Cannon/HeldBreath` and `Field/BravoFound` hold a CC BY 4.0 heartbeat (freesound 266531, acertingart): keep its credit.
+- `film/dig.sh`, `station.sh`, `cannon.sh` record what the scenes' code asks for and when (`times.py`): run them after wiring.
 
 ### Bravo's and GOOBER's voices (`Review/BravoVoices/`: 30 shipped in three rounds, the missions' six on 2026-12-20, five said anew and four of the tutorial's added on 2026-12-21)
 

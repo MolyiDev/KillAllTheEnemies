@@ -89,12 +89,29 @@ the PC or worked out from them, not measured on a phone:
 | The nav grid (`ArenaCore.Bake`, `Build`): 4,096 rays a frame, then every link in one | 88 ms for Fossil Dig's links * | Rests by time through both: 10 ms a frame on the server, 12 on a client under the loading screen, 4 once it lifts; a client leaves out the reversed links only floods use |
 | First read of a paint map and the glow masks (`lookPaint`) | at most ~31 ms a model on the phone (58 less 27) | Native and in the slice; masks take turns. 23 models new at once on the PC: longest frame 8.8 ms (77 before the masks took turns) |
 | Pictures of painted looks at 4x (`UI/GunPicture`), and the locker's paint wave redrawn whole each frame | 27 ms each on the phone | Pictures at 2x on a phone's screen; the wave draws only the heights it passed. Both still at once on the main thread |
-| Long single frames nobody has explained: a rest's pods and stall, the Crusher, the first worn looks | 660-750 ms, once each, phone hot | Open: a MicroProfiler dump of each (`bench.py phone --dumps`), as no label of ours covers them |
+| Long single frames on the phone: a rest's stall, the Crusher, the first worn looks | 660-750 ms, once each | The rest's (665, then 655 ms): the trader's stall built whole in one frame, 3,572 instances, 2,055 of them the 15 lettered names and 900 the prices (72 ms on the PC). Now a good a frame, GOOBER coming once all are up (`StallController`'s `buildSlice`): 72 -> 18 to 33 ms on the PC, 655 -> 293 on the phone (`2026-12-21_2024-phone-stall.json`, 38-40 C). What was left, 281 ms as the rest opens, before the stall: `warmAssets` fetching and staging every class whose ability is for sale in one frame. Everything it fetches in play now takes turns, 3 ms a frame for all of it (`takeTurn`); not on the phone yet. The Crusher's (661 -> 195) and Stone Horns' (754 -> 68) did not come back in the next run |
 
-None of these is measured on the phone yet. In a match on the PC (`bench/runs/2026-12-21_1618-game-fixes.json`): the
-Grenade Launcher's longest frame 10.3 ms, the worst slice of a flood 1.4 ms at 255 bodies. That run's Crusher froze for 819
-ms with other work loading the PC and for 25 at most when run again: its freeze is not the event's own code. The phone's are
-caught with `bench.py phone <label> --catch`, which fetches the profiler as a frame of 200 ms or more has just passed.
+On the PC, in a match (`bench/runs/2026-12-21_1618-game-fixes.json`): the Grenade Launcher's longest frame 10.3 ms, the
+worst slice of a flood 1.4 ms at 255 bodies.
+
+On the phone (`2026-12-20_0647-phone-game-full3.json` -> `2026-12-21_1933-phone-fixes.json`, both at 43 C and throttled):
+
+| | mean | P95 | longest |
+| --- | --- | --- | --- |
+| Grenade Launcher | 84.6 -> 58.4 | 235 -> 89 | 238 -> 93 |
+| Rocket Launcher | 54.1 -> 52.5 | 68 -> 70 | 77 -> 89 |
+| Stone Horns, walking | 121.9 -> 50.8 | 143 -> 65 | 754 -> 68 |
+| Crusher coming | 44.9 -> 36.4 | 50 -> 55 | 661 -> 195 |
+| A rest | 53.4 -> 44.1 | 66 -> 73 | 665 -> 655 |
+
+Not all of it is these fixes: the new run drew less than half the triangles in the crowd cases (235,000 -> 102,000 with the
+Grenade Launcher), it ran 5 cases against 150, and other work went in between the two.
+
+**The phone's profiler records the frames after it is asked for, never those before** (2 frames answer in 1 s, 200 in 8, 400
+in 15): a dump asked for once a freeze has passed cannot hold it. `bench.py phone <label> --catch` records from each phase's
+start and keeps the dump if a frame of 200 ms or more fell in the phase. Handing the dump over stops the phone for 0.1 to 0.3 s itself, so the
+longest frame of a run with `--catch` can be the recorder's own (the Crusher's 258 ms: all 250 frames recorded in that phase were 65 or
+less); it says so when the two come together. `mpread.py <dump> --worst=N` shows what ran in the longest frames.
 
 **The crowd's update stays on the main thread** (`enemiesUpdate`, 740 bodies: 1.7 ms a tick by ree's estimate, no Studio
 number yet). Each body reads what the ones before it wrote in the same tick (the hash, who aims at whom, the crowd's

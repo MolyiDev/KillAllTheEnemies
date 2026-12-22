@@ -44,7 +44,7 @@ type TCrystal = {
 	Inner: PointLight?,
 	-- The field's clock it bursts up out of the sand at with its effects (Grow from a point), nil once it has.
 	BurstAt: number?,
-	-- The trooper's shape through the crystal, how lit it and the light within are (1 as they are found or knock, 0 at
+	-- The trooper's shape through the crystal, how lit it and the light within are (1 as they are found, 0 at
 	-- rest) and as last written (-1: not yet).
 	Outline: Highlight?,
 	Flare: number,
@@ -60,14 +60,14 @@ type TCrystal = {
 	WhiteShown: number,
 	-- The field's clock the anger running out over the field reaches it at (Anger), nil once it has.
 	AngerAt: number?,
-	-- The field's clock a knock's strain leaves the trooper's face at (back to the held fright), nil when none is.
-	StrainUntil: number?,
 }
 
 export type TField = {
 	Crystals: { TCrystal },
 	-- No outline is shown on the four any more (Unmark).
 	IsUnmarked: boolean?,
+	-- Whether the scan has found Bravo's four.
+	IsFound: boolean?,
 	ByPart: { [BasePart]: TCrystal },
 	Folder: Folder,
 	Clock: number,
@@ -102,8 +102,6 @@ local Tune = table.freeze({
 	FOREVER = 1e9,
 	-- A struck crystal's sparks, at most this often.
 	HIT_EVERY = 0.07,
-	-- A knock's strain on the trooper's face before it holds still again.
-	STRAIN_SECONDS = 0.9,
 	-- Bravo's light from within once revealed, and how much more on a flare.
 	INNER = 0.35,
 	INNER_FLARE = 0.45,
@@ -134,7 +132,7 @@ local Tune = table.freeze({
 	-- Lights only on these: Bravo's and the biggest (a light on every crystal is light for nothing at a distance).
 	LIT_SIZE = 2.4,
 	-- Each trooper once seen: a dark shape with a white edge (the user's, 2026-12-21: over a light one, so each is made
-	-- out against the pale prisms), lit to FLARE as they are found and on a knock, settling back to the dark at
+	-- out against the pale prisms), lit to FLARE as they are found, settling back to the dark at
 	-- FLARE_RATE a second in FLARE_STEPS steps.
 	SHAPE = Color3.fromRGB(26, 14, 60),
 	SHAPE_CLEAR = 0.1,
@@ -613,27 +611,6 @@ local function reveal(field: TField, entry: TCrystal)
 	meteorFx.Burst(entry.Spec.At, meteorPieces.MiddleOf(entry.Crystal), 4)
 end
 
--- A knock from inside crystal `index`: it shivers, its light with it.
-function Field.Knock(field: TField, index: number)
-	local entry = field.Crystals[index]
-	if not entry then return end
-	local crystal = entry.Crystal
-	local middle = meteorPieces.MiddleOf(crystal)
-	local out = Vector3.new(math.random() - 0.5, 0, math.random() - 0.5) * 2
-	meteorPieces.Strike(crystal, 0, middle + out, middle)
-	for _, item in crystal.Prisms do
-		item.Flash = math.max(item.Flash, 0.65)
-	end
-	if entry.IsSwept then entry.Flare = 1 end
-	meteorFx.Hit(entry.Spec.At, middle)
-	-- The face inside strains with the blow.
-	if entry.IsBravo and entry.Trooper then
-		bravoFace.SetStill(index, false)
-		bravoFace.SetMood(index, "Effort")
-		entry.StrainUntil = field.Clock + Tune.STRAIN_SECONDS
-	end
-end
-
 -- A found trooper's shape settling from its flare to the dark, and the light within with it, written in whole steps.
 local function stepFlare(entry: TCrystal, dt: number)
 	local outline, inner = entry.Outline, entry.Inner
@@ -752,13 +729,6 @@ end
 function Field.Step(field: TField, dt: number)
 	field.Clock += dt
 	local clock = field.Clock
-	for _, entry in field.Crystals do
-		local strain = entry.StrainUntil
-		if not strain or clock < strain then continue end
-		entry.StrainUntil = nil
-		bravoFace.SetMood(entry.Index, bravoSquad.SHUT_MOODS[entry.Index])
-		bravoFace.SetStill(entry.Index, true)
-	end
 	bravoFace.Step()
 	local beckoned = field.Beckoned
 	if beckoned and clock >= field.BeckonAt then
@@ -768,6 +738,7 @@ function Field.Step(field: TField, dt: number)
 		whiten(beckoned, if isLoud then 1 else Tune.BECKON_WHITE)
 		local foot = TutorialCore.CRYSTAL_FOOT * beckoned.Spec.Size
 		local ring = foot * (if isLoud then Tune.LOUD_RING else Tune.BECKON_RING)
+		SoundsCore.PlayFlatNamed("Station.Field", "Beckon")
 		siegeFx.Wave(beckoned.Spec.At, ring, Tune.BECKON_SECONDS, field.BeckonColor, ring * 0.14)
 		siegeFx.Glints(meteorPieces.MiddleOf(beckoned.Crystal), Tune.SHARD_GLINTS, TutorialCore.VIOLET)
 	end
@@ -784,7 +755,14 @@ function Field.Step(field: TField, dt: number)
 			for _, item in entry.Crystal.Prisms do
 				item.Flash = math.max(item.Flash, if entry.IsBravo then 1 else 0.7)
 			end
-			if entry.IsBravo then reveal(field, entry) end
+			if entry.IsBravo then
+				reveal(field, entry)
+				-- The four are found within a moment of each other: one sound for them all.
+				if not field.IsFound then
+					field.IsFound = true
+					SoundsCore.PlayFlatNamed("Station.Field", "BravoFound")
+				end
+			end
 		end
 		local burstAt = entry.BurstAt
 		if burstAt and clock >= burstAt then

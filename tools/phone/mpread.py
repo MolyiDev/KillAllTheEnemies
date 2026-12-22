@@ -7,7 +7,8 @@ performance/ingame-2026-12-12/harness/profile.client.luau prints from Studio, so
 Frame times first (the CPU frame, start to start), then the timers by self time (inclusive less its children on the
 same thread) and by inclusive time, each a mean per frame. Sleep, idle and wait scopes are left out of the lists unless
 --wait. --under=TIMER keeps only what runs inside a timer of that name (ProcessInput, Pass2d/PlayerGui);
---parents=TIMER sums a timer by the timers it ran under (who forced a Layout). Needs
+--parents=TIMER sums a timer by the timers it ran under (who forced a Layout). --worst=N shows the N longest frames
+instead, each with its place in the dump and what ran in it (a freeze). Needs
 tools/phone/setup.sh run once (LibMP and its venv); re-runs itself under that venv."""
 import os
 import pathlib
@@ -35,7 +36,7 @@ def percentile(values, p):
     return values[min(len(values) - 1, int(len(values) * p))]
 
 
-def summarize(path, top=40, keep_waits=False, under=None, parents=None):
+def summarize(path, top=40, keep_waits=False, under=None, parents=None, only=None):
     lines = []
     with LibMP.create() as libmp:
         session = libmp.Session.OpenFromFile(str(path))
@@ -45,6 +46,8 @@ def summarize(path, top=40, keep_waits=False, under=None, parents=None):
             tick = session.FetchGlobalDesc().tickToMsCpu
             # The last frame may still be open and the first may start mid-frame on some threads
             first, last = session.GetFrameIdMin() + 1, session.GetFrameIdMax() - 1
+            if only is not None:
+                first = last = only
             frames = last - first + 1
             frame_ms = sorted(
                 (d.tickEndCpu - d.tickStartCpu) * tick for d in (session.FetchFrameDesc(f) for f in range(first, last + 1))
@@ -133,10 +136,30 @@ def summarize(path, top=40, keep_waits=False, under=None, parents=None):
     return "\n".join(lines)
 
 
+def longest(path, count):
+    """The `count` longest frames, in order: (frame id, ms, seconds into the dump)."""
+    with LibMP.create() as libmp:
+        session = libmp.Session.OpenFromFile(str(path))
+        with session:
+            tick = session.FetchGlobalDesc().tickToMsCpu
+            ids = range(session.GetFrameIdMin() + 1, session.GetFrameIdMax())
+            descs = {f: session.FetchFrameDesc(f) for f in ids}
+            start = descs[ids[0]].tickStartCpu
+            rows = [(f, (d.tickEndCpu - d.tickStartCpu) * tick, (d.tickStartCpu - start) * tick / 1000)
+                    for f, d in descs.items()]
+    return sorted(sorted(rows, key=lambda row: -row[1])[:count])
+
+
 if __name__ == "__main__":
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
     if not args:
         sys.exit(__doc__)
     under = next((a.split("=", 1)[1] for a in sys.argv[1:] if a.startswith("--under=")), None)
     parents = next((a.split("=", 1)[1] for a in sys.argv[1:] if a.startswith("--parents=")), None)
+    worst = next((int(a.split("=", 1)[1]) for a in sys.argv[1:] if a.startswith("--worst=")), None)
+    if worst:
+        for frame, ms, at in longest(args[0], worst):
+            print(f"===== frame {frame}: {ms:.0f} ms, {at:.2f} s in")
+            print(summarize(args[0], int(args[1]) if len(args) > 1 else 25, "--wait" in sys.argv, under, parents, frame))
+        sys.exit()
     print(summarize(args[0], int(args[1]) if len(args) > 1 else 40, "--wait" in sys.argv, under, parents))

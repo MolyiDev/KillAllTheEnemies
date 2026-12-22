@@ -7,7 +7,7 @@
 -- 0.2 s in), Buy (the Freeze Pistol bought 0.2 s in: the Gems fly into the stage, then it unlocks and crosses into
 -- OWNED), Upgrade (the Revolver raised to level 2), Spam (raised to 2, 3 and 4, pressed 0.15 s apart), Tier (tier 3 picked 0.2 s in), Refused (a purchase he cannot
 -- pay for), Show / Hide (the Revolver put on the back / taken off 0.2 s in), Close (the screen shut 1.7 s in, once
--- everything has landed), Skin / SkinOwned (tier 4, the Minigun with its Stylized skin on show, not owned /
+-- everything has landed), Gold (the Revolver in the donors' gold, not owned), Skin / SkinOwned (tier 4, the Minigun with its Stylized skin on show, not owned /
 -- owned and not yet held), Help (the ? open on the gun picked, the Lightning Staff by Default),
 -- ShardsRest (the Eye Book at level 4, whose next level asks for shards), Shards (its levels 4, 5 and 6 pressed 0.9 s
 -- apart, from level 3), ShardsShort / GemsShort (a press 0.2 s in with too few of one shard / too few Gems), Max (the
@@ -26,6 +26,9 @@ local LoadoutCore = require(ReplicatedStorage.GlobalShared.Core.LoadoutCore)
 local EShardsIds = require(ReplicatedStorage.Types.Enums.Data.EShardsIds)
 local EWeaponsIds = require(ReplicatedStorage.Types.Enums.Data.EWeaponsIds)
 local armoury = require(StarterPlayer.StarterPlayerScripts.Client.Utils.armoury)
+local GunPaintController =
+	require(game:GetService("Players").LocalPlayer.PlayerScripts.GlobalClient.Controllers.GunPaintController)
+local Paint = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.WeaponsController.Paint)
 local Screen = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.WeaponsController.Screen)
 
 local source = vide.source
@@ -33,31 +36,6 @@ local create = vide.create
 
 local ROOT = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/hud/"
 local SWAPS = {
-	[Icons.Pictures.Gem.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures1.png",
-	[Icons.Pictures.Potion.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures2.png",
-	[Icons.Pictures.Pointer.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures3.png",
-	[Icons.Pictures.UpArrow.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures4.png",
-	[Icons.Pictures.SurvivorVest.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures5.png",
-	[Icons.Pictures.BossSigil.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures6.png",
-	[Icons.Pictures.PassiveDoom.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures7.png",
-	[Icons.Pictures.AuraLichWhite.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures8.png",
-	[Icons.Pictures.WaveTally.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures9.png",
-	[Icons.Pictures.MeteorCrystal.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures10.png",
-	[Icons.Pictures.RelicGolemPebble.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures11.png",
-	[Icons.Pictures.RelicHuntersTally.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures12.png",
-	[Icons.Pictures.WeaponBoombox.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures13.png",
-	[Icons.Pictures.WeaponLaserCannon.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures14.png",
-	[Icons.Pictures.WeaponUmp45.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures15.png",
-	[Icons.Pictures.PassiveSceneStoneHeart.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures16.png",
-	[Icons.Pictures.EnemySlammerSilhouette.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures17.png",
-	[Icons.Pictures.LookWitchHat.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures18.png",
-	[Icons.Pictures.Shard.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures19.png",
-	[Icons.Pictures.WeaponBoomboxEven.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures20.png",
-	[Icons.Pictures.WeaponFireballEven.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures21.png",
-	[Icons.Pictures.WeaponLaserCannonEven.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures22.png",
-	[Icons.Pictures.WeaponRocketLauncherEven.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures23.png",
-	[Icons.Pictures.WeaponUziEven.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures24.png",
-	[Icons.Pictures.GearWhite.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures25.png",
 	[Icons.IMAGE] = ROOT .. "Icons.png",
 	[Icons.PANEL_TEXTURE] = ROOT .. "PanelTexture.png",
 	[Icons.SHOWCASE] = ROOT .. "Showcase.png",
@@ -65,6 +43,9 @@ local SWAPS = {
 }
 for page, image in BakedLooks.Pages do
 	SWAPS[image] = `file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/baked/BakedPage{page}.png`
+end
+for index, image in Icons.PICTURE_PAGES do
+	SWAPS[image] = `file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures{index}.png`
 end
 local MOMENT_AT = 0.2
 local GEMS = 48250
@@ -107,6 +88,11 @@ return {
 			"Close",
 			"Skin",
 			"SkinOwned",
+			"Gold",
+			"Paint",
+			"PaintLocked",
+			"PaintDone",
+			"PaintGold",
 			"Help",
 			"ShardsRest",
 			"Shards",
@@ -136,6 +122,7 @@ return {
 			"Fireball",
 			"FlareGun",
 			"DoubleAxe",
+			"FrogLauncher",
 		},
 		-- Whether the player is a Roblox Plus member: the Flare Gun's slab reads CLAIM FREE, else GET ROBLOX PLUS.
 		Plus = { "No", "Member" },
@@ -144,7 +131,8 @@ return {
 		local moment = props.controls.Moment()
 		local look = props.controls.Look()
 		local isHelp = moment == "Help"
-		local gunId = if (moment == "Rest" or isHelp) and props.controls.Gun() ~= "Default"
+		local isPaint = string.find(moment, "Paint") ~= nil
+		local gunId = if (moment == "Rest" or isHelp or isPaint) and props.controls.Gun() ~= "Default"
 			then EWeaponsIds[props.controls.Gun()]
 			elseif isHelp then EWeaponsIds.LightningStaff
 			else nil
@@ -172,6 +160,7 @@ return {
 			else EWeaponsIds.EyeBook
 		local from = if moment == "Max" then 6 elseif moment == "Shards" then 3 elseif isShards then 4 else 1
 		levels[raisedId] = from
+		if isPaint and gunId then levels[gunId] = 1 end
 		-- The moments each level's answer comes and its Gems set off.
 		local paid = if moment == "Spam"
 			then { at, at + 0.15, at + 0.3 }
@@ -208,7 +197,7 @@ return {
 			),
 			-- A tier picked picks its gun, as the game's PickTier does.
 			SelectedAt = source(if moment == "Tier" then at else -math.huge),
-			Look = source(if isSkin then 1 else 0),
+			Look = source(if isSkin or moment == "Gold" then 1 else 0),
 			LookAt = source(-math.huge),
 			Looks = source({}),
 			OwnedLooks = source(if moment == "SkinOwned" then { [EWeaponsIds.StarterSmg] = 1 } else {}),
@@ -306,6 +295,25 @@ return {
 			end
 		end)
 
+		-- COLORS, up on the gun in Paint (the pass owned), its first slot painted red into gold.
+		local paint = Paint.New(state :: any, function(): boolean
+			return moment ~= "PaintLocked"
+		end, noop)
+		state.CanPaint, state.IsPainting = paint.CanPaint, paint.IsUp
+		state.PaintingAt, state.IsSellingPass = paint.UpAt, paint.IsSelling
+		if isPaint then
+			local revolver = DataCore.Weapons.ById[EWeaponsIds.Revolver]
+			GunPaintController.Try(revolver, {
+				{ Top = Color3.fromRGB(232, 50, 60), Bottom = Color3.fromRGB(255, 193, 59), Middle = 50, Blend = 60 },
+				{ Top = Color3.fromRGB(47, 91, 234), Bottom = nil, Middle = 50, Blend = 100 },
+			})
+			-- Up a moment in, and with PaintDone put away again.
+			task.delay(1, paint.Toggle)
+			if moment == "PaintDone" then task.delay(2.2, paint.Toggle) end
+			-- The gold, which keeps its colours, picked while they are up.
+			if moment == "PaintGold" then task.delay(2.2, state.Look, 1) end
+		end
+
 		-- Centred, as WeaponsController mounts it, so a wider render shows the side panels spread (pageSpread).
 		local root = create("Frame")({
 			Name = "Root",
@@ -325,7 +333,11 @@ return {
 				ToggleHelp = noop,
 				Try = noop,
 				Stir = noop,
-			}),
+				Paint = noop,
+				RandomColors = noop,
+				ResetColors = noop,
+				BuyPass = noop,
+			}, paint),
 		})
 		swapImages(root)
 		return root

@@ -27,7 +27,9 @@ local function find(name: string): Sound?
 	if name == "Footsteps/Stone/Walk" then return SoundsCore.FindRandom("Footsteps.Stone", "Walk") end
 	local path = string.split("Station/" .. name, "/")
 	local leaf = table.remove(path) :: string
-	return SoundsCore.FindNamed(table.concat(path, "."), leaf)
+	local group = table.concat(path, ".")
+	-- One clip, or a bag of takes.
+	return SoundsCore.FindNamed(group, leaf) or SoundsCore.FindRandom(group, leaf)
 end
 
 local function forget(cues: TCues, name: string, voice: Sound)

@@ -22,6 +22,7 @@ local AdminUI = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Admin
 local Parts = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.AdminUI.Parts)
 local Types = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.AdminUI.Types)
 local Icons = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Icons)
+local Kept = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Kept)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local Topbar = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Topbar)
@@ -583,7 +584,8 @@ local function turnTab(step: number)
 end
 
 local function mountPanel()
-	vide.mount(function()
+	-- Built the first time it is opened.
+	Kept.Mount(function()
 		-- Drawn only while it is up or still leaving: shut, it costs nothing.
 		local isDrawn = vide.derive(function(): boolean
 			return state.IsOpen() or state.Now() - state.ToggledAt() < ScreenMotion.LEAVE_SECONDS
@@ -610,7 +612,7 @@ local function mountPanel()
 				AdminUI.Build(state, actions),
 			}),
 		})
-	end, LocalPlayer:WaitForChild("PlayerGui"))
+	end, LocalPlayer:WaitForChild("PlayerGui"), state.IsOpen, true)
 
 	GamepadController.Screen({
 		IsOpen = state.IsOpen,

@@ -21,8 +21,8 @@ local Tune = table.freeze({
 	-- A frame this long in a phase is snapped (the profiler's own, when it is there), at most so many a phase.
 	HITCH_MS = 24,
 	HITCH_SNAPS = 1,
-	-- One this long is called out as it happens, once a phase: tools/bench then fetches the phone's profiler, which still
-	-- holds it (`--catch`).
+	-- One this long is called out as it happens, once a phase: tools/bench then keeps the profiler's recording of the
+	-- phase (`--catch`).
 	FREEZE_MS = 200,
 	-- The profiler has a frame a few after it ended.
 	SNAP_AFTER_FRAMES = 4,

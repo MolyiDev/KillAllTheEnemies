@@ -139,7 +139,8 @@ function backGunModel.Build(gun: TData.TGun): (Model?, TFit?)
 	end
 
 	-- backgunfits.sh measures every gun as a gun, a book too, so a book's entry is never its own.
-	local measured = if isBook then nil else backGunFits[GunsCore.ToolName(gun)]
+	-- In gold it is the gun's own shape.
+	local measured = if isBook then nil else backGunFits[if gun.IsGold then gun.Name else GunsCore.ToolName(gun)]
 	local visible = partsOf(model, true)
 	local barrel, top
 	if isBook then

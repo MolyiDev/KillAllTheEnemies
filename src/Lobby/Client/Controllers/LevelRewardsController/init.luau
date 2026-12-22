@@ -17,6 +17,7 @@ local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local vide = require(ReplicatedStorage.Packages.vide)
 local NetworkMeta = require(StarterPlayer.StarterPlayerScripts.GlobalClient.NetworkMeta)
 local GemPayout = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.GemPayout)
+local Kept = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Kept)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 -- Through PlayerScripts, the copy that runs: requiring the StarterPlayer one would load a second controller.
@@ -505,7 +506,7 @@ LevelRewardsController.OnStart = function()
 			{ Key = Enum.KeyCode.ButtonX, Button = { "ClaimAll" }, Press = actions.ClaimAll },
 		},
 	})
-	vide.mount(function()
+	Kept.Mount(function()
 		-- Drawn only while it is up, still leaving, or its Gems are still in the air: shut, it costs nothing.
 		local isDrawn = vide.derive(function(): boolean
 			return state.IsOpen() or state.Now() - state.ToggledAt() < Tune.LEAVE_SECONDS or isPayingOut()
@@ -541,7 +542,7 @@ LevelRewardsController.OnStart = function()
 			}),
 			layers,
 		})
-	end, LocalPlayer:WaitForChild("PlayerGui"))
+	end, LocalPlayer:WaitForChild("PlayerGui"), state.IsOpen)
 
 	RunService.PreRender:Connect(frameLabel("LevelRewardsController", function(dt: number)
 		local now = UiClock.Now()

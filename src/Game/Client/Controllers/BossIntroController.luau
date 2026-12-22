@@ -28,11 +28,13 @@ local clearView = require(script.Parent.Parent.Utils.clearView)
 local trexFx = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.trexFx)
 local trexSounds = require(script.Parent.Parent.Utils.trexSounds)
 local fossilHeap = require(script.Parent.Parent.Utils.fossilHeap)
+local storyRun = require(script.Parent.Parent.Utils.storyRun)
 local warmAssets = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.warmAssets)
 local spiderFx = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.spiderFx)
 local spiderSounds = require(script.Parent.Parent.Utils.spiderSounds)
 local spiderLegs = require(script.Parent.Parent.Utils.spiderLegs)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
+local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local BossesCore = require(ReplicatedStorage.Shared.Core.BossesCore)
 local EnemiesCore = require(ReplicatedStorage.Shared.Core.EnemiesCore)
 local RoundCore = require(ReplicatedStorage.Shared.Core.RoundCore)
@@ -729,6 +731,12 @@ local function trexRoar(intro: TPlaying, clock: number)
 	local data = intro.Intro
 	local done = intro.Done
 	local roar, chomp = data.Roar :: number, data.Chomp :: number
+	-- In the tutorial his name slams in on the commander's own card's hit (StationController/Scene). A real run's has none:
+	-- his bar's arrival is what announces him there (the user's, 2026-12-21).
+	if not done.Card and clock >= intro.Style.TitleAt then
+		done.Card = true
+		if storyRun.IsOn() then SoundsCore.PlayFlatNamed("Station.Intro", "CardHit") end
+	end
 	if not done.MusicUp and clock >= chomp + Tune.MUSIC_UP_AFTER then
 		done.MusicUp = true
 		MusicController.Duck(1, Tune.MUSIC_UP_SECONDS)
@@ -1595,6 +1603,8 @@ ServerNetworkBosses.Intro.On(
 		local enemyData = ENEMIES[dataId]
 		if not enemyData or not enemyData.Boss then return end
 		if playing then finish(playing) end
+		-- What the client let go of since its fetch, once more: the roar and the bite are seconds away yet.
+		warmAssets.Refresh()
 		local stage = CFrame.new(position) * CFrame.Angles(0, yaw, 0)
 		local rebuilds = isRebuild and enemyData.Boss.Rebuild ~= nil
 		if rebuilds then

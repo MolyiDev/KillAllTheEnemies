@@ -829,6 +829,21 @@ local function giveShades(profile: TProfile.TProfile): boolean
 	return true
 end
 
+-- Whether `profile` is owed the gold guns: DonationsCore.GOLD_ROBUX given in all, and not theirs yet.
+local function isOwedGold(profile: TProfile.TProfile): boolean
+	local donations = profile.Donations
+	return donations ~= nil and donations.Robux >= DonationsCore.GOLD_ROBUX and not profile.Loadout.HasGold
+end
+
+-- Everything `profile` (a draft) is owed for what it has given. Returns whether it gave anything.
+local function giveRewards(profile: TProfile.TProfile): boolean
+	local hasGiven = giveShades(profile)
+	if not isOwedGold(profile) then return hasGiven end
+	profile.Loadout.HasGold = true
+
+	return true
+end
+
 -- Gives `player` a donation of `robux` as a receipt would (the console's `donate`, to try the board and its show):
 -- written to their save as a real one, in Studio's stores there. False when their profile is not open.
 function LeaderboardService.Donate(player: Player, robux: number): boolean
@@ -836,7 +851,7 @@ function LeaderboardService.Donate(player: Player, robux: number): boolean
 	local isWritten = DatabaseService.Update(player, function(profile)
 		donations = DonationsCore.Added(profile.Donations, robux, os.time())
 		profile.Donations = donations
-		giveShades(profile)
+		giveRewards(profile)
 		return true
 	end)
 	if not isWritten or not donations then return false end
@@ -872,9 +887,9 @@ LeaderboardService.OnDataLoaded = function(player: Player)
 	if not profile then return end
 	-- Everybody hears of a new donor, the joiner among them; a joiner who brings none is told who is here.
 	if not setDonor(player, profile.Donations) then ServerNetworkLeaderboards.Donors.Fire(player, donorLists()) end
-	-- A donor from before the shades existed (or after a reset) gets them now. Asked of the cached profile first: a write
+	-- A donor from before a reward existed (or after a reset) gets it now. Asked of the cached profile first: a write
 	-- copies the whole profile, and every donor's load asks.
-	if isOwedShades(profile) then DatabaseService.Update(player, giveShades) end
+	if isOwedShades(profile) or isOwedGold(profile) then DatabaseService.Update(player, giveRewards) end
 	-- Kept off the boards (`unboard`): they read them, and post nothing.
 	local isOff = profile.IsOffBoards == true
 	forgotten[player.UserId] = if isOff then true else nil
@@ -939,7 +954,7 @@ for _, tier in DonationsCore.TIERS do
 			if isAd then return true end
 			local donations = DonationsCore.Added(profile.Donations, tier.Robux, os.time())
 			profile.Donations = donations
-			giveShades(profile)
+			giveRewards(profile)
 			return true, function()
 				donate(player, tier.Robux, donations)
 			end

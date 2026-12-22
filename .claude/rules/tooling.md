@@ -17,7 +17,7 @@ paths:
 - **The benchmark of everything** (`performance/bench/README.md`): `python3 tools/bench/bench.py studio game|lobby <label>
   [--only=word,word] [--fast]` runs every screen, gun, ability, look, trick, enemy, boss move, event, mission and place
   one after another in a playtest, with the MicroProfiler read for each; the console's `bench` runs the same on a
-  phone, read by `bench.py phone <label>` (`--catch` fetches the profiler as a frame of 200 ms or more has passed); `report`, `case` and `compare` read a run. Its cases come from `DataCore`, the
+  phone, read by `bench.py phone <label>` (`--catch` records each phase, kept if a frame of 200 ms or more fell in it); `report`, `case` and `compare` read a run. Its cases come from `DataCore`, the
   console's words and every `GamepadController.Screen`'s `Bench` field, so **a new screen gives its `Bench` (how it is
   opened, what else is pressed on it)** and everything else joins by itself. Studio's window must be on show. A change
   that could cost frames is run through its cases before and after.

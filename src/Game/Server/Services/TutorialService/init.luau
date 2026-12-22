@@ -273,16 +273,18 @@ local Tune = table.freeze({
 	}),
 	-- The T-Rex's (RexUp): before the slow motion, under which a shove would crawl.
 	SHOVE_AT = table.freeze({ RexUp = 0, OnePod = 1.9 }),
-	-- The scan's shockwave: the dead round where its ray lands thrown flat and out.
+	-- The scan's shockwave: the dead round where its ray lands knocked off it, never so far they are left behind
+	-- (stepRecall: past RECALL_LOST one goes under at once, and the wave waited on it): SCAN_OUT and this at its longest
+	-- come to 46 studs off the commander.
 	SCAN_THROW = table.freeze({
-		Reach = 42,
-		Past = 12,
-		Step = 4,
-		Tries = 4,
-		Up = 36,
-		Seconds = 0.6,
+		Reach = 22,
+		Past = 2,
+		Step = 3,
+		Tries = 3,
+		Up = 26,
+		Seconds = 0.45,
 		Daze = 0.3,
-		DazeSeconds = 3,
+		DazeSeconds = 1.5,
 	}),
 	-- The T-Rex: stood at this share of a boss's health (it never comes down to it: unhurtable until the beam). Once
 	-- his intro is over he goes under the floor and bursts out of it right before the commander, facing them (RexSpot;
@@ -534,6 +536,8 @@ local pressedFor: { [Player]: boolean } = {}
 local slowFor: Player? = nil
 -- `tutorial scene <n>`: the scene the next tutorial starts at (Begin takes it), nil from the start.
 local jumpTo: number? = nil
+-- The landing (StationController/Scenes' number): where somebody who has seen the intro before starts.
+local LANDING_SCENE = 6
 
 -- Starts the next run as the tutorial or as an ordinary one: the tutorial is always played as the Human, whose
 -- Decoy and Orbital Cannon it teaches. `scene` (`tutorial scene <n>`, StationController/Scenes' number): the tutorial
@@ -1038,6 +1042,11 @@ local function reach(player: Player, beat: number)
 	if was < EBeats.Coming and beat >= EBeats.Coming then coming(player) end
 	if was < EBeats.Hit and beat >= EBeats.Hit then
 		AnalyticsEventsService.LogOnboarding(player, "PodHit")
+		DatabaseService.Update(player, function(profile)
+			if profile.Tutorial.HasLanded then return false end
+			profile.Tutorial.HasLanded = true
+			return true
+		end)
 		hit(player)
 	end
 	if beat >= EBeats.Open then open(player) end
@@ -2014,6 +2023,16 @@ local function jumpStory(players: { Player }, scene: number)
 	run.Since -= Tune.SCAN_MOST
 end
 
+-- Whether every one of `players` has seen the intro down to the landing, in a tutorial they then left.
+local function haveLanded(players: { Player }): boolean
+	for _, player in players do
+		local profile = DatabaseService.Get(player)
+		if not profile or not profile.Tutorial.HasLanded then return false end
+	end
+
+	return #players > 0
+end
+
 -- The intro starts for `players` in place of the arrival (MatchService): their bodies parked off the map in god mode,
 -- one landing for them all, the crystal field laid round it. False with no landing on this map: the arrival plays
 -- instead.
@@ -2025,8 +2044,9 @@ function TutorialService.Begin(players: { Player }): boolean
 	end
 	local frame = PodService.LandingFor(roots)
 	if not frame then return false end
-	-- `tutorial scene <n>`'s scene, once: 0 from the start.
-	local scene = jumpTo or 0
+	-- `tutorial scene <n>`'s scene, once (`tutorial on` is its 1); 0 from the start. Nobody back in a tutorial they left
+	-- sits through the whole intro again.
+	local scene = jumpTo or (if haveLanded(players) then LANDING_SCENE else 0)
 	jumpTo = nil
 	-- A fresh story: nothing of the run before it left standing (the console's `tutorial on` mid-run).
 	EnemiesService.ClearAll()

@@ -12,6 +12,7 @@ local KeybindsController = require(Players.LocalPlayer.PlayerScripts.GlobalClien
 local AbilityColumn = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.AbilityColumn)
 local Spotlight = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Spotlight)
 local UiFade = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiFade)
+local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
 local TutorialCore = require(ReplicatedStorage.Shared.Core.TutorialCore)
 local EKeybindsPlatform = require(ReplicatedStorage.Types.Enums.EKeybindsPlatform)
@@ -94,6 +95,8 @@ function tutorialPrompt.Show(spec: TSpec): TPrompt
 			if isGone then return end
 			card = tutorialPrompt.HudCard(spec.Card)
 		end
+		-- The world slows under it (the Cannon's scene slows it before its own prompt, and says so itself).
+		if spec.IsSlow then SoundsCore.PlayFlatNamed("Station.Field", "TimeSlows") end
 		spotlight.Focus(card, spec.Accent, {
 			Word = spec.Word,
 			Key = KeybindsController.Key(spec.Action, EKeybindsPlatform.PC),

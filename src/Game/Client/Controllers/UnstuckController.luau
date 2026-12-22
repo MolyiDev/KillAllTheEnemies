@@ -22,9 +22,6 @@ local Tune = table.freeze({
 	-- shove against a corner never lasts that long.
 	LOOK_SECONDS = 0.2,
 	HOLD_SECONDS = 2,
-	-- Feet this far under every floor of the cells round them are under the map (through the floor, or on something
-	-- under it).
-	UNDER = 2,
 	-- Feet this far under the lowest floor of the whole map are falling out of it: moved at once, long before the engine
 	-- destroys the body (FallenPartsDestroyHeight) and a run with no respawns loses it.
 	FALLEN = 12,
@@ -68,32 +65,6 @@ roomParams.MaxParts = 1
 
 local queue: { number } = {}
 local seen: { [number]: true } = {}
-
-local function cellOf(nav: ArenaCore.TNavGrid, x: number, z: number): (number, number)
-	return math.floor((x - nav.OriginX) / nav.CellSize + 0.5), math.floor((z - nav.OriginZ) / nav.CellSize + 0.5)
-end
-
--- Whether feet at `feetY` in cell (cx, cz) are under every floor of the cells round it. A cell with no floor at all (a
--- hole, a wall's column, water) says nothing, and one floor at the feet's level is enough: the ground of a cell beside
--- a pillar is often no floor to the bake while the body stands on it.
-local function isUnderFloors(nav: ArenaCore.TNavGrid, cx: number, cz: number, feetY: number): boolean
-	local hasFloor = false
-	for dz = -1, 1 do
-		for dx = -1, 1 do
-			local cellX, cellZ = cx + dx, cz + dz
-			if cellX < 0 or cellX >= nav.Width or cellZ < 0 or cellZ >= nav.Depth then continue end
-			local cell = cellZ * nav.Width + cellX
-			local count = buffer.readu8(nav.CellLayerCount, cell)
-			if count == 0 then continue end
-			hasFloor = true
-			-- Floors are highest first: the last is the lowest.
-			local lowest = ArenaCore.NodeHeight(nav, buffer.readu32(nav.CellFirstNode, cell * 4) + count - 1)
-			if feetY >= lowest - Tune.UNDER then return false end
-		end
-	end
-
-	return hasFloor
-end
 
 -- The solid thing that holds still the body's middle is inside, or nil: a loose piece (a banner falling) is the
 -- physics' to push it off.
@@ -207,10 +178,10 @@ local function step(dt: number)
 	local scale = bodyFit.Of(body)
 	local at = body.Position
 	local feetY = at.Y - Tune.ROOT_HEIGHT * scale
-	local cx, cz = cellOf(nav, at.X, at.Z)
+	local cx, cz = ArenaCore.CellOf(nav, at.X, at.Z)
 	local isFallen = feetY < nav.MinY - Tune.FALLEN
 	local isOffGrid = cx < 0 or cx >= nav.Width or cz < 0 or cz >= nav.Depth
-	local isUnder = not (isFallen or isOffGrid) and isUnderFloors(nav, cx, cz, feetY)
+	local isUnder = not (isFallen or isOffGrid) and ArenaCore.IsUnderFloors(nav, cx, cz, feetY)
 	local inside = if isFallen or isOffGrid or isUnder then nil else insideOf(body.CFrame, scale)
 	if not (isFallen or isOffGrid or isUnder or inside) then
 		badFor = 0

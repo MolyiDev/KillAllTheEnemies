@@ -13,6 +13,7 @@ local StarterPlayer = game:GetService("StarterPlayer")
 local Workspace = game:GetService("Workspace")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local NetworkMeta = require(StarterPlayer.StarterPlayerScripts.GlobalClient.NetworkMeta)
+local GunPaintController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.GunPaintController)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local boomboxFx = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.boomboxFx)
 local boomboxSounds = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.boomboxSounds)
@@ -254,6 +255,7 @@ local function putOn(wearer: TWearer, gun: TData.TGun, isMoved: boolean): TBack?
 		IsLit = false,
 		Body = nil,
 	}
+	GunPaintController.Track(model, wearer.Player, gun)
 	if gun.Hold == "Book" then table.insert(books, back) end
 	if gun.Hold == "Shoulder" then
 		local body = model:FindFirstChild("Body", true)

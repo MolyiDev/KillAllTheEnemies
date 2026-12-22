@@ -28,6 +28,7 @@ local domes = require(ReplicatedStorage.GlobalShared.Utils.domes)
 local getCharacterFeet = require(ReplicatedStorage.GlobalShared.Utils.Functions.getCharacterFeet)
 local getPlayerFromCharacterEntity =
 	require(ReplicatedStorage.GlobalShared.Utils.Functions.getPlayerFromCharacterEntity)
+local isRealPoint = require(ReplicatedStorage.GlobalShared.Utils.isRealPoint)
 local TData = require(ReplicatedStorage.Types.TData)
 
 local ServerNetworkEnemies = Network.Server.Enemies
@@ -318,7 +319,9 @@ end
 function EnemyMovementService.Push(enemyEntities: { any }, direction: Vector3, studs: number, isForced: boolean?)
 	local flat = vector.create(direction.X, 0, direction.Z)
 	local length = vector.magnitude(flat)
-	if length < 1e-3 or studs <= 0 then return end
+	-- Not `length < 1e-3`: a direction that is not a number fails this too, and one such push on one body stops the
+	-- whole crowd's update for good. An infinite one has no way to go either.
+	if not (length >= 1e-3 and length < math.huge) or studs <= 0 then return end
 
 	local shove = flat * (studs / length)
 	for _, enemyEntity in enemyEntities do
@@ -349,6 +352,8 @@ end
 -- is not carried; an event's throw (`isForced`, after Throw) carries the unstoppable too.
 function EnemyMovementService.Carry(enemyEntity: any, to: vector?, isForced: boolean?)
 	if to then
+		-- A spot that is not a number stops the whole crowd's update (Push).
+		if to.x ~= to.x or to.y ~= to.y or to.z ~= to.z then return end
 		if not isMovable(enemyEntity, isForced) then return end
 		carries[enemyEntity] = to
 		pushes[enemyEntity] = nil
@@ -693,6 +698,8 @@ local function gatherTargets()
 	local turns = tick.CharacterTurns :: { [number]: number }
 	local blend = 1 - math.exp(-TimeCore.FIXED_DT / RUN_SMOOTHING)
 	for _, rootPart, humanoid, characterId in CharactersQuery do
+		-- A body's place is its client's word: one at no real place is no target, and would stop the crowd's update.
+		if not isRealPoint(rootPart.Position) or not isRealPoint(rootPart.AssemblyLinearVelocity) then continue end
 		local at = getCharacterFeet(rootPart, humanoid, 0)
 		feet[characterId] = at
 		local velocity = rootPart.AssemblyLinearVelocity

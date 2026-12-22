@@ -137,6 +137,13 @@ local COARSE_FACTOR_DEFAULT: number = 32
 -- `not (cellCount <= MAX_QUERY_CELLS)` so NaN and inf inputs also take the
 -- bounded path.
 local MAX_QUERY_CELLS = 4096
+
+-- Whether a cell index is so far out that adding 1 to it changes nothing: a
+-- loop over cells there never ends, however few it was to walk.
+local function isPastCounting(minIx: number, minIz: number): boolean
+	return minIx + 1 == minIx or minIz + 1 == minIz
+end
+
 local ERelation = table.freeze({
 	Outside = 0,
 	Inside = 1,
@@ -803,7 +810,7 @@ function SpatialHashStatic.QueryAABB(
 	local maxIx, maxIz = cellIndexSize(maxX + hx, maxZ + hz, size)
 
 	local cellCount = (maxIx - minIx + 1) * (maxIz - minIz + 1)
-	if not (cellCount <= MAX_QUERY_CELLS) then
+	if not (cellCount <= MAX_QUERY_CELLS) or isPastCounting(minIx, minIz) then
 		for entity, rec in records do
 			if rec.shape == EShape.Point then
 				if pointInAABB(rec.x, rec.z, minX, maxX, minZ, maxZ) then func(entity) end
@@ -937,7 +944,7 @@ function SpatialHashStatic.QueryRadius(
 	local maxIx, maxIz = cellIndexSize(maxx + hx, maxz + hz, size)
 
 	local cellCount = (maxIx - minIx + 1) * (maxIz - minIz + 1)
-	if not (cellCount <= MAX_QUERY_CELLS) then
+	if not (cellCount <= MAX_QUERY_CELLS) or isPastCounting(minIx, minIz) then
 		for entity, record in records do
 			if record.shape == EShape.Point then
 				if pointInRadius(record.x - cx, record.z - cz, r2) then func(entity) end
@@ -1068,7 +1075,7 @@ function SpatialHashStatic.QueryAABBAsPoints(
 	local recursive = not meta or meta.recursive
 	local seen = if recursive then {} else nil
 	local cellCount = (maxIx - minIx + 1) * (maxIz - minIz + 1)
-	if not (cellCount <= MAX_QUERY_CELLS) then
+	if not (cellCount <= MAX_QUERY_CELLS) or isPastCounting(minIx, minIz) then
 		for entity, record in records do
 			if pointInAABB(record.x, record.z, minX, maxX, minZ, maxZ) then func(entity) end
 		end
@@ -1126,7 +1133,7 @@ function SpatialHashStatic.QueryRadiusAsPoints(
 	local recursive = not meta or meta.recursive
 	local seen = if recursive then {} else nil
 	local cellCount = (maxIx - minIx + 1) * (maxIz - minIz + 1)
-	if not (cellCount <= MAX_QUERY_CELLS) then
+	if not (cellCount <= MAX_QUERY_CELLS) or isPastCounting(minIx, minIz) then
 		for entity, record in records do
 			if pointInRadius(record.x - cx, record.z - cz, r2) then func(entity) end
 		end

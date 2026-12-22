@@ -28,9 +28,6 @@ dropPodShow.Tune = table.freeze({
 	SHOCK_EVERY = 0.15,
 	-- Over the last of it: it comes upright, its legs come down and its bells burn to brake.
 	UPRIGHT_FROM = 0.3,
-	-- Told to come down somewhere else on its way (Steer), it swings over there within this long, always over it by its
-	-- landing.
-	STEER_SECONDS = 0.8,
 	LEGS_FROM = 0.5,
 	BRAKE_FROM = 0.45,
 	-- The landing: its crater, how far it sinks into it and springs back, and how long it stays hot.
@@ -84,17 +81,6 @@ type THum = {
 	Written: number,
 }
 
--- A steered fall's swing onto its place: from where it was heading and how fast that was moving, from when, over how long.
-type TSwing = {
-	From: Vector3,
-	Speed: Vector3,
-	Yaw: number,
-	Turn: number,
-	To: CFrame,
-	Since: number,
-	For: number,
-}
-
 export type TPod = {
 	Rig: dropPodRig.TRig,
 	Runner: upgradePodFx.TRunner,
@@ -103,9 +89,8 @@ export type TPod = {
 	At: CFrame,
 	Way: Vector3,
 	Lean: CFrame,
-	-- Where up its fall it is first seen, and how it is being steered (Steer), nil for one never steered.
+	-- Where up its fall it is first seen.
 	Sky: Vector3,
-	Swing: TSwing?,
 	-- The times of its moves on the caller's clock; nil for one not asked for.
 	LandAt: number,
 	OpenAt: number?,
@@ -224,7 +209,6 @@ function dropPodShow.New(at: CFrame, landAt: number, name: string?): TPod?
 		Way = way,
 		Lean = fallLean(way),
 		Sky = at.Position + way * Tune.FALL_LENGTH,
-		Swing = nil,
 		LandAt = landAt,
 		OpenAt = nil,
 		ShutAt = nil,
@@ -274,50 +258,19 @@ function dropPodShow.Destroy(pod: TPod)
 	dropPodRig.Destroy(pod.Rig)
 end
 
-local function yawOf(frame: CFrame): number
-	local look = frame.LookVector
-	return math.atan2(-look.X, -look.Z)
-end
-
--- Where a swing has its place, how fast that is moving and its turn at `clock`: one curve from where it was to where it
--- goes, still by its end, so a pod told of another place mid swing never jumps nor stops short.
-local function swungTo(swing: TSwing, clock: number): (Vector3, Vector3, number)
-	local u = math.clamp((clock - swing.Since) / swing.For, 0, 1)
-	local along = u * u * (3 - 2 * u)
-	local carry = u * (1 - u) * (1 - u) * swing.For
-	local goal = swing.To.Position
-	local rate = 6 * u * (1 - u) / swing.For
-	return swing.From:Lerp(goal, along) + swing.Speed * carry,
-		(goal - swing.From) * rate + swing.Speed * ((1 - u) * (1 - 3 * u)),
-		swing.Yaw + swing.Turn * along
-end
-
--- A pod still falling told to come down at `at` instead (the floor under its middle, door toward -Z), at `clock` on the
--- caller's: before it is seen it simply falls there; in sight it swings over as it comes, its fire leaning with it.
-function dropPodShow.Steer(pod: TPod, at: CFrame, clock: number)
-	local left = pod.LandAt - clock
-	if pod.IsLanded or left <= 0 then return end
-	if not pod.IsShown then
-		pod.At = at
+-- A pod still falling told to come down at `at` instead (the floor under its middle, door toward -Z): before it is seen
+-- it simply falls there. In sight (a word that came late) it stays on the line from where it was first seen, so it bends
+-- by next to nothing up there and never swings.
+function dropPodShow.Steer(pod: TPod, at: CFrame)
+	if pod.IsLanded then return end
+	pod.At = at
+	if pod.IsShown then
+		pod.Way = (pod.Sky - at.Position).Unit
+	else
 		pod.Way = PodCore.FallWay(at)
-		pod.Lean = fallLean(pod.Way)
 		pod.Sky = at.Position + pod.Way * Tune.FALL_LENGTH
-		return
 	end
-	local swing = pod.Swing
-	local from, speed, yaw = pod.At.Position, Vector3.zero, yawOf(pod.At)
-	if swing then
-		from, speed, yaw = swungTo(swing, clock)
-	end
-	pod.Swing = {
-		From = from,
-		Speed = speed,
-		Yaw = yaw,
-		Turn = (yawOf(at) - yaw + math.pi) % (2 * math.pi) - math.pi,
-		To = at,
-		Since = clock,
-		For = math.min(Tune.STEER_SECONDS, left),
-	}
+	pod.Lean = fallLean(pod.Way)
 end
 
 -- Its doors open from `at` on the caller's clock (after any shutting asked for before).
@@ -340,9 +293,6 @@ function dropPodShow.Rebase(pod: TPod, by: number)
 	end
 	if pod.LiftAt then
 		pod.LiftAt += by
-	end
-	if pod.Swing then
-		pod.Swing.Since += by
 	end
 	local hum = pod.Hum
 	if not hum then return end
@@ -520,14 +470,6 @@ local function stepFall(pod: TPod, clock: number, left: number)
 	end
 
 	local share = left / Tune.FALL_SHOWN
-	local swing = pod.Swing
-	if swing then
-		local spot, speed, yaw = swungTo(swing, clock)
-		pod.At = if clock >= swing.Since + swing.For then swing.To else CFrame.new(spot) * CFrame.Angles(0, yaw, 0)
-		-- Back up the way it is really going, its place moving under it.
-		pod.Way = ((pod.Sky - spot) / Tune.FALL_SHOWN - speed * (1 - share)).Unit
-		pod.Lean = fallLean(pod.Way)
-	end
 	local way = pod.Way
 	local at = pod.At.Position:Lerp(pod.Sky, share)
 	-- Leaned down its path, coming upright over the last of it as it brakes.
@@ -712,7 +654,6 @@ function dropPodShow.Step(pod: TPod, clock: number, dt: number)
 		return
 	end
 	if not pod.IsLanded then
-		if pod.Swing then pod.At = pod.Swing.To end
 		if not pod.IsShown then
 			-- Skipped past its fall: it stands there.
 			pod.IsShown = true

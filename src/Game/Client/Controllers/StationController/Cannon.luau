@@ -14,6 +14,7 @@
 local Lighting = game:GetService("Lighting")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local SoundService = game:GetService("SoundService")
 local Workspace = game:GetService("Workspace")
 local Commander = require(script.Parent.Commander)
 local Look = require(script.Parent.Look)
@@ -65,6 +66,8 @@ local Tune = table.freeze({
 	SLOW_CONTRAST = 0.06,
 	SLOW_TINT = Color3.fromRGB(200, 220, 255),
 	SLOW_IN = 0.75,
+	-- The heart comes in once the world has slowed, and goes under the thumb's press.
+	HEART_AT = 0.7,
 	-- The beam's first frames: grey and hard.
 	IMPACT_SECONDS = 0.1,
 	-- The planet the satellite hangs by (the station's: +Y toward it), turned so the dig faces the gun, and how far
@@ -133,20 +136,14 @@ local function layer(group: string, name: string, at: number): TLayer
 	return table.freeze({ Group = group, Name = name, At = at })
 end
 local CUES: { [string]: { TLayer } } = table.freeze({
-	Slow = { layer("Events", "PodCool", 0), layer("Bosses.SpiderQueen", "Whoosh", 0) },
-	Button = { layer("Events", "CrusherButtonPress", 0), layer("Events", "CrusherBeep", 0.12) },
-	-- No PodHum here: it is the upgrade pod's looped bed, and played flat it never stops (it hummed on into the next run).
-	SatTurn = { layer("Events", "CrusherRise", 0), layer("Events", "SiegeDeploy", 0.5) },
-	SatCharge = {
-		layer("Events", "SiegeCharge", 0),
-		layer("Events", "PodCharge", 0.2),
-		layer("Events", "PodCharge", 0.6),
-		layer("Events", "PodCharge", 0.95),
-		layer("Events", "PodCharge", 1.2),
-	},
-	SatFire = { layer("Abilities", "OrbitalFire", 0), layer("Events", "TotemLand", 0), layer("Items", "Nuke", 0) },
-	Whoosh = { layer("Bosses.SpiderQueen", "Whoosh", 0) },
-	Land = { layer("Items", "Nuke", 0) },
+	Slow = { layer("Station.Field", "TimeSlows", 0) },
+	Button = { layer("Station.Cannon", "Thumb", 0) },
+	SatTurn = { layer("Station.Cannon", "SatTurns", 0) },
+	-- Baked to the shot: it stops for a breath just before it (Satellite.CHARGE).
+	SatCharge = { layer("Station.Cannon", "SatCharges", 0) },
+	SatFire = { layer("Station.Cannon", "SatFires", 0) },
+	Salute = { layer("Station.Cannon", "Salute", 0) },
+	Land = { layer("Station.Cannon", "BeamLands", 0) },
 })
 
 export type TCannon = {
@@ -177,6 +174,8 @@ export type TCannon = {
 	Satellite: Satellite.TSatellite?,
 	Folder: Folder,
 	Later: { { At: number, Group: string, Name: string } },
+	-- The heart heard while the world waits on the press (a loop).
+	Heart: Sound?,
 	-- The shard his armor threw out (Shard): the scene's clock it was thrown at and how long it flies to the hand.
 	ShardAt: number?,
 	ShardFlight: number,
@@ -205,6 +204,12 @@ local function shake(clock: number, magnitude: number): CFrame
 	local y = math.sin(clock * 37.9 + 2) * 0.5 + math.sin(clock * 47.1 + 0.4) * 0.3 + math.sin(clock * 21.3 + 5) * 0.2
 	return CFrame.new(x * 0.4 * magnitude, y * 0.4 * magnitude, 0)
 		* CFrame.Angles(y * 0.015 * magnitude, x * 0.015 * magnitude, 0)
+end
+
+local function stopHeart(cannon: TCannon)
+	local heart = cannon.Heart
+	cannon.Heart = nil
+	if heart then heart:Destroy() end
 end
 
 local function cue(cannon: TCannon, name: string)
@@ -282,6 +287,7 @@ function Cannon.New(
 		Satellite = nil,
 		Folder = folder,
 		Later = {},
+		Heart = nil,
 		ShardAt = nil,
 		ShardFlight = 0,
 		Params = params,
@@ -496,12 +502,6 @@ local function space(cannon: TCannon, p: number, dt: number): (CFrame, number)
 		end
 		Satellite.StepRay(satellite, AIM, dt)
 	end
-	for i = 1, 4 do
-		if charge > i * 0.2 - 0.1 and not cannon.Done[`tick{i}`] then
-			cannon.Done[`tick{i}`] = true
-			SoundsCore.PlayFlatNamed("Station.Intro", `PowerTick{i}`)
-		end
-	end
 	local u = ease(span(p, T.CUT_SPACE, T.SAT_FIRE))
 	local fired = out(span(p, T.SAT_FIRE, T.SAT_FIRE + 0.8), 2)
 	local eye = SAT + Vector3.new(-30 + u * 10 - fired * 6, 13 - u * 4, 34 - u * 15 + fired * 3)
@@ -535,7 +535,7 @@ local function back(cannon: TCannon, p: number): (Vector3, Vector3, number, numb
 	if once(cannon, "brow", T.BROW, p) then Commander.Pose(body, poses.Brow, 7, 0.95) end
 	if once(cannon, "browOff", T.BROW_OFF, p) then
 		Commander.Pose(body, poses.BrowOff, 10, 0.8)
-		cue(cannon, "Whoosh")
+		cue(cannon, "Salute")
 	end
 	-- The beam lands on the game clock (the real cast's): the scene's flash on its frame.
 	local isDue = TimeCore.GameClock >= cannon.PressGame + (ORBITAL.TargetSeconds or 1)
@@ -600,6 +600,15 @@ end
 -- their side and onto him; it waits there.
 local function waiting(cannon: TCannon, t: number): (Vector3, Vector3, number, number)
 	if once(cannon, "slow", 0, t) then cue(cannon, "Slow") end
+	if once(cannon, "heart", Tune.HEART_AT, t) then
+		local source = SoundsCore.FindNamed("Station.Cannon", "HeldBreath")
+		if source then
+			local heart = source:Clone()
+			heart.Parent = SoundService
+			heart:Play()
+			cannon.Heart = heart
+		end
+	end
 	if once(cannon, "prompt", T.PROMPT, t) then cannon.OnBeat("Prompt") end
 	if t < T.OPENER then
 		-- Low and out beside them: the T-Rex coming through the dead, at a crawl, wherever he comes from.
@@ -645,6 +654,7 @@ local function hands(cannon: TCannon, p: number): (Vector3, Vector3, number, num
 		Commander.Device(body, cannon.Caller.PrimaryPart, cannon.Button, reach, 1)
 	end
 	if once(cannon, "press", T.PRESS, p) then
+		stopHeart(cannon)
 		cue(cannon, "Button")
 		Commander.Kick(body, Commander.CHANNELS.TORSO + 3, -0.5)
 		cannon.Shake = 0.5
@@ -705,6 +715,7 @@ end
 
 function Cannon.Destroy(cannon: TCannon)
 	leaveSpace(cannon)
+	stopHeart(cannon)
 	Commander.Device(cannon.Body, nil)
 	cannon.Grade:Destroy()
 	cannon.Folder:Destroy()

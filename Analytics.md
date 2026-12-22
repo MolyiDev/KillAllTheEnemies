@@ -62,7 +62,8 @@ How far a first run gets is the Run funnel broken down by `First`, not here.
   teleport that kept failing, the tutorial switched off, or sent three times and never through it (`TutorialMissed` says
   which). Past `TutorialOver` only who finished it is counted. So every later step is somebody who played it all.
 - **The tutorial's run is no run** in the Run funnel or the economy: no `Started`, no `RunEnded`, no Gold told
-  (`unsavedRun`). Left half way, the next join sends them to it again from the start; steps done already are not told twice.
+  (`unsavedRun`). Left half way, the next join sends them to it again, from the landing once they
+  have seen it (`Tutorial.HasLanded`), from the start before that; steps done already are not told twice.
 - **`OnboardingLeft`** says, every time a player before the end of their first run leaves a server without being sent on,
   the step they had last done and how long they stood on it: the funnel counts a player once, this every time.
 - `tutorial run` (the lobby's) plays all of it as a new player does, but a console command silences the analytics.

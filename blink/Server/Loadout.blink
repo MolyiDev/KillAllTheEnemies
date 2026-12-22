@@ -20,3 +20,13 @@ event Worn {
 	call: SingleAsync,
 	data: (Player.Type, u8, u8)
 }
+
+-- To everybody (GunPaintService): every gun a player has painted, drawn only with the STYLE PASS or a trial of it (none without), as
+-- their profile loads and when it changes; and every other player's to one who just loaded. (player, gun Ids, each one's paints in the
+-- same order: ColorsCore.Pack, a paint a slot of GunSlots)
+event Painted {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (Player.Type, u8[], u8[])
+}

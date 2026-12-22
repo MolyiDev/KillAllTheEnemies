@@ -25,6 +25,7 @@ local LoadoutCore = require(ReplicatedStorage.GlobalShared.Core.LoadoutCore)
 local FreeRewardsCore = require(ReplicatedStorage.Shared.Core.FreeRewardsCore)
 local FreeRewardsUI = require(script.FreeRewardsUI)
 local GemPayout = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.GemPayout)
+local Kept = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Kept)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local weaponReveal = require(StarterPlayer.StarterPlayerScripts.Client.Utils.weaponReveal)
 local Types = require(script.FreeRewardsUI.Types)
@@ -697,7 +698,7 @@ FreeRewardsController.OnStart = function()
 	})
 
 	local isPayingOut = source(false)
-	vide.mount(function()
+	Kept.Mount(function()
 		-- Drawn only while it is up, still leaving, or its Gems are still in the air: shut, it costs nothing.
 		local isDrawn = vide.derive(function(): boolean
 			return state.IsOpen() or state.Now() - state.ToggledAt() < Tune.LEAVE_SECONDS or isPayingOut()
@@ -724,7 +725,7 @@ FreeRewardsController.OnStart = function()
 			children,
 			built.Layer,
 		})
-	end, LocalPlayer:WaitForChild("PlayerGui"))
+	end, LocalPlayer:WaitForChild("PlayerGui"), state.IsOpen)
 
 	RunService.PreRender:Connect(frameLabel("FreeRewardsController", function()
 		local now = UiClock.Now()

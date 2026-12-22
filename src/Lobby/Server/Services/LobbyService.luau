@@ -147,6 +147,9 @@ local invitesTo: { [Player]: { [TPad]: TInvite } } = {}
 -- invite them again (by pad, for its Run).
 local invitedAt: { [Player]: { [number]: number } } = {}
 local declinedUntil: { [Player]: { [TPad]: { Run: number, Until: number } } } = {}
+-- Until when each player's invites stay turned down by whoever they last invited (by user id), whatever party they are in:
+-- stepping off the pad and on again makes a new Run.
+local declinedBy: { [Player]: { [number]: number } } = {}
 
 local function secondsLeft(pad: TPad): number
 	local endsAt = pad.EndsAt
@@ -337,8 +340,8 @@ local function getRoot(player: Player): BasePart?
 	return if characterEntity then World:get(characterEntity, Components.HumanoidRootPart) else nil
 end
 
--- Why the party on `pad` may not invite `target` now (PadsCore.EInvite), or nil when it may.
-local function inviteRefusal(target: Player, pad: TPad): number?
+-- Why `inviter`, on `pad`, may not invite `target` now (PadsCore.EInvite), or nil when they may.
+local function inviteRefusal(inviter: Player, target: Player, pad: TPad): number?
 	local onPad = padOfPlayer[target]
 	if onPad then return if onPad == pad then EInvite.Joined else EInvite.InParty end
 	if #pad.Members >= pad.MaxPlayers then return EInvite.Full end
@@ -347,6 +350,8 @@ local function inviteRefusal(target: Player, pad: TPad): number?
 	local turnedDown = declinedUntil[target]
 	local declined = if turnedDown then turnedDown[pad] else nil
 	if declined and declined.Run == pad.Run and os.clock() < declined.Until then return EInvite.Declined end
+	local refusedMe = declinedBy[target]
+	if refusedMe and os.clock() < (refusedMe[inviter.UserId] or 0) then return EInvite.Declined end
 	return nil
 end
 
@@ -623,14 +628,20 @@ local function startTeleport(pad: TPad)
 		for _, member in players do
 			AnalyticsEventsService.LogOnboarding(member, "SentToRun")
 		end
-		-- The code is spent on this party; the next one reserves its own. The members stay on the pad, shown as
-		-- teleporting, until they leave the server or TELEPORT_TIMEOUT_SECONDS runs out.
-		pad.ReservedCode = nil
+		-- The code is spent on this party; the next one reserves its own.
+		if pad.ReservedCode == reservedCode then pad.ReservedCode = nil end
+	else
+		warn("[LobbyService] teleport failed:", err)
+	end
+	-- All of the party left meanwhile: the pad is empty, or another party's, and none of this is theirs.
+	if pad.Run ~= run then return end
+
+	if ok then
+		-- The members stay on the pad, shown as teleporting, until they leave the server or TELEPORT_TIMEOUT_SECONDS
+		-- runs out.
 		pad.ReleaseAt = os.clock() + Tune.TELEPORT_TIMEOUT_SECONDS
 		return
 	end
-
-	warn("[LobbyService] teleport failed:", err)
 
 	-- Whoever is still here stays queued and gets a fresh countdown.
 	if #pad.Members == 0 then
@@ -825,6 +836,7 @@ LobbyService.OnPlayerDisconnected = function(player: Player)
 	invitesTo[player] = nil
 	invitedAt[player] = nil
 	declinedUntil[player] = nil
+	declinedBy[player] = nil
 end :: TPlayerEvents.OnPlayerDisconnected
 
 -- The Exit button. Leaving is always allowed but for a party already on its way.
@@ -873,7 +885,7 @@ ClientNetworkLobby.InvitePlayer.On(function(player: Player, userId: number)
 	if now - (sent[userId] or -math.huge) < Tune.INVITE_COOLDOWN_SECONDS then return end
 	sent[userId] = now
 
-	local refusal = inviteRefusal(target, pad)
+	local refusal = inviteRefusal(player, target, pad)
 	if refusal then
 		ServerNetworkLobby.InviteAnswered.Fire(player, userId, refusal)
 		return
@@ -904,6 +916,9 @@ ClientNetworkLobby.AnswerInvite.On(function(player: Player, index: number, isJoi
 	local inviter = invite.From
 	local isSameParty = invite.Run == pad.Run and pad.Phase ~= EPhase.Teleporting
 	if not isJoining then
+		local refused = declinedBy[player] or {}
+		refused[inviter.UserId] = os.clock() + PadsCore.INVITE_DECLINED_SECONDS
+		declinedBy[player] = refused
 		if isSameParty then
 			local declined = declinedUntil[player] or {}
 			declined[pad] = { Run = pad.Run, Until = os.clock() + PadsCore.INVITE_DECLINED_SECONDS }

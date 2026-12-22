@@ -73,9 +73,13 @@ local Tune = table.freeze({
 	-- over REST. Its field of view. The letterbox slides in over BARS_IN.
 	BACK = 10.5,
 	NEAREST = 1.6,
-	-- Nearer than this for something behind them, it goes this much higher instead.
+	-- Nearer than this for something behind them, it goes a little higher and comes in, no nearer than TIGHT_NEAREST: the
+	-- player's own view is about as high as UP, and one lifted well over it read as a camera gone wrong (the user's,
+	-- 2026-12-21). Only with his remains still round it there does it go over them (OVER).
 	TIGHT = 8,
-	RISE = 5.5,
+	TIGHT_NEAREST = 5.5,
+	RISE = 2.2,
+	OVER = 5.5,
 	UP = 3.4,
 	SIDE = 3.6,
 	SWING = 6.5,
@@ -128,6 +132,8 @@ export type TRun = {
 	PitchSpeed: number,
 	Rest: CFrame?,
 	Near: number,
+	-- The same for his remains behind them, eased (nil before its first frame).
+	Tight: number?,
 	Rise: number,
 	Pivot: Vector3?,
 	Fov: number,
@@ -305,7 +311,7 @@ local RUN_VIEWS: { TRunView } = table.freeze({
 local RUN_VIEW_COST = 0.7
 local RUN_SAMPLES = 6
 
--- Whether his remains or a rock stand where a lens at `eye` would be, right behind them: it goes over (RISE).
+-- Whether his remains or a rock stand where a lens at `eye` would be, right behind them (TIGHT).
 local function isTight(on: Eyes.TWorld, eye: Vector3, pivot: Vector3): boolean
 	return Eyes.IsIn(on, eye) or (Eyes.Clear(on, eye, pivot + UP, Tune.NEAREST) - pivot).Magnitude < Tune.TIGHT
 end
@@ -519,6 +525,7 @@ function Boarding.New(
 		PitchSpeed = 0,
 		Rest = nil,
 		Near = 1,
+		Tight = nil,
 		Rise = 0,
 		Pivot = nil,
 		Fov = fov,
@@ -701,16 +708,28 @@ function Boarding.Step(run: TRun, root: BasePart, dt: number): (CFrame, number, 
 	local isUp = if run.HasLanded then 1 - ease((run.Clock - run.LandsAt) / 0.7) else 1
 	local view = run.View
 	local eye = runEye(view, run.Doorway.Door.Side, pivot, run.Yaw, Tune.UP + (Tune.SKY_UP - Tune.UP) * isUp)
-	-- With his remains or a rock right behind them, over it.
-	local rise = if isTight(run.Eyes, eye, pivot) then 1 else view.Rise
-	run.Rise += (rise * Tune.RISE - run.Rise) * (1 - math.exp(-9 * dt))
+	-- With his remains or a rock right behind them, in before it and a little higher.
+	local rise, tight = view.Rise * Tune.RISE, 1
+	if isTight(run.Eyes, eye, pivot) then
+		local over = eye + UP * Tune.RISE
+		local before = Eyes.Clear(run.Eyes, over, pivot + UP, Tune.TIGHT_NEAREST)
+		if Eyes.IsIn(run.Eyes, before) then
+			rise = Tune.OVER
+		else
+			rise, tight = Tune.RISE, math.min((before - pivot).Magnitude / (over - pivot).Magnitude, 1)
+		end
+	end
+	local keep = math.exp(-9 * dt)
+	local eased = tight + ((run.Tight or tight) - tight) * keep
+	run.Tight = eased
+	run.Rise += (rise - run.Rise) * (1 - keep)
 	eye += UP * run.Rise
 	-- Brought in before a wall at once, let back out slowly.
 	local clear = Eyes.Clear(run.Walls, eye, pivot + UP, Tune.NEAREST)
 	local reach = (eye - pivot).Magnitude
 	local share = math.min((clear - pivot).Magnitude / reach, 1)
 	run.Near = math.min(share, run.Near + dt * 1.2)
-	eye = pivot + (clear - pivot).Unit * (reach * run.Near)
+	eye = pivot + (clear - pivot).Unit * (reach * math.min(run.Near, eased))
 
 	local aim = pod + UP * (Tune.LOOK_UP + math.min(height * Tune.SKY_SHARE, Tune.SKY_MOST))
 	local toAim = aim - eye

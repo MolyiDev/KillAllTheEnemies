@@ -783,10 +783,13 @@ function Pieces.New(frames: { CFrame }, hasChest: boolean): TPieces
 
 	local ring, stroke, wash = newRing(frames[EPieces.SellRing], folder)
 	local lid = lidOf()
+	local robot = newRobot(frames[EPieces.TraderRobot], folder)
+	-- Never seen at its stall before its Arrive (Robot) places it: the goods are built over the frames between.
+	if robot.Rig then Rig.Place(robot.Rig, PARKED) end
 	return {
 		Folder = folder,
 		Frames = frames,
-		Robot = newRobot(frames[EPieces.TraderRobot], folder),
+		Robot = robot,
 		Counter = newStand("Counter", "Counter", frames[EPieces.Counter], Layout.COUNTER_SIZE, EStands.Relics, folder),
 		Cards = newStand("CardStand", "Stand", frames[EPieces.CardStand], Layout.STAND_SIZE, EStands.Cards, folder),
 		Abilities = newStand(

@@ -276,6 +276,7 @@ local REFLECTION_FADE = NumberSequence.new({
 
 -- The baked faces' keys of the parts that take no fields (Baked.Fields).
 local DARK_PLATE_KEY = Baked.Fields("DarkPlate", {})
+local DARK_PLATE_PLAIN_KEY = Baked.Fields("DarkPlate", { { "HasRimLight", false } })
 local PLAQUE_KEY = Baked.Fields("Plaque", {})
 
 local Components = {}
@@ -1130,11 +1131,12 @@ end
 -- panel has its own), Glow (the glow's colour, violet by default), GlowTransparency, Brackets (true, or the hand's rise
 -- to open them by; nil for none), BracketLength, BracketsClosed (true while it is picked: the brackets close into one
 -- outline), Tall (true for one hundreds of px high: its lights reach less far down), HasInsetLine (false to leave out
--- the line inset round the face; a source turns it on and off). `props` is the outer Frame's; children are placed
--- against it.
+-- the line inset round the face; a source turns it on and off), HasRimLight (false to leave out the lip and the shade;
+-- never a source). `props` is the outer Frame's; children are placed against it.
 function Components.Panel(spec: TProps, props: TProps): Frame
 	local corner = Look.PANEL_CORNER
 	local edge = Look.GLOSS_RIM + Look.GLOSS_EDGE
+	local hasRimLight = spec.HasRimLight ~= false
 	local reach = if spec.Tall then Look.PANEL_REACH_TALL else Look.PANEL_REACH
 	local backColor, backGradient = liveGradient(PANEL_FACE)
 	local function fields(): string?
@@ -1143,6 +1145,7 @@ function Components.Panel(spec: TProps, props: TProps): Frame
 		if spec.Stroke then table.insert(list, { "Stroke", spec.Stroke }) end
 		if spec.Tall then table.insert(list, { "Tall", true }) end
 		if spec.HasInsetLine == false then table.insert(list, { "HasInsetLine", false }) end
+		if not hasRimLight then table.insert(list, { "HasRimLight", false }) end
 		return Baked.Fields("Panel", list)
 	end
 	return create("Frame")({
@@ -1169,8 +1172,8 @@ function Components.Panel(spec: TProps, props: TProps): Frame
 						Look.PANEL_GLASS
 					),
 					if Baked.IsBaking then nil else reflection(Look.PANEL_REFLECTION),
-					edgeLight(Palette.White, Look.PANEL_LIP, true, reach),
-					edgeLight(Color3.new(), Look.PANEL_UNDER, false, reach),
+					if hasRimLight then edgeLight(Palette.White, Look.PANEL_LIP, true, reach) else nil,
+					if hasRimLight then edgeLight(Color3.new(), Look.PANEL_UNDER, false, reach) else nil,
 					if spec.HasInsetLine ~= false
 						then insetLine(
 							Look.PANEL_INSET,
@@ -1575,9 +1578,10 @@ end
 -- is, a violet edge lighter at its top round an ink face lifted at its top, the rim lights. Picked, what glides or
 -- lies over it is a Slab. The user liked it on the party mock's tiles and asked for it on every unpicked button
 -- (2026-11-30). `spec` fields may be sources: Glow (a colour; none by default), GlowTransparency, Brackets (true, or the
--- hand's rise), BracketLength, BracketTransparency, BracketsClosed. `props` is the outer Frame's, sized to the drawn
--- rect.
+-- hand's rise), BracketLength, BracketTransparency, BracketsClosed; HasRimLight (false for none) may not. `props` is the
+-- outer Frame's, sized to the drawn rect.
 function Components.DarkPlate(spec: TProps, props: TProps): Frame
+	local hasRimLight = spec.HasRimLight ~= false
 	local faceKeys = { { 0, Look.DARK_FACE_TOP }, { 1, Look.DARK_FACE_BOTTOM } }
 	local edgeColor, edgeRamp = ramp({ { 0, Look.DARK_RIM_TOP }, { 1, Look.DARK_RIM_BOTTOM } })
 	local backColor, backGradient = liveGradient(faceKeys)
@@ -1597,13 +1601,13 @@ function Components.DarkPlate(spec: TProps, props: TProps): Frame
 			})
 			else nil,
 		Baked.Face(function(): string?
-			return DARK_PLATE_KEY
+			return if hasRimLight then DARK_PLATE_KEY else DARK_PLATE_PLAIN_KEY
 		end, function()
 			return {
 				backGradient(),
 				face(Look.DARK_EDGE, Look.DARK_CORNER, faceKeys, {
-					Components.RimLight(Palette.White, Look.DARK_LIP, true),
-					Components.RimLight(Color3.new(), Look.DARK_UNDER, false),
+					if hasRimLight then Components.RimLight(Palette.White, Look.DARK_LIP, true) else nil,
+					if hasRimLight then Components.RimLight(Color3.new(), Look.DARK_UNDER, false) else nil,
 				}),
 				border(Look.DARK_CORNER, {
 					{ Name = "Edge", Px = Look.DARK_EDGE, Color = edgeColor, Gradient = edgeRamp },

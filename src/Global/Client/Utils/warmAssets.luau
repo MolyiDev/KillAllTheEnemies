@@ -11,8 +11,10 @@
 local ContentProvider = game:GetService("ContentProvider")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local StarterPlayer = game:GetService("StarterPlayer")
 local Workspace = game:GetService("Workspace")
 local GraphicsQualityController = require(script.Parent.Parent.Controllers.GraphicsQualityController)
+local LoadingGate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.LoadingGate)
 local BogCore = require(ReplicatedStorage.GlobalShared.Core.BogCore)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
@@ -304,18 +306,10 @@ local PLACES = table.freeze({
 		Effects = { "LichFx", "HumanFx" },
 		Picked = {},
 		Fetched = {
-			{ "Sounds", "Events", "PodCool" },
-			{ "Sounds", "Events", "CrusherButtonPress" },
-			{ "Sounds", "Events", "CrusherBeep" },
-			{ "Sounds", "Events", "PodHum" },
-			{ "Sounds", "Events", "CrusherRise" },
-			{ "Sounds", "Events", "SiegeDeploy" },
-			{ "Sounds", "Events", "SiegeCharge" },
-			{ "Sounds", "Events", "PodCharge" },
-			{ "Sounds", "Events", "TotemLand" },
-			{ "Sounds", "Items", "Nuke" },
-			{ "Sounds", "Abilities", "OrbitalFire" },
-			{ "Sounds", "Bosses", "SpiderQueen", "Whoosh" },
+			{ "Sounds", "Station", "Field" },
+			{ "Sounds", "Station", "Cannon" },
+			{ "Sounds", "Station", "Space" },
+			{ "Sounds", "Station", "Photo" },
 		},
 		Drawn = {
 			{ "Models", "Satellite" },
@@ -442,7 +436,12 @@ local MISSIONS = table.freeze({
 -- paths from ReplicatedStorage.
 type TBossExtra = { Effects: { string }, Drawn: { string }?, Sounds: { { string } }? }
 local BOSS_EXTRAS = table.freeze({
-	TRex = { Effects = { "TRexFx" }, Drawn = { "Dynamite" } },
+	TRex = {
+		Effects = { "TRexFx" },
+		Drawn = { "Dynamite" },
+		-- His name's hit in the tutorial's intro: here and not in PLACES, whose banks Refresh never fetches again.
+		Sounds = { { "Sounds", "Station", "Intro", "CardHit" } },
+	},
 	SpiderQueen = {
 		Effects = { "SpiderFx", "TRexFx" },
 		Sounds = { { "Sounds", "Bosses", "TRex", "Collapse" }, { "Sounds", "Bosses", "TRex", "Fall" } },
@@ -517,6 +516,34 @@ local hearNext = 1
 local hearing: { Sound } = {}
 local hearingSince: { number } = {}
 local hearStep: RBXScriptConnection? = nil
+-- Everything fetched and staged once the world is in view takes turns: this many seconds of a frame for all of it
+-- together. The stall's four classes at once were a frame of 281 ms on a phone.
+local TURN_SECONDS = 0.003
+local turns: { thread } = {}
+local turnEndsAt = 0
+local turnStep: RBXScriptConnection? = nil
+
+local function stepTurns()
+	turnEndsAt = os.clock() + TURN_SECONDS
+	repeat
+		local waiting = table.remove(turns, 1)
+		if waiting then task.spawn(waiting) end
+	until not waiting or os.clock() >= turnEndsAt
+	turnEndsAt = 0
+	if turns[1] then return end
+	local step = turnStep
+	if step then step:Disconnect() end
+	turnStep = nil
+end
+
+-- Yields until there is time left for a piece of work in this frame's turns. At once under the loading screen, which
+-- hides a long frame and is waited on.
+local function takeTurn()
+	if not LoadingGate.IsLifted or os.clock() < turnEndsAt then return end
+	table.insert(turns, coroutine.running())
+	if not turnStep then turnStep = RunService.Heartbeat:Connect(frameLabel("WarmAssetsTurns", stepTurns)) end
+	coroutine.yield()
+end
 
 local function folderAt(path: { string }): Instance?
 	local at: Instance? = ReplicatedStorage
@@ -680,12 +707,17 @@ local function stageFolder(): Folder
 	return made
 end
 
+-- `holder` behind the camera at `view`, parked with none.
+local function placeStaged(holder: Model, view: CFrame?)
+	holder:PivotTo(if view then view * CFrame.new(0, 0, STAGE.BEHIND + (reach[holder] or 0)) else STAGE.PARKED)
+end
+
 local function stepStage()
 	local camera = Workspace.CurrentCamera
 	local isWarming = os.clock() < stageUntil and camera ~= nil
 	local view = if isWarming then (camera :: Camera).CFrame else nil
 	for _, holder in warming do
-		holder:PivotTo(if view then view * CFrame.new(0, 0, STAGE.BEHIND + (reach[holder] or 0)) else STAGE.PARKED)
+		placeStaged(holder, view)
 	end
 
 	if isWarming then return end
@@ -695,13 +727,13 @@ local function stepStage()
 	stageStep = nil
 end
 
--- A copy of each of `drawn` that has none put in the scene for `group`, held behind the camera for STAGE.SECONDS,
--- then parked. Placed by stepStage before the frame is drawn, so none is ever seen where its source stands.
+-- A copy of each of `drawn` that has none put in the scene for `group`, each on its turn (takeTurn: it yields) until the
+-- group is let go, held behind the camera until STAGE.SECONDS after the last, then parked. Placed as it is made, so none
+-- is ever seen where its source stands.
 local function stageCopies(drawn: { Instance }, group: TGroup)
-	if #drawn == 0 then return end
-	local folder = stageFolder()
-
 	for _, source in drawn do
+		takeTurn()
+		if not group.IsHeld then return end
 		if staged[source] then continue end
 		staged[source] = true
 		table.insert(group.Staged, source)
@@ -713,14 +745,15 @@ local function stageCopies(drawn: { Instance }, group: TGroup)
 		local middle, size = holder:GetBoundingBox()
 		holder.WorldPivot = middle
 		reach[holder] = size.Magnitude / 2
-		holder.Parent = folder
+		local camera = Workspace.CurrentCamera
+		placeStaged(holder, if camera then camera.CFrame else nil)
+		holder.Parent = stageFolder()
 		table.insert(warming, holder)
 		table.insert(group.Holders, holder)
-	end
 
-	stageUntil = os.clock() + STAGE.SECONDS
-	stepStage()
-	if not stageStep then stageStep = RunService.PreRender:Connect(frameLabel("WarmAssetsStage", stepStage)) end
+		stageUntil = os.clock() + STAGE.SECONDS
+		if not stageStep then stageStep = RunService.PreRender:Connect(frameLabel("WarmAssetsStage", stepStage)) end
+	end
 end
 
 -- Lets go of the Sounds that have loaded (or been given up on), then starts and stops a few more: the start is what
@@ -781,13 +814,16 @@ end
 -- the engine lets go of hundreds again as it needs the room, and only a start brings one back. What a Sound loads is
 -- kept only while a loaded Sound holds it (a muted copy started and destroyed had lost it 45 s later, the source
 -- started where it stands had not), and even then not for good: a match's earliest fetches were unloaded again a
--- minute in (the boss bank, 20 gun takes), so what a held group has lost is fetched again (hearAgain).
+-- minute in (the boss bank, 20 gun takes), so what a held group has lost is fetched again (hearAgain). It yields
+-- (takeTurn).
 local function hearOnce(assets: { Instance }, group: TGroup)
 	for _, asset in assets do
 		local all = asset:GetDescendants()
 		table.insert(all, asset)
 		for _, sound in all do
 			if not sound:IsA("Sound") or group.Heard[sound] then continue end
+			takeTurn()
+			if not group.IsHeld then return end
 			SoundsCore.Wake(sound)
 			if sound.SoundId == "" then continue end
 			group.Heard[sound] = true
@@ -804,13 +840,31 @@ local function hearAgain(group: TGroup)
 	end
 end
 
+-- PreloadAsync on each of `asked` on a turn of its own (it walks all of one before it first yields), all of them
+-- loading at once. Yields until the last is in or has failed.
+local function preload(asked: { any })
+	local left = #asked
+	if left == 0 then return end
+	local waiting: thread? = nil
+	for _, one in asked do
+		takeTurn()
+		task.spawn(function()
+			pcall(ContentProvider.PreloadAsync, ContentProvider, { one })
+			left -= 1
+			if left == 0 and waiting then task.spawn(waiting) end
+		end)
+	end
+	if left == 0 then return end
+	waiting = coroutine.running()
+	coroutine.yield()
+end
+
 -- Every sound among `assets` is fetched by hearOnce. PreloadAsync walks the rest's descendants for their content (a
 -- model's meshes, a kit's particle textures) unless they were sent before, then the models in `drawn` (all among
--- `assets`) are staged for `group`, unless it was let go meanwhile. It yields, so it runs on its own thread; a failed
--- fetch is only fetched again on first use.
+-- `assets`) are staged for `group`, unless it was let go meanwhile. It yields, so it runs on its own thread, a piece a
+-- turn (takeTurn); a failed fetch is only fetched again on first use.
 local function fetch(assets: { Instance }, drawn: { Instance }, group: TGroup)
 	if #assets == 0 then return end
-	hearOnce(assets, group)
 	local sounds = ReplicatedStorage:FindFirstChild("Sounds")
 	local rest: { Instance } = {}
 	for _, asset in assets do
@@ -820,8 +874,9 @@ local function fetch(assets: { Instance }, drawn: { Instance }, group: TGroup)
 	end
 
 	task.spawn(function()
-		if #rest > 0 then pcall(ContentProvider.PreloadAsync, ContentProvider, rest) end
-		if group.IsHeld then stageCopies(drawn, group) end
+		hearOnce(assets, group)
+		preload(rest)
+		stageCopies(drawn, group)
 	end)
 end
 
@@ -906,7 +961,9 @@ function warmAssets.Gun(gunId: number, look: number?)
 		addDrawn(GunsCore.GetModel(GunsCore.Look(gun, look)), assets, drawn)
 	else
 		addDrawn(GunsCore.GetModel(gun), assets, drawn)
-		for each in gun.Skins or {} do
+		for each, skin in gun.Skins or {} do
+			-- The gold is the gun's own meshes in small maps: nothing to wait for, and a second copy of every gun.
+			if skin.IsGold then continue end
 			addDrawn(GunsCore.GetModel(GunsCore.Look(gun, each)), assets, drawn)
 		end
 	end
@@ -1108,14 +1165,14 @@ function warmAssets.Set(
 	for _, id in clipIds do
 		addClip(id, assets)
 	end
-	if sounds then hearOnce(sounds, group) end
+	if sounds then task.spawn(hearOnce, sounds, group) end
 	task.spawn(function()
 		local asked: { any } = table.clone(assets)
 		for _, picture in pictures do
 			if picture ~= "" then table.insert(asked, picture) end
 		end
-		pcall(ContentProvider.PreloadAsync, ContentProvider, asked)
-		if group.IsHeld then stageCopies(shown, group) end
+		preload(asked)
+		stageCopies(shown, group)
 		setsReady[key] = true
 		setWaiters[key] = nil
 		for _, call in list do

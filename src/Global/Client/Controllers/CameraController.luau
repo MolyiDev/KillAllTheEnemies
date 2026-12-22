@@ -1093,6 +1093,10 @@ CameraController.OnSelfCharacterAdded = function(character)
 	if stateConnection then stateConnection:Disconnect() end
 	selfRoot = character.HumanoidRootPart
 	selfHumanoid = character.Humanoid
+	-- A body given while a scene has the camera (a run started over under the pods' arrival) is not taken up by the
+	-- engine: the camera stayed on the last one, destroyed, and stood still once the scene let go.
+	local camera = Workspace.CurrentCamera
+	if camera.CameraSubject ~= character.Humanoid then camera.CameraSubject = character.Humanoid end
 	isBodyDead = false
 	CameraController.IsFacingAim = false
 	firstPersonBlend = 0

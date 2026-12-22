@@ -2,9 +2,10 @@
 -- extracted, hold it under the results (a revive picks it back up, PLAY AGAIN starts it over), send them back to the
 -- lobby.
 -- The first round waits for every player the pad sent (JoinData) to be loaded, past any pre-roll ad and known to every
--- client, or until WAIT_FOR_PARTY_SECONDS. A join with no token (Studio, a follow) is a party of one on the easy map. The first
--- arrival's token picks the map (arenaMap), so every map is played in this one place. While the run takes friends it
--- is listed for the lobby (JoinData.OpenAsync), which sends on whoever its players invite.
+-- client: those who never came until WAIT_FOR_PARTY_SECONDS, one here who never gets that far until STRAGGLER_SECONDS.
+-- A join with no token (Studio, a follow) is a party of one on the easy map. The first arrival's token picks the map
+-- (arenaMap), so every map is played in this one place. While the run takes friends it is listed for the lobby
+-- (JoinData.OpenAsync), which sends on whoever its players invite.
 local AdService = game:GetService("AdService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -22,6 +23,7 @@ local LeaderboardService = require(ServerScriptService.GlobalServer.Services.Lea
 local prizes = require(ServerScriptService.GlobalServer.Utils.prizes)
 local runCheats = require(ServerScriptService.GlobalServer.Utils.runCheats)
 local PurchasesService = require(ServerScriptService.GlobalServer.Services.PurchasesService)
+local ShopService = require(ServerScriptService.GlobalServer.Services.ShopService)
 local JoinData = require(ServerScriptService.GlobalServer.Utils.JoinData)
 local AbilityService = require(ServerScriptService.GlobalServer.Services.AbilityService)
 local CharacterService = require(script.Parent.CharacterService)
@@ -94,6 +96,9 @@ local ClientNetworkGame = Network.Client.Game
 
 local Tune = table.freeze({
 	WAIT_FOR_PARTY_SECONDS = 15,
+	-- Somebody here whose client never says it has loaded, or whose body never comes, is waited for this long from their
+	-- arrival (as long as a pre-roll ad is: playerPresence), then the squad starts and they come into the run once ready.
+	STRAGGLER_SECONDS = 45,
 	-- How long the arena waits for the live switches (ConfigsCore): a fresh server has them in about a second.
 	SWITCHES_WAIT_SECONDS = 5,
 	-- The arrival waits for every loading screen to lift, at most this long once the run has started.
@@ -209,6 +214,8 @@ local readyPlayers: { [Player]: boolean } = {}
 -- copies of the bodies as they stand. A first join has them long before, under its loading screen.
 local undressedPlayers: { [Player]: boolean } = {}
 local undressedThread: thread? = nil
+-- When each player's wait to be ready began (os.clock): their arrival, or the run started over.
+local waitingSince: { [Player]: number } = {}
 local takenTokens: { [string]: TJoinData.TMessage } = {}
 local teleportTries: { [Player]: number } = {}
 -- Players whose return to the lobby is on its way. A second TeleportAsync for one of them errors ("already in
@@ -251,6 +258,10 @@ local blastsDue: { [Player]: { At: Vector3, Left: number } } = {}
 local releaseLeft = 0
 -- The results' revives this run has had: the next one is dearer (RunProductsCore.ReviveOf).
 local revivesBought = 0
+-- The mission's prize is each player's once a run, by UserId, as somebody a pod took home may be invited back into it:
+-- who was in the run as it was done, and who has been paid it.
+local missionBy: { [number]: true } = {}
+local missionPaid: { [number]: true } = {}
 
 local function getAllEnemyIds(): { number }
 	local ids = table.create(#DataCore.Enemies.Every)
@@ -405,15 +416,22 @@ local function logArrival(player: Player)
 	end
 end
 
+-- Loaded, past any ad, their token read and profile opened, with a character every client knows.
+local function isReady(player: Player): boolean
+	if not loadedPlayers[player] or not fetchedPlayers[player] or not dataPlayers[player] then return false end
+	return readyPlayers[player] == true and herePlayers[player] == true and not undressedPlayers[player]
+end
+
 local function tryStart()
 	if MatchService.State ~= EMatchState.Waiting or not isArenaBaked then return end
+	local now = os.clock()
 	local present = 0
 	for _, player in Players:GetPlayers() do
-		-- Everyone here must have loaded, be past any ad, had his token read and profile opened, and have a character
-		-- every client knows.
-		if not loadedPlayers[player] or not fetchedPlayers[player] or not dataPlayers[player] then return end
-		if not readyPlayers[player] or not herePlayers[player] or undressedPlayers[player] then return end
-		present += 1
+		if isReady(player) then
+			present += 1
+		elseif not isWaitOver or now - (waitingSince[player] or now) < Tune.STRAGGLER_SECONDS then
+			return
+		end
 	end
 
 	if present == 0 then return end
@@ -422,6 +440,12 @@ local function tryStart()
 	-- and the pods bring them down to a countdown once every one has lifted (arrive).
 	if not isWaitOver and present < math.max(MatchService.SupposedPlayers, 1) then return end
 	startMatch()
+end
+
+-- `player` is waited for from now, STRAGGLER_SECONDS at most.
+local function waitFor(player: Player)
+	waitingSince[player] = os.clock()
+	task.delay(Tune.STRAGGLER_SECONDS + 0.1, tryStart)
 end
 
 -- The last wave reached: one still in its countdown, or behind the rest before it, was not (RoundService records one as
@@ -447,6 +471,8 @@ local function resetRun()
 	table.clear(blastsDue)
 	releaseLeft = 0
 	revivesBought = 0
+	table.clear(missionBy)
+	table.clear(missionPaid)
 	RoundService.Stop()
 	RestService.Reset()
 	EnemyMovementService.IsRunning = false
@@ -474,6 +500,7 @@ function MatchService.Restart()
 	table.clear(readyPlayers)
 	for _, player in Players:GetPlayers() do
 		undressedPlayers[player] = true
+		waitFor(player)
 	end
 	if undressedThread then task.cancel(undressedThread) end
 	undressedThread = task.delay(Tune.APPEARANCE_WAIT_SECONDS, function()
@@ -533,7 +560,8 @@ local function countFailedReturn(player: Player): boolean
 	local tries = (teleportTries[player] or 0) + 1
 	teleportTries[player] = tries
 	if tries <= Tune.RETURN_RETRIES then return true end
-	if leaving[player] and not isRunOver() then
+	-- One a pod took home has no run to stay in.
+	if leaving[player] and not isRunOver() and not CharacterService.IsGone(player) then
 		leaving[player] = nil
 		teleportTries[player] = nil
 		return false
@@ -666,6 +694,16 @@ local function sendReturnTimer()
 	ServerNetworkGame.ReturnTimer.FireAll(math.max(returnLeft, 0), wasHeld)
 end
 
+-- A prompt has closed: at least AFTER_BUYING_SECONDS of the countdown left for its receipt. What that adds comes out of
+-- the prompts' own time, or one opened and closed over and over would keep the squad here for good.
+local function leaveTimeForReceipt()
+	local added = math.clamp(Tune.AFTER_BUYING_SECONDS - returnLeft, 0, math.max(holdLeft, 0))
+	returnLeft += added
+	holdLeft -= added
+	wasHeld = holdLeft > 0 and next(buying) ~= nil
+	sendReturnTimer()
+end
+
 -- What `player` wears as the record keeps it (TMatchMember.Dress), nil while their profile is not open.
 local function packedDressOf(player: Player): { number }?
 	local profile = DatabaseService.Get(player)
@@ -768,7 +806,11 @@ local function endMatch()
 
 	local wave = getWaveReached()
 	local seconds = math.floor(TimeCore.GameClock)
-	local players = Players:GetPlayers()
+	local players = {}
+	for _, player in Players:GetPlayers() do
+		-- One a pod took home is under a panel of their own.
+		if not CharacterService.IsGone(player) then table.insert(players, player) end
+	end
 	local reviveProduct = RunProductsCore.ReviveOf(revivesBought)
 	for _, player in players do
 		saveRun(player, wave, seconds)
@@ -995,6 +1037,7 @@ end
 
 MatchService.OnPlayerConnected = function(player: Player)
 	arrivalTimes.Mark(`{player.Name} in`)
+	waitFor(player)
 	scores[player] = table.clone(SCORE_STUB)
 	player.CharacterAppearanceLoaded:Connect(function()
 		arrivalTimes.Mark(`{player.Name} dressed`)
@@ -1088,6 +1131,7 @@ MatchService.OnPlayerDisconnected = function(player: Player)
 	dataPlayers[player] = nil
 	readyPlayers[player] = nil
 	undressedPlayers[player] = nil
+	waitingSince[player] = nil
 	teleportTries[player] = nil
 	returning[player] = nil
 	leaving[player] = nil
@@ -1170,14 +1214,26 @@ EnemiesService.OnEnemyRemoving:Connect(function(enemyEntity: any)
 	end)
 end)
 
+-- Everybody in the run as its mission is done, the downed too, has its prize coming.
+MissionsService.OnMissionDone:Connect(function()
+	table.clear(missionBy)
+	table.clear(missionPaid)
+	for player in runs do
+		missionBy[player.UserId] = true
+	end
+end)
+
 -- The pods lift off with `players` after the rest: the run pays each of them its extraction bonus now, on top of
--- the Gems their play earned, and the prize of the mission they did (its roll for a piece of armor too), so the scene's EXTRACTED card shows it. A squad that
--- falls never gets here: both are lost with it.
+-- the Gems their play earned, and the prize of the mission they did (its roll for a piece of armor too), so the scene's
+-- EXTRACTED card shows it. A squad that falls never gets here: both are lost with it. The prize is paid once a run to
+-- each player who was in it as the mission was done: somebody invited back in after it, or come in for the last rest,
+-- has none.
 RestService.OnExtract:Connect(function(players: { Player }, bossesBeaten: number)
 	if MatchService.State ~= EMatchState.Running then return end
 	local share = RestCore.ExtractBonus(bossesBeaten)
 	local missionGems, missionXp = MissionsService.Prize()
 	for _, player in players do
+		if CharacterService.IsGone(player) then continue end
 		FeatsService.Count(player, EFeats.Extractions, 1)
 		local runGems = EconomyService.GetRunGems(player)
 		local bonus = RestCore.BonusGems(runGems, bossesBeaten)
@@ -1195,7 +1251,10 @@ RestService.OnExtract:Connect(function(players: { Player }, bossesBeaten: number
 		end
 		local prize = 0
 		local pieceId = 0
-		if missionGems > 0 or missionXp > 0 then
+		local userId = player.UserId
+		local isOwed = missionBy[userId] and not missionPaid[userId]
+		if isOwed and (missionGems > 0 or missionXp > 0) then
+			missionPaid[userId] = true
 			pieceId = EquipmentDropsService.RollMission(player)
 			local isPaid = DatabaseService.Update(player, function(profile)
 				profile.Gems += missionGems
@@ -1264,6 +1323,9 @@ PodService.OnExtractionDone:Connect(function(players: { Player })
 	if RunService:IsStudio() or EPlaceIds.Lobby == 0 then return end
 	for _, player in players do
 		leaving[player] = true
+		CharacterService.SetGone(player)
+		-- Saved above, as they left it: what the run does from here is not theirs.
+		runs[player] = nil
 		local character = player.Character
 		if character then character:Destroy() end
 	end
@@ -1430,6 +1492,12 @@ end, true)
 -- meanwhile or not: its goods are the run's.
 PurchasesService.RegisterForRun(EProducts.MythicChest, function(player: Player, profile)
 	if MatchService.State ~= EMatchState.Running then return false, nil end
+	-- A paid random item, never offered where those are restricted: bought all the same, it is paid as Gems.
+	if ShopService.IsRandomRestricted(player) then
+		profile.Gems += math.max(ShopCore.RobuxToGems(RunProductsCore.ROBUX.MythicChest), StallCore.Chest.GEMS)
+		AnalyticsEventsService.SetSource(profile, EEconomySources.Robux, "MythicChest")
+		return true, nil
+	end
 	profile.Gems += StallCore.Chest.GEMS
 	AnalyticsEventsService.SetSource(profile, EEconomySources.Robux, "MythicChest")
 	return true,
@@ -1496,9 +1564,7 @@ ClientNetworkGame.WatchAd.On(function(player: Player)
 	-- The results may have gone while it played (a revive, the run started over).
 	if MatchService.State ~= EMatchState.Ended or not buying[player] then return end
 	buying[player] = nil
-	returnLeft = math.max(returnLeft, Tune.AFTER_BUYING_SECONDS)
-	wasHeld = holdLeft > 0 and next(buying) ~= nil
-	sendReturnTimer()
+	leaveTimeForReceipt()
 	checkPlayAgain()
 end)
 
@@ -1542,9 +1608,7 @@ ClientNetworkGame.SetBuying.On(function(player: Player, isBuying: boolean)
 	if (buying[player] == true) == isBuying then return end
 	buying[player] = if isBuying then true else nil
 	if isBuying then return end
-	returnLeft = math.max(returnLeft, Tune.AFTER_BUYING_SECONDS)
-	wasHeld = holdLeft > 0 and next(buying) ~= nil
-	sendReturnTimer()
+	leaveTimeForReceipt()
 	checkPlayAgain()
 end)
 

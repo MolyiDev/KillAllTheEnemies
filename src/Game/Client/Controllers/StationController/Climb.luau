@@ -30,14 +30,25 @@ local Tune = table.freeze({
 	-- The pod comes up into the frame from this far under it, as scene 11's went out of the top of its own.
 	RISE = 30,
 	RISE_FOR = 0.75,
-	-- The planet's middle from the pod: its ground's radius (Planet.RADIUS) and the pod's height over it, `Down` its
-	-- angle under the pod's floor, behind the pod (the pod's nose tips over ahead as it climbs, so what was under it
-	-- comes round behind). Height by seconds of the shot, and on at DRIFT studs a second after it.
+	-- The planet's middle from the pod: its ground's radius (Planet.RADIUS) and the pod's height over it, by seconds of
+	-- the shot and on at DRIFT studs a second from its LAST one. It lies one way from first to last (WAY), so the pod
+	-- goes straight up off it and it stands still on the stars: turned about the pod as it climbed, the pod read as
+	-- bent over to fly level with the ground (the user's, 2026-12-21).
 	RADIUS = 984,
 	DRIFT = 9,
-	SIDE = 0.12,
-	-- How far it turns under them over the climb (radians), and on at this rate.
-	TURN = math.rad(15),
+	WAY = Vector3.new(0.12, -math.sin(math.rad(36)), math.cos(math.rad(36))).Unit,
+	-- The pod stands on that line, its fire down it, for as long as the fire is seen; coasting then, it bows over this
+	-- far, from TIP_FROM to TIP_TO (seconds of the shot), until its window looks down at the world it left. One slow
+	-- turn, still settling as the shot through the commander's eyes opens on it.
+	TIP = math.rad(54),
+	TIP_FROM = 2.6,
+	TIP_TO = 6.4,
+	-- The climb's own side of the planet, turned about the line to the pod: its oceans and clouds behind the pod. The
+	-- shots through the commander's eyes keep theirs; the cut between them looks the other way.
+	SIDE = CFrame.Angles(0, math.pi, 0),
+	-- How far the ground is turned at first, how far it turns under them over the climb (radians), and on at this rate.
+	TURNED = math.rad(11),
+	TURN = math.rad(4),
 	TURN_RATE = math.rad(0.8),
 	-- The clouds it opens in and tears out of by CLOUDS_FOR: this many a second, and at once on its first frame.
 	CLOUDS_FOR = 0.42,
@@ -47,7 +58,6 @@ local Tune = table.freeze({
 	STREAKS = 16,
 	AIR_FOR = 1.7,
 	AIR_SPEED = 260,
-	BED_SPEED = 0.6,
 	-- The jet and what is shed under it (a second at full drive).
 	JET = table.freeze({ Jet = 70, JetShade = 30, Heart = 18, Tail = 74, TailShade = 34, Soot = 16, Embers = 22 }),
 	-- Its hull's heat out of the air, cooled over HEAT_FOR.
@@ -79,20 +89,30 @@ local Tune = table.freeze({
 local EYE = table.freeze({
 	{ 0, Vector3.new(-9, 13, -15) },
 	{ 0.9, Vector3.new(-10, 12, -17.5) },
-	{ 1.9, Vector3.new(-7.5, 9, -19) },
+	{ 1.9, Vector3.new(-8, 14.5, -17.5) },
 }) :: Curve.TKeys
 local LOOK = table.freeze({
 	{ 0, Vector3.new(0, -8, 3) },
 	{ 0.9, Vector3.new(0.5, -1.5, 3) },
-	{ 1.9, Vector3.new(0.5, 2.6, 1) },
+	{ 1.9, Vector3.new(0.5, 1.5, 1) },
 }) :: Curve.TKeys
-local FOV = table.freeze({ { 0, 80 }, { 0.9, 74 }, { 1.9, 58 } }) :: Curve.TKeys
+local FOV = table.freeze({ { 0, 80 }, { 0.9, 74 }, { 1.9, 64 } }) :: Curve.TKeys
 -- Tipped with the climb, level by the window (radians).
 local ROLL = table.freeze({ { 0, 0.16 }, { 0.9, 0.11 }, { 2.2, 0.03 }, { Climb.SECONDS, 0 } }) :: Curve.TKeys
 -- The pod's door turned to the lens (radians), so its rider is seen from the first, and square again by the window.
 local YAW = table.freeze({ { 0, 0.62 }, { 1.2, 0.46 }, { 2.7, 0.06 }, { Climb.SECONDS, 0 } }) :: Curve.TKeys
-local HEIGHT = table.freeze({ { 0, 100 }, { 0.7, 250 }, { 1.8, 560 }, { Climb.SECONDS, 860 } }) :: Curve.TKeys
-local DOWN = table.freeze({ { 0, 76 }, { 0.7, 67 }, { 1.8, 50 }, { Climb.SECONDS, 36 } }) :: Curve.TKeys
+local HEIGHT = table.freeze({
+	{ 0, 90 },
+	{ 0.7, 150 },
+	{ 1.8, 230 },
+	-- Low enough for its rim to stay in the frame until the lens comes down to the window; the rest is climbed unseen.
+	{ 2.6, 290 },
+	{ Climb.SECONDS, 365 },
+	{ 4, 470 },
+	{ 5.2, 850 },
+	{ 6.4, 887 },
+	{ 8, 901.4 },
+}) :: Curve.TKeys
 
 -- ============================== By a time
 
@@ -102,7 +122,7 @@ function Climb.At(
 	age: number,
 	last: { Eye: Vector3, Look: Vector3, Fov: number }
 ): (Vector3, Vector3, number, CFrame, number)
-	local u = ease((age - 1.2) / (Climb.SECONDS - 1.2))
+	local u = ease((age - 1.5) / (Climb.SECONDS - 1.5))
 	local eye = (Curve.At(EYE, age) :: Vector3):Lerp(last.Eye, u)
 	local look = (Curve.At(LOOK, age) :: Vector3):Lerp(last.Look, u)
 	local fov = Curve.At(FOV, age)
@@ -113,16 +133,21 @@ end
 
 -- The planet's middle `age` seconds in, from the pod.
 function Climb.Planet(age: number): Vector3
-	local height = Curve.At(HEIGHT, age) + math.max(age - Climb.SECONDS, 0) * Tune.DRIFT
-	local down = math.rad(Curve.At(DOWN, age))
-	local way = Vector3.new(Tune.SIDE, -math.sin(down), math.cos(down)).Unit
-	return way * (Tune.RADIUS + height)
+	local height = Curve.At(HEIGHT, age) + math.max(age - HEIGHT[#HEIGHT][1], 0) * Tune.DRIFT
+	return Tune.WAY * (Tune.RADIUS + height)
 end
 
--- How far it has turned.
-function Climb.Turned(age: number): number
+-- How far the pod still stands back from its last attitude, its window down on the planet (radians about its own X):
+-- all of TIP while it climbs, straight up off it.
+function Climb.Upright(age: number): number
+	return Tune.TIP * (1 - ease(Curve.Span(age, Tune.TIP_FROM, Tune.TIP_TO)))
+end
+
+-- How it is turned about its middle, `axis` its own; `isClimb`: as the climb sees it (SIDE).
+function Climb.Turned(age: number, axis: Vector3, isClimb: boolean): CFrame
 	local u = math.clamp(age / Climb.SECONDS, 0, 1)
-	return Tune.TURN * (1 - (1 - u) * (1 - u)) + age * Tune.TURN_RATE
+	local angle = Tune.TURNED + Tune.TURN * (1 - (1 - u) * (1 - u)) + age * Tune.TURN_RATE
+	return (if isClimb then Tune.SIDE else CFrame.identity) * CFrame.fromAxisAngle(axis, angle)
 end
 
 -- A smooth wander about 0, about 1 at its most, `hz` turns a second.
@@ -211,6 +236,8 @@ export type TDrive = {
 	Rates: { [ParticleEmitter]: number },
 	Glow: number,
 	Bed: Sound?,
+	-- The bed's own Volume, and the share of it last written.
+	BedVolume: number,
 	BedWritten: number,
 }
 
@@ -322,13 +349,13 @@ end
 -- Its sounds fetched before the cut.
 function Climb.Warm()
 	SoundsCore.FindNamed("Station.Intro", "Blaze")
-	SoundsCore.FindNamed("Station.Intro", "Reentry")
-	SoundsCore.FindTakes("Events", "PodHum")
+	SoundsCore.FindNamed("Station.Space", "Climb")
+	SoundsCore.FindNamed("Station.Space", "Quiet")
 end
 
 -- The air rushing past, the fall's own: heard from RUSH_LEAD seconds before the cut, as the lift-off's own cue
 -- runs out, at its loudest on the cut.
-Climb.RUSH_LEAD = 1.1
+Climb.RUSH_LEAD = 1.4
 function Climb.Rush()
 	SoundsCore.PlayFlatNamed("Station.Intro", "Blaze")
 end
@@ -390,13 +417,12 @@ function Climb.New(rig: dropPodRig.TRig, at: CFrame): TDrive
 	end
 	folder.Parent = Workspace
 
-	-- The pod's drive heard from inside: the upgrade pod's hum slowed, kept for as long as the scene is in the pod.
-	local source = SoundsCore.FindRandom("Events", "PodHum")
+	-- The quiet inside the pod, kept for as long as the scene is in it.
+	local source = SoundsCore.FindNamed("Station.Space", "Quiet")
 	local bed = if source then source:Clone() else nil
 	if bed then
 		bed.Volume = 0
 		bed.Looped = true
-		bed.PlaybackSpeed = Tune.BED_SPEED
 		bed.Parent = SoundService
 		bed:Play()
 	end
@@ -414,6 +440,7 @@ function Climb.New(rig: dropPodRig.TRig, at: CFrame): TDrive
 		Rates = {},
 		Glow = 0,
 		Bed = bed,
+		BedVolume = if source then source.Volume else 0,
 		BedWritten = 0,
 	}
 end
@@ -427,7 +454,7 @@ local function setRate(drive: TDrive, emitter: ParticleEmitter, rate: number)
 end
 
 -- A frame of it, `age` seconds into the shot: its bells at `power` (0 to 1), what they throw only while they are in the
--- frame (`isSeen`), and the hum at `bed` (its Volume).
+-- frame (`isSeen`), and the bed at `bed` (a share of its own Volume).
 function Climb.Step(drive: TDrive, age: number, dt: number, at: CFrame, power: number, isSeen: boolean, bed: number)
 	local scale = fxBudget.Scale()
 	dropPodRig.Thrust(drive.Rig, power)
@@ -437,8 +464,8 @@ function Climb.Step(drive: TDrive, age: number, dt: number, at: CFrame, power: n
 	end
 	if not drive.IsHeard and dt > 0 then
 		drive.IsHeard = true
-		-- The hull rattling out of the air: the fall's own.
-		SoundsCore.PlayFlatNamed("Station.Intro", "Reentry")
+		-- Out of the air and into the quiet.
+		SoundsCore.PlayFlatNamed("Station.Space", "Climb")
 	end
 	-- On its second frame: the budget thins by the camera's focus, still down in the canyon on the first.
 	if not drive.IsIn and drive.Glow > 0 and dt > 0 then
@@ -482,7 +509,7 @@ function Climb.Step(drive: TDrive, age: number, dt: number, at: CFrame, power: n
 	local volume = math.round(bed * 200) / 200
 	if sound and volume ~= drive.BedWritten then
 		drive.BedWritten = volume
-		sound.Volume = volume
+		sound.Volume = volume * drive.BedVolume
 	end
 end
 

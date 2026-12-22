@@ -34,6 +34,8 @@ type TMap = {
 	Palette: { { Slot: number, Tone: number, Color: Color3, Alpha: number } },
 	Rows: { string },
 	Heights: { string },
+	-- The sides of the texels two faces share (paintPixels.ReadSeams): the guns' maps have them. Live leaves them out.
+	Seams: string?,
 }
 
 -- A map read into buffers once: each pixel's cell (its palette entry and height: `(entry - 1) * LEVELS + height + 1`,
@@ -49,6 +51,8 @@ type TDecoded = {
 	-- Each colour slot's lowest and highest height: a fade runs over its own slot's, so a small slot gets all of it.
 	SlotLow: { number },
 	SlotHigh: { number },
+	-- The map's Seams as paintPixels reads them, each with its face's cell.
+	Seams: buffer?,
 	-- The texels by height and where each height's begin (paintPixels.ByLevel): made by the first wave over the model.
 	Order: buffer?,
 	Starts: buffer?,
@@ -115,6 +119,8 @@ local lookPaint = {}
 lookPaint.NEAR_SCALE = NEAR_SCALE
 lookPaint.FAR_SCALE = FAR_SCALE
 lookPaint.THUMB_SCALE = THUMB_SCALE
+-- What a painting's appearance is called.
+lookPaint.PAINTED = PAINTED
 
 local decoded: { [string]: TDecoded | false } = {}
 local shared: { [string]: TShared } = {}
@@ -209,6 +215,7 @@ local function decode(modelName: string, pace: TPace?): TDecoded?
 		Top = top,
 		SlotLow = slotLow,
 		SlotHigh = slotHigh,
+		Seams = if map.Seams then paintPixels.ReadSeams(map.Seams, index, cells, width) else nil,
 	}
 	decoded[modelName] = result
 	return result
@@ -327,6 +334,7 @@ local function paintedImage(
 		paintPixels.Cells(data.Cells, colors, data.Width, y, y, pixels, scale)
 		rest(pace)
 	end
+	if data.Seams and scale > 1 then paintPixels.Seams(data.Seams, colors, data.Width, pixels, scale) end
 
 	local image = newImage(data, scale)
 	if not image then return nil, pixels end
@@ -567,7 +575,10 @@ local function send(entry: TShared, data: TDecoded, scale: number, paints: { Col
 		local rows = band * data.Height // WORKERS - top
 		local cells = buffer.create(rows * rowBytes)
 		buffer.copy(cells, 0, data.Cells, top * rowBytes, rows * rowBytes)
-		worker:SendMessage("Paint", lastJob, image, top, cells, colors, data.Width, rows, scale)
+		local seams = if data.Seams and scale > 1
+			then paintPixels.SeamsIn(data.Seams, top * data.Width, rows * data.Width)
+			else nil
+		worker:SendMessage("Paint", lastJob, image, top, cells, colors, data.Width, rows, scale, seams)
 	end
 end
 

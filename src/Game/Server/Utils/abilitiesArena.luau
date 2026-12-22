@@ -17,6 +17,7 @@ local NavService = require(ServerScriptService.Server.Services.NavService)
 local OrderProgressService = require(ServerScriptService.Server.Services.OrderProgressService)
 local RelicsService = require(ServerScriptService.Server.Services.RelicsService)
 local RoundService = require(ServerScriptService.Server.Services.RoundService)
+local bodyWatch = require(script.Parent.bodyWatch)
 local passives = require(script.Parent.passives)
 local ArenaCore = require(ReplicatedStorage.Shared.Core.ArenaCore)
 local EnemiesCore = require(ReplicatedStorage.Shared.Core.EnemiesCore)
@@ -59,10 +60,10 @@ local function standingRoot(characterEntity: jecs.Entity<any>): BasePart?
 	return World:get(characterEntity, Components.HumanoidRootPart)
 end
 
--- A standing character every client knows.
+-- A standing character every client knows, where the crowd can reach it.
 local function caster(player: Player): (jecs.Entity<any>?, BasePart?, number?)
 	local characterEntity = getCharacterEntityFromPlayer(player)
-	if not characterEntity then return nil, nil, nil end
+	if not characterEntity or bodyWatch.IsOut(player) then return nil, nil, nil end
 	local root = standingRoot(characterEntity)
 	local instanceId = World:get(characterEntity, Components.InstanceId)
 	if not root or not instanceId then return nil, nil, nil end

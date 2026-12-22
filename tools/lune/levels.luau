@@ -52,7 +52,14 @@ local function domain(name: string)
 	})
 end
 
-local player = { Name = "Player", UserId = 1 }
+local player = {
+	Name = "Player",
+	UserId = 1,
+	Parent = true,
+	GetJoinData = function()
+		return {}
+	end,
+}
 local profile: any = nil
 H.StubService("Players", {
 	GetPlayers = function()
@@ -65,7 +72,7 @@ H.Stub("ReplicatedStorage/Packages/Ignis", {
 	end,
 })
 H.Stub("ServerScriptService/GlobalServer/NetworkMeta", {
-	Client = { Loadout = domain("Loadout"), Classes = domain("Classes") },
+	Client = { Loadout = domain("Loadout"), Classes = domain("Classes"), Lobby = domain("Lobby") },
 	Server = silent,
 })
 for _, path in
@@ -84,8 +91,18 @@ H.Stub(LOBBY .. "BackGunService", {
 		return nil
 	end,
 })
+H.Stub("ServerScriptService/GlobalServer/Utils/JoinData", silent)
+H.Stub("ReplicatedStorage/Shared/Core/AfkCore", {
+	IsAfkWorld = function()
+		return false
+	end,
+})
+H.Stub("ReplicatedStorage/GlobalShared/Core/ConfigsCore", { Observe = function() end, WaitFor = function() end })
+H.Stub("ReplicatedStorage/GlobalShared/Utils/playerPresence", silent)
+H.StubService("TeleportService", { TeleportInitFailed = { Connect = function() end } })
 -- As the real one: the write is made on a copy, and kept unless it answers false.
 H.Stub(SERVICES .. "DatabaseService", {
+	OnProfileChanged = { Connect = function() end },
 	Get = function()
 		return profile
 	end,
@@ -96,7 +113,7 @@ H.Stub(SERVICES .. "DatabaseService", {
 		return true
 	end,
 })
-for _, name in { "LoadoutService", "ClassesService" } do
+for _, name in { "LoadoutService", "ClassesService", "LobbyTutorialService" } do
 	H.Replace(`{LOBBY}{name}`, `{process.args[1]}/src/Lobby/Server/Services/{name}.luau`)
 end
 
@@ -112,6 +129,7 @@ local ShardsCore = H.require(GLOBAL .. "ShardsCore")
 local LobbyTutorialCore = H.require("ReplicatedStorage/Shared/Core/LobbyTutorialCore")
 H.require(LOBBY .. "LoadoutService")
 H.require(LOBBY .. "ClassesService")
+local LobbyTutorialService = H.require(LOBBY .. "LobbyTutorialService")
 
 -- ============================== The checks ==============================
 
@@ -360,6 +378,28 @@ raise(giftSlot)
 check(profile.Gems == 5000, `the gifts took {5000 - profile.Gems} Gems`)
 raise(giftSlot)
 check(profile.Gems == 5000 - AbilitiesCore.UpgradeCost(giftClass, 2), "the level after the gift is not at its price")
+
+-- A run played without the tutorial (a friend's match first): the gifts are owed on the way back, once; nobody else's step
+-- moves.
+local PLAYED = { Wave = 5 }
+for _, case in
+	{
+		{ Step = 0, Last = nil, Wanted = 0, What = "a new player" },
+		{ Step = 0, Last = PLAYED, Wanted = LobbyTutorialCore.RUN_DONE, What = "a run with no tutorial" },
+		{ Step = LobbyTutorialCore.RUN_DONE, Last = PLAYED, Wanted = LobbyTutorialCore.RUN_DONE, What = "half way" },
+		{ Step = LobbyTutorialCore.ALL_DONE, Last = PLAYED, Wanted = LobbyTutorialCore.ALL_DONE, What = "done" },
+	}
+do
+	profile = newPlayer(case.Step)
+	-- Sent as often as anybody is: nobody is teleported here.
+	profile.Tutorial.Sent = 3
+	profile.Records = {}
+	profile.LastMatch = case.Last
+	LobbyTutorialService.OnDataLoaded(player)
+	check(profile.Tutorial.Step == case.Wanted, `{case.What}: step {profile.Tutorial.Step}, not {case.Wanted}`)
+	local isOwed = case.Wanted == LobbyTutorialCore.RUN_DONE
+	check((LobbyTutorialCore.StepOf(profile) == ESteps.Weapon) == isOwed, `{case.What}: the gifts`)
+end
 
 print(`{checks} checks, {failures} failed`)
 if failures > 0 then process.exit(1) end

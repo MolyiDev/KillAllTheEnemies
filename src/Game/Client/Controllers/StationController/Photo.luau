@@ -18,6 +18,8 @@ local Print = require(script.Parent.Print)
 local Room = require(script.Parent.Room)
 local Space = require(script.Parent.Space)
 local GooberFace = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.GooberFace)
+local FootstepsController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.FootstepsController)
+local fingerHands = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.fingerHands)
 local dropPodRig = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.dropPodRig)
 
 local Photo = {}
@@ -55,6 +57,9 @@ export type TCast = {
 	Trophy: Model?,
 	Phone: BasePart?,
 	Mug: BasePart?,
+	-- The faces taken onto the photo's own clock in their first moods, or given back (nil): the print and the moment
+	-- show the same ones.
+	Stage: (clock: (() -> number)?, moods: { string }?) -> (),
 	Mood: (index: number, mood: string) -> (),
 	Still: (index: number, isStill: boolean) -> (),
 	Faces: () -> (),
@@ -86,7 +91,7 @@ local Tune = table.freeze({
 	-- Where the fist closes on the hair, in the right arm's frame (the middle of the glove on its end), the fist's half
 	-- size with its sleeve, and how far under the Grip the crown is: the Grip is let down under the fist however it is
 	-- turned, so the crown hangs clear of the fist and the forearm over it.
-	FIST = Vector3.new(0, -0.8, 0),
+	FIST = Vector3.new(0, -1, -0.1),
 	FIST_HALF = Vector3.new(0.62, 0.6, 0.62),
 	CROWN = 0.45,
 	-- Held over the shoulder: the head's inner side (its half width with the swing's room, at points down it from the
@@ -97,13 +102,11 @@ local Tune = table.freeze({
 	SWING = 1.45,
 	SWING_DAMP = 0.16,
 	SWING_PUSH = 0.8,
-	SWING_MOST = Vector2.new(0.07, 0.42),
+	SWING_MOST = Vector2.new(0.07, 0.3),
 	TWIST = 0.9,
 	TWIST_DAMP = 0.2,
-	-- The fingers of a V: their size, where they sit on the arm's end, and how far they part.
-	FINGER = Vector3.new(0.24, 0.62, 0.24),
-	FINGER_AT = 1.27,
-	FINGER_SPREAD = 0.3,
+	-- The glove of the one hand with fingers, their tips out of it.
+	GLOVE = Color3.fromRGB(28, 33, 56),
 	-- How a look moves from one thing to the next (seconds), and how far a head turns to one (radians, under
 	-- Commander's own limits).
 	LOOK_BLEND = 0.32,
@@ -114,19 +117,6 @@ local Tune = table.freeze({
 	SPRING_DAMP = 0.72,
 	-- A laugh's shoulders: shakes a second.
 	LAUGH = 3.3,
-	-- An arm swung out from the body slid off its shoulder as far as its pad needs (Bravo's arm kit: its inner face on
-	-- the arm's, its top PAD_TOP over the arm's middle, the arm's half depth DEEP): its top inner edge kept out of the
-	-- chest's middle (CORE either side of it) and out of the helmet (round about the head's up, HELMET across, from
-	-- HELMET_LOW under the head's middle: the head as it looks, turned and tipped on its neck). Eased in over
-	-- SLIDE_SOFT, never more than SLIDE_MOST.
-	PAD_TOP = 1.175,
-	DEEP = 0.625,
-	CORE = 0.6,
-	HELMET_LOW = -0.55,
-	HELMET = 1.12,
-	PAD_OUT = 0.7,
-	SLIDE_SOFT = 0.08,
-	SLIDE_MOST = 0.6,
 })
 
 Photo.LENGTH = 7
@@ -135,16 +125,27 @@ Photo.LENGTH = 7
 Photo.INTO = 0.9
 Photo.OPEN = 0.95
 
--- The moment's beats (seconds of M): the commander's fist on Reyes's, Mira's swat at Kane, her V, the timer's ticks
+-- The moment's beats (seconds of M): the commander's fist on Reyes's, Mira's swat at Kane, her arm
+-- furthest back before she puts up her V (its hand goes on it there, out of sight behind the arm), the V, the timer's ticks
 -- closing in to the flash (GOOBER has just set it with a snap of its fingers). The phone's flight is PhotoProps'.
 local BEATS = table.freeze({
 	BUMP = 0.62,
 	SWAT = 4.22,
+	WOUND = 5.2,
 	V = 5.55,
 	TICKS = { 0.42, 1.42, 2.42, 3.42, 4.22, 4.92, 5.5, 5.95, 6.3, 6.55, 6.73, 6.86 },
 })
+local THROWN, CAUGHT = PhotoProps.THROWN, PhotoProps.CAUGHT
+-- Where the four's eyes stop blinking and glancing about for the flash.
+local EYES_UP = 6.2
 -- Doc's jump: off the floor, at its top on the flash, how high.
 local JUMP = table.freeze({ From = Photo.LENGTH - 0.3, Top = Photo.LENGTH, High = 1.3 })
+-- Mira's start as she sees what is beside her phone: a jump clean off her feet, her legs flung out, back down into the
+-- lunge after it. When, how long, how high, and how far each leg is thrown at its top (radians: ahead, out).
+local START = table.freeze({ At = THROWN - 0.12, For = 0.42, High = 0.55, Ahead = 0.4, Out = 0.24 })
+-- Reyes's step in to the commander as his arm goes round them: when, how long, how far (the set's frame), how high a foot
+-- comes, and the share of it each foot takes (the near one first, the other brought after it).
+local STEP_IN = table.freeze({ At = 5.04, For = 0.52, By = Vector3.new(0.6, 0, -0.4), Lift = 0.2, Foot = 0.58 })
 
 local CHANNEL = Commander.CHANNELS
 local pose = Commander.MakePose
@@ -174,43 +175,43 @@ local POSES = table.freeze({
 	Bump = stood("Commander", {
 		Torso = { -0.02, -0.03, -0.1, -0.06, -0.46, 0.02 },
 		Head = { 0.02, 0, 0.03 },
-		ArmR = { 1.5, 0, 0.7 },
+		ArmR = { 1.6, 0, 0.2 },
 		ArmL = { -0.12, 0, -0.14 },
 	}),
 	BumpOff = stood("Commander", {
-		Torso = { 0.05, 0, 0.05, 0.06, -0.3, -0.02 },
+		Torso = { -0.15, 0, 0.05, 0.06, -0.3, -0.02 },
 		Head = { 0.08, 0, 0 },
-		ArmR = { 0.95, 0, -0.04 },
+		ArmR = { 0.95, 0, -0.3 },
 		ArmL = { 0.08, 0, -0.16 },
 	}),
 	Easy = stood("Commander", {
-		Torso = { -0.055, -0.03, 0.02, 0.012, 0.02, 0.035 },
+		Torso = { -0.12, -0.03, 0.02, 0.012, 0.02, 0.035 },
 		Head = { 0.02, 0, 0 },
 		ArmR = { -0.02, 0, 0.09 },
 		ArmL = { 0.03, 0, -0.07 },
 	}),
 	Nudge = stood("Commander", {
-		Torso = { 0.18, -0.04, 0, -0.02, -0.14, -0.12 },
+		Torso = { -0.02, -0.04, 0, -0.02, -0.14, -0.1 },
 		Head = { 0, 0, 0.04 },
-		ArmR = { 0.5, 0, 0.42 },
+		ArmR = { 0.1, 0, 0.12 },
 		ArmL = { 0.2, 0, -0.1 },
 	}),
 	HoldLaugh = stood("Commander", {
-		Torso = { -0.08, -0.06, 0, -0.07, 0.26, 0.05 },
+		Torso = { -0.08, -0.06, 0, -0.07, 0.15, 0.05 },
 		Head = { -0.06, 0, 0.05 },
 		ArmR = { 0.1, 0, 0.06 },
 		ArmL = { 0.12, 0, -0.04 },
 	}),
 	LookUp = stood("Commander", {
-		Torso = { 0.02, -0.06, 0.1, 0.14, -0.02, 0 },
+		Torso = { -0.06, -0.06, 0.1, 0.14, -0.02, 0 },
 		Head = { 0.1, 0, 0 },
-		ArmR = { 0.5, 0, 0.18 },
+		ArmR = { 0.15, 0, 0.02 },
 		ArmL = { 0.42, 0, -0.4 },
 	}),
 	LookOver = stood("Commander", {
-		Torso = { 0.06, -0.02, 0.06, 0.08, -0.34, -0.02 },
+		Torso = { -0.06, -0.02, 0.06, 0.08, -0.34, -0.02 },
 		Head = { 0.06, 0, 0 },
-		ArmR = { 0.3, 0, 0.1 },
+		ArmR = { 0.1, 0, 0.02 },
 		ArmL = { 0.25, 0, -0.3 },
 	}),
 	LaughBend = stood("Commander", {
@@ -243,158 +244,171 @@ local POSES = table.freeze({
 		Torso = { -0.02, -0.03, -0.12, -0.08, 0.44, -0.02 },
 		Head = { 0.04, 0, -0.03 },
 		ArmR = { 2.28, 0, 0.4 },
-		ArmL = { 1.9, 0, -0.4 },
+		ArmL = { 1.9, 0, 0.0 },
 	}),
 	FistOff = stood("Reyes", {
-		Torso = { -0.03, 0, 0.05, 0.06, 0.2, 0.02 },
+		Torso = { 0.15, 0, 0.05, 0.06, 0.2, 0.02 },
 		Head = { 0.06, 0, 0 },
 		ArmR = { 2.22, 0, 0.44 },
-		ArmL = { 2.1, 0, -0.2 },
+		ArmL = { 2.0, 0, 0.15 },
 	}),
 	CallUp = stood("Reyes", {
-		Torso = { 0.06, 0.02, 0.05, 0.08, -0.46, -0.05 },
+		Torso = { 0.18, 0.02, 0.05, 0.08, -0.3, -0.05 },
 		Head = { 0.06, -0.1, 0 },
 		ArmR = { 2.1, 0, 0.5 },
-		ArmL = { 3, 0, -0.35 },
+		ArmL = { 3, 0, -0.6 },
 	}),
 	CallIn = stood("Reyes", {
-		Torso = { 0, -0.05, -0.05, -0.1, -0.24, 0.05 },
+		Torso = { 0.2, -0.05, -0.05, -0.1, -0.1, 0.05 },
 		Head = { -0.02, -0.06, 0 },
 		ArmR = { 2.2, 0, 0.42 },
-		ArmL = { 1.5, 0, -0.45 },
+		ArmL = { 1.1, 0, 0.08 },
 	}),
 	CallAgain = stood("Reyes", {
-		Torso = { 0.06, 0, 0.04, 0.05, -0.42, -0.04 },
+		Torso = { 0.22, 0, 0.04, 0.05, -0.28, -0.04 },
 		Head = { 0.04, -0.08, 0 },
 		ArmR = { 2.12, 0, 0.47 },
-		ArmL = { 2.92, 0, -0.42 },
+		ArmL = { 2.92, 0, -0.65 },
 	}),
 	PortEasy = stood("Reyes", {
-		Torso = { -0.03, -0.02, 0.02, 0.02, 0.06, 0.03 },
+		Torso = { 0.12, -0.02, 0.02, 0.02, 0.06, 0.03 },
 		Head = { 0.02, 0, 0.04 },
 		ArmR = { 2.22, 0, 0.4 },
-		ArmL = { 0.5, 0, -0.3 },
+		ArmL = { 0.15, 0, 0.05 },
 	}),
 	HandUp = stood("Reyes", {
-		Torso = { 0.02, -0.08, 0.06, 0.1, 0.12, -0.03 },
+		Torso = { 0.12, -0.08, 0.06, 0.1, 0.12, -0.03 },
 		Head = { 0.12, 0, 0 },
 		ArmR = { 2.0, 0, 0.5 },
-		ArmL = { 2.55, 0, -0.24 },
+		ArmL = { 2.55, 0, 0.1 },
 	}),
 	Catch = stood("Reyes", {
-		Torso = { -0.04, 0.05, 0.02, 0.06, 0.16, 0.05 },
+		Torso = { 0.06, 0.05, 0.02, 0.06, 0.16, 0.05 },
 		Head = { 0.1, 0, 0 },
 		ArmR = { 1.95, 0, 0.52 },
 		ArmL = { 2.72, 0, -0.18 },
 	}),
 	Caught = stood("Reyes", {
-		Torso = { 0.02, -0.08, 0, -0.04, 0.1, 0 },
+		Torso = { 0.12, -0.08, 0, -0.04, 0.1, 0 },
 		Head = { 0.02, 0, 0 },
 		ArmR = { 2.1, 0, 0.46 },
-		ArmL = { 2.45, 0, -0.3 },
+		ArmL = { 2.45, 0, -0.05 },
 	}),
 	Yours = stood("Reyes", {
-		Torso = { -0.05, 0, 0.02, 0.02, 0.3, 0.03 },
+		Torso = { 0.08, 0, 0.02, 0.02, 0.3, 0.03 },
 		Head = { 0.04, 0, 0.1 },
 		ArmR = { 2.18, 0, 0.42 },
-		ArmL = { 2.6, 0, -0.25 },
+		ArmL = { 2.6, 0, -0.08 },
 	}),
 	YoursHeld = stood("Reyes", {
-		Torso = { 0.0, -0.03, 0.03, 0.06, 0.24, -0.02 },
+		Torso = { 0.1, -0.03, 0.03, 0.06, 0.24, -0.02 },
 		Head = { 0.06, 0, 0.04 },
 		ArmR = { 2.14, 0, 0.45 },
-		ArmL = { 2.72, 0, -0.14 },
+		ArmL = { 2.72, 0, -0.1 },
+	}),
+	-- Up over the commander's shoulder on its way round them.
+	Over = stood("Reyes", {
+		Torso = { 0.02, 0, 0.03, 0.06, 0.12, 0.04 },
+		Head = { 0.06, 0, 0.04 },
+		ArmR = { 2.12, 0, 0.43 },
+		ArmL = { 3.1, 0, -0.5 },
 	}),
 	Round = stood("Reyes", {
 		Torso = { -0.14, 0, 0.04, 0.06, 0.06, 0.1 },
 		Head = { 0.06, 0, 0.06 },
 		ArmR = { 2.1, 0, 0.42 },
-		ArmL = { 1.2, 0, -1.2 },
+		ArmL = { 3.0, 0, -1.25 },
 	}),
 	Close = stood("Reyes", {
 		Torso = { -0.2, -0.05, 0, -0.04, 0.02, 0.13 },
 		Head = { -0.02, 0, 0.1 },
 		ArmR = { 1.95, 0, 0.38 },
-		ArmL = { 1.2, 0, -1.2 },
+		ArmL = { 3.0, 0, -1.25 },
 	}),
 	Cheer = stood("Reyes", {
 		Torso = { -0.12, 0.03, 0.04, 0.12, 0.02, 0.04 },
 		Head = { 0.2, 0, 0.04 },
 		ArmR = { 3.0, 0, 0.3 },
-		ArmL = { 1.2, 0, -1.2 },
+		ArmL = { 3.0, 0, -1.25 },
 	}),
 	CheerHeld = stood("Reyes", {
 		Torso = { -0.13, 0.02, 0.04, 0.09, 0.02, 0.06 },
 		Head = { 0.16, 0, 0.06 },
 		ArmR = { 2.92, 0, 0.27 },
-		ArmL = { 1.2, 0, -1.2 },
+		ArmL = { 3.0, 0, -1.25 },
 	}),
 	-- Kane, the heavy: creeping in with the head held out before him and a hand up over his mouth at the lens (his left
 	-- is put there: HOLDS), leaning over to slide the head in beside Mira's phone, a chuckle that rattles it, thrown
 	-- back by a laugh with the whole chest, bent by it, swatted; then the head wound down and held up beside him.
 	Creep = stood("Kane", {
 		Torso = { 0, -0.05, 0, -0.1, 0, 0 },
-		ArmR = { 1.4, 0, 0.3 },
-		ArmL = { 2.0, 0, 0.6 },
+		ArmR = { 1.75, 0, 0.5 },
+		ArmL = { 1.7, 0, 0.4 },
+	}),
+	-- As he comes up beside her: the head brought in before him.
+	CreepNear = stood("Kane", {
+		Torso = { 0, -0.05, 0, -0.1, 0, 0 },
+		ArmR = { 1.6, 0, 0.25 },
+		ArmL = { 1.1, 0, 0.05 },
 	}),
 	Slide = stood("Kane", {
-		Torso = { 0.08, -0.08, -0.06, -0.1, -0.1, -0.08 },
+		Torso = { -0.2, -0.08, -0.06, -0.1, -0.1, -0.03 },
 		Head = { 0.04, 0, -0.08 },
-		ArmR = { 2.0, 0, 0.42 },
+		ArmR = { 2.0, 0, 0.15 },
 		ArmL = { -0.25, 0, -0.3 },
 	}),
 	SlideIn = stood("Kane", {
-		Torso = { 0.12, -0.1, -0.1, -0.12, -0.16, -0.1 },
+		Torso = { -0.2, -0.1, -0.1, -0.12, -0.16, -0.03 },
 		Head = { 0.02, 0, -0.12 },
 		ArmR = { 2.2, 0, 0.55 },
 		ArmL = { -0.3, 0, -0.36 },
 	}),
 	SlideShake = stood("Kane", {
-		Torso = { 0.1, -0.07, -0.08, -0.08, -0.12, -0.08 },
+		Torso = { -0.2, -0.07, -0.08, -0.08, -0.12, -0.03 },
 		Head = { 0.06, 0, -0.1 },
 		ArmR = { 2.34, 0, 0.5 },
 		ArmL = { -0.26, 0, -0.32 },
 	}),
 	Roar = stood("Kane", {
-		Torso = { -0.08, 0.02, 0.1, 0.22, 0.14, 0.05 },
+		Torso = { -0.25, 0.02, 0.1, 0.22, 0.14, 0.05 },
 		Head = { 0.24, 0, 0.04 },
-		ArmR = { 1.1, 0, 0.1 },
+		ArmR = { 1.65, 0, 0.42 },
 		ArmL = { 0.7, 0, 0.36 },
 	}),
 	Double = stood("Kane", {
-		Torso = { -0.04, -0.12, -0.06, -0.2, 0.1, 0.02 },
-		Head = { 0.06, 0, 0 },
-		ArmR = { 1.2, 0, 0.1 },
-		ArmL = { 0.85, 0, 0.42 },
+		Torso = { -0.25, -0.12, -0.06, -0.14, 0.1, 0.02 },
+		Head = { 0.0, 0, 0 },
+		ArmR = { 1.85, 0, 0.42 },
+		ArmL = { 0.7, 0, 0.15 },
 	}),
 	Swatted = stood("Kane", {
-		Torso = { -0.16, 0, 0.06, 0.08, 0.3, 0.12 },
-		Head = { 0.1, -0.12, 0.08 },
-		ArmR = { 0.85, 0, 0.04 },
+		Torso = { -0.35, 0, 0.06, 0.08, 0.3, 0.12 },
+		Head = { 0.0, -0.05, 0 },
+		ArmR = { 1.6, 0, 0.42 },
 		ArmL = { 0.45, 0, -0.5 },
 	}),
 	Wind = stood("Kane", {
-		Torso = { 0.02, -0.08, 0.02, -0.12, -0.12, -0.03 },
+		Torso = { -0.14, -0.08, 0.02, -0.06, -0.12, -0.03 },
 		Head = { -0.06, 0, 0 },
-		ArmR = { 1.3, 0, 0.18 },
-		ArmL = { 0.2, 0, -0.3 },
+		ArmR = { 1.8, 0, 0.28 },
+		ArmL = { 0.1, 0, -0.12 },
 	}),
 	Hoist = stood("Kane", {
-		Torso = { 0.02, 0.05, 0.03, 0.12, 0.1, 0.08 },
-		Head = { 0.14, 0, 0.06 },
-		ArmR = { 2.2, 0, 0.5 },
-		ArmL = { 0.5, 0, -0.5 },
+		Torso = { -0.12, 0.05, 0.03, 0.06, 0, 0.03 },
+		Head = { 0.14, 0, 0 },
+		ArmR = { 2.1, 0, 0.5 },
+		ArmL = { 0.1, 0, -0.12 },
 	}),
 	HoistHeld = stood("Kane", {
-		Torso = { 0.03, 0.02, 0.03, 0.08, 0.16, 0.1 },
+		Torso = { -0.1, 0.02, 0.03, 0.08, 0.16, 0.1 },
 		Head = { 0.12, 0, 0.12 },
-		ArmR = { 2.02, 0, 0.5 },
+		ArmR = { 1.9, 0, 0.52 },
 		ArmL = { -0.3, 0, -0.2 },
 	}),
 	Proud = stood("Kane", {
-		Torso = { 0.03, 0.03, 0.03, 0.12, 0.14, 0.11 },
+		Torso = { -0.1, 0.03, 0.03, 0.12, 0.14, 0.11 },
 		Head = { 0.16, 0, 0.14 },
-		ArmR = { 2.02, 0, 0.5 },
+		ArmR = { 1.9, 0, 0.52 },
 		ArmL = { -0.34, 0, -0.22 },
 	}),
 	-- Mira, lost in her phone as she is in her rifle on the dig (Commander's Inspect, InspectHigh and InspectTilt, the
@@ -410,7 +424,7 @@ local POSES = table.freeze({
 		Torso = { 0, -0.05, -0.08, -0.14, -0.2, 0 },
 		Head = { -0.06, 0.1, 0.08 },
 		ArmR = { 1.52, 0, -0.5 },
-		ArmL = { 1.32, 0, 0.7 },
+		ArmL = { 1.32, 0, 0.6 },
 	}),
 	PhoneTilt = stood("Mira", {
 		Torso = { 0.06, 0, 0, -0.04, 0.14, -0.04 },
@@ -425,53 +439,53 @@ local POSES = table.freeze({
 		ArmL = { 1.0, 0, 0.5 },
 	}),
 	Flung = stood("Mira", {
-		Torso = { 0.12, 0.05, 0.1, 0.16, -0.06, -0.12 },
+		Torso = { 0.12, 0.05, 0.14, 0.24, -0.06, -0.12 },
 		Head = { 0.34, 0, 0 },
-		ArmR = { 2.62, 0, 0.36 },
-		ArmL = { 2.3, 0, -0.5 },
+		ArmR = { 2.62, 0, 0.32 },
+		ArmL = { 2.3, 0, -0.3 },
 	}),
 	-- MiraChase's line (Commander's, the dig's and her crystal's), the way the phone went: over to her right.
 	Chase = stood("Mira", {
 		Torso = { 0.02, -0.25, -0.18, -0.3, -0.2, -0.08 },
-		Head = { 0.4, 0, 0 },
+		Head = { 0.12, 0, -0.12 },
 		ArmR = { 2.65, 0, 0.1 },
-		ArmL = { -0.8, 0, -0.14 },
+		ArmL = { -0.75, 0, 0.05 },
 	}),
 	Missed = stood("Mira", {
 		Torso = { 0, -0.02, 0.05, 0.08, 0.1, 0.04 },
 		Head = { 0.05, 0, 0 },
 		ArmR = { 1.0, 0, 0.5 },
-		ArmL = { 0.4, 0, -0.5 },
+		ArmL = { 0.4, 0, -0.2 },
 	}),
 	Swat = stood("Mira", {
 		Torso = { -0.1, -0.02, 0, -0.02, 0.5, 0.08 },
 		Head = { 0.04, 0, 0.06 },
-		ArmR = { 0.3, 0, 0.3 },
+		ArmR = { 0.15, 0, -0.05 },
 		ArmL = { 1.3, 0, -0.75 },
 	}),
 	Giggle = stood("Mira", {
 		Torso = { 0.04, -0.1, -0.05, -0.2, 0.2, -0.03 },
 		Head = { 0.08, 0, -0.06 },
 		ArmR = { 1.5, 0, -0.5 },
-		ArmL = { 0.5, 0, -0.2 },
+		ArmL = { 0.4, 0, 0.05 },
 	}),
 	Ready = stood("Mira", {
 		Torso = { 0, 0.03, 0, 0.06, 0.02, 0 },
 		Head = { 0.06, 0, 0 },
-		ArmR = { 0.7, 0, 0.06 },
+		ArmR = { -1.75, 0, 0.02 },
 		ArmL = { 0.1, 0, -0.1 },
 	}),
 	Lean = stood("Mira", {
 		Torso = { -0.03, -0.16, -0.1, -0.3, 0.1, -0.04 },
 		Head = { 0.32, -0.04, -0.12 },
 		ArmR = { 2.62, 0, 0.15 },
-		ArmL = { 0.32, 0, -0.12 },
+		ArmL = { 0.25, 0, 0 },
 	}),
 	LeanHeld = stood("Mira", {
 		Torso = { -0.06, -0.15, -0.1, -0.28, 0.09, -0.05 },
 		Head = { 0.3, -0.03, -0.15 },
 		ArmR = { 2.58, 0, 0.16 },
-		ArmL = { 0.34, 0, -0.1 },
+		ArmL = { 0.27, 0, 0.02 },
 	}),
 	-- Doc, late, his mug in his right hand and never spilt: a sip on the way in, the free arm up ("coming!"); down under
 	-- the phone with that arm over his head and the mug held in to him, as he ducks on the dig; a look out from under
@@ -483,26 +497,33 @@ local POSES = table.freeze({
 	}),
 	Hurry = stood("Doc", {
 		Head = { 0.02, 0, 0 },
-		ArmR = { 1.2, 0, -0.12 },
+		ArmR = { 1.2, 0, 0.02 },
 		ArmL = { 2.5, 0, -0.3 },
 	}),
 	Carry = stood("Doc", {
 		Torso = { 0, -0.03, 0, -0.06, 0, 0 },
-		ArmR = { 1.2, 0, -0.12 },
+		ArmR = { 1.2, 0, 0.0 },
 		ArmL = { 0.6, 0, -0.25 },
+	}),
+	-- The arm up to it across his chest.
+	CoverUp = stood("Doc", {
+		Torso = { 0.02, -0.2, 0.03, -0.2, 0.1, -0.08 },
+		Head = { -0.2, 0.08, -0.1 },
+		ArmR = { 1.1, 0, -0.3 },
+		ArmL = { 1.9, 0, 0.3 },
 	}),
 	-- DocCover's line (Commander's, the dig's and his crystal's), not as far down: his boots stay where he stopped.
 	Cover = stood("Doc", {
 		Torso = { 0.02, -0.48, 0.05, -0.42, 0.15, -0.18 },
-		Head = { -0.2, 0.15, -0.2 },
-		ArmR = { 1, 0, -0.62 },
-		ArmL = { 2.95, 0, 0.5 },
+		Head = { -0.6, 0.15, -0.1 },
+		ArmR = { 1.35, 0, -0.62 },
+		ArmL = { 2.6, 0, 0.0 },
 	}),
 	Peek = stood("Doc", {
 		Torso = { 0.02, -0.26, 0, -0.14, -0.1, 0.04 },
-		Head = { 0.2, 0, -0.08 },
+		Head = { 0.0, 0, -0.08 },
 		ArmR = { 1.05, 0, -0.35 },
-		ArmL = { 2.45, 0, 0.35 },
+		ArmL = { 2.15, 0, 0.08 },
 	}),
 	Safe = stood("Doc", {
 		Torso = { 0, 0, 0.03, 0.05, 0.05, 0.03 },
@@ -514,19 +535,19 @@ local POSES = table.freeze({
 		Torso = { -0.03, -0.16, -0.06, -0.34, -0.14, 0.05 },
 		Head = { 0.2, 0, 0.04 },
 		ArmR = { 1.5, 0, 0.06 },
-		ArmL = { 0.75, 0, 0.36 },
+		ArmL = { 0.35, 0, 0.12 },
 	}),
 	Laughing = stood("Doc", {
 		Torso = { 0, 0, 0.02, 0.08, 0.16, 0.05 },
 		Head = { 0.18, 0, 0.04 },
 		ArmR = { 1.4, 0, 0.04 },
-		ArmL = { 0.5, 0, -0.3 },
+		ArmL = { 0.2, 0, 0.02 },
 	}),
 	Toast = stood("Doc", {
 		Torso = { 0.02, 0.02, 0.02, 0.05, -0.04, -0.03 },
 		Head = { 0.12, 0, -0.05 },
 		ArmR = { 2.1, 0, 0.1 },
-		ArmL = { 0.3, 0, -0.35 },
+		ArmL = { 0.3, 0, -0.15 },
 	}),
 	Crouch = stood("Doc", {
 		Torso = { 0, -0.34, -0.04, -0.28, 0, 0 },
@@ -538,7 +559,7 @@ local POSES = table.freeze({
 		Torso = { 0, 0.05, 0, 0.05, 0.05, 0.02 },
 		Head = { 0.22, 0, 0 },
 		ArmR = { 2.0, 0, 0.12 },
-		ArmL = { 1.5, 0, -0.3 },
+		ArmL = { 1.8, 0, 0.15 },
 		LegR = { 0.1, 0, 0.1 },
 		LegL = { -0.15, 0, -0.1 },
 	}),
@@ -546,7 +567,7 @@ local POSES = table.freeze({
 		Torso = { 0, 0, 0, 0.12, 0.1, 0.05 },
 		Head = { 0.26, 0, 0.05 },
 		ArmR = { 2.9, 0, 0.16 },
-		ArmL = { 2.65, 0, -0.5 },
+		ArmL = { 2.95, 0, -0.12 },
 		LegR = { 0.62, 0, 0.15 },
 		LegL = { -0.72, 0, -0.1 },
 	}),
@@ -645,15 +666,15 @@ end
 -- this big (their feet just out of the picture) and all of GOOBER over them sees its face only from back here, never
 -- close.
 local STAGE = table.freeze({
-	Lens = Vector3.new(1.35, 3.8, 14.5),
-	Look = Vector3.new(1.35, 6.25, -5),
+	Lens = Vector3.new(1.5, 3.8, 14.5),
+	Look = Vector3.new(1.5, 6.25, -5),
 	-- Where the far window's burning giant sits in the picture (-1 to 1 each way): behind GOOBER's chest, its rim out
 	-- past its shoulders (where the room's own hangs it, it sat on Mira's helmet; the window over the heads is too
 	-- small a gap to show it whole).
 	Giant = Vector2.new(-0.08, 0.5),
 	Fov = 47,
 	-- Where the commander's fist meets Reyes's: up between their heads, clear of both.
-	Bump = Vector3.new(-3.95, 4.45, 0.85),
+	Bump = Vector3.new(-3.95, 4, 1.15),
 	Room = CFrame.new(0, -Room.FLOOR, 21.5) * CFrame.Angles(0, math.pi, 0),
 	Pods = table.freeze({
 		{ At = Vector3.new(-14, Room.FLOOR, 40), Name = "MIRA" },
@@ -661,14 +682,14 @@ local STAGE = table.freeze({
 		{ At = Room.LAST, Name = "BRAVO" },
 	}),
 	Spots = table.freeze({
-		Commander = Vector3.new(-2, 0, 1.2),
-		Mira = Vector3.new(3.8, 0, 1),
-		Reyes = Vector3.new(-5.9, 0, 0),
-		Doc = Vector3.new(0.75, 0, -1.75),
-		Kane = Vector3.new(7.95, 0, 1.2),
+		Commander = Vector3.new(-1.75, 0, 1.2),
+		Mira = Vector3.new(3.5, 0, 1),
+		Reyes = Vector3.new(-6.1, 0, 0),
+		Doc = Vector3.new(0.55, 0, -2.15),
+		Kane = Vector3.new(8.45, 0, 1.2),
 	}),
 	Kane = { From = Vector3.new(11.6, 0, -5.4), Points = { Vector3.new(9.8, 0, -1.8) } },
-	Doc = { From = Vector3.new(-13, 0, -4.4), Points = { Vector3.new(-3.4, 0, -4.6), Vector3.new(0, 0, -3.4) } },
+	Doc = { From = Vector3.new(-13, 0, -4.4), Points = { Vector3.new(-3.4, 0, -4.6), Vector3.new(0, 0, -3.6) } },
 	Robot = {
 		Path = {
 			timed(0, Vector3.new(-0.4, 14.2, -9.6)),
@@ -741,17 +762,21 @@ type TAct = {
 	Walks: { TWalk }?,
 	Keep: { { number } }?,
 	Hands: { THand }?,
+	-- Its right hand's fingers, put on in the first of these: { seconds, shape, the wrist's turn ({ twist, bend, tilt }, fingerHands'), rate }. Only who
+	-- makes a sign that is nothing without them has any (Mira's V): everybody else's arms are plain.
+	Fingers: { { any } }?,
 	Laughs: { { number } }?,
 	Breath: { number },
 	Style: string,
 	Cheer: typeof(CHEER)?,
 }
 local ARM_R, ARM_L = 3, 4
-local THROWN, CAUGHT = PhotoProps.THROWN, PhotoProps.CAUGHT
+-- A wrist as the arm has it.
+local NO_TURN = table.freeze({ 0, 0, 0 })
 -- The fist bump's hands: on their way as the moment opens, together at BEATS.BUMP, knocked back off each other.
 local function bumped(): Curve.TKeys
 	return {
-		timed(0, 0.55),
+		timed(0, 0.75),
 		timed(BEATS.BUMP, 1),
 		timed(BEATS.BUMP + 0.07, 0.97),
 		timed(BEATS.BUMP + 0.32, 0),
@@ -810,8 +835,9 @@ local ACTS: { [string]: TAct } = {
 			timed(CAUGHT + 0.18, POSES.Caught),
 			timed(4.32, POSES.Yours),
 			timed(4.7, POSES.YoursHeld),
-			timed(5.12, POSES.Round),
-			timed(5.42, POSES.Close),
+			timed(5, POSES.Over),
+			timed(5.26, POSES.Round),
+			timed(5.5, POSES.Close),
 			timed(5.7, POSES.Close),
 			timed(6.1, POSES.Cheer),
 			timed(6.55, POSES.CheerHeld),
@@ -846,7 +872,7 @@ local ACTS: { [string]: TAct } = {
 				On = "Catch",
 				Keys = { timed(0, 0), timed(CAUGHT - 0.3, 0), timed(CAUGHT, 1), timed(CAUGHT + 0.2, 0), timed(8, 0) },
 			},
-			{ Arm = ARM_L, On = "Shoulder", Keys = { timed(0, 0), timed(4.95, 0), timed(5.3, 1), timed(8, 1) } },
+			{ Arm = ARM_L, On = "Shoulder", Keys = { timed(0, 0), timed(5.08, 0), timed(5.42, 1), timed(8, 1) } },
 		},
 		Laughs = { timed(4.3, 0.7, 0.03), timed(6.0, 1.0, 0.03) },
 		Breath = { 0.3, 0.9, 1.3 },
@@ -857,7 +883,8 @@ local ACTS: { [string]: TAct } = {
 		From = STAGE.Kane.From,
 		Keys = {
 			timed(0, POSES.Creep),
-			timed(1.6, POSES.Creep),
+			timed(1.1, POSES.Creep),
+			timed(1.5, POSES.CreepNear),
 			timed(2.05, POSES.Slide),
 			timed(2.38, POSES.SlideIn),
 			timed(2.52, POSES.SlideShake),
@@ -948,7 +975,7 @@ local ACTS: { [string]: TAct } = {
 			timed(CAUGHT - 0.1, "Surprised"),
 			timed(BEATS.SWAT - 0.1, "Determined"),
 			timed(4.5, "Laugh"),
-			timed(5.65, "Grin"),
+			timed(5.65, "Beam"),
 		},
 		Looks = {
 			timed(0, "Phone"),
@@ -973,6 +1000,10 @@ local ACTS: { [string]: TAct } = {
 			},
 		},
 		Laughs = { timed(1.15, 0.5, 0.02), timed(4.45, 0.8, 0.04), timed(6.2, 0.7, 0.02) },
+		Fingers = {
+			timed(BEATS.WOUND, "Fist"),
+			timed(BEATS.V - 0.1, "Scissors", { -1.5, 0, 0 }),
+		},
 		Breath = { 0.32, 0.8, 3.1 },
 		Style = "March",
 	},
@@ -987,7 +1018,8 @@ local ACTS: { [string]: TAct } = {
 			timed(2.0, POSES.Hurry),
 			timed(2.45, POSES.Carry),
 			timed(THROWN + 0.05, POSES.Carry),
-			timed(THROWN + 0.32, POSES.Cover),
+			timed(THROWN + 0.18, POSES.CoverUp),
+			timed(THROWN + 0.34, POSES.Cover),
 			timed(CAUGHT - 0.05, POSES.Cover),
 			timed(CAUGHT + 0.28, POSES.Peek),
 			timed(4.4, POSES.Safe),
@@ -1078,7 +1110,8 @@ export type TPhoto = {
 	Next: number,
 	Bodies: { [string]: Commander.TBody },
 	Targets: { [string]: { number } },
-	Fingers: { [string]: { BasePart } },
+	-- Mira's right hand with fingers, on her only for her V.
+	Hand: fingerHands.THand?,
 	-- How high Doc is off the floor now.
 	Lifted: number,
 	Robot: TRobot?,
@@ -1146,74 +1179,16 @@ local function newPaper(): (ScreenGui, Frame, { GuiObject })
 	return gui, root, pieces
 end
 
--- How far `need` asks an arm to slide, eased in from nothing (never a switch) and held under the most.
-local function slideOf(need: number): number
-	local soft = Tune.SLIDE_SOFT
-	local eased = (need + math.sqrt(need * need + soft * soft)) / 2
-	return math.min(eased, Tune.SLIDE_MOST)
-end
-
-local NECK = CFrame.new(0, 1, 0)
--- How fast what is under the chest's top or the helmet's rim stops counting (studs asked a stud under).
-local FADE = 4
--- The pad's edges tested (the arm's space, x out from the body): its top outer edge, and lines across its inner face
--- from its top down past the joint.
-local EDGES = table.freeze({
-	Vector2.new(Tune.PAD_OUT, Tune.PAD_TOP),
-	Vector2.new(-0.5, Tune.PAD_TOP),
-	Vector2.new(-0.5, 0.84),
-	Vector2.new(-0.5, 0.5),
-	Vector2.new(-0.5, 0.17),
-})
--- Each arm of `body` (the six parts' frames on their Part0s, Commander.Over's) slid out along the shoulders as far as
--- its pad's top inner edge needs to stay out of the chest's middle and the helmet: an arm swung out turns that edge in
--- over the joint, as R6's shoulders do, and a head turned and tipped on its neck brings the helmet's rim down to it.
--- The look is laid on after this layer: it is the one Commander laid last frame.
-local function slideArms(body: Commander.TBody, parts: { CFrame })
-	local head = NECK
-		* CFrame.Angles(0, body.LookYaw, 0)
-		* CFrame.Angles(body.LookPitch, 0, 0)
-		* NECK:Inverse()
-		* parts[2]
-	for index = 3, 4 do
-		local out = if index == 3 then 1 else -1
-		local arm = parts[index]
-		local need = -1
-		for _, edgeAt in EDGES do
-			-- An edge of the pad from its front to its back: both ends, and its nearest to the head's up through the
-			-- middle (a turned arm's edge passes nearer the neck than either end).
-			local x, y = edgeAt.X * out, edgeAt.Y
-			local front = arm * Vector3.new(x, y, -Tune.DEEP)
-			local back = arm * Vector3.new(x, y, Tune.DEEP)
-			-- What is under the chest's top or the helmet's rim asks less the further under it is: never a switch.
-			need = math.max(
-				need,
-				Tune.CORE - front.X * out - FADE * math.max(-front.Y, 0),
-				Tune.CORE - back.X * out - FADE * math.max(-back.Y, 0)
-			)
-			local a, b = head:PointToObjectSpace(front), head:PointToObjectSpace(back)
-			local along = b - a
-			local flat = along.X * along.X + along.Z * along.Z
-			local share = if flat > 1e-6 then math.clamp(-(a.X * along.X + a.Z * along.Z) / flat, 0, 1) else 0
-			local nearest = a + along * share
-			local radial = math.sqrt(nearest.X * nearest.X + nearest.Z * nearest.Z)
-			need = math.max(need, Tune.HELMET - radial - FADE * math.max(Tune.HELMET_LOW - nearest.Y, 0))
-		end
-		local slide = slideOf(need)
-		if slide > 1e-3 then parts[index] = CFrame.new(out * slide, 0, 0) * arm end
-	end
-end
-
 -- What a hand is put on (THand's On), in the world: nil when it is not there to be put on (a body missing).
 local HOLDS: { [string]: (photo: TPhoto, body: Commander.TBody) -> Vector3? } = {
-	-- The commander's fist and Reyes's on the bump, each half a fist back from it on their own side.
+	-- The commander's fist and Reyes's on the bump, each its arm's half width and a little off it on their own side.
 	BumpOf = function(photo)
 		if not photo.Bodies.Reyes then return nil end
-		return photo.Set * (STAGE.Bump + Vector3.new(0.28, 0, 0.05))
+		return photo.Set * (STAGE.Bump + Vector3.new(0.7, 0, 0.05))
 	end,
 	BumpOn = function(photo)
 		if not photo.Bodies.Commander then return nil end
-		return photo.Set * (STAGE.Bump + Vector3.new(-0.28, 0, -0.05))
+		return photo.Set * (STAGE.Bump + Vector3.new(-0.7, 0, -0.05))
 	end,
 	-- The phone out of the air, his hand under it.
 	Catch = function(photo)
@@ -1224,26 +1199,26 @@ local HOLDS: { [string]: (photo: TPhoto, body: Commander.TBody) -> Vector3? } = 
 	Shoulder = function(photo)
 		local commander = photo.Bodies.Commander
 		if not commander then return nil end
-		return Commander.PartNow(commander, 1) * Vector3.new(0.85, 1.32, 1.22)
+		return Commander.PartNow(commander, 1) * Vector3.new(1.2, 1.55, 1.35)
 	end,
 	-- A whole hand before his own mouth.
 	Mouth = function(_, body)
-		return Commander.PartNow(body, 2) * Vector3.new(0.05, -0.72, -0.95)
+		return Commander.PartNow(body, 2) * Vector3.new(-0.2, -0.95, -1.85)
 	end,
 	-- His fist by his chin, so the cup in it is at his mouth.
 	Sip = function(_, body)
-		return Commander.PartNow(body, 2) * Vector3.new(0.72, -0.45, -1.12)
+		return Commander.PartNow(body, 2) * Vector3.new(0.95, -0.6, -1.65)
 	end,
 	-- The head's hair held out before her, so it hangs beside her phone.
 	Beside = function(photo)
 		local mira = photo.Bodies.Mira
 		if not mira then return nil end
-		return mira.Frame * Vector3.new(-2.25, 1.65, -1.6)
+		return mira.Frame * Vector3.new(-3.1, 1.05, -1.3)
 	end,
 	Swat = function(photo)
 		local kane = photo.Bodies.Kane
 		if not kane then return nil end
-		return Commander.PartNow(kane, 3) * Vector3.new(0.75, 0.3, -0.2)
+		return Commander.PartNow(kane, 3) * Vector3.new(1.35, 0.2, -0.4)
 	end,
 }
 
@@ -1269,16 +1244,50 @@ for name, legs in LEGS :: { [string]: any } do
 		CFrame.new(-0.5, -1, 0) * CFrame.Angles(legs.L[1], legs.L[2], legs.L[3]) * Vector3.new(0, -2, 0),
 	}
 end
+-- Reyes's step in at `m`: how far his body has gone, and each foot (right, left) with its lift, in his own frame (it
+-- faces the lens: the set's x is his left, its z ahead of him).
+local function stepIn(m: number): (Vector3, { Vector3 })
+	local share = math.clamp((m - STEP_IN.At) / STEP_IN.For, 0, 1)
+	local by = STEP_IN.By * Vector3.new(-1, 0, -1)
+	local feet = table.create(2)
+	for i, from in { 1 - STEP_IN.Foot, 0 } do
+		local foot = math.clamp((share - from) / STEP_IN.Foot, 0, 1)
+		feet[i] = by * ease(foot) + UP * (STEP_IN.Lift * math.sin(math.pi * foot) ^ 2)
+	end
+	return by * ease(share), feet
+end
 -- A standing body's soles kept where they stand while its hips go over them (a leg moved over whole, never aimed).
-local function plant(name: string, body: Commander.TBody, parts: { CFrame }, share: number)
+-- `feet`: how far a step has taken each of them from that spot, its hips gone `went`; a leg swings from its hip to it.
+local function plant(
+	name: string,
+	body: Commander.TBody,
+	parts: { CFrame },
+	share: number,
+	feet: { Vector3 }?,
+	went: Vector3?
+)
 	share *= 1 - math.clamp(body.Gait * 1.5, 0, 1)
 	if share <= 0 then return end
 	local torso = parts[1]
 	for i, spot in SOLES[name] do
 		local leg = torso * parts[4 + i]
+		local step = if feet then feet[i] else nil
+		if step then
+			local hip = CFrame.new(leg * UP)
+			leg = hip * CFrame.Angles(0, 0, (step.X - (went or step).X) / 2) * hip:Inverse() * leg
+			spot += step
+		end
 		local off = (spot - leg * Vector3.new(0, -1, 0)) * FLAT * share
+		if step then
+			off += UP * step.Y
+		end
 		parts[4 + i] = torso:ToObjectSpace(leg + off)
 	end
+end
+
+-- A foot of `model` down on the drop bay's floor, heard as a step in the game is.
+local function stepOn(model: Model, foot: string)
+	FootstepsController.StepOn(model, foot, Enum.Material.Metal)
 end
 
 -- Trooper or commander model `model` made a body of Commander's, stood at `frame` until `begin` places it.
@@ -1291,34 +1300,21 @@ local function newBody(model: Model, folder: Folder, frame: CFrame): Commander.T
 	model.Parent = folder
 	local body = Commander.New(model, nil)
 	Commander.Place(body, frame)
+	body.OnStep = function(foot: string)
+		stepOn(model, foot)
+	end
 	return body
 end
 
--- A V of two fingers on the end of `arm` (a gloved hand: its own colour), hidden until it is put up.
-local function newFingers(arm: BasePart?): { BasePart }
-	if not arm then return {} end
-	local fingers: { BasePart } = {}
-	for _, side in { -1, 1 } do
-		local finger = Instance.new("Part")
-		finger.Name = "Finger"
-		finger.Size = Tune.FINGER
-		finger.Color = arm.Color
-		finger.Material = Enum.Material.SmoothPlastic
-		finger.CanCollide, finger.CanQuery, finger.CanTouch, finger.Massless = false, false, false, true
-		local weld = Instance.new("Weld")
-		weld.Part0, weld.Part1 = arm, finger
-		weld.C0 = CFrame.new(side * 0.17, -Tune.FINGER_AT, 0) * CFrame.Angles(0, 0, side * Tune.FINGER_SPREAD)
-		weld.Parent = finger
-		table.insert(fingers, finger)
+-- `hand` in the shape and turn `entry` (a TAct's Fingers) says, sprung or at once.
+local function shapeHand(hand: fingerHands.THand, entry: { any }, isAtOnce: boolean?)
+	local turn = entry[3] or NO_TURN
+	if isAtOnce then
+		fingerHands.Set(hand, entry[2])
+	else
+		fingerHands.Pose(hand, entry[2], entry[4])
 	end
-	return fingers
-end
-
--- The fingers on their hand, or put away with nil (written only when that changes).
-local function showFingers(fingers: { BasePart }?, model: Model?)
-	for _, finger in fingers or {} do
-		if finger.Parent ~= model then finger.Parent = model end
-	end
+	fingerHands.Turn(hand, turn[1], turn[2], turn[3], isAtOnce)
 end
 
 -- The zombie's head ready to hang from a fist: its Grip anchored and moved, everything else riding it on its welds.
@@ -1547,9 +1543,8 @@ local function begin(photo: TPhoto)
 		Commander.Breathe(body, breath[1], breath[2], breath[3])
 		photo.Targets[name] = table.clone(start)
 	end
-	for _, fingers in photo.Fingers do
-		showFingers(fingers, nil)
-	end
+	local hand = photo.Hand
+	if hand then hand.Model.Parent = nil end
 	local trophy = photo.Trophy
 	if trophy then
 		trophy.Swing, trophy.SwingSpeed = Vector3.zero, Vector3.zero
@@ -1558,12 +1553,13 @@ local function begin(photo: TPhoto)
 	end
 	PhotoProps.Begin(photo.Props)
 	local cast = photo.Cast
-	for _, acting in ACTS do
-		local index = acting.Index
-		if not index or not acting.Moods then continue end
-		cast.Still(index, false)
-		cast.Mood(index, acting.Moods[1][2])
+	local moods: { string } = {}
+	for index, name in NAMES do
+		moods[index] = (ACTS[name].Moods :: { { any } })[1][2]
 	end
+	cast.Stage(function(): number
+		return photo.M
+	end, moods)
 	photo.ScreenOn = Tune.SCREEN
 	photo.RobotFrame = (robotFrame(0, photo.ScreenOn))
 	local robot = photo.Robot
@@ -1591,6 +1587,13 @@ for index, at in BEATS.TICKS do
 		photo.Cast.Cue("Tick", 1 + (index - 1) * 0.035)
 	end)
 end
+-- Reyes's step in is his own (stepIn), not a stride of Commander's: his left foot down first, then his right.
+for foot, share in { Left = STEP_IN.Foot, Right = 1 } do
+	cue(STEP_IN.At + STEP_IN.For * share, function(photo)
+		local body = photo.Bodies.Reyes
+		if body then stepOn(body.Model, foot) end
+	end)
+end
 for name, acting in ACTS do
 	for _, walk in acting.Walks or {} do
 		cue(walk.At, function(photo)
@@ -1601,6 +1604,14 @@ for name, acting in ACTS do
 				points[i] = photo.Set * (point + UP * 3)
 			end
 			Commander.Go(body, points, walk.Speed, -photo.Set.LookVector)
+		end)
+	end
+	for k, entry in acting.Fingers or {} do
+		cue(entry[1], function(photo)
+			local hand = photo.Hand
+			if not hand then return end
+			if k == 1 then hand.Model.Parent = photo.Bodies[name].Model end
+			shapeHand(hand, entry, k == 1)
 		end)
 	end
 	local index = acting.Index
@@ -1633,20 +1644,10 @@ local function pushed(at: number, name: string, kicks: { { number } })
 		end
 	end)
 end
--- What is heard of what they do, light under the timer: fists, the phone out of the hand and into the other, sleeves.
-for _, heard in
-	{
-		timed(BEATS.BUMP, "Fists", 0.9),
-		timed(1.2, "Move", 1.1),
-		timed(THROWN, "Toss", 1.12),
-		timed(THROWN + 0.2, "Move", 0.95),
-		timed(CAUGHT, "Catch", 1.12),
-		timed(BEATS.SWAT, "Fists", 0.75),
-		timed(5.3, "Move", 0.9),
-	}
-do
-	cue(heard[1], function(photo)
-		photo.Cast.Cue(heard[2], heard[3])
+-- Every eye open and into the lens from here to the flash, whatever a face's own clock would have it do.
+for index in NAMES do
+	cue(EYES_UP, function(photo)
+		photo.Cast.Still(index, true)
 	end)
 end
 pushed(BEATS.BUMP, "Commander", { { CHANNEL.TORSO + 3, 0.7 }, { CHANNEL.TORSO + 4, 0.8 } })
@@ -1733,13 +1734,11 @@ local function advance(photo: TPhoto, dt: number)
 		local lift = liftOf(m)
 		doc.Frame += set.UpVector * (lift - photo.Lifted)
 		photo.Lifted = lift
-		showFingers(photo.Fingers.Doc, if m >= JUMP.From - 0.12 then doc.Model else nil)
 	end
-	local mira = photo.Bodies.Mira
-	if mira then showFingers(photo.Fingers.Mira, if m >= BEATS.V then mira.Model else nil) end
 	for _, body in photo.Bodies do
 		Commander.Step(body, dt)
 	end
+	if photo.Hand then fingerHands.Step(photo.Hand, dt) end
 	local trophy = photo.Trophy
 	if trophy then stepTrophy(photo, trophy, dt) end
 	PhotoProps.Step(photo.Props, set, photo.Bodies, m, dt)
@@ -1756,13 +1755,9 @@ local function advance(photo: TPhoto, dt: number)
 	stepSet(photo, dt)
 end
 
--- Held as it was at the flash: the faces too (GOOBER's caught on its stopped clock).
+-- Held as it was at the flash: the faces too (theirs and GOOBER's caught on its stopped clock).
 local function freeze(photo: TPhoto)
 	photo.IsLive = false
-	for index = 1, 4 do
-		photo.Cast.Still(index, true)
-	end
-	photo.Cast.Faces()
 end
 
 -- The station's drop bay as it was, into `photo`: every light up and every line live (a room just made is the calm one),
@@ -1886,7 +1881,7 @@ function Photo.New(set: CFrame, cast: TCast, pause: (() -> ())?): TPhoto
 		Next = 1,
 		Bodies = {},
 		Targets = {},
-		Fingers = {},
+		Hand = nil,
 		Lifted = 0,
 		Robot = cast.Robot,
 		RobotFrame = CFrame.identity,
@@ -1917,17 +1912,43 @@ function Photo.New(set: CFrame, cast: TCast, pause: (() -> ())?): TPhoto
 	for index, model in cast.Troopers do
 		local body = newBody(model, folder, home)
 		bodies[NAMES[index]] = body
-		-- Bravo's kit's pads (the commander is the player's own avatar).
+		-- An arm is never slid off its shoulder to clear a helmet or another arm: the pose is what gives way.
 		Commander.Over(body, function(parts: { CFrame })
 			local name = NAMES[index]
+			local went, feet = nil, nil
+			if name == "Reyes" then
+				-- Here, not in his place: Commander strides a body whose place moves.
+				local by, stepping = stepIn(photo.M)
+				went, feet = by, stepping
+				parts[1] = CFrame.new(by) * parts[1]
+			end
+			local kept = 1
+			if name == "Doc" then
+				-- Let go as he springs.
+				kept = 1 - ease((photo.M - JUMP.From + 0.1) / 0.1)
+			elseif name == "Mira" then
+				local along = math.clamp((photo.M - START.At) / START.For, 0, 1)
+				local up = math.sin(math.pi * along) ^ 2
+				if up > 0 then
+					-- Her chest up on it, both legs thrown from the hips, one ahead of the other.
+					parts[1] = CFrame.new(0, START.High * up, 0) * parts[1]
+					for i, side in { 1, -1 } do
+						local hip = CFrame.new(side * 0.5, -1, 0)
+						local thrown = CFrame.Angles(START.Ahead * up * side, 0, START.Out * up * side)
+						parts[4 + i] = hip * thrown * hip:Inverse() * parts[4 + i]
+					end
+					kept = 1 - ease(up * 2)
+				end
+			end
 			putHands(photo, name, body, parts)
-			-- Doc's let go as he springs.
-			plant(name, body, parts, if name == "Doc" then 1 - ease((photo.M - JUMP.From + 0.1) / 0.1) else 1)
-			slideArms(body, parts)
+			plant(name, body, parts, kept, feet, went)
 		end)
 	end
-	photo.Fingers.Doc = newFingers(bodies.Doc and bodies.Doc.Parts[4])
-	photo.Fingers.Mira = newFingers(bodies.Mira and bodies.Mira.Parts[3])
+	if bodies.Mira then
+		local model = bodies.Mira.Model
+		local skin = (model:FindFirstChild("Head") :: BasePart).Color
+		photo.Hand = fingerHands.Wear(model, "Right", { Skin = skin, Glove = Tune.GLOVE })
+	end
 	if cast.Trophy then photo.Trophy = newTrophy(cast.Trophy, folder) end
 	local robot = cast.Robot
 	if robot then
@@ -2000,7 +2021,11 @@ end
 -- Everything of it put away, a piece between two pauses as New makes it.
 function Photo.Destroy(photo: TPhoto, pause: (() -> ())?)
 	local rest = pause or function() end
+	photo.Cast.Stage(nil)
 	photo.Gui:Destroy()
+	for _, body in photo.Bodies do
+		FootstepsController.Forget(body.Model)
+	end
 	if photo.Robot then photo.Robot.Destroy() end
 	for _, pod in photo.Pods do
 		dropPodRig.Destroy(pod)

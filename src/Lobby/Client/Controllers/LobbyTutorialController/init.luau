@@ -297,11 +297,12 @@ local function show(piece: string)
 	LobbyController.Stir(2)
 end
 
--- The HUD's slab `piece` slams in, `delay` from now.
-local function slam(piece: string, delay: number)
+-- The HUD's slab `piece` slams in, `delay` from now; PLAY with no sound (the user's, 2026-12-22).
+local function slam(piece: string, delay: number, isSilent: boolean?)
 	after(delay, function()
 		show(piece)
 	end)
+	if isSilent then return end
 	after(delay + Tune.SLAB_LANDS, function()
 		uiSounds.Play("Stamp")
 	end)
@@ -433,7 +434,7 @@ ENTER = {
 	end,
 	Free = function()
 		say(Translate.Mark("You're ready, Commander. Drop in alone, or bring friends!"), "Glad", hudSpot)
-		slam("PLAY", Tune.SLAB)
+		slam("PLAY", Tune.SLAB, true)
 		-- Pointed at, never lit: when they go is theirs to say.
 		after(Tune.SLAB + Tune.SLAB_LIT, function()
 			local button = drawn(HUD, "PLAY")

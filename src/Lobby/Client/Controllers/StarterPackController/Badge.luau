@@ -158,67 +158,59 @@ Badge.LEAST_SAVING = 5
 -- The highest it reaches on the 1080 page, for what stands over it on the right.
 Badge.TOP = Layout.BOTTOM - Layout.SIZE.Y - 14
 
--- One of its own sounds. Burst, WheelIn, Time and End are baked on the motion they start with (Timing.BURST_AT, `spin`,
--- Timing.ROLL, PULL_AT to SHUT): change them together (Assets/sounds/Review/StarterPack). So are a bundle's landings, its
--- Act (every thing's `acted`, Tune.ACT) and the price's pop (Assets/sounds/Review/Bundles).
+-- One of the badge's own sounds, which every offer shares. The ones that voice a motion are baked on it, so they are
+-- changed together: Burst, WheelIn, Time and End on Timing.BURST_AT, `spin`, Timing.ROLL and PULL_AT to SHUT
+-- (Assets/sounds/Review/StarterPack); a bundle's landings, its Act and the price on Timing.FLY, `acted` and the price's
+-- pop (Assets/sounds/Review/Bundles).
 local function play(cue: string)
-	SoundsCore.PlayUINamed("UI.StarterPack", cue)
+	SoundsCore.PlayUINamed(STARTER.Sounds, cue)
 end
 
 -- Adds the way in's sounds to `score`, for a badge of `look` that bursts in at `at` with its saving slapped on or not.
 function Badge.AddArrival(score: uiSounds.TScore, at: number, look: Types.TBadgeLook, hasSticker: boolean)
-	local function add(after: number, cue: string)
+	local function add(after: number, group: string, cue: string)
 		score.Add(at + after, function()
-			play(cue)
+			SoundsCore.PlayUINamed(group, cue)
 		end)
 	end
 
-	add(0, "Burst")
-	if look == STARTER then add(look.Things.Wheel.Leaves, "WheelIn") end
-	local lead = look.LandLead or 0
+	add(0, STARTER.Sounds, "Burst")
+	add(Timing.TITLE_AT + Timing.TITLE_HIT, STARTER.Sounds, "Name")
+	if look == STARTER then
+		add(look.Things.Wheel.Leaves, look.Sounds, "WheelIn")
+		add(Timing.TIME_AT, look.Sounds, "Time")
+	else
+		add(Timing.TIME_AT, "UI.Bundles", "Price")
+	end
+
+	-- A bundle's landings have their thing's flight in them.
+	local landsAfter = if look == STARTER then Timing.FLY else 0
 	for _, thing in look.Things do
-		local lands = thing.Lands
-		if lands then
-			score.Add(at + thing.Leaves + Timing.FLY - lead, function()
-				SoundsCore.PlayUINamed(look.Sounds, lands)
-			end)
-		end
+		if thing.Lands then add(thing.Leaves + landsAfter, look.Sounds, thing.Lands) end
 	end
-	-- Each a step up from the last.
-	local gems = 0
-	for _, piece in look.Pieces do
-		if string.sub(piece.Name, 1, 3) == "Gem" then
-			gems += 1
-		end
-	end
-	for index = 1, gems do
-		score.Add(at + look.Things[`Gem{string.char(64 + index)}`].Leaves + Timing.FLY, function()
-			uiSounds.Land("GemLand", index - 1)
+
+	-- GemA, GemB and on, each a step up from the last.
+	local index = 0
+	local gem = look.Things.GemA
+	while gem do
+		local step = index
+		score.Add(at + gem.Leaves + Timing.FLY, function()
+			uiSounds.Land("GemLand", step)
 		end)
+		index += 1
+		gem = look.Things[`Gem{string.char(65 + index)}`]
 	end
-	add(Timing.TITLE_AT + Timing.TITLE_HIT, "Name")
+
 	if hasSticker then
 		score.Add(at + Timing.STICKER_AT + Timing.STICKER, function()
 			uiSounds.Play("Stamp", Tune.STICKER_DB)
-		end)
-	end
-	-- Baked on the time's roll, or the price's pop.
-	if look == STARTER then
-		add(Timing.TIME_AT, "Time")
-	else
-		score.Add(at + Timing.TIME_AT, function()
-			SoundsCore.PlayUINamed("UI.Bundles", "Price")
 		end)
 	end
 end
 
 -- The Starter Pack's wheel turned by the hand or a press, or a bundle's things acting: each cutting off the last one's.
 function Badge.PlayFlick(look: Types.TBadgeLook)
-	if look == STARTER then
-		SoundsCore.PlayUICut("UI.StarterPack", "WheelFlick", 1)
-	else
-		SoundsCore.PlayUICut(look.Sounds, "Act", 1)
-	end
+	SoundsCore.PlayUICut(look.Sounds, if look == STARTER then "WheelFlick" else "Act", 1)
 end
 
 function Badge.PlayPress(look: Types.TBadgeLook)
@@ -914,6 +906,11 @@ local function sticker(look: Types.TBadgeLook, state: Types.TBadgeState, beats: 
 	})
 end
 
+-- The size of what pops in under the name, until the words go.
+local function underScale(beats: TBeats): number
+	return 0.5 + 0.5 * Motion.OutBack(Progress(beats.Shown(), Timing.TIME_AT, 0.25)) - beats.WordsGone()
+end
+
 -- The time left, wound up from nothing as it comes in: pink in the last day, struck on each of the last seconds.
 local function timer(state: Types.TBadgeState, beats: TBeats): Frame
 	local isShown = wordShown(beats, Timing.TIME_AT)
@@ -943,8 +940,7 @@ local function timer(state: Types.TBadgeState, beats: TBeats): Frame
 		ZIndex = 50,
 		create("UIScale")({
 			Scale = function(): number
-				local up = Motion.OutBack(Progress(beats.Shown(), Timing.TIME_AT, 0.25))
-				return math.max(0.5 + 0.5 * up - beats.WordsGone(), 0.01)
+				return math.max(underScale(beats), 0.01)
 			end,
 		}),
 	})
@@ -963,9 +959,8 @@ local function price(robux: () -> number, beats: TBeats): Frame
 		ZIndex = 50,
 		create("UIScale")({
 			Scale = function(): number
-				local up = Motion.OutBack(Progress(beats.Shown(), Timing.TIME_AT, 0.25))
 				local call = 0.12 * Motion.Bump(Progress(beats.Called(), Timing.CALL_STICKER, 0.3))
-				return math.max(0.5 + 0.5 * up + call - beats.WordsGone(), 0.01)
+				return math.max(underScale(beats) + call, 0.01)
 			end,
 		}),
 		create("UIListLayout")({

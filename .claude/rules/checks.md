@@ -27,7 +27,7 @@ paths:
   changing an ability (Balance.md section 15); `purchases.luau` after changing a product's handler, a gift's path or how the profile is saved (crashes and
   outages on the real services); `analytics.luau` after changing a funnel or a write that moves Gems or shards;
   `switches.luau` after adding anything that gives something out; `trials.luau` after changing a free trial (`TrialsCore`, `freeTrials`); `luck.luau` after changing what DOUBLE LUCK or DOUBLE SHARDS does or a prize's odds; `unlocks.luau` after changing what opens a difficulty or how a wave is cleared; `bundles.luau` after changing a class bundle's contents
-  or words; `achievements.luau` after changing an achievement or what it counts; `megadrill.luau` after changing the drill mission; `goober.luau` after changing the Mini GOOBER's trick (`Service`). `Balance.md` is the method and the numbers to keep, section 9 the order of a rebalance. After changing
+  or words; `achievements.luau` after changing an achievement or what it counts; `megadrill.luau` after changing the drill mission; `goober.luau` after changing the Mini GOOBER's trick (`Service`); `cheats.luau` after changing `bodyWatch`, `isRealPoint`, the grid's queries or `blink/postprocess.py`, or adding an ability or trick that moves a body. `Balance.md` is the method and the numbers to keep, section 9 the order of a rebalance. After changing
   the crowd's contact, steering or tactics: `swarm.luau` (spacing, readability and surround: run `stand`, `side`,
   `run`, `heavy` and `errand`, a crowd from one side above all; `FLOW=1 KILL=4` with `stand`, `side`, `run` and
   `kite`, against `FLOW=0`, over three `SEED`s, for the bodies taken under; `DIRECTOR=1` against `HEALTH=1` with

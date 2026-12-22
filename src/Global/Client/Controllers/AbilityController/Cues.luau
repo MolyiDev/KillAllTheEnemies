@@ -15,8 +15,11 @@ local Cues = {}
 
 Cues.SOUND_GROUP = "Abilities"
 Cues.SHAKE_ROUGHNESS = 0.35
+-- Cues a story plays in its own way for now, by name (the tutorial's Cannon scene lands the beam itself).
+Cues.Hushed = {} :: { [string]: boolean }
 
 function Cues.Play(name: string, position: Vector3)
+	if Cues.Hushed[name] then return end
 	SoundsCore.PlayWorldNamed(Cues.SOUND_GROUP, name, position)
 end
 

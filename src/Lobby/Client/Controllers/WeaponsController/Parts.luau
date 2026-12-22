@@ -250,6 +250,12 @@ function Parts.OwnsLook(state: Types.TWeaponsState, gunId: number, look: number)
 	return bit32.btest(state.OwnedLooks()[gunId] or 0, bit32.lshift(1, look - 1))
 end
 
+-- Whether `gun`'s look number `look` is the donors' gold.
+function Parts.IsGold(gun: TData.TGun, look: number): boolean
+	local skin = if gun.Skins then gun.Skins[look] else nil
+	return skin ~= nil and skin.IsGold == true
+end
+
 -- The look gun `gunId` is held in. Reads a vide source.
 function Parts.HeldLook(state: Types.TWeaponsState, gunId: number): number
 	return state.Looks()[gunId] or 0

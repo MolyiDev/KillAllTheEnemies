@@ -74,6 +74,8 @@ DonationsCore.TIERS = table.freeze({
 
 -- The look every donor owns, by its cosmetic's Name (Data/Cosmetics/DonorShades, TCosmetic.IsDonor).
 DonationsCore.SHADES = "Donor Shades"
+-- Robux given in all that put every gun's gold skin in a donor's hands (TProfile.Loadout.HasGold).
+DonationsCore.GOLD_ROBUX = 10000
 
 DonationsCore.ByProduct = {} :: { [number]: TTier }
 for _, tier in DonationsCore.TIERS do

@@ -10,8 +10,9 @@ each measured by the game itself (src/*/Client/Bench) and, in Studio, by its Mic
     python3 tools/bench/bench.py phone <label> [--dumps] [--catch]
         Reads a bench running on the phone (adb logcat) until it is done: start it there with the console's `bench`
         or the admin panel. --dumps fetches a MicroProfiler dump 1 s into every phase (tools/phone/mp.py); the dump
-        hitches the phone, so read a phase's max and p99 from a run without it. --catch fetches one only as a frame of
-        200 ms or more has just passed, which it still holds.
+        hitches the phone, so read a phase's max and p99 from a run without it. --catch records every
+        phase's first frames and keeps the dump only when a frame of 200 ms or more fell in the phase (the phone's
+        profiler records the frames after it is asked, never those before).
     python3 tools/bench/bench.py report <run.json> [top]       the worst cases, hitches and leaks
     python3 tools/bench/bench.py case <run.json> <name>        one case whole, with its timers
     python3 tools/bench/bench.py compare <before.json> <after.json> [over ms]
@@ -29,6 +30,9 @@ import time
 HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 RUNS = ROOT / "performance" / "bench" / "runs"
+# --catch: frames recorded a phase, by its seconds and at most (each is about 45 KB of dump).
+CATCH_FPS = 25
+CATCH_FRAMES = 250
 sys.path.insert(0, str(ROOT / "tools"))
 
 STARTER = """local GlobalCommandsService = require(game:GetService("ServerScriptService").GlobalServer.Services.GlobalCommandsService)
@@ -175,6 +179,7 @@ def phone_run(label, with_dumps, catch=False):
     phone.adb("logcat", "-c")
     awake = phone.keep_awake()
     records, start, pieces, case, seen = [], {}, {}, "", set()
+    caught = None
     path = None
     is_done = False
     print("waiting for the phone's bench (the console's `bench`, or the admin panel) ...", flush=True)
@@ -207,16 +212,17 @@ def phone_run(label, with_dumps, catch=False):
                     case = data["Case"]
                     data["Heat"] = heat()
                     start.setdefault("Heat", {})[f"{case} #{data['Pass']}"] = data["Heat"]
+                elif kind == "PHASE" and catch:
+                    caught = mp.record(re.sub(r"[^\w]+", "-", f"freeze {case} {data['Phase']}"),
+                                       min(int(data["Seconds"] * CATCH_FPS), CATCH_FRAMES))
                 elif kind == "PHASE" and with_dumps:
                     # Inside the phase: a case's set-up (the 740 rigs built) is over by then.
                     time.sleep(1)
                     mp.fetch(re.sub(r"[^\w]+", "-", f"{case} {data['Phase']}"), 30)
                 elif kind == "FREEZE":
                     print(f"  FREEZE {case} {data['Phase']} {data['Ms']} ms", flush=True)
-                    if catch:
-                        # The profiler holds its last frames, the long one among them.
-                        time.sleep(0.5)
-                        mp.fetch(re.sub(r"[^\w]+", "-", f"freeze {case} {data['Phase']}"), 60)
+                    if caught:
+                        caught.keep()
                 elif kind == "RESULT":
                     key = (data["Case"], data["Pass"])
                     if key in seen:

@@ -89,10 +89,11 @@ function LoadoutCore.PickedOf(equipped: { [string]: string }, tier: number): TDa
 end
 
 -- Whether the loadout owns `gun`'s look number `look`: 0 is the gun's own, everybody's; 1 on are its skins in order
--- (GunsCore.Look).
+-- (GunsCore.Look). The gold one is owned with the donation that gives them all.
 function LoadoutCore.OwnsLook(loadout: TLoadout, gun: TData.TGun, look: number): boolean
 	if look == 0 then return true end
 	local skin = if gun.Skins then gun.Skins[look] else nil
+	if skin and skin.IsGold then return loadout.HasGold == true end
 	local owned = if loadout.SkinsOwned then loadout.SkinsOwned[gun.Name] else nil
 	return skin ~= nil and owned ~= nil and owned[skin.Name] == true
 end

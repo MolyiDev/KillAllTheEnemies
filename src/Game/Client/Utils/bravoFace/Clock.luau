@@ -24,6 +24,8 @@ export type TState = {
 	CutAt: number,
 	-- Held still (in the crystal): no blinks, glances, breath or extras.
 	IsStill: boolean,
+	-- Acting with no voice (a stage's): the mouth is the mood's own, a laugh's open.
+	IsActing: boolean,
 	-- Glasses catch the visor's glint (a face without them is never drawn again for it).
 	HasGlasses: boolean,
 }
@@ -58,6 +60,9 @@ local Tune = table.freeze({
 	GLINT_EVERY = 3.7,
 	GLINT_SECONDS = 0.55,
 	BREATH = 1.7,
+	-- A mouth cut off mid-word stays open this long, well past its portrait going dark: left open until they next spoke,
+	-- it was on their faces in the crystals, minutes later.
+	CUT_HELD = 6,
 	-- The face a frame behind the head.
 	LAG = 0.045,
 })
@@ -82,6 +87,7 @@ function Clock.New(seed: number, hasGlasses: boolean): TState
 		LineAt = -math.huge,
 		CutAt = math.huge,
 		IsStill = false,
+		IsActing = false,
 		HasGlasses = hasGlasses,
 	}
 end
@@ -209,8 +215,12 @@ function Clock.Sample(state: TState, now: number, into: Draw.TLook)
 			if state.Letters[index] == "!" then lift = 1 end
 		end
 	end
+	if state.IsActing and not letter then
+		local own = Data.MOODS[mood]
+		open = if own then own.Open else 0
+	end
 	local cutSince = Clock.CutSince(state, now)
-	if cutSince then open = if CUT_WIDE[mood] then 3 else 2 end
+	if cutSince and cutSince < Tune.CUT_HELD then open = if CUT_WIDE[mood] then 3 else 2 end
 	if STARTLES[mood] and since >= Tune.OVERSHOOT[1] and since < Tune.OVERSHOOT[2] then lift = 1 end
 
 	-- Glances: held, quicker in a fright; at the listener while talking.

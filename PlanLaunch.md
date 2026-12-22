@@ -167,7 +167,7 @@ their Gems (Balance.md section 16), not played.
 | **Purchase safety** | Built 2026-12-16, checked headless (`tools/lune/purchases.luau`: crashes, outages and shutdowns on the real services), not played. Roblox is told a purchase was granted only once it is saved; before, a server crash could lose up to 150 s of them. Architecture.md, Persistence |
 | **The Gargoyle and Mandrake bundles** | Ready 2026-12-16, rendered and checked headless, not playtested: cards, shows, receipts and store pictures done, hidden until their ids exist (section 5) |
 | **Badges and achievements** | Built 2026-12-16: forty-three achievements on ORDERS' third tab, the match's notice, `BadgesService`, the icons. Rendered in rur and checked headless (`tools/lune/achievements.luau`), not playtested. No badge made on Roblox yet (section 5) |
-| **An exploit and bug audit** | Ballarc's (`../Ballarc/data/audit/REPORT.md`) found a way for any player to kick anybody from any lobby. The same pass over this game, last, once the features stop moving |
+| **An exploit and bug audit** | Ballarc's (`../Ballarc/data/audit/REPORT.md`) found a way for any player to kick anybody from any lobby. **Done 2026-12-21** (`research/Audit-2026-12-21.md`): 15 findings, all fixed, to publish. Left: watch the live server log for `[bodyWatch]` lines on honest players, and go over whatever is added after it |
 | **The store page** | Icon, thumbnails, description, social links, the content questionnaire, and "Allow Mesh / Image APIs" on in the experience's settings (off, every painted cosmetic fails on live servers). `../Ballarc/Marketing.md` has what the user liked and sent back in artwork. **The questionnaire declares paid random items**: the black market's restock for Robux (`BlackMarketCore.RESTOCK_PRODUCT`, 39 Robux) is one, its odds shown and kept from players `ShopService.IsRandomRestricted` names |
 | **A bans and moderation path** | The console is there for the group's ranks; no ban command. Creator Hub's own bans may be enough |
 
@@ -178,3 +178,8 @@ their Gems (Balance.md section 16), not played.
 3. Balance, from the playtests' numbers.
 4. The audit, migrations switched on, the store page and its questionnaire, then
    launch.
+
+## Credits owed
+
+- "Heartbeat" by acertingart (https://freesound.org/people/acertingart/sounds/266531/), CC BY 4.0, one beat cut and slowed: the
+  tutorial's Cannon wait and Bravo found. The licence asks for the name, the link and the change to be said where players can read it (the game's description).

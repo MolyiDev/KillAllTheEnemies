@@ -27,6 +27,7 @@ local EnemiesService = require(script.Parent.EnemiesService)
 local EnemyMovementService = require(script.Parent.EnemyMovementService)
 local bodySize = require(ServerScriptService.GlobalServer.Utils.bodySize)
 local buildGunTool = require(ServerScriptService.GlobalServer.Utils.buildGunTool)
+local bodyWatch = require(ServerScriptService.Server.Utils.bodyWatch)
 local passives = require(script.Parent.Parent.Utils.passives)
 local BoulderCore = require(ReplicatedStorage.GlobalShared.Core.BoulderCore)
 local CrossbowCore = require(ReplicatedStorage.GlobalShared.Core.CrossbowCore)
@@ -43,6 +44,7 @@ local Components = require(ReplicatedStorage.GlobalShared.ECS.Components)
 local Tags = require(ReplicatedStorage.GlobalShared.ECS.Tags)
 local EnemyWorld = require(ReplicatedStorage.GlobalShared.ECS.Worlds.EnemyWorld)
 local World = require(ReplicatedStorage.GlobalShared.ECS.Worlds.World)
+local isRealPoint = require(ReplicatedStorage.GlobalShared.Utils.isRealPoint)
 local getCharacterEntityFromPlayer =
 	require(ReplicatedStorage.GlobalShared.Utils.Functions.getCharacterEntityFromPlayer)
 local EEconomySources = require(ReplicatedStorage.Types.Enums.EEconomySources)
@@ -1139,12 +1141,12 @@ end
 ClientNetworkWeapons.Fire.On(function(player: Player, aimPoint: Vector3, isFocused: boolean)
 	local entry = armed[player]
 	if not entry or TimeCore.IsPaused then return end
-	if aimPoint.X ~= aimPoint.X or aimPoint.Y ~= aimPoint.Y or aimPoint.Z ~= aimPoint.Z then return end
+	if not isRealPoint(aimPoint) then return end
 	local characterEntity = entry.CharacterEntity
 	if not World:contains(characterEntity) or not World:has(characterEntity, Tags.Alive) then return end
 	if (World:get(characterEntity, Components.CurrentHealth) or 0) <= 0 then return end
 	local root = World:get(characterEntity, Components.HumanoidRootPart)
-	if not root or entry.Tool.Parent ~= root.Parent then return end
+	if not root or entry.Tool.Parent ~= root.Parent or bodyWatch.IsOut(player) then return end
 	local now = TimeCore.GameClock
 	-- A timed press (the Boulder's): the throw the first press of a rock inside its window made, judged from when this
 	-- side took the last shot, so the ping falls out. Any other press before the shot is allowed spends the rock's one.

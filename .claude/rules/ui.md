@@ -28,6 +28,8 @@ never from Wally.
   details panel's pieces), `UI/StatParts` (every stat), `UI/Timer` (a time running out). A new look is a change to the shared part, made once for every
   screen: matching numbers screen by screen drifted for six rounds in one day. Before showing a UI change, compare it
   across screens (`tools/uimatt/compare.py rest` and `film`) and run `tools/uimatt/sweep.py`.
+- **A shut screen is never built at the join** (it holds a phone's loading screen): mount it with `Kept.Mount`, a piece of
+  it with `Kept.Later` (UI.md, "The loading screen").
 - Every button, card and plate is the gloss look, built only in `Components` (`Slab` for words on colour, `Card` for a
   picture, `DarkPlate` for anything not picked, `Panel` for a window): a light is an inner `UIStroke` on the face
   (`Components.RimLight`), never an extra frame. UI.md, "Buttons and cards, the gloss look"; check on

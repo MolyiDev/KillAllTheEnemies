@@ -308,7 +308,6 @@ function Punch.New(desk: Instance, folder: Instance, fist: CFrame)
 		IsSecond = false,
 		NextSpit = 0,
 		SmokeAt = 0,
-		OnClink = nil :: (() -> ())?,
 	}
 end
 
@@ -402,7 +401,6 @@ function Punch.Step(punch, dt: number, deck: number): number
 			if fell > 3 then
 				bit.Speed = Vector3.new(bit.Speed.X * 0.55, fell * Tune.BIT_KEEP, bit.Speed.Z * 0.55)
 				bit.Spin *= 0.6
-				if fell > 9 and punch.OnClink then punch.OnClink() end
 			else
 				-- Still, lying flat.
 				bit.Speed, bit.Spin = Vector3.zero, 0

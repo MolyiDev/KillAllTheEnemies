@@ -21,6 +21,10 @@ Nobody else ever does another's tell.
 | Joy looks like | trying to stay serious and losing | a laugh with the whole chest | caught out, then the widest grin of all | relief: a laugh that bends him double, then a jump |
 | Would never | leave one behind, let go of the radio | step back, lose his gun | look up first, stand with empty idle hands | stand tall when something flies, drop what he carries |
 
+**They are special forces** (the user's, 2026-12-21: "they should not be THAT scared"). Startled, thrown and worried for
+each other, yes; but with a gun in their hands and something to shoot, each is steady and firing: nobody bobs up and
+down, ducks between shots or cowers. Doc's duck is for what falls out of the sky, never for a fight he is in.
+
 **Between them.** Kane looks out for Doc, and Doc is the one who runs to Kane. Kane teases Mira; she never sees it
 coming. Doc frets over all of them, and they love him for it. Reyes and Mira look at each other when it is serious. All of them
 belong to the commander, and are easy with them as with nobody else: they pull them in.
@@ -29,9 +33,9 @@ belong to the commander, and are easy with them as with nobody else: they pull t
 
 | | Reyes | Kane | Mira | Doc |
 | --- | --- | --- | --- | --- |
-| **The quiet evening** (scene 1) | On the radio, looking over at each of them | Rolling his shoulders, the gun swung up on one as if it weighed nothing, playing to Doc | Looking her rifle over; the only one who does not look up at the sky | Talking at Kane, who is not listening |
+| **The quiet evening** (scene 1) | On the radio, looking over at each of them | Rock, paper, scissors with Doc, all of it from the shoulders, the gun hung from his other hand as if it weighed nothing; his rock wins, and the gun and his fist go up over a laugh with the whole chest | Looking her rifle over; the only one who does not look up at the sky | Rock, paper, scissors with Kane, hunched over it, his gun hugged, his scissors a step behind; loses, a hand to his helmet, and talks straight back at Kane for one more |
 | **The blast** | Back on the radio before he is upright | Hunkers over his gun; his first look is for Doc, and he puts himself on that side | Her rifle flies out of her hands; she goes after it | Ducks low, an arm over his head, and looks for Kane from under it |
-| **The stand** (scene 2) | Between shots looks round at them, an arm holding them in | A step out in front of the others, wide | On her rifle's sight, last to see the T-Rex | Tight beside Kane, his head down between shots |
+| **The stand** (scene 2) | Between shots looks round at them, an arm holding them in | A step out in front of the others, wide | On her rifle's sight, last to see the T-Rex | Tight beside Kane, low and steady on his gun, his eyes over to Kane between shots (never ducking) |
 | **The station** (scene 3) | Last to go: "Commander... anyone..." | First to go: he stood in front | "No. No, no, NO--" | "Kane's down! I can't reach hi--" |
 | **In the crystals** | Braced, firing with one arm, the other thrown out behind him to keep them back; he is the one who knocks | Turned to Doc, his gun held up in both hands as a roof over him | Stretched out for the rifle that has just left her hands, her fingers short of it | Low, an arm over his head, his gun hugged to him, his face to Kane |
 | **The photo**, years before | In the middle of them from the first frame, a fist bump with the commander; calls the late one in, catches the phone and holds it up to its owner, then an arm round the commander, and pulls them close | Creeps up behind Mira with a zombie's head, the lens in on it; then holds it up high beside him | Lost in her phone as she was in her rifle, the only one not looking at the camera; the head slides in beside it, the phone flies out of her hands as the rifle did; caught out, then grinning into the lens | Comes in late with his mug; the phone comes down at him and he ducks, an arm over his head, the mug held safe; bent double laughing, then in the air for the flash |

@@ -812,7 +812,7 @@ function Wave.Build(
 	local clearOfSquare = derive(function(): number
 		return BossBar.TOP + eventDrop()
 	end)
-	-- A story run (the tutorial) has no waves to count or skip: only the boss's bar stays.
+	-- A story run (the tutorial) has no waves to count or skip, nor a boss's bar (BossBar.Update).
 	local function isWaves(): boolean
 		return not storyRun.IsOn()
 	end

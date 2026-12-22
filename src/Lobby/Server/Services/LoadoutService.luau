@@ -20,12 +20,16 @@ local SwitchesCore = require(ReplicatedStorage.GlobalShared.Core.SwitchesCore)
 local LobbyTutorialCore = require(ReplicatedStorage.Shared.Core.LobbyTutorialCore)
 local EEconomySources = require(ReplicatedStorage.Types.Enums.EEconomySources)
 local TData = require(ReplicatedStorage.Types.TData)
+local TProfile = require(ReplicatedStorage.Types.TProfile)
 local TPlayerEvents = require(ReplicatedStorage.Types.Events.TPlayerEvents)
 
 local ServerNetworkLoadout = NetworkMeta.Server.Loadout
 local ClientNetworkLoadout = NetworkMeta.Client.Loadout
 
 local LoadoutService = {}
+
+-- Whether each player owned the gold skins at their last Sync.
+local hadGold: { [Player]: boolean } = {}
 
 -- Sends the player's whole loadout (Loadout.Sync): after each of the screen's requests, and after anything else that
 -- gives him a gun.
@@ -58,6 +62,7 @@ function LoadoutService.Sync(player: Player)
 		equipped[tier] = LoadoutCore.PickedOf(profile.Loadout.Equipped, tier).Id
 	end
 
+	hadGold[player] = loadout.HasGold == true
 	local shown = BackGunService.ShownOf(profile)
 	ServerNetworkLoadout.Sync.Fire(player, owned, levels, equipped, if shown then shown.Id else 0, looks, ownedLooks)
 end
@@ -69,7 +74,7 @@ end
 
 -- Gives `player` `gun`'s look number `look` (one of its skins) and holds the gun in it, or holds it in its own
 -- again for 0. False when the gun has no such look, is not owned, or nothing changed. Only the console asks for this
--- (`weapons skin`): no skin is sold or given yet.
+-- (`weapons skin`): the gold is given with a donation (LeaderboardService), and no other skin is sold or given yet.
 function LoadoutService.GiveLook(player: Player, gun: TData.TGun, look: number): boolean
 	local skin = if gun.Skins then gun.Skins[look] else nil
 	if look ~= 0 and not skin then return false end
@@ -81,7 +86,9 @@ function LoadoutService.GiveLook(player: Player, gun: TData.TGun, look: number):
 		local skins = loadout.Skins or {}
 		skins[gun.Name] = if skin then skin.Name else nil
 		loadout.Skins = skins
-		if skin then
+		if skin and skin.IsGold then
+			loadout.HasGold = true
+		elseif skin then
 			local ownedSkins = loadout.SkinsOwned or {}
 			local ofGun = ownedSkins[gun.Name] or {}
 			ofGun[skin.Name] = true
@@ -101,6 +108,16 @@ SwitchesCore.ObserveHeld(function()
 		RangeService.LoadoutChanged(player)
 	end
 end)
+
+-- A donation that gives the gold skins opens them on the weapons screen at once.
+DatabaseService.OnProfileChanged:Connect(function(player: Player, profile: TProfile.TProfile)
+	local sent = hadGold[player]
+	if sent ~= nil and sent ~= (profile.Loadout.HasGold == true) then LoadoutService.Sync(player) end
+end)
+
+LoadoutService.OnPlayerDisconnected = function(player: Player)
+	hadGold[player] = nil
+end :: TPlayerEvents.OnPlayerDisconnected
 
 LoadoutService.OnDataLoaded = function(player: Player)
 	LoadoutService.Sync(player)

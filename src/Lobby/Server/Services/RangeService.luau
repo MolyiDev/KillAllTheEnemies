@@ -46,6 +46,7 @@ local sightCast = require(ReplicatedStorage.GlobalShared.Utils.sightCast)
 local Components = require(ReplicatedStorage.GlobalShared.ECS.Components)
 local Tags = require(ReplicatedStorage.GlobalShared.ECS.Tags)
 local World = require(ReplicatedStorage.GlobalShared.ECS.Worlds.World)
+local isRealPoint = require(ReplicatedStorage.GlobalShared.Utils.isRealPoint)
 local getCharacterEntityFromPlayer =
 	require(ReplicatedStorage.GlobalShared.Utils.Functions.getCharacterEntityFromPlayer)
 local TData = require(ReplicatedStorage.Types.TData)
@@ -2501,7 +2502,7 @@ end
 ClientNetworkWeapons.Fire.On(function(player: Player, aimPoint: Vector3, isFocused: boolean)
 	local entry = armed[player]
 	if not entry then return end
-	if aimPoint.X ~= aimPoint.X or aimPoint.Y ~= aimPoint.Y or aimPoint.Z ~= aimPoint.Z then return end
+	if not isRealPoint(aimPoint) then return end
 	local characterEntity = entry.CharacterEntity
 	local root = getStandingRoot(characterEntity)
 	if not root or entry.Tool.Parent ~= root.Parent or not RangeCore.IsInside(root.Position) then return end

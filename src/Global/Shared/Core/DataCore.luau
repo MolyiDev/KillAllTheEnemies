@@ -4,6 +4,7 @@
 -- Enabled false (TData) is out of the game for them. Every and ById hold the disabled too: the console, and lookups of
 -- what something already holds (a saved name, an id on the wire, a Tool's name).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local TData = require(ReplicatedStorage.Types.TData)
 
 export type TCollection<T> = {
@@ -14,14 +15,42 @@ export type TCollection<T> = {
 
 local DataCore = {}
 
+-- What a gun wears for a donor (DonationsCore.GOLD): its last skin, after any its data names. A gun with no gold icon has
+-- none (the Fireball: all fire).
+local GOLD_NAME = "Gold"
+
+local function withGold(gun: TData.TGun): TData.TGun
+	local icon = `{gun.Icon}Gold`
+	if not (EIcons :: any)[icon] then return gun end
+	local skins = table.clone(gun.Skins or {})
+	table.insert(
+		skins,
+		table.freeze({
+			Name = GOLD_NAME,
+			ModelName = gun.ModelName,
+			Icon = icon,
+			IsPixelArt = gun.IsPixelArt,
+			Hands = gun.Hands,
+			Barrel = gun.Barrel,
+			FlashOffset = gun.FlashOffset,
+			CasingPort = gun.CasingPort,
+			IsGold = true,
+		})
+	)
+	local golden = table.clone(gun)
+	golden.Skins = table.freeze(skins) :: any
+	return table.freeze(golden)
+end
+
 -- `isSwitched`: the kind's records carry Enabled. Abilities do not: one is switched with its class.
-local function collect<T>(folder: Instance, isSwitched: boolean): TCollection<T>
+local function collect<T>(folder: Instance, isSwitched: boolean, shape: ((data: any) -> any)?): TCollection<T>
 	local byId: { [number]: T } = {}
 	local every: { T } = {}
 
 	for _, module in folder:GetChildren() do
 		if not module:IsA("ModuleScript") then continue end
 		local data = (require :: any)(module)
+		if shape then data = shape(data) end
 		assert(byId[data.Id] == nil, `[DataCore] duplicate id {data.Id} in {folder.Name}/{module.Name}`)
 		-- A record that forgot it would read as off, and vanish with no word.
 		assert(
@@ -49,7 +78,7 @@ local function collect<T>(folder: Instance, isSwitched: boolean): TCollection<T>
 end
 
 DataCore.Enemies = collect(ReplicatedStorage.Data.Enemies, true) :: TCollection<TData.TEnemy>
-DataCore.Weapons = collect(ReplicatedStorage.Data.Weapons, true) :: TCollection<TData.TGun>
+DataCore.Weapons = collect(ReplicatedStorage.Data.Weapons, true, withGold) :: TCollection<TData.TGun>
 DataCore.Abilities = collect(ReplicatedStorage.Data.Abilities, false) :: TCollection<TData.TAbility>
 DataCore.Classes = collect(ReplicatedStorage.Data.Classes, true) :: TCollection<TData.TClass>
 DataCore.Upgrades = collect(ReplicatedStorage.Data.Upgrades, true) :: TCollection<TData.TUpgrade>

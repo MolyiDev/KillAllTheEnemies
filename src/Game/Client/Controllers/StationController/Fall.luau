@@ -43,6 +43,7 @@ export type TDrop = {
 	Landing: CFrame,
 	Name: string,
 	Cue: (name: string, volume: number?) -> (),
+	Stop: (name: string, fade: number?) -> (),
 	-- GOOBER says it, its face in `mood` (GooberFace.TMood's words).
 	Say: (text: string, hold: number?, mood: string?) -> (),
 	Hush: () -> (),

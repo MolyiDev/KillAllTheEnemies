@@ -72,6 +72,12 @@ export type TWeaponsState = {
 	LockedAt: Source<number>,
 	-- Whether the ? is open (what the gun does beyond shooting, for a gun that does more).
 	IsHelpOpen: Source<boolean>,
+	-- COLORS (Paint): whether the gun on show can be painted, whether its colours are up in place of its stats and when they last
+	-- came or went, and whether a paint is tried on without the pass (the bottom slab sells it).
+	CanPaint: () -> boolean,
+	IsPainting: () -> boolean,
+	PaintingAt: () -> number,
+	IsSellingPass: () -> boolean,
 }
 
 export type TWeaponsActions = {
@@ -88,6 +94,11 @@ export type TWeaponsActions = {
 	Equip: () -> (),
 	-- Wears the selected gun on the back, or takes it off when it is the one worn.
 	Show: () -> (),
+	-- COLORS: the gun's colours in place of its stats, or back (DONE); in them RANDOM, RESET and the way to the pass.
+	Paint: () -> (),
+	RandomColors: () -> (),
+	ResetColors: () -> (),
+	BuyPass: () -> (),
 	-- Opens or shuts the ?.
 	ToggleHelp: () -> (),
 	-- Shuts the screen and takes the selected gun to the shooting range in the look on show, owned or not.

@@ -11,6 +11,7 @@ local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Co
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Heading = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Heading)
 local ItemCard = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ItemCard)
+local Kept = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Kept)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local TabBar = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TabBar)
@@ -454,10 +455,31 @@ function Panel.Build(
 					ZIndex = 4,
 				}),
 				Items.Build(state, actions, owns, height),
-				Colors.Build(state, actions),
-				Adjust.Build(state, actions),
-				Outfits.Build(state, actions, height),
-				Titles.Build(state, actions, height),
+				-- What another tab or section shows, each built on its own turn: in one, they held a frame 0.3 s on a PC.
+				Kept.Later(function(): any
+					return Colors.Build(state, actions)
+				end, function(): boolean
+					return state.Tab() == "Colors"
+				end),
+				Kept.Later(function(): any
+					return Adjust.Build(state, actions)
+				end, function(): boolean
+					return state.Tab() == "Adjust"
+				end),
+				Kept.Later(function(): any
+					return Outfits.Build(state, actions, height)
+				end, function(): boolean
+					return state.Section() == "Outfits"
+				end),
+				-- Seldom opened: built only then.
+				vide.show(
+					Kept.Opened(function(): boolean
+						return state.Section() == "Titles"
+					end),
+					function(): any
+						return Titles.Build(state, actions, height)
+					end
+				),
 			}),
 		}),
 	})

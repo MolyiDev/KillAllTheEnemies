@@ -6022,19 +6022,48 @@ local function StepReplication()
     end
 end
 RunService.Heartbeat:Connect(StepReplication)
+-- Added by blink/postprocess.py: what each player may still send, by UserId (see there).
+local Budgets = { Reliable = {}, Unreliable = {} } :: { [string]: { [number]: { Left: number, At: number, IsTold: boolean } } }
+
+Players.PlayerRemoving:Connect(function(Player)
+	Budgets.Reliable[Player.UserId] = nil
+	Budgets.Unreliable[Player.UserId] = nil
+end)
+
+local function Spend(Remote: string, Player: Player): boolean
+	local Now = os.clock()
+	local Budget = Budgets[Remote][Player.UserId]
+	if not Budget then
+		Budget = { Left = 240, At = Now, IsTold = false }
+		Budgets[Remote][Player.UserId] = Budget
+	end
+	Budget.Left = math.min(Budget.Left + (Now - Budget.At) * 120, 240)
+	Budget.At = Now
+	if Budget.Left < 1 then
+		if not Budget.IsTold then
+			Budget.IsTold = true
+			warn(`[Blink]: {Player.Name} is over the {Remote} event budget: the rest is dropped`)
+		end
+		return false
+	end
+	Budget.Left -= 1
+	return true
+end
+
 Reliable.OnServerEvent:Connect(function(Player: Player, Buffer: buffer, Instances: {Instance})
 	RecieveCursor = 0
 	RecieveBuffer = Buffer
 	RecieveInstances = Instances
 	RecieveInstanceCursor = 0
 	local Size = buffer.len(RecieveBuffer)
-	if Size > 4096 then warn(`[Blink]: Dropped oversized Reliable packet from {Player.Name} ({Size}/4096 bytes)`) return end
+	if Size > 4096 then if not Spend("Reliable", Player) then return end warn(`[Blink]: Dropped oversized Reliable packet from {Player.Name} ({Size}/4096 bytes)`) return end
 	if SerdesThread and coroutine.status(SerdesThread) == "suspended" then
 		warn(`[Blink]: Yielded in a Sync call. Event "{SerdesEvent}" uses a Sync call, consider using an Async call instead.`)
 		coroutine.close(SerdesThread)
 	end
 	SerdesThread = coroutine.running()
 	while (RecieveCursor < Size) do
+		if not Spend("Reliable", Player) then return end
 		-- Read BLOCK: 1 bytes
 		local BLOCK_START = Read(1)
 		local Index = buffer.readu8(RecieveBuffer, BLOCK_START + 0)
@@ -6043,320 +6072,224 @@ Reliable.OnServerEvent:Connect(function(Player: Player, Buffer: buffer, Instance
 			if Events.Reliable[0] ~= nil then
 				task.spawn(Events.Reliable[0], Player, Value)
 			else
-				if #Queue.Reliable[0] > 256 then
-					warn("[Blink]: Event queue of \"GameLoaded\" exceeded 256, did you forget to implement a listener?")
-				end
-				table.insert(Queue.Reliable[0], {Player, Value} :: {any})
+				if #Queue.Reliable[0] < 32 then table.insert(Queue.Reliable[0], {Player, Value} :: {any}) end
 			end
 		elseif Index == 1 then
 			local Value: nil = SerdesFunctions.Client_Game_ReadEVENT_ScreenLifted()
 			if Events.Reliable[1] ~= nil then
 				task.spawn(Events.Reliable[1], Player, Value)
 			else
-				if #Queue.Reliable[1] > 256 then
-					warn("[Blink]: Event queue of \"ScreenLifted\" exceeded 256, did you forget to implement a listener?")
-				end
-				table.insert(Queue.Reliable[1], {Player, Value} :: {any})
+				if #Queue.Reliable[1] < 32 then table.insert(Queue.Reliable[1], {Player, Value} :: {any}) end
 			end
 		elseif Index == 2 then
 			local Value: nil = SerdesFunctions.Client_Game_ReadEVENT_VotePlayAgain()
 			if Events.Reliable[2] ~= nil then
 				task.spawn(Events.Reliable[2], Player, Value)
 			else
-				if #Queue.Reliable[2] > 256 then
-					warn("[Blink]: Event queue of \"VotePlayAgain\" exceeded 256, did you forget to implement a listener?")
-				end
-				table.insert(Queue.Reliable[2], {Player, Value} :: {any})
+				if #Queue.Reliable[2] < 32 then table.insert(Queue.Reliable[2], {Player, Value} :: {any}) end
 			end
 		elseif Index == 3 then
 			local Value: nil = SerdesFunctions.Client_Game_ReadEVENT_LeaveToLobby()
 			if Events.Reliable[3] ~= nil then
 				task.spawn(Events.Reliable[3], Player, Value)
 			else
-				if #Queue.Reliable[3] > 256 then
-					warn("[Blink]: Event queue of \"LeaveToLobby\" exceeded 256, did you forget to implement a listener?")
-				end
-				table.insert(Queue.Reliable[3], {Player, Value} :: {any})
+				if #Queue.Reliable[3] < 32 then table.insert(Queue.Reliable[3], {Player, Value} :: {any}) end
 			end
 		elseif Index == 4 then
 			local Value: boolean = SerdesFunctions.Client_Game_ReadEVENT_SetBuying()
 			if Events.Reliable[4] ~= nil then
 				task.spawn(Events.Reliable[4], Player, Value)
 			else
-				if #Queue.Reliable[4] > 256 then
-					warn("[Blink]: Event queue of \"SetBuying\" exceeded 256, did you forget to implement a listener?")
-				end
-				table.insert(Queue.Reliable[4], {Player, Value} :: {any})
+				if #Queue.Reliable[4] < 32 then table.insert(Queue.Reliable[4], {Player, Value} :: {any}) end
 			end
 		elseif Index == 5 then
 			local Value: nil = SerdesFunctions.Client_Game_ReadEVENT_WatchAd()
 			if Events.Reliable[5] ~= nil then
 				task.spawn(Events.Reliable[5], Player, Value)
 			else
-				if #Queue.Reliable[5] > 256 then
-					warn("[Blink]: Event queue of \"WatchAd\" exceeded 256, did you forget to implement a listener?")
-				end
-				table.insert(Queue.Reliable[5], {Player, Value} :: {any})
+				if #Queue.Reliable[5] < 32 then table.insert(Queue.Reliable[5], {Player, Value} :: {any}) end
 			end
 		elseif Index == 6 then
 			local Value: boolean = SerdesFunctions.Client_Game_ReadEVENT_MenuPause()
 			if Events.Reliable[6] ~= nil then
 				task.spawn(Events.Reliable[6], Player, Value)
 			else
-				if #Queue.Reliable[6] > 256 then
-					warn("[Blink]: Event queue of \"MenuPause\" exceeded 256, did you forget to implement a listener?")
-				end
-				table.insert(Queue.Reliable[6], {Player, Value} :: {any})
+				if #Queue.Reliable[6] < 32 then table.insert(Queue.Reliable[6], {Player, Value} :: {any}) end
 			end
 		elseif Index == 7 then
 			local Value: nil = SerdesFunctions.Client_Rounds_ReadEVENT_VoteStart()
 			if Events.Reliable[7] ~= nil then
 				task.spawn(Events.Reliable[7], Player, Value)
 			else
-				if #Queue.Reliable[7] > 256 then
-					warn("[Blink]: Event queue of \"VoteStart\" exceeded 256, did you forget to implement a listener?")
-				end
-				table.insert(Queue.Reliable[7], {Player, Value} :: {any})
+				if #Queue.Reliable[7] < 32 then table.insert(Queue.Reliable[7], {Player, Value} :: {any}) end
 			end
 		elseif Index == 8 then
 			local Value: boolean = SerdesFunctions.Client_Rounds_ReadEVENT_SetAutoSkip()
 			if Events.Reliable[8] ~= nil then
 				task.spawn(Events.Reliable[8], Player, Value)
 			else
-				if #Queue.Reliable[8] > 256 then
-					warn("[Blink]: Event queue of \"SetAutoSkip\" exceeded 256, did you forget to implement a listener?")
-				end
-				table.insert(Queue.Reliable[8], {Player, Value} :: {any})
+				if #Queue.Reliable[8] < 32 then table.insert(Queue.Reliable[8], {Player, Value} :: {any}) end
 			end
 		elseif Index == 9 then
 			local Value1: number = SerdesFunctions.Client_Characters_ReadEVENT_CharacterReady()
 			if Events.Reliable[9] ~= nil then
 				task.spawn(Events.Reliable[9], Player, Value1)
 			else
-				if #Queue.Reliable[9] > 256 then
-					warn("[Blink]: Event queue of \"CharacterReady\" exceeded 256, did you forget to implement a listener?")
-				end
-				table.insert(Queue.Reliable[9], {Player, Value1} :: {any})
+				if #Queue.Reliable[9] < 32 then table.insert(Queue.Reliable[9], {Player, Value1} :: {any}) end
 			end
 		elseif Index == 10 then
 			local Value: nil = SerdesFunctions.Client_Characters_ReadEVENT_UpgradeHealth()
 			if Events.Reliable[10] ~= nil then
 				task.spawn(Events.Reliable[10], Player, Value)
 			else
-				if #Queue.Reliable[10] > 256 then
-					warn("[Blink]: Event queue of \"UpgradeHealth\" exceeded 256, did you forget to implement a listener?")
-				end
-				table.insert(Queue.Reliable[10], {Player, Value} :: {any})
+				if #Queue.Reliable[10] < 32 then table.insert(Queue.Reliable[10], {Player, Value} :: {any}) end
 			end
 		elseif Index == 11 then
 			local Value: nil = SerdesFunctions.Client_Characters_ReadEVENT_Revive()
 			if Events.Reliable[11] ~= nil then
 				task.spawn(Events.Reliable[11], Player, Value)
 			else
-				if #Queue.Reliable[11] > 256 then
-					warn("[Blink]: Event queue of \"Revive\" exceeded 256, did you forget to implement a listener?")
-				end
-				table.insert(Queue.Reliable[11], {Player, Value} :: {any})
+				if #Queue.Reliable[11] < 32 then table.insert(Queue.Reliable[11], {Player, Value} :: {any}) end
 			end
 		elseif Index == 12 then
 			local Value: nil = SerdesFunctions.Client_Characters_ReadEVENT_Restart()
 			if Events.Reliable[12] ~= nil then
 				task.spawn(Events.Reliable[12], Player, Value)
 			else
-				if #Queue.Reliable[12] > 256 then
-					warn("[Blink]: Event queue of \"Restart\" exceeded 256, did you forget to implement a listener?")
-				end
-				table.insert(Queue.Reliable[12], {Player, Value} :: {any})
+				if #Queue.Reliable[12] < 32 then table.insert(Queue.Reliable[12], {Player, Value} :: {any}) end
 			end
 		elseif Index == 13 then
 			local Value1: Vector3, Value2: boolean = SerdesFunctions.Client_Weapons_ReadEVENT_Fire()
 			if Events.Reliable[13] ~= nil then
 				task.spawn(Events.Reliable[13], Player, Value1, Value2)
 			else
-				if #Queue.Reliable[13] > 256 then
-					warn("[Blink]: Event queue of \"Fire\" exceeded 256, did you forget to implement a listener?")
-				end
-				table.insert(Queue.Reliable[13], {Player, Value1, Value2} :: {any})
+				if #Queue.Reliable[13] < 32 then table.insert(Queue.Reliable[13], {Player, Value1, Value2} :: {any}) end
 			end
 		elseif Index == 14 then
 			local Value: boolean = SerdesFunctions.Client_Weapons_ReadEVENT_Focus()
 			if Events.Reliable[14] ~= nil then
 				task.spawn(Events.Reliable[14], Player, Value)
 			else
-				if #Queue.Reliable[14] > 256 then
-					warn("[Blink]: Event queue of \"Focus\" exceeded 256, did you forget to implement a listener?")
-				end
-				table.insert(Queue.Reliable[14], {Player, Value} :: {any})
+				if #Queue.Reliable[14] < 32 then table.insert(Queue.Reliable[14], {Player, Value} :: {any}) end
 			end
 		elseif Index == 15 then
 			local Value: boolean = SerdesFunctions.Client_Weapons_ReadEVENT_Charge()
 			if Events.Reliable[15] ~= nil then
 				task.spawn(Events.Reliable[15], Player, Value)
 			else
-				if #Queue.Reliable[15] > 256 then
-					warn("[Blink]: Event queue of \"Charge\" exceeded 256, did you forget to implement a listener?")
-				end
-				table.insert(Queue.Reliable[15], {Player, Value} :: {any})
+				if #Queue.Reliable[15] < 32 then table.insert(Queue.Reliable[15], {Player, Value} :: {any}) end
 			end
 		elseif Index == 16 then
 			local Value: nil = SerdesFunctions.Client_Weapons_ReadEVENT_Upgrade()
 			if Events.Reliable[16] ~= nil then
 				task.spawn(Events.Reliable[16], Player, Value)
 			else
-				if #Queue.Reliable[16] > 256 then
-					warn("[Blink]: Event queue of \"Upgrade\" exceeded 256, did you forget to implement a listener?")
-				end
-				table.insert(Queue.Reliable[16], {Player, Value} :: {any})
+				if #Queue.Reliable[16] < 32 then table.insert(Queue.Reliable[16], {Player, Value} :: {any}) end
 			end
 		elseif Index == 17 then
 			local Value1: number, Value2: Vector3 = SerdesFunctions.Client_Abilities_ReadEVENT_Cast()
 			if Events.Reliable[17] ~= nil then
 				task.spawn(Events.Reliable[17], Player, Value1, Value2)
 			else
-				if #Queue.Reliable[17] > 256 then
-					warn("[Blink]: Event queue of \"Cast\" exceeded 256, did you forget to implement a listener?")
-				end
-				table.insert(Queue.Reliable[17], {Player, Value1, Value2} :: {any})
+				if #Queue.Reliable[17] < 32 then table.insert(Queue.Reliable[17], {Player, Value1, Value2} :: {any}) end
 			end
 		elseif Index == 18 then
 			local Value: number = SerdesFunctions.Client_Abilities_ReadEVENT_BullRushWall()
 			if Events.Reliable[18] ~= nil then
 				task.spawn(Events.Reliable[18], Player, Value)
 			else
-				if #Queue.Reliable[18] > 256 then
-					warn("[Blink]: Event queue of \"BullRushWall\" exceeded 256, did you forget to implement a listener?")
-				end
-				table.insert(Queue.Reliable[18], {Player, Value} :: {any})
+				if #Queue.Reliable[18] < 32 then table.insert(Queue.Reliable[18], {Player, Value} :: {any}) end
 			end
 		elseif Index == 19 then
 			local Value: number = SerdesFunctions.Client_Upgrades_ReadEVENT_Pick()
 			if Events.Reliable[19] ~= nil then
 				task.spawn(Events.Reliable[19], Player, Value)
 			else
-				if #Queue.Reliable[19] > 256 then
-					warn("[Blink]: Event queue of \"Pick\" exceeded 256, did you forget to implement a listener?")
-				end
-				table.insert(Queue.Reliable[19], {Player, Value} :: {any})
+				if #Queue.Reliable[19] < 32 then table.insert(Queue.Reliable[19], {Player, Value} :: {any}) end
 			end
 		elseif Index == 20 then
 			local Value: nil = SerdesFunctions.Client_Upgrades_ReadEVENT_Reroll()
 			if Events.Reliable[20] ~= nil then
 				task.spawn(Events.Reliable[20], Player, Value)
 			else
-				if #Queue.Reliable[20] > 256 then
-					warn("[Blink]: Event queue of \"Reroll\" exceeded 256, did you forget to implement a listener?")
-				end
-				table.insert(Queue.Reliable[20], {Player, Value} :: {any})
+				if #Queue.Reliable[20] < 32 then table.insert(Queue.Reliable[20], {Player, Value} :: {any}) end
 			end
 		elseif Index == 21 then
 			local Value1: number = SerdesFunctions.Client_Range_ReadEVENT_Pick()
 			if Events.Reliable[21] ~= nil then
 				task.spawn(Events.Reliable[21], Player, Value1)
 			else
-				if #Queue.Reliable[21] > 256 then
-					warn("[Blink]: Event queue of \"Pick\" exceeded 256, did you forget to implement a listener?")
-				end
-				table.insert(Queue.Reliable[21], {Player, Value1} :: {any})
+				if #Queue.Reliable[21] < 32 then table.insert(Queue.Reliable[21], {Player, Value1} :: {any}) end
 			end
 		elseif Index == 22 then
 			local Value1: number, Value2: number = SerdesFunctions.Client_Range_ReadEVENT_Try()
 			if Events.Reliable[22] ~= nil then
 				task.spawn(Events.Reliable[22], Player, Value1, Value2)
 			else
-				if #Queue.Reliable[22] > 256 then
-					warn("[Blink]: Event queue of \"Try\" exceeded 256, did you forget to implement a listener?")
-				end
-				table.insert(Queue.Reliable[22], {Player, Value1, Value2} :: {any})
+				if #Queue.Reliable[22] < 32 then table.insert(Queue.Reliable[22], {Player, Value1, Value2} :: {any}) end
 			end
 		elseif Index == 23 then
 			local Value: nil = SerdesFunctions.Client_Cutscenes_ReadEVENT_VoteSkip()
 			if Events.Reliable[23] ~= nil then
 				task.spawn(Events.Reliable[23], Player, Value)
 			else
-				if #Queue.Reliable[23] > 256 then
-					warn("[Blink]: Event queue of \"VoteSkip\" exceeded 256, did you forget to implement a listener?")
-				end
-				table.insert(Queue.Reliable[23], {Player, Value} :: {any})
+				if #Queue.Reliable[23] < 32 then table.insert(Queue.Reliable[23], {Player, Value} :: {any}) end
 			end
 		elseif Index == 24 then
 			local Value1: number, Value2: number? = SerdesFunctions.Client_Cutscenes_ReadEVENT_TutorialBeat()
 			if Events.Reliable[24] ~= nil then
 				task.spawn(Events.Reliable[24], Player, Value1, Value2)
 			else
-				if #Queue.Reliable[24] > 256 then
-					warn("[Blink]: Event queue of \"TutorialBeat\" exceeded 256, did you forget to implement a listener?")
-				end
-				table.insert(Queue.Reliable[24], {Player, Value1, Value2} :: {any})
+				if #Queue.Reliable[24] < 32 then table.insert(Queue.Reliable[24], {Player, Value1, Value2} :: {any}) end
 			end
 		elseif Index == 25 then
 			local Value: number = SerdesFunctions.Client_Rest_ReadEVENT_Choose()
 			if Events.Reliable[25] ~= nil then
 				task.spawn(Events.Reliable[25], Player, Value)
 			else
-				if #Queue.Reliable[25] > 256 then
-					warn("[Blink]: Event queue of \"Choose\" exceeded 256, did you forget to implement a listener?")
-				end
-				table.insert(Queue.Reliable[25], {Player, Value} :: {any})
+				if #Queue.Reliable[25] < 32 then table.insert(Queue.Reliable[25], {Player, Value} :: {any}) end
 			end
 		elseif Index == 26 then
 			local Value: boolean = SerdesFunctions.Client_Rest_ReadEVENT_Pause()
 			if Events.Reliable[26] ~= nil then
 				task.spawn(Events.Reliable[26], Player, Value)
 			else
-				if #Queue.Reliable[26] > 256 then
-					warn("[Blink]: Event queue of \"Pause\" exceeded 256, did you forget to implement a listener?")
-				end
-				table.insert(Queue.Reliable[26], {Player, Value} :: {any})
+				if #Queue.Reliable[26] < 32 then table.insert(Queue.Reliable[26], {Player, Value} :: {any}) end
 			end
 		elseif Index == 27 then
 			local Value: boolean = SerdesFunctions.Client_Tricks_ReadEVENT_Landed()
 			if Events.Reliable[27] ~= nil then
 				task.spawn(Events.Reliable[27], Player, Value)
 			else
-				if #Queue.Reliable[27] > 256 then
-					warn("[Blink]: Event queue of \"Landed\" exceeded 256, did you forget to implement a listener?")
-				end
-				table.insert(Queue.Reliable[27], {Player, Value} :: {any})
+				if #Queue.Reliable[27] < 32 then table.insert(Queue.Reliable[27], {Player, Value} :: {any}) end
 			end
 		elseif Index == 28 then
 			local Value: number = SerdesFunctions.Client_Siege_ReadEVENT_SiegeMount()
 			if Events.Reliable[28] ~= nil then
 				task.spawn(Events.Reliable[28], Player, Value)
 			else
-				if #Queue.Reliable[28] > 256 then
-					warn("[Blink]: Event queue of \"SiegeMount\" exceeded 256, did you forget to implement a listener?")
-				end
-				table.insert(Queue.Reliable[28], {Player, Value} :: {any})
+				if #Queue.Reliable[28] < 32 then table.insert(Queue.Reliable[28], {Player, Value} :: {any}) end
 			end
 		elseif Index == 29 then
 			local Value: number = SerdesFunctions.Client_Relics_ReadEVENT_DropRelic()
 			if Events.Reliable[29] ~= nil then
 				task.spawn(Events.Reliable[29], Player, Value)
 			else
-				if #Queue.Reliable[29] > 256 then
-					warn("[Blink]: Event queue of \"DropRelic\" exceeded 256, did you forget to implement a listener?")
-				end
-				table.insert(Queue.Reliable[29], {Player, Value} :: {any})
+				if #Queue.Reliable[29] < 32 then table.insert(Queue.Reliable[29], {Player, Value} :: {any}) end
 			end
 		elseif Index == 30 then
 			local Value: number = SerdesFunctions.Client_Relics_ReadEVENT_GrabRelic()
 			if Events.Reliable[30] ~= nil then
 				task.spawn(Events.Reliable[30], Player, Value)
 			else
-				if #Queue.Reliable[30] > 256 then
-					warn("[Blink]: Event queue of \"GrabRelic\" exceeded 256, did you forget to implement a listener?")
-				end
-				table.insert(Queue.Reliable[30], {Player, Value} :: {any})
+				if #Queue.Reliable[30] < 32 then table.insert(Queue.Reliable[30], {Player, Value} :: {any}) end
 			end
 		elseif Index == 31 then
 			local Value: number = SerdesFunctions.Client_Chests_ReadEVENT_OpenChest()
 			if Events.Reliable[31] ~= nil then
 				task.spawn(Events.Reliable[31], Player, Value)
 			else
-				if #Queue.Reliable[31] > 256 then
-					warn("[Blink]: Event queue of \"OpenChest\" exceeded 256, did you forget to implement a listener?")
-				end
-				table.insert(Queue.Reliable[31], {Player, Value} :: {any})
+				if #Queue.Reliable[31] < 32 then table.insert(Queue.Reliable[31], {Player, Value} :: {any}) end
 			end
 		end
 	end
@@ -6367,13 +6300,14 @@ Unreliable.OnServerEvent:Connect(function(Player: Player, Buffer: buffer, Instan
 	RecieveInstances = Instances
 	RecieveInstanceCursor = 0
 	local Size = buffer.len(RecieveBuffer)
-	if Size > 1024 then warn(`[Blink]: Dropped oversized Unreliable packet from {Player.Name} ({Size}/1024 bytes)`) return end
+	if Size > 1024 then if not Spend("Unreliable", Player) then return end warn(`[Blink]: Dropped oversized Unreliable packet from {Player.Name} ({Size}/1024 bytes)`) return end
 	if SerdesThread and coroutine.status(SerdesThread) == "suspended" then
 		warn(`[Blink]: Yielded in a Sync call. Event "{SerdesEvent}" uses a Sync call, consider using an Async call instead.`)
 		coroutine.close(SerdesThread)
 	end
 	SerdesThread = coroutine.running()
 	while (RecieveCursor < Size) do
+		if not Spend("Unreliable", Player) then return end
 		-- Read BLOCK: 1 bytes
 		local BLOCK_START = Read(1)
 		local Index = buffer.readu8(RecieveBuffer, BLOCK_START + 0)
