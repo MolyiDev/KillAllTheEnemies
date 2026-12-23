@@ -221,6 +221,8 @@ local function achievementsOf(moment: string)
 		finishNow("Impossible", 12)
 	elseif moment == "FinishLegendary" then
 		finishNow("LoneWolf", 38)
+	elseif moment == "FinishCurator" then
+		finishNow("Curator", 84)
 	elseif moment == "FinishMany" or moment == "FinishOnWall" then
 		for name, from in
 			{
@@ -375,6 +377,8 @@ return {
 			"FinishHardest",
 			"FinishImpossible",
 			"FinishLegendary",
+			"FinishCurator",
+			"WallOff:Curator",
 			"FinishSkip",
 			"FinishMany",
 			"FinishOnWall",
@@ -554,7 +558,8 @@ return {
 			end,
 			Pay = function(index: number, nth: number)
 				local prize = AchievementsCore.LIST[index].Prizes[nth]
-				throw(prize.Kind, prize.Amount, stagePrizes[nth])
+				-- A thing with a name (an aura) flies nowhere, as in the game.
+				if prize.Amount then throw(prize.Kind, prize.Amount, stagePrizes[nth]) end
 				if nth == 2 then nextPayout = nextPayout % 3 + 1 end
 			end,
 			PayTogether = function(indexes: { number })

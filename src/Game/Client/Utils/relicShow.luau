@@ -412,12 +412,12 @@ local function newBeam(name: string, a: Attachment, b: Attachment, parent: Insta
 	return beam
 end
 
--- Its model: the MeshPart of ReplicatedStorage.Models.Relics named as its data file, or a glowing cube.
+-- Its model: the MeshPart of ReplicatedStorage.Models.Relics named by its ModelName, or a glowing cube.
 -- Anchored and out of every query, in `parent`.
 local function bodyOf(relic: TRelic, color: Color3, parent: Instance): BasePart
 	local models = ReplicatedStorage:FindFirstChild("Models")
 	local relics = if models then models:FindFirstChild("Relics") else nil
-	local found = if relics then relics:FindFirstChild((string.gsub(relic.Name, "[^%w]", ""))) else nil
+	local found = if relics then relics:FindFirstChild(relic.ModelName) else nil
 	local body: BasePart
 	if found and found:IsA("BasePart") then
 		body = found:Clone()

@@ -61,7 +61,7 @@ local function sweep(ride: TRide, now: number)
 		if not dueAt or now < dueAt then continue end
 		ride.Waiting[ally.Player] = nil
 		local _, max = field.HealthOf(ally.Player)
-		field.Heal(ally.Player, max)
+		field.Heal(ally.Player, max, ride.Caster.Player)
 		reached = reached or {}
 		table.insert(reached :: { number }, ally.InstanceId)
 	end
@@ -98,7 +98,7 @@ local function rain(ride: TRide, root: BasePart)
 		if (offset * FLAT).Magnitude > ability.Radius or offset.Y < -RideTune.SPARK_DOWN then continue end
 		local health, max = field.HealthOf(ally.Player)
 		if health >= max then continue end
-		field.Heal(ally.Player, amount)
+		field.Heal(ally.Player, amount, ride.Caster.Player)
 		healed = healed or {}
 		table.insert(healed :: { number }, ally.InstanceId)
 	end

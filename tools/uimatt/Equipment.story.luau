@@ -94,6 +94,7 @@ local Icons = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Icons)
 local Showcase = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Showcase)
 local dressingRoom = require(StarterPlayer.StarterPlayerScripts.Client.Utils.dressingRoom)
 local EClassesIds = require(ReplicatedStorage.Types.Enums.Data.EClassesIds)
+local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
 local EEquipmentIds = require(ReplicatedStorage.Types.Enums.Data.EEquipmentIds)
 local Classes = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.LobbyController.Classes)
 local EquipmentParts = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.EquipmentController.Parts)
@@ -234,6 +235,8 @@ return {
 			"Pick",
 			"Equip",
 			"Locked",
+			"Sure",
+			"SureNext",
 			"Bundle",
 			"Filter",
 			"Close",
@@ -281,6 +284,8 @@ return {
 				or moment == "Filter"
 			then shoulders
 			elseif moment == "Locked" then hipPack
+			elseif moment == "Sure" then tyrant[3]
+			elseif moment == "SureNext" then brood[2]
 			elseif moment == "Bundle" then EEquipmentIds.TrophyBelt
 			elseif moment == "Set" then brood[2]
 			elseif moment == "Part" or moment == "Ghost" then brood[1]
@@ -343,6 +348,7 @@ return {
 			),
 			Owned = source(owned),
 			Equipped = source(equipped),
+			SureIn = source({ [EquipmentCore.DROPPERS[1]] = 12, [EquipmentCore.DROPPERS[2]] = 1 }),
 			Pending = source(nil),
 			ChangedItem = source(0),
 			ChangedSlot = source(""),

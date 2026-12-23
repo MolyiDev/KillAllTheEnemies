@@ -1,7 +1,7 @@
--- The crosshair on the mouse (the lock holds it at the middle), in place of CameraController's dot, answering the local
--- player's shots, aim, focus (the cone closes and the screen's edges dim), hits, kills (targetHits, in both places)
--- and hurts. Turrets credit their owner's character too,
--- so a hit or kill counts as the player's only within HIT_WINDOW of their own last shot.
+-- The crosshair on the mouse (the lock, a pad and a touch screen hold it at the middle), in place of CameraController's
+-- dot, answering the local player's shots, aim, focus (the cone closes and the screen's edges dim), hits, kills
+-- (targetHits, in both places) and hurts. Turrets credit their owner's character too, so a hit or kill counts as the
+-- player's only within HIT_WINDOW of their own last shot.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -25,9 +25,11 @@ local frameLabel = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.
 local LocalPlayer = Players.LocalPlayer
 
 local Tune = table.freeze({
-	-- The crosshair is drawn for a screen this tall and scaled with the real one's height, never under MIN_UNIT.
+	-- The crosshair is drawn for a screen this tall and scaled with the real one's height, never under MIN_UNIT;
+	-- under MIN_UNIT_TOUCH on a touch screen, whose points are finer: at 0.6 it covered a far body's whole torso there.
 	DESIGN_HEIGHT = 1080,
 	MIN_UNIT = 0.6,
+	MIN_UNIT_TOUCH = 0.45,
 	-- A shot throws the corners out this many design pixels, plus this many per degree of the gun's kick, at most
 	-- KICK_MAX.
 	KICK_BASE = 3,
@@ -100,7 +102,8 @@ end
 
 local function resize()
 	local height = Workspace.CurrentCamera.ViewportSize.Y
-	state.Unit(math.max(height / Tune.DESIGN_HEIGHT, Tune.MIN_UNIT))
+	local least = if CameraController.IsTouchAim() then Tune.MIN_UNIT_TOUCH else Tune.MIN_UNIT
+	state.Unit(math.max(height / Tune.DESIGN_HEIGHT, least))
 	markSpreadStale()
 end
 
@@ -119,16 +122,23 @@ end
 -- Run inside a batch: the sources are written together, and only those that changed redraw anything.
 local function updateFrame()
 	local now = UiClock.Now()
-	-- A screen that freed the mouse has Roblox's pointer on it instead. A touch screen draws no crosshair, though its
-	-- aim still goes through the middle.
-	local isVisible = isShown
-		and not CameraController.IsMouseFreed()
-		and not CameraController.IsTouchAim()
-		and (
-			UserInputService.MouseBehavior == Enum.MouseBehavior.LockCenter
+	-- Told while hidden too: a touch screen hides an unarmed crosshair, and it opens again as a gun comes to hand.
+	local isArmed = WeaponController.IsArmed
+	if isArmed ~= state.IsArmed() then
+		state.IsArmed(isArmed)
+		state.ArmedAt(now)
+		wake(now)
+	end
+
+	-- A touch screen has no pointer to stand in for, so its crosshair is there only with a gun to aim: no dot left in
+	-- the middle of an unarmed view.
+	local hasAim = if CameraController.IsTouchAim()
+		then isArmed
+		else UserInputService.MouseBehavior == Enum.MouseBehavior.LockCenter
 			or UserInputService.MouseEnabled
 			or CameraController.IsPadAim()
-		)
+	-- A screen that freed the mouse has Roblox's pointer on it instead.
+	local isVisible = isShown and hasAim and not CameraController.IsMouseFreed()
 	state.IsVisible(isVisible)
 	local focus = WeaponController.Focus
 	if focus ~= focusDim() then
@@ -148,13 +158,6 @@ local function updateFrame()
 		spreadGun = gun
 		isSpreadStale = false
 		state.Spread(spreadOf(Workspace.CurrentCamera, gun, focus))
-	end
-
-	local isArmed = WeaponController.IsArmed
-	if isArmed ~= state.IsArmed() then
-		state.IsArmed(isArmed)
-		state.ArmedAt(now)
-		wake(now)
 	end
 
 	local isOnTarget = WeaponController.IsOnEnemy
@@ -235,6 +238,7 @@ CrosshairController.OnStart = function()
 	resize()
 	local camera = Workspace.CurrentCamera
 	camera:GetPropertyChangedSignal("ViewportSize"):Connect(resize)
+	UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(resize)
 	-- A punched field of view (an upgrade landing) changes the cone on screen.
 	camera:GetPropertyChangedSignal("FieldOfView"):Connect(markSpreadStale)
 

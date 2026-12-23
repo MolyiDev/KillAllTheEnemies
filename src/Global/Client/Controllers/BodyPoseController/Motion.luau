@@ -166,6 +166,7 @@ function Motion.Pose(rig: Types.TRig)
 		* rig.FeetCFrame
 	local seatPose = rig.SeatPose
 	local seatChest = if seatPose then seatPose.Chest else 0
+	local drink = rig.Drink
 	local rootJoint = rig.RootJoint
 	local base = rig.Bases[rootJoint]
 	-- A swing's drop sinks the torso over the legs, which stand where they stood (an R6 landing).
@@ -174,7 +175,12 @@ function Motion.Pose(rig: Types.TRig)
 		* CFrame.fromAxisAngle(Vector3.yAxis, rig.Twist + rig.SwingTwist)
 		* CFrame.fromAxisAngle(
 			Vector3.xAxis,
-			rig.Kick * Tune.KICK_CHEST + rig.RoarChest + rig.SwingChest + rig.StanceChest + seatChest
+			rig.Kick * Tune.KICK_CHEST
+				+ rig.RoarChest
+				+ rig.SwingChest
+				+ rig.StanceChest
+				+ seatChest
+				+ (if drink then drink.Chest else 0)
 		)
 		* rig.UnhipCFrame
 	rig.ChestFrame = chest
@@ -239,6 +245,11 @@ function Motion.Pose(rig: Types.TRig)
 	local blade = if rig.Hold then rig.Hold.Blade else 0
 	local turn = math.clamp(rig.Yaw - rig.Twist - rig.SwingTwist, -Tune.TWIST_HEAD, Tune.TWIST_HEAD + blade)
 	local pitch = rig.Pitch * Tune.HEAD_SHARE
+	if drink then
+		-- Drinking, the face is on the bottle, not on the aim.
+		turn *= 1 - drink.Share
+		pitch *= 1 - drink.Share
+	end
 	local towardTurn, towardTilt = toward(rig, turn, pitch)
 	if seatPose then
 		turn += seatPose.Look
@@ -255,6 +266,7 @@ function Motion.Pose(rig: Types.TRig)
 				+ towardTilt
 				+ rig.HeadNod
 				+ rig.StanceNod
+				+ (if drink then drink.Head else 0)
 		)
 		* CFrame.fromAxisAngle(
 			Vector3.zAxis,

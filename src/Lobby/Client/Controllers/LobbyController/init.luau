@@ -43,6 +43,7 @@ local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Tra
 local LoadingGate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.LoadingGate)
 local MapsCore = require(ReplicatedStorage.GlobalShared.Core.MapsCore)
 local MissionsCore = require(ReplicatedStorage.GlobalShared.Core.MissionsCore)
+local PrizesCore = require(ReplicatedStorage.GlobalShared.Core.PrizesCore)
 local PadsCore = require(ReplicatedStorage.Shared.Core.PadsCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local copyCharacter = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.copyCharacter)
@@ -195,7 +196,13 @@ type TSwap = {
 	Screens: vide.Source<{ TScreen }>,
 	TopbarLeft: number,
 }
-export type TScreen = { IsOpen: () -> boolean, Close: () -> () }
+-- HeldGems, IsLandingGems: sources of the Gems it pays that are still in the air, for the counter to hold back.
+export type TScreen = {
+	IsOpen: () -> boolean,
+	Close: () -> (),
+	HeldGems: (() -> number)?,
+	IsLandingGems: (() -> boolean)?,
+}
 
 local LobbyController = {}
 
@@ -234,6 +241,9 @@ local state: Types.TLobbyState = {
 	PadFriends = source(0),
 	BossKills = source({} :: { [string]: number }),
 	DifficultyBests = source({} :: { [string]: { number } }),
+	DifficultyShown = source({} :: { [string]: number }),
+	UnlockAt = source(-math.huge),
+	UnlockFrom = source(1),
 	Level = source(1),
 	PickPlayers = source(PadsCore.DEFAULT_PLAYERS),
 	PickDifficulty = source(MapsCore.DIFFICULTIES[1]),
@@ -456,7 +466,7 @@ end
 -- Gems count up from 0, after the HUD has landed; after that each rolls on from where it stands.
 local function showProfile()
 	local now = UiClock.Now()
-	local xp = ProfileController.Level + (ProfileController.Xp - state.XpHeld()) / 100
+	local xp = PrizesCore.LevelPoint(ProfileController.Level, ProfileController.Xp - state.XpHeld())
 	local at = math.max(now, state.EnteredAt() + ROLL_DELAY)
 	-- XP landing while the plate still rolls aims that roll further, so each slice steps the fill on: rolled again from
 	-- its start, each slice set off slower than the fill was going, and a spin's XP crawled in long after its pieces.
@@ -743,6 +753,21 @@ function LobbyController.AddScreen(screen: TScreen)
 end
 LobbyController.SwapTo = swapTo
 
+-- The buttons' calls, and the daily screen opening by itself with the first of them, wait at least `seconds` more: for
+-- a screen that comes before it, and for what is still landing in the lobby after one.
+function LobbyController.HoldCalls(seconds: number)
+	nextDailyCall = math.max(nextDailyCall, UiClock.Now() + seconds)
+end
+
+-- The top bar's Daily button and the Gems counter's gem, for a prize to fly to; nil until they are made.
+function LobbyController.DailyButton(): GuiObject?
+	return firstRightIcon
+end
+
+function LobbyController.GemsGlyph(): GuiObject?
+	return vide.untrack(state.GemsGlyph)
+end
+
 -- The notice at the top, for `seconds` (a short one's by default). The same one asked for while it is up stays, and shakes.
 local function showNotice(kind: Types.TNoticeKind, text: string, seconds: number?)
 	local now = UiClock.Now()
@@ -786,8 +811,8 @@ end
 
 -- What the party being picked is, as its host makes it or a friend choosing with them sees it (Picking).
 local picking = Picking.New(state, {
-	Stir = function()
-		stir(UiClock.Now() + Party.SETTLE_SECONDS)
+	Stir = function(seconds: number?)
+		stir(UiClock.Now() + (seconds or Party.SETTLE_SECONDS))
 	end,
 	Notice = showNotice,
 	Latest = function(): TPadState?
@@ -808,7 +833,7 @@ local function updateChoosing()
 	-- It comes in once the view is down on the planet, and goes at once.
 	local at = if isChoosing then now + Party.MAP_SECONDS else now
 	vide.batch(function()
-		if isChoosing then picking.Open(isHost, (padState :: TPadState).Mission) end
+		if isChoosing then picking.Open(isHost, (padState :: TPadState).Mission, at - now) end
 		state.IsChoosing(isChoosing)
 		state.ChoosingAt(at)
 	end)
@@ -829,7 +854,7 @@ local function isOpenToMe(index: number): boolean
 
 	local mission = MissionsCore.Of(padState.Mission)
 	if not mission or not PartyParts.IsMissionOpen(state, mission.Id) then return false end
-	if not PartyParts.IsDifficultyOpen(state, MissionsCore.MapOf(mission), padState.Difficulty) then return false end
+	if not PartyParts.IsDifficultyOpen(state, mission, padState.Difficulty) then return false end
 	if padState.IsFriendsOnly and padState.HostId ~= LocalPlayer.UserId then
 		return isFriendOf[padState.HostId] == true
 	end
@@ -1247,6 +1272,7 @@ local actions: Types.TLobbyActions = {
 	end,
 	StartParty = picking.Create,
 	PickDifficulty = picking.Difficulty,
+	DifficultyShown = picking.Shown,
 	PickMission = picking.Mission,
 	StepMission = picking.Step,
 	PickPlayers = picking.Players,
@@ -1306,12 +1332,14 @@ local actions: Types.TLobbyActions = {
 		ShopController.SetGemsTarget(glyph)
 		WeaponsController.SetGemsTarget(glyph)
 		AfkController.SetGemsTarget(glyph)
+		IndexController.SetGemsTarget(glyph)
 	end,
 	MarkXpBar = function(bar: GuiObject)
 		SpinsController.SetXpTarget(bar)
 		CodesController.SetXpTarget(bar)
 		AfkController.SetXpTarget(bar)
 		OrdersController.SetXpTarget(bar)
+		IndexController.SetXpTarget(bar)
 	end,
 	CloseClasses = function()
 		setClassesOpen(false)
@@ -1824,8 +1852,9 @@ ServerNetworkLobby.PadRefused.On(function(index: number, reason: number)
 		)
 	elseif reason == ERefusal.Locked and map and not isMapOpen(map) then
 		showNotice("Locked", MapsCore.RequirementText(map, Translate.T))
-	elseif reason == ERefusal.Locked and pad then
-		showNotice("Locked", MapsCore.DifficultyRequirementText(pad.Difficulty(), Translate.T))
+	elseif reason == ERefusal.Locked and pad and mission then
+		local bests = state.DifficultyBests()[mission.Name]
+		showNotice("Locked", MapsCore.DifficultyRequirementText(pad.Difficulty(), bests, Translate.T))
 	elseif reason == ERefusal.FriendsOnly then
 		showNotice("FriendsOnly", Translate.Mark("Only the host's friends can join this party."))
 	elseif reason == ERefusal.Busy then
@@ -1911,6 +1940,8 @@ ServerNetworkClasses.Sync.On(function(classes: { { Class: number, Levels: { numb
 	local flights = state.UpgradeFlights()
 	local rose = 0
 	for classId, levels in byClass do
+		-- One not owned shows the levels it would start at, which rise with the others' and were not paid for.
+		if not owned[classId] then continue end
 		local old = before[classId]
 		for slot, level in levels do
 			local from = if old then old[slot] or 1 else 1
@@ -1968,17 +1999,22 @@ ServerNetworkClasses.Equipped.On(function(pickedId: number)
 	uiSounds.Equip("Leather")
 end)
 
-ServerNetworkLobby.MapRecords.On(function(records: { { BossKills: number, DifficultyBests: { number } } })
-	local bossKills, difficultyBests = {}, {}
+type TMissionRecord = { DifficultyBests: { number }, Shown: number }
+ServerNetworkLobby.MapRecords.On(function(records: { BossKills: { number }, Missions: { TMissionRecord } })
+	local bossKills, difficultyBests, difficultyShown = {}, {}, {}
 	for index, map in MapsCore.LIST do
-		local record = records[index]
-		bossKills[map.Name] = if record then record.BossKills else 0
-		difficultyBests[map.Name] = if record then record.DifficultyBests else {}
+		bossKills[map.Name] = records.BossKills[index] or 0
+	end
+	for index, mission in MissionsCore.LIST do
+		local record = records.Missions[index]
+		difficultyBests[mission.Name] = if record then record.DifficultyBests else {}
+		difficultyShown[mission.Name] = if record then record.Shown else 1
 	end
 
 	vide.batch(function()
 		state.BossKills(bossKills)
 		state.DifficultyBests(difficultyBests)
+		state.DifficultyShown(difficultyShown)
 	end)
 	tintPads()
 end)
@@ -2011,6 +2047,11 @@ end
 LobbyController.StepMission = actions.StepMission
 LobbyController.StartParty = actions.StartParty
 LobbyController.StartNow = actions.StartNow
+LobbyController.OpenInvite = actions.OpenInvite
+LobbyController.CloseInvite = actions.CloseInvite
+-- The HUD's two slabs the tutorial's lobby part has pressed, as a press on each is (held to what it allows).
+LobbyController.OpenWeapons = actions.OpenWeapons
+LobbyController.OpenClasses = actions.OpenClasses
 LobbyController.Leave = actions.Leave
 
 LobbyController.OnSelfCharacterAdded = function(character)
@@ -2060,6 +2101,16 @@ LobbyController.OnStart = function()
 		actions.PickClassesPage("Classes")
 		actions.PickClass(classId)
 	end
+	-- The class on show is the player's own until the screen is first opened, so what it opens on is built ahead of it
+	-- (Classes' page, Kept.Later) rather than in the frame it opens.
+	vide.root(function()
+		vide.effect(function()
+			local own = state.EquippedClass()
+			vide.untrack(function()
+				if state.ClassesToggledAt() == -math.huge then state.ShownClass(own) end
+			end)
+		end)
+	end)
 	-- A friend's invite asked from the list goes to SENT as Roblox's prompt shuts (it never says whether one went).
 	SocialService.GameInvitePromptClosed:Connect(function(player: Player)
 		if player ~= LocalPlayer then return end
@@ -2760,6 +2811,7 @@ LobbyController.OnStart = function()
 				+ FreeRewardsController.HeldGems()
 				+ ShopController.HeldGems()
 				+ AfkController.HeldGems()
+				+ IndexController.HeldGems()
 			local isFed = DailyRewardsController.IsLandingGems()
 				or SpinsController.IsLandingGems()
 				or OrdersController.IsLandingGems()
@@ -2768,16 +2820,23 @@ LobbyController.OnStart = function()
 				or FreeRewardsController.IsLandingGems()
 				or ShopController.IsLandingGems()
 				or AfkController.IsLandingGems()
+				or IndexController.IsLandingGems()
+			for _, screen in swap.Screens() do
+				held += if screen.HeldGems then screen.HeldGems() else 0
+				isFed = isFed or (screen.IsLandingGems ~= nil and screen.IsLandingGems())
+			end
 			vide.untrack(function()
 				holdGems(held, isFed)
 			end)
 		end)
-		-- A spin's, a code's, an order's or an AFK payout's XP rolls into the plate a slice at a time as it lands.
+		-- A spin's, a code's, an order's, the index's or an AFK payout's XP rolls into the plate a slice at a time as
+		-- it lands.
 		vide.effect(function()
 			local held = SpinsController.HeldXp()
 				+ CodesController.HeldXp()
 				+ AfkController.HeldXp()
 				+ OrdersController.HeldXp()
+				+ IndexController.HeldXp()
 			vide.untrack(function()
 				if held == state.XpHeld() then return end
 				state.XpHeld(held)

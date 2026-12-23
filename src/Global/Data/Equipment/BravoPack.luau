@@ -10,14 +10,14 @@ local data: TData.TEquipment = {
 	Name = "Bravo Pack",
 	Enabled = true,
 	Slot = "Accessory",
-	Rarity = "Rare",
+	Rarity = "Common",
 	Description = "Squad Bravo's radio. It calls in extra Gold for every kill.",
 	Stats = { { Stat = "KillGold", Value = 0.2 } },
 	ModelName = "BravoPack",
 	Material = "Metal",
 	Icon = EIcons.LookBravoPack,
 	Colors = { "Armor", "Suit", "Trim", "Lights" },
-	MissionChance = 0.05,
+	MissionChance = 0.1,
 }
 
 return table.freeze(data)

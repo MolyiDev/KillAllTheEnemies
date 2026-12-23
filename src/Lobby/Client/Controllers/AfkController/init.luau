@@ -19,6 +19,7 @@ local ProfileController = require(Players.LocalPlayer.PlayerScripts.GlobalClient
 local PromptController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.PromptController)
 local GraphicsQualityController =
 	require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.GraphicsQualityController)
+local PrizesCore = require(ReplicatedStorage.GlobalShared.Core.PrizesCore)
 local AfkCore = require(ReplicatedStorage.Shared.Core.AfkCore)
 local GemPayout = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.GemPayout)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
@@ -396,9 +397,8 @@ ServerNetworkAfk.Paid.On(function(gems: number, xp: number)
 	burstAt = now + Tune.BURST_DELAY
 	xpBurstAt = now + Tune.BURST_DELAY + Tune.XP_DELAY
 	-- The profile has it already (its Sync came first). Over a level the pieces fill the old level's bar to its end.
-	local before = (ProfileController.Xp - heldXp()) / 100
-	barFrom = before % 1
-	barTo = if before < 0 then 1 else ProfileController.Xp / 100
+	local held = heldXp()
+	barFrom, barTo = PrizesCore.BarSpan(ProfileController.Level, ProfileController.Xp - held, held)
 	stir(now + Panel.MOTION_SECONDS)
 	uiSounds.Play("Deal")
 end)

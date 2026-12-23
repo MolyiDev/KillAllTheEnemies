@@ -24,6 +24,10 @@ a moderator may do (BRING, GO TO, KICK).
 - **GIVE and TAKE**, beside the search, turns every card round: TAKE takes Gems, levels, shards, potions, weapons, classes,
   gear, cosmetics, bundles, passes and achievements away, starts orders over and clears passives. It goes back to GIVE
   when the panel shuts.
+- **EVERYTHING** (on PLAYER, pressed twice) gives all there is to own at once: every weapon and class at the top level, all
+  gear, cosmetics, gold skins, titles, passes and bundles (their Gems too). Nothing is put on them. Not the champions'
+  crowns and auras, which only a board's #1 keeps, nor shards, potions, orders and achievements, which have their own
+  cards. There is no one press to take it back.
 - **PLAY AS** (on PLAYER) changes the class they play, in a run too: given first if it isn't theirs. The card of the class
   they play now says PLAYING.
 - **Weapons and classes** are given at the LEVEL picked (6 is the top), lower than they have too, and a run going takes
@@ -50,7 +54,7 @@ leaderboards; anything that helps their run takes them off. Yours comes off eith
 | Command | What it does |
 | --- | --- |
 | `imacheater` | Keep leaderboards, records, trophies, achievements and analytics on even with commands (again to stop) |
-| `bench [words]` | Measure everything this place has on your device, one thing after another (every screen, ability, gun, monster, boss move, event, look), for 25 minutes or so: leave the game alone meanwhile. With words, only what is named with one of them: `bench "ability,screen/Shop"`; a word after `-` leaves out what holds it (`bench "screen,-admin"`). Capitals, accents and spaces do not matter (`Paìnt / Crowd` is `paint/crowd`), and words that match nothing say so on the screen. `bench stop` ends it. Your class and looks are put back after. Read it with `tools/bench/bench.py` (performance/bench) |
+| `bench [words]` | Measure everything this place has on your device, one thing after another (every screen, ability, gun, monster, boss move, event, look), for an hour or so (the tutorial, every screen, card and reveal too): leave the game alone meanwhile. With words, only what is named with one of them: `bench "ability,screen/Shop"`; a word after `-` leaves out what holds it (`bench "screen,-admin"`), and one after `>` starts from there (`bench ">boss"`: a run the phone cut short goes on). Capitals, accents and spaces do not matter (`Paìnt / Crowd` is `paint/crowd`), and words that match nothing say so on the screen. `bench stop` ends it. Your class and looks are put back after. Read it with `tools/bench/bench.py` (performance/bench) |
 | `analytics` | Print every analytics event in the server's output as it happens (again to stop). Using any other command stops your analytics, and the whole squad's for that run |
 | `gems <amount> [who]` | Give Gems, saved |
 | `level weapon\|class <name\|all> <1-6> [who]` | Own a weapon, or a class with every ability, at that level, lower than now too. A run going takes it at once (abilities keep their cooldowns) |
@@ -72,7 +76,7 @@ leaderboards; anything that helps their run takes them off. Yours comes off eith
 | `starterpack <seconds>\|clear` | How long your Starter Pack is still offered (its badge in the lobby, its card in the shop); `clear` forgets its clock, which starts again in the next lobby you load into. Holding it already, `take offer` it first |
 | `trials end\|clear` | End your free trial of COLORS (TRY on its card) now, its question coming in the lobby; `clear` also forgets it, so it can be tried again |
 | `policy on\|off\|reset` | Paid random items off (on) or allowed (off) |
-| `gift <thing> ... [who]` | Give something to keep: `weapon`, `class`, `gear` or `cosmetic` `<name\|all>`, `shards <type\|all> <amount>`, `potion <name\|all> <rarity\|random> <count>`, `order <daily\|weekly\|all> <place 1-5, or 0 for every one>` (finished and paid), `offer <name>` (a store bundle, pass or pack, shown as a gift from you), `achievement <name\|all>` (finished and paid as if earned, with its Roblox badge) |
+| `gift <thing> ... [who]` | Give something to keep: `weapon`, `class`, `gear` or `cosmetic` `<name\|all>`, `shards <type\|all> <amount>`, `potion <name\|all> <rarity\|random> <count>`, `order <daily\|weekly\|all> <place 1-5, or 0 for every one>` (finished and paid), `offer <name>` (a store bundle, pass or pack, shown as a gift from you), `achievement <name\|all>` (finished and paid as if earned, with its Roblox badge), `everything` (every weapon and class at the top level, all gear, cosmetics, gold skins, titles, passes and bundles with their Gems; not the champions' crowns and auras) |
 | `take <thing> ... [who]` | Take it away: the same, and `gems <amount>` and `levels <count>`. `order` starts them over (what they paid is kept), `potion ... random` takes any rarity, `offer` takes what came in it too, not its Gems; a pass bought with Robux comes back when they rejoin; `achievement` keeps what it paid and its Roblox badge, and refuses one whose goal they meet |
 | `resetdata <who>` | Delete their saved data and kick them: they rejoin as a new player, off the leaderboards. Receipts stay, and passes they bought on Roblox come back as they rejoin. Roblox keeps a save's old versions for 30 days |
 | `savebackup <username> show\|clear` | A save repaired as it loaded (damaged, a backup kept in it; the player is told in the lobby and the server logs an error): what was wrong and which parts the backup holds that the save does not, here or gone; `clear` drops the backup once nothing more is to be put back |
@@ -162,14 +166,17 @@ leaderboards; anything that helps their run takes them off. Yours comes off eith
 | `order [daily\|weekly\|all] [who]` | Complete orders and pay them (the screen replays them) |
 | `maps unlock\|lock <map\|all>` | Unlock or lock maps |
 | `maps bosskills <map> <amount>` | Set a map's boss kills |
+| `difficulty <mission\|all> <difficulty>` | Open a mission's difficulties up to that one and shut the rest; their unlocks play again on the mission map |
 | `levels set <level>` | Set your level |
 | `levels pass` | Give or take the premium pass |
 | `levels reset` | Unclaim every level reward |
+| `comeback <days> [day]` | Come back as after that many days away, on that day of the daily streak: WELCOME BACK opens once nothing covers the lobby (3 days or more; the 14 days between two gifts are forgotten) |
 | `tutorial on` / `tutorial off` / `tutorial run` (the Lobby's) | Play the tutorial's lobby part again from its first gift: your UZI and your Decoy's levels go back to a new player's, everything else is kept / end it / all of it as a new player has it: sent to its run at once, then back here for the gifts (a live server only: Studio cannot teleport). The run itself is the Game place's `tutorial` |
 | `titles give <title\|all> [who]` | Own a title without its goal (its name without spaces: `armyofone`) |
 | `titles new` / `titles clear` | Make every owned title NEW and its toast due again (it plays next visit) / take back every title given, seen and worn |
 | `index discover\|forget <name\|enemies\|potions\|events\|relics\|passives\|all>` | Discover or forget index entries (an event: met; a relic or a passive: found once) |
 | `index replay` | Replay the reveals |
+| `index unclaim` | Forget the prizes paid: each page pays again as it is looked at |
 | `index kills <enemy> <amount>` | Set an enemy's kills |
 | `potions shards <amount> [type\|all] [who]` | Give shards (the lab's and the black market's currency): basic, fast, explosive, heavy, armored, magic, boss |
 | `market [show]` | Print the black market's half hour and your six cocoons |

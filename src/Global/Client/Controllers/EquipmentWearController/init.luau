@@ -5,11 +5,12 @@
 -- knocks; taken off, it is flicked away. The avatar's own accessories a piece's look covers (a helm over the hats and
 -- hair) are hidden while it is on. First person hides the local player's looks with the head. A look with moving parts
 -- (a tail, a jaw, the Lich's crown, the Gargoyle's wings, which beat on the body's wingbeat:
--- BodyPoseController.WingbeatOf, the Mandrake's spitter shoulders) moves them on every body near the camera. The Aura slot's look is no model: its aura
--- is worn (TCosmetic.Aura: the Lich's soul fire, doomFx; a champion's, championAura); the Movement slot's says how the
--- body moves (MovementOf, read by the movements' own code). A repainted look (the COLORS pass) is drawn in its paint
--- (lookPaint), repainted in place when only its colours change; only the nearest are painted (a client's editable
--- images share about 78 MiB), the rest drawn in their own colours until they come near.
+-- BodyPoseController.WingbeatOf, the Mandrake's spitter shoulders) moves them on every body near the camera. The Aura
+-- slot's look is no model: its aura is worn (TCosmetic.Aura: the Lich's soul fire, doomFx; a champion's, championAura;
+-- the Collector's toys, toyParade); the Movement slot's says how the body moves (MovementOf, read by the movements' own
+-- code). A repainted look (the COLORS pass) is drawn in its paint (lookPaint), repainted in place when only its colours
+-- change; only the nearest are painted (a client's editable images share about 78 MiB), the rest drawn in their own
+-- colours until they come near.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -29,6 +30,7 @@ local wornEquipment = require(script.Parent.Parent.Utils.wornEquipment)
 local championAura = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.championAura)
 local doomFx = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.doomFx)
 local targetHits = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.targetHits)
+local toyParade = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.toyParade)
 local wornLooks = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.wornLooks)
 local Brood = require(script.Brood)
 local Crown = require(script.Crown)
@@ -68,9 +70,8 @@ local Tune = table.freeze({
 	FIRST_PERSON = 1.5,
 	-- Past this much of the first-person fade the local body's aura throws nothing.
 	HIDDEN_AURA = 0.5,
-	-- A body that grows or shrinks (a class's size, an ultimate's) has its pieces put on again at its size once it
-	-- has moved RESIZE_STEP of it, and exactly once it has held still RESIZE_SETTLE seconds: each time is every piece
-	-- cloned again.
+	-- A body that grows or shrinks (a class's size, an ultimate's) has its pieces fitted to its size once it has moved
+	-- RESIZE_STEP of it, and exactly once it has held still RESIZE_SETTLE seconds, its aura then too.
 	RESIZE_STEP = 0.05,
 	RESIZE_SETTLE = 0.15,
 	RESIZE_SAME = 1e-3,
@@ -140,6 +141,19 @@ type TWearer = {
 	-- Lich's is doomFx's own).
 	AuraKind: TData.TAuraKind?,
 	Aura: championAura.TAura?,
+	-- The Collector's.
+	Parade: toyParade.TParade?,
+	-- The body's size it was put on at.
+	AuraScale: number,
+}
+
+-- The aura a body a screen stands up wears (StageAura): its kind, a champion's as championAura wears it, the Collector's
+-- toys, and the watch that sheds it with its body.
+type TStagedAura = {
+	Kind: TData.TAuraKind,
+	Aura: championAura.TAura?,
+	Parade: toyParade.TParade?,
+	Gone: RBXScriptConnection,
 }
 
 local EquipmentWearController = {}
@@ -166,15 +180,11 @@ local trophiesShown: { [Model]: number } = {}
 local goobersFretting: { [Model]: boolean } = {}
 -- The moving looks of the bodies a screen stands up (Stage) and each one's root, stepped while it is in the world.
 local staged: { [Model]: { Rigs: { [any]: Joints.TRig }, Root: BasePart } } = {}
--- The auras the bodies a screen stands up wear (StageAura): its kind, a champion's as championAura wears it, and the
--- watch that sheds it with its body.
+local stagedAuras: { [Model]: TStagedAura } = {}
 -- The wings lent for a cast to a body wearing none (WingsCue), put on at the next frame with the cue they missed.
 local lends: { [TWearer]: { Cue: Wings.TCue, Seconds: number? } } = {}
 -- The looks out on lend, and whose body they are on.
 local lentOut: { [TWorn]: TWearer } = {}
-local stagedAuras: {
-	[Model]: { Kind: TData.TAuraKind, Aura: championAura.TAura?, Gone: RBXScriptConnection },
-} = {}
 
 -- The class (an EClassesIds) the server last said `player` plays: 0 until its first word.
 function EquipmentWearController.ClassOf(player: Player): number
@@ -485,22 +495,28 @@ function EquipmentWearController.StageGlow(copy: Model, key: any, glow: ColorsCo
 	if rig and rig.Crown then Crown.Paint(rig.Crown, glow) end
 end
 
-local function shedStaged(copy: Model)
+local function shedStaged(copy: Model, isGone: boolean)
 	local worn = stagedAuras[copy]
 	if not worn then return end
 	stagedAuras[copy] = nil
 	worn.Gone:Disconnect()
 	if worn.Kind == "Lich" then doomFx.Aura(copy, false) end
 	if worn.Aura then championAura.Shed(worn.Aura) end
+	if worn.Parade then toyParade.Shed(worn.Parade, isGone) end
 end
 
 -- Wears aura `kind` (TCosmetic.Aura) on `copy`, a body a screen stands up in the world (the dressing room's), in
 -- `paints` (auraPaint), fed as the players' are until `copy` is destroyed; nil takes it off. Put on again in the same
--- kind, it is only repainted.
-function EquipmentWearController.StageAura(copy: Model, kind: TData.TAuraKind?, paints: { ColorsCore.TPaint }?)
+-- kind, it is only repainted. `isRider`: the copy sits in a pod (StandIn).
+function EquipmentWearController.StageAura(
+	copy: Model,
+	kind: TData.TAuraKind?,
+	paints: { ColorsCore.TPaint }?,
+	isRider: boolean?
+)
 	local worn = stagedAuras[copy]
 	if worn and worn.Kind ~= kind then
-		shedStaged(copy)
+		shedStaged(copy, false)
 		worn = nil
 	end
 	if not kind then return end
@@ -510,11 +526,14 @@ function EquipmentWearController.StageAura(copy: Model, kind: TData.TAuraKind?, 
 		local folder = wornLooks.Of(copy) or copy
 		worn = {
 			Kind = kind,
-			Aura = if kind == "Lich"
+			Aura = if kind == "Lich" or kind == "Collector"
 				then nil
 				else championAura.Wear(kind, copy, equipmentPieces.BodyScale(copy), folder),
+			Parade = if kind == "Collector"
+				then toyParade.Wear(copy, equipmentPieces.BodyScale(copy), true, isRider)
+				else nil,
 			Gone = copy.Destroying:Connect(function()
-				shedStaged(copy)
+				shedStaged(copy, true)
 			end),
 		}
 		stagedAuras[copy] = worn
@@ -602,7 +621,7 @@ function EquipmentWearController.StandIn(copy: Model, character: Model, folder: 
 		local look = EquipmentCore.LookById[lookId]
 		local cosmetic = if look then look.Cosmetic else nil
 		if not cosmetic or cosmetic.Aura ~= kind then continue end
-		EquipmentWearController.StageAura(copy, kind, if paints then paints[lookId] else nil)
+		EquipmentWearController.StageAura(copy, kind, if paints then paints[lookId] else nil, true)
 		break
 	end
 
@@ -773,6 +792,20 @@ local function adjustOf(player: Player, look: EquipmentCore.TLook): ({ number },
 	return values, table.concat(values, ",")
 end
 
+-- The moving parts of pieces on `wearer` (nil for none), as full and as fretful as the body's are now.
+local function rigOf(wearer: TWearer, parts: { equipmentPieces.TPiece }): Joints.TRig?
+	local rig = Joints.Rig(parts)
+	if not rig then return nil end
+	local character = wearer.Character
+	if rig.Phylactery then
+		Phylactery.SetFill(rig.Phylactery, jarFills[character] or 1, jarsInPlay[character] == true)
+	end
+	if rig.Trophies then Trophies.Show(rig.Trophies, trophiesShown[character] or -1) end
+	if rig.Goober then MiniGoober.SetFretting(rig.Goober, goobersFretting[character] == true) end
+
+	return rig
+end
+
 -- Puts `look` on the wearer where ADJUST moves it; `isMoved` plays its fall near the camera.
 local function putOn(wearer: TWearer, look: EquipmentCore.TLook, isMoved: boolean): TWorn
 	local values, key = adjustOf(wearer.Player, look)
@@ -797,16 +830,10 @@ local function putOn(wearer: TWearer, look: EquipmentCore.TLook, isMoved: boolea
 		At = os.clock(),
 		IsLeaving = false,
 		HasKnocked = false,
-		Rig = Joints.Rig(parts),
+		Rig = rigOf(wearer, parts),
 		IsArriving = false,
 	}
 	local rig = worn.Rig
-	if rig and rig.Phylactery then
-		local character = wearer.Character
-		Phylactery.SetFill(rig.Phylactery, jarFills[character] or 1, jarsInPlay[character] == true)
-	end
-	if rig and rig.Trophies then Trophies.Show(rig.Trophies, trophiesShown[wearer.Character] or -1) end
-	if rig and rig.Goober then MiniGoober.SetFretting(rig.Goober, goobersFretting[wearer.Character] == true) end
 	local first = parts[1]
 	-- The crown forms itself over the head: it never falls on.
 	local isFormed = rig ~= nil and rig.Crown ~= nil
@@ -839,10 +866,12 @@ local function auraOf(look: EquipmentCore.TLook): TData.TAuraKind?
 	return if cosmetic then cosmetic.Aura else nil
 end
 
-local function takeOffAura(wearer: TWearer)
+-- `isInstant`: the body is leaving, or the aura is put straight on again (the Collector's toys go with no show of it).
+local function takeOffAura(wearer: TWearer, isInstant: boolean)
 	if wearer.AuraKind == "Lich" then doomFx.Aura(wearer.Character, false) end
 	if wearer.Aura then championAura.Shed(wearer.Aura) end
-	wearer.AuraKind, wearer.Aura = nil, nil
+	if wearer.Parade then toyParade.Shed(wearer.Parade, isInstant) end
+	wearer.AuraKind, wearer.Aura, wearer.Parade = nil, nil, nil
 end
 
 -- Puts on the aura the wearer's Aura slot shows in its paint (auraPaint), and takes it off when it shows none.
@@ -859,9 +888,13 @@ local function refreshAura(wearer: TWearer)
 	end
 
 	if kind ~= wearer.AuraKind then
-		takeOffAura(wearer)
+		takeOffAura(wearer, false)
 		wearer.AuraKind = kind
-		if kind and kind ~= "Lich" then
+		wearer.AuraScale = wearer.Scale
+		if kind == "Collector" then
+			wearer.Parade = toyParade.Wear(wearer.Character, wearer.Scale, false)
+			warmAssets.Collector()
+		elseif kind and kind ~= "Lich" then
 			wearer.Aura = championAura.Wear(kind, wearer.Character, wearer.Scale, wearer.Folder)
 		end
 	end
@@ -957,17 +990,23 @@ local function step(worn: TWorn, now: number): boolean
 	return isDone
 end
 
--- The wearer's body has changed size: every look is put on again at it, straight there (a piece's own size and every
--- measure of its moving parts are taken as it is put on).
+-- The wearer's body has changed size: every look is grown to it where it sits. Cloned again at each step of a frenzy's
+-- growth, they held a phone 37 ms a frame of its leap. Its moving parts are measured as its rig is made, so that is made
+-- again, but a crown's, which follows its piece's size itself.
 local function resize(wearer: TWearer, scale: number)
 	wearer.Scale = scale
 	for _, worn in wearer.Worn do
-		destroy(worn)
+		local adjust, size, spread = EquipmentCore.AdjustFrame(adjustOf(wearer.Player, worn.Look), scale)
+		for _, part in worn.Parts do
+			-- Against the size it is drawn at, never the last one followed: a look put on as the body changed took the new
+			-- size already, and was grown twice.
+			equipmentPieces.Readjust(part, adjust, scale * size / part.Scale, spread)
+		end
+		local rig = worn.Rig
+		if not rig or rig.Crown then continue end
+		Joints.Drop(rig)
+		worn.Rig = rigOf(wearer, worn.Parts)
 	end
-	table.clear(wearer.Worn)
-	-- An aura is sized to the body: worn again at its new size.
-	takeOffAura(wearer)
-	refresh(wearer, false)
 end
 
 -- Every wearer's size against what its pieces were fitted to: one read of its root a frame.
@@ -979,9 +1018,13 @@ local function followSizes(now: number)
 			wearer.SeenAt = now
 		end
 		local off = math.abs(scale - wearer.Scale)
-		if off < Tune.RESIZE_SAME then continue end
-		if off >= wearer.Scale * Tune.RESIZE_STEP or now - wearer.SeenAt >= Tune.RESIZE_SETTLE then
+		local isStill = now - wearer.SeenAt >= Tune.RESIZE_SETTLE
+		if off >= Tune.RESIZE_SAME and (isStill or off >= wearer.Scale * Tune.RESIZE_STEP) then
 			resize(wearer, scale)
+		elseif isStill and wearer.AuraKind and math.abs(wearer.AuraScale - scale) >= Tune.RESIZE_SAME then
+			-- An aura is worn again at the body's new size, once, as it has stopped changing.
+			takeOffAura(wearer, true)
+			refreshAura(wearer)
 		end
 	end
 end
@@ -1016,6 +1059,8 @@ local function feedAuras(dt: number)
 	local camera = Workspace.CurrentCamera.CFrame.Position
 	local fed = math.min(dt, Tune.AURA_MAX_DT)
 	for _, wearer in wearers do
+		-- The toys are put away for whoever looks out of their own head, so they are stepped all the same.
+		if wearer.Parade then toyParade.Feed(wearer.Parade, fed, wearer.Hidden > Tune.HIDDEN_AURA) end
 		local aura = wearer.Aura
 		if not aura or wearer.Hidden > Tune.HIDDEN_AURA then continue end
 		if (wearer.Head.Position - camera).Magnitude < Tune.FIRST_PERSON then continue end
@@ -1023,7 +1068,9 @@ local function feedAuras(dt: number)
 	end
 	for copy, worn in stagedAuras do
 		if worn.Aura and copy:IsDescendantOf(Workspace) then championAura.Feed(worn.Aura, fed) end
+		if worn.Parade then toyParade.Feed(worn.Parade, fed, false) end
 	end
+	toyParade.Step(fed)
 end
 
 -- Asks lookPaint for `worn`'s painting: `paints` at `scale`, or its own colours (nil scale). Asked again only when it
@@ -1185,6 +1232,7 @@ EquipmentWearController.OnCharacterAdded = function(character: TCharacter.TChara
 		Connections = {},
 		Scale = equipmentPieces.BodyScale(character),
 		SeenScale = 0,
+		AuraScale = 1,
 		SeenAt = 0,
 		AuraKind = nil,
 		Aura = nil,
@@ -1253,7 +1301,7 @@ EquipmentWearController.OnCharacterRemoving = function(character: TCharacter.TCh
 	for _, worn in wearer.Worn do
 		destroy(worn)
 	end
-	takeOffAura(wearer)
+	takeOffAura(wearer, true)
 	wornLooks.ReleaseAll(character)
 	wornLooks.Set(character, nil)
 	wearer.Folder:Destroy()

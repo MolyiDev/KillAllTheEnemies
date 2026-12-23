@@ -6,14 +6,17 @@ local TData = require(ReplicatedStorage.Types.TData)
 
 local data: TData.TRelic = {
 	Id = ERelicsIds.GolemPebble,
-	Name = "Golem Pebble",
+	Name = "Rock Head",
 	Enabled = true,
 	Rarity = ERarities.Common,
 	Icon = EIcons.RelicGolemPebble,
-	Description = "Your defenses get +{n}% health",
-	PercentScale = 100,
+	ModelName = "GolemPebble",
+	Description = "+{n} max health, and your defenses get +{n}% health",
+	PercentScale = 1,
 	Stats = {
-		{ Stat = "DefenseHealth", Value = 0.2, PerCopy = 0.2 },
+		-- The health is for the classes with no defenses (all but the Gargoyle and the Mandrake).
+		{ Stat = "MaxHealth", Value = 15, PerCopy = 15 },
+		{ Stat = "DefenseHealth", Value = 0.15, PerCopy = 0.15 },
 	},
 }
 

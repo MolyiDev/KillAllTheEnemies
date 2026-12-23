@@ -54,6 +54,8 @@ local ROBOT_JOINTS = table.freeze({
 	BowTie = "Root",
 	Head = "Root",
 	Cap = "Head",
+	PauldronL = "Root",
+	PauldronR = "Root",
 	UpperArmL = "Root",
 	ForearmL = "UpperArmL",
 	HandL = "ForearmL",
@@ -187,6 +189,8 @@ local Tune = table.freeze({
 	BOARD = Vector2.new(2, 0.62),
 	BOARD_OUT = 0.03,
 	PRICE = Vector3.new(0, 3.21, -1.7979),
+	-- The potion table's, on each pad's own side of it.
+	TABLE_PRICE = Vector3.new(0, 2.56, -2.9079),
 	-- The sign beside the robot's head: its middle on the Head's frame (its right, up, toward its front), each cube
 	-- this share of the sign's pitch, its cubes parked out of sight when none is up.
 	SIGN_AT = Vector3.new(3.4, 1.6, -1.2),
@@ -293,6 +297,7 @@ export type TPieces = {
 	Counter: TStand,
 	Cards: TStand,
 	Abilities: TStand,
+	Potions: TStand,
 	Shredder: TShredder,
 	Chest: TChest?,
 	Ring: BasePart,
@@ -499,9 +504,12 @@ local function newStand(name: string, kind: string, frame: CFrame, size: Vector3
 	end
 	local root = heart :: BasePart
 	for pad = 1, StallCore.PADS[stand] do
-		local along = StallCore.PadOffset(stand, pad).X
+		local isTable = stand == EStands.Potions
+		local price = if isTable then Tune.TABLE_PRICE else Tune.PRICE
+		local along = if isTable then 0 else StallCore.PadFrame(stand, pad).X
 		local faceAt = frame
-			* CFrame.new(along, Tune.PRICE.Y, Tune.PRICE.Z)
+			* StallCore.PadTurn(stand, pad)
+			* CFrame.new(along, price.Y, price.Z)
 			* CFrame.Angles(math.rad(Tune.TAG_MODEL), 0, 0)
 		local plate = model:FindFirstChild(`Tag{pad}`)
 		tags[pad] = newTag(root, if plate and plate:IsA("BasePart") then plate else nil, faceAt, model)
@@ -800,6 +808,14 @@ function Pieces.New(frames: { CFrame }, hasChest: boolean): TPieces
 			EStands.Abilities,
 			folder
 		),
+		Potions = newStand(
+			"PotionTable",
+			"PotionTable",
+			frames[EPieces.PotionTable],
+			Layout.TABLE_SIZE,
+			EStands.Potions,
+			folder
+		),
 		Shredder = newShredder(frames[EPieces.Shredder], folder),
 		Chest = if hasChest then newChest(frames[EPieces.MythicChest], folder) else nil,
 		Ring = ring,
@@ -820,6 +836,7 @@ end
 -- The stand of `stand` (EStands).
 function Pieces.StandOf(pieces: TPieces, stand: number): TStand
 	if stand == EStands.Relics then return pieces.Counter end
+	if stand == EStands.Potions then return pieces.Potions end
 	return if stand == EStands.Cards then pieces.Cards else pieces.Abilities
 end
 
@@ -831,7 +848,7 @@ end
 
 -- Every stand begins to sink at `clock`.
 function Pieces.Sink(pieces: TPieces, clock: number)
-	for _, one in { pieces.Counter, pieces.Cards, pieces.Abilities, pieces.Shredder :: TStand } do
+	for _, one in { pieces.Counter, pieces.Cards, pieces.Abilities, pieces.Potions, pieces.Shredder :: TStand } do
 		if one.SinkAt then continue end
 		one.SinkAt = clock
 		for _, tag in one.Tags do
@@ -849,7 +866,7 @@ end
 
 -- Whether every stand is up.
 function Pieces.AreUp(pieces: TPieces, clock: number): boolean
-	for _, one in { pieces.Counter, pieces.Cards, pieces.Abilities } do
+	for _, one in { pieces.Counter, pieces.Cards, pieces.Abilities, pieces.Potions } do
 		local rise = one.RiseAt
 		if not rise or clock - rise < Tune.STAND then return false end
 	end
@@ -1122,6 +1139,7 @@ function Pieces.Step(pieces: TPieces, clock: number, dt: number)
 	stepStand(pieces.Counter, clock)
 	stepStand(pieces.Cards, clock)
 	stepStand(pieces.Abilities, clock)
+	stepStand(pieces.Potions, clock)
 	local shredder = pieces.Shredder
 	local isGrinding = clock < shredder.GrindUntil
 	local shake = if isGrinding then Tune.GRIND_SHAKE * math.sin(clock * 97) else 0

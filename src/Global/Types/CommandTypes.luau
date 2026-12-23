@@ -9,6 +9,7 @@ local AbuseCore = require(ReplicatedStorage.GlobalShared.Core.AbuseCore)
 local AchievementsCore = require(ReplicatedStorage.GlobalShared.Core.AchievementsCore)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local MapsCore = require(ReplicatedStorage.GlobalShared.Core.MapsCore)
+local MissionsCore = require(ReplicatedStorage.GlobalShared.Core.MissionsCore)
 local PassivesCore = require(ReplicatedStorage.GlobalShared.Core.PassivesCore)
 local OrdersCore = require(ReplicatedStorage.GlobalShared.Core.OrdersCore)
 local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
@@ -205,6 +206,11 @@ for index, name in MapsCore.DIFFICULTIES do
 	difficulties[index] = { Word = string.lower(name) }
 end
 
+local missions: { TOption } = {}
+for index, mission in MissionsCore.LIST do
+	missions[index] = { Word = string.lower(mission.Name) }
+end
+
 -- The rarities in ladder order, "random" (a brew's roll) first.
 local rarities: { TOption } = { { Word = "random" } }
 for name, rarity in ERarities :: { [string]: number } do
@@ -358,6 +364,7 @@ return {
 	potionOrAll = choice("potion_or_all", joined({ ALL }, potions)),
 	mapName = choice("map_name", maps),
 	mapOrAll = choice("map_or_all", joined({ ALL }, maps)),
+	missionOrAll = choice("mission_or_all", joined({ ALL }, missions)),
 	rarityOrRandom = choice("rarity_or_random", rarities),
 	upgradeName = choice("upgrade_name", upgrades),
 	relicName = choice("relic_name", relics),

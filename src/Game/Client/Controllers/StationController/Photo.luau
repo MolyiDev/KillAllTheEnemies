@@ -36,6 +36,8 @@ export type TRobot = {
 	Play: (clip: string, clock: number, blend: number?) -> (),
 	Step: (clock: number) -> (),
 	Thrust: (power: number, dt: number) -> (),
+	-- Its sounds stopped, at the flash.
+	Hush: () -> (),
 	Destroy: () -> (),
 	-- The face's sheets when they are not the uploaded ones (a film's local files).
 	Sheet: string?,
@@ -63,7 +65,6 @@ export type TCast = {
 	Mood: (index: number, mood: string) -> (),
 	Still: (index: number, isStill: boolean) -> (),
 	Faces: () -> (),
-	Cue: (name: string, pitch: number?) -> (),
 }
 
 local Tune = table.freeze({
@@ -126,14 +127,14 @@ Photo.INTO = 0.9
 Photo.OPEN = 0.95
 
 -- The moment's beats (seconds of M): the commander's fist on Reyes's, Mira's swat at Kane, her arm
--- furthest back before she puts up her V (its hand goes on it there, out of sight behind the arm), the V, the timer's ticks
--- closing in to the flash (GOOBER has just set it with a snap of its fingers). The phone's flight is PhotoProps'.
+-- furthest back before she puts up her V (its hand goes on it there, out of sight behind the arm), the V. The timer
+-- (GOOBER has just set it with a snap of its fingers) is one sound to the flash, Station.Photo.Timer. The phone's flight
+-- is PhotoProps'.
 local BEATS = table.freeze({
 	BUMP = 0.62,
 	SWAT = 4.22,
 	WOUND = 5.2,
 	V = 5.55,
-	TICKS = { 0.42, 1.42, 2.42, 3.42, 4.22, 4.92, 5.5, 5.95, 6.3, 6.55, 6.73, 6.86 },
 })
 local THROWN, CAUGHT = PhotoProps.THROWN, PhotoProps.CAUGHT
 -- Where the four's eyes stop blinking and glancing about for the flash.
@@ -348,67 +349,67 @@ local POSES = table.freeze({
 	-- As he comes up beside her: the head brought in before him.
 	CreepNear = stood("Kane", {
 		Torso = { 0, -0.05, 0, -0.1, 0, 0 },
-		ArmR = { 1.6, 0, 0.25 },
+		ArmR = { 1.8, 0, -0.05 },
 		ArmL = { 1.1, 0, 0.05 },
 	}),
 	Slide = stood("Kane", {
 		Torso = { -0.2, -0.08, -0.06, -0.1, -0.1, -0.03 },
 		Head = { 0.04, 0, -0.08 },
-		ArmR = { 2.0, 0, 0.15 },
+		ArmR = { 2.0, 0, 0.05 },
 		ArmL = { -0.25, 0, -0.3 },
 	}),
 	SlideIn = stood("Kane", {
 		Torso = { -0.2, -0.1, -0.1, -0.12, -0.16, -0.03 },
 		Head = { 0.02, 0, -0.12 },
-		ArmR = { 2.2, 0, 0.55 },
+		ArmR = { 2.2, 0, 0.2 },
 		ArmL = { -0.3, 0, -0.36 },
 	}),
 	SlideShake = stood("Kane", {
 		Torso = { -0.2, -0.07, -0.08, -0.08, -0.12, -0.03 },
 		Head = { 0.06, 0, -0.1 },
-		ArmR = { 2.34, 0, 0.5 },
+		ArmR = { 2.34, 0, 0.2 },
 		ArmL = { -0.26, 0, -0.32 },
 	}),
 	Roar = stood("Kane", {
-		Torso = { -0.25, 0.02, 0.1, 0.22, 0.14, 0.05 },
+		Torso = { -0.12, 0.02, 0.1, 0.22, 0.14, 0.05 },
 		Head = { 0.24, 0, 0.04 },
-		ArmR = { 1.65, 0, 0.42 },
+		ArmR = { 1.3, 0, 0 },
 		ArmL = { 0.7, 0, 0.36 },
 	}),
 	Double = stood("Kane", {
-		Torso = { -0.25, -0.12, -0.06, -0.14, 0.1, 0.02 },
+		Torso = { -0.1, -0.12, -0.06, -0.14, 0.1, 0.02 },
 		Head = { 0.0, 0, 0 },
-		ArmR = { 1.85, 0, 0.42 },
+		ArmR = { 1.4, 0, 0 },
 		ArmL = { 0.7, 0, 0.15 },
 	}),
 	Swatted = stood("Kane", {
 		Torso = { -0.35, 0, 0.06, 0.08, 0.3, 0.12 },
 		Head = { 0.0, -0.05, 0 },
-		ArmR = { 1.6, 0, 0.42 },
+		ArmR = { 1.4, 0, 0 },
 		ArmL = { 0.45, 0, -0.5 },
 	}),
 	Wind = stood("Kane", {
 		Torso = { -0.14, -0.08, 0.02, -0.06, -0.12, -0.03 },
 		Head = { -0.06, 0, 0 },
-		ArmR = { 1.8, 0, 0.28 },
+		ArmR = { 1.5, 0, -0.25 },
 		ArmL = { 0.1, 0, -0.12 },
 	}),
 	Hoist = stood("Kane", {
-		Torso = { -0.12, 0.05, 0.03, 0.06, 0, 0.03 },
+		Torso = { 0.02, 0.05, 0.03, 0.06, 0, -0.02 },
 		Head = { 0.14, 0, 0 },
-		ArmR = { 2.1, 0, 0.5 },
+		ArmR = { 1.7, 0, -0.25 },
 		ArmL = { 0.1, 0, -0.12 },
 	}),
 	HoistHeld = stood("Kane", {
-		Torso = { -0.1, 0.02, 0.03, 0.08, 0.16, 0.1 },
-		Head = { 0.12, 0, 0.12 },
-		ArmR = { 1.9, 0, 0.52 },
+		Torso = { 0.06, 0.02, 0.03, 0.08, 0.08, -0.06 },
+		Head = { 0.12, 0, -0.06 },
+		ArmR = { 1.6, 0, -0.3 },
 		ArmL = { -0.3, 0, -0.2 },
 	}),
 	Proud = stood("Kane", {
-		Torso = { -0.1, 0.03, 0.03, 0.12, 0.14, 0.11 },
-		Head = { 0.16, 0, 0.14 },
-		ArmR = { 1.9, 0, 0.52 },
+		Torso = { 0.08, 0.03, 0.03, 0.12, 0.06, -0.08 },
+		Head = { 0.16, 0, -0.08 },
+		ArmR = { 1.6, 0, -0.3 },
 		ArmL = { -0.34, 0, -0.22 },
 	}),
 	-- Mira, lost in her phone as she is in her rifle on the dig (Commander's Inspect, InspectHigh and InspectTilt, the
@@ -457,8 +458,15 @@ local POSES = table.freeze({
 		ArmR = { 1.0, 0, 0.5 },
 		ArmL = { 0.4, 0, -0.2 },
 	}),
+	-- Her arm back up for the slap.
+	SwatBack = stood("Mira", {
+		Torso = { 0, 0.02, 0.04, 0.06, 0.3, 0 },
+		Head = { 0.04, 0, 0.02 },
+		ArmR = { 0.3, 0, 0.1 },
+		ArmL = { 3, 0, -0.7 },
+	}),
 	Swat = stood("Mira", {
-		Torso = { -0.1, -0.02, 0, -0.02, 0.5, 0.08 },
+		Torso = { -0.18, -0.04, -0.04, -0.06, 0.75, 0.1 },
 		Head = { 0.04, 0, 0.06 },
 		ArmR = { 0.15, 0, -0.05 },
 		ArmL = { 1.3, 0, -0.75 },
@@ -686,7 +694,8 @@ local STAGE = table.freeze({
 		Mira = Vector3.new(3.5, 0, 1),
 		Reyes = Vector3.new(-6.1, 0, 0),
 		Doc = Vector3.new(0.55, 0, -2.15),
-		Kane = Vector3.new(8.45, 0, 1.2),
+		-- Half a body behind her shoulder: beside it, their arms went through each other this close.
+		Kane = Vector3.new(7.9, 0, -0.25),
 	}),
 	Kane = { From = Vector3.new(11.6, 0, -5.4), Points = { Vector3.new(9.8, 0, -1.8) } },
 	Doc = { From = Vector3.new(-13, 0, -4.4), Points = { Vector3.new(-3.4, 0, -4.6), Vector3.new(0, 0, -3.6) } },
@@ -715,14 +724,13 @@ local STAGE = table.freeze({
 			{ 6.2, 0 },
 			{ 7, 0 },
 		},
-		-- The timer set with a snap of its fingers, and both arms flung up over them on the flash, as the
-		-- commander's fist goes up (Wow's 0.6 s).
+		-- The timer set with a snap of its fingers, the 67 over them while they laugh, and both arms flung up over them
+		-- on the flash, as the commander's fist goes up (Cheese's 0.6 s).
 		Clips = {
 			timed(0, "SnapLeft"),
 			timed(1.6, "Idle"),
-			timed(4.5, "SnapRight"),
-			timed(5.95, "Idle"),
-			timed(6.4, "Wow"),
+			timed(3.95, "SixSeven"),
+			timed(6.4, "Cheese"),
 		},
 		Moods = {
 			timed(0, "Thinking"),
@@ -730,10 +738,8 @@ local STAGE = table.freeze({
 			timed(0.42, "Wink"),
 			timed(1.15, "Glad"),
 			timed(3.0, "Surprised"),
-			timed(4.0, "Glad"),
-			timed(4.6, "Determined"),
-			timed(4.92, "Wink"),
-			timed(5.5, "Tender"),
+			timed(3.75, "Content"),
+			timed(4.5, "Glad"),
 			timed(6.45, "Wow"),
 			timed(6.78, "Wink"),
 		},
@@ -957,8 +963,10 @@ local ACTS: { [string]: TAct } = {
 			timed(THROWN - 0.2, POSES.Sees),
 			timed(THROWN, POSES.Flung),
 			timed(THROWN + 0.36, POSES.Chase),
-			timed(CAUGHT - 0.15, POSES.Chase),
-			timed(CAUGHT + 0.12, POSES.Missed),
+			timed(CAUGHT - 0.22, POSES.Chase),
+			timed(CAUGHT, POSES.Missed),
+			timed(BEATS.SWAT - 0.22, POSES.SwatBack),
+			timed(BEATS.SWAT - 0.12, POSES.SwatBack),
 			timed(BEATS.SWAT, POSES.Swat),
 			timed(BEATS.SWAT + 0.35, POSES.Giggle),
 			timed(5.15, POSES.Ready),
@@ -991,10 +999,10 @@ local ACTS: { [string]: TAct } = {
 				On = "Swat",
 				Keys = {
 					timed(0, 0),
-					timed(BEATS.SWAT - 0.2, 0),
+					timed(BEATS.SWAT - 0.09, 0),
 					timed(BEATS.SWAT, 1),
-					timed(BEATS.SWAT + 0.06, 1),
-					timed(BEATS.SWAT + 0.3, 0),
+					timed(BEATS.SWAT + 0.1, 1),
+					timed(BEATS.SWAT + 0.34, 0),
 					timed(8, 0),
 				},
 			},
@@ -1213,12 +1221,14 @@ local HOLDS: { [string]: (photo: TPhoto, body: Commander.TBody) -> Vector3? } = 
 	Beside = function(photo)
 		local mira = photo.Bodies.Mira
 		if not mira then return nil end
-		return mira.Frame * Vector3.new(-3.1, 1.05, -1.3)
+		return mira.Frame * Vector3.new(-3.1, 1.05, -0.75)
 	end,
+	-- Her palm on the near side of his shoulder, its top edge (the arm is held out before him: its front is up), going
+	-- with it as he is knocked.
 	Swat = function(photo)
 		local kane = photo.Bodies.Kane
 		if not kane then return nil end
-		return Commander.PartNow(kane, 3) * Vector3.new(1.35, 0.2, -0.4)
+		return Commander.PartNow(kane, 3) * Vector3.new(1.2, 0.8, -0.5)
 	end,
 }
 
@@ -1582,11 +1592,6 @@ local CUES: { TCue } = {}
 local function cue(at: number, run: (photo: TPhoto) -> ())
 	table.insert(CUES, { At = at, Run = run })
 end
-for index, at in BEATS.TICKS do
-	cue(at, function(photo)
-		photo.Cast.Cue("Tick", 1 + (index - 1) * 0.035)
-	end)
-end
 -- Reyes's step in is his own (stepIn), not a stride of Commander's: his left foot down first, then his right.
 for foot, share in { Left = STEP_IN.Foot, Right = 1 } do
 	cue(STEP_IN.At + STEP_IN.For * share, function(photo)
@@ -1758,6 +1763,7 @@ end
 -- Held as it was at the flash: the faces too (theirs and GOOBER's caught on its stopped clock).
 local function freeze(photo: TPhoto)
 	photo.IsLive = false
+	if photo.Robot then photo.Robot.Hush() end
 end
 
 -- The station's drop bay as it was, into `photo`: every light up and every line live (a room just made is the calm one),
@@ -1778,7 +1784,10 @@ local function newSet(photo: TPhoto, pause: () -> ())
 	for _, spec in STAGE.Pods do
 		local pod = dropPodRig.New()
 		if not pod then break end
-		dropPodRig.Place(pod, at * CFrame.new(spec.At))
+		-- A racked pod's door faces the lane they walk up (the user's: facing the lens, nobody could have got in); the
+		-- last one's faces down it.
+		local lane = if spec.At.X == 0 then spec.At - Vector3.zAxis else Vector3.new(0, spec.At.Y, spec.At.Z)
+		dropPodRig.Place(pod, at * CFrame.lookAt(spec.At, lane))
 		dropPodRig.Name(pod, spec.Name)
 		dropPodRig.Legs(pod, 0)
 		dropPodRig.Visor(pod, 1)

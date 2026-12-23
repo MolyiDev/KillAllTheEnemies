@@ -127,10 +127,11 @@ function Parts.RewardOf(state: Types.TLevelsState, level: number, row: Types.TRo
 	return LevelRewardsCore.RewardAt(level, row, state.IsRestricted())
 end
 
--- A reward's picture: its Gems' pile by how many, the spin, the brew.
+-- A reward's picture: its Gems' pile by how many, the spin, the brew, the outfit slot.
 function Parts.PictureOf(reward: LevelRewardsCore.TReward): string
 	if reward.Kind == "Spins" then return EIcons.SpinPlus end
 	if reward.Kind == "Brews" then return EIcons.PotionBottle end
+	if reward.Kind == "OutfitSlots" then return EIcons.Hanger end
 	for _, step in GEM_PICTURES do
 		if reward.Amount < step[1] then return step[2] end
 	end
@@ -147,6 +148,7 @@ function Parts.TitleOf(reward: LevelRewardsCore.TReward): string
 	if reward.Kind == "Brews" then
 		return if amount == 1 then Translate.T("1 BREW") else Translate.F("{count} BREWS", { count = amount })
 	end
+	if reward.Kind == "OutfitSlots" then return Translate.T("1 OUTFIT SLOT") end
 	return Translate.F("{count} GEMS", { count = Components.Commas(amount) })
 end
 

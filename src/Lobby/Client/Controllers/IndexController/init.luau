@@ -8,6 +8,9 @@
 -- Parts.PASSIVE_IDS) are revealed the same way, an event on the stage in its own jackpot's sound. The POTIONS page reads
 -- the recipes found off MutationController, which owns Mutation.Sync; a recipe new there wears NEW once its page is on
 -- show, and the lab is told it has been seen.
+--
+-- Each discovery pays once, by itself as its page comes up, or with CLAIM ALL for the pages not on show (Claims); the
+-- INDEX card's "!" stays up until all of it is.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -19,17 +22,22 @@ local NetworkMeta = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Netw
 -- Through PlayerScripts, the copy that runs: requiring the StarterPlayer one would load a second controller.
 local BlurController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.BlurController)
 local GamepadController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.GamepadController)
+local ProfileController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.ProfileController)
+local AchievementsController = require(script.Parent.AchievementsController)
 local MutationController = require(script.Parent.MutationController)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local Kept = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Kept)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
+local Switched = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Switched)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
+local Claims = require(script.Claims)
 local Parts = require(script.Parts)
 local Screen = require(script.Screen)
 local Types = require(script.Types)
 local TData = require(ReplicatedStorage.Types.TData)
 local ERarities = require(ReplicatedStorage.Types.Enums.ERarities)
+local ESystems = require(ReplicatedStorage.Types.Enums.ESystems)
 local frameLabel = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.frameLabel)
 local uiSounds = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.uiSounds)
 
@@ -67,8 +75,8 @@ local firstMonster = Parts.CATEGORIES[1].Enemies[1]
 local RECIPES = DataCore.Potions.All
 local EVENT_LIST = DataCore.Events.All
 local RELIC_LIST = Parts.CATEGORIES[Parts.RELICS].Relics :: { TData.TRelic }
--- The relic pages' keys, in the order an open looks through them for something new.
-local RELIC_PAGES = { Parts.RELICS, Parts.PASSIVES }
+-- The pages in the order an open looks through them for something to reveal.
+local REVEAL_ORDER = { 1, 2, Parts.EVENTS, Parts.RELICS, Parts.PASSIVES, Parts.POTIONS }
 
 local state: Types.TIndexState = {
 	Scale = source(1),
@@ -99,11 +107,74 @@ local state: Types.TIndexState = {
 	RelicsHidden = source({} :: { [number]: boolean }),
 	RelicsRevealAt = source({} :: { [number]: number }),
 	RelicsUnread = source({} :: { [number]: boolean }),
+	IsPaying = function(): boolean
+		return Switched.IsSystemOn(ESystems.IndexPrizes)
+	end,
+	Claimed = source(nil :: { [number]: boolean }?),
+	Strikes = source({} :: { [number]: number }),
+	IsAskingAll = source(false),
+	Unstruck = source(0),
+	Pulse = source(UiClock.Now()),
+	IsFinished = AchievementsController.IsFinished,
 }
 
 local stir = UiClock.Motion(state.Now)
 -- Reveal sounds still to play: each one's moment and its sound.
 local dueSounds: { { At: number, Play: () -> () } } = {}
+
+-- Each page's pick, by its key.
+local SELECTED: { [number]: Types.Source<number> } = {
+	state.Selected,
+	state.Selected,
+	state.SelectedEvent,
+	state.SelectedPotion,
+	state.SelectedRelic,
+	state.SelectedRelic,
+}
+-- What each page still holds hidden for its reveal; a recipe is the lab's to call new (firstNew).
+local HIDDEN: { [number]: Types.Source<{ [number]: boolean }> } = {
+	[1] = state.Hidden,
+	[2] = state.Hidden,
+	[Parts.EVENTS] = state.EventsHidden,
+	[Parts.RELICS] = state.RelicsHidden,
+	[Parts.PASSIVES] = state.RelicsHidden,
+}
+-- Each page's NEW marks.
+local UNREAD: { [number]: Types.Source<{ [number]: boolean }> } = {
+	state.Unread,
+	state.Unread,
+	state.EventsUnread,
+	state.PotionsUnread,
+	state.RelicsUnread,
+	state.RelicsUnread,
+}
+
+-- Takes NEW off `id` of page `key`.
+local function markRead(key: number, id: number)
+	local marks = UNREAD[key]
+	if not marks()[id] then return end
+	local unread = table.clone(marks())
+	unread[id] = nil
+	marks(unread)
+end
+
+local claims = Claims.New(state, {
+	Ask = function(page: number)
+		ClientNetworkIndex.Claim.Fire(page)
+	end,
+	LevelAndXp = function(): (number, number)
+		return ProfileController.Level, ProfileController.Xp
+	end,
+	Stir = stir,
+})
+-- Whether any prize waits on another page: CLAIM ALL's calling light runs only then.
+local isAnyWaiting = false
+
+IndexController.HeldGems = claims.HeldGems
+IndexController.HeldXp = claims.HeldXp
+IndexController.IsLandingGems = claims.IsLandingGems
+IndexController.SetGemsTarget = claims.SetGemsTarget
+IndexController.SetXpTarget = claims.SetXpTarget
 
 -- Whether the screen is up. Reads a vide source, so a view that calls it follows it.
 function IndexController.IsOpen(): boolean
@@ -111,7 +182,7 @@ function IndexController.IsOpen(): boolean
 end
 
 -- How many types found in runs, events met, relics and passives found and recipes found in the lab are still to be
--- shown found: the INDEX card wears the count. Reads vide sources.
+-- shown found or paid: the INDEX card calls while there are any. Reads vide sources.
 function IndexController.NewCount(): number
 	local count = 0
 	for _ in state.Hidden() do
@@ -128,6 +199,9 @@ function IndexController.NewCount(): number
 			count += 1
 		end
 	end
+	for key in Parts.CATEGORIES do
+		count += (Parts.ReadyOf(state, key))
+	end
 
 	return count
 end
@@ -142,23 +216,32 @@ local function isFound(enemyId: number): boolean
 	return state.Kills()[enemyId] ~= nil and not state.Hidden()[enemyId]
 end
 
--- The first of a page's enemies still to be shown found, or nil.
-local function firstHidden(key: number)
-	local hidden = state.Hidden()
-	for _, enemy in Parts.CATEGORIES[key].Enemies do
-		if hidden[enemy.Id] then return enemy end
+-- The first record of page `key` still to be shown found, or nil.
+local function firstNew(key: number): any
+	local hidden = if HIDDEN[key] then HIDDEN[key]() else {}
+	local potions = if key == Parts.POTIONS then state.Potions() else {}
+	for _, record in Parts.RecordsOf(Parts.CATEGORIES[key]) do
+		local potion = potions[record.Id]
+		if hidden[record.Id] or (potion and potion.IsNew) then return record end
 	end
 
 	return nil
 end
 
--- Puts `enemyId` on the stage without a sound: a page coming up picks for the hand.
-local function choose(enemyId: number)
-	if state.Selected() == enemyId then return end
+-- Puts `id` of page `key` on the stage without a sound: a page coming up picks for the hand.
+local function choose(key: number, id: number)
+	local selected = SELECTED[key]
+	if selected() == id then return end
 	vide.batch(function()
-		state.Selected(enemyId)
+		selected(id)
 		stamp(state.SelectedAt, UiClock.Now())
 	end)
+end
+
+-- Page `key`'s first on the stage: what is still to be revealed before the rest.
+local function showFirst(key: number)
+	local record = firstNew(key) or Parts.RecordsOf(Parts.CATEGORIES[key])[1]
+	if record then choose(key, record.Id) end
 end
 
 -- When the page on show's reveals start: once its cards are dealt, or now for one found while it is already up.
@@ -217,25 +300,6 @@ local function revealPage()
 	ClientNetworkIndex.Seen.Fire(ids)
 end
 
--- The first event still to be shown met, or nil.
-local function firstHiddenEvent(): TData.TEvent?
-	local hidden = state.EventsHidden()
-	for _, event in EVENT_LIST do
-		if hidden[event.Id] then return event end
-	end
-
-	return nil
-end
-
--- Puts `eventId` on the stage without a sound.
-local function chooseEvent(eventId: number)
-	if state.SelectedEvent() == eventId then return end
-	vide.batch(function()
-		state.SelectedEvent(eventId)
-		stamp(state.SelectedAt, UiClock.Now())
-	end)
-end
-
 -- With the EVENTS page on show, its events met and not shown yet are revealed as revealPage reveals enemies (a rare one
 -- sounds as a boss does), and the one on the stage sounds its own jackpot as it comes through.
 local function revealEvents()
@@ -276,25 +340,6 @@ local function revealEvents()
 	ClientNetworkIndex.EventsSeen.Fire(ids)
 end
 
--- The first relic (or passive) of page `key` still to be shown found, or nil.
-local function firstHiddenRelic(key: number): TData.TRelic?
-	local hidden = state.RelicsHidden()
-	for _, relic in Parts.CATEGORIES[key].Relics or {} do
-		if hidden[relic.Id] then return relic end
-	end
-
-	return nil
-end
-
--- Puts `relicId` on the stage without a sound.
-local function chooseRelic(relicId: number)
-	if state.SelectedRelic() == relicId then return end
-	vide.batch(function()
-		state.SelectedRelic(relicId)
-		stamp(state.SelectedAt, UiClock.Now())
-	end)
-end
-
 -- With the RELICS or the PASSIVES page on show, its relics (or passives) found and not shown yet are revealed as
 -- revealPage reveals enemies (a Legendary one sounds as a boss does).
 local function revealRelics()
@@ -331,26 +376,6 @@ local function revealRelics()
 		ids[index] = id - Parts.PASSIVE_IDS
 	end
 	ClientNetworkIndex.PassivesSeen.Fire(ids)
-end
-
--- The first recipe the lab calls new, or nil.
-local function firstNewPotion()
-	local found = state.Potions()
-	for _, recipe in RECIPES do
-		local entry = found[recipe.Id]
-		if entry and entry.IsNew then return recipe end
-	end
-
-	return nil
-end
-
--- Puts `recipeId` on the stage without a sound.
-local function choosePotion(recipeId: number)
-	if state.SelectedPotion() == recipeId then return end
-	vide.batch(function()
-		state.SelectedPotion(recipeId)
-		stamp(state.SelectedAt, UiClock.Now())
-	end)
 end
 
 -- With the POTIONS page on show, the recipes the lab calls new are revealed as revealPage reveals enemies, keep NEW on
@@ -390,23 +415,7 @@ local function pickCategory(key: number)
 		stamp(state.CategoryAt, UiClock.Now())
 		-- A page's words come in again even when its pick is the one already on the stage.
 		stamp(state.SelectedAt, UiClock.Now())
-		if key == Parts.POTIONS then
-			local recipe = firstNewPotion() or RECIPES[1]
-			if recipe then choosePotion(recipe.Id) end
-			return
-		end
-		if key == Parts.EVENTS then
-			local event = firstHiddenEvent() or EVENT_LIST[1]
-			if event then chooseEvent(event.Id) end
-			return
-		end
-		if Parts.IsRelicPage(key) then
-			local relic = firstHiddenRelic(key) or (Parts.CATEGORIES[key].Relics or {})[1]
-			if relic then chooseRelic(relic.Id) end
-			return
-		end
-		local enemy = firstHidden(key) or Parts.CATEGORIES[key].Enemies[1]
-		if enemy then choose(enemy.Id) end
+		showFirst(key)
 	end)
 	revealPage()
 	revealEvents()
@@ -420,44 +429,30 @@ function IndexController.TurnTab(step: number)
 	pickCategory((state.Category() - 1 + step) % #Parts.CATEGORIES + 1)
 end
 
+-- The page an open comes up on: one with something to reveal, else one with a prize waiting; nil for the one it was
+-- left on.
+local function pageToOpen(): number?
+	for _, key in REVEAL_ORDER do
+		if firstNew(key) then return key end
+	end
+	if (Parts.ReadyOf(state, state.Category())) > 0 then return nil end
+	for key in Parts.CATEGORIES do
+		if (Parts.ReadyOf(state, key)) > 0 then return key end
+	end
+
+	return nil
+end
+
 function IndexController.Open()
 	if state.IsOpen() then return end
 	vide.batch(function()
 		state.IsOpen(true)
 		stamp(state.ToggledAt, UiClock.Now())
-		-- It opens on a page with something to reveal, on the first of them; otherwise where it was left.
-		local hasHidden = false
-		for key in Parts.CATEGORIES do
-			local enemy = firstHidden(key)
-			if not enemy then continue end
-			state.Category(key)
-			state.CategoryAt(UiClock.Now())
-			choose(enemy.Id)
-			hasHidden = true
-			break
-		end
-		local event = if hasHidden then nil else firstHiddenEvent()
-		if event then
-			state.Category(Parts.EVENTS)
-			state.CategoryAt(UiClock.Now())
-			chooseEvent(event.Id)
-			hasHidden = true
-		end
-		for _, key in RELIC_PAGES do
-			if hasHidden then break end
-			local relic = firstHiddenRelic(key)
-			if not relic then continue end
-			state.Category(key)
-			state.CategoryAt(UiClock.Now())
-			chooseRelic(relic.Id)
-			hasHidden = true
-		end
-		local recipe = if hasHidden then nil else firstNewPotion()
-		if recipe then
-			state.Category(Parts.POTIONS)
-			state.CategoryAt(UiClock.Now())
-			choosePotion(recipe.Id)
-		end
+		local key = pageToOpen()
+		if not key then return end
+		state.Category(key)
+		state.CategoryAt(UiClock.Now())
+		showFirst(key)
 	end)
 	revealPage()
 	revealEvents()
@@ -483,50 +478,30 @@ local function voice(enemyId: number, line: "Idle" | "Attack")
 	if sounds and name then SoundsCore.PlayUINamed(sounds.Group, name) end
 end
 
+-- The hand picks `id` of page `key`: its NEW comes off. Whether it was not the pick already.
+local function pick(key: number, id: number): boolean
+	markRead(key, id)
+	if SELECTED[key]() == id then return false end
+	choose(key, id)
+	SoundsCore.PlayClick()
+	return true
+end
+
 local actions: Types.TIndexActions = {
 	Close = IndexController.Close,
 	PickCategory = pickCategory,
 	-- A found enemy greets the pick in its own voice.
 	Select = function(enemyId: number)
-		if state.Unread()[enemyId] then
-			local unread = table.clone(state.Unread())
-			unread[enemyId] = nil
-			state.Unread(unread)
-		end
-		if state.Selected() == enemyId then return end
-		choose(enemyId)
-		SoundsCore.PlayClick()
-		if isFound(enemyId) then voice(enemyId, "Idle") end
+		if pick(1, enemyId) and isFound(enemyId) then voice(enemyId, "Idle") end
 	end,
 	SelectEvent = function(eventId: number)
-		if state.EventsUnread()[eventId] then
-			local unread = table.clone(state.EventsUnread())
-			unread[eventId] = nil
-			state.EventsUnread(unread)
-		end
-		if state.SelectedEvent() == eventId then return end
-		chooseEvent(eventId)
-		SoundsCore.PlayClick()
+		pick(Parts.EVENTS, eventId)
 	end,
 	SelectRelic = function(relicId: number)
-		if state.RelicsUnread()[relicId] then
-			local unread = table.clone(state.RelicsUnread())
-			unread[relicId] = nil
-			state.RelicsUnread(unread)
-		end
-		if state.SelectedRelic() == relicId then return end
-		chooseRelic(relicId)
-		SoundsCore.PlayClick()
+		pick(Parts.RELICS, relicId)
 	end,
 	SelectPotion = function(recipeId: number)
-		if state.PotionsUnread()[recipeId] then
-			local unread = table.clone(state.PotionsUnread())
-			unread[recipeId] = nil
-			state.PotionsUnread(unread)
-		end
-		if state.SelectedPotion() == recipeId then return end
-		choosePotion(recipeId)
-		SoundsCore.PlayClick()
+		pick(Parts.POTIONS, recipeId)
 	end,
 	Poke = function()
 		stamp(state.PokedAt, UiClock.Now())
@@ -567,6 +542,9 @@ local actions: Types.TIndexActions = {
 	Stir = function(seconds: number)
 		stir(UiClock.Now() + seconds)
 	end,
+	ClaimAll = claims.ClaimAll,
+	MarkGlyph = claims.MarkGlyph,
+	MarkWindow = claims.MarkWindow,
 }
 
 -- The server's word on the relics found (or, `isPassives`, the passives taken: their upgrade Ids), as Sync's on the
@@ -634,6 +612,9 @@ IndexController.OnStart = function()
 		end,
 		Root = GamepadController.RootOf("Index"),
 		Gui = "Index",
+		Keys = {
+			{ Key = Enum.KeyCode.ButtonX, Button = { "ClaimAll" }, Press = claims.ClaimAll },
+		},
 	})
 	vide.mount(function()
 		-- The lab's recipes found, copied in so the screen's pieces read only this state. One new while its page is on
@@ -647,9 +628,12 @@ IndexController.OnStart = function()
 			end)
 		end)
 
-		-- Drawn only while it is up or still leaving: shut, the screen costs nothing.
+		-- Drawn only while it is up, still leaving, or its Gems are still in the air: shut, the screen costs nothing.
 		local isDrawn = vide.derive(function(): boolean
-			return state.IsOpen() or state.Now() - state.ToggledAt() < Tune.LEAVE_SECONDS
+			return state.IsOpen() or state.Now() - state.ToggledAt() < Tune.LEAVE_SECONDS or claims.IsPayingOut()
+		end)
+		vide.effect(function()
+			isAnyWaiting = Parts.ElsewhereGems(state) > 0
 		end)
 
 		return create("ScreenGui")({
@@ -672,11 +656,15 @@ IndexController.OnStart = function()
 					return Screen.Build(state, actions)
 				end),
 			}),
+			claims.Layers(),
 		})
 	end, LocalPlayer:WaitForChild("PlayerGui"))
 
 	RunService.PreRender:Connect(frameLabel("IndexController", function()
-		if #dueSounds > 0 then playDueSounds(UiClock.Now()) end
+		local now = UiClock.Now()
+		if #dueSounds > 0 then playDueSounds(now) end
+		if isAnyWaiting and state.IsOpen() then state.Pulse(now) end
+		claims.Step(now)
 	end))
 
 	local camera = Workspace.CurrentCamera
@@ -742,5 +730,15 @@ end)
 ServerNetworkIndex.PassivesSync.On(function(upgradeIds: { number }, found: { number }, isNew: { boolean })
 	syncRelics(upgradeIds, found, isNew, true)
 end)
+
+ServerNetworkIndex.ClaimedSync.On(function(pages: { number }, dataIds: { number })
+	local claimed = {}
+	for index, key in pages do
+		claimed[Parts.PrizeKey(key, Parts.RecordId(key, dataIds[index]))] = true
+	end
+	state.Claimed(claimed)
+end)
+
+ServerNetworkIndex.Claimed.On(claims.Answer)
 
 return Ignis.Register(IndexController)

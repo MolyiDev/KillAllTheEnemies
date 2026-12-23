@@ -95,6 +95,10 @@ local Layout = table.freeze({
 	ROW_ICON_SIZE = 42,
 	ROW_LABEL_X = 80,
 	ROW_LABEL_SIZE = 26,
+	-- A plate with a line under its caption: both middles, and the line's letters.
+	ROW_LABEL_UP = 24,
+	ROW_NOTE_Y = 51,
+	ROW_NOTE_SIZE = 20,
 	ROW_VALUE_RIGHT = 566,
 	ROW_VALUE_SIZE = 34,
 
@@ -253,6 +257,8 @@ extractedPanel.Host = nil :: Instance?
 -- What the run paid this player and what it was, for Extracted.
 export type TRun = {
 	RunGems: number,
+	-- Of them, those the Roblox friends in the run added (0: none there).
+	FriendGems: number,
 	Bonus: number,
 	-- The bonus's share of the run's Gems (0.3: +30%).
 	Share: number,
@@ -734,7 +740,10 @@ local function payRow(clock: TClock, spec: { [string]: any }): Frame
 		}),
 		Lettered.Words({
 			AnchorPoint = Vector2.new(0, 0.5),
-			Position = UDim2.fromOffset(Layout.ROW_LABEL_X, Layout.ROW.Y / 2),
+			Position = UDim2.fromOffset(
+				Layout.ROW_LABEL_X,
+				if spec.Note then Layout.ROW_LABEL_UP else Layout.ROW.Y / 2
+			),
 			Size = Layout.ROW_LABEL_SIZE,
 			MaxWidth = 330,
 			Color = spec.Color,
@@ -744,6 +753,20 @@ local function payRow(clock: TClock, spec: { [string]: any }): Frame
 			TextTransparency = dim,
 			ZIndex = 4,
 		}),
+		if spec.Note
+			then Lettered.Words({
+				Name = "Note",
+				AnchorPoint = Vector2.new(0, 0.5),
+				Position = UDim2.fromOffset(Layout.ROW_LABEL_X, Layout.ROW_NOTE_Y),
+				Size = Layout.ROW_NOTE_SIZE,
+				MaxWidth = 330,
+				Color = Palette.Lavender,
+				TextXAlignment = Enum.TextXAlignment.Left,
+				IsVerbatim = true,
+				Text = spec.Note,
+				ZIndex = 4,
+			})
+			else {},
 		Lettered.Words({
 			AnchorPoint = Vector2.new(1, 0.5),
 			Position = UDim2.fromOffset(Layout.ROW_VALUE_RIGHT, Layout.ROW.Y / 2),
@@ -815,6 +838,9 @@ function extractedPanel.Extracted(run: TRun, order: number, buttons: TButtons): 
 			Name = "RunGems",
 			Icon = EIcons.Gem,
 			Label = "RUN GEMS",
+			Note = if run.FriendGems > 0
+				then Translate.F("FRIEND BOOST  +{gems} GEMS", { gems = Components.Commas(run.FriendGems) })
+				else nil,
 			Color = Colors.GEM,
 			Amount = run.RunGems,
 		},

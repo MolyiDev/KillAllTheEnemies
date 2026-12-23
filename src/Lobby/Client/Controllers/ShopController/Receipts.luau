@@ -166,9 +166,9 @@ local function vipRows(isRestricted: boolean): { Types.TReceiptRow }
 	local rows: { Types.TReceiptRow } = {
 		{ Text = "VIP TAG IN CHAT AND OVER YOUR HEAD", Accent = gold, Picture = EIcons.Crown },
 		{
-			Count = math.floor(ShopCore.VIP_GEMS * 100),
+			Count = math.floor(ShopCore.VIP_GEMS * 100 + 0.5),
 			Suffix = "%",
-			Text = "MORE GEMS FROM EVERY RUN",
+			Text = "MORE GEMS AND XP FROM EVERY RUN",
 			Accent = GEM,
 			Picture = EIcons.Gem,
 		},
@@ -194,7 +194,11 @@ local function contentRows(offer: ShopCore.TOffer, context: TContext): { Types.T
 		return { gemsRow(context.Refund, paysGems) }
 	end
 	if offer.Section == "Passes" then
-		if offer.Name == "Vip" then return vipRows(context.IsRestricted) end
+		if offer.Name == "Vip" then
+			local rows = vipRows(context.IsRestricted)
+			table.insert(rows, 1, gemsRow(offer.Contents[1].Amount :: number, paysGems))
+			return rows
+		end
 		return PERKS[offer.Name] or {}
 	end
 

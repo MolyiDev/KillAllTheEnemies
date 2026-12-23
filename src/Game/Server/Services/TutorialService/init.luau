@@ -13,9 +13,11 @@ local Workspace = game:GetService("Workspace")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local Signal = require(ReplicatedStorage.Packages.Signal)
 local Network = require(ServerScriptService.GlobalServer.Network)
+local NetworkMeta = require(ServerScriptService.GlobalServer.NetworkMeta)
 local AbilityService = require(ServerScriptService.GlobalServer.Services.AbilityService)
 local AnalyticsEventsService = require(ServerScriptService.GlobalServer.Services.AnalyticsEventsService)
 local DatabaseService = require(ServerScriptService.GlobalServer.Services.DatabaseService)
+local EquipmentService = require(ServerScriptService.GlobalServer.Services.EquipmentService)
 local AOIService = require(script.Parent.AOIService)
 local BossIntroService = require(script.Parent.BossIntroService)
 local BossService = require(script.Parent.BossService)
@@ -59,6 +61,7 @@ local TPlayerEvents = require(ReplicatedStorage.Types.Events.TPlayerEvents)
 
 local ServerNetworkCutscenes = Network.Server.Cutscenes
 local ClientNetworkCutscenes = Network.Client.Cutscenes
+local ServerNetworkTutorial = NetworkMeta.Server.Tutorial
 local EBeats = TutorialCore.EBeats
 local ESteps = TutorialCore.ESteps
 local SCENES = TutorialCore.SCENES
@@ -296,8 +299,8 @@ local Tune = table.freeze({
 	REX_AIM_EVERY = 0.1,
 	SLOW_AFTER = 0.5,
 	SLOW_MOST = 8,
-	-- As the slow motion starts, every body this near the commander, or this near the line from the T-Rex to them, is
-	-- down.
+	-- As the camera cuts to the Cannon's scene, every body this near the commander, or this near the line from the T-Rex
+	-- to them, is gone.
 	CLEAR_ROUND = 30,
 	CLEAR_LANE = 10,
 	-- The monsters' clock under the slow motion's while the prompt waits (he hangs in his burst, never stopped), and
@@ -382,7 +385,7 @@ local PHASE_STEPS: { [string]: string } = table.freeze({
 })
 -- How a beat ended (TutorialBeat's): they played it, pressed its prompt, had it pressed for them, never did it and it went
 -- on, had GOOBER end it, it was stuck, or they went back to the lobby in it.
-type THow = "Played" | "Pressed" | "PressedForThem" | "Ignored" | "Helped" | "Stuck" | "Left"
+type THow = "Played" | "Pressed" | "PressedForThem" | "Ignored" | "Helped" | "Stuck" | "Left" | "Skipped"
 
 -- One crystal's pour: when it starts shining (game clock), how long it pours after its charge and how many climb out of
 -- it, the crystal (its index in the field) picked as it starts, and how many shards have left it.
@@ -532,22 +535,26 @@ local POD_DOME = "TutorialPodDome"
 -- os.clock() as the Decoy's prompt came up for each player, and whose prompt was pressed for them (EBeats.PressedFor).
 local askedAt: { [Player]: number } = {}
 local pressedFor: { [Player]: boolean } = {}
+-- Who held to skip the intro (EBeats.Skipped): its scenes run on through are not told as seen.
+local skippedIntro: { [Player]: boolean } = {}
 -- Whose prompt the world is slowed under (slowUnder), nil with none.
 local slowFor: Player? = nil
 -- `tutorial scene <n>`: the scene the next tutorial starts at (Begin takes it), nil from the start.
 local jumpTo: number? = nil
--- The landing (StationController/Scenes' number): where somebody who has seen the intro before starts.
-local LANDING_SCENE = 6
 
 -- Starts the next run as the tutorial or as an ordinary one: the tutorial is always played as the Human, whose
 -- Decoy and Orbital Cannon it teaches. `scene` (`tutorial scene <n>`, StationController/Scenes' number): the tutorial
--- starts there.
+-- starts there. Everybody wears nothing of theirs for it, and stays so past its end: their own is back on with the
+-- next run (MatchService), never in front of the results.
 function TutorialService.SetOn(isOn: boolean, scene: number?)
 	TutorialService.IsOn = isOn
 	unsavedRun.IsOn = isOn
 	CutsceneService.IsSkippable = not isOn
 	jumpTo = if isOn then scene else nil
 	AbilityService.RunClass = if isOn then EClassesIds.Human else nil
+	if not isOn then return end
+	EquipmentService.SetBare(true)
+	ServerNetworkTutorial.Coming.FireAll()
 end
 
 -- Whether `player`'s intro is playing.
@@ -591,13 +598,18 @@ local function pickMix(i: number): number
 	return Tune.MIX[(i - 1) % #Tune.MIX + 1]
 end
 
--- Every body `isTaken` says goes down, paid to `killer` (nil: to nobody).
-local function killWhere(killer: any?, isTaken: (position: vector, entity: any) -> boolean)
+-- Every body `isTaken` says.
+local function bodiesWhere(isTaken: (position: vector, entity: any) -> boolean): { any }
 	local taken = {}
 	for entity, position in EnemyBodies do
 		if isTaken(position, entity) then table.insert(taken, entity) end
 	end
-	EnemiesService.KillMultiple(killer, taken, Tune.BLAST_DAMAGE)
+	return taken
+end
+
+-- Every body `isTaken` says goes down, paid to `killer` (nil: to nobody).
+local function killWhere(killer: any?, isTaken: (position: vector, entity: any) -> boolean)
+	EnemiesService.KillMultiple(killer, bodiesWhere(isTaken), Tune.BLAST_DAMAGE)
 end
 
 -- Open floor at (x, z) near `y` for one of the dead to climb out on, or nil: never inside a pod or a crystal, where a
@@ -1492,8 +1504,9 @@ local function rexAt(run: TStory): vector?
 	return EnemyWorld:get(rex, Components.Position)
 end
 
--- The commander's own ground, and the T-Rex's way to them: every body on it goes down (paying nothing: their coins
--- filled the lens), so the Cannon's scene, whose cameras stand there, is the two of them.
+-- The commander's own ground, and the T-Rex's way to them: every body on it is taken away with no death (one falling
+-- would hang in the slow motion before the lens), so the Cannon's scene, whose cameras stand there, is the two of them.
+-- Only behind the cut to it (charge): taken as he burst out, half a second before, they were seen to vanish.
 local function clearGround(run: TStory)
 	local feet = feetOf(run.Player)
 	if not feet then return end
@@ -1502,20 +1515,22 @@ local function clearGround(run: TStory)
 	local along = vector.create(feet.x - from.x, 0, feet.z - from.z)
 	local length = vector.magnitude(along)
 	along = if length > 1e-3 then along / length else vector.create(0, 0, 1)
-	killWhere(nil, function(position: vector, entity: any): boolean
+	local taken = bodiesWhere(function(position: vector, entity: any): boolean
 		if entity == rex then return false end
 		local away = vector.create(position.x - from.x, 0, position.z - from.z)
 		local ahead = vector.dot(away, along)
 		local isInLane = ahead >= 0 and ahead <= length and vector.magnitude(away - along * ahead) <= Tune.CLEAR_LANE
 		return isInLane or flat(position, feet) <= Tune.CLEAR_ROUND
 	end)
+	for _, entity in taken do
+		EnemiesService.Remove(entity, true)
+	end
 end
 
 -- The T-Rex's charge in slow motion: the world at a crawl and the Cannon's prompt up.
 local function charge(run: TStory)
 	-- The slow motion from here is the Cannon's own.
 	slowFor = nil
-	clearGround(run)
 	TimeService.SlowMotion({
 		At = 0,
 		Scale = TutorialCore.SLOW_SCALE,
@@ -1524,7 +1539,10 @@ local function charge(run: TStory)
 		Out = TutorialCore.CANNON_OUT,
 	})
 	TimeService.SetEnemyCrawl(Tune.CRAWL)
+	-- The scene told first and the ground cleared after it, in one step of the server: they reach the client together, in
+	-- that order, so the bodies go on the frame the camera cuts.
 	tell(run.Player, ESteps.Charge, rexAt(run))
+	clearGround(run)
 	phaseTo(run, "Charge")
 end
 
@@ -1713,7 +1731,13 @@ local function board(run: TStory)
 	-- Played before the phase is the escape's: a scene still playing ends as this one starts, and its end must not be
 	-- taken for the escape's. Live: the crowd claws at the pod's dome and its fire burns under it (a held match froze
 	-- both).
-	CutsceneService.Play(TutorialCore.ESCAPE_SECONDS, nil, true)
+	-- The one scene of the tutorial's a hold skips here (the intro's skip is its client's own): to its results.
+	CutsceneService.IsSkippable = true
+	CutsceneService.Play(
+		TutorialCore.ESCAPE_SECONDS,
+		PodCore.SKIP_FADE_SECONDS + TutorialCore.ESCAPE_RESULTS_SECONDS,
+		true
+	)
 	-- With the door's way: a client that never saw the pod fall (`tutorial scene`) faces it by that.
 	tellPod(run, ESteps.Escape, frame)
 	phaseTo(run, "Escape")
@@ -1837,8 +1861,6 @@ local function stepStory(run: TStory)
 			if not isUnder then
 				run.RexStage = "Up"
 				run.SlowAt = now + Tune.SLOW_AFTER
-				-- His burst throws down the dead round them: down on the sand by the slow motion, never hung in the lens.
-				clearGround(run)
 			end
 		elseif now >= run.SlowAt then
 			charge(run)
@@ -2046,7 +2068,7 @@ function TutorialService.Begin(players: { Player }): boolean
 	if not frame then return false end
 	-- `tutorial scene <n>`'s scene, once (`tutorial on` is its 1); 0 from the start. Nobody back in a tutorial they left
 	-- sits through the whole intro again.
-	local scene = jumpTo or (if haveLanded(players) then LANDING_SCENE else 0)
+	local scene = jumpTo or (if haveLanded(players) then SCENES.LANDING else 0)
 	jumpTo = nil
 	-- A fresh story: nothing of the run before it left standing (the console's `tutorial on` mid-run).
 	EnemiesService.ClearAll()
@@ -2070,6 +2092,7 @@ function TutorialService.Begin(players: { Player }): boolean
 		CharacterService.SetGod(player, true)
 		hold(player, waitAt, true)
 		beats[player] = 0
+		skippedIntro[player] = nil
 		ServerNetworkCutscenes.TutorialField.Fire(player, crystals, scene)
 		if not isPastIntro then
 			ServerNetworkCutscenes.TutorialIntro.Fire(player, { At = frame.Position, Yaw = PodCore.YawOf(frame) })
@@ -2104,6 +2127,7 @@ function TutorialService.Stop()
 	table.clear(thrown)
 	table.clear(askedAt)
 	table.clear(pressedFor)
+	table.clear(skippedIntro)
 	table.clear(beats)
 	table.clear(ring)
 	landing = nil
@@ -2118,6 +2142,12 @@ function TutorialService.Stop()
 	TimeService.SetEnemyCrawl(1)
 end
 
+-- `player` has come to a moment of the dig (a step of the onboarding funnel), if they are watching it.
+local function logDig(player: Player, step: string)
+	if skippedIntro[player] then return end
+	AnalyticsEventsService.LogOnboarding(player, step)
+end
+
 -- The intro's dig, on its client's beats (only while its intro has not reached the pod): the first hand, the dead all
 -- round Bravo, the T-Rex out of his heap, the cut to the station.
 local function digBeat(player: Player, beat: number)
@@ -2126,8 +2156,7 @@ local function digBeat(player: Player, beat: number)
 	local bravo = laid.Bravo
 	if beat == EBeats.DigHand then
 		-- Out from its crystal toward them until the floor is open: the nav grid walls a crystal past its drawn foot.
-		local mira = laid.Crystals[3].At
-		local hand = TutorialCore.DigHand(toVector3(bravo), toVector3(mira), laid.Crystals :: any)
+		local hand = TutorialCore.DigHand(laid.Crystals :: any)
 		local toward = Vector3.new(bravo.x - hand.X, 0, bravo.z - hand.Z)
 		toward = if toward.Magnitude > 1e-3 then toward.Unit else Vector3.zero
 		for _, step in Tune.DIG_HAND_STEPS do
@@ -2139,7 +2168,7 @@ local function digBeat(player: Player, beat: number)
 			end
 		end
 	elseif beat == EBeats.DigRise then
-		AnalyticsEventsService.LogOnboarding(player, "SceneDeadRising")
+		logDig(player, "SceneDeadRising")
 		digFor, digKillAt, digKeepAt = player, TimeCore.GameClock + 1.4, TimeCore.GameClock + 2.5
 		-- Their shards rain down thickest at first.
 		for i = 1, Tune.DIG_RISE do
@@ -2147,7 +2176,7 @@ local function digBeat(player: Player, beat: number)
 			raiseDig(laid, player, pickMix(i), Tune.DIG_NEAR, Tune.DIG_FAR, after)
 		end
 	elseif beat == EBeats.DigRex then
-		AnalyticsEventsService.LogOnboarding(player, "SceneRexBurst")
+		logDig(player, "SceneRexBurst")
 		killWhere(nil, function(position: vector): boolean
 			return flat(position, laid.Pit) <= Tune.DIG_REX
 		end)
@@ -2271,7 +2300,16 @@ ClientNetworkCutscenes.TutorialBeat.On(function(player: Player, beat: number, cr
 		local isIntro = beats[player] ~= nil
 		local isEscape = story ~= nil and story.Player == player and story.Phase == "Escape"
 		if not step or not (if (crystal :: number) <= 7 then isIntro else isEscape) then return end
+		-- A skip runs on to the Decoy's scene, which is seen.
+		if skippedIntro[player] and (crystal :: number) < SCENES.DECOY then return end
 		AnalyticsEventsService.LogOnboarding(player, step)
+		return
+	elseif beat == EBeats.Skipped then
+		-- With the seconds of it they sat through.
+		local wait = waited
+		if not beats[player] or not wait or skippedIntro[player] then return end
+		skippedIntro[player] = true
+		AnalyticsEventsService.LogTutorialBeat(player, "Intro", wait.For, "Skipped")
 		return
 	elseif beat == EBeats.PressedFor then
 		if beats[player] or (story and story.Player == player) then pressedFor[player] = true end
@@ -2373,9 +2411,10 @@ AbilityService.OnCast:Connect(function(player: Player, _, isUltimate: boolean, r
 end)
 
 -- The escape's scene is over, played out or skipped.
-CutsceneService.OnEnded:Connect(function()
+CutsceneService.OnEnded:Connect(function(wasSkipped: boolean)
 	local run = story
 	if not run or run.Phase ~= "Escape" then return end
+	if wasSkipped then run.How = "Skipped" end
 	finish(run)
 end)
 
@@ -2444,6 +2483,7 @@ TutorialService.OnPlayerDisconnected = function(player: Player)
 	beats[player] = nil
 	askedAt[player] = nil
 	pressedFor[player] = nil
+	skippedIntro[player] = nil
 	-- Their dig would raise its dead for ever.
 	if digFor == player then endDig() end
 	-- Whoever is left is not left in their slow motion (the Cannon's holds a minute and more).

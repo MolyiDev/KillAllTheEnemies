@@ -9,7 +9,8 @@ after another, on the device it runs on. Started 2026-12-17.
 | --- | --- |
 | `python3 tools/bench/bench.py studio game\|lobby <label>` | A whole place in a playtest of its own, the MicroProfiler read for every phase (~45-60 min). `--fast`: without it (~25-35 min). `--only=screen/Shop,boss/`: the cases whose names hold a word. `--keep`: leave the playtest up |
 | `... --hidden` | Lets Studio's window be off the screen: what the scripts and the UI cost is right, the world is not drawn |
-| the console's `bench [words]`, or the admin panel's BENCHMARK card (a phone has no console key), then `python3 tools/bench/bench.py phone <label> [--dumps]` | The same cases on the phone, read off `adb logcat` (long lines come in pieces it joins; it logs the skin's heat a case, saves after each and takes a dropped log up again); `--dumps` also fetches a MicroProfiler dump 1 s into every phase (`tools/phone/mp.py`). A word after `-` leaves out what holds it (`-flash,-admin`) |
+| the console's `bench [words]`, or the admin panel's BENCHMARK card (a phone has no console key), then `python3 tools/bench/bench.py phone <label> [--dumps]` | The same cases on the phone, read off `adb logcat` (long lines come in pieces it joins; it logs the skin's heat a case, saves after each and takes a dropped log up again); `--dumps` also fetches a MicroProfiler dump 1 s into every phase (`tools/phone/mp.py`). A word after `-` leaves out what holds it (`-flash,-admin`); one after `>` starts there (`>boss`), for a run the phone cut short |
+| `tools/phone/start_bench.sh lobby\|game "<words>" <picture>` | Fills in the BENCHMARK card on a phone over USB, so nobody touches it |
 | `bench.py report <run>` / `case <run> <name>` / `compare <before> <after> [ms]` | The heaviest, the longest frames and what was left behind / one case with its timers / what moved |
 
 Runs are in `runs/` (the 2026-12-17 ones below).
@@ -25,11 +26,39 @@ Runs are in `runs/` (the 2026-12-17 ones below).
 - A case sets itself up with the console's commands. `BenchService` puts a class and looks on the runner's save for it
   and puts back what was there as the bench ends or the player leaves.
 
+- **What it covers since 2026-12-22** beside those lists. Both places: the place with nothing on (`idle/stand`,
+  `place/spawn`) again every 14 cases, so a phone's slowing as it heats is told from a dear case (`report` prints it),
+  and the game's memory a phase. Match: 740 bodies, waves 5, 20 and 45 as they come, first person, each debuff, every
+  relic at once, the stall and its Mythic Chest, the weapon pad, the siege's prize, the toasts and reveals, the arrival,
+  the wipe and its REVIVE, and `tutorial/whole`, one phase a scene or beat. Lobby: each offer's card, the hero's films, a
+  receipt, the trial's question, the weapons' COLORS, WELCOME BACK, the gift's toast, a donation's rain, a spin, the
+  daily gun, the index's and achievements' reveals, the theatre, a visit to the black market, the party's invite list,
+  and `tutorial/lobby` (GOOBER's gifts).
+- Something that goes on by itself is a case made with `Kit.Through` (a phase lasts until the next stage is reached). A
+  card only the server sends is a line in `BenchService`'s `SHOWS`: sent to the runner alone, giving nothing.
+- `tutorial/whole` starts the run over, twice. `tutorial/lobby` takes the UZI and the Decoy's levels off the save as the
+  console's `tutorial on` does; `BenchService` puts them back after the case, as the bench ends, or as the player leaves.
+- Not covered: Roblox's own menu over the match (the PAUSED card), a party's invitation from another player, other
+  players' bodies, and what costs or gives for real (purchases, claims).
+
 ## Traps
+
+- **A phone nobody touches spoils its own bench, twice** (2026-12-22). Samsung's Game Booster locks the touch screen after
+  3 minutes and holds the game to 15 fps, then to 5 ten minutes later (every phase reads a flat 65 or 200 ms, with the
+  scripts' and the GPU's times unchanged); Roblox drops the player at 20 (code 278), and the client goes on running cases
+  with no server. `bench.py phone` touches the screen over USB, and stops with the word to go on from on either.
+
+- After a lobby bench, rejoin before judging the lobby by eye: the cards shown for nothing (the daily gun) stay as shown,
+  and the Gems counter holds back Gems that were never given.
+- The index pays what its pages owe as they are looked at, once: a lobby bench collects it, as opening the index does.
+- A screen that never came up reads as one that costs nothing: a case gives `IsUp`, and `report` says so when it never was.
 
 - **Studio's window on a hidden desktop draws the UI and no world** (0, or a frozen number of, draw calls). The tool
   stops then, unless `--hidden`.
 - **240 fps hides work**: rank by the engine's CPU time (`report` does), not by the frame's length.
+- **A phase that was one long freeze read as no frames and 0 ms** until 2026-12-22 night (ORDERS and its ACHIEVEMENTS
+  tab, 1.3-1.6 s each, went unseen in the runs before): "0 of 0" frames in an older run means that. `Meter` counts the
+  frame under way as the phase ends now.
 - A hitch is the frame BEFORE the one that sees it, and the profiler has it a few frames later still. The first version
   skipped the frames after each snapshot and lost every screen's opening: the shop's 147 ms read as 31.
 - Studio plugins show up in a frame (`Script_ParticleEditor`, 22 ms when emitters arrive). The profile leaves their own
@@ -161,3 +190,91 @@ cutting a job keeps the frame short, and Actors make a cut job finish sooner.
 
 The filling images were on nothing: what 80 MiB of paintings drawn in a match does to the phone's memory is not measured.
 Runs: `runs/2026-12-21_1106-lobby-paint-budget.json`, `runs/2026-12-21_1119-phone-paint-budget.json`.
+
+## The phone, the whole Lobby (2026-12-22)
+
+Galaxy A13, graphics level 1, 39.6-41.0 C skin (hot from the start, steady), `runs/2026-12-22_2047-phone-phone-lobby-clean.json`:
+257 cases, no error, none skipped, every screen really opened. The spawn read 66 ms at first, then 45-62 ms the whole
+run: no slowing as it went on. (`runs/spoiled-2026-12-22` is the first try, capped by the phone: never read it.)
+
+| Group | P50 (ms a frame) | Longest frame | GPU |
+| --- | --- | --- | --- |
+| place | 53 | 260 | 37 |
+| screen | 57 | 1,060 | 39 |
+| offer | 70 | 460 | 54 |
+| gun, ability, look, trick | 43-47 | 348 | 27-31 |
+
+**What stands out is freezes, not the steady rate:** 63 phases in 50 cases held a frame of 200 ms or more. The longest
+(ms): the index's reveals turning a page 1,500; the index's tabs 1,060 / 688 / 665; opening the Mutation Lab 896, the
+Black Market 783 (and 859 the second time), the Index 718, LEVEL REWARDS 692 (the second time), the Shop 607, CHARACTER
+472, WEAPONS 370; the market taking the player in 564; the TITLES page scrolled 557 (and 167 ms a frame as it scrolls,
+the slowest thing in the lobby). The shop runs at 120 ms a frame while it opens and scrolls.
+Our own hooks, mean ms a frame: `UiClock` 2.9, `TheatreController` 2.0 (also behind open screens), `RangeController` 1.0.
+
+Loading, no recording attached: ready 11.0-11.6 s after the screen began (four joins), as on 2026-12-21. The UI's images
+were never in by the time the wait ran out.
+
+Fixed after it (measured on the phone below, "The fixes on the phone"): the index's, weapons', lab's, market's and rewards' cards built
+in turn (`Kept.InTurn`), the market's screen kept, the titles' rows drawn only by the window, the theatre held behind a
+blurred lobby, and the Lich's crown thrown out of the world below 25 fps (`springStep`; no error, so no bench sees it).
+
+## The phone, the whole match (2026-12-22)
+
+The same phone, 38.9-40.6 C, `runs/*-phone-phone-game-clean.json`: 219 cases over about an hour, no error, none skipped,
+no slowing (idle 28-35 ms all along). P50 by group, ms a frame: idle 33, event and mission 34, enemy 34, boss 41, crowd 45,
+look 52, gun 54, ability 61, **tutorial 73**. 740 bodies: 79 standing round, 99 running, 95 firing.
+
+- **The tutorial ran at 12-14 fps throughout, 7 at the stand.** 19-27 ms of each frame was `TutorialController`, 80% of it
+  (probed in Studio) `meteorPieces.Step`: every one of its 52 crystals had its glow, wobble, hum and ~35 shine Textures
+  worked out every frame, seen or not. One at rest out of view is not stepped now, and the shine climbs only near the
+  camera: 0.05-0.3 ms a frame in Studio held at 20 fps on the Low tier, where 40 fps on High had read 1.4-2 before. Not
+  measured on the phone yet. The rest of its frame is unexplained: `CameraController` 4-8 ms in scenes. (Stopping the
+  shine alone changed nothing on a PC: measure the parts before fixing one.)
+- **Its scenes played in slow motion under 30 fps, and its last (13, the dig and results) never came**: `CameraController`
+  told a scripted scene of 1/30 s a frame at most, and the server ends the escape at 39 s. `Script(step, nil, true)` steps
+  a scene that keeps its own time through all of a slow frame; at 14 fps in Studio every scene now lasts what it does at
+  240. The case says so when the last scene is not reached. Both on the phone since: below.
+- Freezes of 200 ms or more: the tutorial's start 1,088, its scenes 1 and 12 619 and 459, a nuke on 740 bodies 407, the
+  Spider Queen's intro 360, the T-Rex's 254, sent back from the rest 245.
+- Frenzy: `EquipmentWearController` 25 ms and `AbilityController` 15-18 ms a frame through its cast; not looked into.
+
+## The fixes on the phone (2026-12-22, night; Lobby 3195, match 2826)
+
+The same phone, 37.9-39.2 C. `runs/*-phone-lobby-fixed.json` (115 cases, no error) against `*-phone-lobby-clean.json`,
+`runs/*-phone-game-fixed.json` against `*-tutorial-cool-old-build.json`. Longest frame, ms:
+
+| | Before | After |
+| --- | --- | --- |
+| The index's reveals, a page turned | 1,500 | 149 |
+| The index's tabs | 1,060 / 688 / 665 | 139 / 130 / 210 |
+| The Black Market, first open / again | 783 / 859 | 309 / 83 |
+| The market taking the player in / its restock | 564 / 374 | 185 / 124 |
+| The Mutation Lab / LEVEL REWARDS again | 896 / 692 | 321 / 201 |
+| TITLES scrolled (and its mean) | 557 (219) | 125 (87) |
+| The tutorial's scene 12 | 406 | 109 |
+
+**The tutorial: 73-91 ms a frame -> 26-51 (the stand 152 -> 98), every scene at its real length (scene 1 36 s -> 15), its
+ending reached.** `TutorialController` 19-28 ms a frame -> 0.7-10.6.
+
+Fixed after those runs, in Studio only (longest frame there, `runs/*-lobby-openings*.json`, `*-game-freezes*.json`):
+
+- **The Shop's first open, 79 -> 29 ms**: built ahead once the loading screen has lifted, first in line (`Kept.Show`'s
+  `isAhead`, `Kept.LaterInTurn`), and again while shut when its prices come (they came after it was built, so it was built
+  again in the frame it opened). Its bundle's 3D show starts 0.12 s after its card, for the offers too.
+- **CHARACTER's first open, 87 -> 38**: `GamepadController` walked the gui's 16,000 objects at every open with no pad in use;
+  the class's panel was built in that frame (`ShownClass` follows the class worn until the first open).
+- **ORDERS' ACHIEVEMENTS tab**: 1,028 ms on the phone, its cards built in turn now; 36 in Studio.
+- **A nuke on 740, 57 -> 30**: `EnemiesController` destroys 6 rigs a frame, the rest put far away first.
+- **Frenzy**: worn pieces are grown in place (`equipmentPieces.Readjust`), not cloned again every 5% of the growth:
+  `EquipmentWearController` 0.55 -> 0.14 ms a frame of the cast. What is left is `ScaleTo` on the body (`bodyScale`).
+- The chat is off until the loading screen lifts, and under a teleport's cover.
+
+How the first two were found: `ScriptProfilerService` around a bench case names the function (Studio's MicroProfiler shows
+the bench's own thread, `Script_NetworkMeta`, for all a case starts).
+
+## The AFK place on the phone, its first run (2026-12-23; version 533)
+
+`runs/*-phone-afk.json`, 38-39 C: 142 cases (places, screens, offers, looks), no error, none skipped. Lighter than the
+lobby: P50 35 ms a frame standing in it, 39 in its screens and looks, no slowing. Its long frames are the lobby's own
+first opens, on the build before the fixes above (Shop 617, the lab 505, CHARACTER 461, Index 424), and one of 924
+standing at the spawn, once in ten.

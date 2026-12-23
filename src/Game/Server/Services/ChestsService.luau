@@ -117,6 +117,8 @@ type TChest = {
 	PopsAt: number,
 	Gold: number,
 	Gems: number,
+	-- A boss's: the grade its Gold is paid by, its owner's damage alone.
+	GoldGrade: number,
 }
 
 local chests: { [number]: TChest } = {}
@@ -125,8 +127,15 @@ local nextId = 0
 local opened: { [Player]: number } = {}
 -- Game clock the next map chest turns up at (math.huge until the run's first is timed).
 local nextChestAt = math.huge
--- A boss's chests due to come up: where it fell, the game clock, and each player's grade.
-local bossDue: { { At: vector, Due: number, Round: number, Grades: { [Player]: number } } } = {}
+-- A boss's chests due to come up: where it fell, the game clock, and each player's grade, the one its Gold goes by too.
+type TBossDue = {
+	At: vector,
+	Due: number,
+	Round: number,
+	Grades: { [Player]: number },
+	GoldGrades: { [Player]: number },
+}
+local bossDue: { TBossDue } = {}
 -- The monsters a chest's opening is throwing out, and since when (game clock).
 local flung: { Shockwave.TFlung } = {}
 local flungAt = 0
@@ -206,6 +215,7 @@ local function place(grade: number, round: number, feet: vector, toward: vector?
 		PopsAt = math.huge,
 		Gold = 0,
 		Gems = 0,
+		GoldGrade = grade,
 	}
 	chests[chest.Id] = chest
 	mapRoom.Hold(holdKey(chest.Id), feet, Tune.ROOM.X / 2, Layout.REACH)
@@ -356,27 +366,35 @@ function ChestsService.Place(grade: number?, player: Player?): boolean
 	return placeForSale(grade, feet) ~= nil
 end
 
--- A boss that fell at `at` on wave `round`: each player's chest comes up round it by their share of its damage, after
--- its slow motion.
+-- A boss that fell at `at` on wave `round`: each player's chest comes up round it by their share of its damage and the
+-- teammates they healed under it, after its slow motion.
 local function owedBy(at: vector, round: number)
 	local players = Players:GetPlayers()
-	local damage = EnemiesService.BossDamage()
+	local damage, healing = EnemiesService.BossDamage(), EnemiesService.BossHealing()
 	local total = 0
 	for _, player in players do
 		total += damage[player] or 0
 	end
 	local grades: { [Player]: number } = {}
+	local goldGrades: { [Player]: number } = {}
 	for _, player in players do
 		local share = if total > 0 then (damage[player] or 0) / total else 1 / #players
-		grades[player] = ChestsCore.BossGrade(share, #players)
+		grades[player] = ChestsCore.BossGrade(share, #players, healing[player])
+		goldGrades[player] = ChestsCore.BossGrade(share, #players)
 	end
-	table.insert(bossDue, { At = at, Due = TimeCore.GameClock + Layout.BOSS_DELAY, Round = round, Grades = grades })
+	table.insert(bossDue, {
+		At = at,
+		Due = TimeCore.GameClock + Layout.BOSS_DELAY,
+		Round = round,
+		Grades = grades,
+		GoldGrades = goldGrades,
+	})
 end
 
 -- A boss's chests up now round where it fell, one for each player still here, each facing them, spread round evenly
 -- from the first player's side. Every floor is found before any is held: each prompt is its owner's alone, so the
 -- squad's own chests may stand within each other's reach.
-local function raiseBossChests(due: { At: vector, Round: number, Grades: { [Player]: number } })
+local function raiseBossChests(due: TBossDue)
 	local owners: { Player } = {}
 	for player in due.Grades do
 		if player.Parent then table.insert(owners, player) end
@@ -403,7 +421,8 @@ local function raiseBossChests(due: { At: vector, Round: number, Grades: { [Play
 		if not spot then continue end
 		local root = rootOf(owner)
 		local toward = if root then vector.create(root.Position.X, 0, root.Position.Z) else due.At
-		place(due.Grades[owner], due.Round, spot, toward, owner, Layout.BOSS_LIFE)
+		local chest = place(due.Grades[owner], due.Round, spot, toward, owner, Layout.BOSS_LIFE)
+		chest.GoldGrade = due.GoldGrades[owner]
 	end
 end
 
@@ -424,7 +443,7 @@ local function open(chest: TChest, player: Player, isBought: boolean)
 		local gems = if GEM_ZOMBIE and GEM_ZOMBIE.Treasure
 			then RoundCore.GetTreasurePot(GEM_ZOMBIE.Treasure, chest.Round, players) / players * Layout.BOSS_GEMS
 			else 0
-		chest.Gold = math.floor(gold * pay)
+		chest.Gold = math.floor(gold * (Layout.BOSS_PAY[chest.GoldGrade] or 1))
 		chest.Gems = math.floor(gems * pay)
 		if chest.Gold > 0 then EconomyService.AddGold(player, chest.Gold, EEconomySources.Chest) end
 		chest.Gems = if chest.Gems > 0

@@ -24,16 +24,16 @@ local Skull = {}
 local UP = Vector3.yAxis
 local FLAT = Vector3.new(1, 0, 1)
 
--- Its beats, in seconds from his eye catching (Escape's T.EYE): the twitch, the knocks of the shudder;
--- the turn of its eye to the lens after it. Nothing moves or falls before the twitch: grains running off it over a still
--- skull came out of nothing (the user's, 2026-12-21).
+-- Its beats, in seconds from his eye catching (Escape's T.EYE): the twitch, the knocks of the shudder, and the turn of its
+-- eye to the lens after it. Nothing moves or falls before the twitch: grains running off a still skull came out of
+-- nothing (the user's, 2026-12-21).
 local BEATS = table.freeze({
 	TWITCH = -1.25,
 	SHUDDER = -0.8,
 	TURN = 0.14,
 })
--- What is heard of it that no knock makes, and when: the tremor under the shudder, and the crack
--- his eyes light on in the boss's own rebuild, whose swell runs up to its beat (0.44 s in) as the eye snaps open.
+-- What is heard of it that no knock makes, and when: the tremor under the shudder, and the crack his eyes light on in the
+-- boss's own rebuild, whose swell runs up to its beat (0.44 s in) as the eye snaps open.
 local HEARD: { { any } } = table.freeze({
 	{ BEATS.SHUDDER, "RebuildStir" },
 	{ -0.31, "RebuildCrack" },
@@ -119,7 +119,6 @@ export type TSkull = {
 	Stage: CFrame,
 	IsReady: boolean,
 	IsPosed: boolean,
-	Now: CFrame,
 	Roll: TRock,
 	Nod: TRock,
 	Yaw: TRock,
@@ -244,7 +243,6 @@ function Skull.New(heap: Model): TSkull?
 		Stage = feet,
 		IsReady = false,
 		IsPosed = false,
-		Now = rest,
 		Roll = { Angle = 0, Speed = 0 },
 		Nod = { Angle = 0, Speed = 0 },
 		Yaw = { Angle = 0, Speed = 0 },
@@ -414,7 +412,6 @@ function Skull.Step(skull: TSkull, t: number, left: number, dt: number, lens: Ve
 		local to = (lens - foot) * FLAT
 		frame += to.Unit * (Tune.HEAVE * heave) + UP * (Tune.HEAVE_UP * heave)
 	end
-	skull.Now = frame
 	local parent = skull.Head.Parent :: Bone
 	put(skull.Head, frame, parent.TransformedWorldCFrame)
 	local jaw = skull.Jaw

@@ -498,7 +498,8 @@ pieces, `HudController/Results`): a beat 0.3 s late is dropped, never played in 
   loading screen (all of `UI` and `Music`), it still started in 0.02 s three minutes on in the quiet lobby. A match lets
   go of its earliest fetches as it needs the room (`warmAssets`' `hearOnce`), so every cue a place plays is held by
   its list there, UI included, and a show that draws its own models holds only its sounds (`warmAssets.ShowSounds`).
-- **Every cue has a rank**: Focus or Crowd, a loop on Effects, a Sound made in code given its bus, an ally's copy under
+- **Every cue has a rank**: Focus or Crowd, a loop on Beds, what is heard clear through slow motion on Clear (`SoundsCore`'s
+  `CLEAR_PATHS`: the Cannon, the prompts; the user's, 2026-12-22: "some sounds should not be muffled on the time stop"), what GOOBER and Bravo say on Voice, beside Effects, so no muffle at all reaches it (a screen's, being down's; the SOUND EFFECTS slider turns both), a Sound made in code given its bus, an ally's copy under
   the player's own ("What is heard first"). Level it against the gun bed (`mix.py beds`) and the music.
 - **Guns**: a gun with no `Sound` in its data fires silently until its round. The user wants no starter's sound
   standing in for another gun, and the old place's library sets are gone from the bank. A gun's round is judged on a
@@ -985,6 +986,18 @@ thing's flight, `Timing.FLY` before it lands. Changing
   `TRIM`); a wind-up keeps its lead and is played at its own beat (the throw at `WIND`, 0.3 s before it leaves).
 - **GOOBER at his small size is his stall's cues 1.18x as fast** (the cap, the draw), offered beside new families.
 - **His face's sound plays on every throw and on a change to hurt**, never on the first word (a late joiner's).
+
+### GOOBER's WELCOME BACK and the toy aura (`Review/WelcomeAura/`, 44 files shipped in one round)
+
+`UI/Welcome` (`ComebackController`'s scores; baked on `Timing.luau`: a change there asks for a new bake), his three lines in
+`Voices/Goober`, and `Equipment/Collector/<cue>/<toy>` (`toyParade`'s `Toy.Sound`).
+
+- **A cosmetic worn all day is heard only when something happens to it**: the toys' hops round a wearer and their cheer
+  every 8 s stay silent; climbing on, coming off, running after them and the one cheer after a fight are heard.
+- **A line said under a typed one must end before the next line starts** (`UI/Radio/speak` stops it): fit its pace to the gap.
+- **What lands where the game has a landing already gets no second one** ("I don't like how c adds a landing sound of its
+  own"): the flask flies, then only the LAB's potion lands.
+- **A sound on a part that is swapped out in mid air is cut**: hang it on the wearer's torso.
 
 ### The match's potions banner and souls (`Review/MatchMutation/`, shipped)
 
@@ -1800,7 +1813,7 @@ The tutorial's drop and the mission map's planet, one family for both (`Sounds.S
 - **A giant robot's servos are the Mecha pack's**, never a small robot's motor slowed (zapsplat's still centre at 1.4 to
   2.1 kHz at 0.55) nor a car window's motor (recorded foley, sent back with the rest of round 1).
 
-### The tutorial (`Review/Tutorial/`, 67 files shipped in two rounds, round 3 out)
+### The tutorial (`Review/Tutorial/`, 75 files shipped in four rounds)
 
 `Sounds.Station.Dig`, `Deck`, `Intro`, `Field`, `Cannon`, `Space`, `Photo`: every one plays flat.
 

@@ -6,10 +6,11 @@ local TData = require(ReplicatedStorage.Types.TData)
 
 local data: TData.TRelic = {
 	Id = ERelicsIds.SilverRounds,
-	Name = "Silver Rounds",
+	Name = "Silver Bullets",
 	Enabled = true,
 	Rarity = ERarities.Rare,
 	Icon = EIcons.RelicSilverRounds,
+	ModelName = "SilverRounds",
 	Description = "+{n}% damage to monsters at full health. Ammo: one held at a time",
 	PercentScale = 100,
 	Stats = {

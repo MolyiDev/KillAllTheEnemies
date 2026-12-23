@@ -1,6 +1,6 @@
--- What opens a difficulty (MapsCore.UNLOCK_BOSSES), on the real RoundService: reaching a boss's wave opens nothing,
+-- What opens a mission's difficulty (MapsCore.UNLOCK_BOSSES), on the real RoundService: reaching a boss's wave opens nothing,
 -- killing the boss does at once, before its wave is paid, for everybody there; a boss taken away with a lost run opens
--- nothing. Run after changing the unlocks or how a wave is cleared:
+-- nothing, and neither does one of another mission or of a run with none. Run after changing the unlocks or how a wave is cleared:
 --   lune run tools/lune/unlocks.luau "$PWD"
 local process = require("@lune/process")
 local Vector3 = require("@lune/roblox").Vector3
@@ -189,10 +189,14 @@ local RoundCore = H.require("ReplicatedStorage/Shared/Core/RoundCore")
 local RoundService = H.require(SERVER .. "Services/RoundService")
 local MAP = MapsCore.LIST[1].Name
 
-local function opens(player: any): string
+local MISSION, OTHER = "Crystals", "Drill"
+
+local function opens(player: any, mission: string?): string
 	local names = {}
 	for _, difficulty in MapsCore.DIFFICULTIES do
-		if MapsCore.IsDifficultyOpen(profiles[player], MAP, difficulty) then table.insert(names, difficulty) end
+		if MapsCore.IsDifficultyOpen(profiles[player], mission or MISSION, difficulty) then
+			table.insert(names, difficulty)
+		end
 	end
 	return table.concat(names, " ")
 end
@@ -221,6 +225,7 @@ local function bossUp(difficulty: string, round: number)
 	arrived = nil
 	table.clear(bodies)
 	RoundService.MapName, RoundService.Difficulty = MAP, difficulty
+	RoundService.MissionName = MISSION
 	RoundService.RecordKey = MapsCore.RecordKey(MAP, #players)
 	RoundService.JumpTo(round)
 	run(RoundCore.PREPARE_SECONDS + 15)
@@ -271,11 +276,34 @@ bossUp("Nightmare", 2 * every)
 remove(arrived, true)
 check(opens(ace) == "Normal Hard Nightmare Hell", `the second boss on Nightmare opens {opens(ace)}`)
 run(1)
-check(profiles[ace].DifficultyBest[MapsCore.DifficultyKey(MAP, "Nightmare")] == 2 * every, "and the clear kept it")
+check(profiles[ace].DifficultyBest[MapsCore.DifficultyKey(MISSION, "Nightmare")] == 2 * every, "and the clear kept it")
 
+-- Each mission has a ladder of its own.
+check(opens(ace, OTHER) == "Normal", `Crystals opened {opens(ace, OTHER)} on the drill`)
+news()
+bossUp("Normal", every)
+RoundService.MissionName = OTHER
+remove(arrived, true)
+check(opens(ace, OTHER) == "Normal Hard", `the drill's first boss opens {opens(ace, OTHER)} on it`)
+check(news() == "player1 2, player2 2", "and was not told")
+bossUp("Hard", 2 * every)
+RoundService.MissionName = nil
+local before = opens(ace, OTHER)
+remove(arrived, true)
+check(opens(ace, OTHER) == before, "a run with no mission opened a difficulty")
+
+-- Only the next one says what it asks.
+local fresh = { 0, 0, 0, 0 }
+for index = 3, #MapsCore.DIFFICULTIES do
+	local words = MapsCore.DifficultyRequirementText(index, fresh)
+	check(words == "Unlock Hard on this mission first", `{index} gives itself away: {words}`)
+end
+check(string.find(MapsCore.DifficultyRequirementText(3, { every, 0, 0, 0 }), "second boss") ~= nil, "Nightmare is told")
+
+local all = { 2 * every, 2 * every, 2 * every, 0 }
 for index = 2, #MapsCore.DIFFICULTIES do
 	local words =
-		`{MapsCore.DifficultyRequirementText(index)} | {table.concat({ MapsCore.DifficultyCardText(index) }, " ")}`
+		`{MapsCore.DifficultyRequirementText(index, all)} | {table.concat({ MapsCore.DifficultyCardText(index) }, " ")}`
 	check(not string.find(words, "nil"), `no word for a boss: {words}`)
 	print(words)
 end

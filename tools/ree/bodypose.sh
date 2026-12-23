@@ -8,11 +8,12 @@ GUN="$1"; MODEL="$(realpath "$2")"; OUT="$3"; MESHES="$(realpath "${MESHES:-Asse
 CONTENT=$(ls -d ~/.var/app/org.vinegarhq.Vinegar/data/vinegar/versions/*/content | head -1)
 REC="$OUT/record"
 mkdir -p "$REC"
-CTX="{\"Gun\":\"$GUN\",\"Model\":\"$MODEL\"}"
+CTX="{\"Gun\":\"$GUN\",\"Model\":\"$MODEL\"${5:+,$5}}"
 MOUNTS=(--mount ReplicatedStorage/Packages=Packages --mount ReplicatedStorage/Types=src/Global/Types
 	--mount ReplicatedStorage/Data=src/Global/Data --mount ReplicatedStorage/GlobalShared=src/Global/Shared
 	--mount ReplicatedStorage/Shared=src/Game/Shared --mount ReplicatedStorage/ServerUtils=src/Global/Server/Utils
-	--mount StarterPlayer/StarterPlayerScripts/GlobalClient=src/Global/Client)
+	--mount StarterPlayer/StarterPlayerScripts/GlobalClient=src/Global/Client
+	--mount StarterPlayer/StarterPlayerScripts/Client=src/Game/Client)
 ree record --harness tools/ree/BodyPose.luau --out "$REC" --seconds 5.2 --viewport 1280x720 --offline \
 	--context "$CTX" "${MOUNTS[@]}" > "$OUT/ree.log" 2>&1 || { tail -5 "$OUT/ree.log"; exit 1; }
 grep -o '"errors":[1-9][0-9]*' "$OUT/ree.log" && grep -o '"message":"[^"]*"' "$OUT/ree.log" | head -3

@@ -206,13 +206,15 @@ end
 
 -- The call drawn: the target's own key badge (Components.KeyBadge, the pad's glyph on a pad) grown, or TAP on the
 -- same cap on a touch screen, lit in `tint` as far as `glow`, then the word lettered. `dip` (0 to 1) is the key pressed.
+-- Returns it and its size at a scale of 1, worked out and never left to AutomaticSize: Press is as wide as the whole
+-- row, and such a child widens a self-sizing frame under a scale (UI.md, "A story's spotlight").
 local function callRow(
 	call: () -> TCall?,
 	tint: () -> Color3,
 	alpha: () -> number,
 	dip: () -> number,
 	glow: () -> number
-): Frame
+): (Frame, () -> Vector2)
 	local function keyOf(name: "Key" | "PadKey"): Enum.KeyCode?
 		local current = call()
 		local key = if current then current[name] else nil
@@ -233,13 +235,27 @@ local function callRow(
 		return math.max(Tune.KEY, TextFit.Width(Translate.T(TAP), tapSize) + Tune.TAP_PAD * 2)
 	end)
 
-	return create("Frame")({
+	local isKeyUp = vide.derive(function(): boolean
+		if call() == nil then return false end
+		return Pad.IsTouch() or (if Pad.IsActive() then padKey() else key()) ~= nil
+	end)
+	local function word(): string
+		local current = call()
+		return if current then current.Word else ""
+	end
+	local size = vide.derive(function(): Vector2
+		local wide, tall = TextFit.Width(Translate.T(word()), Tune.WORD), Tune.WORD + Lettered.DeepOf(Tune.WORD)
+		if not isKeyUp() then return Vector2.new(wide, tall) end
+		return Vector2.new(width() + Tune.KEY_GAP + wide, math.max(Tune.KEY, tall))
+	end)
+
+	local row = create("Frame")({
 		Name = "Row",
-		AutomaticSize = Enum.AutomaticSize.XY,
+		Size = UDim2.fromScale(1, 1),
 		BackgroundTransparency = 1,
 		create("Frame")({
 			Name = "Line",
-			AutomaticSize = Enum.AutomaticSize.XY,
+			Size = UDim2.fromScale(1, 1),
 			BackgroundTransparency = 1,
 			create("UIListLayout")({
 				FillDirection = Enum.FillDirection.Horizontal,
@@ -254,10 +270,7 @@ local function callRow(
 				Size = function()
 					return UDim2.fromOffset(width(), Tune.KEY)
 				end,
-				Visible = function()
-					if call() == nil then return false end
-					return Pad.IsTouch() or (if Pad.IsActive() then padKey() else key()) ~= nil
-				end,
+				Visible = isKeyUp,
 				create("Frame")({
 					Name = "Cap",
 					AnchorPoint = Vector2.new(0.5, 0.5),
@@ -338,10 +351,7 @@ local function callRow(
 			}),
 			Lettered.Words({
 				LayoutOrder = 2,
-				Text = function()
-					local current = call()
-					return if current then current.Word else ""
-				end,
+				Text = word,
 				Size = Tune.WORD,
 				Color = tint,
 				TextTransparency = alpha,
@@ -366,6 +376,7 @@ local function callRow(
 			end,
 		}),
 	})
+	return row, size
 end
 
 local Spotlight = {}
@@ -420,7 +431,6 @@ function Spotlight.New(order: number): TSpotlight
 	local callScale = Instance.new("UIScale")
 	local callAt = Instance.new("Frame")
 	callAt.Name = "Call"
-	callAt.AutomaticSize = Enum.AutomaticSize.XY
 	callAt.BackgroundTransparency = 1
 	callAt.ZIndex = 3
 	callAt.Visible = false
@@ -429,16 +439,20 @@ function Spotlight.New(order: number): TSpotlight
 	local capAt: GuiObject
 	local drawnAlpha = 1
 	local drawnGlow = 0
-	local unmountCall, shown, callColor, callAlpha, keyDip, keyGlow = vide.root(function()
+	local unmountCall, shown, callColor, callAlpha, keyDip, keyGlow, callSize = vide.root(function()
 		local call = vide.source(nil :: TCall?)
 		local tint = vide.source(WHITE)
 		local alpha = vide.source(drawnAlpha)
 		local dip = vide.source(0)
 		local glow = vide.source(drawnGlow)
-		local row = callRow(call, tint, alpha, dip, glow)
+		local row, size = callRow(call, tint, alpha, dip, glow)
 		row.Parent = callAt
+		vide.effect(function()
+			local natural = size()
+			callAt.Size = UDim2.fromOffset(natural.X, natural.Y)
+		end)
 		capAt = (row:FindFirstChild("Line") :: Instance):FindFirstChild("Key") :: GuiObject
-		return call, tint, alpha, dip, glow
+		return call, tint, alpha, dip, glow, size
 	end)
 
 	-- The squares, how many are out, and the size and colour they all wear.
@@ -544,8 +558,6 @@ function Spotlight.New(order: number): TSpotlight
 	local isDestroyWanted = false
 	-- The last press on it and the one taken (clock).
 	local pressedAt, takenAt = -math.huge, -math.huge
-	-- The call's size at a scale of 1.
-	local natural = Vector2.zero
 
 	local function step(at: number): boolean
 		if isDead then return false end
@@ -609,9 +621,8 @@ function Spotlight.New(order: number): TSpotlight
 		local isCallUp = call ~= nil and share > 0.12 and grown > 0.02
 		if callAt.Visible ~= isCallUp then callAt.Visible = isCallUp end
 		if call and isCallUp then
-			-- Its size at a scale of 1, so what it is scaled by never feeds back into where it stands (kept as it shrinks
-			-- away: a size read back off a scale near 0 is noise).
-			if not isLeaving then natural = callAt.AbsoluteSize / callScale.Scale end
+			-- Its size at a scale of 1, so what it is scaled by never feeds back into where it stands.
+			local natural = callSize()
 			local wanted = unit * (1 + urgent.X * (Tune.URGENT_SCALE - 1))
 			local anchor, spot, fit = placeCall(call, tightPosition, tightSize, natural, wanted, viewport, unit)
 			-- Clear of the speaker's line, which runs on from its face: over it where the two would meet.

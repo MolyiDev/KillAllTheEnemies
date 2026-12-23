@@ -298,9 +298,7 @@ local function card(
 	local slim = reel.Slim
 	local height = reel.CardHeight
 	local glyph = derive(function(): string
-		local current = prize()
-		if current.Kind == "Xp" then return EIcons.Rank end
-		return if current.IsJackpot then EIcons.GemPile else EIcons.Gem
+		return Parts.PictureOf(prize())
 	end)
 	local amount = derive(function(): string
 		return Components.Commas(prize().Amount)

@@ -40,7 +40,6 @@ local EPlaceIds = require(ReplicatedStorage.Types.Enums.EPlaceIds)
 local TData = require(ReplicatedStorage.Types.TData)
 local TJoinData = require(ReplicatedStorage.Types.TJoinData)
 local TPlayerEvents = require(ReplicatedStorage.Types.Events.TPlayerEvents)
-local TProfile = require(ReplicatedStorage.Types.TProfile)
 
 local ServerNetworkLobby = NetworkMeta.Server.Lobby
 local ClientNetworkLobby = NetworkMeta.Client.Lobby
@@ -240,7 +239,7 @@ local function beginChoosing(pad: TPad, host: Player)
 	if not MissionsCore.IsOpenBy(pad.Mission, level) or #pad.Members == 1 then
 		pad.Mission = MissionsCore.FirstFor(level)
 	end
-	if not profile or not MapsCore.IsDifficultyOpen(profile, pad.Mission.MapName, pad.Difficulty) then
+	if not profile or not MapsCore.IsDifficultyOpen(profile, pad.Mission.Name, pad.Difficulty) then
 		pad.Difficulty = MapsCore.DifficultyOn(MapsCore.DIFFICULTIES[1])
 	end
 end
@@ -305,10 +304,10 @@ local function canJoin(player: Player, pad: TPad, isInvited: boolean?): (boolean
 	local profile = DatabaseService.Get(player)
 	if not profile then return false, 0 end
 	if isInvited then return true, 0 end
-	local mapName = pad.Mission.MapName
-	if not MissionsCore.IsOpenBy(pad.Mission, profile.Level) then return false, ERefusal.Locked end
-	if not MapsCore.IsUnlocked(profile, mapName) then return false, ERefusal.Locked end
-	if not MapsCore.IsDifficultyOpen(profile, mapName, pad.Difficulty) then return false, ERefusal.Locked end
+	local mission = pad.Mission
+	if not MissionsCore.IsOpenBy(mission, profile.Level) then return false, ERefusal.Locked end
+	if not MapsCore.IsUnlocked(profile, mission.MapName) then return false, ERefusal.Locked end
+	if not MapsCore.IsDifficultyOpen(profile, mission.Name, pad.Difficulty) then return false, ERefusal.Locked end
 
 	local host = pad.Host
 	if pad.IsFriendsOnly and host and host ~= player then
@@ -518,33 +517,29 @@ function LobbyService.Leave(player: Player)
 	sendFriends(pad)
 end
 
--- The map's best wave at each difficulty, in MapsCore.DIFFICULTIES order and held to the wire's u16.
-local function bestsOf(profile: TProfile.TProfile, mapName: string): { number }
-	local saved = profile.DifficultyBest or {}
-	local bests = table.create(#MapsCore.DIFFICULTIES)
-	for index, difficulty in MapsCore.DIFFICULTIES do
-		bests[index] = math.min(saved[MapsCore.DifficultyKey(mapName, difficulty)] or 0, 65535)
-	end
-
-	return bests
-end
-
--- The menu's locks and requirements (GDD 8: show the exact requirement in matchmaking): each map's boss
--- kills and its best wave at each difficulty. Sent as the profile loads and as a console command changes them: the rest
+-- The menu's locks and requirements (GDD 8: show the exact requirement in matchmaking): each map's boss kills, and each
+-- mission's best at each difficulty with the unlocks its player has been shown. Sent as the profile loads and as a console command changes them: the rest
 -- only change in a match.
 function LobbyService.SendMapRecords(player: Player)
 	local profile = DatabaseService.Get(player)
 	if not profile then return end
 	local bossKills = profile.BossKills or {}
-	local records = table.create(#MapsCore.LIST)
+	local kills = table.create(#MapsCore.LIST)
 	for index, map in MapsCore.LIST do
-		records[index] = {
-			BossKills = math.min(bossKills[map.Name] or 0, 65535),
-			DifficultyBests = bestsOf(profile, map.Name),
-		}
+		kills[index] = math.min(bossKills[map.Name] or 0, 65535)
 	end
 
-	ServerNetworkLobby.MapRecords.Fire(player, records)
+	local shown = profile.DifficultyShown or {}
+	local missions = table.create(#MissionsCore.LIST)
+	for index, mission in MissionsCore.LIST do
+		local bests = MapsCore.DifficultyBestsOf(profile, mission.Name)
+		for each, best in bests do
+			bests[each] = math.min(best, 65535)
+		end
+		missions[index] = { DifficultyBests = bests, Shown = shown[mission.Name] or 1 }
+	end
+
+	ServerNetworkLobby.MapRecords.Fire(player, { BossKills = kills, Missions = missions })
 end
 
 -- The launch's clips on every member of `pad`, from the pods shutting to the ride down, until its run ends or the
@@ -984,7 +979,7 @@ ClientNetworkLobby.PickParty.On(
 		local profile = DatabaseService.Get(player)
 		if not profile or not MissionsCore.IsOpenBy(mission, profile.Level) then return end
 		if not MapsCore.IsUnlocked(profile, mission.MapName) then return end
-		if not MapsCore.IsDifficultyOpen(profile, mission.MapName, difficulty) then return end
+		if not MapsCore.IsDifficultyOpen(profile, mission.Name, difficulty) then return end
 
 		-- Never smaller than who is already in it.
 		pad.MaxPlayers = math.max(maxPlayers, #pad.Members)
@@ -1007,6 +1002,21 @@ ClientNetworkLobby.PickParty.On(
 		sendState(pad)
 	end
 )
+
+-- Only which unlock was seen, and never past what is open: it opens nothing.
+ClientNetworkLobby.DifficultyShown.On(function(player: Player, missionId: number, difficultyIndex: number)
+	local mission = MissionsCore.Of(missionId)
+	local profile = DatabaseService.Get(player)
+	if not mission or not profile then return end
+	local shown = math.min(difficultyIndex, MapsCore.HardestOpen(profile, mission.Name))
+	if shown <= ((profile.DifficultyShown or {})[mission.Name] or 1) then return end
+	DatabaseService.Update(player, function(draft)
+		local all = draft.DifficultyShown or {}
+		all[mission.Name] = shown
+		draft.DifficultyShown = all
+		return true
+	end)
+end)
 
 -- A vote decides nothing: the host sees it and picks.
 ClientNetworkLobby.VoteMission.On(function(player: Player, missionId: number)

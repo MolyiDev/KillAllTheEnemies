@@ -100,6 +100,10 @@ BodyPoseController.SwingOf = nil :: ((model: Model) -> (number, number, number))
 -- a little on top of the aim (Tune.HEAD_TOWARD_TURN, HEAD_TOWARD_TILT).
 BodyPoseController.HeadOf = nil :: ((model: Model) -> (Vector3?, number, number))?
 
+-- What `model` is drinking this frame (the trader's potions: StallController's Drink), nil for nothing: its head, its chest and
+-- its left arm are the drink's, whatever else it holds.
+BodyPoseController.DrinkOf = nil :: ((model: Model) -> Types.TDrink?)?
+
 -- What a body can ride (a broom: rideFx.SeatPose; a toad: toadRide.SeatPose), asked in turn until one has it:
 -- what its seated body is drawn with this frame (the frame it is carried in,
 -- the hover's lift, bank and pitch about the seat, which is then its only lean; its chest, head, legs and empty
@@ -413,6 +417,7 @@ local function buildRig(model: Model, humanoid: Humanoid): Types.TRig?
 		HeadPoint = nil,
 		HeadWeight = 0,
 		HeadNod = 0,
+		Drink = nil,
 		StanceChest = 0,
 		StanceChestVelocity = 0,
 		StanceDrop = 0,
@@ -614,6 +619,8 @@ local function render(dt: number)
 		if headOf then
 			rig.HeadPoint, rig.HeadWeight, rig.HeadNod = headOf(model)
 		end
+		local drinkOf = BodyPoseController.DrinkOf
+		rig.Drink = if drinkOf then drinkOf(model) else nil
 		local act = rig.Act
 		if act then
 			local want = act.Want
@@ -790,6 +797,15 @@ BodyPoseController.OnSelfCharacterRemoving = function()
 	walkConnection = nil
 	walkTrack = nil
 end :: TCharacterEvents.OnCharacterRemoving
+
+-- The arm a drink has, over whatever tool's own code posed it this frame (an axe in both hands). Connections fire
+-- last-connected-first: made as this module loads, before any OnStart, it is the last to write.
+RunService.PreSimulation:Connect(frameLabel("BodyPoseDrink", function()
+	for _, rig in rigs do
+		local drink = rig.Drink
+		if drink and drink.Share > 0 then Aim.Left(rig, drink.Palm, drink.Share) end
+	end
+end))
 
 BodyPoseController.OnStart = function()
 	RunService.PreRender:Connect(frameLabel("BodyPoseController1", render))

@@ -22,6 +22,7 @@ local Pad = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Pad)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local Twinkle = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Twinkle)
+local PrizesCore = require(ReplicatedStorage.GlobalShared.Core.PrizesCore)
 local SwitchesCore = require(ReplicatedStorage.GlobalShared.Core.SwitchesCore)
 local Types = require(script.Parent.Types)
 local lobbyGuide = require(script.Parent.Parent.Parent.Utils.lobbyGuide)
@@ -819,12 +820,16 @@ local function levelPlate(state: Types.TLobbyState, actions: Types.TLobbyActions
 	local level = derive(function(): number
 		return math.floor(shown() + 1e-6)
 	end)
-	-- The bar's fill in whole px, and its share of a level in whole percents: a roll writes each step once.
+	-- The bar's fill in whole px, and the XP into the level and what it takes (PrizesCore.XpOf), whole: a roll writes
+	-- each step once.
 	local fillPx = derive(function(): number
 		return math.round((shown() - level()) * barWidth)
 	end)
-	local percent = derive(function(): number
-		return math.floor((shown() - level()) * 100 + 1e-6)
+	local most = derive(function(): number
+		return PrizesCore.XpOf(level())
+	end)
+	local intoLevel = derive(function(): number
+		return math.floor((shown() - level()) * most() + 1e-6)
 	end)
 	local rolled = derive(function(): number
 		return Progress(state.Now(), state.XpAt(), Roll.SECONDS)
@@ -1035,7 +1040,7 @@ local function levelPlate(state: Types.TLobbyState, actions: Types.TLobbyActions
 					Lettered.Words({
 						LayoutOrder = 1,
 						Text = function()
-							return tostring(percent())
+							return tostring(intoLevel())
 						end,
 						Size = Layout.XP_TEXT,
 						Color = Palette.Gold,
@@ -1043,7 +1048,9 @@ local function levelPlate(state: Types.TLobbyState, actions: Types.TLobbyActions
 					}),
 					Lettered.Words({
 						LayoutOrder = 2,
-						Text = "/ 100",
+						Text = function()
+							return `/ {most()}`
+						end,
 						Size = Layout.XP_TEXT,
 						Color = Palette.Gold,
 						TextTransparency = 0.45,

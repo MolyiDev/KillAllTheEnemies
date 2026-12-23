@@ -11,6 +11,7 @@ local Lettered = require(script.Parent.Lettered)
 local Theme = require(script.Parent.Theme)
 local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
+local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
 local PrizesCore = require(ReplicatedStorage.GlobalShared.Core.PrizesCore)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 
@@ -71,6 +72,10 @@ local BAND = table.freeze({
 	-- A row of three is drawn smaller, so it fits a 300 px card: its words then still at least LEAST_TEXT.
 	SIZE_TWO = 28,
 	SIZE_THREE = 24,
+	-- With a prize that has a name (an aura), the counted ones stand on one line and it on the next: one line of them
+	-- all ran out of the card.
+	LINE_Y = table.freeze({ 40, 68 }),
+	LINE_HEIGHT = 28,
 	WORDS = 24,
 })
 
@@ -101,6 +106,13 @@ function PrizeParts.WordsOf(prize: TPrize): string
 	end
 
 	return Translate.T(string.upper(prize.Name or ""))
+end
+
+-- The picture a prize is drawn with: its kind's, but an aura's own (it has no model to know it by).
+function PrizeParts.PictureOf(prize: TPrize): string
+	local look = if prize.Kind == "Cosmetic" then EquipmentCore.LookByName[prize.Name or ""] else nil
+	local cosmetic = if look then look.Cosmetic else nil
+	return if cosmetic and cosmetic.Aura and cosmetic.Picture then cosmetic.Picture else KINDS[prize.Kind].Picture
 end
 
 export type TRowSpec = {
@@ -162,7 +174,7 @@ function PrizeParts.Row(spec: TRowSpec, props: { [any]: any }): Frame
 			Lettered.Picture({
 				Name = "Picture",
 				Picture = function(): string
-					return look().Picture
+					return PrizeParts.PictureOf(prize())
 				end,
 				Longest = size,
 				LetterSize = textSize,
@@ -242,6 +254,59 @@ local function litEdge(accent: () -> Color3, zIndex: number): Frame
 	})
 
 	return edge
+end
+
+-- One line of the band's prizes: the counted ones, or (`isNamed`) those with a name of their own, which come after them
+-- in every list and stand on a line under theirs.
+local function bandRow(spec: TBandSpec, isNamed: boolean, zIndex: number): Frame
+	local own = vide.derive(function(): { TPrize }
+		local list = {}
+		for _, prize in spec.Prizes() do
+			if PrizesCore.IsCounted(prize.Kind) ~= isNamed then table.insert(list, prize) end
+		end
+		return list
+	end)
+	local hasBoth = vide.derive(function(): boolean
+		return #own() > 0 and #own() < #spec.Prizes()
+	end)
+	-- A prize's place in the whole list, which the owner counts by.
+	local function placeOf(order: number): number
+		return if isNamed then order + #spec.Prizes() - #own() else order
+	end
+	local function placed(tell: ((order: number) -> number)?): ((order: number) -> number)?
+		if not tell then return nil end
+		return function(order: number): number
+			return tell(placeOf(order))
+		end
+	end
+	local mark = spec.Mark
+
+	return PrizeParts.Row({
+		Prizes = own,
+		Size = BAND.SIZE_TWO,
+		TextSize = BAND.WORDS,
+		Scale = function(): number
+			return if #spec.Prizes() >= 3 or hasBoth() then BAND.SIZE_THREE / BAND.SIZE_TWO else 1
+		end,
+		Lit = placed(spec.Lit),
+		Flash = placed(spec.Flash),
+		Mark = if mark
+			then function(order: number, picture: GuiObject)
+				mark(placeOf(order), picture)
+			end
+			else nil,
+		ZIndex = zIndex,
+	}, {
+		-- Over the band's own faces: a frame of no ZIndex stood under its square top.
+		ZIndex = zIndex,
+		AnchorPoint = Vector2.new(0.5, 0),
+		Position = function()
+			return UDim2.new(0.5, 0, 0, if hasBoth() then BAND.LINE_Y[if isNamed then 2 else 1] else BAND.ROW_Y)
+		end,
+		Size = function()
+			return UDim2.new(1, -16, 0, if hasBoth() then BAND.LINE_HEIGHT else BAND.ROW_HEIGHT)
+		end,
+	})
 end
 
 -- The prize band across the foot of a card BAND.INSET in from its edge: square where it meets the card's face, round
@@ -325,22 +390,8 @@ function PrizeParts.Band(spec: TBandSpec): Frame
 			Size = UDim2.new(BAND.RULE_WIDTH, 0, 0, 1),
 			ZIndex = zIndex + 2,
 		}),
-		PrizeParts.Row({
-			Prizes = spec.Prizes,
-			Size = BAND.SIZE_TWO,
-			TextSize = BAND.WORDS,
-			Scale = function(): number
-				return if #spec.Prizes() >= 3 then BAND.SIZE_THREE / BAND.SIZE_TWO else 1
-			end,
-			Lit = spec.Lit,
-			Flash = spec.Flash,
-			Mark = spec.Mark,
-			ZIndex = zIndex + 2,
-		}, {
-			AnchorPoint = Vector2.new(0.5, 0),
-			Position = UDim2.new(0.5, 0, 0, BAND.ROW_Y),
-			Size = UDim2.new(1, -16, 0, BAND.ROW_HEIGHT),
-		}),
+		bandRow(spec, false, zIndex + 2),
+		bandRow(spec, true, zIndex + 2),
 	})
 end
 

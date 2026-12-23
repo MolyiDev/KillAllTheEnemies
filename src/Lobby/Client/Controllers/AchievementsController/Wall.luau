@@ -9,6 +9,7 @@ local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local ItemCard = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ItemCard)
+local Kept = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Kept)
 local Medal = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Medal)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local Scrollbar = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Scrollbar)
@@ -240,7 +241,10 @@ function Wall.Build(
 	}
 	local tiles = table.create(#LIST)
 	for index in LIST do
-		tiles[index] = tile(state, actions, index, titleMax, room, drop, isInView, shared)
+		-- A few a frame: all forty in one held a phone for a second.
+		tiles[index] = vide.show(Kept.InTurn(), function()
+			return tile(state, actions, index, titleMax, room, drop, isInView, shared)
+		end)
 	end
 
 	local holder, scroller = Scrollbar.Window({

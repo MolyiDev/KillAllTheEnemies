@@ -1773,6 +1773,8 @@ return {
 				hudState.Order.Id(2)
 			end)
 		elseif string.sub(moment, 1, 10) == "Difficulty" then
+			-- The run's mission, which the card names: Break the Crystals.
+			missionSeen.Goal.Id = 1
 			hudState.Order.Board(OrderToast.DIFFICULTY)
 			hudState.Order.Hold(OrderToast.HoldOf(OrderToast.DIFFICULTY, false))
 			hudState.Order.Id(table.find(MapsCore.DIFFICULTIES, string.sub(moment, 11)) or 2)

@@ -109,7 +109,7 @@ local DebuffsService = {}
 -- kept, and laying again inside a listener empties it.
 DebuffsService.OnLaid = Signal.new()
 -- (at, caster of its fire or nil, the fire's damage a second, caster of its poison or nil, the poison's share) A body
--- died burning or poisoned (a Flea Jar's). Fired as it is removed: whatever answers it is dealt on a later step.
+-- died burning or poisoned (a Bug Jar's). Fired as it is removed: whatever answers it is dealt on a later step.
 DebuffsService.OnAfflictedDied = Signal.new()
 
 local states: { [TEntity]: TState } = {}

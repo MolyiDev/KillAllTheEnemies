@@ -2784,16 +2784,8 @@ end
 
 -- The Spider Legs' impale round `floor` (the wearer's feet), out to `radius` (the grace in): her landing with no pool of
 -- light, sized so its shock's corners stand on the reach; a cut out of every blade (`blades`, where they came down) to
--- near the reach; the floor pushed up all over it, as if stabbed from below; a wave rolled to it. With `isWebbed` (the
--- whole set) her web lies over all of it as long as it holds what it caught.
-function spiderFx.WornImpale(
-	floor: Vector3,
-	normal: Vector3,
-	color: Color3,
-	radius: number,
-	blades: { Vector3 },
-	webSeconds: number?
-)
+-- near the reach; the floor pushed up all over it, as if stabbed from below; a wave rolled to it.
+function spiderFx.WornImpale(floor: Vector3, normal: Vector3, color: Color3, radius: number, blades: { Vector3 })
 	if not ready() or not near(floor, Tune.RANGE) then return end
 	local size = radius / math.sqrt(2) / WORN.SHOCK_SIDE
 	local found = placeSized("Slam", size, floor + normal * Tune.LIFT, normal)
@@ -2842,7 +2834,6 @@ function spiderFx.WornImpale(
 		end
 	end
 	wave(floor, radius, WORN.WAVE_SPEED)
-	if webSeconds then spiderFx.WornWeb(floor, normal, radius, webSeconds) end
 end
 
 -- The blades raised for an impale at `points`: each glints as hers do when cocked, small.

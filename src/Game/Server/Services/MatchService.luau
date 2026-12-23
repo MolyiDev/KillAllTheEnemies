@@ -18,6 +18,7 @@ local Network = require(ServerScriptService.GlobalServer.Network)
 local NetworkMeta = require(ServerScriptService.GlobalServer.NetworkMeta)
 local AnalyticsEventsService = require(ServerScriptService.GlobalServer.Services.AnalyticsEventsService)
 local DatabaseService = require(ServerScriptService.GlobalServer.Services.DatabaseService)
+local EquipmentService = require(ServerScriptService.GlobalServer.Services.EquipmentService)
 local EquipmentTricksService = require(ServerScriptService.GlobalServer.Services.EquipmentTricksService)
 local LeaderboardService = require(ServerScriptService.GlobalServer.Services.LeaderboardService)
 local prizes = require(ServerScriptService.GlobalServer.Utils.prizes)
@@ -336,6 +337,7 @@ local function arrive()
 		-- No room for its landing on this map: an ordinary run, kept as one.
 		warn("[MatchService] the tutorial has nowhere to land: an ordinary run instead")
 		TutorialService.SetOn(false)
+		EquipmentService.SetBare(false)
 	end
 	PodService.Arrive(Players:GetPlayers())
 	RoundService.Begin()
@@ -494,6 +496,8 @@ function MatchService.Restart()
 	-- Not in resetRun: the results' doubling is still granted while the squad is on its way to the lobby.
 	PurchasesService.ForgetAsked()
 	MatchService.State = EMatchState.Waiting
+	-- Before the new bodies, which put on what they wear as they come in.
+	EquipmentService.SetBare(TutorialService.IsOn)
 
 	-- Every body is replaced: each registers again through OnCharacterReady, which calls tryStart, and is dressed
 	-- through CharacterAppearanceLoaded.
@@ -1256,18 +1260,22 @@ RestService.OnExtract:Connect(function(players: { Player }, bossesBeaten: number
 		if isOwed and (missionGems > 0 or missionXp > 0) then
 			missionPaid[userId] = true
 			pieceId = EquipmentDropsService.RollMission(player)
+			-- The passes sell every Gem and XP a run pays, and the mission is the run's (DOUBLE GEMS, DOUBLE XP, VIP).
+			local paidGems, paidXp = missionGems, missionXp
 			local isPaid = DatabaseService.Update(player, function(profile)
-				profile.Gems += missionGems
-				prizes.AddXp(profile, missionXp)
+				paidGems = math.floor(missionGems * ShopCore.RunGemsScale(profile) + 1e-6)
+				paidXp = missionXp * ShopCore.RunXpScale(profile)
+				profile.Gems += paidGems
+				prizes.AddXp(profile, paidXp)
 				AnalyticsEventsService.SetSource(profile, EEconomySources.RunMission)
 				return true
 			end)
 			if isPaid then
-				prize = missionGems
-				bonusGems[player] = (bonusGems[player] or 0) + missionGems
+				prize = paidGems
+				bonusGems[player] = (bonusGems[player] or 0) + paidGems
 				local run = runs[player]
 				if run then
-					run.XpWaves += missionXp
+					run.XpWaves += paidXp
 				end
 			end
 		end

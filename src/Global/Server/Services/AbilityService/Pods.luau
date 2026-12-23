@@ -191,7 +191,7 @@ local function reachOf(pod: TPod): number
 end
 
 -- What `pod` stands with at its level now, grown with the wave's blows (so it lasts as long against a late crowd) and by
--- its owner's DefenseHealth (a Golem Pebble's).
+-- its owner's DefenseHealth (a Rock Head's).
 local function maxHealthOf(pod: TPod): number
 	local share = if pod.IsGiant then 1 else LEVELS[pod.Level].Health
 	local field = Field.Get()

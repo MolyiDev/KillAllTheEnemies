@@ -60,6 +60,8 @@ local bossBarAccumulator = 0
 local isBossBarDirty = false
 -- The health each player has taken off the boss now up, for their part of its bar. A new boss starts it over.
 local bossDamage: { [Player]: number } = {}
+-- The health bars of teammates each player has healed under that boss (1: one whole bar), for their chest.
+local bossHealing: { [Player]: number } = {}
 -- The blasts rolling (KillAll, ReviveBlast): where each was set off, the GameClock it started at, who is paid, its
 -- speed (studs a second), how long it rolls before it takes the rest, and whether it spares what is no monster of the
 -- crowd (a boss, a prop, a treasure body) and throws its kills whole instead of blowing them apart.
@@ -312,6 +314,22 @@ function EnemiesService.BossDamage(): { [Player]: number }
 	return bossDamage
 end
 
+-- `healer` gave back `share` of a teammate's whole health bar, really missing (abilitiesArena): counted while a boss is
+-- up, beside its damage and never in it, so nobody else's part of it moves.
+function EnemiesService.CreditBossHeal(healer: Player, share: number)
+	local isUp = false
+	for _ in BossQuery do
+		isUp = true
+	end
+	if not isUp then return end
+	bossHealing[healer] = (bossHealing[healer] or 0) + share
+end
+
+-- The bars each player healed under the boss BossDamage is about: read, never kept or written.
+function EnemiesService.BossHealing(): { [Player]: number }
+	return bossHealing
+end
+
 function EnemiesService.HasRoom(): boolean
 	return enemyCount < EnemiesService.MAX_ALIVE
 end
@@ -418,6 +436,7 @@ function EnemiesService.Spawn(
 		EnemyWorld:add(enemy, Tags.Boss)
 		isBossBarDirty = true
 		table.clear(bossDamage)
+		table.clear(bossHealing)
 	end
 	if enemyData.AimPieces then EnemyWorld:set(enemy, Components.AimPieces, enemyData.AimPieces) end
 	if enemyData.IsAimMagnet then EnemyWorld:add(enemy, Tags.AimMagnet) end
@@ -947,6 +966,7 @@ end :: TPlayerEvents.OnPlayerConnected
 
 EnemiesService.OnPlayerDisconnected = function(player: Player)
 	bossDamage[player] = nil
+	bossHealing[player] = nil
 end :: TPlayerEvents.OnPlayerDisconnected
 
 -- A live lever to shed load (Enemies.MaxAlive in MainConfig.json). It can only lower the cap: EnemiesCore.MAX_ALIVE is

@@ -13,10 +13,10 @@ DebuffsCore.Tune = table.freeze({
 	BURN_SECONDS = 3,
 	POISON_SECONDS = 6,
 	POISON_MAX_STACKS = 10,
-	-- A boss's health is a crowd's: its poison takes this share of what a stack takes a body. Ten stacks of a Toad Venom
+	-- A boss's health is a crowd's: its poison takes this share of what a stack takes a body. Ten stacks of a Toad Poison
 	-- then add about an eighth to the Minigun on the wave 40 boss (at 0.1 of a weaker poison they added half).
 	POISON_BOSS_SHARE = 0.015,
-	-- A poison grown by its caster's PoisonRamp passive (a Plague Bloom's) is fully grown after this long kept up.
+	-- A poison grown by its caster's PoisonRamp passive (a Poison Flower's) is fully grown after this long kept up.
 	POISON_RAMP_SECONDS = 6,
 	-- A chill lasts this long with no hit to keep it up, and walks a body at this share of its speed just before it is
 	-- chilled through.

@@ -1,5 +1,9 @@
 # Relics
 
+**Renamed 2026-12-22 to plain words** (the user: "something easier, just like the potions"): 27 of the 33. The ids, data files, kinds and models
+keep the first names (Troll Tooth's file is `TrollTooth.luau`, its `ModelName` `TrollTooth`), so Models.md says those; players see the
+new ones. Saves are carried over by DatabaseService's migration 3 -> 4.
+
 Planned 2026-12-11 from the user's ask: the run's items, as Survive a Million Monkeys' contraband and Megabonk's items
 are, some a plain stat and some doing something of their own, and called something with more flavour than "items"
 (as quests became MISSIONS). Studied first: Ballarc's items (stat bundles, one entity a copy) and augments (behaviour
@@ -40,48 +44,48 @@ the first adds.
 
 | # | Rarity | Relic | What it does | Per copy | Kind |
 | --- | --- | --- | --- | --- | --- |
-| 1 | Common | Troll Tooth | +8% damage | +8% | stat Damage |
+| 1 | Common | Big Tooth | +8% damage | +8% | stat Damage |
 | 2 | Common | Bat Wing | +8% fire rate | +6% | stat FireRate |
-| 3 | Common | Ghoul Eye | +8% crit chance | +6% | stat CritChance |
-| 4 | Common | Ogre Knuckle | +15% damage to bosses | +10% | stat BossDamage |
-| 5 | Common | Croc Scale | 8% less damage taken | +6% | stat Armor (the cards' cap, 60%) |
+| 3 | Common | Monster Eye | +8% crit chance | +6% | stat CritChance |
+| 4 | Common | Spiked Fist | +15% damage to bosses | +10% | stat BossDamage |
+| 5 | Common | Croc Skin | 8% less damage taken | +6% | stat Armor (the cards' cap, 60%) |
 | 6 | Common | Frog Heart | +20 max health | +20 | stat MaxHealth |
 | 7 | Common | Goblin Boot | +6% walk speed | +4% | stat WalkSpeed (the cards' cap) |
-| 8 | Common | Goblin Coin | Gold jackpots on kills 50% more often | +25% | stat JackpotChance |
-| 9 | Common | Golem Pebble | Your defenses get +20% health | +20% | stat DefenseHealth (new) |
-| 10 | Common | Fire Beetle | 8% of hits set monsters on fire | +4% | Proc Burn |
-| 11 | Common | Toad Venom | 8% of hits poison monsters | +4% | Proc Poison |
-| 12 | Common | Frost Feather | 5% of hits chill monsters | +3% | Proc Chill |
+| 8 | Common | Bitten Coin | Gold jackpots on kills 50% more often | +25% | stat JackpotChance |
+| 9 | Common | Rock Head | +15 max health, and your defenses get +15% health | +15 of each | stats MaxHealth, DefenseHealth |
+| 10 | Common | Fire Bug | 8% of hits set monsters on fire | +4% | Proc Burn |
+| 11 | Common | Toad Poison | 8% of hits poison monsters | +4% | Proc Poison |
+| 12 | Common | Ice Feather | 5% of hits chill monsters | +3% | Proc Chill |
 | 13 | Common | Turtle Shell | Blocks one blow every 20 seconds | 2 s sooner, 8 s at least | Shell |
-| 14 | Rare | Eel Spine | Your hits arc lightning to 2 nearby monsters for 30% of the hit | +1 monster | Arc |
-| 15 | Rare | Imp Bomb | Kills have a 10% chance to explode for half the monster's health | +5%, 70% at most | Bomb |
-| 16 | Rare | Flea Jar | A burning or poisoned monster that dies passes it to 1 nearby monster | +1 monster | Fleas |
-| 17 | Rare | Thorn Collar | When you're hurt, monsters around you lose 15% of their health | +10%, 60% at most | Thorns |
-| 18 | Rare | Goblin Purse | Each cleared wave, the Gold you hold earns 3% interest, up to 300 | +2%, +200 | Purse |
-| 19 | Rare | Wisp Lantern | Using an ability sets off a burst taking 15% of the health of monsters around you | +10% | Lantern |
-| 20 | Rare | Leech | Heal 1 health a kill | +1 | stat Lifesteal |
-| 21 | Rare | Bone Hourglass | Abilities recharge 8% faster | +6% | stat Haste |
-| 22 | Rare | Storm Horn | Your Ultimate fills 10% faster | +8% | stat UltimateCharge |
-| 23 | Rare, Ammo | Blast Rounds | Your hits burst for 25% of the hit around where they land | +15% | BlastRounds |
-| 24 | Rare, Ammo | Silver Rounds | +60% damage to monsters at full health | +30% | stat FreshDamage (new) |
-| 25 | Epic | Hunter's Tally | +4% damage for every 500 kills this run | +2.5% | Tally |
-| 26 | Epic | Dragon Hoard | +2% damage for every 1,000 Gold you hold, up to 60% | +1% | Hoard |
-| 27 | Epic | Brimstone | Monsters you set on fire are poisoned too; with 2, monsters you poison catch fire too | unlocks at 2 | Brimstone |
-| 28 | Epic | Boar Tusk | Up to +50% damage as your health falls | +25% | Tusk |
+| 14 | Rare | Zap Bones | Your hits arc lightning to 2 nearby monsters for 30% of the hit | +1 monster | Arc |
+| 15 | Rare | Evil Bomb | Kills have a 10% chance to explode for half the monster's health | +5%, 70% at most | Bomb |
+| 16 | Rare | Bug Jar | A burning or poisoned monster that dies passes it to 1 nearby monster | +1 monster | Fleas |
+| 17 | Rare | Spiky Collar | When you're hurt, monsters around you lose 15% of their health | +10%, 60% at most | Thorns |
+| 18 | Rare | Coin Bag | Each cleared wave, the Gold you hold earns 3% interest, up to 300 | +2%, +200 | Purse |
+| 19 | Rare | Ghost Lamp | Using an ability sets off a burst taking 15% of the health of monsters around you | +10% | Lantern |
+| 20 | Rare | Hungry Worm | Heal 1 health a kill | +1 | stat Lifesteal |
+| 21 | Rare | Bone Timer | Abilities recharge 8% faster | +6% | stat Haste |
+| 22 | Rare | Thunder Horn | Your Ultimate fills 10% faster | +8% | stat UltimateCharge |
+| 23 | Rare, Ammo | Boom Bullets | Your hits burst for 25% of the hit around where they land | +15% | BlastRounds |
+| 24 | Rare, Ammo | Silver Bullets | +60% damage to monsters at full health | +30% | stat FreshDamage (new) |
+| 25 | Epic | Kill Counter | +4% damage for every 500 kills this run | +2.5% | Tally |
+| 26 | Epic | Dragon Gold | +2% damage for every 1,000 Gold you hold, up to 60% | +1% | Hoard |
+| 27 | Epic | Toxic Crystal | Monsters you set on fire are poisoned too; with 2, monsters you poison catch fire too | unlocks at 2 | Toxic Crystal |
+| 28 | Epic | Angry Tusk | Up to +50% damage as your health falls | +25% | Tusk |
 | 29 | Epic | Giant's Club | 3% of hits deal 10x damage | +1.5% | Club |
 | 30 | Legendary | Ghost Candle | A blow that would down you leaves you at half health instead (once a run) | once more | Candle |
-| 31 | Legendary | Powder Keg | Every 10th explosion you cause is bigger and deals 5x damage | 2 sooner, every 4th at most | Keg |
-| 32 | Legendary | Blood Moon Idol | After your Ultimate, every other relic counts one more copy for 20 seconds | +10 s | Idol |
-| 33 | Legendary | Plague Bloom | Your poison grows the longer it stays, up to 2.5x after 6 seconds | +0.5x | stat PoisonRamp (new) |
+| 31 | Legendary | Boom Barrel | Every 10th kill explodes. Every 10th explosion you cause is bigger and deals 5x damage | 2 sooner, every 4th at most | Keg |
+| 32 | Legendary | Blood Moon | After your Ultimate, every other relic counts one more copy for 20 seconds | +10 s | Idol |
+| 33 | Legendary | Poison Flower | 15% of hits poison monsters, and your poison grows up to 150% stronger after 6 seconds | +50% | Proc, stat PoisonRamp |
 
 - **"Your hits"** are what a weapon or an ability deals (`WeaponService/Hit`, the abilities' field): never a burn's
   or a poison's tick, a debuff's burst, an equipment trick or a relic's own blow, so no relic sets another off (Eel
-  Spine never arcs off a Blast Rounds burst). A kill by a relic's blow still counts as a kill (Imp Bomb off an arc).
-- **"An explosion you cause"** (Powder Keg): a hit by a weapon of the Blast kind, and a relic's own burst (Imp Bomb,
-  Blast Rounds, Wisp Lantern).
+  Spine never arcs off a Boom Bullets burst). A kill by a relic's blow still counts as a kill (Evil Bomb off an arc).
+- **"An explosion you cause"** (Boom Barrel): a hit by a weapon of the Blast kind, and a relic's own burst (Evil Bomb,
+  Boom Bullets, Ghost Lamp).
 - **Each proc is capped** per player and relic, so a minigun and a crowd of 200 cost what a pistol does: an arc or a
   burst a 0.2 s, a chance rolled for each body of a volley up to 6 bodies.
-- **Bosses**: the health-share blows (Imp Bomb, Wisp Lantern, Thorn Collar) take a small part of their share from a boss, as a
+- **Bosses**: the health-share blows (Evil Bomb, Ghost Lamp, Spiky Collar) take a small part of their share from a boss, as a
   poison does (DebuffsCore's `POISON_BOSS_SHARE`); a chill never reaches one (DebuffsService's rule).
 
 ## 3. How it is built
@@ -103,7 +107,7 @@ the first adds.
 - **The hooks** (the new ones in bold): `WeaponService/Hit`, Smack's and Dice's blows and the abilities' field call
   **`RelicsService.Hit`**; `EnemiesService.OnEnemyDied` and `OnEnemyKilled`; `CharacterService.AddGuard` and
   `OnHurt`; `RoundService.OnRoundCleared`; **`AbilityService.OnCast`** (a signal: AbilityService is global);
-  **`DebuffsService.OnLaid`** (Brimstone) and **`OnAfflictedDied`** (Flea Jar).
+  **`DebuffsService.OnLaid`** (Toxic Crystal) and **`OnAfflictedDied`** (Bug Jar).
 - **New passives**: `DefenseHealth` (the statues' and pods' health, read where each is put down), `FreshDamage`
   (EnemiesService's `scaleOf`, a body still at full health), `PoisonRamp` (DebuffsService's poison tick, by how long
   it has stood). A relic's stat that shapes a weapon (CritChance) shapes it on both sides: every client knows
@@ -126,19 +130,19 @@ the first adds.
   shake. A teammate's find is a small line on their toast.
 - **Working**: **a slot flashes and bumps each time its relic does something**, so a player sees which relic is
   carrying them (Megabonk's lesson). Timed ones (Turtle Shell, Ghost Candle spent, Blood Moon) sweep their recharge
-  over the slot; growing ones (Hunter's Tally, Dragon Hoard, Boar Tusk) show their bonus now (+7%).
+  over the slot; growing ones (Kill Counter, Dragon Gold, Angry Tusk) show their bonus now (+7%).
 - **In the world**, each in the house look (glowing pixels, the shared glow layers, VFX.md):
-  - Fire Beetle, Toad Venom, Frost Feather, Brimstone, Flea Jar: the debuffs' own tints and leaps (laid through
+  - Fire Bug, Toad Poison, Ice Feather, Toxic Crystal, Bug Jar: the debuffs' own tints and leaps (laid through
     DebuffsService, so drawn as a weapon's are).
-  - Eel Spine: the shock's own leap from the struck body to each target (`Enemies.DebuffBurst`).
-  - Imp Bomb, Blast Rounds, Powder Keg, Wisp Lantern: a burst sized to its reach; the Keg's bigger, with a shake
+  - Zap Bones: the shock's own leap from the struck body to each target (`Enemies.DebuffBurst`).
+  - Evil Bomb, Boom Bullets, Boom Barrel, Ghost Lamp: a burst sized to its reach; the Keg's bigger, with a shake
     for its owner.
   - Giant's Club: a heavy thump, the number drawn big, a short shake for its owner.
   - Turtle Shell: a shell of light pops round the body as it eats the blow.
-  - Thorn Collar: a ring of spikes bursts out of the body.
+  - Spiky Collar: a ring of spikes bursts out of the body.
   - Ghost Candle: a blue flash, ghost fire rising, the monsters round thrown back, the screen's colour drained a beat.
-  - Goblin Purse: coins burst out over the player at the wave's clear, "+N INTEREST".
-  - Blood Moon Idol: every one of the holder's cards on the squad screen glows red, its count showing its extra copy in red until it ends.
+  - Coin Bag: coins burst out over the player at the wave's clear, "+N INTEREST".
+  - Blood Moon: every one of the holder's cards on the squad screen glows red, its count showing its extra copy in red until it ends.
 
 ## 5. The treasure hunt's chest
 
@@ -161,6 +165,9 @@ digger: about one relic a player a hunt, and a strong player cannot take them al
 
 ## 7. The models (made in bulk, round 3, uploaded, their icons rendered from them: Models.md section 85)
 
+**All 33 remade and in the game (2026-12-22, round 5): Models.md 131, `Assets/models/Relics/round5/`. Everything below in this section is the OLD plain models'** (8 pixels a
+stud, 60 to 200 triangles, one shape and one tell): say what each relic IS from it, never how a new one looks or how much it has.
+
 **Made 2026-12-11** (the user's "make the relics models in bulk in our style"): `Assets/models/Relics/relics.py`
 writes all 33 (`<Name>.bbmodel`, and `Relics.bbmodel` with every one on a shelf), each on its own map with its glow
 twin; `preview/sheet.png` is every one as its picture will show it. **Round 2 the same day** (the user's quality
@@ -173,32 +180,32 @@ showed): 5,510 triangles in all; round 2 is kept in
 - **2 Bat Wing**: an arm from a shoulder up to the wrist, three fingers fanned from the wrist, a thumb claw on it.
 - **7 Goblin Boot**: green leather on a wooden sole and heel, the toe curled right over, a tan cuff, a dark strap
   with a gold buckle, laces (the user's concepts); the patch is on the foot's side.
-- **12 Frost Feather**: a pale quill from a cut nib to the tip, five barbs a side with a notch between each two,
+- **12 Ice Feather**: a pale quill from a cut nib to the tip, five barbs a side with a notch between each two,
   down at its foot, four frost crystals, its two sides nearly as wide as each other (the user's concepts and word).
-- **17 Thorn Collar**: as it is worn, not lying flat: a strap stood in a ring, a loop at its throat holding a ring
+- **17 Spiky Collar**: as it is worn, not lying flat: a strap stood in a ring, a loop at its throat holding a ring
   with a name tag, the buckle small at its nape with the strap's end through it, six thorns bent up. Round 2's thick
   ring with a big buckle in front was "a belt instead of a collar".
-- **18 Goblin Purse**: the pouch is one piece through the cord; the cord is knotted in front, its two ends hang with
+- **18 Coin Bag**: the pouch is one piece through the cord; the cord is knotted in front, its two ends hang with
   a gold bead each.
-- **33 Plague Bloom**: a lily: six long petals arched out of a calyx, the lower ones hanging, three stamens, two
+- **33 Poison Flower**: a lily: six long petals arched out of a calyx, the lower ones hanging, three stamens, two
   leaves, a bent stem (the user's concepts).
-- **11 Toad Venom, 25 Hunter's Tally, 19 Wisp Lantern, 22 Storm Horn**: a tag on a string round the vial's neck, a
+- **11 Toad Poison, 25 Kill Counter, 19 Ghost Lamp, 22 Thunder Horn**: a tag on a string round the vial's neck, a
   tooth hung on the tally's cord, four feet under the lantern, a gold mouthpiece on the horn's point.
 
-- **3 Ghoul Eye**: the eye sits in the jar's mouth, half out of the brine, its iris to the front. Glass here is
+- **3 Monster Eye**: the eye sits in the jar's mouth, half out of the brine, its iris to the front. Glass here is
   painted and cannot be seen through, so an eye inside the jar would not be there.
-- **5 Croc Scale**: square at its foot and round at its top, a keel of knobs down two flats, a dark rim. The long
+- **5 Croc Skin**: square at its foot and round at its top, a keel of knobs down two flats, a dark rim. The long
   bevelled hexagon read as a cut emerald.
-- **10 Fire Beetle**: its belly is wider than its shell all round, so the fire is its outline as well as the split.
-- **12 Frost Feather, 28 Boar Tusk**: 23 and 21 pixels tall (a long thin thing reads smaller than its length).
-- **21 Bone Hourglass**: four turned posts, one standing cornerwise on each cut corner of its plates (three stood
+- **10 Fire Bug**: its belly is wider than its shell all round, so the fire is its outline as well as the split.
+- **12 Ice Feather, 28 Angry Tusk**: 23 and 21 pixels tall (a long thin thing reads smaller than its length).
+- **21 Bone Timer**: four turned posts, one standing cornerwise on each cut corner of its plates (three stood
   off-centre on eight sides): 328 triangles, the fullest relic.
-- **22 Storm Horn**: the lightning is alight in the dark of its mouth (a bolt on a gold rim), and a second gold band
+- **22 Thunder Horn**: the lightning is alight in the dark of its mouth (a bolt on a gold rim), and a second gold band
   sits up the horn; a zigzag painted down a horn eight pixels thick was mould.
-- **24 Silver Rounds**: the cross has a long foot (3 x 5), never a plus sign (a health pickup: Textures.md 4).
-- **26 Dragon Hoard**: three coins lying, one leant on them, the Gem, the scale: 234 triangles (a coin is 44).
+- **24 Silver Bullets**: the cross has a long foot (3 x 5), never a plus sign (a health pickup: Textures.md 4).
+- **26 Dragon Gold**: three coins lying, one leant on them, the Gem, the scale: 234 triangles (a coin is 44).
 - **29 Giant's Club**: four studs, one a side, so it reads from behind too.
-- **32 Blood Moon Idol**: its eyes are alight (red, two pixels square) under a brow, and it has teeth.
+- **32 Blood Moon**: its eyes are alight (red, two pixels square) under a brow, and it has teeth.
 
 **One kit, made in bulk.** Every relic is a small prop in the house style: pixel-painted (sharp pixels, sampled
 `Pixelated`), chunky, every part joined to the next (never held off on a bracket), no part through another, no bare
@@ -227,93 +234,93 @@ said.
 
 Each relic (silhouette, parts, colours, glow, pose):
 
-1. **Troll Tooth**: one big molar-fang, tapered and slightly curved back, a root of two short prongs at its base.
+1. **Big Tooth**: one big molar-fang, tapered and slightly curved back, a root of two short prongs at its base.
    Parts: tooth (1). Cream `#E8DCC0` with a brown root `#6B4A2E`, a dark crack up one side `#9C8A6A`. No glow. Stood
    upright, the curve toward the camera's left.
 2. **Bat Wing**: a folded bat wing as a fan: three finger bones (thin tapered prisms) out of one knuckle block, a
    flat membrane mesh between them with a scalloped bottom edge. Parts: 3 bones, 1 knuckle, 1 membrane. Bones
    `#3A2A3E`, membrane `#5E3A5A` with darker veins. No glow. Held open, the knuckle low.
-3. **Ghoul Eye**: an eyeball (an eight-sided ball, cut corners) in a small jar of green liquid. Parts: ball, jar.
+3. **Monster Eye**: an eyeball (an eight-sided ball, cut corners) in a small jar of green liquid. Parts: ball, jar.
    Eye white `#F0EEE0`, iris yellow `#E8C030`, slit pupil black; jar glass pale `#B8E0C8` with the liquid
    `#5ACB6A` painted to two thirds. Glow: the iris only. Iris toward the camera.
-4. **Ogre Knuckle**: one fat knuckle bone, two lumpy knobs on a short shaft, a nick out of one knob. Parts: bone (1).
+4. **Spiked Fist**: one fat knuckle bone, two lumpy knobs on a short shaft, a nick out of one knob. Parts: bone (1).
    Bone `#D8CBA8`, shadow `#A89870`, a green stain `#7A8A3A`. No glow. Lying slightly tilted.
-5. **Croc Scale**: one thick plate, a long hexagon with a ridge down its middle (a keel), bevelled edge. Parts: plate
+5. **Croc Skin**: one thick plate, a long hexagon with a ridge down its middle (a keel), bevelled edge. Parts: plate
    (1 mesh). Green `#4E7A3A`, ridge lighter `#7FAE52`, edges dark `#2E4A24`. No glow. Stood up like a shield.
 6. **Frog Heart**: a chunky heart, two lobes and a point, one stub of a vessel on top. Parts: heart (1), vessel (1).
    Red `#C8303A` with green patches `#6AA040` like a frog's skin. Glow: a soft pulse spot in the middle (the heal
    tell). Point down.
 7. **Goblin Boot**: one small boot, L-shaped, the toe long and curled up, a cuff at the top. Parts: boot (1 bent
    mesh), cuff (1). Leather `#7A4E2A`, cuff `#5A3A1E`, a patch `#A0703A` stitched on. No glow. Side on, toe right.
-8. **Goblin Coin**: the game's coin with a bite taken out of one edge (teeth marks). Parts: coin (1, the chest's
+8. **Bitten Coin**: the game's coin with a bite taken out of one edge (teeth marks). Parts: coin (1, the chest's
    with a notch cut). Gold `#F2C040`, the bite's edge darker `#B88A20`. Glow: the coin's own (0.6, as the pickups).
    Turned 30 degrees off the camera so the bite shows.
-9. **Golem Pebble**: one faceted rock (8 to 10 faces), a rune cut into its front face. Parts: rock (1). Stone
+9. **Rock Head**: one faceted rock (8 to 10 faces), a rune cut into its front face. Parts: rock (1). Stone
    `#8A8A92`, shade `#5E5E68`; rune `#5AC8FF`. Glow: the rune. Sat flat.
-10. **Fire Beetle**: an oval beetle: a shell in two halves (wing cases) split down the middle, a head, six short legs
+10. **Fire Bug**: an oval beetle: a shell in two halves (wing cases) split down the middle, a head, six short legs
     as stubs. Parts: 2 shell halves, head, 6 legs. Shell black-red `#3A1A18` with an orange split line, belly
     `#FF8A2A`. Glow: the belly and the split. Three quarters from above.
-11. **Toad Venom**: a small vial with a cork, a drop of green running down its side. Parts: vial, cork, drop. Glass
+11. **Toad Poison**: a small vial with a cork, a drop of green running down its side. Parts: vial, cork, drop. Glass
     `#C8E8D0` mostly see-through-looking, venom `#6AE04A`, cork `#9A6A3A`. Glow: the venom. Upright, slight tilt.
-12. **Frost Feather**: one long feather, flat, its tip curling, frost crystals along its edge. Parts: feather blade,
+12. **Ice Feather**: one long feather, flat, its tip curling, frost crystals along its edge. Parts: feather blade,
     quill. Pale blue `#BFE6FF`, white edge `#FFFFFF`, quill `#7AA8C8`. Glow: the edge's crystals, faint. Diagonal.
 13. **Turtle Shell**: a low dome of hex plates on a flat rim, seen from above-front. Parts: dome, rim. Plates
     `#6A8A3A` with dark seams `#3A4A20`, rim `#A89060`. No glow. Tilted toward the camera.
-14. **Eel Spine**: four vertebrae (rounded blocks with a fin each) on a gentle S curve, joined end to end, the gaps
+14. **Zap Bones**: four vertebrae (rounded blocks with a fin each) on a gentle S curve, joined end to end, the gaps
     lit. Parts: 4 vertebrae, (joins are the blocks touching). Bone `#D0D8E0`, fins blue-grey `#7A90A8`; the joins
     `#FFE85A`. Glow: the joins (lightning between bones). Lying along the S.
-15. **Imp Bomb**: a round bomb (an eight-sided ball) with an imp's face carved in it (two slanted eyes, a toothy grin)
+15. **Evil Bomb**: a round bomb (an eight-sided ball) with an imp's face carved in it (two slanted eyes, a toothy grin)
     and two short horns, a fuse out of the top with a spark. Parts: ball, 2 horns, fuse, spark. Iron `#3A3A44`, face
     cut `#FF6A20`, horns `#8A2A2A`, spark `#FFD040`. Glow: the face and the spark. Face to the camera.
-16. **Flea Jar**: a squat jar, cloth over its mouth tied with string, three fat fleas on its outside. Parts: jar,
+16. **Bug Jar**: a squat jar, cloth over its mouth tied with string, three fat fleas on its outside. Parts: jar,
     cloth, string band, 3 fleas (tiny blocks with legs painted). Glass `#C8D8C0`, cloth `#C8A870`, fleas `#3A2A1A`.
     No glow. Upright.
-17. **Thorn Collar**: a thick ring (eight sides) with six thorn spikes out of it, a buckle on one side. Parts: ring,
+17. **Spiky Collar**: a thick ring (eight sides) with six thorn spikes out of it, a buckle on one side. Parts: ring,
     6 spikes, buckle. Leather `#5A3A2A`, thorns `#7A9A3A` darkening to the tip `#3A4A1A`, buckle `#B0A070`. No glow.
     Lying flat, tilted up toward the camera.
-18. **Goblin Purse**: a pouch drawn in at the neck by a cord, a coin peeking out of the mouth, a patch on its belly.
+18. **Coin Bag**: a pouch drawn in at the neck by a cord, a coin peeking out of the mouth, a patch on its belly.
     Parts: pouch, cord, coin (the kit's). Cloth `#8A5A3A`, cord `#C8A060`, coin gold. Glow: the coin. Upright,
     slumped a little.
-19. **Wisp Lantern**: a small square lantern, four corner posts and a top and base, a ring handle grown out of the
+19. **Ghost Lamp**: a small square lantern, four corner posts and a top and base, a ring handle grown out of the
     top, a wisp of blue fire inside. Parts: frame (base, top, 4 posts), handle, flame. Iron `#4A4A52`, flame
     `#6AD0FF` with a white core. Glow: the flame. Upright.
-20. **Leech**: a fat leech, a tapered segmented body (one mesh, 5 segments as bands), a round sucker at the front.
+20. **Hungry Worm**: a fat leech, a tapered segmented body (one mesh, 5 segments as bands), a round sucker at the front.
     Parts: body (1). Dark red `#5A1A2A`, belly `#8A3A4A`, bands `#3A0E1A`. Glow: none (or a faint red sucker). Curled
     in a C.
-21. **Bone Hourglass**: two glass cones point to point in a frame of two bone plates and three bone posts, sand in
+21. **Bone Timer**: two glass cones point to point in a frame of two bone plates and three bone posts, sand in
     the bottom. Parts: 2 cones, 2 plates, 3 posts, sand. Bone `#D8CBA8`, glass `#C8E0E8`, sand `#E0B850`. Glow: the
     sand, faint. Upright.
-22. **Storm Horn**: one curved horn (a tapered prism bent in one arc), a gold band at its mouth, a lightning mark
+22. **Thunder Horn**: one curved horn (a tapered prism bent in one arc), a gold band at its mouth, a lightning mark
     painted along it. Parts: horn (1), band (1). Horn `#E0D0B0` to `#6A5A40` at the tip, band `#F0C040`, mark
     `#FFE85A`. Glow: the mark. Mouth toward the camera.
-23. **Blast Rounds**: one fat bullet, its case brass, its nose red with a black band and a fuse stub at the tip.
+23. **Boom Bullets**: one fat bullet, its case brass, its nose red with a black band and a fuse stub at the tip.
     Parts: case, nose, fuse. Brass `#D0A040`, nose `#D03A2A`, band `#2A2A2A`. Glow: the fuse tip. Standing,
     leaning.
-24. **Silver Rounds**: the same bullet, all silver, a cross etched in its case. Parts: case, nose. Silver `#D8E0E8`,
+24. **Silver Bullets**: the same bullet, all silver, a cross etched in its case. Parts: case, nose. Silver `#D8E0E8`,
     shade `#9AA4B0`, cross `#FFFFFF`. Glow: the cross, faint. Standing, leaning the other way (the pair reads as a
     pair, never as one model twice: SAMM's two rounds look alike).
-25. **Hunter's Tally**: a long bone with tally marks cut in groups of five along it, a cord wrapped at one end.
+25. **Kill Counter**: a long bone with tally marks cut in groups of five along it, a cord wrapped at one end.
     Parts: bone, cord band. Bone `#E0D4B0`, marks `#4A3A2A`, cord `#8A3A2A`. No glow. Diagonal.
-26. **Dragon Hoard**: four coins and one Gem settled in a little heap (each resting on another, placed by code as
+26. **Dragon Gold**: four coins and one Gem settled in a little heap (each resting on another, placed by code as
     the chest's heap is), a small dragon scale stuck in it. Parts: 4 coins, Gem, scale. Gold, Gem blue, scale
     `#B83A2A`. Glow: the coins and the Gem (the pickups'). The heap's top toward the camera.
-27. **Brimstone**: three yellow crystals of sulphur out of one lump, green smoke-glow at their roots. Parts: lump, 3
+27. **Toxic Crystal**: three yellow crystals of sulphur out of one lump, green smoke-glow at their roots. Parts: lump, 3
     crystals (the kit's). Sulphur `#F0D040`, shade `#B89A20`, lump `#6A5A3A`; root glow `#7AE04A`. Glow: the roots
     and the crystals' tips. Upright.
-28. **Boar Tusk**: one broken curved tusk, its break jagged, red cracks running up it. Parts: tusk (1 bent taper).
+28. **Angry Tusk**: one broken curved tusk, its break jagged, red cracks running up it. Parts: tusk (1 bent taper).
     Ivory `#E8DCC0`, cracks `#C8303A`, break `#B8A888`. Glow: the cracks. Curving up.
 29. **Giant's Club**: a short knobbly club, thick head with three iron studs, a wrap of cloth at the grip. Parts:
     club (1 taper), 3 studs, wrap. Wood `#7A5A3A`, studs `#7A7A84`, wrap `#B0A070`. No glow. Diagonal, head up.
 30. **Ghost Candle**: a fat candle on a small dish with a ring handle, wax running down, a blue ghostly flame.
     Parts: dish, handle, candle, 2 drips, flame. Wax `#E8E8F0`, dish `#6A6A72`, flame `#7AC8FF` with a white core.
     Glow: the flame. Upright.
-31. **Powder Keg**: a small barrel, two iron bands, a skull painted on its front, a fuse out of the top. Parts:
+31. **Boom Barrel**: a small barrel, two iron bands, a skull painted on its front, a fuse out of the top. Parts:
     barrel, 2 bands, fuse, spark. Wood `#8A5A30`, bands `#4A4A52`, skull `#F0F0E0`, spark `#FFD040`. Glow: the spark.
     Upright, skull to the camera.
-32. **Blood Moon Idol**: a little block idol (a block head with two dark sockets, a body, stubby arms) holding up a
+32. **Blood Moon**: a little block idol (a block head with two dark sockets, a body, stubby arms) holding up a
     red moon disc over its head. Parts: head, body, 2 arms, disc. Stone `#5A4A5A`, sockets `#1A1018`, moon `#E03A3A`.
     Glow: the moon and the sockets (red). Upright, facing the camera.
-33. **Plague Bloom**: a wilted flower, a bent stem, four drooping petals, a glowing green centre, a leaf. Parts:
+33. **Poison Flower**: a wilted flower, a bent stem, four drooping petals, a glowing green centre, a leaf. Parts:
     stem (1 bent), 4 petals, centre, leaf. Petals `#7A4A8A`, stem `#4A6A2A`, centre `#8AF04A`. Glow: the centre.
     Drooping toward the camera.
 
@@ -325,16 +332,16 @@ Each relic (silhouette, parts, colours, glow, pose):
    console (`relic give|take|clear`). Linted, compiled, the relics' numbers and the hunt's odds checked headless (90.5%
    Common over 10,000 rolls). **Studio playtest, 2026-12-11** (probe scripts in the server): grants, the Ammo slot's
    swap, the stat sums (Damage, Armor, MaxHealth, FreshDamage), the client's row and a run's reset clearing it all
-   worked; Eel Spine's arc dealt exactly its figure (10 x 30%, x1.16 damage, x1.25 at full health). **Not yet seen
-   working**: the guards (Turtle Shell, Ghost Candle, Thorn Collar), a burn's ticks, the boost, and a played hunt chest
+   worked; Zap Bones's arc dealt exactly its figure (10 x 30%, x1.16 damage, x1.25 at full health). **Not yet seen
+   working**: the guards (Turtle Shell, Ghost Candle, Spiky Collar), a burn's ticks, the boost, and a played hunt chest
    (the probe's match sat paused on a wipe).
 3. ~~The treasure hunt's chest~~ (2026-12-11, `Hunt.luau`'s `relicTaker`). Not yet played.
 4. The HUD (2026-12-11): the row, the flight out of the chest, the toast, a deed's bump, the shell's shade and the
    boost's red, rendered in rur at 1920x1080 (`tools/uimatt/Relics.story.luau`, every moment clean in the sweep).
    **Still to do**: measured at the phone's shape (`phone_measure.py`); a burst of pixels on a landing (UI.md's UI
-   particles); **the world's tells** for the bursts (Imp Bomb, Blast Rounds, Powder Keg, Wisp Lantern, Thorn Collar,
-   Ghost Candle, Turtle Shell, Giant's Club, Goblin Purse's coins), each filmed in ror before and after (VFX.md): today
-   they draw only their card's bump (the debuffs, Brimstone, Flea Jar and Eel Spine already draw through the debuffs'
+   particles); **the world's tells** for the bursts (Evil Bomb, Boom Bullets, Boom Barrel, Ghost Lamp, Spiky Collar,
+   Ghost Candle, Turtle Shell, Giant's Club, Coin Bag's coins), each filmed in ror before and after (VFX.md): today
+   they draw only their card's bump (the debuffs, Toxic Crystal, Bug Jar and Zap Bones already draw through the debuffs'
    own tints and leaps).
 5. The squad scoreboard's column: ~~done~~ (2026-12-11), ~~then every relic's card on it, the HUD row gone, the tip,
    DROP and GRAB~~ (2026-12-12, rendered in rur, played by network requests in the Game place; a down-arrow icon for

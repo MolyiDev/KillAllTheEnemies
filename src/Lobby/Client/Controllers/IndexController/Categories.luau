@@ -1,7 +1,10 @@
 --!nonstrict
 -- The categories (his left panel): a card for each page with his glyph for it, its name and how many of it are
--- found, the brackets closed round the page on show, and COMPLETION with its bar under them. His reward card is left
--- out: discovering everything earns nothing yet. A count goes up as each reveal lands, punched, and the bar slides on.
+-- found, the brackets closed round the page on show, and COMPLETION with its bar under them. A count goes up as each
+-- reveal lands, punched, and the bar slides on. A card says what its whole page gives until it is given (its
+-- achievement's Gems), and wears "!" while something on it waits to be paid, as it is when the page comes up. While
+-- anything waits on a page not on show, CLAIM ALL stands in COMPLETION's place: one press pays all of them, each struck
+-- on its page's card.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
@@ -9,10 +12,13 @@ local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Co
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Heading = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Heading)
 local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
+local Notice = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Notice)
 local Ribbon = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Ribbon)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
+local PrizeParts = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.PrizeParts)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
+local PrizesCore = require(ReplicatedStorage.GlobalShared.Core.PrizesCore)
 local Parts = require(script.Parent.Parts)
 local panelTop = require(script.Parent.Parent.Parent.Utils.panelTop)
 local Types = require(script.Parent.Types)
@@ -21,7 +27,6 @@ local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local create = vide.create
 local derive = vide.derive
 local Palette = Theme.Palette
-local Font = Theme.Font
 
 -- His drawn rects in px at 1080, from the panel's top left.
 local Layout = table.freeze({
@@ -44,7 +49,6 @@ local Layout = table.freeze({
 	CARD = Vector2.new(28, 91),
 	CARD_STEP = 102,
 	CARD_SIZE = Vector2.new(384, 86),
-	-- 5 out, opening 2 under the hand: cards 20 apart, and his 6 + 4 crossed the next card's.
 	TILE = Vector2.new(14, 11),
 	TILE_SIZE = 64,
 	-- The picture's longer side, centred in the tile.
@@ -56,6 +60,20 @@ local Layout = table.freeze({
 	NEW_ALONG = 64,
 	NEW_THICKNESS = 20,
 	NEW_TEXT = 20,
+	-- The whole page's Gems: on FOUND's line at the card's right end.
+	PRIZE_RIGHT = 368,
+	PRIZE_GEM = 24,
+	PRIZE_TEXT = 20,
+	-- "!" on the card's top left corner, a little inside it: clear of the panel's inner line (UI.md, "Notices").
+	NOTICE = 30,
+	NOTICE_AT = Vector2.new(5, 5),
+	-- CLAIM ALL, in COMPLETION's place: as wide as the cards, 22 under the last.
+	CLAIM = Vector2.new(28, 716),
+	CLAIM_SIZE = Vector2.new(384, 88),
+	CLAIM_TEXT = 34,
+	CLAIM_GEM = 40,
+	CLAIM_GAP = 12,
+	CLAIM_WORDS = 210,
 })
 
 -- The categories' panel drops in second, after the grid (ScreenMotion).
@@ -72,6 +90,24 @@ local Timing = table.freeze({
 	BAR_DAMPING = 0.75,
 	BAR_FLARE_GAP = 0.08,
 	GLYPH_GROW = 0.12,
+	-- CLAIM ALL comes and goes on this spring, COMPLETION fading under it; asked, it draws in; its light crosses it
+	-- every CALL_EVERY seconds.
+	CLAIM_PERIOD = 0.32,
+	CLAIM_DAMPING = 0.72,
+	CLAIM_WIND = 0.05,
+	-- Each card a claim strikes knocks it this much.
+	CLAIM_KICK = 0.05,
+	-- A press moves it by its width, so it takes this share of a button's reach.
+	CLAIM_REACH = 0.5,
+	CALL_EVERY = 2.6,
+	CROSS = 0.7,
+	-- A page's card struck by a claim: its pop, its spring, and its flash and ring.
+	STRIKE_POP = 0.1,
+	STRIKE_PERIOD = 0.3,
+	STRIKE_DAMPING = 0.5,
+	STRIKE_FLASH = 0.45,
+	STRIKE_RING = 0.6,
+	STRIKE_REACH = 20,
 })
 
 -- The bar's track.
@@ -115,6 +151,15 @@ local function pageCard(
 		return false
 	end)
 	local top = Layout.CARD.Y + Layout.CARD_STEP * (key - 1)
+	local isWaiting = derive(function(): boolean
+		return state.Category() ~= key and (Parts.ReadyOf(state, key)) > 0
+	end)
+	local pageGems = derive(function(): number
+		return if state.IsPaying() then Parts.PageGems(state, key) else 0
+	end)
+	local since = Parts.SinceStrike(state, key)
+	local struck = Parts.Popped(since, Timing.STRIKE_POP, Timing.STRIKE_PERIOD, Timing.STRIKE_DAMPING)
+	local flash = Parts.Fading(since, Timing.STRIKE_FLASH)
 
 	return Components.Button({
 		Name = category.Word,
@@ -130,14 +175,33 @@ local function pageCard(
 		hand.Events,
 		create("UIScale")({
 			Scale = function()
-				return (1 - away()) * hand.Scale()
+				return (1 - away()) * (hand.Scale() + struck())
 			end,
+		}),
+		vide.action(function(instance: Instance)
+			actions.MarkGlyph(key, instance :: GuiObject)
+		end),
+		Parts.Burst(Parts.Over(since, Timing.STRIKE_RING, 1), Timing.STRIKE_REACH, Palette.Green, UDim.new(0, 6), {
+			ZIndex = 7,
+		}),
+		Notice.Build({
+			Kind = "New",
+			Size = Layout.NOTICE,
+			IsShown = function(): boolean
+				return state.IsOpen() and isWaiting() and away() <= 0
+			end,
+		}, {
+			Position = UDim2.fromOffset(Layout.NOTICE_AT.X, Layout.NOTICE_AT.Y),
+			ZIndex = 8,
 		}),
 		Components.Card({
 			Accent = Parts.EdgeOf(accent),
-			Glow = accent,
+			Glow = function()
+				return (if isWaiting() then Palette.Green else accent):Lerp(Palette.White, flash())
+			end,
 			GlowTransparency = function()
-				return 0.7 - 0.35 * hand.Light()
+				local lift = if isWaiting() then 0.2 else 0
+				return math.max(0.7 - 0.35 * math.max(hand.Light(), flash()) - lift, 0)
 			end,
 			Tint = 0.35,
 			Brackets = hand.Rise,
@@ -214,11 +278,51 @@ local function pageCard(
 					end,
 				}),
 			}),
+			create("Frame")({
+				Name = "PagePrize",
+				AnchorPoint = Vector2.new(1, 0.5),
+				Position = UDim2.fromOffset(Layout.PRIZE_RIGHT, Layout.FOUND.Y + Layout.FOUND_TEXT / 2),
+				AutomaticSize = Enum.AutomaticSize.X,
+				Size = UDim2.fromOffset(0, Layout.PRIZE_GEM),
+				BackgroundTransparency = 1,
+				ZIndex = 4,
+				Visible = function()
+					return pageGems() > 0
+				end,
+				PrizeParts.Row({
+					Prizes = function()
+						return { PrizesCore.Gems(pageGems()) }
+					end,
+					Size = Layout.PRIZE_GEM,
+					TextSize = Layout.PRIZE_TEXT,
+					ZIndex = 4,
+				}, {
+					AutomaticSize = Enum.AutomaticSize.X,
+					Size = UDim2.fromScale(0, 1),
+				}),
+			}),
+			create("Frame")({
+				Name = "Flash",
+				Size = UDim2.fromScale(1, 1),
+				BackgroundColor3 = Palette.White,
+				BorderSizePixel = 0,
+				ZIndex = 7,
+				Visible = function()
+					return flash() > 0.01
+				end,
+				BackgroundTransparency = function()
+					return 1 - 0.7 * flash()
+				end,
+				create("UICorner")({ CornerRadius = UDim.new(0, 4) }),
+			}),
 			Ribbon.Build({
 				Corner = "TopRight",
 				Text = "NEW",
 				Color = Palette.Pink,
-				IsShown = hasNew,
+				-- What waits to be paid calls with its "!" instead, and the band would lie over the page's Gems.
+				IsShown = function(): boolean
+					return hasNew() and not isWaiting() and pageGems() == 0
+				end,
 				Along = Layout.NEW_ALONG,
 				Thickness = Layout.NEW_THICKNESS,
 				TextSize = Layout.NEW_TEXT,
@@ -230,9 +334,10 @@ local function pageCard(
 	}) :: TextButton
 end
 
--- The panel's title ("Panel") or COMPLETION ("Section"), its top `y` px below the first's, with its right-hand count when
--- it has one (`count`: its words, `punch` its pop). A title (ScreenMotion.Title): from `at` (seconds into the open) it
--- slides in from the left and fades, its rule drawing out.
+-- The panel's title ("Panel") or COMPLETION ("Section"), its top `y` px below the first's, with its right-hand count
+-- when it has one (`count`: its words, `punch` its pop). A title (ScreenMotion.Title): from `at` (seconds into the
+-- open) it slides in from the left and fades, its rule drawing out. `share` (1 unless given) is how much of it is on
+-- show.
 local function header(
 	state: Types.TIndexState,
 	elapsed: () -> number,
@@ -242,14 +347,18 @@ local function header(
 	word: string,
 	count: (() -> string)?,
 	punch: (() -> number)?,
-	y: number
+	y: number,
+	share: (() -> number)?
 ): { any }
+	local function own(): number
+		return if share then share() else 1
+	end
 	local shown = derive(function(): number
-		if not state.IsOpen() then return 1 end
-		return ScreenMotion.Shown(true, elapsed(), at)
+		if not state.IsOpen() then return own() end
+		return ScreenMotion.Shown(true, elapsed(), at) * own()
 	end)
 	local ruled = derive(function(): number
-		return ScreenMotion.Rule(state.IsOpen(), elapsed(), at)
+		return ScreenMotion.Rule(state.IsOpen(), elapsed(), at) * own()
 	end)
 	local look = Heading.Look
 	local size = if kind == "Panel" then look.PANEL_TITLE else look.SECTION_TITLE
@@ -289,6 +398,115 @@ local function header(
 	}
 end
 
+-- CLAIM ALL, over COMPLETION's place while anything waits on another page: the Gems it pays in all beside its words.
+-- `shown` is how far it is in, `isLive` whether anything is left to claim.
+local function claimAll(
+	state: Types.TIndexState,
+	actions: Types.TIndexActions,
+	gems: () -> number,
+	shown: () -> number,
+	isLive: () -> boolean
+): TextButton
+	local hand = Hand.React("Operate", isLive)
+	local size = Layout.CLAIM_SIZE
+	local color = Components.SlabColor("Go")
+	local wind = Hand.Spring(function(): number
+		return if state.IsAskingAll() then 1 else 0
+	end, 0.14)
+	-- What is left to pay, down as each card of a claim strikes; the last number stays while the slab leaves.
+	local last = 0
+	local sum = derive(function(): number
+		local now = gems()
+		if now > 0 then last = now end
+		return last
+	end)
+	local before = 0
+	local kicked, kick = Hand.Kick(Timing.STRIKE_PERIOD, Timing.STRIKE_DAMPING)
+	vide.effect(function()
+		local left = state.Unstruck()
+		vide.untrack(function()
+			-- Not at the last: it leaves on that one.
+			if left > 0 and left < before then kick(Timing.CLAIM_KICK) end
+			before = left
+		end)
+	end)
+
+	return Components.Button({
+		Name = "ClaimAll",
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromOffset(Layout.CLAIM.X + size.X / 2, Layout.CLAIM.Y + size.Y / 2),
+		Size = UDim2.fromOffset(size.X, size.Y),
+		BackgroundTransparency = 1,
+		ZIndex = 4,
+		Visible = function()
+			return shown() > 0.02
+		end,
+		Interactable = isLive,
+		Activated = function()
+			hand.Commit()
+			actions.ClaimAll()
+		end,
+		hand.Events,
+		create("UIScale")({
+			Scale = function()
+				local reach = 1 + (hand.Scale() - 1) * Timing.CLAIM_REACH
+				return math.max(shown(), 0) * (reach + kicked()) * (1 - Timing.CLAIM_WIND * wind())
+			end,
+		}),
+		Components.Slab({
+			Kind = "Go",
+			GlowTransparency = function()
+				return 0.6 - 0.3 * hand.Light()
+			end,
+			Brackets = hand.Rise,
+		}, {
+			Name = "Slab",
+			Size = UDim2.fromScale(1, 1),
+			Hand.WashLayer(hand, 3, 3),
+			Components.Sheen(function(): number
+				local glint = hand.Glint()
+				if glint < 1 or not isLive() then return glint end
+				return math.min((state.Pulse() % Timing.CALL_EVERY) / Timing.CROSS, 1)
+			end, 3),
+			create("Frame")({
+				Name = "Word",
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = UDim2.fromScale(0.5, 0.5),
+				AutomaticSize = Enum.AutomaticSize.X,
+				Size = UDim2.fromOffset(0, Layout.CLAIM_GEM),
+				BackgroundTransparency = 1,
+				ZIndex = 4,
+				create("UIListLayout")({
+					FillDirection = Enum.FillDirection.Horizontal,
+					VerticalAlignment = Enum.VerticalAlignment.Center,
+					SortOrder = Enum.SortOrder.LayoutOrder,
+					Padding = UDim.new(0, Layout.CLAIM_GAP),
+				}),
+				Lettered.Words({
+					Text = "CLAIM ALL",
+					Size = Layout.CLAIM_TEXT,
+					MaxWidth = Layout.CLAIM_WORDS,
+					Color = color,
+					LayoutOrder = 1,
+					ZIndex = 4,
+				}),
+				PrizeParts.Row({
+					Prizes = function()
+						return { PrizesCore.Gems(sum()) }
+					end,
+					Size = Layout.CLAIM_GEM,
+					TextSize = Layout.CLAIM_TEXT,
+					ZIndex = 4,
+				}, {
+					LayoutOrder = 2,
+					AutomaticSize = Enum.AutomaticSize.X,
+					Size = UDim2.fromScale(0, 1),
+				}),
+			}),
+		}),
+	}) :: TextButton
+end
+
 function Categories.Build(state: Types.TIndexState, actions: Types.TIndexActions, elapsed: () -> number): Frame
 	local drop = Parts.Drop(state, elapsed, PANEL_ORDER)
 	local faded = Parts.Faded(state, elapsed, ScreenMotion.PanelDelay(PANEL_ORDER))
@@ -315,6 +533,24 @@ function Categories.Build(state: Types.TIndexState, actions: Types.TIndexActions
 	local flare = derive(function(): number
 		local behind = total() / math.max(Parts.TOTAL, 1) - share()
 		return math.clamp(behind / Timing.BAR_FLARE_GAP, 0, 1)
+	end)
+
+	-- CLAIM ALL is up while anything waits on another page, and until the last page it pays has struck.
+	local ready = derive(function(): number
+		return Parts.ElsewhereGems(state) + state.Unstruck()
+	end)
+	local isLive = derive(function(): boolean
+		return ready() > 0 and state.Unstruck() == 0 and not state.IsAskingAll()
+	end)
+	local claimShown = Hand.Spring(function(): number
+		return if ready() > 0 and barIn() >= 1 then 1 else 0
+	end, Timing.CLAIM_PERIOD, Timing.CLAIM_DAMPING)
+	-- How far CLAIM ALL covers COMPLETION's place.
+	local claimed = derive(function(): number
+		return math.clamp(claimShown(), 0, 1)
+	end)
+	local completionShown = derive(function(): number
+		return 1 - claimed()
 	end)
 
 	local cards = {}
@@ -373,7 +609,8 @@ function Categories.Build(state: Types.TIndexState, actions: Types.TIndexActions
 						return `{total()} / {Parts.TOTAL}`
 					end,
 					punch,
-					Layout.COMPLETION_Y
+					Layout.COMPLETION_Y,
+					completionShown
 				),
 				create("Frame")({
 					Name = "Bar",
@@ -383,6 +620,7 @@ function Categories.Build(state: Types.TIndexState, actions: Types.TIndexActions
 						return UDim2.fromOffset(math.round(Layout.BAR_SIZE.X * barIn()), Layout.BAR_SIZE.Y)
 					end,
 					BackgroundColor3 = TRACK,
+					BackgroundTransparency = claimed,
 					BorderSizePixel = 0,
 					ZIndex = 4,
 					create("UICorner")({ CornerRadius = UDim.new(0, 2) }),
@@ -394,6 +632,7 @@ function Categories.Build(state: Types.TIndexState, actions: Types.TIndexActions
 						BackgroundColor3 = function()
 							return Palette.Pink:Lerp(Palette.White, 0.6 * flare())
 						end,
+						BackgroundTransparency = claimed,
 						BorderSizePixel = 0,
 						Visible = function()
 							return share() > 0.001
@@ -416,6 +655,7 @@ function Categories.Build(state: Types.TIndexState, actions: Types.TIndexActions
 				Size = UDim2.new(1, -2 * margin, 1, -2 * margin),
 				BackgroundTransparency = 1,
 				cards,
+				claimAll(state, actions, ready, claimShown, isLive),
 			}),
 		}),
 	})

@@ -199,6 +199,10 @@ local Timing = table.freeze({
 
 local Cards = {}
 
+-- What a day is drawn as and in, by its place in the week, for whoever shows the streak elsewhere (WELCOME BACK).
+Cards.PICTURES = PICTURES
+Cards.ACCENTS = ACCENTS
+
 -- The controller times these: the least the wind-up shows, however fast the answer comes (a release with no wind-up
 -- is a pop), and how long a call's light takes to cross today's card.
 Cards.WIND_UP_SECONDS = Timing.WIND_UP

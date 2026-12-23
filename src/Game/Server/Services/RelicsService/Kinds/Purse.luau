@@ -1,4 +1,4 @@
--- Goblin Purse: each cleared wave, the Gold its holder holds earns the relic's share as interest, up to Cap (CapPerCopy
+-- Coin Bag: each cleared wave, the Gold its holder holds earns the relic's share as interest, up to Cap (CapPerCopy
 -- more a copy after the first), paid at once and shown bursting out over them.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")

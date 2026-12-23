@@ -2,9 +2,9 @@
 -- that they do not own yet, on its own chance times their boss drop luck (the DropLuck passive and the Luck pass). A
 -- piece won is theirs at once and shown to them where they stand (Equipment.Dropped). Each player's fights against each
 -- boss are counted (TProfile.BossFights): the first time a boss falls with them it drops one of its pieces they lack
--- for sure, and a boss's Mythics are promised by the MYTHIC_PROMISE-th fight. A completed mission rolls for one of its
--- own pieces (TEquipment.MissionChance, times the Luck pass's luck) as a pod takes a player home, shown on the
--- EXTRACTED panel rather than here.
+-- for sure, and so does the last of EquipmentCore.SURE in a row that gave nothing new (TProfile.BossDry; the equipment
+-- screen says how many are left). A completed mission rolls for one of its own pieces (TEquipment.MissionChance, times
+-- the Luck pass's luck) as a pod takes a player home, shown on the EXTRACTED panel rather than here.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
@@ -23,9 +23,6 @@ local TData = require(ReplicatedStorage.Types.TData)
 local TPlayerEvents = require(ReplicatedStorage.Types.Events.TPlayerEvents)
 
 local ServerNetworkEquipment = NetworkMeta.Server.Equipment
-
--- The fight against one boss by which its Mythics drop for sure, if none has yet.
-local MYTHIC_PROMISE = 60
 
 local EquipmentDropsService = {}
 
@@ -83,21 +80,6 @@ local function give(player: Player, item: TData.TEquipment): boolean
 	return true
 end
 
--- Counts this fight against `enemyData` for `player` and returns how many there have been, this one with them; 0
--- when their profile is not open.
-local function countFight(player: Player, enemyData: TData.TEnemy): number
-	local fights = 0
-	DatabaseService.Update(player, function(profile)
-		local counts = profile.BossFights or {}
-		fights = (counts[enemyData.Name] or 0) + 1
-		counts[enemyData.Name] = fights
-		profile.BossFights = counts
-		return true
-	end)
-
-	return fights
-end
-
 -- One of `drops` `player` lacks, picked by their chances; nil when they have them all.
 local function pickLacking(player: Player, drops: { TData.TEquipment }): TData.TEquipment?
 	local profile = DatabaseService.Get(player)
@@ -128,11 +110,26 @@ local function luckOf(player: Player): number
 	return passLuckOf(player) + passives.Get(player, "DropLuck")
 end
 
--- Rolls each of `drops` for `player`, then keeps the boss's promises. A piece they own already is won for nothing:
--- there is no second copy.
+-- Counts this fight against `enemyData` for `player`: and, when `isDry`, one more in a row that
+-- gave nothing new while a piece was lacking.
+local function countFight(player: Player, enemyData: TData.TEnemy, isDry: boolean)
+	DatabaseService.Update(player, function(profile)
+		local name = enemyData.Name
+		local fights, dry = profile.BossFights or {}, profile.BossDry or {}
+		fights[name] = (fights[name] or 0) + 1
+		dry[name] = if isDry then (dry[name] or 0) + 1 else nil
+		profile.BossFights, profile.BossDry = fights, dry
+		return true
+	end)
+end
+
+-- Rolls each of `drops` for `player`, then keeps the boss's promise (EquipmentCore.SureIn): a new piece on the first
+-- kill, and never more than so many kills without one. A piece they own already is won for nothing: there is no second
+-- copy.
 local function roll(player: Player, enemyData: TData.TEnemy, drops: { TData.TEquipment })
-	local fights = countFight(player, enemyData)
-	if fights == 0 then return end
+	local profile = DatabaseService.Get(player)
+	if not profile then return end
+	local sureIn = EquipmentCore.SureIn(profile, enemyData.Id)
 	local luck = luckOf(player)
 
 	local wonAny = false
@@ -142,14 +139,11 @@ local function roll(player: Player, enemyData: TData.TEnemy, drops: { TData.TEqu
 		if give(player, item) then wonAny = true end
 	end
 
-	if fights == 1 and not wonAny then
+	if sureIn == 1 and not wonAny then
 		local item = pickLacking(player, drops)
-		if item then give(player, item) end
+		if item then wonAny = give(player, item) end
 	end
-	if fights < MYTHIC_PROMISE then return end
-	for _, item in drops do
-		if item.Rarity == "Mythic" then give(player, item) end
-	end
+	countFight(player, enemyData, not wonAny and sureIn > 0)
 end
 
 EquipmentDropsService.OnPlayerDisconnected = function(player: Player)

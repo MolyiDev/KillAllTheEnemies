@@ -1,8 +1,8 @@
 -- The daily rewards' rules, the same on both sides (DailyRewardsService decides, DailyRewardsController shows): one
 -- reward a UTC day, 28 of them in four weeks of seven, the first week ending on a gun no other way gives
--- (TGun.IsDailyPrize) and the others on a big pile of Gems. Missing one day is forgiven; missing two sends the streak
--- back to day 1, and after day 28 it starts again. The profile keeps the last day claimed and the UTC day it was
--- claimed on (TProfile.Daily).
+-- (TGun.IsDailyPrize) and the others on a big pile of Gems. Missing one day is forgiven; missing two or more puts the
+-- streak a week back, never under day 1, and after day 28 it starts again. The profile keeps the last day claimed and
+-- the UTC day it was claimed on (TProfile.Daily).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local LoadoutCore = require(ReplicatedStorage.GlobalShared.Core.LoadoutCore)
 local PrizesCore = require(ReplicatedStorage.GlobalShared.Core.PrizesCore)
@@ -18,8 +18,11 @@ DailyRewardsCore.DAYS = 28
 DailyRewardsCore.WEEK = 7
 DailyRewardsCore.WEEKS = 4
 DailyRewardsCore.DAY_SECONDS = 86400
--- Whole UTC days that may go by between two claims before the streak breaks: two days apart is one missed and kept.
+-- Whole UTC days that may go by between two claims before the streak slips: two days apart is one missed and kept.
 DailyRewardsCore.MAX_GAP = 2
+-- How many days back it slips then, however long the gap: back to day 1, whoever had missed a few days had nothing left
+-- to come back for.
+DailyRewardsCore.SLIP = DailyRewardsCore.WEEK
 
 -- Every week the same climb, Survive a Million Monkeys' (500 to 15,000, then its prize) at our prices, about a tenth
 -- of its: a week's six days of Gems pay 3,400, about twelve runs to wave 30 (RoundCore's wave Gems).
@@ -50,12 +53,22 @@ function DailyRewardsCore.SecondsLeft(time: number): number
 end
 
 -- The day of the cycle a player with `daily` is on, on UTC day `today`, and whether it is still to be claimed: today's
--- if it was claimed, else the one after the last claim, or day 1 when there was none or the streak broke.
+-- if it was claimed, else the one after the last claim, SLIP days before that one when the streak slipped, or day 1
+-- when there was none.
 function DailyRewardsCore.Current(daily: TProfile.TDaily?, today: number): (number, boolean)
 	if not daily then return 1, true end
 	if daily.LastDay == today then return daily.Day, false end
-	if today - daily.LastDay > DailyRewardsCore.MAX_GAP then return 1, true end
-	return daily.Day % DailyRewardsCore.DAYS + 1, true
+	local nextDay = daily.Day % DailyRewardsCore.DAYS + 1
+	if today - daily.LastDay > DailyRewardsCore.MAX_GAP then nextDay = math.max(nextDay - DailyRewardsCore.SLIP, 1) end
+	return nextDay, true
+end
+
+-- The day a streak that slipped would be on had it not, until its first claim since; nil when it did not slip, or
+-- slipped to day 1 (nothing of it was kept).
+function DailyRewardsCore.SlippedFrom(daily: TProfile.TDaily?, today: number): number?
+	if not daily or today - daily.LastDay <= DailyRewardsCore.MAX_GAP then return nil end
+	local nextDay = daily.Day % DailyRewardsCore.DAYS + 1
+	return if nextDay - DailyRewardsCore.SLIP > 1 then nextDay else nil
 end
 
 -- The gun day `day` gives, nil for a day of Gems.

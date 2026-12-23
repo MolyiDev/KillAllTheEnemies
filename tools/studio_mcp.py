@@ -88,6 +88,9 @@ class Studio:
             if place_id is not None:
                 # A multiplayer test's windows are listed with no name.
                 studios = [s for s in studios if f"(placeId: {place_id})" in (s["name"] or "")]
+            # A Studio that has closed may stay listed beside the live one: STUDIO_ID=<id> names which is meant.
+            if os.environ.get("STUDIO_ID"):
+                studios = [s for s in studios if s["id"] == os.environ["STUDIO_ID"]]
             if len(studios) == 1:
                 return studios[0]["id"]
             if len(studios) > 1:

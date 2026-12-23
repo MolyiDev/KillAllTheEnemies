@@ -50,10 +50,16 @@ ChestsCore.Tune = table.freeze({
 	-- A boss's chest by its player's share of the damage against a fair one (1 / players): grade i from BOSS_SHARES[i]
 	-- of a fair share (anyone there gets the Wooden; solo, the whole boss is a fair share: the Legendary). Each pays
 	-- BOSS_PAY[grade] times a player's part of the Gold Zombie's pot, and of BOSS_GEMS of a Gem Zombie's in Gems, out
-	-- of its mouth as it opens.
+	-- of its mouth as it opens. The Gold goes by the damage alone (ChestsService): a teammate to heal never adds any.
 	BOSS_SHARES = table.freeze({ 0, 0.3, 0.6, 1 }),
 	BOSS_PAY = table.freeze({ 0.7, 1, 1.4, 2 }),
 	BOSS_GEMS = 0.6,
+	-- Healing a teammate under a boss is worth HEAL_BAR of a fair share for each whole bar given back (only what was
+	-- missing), up to HEAL_MOST: on its own a Rare chest, and never the Legendary without half a fair share of damage.
+	HEAL_BAR = 0.1,
+	HEAL_MOST = 0.5,
+	-- Who has a part of the boss's own Gold: this much of a fair share.
+	BOSS_PART = 0.1,
 	-- A chest opening (bought, opened at its prompt, dug out of a hunt's mound) throws the crowd round it out at once and
 	-- stands a ward WARD_RADIUS studs round its feet (past its prompt's REACH and slack, so its opener is inside) that no
 	-- monster walks into and nothing hurts a player in, while shots and blows cross it, until its find has landed and
@@ -89,9 +95,15 @@ function ChestsCore.Price(round: number, grade: number, bought: number): number
 	return math.max(math.floor(price / Tune.PRICE_STEP + 0.5) * Tune.PRICE_STEP, Tune.PRICE_STEP)
 end
 
--- The grade of a boss's chest for a player who dealt `share` of its damage (0 to 1) among `players`.
-function ChestsCore.BossGrade(share: number, players: number): number
-	local fair = share * math.max(players, 1)
+-- What a player did under a boss against a fair share (1): their `share` of its damage (0 to 1) among `players`, and
+-- the health `bars` of teammates they healed.
+function ChestsCore.FairShare(share: number, players: number, bars: number?): number
+	return share * math.max(players, 1) + math.min((bars or 0) * Tune.HEAL_BAR, Tune.HEAL_MOST)
+end
+
+-- The grade of a boss's chest for a player who dealt `share` of its damage among `players` and healed `bars`.
+function ChestsCore.BossGrade(share: number, players: number, bars: number?): number
+	local fair = ChestsCore.FairShare(share, players, bars)
 	local grade = 1
 	for index, needed in Tune.BOSS_SHARES do
 		if fair >= needed - 1e-6 then grade = index end

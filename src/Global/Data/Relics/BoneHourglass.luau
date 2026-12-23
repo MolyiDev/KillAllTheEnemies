@@ -6,10 +6,11 @@ local TData = require(ReplicatedStorage.Types.TData)
 
 local data: TData.TRelic = {
 	Id = ERelicsIds.BoneHourglass,
-	Name = "Bone Hourglass",
+	Name = "Bone Timer",
 	Enabled = true,
 	Rarity = ERarities.Rare,
 	Icon = EIcons.RelicBoneHourglass,
+	ModelName = "BoneHourglass",
 	Description = "Abilities recharge {n}% faster",
 	PercentScale = 100,
 	Stats = {

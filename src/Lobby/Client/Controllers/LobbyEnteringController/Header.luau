@@ -18,6 +18,7 @@ local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local uiSounds = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.uiSounds)
 local Types = require(script.Parent.Types)
+local PrizesCore = require(ReplicatedStorage.GlobalShared.Core.PrizesCore)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 
 local create = vide.create
@@ -310,7 +311,7 @@ function Header.Build(state: Types.TState, clock: Types.TClock): Frame
 	local value = derive(function(): number
 		local record = state.Record()
 		if not record then return 1 end
-		return record.LevelBefore + (record.XpBefore + gained()) / 100
+		return PrizesCore.LevelPoint(record.LevelBefore, record.XpBefore + gained())
 	end)
 	local level = derive(function(): number
 		return math.floor(value() + 1e-6)
@@ -633,7 +634,11 @@ function Header.Build(state: Types.TState, clock: Types.TClock): Frame
 				IsVerbatim = true,
 				ZIndex = 3,
 				Text = function()
-					return Translate.F("{xp} / 100 XP", { xp = math.floor((value() - level()) * 100 + 1e-6) })
+					local most = PrizesCore.XpOf(level())
+					return Translate.F(
+						"{xp} / {most} XP",
+						{ xp = math.floor((value() - level()) * most + 1e-6), most = most }
+					)
 				end,
 			}),
 		}),

@@ -36,7 +36,6 @@ local PLAYED_ELSEWHERE = {
 	DefenseHealth = "defenses",
 	Haste = "abilities",
 	UltimateCharge = "the ultimate",
-	PoisonRamp = "poison alone",
 	MaxHealth = "20 health a copy",
 }
 local KIND_ELSEWHERE = {
@@ -47,7 +46,6 @@ local KIND_ELSEWHERE = {
 	Fleas = "a fire or a poison",
 	Hoard = "Gold held",
 	Brimstone = "a fire",
-	Keg = "explosions",
 }
 
 local only = process.args[2]
@@ -111,6 +109,7 @@ local function holding(relic, copies: number, round: number)
 		local second = shot / ctx.Gun.FireInterval
 		-- RelicsService's Shared.Bank: what the hits since the last proc dealt.
 		local owed, hitAt = 0, 0
+		local kegKills, kegBlasts = 0, 0
 		local wave = {}
 
 		local function near(x, z, radius, except)
@@ -188,6 +187,24 @@ local function holding(relic, copies: number, round: number)
 		function wave.Kill(body)
 			if kind == "Bomb" and random:NextNumber() < number then
 				later(body.x, body.z, numbers.Radius, body.max * numbers.Share)
+			end
+			-- A Boom Barrel's own explosions, the big one every few of them (a Blast weapon's, counted too, are left out).
+			if kind == "Keg" then
+				kegKills += 1
+				if kegKills >= numbers.Kills then
+					kegKills = 0
+					later(body.x, body.z, numbers.KillRadius, body.max)
+					kegBlasts += 1
+					if kegBlasts >= math.floor(number) then
+						kegBlasts = 0
+						later(
+							body.x,
+							body.z,
+							math.max(numbers.KillRadius * 1.5, numbers.Radius),
+							body.max * (numbers.Scale - 1)
+						)
+					end
+				end
 			end
 			if stats.Lifesteal then
 				local back = math.min(stats.Lifesteal, maxHealth - health)
@@ -268,7 +285,9 @@ local function bossTimes(relic, copies: number, held, gun, dps: number, bossHeal
 		if relic.Debuff == "Poison" then
 			local tune = DebuffsCore.Tune
 			local stacks = math.min(laid * tune.POISON_SECONDS, tune.POISON_MAX_STACKS)
-			return times + numbers.Strength * stacks * tune.POISON_BOSS_SHARE * bossHealth / dps
+			-- Kept up on a boss, a Poison Flower's is fully grown.
+			local grown = 1 + (stats.PoisonRamp or 0)
+			return times + numbers.Strength * stacks * tune.POISON_BOSS_SHARE * grown * bossHealth / dps
 		end
 	end
 	return times

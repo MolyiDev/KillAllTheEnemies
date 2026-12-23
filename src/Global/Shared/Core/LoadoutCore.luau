@@ -61,6 +61,17 @@ table.freeze(LoadoutCore.ByName)
 -- one sees the same table until it changes.
 local shardCosts: { [TData.TGun]: { [number]: { ShardsCore.TCost } } } = {}
 
+-- Whether `gun` is one Gems buy: never a free starter, nor one kept for a bundle, the daily rewards, Plus members, the
+-- free rewards or the black market alone. Whether it is on sale now is SwitchesCore's.
+function LoadoutCore.IsForGems(gun: TData.TGun): boolean
+	return gun.Price > 0
+		and not gun.Bundle
+		and not gun.IsDailyPrize
+		and not gun.IsPlus
+		and not gun.IsFreeReward
+		and not gun.IsBlackMarket
+end
+
 -- A gun's level, nil when it is not owned. `owned` is the profile's Name -> level; a starter nobody upgraded is not in
 -- it and is level 1.
 function LoadoutCore.LevelOf(owned: { [string]: number }, gun: TData.TGun): number?

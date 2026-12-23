@@ -558,6 +558,11 @@ local function tellLifted()
 	tellSeen(ESeen.Lifted)
 end
 
+-- The scene on, nil for none: the benchmark's.
+function LobbyTutorialController.PhaseOn(): string?
+	return phase
+end
+
 ServerNetworkLobby.TutorialStep.On(function(next: number)
 	-- On their way to the tutorial's run: the loading screen stays over the lobby, and leaves as it would if they stay.
 	LoadingGate.IsHeld = next == ESteps.Sent

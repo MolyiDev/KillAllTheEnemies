@@ -49,6 +49,15 @@ BUNDLES = {
     "DoubleGems": "double_gems",
     "DoubleXp": "double_xp",
     "Luck": "luck",
+    "Vip": "vip",
+    "ArsenalBundle": "arsenal_bundle",
+    "MinotaurBundle": "minotaur_bundle",
+    "LichBundle": "lich_bundle",
+    "SharkLauncher": "shark_launcher",
+    "ExtraSpin": "extra_spin",
+    "ExtraBrew": "extra_brew",
+    "PotionSlot": "potion_slot",
+    "Colors": "colors",
 }
 
 
@@ -110,7 +119,7 @@ def offer_of(name):
     source = SHOP.read_text()
     passed = re.search(rf'\bpass\(\s*"{name}",\s*"([^"]+)",\s*(\d+),\s*"((?:[^"\\]|\\.)*)"', source)
     if passed:
-        return passed[1].title().replace("Xp", "XP"), int(passed[2]), passed[3].replace("\\n", "\n")
+        return passed[1].title().replace("Xp", "XP").replace("Vip", "VIP"), int(passed[2]), passed[3].replace("\\n", "\n")
     start = source.find(f'Name = "{name}",')
     if start < 0:
         raise SystemExit(f"ShopCore has no offer {name}")

@@ -40,6 +40,9 @@ local startedAt = 0
 local instancesAt = 0
 local luauMbAt = 0
 local skipped = 0
+-- When the last frame was counted (os.clock), and the longest so far.
+local lastAt = 0
+local longest = 0
 local connection: RBXScriptConnection? = nil
 
 -- Called with a frame's length in ms, for who looks for hitches.
@@ -56,16 +59,19 @@ function Meter.Start()
 	frameCosts.IsOn = true
 	frameCosts.Take()
 	startedAt = os.clock()
+	lastAt, longest = startedAt, 0
 	instancesAt = Stats.InstanceCount
 	luauMbAt = gcinfo() / 1024
 
 	connection = RunService.RenderStepped:Connect(function(dt: number)
+		lastAt = os.clock()
 		if skipped > 0 then
 			skipped -= 1
 			return
 		end
 		local ms = dt * 1000
 		table.insert(frameMs, ms)
+		longest = math.max(longest, ms)
 		for _, name in COUNTERS do
 			sums[name] = (sums[name] or 0) + (Stats :: any)[name]
 		end
@@ -79,6 +85,12 @@ function Meter.Stop(phase: string): Types.TReading
 	connection = nil
 	frameCosts.IsOn = false
 	local seconds = os.clock() - startedAt
+	-- The frame under way is told only by the next one: a phase that was one long freeze read as no frames and 0 ms.
+	local underWay = (os.clock() - lastAt) * 1000
+	if underWay > longest then
+		table.insert(frameMs, underWay)
+		if Meter.OnFrame then Meter.OnFrame(underWay) end
+	end
 	local count = math.max(#frameMs, 1)
 	local sorted = table.clone(frameMs)
 	table.sort(sorted)
@@ -131,6 +143,7 @@ function Meter.Stop(phase: string): Types.TReading
 		Labels = labels,
 		InstancesAdded = Stats.InstanceCount - instancesAt,
 		LuauMbAdded = gcinfo() / 1024 - luauMbAt,
+		MemoryMb = Stats:GetTotalMemoryUsageMb(),
 	}
 end
 

@@ -19,6 +19,9 @@ local ClientNetworkAchievements = NetworkMeta.Client.Achievements
 local SHARES_SECONDS = 3600
 -- On the wire for one whose share is not known.
 local UNKNOWN = 65535
+-- Kept in AchievementsSeen for one shown finished: past any target, so one whose target grows later (a page of the
+-- index) is not shown finished, and its prizes held back from the counter, a second time.
+local SEEN_FINISHED = 1e9
 
 type TSnapshot = { Done: { number }, DoneAt: { number }, Progress: { number }, Seen: { number } }
 
@@ -51,7 +54,8 @@ local function snapshot(profile: TProfile.TProfile): TSnapshot
 			table.insert(done, entry.Id)
 			table.insert(doneAt, finishedAt)
 		end
-		seen[index] = if seenByName then seenByName[entry.Name] or 0 else 0
+		local count = if seenByName then seenByName[entry.Name] or 0 else 0
+		seen[index] = math.min(count, AchievementsCore.TargetOf(entry))
 	end
 
 	return { Done = done, DoneAt = doneAt, Progress = progressOf(profile), Seen = seen }
@@ -121,7 +125,9 @@ ClientNetworkAchievements.Seen.On(function(player: Player)
 		for index, entry in AchievementsCore.LIST do
 			local count = told.Progress[index]
 			-- Finished counts as seen only once this client knew of it.
-			if count >= AchievementsCore.TargetOf(entry) and not table.find(told.Done, entry.Id) then
+			if table.find(told.Done, entry.Id) then
+				count = SEEN_FINISHED
+			elseif count >= AchievementsCore.TargetOf(entry) then
 				count = AchievementsCore.TargetOf(entry) - 1
 			end
 			if (seen[entry.Name] or 0) == count then continue end

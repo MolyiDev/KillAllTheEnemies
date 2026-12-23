@@ -6,10 +6,11 @@ local TData = require(ReplicatedStorage.Types.TData)
 
 local data: TData.TRelic = {
 	Id = ERelicsIds.Leech,
-	Name = "Leech",
+	Name = "Hungry Worm",
 	Enabled = true,
 	Rarity = ERarities.Rare,
 	Icon = EIcons.RelicLeech,
+	ModelName = "Leech",
 	Description = "Heal {n} health a kill",
 	PercentScale = 1,
 	Stats = {

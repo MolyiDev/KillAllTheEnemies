@@ -22,15 +22,14 @@ local BROOD = {
 	STAB_EVERY = 0.4,
 	STAB_RADIUS = 6.5,
 	STAB_SHARE = 0.1,
-	-- Every IMPALE_KILLS kills (IMPALE_KILLS_SET with the set) every body within IMPALE_RADIUS takes IMPALE_SHARE of
+	-- Every IMPALE_KILLS kills every body within IMPALE_RADIUS takes IMPALE_SHARE of
 	-- the gun's damage a second, placed to put the set a little over the Tyrant (Balance.md section 11).
 	IMPALE_KILLS = 20,
-	IMPALE_KILLS_SET = 12,
 	IMPALE_RADIUS = 12,
 	IMPALE_SHARE = 0.4,
 	-- Queen's Fangs: a body killed within BITE_RADIUS has its head taken by the legs and eaten, one every BITE_EAT s (a
 	-- body killed meanwhile is let be): BITE_HEAL health back and BITE_STACK damage for BITE_SECONDS, at most
-	-- BITE_MOST. Every hit of the gun poisons (with the set, every stab too). (Every body within 10, for 3 health and
+	-- BITE_MOST. Every hit of the gun poisons. (Every body within 10, for 3 health and
 	-- 3%, before: a quarter as many bites, each worth five times the health, keep the set's sustain.)
 	BITE_RADIUS = 6.5,
 	BITE_EAT = 1.1,
@@ -175,7 +174,7 @@ return function(H)
 				end
 				if setName ~= "Brood" then return end
 				kills += 1
-				if kills % BROOD.IMPALE_KILLS_SET == 0 then impaleDue = true end
+				if kills % BROOD.IMPALE_KILLS == 0 then impaleDue = true end
 				local far = BROOD.BITE_RADIUS
 				if body.x * body.x + body.z * body.z > far * far then return end
 				-- The legs eat one at a time, as it goes down: a body killed while they eat is let be.
@@ -206,7 +205,7 @@ return function(H)
 					health = self.MaxHealth
 				end
 				if setName == "Tyrant" and health < self.MaxHealth * TRICKS.Roar.UNDER and now >= roarAt then
-					roarAt = now + TricksCore.Recharge("Roar", "Tyrant")
+					roarAt = now + TricksCore.Recharge("Roar")
 					roarUntil = now + TRICKS.Roar.SECONDS
 					fired("Roar")
 					local shove = TRICKS.Roar.SHOVE * (1 + self.Shove)
@@ -238,7 +237,6 @@ return function(H)
 				ctx.ShoveOff(damage, 0, 0, function()
 					return shove
 				end)
-				if TricksCore.StompGrowsShield("Tyrant") then shieldUp = true end
 			end
 
 			local function stepBrood(now)
@@ -259,7 +257,6 @@ return function(H)
 					if target then
 						stabAt = math.max(stabAt + BROOD.STAB_EVERY, now - DT)
 						fired("Stab")
-						poison(target, now) -- the set: the stabs carry the Fangs' poison
 						deal({ [target] = second * gun.Damage / shot * BROOD.STAB_SHARE })
 					end
 				end
@@ -270,11 +267,6 @@ return function(H)
 					if next(damage) then
 						fired("Impale")
 						deal(damage)
-						for body in damage do -- the set: silk under every body impaled
-							if body.hp > 0 and not body.data.IsBoss then
-								body.slowUntil, body.slowShare = now + SILK_SECONDS, 1 - BROOD.SILK_SLOW
-							end
-						end
 					end
 				end
 

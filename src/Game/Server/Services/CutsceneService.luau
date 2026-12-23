@@ -20,8 +20,8 @@ local CutsceneService = {}
 
 -- (wasSkipped), as a scene lets the match go: its own end or the skip.
 CutsceneService.OnEnded = Signal.new()
--- Whether a hold skips the scenes (TutorialService.SetOn writes it: the tutorial's are never skipped, its client draws
--- no plate either).
+-- Whether a hold skips the scenes (TutorialService writes it: of the tutorial's only the escape is, its client draws no
+-- plate over the others either).
 CutsceneService.IsSkippable = true
 
 -- Real seconds the scene playing has left; 0 for none.

@@ -193,6 +193,15 @@ function Aim.Grip(rig: Types.TRig, rightAt: Vector3, leftAt: Vector3, up: Vector
 	end
 end
 
+-- The left hand on `at` (the torso's space, at an avatar's own size), laid over whatever had that arm by `share`.
+function Aim.Left(rig: Types.TRig, at: Vector3, share: number)
+	local joint, shoulder, scale = rig.Left, rig.LeftShoulder, rig.Scale
+	local before = joint.Transform
+	local slideIn, slideOut = Tune.ARM_SLIDE_IN * scale, Tune.ARM_SLIDE_OUT * scale
+	reach(joint, shoulder, shoulder.C0, at * scale, Vector3.yAxis, slideIn, slideOut)
+	if share < 1 then joint.Transform = before:Lerp(joint.Transform, share) end
+end
+
 -- The gun placed by its hold and aimed at `target` (the local body's, or along the smoothed aim when nil), then both
 -- arms on its grips. The grip weld's C0 is rewritten every frame, so the gun is where the solve put it whatever hand
 -- frame it was welded at. Every distance of the hold is the body's own size times (rig.Scale): the gun grows with it.

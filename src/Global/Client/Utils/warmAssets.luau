@@ -1249,4 +1249,13 @@ function warmAssets.Pieces(pieces: { TData.TEquipment })
 	end
 end
 
+-- Fetches what the Collector Aura's toys are heard with (toyParade), as somebody here puts one on.
+function warmAssets.Collector()
+	local group = newGroup("Collector")
+	if not group then return end
+	local assets: { Instance } = {}
+	addOnce(folderAt({ "Sounds", "Equipment", "Collector" }), assets)
+	fetch(assets, {}, group)
+end
+
 return warmAssets

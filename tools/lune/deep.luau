@@ -1,4 +1,4 @@
--- A deep solo run with every way a player grows stronger counted (Balance.md sections 9, 18 and 19): the free gun
+-- A deep run with every way a player grows stronger counted (Balance.md sections 9, 18 and 19): the free gun
 -- ladder, the pod's cards and the stall's, relics from the shop's chests, the boss's chest, the stall and the hunt, a
 -- class's abilities bought cast by cast, the run weapon levels sold past the ladder's top (GunsCore.RunLevelPrice) and
 -- the waves' Gems as RoundCore pays them (growing past wave 20, more for each boss beaten). Made on 2026-12-19 to weigh
@@ -8,8 +8,15 @@
 -- configs: a comma list of base (no run weapon levels) and A (the game's, the default both). best: the Shark Launcher
 -- at its top level in tier 4 and the class's abilities at their top level, where free has the Minigun and level 1.
 -- Environment:
---   CLASS (Human; "none": the gun alone), SKILL (pro), PACE (0.5), SKIP (1), SEEDS (1: each crowd fight's), PLAY_SEED (7:
---   the run's own draws of relics, hands and chests: another seed is another run of the same player), POTIONS (none);
+--   CLASS (Human; "none": the gun alone), CLASS_LEVEL (1; best 6), SKILL (pro), PACE (0.5), SKIP (1), SEEDS (1: each
+--   crowd fight's), PLAY_SEED (7: the run's own draws of relics, hands and chests: another seed is another run of the
+--   same player), MAP (FossilDig; Baseplate adds the Spider Queen), PLAYERS (1: a squad built alike);
+--   BOSS_PER_PLAYER, COUNT_PER_PLAYER (trying a squad's boss and bodies: below);
+--   the kit: GUN4 (the tier 4 gun by name; best: Shark Launcher), LOADOUT_LEVEL (every ladder gun's, 1 to 6), POTIONS
+--   ("Gold Hunter:Mythic,..."), SET (Tyrant or Brood, played by worn.luau), EQUIP (pieces by name: KillGold, kind damage,
+--   MaxHealth, Armor);
+--   Robux in the run: MYTHIC_CHEST (1: one at every rest), GOLD_PACKS ($99,999 packs at every rest), NUKE (1: every
+--   boss nuked);
 --   LEVEL_DAMAGE, LEVEL_PRICE, LEVEL_BASE (GunsCore's RUN_LEVEL_DAMAGE, RUN_LEVEL_CLIMB, RUN_LEVEL_BASE, to try others),
 --   LEVELS_FROM (0: the first wave levels are sold on, the ladder done), SAVER (0; 1: the next level's Gold kept back
 --   from chests and the stall), KEEP_CHESTS (0: chests' Gold kept back from the levels for the next wave's chests);
@@ -27,12 +34,16 @@
 --   * A boss is timed as run.luau times it (BOSS_UPTIME of the fight on its body, its shields), on the gun alone.
 --   * POTIONS="Gold Hunter:Common,Fast Shots:Mythic" drinks those as the run starts (PotionsCore.Effects), summed
 --     with the cards as upgradeStats sums them: their damage, fire rate, haste, Gold and discount count here.
---   * The player is never hurt here: dodging, downs, revives and equipment are left out. Events pay their
---     average (EVENT_GEMS of a Gem Zombie's pot, EVENT_GOLD of a Gold Zombie's), a hunt's chest every eighth.
+--   * The player is never hurt here: dodging, downs and revives are left out, and how many blows down them is printed
+--     instead (Hell's, no mercy). A set's tricks are played for a player who never moves. Events pay their average
+--     (EVENT_GEMS of a Gem Zombie's pot, EVENT_GOLD of a Gold Zombie's), a hunt's chest every eighth.
+--   * Not played: the class's abilities, its ultimate and the set on a boss (the gun alone, the Lich's Doom on it), the stall's and the Mythic Chest's
+--     one-use abilities, the dice and selling, redeals.
 --   * A buyer who splits the Gold: CAST_SHARE of every wave's for the casts, the rest for the ladder, the health
 --     levels, every chest on the map and every stall good, then (A) weapon levels with what is left (KEEP_CHESTS: but
 --     that many chests' price).
---   * A wave is never quicker than its bodies can spawn (RoundCore.SPAWNS_PER_SECOND), whatever the pace.
+--   * A wave is never quicker than its bodies can spawn (RoundCore.SPAWNS_PER_SECOND, a squad's as much faster as its
+--     wave is bigger), whatever the pace.
 local fs = require("@lune/fs")
 local process = require("@lune/process")
 local serde = require("@lune/serde")
@@ -41,8 +52,11 @@ local H = require("./harness")(process.args[1])
 local AbilitiesCore = H.require("ReplicatedStorage/GlobalShared/Core/AbilitiesCore")
 local ChestsCore = H.require("ReplicatedStorage/Shared/Core/ChestsCore")
 local DataCore = H.require("ReplicatedStorage/GlobalShared/Core/DataCore")
+local DebuffsCore = H.require("ReplicatedStorage/GlobalShared/Core/DebuffsCore")
+local LichCore = H.require("ReplicatedStorage/GlobalShared/Core/LichCore")
 local GunsCore = H.require("ReplicatedStorage/GlobalShared/Core/GunsCore")
 local LoadoutCore = H.require("ReplicatedStorage/GlobalShared/Core/LoadoutCore")
+local PassivesCore = H.require("ReplicatedStorage/GlobalShared/Core/PassivesCore")
 local PotionsCore = H.require("ReplicatedStorage/GlobalShared/Core/PotionsCore")
 local RelicsCore = H.require("ReplicatedStorage/GlobalShared/Core/RelicsCore")
 local RoundCore = H.require("ReplicatedStorage/Shared/Core/RoundCore")
@@ -64,7 +78,7 @@ for name in string.gmatch(process.args[4] or "base,A", "[^,]+") do
 end
 local CLASS = if process.env.CLASS == "none" then nil else (process.env.CLASS or "Human")
 local SKILL = process.env.SKILL or "pro"
-local CLASS_LEVEL = if IS_BEST then 6 else 1
+local CLASS_LEVEL = tonumber(process.env.CLASS_LEVEL) or (if IS_BEST then 6 else 1)
 local PACE = tonumber(process.env.PACE) or 0.5
 local IS_SKIP = (process.env.SKIP or "1") == "1"
 local SEEDS = tonumber(process.env.SEEDS) or 1
@@ -76,6 +90,64 @@ local KEEP_CHESTS = tonumber(process.env.KEEP_CHESTS) or 0
 local LEVELS_FROM = tonumber(process.env.LEVELS_FROM) or 0
 local LEVEL_BASE = tonumber(process.env.LEVEL_BASE) or GunsCore.RUN_LEVEL_BASE
 local IS_SAVER = process.env.SAVER == "1"
+-- The map the run is on: its bodies' mix and its bosses (MapsCore.DEFAULT, where the lobby sends every squad; Baseplate
+-- adds the Spider Queen). The crowd fights themselves are measured on Baseplate's mix, as health a second.
+local MAP = process.env.MAP or "FossilDig"
+-- The loadout: every ladder gun's level (1 to 6), and the tier 4 gun the ladder ends on (GUN4, by name).
+local LOADOUT_LEVEL = tonumber(process.env.LOADOUT_LEVEL) or (if IS_BEST then LoadoutCore.MAX_LEVEL else 1)
+local GUN4_NAME = process.env.GUN4 or (if IS_BEST then "Shark Launcher" else nil)
+-- The squad: every player built the same, the waves and the bosses grown for them (RoundCore), each player's own
+-- Gold, chests and stall.
+local PLAYERS = tonumber(process.env.PLAYERS) or 1
+-- Trying the squad's numbers: BOSS_PER_PLAYER is the boss's health per extra player in place of RoundCore's.
+local BOSS_PER_PLAYER = tonumber(process.env.BOSS_PER_PLAYER)
+-- COUNT_PER_PLAYER: a squad's wave grows by this share of a solo one for each extra player, in place of RoundCore's.
+local COUNT_PER_PLAYER = tonumber(process.env.COUNT_PER_PLAYER)
+-- The squad's bodies in wave `round`.
+local function squadCount(round: number): number
+	if not COUNT_PER_PLAYER then return RoundCore.GetCount(round, PLAYERS) end
+	return math.floor(RoundCore.GetCount(round, 1) * (1 + COUNT_PER_PLAYER * (PLAYERS - 1)) + 0.5)
+end
+-- The bodies the way to a boss takes after `startRound`: its next BOSS_EVERY waves'.
+local function wayNeededFrom(startRound: number): number
+	local needed = 0
+	for round = startRound + 1, startRound + RoundCore.BOSS_EVERY do
+		needed += squadCount(round)
+	end
+	return needed
+end
+-- A boss's (and its summons') health scale for the squad, at `round` (RoundCore's, or BOSS_PER_PLAYER's).
+local function bossScales(round: number): (number, number)
+	if not BOSS_PER_PLAYER then
+		return RoundCore.GetBossHealthScale(round, PLAYERS), RoundCore.GetSummonHealthScale(round, PLAYERS)
+	end
+	local party = (1 + BOSS_PER_PLAYER * (PLAYERS - 1)) / RoundCore.GetBossPartyScale(1)
+	return RoundCore.GetBossHealthScale(round, 1) * party, RoundCore.GetSummonHealthScale(round, 1) * party
+end
+-- Worn: a boss's whole set played beside the gun (SET: worn.luau's Tyrant or Brood) and the pieces' stats (EQUIP, a
+-- comma list of names: their KillGold, kind damage, MaxHealth and Armor count).
+local SET = process.env.SET
+local EQUIP_STATS: { [string]: number } = {}
+for named in string.gmatch(process.env.EQUIP or "", "[^,]+") do
+	local found = nil
+	for _, piece in DataCore.Equipment.All do
+		if piece.Name == named then found = piece end
+	end
+	assert(found, `no piece {named}`)
+	for _, stat in found.Stats do
+		EQUIP_STATS[stat.Stat] = (EQUIP_STATS[stat.Stat] or 0) + stat.Value
+	end
+end
+-- Robux: a Mythic Chest at every rest (MYTHIC_CHEST=1), GOLD_PACKS of $99,999 at every rest, every boss nuked (NUKE=1).
+local IS_MYTHIC_CHEST = process.env.MYTHIC_CHEST == "1"
+local GOLD_PACKS = tonumber(process.env.GOLD_PACKS) or 0
+local IS_NUKE = process.env.NUKE == "1"
+local ROBUX = {
+	Chest = 99,
+	GoldPack = 367,
+	Nuke = 49,
+	GoldPackAmount = 99999,
+}
 -- What the potions drunk (POTIONS) add to each upgrade, by its id.
 local DRUNK: { [number]: number } = {}
 for named, rarity in string.gmatch(process.env.POTIONS or "", "([^,:]+):(%a+)") do
@@ -89,7 +161,6 @@ for named, rarity in string.gmatch(process.env.POTIONS or "", "([^,:]+):(%a+)") 
 	end
 end
 local CACHE = process.env.CACHE or "/tmp/katm_deep_cache.json"
-local MAP = "Baseplate"
 
 -- Waves fought whole in crowd.luau; past it, the measured throughput.
 local CROWD_UP_TO = 24
@@ -115,6 +186,9 @@ local CHEST_EVERY = (ChestsCore.Tune.EVERY_MIN + ChestsCore.Tune.EVERY_MAX) / 2
 local CAST_SHARE = 0.3
 -- The pod's picks while it is hot (one rarity higher), cards.luau's estimate.
 local HOT_SHARE = 0.7
+-- The Lich's Doom on a boss: its curse's stacks on it, every blow on it the more (LichCore.Doom, DebuffsCore). The only
+-- part of a class counted on a boss.
+local BOSS_CURSE = if CLASS == "Lich" then 1 + DebuffsCore.Tune.CURSE_PER_STACK * LichCore.Doom.BOSS_STACKS else 1
 -- A hand's pick, best first: what makes the gun faster, then Gold, then the rest.
 local CARD_ORDER = {
 	EUpgradesIds.Damage,
@@ -137,39 +211,62 @@ local DOUBLE_C = { { 33000, 999 }, { 15000, 499 }, { 7000, 249 }, { 2500, 99 }, 
 -- relics.luau's Minigun column (waves 26 and 36, boss wave 40) on 2026-12-19: (faster, boss faster) at 1, 3 and 6
 -- copies of each relic it plays that is not a plain stat (those are summed below). Run it again after changing a relic.
 local MEASURED = {
-	["Fire Beetle"] = { { 1.12, 1.17, 1.21 }, { 1.10, 1.10, 1.10 } },
-	["Toad Venom"] = { { 1.09, 1.16, 1.21 }, { 1.13, 1.13, 1.13 } },
-	["Frost Feather"] = { { 1.07, 1.24, 1.29 }, { 1, 1, 1 } },
-	["Eel Spine"] = { { 1.11, 1.19, 1.26 }, { 1, 1, 1 } },
-	["Imp Bomb"] = { { 1.08, 1.18, 1.28 }, { 1, 1, 1 } },
-	["Thorn Collar"] = { { 1.08, 1.12, 1.16 }, { 1, 1, 1 } },
-	["Blast Rounds"] = { { 1.14, 1.29, 1.45 }, { 1.25, 1.55, 2.00 } },
-	["Silver Rounds"] = { { 1.02, 1.03, 1.09 }, { 1, 1, 1 } },
-	["Hunter's Tally"] = { { 1.13, 1.27, 1.48 }, { 1.24, 1.54, 1.99 } },
-	["Boar Tusk"] = { { 1.12, 1.23, 1.40 }, { 1, 1, 1 } },
+	["Fire Bug"] = { { 1.12, 1.17, 1.21 }, { 1.10, 1.10, 1.10 } },
+	["Toad Poison"] = { { 1.09, 1.16, 1.21 }, { 1.13, 1.13, 1.13 } },
+	["Ice Feather"] = { { 1.07, 1.24, 1.29 }, { 1, 1, 1 } },
+	["Zap Bones"] = { { 1.11, 1.19, 1.26 }, { 1, 1, 1 } },
+	["Evil Bomb"] = { { 1.08, 1.18, 1.28 }, { 1, 1, 1 } },
+	["Spiky Collar"] = { { 1.08, 1.12, 1.16 }, { 1, 1, 1 } },
+	["Boom Bullets"] = { { 1.14, 1.29, 1.45 }, { 1.25, 1.55, 2.00 } },
+	["Silver Bullets"] = { { 1.02, 1.03, 1.09 }, { 1, 1, 1 } },
+	["Kill Counter"] = { { 1.13, 1.27, 1.48 }, { 1.24, 1.54, 1.99 } },
+	["Angry Tusk"] = { { 1.12, 1.23, 1.40 }, { 1, 1, 1 } },
 	["Giant's Club"] = { { 1.16, 1.40, 1.57 }, { 1.27, 1.54, 1.94 } },
 }
 -- The stat relics summed as passives: the passive each adds to.
-local STATS = { Damage = true, FireRate = true, CritChance = true, BossDamage = true, Haste = true }
+local STATS = {
+	Damage = true,
+	FireRate = true,
+	CritChance = true,
+	BossDamage = true,
+	Haste = true,
+	Armor = true,
+	MaxHealth = true,
+}
 
 local basic = DataCore.Enemies.ById[EEnemiesIds.Basic]
 local goldZombie = DataCore.Enemies.ById[EEnemiesIds.GoldZombie]
 local gemZombie = DataCore.Enemies.ById[EEnemiesIds.GemZombie]
 local JACKPOT_FACTOR = 1 + RoundCore.JACKPOT_CHANCE * (RoundCore.JACKPOT_GOLD - 1)
 local ladder = GunsCore.STARTER_LADDER
-local shark = nil
-for _, gun in DataCore.Weapons.All do
-	if gun.Name == "Shark Launcher" then shark = gun end
+
+local gun4 = nil
+if GUN4_NAME then
+	for _, gun in DataCore.Weapons.All do
+		if gun.Name == GUN4_NAME then gun4 = gun end
+	end
+	assert(gun4, `no gun {GUN4_NAME}`)
 end
 
+-- The gun of ladder step `tier` at the loadout's level (the Minigun's tier is GUN4 when one is named).
 local function gunOf(tier: number)
-	local base = DataCore.Weapons.ById[ladder[tier].Gun]
-	if IS_BEST and tier == #ladder and shark then
-		local top = table.clone(shark)
-		top.Damage = shark.Damage * LoadoutCore.DamageScale(LoadoutCore.MAX_LEVEL)
-		return top
+	local base = if tier == #ladder and gun4 then gun4 else DataCore.Weapons.ById[ladder[tier].Gun]
+	if LOADOUT_LEVEL <= 1 then return base end
+	local out = table.clone(base)
+	out.Damage = base.Damage * LoadoutCore.DamageScale(LOADOUT_LEVEL)
+	return out
+end
+
+-- What the worn pieces' kind damage (EQUIP) makes of `gun`'s blows: each of its kinds its share.
+local function kindScaleOf(gun): number
+	local kinds = gun.Kinds or {}
+	if #kinds == 0 then return 1 end
+	local total = 0
+	for _, kind in kinds do
+		local passive = PassivesCore.KIND_DAMAGE[kind]
+		total += 1 + (if passive then EQUIP_STATS[passive] or 0 else 0)
 	end
-	return base
+	return total / #kinds
 end
 
 local function scaled(gun, damage: number, rate: number)
@@ -179,10 +276,10 @@ local function scaled(gun, damage: number, rate: number)
 	return out
 end
 
--- (Gold, health) of one body of `round`'s mix on average.
-local function mixOf(round: number): (number, number)
+-- (Gold, health) of one body of `round`'s mix on `map` (MAP) on average.
+local function mixOf(round: number, map: string?): (number, number)
 	local pool = {}
-	local weight = RoundCore.GetPool(round, MAP, DataCore.Enemies.All, pool)
+	local weight = RoundCore.GetPool(round, map or MAP, DataCore.Enemies.All, pool)
 	local healthScale = RoundCore.GetScales(round)
 	local gold, health = 0, 0
 	for _, enemyData in pool do
@@ -211,11 +308,11 @@ local function fought(key: string, run: () -> number): number
 end
 
 -- Seconds crowd.luau takes over a whole wave `round` with `gun` (and the class at `level`, its Gold unlimited).
-local function waveSeconds(gun, round: number, withClass: boolean): (number, { [string]: number })
+local function waveSeconds(gun, round: number, withClass: boolean, setName: string?): (number, { [string]: number })
 	local casts = {}
 	local total = 0
 	for seed = 1, SEEDS do
-		local worn = if withClass then Classes.New(CLASS, CLASS_LEVEL, SKILL) else Worn.New(nil)
+		local worn = if withClass then Classes.New(CLASS, CLASS_LEVEL, SKILL) else Worn.New(setName)
 		if withClass then
 			worn.Round, worn.Gold, worn.Power = round, 1e15, RoundCore.GetAbilityScale(round)
 		end
@@ -235,7 +332,7 @@ end
 local function throughputAt(gun, round: number, power: number): number
 	local key = string.format("%s|%g|%d|%d|%d", gun.Name, gun.Damage, round, power, SEEDS)
 	return fought(key, function()
-		local _, health = mixOf(round)
+		local _, health = mixOf(round, "Baseplate")
 		local seconds = waveSeconds(scaled(gun, 2 ^ power, 1), round, false)
 		return health * RoundCore.GetCount(round, 1) / math.max(seconds, 1e-3)
 	end)
@@ -251,7 +348,7 @@ local function classAt(gun, round: number)
 	if known then return known end
 	local stored = cache[key]
 	if not stored then
-		local _, health = mixOf(round)
+		local _, health = mixOf(round, "Baseplate")
 		local total = health * RoundCore.GetCount(round, 1)
 		local plain = waveSeconds(gun, round, false)
 		local with, casts = waveSeconds(gun, round, true)
@@ -304,6 +401,30 @@ local function classNear(gun, round: number)
 		casts[name] = rate * (1 - u) + (hi.Casts[name] or rate) * u
 	end
 	return lo.Throughput * (1 - u) + hi.Throughput * u, casts
+end
+
+-- What the worn set (SET) adds at wave `round` beside the gun at multiplier 1: health a second (its stomps, stabs,
+-- bites and bursts as worn.luau plays them for a player who never moves).
+local function setAt(gun, round: number): number
+	local key = string.format("set|%s|%s|%g|%d|%d", SET or "none", gun.Name, gun.Damage, round, SEEDS)
+	return fought(key, function()
+		local _, health = mixOf(round, "Baseplate")
+		local total = health * RoundCore.GetCount(round, 1)
+		local plain = waveSeconds(gun, round, false)
+		local with = waveSeconds(gun, round, false, SET)
+		return math.max(total / with - total / plain, 0)
+	end)
+end
+
+local function setNear(gun, round: number): number
+	if not SET then return 0 end
+	local index = 1
+	while index < #GRID_WAVES - 1 and round > GRID_WAVES[index + 1] do
+		index += 1
+	end
+	local a, b = GRID_WAVES[index], GRID_WAVES[index + 1]
+	local u = math.clamp((round - a) / (b - a), 0, 1)
+	return setAt(gun, a) * (1 - u) + setAt(gun, b) * u
 end
 
 -- ============================== The run's pieces
@@ -382,7 +503,8 @@ local function play(config: string)
 	local gems, waveGemsTotal, eventGemsTotal, bossGemsTotal = 0, 0, 0, 0
 	local bossesBeaten = 0
 	local wayNumber, wayKills, waySeconds = 1, 0, 0
-	local wayNeeded = RoundCore.GetWayNeeded(0, 1)
+	local wayNeeded = wayNeededFrom(0)
+	local robux = 0
 	local owedHands, wavesSincePod, podSeconds = 0, 0, 0
 	local eventSince, nextEvent, eventGap, eventCount = 0, EVENT_FIRST, 1, 0
 	local rows, bossRows = {}, {}
@@ -438,7 +560,7 @@ local function play(config: string)
 	end
 	-- What every relic and card add: (passive sums by name, wave speed-up, boss speed-up) of the kinds measured.
 	local function powers()
-		local sums = { Damage = 0, FireRate = 0, CritChance = 0, BossDamage = 0, Haste = 0 }
+		local sums = { Damage = 0, FireRate = 0, CritChance = 0, BossDamage = 0, Haste = 0, Armor = 0, MaxHealth = 0 }
 		local faster, bossFaster = 1, 1
 		for id, count in copies do
 			local relic = DataCore.Relics.ById[id]
@@ -457,6 +579,7 @@ local function play(config: string)
 		sums.Damage += cardSums[EUpgradesIds.Damage] or 0
 		sums.FireRate += cardSums[EUpgradesIds.FireRate] or 0
 		sums.Haste += cardSums[EUpgradesIds.Haste] or 0
+		sums.Armor += cardSums[EUpgradesIds.Armor] or 0
 		if isLevels then
 			sums.Damage += LEVEL_DAMAGE * levels
 		end
@@ -473,18 +596,21 @@ local function play(config: string)
 		local gun = gunOf(tier)
 		local critRelative = (1 + (GunsCore.Tune.CRIT_CHANCE + sums.CritChance) * (GunsCore.Tune.CRIT_MULTIPLIER - 1))
 			/ (1 + GunsCore.Tune.CRIT_CHANCE * (GunsCore.Tune.CRIT_MULTIPLIER - 1))
-		local multiplier = (1 + sums.Damage) * (1 + sums.FireRate) * critRelative * faster
-		local count = RoundCore.GetCount(round, 1)
+		local kindScale = kindScaleOf(gun)
+		local multiplier = (1 + sums.Damage) * (1 + sums.FireRate) * critRelative * faster * kindScale
+		-- The squad's wave, each player's share of it.
+		local count = squadCount(round)
+		local perPlayer = count / PLAYERS
 		local killGold, bodyHealth = mixOf(round)
-		local health = bodyHealth * count
+		local health = bodyHealth * perPlayer
 
 		-- The class's casts this wave, paid one by one while the Gold lasts (Discount off the price).
 		local discount = math.min(cardSums[EUpgradesIds.Discount] or 0, UpgradesCore.MAX_DISCOUNT)
 		local fightSeconds, castShare = 0, 1
 		if round <= CROWD_UP_TO then
-			local carried = scaled(gun, (1 + sums.Damage) * critRelative * faster, 1 + sums.FireRate)
-			local ran, castsRun = waveSeconds(carried, round, CLASS ~= nil)
-			fightSeconds = ran
+			local carried = scaled(gun, (1 + sums.Damage) * critRelative * faster * kindScale, 1 + sums.FireRate)
+			local ran, castsRun = waveSeconds(carried, round, CLASS ~= nil, if CLASS then nil else SET)
+			fightSeconds = ran * perPlayer / RoundCore.GetCount(round, 1)
 			if CLASS then
 				local wanted, paid = 0, 0
 				for _, ability in abilities do
@@ -511,7 +637,8 @@ local function play(config: string)
 				classThroughput, castRates = classNear(gun, round)
 			end
 			-- First as if every cast were paid, then as many as the Gold pays for over those seconds.
-			local guess = health / (gunThroughput + classThroughput * (1 + sums.Damage))
+			local setThroughput = setNear(gun, round) * multiplier
+			local guess = health / (gunThroughput + classThroughput * (1 + sums.Damage) + setThroughput)
 			if CLASS then
 				local wanted, paid = 0, 0
 				for _, ability in abilities do
@@ -531,11 +658,13 @@ local function play(config: string)
 				end
 				castShare = if wanted > 0 then paid / wanted else 1
 			end
-			fightSeconds = health / (gunThroughput + classThroughput * (1 + sums.Damage) * castShare)
+			fightSeconds = health / (gunThroughput + classThroughput * (1 + sums.Damage) * castShare + setThroughput)
 		end
 
 		-- No quicker than the bodies can come (RoundService meters them), whatever the pace.
-		local fight = math.max(fightSeconds * PACE, count / RoundCore.SPAWNS_PER_SECOND)
+		-- A squad's wave spawns as many times faster as it has more bodies than a solo one (RoundService's squadPour).
+		local spawnRate = RoundCore.SPAWNS_PER_SECOND * count / RoundCore.GetCount(round, 1)
+		local fight = math.max(fightSeconds * PACE, count / spawnRate)
 		local countdown = RoundCore.PREPARE_SECONDS
 		if IS_SKIP then countdown = math.max(countdown + RoundCore.GetSkipAfterSeconds(round) - fight, 0) end
 		local took = countdown + fight
@@ -555,7 +684,8 @@ local function play(config: string)
 		-- Gold and Gems of the wave.
 		local clearGold, waveGems = RoundCore.GetClearRewards(round, isBoss, bossesBeaten)
 		local greed = cardSums[EUpgradesIds.Greed] or 0
-		local earned = (killGold * count + clearGold) * (1 + greed)
+		-- Kill Gold takes every KillGold (the cards' and potions' Greed, the pieces'); a clear's, Greed alone.
+		local earned = killGold * perPlayer * (1 + greed + (EQUIP_STATS.KillGold or 0)) + clearGold * (1 + greed)
 		gems += waveGems
 		waveGemsTotal += waveGems
 
@@ -623,10 +753,11 @@ local function play(config: string)
 			local number = wayNumber
 			wayNumber += 1
 			wayKills, waySeconds = 0, 0
-			wayNeeded = RoundCore.GetWayNeeded(round, 1)
+			wayNeeded = wayNeededFrom(round)
 			local boss = RoundCore.GetBoss(number, MAP, DataCore.Enemies.ById)
 			if boss then
 				local held = gunOf(tier)
+				-- The whole squad's fire on it, every player built the same.
 				local dps = held.Damage
 					/ held.FireInterval
 					* Crowd.CritFactor(held)
@@ -635,8 +766,11 @@ local function play(config: string)
 					* critRelative
 					* (1 + sums.BossDamage)
 					* bossFaster
-				local bossHealth = boss.BaseMaxHealth * RoundCore.GetBossHealthScale(round, 1)
-				local summonScale = RoundCore.GetSummonHealthScale(round, 1)
+					* kindScaleOf(held)
+					* PLAYERS
+					* BOSS_CURSE
+				local bossScale, summonScale = bossScales(round)
+				local bossHealth = boss.BaseMaxHealth * bossScale
 				bossSeconds = bossHealth / (dps * BOSS_UPTIME)
 				for _, attack in boss.Attacks do
 					local lines, summons = attack.HealthLines, attack.Summons
@@ -644,6 +778,10 @@ local function play(config: string)
 					local summon = DataCore.Enemies.ById[summons]
 					local shield = (attack.Count or 4) * (summon.BaseMaxHealth * summonScale / dps + SUMMON_SECONDS)
 					bossSeconds += #lines * (math.min(shield, attack.ShieldSeconds or 25) + SHIELD_EXTRA_SECONDS)
+				end
+				if IS_NUKE then
+					bossSeconds = 0
+					robux += ROBUX.Nuke
 				end
 				seconds += bossSeconds
 				bossesBeaten += 1
@@ -661,6 +799,26 @@ local function play(config: string)
 				gems += chestGems
 				bossGemsTotal += chestGems
 				addRelic(rollRelic(RelicsCore.CHEST_ODDS[4], random))
+				-- Robux at the rest: the Mythic Chest (its first good a relic of at least Epic, each other a one-use
+				-- ability ABILITY_SHARE of the time, not played here, else a relic) and the Gold packs.
+				if IS_MYTHIC_CHEST then
+					local chest = StallCore.Chest
+					addRelic(rollRelic(chest.EPIC_ODDS, random))
+					for _ = 1, 2 do
+						if random:NextNumber() >= chest.ABILITY_SHARE then
+							addRelic(rollRelic(chest.GOOD_ODDS, random))
+						end
+					end
+					local poured = ChestsCore.WaveGold(round) * chest.GOLD_WAVES
+					gold += poured
+					earnedGold += poured
+					robux += ROBUX.Chest
+				end
+				if GOLD_PACKS > 0 then
+					gold += GOLD_PACKS * ROBUX.GoldPackAmount
+					earnedGold += GOLD_PACKS * ROBUX.GoldPackAmount
+					robux += GOLD_PACKS * ROBUX.GoldPack
+				end
 				-- The stall: six different relics, four cards, two of each a player.
 				local seen = {}
 				for _ = 1, StallCore.RELICS do
@@ -732,6 +890,12 @@ local function play(config: string)
 			CastShare = castShare,
 			Clock = seconds,
 			Gems = gems,
+			MaxHealth = healthUpgrades.BASE
+				+ healthUpgrades.GAIN * healthLevel
+				+ sums.MaxHealth
+				+ (EQUIP_STATS.MaxHealth or 0),
+			Armor = 1 - (1 - math.min(sums.Armor, UpgradesCore.MAX_ARMOR)) * (1 - (EQUIP_STATS.Armor or 0)),
+			Robux = robux,
 		}
 	end
 
@@ -753,9 +917,12 @@ end
 
 print(
 	string.format(
-		"A solo run to wave %d, %s, %s, pace %.2f%s, seeds %d. A: +%.2f damage a level, the n-th %d + %d n^2 Gold.",
+		"A run of %d to wave %d on %s, %s at loadout level %d, %s, pace %.2f%s, seeds %d. A: +%.2f damage a level, the n-th %d + %d n^2 Gold.",
+		PLAYERS,
 		LAST_WAVE,
-		if IS_BEST then "best (Shark Launcher top level)" else "free guns",
+		MAP,
+		GUN4_NAME or "the free ladder",
+		LOADOUT_LEVEL,
 		if CLASS then string.format("%s level %d (%s)", CLASS, CLASS_LEVEL, SKILL) else "no class",
 		PACE,
 		if IS_SKIP then " skipping" else "",
@@ -816,6 +983,37 @@ for _, config in CONFIGS do
 		)
 	)
 	if result.FirstLevelAt then print(`the first weapon level bought at wave {result.FirstLevelAt}`) end
+	-- How many blows down the player from full health on Hell (no mercy): a blow at full health leaves 1
+	-- (CharacterService), so never fewer than two. A boss's is its BaseDamage; some of its moves hit harder.
+	local mapBoss = RoundCore.GetBoss(1, MAP, DataCore.Enemies.ById)
+	local heavy = DataCore.Enemies.ById[EEnemiesIds.Heavy]
+	local function blows(maxHealth: number, armor: number, base: number, round: number): number
+		local _, damageScale = RoundCore.GetScales(round)
+		local blow = base * damageScale * (1 - armor)
+		return math.max(math.ceil(maxHealth / blow), 2)
+	end
+	local survival = {}
+	for _, wave in MARKS do
+		local row = rows[wave]
+		if not row then continue end
+		table.insert(
+			survival,
+			string.format(
+				"%d: %d HP, %.0f%% armor, %d/%d/%d",
+				wave,
+				row.MaxHealth,
+				row.Armor * 100,
+				blows(row.MaxHealth, row.Armor, basic.BaseDamage, wave),
+				blows(row.MaxHealth, row.Armor, heavy.BaseDamage, wave),
+				if mapBoss then blows(row.MaxHealth, row.Armor, mapBoss.BaseDamage, wave) else 0
+			)
+		)
+	end
+	print(
+		`blows to down on Hell (Basic/Heavy/{if mapBoss then mapBoss.Name else "boss"}): `
+			.. table.concat(survival, "; ")
+	)
+	if rows[LAST_WAVE].Robux > 0 then print(`Robux spent in the run: {rows[LAST_WAVE].Robux}`) end
 	local spent = result.Spent
 	local last = rows[LAST_WAVE]
 	print(

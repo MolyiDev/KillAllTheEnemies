@@ -27,7 +27,8 @@ local DailyRewardsService = {}
 
 local function send(player: Player, profile: TProfile.TProfile)
 	local now = os.time()
-	local day, isClaimable = DailyRewardsCore.Current(profile.Daily, DailyRewardsCore.Today(now))
+	local today = DailyRewardsCore.Today(now)
+	local day, isClaimable = DailyRewardsCore.Current(profile.Daily, today)
 
 	local owned = {}
 	local count = 0
@@ -38,7 +39,15 @@ local function send(player: Player, profile: TProfile.TProfile)
 		owned[count] = prizeDay
 	end
 
-	ServerNetworkDailyRewards.State.Fire(player, day, isClaimable, DailyRewardsCore.SecondsLeft(now), owned)
+	local slippedFrom = DailyRewardsCore.SlippedFrom(profile.Daily, today) or 0
+	ServerNetworkDailyRewards.State.Fire(
+		player,
+		day,
+		isClaimable,
+		DailyRewardsCore.SecondsLeft(now),
+		owned,
+		slippedFrom
+	)
 end
 
 -- At every UTC midnight each player's next day comes up, so everybody is told.

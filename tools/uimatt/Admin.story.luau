@@ -6,7 +6,7 @@
 -- LobbyGear (the lobby's panel), Profile (one player picked: what they have), Taking (the switch on TAKE), Order, Potion
 -- Ban and Unban (an order, the rarities, a reason, a username), Owned and Store, Abuse and Announce, TakeFly (Gold taken), Search (RIFLE searched), Alone (nobody picked: the button says why), Crowd (twenty in
 -- the server), Long (the longest names and words), Open, Give (a press answered: the flights), Refuse (one turned down),
--- Danger (one press on a dangerous one), Tab (another tab picked), Shut, Passives (the LOOT tab's passives, two set),
+-- Danger (one press on a dangerous one), Everything (the card that gives all there is to own), Tab (another tab picked), Shut, Passives (the LOOT tab's passives, two set),
 -- Achievements and AchievementTake (the PLAYER tab's achievements, a few done; the switch on TAKE),
 -- Joining (built before the client's screen has a
 -- size, as it is on a join: it must only not throw), for `rur-native sequence`. It writes the
@@ -111,6 +111,7 @@ local JUMPS = {
 local PICKED = {
 	Match = "Event:siege",
 	Danger = "Down",
+	Everything = "Everything",
 	Taking = "Gems",
 	Order = "Order:Daily:1",
 	Potion = "Potion:secondwind",
@@ -200,6 +201,7 @@ return {
 			"Give",
 			"Refuse",
 			"Danger",
+			"Everything",
 			"Tab",
 			"Shut",
 			"Passives",

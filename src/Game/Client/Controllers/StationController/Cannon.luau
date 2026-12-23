@@ -60,21 +60,33 @@ local T = table.freeze({
 Cannon.T = T
 
 local Tune = table.freeze({
-	-- The slow world's grade (the film's): this much colour taken out, this much contrast and this blue at the full
-	-- crawl, eased in over SLOW_IN and out round the beam's landing.
-	SLOW_SATURATION = -0.42,
-	SLOW_CONTRAST = 0.06,
+	-- The slow world's grade (the film's), over its light (Look.Crawl): this much colour taken out, this much contrast
+	-- and this blue at the full crawl, eased in over SLOW_IN and out round the beam's landing.
+	SLOW_SATURATION = -0.12,
+	SLOW_CONTRAST = 0.1,
 	SLOW_TINT = Color3.fromRGB(200, 220, 255),
 	SLOW_IN = 0.75,
 	-- The heart comes in once the world has slowed, and goes under the thumb's press.
 	HEART_AT = 0.7,
 	-- The beam's first frames: grey and hard.
 	IMPACT_SECONDS = 0.1,
-	-- The planet the satellite hangs by (the station's: +Y toward it), turned so the dig faces the gun, and how far
-	-- off its side the satellite is; its gun along +X at it.
+	-- The planet the satellite hangs by, its top (+Y) turned to the gun: what is on top is where he stands (enterSpace).
+	-- How far off it the satellite is, its gun along +X at it.
 	PLANET = CFrame.new(0, 6000 - 1582, 58) * CFrame.Angles(0, 0, math.pi / 2) * CFrame.Angles(0, 0.5, 0),
 	SAT_OFF = 330,
 	SPREAD = 0.85,
+	-- The prompt dims the screen round its card to 0.42 (UI/Spotlight): the exposure is opened by this much under it, in
+	-- and out at this rate a second, so the two of them stay seen for as long as the scene waits.
+	LIFT_PROMPT = 1.5,
+	LIFT_RATE = 2.5,
+	-- And by this much back on the ground, so the commander's hand to the brow is seen against him.
+	LIFT_BACK = 1,
+	-- The scene's one light on the ground, the Cannon's red: on the caller while it is in hand. None under the mark on
+	-- him: it turned him and the commander's raised arm before him one pink.
+	GLOW = Color3.fromRGB(255, 70, 60),
+	GLOW_RANGE = 14,
+	GLOW_BRIGHTNESS = 0.35,
+	GLOW_PRESS = 0.8,
 	-- The caller's hold: the thumb this far off the button at rest, lifted this much more before the press.
 	REACH = 0.75,
 	LIFT = 0.18,
@@ -169,10 +181,16 @@ export type TCannon = {
 	Impact: number,
 	-- The grade last written (in steps).
 	Graded: number,
+	-- How far the exposure is opened under the prompt's dim (0 to 1).
+	Lift: number,
 	IsSpace: boolean,
 	Planet: Planet.TPlanet?,
 	Satellite: Satellite.TSatellite?,
 	Folder: Folder,
+	-- The Cannon's red (Tune.GLOW), and the brightness last written.
+	Glow: PointLight,
+	GlowAt: Part,
+	Glowing: number,
 	Later: { { At: number, Group: string, Name: string } },
 	-- The heart heard while the world waits on the press (a loop).
 	Heart: Sound?,
@@ -248,6 +266,26 @@ function Cannon.New(
 	local folder = Instance.new("Folder")
 	folder.Name = "TutorialCannon"
 	folder.Parent = Workspace
+	local glowAt = Instance.new("Part")
+	glowAt.Name = "Glow"
+	glowAt.Anchored, glowAt.CanCollide, glowAt.CanQuery, glowAt.CanTouch = true, false, false, false
+	glowAt.Transparency = 1
+	glowAt.Size = Vector3.one * 0.2
+	local glow = Instance.new("PointLight")
+	glow.Color = Tune.GLOW
+	glow.Brightness = 0
+	glow.Range = Tune.GLOW_RANGE
+	glow.Shadows = false
+	glow.Parent = glowAt
+	glowAt.Parent = folder
+	-- The planet of the shot in space, made now and drawn too small to be seen until then (Planet.Ghost): made on the
+	-- cut, its pictures were still coming in, a blur the size of the screen, for the shot's first second.
+	local planet = Planet.New(Tune.PLANET)
+	if planet then
+		Planet.Spread(planet, Tune.SPREAD)
+		planet.Model.Parent = folder
+		Planet.Ghost(planet, Workspace.CurrentCamera.CFrame)
+	end
 	-- Already in both hands, the head up to what is coming (the film's: the caller in hand before the scene).
 	Commander.Snap(body, Commander.POSES.DeviceLook)
 	if caller and caller.PrimaryPart then Commander.Device(body, caller.PrimaryPart, button, Tune.REACH, 1) end
@@ -282,10 +320,14 @@ function Cannon.New(
 		Grade = grade,
 		Impact = 0,
 		Graded = -1,
+		Lift = 0,
 		IsSpace = false,
-		Planet = nil,
+		Planet = planet,
 		Satellite = nil,
 		Folder = folder,
+		Glow = glow,
+		GlowAt = glowAt,
+		Glowing = 0,
 		Later = {},
 		Heart = nil,
 		ShardAt = nil,
@@ -453,20 +495,40 @@ local function stepGrade(cannon: TCannon, dt: number)
 	grade.TintColor = WHITE:Lerp(Tune.SLOW_TINT, share)
 end
 
+-- The Cannon's red where it is now (Tune.GLOW): `p` seconds from the press (nil: not yet).
+local function stepGlow(cannon: TCannon, p: number?)
+	local bright = 0
+	local body = if cannon.Caller then cannon.Caller.PrimaryPart else nil
+	-- From the cut to space on there is light enough: the satellite's charge, the mark, the beam.
+	if body and (not p or p < T.CUT_SPACE) then
+		-- Between it and their face: up from under the chin.
+		cannon.GlowAt.Position = body.Position + UP * 1.1 - cannon.Ahead * 0.5
+		bright = Tune.GLOW_BRIGHTNESS * ease(cannon.Clock / Tune.SLOW_IN)
+		if p and p >= T.PRESS then
+			bright += (Tune.GLOW_PRESS - Tune.GLOW_BRIGHTNESS) * (1 - out(span(p, T.PRESS, T.PRESS + 0.6), 2))
+		end
+	end
+	bright = math.round(bright * 20) / 20
+	if bright == cannon.Glowing then return end
+	cannon.Glowing = bright
+	cannon.Glow.Brightness = bright
+end
+
 ----------------------------------------------------------------------------------------------------------------------
 -- Scene 10: THE ORBITAL CANNON, in space and back on the ground
 ----------------------------------------------------------------------------------------------------------------------
 local function enterSpace(cannon: TCannon)
 	cannon.IsSpace = true
+	Look.Crawl(0)
 	-- The station's light (it takes the slow grade off while it is up, and puts it back after).
 	Look.On()
-	Look.Shot("Space")
-	local planet = Planet.New(Tune.PLANET)
+	Look.Shot("Orbit")
+	local planet = cannon.Planet
 	if planet then
-		Planet.Spread(planet, Tune.SPREAD)
-		planet.Model.Parent = cannon.Folder
+		-- The ray comes down on the very place he is.
+		planet.Frame = Tune.PLANET * Planet.Topped(cannon.Rex)
+		Planet.Ghost(planet, nil)
 	end
-	cannon.Planet = planet
 	cannon.Satellite = Satellite.New(cannon.Folder)
 	cue(cannon, "SatTurn")
 end
@@ -475,14 +537,17 @@ local function leaveSpace(cannon: TCannon)
 	if not cannon.IsSpace then return end
 	cannon.IsSpace = false
 	Look.Off()
+	-- The slow world's grade again (stepGrade).
+	cannon.Graded = -1
 	if cannon.Planet then Planet.Destroy(cannon.Planet) end
 	cannon.Planet = nil
 	if cannon.Satellite then Satellite.Destroy(cannon.Satellite) end
 	cannon.Satellite = nil
 end
 
--- Out in space (p: seconds from the press): the satellite turning onto the dig, its gather and its shot, seen off its
--- shoulder with the planet low before it; in on the gather, then left behind by the ray.
+-- Out in space (p: seconds from the press): the satellite, its gather and its shot, seen off its shoulder with the planet
+-- low before it; in on the gather, then left behind by the ray, which is seen all the way to the world (the user's,
+-- 2026-12-22: a shot over the planet's rim, the ray straight down the frame, was tried and sent back for this one).
 local function space(cannon: TCannon, p: number, dt: number): (CFrame, number)
 	if not cannon.IsSpace then enterSpace(cannon) end
 	local charge = span(p, T.GATHER - 0.4, T.SAT_FIRE)
@@ -585,15 +650,15 @@ end
 ----------------------------------------------------------------------------------------------------------------------
 -- The opener's eye and the swing's eye and look (off's axes), `u` of the way through each.
 local function openerEye(u: number): Vector3
-	return Vector3.new(6 + u * 1.5, -1.2 + u * 0.4, -9)
+	return Vector3.new(3.5 + u * 2, -1.1 - u * 0.4, -6 - u)
 end
 local function swingEye(u: number): Vector3
 	local angle = 0.62 + u * 1.75
-	local reach = 10.5 + u * 1.5
+	local reach = 8.5 + u * 3.5
 	return Vector3.new(math.cos(angle) * reach, -0.6 - u * 0.5, math.sin(angle) * reach * 0.9)
 end
 local function swingLook(u: number): Vector3
-	return Vector3.new(1 + u * 9, 1.1 + u * 4.2, 0)
+	return Vector3.new(1 + u * 9, 1.1 + u * 6.2, 0)
 end
 
 -- Before the press: a look at him coming at them, then the commander with the caller up, the camera coming round to
@@ -612,13 +677,13 @@ local function waiting(cannon: TCannon, t: number): (Vector3, Vector3, number, n
 	if once(cannon, "prompt", T.PROMPT, t) then cannon.OnBeat("Prompt") end
 	if t < T.OPENER then
 		-- Low and out beside them: the T-Rex coming through the dead, at a crawl, wherever he comes from.
-		local rex = cannon.Rex + UP * 9
+		local rex = cannon.Rex + UP * 15.5
 		local view = pickView(cannon, "opener", {
 			{ Eye = openerEye(0), Look = rex, IsFixed = true },
 			{ Eye = openerEye(1), Look = rex, IsFixed = true },
 		})
 		local u = ease(t / T.OPENER)
-		return viewed(cannon, view, openerEye(u), true), rex + UP * u, 54 + u * 4, 0.08 + cannon.Shake
+		return viewed(cannon, view, openerEye(u), true), rex, 84 - u * 14, 0.08 + cannon.Shake
 	end
 	-- Round to their side and onto him: its start, its middle and its end seen.
 	local view = pickView(cannon, "swing", {
@@ -628,7 +693,7 @@ local function waiting(cannon: TCannon, t: number): (Vector3, Vector3, number, n
 	})
 	local u = ease(span(t, T.OPENER, T.OPENER + T.SWING))
 	local eye = viewed(cannon, view, swingEye(u), true)
-	return eye, viewed(cannon, view, swingLook(u), false), 50 + u * 10, 0.04 + cannon.Shake * 0.6
+	return eye, viewed(cannon, view, swingLook(u), false), 50 + u * 15, 0.04 + cannon.Shake * 0.6
 end
 
 ----------------------------------------------------------------------------------------------------------------------
@@ -704,8 +769,18 @@ function Cannon.Step(cannon: TCannon, dt: number): (CFrame, number, boolean)
 		eye = keepSeen(cannon, eye, look)
 		frame, fov = CFrame.lookAt(eye, look) * shake(cannon.Clock, shaken), wide
 	end
-	if cannon.Planet then Planet.Fit(cannon.Planet, frame.Position) end
+	local planet = cannon.Planet
+	if planet and cannon.IsSpace then
+		Planet.Fit(planet, frame.Position)
+	elseif planet then
+		Planet.Ghost(planet, frame)
+	end
 	stepGrade(cannon, dt)
+	local isAsked = cannon.Done.prompt and not pressAt
+	cannon.Lift = math.clamp(cannon.Lift + (if isAsked then 1 else -1) * Tune.LIFT_RATE * dt, 0, 1)
+	local lift = if p >= T.CUT_BACK then Tune.LIFT_BACK else Tune.LIFT_PROMPT * ease(cannon.Lift)
+	Look.Crawl(if cannon.IsSpace then 0 else slowed(cannon), lift)
+	stepGlow(cannon, if pressAt then p else nil)
 	cannon.Shake = math.max(0, cannon.Shake - dt * 2.4)
 	cannon.Kick *= math.exp(-dt * 5)
 	Workspace.CurrentCamera.Focus = frame * CFrame.new(0, 0, -12)
@@ -716,6 +791,7 @@ end
 function Cannon.Destroy(cannon: TCannon)
 	leaveSpace(cannon)
 	stopHeart(cannon)
+	Look.Crawl(0)
 	Commander.Device(cannon.Body, nil)
 	cannon.Grade:Destroy()
 	cannon.Folder:Destroy()

@@ -16,14 +16,14 @@ local data: TData.TAbility = {
 	Radius = 14,
 	Duration = 10,
 	Heal = 10,
-	Damage = 78,
+	Damage = 96,
 	BlastRadius = 7,
 	Levels = {
 		{ { Stat = "Heal", Label = "HEALING", Value = 13 } },
 		{ { Stat = "Radius", Label = "RING SIZE", Value = 16 } },
 		{
 			{ Stat = "Duration", Label = "BOIL TIME", Value = 12 },
-			{ Stat = "Damage", Label = "BOIL DAMAGE", Value = 85 },
+			{ Stat = "Damage", Label = "BOIL DAMAGE", Value = 104 },
 		},
 		{ { Stat = "Cooldown", Label = "COOLDOWN", Value = 14 } },
 		{

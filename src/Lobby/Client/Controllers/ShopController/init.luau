@@ -62,6 +62,8 @@ local source = vide.source
 local create = vide.create
 
 local Tune = table.freeze({
+	-- How long the benchmark looks at a page of the hero.
+	BENCH_PAGE = 5,
 	-- The screen is his 1920 x 1080, fitted inside the viewport whole.
 	DESIGN = Vector2.new(1920, 1080),
 	-- Above the lobby's HUD, under the settings screen and the Gems pill's own gui.
@@ -212,6 +214,11 @@ end
 -- Whether the player is a Roblox Plus member (Shop.Plus). Reads a vide source.
 function ShopController.IsPlusMember(): boolean
 	return state.IsPlusMember()
+end
+
+-- Whether the server says paid random items are restricted for this player (true until it has said). Reads a source.
+function ShopController.IsRandomRestricted(): boolean
+	return state.IsRestricted()
 end
 
 -- Whether the player holds pass `name` (ShopCore.OFFERS' Name: "Colors"), as Shop.State last said. Reads a vide source.
@@ -1059,6 +1066,22 @@ local function turnHero(way: number)
 	end)
 end
 
+-- What the benchmark presses on the shop: each page of the hero, its film playing.
+local function benchPages(): { GamepadController.TScreenPress }
+	local presses: { GamepadController.TScreenPress } = {}
+	for _, key in Parts.HERO do
+		table.insert(presses, {
+			Name = `hero {key}`,
+			Seconds = Tune.BENCH_PAGE,
+			Press = function()
+				actions.PickPage(table.find(Parts.HERO, key) or 1)
+			end,
+		})
+	end
+
+	return presses
+end
+
 -- Every card the offer card can show: each offer's that has one, and each Plus gun's.
 local function popupKeys(): { string }
 	local keys = {}
@@ -1140,11 +1163,24 @@ ShopController.OnStart = function()
 		end,
 		First = GamepadController.FirstIn("Receipt", { "Continue" }),
 		KeepsRunKeys = true,
+		Bench = {
+			Name = "Receipt",
+			-- A class bundle's: every kind of line there is, and Gems to fly. Nothing is given.
+			Open = function()
+				for _, offer in ShopCore.OFFERS do
+					if not offer.Class then continue end
+					enqueue(receiptOf(offer, "", nil, 0))
+					return
+				end
+			end,
+			Shut = receiptActions.Press,
+			RestSeconds = 6,
+		},
 	})
 	GamepadController.Screen({
 		IsOpen = ShopController.IsOpen,
 		Close = ShopController.Close,
-		Bench = { Open = ShopController.Open },
+		Bench = { Open = ShopController.Open, Presses = benchPages() },
 		First = function(): GuiObject?
 			return padFirst() or GamepadController.FirstIn("Shop", { "Price", "Exit" })()
 		end,
@@ -1239,10 +1275,12 @@ ShopController.OnStart = function()
 							scroll = nil
 							glide = nil
 						end)
+						-- As Open does: what is sold can have changed since the last time, or since the join.
+						Parts.FillHero()
 						return Screen.Build(state, actions)
 					end, function(): string
 						return Parts.OnShow(state)
-					end),
+					end, true),
 				}),
 				-- Over every piece of the screen while Roblox's dialog is up, taking the clicks meant for them.
 				create("TextButton")({

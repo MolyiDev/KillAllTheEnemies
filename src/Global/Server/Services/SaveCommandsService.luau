@@ -49,7 +49,7 @@ SaveCommandsService.OnChanged = Signal.new()
 local PERMISSION_DEV = "command.dev"
 local MAX_POTIONS = 100
 -- How many arguments a thing takes before who it is for, where it is not one.
-local PLACES = table.freeze({ potion = 3, shards = 2, order = 2 }) :: { [string]: number }
+local PLACES = table.freeze({ potion = 3, shards = 2, order = 2, everything = 0 }) :: { [string]: number }
 
 -- How one thing is given to `player` or taken from them, handed what was typed after its name. Returns how much
 -- changed, what it was ("every weapon", "Pistol", "3 orders") and, when nothing did for a reason of its own, the
@@ -208,6 +208,24 @@ local GIVE: { [string]: TDo } = {
 		local given = AchievementsService.Give(player, entries)
 		return given, achievementWords(entries, given)
 	end,
+	-- All there is to own that is out (Enabled). What is counted (shards, potions, levels) and what is earned
+	-- (achievements, orders) have their own gifts.
+	everything = function(player)
+		local given = write(player, function(profile)
+			return savedThings.GiveGuns(profile, DataCore.Weapons.All)
+				+ savedThings.GiveGold(profile)
+				+ savedThings.GiveClasses(profile, DataCore.Classes.All)
+				+ savedThings.GiveTitles(profile)
+		end)
+		given += EquipmentService.GrantAll(player)
+		given += ShopService.GivePasses(player)
+		if given > 0 then
+			SaveCommandsService.OnChanged:Fire(player)
+			AbilityService.Relevel(player)
+		end
+
+		return given, `everything ({commandContext.Count(given, "new thing")})`
+	end,
 }
 
 local TAKE: { [string]: TDo } = {
@@ -353,6 +371,8 @@ local function argumentsOf(isTaking: boolean): { any }
 	if isTaking then
 		table.insert(list, 1, thing("gems", "Take Gems", CommandTypes.amount("amount", "How many Gems.")))
 		table.insert(list, 2, thing("levels", "Take levels", CommandTypes.count("levels", "How many levels.")))
+	else
+		table.insert(list, thing("everything", "Give all there is to own, weapons and classes at the top level"))
 	end
 
 	return list

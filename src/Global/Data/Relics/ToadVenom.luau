@@ -6,10 +6,11 @@ local TData = require(ReplicatedStorage.Types.TData)
 
 local data: TData.TRelic = {
 	Id = ERelicsIds.ToadVenom,
-	Name = "Toad Venom",
+	Name = "Toad Poison",
 	Enabled = true,
 	Rarity = ERarities.Common,
 	Icon = EIcons.RelicToadVenom,
+	ModelName = "ToadVenom",
 	Description = "{n}% of hits poison monsters",
 	PercentScale = 100,
 	Kind = "Proc",

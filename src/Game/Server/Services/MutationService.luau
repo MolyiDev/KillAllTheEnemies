@@ -7,7 +7,8 @@
 --
 -- A potion drunk adds its effects to the run upgrades' sums (upgradeStats), so every service that reads an upgrade
 -- reads the potion too, from the run's start. It is used up by one match (a Mythic by two), counted only once the player
--- reaches the wave after SPEND_AFTER_ROUNDS: leaving or falling before that keeps it.
+-- reaches the wave after SPEND_AFTER_ROUNDS: leaving or falling before that keeps it. One off the trader's table
+-- (StallService) adds the same way on top, and is taken off the sums again as the next stall comes (DrinkTreat).
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -45,6 +46,8 @@ local pending: { [Player]: { [TData.TShard]: number } } = {}
 local nextFlushAt = 0
 -- Per player: the Ids of the potions drunk this run and not spent yet.
 local unspent: { [Player]: { number } } = {}
+-- Per player: what the trader's potion they drank last added (DrinkTreat), until it wears off.
+local treats: { [Player]: { PotionsCore.TEffect } } = {}
 local potionsByName: { [string]: TData.TPotion } = {}
 for _, potion in DataCore.Potions.Every do
 	potionsByName[potion.Name] = potion
@@ -82,9 +85,42 @@ function MutationService.Drink(player: Player)
 	ServerNetworkMutation.Drunk.Fire(player, recipeIds, rarities)
 end
 
--- Every player drinks what is in their slots (Drink). Called as a run starts, after the run upgrades are cleared.
+-- `effects` on `player`'s sums, `sign` 1, or off them again, -1.
+local function addEffects(player: Player, effects: { PotionsCore.TEffect }, sign: number)
+	for _, effect in effects do
+		-- Rounded: off again it leaves nothing behind, not a sliver a "more than none" check would find.
+		local sum = upgradeStats.Get(player, effect.Upgrade) + sign * effect.Amount
+		UpgradesService.SetStat(player, effect.Upgrade, math.round(sum * 1e6) / 1e6)
+	end
+end
+
+-- The trader's potion `player` drank wears off.
+local function endTreat(player: Player)
+	local effects = treats[player]
+	if not effects then return end
+	treats[player] = nil
+	addEffects(player, effects, -1)
+end
+
+-- `player` drinks a potion off the trader's table: `effects` on their sums until EndTreats. One at a time.
+function MutationService.DrinkTreat(player: Player, effects: { PotionsCore.TEffect })
+	endTreat(player)
+	treats[player] = effects
+	addEffects(player, effects, 1)
+end
+
+-- Every trader's potion wears off: the next stall is here.
+function MutationService.EndTreats()
+	for player in treats do
+		endTreat(player)
+	end
+end
+
+-- Every player drinks what is in their slots (Drink). Called as a run starts, after the run upgrades are cleared (a
+-- trader's potion of the run before went with them).
 function MutationService.DrinkAll(players: { Player })
 	table.clear(unspent)
+	table.clear(treats)
 	for _, player in players do
 		MutationService.Drink(player)
 	end
@@ -156,6 +192,7 @@ MutationService.OnPlayerDisconnected = function(player: Player)
 	flush(player)
 	pending[player] = nil
 	unspent[player] = nil
+	treats[player] = nil
 end :: TPlayerEvents.OnPlayerDisconnected
 
 RunService.Heartbeat:Connect(function()

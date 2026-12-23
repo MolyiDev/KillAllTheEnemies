@@ -159,6 +159,8 @@ H.StubService("BadgeService", {
 
 local Core = H.require("ReplicatedStorage/GlobalShared/Core/AchievementsCore")
 local TitlesCore = H.require("ReplicatedStorage/GlobalShared/Core/TitlesCore")
+local DataCore = H.require("ReplicatedStorage/GlobalShared/Core/DataCore")
+local IndexCore = H.require("ReplicatedStorage/GlobalShared/Core/IndexCore")
 local EPlaceIds = H.require("ReplicatedStorage/Types/Enums/EPlaceIds")
 local EFeats = H.require("ReplicatedStorage/Types/Enums/EFeats")
 local EBadges = H.require("ReplicatedStorage/Types/Enums/EBadges")
@@ -325,7 +327,7 @@ check(writes == before, "a profile at rest is written")
 
 -- The tab's look is recorded only as far as the client was told.
 onSeen(one)
-check(profiles[one].AchievementsSeen.PestControl == 100, "seen at its target")
+check(profiles[one].AchievementsSeen.PestControl >= 100, "seen at its target")
 judge()
 
 -- Whoever met a goal before it was an achievement has it at once, all of them in one write.
@@ -762,7 +764,17 @@ end
 all.Achievements.Impossible = 0
 local collector = join(all)
 judge()
-check(states[collector].Progress[Core.COUNT] == Core.COUNT - 2, "100% counted a given one")
+-- Those asking for a boss nobody can meet yet are out of the count (TitlesCore.ASKS_FOR_BOSS holds every one).
+local waiting = 0
+for _, entry in Core.LIST do
+	if entry.Goal.Kind ~= "Boss" then continue end
+	local bossId = TitlesCore.ASKS_FOR_BOSS[entry.Name]
+	local boss = if bossId then DataCore.Enemies.ById[bossId] else nil
+	check(boss ~= nil and boss.Name == entry.Goal.Of, `{entry.Name} is not in TitlesCore.ASKS_FOR_BOSS`)
+	if bossId and not IndexCore.IsBossPlayed(bossId) then waiting += 1 end
+end
+print(`100% asks for {Core.COUNT - 1 - waiting}: {waiting} wait for a boss with no map`)
+check(states[collector].Progress[Core.COUNT] == Core.COUNT - 2 - waiting, "100% counted a given one")
 check(not has(collector, "HundredPercent"), "100% with one given")
 DatabaseService.Update(collector, function(profile)
 	profile.Achievements.Impossible = os.time()

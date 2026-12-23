@@ -561,6 +561,7 @@ local state: Types.THudState = {
 		Gems = source(0),
 		TotalGems = source(0),
 		MissionLost = source(0),
+		FriendGems = source(0),
 		DoubleRobux = source(0),
 		CanWatchAd = source(false),
 		Avatar = source(nil :: Model?),
@@ -1528,6 +1529,7 @@ local function updateResults(now: number)
 	results.SquadKills(run.SquadKills)
 	results.Seconds(run.SecondsSurvived)
 	results.Gems(run.Gems)
+	results.FriendGems(MatchController.FriendGems)
 	results.DoubleRobux(doubleGems.GetRobux(run.DoubleProductId) or 0)
 	results.CanWatchAd(run.CanWatchAd and run.DoubleProductId ~= 0)
 	results.Doubled(run.Doubled)

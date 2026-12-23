@@ -28,6 +28,8 @@ export type TDailyScreenActions = {
 export type TPagesInfo = {
 	-- The streak's day, for the DAILY page's words in the header.
 	Day: () -> number,
+	-- Whether days away have put the streak back, and it has not been claimed since.
+	HasSlipped: (() -> boolean)?,
 	-- The free spins a day with the passes, for the SPIN page's words in the header.
 	FreePerDay: () -> number,
 	-- Whether each page has something waiting: today's reward, a free spin.

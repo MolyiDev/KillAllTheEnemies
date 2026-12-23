@@ -11,6 +11,7 @@ local PotionsCore = require(ReplicatedStorage.GlobalShared.Core.PotionsCore)
 local PrizesCore = require(ReplicatedStorage.GlobalShared.Core.PrizesCore)
 local ShardsCore = require(ReplicatedStorage.GlobalShared.Core.ShardsCore)
 local OrdersCore = require(ReplicatedStorage.GlobalShared.Core.OrdersCore)
+local TitlesCore = require(ReplicatedStorage.GlobalShared.Core.TitlesCore)
 local EClassesIds = require(ReplicatedStorage.Types.Enums.Data.EClassesIds)
 local EWeaponsIds = require(ReplicatedStorage.Types.Enums.Data.EWeaponsIds)
 local TData = require(ReplicatedStorage.Types.TData)
@@ -139,7 +140,7 @@ end
 
 -- Owns `class` and plays it. Returns the class played before, nil when it was this one already.
 function savedThings.PlayClass(profile: TProfile.TProfile, class: TData.TClass): number?
-	if not table.find(profile.OwnedClasses, class.Id) then table.insert(profile.OwnedClasses, class.Id) end
+	AbilitiesCore.GiveClass(profile, class)
 	local before = profile.SelectedClass
 	if before == class.Id then return nil end
 	profile.SelectedClass = class.Id
@@ -164,6 +165,32 @@ function savedThings.TakeClasses(profile: TProfile.TProfile, classes: { TData.TC
 	profile.AbilityLevels = if next(levels) then levels else nil
 
 	return taken
+end
+
+-- Owns every gun's gold skin, as a donation of DonationsCore.GOLD_ROBUX does. The guns stay in the looks they are held in.
+function savedThings.GiveGold(profile: TProfile.TProfile): number
+	if profile.Loadout.HasGold then return 0 end
+	profile.Loadout.HasGold = true
+
+	return 1
+end
+
+-- Owns every title without its goal. They count as told, or the lobby would toast them one by one.
+function savedThings.GiveTitles(profile: TProfile.TProfile): number
+	local titles: TProfile.TTitles = profile.Titles or {}
+	local granted, toasted = titles.Granted or {}, titles.Toasted or {}
+	local given = 0
+	for _, entry in TitlesCore.TITLES do
+		if TitlesCore.Owns(profile, entry) then continue end
+		granted[entry.Name] = true
+		toasted[entry.Name] = true
+		given += 1
+	end
+	if given == 0 then return 0 end
+	titles.Granted, titles.Toasted = granted, toasted
+	profile.Titles = titles
+
+	return given
 end
 
 -- `amount` more of each of `shards`, never past its cap (ShardsCore.MaxHeld), or that many fewer (below 0), never under

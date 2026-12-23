@@ -6,10 +6,11 @@ local TData = require(ReplicatedStorage.Types.TData)
 
 local data: TData.TRelic = {
 	Id = ERelicsIds.DragonHoard,
-	Name = "Dragon Hoard",
+	Name = "Dragon Gold",
 	Enabled = true,
 	Rarity = ERarities.Epic,
 	Icon = EIcons.RelicDragonHoard,
+	ModelName = "DragonHoard",
 	Description = "+{n}% damage for every 1,000 Gold you hold, up to 60%",
 	PercentScale = 100,
 	Kind = "Hoard",

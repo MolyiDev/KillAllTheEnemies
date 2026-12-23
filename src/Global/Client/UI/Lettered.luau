@@ -259,6 +259,13 @@ function Lettered.Words(props: TWords): Frame
 		end)
 	end
 
+	-- Every copy sizes itself to the words, held by the edge they are aligned to: one as wide as the frame (a Size of 1
+	-- across) left the frame too wide under a scale above 1, and what stood beside the words (a stamp's tick, a key) off
+	-- them (UI.md, "lettered words across the game").
+	local share = if alignment == Enum.TextXAlignment.Left
+		then 0
+		elseif alignment == Enum.TextXAlignment.Right then 1
+		else 0.5
 	-- `color` is the text's own wherever it is one colour: a UIGradient on text is worked out letter by letter, and
 	-- again for its outline (performance/phone, round 16), so only the face and the light have one.
 	local function letters(name: string, drop: number, layer: number, color: any, extras: { any }): TextLabel
@@ -268,8 +275,10 @@ function Lettered.Words(props: TWords): Frame
 			FontFace = Theme.Font.Display,
 			AutoLocalize = false,
 			TextColor3 = color,
-			Position = UDim2.fromOffset(0, drop),
-			Size = UDim2.new(1, 0, 0, size),
+			AnchorPoint = Vector2.new(share, 0),
+			Position = UDim2.new(share, 0, 0, drop),
+			Size = UDim2.fromOffset(0, size),
+			AutomaticSize = Enum.AutomaticSize.X,
 			TextSize = size,
 			TextXAlignment = alignment,
 			TextYAlignment = Enum.TextYAlignment.Center,
@@ -328,7 +337,8 @@ function Lettered.Words(props: TWords): Frame
 				end,
 			})
 			else nil,
-		-- Sized by its words: a label of width 1 holds no width of its own, so one copy sets it.
+		-- Sized by its words: this one stands at the frame's corner, so it holds the width the copies are placed by (a copy
+		-- held by its middle or right edge alone leaves the frame short).
 		create("TextLabel")({
 			Name = "Measure",
 			BackgroundTransparency = 1,

@@ -14,7 +14,7 @@ local data: TData.TMission = {
 	Hero = { X = -196, Y = 84, Size = 372 },
 	Accent = Color3.fromRGB(89, 191, 255),
 	MapName = "FossilDig",
-	At = { Yaw = -13, Pitch = 14 },
+	At = { Yaw = -10.2, Pitch = -16 },
 	Gems = 180,
 	Xp = 35,
 	Count = 4,

@@ -6,10 +6,11 @@ local TData = require(ReplicatedStorage.Types.TData)
 
 local data: TData.TRelic = {
 	Id = ERelicsIds.HuntersTally,
-	Name = "Hunter's Tally",
+	Name = "Kill Counter",
 	Enabled = true,
 	Rarity = ERarities.Epic,
 	Icon = EIcons.RelicHuntersTally,
+	ModelName = "HuntersTally",
 	Description = "+{n}% damage for every 500 kills this run",
 	PercentScale = 100,
 	Kind = "Tally",

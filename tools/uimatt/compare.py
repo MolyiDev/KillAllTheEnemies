@@ -54,7 +54,8 @@ def story_path(name):
 
 
 def rur(args):
-    return subprocess.run(["rur-native", *args], cwd=ROOT, capture_output=True, text=True, timeout=300)
+    # Half an hour: the time in the queue every session shares (~/.local/lib/heavy) counts too.
+    return subprocess.run(["rur-native", *args], cwd=ROOT, capture_output=True, text=True, timeout=1800)
 
 
 def render(name, out, projects):

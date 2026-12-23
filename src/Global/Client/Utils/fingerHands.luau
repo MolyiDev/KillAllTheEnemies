@@ -1,11 +1,11 @@
--- Hands for SIGNS on an R6 arm's end: rock, paper, scissors, a point, a V, a thumbs up. The user's rule (2026-12-21):
--- only for what cannot be said without hands. Worn for the sign, one or two on screen, and removed after it; never a
--- body's everyday hands, never to hold a gun or a prop.
--- (Assets/models/Hands, Models.md 130.) A palm, four fingers of two bones and a
--- thumb, any skin and any glove, in named shapes sprung finger by finger. The hand hangs past the arm's end as a real
--- one does (a fist 0.7 studs, open 1.25): its palm looks at the body and its thumb forward with the arm by the side.
--- Rigid parts on Motor6Ds with no texture: inside a character they are drawn in one cluster with the rest of the body.
--- The caller steps it on its own clock; a hand at rest costs a check. What an arm wears or holds is not touched.
+-- Hands for SIGNS on an R6 arm's end: rock, paper, scissors, a point, a V. The user's rule (2026-12-21): only for what
+-- cannot be said without hands. Worn for the sign, one or two on screen, and removed after it; never a body's everyday
+-- hands, never to hold a gun or a prop.
+-- (Assets/models/Hands, Models.md 130.) A palm, four fingers of two bones and a thumb, any skin and any glove, in named
+-- shapes sprung finger by finger. The hand hangs past the arm's end as a real one does (a fist 0.7 studs, open 1.25):
+-- its palm looks at the body and its thumb forward with the arm by the side. Rigid parts on Motor6Ds with no texture:
+-- inside a character they are drawn in one cluster with the rest of the body. The caller steps it on its own clock; a
+-- hand at rest costs a check. What an arm wears or holds is not touched.
 local AssetService = game:GetService("AssetService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -134,7 +134,6 @@ local SHAPES: { [string]: { number } } = table.freeze({
 		-0.07,
 	},
 	Point = { 0, 0.035, 0.035, 1.536, 1.606, 0, 1.536, 1.606, 0, 1.536, 1.606, 0, 0.762, 1.766, -1.199, 0 },
-	ThumbsUp = { 1.536, 1.606, 0, 1.536, 1.606, 0, 1.536, 1.606, 0, 1.536, 1.606, 0, 1.686, 0.518, 0.425, -0.105 },
 })
 
 local templates: { [string]: MeshPart }? = nil

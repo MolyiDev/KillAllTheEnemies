@@ -1,4 +1,4 @@
--- Flea Jar: a body that dies with its holder's fire or poison on it passes it to the nearest living bodies (Numbers'
+-- Bug Jar: a body that dies with its holder's fire or poison on it passes it to the nearest living bodies (Numbers'
 -- Value, more with copies) within Radius, on a later step: the same fire (its damage a second), the same poison share.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local jecs = require(ReplicatedStorage.Packages.jecs)

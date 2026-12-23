@@ -15,9 +15,13 @@ return table.freeze({
 	Order = "Order",
 	RunMission = "RunMission",
 	Achievement = "Achievement",
+	-- A discovery paid in the lobby's index.
+	Index = "Index",
 	LevelReward = "LevelReward",
 	Dissolve = "Dissolve",
 	DailyReward = "DailyReward",
+	-- The gift for coming back after days away.
+	Comeback = "Comeback",
 	Spin = "Spin",
 	Afk = "Afk",
 	FreeReward = "FreeReward",

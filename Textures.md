@@ -1,26 +1,29 @@
 # Textures.md
 
-How a blocky body is painted in the texel-mottle style: the method and palettes measured off BeACastleLord's
-ZombieNormal, ZombieRunner and ZombieBrute, then the lessons later models here added (section 4's sub-headings). This
-game's enemies are not painted this way (`tools/rig/paint.py` is cel painting, keeping only this file's pipeline facts,
-section 6); the method is the reference for any blocky model painted texel by texel. The shapes are Models.md section 7.
+**The style of every new texture is "Small things in the bosses' paint"** (section 4; Models.md, "The house style"), unless the user
+asks for another; an R6 horde enemy is painted by "An R6 horde enemy", calmer. The other sub-headings of section 4 are how one material was done: take their
+ramps and tricks, in that style.
+
+**Sections 1 to 3, the first list of 4 and 7 are BeACastleLord's zombies, NOT this game's look**: muted (saturation 0.25), an inset panel and blotches on every face, dark
+borders. A new model painted so is sent back. They stay for the numbers of that game's bodies (ZombieNormal, ZombieRunner, ZombieBrute) and for how the
+pipeline stores texels. Sections 5 and 6 (measuring, the Blockbench MCP) hold for any model.
 
 The enemy painters, models and briefs named below live in `../BeACastleLord/Assets/models/Enemies/`
 (`zombie_spitter.py`, `upscale_texture.py`, `cull_hidden.py`, `refs/BRIEF.md`, `refs/BRIEF2.md`); the rune stones in
 `../BeACastleLord/Assets/models/Drops/Runes/`.
 
 **Every model is pixelated** (the user's rule, 2026-12-10; Models.md's header): painted in sharp pixels, uploaded at its
-own size, sampled `Pixelated` in the game. Section 4's last fifteen sub-headings (the Wooden Chest's and the Cursed
+own size, sampled `Pixelated` in the game. For a model not built on the pixel grid, how its pixels are laid is in section 4 (the Wooden Chest's and the Cursed
 Totem's variants, the meteor's crystal, the meteor, the Rare Chest, the upgrade pod, the Epic Chest, the Legendary Chest,
-the Gem Drill, the relics, the Crusher, the Boulder Run's boulder, the Crystal Siege, the Hot Potato's bomb, the
-Spider Queen's variant) are the method for a model not built on the pixel grid. **A horde enemy on the R6 body is
+the Gem Drill, the Crusher, the Boulder Run's boulder, the Crystal Siege, the Hot Potato's bomb, the
+Spider Queen's variant). **A horde enemy on the R6 body is
 section 4's "An R6 horde enemy"** (the normal zombie: its palette, its painters, what was painted and taken out).
 
 **Rule zero: measure before painting.** Every number here came out of the `.bbmodel` files with a script (section 5).
 A palette guessed by eye was rejected ("nowhere near the other models"); the one painted from these numbers passed. A
 new family (props, bosses) gets the same measurements first: never carry these numbers to it on trust.
 
-## 1. Resolution
+## 1. Resolution (BeACastleLord's zombies; ours: Models.md 90)
 
 - **One texel per unit, as the player sees it.** A 10-unit head has a face about 10 texels across.
 - **Stored four times over**: 512 x 512 textures on UVs at 4 pixels per unit (`uv_width` 512), every texel a 4 x 4
@@ -31,7 +34,7 @@ new family (props, bosses) gets the same measurements first: never carry these n
 - **A face with a fractional size keeps the texel size**: `ceil(size)` texels in the atlas, UV mapped to the exact size
   (`x*4 .. (x+w)*4`), so the last texel is cut short rather than every texel stretched.
 
-## 2. How one face is painted
+## 2. How one face is painted (BeACastleLord's zombies, not our look)
 
 Every face of every box:
 
@@ -47,7 +50,7 @@ Never smooth gradients, per-texel random speckle or saturation: a body with all 
 Measured contrast inside one face: channel standard deviation about 20 on skin (Runner arm 10.6, Brute belly 19.8,
 Brute chest 26.5); over about 35 comes from painted features, not the base.
 
-## 3. Colour
+## 3. Colour (BeACastleLord's zombies, not our look)
 
 Ramps light to dark. Saturation about 0.25 on skin (HLS), and every material stays that muted.
 
@@ -198,9 +201,9 @@ Painted by `Assets/models/Equipment/blocky/make_brood.py` (Models.md section 37)
 - **A painter that reads where a pixel is on the body takes `abs(x)`** when its piece is mirrored.
 - **A sunk red window is flat red and a frame whose inner faces are in their own light** (lid dark, sill light).
 
-### Flat colour on a creature in the bosses' style (the giant skeleton, 2026-12-04)
+### Flat colour on a creature in the bosses' style (the giant skeleton, 2026-12-04; replaced by its pixel variant below)
 
-No paint: `Assets/models/Abilities/GiantSkeleton/skeleton.py` (Models.md section 42) colours every face from one 256
+**Not finished today: a new model is never left in flat colour.** What it says of shapes holds. No paint: `Assets/models/Abilities/GiantSkeleton/skeleton.py` (Models.md section 42) colours every face from one 256
 map, a column a material, shade down the column, as the Brute zombie does.
 
 - **Pieces that meet in one plane share one gradient** (`Piece`'s `span`): each block shading over its own height met
@@ -212,9 +215,9 @@ map, a column a material, shade down the column, as the Brute zombie does.
 - **A dark piece is a hole only when bone closes round all of it**: dark blocks half a stud behind the face, outlined
   by the neighbours' own corners. A dark brick of its own reads as a black box once the jaw moves.
 
-### Planks, iron and treasure in flat colour (the Wooden Chest, 2026-12-10)
+### Planks, iron and treasure in flat colour (the Wooden Chest, 2026-12-10; replaced by its pixel variant below)
 
-No paint: `Assets/models/Events/WoodenChest/chest.py` (Models.md section 77), the giant skeleton's way (a column a
+**Not finished today: a new model is never left in flat colour.** What it says of shapes holds. No paint: `Assets/models/Events/WoodenChest/chest.py` (Models.md section 77), the giant skeleton's way (a column a
 material, shade down the column).
 
 - **A plank is its own facets**: each bows out 0.06 at its middle, so its lower half looks down and is darker and its
@@ -549,6 +552,8 @@ and slide, its colours the drill of Parts' (`gemDrillPieces.Palette`).
 
 ### Twenty-one potions at the Potion Flask's 20 a stud, the recipe in the glass (Models.md 122, 2026-12-20)
 
+**NOT THE STYLE ANY MORE** (all 21 remade in "Small things in the bosses' paint"). What it says of parity and of a liquid's layers holds.
+
 `Assets/models/Potions/potions.py`, the relics' painters at 2.5 times their pixel. What the finer pixel bought and
 what it asked:
 
@@ -565,6 +570,9 @@ what it asked:
   setting's ring is what makes the stone read as set.
 
 ### Thirty-three small things at 8 pixels a stud, an icon each (the relics, 2026-12-11)
+
+**NOT THE STYLE ANY MORE: never paint a new model so.** "Small things in the bosses' paint" below is how it is done; a tone a facet was sent back as "full
+colors". Kept for what each mark taught.
 
 `Assets/models/Relics/relics.py` on `relickit.py` (Models.md section 85): the totem's `Picture` on props 14 to 23
 pixels across, a painter a piece, each relic on a map of its own. Round 3, not shown in the game yet.
@@ -1860,6 +1868,8 @@ size, a ramp a type round its `TShard.Color`.
 
 ### Ten passives at 20 a stud, one finish for the set (Models.md 125, 2026-12-20)
 
+**NOT THE STYLE ANY MORE** (all ten remade in "Small things in the bosses' paint"): its polish and flat tones are the plain look. That a set shares one finish holds.
+
 `Assets/models/TraderRobot/goods/passives.py`, on the potions' painters. The user judges a set side by side: "the armor
 doesn't look like something as the regeneration or life steal ... make it have coherence".
 
@@ -1896,6 +1906,39 @@ by side). The screen is 1.0 x 0.625 studs on a model painted at 8 a stud.
   ring alone is an "O".
 - **Judge every cell at the size the match camera draws it and on the worn model**, beside its large drawing: the
   sheet draws each cell twice.
+
+### Small things in the bosses' paint (the relics' round 5, 2026-12-22): THE STYLE of a new texture
+
+`Assets/models/Relics/kit5.py` (Models.md 131). How every new model is painted unless the user asks for another style
+(Models.md, "The house style"); the first six were called "awesome", after eighteen it was settled, then the passives and the potions were remade in it and passed.
+
+- **Every face of 40 pixels or more has something drawn on it, and nothing is noise**: one tone never over 80% of it, lone pixels
+  under about 3% of the model. The build prints both.
+- **An order of importance a surface**: a field in three or four clean steps, ONE kind of line, one or two accents. A petal: four steps
+  from a dark throat to a pale tip, each step's edge lying ON a side vein so step and vein are one line; a midrib; a pale hem; one
+  sore on two petals of ten. First try, with three purples of blotches and a sore on each petal: the veins were lost.
+- **Skin on bones** (the bat wing): one field, a tone darker along its own finger and round the wrist, ONE vein with a short branch, one
+  broad light patch where it is thinnest, a hem and a hole's rim of one dark pixel. A pale line inside the hem and a pale ring round
+  a hole were scribble, and so was the kit's stepped shadow: none on skin.
+- **Points** (`point_paint`, the Gargoyle's): a tone a facet by the light, two tones of stain at the root in ragged steps, a tone up past
+  0.7, white at the tip, the ridge one pixel thin.
+- **Craters are eight-sided**: a dark floor, a darker crescent on the side toward the light, the far rim lit. Ragged patches on a ball
+  are continents.
+- **Wax**: the body darker than what runs over it, each drip lit down one edge with its shadow on the wall beside it; the top lit through by the
+  flame in two ragged steps. **A face in a flame** is dark hollows on the white-hot part, and its halo is kept low (0.6) or it greys.
+- **Gold** (the game's coin): a lit rim, a sunk orange field with its groove, the mark raised and pale with its shadow down and right; a cut
+  or bite is raw darker gold with one lit line.
+- **Fire behind a carving** (the bomb's face): yellow-white deep in, orange to red up the cut walls, a hot chipped rim, ONE step of plum-warm iron, then cold iron; the
+  teeth dark against it. **Ember in a split** (the beetle): gold in the middle to deep orange, dark crust seams, its light on the cases' inner walls only.
+- **Lines that slant** are drawn along the piece's own run (`loft` sets each block's `chain`, or a frame turned to the line): level rows make a slanted
+  crease, ray or barb a staircase of dots.
+- **An iris** is one hand-made 20 x 20 stamp: rings, radial fibres brightest low, one shine in the upper corner; the lid's stepped shadow over its top fifth.
+- **Moss, fur, flesh at a tear** are what make a trophy: each its own short ramp, hanging over an edge.
+- **A liquid** (the potions, `Potions/round5/brewkit.py`): each its own colour in three clean steps darker going down, the surface its lightest row, a bubble or two on a wide
+  flat; the upper one's dark lip hangs into the lower one's lit line in ONE slow wave round the vessel; the glass is lit down one of its real corners, dark down the other, with one long shine on
+  the flat that meets the light. The liquid is the only thing alight.
+- **Metal** is hard clean bands along its length, near-white beside dark; blotches make it wood.
+- **A picture of a dark model is lit brighter, never repainted** (`Relics/icons.py`: least light 0.8, sun 0.24): at 0.62 the beetle, the bat and the mosquito were mud at 64 px.
 
 ## 5. Measuring a model (the scripts that produced this)
 

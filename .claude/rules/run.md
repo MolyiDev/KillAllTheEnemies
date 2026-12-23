@@ -17,7 +17,7 @@ Who owns what (Architecture.md, The run, has each one's detail):
   playing a `podClips` clip with its root held in the seat (`PodController/Riders`); the pod is `dropPodRig`
   (global, the lobby's too) moved by `dropPodShow`.
 - **MatchService** (arrival, setup, the wipe, revives), **RoundService** + **RoundCore** (waves, the boss, rewards paid
-  once per clear, kill Gold), **BossService** (executions: a player killed while a boss is up is finished in a scene
+  once per clear, kill Gold: **shared out in a squad, never made**, `Utils/squadShare`), **BossService** (executions: a player killed while a boss is up is finished in a scene
   every client plays; PlanBosses.md). A scene camera sees past what stands in it (`Client/Utils/clearView`, which
   writes `LocalTransparencyModifier`, never `Transparency`); a new scene camera steps a view of its own.
 - **PauseService**: the host's Roblox menu holds the match (`TimeCore.IsMenuPaused`, apart from the console's pause);
@@ -71,7 +71,7 @@ Who owns what (Architecture.md, The run, has each one's detail):
   monster kept alive must never make a mission safe.
 - **ChestsService** + **ChestsCore**: the chests that are no event's (PlanEvents.md section 12): one for sale turns up
   on the map every so often under a stream of light (`Client/Utils/chestBeam`), each player's price their own; a boss
-  leaves each player a chest by their share of its damage. **A chest's rarity is never written on a screen**: its
+  leaves each player a chest by their share of its damage and what they healed. **A chest's rarity is never written on a screen**: its
   model, light and sounds tell it. **Every chest's opening throws the crowd at once and stands a ward**
   (`ChestsService.Ward`, an event's chest too): an open dome no monster enters and no blow crosses inward, while the
   opener's shots go out; never a sealed dome round a chest.
@@ -82,7 +82,11 @@ Who owns what (Architecture.md, The run, has each one's detail):
 - **StallService** + **StallCore**: the trader robot's stall at every rest (PlanMonetization.md section 8), where the map
   places it (its `Stall` folder, pivots only) or on open floor by the squad: relics, upgrade cards and one-use abilities
   for run Gold, every player buying their own copies; the dice, the shredder and the Mythic Chest (Robux, a paid random
-  item). Its one-use abilities go to the hotbar, a slot an ability after the gun's (copies stack in it), ten slots in
+  item), and a table of four **free potions, one a player a stall, good until the next stall comes**
+  (`MutationService.DrinkTreat` / `EndTreats`; never a Boss recipe, the four of a table equally strong: `StallCore.POTION_POOLS`).
+  A bottle taken is thrown to its drinker's left hand and drunk on every client (`StallController/Drink`, Animations.md 74).
+  **Two counters' goods stand over twice `REACH` apart**, so one BUY never reaches both: `tools/lune/stall.luau` after moving a
+  piece, a map's `stall.json` or `REACH`. Its one-use abilities go to the hotbar, a slot an ability after the gun's (copies stack in it), ten slots in
   all (`AbilityService.GiveCharge`, `CHARGED_SLOT`).
   GOOBER and the chest play their uploaded clips on the stall's clock (`StallController/Rig`, `Clips` written by
   `Assets/models/TraderRobot/anim/game_clips.py`), and **the chest's goods are timed on both sides from

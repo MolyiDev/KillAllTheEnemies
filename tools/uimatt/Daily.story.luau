@@ -133,6 +133,7 @@ return {
 			Bought = source(0),
 			SecondsLeft = source(CLOCK),
 			CanBuy = source(true),
+			Luck = source(1),
 			Mode = source(if moment == "Refused" then "Busy" else "Spin"),
 			Count = source(1),
 			IsMenuOpen = source(false),

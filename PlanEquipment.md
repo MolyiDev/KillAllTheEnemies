@@ -114,9 +114,9 @@ Equipment has no tiers: its rarity is among every piece.
 
 ## 4. Sets
 
-Three pieces of one name, one a slot (`EquipmentCore.SETS`). **A set's bonus ties its pieces' tricks together** (the
-Tyrant's stomp grows its shield back) and each set leans to kinds of weapon, so a set is a build. Every set is a
-boss's drop.
+Three pieces of one name, one a slot (`TEquipment.Set`): one boss's look and one rarity, a bigger boss a higher one.
+**No set bonus** (the user's, 2026-12-22; it tied the pieces' tricks together before): pieces are picked one by one for how
+somebody plays, so a new piece, a mission's too, is another choice for its slot and never breaks a set.
 
 ### 4.1 The accessory
 
@@ -165,6 +165,21 @@ Monkeys' Missile Launcher stats on each (no trick):
 | Torso | **Rune Scarf** | +12% arcane damage, big moves a shot sooner |
 | Legs | **Snow Boots** | +12% ice damage, chill builds 20% faster |
 | Head | **Lucky Clover** | +10% boss drop luck |
+
+### The Queen comes first (2026-12-22, not in the game)
+
+The Spider Queen becomes the first boss and the T-Rex the second (PlanMissions.md section 2, "The roots"), so their sets trade places:
+a bigger boss gives a better colour (Balance.md section 11). Looks, names, models and tricks stay. It goes live with the missions' move.
+
+| | Now | New |
+| --- | --- | --- |
+| Queen's pieces | Rare, 4% each, a new one within 25 kills | Uncommon, 5%, within 15 |
+| T-Rex's pieces | Uncommon, 5% each, within 15 | Rare, 4%, within 25 |
+
+The power follows the colour. Today hers is the stronger (`run.luau`, waves 1 to 45: none 27:35 and 57 downs, T-Rex 25:45 and 17.7, Queen
+24:37 and 1.3). Proposed, numbers still to find with `run.luau`: the Fossil Plate's shield grows back faster (`BoneShield.GROW`, 20
+s), by itself and never through a set bonus; the Fangs' `HEAL` (18) and the Impale come down a little. Measure them together with
+the two bosses' new health and attacks (PlanBosses.md).
 
 ### The T-Rex (waves 15 and 45): the Tyrant set, melee and shove
 
@@ -313,7 +328,7 @@ Built (2026-12-03 to 12-04; each system's doc has the detail):
 - **Debuffs** (`DebuffsService`, `DebuffsCore`, tints through `EnemiesController.SetTint`); the Freeze Ray and the
   Flare Gun set theirs by themselves (`TGun.Marks`).
 - **Drops**: fights counted by boss (`TProfile.BossFights`), a boss's first fall drops one of its own pieces for sure,
-  its Mythics for sure by the 60th fight, Drop Luck multiplies every chance.
+  and so does the 15th (the Queen's 25th) in a row with nothing new, Drop Luck multiplies every chance.
 - **Shop**: bundles holding equipment; `TGun.Bundle`.
 - **Tricks**: `TricksCore`, one kind module a trick on each side (`EquipmentTricksService/Tricks`,
   `EquipmentTricksController/Tricks`), played in a match and in the lobby's range (`tricksArena`, `RangeTricksService`).

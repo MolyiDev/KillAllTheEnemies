@@ -15,8 +15,11 @@ local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
+local AchievementsCore = require(ReplicatedStorage.GlobalShared.Core.AchievementsCore)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
+local IndexCore = require(ReplicatedStorage.GlobalShared.Core.IndexCore)
 local MapsCore = require(ReplicatedStorage.GlobalShared.Core.MapsCore)
+local PrizesCore = require(ReplicatedStorage.GlobalShared.Core.PrizesCore)
 local TData = require(ReplicatedStorage.Types.TData)
 local padlock = require(script.Parent.Parent.Parent.Utils.padlock)
 local Types = require(script.Parent.Types)
@@ -45,6 +48,8 @@ Parts.Timing = table.freeze({
 	REVEAL_CLICK = padlock.CLICK_SECONDS,
 	REVEAL_WHITE = 0.22,
 	REVEAL_CROSS = 0.38,
+	-- Every gesture of a claim's strike is over by now.
+	STRIKE = 1,
 })
 Parts.REVEAL_SECONDS = Parts.Timing.REVEAL_UNLOCK + Parts.Timing.REVEAL_WHITE + Parts.Timing.REVEAL_CROSS
 -- How far into a reveal the enemy starts coming through: what it throws off (a flash, a ring, its sound) goes then.
@@ -77,14 +82,18 @@ local ATTACK_WORDS = table.freeze({
 	Shockwave = "SHOCKWAVE",
 })
 
+-- The records on page `name` of the index, in its order (IndexCore: only what can be met today).
+local function recordsOf(name: IndexCore.TPageName): { any }
+	local entries = IndexCore.ByName[name].Entries
+	local records = table.create(#entries)
+	for index, entry in entries do
+		records[index] = entry.Data
+	end
+	return table.freeze(records)
+end
+
 -- The relics in the order the plan numbers them (their data Ids): Common to Legendary.
-local RELICS = (function()
-	local relics = table.clone(DataCore.Relics.All)
-	table.sort(relics, function(a: TData.TRelic, b: TData.TRelic): boolean
-		return a.Id < b.Id
-	end)
-	return table.freeze(relics)
-end)()
+local RELICS: { TData.TRelic } = recordsOf("Relics")
 
 -- How far past its upgrade's Id a passive's record's Id is: past every relic's.
 Parts.PASSIVE_IDS = 1000
@@ -108,10 +117,7 @@ local PASSIVES_ACCENT = Palette.Steel
 -- The passives as the relics' pieces draw them, in data Id order: a relic's shape (Id, Name, Icon, a Rarity for its
 -- reveal's sound), the upgrade itself (Passive) and its look in a relic's rarity's place (Look: its accent).
 local PASSIVES = (function()
-	local upgrades = table.clone(DataCore.Upgrades.All)
-	table.sort(upgrades, function(a: TData.TUpgrade, b: TData.TUpgrade): boolean
-		return a.Id < b.Id
-	end)
+	local upgrades: { TData.TUpgrade } = recordsOf("Passives")
 	local records = table.create(#upgrades)
 	for index, upgrade in upgrades do
 		records[index] = table.freeze({
@@ -142,27 +148,10 @@ Parts.RELICS_BY_ID = (function()
 	return table.freeze(byId)
 end)()
 
-local function byArrival(a: TData.TEnemy, b: TData.TEnemy): boolean
-	if a.IntroRound ~= b.IntroRound then return a.IntroRound < b.IntroRound end
-	return a.Id < b.Id
-end
-
--- The enemies the index shows: every one but an event's prop (TEnemy.IsProp), whose kill is never counted, and a
--- treasure body (TEnemy.Treasure), shown as its event on the EVENTS page.
-local SHOWN = (function()
-	local shown: { TData.TEnemy } = {}
-	for _, enemy in DataCore.Enemies.All do
-		if not enemy.IsProp and not enemy.Treasure then table.insert(shown, enemy) end
-	end
-	return table.freeze(shown)
-end)()
-local IS_SHOWN = (function()
-	local isShown: { [number]: boolean } = {}
-	for _, enemy in SHOWN do
-		isShown[enemy.Id] = true
-	end
-	return table.freeze(isShown)
-end)()
+-- The enemies the index shows (IndexCore): an event's prop and a treasure body are events, and a boss no map has yet
+-- waits for one.
+local MONSTERS: { TData.TEnemy } = recordsOf("Monsters")
+local BOSSES: { TData.TEnemy } = recordsOf("Bosses")
 
 -- What an event's mark is tinted while unknown, as its silhouette burns (a pale lilac: the picture is in colour, so it
 -- cannot burn white), and once it has come through (white: its own colours).
@@ -170,29 +159,22 @@ local BURN = Color3.fromRGB(214, 204, 255)
 
 -- The pages: MONSTERS (everything a wave is drawn from) and BOSSES, each in the order its enemies first come, then
 -- EVENTS, the run's events, POTIONS, the Mutation Lab's recipes, RELICS, the run's relics, and PASSIVES, the run's
--- upgrades, each in data Id order.
+-- upgrades. Their keys are IndexCore.PAGES' places.
 local function categories(): { Types.TCategory }
-	local monsters, bosses = {}, {}
-	for _, enemy in SHOWN do
-		table.insert(if enemy.IsBoss then bosses else monsters, enemy)
-	end
-	table.sort(monsters, byArrival)
-	table.sort(bosses, byArrival)
-
 	return table.freeze({
 		table.freeze({
 			Key = 1,
 			Word = "MONSTERS",
 			Picture = EIcons.MonsterHorde,
 			Accent = Palette.Green,
-			Enemies = table.freeze(monsters),
+			Enemies = MONSTERS,
 		}),
 		table.freeze({
 			Key = 2,
 			Word = "BOSSES",
 			Picture = EIcons.BossSigil,
 			Accent = Palette.Pink,
-			Enemies = table.freeze(bosses),
+			Enemies = BOSSES,
 		}),
 		table.freeze({
 			Key = 3,
@@ -200,7 +182,7 @@ local function categories(): { Types.TCategory }
 			Picture = EIcons.MeteorShower,
 			Accent = Palette.Gold,
 			Enemies = table.freeze({}),
-			Events = DataCore.Events.All,
+			Events = recordsOf("Events"),
 		}),
 		table.freeze({
 			Key = 4,
@@ -208,7 +190,7 @@ local function categories(): { Types.TCategory }
 			Picture = EIcons.Flask,
 			Accent = Palette.Violet,
 			Enemies = table.freeze({}),
-			Potions = DataCore.Potions.All,
+			Potions = recordsOf("Potions"),
 		}),
 		table.freeze({
 			Key = 5,
@@ -237,16 +219,16 @@ Parts.POTIONS = 4
 Parts.RELICS = 5
 Parts.PASSIVES = 6
 -- Everything the index can show found: every enemy, event, recipe, relic and passive.
-Parts.TOTAL = #SHOWN + #DataCore.Events.All + #DataCore.Potions.All + #RELICS + #PASSIVES
+Parts.TOTAL = IndexCore.TOTAL
 
 -- Whether page `key` draws relics' pieces: the RELICS page, or the PASSIVES page's records.
 function Parts.IsRelicPage(key: number): boolean
 	return key == Parts.RELICS or key == Parts.PASSIVES
 end
 
--- Whether the index shows `enemyId` (SHOWN): a found one it does not is never held hidden for a reveal.
+-- Whether the index shows `enemyId`: a found one it does not is never held hidden for a reveal.
 function Parts.IsShown(enemyId: number): boolean
-	return IS_SHOWN[enemyId] == true
+	return IndexCore.PAGES[1].ById[enemyId] ~= nil or IndexCore.PAGES[2].ById[enemyId] ~= nil
 end
 
 -- How many things `category` holds.
@@ -566,11 +548,118 @@ function Parts.PotionSinceLit(state: Types.TIndexState, recipeId: () -> number):
 	return sinceLit(state, state.PotionsRevealAt, recipeId)
 end
 
+-- ============================== The prizes
+
+-- A discovery's own number on this screen, for its prize: `key` its page, `id` its record's Id there.
+function Parts.PrizeKey(key: number, id: number): number
+	return key * 10000 + id
+end
+
+-- `id`, a record's Id on page `key`, as the data and the network know it.
+function Parts.DataId(key: number, id: number): number
+	return if key == Parts.PASSIVES then id - Parts.PASSIVE_IDS else id
+end
+
+-- The other way: the record's Id on page `key` of the data's.
+function Parts.RecordId(key: number, dataId: number): number
+	return if key == Parts.PASSIVES then dataId + Parts.PASSIVE_IDS else dataId
+end
+
+-- What discovering `id` of page `key` pays.
+function Parts.PrizesOf(key: number, id: number): { PrizesCore.TPrize }
+	return IndexCore.PAGES[key].ById[Parts.DataId(key, id)].Prizes
+end
+
+function Parts.GemsOf(key: number, id: number): number
+	return PrizesCore.AmountOf(Parts.PrizesOf(key, id), "Gems")
+end
+
+-- Each record of `category`, whichever kind it holds.
+function Parts.RecordsOf(category: Types.TCategory): { any }
+	return category.Events or category.Potions or category.Relics or category.Enemies
+end
+
+-- Whether `id` of page `key` is discovered, its reveal played or not.
+local function isDiscovered(state: Types.TIndexState, key: number, id: number): boolean
+	if key == Parts.EVENTS then return state.EventsMet()[id] ~= nil end
+	if key == Parts.POTIONS then return state.Potions()[id] ~= nil end
+	if Parts.IsRelicPage(key) then return state.RelicsFound()[id] ~= nil end
+	return state.Kills()[id] ~= nil
+end
+
+-- Whether what `id` of page `key` pays is still to be claimed or still to be earned: never once claimed, nor while the
+-- server has not said what is.
+function Parts.IsOwed(state: Types.TIndexState, key: number, id: number): boolean
+	local claimed = state.Claimed()
+	return claimed ~= nil and state.IsPaying() and not claimed[Parts.PrizeKey(key, id)]
+end
+
+-- Whether it waits to be paid: discovered, and not paid yet.
+function Parts.IsReady(state: Types.TIndexState, key: number, id: number): boolean
+	return Parts.IsOwed(state, key, id) and isDiscovered(state, key, id)
+end
+
+-- How many prizes of page `key` wait to be paid, and their Gems.
+function Parts.ReadyOf(state: Types.TIndexState, key: number): (number, number)
+	local count, gems = 0, 0
+	for _, record in Parts.RecordsOf(Parts.CATEGORIES[key]) do
+		if not Parts.IsReady(state, key, record.Id) then continue end
+		count += 1
+		gems += Parts.GemsOf(key, record.Id)
+	end
+
+	return count, gems
+end
+
+-- The Gems waiting on every page but the one on show, which pays its own: what CLAIM ALL is for.
+function Parts.ElsewhereGems(state: Types.TIndexState): number
+	local open = state.Category()
+	local total = 0
+	for key in Parts.CATEGORIES do
+		if key == open then continue end
+		local _, gems = Parts.ReadyOf(state, key)
+		total += gems
+	end
+
+	return total
+end
+
+-- The Id of the record on the stage on the page on show.
+function Parts.SelectedId(state: Types.TIndexState): number
+	local key = state.Category()
+	if key == Parts.EVENTS then return state.SelectedEvent() end
+	if key == Parts.POTIONS then return state.SelectedPotion() end
+	if Parts.IsRelicPage(key) then return state.SelectedRelic() end
+	return state.Selected()
+end
+
+-- The Gems of page `key`'s own prize still to be earned: its achievements' not finished yet.
+function Parts.PageGems(state: Types.TIndexState, key: number): number
+	local gems = 0
+	for _, name in IndexCore.PAGES[key].Achievements do
+		if not state.IsFinished(name) then
+			gems += PrizesCore.AmountOf(AchievementsCore.ByName[name].Prizes, "Gems")
+		end
+	end
+
+	return gems
+end
+
+-- Seconds since the claim of `prizeKey` struck (under 0 while it is still to), nil with none or one long over, told by
+-- UiClock.Now() as a reveal is.
+function Parts.SinceStrike(state: Types.TIndexState, prizeKey: number | () -> number): () -> number?
+	return derive(function(): number?
+		local at = state.Strikes()[if type(prizeKey) == "function" then prizeKey() else prizeKey]
+		if not at or UiClock.Now() >= at + Parts.Timing.STRIKE then return nil end
+		return state.Now() - at
+	end)
+end
+
 -- 0 to 1 over `seconds` of `since` (SinceLit), and `rest` while there is none.
 function Parts.Over(since: () -> number?, seconds: number, rest: number): () -> number
 	return derive(function(): number
 		local at = since()
-		return if at then math.clamp(at / seconds, 0, 1) else rest
+		return if at and at >= 0 then math.clamp(at / seconds, 0, 1) else rest
 	end)
 end
 
@@ -578,8 +667,25 @@ end
 function Parts.Fading(since: () -> number?, seconds: number): () -> number
 	return derive(function(): number
 		local at = since()
-		return if at then 1 - math.clamp(at / seconds, 0, 1) else 0
+		return if at and at >= 0 then 1 - math.clamp(at / seconds, 0, 1) else 0
 	end)
+end
+
+-- A pop (for a UIScale), struck by `size` as what `since` tells of starts (SinceLit, SinceStrike).
+function Parts.Popped(since: () -> number?, size: number, period: number, damping: number): () -> number
+	local pop, strike = Hand.Kick(period, damping)
+	local hasStarted = derive(function(): boolean
+		local at = since()
+		return at ~= nil and at >= 0
+	end)
+	vide.effect(function()
+		if not hasStarted() then return end
+		vide.untrack(function()
+			strike(size)
+		end)
+	end)
+
+	return pop
 end
 
 -- A number's punch (for a UIScale), struck by `size` each time `count` goes up. `key`, when given, is what the number

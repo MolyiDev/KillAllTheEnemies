@@ -3,7 +3,7 @@
 -- Gems and its shards, that one Gem or one shard short takes nothing at all, that only the last two levels ask for
 -- shards and a starter or the free class for none, that a weapon only a bundle gives asks for at least as many as its
 -- tier's Mythic, and that what a screen lets through (ShardsCore.Covers) is what the server grants.
--- And the tutorial's two gifts (LobbyTutorialCore): each free once, on its own step alone, to a player with no Gems.
+-- And the level a class just got starts at (AbilitiesCore.GiveClass), bought and given; and the tutorial's two gifts (LobbyTutorialCore): each free once, on its own step alone, to a player with no Gems.
 -- Run from the repo root after changing a price, ShardsCore, either service's Upgrade, or LobbyTutorialCore:
 --   lune run tools/lune/levels.luau "$PWD"
 local process = require("@lune/process")
@@ -400,6 +400,92 @@ do
 	local isOwed = case.Wanted == LobbyTutorialCore.RUN_DONE
 	check((LobbyTutorialCore.StepOf(profile) == ESteps.Weapon) == isOwed, `{case.What}: the gifts`)
 end
+
+-- ============================== A class's head start ==============================
+
+local classByName = {}
+for _, class in DataCore.Classes.All do
+	classByName[class.Name] = class
+end
+local prizes = H.require("ServerScriptService/GlobalServer/Utils/prizes")
+
+-- `owned`: class name -> its three abilities' levels.
+local function owning(owned: { [string]: { number } }): any
+	local made = newPlayer(LobbyTutorialCore.ALL_DONE)
+	made.OwnedClasses, made.AbilityLevels, made.Gems = {}, {}, 100000
+	for name, slotLevels in owned do
+		local class = classByName[name]
+		table.insert(made.OwnedClasses, class.Id)
+		for slot, level in slotLevels do
+			if level == 1 then continue end
+			made.AbilityLevels[AbilitiesCore.LevelKey(class, AbilitiesCore.AbilityAt(class, slot))] = level
+		end
+	end
+	return made
+end
+local function levelsOf(name: string): string
+	return table.concat(AbilitiesCore.SlotLevels(profile.AbilityLevels, classByName[name]), " ")
+end
+
+for _, case in
+	{
+		{ Owned = { Human = { 1, 1, 1 } }, Wanted = "1 1 1", What = "nothing raised" },
+		{ Owned = { Human = { 2, 1, 1 } }, Wanted = "1 1 1", What = "the tutorial's gift alone" },
+		{ Owned = { Human = { 6, 1, 1 } }, Wanted = "2 2 2", What = "one ability raised to the top" },
+		{ Owned = { Human = { 3, 3, 2 } }, Wanted = "2 2 2", What = "an average under 3" },
+		{ Owned = { Human = { 4, 4, 4 } }, Wanted = "4 4 4", What = "all at 4" },
+		{ Owned = { Human = { 6, 6, 6 } }, Wanted = "4 4 4", What = "a maxed class" },
+		{ Owned = { Human = { 1, 1, 1 }, Witch = { 3, 3, 3 } }, Wanted = "3 3 3", What = "the best of two" },
+	}
+do
+	for _, way in { "bought", "a prize" } do
+		local lich = classByName.Lich
+		profile = owning(case.Owned)
+		local before = {}
+		for name in case.Owned do
+			before[name] = levelsOf(name)
+		end
+		if way == "bought" then
+			handlers["Classes.Buy"](player, lich.Id)
+			check(profile.Gems == 100000 - lich.Price, `{case.What}, {way}: {profile.Gems} Gems left`)
+		else
+			prizes.Grant(profile, { { Kind = "Class", ClassId = lich.Id } }, {})
+			check(profile.Gems == 100000, `{case.What}, {way}: its Gems moved`)
+		end
+		check(table.find(profile.OwnedClasses, lich.Id) ~= nil, `{case.What}, {way}: not given`)
+		check(levelsOf("Lich") == case.Wanted, `{case.What}, {way}: starts at {levelsOf("Lich")}, not {case.Wanted}`)
+		for name, was in before do
+			check(levelsOf(name) == was, `{case.What}, {way}: {name} moved from {was} to {levelsOf(name)}`)
+		end
+		for key, level in profile.AbilityLevels do
+			check(level > 1, `{case.What}, {way}: {key} is saved at level 1`)
+		end
+
+		-- Got again: paid back by a prize, refused by the screen, its levels left as they are.
+		local gems, had = profile.Gems, levelsOf("Lich")
+		profile.AbilityLevels[AbilitiesCore.LevelKey(classByName.Human, classByName.Human.Ultimate)] = 6
+		handlers["Classes.Buy"](player, lich.Id)
+		check(profile.Gems == gems and levelsOf("Lich") == had, `{case.What}, {way}: bought twice`)
+		prizes.Grant(profile, { { Kind = "Class", ClassId = lich.Id } }, {})
+		check(profile.Gems == gems + lich.Price, `{case.What}, {way}: held already, {profile.Gems - gems} Gems back`)
+		check(levelsOf("Lich") == had, `{case.What}, {way}: held already, its levels moved`)
+	end
+end
+
+-- Several at once start together, and a level saved higher than the start stays.
+profile = owning({ Human = { 3, 3, 3 } })
+profile.AbilityLevels[AbilitiesCore.LevelKey(classByName.Lich, classByName.Lich.Ultimate)] = 5
+prizes.Grant(profile, {
+	{ Kind = "Class", ClassId = classByName.Lich.Id },
+	{ Kind = "Class", ClassId = classByName.Witch.Id },
+}, {})
+check(levelsOf("Lich") == "3 3 5", `a level saved higher: {levelsOf("Lich")}`)
+check(levelsOf("Witch") == "3 3 3", `the second of two: {levelsOf("Witch")}`)
+-- Too few Gems: nothing moves.
+profile = owning({ Human = { 6, 6, 6 } })
+profile.Gems = classByName.Witch.Price - 1
+handlers["Classes.Buy"](player, classByName.Witch.Id)
+check(#profile.OwnedClasses == 1 and levelsOf("Witch") == "1 1 1", "a class a Gem short was given")
 
 print(`{checks} checks, {failures} failed`)
 if failures > 0 then process.exit(1) end

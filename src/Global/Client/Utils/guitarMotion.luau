@@ -11,6 +11,7 @@
 -- strings. The strum point (the palm) is the data's right hand (gunGrips), on the strings between the pickups. View
 -- space is the camera's.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local springStep = require(script.Parent.springStep)
 local GuitarCore = require(ReplicatedStorage.GlobalShared.Core.GuitarCore)
 local TData = require(ReplicatedStorage.Types.TData)
 
@@ -250,15 +251,10 @@ function guitarMotion.Step(state: TState, dt: number)
 		shiver * 0.5
 	)
 
-	local handRate = Tune.HAND_RATE
-	local handAccel = (hand - state.Hand) * handRate * handRate - state.HandSpeed * 2 * Tune.HAND_DAMPING * handRate
-	state.HandSpeed += handAccel * dt
-	state.Hand += state.HandSpeed * dt
+	state.Hand, state.HandSpeed = springStep(state.Hand, state.HandSpeed, hand, Tune.HAND_RATE, Tune.HAND_DAMPING, dt)
 	-- The pyro's thrust is no spring's lag: its keys are followed stiffer.
 	local bodyRate = if isPyro(state) and age < 0.2 then Tune.BODY_RATE * 1.6 else Tune.BODY_RATE
-	local bodyAccel = (body - state.Body) * bodyRate * bodyRate - state.BodySpeed * 2 * Tune.BODY_DAMPING * bodyRate
-	state.BodySpeed += bodyAccel * dt
-	state.Body += state.BodySpeed * dt
+	state.Body, state.BodySpeed = springStep(state.Body, state.BodySpeed, body, bodyRate, Tune.BODY_DAMPING, dt)
 
 	-- The chord changes on the stroke's release, the pyro slides to the body and back.
 	local count = state.Count
@@ -267,9 +263,7 @@ function guitarMotion.Step(state: TState, dt: number)
 		then Tune.PYRO_SLIDE
 		elseif age >= RELEASE * 0.5 then chord
 		else state.Fret
-	local fretAccel = (fret - state.Fret) * handRate * handRate - state.FretSpeed * 2 * Tune.HAND_DAMPING * handRate
-	state.FretSpeed += fretAccel * dt
-	state.Fret += state.FretSpeed * dt
+	state.Fret, state.FretSpeed = springStep(state.Fret, state.FretSpeed, fret, Tune.HAND_RATE, Tune.HAND_DAMPING, dt)
 
 	-- A flash is set as the pick crosses, not on the press: the light hits with the sound.
 	if age >= RELEASE and age - dt < RELEASE then

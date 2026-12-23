@@ -63,7 +63,7 @@ RelicsController.OnReset = Signal.new()
 RelicsController.Ride = nil :: ((player: Player, relic: TData.TRelic, from: Vector3) -> relicShow.TRide?)?
 
 -- Each player's copies by relic id as found, the ids in the order they were first found, and the relic whose boost is
--- on for them (a Blood Moon Idol's: every other relic counts one more copy until the server ends it).
+-- on for them (a Blood Moon's: every other relic counts one more copy until the server ends it).
 local held: { [Player]: { [number]: number } } = {}
 local order: { [Player]: { number } } = {}
 local boostedBy: { [Player]: number } = {}

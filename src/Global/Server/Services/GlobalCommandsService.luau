@@ -262,7 +262,7 @@ end
 local function registerXp()
 	Conch.register("xp", {
 		permissions = { PERMISSION_DEV },
-		description = "Give XP: 100 is a level.",
+		description = "Give XP: 100 is a level up to level 20, more after.",
 		arguments = function()
 			return CommandTypes.xp("amount", "How much XP to add."), CommandTypes.whoOrYou()
 		end,

@@ -876,4 +876,7 @@ return table.freeze({
 	WeaponUziGoldEven = "WeaponUziGoldEven",
 	WeaponWhipGold = "WeaponWhipGold",
 	WeaponWhipGoldEven = "WeaponWhipGoldEven",
+	AuraCollector = "AuraCollector",
+	AuraCollectorUnder80 = "AuraCollectorUnder80",
+	AuraCollectorUnder85 = "AuraCollectorUnder85",
 })

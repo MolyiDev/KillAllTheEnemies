@@ -1,4 +1,4 @@
--- Hunter's Tally: its holder's damage grows by the relic's share for every Every kills of the run (counted from the
+-- Kill Counter: its holder's damage grows by the relic's share for every Every kills of the run (counted from the
 -- run's start, held or not), written as a growing passive (relicsHeld.SetLive).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")

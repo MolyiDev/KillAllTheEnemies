@@ -21,7 +21,8 @@ local UP = Vector3.yAxis
 local SOUNDS = "Events"
 
 dropPodShow.Tune = table.freeze({
-	-- The fall is drawn over its last FALL_SHOWN seconds, down a path FALL_LENGTH long (PodCore.FallWay), turning SPIN of a turn and punching a shock ring every SHOCK_EVERY.
+	-- The fall is drawn over its last FALL_SHOWN seconds, down a path FALL_LENGTH long (PodCore.FallWay), turning SPIN of
+	-- a turn and punching a shock ring every SHOCK_EVERY.
 	FALL_SHOWN = 2.2,
 	FALL_LENGTH = 320,
 	SPIN = 0.5,

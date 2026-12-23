@@ -104,6 +104,7 @@ local TRANSACTION_TYPES: { [string]: string } = table.freeze({
 	[EEconomySources.Extract] = "Gameplay",
 	[EEconomySources.Order] = "Gameplay",
 	[EEconomySources.Achievement] = "Gameplay",
+	[EEconomySources.Index] = "Gameplay",
 	[EEconomySources.LevelReward] = "Gameplay",
 	[EEconomySources.Dissolve] = "Shop",
 	[EEconomySources.DailyReward] = "TimedReward",
@@ -683,6 +684,11 @@ end
 
 function AnalyticsEventsService.LogAchievement(player: Player, name: string)
 	logCustom(player, "AchievementDone", 1, name)
+end
+
+-- `player` is back in the lobby after `days` away ("Back"), owed the gift for it or not; or takes that gift ("Taken").
+function AnalyticsEventsService.LogComeback(player: Player, stage: "Back" | "Taken", days: number, isOwed: boolean)
+	logCustom(player, "Comeback", days, stage, if isOwed then "Gift" else "No gift")
 end
 
 -- An offer the server put in front of `player` ("Shown"), one they asked the price of ("Asked") or paid for

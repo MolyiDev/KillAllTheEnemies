@@ -35,3 +35,20 @@ event PassivesSync {
 	call: SingleAsync,
 	data: (DataId.Type[], u32[], boolean[])
 }
+
+-- To one player, in the lobby (IndexService): the discoveries whose prize they were paid, after the Syncs above.
+-- (the page of each, its place in IndexCore.PAGES; its data Id in the same order)
+event ClaimedSync {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (u8[], DataId.Type[])
+}
+
+-- To one player, after every Claim, in their order: what it paid. (the page and the data Id of each; none is refused)
+event Claimed {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (u8[], DataId.Type[])
+}

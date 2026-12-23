@@ -3,8 +3,8 @@
 -- check that the thing named exists. GlobalServer.Utils.prizes pays a list of them into a profile; a new kind of prize
 -- is added here and there, once.
 --
--- XP is counted as the level plate counts it: XP_PER_LEVEL a level (the plate's "62 / 100"), so a prize of 15 XP fills
--- the bar by 15.
+-- XP is counted as the level plate counts it ("62 / 100"): a level takes PrizesCore.XpOf(level), so a prize of 15 XP
+-- fills the bar by 15 of it.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
@@ -27,7 +27,39 @@ export type TPrize = {
 
 local PrizesCore = {}
 
+-- What each of the first levels takes. From SLOWS_AFTER on each takes XP_CLIMB more than the one before it, up to
+-- XP_MOST, so a level stays worth telling (a regular player went up six a day for ever); LevelRewardsCore pays each by
+-- what it took, so an hour's rewards stay where they were (Balance.md section 12).
 PrizesCore.XP_PER_LEVEL = 100
+local SLOWS_AFTER = 20
+local XP_CLIMB = 5
+local XP_MOST = 300
+
+-- The XP that takes a player from `level` to the next.
+function PrizesCore.XpOf(level: number): number
+	return math.min(PrizesCore.XP_PER_LEVEL + XP_CLIMB * math.max(level - SLOWS_AFTER, 0), XP_MOST)
+end
+
+-- Where `xp` into `level` stands, as a level and the share of the next one (12.4), whichever levels it runs over: more
+-- than the level takes (XP still pouring in), or under 0 (the profile's less what is still in the air).
+function PrizesCore.LevelPoint(level: number, xp: number): number
+	while xp < 0 and level > 1 do
+		level -= 1
+		xp += PrizesCore.XpOf(level)
+	end
+	while xp >= PrizesCore.XpOf(level) do
+		xp -= PrizesCore.XpOf(level)
+		level += 1
+	end
+	return level + math.max(xp, 0) / PrizesCore.XpOf(level)
+end
+
+-- Where the level bar's fill starts and ends (0 to 1) as `amount` lands on `xp` into `level`: at the bar's end when it
+-- runs over the level. What the pieces of flying XP are aimed by.
+function PrizesCore.BarSpan(level: number, xp: number, amount: number): (number, number)
+	local before, after = PrizesCore.LevelPoint(level, xp), PrizesCore.LevelPoint(level, xp + amount)
+	return before % 1, if math.floor(after) > math.floor(before) then 1 else after % 1
+end
 
 function PrizesCore.Gems(amount: number): TPrize
 	return { Kind = "Gems", Amount = amount }

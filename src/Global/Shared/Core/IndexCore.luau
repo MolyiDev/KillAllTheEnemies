@@ -1,0 +1,210 @@
+-- The lobby's index, the same on both sides: its pages and what is on each, what a profile has discovered, and what a
+-- discovery pays. Each pays once, as its page is looked at or with CLAIM ALL (the lobby's IndexService). A whole page's
+-- prize is its achievement's (`Achievements`, paid by AchievementsService), so one deed is never paid twice.
+--
+-- **A page asks only for what can be met today**: a boss is on it once an enabled mission plays a map that has it
+-- (MapsCore's Bosses), and what comes only in a boss's fight (TEnemy.ComesWith) with it. A page that grows keeps what
+-- was already given: the achievement and its title stay (TGoal.KeptBy), and the new entry is one more to claim.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
+local MapsCore = require(ReplicatedStorage.GlobalShared.Core.MapsCore)
+local PrizesCore = require(ReplicatedStorage.GlobalShared.Core.PrizesCore)
+local ERarities = require(ReplicatedStorage.Types.Enums.ERarities)
+local TData = require(ReplicatedStorage.Types.TData)
+local TProfile = require(ReplicatedStorage.Types.TProfile)
+
+-- Saved in every claim's key: renaming one gives its prizes out again.
+export type TPageName = "Monsters" | "Bosses" | "Events" | "Potions" | "Relics" | "Passives"
+
+export type TEntry = {
+	-- Its page's place in PAGES, and its data Id.
+	Page: number,
+	Id: number,
+	Name: string,
+	-- In TProfile.IndexClaimed: "Monsters:Mummy".
+	Key: string,
+	Prizes: { PrizesCore.TPrize },
+	Data: any,
+}
+
+export type TPage = {
+	Name: TPageName,
+	Entries: { TEntry },
+	ById: { [number]: TEntry },
+	-- What the whole page gives: the Names of its achievements (AchievementsCore). BOSSES has one a boss.
+	Achievements: { string },
+}
+
+local IndexCore = {}
+
+-- What a discovery pays (Balance.md section 17, "The index's prizes", where a change is argued).
+local PRIZES = table.freeze({
+	Monsters = table.freeze({ Gems = 25, Xp = 5 }),
+	Bosses = table.freeze({ Gems = 250, Xp = 50 }),
+	Events = table.freeze({ Gems = 50, Xp = 10 }),
+	Potions = table.freeze({ Gems = 50, Xp = 10 }),
+	Passives = table.freeze({ Gems = 25, Xp = 5 }),
+})
+local RELIC_PRIZES: { [number]: { Gems: number, Xp: number } } = table.freeze({
+	[ERarities.Common] = table.freeze({ Gems = 25, Xp = 5 }),
+	[ERarities.Rare] = table.freeze({ Gems = 50, Xp = 10 }),
+	[ERarities.Epic] = table.freeze({ Gems = 100, Xp = 15 }),
+	[ERarities.Legendary] = table.freeze({ Gems = 200, Xp = 25 }),
+})
+
+-- The achievement of the whole index: what everything found gives is its prizes.
+IndexCore.WHOLE = "Curator"
+
+-- The bosses (enemy Ids) of every map a mission is played on.
+local PLAYED_BOSSES = (function()
+	local played: { [number]: true } = {}
+	for _, mission in DataCore.Missions.All do
+		local map = MapsCore.MAPS[mission.MapName]
+		for _, bossId in if map then map.Bosses else {} do
+			played[bossId] = true
+		end
+	end
+	return table.freeze(played)
+end)()
+
+-- Whether a boss (its data Id) can be met: some mission is played on a map that has it.
+function IndexCore.IsBossPlayed(bossId: number): boolean
+	return PLAYED_BOSSES[bossId] == true
+end
+
+-- An event's prop and a treasure body are the index's events, never its monsters.
+local function isListed(enemy: TData.TEnemy): boolean
+	if enemy.IsProp or enemy.Treasure then return false end
+	if enemy.IsBoss then return IndexCore.IsBossPlayed(enemy.Id) end
+	return enemy.ComesWith == nil or IndexCore.IsBossPlayed(enemy.ComesWith)
+end
+
+local function byId(a: { Id: number }, b: { Id: number }): boolean
+	return a.Id < b.Id
+end
+
+-- In the order they first come in a run.
+local function byArrival(a: TData.TEnemy, b: TData.TEnemy): boolean
+	if a.IntroRound ~= b.IntroRound then return a.IntroRound < b.IntroRound end
+	return a.Id < b.Id
+end
+
+local function enemies(isBoss: boolean): { TData.TEnemy }
+	local list = {}
+	for _, enemy in DataCore.Enemies.All do
+		if (enemy.IsBoss == true) == isBoss and isListed(enemy) then table.insert(list, enemy) end
+	end
+	table.sort(list, byArrival)
+	return list
+end
+
+local function sorted<T>(all: { T }): { T }
+	local list = table.clone(all)
+	table.sort(list, byId :: any)
+	return list
+end
+
+local function newPage(order: number, name: TPageName, records: { any }, achievements: { string }): TPage
+	local entries = table.create(#records)
+	local entryById: { [number]: TEntry } = {}
+	for index, data in records do
+		local pays = if name == "Relics"
+			then RELIC_PRIZES[data.Rarity] or RELIC_PRIZES[ERarities.Common]
+			else PRIZES[name]
+		local entry: TEntry = table.freeze({
+			Page = order,
+			Id = data.Id,
+			Name = data.Name,
+			Key = `{name}:{data.Name}`,
+			Prizes = table.freeze({ PrizesCore.Gems(pays.Gems), PrizesCore.Xp(pays.Xp) }),
+			Data = data,
+		})
+		entries[index] = entry
+		entryById[data.Id] = entry
+	end
+
+	return table.freeze({
+		Name = name,
+		Entries = table.freeze(entries),
+		ById = table.freeze(entryById),
+		Achievements = table.freeze(achievements),
+	}) :: any
+end
+
+local BOSSES = enemies(true)
+-- Each boss's own first kill, by its enemy Name.
+local BOSS_ACHIEVEMENTS = table.freeze({ ["Skeleton T-Rex"] = "Extinct", ["Spider Queen"] = "BugSpray" })
+local bossAchievements = {}
+for _, boss in BOSSES do
+	table.insert(bossAchievements, BOSS_ACHIEVEMENTS[boss.Name])
+end
+
+-- The index's tabs, in order. A page's place is its number on the network: append, never reorder.
+IndexCore.PAGES = table.freeze({
+	newPage(1, "Monsters", enemies(false), { "MonsterExpert" }),
+	newPage(2, "Bosses", BOSSES, bossAchievements),
+	newPage(3, "Events", DataCore.Events.All, { "SeenItAll" }),
+	newPage(4, "Potions", DataCore.Potions.All, { "PotionMaster" }),
+	newPage(5, "Relics", sorted(DataCore.Relics.All), { "RelicHunter" }),
+	newPage(6, "Passives", sorted(DataCore.Upgrades.All), { "PoweredUp" }),
+}) :: { TPage }
+
+IndexCore.ByName = {} :: { [string]: TPage }
+IndexCore.TOTAL = 0
+for _, each in IndexCore.PAGES do
+	IndexCore.ByName[each.Name] = each
+	IndexCore.TOTAL += #each.Entries
+end
+table.freeze(IndexCore.ByName)
+
+-- What `profile` keeps of `page`'s things, by data Name: one in it is discovered.
+local function foundIn(profile: TProfile.TProfile, page: TPage): { [string]: any }?
+	local name = page.Name
+	if name == "Monsters" or name == "Bosses" then return profile.Index end
+	if name == "Events" then return profile.Events end
+	if name == "Relics" then return profile.Relics end
+	if name == "Passives" then return profile.Passives end
+	return if profile.Mutation then profile.Mutation.Found else nil
+end
+
+-- How many of `page`'s things `profile` has discovered.
+function IndexCore.FoundCount(profile: TProfile.TProfile, page: TPage): number
+	local found = foundIn(profile, page)
+	if not found then return 0 end
+	local count = 0
+	for _, entry in page.Entries do
+		if found[entry.Name] then
+			count += 1
+		end
+	end
+
+	return count
+end
+
+function IndexCore.TotalFound(profile: TProfile.TProfile): number
+	local count = 0
+	for _, each in IndexCore.PAGES do
+		count += IndexCore.FoundCount(profile, each)
+	end
+
+	return count
+end
+
+-- What `profile` has discovered and was never paid for: of page `order`, or of the whole index for 0. A number that
+-- names no page gives nothing.
+function IndexCore.ReadyOf(profile: TProfile.TProfile, order: number): { TEntry }
+	local claimed = profile.IndexClaimed or {}
+	local ready = {}
+	for index, each in IndexCore.PAGES do
+		if order ~= 0 and order ~= index then continue end
+		local found = foundIn(profile, each)
+		if not found then continue end
+		for _, entry in each.Entries do
+			if found[entry.Name] and not claimed[entry.Key] then table.insert(ready, entry) end
+		end
+	end
+
+	return ready
+end
+
+return table.freeze(IndexCore)

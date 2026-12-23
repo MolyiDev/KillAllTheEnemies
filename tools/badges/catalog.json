@@ -145,7 +145,7 @@
     {
       "name_in_code": "SeenItAll",
       "name": "Seen It All",
-      "description": "Complete every kind of run event. The Index keeps the list.",
+      "description": "See every run event. The Index keeps the list.",
       "icon": "Assets/ui/achievements/badges/SeenItAll.png",
       "badgeId": 0
     },
@@ -173,7 +173,7 @@
     {
       "name_in_code": "Curator",
       "name": "Curator",
-      "description": "Discover every monster in the Index. Somebody had to write it all down.",
+      "description": "Discover everything in the Index. Somebody had to write it all down.",
       "icon": "Assets/ui/achievements/badges/Curator.png",
       "badgeId": 0
     },
@@ -276,6 +276,13 @@
       "badgeId": 0
     },
     {
+      "name_in_code": "PoweredUp",
+      "name": "Powered Up",
+      "description": "Pick every passive. Try them all, then pick a favorite.",
+      "icon": "Assets/ui/achievements/badges/PoweredUp.png",
+      "badgeId": 0
+    },
+    {
       "name_in_code": "WellOiled",
       "name": "Well Oiled",
       "description": "Guard the Drill without it breaking down. Not one bolt lost.",
@@ -283,10 +290,24 @@
       "badgeId": 0
     },
     {
+      "name_in_code": "MonsterExpert",
+      "name": "Monster Expert",
+      "description": "Discover every monster. You know them by their bite.",
+      "icon": "Assets/ui/achievements/badges/MonsterExpert.png",
+      "badgeId": 0
+    },
+    {
       "name_in_code": "OldSchool",
       "name": "Old School",
       "description": "Clear wave 10 alone with only the Pistol. No Robux items. Aim well.",
       "icon": "Assets/ui/achievements/badges/OldSchool.png",
+      "badgeId": 0
+    },
+    {
+      "name_in_code": "PotionMaster",
+      "name": "Potion Master",
+      "description": "Brew every potion. One of each. Label the bottles.",
+      "icon": "Assets/ui/achievements/badges/PotionMaster.png",
       "badgeId": 0
     },
     {

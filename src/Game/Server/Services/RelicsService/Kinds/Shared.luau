@@ -40,7 +40,7 @@ local Tune = table.freeze({
 
 local Shared = {}
 
--- (player, at, radius, damage) A relic's explosion went off (a Powder Keg counts them; its own never does).
+-- (player, at, radius, damage) A relic's explosion went off (a Boom Barrel counts them; its own never does).
 Shared.Boom = Signal.new()
 
 local candidates: { TEntity } = {}

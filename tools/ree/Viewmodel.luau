@@ -43,6 +43,29 @@ local function target(position: Vector3, parent: Instance)
 	block("ArmR", Vector3.new(1, 2, 1), CFrame.new(position + Vector3.new(1.5, 3, 0)), green, parent)
 end
 
+-- A potion of the trader's drunk at `at` seconds through the game's own Drink (Context.Drink), a plain bottle in place of its model.
+local function drinkStepper(character: Model, at: number, from: Vector3): (number) -> ()
+	local Drink = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.StallController:WaitForChild("Drink"))
+	local bottle = Instance.new("Part")
+	bottle.Size = Vector3.new(1.5, 2.4, 1.5)
+	bottle.Color = Color3.fromRGB(230, 60, 170)
+	bottle.Anchored = true
+	bottle.CanCollide = false
+	bottle.CFrame = CFrame.new(from)
+	local mouth = Instance.new("SpecialMesh")
+	mouth.MeshType = Enum.MeshType.Cylinder
+	bottle.Parent = Workspace
+	local clock, hasBegun = 0, false
+	return function(dt: number)
+		clock += dt
+		if not hasBegun and clock >= at then
+			hasBegun = true
+			print(`DRINK {Drink.Start(Players.LocalPlayer, bottle, true, bottle.Color)}`)
+		end
+		if hasBegun then Drink.Step(dt) end
+	end, Drink
+end
+
 return function(Context)
 	local scripts = StarterPlayer.StarterPlayerScripts
 	Context.StandIn(ReplicatedStorage.Packages.Ignis, "return { Register = function(module) return module end }")
@@ -249,6 +272,16 @@ return function(Context)
 	local clock = 0
 	local hasFlourished = false
 	tool.Parent = character
+	local drink = nil
+	if Context.Drink then
+		local torso = block("Torso", Vector3.new(2, 2, 1), root.CFrame, SHIRT, character)
+		torso.Transparency = 1
+		Instance.new("Humanoid").Parent = character
+		local step, Drink = drinkStepper(character, Context.Drink, EYE + Vector3.new(0, -2, -7))
+		drink = step
+		Players.LocalPlayer.Character = character
+		Viewmodel.DrinkOf = Drink.ViewOf
+	end
 	RunService:BindToRenderStep("Bench", Enum.RenderPriority.Camera.Value, function(dt: number)
 		clock += dt
 		yaw, pitch, aim, focus = 0, 0, nil, 0
@@ -259,7 +292,8 @@ return function(Context)
 			if clock >= act[1] and clock < act[2] then act[3]((clock - act[1]) / (act[2] - act[1]), clock - act[1]) end
 		end
 
-		camera.CFrame = CFrame.new(EYE) * CFrame.Angles(0, yaw, 0) * CFrame.Angles(pitch, 0, 0)
+		camera.CFrame = CFrame.new(EYE) * CFrame.Angles(0, yaw, 0) * CFrame.Angles(pitch + (CameraController.Tip or 0), 0, 0)
+		if drink then drink(dt) end
 		CameraController.AimCFrame = camera.CFrame
 		-- The controller calls it first person while the view is at the camera's focus: the eye is its own focus here.
 		camera.Focus = camera.CFrame

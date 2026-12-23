@@ -425,6 +425,7 @@ local function showCard()
 	card = extractedPanel.Extracted(
 		{
 			RunGems = paid.RunGems,
+			FriendGems = MatchController.FriendGems,
 			Bonus = paid.Bonus,
 			Share = paid.Share,
 			Mission = paid.Mission,

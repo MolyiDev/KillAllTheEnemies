@@ -162,6 +162,8 @@ function Landing.New(
 	returnPose: () -> CFrame?,
 	own: Model?
 ): TLanding
+	-- Out of the fall's light (Fall's Fire), into the place's own.
+	stage.Look(nil)
 	local frame = podViews.Frame({ stage.Landing })
 	local landing: TLanding = {
 		Stage = stage,
@@ -389,16 +391,16 @@ function Landing.Step(landing: TLanding, t: number, dt: number): (CFrame, number
 	if once(landing, "hit", T.HIT, t) then hit(landing) end
 	if once(landing, "impactOff", T.HIT + 0.09, t) then stage.Impact(false) end
 	if once(landing, "seat", T.SEAT, t) then Commander.Clip(body, "Seat", 1, 0, 0.4) end
-	if once(landing, "titleIn", T.TITLE - GameTitle.FALL, t) then stage.Title(true) end
+	if once(landing, "titleIn", T.TITLE - GameTitle.FALL, t) then
+		stage.Title(true)
+		-- Both its hits in one, baked on GameTitle's FALL and GAP.
+		stage.Cue("Intro/Title")
+	end
 	if once(landing, "title", T.TITLE, t) then
 		stage.Flash(0.6, 4)
-		stage.Cue("Intro/TitleHit")
 		landing.Shake = math.max(landing.Shake, 1.8)
 	end
-	if once(landing, "title2", T.TITLE + T.TITLE_GAP, t) then
-		stage.Cue("Intro/TitleHit2")
-		landing.Shake = math.max(landing.Shake, 1.5)
-	end
+	if once(landing, "title2", T.TITLE + T.TITLE_GAP, t) then landing.Shake = math.max(landing.Shake, 1.5) end
 	if once(landing, "titleOut", T.TITLE_OUT, t) then stage.Title(false) end
 	-- The first of them at the hull: their fists on it, heard from outside, each jolting the shot.
 	if once(landing, "knock", T.KNOCK, t) then knock(landing, 0.9) end

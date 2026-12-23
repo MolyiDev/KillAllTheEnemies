@@ -12,8 +12,6 @@ export type TWearer = {
 	-- The character's id on the wire.
 	InstanceId: number,
 	Root: BasePart,
-	-- The set its pieces make whole (EquipmentCore.WholeSet), nil for none.
-	SetName: string?,
 	Tricks: { TData.TEquipmentTrick },
 }
 

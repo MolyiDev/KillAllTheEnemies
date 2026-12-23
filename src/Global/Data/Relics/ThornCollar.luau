@@ -6,10 +6,11 @@ local TData = require(ReplicatedStorage.Types.TData)
 
 local data: TData.TRelic = {
 	Id = ERelicsIds.ThornCollar,
-	Name = "Thorn Collar",
+	Name = "Spiky Collar",
 	Enabled = true,
 	Rarity = ERarities.Rare,
 	Icon = EIcons.RelicThornCollar,
+	ModelName = "ThornCollar",
 	Description = "When you're hurt, monsters around you lose {n}% of their health",
 	PercentScale = 100,
 	Kind = "Thorns",

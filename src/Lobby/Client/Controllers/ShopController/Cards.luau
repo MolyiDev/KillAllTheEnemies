@@ -1292,9 +1292,11 @@ function Cards.Hero(state: Types.TShopState, actions: Types.TShopActions, spec: 
 			Size = UDim2.fromOffset(size.X, size.Y),
 			BackgroundTransparency = 1,
 			ZIndex = 3,
-			Kept.Soon(function(): { any }
+			Kept.LaterInTurn(function(): { any }
 				return PAGES[key](state, actions, page).Pieces
-			end, isOn),
+			end, function(): boolean
+				return state.IsOpen() and isOn()
+			end),
 		})
 	end
 
@@ -2173,8 +2175,8 @@ local function perksOf(state: Types.TShopState, offer: ShopCore.TOffer): { strin
 	end
 
 	local perks = {
-		"+ VIP TAG IN CHAT AND OVER YOUR HEAD",
-		`+ {math.floor(ShopCore.VIP_GEMS * 100)}% MORE GEMS FROM EVERY RUN`,
+		`+ {Components.Commas(offer.Contents[1].Amount :: number)} GEMS RIGHT NOW AND A VIP TAG`,
+		`+ {math.floor(ShopCore.VIP_GEMS * 100 + 0.5)}% MORE GEMS AND XP FROM EVERY RUN`,
 	}
 	if not state.IsRestricted() then
 		table.insert(perks, "+ 1 MORE FREE DAILY SPIN")

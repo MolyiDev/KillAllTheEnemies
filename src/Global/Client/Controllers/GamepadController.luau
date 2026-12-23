@@ -97,13 +97,20 @@ export type TScreenKey = {
 	When: (() -> boolean)?,
 }
 
+-- `Page`: the tab it is on (from 1, the one it opens on). `Seconds`: how long what it sets going is looked at, before the
+-- lists are run.
+export type TScreenPress = { Name: string, Page: number?, Seconds: number?, Press: () -> () }
+
 export type TScreenBench = {
 	Open: () -> (),
 	-- What its cases are called; its Gui when nil.
 	Name: string?,
 	Pages: number?,
-	-- `Page`: the tab it is on (from 1, the one it opens on).
-	Presses: { { Name: string, Page: number?, Press: () -> () } }?,
+	Presses: { TScreenPress }?,
+	-- How it is shut, for one B does not shut (Close) or shuts another way.
+	Shut: (() -> ())?,
+	-- How long it is looked at once open, over the usual: one whose way in goes on a while.
+	RestSeconds: number?,
 }
 
 -- A screen as GamepadController.Screen keeps it while it is up.
@@ -772,7 +779,8 @@ local function wearKeys(spec: TScreen): () -> ()
 end
 
 -- While a screen with a List is up, every button in its gui outside those containers is no place for the selection
--- (each has its key), built now or later. The mouse never reads Selectable, so nothing is put back.
+-- (each has its key), built now or later. The mouse never reads Selectable, so nothing is put back. Nor does a finger:
+-- the gui is only walked once a pad is in use, as the classes screen's 16,000 objects were a fifth of its first open.
 local function keepToList(spec: TScreen): () -> ()
 	local lists, name = spec.List, spec.Gui
 	if not lists or not name then
@@ -803,18 +811,29 @@ local function keepToList(spec: TScreen): () -> ()
 		table.insert(connections, gui.DescendantAdded:Connect(keep))
 	end
 
-	-- A screen built as it opens may not be in the player's gui yet.
-	local gui = playerGui:FindFirstChild(name)
-	if gui then
-		watch(gui)
-	else
+	local isWatching = false
+	local function start()
+		if isWatching or not GamepadController.IsGamepad() then return end
+		isWatching = true
+		local gui = playerGui:FindFirstChild(name)
+		if gui then
+			watch(gui)
+			return
+		end
+
+		-- A screen built as it opens may not be in the player's gui yet.
+		local isFound = false
 		table.insert(
 			connections,
 			playerGui.ChildAdded:Connect(function(child: Instance)
-				if child.Name == name and #connections == 1 then watch(child) end
+				if isFound or child.Name ~= name then return end
+				isFound = true
+				watch(child)
 			end)
 		)
 	end
+	table.insert(connections, padInUse.OnChanged:Connect(start))
+	start()
 
 	return function()
 		for _, connection in connections do

@@ -362,10 +362,16 @@ function Globe.New(places: { TPlace }): TGlobe?
 	if not planet then return nil end
 	local folder = Instance.new("Model")
 	folder.Name = "MissionMap"
+	local models = ReplicatedStorage:FindFirstChild("Models")
+	local kept = if models then models:FindFirstChild("MissionLight") else nil
 	local copies: { [string]: BasePart } = {}
 	for _, piece in planet:GetChildren() do
 		if not piece:IsA("BasePart") then continue end
-		local copy = piece:Clone()
+		-- The map's own ground and sky: the dig's island drawn big enough for the missions on it, where the planet itself
+		-- has a speck of sand (Assets/models/Lobby/Planet/isle.py).
+		local own = if kept then kept:FindFirstChild(`Map{piece.Name}`) else nil
+		local copy = (own or piece):Clone() :: BasePart
+		copy.Name = piece.Name
 		copy.Size = piece.Size * SCALE
 		copy.Parent = folder
 		copies[piece.Name] = copy
@@ -377,8 +383,6 @@ function Globe.New(places: { TPlace }): TGlobe?
 	clouds.Size = Vector3.one * (RADIUS * 2 + 3 * K)
 
 	local lights: { BasePart } = {}
-	local models = ReplicatedStorage:FindFirstChild("Models")
-	local kept = if models then models:FindFirstChild("MissionLight") else nil
 	if kept then
 		for level in Tune.LIT do
 			local layer = kept:FindFirstChild(`Light{level}`)

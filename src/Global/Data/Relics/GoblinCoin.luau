@@ -6,10 +6,11 @@ local TData = require(ReplicatedStorage.Types.TData)
 
 local data: TData.TRelic = {
 	Id = ERelicsIds.GoblinCoin,
-	Name = "Goblin Coin",
+	Name = "Bitten Coin",
 	Enabled = true,
 	Rarity = ERarities.Common,
 	Icon = EIcons.RelicGoblinCoin,
+	ModelName = "GoblinCoin",
 	Description = "Gold jackpots on kills come {n}% more often",
 	PercentScale = 100,
 	Stats = {

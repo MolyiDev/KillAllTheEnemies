@@ -9,7 +9,8 @@ together into the **Game** place to survive escalating waves. Luau on `jecs` (EC
 `Signal`, `Butler`, `Blink` (network codegen), `vide` for UI; packages via Wally.
 
 The look is **not anime**: stud-style maps (LEGO-like bricks at real scale), a sleek modern UI, and **every model
-pixelated** (its texture painted in sharp pixels, sampled `Pixelated` in the game; Models.md's header), at **one pixel
+pixelated** (its texture painted in sharp pixels, sampled `Pixelated` in the game) **in the one house style** (Models.md, "The house style": any new model or
+texture, unless the user asks for another), at **one pixel
 size: 8 a stud as the game draws it** for what stands in the world, the packs' 20 for what is held (Models.md 90). The
 designer's UI spec is `UI Matt.rbxl`, inventoried in `UIMatt.md`. `Plan.md` is the status and what is still to do.
 **`Architecture.md` has each system's detail** (weapons, classes, equipment and paint, bosses, the lobby's rooms, the

@@ -15,11 +15,11 @@ paths:
   ShopCore first, then `--reprice <Bundle>`.
 
 - **The benchmark of everything** (`performance/bench/README.md`): `python3 tools/bench/bench.py studio game|lobby <label>
-  [--only=word,word] [--fast]` runs every screen, gun, ability, look, trick, enemy, boss move, event, mission and place
-  one after another in a playtest, with the MicroProfiler read for each; the console's `bench` runs the same on a
+  [--only=word,word] [--fast]` runs every screen, gun, ability, look, trick, enemy, boss move, event, mission and place,
+  and both parts of the tutorial, one after another in a playtest, with the MicroProfiler read for each; the console's `bench` runs the same on a
   phone, read by `bench.py phone <label>` (`--catch` records each phase, kept if a frame of 200 ms or more fell in it); `report`, `case` and `compare` read a run. Its cases come from `DataCore`, the
   console's words and every `GamepadController.Screen`'s `Bench` field, so **a new screen gives its `Bench` (how it is
-  opened, what else is pressed on it)** and everything else joins by itself. Studio's window must be on show. A change
+  opened, what else is pressed on it)** and everything else joins by itself; a card only the server sends is a line in `BenchService`'s `SHOWS`. Studio's window must be on show. A change
   that could cost frames is run through its cases before and after.
 - **Performance benches:** `performance/optimization-2026-11-26/harness/` runs the game's modules in ree (`mounts.sh`
   server code, `runfx.sh` client utils, `Context.StandIn` for a before / after, priced by `Context.WorkSeconds()`). ree

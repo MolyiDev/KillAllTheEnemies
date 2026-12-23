@@ -42,6 +42,9 @@ local POSED_HOLDS: { [TData.TGunHold]: true } = table.freeze({
 })
 -- The view this close to the camera's focus is first person.
 local FIRST_PERSON_DISTANCE = 1.2
+-- How far off the eye a drink's hand is about, which its arm is sized for, and that arm's length against its thickness.
+local DRINK_DEPTH = 2.6
+local DRINK_LENGTH = 4.5
 local ARM_PARTS = table.freeze({ "Right Arm", "Left Arm" })
 
 type THoldShape = {
@@ -625,6 +628,10 @@ type TView = {
 }
 
 local ViewmodelController = {}
+
+-- What this player is drinking, in the view's space: its left palm, the shoulder that arm comes from and how much of the arm is the
+-- drink's (nil and 0: nothing).
+ViewmodelController.DrinkOf = nil :: (() -> (Vector3?, Vector3?, number))?
 
 -- Where the gun points (WeaponController sets it every frame it is armed).
 ViewmodelController.Target = nil :: Vector3?
@@ -1373,6 +1380,27 @@ local function place(current: TView, camera: Camera, root: BasePart, humanoid: H
 	Workspace:BulkMoveTo(movedParts, movedFrames, Enum.BulkMoveMode.FireCFrameChanged)
 end
 
+-- The left hand on what it drinks (DrinkOf), out of the hold's place by the drink's share. The arm goes to the size every arm has on
+-- screen at that depth, or one sized for a tool held far off would fill the view.
+local function placeDrink(current: TView, camera: CFrame)
+	local arm = current.LeftArm
+	local drinkOf = ViewmodelController.DrinkOf
+	if not arm or not drinkOf then return end
+	local palm, shoulder, share = drinkOf()
+	if not palm or not shoulder then share = 0 end
+	local length = current.LeftLength
+	local thick = length / (current.Hold.ArmLength or Tune.ARM_LENGTH_RATIO)
+	local near = Tune.ARM_THICKNESS * DRINK_DEPTH
+	local size = thick + (near - thick) * share
+	if math.abs(size - arm.Size.X) > 0.005 then
+		arm.Size = Vector3.new(size, length + (near * DRINK_LENGTH - length) * share, size)
+	end
+	if share <= 0 or not palm or not shoulder then return end
+	local hand = camera * palm
+	local held = armFrame(hand, camera * shoulder, arm.Size.Y, 0.25, Vector3.zero, 0, camera, CFrame.identity)
+	arm.CFrame = arm.CFrame:Lerp(held, share)
+end
+
 local function step(dt: number)
 	local camera = Workspace.CurrentCamera
 	local character = selfCharacter
@@ -1411,7 +1439,9 @@ local function step(dt: number)
 	end
 
 	local current = view
-	if current and root then place(current, camera, root, humanoid, dt) end
+	if not current or not root then return end
+	place(current, camera, root, humanoid, dt)
+	placeDrink(current, camera.CFrame)
 end
 
 ViewmodelController.OnSelfCharacterAdded = function(character)

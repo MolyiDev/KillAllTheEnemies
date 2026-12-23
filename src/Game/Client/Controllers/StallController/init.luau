@@ -3,7 +3,8 @@
 -- what it draws is in (warmStall). GOOBER comes down out of the sky on its thruster, bows, conducts its stands up out
 -- of the floor one by one, then draws every good out of its jacket and sets it on its pad (the dice flicked up off its
 -- thumb, the cards and abilities thrown to the side stands), its plate standing up with its name and its price over it;
--- then the Mythic Chest bursts up out of its hole behind it (where paid random items are allowed). One BUY prompt
+-- (four potions tossed off its palms onto the round table between them, free, one a player a stall: DRINK), then the
+-- Mythic Chest bursts up out of its hole behind it (where paid random items are allowed). One BUY prompt
 -- glides to the good under the crosshair, the good's price on its plate and its tip over it: held, it buys, refused
 -- here with a word, a shake, a shrug (and the HUD's Gold packs beckoning) when the Gold is short; bought, its copy
 -- flies to its buyer and GOOBER snaps a fresh one onto its pad while stock is left, or tips its cap. The dice: GOOBER
@@ -27,10 +28,12 @@ local PromptController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.
 local CoinsController = require(script.Parent.CoinsController)
 local HudController = require(script.Parent.HudController)
 local MatchController = require(script.Parent.MatchController)
+local MutationController = require(script.Parent.MutationController)
 local RelicsController = require(script.Parent.RelicsController)
 local ChestShow = require(script.ChestShow)
 local Clips = require(script.Clips)
 local Cues = require(script.Cues)
+local Drink = require(script.Drink)
 local Goods = require(script.Goods)
 local Pieces = require(script.Pieces)
 local Rig = require(script.Rig)
@@ -59,6 +62,7 @@ local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local RunProductsCore = require(ReplicatedStorage.GlobalShared.Core.RunProductsCore)
 local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
+local PotionsCore = require(ReplicatedStorage.GlobalShared.Core.PotionsCore)
 local RelicsCore = require(ReplicatedStorage.GlobalShared.Core.RelicsCore)
 local UpgradesCore = require(ReplicatedStorage.GlobalShared.Core.UpgradesCore)
 local StallCore = require(ReplicatedStorage.Shared.Core.StallCore)
@@ -177,8 +181,17 @@ local Tune = table.freeze({
 	-- The Mythic Chest's pop throws its Gold and its Gems up out of its mouth in fountains of CHEST_COINS and
 	-- CHEST_GEMS pieces, their numbers over it NUMBERS_UP studs.
 	CHEST_COINS = 30,
+	-- The shredder comes up this long after the potion table, both on GOOBER's two-handed push.
+	SHREDDER_AFTER = 0.16,
 	CHEST_GEMS = 24,
 	NUMBERS_UP = 3,
+})
+
+-- Each open palm's middle on its Hand part: its up out of the skin (the palms face the body at rest), its look down the
+-- fingers.
+local PALMS: { [string]: CFrame } = table.freeze({
+	L = CFrame.fromMatrix(Vector3.new(0.55, -0.3845, 0.23), Vector3.zAxis, Vector3.xAxis, Vector3.yAxis),
+	R = CFrame.fromMatrix(Vector3.new(-0.55, -0.3845, 0.23), -Vector3.zAxis, -Vector3.xAxis, Vector3.yAxis),
 })
 
 local StallController = {}
@@ -220,6 +233,7 @@ local round = 1
 local relics: { TData.TRelic } = {}
 local cards: { { Id: number, Rarity: number } } = {}
 local abilities: { TData.TAbility } = {}
+local potions: { TData.TPotion } = {}
 local bought: { number } = {}
 local rolls = 0
 local isDiceOffered = false
@@ -352,6 +366,7 @@ end
 local function slotOf(stand: number, pad: number): number?
 	if stand == EStands.Relics then return StallCore.RelicIndex(pad) end
 	if stand == EStands.Cards then return StallCore.RELICS + pad end
+	if stand == EStands.Potions then return StallCore.POTION_SLOTS + pad end
 	return StallCore.RELICS + StallCore.CARDS + pad
 end
 
@@ -363,12 +378,15 @@ local function priceOf(good: Goods.TGood): number?
 		return StallCore.CardPrice(round, good.Rarity)
 	elseif good.Kind == "Ability" then
 		return StallCore.AbilityPrice(round)
+	elseif good.Kind == "Potion" then
+		return 0
 	end
 	return StallCore.DicePrice(round, rolls)
 end
 
 local function isSoldOut(good: Goods.TGood): boolean
 	if good.Kind == "Dice" then return StallCore.DicePrice(round, rolls) == nil end
+	if good.Kind == "Potion" then return StallCore.HasDrunk(bought) end
 	local slot = slotOf(good.Stand, good.Pad)
 	return slot ~= nil and (bought[slot] or 0) >= StallTune.STOCK
 end
@@ -420,6 +438,23 @@ local function tipOf(good: Goods.TGood, left: number, owned: number): nearTip.TI
 				then Translate.T(ability.Description)
 				else Translate.T("Cast it once from the slot beside your gun."),
 			Foot = stock,
+		}
+	end
+	if good.Kind == "Potion" then
+		local potion = DataCore.Potions.ById[good.Id] :: TData.TPotion?
+		if not potion then return nil end
+		local look = Theme.RaritiesByNumber[good.Rarity] or Theme.Rarities.Common
+		local lines = {}
+		for index, effect in StallCore.PotionEffects(potion) do
+			lines[index] = PotionsCore.Describe(effect, Translate.T)
+		end
+		return {
+			Title = string.upper(potion.Name),
+			Tag = "ONE EACH",
+			Accent = look.Accent,
+			IsInk = look.IsInk,
+			Line = table.concat(lines, "\n"),
+			Foot = Translate.T("LASTS UNTIL GOOBER COMES BACK"),
 		}
 	end
 	local epic = Theme.RaritiesByNumber[ERarities.Epic]
@@ -522,6 +557,17 @@ local function sparkleAt(at: Vector3?, count: number)
 	if at then meteorFx.Sparkle(at, count) end
 end
 
+-- The middle of GOOBER's open palm on its `side`: its up out of the skin, its look down the fingers.
+local function palmOf(side: string): () -> CFrame?
+	local offset = PALMS[side]
+	return function(): CFrame?
+		local show = robotShow
+		local rig = if show then show.Rig else nil
+		local hand = if rig then rig.Parts[`Hand{side}`] else nil
+		return if hand then hand.CFrame * offset else nil
+	end
+end
+
 -- The floor under GOOBER.
 local function robotFeet(): Vector3
 	local placed = pieces
@@ -542,6 +588,7 @@ local function standNamed(placed: Pieces.TPieces, which: string): Pieces.TStand
 	if which == "Counter" then return placed.Counter end
 	if which == "Cards" then return placed.Cards end
 	if which == "Abilities" then return placed.Abilities end
+	if which == "Potions" then return placed.Potions end
 	return placed.Shredder
 end
 
@@ -557,6 +604,9 @@ local function dataOf(stand: number, pad: number): (Goods.TKind?, any)
 	elseif stand == EStands.Cards then
 		local card = cards[pad]
 		return if card then "Card" else nil, card
+	elseif stand == EStands.Potions then
+		local potion = potions[pad]
+		return if potion then "Potion" else nil, potion
 	end
 	local ability = abilities[pad]
 	return if ability then "Ability" else nil, ability
@@ -606,7 +656,7 @@ local function newGood(stand: number, pad: number): Goods.TGood?
 		Stand = stand,
 		Pad = pad,
 		Data = data,
-		Rest = standFrame * CFrame.new(StallCore.PadOffset(stand, pad)),
+		Rest = standFrame * StallCore.PadFrame(stand, pad),
 		Board = Pieces.BoardOf(placed, stand, pad),
 		Folder = placed.Folder,
 		Gui = LocalPlayer:WaitForChild("PlayerGui"),
@@ -664,10 +714,23 @@ local function throwFan(stand: number)
 	end
 end
 
+-- A potion drawn out onto the palm on its side of the table, and tossed off it.
+local function takePotion(pad: number)
+	local good = goodOn(EStands.Potions, pad)
+	if not good then return end
+	local facing = robotAxes()
+	Goods.Stand(good, clock, palmOf(if pad <= 2 then "L" else "R"), facing)
+end
+
+local function tossPotion(pad: number)
+	local good = goodOn(EStands.Potions, pad)
+	if good and good.Mode == "Palm" then Goods.Toss(good, clock) end
+end
+
 -- Whatever a cut act left hidden or in hand, dropped onto its pad now.
 local function dropTheRest()
 	for _, good in goods do
-		if good.Mode == "Hidden" or good.Mode == "Held" then Goods.Drop(good, clock) end
+		if good.Mode == "Hidden" or good.Mode == "Held" or good.Mode == "Palm" then Goods.Drop(good, clock) end
 	end
 end
 
@@ -733,6 +796,10 @@ local function stockAct(): Robot.TAct
 				takeFan(EStands.Abilities, "L")
 			elseif event == "Abilities" then
 				throwFan(EStands.Abilities)
+			elseif string.match(event, "^TakePotion%d$") then
+				takePotion(tonumber(string.sub(event, -1)) :: number)
+			elseif string.match(event, "^Potion%d$") then
+				tossPotion(tonumber(string.sub(event, -1)) :: number)
 			else
 				dealEvent(event)
 			end
@@ -866,7 +933,7 @@ local function fitBuyPrompt()
 	task.spawn(function()
 		local widest = 0
 		for _, name in names do
-			widest = math.max(widest, WorldPrompt.Measure("BUY", name))
+			widest = math.max(widest, WorldPrompt.Measure("DRINK", name))
 		end
 		PromptController.Draw(
 			StallCore.PROMPT,
@@ -892,6 +959,8 @@ local function stepBuy(root: BasePart?, dt: number)
 			if not good.HasLanded or good.LeftAt or stale[good] or isSoldOut(good) then continue end
 			local distance = ((good.Rest.Position - root.Position) * Vector3.new(1, 0, 1)).Magnitude
 			if distance > StallTune.REACH then continue end
+			-- From a counter's front only: behind it is GOOBER's side, and the chest's. The table is walked all round.
+			if good.Stand ~= EStands.Potions and good.Rest:PointToObjectSpace(root.Position).Z > 0 then continue end
 			local toward = good.Rest.Position + UP * good.Middle - eye
 			local off = math.deg(math.acos(math.clamp(look:Dot(toward.Unit), -1, 1)))
 			local score = off + Tune.BODY_WEIGHT * distance - (if good == current then Tune.STICK else 0)
@@ -917,14 +986,18 @@ local function stepBuy(root: BasePart?, dt: number)
 	if price ~= buyPrice or canPay ~= canBuyPrice then
 		buyPrice, canBuyPrice = price, canPay
 		WorldPrompt.SetPrice(prompt, {
-			Text = UiComponents.Commas(price),
-			Accent = if canPay then Palette.Gold else Tune.SHORT,
+			Text = if price == 0 then Translate.T("FREE") else UiComponents.Commas(price),
+			Accent = if price == 0 then Palette.Green elseif canPay then Palette.Gold else Tune.SHORT,
+			IsBare = price == 0,
 		})
 	end
 
 	local target = Goods.PromptAt(best)
 	if best ~= current then
-		prompt.ActionText = if best.Kind == "Dice" then Translate.Mark("ROLL") else Translate.Mark("BUY")
+		prompt.ActionText = if best.Kind == "Dice"
+			then Translate.Mark("ROLL")
+			elseif best.Kind == "Potion" then Translate.Mark("DRINK")
+			else Translate.Mark("BUY")
 		prompt.ObjectText = best.Name
 		buyGood = best
 		-- From nothing it stands there at once; from another good it glides across.
@@ -1232,26 +1305,38 @@ local function writePrice(good: Goods.TGood, gold: number): boolean
 	if isOut then
 		Goods.SetTag(
 			good,
-			if good.Kind == "Dice" then Translate.Mark("NO ROLLS") else Translate.Mark("SOLD OUT"),
+			if good.Kind == "Dice"
+				then Translate.Mark("NO ROLLS")
+				elseif good.Kind == "Potion" then Translate.Mark("ONE EACH")
+				else Translate.Mark("SOLD OUT"),
 			Tune.SHORT
 		)
 		return true
 	end
 	local price = priceOf(good)
-	if price then Goods.SetTag(good, UiComponents.Commas(price), if gold >= price then Palette.Gold else Tune.SHORT) end
+	if price == 0 then
+		Goods.SetTag(good, Translate.Mark("FREE"), Palette.Green)
+	elseif price then
+		Goods.SetTag(good, UiComponents.Commas(price), if gold >= price then Palette.Gold else Tune.SHORT)
+	end
 	return false
 end
 
 local function stepGoods(placed: Pieces.TPieces, camera: Vector3)
 	local gold = MatchController.Gold
 	for _, good in goods do
+		local wasDown = good.HasLanded
 		Goods.Step(good, clock, camera)
+		-- A tossed bottle is set on its pad by its own fall, not by a beat of the clip.
+		if good.Kind == "Potion" and good.HasLanded and not wasDown then Cues.Play("Set", good.Rest.Position) end
 		if good.Kind == "Dice" then stepDie(good) end
 		local isOut = writePrice(good, gold)
 		local isOn = good.IsOffered and not stale[good]
 		-- Its plate stands up as its price comes on, and lies down when it sells out or goes.
 		Pieces.SetTag(placed, good.Stand, good.Pad, isOn and not isOut, clock)
-		lightPad(placed, good.Stand, good.Pad, good.HasLanded and not isOut and not good.LeftAt)
+		-- A potion's comes on as it catches it.
+		local isLit = if good.Kind == "Potion" then Goods.IsCaught(good, clock) else good.HasLanded
+		lightPad(placed, good.Stand, good.Pad, isLit and not isOut and not good.LeftAt)
 	end
 	stepNearGood()
 	for index = #leaving, 1, -1 do
@@ -1392,7 +1477,7 @@ local function step(dt: number)
 	if current then
 		if moodUntil > 0 and clock >= moodUntil then
 			moodUntil = 0
-			current.SetMood("Neutral")
+			current.SetMood("Content")
 		end
 		current.Step(clock)
 		Pieces.DrawSign(placed, if isFading then nil else current.SignPose(signFrom))
@@ -1459,18 +1544,23 @@ local function warmStall()
 	end, if stallSounds then { stallSounds } else nil)
 end
 
--- Fetches the models of this rest's relics and abilities (Models.Relics, Models.AbilityGoods) before they are shown.
-local function warmDealt(relicList: { TData.TRelic }, abilityList: { TData.TAbility })
+-- Fetches the models of this rest's relics, abilities and potions (Models.Relics, Models.AbilityGoods, Models.Potions)
+-- before they are shown.
+local function warmDealt(relicList: { TData.TRelic }, abilityList: { TData.TAbility }, potionList: { TData.TPotion })
 	local models = ReplicatedStorage:FindFirstChild("Models")
 	local relicModels = if models then models:FindFirstChild("Relics") else nil
 	local abilityModels = if models then models:FindFirstChild("AbilityGoods") else nil
 	local asked: { Instance } = {}
 	for _, relic in relicList do
-		local found = if relicModels then relicModels:FindFirstChild((string.gsub(relic.Name, "[^%w]", ""))) else nil
+		local found = if relicModels then relicModels:FindFirstChild(relic.ModelName) else nil
 		if found then table.insert(asked, found) end
 	end
 	for _, ability in abilityList do
 		local found = if abilityModels then abilityModels:FindFirstChild(ability.Kind) else nil
+		if found then table.insert(asked, found) end
+	end
+	for _, potion in potionList do
+		local found = Goods.BottleOf(potion)
 		if found then table.insert(asked, found) end
 	end
 	local rest = opened
@@ -1513,15 +1603,26 @@ local function arrive(placed: Pieces.TPieces)
 		IsBusy = true,
 		OnEvent = function(event: string)
 			if event ~= "Counter" and event ~= "Cards" and event ~= "Abilities" and event ~= "Shredder" then return end
-			local one = standNamed(placed, event)
-			Pieces.Rise(one, clock)
-			upgradePodFx.Lift(one.Frame.Position)
-			fxLater.Add(calls, clock + Pieces.Tune.STAND, function()
-				upgradePodFx.PowerOn(Pieces.TopOf(one), one.Frame.Position)
+			local function rise(which: string)
+				local one = standNamed(placed, which)
+				Pieces.Rise(one, clock)
+				upgradePodFx.Lift(one.Frame.Position)
+				fxLater.Add(calls, clock + Pieces.Tune.STAND, function()
+					upgradePodFx.PowerOn(Pieces.TopOf(one), one.Frame.Position)
+				end)
+			end
+			if event ~= "Shredder" then
+				rise(event)
+				return
+			end
+			-- Its two-handed push brings the potion table up before it, and the shredder past it.
+			rise("Potions")
+			fxLater.Add(calls, clock + Tune.SHREDDER_AFTER, function()
+				rise("Shredder")
 			end)
 		end,
 		OnCancel = function()
-			for _, which in { "Counter", "Cards", "Abilities", "Shredder" } do
+			for _, which in { "Counter", "Cards", "Abilities", "Potions", "Shredder" } do
 				Pieces.Rise(standNamed(placed, which), clock)
 			end
 		end,
@@ -1536,7 +1637,7 @@ local function newFace(placed: Pieces.TPieces)
 		end,
 	})
 	face = made
-	made.SetMood("Neutral")
+	made.SetMood("Content")
 end
 
 -- The last of a set-up: the chest, the prompts and GOOBER's arrival, all posed by the step of the same frame.
@@ -1622,6 +1723,7 @@ StallController.OnStart = function()
 		end
 		return false
 	end
+	Drink.Pose()
 	-- Fetched with the run, so the first rest's stall is ready when it comes.
 	task.defer(warmStall)
 	HudController.SetSellCorner(nil, function(relicId: number)
@@ -1641,6 +1743,7 @@ StallController.OnStart = function()
 			buildSlice()
 		end
 		step(dt)
+		Drink.Step(dt)
 	end))
 	MarketplaceService.PromptProductPurchaseFinished:Connect(function(userId: number, productId: number)
 		if userId == LocalPlayer.UserId and productId == StallCore.PRODUCT then isAsking = false end
@@ -1655,6 +1758,7 @@ ServerNetworkStall.Opened.On(
 		relicIds: { number },
 		dealt: { { Id: number, Rarity: number } },
 		abilityIds: { number },
+		potionIds: { number },
 		boughtList: { number },
 		rolled: number,
 		hasDice: boolean,
@@ -1674,12 +1778,17 @@ ServerNetworkStall.Opened.On(
 			local owner = AbilitiesCore.OwnerOf(ability)
 			if owner then warmAssets.Class(owner.Id) end
 		end
+		potions = {}
+		for _, id in potionIds do
+			local potion = DataCore.Potions.ById[id]
+			if potion then table.insert(potions, potion) end
+		end
 		bought = boughtList
 		rolls = rolled
 		isDiceOffered, isChestOffered = hasDice, hasChest
 		isAsking = false
 		warmStall()
-		warmDealt(relics, abilities)
+		warmDealt(relics, abilities, potions)
 		waitingSince = clock
 		waiting = function()
 			setUp(frames, hasChest)
@@ -1717,13 +1826,60 @@ ServerNetworkStall.DiceGone.On(function()
 	if placed then Pieces.SetTag(placed, EStands.Relics, StallCore.DICE_PAD, false, clock) end
 end)
 
+-- GOOBER's thanks for a good of `rarity`: a tip of its cap, a bow for a rare one.
+local function thankFor(rarity: number)
+	act({
+		Clip = if rarity >= ERarities.Epic then "Thanks" else "Sold",
+		IsBusy = false,
+		OnEvent = function(event: string)
+			if event == "Tip" then sparkleAt(robotPoint("Cap", "CapLight"), 8) end
+		end,
+	})
+end
+
+-- `buyer` took the potion of `pad`: its bottle leaves the pad for their hand and is drunk (Drink); for this player it is the one
+-- that stood there (`good`), and what it gives is told as it takes hold.
+local function drinkPotion(buyer: Player, pad: number, count: number, good: Goods.TGood?)
+	local placed, potion = pieces, potions[pad]
+	if not placed or not potion then return end
+	local isMine = buyer == LocalPlayer
+	local rest = StallCore.StandFrame(placed.Frames, EStands.Potions) * StallCore.PadFrame(EStands.Potions, pad)
+	local onPower: (() -> ())? = nil
+	if isMine then
+		local slot = slotOf(EStands.Potions, pad)
+		if slot then bought[slot] = count end
+		moodUntil = 0
+		Cues.Play("Bought", rest.Position)
+		if good then
+			Goods.Destroy(good)
+			goods[keyOf(EStands.Potions, pad)] = nil
+		end
+		onPower = function()
+			MutationController.ShowDrunk(
+				potion.Id,
+				StallCore.POTION_RARITY,
+				Translate.Mark("ACTIVE UNTIL GOOBER COMES BACK")
+			)
+		end
+		thankFor(StallCore.POTION_RARITY)
+	end
+	local bottle = Goods.BottleAt(potion, rest, placed.Folder)
+	local color = DataCore.Shards.ById[potion.Shards[1]].Color
+	local isDrunk = Drink.Start(buyer, bottle, isMine, color, onPower)
+	if not isDrunk and onPower then onPower() end
+end
+
 -- Somebody bought a good: its copy flies to them; for this player, the pad's stock goes down and GOOBER sets a fresh
 -- one down while there is stock left, or tips its cap.
 ServerNetworkStall.Bought.On(function(buyer: Player, stand: number, pad: number, count: number)
 	local good = goodOn(stand, pad)
+	local isMine = buyer == LocalPlayer
+	if stand == EStands.Potions then
+		drinkPotion(buyer, pad, count, good)
+		return
+	end
 	if not good then return end
 	local from = Goods.At(good)
-	local isMine = buyer == LocalPlayer
 	if isMine then
 		local slot = slotOf(stand, pad)
 		if slot then bought[slot] = count end
@@ -1736,13 +1892,7 @@ ServerNetworkStall.Bought.On(function(buyer: Player, stand: number, pad: number,
 		if count < StallTune.STOCK then
 			restock(stand, pad)
 		else
-			act({
-				Clip = if good.Rarity >= ERarities.Epic then "Thanks" else "Sold",
-				IsBusy = false,
-				OnEvent = function(event: string)
-					if event == "Tip" then sparkleAt(robotPoint("Cap", "CapLight"), 8) end
-				end,
-			})
+			thankFor(good.Rarity)
 		end
 	end
 	-- A relic rises out of its pad in its own light (relicShow, the server's Grant); an ability flies into the HUD's

@@ -13,6 +13,7 @@ local data: TData.TEnemy = {
 	Enabled = true,
 	Description = "A Spider Queen's hatchling, quick on its blade legs and hungry from the start.",
 	ModelName = "Spiderling",
+	ComesWith = EEnemiesIds.SpiderQueen,
 	IndexIcon = EIcons.EnemySpiderling,
 	IndexSilhouette = EIcons.EnemySpiderlingSilhouette,
 	AnimationSet = "Spiderling",

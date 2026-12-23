@@ -2,7 +2,7 @@
 """The whole game's benchmark: every screen, ability, gun, enemy, boss move, event, look and place, one after another,
 each measured by the game itself (src/*/Client/Bench) and, in Studio, by its MicroProfiler (LibMP).
 
-    python3 tools/bench/bench.py studio game|lobby <label> [--only=word,word] [--keep] [--fast] [--hidden]
+    python3 tools/bench/bench.py studio game|lobby|afk <label> [--only=word,word] [--keep] [--fast] [--hidden]
         Starts a playtest (one already running is somebody else's: it stops there), runs every case, or those whose
         names hold a word, and stops it (--keep leaves it up). About 45 minutes for a whole place, 25 with --fast, which
         leaves the MicroProfiler out: frame lengths and the labelled hooks only. The window must be on show the whole time;
@@ -13,6 +13,7 @@ each measured by the game itself (src/*/Client/Bench) and, in Studio, by its Mic
         hitches the phone, so read a phase's max and p99 from a run without it. --catch records every
         phase's first frames and keeps the dump only when a frame of 200 ms or more fell in the phase (the phone's
         profiler records the frames after it is asked, never those before).
+        Cut short (the game closed, the cable out), it prints the word that starts the rest: `>` and the case it was in.
     python3 tools/bench/bench.py report <run.json> [top]       the worst cases, hitches and leaks
     python3 tools/bench/bench.py case <run.json> <name>        one case whole, with its timers
     python3 tools/bench/bench.py compare <before.json> <after.json> [over ms]
@@ -25,6 +26,7 @@ import pathlib
 import re
 import subprocess
 import sys
+import threading
 import time
 
 HERE = pathlib.Path(__file__).resolve().parent
@@ -33,12 +35,25 @@ RUNS = ROOT / "performance" / "bench" / "runs"
 # --catch: frames recorded a phase, by its seconds and at most (each is about 45 KB of dump).
 CATCH_FPS = 25
 CATCH_FRAMES = 250
+# Two things end a bench nobody touches, and adb's touches count as a finger's: Samsung's Game Booster locks the touch
+# screen after 3 minutes and holds the game to 15 fps, then 5; Roblox drops the player after 20. One goes out between two
+# cases once TOUCH_SECONDS have gone by, or in the middle of a case that lasts past TOUCH_LATEST. A plain tap, which our
+# buttons do not take (they need a held press), high in the middle of the view.
+TOUCH_SECONDS = 60
+TOUCH_LATEST = 150
+TOUCH_AT = "1200 300"
 sys.path.insert(0, str(ROOT / "tools"))
 
 STARTER = """local GlobalCommandsService = require(game:GetService("ServerScriptService").GlobalServer.Services.GlobalCommandsService)
 local player = game:GetService("Players"):GetPlayers()[1]
-local reply = GlobalCommandsService.Run(player, "bench", { n = 1, %s })
-print("[bench] asked: " .. reply.Text)"""
+-- Refused until the runner's save is open.
+local from = os.clock()
+repeat
+	local reply = GlobalCommandsService.Run(player, "bench", { n = 1, %s })
+	print("[bench] asked: " .. reply.Text)
+	local isRefused = string.find(reply.Text, "not open yet", 1, true) ~= nil
+	if isRefused then task.wait(3) end
+until not isRefused or os.clock() - from > 60"""
 
 
 def flag(name, default=None):
@@ -50,7 +65,7 @@ def flag(name, default=None):
     return default
 
 
-TITLES = {"game": "Game - Roblox Studio", "lobby": "KILL ALL MONSTERS - Roblox Studio"}
+TITLES = {"game": "Game - Roblox Studio", "lobby": "KILL ALL MONSTERS - Roblox Studio", "afk": "AFK - Roblox Studio"}
 STARTED = datetime.datetime.now()
 
 
@@ -143,8 +158,12 @@ return if folder and not game:GetService("Players").LocalPlayer.PlayerGui:FindFi
             if quiet % 4 == 0 and studio.mode() == "Edit":
                 print("the playtest was stopped from outside")
                 return records
-            if quiet > 60:
-                print("nothing for three minutes: stopping")
+            if not records and quiet == 40 and not studio.luau(
+                'return game:GetService("ReplicatedStorage"):FindFirstChild("BenchResults") ~= nil', "Client"):
+                sys.exit("the bench never began: read the playtest's output (a module that failed to load stops it all)")
+            # The tutorial is one case of about five minutes, more on a slow machine.
+            if quiet > 200:
+                print("nothing for ten minutes: stopping")
                 return records
             continue
         quiet = 0
@@ -181,16 +200,46 @@ def phone_run(label, with_dumps, catch=False):
     records, start, pieces, case, seen = [], {}, {}, "", set()
     caught = None
     path = None
-    is_done = False
+    is_done = is_cut = False
+    touched_at = time.monotonic()
+
+    def touch(after):
+        nonlocal touched_at
+        if time.monotonic() - touched_at < after:
+            return
+        touched_at = time.monotonic()
+        phone.adb("shell", f"input tap {TOUCH_AT}", check=False)
+
+    def touch_long_cases():
+        while not is_done and not is_cut:
+            time.sleep(5)
+            try:
+                touch(TOUCH_LATEST)
+            except Exception as err:
+                print(f"no touch: {err}", flush=True)
+
     print("waiting for the phone's bench (the console's `bench`, or the admin panel) ...", flush=True)
     print(f"heat {heat()}", flush=True)
     try:
-        while not is_done:
+        threading.Thread(target=touch_long_cases, daemon=True).start()
+        while not is_done and not is_cut:
             # A long run's stream can end (the phone's log restarting, the cable): take it up again from its last line.
             follow = ["-T", "1"] if start else []
             log = subprocess.Popen(["adb", "logcat", "-v", "raw", *follow], stdout=subprocess.PIPE, text=True,
                                    errors="replace")
             for line in log.stdout:
+                # The client goes on with its cases without a server: none of them would mean anything.
+                cut = re.search(r"replicator disconnect reason to (\d+)", line)
+                if cut and start:
+                    print(f"DISCONNECTED (code {cut[1]}) in {case}: stopped here", flush=True)
+                    is_cut = True
+                    break
+                # The phone's own cap on the game's frames (SurfaceFlinger's word for it): 60 with none.
+                cap = re.match(r"DFS = (\d+)", line)
+                if cap and start and int(cap[1]) < 60:
+                    print(f"THE PHONE CAPPED THE GAME at {cap[1]} fps in {case}: stopped here", flush=True)
+                    is_cut = True
+                    break
                 found = re.search(r"\[bench\] (START|CASE|PHASE|FREEZE|RESULT|DONE)(\+?) (.*)$", line)
                 if not found:
                     continue
@@ -207,7 +256,8 @@ def phone_run(label, with_dumps, catch=False):
                     continue
                 if kind == "START":
                     start = data
-                    print(f"{data['Cases']} cases, tier {data['Tier']}", flush=True)
+                    # The version its server runs, the published one: a place's date and its newest version move on a save too.
+                    print(f"{data['Cases']} cases, tier {data['Tier']}, place version {data.get('PlaceVersion')}", flush=True)
                 elif kind == "CASE":
                     case = data["Case"]
                     data["Heat"] = heat()
@@ -233,11 +283,12 @@ def phone_run(label, with_dumps, catch=False):
                     path = save(label, "phone", records, start)
                     skin = (data["Heat"] or {}).get("Skin")
                     print(f"{len(records):3d} {data['Case']} #{data['Pass']}  skin {skin}\n{one_line(data)}", flush=True)
+                    touch(TOUCH_SECONDS)
                 elif kind == "DONE":
                     is_done = True
                     break
             log.terminate()
-            if not is_done:
+            if not is_done and not is_cut:
                 print("the phone's log stream ended: taking it up again", flush=True)
                 time.sleep(2)
     except KeyboardInterrupt:
@@ -245,6 +296,8 @@ def phone_run(label, with_dumps, catch=False):
     finally:
         phone.restore_awake(awake)
     print(f"heat {heat()}", flush=True)
+    if not is_done and case:
+        print(f'to go on from here, on the phone: bench ">{case}"   (it was in {case}; name the next one if that closed it)')
     if records:
         report(save(label, "phone", records, start))
 
@@ -270,6 +323,19 @@ def cpu(phase):
     return (phase["Engine"] or {}).get("RenderCPUFrameTime", 0)
 
 
+def baseline(run):
+    """The place with nothing going on, run again through the bench: how much slower the device got as it went."""
+    turns = [(at, r) for at, r in enumerate(run["Cases"], 1) if r.get("IsBase") and r["Phases"]]
+    if len(turns) < 2:
+        return
+    print(f"\nthe same nothing ({turns[0][1]['Case']}) through the run: a case late in it is slower by as much")
+    for at, record in turns:
+        phase = record["Phases"][0]
+        skin = (record.get("Heat") or {}).get("Skin")
+        print(f"  after {at:3d} cases  P50 {phase['P50']:5.1f}  CPU {cpu(phase):5.1f}"
+              f"  memory {phase.get('MemoryMb', 0):5.0f} MB{f'  skin {skin}' if skin else ''}")
+
+
 def report(path, top=25):
     run = load(path)
     rows = list(phases(run))
@@ -281,6 +347,9 @@ def report(path, top=25):
     for record in run["Cases"]:
         if record.get("Error") or record.get("Skipped"):
             print(f"  ! {record['Case']}: {record.get('Error') or 'skipped, ' + record['Skipped']}")
+        elif record.get("WasOpen") is False:
+            print(f"  ! {record['Case']}: never opened (or never reached its end), so its numbers are not of it")
+    baseline(run)
     # A frame's length is held up by the 240 fps cap (or a phone's refresh): the engine's own CPU time is not.
     print("\nheaviest (CPU ms a frame, then the frame's length)")
     for name, p in sorted(rows, key=lambda r: -cpu(r[1]))[:top]:
@@ -293,6 +362,10 @@ def report(path, top=25):
     print("\nleft behind (instances, Luau MB)")
     for name, p in sorted(rows, key=lambda r: -r[1]["InstancesAdded"])[:10]:
         print(f"  {p['InstancesAdded']:6.0f}  {p['LuauMbAdded']:6.1f}  {name}")
+    if any("MemoryMb" in p for _, p in rows):
+        print("\nmost memory (the whole game's, MB)")
+        for name, p in sorted(rows, key=lambda r: -r[1].get("MemoryMb", 0))[:5]:
+            print(f"  {p.get('MemoryMb', 0):6.0f}  {name}")
 
 
 def show_case(path, wanted):

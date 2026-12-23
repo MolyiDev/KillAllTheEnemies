@@ -14,20 +14,22 @@ local BlackMarketCore = require(ReplicatedStorage.GlobalShared.Core.BlackMarketC
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local DonationsCore = require(ReplicatedStorage.GlobalShared.Core.DonationsCore)
 local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
+local IndexCore = require(ReplicatedStorage.GlobalShared.Core.IndexCore)
 local LoadoutCore = require(ReplicatedStorage.GlobalShared.Core.LoadoutCore)
 local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
+local EEnemiesIds = require(ReplicatedStorage.Types.Enums.Data.EEnemiesIds)
 local EFeats = require(ReplicatedStorage.Types.Enums.EFeats)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local TData = require(ReplicatedStorage.Types.TData)
 local TProfile = require(ReplicatedStorage.Types.TProfile)
 
 -- What a goal counts. Of names the boss (Boss), the class (ClassMax), the shop offer (Bundle) or the feat (Feat:
--- TProfile.Feats, what a run did that nothing else keeps). Events counts every event completed, EventKinds the
--- different ones; Guns the weapons got (never the free starters), GunLevel the most levels bought for one; AnyClassMax the
--- ability levels of the class that has the most; MarketGuns the weapons only the black market sells; Brews the
--- potions brewed; Set the pieces held of the boss's set nearest whole; Donated the Robux given to the game in all
--- (TProfile.Donations). Achievements is
--- the achievements finished besides Of, the one that asks for them, and whole for good once Of itself is.
+-- TProfile.Feats, what a run did that nothing else keeps). Page counts what is discovered of a page of the lobby's
+-- index (Of: IndexCore.TPageName), Index of all of it. Events counts every event completed; Guns the weapons got (never
+-- the free starters), GunLevel the most levels bought for one; AnyClassMax the ability levels of the class that has the
+-- most; MarketGuns the weapons only the black market sells; Brews the potions brewed; Set the pieces held of the boss's
+-- set nearest whole; Donated the Robux given to the game in all (TProfile.Donations). Achievements is the achievements
+-- finished besides Of, the one that asks for them, and whole for good once Of itself is.
 export type TGoalKind =
 	"Level"
 	| "Kills"
@@ -36,14 +38,13 @@ export type TGoalKind =
 	| "Bosses"
 	| "Events"
 	| "Index"
-	| "Relics"
 	| "ClassMax"
 	| "Trophies"
 	| "Deaths"
 	| "Friends"
 	| "Equipment"
 	| "Bundle"
-	| "EventKinds"
+	| "Page"
 	| "Guns"
 	| "GunLevel"
 	| "Classes"
@@ -61,6 +62,8 @@ export type TGoal = {
 	-- Nil for a kind whose target is worked out (TitlesCore.TargetOf).
 	Target: number?,
 	Of: string?,
+	-- The Name of the achievement whose finish keeps the goal met for good: for a list that grows (the index's pages).
+	KeptBy: string?,
 }
 
 -- Anything with a goal: a title, an achievement.
@@ -112,6 +115,21 @@ local rgb = Color3.fromRGB
 -- Enum.FontWeight's names: a Core makes no engine object at load (the headless tools load it with no engine).
 local heavy = "Heavy"
 local bold = "Bold"
+
+-- The achievements (AchievementsCore's Names) that ask for one boss, by its data Id. One whose boss no mission's map
+-- has yet is out of 100%'s count, and back in it by itself once a map has the boss (tools/lune/achievements.luau checks
+-- the list).
+TitlesCore.ASKS_FOR_BOSS = table.freeze({
+	Extinct = EEnemiesIds.TRex,
+	BugSpray = EEnemiesIds.SpiderQueen,
+} :: { [string]: number })
+local isWaiting: { [string]: true } = {}
+local waitingCount = 0
+for name, bossId in TitlesCore.ASKS_FOR_BOSS do
+	if IndexCore.IsBossPlayed(bossId) then continue end
+	isWaiting[name] = true
+	waitingCount += 1
+end
 
 local function title(
 	id: number,
@@ -206,13 +224,26 @@ TitlesCore.TITLES = table.freeze({
 		Colors = { rgb(255, 255, 255), rgb(255, 200, 70) },
 		Glow = rgb(255, 190, 60),
 	}),
-	title(15, "Relic Hunter", "Rare", { Kind = "Relics" }, {
+	title(15, "Relic Hunter", "Rare", { Kind = "Page", Of = "Relics", KeptBy = "RelicHunter" }, {
 		Font = "Fondamento",
 		Colors = { rgb(120, 240, 214), rgb(255, 214, 110) },
 		Glow = rgb(90, 220, 190),
 	}),
+	title(50, "Monster Expert", "Rare", { Kind = "Page", Of = "Monsters", KeptBy = "MonsterExpert" }, {
+		Font = "Bangers",
+		Colors = { rgb(196, 255, 130), rgb(40, 190, 120) },
+		Glow = rgb(90, 230, 120),
+	}),
 	-- EPIC: a ramp that travels, a glow and a light through the letters.
-	title(16, "Curator", "Epic", { Kind = "Index" }, {
+	title(51, "Potion Master", "Epic", { Kind = "Page", Of = "Potions", KeptBy = "PotionMaster" }, {
+		Font = "Kalam",
+		Weight = bold,
+		Colors = { rgb(255, 150, 220), rgb(170, 90, 255), rgb(110, 240, 200) },
+		Glow = rgb(210, 100, 255),
+		Flow = 3,
+		Shine = true,
+	}),
+	title(16, "Curator", "Epic", { Kind = "Index", KeptBy = "Curator" }, {
 		Font = "Merriweather",
 		Weight = bold,
 		Colors = { rgb(255, 236, 196), rgb(214, 160, 96), rgb(255, 236, 196) },
@@ -418,7 +449,7 @@ TitlesCore.TITLES = table.freeze({
 		Particles = "Wisps",
 		Crest = EIcons.AuraGrand,
 	}, "Clear wave 20 on Hell alone, with no hits"),
-	title(43, "100%", "Mythic", { Kind = "Achievements", Of = "HundredPercent", Target = 42 }, {
+	title(43, "100%", "Mythic", { Kind = "Achievements", Of = "HundredPercent", Target = 45 }, {
 		Font = "Montserrat",
 		Weight = heavy,
 		Colors = { rgb(255, 250, 214), rgb(255, 206, 70), rgb(255, 160, 30), rgb(255, 232, 140) },
@@ -570,14 +601,12 @@ end
 table.freeze(TitlesCore.ById)
 table.freeze(TitlesCore.ByName)
 
--- The enemies the Index lists (IndexController/Parts' rule): every one but an event's prop and a treasure body.
-local INDEXED = (function()
-	local names: { string } = {}
-	for _, enemy in DataCore.Enemies.All do
-		if not enemy.IsProp and not enemy.Treasure then table.insert(names, enemy.Name) end
-	end
-	return table.freeze(names)
-end)()
+-- What a page of the index asks for, by its name.
+local PAGE_WORDS: { [string]: string } = table.freeze({
+	Monsters = "Discover every monster",
+	Potions = "Brew every potion",
+	Relics = "Find every relic",
+})
 
 local classesByName: { [string]: TData.TClass } = {}
 for _, class in DataCore.Classes.Every do
@@ -610,15 +639,15 @@ end
 -- What a goal's count must reach.
 function TitlesCore.TargetOf(entry: TWithGoal): number
 	local goal = entry.Goal
+	if goal.Kind == "Achievements" and goal.Target then return goal.Target - waitingCount end
 	if goal.Target then return goal.Target end
-	if goal.Kind == "Index" then return #INDEXED end
-	if goal.Kind == "Relics" then return #DataCore.Relics.All end
+	if goal.Kind == "Index" then return IndexCore.TOTAL end
+	if goal.Kind == "Page" then return #IndexCore.ByName[goal.Of or ""].Entries end
 	if goal.Kind == "ClassMax" then
 		local class = classesByName[goal.Of or ""]
 		return if class then levelsOf(class) else 1
 	end
 	if goal.Kind == "AnyClassMax" then return levelsOf(DataCore.Classes.All[1]) end
-	if goal.Kind == "EventKinds" then return #DataCore.Events.All end
 	if goal.Kind == "GunLevel" then return LoadoutCore.MAX_LEVEL - 1 end
 	if goal.Kind == "Classes" then return #DataCore.Classes.All end
 	if goal.Kind == "MarketGuns" then return #BlackMarketCore.Exclusive end
@@ -639,8 +668,8 @@ function TitlesCore.DescriptionOf(entry: TTitle): string
 	if kind == "Boss" then return `Defeat the {goal.Of} {target} times` end
 	if kind == "Bosses" then return `Defeat {target} bosses` end
 	if kind == "Events" then return `Complete {target} run events` end
-	if kind == "Index" then return "Discover every monster in the Index" end
-	if kind == "Relics" then return "Find every relic" end
+	if kind == "Index" then return "Discover everything in the Index" end
+	if kind == "Page" then return PAGE_WORDS[goal.Of or ""] end
 	if kind == "ClassMax" then return `Max out the {goal.Of}'s abilities` end
 	if kind == "Trophies" then return `Set {target} new best waves` end
 	if kind == "Deaths" then return `Go down {target} times` end
@@ -695,6 +724,7 @@ function TitlesCore.ProgressOf(profile: TProfile.TProfile, entry: TWithGoal): nu
 	local goal = entry.Goal
 	local kind = goal.Kind
 	local value = 0
+	if goal.KeptBy and (profile.Achievements[goal.KeptBy] or 0) > 0 then return TitlesCore.TargetOf(entry) end
 	if kind == "Level" then
 		value = profile.Level
 	elseif kind == "Kills" then
@@ -714,23 +744,9 @@ function TitlesCore.ProgressOf(profile: TProfile.TProfile, entry: TWithGoal): nu
 	elseif kind == "Events" then
 		value = sum(profile.Events, "Completed")
 	elseif kind == "Index" then
-		local index = profile.Index
-		if index then
-			for _, name in INDEXED do
-				if index[name] then
-					value += 1
-				end
-			end
-		end
-	elseif kind == "Relics" then
-		local found = profile.Relics
-		if found then
-			for _, relic in DataCore.Relics.All do
-				if found[relic.Name] then
-					value += 1
-				end
-			end
-		end
+		value = IndexCore.TotalFound(profile)
+	elseif kind == "Page" then
+		value = IndexCore.FoundCount(profile, IndexCore.ByName[goal.Of or ""])
 	elseif kind == "ClassMax" then
 		local class = classesByName[goal.Of or ""]
 		if class then
@@ -748,16 +764,6 @@ function TitlesCore.ProgressOf(profile: TProfile.TProfile, entry: TWithGoal): nu
 		value = if profile.Equipment then count(profile.Equipment.Owned) else 0
 	elseif kind == "Bundle" then
 		value = if profile.Entitlements[goal.Of or ""] then 1 else 0
-	elseif kind == "EventKinds" then
-		local events = profile.Events
-		if events then
-			for _, event in DataCore.Events.All do
-				local met = events[event.Name]
-				if met and (met.Completed or 0) > 0 then
-					value += 1
-				end
-			end
-		end
 	elseif kind == "Guns" then
 		for name in profile.Loadout.Owned do
 			local gun = LoadoutCore.ByName[name]
@@ -808,7 +814,7 @@ function TitlesCore.ProgressOf(profile: TProfile.TProfile, entry: TWithGoal): nu
 		local finished = profile.Achievements
 		for name, finishedAt in finished do
 			-- One a console command gave is 0, and counts for nothing.
-			if name ~= goal.Of and finishedAt > 0 then
+			if name ~= goal.Of and finishedAt > 0 and not isWaiting[name] then
 				value += 1
 			end
 		end

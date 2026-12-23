@@ -218,57 +218,15 @@ TricksCore.TRICKS = table.freeze({
 	}),
 })
 
--- What a whole set (EquipmentCore.SETS) does to its pieces' tricks.
-TricksCore.SETS = table.freeze({
-	-- Every stomp grows the Bone Shield back, and the roar recharges ROAR_RECHARGE as long.
-	Tyrant = table.freeze({ STOMP_GROWS_SHIELD = true, ROAR_RECHARGE = 0.5 }),
-	-- The legs impale every IMPALE_KILLS kills, their stabs carry the Fangs' poison, and every body they impale is
-	-- left in silk (the Silk Trail's slow, its seconds).
-	Brood = table.freeze({ IMPALE_KILLS = 12, STAB_POISONS = true, SILK_UNDER_IMPALED = true }),
-})
-
--- The set `setName` names, or nil.
-local function setOf(setName: string?)
-	return if setName then TricksCore.SETS[setName] else nil
-end
-
--- The wearer's kills the legs need for an impale, with `setName` whole.
-function TricksCore.ImpaleKills(setName: string?): number
-	local set = setOf(setName)
-	return if set and set.IMPALE_KILLS then set.IMPALE_KILLS else TricksCore.TRICKS.Impale.KILLS
-end
-
--- Whether the legs' stabs carry the Fangs' poison with `setName` whole.
-function TricksCore.StabPoisons(setName: string?): boolean
-	local set = setOf(setName)
-	return set ~= nil and set.STAB_POISONS == true
-end
-
--- Whether every body the legs impale is left in silk with `setName` whole.
-function TricksCore.SilkUnderImpaled(setName: string?): boolean
-	local set = setOf(setName)
-	return set ~= nil and set.SILK_UNDER_IMPALED == true
-end
-
 -- The bodies a trick reaches past what is drawn of it, never short of it (a player's area blow).
 TricksCore.GRACE = 1.5
 
--- Seconds `trick` takes to come back, with `setName` the set its wearer has whole (nil for none).
-function TricksCore.Recharge(trick: TTrick, setName: string?): number
-	if trick == "Roar" then
-		local set = if setName then TricksCore.SETS[setName] else nil
-		local share = if set and set.ROAR_RECHARGE then set.ROAR_RECHARGE else 1
-		return TricksCore.TRICKS.Roar.RECHARGE * share
-	end
+-- Seconds `trick` takes to come back.
+function TricksCore.Recharge(trick: TTrick): number
+	if trick == "Roar" then return TricksCore.TRICKS.Roar.RECHARGE end
 	if trick == "Stomp" then return TricksCore.TRICKS.Stomp.RECHARGE end
 
 	return TricksCore.TRICKS.BoneShield.GROW
-end
-
--- Whether a stomp grows the Bone Shield back for a wearer with `setName` whole.
-function TricksCore.StompGrowsShield(setName: string?): boolean
-	local set = if setName then TricksCore.SETS[setName] else nil
-	return set ~= nil and set.STOMP_GROWS_SHIELD == true
 end
 
 local function percent(share: number): string

@@ -167,7 +167,14 @@ function Shell.Build(
 		end,
 		Width = Layout.PANEL_WIDTH,
 		Info = function(index: number): string
-			if index == 1 then return Translate.F("DAY {day} STREAK", { day = pages.Day() }) end
+			if index == 1 then
+				-- Days away put it back a week: said as what it is, a streak kept.
+				local hasSlipped = pages.HasSlipped
+				if hasSlipped and hasSlipped() then
+					return Translate.F("STREAK SAFE! DAY {day}", { day = pages.Day() })
+				end
+				return Translate.F("DAY {day} STREAK", { day = pages.Day() })
+			end
 			return Translate.F("{count} FREE SPINS EVERY DAY", { count = pages.FreePerDay() })
 		end,
 		HasRule = true,

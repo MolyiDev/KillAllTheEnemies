@@ -10,6 +10,7 @@ local data: TData.TUpgrade = {
 	Enabled = true,
 	Icon = EIcons.UpgradeOvercharge,
 	Value = 0.1,
+	PotionValue = 0.15,
 	MaxLevel = 2,
 	Description = "Ultimate charges {n}% faster",
 	PercentScale = 100,

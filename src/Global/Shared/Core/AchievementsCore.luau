@@ -39,7 +39,7 @@ export type TAchievement = {
 
 local AchievementsCore = {}
 
--- What each rarity pays. The whole list comes to 333,300 Gems (Balance.md section 17, where a change is
+-- What each rarity pays. The whole list comes to 339,050 Gems (Balance.md section 17, where a change is
 -- argued).
 local XP: { [TData.TRarity]: number } = table.freeze({
 	Common = 10,
@@ -65,12 +65,20 @@ type TSpec = {
 	GivesTitle: string?,
 	Hint: string?,
 	IsHardest: boolean?,
+	-- A cosmetic (its Name) given with the Gems and XP.
+	Cosmetic: string?,
 }
 
 local function achievement(spec: TSpec): TAchievement
 	local title = if spec.GivesTitle then TitlesCore.ByName[spec.GivesTitle] else nil
 	assert(title or spec.Goal, `AchievementsCore: {spec.Name} has no goal`)
 	assert(title or spec.Description, `AchievementsCore: {spec.Name} says nothing to do`)
+	-- A title's is frozen already.
+	local goal = if title then title.Goal else table.freeze(spec.Goal :: TitlesCore.TGoal)
+	assert(goal.KeptBy == nil or goal.KeptBy == spec.Name, `AchievementsCore: {spec.Name}'s goal is kept by another`)
+	local prizes = { PrizesCore.Gems(spec.Gems), PrizesCore.Xp(spec.Xp or XP[spec.Rarity]) }
+	if spec.Cosmetic then table.insert(prizes, PrizesCore.Cosmetic(spec.Cosmetic)) end
+
 	return table.freeze({
 		Id = spec.Id,
 		Name = spec.Name,
@@ -79,8 +87,8 @@ local function achievement(spec: TSpec): TAchievement
 		Note = spec.Note,
 		Picture = spec.Picture,
 		Rarity = spec.Rarity,
-		Goal = if title then title.Goal else table.freeze(spec.Goal :: TitlesCore.TGoal),
-		Prizes = table.freeze({ PrizesCore.Gems(spec.Gems), PrizesCore.Xp(spec.Xp or XP[spec.Rarity]) }),
+		Goal = goal,
+		Prizes = table.freeze(prizes),
 		GivesTitle = spec.GivesTitle,
 		Hint = spec.Hint,
 		IsHardest = spec.IsHardest == true,
@@ -121,7 +129,7 @@ AchievementsCore.LIST = table.freeze({
 		Picture = EIcons.TreasureChest,
 		Rarity = "Common",
 		Gems = 100,
-		Goal = { Kind = "Relics", Target = 1 },
+		Goal = { Kind = "Page", Of = "Relics", Target = 1 },
 	}),
 	achievement({
 		Id = 4,
@@ -258,13 +266,24 @@ AchievementsCore.LIST = table.freeze({
 		Gems = 300,
 		Goal = { Kind = "Brews", Target = 25 },
 	}),
+	achievement({
+		Id = 46,
+		Name = "PoweredUp",
+		Title = "POWERED UP",
+		Description = "Pick every passive",
+		Note = "Try them all, then pick a favorite.",
+		Picture = EIcons.UpgradeOvercharge,
+		Rarity = "Uncommon",
+		Gems = 250,
+		Goal = { Kind = "Page", Of = "Passives", KeptBy = "PoweredUp" },
+	}),
 	-- RARE: the first weeks.
 	achievement({
 		Id = 13,
 		Name = "BugSpray",
 		Title = "BUG SPRAY",
 		Description = "Defeat the Spider Queen",
-		Note = "Wave 40. Shoot the egg sacs first.",
+		Note = "Shoot the egg sacs first.",
 		Picture = EIcons.SpiderQueen,
 		Rarity = "Rare",
 		Gems = 400,
@@ -348,17 +367,27 @@ AchievementsCore.LIST = table.freeze({
 		Gems = 3000,
 		GivesTitle = "Relic Hunter",
 	}),
+	achievement({
+		Id = 44,
+		Name = "MonsterExpert",
+		Title = "MONSTER EXPERT",
+		Note = "You know them by their bite.",
+		Picture = EIcons.EnemyEmbalmer,
+		Rarity = "Rare",
+		Gems = 500,
+		GivesTitle = "Monster Expert",
+	}),
 	-- EPIC: what a good player works toward.
 	achievement({
 		Id = 20,
 		Name = "SeenItAll",
 		Title = "SEEN IT ALL",
-		Description = "Complete every kind of run event",
+		Description = "See every run event",
 		Note = "The Index keeps the list.",
 		Picture = EIcons.Magnifier,
 		Rarity = "Epic",
 		Gems = 1000,
-		Goal = { Kind = "EventKinds" },
+		Goal = { Kind = "Page", Of = "Events", KeptBy = "SeenItAll" },
 	}),
 	achievement({
 		Id = 21,
@@ -416,14 +445,26 @@ AchievementsCore.LIST = table.freeze({
 		Goal = { Kind = "Feat", Of = EFeats.WavePistol, Target = 10 },
 	}),
 	achievement({
+		Id = 45,
+		Name = "PotionMaster",
+		Title = "POTION MASTER",
+		Note = "One of each. Label the bottles.",
+		Picture = EIcons.PotionRack,
+		Rarity = "Epic",
+		Gems = 1000,
+		GivesTitle = "Potion Master",
+	}),
+	-- The whole index (IndexCore.WHOLE), and the look nobody can get another way.
+	achievement({
 		Id = 25,
 		Name = "Curator",
 		Title = "CURATOR",
 		Note = "Somebody had to write it all down.",
 		Picture = EIcons.MonsterBook,
 		Rarity = "Epic",
-		Gems = 1000,
+		Gems = 5000,
 		GivesTitle = "Curator",
+		Cosmetic = "Collector Aura",
 	}),
 	-- LEGENDARY and MYTHIC: months.
 	achievement({
@@ -613,9 +654,9 @@ AchievementsCore.TRUE_RECORD = "True"
 AchievementsCore.RARITY_ORDER =
 	table.freeze({ Common = 1, Uncommon = 2, Rare = 3, Epic = 4, Legendary = 5, Mythic = 6 })
 
--- Each count of `profile` a console command can raise, flat and by key: kills by enemy, bosses, events completed,
--- relics found, weapon and ability levels, classes, equipment, brews, and the best waves (RECORD). The service
--- compares two of these to learn what a command added (TProfile.Cheated).
+-- Each count of `profile` a console command can raise, flat and by key: kills by enemy, bosses, events met and
+-- completed, relics and passives found, weapon and ability levels, classes, equipment, brews, and the best waves
+-- (RECORD). The service compares two of these to learn what a command added (TProfile.Cheated).
 function AchievementsCore.CountsOf(profile: TProfile.TProfile): { [string]: number }
 	local counts = {}
 	for name, entry in profile.Index or {} do
@@ -626,9 +667,13 @@ function AchievementsCore.CountsOf(profile: TProfile.TProfile): { [string]: numb
 	end
 	for name, entry in profile.Events or {} do
 		counts[`Event:{name}`] = entry.Completed or 0
+		counts[`Met:{name}`] = entry.Met
 	end
 	for name, entry in profile.Relics or {} do
 		counts[`Relic:{name}`] = entry.Found
+	end
+	for name, entry in profile.Passives or {} do
+		counts[`Passive:{name}`] = entry.Found
 	end
 	for name, level in profile.Loadout.Owned do
 		counts[`Gun:{name}`] = level
@@ -700,7 +745,7 @@ function AchievementsCore.Clean(profile: TProfile.TProfile): TProfile.TProfile
 	end
 
 	local clean = table.clone(profile) :: any
-	local index, fights, events, relics = {}, {}, {}, {}
+	local index, fights, events, relics, passives = {}, {}, {}, {}, {}
 	for name, entry in profile.Index or {} do
 		local key = `Kill:{name}`
 		if isKept(key, entry.Kills) then index[name] = { Kills = left(key, entry.Kills) } end
@@ -709,13 +754,20 @@ function AchievementsCore.Clean(profile: TProfile.TProfile): TProfile.TProfile
 		fights[name] = left(`Boss:{name}`, times)
 	end
 	for name, entry in profile.Events or {} do
-		events[name] = { Met = entry.Met, Completed = left(`Event:{name}`, entry.Completed or 0) }
+		local key = `Met:{name}`
+		if not isKept(key, entry.Met) then continue end
+		events[name] = { Met = left(key, entry.Met), Completed = left(`Event:{name}`, entry.Completed or 0) }
 	end
 	for name, entry in profile.Relics or {} do
 		local key = `Relic:{name}`
 		if isKept(key, entry.Found) then relics[name] = { Found = left(key, entry.Found) } end
 	end
+	for name, entry in profile.Passives or {} do
+		local key = `Passive:{name}`
+		if isKept(key, entry.Found) then passives[name] = { Found = left(key, entry.Found) } end
+	end
 	clean.Index, clean.BossFights, clean.Events, clean.Relics = index, fights, events, relics
+	clean.Passives = passives
 
 	local records = {}
 	for name, record in profile.Records do
@@ -757,7 +809,8 @@ function AchievementsCore.Clean(profile: TProfile.TProfile): TProfile.TProfile
 	if mutation then
 		local found = {}
 		for name, entry in mutation.Found do
-			found[name] = { Brewed = left(`Brew:{name}`, entry.Brewed) }
+			local key = `Brew:{name}`
+			if isKept(key, entry.Brewed) then found[name] = { Brewed = left(key, entry.Brewed) } end
 		end
 		clean.Mutation = table.clone(mutation)
 		clean.Mutation.Found = found

@@ -117,8 +117,7 @@ local function priceOf(gun: TGun): { TCost }?
 end
 
 local function isSold(gun: TGun): boolean
-	if gun.IsBlackMarket then return true end
-	return gun.Price > 0 and not gun.Bundle and not gun.IsPlus and not gun.IsDailyPrize and not gun.IsFreeReward
+	return gun.IsBlackMarket == true or LoadoutCore.IsForGems(gun)
 end
 
 for tier = 1, LoadoutCore.TIERS do

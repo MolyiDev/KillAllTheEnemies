@@ -30,6 +30,7 @@ local STALL_ORDER = {
 	"MythicChest",
 	"ChestHole",
 	"SellRing",
+	"PotionTable",
 }
 local STALL_MODELS: { [string]: { Path: string, Model: string } } = {
 	TraderRobot = { Path = "Assets/models/TraderRobot/trader_robot.rbxm", Model = "TraderRobot" },
@@ -37,6 +38,7 @@ local STALL_MODELS: { [string]: { Path: string, Model: string } } = {
 	CardStand = { Path = "Assets/models/TraderRobot/Stands/stands.rbxm", Model = "Stand" },
 	AbilityStand = { Path = "Assets/models/TraderRobot/Stands/stands.rbxm", Model = "Stand" },
 	Shredder = { Path = "Assets/models/TraderRobot/Shredder/shredder.rbxm", Model = "Shredder" },
+	PotionTable = { Path = "Assets/models/TraderRobot/PotionTable/table.rbxm", Model = "PotionTable" },
 	MythicChest = { Path = "Assets/models/Events/MythicChest/mythic_chest.rbxm", Model = "MythicChest" },
 }
 -- A piece with no model yet, or none ever (the hole's and the sell ring's marks), is a half-clear box this size.

@@ -44,10 +44,11 @@ export type TOffer = {
 
 local ShopCore = {}
 
--- What VIP adds to the Gems a run pays.
-ShopCore.VIP_GEMS = 0.1
+-- What VIP adds to the Gems and the XP a run pays, on top of what DOUBLE GEMS and DOUBLE XP make of them.
+ShopCore.VIP_GEMS = 0.2
+ShopCore.VIP_XP = 0.2
 -- What each Roblox friend playing in the same run adds to the Gems it pays (the lobby's queue shows it beforehand).
-ShopCore.FRIEND_GEMS = 0.05
+ShopCore.FRIEND_GEMS = 0.1
 -- How many times as likely the Luck pass makes a lucky spin prize (SpinsCore), a lucky potion rarity (PotionsCore) and
 -- each piece a boss drops (EquipmentDropsService).
 ShopCore.LUCK = 2
@@ -95,7 +96,14 @@ local function gun(name: string, isEquipped: boolean?): TContent
 	return PrizesCore.Gun(name, nil, isEquipped)
 end
 
-local function pass(name: string, title: string, robux: number, description: string, isRandom: boolean?): TOffer
+local function pass(
+	name: string,
+	title: string,
+	robux: number,
+	description: string,
+	isRandom: boolean?,
+	contents: { TContent }?
+): TOffer
 	return {
 		Name = name,
 		Section = "Passes",
@@ -105,7 +113,7 @@ local function pass(name: string, title: string, robux: number, description: str
 		ProductId = 0,
 		GamePassId = (EGamePasses :: any)[name],
 		GiftProductId = (EProducts :: any)[`Gift{name}`],
-		Contents = {},
+		Contents = contents or {},
 		IsRandomItem = isRandom,
 	}
 end
@@ -233,15 +241,15 @@ ShopCore.OFFERS = table.freeze({
 			gems(2000),
 		},
 	},
-	-- The Witch's: the only way to the Potion Flask and Broom Ride, as every class bundle is to its own. Its price and the
-	-- Mandrake's step up to the Gargoyle's by 150 (Balance.md section 18).
+	-- The Witch's: the only way to the Potion Flask and Broom Ride, as every class bundle is to its own. 399 (499 until
+	-- 2026-12-22, the user's): its class and gun are the cheapest, and every bundle gives the same Gems (Balance.md 18).
 	{
 		Name = "WitchBundle",
 		Section = "Featured",
 		Title = "WITCH",
 		Subtitle = "BUNDLE",
 		Description = "Grants the following:\n- Witch class\n- Potion Flask\n- Broom Ride\n- Hexmaster title\n- 2,000 Gems",
-		Robux = 499,
+		Robux = 399,
 		ProductId = 0,
 		GamePassId = EGamePasses.WitchBundle,
 		GiftProductId = EProducts.GiftWitchBundle,
@@ -298,7 +306,9 @@ ShopCore.OFFERS = table.freeze({
 		"Vip",
 		"VIP",
 		349,
-		"A VIP tag over your head and in chat, 10% more Gems from every run, one more free daily spin and one more daily brew in the Mutation Lab."
+		"2,500 Gems at once, a VIP tag over your head and in chat, 20% more Gems and XP from every run, one more free daily spin and one more daily brew in the Mutation Lab.",
+		nil,
+		{ gems(2500) }
 	),
 	-- In pairs, as the screen lays them two to a row.
 	pass(
@@ -318,7 +328,7 @@ ShopCore.OFFERS = table.freeze({
 		"Luck",
 		"DOUBLE LUCK",
 		199,
-		"Twice the chance of the best spins, potions, and boss and mission equipment.",
+		"2x odds: 2,500 Gem spin 2% to 4%, Epic+ potions 15% to 30%, boss and mission equipment.",
 		true
 	),
 	pass("ExtraSpin", "EXTRA DAILY SPIN", 99, "One more free daily spin, every day.", true),
@@ -529,7 +539,11 @@ function ShopCore.RunGemsScale(profile: TProfile.TProfile): number
 end
 
 function ShopCore.RunXpScale(profile: TProfile.TProfile): number
-	return if ShopCore.HasPass(profile, "DoubleXp") then 2 else 1
+	local scale = if ShopCore.HasPass(profile, "DoubleXp") then 2 else 1
+	if ShopCore.HasPass(profile, "Vip") then
+		scale += ShopCore.VIP_XP * scale
+	end
+	return scale
 end
 
 -- How many shards a kill's drop gives. The count, never the drop's chance: a multiplier as Double Gems is, not luck sold.

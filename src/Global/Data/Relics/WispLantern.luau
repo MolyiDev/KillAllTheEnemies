@@ -6,10 +6,11 @@ local TData = require(ReplicatedStorage.Types.TData)
 
 local data: TData.TRelic = {
 	Id = ERelicsIds.WispLantern,
-	Name = "Wisp Lantern",
+	Name = "Ghost Lamp",
 	Enabled = true,
 	Rarity = ERarities.Rare,
 	Icon = EIcons.RelicWispLantern,
+	ModelName = "WispLantern",
 	Description = "Using an ability sets off a burst taking {n}% of the health of monsters around you",
 	PercentScale = 100,
 	Kind = "Lantern",

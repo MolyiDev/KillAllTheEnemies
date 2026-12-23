@@ -13,6 +13,7 @@ local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Co
 local Heading = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Heading)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local ItemCard = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ItemCard)
+local Kept = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Kept)
 local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
@@ -1092,10 +1093,15 @@ function Potions.Build(state: Types.TLabState, actions: Types.TLabActions, shown
 		return Translate.F("{count} / {size} POTIONS", { count = count, size = PotionsCore.BagSize(state.BagSlots()) })
 	end)
 
+	local slots = table.create(3)
+	for index = 1, 3 do
+		slots[index] = vide.show(Kept.InTurn(), function()
+			return slot(state, actions, index)
+		end)
+	end
+
 	return {
-		slot(state, actions, 1),
-		slot(state, actions, 2),
-		slot(state, actions, 3),
+		slots,
 		Parts.Header("YOUR POTIONS", "", Layout.GRID_HEADER_Y, EIcons.PotionBottle, Palette.Gold, {}, gridTitled),
 		Heading.Info({
 			Text = info,
@@ -1129,7 +1135,9 @@ function Potions.Build(state: Types.TLabState, actions: Types.TLabActions, shown
 		end, function()
 			return #state.Potions() > 0 or state.IsDissolving()
 		end, buttons, actions.Dissolve),
-		grid(state, actions, shown),
+		vide.show(Kept.InTurn(), function()
+			return grid(state, actions, shown)
+		end),
 	}
 end
 

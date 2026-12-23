@@ -6,7 +6,7 @@ local luckyOdds = require(ReplicatedStorage.GlobalShared.Utils.luckyOdds)
 local EProducts = require(ReplicatedStorage.Types.Enums.EProducts)
 local TProfile = require(ReplicatedStorage.Types.TProfile)
 
--- A prize: Gems, or XP as a share of a level in percent (the profile's Xp), and how often it is drawn against the
+-- A prize: Gems, or XP as the level plate counts it (PrizesCore.XpOf), and how often it is drawn against the
 -- others. `IsJackpot` is the rare one, drawn in his violet and celebrated harder. `IsLucky`: the Luck pass makes it
 -- that many times as likely (ShopCore.Luck).
 export type TPrize = {
@@ -21,13 +21,13 @@ local SpinsCore = {}
 
 SpinsCore.FREE_PER_DAY = 2
 -- How many one SPIN turns (its count menu, a reel each), what that many cost as set on their products (a pack is
--- cheaper a spin, as the Gem packs give more a Robux: about +9% and +15% more spins for the Robux), and the products
+-- cheaper a spin, as the Gem packs give more a Robux: about +8% and +15% more spins for the Robux), and the products
 -- (0: not on sale yet).
 SpinsCore.COUNTS = table.freeze({ 1, 3, 5 })
 SpinsCore.PRICES = table.freeze({
-	[1] = 25,
-	[3] = 69,
-	[5] = 109,
+	[1] = 9,
+	[3] = 25,
+	[5] = 39,
 } :: { [number]: number })
 SpinsCore.PRODUCTS = table.freeze({
 	[1] = EProducts.ExtraSpin,
@@ -53,6 +53,12 @@ SpinsCore.PRIZES = table.freeze({
 function SpinsCore.FreeLeft(spins: TProfile.TSpins?, today: number, perDay: number): number
 	if not spins or spins.Day ~= today then return perDay end
 	return math.max(perDay - spins.Used, 0)
+end
+
+-- Each prize's chance, 0 to 1, in PRIZES' order: what Draw draws by and what the screen shows (Roblox asks for every
+-- outcome's odds before a paid spin).
+function SpinsCore.Chances(luck: number): { number }
+	return luckyOdds.Chances(SpinsCore.PRIZES, luck)
 end
 
 -- A prize's index in PRIZES, drawn by weight, the lucky ones `luck` times as likely.

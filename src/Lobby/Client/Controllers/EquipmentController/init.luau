@@ -93,6 +93,7 @@ local state: Types.TEquipmentState = {
 	SelectedAt = source(-math.huge),
 	Owned = source({} :: { [number]: boolean }),
 	Equipped = source({} :: { [string]: number }),
+	SureIn = source({} :: { [number]: number }),
 	Pending = source(nil :: Types.TRequest?),
 	ChangedItem = source(0),
 	ChangedSlot = source(""),
@@ -1039,8 +1040,8 @@ end
 function EquipmentController.BenchPresses(
 	equipmentPage: number,
 	cosmeticsPage: number
-): { { Name: string, Page: number?, Press: () -> () } }
-	local presses = {}
+): { { Name: string, Page: number?, Seconds: number?, Press: () -> () } }
+	local presses: { { Name: string, Page: number?, Seconds: number?, Press: () -> () } } = {}
 	for _, filter in Parts.FILTERS do
 		table.insert(presses, {
 			Name = `pieces {filter}`,
@@ -1127,7 +1128,14 @@ local function isNew(key: string, bytes: { number }): boolean
 	return true
 end
 
-ServerNetworkEquipment.Sync.On(function(ownedIds: { number }, equippedIds: { number })
+ServerNetworkEquipment.Sync.On(function(ownedIds: { number }, equippedIds: { number }, sureIn: { number })
+	if isNew("SureIn", sureIn) then
+		local byBoss = {}
+		for index, enemyId in EquipmentCore.DROPPERS do
+			byBoss[enemyId] = sureIn[index] or 0
+		end
+		state.SureIn(byBoss)
+	end
 	local owned: { [number]: boolean }? = nil
 	if isNew("Owned", ownedIds) then
 		owned = {}

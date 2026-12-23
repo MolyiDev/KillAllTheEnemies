@@ -3,7 +3,6 @@
 -- another.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
-local Signal = require(ReplicatedStorage.Packages.Signal)
 local Network = require(ServerScriptService.GlobalServer.Network)
 local TricksCore = require(ReplicatedStorage.GlobalShared.Core.TricksCore)
 local TData = require(ReplicatedStorage.Types.TData)
@@ -16,8 +15,6 @@ local Shared = {}
 Shared.Wearers = {} :: { [Player]: Types.TWearer }
 -- The place's field (EquipmentTricksService.SetField): nil until it is set, and nothing plays meanwhile.
 Shared.Field = nil :: Types.TField?
--- (wearer) A stomp landed: a whole set may tie another trick to it (TricksCore.SETS).
-Shared.OnStomp = Signal.new()
 
 local numberOf: { [TData.TEquipmentTrick]: number } = {}
 for index, trick in TricksCore.ORDER do

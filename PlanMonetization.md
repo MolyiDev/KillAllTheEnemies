@@ -202,6 +202,27 @@ to sell the relics".
     a gamepad button and a phone button clear of the thumbstick and the fire button.
   - Every player sees the same stock and buys their own copies. An item's stock counts per player, so nobody takes
     another player's pick.
+- **The potion table** (in the game since 2026-12-22, played in a solo playtest; its throw, landing and drink have no sounds of
+  their own yet: `Assets/models/TraderRobot/PotionTable/`): a low round
+  table in the middle of the horseshoe, four potions, **free, one a player a visit**, drunk there, gone as GOOBER lands
+  again, on top of the lobby's. All Common, none of Boss shards, the four of one visit equally strong (all common + rarer
+  types, or all rarer + rarer). At Stock's end GOOBER tosses them one by
+  one (`treat.py`): **each stands on his open palm, never hung from his fingers, and lands softly** (the user's: the first
+  take pinned two to a pinch and dropped them at full speed). It is a THROW, one arc under gravity with one tumble, under
+  a second in the air, and the pad's light catches it over its last 2.2 studs only (braked over a whole second it "floated
+  linearly"); the four are out of the jacket and thrown at the side stands' pace. **It is one clip with Stock** (`treat.py`,
+  8.1 s, its arms on `anim/axle`, to replace the uploaded one for both GOOBERs: `axle_stock` into `axle_clips.py` and
+  `stock`'s body into `echo_clips.py`, then `axle_clips.py json`, `clips_to_rbxm.luau`, Stock out of `ids.json`'s "Robot",
+  `upload_clips.py --go`, `game_clips.py`; his arm sound cut again, `Assets/sounds/Review/Stall/ship.py arms`, ARM_TAKE 3): as a clip of its own, cut in, it snapped, since nothing in Stock's end had
+  sent the hands to the lapels (the user saw it). As the left hand throws, the right is already on its way in and the body
+  unwinds. `clear.py` measures what it passes (a hand that follows its bottle up brushes it: it peels off outward).
+  The bottles are `ReplicatedStorage.Models.Potions` (in the Game place since 2026-12-22, sizes in
+  `Assets/models/Potions/export/manifest.json`), each scaled evenly to fit 2.1 wide and 2.4 tall. The table's own upload:
+  read its `SurfaceAppearance.TexturePack` back (`Assets/models/UPLOAD_ROUND5.md`: rate limited, it looks right in Studio and
+  not live).
+  **The counters stand apart so one BUY never reaches two**: the side stands at (+-20.75, -2) turned to 75 degrees, the
+  table at z -6.75 (`table.py`'s STAND, TABLE_Z), `REACH` 8 -> 5.5: every two counters' goods are over 11.3 apart. Fossil
+  Dig's own `stall.json` moves with them.
 - **The dice** (the user's, 2026-12-18): a reroll of the relic counter, for run Gold. Saving Gold for one big shop is
   fine without it: Gold kept back is a gun step skipped (Balance.md 9, the steps as spikes), the stock per item caps
   what a stall sells, and six copies of a relic never pass 1.6 times the waves or twice the boss (Balance.md 19). An

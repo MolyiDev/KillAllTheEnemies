@@ -5,6 +5,7 @@ local ServerScriptService = game:GetService("ServerScriptService")
 local Conch = require(ReplicatedStorage.Packages.conch)
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local ClassesService = require(script.Parent.ClassesService)
+local ComebackService = require(script.Parent.ComebackService)
 local LobbyTutorialService = require(script.Parent.LobbyTutorialService)
 local LoadoutService = require(script.Parent.LoadoutService)
 local LobbyService = require(script.Parent.LobbyService)
@@ -17,8 +18,10 @@ local AbilitiesCore = require(ReplicatedStorage.GlobalShared.Core.AbilitiesCore)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
 local MapsCore = require(ReplicatedStorage.GlobalShared.Core.MapsCore)
+local MissionsCore = require(ReplicatedStorage.GlobalShared.Core.MissionsCore)
 local OrdersCore = require(ReplicatedStorage.GlobalShared.Core.OrdersCore)
 local TitlesCore = require(ReplicatedStorage.GlobalShared.Core.TitlesCore)
+local DailyRewardsCore = require(ReplicatedStorage.Shared.Core.DailyRewardsCore)
 local LobbyTutorialCore = require(ReplicatedStorage.Shared.Core.LobbyTutorialCore)
 local LevelRewardsCore = require(ReplicatedStorage.Shared.Core.LevelRewardsCore)
 local commandContext = require(ServerScriptService.GlobalServer.Utils.commandContext)
@@ -426,6 +429,52 @@ local function registerMaps()
 	})
 end
 
+-- `difficulty <mission|all> <difficulty>` opens the mission's difficulties up to that one and shuts the rest, with every
+-- unlock to play again on the mission map.
+local function registerDifficulty()
+	Conch.register("difficulty", {
+		permissions = { PERMISSION_DEV },
+		description = "Open a mission's difficulties up to one, their unlocks to play again on the mission map.",
+		arguments = function()
+			return CommandTypes.missionOrAll("mission", "The mission, or all."),
+				CommandTypes.difficulty("difficulty", "The hardest one open.")
+		end,
+		callback = function(target: string, name: string)
+			local hardest = 0
+			for index, difficulty in MapsCore.DIFFICULTIES do
+				if string.lower(difficulty) == name then hardest = index end
+			end
+			local names = {}
+			for _, mission in MissionsCore.LIST do
+				if target == ALL or string.lower(mission.Name) == target then table.insert(names, mission.Name) end
+			end
+			if hardest == 0 or #names == 0 then
+				commandContext.Log("error", `Unknown mission or difficulty: {target} {name}`)
+				return
+			end
+
+			local isDone = commit(function(profile)
+				local bests, shown = profile.DifficultyBest or {}, profile.DifficultyShown or {}
+				for _, mission in names do
+					shown[mission] = nil
+					for index, difficulty in MapsCore.DIFFICULTIES do
+						local opening = if index < hardest then MapsCore.UNLOCK_BOSSES[index + 1] else 0
+						local key = MapsCore.DifficultyKey(mission, difficulty)
+						bests[key] = if opening > 0 then MapsCore.BossBest(opening) else nil
+					end
+				end
+				profile.DifficultyBest, profile.DifficultyShown = bests, shown
+			end, LobbyService.SendMapRecords)
+			if isDone then
+				commandContext.Log(
+					"normal",
+					`{table.concat(names, ", ")}: open up to {MapsCore.DIFFICULTIES[hardest]}.`
+				)
+			end
+		end,
+	})
+end
+
 -- `levels set <level>` puts the player at that level with no XP into it; `levels pass` gives the premium row's pass or
 -- takes it back, whether or not it is made on Roblox yet; `levels reset` unclaims every level reward.
 local function registerLevels()
@@ -480,6 +529,35 @@ local function registerLevels()
 					commandContext.Log("normal", "Every level reward is unclaimed.")
 				end
 			end
+		end,
+	})
+end
+
+-- Back after any gap on any day of the streak, as though they had just joined: the gift for coming back is owed by the
+-- real rules, but for the days since the last one, which are forgotten.
+local function registerComeback()
+	Conch.register("comeback", {
+		permissions = { PERMISSION_DEV },
+		description = "Come back as after days away: the welcome back gift and the streak, by the real rules.",
+		arguments = function()
+			return CommandTypes.count("days", "Days away: 3 or more owe the gift."),
+				args.optional(CommandTypes.count("day", "The day of the streak you left on, 1 to 28 (default: yours)."))
+		end,
+		callback = function(days: number, day: number?)
+			local today = DailyRewardsCore.Today(os.time())
+			local lastSeen = today - math.clamp(math.floor(days), 0, 3650)
+			local isWritten = commit(function(profile)
+				if day then
+					-- The day left on is the one after the last claim.
+					local leftOn = math.clamp(math.floor(day), 1, DailyRewardsCore.DAYS)
+					local claimed = (leftOn - 2) % DailyRewardsCore.DAYS + 1
+					profile.Daily = if leftOn == 1 then nil else { Day = claimed, LastDay = lastSeen }
+				elseif profile.Daily then
+					profile.Daily = { Day = profile.Daily.Day, LastDay = lastSeen }
+				end
+				profile.Comeback = { LastSeen = lastSeen }
+			end, ComebackService.Return)
+			if isWritten then commandContext.Log("normal", `Back after {today - lastSeen} days.`) end
 		end,
 	})
 end
@@ -645,7 +723,9 @@ CommandsService.OnStart = function()
 	registerUnlock()
 	registerOrder()
 	registerMaps()
+	registerDifficulty()
 	registerLevels()
+	registerComeback()
 	registerTitles()
 	registerTutorial()
 end

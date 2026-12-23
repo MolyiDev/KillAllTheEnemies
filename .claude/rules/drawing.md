@@ -62,6 +62,9 @@ switches the place's Lighting (Medium: SunRays, DepthOfField off; Low: Bloom, sh
   not move is laid once (each write is an engine call), and `kitLayers.PlaceSized` keeps a copy for every size asked,
   so a size from a moving number makes copies without end: round it to a few steps. **"Has it changed" is asked of a
   number you kept, never of the property**: it holds fewer digits, so `part.Transparency ~= 0.04` is true for ever.
+- **A damped spring stepped once a frame goes through `GlobalClient/Utils/springStep`**, never `velocity += ...` by hand: a
+  stiff one gains speed on every slow frame (stiffness 22 at 24 fps threw the Lich's crown out of the world on a phone,
+  and was perfect on every PC).
 - **A thing of many parts rides one part of it**: every piece on a Weld to its heart, only the heart placed each frame
   (the Boulder: one write a frame where it cost 38).
 - **Never `Pixelated` on an appearance built on an EditableImage**: the engine then samples a tiny copy and the whole

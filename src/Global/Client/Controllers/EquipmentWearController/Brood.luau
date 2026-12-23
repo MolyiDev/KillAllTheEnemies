@@ -8,6 +8,7 @@
 -- the build found clear of the body and every other piece. Each joint's Pivot attachment carries its frame: a turn of
 -- pitch about its X, then of yaw about its Y, as the generator turned them.
 local equipmentPieces = require(script.Parent.Parent.Parent.Utils.equipmentPieces)
+local springStep = require(script.Parent.Parent.Parent.Utils.springStep)
 local BroodReach = require(script.Parent.BroodReach)
 
 local RAD = math.pi / 180
@@ -551,11 +552,6 @@ local function soft(angle: number, low: number, high: number): number
 	return low * math.tanh(angle / low)
 end
 
-local function spring(angle: number, velocity: number, target: number, omega: number, damping: number, dt: number)
-	velocity += (omega * omega * (target - angle) - 2 * damping * omega * velocity) * dt
-	return angle + velocity * dt, velocity
-end
-
 -- A key's value at `t` along `keys` ({ time, value } in order), eased between keys, 0 outside them.
 local function curve(keys: { { number } }, t: number): number
 	if t <= keys[1][1] or t >= keys[#keys][1] then return 0 end
@@ -697,10 +693,10 @@ local function stepLeg(rig: TRig, leg: TLeg, dt: number, now: number, rising: nu
 	end
 	thigh.PitchVelocity -= landed
 	shin.PitchVelocity += landed * 0.6
-	thigh.Yaw, thigh.YawVelocity = spring(thigh.Yaw, thigh.YawVelocity, target[1] * RAD, omega, damping, dt)
-	thigh.Pitch, thigh.PitchVelocity = spring(thigh.Pitch, thigh.PitchVelocity, target[2] * RAD, omega, damping, dt)
-	shin.Pitch, shin.PitchVelocity = spring(shin.Pitch, shin.PitchVelocity, target[3] * RAD, omega, damping, dt)
-	shin.Yaw, shin.YawVelocity = spring(shin.Yaw, shin.YawVelocity, target[4] * RAD, omega, damping, dt)
+	thigh.Yaw, thigh.YawVelocity = springStep(thigh.Yaw, thigh.YawVelocity, target[1] * RAD, omega, damping, dt)
+	thigh.Pitch, thigh.PitchVelocity = springStep(thigh.Pitch, thigh.PitchVelocity, target[2] * RAD, omega, damping, dt)
+	shin.Pitch, shin.PitchVelocity = springStep(shin.Pitch, shin.PitchVelocity, target[3] * RAD, omega, damping, dt)
+	shin.Yaw, shin.YawVelocity = springStep(shin.Yaw, shin.YawVelocity, target[4] * RAD, omega, damping, dt)
 
 	local carried = turn(thigh, thigh.Pitch, thigh.Yaw)
 	equipmentPieces.Move(thigh.Piece, carried)
@@ -727,9 +723,9 @@ local function stepAbdomen(rig: TRig, abdomen: TJoint, dt: number, now: number, 
 	end
 	abdomen.Yaw -= turned * Tune.ABDOMEN_INERTIA
 	abdomen.Pitch, abdomen.PitchVelocity =
-		spring(abdomen.Pitch, abdomen.PitchVelocity, lift * RAD, Tune.ABDOMEN_SPRING, Tune.ABDOMEN_DAMPING, dt)
+		springStep(abdomen.Pitch, abdomen.PitchVelocity, lift * RAD, Tune.ABDOMEN_SPRING, Tune.ABDOMEN_DAMPING, dt)
 	abdomen.Yaw, abdomen.YawVelocity =
-		spring(abdomen.Yaw, abdomen.YawVelocity, sway * RAD, Tune.ABDOMEN_SPRING, Tune.ABDOMEN_DAMPING, dt)
+		springStep(abdomen.Yaw, abdomen.YawVelocity, sway * RAD, Tune.ABDOMEN_SPRING, Tune.ABDOMEN_DAMPING, dt)
 	-- The Yaw may run past its limit by a turn: what is shown eases into it.
 	abdomen.Yaw = math.clamp(abdomen.Yaw, -limit.Sway * OVERRUN * RAD, limit.Sway * OVERRUN * RAD)
 	local pitch = soft(abdomen.Pitch, limit.Drop * RAD, limit.Lift * RAD)
@@ -773,7 +769,7 @@ local function stepFangs(rig: TRig, dt: number, now: number)
 	for _, fang in rig.Fangs do
 		if rig.IsFresh then fang.Pitch = target * RAD end
 		fang.Pitch, fang.PitchVelocity =
-			spring(fang.Pitch, fang.PitchVelocity, target * RAD, Tune.FANG_SPRING, Tune.FANG_DAMPING, dt)
+			springStep(fang.Pitch, fang.PitchVelocity, target * RAD, Tune.FANG_SPRING, Tune.FANG_DAMPING, dt)
 		equipmentPieces.Move(fang.Piece, turn(fang, soft(fang.Pitch, limit.Close * RAD, limit.Spread * RAD), 0))
 	end
 end

@@ -6,6 +6,7 @@ local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local Stats = game:GetService("Stats")
 local GraphicsQualityController =
 	require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.GraphicsQualityController)
 local Meter = require(script.Parent.Meter)
@@ -31,6 +32,8 @@ local Tune = table.freeze({
 	-- marked `+`, which tools/bench joins.
 	PIECE = 700,
 	NOTHING_SECONDS = 4,
+	-- The base case comes again after so many others.
+	BASE_EVERY = 14,
 })
 
 Runner.IsRunning = false
@@ -72,7 +75,9 @@ local function rest(frames: number)
 	end
 end
 
-local function runPhase(phase: Types.TPhase): Types.TReading
+local function runPhase(phase: Types.TPhase): Types.TReading?
+	local hasEnded = phase.Until
+	if hasEnded and hasEnded(0) then return nil end
 	local snaps = 0
 	local framesToSnap = 0
 	local hasFrozen = false
@@ -102,7 +107,7 @@ local function runPhase(phase: Types.TPhase): Types.TReading
 				Meter.Skip()
 			end
 		end
-	until elapsed >= phase.Seconds or isStopping
+	until elapsed >= phase.Seconds or isStopping or (hasEnded ~= nil and hasEnded(elapsed))
 	local reading = Meter.Stop(phase.Name)
 	Meter.OnFrame = nil
 	-- A snap's own frames are over before the next phase is timed: its first frame is often its worst.
@@ -122,7 +127,7 @@ local function rounded(value: any): any
 end
 
 local function runCase(case: Types.TCase, pass: number): any
-	local record: any = { Case = case.Name, Pass = pass, Phases = {} }
+	local record: any = { Case = case.Name, Pass = pass, IsBase = case.IsBase, Phases = {} }
 	local isOk, err = pcall(function()
 		local why = if case.Before then case.Before() else nil
 		if why then
@@ -133,7 +138,9 @@ local function runCase(case: Types.TCase, pass: number): any
 		if askProfiler("Begin") ~= nil then rest(Tune.SNAP_FRAMES) end
 		for _, phase in case.Phases do
 			if isStopping then break end
-			table.insert(record.Phases, runPhase(phase))
+			local reading = runPhase(phase)
+			if reading then table.insert(record.Phases, reading) end
+			if case.IsUp then record.WasOpen = record.WasOpen or case.IsUp() end
 		end
 		if case.Note then record.Note = case.Note() end
 	end)
@@ -177,20 +184,56 @@ local function keep(index: number, record: any)
 	value.Parent = folder
 end
 
--- Whether `name` holds one of `filter`'s words (parted by commas) and none of its words that start with `-`.
+-- Whether `name` holds one of `filter`'s words (parted by commas) and none of its words that start with `-`. A word that
+-- starts with `>` is where to begin (wantedOf), no word of its own.
 local function isWanted(name: string, filter: string): boolean
 	local plain = plainWords(name, "/")
 	local isAsked, isAny = false, false
-	for _, word in string.split(plainWords(filter, "/,%-"), ",") do
+	for _, word in string.split(plainWords(filter, "/,>%-"), ",") do
 		if string.sub(word, 1, 1) == "-" then
 			local left = string.sub(word, 2)
 			if left ~= "" and string.find(plain, left, 1, true) then return false end
+		elseif string.sub(word, 1, 1) == ">" then
+			continue
 		elseif word ~= "" then
 			isAny = true
 			if string.find(plain, word, 1, true) then isAsked = true end
 		end
 	end
 	return isAsked or not isAny
+end
+
+-- The cases `filter` wants, in order, from the first that holds its `>` word on: a bench the phone cut short goes on
+-- from there. The word found in none: nothing, as a word that names no case.
+local function wantedOf(cases: { Types.TCase }, filter: string): { Types.TCase }
+	local from = string.match(plainWords(filter, "/,>%-"), ">([^,]+)")
+	local hasBegun = from == nil
+	local wanted = {}
+	for _, case in cases do
+		if from and string.find(plainWords(case.Name, "/"), from, 1, true) then hasBegun = true end
+		if hasBegun and isWanted(case.Name, filter) then table.insert(wanted, case) end
+	end
+
+	return wanted
+end
+
+type TTurn = { Case: Types.TCase, Pass: number }
+
+-- Every run of every case in order, the base one again after each BASE_EVERY cases and at the end of a bench that long.
+local function turnsOf(cases: { Types.TCase }, base: Types.TCase?): { TTurn }
+	local turns: { TTurn } = {}
+	local basePass = 0
+	for index, case in cases do
+		for pass = 1, case.Times or 1 do
+			table.insert(turns, { Case = case, Pass = pass })
+		end
+		if case == base then basePass = case.Times or 1 end
+		if not base or #cases < Tune.BASE_EVERY or (index % Tune.BASE_EVERY ~= 0 and index ~= #cases) then continue end
+		basePass += 1
+		table.insert(turns, { Case = base, Pass = basePass })
+	end
+
+	return turns
 end
 
 local function makeLabel(): (TextLabel, ScreenGui)
@@ -221,10 +264,12 @@ function Runner.Run(cases: { Types.TCase }, filter: string, finish: () -> ())
 	if Runner.IsRunning then return end
 	Runner.IsRunning = true
 	isStopping = false
-	local wanted = {}
+	local wanted = wantedOf(cases, filter)
+	local base: Types.TCase? = nil
 	for _, case in cases do
-		if isWanted(case.Name, filter) then table.insert(wanted, case) end
+		if case.IsBase then base = case end
 	end
+	local turns = turnsOf(wanted, base)
 	if RunService:IsStudio() then
 		local old = ReplicatedStorage:FindFirstChild("BenchResults")
 		if old then old:Destroy() end
@@ -237,7 +282,8 @@ function Runner.Run(cases: { Types.TCase }, filter: string, finish: () -> ())
 	say("START", {
 		PlaceId = game.PlaceId,
 		PlaceVersion = game.PlaceVersion,
-		Cases = #wanted,
+		Cases = #turns,
+		MemoryMb = Stats:GetTotalMemoryUsageMb(),
 		Filter = filter,
 		Tier = GraphicsQualityController.Tier(),
 		Scale = GraphicsQualityController.Scale(),
@@ -250,16 +296,14 @@ function Runner.Run(cases: { Types.TCase }, filter: string, finish: () -> ())
 		task.wait(Tune.NOTHING_SECONDS)
 	end
 	local count = 0
-	for index, case in wanted do
-		for pass = 1, case.Times or 1 do
-			if isStopping then break end
-			label.Text = `BENCH {index}/{#wanted}  {case.Name}`
-			say("CASE", { Case = case.Name, Pass = pass })
-			local record = runCase(case, pass)
-			count += 1
-			keep(count, record)
-			say("RESULT", brief(record))
-		end
+	for index, turn in turns do
+		if isStopping then break end
+		label.Text = `BENCH {index}/{#turns}  {turn.Case.Name}`
+		say("CASE", { Case = turn.Case.Name, Pass = turn.Pass })
+		local record = runCase(turn.Case, turn.Pass)
+		count += 1
+		keep(count, record)
+		say("RESULT", brief(record))
 	end
 
 	pcall(finish)

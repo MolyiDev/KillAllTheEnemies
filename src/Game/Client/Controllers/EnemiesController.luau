@@ -89,8 +89,8 @@ local SNAP_DISTANCE_SQ = 25 * 25
 local STALE_TIME = 1
 
 local Tune = table.freeze({
-	-- Bodies kept ready per type. Spawns pour at RoundCore.SPAWNS_PER_SECOND (20), well under what the refill
-	-- builds, so this only covers the first moments of a round.
+	-- Bodies kept ready per type, for the first moments of a round. Spawns pour at RoundCore.SPAWNS_PER_SECOND (20,
+	-- times the squad's scale: 80 for four); past the reserve a body is cloned for (MAX_CLONES_PER_FRAME).
 	RESERVE_TARGET = 16,
 	-- Clone() calls a frame, whatever for (~0.8 ms each on an R6 zombie rig).
 	MAX_CLONES_PER_FRAME = 5,
@@ -98,6 +98,8 @@ local Tune = table.freeze({
 	MAX_RESERVE_CLONES_PER_FRAME = 2,
 	-- Bodies handed a rig a frame. One off the reserve is a parent and two loaded tracks, so this rarely binds.
 	MAX_RIGS_PER_FRAME = 8,
+	-- Rigs destroyed a frame: past it one waits its turn far away (destroyRig).
+	MAX_DESTROYED_PER_FRAME = 6,
 	-- Bodies ragdolling or sinking at once. Past it a kill vanishes on the spot.
 	MAX_CORPSES = 40,
 	-- Rigs kept parked for reuse, at most, of each type.
@@ -461,6 +463,9 @@ local Swap = {
 	ToPlain = {} :: { number },
 	ToFlash = {} :: { number },
 	Queued = {} :: { [number]: boolean },
+	-- Rigs waiting to be destroyed, and how many more may be this frame (destroyRig). Here for want of a local.
+	Doomed = {} :: { Model },
+	DestroysLeft = Tune.MAX_DESTROYED_PER_FRAME,
 }
 -- The order they are taken in (Step), made once.
 Swap.InOrder = table.freeze({ Swap.ToPlain, Swap.ToFlash })
@@ -1017,8 +1022,23 @@ local function forgetTracks(model: TData.TEnemyModel)
 	forgetBlend(model)
 end
 
--- A rig going for good: its tracks forgotten, the instance (and its Highlight) destroyed.
+function Swap.StepDoomed()
+	Swap.DestroysLeft = Tune.MAX_DESTROYED_PER_FRAME
+	while Swap.DestroysLeft > 0 do
+		local model = table.remove(Swap.Doomed)
+		if not model then return end
+		Swap.DestroysLeft -= 1
+		model:Destroy()
+	end
+end
+
+-- A rig going for good: its tracks forgotten, the instance (and its Highlight) destroyed. A nuke or a blast kills
+-- hundreds in a frame, whose instances all going in it held a phone 0.4 s: past a few a frame a rig is only put out of
+-- sight, its Highlight's slot freed, and goes on a later one.
 local function destroyRig(model: TData.TEnemyModel)
+	local isPutOff = Swap.DestroysLeft <= 0 and rigHomes[model] ~= nil
+	-- Stopped first: a clip still playing writes Root back.
+	if isPutOff then stopAll(model) end
 	local home = rigHomes[model]
 	if home then
 		homeUse[home] -= 1
@@ -1030,7 +1050,16 @@ local function destroyRig(model: TData.TEnemyModel)
 	rigData[model] = nil
 	rigKeys[model] = nil
 	rigBones[model] = nil
-	model:Destroy()
+	if not isPutOff then
+		Swap.DestroysLeft -= 1
+		model:Destroy()
+		return
+	end
+
+	model.PrimaryPart.Root.Transform = FAR_AWAY_CFRAME
+	local highlight = model:FindFirstChild("Flash")
+	if highlight then highlight:Destroy() end
+	table.insert(Swap.Doomed, model)
 end
 
 -- The outline of the last few, seen through walls so they can be found. Off, the Flash is back to a hit flash.
@@ -3020,6 +3049,7 @@ EnemiesController.OnStart = function()
 	RunService.PreSimulation:Connect(frameLabel("EnemiesController", function(dt: number)
 		EnemyImpacts.BeginFrame()
 		debug.profilebegin("Enemies.rigs")
+		Swap.StepDoomed()
 		local budget = drainRigQueue(Tune.MAX_CLONES_PER_FRAME)
 		local unbuilt = if budget > 0 then table.remove(unbuiltRigs) else nil
 		if unbuilt then

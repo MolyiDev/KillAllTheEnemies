@@ -4,7 +4,7 @@ local EEquipmentIds = require(ReplicatedStorage.Types.Enums.Data.EEquipmentIds)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local TData = require(ReplicatedStorage.Types.TData)
 
--- The Brood set (EquipmentCore.SETS): the Spider Queen's jawbone under the wearer's mouth, hinged on the sides of the
+-- The Brood set (TEquipment.Set): the Spider Queen's jawbone under the wearer's mouth, hinged on the sides of the
 -- head, her chelicerae and steel fangs under it. Every hit of every weapon poisons (TricksCore.TRICKS.Bite.POISON).
 local POISON: TData.TDebuffMark = { Debuff = "Poison", Strength = 0.002 }
 local KINDS: { TData.TDamageKind } =
@@ -19,7 +19,7 @@ local data: TData.TEquipment = {
 	Name = "Queen's Fangs",
 	Enabled = true,
 	Slot = "Head",
-	Rarity = "Legendary",
+	Rarity = "Rare",
 	Description = "Her jaw still bites. Everything you hit is poisoned, and her legs bring you the fallen to eat.",
 	Stats = { { Stat = "PoisonDamage", Value = 0.15 } },
 	Marks = marks,
@@ -29,7 +29,7 @@ local data: TData.TEquipment = {
 	Icon = EIcons.LookQueensFangs,
 	Colors = { "Bone", "Strap", "Fangs" },
 	Glow = "Fangs",
-	Drop = { Enemy = EEnemiesIds.SpiderQueen, Chance = 0.03 },
+	Drop = { Enemy = EEnemiesIds.SpiderQueen, Chance = 0.04 },
 	Set = "Brood",
 }
 

@@ -20,8 +20,11 @@ local vide = require(ReplicatedStorage.Packages.vide)
 local NetworkMeta = require(StarterPlayer.StarterPlayerScripts.GlobalClient.NetworkMeta)
 -- Through PlayerScripts, the copy that runs: requiring the StarterPlayer one would load a second controller.
 local ProfileController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.ProfileController)
+local ShopController = require(script.Parent.ShopController)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
+local PrizesCore = require(ReplicatedStorage.GlobalShared.Core.PrizesCore)
+local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
 local SwitchesCore = require(ReplicatedStorage.GlobalShared.Core.SwitchesCore)
 local SpinsCore = require(ReplicatedStorage.Shared.Core.SpinsCore)
 local ESystems = require(ReplicatedStorage.Types.Enums.ESystems)
@@ -54,6 +57,8 @@ local Tune = table.freeze({
 	AFTER_SPIN_BECKON_DELAY = 0.15,
 	-- A spin the server never answered is given up after this long.
 	ANSWER_TIMEOUT = 6,
+	-- The benchmark's spin (BenchSpin) is answered after this, about as a server far away does.
+	BENCH_ANSWER = 0.6,
 	-- A batch's reels are thrown this far apart, top first, and land at least this far apart, the last one a beat later
 	-- still, so the eye follows them down.
 	THROW_STAGGER = 0.07,
@@ -92,6 +97,7 @@ local state: Types.TSpinsState = {
 	ReelsAt = source(-math.huge),
 	Batch = source(1),
 	Price = source(0),
+	Luck = source(1),
 	Rests = source(table.clone(Tune.RESTS)),
 	Spins = source({} :: { Types.TSpin }),
 	PillAt = source(Vector2.zero),
@@ -268,8 +274,8 @@ local function finish()
 	isLandingGems(false)
 end
 
--- Throws `count` reels, top first.
-local function startSpin(count: number)
+-- Throws `count` reels, top first; the server is asked what they land on, unless `isShow` (BenchSpin).
+local function startSpin(count: number, isShow: boolean?)
 	local now = UiClock.Now()
 	local rests = state.Rests()
 	local spins = table.create(count)
@@ -285,6 +291,7 @@ local function startSpin(count: number)
 	end)
 	stir(now + Tune.ANSWER_TIMEOUT)
 	uiSounds.Play("ReelStart")
+	if isShow then return end
 	ClientNetworkSpins.Spin.Fire(count)
 end
 
@@ -427,9 +434,7 @@ local function land(prizes: { number })
 			plan.Pieces = Payout.Count(data)
 			if data.Kind == "Xp" then
 				-- Over a level the pieces fill the old level's bar to its end.
-				local start = xpAt % 100
-				plan.BarFrom = start / 100
-				plan.BarTo = math.min(start + data.Amount, 100) / 100
+				plan.BarFrom, plan.BarTo = PrizesCore.BarSpan(ProfileController.Level, xpAt, data.Amount)
 				xpAt += data.Amount
 			end
 			doneAt = math.max(doneAt, (plan.PayAt :: number) + Payout.SECONDS)
@@ -521,6 +526,22 @@ local function stepSpin(now: number)
 	beckon(now + Tune.AFTER_SPIN_BECKON_DELAY)
 end
 
+-- For the benchmark: as many reels as stand on the page turned and landed, one on each prize, with nothing spun or paid.
+function SpinsController.BenchSpin()
+	local count = state.Reels()
+	if #state.Spins() > 0 or count == 0 then return end
+	startSpin(count, true)
+	task.delay(Tune.BENCH_ANSWER, function()
+		local prizes = table.create(count)
+		for index = 1, count do
+			prizes[index] = (index - 1) % #SpinsCore.PRIZES + 1
+		end
+		vide.batch(function()
+			land(prizes)
+		end)
+	end)
+end
+
 -- Whether the page is on show. Reads a vide source.
 function SpinsController.IsShown(): boolean
 	return state.IsOpen()
@@ -539,6 +560,12 @@ function SpinsController.BuildPage(lift: () -> number, shape: () -> Shape.TShape
 	-- Drawn only while it is on show or still leaving: hidden, the page costs nothing.
 	local isDrawn = vide.derive(function(): boolean
 		return state.IsOpen() or state.Now() - state.ToggledAt() < Screen.LEAVE_SECONDS
+	end)
+	-- As the server's ShopCore.Luck, by the server's own answer: the pass does nothing where paid random items are
+	-- restricted.
+	vide.effect(function()
+		local isLucky = ShopController.Owns("Luck") and not ShopController.IsRandomRestricted()
+		state.Luck(if isLucky then ShopCore.LUCK else 1)
 	end)
 	local page, flights, shake = Screen.Build(state, actions, lift, shape)
 	flightLayer = create("Frame")({

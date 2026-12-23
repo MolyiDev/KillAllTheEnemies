@@ -93,6 +93,8 @@ return {
 	vide = vide,
 	controls = {
 		Moment = { "Rest", "Enter", "Claim", "Week", "Prize", "Owned", "Refused", "Locked", "Focus" },
+		-- Days away put the streak back a week: the header says it is safe.
+		IsSlipped = false,
 		-- The art behind day 7's prize (Showcase.LOOKS); Game is the look the game draws.
 		Look = { "Game", table.unpack(Showcase.LOOKS) },
 	},
@@ -162,6 +164,11 @@ return {
 		}, Shell.Lift(top, 1, state.IsOpen))
 		local back, middle, front = Shell.Build(shell, { Close = noop, PickTab = noop }, {
 			Day = state.Day,
+			HasSlipped = if props.controls.IsSlipped()
+				then function(): boolean
+					return state.IsClaimable()
+				end
+				else nil,
 			FreePerDay = function(): number
 				return 2
 			end,

@@ -91,6 +91,7 @@ local function clear()
 	local kind = running
 	if kind then kind.Reset() end
 	mission, running = nil, nil
+	RoundService.MissionName = nil
 	isStageOn, isDone = false, false
 	EventsService.KeepOut(nil)
 	send()
@@ -102,6 +103,7 @@ local function begin(data: TData.TMission, round: number)
 	if not kind then return end
 	kind.Reset()
 	mission, running = data, kind
+	RoundService.MissionName = data.Name
 	stagesDone = 0
 	nextRound = math.max(data.StageRounds[1], round)
 	retryAt = 0

@@ -8,6 +8,7 @@ local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local GunPicture = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.GunPicture)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
+local Kept = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Kept)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local Stamp = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Stamp)
 local TextFit = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TextFit)
@@ -305,13 +306,18 @@ function All.Build(state: Types.TState, actions: Types.TActions, bottom: number)
 
 	local cards = table.create(#guns)
 	for index, gun in guns do
-		cards[index] = card(state, actions, index, gun, elapsed, top)
+		cards[index] = vide.show(Kept.InTurn(), function(): Instance
+			return card(state, actions, index, gun, elapsed, top)
+		end)
 	end
 
 	local page = create("Frame")({
 		Name = "All",
 		Size = UDim2.fromScale(1, 1),
 		BackgroundTransparency = 1,
+		Visible = function(): boolean
+			return state.Tab() ~= 1
+		end,
 		ZIndex = 3,
 		cards,
 	}) :: Frame

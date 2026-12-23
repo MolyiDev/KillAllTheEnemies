@@ -19,6 +19,7 @@ local SwitchesCore = require(ReplicatedStorage.GlobalShared.Core.SwitchesCore)
 local LobbyTutorialCore = require(ReplicatedStorage.Shared.Core.LobbyTutorialCore)
 local EEconomySources = require(ReplicatedStorage.Types.Enums.EEconomySources)
 local TData = require(ReplicatedStorage.Types.TData)
+local TProfile = require(ReplicatedStorage.Types.TProfile)
 local TPlayerEvents = require(ReplicatedStorage.Types.Events.TPlayerEvents)
 
 local ServerNetworkClasses = NetworkMeta.Server.Classes
@@ -26,18 +27,23 @@ local ClientNetworkClasses = NetworkMeta.Client.Classes
 
 local ClassesService = {}
 
--- Sends every class's ability levels and whether it is owned (Classes.Sync).
+-- Sends every class's ability levels and whether it is owned (Classes.Sync): one not owned at the levels it would start
+-- at now (AbilitiesCore.StartLevel), so its screen shows the head start before it is bought.
 function ClassesService.Sync(player: Player)
 	local profile = DatabaseService.Get(player)
 	if not profile then return end
 
 	local classes = table.create(#DataCore.Classes.All)
 	for index, class in DataCore.Classes.All do
-		classes[index] = {
-			Class = class.Id,
-			Levels = AbilitiesCore.SlotLevels(profile.AbilityLevels, class),
-			Owned = table.find(profile.OwnedClasses, class.Id) ~= nil,
-		}
+		local isOwned = table.find(profile.OwnedClasses, class.Id) ~= nil
+		local levels = AbilitiesCore.SlotLevels(profile.AbilityLevels, class)
+		if not isOwned then
+			local start = AbilitiesCore.StartLevel(profile.OwnedClasses, profile.AbilityLevels, class)
+			for slot, level in levels do
+				levels[slot] = math.max(level, start)
+			end
+		end
+		classes[index] = { Class = class.Id, Levels = levels, Owned = isOwned }
 	end
 
 	ServerNetworkClasses.Sync.Fire(player, classes)
@@ -63,6 +69,11 @@ SwitchesCore.ObserveHeld(function()
 	end
 end)
 
+-- A class got from anywhere: bought here, or in a bundle or a gift, which this screen never asked for.
+DatabaseService.OnProfileChanged:Connect(function(player: Player, profile: TProfile.TProfile, old: TProfile.TProfile?)
+	if old and #profile.OwnedClasses ~= #old.OwnedClasses then ClassesService.Sync(player) end
+end)
+
 ClassesService.OnDataLoaded = function(player: Player)
 	ClassesService.Sync(player)
 	ClassesService.SyncEquipped(player)
@@ -74,17 +85,18 @@ end :: TPlayerEvents.OnDataLoaded
 ClientNetworkClasses.Buy.On(function(player: Player, classId: number)
 	local class = DataCore.Classes.ById[classId]
 	local price = if class and isOffered(class) then class.Price else nil
-	if class and price then
-		DatabaseService.Update(player, function(profile)
-			if table.find(profile.OwnedClasses, class.Id) or profile.Gems < price then return false end
+	local isBought = class ~= nil
+		and price ~= nil
+		and DatabaseService.Update(player, function(profile)
+			if profile.Gems < price or not AbilitiesCore.GiveClass(profile, class) then return false end
 			profile.Gems -= price
 			AnalyticsEventsService.SetSource(profile, EEconomySources.Class, class.Name)
-			table.insert(profile.OwnedClasses, class.Id)
 			return true
 		end)
-	end
 
-	ClassesService.Sync(player)
+	-- One bought is answered as the profile changes (OnProfileChanged): a second Sync could be taken for the answer to a
+	-- level asked for after it.
+	if not isBought then ClassesService.Sync(player) end
 end)
 
 -- No character needed, as for Buy. Each check is made again inside the write, on the profile as it is then.

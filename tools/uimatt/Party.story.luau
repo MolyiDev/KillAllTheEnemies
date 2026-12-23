@@ -5,8 +5,10 @@
 --     --controls '{"Moment": "Rest"}' --dir <out>
 -- The planet is the game's (MissionMapController/Globe, filmed by Assets/ui/missionmap/game/film.sh); a plain disc stands
 -- in for it here, turned by the same maths (Turn), so the badges stand where they do in the game.
--- Moment: Rest (the host alone, Break the Crystals on Normal, a party of 4, Nightmare and Hell locked), Locked (Hard
--- locked too, the first boss not killed yet), Enter (the screen coming in), Pick (a mission not open yet put on the
+-- Moment: Rest (the host alone, Break the Crystals on Normal, a party of 4, Hard open, Nightmare next), Locked (Hard
+-- next, the first boss not killed yet), Unlock (Hard's padlock gives and Nightmare says what it asks), UnlockTwo (Hard,
+-- then Nightmare), UnlockEnter (the screen coming in with an unlock to play), Sealed (every rung past Hard untold: `--actions` presses Hell), Turn
+-- (to the drill, whose ladder is untouched), Enter (the screen coming in), Pick (a mission not open yet put on the
 -- page), Difficulty (Hell picked, every one open), Size (a party of 2), Access (friends), Join (a friend sits down), Votes (two friends vote, one changes their mind, both agree), Guest
 -- (a friend's own screen: the host picks Hard meanwhile), Create (CREATE: the corners close on the mission's badge and the view
 -- goes back up), Hurry (the last seconds to pick), Fling (the globe thrown by hand), for `rur-native sequence`.
@@ -21,6 +23,7 @@ local MissionsCore = require(ReplicatedStorage.GlobalShared.Core.MissionsCore)
 local PadsCore = require(ReplicatedStorage.Shared.Core.PadsCore)
 local EEquipmentIds = require(ReplicatedStorage.Types.Enums.Data.EEquipmentIds)
 local Party = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.LobbyController.Party)
+local PartyParts = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.LobbyController.Party.Parts)
 local PadExit = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.LobbyController.Party.Exit)
 local Turn = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.MissionMapController.Turn)
 
@@ -99,6 +102,11 @@ return {
 		Moment = {
 			"Rest",
 			"Locked",
+			"Unlock",
+			"UnlockTwo",
+			"UnlockEnter",
+			"Sealed",
+			"Turn",
 			"Enter",
 			"Pick",
 			"Difficulty",
@@ -144,15 +152,25 @@ return {
 			IsHost = source(not isGuest),
 			Members = source(if isWithFriends then { member(1, 0), member(2, 0), member(3, 0) } else { member(1, 0) }),
 			MapPins = source({}),
-			ChoosingAt = source(if moment == "Enter" then at else -math.huge),
+			ChoosingAt = source(if moment == "Enter" or moment == "UnlockEnter" then at else -math.huge),
 			BossKills = source({}),
 			-- Normal's first boss killed, so Hard is open and Nightmare and Hell locked; every one open to pick Hell.
 			DifficultyBests = source({
-				Baseplate = if moment == "Difficulty"
+				Crystals = if moment == "Difficulty"
 					then { 40, 40, 40, 0 }
-					elseif moment == "Locked" then { 12, 0, 0, 0 }
-					else { 20, 12, 0, 0 },
+					elseif moment == "Locked" or moment == "Sealed" then { 0, 0, 0, 0 }
+					elseif moment == "UnlockTwo" then { 40, 40, 0, 0 }
+					else { 20, 0, 0, 0 },
+				Drill = { 0, 0, 0, 0 },
 			}),
+			DifficultyShown = source({}),
+			UnlockFrom = source(1),
+			UnlockAt = source(
+				if moment == "Unlock" or moment == "UnlockTwo"
+					then at
+					elseif moment == "UnlockEnter" then at + PartyParts.Unlock.AFTER_OPEN
+					else -math.huge
+			),
 			Level = source(4),
 			PickPlayers = source(4),
 			PickDifficulty = source(MapsCore.DIFFICULTIES[1]),
@@ -196,10 +214,13 @@ return {
 				state.IsChoosing(false)
 			end,
 			PickDifficulty = function(difficulty: string)
+				local index = table.find(MapsCore.DIFFICULTIES, difficulty) or 1
+				if not PartyParts.IsDifficultyOpen(state, PartyParts.PickedMission(state), index) then return end
 				state.DifficultyFrom(state.PickDifficulty())
 				state.PickDifficulty(difficulty)
 				state.DifficultyAt(os.clock())
 			end,
+			DifficultyShown = function() end,
 			PickMission = function(id: number)
 				state.MissionFrom(state.PickMission())
 				state.PickMission(id)
@@ -220,6 +241,9 @@ return {
 		end
 		if moment == "Pick" then step(0, function()
 			actions.PickMission(3)
+		end) end
+		if moment == "Turn" then step(0, function()
+			actions.PickMission(2)
 		end) end
 		if moment == "Difficulty" then step(0, function()
 			actions.PickDifficulty("Hell")
@@ -296,7 +320,7 @@ return {
 				Turn.Step(turn, places, dt)
 				-- From stepping on the pad: 1.35 s to the screen (Party.MAP_SECONDS), the first 1 of it on the pods.
 				local out, spin = 1, 0
-				if moment == "Enter" then
+				if moment == "Enter" or moment == "UnlockEnter" then
 					out = math.clamp((now - at + 0.35) / 1.15, 0, 1)
 					spin = 1.5 * (1 - out) ^ 3
 				end

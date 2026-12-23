@@ -6,10 +6,11 @@ local TData = require(ReplicatedStorage.Types.TData)
 
 local data: TData.TRelic = {
 	Id = ERelicsIds.CrocScale,
-	Name = "Croc Scale",
+	Name = "Croc Skin",
 	Enabled = true,
 	Rarity = ERarities.Common,
 	Icon = EIcons.RelicCrocScale,
+	ModelName = "CrocScale",
 	Description = "Take {n}% less damage",
 	PercentScale = 100,
 	Stats = {

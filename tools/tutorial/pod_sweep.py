@@ -6,7 +6,7 @@ never of Eyes.
 
     python3 tools/tutorial/pod_sweep.py [scenes, 400 by default] [--src=<folder>]
 
-`--src`: Eyes, Boarding and Escape read from there in place of src (a copy kept from before a change).
+`--src`: Eyes, Curve, Boarding and Escape read from there in place of src (a copy kept from before a change).
 
 Prints: floors tried, places found by pass (PodSpot.Find), how far off they stand, those with ground or rock through
 their foot; for each shot how many eyes had something seen between them and the pod (`blocked`), how many frames had 3 or
@@ -18,6 +18,7 @@ The field's crystals are read from a tutorial playtest's client when one runs, a
 when none does."""
 import json
 import os
+import re
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -53,7 +54,7 @@ return out
 """
 PRELUDE = """
 local SSS, RS = game:GetService("ServerScriptService"), game:GetService("ReplicatedStorage")
-local HttpService = game:GetService("HttpService")
+local HttpService, Lighting = game:GetService("HttpService"), game:GetService("Lighting")
 local CRYSTALS = HttpService:JSONDecode([=[@CRYSTALS@]=])
 local SCENES = @SCENES@
 local UP = Vector3.yAxis
@@ -104,12 +105,16 @@ field.Parent = arena
 world.Parent = game:GetService("CoreGui")
 -- Copies: a module required before keeps its old source.
 local PodSpot = require(SSS.Server.Services.TutorialService.PodSpot:Clone())
-local eyesModule = Instance.new("ModuleScript")
-eyesModule.Source = HttpService:JSONDecode([==[@EYES@]==])
-local Eyes = require(eyesModule)
+local function fromSource(source)
+	local module = Instance.new("ModuleScript")
+	module.Source = HttpService:JSONDecode(source)
+	return require(module)
+end
+local Eyes = fromSource([==[@EYES@]==])
+local Curve = fromSource([==[@CURVE@]==])
+local dropPodShow = { Tune = { @LIFT@ } }
 local podClips = require(RS.GlobalShared.Utils.podClips)
-local function ease(u) u = math.clamp(u, 0, 1) return u * u * (3 - 2 * u) end
-local function span(t, a, b) return math.clamp((t - a) / (b - a), 0, 1) end
+local ease, span = Curve.Ease, Curve.Span
 local Boarding, Escape, Remains = {}, {}, {}
 local BossesCore = require(RS.Shared.Core.BossesCore)
 """
@@ -259,9 +264,9 @@ for n = 1, SCENES do
 	local T = Boarding.T
 	for i = 0, 60 do
 		local t = i / 60 * (T.BLAST + 3)
-		local eye, look = Boarding.View(shots, t, pod.Position + UP * (23 * math.max(t - T.BLAST - 0.4, 0) ^ 2), T.BLAST + 3)
+		local eye, look = Boarding.View(shots, t)
 		local kind = if t < T.DOME then "door" elseif t < T.LIFT then "dome" else "lift"
-		count(kind, eye, Vector3.new(look.X, math.min(look.Y, pod.Y + 20), look.Z))
+		count(kind, eye, look)
 	end
 	if bad then out.spoiled += 1 end
 	if n % 20 == 0 then task.wait() end
@@ -379,8 +384,12 @@ def main():
     heap = text[text.index("function Boarding.HeapBox"):text.index("-- The ground the scene is seen on")]
     beats = text[text.index("local IN_FROM"):text.index("local Tune = table.freeze")]
     shots = text[text.index("local function doorShot"):text.index("-- ============================== The copy\n")]
-    eyes = json.dumps(open(os.path.join(folder, "Eyes.luau")).read())
-    code = PRELUDE.replace("@CRYSTALS@", json.dumps(crystals)).replace("@SCENES@", str(scenes)).replace("@EYES@", eyes) + heap + beats
+    eyes, curve = (json.dumps(open(os.path.join(folder, name)).read()) for name in ("Eyes.luau", "Curve.luau"))
+    # The pod's own climb, which the lift-off's lens follows.
+    show = open(os.path.join(ROOT, "src/Game/Client/Utils/dropPodShow.luau")).read()
+    lift = " ".join(re.findall(r"^\tLIFT_(?:DELAY|ACCEL) = [\d.]+,", show, re.M))
+    code = PRELUDE.replace("@CRYSTALS@", json.dumps(crystals)).replace("@SCENES@", str(scenes))
+    code = code.replace("@EYES@", eyes).replace("@CURVE@", curve).replace("@LIFT@", lift) + heap + beats
     # Scene 13's lens before his skull, and where a jump lays his remains.
     if "function Boarding.RunView" in text:
         # The run's own numbers, for where its lens rides.
@@ -390,6 +399,14 @@ def main():
     shots += text[text.index("local BEFORE_SKULL"):text.index("-- Scene 13: THE DIG, AFTER's camera")]
     dig = open(os.path.join(os.path.dirname(STATION), "Dig.luau")).read()
     shots = dig[dig.index("local HEAD_IN_HEAP"):dig.index("local SKULL_MIDDLE")] + "local Dig = { SKULL = { Head = HEAD_IN_HEAP, Eye = EYE } }\n" + shots
+    # Where his eyes' embers stand, which scene 13's lens goes in on.
+    fire = open(os.path.join(os.path.dirname(STATION), "EyeFire.luau")).read()
+    deep, narrows = (re.search(rf"^\t{name} = ([\d.]+),", fire, re.M).group(1) for name in ("DEEP", "NARROWS"))
+    socket = f"local EyeFire = {{}}\ndo\nlocal Tune = {{ DEEP = {deep}, NARROWS = {narrows} }}\n"
+    socket += fire[fire.index("local MIDDLE"):fire.index("-- The ember, a cell a pixel")]
+    socket += re.search(r"^local HEART = .*\n", fire, re.M).group(0)
+    socket += fire[fire.index("local function inSocket"):fire.index("local function newPart")] + "end\n"
+    shots = socket + shots
     remains = open(os.path.join(ROOT, "src/Game/Client/Controllers/TutorialController/Remains.luau")).read()
     tune = remains[remains.index("\tOUTS ="):remains.index("LEVEL = 1.2,")] + "LEVEL = 1.2 }\n"
     shots += "local Tune = {" + tune

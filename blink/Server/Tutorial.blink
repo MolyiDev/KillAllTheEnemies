@@ -1,0 +1,7 @@
+-- The run about to start is the tutorial (TutorialService.SetOn), told while the loading screen is still up: what its
+-- intro opens on is fetched under it, never in a black after it.
+event Coming {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync
+}

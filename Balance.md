@@ -607,6 +607,124 @@ waves 1 to 20, 1,450 over 60 to 100 and 890 over 150 to 200; Gold did not pile u
   levels alone cut a deep run's Gems (5,969 -> 4,983 by 200: faster waves see fewer events, which come by time).
 - DOUBLE YOUR GEMS' tiers (section 18) keep a deep run's doubling from being a pack's worth for 33 Robux.
 
+### The highest wave (2026-12-22)
+
+**Everything a player can carry, counted** (`tools/lune/deep.luau`, its settings in its header): the ladder's guns at
+their loadout level and the tier 4 gun picked (`GUN4`, `LOADOUT_LEVEL`), the class and its level (the Lich's Doom on a
+boss too: +15%), the Tyrant set played beside the gun and the pieces' stats (`SET`, `EQUIP`), the potions drunk, the
+pod's and the stall's cards, every relic chest, the stall, the run weapon levels, the squad (`PLAYERS`) and the Robux
+bought in a run (`MYTHIC_CHEST`, `GOLD_PACKS`, `NUKE`), on Fossil Dig, where every squad is sent (the T-Rex its only
+boss). A quick player skipping (`PACE` 0.5), who never moves and is never hurt, so how many blows down them is printed
+beside. **Bosses are the wall**: a wave is short to the end (never quicker than its bodies spawn), while a boss's health
+grows 1.36 times every 20 waves on top of the waves'. The ceiling is where a boss fight passes 30 and 60 minutes, over
+four draws of the run's luck (`PLAY_SEED` 1, 2, 3, 7: which relics and cards turn up moves it by about 80 waves):
+
+| Player, solo | Kit | 30 minute boss | 60 minute boss | Hours to wave 400 |
+| --- | --- | --- | --- | --- |
+| Today's usual | Human level 1, the free ladder at level 1 | 200 | 240 | 38 |
+| The best without Robux | Laser Cannon (black market shards), every ladder gun at level 6, Lich level 6 played well, the Tyrant set and the Bravo Pack, two Mythic Gold Hunters (the free slot and the 100,000 Gem one) | 360 to past 400 | about 400 to 470 | 7 to 9 |
+| The best with Robux before the run (stays on the boards) | the same with the Shark Launcher at level 6 and a third Mythic Gold Hunter (the slot pass) | 380 to 460 | 400 to 500 | 6.5 to 7 |
+| Robux in the run too (off the boards) | the same, a Mythic Chest and a $99,999 pack at every rest, every boss nuked | none | none | 4.5 (about 15,000 Robux to 600) |
+
+- **A squad of four went no further** (the best with Robux: 30 minutes at 420 against 440 solo, wave 400 in 13 hours
+  against 6.5): every player's Gold was a share of a wave 2.5 times the size, so fewer levels and relics, and a wave of
+  2.5 times the bodies took as long to spawn. **Since the evening of 2026-12-22 a squad's wave is a whole solo wave a
+  player, poured in as much faster** ("How a squad shares a run"): each player of four is as strong as one alone, and the
+  boss at wave 400 takes 20 minutes against 25 alone, with either kit (as it was, 42 with Robux and 97 without); wave
+  400 in 6.6 hours. A boss's share per extra player (75%) was tried lower instead: 30% fixed the kit with Robux (23
+  minutes) but left the one without far behind (34), its players still poorer than one alone.
+- **Survival is the other wall, and it is printed, not played**: on Hell (no mercy) from wave 300 two T-Rex blows and
+  three of a Heavy down the best player (345 health, armour at its 60%), so a boss fight of half an hour wants every
+  warning dodged. A down in a squad is stood up at the wave's end; solo it ends the run but for a bought revive.
+- **Gems**: the best player with Robux before the run earns about 5,000 Gems an hour on Normal all the way down (wave 300
+  in 3:14 pays 16,718; Hell 50,000), twice a run to 45, so deep play pays (section 18); its doubling is the 999 tier.
+- Left out, each of them more reach: the class's abilities and ultimate and the set's tricks on a boss (the gun and
+  Doom alone), the relics `relics.luau` does not play (Blood Moon, Boom Barrel, Ghost Lamp, Poison Flower,
+  Toxic Crystal, Bug Jar, Bitten Coin and Purse, Dragon Gold), the one-use abilities of the stall and the Mythic Chest,
+  redeals and the dice. A boss's harder moves than its BaseDamage are left out of the blows.
+- **The Brood set cannot be had today**: the Spider Queen is a boss only on Baseplate, and the lobby sends nobody
+  there (`MapsCore`).
+
+### How a squad shares a run (2026-12-22)
+
+**The user's rule**: a squad never makes more Gold in a run just for having teammates. So Gold is shared out, never made.
+Before, everything a kill pays went to whoever landed the last bullet: a friend half as good made 27,000 Gold to wave 45
+beside 61,000, and bought the Minigun 11 waves later. `Utils/squadShare` holds the rules and the numbers.
+
+- **A kill's Gold**: 20% goes to a teammate who is behind (25% between two, 30% between three), the killer keeps the rest.
+  Behind is having made less than 60% of the killer's Gold off kills this run (`BEHIND`), so a weaker friend keeps all of
+  their own kills, is held near 60% of the best and never passes them, and players as good as each other keep their own.
+  **It was 90% and 30 / 40 / 50% until the same day's evening** (the user's: the killer was left with too little over the
+  friend: one half as good ended with 88% of the best's Gold; now 63%, the Minigun bought 5 waves after the best, not 11).
+  The coins add up to the kill's Gold every time. Alone, nothing changes, to the coin.
+- **Who has a part**: a teammate standing who landed a blow, or healed a teammate, in the last 12 s (`FIGHT_SECONDS`).
+  Down, idle or gone home: nothing. Somebody who comes in part way starts level with whoever has made least.
+- **What passives and luck add stays the killer's** (Gold from kills, a jackpot's extra): nobody is ever paid by a
+  teammate's passives, and nobody's passives multiply what they are given.
+- **A squad's wave is a whole solo wave a player** (`RoundCore.COUNT_PER_EXTRA_PLAYER` 1, 0.5 before; poured in as much
+  faster, `GetSquadScale`), so every player of an even squad kills and earns what a solo player does, never more, and
+  their guns together on a boss carry them a little further than alone (section 9, "The highest wave"). It is sized for
+  the players playing (`squadShare.Squad`): one who has landed no blow and healed nobody for 3 minutes (longer than a rest
+  at the stall) counts for nothing, so idle friends bring no bigger waves to farm.
+- **Whoever does all the killing makes at least what they would alone**: a squad's wave brings 2, 3 and 4 times a solo
+  one's bodies, and 0.8, 0.75 and 0.7 of those are 1.6, 2.25 and 2.8. Never raise a share past 1 - 1 / those. So a
+  carry beside a friend who plays but kills little is paid for the friend's bodies: 87,081 to wave 45 beside one firing
+  now and then, against 56,991 alone (the squad's sum still two solo runs).
+- **A boss's own Gold** (250, 488 at wave 20) is split evenly among everybody with a tenth of a fair share of its damage
+  (heals counted), down or not. It was the last bullet's.
+- **Shards and orders are the killer's alone**: each player of a squad kills what a solo player does (a squad's wave is a
+  whole solo one a player), so a part of a teammate's put a squad over a solo player's shards an hour (four players 36%
+  more, `run.luau 4 45 none`). Tried and taken out on 2026-12-22.
+- **A boss's chest**: healing a teammate under a boss counts for the healer's grade, 0.1 of a fair share for each whole
+  health bar really given back, 0.5 at most (`ChestsCore.Tune.HEAL_BAR`, `HEAL_MOST`): alone it is the Rare chest,
+  and the Legendary still asks for half a fair share of damage. Nobody else's grade moves, and the chest's Gold still goes
+  by the damage alone.
+- **A friend adds 10% Gems** (5% before; `ShopCore.FRIEND_GEMS`), shown as FRIEND BOOST on the results and on EXTRACTED's
+  RUN GEMS.
+
+`lune run tools/lune/squad.luau "$PWD"` plays all of it on the real services (10,000 kills to the coin, idle, down,
+leaving, coming in late) and then runs to wave 45, each player buying the next gun step as the Gold is there. Skill is
+kills a second with the same gun, against the best's:
+
+| Squad | Player | Gold, the killer keeping it all | Shared | Gun steps after waves, keeping all | Shared |
+| --- | --- | --- | --- | --- | --- |
+| Alone | 1 | 56,991 | 56,991 | 3, 9, 22 | the same |
+| Two alike | each | 56,429 | 56,429 | 3, 9, 22 | the same |
+| Two | 1 | 78,665 | 69,350 | 3, 8, 20 | 3, 8, 21 |
+| | 0.5 | 34,192 | 43,508 | 3, 10, 31 | 3, 10, 26 |
+| Two | 1 | 89,615 | 69,951 | 3, 8, 19 | 3, 8, 21 |
+| | 0.33 | 23,243 | 42,906 | 4, 12, 36 | 3, 10, 26 |
+| Two, one idle | 1 | 106,782 | 106,782 | 2, 7, 17 | the same |
+| Two, one firing now and then | 1 | 106,233 | 87,081 | 2, 7, 17 | 3, 7, 19 |
+| | 0.02 | 6,625 | 25,776 | 5, 18 | 4, 12, 31 |
+| Three alike | each | 56,241 | 56,241 | 3, 9, 22 | the same |
+| Three | 1, 1 | 74,721 | 64,459 | 3, 8, 20 | 3, 8, 21 |
+| | 0.33 | 19,282 | 39,805 | 4, 13, 38 | 3, 10, 26 |
+| Four alike | each | 56,147 | 56,147 | 3, 9, 22 | the same |
+| Four | 1, 1, 1 | 68,924 | 62,042 | 3, 8, 21 | 3, 8, 22 |
+| | 0.33 | 17,818 | 38,465 | 4, 13, 39 | 3, 10, 26 |
+
+(On the evening of 2026-12-22, a squad's wave a whole solo one a player, `BEHIND` 0.6, shares 20 / 25 / 30%. `squad.luau`
+plays a friend who stopped playing as idle all run, so "one idle" still shows the squad's wave: in the game they drop out
+of its size after 3 minutes.) The squad's sum is the same keeping all and shared in every row. **Shards an hour**: with no
+assist, every player of a squad gets what a solo player does to the shard (`run.luau <players> 45 none`: 53.4 Basic to
+wave 45 alone, 64.0 a player of two and 72.6 of four with the old assists). Before that day's evening:
+
+| Players | To wave 25, before | Now | To wave 45, before | Now | Gems an hour, strangers | All friends, before | Now |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | 250 | 250 | 374 | 374 | 1,053 | | |
+| 2 | 197 | 237 | 308 | 369 | 1,146 | 1,203 | 1,261 |
+| 3 | 178 | 231 | 278 | 360 | 1,169 | 1,286 | 1,403 |
+| 4 | 172 | 233 | 269 | 365 | 1,208 | 1,389 | 1,570 |
+
+(Gems: the waves' alone.)
+
+**What the tool does not show:** a good player beside a weaker friend makes less than before, and less than alone (47,000
+against 57,000): what the friend's own kills would have paid them alone. Real skill is not one number, and a class that
+gathers crowds for others to kill is a weaker player here. Nobody is ever down in the runs, and a player down for
+long has no part meanwhile. How much a Witch really heals under a boss is not measured: 0.1 a bar is a guess. The
+ultimate's charge is still the killer's alone. None of it has been played by a real squad.
+
 ### Crits and jackpots (2026-12-02)
 
 Crits (+10% to every gun's damage on average, never a spell's) and jackpots (+8% kill Gold) went into the tools with
@@ -980,8 +1098,33 @@ day 7 of week 2):
   250,000, ours 21,000). Six days pay about twelve solo runs to wave 30 (`RoundCore`: 6 Gems a wave, 60 a boss wave).
 - **Day 7**: a gun found nowhere else in week 1 (the Rocket Launcher, `TGun.IsDailyPrize`, section 2; its Gems once
   owned, as the 28 days start again), then growing Gem prizes. Never a gun also sold for Gems.
+- **Days missed cost a week, never the streak** (the owner's, 2026-12-22): a gap over 2 days puts it 7 days back, never
+  under day 1. Days 9 to 15 again pay 8,400 Gems over 7 claims, but the days skipped pay nothing: slipping is never
+  worth more than coming every day.
+- **The gift for coming back** (`ComebackCore`): 500 Gems, 2 spins and 1 brew after 3 days away, once in 14 days. As much
+  as day 4, so nobody stays away for it.
 
 ## 11. Equipment sets
+
+**Changed on 2026-12-22, the user's** (what is below it is from before, its method still good):
+
+- **A boss is one rarity**: every T-Rex piece Uncommon, every Spider Queen piece Rare, the next bosses Epic, Legendary and
+  Mythic. A bigger boss gives a better colour: a child reads it at once (each boss had an Epic, a Legendary and a Mythic, so
+  the second had nowhere to go). Bravo's armor, plain stats, is Common (Rare before).
+- **A set has no bonus** (`EquipmentCore.SETS` is gone): it tied the pieces' tricks together, so the whole set was the only
+  right answer. Pieces are to be picked one by one for how somebody plays (one chestplate heals, another blocks), across a
+  rarity as well as up it. A set is now one boss's look, and what the "whole set" achievement counts.
+- **The odds**: 5% a piece from the T-Rex, 4% from the Queen (5, 3 and 1% before), Bravo's 10% a mission (5% before: it is
+  the lowest rarity, so it comes easiest).
+- **The promise is on the screen** (`EquipmentCore.SURE`, `SureIn`, `TProfile.BossDry`): the first kill of a boss always gives
+  a piece, and then no more than 15 T-Rex kills or 25 Queen kills go by without a new one; a piece not got says NEW PIECE
+  GUARANTEED IN 12 BOSS KILLS. A whole set (`tools/lune/luck.luau`, 2,000 players): the T-Rex's in 19 kills half the time, never
+  over 31; the Queen's in 29, never over 51 (about 60 each before, the Legendary with no promise at all). All four of
+  Bravo's in 18 missions half the time, 35 at 9 in 10.
+- **What the bonus was worth** (`run.luau 1 45 <set>`, the bot that never moves): none worn 27:35 and 57 downs; the Tyrant 25:13
+  and 1.7 downs with it, 25:45 and 17.7 without (every stomp grew the shield back); the Brood 24:22 with it, 24:37 and 1.3
+  downs without. The Queen's pieces stay the stronger.
+
 
 **The rule** (the user, 2026-12-04): each boss's set has a role, and a set is compared with the others by how far it
 carries a run, never one piece's damage against another's. The Tyrant (the T-Rex's) is a lot of defence and a little
@@ -1050,9 +1193,20 @@ waves (6 a wave, 60 a boss wave).
   themselves), a quarter of a level's waves to as much again; a daily spin
   every 5th level, a Mutation Lab brew every 10th, a big Gem prize every 25th.
 - **Premium row** (the `LevelPass` pass, 499 Robux): twice the free row. Against the shop (2,500 Gems for 99 Robux, a
-  spin or a brew about 22 Robux) it pays 400 to 550 Robux by level 25 and 1,100 to 1,500 by 50: a player buying it
+  brew about 22 Robux; a spin was too, 8 to 9 since 2026-12-22, not worked in here) it pays 400 to 550 Robux by level 25 and 1,100 to 1,500 by 50: a player buying it
   near level 25 gets about their money's worth at once, and it pays on after.
 - Where paid random items are restricted, a premium spin or brew is 150 Gems each.
+
+### Levels that slow (2026-12-22)
+
+At 100 XP each for ever a regular went up six levels a day and a good player twelve, so a level said nothing. The first
+twenty still take 100 XP; each after takes 5 more than the one before it, up to 300 at level 60 (`PrizesCore.XpOf`).
+
+- **The Gems an hour stay**: a level that takes 1.5 times the XP pays 1.5 times the reward on both rows
+  (`LevelRewardsCore`'s `growthOf`: Gems, the piles, spins and brews, rounded). A plain level pays 250 at 20 and 750 from 61.
+- **Level 100 is 21,800 XP** (9,900 before): about five weeks of a regular's hour a day, where it was sixteen days.
+- **Three levels pay a prize of their own on the free row** (`SPECIAL`): an outfit slot at 10 and at 50, 10,000 Gems at 100.
+- A save keeps its level and its XP into it: nothing to migrate.
 
 ### The difficulties' pay (2026-12-16)
 
@@ -1101,19 +1255,25 @@ prize. A player who already owned the SCAR gets the Gems alone.
 How the six classes are balanced against each other (since 2026-12-07) with `tools/lune/classes.luau`: each class's two
 abilities, ultimate and passive are played in `run.luau`'s waves beside the starter guns (crowd.luau calls its hooks, as
 it calls a worn set's), on each kind's server numbers. Run it as
-`TIME=0 lune run tools/lune/run.luau "$PWD" 1 45 none <Class> <level> <pro|normal|noob>`; about 15 s a run, so the whole grid
-(six classes, levels 1 and 6, three skills) is a minute on every core. `TUNE` tries numbers without editing data
+`TIME=0 lune run tools/lune/run.luau "$PWD" 1 45 none <Class> <level> <pro|normal|noob>`; about 15 s a run. `TUNE` tries numbers without editing data
 (`TUNE="Spitter Pod.Damage=18,Frenzy.ChargeKills*=0.9,Pod.LIMIT=8"`: an ability's field at the level run, `*=` for a
 share of its own value, and the pod's limit, feeding prices and `BogCore.LEVELS`): sweep with it, then write the pick
 into the data and run the grid again.
 
 **The rule** is the guns' (section 3): power follows rarity. Human (Common) < Witch (Uncommon) < Mandrake (Rare) <
-Gargoyle (Epic) < Minotaur (Legendary) < Lich (Mythic), at level 1 and at level 6, for a normal player, **each about 40
+Gargoyle (Epic) < Minotaur (Legendary) < Lich (Mythic), at levels 1, 4 and 6, for a normal player, **each about 40
 s or more ahead of the one below** (a class must beat the one under it clearly, not tie it: the user's, on the Gargoyle
-and the Witch); a pro and a noob are checked for the same order as far as the measure can tell. A run is the same every
-time, but an unrelated change moves it by up to 40 s (bodies' tables are walked in hash order, which follows memory),
-so classes closer than that are a tie. **The measure** is the whole run's time to wave 45 with the downs beside it: a
-class is stronger when its run is shorter.
+and the Witch); a pro and a noob are checked for the same order as far as the measure can tell. **And a class just bought
+must not play worse than a cheaper one at the top**: with the head start (below) it starts at level 4, so a class's level 4
+is held against the level 6 of the one under it. **The measure** is the whole run's time to wave 45 with the downs beside
+it: a class is stronger when its run is shorter.
+
+**One run tells nothing** (found 2026-12-22): a gun step bought a wave sooner or later moves the whole run, all its seeds
+together, so one run is off by one to two minutes and more seeds in it hardly help. The grids to 2026-12-16 were one run a
+class, and read the Witch 90 s ahead of the Human where she was 18 s behind. So a class is **eight runs of four seeds**
+(`SEEDS=4` with `SEED_FROM=1`, `5`, `9` to `29`), averaged. Every class meets the same eight, so a gap between two is good
+to about 10 to 20 s. A sweep compares its candidates on the same eight too. The whole grid is 432 runs, about a quarter of
+an hour on 24 cores.
 
 **The players** are three bots (`SKILLS` in classes.luau), so a class that needs a good aim to work is seen: a pro casts
 the moment an ability is ready and aims at the spot that takes the most bodies; a normal player reacts in 0.6 s and
@@ -1122,29 +1282,73 @@ charged ultimate for 6 s. What the server aims by itself (a Grasp's hunt, the sw
 beam, the smart aim round a splash's crosshair) is the same for all three.
 
 **Gold**: abilities may spend 30% of each wave's Gold while a gun step is left to buy, then everything (a player with
-the Minigun holds 50,000 by wave 45 otherwise). Every class spends about 48,000 in a run, so the comparison is at one
-budget; the price climbs (section 7) decide which ability gets cast.
+the Minigun holds 50,000 by wave 45 otherwise). The Human spends about 43,500 in a run, the dearer classes 21,000 to
+43,000 since 2026-12-22, as their waves end sooner; the price climbs (section 7) decide which ability gets cast. **Measured with `TIME=0`** (since 2026-12-17, section 9, "The boss at any wave"): with the bosses, the pod and the
+events coming by time, a slower class meets them sooner and the grid shrinks to hide what it is slower by.
 
-**Set again on 2026-12-16**, twice: first after the crowd's spacing had put the free Human ahead of every class sold, then
-after the waves' health and the guns moved (section 9, "The steps as spikes"), abilities growing with the waves. Runs to
-wave 45 now, normal player (the gun alone 30:12). **Measured with `TIME=0`** (since 2026-12-17, section 9, "The boss at
-any wave"): with the bosses, the pod and the events coming by time, a slower class meets them sooner and the grid
-shrinks to hide what it is slower by (level 1, 26:00 to 23:16 where `TIME=0` reads 28:37 to 24:56; the order holds).
-`TIME=0` reads this table to the second:
+**Set again on 2026-12-22.** Read as above, the old numbers had no order below the Lich: at level 1 the Witch was behind
+the Human, and the Mandrake, the Gargoyle and the Minotaur within 34 s of each other. A Human at level 6 also beat every
+class but the Lich at level 1 by one and a half to three minutes, so a purchase played worse than what it replaced. The Human is as it
+was; the five sold are stronger, most of it at levels 2 to 4. Normal player, time to wave 45 and downs:
 
-| Class | Level 1 | Level 3 | Level 6 |
+| Class | Level 1 (before) | Level 4 (before) | Level 6 (before) |
 | --- | --- | --- | --- |
-| Human | 28:40 | 27:58 | 24:52 |
-| Witch | 27:10 | 26:24 | 23:53 |
-| Mandrake | 26:51 | 26:00 | 23:47 |
-| Gargoyle | 26:14 | 25:16 | 23:30 |
-| Minotaur | 25:56 | 25:03 | 22:52 |
-| Lich | 24:48 | 24:12 | 21:49 |
+| Human | 28:28, 35 (the same) | 26:20, 25 (the same) | 25:32, 21 (the same) |
+| Witch | 27:36, 28 (28:46, 39) | 25:22, 10 (26:35, 18) | 24:04, 6 (24:50, 9) |
+| Mandrake | 26:34, 18 (27:44, 25) | 24:24, 9 (26:53, 21) | 23:25, 9 (24:26, 10) |
+| Gargoyle | 25:46, 5 (27:24, 5) | 23:48, 3 (25:58, 4) | 22:29, 1 (24:27, 2) |
+| Minotaur | 25:10, 12 (27:10, 26) | 22:49, 6 (25:02, 18) | 21:47, 3 (23:25, 12) |
+| Lich | 24:26, 13 (25:17, 19) | 22:10, 7 (23:50, 14) | 20:57, 4 (22:12, 10) |
 
-Pro, level 1: 25:50, 25:45, 26:21, 26:50, 24:45, 24:00; level 6: 23:20, 22:03, 22:58, 23:48, 21:30, 20:57 (the Witch gets the
-most from a good aim, the Gargoyle the least). Noob, level 1: 25:49, 28:16, 27:02, 28:35, 26:44, 25:36; level 6: 24:02, 25:10,
-23:37, 24:04, 23:48, 23:48: a noob Human still runs ahead of most, as it did (what it has aims itself). The first waves are
-measured apart (below, "The first waves"). What moved:
+The gaps, in the order above: 52, 62, 48, 36, 44 s at level 1; 58, 58, 36, 58, 40 at level 4; 88, 39, 56, 42, 50 at level 6.
+
+| Player | Level | Human | Witch | Mandrake | Gargoyle | Minotaur | Lich |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Pro | 1 | 26:38 | 24:52 (26:52) | 25:58 (27:29) | 25:39 (28:07) | 23:21 (25:33) | 23:43 (24:30) |
+| Pro | 4 | 24:04 | 23:00 (24:07) | 23:52 (26:04) | 23:40 (26:12) | 21:12 (23:16) | 21:11 (23:03) |
+| Pro | 6 | 23:45 | 21:56 (22:42) | 22:16 (24:10) | 22:55 (24:25) | 20:18 (21:41) | 19:56 (21:20) |
+| Noob | 1 | 26:50 | 28:53 (29:53) | 27:21 (28:22) | 28:10 (30:14) | 26:05 (27:35) | 26:19 (26:38) |
+| Noob | 4 | 24:58 | 26:48 (27:48) | 24:41 (27:12) | 25:35 (27:23) | 23:56 (25:43) | 24:31 (25:41) |
+| Noob | 6 | 24:44 | 25:18 (26:11) | 23:44 (24:56) | 23:55 (25:14) | 22:42 (24:07) | 23:10 (24:18) |
+
+The order does not hold everywhere for those two: a pro's Witch passes the Mandrake and the Gargoyle (a good aim is worth
+the most to her), a noob's Human still passes the Witch (what the Human has aims itself), and the Minotaur ties the Lich
+for both (the Lich was about a minute ahead of it at level 1 before).
+
+**What moved** (level 1 / the levels that set it; before in brackets):
+
+- **Witch**: Midnight Ride's charge 66 / 60 / 58 kills (80 / 72 / 65); the Cauldron's boil 96 / 104 (78 / 85); Potion Toss's
+  splash 105 at level 3 (95).
+- **Mandrake**: Big Bite every 10 s, 8 at level 4 (12, 10), each cast adding 8 Gold (10); a pod's health 90 (80) and thorns 18 / 20
+  / 21 / 23 (16 / 17 / 18 / 19); Overgrowth's charge 120 at level 4 and 108 at level 6 (144, 119). **A pod's health is the edge
+  below**: 100 was worth over a minute alone.
+- **Gargoyle**: Shatter every 7 s (8), each cast adding 5 Gold (10), its shards 80 / 100 / 115 / 140 (70 / 85 / 100 / 130);
+  Stone Ward's landing 100 / 160 / 200 / 250 (70 / 100 / 140 / 180); Awakening's swoops 340 / 480 / 560 / 620 (260 / 320 / 420 / 460), its
+  charge 90 / 72 / 68 (103 / 95 / 76). **Shatter's price was what held the class**: harder or quicker shards did nothing at the
+  same Gold.
+- **Minotaur**: Frenzy's charge 44 / 38 / 36 (64 / 57 / 51); the Ghost Axe 230 / 300 / 420 / 560 (180 / 240 / 320 / 480); the Bull
+  Rush's heap 80 / 130 / 200 / 300 (60 / 95 / 140 / 240).
+- **Lich**: Doomsday's charge 56 / 46 / 44 (71 / 66 / 60); at level 4, Corpse Lance's spikes 135 (120) and the Grasp 390 (340).
+
+**The head start** (2026-12-22, the user's go): a class just got, for Gems, in a bundle, as a gift or as a prize, starts with
+its three abilities at **the average level of the best class owned, rounded down, at most 4** (`AbilitiesCore.StartLevel`,
+given in one place, `AbilitiesCore.GiveClass`). Levels 5 and 6 ask for shards, so they are always earned on the class itself.
+A class owned already never changes, and no saved level goes down. The classes screen shows a class not owned at the levels it
+would start at. A cheaper class at the top against the next one just bought (plus: the new one is ahead):
+
+| From, at level 6 | To | Normal: level 1, before | Normal: level 4, now | Pro, now | Noob, now | Normal, once at 6 |
+| --- | --- | --- | --- | --- | --- | --- |
+| Human | Witch | -193 s | +11 s | +45 s | -124 s | +88 s |
+| Witch | Mandrake | -174 s | -20 s | -116 s | +37 s | +39 s |
+| Mandrake | Gargoyle | -178 s | -23 s | -84 s | -112 s | +56 s |
+| Gargoyle | Minotaur | -163 s | -20 s | +104 s | -1 s | +42 s |
+| Minotaur | Lich | -112 s | -23 s | -53 s | -109 s | +50 s |
+
+For a normal player that is a tie in a run of 22 to 25 minutes, with two levels still to buy. What it costs the Gem sink is
+in section 18.
+
+**What moved before** (2026-12-16 and 17: after the crowd's spacing had put the free Human ahead of every class sold, then after
+the waves' health and the guns moved, section 9, "The steps as spikes", abilities growing with the waves). Its times are single runs:
 
 - **Human**: the Orbital Cannon's levels had made it three times itself (11 s, 12 studs), and **a beam that long fills its
   own next charge**, so its charge did nothing to the run (110 to 200 kills, the same 26 minutes). Its levels add half a
@@ -1152,7 +1356,7 @@ measured apart (below, "The first waves"). What moved:
 - **Witch**: her potions and her cauldron hurt more, her ride charges a little sooner. Her heals on others still count for
   nothing here, so she is worth more than this in a squad.
 - **Mandrake**: the giant charges later. **Gargoyle**, **Minotaur** and **Lich**: sooner.
-- **Run the grid after anything that changes how the crowd stands or an ability's reach**: 36 runs take under a minute.
+- **Run the grid after anything that changes how the crowd stands or an ability's reach**.
 - **Lich, 2026-12-17** (Corpse Lance's ring, PlanAbilities.md): every cast spears the 10 nearest bodies within 16 studs
   (14 and 19 by its levels) and fires its own five spikes, the piles' on top. Corpse Lance deals 1.7 times what it did
   over a run (normal, level 1: 371,000 to 621,000), and the Lich ran 17 s faster at level 1 and 34 s at level 6
@@ -1199,6 +1403,18 @@ Normal player, level 1, time / downs / left alone (before is the game as it was,
 | Gargoyle | 10:35 / 0.2 / 96% | 3:15 / 0.0 / 92% | 10:44 / 0.2 / 94% |
 | Minotaur | 9:37 / 4.5 / 66% (9:37 / 4.3 / 66%) | 2:51 / 0.4 / 75% (3:06 / 1.2 / 67%) | 10:21 / 7.8 / 61% |
 | Lich | 9:09 / 3.9 / 69% (9:34 / 5.2 / 63%) | 2:57 / 1.2 / 68% (2:57 / 1.3 / 66%) | 9:32 / 4.0 / 68% |
+
+**After the numbers of 2026-12-22** (the same measure) the start is where it was, but for the Gargoyle 37 s quicker to wave 20 and
+the Minotaur going down less when leaned on. The Human is the same to the second:
+
+| Class | Waves 1-10, `SHARE=0.3` | Waves 1-20, `SHARE=0.3` | Waves 1-10, `SHARE=0.6` | Waves 1-20, `SHARE=0.6` |
+| --- | --- | --- | --- | --- |
+| Human | 3:08 / 0.5 / 77% | 10:20 / 4.3 / 68% | 3:09 / 1.2 / 79% | 10:33 / 5.3 / 72% |
+| Witch | 3:09 / 1.3 / 67% (3:14 / 1.3 / 64%) | 10:01 / 5.2 / 62% | 2:50 / 0.4 / 75% (2:41 / 0.0 / 82%) | 9:19 / 2.4 / 72% |
+| Mandrake | 3:06 / 0.3 / 73% (3:08 / 0.3 / 72%) | 10:06 / 2.2 / 70% | 2:48 / 0.1 / 86% (2:46 / 0.0 / 88%) | 9:51 / 2.2 / 78% |
+| Gargoyle | 2:57 / 0.0 / 94% (3:12 / 0.0 / 94%) | 9:58 / 0.0 / 96% | 2:59 / 0.0 / 91% (3:15 / 0.0 / 92%) | 10:21 / 0.2 / 95% |
+| Minotaur | 2:50 / 0.7 / 71% (2:55 / 0.8 / 72%) | 9:29 / 3.5 / 64% | 2:49 / 0.8 / 75% (2:51 / 0.4 / 75%) | 9:44 / 5.0 / 66% |
+| Lich | 2:39 / 0.7 / 76% (2:42 / 0.8 / 74%) | 9:16 / 4.0 / 67% | 2:52 / 1.1 / 68% (2:57 / 1.2 / 68%) | 9:41 / 4.5 / 66% |
 
 What it still does not show: the Bull Rush carries its Minotaur out of the crowd (the bot stands still, so the
 Minotaur's ability-heavy run reads weakest here, against the user's feel in play); the Witch's heals on teammates
@@ -1264,7 +1480,10 @@ What placed each class (the numbers are in the data and the Cores):
   are the model's, not the game's.
 - **Solo**: a heal on a teammate counts for nothing, so the Witch's Cauldron ring, her potions on others and Midnight
   Ride's sparks are worth more in a party than here.
-- **Bosses**: an ability on a boss is not counted (run.luau's boss fights are the gun's). The Orbital Cannon's boss
+- **Bosses**: an ability on a boss is not counted (run.luau's boss fights are the gun's). By hand, every blow of the two
+  abilities landing at each cooldown on a boss at wave 20, the most they can do at level 6 went, on 2026-12-22, from 647 to 734 a
+  second for the Gargoyle (all eight statues in reach of him), 341 to 413 for the Minotaur, 254 to 296 for the Witch, 94 to
+  118 for the Mandrake, and stayed 714 for the Lich, beside a gun's 315 to 685. The Orbital Cannon's boss
   share is a share a tick, so its shorter beam takes a third less off a boss.
 - **Health levels, cards other than Damage, potions and equipment** are not in it.
 
@@ -1276,7 +1495,9 @@ odds. Set on 2026-12-14, the shards made types and the Epic to Mythic weapons th
 
 **What a run pays in shards** (`run.luau <players> 60 none`, the Baseplate, a player's from the run's start). A wave
 body's shard goes to its killer (`Chance` 3-5%), so a party's player gets their share of the wave; a boss's to every
-player at 50%. Gems: the waves' 10 a wave (treasure bodies off).
+player at 50%. Gems: the waves' 10 a wave (treasure bodies off). **The rows of 2 and 4 are the killers' alone**: since
+2026-12-22 a teammate near a kill has a chance of a shard too, so all but the Boss's are 1.2 and 1.36 times these (1.3 for
+three; section 9, "How a squad shares a run"). The prices were left on the row below.
 
 | Players, wave | Gems | Basic | Fast | Explosive | Heavy | Armored | Magic | Boss |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -1319,7 +1540,8 @@ raises its type's income**: give it a lower `Chance`, or measure again and copy 
   every shard price takes half the runs (the Eye Book 16 hours -> about 8 for a regular). Prices, `SHARDS_PER_GEM` and the
   caps are for a player without it. A pass of its own and not part of DOUBLE LUCK: nearly all of the currency is a kill's.
 - Measure again after a drop chance, a spawn weight, an `IntroRound`, the boss order or a wave's Gems changes, and
-  copy the 2-player, wave-40 row into `SHARDS_PER_GEM`.
+  copy the 2-player, wave-40 row into `SHARDS_PER_GEM`, its horde types divided by 1.2 (the teammates' part, which
+  `run.luau` now counts): copied whole, every price would go up a fifth, a solo player's too.
 
 **The last two levels of a weapon or an ability ask for shards too** (the user's, 2026-12-16; `ShardsCore`,
 `LoadoutCore.UpgradeShards`, `AbilitiesCore.UpgradeShards`), beside the same Gems as before. Levels 2 to 4 ask for Gems
@@ -1379,14 +1601,14 @@ two of any tier.
 
 ## 17. The achievements
 
-`AchievementsCore.LIST`, set on 2026-12-16. Forty-three, each paid once: **333,300 Gems and 11,185 XP (111 levels) in all**.
+`AchievementsCore.LIST`, set on 2026-12-16. Forty-six since 2026-12-22, each paid once: **339,050 Gems and 11,320 XP in all**.
 
 | Rarity | How many | Gems each | Gems in all | XP each |
 | --- | --- | --- | --- | --- |
 | Common | 6 | 50-100 | 500 | 10 |
-| Uncommon | 9 | 100-300 | 1,900 | 20 |
-| Rare | 8 | 300-3,000 | 5,400 | 40 |
-| Epic | 7 | 1,000-3,000 | 10,500 | 75 |
+| Uncommon | 10 | 100-300 | 2,150 | 20 |
+| Rare | 9 | 300-3,000 | 5,900 | 40 |
+| Epic | 8 | 1,000-5,000 | 15,500 | 75 |
 | Legendary | 5 | 5,000-10,000 | 40,000 | 300-500 |
 | Mythic | 2 | 15,000 and 50,000 | 65,000 | 800 and 1,500 |
 | The six hardest | 6 | 5,000-100,000 | 210,000 | 300-2,000 |
@@ -1418,6 +1640,39 @@ two of any tier.
   a row and a boss; Hell opens with the second boss on Nightmare. Their waves are estimates: nobody has played them, so see that a
   good player can reach them before their badges are made.
 - A prize is Gems and XP alone: no spins or brews, so `PolicyService` never changes one.
+
+### The index's prizes (2026-12-22)
+
+`IndexCore`; `lune run tools/lune/index.luau "$PWD" pace` prints both tables. Each discovery pays once, as its page of the index is looked at (or with CLAIM ALL):
+
+| Page | How many today | Gems each | XP each | Gems in all | The whole page (its achievement) |
+| --- | --- | --- | --- | --- | --- |
+| MONSTERS | 10 | 25 | 5 | 250 | MONSTER EXPERT 500 (new) |
+| BOSSES | 1 | 250 | 50 | 250 | EXTINCT 200 (as it was) |
+| EVENTS | 10 | 50 | 10 | 500 | SEEN IT ALL 1,000 (as it was) |
+| POTIONS | 21 | 50 | 10 | 1,050 | POTION MASTER 1,000 (new) |
+| RELICS | 33 | 25, 50, 100, 200 by rarity | 5, 10, 15, 25 | 2,175 | RELIC HUNTER 3,000 (as it was) |
+| PASSIVES | 10 | 25 | 5 | 250 | POWERED UP 250 (new) |
+| **All** | **85** | | | **4,475** (810 XP) | **1,750 new** |
+
+So 6,225 new Gems in all, about a regular's day of play. By the end of a day, an hour a day, discoveries + new achievements
+(how many events, cards and relics a run brings is a guess at the script's foot, the relics' above all):
+
+| | First run | Day 1 | Day 2 | Day 7 | Day 28 | Day 60 |
+| --- | --- | --- | --- | --- | --- | --- |
+| New (wave 12) | 311 | 881 | 1,259 + 162 | 2,068 + 249 | 2,429 + 249 | 2,544 + 249 |
+| Regular (wave 25) | 847 | 1,595 + 554 | 2,088 + 720 | 3,298 + 750 | 4,133 + 1,750 | 4,321 + 1,750 |
+| Good (wave 45) | 1,287 | 1,852 + 533 | 2,725 + 733 | 3,855 + 750 | 4,461 + 1,750 | 4,475 + 1,750 |
+
+- **A new player's first run gives about 310**: under half of the first paid gun (700), so it skips nothing. Their first day is a
+  quarter richer, the first week a tenth; after a month it pays nearly nothing.
+- **One deed, one pay**: a page has no prize beside its achievement's. MONSTER EXPERT is 500 and POWERED UP 250, since ten
+  passives take two or three days; POTION MASTER is 1,000: two free brews a day and six potions of Boss shards.
+- **100% leaves out what cannot be done yet**: an achievement whose boss no mission's map has (BUG SPRAY, until the Spider
+  Queen's map) is not in its count, and joins it by itself once a map has her (`TitlesCore.ASKS_FOR_BOSS`).
+- **SEEN IT ALL asks to see every event** (to complete one of each before), as its page counts. **CURATOR is the whole index**
+  (every monster and boss before, which asked for a Spider Queen nobody can meet), at 5,000 Gems (1,000 before; the user's).
+- The passes that double a run's Gems do not double these. `economy.luau` counts the achievements but not the claims.
 
 ## 18. What an hour pays and what it buys
 
@@ -1458,6 +1713,10 @@ after the first month (the runs again on 2026-12-19, with the growing wave Gems 
 - **An ability's levels are priced by its class** (`AbilitiesCore.UpgradeCost`: a tenth of the class's price, 500 at least): all
   three to the top cost about half the class again. They were 2,325 for every class, an hour's play for the Lich's.
 - **The last two levels of each ask for shards as well** (section 16), which leaves these Gems as they are.
+- **A class's head start takes up to 12,675 Gems of levels out of the sink** (2026-12-22, section 15): whoever raises the Human to
+  level 4 first (825 Gems) and then buys every class never pays for its levels 2 to 4 (375 for the Witch's, 1,425 the
+  Mandrake's, 2,400, 3,450 and 4,575 the Lich's). That is 36% of the levels of the classes sold (35,175), 4.5% of everything Gems sell, about
+  two days of a regular player's Gems. The tables above are without it. A head start of at most 3 would take 6,675.
 - **The lab's Gem slot** is 100,000 (500,000 before, twice everything else Gems sell).
 - **A spin** averages 146 Gems (66 before; bundles count one as 150): 2,500, 400, 200, 100 and 50.
 - **DOUBLE LUCK is a true double** (2026-12-21, `tools/lune/luck.luau`): each lucky spin prize and each potion from Epic up
@@ -1476,16 +1735,23 @@ after the first month (the runs again on 2026-12-19, with the growing wave Gems 
   825: a Hell marathon's 21,000 Gems for 33 was about 640 Gems a Robux against the biggest pack's 38. Survive a Million
   Monkeys asks 19, 59 and 149, its dearest about its smallest pack (15,000 Gems for 159). A doubling never given pays in
   the lobby what it would have doubled up to the next tier's start (`RunProductsCore.DoubleCapOf`).
+- **VIP** (349) was worth 17 to 24 days of play to earn back, the weakest pass. Since 2026-12-22 it gives 2,500 Gems at once,
+  +20% to a run's Gems (10% before) and +20% to its XP, beside its spin and brew: about 740 / 880 / 1,090 Gems a day for a
+  new, regular and good player, so 9 / 7 / 6 days. Still a little behind DOUBLE GEMS (8 / 5 / 3) and PREMIUM REWARDS (5 to 6):
+  it gives a little of everything and never the most of one thing.
+- **DOUBLE GEMS, DOUBLE XP and VIP count a completed mission's prize too** (2026-12-22): their cards say every Gem and XP a run
+  pays, and the mission's was left out. The daily and weekly orders still are, and the cards say so.
 - **The AFK world** pays 120 Gems an hour (240 with Premium), a ninth of a new player's hour of runs. A night of it adds 15 to
   20% to a day, 30 to 40% with Premium; left so (the user's long grind).
 - Not in it: invites (1,000 a friend, 20 at most), codes but the launch one, a party (the Hot Potato pays its holder
   Gems only in one).
 - Left as they are: weapon and class prices, the daily login, the missions, the achievements, the Gem packs, the run's Gold
   (all health levels cost 800, abilities climb, a chest 900 at wave 20).
-- **The Witch's bundle is 499 and the Mandrake's 649** (699 and 749 before; the user's, 2026-12-16, on Roblox too):
+- **The Witch's bundle is 399** (2026-12-22, the user's: every bundle gives the same 2,000 Gems, so the price moves; 499 before,
+  699 at first) **and the Mandrake's 649** (749 before; both on Roblox too):
   `ShopCore.GemsWorth` counts only Gems, weapons and classes, never a ride, a title or an accessory. At the smallest pack's
   rate that part is worth 321 and 594 Robux in these two (Gargoyle 1,208, Minotaur 1,940, Lich 2,218), so their rides were
-  paid 378 and 155 where the others' come on top of a saving. Steps of 150 up to the Gargoyle's 799 now. A card's WORTH line
+  paid 378 and 155 where the others' come on top of a saving. The Gargoyle's is 799. A card's WORTH line
   still leaves the rides out.
 
 ### The products bought in a match (measured 2026-12-16)
@@ -1514,21 +1780,25 @@ measured.
 **The rule**: one copy of a Common is worth about 5 to 10% somewhere, a Rare 10 to 15%, an Epic 10 to 25%, and six copies of
 one relic never more than 1.6 times the waves or twice the boss. What was off:
 
-- **A share of a hit is worth what the hit is**: an Eel Spine or Blast Rounds, going off at most every 0.2 s, took the share of
+- **A share of a hit is worth what the hit is**: an Zap Bones or Boom Bullets, going off at most every 0.2 s, took the share of
   one bullet with a Minigun and of a whole rocket. They take it of every hit since the last one (`Shared.Bank`), and a
-  Fire Beetle's fire is as hot as what the hits deal a second (`Shared.Pace`).
-- **A poison is a share of the body's health, so it was a boss weapon by accident**: ten stacks of a Toad Venom, a Common,
+  Fire Bug's fire is as hot as what the hits deal a second (`Shared.Pace`).
+- **A poison is a share of the body's health, so it was a boss weapon by accident**: ten stacks of a Toad Poison, a Common,
   added half to the Minigun on the wave 40 boss and did nothing to a crowd. A stack is 1% a second now (0.4%) and a boss takes
-  0.015 of it (0.1): an eighth more on the boss, 9% on the waves. The Queen's Fangs (0.2%) and Brimstone (1%) moved with it.
-- **A flat blow dies out**: the Thorn Collar dealt 3 times the blow, nothing by wave 30. It takes 15% of the health of what
+  0.015 of it (0.1): an eighth more on the boss, 9% on the waves. The Queen's Fangs (0.2%) and Toxic Crystal (1%) moved with it.
+- **A flat blow dies out**: the Spiky Collar dealt 3 times the blow, nothing by wave 30. It takes 15% of the health of what
   stands round its holder now, once a hurt window.
-- **Too slow to matter**: Hunter's Tally is +4% each 500 kills (1%: 3% by wave 25), Dragon Hoard +2% each 1,000 Gold up to 60%,
-  Silver Rounds +60% on an unhurt body (25%), the Powder Keg's blast 5 times (3), Ghoul Eye +8%, Croc Scale 8%, Boar Tusk to
+- **Too slow to matter**: Kill Counter is +4% each 500 kills (1%: 3% by wave 25), Dragon Gold +2% each 1,000 Gold up to 60%,
+  Silver Bullets +60% on an unhurt body (25%), the Boom Barrel's blast 5 times (3), Monster Eye +8%, Croc Skin 8%, Angry Tusk to
   +50%, the Giant's Club 3% of hits.
-- **Too strong**: the Leech heals 1 a kill (2: guns kill twice as many a second as when it was set), the Frost Feather 5% of
+- **Too strong**: the Leech heals 1 a kill (2: guns kill twice as many a second as when it was set), the Ice Feather 5% of
   hits (8%: it froze a Minigun's whole crowd).
 - **The Lifesteal card healed by the kill too**, and was the one that went too far: cut to 1 a kill at Common on 2026-12-17
   (section 9, "Rebalancing the run"). The Leech stays at 1.
+- **No relic does nothing for its holder** (2026-12-22): two of the four Legendaries needed another thing to work, so a boss's
+  chest was a dud half the time. The Poison Flower poisons by itself (15% of hits: 7 to 14% on the waves of the free guns, a
+  boss 20 to 31% faster), the Boom Barrel blows up every 10th body (16% on the waves), and the Rock Head, which only the
+  Gargoyle's statues and the Mandrake's pods felt, gives 15 health as well (its defenses' share 20% -> 15%).
 - Not played by the tool: what asks for Gold, abilities, walking, defenses, a downing, or another relic's fire or poison.
 
 **The potions**, played whole on 2026-12-16 (`POTIONS="Gold Hunter:Common,..." lune run tools/lune/run.luau "$PWD" 1 60 none`;
@@ -1546,6 +1816,24 @@ speed and ability effects not played). Runs to wave 60, starter guns, 51:36 and 
 | Gold Hunter, Epic, Rare and Common | 35:46 (31%) | 93 | 0:57 | 20 |
 | Gold Hunter, three Mythics | 26:18 (49%) | 29 | 0:45 | 18 |
 
+- **The recipes made even (the user's, 2026-12-22: none better than another, but those of Boss shards or of types that spawn
+  less).** What a Common adds is `TUpgrade.PotionValue`, apart from the cards: Damage 12%, Armor 14%, Lifesteal 1 a kill
+  (2 before: every Heavy recipe cut the downs by a third), Regeneration 6, Speed 8%, Haste 12%, Fire Rate 20%, Greed 10%,
+  Overcharge 15%. Basic and Fast are the common types (weights 10 and 5.5), Explosive, Heavy, Armored and Magic the
+  rarer (2 to 2.5). Played as a Common drunk from the first boss on (`STALL="Iron Skin:Common" lune run
+  tools/lune/run.luau "$PWD" 1 60 none`; 48:08 and 167 downs with none), scored as the % fewer downs plus the % less time:
+
+  | Recipe | Score |
+  | --- | --- |
+  | Quick Feet (common + common; its speed not played) | 4 |
+  | Rocket Run, Tough Root, Iron Skin, Bull Rage (common + rarer) | 15 to 19 |
+  | Gold Rush (common + Boss) | 23 |
+  | Big Tank, Bone Shield, Vampire Bite (rarer + rarer) | 28 to 31 |
+  | Gold Hunter, Gold Lock, King's Cup (rarer + Boss; the ultimate not played) | 32 to 37 |
+
+  Speed, Haste and Overcharge are set by eye beside the others (the tool plays none of them), and Regeneration reads low there: its
+  player never leaves the crowd. Drunk from the start, a Mythic Gold Hunter makes the run 31% shorter and three 57% (24%
+  and 49% in the table above, on an older baseline). The table above is from before this.
 - A Common is worth 5%, and one of Boss shards twice that (it has four effects for two): right, at one such brew an hour.
 - Two free brews a day and one drunk a slot keep a stash from being power: one slot is free, the others a pass and 100,000
   Gems. A Mythic is one brew in a hundred, so three at once is nobody's plan.

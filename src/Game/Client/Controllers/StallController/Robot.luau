@@ -23,6 +23,8 @@ local Tune = table.freeze({
 	-- Its thruster's power: its bell's speed up or down (studs a second) for full power, eased toward it at this rate.
 	FULL_SPEED = 24,
 	EASE = 10,
+	-- One clip into the next over this long: an arm cut while it is out has studs to come back.
+	BLEND = 0.34,
 	-- How far over its place its Arrive begins and its Leave ends (echo_clips.py's HIGH).
 	SKY = 70,
 	-- Its Leave's last pose (Rig.Step holds it a frame short of the clip's end) is carried on up for CLIMB seconds at the
@@ -76,7 +78,7 @@ end
 
 local function idle(show: TShow, clock: number)
 	show.Act = nil
-	play(show, "Idle", clock)
+	play(show, "Idle", clock, Tune.BLEND)
 	show.NextFidgetAt = clock + random:NextNumber(Tune.FIDGET.Min, Tune.FIDGET.Max)
 end
 
@@ -115,7 +117,7 @@ end
 
 local function begin(show: TShow, act: TAct, clock: number)
 	show.Act = act
-	play(show, act.Clip, clock)
+	play(show, act.Clip, clock, Tune.BLEND)
 end
 
 -- `act` from `clock`: a busy one now or after the busy ones before it, a reaction now unless a busy act plays (then

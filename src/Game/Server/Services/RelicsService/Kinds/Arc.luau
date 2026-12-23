@@ -1,4 +1,4 @@
--- Eel Spine: a hit arcs lightning from the first living body it struck to the nearest others (Numbers' Value, more
+-- Zap Bones: a hit arcs lightning from the first living body it struck to the nearest others (Numbers' Value, more
 -- with copies) for Share of the hits since the last arc (Shared.Bank), at most once a Cooldown, drawn as a full
 -- shock's leap.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")

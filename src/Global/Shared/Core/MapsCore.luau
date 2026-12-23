@@ -23,6 +23,9 @@ export type TMap = {
 	UnlockBossKills: number,
 	-- Its bosses (enemy data ids), taking turns as a run's bosses come: the principal first, then the filler.
 	Bosses: { number },
+	-- Where it really is on the planet (MissionMapController/Turn.Place's degrees), whatever its missions' places on the
+	-- mission map: nil falls back to those (Assets/models/Lobby/Planet/isle.py: change both).
+	At: { Yaw: number, Pitch: number }?,
 }
 
 local MapsCore = {}
@@ -33,7 +36,8 @@ MapsCore.DIFFICULTIES = table.freeze({ "Normal", "Hard", "Nightmare", "Hell" })
 -- A boss comes once the bodies of this many waves since the last one are killed, sooner with time
 -- (RoundCore.GetWayShare).
 MapsCore.BOSS_EVERY = 20
--- Which boss of a run opens each difficulty on a map, killed there on the one before it (0 is open from the start).
+-- Which boss of a run opens each difficulty of a mission, killed in that mission on the one before it (0 is open from
+-- the start): every mission has a ladder of its own.
 -- Said as a boss everywhere, never as its wave: reaching wave 20 is not killing what comes in it.
 MapsCore.UNLOCK_BOSSES = table.freeze({ 0, 1, 2, 2 })
 local BOSS_MARKS = table.freeze({ "1ST", "2ND" })
@@ -52,6 +56,7 @@ MapsCore.LIST = table.freeze({
 		UnlockLevel = 0,
 		UnlockBossKills = 0,
 		Bosses = table.freeze({ EEnemiesIds.TRex }),
+		At = table.freeze({ Yaw = -4.2, Pitch = 0 }),
 	}),
 }) :: { TMap }
 -- The map played when nobody came from the lobby (Studio, a party whose token could not be read), and a mission's when
@@ -148,9 +153,9 @@ function MapsCore.IsUnlocked(profile: TProfile.TProfile, mapName: string): boole
 	return MapsCore.IsUnlockedBy(map, profile.Level, profile.BossKills or {})
 end
 
--- The key of TProfile.DifficultyBest ("Baseplate:Hard").
-function MapsCore.DifficultyKey(mapName: string, difficulty: string): string
-	return `{mapName}:{difficulty}`
+-- The key of TProfile.DifficultyBest ("Crystals:Hard"), from the mission's Name (TMission).
+function MapsCore.DifficultyKey(missionName: string, difficulty: string): string
+	return `{missionName}:{difficulty}`
 end
 
 -- The difficulty whose boss opens number `difficultyIndex` as things stand: the nearest easier one left on, nil with
@@ -180,8 +185,8 @@ function MapsCore.BossBest(bossNumber: number): number
 	return bossNumber * MapsCore.BOSS_EVERY
 end
 
--- From the map's best at each difficulty (TProfile.DifficultyBest, BossBest), in DIFFICULTIES order (Lobby.MapRecords;
--- nil before they came): the client has these, not the profile.
+-- From the mission's best at each difficulty (TProfile.DifficultyBest, BossBest), in DIFFICULTIES order
+-- (Lobby.MapRecords; nil before they came): the client has these, not the profile.
 function MapsCore.IsDifficultyOpenBy(difficultyIndex: number, bests: { number }?): boolean
 	local difficulty = MapsCore.DIFFICULTIES[difficultyIndex]
 	if difficulty and not SwitchesCore.IsOn("Difficulties", difficulty) then return false end
@@ -193,39 +198,69 @@ function MapsCore.IsDifficultyOpenBy(difficultyIndex: number, bests: { number }?
 	return math.max(bests[difficultyIndex - 1] or 0, bests[easier] or 0) >= wave
 end
 
-function MapsCore.IsDifficultyOpen(profile: TProfile.TProfile, mapName: string, difficulty: string): boolean
-	local index = table.find(MapsCore.DIFFICULTIES, difficulty)
-	if not index then return false end
-	local saved = profile.DifficultyBest or {}
-	local bests = table.create(#MapsCore.DIFFICULTIES)
-	for each, name in MapsCore.DIFFICULTIES do
-		bests[each] = saved[MapsCore.DifficultyKey(mapName, name)] or 0
-	end
-	return MapsCore.IsDifficultyOpenBy(index, bests)
+-- The difficulty whose boss opens `difficultyIndex` as things stand, nil for one open from the start.
+function MapsCore.DifficultyGate(difficultyIndex: number): number?
+	return easierOn(difficultyIndex)
 end
 
--- The hardest one open on the map (its place in DIFFICULTIES).
-function MapsCore.HardestOpen(profile: TProfile.TProfile, mapName: string): number
+-- The hardest one open by those bests (its place in DIFFICULTIES).
+function MapsCore.HardestOpenBy(bests: { number }?): number
 	for index = #MapsCore.DIFFICULTIES, 2, -1 do
-		if MapsCore.IsDifficultyOpen(profile, mapName, MapsCore.DIFFICULTIES[index]) then return index end
+		if MapsCore.IsDifficultyOpenBy(index, bests) then return index end
 	end
 	return 1
 end
 
--- What a locked difficulty asks for.
-function MapsCore.DifficultyRequirementText(difficultyIndex: number, translate: ((string) -> string)?): string
-	local difficulty = MapsCore.DIFFICULTIES[difficultyIndex] or MapsCore.DIFFICULTIES[1]
-	local word = if translate then translate(difficulty) else difficulty
-	if not SwitchesCore.IsOn("Difficulties", difficulty) then
-		return filled(translate, "{difficulty} is closed for now", { difficulty = word })
+-- A mission's bests off the profile, in DIFFICULTIES order.
+function MapsCore.DifficultyBestsOf(profile: TProfile.TProfile, missionName: string): { number }
+	local saved = profile.DifficultyBest or {}
+	local bests = table.create(#MapsCore.DIFFICULTIES)
+	for each, name in MapsCore.DIFFICULTIES do
+		bests[each] = saved[MapsCore.DifficultyKey(missionName, name)] or 0
 	end
-	local gate = gateNameOf(difficultyIndex)
-	local values = { gate = if translate then translate(gate) else gate, difficulty = word }
+	return bests
+end
+
+function MapsCore.IsDifficultyOpen(profile: TProfile.TProfile, missionName: string, difficulty: string): boolean
+	local index = table.find(MapsCore.DIFFICULTIES, difficulty)
+	if not index then return false end
+	return MapsCore.IsDifficultyOpenBy(index, MapsCore.DifficultyBestsOf(profile, missionName))
+end
+
+function MapsCore.HardestOpen(profile: TProfile.TProfile, missionName: string): number
+	return MapsCore.HardestOpenBy(MapsCore.DifficultyBestsOf(profile, missionName))
+end
+
+-- What a locked difficulty asks for, by the mission's `bests`. One whose own gate is still locked says only which to
+-- unlock first: what it asks for is told once that one is open.
+function MapsCore.DifficultyRequirementText(
+	difficultyIndex: number,
+	bests: { number }?,
+	translate: ((string) -> string)?
+): string
+	local function wordOf(index: number): string
+		local difficulty = MapsCore.DIFFICULTIES[index] or MapsCore.DIFFICULTIES[1]
+		return if translate then translate(difficulty) else difficulty
+	end
+	if not SwitchesCore.IsOn("Difficulties", MapsCore.DIFFICULTIES[difficultyIndex] or MapsCore.DIFFICULTIES[1]) then
+		return filled(translate, "{difficulty} is closed for now", { difficulty = wordOf(difficultyIndex) })
+	end
+
+	-- The first of the ladder still locked: this one, or one before it.
+	local first, gate = difficultyIndex, easierOn(difficultyIndex)
+	while gate and not MapsCore.IsDifficultyOpenBy(gate, bests) do
+		first, gate = gate, easierOn(gate)
+	end
+	if first ~= difficultyIndex then
+		return filled(translate, "Unlock {difficulty} on this mission first", { difficulty = wordOf(first) })
+	end
+
+	local values = { gate = wordOf(gate or 1), difficulty = wordOf(difficultyIndex) }
 	-- One sentence a boss, so a language words its own "first" and "second".
 	if MapsCore.UNLOCK_BOSSES[difficultyIndex] == 2 then
-		return filled(translate, "Kill the second boss on {gate} to play {difficulty}", values)
+		return filled(translate, "Kill the second boss of this mission on {gate} to play {difficulty}", values)
 	end
-	return filled(translate, "Kill the first boss on {gate} to play {difficulty}", values)
+	return filled(translate, "Kill the first boss of this mission on {gate} to play {difficulty}", values)
 end
 
 -- The same for its card, in two lines: the boss, and where.

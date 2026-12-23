@@ -26,7 +26,7 @@ Print.SIZE = Vector3.new(CELLS.X * STUDS_A_CELL, CELLS.Y * STUDS_A_CELL, STUDS_A
 -- The picture's height and its middle over the print's own, in studs.
 Print.TALL = PICTURE.Y * STUDS_A_CELL
 Print.RISE = (CELLS.Y / 2 - 1 - PICTURE.Y / 2) * STUDS_A_CELL
-Print.PICTURE = "rbxassetid://115944466799717"
+Print.PICTURE = "rbxassetid://92958975523496"
 
 local Tune = table.freeze({
 	PAPER = Color3.fromRGB(240, 231, 208),

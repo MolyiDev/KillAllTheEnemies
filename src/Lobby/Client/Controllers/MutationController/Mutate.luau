@@ -16,6 +16,7 @@ local UserInputService = game:GetService("UserInputService")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
+local Kept = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Kept)
 local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
@@ -1317,7 +1318,7 @@ end
 -- card a notch here.
 local function soulsRow(
 	state: Types.TLabState,
-	cards: { TextButton },
+	cards: { any },
 	groupAt: () -> Vector2,
 	soulsShown: () -> number,
 	soulsDrop: () -> number
@@ -1399,7 +1400,9 @@ function Mutate.Build(state: Types.TLabState, actions: Types.TLabActions): { any
 
 	local cards = {}
 	for index, shard in PotionsCore.SHARDS do
-		cards[index] = energyCard(state, actions, shard, index, soulsShown)
+		cards[index] = vide.show(Kept.InTurn(), function()
+			return energyCard(state, actions, shard, index, soulsShown)
+		end)
 	end
 
 	return {

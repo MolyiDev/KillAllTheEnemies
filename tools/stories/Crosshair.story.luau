@@ -4,7 +4,7 @@
 --     --story tools/stories/Crosshair.story.luau --viewport 1000x1250 --scale 1 --time 1 \
 --     --controls '{"Moment": "Fight"}' --dir <out>
 -- and `rur-native sequence` the same way for the motion. The moments start MOMENT_AT in; Fight loops every
--- FIGHT_SECONDS. Unit is the screen's height over 1080: 2 magnifies it, 1 is a 1080p screen.
+-- FIGHT_SECONDS. Unit is the screen's height over 1080: 2 magnifies it, 1 is a 1080p screen, 0.45 a phone's.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local StarterPlayer = game:GetService("StarterPlayer")
@@ -151,7 +151,7 @@ return {
 			"Fight",
 		},
 		Gun = { "Pistol", "Sniper", "Rifle", "Smg" },
-		Unit = { 2, 1, 1.333 },
+		Unit = { 2, 1, 1.333, 0.6, 0.45 },
 		-- None draws the crosshairs alone, to lay over a screenshot (render with --background transparent).
 		Backdrop = { "Scenes", "None" },
 	},

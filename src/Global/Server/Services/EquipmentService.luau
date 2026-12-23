@@ -42,6 +42,14 @@ local PIECES = DataCore.Equipment.ById
 -- Only the lobby places have the locker: a Game client would queue every Equipment.Looks it never listens to.
 local HAS_LOCKER = game.PlaceId ~= EPlaceIds.Game
 
+-- The save of somebody who wears nothing: every slot emptied by hand, as one never picked holds everybody's own piece.
+local BARE = DatabaseService.DeepClone(EquipmentCore.EMPTY) :: TSave
+for _, slot in EquipmentCore.SLOTS do
+	BARE.Equipped[slot] = ""
+end
+table.freeze(BARE.Equipped)
+table.freeze(BARE)
+
 local EquipmentService = {}
 
 -- Each loaded player's worn piece Ids, the look Ids drawn on them and how those are painted and moved, as everybody
@@ -66,6 +74,14 @@ local wornPieces: { [Player]: { TData.TEquipment } } = {}
 -- profile change that gives one from anywhere (a shop bundle, a code) sends it again, and a new class gives its looks.
 local ownedCounts: { [Player]: number } = {}
 local classCounts: { [Player]: number } = {}
+-- Whether nobody wears anything of theirs (SetBare).
+local isBare = false
+
+-- What `profile`'s player wears here: their save, or nothing while everybody is bare. Only for what is worn, drawn
+-- and told: what they own, and every write, is their own save's.
+local function wornSaveOf(profile: TProfile.TProfile): TSave
+	return if isBare then BARE else EquipmentCore.SaveOf(profile.Equipment)
+end
 
 -- The pieces `save` wears that count and are drawn: none switched off (SwitchesCore). What the save says is worn stays,
 -- so a piece is back on its player with its switch. Never filter EquipmentCore's own reading of a save instead: the
@@ -94,7 +110,7 @@ function EquipmentService.WornOf(player: Player): { TData.TEquipment }
 	local profile = DatabaseService.Get(player)
 	if not profile then return {} end
 
-	known = table.freeze(countedOf(EquipmentCore.SaveOf(profile.Equipment)))
+	known = table.freeze(countedOf(wornSaveOf(profile)))
 	wornPieces[player] = known
 	return known
 end
@@ -139,14 +155,19 @@ function EquipmentService.Sync(player: Player)
 	for _, item in EquipmentCore.All do
 		if EquipmentCore.IsOwned(save, item) then table.insert(owned, item.Id) end
 	end
+	local worn = wornSaveOf(profile)
 	local equipped = table.create(#EquipmentCore.SLOTS)
 	for index, slot in EquipmentCore.SLOTS do
-		local item = EquipmentCore.EquippedOf(save, slot)
+		local item = EquipmentCore.EquippedOf(worn, slot)
 		equipped[index] = if item then item.Id else 0
 	end
 
 	ownedCounts[player] = countOwned(save)
-	ServerNetworkEquipment.Sync.Fire(player, owned, equipped)
+	local sureIn = table.create(#EquipmentCore.DROPPERS)
+	for index, enemyId in EquipmentCore.DROPPERS do
+		sureIn[index] = EquipmentCore.SureIn(profile, enemyId)
+	end
+	ServerNetworkEquipment.Sync.Fire(player, owned, equipped, sureIn)
 end
 
 -- Sends the player's looks (Equipment.Looks): after each of the locker's requests, and after anything else that gives
@@ -308,6 +329,30 @@ function EquipmentService.GrantCosmetic(player: Player, cosmetic: TData.TCosmeti
 	if hasChanged then EquipmentService.SyncLooks(player) end
 
 	return hasChanged
+end
+
+-- Gives `player` every piece and cosmetic in the game for good, in one write and with none put on. A champion's crowns and
+-- auras are left out: the next read of the boards takes them back from whoever is not #1 (ReleaseCosmetic). Returns how
+-- many were new; the owned count changing sends them (OnProfileChanged).
+function EquipmentService.GrantAll(player: Player): number
+	local given = 0
+	change(player, function(save)
+		for _, item in DataCore.Equipment.All do
+			if EquipmentCore.IsOwned(save, item) then continue end
+			save.Owned[item.Name] = true
+			given += 1
+		end
+		local owned = save.CosmeticsOwned or {}
+		for _, cosmetic in DataCore.Cosmetics.All do
+			if cosmetic.Leaderboard or owned[cosmetic.Name] then continue end
+			owned[cosmetic.Name] = true
+			given += 1
+		end
+		save.CosmeticsOwned = owned
+		return given > 0
+	end)
+
+	return given
 end
 
 -- Gives the looks every class of `classIds` is owned with (EquipmentCore.ClassLooks) to `save` (a draft) that it
@@ -475,8 +520,8 @@ local function sizeBody(player: Player, classId: number)
 end
 
 local function broadcast(player: Player, profile: TProfile.TProfile)
-	local worn, drawn, looks = wornOf(EquipmentCore.SaveOf(profile.Equipment), canStyle(player, profile))
-	local class = AbilitiesCore.PlayedClass(profile.SelectedClass).Id
+	local worn, drawn, looks = wornOf(wornSaveOf(profile), canStyle(player, profile))
+	local class = AbilitiesCore.PlayedClass(if isBare then nil else profile.SelectedClass).Id
 	local key = `{table.concat(worn, ",")}/{table.concat(drawn, ",")}/{class}/{table.concat(looks, ",")}`
 	local last = sent[player]
 	if last and last.Key == key then return end
@@ -503,6 +548,29 @@ function EquipmentService.Redraw(player: Player)
 	local profile = DatabaseService.Get(player)
 	if not profile or sent[player] == nil then return end
 	broadcast(player, profile)
+end
+
+-- What each player wears worked out again and told to everybody, after something outside their profiles changed it.
+local function retellAll()
+	table.clear(totals)
+	table.clear(wornPieces)
+	for player in sent do
+		local profile = DatabaseService.Get(player)
+		if profile then broadcast(player, profile) end
+	end
+end
+
+-- Takes everything off everybody (the tutorial's run), or puts their own back on: no equipment, cosmetic, aura or
+-- movement, none of their stats, and the default class's body. Everybody's own first piece goes too: the commander
+-- tears that headset off in the opening. A first join can own things (a pass gives its bundle to an empty save). No
+-- save changes.
+function EquipmentService.SetBare(isOn: boolean)
+	if isBare == isOn then return end
+	isBare = isOn
+	retellAll()
+	for player in sent do
+		EquipmentService.Sync(player)
+	end
 end
 
 -- Sends `player` everything again after their equipment was rewritten from outside (the console's `gear clear`), the
@@ -591,14 +659,7 @@ EquipmentService.OnPlayerDisconnected = function(player: Player)
 end :: TPlayerEvents.OnPlayerDisconnected
 
 -- A switch changed what players carry (in a match, as its run starts): what each wears is worked out and told again.
-SwitchesCore.ObserveHeld(function()
-	table.clear(totals)
-	table.clear(wornPieces)
-	for player in sent do
-		local profile = DatabaseService.Get(player)
-		if profile then broadcast(player, profile) end
-	end
-end)
+SwitchesCore.ObserveHeld(retellAll)
 
 DatabaseService.OnProfileChanged:Connect(function(player: Player, profile: TProfile.TProfile)
 	totals[player] = nil

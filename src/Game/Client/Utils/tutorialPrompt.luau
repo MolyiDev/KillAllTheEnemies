@@ -85,7 +85,7 @@ end
 function tutorialPrompt.Show(spec: TSpec): TPrompt
 	local spotlight = Spotlight.New(SPOTLIGHT_ORDER)
 	local up, toldAt = 0, 0
-	local isGone = false
+	local isGone, isTaken = false, false
 	if spec.IsKept then UiFade.SetKept(true) end
 
 	task.spawn(function()
@@ -129,6 +129,10 @@ function tutorialPrompt.Show(spec: TSpec): TPrompt
 		Done = function()
 			-- Time is let go of here and by the server on what the press does, whichever is first.
 			if toldAt > 0 then Network.Client.Cutscenes.TutorialBeat.Fire(TutorialCore.EBeats.PromptDown) end
+			if not isTaken then
+				isTaken = true
+				SoundsCore.PlayFlatNamed("Station.Field", "PromptTaken")
+			end
 			spotlight.Clear()
 		end,
 		Destroy = function()

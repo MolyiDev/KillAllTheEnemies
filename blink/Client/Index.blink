@@ -35,3 +35,12 @@ event PassivesSeen {
 	call: SingleAsync,
 	data: DataId.Type[]
 }
+
+-- The index's request (IndexService): pay what was discovered on a page and never paid, as the page comes up, or on the
+-- whole index. What it pays is the server's. (the page's place in IndexCore.PAGES; 0 the whole index)
+event Claim {
+	from: Client,
+	type: Reliable,
+	call: SingleAsync,
+	data: u8
+}

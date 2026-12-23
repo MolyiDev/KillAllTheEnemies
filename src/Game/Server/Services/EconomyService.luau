@@ -5,6 +5,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local Network = require(ServerScriptService.GlobalServer.Network)
+local NetworkMeta = require(ServerScriptService.GlobalServer.NetworkMeta)
 local AnalyticsEventsService = require(ServerScriptService.GlobalServer.Services.AnalyticsEventsService)
 local DatabaseService = require(ServerScriptService.GlobalServer.Services.DatabaseService)
 local passives = require(script.Parent.Parent.Utils.passives)
@@ -15,6 +16,7 @@ local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
 local TPlayerEvents = require(ReplicatedStorage.Types.Events.TPlayerEvents)
 
 local ServerNetworkEconomy = Network.Server.Economy
+local ServerNetworkResults = NetworkMeta.Server.Results
 
 local EconomyService = {}
 
@@ -28,6 +30,8 @@ local difficultyScale = 1
 local gemsLeftOver: { [Player]: number } = {}
 -- Each player's Roblox friends in this server, both ways round: each one adds ShopCore.FRIEND_GEMS to the other's Gems.
 local friendsHere: { [Player]: { [Player]: boolean } } = {}
+-- The part of runGems those friends added, not rounded.
+local friendGems: { [Player]: number } = {}
 
 local function sendGold(player: Player)
 	ServerNetworkEconomy.Gold.Fire(player, gold[player] or 0)
@@ -58,6 +62,11 @@ function EconomyService.TrySpendGold(player: Player, amount: number, source: str
 	return true
 end
 
+-- The whole Gems friends have added to `player`'s run, for the panel it ends on.
+local function sendFriendGems(player: Player)
+	ServerNetworkResults.FriendGems.Fire(player, math.floor((friendGems[player] or 0) + 0.5))
+end
+
 local function countFriends(player: Player): number
 	local friends = friendsHere[player]
 	if not friends then return 0 end
@@ -80,10 +89,12 @@ end
 -- amount (GDD 19). `source` is AddGold's.
 function EconomyService.AddGameplayGems(player: Player, amount: number, source: string): number
 	if amount <= 0 or unsavedRun.IsOn then return 0 end
-	local boost = 1 + passives.Get(player, "Gems") + countFriends(player) * ShopCore.FRIEND_GEMS
-	local granted, left = 0, 0
+	local friendBoost = countFriends(player) * ShopCore.FRIEND_GEMS
+	local boost = 1 + passives.Get(player, "Gems") + friendBoost
+	local granted, left, scale = 0, 0, 1
 	local isGranted = DatabaseService.Update(player, function(profile)
-		local earned = amount * difficultyScale * ShopCore.RunGemsScale(profile) * boost + (gemsLeftOver[player] or 0)
+		scale = difficultyScale * ShopCore.RunGemsScale(profile)
+		local earned = amount * scale * boost + (gemsLeftOver[player] or 0)
 		granted = math.floor(earned + 1e-6)
 		left = math.max(earned - granted, 0)
 		profile.Gems += granted
@@ -94,6 +105,10 @@ function EconomyService.AddGameplayGems(player: Player, amount: number, source: 
 
 	gemsLeftOver[player] = left
 	runGems[player] = (runGems[player] or 0) + granted
+	if friendBoost > 0 then
+		friendGems[player] = (friendGems[player] or 0) + amount * scale * friendBoost
+		sendFriendGems(player)
+	end
 	return granted
 end
 
@@ -105,6 +120,10 @@ end
 function EconomyService.ResetRun()
 	table.clear(runGems)
 	table.clear(gemsLeftOver)
+	for player in friendGems do
+		friendGems[player] = nil
+		sendFriendGems(player)
+	end
 	for player in gold do
 		gold[player] = 0
 		sendGold(player)
@@ -136,6 +155,7 @@ EconomyService.OnPlayerDisconnected = function(player: Player)
 	gold[player] = nil
 	runGems[player] = nil
 	gemsLeftOver[player] = nil
+	friendGems[player] = nil
 	local friends = friendsHere[player]
 	friendsHere[player] = nil
 	if not friends then return end

@@ -17,21 +17,21 @@ local data: TData.TAbility = {
 	Radius = 0,
 	BlastRadius = 9,
 	Duration = 0,
-	Damage = 70,
+	Damage = 100,
 	Health = 300,
 	FlightSeconds = 0.55,
 	EmpoweredDrop = 0.2,
 	Levels = {
 		{ { Stat = "Health", Label = "STATUE HEALTH", Value = 400 } },
-		{ { Stat = "Damage", Label = "LANDING DAMAGE", Value = 100 } },
+		{ { Stat = "Damage", Label = "LANDING DAMAGE", Value = 160 } },
 		{ { Stat = "Cooldown", Label = "COOLDOWN", Value = 4 } },
 		{
 			{ Stat = "Health", Label = "STATUE HEALTH", Value = 550 },
-			{ Stat = "Damage", Label = "LANDING DAMAGE", Value = 140 },
+			{ Stat = "Damage", Label = "LANDING DAMAGE", Value = 200 },
 		},
 		{
 			{ Stat = "Health", Label = "STATUE HEALTH", Value = 700 },
-			{ Stat = "Damage", Label = "LANDING DAMAGE", Value = 180 },
+			{ Stat = "Damage", Label = "LANDING DAMAGE", Value = 250 },
 		},
 	},
 }

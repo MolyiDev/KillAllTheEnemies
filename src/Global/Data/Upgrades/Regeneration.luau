@@ -10,6 +10,7 @@ local data: TData.TUpgrade = {
 	Enabled = true,
 	Icon = EIcons.UpgradeRegeneration,
 	Value = 2,
+	PotionValue = 6,
 	MaxLevel = 2,
 	Description = "Heal {n} more health a second",
 	PercentScale = 1,

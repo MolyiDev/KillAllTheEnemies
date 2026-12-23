@@ -4,6 +4,7 @@
 -- change reads as one screen. Every teleport is started by the server, so the cover goes up on Player.OnTeleport.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local StarterGui = game:GetService("StarterGui")
 local StarterPlayer = game:GetService("StarterPlayer")
 local TeleportService = game:GetService("TeleportService")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
@@ -70,6 +71,8 @@ function TeleportCoverController.Cover(words: string)
 		end)
 		return
 	end
+	-- Roblox draws the chat over the cover: on again as it leaves.
+	StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Chat, false)
 	local made = screenGui("TeleportCover")
 	made.Parent = Player:WaitForChild("PlayerGui")
 	local current = LoadingScreen.new(made, { Mode = "Cover", Text = words })
@@ -98,6 +101,7 @@ function TeleportCoverController.Uncover()
 	screen = nil
 	gui = nil
 	TeleportService:SetTeleportGui(plainGui())
+	StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Chat, true)
 	current.Leave(nil, function()
 		made:Destroy()
 	end)

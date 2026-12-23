@@ -1,4 +1,4 @@
--- Wisp Lantern: every ability its holder casts (the ultimate too) sets off a burst round them taking the relic's share
+-- Ghost Lamp: every ability its holder casts (the ultimate too) sets off a burst round them taking the relic's share
 -- of each living body's health within Radius (a boss BossShare of its).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = require(script.Parent.Shared)

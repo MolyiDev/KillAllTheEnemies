@@ -17,6 +17,7 @@ local CameraController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.
 local ProfileController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.ProfileController)
 local GamepadController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.GamepadController)
 local CodesCore = require(ReplicatedStorage.GlobalShared.Core.CodesCore)
+local PrizesCore = require(ReplicatedStorage.GlobalShared.Core.PrizesCore)
 local CodesUI = require(script.CodesUI)
 local GemPayout = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.GemPayout)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
@@ -292,9 +293,7 @@ local function answer(status: number, gems: number, xp: number, now: number)
 	xpBurstAt = if canFlyXp then countedAt + (if gems > 0 then CodesUI.DEAL_STAGGER else 0) else math.huge
 	if canFlyXp then
 		-- The profile has it already. Over a level the pieces fill the old level's bar to its end.
-		local before = (ProfileController.Xp - xp) / 100
-		barFrom = before % 1
-		barTo = if before < 0 then 1 else ProfileController.Xp / 100
+		barFrom, barTo = PrizesCore.BarSpan(ProfileController.Level, ProfileController.Xp - xp, xp)
 	end
 	stir(now + Tune.CLEAR_DELAY + Tune.MOTION_SECONDS)
 	if not state.IsOpen() then return end

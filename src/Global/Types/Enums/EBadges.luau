@@ -45,4 +45,7 @@ return table.freeze({
 	KingOfHell = 0,
 	Impossible = 0,
 	HundredPercent = 0,
+	PoweredUp = 0,
+	MonsterExpert = 0,
+	PotionMaster = 0,
 })

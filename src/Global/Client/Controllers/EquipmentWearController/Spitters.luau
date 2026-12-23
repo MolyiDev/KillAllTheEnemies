@@ -9,6 +9,7 @@ local Workspace = game:GetService("Workspace")
 local bogFx = require(script.Parent.Parent.Parent.Utils.bogFx)
 local equipmentPieces = require(script.Parent.Parent.Parent.Utils.equipmentPieces)
 local fxPaint = require(script.Parent.Parent.Parent.Utils.fxPaint)
+local springStep = require(script.Parent.Parent.Parent.Utils.springStep)
 local BogCore = require(ReplicatedStorage.GlobalShared.Core.BogCore)
 local ColorsCore = require(ReplicatedStorage.GlobalShared.Core.ColorsCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
@@ -311,6 +312,16 @@ function Spitters.Rig(parts: { equipmentPieces.TPiece }): TRig?
 	}
 end
 
+-- The rig is let go. Its pieces may stay on and be rigged again (a body grown): their glow goes back to what the next one
+-- takes for its rest.
+function Spitters.Drop(rig: TRig)
+	if rig.GlowShown == rig.GlowBase then return end
+	for _, handle in rig.Handles do
+		local surface = handle:FindFirstChildOfClass("SurfaceAppearance")
+		if surface then surface.EmissiveStrength = rig.GlowBase end
+	end
+end
+
 -- What the class did (`seconds`: how long Overgrowth lasts).
 function Spitters.Cue(rig: TRig, cue: TCue, now: number, seconds: number?)
 	if cue == "Wilt" then
@@ -393,11 +404,6 @@ end
 local function soft(angle: number, low: number, high: number): number
 	if angle >= 0 then return high * math.tanh(angle / high) end
 	return low * math.tanh(angle / low)
-end
-
-local function spring(angle: number, velocity: number, target: number, omega: number, damping: number, dt: number)
-	velocity += (omega * omega * (target - angle) - 2 * damping * omega * velocity) * dt
-	return angle + velocity * dt, velocity
 end
 
 local function smooth(u: number): number
@@ -658,8 +664,8 @@ local function stepHead(rig: TRig, head: THead, dt: number, now: number, turned:
 	head.PitchVelocity -= landed
 	head.OpenVelocity += landed * Tune.LAND_JAW / Tune.LAND_SLAM
 	head.Pitch, head.PitchVelocity =
-		spring(head.Pitch, head.PitchVelocity, pitch, Tune.HEAD_SPRING, Tune.HEAD_DAMPING, dt)
-	head.Yaw, head.YawVelocity = spring(head.Yaw, head.YawVelocity, yaw, Tune.HEAD_SPRING, Tune.HEAD_DAMPING, dt)
+		springStep(head.Pitch, head.PitchVelocity, pitch, Tune.HEAD_SPRING, Tune.HEAD_DAMPING, dt)
+	head.Yaw, head.YawVelocity = springStep(head.Yaw, head.YawVelocity, yaw, Tune.HEAD_SPRING, Tune.HEAD_DAMPING, dt)
 	head.Pitch = math.clamp(head.Pitch, -Tune.DOWN * Tune.OVERRUN, Tune.UP * Tune.OVERRUN)
 	head.Yaw = math.clamp(head.Yaw, -Tune.YAW * Tune.OVERRUN, Tune.YAW * Tune.OVERRUN)
 	local shownPitch = soft(head.Pitch, Tune.DOWN, Tune.UP)
@@ -668,7 +674,7 @@ local function stepHead(rig: TRig, head: THead, dt: number, now: number, turned:
 	-- The jaw: shut onto the upper teeth it stops dead and bounces (the clack); open, it eases toward what the lift
 	-- allows.
 	local wasOpen = head.Open > -Tune.SHUT
-	head.Open, head.OpenVelocity = spring(head.Open, head.OpenVelocity, open, Tune.JAW_SPRING, Tune.JAW_DAMPING, dt)
+	head.Open, head.OpenVelocity = springStep(head.Open, head.OpenVelocity, open, Tune.JAW_SPRING, Tune.JAW_DAMPING, dt)
 	if head.Open < -Tune.SHUT then
 		head.Open = -Tune.SHUT
 		if wasOpen and head.OpenVelocity < 0 then

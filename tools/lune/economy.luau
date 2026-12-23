@@ -257,8 +257,8 @@ local function simulate(pick: (day: number) -> any)
 		local row = { Run = own.RunGems, Daily = own.Daily, Weekly = own.Weekly, Spins = own.Spins }
 		xp += own.Xp
 		local levelGems = 0
-		while xp >= PrizesCore.XP_PER_LEVEL do
-			xp -= PrizesCore.XP_PER_LEVEL
+		while xp >= PrizesCore.XpOf(level) do
+			xp -= PrizesCore.XpOf(level)
 			level += 1
 			local reward = LevelRewardsCore.RewardAt(level, "Free", false)
 			if reward.Kind == "Gems" then

@@ -76,6 +76,21 @@ export type TIndexState = {
 	RelicsHidden: Source<{ [number]: boolean }>,
 	RelicsRevealAt: Source<{ [number]: number }>,
 	RelicsUnread: Source<{ [number]: boolean }>,
+	-- Whether the index pays now (its live switch).
+	IsPaying: () -> boolean,
+	-- From Index.ClaimedSync: the prizes paid, by Parts.PrizeKey; nil until it comes.
+	Claimed: Source<{ [number]: boolean }?>,
+	-- The UiClock time each paid card strikes at, by Parts.PrizeKey (math.huge while its page still settles), and each
+	-- page's card, by its key.
+	Strikes: Source<{ [number]: number }>,
+	-- Whether a CLAIM ALL waits on the server.
+	IsAskingAll: Source<boolean>,
+	-- The Gems of a CLAIM ALL whose pages' cards have not struck yet: it counts down by them.
+	Unstruck: Source<number>,
+	-- The clock of the light that calls to CLAIM ALL: it runs only while the screen is up and something waits.
+	Pulse: Source<number>,
+	-- Whether an achievement (its Name) is finished: a whole page's prize is its own (IndexCore).
+	IsFinished: (name: string) -> boolean,
 }
 
 export type TIndexActions = {
@@ -87,6 +102,11 @@ export type TIndexActions = {
 	SelectRelic: (relicId: number) -> (),
 	-- The thing on the stage was clicked: an enemy attacks, an event spills its loot, or a locked one shakes its head.
 	Poke: () -> (),
+	-- Pays what waits on every page.
+	ClaimAll: () -> (),
+	-- The piece the Gems of a card (Parts.PrizeKey) or of a page's card (its key) fly out of; told again as it goes.
+	MarkGlyph: (key: number, glyph: GuiObject, isGone: boolean?) -> (),
+	MarkWindow: (window: ScrollingFrame) -> (),
 	-- Keeps the clock ticking for a gesture a view starts on its own.
 	Stir: (seconds: number) -> (),
 }

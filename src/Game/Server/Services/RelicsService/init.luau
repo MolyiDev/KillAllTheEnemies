@@ -237,7 +237,7 @@ function RelicsService.Hit(caster: TEntity?, gun: TData.TGun?, enemyEntities: { 
 			hit(player, relic, relicsHeld.Copies(player, relic.Id), caster, enemyEntities, damage)
 		end
 	end
-	-- A Blast weapon's hit is an explosion of its holder's (a Powder Keg counts them).
+	-- A Blast weapon's hit is an explosion of its holder's (a Boom Barrel counts them).
 	if not gun or not hooks.Exploded[player] or not table.find(gun.Kinds, "Blast") then return end
 
 	local at: vector? = nil

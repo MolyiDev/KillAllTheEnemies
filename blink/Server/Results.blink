@@ -36,3 +36,12 @@ event Show {
 	call: SingleAsync,
 	data: Record
 }
+
+-- To one player: the Gems the Roblox friends in the run have added to theirs so far, for the panel it ends on. 0 as a
+-- run starts over (the Game place's EconomyService).
+event FriendGems {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: u32
+}

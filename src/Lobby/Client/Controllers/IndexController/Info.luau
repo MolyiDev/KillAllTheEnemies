@@ -22,12 +22,14 @@ local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lett
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local StatParts = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.StatParts)
+local PrizeParts = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.PrizeParts)
 local Showcase = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Showcase)
 local TextSizeBoost = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TextSizeBoost)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
+local IndexCore = require(ReplicatedStorage.GlobalShared.Core.IndexCore)
 local PotionsCore = require(ReplicatedStorage.GlobalShared.Core.PotionsCore)
 local RelicsCore = require(ReplicatedStorage.GlobalShared.Core.RelicsCore)
 local UpgradesCore = require(ReplicatedStorage.GlobalShared.Core.UpgradesCore)
@@ -89,6 +91,10 @@ local Layout = table.freeze({
 	-- A relic's model in place of the enemy: its box (its picture is framed for any turn, so it fills less of it).
 	RELIC_SIZE = 330,
 	MYSTERY_TEXT = 120,
+	-- What discovering it pays, in the stage's top left corner until it is paid.
+	PRIZE = Vector2.new(18, 16),
+	PRIZE_SIZE = 28,
+	PRIZE_TEXT = 24,
 	-- The tags: their row, height, side padding, gap and letters (every details panel's chips: the weapons screen's).
 	TAGS = Vector2.new(24, 444),
 	TAG_HEIGHT = 31,
@@ -141,6 +147,8 @@ local Timing = table.freeze({
 	FLASH = 0.5,
 	BURST = 0.7,
 	BURST_REACH = 40,
+	-- A claim flashes the stage this much as strongly.
+	STRIKE_FLASH = 0.4,
 	-- A click: the body hops (px) and a ring runs out across the floor.
 	HOP = -18,
 	HOP_PERIOD = 0.4,
@@ -316,8 +324,32 @@ local function stage(
 		if relic() then return relicSinceLit() end
 		return if event() then eventSinceLit() else enemySinceLit()
 	end)
-	local flash = Parts.Fading(sinceLit, Timing.FLASH)
-	local burst = Parts.Over(sinceLit, Timing.BURST, 1)
+	-- Its prize: shown until it is paid, dim until it is found, and struck on the stage as on its card.
+	local sinceStrike = Parts.SinceStrike(state, function(): number
+		return Parts.PrizeKey(state.Category(), Parts.SelectedId(state))
+	end)
+	local isPrizeShown = derive(function(): boolean
+		local at = sinceStrike()
+		return (at ~= nil and at < 0) or Parts.IsOwed(state, state.Category(), Parts.SelectedId(state))
+	end)
+	local prizeLit = derive(function(): number
+		return if Parts.IsReady(state, state.Category(), Parts.SelectedId(state)) or sinceStrike() then 1 else 0
+	end)
+	-- Kept while a page and its pick change one after the other: a record's Id is its own page's alone.
+	local prizeList = {}
+	local prizes = derive(function()
+		local entry = IndexCore.PAGES[state.Category()].ById[Parts.DataId(state.Category(), Parts.SelectedId(state))]
+		if entry then prizeList = entry.Prizes end
+		return prizeList
+	end)
+	local litFlash, strikeFlash = Parts.Fading(sinceLit, Timing.FLASH), Parts.Fading(sinceStrike, Timing.FLASH)
+	local litBurst, strikeBurst = Parts.Over(sinceLit, Timing.BURST, 1), Parts.Over(sinceStrike, Timing.BURST, 1)
+	local flash = derive(function(): number
+		return math.max(litFlash(), Timing.STRIKE_FLASH * strikeFlash())
+	end)
+	local burst = derive(function(): number
+		return if litBurst() < 1 then litBurst() else strikeBurst()
+	end)
 	local hop, strikeHop = Hand.Kick(Timing.HOP_PERIOD, Timing.HOP_DAMPING)
 	local floorRing = derive(function(): number
 		return Progress(state.Now(), state.PokedAt(), Timing.FLOOR_RING)
@@ -681,6 +713,25 @@ local function stage(
 			end,
 			Text = "?",
 			ZIndex = 4,
+		}),
+		create("Frame")({
+			Name = "Prize",
+			Position = UDim2.fromOffset(Layout.PRIZE.X, Layout.PRIZE.Y),
+			AutomaticSize = Enum.AutomaticSize.X,
+			Size = UDim2.fromOffset(0, Layout.PRIZE_SIZE),
+			BackgroundTransparency = 1,
+			ZIndex = 5,
+			Visible = isPrizeShown,
+			PrizeParts.Row({
+				Prizes = prizes,
+				Size = Layout.PRIZE_SIZE,
+				TextSize = Layout.PRIZE_TEXT,
+				Lit = prizeLit,
+				ZIndex = 5,
+			}, {
+				AutomaticSize = Enum.AutomaticSize.X,
+				Size = UDim2.fromScale(0, 1),
+			}),
 		}),
 		create("Frame")({
 			Name = "Flash",

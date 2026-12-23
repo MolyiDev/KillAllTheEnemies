@@ -119,6 +119,8 @@ export type TResults = {
 	TotalGems: Source<number>,
 	-- The done mission's Gems the squad fell with, which only a pod home pays (0: no mission, or not done).
 	MissionLost: Source<number>,
+	-- Of the run's Gems, those the Roblox friends in it added (0: none there).
+	FriendGems: Source<number>,
 	-- What doubling them costs in Robux, 0 with nothing to double or once it is done.
 	DoubleRobux: Source<number>,
 	-- An ad that pays the doubling can be shown right now.

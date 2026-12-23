@@ -1,7 +1,9 @@
 -- What a running benchmark (GlobalClient/Bench) needs the server to put on its runner for a case, the run alone: a
--- class to play or looks to wear (by data Name, parted by commas; empty for none). `Done` as the benchmark ends.
+-- class to play or looks to wear (by data Name, parted by commas; empty for none); `Tutorial` as the lobby's part of
+-- the tutorial takes its gifts back, `Undo` once it is over; `Show`, a card or a reveal sent as the game sends it, with
+-- nothing given (BenchService's SHOWS, by name). `Done` as the benchmark ends.
 -- BenchService answers only a player it started one for.
-enum BenchStepKind = { Class, Looks, Done }
+enum BenchStepKind = { Class, Looks, Done, Tutorial, Undo, Show }
 
 struct BenchStepRequest {
 	Kind: BenchStepKind,

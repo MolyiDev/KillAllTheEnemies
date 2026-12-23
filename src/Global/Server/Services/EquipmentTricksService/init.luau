@@ -1,8 +1,8 @@
 -- The tricks of the pieces players wear (TEquipment.Trick), in both places: who wears which while their body stands
 -- where tricks play, each frame's step, the blows they soften and what a hurt sets off. Where they play is the place's
 -- own field (SetField: the match's arena, the lobby's shooting range), which also says when a blow lands (Guard, Hurt).
--- What a trick does is its kind's (Tricks/, one module a TEquipmentTrick); a whole set that ties two tricks together
--- is wired here (TricksCore.SETS).
+-- What a trick does is its kind's (Tricks/, one module a TEquipmentTrick), whatever else is worn: pieces are picked one
+-- by one, so none asks for another.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -19,7 +19,6 @@ local SilkTrail = require(script.Tricks.SilkTrail)
 local SoulJar = require(script.Tricks.SoulJar)
 local Stomp = require(script.Tricks.Stomp)
 local Trophies = require(script.Tricks.Trophies)
-local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
 local SwitchesCore = require(ReplicatedStorage.GlobalShared.Core.SwitchesCore)
 local TricksCore = require(ReplicatedStorage.GlobalShared.Core.TricksCore)
 local ESystems = require(ReplicatedStorage.Types.Enums.ESystems)
@@ -80,8 +79,6 @@ local function refresh(player: Player)
 	for _, item in pieces do
 		if item.Trick and isOn then table.insert(tricks, item.Trick) end
 	end
-	local set = EquipmentCore.WholeSet(pieces)
-	local setName = if set then set.Name else nil
 
 	local wearer = Wearers[player]
 	local isPlaying = characterEntity ~= nil and root ~= nil and instanceId ~= nil and #tricks > 0
@@ -94,10 +91,7 @@ local function refresh(player: Player)
 			if not has(wearer, trick) then isSame = false end
 		end
 	end
-	if isSame and wearer then
-		wearer.SetName = setName
-		return
-	end
+	if isSame then return end
 
 	stop(player)
 	if wearer then
@@ -114,7 +108,6 @@ local function refresh(player: Player)
 		CharacterEntity = characterEntity :: jecs.Entity<any>,
 		InstanceId = instanceId :: number,
 		Root = root :: BasePart,
-		SetName = setName,
 		Tricks = tricks,
 	}
 	Wearers[player] = made
@@ -230,12 +223,6 @@ EquipmentTricksService.OnPlayerDisconnected = function(player: Player)
 	stop(player)
 	forget(player)
 end :: TPlayerEvents.OnPlayerDisconnected
-
-Shared.OnStomp:Connect(function(wearer: Types.TWearer)
-	local field = Shared.Field
-	if not field or not TricksCore.StompGrowsShield(wearer.SetName) or not has(wearer, "BoneShield") then return end
-	BoneShield.Grow(wearer, field.Clock())
-end)
 
 RunService.Heartbeat:Connect(function(dt: number)
 	local field = Shared.Field

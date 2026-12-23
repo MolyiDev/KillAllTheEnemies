@@ -1,6 +1,6 @@
 -- What each player's relics add up to in a match (PlanRelics.md): their copies by relic id, Blood Moon's extra copy of
 -- every other relic while it lasts, the passives those make (RelicsCore.Sum), and what a growing relic adds for now
--- (Hunter's Tally, Dragon Hoard, Boar Tusk: never a passive that shapes a weapon, which every client works out from the
+-- (Kill Counter, Dragon Gold, Angry Tusk: never a passive that shapes a weapon, which every client works out from the
 -- copies alone). A leaf holding state on purpose: RelicsService writes it, and Utils/passives and the services whose
 -- numbers a relic changes read it without requiring the service that requires them.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -15,7 +15,7 @@ local NONE: TSums = table.freeze({})
 
 -- Each player's copies by relic id, as found.
 local held: { [Player]: { [number]: number } } = {}
--- The relic whose extra copy of every other one is on now (Blood Moon Idol), by player.
+-- The relic whose extra copy of every other one is on now (Blood Moon), by player.
 local boostedBy: { [Player]: number } = {}
 -- Each player's passives from their copies, frozen and replaced whole on a change (Utils/passives keeps shaped weapons
 -- by it).

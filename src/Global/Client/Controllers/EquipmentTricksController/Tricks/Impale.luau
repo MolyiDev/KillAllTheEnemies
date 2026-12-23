@@ -3,20 +3,17 @@
 -- (TricksCore.TRICKS.Impale.STRIKE) steel's sparks fly out of the wound. The impale: every leg rears (the blades
 -- glinting at its top, the egg on the chest flaring, a rumble), trembles, and slams on the beat the blow lands
 -- (WINDUP): her landing sized to the reach, a cut out of every blade, the floor stabbed up all over it, a wave, what it
--- kills thrown out of it, and with the whole Brood her web over it. The hunger shows on every wearer: the egg's red
+-- kills thrown out of it. The hunger shows on every wearer: the egg's red
 -- glows brighter and beats as kills feed the legs, the legs twitch more often and tremble near full.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local blasts = require(script.Parent.Parent.Parent.Parent.Utils.blasts)
 local spiderFx = require(script.Parent.Parent.Parent.Parent.Utils.spiderFx)
 local trexFx = require(script.Parent.Parent.Parent.Parent.Utils.trexFx)
-local wornEquipment = require(script.Parent.Parent.Parent.Parent.Utils.wornEquipment)
 local Local = require(script.Parent.Parent.Local)
-local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
 local TricksCore = require(ReplicatedStorage.GlobalShared.Core.TricksCore)
 
 local IMPALE = TricksCore.TRICKS.Impale
-local SILK = TricksCore.TRICKS.SilkTrail
 local FIRED = TricksCore.FIRED
 local UP = Vector3.yAxis
 
@@ -41,8 +38,6 @@ local Tune = table.freeze({
 	GLINT_AT = 0.26,
 	-- What it kills is thrown out of a blast this far over the floor.
 	BLAST_RISE = 1.5,
-	-- How long the web lies over the impaled with the whole set: as long as it holds what it caught, and a beat more.
-	WEB_EXTRA = 0.4,
 })
 
 local Impale = {}
@@ -62,14 +57,6 @@ local blades: { Vector3 } = {}
 local function floorAt(at: Vector3): (Vector3, Vector3, Color3)
 	local floor, normal, color = trexFx.FloorUnder(at + UP * Tune.FLOOR_LOOK)
 	return floor or at, normal, color
-end
-
--- Whether `character`'s player wears the whole Brood (the web over what the impale caught).
-local function isBrood(character: Model): boolean
-	local player = Players:GetPlayerFromCharacter(character)
-	if not player then return false end
-	local set = EquipmentCore.WholeSet(wornEquipment.PiecesOf(player))
-	return set ~= nil and set.Name == "Brood"
 end
 
 local function stab(character: Model, root: BasePart, at: Vector3, now: number)
@@ -97,10 +84,9 @@ local function slam(rearing: TRear, now: number)
 	local feet = if root and root:IsA("BasePart") then root.Position - UP * 3 else rearing.Feet
 	local floor, normal, color = floorAt(feet)
 	local reach = IMPALE.RADIUS + TricksCore.GRACE
-	local web = if isBrood(character) then SILK.SLOW_SECONDS + Tune.WEB_EXTRA else nil
 	-- In the colour the legs' neon is painted.
 	spiderFx.Painted(Local.GlowOf(character, "Impale"), function()
-		spiderFx.WornImpale(floor, normal, color, reach, Local.Blades(character, blades), web)
+		spiderFx.WornImpale(floor, normal, color, reach, Local.Blades(character, blades))
 	end)
 	blasts.Add(floor + UP * Tune.BLAST_RISE, reach)
 	Local.Flare(character, "Impale", Tune.SLAM_FLARE, Tune.SLAM_FLARE_SECONDS, now)

@@ -87,6 +87,29 @@ local function buildBody(): Model
 	return character
 end
 
+-- A potion of the trader's drunk at `at` seconds through the game's own Drink (Context.Drink), a plain bottle in place of its model.
+local function drinkStepper(character: Model, at: number, from: Vector3): (number) -> ()
+	local Drink = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.StallController:WaitForChild("Drink"))
+	local bottle = Instance.new("Part")
+	bottle.Size = Vector3.new(1.5, 2.4, 1.5)
+	bottle.Color = Color3.fromRGB(230, 60, 170)
+	bottle.Anchored = true
+	bottle.CanCollide = false
+	bottle.CFrame = CFrame.new(from)
+	local mouth = Instance.new("SpecialMesh")
+	mouth.MeshType = Enum.MeshType.Cylinder
+	bottle.Parent = Workspace
+	local clock, hasBegun = 0, false
+	return function(dt: number)
+		clock += dt
+		if not hasBegun and clock >= at then
+			hasBegun = true
+			print(`DRINK {Drink.Start(Players.LocalPlayer, bottle, true, bottle.Color)}`)
+		end
+		if hasBegun then Drink.Step(dt) end
+	end, Drink
+end
+
 return function(Context)
 	local scripts = StarterPlayer.StarterPlayerScripts
 	Context.StandIn(ReplicatedStorage.Packages.Ignis, "return { Register = function(module) return module end }")
@@ -108,6 +131,10 @@ return function(Context)
 	end
 	local running = scripts.GlobalClient:Clone()
 	running.Parent = playerScripts
+	if Context.Drink then
+		Context.StandIn(running.Controllers.CameraController, "return { Tip = 0 }")
+		Context.StandIn(running.Controllers.ViewmodelController, "return { IsActive = false }")
+	end
 
 	local scene = Instance.new("Folder")
 	scene.Name = "Scene"
@@ -196,11 +223,18 @@ return function(Context)
 
 	-- The script: rest, aim round (yaw and pitch), a burst.
 	local head = character.Head
+	local drink = nil
+	if Context.Drink then
+		local step, Drink = drinkStepper(character, Context.Drink, Vector3.new(0, 3.4, -6.5))
+		drink = step
+		BodyPose.DrinkOf = Drink.HoldOf
+	end
 	local clock = 0
 	local shots = 0
 	local isEquipped = false
 	RunService:BindToRenderStep("Bench", Enum.RenderPriority.Camera.Value, function(dt: number)
 		clock += dt
+		if drink then drink(dt) end
 		if not isEquipped and clock > 0.1 then
 			isEquipped = true
 			equip()

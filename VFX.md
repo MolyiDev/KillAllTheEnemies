@@ -5415,3 +5415,29 @@ under `EquipmentTricksController/Tricks/Service`; his act is Animations.md 72.
 - Its lights fill with the kills and beat when due (`Local.Hold`), as the Phylactery's do: no bar, no number.
 
 Open: silent until its sound round; the blast under the place's bloom; a wearer in first person (the thing comes in from the left).
+
+## 118. Kill All The Monsters: the Collector Aura, a parade of toys that rides its player through a fight (built 2026-12-22; picked over three rounds of films, filmed again through the game's own code, unplayed)
+
+The prize for the whole index: one of every page as a toy (T-Rex, zombie, Hot Potato, potion, Blood Moon Idol, doom skull)
+hopping round its wearer. `Assets/effects/index_aura` (`parade_films.sh` the films, `parade_game.sh` the game's own files),
+drawn by `GlobalClient/Utils/toyParade`; Architecture.md has the wiring.
+
+- **What lives on the floor leaves it for a fight.** The toys at the feet covered the ground warnings, the coins and the
+  bodies; with a monster left they climb onto the player and throw nothing: no square, no light, no particle. Four ways were
+  filmed (all riding, the T-Rex eating the rest and riding, him alone at the heels, a file behind): anything still on the floor stood
+  in the warnings.
+- **A thing ridden with sits at the body's edges** (a shoulder, the crown, the edges of the upper back, the belt), never the
+  middle of the back nor the aim's side, and is turned outward or its own player sees only its tail.
+- **A worn piece moves a seat, it never takes it** (the owner's Bravo set and Mini GOOBER left five of the six inside the T-Rex): each toy
+  tries its places in order and sits ON what is worn there. `Seats` reads the worn boxes at the limb's rest pose; a piece whose one
+  box is mostly air (a headset's aerial, a crown, wings) has finer ones in `Shapes`, made by `worn_shapes.py`: run it after a worn piece is
+  made or remade, then `tools/lune/toyseats.luau` (every set and cosmetic; about 6 min).
+- **A small one is cut again at the game's pixel, never the big one drawn smaller** (`voxel_toys.py`: a model's skin sampled into cubes of
+  one pixel, its commonest tone a face): 8 a stud at both sizes, and a boss two studs tall still reads.
+- **A model that looks like an enemy says TOY at a glance**: the zombie has a brass key in its back and stands on a round base.
+- **A hop is asked its floor once, as it leaves** (one to four rays), never every frame; behind a runner the way walked is floor
+  already. A toy in the way is pushed to one side, always the same one, or it flips across the runner.
+- **An emitter moved to another part mid-film loses in ror's replay all it threw before** (the playback finds it by path): it stays
+  on one part.
+
+Open: silent until its sound round; its look under the places' light and bloom; its cost on the phone.

@@ -6,10 +6,11 @@ local TData = require(ReplicatedStorage.Types.TData)
 
 local data: TData.TRelic = {
 	Id = ERelicsIds.ImpBomb,
-	Name = "Imp Bomb",
+	Name = "Evil Bomb",
 	Enabled = true,
 	Rarity = ERarities.Rare,
 	Icon = EIcons.RelicImpBomb,
+	ModelName = "ImpBomb",
 	Description = "Kills have a {n}% chance to explode for half the monster's health",
 	PercentScale = 100,
 	Kind = "Bomb",

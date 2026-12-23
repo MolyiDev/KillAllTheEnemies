@@ -1,11 +1,13 @@
 -- What a benchmark's cases are made of (GlobalClient/Bench).
 
--- One stretch of a case, measured on its own: `Run` as it begins, then `Each` every frame for `Seconds`.
+-- One stretch of a case, measured on its own: `Run` as it begins, then `Each` every frame for `Seconds`, or until
+-- `Until` says it is over, whichever comes first (over before it began: it is left out of the results).
 export type TPhase = {
 	Name: string,
 	Seconds: number,
 	Run: (() -> ())?,
 	Each: ((elapsed: number) -> ())?,
+	Until: ((elapsed: number) -> boolean)?,
 }
 
 export type TCase = {
@@ -20,6 +22,12 @@ export type TCase = {
 	Note: (() -> { [string]: any })?,
 	-- Run this many times, 1 unless said: what a first time costs (assets, objects made) shows against the next.
 	Times: number?,
+	-- Whether what the case is of is up: asked as each phase ends, and never so, its result says WasOpen = false (a screen
+	-- that did not come up would read as one that costs nothing).
+	IsUp: (() -> boolean)?,
+	-- The place with nothing going on: run again every BASE_EVERY cases of a long bench, so a phone slowing down as it
+	-- heats up is told from a case that is dear (Runner). One a place.
+	IsBase: boolean?,
 }
 
 -- One phase's numbers, in ms a frame where they are times.
@@ -42,6 +50,8 @@ export type TReading = {
 	-- What was made and not let go of: instances and Luau MB at the end less at the start.
 	InstancesAdded: number,
 	LuauMbAdded: number,
+	-- The whole game's memory as the phase ended, in MB: what a phone closes it over.
+	MemoryMb: number,
 	-- The MicroProfiler's, when tools/bench is there to read it (Runner): filled in at the case's end.
 	Profile: any?,
 }

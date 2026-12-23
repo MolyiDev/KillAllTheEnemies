@@ -14,6 +14,7 @@ local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local Notice = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Notice)
 local ItemCard = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ItemCard)
+local Kept = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Kept)
 local Scrollbar = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Scrollbar)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
@@ -376,6 +377,8 @@ local function tierPage(
 	-- middle in the canvas, one out of the window as it comes in stands at 1 and reads no clock.
 	local function dealt(row: number, column: number, middle: number?): () -> number
 		local wave = (row - 1) + (column - 1)
+		-- A card built after its place in the wave has gone by grows in from there.
+		local madeAt = UiClock.Now()
 		return derive(function(): number
 			if middle and not isSeen(middle - Layout.CARD.Y / 2, middle + Layout.CARD.Y / 2) then return 1 end
 			if not present() then return 1 - Motion.Accelerate(Progress(state.Now(), state.TierAt(), Timing.SWEEP)) end
@@ -383,7 +386,7 @@ local function tierPage(
 			if not state.IsOpen() then return 1 end
 			local opened = state.ToggledAt() + ScreenMotion.Deal(Timing.PANEL_DELAY, row, column)
 			local picked = builtAt + Timing.SWEEP + Timing.DEAL_STAGGER * wave
-			return Progress(state.Now(), math.max(opened, picked), Timing.DEAL)
+			return Progress(state.Now(), math.max(opened, picked, madeAt), Timing.DEAL)
 		end)
 	end
 
@@ -406,7 +409,8 @@ local function tierPage(
 	end
 
 	local children = {}
-	local scales = {}
+	-- How grown each card is, once it is built.
+	local scales: { [number]: vide.Source<(() -> number)?> } = {}
 	for order, gun in guns do
 		local target = derive(function(): Vector2
 			return arranged().Places[gun.Id]
@@ -414,8 +418,15 @@ local function tierPage(
 		local glide = spring(target, Timing.GLIDE_PERIOD, Timing.GLIDE_DAMPING)
 		local at = firstPlaces[gun.Id]
 		local column = if at.X > Layout.CARD_XS[2] then 2 else 1
-		children[order], scales[gun.Id] =
-			card(state, actions, gun, spread(glide), dealt(table.find(tops, at.Y) :: number, column, at.Y))
+		local scale = source(nil :: (() -> number)?)
+		scales[gun.Id] = scale
+		children[order] = vide.show(Kept.InTurn(present), function(): TextButton
+			actions.Stir(Timing.DEAL_DELAY + Timing.DEAL * 3)
+			local button, grown =
+				card(state, actions, gun, spread(glide), dealt(table.find(tops, at.Y) :: number, column, at.Y))
+			scale(grown)
+			return button
+		end)
 	end
 
 	local whole = dealt(1, 1)
@@ -499,7 +510,8 @@ local function tierPage(
 	end)
 	local tick = spread(spring(tickTarget, Timing.GLIDE_PERIOD, Timing.GLIDE_DAMPING))
 	local equippedScale = function(): number
-		local grown = scales[equippedGun()]
+		local scale = scales[equippedGun()]
+		local grown = if scale then scale() else nil
 		return if grown then grown() else 1
 	end
 	local tickPop, strikeTick = Hand.Kick(0.3, 0.5)

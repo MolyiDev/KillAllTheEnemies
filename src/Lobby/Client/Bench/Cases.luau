@@ -1,5 +1,7 @@
--- The lobby's cases (GlobalClient/Bench): its places stood in and looked round, every screen, the party made on a pad,
--- the last run's results, and the range with every gun, ability, look and trick.
+-- The lobby's cases (GlobalClient/Bench): its places stood in and looked round, every screen, the offer cards, what comes
+-- up by itself (WELCOME BACK, the toasts, a donation), the visit to the black market, the party made on a pad, the last
+-- run's results, the tutorial's lobby part, and the range with every gun, ability, look and trick. The AFK world runs
+-- the same ones, less what it has not got.
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -8,29 +10,69 @@ local GlobalBench = Players.LocalPlayer.PlayerScripts.GlobalClient.Bench
 local Common = require(GlobalBench.Common)
 local Kit = require(GlobalBench.Kit)
 local Types = require(GlobalBench.Types)
+local BlackMarketController = require(script.Parent.Parent.Controllers.BlackMarketController)
+local ComebackController = require(script.Parent.Parent.Controllers.ComebackController)
+local DailyController = require(script.Parent.Parent.Controllers.DailyController)
+local IndexController = require(script.Parent.Parent.Controllers.IndexController)
+local InviteGiftController = require(script.Parent.Parent.Controllers.InviteGiftController)
 local LobbyController = require(script.Parent.Parent.Controllers.LobbyController)
 local LobbyEnteringController = require(script.Parent.Parent.Controllers.LobbyEnteringController)
+local LobbyTutorialController = require(script.Parent.Parent.Controllers.LobbyTutorialController)
+local OrdersController = require(script.Parent.Parent.Controllers.OrdersController)
 local RangeController = require(script.Parent.Parent.Controllers.RangeController)
+local ShopController = require(script.Parent.Parent.Controllers.ShopController)
+local SpinsController = require(script.Parent.Parent.Controllers.SpinsController)
 local ProfileController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.ProfileController)
+local BlackMarketCore = require(ReplicatedStorage.GlobalShared.Core.BlackMarketCore)
 local MissionsCore = require(ReplicatedStorage.GlobalShared.Core.MissionsCore)
+local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
+local AfkCore = require(ReplicatedStorage.Shared.Core.AfkCore)
+local LairCore = require(ReplicatedStorage.Shared.Core.LairCore)
 local PadsCore = require(ReplicatedStorage.Shared.Core.PadsCore)
 local RangeCore = require(ReplicatedStorage.Shared.Core.RangeCore)
 
 local Cases = {}
 
 local LOOK_SECONDS = 5
+-- The theatre's show from its curtain to well into its loop.
+local SHOW_SECONDS = 14
+-- Between two presses in the tutorial's lobby part: each works only once its button is lit, so it is tried again.
+local PRESS_EVERY = 1.2
+
+-- Past the usual moment a body takes to be let into the range, on a slow phone.
+local RANGE_WAIT = 6
+
+local isAfkWorld = AfkCore.IsAfkWorld()
 
 local function spawnFrame(): CFrame
 	local at = Workspace:FindFirstChildWhichIsA("SpawnLocation", true)
 	return if at then at.CFrame * CFrame.new(0, 4, 0) else CFrame.new(0, 5, 0)
 end
 
+-- Where a visitor stands before the SHOP's theatre, looking at its glass; nil in a place without one.
+local function theatreFrame(): CFrame?
+	local lobby = Workspace:FindFirstChild("Lobby")
+	local theatre = if lobby then lobby:FindFirstChild("Theatre", true) else nil
+	local stage = if theatre then theatre:FindFirstChild("Stage", true) else nil
+	if not stage or not stage:IsA("BasePart") then return nil end
+	-- The stage's scene looks out of its -Z (TheatreController's TURN).
+	local out = stage.CFrame.LookVector * Vector3.new(1, 0, 1)
+	local at = stage.Position + out.Unit * (stage.Size.Z / 2 + 14) + Vector3.new(0, 4, 0)
+	return CFrame.lookAt(at, Vector3.new(stage.Position.X, at.Y, stage.Position.Z))
+end
+
 -- The places worth standing in, by the prompts that stand in the lobby (each room a player walks up to has one), the
--- spawn, the range and the pads: a new room with a prompt is a new case.
+-- spawn, the range, the pads and the black market's door: a new room with a prompt is a new case.
 local function spots(): { { Name: string, At: CFrame } }
 	local list = { { Name = "spawn", At = spawnFrame() }, { Name = "range", At = RangeCore.BOOTHS[1] } }
 	local pads = PadsCore.GetPads()
 	if pads[1] then table.insert(list, { Name = "pads", At = pads[1].CFrame * CFrame.new(0, 4, 22) }) end
+	-- Outside the mist: walking into it is a visit (market/visit).
+	if LairCore.IS_BUILT then
+		local door = LairCore.DOOR
+		local at = door.Position + door.LookVector * Vector3.new(1, 0, 1) * 22
+		table.insert(list, { Name = "black market door", At = CFrame.lookAt(at, door.Position) })
+	end
 	local taken: { [string]: true } = {}
 	for _, item in Workspace:GetDescendants() do
 		if not item:IsA("ProximityPrompt") or taken[item.Name] then continue end
@@ -49,18 +91,30 @@ end
 
 local function tidy(): string?
 	if LobbyEnteringController.IsOpen() then LobbyEnteringController.Close() end
+	Kit.ShutScreens()
 	return nil
 end
 
+-- Whether the body has ever got into the range: until then it is waited for once, and a place without one skips its
+-- hundred cases at once. Inside once, a slow moment later costs only its own case.
+local hasRange: boolean? = nil
+
 local function inRange(): string?
 	tidy()
+	if hasRange == false then return "no range here" end
 	if not RangeController.IsInside() then
 		Kit.Stand(RangeCore.BOOTHS[1])
 		task.wait(2.5)
+		local from = os.clock()
+		while not RangeController.IsInside() and os.clock() - from < RANGE_WAIT do
+			task.wait(0.25)
+		end
 	end
 	local root = Kit.Root()
 	if root and (root.Position - RangeCore.BOOTHS[1].Position).Magnitude > 3 then Kit.Stand(RangeCore.BOOTHS[1]) end
-	return if RangeController.IsInside() then nil else "not in the range"
+	local isInside = RangeController.IsInside()
+	hasRange = hasRange or isInside
+	return if isInside then nil else "not in the range"
 end
 
 local function addParty(cases: { Types.TCase })
@@ -94,6 +148,8 @@ local function addParty(cases: { Types.TCase })
 				LobbyController.StartParty()
 			end,
 		},
+		{ Name = "invite list", Seconds = 3, Run = LobbyController.OpenInvite },
+		{ Name = "invite list shut", Seconds = 1, Run = LobbyController.CloseInvite },
 	}
 	-- A live server would send the player into a match.
 	if RunService:IsStudio() then
@@ -118,11 +174,265 @@ local function addParty(cases: { Types.TCase })
 	})
 end
 
+-- In the open at the spawn, nothing over the lobby.
+local function inTheClear(): string?
+	tidy()
+	Kit.Stand(spawnFrame())
+	task.wait(1.5)
+	return nil
+end
+
+-- What nobody opens: each comes up by itself in the lobby (BenchService sends it, giving nothing), or plays again.
+local function addShows(cases: { Types.TCase })
+	table.insert(cases, {
+		Name = "show/welcome back",
+		Before = inTheClear,
+		Phases = {
+			{ Name = "come", Seconds = 9, Run = Kit.Show("Comeback") },
+			{ Name = "goodbye", Seconds = 6, Run = Kit.Show("ComebackGoodbye") },
+		},
+		IsUp = ComebackController.IsOpen,
+	})
+	table.insert(cases, {
+		Name = "show/gift toast",
+		Before = inTheClear,
+		Phases = {
+			{ Name = "come", Seconds = 5, Run = Kit.Show("GiftToast") },
+			{ Name = "go", Seconds = 1.5, Run = Kit.Show("GiftToastGone") },
+		},
+		IsUp = InviteGiftController.IsShowing,
+	})
+	table.insert(cases, {
+		Name = "show/donation",
+		-- The money falls only for who is in the room.
+		Before = function()
+			tidy()
+			local lobby = Workspace:FindFirstChild("Lobby")
+			local room = if lobby then lobby:FindFirstChild("LEADERBOARDS", true) else nil
+			local boards = if room then room:FindFirstChild("Boards") else nil
+			local board = if boards then boards:FindFirstChildWhichIsA("BasePart", true) else nil
+			if not board then return "no leaderboards here" end
+			local middle = (room :: any):GetPivot().Position
+			Kit.Stand(CFrame.lookAt(Vector3.new(middle.X, board.Position.Y, middle.Z), board.Position))
+			task.wait(2)
+			return nil
+		end,
+		Phases = { { Name = "rain", Seconds = 8, Run = Kit.Show("Donation") } },
+	})
+	if isAfkWorld then
+		table.insert(cases, {
+			Name = "show/afk payout",
+			Before = inTheClear,
+			Phases = { { Name = "fly", Seconds = 5, Run = Kit.Show("AfkPaid") } },
+		})
+	end
+	table.insert(cases, {
+		Name = "show/spin",
+		Times = 2,
+		Before = function()
+			tidy()
+			DailyController.Open(2)
+			task.wait(1.5)
+			return if SpinsController.IsShown() then nil else "the spins are not on show"
+		end,
+		Phases = { { Name = "spin", Seconds = 7, Run = SpinsController.BenchSpin } },
+		After = DailyController.Close,
+	})
+	table.insert(cases, {
+		Name = "show/daily gun",
+		Before = function()
+			tidy()
+			DailyController.Open(1)
+			task.wait(1.5)
+			return nil
+		end,
+		Phases = { { Name = "reveal", Seconds = 9, Run = Kit.Show("DailyGun") } },
+		After = DailyController.Close,
+	})
+	table.insert(cases, {
+		Name = "show/index reveals",
+		Before = function()
+			tidy()
+			Kit.Command("index replay")
+			task.wait(1)
+			return nil
+		end,
+		Phases = {
+			{ Name = "first page", Seconds = 7, Run = IndexController.Open },
+			{
+				Name = "next page",
+				Seconds = 5,
+				Run = function()
+					IndexController.TurnTab(1)
+				end,
+			},
+		},
+		After = IndexController.Close,
+	})
+	table.insert(cases, {
+		Name = "show/achievements",
+		Before = function()
+			tidy()
+			Kit.Command("achievements unsee")
+			OrdersController.Open()
+			task.wait(1.5)
+			return nil
+		end,
+		Phases = {
+			{
+				Name = "play again",
+				Seconds = 9,
+				Run = function()
+					-- From the first tab round to the third.
+					OrdersController.TurnTab(-1)
+				end,
+			},
+		},
+		After = OrdersController.Close,
+	})
+end
+
+-- Each offer's card over the lobby, its scene playing (a pass's is a card without one: the first stands for them all).
+local function addOffers(cases: { Types.TCase })
+	local hasPass = false
+	for _, offer in ShopCore.OFFERS do
+		local isPass = offer.Section == "Passes"
+		if (isPass and hasPass) or offer.Section == "Gems" then continue end
+		hasPass = hasPass or isPass
+		table.insert(cases, {
+			Name = `offer/{offer.Name}`,
+			Before = tidy,
+			Phases = {
+				{
+					Name = "open",
+					Seconds = 6,
+					Run = function()
+						ShopController.ShowOffer(offer.Name)
+					end,
+				},
+				{ Name = "shut", Seconds = 1, Run = ShopController.ClosePopup },
+			},
+			IsUp = ShopController.IsPopupUp,
+			After = ShopController.ClosePopup,
+		})
+	end
+end
+
+-- Called in from a weapon's slab: the mist, held in her legs with the screen up, a restock spun, and out.
+local function addMarket(cases: { Types.TCase })
+	if not LairCore.IS_BUILT then return end
+	local function leave()
+		Kit.PressExit("BlackMarket")
+	end
+	table.insert(cases, {
+		Name = "market/visit",
+		Before = inTheClear,
+		Phases = {
+			{
+				Name = "taken in",
+				Seconds = 9,
+				Run = function()
+					-- One that hangs there now: the screen opens on its cocoon.
+					local window = BlackMarketCore.WindowAt(Workspace:GetServerTimeNow())
+					BlackMarketController.Summon(BlackMarketCore.Stock(window)[1].Id)
+				end,
+			},
+			{ Name = "held", Seconds = 4 },
+			{
+				Name = "restock",
+				Seconds = 6,
+				Run = function()
+					task.spawn(Kit.Command, "market restock")
+				end,
+			},
+			{ Name = "let out", Seconds = 7, Run = leave },
+		},
+		IsUp = BlackMarketController.IsOpen,
+		After = function()
+			BlackMarketController.Close()
+			Kit.Command("market clear")
+			task.wait(1)
+		end,
+		Note = function()
+			return { IsStillInside = BlackMarketController.IsVisiting() }
+		end,
+	})
+end
+
+-- GOOBER's two gifts, played through: each lit button pressed for the runner. What it takes back of the save first is
+-- held, and put back after (BenchService).
+local LOBBY_SCENES = table.freeze({ "Weapons", "Gun", "Armed", "Character", "Ability", "Raised", "Free" })
+local function addTutorial(cases: { Types.TCase })
+	if isAfkWorld then return end
+	local reached = 0
+	local hasBegun = false
+	local pressAt = 0
+	local function at(): number
+		local phase = LobbyTutorialController.PhaseOn()
+		if phase then
+			hasBegun = true
+			reached = math.max(reached, table.find(LOBBY_SCENES, phase) or 0)
+		elseif hasBegun then
+			reached = #LOBBY_SCENES + 1
+		end
+		return reached
+	end
+	local presses: { [string]: () -> () } = {
+		Weapons = LobbyController.OpenWeapons,
+		Gun = function()
+			Kit.PressKey("Weapons", Enum.KeyCode.ButtonA)
+		end,
+		Character = LobbyController.OpenClasses,
+		Ability = function()
+			Kit.PressKey("Classes", Enum.KeyCode.ButtonX)
+		end,
+	}
+	local stages: { Types.TPhase } = {}
+	for index, name in LOBBY_SCENES do
+		stages[index] = {
+			Name = name,
+			Seconds = 20,
+			Run = function()
+				pressAt = PRESS_EVERY
+			end,
+			Each = function(elapsed: number)
+				local press = presses[name]
+				if not press or elapsed < pressAt or LobbyTutorialController.PhaseOn() ~= name then return end
+				pressAt = elapsed + PRESS_EVERY
+				press()
+			end,
+		}
+	end
+	table.insert(cases, {
+		Name = "tutorial/lobby",
+		Before = function()
+			inTheClear()
+			reached, hasBegun = 0, false
+			Kit.TakeGifts()
+			Kit.Command("tutorial on")
+			return nil
+		end,
+		Phases = Kit.Through(stages, at),
+		Note = function()
+			return { Reached = LOBBY_SCENES[reached] or (if reached == 0 then "nothing" else "the end") }
+		end,
+		After = function()
+			Kit.Command("tutorial off")
+			task.wait(1)
+			tidy()
+			Kit.PutGiftsBack()
+			task.wait(2)
+		end,
+	})
+end
+
 function Cases.Build(): { Types.TCase }
+	hasRange = nil
 	local cases: { Types.TCase } = {}
 	for _, spot in spots() do
 		table.insert(cases, {
 			Name = `place/{spot.Name}`,
+			IsBase = spot.Name == "spawn",
 			Before = function()
 				tidy()
 				Kit.Stand(spot.At)
@@ -144,12 +454,26 @@ function Cases.Build(): { Types.TCase }
 			end,
 		})
 	end
+	local theatre = theatreFrame()
+	if theatre then
+		table.insert(cases, {
+			Name = "place/theatre",
+			Before = function()
+				tidy()
+				Kit.Stand(theatre)
+				return nil
+			end,
+			Phases = { { Name = "show", Seconds = SHOW_SECONDS } },
+		})
+	end
 	local screensFrom = #cases + 1
 	Common.Screens(cases, {
 		Party = true,
 		PadExit = true,
 		-- Plates and confirms over a screen, the invites (no window of their own).
 		unnamed = true,
+		-- Owed, never opened by hand: show/welcome back.
+		Comeback = true,
 	})
 	for index = screensFrom, #cases do
 		local before = cases[index].Before
@@ -162,22 +486,32 @@ function Cases.Build(): { Types.TCase }
 			return if before then before() else nil
 		end
 	end
-	addParty(cases)
-	table.insert(cases, {
-		Name = "results/stage",
-		Before = tidy,
-		Phases = {
-			{
-				Name = "open",
-				Seconds = 6,
-				Run = function()
-					task.spawn(Kit.Command, "results 4")
-				end,
-			},
-			{ Name = "stand", Seconds = 4 },
-			{ Name = "close", Seconds = 3, Run = LobbyEnteringController.Close },
-		},
-	})
+	addOffers(cases)
+	addShows(cases)
+	addMarket(cases)
+	-- No pad to play from in the AFK world, nor a run to come back from.
+	if not isAfkWorld then
+		addParty(cases)
+		-- On foot, then each in a movement of their own.
+		for _, squad in { { Name = "stage", Words = "results 4" }, { Name = "movements", Words = "results 4 mix" } } do
+			table.insert(cases, {
+				Name = `results/{squad.Name}`,
+				Before = tidy,
+				Phases = {
+					{
+						Name = "open",
+						Seconds = 6,
+						Run = function()
+							task.spawn(Kit.Command, squad.Words)
+						end,
+					},
+					{ Name = "stand", Seconds = 6 },
+					{ Name = "close", Seconds = 3, Run = LobbyEnteringController.Close },
+				},
+			})
+		end
+	end
+	addTutorial(cases)
 	Common.Guns(cases, inRange, function(_: string, id: number)
 		RangeController.Try(id)
 		task.wait(1.5)

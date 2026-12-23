@@ -116,7 +116,7 @@ local function heal(cauldron: TCauldron)
 		if (offset * FLAT).Magnitude > ability.Radius or math.abs(offset.Y) > CauldronTune.HEIGHT then continue end
 		local health, max = field.HealthOf(ally.Player)
 		if health >= max then continue end
-		field.Heal(ally.Player, amount)
+		field.Heal(ally.Player, amount, cauldron.Owner)
 		healed = healed or {}
 		table.insert(healed :: { number }, ally.InstanceId)
 	end

@@ -1,4 +1,4 @@
--- Fire Beetle, Toad Venom, Frost Feather: each body a hit lands on has the relic's chance to take its Debuff
+-- Fire Bug, Toad Poison, Ice Feather: each body a hit lands on has the relic's chance to take its Debuff
 -- (Numbers.Strength), as a weapon's mark lays it (DebuffsService), so it is drawn as one. A fire is as hot as what the
 -- holder's hits deal a second (Shared.Pace), never as the one hit that lit it.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")

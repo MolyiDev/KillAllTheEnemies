@@ -18,10 +18,10 @@ local stallPieces: { [string]: CFrame }? = nil
 -- A map's own Sounds (PirateCove's cicadas) are ambience built in Studio with no bus: one with none plays straight to
 -- the output, past the volume settings (Sounds.md section 8, "What is heard first").
 local function busSounds(map: Instance)
-	local effects = SoundService:FindFirstChild(ESoundGroups.Effects)
-	if not effects or not effects:IsA("SoundGroup") then return end
+	local beds = SoundService:FindFirstChild(ESoundGroups.Beds, true)
+	if not beds or not beds:IsA("SoundGroup") then return end
 	for _, descendant in map:GetDescendants() do
-		if descendant:IsA("Sound") and not descendant.SoundGroup then descendant.SoundGroup = effects end
+		if descendant:IsA("Sound") and not descendant.SoundGroup then descendant.SoundGroup = beds end
 	end
 end
 

@@ -1,6 +1,7 @@
 -- The server's part of the benchmark (GlobalClient/Bench): the console's `bench`, which starts it on its runner's client,
 -- and what that client may ask of it meanwhile: a class to play and looks to wear, put on their save for the bench and
--- taken back as it ends or they leave. Everything else a case does is the console's own commands.
+-- taken back as it ends or they leave, what the lobby's part of the tutorial changes in it held the same way, and the
+-- cards and reveals only the server sends (SHOWS). Everything else a case does is the console's own commands.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 local Conch = require(ReplicatedStorage.Packages.conch)
@@ -9,10 +10,17 @@ local NetworkMeta = require(ServerScriptService.GlobalServer.NetworkMeta)
 local AbilityService = require(script.Parent.AbilityService)
 local DatabaseService = require(script.Parent.DatabaseService)
 local EquipmentService = require(script.Parent.EquipmentService)
+local SaveCommandsService = require(script.Parent.SaveCommandsService)
 local commandContext = require(script.Parent.Parent.Utils.commandContext)
+local AchievementsCore = require(ReplicatedStorage.GlobalShared.Core.AchievementsCore)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
+local Components = require(ReplicatedStorage.GlobalShared.ECS.Components)
+local World = require(ReplicatedStorage.GlobalShared.ECS.Worlds.World)
+local getCharacterEntityFromPlayer =
+	require(ReplicatedStorage.GlobalShared.Utils.Functions.getCharacterEntityFromPlayer)
 local plainWords = require(ReplicatedStorage.GlobalShared.Utils.plainWords)
+local EWeaponsIds = require(ReplicatedStorage.Types.Enums.Data.EWeaponsIds)
 local TPlayerEvents = require(ReplicatedStorage.Types.Events.TPlayerEvents)
 local TProfile = require(ReplicatedStorage.Types.TProfile)
 
@@ -26,7 +34,78 @@ local PERMISSION_DEV = "command.dev"
 local MAX_FILTER = 200
 
 -- What each runner's save held before their bench changed it.
-local held: { [Player]: { SelectedClass: number, Equipment: TProfile.TEquipmentSave? } } = {}
+type THeld = {
+	SelectedClass: number,
+	Equipment: TProfile.TEquipmentSave?,
+	-- What the lobby's part of the tutorial takes back, and whether it has. Kept as the bench starts, never as that case
+	-- does: its word comes a frame after the console's `tutorial on`, which goes by a remote of its own.
+	Gifts: { Tutorial: any, Loadout: any, AbilityLevels: any },
+	AreGiftsOut: boolean,
+}
+local held: { [Player]: THeld } = {}
+
+-- What the runner's client is shown as the game would send it, and to them alone: nothing is given and no save changes.
+local Server = NetworkMeta.Server
+local SHARDS_SHOWN = 12
+local SHOWS: { [string]: (player: Player) -> () } = {
+	Order = function(player)
+		Server.Orders.Completed.Fire(player, 1, 1)
+	end,
+	Achievement = function(player)
+		Server.Achievements.Completed.Fire(player, AchievementsCore.LIST[1].Id)
+	end,
+	Difficulty = function(player)
+		Server.Achievements.DifficultyOpened.Fire(player, 2)
+	end,
+	MarketStocked = function(player)
+		Server.BlackMarket.Stocked.Fire(player, EWeaponsIds.Ak47)
+	end,
+	EquipmentDrop = function(player)
+		Server.Equipment.Dropped.Fire(player, DataCore.Equipment.All[1].Id)
+	end,
+	PotionsDrunk = function(player)
+		local ids, rarities = {}, {}
+		for index = 1, math.min(3, #DataCore.Potions.All) do
+			ids[index], rarities[index] = DataCore.Potions.All[index].Id, index + 1
+		end
+		Server.Mutation.Drunk.Fire(player, ids, rarities)
+	end,
+	Shards = function(player)
+		local characterEntity = getCharacterEntityFromPlayer(player)
+		local root = if characterEntity then World:get(characterEntity, Components.HumanoidRootPart) else nil
+		if not root then return end
+		local shards = DataCore.Shards.All
+		for index = 1, SHARDS_SHOWN do
+			local angle = index / SHARDS_SHOWN * math.pi * 2
+			local at = root.Position + Vector3.new(math.cos(angle), 0, math.sin(angle)) * 14
+			Server.Mutation.EnergyDropped.Fire(player, shards[(index - 1) % #shards + 1].Id, at)
+		end
+	end,
+	-- WELCOME BACK, owed as after a week away: its THANKS is answered by ComebackGoodbye, since the real one owes nothing.
+	Comeback = function(player)
+		Server.Comeback.State.Fire(player, 2500, 3, 3, 12, 9, EWeaponsIds.Ak47)
+	end,
+	ComebackGoodbye = function(player)
+		Server.Comeback.Taken.Fire(player, 2500, 3, 3)
+	end,
+	-- The surprise gift's toast, at once; then taken away.
+	GiftToast = function(player)
+		Server.Invites.Gift.Fire(player, 1000, 0)
+	end,
+	GiftToastGone = function(player)
+		Server.Invites.Gift.Fire(player, 0, 0)
+	end,
+	-- Somebody else's, so no total of the runner's is touched: the room's money and the toast.
+	Donation = function(player)
+		Server.Leaderboards.Donated.Fire(player, 1, "Benchmark", 10000, 10000)
+	end,
+	DailyGun = function(player)
+		Server.DailyRewards.Claimed.Fire(player, 7, 1000, EWeaponsIds.Ak47)
+	end,
+	AfkPaid = function(player)
+		Server.Afk.Paid.Fire(player, 100, 50)
+	end,
+}
 
 local function showChanged(player: Player)
 	AbilityService.Reload(player)
@@ -76,8 +155,23 @@ local function setLooks(player: Player, names: string)
 	EquipmentService.Reload(player)
 end
 
+-- Puts the first gun and the first ability level back as they were, if the lobby's part of the tutorial took them.
+local function restoreGifts(player: Player)
+	local before = held[player]
+	if not before or not before.AreGiftsOut then return end
+	before.AreGiftsOut = false
+	local gifts = before.Gifts
+	DatabaseService.Update(player, function(profile)
+		profile.Tutorial = DatabaseService.DeepClone(gifts.Tutorial)
+		profile.Loadout = DatabaseService.DeepClone(gifts.Loadout)
+		profile.AbilityLevels = DatabaseService.DeepClone(gifts.AbilityLevels)
+		return true
+	end)
+end
+
 -- Puts back what `player`'s save held before the bench.
 local function restore(player: Player)
+	restoreGifts(player)
 	local before = held[player]
 	if not before then return end
 	held[player] = nil
@@ -95,6 +189,12 @@ local function start(player: Player, filter: string): boolean
 		held[player] = {
 			SelectedClass = profile.SelectedClass,
 			Equipment = DatabaseService.DeepClone(profile.Equipment),
+			Gifts = {
+				Tutorial = DatabaseService.DeepClone(profile.Tutorial),
+				Loadout = DatabaseService.DeepClone(profile.Loadout),
+				AbilityLevels = DatabaseService.DeepClone(profile.AbilityLevels),
+			},
+			AreGiftsOut = false,
 		}
 	end
 	ServerNetworkConsole.Bench.Fire(player, { IsOn = true, Filter = string.sub(filter, 1, MAX_FILTER) })
@@ -108,14 +208,14 @@ Conch.register("bench", {
 		return args.optional(
 			args.string(
 				"filter",
-				'Words parted by commas ("ability,screen"); a word after - leaves out what holds it ("screen,-admin"); or stop.'
+				'Words parted by commas ("ability,screen"); a word after - leaves out what holds it ("screen,-admin"); one after > starts from there (">boss"); or stop.'
 			)
 		)
 	end,
 	callback = function(filter: string?)
 		local player = commandContext.Player()
 		if not player then return end
-		local words = plainWords(filter or "", "/,%-")
+		local words = plainWords(filter or "", "/,>%-")
 		if words == "stop" then
 			ServerNetworkConsole.Bench.Fire(player, { IsOn = false, Filter = "" })
 			commandContext.Log("normal", "Benchmark stopped.")
@@ -135,11 +235,22 @@ end :: TPlayerEvents.OnPlayerDisconnected
 
 -- Only a player the console started a bench for has anything held, so nobody else's is answered.
 ClientNetworkConsole.BenchStep.On(function(player: Player, step)
-	if not held[player] then return end
+	local before = held[player]
+	if not before then return end
 	if step.Kind == "Class" then
 		setClass(player, step.Names)
 	elseif step.Kind == "Looks" then
 		setLooks(player, step.Names)
+	elseif step.Kind == "Tutorial" then
+		before.AreGiftsOut = true
+	elseif step.Kind == "Undo" then
+		if not before.AreGiftsOut then return end
+		restoreGifts(player)
+		-- The lobby's screens and what they carry follow (CommandsService).
+		SaveCommandsService.OnChanged:Fire(player)
+	elseif step.Kind == "Show" then
+		local show = SHOWS[step.Names]
+		if show then show(player) end
 	else
 		restore(player)
 		showChanged(player)

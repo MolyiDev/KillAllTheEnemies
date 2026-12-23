@@ -353,7 +353,10 @@ local function desk(scene: TScene, t: number, dt: number)
 			scene.Shake = 0.5
 			if i >= 2 then Commander.Pose(body, P.ConsoleLow, if i == 4 then 1.7 else 2.6, 1) end
 			-- Nobody left on the line.
-			if i == 4 then Headset.Lamps(stage.Headset, RED) end
+			if i == 4 then
+				Headset.Lamps(stage.Headset, RED)
+				Room.Mood(room, "Stars", 1, 5)
+			end
 		end
 	end
 
@@ -394,16 +397,11 @@ local function desk(scene: TScene, t: number, dt: number)
 		scene.HandWas = nil
 		Headset.Lamps(stage.Headset, nil)
 		Commander.Pose(body, P.HeadsetLift, 7.5, 0.9)
-		stage.Cue("Deck/HeadsetOff")
+		-- All of it in one, to its last rock on the floor: a beat of it moved (GRIP to LANDS, its skid) asks for a new bake.
+		stage.Cue("Deck/Headset")
 	end
-	if once(scene, "windup", T.WIND_UP, t) then
-		Commander.Pose(body, P.HeadsetWind, 6, 0.85)
-		stage.Cue("Deck/HeadsetWind")
-	end
-	if once(scene, "hurl", T.SWING, t) then
-		Commander.Pose(body, P.HeadsetToss, 14, 0.72)
-		stage.Cue("Deck/HeadsetToss")
-	end
+	if once(scene, "windup", T.WIND_UP, t) then Commander.Pose(body, P.HeadsetWind, 6, 0.85) end
+	if once(scene, "hurl", T.SWING, t) then Commander.Pose(body, P.HeadsetToss, 14, 0.72) end
 	if once(scene, "after", T.AFTER, t) then Commander.Pose(body, P.HeadsetAfter, 4, 0.8) end
 	-- Spent: two hard breaths over the desk, then up straight and round.
 	if once(scene, "heave1", T.AFTER + 0.5, t) then Commander.Kick(body, C.TORSO + 3, 0.9) end
@@ -463,7 +461,6 @@ local function desk(scene: TScene, t: number, dt: number)
 		local way = Vector3.new(skid.X - strike.X, 0, skid.Z - strike.Z).Unit
 		if once(scene, "land", T.LANDS, t) then
 			-- It hits the deck hard: sparks off the floor, its aerial snapped off, and it goes skidding on.
-			stage.Cue("Deck/HeadsetSmash")
 			scene.Shake = 1.3
 			scene.ImpactFor = 0.04
 			Room.Smash(room, strike)
@@ -529,9 +526,15 @@ local function deskCamera(scene: TScene, t: number): (CFrame, number)
 			* (1 - ease(span(t, T.LOOK_BACK, T.LOOK_BACK + 1.1)))
 		local lying = scene.Lying
 		local at = if lying then stage.At:PointToObjectSpace(lying.Position) else STRIKE
-		look = look:Lerp(at + Vector3.new(-1.5, 0.9, 0), 0.62 * follow)
+		-- As far as they stay whole in the frame's side: it is their anger, the headset only where it goes.
+		look = look:Lerp(at + Vector3.new(-1.5, 0.9, 0), 0.4 * follow)
 		eye += Vector3.new(1.3, 1.1, -0.4) * follow
 		fov += 5 * follow
+		-- In on them as they get their breath, the way to the pod lighting up behind them.
+		local close = ease(span(t, T.LOOK_BACK - 0.3, T.TURN + 0.1))
+		eye = eye:Lerp(Vector3.new(4.3, 3.7, -10.3), close)
+		look = look:Lerp(Vector3.new(1.1, 4.1, -3), close)
+		fov -= 3 * close
 		if t >= T.PUNCH then
 			-- In on the blow, whole on its first frame, and slowly out.
 			local after = t - T.PUNCH
@@ -565,6 +568,8 @@ local function lane(scene: TScene, t: number, dt: number): (CFrame, number)
 		body.Speed = pace(stage)
 		body.Gait = 1
 		stage.Cue("Deck/Rumble")
+		Room.Mood(room, "Stars", 0, 60)
+		Room.Mood(room, "Pod", 1, 60)
 	end
 	scene.Quake = math.max(0, scene.Quake - dt * 2.2)
 	local quake = 0.35 + scene.Quake
@@ -590,9 +595,10 @@ local function lane(scene: TScene, t: number, dt: number): (CFrame, number)
 		Commander.Step(body, dt)
 		local x = (bay:Inverse() * body.Frame.Position).X
 		local feet = body.Frame.Position.Y - 3 - bay.Position.Y
-		local eye = bay * Vector3.new(x + 10.5 - u * 0.3, 1.5, -5.2 + u * 0.3)
-		return CFrame.lookAt(eye, bay * Vector3.new(x - 1.5, feet + 4.6, 3.6)) * shake(scene.Clock, 0.22 * quake + 0.06),
-			52
+		-- Low and near: they stand in it and the room goes by.
+		local eye = bay * Vector3.new(x + 8.8 - u * 0.3, 1.2, -3.8 + u * 0.3)
+		return CFrame.lookAt(eye, bay * Vector3.new(x - 1.5, feet + 3.9, 1.9)) * shake(scene.Clock, 0.22 * quake + 0.06),
+			50
 	end
 
 	-- The pod: the game's own getting in, from the last step up; then sat forward on the grips, and the eyes come up.
@@ -645,7 +651,7 @@ local function lane(scene: TScene, t: number, dt: number): (CFrame, number)
 		)
 	local look = head + Vector3.new(0, 0.8 - come * 2.1, 0)
 	return CFrame.lookAt(eye, look) * shake(scene.Clock, (0.3 - come * 0.2) * quake + 0.05 + scene.Shake),
-		46 + come * 2 - settle * 3
+		46 + come * 2 - settle * 8
 end
 
 ----------------------------------------------------------------------------------------------------------------------

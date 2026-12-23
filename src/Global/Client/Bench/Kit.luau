@@ -7,7 +7,9 @@ local StarterPlayer = game:GetService("StarterPlayer")
 local Conch = require(ReplicatedStorage.Packages.conch)
 local NetworkMeta = require(StarterPlayer.StarterPlayerScripts.GlobalClient.NetworkMeta)
 local CameraController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.CameraController)
+local GamepadController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.GamepadController)
 local WeaponController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.WeaponController)
+local Types = require(script.Parent.Types)
 
 local LocalPlayer = Players.LocalPlayer
 
@@ -68,9 +70,84 @@ function Kit.Jump()
 	if humanoid then humanoid.Jump = true end
 end
 
-local function wear(kind: "Class" | "Looks" | "Done", names: string)
+local function ask(kind: "Class" | "Looks" | "Done" | "Tutorial" | "Undo" | "Show", names: string)
 	NetworkMeta.Client.Console.BenchStep.Fire({ Kind = kind, Names = names })
+end
+
+local function wear(kind: "Class" | "Looks" | "Done", names: string)
+	ask(kind, names)
 	task.wait(0.8)
+end
+
+-- A step that has the server send this player the show `name` (BenchService's SHOWS).
+function Kit.Show(name: string): () -> ()
+	return function()
+		ask("Show", name)
+	end
+end
+
+-- Tells the server the lobby's part of the tutorial takes its gifts back now; then has them put back as they were.
+function Kit.TakeGifts()
+	ask("Tutorial", "")
+end
+
+function Kit.PutGiftsBack()
+	ask("Undo", "")
+end
+
+-- The screen drawn in the ScreenGui `gui`, nil while it is not up.
+local function screenUp(gui: string): GamepadController.TScreen?
+	for _, spec in GamepadController.Screens do
+		if spec.Gui == gui and spec.IsOpen() then return spec end
+	end
+
+	return nil
+end
+
+-- Presses screen `gui`'s own pad button for `key` (GamepadController.Screen's Keys), as a pad would.
+function Kit.PressKey(gui: string, key: Enum.KeyCode)
+	local spec = screenUp(gui)
+	for _, entry in if spec and spec.Keys then spec.Keys else {} do
+		if entry.Key ~= key or (entry.When and not entry.When()) then continue end
+		entry.Press()
+		return
+	end
+end
+
+-- Shuts screen `gui` as B does.
+function Kit.PressExit(gui: string)
+	local spec = screenUp(gui)
+	if spec and spec.Close then spec.Close() end
+end
+
+-- What shuts `spec` for the benchmark, nil for one that only goes by itself.
+function Kit.CloseOf(spec: GamepadController.TScreen): (() -> ())?
+	local bench = spec.Bench
+	return if bench and bench.Shut then bench.Shut else spec.Close
+end
+
+-- Shuts every screen that is up (the lobby's daily one opens by itself), and waits for them to have left.
+function Kit.ShutScreens()
+	local hasShut = false
+	for _, spec in GamepadController.Screens do
+		local close = Kit.CloseOf(spec)
+		if not close or not spec.IsOpen() then continue end
+		close()
+		hasShut = true
+	end
+	if hasShut then task.wait(1) end
+end
+
+-- `stages` as the phases of something that goes through them by itself: each lasts until `reached` (the stage it has got
+-- to, from 1; asked every frame) is past it, `Seconds` at most, and one gone by meanwhile is left out.
+function Kit.Through(stages: { Types.TPhase }, reached: () -> number): { Types.TPhase }
+	for index, stage in stages do
+		stage.Until = function()
+			return reached() > index
+		end
+	end
+
+	return stages
 end
 
 function Kit.PlayClass(name: string)

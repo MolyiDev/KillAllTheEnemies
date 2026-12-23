@@ -26,6 +26,7 @@ local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local ShardsCore = require(ReplicatedStorage.GlobalShared.Core.ShardsCore)
 local SwitchesCore = require(ReplicatedStorage.GlobalShared.Core.SwitchesCore)
 local LairCore = require(ReplicatedStorage.Shared.Core.LairCore)
+local Kept = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Kept)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local cannotAfford = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.cannotAfford)
@@ -595,7 +596,12 @@ BlackMarketController.OnStart = function()
 	GamepadController.Screen({
 		IsOpen = BlackMarketController.IsOpen,
 		Close = actions.Close,
-		Bench = { Open = BlackMarketController.Open },
+		Bench = {
+			-- Open is only hers to give, while she holds the player (the benchmark's market/visit).
+			Open = function()
+				BlackMarketController.OpenAll(BlackMarketCore.Pool[1].Id)
+			end,
+		},
 		First = padFirst,
 		Prev = function()
 			turnTab(-1)
@@ -640,15 +646,11 @@ BlackMarketController.OnStart = function()
 				Size = UDim2.fromOffset(Screen.DESIGN.X, Screen.DESIGN.Y),
 				BackgroundTransparency = 1,
 				create("UIScale")({ Scale = state.Scale }),
-				vide.show(isDrawn, function()
-					local pieces = Screen.Build(state, actions)
-					-- vide unparents what a branch returned after its cleanup: destroyed later, never in it.
-					vide.cleanup(function()
-						for _, piece in pieces do
-							if typeof(piece) == "Instance" then task.defer(piece.Destroy, piece) end
-						end
-					end)
-					return pieces
+				-- Built again once something is switched off or on live: the ALL page lists what is sold.
+				Kept.Show(isDrawn, function(): { any }
+					return Screen.Build(state, actions)
+				end, function(): number
+					return SwitchesCore.Version
 				end),
 			}),
 		})

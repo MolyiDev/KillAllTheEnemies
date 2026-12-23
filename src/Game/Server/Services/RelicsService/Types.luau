@@ -29,7 +29,7 @@ export type TKind = {
 	-- and one that saves a life last, seeing only what is left.
 	GuardOrder: number?,
 	-- `player` cast an ability (`isUltimate` their ultimate) from `root`. A kind that answers a number makes every other
-	-- relic of theirs count one more copy for that many game seconds (a Blood Moon Idol's).
+	-- relic of theirs count one more copy for that many game seconds (a Blood Moon's).
 	Cast: ((player: Player, relic: TRelic, copies: number, isUltimate: boolean, root: BasePart) -> number?)?,
 	-- A wave was cleared and paid.
 	WaveCleared: ((player: Player, relic: TRelic, copies: number) -> ())?,

@@ -5,8 +5,8 @@
 --     --controls '{"Moment": "Rest"}' --dir <out>
 -- Moment: Rest (everything landed, his numbers), Open (the screen going up, 0.2 s in), Doubled (a doubling bought on
 -- a screen at rest), Voted (the local player's PLAY AGAIN vote), Last (the countdown's last seconds), Empty (a run
--- that earned nothing, no record), MissionLost (Open, with a done mission's prize the squad fell with), for
--- `rur-native sequence`.
+-- that earned nothing, no record), MissionLost (Open, with a done mission's prize the squad fell with), Friends (Open,
+-- with what a friend in the run added), for `rur-native sequence`.
 -- rur reads the project file as plain JSON, so strip its comments into a copy first. The HUD's group-owned images 403
 -- offline, so they are swapped for the local PNGs they were made from.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -125,7 +125,7 @@ local ACTIONS = {
 return {
 	vide = vide,
 	controls = {
-		Moment = { "Rest", "Open", "Doubled", "Voted", "Last", "Empty", "MissionLost" },
+		Moment = { "Rest", "Open", "Doubled", "Voted", "Last", "Empty", "MissionLost", "Friends" },
 	},
 	story = function(props)
 		local moment = props.controls.Moment()
@@ -135,7 +135,7 @@ return {
 		-- His numbers: wave 21, 2,013 kills, 13:40, 7.6K Gems of 16,365, 0/2 voted, 20 seconds.
 		local results = {
 			IsOpen = source(true),
-			ToggledAt = source(if moment == "Open" or moment == "MissionLost" or isEmpty then at else -math.huge),
+			ToggledAt = source(if moment == "Open" or moment == "MissionLost" or moment == "Friends" or isEmpty then at else -math.huge),
 			Clock = source(if moment == "Rest" then math.huge else os.clock()),
 			Beat = source(if moment == "Rest" then REST_CLOCK else os.clock()),
 			Wave = source(if isEmpty then 1 else 21),
@@ -145,6 +145,7 @@ return {
 			Gems = source(if isEmpty then 0 else 7550),
 			TotalGems = source(if isEmpty then 120 else 16365),
 			MissionLost = source(0),
+			FriendGems = source(if moment == "Friends" then 686 else 0),
 			DoubleRobux = source(if isEmpty then 0 else 33),
 			CanWatchAd = source(moment == "Rest"),
 			Avatar = source(avatar()),

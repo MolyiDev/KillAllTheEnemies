@@ -316,8 +316,8 @@ said not to let any icon escape, even ones left flat "on purpose":
     painted spikes, lights and broken floor round them (`Assets/ui/rendered/abilities/`, its README first: the user's
     rules are there, no enemy in any and every effect painted in pixels). A changed one is `pictures.py`, `zoom.py` (its
     Zoom into `VIEWS`) and `build.py --upload`; `capture.py` leaves them alone.
-  - **The health kit** (`EIcons.HealthKit`, `Assets/models/Upgrades/health_kit.py icon`: Models.md section 109), **relics** (`TRelic.Icon`, `Assets/models/Relics/icons.py`: the squad
-    screen, the toast, the Index) and **events** (`TEvent.Icon`, `Assets/ui/rendered/events/`) everywhere.
+  - **The health kit** (`EIcons.HealthKit`, `Assets/models/Upgrades/health_kit.py icon`: Models.md section 109), **relics, potions and the run's passives** (`TRelic.Icon`, `TPotion.Icon`, `EIcons.Upgrade<Name>`: `Assets/models/Relics/icons.py
+    Relics | Potions | StallGoods --ship`: the squad screen, the toast, the Index, the lab, the upgrade cards) and **events** (`TEvent.Icon`, `Assets/ui/rendered/events/`) everywhere.
   - **The Index's enemies**: `TEnemy.IndexIcon`, standing mid stride as a card at rest drew it, over its white
     silhouette `TEnemy.IndexSilhouette` (`IndexController/Picture.Still`: the silhouette tinted and burned as before,
     crossfading as it is discovered); the Mutation Lab's soul cards and picks draw the same renders. Their rigs and clips live in the places: `Assets/models/Enemies/index_export/`
@@ -492,7 +492,7 @@ part, made once for every screen.
 | A details panel's ?, cost block, SHOW / HIDE, a slab's glyph and spaced word | `GlobalClient.UI.DetailParts` | the weapons screen is the model |
 | A stat, a bonus | `GlobalClient.UI.StatParts` | `Meter`, `Bonus` (`IsStacked`), `LevelRow` |
 | The way out | `ExitButton.Build` driven by `ScreenMotion.Gone` | one spot on every screen |
-| A paid random prize's odds | `GlobalClient.UI.OddsPanel` | the black market's RESTOCK is the model |
+| A paid random prize's odds | `GlobalClient.UI.OddsPanel` | the black market's RESTOCK is the model for rarities, the spins' SPIN ODDS for prizes |
 | A question over a screen (a confirm, a warning, a last offer) | `GlobalClient.UI.Dialog` | the settings' RESET ALL is the model: the tile and its ring, the title, a few words, a quiet way back on the left, the answer on the right (`Dialog.Slab`, or a price) |
 | A countdown's words | `formatCountdown` (`GlobalShared.Utils.Functions`) | "6D 2H", "13H 24M", "45S" |
 | A word on colour (a header over a card's edge, a price, NEW BEST, a count) | `Components.Tag`; stamped on, `UI/Stamp` (`IsHeader` for a card's header) | the gloss plate CLAIMED and COMPLETE wear, never a flat Frame with a label |
@@ -769,6 +769,29 @@ every prize.
   `PromptProductPurchaseFinished` has fired (or 10 s after arriving). Starting on the grant turned the reels under the
   dialog.
 
+### The spins' odds (2026-12-22, rendered in rur, not playtested)
+
+Spins are sold for Robux, so the SPIN page shows every prize's chance before one is bought (Roblox's paid random items
+rule): `SPIN ODDS`, a panel right of the daily screen's, on show with the page whether the next spin is free or sold.
+
+- **It is `OddsPanel` with a second kind of row.** An outcome with a `Picture` is a prize's card (picture, amount over its
+  word, percent, the bar along its foot); one without stays the black market's line, unchanged to the pixel. Both share
+  the tenths that add up to 100%.
+- **The numbers are worked out, never typed**: `SpinsCore.Chances(luck)`, the chances the server draws by. With DOUBLE
+  LUCK the doubled prizes turn green over a clover and "2x", and "2x DOUBLE LUCK" stands under the rows. Where paid
+  random items are restricted the pass does nothing, and the plain odds show.
+- **The best prize is first and the only row full of its colour**; the rest follow by how rare they are.
+- **In**: the panel drops second, its rows grow one after another, the percents count up as their bars fill, the light
+  crosses the panel, then the jackpot. **A win**: as a reel lands, its prize's row punches, flashes and throws one ring,
+  and keeps a white outline while the others step back, until the last reel's light is out (`Deal`, `WonAt`).
+- **It stands level with the panel's middle**, 560 tall, so it lines up with one reel and glides as reels are added.
+  The daily panel stays where it is on both tabs, so on 16:9 the odds are 214 wide (`Prize.ROOMY`'s slimmer rows, no word
+  smaller than 20) and their brackets end 60 px off the screen's edge, 40 at 1280 x 720. Past 16:9 they widen by up to
+  100 px, then stand up to 25 further off (`pageSpread`).
+- **It is laid with the flights, not on the page**: the shell cuts its pages to the panel. A group that fades a panel
+  needs room round it (`MARGIN`), or its brackets and glow pop in as the fade ends.
+- Prices are 9 / 25 / 39 Robux for 1 / 3 / 5 spins. Previews: `Assets/ui/spins/preview/odds`.
+
 ### A party, its queue and its board (2026-11-23)
 
 `LobbyController/Party` (init: the host's screen; Map, Mode, Picks, Queue, Board over each pad, Parts). Stories
@@ -805,8 +828,17 @@ might add modes":
 - **A mode gets a plate with its words** (tabs in the header gave "no place to read what the game mode is about"):
   picture, name, one line short enough beside the arrows; arrows only once there is a second mode (`Parts.MODES`).
 - **The difficulty cards carry a ladder of pictures** (one skull growing meaner, `SkullPlain` to `SkullBurning`), the
-  best wave there, or locked its padlock and the boss that opens it on two lines ("KILL 2ND BOSS", "ON HARD"). A locked card pressed shakes; a pick throws one
+  share of the prizes it pays, or locked its padlock and the boss that opens it on two lines ("KILL 2ND BOSS", "ON HARD"). A locked card pressed shakes; a pick throws one
   ring in its colour.
+- **Only the next one to unlock says what it asks** (the user, 2026-12-22: "less information"): the ones past it are a
+  dim padlock and their name, and one pressed early shakes, says "Unlock Hard on this mission first" and the next one's
+  padlock answers for it. Each mission has a ladder of its own, so a card that differs lands again as the globe turns.
+- **A difficulty unlocks on its card** (`Parts.DifficultyLock`, `Parts.Unlock`; `Picks`' `Opened`): the map opens on the
+  mission with one to play, the padlock strains and gives (`Utils/padlock`), the skull bursts out of the dark with a
+  flash, a ring and chips in its colour, UNLOCKED! turns to what it pays, and only then the next card makes room and
+  its two lines land. Two at once play one after the other; a press on one ends it. Each is played once
+  (`TProfile.DifficultyShown`), told to the server as its padlock goes, so a screen shut before then plays it next time.
+  `Party` story, Unlock, UnlockTwo, UnlockEnter, Turn; `Assets/ui/party/preview/difficulty_card_unlock_2026-12-22.mp4`.
 - **The screen heats with the difficulty** (`Parts.Heat`): panel edge, glow and the map's wash turn toward its colour
   (0.15 on Normal to 1 on Hell). Never the header rule.
 - **Sizes for the phone** (0.365 pt a design px): difficulty cards about 66 x 82 pt, no word under 20 px, the panel
@@ -1792,6 +1824,22 @@ kept**. The rarity sets how much (`POWER`: chips, rings, rays, seconds). A calle
   ahead of the moment (as the boss comes, as the panel opens): drawn nowhere else, the first one was still being fetched.
 - Moments: `EquipmentDrop.story.luau` (a control a boss piece), `DailyRewards` (Prize), `FreeRewards` (Grand).
 
+### WELCOME BACK: GOOBER hands over a gift (2026-12-22, rendered in rur, not playtested)
+
+`ComebackController` (`Screen`, `Goober`, `Streak`, `Gift`, `Goal`; every moment in `Timing`), story `Comeback`, films and
+sheets by `Assets/ui/welcome_back/render.py`.
+
+- **A piece pushed aside as it swells reads as anchored in its far corner.** GOOBER was anchored at his middle, but swelled 6%
+  while he was moved 22 px left, so his right edge stood nearly still ("it seems that it has its anchor point on the bottom
+  right"); `anchors.py` cannot see that. A growth, a turn and a move are three gestures, never one on another.
+  **`python3 tools/uimatt/middles.py <Story> <Moment>` plays the story and measures every middle that moves as its piece
+  changes size**: only what flies should be on its list.
+- **A gun on a card goes in the standard box** (`GunPicture.Gun` with `FIT`, `FIT_LEAN`, `Even`): sized by its length alone, the
+  Revolver's grip hung out of the panel. `render.py guns` draws every weapon on the card and measures its outline.
+- **Words for a wide bubble are set as large as the widest line fits**, both lines centred, between 28 and 62 px, and a line
+  said stays up: one taken away on a fixed time was gone 0.04 s after its last letter.
+- One button does it all (B and Escape the same); a press while it is coming in lands it all at once.
+
 ### A story's spotlight: a button taught in its own place (2026-12-18, played in the Game place)
 
 The user, after SAMM's and Ballarc's tutorials: "it presents the buttons where they are, not in a rare position that
@@ -1810,8 +1858,12 @@ line melts into what it leads to** (`DOT_OUT`, its last 66 px, or 40% of a short
 came up, and the tip blinked 4 times a second (the user's, 2026-12-21). The
 key never dips by itself (that reads as a press nobody made); its light breathes, and it goes down for a hand. Traps:
 **a badge given a second `Visible` in its props has two writers**, and whichever source changes last wins (the keyboard
-cap came back behind the pad's glyph: `KeyBadge` now drops its key on a pad); a piece leaving at a scale near 0 cannot
-be measured by it, so its size is kept from before. Pictures: `Assets/ui/tutorial_prompt/render.sh`.
+cap came back behind the pad's glyph: `KeyBadge` now drops its key on a pad). **Nothing in the call sizes itself**
+(2026-12-22, the user's: the key "too disconnected from the text and the text from the ability square"): a frame that
+sizes itself round a child as wide as itself comes out too wide under a `UIScale` above 1 (572 px round 413 px of letters
+after the landing), so a hole opened on both sides of the word. `Lettered.Words` held such children (fixed: "lettered
+words across the game") and so did the call, whose press covers the whole row: its size is worked out from
+`TextFit.Width`. rur does not show it: read the boxes in a playtest. Pictures: `Assets/ui/tutorial_prompt/render.sh`.
 
 `hudLocks` hides every button a story has not taught yet (the pieces read `Shown(name)`, required by one path).
 
@@ -6930,6 +6982,27 @@ crowd and to a boss**, so the panel says what the bullets do that its three numb
   and fire rate (numbers, not traits).
 - Story: `Weapons.story.luau`'s `Gun` control on Rest.
 
+## Kill All The Monsters: the index's prizes (`IndexController/Prize`, `Claims`, 2026-12-22, rendered, not playtested)
+
+Every discovery pays, and the screen had to say so without a piece more to look at ("don't feel crammed").
+
+- **A prize takes the place of something that said nothing.** A locked card's Gems stand on its name plate, where "???" was:
+  no card has a piece more than it had. A chip on every card was busier, and prizes in the details alone were never seen.
+- **A page pays itself as it comes up** (the user: "just like the orders or the achievements"), never by a press on each
+  card, which only picks it. Asked for at once, so a quick look pays as a long one does; played once the page has settled
+  (1.05 s from an open, 0.75 from a pick): green glow and the Gems in the corner till then, then the cards strike 0.09 s
+  apart, a tick for the chip, and nothing extra is left.
+- A card out of the scroll's window strikes with the last one in it; one still being revealed waits for its reveal.
+- **CLAIM ALL is for the pages not on show**, in COMPLETION's place while any has something waiting, so the phone's panel,
+  full to its foot, needs no room for it. Each page's card strikes for its whole page, a step higher each; the slab's Gems
+  count down as the counter's climb, and it leaves on the last one. It never counts the page on show.
+- **Cut short, nothing is lost or held**: a page left before it struck strikes once on its own card; the screen shut, what
+  has not flown goes straight to the counter. `index.luau` plays 400 random visits against the real service.
+- A page's card says what the whole page gives at its right end, gone once given, and wears "!" while anything on it waits
+  and it is not on show. Its NEW band stays off while those Gems are there: it lay over them.
+- Story: `Index.story.luau`, moments `Claim...` (the real `Claims`, its server stood in for). Previews:
+  `Assets/ui/index/preview/prizes/`.
+
 ## Kill All The Monsters: enemies drawn in their rigs (`IndexController`, 2026-11-22, playtested in the Lobby)
 
 The index draws every enemy as its own skinned rig on its card, its page's head tile and the stage; an unknown one is a
@@ -7656,7 +7729,8 @@ Finish... moments), `Hud` (Achievement...). Renders and films in `Assets/ui/achi
 - **The match's notice** takes its turn in the orders' queue and corner, bigger, the medal breaking out of the card and
   struck in place of the stamp. On a touch screen it stands right of the thumbstick (an order's is under the thumb).
 - **A difficulty opened is told on the same card** (`StruckCard`, which the achievement's and `DifficultyToast` are built on):
-  its skull dark under a straining padlock, knocked off and lit by the strike, "PRIZES x1.5" on the strip
+  its skull dark under a straining padlock, knocked off and lit by the strike, "UNLOCKED ON CRYSTALS" (each mission has
+  its own) over its name, "PRIZES x1.5" on the strip
   (`Assets/ui/party/preview/difficulty_unlocked_2026-12-16.mp4`; `Hud` story, `DifficultyHard` and on). It comes after any
   achievement of the same kill, one card and then the other (the user's): it joins the queue `OrderToast.DIFFICULTY_WAIT`
   later, as the server judges achievements a little after the kill, and the first one stays less. A difficulty's picture and colour are `UI/DifficultyLook`'s.
@@ -7823,6 +7897,11 @@ stays for words that come and go letter by letter. Before / after and lean films
   +N% MORE tag. A piece that held its own ink keeps it (`Ink`: YOUR LOOT's 2 px, its coin too).
 - **At 20 px and under the colour lives in the block**: the face's lower half is deeper there (0.3 / 0.1 to white,
   the count's), but a shard count still reads nearly white.
+- **Nothing in a self-sizing frame is as wide as the frame** (2026-12-22, measured in Studio): with a child of `Size` 1
+  across in an `AutomaticSize` frame, a `UIScale` above 1 over it makes the frame that many times too wide (1.33x at 1.33),
+  and it stays so after shrinking back. `Lettered.Words`' copies were such children: a stamp falling from 1.9x pushed its
+  tick off its word, and a screen over 1080 px tall spread every picture from its words. Each copy sizes itself now. rur
+  draws it right either way, so only Studio tells: a frame's `AbsoluteSize` against its words' `TextBounds`.
 - Benches added: `Plaque`, `PodNamePlate`, `TutorialCalls`, `UpgradeCardHot`, `MutationLabels`, `ShopFaces` (the
   shop story never places its scroll offline: `ToggledAt = -math.huge` is the Screen's own start, read as never
   opened; ShopFaces sets -1000), and `UpgradePodMarker` / `ExtractCard`, which copy their controllers' drawing (those

@@ -20,6 +20,9 @@
 -- chance. The last table is a player's shards of each kind and Gems at every 20th wave: the black market's prices.
 -- POTIONS="Gold Hunter:Common,Iron Skin:Mythic" drinks those as the run starts (PotionsCore.Effects): their damage, fire
 -- rate, Gold from kills, armour, regeneration and lifesteal are played, their speed and ability effects are not.
+-- STALL="Iron Skin:Common" drinks those at the first boss's rest and again at every rest after (a free potion a visit from
+-- the trader's stall, the same one each time: the most a recipe can give), on top of POTIONS; STALL_LIFESTEAL=0.8 gives
+-- that much health a kill in place of the recipe's.
 -- A boss comes as its way fills (RoundCore.GetWayShare: the bodies of the 20 waves since the last, or time), in the wave
 -- it fills in; an upgrade pod every 5 waves' kills or UpgradesCore.POD_EVERY_SECONDS of waves, whichever first. Both
 -- read the run's clock, so how fast the player is matters: PACE=0.5 plays each wave's fighting in half the model's
@@ -71,6 +74,8 @@ assert(SET == nil or SET == "Tyrant" or SET == "Brood", "a set worn is Tyrant or
 local MAP = "Baseplate"
 -- Each wave is played this many times and averaged (SEEDS=12 steadies an early comparison, Balance.md 15).
 local SEEDS = tonumber(process.env.SEEDS) or 3
+-- The first of them: SEED_FROM=5 SEEDS=4 plays seeds 5 to 8, one more block of the class grid (Balance.md 15).
+local SEED_FROM = tonumber(process.env.SEED_FROM) or 1
 -- The share of a boss fight its body can be shot and the player is shooting it: the rest is its dives, leaps and
 -- hangs, and the player running from a warning with their back to it. An estimate, not measured.
 local BOSS_UPTIME = 0.7
@@ -135,16 +140,19 @@ end
 
 -- What the potions drunk add to each upgrade, by its id.
 local drunk: { [number]: number } = {}
-for named, rarity in string.gmatch(process.env.POTIONS or "", "([^,:]+):(%a+)") do
-	local recipe = nil
-	for _, potion in DataCore.Potions.All do
-		if potion.Name == named then recipe = potion end
-	end
-	assert(recipe and ERarities[rarity], `no potion {named}:{rarity}`)
-	for _, effect in PotionsCore.Effects(recipe, ERarities[rarity]) do
-		drunk[effect.Upgrade] = (drunk[effect.Upgrade] or 0) + effect.Amount
+local function drink(list: string?)
+	for named, rarity in string.gmatch(list or "", "([^,:]+):(%a+)") do
+		local recipe = nil
+		for _, potion in DataCore.Potions.All do
+			if potion.Name == named then recipe = potion end
+		end
+		assert(recipe and ERarities[rarity], `no potion {named}:{rarity}`)
+		for _, effect in PotionsCore.Effects(recipe, ERarities[rarity]) do
+			drunk[effect.Upgrade] = (drunk[effect.Upgrade] or 0) + effect.Amount
+		end
 	end
 end
+drink(process.env.POTIONS)
 local function fromPotions(upgradeId: number): number
 	return drunk[upgradeId] or 0
 end
@@ -162,9 +170,12 @@ local basic = DataCore.Enemies.ById[EEnemiesIds.Basic]
 
 local worn = if CLASS then Classes.New(CLASS, CLASS_LEVEL, SKILL) else Worn.New(SET)
 local isClass = CLASS ~= nil
-worn.Armor = math.min(fromPotions(EUpgradesIds.Armor), UpgradesCore.MAX_ARMOR)
-worn.Regeneration = fromPotions(EUpgradesIds.Regeneration)
-worn.Lifesteal = fromPotions(EUpgradesIds.Lifesteal)
+local function wearPotions()
+	worn.Armor = math.min(fromPotions(EUpgradesIds.Armor), UpgradesCore.MAX_ARMOR)
+	worn.Regeneration = fromPotions(EUpgradesIds.Regeneration)
+	worn.Lifesteal = fromPotions(EUpgradesIds.Lifesteal)
+end
+wearPotions()
 
 print(
 	string.format(
@@ -223,7 +234,7 @@ for round = 1, LAST_WAVE do
 	local spent = 0
 	local saved = if isClass then worn.Save() else nil
 	local purseNow = if ladder[tier + 1] then math.min(purse, gold) else gold
-	for seed = 1, SEEDS do
+	for seed = SEED_FROM, SEED_FROM + SEEDS - 1 do
 		if isClass then
 			worn.Restore(saved)
 			worn.Round, worn.DamageBonus, worn.Gold = round, damage, purseNow
@@ -393,6 +404,13 @@ for round = 1, LAST_WAVE do
 
 	bossRows[#bossRows + 1] = row
 	gold += RoundCore.GetKillGold(boss, round)
+	if #bossRows == 1 and process.env.STALL then
+		local before = fromPotions(EUpgradesIds.Lifesteal)
+		drink(process.env.STALL)
+		local lifesteal = tonumber(process.env.STALL_LIFESTEAL)
+		if lifesteal then drunk[EUpgradesIds.Lifesteal] = before + lifesteal end
+		wearPotions()
+	end
 	if boss.Shard then
 		local name = DataCore.Shards.ById[boss.Shard.Type].Name
 		shards[name] = (shards[name] or 0) + boss.Shard.Chance

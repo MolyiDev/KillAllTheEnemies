@@ -64,6 +64,9 @@ export type TSpinsState = {
 	-- How many SPIN turns or sells now, and the price when it sells (0 when it does not).
 	Batch: Source<number>,
 	Price: Source<number>,
+	-- How many times as likely the lucky prizes come up for this player (the DOUBLE LUCK pass; 1 without it, and where
+	-- paid random items are restricted): the odds shown are worked out with it, as the server draws with it.
+	Luck: Source<number>,
 	-- The slot each reel rests on between spins (SpinsCore.MAX_COUNT of them), and the spins turning now, a reel each
 	-- (empty at rest).
 	Rests: Source<{ number }>,

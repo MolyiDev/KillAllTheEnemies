@@ -1,7 +1,7 @@
 import "../Types/DataId.blink"
 
 -- The trader robot's stall (Game/Server/Services/StallService): a good's prompt held. (stand: 1 the relics' counter, 2
--- the cards, 3 the abilities; its pad)
+-- the cards, 3 the abilities, 4 the potions; its pad)
 event Buy {
 	from: Client,
 	type: Reliable,

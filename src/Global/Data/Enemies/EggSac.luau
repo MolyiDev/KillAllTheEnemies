@@ -12,6 +12,7 @@ local data: TData.TEnemy = {
 	Enabled = true,
 	Description = "A pulsing sac the Spider Queen leaves behind. Whatever is still inside when it comes down hatches.",
 	ModelName = "SpiderEggSac",
+	ComesWith = EEnemiesIds.SpiderQueen,
 	IndexIcon = EIcons.EnemyEggSac,
 	IndexSilhouette = EIcons.EnemyEggSacSilhouette,
 	AnimationSet = "EggSac",

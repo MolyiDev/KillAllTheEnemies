@@ -20,7 +20,7 @@ local data: TData.TAbility = {
 	Levels = {
 		{ { Stat = "Damage", Label = "SMASH DAMAGE", Value = 260 } },
 		{ { Stat = "Radius", Label = "HAND SIZE", Value = 8.2 } },
-		{ { Stat = "Damage", Label = "SMASH DAMAGE", Value = 340 } },
+		{ { Stat = "Damage", Label = "SMASH DAMAGE", Value = 390 } },
 		{ { Stat = "Cooldown", Label = "COOLDOWN", Value = 9.5 } },
 		{
 			{ Stat = "Damage", Label = "SMASH DAMAGE", Value = 520 },

@@ -82,7 +82,6 @@ local function stomp(wearer: Types.TWearer, state: TState, field: Types.TField, 
 	Shared.Strike(wearer, feet, STOMP.RADIUS, STOMP.GUN_SECONDS, STOMP.SHOVE)
 	Shared.Fire(wearer, TricksCore.FIRED.Stomp, feet, isExceptWearer)
 	Shared.Charged(wearer.Player, "Stomp", STOMP.RECHARGE)
-	Shared.OnStomp:Fire(wearer)
 end
 
 -- A stand-in for a landing, the console's: a stomp where the wearer stands, ready or not.

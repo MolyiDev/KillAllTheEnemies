@@ -1,4 +1,4 @@
--- Dragon Hoard: its holder's damage grows by the relic's share for every Every Gold they hold now, up to Cap, written
+-- Dragon Gold: its holder's damage grows by the relic's share for every Every Gold they hold now, up to Cap, written
 -- as a growing passive (relicsHeld.SetLive) a few times a second.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")

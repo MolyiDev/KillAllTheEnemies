@@ -10,6 +10,7 @@ local data: TData.TUpgrade = {
 	Enabled = true,
 	Icon = EIcons.UpgradeSpeed,
 	Value = 0.05,
+	PotionValue = 0.08,
 	MaxLevel = 2,
 	Description = "Move {n}% faster",
 	PercentScale = 100,

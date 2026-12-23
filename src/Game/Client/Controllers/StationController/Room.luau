@@ -40,7 +40,10 @@ local BLUE = Color3.fromRGB(89, 120, 206)
 local DARK = Color3.fromRGB(24, 26, 34)
 local CREAM = Color3.fromRGB(176, 174, 146)
 local ALARM = Color3.fromRGB(176, 40, 36)
-local DIM_ALARM = Color3.fromRGB(96, 24, 22)
+-- What the alarm leaves of the room's own lights once its sweep has gone by: embers. The red that is seen is the
+-- beacons' and the screens' alone, or the way to the pod is one more bright line among twenty.
+local EMBER = Color3.fromRGB(58, 14, 18)
+local DIM_ALARM = Color3.fromRGB(34, 12, 16)
 local ORANGE = Color3.fromRGB(230, 106, 28)
 local HOT = Color3.fromRGB(255, 226, 150)
 -- What the screen throws on the room: paler than it is drawn, or every grey comes out cyan.
@@ -50,12 +53,37 @@ local READY = Color3.fromRGB(109, 182, 101)
 -- further to fall.
 Room.AIR = table.freeze({
 	Calm = Color3.fromRGB(226, 228, 240),
-	Lost = Color3.fromRGB(62, 64, 84),
-	Alarm = Color3.fromRGB(128, 96, 108),
+	-- The dark the last of them leaves, and the alarm's a shade under it: what is lit then (Room.Mood) is lit by one thing.
+	Lost = Color3.fromRGB(38, 42, 64),
+	Alarm = Color3.fromRGB(44, 42, 62),
 })
 local AIR = Room.AIR
 -- How much of the calm room's light the open sky keeps while the room goes dark.
 Room.SKY_KEPT = 0.6
+-- The commander's own lights once the room is dark (Room.Mood), each from something that is there: the stars through the
+-- desk's side window, cold, over the desk; and the last pod's lamp down the lane, warm, on whoever walks to it.
+local MOODS = table.freeze({
+	Stars = table.freeze({
+		From = Vector3.new(-14, 9, -9),
+		At = Vector3.new(0, 4.6, -4),
+		Color = Color3.fromRGB(150, 188, 255),
+		Brightness = 2.6,
+		Range = 30,
+		Angle = 50,
+	}),
+	Pod = table.freeze({
+		From = Vector3.new(-3, 9, 52),
+		At = Vector3.new(0, 5, 18),
+		Color = Color3.fromRGB(255, 226, 184),
+		Brightness = 1.8,
+		Range = 56,
+		Angle = 50,
+	}),
+})
+-- The last pod's lamp once it is ready and with the commander in it, and the turning beacons' own light: the far pair, over
+-- the pod, keep only POD_BEACON of theirs with the lamp all the way up, or the face in it is as red as the walls.
+local KEY_READY, KEY_IN = 2.6, 3.4
+local BEACON, POD_BEACON = 1.5, 0.3
 -- A hatch's leaves hang this far down, open; the spring they swing on (the lobby's bays').
 local LEAF_OPEN = math.rad(86)
 local SWING, RING = 13, 21
@@ -223,6 +251,8 @@ function Room.New(model: any, at: CFrame)
 	set.Glow = model.ScreenGlow.Glow
 	set.Fill = model.Fill.Glow
 	set.Key = model.Last.Key.Spot
+	-- The pod's lifted window and its hood stand in its way: with shadows it never reached who sits in it.
+	set.Key.Shadows = false
 	set.Well = model.Last.WellLight.Spot
 	set.Beacons = {}
 	for _, beacon in model.Beacons:GetChildren() do
@@ -233,6 +263,7 @@ function Room.New(model: any, at: CFrame)
 			Turner = turner,
 			At = turner.CFrame,
 			Lights = { turner.Front, turner.Back },
+			IsByPod = at:PointToObjectSpace(turner.Position).Z > 20,
 		})
 	end
 	set.Leaves = {}
@@ -358,6 +389,15 @@ function Room.New(model: any, at: CFrame)
 	passLight.Brightness, passLight.Range, passLight.Angle, passLight.Shadows = 0, 60, 120, false
 	passLight.Parent = passed
 	set.PassLight = passLight
+
+	set.Moods = {}
+	for name, mood in MOODS do
+		local light = Instance.new("SpotLight")
+		light.Color, light.Range, light.Angle, light.Shadows = mood.Color, mood.Range, mood.Angle, false
+		light.Brightness = 0
+		light.Parent = holder(Vector3.one, CFrame.lookAt(mood.From, mood.At))
+		set.Moods[name] = { Light = light, Goal = 0, Now = 0, Rate = 1 }
+	end
 	return set
 end
 
@@ -454,7 +494,7 @@ function Room.Alarm(set, isOn: boolean)
 		local calm = if name == "Blue" then BLUE else CREAM
 		if isOn then
 			tint(set, name, Color3.fromRGB(255, 96, 80), 0, 0.02, SWEEP)
-			tint(set, name, if name == "Blue" then ALARM else DIM_ALARM, 0.35, 0.07, SWEEP)
+			tint(set, name, if name == "Blue" then EMBER else DIM_ALARM, 0.35, 0.07, SWEEP)
 		else
 			tint(set, name, if set.Lost >= 4 then DARK else calm, 0.3)
 		end
@@ -484,7 +524,7 @@ function Room.Run(set): number
 		At = set.Clock + wait,
 		Run = function()
 			set.Header.Text, set.Header.TextColor3 = "1 POD READY", C.Amber
-			set.KeyGoal = 1.5
+			set.KeyGoal = KEY_READY
 		end,
 	})
 	return wait
@@ -493,7 +533,13 @@ end
 -- The commander is in: the hatch's line goes green, its light comes up.
 function Room.Ready(set)
 	tint(set, "LastRim", READY, 0.2)
-	set.KeyGoal = 1.9
+	set.KeyGoal = KEY_IN
+end
+
+-- One of the commander's lights (MOODS) to `share` of itself, at `rate` a second.
+function Room.Mood(set, name: string, share: number, rate: number)
+	local mood = set.Moods[name]
+	mood.Goal, mood.Rate = share, rate
 end
 
 -- The last hatch `swung` seconds after its leaves let go (under 0: shut).
@@ -666,6 +712,12 @@ function Room.Step(set, clock: number, dt: number, onBeat: ((number, boolean) ->
 	local isOut = set.Blink > 0 and math.sin(clock * 75) > 0
 	set.KeyNow += (set.KeyGoal - set.KeyNow) * (1 - math.exp(-9 * dt))
 	set.Key.Brightness = if isOut then 0 else set.KeyNow
+	for name, mood in set.Moods do
+		if mood.Now == mood.Goal then continue end
+		mood.Now += (mood.Goal - mood.Now) * (1 - math.exp(-mood.Rate * dt))
+		if math.abs(mood.Goal - mood.Now) < 0.01 then mood.Now = mood.Goal end
+		mood.Light.Brightness = (MOODS :: any)[name].Brightness * mood.Now
+	end
 
 	set.Air = set.Air:Lerp(if isAlarm then AIR.Alarm else AIR.Calm:Lerp(AIR.Lost, share), 1 - math.exp(-9 * dt))
 	-- The open sky's stays most of the way up: what is out in space (the worlds, the rocks) is not the room's to darken,
@@ -678,8 +730,10 @@ function Room.Step(set, clock: number, dt: number, onBeat: ((number, boolean) ->
 			and set.Clock - set.AlarmAt > (beacon.At.Position - set.Punch.Fist.Position).Magnitude / SWEEP
 		beacon.Turner.CFrame = beacon.At * CFrame.Angles(0, clock * 6 + i * 1.6, 0) * CFrame.Angles(-0.42, 0, 0)
 		local pulse = 0.5 + 0.5 * math.sin(clock * 6 + i * 1.6)
+		local strength = BEACON
+			* (if beacon.IsByPod then 1 - (1 - POD_BEACON) * math.min(1, set.KeyNow / KEY_READY) else 1)
 		for _, light in beacon.Lights do
-			light.Brightness = if isLit and not isOut then 1.9 else 0
+			light.Brightness = if isLit and not isOut then strength else 0
 		end
 		beacon.Glow.Brightness = if isLit then 0.25 + 0.35 * pulse else 0
 		beacon.Lamp.Color = if isLit

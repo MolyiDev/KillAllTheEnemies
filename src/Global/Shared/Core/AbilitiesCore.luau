@@ -9,6 +9,7 @@ local SwitchesCore = require(ReplicatedStorage.GlobalShared.Core.SwitchesCore)
 local EClassesIds = require(ReplicatedStorage.Types.Enums.Data.EClassesIds)
 local ERarities = require(ReplicatedStorage.Types.Enums.ERarities)
 local TData = require(ReplicatedStorage.Types.TData)
+local TProfile = require(ReplicatedStorage.Types.TProfile)
 
 local CLASSES = DataCore.Classes.ById
 
@@ -17,6 +18,9 @@ local AbilitiesCore = {}
 -- The class every player has until they pick another.
 AbilitiesCore.DEFAULT_CLASS = EClassesIds.Human
 AbilitiesCore.MAX_LEVEL = 6
+-- The highest level a class just got can start at (StartLevel). The two after it ask for shards, so they are always
+-- earned on the class itself.
+AbilitiesCore.HEAD_START = 4
 -- What an ability is worth, for its levels' cost (UpgradeCost): a share of its class's price, at least LEVEL_LEAST.
 local LEVEL_SHARE = 0.1
 local LEVEL_LEAST = 500
@@ -131,6 +135,44 @@ function AbilitiesCore.SlotLevels(levels: { [string]: number }?, class: TData.TC
 	end
 
 	return slotLevels
+end
+
+-- The level `class`'s abilities start at for a player who gets it now: the average of the best of the other classes in
+-- `owned` (TProfile.OwnedClasses), rounded down, at most HEAD_START. A dearer class is never a step down from the one
+-- played until then (Balance.md section 15).
+function AbilitiesCore.StartLevel(owned: { number }, levels: { [string]: number }?, class: TData.TClass): number
+	local best = 1
+	for _, classId in owned do
+		local other = CLASSES[classId]
+		if not other or other == class then continue end
+		local slotLevels = AbilitiesCore.SlotLevels(levels, other)
+		local sum = 0
+		for _, level in slotLevels do
+			sum += level
+		end
+		best = math.max(best, sum // #slotLevels)
+	end
+
+	return math.min(best, AbilitiesCore.HEAD_START)
+end
+
+-- Gives `class` to `profile`, inside its write, its abilities at StartLevel (one saved higher stays). False, with
+-- nothing changed, when it is owned already. Every way a player gets a class goes through here.
+function AbilitiesCore.GiveClass(profile: TProfile.TProfile, class: TData.TClass): boolean
+	if table.find(profile.OwnedClasses, class.Id) then return false end
+	local start = AbilitiesCore.StartLevel(profile.OwnedClasses, profile.AbilityLevels, class)
+	table.insert(profile.OwnedClasses, class.Id)
+	-- Level 1 is not saved (LevelOf).
+	if start == 1 then return true end
+
+	local levels = profile.AbilityLevels or {}
+	for slot, level in AbilitiesCore.SlotLevels(levels, class) do
+		if level >= start then continue end
+		levels[AbilitiesCore.LevelKey(class, AbilitiesCore.AbilityAt(class, slot) :: TData.TAbility)] = start
+	end
+	profile.AbilityLevels = levels
+
+	return true
 end
 
 -- Gems from `level` to the next one of any of `class`'s abilities, nil at the top: on the guns' curve, each ability

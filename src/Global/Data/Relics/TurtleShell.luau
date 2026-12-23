@@ -10,6 +10,7 @@ local data: TData.TRelic = {
 	Enabled = true,
 	Rarity = ERarities.Common,
 	Icon = EIcons.RelicTurtleShell,
+	ModelName = "TurtleShell",
 	Description = "Blocks one blow every {n} seconds",
 	PercentScale = 1,
 	Kind = "Shell",

@@ -1,18 +1,25 @@
 -- The index in the lobby: each player's discoveries, the run's events they have met, the relics they have found and the
 -- passives they have taken told to their screen (Index.Sync, Index.EventsSync, Index.RelicsSync, Index.PassivesSync),
--- their reveals marked as played, and the `index`
--- console command that edits them and the lab's found recipes (the POTIONS page) for a test.
+-- their reveals marked as played, each discovery's prize paid once, a page or the whole index at a time (IndexCore),
+-- and the `index` console command that edits them and the lab's found recipes (the POTIONS page) for a test.
 -- Discoveries, kills and finds are counted in the Game place (its IndexService); here they are only read.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 local Conch = require(ReplicatedStorage.Packages.conch)
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local NetworkMeta = require(ServerScriptService.GlobalServer.NetworkMeta)
+local AnalyticsEventsService = require(ServerScriptService.GlobalServer.Services.AnalyticsEventsService)
 local DatabaseService = require(ServerScriptService.GlobalServer.Services.DatabaseService)
 local commandContext = require(ServerScriptService.GlobalServer.Utils.commandContext)
+local prizes = require(ServerScriptService.GlobalServer.Utils.prizes)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
+local IndexCore = require(ReplicatedStorage.GlobalShared.Core.IndexCore)
 local PotionsCore = require(ReplicatedStorage.GlobalShared.Core.PotionsCore)
+local PrizesCore = require(ReplicatedStorage.GlobalShared.Core.PrizesCore)
+local SwitchesCore = require(ReplicatedStorage.GlobalShared.Core.SwitchesCore)
 local CommandTypes = require(ReplicatedStorage.Types.CommandTypes)
+local EEconomySources = require(ReplicatedStorage.Types.Enums.EEconomySources)
+local ESystems = require(ReplicatedStorage.Types.Enums.ESystems)
 local EEnemiesIds = require(ReplicatedStorage.Types.Enums.Data.EEnemiesIds)
 local EEventsIds = require(ReplicatedStorage.Types.Enums.Data.EEventsIds)
 local EPotionsIds = require(ReplicatedStorage.Types.Enums.Data.EPotionsIds)
@@ -92,6 +99,28 @@ end
 
 local function sendPassives(player: Player, profile: TProfile.TProfile)
 	ServerNetworkIndex.PassivesSync.Fire(player, foundOf(DataCore.Upgrades.All, profile.Passives))
+end
+
+-- `entries` as the wire carries them: the page and the data Id of each.
+local function onWire(entries: { IndexCore.TEntry }): ({ number }, { number })
+	local pages, ids = table.create(#entries), table.create(#entries)
+	for index, entry in entries do
+		pages[index], ids[index] = entry.Page, entry.Id
+	end
+
+	return pages, ids
+end
+
+local function sendClaimed(player: Player, profile: TProfile.TProfile)
+	local claimed = profile.IndexClaimed or {}
+	local entries = {}
+	for _, page in IndexCore.PAGES do
+		for _, entry in page.Entries do
+			if claimed[entry.Key] then table.insert(entries, entry) end
+		end
+	end
+
+	ServerNetworkIndex.ClaimedSync.Fire(player, onWire(entries))
 end
 
 -- Clears the reveal flag off each of `dataIds`'s entries (`entriesOf` the profile's Relics or Passives), as Seen does
@@ -266,6 +295,10 @@ local function registerIndex()
 					arguments = { args.literal("replay") },
 				},
 				{
+					description = "Forget every prize paid, so each page pays again as it is looked at",
+					arguments = { args.literal("unclaim") },
+				},
+				{
 					description = "Set how many of an enemy you have defeated (it is discovered if it was not)",
 					arguments = {
 						args.literal("kills"),
@@ -305,6 +338,16 @@ local function registerIndex()
 					return if entry then { Found = entry.Found, IsNew = true } else nil
 				end)
 				commandContext.Log("normal", `Everything found is new again ({count} checked): open the index.`)
+			elseif action == "unclaim" then
+				local player = commandContext.Player()
+				if not player then return end
+				DatabaseService.Update(player, function(profile)
+					profile.IndexClaimed = nil
+					return true
+				end)
+				local profile = DatabaseService.Get(player)
+				if profile then sendClaimed(player, profile) end
+				commandContext.Log("normal", "Every prize found waits again: open the index.")
 			elseif action == "kills" then
 				local kills = math.max(math.floor(amount or 0), 0)
 				local count = edit(target or "", function(entry)
@@ -331,7 +374,36 @@ IndexService.OnDataLoaded = function(player: Player)
 	sendEvents(player, profile)
 	sendRelics(player, profile)
 	sendPassives(player, profile)
+	sendClaimed(player, profile)
 end :: TPlayerEvents.OnDataLoaded
+
+-- It needs no character: the prizes are the player's own, paid in the menu. What waits is worked out from the profile
+-- alone, once before the write (a page with nothing on it costs no copy of the profile) and again inside it.
+ClientNetworkIndex.Claim.On(function(player: Player, page: number)
+	local paid: { IndexCore.TEntry } = {}
+	local current = DatabaseService.Get(player)
+	if current and SwitchesCore.IsSystemOn(ESystems.IndexPrizes) and #IndexCore.ReadyOf(current, page) > 0 then
+		DatabaseService.Update(player, function(profile)
+			local ready = IndexCore.ReadyOf(profile, page)
+			if #ready == 0 then return false end
+			local claimed = profile.IndexClaimed or {}
+			local lists = table.create(#ready)
+			for index, entry in ready do
+				claimed[entry.Key] = true
+				lists[index] = entry.Prizes
+			end
+			profile.IndexClaimed = claimed
+			prizes.Grant(profile, PrizesCore.Merge(lists))
+			AnalyticsEventsService.SetSource(profile, EEconomySources.Index)
+			paid = ready
+			return true
+		end)
+	end
+
+	-- Refused, the screen is told what was paid as it stands, so one that asked for nothing is put right.
+	if #paid == 0 and current then sendClaimed(player, current) end
+	ServerNetworkIndex.Claimed.Fire(player, onWire(paid))
+end)
 
 -- Only flags the profile already holds are cleared, so a made-up id changes nothing. The screen has already shown the
 -- reveal, so nothing is sent back.

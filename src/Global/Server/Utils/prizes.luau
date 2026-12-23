@@ -4,6 +4,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 local EquipmentService = require(ServerScriptService.GlobalServer.Services.EquipmentService)
+local AbilitiesCore = require(ReplicatedStorage.GlobalShared.Core.AbilitiesCore)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
 local LoadoutCore = require(ReplicatedStorage.GlobalShared.Core.LoadoutCore)
@@ -31,11 +32,11 @@ export type TPaid = {
 
 local prizes = {}
 
--- Adds XP as the level plate counts it, levelling up past each XP_PER_LEVEL.
+-- Adds XP as the level plate counts it, levelling up past what each level takes (PrizesCore.XpOf).
 function prizes.AddXp(profile: TProfile.TProfile, amount: number)
 	profile.Xp += amount
-	while profile.Xp >= PrizesCore.XP_PER_LEVEL do
-		profile.Xp -= PrizesCore.XP_PER_LEVEL
+	while profile.Xp >= PrizesCore.XpOf(profile.Level) do
+		profile.Xp -= PrizesCore.XpOf(profile.Level)
 		profile.Level += 1
 	end
 end
@@ -90,15 +91,14 @@ function prizes.Grant(profile: TProfile.TProfile, list: { PrizesCore.TPrize }, c
 			table.insert(given, prize)
 		elseif kind == "Class" then
 			-- EquipmentService gives the class's looks as the profile's class count changes.
-			local classId = prize.ClassId :: number
-			if table.find(profile.OwnedClasses, classId) then
+			local class = DataCore.Classes.ById[prize.ClassId :: number]
+			if not AbilitiesCore.GiveClass(profile, class) then
 				-- The Human has no price.
-				local instead = prize.GemsIfOwned or DataCore.Classes.ById[classId].Price or 0
+				local instead = prize.GemsIfOwned or class.Price or 0
 				gems += instead
 				refund += instead
 				continue
 			end
-			table.insert(profile.OwnedClasses, classId)
 			table.insert(given, prize)
 		elseif kind == "Equipment" then
 			-- A piece has no Gems price, so one held already is nothing more. EquipmentService sends the new one.

@@ -1,17 +1,26 @@
 -- The match's cases (GlobalClient/Bench), most of them off the game's own lists through the console's words: the crowd
--- at its sizes and the hit flash on 740 bodies (FlashCrowd), every enemy, gun, ability, look and trick, every event, mission and boss move, the pods, a run's
--- pickups and its end.
+-- at its sizes and the hit flash on 740 bodies (FlashCrowd), real waves, every enemy, gun, ability, look and trick, the
+-- debuffs, every event, mission and boss move, the pods, the stall and the weapon pad, a run's pickups, cards and
+-- reveals, the whole tutorial scene by scene, the squad's fall and its way home.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local StarterPlayer = game:GetService("StarterPlayer")
 local GlobalBench = Players.LocalPlayer.PlayerScripts.GlobalClient.Bench
 local Common = require(GlobalBench.Common)
 local FlashCrowd = require(script.Parent.FlashCrowd)
 local Kit = require(GlobalBench.Kit)
 local Types = require(GlobalBench.Types)
+local CutsceneController = require(script.Parent.Parent.Controllers.CutsceneController)
 local DownedController = require(script.Parent.Parent.Controllers.DownedController)
 local EnemiesController = require(script.Parent.Parent.Controllers.EnemiesController)
 local MatchController = require(script.Parent.Parent.Controllers.MatchController)
+local PodController = require(script.Parent.Parent.Controllers.PodController)
+local StationController = require(script.Parent.Parent.Controllers.StationController)
+local TutorialController = require(script.Parent.Parent.Controllers.TutorialController)
+local Network = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Network)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
+local RestCore = require(ReplicatedStorage.Shared.Core.RestCore)
+local TutorialCore = require(ReplicatedStorage.Shared.Core.TutorialCore)
 local CommandTypes = require(ReplicatedStorage.Types.CommandTypes)
 local EEnemiesIds = require(ReplicatedStorage.Types.Enums.Data.EEnemiesIds)
 
@@ -20,7 +29,11 @@ local Cases = {}
 local Tune = table.freeze({
 	-- The crowd a gun, an ability and a trick are measured in.
 	CROWD = 90,
-	CROWDS = table.freeze({ 60, 120, 255 }),
+	-- The last is the most there can be (EnemiesCore.MAX_ALIVE).
+	CROWDS = table.freeze({ 60, 120, 255, 740 }),
+	-- Waves fought as they come: an early one, one at a boss's and a late one.
+	WAVES = table.freeze({ 5, 20, 45 }),
+	WAVE_SECONDS = 25,
 	TYPE_COUNT = 30,
 	RUN_WAIT_SECONDS = 60,
 	-- A boss's way in with its scene, and one move of its fight.
@@ -28,6 +41,14 @@ local Tune = table.freeze({
 	MOVE_SECONDS = 6,
 	-- The wave a run is on as it is measured: every type can come.
 	GOLD = 100000,
+	-- A run over from its start: the pods' arrival, at most.
+	ARRIVAL_SECONDS = 40,
+	-- The tutorial: how long its first scene may take to come, and how long before its end the bench calls it off (its
+	-- end sends the player to the lobby).
+	TUTORIAL_WAIT = 45,
+	TUTORIAL_LEAVE = 3,
+	-- The relics worn all at once: each flies in first.
+	RELICS_WAIT = 6,
 })
 
 -- The guns' crowd stays up from one case to the next: only what fell is sent again.
@@ -52,15 +73,26 @@ local function readyRun(): string?
 	end
 	-- Before the wait: a run already going is a crowd on them meanwhile.
 	guard()
+	-- `pause spawns` turns it over: from a known state, the run may have been paused by the bench already.
+	Kit.Command("pause reset")
 	Kit.Command("pause spawns")
 	-- Down from the pod.
 	task.wait(12)
+	while PodController.IsPlaying() and os.clock() - from < Tune.RUN_WAIT_SECONDS do
+		task.wait(0.5)
+	end
 	Kit.Command("enemy clear")
 	Kit.Command(`gold {Tune.GOLD}`)
 	local root = Kit.Root()
 	home = if root then root.CFrame else nil
 	isReady = true
 	return nil
+end
+
+-- The run started over: whatever comes next waits for it to be on again (readyRun).
+local function startOver(words: string)
+	isReady = false
+	Kit.Command(words)
 end
 
 local function goHome()
@@ -118,6 +150,7 @@ local function addCrowds(cases: { Types.TCase })
 		emptied,
 		{ { Name = "stand", Seconds = 3 }, { Name = "look round", Seconds = 4, Each = Kit.Spin(0.25) } }
 	)
+	cases[#cases].IsBase = true
 	for _, count in Tune.CROWDS do
 		add(cases, `crowd/{count}`, emptied, {
 			{ Name = "arrive", Seconds = 2 + count * 0.02, Run = command(`horde {count}`) },
@@ -150,6 +183,58 @@ local function addCrowds(cases: { Types.TCase })
 			Kit.Trigger(false)
 			Kit.Walk(false)
 		end)
+	end
+end
+
+-- Runs and fires at once, as a player does.
+local function fight()
+	Kit.Trigger(true)
+	Kit.Walk(true)
+end
+
+local function rest()
+	Kit.Trigger(false)
+	Kit.Walk(false)
+end
+
+-- A wave as the run brings it (its pace, its mix, its surges, what comes in it), run and shot through; and the same
+-- crowd seen in first person.
+local function addWaves(cases: { Types.TCase })
+	for _, wave in Tune.WAVES do
+		add(cases, `wave/{wave}`, function()
+			local why = emptied()
+			if why then return why end
+			Kit.Command("pause reset")
+			Kit.Command(`wave {wave}`)
+			return nil
+		end, {
+			{ Name = "open", Seconds = 4, Run = command("nextwave") },
+			{ Name = "fight", Seconds = Tune.WAVE_SECONDS, Run = fight },
+		}, function()
+			rest()
+			Kit.Command("pause spawns")
+			Kit.Command("enemy clear")
+			Kit.Command("event clear")
+			Kit.Command("pod clear")
+		end)
+	end
+	add(cases, "crowd/first person", function()
+		local why = atCrowd()
+		if why then return why end
+		Kit.Command("camera first")
+		task.wait(1)
+		return nil
+	end, {
+		{ Name = "stand", Seconds = 3 },
+		{ Name = "fight", Seconds = 5, Run = fight },
+	}, function()
+		rest()
+		Kit.Command("camera third")
+	end)
+	for _, word in Kit.Words(CommandTypes.debuffName) do
+		add(cases, `debuff/{word}`, atCrowd, {
+			{ Name = "lay", Seconds = 5, Run = command(`debuff {word}`) },
+		})
 	end
 end
 
@@ -299,6 +384,44 @@ local function addRun(cases: { Types.TCase })
 		)
 	end
 	add(cases, "run/relics", emptied, { { Name = "fly in", Seconds = 5, Run = command("relic give random 5") } })
+	-- Every relic there is, held through a fight: all they add to a shot, a kill and a step at once.
+	add(cases, "run/every relic", function()
+		local why = atCrowd()
+		if why then return why end
+		for _, word in Kit.Words(CommandTypes.relicName) do
+			Kit.Command(`relic give {word}`)
+		end
+		task.wait(Tune.RELICS_WAIT)
+		return crowded(Tune.CROWD)
+	end, {
+		{ Name = "stand", Seconds = 3 },
+		{ Name = "fight", Seconds = 8, Run = fight },
+	}, function()
+		rest()
+		Kit.Command("relic clear")
+	end)
+	add(cases, "run/weapon pad", emptied, {
+		{ Name = "climb", Seconds = 4, Run = command("pad climb") },
+		{ Name = "bought", Seconds = 5, Run = command("pad buy") },
+	})
+	add(cases, "run/shards", emptied, { { Name = "fly in", Seconds = 4, Run = Kit.Show("Shards") } })
+	add(cases, "run/potions drunk", emptied, { { Name = "banner", Seconds = 5, Run = Kit.Show("PotionsDrunk") } })
+	add(cases, "run/equipment won", emptied, { { Name = "reveal", Seconds = 8, Run = Kit.Show("EquipmentDrop") } })
+	for _, toast in { "Order", "Achievement", "Difficulty", "MarketStocked" } do
+		add(cases, `toast/{toast}`, emptied, { { Name = "show", Seconds = 7, Run = Kit.Show(toast) } })
+	end
+	-- The Crystal Siege held, its Legendary Chest opened.
+	add(cases, "run/siege prize", function()
+		local why = emptied()
+		if why then return why end
+		Kit.Command("event clear")
+		Kit.Command("pod clear")
+		Kit.Command("event siege")
+		task.wait(6)
+		return nil
+	end, { { Name = "won", Seconds = 14, Run = command("siege 80") } }, function()
+		Kit.Command("event clear")
+	end)
 	add(cases, "run/gold pack", emptied, { { Name = "show", Seconds = 5, Run = command("goldpack 99999") } })
 	add(cases, "run/horde dies to a nuke", atCrowd, { { Name = "nuke", Seconds = 5, Run = command("nuke") } })
 	add(cases, "run/down and up", atCrowd, {
@@ -308,7 +431,20 @@ local function addRun(cases: { Types.TCase })
 		Kit.Command("revive")
 		Kit.Command(`god {SELF} on`)
 	end)
-	add(cases, "run/rest", emptied, { { Name = "pods", Seconds = 12, Run = command("rest") } })
+	add(cases, "run/rest", emptied, {
+		{ Name = "pods", Seconds = 12, Run = command("rest") },
+		{ Name = "stall", Seconds = 8, Each = Kit.Spin(0.125) },
+		{ Name = "ability bought", Seconds = 3, Run = command("shop charge") },
+		{ Name = "mythic chest", Seconds = 12, Run = command("shop chest") },
+		{
+			Name = "sent back",
+			Seconds = 6,
+			-- KEEP GOING, as its prompt at the pod says it: alone, it ends the rest.
+			Run = function()
+				Network.Client.Rest.Choose.Fire(RestCore.EChoices.Continue)
+			end,
+		},
+	})
 	for _, kind in Kit.Words(CommandTypes.abuseKind) do
 		if kind == "stop" then continue end
 		local amount = if string.find(kind, "rain") then 100 else 6
@@ -324,10 +460,168 @@ local function addRun(cases: { Types.TCase })
 	end
 end
 
+-- What the tutorial goes through, in order: its numbered scenes (StationController/Scenes) and the story's steps between
+-- them (TutorialCore.ESteps), each for as long as it lasts (it goes on by itself with nobody playing). Seconds: more
+-- than the longest it can take; a phone's slow frames stretch the intro.
+local ESteps = TutorialCore.ESteps
+type TStage = {
+	Name: string,
+	Seconds: number,
+	Scene: number?,
+	Step: number?,
+	IsFight: boolean?,
+	-- The boss's intro that ends the stage before it: neither a scene nor a step of its own.
+	IsBossIntro: boolean?,
+}
+local TUTORIAL: { TStage } = {
+	{ Name = "load", Seconds = Tune.TUTORIAL_WAIT },
+	{ Name = "scene 1 the quiet evening", Seconds = 60, Scene = 1 },
+	{ Name = "scene 2 bravo's stand", Seconds = 60, Scene = 2 },
+	{ Name = "scene 3 the command deck", Seconds = 60, Scene = 3 },
+	{ Name = "scene 4 to the pod", Seconds = 60, Scene = 4 },
+	{ Name = "scene 5 the drop", Seconds = 60, Scene = 5 },
+	{ Name = "scene 6 the landing", Seconds = 60, Scene = 6 },
+	{ Name = "scene 7 the decoy", Seconds = 60, Scene = 7 },
+	{ Name = "first wave", Seconds = 60, Step = ESteps.Wave, IsFight = true },
+	{ Name = "gun offered", Seconds = 40, Step = ESteps.Upgrade },
+	{ Name = "second wave and scan", Seconds = 60, Step = ESteps.More, IsFight = true },
+	{ Name = "shoot the crystal", Seconds = 30, Step = ESteps.Shoot, IsFight = true },
+	{ Name = "the stand", Seconds = 40, Step = ESteps.Stand, IsFight = true },
+	{ Name = "the t-rex comes", Seconds = 40, IsBossIntro = true },
+	{ Name = "scene 9 his charge", Seconds = 40, Scene = 9, Step = ESteps.Charge },
+	{ Name = "scene 10 the orbital cannon", Seconds = 40, Scene = 10, Step = ESteps.Cannon },
+	{ Name = "the shard", Seconds = 20, Step = ESteps.Shard },
+	{ Name = "one pod home", Seconds = 40, Step = ESteps.OnePod },
+	{ Name = "scene 11 lift-off", Seconds = 40, Scene = 11, Step = ESteps.Escape },
+	{ Name = "scene 12 the photo", Seconds = 40, Scene = 12 },
+	{ Name = "scene 13 the dig and results", Seconds = 40, Scene = 13 },
+}
+
+-- The whole tutorial, played once through; the run started over as an ordinary one after, whose arrival is a case too.
+local function addTutorial(cases: { Types.TCase })
+	local reached = 1
+	local hasBegun = false
+	local escapeAt: number? = nil
+	local askedAt = 0
+	local function at(): number
+		local step = TutorialController.StepOn()
+		local scene = StationController.SceneOn()
+		if not step then
+			-- Over, or never on (the map has no room for it): nothing is left to wait for.
+			local isLost = hasBegun or os.clock() - askedAt > Tune.TUTORIAL_WAIT - 1
+			return if isLost then #TUTORIAL + 1 else reached
+		end
+		hasBegun = true
+		for index = #TUTORIAL, reached + 1, -1 do
+			local stage = TUTORIAL[index]
+			local isIntro = stage.IsBossIntro and reached == index - 1 and CutsceneController.IsPlaying()
+			if stage.Scene == scene or stage.Step == step or isIntro then
+				reached = index
+				break
+			end
+		end
+		if step == ESteps.Escape then
+			escapeAt = escapeAt or os.clock()
+			-- The server sends the player to the lobby as it ends: called off before.
+			if os.clock() - (escapeAt :: number) > TutorialCore.ESCAPE_SECONDS - Tune.TUTORIAL_LEAVE then
+				return #TUTORIAL + 1
+			end
+		end
+
+		return reached
+	end
+
+	local stages: { Types.TPhase } = {}
+	for index, stage in TUTORIAL do
+		stages[index] = {
+			Name = stage.Name,
+			Seconds = stage.Seconds,
+			Run = if index == 1
+				then command("tutorial on")
+				else function()
+					Kit.Trigger(stage.IsFight == true)
+				end,
+			Each = if stage.IsFight then Kit.Spin(0.1) else nil,
+		}
+	end
+	add(
+		cases,
+		"tutorial/whole",
+		function()
+			local why = emptied()
+			reached, hasBegun, escapeAt, askedAt = 1, false, nil, os.clock()
+			return why
+		end,
+		Kit.Through(stages, at),
+		function()
+			Kit.Trigger(false)
+			startOver("tutorial off")
+			-- Its results leave before the next case's scene comes.
+			task.wait(2)
+		end
+	)
+	cases[#cases].Note = function()
+		return { Reached = if hasBegun then TUTORIAL[reached].Name else "never began" }
+	end
+	-- One cut off before its last scene is named by the report, as a screen that never opened is.
+	cases[#cases].IsUp = function(): boolean
+		return hasBegun and reached == #TUTORIAL
+	end
+
+	local hasArrived = false
+	add(cases, "run/arrival", emptied, {
+		{
+			Name = "pods come down",
+			Seconds = Tune.ARRIVAL_SECONDS,
+			Run = function()
+				hasArrived = false
+				task.spawn(startOver, "restart")
+			end,
+			Until = function()
+				if PodController.IsPlaying() then hasArrived = true end
+				return hasArrived and not PodController.IsPlaying()
+			end,
+		},
+		{ Name = "stand out", Seconds = 4 },
+	})
+end
+
+-- The squad wiped: the fall, the results with their count, and the bought REVIVE's blast. Then the way home and the
+-- EXTRACTED panel. Each leaves for the lobby if it is let, so the run is started over before it does.
+local function addEnds(cases: { Types.TCase })
+	add(cases, "end/wiped", atCrowd, {
+		{
+			Name = "down",
+			Seconds = 4,
+			Run = function()
+				task.spawn(function()
+					Kit.Command(`god {SELF} off`)
+					Kit.Command(`kill {SELF}`)
+				end)
+			end,
+		},
+		{ Name = "results", Seconds = 8 },
+		{ Name = "revived", Seconds = 6, Run = command("revive") },
+	}, function()
+		if MatchController.IsEnded then startOver("restart") end
+		guard()
+	end)
+	-- The results: a body that did not go down brings none.
+	cases[#cases].IsUp = function()
+		return MatchController.IsEnded
+	end
+	add(cases, "end/extract", emptied, {
+		{ Name = "ride and results", Seconds = 20, Run = command("win") },
+	}, function()
+		startOver("restart")
+	end)
+end
+
 function Cases.Build(): { Types.TCase }
 	isReady = false
 	local cases: { Types.TCase } = {}
 	addCrowds(cases)
+	addWaves(cases)
 	addFlashCrowds(cases)
 	Common.Screens(cases, { unnamed = true })
 	addEnemies(cases)
@@ -340,8 +634,9 @@ function Cases.Build(): { Types.TCase }
 	addMissions(cases)
 	addBosses(cases)
 	addRun(cases)
-	-- Last: the run is over with it.
-	add(cases, "end/extract", emptied, { { Name = "ride and results", Seconds = 20, Run = command("win") } })
+	addTutorial(cases)
+	-- Last: the run is over with each.
+	addEnds(cases)
 
 	return cases
 end

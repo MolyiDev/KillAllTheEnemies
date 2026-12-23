@@ -8,6 +8,7 @@
 -- another piece and nothing hits a wall.
 local equipmentPieces = require(script.Parent.Parent.Parent.Utils.equipmentPieces)
 local roarPose = require(script.Parent.Parent.Parent.Utils.roarPose)
+local springStep = require(script.Parent.Parent.Parent.Utils.springStep)
 local Brood = require(script.Parent.Brood)
 local BullTail = require(script.Parent.BullTail)
 local Crown = require(script.Parent.Crown)
@@ -317,6 +318,10 @@ function Joints.Drop(rig: TRig)
 	if crown then Crown.Drop(crown) end
 	local gargoyle = rig.Gargoyle
 	if gargoyle then GargoyleTail.Drop(gargoyle) end
+	local wings = rig.Wings
+	if wings then Wings.Drop(wings) end
+	local spitters = rig.Spitters
+	if spitters then Spitters.Drop(spitters) end
 end
 
 -- `angle` as shown: itself near rest, easing toward `high` above 0 or `-low` below it (both given as positive
@@ -337,8 +342,7 @@ local function spring(
 	high: number,
 	dt: number
 ): (number, number)
-	velocity += (omega * omega * (target - angle) - 2 * damping * omega * velocity) * dt
-	angle += velocity * dt
+	angle, velocity = springStep(angle, velocity, target, omega, damping, dt)
 	if angle > high then
 		angle = high
 		if velocity > 0 then velocity = 0 end

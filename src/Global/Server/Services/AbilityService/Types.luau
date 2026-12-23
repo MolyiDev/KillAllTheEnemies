@@ -125,7 +125,8 @@ export type TField = {
 	Standing: (out: { TCaster }) -> { TCaster },
 	-- `player`'s health and max health as the place keeps them (the range's own), and `amount` of it given back.
 	HealthOf: (player: Player) -> (number, number),
-	Heal: (player: Player, amount: number) -> (),
+	-- `healer`: whose ability heals a teammate (counted for them under a boss).
+	Heal: (player: Player, amount: number, healer: Player?) -> (),
 }
 
 export type TCaster = {

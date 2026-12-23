@@ -150,7 +150,8 @@ local Queue: any = {
 
 export type Server_Profile_Player_Type = Player
 export type Server_Lobby_PadMember = { UserId: number, Vote: number }
-export type Server_Lobby_MapRecord = { BossKills: number, DifficultyBests: { number } }
+export type Server_Lobby_MissionRecord = { DifficultyBests: { number }, Shown: number }
+export type Server_Lobby_LobbyRecords = { BossKills: { number }, Missions: { { DifficultyBests: { number }, Shown: number } } }
 export type Server_Console_BenchOrder = { IsOn: boolean, Filter: string }
 export type Server_Settings_Keybind = { Primary: number, Alt: number }
 export type Server_Settings_Keybinds = {[string]: { Primary: number, Alt: number }}
@@ -187,8 +188,8 @@ export type Client_Classes_DataId_Type = number
 export type Client_Mutation_DataId_Type = number
 export type Client_Stall_DataId_Type = number
 export type Client_Admin_Request = { Id: number, Action: string, Players: { number }, Amount: number, Choice: number, Text: string, IsTaking: boolean }
-export type Client_Console_BenchStepKind = ("Class" | "Looks" | "Done")
-export type Client_Console_BenchStepRequest = { Kind: ("Class" | "Looks" | "Done"), Names: string }
+export type Client_Console_BenchStepKind = ("Class" | "Looks" | "Done" | "Tutorial" | "Undo" | "Show")
+export type Client_Console_BenchStepRequest = { Kind: ("Class" | "Looks" | "Done" | "Tutorial" | "Undo" | "Show"), Names: string }
 
 
 
@@ -211,6 +212,8 @@ return {
 			},
 		},
 		DailyRewards = {
+		},
+		Comeback = {
 		},
 		Spins = {
 		},
@@ -288,6 +291,8 @@ return {
 		},
 		Abuse = {
 		},
+		Tutorial = {
+		},
 	},
 	Client = {
 		Lobby = {
@@ -297,6 +302,8 @@ return {
 		Loadout = {
 		},
 		DailyRewards = {
+		},
+		Comeback = {
 		},
 		Spins = {
 		},

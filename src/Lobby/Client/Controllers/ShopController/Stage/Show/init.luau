@@ -96,6 +96,8 @@ local Show = {}
 
 -- The rig standing in for a model the place has not got (Models.Enemies), and its clip set (Animations.Enemies').
 local STAND_IN = "Mummy"
+-- How long after a card comes up its show starts.
+local START_SECONDS = 0.12
 
 -- Whether `offer` has a show.
 function Show.Has(offer: string): boolean
@@ -497,11 +499,28 @@ function Show.Bundle(spec, props: { [any]: any }, avatar: () -> Model?): GuiObje
 		stepping = RunService.Heartbeat:Connect(frameLabel("ShopController.Stage.Show", step))
 	end
 
+	-- Its cast is a frame of its own a moment after its card comes up: in the frame a screen or an offer opened, it was a
+	-- quarter of it.
+	local asked = 0
+	local function playSoon()
+		asked += 1
+		local mine = asked
+		local at = UiClock.Now() + START_SECONDS
+		UiClock.Wake(function(now: number): boolean
+			if mine ~= asked then return false end
+			if now < at then return true end
+			play()
+			return false
+		end)
+	end
+
 	effect(function()
+		asked += 1
 		stop()
-		if spec.IsActive() then play() end
+		if spec.IsActive() then playSoon() end
 	end)
 	cleanup(function()
+		asked += 1
 		stop()
 		if kept then kept:Destroy() end
 	end)

@@ -2,13 +2,14 @@
 -- The enemy grid (his middle panel): the page on show, each of its enemies as his card with the enemy's own rig on it,
 -- a dark silhouette under a padlock until it is discovered. A page's cards are dealt in when the screen opens and when
 -- the page is picked, and swept away as another is; the picked card's brackets close round it. The EVENTS page deals
--- the same cards with each event's own models (or its mark), dark under the padlock until it is met; the POTIONS page the recipe's bottle
--- in its colour, or its silhouette under the padlock until it is brewed; the RELICS page each relic's own model, dark
--- under the padlock until it is found.
+-- the same cards with each event's own models (or its mark), dark under the padlock until it is met; the POTIONS page
+-- the recipe's bottle in its colour, or its silhouette under the padlock until it is brewed; the RELICS page each
+-- relic's own model, dark under the padlock until it is found.
 --
 -- A discovery not shown yet is drawn unknown until its page comes up, then revealed on its card (Parts.Known): the
 -- padlock rattles, springs open and blows away, the silhouette burns white, the card pops, flashes and throws a ring,
--- and the enemy comes through in its colours. It keeps NEW until it is picked.
+-- and the enemy comes through in its colours. It keeps NEW until it is picked. Its prize is paid as the page settles,
+-- struck on the card (Prize, Claims).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
@@ -16,6 +17,7 @@ local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Co
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Heading = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Heading)
 local ItemCard = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ItemCard)
+local Kept = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Kept)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local Ribbon = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Ribbon)
@@ -26,6 +28,7 @@ local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClo
 local EventPicture = require(script.Parent.EventPicture)
 local Parts = require(script.Parent.Parts)
 local Picture = require(script.Parent.Picture)
+local Prize = require(script.Parent.Prize)
 local padlock = require(script.Parent.Parent.Parent.Utils.padlock)
 local panelTop = require(script.Parent.Parent.Parent.Utils.panelTop)
 local Types = require(script.Parent.Types)
@@ -34,7 +37,6 @@ local create = vide.create
 local derive = vide.derive
 local source = vide.source
 local Palette = Theme.Palette
-local Font = Theme.Font
 local Progress = Motion.Progress
 
 -- His drawn rects in px at 1080, from the panel's top left.
@@ -73,8 +75,6 @@ local Layout = table.freeze({
 	NEW_ALONG = 72,
 	NEW_THICKNESS = 22,
 	NEW_TEXT = 20,
-	-- 3 out, opening 1 under the hand: cards 16 apart grow 6 px a side under the hand and more on a press, and his 6 + 4
-	-- crossed the next card's and ran out past the grid's edge.
 })
 
 -- The grid is what the screen is for: its panel drops in first (ScreenMotion).
@@ -153,11 +153,18 @@ local function lock(unlocking: () -> number, rattle: () -> number, rise: () -> n
 	})
 end
 
--- One card, an enemy's or a recipe's. `spec`: Name, Accent, Known (Parts.Known's 0 to 1), SinceLit (Parts.SinceLit),
--- IsSelected, IsNew (whether it wears NEW once known), Select (the press) and Picture (burned, lit, hand,
--- isComingThrough) -> the thing drawn over its silhouette.
--- `room` is the page's room for its bar (Scrollbar.Window): the columns spread into it while the page fits.
-local function card(state: Types.TIndexState, spec, order: number, dealt: () -> number, room: () -> number): TextButton
+-- One card, an enemy's or a recipe's. `spec`: Key (its page's), Id (its record's), Name, Accent, Known (Parts.Known's 0
+-- to 1), SinceLit (Parts.SinceLit), IsSelected, IsNew (whether it wears NEW once known), Select (the press) and Picture
+-- (burned, lit, hand) -> the thing drawn over its silhouette. `room` is the page's room for its bar (Scrollbar.Window):
+-- the columns spread into it while the page fits.
+local function card(
+	state: Types.TIndexState,
+	actions: Types.TIndexActions,
+	spec,
+	order: number,
+	dealt: () -> number,
+	room: () -> number
+): TextButton
 	local accent = spec.Accent
 	local hand = Hand.React("Take")
 	local known = spec.Known
@@ -172,23 +179,15 @@ local function card(state: Types.TIndexState, spec, order: number, dealt: () -> 
 		return known() * Parts.REVEAL_SECONDS
 	end
 	local rattle, strikeRattle = Hand.Kick(Timing.RATTLE_PERIOD, Timing.RATTLE_DAMPING)
-
-	local pop, strikePop = Hand.Kick(Timing.POP_PERIOD, Timing.POP_DAMPING)
-	local isComingThrough = derive(function(): boolean
-		return sinceLit() ~= nil
-	end)
-	vide.effect(function()
-		if not isComingThrough() then return end
-		vide.untrack(function()
-			strikePop(Timing.POP)
-		end)
-	end)
+	local pop = Parts.Popped(sinceLit, Timing.POP, Timing.POP_PERIOD, Timing.POP_DAMPING)
+	local prize = Prize.React(state, spec.Key, spec.Id, lit)
 
 	local accentNow = function(): Color3
 		return Parts.LOCKED:Lerp(accent, lit())
 	end
 	local glow = function(): Color3
-		return Parts.LOCKED:Lerp(accent, lit()):Lerp(Palette.White, flash())
+		local color = if prize.IsWaiting() then Palette.Green else accentNow()
+		return color:Lerp(Palette.White, math.max(flash(), prize.Flash()))
 	end
 	local at = placeOf(order)
 
@@ -202,7 +201,9 @@ local function card(state: Types.TIndexState, spec, order: number, dealt: () -> 
 		Accent = accentNow,
 		Glow = glow,
 		Title = function()
-			return if lit() > 0 then string.upper(spec.Name) else Parts.UNKNOWN
+			if lit() > 0 then return string.upper(spec.Name) end
+			-- What it pays stands in its name's place (Prize.Band).
+			return if prize.IsOwed() then "" else Parts.UNKNOWN
 		end,
 		Lit = lit,
 		IsSelected = isSelected,
@@ -211,18 +212,27 @@ local function card(state: Types.TIndexState, spec, order: number, dealt: () -> 
 		end,
 		-- The light crosses it as it is dealt.
 		Sheen = dealt,
-		Pop = pop,
-		Flash = flash,
-		Ring = burst,
-		Picture = spec.Picture(burned, lit, hand, isComingThrough),
+		GlowLift = prize.Lift,
+		Pop = function()
+			return pop() + prize.Pop()
+		end,
+		Flash = function()
+			return math.max(flash(), prize.Flash())
+		end,
+		Ring = function()
+			return if burst() < 1 then burst() else prize.Ring()
+		end,
+		Picture = spec.Picture(burned, lit, hand),
 		Children = {
 			lock(unlocking, rattle, hand.Rise),
+			Prize.Chip(actions, prize, spec.Key, spec.Id),
+			Prize.Band(spec.Key, spec.Id, prize.IsOwed, lit, Layout.CARD),
 			Ribbon.Build({
 				Corner = "TopRight",
 				Text = "NEW",
 				Color = Palette.Pink,
 				IsShown = function()
-					return spec.IsNew() and lit() >= 1
+					return spec.IsNew() and lit() >= 1 and not prize.IsWaiting()
 				end,
 				Along = Layout.NEW_ALONG,
 				Thickness = Layout.NEW_THICKNESS,
@@ -242,6 +252,7 @@ end
 local function enemyCard(
 	state: Types.TIndexState,
 	actions: Types.TIndexActions,
+	key: number,
 	enemy,
 	order: number,
 	dealt: () -> number,
@@ -252,7 +263,9 @@ local function enemyCard(
 		return id
 	end
 
-	return card(state, {
+	return card(state, actions, {
+		Key = key,
+		Id = id,
 		Name = enemy.Name,
 		Accent = Parts.Threat(enemy).Accent,
 		Known = Parts.Known(state, idOf),
@@ -298,7 +311,9 @@ local function eventCard(
 		return id
 	end
 
-	return card(state, {
+	return card(state, actions, {
+		Key = Parts.EVENTS,
+		Id = id,
 		Name = event.Name,
 		Accent = event.Accent,
 		Known = Parts.EventKnown(state, idOf),
@@ -332,11 +347,12 @@ local function eventCard(
 	}, order, dealt, room)
 end
 
--- A relic's card: its model rendered once found, dark under the padlock before, the card in its rarity's accent; under the
--- hand it lifts and leans like a thing picked up, as an event's mark does.
+-- A relic's card: its model rendered once found, dark under the padlock before, the card in its rarity's accent; under
+-- the hand it lifts and leans like a thing picked up, as an event's mark does.
 local function relicCard(
 	state: Types.TIndexState,
 	actions: Types.TIndexActions,
+	key: number,
 	relic,
 	order: number,
 	dealt: () -> number,
@@ -347,7 +363,9 @@ local function relicCard(
 		return id
 	end
 
-	return card(state, {
+	return card(state, actions, {
+		Key = key,
+		Id = id,
 		Name = relic.Name,
 		Accent = Parts.RelicRarity(relic).Accent,
 		Known = Parts.RelicKnown(state, idOf),
@@ -395,7 +413,9 @@ local function potionCard(
 		return id
 	end
 
-	return card(state, {
+	return card(state, actions, {
+		Key = Parts.POTIONS,
+		Id = id,
 		Name = recipe.Name,
 		Accent = color,
 		Known = Parts.PotionKnown(state, idOf),
@@ -443,6 +463,8 @@ local function page(
 	-- `isGated`: a card out of the window as it comes in stands at 1 and reads no clock (not the scrollbar's).
 	local function dealt(order: number, isGated: boolean): () -> number
 		local middle = placeOf(order).Y
+		-- A card built after its place in the wave has gone by grows in from there.
+		local madeAt = UiClock.Now() - dealDelay(order)
 		return derive(function(): number
 			if isGated and not isSeen(middle - Layout.CARD.Y / 2, middle + Layout.CARD.Y / 2) then return 1 end
 			if not present() then
@@ -450,24 +472,38 @@ local function page(
 			end
 			if not state.IsOpen() then return 1 end
 			-- A page picked deals as soon as the old cards are swept, with the same wave.
-			local from = math.max(state.ToggledAt(), builtAt + Timing.SWEEP - Timing.DEAL_DELAY)
+			local from = math.max(state.ToggledAt(), builtAt + Timing.SWEEP - Timing.DEAL_DELAY, madeAt)
 			return Progress(state.Now(), from, Timing.DEAL, dealDelay(order))
 		end)
 	end
 
 	local room = source(1)
 	local children = table.create(size)
+	local function place(order: number, build: (dealt: () -> number) -> TextButton)
+		children[order] = vide.show(Kept.InTurn(present), function(): TextButton
+			actions.Stir(Timing.DEAL_DELAY + Timing.DEAL)
+			return build(dealt(order, true))
+		end)
+	end
 	for order, enemy in category.Enemies do
-		children[order] = enemyCard(state, actions, enemy, order, dealt(order, true), room)
+		place(order, function(grown)
+			return enemyCard(state, actions, category.Key, enemy, order, grown, room)
+		end)
 	end
 	for order, event in category.Events or {} do
-		children[order] = eventCard(state, actions, event, order, dealt(order, true), room)
+		place(order, function(grown)
+			return eventCard(state, actions, event, order, grown, room)
+		end)
 	end
 	for order, recipe in category.Potions or {} do
-		children[order] = potionCard(state, actions, recipe, order, dealt(order, true), room)
+		place(order, function(grown)
+			return potionCard(state, actions, recipe, order, grown, room)
+		end)
 	end
 	for order, relic in category.Relics or {} do
-		children[order] = relicCard(state, actions, relic, order, dealt(order, true), room)
+		place(order, function(grown)
+			return relicCard(state, actions, category.Key, relic, order, grown, room)
+		end)
 	end
 
 	local rows = math.max(1, math.ceil(size / Layout.COLUMNS))
@@ -485,6 +521,7 @@ local function page(
 		Room = room,
 	}, children)
 	window = scroller
+	actions.MarkWindow(scroller)
 	-- Destroyed after vide has unparented it: vide unparents a branch's instances after its cleanup, and a destroyed
 	-- instance's Parent is locked.
 	vide.cleanup(function()

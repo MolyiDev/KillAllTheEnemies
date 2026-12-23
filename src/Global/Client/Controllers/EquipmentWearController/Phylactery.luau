@@ -8,6 +8,7 @@
 -- What the tricks drive (EquipmentTricksController's SoulJar, through EquipmentWearController) is a target here, eased
 -- or sprung to, never set in one frame. Every turn stays inside what make_phylactery.py's checks posed it at.
 local equipmentPieces = require(script.Parent.Parent.Parent.Utils.equipmentPieces)
+local springStep = require(script.Parent.Parent.Parent.Utils.springStep)
 
 local RAD = math.pi / 180
 -- The model's pixel (make_phylactery.py's units) in studs.
@@ -315,11 +316,6 @@ local function soft(angle: number, most: number): number
 	return most * math.tanh(angle / most)
 end
 
-local function spring(value: number, velocity: number, target: number, omega: number, damping: number, dt: number)
-	velocity += (omega * omega * (target - value) - 2 * damping * omega * velocity) * dt
-	return value + velocity * dt, velocity
-end
-
 local function wrap(angle: number): number
 	return (angle + math.pi) % (2 * math.pi) - math.pi
 end
@@ -378,7 +374,7 @@ local function float(rig: TRig, dt: number, now: number, spot: CFrame): (CFrame,
 		local wanted = math.atan2(-toward.X, -toward.Z) - behind
 		aimTarget = rig.Aim + wrap(wanted - rig.Aim)
 	end
-	rig.Aim, rig.AimVelocity = spring(rig.Aim, rig.AimVelocity, aimTarget, Tune.AIM_SPRING, Tune.AIM_DAMPING, dt)
+	rig.Aim, rig.AimVelocity = springStep(rig.Aim, rig.AimVelocity, aimTarget, Tune.AIM_SPRING, Tune.AIM_DAMPING, dt)
 	local turn = Tune.TURN * math.sin(phase * Tune.TURN_HZ * 2 * math.pi) + rig.Aim
 	-- Round the root's upright line, which stands where the spot's space has the root.
 	local axis = CFrame.new(-rig.Spot.Position)
@@ -404,7 +400,7 @@ end
 local function stepLid(rig: TRig, lid: TLink, dt: number, now: number, frame: CFrame)
 	local wasOpen = rig.Open > 0
 	rig.Open, rig.OpenVelocity =
-		spring(rig.Open, rig.OpenVelocity, if rig.IsOpen then 1 else 0, Tune.LID_SPRING, Tune.LID_DAMPING, dt)
+		springStep(rig.Open, rig.OpenVelocity, if rig.IsOpen then 1 else 0, Tune.LID_SPRING, Tune.LID_DAMPING, dt)
 	-- Down on its seat: it stops there, and some of its speed bounces it up again (the clank).
 	if rig.Open < 0 then
 		rig.Open = 0
@@ -419,8 +415,8 @@ local function stepLid(rig: TRig, lid: TLink, dt: number, now: number, frame: CF
 		rig.TipXVelocity += Tune.CLINK_TIP * (math.random() * 2 - 1)
 		rig.TipZVelocity += Tune.CLINK_TIP * (math.random() * 2 - 1)
 	end
-	rig.TipX, rig.TipXVelocity = spring(rig.TipX, rig.TipXVelocity, 0, Tune.TIP_SPRING, Tune.TIP_DAMPING, dt)
-	rig.TipZ, rig.TipZVelocity = spring(rig.TipZ, rig.TipZVelocity, 0, Tune.TIP_SPRING, Tune.TIP_DAMPING, dt)
+	rig.TipX, rig.TipXVelocity = springStep(rig.TipX, rig.TipXVelocity, 0, Tune.TIP_SPRING, Tune.TIP_DAMPING, dt)
+	rig.TipZ, rig.TipZVelocity = springStep(rig.TipZ, rig.TipZVelocity, 0, Tune.TIP_SPRING, Tune.TIP_DAMPING, dt)
 	local open = math.min(rig.Open, 1.25)
 	local turn = Tune.LID_TURN * open
 	local moved = CFrame.new(Tune.LID_LIFT * open)
@@ -443,8 +439,8 @@ local function stepSkull(rig: TRig, skull: TLink, dt: number, now: number, frame
 		yawTarget = math.atan2(-toward.X, -toward.Z)
 		pitchTarget = math.atan2(toward.Y, Vector3.new(toward.X, 0, toward.Z).Magnitude)
 	end
-	rig.Yaw, rig.YawVelocity = spring(rig.Yaw, rig.YawVelocity, yawTarget, Tune.LOOK_SPRING, 0.8, dt)
-	rig.Nod, rig.NodVelocity = spring(rig.Nod, rig.NodVelocity, pitchTarget, Tune.LOOK_SPRING, 0.6, dt)
+	rig.Yaw, rig.YawVelocity = springStep(rig.Yaw, rig.YawVelocity, yawTarget, Tune.LOOK_SPRING, 0.8, dt)
+	rig.Nod, rig.NodVelocity = springStep(rig.Nod, rig.NodVelocity, pitchTarget, Tune.LOOK_SPRING, 0.6, dt)
 	local rise = -Tune.SKULL_DOWN * (1 - rig.Shown)
 		+ Tune.SKULL_UP * math.clamp(rig.Open, 0, 1)
 		+ Tune.SKULL_BOB * math.sin((rig.Phase + now) * Tune.SKULL_BOB_HZ * 2 * math.pi)
@@ -455,7 +451,8 @@ local function stepSkull(rig: TRig, skull: TLink, dt: number, now: number, frame
 end
 
 local function stepSoul(rig: TRig, soul: TLink, dt: number, now: number, frame: CFrame)
-	rig.Surge, rig.SurgeVelocity = spring(rig.Surge, rig.SurgeVelocity, 0, Tune.SURGE_SPRING, Tune.SURGE_DAMPING, dt)
+	rig.Surge, rig.SurgeVelocity =
+		springStep(rig.Surge, rig.SurgeVelocity, 0, Tune.SURGE_SPRING, Tune.SURGE_DAMPING, dt)
 	local open = math.clamp(rig.Open, 0, 1.2)
 	local phase = (rig.Phase + now) * Tune.FLICKER_HZ * 2 * math.pi
 	-- Two sines out of step: a flicker that never repeats on the eye.
@@ -477,8 +474,9 @@ local function stepChain(rig: TRig, dt: number, frame: CFrame, push: Vector3)
 		local pitchTarget = push.Z * Tune.CHAIN_PUSH
 		local rollTarget = -push.X * Tune.CHAIN_PUSH
 		link.Pitch, link.PitchVelocity =
-			spring(link.Pitch, link.PitchVelocity, pitchTarget, omega, Tune.CHAIN_DAMPING, dt)
-		link.Roll, link.RollVelocity = spring(link.Roll, link.RollVelocity, rollTarget, omega, Tune.CHAIN_DAMPING, dt)
+			springStep(link.Pitch, link.PitchVelocity, pitchTarget, omega, Tune.CHAIN_DAMPING, dt)
+		link.Roll, link.RollVelocity =
+			springStep(link.Roll, link.RollVelocity, rollTarget, omega, Tune.CHAIN_DAMPING, dt)
 		local pitch = soft(link.Pitch, Tune.CHAIN_MOST)
 		local roll = soft(link.Roll, Tune.CHAIN_MOST)
 		carried = carried * link.Pivot * CFrame.fromEulerAnglesXYZ(pitch, 0, roll) * link.Unpivot

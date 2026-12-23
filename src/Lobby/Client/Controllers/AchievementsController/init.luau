@@ -114,6 +114,11 @@ function AchievementsController.DoneCount(): number
 	return count
 end
 
+-- Whether the achievement named `name` is finished.
+function AchievementsController.IsFinished(name: string): boolean
+	return state.Done()[AchievementsCore.ByName[name].Id] == true
+end
+
 function AchievementsController.HeldGems(): number
 	return heldGems()
 end
@@ -166,10 +171,8 @@ local function throw(isGems: boolean, amount: number, from: GuiObject?, take: (l
 
 	if not isGems then
 		-- Each piece lands where the bar's fill will have reached once it has; over a level, to the old level's end.
-		local before = ProfileController.Level + (ProfileController.Xp - heldXp()) / PrizesCore.XP_PER_LEVEL
-		local after = before + amount / PrizesCore.XP_PER_LEVEL
-		local to = if math.floor(after) > math.floor(before) then 1 else after % 1
-		xpRanges[nextPayout] = Vector2.new(before % 1, to)
+		xpRanges[nextPayout] =
+			Vector2.new(PrizesCore.BarSpan(ProfileController.Level, ProfileController.Xp - heldXp(), amount))
 	end
 	local last = amount
 	payout.Burst(from.AbsolutePosition + from.AbsoluteSize / 2, amount, UiClock.Now(), function(left: number)
@@ -266,12 +269,14 @@ play = Play.New(state, {
 	Pay = function(index: number, order: number)
 		local prize = LIST[index].Prizes[order]
 		settled[index] = true
+		if order == #LIST[index].Prizes then nextPayout = nextPayout % Tune.PAYOUTS + 1 end
+		-- Only what is counted flies to its counter: a cosmetic is owned already and only flashes.
+		if not PrizesCore.IsCounted(prize.Kind) then return end
 		local isGems = prize.Kind == "Gems"
 		local owed = if isGems then owedGems else owedXp
 		throw(isGems, owed[index] or 0, stagePrizes[order], function(landed: number)
 			takeFrom(owed, { index }, landed)
 		end)
-		if order == #LIST[index].Prizes then nextPayout = nextPayout % Tune.PAYOUTS + 1 end
 	end,
 	PayTogether = function(indexes: { number })
 		local from = medals[indexes[#indexes]]

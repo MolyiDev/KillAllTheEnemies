@@ -83,6 +83,9 @@ local Timing = table.freeze({
 	ROW_STAGGER = 0.18,
 })
 
+-- The banner over what was drunk as the run started.
+local MATCH_TITLE = Translate.Mark("POTIONS ACTIVE THIS MATCH")
+
 local MutationController = {}
 
 local scale = source(1)
@@ -101,6 +104,7 @@ local chipStartedAt = source(-math.huge)
 -- The banner: what was drunk ({ Recipe, Rarity }) and when.
 local drunk = source({} :: { { Recipe: number, Rarity: number } })
 local drunkAt = source(-math.huge)
+local drunkTitle = source(MATCH_TITLE)
 
 -- The player's body, which the shards fly into.
 local selfRoot: BasePart? = nil
@@ -326,7 +330,7 @@ local function banner(): Frame
 					TextSize = Layout.TITLE_TEXT,
 					TextXAlignment = Enum.TextXAlignment.Left,
 					TextColor3 = Palette.Gold,
-					Text = "POTIONS ACTIVE THIS MATCH",
+					Text = drunkTitle,
 					ZIndex = 3,
 				}),
 				vide.indexes(drunk, function(entry: () -> { Recipe: number, Rarity: number }, index: number)
@@ -503,17 +507,27 @@ ServerNetworkMutation.EnergyDropped.On(function(shardId: number, at: Vector3)
 	dropped[#dropped + 1] = { Type = shardId, At = at }
 end)
 
-ServerNetworkMutation.Drunk.On(function(recipeIds: { number }, rarities: { number })
-	local list = table.create(#recipeIds)
-	for index, recipeId in recipeIds do
-		list[index] = { Recipe = recipeId, Rarity = rarities[index] }
-	end
+local function showBanner(list: { { Recipe: number, Rarity: number } }, title: string)
 	vide.batch(function()
+		drunkTitle(title)
 		drunk(list)
 		drunkAt(clock)
 	end)
 	stir(Timing.BANNER + 0.1)
 	voice("Potions")
+end
+
+-- One potion drunk during the run (the trader's, StallController), under `title` (source words).
+function MutationController.ShowDrunk(recipeId: number, rarity: number, title: string)
+	showBanner({ { Recipe = recipeId, Rarity = rarity } }, title)
+end
+
+ServerNetworkMutation.Drunk.On(function(recipeIds: { number }, rarities: { number })
+	local list = table.create(#recipeIds)
+	for index, recipeId in recipeIds do
+		list[index] = { Recipe = recipeId, Rarity = rarities[index] }
+	end
+	showBanner(list, MATCH_TITLE)
 end)
 
 return Ignis.Register(MutationController)

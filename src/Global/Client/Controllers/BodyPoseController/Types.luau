@@ -45,6 +45,10 @@ export type TSeatPose = {
 -- shoulder in the torso's frame, `Share` of the way there (0 to 1, eased toward `Want`); and what its head turns to.
 export type TAct = { Turn: CFrame, Share: number, Want: CFrame?, Look: Vector3? }
 
+-- What a drink has its drinker do this frame (BodyPoseController.DrinkOf): the head's and the chest's lean (radians, + back),
+-- where the left palm is (the torso's space, at an avatar's own size) and how much of that arm is the drink's (0 to 1).
+export type TDrink = { Head: number, Chest: number, Palm: Vector3, Share: number }
+
 export type TRig = {
 	Model: Model,
 	Humanoid: Humanoid,
@@ -133,6 +137,8 @@ export type TRig = {
 	HeadPoint: Vector3?,
 	HeadWeight: number,
 	HeadNod: number,
+	-- What it is drinking (nil: nothing).
+	Drink: TDrink?,
 	-- A stance something has the whole body take (BodyPoseController.Stance: a charge's head-down lean): the chest's
 	-- lean (+ back), the torso's drop (studs, at an avatar's own size) and the head's nod (+ up), each sprung toward
 	-- what was asked (Want), on top of everything else.

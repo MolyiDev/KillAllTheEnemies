@@ -38,6 +38,11 @@ function BlurController.SetBlurred(reason: string, isOn: boolean)
 	end
 end
 
+-- Whether a screen covers the world now.
+function BlurController.IsBlurred(): boolean
+	return isBlurred
+end
+
 -- Switched off once it has eased out, so no blur pass runs while nothing covers the world. Playing the other tween
 -- cancels this one, which is not a completion.
 blurOut.Completed:Connect(function(playbackState: Enum.PlaybackState)

@@ -75,8 +75,9 @@ function Common.Screens(cases: { TCase }, covered: { [string]: true })
 			continue
 		end
 		local gui = spec.Gui or name
+		local close = Kit.CloseOf(spec)
 		local function shut()
-			if spec.IsOpen() and spec.Close then spec.Close() end
+			if spec.IsOpen() and close then close() end
 			wait(Tune.SHUT_SECONDS)
 		end
 		local function openAt(page: number)
@@ -93,16 +94,17 @@ function Common.Screens(cases: { TCase }, covered: { [string]: true })
 			Times = 2,
 			Phases = {
 				{ Name = "open", Seconds = Tune.OPEN_SECONDS, Run = bench.Open },
-				{ Name = "rest", Seconds = 1.5 },
+				{ Name = "rest", Seconds = bench.RestSeconds or 1.5 },
 				{ Name = "scroll", Seconds = Tune.SCREEN_SECONDS, Each = Kit.Scroll(gui) },
 				{
 					Name = "shut",
 					Seconds = Tune.SHUT_SECONDS,
 					Run = function()
-						if spec.Close then spec.Close() end
+						if close then close() end
 					end,
 				},
 			},
+			IsUp = spec.IsOpen,
 			After = shut,
 		})
 
@@ -115,7 +117,7 @@ function Common.Screens(cases: { TCase }, covered: { [string]: true })
 				Name = `screen/{name}/tab{page}`,
 				Before = function()
 					openAt(page - 1)
-					return nil
+					return if spec.IsOpen() then nil else "the screen did not open"
 				end,
 				Phases = {
 					{ Name = "turn", Seconds = Tune.OPEN_SECONDS, Run = spec.Next },
@@ -129,10 +131,10 @@ function Common.Screens(cases: { TCase }, covered: { [string]: true })
 				Name = `screen/{name}/{press.Name}`,
 				Before = function()
 					openAt(press.Page or 1)
-					return nil
+					return if spec.IsOpen() then nil else "the screen did not open"
 				end,
 				Phases = {
-					{ Name = "press", Seconds = Tune.OPEN_SECONDS, Run = press.Press },
+					{ Name = "press", Seconds = press.Seconds or Tune.OPEN_SECONDS, Run = press.Press },
 					{ Name = "scroll", Seconds = Tune.SCREEN_SECONDS, Each = Kit.Scroll(gui) },
 				},
 				After = shut,

@@ -3723,6 +3723,51 @@ tipping itself is right; the dropped fidgets.
   never on a player's action. A dab was tried and dropped: its hand cannot come near its head without going
   through it.
 
+### Round 2: every arm on one axle, its shoulder plate turning with it (2026-12-22, films approved by the user, uploaded, in the Game place)
+
+The first clips swung the arms through his shoulder plates (up to 0.4 studs). The plates are bones now (`PauldronL`, `PauldronR`, Motor6Ds on the Root about the arm's own pivot).
+
+- **A robot's shoulder is one axle**: plate and upper arm turn as ONE about the left-right line, no tilt, no slide, no lag. Plates that tilted, slid and followed late were sent back
+  ("too much freedom and doesn't look good for a robot"). What goes to a side is the upper arm's spin and the elbow: swing, spin and elbow reach every place the hands need.
+- **Way up from behind the counter**: the elbow draws straight back while the forearm folds, then pushes ahead (`drawn_up`); home is the same way round (`let_down`). A free arm is dead still (`hangs`).
+- **One set of clips for both GOOBERs** (thruster, and the cave's drill), `anim/axle/` (`NOTES.md` has the maker's rules): `python3 axle_clips.py json`, `lune run clips_to_rbxm.luau`, then `../upload_clips.py --go`
+  and `../game_clips.py`. `ids.json`'s `RobotFirst` holds the first clips' ids, `../../versions/round2` their model: both go back together, never one alone.
+- **CaveArrive and CaveLeave** are `Clips.RobotCave`, a table nothing loads yet; their travel is not in them (`anim/cave/travel.luau`).
+- **A clip changed under a sound cut to it takes the sound with it**: the arm servo is one track a clip off the joints' speed, and Sad's new hand moved at 0.6 s where the old one did at 1.4. `ship.py arms`
+  cuts the 14 tracks again from the picked recording, as a new take (`_2`): an upload under a used name changes the asset the live game plays.
+- **Proof in the engine**: every uploaded clip played through `Rig` on both models in a playtest, 12 parts at 8 moments each against the approved films' own numbers: 0.004 studs at worst.
+
+### Stock with the potions in it (2026-12-22, five takes, in the game)
+
+`Stock` is 8.1 s now (`echo_clips.stock` the body, `axle_clips.stock` the arms, events `TakePotion<pad>` / `Potion<pad>`), for both GOOBERs.
+Its film and checks: `TraderRobot/PotionTable/` (`film_table.sh`, `treat.py measure`, `clear.py`: what each bottle passes).
+
+- **A thing in a flat hand stands on the palm's skin** (a frame of its own: its up out of the palm, its look down the fingers), never on the
+  pinch point; one bottle a hand, the palm level from the dip to the let go (under 10 degrees).
+- **A new beat goes inside the clip**: cut in after it, it snapped ("it was not being prepared at the final of the old animation"). The free hand
+  is on its way in while the other still throws; compare the change's hand speed with a change they like.
+- **A toss is a throw** (gravity 62, 2.2 over the hand, one tumble, 0.93 s), caught only over its last 2.2 studs. Braked over a second it "floated
+  linearly"; not at all, it "landed too hard".
+- **A longer clip bobs differently**: beats fitted to the old length keep the old bob (`hover(t, 6.0)`), blended over after them.
+
+### Round 3: the clips flow (2026-12-22, films approved, uploaded)
+
+The user: "not as smooth as others and they have some snaps". Measured, the one-axle set was rougher than the first one (Stock's change of speed a
+frame 0.119 studs against 0.078).
+
+- **Two causes**: every curve stood still on each key it turned round at, and seven clips yanked the hanging arm up from behind the counter in 0.17 s.
+- **Keys say where, `anim/axle/flow.py` says how**: one least-jerk line a channel (third difference), exact on the frames a hand touches a thing
+  (`pin`), close to the other keys, free between. It looks ahead, so a joint is on its way before its beat. A finger's snap alone keeps its edge
+  (`pin="sharp"`). The jolts fell 47% over the set with every touch still at 0.00.
+- **A free hand comes up once, early, and waits at the chest**: brought up in the middle of the other's deals it swung wide round the counter.
+- **A palm that carries is levelled after the arm has flowed** (`limb.level`), or it tips 16 degrees on the way.
+- **A blend out of a cut clip keeps the speed it had** (`Rig`'s blend tracks it); from rest, every reaction stopped him for a frame.
+- **His face at rest is `Content`**, never Neutral's flat mouth: out of a laugh only the eyes open, over 0.32 s, and the smile stays.
+- The photo of scene 12 plays SnapLeft, SixSeven and `Cheese` (Wow's jump with both hands beside his face: straight up, they left the picture).
+  **The print is an uploaded picture of that same moment**: a change to anything in its last frame needs `photo.sh picture`, `picture_upload.py --go`
+  and `Print.PICTURE`, or the photo in the hand is not the one that was taken. `photo.sh` films it with these clips. `ids.json`'s
+  `RobotAxleSecond` and `TraderRobot/versions/axle1` hold the clips before.
+
 ## 66. The Mythic Chest's clips: a box that flies on a dragon's measured wingbeat, its clips as functions of time on its own generator (2026-12-18, four rounds, filmed in ror over its pit, round 4 judged good by the user, uploaded and wired the same day)
 
 Eleven clips for `Assets/models/Events/MythicChest` (16 rigid MeshParts on Motor6Ds, Models.md 118; PlanMonetization.md
@@ -4030,3 +4075,36 @@ recreation also dropped something". `Bravo.md` says who does what; this is what 
   was thrown over. In the air it stands upright over where the head was, and eases back onto the head as it lands.
 - **Notice, make, wind up, throw, settle**: 0.2, 0.22, 0.3, 0.16 s. The cap is at its top as the thing leaves under it.
 - The numbers: 0.0002 studs a frame of second difference floating, 0.08 at the whip; about 5 us a step in ree.
+
+## 73. Why the climb off the planet feels like a film, and the other scenes given the same (scenes 1 to 11, 2026-12-22, filmed in ror, seen in Studio)
+
+The user: "the last part ... where the player gets out of the planet feels so cinematic ... how can we improve the other parts having
+this one as an example?" Films, brief and patches: `Assets/cinematics/climb_study/` (`BRIEF.md`; `measure.py` prints a film's darks, lights and
+colours).
+
+- **Three things do it**: one big subject that can be read, one unbroken lens move that travels with it, and dark, cold round it with
+  one warm light. The shots that gained all three gained most (the lift-off, the fall); light alone gave less. **A shot is about what happens in it first**: the Cannon's over the planet's rim was prettier and sent back, for the ray was no longer seen to land on the world.
+- **Measured**: the climb goes from 0.02 to 0.83 in brightness, half of it cold and a fifth warm; the outdoor scenes sat at 0.24 to 0.77.
+- **A pod filmed from afar with its window turned away is a prop.** Open on the face in it, then show the world.
+- **The offline film is not the game's grade.** In Studio the dusk's sun, tint and sky bounce made the T-Rex pink, and its haze a flat red
+  wall behind the falling pod; ror showed neither. A light is only done when seen in Studio: override it live from the Client as
+  its shot begins, then write the numbers down.
+- **Fire born inside a clear cabin fills its window**: from the roof up.
+- **Darker is not less fog**: the haze kept at its thickness but coloured nearly black hid the cliffs and took the depth with it (the
+  user missed the fog). Keep the fog lighter than what stands before it.
+- **What a cut hides goes on the cut's own frame**: the server tells the scene first and takes the bodies away after it in the same
+  step, so both reach the client together (88 bodies near on the last frame of play, 3 on the first of the scene).
+- **A hit is measured hand to body** (`photo.sh check`, "Meant contacts"): Mira's swat stopped 0.15 studs short and he recoiled first.
+
+## 74. A bottle caught, drunk and thrown away over whatever is held, in code (the trader's potions, 2026-12-22, films approved)
+
+`Game/Client/Utils/potionDrink` (the numbers), `potionDrinkFx`, `StallController/Drink`; film `Assets/effects/potiondrink/preview.sh`, and on the real
+controllers `tools/ree/bodypose.sh` / `viewmodel.sh` with `"Drink":1`.
+
+- **Keys say where, springs say how**: the hand, the bottle's tip, the head, the chest and the view each on a spring of their own rate, so nothing stops
+  together. What hits is a kick to a spring's speed: the bottle's weight as it is caught, each gulp.
+- **What touches is worked out, never keyed**: the bottle's mouth is on the lips of the head as it is tipped now; its flight ends on the hand wherever it is.
+- **The left arm is the last word on its shoulder** (`BodyPoseController.DrinkOf`), over a gun's hold or an axe's; the bottle hangs on a Weld from the
+  torso, the space the arm is solved in, so the two never part.
+- **First person has keys of its own on the same beats**: the mouth under the view's edge, the bottle left of the gun, no flash or rays at the
+  burst (they filled the view), and its arm sized for its own depth.

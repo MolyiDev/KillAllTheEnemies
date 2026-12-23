@@ -9,6 +9,7 @@
 -- model by a film of this module and holds it clear of the legs, the floor and itself, the torso turned over the hips
 -- too.
 local equipmentPieces = require(script.Parent.Parent.Parent.Utils.equipmentPieces)
+local springStep = require(script.Parent.Parent.Parent.Utils.springStep)
 
 -- Degrees a joint, root first, as radians.
 local function joints(degrees: { number }): { number }
@@ -336,8 +337,7 @@ local function spring(
 	high: number,
 	dt: number
 ): (number, number)
-	velocity += (omega * omega * (target - angle) - 2 * Tune.DAMPING * omega * velocity) * dt
-	angle += velocity * dt
+	angle, velocity = springStep(angle, velocity, target, omega, Tune.DAMPING, dt)
 	if angle > high then
 		angle = high
 		if velocity > 0 then velocity = 0 end

@@ -4,8 +4,10 @@
 -- prices and places everything from the few things the server sends.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
+local PotionsCore = require(ReplicatedStorage.GlobalShared.Core.PotionsCore)
 local RelicsCore = require(ReplicatedStorage.GlobalShared.Core.RelicsCore)
 local ChestsCore = require(ReplicatedStorage.Shared.Core.ChestsCore)
+local EShardsIds = require(ReplicatedStorage.Types.Enums.Data.EShardsIds)
 local EProducts = require(ReplicatedStorage.Types.Enums.EProducts)
 local ERarities = require(ReplicatedStorage.Types.Enums.ERarities)
 local TData = require(ReplicatedStorage.Types.TData)
@@ -53,8 +55,9 @@ StallCore.Tune = table.freeze({
 		{ Rarity = ERarities.Legendary, Weight = 3 },
 	}) :: RelicsCore.TOdds,
 	-- The stall's BUY prompt (F, a pad's L3), held HOLD seconds, is on the good nearest the body within REACH studs
-	-- (flat, from the good's pad); the server allows ASK_SLACK more.
-	REACH = 8,
+	-- (flat, from the good's pad); the server allows ASK_SLACK more. Goods on two counters stand over twice REACH apart
+	-- (Layout, and each map's own Stall), so whoever is at one is never asked about another (the user's, 2026-12-22).
+	REACH = 5.5,
 	HOLD = 0.3,
 	ASK_SLACK = 4,
 	-- The Mythic Chest's prompt, held longer: it opens a purchase. Its reach is flat from its hole's middle, so it is
@@ -79,12 +82,17 @@ StallCore.EStands = table.freeze({
 	Relics = 1,
 	Cards = 2,
 	Abilities = 3,
+	Potions = 4,
 })
 StallCore.RELICS = 6
 StallCore.CARDS = 4
 StallCore.ABILITIES = 4
--- Each stand's pads, in order: the counter's middle pad is the dice's, three relics either side of it.
-StallCore.PADS = table.freeze({ 7, 4, 4 })
+StallCore.POTIONS = 4
+-- Each stand's pads, in order: the counter's middle pad is the dice's, three relics either side of it; the potion
+-- table's first is its front one, then round by its left.
+StallCore.PADS = table.freeze({ 7, 4, 4, 4 })
+-- A table's potion is free, one a player a rest, and lasts until the next stall: all of this rarity.
+StallCore.POTION_RARITY = ERarities.Common
 StallCore.DICE_PAD = 4
 
 StallCore.PRODUCT = EProducts.MythicChest
@@ -105,6 +113,7 @@ StallCore.PIECES = table.freeze({
 	"MythicChest",
 	"ChestHole",
 	"SellRing",
+	"PotionTable",
 })
 StallCore.EPieces = table.freeze({
 	TraderRobot = 1,
@@ -115,22 +124,24 @@ StallCore.EPieces = table.freeze({
 	MythicChest = 6,
 	ChestHole = 7,
 	SellRing = 8,
+	PotionTable = 9,
 })
 
 -- Where everything stands on a map without a Stall folder, in studs on the stall's own frame (its middle on the floor,
 -- its front toward the horseshoe's opening, where the squad comes from; x right, z toward its back), after the user's
 -- layout (Assets/models/TraderRobot/concepts/round4/layout) and the models' sizes: the counter across the back with
 -- the robot hovering behind it, the card stand to the left of a player facing it and the ability stand to the right,
--- each splaying about 25 degrees out from just past the counter's front corner so its whole front stays open (the
--- concept's); the Mythic Chest behind the robot facing away, its contrary; the shredder out past the opening on the
+-- each splaying about 15 degrees out and clear of the counter's front corner, the potion table on the middle line
+-- between them (every two counters' goods over 11 studs apart: Tune.REACH); the Mythic Chest behind the robot facing away, its contrary; the shredder out past the opening on the
 -- middle line, in line with the robot and facing it (the user's, on Fossil Dig, 2026-12-18).
 StallCore.Layout = table.freeze({
 	COUNTER = Vector3.new(0, 0, 6),
-	CARDS = Vector3.new(16.96, 0, -1.92),
-	ABILITIES = Vector3.new(-16.96, 0, -1.92),
+	CARDS = Vector3.new(20.75, 0, -2),
+	ABILITIES = Vector3.new(-20.75, 0, -2),
+	POTIONS = Vector3.new(0, 0, -6.75),
 	-- The way each side stand's front faces.
-	CARDS_FACE = Vector3.new(-0.906, 0, -0.423),
-	ABILITIES_FACE = Vector3.new(0.906, 0, -0.423),
+	CARDS_FACE = Vector3.new(-0.966, 0, -0.259),
+	ABILITIES_FACE = Vector3.new(0.966, 0, -0.259),
 	ROBOT = Vector3.new(0, 3, 11.5),
 	-- Far enough back that the chest's spread wings (19 studs across) clear the robot's back.
 	CHEST = Vector3.new(0, 3, 21.5),
@@ -148,13 +159,17 @@ StallCore.Layout = table.freeze({
 	PITCH = 3,
 	GOOD = Vector3.new(0, 3.1, 0.25),
 	TAG = Vector3.new(0, 3.05, -2.04),
+	-- The potion table's pads: their goods this far out from its middle, each facing out its own side, this high.
+	TABLE_OUT = 1.65,
+	TABLE_TOP = 2.25,
 	-- The stands' sizes (the models'): long, high, deep.
 	COUNTER_SIZE = Vector3.new(23.3, 3.46, 4.3),
 	STAND_SIZE = Vector3.new(14.3, 3.46, 4.3),
+	TABLE_SIZE = Vector3.new(6.6, 2.6, 6.6),
 	SHREDDER_SIZE = Vector3.new(4.7, 4.2, 5.1),
 	-- The floor the stall needs: the horseshoe, the robot and the chest in one box, and the shredder's corner apart.
 	BODY_MIDDLE = Vector3.new(0, 0, 6),
-	BODY_SIZE = Vector3.new(46, 9, 33),
+	BODY_SIZE = Vector3.new(51, 9, 33),
 	CORNER_MIDDLE = Vector3.new(0, 0, -24),
 	CORNER_SIZE = Vector3.new(10, 5, 16),
 })
@@ -181,26 +196,36 @@ function StallCore.PiecesAt(frame: CFrame): { CFrame }
 		frame * CFrame.new(Layout.CHEST) * CFrame.Angles(0, math.pi, 0),
 		frame * CFrame.new(Layout.HOLE),
 		shredder * CFrame.new(0, 0, -Layout.RING_OUT),
+		frame * CFrame.new(Layout.POTIONS),
 	}
 end
 
--- A stand's frame among `pieces`: the counter, the card stand or the ability stand.
+-- A stand's frame among `pieces`: the counter, the card stand, the ability stand or the potion table.
 function StallCore.StandFrame(pieces: { CFrame }, stand: number): CFrame
 	local EPieces = StallCore.EPieces
 	if stand == StallCore.EStands.Relics then return pieces[EPieces.Counter] end
+	if stand == StallCore.EStands.Potions then return pieces[EPieces.PotionTable] end
 	return if stand == StallCore.EStands.Cards then pieces[EPieces.CardStand] else pieces[EPieces.AbilityStand]
 end
 
--- Where pad `pad` of `stand`'s good stands (at its foot on the deck), on the stand's own frame: pad 1 at its -X end (a
--- player's right as they face it), as the models number their pads and tags.
-function StallCore.PadOffset(stand: number, pad: number): Vector3
-	local count = StallCore.PADS[stand]
-	local along = Layout.PITCH * (pad - (count + 1) / 2)
-	return Vector3.new(along, Layout.GOOD.Y, Layout.GOOD.Z)
+-- Which way pad `pad` of `stand` faces on the stand's own frame: the stand's front, or its own side of the table.
+function StallCore.PadTurn(stand: number, pad: number): CFrame
+	if stand ~= StallCore.EStands.Potions then return CFrame.identity end
+	return CFrame.Angles(0, (pad - 1) * math.pi / 2, 0)
+end
+
+-- Where pad `pad` of `stand`'s good stands (its foot on the deck, facing out), on the stand's own frame: pad 1 at its -X
+-- end (a player's right as they face it), as the models number their pads and tags; the table's round it.
+function StallCore.PadFrame(stand: number, pad: number): CFrame
+	if stand == StallCore.EStands.Potions then
+		return StallCore.PadTurn(stand, pad) * CFrame.new(0, Layout.TABLE_TOP, -Layout.TABLE_OUT)
+	end
+	local along = Layout.PITCH * (pad - (StallCore.PADS[stand] + 1) / 2)
+	return CFrame.new(along, Layout.GOOD.Y, Layout.GOOD.Z)
 end
 
 function StallCore.GoodAt(pieces: { CFrame }, stand: number, pad: number): Vector3
-	return StallCore.StandFrame(pieces, stand):PointToWorldSpace(StallCore.PadOffset(stand, pad))
+	return (StallCore.StandFrame(pieces, stand) * StallCore.PadFrame(stand, pad)).Position
 end
 
 -- The counter's pad a relic `index` (1 to RELICS) stands on: three either side of the dice.
@@ -252,6 +277,48 @@ StallCore.ABILITIES_SOLD = (function(): { TData.TAbility }
 	end
 	return table.freeze(list)
 end)()
+
+-- ============================== The potion table
+
+-- What spawns the most: a recipe of rarer types is worth more (Balance.md section 19).
+local COMMON_SHARDS = table.freeze({ [EShardsIds.Basic] = true, [EShardsIds.Fast] = true } :: { [number]: true })
+
+-- The potions one table may hold together, so nobody's free pick is simply the best one: those of one common type and
+-- one rarer, and those of two rarer. Never the bosses' (better on purpose, and they bring Gold).
+StallCore.POTION_POOLS = (function(): { { TData.TPotion } }
+	local pools: { { TData.TPotion } } = { {}, {} }
+	for _, potion in DataCore.Potions.All do
+		local common, isBoss = 0, false
+		for _, shard in potion.Shards do
+			if COMMON_SHARDS[shard] then
+				common += 1
+			end
+			if shard == EShardsIds.Boss then isBoss = true end
+		end
+		if isBoss or common > 1 then continue end
+		table.insert(pools[if common == 1 then 1 else 2], potion)
+	end
+	for _, pool in pools do
+		assert(#pool >= StallCore.POTIONS, "[StallCore] too few potions for a table")
+		table.freeze(pool)
+	end
+	return table.freeze(pools)
+end)()
+
+-- The potions' places in a player's bought list, after everything else's.
+StallCore.POTION_SLOTS = StallCore.RELICS + StallCore.CARDS + StallCore.ABILITIES
+
+-- Whether the player whose `bought` list this is has had their potion off this stall's table.
+function StallCore.HasDrunk(bought: { number }): boolean
+	for pad = 1, StallCore.POTIONS do
+		if (bought[StallCore.POTION_SLOTS + pad] or 0) > 0 then return true end
+	end
+	return false
+end
+
+function StallCore.PotionEffects(potion: TData.TPotion): { PotionsCore.TEffect }
+	return PotionsCore.Effects(potion, StallCore.POTION_RARITY)
+end
 
 -- ============================== The Mythic Chest
 

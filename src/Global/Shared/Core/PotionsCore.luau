@@ -165,7 +165,8 @@ function PotionsCore.RecipeOf(a: number, b: number): TData.TPotion?
 	return recipes[pairKey(a, b)]
 end
 
--- What a Common potion adds to the upgrade `upgradeId`'s stat.
+-- What a Common potion adds to the upgrade `upgradeId`'s stat: set so two recipes of equally rare shards are worth the
+-- same, the rarer types' more and the bosses' the most (Balance.md section 19, played with tools/lune/run.luau's STALL).
 function PotionsCore.Value(upgradeId: number): number
 	local upgrade = DataCore.Upgrades.ById[upgradeId]
 	return upgrade.PotionValue or upgrade.Value
@@ -191,7 +192,10 @@ end
 function PotionsCore.Describe(effect: TEffect, translate: ((string) -> string)?): string
 	local upgrade = DataCore.Upgrades.ById[effect.Upgrade]
 	local line = if translate then translate(upgrade.Description) else upgrade.Description
-	return (string.gsub(line, "{n}", tostring(math.floor(effect.Amount * upgrade.PercentScale + 0.5))))
+	-- A percentage is whole; an amount keeps a tenth, or three rarities of a small one read alike (1 health a kill).
+	local steps = if upgrade.PercentScale == 1 then 10 else 1
+	local shown = math.floor(effect.Amount * upgrade.PercentScale * steps + 0.5) / steps
+	return (string.gsub(line, "{n}", tostring(shown)))
 end
 
 function PotionsCore.MatchesOf(rarity: number): number

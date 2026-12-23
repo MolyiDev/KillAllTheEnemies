@@ -100,6 +100,14 @@ export type TDaily = {
 	LastDay: number,
 }
 
+-- The gift for coming back (ComebackCore): the last UTC day they were seen in the lobby, the day the gift was last
+-- taken (nil: never), and whether one is owed and not taken yet.
+export type TComeback = {
+	LastSeen: number,
+	LastGift: number?,
+	IsOwed: boolean?,
+}
+
 -- One board of orders (OrdersCore): the period it was dealt for (a UTC day, or a UTC week from Monday), and its orders
 -- by Name with how far each has got and whether it was paid (Claimed: paid the moment it reached its goal), in the
 -- same order. Seen is each order's progress the last time its player looked at the board in the lobby (nil until the
@@ -237,7 +245,8 @@ export type TProfile = {
 		Paints: { [string]: { string } }?,
 	},
 	-- The class abilities' levels (AbilitiesCore), by "Class.Ability" Name (2 to AbilitiesCore.MAX_LEVEL); an ability
-	-- is only in it once upgraded. Nil until the first upgrade, so adding it needed no store wipe.
+	-- is only in it once upgraded, or given past level 1 with its class (AbilitiesCore.GiveClass). Nil until then, so
+	-- adding it needed no store wipe.
 	AbilityLevels: { [string]: number }?,
 	-- Nil until the first piece is got, equipped or hidden, so adding it needed no store wipe.
 	Equipment: TEquipmentSave?,
@@ -249,6 +258,8 @@ export type TProfile = {
 	},
 	-- Nil until the first claim, so adding it needed no store wipe.
 	Daily: TDaily?,
+	-- Nil until the first lobby since it was added, so adding it needed no store wipe.
+	Comeback: TComeback?,
 	-- Nil until the first spin or purchase, so adding it needed no store wipe.
 	Spins: TSpins?,
 	-- The level rewards (LevelRewardsCore): the last level claimed on the free row and on the premium row (claims go in
@@ -270,6 +281,9 @@ export type TProfile = {
 	-- The passives found, by data Name (Data/Upgrades): one is found each time a run gives this player a card of it.
 	-- Nil until the first, so adding it needed no store wipe.
 	Passives: { [string]: TPassiveEntry }?,
+	-- The index's discoveries whose prize was paid (IndexCore.TEntry.Key: "Monsters:Mummy"), each true. Nil until the
+	-- first, so what was found before there were prizes is paid as its page is looked at.
+	IndexClaimed: { [string]: boolean }?,
 	-- Nil until the first energy is dropped, so adding it needed no store wipe.
 	Mutation: TMutation?,
 	-- A black market restock bought (BlackMarketCore.RestockNames): the half hour it lasts and its weapons' Names, kept
@@ -317,12 +331,18 @@ export type TProfile = {
 	-- Nil until the first, so adding it needed no store wipe.
 	BossKills: { [string]: number }?,
 	-- How many times this player was in the match as each boss fell, by the boss's data Name: its equipment's first
-	-- sure piece and the promise of its Mythics (EquipmentDropsService). Nil until the first, so no store wipe.
+	-- sure piece (EquipmentDropsService). Nil until the first, so no store wipe.
 	BossFights: { [string]: number }?,
-	-- The most bosses of one run killed, as MapsCore.BossBest's waves, per map and difficulty ("Baseplate:Hard",
-	-- MapsCore.DifficultyKey): what opens the next difficulty on that map. Saves from before the bosses came at any wave
-	-- hold the farthest wave cleared, which reads the same. Nil until the first, so adding it needed no store wipe.
+	-- How many of those in a row gave this player no new piece of the boss's, by its data Name: what makes the next one
+	-- sure (EquipmentCore.SURE). Nil until the first.
+	BossDry: { [string]: number }?,
+	-- The most bosses of one run killed, as MapsCore.BossBest's waves, per mission and difficulty ("Crystals:Hard",
+	-- MapsCore.DifficultyKey): what opens that mission's next difficulty. Keys from before 2026-12-22 name a map
+	-- ("FossilDig:Hard") and are read by nothing. Nil until the first, so adding it needed no store wipe.
 	DifficultyBest: { [string]: number }?,
+	-- The hardest difficulty the mission map has shown unlocking, by mission Name (its place in MapsCore.DIFFICULTIES):
+	-- one open past it still has its unlock to play. Nil until the first, so adding it needed no store wipe.
+	DifficultyShown: { [string]: number }?,
 	-- Game passes and one-time products, by name ("DoubleGems", "Vip", "StarterPack").
 	Entitlements: { [string]: boolean },
 	-- When the Starter Pack stops being offered to them (ShopCore.STARTER_SECONDS), os.time(). Nil until the first lobby

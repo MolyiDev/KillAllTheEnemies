@@ -6,7 +6,9 @@
 -- heard outside it) and steps it.
 local Players = game:GetService("Players")
 local StarterPlayer = game:GetService("StarterPlayer")
+local Climb = require(script.Parent.Climb)
 local Commander = require(script.Parent.Commander)
+local Curve = require(script.Parent.Curve)
 local Planet = require(script.Parent.Planet)
 local Rain = require(script.Parent.Rain)
 local Room = require(script.Parent.Room)
@@ -53,7 +55,7 @@ export type TDrop = {
 	Title: (isShown: boolean) -> (),
 	-- A beat of the intro reached (TutorialService's: 1 the pod is coming down, 2 it hits, 3 its door is open).
 	Beat: (beat: number) -> (),
-	-- The light: "Space", "Inside", "Dark", or nil for the place's own.
+	-- The light: "Space", "Fire", "Inside", "Dark", or nil for the place's own.
 	Look: (name: string?) -> (),
 	-- The station and what is round it hidden (true) once the pod is out of it.
 	Leave: () -> (),
@@ -71,10 +73,18 @@ local Tune = table.freeze({
 	-- Where the pod is through the hatch as this opens (the scene's PULL over its fall so far), and how it goes on.
 	FROM = 70,
 	SPEED = 62,
-	-- The air takes it: the lens shakes harder over the last BUILD seconds before the cut to the fire, up to SPACE_SHAKE,
+	-- Its drive's tremble in the quiet; then the air takes it: over the last BUILD seconds before the cut to the fire it
+	-- shakes harder (Climb.Rattle, up to all of it), the lens with it up to SPACE_SHAKE, the air's streaks come past,
 	-- and the cut is flashed in the fire's colour.
+	DRIVE = 0.16,
 	BUILD = 1.6,
-	SPACE_SHAKE = 0.55,
+	SPACE_SHAKE = 0.4,
+	-- Its fire starts this far over its bells, at its roof: from under it, it filled the clear cabin and hid its rider.
+	-- And its cabin's glow in the shots of them: at full it is brighter than their face.
+	ROOF = 10,
+	CABIN = 0.5,
+	-- Which way the lens is from the pod out in space (about Y): the dig's side of the world behind it.
+	SPACE_SIDE = CFrame.Angles(0, 2.23, 0),
 	FLASH = 0.4,
 	-- How far the light has run over the planet as the cut opens on it, and as it leaves; the meteors' seconds in the air.
 	SPREAD_FROM = 0.05,
@@ -85,12 +95,15 @@ local Tune = table.freeze({
 	-- On fire over the map: its distance down its way as the cut opens and as it ends.
 	BLAZE_FROM = 760,
 	BLAZE_TO = 530,
-	-- The lens rides beside it, a little back up its way, aimed BLAZE_AIM studs up its way (negative: above it), so the
-	-- pod is low in the frame and the fire it sheds streams up the whole of it. From above and behind it (as the arrival
-	-- is never seen) the pod hid its own fire and what it shed flew past the lens unseen.
-	BLAZE_BACK = 4,
-	BLAZE_SIDE = 26,
-	BLAZE_AIM = -10,
+	-- The lens rides close beside it, sinking ahead of it, aimed BLAZE_AIM studs up its way, so the pod is low in the
+	-- frame and the fire it sheds streams up the whole of it. From above and behind it (as the arrival is never seen)
+	-- the pod hid its own fire and what it shed flew past the lens unseen.
+	BLAZE_BACK = 3,
+	BLAZE_SIDE = 14.5,
+	BLAZE_AIM = 6.5,
+	-- Its window comes round past the lens as it spins (radians off it): its rider is seen through the whole of the fire.
+	BLAZE_TURN_FROM = -0.75,
+	BLAZE_TURN_TO = 0.45,
 	LINES = 18,
 	CLOUDS_EVERY = 1 / 16,
 })
@@ -121,12 +134,34 @@ local Heard = table.freeze({
 })
 -- The look inside, the landing's (scene 7): a pod stood apart, far from the station and any map, made here and handed on.
 Fall.CABIN = CFrame.new(2600, 6000, 0) * CFrame.Angles(0, -math.pi / 2, 0)
+-- The space shot's lens by seconds of it: its eye and what it looks at (off the pod's floor, its window toward -Z), its
+-- field of view and roll, and the pod's window off -Z. The climb's other way about (Climb): from close on its rider, the
+-- stars behind them, up over the pod until the world it falls at is all there is under it, opening as the air takes it.
+-- The keys run on past both cuts, so it is moving on the first frame and on the last.
+local EYE = table.freeze({
+	{ -0.3, Vector3.new(7, 0, -17) },
+	{ 1.2, Vector3.new(8, 6.5, -13) },
+	{ 2.4, Vector3.new(8, 15, -14) },
+	{ 3.5, Vector3.new(5.5, 20, -13.5) },
+	{ 4.9, Vector3.new(3, 22, -10) },
+}) :: Curve.TKeys
+local LOOK = table.freeze({
+	{ -0.3, Vector3.new(0, 7.5, 0) },
+	{ 1.2, Vector3.new(0, 5, 0) },
+	{ 2.4, Vector3.new(0, -1, 3) },
+	{ 3.5, Vector3.new(-1, -9, 6) },
+	{ 4.9, Vector3.new(-1, -14, 6) },
+}) :: Curve.TKeys
+local FOV = table.freeze({ { -0.3, 60 }, { 1.2, 58 }, { 2.4, 66 }, { 3.5, 74 }, { 4.9, 84 } }) :: Curve.TKeys
+local ROLL = table.freeze({ { -0.3, -0.14 }, { 1.2, -0.05 }, { 2.4, 0.04 }, { 4.9, 0.14 } }) :: Curve.TKeys
+local YAW = table.freeze({ { -0.3, -0.55 }, { 2.4, -0.3 }, { 4.9, 0.1 } }) :: Curve.TKeys
 local UP = Vector3.yAxis
 local AWAY = CFrame.new(0, -1e5, 0)
 local FIRE = Color3.fromRGB(255, 140, 60)
 local PUFF = "rbxassetid://137289777881204"
 
-type TLine = { Part: Part, Angle: number, Reach: number, Along: number, Speed: number }
+-- Clear: its Transparency as last written.
+type TLine = { Part: Part, Angle: number, Reach: number, Along: number, Speed: number, Clear: number }
 export type TFall = {
 	Stage: TDrop,
 	Done: { [string]: boolean },
@@ -241,17 +276,19 @@ function Fall.New(stage: TDrop): TFall
 		local line = Instance.new("Part")
 		line.Material = Enum.Material.Neon
 		line.Color = Color3.fromRGB(255, 236, 210)
-		line.Transparency = 0.35
+		line.Transparency = 1
 		line.Size = Vector3.new(0.14, 0.14, random:NextNumber(10, 22))
 		still(line)
 		line.CFrame = AWAY
 		line.Parent = stage.Folder
 		lines[i] = {
 			Part = line,
-			Angle = random:NextNumber(0, math.pi * 2),
+			-- Beside the pod and past it, never over the lens.
+			Angle = random:NextNumber(-1.9, 1.9),
 			Reach = random:NextNumber(9, 24),
 			Along = random:NextNumber(-70, 70),
 			Speed = random:NextNumber(300, 520),
+			Clear = 1,
 		}
 	end
 	local cloud = Instance.new("Part")
@@ -324,33 +361,75 @@ function Fall.Way(stage: TDrop): Vector3
 	return PodCore.FallWay(stage.Landing)
 end
 
+-- The air's streaks up past the pod at `at`, along `way`, on the side away from the lens (`away`, a unit vector), `share`
+-- of them seen.
+local function stepLines(fall: TFall, at: Vector3, way: Vector3, away: Vector3, share: number, dt: number)
+	local across = way:Cross(away)
+	local clear = 1 - 0.65 * math.round(share * 10) / 10
+	for _, line in fall.Lines do
+		if clear ~= line.Clear then
+			line.Clear = clear
+			line.Part.Transparency = clear
+		end
+		line.Along += line.Speed * dt
+		if line.Along > 80 then line.Along = -80 end
+		local out = at + (away * math.cos(line.Angle) + across * math.sin(line.Angle)) * line.Reach
+		line.Part.CFrame = CFrame.lookAt(out + way * line.Along, out + way * (line.Along + 1))
+	end
+end
+
+-- The pod at `frame` shaken by `amount` of the climb's shaking, its rider in it a little late.
+local function ride(fall: TFall, frame: CFrame, amount: number, dt: number)
+	local pod, body = fall.Stage.Pod, fall.Stage.Body
+	dropPodRig.Place(pod, frame * Climb.Rattle(fall.Clock, amount))
+	Commander.Place(body, seat(pod) * CFrame.new((Climb.Sway(fall.Clock, amount))))
+	Commander.Step(body, dt)
+end
+
 -- Out in space, `age` seconds in: falling with it, the planet coming up, and everything else falling on it.
 local function space(fall: TFall, age: number, dt: number): (CFrame, number)
 	local stage = fall.Stage
-	local pod, body = stage.Pod, stage.Body
+	local pod = stage.Pod
 	if once(fall, "space") then
 		stage.Look("Space")
 		spaceSounds.Play("Void", 0, 1)
 		dropPodRig.Thrust(pod, 1)
 		power(pod, 4, dropPodRig.Colors.Ready)
-		Commander.Clip(body, "Ride", 1, 0, 0.3)
+		dropPodRig.Cabin(pod, Tune.CABIN)
+		-- Its plate is read from here on, as the landing's is.
+		dropPodRig.Name(pod, stage.Name)
 	end
 	local home = stage.At * Room.LAST
 	local at = home + Vector3.new(0, -Tune.FROM - age * Tune.SPEED, 0)
-	-- Its window turned to the lens as it spins down.
-	dropPodRig.Place(pod, CFrame.new(at) * CFrame.Angles(0, math.pi * 0.8 + age * 0.28, 0))
-	Commander.Place(body, seat(pod))
-	Commander.Step(body, dt)
+	local build = ease((age - T.BLAZE + Tune.BUILD) / Tune.BUILD)
+	local rest = CFrame.new(at) * Tune.SPACE_SIDE
+	local amount = Tune.DRIVE + (1 - Tune.DRIVE) * build * build
+	local frame = rest * CFrame.Angles(0, Curve.At(YAW, age), 0)
+	if once(fall, "rides") then
+		-- Pressed down in their seat by the launch: their face comes up as the lens comes in on it. From the pose alone: the
+		-- pod was moved by the cut, and blended from where the body was it flew into its seat from out of the roof.
+		local body = stage.Body
+		dropPodRig.Place(pod, frame)
+		body.LastFrame = seat(pod)
+		Commander.Clip(body, "Ride", 1, 0, 0.7)
+	end
+	ride(fall, frame, amount, dt)
 	-- The lobby's launch it left the hatch on burns on down the fall, its hull glowing as the lobby's do.
 	local fallen = Scene.DROPPED + age
 	local launch = stage.Launch()
-	if launch then dropPodLaunch.Step(launch, 1, fallen, Tune.SPEED) end
+	if launch then
+		dropPodLaunch.Step(launch, 1, fallen, Tune.SPEED)
+		launch.Tail.CFrame += UP * Tune.ROOF
+		if launch.Ribbon.Enabled then
+			launch.Ribbon.Enabled = false
+			launch.Ribbon:Clear()
+		end
+	end
 	dropPodRig.Heat(pod, Scene.Heat(fallen))
 
-	local u = ease(age / T.BLAZE)
-	-- From wide, the whole round of the world under it, in over its shoulder.
-	local eye = at + Vector3.new(-34 + u * 18, 25 + u, 26 - u * 15)
-	local look = at + Vector3.new(16 - u * 8, -26 - u * 10, -12 + u * 4)
+	local lens = rest * Climb.Ride(fall.Clock, amount)
+	local eye, look = lens * (Curve.At(EYE, age) :: Vector3), lens * (Curve.At(LOOK, age) :: Vector3)
+	if build > 0 then stepLines(fall, at, UP, rest.ZVector, build, dt) end
 	Space.Step(stage.Space, dt, eye)
 	local planet = stage.Planet
 	local rain = fall.Rain
@@ -363,27 +442,28 @@ local function space(fall: TFall, age: number, dt: number): (CFrame, number)
 			Rain.Step(rain, dt, share, rate, eye + (look - eye).Unit * 12, fall.OnHit, fall.OnSight)
 		end
 	end
-	local build = ease((age - T.BLAZE + Tune.BUILD) / Tune.BUILD)
-	local wobble = 0.08 + Tune.SPACE_SHAKE * build * build
-	local frame = CFrame.lookAt(eye, look) * CFrame.Angles(0, 0, 0.16 - u * 0.12) * shake(fall.Clock, wobble)
-	return frame, 78 - u * 8
+	local wobble = 0.05 + Tune.SPACE_SHAKE * build * build
+	local view = CFrame.lookAt(eye, look) * CFrame.Angles(0, 0, Curve.At(ROLL, age)) * shake(fall.Clock, wobble)
+	return view, Curve.At(FOV, age)
 end
 
 -- On fire over the map, `age` seconds in: the lens beside it and shaking, the clouds whipping by.
 local function blaze(fall: TFall, age: number, dt: number): (CFrame, number)
 	local stage = fall.Stage
-	local pod, body = stage.Pod, stage.Body
+	local pod = stage.Pod
 	local way = Fall.Way(stage)
 	local landing = stage.Landing.Position
 	if once(fall, "blaze") then
 		stage.Leave()
 		stage.Look(nil)
+		stage.Look("Fire")
 		stage.Hush()
 		fall.Cabin.Model.Parent = nil
 		pod.Model.Parent = stage.Folder
 		dropPodRig.Thrust(pod, 0)
 		dropPodRig.Heat(pod, 1)
 		power(pod, 4, dropPodRig.Colors.Ready)
+		dropPodRig.Cabin(pod, Tune.CABIN)
 		stage.Flash(Tune.FLASH, 5, FIRE)
 		stage.Cue("Intro/Blaze")
 		stage.Say(
@@ -404,19 +484,15 @@ local function blaze(fall: TFall, age: number, dt: number): (CFrame, number)
 	local eye = at + way * (Tune.BLAZE_BACK - u * 5) + around * Tune.BLAZE_SIDE
 	-- Its top back up its way (its shield under it), spinning as it comes.
 	local lean = fallLean(way)
-	local frame = CFrame.new(at) * lean * CFrame.Angles(0, age * 2.2, 0)
-	dropPodRig.Place(pod, frame)
-	Commander.Place(body, seat(pod))
-	Commander.Step(body, dt)
+	local toward = lean:VectorToObjectSpace(around)
+	local turn = math.atan2(-toward.X, -toward.Z)
+		+ Tune.BLAZE_TURN_FROM
+		+ (Tune.BLAZE_TURN_TO - Tune.BLAZE_TURN_FROM) * u
+	ride(fall, CFrame.new(at) * lean * CFrame.Angles(0, turn, 0), 1, dt)
 
 	-- Its shield's blaze, the meteor's fire on it and the rings it punches through the air: every pod's fall.
-	dropPodShow.Burn(fall.Burn, at, way, lean, fall.Clock)
-	for _, line in fall.Lines do
-		line.Along += line.Speed * dt
-		if line.Along > 80 then line.Along = -80 end
-		local out = (side * math.cos(line.Angle) + up * math.sin(line.Angle)) * line.Reach
-		line.Part.CFrame = CFrame.lookAt(at + out + way * line.Along, at + out + way * (line.Along + 1))
-	end
+	dropPodShow.Burn(fall.Burn, at + way * Tune.ROOF, way, lean, fall.Clock)
+	stepLines(fall, at, way, -around, 1, dt)
 	if fall.Clock - fall.CloudAt >= Tune.CLOUDS_EVERY then
 		fall.CloudAt = fall.Clock
 		local rng = fall.Random
@@ -428,7 +504,7 @@ local function blaze(fall: TFall, age: number, dt: number): (CFrame, number)
 		fxBudget.Emit(fall.Puff, 1, at)
 	end
 	-- The way it came up the frame, swaying as it bucks.
-	local look = at - way * Tune.BLAZE_AIM
+	local look = at + way * Tune.BLAZE_AIM
 	local sway = CFrame.Angles(0, 0, 0.14 * math.sin(age * 1.4))
 	return CFrame.lookAt(eye, look, way) * sway * shake(fall.Clock, 0.7 + u * 0.8), 70 + u * 16
 end

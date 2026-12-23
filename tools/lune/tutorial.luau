@@ -164,6 +164,8 @@ type TPolicy = {
 	IsSlow: boolean?,
 	-- Their client never answers.
 	IsMute: boolean?,
+	-- Holds to skip every second of the run: the escape goes to its results, the T-Rex's arrival plays on.
+	IsSkipping: boolean?,
 }
 local POLICIES: { [string]: TPolicy } = {
 	normal = { Moves = "circle", Shoots = true, Presses = 2.5 },
@@ -183,6 +185,7 @@ local POLICIES: { [string]: TPolicy } = {
 	mute = { Moves = "run", Shoots = true, IsMute = true },
 	turner = { Moves = "turn", Shoots = true, Presses = 2.5 },
 	slow = { Moves = "stay", Shoots = true, Presses = 6, IsSlow = true },
+	skipper = { Moves = "circle", Shoots = true, Presses = 2.5, IsSkipping = true },
 }
 local ORDER = {
 	"normal",
@@ -202,6 +205,7 @@ local ORDER = {
 	"mute",
 	"turner",
 	"slow",
+	"skipper",
 }
 
 local function signal()
@@ -276,8 +280,12 @@ local function newGame()
 		end,
 	})
 	H.Stub("ServerScriptService/GlobalServer/Network", { Server = domain, Client = domain })
+	H.Stub("ServerScriptService/GlobalServer/NetworkMeta", { Server = domain, Client = domain })
 	G.Beat = function(beat: number, crystal: number?)
 		handlers.TutorialBeat(player, beat, crystal or 0)
+	end
+	G.VoteSkip = function()
+		handlers.VoteSkip(player)
 	end
 
 	local held = {}
@@ -426,6 +434,9 @@ local function newGame()
 			drop(body, true)
 		end
 	end
+	function EnemiesService.Remove(body: any, _: boolean)
+		drop(body, false)
+	end
 	function EnemiesService.ClearAll()
 		local all = {}
 		for body in G.Bodies do
@@ -505,6 +516,7 @@ local function newGame()
 	})
 	local human = DataCore.Classes.ById[EClassesIds.Human]
 	local cast = signal()
+	H.Stub("ServerScriptService/GlobalServer/Services/EquipmentService", { SetBare = function() end })
 	H.Stub("ServerScriptService/GlobalServer/Services/AbilityService", {
 		OnCast = cast,
 		Keep = function() end,
@@ -824,6 +836,17 @@ local function play(name: string): boolean
 	G.Service.SetOn(true)
 	assert(G.Service.Begin({ G.Player }), "no field on this map")
 	-- The intro as its client plays it, cut to its beats.
+	if policy.IsSkipping then
+		-- The rest of the intro run on through in one frame.
+		G.Beat(EBeats.Scene, 1)
+		G.Beat(EBeats.Skipped)
+		G.Beat(EBeats.DigRise)
+		G.Beat(EBeats.DigRex)
+		G.Beat(EBeats.DigOver)
+		for scene = 3, 6 do
+			G.Beat(EBeats.Scene, scene)
+		end
+	end
 	G.Beat(EBeats.Coming)
 	G.Beat(EBeats.Hit)
 	send(EBeats.Scene, 0.2, 7)
@@ -831,6 +854,12 @@ local function play(name: string): boolean
 	send(EBeats.Decoy, 1)
 	send(EBeats.Open, 7)
 	if policy.IsMute then G.Beat(EBeats.Open) end
+
+	local function hold()
+		G.VoteSkip()
+		after(1, hold)
+	end
+	if policy.IsSkipping then hold() end
 
 	local goalWay: { [number]: number }?
 	local function newGoal()
@@ -997,6 +1026,20 @@ local function play(name: string): boolean
 		table.insert(line, string.format("%s %.1f%s", each.Phase, each.Seconds, note))
 	end
 	if not G.IsOver then table.insert(fails, `HANGS in {phase}`) end
+	if policy.IsSkipping then
+		if G.Beats[1] ~= "Intro 0.0 Skipped" then table.insert(fails, `the intro's skip is told as {G.Beats[1]}`) end
+		for _, step in G.Funnel do
+			local isPast = step == "SceneDeadRising" or step == "SceneRexBurst" or step == "SceneTheLanding"
+			if isPast then table.insert(fails, `the funnel hears {step}, which was skipped`) end
+		end
+		for _, each in rows do
+			if each.Phase == "Escape" and each.Seconds > TutorialCore.ESCAPE_RESULTS_SECONDS + 2 then
+				table.insert(fails, "the escape is not skipped")
+			elseif each.Phase == "Rex" and each.Seconds < 3 then
+				table.insert(fails, "the T-Rex's arrival is skipped")
+			end
+		end
+	end
 	local gap = G.RexGap
 	-- One who turns right back as he breaks the floor is that much further off: 22 studs a second, half of one.
 	local most = REX_GAP.Max + (if policy.Moves == "turn" then 8 else 0)
@@ -1032,7 +1075,7 @@ local function play(name: string): boolean
 		last = math.max(last, index)
 	end
 	for _, step in FUNNEL do
-		if table.find(G.Funnel, step) or (policy.IsMute and CLIENT_ONLY[step]) then continue end
+		if table.find(G.Funnel, step) or ((policy.IsMute or policy.IsSkipping) and CLIENT_ONLY[step]) then continue end
 		table.insert(fails, `the funnel never hears {step}`)
 	end
 	if IS_LOG or process.env.BEATS then print("             " .. table.concat(G.Beats, " | ")) end

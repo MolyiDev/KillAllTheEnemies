@@ -1,4 +1,4 @@
--- Boar Tusk: its holder's damage grows to the relic's share as their health falls (by the share of it missing, in
+-- Angry Tusk: its holder's damage grows to the relic's share as their health falls (by the share of it missing, in
 -- tenths), written as a growing passive (relicsHeld.SetLive).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")

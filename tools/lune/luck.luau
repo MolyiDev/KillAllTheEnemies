@@ -50,6 +50,8 @@ H.Stub(`{GLOBAL_SERVER}Services/DatabaseService`, {
 })
 H.Stub(`{GLOBAL_SERVER}Services/EquipmentService`, {
 	Grant = function(_, item)
+		-- As the real one: a piece held already is no win.
+		if current.Equipment and current.Equipment.Owned[item.Name] then return false end
 		granted[item.Name] = (granted[item.Name] or 0) + 1
 		return true
 	end,
@@ -160,13 +162,14 @@ local function profile(passes: { string }, energy: number?): any
 	return { Entitlements = entitlements, Mutation = mutation, BossFights = {} }
 end
 
--- How often each piece the T-Rex drops was given over FIGHTS fights, none of them the first or a promised one.
+-- How often each piece the T-Rex drops was given over FIGHTS fights, none of them a sure one.
 local function pieces(passes: { string }): { [string]: number }
 	current = profile(passes)
 	table.clear(granted)
 	local boss = DataCore.Enemies.ById[EEnemiesIds.TRex]
 	for _ = 1, FIGHTS do
 		current.BossFights[boss.Name] = 5
+		current.BossDry = nil
 		onDied:Fire(vector.zero, boss, PLAYER)
 	end
 	local rates = {}
@@ -195,6 +198,49 @@ isRestricted = false
 dropLuck = 0.5
 checkPieces("DOUBLE LUCK and +50% of the passive", { "Luck" }, 2.5)
 dropLuck = 0
+
+print("The boss's promise")
+-- Whole sets from nothing: a piece on the first kill, never more than SURE kills in a row without a new one.
+for _, bossId in EquipmentCore.DROPPERS do
+	local boss = DataCore.Enemies.ById[bossId]
+	local most = EquipmentCore.SURE[bossId]
+	local drops = EquipmentCore.DropsOf(bossId)
+	local all, longest, worst = {}, 0, 0
+	local isFirstSure, isToldRight = true, true
+	for _ = 1, 2000 do
+		current = profile({})
+		current.Equipment = { Owned = {}, Equipped = {} }
+		local kills, dry, held = 0, 0, 0
+		while held < #drops do
+			local told = EquipmentCore.SureIn(current, bossId)
+			table.clear(granted)
+			onDied:Fire(vector.zero, boss, PLAYER)
+			kills += 1
+			for name in granted do
+				current.Equipment.Owned[name] = true
+			end
+			local now = 0
+			for _, item in drops do
+				if current.Equipment.Owned[item.Name] then
+					now += 1
+				end
+			end
+			if told == 1 and now == held then isToldRight = false end
+			if kills == 1 and now == 0 then isFirstSure = false end
+			dry = if now > held then 0 else dry + 1
+			longest = math.max(longest, dry)
+			held = now
+		end
+		all[#all + 1] = kills
+		worst = math.max(worst, kills)
+	end
+	table.sort(all)
+	check(isFirstSure, `{boss.Name}: the first kill always gives a piece`)
+	check(isToldRight, `{boss.Name}: NEXT KILL always gives one`)
+	check(longest < most, `{boss.Name}: at most {longest} kills in a row with nothing new, sure by {most}`)
+	check(EquipmentCore.SureIn(current, bossId) == 0, `{boss.Name}: nothing promised with the set whole`)
+	print(`  {boss.Name}'s set: {all[1000]} kills half the time, {all[1800]} at 9 in 10, {worst} at most of 2,000`)
+end
 
 print("Mission armor")
 local FINISHED = 60000

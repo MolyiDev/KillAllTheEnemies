@@ -634,7 +634,15 @@ WeaponsController.OnStart = function()
 				WeaponsController.Close()
 			end
 		end,
-		Bench = { Open = WeaponsController.Open },
+		Bench = {
+			Open = WeaponsController.Open,
+			Presses = {
+				-- Only opened: a colour picked by an owner of the pass is on the gun for good.
+				{ Name = "colors", Press = paint.Toggle },
+			},
+			-- Not Close: with the colours up that only puts them away.
+			Shut = WeaponsController.Close,
+		},
 		First = function(): GuiObject?
 			local gun = selectedGun()
 			return (if gun then GamepadController.FirstIn("Weapons", { gun.Name })() else nil) or firstCard()

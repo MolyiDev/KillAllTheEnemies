@@ -25,6 +25,7 @@ local AtEase = require(script.Parent.AtEase)
 local Commander = require(script.Parent.Commander)
 local Curve = require(script.Parent.Curve)
 local LastStand = require(script.Parent.LastStand)
+local Look = require(script.Parent.Look)
 local Shaken = require(script.Parent.Shaken)
 local bravoFace = require(script.Parent.Parent.Parent.Utils.bravoFace)
 local bravoSquad = require(script.Parent.Parent.Parent.Utils.bravoSquad)
@@ -197,6 +198,10 @@ local Tune = table.freeze({
 	FOLLOW_METEOR = 5.5,
 	FOLLOW_SHARD = 7,
 	FOLLOW_CRACK = 9,
+	-- The lens tips over this far (degrees) as the meteor comes and is level by its hit, and as he bursts up, let go
+	-- by his roar (the climb's own roll, StationController/Climb).
+	ROLL_METEOR = 5,
+	ROLL_BURST = -6,
 	-- The crystals raising the dead (Field.Raise): the one by the first hand within this of it, then every one within
 	-- this of Bravo's middle (past where the dead come up: TutorialService's DIG_FAR); each beat sent this long after
 	-- the crystals let go (Field's RAISE_JITTER), so no shard leaves a crystal before its pulse (each body climbs out
@@ -782,9 +787,9 @@ local function markOf(dig: TDig, i: number): Vector3?
 	return best
 end
 
--- A frame of trooper `i`: turned toward `mark` (or out), thrown off its place and leant by what jolted it, acting its own
--- way over the hold (LastStand: in the fight, and through his roar, `roared` seconds into it), and firing on its mark once its aim
--- is near.
+-- A frame of trooper `i`: turned toward `mark` (or out), thrown off its place and leant by what jolted it, acting its
+-- own way over the hold (LastStand: in the fight, and through his roar, `roared` seconds into it), and firing on its
+-- mark once its aim is near.
 local function stepTrooper(dig: TDig, i: number, mark: Vector3?, roared: number?, isFiring: boolean, dt: number)
 	local trooper = dig.Troopers[i]
 	local root = trooper.Root
@@ -1550,6 +1555,7 @@ function Dig.New(stage: TStage): TDig
 	dig.Grade.Saturation, dig.Grade.Contrast, dig.Grade.Brightness = -1, 0.9, 0.2
 	dig.Grade.Enabled = false
 	dig.Grade.Parent = Lighting
+	Look.Shot("DigEvening")
 	stage.Black(1)
 	stage.Black(0, 1.3)
 	standGuards(dig)
@@ -1576,6 +1582,8 @@ local function hit(dig: TDig)
 	siegeFx.Chips(crater + UP * 3, 26, TutorialCore.GREEN)
 	siegeFx.Glints(crater + UP * 5, 18, TutorialCore.GREEN)
 	stage.Flash(1, 2.6, Color3.fromRGB(236, 255, 240))
+	-- The light goes with it, under the white.
+	Look.Shot("DigAsh")
 	dig.Grade.Enabled = true
 	dig.Impact = 0.08
 	dig.Shake = 4.4
@@ -2101,6 +2109,7 @@ local function stepStand(dig: TDig, t: number)
 		stage.Beat(TutorialCore.EBeats.DigRex)
 	end
 	local rex = dig.Rex
+	if once(dig, "rexLight", T.TUNNEL - 0.1, t) then Look.Shot("DigRex") end
 	if t < T.SURFACE then
 		if rex and t < T.DIVE then stepRebuild(dig, rex, t) end
 		if rex and t >= T.DIVE then stepDive(dig, rex, t) end
@@ -2217,7 +2226,7 @@ local function camera(dig: TDig, t: number, dt: number): (Vector3, Vector3, numb
 			else dig.Stage.Bravo
 		-- A little wider once on the four, Mira's rifle on the sand between her and the lens.
 		local wide = 5 * ease(span(t, T.HIT + 0.2, T.HIT + 1.2))
-		return eye, aim(dig, 1, eye, target, Tune.FOLLOW_METEOR, dt), 58 - far * 12 + wide + shook * 2, 0.05 + shook
+		return eye, aim(dig, 1, eye, target, Tune.FOLLOW_METEOR, dt), 58 - far * 18 + wide + shook * 2, 0.05 + shook
 	elseif t < T.CUT_HAND then
 		-- Over the pit, the smoking crater and his skull both in it: the shard out of the one and into the other, the
 		-- lens with it; then in on his face as it sinks, onto his eyes as they light.
@@ -2308,16 +2317,29 @@ local function camera(dig: TDig, t: number, dt: number): (Vector3, Vector3, numb
 		dig.Focus = head
 		return eye, aim(dig, 3, eye, head + UP * 1.5, Tune.FOLLOW_CRACK, dt), 62 - u * 8, 0.1 + shook
 	end
-	-- He bursts up before them: the lens swings out behind the four's shoulders, them near and him beyond with open
-	-- ground between, seen three-quarters on, jaws open on the roar.
+	-- He bursts up before them: the lens, low where his crack came at it, is thrown on round their side by it, quick then
+	-- slower and slower to the cut: him rearing on the left against the bright edge of the sky, the four on the right,
+	-- and his roar going across from the one to the others, never over him. No nearer the field than Bravo's own clear
+	-- ground (TutorialService/Field's BRAVO_CLEAR: a crystal may stand past it).
 	dig.Shot = 22
-	local u = ease(span(t, T.SURFACE, T.ROAR))
-	local up = ease(span(t, T.SURFACE, T.SURFACE + 0.9))
+	local u = outEase(span(t, T.SURFACE, Dig.LENGTH), 2)
+	local up = ease(span(t, T.SURFACE, T.SURFACE + 0.7))
 	local roared = if t >= T.ROAR then ease(span(t, T.ROAR, T.ROAR + 0.3)) else 0
-	local eye = place(dig, -3.5 - u * 7.5, 1.6 + u * 3.4, -14 - u * 1)
-	local held = (dig.RexAt + UP * (9.5 + roared * 2)):Lerp(dig.Stage.Bravo + UP * 3, 0.25)
+	local eye = place(dig, -3.5 + u * 7.5, 1.6 + u * 0.8, -14 - u * 1.5)
+	local held = (dig.RexAt + UP * 10):Lerp(dig.Stage.Bravo + UP * 3, 0.58)
 	dig.Focus = dig.RexAt
-	return eye, (dig.CrackTo + UP * 3):Lerp(held, up), 58 + roared * 4, 0.08 + shook + roared * 1.1
+	return eye, (dig.CrackTo + UP * 3):Lerp(held, up), 54 + up * 4 + roared * 3, 0.08 + shook + roared * 1.1
+end
+
+-- How far the lens is tipped over (radians) `t` seconds in.
+local function rollAt(t: number): number
+	if t < T.SURFACE then
+		local tipped = ease(span(t, T.SEEN, T.SEEN + 0.7)) * (1 - ease(span(t, T.HIT - 0.8, T.HIT)))
+		return math.rad(Tune.ROLL_METEOR) * tipped
+	end
+	return math.rad(Tune.ROLL_BURST)
+		* ease(span(t, T.SURFACE, T.SURFACE + 0.18))
+		* (1 - ease(span(t, T.SURFACE + 0.18, T.ROAR)))
 end
 
 -- A frame of the dig `t` seconds in; gives back the camera.
@@ -2342,7 +2364,7 @@ function Dig.Step(dig: TDig, t: number, dt: number): (CFrame, number)
 	local eye, look, fov, shaken = camera(dig, t, dt)
 	eye = clearEye(dig, eye, look, dt)
 	dig.Shake = math.max(0, dig.Shake - dt * (if t < T.HIT then 0.5 else 2.6))
-	return CFrame.lookAt(eye, look) * shake(dig.Clock, shaken), fov
+	return CFrame.lookAt(eye, look) * CFrame.Angles(0, 0, rollAt(t)) * shake(dig.Clock, shaken), fov
 end
 
 -- The cut to the station: the dead and the T-Rex gone (the server clears its crowd), Bravo's own crystals grown round
@@ -2368,6 +2390,7 @@ function Dig.Destroy(dig: TDig)
 	fossilHeap.Wake(nil)
 	trexFx.LetGo()
 	dig.Grade:Destroy()
+	Look.Off()
 end
 
 return Dig

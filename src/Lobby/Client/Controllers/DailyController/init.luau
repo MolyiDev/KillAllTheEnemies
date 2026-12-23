@@ -237,6 +237,7 @@ DailyController.OnStart = function()
 			SpinsController.BuildPage(Shell.Lift(top, SPIN, SpinsController.IsShown), spinShape)
 		local back, middle, front = Shell.Build(state, actions, {
 			Day = DailyRewardsController.Day,
+			HasSlipped = DailyRewardsController.HasSlipped,
 			FreePerDay = SpinsController.FreePerDay,
 			IsWaiting = isWaiting,
 			IsSpinning = SpinsController.IsSpinning,

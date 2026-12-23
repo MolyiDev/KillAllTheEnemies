@@ -18,15 +18,16 @@ local TData = require(ReplicatedStorage.Types.TData)
 local ClientNetworkLobby = NetworkMeta.Client.Lobby
 
 export type TDeps = {
-	-- Keeps the interface's clock running for a pick's gestures.
-	Stir: () -> (),
+	-- Keeps the interface's clock running for a pick's gestures, or for `seconds`.
+	Stir: (seconds: number?) -> (),
 	Notice: (kind: Types.TNoticeKind, text: string) -> (),
 	-- What the server last said of this player's pad.
 	Latest: () -> { Difficulty: number, MaxPlayers: number, IsFriendsOnly: boolean }?,
 }
 export type TPicking = {
-	-- The map opens for the pad's host or a friend, on the mission the host has.
-	Open: (isHost: boolean, hostMission: number) -> (),
+	-- The map opens for the pad's host or a friend, on the mission the host has; its screen comes in `arrives` seconds
+	-- from now.
+	Open: (isHost: boolean, hostMission: number, arrives: number) -> (),
 	-- A friend's screen takes on what the host has picked.
 	Follow: () -> (),
 	-- The host's picks go to the server; `isMade` makes the party of them.
@@ -35,6 +36,8 @@ export type TPicking = {
 	Mission: (id: number) -> (),
 	Step: (step: number) -> (),
 	Difficulty: (difficulty: string) -> (),
+	-- The page has shown difficulty `index` (MapsCore.DIFFICULTIES) of its mission unlocking.
+	Shown: (index: number) -> (),
 	Players: (count: number) -> (),
 	FriendsOnly: (isFriendsOnly: boolean) -> (),
 }
@@ -60,11 +63,35 @@ function Picking.New(state: Types.TLobbyState, deps: TDeps): TPicking
 		return table.find(MapsCore.DIFFICULTIES, state.PickDifficulty()) or 1
 	end
 
-	-- The difficulty picked if it is open on `mission`'s map, or else the hardest one that is.
+	-- The hardest difficulty of `mission` open to this player, and the hardest they have seen unlock.
+	local function hardestOf(mission: TData.TMission): (number, number)
+		return MapsCore.HardestOpenBy(state.DifficultyBests()[mission.Name]), state.DifficultyShown()[mission.Name] or 1
+	end
+
+	-- The host's `mission` is put on the page `delay` from now: what opened on it since they last saw it unlocks then,
+	-- one after the other. A friend's page is the host's, so nothing plays on it.
+	local function playUnlocks(mission: TData.TMission, delay: number)
+		local hardest, shown = hardestOf(mission)
+		local isNews = state.IsHost() and hardest > shown and Parts.IsMissionOpen(state, mission.Id)
+		state.UnlockFrom(shown)
+		state.UnlockAt(if isNews then UiClock.Now() + delay else -math.huge)
+		if isNews then deps.Stir(delay + Parts.UnlockSeconds(hardest - shown)) end
+	end
+
+	-- The mission the host is shown first: the last with an unlock to play, or else the newest open to them.
+	local function firstMission(): TData.TMission
+		local first: TData.TMission? = nil
+		for _, mission in MissionsCore.LIST do
+			local hardest, shown = hardestOf(mission)
+			if hardest > shown and Parts.IsMissionOpen(state, mission.Id) then first = mission end
+		end
+		return first or MissionsCore.FirstFor(state.Level())
+	end
+
+	-- The difficulty picked if it is open on `mission`, or else the hardest one that is.
 	local function difficultyFor(mission: TData.TMission): string
-		local map = MissionsCore.MapOf(mission)
 		local picked = difficultyIndex()
-		while picked > 1 and not Parts.IsDifficultyOpen(state, map, picked) do
+		while picked > 1 and not Parts.IsDifficultyOpen(state, mission, picked) do
 			picked -= 1
 		end
 
@@ -79,13 +106,14 @@ function Picking.New(state: Types.TLobbyState, deps: TDeps): TPicking
 		state.DifficultyAt(now)
 	end
 
-	function picking.Open(isHost: boolean, hostMission: number)
-		local first = if isHost then MissionsCore.FirstFor(state.Level()) else nil
+	function picking.Open(isHost: boolean, hostMission: number, arrives: number)
+		local first = if isHost then firstMission() else nil
 		local mission = first or MissionsCore.Of(hostMission) or MissionsCore.LIST[1]
 		state.PickMission(mission.Id)
 		state.MissionFrom(mission.Id)
 		state.MissionAt(-math.huge)
 		if isHost then state.PickDifficulty(difficultyFor(mission)) end
+		playUnlocks(mission, arrives + Parts.Unlock.AFTER_OPEN)
 	end
 
 	function picking.Follow()
@@ -121,7 +149,7 @@ function Picking.New(state: Types.TLobbyState, deps: TDeps): TPicking
 		deps.Stir()
 		if
 			not Parts.IsMissionOpen(state, state.PickMission())
-			or not Parts.IsDifficultyOpen(state, Parts.PickedMap(state), difficultyIndex())
+			or not Parts.IsDifficultyOpen(state, Parts.PickedMission(state), difficultyIndex())
 		then
 			state.PartyRefusedAt(now)
 			deny()
@@ -144,9 +172,20 @@ function Picking.New(state: Types.TLobbyState, deps: TDeps): TPicking
 			state.MissionAt(now)
 			local difficulty = if state.IsHost() then difficultyFor(mission) else state.PickDifficulty()
 			if difficulty ~= state.PickDifficulty() then setDifficulty(difficulty, now) end
+			playUnlocks(mission, Parts.Unlock.AFTER_TURN)
 		end)
 		deps.Stir()
 		picking.Send(false)
+	end
+
+	function picking.Shown(index: number)
+		local mission = Parts.PickedMission(state)
+		local _, shown = hardestOf(mission)
+		if index <= shown then return end
+		local all = table.clone(state.DifficultyShown())
+		all[mission.Name] = index
+		state.DifficultyShown(all)
+		ClientNetworkLobby.DifficultyShown.Fire(mission.Id, index)
 	end
 
 	function picking.Step(step: number)
@@ -163,14 +202,21 @@ function Picking.New(state: Types.TLobbyState, deps: TDeps): TPicking
 		if not index or difficulty == state.PickDifficulty() or isRefused() then return end
 		local now = UiClock.Now()
 		deps.Stir()
-		if not Parts.IsDifficultyOpen(state, Parts.PickedMap(state), index) then
+		local mission = Parts.PickedMission(state)
+		if not Parts.IsDifficultyOpen(state, mission, index) then
 			state.PartyRefusedAt(now)
 			deny()
-			deps.Notice("Locked", MapsCore.DifficultyRequirementText(index, Translate.T))
+			local bests = state.DifficultyBests()[mission.Name]
+			deps.Notice("Locked", MapsCore.DifficultyRequirementText(index, bests, Translate.T))
 			return
 		end
 
 		vide.batch(function()
+			-- Picked before its padlock has given: every unlock still playing is over at once.
+			if state.UnlockAt() ~= -math.huge then
+				picking.Shown((hardestOf(mission)))
+				state.UnlockAt(-math.huge)
+			end
 			setDifficulty(difficulty, now)
 		end)
 		picking.Send(false)

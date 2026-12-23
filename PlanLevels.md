@@ -43,7 +43,7 @@ directly, a seasonal event, Gem bundles).
 - **The level never ends**: a written list up to some level and a repeating rule past it.
 - **Buying late pays out everything passed**, and premium rewards already reached stay on screen, locked, never hidden
   ("12 chests waiting" is the best pitch).
-- **The pace**: a level is 100 XP; a cleared wave pays `RoundCore.Tune.ROUND_XP_PERCENT` (4), doubled by `DoubleXp`,
+- **The pace**: a level is 100 XP up to level 20, then 5 more each up to 300 (`PrizesCore.XpOf`, 2026-12-22); a cleared wave pays `RoundCore.Tune.ROUND_XP_PERCENT` (4), doubled by `DoubleXp`,
   so 25 cleared waves a level; daily spins and codes pay XP too. Each row's generosity is set from how many levels an
   hour of play gives (`tools/lune/run.luau`).
 

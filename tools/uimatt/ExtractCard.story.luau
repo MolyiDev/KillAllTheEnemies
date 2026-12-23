@@ -86,7 +86,7 @@ end
 return {
 	vide = vide,
 	controls = {
-		Moment = { "Extracted", "ArmorWon", "ArmorLast", "NoMission", "MissionLeft", "Voted", "Tutorial" },
+		Moment = { "Extracted", "ArmorWon", "ArmorLast", "NoMission", "MissionLeft", "Voted", "Friends", "Tutorial" },
 	},
 	story = function(props)
 		local stage = Instance.new("Frame")
@@ -119,6 +119,7 @@ return {
 			panel = extractedPanel.Extracted(
 				{
 					RunGems = 800,
+					FriendGems = if moment == "Friends" then 73 else 0,
 					Bonus = 240,
 					Share = 0.3,
 					Mission = if moment == "NoMission" or moment == "MissionLeft" then 0 else 200,

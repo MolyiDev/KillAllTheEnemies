@@ -1,4 +1,4 @@
--- Imp Bomb: a kill has the relic's chance to explode for Share of the body's health (a boss's a tenth of that), in
+-- Evil Bomb: a kill has the relic's chance to explode for Share of the body's health (a boss's a tenth of that), in
 -- Radius. Each goes off on a later step, never inside the kill that set it off, so a chain of them pops in turn.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = require(script.Parent.Shared)

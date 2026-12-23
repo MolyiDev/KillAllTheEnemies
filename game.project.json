@@ -342,6 +342,27 @@
                     "$properties": {
                         "Volume": 1
                     }
+                },
+                "Beds": {
+                    "$className": "SoundGroup",
+                    "$ignoreUnknownInstances": true,
+                    "$properties": {
+                        "Volume": 1
+                    }
+                },
+                "Clear": {
+                    "$className": "SoundGroup",
+                    "$ignoreUnknownInstances": true,
+                    "$properties": {
+                        "Volume": 1
+                    }
+                }
+            },
+            "Voice": {
+                "$className": "SoundGroup",
+                "$ignoreUnknownInstances": true,
+                "$properties": {
+                    "Volume": 0.5
                 }
             },
             "Music": {

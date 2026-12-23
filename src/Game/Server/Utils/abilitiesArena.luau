@@ -19,6 +19,7 @@ local RelicsService = require(ServerScriptService.Server.Services.RelicsService)
 local RoundService = require(ServerScriptService.Server.Services.RoundService)
 local bodyWatch = require(script.Parent.bodyWatch)
 local passives = require(script.Parent.passives)
+local squadShare = require(script.Parent.squadShare)
 local ArenaCore = require(ReplicatedStorage.Shared.Core.ArenaCore)
 local EnemiesCore = require(ReplicatedStorage.Shared.Core.EnemiesCore)
 local RoundCore = require(ReplicatedStorage.Shared.Core.RoundCore)
@@ -31,6 +32,8 @@ local EnemyWorld = require(ReplicatedStorage.GlobalShared.ECS.Worlds.EnemyWorld)
 local World = require(ReplicatedStorage.GlobalShared.ECS.Worlds.World)
 local getCharacterEntityFromPlayer =
 	require(ReplicatedStorage.GlobalShared.Utils.Functions.getCharacterEntityFromPlayer)
+local getPlayerFromCharacterEntity =
+	require(ReplicatedStorage.GlobalShared.Utils.Functions.getPlayerFromCharacterEntity)
 local EEconomySources = require(ReplicatedStorage.Types.Enums.EEconomySources)
 
 local EnemiesSpatialHash = EnemiesCore.EnemiesSpatialHash
@@ -137,6 +140,13 @@ local function power(): number
 	return RoundCore.GetAbilityScale(math.max(RoundService.Round, 1))
 end
 
+-- A caster's blow on `count` bodies: they are in the fight (squadShare).
+local function fought(characterEntity: jecs.Entity<any>?, count: number)
+	if not characterEntity or count == 0 or not World:contains(characterEntity) then return end
+	local player = getPlayerFromCharacterEntity(characterEntity)
+	if player then squadShare.Fought(player) end
+end
+
 function abilitiesArena.Install()
 	AbilityService.SetField({
 		Clock = function(): number
@@ -198,11 +208,13 @@ function abilitiesArena.Install()
 
 		-- An ability's blow is a hit its caster's relics answer (RelicsService.Hit), as a weapon's is.
 		Damage = function(characterEntity: jecs.Entity<any>?, enemyEntities: { any }, damage: number)
+			fought(characterEntity, #enemyEntities)
 			damage *= power()
 			EnemiesService.DamageMultiple(characterEntity, enemyEntities, damage)
 			RelicsService.Hit(characterEntity, nil, enemyEntities, damage)
 		end,
 		DamageOne = function(characterEntity: jecs.Entity<any>?, enemyEntity: any, damage: number)
+			fought(characterEntity, 1)
 			EnemiesService.Damage(characterEntity, enemyEntity, damage)
 			RelicsService.HitOne(characterEntity, nil, enemyEntity, damage)
 		end,
@@ -249,9 +261,15 @@ function abilitiesArena.Install()
 			return World:get(characterEntity, Components.CurrentHealth) or 0,
 				World:get(characterEntity, Components.MaxHealth) or 0
 		end,
-		Heal = function(player: Player, amount: number)
+		Heal = function(player: Player, amount: number, healer: Player?)
 			local characterEntity = getCharacterEntityFromPlayer(player)
-			if characterEntity then CharacterService.Heal(characterEntity, amount) end
+			if not characterEntity then return end
+			local given = CharacterService.Heal(characterEntity, amount)
+			-- A teammate's health really given back: its healer is in the fight, and it counts for a boss's chest.
+			if not healer or not healer.Parent or healer == player or given <= 0 then return end
+			squadShare.Fought(healer)
+			local max = World:get(characterEntity, Components.MaxHealth) or 0
+			if max > 0 then EnemiesService.CreditBossHeal(healer, given / max) end
 		end,
 	})
 

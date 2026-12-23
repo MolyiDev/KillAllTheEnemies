@@ -3,6 +3,7 @@
 -- user's, 2026-12-21): every step is as long as the body goes. The shots are planned over the ground the pod landed on
 -- before they are flown (Eyes).
 -- A plain module: StationController steps the run and Escape the rest.
+local Lighting = game:GetService("Lighting")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
@@ -11,12 +12,17 @@ local Commander = require(script.Parent.Commander)
 local Curve = require(script.Parent.Curve)
 local Eyes = require(script.Parent.Eyes)
 local Overlay = require(script.Parent.Overlay)
+local dropPodShow = require(script.Parent.Parent.Parent.Utils.dropPodShow)
 local fossilHeap = require(script.Parent.Parent.Parent.Utils.fossilHeap)
 -- Through PlayerScripts, the copies that run.
 local Steer = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.AbilityController.Steer)
 local BodyPoseController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.BodyPoseController)
 local FootstepsController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.FootstepsController)
+local dropPodRig = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.dropPodRig)
+local fxBudget = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.fxBudget)
 local hiddenBodies = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.hiddenBodies)
+local houseFire = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.houseFire)
+local voxels = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.voxels)
 local podClips = require(ReplicatedStorage.GlobalShared.Utils.podClips)
 local BossesCore = require(ReplicatedStorage.Shared.Core.BossesCore)
 local PodCore = require(ReplicatedStorage.Shared.Core.PodCore)
@@ -218,12 +224,46 @@ local function domeShot(pod: CFrame): Eyes.TShot
 	end
 end
 
--- Low on the floor off its side (`side` the radians round from its door), looking up at it as it goes.
-local LIFT_REACH = 27
+-- The lift-off's one move, by seconds from its fire (T.BLAST): low on the floor off its side for the fire catching, left
+-- behind for a moment as it goes, then carried up after it, round toward its door and past it, so it stands big in the
+-- frame with its rider seen and the dig falls away under it (the climb's own way of seeing it); at the last the lens
+-- slows, and it goes by and out of the top on its fire, which is the cut.
+-- How far out from the pod's middle (Out) and up from the floor it stood on (Up); how much of its turn round from the
+-- door is left (Round); what it looks at, over the pod's own floor (Look); its field of view.
+local LIFT = table.freeze({
+	Out = table.freeze({ { -0.35, 27 }, { 0.2, 25.5 }, { 0.9, 21 }, { 1.5, 18.5 }, { 2.2, 17.5 }, { 3.04, 16 } }) :: Curve.TKeys,
+	Up = table.freeze({
+		{ -0.35, 1.9 },
+		{ 0.4, 1.9 },
+		{ 0.8, 2.6 },
+		{ 1.1, 6 },
+		{ 1.5, 19 },
+		{ 1.9, 49 },
+		{ 2.3, 88 },
+		{ 2.7, 129 },
+		{ 3.04, 157 },
+	}) :: Curve.TKeys,
+	Round = table.freeze({ { -0.35, 1 }, { 0.6, 0.96 }, { 1.5, 0.7 }, { 2.3, 0.45 }, { 3.04, 0.4 } }) :: Curve.TKeys,
+	Look = table.freeze({ { -0.35, 5 }, { 0.8, 6 }, { 1.5, 5.5 }, { 2, 4.2 }, { 2.4, 3 }, { 2.7, 1 }, { 3.04, -11 } }) :: Curve.TKeys,
+	Fov = table.freeze({ { -0.35, 60 }, { 0.3, 62 }, { 1.3, 72 }, { 2.2, 68 }, { 3.04, 72 } }) :: Curve.TKeys,
+})
+-- Its first and last seconds (the cut to space: Escape's T.CUT_SPACE).
+local LIFT_FROM, LIFT_TO = T.LIFT - T.BLAST, 3.04
+
+-- How high the pod is `age` seconds from its fire (dropPodShow's lift-off).
+local function climbedAt(age: number): number
+	local climb = math.max(age - dropPodShow.Tune.LIFT_DELAY, 0)
+	return 0.5 * dropPodShow.Tune.LIFT_ACCEL * climb * climb
+end
+
+-- `side`: the radians round from its door it starts at.
 local function liftShot(pod: CFrame): Eyes.TShot
 	return function(u: number, side: number): (Vector3, Vector3)
-		local eye = pod * Vector3.new(math.sin(side) * LIFT_REACH, 1.9, -math.cos(side) * LIFT_REACH)
-		return eye, pod.Position + UP * (5 + 24 * u)
+		local age = LIFT_FROM + (LIFT_TO - LIFT_FROM) * u
+		local round = side * Curve.At(LIFT.Round, age)
+		local out = Curve.At(LIFT.Out, age)
+		local eye = pod * Vector3.new(math.sin(round) * out, Curve.At(LIFT.Up, age), -math.cos(round) * out)
+		return eye, pod.Position + UP * (climbedAt(age) + Curve.At(LIFT.Look, age))
 	end
 end
 -- Off to one side of them, or nearly behind them where both sides are taken.
@@ -238,7 +278,17 @@ local function doorPoints(pod: CFrame): { Vector3 }
 		pod * Vector3.new(0, 3, -9),
 	}
 end
-local LIFT_SIDES = table.freeze({ -0.68, 0.68, -1.15, 1.15, -0.3, 0.3, -1.7, 1.7, -2.4, 2.4, math.pi })
+-- The lift-off's, round from its door: each tried first on the side across it from the sun, so the low sun is behind it.
+local LIFT_SIDES = table.freeze({ 0.68, 1.15, 0.3, 1.7, 2.4, math.pi })
+local function liftSides(pod: CFrame): { number }
+	local way = if pod:VectorToObjectSpace(Lighting:GetSunDirection()).X > 0 then -1 else 1
+	local sides = {}
+	for _, side in LIFT_SIDES do
+		table.insert(sides, side * way)
+		table.insert(sides, -side * way)
+	end
+	return sides
+end
 
 -- The door's move and the dome's, which goes on from it on its side (it never jumps across), on the side with the least
 -- in the way of both.
@@ -264,12 +314,12 @@ function Boarding.Shots(on: Eyes.TWorld, pod: CFrame, doorway: TDoorway?): TShot
 		Pod = pod,
 		Door = first.Door,
 		Dome = first.Dome,
-		Lift = Eyes.Plan(on, liftShot(pod), LIFT_SIDES),
+		Lift = Eyes.Plan(on, liftShot(pod), liftSides(pod)),
 	}
 end
 
--- Scene 11's camera at `t` (to `gone`, the cut), the pod drawn at `podAt`: its eye, what it looks at, its field of view.
-function Boarding.View(shots: TShots, t: number, podAt: Vector3, gone: number): (Vector3, Vector3, number)
+-- Scene 11's camera at `t`: its eye, what it looks at, its field of view.
+function Boarding.View(shots: TShots, t: number): (Vector3, Vector3, number)
 	local pod = shots.Pod
 	if t < T.DOME then
 		-- Quick in through the dome's wall, slow once inside: its lines never cross them for long.
@@ -284,11 +334,8 @@ function Boarding.View(shots: TShots, t: number, podAt: Vector3, gone: number): 
 		local from = Eyes.At(shots.Door, doorShot(pod), 1)
 		return from:Lerp(eye, ease(span(t, T.DOME, T.DOME + 0.8))), look, 54 + 4 * u
 	end
-	-- Up after it, then left behind by it: it goes out of the top of the frame on its fire, and the cut is on that.
-	local climbed = math.max(podAt.Y - pod.Y, 0)
-	local eye = Eyes.At(shots.Lift, liftShot(pod), 0)
-	local up = 5 + 30 * (1 - math.exp(-climbed / 30))
-	return eye, Vector3.new(podAt.X, pod.Y + up, podAt.Z), 62 + 5 * ease(span(t, T.BLAST, gone))
+	local eye, look = Eyes.At(shots.Lift, liftShot(pod), span(t, T.LIFT, T.BLAST + LIFT_TO))
+	return eye, look, Curve.At(LIFT.Fov, t - T.BLAST)
 end
 
 -- The run's lens behind a body at `pivot` headed `yaw`, `up` over it, on `side` (the door shot's).
@@ -462,6 +509,53 @@ function Boarding.DropRider(rider: TRider)
 	hiddenBodies.Show(rider.Model)
 	FootstepsController.Forget(rider.Model)
 	rider.Model:Destroy()
+end
+
+-- ============================== The lift-off's fire
+
+-- What burns out of its bells as it climbs, over the blaze every pod lifts off on (dropPodShow's): the climb's own long
+-- tail (scene 12's), so the two are one fire across the cut. It goes with the pod's rig.
+local FIRE = table.freeze({ Jet = 60, JetShade = 24, Tail = 80, TailShade = 34 })
+
+function Boarding.Fire(rig: dropPodRig.TRig)
+	local bells = Instance.new("Attachment")
+	bells.Name = "LiftFire"
+	bells.Position = dropPodRig.Points.Bell
+	bells.Parent = rig.Heart
+	local function emitter(name: string): ParticleEmitter
+		local made = Instance.new("ParticleEmitter")
+		made.Name = name
+		made.Texture = houseFire.Sprites.BLOCK
+		voxels.Dress(made)
+		made.LightInfluence = 0
+		made.Rate = math.round((FIRE :: any)[name] * fxBudget.Scale())
+		made.Rotation = NumberRange.new(0)
+		made.Parent = bells
+		return made
+	end
+	local jet: houseFire.TFire = {
+		Size = 3.2,
+		Life = NumberRange.new(0.12, 0.2),
+		Speed = NumberRange.new(26, 42),
+		Spread = 14,
+		Direction = Enum.NormalId.Bottom,
+		Rise = 0,
+		Drag = 2,
+	}
+	local tail: houseFire.TFire = {
+		Size = 3.8,
+		Life = NumberRange.new(0.4, 0.7),
+		Speed = NumberRange.new(20, 44),
+		Spread = 8,
+		Direction = Enum.NormalId.Bottom,
+		Rise = 0,
+		Drag = 1.5,
+		Colors = houseFire.LATE_RAMP,
+	}
+	houseFire.Tongue(emitter("Jet"), jet).LockedToPart = true
+	houseFire.Shade(emitter("JetShade"), jet).LockedToPart = true
+	houseFire.Tongue(emitter("Tail"), tail)
+	houseFire.Shade(emitter("TailShade"), tail)
 end
 
 -- ============================== The run

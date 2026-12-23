@@ -105,7 +105,7 @@ amounts.
 
 | Source | Currency | Type | Field 3 | From |
 | --- | --- | --- | --- | --- |
-| `Kill` | Gold, Shards | Gameplay | the shard type | Kills, jackpots in |
+| `Kill` | Gold, Shards | Gameplay | the shard type, `Teammate` for Gold off a teammate's kill | Kills, jackpots in |
 | `Wave` | Gold, Gems | Gameplay | | A wave cleared |
 | `Event` | Gold, Gems | Gameplay | the event | The run's events |
 | `Chest` | Gold, Gems | Gameplay | | A boss's chest |
@@ -114,9 +114,10 @@ amounts.
 | `Order` | Gems | Gameplay | | Daily and weekly orders (`Mission` before 2026-12-17) |
 | `RunMission` | Gems | Gameplay | | The mission a run was for, paid as a pod takes the player home |
 | `Achievement` | Gems | Gameplay | | |
+| `Index` | Gems | Gameplay | | |
 | `LevelReward` | Gems | Gameplay | | Both rows |
 | `Dissolve` | Shards | Shop | the shard type | A potion dissolved |
-| `DailyReward`, `Spin`, `Afk` | Gems | TimedReward | | |
+| `DailyReward`, `Comeback`, `Spin`, `Afk` | Gems | TimedReward | | |
 | `FreeReward` | Gems | Onboarding | the step | Like, group and the rest |
 | `Invite` | Gems | Onboarding | | A friend's first join |
 | `Code` | Gems | Code | the code | **Which code brought people back** |
@@ -161,7 +162,7 @@ amounts.
 | `ClassRun` | wave reached | class, result, map and difficulty | Which classes go far, and which nobody plays |
 | `WeaponTaken` | its level | tier, weapon | Which weapons are brought to runs and which are dead. Four a run |
 | `FirstBuy` | wave | what (`Weapon`, `Health`, `Ability`, `Chest`, `Reroll`), which of their runs | Do new players find that Gold is spent, and when. Runs started less these never bought anything |
-| `TutorialBeat` | seconds it took | the beat (a story phase: `Wave`, `Upgrade`, `Shoot`, `Charge`, ...; `Decoy`; `FirstMove`, `FirstShot`), how it ended | **Did the new player do it, or did the show do it for them?** `Played`, `Pressed` (the prompt by themselves), `PressedForThem` (its ladder ran out), `Ignored` (never done: the server went on), `Helped` (GOOBER's ray ended a wave they were not fighting), `Stuck` (forced on), `Left` (RETURN TO LOBBY in it). Many `PressedForThem` on one prompt: it is not understood |
+| `TutorialBeat` | seconds it took | the beat (a story phase: `Wave`, `Upgrade`, `Shoot`, `Charge`, ...; `Decoy`; `FirstMove`, `FirstShot`), how it ended | **Did the new player do it, or did the show do it for them?** `Played`, `Pressed` (the prompt by themselves), `PressedForThem` (its ladder ran out), `Ignored` (never done: the server went on), `Helped` (GOOBER's ray ended a wave they were not fighting), `Stuck` (forced on), `Left` (RETURN TO LOBBY in it), `Skipped` (held to skip: `Escape`, or `Intro` with the seconds of it they sat through; the scenes a skip runs past are not told to the onboarding funnel, though Roblox fills in the steps before a later one). Many `PressedForThem` on one prompt: it is not understood |
 | `TutorialMissed` | 1 | why: `Invited`, `Failed`, `GaveUp`, `SwitchedOff` | New players who start with no tutorial, and why |
 | `OnboardingLeft` | seconds on the step | the last step done, where (wave band, `Lobby`) | **Every drop before a first run is over**, with how long they stood there |
 | `PlayerDeath` | wave | what downed them, class, wave band | Which enemy or event kills, when, and whom. An event's blow is the event's name |
@@ -172,6 +173,7 @@ amounts.
 | `OrderDone` | 1 | board, order | Which orders nobody finishes (`MissionDone` before 2026-12-17) |
 | `AchievementDone` | 1 | achievement | The same for achievements |
 | `Offer` | 1 | offer, stage (`Shown`, `Asked`, `Bought`), wave band | Of who saw it, who bought it. `Revive` and `DoubleGems` are shown on the results (a doubling earned by its ad counts as `Bought`); `QuickRevive`, `RunWeapon` (the pads) and `MythicChest` (the trader robot's, also `Shown` as its stall opens) are asked for. The other Robux products are on Roblox's own pages |
+| `Comeback` | days away (1 for `Taken`) | `Back` or `Taken`, `Gift` or `No gift` | How many come back after 3 days or more and after how long, and whether the gift is taken |
 | `MarketVisit` | 1 | `Walk` or `Called`, `Bought` or `Nothing` | Does a visit to the Queen end in a purchase |
 | `CannotAfford` | 1 | kind, item, where | **What players want and cannot pay for**: a price too high, or the next thing to offer. Once a session for each thing, 20 at most. Kinds: `Weapon`, `WeaponLevel`, `MarketWeapon`, `Class`, `AbilityLevel`, `PotionSlot`, `RunWeapon`, `RunHealth`, `RunAbility`, `Reroll`, `Chest`, `Stall` (a good on the trader robot's stall), `StallDice` |
 

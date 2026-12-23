@@ -11,6 +11,11 @@ local robot: { [string]: { TCue } } = {
 		{ At = 0.665, Cue = "Brake" },
 		{ At = 2.586, Cue = "Cap" },
 	},
+	Cheese = {
+		{ At = 0.000, Cue = "ArmsCheese" },
+		{ At = 0.186, Cue = "Cap", Db = 2 },
+		{ At = 0.251, Cue = "Jump" },
+	},
 	Leave = {
 		{ At = 0.000, Cue = "ArmsLeave" },
 		{ At = 1.810, Cue = "Charge" },
@@ -80,6 +85,10 @@ local robot: { [string]: { TCue } } = {
 		{ At = 4.043, Cue = "Draw" },
 		{ At = 4.180, Cue = "Vases" },
 		{ At = 4.680, Cue = "Vases" },
+		{ At = 4.843, Cue = "Draw" },
+		{ At = 5.143, Cue = "Draw" },
+		{ At = 5.610, Cue = "Draw" },
+		{ At = 5.910, Cue = "Draw" },
 	},
 	Thanks = {
 		{ At = 0.000, Cue = "ArmsThanks" },
@@ -198,5 +207,5 @@ return table.freeze({
 	Chest = chest,
 	-- What the game plays on its own beat (a buy, a refusal, a relic landing in the shredder): how far into the take
 	-- that beat comes.
-	Leads = table.freeze({ Bought = 0.076, Refused = 0.097, Shredder = 0.197 }),
+	Leads = table.freeze({ Bought = 0.076, Refused = 0.097, Shredder = 0.197, Set = 0.077 }),
 })

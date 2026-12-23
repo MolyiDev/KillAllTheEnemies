@@ -23,8 +23,11 @@ local HEALTH = table.freeze({
 local Tune = table.freeze({
 	BASE_COUNT = 6,
 	COUNT_PER_ROUND = 4,
-	-- Each extra player adds this share of a solo round (GDD 7: scale pressure for party size).
-	COUNT_PER_EXTRA_PLAYER = 0.5,
+	-- Each extra player adds this share of a solo round (GDD 7: scale pressure for party size). A whole one (0.5 until
+	-- 2026-12-22): each player of an even squad kills and earns what a solo player does, never more, and the squad's
+	-- guns on a boss carry it a little further than one alone (Balance.md section 9, "The highest wave"); at 0.5 every
+	-- player of four was left with 0.63 of a solo player's Gold and got less far than alone.
+	COUNT_PER_EXTRA_PLAYER = 1,
 	-- What an ability's damage was set against: health growing this much a wave all run long (GetAbilityScale).
 	ABILITY_HEALTH_PER_ROUND = 0.15,
 	-- Each extra player adds this share of a solo boss's health.
@@ -79,8 +82,9 @@ RoundCore.BOSS_EVERY = MapsCore.BOSS_EVERY
 RoundCore.PREPARE_SECONDS = 5
 -- With this many bodies or fewer left to kill, nothing still to come, they are shown to everyone and outlined.
 RoundCore.LAST_SHOWN = 2
--- Spawns are metered so a round pours in rather than appearing at once; the client attaches up to eight rigs a
--- frame (EnemiesController), so this never outruns it.
+-- Spawns are metered so a round pours in rather than appearing at once, times the squad's scale (GetSquadScale: 80 a
+-- second for four); the client attaches up to eight rigs a frame (EnemiesController), so even that is in step at 10
+-- frames a second.
 RoundCore.SPAWNS_PER_SECOND = 20
 
 -- Game seconds between the kill that ends a boss's way and its arrival: the HUD's strip fills, charges, and lets it in.
@@ -124,11 +128,17 @@ function RoundCore.GetSkipAfterSeconds(round: number): number
 	return if round <= Tune.FAST_START_ROUNDS then 0 else Tune.SKIP_AFTER_SECONDS
 end
 
+-- How many times a solo wave's bodies a squad of `playerCount` gets (GetCount), and spawns as many times as fast
+-- (RoundService), so a squad's wave takes no longer to pour in than one alone's.
+function RoundCore.GetSquadScale(playerCount: number): number
+	return 1 + Tune.COUNT_PER_EXTRA_PLAYER * math.max(playerCount - 1, 0)
+end
+
 -- Ordinary bodies in `round`, a boss's wave's too: its boss is brought on by its way (RoundService), not counted.
+-- `playerCount`: the players the wave is sized for (squadShare.Squad: an idle one is not).
 function RoundCore.GetCount(round: number, playerCount: number): number
 	local solo = Tune.BASE_COUNT + Tune.COUNT_PER_ROUND * (round - 1)
-	local party = 1 + Tune.COUNT_PER_EXTRA_PLAYER * math.max(playerCount - 1, 0)
-	return math.floor(solo * party + 0.5)
+	return math.floor(solo * RoundCore.GetSquadScale(playerCount) + 0.5)
 end
 
 -- A body's health in `round` (HEALTH); past the last of its waves the last line goes on.

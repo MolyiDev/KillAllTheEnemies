@@ -14,6 +14,8 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
+local GraphicsQualityController =
+	require(script.Parent.Parent.Parent.GlobalClient.Controllers.GraphicsQualityController)
 local meteorFx = require(script.Parent.meteorFx)
 local meteorLayouts = require(script.Parent.Parent.Parent.GlobalClient.Utils.meteorLayouts)
 local meteorShapes = require(script.Parent.Parent.Parent.GlobalClient.Utils.meteorShapes)
@@ -109,6 +111,17 @@ local Tune = table.freeze({
 	-- SHELL_PAD studs wider than its prism every way, on these faces of it.
 	SHINE_SPEED = 30,
 	SHINE_FAST = 2,
+	-- It climbs only this near the camera (studs for each size it is drawn at, times the graphics Scale: past it a
+	-- pixel of the shine is less than one of the screen's), and below the High tier SHINE_LEAP pixels at a time: it is
+	-- ~35 Textures written a crystal.
+	SHINE_SEEN = 140,
+	SHINE_LEAP = 3,
+	-- What is in the camera's view: within VIEW_CONE of where it looks (a cosine) and VIEW_FAR of it (the tutorial's
+	-- scenes in space look from far off), or nearer than VIEW_BESIDE for each size it is drawn at. One at rest out of
+	-- it is not stepped at all: the tutorial stands 50, and they were 80% of what its code cost.
+	VIEW_CONE = 0.4,
+	VIEW_BESIDE = 20,
+	VIEW_FAR = 600,
 	SHELL_PAD = 0.05,
 	-- Its bars' colour (shineColorOf).
 	SHINE_BRIGHT = 2.4,
@@ -479,6 +492,8 @@ export type TCrystal = {
 	-- Sinking at its end: the clock it started; nil while it stands.
 	SinkFrom: number?,
 	IsAwake: boolean,
+	-- At rest out of the camera's view, and so not stepped.
+	IsAsleep: boolean,
 }
 
 -- The faces of a prism's shell the shine is laid on: every side and the top (its crown's facets look up).
@@ -650,6 +665,7 @@ function meteorPieces.NewCrystal(
 		LastStruck = 0,
 		SinkFrom = nil,
 		IsAwake = true,
+		IsAsleep = false,
 	}
 end
 
@@ -825,12 +841,23 @@ local function paintGlow(crystal: TCrystal, glow: number)
 	crystal.Light.Brightness = Tune.LIGHT_REST + (Tune.LIGHT_FULL - Tune.LIGHT_REST) * glow
 end
 
+-- Whether `crystal` may be in the camera's view, and how far from it.
+local function inView(crystal: TCrystal): (boolean, number)
+	local view = Workspace.CurrentCamera.CFrame
+	local offset = crystal.Feet + UP * (Tune.MIDDLE_UP * crystal.Scale) - view.Position
+	local distance = offset.Magnitude
+	local isAhead = distance < Tune.VIEW_FAR and view.LookVector:Dot(offset) > Tune.VIEW_CONE * distance
+	return isAhead or distance < Tune.VIEW_BESIDE * crystal.Scale, distance
+end
+
 -- The shine a whole pixel up every prism when its place crosses one, faster as the fuse runs out; each prism's bars
 -- start at a place of their own, so they never climb in step.
-local function stepShine(crystal: TCrystal, dt: number)
+local function stepShine(crystal: TCrystal, dt: number, distance: number)
 	crystal.ShineAt += dt * Tune.SHINE_SPEED * (1 + Tune.SHINE_FAST * crystal.Fuse)
-	local pixel = math.floor(crystal.ShineAt) % SHINE_TILE
+	local leap = if GraphicsQualityController.Tier() < GraphicsQualityController.HIGH then Tune.SHINE_LEAP else 1
+	local pixel = math.floor(crystal.ShineAt / leap) * leap % SHINE_TILE
 	if pixel == crystal.ShinePixel then return end
+	if distance > Tune.SHINE_SEEN * crystal.Scale * GraphicsQualityController.Scale() then return end
 	crystal.ShinePixel = pixel
 	for _, item in crystal.Prisms do
 		if not item.IsOn then continue end
@@ -1068,6 +1095,20 @@ function meteorPieces.Step(
 	frames: { CFrame },
 	count: number
 ): (number, boolean)
+	local isSeen, distance = inView(crystal)
+	local isStill = not crystal.IsAwake and crystal.GrownFrom == nil and crystal.SinkFrom == nil and left > Tune.WARN
+	if isStill and not isSeen and crystal.Jolt == Vector3.zero then
+		crystal.IsAsleep = true
+		return count, false
+	end
+	if crystal.IsAsleep then
+		crystal.IsAsleep = false
+		-- What lit it while nobody looked is long over.
+		for _, item in crystal.Prisms do
+			item.Flash = 0
+		end
+	end
+
 	crystal.Jolt *= math.exp(-Tune.JOLT_DECAY * dt)
 	if crystal.Jolt.Magnitude < 0.005 then crystal.Jolt = Vector3.zero end
 	local sinkFrom = crystal.SinkFrom
@@ -1080,7 +1121,7 @@ function meteorPieces.Step(
 		crystal.Shake = shake
 		crystal.Fuse = 1 - math.clamp(left / math.max(fuse, 1e-3), 0, 1)
 		paintGlow(crystal, glow)
-		stepShine(crystal, dt)
+		stepShine(crystal, dt, distance)
 	end
 	stepHum(crystal, clock, left)
 	local isSettling = settle(crystal, dt)

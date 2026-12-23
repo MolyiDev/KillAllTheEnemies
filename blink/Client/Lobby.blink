@@ -71,3 +71,12 @@ event TutorialSeen {
 	call: SingleAsync,
 	data: u8
 }
+
+-- The mission map has just shown me this mission's difficulty unlocking, so it is not played again.
+-- (TMission.Id, its place in MapsCore.DIFFICULTIES)
+event DifficultyShown {
+	from: Client,
+	type: Reliable,
+	call: SingleAsync,
+	data: (u8, u8)
+}

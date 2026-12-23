@@ -1,0 +1,8 @@
+-- The WELCOME BACK screen's request (ComebackService): take the gift. Whether it is owed and what it pays are the
+-- server's.
+event Take {
+	from: Client,
+	type: Reliable,
+	call: SingleAsync,
+	data: ()
+}

@@ -168,6 +168,7 @@ export type TWords = {
 	Root: Frame,
 	Set: (text: string) -> (),
 	Accent: (color: Color3) -> (),
+	SetLead: (isOn: boolean) -> (),
 	Show: () -> (),
 	Hide: () -> (),
 	Hop: () -> (),
@@ -236,6 +237,7 @@ function WorldWords.new(options: TOptions): TWords
 	local deepColor = accent:Lerp(INK, Tune.DEEP)
 	local glyphs: { TGlyph } = {}
 	local lead: TGlyph? = nil
+	local isLeadOff = false
 	local trail: TGlyph? = nil
 	-- The letters of the words now (the pictures round them apart), and every glyph drawn in order.
 	local letters: { TGlyph } = {}
@@ -544,7 +546,7 @@ function WorldWords.new(options: TOptions): TWords
 
 	local function rebuildOrder()
 		table.clear(order)
-		if lead then table.insert(order, lead) end
+		if lead and not isLeadOff then table.insert(order, lead) end
 		for _, glyph in letters do
 			table.insert(order, glyph)
 		end
@@ -747,6 +749,20 @@ function WorldWords.new(options: TOptions): TWords
 			end
 			if lead then tint(lead) end
 			if trail then tint(trail) end
+		end,
+		-- Its lead picture there or not (a price that is a word has no coin).
+		SetLead = function(isOn: boolean)
+			local picture = lead
+			if not picture or isLeadOff ~= isOn then return end
+			isLeadOff = not isOn
+			picture.State = "Hidden"
+			setVisible(picture, false)
+			rebuildOrder()
+			lay()
+			if isOn and isShown then
+				slam(picture, 0)
+				wake()
+			end
 		end,
 		Show = function()
 			if isShown then return end

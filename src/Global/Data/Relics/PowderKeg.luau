@@ -6,11 +6,12 @@ local TData = require(ReplicatedStorage.Types.TData)
 
 local data: TData.TRelic = {
 	Id = ERelicsIds.PowderKeg,
-	Name = "Powder Keg",
+	Name = "Boom Barrel",
 	Enabled = true,
 	Rarity = ERarities.Legendary,
 	Icon = EIcons.RelicPowderKeg,
-	Description = "Every {n}th explosion you cause is bigger and deals 5x damage",
+	ModelName = "PowderKeg",
+	Description = "Every 10th kill explodes. Every {n}th explosion you cause is bigger and deals 5x damage",
 	PercentScale = 1,
 	Kind = "Keg",
 	Numbers = {
@@ -19,6 +20,10 @@ local data: TData.TRelic = {
 		Most = 4,
 		Scale = 5,
 		Radius = 10,
+		-- An explosion of its own every so many kills, for the whole of the body's health, so it does something for a
+		-- holder with no Blast weapon and no other relic that bursts.
+		Kills = 10,
+		KillRadius = 8,
 	},
 }
 

@@ -55,6 +55,11 @@ local Tune = table.freeze({
 	TRIAL_CHECK_SECONDS = 5,
 })
 
+-- What GivePasses leaves out of a bundle: its caller gives all of these itself, and a gun already owned would be paid in
+-- Gems.
+local KEPT_KINDS =
+	table.freeze({ Gun = true, Class = true, Equipment = true, Cosmetic = true }) :: { [string]: boolean }
+
 local IS_MATCH = game.PlaceId == EPlaceIds.Game
 local GIFT_SENT = 0
 local GIFT_REFUSED = 1
@@ -259,6 +264,33 @@ function ShopService.GiveOffer(player: Player, offer: ShopCore.TOffer, from: str
 
 	ServerNetworkShop.Granted.Fire(player, offerIndex[offer.Name], from, refund)
 	return true
+end
+
+-- Gives `player` every pass and bundle they lack in one write, with no receipt on their screen (the console's `gift
+-- everything`): each one's Gems, spins, brews and outfit slots, but not its guns, classes, pieces or cosmetics (KEPT_KINDS).
+-- Returns how many were new.
+function ShopService.GivePasses(player: Player): number
+	local given = 0
+	DatabaseService.Update(player, function(profile)
+		local contents = {}
+		for _, offer in ShopCore.OFFERS do
+			if offer.GamePassId == 0 or ShopCore.HasPass(profile, offer.Name) then continue end
+			freeTrials.End(profile, offer.Name, true)
+			profile.Entitlements[offer.Name] = true
+			given += 1
+			for _, content in offer.Contents do
+				if not KEPT_KINDS[content.Kind] then table.insert(contents, content) end
+			end
+		end
+		if given == 0 then return false end
+		AnalyticsEventsService.SetSource(profile, EEconomySources.Console)
+		prizes.Grant(profile, contents, { IsRandomRestricted = ShopService.IsRandomRestricted(player) })
+		return true
+	end)
+	-- An outfit slot opened goes with the looks.
+	if given > 0 then EquipmentService.SyncLooks(player) end
+
+	return given
 end
 
 -- Takes a pass or bundle back from `player` (the console's `take offer`). What came in it is the caller's to take. One

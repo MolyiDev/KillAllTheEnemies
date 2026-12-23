@@ -267,6 +267,9 @@ export type TEnemy = {
 	AimPieces: { TEnemyAimPiece }?,
 	-- The maps it comes on (MapsCore names), for the draw and the lobby's index; nil for every map.
 	Maps: { string }?,
+	-- The boss (an EEnemiesIds) whose fight is the only place it comes in: the lobby's index asks for it once that boss
+	-- can be met (IndexCore). Nil for one waves are drawn from.
+	ComesWith: number?,
 
 	-- Gold its killer earns (GDD 17), before the round's scaling.
 	GoldDrop: number,
@@ -1292,6 +1295,8 @@ export type TRelic = {
 	-- Its picture, wherever it is shown: its model rendered at the angle relics.py gives it
 	-- (Assets/models/Relics/icons.py), an EIcons name.
 	Icon: string,
+	-- Its model: ReplicatedStorage.Models.Relics.<ModelName>.
+	ModelName: string,
 	Stats: { TRelicStat }?,
 	Kind: TRelicKind?,
 	-- The kind's own numbers, by name (each kind module says which it reads).
@@ -1314,7 +1319,7 @@ export type TPotion = {
 	-- false keeps it from players (DataCore's All); the console and what already holds it still reach it.
 	Enabled: boolean,
 	Shards: { number },
-	-- Its picture, rendered from its own model (Assets/models/Potions/icons.py), an EIcons name.
+	-- Its picture, rendered from its own model (Assets/models/Relics/icons.py Potions), an EIcons name.
 	Icon: string,
 	-- One line for the index: what it is like to drink.
 	Description: string,
@@ -1432,8 +1437,8 @@ export type TLookPlace = "Head" | "Torso" | "Legs" | "Extra" | "Aura" | "Movemen
 export type TMovement = "Glide" | "WingFlight" | "BroomRide" | "Stampede" | "ToadRide"
 
 -- The aura an aura cosmetic (TCosmetic.Aura) draws on its wearer: the Lich's soul fire (doomFx) or a champion's, by its
--- board (championAura).
-export type TAuraKind = "Lich" | "Kills" | "Wave" | "Both" | "Donations"
+-- board (championAura), or the Collector's toys (toyParade).
+export type TAuraKind = "Lich" | "Kills" | "Wave" | "Both" | "Donations" | "Collector"
 
 -- What a piece adds in a match: a passive (PassivesCore.PASSIVES says what each is and how it is written).
 export type TEquipmentStat = TPassive
@@ -1493,6 +1498,9 @@ export type TCosmetic = {
 	-- #1 on a board of this stat ("Both": on a board of each at once), and for LeaderboardsCore.CROWN_HOLD_SECONDS after
 	-- a lobby last saw them there, then taken back.
 	Leaderboard: ("Kills" | "Wave" | "Both" | "Donations")?,
+	-- An achievement's prize (AchievementsCore's `Cosmetic`), what to do for it as the locker's foot says it: owned for
+	-- good once it is done, and got no other way.
+	ForDoing: string?,
 	-- A donor's (the Donor Shades): owned for good by everybody who has donated anything (DonationsCore), given with the
 	-- first donation and to an earlier donor as they load (LeaderboardService).
 	IsDonor: boolean?,
@@ -1510,14 +1518,6 @@ export type TCosmetic = {
 	-- The colour slot its glow is (one of Colors): painted, the effects it throws are drawn in that colour (the Lich
 	-- Crown's fire, the Stone Wings' motes: EquipmentCore.GlowOf).
 	Glow: string?,
-}
-
--- Pieces made to be worn together (EquipmentCore.SETS): with one of them in every slot, the set adds its own Stats
--- on top of the pieces', or ties its pieces' tricks together (Text says how, on the set's row: TricksCore.SETS).
-export type TEquipmentSet = {
-	Name: string,
-	Stats: { TEquipmentBonus },
-	Text: string?,
 }
 
 -- What a piece does on its own in a match, past its stats (TricksCore.TRICKS has each one's numbers and words): the
@@ -1558,7 +1558,7 @@ export type TEquipment = {
 	MissionChance: number?,
 	-- Worn over the avatar's own hats and hair, hiding none of them (EquipmentCore.Covers), as TCosmetic's.
 	OverAccessories: boolean?,
-	-- The set it belongs to: a key of EquipmentCore.SETS.
+	-- The boss's set it belongs to, by name: a collection and a look, with no bonus of its own.
 	Set: string?,
 	-- Its own look's colour slots for the COLORS pass, as TCosmetic.Colors: the names, in its paint map's order, main
 	-- first. Saved by the piece's Name (its look's), so a slot's place is its saved key: never reorder them.

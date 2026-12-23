@@ -1,4 +1,4 @@
--- Blood Moon Idol: its holder's ultimate makes every other relic of theirs count one more copy for the relic's number of
+-- Blood Moon: its holder's ultimate makes every other relic of theirs count one more copy for the relic's number of
 -- seconds (RelicsService sets and ends it).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = require(script.Parent.Shared)

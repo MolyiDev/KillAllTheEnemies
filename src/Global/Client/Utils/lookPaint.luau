@@ -96,6 +96,9 @@ local NEAR_SCALE = 4
 local FAR_SCALE = 2
 -- A picture of a look (an outfit's thumbnail), a texel a pixel.
 local THUMB_SCALE = 1
+-- The longest side of an editable image, px: a texture too tall for its scale is drawn at the most that fits (fitScale).
+-- Only a running client refuses a longer one: Studio's edit mode makes it.
+local MAX_SIDE = 1024
 -- The paint map's heights, 0 to 63.
 local LEVELS = 64
 -- The most of a frame that this thread's part of the paintings takes, in seconds (the engine's own calls cannot be cut).
@@ -136,7 +139,7 @@ local hasWorkers = false
 local jobs: { [number]: TJob } = {}
 local jobCount = 0
 local lastJob = 0
--- Each glowing model's emissive mask at NEAR_SCALE, loaded once and kept; false once it failed, so it is not asked
+-- Each glowing model's emissive mask (maskOf), loaded once and kept; false once it failed, so it is not asked
 -- again; "Loading" while the first ask yields, so a second waits for it instead of loading its own.
 local masks: { [string]: EditableImage | false | "Loading" } = {}
 -- One mask is made at a time, so all of them together take one slice of a frame.
@@ -306,6 +309,11 @@ local function cellPixels(data: TDecoded, paints: { ColorsCore.TPaint }): { numb
 	return result
 end
 
+-- `scale`, or the most a texture of `size` can be drawn at within MAX_SIDE.
+local function fitScale(size: Vector2, scale: number): number
+	return math.clamp(MAX_SIDE // math.max(size.X, size.Y), 1, scale)
+end
+
 -- An empty image for the map at `scale`, nil when the client refuses one.
 local function newImage(data: TDecoded, scale: number): EditableImage?
 	local isOk, image = pcall(function()
@@ -316,8 +324,8 @@ local function newImage(data: TDecoded, scale: number): EditableImage?
 	return nil
 end
 
--- An image of the map at `scale` in `paints` and its pixels, nil when the client refuses one; built at once, or spread
--- over frames with a `pace`. `known`: its cellPixels, already worked out.
+-- An image of the map at `scale` (or the most that fits) in `paints` and its pixels, nil when the client refuses one;
+-- built at once, or spread over frames with a `pace`. `known`: its cellPixels, already worked out.
 local function paintedImage(
 	data: TDecoded,
 	scale: number,
@@ -326,6 +334,7 @@ local function paintedImage(
 	known: { number }?
 ): (EditableImage?, buffer)
 	local began = os.clock()
+	scale = fitScale(data.Map.Size, scale)
 	local colors = paintPixels.Pack(known or cellPixels(data, paints))
 	rest(pace)
 
@@ -345,8 +354,8 @@ local function paintedImage(
 	return image, pixels
 end
 
--- The emissive mask of model `modelName` at NEAR_SCALE (yields the first time), nil for a model with none or one that
--- could not load.
+-- The emissive mask of model `modelName` at NEAR_SCALE, or the most that fits (yields the first time), nil for a model
+-- with none or one that could not load.
 local function maskOf(modelName: string, data: TDecoded): EditableImage?
 	local id = data.Map.EmissiveMask
 	if not id then return nil end
@@ -367,14 +376,15 @@ local function maskOf(modelName: string, data: TDecoded): EditableImage?
 		local size = source.Size
 		local texels = source:ReadPixelsBuffer(Vector2.zero, size)
 		source:Destroy()
-		local pixels = buffer.create(size.X * size.Y * NEAR_SCALE * NEAR_SCALE * 4)
+		local scale = fitScale(size, NEAR_SCALE)
+		local pixels = buffer.create(size.X * size.Y * scale * scale * 4)
 		local pace: TPace = { From = os.clock() }
 		for y = 0, size.Y - 1 do
-			paintPixels.Enlarge(texels, size.X, y, y, pixels, NEAR_SCALE)
+			paintPixels.Enlarge(texels, size.X, y, y, pixels, scale)
 			rest(pace)
 		end
-		local scaled = AssetService:CreateEditableImage({ Size = size * NEAR_SCALE })
-		scaled:WritePixelsBuffer(Vector2.zero, size * NEAR_SCALE, pixels)
+		local scaled = AssetService:CreateEditableImage({ Size = size * scale })
+		scaled:WritePixelsBuffer(Vector2.zero, size * scale, pixels)
 		return scaled
 	end)
 	if hasTurn then isMasking = false end
@@ -558,6 +568,7 @@ end
 -- Begins `entry`'s painting: its image, and a band of it to each worker.
 local function send(entry: TShared, data: TDecoded, scale: number, paints: { ColorsCore.TPaint })
 	local began = os.clock()
+	scale = fitScale(data.Map.Size, scale)
 	local colors = paintPixels.Pack(cellPixels(data, paints))
 	local image = newImage(data, scale)
 	if not image then
@@ -764,13 +775,14 @@ local function litPixels(data: TDecoded, colors: { number }): { number }
 	return result
 end
 
--- A painting of its own on `parts` at NEAR_SCALE (the classes screen's avatar and preview), which a pick repaints in
+-- A painting of its own on `parts`, as up close (the classes screen's avatar and preview), which a pick repaints in
 -- place with the paint wave. Nil for a model with no paint map, or when painting fails.
 function lookPaint.Live(parts: { BasePart }, modelName: string, paints: { ColorsCore.TPaint }): TLive?
 	local data = decode(modelName)
 	if not data then return nil end
 	local shown = cellPixels(data, paints)
-	local image, pixels = paintedImage(data, NEAR_SCALE, paints, nil, shown)
+	local scale = fitScale(data.Map.Size, NEAR_SCALE)
+	local image, pixels = paintedImage(data, scale, paints, nil, shown)
 	if not image then return nil end
 	local painted = image :: EditableImage
 	local owns: { [BasePart]: SurfaceAppearance? } = {}
@@ -805,12 +817,12 @@ function lookPaint.Live(parts: { BasePart }, modelName: string, paints: { Colors
 	end
 
 	local function show()
-		painted:WritePixelsBuffer(Vector2.zero, data.Map.Size * NEAR_SCALE, pixels)
+		painted:WritePixelsBuffer(Vector2.zero, data.Map.Size * scale, pixels)
 	end
 
 	-- Every texel in `to`.
 	local function drawWhole()
-		paintPixels.Cells(data.Cells, to, data.Width, 0, data.Height - 1, pixels, NEAR_SCALE)
+		paintPixels.Cells(data.Cells, to, data.Width, 0, data.Height - 1, pixels, scale)
 	end
 
 	-- The texels of heights `first` to `last` in `colors`.
@@ -818,7 +830,7 @@ function lookPaint.Live(parts: { BasePart }, modelName: string, paints: { Colors
 		if last < first then return end
 		local order, starts = data.Order :: buffer, data.Starts :: buffer
 		local from, past = buffer.readu32(starts, first * 4), buffer.readu32(starts, (last + 1) * 4)
-		paintPixels.Some(order, from, past - 1, data.Cells, colors, data.Width, pixels, NEAR_SCALE)
+		paintPixels.Some(order, from, past - 1, data.Cells, colors, data.Width, pixels, scale)
 	end
 
 	-- Every texel under the wave's front `front` (in the map's heights) in its new colour, those in the band lit, the

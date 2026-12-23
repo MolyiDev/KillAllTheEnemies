@@ -20,6 +20,7 @@ local Photo = require(script.Parent.Photo)
 local Planet = require(script.Parent.Planet)
 local Print = require(script.Parent.Print)
 local Skull = require(script.Parent.Skull)
+local StallCues = require(script.Parent.Parent.StallController.Cues)
 local Pieces = require(script.Parent.Parent.StallController.Pieces)
 local Rig = require(script.Parent.Parent.StallController.Rig)
 local bravoFace = require(script.Parent.Parent.Parent.Utils.bravoFace)
@@ -377,6 +378,8 @@ export type TEscape = {
 	Planet: Planet.TPlanet?,
 	-- Where the planet stands (its top toward the pod), before it is turned.
 	PlanetFrame: CFrame,
+	-- How it is turned for where the pod stood to be under them (Planet.Topped).
+	PlanetTop: CFrame,
 	-- When it was first drawn (os.clock), unseen under scene 11 (Planet.Ghost).
 	DrawnAt: number?,
 	-- The photo (Photo) and who is in it: the body copied for it, GOOBER (made with the escape so its clips load), the
@@ -409,6 +412,9 @@ export type TEscape = {
 	Clear: clearView.TView?,
 	Shake: number,
 	IsInside: boolean,
+	-- Held to skip: when (os.clock), the picture going black over PodCore.SKIP_FADE_SECONDS, and then cut to its results.
+	SkippedAt: number?,
+	IsCut: boolean,
 }
 
 local function shake(clock: number, magnitude: number): CFrame
@@ -428,8 +434,8 @@ end
 -- ============================== The scene
 
 -- GOOBER for the photo, made with the escape so its clips have loaded by then (Rig.Warm): StallController's own robot,
--- rig and thruster, handed to Photo as what it needs. The zombie's head Kane holds up in it is fetched now too (its
--- mesh is made from its asset, which yields).
+-- rig, thruster and its clips' own sounds, handed to Photo as what it needs. The zombie's head Kane holds up in it is
+-- fetched now too (its mesh is made from its asset, which yields).
 local function newRobot(): Photo.TRobot
 	local holder = Instance.new("Folder")
 	holder.Name = "PhotoRobot"
@@ -437,6 +443,9 @@ local function newRobot(): Photo.TRobot
 	local robot = Pieces.NewRobot(Tune.PHOTO_SET * CFrame.new(0, 0, -60), holder)
 	local rig = robot.Rig
 	if rig then Rig.Warm(rig) end
+	-- Its sounds as at its stall, from the clip playing and how far into it the last frame was.
+	local cues = StallCues.New()
+	local startedAt, last, steppedAt = 0, 0, 0
 	trophyHead.Warm()
 	squadProps.Warm()
 	return {
@@ -451,17 +460,30 @@ local function newRobot(): Photo.TRobot
 		end,
 		Play = function(clip: string, clock: number, blend: number?)
 			if not rig then return end
+			StallCues.Cut(cues)
+			startedAt, last = clock, -1e-6
 			Rig.Play(rig, clip, clock, if blend == 0 then nil else blend)
 			-- A cut: nothing carried over from the pose before.
 			if blend == 0 then rig.Blend:Cancel() end
 		end,
 		Step = function(clock: number)
-			if rig then Rig.Step(rig, clock) end
+			if not rig then return end
+			Rig.Step(rig, clock)
+			local playing, body = rig.Playing, rig.Parts.Root
+			local into = clock - startedAt
+			if playing and body then StallCues.Passed(cues, "Robot", playing, last, into, body) end
+			last = into
+			StallCues.Step(cues, clock - steppedAt)
+			steppedAt = clock
+		end,
+		Hush = function()
+			StallCues.Clear(cues)
 		end,
 		Thrust = function(power: number, dt: number)
 			Pieces.ThrustRobot(robot, power, dt)
 		end,
 		Destroy = function()
+			StallCues.Clear(cues)
 			if rig then
 				Rig.Destroy(rig)
 			else
@@ -494,6 +516,7 @@ function Escape.New(character: Model?, args: TArgs): TEscape
 		Drive = nil,
 		Planet = nil,
 		PlanetFrame = CFrame.identity,
+		PlanetTop = Planet.Topped(args.Pod.Position),
 		DrawnAt = nil,
 		Character = character,
 		Photo = nil,
@@ -516,6 +539,8 @@ function Escape.New(character: Model?, args: TArgs): TEscape
 		FromFov = if run then run.Fov else 50,
 		Shake = 0,
 		IsInside = false,
+		SkippedAt = nil,
+		IsCut = false,
 	}
 	-- Out of the black onto the pod's door, or straight on from the run's camera.
 	if not run or run.IsCut then
@@ -536,18 +561,6 @@ function Escape.New(character: Model?, args: TArgs): TEscape
 		escape.Rider, escape.Body, escape.Model = rider, rider.Body, rider.Model
 	end
 	return escape
-end
-
--- The photo's sounds: { group, name, volume }.
-local PHOTO_SOUNDS: { [string]: { any } } = table.freeze({
-	-- Its timer: the round's countdown tick, climbing.
-	Tick = { "UI", "CountdownTick" },
-	-- The jacket it is kept in.
-	Jacket = { "UI.Shared", "EquipCloth" },
-})
-local function photoCue(name: string, pitch: number?)
-	local sound = PHOTO_SOUNDS[name]
-	SoundsCore.PlayUINamed(sound[1], sound[2], pitch, sound[3])
 end
 
 -- Whether the photo's work may still wait for something being fetched.
@@ -606,7 +619,6 @@ local function newPhoto(escape: TEscape): Photo.TPhoto
 		Mood = bravoFace.SetMood,
 		Still = bravoFace.SetStill,
 		Faces = bravoFace.Step,
-		Cue = photoCue,
 	}, pause)
 end
 
@@ -919,6 +931,19 @@ local function roundAt(t: number): CFrame
 	return Fall.CABIN * Tune.ROUND * CFrame.Angles(Climb.Upright(t - T.CUT_SPACE), 0, 0)
 end
 
+-- The cabin's light on its rider, `at` on `host`.
+local function faceLight(at: CFrame, host: BasePart)
+	local spot = Instance.new("Attachment")
+	spot.CFrame = at
+	local face = Instance.new("PointLight")
+	face.Color = Tune.FACE_COLOR
+	face.Brightness = Tune.FACE_BRIGHTNESS
+	face.Range = Tune.FACE_RANGE
+	face.Shadows = false
+	face.Parent = spot
+	spot.Parent = host
+end
+
 -- Out of the world into the pod at the window: the cabin stood apart, lit as inside, the planet ahead and below.
 local function goInside(escape: TEscape)
 	if escape.IsInside then return end
@@ -937,12 +962,7 @@ local function goInside(escape: TEscape)
 	holder.Transparency = 1
 	holder.Size = Vector3.one * 0.2
 	holder.CFrame = Fall.CABIN * Tune.FACE_LIGHT
-	local face = Instance.new("PointLight")
-	face.Color = Tune.FACE_COLOR
-	face.Brightness = Tune.FACE_BRIGHTNESS
-	face.Range = Tune.FACE_RANGE
-	face.Shadows = false
-	face.Parent = holder
+	faceLight(CFrame.identity, holder)
 	holder.Parent = Workspace
 	escape.FaceLight = holder
 	local cabin = dropPodRig.New()
@@ -1020,15 +1040,13 @@ local function turnPlanet(escape: TEscape, age: number, eye: Vector3)
 	local planet = escape.Planet
 	if not planet then return end
 	placePlanet(escape, Climb.Planet(age))
-	planet.Frame = escape.PlanetFrame * Climb.Turned(age, Tune.PLANET_AXIS, escape.Clock < T.INSERT)
+	planet.Frame = escape.PlanetFrame * Climb.Turned(age, Tune.PLANET_AXIS, escape.Clock < T.INSERT) * escape.PlanetTop
 	Planet.Fit(planet, eye)
 end
 
--- Scene 11: LIFT-OFF's camera (0 to T.CUT_SPACE), the pod where it is drawn now.
+-- Scene 11: LIFT-OFF's camera (0 to T.CUT_SPACE).
 local function outside(escape: TEscape, t: number): (Vector3, Vector3, number)
-	local pod = escape.Pod
-	local at = if pod then pod.Frame.Position else escape.Args.Pod.Position
-	return Boarding.View(escape.Shots, t, at, T.CUT_SPACE)
+	return Boarding.View(escape.Shots, t)
 end
 
 -- The picture's height on the screen's while its moment plays: the whole of it between the letterbox's bars as drawn
@@ -1313,6 +1331,13 @@ end
 
 -- A frame of the escape; gives back the camera.
 function Escape.Step(escape: TEscape, dt: number): (CFrame, number)
+	if escape.IsCut then
+		-- Only its results are left, on the black.
+		escape.Clock += dt
+		Overlay.Step(escape.Overlay, dt)
+		local camera = Workspace.CurrentCamera
+		return camera.CFrame, camera.FieldOfView
+	end
 	-- Come to the planet too soon for its pictures (`tutorial scene` straight to it): held in the cut's white.
 	local drawnAt = escape.DrawnAt
 	if escape.IsInside and drawnAt and os.clock() - drawnAt < Tune.PLANET_WARM and escape.Clock < T.WINDOW then
@@ -1338,8 +1363,22 @@ function Escape.Step(escape: TEscape, dt: number): (CFrame, number)
 		if escape.Dome then domeFx.Burst(escape.Dome) end
 		escape.Dome = nil
 		escape.Shake = 1.4
+		-- Its lights and its cabin up with its fire, as the climb has them: its rider is seen going.
+		if pod then
+			local rig = pod.Rig
+			dropPodRig.Cabin(rig, 1)
+			dropPodRig.Lamp(rig, 1)
+			dropPodRig.Lights(rig, dropPodRig.LIGHTS)
+			dropPodRig.Slit(rig, dropPodRig.Colors.Ready)
+			local glass = rig.Model:FindFirstChild("Glass")
+			if glass and glass:IsA("BasePart") then glass.Transparency = Tune.GLASS end
+			Boarding.Fire(rig)
+			faceLight(Tune.FACE_LIGHT, rig.Heart)
+		end
 		args.OnBeat("Lift")
 	end
+	-- Out of the dusk with it: the sky darkens to the climb's as the dig falls away.
+	if t >= T.BLAST and t < T.CUT_SPACE then Look.LiftOff(t - T.BLAST, T.CUT_SPACE - T.BLAST) end
 	if pod then dropPodShow.Step(pod, t, dt) end
 	-- The commander's last strides in and up, then riding in it: the copy goes with the pod until the cut inside.
 	local rider = escape.Rider
@@ -1367,7 +1406,7 @@ function Escape.Step(escape: TEscape, dt: number): (CFrame, number)
 	if escape.Work then escape.Work() end
 	if once(escape, "made", T.LIVE - 0.05) then finishWork(escape) end
 	-- The hand in under the jacket, and the photo slid back in.
-	if once(escape, "reach", T.DRAW + 0.35) then photoCue("Jacket") end
+	if once(escape, "reach", T.DRAW) then SoundsCore.PlayFlatNamed("Station.Photo", "Out") end
 	if once(escape, "away", T.BACK + 0.25) then SoundsCore.PlayFlatNamed("Station.Photo", "Away") end
 	-- Into the commander's own eyes, the photo coming up before them; and out of them again.
 	if once(escape, "eyes", T.INSERT) then
@@ -1385,6 +1424,8 @@ function Escape.Step(escape: TEscape, dt: number): (CFrame, number)
 			Photo.Live(photo)
 			-- All they do in it, baked on Photo's beats (BEATS, THROWN, CAUGHT): a beat moved asks for a new bake.
 			SoundsCore.PlayFlatNamed("Station.Photo", "Day")
+			-- GOOBER's timer, closing in on the flash (T.FLASH).
+			SoundsCore.PlayFlatNamed("Station.Photo", "Timer")
 		end
 		Photo.Step(photo, dt)
 	end
@@ -1493,7 +1534,9 @@ function Escape.Step(escape: TEscape, dt: number): (CFrame, number)
 	return frame, fov
 end
 
-function Escape.Destroy(escape: TEscape)
+-- Everything it drew let go of but its overlay (the letterbox and the black).
+local function strike(escape: TEscape)
+	Look.LiftOff(nil)
 	goOut(escape)
 	if escape.Planet then Planet.Destroy(escape.Planet) end
 	escape.Planet = nil
@@ -1502,6 +1545,7 @@ function Escape.Destroy(escape: TEscape)
 	if escape.Dome then domeFx.Drop(escape.Dome) end
 	escape.Dome = nil
 	if escape.Rider then Boarding.DropRider(escape.Rider) end
+	escape.Rider = nil
 	if escape.Clear then clearView.Release(escape.Clear, true) end
 	escape.Clear = nil
 	if escape.Robot then escape.Robot.Destroy() end
@@ -1510,6 +1554,35 @@ function Escape.Destroy(escape: TEscape)
 	escape.EyeFire = nil
 	if escape.Dead then Skull.Destroy(escape.Dead) end
 	escape.Dead = nil
+end
+
+-- Held to skip: it plays on under a black coming in. False with nothing left to skip (its own black is in).
+function Escape.Skip(escape: TEscape): boolean
+	if escape.SkippedAt or escape.Clock >= T.BLACK then return false end
+	escape.SkippedAt = os.clock()
+	Overlay.Black(escape.Overlay, 1, 1 / PodCore.SKIP_FADE_SECONDS)
+	return true
+end
+
+-- Whether a skip has gone to black, and is to be cut (Cut).
+function Escape.IsDark(escape: TEscape): boolean
+	local skippedAt = escape.SkippedAt
+	return skippedAt ~= nil and not escape.IsCut and os.clock() - skippedAt >= PodCore.SKIP_FADE_SECONDS
+end
+
+-- The skip's cut: nothing of the scene is left but the black, with its results up on it as at its own end.
+function Escape.Cut(escape: TEscape)
+	escape.IsCut = true
+	Overlay.Black(escape.Overlay, 1)
+	strike(escape)
+	escape.Clock = T.RESULTS
+	-- The dig emptied, as its cut inside does: nobody is heard clawing under the results.
+	if not escape.Done.inside then escape.Args.OnBeat("Clear") end
+	if not escape.Done.results then escape.Args.OnBeat("Results") end
+end
+
+function Escape.Destroy(escape: TEscape)
+	strike(escape)
 	escape.Overlay.Destroy()
 end
 

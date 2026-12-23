@@ -10,6 +10,7 @@ local data: TData.TRelic = {
 	Enabled = true,
 	Rarity = ERarities.Legendary,
 	Icon = EIcons.RelicGhostCandle,
+	ModelName = "GhostCandle",
 	Description = "A blow that would down you leaves you at half health instead ({n} a run)",
 	PercentScale = 1,
 	Kind = "Candle",

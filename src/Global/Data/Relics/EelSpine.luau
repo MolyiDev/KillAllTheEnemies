@@ -6,10 +6,11 @@ local TData = require(ReplicatedStorage.Types.TData)
 
 local data: TData.TRelic = {
 	Id = ERelicsIds.EelSpine,
-	Name = "Eel Spine",
+	Name = "Zap Bones",
 	Enabled = true,
 	Rarity = ERarities.Rare,
 	Icon = EIcons.RelicEelSpine,
+	ModelName = "EelSpine",
 	Description = "Your hits arc lightning to {n} nearby monsters for 30% of the hit",
 	PercentScale = 1,
 	Kind = "Arc",

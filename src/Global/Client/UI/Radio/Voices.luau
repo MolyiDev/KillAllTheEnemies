@@ -52,5 +52,8 @@ return table.freeze({
 		["On me again."] = "OnMeAgain",
 		["A bigger pop. They'll hate it."] = "BiggerPop",
 		["You're ready, Commander. Drop in alone, or bring friends!"] = "YourCall",
+		["Commander! I kept your streak safe!"] = "StreakSafe",
+		["Commander! Your next prize is waiting!"] = "NextPrize",
+		["And I saved you a gift!"] = "SavedGift",
 	}),
 })

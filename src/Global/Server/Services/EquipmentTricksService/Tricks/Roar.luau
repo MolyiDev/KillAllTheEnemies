@@ -46,7 +46,7 @@ function Roar.Guard(wearer: Types.TWearer, amount: number, _from: Vector3?, now:
 end
 
 local function roar(wearer: Types.TWearer, state: TState, now: number)
-	local recharge = TricksCore.Recharge("Roar", wearer.SetName)
+	local recharge = TricksCore.Recharge("Roar")
 	state.ReadyAt = now + recharge
 	state.RoaringUntil = now + ROAR.SECONDS
 	local feet = wearer.Root.Position - Vector3.yAxis * Tune.ROOT_HEIGHT

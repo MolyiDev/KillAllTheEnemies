@@ -8,6 +8,7 @@ local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local DifficultyLook = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.DifficultyLook)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
+local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local TextFit = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TextFit)
@@ -15,6 +16,7 @@ local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Tra
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local MapsCore = require(ReplicatedStorage.GlobalShared.Core.MapsCore)
 local MissionsCore = require(ReplicatedStorage.GlobalShared.Core.MissionsCore)
+local padlock = require(script.Parent.Parent.Parent.Parent.Utils.padlock)
 local Types = require(script.Parent.Parent.Types)
 local TData = require(ReplicatedStorage.Types.TData)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
@@ -53,6 +55,18 @@ local HEAT_PERIOD = 0.45
 -- The soft light a mission's picture stands on.
 Parts.SOFT = "rbxassetid://131076345923453"
 
+-- A difficulty unlocking on its card, seconds: the first starts this long after the screen comes in, or after its
+-- mission is put on the page; each next one STEP later. What the one after it asks for is told TOLD_AFTER its padlock
+-- has gone, over TOLD. LAST is one card's whole moment.
+Parts.Unlock = table.freeze({
+	AFTER_OPEN = 0.85,
+	AFTER_TURN = 0.45,
+	STEP = 1.35,
+	TOLD_AFTER = 0.42,
+	TOLD = 0.32,
+	LAST = 2.4,
+})
+
 -- A party by its size.
 Parts.PARTY_NAMES = table.freeze({ "SOLO", "DUO", "TRIO", "QUAD" })
 -- Room either side of a difficulty tag's word (DifficultyTag), both sides together.
@@ -68,10 +82,6 @@ function Parts.PickedMission(state: Types.TLobbyState): TData.TMission
 	return MissionsCore.Of(state.PickMission()) or MissionsCore.LIST[1]
 end
 
-function Parts.PickedMap(state: Types.TLobbyState): MapsCore.TMap
-	return MissionsCore.MapOf(Parts.PickedMission(state))
-end
-
 -- The mission pad `pad` is for.
 function Parts.MissionOf(pad: Types.TPadView): TData.TMission
 	return MissionsCore.Of(pad.Mission()) or MissionsCore.LIST[1]
@@ -84,9 +94,92 @@ function Parts.IsMissionOpen(state: Types.TLobbyState, id: number): boolean
 	return MapsCore.IsUnlockedBy(MissionsCore.MapOf(mission), state.Level(), state.BossKills())
 end
 
--- Whether difficulty `index` (MapsCore.DIFFICULTIES) is open to this player on `map`. Read every frame by the pads.
-function Parts.IsDifficultyOpen(state: Types.TLobbyState, map: MapsCore.TMap, index: number): boolean
-	return MapsCore.IsDifficultyOpenBy(index, state.DifficultyBests()[map.Name])
+-- Whether difficulty `index` (MapsCore.DIFFICULTIES) is open to this player on `mission`. Read every frame by the pads.
+function Parts.IsDifficultyOpen(state: Types.TLobbyState, mission: TData.TMission, index: number): boolean
+	return MapsCore.IsDifficultyOpenBy(index, state.DifficultyBests()[mission.Name])
+end
+
+-- How long `count` unlocks one after the other take.
+function Parts.UnlockSeconds(count: number): number
+	return Parts.Unlock.STEP * (count - 1) + Parts.Unlock.LAST
+end
+
+export type TLock = {
+	-- Seconds into its padlock's opening (Utils/padlock): 0 shut, past its end once gone.
+	Unlocking: () -> number,
+	-- Drawn locked: shut for this player, or its padlock still to give.
+	IsLocked: () -> boolean,
+	-- Its padlock has just given on the page: false for one open from before.
+	HasPopped: () -> boolean,
+	-- When it gave (-math.huge from before, math.huge still shut), and seconds since.
+	PoppedAt: () -> number,
+	Since: () -> number,
+	-- 0 to 1: how much of what it asks for is told, only once the one before it is open; and when that starts.
+	Told: () -> number,
+	ToldAt: () -> number,
+	-- It is being told on the page: false for one told from before.
+	IsTelling: () -> boolean,
+}
+
+-- Whether an unlock's moment is one that plays, not one past (-math.huge) or still shut (math.huge).
+local function isPlayed(at: number): boolean
+	return at ~= -math.huge and at ~= math.huge
+end
+
+-- How difficulty `order` of the mission on the page is drawn as its unlocks play (state.UnlockAt).
+function Parts.DifficultyLock(state: Types.TLobbyState, order: number): TLock
+	local Unlock = Parts.Unlock
+	-- When the padlock of `index` starts to give.
+	local function startOf(index: number): number
+		if not Parts.IsDifficultyOpen(state, Parts.PickedMission(state), index) then return math.huge end
+		local at, from = state.UnlockAt(), state.UnlockFrom()
+		if at == -math.huge or index <= from then return -math.huge end
+		return at + Unlock.STEP * (index - from - 1)
+	end
+	local startAt = derive(function(): number
+		return startOf(order)
+	end)
+	local poppedAt = derive(function(): number
+		return startAt() + padlock.OPEN_SECONDS
+	end)
+	local toldAt = derive(function(): number
+		local gate = MapsCore.DifficultyGate(order)
+		return if gate then startOf(gate) + padlock.OPEN_SECONDS + Unlock.TOLD_AFTER else -math.huge
+	end)
+	-- Read off the clock only between its two ends, so a card at rest is never worked out again.
+	local unlocking = derive(function(): number
+		local at = startAt()
+		if at == math.huge then return 0 end
+		if at == -math.huge then return Unlock.LAST end
+		return math.clamp(state.Now() - at, 0, Unlock.LAST)
+	end)
+	local isLocked = derive(function(): boolean
+		return unlocking() < padlock.OPEN_SECONDS
+	end)
+	local told = derive(function(): number
+		local at = toldAt()
+		if at == math.huge then return 0 end
+		if at == -math.huge then return 1 end
+		return Motion.Decelerate(Progress(state.Now(), at, Unlock.TOLD))
+	end)
+
+	return {
+		Unlocking = unlocking,
+		IsLocked = isLocked,
+		HasPopped = derive(function(): boolean
+			-- isPlayed holds back a card shut on the new mission: as it turns, isLocked is the last one's for a pass.
+			return state.IsChoosing() and isPlayed(startAt()) and not isLocked()
+		end),
+		PoppedAt = poppedAt,
+		Since = derive(function(): number
+			return unlocking() - padlock.OPEN_SECONDS
+		end),
+		Told = told,
+		ToldAt = toldAt,
+		IsTelling = derive(function(): boolean
+			return state.IsChoosing() and isPlayed(toldAt()) and isLocked() and told() > 0
+		end),
+	}
 end
 
 function Parts.Label(props: { [any]: any }): TextLabel
@@ -269,6 +362,16 @@ function Parts.Heat(state: Types.TLobbyState): (() -> number, () -> Color3)
 		return Parts.DIFFICULTY_COLORS[state.PickDifficulty()] or Palette.Green
 	end, HEAT_PERIOD)
 	return heat, color
+end
+
+-- The clock for words that land at `at()` (Lettered's Clock), held once they have: at rest nothing hung off it is worked
+-- out again.
+function Parts.LandingClock(state: Types.TLobbyState, at: () -> number): () -> number
+	return derive(function(): number
+		local landsAt = at()
+		if not isPlayed(landsAt) then return 0 end
+		return math.min(state.Now(), landsAt + Lettered.LAND_SECONDS)
+	end)
 end
 
 -- 0 to 1 over `seconds` from the stamp `at()` (and `delay` after it), read off the clock only while it runs.

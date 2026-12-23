@@ -27,6 +27,7 @@ local NavService = require(script.Parent.NavService)
 local crowdFlow = require(script.Parent.Parent.Utils.crowdFlow)
 local director = require(script.Parent.Parent.Utils.director)
 local passives = require(script.Parent.Parent.Utils.passives)
+local squadShare = require(script.Parent.Parent.Utils.squadShare)
 local unsavedRun = require(script.Parent.Parent.Utils.unsavedRun)
 local upgradeStats = require(script.Parent.Parent.Utils.upgradeStats)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
@@ -36,6 +37,7 @@ local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
 local SwitchesCore = require(ReplicatedStorage.GlobalShared.Core.SwitchesCore)
 local ArenaCore = require(ReplicatedStorage.Shared.Core.ArenaCore)
 local BannerCore = require(ReplicatedStorage.Shared.Core.BannerCore)
+local ChestsCore = require(ReplicatedStorage.Shared.Core.ChestsCore)
 local EnemiesCore = require(ReplicatedStorage.Shared.Core.EnemiesCore)
 local RoundCore = require(ReplicatedStorage.Shared.Core.RoundCore)
 local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
@@ -97,6 +99,9 @@ local Tune = table.freeze({
 	-- are lost in the crowd; a few sinking in the first waves read as a bug.
 	SURGE_FROM_ROUND = 6,
 	SURGE_CROWD = 40,
+	-- How often who has a part in a teammate's kill is counted, and what they are owed of its Gold paid: one send for
+	-- a volley's thirty kills, not thirty.
+	SHARE_SECONDS = 0.25,
 })
 
 -- A flow pass's step of steadyRuns' average.
@@ -148,6 +153,8 @@ RoundService.RecordKey = "Baseplate:Solo"
 RoundService.MapName = MapsCore.DEFAULT
 -- The run's difficulty (MapsCore.DIFFICULTIES), set with them: its clears open the next one on this map.
 RoundService.Difficulty = MapsCore.DIFFICULTIES[1]
+-- The run's mission (TMission.Name), nil for none: MissionsService sets it. Its difficulties open on this run's bosses.
+RoundService.MissionName = nil :: string?
 -- Set from the console. The wave being fought stays open, since what it has still to spawn is not cleared.
 RoundService.IsSpawningPaused = false
 -- What every kill pays is times this (the admins' disco: MatchAbuseService).
@@ -167,6 +174,8 @@ RoundService.OnRoundStarted = Signal.new()
 RoundService.OnRestStarted = Signal.new()
 
 local prepareEndsAt = 0
+-- TimeCore.GameClock the squad's shares are next counted and paid at (stepShares).
+local nextShareAt = 0
 -- A boss has fallen (or a boss wave with no boss cleared): the next countdown with nothing left open is a rest first,
 -- and nothing is skipped until then, or a skip every wave (auto-skip) would keep a wave open and the rest away for good.
 local isRestOwed = false
@@ -212,6 +221,8 @@ local steadyRuns: { [number]: vector } = {}
 -- asks), and the surges on their way: the bodies gone under for them and how many of the wave's owed come with them.
 local paces: { [Player]: director.TPlayer } = {}
 local wavePour = 1
+-- How many times a solo wave's rate the waves spawn at: the newest one's squad's (RoundCore.GetSquadScale).
+local squadPour = 1
 type TSurge = { Player: Player, RiseAt: number, Bodies: { jecs.Entity<any> }, Owed: number }
 local surges: { TSurge } = {}
 local reusableRootPlayers: { Player? } = {}
@@ -388,7 +399,10 @@ local function fight()
 	RoundService.State = ERoundState.Fighting
 	local healthScale, damageScale, speedScale = RoundCore.GetScales(round)
 	local pool: { TData.TEnemy } = {}
-	local toSpawn = RoundCore.GetCount(round, #Players:GetPlayers())
+	-- Sized for the players who are playing (an idle one brings no bigger wave), and poured in as much faster.
+	local squad = squadShare.Squad(Players:GetPlayers())
+	local toSpawn = RoundCore.GetCount(round, squad)
+	squadPour = RoundCore.GetSquadScale(squad)
 	uncountedRounds[#uncountedRounds + 1] = { Round = round, Size = toSpawn }
 	roundSizes[round] = toSpawn
 	way.Needed = 0
@@ -493,7 +507,7 @@ local function resetTo(round: number)
 	bossesFallen = (round - 1) // RoundCore.BOSS_EVERY
 	way.Number = bossesFallen + 1
 	way.StartRound = bossesFallen * RoundCore.BOSS_EVERY
-	local playerCount = #Players:GetPlayers()
+	local playerCount = squadShare.Squad(Players:GetPlayers())
 	for skipped = way.StartRound + 1, round - 1 do
 		local size = RoundCore.GetCount(skipped, playerCount)
 		roundSizes[skipped] = size
@@ -611,6 +625,7 @@ function RoundService.Stop()
 	table.clear(paces)
 	table.clear(surges)
 	wavePour = 1
+	squadPour = 1
 	table.clear(loneBosses)
 	table.clear(votes)
 	table.clear(uncountedRounds)
@@ -623,6 +638,12 @@ function RoundService.Stop()
 	sentWayNumber, sentWayKills, sentWayNeeded = -1, -1, -1
 	wavesHeldUntil = 0
 	setRestOwed(false)
+	-- The next run's clock starts over: a time left from this one would keep the boss's way and the bodies left unsent
+	-- until the new run had lasted as long.
+	nextShareAt = 0
+	nextWayAt = 0
+	nextRemainingAt = 0
+	squadShare.Clear()
 end
 
 -- The console's `wave`: the run goes on from `round`'s countdown (resetTo).
@@ -890,7 +911,7 @@ local function spawnBodies(dt: number)
 		return
 	end
 
-	spawnAccumulator += TimeCore.GetDeltaTime(dt) * RoundCore.SPAWNS_PER_SECOND * wavePour
+	spawnAccumulator += TimeCore.GetDeltaTime(dt) * RoundCore.SPAWNS_PER_SECOND * wavePour * squadPour
 	for _, open in openRounds do
 		while spawnAccumulator >= 1 and open.ToSpawn > 0 and EnemiesService.HasRoom() do
 			local enemyData = RoundCore.Draw(open.Pool, open.PoolWeight, random:NextNumber())
@@ -1174,15 +1195,17 @@ local function flowCrowd(dt: number)
 	end
 end
 
--- What opens the next difficulty (MapsCore.UNLOCK_BOSSES): boss `number` of a run on this run's killed. Returns the one
+-- What opens the run's mission's next difficulty (MapsCore.UNLOCK_BOSSES; a run with no mission opens none): boss `number` of a run on this run's killed. Returns the one
 -- it opened, if any.
 local function reachDifficulty(profile: TProfile.TProfile, bossNumber: number): number?
-	local before = MapsCore.HardestOpen(profile, RoundService.MapName)
-	local key = MapsCore.DifficultyKey(RoundService.MapName, RoundService.Difficulty)
+	local missionName = RoundService.MissionName
+	if not missionName then return nil end
+	local before = MapsCore.HardestOpen(profile, missionName)
+	local key = MapsCore.DifficultyKey(missionName, RoundService.Difficulty)
 	local best = profile.DifficultyBest or {}
 	best[key] = math.max(best[key] or 0, MapsCore.BossBest(bossNumber))
 	profile.DifficultyBest = best
-	local after = MapsCore.HardestOpen(profile, RoundService.MapName)
+	local after = MapsCore.HardestOpen(profile, missionName)
 
 	return if after > before then after else nil
 end
@@ -1265,6 +1288,31 @@ local function clearFinished()
 	if RoundService.State == ERoundState.Fighting then RoundService.Prepare(RoundService.Round + 1) end
 end
 
+-- A boss's `gold` (whole coins), split evenly among everybody who fought it (ChestsCore.FairShare past BOSS_PART, a
+-- healer's heals counted, down or standing) and its killer, who has the odd coins and their own `bonus`: it is minutes
+-- of the whole squad's fire, never the last bullet's.
+local function payBossGold(position: vector, killer: Player, gold: number, bonus: number)
+	local players = Players:GetPlayers()
+	local damage, healing = EnemiesService.BossDamage(), EnemiesService.BossHealing()
+	local total = 0
+	for _, player in players do
+		total += damage[player] or 0
+	end
+	local owners = { killer }
+	for _, player in players do
+		if player == killer or total <= 0 then continue end
+		local fair = ChestsCore.FairShare((damage[player] or 0) / total, #players, healing[player])
+		if fair >= ChestsCore.Tune.BOSS_PART then table.insert(owners, player) end
+	end
+
+	local each = gold // #owners
+	for _, player in owners do
+		local paid = if player == killer then gold - each * (#owners - 1) + bonus else each
+		EconomyService.AddGold(player, paid, EEconomySources.Kill)
+		ServerNetworkEconomy.Coins.Fire(player, position :: any, math.min(paid, 65535), false)
+	end
+end
+
 EnemiesService.OnEnemyDied:Connect(function(position: vector, enemyData: TData.TEnemy, killer: Player?)
 	-- Not only while Fighting: a skipped wave keeps pouring in through the next countdown, and its kills pay too.
 	if not killer or RoundService.State == ERoundState.Idle then return end
@@ -1274,8 +1322,16 @@ EnemiesService.OnEnemyDied:Connect(function(position: vector, enemyData: TData.T
 	local jackpotChance = RoundCore.JACKPOT_CHANCE * (1 + passives.Get(killer, "JackpotChance"))
 	local isJackpot = not enemyData.IsBoss and random:NextNumber() < jackpotChance
 	local jackpot = if isJackpot then RoundCore.JACKPOT_GOLD else 1
-	local amount =
-		math.floor(RoundCore.GetKillGold(enemyData, RoundService.Round) * greed * jackpot * RoundService.KillGold + 0.5)
+	local worth = RoundCore.GetKillGold(enemyData, RoundService.Round) * RoundService.KillGold
+	local whole = math.floor(worth * greed * jackpot + 0.5)
+	-- Only what the body is worth to anybody is shared: what the killer's own passives and luck add is all theirs, so
+	-- nobody's Gold from kills is ever multiplied by a teammate's.
+	local plain = math.min(math.floor(worth + 0.5), whole)
+	if enemyData.IsBoss then
+		payBossGold(position, killer, plain, whole - plain)
+		return
+	end
+	local amount = whole - plain + squadShare.Split(killer, plain)
 	EconomyService.AddGold(killer, amount, EEconomySources.Kill)
 	-- The coins are a picture of Gold already credited (GDD 17): they fly to the killer whatever happens to them.
 	ServerNetworkEconomy.Coins.Fire(killer, position :: any, amount, isJackpot)
@@ -1284,7 +1340,9 @@ end)
 -- The bodies the way takes for the party as it stands, the waves opened at their own size: counted again only once a
 -- wave opens or the party changes (way.Needed set to 0), not on every kill and frame.
 local function wayNeeded(): number
-	if way.Needed == 0 then way.Needed = RoundCore.GetWayNeeded(way.StartRound, #Players:GetPlayers(), roundSizes) end
+	if way.Needed == 0 then
+		way.Needed = RoundCore.GetWayNeeded(way.StartRound, squadShare.Squad(Players:GetPlayers()), roundSizes)
+	end
 	return way.Needed
 end
 
@@ -1367,6 +1425,7 @@ RoundService.OnPlayerConnected = function(player: Player)
 end :: TPlayerEvents.OnPlayerConnected
 
 RoundService.OnPlayerDisconnected = function(player: Player)
+	squadShare.Forget(player)
 	way.Needed = 0
 	votes[player] = nil
 	paces[player] = nil
@@ -1417,9 +1476,27 @@ CharacterService.OnCharacterDied:Connect(function(_, player: Player?)
 	if player then director.Fell(paceOf(player)) end
 end)
 
+-- Counts who has a part in a teammate's kill from here on (squadShare), and pays everybody what they are owed so far.
+local function stepShares()
+	local now = TimeCore.GameClock
+	if now < nextShareAt then return end
+	nextShareAt = now + Tune.SHARE_SECONDS
+	squadShare.Open()
+	for characterEntity in CharactersQuery do
+		local player = getPlayerFromCharacterEntity(characterEntity)
+		if player and CharacterService.IsStanding(player) then squadShare.Add(player) end
+	end
+
+	for _, player in Players:GetPlayers() do
+		local shared = squadShare.Take(player)
+		if shared > 0 then EconomyService.AddGold(player, shared, EEconomySources.Kill, "Teammate") end
+	end
+end
+
 RunService.Heartbeat:Connect(function(dt: number)
 	if TimeCore.IsPaused then return end
 	local state = RoundService.State
+	if state ~= ERoundState.Idle then stepShares() end
 	-- The way fills with time while waves are counted down or fought, never in a rest or under a console's boss.
 	local now = TimeCore.GameClock
 	local elapsed = math.max(now - wayClockAt, 0)

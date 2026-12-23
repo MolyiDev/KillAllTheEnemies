@@ -10,6 +10,7 @@ local StarterPlayer = game:GetService("StarterPlayer")
 local TextService = game:GetService("TextService")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
+local Kept = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Kept)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local Showcase = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Showcase)
 local TextSizeBoost = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TextSizeBoost)
@@ -505,10 +506,12 @@ local function trayCard(state: Types.TLabState, index: number): Frame
 end
 
 -- Every card slot, among the MUTATE page's pieces.
-function Tray.Build(state: Types.TLabState): { Frame }
+function Tray.Build(state: Types.TLabState): { () -> Frame? }
 	local cards = table.create(PotionsCore.MAX_BATCH)
 	for index = 1, PotionsCore.MAX_BATCH do
-		cards[index] = trayCard(state, index)
+		cards[index] = vide.show(Kept.InTurn(), function(): Frame
+			return trayCard(state, index)
+		end)
 	end
 
 	return cards

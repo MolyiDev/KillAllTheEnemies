@@ -88,10 +88,10 @@ local function clock(seconds: number): string
 end
 Panel.Clock = clock
 
--- An XP figure in percents of a level: whole, or to a tenth under ten.
-local function percent(value: number): string
-	if value >= 10 or value % 1 == 0 then return `{math.floor(value)}%` end
-	return string.format("%.1f%%", math.floor(value * 10) / 10)
+-- An XP figure: whole, or to a tenth under ten.
+local function xpFigure(value: number): string
+	if value >= 10 or value % 1 == 0 then return tostring(math.floor(value)) end
+	return string.format("%.1f", math.floor(value * 10) / 10)
 end
 
 -- A chip: its picture (pulsing by `pulse`, 0 to 1) and its figure lettered in `color`, the figure slamming in on each
@@ -292,7 +292,7 @@ function Panel.Build(
 		return "+" .. Components.Commas(math.max(state.Gems() - held.Gems(), 0))
 	end)
 	local shownXp = derive(function(): string
-		return "+" .. percent(math.max(state.Xp() - held.Xp(), 0))
+		return "+" .. xpFigure(math.max(state.Xp() - held.Xp(), 0))
 	end)
 	local pulse = function(): number
 		return 1 - Motion.Decelerate(Progress(state.Now(), state.LandedAt(), Timing.PULSE))
@@ -301,7 +301,7 @@ function Panel.Build(
 		return `+{state.PaidGems()}`
 	end, GEM_BLUE, 0)
 	local xpPop = pop(state, function()
-		return `+{percent(state.PaidXp())}`
+		return `+{xpFigure(state.PaidXp())}`
 	end, Palette.Lavender, Timing.POP_STAGGER)
 	local gemsRow, gemsGlyph = chip(EIcons.Gem, shownGems, "GEMS", GEM_BLUE, state.Now, pulse, 1, gemsPop)
 	local xpRow, xpGlyph = chip(EIcons.Rank, shownXp, "XP", Palette.Lavender, state.Now, function()

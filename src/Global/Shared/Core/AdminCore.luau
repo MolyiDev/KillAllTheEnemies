@@ -301,7 +301,7 @@ local BENCH: TAction = {
 	Icon = EIcons.Chart,
 	Accent = "Grey",
 	Target = "Server",
-	Text = { Caption = "ONLY", Hint = "WORDS BY COMMAS, -WORD LEAVES OUT, NOTHING FOR ALL", Max = 120 },
+	Text = { Caption = "ONLY", Hint = "WORDS BY COMMAS, -WORD LEAVES OUT, >WORD STARTS THERE", Max = 120 },
 	Command = "bench",
 	Args = function(_: string, _: number, _: any, text: string)
 		return { if text == "" then nil else text }
@@ -451,6 +451,23 @@ local LEVELS: TAction = {
 			return { "levels", amount, who }
 		end,
 	},
+}
+
+-- After the numbers: the panel opens on a tab's first card, and this one is not to be pressed by a slip.
+local EVERYTHING: TAction = {
+	Id = "Everything",
+	Name = "EVERYTHING",
+	About = "Every weapon and class at the top level, all gear, cosmetics, gold skins, titles, passes and bundles, to keep.",
+	Verb = "GIVE",
+	Icon = EIcons.TreasureChest,
+	Accent = "Gold",
+	Target = "Players",
+	-- There is no taking it all back but one thing at a time.
+	IsDangerous = true,
+	Command = "gift",
+	Args = function(who: string)
+		return { "everything", who }
+	end,
 }
 
 -- Each group's word for a place nobody's order is known to stand in.
@@ -943,6 +960,7 @@ local function matchPlayer(): TTab
 							end,
 						},
 					},
+					EVERYTHING,
 				},
 			},
 			playAs(),
@@ -1063,7 +1081,7 @@ local function lobbyPlayer(): TTab
 		Icon = EIcons.GiftBox,
 		HasProfile = true,
 		Sections = {
-			{ Name = "GIVE", Actions = { GEMS, LEVELS } },
+			{ Name = "GIVE", Actions = { GEMS, LEVELS, EVERYTHING } },
 			playAs(),
 			orders(),
 			achievements(),

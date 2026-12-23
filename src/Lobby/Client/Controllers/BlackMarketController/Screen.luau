@@ -13,6 +13,7 @@ local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Co
 local ExitButton = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ExitButton)
 local GunPicture = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.GunPicture)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
+local Kept = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Kept)
 local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local OddsPanel = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.OddsPanel)
@@ -637,6 +638,11 @@ function Screen.Build(state: Types.TState, actions: Types.TActions): { any }
 		return (Layout.LEFT + Layout.RIGHT - count * Layout.CARD.X - (count - 1) * Layout.CARD_GAP) / 2
 	end)
 
+	-- The stock as it was while the screen was last up: a new six on the half hour builds no cards behind a shut one.
+	local stock = vide.source({} :: { TData.TGun })
+	vide.effect(function()
+		if state.IsOpen() then stock(state.Stock()) end
+	end)
 	local slots = {}
 	for index = 1, BlackMarketCore.COCOONS do
 		slots[index] = create("Frame")({
@@ -652,10 +658,12 @@ function Screen.Build(state: Types.TState, actions: Types.TActions): { any }
 			ZIndex = 3,
 			-- Built again when the cocoon holds another weapon (a restock), never for a number on it changing.
 			function()
-				local gun = state.Stock()[index]
+				local gun = stock()[index]
 				if not gun then return nil end
 				return vide.untrack(function()
-					return card(state, actions, index, gun, hush)
+					return vide.show(Kept.InTurn(isStock), function()
+						return card(state, actions, index, gun, hush)
+					end)
 				end)
 			end,
 		})
@@ -739,11 +747,14 @@ function Screen.Build(state: Types.TState, actions: Types.TActions): { any }
 				ZIndex = 3,
 				slots,
 			}),
-			vide.show(function()
-				return not isStock()
-			end, function()
-				return All.Build(state, actions, Layout.CARDS_BOTTOM)
-			end),
+			vide.show(
+				Kept.Opened(function(): boolean
+					return not isStock()
+				end),
+				function()
+					return All.Build(state, actions, Layout.CARDS_BOTTOM)
+				end
+			),
 		}),
 		ExitButton.Build(
 			derive(function(): number

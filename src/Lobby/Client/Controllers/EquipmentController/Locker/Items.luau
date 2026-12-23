@@ -43,6 +43,7 @@ local CROWN_FOR = table.freeze({
 	Kills = Translate.Mark("#1 ON MOST KILLS"),
 	Wave = Translate.Mark("#1 ON HIGHEST WAVE"),
 	Both = Translate.Mark("#1 ON BOTH BOARDS"),
+	Donations = Translate.Mark("#1 ON TOP DONATORS"),
 })
 
 local Items = {}
@@ -68,6 +69,7 @@ function Items.WayTo(look: EquipmentCore.TLook): (string, boolean)
 		return Translate.F("GET THE {class}", { class = Translate.T(string.upper(cosmetic.Class)) }), true
 	end
 	if cosmetic and cosmetic.Leaderboard then return Translate.T(CROWN_FOR[cosmetic.Leaderboard]), false end
+	if cosmetic and cosmetic.ForDoing then return Translate.T(cosmetic.ForDoing), false end
 	local offer = Parts.BundleOf(look)
 	if offer then return Translate.F("GET {offer}", { offer = Translate.T(ShopCore.FullTitle(offer)) }), true end
 	local piece = look.Piece

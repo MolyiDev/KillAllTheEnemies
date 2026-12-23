@@ -1,4 +1,4 @@
--- Thorn Collar: a blow that lands on its holder takes the relic's share of the health of every living body within Radius
+-- Spiky Collar: a blow that lands on its holder takes the relic's share of the health of every living body within Radius
 -- of them (a boss BossShare of its), on the next step (never inside the enemy's own attack), at most once a Cooldown: a
 -- harder blow in the same hurt window lands too, and a mixed crowd's few would each take the share. A share, not times
 -- the blow: the monsters' health grows far faster than their blows.

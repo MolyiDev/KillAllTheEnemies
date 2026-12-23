@@ -1,5 +1,6 @@
 --!nonstrict
--- A difficulty opened by the boss just killed (Achievements.DifficultyOpened), on the big notice (StruckCard): its
+-- A difficulty of the run's mission opened by the boss just killed (Achievements.DifficultyOpened), on the big notice
+-- (StruckCard), which says whose it is, as each mission has its own: its
 -- skull comes in dark under a padlock that strains, and the strike knocks the padlock off and lights the skull.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
@@ -90,7 +91,9 @@ function DifficultyToast.Build(state: Types.THudState, isMine: () -> boolean): F
 			return DifficultyLook.COLORS[difficulty()]
 		end,
 		Kicker = function(): string
-			return Translate.T("DIFFICULTY UNLOCKED")
+			local mission = MissionsCore.Of(state.Mission.Id())
+			if not mission then return Translate.T("DIFFICULTY UNLOCKED") end
+			return Translate.F("UNLOCKED ON {mission}", { mission = Translate.T(mission.Short) })
 		end,
 		Title = function(): string
 			return string.upper(difficulty())

@@ -23,7 +23,7 @@ local data: TData.TAbility = {
 	Levels = {
 		{ { Stat = "Damage", Label = "SPIKE DAMAGE", Value = 90 } },
 		{ { Stat = "BlastRadius", Label = "RING SIZE", Value = 19 } },
-		{ { Stat = "Damage", Label = "SPIKE DAMAGE", Value = 120 } },
+		{ { Stat = "Damage", Label = "SPIKE DAMAGE", Value = 135 } },
 		{ { Stat = "Cooldown", Label = "COOLDOWN", Value = 6 } },
 		{
 			{ Stat = "Damage", Label = "SPIKE DAMAGE", Value = 210 },

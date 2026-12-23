@@ -16,6 +16,7 @@ local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
+local PrizesCore = require(ReplicatedStorage.GlobalShared.Core.PrizesCore)
 local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
 local LevelRewardsCore = require(ReplicatedStorage.Shared.Core.LevelRewardsCore)
 local Card = require(script.Parent.Card)
@@ -138,8 +139,8 @@ local function header(state: Types.TLevelsState, elapsed: () -> number): { Insta
 		Heading.Info({
 			Text = function(): string
 				return Translate.F(
-					"LEVEL {level}  ·  {xp} / 100 XP",
-					{ level = state.Level(), xp = math.floor(state.Xp()) }
+					"LEVEL {level}  ·  {xp} / {most} XP",
+					{ level = state.Level(), xp = math.floor(state.Xp()), most = PrizesCore.XpOf(state.Level()) }
 				)
 			end,
 			Slide = slide,

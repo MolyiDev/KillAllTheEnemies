@@ -16,6 +16,9 @@ and they take turns: wave 15 the principal, 30 the filler, 45 the principal.
 - `MapsCore.LIST`'s `Bosses = { principal, filler }`, picked by `RoundCore.GetBoss`. A boss whose rig is not in the
   place is skipped. Today only Baseplate is listed: T-Rex, then Spider Queen.
 - Planned: Pirate Cove (T-Rex, Spider Queen), Grass Lands (Pumpkin Head, Spider Queen).
+- **Decided 2026-12-22, not in the game**: the Spider Queen's cave comes first, then the Fossil Dig (T-Rex), then the Gardener's farm grown
+  over into a jungle (PlanMissions.md section 2, "The roots"). It replaces the planned line above. The Queen was built as the
+  second boss (4,850 base health to the T-Rex's 3,300): she needs less health and probably slower attacks, he more of both.
 - A boss needs its own picture (`TEnemyBoss.Icon`, its head rendered from its own mesh in `Assets/ui/rendered/heads/`),
   read by the NEXT BOSS portrait and the equipment screen's "drops from". Bosses in general are `EIcons.BossSigil`,
   the monsters `EIcons.MonsterHorde` (the user's picks).

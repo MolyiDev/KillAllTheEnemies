@@ -58,6 +58,8 @@ export type TEquipmentState = {
 	-- From Equipment.Sync: the pieces owned (Id -> true) and the piece each slot holds (slot -> Id, absent for none).
 	Owned: Source<{ [number]: boolean }>,
 	Equipped: Source<{ [string]: number }>,
+	-- The kills until each boss's next new piece is sure, by its data Id (EquipmentCore.SureIn): 0 for none left.
+	SureIn: Source<{ [number]: number }>,
 	-- The EQUIPMENT press waiting on the server, nil for none.
 	Pending: Source<TRequest?>,
 	-- The last EQUIPMENT answer worth a gesture: the piece and its slot, what happened, and when.

@@ -13,13 +13,13 @@ struct Card {
 
 -- To one player (and to one who comes in while it stands): the stall is set up. (where each of its pieces stands, in
 -- StallCore.PIECES' order: its foot's middle, its front along LookVector; the rest's wave, the relics on their counter (their own: a dice roll changes only
--- theirs), the upgrade cards, the abilities, how many of each pad they have bought (relics, cards, abilities, in
--- order), the dice's rolls they made, and whether the dice and the Mythic Chest are offered to them)
+-- theirs), the upgrade cards, the abilities, the potions on the table, how many of each pad they have taken (relics, cards,
+-- abilities, potions, in order), the dice's rolls they made, and whether the dice and the Mythic Chest are offered to them)
 event Opened {
 	from: Server,
 	type: Reliable,
 	call: SingleAsync,
-	data: (CFrame[0..8], u16, DataId.Type[0..6], Card[0..4], DataId.Type[0..4], u8[0..14], u8, boolean, boolean)
+	data: (CFrame[0..9], u16, DataId.Type[0..6], Card[0..4], DataId.Type[0..4], DataId.Type[0..4], u8[0..18], u8, boolean, boolean)
 }
 
 -- To one player: their relic counter after a roll of the dice. (the relics, the rolls they have made this rest)
@@ -39,7 +39,7 @@ event DiceGone {
 	data: ()
 }
 
--- To everybody: (who) bought (which stand: 1 the relics' counter, 2 the cards, 3 the abilities) (which pad) and has
+-- To everybody: (who) bought (which stand: 1 the relics' counter, 2 the cards, 3 the abilities, 4 the potions) (which pad) and has
 -- bought it this many times now. Its good flies to them.
 event Bought {
 	from: Server,

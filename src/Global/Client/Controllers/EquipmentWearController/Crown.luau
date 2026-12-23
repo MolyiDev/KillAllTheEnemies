@@ -14,6 +14,7 @@ local Workspace = game:GetService("Workspace")
 local equipmentPieces = require(script.Parent.Parent.Parent.Utils.equipmentPieces)
 local fxPaint = require(script.Parent.Parent.Parent.Utils.fxPaint)
 local lichFx = require(script.Parent.Parent.Parent.Utils.lichFx)
+local springStep = require(script.Parent.Parent.Parent.Utils.springStep)
 local ColorsCore = require(ReplicatedStorage.GlobalShared.Core.ColorsCore)
 
 local RAD = math.pi / 180
@@ -602,23 +603,6 @@ local function soft(angle: number, most: number): number
 	return most * math.tanh(angle / most)
 end
 
-local function spring(value: number, velocity: number, target: number, omega: number, damping: number, dt: number)
-	velocity += (omega * omega * (target - value) - 2 * damping * omega * velocity) * dt
-	return value + velocity * dt, velocity
-end
-
-local function springVector(
-	value: Vector3,
-	velocity: Vector3,
-	target: Vector3,
-	omega: number,
-	damping: number,
-	dt: number
-): (Vector3, Vector3)
-	velocity += ((target - value) * (omega * omega) - velocity * (2 * damping * omega)) * dt
-	return value + velocity * dt, velocity
-end
-
 local function wrap(angle: number): number
 	return (angle + math.pi) % TAU - math.pi
 end
@@ -692,7 +676,7 @@ local function float(rig: TRig, dt: number, now: number): (CFrame, CFrame)
 	-- The hat point on the body, on a stiff spring.
 	local rel
 	rel, rig.RelVelocity =
-		springVector(rig.Rel or hat.Position, rig.RelVelocity, hat.Position, Tune.FOLLOW, Tune.FOLLOW_DAMPING, dt)
+		springStep(rig.Rel or hat.Position, rig.RelVelocity, hat.Position, Tune.FOLLOW, Tune.FOLLOW_DAMPING, dt)
 	rig.Rel = rel
 
 	-- The body's speed and turning, eased, in its own space.
@@ -705,7 +689,7 @@ local function float(rig: TRig, dt: number, now: number): (CFrame, CFrame)
 	local far = trail.Magnitude
 	if far > 1e-4 then trail = trail * (Tune.TRAIL_MOST * math.tanh(far / Tune.TRAIL_MOST) / far) end
 	-- Leaning back from its way: going ahead its front lifts, going right its top goes left.
-	rig.LeanX, rig.LeanXVelocity = spring(
+	rig.LeanX, rig.LeanXVelocity = springStep(
 		rig.LeanX,
 		rig.LeanXVelocity,
 		soft(-moving.Z * Tune.LEAN, Tune.LEAN_MOST),
@@ -713,7 +697,7 @@ local function float(rig: TRig, dt: number, now: number): (CFrame, CFrame)
 		Tune.LEAN_DAMPING,
 		dt
 	)
-	rig.LeanZ, rig.LeanZVelocity = spring(
+	rig.LeanZ, rig.LeanZVelocity = springStep(
 		rig.LeanZ,
 		rig.LeanZVelocity,
 		soft(moving.X * Tune.LEAN, Tune.LEAN_MOST),
@@ -722,7 +706,7 @@ local function float(rig: TRig, dt: number, now: number): (CFrame, CFrame)
 		dt
 	)
 	rig.Nudge, rig.NudgeVelocity =
-		springVector(rig.Nudge, rig.NudgeVelocity, Vector3.zero, Tune.NUDGE_SPRING, Tune.NUDGE_DAMPING, dt)
+		springStep(rig.Nudge, rig.NudgeVelocity, Vector3.zero, Tune.NUDGE_SPRING, Tune.NUDGE_DAMPING, dt)
 
 	-- The head's turn on the body, pitch and roll, followed on springs.
 	local look = hat.LookVector
@@ -731,7 +715,7 @@ local function float(rig: TRig, dt: number, now: number): (CFrame, CFrame)
 	local was = rig.Yaw or heading
 	local yaw
 	yaw, rig.YawVelocity =
-		spring(was, rig.YawVelocity, was + wrap(heading - was), Tune.TURN_FOLLOW, Tune.TURN_DAMPING, dt)
+		springStep(was, rig.YawVelocity, was + wrap(heading - was), Tune.TURN_FOLLOW, Tune.TURN_DAMPING, dt)
 	yaw = heading + wrap(yaw - heading)
 	rig.Yaw = yaw
 	local turnLag = soft(-rig.Turning * Tune.TURN_LAG, Tune.TURN_LAG_MOST)
@@ -740,12 +724,12 @@ local function float(rig: TRig, dt: number, now: number): (CFrame, CFrame)
 	local headPitch = math.asin(math.clamp(look.Y, -1, 1))
 	local headRoll = math.asin(math.clamp(hat.RightVector.Y, -1, 1))
 	rig.Pitch, rig.PitchVelocity =
-		spring(rig.Pitch, rig.PitchVelocity, headPitch * Tune.TILT_SHARE, Tune.TILT_FOLLOW, Tune.TILT_DAMPING, dt)
+		springStep(rig.Pitch, rig.PitchVelocity, headPitch * Tune.TILT_SHARE, Tune.TILT_FOLLOW, Tune.TILT_DAMPING, dt)
 	rig.Roll, rig.RollVelocity =
-		spring(rig.Roll, rig.RollVelocity, headRoll * Tune.TILT_SHARE, Tune.TILT_FOLLOW, Tune.TILT_DAMPING, dt)
+		springStep(rig.Roll, rig.RollVelocity, headRoll * Tune.TILT_SHARE, Tune.TILT_FOLLOW, Tune.TILT_DAMPING, dt)
 
 	-- The kicks.
-	rig.Lift, rig.LiftVelocity = spring(
+	rig.Lift, rig.LiftVelocity = springStep(
 		rig.Lift,
 		rig.LiftVelocity,
 		if rig.IsRisen then Tune.RISE * scale else 0,
@@ -753,8 +737,8 @@ local function float(rig: TRig, dt: number, now: number): (CFrame, CFrame)
 		Tune.LIFT_DAMPING,
 		dt
 	)
-	rig.TipX, rig.TipXVelocity = spring(rig.TipX, rig.TipXVelocity, 0, Tune.TIP_SPRING, Tune.TIP_DAMPING, dt)
-	rig.TipZ, rig.TipZVelocity = spring(rig.TipZ, rig.TipZVelocity, 0, Tune.TIP_SPRING, Tune.TIP_DAMPING, dt)
+	rig.TipX, rig.TipXVelocity = springStep(rig.TipX, rig.TipXVelocity, 0, Tune.TIP_SPRING, Tune.TIP_DAMPING, dt)
+	rig.TipZ, rig.TipZVelocity = springStep(rig.TipZ, rig.TipZVelocity, 0, Tune.TIP_SPRING, Tune.TIP_DAMPING, dt)
 	if rig.IsRisen then
 		rig.TwirlVelocity += (Tune.SPIN - rig.TwirlVelocity) * (1 - math.exp(-Tune.SPIN_EASE * dt))
 		rig.Twirl = (rig.Twirl + rig.TwirlVelocity * dt) % TAU
@@ -762,7 +746,7 @@ local function float(rig: TRig, dt: number, now: number): (CFrame, CFrame)
 		-- Back onto the nearest whole turn the way it goes, so a spin ends facing front.
 		local home = math.round(rig.Twirl / TAU) * TAU
 		rig.Twirl, rig.TwirlVelocity =
-			spring(rig.Twirl, rig.TwirlVelocity, home, Tune.TWIRL_SPRING, Tune.TWIRL_DAMPING, dt)
+			springStep(rig.Twirl, rig.TwirlVelocity, home, Tune.TWIRL_SPRING, Tune.TWIRL_DAMPING, dt)
 		if math.abs(rig.Twirl - home) < 1e-3 and math.abs(rig.TwirlVelocity) < 1e-2 then
 			rig.Twirl -= home
 		end
@@ -945,7 +929,7 @@ function Crown.Step(rig: TRig, dt: number, now: number)
 	end
 	local formed = math.clamp((now - formAt) / Tune.FORM, 0, 1)
 
-	rig.Flare, rig.FlareVelocity = spring(
+	rig.Flare, rig.FlareVelocity = springStep(
 		rig.Flare,
 		rig.FlareVelocity,
 		if rig.IsRisen then Tune.FLARE_RISEN else 0,

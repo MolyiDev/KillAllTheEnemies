@@ -86,6 +86,8 @@ Decided 2026-12-18 with the tutorial's story (PlanTutorial.md section 1): the tu
 saves nobody, and brings back **a shard of the T-Rex's green armor**, the first crystal anything had broken. Every
 mission is then **a chapter of getting them out**, so playing the missions is playing the story.
 
+**The first two chapters move to the Spider Queen's cave, with a new reason to go (2026-12-22): "The roots", below.**
+
 **Reordered 2026-12-20 (the user's)**: the crystals, the drill, then Bravo; the T-Rex comes after the rescue. The breaker
 is made from the drill's samples alone. Each chapter is told three times (`TMission.Story`, `Brief`, `Debrief`): a few
 sentences on its page on the planet, a line GOOBER says over the HUD as the run takes it on, and one as it is done that
@@ -105,6 +107,40 @@ sets up the next. Every line is voiced (`BravoVoices/round3/ship.py`).
 - A chapter is never locked behind the one before by the story alone: what opens a mission stays the level (above), and
   an invited friend of any level can land in a later one, so each chapter's words read on their own.
 
+#### The roots: which map each mission is on (the user's, 2026-12-22; decided, NOT in the game)
+
+The table above is what the game says today, every mission on the Fossil Dig. It changes to this, because a player who has just
+left Bravo shut in crystal at the dig would land there again and find neither crystals nor Bravo, with the T-Rex they had
+just shot with the Cannon back as an ordinary boss.
+
+**The fiction.** The meteor's crystal is one hungry thing with roots, going down toward the planet's core to feed. It never talks
+and has no plan anybody explains. **Bravo's crystal is fed from below: crystal rounds crack it and it grows right back.** So
+the squad goes under the dig to cut off what feeds it. Where a root comes up far away, crystals break out there: that is
+why other places have them. The meteor shower's break for good, having just fallen, with no roots. Violet is the plant and
+wakes the horde; a boss has a heart of its own colour (the T-Rex green, the Queen red, the Gardener orange: proposed).
+Dropped: young crystals under the ground and old ones above (nobody would expect it), and going down only to test the rounds.
+
+| Chapter | Place | Boss | Why the squad goes |
+| --- | --- | --- | --- |
+| 1. Break the crystals | the cave | Spider Queen | Six giant crystals down there feed everything above. Broken, Bravo's stops growing back |
+| 2. Guard the drill | the cave | Spider Queen | Shooting Bravo's crystal open would hurt them. The breaker opens it safely, and needs the purest crystal, deeper than anybody can walk |
+| 3. Rescue Bravo | the dig, as the tutorial left it | T-Rex | It no longer grows back, and the breaker is made |
+| 4. Kill the T-Rex | the dig | T-Rex | His green heart is his own: cutting the roots did not stop him |
+| 5. The third boss | a farm grown over into a jungle, on other land | the Gardener (Pumpkin Head) | A root came up far away, and he grows the crystals on purpose |
+
+- **The cave is on the dig's island and runs under the dig.** The crystals sealed the pit, so the way in is an old mine on the island's
+  other side. On the mission map the pins stand in two groups, the mine's (chapters 1 and 2) and the dig's (3 and 4), with a mine
+  entrance drawn on the ground (`isle.py`'s `SITES`, Data/Missions' `At`). On the real planet the island is a speck, and both
+  launches fall on nearly the same spot: that is fine. The farm is far off, which is its point.
+- **Page 1, draft**: "Crystal rounds can crack Bravo's prison, but it grows right back. Something under the dig is feeding it. Go
+  down and destroy it." GOOBER's two lines for it are written and recorded again ("every crystal that falls", "They work! Now the
+  lab wants more crystal" no longer hold). The drill's page is written again; its two voiced lines still work.
+- **In the cave the crystals burst out of the floor and walls**: nothing can fall there. The meteor shower is off or changed on it.
+- **The bosses trade places with their equipment**: PlanEquipment.md section "The Queen comes first".
+- Proposed, not answered: the switch waits until Rescue Bravo is built (else nobody plays the dig after the tutorial; the T-Rex's
+  mission is not built either); Bravo's level 10 -> about 7, being about 9 runs away, all in the cave; a violet vein across the
+  planet joining the places, lit as the player gets on.
+
 **A map with three missions plays as three maps**, which is the point for a team of one. A mission is a map and a goal;
 only `Baseplate` is in `MapsCore.LIST` today, so every pin leads there until the dig is built.
 
@@ -112,6 +148,14 @@ only `Baseplate` is in `MapsCore.LIST` today, so every pin leads there until the
 
 In place of CREATE PARTY's MODE and MAP. Difficulty, party size, access and CREATE stay as they are.
 
+- **The dig is one place, drawn at two sizes** (the user's, 2026-12-22): the real planet (every tutorial scene, the one under the station,
+  where a launch falls: `MapsCore`'s `At`) has a tiny island alone in the ocean; the mission map's own ground and sky (`MissionLight`'s
+  `MapGlobe` and `MapClouds`) draw it big enough for its missions, for at that size it was a continent in the scenes.
+  `Assets/models/Lobby/Planet/isle.py` holds every place and size (Data/Missions' `At`, `MapsCore`'s `At`, `StationController/Planet.DIG`:
+  change them together); the crystals' light keeps off both. The scenes aim by the map
+  itself (`StationController/Planet.Topped`): the pod falls to where it lands, the ray to where the T-Rex stands, the climb is from where
+  the pod stood. The pictures go into a place with `tools/lobby/put_isle.py lobby|afk|game` (after `planet.py`, `spread.py`, `shells.py`,
+  `game_art.py` and their uploads).
 - **The globe is the screen's left half**, the lobby's own planet, turned by hand (a drag, flung, with its own weight;
   it settles on the nearest mission). The right half is the picked mission: its picture standing out over the panel's
   top, its name, where, the goal in one line, the prizes.

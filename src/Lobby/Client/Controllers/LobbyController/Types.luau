@@ -129,8 +129,14 @@ export type TLobbyState = {
 	PadFriends: Source<number>,
 	-- Per map, by map name (Lobby.MapRecords): the times its boss fell with this player in the run.
 	BossKills: Source<{ [string]: number }>,
-	-- Per map, by map name: the best wave cleared at each difficulty, in MapsCore.DIFFICULTIES order.
+	-- Per mission, by its Name: the best at each difficulty (MapsCore.BossBest), in MapsCore.DIFFICULTIES order, and the
+	-- hardest difficulty whose unlock this player has been shown.
 	DifficultyBests: Source<{ [string]: { number } }>,
+	DifficultyShown: Source<{ [string]: number }>,
+	-- The unlocks playing on the mission on the page: when the first padlock starts to give (-math.huge for none), and
+	-- the hardest difficulty shown open before them. The next ones follow (Parts.DifficultyLocks).
+	UnlockAt: Source<number>,
+	UnlockFrom: Source<number>,
 	-- The player's level (Profile.Sync): the maps open on it too.
 	Level: Source<number>,
 	-- The host's picks on the map, which a friend choosing with them is shown as they are made. PickMission (a
@@ -187,7 +193,7 @@ export type TLobbyState = {
 	Now: Source<number>,
 	-- When the HUD's pieces start sliding in.
 	EnteredAt: Source<number>,
-	-- The level plate rolls from one level-and-share (Level + Xp / 100) to another, from a moment on (Hud.Rolled).
+	-- The level plate rolls from one level-and-share (PrizesCore.LevelPoint) to another, from a moment on (Hud.Rolled).
 	XpFrom: Source<number>,
 	XpTo: Source<number>,
 	XpAt: Source<number>,
@@ -297,6 +303,8 @@ export type TLobbyActions = {
 	Leave: () -> (),
 	StartParty: () -> (),
 	PickDifficulty: (difficulty: string) -> (),
+	-- The page has just shown difficulty `index` (MapsCore.DIFFICULTIES) of its mission unlocking.
+	DifficultyShown: (index: number) -> (),
 	-- Puts a mission on the page (a friend choosing with the host votes for it too), and the next one round (1) or the one
 	-- before (-1).
 	PickMission: (id: number) -> (),

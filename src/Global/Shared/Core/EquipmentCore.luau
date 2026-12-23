@@ -10,6 +10,7 @@ local ColorsCore = require(script.Parent.ColorsCore)
 local DataCore = require(script.Parent.DataCore)
 local PassivesCore = require(script.Parent.PassivesCore)
 local ERarities = require(ReplicatedStorage.Types.Enums.ERarities)
+local EEnemiesIds = require(ReplicatedStorage.Types.Enums.Data.EEnemiesIds)
 local TData = require(ReplicatedStorage.Types.TData)
 local TProfile = require(ReplicatedStorage.Types.TProfile)
 
@@ -87,23 +88,15 @@ EquipmentCore.ADJUST_REACH =
 EquipmentCore.OUTFITS = 9
 EquipmentCore.FREE_OUTFITS = 1
 EquipmentCore.OUTFIT_SLOT_ROBUX = 49
--- The slots a set fills: a set is whole with one of its pieces in each, whatever the accessory.
+-- The slots a boss's set fills. A set is a collection (one boss's pieces, one look), never a bonus: pieces are picked
+-- one by one for how somebody plays (the user's, 2026-12-22).
 EquipmentCore.SET_SLOTS = table.freeze({ "Head", "Torso", "Legs" } :: { TData.TEquipmentSlot })
--- The sets, by the key a piece names (TEquipment.Set): what one of its pieces in every slot adds on top of theirs.
--- One stat each, a stat no single piece gives, or none and a Text saying how the set ties its pieces' tricks together
--- (TricksCore.SETS): the equipment screen writes either on one row.
-EquipmentCore.SETS = table.freeze({
-	Tyrant = table.freeze({
-		Name = "Tyrant",
-		Stats = table.freeze({}),
-		Text = "STOMPS REGROW SHIELD, 2X ROARS",
-	}),
-	Brood = table.freeze({
-		Name = "Brood",
-		Stats = table.freeze({}),
-		Text = "IMPALE EVERY 12, POISON STABS, SILK UNDER",
-	}),
-}) :: { [string]: TData.TEquipmentSet }
+-- The kills of a boss without a new piece by which the next one is sure (its first kill always gives one), by the
+-- boss's data Id: counted in TProfile.BossDry, told on the screen (SureIn).
+EquipmentCore.SURE = table.freeze({
+	[EEnemiesIds.TRex] = 15,
+	[EEnemiesIds.SpiderQueen] = 25,
+} :: { [number]: number })
 -- A save with nothing in it: what a profile holds before its first change.
 EquipmentCore.EMPTY = table.freeze({
 	Owned = table.freeze({}),
@@ -257,6 +250,13 @@ for _, list in dropsByEnemy do
 	end)
 	table.freeze(list)
 end
+-- The bosses that promise a new piece (SURE), by data Id in order: the wire's order (Equipment.Sync).
+EquipmentCore.DROPPERS = {} :: { number }
+for enemyId in EquipmentCore.SURE do
+	table.insert(EquipmentCore.DROPPERS, enemyId)
+end
+table.sort(EquipmentCore.DROPPERS)
+table.freeze(EquipmentCore.DROPPERS)
 -- Every piece a completed mission may give (TEquipment.MissionChance), in slot order: what the mission map's prizes and
 -- the EXTRACTED panel's roll show.
 EquipmentCore.MISSION_PIECES = {} :: { TEquipment }
@@ -271,11 +271,6 @@ table.freeze(EquipmentCore.MISSION_PIECES)
 local NO_DROPS: { TEquipment } = table.freeze({})
 local NO_LOOKS: { TLook } = table.freeze({})
 local NO_COLORS: { string } = table.freeze({})
-local NO_BONUSES: { TData.TEquipmentBonus } = table.freeze({})
-local IS_SET_SLOT: { [string]: true } = {}
-for _, slot in EquipmentCore.SET_SLOTS do
-	IS_SET_SLOT[slot] = true
-end
 
 table.freeze(EquipmentCore.All)
 table.freeze(EquipmentCore.ByName)
@@ -287,7 +282,7 @@ table.freeze(EquipmentCore.LookById)
 table.freeze(EquipmentCore.LookByName)
 table.freeze(EquipmentCore.LookOfPiece)
 
--- The most MaxHealth worn pieces can add together: the best of each slot, and the best a set adds.
+-- The most MaxHealth worn pieces can add together: the best of each slot.
 EquipmentCore.MOST_MAX_HEALTH = 0
 for _, slot in EquipmentCore.SLOTS do
 	local best = 0
@@ -298,13 +293,6 @@ for _, slot in EquipmentCore.SLOTS do
 	end
 	EquipmentCore.MOST_MAX_HEALTH += best
 end
-local mostSetHealth = 0
-for _, set in EquipmentCore.SETS do
-	for _, bonus in set.Stats do
-		if bonus.Stat == "MaxHealth" then mostSetHealth = math.max(mostSetHealth, bonus.Value) end
-	end
-end
-EquipmentCore.MOST_MAX_HEALTH += mostSetHealth
 
 -- A profile's save, or the empty one when it has none yet.
 function EquipmentCore.SaveOf(save: TSave?): TSave
@@ -881,23 +869,7 @@ function EquipmentCore.SlotWith(slots: { [string]: number }, lookId: number): st
 	return nil
 end
 
--- The set `pieces` (the worn ones, at most one a slot) make whole: one of its pieces in every one of SET_SLOTS. Nil
--- otherwise.
-function EquipmentCore.WholeSet(pieces: { TEquipment }): TData.TEquipmentSet?
-	local name: string? = nil
-	local count = 0
-	for _, item in pieces do
-		if not IS_SET_SLOT[item.Slot] then continue end
-		if not item.Set or (name and item.Set ~= name) then return nil end
-		name = item.Set
-		count += 1
-	end
-	if not name or count < #EquipmentCore.SET_SLOTS then return nil end
-
-	return EquipmentCore.SETS[name]
-end
-
--- What `pieces` (the worn ones, at most one a slot) add to `stat` together, a whole set's own on top; 0 with none.
+-- What `pieces` (the worn ones, at most one a slot) add to `stat` together, 0 with none.
 function EquipmentCore.StatOfPieces(pieces: { TEquipment }, stat: TData.TEquipmentStat): number
 	local total = 0
 	for _, item in pieces do
@@ -905,13 +877,6 @@ function EquipmentCore.StatOfPieces(pieces: { TEquipment }, stat: TData.TEquipme
 			if bonus.Stat == stat then
 				total += bonus.Value
 			end
-		end
-	end
-
-	local set = EquipmentCore.WholeSet(pieces)
-	for _, bonus in if set then set.Stats else NO_BONUSES do
-		if bonus.Stat == stat then
-			total += bonus.Value
 		end
 	end
 
@@ -957,6 +922,23 @@ function EquipmentCore.DropsOf(enemyId: number): { TEquipment }
 	return dropsByEnemy[enemyId] or NO_DROPS
 end
 
+-- How many more kills of the boss of data Id `enemyId` bring `profile` a new piece for sure: 1 before the first, 0 once
+-- they hold every piece it drops (or for one that promises none).
+function EquipmentCore.SureIn(profile: TProfile.TProfile, enemyId: number): number
+	local most = EquipmentCore.SURE[enemyId]
+	local enemy = DataCore.Enemies.ById[enemyId]
+	if not most or not enemy then return 0 end
+	local save = EquipmentCore.SaveOf(profile.Equipment)
+	local isLacking = false
+	for _, item in EquipmentCore.DropsOf(enemyId) do
+		if not EquipmentCore.IsOwned(save, item) then isLacking = true end
+	end
+	if not isLacking then return 0 end
+	if not profile.BossFights or not profile.BossFights[enemy.Name] then return 1 end
+	local dry = if profile.BossDry then profile.BossDry[enemy.Name] or 0 else 0
+	return math.max(most - dry, 1)
+end
+
 -- The piece `roll` (0 to 1) of a completed mission gives: each of `pieces` on its own MissionChance, side by side, so
 -- one at most; nil for none. A piece not among them (owned already, switched off) leaves its share to nobody.
 function EquipmentCore.MissionPieceAt(pieces: { TEquipment }, roll: number): TEquipment?
@@ -983,6 +965,7 @@ local CROWN_FOR = table.freeze({
 	Kills = "the #1 of MOST KILLS (all time, weekly or daily)",
 	Wave = "the #1 of HIGHEST WAVE (all time, weekly or daily)",
 	Both = "whoever is #1 of MOST KILLS and of HIGHEST WAVE at once",
+	Donations = "the #1 of TOP DONATORS (all time, weekly or daily)",
 })
 
 -- Where `cosmetic` comes from, as the COSMETICS tab's ? says it: `bundle` is the title of the offer that gives it, nil
@@ -991,6 +974,7 @@ function EquipmentCore.CosmeticFrom(cosmetic: TData.TCosmetic, bundle: string?):
 	local board = cosmetic.Leaderboard
 	if board then return `Worn by {CROWN_FOR[board]}, and for a day after losing the spot.` end
 	if cosmetic.IsDonor then return "Every player who donates to the game gets them, from 10 Robux." end
+	if cosmetic.ForDoing then return "Given with an achievement and never sold." end
 	if bundle then return `Comes with the {bundle}.` end
 	return "Not obtainable yet."
 end

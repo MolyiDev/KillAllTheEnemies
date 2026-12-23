@@ -6,6 +6,7 @@ local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local SpinsCore = require(ReplicatedStorage.Shared.Core.SpinsCore)
+local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 
 local create = vide.create
 local Palette = Theme.Palette
@@ -28,6 +29,12 @@ Parts.PARKED = UDim2.new(0.5, 0, 0.5, 100000)
 function Parts.AccentOf(prize: SpinsCore.TPrize): Color3
 	if prize.IsJackpot then return ACCENTS.Jackpot end
 	return ACCENTS[prize.Kind]
+end
+
+-- Its picture, on its card and on its odds' row.
+function Parts.PictureOf(prize: SpinsCore.TPrize): string
+	if prize.Kind == "Xp" then return EIcons.Rank end
+	return if prize.IsJackpot then EIcons.GemPile else EIcons.Gem
 end
 
 -- The same throw for the same piece every time, so two landings read alike: 0 to 1.

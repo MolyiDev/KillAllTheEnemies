@@ -791,7 +791,12 @@ local function onCharge(run: TStory, rex: Vector3)
 	run.Goal.Note(nil)
 	EdgeMarkController.End(Marks.Bravo, "Done")
 	hudLocks.Open("Ultimate", UiClock.Now())
-	if not cannonScene(run, rex) then showCannonPrompt(run) end
+	if not cannonScene(run, rex) then
+		showCannonPrompt(run)
+		return
+	end
+	-- Behind the cut: a corpse still falling would hang in the slow motion before the lens.
+	EnemiesController.ClearCorpses()
 end
 
 -- Called (by the press, or by the server for them): the scene goes on, or plays from the press if it never could.
@@ -1227,6 +1232,12 @@ end
 
 -- ============================== Wiring
 
+-- The step the story is on (TutorialCore.ESteps; 0 before the first), nil with no tutorial on: the benchmark's.
+function TutorialController.StepOn(): number?
+	local run = story
+	return if run then run.Step else nil
+end
+
 TutorialController.OnSelfCharacterAdded = function(character: TCharacter.TCharacter)
 	selfRoot = character.HumanoidRootPart
 	selfHead = character.Head
@@ -1302,11 +1313,11 @@ ServerNetworkCutscenes.TutorialField.On(function(crystals, scene: number)
 		-- Under the sand until the intro's meteor (Field.Grow), and its dig played where Bravo stand.
 		Field.Bury(field)
 		local stands = Field.Stands(field)
-		local bravo, mira = Vector3.zero, specs[3].At
+		local bravo = Vector3.zero
 		for i = 1, 4 do
 			bravo += specs[i].At / 4
 		end
-		StationController.SetDig({ Stands = stands, Bravo = bravo, Hand = TutorialCore.DigHand(bravo, mira, specs) })
+		StationController.SetDig({ Stands = stands, Bravo = bravo, Hand = TutorialCore.DigHand(specs) })
 		-- Started past the intro (`tutorial scene`): the crystals stand from the first frame, and past the scan Bravo's
 		-- four are lit in theirs.
 		if scene >= SCENES.SCAN then

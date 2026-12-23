@@ -10,6 +10,7 @@ local data: TData.TRelic = {
 	Enabled = true,
 	Rarity = ERarities.Epic,
 	Icon = EIcons.RelicGiantsClub,
+	ModelName = "GiantsClub",
 	Description = "{n}% of hits deal 10x damage",
 	PercentScale = 100,
 	Kind = "Club",

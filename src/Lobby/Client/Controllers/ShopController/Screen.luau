@@ -365,9 +365,10 @@ local function window(state: Types.TShopState, actions: Types.TShopActions, elap
 		end
 		table.insert(
 			pieces,
-			Kept.Soon(function(): Frame
+			Kept.LaterInTurn(function(): Frame
 				return entry.Build(spec)
 			end, function(): boolean
+				if not state.IsOpen() then return false end
 				local y = canvasY()
 				return bottom > y and top < y + windowHeight()
 			end)

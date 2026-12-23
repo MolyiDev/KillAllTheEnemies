@@ -15,17 +15,17 @@ local data: TData.TAbility = {
 	Range = 24,
 	Radius = 6,
 	Duration = 1.5,
-	Damage = 180,
+	Damage = 230,
 	Levels = {
-		{ { Stat = "Damage", Label = "SLAM DAMAGE", Value = 240 } },
+		{ { Stat = "Damage", Label = "SLAM DAMAGE", Value = 300 } },
 		{
 			{ Stat = "Range", Label = "AXE SIZE", Value = 28 },
 			{ Stat = "Cooldown", Label = "COOLDOWN", Value = 11 },
 		},
-		{ { Stat = "Damage", Label = "SLAM DAMAGE", Value = 320 } },
+		{ { Stat = "Damage", Label = "SLAM DAMAGE", Value = 420 } },
 		{ { Stat = "Range", Label = "AXE SIZE", Value = 32 } },
 		{
-			{ Stat = "Damage", Label = "SLAM DAMAGE", Value = 480 },
+			{ Stat = "Damage", Label = "SLAM DAMAGE", Value = 560 },
 			{ Stat = "Cooldown", Label = "COOLDOWN", Value = 8 },
 		},
 	},

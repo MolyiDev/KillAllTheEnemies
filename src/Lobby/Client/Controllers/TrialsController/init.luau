@@ -333,6 +333,14 @@ TrialsController.OnStart = function()
 	GamepadController.Screen({
 		IsOpen = isUp,
 		Close = back,
+		Bench = {
+			Name = "TrialQuestion",
+			Open = function()
+				open(next(TrialsCore.SECONDS) :: string)
+			end,
+			-- Not `back`: that tells the server it was answered.
+			Shut = close,
+		},
 		First = GamepadController.FirstIn("Trials", { "Answer", "Price" }),
 	})
 

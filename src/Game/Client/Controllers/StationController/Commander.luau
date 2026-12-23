@@ -251,33 +251,8 @@ Commander.POSES = table.freeze({
 		LegR = { -0.2, 0, 0.16 },
 		LegL = { 0.24, 0, -0.16 },
 	}),
-	-- Kane at ease (AtEase): the machine gun low in both hands, then stood up in one (Dig turns it in the fist), the other
-	-- arm a flex for Doc; planted at the sky, the chest out. KaneWall: himself put before somebody, as wide
-	-- as he goes, the gun out across them in one fist and the other arm out too.
-	KaneLow = pose({
-		Torso = { 0, -0.08, 0, -0.02, 0.1, 0 },
-		Head = { 0.02, -0.1, 0 },
-		ArmR = { 0.6, 0, -0.2 },
-		ArmL = { 0.85, 0, 0.5 },
-		LegR = { 0.06, 0, 0.24 },
-		LegL = { -0.06, 0, -0.24 },
-	}),
-	KaneUp = pose({
-		Torso = { 0.05, -0.02, 0.05, 0.1, -0.12, 0.05 },
-		Head = { 0.06, 0.1, 0 },
-		ArmR = { 1.85, 0, 0.55 },
-		ArmL = { 0.3, 0, -0.75 },
-		LegR = { 0.05, 0, 0.26 },
-		LegL = { -0.1, 0, -0.22 },
-	}),
-	KaneFlex = pose({
-		Torso = { 0.08, 0, 0.05, 0.16, 0.15, -0.06 },
-		Head = { 0.1, -0.1, 0 },
-		ArmR = { 1.9, 0, 0.55 },
-		ArmL = { 2.4, 0, -0.9 },
-		LegR = { -0.05, 0, 0.28 },
-		LegL = { 0.08, 0, -0.24 },
-	}),
+	-- Kane planted at the sky, the chest out; KaneWall: himself put before somebody, as wide as he goes, the gun out across
+	-- them in one fist and the other arm out too.
 	KaneBig = pose({
 		Torso = { 0, -0.05, 0.1, 0.14, 0, 0 },
 		Head = { 0.25, 0, 0 },
@@ -376,22 +351,6 @@ Commander.POSES = table.freeze({
 	}),
 	-- Doc talking at Kane (AtEase), hunched over it, the shotgun hugged in his right hand and the left arm doing the
 	-- talking: up, out, at him; then up at the sky, already going down. DocPeek: still down, the arm coming off his helmet.
-	DocTalk = pose({
-		Torso = { 0, -0.1, -0.05, -0.14, 0, 0 },
-		Head = { 0.12, 0, 0 },
-		ArmR = { 0.8, 0, -0.45 },
-		ArmL = { 0.7, 0, -0.25 },
-		LegR = { 0.1, 0, 0.1 },
-		LegL = { -0.14, 0, -0.1 },
-	}),
-	DocTalkUp = pose({
-		Torso = { 0, -0.04, 0, 0.02, -0.25, 0.08 },
-		Head = { 0.15, 0.1, -0.06 },
-		ArmR = { 0.8, 0, -0.45 },
-		ArmL = { 2.75, 0, -0.45 },
-		LegR = { 0.12, 0, 0.1 },
-		LegL = { -0.18, 0, -0.1 },
-	}),
 	DocTalkAt = pose({
 		Torso = { 0, -0.12, -0.2, -0.28, -0.4, 0 },
 		Head = { 0.25, 0.25, 0 },
@@ -399,14 +358,6 @@ Commander.POSES = table.freeze({
 		ArmL = { 1.85, 0, 0.05 },
 		LegR = { -0.16, 0, 0.1 },
 		LegL = { 0.26, 0, -0.1 },
-	}),
-	DocTalkOut = pose({
-		Torso = { 0, -0.08, 0, -0.02, 0.3, -0.08 },
-		Head = { 0.12, -0.2, 0.1 },
-		ArmR = { 0.8, 0, -0.45 },
-		ArmL = { 0.95, 0, -1 },
-		LegR = { 0.1, 0, 0.12 },
-		LegL = { -0.1, 0, -0.12 },
 	}),
 	DocSky = pose({
 		Torso = { 0, -0.3, 0.15, 0.02, 0.1, -0.08 },
@@ -467,14 +418,6 @@ Commander.POSES = table.freeze({
 		FootL = { -0.5, 0, 0 },
 	}),
 	-- The gun low, the eyes on the ground by the boots.
-	LookDown = pose({
-		Torso = { 0, -0.06, 0, -0.16, 0, 0 },
-		Head = { -0.62, 0.2, 0 },
-		ArmR = { 0.7, 0, -0.1 },
-		ArmL = { 0.9, 0, 0.5 },
-		LegR = { 0.1, 0, 0.1 },
-		LegL = { -0.2, 0, -0.1 },
-	}),
 	-- Squad Bravo taking the meteor's blast (StationController/Shaken), each their own way, every sole on the sand (a
 	-- body sunk past half a stud takes its legs down with it, and they lean with its chest: their angles are solved for
 	-- the feet). Reyes blown back on his heels, an arm over his face; Kane turned away hunched over his machine gun, then

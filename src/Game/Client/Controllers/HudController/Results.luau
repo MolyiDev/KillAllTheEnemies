@@ -103,6 +103,8 @@ local Layout = table.freeze({
 	LOST_ICON = 28,
 	LOST_GAP = 10,
 	LOST_WIDTH = 330,
+	-- FRIEND BOOST, the same line under the total: its middle.
+	FRIENDS_Y = 163,
 
 	DOUBLE = Vector2.new(579, 336),
 	DOUBLE_CARD = Vector2.new(632, 210),
@@ -212,6 +214,8 @@ local Timing = table.freeze({
 	-- The mission's lost prize comes in as the count of the run's Gems ends (GEMS_COUNT_DELAY and GEMS_COUNT).
 	LOST_DELAY = 1.4,
 	LOST = 0.3,
+	-- What friends added comes in with it.
+	FRIENDS_DELAY = 1.4,
 	-- A flight: thrown out of the gem against drag, hung, then pulled into its target faster and faster. The first
 	-- lands FIRST_LAND after the throw and the rest over SPREAD, in a shuffled order.
 	THROW = 0.42,
@@ -966,17 +970,18 @@ local function landedZero(): number
 	return 0
 end
 
--- The done mission's prize the squad fell with: its sign and words, in the gold of MISSION NOT DONE.
-local function missionLost(results: Types.TResults, clock: TClock): Frame
+-- A line on the Gems' card ending over or under TOTAL, `Y` its middle: a picture and words in one colour, in from
+-- `Delay`.
+local function gemsNote(clock: TClock, spec: { [string]: any }): Frame
 	-- In a derive: every layer of its lettering reads it.
 	local hidden = derive(function(): number
-		return 1 - Motion.Out(clock.Since(Timing.LOST_DELAY, Timing.LOST))
+		return 1 - Motion.Out(clock.Since(spec.Delay, Timing.LOST))
 	end)
 
 	return create("Frame")({
-		Name = "MissionLost",
+		Name = spec.Name,
 		AnchorPoint = Vector2.new(1, 0.5),
-		Position = UDim2.fromOffset(Layout.TOTAL_RIGHT, Layout.GEMS_LABEL.Y + Layout.GEMS_LABEL_SIZE / 2),
+		Position = UDim2.fromOffset(Layout.TOTAL_RIGHT, spec.Y),
 		Size = UDim2.fromOffset(Layout.LOST_ICON + Layout.LOST_GAP + Layout.LOST_WIDTH, Layout.LOST_ICON),
 		BackgroundTransparency = 1,
 		ZIndex = 2,
@@ -993,11 +998,11 @@ local function missionLost(results: Types.TResults, clock: TClock): Frame
 			Size = UDim2.fromOffset(Layout.LOST_ICON, Layout.LOST_ICON),
 			BackgroundTransparency = 1,
 			Lettered.Picture({
-				Picture = EIcons.Warning,
+				Picture = spec.Icon,
 				Longest = Layout.LOST_ICON,
 				LetterSize = Layout.LOST_SIZE,
 				Weight = Lettered.GLYPH_WEIGHT,
-				Color = Palette.Gold,
+				Color = spec.Color,
 				AnchorPoint = Vector2.new(0.5, 0.5),
 				Position = UDim2.fromScale(0.5, 0.5),
 				ImageTransparency = hidden,
@@ -1008,15 +1013,10 @@ local function missionLost(results: Types.TResults, clock: TClock): Frame
 			LayoutOrder = 2,
 			Size = Layout.LOST_SIZE,
 			MaxWidth = Layout.LOST_WIDTH,
-			Color = Palette.Gold,
+			Color = spec.Color,
 			IsVerbatim = true,
 			TextTransparency = hidden,
-			Text = function()
-				return Translate.F(
-					"MISSION PRIZE LOST  {gems} GEMS",
-					{ gems = Components.Commas(results.MissionLost()) }
-				)
-			end,
+			Text = spec.Text,
 			ZIndex = 2,
 		}),
 	})
@@ -1039,11 +1039,39 @@ local function gemsCard(state: Types.THudState, clock: TClock, gems: TGems): Fra
 			Text = "GEMS EARNED",
 			ZIndex = 2,
 		}),
-		-- Built only with a prize lost: hidden, it would still read the clock on every results screen.
+		-- The done mission's prize the squad fell with, in the gold of MISSION NOT DONE. Built only with a prize lost:
+		-- hidden, it would still read the clock on every results screen.
 		vide.show(function()
 			return results.MissionLost() > 0
 		end, function()
-			return missionLost(results, clock)
+			return gemsNote(clock, {
+				Name = "MissionLost",
+				Y = Layout.GEMS_LABEL.Y + Layout.GEMS_LABEL_SIZE / 2,
+				Delay = Timing.LOST_DELAY,
+				Icon = EIcons.Warning,
+				Color = Palette.Gold,
+				Text = function()
+					return Translate.F(
+						"MISSION PRIZE LOST  {gems} GEMS",
+						{ gems = Components.Commas(results.MissionLost()) }
+					)
+				end,
+			})
+		end),
+		-- What the Roblox friends in the run added to its Gems (already in them), named as on the lobby's pad.
+		vide.show(function()
+			return results.FriendGems() > 0
+		end, function()
+			return gemsNote(clock, {
+				Name = "FriendBoost",
+				Y = Layout.FRIENDS_Y,
+				Delay = Timing.FRIENDS_DELAY,
+				Icon = EIcons.Friends,
+				Color = Palette.Lavender,
+				Text = function()
+					return Translate.F("FRIEND BOOST  +{gems} GEMS", { gems = Components.Commas(results.FriendGems()) })
+				end,
+			})
 		end),
 		-- Lettered with the count beside it.
 		Lettered.Picture({

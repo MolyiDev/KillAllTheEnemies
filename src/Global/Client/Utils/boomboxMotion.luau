@@ -10,6 +10,7 @@
 -- sits on the palm under the box's base: -Z along the box to its front end, +Y up, +X out of the woofers' face (the
 -- model's own: buildGunTool's Handle). View space is the camera's.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local springStep = require(script.Parent.springStep)
 local BoomboxCore = require(ReplicatedStorage.GlobalShared.Core.BoomboxCore)
 local TData = require(ReplicatedStorage.Types.TData)
 
@@ -202,13 +203,12 @@ function boomboxMotion.Step(state: TState, dt: number)
 	end
 	-- A slam is no spring's lag: the drop's keys are followed stiffer.
 	local rate = if state.IsDrop and age < 0.2 then Tune.BOX_RATE * 1.6 else Tune.BOX_RATE
-	local accel = (target - state.Offset) * rate * rate - state.OffsetSpeed * 2 * Tune.BOX_DAMPING * rate
-	state.OffsetSpeed += accel * dt
-	state.Offset += state.OffsetSpeed * dt
+	state.Offset, state.OffsetSpeed = springStep(state.Offset, state.OffsetSpeed, target, rate, Tune.BOX_DAMPING, dt)
 
-	local antennaRate = Tune.ANTENNA_RATE
-	state.AntennaSpeed += (-state.Antenna * antennaRate * antennaRate - state.AntennaSpeed * 2 * Tune.ANTENNA_DAMPING * antennaRate) * dt
-	state.Antenna = math.clamp(state.Antenna + state.AntennaSpeed * dt, -Tune.ANTENNA_MOST, Tune.ANTENNA_MOST)
+	local antenna
+	antenna, state.AntennaSpeed =
+		springStep(state.Antenna, state.AntennaSpeed, 0, Tune.ANTENNA_RATE, Tune.ANTENNA_DAMPING, dt)
+	state.Antenna = math.clamp(antenna, -Tune.ANTENNA_MOST, Tune.ANTENNA_MOST)
 
 	-- A flash is set at the punch, not the press: the light hits with the sound.
 	if age >= RELEASE and age - dt < RELEASE then

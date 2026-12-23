@@ -5,13 +5,14 @@
 -- ShopController/Stage/Show; the Shark Launcher's through SharkShow), switched, bought and heard through the hologram on
 -- the glass (Screens: its sound is off until the player turns it on). A show runs only while the camera is near
 -- enough to see it (a screen's show room takes it down, and the same show starts over behind the frost as the camera
--- comes back); between two, the glass frosts over and clears off the next. A place without the theatre (the AFK world)
--- has none of it.
+-- comes back), and stands still behind the frost while a screen covers the lobby; between two, the glass frosts over
+-- and clears off the next. A place without the theatre (the AFK world) has none of it.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
+local BlurController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.BlurController)
 local enemyImpacts = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.enemyImpacts)
 local stepFx = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.stepFx)
 local thrownPieces = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.thrownPieces)
@@ -151,6 +152,9 @@ local caseCentre = Vector3.zero
 local caseRadius = 0
 local boundsAt = 0
 local inViewAt = -math.huge
+-- Whether a screen covers the lobby, and when that last changed.
+local isCovered = false
+local coveredAt = 0
 
 -- The local body's copy as the scene's hero: the character as the lobby dresses it, less what it holds and wears
 -- from the equipment screen (ShopController's avatarCopy). None until the body's appearance is in: a copy taken just
@@ -211,7 +215,7 @@ end
 
 -- Whether the show's sound is to be heard.
 local function isHeard(): boolean
-	return not screens.IsMuted()
+	return not isCovered and not screens.IsMuted()
 end
 
 -- The sound's toggle told to what plays the shows' sounds outside this module: the shark's hooks and the bricks'
@@ -395,7 +399,8 @@ local function begin(entry, now: number)
 	}
 	lastOffer = entry.Offer
 	dressFor(entry, now)
-	Case.Frost(case, false, now)
+	-- Come on as a screen opens, it stays behind the frost.
+	Case.Frost(case, isCovered, now)
 	phase, phaseAt = "Playing", now
 	return true
 end
@@ -460,8 +465,22 @@ local function isInView(camera: Camera, eye: Vector3, now: number): boolean
 	return camera.CFrame.LookVector:Dot(offset / distance) >= math.cos(reach)
 end
 
+-- A screen over the lobby frosts the glass and, once it is thick, holds the show where it is: ran on, it cost a phone
+-- 2 ms of every frame of every screen. Held, never taken down: setting it up again would hitch as the screen shuts.
+-- Returns whether it is held.
+local function isHeld(now: number): boolean
+	if BlurController.IsBlurred() ~= isCovered then
+		isCovered = not isCovered
+		coveredAt = now
+		if phase == "Playing" then Case.Frost(case, isCovered, now) end
+		applyHeard()
+	end
+	return isCovered and now - coveredAt > Case.FROST_ON + Tune.FROST_HOLD
+end
+
 local function step()
 	local now = os.clock()
+	if isHeld(now) then return end
 	voiceFrame += 1
 
 	local camera = Workspace.CurrentCamera
@@ -475,7 +494,7 @@ local function step()
 	if isNear ~= screens.IsActive() then screens.IsActive(isNear) end
 	Screens.Step(screens)
 	if phase == "Off" then
-		if not isNear or now < retryAt then return end
+		if not isNear or isCovered or now < retryAt then return end
 		local entry = asked or pickShow()
 		if not begin(entry, now) then
 			retryAt = now + Tune.RETRY_SECONDS

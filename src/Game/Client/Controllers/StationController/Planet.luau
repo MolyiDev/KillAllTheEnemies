@@ -16,6 +16,13 @@ local Planet = {}
 -- The ground's radius, and how far over it a meteor's burst is drawn.
 Planet.RADIUS = 984
 local OVER = 8
+-- The dig, out of its middle in its own frame: on the desert island, where the first meteor and the pod come down, the
+-- Cannon fires and the lobby's missions stand (Assets/models/Lobby/Planet/isle.py: change both).
+Planet.DIG = Vector3.new(72, 981, 0).Unit
+-- The island on it is the map from above, its pit (the map's middle) the dig: a stud of the map in radians of the ground
+-- (planet.py's DIG_FROM_ABOVE: a cell is 27.1 studs of the map and a pixel, 6.04 studs, of the planet).
+local MAP_SCALE = 6.04 / 27.1 / Planet.RADIUS
+local LEVEL = CFrame.Angles(0, 0, math.asin(Planet.DIG.X))
 -- Where the engine draws less far (GraphicsQualityController.DrawnStuds), the planet's nearest ground is brought inside
 -- this share of it, toward the eye and as much smaller (Fit), in steps of FIT_STEP: the same picture, drawn.
 local FIT = 0.96
@@ -25,6 +32,8 @@ local GHOST = table.freeze({
 	CLEAR = 0.995,
 	SHARE = 1 / 984,
 	AT = CFrame.new(0, 0, -3.2) * CFrame.Angles(math.pi / 2, 0, 0),
+	-- How many shells stream in at a time (WarmUnder): all eighteen before the lens at once would tint the shot.
+	SHELLS = 3,
 })
 
 export type TImpact = { At: Vector3, Out: Vector3, When: number }
@@ -46,12 +55,23 @@ export type TPlanet = {
 	-- When every picture of it was fetched (the globe's, the clouds', each shell's), nil until then: the station's
 	-- opening waits on it.
 	LoadedAt: number?,
+	-- The lot of shells being streamed in under another shot (WarmUnder; 0 before the first), and since when (os.clock).
+	Lot: number,
+	LotAt: number,
 }
 
 local function still(part: BasePart)
 	part.Anchored = true
 	part.CanCollide, part.CanQuery, part.CanTouch = false, false, false
 	part.CastShadow = false
+end
+
+-- How the planet is turned for the ground at `position` (the map's) to be at its top (+Y).
+function Planet.Topped(position: Vector3): CFrame
+	local out = (Planet.DIG + Vector3.new(-position.Z, 0, position.X) * MAP_SCALE).Unit
+	local axis = out:Cross(Planet.DIG)
+	if axis.Magnitude < 1e-6 then return LEVEL end
+	return LEVEL * CFrame.fromAxisAngle(axis.Unit, math.asin(math.min(axis.Magnitude, 1)))
 end
 
 -- The planet at `frame`, its light not yet run out and its model not yet in the world (its Model is parented by the
@@ -97,6 +117,8 @@ function Planet.New(frame: CFrame, isOver: boolean?): TPlanet?
 		Clear = nil,
 		Ghosts = {},
 		LoadedAt = nil,
+		Lot = 0,
+		LotAt = 0,
 	}
 	-- Every picture fetched before the hatch opens on it (the shells are in the model): the globe's map streamed in
 	-- in stripes on screen, and a shell not yet fetched comes in blank.
@@ -160,6 +182,40 @@ function Planet.Ghost(planet: TPlanet, view: CFrame?)
 	for _, part in ghosts do
 		part.CFrame = frame
 	end
+end
+
+-- Out of the world, as it was made: whatever it was streamed in under is over.
+function Planet.EndWarm(planet: TPlanet)
+	Planet.Ghost(planet, nil)
+	Planet.Warm(planet, false)
+	planet.Model.Parent = nil
+end
+
+-- Its pictures streamed in at full size under another shot seen from `view`, in `parent`: once their files are here, a
+-- few shells at a time (GHOST.SHELLS), each lot drawn unseen for `seconds`. Whether they all have been, and it is out
+-- of the world again (EndWarm); called once a frame until then.
+function Planet.WarmUnder(planet: TPlanet, view: CFrame, seconds: number, parent: Instance): boolean
+	if not planet.LoadedAt then return false end
+	local now = os.clock()
+	if planet.Lot == 0 or now - planet.LotAt >= seconds then
+		local last = planet.Lot * GHOST.SHELLS
+		if last >= #planet.Shells then
+			Planet.EndWarm(planet)
+			return true
+		end
+		planet.Lot += 1
+		planet.LotAt = now
+		-- Set while it is no ghost: a ghost draws only what was not see-through before it.
+		Planet.Ghost(planet, nil)
+		for step, shell in planet.Shells do
+			local isInLot = step > last and step <= last + GHOST.SHELLS
+			shell.Transparency = if isInLot or step == planet.Shown then 0 else 1
+		end
+		planet.Model.Parent = parent
+	end
+	Planet.Ghost(planet, view)
+
+	return false
 end
 
 -- The camera (frame, field of view) it warms under: low over the dig, the ground filling the view, as the fall sees it.

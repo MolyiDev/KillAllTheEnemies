@@ -106,13 +106,17 @@ function Rig.New(
 	local animator = Instance.new("Animator")
 	animator.Parent = controller
 
+	-- Its last poses kept every frame, so a clip cut mid move is left with the speed it had: from rest, every reaction
+	-- stopped him dead for a frame.
+	local blend = inertialBlend.new(inertialBlend.JointsOf(model), true)
+	blend:Run()
 	local rig: TRig = {
 		Model = model,
 		Heart = heart,
 		Hung = hung,
 		Parts = parts,
 		Animator = animator,
-		Blend = inertialBlend.new(inertialBlend.JointsOf(model), false),
+		Blend = blend,
 		Clips = clips,
 		Tracks = {},
 		Playing = nil,
@@ -153,7 +157,6 @@ function Rig.Play(rig: TRig, name: string, clock: number, blend: number?)
 	local playing = rig.Track
 	if playing then
 		rig.Blend:Start(blend or BLEND)
-		rig.Blend:Run()
 		if playing ~= track then playing:Stop(0) end
 	end
 	track:Play(0, 1, 0)
@@ -245,6 +248,8 @@ end
 
 function Rig.Destroy(rig: TRig)
 	rig.Blend:Cancel()
+	-- Keeping its poses, it would be stepped for good.
+	rig.Blend.IsTrackingSpeed = false
 	for _, track in rig.Tracks do
 		track:Stop(0)
 		track:Destroy()

@@ -6,10 +6,11 @@ local TData = require(ReplicatedStorage.Types.TData)
 
 local data: TData.TRelic = {
 	Id = ERelicsIds.Brimstone,
-	Name = "Brimstone",
+	Name = "Toxic Crystal",
 	Enabled = true,
 	Rarity = ERarities.Epic,
 	Icon = EIcons.RelicBrimstone,
+	ModelName = "Brimstone",
 	Description = "Monsters you set on fire are poisoned too. With 2, monsters you poison catch fire too",
 	PercentScale = 1,
 	Kind = "Brimstone",

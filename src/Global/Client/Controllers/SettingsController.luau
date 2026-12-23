@@ -148,7 +148,7 @@ local NONE = KeybindsCore.NONE
 -- The buses each slider turns, and the level each bus has in the place: a slider is a share of that.
 local BUSES: { [number]: { string } } = {
 	[ESettings.MusicVolume] = { ESoundGroups.Music },
-	[ESettings.SoundEffectsVolume] = { ESoundGroups.Effects },
+	[ESettings.SoundEffectsVolume] = { ESoundGroups.Effects, ESoundGroups.Voice },
 	[ESettings.MenuSoundsVolume] = { ESoundGroups.UI },
 }
 local busLevels: { [SoundGroup]: number } = {}

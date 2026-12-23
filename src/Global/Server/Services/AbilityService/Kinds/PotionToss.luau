@@ -316,7 +316,7 @@ local function heal(bottle: TBottle, at: Vector3)
 		local given = WitchCore.SplashHeal(amount, if isTarget then 0 else (offset * FLAT).Magnitude, reach)
 		local health, max = field.HealthOf(ally.Player)
 		if given <= 0 or health >= max then continue end
-		field.Heal(ally.Player, given)
+		field.Heal(ally.Player, given, bottle.Owner)
 		if isTarget then continue end
 		splashed = splashed or {}
 		table.insert(splashed :: { number }, ally.InstanceId)

@@ -155,12 +155,16 @@ end
 if not playerPresence.IsHere(LocalPlayer) then task.spawn(holdSoundAsync) end
 
 -- Nothing of the world is heard under the cover: the bodies under it idle, ride and beat their wings before anybody sees
--- them. The world's bus (Effects, which holds Focus and Crowd) is held until the screen lifts; the UI and the music
--- play on.
+-- them. The world's bus (Effects, and all inside it) and the voices' are held until the screen lifts; the UI and the
+-- music play on.
 local function holdWorldAsync()
-	local bus = SoundService:WaitForChild(ESoundGroups.Effects, 10)
-	if not bus or LoadingGate.IsLifted then return end
-	local held = { silence(bus, "LoadingHold") }
+	local held: { EqualizerSoundEffect } = {}
+	for _, name in { ESoundGroups.Effects, ESoundGroups.Voice } do
+		local bus = SoundService:WaitForChild(name, 10)
+		if LoadingGate.IsLifted then break end
+		if bus then table.insert(held, silence(bus, "LoadingHold")) end
+	end
+	if #held == 0 then return end
 	LoadingGate.OnLifted(function()
 		bringBack(held)
 	end)

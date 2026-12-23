@@ -18,6 +18,8 @@ return table.freeze({
 	[13] = table.freeze({ Core = 54, Width = 504 }), -- Big Game Hunter
 	[14] = table.freeze({ Core = 56, Width = 684 }), -- Record Breaker
 	[15] = table.freeze({ Core = 54, Width = 554 }), -- Relic Hunter
+	[50] = table.freeze({ Core = 71, Width = 546 }), -- Monster Expert
+	[51] = table.freeze({ Core = 40, Width = 463 }), -- Potion Master
 	[16] = table.freeze({ Core = 62, Width = 395 }), -- Curator
 	[17] = table.freeze({ Core = 55, Width = 323 }), -- Commando
 	[18] = table.freeze({ Core = 54, Width = 493 }), -- Spellbinder

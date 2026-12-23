@@ -14,13 +14,18 @@ return table.freeze({
 	-- The Mutation Lab: no brewing, dissolving or slot sold, and no potion is drunk (none is used up either).
 	MutationLab = "MutationLab",
 	DailySpins = "DailySpins",
-	-- The daily streak's claim. Off for two days or more, streaks break (DailyRewardsCore.MAX_GAP).
+	-- The daily streak's claim. Off for two days or more, streaks slip a week (DailyRewardsCore.MAX_GAP).
 	DailyRewards = "DailyRewards",
+	-- The gift for coming back: its screen does not open and it is not paid; who is owed it stays owed.
+	Comeback = "Comeback",
 	LevelRewards = "LevelRewards",
 	FreeRewards = "FreeRewards",
 	Codes = "Codes",
 	-- Orders neither count nor pay, and achievements are neither finished nor paid.
 	Orders = "Orders",
+	-- The index's prizes: none is shown or paid, and what waits is there once they are back on. A page's own prize is
+	-- its achievement's (Orders).
+	IndexPrizes = "IndexPrizes",
 	-- The gift for inviting friends: who came waits in the inbox and is paid once it is back on.
 	Invites = "Invites",
 	-- The AFK world's Gems and XP: players may stay there, unpaid.

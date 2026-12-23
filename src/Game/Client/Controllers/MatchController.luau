@@ -7,12 +7,14 @@ local StarterPlayer = game:GetService("StarterPlayer")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local Signal = require(ReplicatedStorage.Packages.Signal)
 local Network = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Network)
+local NetworkMeta = require(StarterPlayer.StarterPlayerScripts.GlobalClient.NetworkMeta)
 local LoadingGate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.LoadingGate)
 -- Through PlayerScripts, the copy that runs: requiring the StarterPlayer one would load a second controller.
 local DamageNumbersController =
 	require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.DamageNumbersController)
 local KeybindsController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.KeybindsController)
 local MusicController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.MusicController)
+local toyParade = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.toyParade)
 local warmAssets = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.warmAssets)
 local surgeShow = require(script.Parent.Parent.Utils.surgeShow)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
@@ -28,6 +30,7 @@ local ServerNetworkGame = Network.Server.Game
 local ServerNetworkRounds = Network.Server.Rounds
 local ServerNetworkEnemies = Network.Server.Enemies
 local ServerNetworkEconomy = Network.Server.Economy
+local ServerNetworkResults = NetworkMeta.Server.Results
 local ClientNetworkGame = Network.Client.Game
 local ClientNetworkRounds = Network.Client.Rounds
 
@@ -114,6 +117,8 @@ MatchController.VotesNeeded = 0
 -- Bodies still to kill in the rounds being fought.
 MatchController.Remaining = 0
 MatchController.Gold = 0
+-- The Gems the Roblox friends in the run have added to this player's, for the panel it ends on.
+MatchController.FriendGems = 0
 MatchController.BossDataId = 0
 -- os.clock() the last boss went (its id to 0): the rest waits for its bar to be read (RestController).
 MatchController.BossFellAt = -math.huge
@@ -486,6 +491,11 @@ ServerNetworkEconomy.Gold.On(function(gold: number)
 	changed()
 end)
 
+ServerNetworkResults.FriendGems.On(function(gems: number)
+	MatchController.FriendGems = gems
+	changed()
+end)
+
 ServerNetworkEconomy.Coins.On(function(position: Vector3, amount: number, isJackpot: boolean)
 	MatchController.OnCoins:Fire(position, amount, isJackpot)
 	DamageNumbersController.ShowGold(position, amount)
@@ -513,5 +523,12 @@ MatchController.OnStart = function()
 		ClientNetworkGame.ScreenLifted.Fire()
 	end)
 end
+
+-- The Collector Aura's toys climb onto their player while a monster is left, and are off the floor its warnings are
+-- read on.
+MatchController.OnChanged:Connect(function()
+	local isLeft = MatchController.Remaining > 0 or MatchController.BossDataId ~= 0
+	toyParade.SetFight(MatchController.IsRunning and not MatchController.IsEnded and isLeft)
+end)
 
 return Ignis.Register(MatchController)

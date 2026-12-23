@@ -22,7 +22,7 @@ local data: TData.TAbility = {
 		{ { Stat = "Duration", Label = "GIANT TIME", Value = 14 } },
 		{
 			{ Stat = "Health", Label = "GIANT HEALTH", Value = 2000 },
-			{ Stat = "ChargeKills", Label = "CHARGE", Value = 144 },
+			{ Stat = "ChargeKills", Label = "CHARGE", Value = 120 },
 		},
 		{
 			{ Stat = "Damage", Label = "THORN DAMAGE", Value = 44 },
@@ -30,7 +30,7 @@ local data: TData.TAbility = {
 		},
 		{
 			{ Stat = "Duration", Label = "GIANT TIME", Value = 16 },
-			{ Stat = "ChargeKills", Label = "CHARGE", Value = 119 },
+			{ Stat = "ChargeKills", Label = "CHARGE", Value = 108 },
 		},
 	},
 }

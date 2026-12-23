@@ -6,10 +6,11 @@ local TData = require(ReplicatedStorage.Types.TData)
 
 local data: TData.TRelic = {
 	Id = ERelicsIds.FrostFeather,
-	Name = "Frost Feather",
+	Name = "Ice Feather",
 	Enabled = true,
 	Rarity = ERarities.Common,
 	Icon = EIcons.RelicFrostFeather,
+	ModelName = "FrostFeather",
 	Description = "{n}% of hits chill monsters",
 	PercentScale = 100,
 	Kind = "Proc",

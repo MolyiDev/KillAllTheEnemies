@@ -161,6 +161,7 @@ local function requireModule(proxy)
 		Vector3 = roblox.Vector3,
 		CFrame = roblox.CFrame,
 		Vector2 = roblox.Vector2,
+		UDim2 = roblox.UDim2,
 		Random = Random,
 		Color3 = roblox.Color3,
 		NumberRange = {

@@ -9,12 +9,14 @@
 -- the page and each prize flies to where the HUD's pill and bar are at 1080), Buy (no spins left, SPIN sells Count),
 -- None (no spins left and none for sale), Menu (the count menu open), Grow (one reel at rest, Count picked 0.2 s in:
 -- the page takes its new shape), Close (shutting 0.2 s in), Beckon (the page brought up 0.2 s in for a spin waiting,
--- SPIN wobbling once 0.5 s later), for `rur-native sequence`. The group-owned images 403 offline, so they are swapped
+-- SPIN wobbling once 0.5 s later), Lucky / LuckyEnter / LuckyJackpot (Rest, Enter and Jackpot with the DOUBLE LUCK pass:
+-- the odds doubled), Restricted (free spins where paid random items are not sold), for `rur-native sequence`. The group-owned images 403 offline, so they are swapped
 -- for the local PNGs they were made from.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
+local BakedLooks = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.BakedLooks)
 local Icons = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Icons)
 local Spins = StarterPlayer.StarterPlayerScripts.Client.Controllers.SpinsController
 local Payout = require(Spins.Payout)
@@ -22,6 +24,7 @@ local Reel = require(Spins.Reel)
 local ReelMotion = require(Spins.ReelMotion)
 local Screen = require(Spins.Screen)
 local Shape = require(Spins.Shape)
+local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
 local SpinsCore = require(ReplicatedStorage.Shared.Core.SpinsCore)
 local Shell = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.DailyController.Shell)
 
@@ -54,6 +57,9 @@ local SWAPS = {
 	[Icons.IMAGE] = ROOT .. "Icons.png",
 	[Icons.PANEL_TEXTURE] = ROOT .. "PanelTexture.png",
 }
+for page, image in BakedLooks.Pages do
+	SWAPS[image] = `file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/baked/BakedPage{page}.png`
+end
 local MOMENT_AT = 0.2
 local ANSWER_AFTER = 0.1
 -- The prizes each spinning moment lands on, a reel each (SpinsCore.PRIZES), and where each stops inside its card.
@@ -91,13 +97,32 @@ local function noop() end
 return {
 	vide = vide,
 	controls = {
-		Moment = { "Rest", "Enter", "Gems", "Xp", "Jackpot", "Buy", "None", "Menu", "Grow", "Close", "Beckon" },
+		Moment = {
+			"Rest",
+			"Enter",
+			"Gems",
+			"Xp",
+			"Jackpot",
+			"Buy",
+			"None",
+			"Menu",
+			"Grow",
+			"Close",
+			"Beckon",
+			"Lucky",
+			"LuckyEnter",
+			"LuckyJackpot",
+			"Restricted",
+		},
 		Count = { "1", "3", "5" },
 	},
 	story = function(props)
 		local moment = props.controls.Moment()
 		local count = tonumber(props.controls.Count()) :: number
 		local at = os.clock() + MOMENT_AT
+		-- With the DOUBLE LUCK pass, the rest as the moment it is named after.
+		local isLucky = string.sub(moment, 1, 5) == "Lucky"
+		if isLucky then moment = if moment == "Lucky" then "Rest" else string.sub(moment, 6) end
 		local isEmpty = moment == "Buy" or moment == "None"
 		local prizes = PRIZES[moment]
 		local shownReels = if moment == "Grow" then 1 else count
@@ -112,7 +137,8 @@ return {
 			FreePerDay = source(5),
 			Bought = source(0),
 			SecondsLeft = source(13 * 3600 + 24 * 60 + 58),
-			CanBuy = source(moment ~= "None"),
+			CanBuy = source(moment ~= "None" and moment ~= "Restricted"),
+			Luck = source(if isLucky then ShopCore.LUCK else 1),
 			Mode = source(if isBuy then "Buy" elseif moment == "None" then "None" else "Spin"),
 			Count = source(shownReels),
 			IsMenuOpen = source(moment == "Menu"),
@@ -235,6 +261,9 @@ return {
 		end
 		local root = create("Frame")({
 			Name = "Root",
+			-- In the middle of a screen wider than 16:9, as the game stands it.
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0.5, 0.5),
 			BackgroundTransparency = 1,
 			Size = UDim2.fromOffset(1920, 1080),
 			layer("Back", 1, back),

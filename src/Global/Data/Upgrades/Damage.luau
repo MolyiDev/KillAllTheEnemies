@@ -10,6 +10,7 @@ local data: TData.TUpgrade = {
 	Enabled = true,
 	Icon = EIcons.UpgradeDamage,
 	Value = 0.1,
+	PotionValue = 0.12,
 	MaxLevel = 2,
 	Description = "+{n}% damage",
 	PercentScale = 100,

@@ -1,17 +1,14 @@
 -- The Spider Legs (TricksCore.TRICKS.Impale): a leg stabs the nearest body within its blade's reach on its own, a
 -- stab every few tenths of a second for a share of the held gun's shot, landing as the blade does (STRIKE after every
 -- client is told to swing it), and the wearer's kills feed them until they rear up and impale everything round the
--- feet. With the Brood whole (TricksCore.SETS) they impale sooner, their stabs carry the
--- Fangs' poison and every body they impale is left in silk.
+-- feet.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local TricksCore = require(ReplicatedStorage.GlobalShared.Core.TricksCore)
 local TData = require(ReplicatedStorage.Types.TData)
 local Shared = require(script.Parent.Parent.Shared)
 local Types = require(script.Parent.Parent.Types)
 
 local IMPALE = TricksCore.TRICKS.Impale
-local SILK = TricksCore.TRICKS.SilkTrail
 
 local Tune = table.freeze({
 	-- An R6 root's middle over its feet: the stabs reach from the feet across the floor.
@@ -34,18 +31,6 @@ local Impale = {}
 
 local states: { [Player]: TState } = {}
 
--- The poison the Fangs' hits leave (the first mark of the piece that bites), for the set's stabs.
-local function fangsPoison(): TData.TDebuffMark?
-	for _, item in DataCore.Equipment.Every do
-		if item.Trick ~= "Bite" or not item.Marks then continue end
-		local first = item.Marks[1]
-		if first then return first.Debuff end
-	end
-	return nil
-end
-
-local POISON = fangsPoison()
-
 local function stateOf(player: Player): TState
 	local state = states[player]
 	if not state then
@@ -57,8 +42,7 @@ end
 
 -- Everybody hears how hungry the legs are each time another of HUNGER_STEPS is passed (and after an impale).
 local function tell(wearer: Types.TWearer, state: TState)
-	local need = TricksCore.ImpaleKills(wearer.SetName)
-	local share = math.clamp(state.Kills / need, 0, 1)
+	local share = math.clamp(state.Kills / IMPALE.KILLS, 0, 1)
 	local step = math.floor(share * IMPALE.HUNGER_STEPS)
 	if step == state.Told then return end
 	state.Told = step
@@ -88,7 +72,7 @@ function Impale.Killed(wearer: Types.TWearer, _at: Vector3, isOwn: boolean, _now
 	if not isOwn then return end
 	local state = stateOf(wearer.Player)
 	state.Kills += 1
-	if state.Kills >= TricksCore.ImpaleKills(wearer.SetName) then state.IsDue = true end
+	if state.Kills >= IMPALE.KILLS then state.IsDue = true end
 end
 
 -- The legs rear: everybody draws it now, and the blow lands on the slam (Step).
@@ -99,13 +83,10 @@ local function rear(wearer: Types.TWearer, state: TState, now: number)
 	Shared.Fire(wearer, TricksCore.FIRED.Impale, wearer.Root.Position - Vector3.yAxis * Tune.ROOT_HEIGHT)
 end
 
-local function slam(wearer: Types.TWearer, state: TState, field: Types.TField)
+local function slam(wearer: Types.TWearer, state: TState)
 	state.SlamAt = nil
 	local feet = wearer.Root.Position - Vector3.yAxis * Tune.ROOT_HEIGHT
 	Shared.Strike(wearer, feet, IMPALE.RADIUS, IMPALE.GUN_SECONDS, 0)
-	if TricksCore.SilkUnderImpaled(wearer.SetName) then
-		field.Slow(feet, IMPALE.RADIUS + TricksCore.GRACE, 1 - SILK.SLOW, SILK.SLOW_SECONDS)
-	end
 end
 
 -- The console's: an impale now, fed or not.
@@ -139,7 +120,7 @@ function Impale.Step(wearer: Types.TWearer, now: number)
 	end
 
 	local slamAt = state.SlamAt
-	if slamAt and now >= slamAt then slam(wearer, state, field) end
+	if slamAt and now >= slamAt then slam(wearer, state) end
 	if state.IsDue and not state.SlamAt then rear(wearer, state, now) end
 	tell(wearer, state)
 	-- No stab while the legs rear: they are all up.
@@ -160,8 +141,7 @@ function Impale.Step(wearer: Types.TWearer, now: number)
 		then now + IMPALE.STAB_EVERY
 		else state.StabAt + IMPALE.STAB_EVERY
 	Shared.Fire(wearer, TricksCore.FIRED.Stab, aimPoint(root, at, aim))
-	local poison = if TricksCore.StabPoisons(wearer.SetName) and table.find(wearer.Tricks, "Bite") then POISON else nil
-	table.insert(stabs, { Target = target, LandsAt = now + IMPALE.STRIKE, Damage = damage, Mark = poison })
+	table.insert(stabs, { Target = target, LandsAt = now + IMPALE.STRIKE, Damage = damage })
 end
 
 return Impale

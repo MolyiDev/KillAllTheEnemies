@@ -46,10 +46,10 @@ local Tune = table.freeze({
 	-- The climb's own side of the planet, turned about the line to the pod: its oceans and clouds behind the pod. The
 	-- shots through the commander's eyes keep theirs; the cut between them looks the other way.
 	SIDE = CFrame.Angles(0, math.pi, 0),
-	-- How far the ground is turned at first, how far it turns under them over the climb (radians), and on at this rate.
-	TURNED = math.rad(11),
-	TURN = math.rad(4),
-	TURN_RATE = math.rad(0.8),
+	-- How far the ground turns under them over the climb (radians), and on at this rate: from the very place the pod stood
+	-- (Planet.Topped), and hardly, for they go straight up off it.
+	TURN = math.rad(0.8),
+	TURN_RATE = math.rad(0.25),
 	-- The clouds it opens in and tears out of by CLOUDS_FOR: this many a second, and at once on its first frame.
 	CLOUDS_FOR = 0.42,
 	CLOUDS = 90,
@@ -146,7 +146,7 @@ end
 -- How it is turned about its middle, `axis` its own; `isClimb`: as the climb sees it (SIDE).
 function Climb.Turned(age: number, axis: Vector3, isClimb: boolean): CFrame
 	local u = math.clamp(age / Climb.SECONDS, 0, 1)
-	local angle = Tune.TURNED + Tune.TURN * (1 - (1 - u) * (1 - u)) + age * Tune.TURN_RATE
+	local angle = Tune.TURN * (1 - (1 - u) * (1 - u)) + age * Tune.TURN_RATE
 	return (if isClimb then Tune.SIDE else CFrame.identity) * CFrame.fromAxisAngle(axis, angle)
 end
 

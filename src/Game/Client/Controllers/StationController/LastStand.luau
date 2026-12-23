@@ -18,8 +18,8 @@ local Tune = table.freeze({
 		table.freeze({ Ahead = 0, Right = 0 }),
 		table.freeze({ Ahead = 0.6, Right = -1.6 }),
 	}),
-	-- The seconds between a shot of the sniper's and the shotgun's (one a body, Doc's slower: he looks to Kane between), and how
-	-- stiff the spring each swings onto a mark on: Kane's gun is heavy, Mira's hand is small and exact.
+	-- The seconds between a shot of the sniper's and the shotgun's (one a body, Doc's slower: he looks to Kane between),
+	-- and how stiff the spring each swings onto a mark on: Kane's gun is heavy, Mira's hand is small and exact.
 	EVERY = table.freeze({ [3] = 0.8, [4] = 1 } :: { [number]: number }),
 	AIM = table.freeze({ 10, 7, 8, 9 }),
 	-- Who turns to the T-Rex as he comes up (seconds after he starts to), and after he bursts up before them.
@@ -83,8 +83,8 @@ local function lookPast(from: Vector3, ahead: Vector3, to: Vector3, share: numbe
 	return from + Vector3.new(-math.sin(yaw), 0, -math.cos(yaw)) * 12
 end
 
--- Trooper `i`, `age` seconds after they took their place in the fight, `roared` seconds into the T-Rex's roar (nil: none), the four's heads at `heads`, facing `ahead`. The same table each
--- call: read it at once.
+-- Trooper `i`, `age` seconds after they took their place in the fight, `roared` seconds into the T-Rex's roar (nil:
+-- none), the four's heads at `heads`, facing `ahead`. The same table each call: read it at once.
 function LastStand.Act(i: number, age: number, roared: number?, heads: { Vector3 }, ahead: Vector3): TActing
 	acting.Arm, acting.Look, acting.CanFire = nil, nil, true
 	if roared and roared >= Tune.ROAR_LATE[i] then

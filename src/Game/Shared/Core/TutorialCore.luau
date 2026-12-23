@@ -45,6 +45,8 @@ TutorialCore.EBeats = table.freeze({
 	-- being pressed for a player who never did. Both only tell how a new player gets on.
 	Scene = 20,
 	PressedFor = 21,
+	-- The intro was held to skip: told before the beats it is run on through. Only tells how a new player gets on.
+	Skipped = 22,
 })
 
 -- Real seconds between two of a client's words that the intro still plays (EBeats.Playing).
@@ -80,9 +82,15 @@ TutorialCore.DIG_CRACK_POINTS = 24
 
 type TCrystalSpot = { At: Vector3, Size: number }
 
--- Where it comes up, from Bravo's middle, Mira's crystal and the field's crystals (the first four Bravo's).
-function TutorialCore.DigHand(bravo: Vector3, mira: Vector3, crystals: { TCrystalSpot }): Vector3
+-- Where it comes up, from the field's crystals alone (the first four Bravo's): the server raises it there and the
+-- client points its lens there, each working it out for itself. Handed a middle of Bravo's of their own, 0.9 studs
+-- apart, they took two different crystals and the lens showed nothing (the user's, 2026-12-22).
+function TutorialCore.DigHand(crystals: { TCrystalSpot }): Vector3
 	local flat = Vector3.new(1, 0, 1)
+	local bravo, mira = Vector3.zero, crystals[3].At
+	for i = 1, #TutorialCore.BRAVO do
+		bravo += crystals[i].At / #TutorialCore.BRAVO
+	end
 	local out = (mira - bravo) * flat
 	out = if out.Magnitude > 1e-3 then out.Unit else Vector3.zAxis
 	local wanted = mira + out * TutorialCore.DIG_HAND_OUT
@@ -158,7 +166,7 @@ TutorialCore.ESteps = table.freeze({
 	-- A wave's or the stand's crystal near the commander shines for POUR_CHARGE, then pours its dead out (at: its
 	-- feet). Told once for each crystal in turn, inside the step it serves (the client keeps that step).
 	Pour = 16,
-	-- The one pod still out of sight, its place moved to where the commander is now (at, to: as OnePod's), and its place settled
+	-- The one pod still out of sight, its place moved to where the commander is now (at, to: as OnePod's), and settled
 	-- ONE_POD_LOCK before it lands (at, to): the run to it starts there. Told inside OnePod.
 	PodAim = 17,
 	PodLock = 18,
@@ -197,10 +205,10 @@ TutorialCore.LAST_MARKED = 3
 TutorialCore.SHARD_FLIGHT = 1.6
 -- The one pod (the user's, 2026-12-20): called once the Cannon's blast has cleared the field, it lands this long (game
 -- seconds) after GOOBER says so (its fall is drawn over the last of it), by the commander wherever they have got to
--- (the user's, 2026-12-21: never a place chosen beforehand, nor marked): its place follows them until ONE_POD_LOCK before
--- it lands, just before it is in sight (dropPodShow's FALL_SHOWN, 2.2, and the message's way there), so its fall is one
--- straight line (the user's, 2026-12-21: steered in sight it swung about the sky). From there the body is run for them,
--- no prompt: turned to it as it comes down, and in at its door.
+-- (the user's, 2026-12-21: never a place chosen beforehand, nor marked). Its place follows them until ONE_POD_LOCK
+-- before it lands, just before it is in sight (dropPodShow's FALL_SHOWN, 2.2, and the message's way there), so its fall
+-- is one straight line (the user's, 2026-12-21: steered in sight, it swung about the sky). From there the body is run
+-- for them, no prompt: turned to it as it comes down, and in at its door.
 TutorialCore.ONE_POD_WAIT = 4
 TutorialCore.ONE_POD_LOCK = 2.4
 -- The pod's dome round it from its landing (studs: the user's, 2026-12-20, up as it lands and a little bigger), run
@@ -270,8 +278,11 @@ TutorialCore.ESCAPE_RESULTS_SECONDS = 5
 TutorialCore.NEXT_MISSION = 1
 -- `tutorial scene <n>`: the scenes past the intro the server sets the story up for (StationController/Scenes' numbers,
 -- PlanTutorial.md "The scenes, numbered": change them together). 1 to 7 are the intro's, played from their start on its
--- client; SCAN the story from the scan, CHARGE from the stand's end (the T-Rex's arrival), CANNON the same with the
--- Cannon called at once, ESCAPE to LAST the escape (its client plays it from the scene's start).
-TutorialCore.SCENES = table.freeze({ SCAN = 8, CHARGE = 9, CANNON = 10, ESCAPE = 11, LAST = 13 })
+-- client (STATION the first in space, LANDING back on the map, where somebody who has seen the intro starts, DECOY shut in the
+-- pod, where a skip of the intro cuts to: the player's first press is in it); SCAN the
+-- story from the scan, CHARGE from the stand's end (the T-Rex's arrival), CANNON the same with the Cannon called at
+-- once, ESCAPE to LAST the escape (its client plays it from the scene's start).
+TutorialCore.SCENES =
+	table.freeze({ STATION = 3, LANDING = 6, DECOY = 7, SCAN = 8, CHARGE = 9, CANNON = 10, ESCAPE = 11, LAST = 13 })
 
 return table.freeze(TutorialCore)

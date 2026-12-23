@@ -15,6 +15,7 @@ local Conch = require(ReplicatedStorage.Packages.conch)
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local Signal = require(ReplicatedStorage.Packages.Signal)
 local Network = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Network)
+local NetworkMeta = require(StarterPlayer.StarterPlayerScripts.GlobalClient.NetworkMeta)
 local CutsceneController = require(script.Parent.CutsceneController)
 local DialogueController = require(script.Parent.DialogueController)
 local MatchController = require(script.Parent.MatchController)
@@ -62,6 +63,8 @@ local TCharacterEvents = require(ReplicatedStorage.Types.Events.TCharacterEvents
 
 local ServerNetworkCutscenes = Network.Server.Cutscenes
 local ClientNetworkCutscenes = Network.Client.Cutscenes
+local ServerNetworkTutorial = NetworkMeta.Server.Tutorial
+local SCENES = TutorialCore.SCENES
 local args = Conch.args
 
 local StationController = {}
@@ -94,6 +97,8 @@ type TStation = {
 	-- The scene's stage while its sounds come in, and since when (os.clock()).
 	Pending: Scene.TStage?,
 	PendingSince: number,
+	-- Whether the planet's pictures are in at full size (streamed under the dig, or in the black before the station).
+	IsPlanetWarm: boolean,
 	Overlay: Overlay.TOverlay?,
 	Cues: Cues.TCues?,
 	-- The fall and the landing after the station's scene, what they are drawn with and where the pod lands.
@@ -122,6 +127,11 @@ type TStation = {
 	-- lines unsaid).
 	Jump: number?,
 	IsSkipping: boolean,
+	-- HOLD TO SKIP is up over it until its clock gets here, where a skip cuts to: the Decoy's scene, shut in the dark pod
+	-- (its throw is the player's own). Nil with no plate up.
+	SkipTo: number?,
+	-- When it was held to skip (os.clock()): going black, it is then run on to there.
+	SkippedAt: number?,
 }
 local station: TStation? = nil
 -- With no frame asked for in this long, another scene has the camera: the station goes, or the match stays lit as it is.
@@ -141,6 +151,15 @@ local DECOY_DANCES = table.freeze({ "Gangnam", "SixSeven" })
 -- its audio is here starts late or not at all (the first radio lines and beeps, in the first playtest), and the
 -- planet's map streamed in on screen in stripes.
 local LOAD_SECONDS = 8
+-- Opening on the map (the dig, or the landing for somebody back in it) it waits for that scene's own sounds alone, this
+-- long at most: they were fetched under the loading screen, which waits for them OPENING_HOLD at most (Tutorial.Coming).
+-- The planet, a minute away, streams in under the dig instead: waited for, it was 4 s of black after the loading
+-- screen on every join (the user's, 2026-12-22).
+local OPENING_PARTS = table.freeze({ "Dig", "Intro" })
+local OPENING_SECONDS = 1.5
+local OPENING_HOLD = 6
+-- Where the lens waits for them, from Bravo's middle: the map round them streams in under the black.
+local OPENING_EYE = Vector3.new(0, 14, 40)
 -- And this long at most under the loading screen, were it never to lift.
 local COVER_SECONDS = 40
 -- And this long at least past the planet's pictures being fetched, it drawn whole under the black (Planet.Warm): its
@@ -163,19 +182,21 @@ local digPlaces: { Stands: { CFrame }, Bravo: Vector3, Hand: Vector3 }? = nil
 -- `tutorial scene <n>`: the scene the tutorial starts at (Jump), taken by the first of its scenes to play.
 local jumpScene: number? = nil
 -- A scene run on to where it starts is stepped this many seconds at a time (each step's beats in order).
-local SKIP_STEP = 0.1
+local SKIP_STEP = 0.25
 -- The landing's pod lifting off behind the commander after the hand back (leave): stops it now, all of it gone.
 local stopLeaving: (() -> ())? = nil
 -- The numbered scene playing, in the screen's corner (Scenes): on in Studio, `station scenes` flips it.
 local isSceneTagOn = RunService:IsStudio()
 local sceneTag: Scenes.TTag? = nil
 
--- The last scene the server was told is on.
+-- The last scene the server was told is on, and the one on now (0 for none).
 local toldScene = 0
+local sceneOn = 0
 
 -- The server is told each of the tutorial's scenes as it starts (it says how far a new player gets), and the corner tag
 -- shows `scene` (nil hides it).
 local function tagScene(scene: Scenes.TScene?, into: number?)
+	sceneOn = if scene then scene.Number else 0
 	if scene and scene.Number ~= toldScene then
 		toldScene = scene.Number
 		ClientNetworkCutscenes.TutorialBeat.Fire(TutorialCore.EBeats.Scene, scene.Number)
@@ -211,6 +232,7 @@ local function open(): TStation?
 		Scene = nil,
 		Pending = nil,
 		PendingSince = 0,
+		IsPlanetWarm = false,
 		Overlay = nil,
 		Cues = nil,
 		Drop = nil,
@@ -225,6 +247,8 @@ local function open(): TStation?
 		IsGated = false,
 		Jump = nil,
 		IsSkipping = false,
+		SkipTo = nil,
+		SkippedAt = nil,
 		WasGate = nil,
 		Dig = nil,
 		DigStage = nil,
@@ -264,7 +288,6 @@ local function showSelf()
 	if selfCharacter then hiddenBodies.Show(selfCharacter) end
 end
 
--- Everything of the intro gone. `isLost`: another scene has the camera and the HUD, and gives them back itself.
 -- The ability presses go back to whatever held them before the scene (the story's gate), once.
 local function ungate(made: TStation)
 	if not made.IsGated then return end
@@ -275,10 +298,19 @@ local function ungate(made: TStation)
 	AbilityController.SetDances(nil)
 end
 
+-- HOLD TO SKIP taken off the intro: skipped, come to the Decoy's scene, or over.
+local function endSkip(made: TStation)
+	if not made.SkipTo then return end
+	made.SkipTo = nil
+	CutsceneController.End()
+end
+
+-- Everything of the intro gone. `isLost`: another scene has the camera and the HUD, and gives them back itself.
 local function close(isLost: boolean)
 	local made = station
 	if not made then return end
 	station = nil
+	endSkip(made)
 	tagScene(nil)
 	if not isLost then
 		CameraController.Script(nil)
@@ -356,7 +388,8 @@ local function begin(made: TStation, landing: CFrame): string?
 	made.Overlay, made.Cues = overlay, cues
 	made.PendingSince = os.clock()
 	made.LandingAt = landing
-	made.Planet = Planet.New(PLANET)
+	-- Where the pod is to land right under it.
+	made.Planet = Planet.New(PLANET * Planet.Topped(landing.Position))
 	local body = Commander.New(model, Clips.From(clips))
 	local function cue(name: string, volume: number?)
 		Cues.Play(cues, name, volume)
@@ -477,10 +510,26 @@ local function begin(made: TStation, landing: CFrame): string?
 	return nil
 end
 
--- Whether every one of the scene's sounds has its audio.
-local function soundsIn(): boolean
+-- The folder of the station's sounds, or of one part of it.
+local function soundsOf(part: string?): Instance?
 	local sounds = ReplicatedStorage:FindFirstChild("Sounds")
 	local folder = if sounds then sounds:FindFirstChild("Station") else nil
+	return if folder and part then folder:FindFirstChild(part) else folder
+end
+
+-- The part whose sounds the intro opens on when it opens on the map: the dig's, or the landing's for somebody back in
+-- a tutorial they left; nil where it opens in space.
+local function openingOf(made: TStation): string?
+	if not made.DigStage then return nil end
+	local jump = made.Jump or 0
+	if jump >= SCENES.LANDING then return "Intro" end
+
+	return if jump < SCENES.STATION then "Dig" else nil
+end
+
+-- Whether every one of the scene's sounds (or of one part of it) has its audio.
+local function soundsIn(part: string?): boolean
+	local folder = soundsOf(part)
 	if not folder then return true end
 	for _, sound in folder:GetDescendants() do
 		if sound:IsA("Sound") and not sound.IsLoaded then return false end
@@ -534,6 +583,7 @@ local function handBack(made: TStation)
 	-- Asked for by every frame past the end until this ran.
 	if station ~= made then return end
 	station = nil
+	endSkip(made)
 	tagScene(nil)
 	ungate(made)
 	AbilityController.SetThrowFrom(nil)
@@ -639,12 +689,23 @@ local function waitForDecoy(made: TStation, landing: Landing.TLanding, t: number
 	if prompt and prompt.Step(dt) then pressFor(made, landing) end
 end
 
--- `tutorial scene <n>`: the intro run on to `target` seconds on its first frame, `step` (show) at a time, its lines
--- unsaid, then what the steps set off settled (Scenes.Settle). Whether it still plays.
-local function skipIntro(made: TStation, target: number, step: (dt: number) -> any): boolean
-	if target <= 0 then return true end
+-- Held to skip (this client's own: the intro plays on it alone): it goes black, its line gone (show cuts it).
+local function skip(made: TStation)
+	made.SkippedAt = os.clock()
+	beat(made, TutorialCore.EBeats.Skipped)
+	endSkip(made)
+	DialogueController.End(true)
+	Overlay.Black(made.Overlay :: Overlay.TOverlay, 1, 1 / PodCore.SKIP_FADE_SECONDS)
+end
+
+-- The intro run on to scene `scene` in one frame (`tutorial scene <n>` on its first, a skip once it is black), `step`
+-- (show) at a time, its lines unsaid, then what the steps set off settled (Scenes.Settle), with `isSilent` what sounded
+-- before them too. Whether it still plays.
+local function skipIntro(made: TStation, scene: number, isSilent: boolean, step: (dt: number) -> any): boolean
+	local target = Scenes.IntroAt(scene, made.DigLength) or 0
+	if target <= made.Clock then return true end
 	made.IsSkipping = true
-	local sounding = Scenes.Sounding()
+	local sounding = if isSilent then {} else Scenes.Sounding()
 	while station == made and made.Clock < target - 1e-3 do
 		step(math.min(SKIP_STEP, target - made.Clock))
 	end
@@ -673,7 +734,8 @@ local function show(dt: number): (CFrame, number)
 	dt = math.min(dt, MOST_STEP)
 	local pending = made.Pending
 	if pending then
-		-- In the black until its sounds and the planet's pictures are here, the planet filling the lens under it.
+		-- In the black until what it opens on is here: in space its sounds and the planet's pictures, the planet
+		-- filling the lens under it.
 		local planet = made.Planet
 		local now = os.clock()
 		local loadedAt = if planet then planet.LoadedAt else nil
@@ -681,7 +743,11 @@ local function show(dt: number): (CFrame, number)
 		local waited = now - made.PendingSince
 		-- Nothing of it plays under the loading screen of a client slower than the server waited for.
 		local isCovered = not LoadingGate.IsLifted and waited < COVER_SECONDS
-		if isCovered or (not (isWarm and soundsIn()) and waited < LOAD_SECONDS) then
+		local opening = openingOf(made)
+		local most = if opening then OPENING_SECONDS else LOAD_SECONDS
+		if isCovered or (waited < most and not ((opening or isWarm) and soundsIn(opening))) then
+			local digStage = made.DigStage
+			if opening and digStage then return CFrame.lookAt(digStage.Bravo + OPENING_EYE, digStage.Bravo), 60 end
 			if planet then
 				if not planet.Model.Parent then
 					Planet.Warm(planet, true)
@@ -694,8 +760,8 @@ local function show(dt: number): (CFrame, number)
 		end
 		if planet then
 			-- Out again until the hatch opens on it.
-			Planet.Warm(planet, false)
-			planet.Model.Parent = nil
+			made.IsPlanetWarm = opening == nil
+			Planet.EndWarm(planet)
 		end
 		made.Pending = nil
 		local stage = made.DigStage
@@ -710,18 +776,33 @@ local function show(dt: number): (CFrame, number)
 		else
 			made.Scene = Scene.New(pending)
 		end
+		made.SkipTo = Scenes.IntroAt(SCENES.DECOY, made.DigLength)
+		CutsceneController.Begin(Overlay.Bar, function()
+			skip(made)
+		end)
 	end
-	local jump = made.Jump
+	local skippedAt = made.SkippedAt
+	local isDark = skippedAt ~= nil and os.clock() - skippedAt >= PodCore.SKIP_FADE_SECONDS
+	local jump = if isDark then SCENES.DECOY else made.Jump
 	if jump then
-		made.Jump = nil
-		if not skipIntro(made, Scenes.IntroAt(jump, made.DigLength) or 0, show) then
+		made.Jump, made.SkippedAt = nil, nil
+		-- A line begun under the skip's fade.
+		if isDark then DialogueController.End(true) end
+		if not skipIntro(made, jump, isDark, show) then
 			local camera = Workspace.CurrentCamera
 			return camera.CFrame, camera.FieldOfView
+		end
+		if isDark then
+			local overlay = made.Overlay :: Overlay.TOverlay
+			Overlay.Black(overlay, 1)
+			Overlay.Black(overlay, 0, 1 / PodCore.SKIP_FADE_SECONDS)
 		end
 	end
 	if holdAt then dt = math.clamp(holdAt - made.Clock, 0, dt) end
 	if isFrozen then dt = 0 end
 	made.Clock += dt
+	local skipTo = made.SkipTo
+	if skipTo and made.Clock >= skipTo then endSkip(made) end
 	local dig = made.Dig
 	if dig and made.Clock < made.DigLength then
 		local digFrame, digFov = Dig.Step(dig, made.Clock, dt)
@@ -730,12 +811,17 @@ local function show(dt: number): (CFrame, number)
 		Cues.Step(made.Cues :: Cues.TCues, dt)
 		-- The particle budget thins by distance from what the shot is of (the pit is 60 studs from the lens).
 		Workspace.CurrentCamera.Focus = CFrame.new(dig.Focus)
+		local planet = made.Planet
+		if planet and not made.IsPlanetWarm then
+			made.IsPlanetWarm = Planet.WarmUnder(planet, digFrame, WARM_SECONDS, made.Folder)
+		end
 		return digFrame, digFov
 	end
 	if dig then
 		-- The hard cut to the station on the roar.
 		Dig.Destroy(dig)
 		made.Dig = nil
+		if made.Planet then Planet.EndWarm(made.Planet) end
 		made.Room.Model.Parent = Workspace
 		made.Space.Folder.Parent = Workspace
 		Look.On()
@@ -823,7 +909,7 @@ local function enter(step: (dt: number) -> (CFrame, number), landing: CFrame?, i
 		end
 	end
 	UiFade.SetHidden(true)
-	CameraController.Script(step)
+	CameraController.Script(step, nil, true)
 	watchLost(LOST_SECONDS, function(): number?
 		return if station == made then made.SteppedAt else nil
 	end, function()
@@ -876,6 +962,11 @@ end
 -- Whether the station's scene (the intro, or the console's look at the station) has the camera.
 function StationController.IsPlaying(): boolean
 	return station ~= nil
+end
+
+-- The numbered scene on now (Scenes), 0 for none: the benchmark's.
+function StationController.SceneOn(): number
+	return sceneOn
 end
 
 -- What is left of the intro dropped, the player's own view and HUD back at once: the server went on without it (this
@@ -938,7 +1029,7 @@ function StationController.Moment(kind: Moments.TKind, spec: Moments.TArgs): boo
 		end
 		if isOver then task.defer(endMoment, made) end
 		return frame, fov
-	end)
+	end, nil, true)
 	-- Another scene took the camera (a boss's intro): the moment ends where it is, its beats unsaid.
 	watchLost(MOMENT_LOST_SECONDS, function(): number?
 		return if moment == made then momentAt else nil
@@ -1015,7 +1106,7 @@ function StationController.Board(pod: CFrame, landsIn: number, where: () -> Vect
 			task.defer(onIn)
 		end
 		return frame, fov
-	end)
+	end, nil, true)
 	return true
 end
 
@@ -1046,10 +1137,11 @@ local function endEscape(made: Escape.TEscape)
 	showSelf()
 end
 
--- The tutorial's escape (Escape) from the pod at `pod`, held as a scene (the server's cutscene: hold to skip works);
+-- The tutorial's escape (Escape) from the pod at `pod`, held as a scene (the server's cutscene: hold to skip cuts it to
+-- its results);
 -- `say` says its line (GOOBER's, with its face), `onBeat` hears its beats (Lift, Clear, Results);
 -- `dome`, the pod's dome standing since it landed, and `stood`, the pod as it stands (on os.clock), are the scene's from
--- then (each made with none). It ends at its length or on a skip.
+-- then (each made with none). It ends at its length.
 function StationController.Escape(
 	pod: CFrame,
 	say: (text: string, hold: number?) -> (),
@@ -1082,7 +1174,7 @@ function StationController.Escape(
 	hideSelf()
 	UiFade.SetHidden(true)
 	DialogueController.Begin(Overlay.Bar)
-	CutsceneController.Begin(Overlay.Bar)
+	CutsceneController.Begin(Overlay.Bar, "Squad")
 	CameraController.Script(function(dt: number): (CFrame, number)
 		local camera = Workspace.CurrentCamera
 		if escape ~= made then return camera.CFrame, camera.FieldOfView end
@@ -1097,11 +1189,24 @@ function StationController.Escape(
 			isSkipping = false
 			Scenes.Settle(sounding)
 		end
+		if Escape.IsDark(made) then
+			-- Before the cut: its results come up with sounds of their own.
+			DialogueController.End(true)
+			Scenes.Settle({})
+			Escape.Cut(made)
+		end
 		local frame, fov = Escape.Step(made, if isFrozen then 0 else dt)
-		tagScene(Scenes.Of("Escape", made.Clock))
+		-- Its own black is in: nothing is left to skip.
+		if made.Clock >= Escape.T.BLACK then CutsceneController.End() end
+		-- Cut to its results by a skip, its last scenes are not told as seen.
+		if made.IsCut then
+			tagScene(nil)
+		else
+			tagScene(Scenes.Of("Escape", made.Clock))
+		end
 		if made.Clock >= Escape.LENGTH then task.defer(endEscape, made) end
 		return frame, fov
-	end)
+	end, nil, true)
 	return true
 end
 
@@ -1137,6 +1242,27 @@ StationController.OnSelfCharacterRemoving = function()
 	selfCharacter = nil
 end
 
+-- This run is the tutorial's: the sounds it opens on are fetched first, and the loading screen stays up for them, so it
+-- lifts onto the scene; the rest of the station's come once the screen's own assets are in.
+ServerNetworkTutorial.Coming.On(function()
+	local first: { Instance } = {}
+	for _, part in OPENING_PARTS do
+		local folder = soundsOf(part)
+		if folder then table.insert(first, folder) end
+	end
+	warmAssets.Set("TutorialOpening", {}, {}, {}, nil, first)
+	LoadingGate.OnLoaded(function()
+		warmAssets.Place("Station")
+	end)
+	if LoadingGate.IsLifted then return end
+	LoadingGate.IsHeld = true
+	local waited = 0
+	while waited < OPENING_HOLD and not (soundsIn("Dig") and soundsIn("Intro")) do
+		waited += task.wait()
+	end
+	LoadingGate.IsHeld = false
+end)
+
 -- The tutorial's run starts on the intro, its pod landing at `pod`.
 ServerNetworkCutscenes.TutorialIntro.On(function(pod)
 	stopAll()
@@ -1163,10 +1289,12 @@ MatchController.OnMatchStarted:Connect(function()
 	stopAll()
 end)
 
--- Held to skip (the escape is the server's cutscene): it ends now, its results unshown.
+-- Held to skip (the escape is the server's cutscene): it goes black, and is cut to its results.
 CutsceneController.OnSkipped:Connect(function()
 	local made = escape
-	if made then endEscape(made) end
+	if not made or not Escape.Skip(made) then return end
+	CutsceneController.End()
+	DialogueController.End(true)
 end)
 
 StationController.OnStart = function()

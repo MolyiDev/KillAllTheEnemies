@@ -189,7 +189,7 @@ function Profile.Build(state: Types.TAdminState, actions: Types.TAdminActions, c
 	end)
 	local xp = Hand.Spring(function(): number
 		local held = state.Held()
-		return if held then (held.Xp or 0) / PrizesCore.XP_PER_LEVEL else 0
+		return if held then (held.Xp or 0) / PrizesCore.XpOf(held.Level or 1) else 0
 	end, ROLL)
 	local tiles = {}
 	for index, spec in TILES do
@@ -300,7 +300,7 @@ function Profile.Build(state: Types.TAdminState, actions: Types.TAdminActions, c
 					AutoLocalize = false,
 					Text = function()
 						local held = state.Held()
-						return if held then `{held.Xp or 0}/{PrizesCore.XP_PER_LEVEL} XP` else ""
+						return if held then `{held.Xp or 0}/{PrizesCore.XpOf(held.Level or 1)} XP` else ""
 					end,
 				}),
 				Components.Bar({

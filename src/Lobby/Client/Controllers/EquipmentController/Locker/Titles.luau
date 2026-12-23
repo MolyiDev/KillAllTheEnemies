@@ -420,9 +420,11 @@ function Titles.Build(
 			)
 		end)
 		local lit, punch = wornGesture(isWorn)
-		local isFilled = Kept.Opened(function(): boolean
+		-- Only the rows by the window are drawn: a write anywhere on the screen lays out every row that is, seen or not.
+		local isNear = derive(function(): boolean
 			return isOn() and isShown() and isNearWindow(order())
 		end)
+		local isFilled = Kept.InTurn(isNear)
 		-- Fixed, so the row's face is a baked picture (a Card whose colour is a source is drawn live): a locked row says
 		-- so by its padlock and its dimmed title.
 		local accent = rarity.Accent
@@ -436,7 +438,7 @@ function Titles.Build(
 			end,
 			Size = UDim2.fromOffset(Look.ROW.X, Look.ROW.Y),
 			BackgroundTransparency = 1,
-			Visible = isShown,
+			Visible = isNear,
 			ZIndex = 4,
 			Activated = function()
 				hand.Commit()

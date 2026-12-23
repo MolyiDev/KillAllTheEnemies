@@ -9,6 +9,7 @@ local ColorsCore = require(ReplicatedStorage.GlobalShared.Core.ColorsCore)
 local equipmentPieces = require(script.Parent.Parent.Parent.Utils.equipmentPieces)
 local fxPaint = require(script.Parent.Parent.Parent.Utils.fxPaint)
 local gargoyleFx = require(script.Parent.Parent.Parent.Utils.gargoyleFx)
+local springStep = require(script.Parent.Parent.Parent.Utils.springStep)
 
 -- Degrees a joint, root first, as radians.
 local function joints(degrees: { number }): { number }
@@ -494,10 +495,17 @@ function GargoyleTail.Jolt(rig: TRig, jolt: TJolt, now: number, seconds: number?
 	end
 end
 
--- The piece is taken off or its body is gone.
+-- The rig is let go. Its pieces may stay on and be rigged again (a body grown): its trail goes with it, or each rig would
+-- add its own, and its glow goes back to what the next one takes for its rest.
 function GargoyleTail.Drop(rig: TRig)
 	local trail = rig.Trail
-	if trail then trail.Enabled = false end
+	if trail then
+		if trail.Attachment1 then trail.Attachment1:Destroy() end
+		trail:Destroy()
+	end
+	if rig.Tip then rig.Tip:Destroy() end
+	local surface = rig.Spade:FindFirstChildOfClass("SurfaceAppearance")
+	if surface and rig.GlowShown ~= rig.GlowBase then surface.EmissiveStrength = rig.GlowBase end
 end
 
 -- `angle` as shown: itself near rest, easing toward `high` above 0 or `-low` below it and never reaching them.
@@ -517,8 +525,7 @@ local function spring(
 	high: number,
 	dt: number
 ): (number, number)
-	velocity += (omega * omega * (target - angle) - 2 * damping * omega * velocity) * dt
-	angle += velocity * dt
+	angle, velocity = springStep(angle, velocity, target, omega, damping, dt)
 	if angle > high then
 		angle = high
 		if velocity > 0 then velocity = 0 end

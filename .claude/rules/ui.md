@@ -102,6 +102,12 @@ never from Wally.
   what an open decides anew (where the scroll starts, which cards deal in) is worked out in an effect on `IsOpen`, never
   as the content is built. **A fade moves its whole content in the tree** (`Components.FadeGroup`), so it holds only what is
   on show: the classes screen's close took the locker's 16,000 hidden objects along.
+- **Many alike (a page's cards, a list's rows) are built with `Kept.InTurn`**, a few a frame, never in one loop as the page
+  comes up: a turned index page held a phone for a second. Given a test, only those near the window are built, and they
+  are `Visible` only there; a scroll built so is lighter than pages, which build a whole page at each turn.
+- **A screen most players open is built before they do**: `Kept.Show(..., true)` for its shell and `Kept.LaterInTurn` for
+  its pieces, on their turns once the loading screen has lifted; what it is built for (`version`) must be vide sources, so
+  it is built again while shut, never in the frame it opens. A 3D show on a card starts a moment after the card.
 - **A write anywhere in a ScreenGui lays out every visible element in it again**, the same value excepted
   (performance/runui-2026-11-09: ~1.15 us an element on a PC, the phone's biggest UI cost). So the HUD's ScreenGuis
   are split by how often they are written (`HudController`'s `hudRoot`: calm `Hud`; `HudLive` for the wave and Down;

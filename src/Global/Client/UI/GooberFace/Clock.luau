@@ -7,6 +7,7 @@ local Clock = {}
 
 export type TMood =
 	"Neutral"
+	| "Content"
 	| "Glad"
 	| "Wink"
 	| "Worried"
@@ -65,6 +66,11 @@ type TMoodLook = {
 	-- The mouth: the family its voice opens (Smile, Frown, Shout, Wave) and the cell it rests on.
 	Talk: string,
 	Rest: string,
+	-- Another mood's eyes, and one's brows, drawn for its own (nil: it has cells of its own).
+	Eyes: string?,
+	Brows: string?,
+	-- How a change blinks through into it (nil: Tune.THROUGH).
+	Through: { number }?,
 	-- A change to it pops in at once (a startle, a joy) instead of blinking through.
 	Pops: boolean,
 	Blinks: boolean,
@@ -82,6 +88,22 @@ local MOODS: { [string]: TMoodLook } = table.freeze({
 	Neutral = {
 		Talk = "Wave",
 		Rest = "Line",
+		Pops = false,
+		Blinks = true,
+		Hop = 0,
+		Page = 0,
+		Gaze = { { 0, 0 }, { 1, 0 }, { 0, 0 }, { -1, 0 }, { 1, -1 } },
+		GazeEvery = 2.3,
+		Sign = "",
+	},
+	-- At rest and pleased: his face at his stall between two acts. Out of a laugh only the eyes open, slowly, and the smile stays:
+	-- Neutral's flat mouth there was a drop to a poker face in a blink.
+	Content = {
+		Talk = "Smile",
+		Rest = "Smile.rest",
+		Eyes = "Neutral",
+		Brows = "Glad",
+		Through = { 0.08, 0.2, 0.32 },
 		Pops = false,
 		Blinks = true,
 		Hop = 0,
@@ -314,14 +336,15 @@ local STATICS = table.freeze({ "Extra.Static0", "Extra.Static1", "Extra.Static2"
 type TNames = { Brows: string, Eyes: { string }, Rest: string, Talk: { string } }
 local NAMES: { [string]: TNames } = {}
 for mood, look in MOODS do
-	local open = `Eyes.{mood}.0`
+	local eyes = look.Eyes or mood
+	local open = `Eyes.{eyes}.0`
 	local hasLids = mood ~= "Sold" and mood ~= "Wow"
 	NAMES[mood] = table.freeze({
-		Brows = `Brows.{mood}`,
+		Brows = `Brows.{look.Brows or mood}`,
 		Eyes = table.freeze({
 			open,
-			if hasLids then `Eyes.{mood}.1` else open,
-			if hasLids then `Eyes.{mood}.2` else open,
+			if hasLids then `Eyes.{eyes}.1` else open,
+			if hasLids then `Eyes.{eyes}.2` else open,
 		}),
 		Rest = `Mouth.{look.Rest}`,
 		Talk = table.freeze({ `Mouth.{look.Talk}.1`, `Mouth.{look.Talk}.2`, `Mouth.{look.Talk}.3` }),
@@ -562,7 +585,7 @@ function Clock.Sample(state: TState, now: number, out: TLook?): TLook
 	into.Mouth = mouthOf(names, state.Seed, now, letter)
 
 	-- The change: blinked through (the old face closing, the new one opening) or popped in with a hop.
-	local through = Tune.THROUGH
+	local through = look.Through or Tune.THROUGH
 	if since >= 0 and since < through[3] and not look.Pops and state.Was ~= mood then
 		if since < through[1] then
 			local was = NAMES[state.Was]

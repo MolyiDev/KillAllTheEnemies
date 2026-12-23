@@ -8,8 +8,8 @@ event Gold {
 	data: (u32)
 }
 
--- To the killer: Gold already credited, drawn as coins popping out of where the body fell. (position, amount,
--- jackpot): a jackpot kill (RoundCore.JACKPOT_*) pays several kills' Gold and throws it as a fountain.
+-- To the killer (a boss's to everybody with a part of its Gold): Gold already credited, drawn as coins popping out of
+-- where the body fell. (position, amount, jackpot): a jackpot kill (RoundCore.JACKPOT_*) pays several kills' Gold and throws it as a fountain.
 event Coins {
 	from: Server,
 	type: Reliable,

@@ -10,14 +10,14 @@ local data: TData.TEquipment = {
 	Name = "Bravo Boots",
 	Enabled = true,
 	Slot = "Legs",
-	Rarity = "Rare",
+	Rarity = "Common",
 	Description = "Squad Bravo's boots. Made for running at monsters, not away.",
 	Stats = { { Stat = "WalkSpeed", Value = 0.05 } },
 	ModelName = "BravoBoots",
 	Material = "Metal",
 	Icon = EIcons.LookBravoBoots,
 	Colors = { "Armor", "Suit", "Trim", "Lights" },
-	MissionChance = 0.05,
+	MissionChance = 0.1,
 }
 
 return table.freeze(data)

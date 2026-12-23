@@ -22,10 +22,32 @@ measured lessons still apply.
 - **Tripwire is retired.** Where a section says "upload through Tripwire", uploads and downloads now go through Open
   Cloud (`tools/studio_mcp.py`'s `upload_asset` / `download_asset`, or the folder's own `upload.py`), and edits in a
   place through Studio's MCP (Architecture.md, "Studio, playtests and probes").
-- Where to start: 92 (an R6 horde enemy: its method first, then its generator), 18 (the blocky gun style and
+- Where to start: **"The house style" below, for any model**; then 92 (an R6 horde enemy: its method first, then its generator), 18 (the blocky gun style and
   Blockbench method), 20 (a pack gun into the game), 21 (a gun of ours, in colour, and what a change costs to
   upload), 22 (equipment on R6), 23 (the pack is few boxes; grips placed by the game's hold code), 31 (round hollow
   things of meshes, cracks), 36 (equipment from a boss's body).
+
+## The house style (settled 2026-12-22): every new model and texture, unless the user asks for another
+
+The user, once all 64 were in the game: a future model or texture is in **this** style, "if asked it should be in other style" then in that one, for that
+model alone. It is the bosses' paint on real, joined shapes: the 33 relics, 10 passives and 21 potions of round 5. **Open these sheets first**:
+
+- `Assets/models/Relics/preview/round5/sheet.png`, `Assets/models/TraderRobot/goods/preview/round5/six_all.png`, `Assets/models/Potions/preview/round5/six_all.png`,
+  and what they were measured against, `Assets/models/Relics/preview/round5/_refs/` (the Spider Queen, the Gargoyle, the T-Rex, the chests, the Cursed Totem).
+- **How**: section 131 (its list first), Textures.md "Small things in the bosses' paint", the makers' brief `Assets/models/Relics/round5/BRIEF.md` (every note the user gave), the kit
+  `Assets/models/Relics/kit5.py`. A set on it is a small file that points the kit at its own folder: `Potions/round5/potkit.py`, `TraderRobot/goods/round5/passkit.py`.
+
+In one breath: one idea that leads, named at first sight at 48 pixels; a strong outline; every part grown out of or held by the next; the house's teeth, claws and
+spikes; no bare face and no noise (one field in three or four steps, one kind of line, one or two accents); ridges lit, creases dark, roots stained, tips pale; two or
+three materials and one light; the back and the underside designed too; about 500 to 900 triangles for a thing seen close, none that nobody sees.
+
+**What a kind keeps of its own** (its section below): its pixel (8 a stud in the world, 20 held or seen close), budget, bones, hold and body. Two kinds keep a look
+of their own because the user asked for it: **an R6 horde enemy is painted calmer** (92, 93, 102: a hundred on screen at once), and **a gun keeps the pack's few
+plain boxes** (18, 20, 21) with its paint as rich as they are.
+
+**Never a reference for a look**, however new the file: relics rounds 1 to 4 (85, `relics.py`, `relics4.py`, the `.bbmodel` files in `Relics/` itself), the first potions and passives
+(122, 125, `potions.py`, `passives.py`, the `.bbmodel` files outside `round5/`), any flat-colour first build (42, 44 to 47, 57, 68 to 70, 72 as first built: the
+remake in each one's `pixel/` folder is the model), the texel-mottle zombies (7; Textures.md 1 to 3). **A section's numbers and mechanics hold; its look is this one.**
 
 ## 1. The pipeline, in order
 
@@ -5515,6 +5537,9 @@ drill, right? Make sure its the most optimized it can be."
 
 ## 85. Thirty-three small props from one kit, an icon each (the relics): round 3, uploaded, their icons rendered from them (2026-12-11)
 
+**NOT THE STYLE ANY MORE (2026-12-22): never copy these shapes or this paint for a new model.** Sent back as "no detail"; section 131 is how a relic or a prop is
+made now. What still holds here: the kit's mechanics, the user's notes on each relic, and the way into the game (export, upload, icons).
+
 The run's relics (PlanRelics.md section 7 has each one's brief). `Assets/models/Relics/`: `relickit.py` (the kit) and
 `relics.py` (a function a relic), on the Cursed Totem's pixel kit (section 76, whose `Picture` and packer it imports).
 Asked for as "the relics models in bulk in our style".
@@ -8206,7 +8231,7 @@ python3 Assets/models/Enemies/Mummy/rock/put_model.py                 # Replicat
 (only for the icon) ... the most satisfying and juicier it can be". The first was nine plain Parts. 606 triangles, 21
 pieces, a 96 x 96 map; no mesh of it is in any place, and `ReplicatedStorage.Models.Upgrades.Health` is still the old one.
 
-- **A new prop for an icon is one function on `relickit`** (section 85): `rk.build(rk.Relic(...))` gives its culling,
+- **A new prop is made on `kit5.py` now** (section 131), not as this one was. This one is a function on `relickit` (section 85): `rk.build(rk.Relic(...))` gives its culling,
   its painted pictures and every build check, and `Relics/icon_render.py` draws it (`ICON_EXPORT`: another model's
   export folder; a mesh's `light` in the manifest: its own two shares of light).
 - **What a case is told by at 60 px**: its white, then ONE mark. Guards that ran far along the edges left no white and
@@ -8784,6 +8809,25 @@ MUMMY_FORM=banner MUMMY_ALONE=1 blender -b --factory-startup --python export_sta
   **Not done**: the AFK place (not open in a Studio), a look at the bodies in a running match (Studio's window was not
   on show), the Index's pictures (captured from the old meshes), the phone bench of the crowd with these meshes.
 
+### Shared corners: the same mummies with 8 to 18% fewer vertices, nothing redrawn (2026-12-22): uploaded, in the Game and Lobby places
+
+Asked for after the Infested Miners' lean pass showed it. The triangles were lean already; vertices were lost to the map's layout and the export.
+Roblox keeps one vertex for each (place, normal, uv), so a corner two faces share is one only if all three match.
+
+- **`share.py` packs the map** (in the place of `pod.py`'s `pack`; `MUMMY_APART=1` for the old one): neighbouring flats are laid side by side, or
+  folded onto their mirror, whole pixels apart, and a face of one tone gets its corners on the line between its tone's square and its neighbour's.
+  A join is refused if any face would show other paint. `splits.py` counts what paint alone keeps apart.
+- **One softened normal a rounded corner** (`share.soften`): each face averaging only its own neighbours gave flats side by side two normals.
+- **The normals are written as they are** (`export.py`, the `custom_normal` attribute): `normals_split_custom_set` packs them into 16 bits a corner
+  and split shared corners again (893 in Roblox for a file of 859; 868 now). `fbx_count.py` counts the file itself, Blender's importer does not.
+- **`sky.py`** finds the faces no line of sight reaches in any pose, in a minute (`unseen.py` takes ten). **`same.py` old new out.png** proves the look
+  held: under 0.015% of the pixels wrong on all sixteen.
+- Vertices in Roblox (`EditableMesh`), before and after: Mummy (Gold, Gem) 970, 868; Mummy2 914, 838; 3 977, 889; 4 972, 890; 5 898, 798; Cat 770, 674;
+  Croc 1,168, 1,017; Ushabti 659, 584; Guard 1,003, 900; Embalmer 1,054, 940; Priest 1,105, 963; Falcon 1,133, 939; Fossil 1,435, 1,183; Colossus
+  1,640, 1,372. Gold and Gem still wear the basic's own mesh (their layouts came out the same: check it if their paint changes).
+- Before it: `versions/pre_share_2026-12-22/`; the old ids in `fbx/ids_replaced.json`. **Not done**: the AFK place, the standard (276, flat shaded),
+  `Models.Bench.Mummy4Perf` in the Game place (a bench's own copy of the old mesh), a look in a running match.
+
 ## 121. The T-Rex as a fossil heap in the Fossil Dig's pit, the prop his Rebuild starts from: uploaded and in the Game place (2026-12-18)
 
 Asked for as "the trex model without the green inside it so it can be used as fossiles in the center of the map Fossil
@@ -8833,6 +8877,10 @@ blender -b TRexFossilHeap.blend --python fossil_glow.py -- <out> <level 0-1> [vi
   the Bone part's middle: a few degrees at most would show the heap is one mesh, so 0.75 at most).
 
 ## 122. Twenty-one potions for their pictures, on the relics' kit at the Potion Flask's pixel (the Mutation Lab's recipes): round 3 passed, icons uploaded and in the index and the lab (2026-12-20)
+
+**Remade in the relics' style (2026-12-22): `Assets/models/Potions/round5/START.md`, all 21, each vessel the potion's own name; in the game (`Assets/models/UPLOAD_ROUND5.md`: meshes too, `Models.Potions`). Below: the old ones, what each is and how the pictures get in.**
+
+**These OLD potions' plain finish is not a reference for any model; the round 5 ones are the house style.** The way in, `icons.py` and "no mesh goes into the game" below are the old ones' too.
 
 `Assets/models/Potions/potions.py` (docstring: the parts), one model for each recipe in `Data/Potions`, for the index's
 POTIONS page, the lab and the shop's Starter Pack. Pictures only: no mesh goes into the game.
@@ -8964,6 +9012,11 @@ the six tier icons are drawn after it (`Assets/ui/rendered/STYLE.md`, `donate_bi
 
 ## 125. The ten passives again, at the potions' pixel: each the thing its old icon drew, part by part (round 4 passed after three rounds of notes, uploaded, icons in the game; 2026-12-20)
 
+**These OLD passives' plain finish is not a reference for any model; the round 5 ones are the house style.** The list below still says what a model made FROM an icon must show (its parts), not how it looks.
+
+**Remade in the relics' style, passed by the user 2026-12-22, in the game**: `TraderRobot/goods/round5/` (`START.md` says where it stands,
+`passkit.py` is section 131's kit pointed there). The way into the game: `Assets/models/UPLOAD_ROUND5.md`.
+
 `Assets/models/TraderRobot/goods/passives.py` (docstring: its commands), from the user's "they look too simple compared
 to their old icon, for example the greed, speed or overcharge ... having in mind how the shards models of the enemies
 are made and the potions". The old icons are `preview/icons/before/`; round 3 (`goods.py`'s `PASSIVES`, 8 a stud) and
@@ -9094,7 +9147,7 @@ cd ../../../../.. && lune run Assets/models/Enemies/Zombie/head/build_head.luau 
 `Assets/models/PhotoProps/` (`photo_props.py`, `export.py`, `build_local.luau`, `upload.py`, `ids.json`): what Mira and Doc
 have in their hands in scene 12's photo (Animations.md 70, Bravo.md).
 
-- **The relics' kit serves any small thing**: its shapes, checks and painters are in pixels, so a held one is written the
+- **The relics' kit serves any small thing** (its mechanics; a prop seen close is painted as section 131's): its shapes, checks and painters are in pixels, so a held one is written the
   same and only its export is scaled (8 pixels a stud to 20: `SCALE`). The phone is 14 x 24 pixels (0.7 x 1.2 studs), 76
   triangles; the mug 18 x 15, 132.
 - **What is seen is the back**: a phone being read shows the lens its case, so the case has the colour (coral, the one warm
@@ -9208,3 +9261,149 @@ Assets/models/Hands/turns.sh <label> [bare|kit]; Assets/models/Hands/sheet.sh fi
   the next starts inside it a step thinner. The last bone's top is drawn: a thumb's root was seen open.
 - **A shape reads by its colour as much as its outline**: the first bones in the glove's navy were lost on a navy suit;
   bare fingers from the knuckle read at 30 pixels.
+
+## 131. The relics again, one maker a relic, in the bosses' paint: real shapes, the house's points, no bare face (the relics' round 5): the first six called "awesome", all 33 made, passed and in the game (2026-12-22)
+
+Round 4 (`relics4.py`: section 85's shapes at 20 pixels a stud with the potions' finish) was sent back as a set: "Some of these have
+no detail in some parts, like the petals of the plague bloom, like they are pixel art but at the same time they are not
+and they use full colors. Check the bosses textures ... they have a lot of details and texture." The coins were not the
+game's coin, the bat's claws not joined to its fingers, the pebble "underwhelming", the drips "not really convincing",
+the idol "looks really bad". Round 5 is each made from nothing by an agent of its own; six at a time to the user.
+
+```sh
+cd Assets/models/Relics
+python3 kit5.py <Name> [quick]          # round5/src/<Name>.py -> round5/<Name>.bbmodel, tex/, preview/round5/<Name>/ (hero, turn,
+                                        # close, versus, map), problems, bare faces, specks, never-seen faces
+python3 kit5.py <Name> look 30 10 14 0 12 3   # one close picture: yaw, pitch, span and point in units
+python3 kit5.py shelf                   # round5/Relics.bbmodel, spaced, and preview/round5/sheet.png
+python3 ../../../tools/models/check.py round5/<Name>.bbmodel -v
+```
+
+`round5/BRIEF.md` is what every maker reads: the user's words, the references, the rules, how to work. **Add each round's notes to
+it before the next makers start.**
+
+### What made round 4 plain
+
+- **A tone a facet and nothing else.** `facet()` gave each flat one tone and left the look to the shading. Measured (`survey`: the
+  share of surface on faces of 40 pixels or more with one tone over 80% of them): the Golem Pebble 77%, the Croc Scale 62%, the
+  Imp Bomb 63%, the Idol 52%; the Cursed Totem 10%. The first six now: 0 to 4%, with 1.3 to 3.1% lone pixels (the totem 1.9%).
+- **Thirty-three in one pass**: no model got a second look. A maker each, six rounds of looking, then a second pass after the
+  orchestrator's own look: five of the six went back once, each for something only seen beside its references.
+- **Its references were the old potions and passives**, which were plain (both remade since, in this style). The bar is the bosses, the Gargoyle, the totem
+  and the chests.
+
+### Before building the next one
+
+1. **The idea in one line, then the parts the real thing has.** The pebble is a piece of a living golem (plates round a heart alight,
+   a brow over two eyes), the idol a beast that holds a moon, never "a rock with a rune on it".
+2. **Every point is the house's**: "On the entire game we don't have that style for the nails, tusks, tooths, spikes" (the idol's
+   were five-corner pyramids). `house_tooth` (flat behind, a RIDGE down its front, a waist 0.72 as wide at 0.42 of its height),
+   `house_spike` (a waist 0.62 as wide at 0.55, the tip leaning), `house_claw` (its root the whole end of the digit, hooked),
+   from `gargoyle.py`'s `tooth` and `skeleton.py`'s `tooth` and `horn`; long 1.4 to 2.8 times wide.
+3. **A claw is the finger's own end**: same width, stained at the root (the bat wing, built on the Stone Wings' anatomy, section 62).
+4. **What runs is what it runs from**: a drip's first ring IS the rim's lower edge, corner for corner, then a shoulder, a narrow neck
+   hugging the wall, and a drop widest low with a blunt foot. A flame's tongues grow out of the flame's body the same way: blades
+   stood beside it were sent back ("might be better to have them connected to the ghost").
+5. **A small skull is the giant skeleton's made small** (a V of a brow, deep real sockets, a nose hollow, cheekbones, real teeth) or it is
+   left out: a box with two dark squares "looks really bad".
+6. **The game's own thing is the game's own model**: `game_coin` and `game_coin_paint` are the pickup coin's proportions and skull at any size.
+7. **No piece pokes a sliver out of another's side** (the pebble's Jaw through the wall of its eye socket, found by the user in
+   Blockbench): sample each piece's surface against every other block, list what comes out by under 1.5 pixels. `check.py`'s
+   `through` did not see it.
+8. **An added thing is named at a glance or goes**: a fang through the coin hid its bite, a blood drop by an eye was an earring, two flames
+   beside a face were elf ears, a stamen's head a barrel.
+9. **A thing is lit by what is in it, in steps, on real walls**: the pebble's seams are gaps between thick plates and the heart's
+   light climbs their sides.
+
+10. **The first read is checked at 96 and 48 pixels before any paint.** The second six (Troll Tooth, Ghoul Eye, Ogre Knuckle, Croc Scale, Frog
+    Heart, Goblin Boot) each went back once for what it was taken for: a fist of bare bones was a mouth full of teeth, a glow between two eyes
+    an owl's beak, an eyelid a beanie, a chip a mouth, a drip a nose, warts bolts, scutes tiles on a board. None was a fault a check could find.
+
+11. **Roots, bands, bends, covers** (the user zooming into the second six): a finger is built into the hand (a first ring wide and inside it, no end cap
+    or edge seen; the Ogre Knuckle's thumb and first finger showed theirs); nothing passes through a band; a nerve leaves along its body's own
+    direction and turns over four or more stretches, never a corner; a lid stands proud of the iris it covers and is carried back into flesh behind it.
+12. **The level of detail is settled**: found overworked at first, then liked more than a version with half the parts gone and more than a light trim of
+    the paint (`round5/versions/calm`, `trim`: both turned down), and after eighteen "really good so far, they just have tiny corrections". Do not strip
+    them, do not go past them.
+13. **A mark tells the relic's effect**: the shell that blocks a blow had a hole shot through it; it is a dent with a snapped arrow. **A horn, a leg, a tail
+    stands in a collar that rises out of the body**, wider than its foot (the beetle's horn hung over its head's sides; its legs came up through its shell's rim).
+14. **How the makers are run**: one Opus agent a relic with BRIEF.md and a prompt that names the ONE idea, the nearest models, the traps and what it must not look
+    like; six at a time; the orchestrator opens hero, turn and close-ups of every root (`review.py joins`), sends each back at least once with a short numbered
+    list that says what to KEEP, and shows the user before and after. `round5/STATUS.md` is where it stands.
+
+### What the kit taught
+
+- `rims` / `edged` find a face's true edges from its piece's shape (a ridge toward the light lit and chipped, one away dark, a crease
+  dark, each one pixel thin). `p.shade()` is one-sided and steps on narrow rings: a mirrored model or a sheet of skin sets `shade=False` on
+  its relic and paints its own.
+- `relickit.unseen` frames 30 pixels and called half of a tall relic never seen (taking those faces off lost the idol's belly);
+  `kit5.unseen` frames the whole.
+- A block with edges under half a unit splits a flat in two in `hull`; a plate with a hole needs `joined = False` on its blocks; a bar bent
+  in its own plane while its width changes gets diagonals across its flats (make fingers straight).
+- **The lean pass is in the build** (`Relics/lean.py`, 2026-12-22, "make sure everything is the most optimized it can be"): faces under an eighth of a square pixel in the open from 142
+  views are left out, coplanar cuts of one picture are earclipped anew, the map takes its smallest width. At half a pixel it opened pin holes check.py found, so an eighth. The rest was by hand: small
+  fittings (a knot, a tag, a bell's ring) had triangles under 1.5 square pixels each.
+
+### Into the game (all three sets: relics, potions, passives; 2026-12-22)
+
+`Assets/models/UPLOAD_ROUND5.md` has the commands, the ids and what was seen. Two things to carry to any upload: **a MeshPart with a SurfaceAppearance
+needs its texture pack** (Studio uploads one a part as a map is set, Roblox refuses a big batch with 429 and only the live game shows it:
+`tools/models/texture_packs.py` after every put), and **a set remade bigger is exported at the size the old one had in the game**, by one number for the set.
+
+## 132. Copies of the pods and GOOBER with a drill for an engine (the cave map's): both pods passed at round 2, GOOBER's drill at round 2 (2026-12-22)
+
+The Spider Queen's cave has a rock ceiling, so what falls from the sky elsewhere drills in through it, and **leaves down into the floor**: one drill, underneath,
+always moving the way it points (the user's pick; no hole stays in the rock). Copies, never replacements: the thruster ones are Fossil Dig's.
+
+| Copy | Generator | Triangles (original) | Drill under y = 0 |
+| --- | --- | --- | --- |
+| `DropPodCave` | `DropPod/Cave/drop_pod_cave.py` | 1,876 (1,320) | 7.1 |
+| `UpgradePodCave` | `Events/UpgradePod/Cave/pod_cave.py` | 1,898 (1,344) | 8.6 |
+| `TraderRobotCave` | `TraderRobot/Cave/robot_cave.py` | 2,564 (2,180, both with the turning shoulder plates) | he hovers 3 up; 1.95 under the old bell's mouth |
+
+Each imports the original's generator and writes only in its `Cave/` (`cave_views.py`, `film_cave.py`, `unseen_cave.py`; earlier rounds in `versions/`).
+The briefs that ran them, one Opus agent a model: `Assets/models/CaveDrills/BRIEF.md` and `ROUND2.md`. The Gem Drill needs no copy (its bit comes out under its skid).
+
+- **The drill**: a `Bit` (turns +y) of stepped tiers with one continuous helix of flutes over every facet, brown cold, orange hot; a `Cutter` ring (turns -y) of
+  eight waisted teeth in gold seats, which cuts the hole the body needs. Landed, all of it is under the floor, so nothing retracts.
+- **A new function changes the body that carries it, never only what hangs under it.** Round 1 kept everything over the engine to the pixel (my brief) and was sent back:
+  "a little disconnected, like if you just connected the drill onto the pods, not that the pods were made with the drill in mind". The outline went wide, narrow, wide, point.
+  Round 2: no flat underside and no neck; the hull turns in as an armoured shoulder onto a ring as wide as its foot, no stage wider than the one over it (measured); the corner
+  fins run on from the roof and end as jaws that hold the ring; the walls' white comes down between them as scraped plates; **the drill's own mark comes up into the
+  body** (heat slots at the flutes' slant and orange), which is what still says drill once it is landed and buried.
+- **What was refused at the outlines**: rams down the corners (more things bolted on), a shoulder in stacked bands. **Two whole outlines in flat colours on one sheet, with the last round
+  and a 96-pixel black shape beside them, before any paint**: both makers came to the same shape apart, and it was settled in one look.
+- **A thing hung under a character is sized against the body, in the first look**: GOOBER's first drill filled the room under his thruster (2.25 studs on a body of 15) and was an ornament.
+  The room was above: the drill took the thruster's housing's place, inside its old outline, so his fingers' clearances stayed.
+- **What turns is checked by its swept radius**, at every angle, with the legs and doors at every step, and the check is first shown to catch a fault put there on purpose.
+- **Uploaded and in the Game place (2026-12-22)**, both pods: `ReplicatedStorage.Models.Events.DropPodCave` (27 parts, `Cave/pod_cave_ids.json`) and `UpgradePodCave` (26, `Cave/pod_ids.json`), put
+  by `Assets/models/CaveDrills/put_cave.py <Name>`; each kit's `Cave/` has its own export, read-back check, upload and build. **No code reads them yet.** What it owes:
+  - Both rigs look their template up by a fixed name (`dropPodRig`, `upgradePodPieces`' `templateOf`): the cave needs a way to name the copy.
+  - `Cutter` and `Bit` turn about their `Joint` (`CFrame.Angles(0, turn, 0)`; drop pod -200 and +420 degrees a second, upgrade pod -150 and +330). Today the drop pod's rig would weld them still
+    and the upgrade pod's would not clone them at all, nor `HeatPlates`. `VentsRamp` hinges as the `Ramp` does.
+  - `Thrust`, `Shield` and `Nozzle` are gone; every reader takes them as optional.
+  - **A glow over a dark painted flute needs far more strength than one over a pale bell** (the engine multiplies the glow by the colour map): orange at 14 with tint (255, 200, 80) on the drop pod, at 9 with
+    `Palette.Hot` on the upgrade pod, its vents and doors too, where the bells and vents use 2.5 to 3. Seen in ror only: tune it in Studio, `Pixelated` included.
+- **GOOBER, both (2026-12-22)**: `ReplicatedStorage.Models.Stall.TraderRobot` (36 parts, the shoulder plates bones of their own) and `TraderRobotCave` beside it (37: `Cutter` and `Bit` for `Thrust`, the
+  mark `DrillTip` for `Flame`). One chain for the two in `TraderRobot/`: `export_robot.py` (`Cave/export_robot_cave.py`), `check_export.py [cave]`, the Witch's `to_fbx.py`, `upload_robot.py --go [cave]`,
+  `strip.py`, `build_robot.luau [local] [cave]`, `put_robot.py [cave]`. The first model is whole in `TraderRobot/versions/round2`. The stall plays the new one; no code reads the cave's.
+- **A plate over a joint that swings is a bone from the start**: a shoulder plate painted onto the body is gone through by the first arm that goes up. Its foot is hollow and lined, since a raised arm turns it over.
+
+## 133. A horde creature that is not R6: a miner's skull walking on her legs, one closed skin a part, five bones by weights (the Skull Crawler, the Infested's Fast): in Blockbench, passed, not uploaded (2026-12-22)
+
+`Assets/models/Enemies/Infested/crawler.py` on the miners' kit (`MINER_DESIGN=crawler python3 miner.py`): 647 triangles, 1,169 vertices, five
+bones (an R6 mummy has seven; the basic mummy 560 and 868). The list to work down before building the next one, and every
+file, is that folder's `STATUS.md`, "How to build the next creature". What it settled:
+
+- **Blocks pushed into each other are not a head.** Round 1 passed `check.py` and came back with a fault at every join (a gap under
+  the hat, teeth outside the gum, a tongue out of the jaw). `Skin` builds a part from named points and faces, mirrored, and does
+  not build unless every edge lies between exactly two faces.
+- **Limbs that step together share ONE bone, by weights.** A pair on one bone slides, and its roots slid along the body; a bone a leg turned at
+  the hip swept its first stretch along the body. Each ring of a leg takes a share of its bone's move (0 at the root, 1 at the
+  point), the rest the body's: the root stands still, the leg swings, the point plants exactly. `export.py` writes the blend.
+- **What the renders hid**: `bbrender` draws both sides of a face. Look with one side drawn and the insides in pink (`crawler_close.py`).
+- Not measured: 740 of them in a crowd, on the PC or the phone.
+- **`unseen.py` lied both ways until 2026-12-22**: it drew the faces the build leaves out, so it called the plates' insides never seen (the missing foot hid them) and could not find a hole. `TraderRobot/unseen.py`
+  draws only what ships, front AND back: a back in front of all else is a hole. It found one in each plate that `check.py` passed: `drop` takes every face within 18 degrees of a dropped way, so a wall 14 degrees
+  off one went too. A block that must keep a face near a dropped one names it in `keep`. A whole picture of backs is a camera inside the model; 3 to 5 pixels are an edge's rounding. The older kits' surveys still draw the ghosts.
+- **Both GOOBERs went in with no texture pack at first** (Roblox's 429; Studio looked right). The pack is in `robot_ids.json` as `pack` and built into the file, and `put_robot.py` refuses to save without one.

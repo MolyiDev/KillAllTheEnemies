@@ -46,7 +46,7 @@ family's turquoise; a chip off a shoulder and a foot the table below does not as
   five looks sharing one). They slide bones as well as turn them, so a set is baked at its body's size (a heavy's at
   1.5) and is not the zombies' shared rotations-only set; a blow not at 0.6 s needs `ClipImpact`. Uploaded and in
   the game (Models.md 101).
-- **Horde enemies are R6** (Models.md 92, Textures.md 4): R6's parts at R6's size, six bones, the shared clips. A
+- **Horde enemies are R6** (but most of the Infested, the user's, 2026-12-22: section 4; few bones by weights) (Models.md 92, Textures.md 4): R6's parts at R6's size, six bones, the shared clips. A
   family's own parts (legs on a back, an egg sac, a shield) are fixed pieces riding an R6 bone: they cost triangles
   (inside the 1,000), never bones. This is why real spiders are not a horde family: a spider's cost in a swarm is its
   leg bones and their clip on every body.
@@ -293,22 +293,24 @@ size; their heavies (a Heavy Guard behind a lid as big as it is) are the same bu
 
 ### Infested (Spider Queen)
 
-Base types:
+**The roster since 2026-12-22** (the user: "take the shards as what category they should be and the mummies as examples of
+their attacks ... not all r6 ... something more terrifying ... they should differ from the mummies so they are not played
+vs them exactly the same"). They liked all eight concepts (`Assets/models/Enemies/Infested/concepts/roster.png`) if they
+do not run a lot worse than the mummies. So in this family a base type does NOT do the same as in the others, and only
+the Miner and the Bent Miner are R6. All are the Queen's materials: bone, red light, steel. The models come first, then
+the clips; the state is in that folder's `STATUS.md`.
 
-| Type | Look |
-| --- | --- |
-| Infested Miner | five designs, still to make |
-| Fast Infested | small, purple-black all over, chitin to the fingertips |
-| AoE Infested | muscled, huge chitin-plated forearms |
-| Exploding Infested | a red gas gland swollen on its chest |
-
-Uniques:
-
-| Type | What it does | The player's answer |
-| --- | --- | --- |
-| Brood Host | its back one big egg sac; killed, it bursts into Spiderlings (Summon on death, the Spiderling exists; small new) | kill it far from you |
-| Webber | spits a web onto a marked circle that slows (a Web debuff, or Chill drawn as web; new) | step out |
-| Feral Miner | leaps onto a player from range: Pounce, today only the Queen's (exists) | move when it crouches |
+| Type | Shard | What it does | The player's answer | Model |
+| --- | --- | --- | --- | --- |
+| Infested Miner | Basic | the bulk of the horde | shoot | five looks, done |
+| Skull Crawler | Fast | small packs, zigzags, leaps over the front line at a face (Pounce, exists) | shoot it in the air, step aside | done: four legs, five bones |
+| Bent Miner | Fast | scuttles round the crowd, shoots a silk line that drags a player toward the horde (new; one at a time, any hit on it frees: not answered) | dodge the line, shoot it | |
+| Burst Tick | Explosive | digs in ahead of a player and waits as a glowing mine (new) | stay clear, or set it off as monsters pass | |
+| Cart Crab | Armored | shut in its mine cart it takes little damage; it opens to snap its claw (new) | wait for it to open: WHEN, where the Guard is WHERE | |
+| Rock Worm | Heavy | hunts from under the floor behind a trail of cracking rock, then bursts up (new) | keep moving, lead it under the crowd: it hurts them too | |
+| Nest Walker | Heavy, the miniboss | four eggs on its back hatch Skull Crawlers; a player can run under it (new) | shoot the eggs first | |
+| Crystal Eye | Magic | stands over the crowd on four tall legs, stares, fires a straight beam (new) | step out of the line, get behind cover | |
+| Web Spinner | Magic | hangs from the ceiling, ties threads to monsters near it, which take less damage (new); cave maps only | kill it first: all it holds fall stunned | |
 
 ### Scarecrows (the Gardener)
 

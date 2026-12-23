@@ -72,11 +72,12 @@ local Layout = table.freeze({
 	STAT_STEP = 54,
 	STAT_SIZE = Vector2.new(472, StatParts.Look.BONUS_HEIGHT),
 	STAT_LABEL_TEXT = 20,
-	-- The set's row under the piece's own: the set's name and how many of it are worn on its first line (the count
-	-- against its right end), what the whole set adds as a bonus row under it.
-	SET_HEIGHT = 74,
-	SET_NAME_HEIGHT = 24,
-	SET_BONUS_Y = 30,
+	-- The promise under a boss's piece not got: its words and the kills left (against its right end) on the first line,
+	-- a bar of how far along under it.
+	SURE_HEIGHT = 46,
+	SURE_TEXT_HEIGHT = 24,
+	SURE_BAR_Y = 32,
+	SURE_BAR_HEIGHT = 10,
 	-- The words under the rows: 20 below the last.
 	DESCRIPTION_GAP = 20,
 	DESCRIPTION_WIDTH = 472,
@@ -93,10 +94,6 @@ local Layout = table.freeze({
 	SOURCE_GAP = 12,
 })
 
--- How far a set's bonus is faded while the set is not whole.
-local Colors = table.freeze({
-	SET_OFF_TRANSPARENCY = 0.5,
-})
 -- A piece with no stats.
 local NO_STATS: { TData.TEquipmentBonus } = table.freeze({})
 
@@ -377,56 +374,30 @@ local function statRow(state: Types.TEquipmentState, item: () -> any, index: num
 	})
 end
 
--- The set's row under the piece's own bonuses: the set's name and how many of it are worn, and what the whole set
--- adds as a bonus row, dimmed until a piece of it is in every slot and its name lit gold once it is. Only on a piece
--- that belongs to a set.
-local function setRow(state: Types.TEquipmentState, item: () -> any): { Instance }
-	local set = derive(function()
-		local current = item()
-		return if current and current.Set then EquipmentCore.SETS[current.Set] else nil
+-- The kills until the boss that drops `piece` gives a new one for sure: 0 for a piece owned, or that no boss promises.
+local function sureInOf(state: Types.TEquipmentState, piece: TData.TEquipment?): number
+	if not piece or not piece.Drop or Parts.IsOwned(state, piece.Id, false) then return 0 end
+	return state.SureIn()[piece.Drop.Enemy] or 0
+end
+
+-- The promise under a boss's piece not got: NEW PIECE GUARANTEED, the kills of that boss left at most, and a bar that
+-- fills with each kill that gave nothing.
+local function sureRow(state: Types.TEquipmentState, item: () -> any): { Instance }
+	local left = derive(function(): number
+		return sureInOf(state, item())
 	end)
-	-- The row the description would deal on: the set's row takes its place in the wave and the words follow.
+	-- The row the description would deal on: this one takes its place in the wave and the words follow.
 	local delay = rowAt(Rows.DESCRIPTION)
 	local unrolled = Parts.Dealt(state, delay, Timing.DEAL, state.SelectedAt)
 	local counted = Parts.Dealt(state, delay, ScreenMotion.Timing.COUNT, state.SelectedAt)
-	local worn = derive(function(): number
+	local share = derive(function(): number
 		local current = item()
-		if not current or not current.Set then return 0 end
-		local count = 0
-		for _, itemId in state.Equipped() do
-			local piece = PIECES[itemId]
-			if piece and piece.Set == current.Set then
-				count += 1
-			end
-		end
-		return count
+		local drop = if current then current.Drop else nil
+		local most = if drop then EquipmentCore.SURE[drop.Enemy] or 1 else 1
+		return 1 - (left() - 1) / most
 	end)
-	local isWhole = derive(function(): boolean
-		return worn() >= #EquipmentCore.SET_SLOTS
-	end)
-	local bonus = derive(function()
-		local current = set()
-		return if current then current.Stats[1] else nil
-	end)
-	local amount = derive(function(): string
-		local current = bonus()
-		return if current then (bonusWords(current, Motion.Out(counted()))) else ""
-	end)
-	-- A set that adds no stat says how it ties its pieces' tricks together instead.
-	local words = derive(function(): string
-		local current = bonus()
-		if not current then
-			local whole = set()
-			return if whole then whole.Text or "" else ""
-		end
-		local _, text = EquipmentCore.StatText(current)
-		return text
-	end)
-	local nameColor = function(): Color3
-		return if isWhole() then Palette.Gold else Palette.Lavender
-	end
 
-	return Components.FadeGroup("Set", function(): number
+	return Components.FadeGroup("Sure", function(): number
 		return Motion.Out(unrolled())
 	end, {
 		Position = function()
@@ -439,66 +410,50 @@ local function setRow(state: Types.TEquipmentState, item: () -> any): { Instance
 					- math.round(ScreenMotion.Timing.PIECE_DROP * (1 - Motion.Decelerate(unrolled())))
 			)
 		end,
-		Size = UDim2.fromOffset(Layout.STAT_SIZE.X, Layout.SET_HEIGHT),
+		Size = UDim2.fromOffset(Layout.STAT_SIZE.X, Layout.SURE_HEIGHT),
 		ZIndex = 4,
 	}, {
 		create("Frame")({
-			Name = "Set",
+			Name = "Sure",
 			Size = UDim2.fromScale(1, 1),
 			BackgroundTransparency = 1,
 			Visible = function()
-				return set() ~= nil
+				return left() > 0
 			end,
 			ZIndex = 4,
 			Label({
-				Name = "Name",
-				Size = UDim2.new(1, 0, 0, Layout.SET_NAME_HEIGHT),
+				Name = "Words",
+				Size = UDim2.new(1, 0, 0, Layout.SURE_TEXT_HEIGHT),
 				FontFace = Font.DisplayBold,
 				TextSize = Layout.STAT_LABEL_TEXT,
 				TextYAlignment = Enum.TextYAlignment.Center,
-				TextColor3 = nameColor,
-				AutoLocalize = false,
-				Text = function()
-					local current = set()
-					return if current
-						then Translate.F("{set} SET", { set = Translate.T(string.upper(current.Name)) })
-						else ""
-				end,
+				TextColor3 = Palette.Lavender,
+				Text = "NEW PIECE GUARANTEED",
 				ZIndex = 5,
 			}),
 			Label({
-				Name = "Count",
-				Size = UDim2.new(1, 0, 0, Layout.SET_NAME_HEIGHT),
+				Name = "Left",
+				Size = UDim2.new(1, 0, 0, Layout.SURE_TEXT_HEIGHT),
 				TextXAlignment = Enum.TextXAlignment.Right,
 				TextYAlignment = Enum.TextYAlignment.Center,
 				FontFace = Font.DisplayBold,
 				TextSize = Layout.STAT_LABEL_TEXT,
-				TextColor3 = nameColor,
+				TextColor3 = Palette.Gold,
 				AutoLocalize = false,
 				Text = function()
-					return `{worn()} / {#EquipmentCore.SET_SLOTS}`
+					if left() == 1 then return Translate.T("NEXT BOSS KILL") end
+					return Translate.F("IN {count} BOSS KILLS", { count = left() })
 				end,
 				ZIndex = 5,
 			}),
-			StatParts.Bonus({
-				Icon = function()
-					local current = bonus()
-					return if current then STAT_ICONS[current.Stat] or EIcons.Star else EIcons.Star
-				end,
-				Amount = amount,
-				Words = words,
-				Accent = function()
-					return if isWhole() then Palette.Gold else Palette.Green
-				end,
-				Drawn = function()
-					return Motion.Out(counted())
-				end,
-				Transparency = function()
-					return if isWhole() then 0 else Colors.SET_OFF_TRANSPARENCY
-				end,
-			}, {
-				Position = UDim2.fromOffset(0, Layout.SET_BONUS_Y),
-			}),
+			Components.Bar({
+				Name = "Bar",
+				Position = UDim2.fromOffset(0, Layout.SURE_BAR_Y),
+				Size = UDim2.new(1, 0, 0, Layout.SURE_BAR_HEIGHT),
+				ZIndex = 5,
+			}, function(): number
+				return share() * Motion.Out(counted())
+			end, Palette.Gold),
 		}),
 	})
 end
@@ -874,21 +829,21 @@ function Info.Build(state: Types.TEquipmentState, actions: Types.TEquipmentActio
 					ZIndex = 4,
 				}),
 				rows,
-				setRow(state, item),
+				sureRow(state, item),
 				Label({
 					Name = "Description",
 					Position = function()
 						local current = item()
 						local count = if current then #(current.Stats or NO_STATS) else 0
-						-- A piece of a set has the set's row under its own.
-						local setRise = if current and current.Set
-							then Layout.SET_HEIGHT + Layout.STAT_STEP - Layout.STAT_SIZE.Y
+						-- A boss's piece not got has its promise under its rows.
+						local sureRise = if sureInOf(state, current) > 0
+							then Layout.SURE_HEIGHT + Layout.STAT_STEP - Layout.STAT_SIZE.Y
 							else 0
 						return UDim2.fromOffset(
 							Layout.STAT_X,
 							Layout.STAT_TOP
 								+ Layout.STAT_STEP * count
-								+ setRise
+								+ sureRise
 								- (Layout.STAT_STEP - Layout.STAT_SIZE.Y)
 								+ Layout.DESCRIPTION_GAP
 								- math.round(Timing.DROP * (1 - Motion.Decelerate(described())))

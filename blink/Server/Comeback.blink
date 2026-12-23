@@ -1,0 +1,18 @@
+-- To one player, in the lobby (ComebackService), once their profile loads and after every change to it while the gift
+-- for coming back is owed: what it would pay them now (all 0: none is owed), the day a daily streak that slipped would
+-- be on and the day it is on (0: it did not slip, or to day 1), and the weapon they can nearly pay for (its data Id; 0:
+-- none is close, their next level then). (Gems, spins, brews, slipped from, day, weapon)
+event State {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (u32, u8, u8, u8, u8, u8)
+}
+
+-- To one player, after every Take: what it paid, all 0 when refused. (Gems, spins, brews)
+event Taken {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (u32, u8, u8)
+}

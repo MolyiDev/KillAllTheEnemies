@@ -324,6 +324,21 @@ function Wings.Rig(parts: { equipmentPieces.TPiece }): TRig?
 	}
 end
 
+-- The rig is let go. Its pieces may stay on and be rigged again (a body grown): its trails go with it, or each rig would
+-- add its own, and its glow goes back to what the next one takes for its rest.
+function Wings.Drop(rig: TRig)
+	for _, side in rig.Sides do
+		local trail = side.Trail
+		if trail then
+			if trail.Attachment0 then trail.Attachment0:Destroy() end
+			if trail.Attachment1 then trail.Attachment1:Destroy() end
+			trail:Destroy()
+		end
+		local surface = side.Handle:FindFirstChildOfClass("SurfaceAppearance")
+		if surface and rig.GlowShown ~= rig.GlowBase then surface.EmissiveStrength = rig.GlowBase end
+	end
+end
+
 -- A cast of the class, `seconds` its beat (Shatter's fire, Awakening's roar).
 function Wings.Cue(rig: TRig, cue: TCue, now: number, seconds: number?)
 	rig.Cue = cue

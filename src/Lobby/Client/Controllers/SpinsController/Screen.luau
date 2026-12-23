@@ -15,6 +15,7 @@ local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Kept = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Kept)
 local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
+local OddsPanel = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.OddsPanel)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local Switched = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Switched)
 local TextFit = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TextFit)
@@ -23,6 +24,7 @@ local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Tra
 local SpinsCore = require(ReplicatedStorage.Shared.Core.SpinsCore)
 local formatCountdown = require(ReplicatedStorage.GlobalShared.Utils.Functions.formatCountdown)
 local countPicker = require(script.Parent.Parent.Parent.Utils.countPicker)
+local pageSpread = require(script.Parent.Parent.Parent.Utils.pageSpread)
 local Payout = require(script.Parent.Payout)
 local Parts = require(script.Parent.Parts)
 local Reel = require(script.Parent.Reel)
@@ -35,7 +37,6 @@ local create = vide.create
 local derive = vide.derive
 local spring = vide.spring
 local Palette = Theme.Palette
-local Font = Theme.Font
 local Progress = Motion.Progress
 
 -- His drawn rects in px at 1080, from the panel's top left unless said otherwise. What stands under the reels moves
@@ -65,6 +66,14 @@ local Layout = table.freeze({
 	-- The room round the panel inside the group that fades it, for the glow, the brackets and the rays (a CanvasGroup
 	-- clips).
 	MARGIN = 160,
+	-- Each prize's odds beside the daily screen's panel (its right edge, DailyController's Shell), level with its
+	-- middle and as tall as it is with one reel. On 16:9 its brackets end 60 px off the screen's edge (40 px on a 720
+	-- px tall screen); a wider one widens it, then stands it further off.
+	ODDS_X = 1619 + 21,
+	ODDS_WIDTH = 214,
+	ODDS_HEIGHT = 560,
+	ODDS_WIDEN = 100,
+	ODDS_OFF = 25,
 })
 
 -- The page's open and shut is every screen's (ScreenMotion).
@@ -432,9 +441,105 @@ local function countMenu(state: Types.TSpinsState, actions: Types.TSpinsActions)
 		isUncovered
 end
 
+-- Each prize's chance for this player, the best first, beside the page: worked out as the server draws them
+-- (SpinsCore.Chances with their luck), shown whether a spin is free or sold. A prize lights its row as a reel lands on
+-- it. Laid over the shell with the flights, since the shell cuts the page to its own panel.
+local function oddsPanel(
+	state: Types.TSpinsState,
+	elapsed: () -> number,
+	lift: () -> number,
+	shape: () -> Shape.TShape
+): Frame
+	local delay = ScreenMotion.PanelDelay(2)
+	local shown = derive(function(): number
+		return ScreenMotion.Shown(state.IsOpen(), elapsed(), delay)
+	end)
+	local chances = derive(function(): { number }
+		return SpinsCore.Chances(state.Luck())
+	end)
+
+	local order = table.create(#SpinsCore.PRIZES)
+	for index in SpinsCore.PRIZES do
+		order[index] = index
+	end
+	table.sort(order, function(a, b)
+		local one, other = SpinsCore.PRIZES[a], SpinsCore.PRIZES[b]
+		if one.Weight ~= other.Weight then return one.Weight < other.Weight end
+		return one.Amount > other.Amount
+	end)
+
+	local outcomes: { OddsPanel.TOutcome } = table.create(#order)
+	for place, index in order do
+		local prize = SpinsCore.PRIZES[index]
+		outcomes[place] = {
+			Text = Components.Commas(prize.Amount),
+			Word = if prize.Kind == "Xp" then "XP" else "GEMS",
+			Picture = Parts.PictureOf(prize),
+			-- The jackpot in the palette's own violet, which its row's face is baked in.
+			Accent = if prize.IsJackpot then Palette.Violet else Parts.AccentOf(prize),
+			IsTop = prize.IsJackpot,
+			Share = function(): number
+				return chances()[index]
+			end,
+			Boost = if prize.IsLucky then state.Luck else nil,
+			-- The last reel landed on it.
+			WonAt = derive(function(): number?
+				local now = state.Now()
+				local at = nil
+				for _, spin in state.Spins() do
+					local landAt = spin.LandAt
+					if spin.Prize ~= index or not landAt or landAt > now then continue end
+					at = math.max(at or landAt, landAt)
+				end
+				return at
+			end),
+		}
+	end
+
+	local spread = pageSpread.Spread
+	local width = derive(function(): number
+		return Layout.ODDS_WIDTH + math.min(spread(), Layout.ODDS_WIDEN)
+	end)
+
+	return create("Frame")({
+		Name = "SpinOdds",
+		AnchorPoint = Vector2.new(0, 0.5),
+		Position = function()
+			local off = math.clamp(spread() - Layout.ODDS_WIDEN, 0, Layout.ODDS_OFF)
+			local middle = Layout.PANEL.Y + lift() + shape().Height / 2
+			return UDim2.fromOffset(
+				Layout.ODDS_X + off,
+				math.round(middle + ScreenMotion.Drop(state.IsOpen(), elapsed(), delay))
+			)
+		end,
+		Size = function()
+			return UDim2.fromOffset(width(), Layout.ODDS_HEIGHT)
+		end,
+		BackgroundTransparency = 1,
+		-- A press on it stops here: let through to the shell's dim, it would shut the screen.
+		create("TextButton")({
+			Name = "Sink",
+			Size = UDim2.fromScale(1, 1),
+			BackgroundTransparency = 1,
+			AutoButtonColor = false,
+			Selectable = false,
+			Text = "",
+		}),
+		OddsPanel.Build({
+			Title = "SPIN ODDS",
+			Outcomes = outcomes,
+			Width = width,
+			Height = Layout.ODDS_HEIGHT,
+			Shown = shown,
+			Deal = { Now = state.Now, IsOpen = state.IsOpen, Elapsed = elapsed, Delay = delay },
+			Boost = { Word = "DOUBLE LUCK", Times = state.Luck },
+		}, { ZIndex = 2 }),
+	}) :: Frame
+end
+
 -- The page, standing `lift` px under its own place as the shell's panel changes shape (its reels laid out by `shape`);
--- the prizes' flights into the HUD, to be laid over the shell's header; and the jackpot's shake across the page in px,
--- for the shell to shake the panel by too. All in his 1920 x 1080, unscaled.
+-- the odds beside it and the prizes' flights into the HUD, to be laid over the shell's header; and the jackpot's shake
+-- across the page in px, for the shell to shake the panel by too. All in his 1920 x 1080, unscaled.
 function Screen.Build(
 	state: Types.TSpinsState,
 	actions: Types.TSpinsActions,
@@ -597,7 +702,7 @@ function Screen.Build(
 			}),
 		}),
 	},
-		flights,
+		{ oddsPanel(state, elapsed, lift, shape), flights },
 		shake
 end
 

@@ -4,6 +4,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 local Turn = require(script.Parent.Parent.MissionMapController.Turn)
+local MissionsCore = require(ReplicatedStorage.GlobalShared.Core.MissionsCore)
 local TData = require(ReplicatedStorage.Types.TData)
 
 local SOFT = "rbxassetid://131076345923453"
@@ -58,7 +59,9 @@ function Target.Aim(mission: TData.TMission, middle: Vector3, front: Vector3): T
 	local planet = Workspace:FindFirstChild("Planet")
 	local globe = if planet then planet:FindFirstChild("Globe") else nil
 	if not planet or not globe or not globe:IsA("BasePart") then return nil end
-	local place = Turn.Place(mission.At.Yaw, mission.At.Pitch)
+	-- The planet itself, not the mission map's: every mission of a map falls at the one place it is.
+	local at = MissionsCore.MapOf(mission).At or mission.At
+	local place = Turn.Place(at.Yaw, at.Pitch)
 	local centre = globe.Position
 	local out = (middle - centre).Unit
 	local turned = CFrame.lookAt(Vector3.zero, -out, front).Rotation * Turn.At(place.Yaw, place.Pitch)

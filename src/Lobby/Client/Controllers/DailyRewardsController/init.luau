@@ -82,13 +82,15 @@ local state: Types.TDailyState = {
 local heldGems = source(0)
 local isLanding = source(false)
 local isPayingOut = source(false)
+-- The day a streak put back by days away would be on, 0 for none (DailyRewardsCore.SlippedFrom).
+local slippedFrom = source(0)
 -- How many claims have finished showing: the daily screen moves on after each.
 local claimsShown = source(0)
 
 local stir = UiClock.Motion(state.Now)
 -- The newest State, applied at once unless a claim is waiting on its answer (that State is the claim's own, and is
 -- applied with it).
-local latest: { Day: number, IsClaimable: boolean, SecondsLeft: number, Owned: { number } }? = nil
+local latest: { Day: number, IsClaimable: boolean, SecondsLeft: number, Owned: { number }, Slipped: number }? = nil
 -- Day 7's gun as it is drawn on its card (what it is revealed out of), and one to reveal and when.
 local gunPicture: GuiObject? = nil
 local revealGun: TData.TGun? = nil
@@ -116,6 +118,11 @@ end
 -- The day of the streak he is on. Reads a vide source.
 function DailyRewardsController.Day(): number
 	return state.Day()
+end
+
+-- Whether days away have put the streak back a week, and it has not been claimed since. Reads a vide source.
+function DailyRewardsController.HasSlipped(): boolean
+	return slippedFrom() > 0
 end
 
 -- Whether a claim's Gems are still flying to the pill: the page is drawn until they have landed. Reads a vide source.
@@ -256,6 +263,7 @@ local function apply()
 	local isNewlyReady = current.IsClaimable and (not state.IsClaimable() or state.Day() ~= current.Day)
 	state.Day(current.Day)
 	state.IsClaimable(current.IsClaimable)
+	slippedFrom(current.Slipped)
 	if isNewlyReady and state.IsOpen() then
 		stamp(state.ReadyAt, UiClock.Now())
 		pingAt = UiClock.Now()
@@ -375,11 +383,13 @@ DailyRewardsController.OnStart = function()
 	updateScale()
 end
 
-ServerNetworkDailyRewards.State.On(function(day: number, isClaimable: boolean, secondsLeft: number, owned: { number })
-	latest = { Day = day, IsClaimable = isClaimable, SecondsLeft = secondsLeft, Owned = owned }
-	if state.IsPending() then return end
-	vide.batch(apply)
-end)
+ServerNetworkDailyRewards.State.On(
+	function(day: number, isClaimable: boolean, secondsLeft: number, owned: { number }, slipped: number)
+		latest = { Day = day, IsClaimable = isClaimable, SecondsLeft = secondsLeft, Owned = owned, Slipped = slipped }
+		if state.IsPending() then return end
+		vide.batch(apply)
+	end
+)
 
 -- Always after the State it changed (DailyRewardsService), so `latest` is the claim's own.
 ServerNetworkDailyRewards.Claimed.On(function(day: number, gems: number, gunId: number)

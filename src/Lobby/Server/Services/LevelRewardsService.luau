@@ -7,7 +7,9 @@ local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local NetworkMeta = require(ServerScriptService.GlobalServer.NetworkMeta)
 local AnalyticsEventsService = require(ServerScriptService.GlobalServer.Services.AnalyticsEventsService)
 local DatabaseService = require(ServerScriptService.GlobalServer.Services.DatabaseService)
+local EquipmentService = require(ServerScriptService.GlobalServer.Services.EquipmentService)
 local ShopService = require(ServerScriptService.GlobalServer.Services.ShopService)
+local PrizesCore = require(ReplicatedStorage.GlobalShared.Core.PrizesCore)
 local SwitchesCore = require(ReplicatedStorage.GlobalShared.Core.SwitchesCore)
 local LevelRewardsCore = require(ReplicatedStorage.Shared.Core.LevelRewardsCore)
 local prizes = require(ServerScriptService.GlobalServer.Utils.prizes)
@@ -39,17 +41,18 @@ local function send(player: Player, profile: TProfile.TProfile, isForced: boolea
 	ServerNetworkLevelRewards.State.Fire(player, free, premium, hasPremium, isRestricted)
 end
 
--- Pays `row` from level `from` to `to` into the profile; returns the Gems it paid. Its spins and brews are what the row
--- says (the premium row already pays Gems in their place where they are restricted).
+-- Pays `row` from level `from` to `to` into the profile; returns the Gems it paid and whether it opened an outfit slot.
+-- Its spins and brews are what the row says (the premium row already pays Gems in their place where they are restricted).
 local function pay(
 	profile: TProfile.TProfile,
 	row: LevelRewardsCore.TRow,
 	from: number,
 	to: number,
 	isRestricted: boolean
-): number
-	if from > to then return 0 end
-	return prizes.Grant(profile, LevelRewardsCore.PrizesOf(row, from, to, isRestricted)).Gems
+): (number, boolean)
+	if from > to then return 0, false end
+	local paid = prizes.Grant(profile, LevelRewardsCore.PrizesOf(row, from, to, isRestricted))
+	return paid.Gems, PrizesCore.AmountOf(paid.Prizes, "OutfitSlots") > 0
 end
 
 LevelRewardsService.OnDataLoaded = function(player: Player)
@@ -73,6 +76,7 @@ ClientNetworkLevelRewards.Claim.On(function(player: Player, row: number, level: 
 	ShopService.AwaitPolicy(player)
 	local isRestricted = ShopService.IsRandomRestricted(player)
 	local freeFrom, freeTo, premiumFrom, premiumTo, gems = 0, 0, 0, 0, 0
+	local hasNewSlot = false
 	local isOn = SwitchesCore.IsSystemOn(ESystems.LevelRewards)
 	local hasClaimed = isOn
 		and DatabaseService.Update(player, function(profile)
@@ -83,8 +87,10 @@ ClientNetworkLevelRewards.Claim.On(function(player: Player, row: number, level: 
 			if row ~= ROW_FREE and LevelRewardsCore.HasPremium(profile) then newPremium = math.max(premium, upTo) end
 			if newFree == free and newPremium == premium then return false end
 
-			gems = pay(profile, "Free", free + 1, newFree, isRestricted)
-				+ pay(profile, "Premium", premium + 1, newPremium, isRestricted)
+			local freeGems, isFreeSlot = pay(profile, "Free", free + 1, newFree, isRestricted)
+			local premiumGems, isPremiumSlot = pay(profile, "Premium", premium + 1, newPremium, isRestricted)
+			gems = freeGems + premiumGems
+			hasNewSlot = isFreeSlot or isPremiumSlot
 			AnalyticsEventsService.SetSource(profile, EEconomySources.LevelReward)
 			profile.LevelRewards = { Free = newFree, Premium = newPremium }
 			freeFrom, freeTo, premiumFrom, premiumTo = free + 1, newFree, premium + 1, newPremium
@@ -97,6 +103,7 @@ ClientNetworkLevelRewards.Claim.On(function(player: Player, row: number, level: 
 		local profile = DatabaseService.Get(player)
 		if profile then send(player, profile, true) end
 	end
+	if hasNewSlot then EquipmentService.SyncLooks(player) end
 	ServerNetworkLevelRewards.Claimed.Fire(player, freeFrom, freeTo, premiumFrom, premiumTo, gems)
 end)
 

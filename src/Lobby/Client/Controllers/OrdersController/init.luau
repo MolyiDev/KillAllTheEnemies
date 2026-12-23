@@ -261,10 +261,8 @@ local function pay(job: TJob, now: number)
 	if isXp then
 		-- Each piece lands where the bar's fill will have reached once it has; over a level, the old level's bar to its
 		-- end.
-		local before = ProfileController.Level + (ProfileController.Xp - heldXp()) / PrizesCore.XP_PER_LEVEL
-		local after = before + amount / PrizesCore.XP_PER_LEVEL
-		local to = if math.floor(after) > math.floor(before) then 1 else after % 1
-		xpRanges[job.Slot] = Vector2.new(before % 1, to)
+		xpRanges[job.Slot] =
+			Vector2.new(PrizesCore.BarSpan(ProfileController.Level, ProfileController.Xp - heldXp(), amount))
 	end
 	local from = picture.AbsolutePosition + picture.AbsoluteSize / 2
 	payout.Burst(from, amount, now, function(left: number)

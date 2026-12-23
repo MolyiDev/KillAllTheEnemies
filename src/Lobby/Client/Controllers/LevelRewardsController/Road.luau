@@ -12,12 +12,15 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
+local Kept = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Kept)
 local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local Scrollbar = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Scrollbar)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
+local PrizesCore = require(ReplicatedStorage.GlobalShared.Core.PrizesCore)
 local LevelRewardsCore = require(ReplicatedStorage.Shared.Core.LevelRewardsCore)
 local Card = require(script.Parent.Card)
 local Parts = require(script.Parent.Parts)
@@ -68,7 +71,7 @@ Road.FILL_SECONDS = Timing.FILL_DELAY + Timing.FILL + Timing.LIGHT + Timing.RING
 -- player's node and the next one (the nodes stand over the rest of it), so the stretch between them reads as the bar
 -- of what is left to the next level.
 local function restingFill(state: Types.TLevelsState): number
-	local share = math.clamp(state.Xp() / 100, 0, 1)
+	local share = math.clamp(state.Xp() / PrizesCore.XpOf(state.Level()), 0, 1)
 	local nodeBottom = Parts.RowMiddle(state, state.Level()) + Layout.NODE / 2
 	return math.max(nodeBottom + share * (Layout.ROW_STEP - Layout.NODE), 0)
 end
@@ -116,7 +119,10 @@ local function xpCount(state: Types.TLevelsState): Frame
 			LayoutOrder = 2,
 			Size = Layout.XP_TEXT,
 			Color = Palette.Lavender,
-			Text = "/ 100 XP",
+			IsVerbatim = true,
+			Text = function(): string
+				return Translate.F("/ {most} XP", { most = PrizesCore.XpOf(state.Level()) })
+			end,
 			TextTransparency = faded,
 			ZIndex = 4,
 		}),
@@ -392,25 +398,29 @@ local function row(state: Types.TLevelsState, actions: Types.TLevelsActions, lev
 		Size = UDim2.new(1, 0, 0, Layout.CARD.Y),
 		BackgroundTransparency = 1,
 		ZIndex = 3,
-		node(state, level, fill, dealt(1)),
-		Card.Build(
-			state,
-			actions,
-			"Free",
-			level,
-			Vector2.new(Layout.FREE_X + Layout.CARD.X / 2, middleY),
-			dealt(2),
-			landsAt(2)
-		),
-		Card.Build(
-			state,
-			actions,
-			"Premium",
-			level,
-			Vector2.new(Layout.PREMIUM_X + Layout.CARD.X / 2, middleY),
-			dealt(3),
-			landsAt(3)
-		),
+		vide.show(Kept.InTurn(), function(): { any }
+			return {
+				node(state, level, fill, dealt(1)),
+				Card.Build(
+					state,
+					actions,
+					"Free",
+					level,
+					Vector2.new(Layout.FREE_X + Layout.CARD.X / 2, middleY),
+					dealt(2),
+					landsAt(2)
+				),
+				Card.Build(
+					state,
+					actions,
+					"Premium",
+					level,
+					Vector2.new(Layout.PREMIUM_X + Layout.CARD.X / 2, middleY),
+					dealt(3),
+					landsAt(3)
+				),
+			}
+		end),
 	})
 end
 

@@ -1,7 +1,8 @@
 -- The trader robot's stall at the rest after a boss (PlanMonetization.md section 8, StallCore): set up as the rest
 -- opens (RestService) where the map places it (arenaMap.StallPieces), or on open floor by the squad on a map that
 -- places none, and packed up as it ends. Its stands hold six relics, four upgrade cards and four one-use abilities for
--- run Gold, every player seeing the same goods and buying their own copies (StallCore.Tune.STOCK each); the dice give one
+-- run Gold, and its table four potions for nothing (one a player a stall, drunk there, gone as the next one comes:
+-- MutationService.DrinkTreat), every player seeing the same goods and buying their own copies (StallCore.Tune.STOCK each); the dice give one
 -- player a new relic counter of their own, the shredder buys their relics back, and the Mythic Chest is its one Robux
 -- good (MatchService grants it through GiveChest). The chest is a paid random item: offered only where those are allowed
 -- (ShopService.IsRandomRestricted), as its product is. The dice are one only once Gold bought with Robux pays for them:
@@ -19,6 +20,7 @@ local ShopService = require(ServerScriptService.GlobalServer.Services.ShopServic
 local AOIService = require(script.Parent.AOIService)
 local CharacterService = require(script.Parent.CharacterService)
 local EconomyService = require(script.Parent.EconomyService)
+local MutationService = require(script.Parent.MutationService)
 local RelicsService = require(script.Parent.RelicsService)
 local RoundService = require(script.Parent.RoundService)
 local UpgradesService = require(script.Parent.UpgradesService)
@@ -86,6 +88,7 @@ local HOLDS: { [string]: THold } = table.freeze({
 	StallCounter = { Piece = EPieces.Counter, Radius = 11.7 + HOLD_AIR },
 	StallCards = { Piece = EPieces.CardStand, Radius = 7.2 + HOLD_AIR },
 	StallAbilities = { Piece = EPieces.AbilityStand, Radius = 7.2 + HOLD_AIR },
+	StallPotions = { Piece = EPieces.PotionTable, Radius = 3.4 + HOLD_AIR },
 	StallRobot = { Piece = EPieces.TraderRobot, Radius = 3 + HOLD_AIR },
 	StallShredder = { Piece = EPieces.Shredder, Radius = 3.5 + HOLD_AIR },
 	StallCorner = { Piece = EPieces.SellRing, Radius = StallCore.Tune.SELL_RING + HOLD_AIR },
@@ -100,8 +103,9 @@ local round = 1
 local relics: { TData.TRelic } = {}
 local cards: { TCard } = {}
 local abilities: { TData.TAbility } = {}
+local potions: { TData.TPotion } = {}
 -- Each player's own relic counter once they roll the dice, their rolls this rest, and how many of each good (relics,
--- cards, abilities, in order: StallCore's 6 + 4 + 4) they bought.
+-- cards, abilities, potions, in order: StallCore's 6 + 4 + 4 + 4) they took.
 local counters: { [Player]: { TData.TRelic } } = {}
 local rolls: { [Player]: number } = {}
 local bought: { [Player]: { number } } = {}
@@ -141,7 +145,7 @@ end
 local function boughtOf(player: Player): { number }
 	local list = bought[player]
 	if list then return list end
-	local made = table.create(StallCore.RELICS + StallCore.CARDS + StallCore.ABILITIES, 0)
+	local made = table.create(StallCore.POTION_SLOTS + StallCore.POTIONS, 0)
 	bought[player] = made
 	return made
 end
@@ -150,10 +154,11 @@ end
 local function slotOf(stand: number, index: number): number
 	if stand == EStands.Relics then return index end
 	if stand == EStands.Cards then return StallCore.RELICS + index end
+	if stand == EStands.Potions then return StallCore.POTION_SLOTS + index end
 	return StallCore.RELICS + StallCore.CARDS + index
 end
 
-local function idsOf(list: { TData.TRelic | TData.TAbility }): { number }
+local function idsOf(list: { TData.TRelic | TData.TAbility | TData.TPotion }): { number }
 	local ids = table.create(#list)
 	for index, item in list do
 		ids[index] = item.Id
@@ -171,6 +176,7 @@ local function tell(player: Player)
 		idsOf(counterOf(player)),
 		cards,
 		idsOf(abilities),
+		idsOf(potions),
 		boughtOf(player),
 		rolls[player] or 0,
 		isDiceOffered(player),
@@ -233,6 +239,27 @@ local function rollAbilities(): { TData.TAbility }
 	return list
 end
 
+-- Four different potions for the table, all worth about the same (StallCore.POTION_POOLS), none switched off; fewer when
+-- neither pool has four left on, none with the Mutation Lab off.
+local function rollPotions(): { TData.TPotion }
+	if not SwitchesCore.IsSystemOn(ESystems.MutationLab) then return {} end
+	local first = random:NextInteger(1, #StallCore.POTION_POOLS)
+	local best: { TData.TPotion } = {}
+	for turn = 0, #StallCore.POTION_POOLS - 1 do
+		local pool: { TData.TPotion } = {}
+		for _, potion in StallCore.POTION_POOLS[(first + turn - 1) % #StallCore.POTION_POOLS + 1] do
+			if SwitchesCore.IsOn("Potions", potion.Name) then table.insert(pool, potion) end
+		end
+		local list: { TData.TPotion } = {}
+		while #list < StallCore.POTIONS and #pool > 0 do
+			table.insert(list, table.remove(pool, random:NextInteger(1, #pool)) :: TData.TPotion)
+		end
+		if #list > #best then best = list end
+		if #best >= StallCore.POTIONS then break end
+	end
+	return best
+end
+
 -- The standing bodies' middle, nil with none.
 local function squadMiddle(): Vector3?
 	local middle, count = Vector3.zero, 0
@@ -246,7 +273,16 @@ end
 -- Whether the stall can stand with its pieces at `placed`: level floor under each, nothing of the map in its boxes,
 -- no floor held by another thing (a pod, a pad's point).
 local function fits(nav: ArenaCore.TNavGrid, frame: CFrame, placed: { CFrame }, footprint: { vector }): boolean
-	for _, index in { EPieces.Counter, EPieces.CardStand, EPieces.AbilityStand, EPieces.Shredder, EPieces.SellRing } do
+	for _, index in
+		{
+			EPieces.Counter,
+			EPieces.CardStand,
+			EPieces.AbilityStand,
+			EPieces.PotionTable,
+			EPieces.Shredder,
+			EPieces.SellRing,
+		}
+	do
 		local at = placed[index].Position
 		local node = ArenaCore.NodeAt(nav, at.X, at.Y, at.Z, ArenaCore.MAX_STEP)
 		local floor = if node ~= ArenaCore.NO_NODE then levelFloor.At(nav, node, footprint, Tune.LEVEL) else nil
@@ -321,6 +357,9 @@ function StallService.Open(canSearch: boolean): boolean
 	relics = rollRelics()
 	cards = rollCards()
 	abilities = rollAbilities()
+	potions = rollPotions()
+	-- The last visit's potions were good until this one.
+	MutationService.EndTreats()
 	for key, hold in HOLDS do
 		local at = placed[hold.Piece].Position
 		mapRoom.Hold(key, vector.create(at.X, at.Y, at.Z), hold.Radius, hold.Reach)
@@ -379,6 +418,10 @@ local function goodOf(player: Player, stand: number, pad: number): (any, number?
 		local ability = abilities[pad]
 		if not ability then return nil, nil, nil end
 		return ability, pad, StallCore.AbilityPrice(round)
+	elseif stand == EStands.Potions then
+		local potion = potions[pad]
+		if not potion then return nil, nil, nil end
+		return potion, pad, 0
 	end
 	return nil, nil, nil
 end
@@ -387,6 +430,7 @@ end
 local function canTake(player: Player, stand: number, good: any): boolean
 	if stand == EStands.Relics then return RelicsService.CopiesOf(player, good) < RelicsCore.MOST_COPIES end
 	if stand == EStands.Cards then return UpgradesService.CanTake(player, good.Id) end
+	if stand == EStands.Potions then return not StallCore.HasDrunk(boughtOf(player)) end
 	return AbilityService.CanTakeCharge(player, good)
 end
 
@@ -397,6 +441,8 @@ local function give(player: Player, stand: number, good: any, from: Vector3)
 		RelicsService.Grant(player, good, RelicsCore.HOW.Found, from)
 	elseif stand == EStands.Cards then
 		UpgradesService.GrantCard(player, good.Id, good.Rarity)
+	elseif stand == EStands.Potions then
+		MutationService.DrinkTreat(player, StallCore.PotionEffects(good))
 	else
 		AbilityService.GiveCharge(player, good, from)
 	end
@@ -518,7 +564,7 @@ StallService.OnPlayerDisconnected = function(player: Player)
 end :: TPlayerEvents.OnPlayerDisconnected
 
 -- A good's prompt held. Guards: the stall stands, the sender stands by the good, it is still in stock for them, they
--- can hold one more, and they can pay.
+-- can hold one more (a potion: they have had none off this table), and they can pay (a potion is free).
 ClientNetworkStall.Buy.On(function(player: Player, stand: number, pad: number)
 	local placed = pieces
 	local root = standingRoot(player)
@@ -530,7 +576,9 @@ ClientNetworkStall.Buy.On(function(player: Player, stand: number, pad: number)
 	local list = boughtOf(player)
 	local slot = slotOf(stand, index)
 	if list[slot] >= StallTune.STOCK or not canTake(player, stand, good) then return end
-	if not EconomyService.TrySpendGold(player, price, EEconomySources.Stall, nameOf(stand, good)) then return end
+	if price > 0 and not EconomyService.TrySpendGold(player, price, EEconomySources.Stall, nameOf(stand, good)) then
+		return
+	end
 
 	list[slot] += 1
 	give(player, stand, good, at + Vector3.yAxis)

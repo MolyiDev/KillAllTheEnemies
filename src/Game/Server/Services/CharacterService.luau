@@ -487,11 +487,12 @@ function CharacterService.Kill(characterEntity: jecs.Entity<any>, source: any)
 	bringDown(characterEntity, source)
 end
 
-function CharacterService.Heal(characterEntity: jecs.Entity<any>, amount: number)
-	if not World:has(characterEntity, Tags.Alive) then return end
+-- Returns the health it gave back (0: down, or none missing).
+function CharacterService.Heal(characterEntity: jecs.Entity<any>, amount: number): number
+	if not World:has(characterEntity, Tags.Alive) then return 0 end
 	local current = World:get(characterEntity, Components.CurrentHealth)
 	local max = World:get(characterEntity, Components.MaxHealth)
-	if not current or not max then return end
+	if not current or not max then return 0 end
 	local healed = math.min(current + amount, max)
 	World:set(characterEntity, Components.CurrentHealth, healed)
 	local humanoid = World:get(characterEntity, Components.Humanoid)
@@ -500,6 +501,8 @@ function CharacterService.Heal(characterEntity: jecs.Entity<any>, amount: number
 
 	local player = getPlayerFromCharacterEntity(characterEntity)
 	if player and healed > current then ServerNetworkCharacters.Healed.Fire(player, healed - current) end
+
+	return math.max(healed - current, 0)
 end
 
 -- Raises a standing body's max health by `amount` and its health by as much, as a bought HEALTH level does, or with a

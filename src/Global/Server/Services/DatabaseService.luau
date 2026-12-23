@@ -101,6 +101,7 @@ local OPTIONAL_TYPES: { [string]: string } = table.freeze({
 	AbilityLevels = "table",
 	Equipment = "table",
 	Daily = "table",
+	Comeback = "table",
 	Spins = "table",
 	LevelRewards = "table",
 	LastMatch = "table",
@@ -109,6 +110,7 @@ local OPTIONAL_TYPES: { [string]: string } = table.freeze({
 	Events = "table",
 	Relics = "table",
 	Passives = "table",
+	IndexClaimed = "table",
 	Mutation = "table",
 	BlackMarket = "table",
 	HasMetQueen = "boolean",
@@ -123,7 +125,9 @@ local OPTIONAL_TYPES: { [string]: string } = table.freeze({
 	Cheated = "table",
 	BossKills = "table",
 	BossFights = "table",
+	BossDry = "table",
 	DifficultyBest = "table",
+	DifficultyShown = "table",
 	PendingGift = "table",
 	GiftsOut = "table",
 	Onboarding = "table",
@@ -603,6 +607,67 @@ local MIGRATIONS: DocumentService.Migrations = {
 			end
 			local migrated = table.clone(data)
 			migrated.Equipment = moved
+			return migrated
+		end),
+	},
+	-- 3 -> 4: twenty-seven relics were renamed to plain words a kid reads (2026-12-22). A relic is saved by its Name, in
+	-- the relics found, as "Relics:<Name>" in the index's paid prizes and as "Relic:<Name>" in what commands gave.
+	{
+		backwardsCompatible = false,
+		migrate = guarded(function(data: any): any
+			local renamed = {
+				["Troll Tooth"] = "Big Tooth",
+				["Ghoul Eye"] = "Monster Eye",
+				["Ogre Knuckle"] = "Spiked Fist",
+				["Croc Scale"] = "Croc Skin",
+				["Goblin Coin"] = "Bitten Coin",
+				["Golem Pebble"] = "Rock Head",
+				["Fire Beetle"] = "Fire Bug",
+				["Toad Venom"] = "Toad Poison",
+				["Frost Feather"] = "Ice Feather",
+				["Eel Spine"] = "Zap Bones",
+				["Imp Bomb"] = "Evil Bomb",
+				["Flea Jar"] = "Bug Jar",
+				["Thorn Collar"] = "Spiky Collar",
+				["Goblin Purse"] = "Coin Bag",
+				["Wisp Lantern"] = "Ghost Lamp",
+				["Leech"] = "Hungry Worm",
+				["Bone Hourglass"] = "Bone Timer",
+				["Storm Horn"] = "Thunder Horn",
+				["Blast Rounds"] = "Boom Bullets",
+				["Silver Rounds"] = "Silver Bullets",
+				["Hunter's Tally"] = "Kill Counter",
+				["Dragon Hoard"] = "Dragon Gold",
+				["Brimstone"] = "Toxic Crystal",
+				["Boar Tusk"] = "Angry Tusk",
+				["Powder Keg"] = "Boom Barrel",
+				["Blood Moon Idol"] = "Blood Moon",
+				["Plague Bloom"] = "Poison Flower",
+			}
+			local migrated = table.clone(data)
+			if type(data.Relics) == "table" then
+				local relics = {}
+				for name, entry in data.Relics do
+					relics[renamed[name] or name] = entry
+				end
+				migrated.Relics = relics
+			end
+			if type(data.IndexClaimed) == "table" then
+				local claimed = {}
+				for key, isPaid in data.IndexClaimed do
+					local name = if type(key) == "string" then string.match(key, "^Relics:(.+)$") else nil
+					claimed[if name then `Relics:{renamed[name] or name}` else key] = isPaid
+				end
+				migrated.IndexClaimed = claimed
+			end
+			if type(data.Cheated) == "table" then
+				local cheated = {}
+				for key, count in data.Cheated do
+					local name = if type(key) == "string" then string.match(key, "^Relic:(.+)$") else nil
+					cheated[if name then `Relic:{renamed[name] or name}` else key] = count
+				end
+				migrated.Cheated = cheated
+			end
 			return migrated
 		end),
 	},

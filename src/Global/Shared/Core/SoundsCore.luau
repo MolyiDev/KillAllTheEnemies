@@ -27,6 +27,7 @@ local CROWD_UNKNOWN_SECONDS = 0.6
 -- outside itself, so the buses are set here rather than in the tree.
 local BUS_BY_FOLDER: { [string]: string } = {
 	UI = ESoundGroups.UI,
+	Voices = ESoundGroups.Voice,
 	Music = ESoundGroups.Music,
 }
 -- What is heard first (Sounds.md section 8, "What is heard first"): every world cue is Focus (a moment: a shot, a
@@ -52,10 +53,26 @@ local CROWD_EVENTS: { [string]: true } = {
 	SiegeBite = true,
 	CrusherButtonHit = true,
 }
--- The duck, a CompressorSoundEffect on Crowd keyed by Focus. Its law, measured in a playtest (2026-12-11, Sounds.md
--- section 8): Crowd goes down (level - Threshold) * (1 - 1 / Ratio) dB, the level reading about a cue's in-game dB
--- (section 3) once its Volume and distance are in. So a held trigger (-17.5) takes Crowd down about 3 dB, an event's
--- cue (-12) about 6, the biggest moments (-4) about 10, and anything under -24 not at all.
+-- Heard clear through the match's slow motion (SetDulled leaves this bus alone; Crowd ducks under it as under Focus):
+-- what the slow motion is for, the story's Cannon and the prompts' own. By top folder, then the start of a cue's path.
+local CLEAR_PATHS: { [string]: { string } } = {
+	Station = {
+		"Station/Cannon/",
+		"Station/Field/TimeSlows",
+		"Station/Field/PromptTaken",
+	},
+	Abilities = {
+		"Abilities/OrbitalMark",
+		"Abilities/OrbitalFire",
+		"Abilities/OrbitalBurnStart",
+		"Abilities/OrbitalEnd",
+	},
+}
+-- The ducks, a CompressorSoundEffect on Crowd for each of these buses that keys it. Their law, measured in a playtest
+-- (2026-12-11, Sounds.md section 8): Crowd goes down (level - Threshold) * (1 - 1 / Ratio) dB, the level reading about
+-- a cue's in-game dB (section 3) once its Volume and distance are in. So a held trigger (-17.5) takes Crowd down about
+-- 3 dB, an event's cue (-12) about 6, the biggest moments (-4) about 10, and anything under -24 not at all.
+local DUCKING_BUSES = table.freeze({ ESoundGroups.Focus, ESoundGroups.Clear, ESoundGroups.Voice })
 local DUCK = table.freeze({ Threshold = -24, Ratio = 2, Attack = 0.01, Release = 0.25 })
 
 -- Past this a pooled play is not heard at all, and inside it fades linearly with distance.
@@ -68,6 +85,8 @@ local MERGE_SECONDS = 0.035
 -- What a muffle does to the world's buses (SetMuffled), and how it comes and goes: going under is quick and settles
 -- in, coming up starts slow and breaks the surface.
 local MUFFLED_BUSES = table.freeze({ ESoundGroups.Effects, ESoundGroups.Music })
+-- Every bus but the UI, Voice and Clear: they are named one by one because an effect on Effects takes all it holds.
+local DULLED_BUSES = table.freeze({ ESoundGroups.Beds, ESoundGroups.Focus, ESoundGroups.Crowd, ESoundGroups.Music })
 local MUFFLED = table.freeze({ HighGain = -80, MidGain = -15, LowGain = -3 })
 local CLEAR = table.freeze({ HighGain = 0, MidGain = 0, LowGain = 0 })
 local MUFFLE_IN = TweenInfo.new(0.6, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
@@ -110,13 +129,19 @@ local dulledShare = 0
 local buses: { [string]: SoundGroup } = {}
 
 -- The bus a clip plays on, from its top folder and what sits under it (the bag, or the clip itself). A loop is a bed,
--- not a moment: on Effects itself, it neither ducks Crowd nor is ducked (the totem's hum would hold Crowd down for the
--- whole event). But the Crowd folders' own (the horde's feet): the crowd is what a moment takes down.
-local function busFor(sound: Sound, top: Instance, second: Instance?): string
+-- not a moment: on Beds, it neither ducks Crowd nor is ducked (the totem's hum would hold Crowd down for the whole
+-- event). But the Crowd folders' own (the horde's feet): the crowd is what a moment takes down.
+local function busFor(sound: Sound, path: string, top: Instance, second: Instance?): string
 	local bus = BUS_BY_FOLDER[top.Name]
 	if bus then return bus end
+	local clearPaths = CLEAR_PATHS[top.Name]
+	if clearPaths then
+		for _, start in clearPaths do
+			if string.sub(path, 1, #start) == start then return ESoundGroups.Clear end
+		end
+	end
 	if CROWD_FOLDERS[top.Name] then return ESoundGroups.Crowd end
-	if sound.Looped then return ESoundGroups.Effects end
+	if sound.Looped then return ESoundGroups.Beds end
 	local secondName = if second then second.Name else ""
 	if top.Name == "Enemies" and secondName ~= "Attacks" then return ESoundGroups.Crowd end
 	if top.Name == "Abilities" and string.sub(secondName, -3) == "Hit" then return ESoundGroups.Crowd end
@@ -143,7 +168,7 @@ do
 			path = `{top.Name}/{path}`
 		end
 
-		child.SoundGroup = buses[busFor(child, top, second)] or buses[ESoundGroups.Effects]
+		child.SoundGroup = buses[busFor(child, path, top, second)] or buses[ESoundGroups.Effects]
 		local id = (ESoundsIds :: { [string]: number })[child.Name]
 		if id then soundsById[id] = child end
 		local assetId = if isClient and child.SoundId == "" then soundIds[path] else nil
@@ -151,16 +176,20 @@ do
 	end
 
 	-- Client only: the server hears nothing, and an effect it made would replicate beside the client's.
-	local crowd, focus = buses[ESoundGroups.Crowd], buses[ESoundGroups.Focus]
-	if RunService:IsClient() and crowd and focus then
-		local duck = Instance.new("CompressorSoundEffect")
-		duck.Name = "Duck"
-		duck.SideChain = focus
-		duck.Threshold = DUCK.Threshold
-		duck.Ratio = DUCK.Ratio
-		duck.Attack = DUCK.Attack
-		duck.Release = DUCK.Release
-		duck.Parent = crowd
+	local crowd = buses[ESoundGroups.Crowd]
+	if isClient and crowd then
+		for _, name in DUCKING_BUSES do
+			local key = buses[name]
+			if not key then continue end
+			local duck = Instance.new("CompressorSoundEffect")
+			duck.Name = `Duck{name}`
+			duck.SideChain = key
+			duck.Threshold = DUCK.Threshold
+			duck.Ratio = DUCK.Ratio
+			duck.Attack = DUCK.Attack
+			duck.Release = DUCK.Release
+			duck.Parent = crowd
+		end
 	end
 end
 
@@ -280,6 +309,12 @@ local function admits(sound: Sound, playbackSpeed: number?): boolean
 	local seconds = if length > 0 and speed > 0 then length / speed else CROWD_UNKNOWN_SECONDS
 	table.insert(crowdEnds, now + seconds)
 	return true
+end
+
+-- At most `count` Crowd voices at once (math.huge: no limit). Set by the client's graphics tier
+-- (GraphicsQualityController).
+function SoundsCore.SetCrowdVoices(count: number)
+	crowdVoices = count
 end
 
 -- ============================== Merging ==============================
@@ -691,22 +726,16 @@ function SoundsCore.SetMuffled(reason: string, isOn: boolean)
 end
 
 -- ============================== Dull ==============================
--- The world's buses dulled by `share` (0 clear, 1 DULLED), every frame of an ease of the match's slow motion
+-- The world's buses but Clear dulled by `share` (0 clear, 1 DULLED), every frame of an ease of the match's slow motion
 -- (TimeController): an equalizer of their own beside the muffle's, so neither undoes the other. Client only.
--- At most `count` Crowd voices at once (math.huge: no limit). Set by the client's graphics tier
--- (GraphicsQualityController).
-function SoundsCore.SetCrowdVoices(count: number)
-	crowdVoices = count
-end
-
 function SoundsCore.SetDulled(share: number)
 	if share == dulledShare then return end
 	dulledShare = share
 	local made = dulls
 	if not made then
 		made = {}
-		for _, name in MUFFLED_BUSES do
-			local bus = SoundService:FindFirstChild(name)
+		for _, name in DULLED_BUSES do
+			local bus = buses[name]
 			if not bus then continue end
 			local equalizer = Instance.new("EqualizerSoundEffect")
 			equalizer.Name = "Dull"

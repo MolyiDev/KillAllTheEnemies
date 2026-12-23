@@ -1,5 +1,6 @@
 -- The trader robot's and the Mythic Chest's clips (Animations.md sections 65 and 66): each one's uploaded id, its
--- length, whether it loops, its events (seconds into it) and the moods its face takes on the way. Written by
+-- length, whether it loops, its events (seconds into it) and the moods its face takes on the way.
+-- `RobotCave` is the cave map's way in and way out, for the robot with a drill: no code plays them yet. Written by
 -- Assets/models/TraderRobot/anim/game_clips.py from the clips' clips.json and ids.json: never edited by hand.
 export type TClip = {
 	Id: number,
@@ -28,29 +29,30 @@ end
 
 return table.freeze({
 	Robot = table.freeze({
+		Cheese = clip(97522029385493, 2.8, false, { Jump = 0.3 }, { { 0.05, "Wow" } }),
 		SixSeven = clip(
-			112321125257986,
+			74412241993712,
 			2.8,
 			false,
 			{ Weigh = 0.45 },
-			{ { 0.2, "Thinking" }, { 2.05, "Wink" }, { 2.55, "Neutral" } }
+			{ { 0.2, "Thinking" }, { 2.05, "Wink" }, { 2.55, "Content" } }
 		),
-		Idle = clip(137968188742064, 7.2, true, {}, {}),
+		Idle = clip(100238110489737, 7.2, true, {}, { { 0.45, "Content" } }),
 		Arrive = clip(
-			120093043368129,
+			109645179097646,
 			4.6,
 			false,
 			{ Brake = 0.9, Stop = 1.45, Bow = 3, Cap = 3.1, Rise = 3.5 },
 			{ { 0, "Scared" }, { 1.55, "Surprised" }, { 2.3, "Glad" }, { 3.1, "Wink" }, { 3.9, "Glad" } }
 		),
 		Setup = clip(
-			128127682044822,
+			102115040409636,
 			3.7,
 			false,
 			{ Counter = 0.7833, Cards = 1.5667, Abilities = 1.9667, Shredder = 2.6667 },
 			{ { 0.15, "Determined" }, { 0.8833, "Glad" }, { 2.3667, "Determined" }, { 2.8667, "Glad" } }
 		),
-		Stock = clip(114132270056320, 6, false, {
+		Stock = clip(96789732605906, 8.1, false, {
 			Take7 = 0.45,
 			Set7 = 0.75,
 			Take6 = 1.15,
@@ -70,16 +72,24 @@ return table.freeze({
 			Cards = 4.2,
 			TakeAbilities = 4.3,
 			Abilities = 4.7,
+			TakePotion3 = 5.1,
+			TakePotion2 = 5.4,
+			Potion3 = 5.4667,
+			Potion2 = 5.7667,
+			TakePotion4 = 5.8667,
+			TakePotion1 = 6.1667,
+			Potion4 = 6.2167,
+			Potion1 = 6.5167,
 		}, {
 			{ 0.2, "Thinking" },
 			{ 0.75, "Glad" },
 			{ 2.5, "Wink" },
 			{ 3.4, "Glad" },
 			{ 3.7, "Determined" },
-			{ 5, "Glad" },
-			{ 5.7, "Neutral" },
+			{ 5.4, "Glad" },
+			{ 7.8, "Content" },
 		}),
-		Reroll = clip(93452456275011, 6.3, false, {
+		Reroll = clip(117826908706615, 6.3, false, {
 			Sweep = 0.5,
 			Take7 = 1.5,
 			Set7 = 1.8,
@@ -94,63 +104,100 @@ return table.freeze({
 			Take1 = 4.45,
 			Set1 = 4.75,
 			Voila = 5.3,
-		}, { { 0.2, "Determined" }, { 1.4, "Thinking" }, { 1.8, "Glad" }, { 5.3, "Wink" }, { 6, "Neutral" } }),
+		}, { { 0.2, "Determined" }, { 1.4, "Thinking" }, { 1.8, "Glad" }, { 5.3, "Wink" }, { 6, "Content" } }),
 		SnapLeft = clip(
-			98666664188110,
+			94202103639420,
 			1.6,
 			false,
 			{ Snap = 0.4167, Point = 0.65 },
-			{ { 0.2, "Determined" }, { 0.4167, "Wink" }, { 1.35, "Neutral" } }
+			{ { 0.2, "Determined" }, { 0.4167, "Wink" }, { 1.35, "Content" } }
 		),
 		SnapRight = clip(
-			80361223067480,
+			94488379538591,
 			1.6,
 			false,
 			{ Snap = 0.4167, Point = 0.65 },
-			{ { 0.2, "Determined" }, { 0.4167, "Wink" }, { 1.35, "Neutral" } }
+			{ { 0.2, "Determined" }, { 0.4167, "Wink" }, { 1.35, "Content" } }
 		),
 		Sold = clip(
-			102699651628489,
+			108975928253272,
 			1.5,
 			false,
 			{ Tip = 0.4 },
 			{ { 0.15, "Surprised" }, { 0.4, "Sold" }, { 1.3, "Glad" } }
 		),
 		Thanks = clip(
-			100397377545798,
+			77822253466654,
 			1.9,
 			false,
 			{ Bow = 0.6167 },
 			{ { 0.15, "Glad" }, { 0.6167, "Tender" }, { 1.65, "Glad" } }
 		),
-		Shrug = clip(115201188388116, 1.8, false, { Shrug = 0.4167 }, { { 0.1167, "Confused" }, { 1.55, "Neutral" } }),
+		Shrug = clip(104165303798983, 1.8, false, { Shrug = 0.4167 }, { { 0.1167, "Confused" }, { 1.55, "Content" } }),
 		Sad = clip(
-			90111255958998,
+			112103019890147,
 			2.3,
 			false,
 			{ Bite = 0.9 },
-			{ { 0.2, "Worried" }, { 0.9, "Scared" }, { 1.25, "Sad" }, { 2.05, "Neutral" } }
+			{ { 0.2, "Worried" }, { 0.9, "Scared" }, { 1.25, "Sad" }, { 2.05, "Content" } }
 		),
 		Wow = clip(
-			121313245705213,
+			104224661831923,
 			2.8,
 			false,
 			{ Jump = 0.3, Land = 0.9667, Clap1 = 1.4167, Clap2 = 1.6667 },
 			{ { 0.1167, "Surprised" }, { 0.3, "Wow" }, { 2.5, "Glad" } }
 		),
 		Welcome = clip(
-			84533296781116,
+			133664083829732,
 			2.6,
 			false,
 			{ Present = 0.7167 },
-			{ { 0.2, "Glad" }, { 0.7167, "Wink" }, { 1.6167, "Glad" }, { 2.4, "Neutral" } }
+			{ { 0.2, "Glad" }, { 0.7167, "Wink" }, { 1.6167, "Glad" }, { 2.4, "Content" } }
 		),
 		Leave = clip(
-			134854715348581,
+			137854615170255,
 			3.5,
 			false,
 			{ Wave = 0.5, Crouch = 1.95, Launch = 2.3 },
 			{ { 0.2, "Glad" }, { 0.5, "Wink" }, { 1.5, "Glad" }, { 1.95, "Determined" } }
+		),
+	}),
+	RobotCave = table.freeze({
+		CaveArrive = clip(131563981748403, 5.7, false, {
+			Crack = 0.1,
+			BreakThrough = 0.5,
+			Clear = 2.2,
+			Brake = 2.6,
+			Stop = 2.95,
+			Dust1 = 4.0333,
+			Bow = 4.1,
+			Dust2 = 4.3667,
+			Rise = 4.6,
+			Cap = 4.75,
+		}, {
+			{ 0, "Determined" },
+			{ 1.5333, "Worried" },
+			{ 1.9, "Determined" },
+			{ 2.3167, "Surprised" },
+			{ 3.3667, "Glad" },
+			{ 4.7167, "Wink" },
+			{ 5.35, "Glad" },
+		}),
+		CaveLeave = clip(
+			104902046990280,
+			4.8,
+			false,
+			{ Wave = 0.5, Crouch = 1.95, Launch = 2.3, Bite = 2.5, Under = 4.6 },
+			{
+				{ 0.2, "Glad" },
+				{ 0.5, "Wink" },
+				{ 1.4, "Glad" },
+				{ 1.75, "Determined" },
+				{ 2.5333, "Surprised" },
+				{ 2.85, "Determined" },
+				{ 3.1, "Glad" },
+			}
 		),
 	}),
 	Chest = table.freeze({

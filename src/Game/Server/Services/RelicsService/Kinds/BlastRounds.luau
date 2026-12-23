@@ -1,4 +1,4 @@
--- Blast Rounds (Ammo): a hit bursts round the first body it struck for the relic's share of the hits since the
+-- Boom Bullets (Ammo): a hit bursts round the first body it struck for the relic's share of the hits since the
 -- last burst (Shared.Bank), in Radius, at most once a Cooldown.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local jecs = require(ReplicatedStorage.Packages.jecs)

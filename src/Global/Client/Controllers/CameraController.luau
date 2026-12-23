@@ -67,6 +67,8 @@ local Tune = table.freeze({
 	-- The springs below are explicit Euler and blow up past dt ~2/omega; an alt-tab's first frame would fling the
 	-- camera, so a frame advances them at most this much.
 	MAX_FRAME_DT = 1 / 30,
+	-- The most of a frame a scene that keeps its own time is told of (Script): a freeze holds it where it was.
+	MAX_SCENE_DT = 0.25,
 	-- Shake: seconds per SHAKE_ROUGH_SCALE swings is `roughness`; the swings over a shake's length are held to
 	-- [MIN, MAX], under which it is a shove and over which a buzz (tuned by ear).
 	SHAKE_DEFAULT_POS = Vector3.new(0.5, 0.5, 0.5),
@@ -169,6 +171,8 @@ local CameraController = {}
 CameraController.IsLocked = false
 -- The body is turned to face the aim (the mouse is locked and the body alive), so a walk is a strafe.
 CameraController.IsFacingAim = false
+-- What a drink tips the view by (radians, + up), eased by its owner: laid on with the shakes, and turned down with them.
+CameraController.Tip = 0
 -- Scales every shake (0 turns them off), for the Reduce Camera Shake setting. A weapon's kick is not a shake: it stays.
 CameraController.ShakeMultiplier = 1
 -- The camera as framed, before the cosmetic layers: where the player is actually looking.
@@ -232,6 +236,8 @@ local pendingLookAt: Vector3? = nil
 -- over, to hand back at.
 local scripted: ((dt: number) -> (CFrame, number))? = nil
 local scriptedFov = 70
+-- Whether the script's scene keeps its own time (Script).
+local isScriptTimed = false
 -- Script(nil) asked this frame: carried out at the top of the next frame's step, never where it is asked. Asked after
 -- the step has drawn the frame (a scene ending in a task.defer), writing the bare camera there drew that frame without
 -- the shoulder and head offsets, a jump on the one frame the player is given the view back.
@@ -327,7 +333,7 @@ function CameraController.IsPadAim(): boolean
 	return GamepadController.IsGamepad()
 end
 
--- Whether the player aims by touch: the aim is the middle of the screen, with no crosshair drawn on it.
+-- Whether the player aims by touch: the aim, and the crosshair with a gun in hand, are the middle of the screen.
 function CameraController.IsTouchAim(): boolean
 	return UserInputService.PreferredInput == Enum.PreferredInput.Touch
 end
@@ -344,7 +350,9 @@ end
 function CameraController.Pointer(): Vector2
 	local size = Workspace.CurrentCamera.ViewportSize
 	local center = size / 2
-	if CameraController.IsPadAim() or not UserInputService.MouseEnabled then return center end
+	if CameraController.IsPadAim() or CameraController.IsTouchAim() then return center end
+	-- A PC with a touch screen has a mouse too, and it would stand where the last finger did.
+	if not UserInputService.MouseEnabled then return center end
 	if UserInputService.MouseBehavior == Enum.MouseBehavior.LockCenter then return center end
 
 	local mouse = UserInputService:GetMouseLocation()
@@ -491,8 +499,11 @@ end
 
 -- Takes the camera for a cutscene: from the next frame `step(dt)` builds it whole, (CFrame, field of view), and only
 -- the shakes are laid on top. nil hands it back on the next frame's step (behind a cut) at ReturnPose(`lookAt`).
-function CameraController.Script(step: ((dt: number) -> (CFrame, number))?, lookAt: Vector3?)
+-- `isTimed`: the scene's clock is the sum of its `dt`, so it is stepped through all of a slow frame, MAX_FRAME_DT at a
+-- time. Told of one such step a frame, the tutorial played in slow motion under 30 fps and its server cut the end off.
+function CameraController.Script(step: ((dt: number) -> (CFrame, number))?, lookAt: Vector3?, isTimed: boolean?)
 	if step then
+		isScriptTimed = isTimed == true
 		-- Taken again before a release was carried out: the scene's camera never went back.
 		if not scripted and not pendingRelease then scriptedFov = Workspace.CurrentCamera.FieldOfView end
 		pendingRelease = nil
@@ -965,8 +976,23 @@ local function release(camera: Camera, lookAt: Vector3?): CFrame
 	return framed or camera.CFrame
 end
 
-local function update(dt: number)
-	dt = math.min(dt, Tune.MAX_FRAME_DT)
+-- The scene's camera after a frame `frameDt` long, in equal pieces: a scene divides by its `dt`, so none is a sliver.
+local function stepScript(step: (dt: number) -> (CFrame, number), frameDt: number): (CFrame, number)
+	if not isScriptTimed then return step(math.min(frameDt, Tune.MAX_FRAME_DT)) end
+	local seconds = math.min(frameDt, Tune.MAX_SCENE_DT)
+	local pieces = math.max(math.ceil(seconds / Tune.MAX_FRAME_DT), 1)
+	local cframe, fov
+	for _ = 1, pieces do
+		cframe, fov = step(seconds / pieces)
+		-- It ended, or another took the camera.
+		if scripted ~= step then break end
+	end
+
+	return cframe, fov
+end
+
+local function update(frameDt: number)
+	local dt = math.min(frameDt, Tune.MAX_FRAME_DT)
 	accumulatedTime += dt
 	local camera = Workspace.CurrentCamera
 	local step = scripted
@@ -975,7 +1001,7 @@ local function update(dt: number)
 		-- The pointer still follows its owners (a downed player spectating clicks REVIVE).
 		applyLock()
 		moveDot()
-		local cframe, fov = step(dt)
+		local cframe, fov = stepScript(step, frameDt)
 		CameraController.AimCFrame = cframe
 		-- A blow's kick is laid on a scene as on the player's own view: a scene that cannot be jolted feels like film.
 		if recoilX ~= 0 or recoilY ~= 0 or recoilXVel ~= 0 or recoilYVel ~= 0 then
@@ -1046,6 +1072,11 @@ local function update(dt: number)
 
 	if #activeShakes > 0 then
 		render *= computeShakeOffset()
+	end
+
+	local tip = CameraController.Tip * CameraController.ShakeMultiplier
+	if tip ~= 0 then
+		render *= CFrame.Angles(tip, 0, 0)
 	end
 
 	-- A frame with nothing laid on is left as the PlayerModule framed it: no write to the Instance.

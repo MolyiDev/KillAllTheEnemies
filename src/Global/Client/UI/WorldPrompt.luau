@@ -92,8 +92,8 @@ export type TPlacement = {
 	PriceLead: string?,
 }
 
--- A price on a plate's far end: its words and their colour.
-export type TPrice = { Text: string, Accent: Color3 }
+-- A price on a plate's far end: its words and their colour, and whether it goes without its lead picture (a word: FREE).
+export type TPrice = { Text: string, Accent: Color3, IsBare: boolean? }
 
 local WorldPrompt = {}
 
@@ -758,6 +758,7 @@ local function priceWords(spec: TSpec, width: number, height: number, tl: TTimel
 				lettered.Hide()
 				return
 			end
+			lettered.SetLead(not current.IsBare)
 			lettered.Accent(current.Accent)
 			lettered.Set(current.Text)
 			lettered.Show()

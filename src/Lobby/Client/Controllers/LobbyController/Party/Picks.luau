@@ -1,6 +1,8 @@
 --!nonstrict
--- The party's choices on the map's panel: the difficulties as four cards (each its picture, name and how much of a
--- mission's prizes it pays, or its padlock and the boss that opens it), then party size and access side by side. Each
+-- The party's choices on the map's panel: the mission's difficulties as four cards (each its picture, name and how much
+-- of the prizes it pays; the next to unlock, its padlock and the boss that opens it; the ones past it a dim padlock and
+-- their name alone, until the one before them is open), then party size and access side by side. A difficulty unlocked
+-- since the page last showed the mission has its padlock give there and then, and the next one tells what it asks. Each
 -- row is his dark plaques with one glossy slab gliding under the picked one; the picked face punches as the slab
 -- arrives. A difficulty picked throws one ring off its card and heats the screen (Parts.Heat). A friend choosing
 -- with the host sees the host's picks here and presses none of them.
@@ -15,10 +17,12 @@ local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
+local uiSounds = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.uiSounds)
 local MapsCore = require(ReplicatedStorage.GlobalShared.Core.MapsCore)
 local MissionsCore = require(ReplicatedStorage.GlobalShared.Core.MissionsCore)
 local PadsCore = require(ReplicatedStorage.Shared.Core.PadsCore)
 local Parts = require(script.Parent.Parts)
+local padlock = require(script.Parent.Parent.Parent.Parent.Utils.padlock)
 local Types = require(script.Parent.Parent.Types)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 
@@ -42,7 +46,10 @@ local Layout = table.freeze({
 	STATUS_Y = 125,
 	STATUS_TEXT = 20,
 	PADLOCK = 52,
-	-- A locked card makes room for a second line: a smaller emblem, and everything up.
+	-- One whose requirement is not told yet: its emblem and its name alone, in the card's middle.
+	SEALED_EMBLEM_Y = 50,
+	SEALED_NAME_Y = 108,
+	-- The next to unlock makes room for its two lines: everything up.
 	LOCKED_EMBLEM = 66,
 	LOCKED_EMBLEM_Y = 36,
 	LOCKED_NAME_Y = 82,
@@ -86,6 +93,45 @@ local Gesture = table.freeze({
 	REFUSED = 0.4,
 	REFUSED_SHAKE = 7,
 	STRAIN_DEGREES = 12,
+	-- One pressed before its turn: the next to unlock answers for it.
+	NUDGE = 0.4,
+	NUDGE_GROW = 0.07,
+	-- A card that is locked on one mission and not on the other lands again as the mission turns.
+	TURN = 0.28,
+	TURN_FROM = 0.86,
+})
+
+-- A difficulty unlocking, seconds from its padlock going unless said otherwise (Parts.DifficultyLock).
+local Opened = table.freeze({
+	-- The card draws in from the padlock's click until it goes.
+	WIND = 0.05,
+	-- Its skull swells out of the dark, and its name and status take an open card's places.
+	BURST = 0.42,
+	SETTLE = 0.36,
+	SHEEN_AT = 0.1,
+	SHEEN = 0.6,
+	RING_GROW = 62,
+	-- Lit in its colour, then cooling to a card at rest.
+	LIT = 0.55,
+	LIT_FOR = 0.9,
+	COOL_AT = 1.1,
+	COOL = 0.5,
+	-- UNLOCKED! until then, what it pays after.
+	WORD = 1.1,
+	-- What the next one asks lands once its name has made room, its second line LINE_STEP after the first.
+	LINE_AT = 0.16,
+	LINE_STEP = 0.09,
+})
+-- Square chips thrown off the card as its padlock goes (px, px a second).
+local Chip = table.freeze({
+	COUNT = 14,
+	SIZE_MIN = 6,
+	SIZE_MAX = 12,
+	SPEED = 620,
+	DRAG = 4.2,
+	FALL = 260,
+	SPIN = 280,
+	LIFE = 0.85,
 })
 
 local Picks = {}
@@ -94,17 +140,21 @@ local Picks = {}
 -- and punches with it; and the hand's scale on it, which the glider takes while it lies on this choice. A locked
 -- choice (`IsLocked`) answers the hand as a button that cannot be used; it is still pressed, to be refused, and shakes
 -- off `Shake` (px).
-local function choice(props: {
-	Name: string,
-	Center: Vector2,
-	Size: Vector2,
-	Face: { any },
-	IsPicked: () -> boolean,
-	IsLocked: (() -> boolean)?,
-	Shake: (() -> number)?,
-	Pick: () -> (),
-	Dealt: () -> number,
-}): ({ Instance }, () -> number)
+local function choice(
+	props: {
+		Name: string,
+		Center: Vector2,
+		Size: Vector2,
+		Face: { any },
+		IsPicked: () -> boolean,
+		IsLocked: (() -> boolean)?,
+		Shake: (() -> number)?,
+		Pick: () -> (),
+		Dealt: () -> number,
+		-- It has just been unlocked: its face punches as a picked one's does.
+		HasPopped: (() -> boolean)?,
+	}
+): ({ Instance }, () -> number)
 	local isLocked = props.IsLocked or function(): boolean
 		return false
 	end
@@ -118,6 +168,11 @@ local function choice(props: {
 	Parts.OnChange(props.IsPicked, function(isPicked: boolean)
 		if isPicked then strikePunch(Gesture.PUNCH) end
 	end)
+	if props.HasPopped then
+		Parts.OnChange(props.HasPopped, function(hasPopped: boolean)
+			if hasPopped then strikePunch(Gesture.PUNCH) end
+		end)
+	end
 	local position = function(): UDim2
 		return UDim2.fromOffset(props.Center.X + shake(), props.Center.Y)
 	end
@@ -228,168 +283,319 @@ local function faceWord(props: { [any]: any }): Frame
 		Color = props.Color,
 		Visible = props.Visible,
 		IsVerbatim = props.IsVerbatim,
+		Clock = props.Clock,
+		SlamAt = props.SlamAt,
 		ZIndex = 7,
 		Text = props.Text,
 	})
 end
 
--- What a difficulty's card says under its name: its share of the prizes, or, locked, the boss that opens it.
-local function status(order: number, width: number, isLocked: () -> boolean, color: () -> Color3): Frame
-	return faceWord({
-		Name = "Status",
-		Y = function()
-			return if isLocked() then Layout.LOCKED_STATUS_Y else Layout.STATUS_Y
+-- One chip thrown off a card's middle (`size` the card's), `since` seconds ago.
+local function chip(since: () -> number, color: Color3, size: Vector2, index: number): Frame
+	local side = math.round(Chip.SIZE_MIN + (Chip.SIZE_MAX - Chip.SIZE_MIN) * (((index * 37) % 10) / 10))
+	local speed = Chip.SPEED * (0.5 + 0.5 * (((index * 59) % 10) / 10))
+	local angle = (index + 0.3 * (index % 3)) / Chip.COUNT * math.pi * 2
+	local way = Vector2.new(math.cos(angle), math.sin(angle))
+	-- Off the card's edge, whichever side it leaves by.
+	local edge = 0.4 * math.min(size.X / math.max(math.abs(way.X), 0.01), size.Y / math.max(math.abs(way.Y), 0.01))
+
+	return create("Frame")({
+		Name = "Chip",
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Size = UDim2.fromOffset(side, side),
+		BackgroundColor3 = color:Lerp(Palette.White, if index % 3 == 0 then 0.75 else 0.25),
+		BorderSizePixel = 0,
+		Position = function()
+			local t = math.max(since(), 0)
+			local out = edge + speed / Chip.DRAG * (1 - math.exp(-Chip.DRAG * t))
+			return UDim2.fromOffset(math.round(way.X * out), math.round(way.Y * out + Chip.FALL * t * t))
 		end,
-		TextSize = Layout.STATUS_TEXT,
-		Width = width,
-		Color = color,
-		IsVerbatim = true,
-		Text = function()
-			if not isLocked() then
-				return Translate.F("PRIZES x{scale}", { scale = MissionsCore.PRIZE_SCALES[order] or 1 })
-			end
-			return Translate.T((MapsCore.DifficultyCardText(order)))
+		Rotation = function()
+			return since() * Chip.SPIN * (if index % 2 == 0 then 1 else -1)
+		end,
+		BackgroundTransparency = function()
+			return math.clamp((since() / Chip.LIFE - 0.45) / 0.55, 0, 1)
 		end,
 	})
 end
 
--- A locked card's second line: the difficulty that boss is on.
-local function where(order: number, width: number, isLocked: () -> boolean): Frame
-	return faceWord({
-		Name = "Where",
-		Y = Layout.LOCKED_WHERE_Y,
-		TextSize = Layout.STATUS_TEXT,
-		Width = width,
-		Color = Parts.LOCKED,
-		IsVerbatim = true,
-		Visible = isLocked,
-		Text = function()
-			local _, place = MapsCore.DifficultyCardText(order)
-			return Translate.T(place)
-		end,
-	})
-end
+-- The card of difficulty `Order` (MapsCore.DIFFICULTIES): its pieces, and its hand's scale. `NudgedAt`, one for the
+-- row, is when a card past the next to unlock was last pressed.
+local function difficultyCard(
+	state: Types.TLobbyState,
+	actions: Types.TLobbyActions,
+	elapsed: () -> number,
+	props: { Order: number, Center: Vector2, Size: Vector2, NudgedAt: (number?) -> number }
+): ({ any }, () -> number)
+	local order, center, size, nudgedAt = props.Order, props.Center, props.Size, props.NudgedAt
+	local difficulty = MapsCore.DIFFICULTIES[order]
+	local width = size.X
+	local lock = Parts.DifficultyLock(state, order)
+	local isLocked, told, since = lock.IsLocked, lock.Told, lock.Since
+	local isPicked = function(): boolean
+		return state.PickDifficulty() == difficulty
+	end
+	-- The next to unlock: what it asks for is told.
+	local isNext = derive(function(): boolean
+		return isLocked() and told() > 0
+	end)
+	local pickedAt = source(-math.huge)
+	local refusedAt = source(-math.huge)
+	local turnedAt = source(-math.huge)
+	local ringed = Parts.Since(state, pickedAt, Gesture.RING)
+	local flash = Parts.Since(state, pickedAt, Gesture.FLASH)
+	local refused = Parts.Since(state, refusedAt, Gesture.REFUSED)
+	local turned = Parts.Since(state, turnedAt, Gesture.TURN)
+	local nudged = Parts.Since(state, nudgedAt, Gesture.NUDGE)
+	local shake = function(): number
+		return math.round(Gesture.REFUSED_SHAKE * Motion.Shake(refused(), refusedAt()))
+	end
+	local color = Parts.DIFFICULTY_COLORS[difficulty] or Palette.Green
+	local pickedColor = Components.SlabColor(Parts.DIFFICULTY_SLABS[difficulty] or "Go")
 
-local function difficultyRow(state: Types.TLobbyState, actions: Types.TLobbyActions, elapsed: () -> number): { any }
-	local count = #MapsCore.DIFFICULTIES
-	local gap = Layout.CARD_GAP
-	local width = (Layout.WIDTH - gap * (count - 1)) / count
-	local size = Vector2.new(width, Layout.CARD_HEIGHT)
-	local y = Layout.CARD_Y + Layout.CARD_HEIGHT / 2
-	local pieces = {}
-	local centers = table.create(count)
-	local scales = table.create(count)
-	for order, difficulty in MapsCore.DIFFICULTIES do
-		local isLocked = derive(function(): boolean
-			return not Parts.IsDifficultyOpen(state, Parts.PickedMap(state), order)
+	Parts.OnChange(lock.HasPopped, function(hasPopped: boolean)
+		if not hasPopped then return end
+		pickedAt(UiClock.Now())
+		uiSounds.Unlock(order - state.UnlockFrom() - 1)
+		actions.DifficultyShown(order)
+	end)
+	Parts.OnChange(lock.IsTelling, function(isTelling: boolean)
+		if isTelling then uiSounds.Play("Deal") end
+	end)
+	Parts.OnChange(function(): number
+		return if not isLocked() then 2 elseif isNext() then 1 else 0
+	end, function()
+		if UiClock.Now() - state.MissionAt() < Gesture.TURN then turnedAt(UiClock.Now()) end
+	end)
+
+	-- 0 locked to 1 open, as its padlock goes.
+	local opened = derive(function(): number
+		return if isLocked() then 0 else Motion.Decelerate(Motion.Progress(since(), 0, Opened.SETTLE))
+	end)
+	-- A Y (or a size) that is one thing sealed, another as the next to unlock and another open.
+	local function between(sealed: number, asking: number, open: number): () -> number
+		return derive(function(): number
+			return math.round(Motion.Lerp(Motion.Lerp(sealed, asking, told()), open, opened()))
 		end)
-		local isPicked = function(): boolean
-			return state.PickDifficulty() == difficulty
-		end
-		local pickedAt = source(-math.huge)
-		local refusedAt = source(-math.huge)
-		local ringed = Parts.Since(state, pickedAt, Gesture.RING)
-		local flash = Parts.Since(state, pickedAt, Gesture.FLASH)
-		local refused = Parts.Since(state, refusedAt, Gesture.REFUSED)
-		local shake = function(): number
-			return math.round(Gesture.REFUSED_SHAKE * Motion.Shake(refused(), refusedAt()))
-		end
-		local dealt = Parts.Dealt(state, elapsed, ScreenMotion.Deal(0.05, Gesture.DIFFICULTY_ROW, order))
-		local color = Parts.DIFFICULTY_COLORS[difficulty] or Palette.Green
-		-- Lavender, or the colour of the slab under it once picked.
-		local pickedColor = Components.SlabColor(Parts.DIFFICULTY_SLABS[difficulty] or "Go")
-		local wordColor = function(): Color3
-			if isLocked() then return Parts.LOCKED end
-			return if isPicked() then pickedColor else Palette.Lavender
-		end
-		centers[order] = rowX(Layout.LEFT, Layout.WIDTH, order, count, gap)
-		local center = Vector2.new(centers[order], y)
+	end
+	local emblemY = between(Layout.SEALED_EMBLEM_Y, Layout.LOCKED_EMBLEM_Y, Layout.EMBLEM_Y)
+	local emblem = between(Layout.LOCKED_EMBLEM, Layout.LOCKED_EMBLEM, Layout.EMBLEM)
+	local nameY = between(Layout.SEALED_NAME_Y, Layout.LOCKED_NAME_Y, Layout.CARD_NAME_Y)
 
-		local face = {
-			Components.Picture(Parts.DIFFICULTY_PICTURES[difficulty] or EIcons.Skull, {
-				Name = `Emblem{difficulty}`,
-				AnchorPoint = Vector2.new(0.5, 0.5),
-				Position = function()
-					return UDim2.new(0.5, 0, 0, if isLocked() then Layout.LOCKED_EMBLEM_Y else Layout.EMBLEM_Y)
-				end,
-				Size = function()
-					return Components.PictureBox(if isLocked() then Layout.LOCKED_EMBLEM else Layout.EMBLEM)
-				end,
-				ImageColor3 = function()
-					return if isLocked() then Parts.LOCKED else Palette.White
-				end,
-				ImageTransparency = function()
-					return if isLocked() then 0.35 else 0
-				end,
-				ZIndex = 6,
-			}),
-			Components.Picture(EIcons.Lock, {
-				Name = "Padlock",
-				AnchorPoint = Vector2.new(0.5, 0.5),
-				Position = UDim2.new(0.5, 0, 0, Layout.LOCKED_EMBLEM_Y + 2),
-				Size = Components.PictureBox(Layout.PADLOCK),
-				Rotation = function()
-					local t = refused()
-					return if t < 1 then Gesture.STRAIN_DEGREES * math.sin(t * math.pi * 3) * (1 - t) else 0
-				end,
-				Visible = isLocked,
-				ZIndex = 7,
-			}),
-			faceWord({
-				Name = "Name",
-				Y = function()
-					return if isLocked() then Layout.LOCKED_NAME_Y else Layout.CARD_NAME_Y
-				end,
-				TextSize = Layout.CARD_NAME_TEXT,
-				Width = width,
-				Color = wordColor,
-				Text = string.upper(difficulty),
-			}),
-			status(order, width, isLocked, wordColor),
-			where(order, width, isLocked),
-			create("Frame")({
-				Name = "Flash",
-				Size = UDim2.fromScale(1, 1),
-				BackgroundColor3 = Palette.White,
-				BorderSizePixel = 0,
-				Visible = function()
-					return flash() < 1
-				end,
-				BackgroundTransparency = function()
-					return 1 - Gesture.FLASH_PEAK * (1 - Motion.Out(flash()))
-				end,
-				ZIndex = 8,
-				create("UICorner")({ CornerRadius = UDim.new(0, 3) }),
-			}),
-		}
+	-- Dim past the next to unlock; lavender, the colour of the slab under it once picked, or its own as it opens.
+	local wordColor = derive(function(): Color3
+		if isLocked() then return Parts.LOCKED:Lerp(Palette.Lavender, 0.5 * told()) end
+		if isPicked() then return pickedColor end
+		return pickedColor:Lerp(Palette.Lavender, Motion.Progress(since(), Opened.COOL_AT, Opened.COOL))
+	end)
+	local hasWord = derive(function(): boolean
+		return not isLocked() and since() < Opened.WORD
+	end)
+	-- When line `index` of what it asks for lands, its clock, and whether it has.
+	local function lineOf(index: number): (() -> number, () -> number, () -> boolean)
+		local at = derive(function(): number
+			return lock.ToldAt() + Opened.LINE_AT + Opened.LINE_STEP * (index - 1)
+		end)
+		local clock = Parts.LandingClock(state, at)
+		return at, clock, derive(function(): boolean
+			return isNext() and clock() >= at()
+		end)
+	end
+	local bossAt, _, isBossUp = lineOf(1)
+	local whereAt, whereClock, isWhereUp = lineOf(2)
+	-- When the line under the name last landed: told, unlocked, or what it pays after UNLOCKED!.
+	local statusAt = derive(function(): number
+		if isLocked() then return bossAt() end
+		return lock.PoppedAt() + (if hasWord() then 0 else Opened.WORD)
+	end)
+	local statusClock = Parts.LandingClock(state, statusAt)
+	local isBursting = derive(function(): boolean
+		return lock.HasPopped() and since() < Chip.LIFE
+	end)
 
-		pieces[#pieces + 1], scales[order] = choice({
-			Name = difficulty,
-			Center = center,
-			Size = size,
-			Face = face,
-			IsPicked = isPicked,
-			IsLocked = isLocked,
-			Shake = shake,
-			Pick = function()
-				if isLocked() then
-					refusedAt(UiClock.Now())
-					actions.Stir(Gesture.REFUSED)
-				else
-					pickedAt(UiClock.Now())
-					actions.Stir(Gesture.RING)
-				end
-				actions.PickDifficulty(difficulty)
+	local landed = Parts.Dealt(state, elapsed, ScreenMotion.Deal(0.05, Gesture.DIFFICULTY_ROW, order))
+	local dealt = derive(function(): number
+		local turn = Motion.Lerp(Gesture.TURN_FROM, 1, Motion.Decelerate(turned()))
+		local wind = if isLocked()
+			then Opened.WIND * Motion.Out(
+				Motion.Progress(lock.Unlocking(), padlock.CLICK_SECONDS, padlock.OPEN_SECONDS - padlock.CLICK_SECONDS)
+			)
+			else 0
+		local nudge = if isNext() then Gesture.NUDGE_GROW * Motion.Bump(nudged()) else 0
+		return landed() * turn * (1 - wind + nudge)
+	end)
+
+	local face = {
+		create("Frame")({
+			Name = "Lit",
+			Size = UDim2.fromScale(1, 1),
+			BackgroundColor3 = color,
+			BorderSizePixel = 0,
+			Visible = derive(function(): boolean
+				return not isLocked() and since() < Opened.LIT_FOR
+			end),
+			BackgroundTransparency = function()
+				return 1 - Opened.LIT * (1 - Motion.Out(Motion.Progress(since(), 0, Opened.LIT_FOR)))
 			end,
-			Dealt = dealt,
-		})
-		-- One ring off the card as it is picked, in its colour.
-		pieces[#pieces + 1] = create("Frame")({
+			ZIndex = 5,
+			create("UICorner")({ CornerRadius = UDim.new(0, 3) }),
+		}),
+		Components.Picture(Parts.DIFFICULTY_PICTURES[difficulty] or EIcons.Skull, {
+			Name = `Emblem{difficulty}`,
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = function()
+				return UDim2.new(0.5, 0, 0, emblemY())
+			end,
+			Size = function()
+				return Components.PictureBox(emblem())
+			end,
+			ImageColor3 = function()
+				return if isLocked() then Parts.LOCKED else Palette.White
+			end,
+			ImageTransparency = function()
+				return if isLocked() then 0.55 - 0.2 * told() else 0
+			end,
+			ZIndex = 6,
+			create("UIScale")({
+				Scale = function()
+					return if isLocked() then 1 else 1 + Opened.BURST * (1 - opened())
+				end,
+			}),
+		}),
+		-- Dim on one past the next to unlock, coming up to the padlock that opens as it is told.
+		Components.Picture(EIcons.Lock, {
+			Name = "Sealed",
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = function()
+				return UDim2.new(0.5, 0, 0, emblemY() + 2)
+			end,
+			Size = Components.PictureBox(Layout.PADLOCK),
+			Rotation = function()
+				return Gesture.STRAIN_DEGREES * Motion.Swing(refused())
+			end,
+			ImageColor3 = function()
+				return Parts.LOCKED:Lerp(Palette.White, told())
+			end,
+			Visible = derive(function(): boolean
+				return isLocked() and told() < 1
+			end),
+			ZIndex = 7,
+		}),
+		create("Frame")({
+			Name = "Padlock",
+			Size = UDim2.fromScale(1, 1),
+			BackgroundTransparency = 1,
+			Visible = derive(function(): boolean
+				return told() >= 1 and lock.Unlocking() < padlock.SECONDS
+			end),
+			ZIndex = 9,
+			padlock.Build({
+				Unlocking = lock.Unlocking,
+				Turn = function(): number
+					return Gesture.STRAIN_DEGREES * (Motion.Swing(refused()) + Motion.Swing(nudged()))
+				end,
+				At = Vector2.new(width / 2, Layout.LOCKED_EMBLEM_Y + 2),
+				Longest = Layout.PADLOCK,
+				ZIndex = 9,
+			}),
+		}),
+		faceWord({
+			Name = "Name",
+			Y = nameY,
+			TextSize = Layout.CARD_NAME_TEXT,
+			Width = width,
+			Color = wordColor,
+			Text = string.upper(difficulty),
+		}),
+		-- Its share of the prizes, or the boss that opens it.
+		faceWord({
+			Name = "Status",
+			Y = function()
+				return if isLocked() then Layout.LOCKED_STATUS_Y else Layout.STATUS_Y
+			end,
+			TextSize = Layout.STATUS_TEXT,
+			Width = width,
+			Color = wordColor,
+			IsVerbatim = true,
+			Clock = statusClock,
+			SlamAt = statusAt,
+			Visible = derive(function(): boolean
+				return not isLocked() or isBossUp()
+			end),
+			Text = function()
+				if isLocked() then return Translate.T((MapsCore.DifficultyCardText(order))) end
+				if hasWord() then return Translate.T("UNLOCKED!") end
+				return Translate.F("PRIZES x{scale}", { scale = MissionsCore.PRIZE_SCALES[order] or 1 })
+			end,
+		}),
+		-- The difficulty that boss is on.
+		faceWord({
+			Name = "Where",
+			Y = Layout.LOCKED_WHERE_Y,
+			TextSize = Layout.STATUS_TEXT,
+			Width = width,
+			Color = wordColor,
+			IsVerbatim = true,
+			Clock = whereClock,
+			SlamAt = whereAt,
+			Visible = isWhereUp,
+			Text = function()
+				local _, place = MapsCore.DifficultyCardText(order)
+				return Translate.T(place)
+			end,
+		}),
+		Components.Sheen(function(): number
+			return if isLocked() then 0 else Motion.Progress(since(), Opened.SHEEN_AT, Opened.SHEEN)
+		end, 8, size.X / size.Y),
+		create("Frame")({
+			Name = "Flash",
+			Size = UDim2.fromScale(1, 1),
+			BackgroundColor3 = Palette.White,
+			BorderSizePixel = 0,
+			Visible = function()
+				return flash() < 1
+			end,
+			BackgroundTransparency = function()
+				return 1 - Gesture.FLASH_PEAK * (1 - Motion.Out(flash()))
+			end,
+			ZIndex = 8,
+			create("UICorner")({ CornerRadius = UDim.new(0, 3) }),
+		}),
+	}
+
+	local card, scale = choice({
+		Name = difficulty,
+		Center = center,
+		Size = size,
+		Face = face,
+		IsPicked = isPicked,
+		IsLocked = isLocked,
+		Shake = shake,
+		HasPopped = lock.HasPopped,
+		Pick = function()
+			if Parts.IsDifficultyOpen(state, Parts.PickedMission(state), order) then
+				pickedAt(UiClock.Now())
+				actions.Stir(Gesture.RING)
+			else
+				refusedAt(UiClock.Now())
+				if not isNext() then nudgedAt(UiClock.Now()) end
+				actions.Stir(Gesture.REFUSED)
+			end
+			actions.PickDifficulty(difficulty)
+		end,
+		Dealt = dealt,
+	})
+
+	return {
+		card,
+		-- One ring off the card as it is picked, in its colour, and a wider one as it unlocks.
+		create("Frame")({
 			Name = `{difficulty}Ring`,
 			AnchorPoint = Vector2.new(0.5, 0.5),
 			Position = UDim2.fromOffset(center.X, center.Y),
 			Size = function()
-				local grow = math.round(Gesture.RING_GROW * Motion.Decelerate(ringed()))
+				local reach = if isBursting() then Opened.RING_GROW else Gesture.RING_GROW
+				local grow = math.round(reach * Motion.Decelerate(ringed()))
 				return UDim2.fromOffset(size.X + 2 * grow, size.Y + 2 * grow)
 			end,
 			BackgroundTransparency = 1,
@@ -403,6 +609,41 @@ local function difficultyRow(state: Types.TLobbyState, actions: Types.TLobbyActi
 				Thickness = 3,
 				Transparency = ringed,
 			}),
+		}),
+		create("Frame")({
+			Name = `{difficulty}Chips`,
+			Position = UDim2.fromOffset(center.X, center.Y),
+			BackgroundTransparency = 1,
+			ZIndex = 10,
+			vide.show(isBursting, function()
+				local chips = table.create(Chip.COUNT)
+				for index = 1, Chip.COUNT do
+					chips[index] = chip(since, color, size, index)
+				end
+				return chips
+			end),
+		}),
+	},
+		scale
+end
+
+local function difficultyRow(state: Types.TLobbyState, actions: Types.TLobbyActions, elapsed: () -> number): { any }
+	local count = #MapsCore.DIFFICULTIES
+	local gap = Layout.CARD_GAP
+	local width = (Layout.WIDTH - gap * (count - 1)) / count
+	local size = Vector2.new(width, Layout.CARD_HEIGHT)
+	local y = Layout.CARD_Y + Layout.CARD_HEIGHT / 2
+	local pieces = {}
+	local centers = table.create(count)
+	local scales = table.create(count)
+	local nudgedAt = source(-math.huge)
+	for order = 1, count do
+		centers[order] = rowX(Layout.LEFT, Layout.WIDTH, order, count, gap)
+		pieces[order], scales[order] = difficultyCard(state, actions, elapsed, {
+			Order = order,
+			Center = Vector2.new(centers[order], y),
+			Size = size,
+			NudgedAt = nudgedAt,
 		})
 	end
 

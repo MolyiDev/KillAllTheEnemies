@@ -1,10 +1,11 @@
 -- The goods on the trader robot's stands (StallController): each a model on its pad (a relic's own; an upgrade and an
 -- ability each in the stall's vase, ReplicatedStorage.Models.StallGoods, its glass and light tinted by the upgrade's
 -- rarity or the ability's class: the upgrade's passive, StallGoods, the ability's scene, Models.AbilityGoods, turning
--- inside it; the dice on the counter's middle pad), its name on its pad's plate and its price over it, both in the
+-- inside it; the dice on the counter's middle pad; a potion's own bottle, facing out from the table), its name on its pad's plate and its price over it, both in the
 -- world's lettering (the price a BillboardGui sized in the world by the stall, gone past TAG_FAR and while the BUY
 -- plate carries it). The robot brings each one: drawn out of its jacket into its pinch (Held, grown from nothing as it
--- comes out), thrown to its pad along an arc (Fly) or set down from the hand (Pad), landing with a sparkle of its
+-- comes out; a potion standing on the open Palm), thrown to its pad along an arc (Fly; a potion's Toss, caught by its
+-- pad's light so it never strikes the glass on it) or set down from the hand (Pad), landing with a sparkle of its
 -- rarity and a squash, its price slamming in after. A good the robot cannot bring drops onto its pad from over it.
 -- Bought, it hops off as its copy flies; swept (the dice), it is knocked off the counter. Plain functions over the
 -- goods they make.
@@ -18,6 +19,8 @@ local relicShow = require(script.Parent.Parent.Parent.Utils.relicShow)
 local upgradeCard = require(script.Parent.Parent.Parent.Utils.upgradeCard)
 local upgradePodFx = require(script.Parent.Parent.Parent.Utils.upgradePodFx)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
+local StallCore = require(ReplicatedStorage.Shared.Core.StallCore)
+local EPotionsIds = require(ReplicatedStorage.Types.Enums.Data.EPotionsIds)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local ERarities = require(ReplicatedStorage.Types.Enums.ERarities)
 local AbilitiesCore = require(ReplicatedStorage.GlobalShared.Core.AbilitiesCore)
@@ -27,6 +30,11 @@ local create = vide.create
 local source = vide.source
 local UP = Vector3.yAxis
 local RARITIES = Theme.RaritiesByNumber
+-- A potion's bottle in ReplicatedStorage.Models.Potions is named by its id's key.
+local BOTTLES: { [number]: string } = {}
+for key, id in EPotionsIds :: { [string]: number } do
+	BOTTLES[id] = key
+end
 
 local Tune = table.freeze({
 	-- Dropped (none brought it): from DROP studs over its pad over SET seconds, from START of its size with an
@@ -69,16 +77,27 @@ local Tune = table.freeze({
 	DIE = 1.1,
 	-- A good's prompt stands this far over its foot.
 	PROMPT_UP = 1.2,
+	-- A potion's bottle, grown or shrunk evenly to fit this wide and this tall, its foot this far over its pad (over the
+	-- pad's lines of light).
+	POTION_FIT = Vector2.new(2.1, 2.4),
+	POTION_LIFT = 0.06,
+	-- Thrown off the palm: up TOSS_OVER studs over it and down under TOSS_GRAVITY, one tumble on the way, its speed taken
+	-- off evenly over its last TOSS_CATCH studs; then it rocks once on its foot, ROCK degrees.
+	TOSS_GRAVITY = 62,
+	TOSS_OVER = 2.2,
+	TOSS_CATCH = 2.2,
+	ROCK = 4,
 })
 local Goods = {}
 
 -- A price's letters' size, px at its own scale.
 Goods.PRICE_TEXT = Tune.TAG_TEXT
 
-export type TKind = "Relic" | "Card" | "Ability" | "Dice"
+export type TKind = "Relic" | "Card" | "Ability" | "Dice" | "Potion"
 
--- Where it is: not brought yet, in the robot's pinch, thrown, on its pad, dropping onto it.
-export type TMode = "Hidden" | "Held" | "Fly" | "Pad" | "Drop"
+-- Where it is: not brought yet, in the robot's pinch, standing on its palm, thrown, tossed off the palm, on its pad,
+-- dropping onto it.
+export type TMode = "Hidden" | "Held" | "Palm" | "Fly" | "Toss" | "Pad" | "Drop"
 
 -- A piece of a vase that does not turn with what is in it (its body, glass and light): where it stands over the
 -- good's foot, its own size and clearness.
@@ -125,6 +144,14 @@ export type TGood = {
 	Arc: number,
 	Turns: number,
 	SetAt: number,
+	-- Tossed: its turn as it left the palm, its speed across and up (studs a second), when it is caught (seconds after
+	-- FlyAt), its speed then and how long the catch takes.
+	FromTurn: CFrame,
+	Across: Vector3,
+	Up: number,
+	Air: number,
+	Fastest: number,
+	Caught: number,
 	-- Went at (nil while it stands), and knocked off along Knock (nil: it hops off).
 	LeftAt: number?,
 	Knock: Vector3?,
@@ -315,14 +342,44 @@ local function newCard(
 	return carrier, unmount
 end
 
--- Its price over its pad, `over` studs over `rest`'s foot, its words in `gui`: a BillboardGui on an anchor of its own
+-- `potion`'s model, nil without it.
+function Goods.BottleOf(potion: TData.TPotion): BasePart?
+	return templateOf("Potions", BOTTLES[potion.Id] or "")
+end
+
+-- `potion`'s bottle, grown or shrunk evenly to fit POTION_FIT; a glass block of its liquid's colour without its model.
+local function newBottle(potion: TData.TPotion, parent: Instance): BasePart
+	local found = Goods.BottleOf(potion)
+	if not found then
+		local block = quiet(Instance.new("Part"), parent)
+		block.Size = Vector3.new(1, 2, 1)
+		block.Color = DataCore.Shards.ById[potion.Shards[1]].Color
+		block.Material = Enum.Material.Glass
+		return block
+	end
+	local bottle = quiet(found:Clone(), parent)
+	local size = found.Size
+	local fit = math.min(Tune.POTION_FIT.X / math.max(size.X, size.Z), Tune.POTION_FIT.Y / size.Y)
+	bottle.Size = size * fit
+	return bottle
+end
+
+-- `potion`'s bottle standing at `rest` as its good does, on its own: for a drink (Drink).
+function Goods.BottleAt(potion: TData.TPotion, rest: CFrame, parent: Instance): BasePart
+	local bottle = newBottle(potion, parent)
+	bottle.CFrame = rest * CFrame.new(0, Tune.POTION_LIFT + bottle.Size.Y / 2, 0)
+	return bottle
+end
+
+-- Its price over its pad, `over` studs over `rest`'s foot, after its `lead` picture, its words in `gui`: a BillboardGui on an anchor of its own
 -- (in `folder`), on only while its words are drawn (Goods.Step).
 local function newTag(
 	rest: CFrame,
 	over: number,
 	folder: Instance,
 	gui: Instance,
-	owned: { Instance }
+	owned: { Instance },
+	lead: string?
 ): (WorldWords.TWords, BillboardGui, UIScale)
 	local anchor = Instance.new("Part")
 	anchor.Name = "PriceAnchor"
@@ -349,7 +406,7 @@ local function newTag(
 	billboard.Enabled = false
 	billboard.Parent = gui
 	table.insert(owned, billboard)
-	local words = WorldWords.new({ Name = "Price", Size = Tune.TAG_TEXT, Lead = EIcons.GoldCoin })
+	local words = WorldWords.new({ Name = "Price", Size = Tune.TAG_TEXT, Lead = lead })
 	words.Root.AnchorPoint = Vector2.new(0.5, 1)
 	words.Root.Position = UDim2.fromScale(0.5, 1)
 	words.Root.Parent = billboard
@@ -399,7 +456,7 @@ export type TSpec = {
 	Kind: TKind,
 	Stand: number,
 	Pad: number,
-	-- What it is: a relic, an upgrade card ({ Id, Rarity }), an ability; nil for the dice.
+	-- What it is: a relic, an upgrade card ({ Id, Rarity }), an ability, a potion; nil for the dice.
 	Data: any,
 	-- Its frame on its pad (its foot, its front toward the players), and its pad's plate's board (nil: none).
 	Rest: CFrame,
@@ -469,6 +526,10 @@ function Goods.New(spec: TSpec): TGood
 		rarity, name, id = ERarities.Rare, ability.Name, ability.Id
 		-- Its scene in the vase, the glass its class's.
 		root, middle, shell = newVase(templateOf("AbilityGoods", ability.Kind), vaseTint(ability), spec.Folder, owned)
+	elseif kind == "Potion" then
+		local potion = data :: TData.TPotion
+		rarity, name, id = StallCore.POTION_RARITY, potion.Name, potion.Id
+		root = newBottle(potion, spec.Folder)
 	else
 		rarity = ERarities.Epic
 		root = newDie(spec.Folder, owned)
@@ -479,11 +540,14 @@ function Goods.New(spec: TSpec): TGood
 		piece.Part.Transparency = 1
 	end
 	-- Its middle's height over its foot: what is in a vase stands at the glass's middle.
-	local height = middle or if kind == "Card" then root.Size.Y / 2 + Tune.CARD_LIFT else root.Size.Y / 2 + 0.05
+	local lift = if kind == "Card" then Tune.CARD_LIFT elseif kind == "Potion" then Tune.POTION_LIFT else 0.05
+	local height = middle or root.Size.Y / 2 + lift
 	-- A vase's lid stands about a fifth of its height over its glass' top.
 	local top = if middle then height * 2.2 else height * 2
 	local priceAt = spec.Rest.Position + UP * (top + Tune.TAG_OVER)
-	local words, billboard, priceScale = newTag(spec.Rest, top + Tune.TAG_OVER, spec.Folder, spec.Gui, owned)
+	-- A potion's price is a word: no coin before it.
+	local lead = if kind == "Potion" then nil else EIcons.GoldCoin
+	local words, billboard, priceScale = newTag(spec.Rest, top + Tune.TAG_OVER, spec.Folder, spec.Gui, owned, lead)
 	return {
 		Stand = spec.Stand,
 		Pad = spec.Pad,
@@ -513,6 +577,12 @@ function Goods.New(spec: TSpec): TGood
 		Arc = 0,
 		Turns = 0,
 		SetAt = math.huge,
+		FromTurn = CFrame.identity,
+		Across = Vector3.zero,
+		Up = 0,
+		Air = 0,
+		Fastest = 0,
+		Caught = 1,
 		LeftAt = nil,
 		Knock = nil,
 		HasLanded = false,
@@ -584,6 +654,45 @@ function Goods.Hold(good: TGood, clock: number, hand: () -> CFrame?, fan: number
 	good.Hand, good.BornAt, good.Fan, good.Side, good.Facing = hand, clock, fan, side, facing
 end
 
+-- Drawn out of the jacket at `clock` onto the open palm `hand` reads (its middle on the skin, its up out of it, its look
+-- down the fingers): standing there and turning with it, never sliding, faced for its pad as the robot (`facing`) looks.
+function Goods.Stand(good: TGood, clock: number, hand: () -> CFrame?, facing: CFrame)
+	good.Mode = "Palm"
+	good.Hand, good.BornAt, good.Facing = hand, clock, facing
+end
+
+-- Tossed off the palm at `clock` to its pad.
+function Goods.Toss(good: TGood, clock: number)
+	local from = good.Written or good.Rest * CFrame.new(0, good.Middle + Tune.DROP, 0)
+	local to = good.Rest.Position + UP * good.Middle
+	local gravity = Tune.TOSS_GRAVITY
+	local rise = math.sqrt(2 * Tune.TOSS_OVER / gravity)
+	local drop = math.max(from.Y + Tune.TOSS_OVER - to.Y - Tune.TOSS_CATCH, 0.1)
+	local fall = math.sqrt(2 * drop / gravity)
+	good.Mode = "Toss"
+	good.From, good.FromTurn, good.FlyAt = from.Position, from.Rotation, clock
+	good.Air = rise + fall
+	good.Up, good.Fastest = gravity * rise, gravity * fall
+	good.Caught = 2 * Tune.TOSS_CATCH / good.Fastest
+	good.Across = (to - from.Position) * Vector3.new(1, 0, 1) / (good.Air + good.Caught / 2)
+	good.FlySeconds = good.Air + good.Caught
+	good.SetAt = clock + good.FlySeconds
+end
+
+-- Whether its pad's light has it: tossed and coming down onto it, or on it.
+function Goods.IsCaught(good: TGood, clock: number): boolean
+	return good.HasLanded or (good.Mode == "Toss" and clock - good.FlyAt > good.Air - 0.12)
+end
+
+-- Where a tossed bottle's middle is `t` seconds after it left the palm.
+local function tossedAt(good: TGood, t: number): Vector3
+	if t < good.Air then return good.From + good.Across * t + UP * (good.Up * t - Tune.TOSS_GRAVITY * t * t / 2) end
+	-- Braked along the way it was going.
+	local left = math.max(good.FlySeconds - t, 0)
+	local share = left * left / (2 * good.Caught)
+	return good.Rest.Position + UP * (good.Middle + good.Fastest * share) - good.Across * share
+end
+
 -- Thrown to its pad from where it is at `clock` (from `from` when given), over `seconds` along an arc `arc` high,
 -- turning over `turns` times.
 function Goods.Fly(good: TGood, clock: number, seconds: number, arc: number, turns: number, from: Vector3?)
@@ -627,6 +736,8 @@ local function onPad(good: TGood, clock: number, camera: Vector3): CFrame
 		-- Its face (the part's front, -Z) to the camera.
 		return if (look - rest.Position).Magnitude > 0.1 then CFrame.lookAt(rest.Position, look) else rest
 	end
+	-- A bottle keeps its face to its side of the table: turning, it would go through the next one.
+	if good.Kind == "Potion" then return rest end
 	return rest * CFrame.Angles(0, (clock * Tune.SPIN + good.Pad) % (2 * math.pi), 0)
 end
 
@@ -665,6 +776,26 @@ local function poseAt(good: TGood, clock: number, camera: Vector3): (CFrame, num
 		local frame = CFrame.new(at) * good.Facing * CFrame.Angles(0, 0, math.rad(-Tune.FAN_ROLL * fan))
 		return frame, grown, true, frame * CFrame.new(0, -middle * grown, 0)
 	end
+	if mode == "Palm" then
+		local hand = good.Hand
+		local palm = if hand then hand() else nil
+		if not palm then return rest, 0, false, rest end
+		local grown = math.clamp((clock - good.BornAt) / Tune.GROW, Tune.HELD_START, 1)
+		local frame = palm
+			* CFrame.new(0, (middle - Tune.POTION_LIFT) * grown, 0)
+			* good.Facing:ToObjectSpace(rest.Rotation)
+		return frame, grown, true, frame
+	end
+	if mode == "Toss" and clock < good.SetAt then
+		local t = math.max(clock - good.FlyAt, 0)
+		local u = math.min(t / (good.Air + good.Caught * 0.5), 1)
+		local facing = good.Facing
+		-- One tumble back over itself, its last of it as it is caught.
+		local tumble = -2 * math.pi * (u + 0.12 * math.sin(math.pi * u) ^ 2)
+		local turn = facing * CFrame.Angles(tumble, 0, 0) * facing:Inverse() * good.FromTurn:Lerp(rest.Rotation, u)
+		local frame = CFrame.new(tossedAt(good, t)) * turn
+		return frame, 1, true, frame
+	end
 	local padAt = rest.Position + UP * middle
 	if mode == "Fly" and clock < good.SetAt then
 		local u = math.clamp((clock - good.FlyAt) / good.FlySeconds, 0, 1)
@@ -683,6 +814,11 @@ local function poseAt(good: TGood, clock: number, camera: Vector3): (CFrame, num
 	end
 	-- On its pad: squashed as it lands, then what is in it bobbing.
 	local since = clock - good.SetAt
+	if good.Kind == "Potion" then
+		-- Caught, not dropped: glass does not squash, it rocks once on its foot.
+		local rock = if since < 1 then math.rad(Tune.ROCK) * math.sin(since * 17) * math.exp(-since * 8) else 0
+		return rest * CFrame.Angles(rock, 0, 0) * CFrame.new(0, middle, 0), 1, true, rest
+	end
 	local size = 1 + Tune.SQUASH * math.max(0, 1 - since / Tune.SQUASH_SECONDS) ^ 2
 	local bob = Tune.BOB * math.sin(clock * 2 * math.pi * Tune.BOB_HZ + good.Pad)
 	return onPad(good, clock, camera) * CFrame.new(0, middle * size + bob, 0), size, true, rest
@@ -714,7 +850,13 @@ end
 function Goods.Step(good: TGood, clock: number, camera: Vector3)
 	local frame, size, isDrawn, foot = poseAt(good, clock, camera)
 	local root = good.Root
-	if not good.HasLanded and not good.LeftAt and good.Mode ~= "Hidden" and good.Mode ~= "Held" then
+	if
+		not good.HasLanded
+		and not good.LeftAt
+		and good.Mode ~= "Hidden"
+		and good.Mode ~= "Held"
+		and good.Mode ~= "Palm"
+	then
 		if clock >= good.SetAt then
 			good.HasLanded = true
 			upgradePodFx.Reveal(good.Rest.Position + UP * good.Middle, good.Color, good.Rarity)

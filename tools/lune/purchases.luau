@@ -471,6 +471,15 @@ function World:Start(isMatch: boolean?)
 			end,
 		},
 		typeof = type,
+		Random = {
+			new = function()
+				return {
+					NextNumber = function()
+						return math.random()
+					end,
+				}
+			end,
+		},
 		os = {
 			clock = function()
 				return self.Now
@@ -496,6 +505,22 @@ function World:Start(isMatch: boolean?)
 	server.Shop = load(proxyOf(SERVICES .. "ShopService"))
 	server.Trials = load(proxyOf("ServerScriptService/GlobalServer/Utils/passTrials"))
 	server.Modules = modules
+	-- The console's `gift`, its commands kept as they are registered (what it only tells is silent).
+	server.LoadGift = function()
+		for _, name in { "AbilityService", "AchievementsService", "GlobalCommandsService", "LeaderboardService" } do
+			stubs[SERVICES .. name] = silent
+		end
+		stubs["ReplicatedStorage/Types/CommandTypes"] = silent
+		local commands = {}
+		stubs["ReplicatedStorage/Packages/conch"] = setmetatable({
+			register = function(name, command)
+				commands[name] = command
+			end,
+		}, { __index = silent })
+		load(proxyOf(SERVICES .. "SaveCommandsService")).OnStart()
+		server.Commands = commands
+		server.Context = load(proxyOf("ServerScriptService/GlobalServer/Utils/commandContext"))
+	end
 
 	server.Purchases.Register(DIALOG_PRODUCT, function(_, profile)
 		profile.Gems += DIALOG_GEMS
@@ -1185,6 +1210,71 @@ case("Outfit slots up to the last, and one past it (EquipmentService itself)", f
 		0,
 		ShopCore.RobuxToGems(EquipmentCore.OUTFIT_SLOT_ROBUX)
 	)
+end)
+
+case("The console's `gift everything`: all of it once, no Gems paid in place of a thing, nothing put on", function()
+	local world = World.new()
+	world.HasEquipment = true
+	local server = world:Start()
+	local player = world:Join(server, A)
+	world:Run(5)
+	server.LoadGift()
+	local before = copy(server.Database.Get(player))
+	local function press(): any
+		return server.Context.Run(player, server.Commands.gift.callback, { "everything", `@{player.Name}` })
+	end
+	local first = press()
+	world:Run(5)
+	print(`    first: {first.Text}`)
+	check(first.IsOk, first.Text)
+
+	local DataCore = H.require("ReplicatedStorage/GlobalShared/Core/DataCore")
+	local LoadoutCore = H.require("ReplicatedStorage/GlobalShared/Core/LoadoutCore")
+	local AbilitiesCore = H.require("ReplicatedStorage/GlobalShared/Core/AbilitiesCore")
+	local TitlesCore = H.require("ReplicatedStorage/GlobalShared/Core/TitlesCore")
+	local profile = server.Database.Get(player)
+	for _, gun in DataCore.Weapons.All do
+		check(LoadoutCore.LevelOf(profile.Loadout.Owned, gun) == LoadoutCore.MAX_LEVEL, `{gun.Name} is not maxed`)
+	end
+	check(profile.Loadout.HasGold, "no gold skins")
+	for _, class in DataCore.Classes.All do
+		check(table.find(profile.OwnedClasses, class.Id), `no {class.Name}`)
+		for _, level in AbilitiesCore.SlotLevels(profile.AbilityLevels, class) do
+			check(level == AbilitiesCore.MAX_LEVEL, `{class.Name} is not maxed`)
+		end
+	end
+	for _, item in DataCore.Equipment.All do
+		check(EquipmentCore.IsOwned(profile.Equipment, item), `no {item.Name}`)
+	end
+	for _, cosmetic in DataCore.Cosmetics.All do
+		local isOwned = profile.Equipment.CosmeticsOwned[cosmetic.Name] == true
+		check(isOwned == (cosmetic.Leaderboard == nil), `{cosmetic.Name}: owned {isOwned}`)
+	end
+	for _, title in TitlesCore.TITLES do
+		check(TitlesCore.Owns(profile, title), `no title {title.Name}`)
+	end
+	local gems = 0
+	for _, offer in ShopCore.OFFERS do
+		if offer.GamePassId == 0 then continue end
+		check(ShopCore.HasPass(profile, offer.Name), `no {offer.Name}`)
+		for _, content in offer.Contents do
+			if content.Kind == "Gems" then
+				gems += content.Amount
+			end
+		end
+	end
+	local paid = profile.Gems - before.Gems
+	print(`    Gems: {paid}, the bundles' own {gems}`)
+	check(paid == gems, "Gems paid in place of something")
+	check(next(profile.Equipment.Equipped) == nil and profile.Equipment.Looks == nil, "something was put on")
+
+	local second = press()
+	world:Run(5)
+	print(`    again: {second.Text}`)
+	check(not second.IsOk and server.Database.Get(player).Gems == profile.Gems, "a second press gave something")
+	for _, err in server.Errors do
+		check(false, err)
+	end
 end)
 
 -- The giver picks, the dialog comes up, they pay. `crashAfter`: from the payment, nil for none.

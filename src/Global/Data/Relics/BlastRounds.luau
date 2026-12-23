@@ -6,10 +6,11 @@ local TData = require(ReplicatedStorage.Types.TData)
 
 local data: TData.TRelic = {
 	Id = ERelicsIds.BlastRounds,
-	Name = "Blast Rounds",
+	Name = "Boom Bullets",
 	Enabled = true,
 	Rarity = ERarities.Rare,
 	Icon = EIcons.RelicBlastRounds,
+	ModelName = "BlastRounds",
 	Description = "Your hits burst for {n}% of the hit around where they land. Ammo: one held at a time",
 	PercentScale = 100,
 	Kind = "BlastRounds",
