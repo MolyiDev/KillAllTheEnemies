@@ -2,7 +2,8 @@
 -- match together. The first player on an empty pad is its host and picks the party (mission, difficulty, size,
 -- access), seen as they pick by the friends they invite meanwhile, who vote for a mission (Choosing: nobody else may
 -- join yet, so a run meant for friends or for one gets no stranger); the Play button puts a player on a free pad as
--- host, or into an open party. The host's level opens a mission, and whoever is invited comes along whatever theirs.
+-- host, or into an open party. The host's own story opens a mission (MissionsCore), or their Robux before its level, and
+-- whoever is invited comes along to anything.
 -- The party made, its countdown runs: the host may add to it once or start it now. Joining sits the body in a drop pod of the
 -- pad's bay at once (PadsCore.PODS: the host's in the middle, the rest outside), its root held in the seat (anchored)
 -- and its body in the pose of its place (PadsCore.POSES) until Exit, so a step aside cannot drop
@@ -24,11 +25,13 @@ local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local NetworkMeta = require(ServerScriptService.GlobalServer.NetworkMeta)
 local AnalyticsEventsService = require(ServerScriptService.GlobalServer.Services.AnalyticsEventsService)
 local DatabaseService = require(ServerScriptService.GlobalServer.Services.DatabaseService)
+local PurchasesService = require(ServerScriptService.GlobalServer.Services.PurchasesService)
 local LobbyTutorialService = require(script.Parent.LobbyTutorialService)
 local JoinData = require(ServerScriptService.GlobalServer.Utils.JoinData)
 local InvitesCore = require(ReplicatedStorage.GlobalShared.Core.InvitesCore)
 local MapsCore = require(ReplicatedStorage.GlobalShared.Core.MapsCore)
 local MissionsCore = require(ReplicatedStorage.GlobalShared.Core.MissionsCore)
+local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
 local SwitchesCore = require(ReplicatedStorage.GlobalShared.Core.SwitchesCore)
 local PadsCore = require(ReplicatedStorage.Shared.Core.PadsCore)
 local podClips = require(ReplicatedStorage.GlobalShared.Utils.podClips)
@@ -36,10 +39,12 @@ local Components = require(ReplicatedStorage.GlobalShared.ECS.Components)
 local World = require(ReplicatedStorage.GlobalShared.ECS.Worlds.World)
 local getCharacterEntityFromPlayer =
 	require(ReplicatedStorage.GlobalShared.Utils.Functions.getCharacterEntityFromPlayer)
+local EEconomySources = require(ReplicatedStorage.Types.Enums.EEconomySources)
 local EPlaceIds = require(ReplicatedStorage.Types.Enums.EPlaceIds)
 local TData = require(ReplicatedStorage.Types.TData)
 local TJoinData = require(ReplicatedStorage.Types.TJoinData)
 local TPlayerEvents = require(ReplicatedStorage.Types.Events.TPlayerEvents)
+local TProfile = require(ReplicatedStorage.Types.TProfile)
 
 local ServerNetworkLobby = NetworkMeta.Server.Lobby
 local ClientNetworkLobby = NetworkMeta.Client.Lobby
@@ -211,7 +216,7 @@ local function resetPad(pad: TPad)
 	table.clear(pad.Spots)
 	table.clear(pad.Votes)
 	pad.MaxPlayers = PadsCore.DEFAULT_PLAYERS
-	pad.Mission = MissionsCore.FirstFor(0)
+	pad.Mission = MissionsCore.FirstFor()
 	pad.Difficulty = MapsCore.DifficultyOn(MapsCore.DIFFICULTIES[1])
 	pad.IsFriendsOnly = false
 	pad.EndsAt = nil
@@ -235,9 +240,9 @@ local function beginChoosing(pad: TPad, host: Player)
 	pad.ChoosingSince = os.clock()
 	runFor(pad, PadsCore.CHOOSE_SECONDS)
 	local profile = DatabaseService.Get(host)
-	local level = if profile then profile.Level else 0
-	if not MissionsCore.IsOpenBy(pad.Mission, level) or #pad.Members == 1 then
-		pad.Mission = MissionsCore.FirstFor(level)
+	local standing = if profile then MissionsCore.StandingOf(profile) else nil
+	if not standing or not MissionsCore.IsOpenBy(pad.Mission, standing) or #pad.Members == 1 then
+		pad.Mission = MissionsCore.FirstFor(standing)
 	end
 	if not profile or not MapsCore.IsDifficultyOpen(profile, pad.Mission.Name, pad.Difficulty) then
 		pad.Difficulty = MapsCore.DifficultyOn(MapsCore.DIFFICULTIES[1])
@@ -305,7 +310,7 @@ local function canJoin(player: Player, pad: TPad, isInvited: boolean?): (boolean
 	if not profile then return false, 0 end
 	if isInvited then return true, 0 end
 	local mission = pad.Mission
-	if not MissionsCore.IsOpenBy(mission, profile.Level) then return false, ERefusal.Locked end
+	if not MissionsCore.IsOpenBy(mission, MissionsCore.StandingOf(profile)) then return false, ERefusal.Locked end
 	if not MapsCore.IsUnlocked(profile, mission.MapName) then return false, ERefusal.Locked end
 	if not MapsCore.IsDifficultyOpen(profile, mission.Name, pad.Difficulty) then return false, ERefusal.Locked end
 
@@ -518,8 +523,9 @@ function LobbyService.Leave(player: Player)
 end
 
 -- The menu's locks and requirements (GDD 8: show the exact requirement in matchmaking): each map's boss kills, and each
--- mission's best at each difficulty with the unlocks its player has been shown. Sent as the profile loads and as a console command changes them: the rest
--- only change in a match.
+-- mission's best at each difficulty with the unlocks its player has been shown, and whether they finished it, bought it
+-- and saw it open. Sent as the profile loads, as a mission is bought and as a console command changes them: the rest only
+-- change in a match.
 function LobbyService.SendMapRecords(player: Player)
 	local profile = DatabaseService.Get(player)
 	if not profile then return end
@@ -536,7 +542,13 @@ function LobbyService.SendMapRecords(player: Player)
 		for each, best in bests do
 			bests[each] = math.min(best, 65535)
 		end
-		missions[index] = { DifficultyBests = bests, Shown = shown[mission.Name] or 1 }
+		missions[index] = {
+			DifficultyBests = bests,
+			Shown = shown[mission.Name] or 1,
+			IsDone = MissionsCore.Has(profile, mission.Name, "IsDone"),
+			IsBought = MissionsCore.Has(profile, mission.Name, "IsBought"),
+			IsShown = MissionsCore.Has(profile, mission.Name, "IsShown"),
+		}
 	end
 
 	ServerNetworkLobby.MapRecords.Fire(player, { BossKills = kills, Missions = missions })
@@ -736,7 +748,44 @@ local function poll()
 	end
 end
 
+-- What paying for `mission` does to `profile`: open whatever its owner's level. Opened some other way while the dialog was
+-- up (a level gained, the same bought twice), its worth comes back as Gems: a receipt is never declined.
+function LobbyService.GrantMission(profile: TProfile.TProfile, mission: TData.TMission)
+	local standing = MissionsCore.StandingOf(profile)
+	if standing.Bought[mission.Name] or standing.Level >= mission.Level then
+		profile.Gems += ShopCore.RobuxToGems(MissionsCore.ROBUX[mission.Name].Price)
+		AnalyticsEventsService.SetSource(profile, EEconomySources.Robux, `Mission {mission.Name}`)
+		return
+	end
+	MissionsCore.Mark(profile, mission.Name, "IsBought")
+end
+
+-- `player` has bought a mission, or a command has done as much: their map shows it open, with time on their pad to see it
+-- and make a party of it.
+function LobbyService.TellMissionBought(player: Player)
+	local pad = padOfPlayer[player]
+	if pad and pad.Host == player and pad.Phase == EPhase.Choosing and secondsLeft(pad) < PadsCore.CHOOSE_SECONDS then
+		runFor(pad, PadsCore.CHOOSE_SECONDS)
+		sendState(pad)
+	end
+	LobbyService.SendMapRecords(player)
+end
+
 LobbyService.OnStart = function()
+	for _, mission in MissionsCore.LIST do
+		local robux = MissionsCore.ROBUX[mission.Name]
+		if not robux then continue end
+		-- Once the dialog has closed, so it unlocks in front of its buyer and never under it.
+		PurchasesService.Register(robux.Product, function(player: Player, profile: TProfile.TProfile)
+			LobbyService.GrantMission(profile, mission)
+			return true,
+				function()
+					AnalyticsEventsService.LogOffer(player, `Mission {mission.Name}`, "Bought")
+					LobbyService.TellMissionBought(player)
+				end
+		end, true)
+	end
+
 	for index, part in PadsCore.GetPads() do
 		local pad: TPad = {
 			Index = index,
@@ -746,7 +795,7 @@ LobbyService.OnStart = function()
 			Members = {},
 			Spots = {},
 			MaxPlayers = PadsCore.DEFAULT_PLAYERS,
-			Mission = MissionsCore.FirstFor(0),
+			Mission = MissionsCore.FirstFor(),
 			Difficulty = MapsCore.DifficultyOn(MapsCore.DIFFICULTIES[1]),
 			IsFriendsOnly = false,
 			Votes = {},
@@ -953,7 +1002,7 @@ SwitchesCore.Observe(function()
 		if not isOn then
 			local host = pad.Host
 			local profile = if host then DatabaseService.Get(host) else nil
-			pad.Mission = MissionsCore.FirstFor(if profile then profile.Level else 0)
+			pad.Mission = MissionsCore.FirstFor(if profile then MissionsCore.StandingOf(profile) else nil)
 			difficulty = MapsCore.DifficultyOn(MapsCore.DIFFICULTIES[1])
 		end
 		pad.Difficulty = difficulty
@@ -977,7 +1026,7 @@ ClientNetworkLobby.PickParty.On(
 		local difficulty = MapsCore.DIFFICULTIES[difficultyIndex]
 		if not mission or not difficulty then return end
 		local profile = DatabaseService.Get(player)
-		if not profile or not MissionsCore.IsOpenBy(mission, profile.Level) then return end
+		if not profile or not MissionsCore.IsOpenBy(mission, MissionsCore.StandingOf(profile)) then return end
 		if not MapsCore.IsUnlocked(profile, mission.MapName) then return end
 		if not MapsCore.IsDifficultyOpen(profile, mission.Name, difficulty) then return end
 
@@ -1016,6 +1065,37 @@ ClientNetworkLobby.DifficultyShown.On(function(player: Player, missionId: number
 		draft.DifficultyShown = all
 		return true
 	end)
+end)
+
+-- Sold to a host choosing at the map, and only with nothing but its level in the way.
+ClientNetworkLobby.BuyMission.On(function(player: Player, missionId: number)
+	local pad = padOfPlayer[player]
+	if not pad or pad.Host ~= player or pad.Phase ~= EPhase.Choosing then return end
+	local mission = MissionsCore.Of(missionId)
+	local profile = DatabaseService.Get(player)
+	if not mission or not profile then return end
+	local robux = MissionsCore.PriceFor(mission, MissionsCore.StandingOf(profile))
+	if not robux then return end
+
+	-- However often it is asked for, the pad is held BUY_SECONDS past CHOOSE_MOST at most.
+	if os.clock() - pad.ChoosingSince < PadsCore.CHOOSE_MOST and secondsLeft(pad) < PadsCore.BUY_SECONDS then
+		runFor(pad, PadsCore.BUY_SECONDS)
+		sendState(pad)
+	end
+	AnalyticsEventsService.LogOffer(player, `Mission {mission.Name}`, "Asked")
+	PurchasesService.Prompt(player, robux.Product)
+end)
+
+-- Only which unlock was seen, and never of one still shut: it opens nothing.
+ClientNetworkLobby.MissionShown.On(function(player: Player, missionId: number)
+	local mission = MissionsCore.Of(missionId)
+	local profile = DatabaseService.Get(player)
+	if not mission or not profile or MissionsCore.Has(profile, mission.Name, "IsShown") then return end
+	if not MissionsCore.IsOpenBy(mission, MissionsCore.StandingOf(profile)) then return end
+	DatabaseService.Update(player, function(draft)
+		MissionsCore.Mark(draft, mission.Name, "IsShown")
+		return true
+	end, MissionsCore.MARKS_ROOTS)
 end)
 
 -- A vote decides nothing: the host sees it and picks.

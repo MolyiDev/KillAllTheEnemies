@@ -263,7 +263,7 @@ whose colours were a flat map, given the weapons' paint with its shape untouched
 - **A tone is where the face looks** (`tone_of`: up, a slope, front and back, the ends, a slope under, down), the top
   row of a face that stands a tone lighter and its bottom row a tone darker. **What looks down out of a lid is never
   the darkest tone**: open, it looks at the player (the lid's rim came out navy).
-- **A plate that leans gets no line down its edge** (a staircase of lit pixels on the corner posts): its cut corner
+- **A leaning plate's line down its edge is laid along it** (Models.md 135): on level rows it was a staircase of lit pixels on the corner posts. Here its cut corner
   is the lit edge, one tone up.
 - **Grain is few long dashes** (one of 4 to 8 pixels every 19, three rows in four): a dash every 10 read as camouflage,
   and a knot on every plank as dirt (one on some staves, none on the body).
@@ -424,13 +424,12 @@ alike, its colours the pod of Parts' (`upgradePodPieces.Palette`).
   line every other row, then every fourth, was stripes both times.
 - **A ramp's deck is ribs every four rows (a lit row, a dark row), arrows toward the pod, and a clear pixel round
   each arrow** so a rib never touches it.
-- **A face that leans in a trapezoid takes no inset frame**: its sides step (this file's rule for a plate that
-  leans), so the roof's panel line was a staircase down both edges. It keeps level lines only: a seam under the
-  collar, a rivet in each lower corner.
+- **An inset frame on a face that leans in a trapezoid is laid on strips along its sides** (Models.md 135, `borders.py`): on the
+  one grid its sides stepped, a staircase down both edges of the roof. This roof has level lines only: a seam under the collar, a rivet in each lower corner.
 - **An inside is dark plates and one thing alight** (`paint_inside`, round 2): navy two tones under the walls
   outside, a seam every 24 rows, and the power's cyan as a conduit two pixels wide in a dark channel, held by a steel
-  bracket every 24 rows. A ring or a rim round something is two pixels on whole-pixel steps: at one, its slanted sides
-  are pixels touching at corners.
+  bracket every 24 rows. A ring or a rim round something is laid along each of its sides (Models.md 135); on a square grid it needs two
+  pixels, or its slanted sides are pixels touching at corners.
 - Ramps: hull `#ffffff #f8fafd #eef1f7 #dfe4ee #c5ccdb #a6afc4 #858fa9 #666f8c`, navy
   `#9aa6cc #7482ae #56638f #3f4a72 #313a5c #262d49 #1c2138 #131628`, cyan
   `#ffffff #d2fbff #96f2ff #46e2ff #22b4e6 #1c84c0 #1c5c94 #1a3c66`, glass (to be tinted)
@@ -507,7 +506,7 @@ frame in gold, the walls and the lid in blue enamel, its Gems the heap's own cut
   is up: a second sun in the lining's middle sat half under the lock and was two suns.
 - **A beam is a wedge, never a line**: four pixels across at its root, one tone, its last six pixels a tone deeper.
   A lit core inside a darker edge was noise at this size.
-- **A foot that runs to a point takes one tone a face** (`paint_foot`): a lit row along a slope's top was a staircase.
+- The Gold Machine's foot that runs to a point is one tone a face (`paint_foot`). Not a rule: a lit row along a slope's top is laid along the slope (Models.md 135), and is then whole.
 - Ramps: gold `#fff3a8 #ffdc4e #ffc13b #f09c14 #cc7410 #a0500e #733610 #4a2210`, enamel
   `#b4d2ff #74a6ff #3f7cf2 #2a5cd6 #2147b0 #1a358c #142666 #0e1944`, velvet as the Gold lights it
   `#dfe8ff #b3c6ff #8aa2f2 #6a80dc #5062be #3c489a #2a3274 #1c2050`, the light in the keyhole
@@ -616,8 +615,8 @@ pixels across, a painter a piece, each relic on a map of its own. Round 3, not s
   tone where it is within two pixels of the heart**; **a label or a tag is a pale plate with ONE small mark** (a jar's
   label with a face on it over the liquid's line read as a rabbit: it went); **a bare underside gets a foot ring** (a
   tone down inside a rim a pixel wide), done by the build for any painter that left it one tone.
-- **Round 3**: **a flat whose top edge slopes takes no lit row** (the boot's side: a staircase of lit pixels each
-  cut to a triangle by the edge read as broken faces; the instep over it is the light), and **a mark by a sloping
+- **Round 3**: **a flat whose top edge slopes has its lit row laid along that edge** (Models.md 135; on level rows the boot's side had a staircase of lit pixels each
+  cut to a triangle by the edge, read as broken faces), and **a mark by a sloping
   edge keeps only its whole pixels** (`p.over > 0`: a patch's stitches); **a strap laid over a strap is a tone up**
   with its holes the darkest tone; **a name tag is brass with one dark line across its middle**, lit on its upper
   left edge; **stitches are one dashed row a tone down under the top edge** (a row under both edges in a lighter
@@ -742,7 +741,7 @@ in the game yet.
   the glow on that: a red ball. White-hot, the `Color` goes back up and the strength with it. So what heats is a mesh
   of its own, or the steel on it turns red too.
 - **What heats first is vents and seams, and both are level lines** (`paint_shell`): a dome's plates lean in
-  trapezoids, so a seam down their edges would be a staircase (the upgrade pod's rule). Two slits four pixels wide on
+  trapezoids, and a seam down their edges needs laying of its own (Models.md 135). Two slits four pixels wide on
   each diagonal plate by the cage, and one row where a dome's two stretches meet, in the cooled tone (`#3c1c18`, the
   glow map's brightest); the iron is in the map at 0.3, low and even.
 - **Eight sides read round because the kit's cut-corner tone falls on every other one**: the axes' plates and the
@@ -996,7 +995,7 @@ Blender (`preview/pixel/renders/`), `game_views.py` before and after in ror unde
   light, two tones deeper at its foot, white hot at its point, a vein of light up a fin's broad face. **Its bands
   are counted along the picture's own rows or columns** (`along_crystal`), whichever its line runs nearer: counted
   along the line itself, which lies cornerwise on a claw's side, every band was a staircase and a claw a striped
-  sweet. **A lit edge that runs cornerwise is one pixel thin** (reach 0.6): at a full pixel it is a staircase two
+  sweet. **A lit edge that runs cornerwise is laid along its pixels now (Models.md 135)**; on the old grid it was kept one pixel thin (reach 0.6): at a full pixel it was a staircase two
   thick.
 - **The eye is a socket and a pupil, two pieces of the model**: the socket the game's green, dark under its brow,
   embers at its foot, and a dark ring painted on it round where the pupil floats in front (found with a BVH of the
@@ -1132,9 +1131,8 @@ Lighting with no text (`preview/pixel/game/pair_*.png`). `SKELETON_PAINT=plain` 
   dashes over its join read as a sleepy face, and the crown's two studs under its point as another. No wear within
   9 pixels of the middle on a face that crosses it, none on one that only touches it, no studs on either (the
   T-Rex's rule for cracks, wider).
-- **A lit edge that runs cornerwise is one pixel thin everywhere** (`rims`, reach 0.6): the crown's spires are all
-  cornerwise edges, and at a full pixel each was a staircase two thick. **On a gem, a cornerwise ridge gets its lit
-  row and no dark one**: a light row on one facet and a dark one on the next, both stepping, is a zip.
+- **A lit edge that runs cornerwise on its pixels is laid along them** (Models.md 135): the crown's spires are all cornerwise edges, and drawn over
+  the old grid each was a staircase (`rims`, reach 0.6, only made it thinner). A light row on one facet and a dark one on the next, both stepping, is a zip.
 - **Iron** (the Phylactery's ramp, a wall the flat model's colour): a hard lit edge two tones up, a groove under it
   only on a face 14 pixels tall or more (on every strip of the pauldron's shell the grooves were bricks), studs two
   rows over a plate's foot following its outline (a lit pixel, its shadow down and right), and one scratch in five
@@ -1922,7 +1920,8 @@ by side). The screen is 1.0 x 0.625 studs on a model painted at 8 a stud.
 (Models.md, "The house style"); the first six were called "awesome", after eighteen it was settled, then the passives and the potions were remade in it and passed.
 
 - **The paint runs on round every corner** (Models.md 135): the shared grid first, then the paint. A band, a ring, a liquid's line or an edge line that stops or steps at an edge of the mesh is a fault, however good
-  each side looks alone. Chance (a wobble, a dash) is still at the edges.
+  each side looks alone. Chance (a wobble, a dash) is still at the edges. **And nothing is given up for it**: a hem, a vein, a rim, a shadow under a piece, a pattern of cells that comes out as teeth is LAID straight (135's table says how for each), never left
+  out, moved onto the next flat or cut to a stripe.
 
 - **Every face of 40 pixels or more has something drawn on it, and nothing is noise**: one tone never over 80% of it, lone pixels
   under about 3% of the model. The build prints both.

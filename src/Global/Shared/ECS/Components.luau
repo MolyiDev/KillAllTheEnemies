@@ -59,6 +59,9 @@ local Components = {
 	-- On a boss a wave brought (RoundService): the health scale its summons and young take, under its own
 	-- (RoundCore.GetSummonHealthScale). Without it they take the boss's.
 	SummonScale = jecs.component() :: jecs.Id<number>,
+	-- On a boss with a phase still to come (BossService): the health no blow takes it under until that phase has begun, so
+	-- none is ever skipped. Absent once the last one has: the next blow may kill.
+	HealthStop = jecs.component() :: jecs.Id<number>,
 
 	-- Enemy, client
 	CFrame = jecs.component() :: jecs.Id<CFrame>,

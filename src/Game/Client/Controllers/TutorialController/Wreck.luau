@@ -27,8 +27,8 @@ local Tune = table.freeze({
 	-- His clip's speed while the blow holds him, from the flash to his kill; the blend out of the pose he was hit in.
 	HELD = 0.12,
 	BLEND = 0.3,
-	-- The clip is held this long before its end: one that runs out drops its pose.
-	END_MARGIN = 0.05,
+	-- The clip is held this many frames before its end: one that runs out drops its pose.
+	END_FRAMES = 1.5,
 	-- His body in its Death clip is taken away this near where he was hit.
 	REACH = 30,
 	-- What light is left in him, against the boss's own, going out over these game seconds of his fall in so many writes
@@ -41,8 +41,14 @@ local Tune = table.freeze({
 	PIECES = 26,
 	BONES = 11,
 	GREENS = 11,
-	OUT = NumberRange.new(16, 40),
-	LIFT = NumberRange.new(16, 44),
+	-- High enough to hang against the sky as the white lets go of the picture.
+	OUT = NumberRange.new(14, 36),
+	LIFT = NumberRange.new(28, 58),
+	-- His right forearm, claw and all: there is one, off its own stump.
+	ARM = "Bone4",
+	ARM_FROM = "ArmR",
+	-- None within this of the way to the lens (the cosine, flat): one that near is a wall of a few pixels.
+	LENS = 0.8,
 	LIE = table.freeze({ Bounce = 0.38, Bounces = 3, ReboundMax = 15, Rest = 3.2, MovedBounces = 0 }),
 })
 -- Where on him they come off: the bones the beam took the most from, the chest first.
@@ -91,8 +97,11 @@ local function pieces(): ({ BasePart }, { BasePart })
 	if not shards then return bones, greens end
 	for _, piece in shards:GetChildren() do
 		if not piece:IsA("BasePart") then continue end
-		if string.sub(piece.Name, 1, 4) == "Bone" then
+		if piece.Name == Tune.ARM then
+			-- Last: thrown once (throw), the others over and over.
 			table.insert(bones, piece)
+		elseif string.sub(piece.Name, 1, 4) == "Bone" then
+			table.insert(bones, 1, piece)
 		elseif string.sub(piece.Name, 1, 5) == "Green" then
 			table.insert(greens, piece)
 		end
@@ -187,18 +196,26 @@ local function throw(wreck: TWreck)
 	local middle = Wreck.Hollow(wreck)
 	if not made or not middle then return end
 	local floor = thrownPieces.FloorUnder(middle)
+	local toLens = (camera.CFrame.Position - middle) * Vector3.new(1, 0, 1)
+	toLens = if toLens.Magnitude > 1e-3 then toLens.Unit else Vector3.zero
 	local bones, greens = pieces()
 	for from, wanted in { [bones] = Tune.BONES, [greens] = Tune.GREENS } do
 		if #from == 0 then continue end
 		local count = thrownPieces.Allowed(made, wanted, (middle - camera.CFrame.Position).Magnitude)
+		local last = from[#from]
+		local many = if last.Name == Tune.ARM and #from > 1 then #from - 1 else #from
 		for i = 1, count do
-			local bone = wreck.Rig:FindFirstChild(FROM[(i - 1) % #FROM + 1], true)
+			local isArm = i == 1 and many < #from
+			local piece = if isArm then last else from[(i - 1) % many + 1]
+			local source = if isArm then Tune.ARM_FROM else FROM[(i - 1) % #FROM + 1]
+			local bone = wreck.Rig:FindFirstChild(source, true)
 			local at = if bone and bone:IsA("Bone") then bone.TransformedWorldCFrame.Position else middle
 			local turn = random:NextNumber(0, math.pi * 2)
 			local away = Vector3.new(math.cos(turn), 0, math.sin(turn))
+			if away:Dot(toLens) > Tune.LENS then away = -away end
 			thrownPieces.ThrowHero(
 				made,
-				from[(i - 1) % #from + 1],
+				piece,
 				nil,
 				at + away * random:NextNumber(0.5, 2),
 				away * between(Tune.OUT) + Vector3.yAxis * between(Tune.LIFT),
@@ -274,9 +291,8 @@ function Wreck.Step(wreck: TWreck, dt: number)
 	-- Every frame: the clip keys Root too (at rest), and its write lands before this one.
 	wreck.Root.Transform = wreck.Pose
 	local track = wreck.Track
-	if not wreck.IsLying and track.Length > 0 and track.TimePosition >= track.Length - Tune.END_MARGIN then
-		wreck.IsLying = true
-	end
+	local nearly = track.TimePosition + math.max(dt, 1 / 30) * Tune.END_FRAMES
+	if not wreck.IsLying and track.Length > 0 and nearly >= track.Length then wreck.IsLying = true end
 	local rate = if wreck.IsLying then 0 elseif wreck.IsDown then TimeCore.TimeScale else Tune.HELD
 	if rate ~= wreck.Rate then
 		wreck.Rate = rate

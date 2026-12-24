@@ -24,6 +24,7 @@ local EconomyService = require(script.Parent.EconomyService)
 local EnemiesService = require(script.Parent.EnemiesService)
 local EnemyMovementService = require(script.Parent.EnemyMovementService)
 local NavService = require(script.Parent.NavService)
+local Foot = require(script.Parent.Parent.Utils.navFoot)
 local crowdFlow = require(script.Parent.Parent.Utils.crowdFlow)
 local director = require(script.Parent.Parent.Utils.director)
 local passives = require(script.Parent.Parent.Utils.passives)
@@ -40,6 +41,7 @@ local BannerCore = require(ReplicatedStorage.Shared.Core.BannerCore)
 local ChestsCore = require(ReplicatedStorage.Shared.Core.ChestsCore)
 local EnemiesCore = require(ReplicatedStorage.Shared.Core.EnemiesCore)
 local RoundCore = require(ReplicatedStorage.Shared.Core.RoundCore)
+local StoryScenesCore = require(ReplicatedStorage.Shared.Core.StoryScenesCore)
 local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
 local Components = require(ReplicatedStorage.GlobalShared.ECS.Components)
 local Tags = require(ReplicatedStorage.GlobalShared.ECS.Tags)
@@ -75,6 +77,20 @@ local Tune = table.freeze({
 	RING_MIN_RADIUS = 60,
 	RING_MAX_RADIUS = 85,
 	SPAWN_TRIES = 6,
+	-- A body an opening leaves standing (BeginStanding) has nothing walling the floor STAND_OPEN round it, no other within
+	-- STAND_GAP, no player within STAND_NEAR and STAND_CLEAR to walk to the nearest (12 studs a second): looked for from where
+	-- the scene left it, STAND_STEP further each time on STAND_SIDES sides, STAND_FAR at most. They stand STAND_STILL seconds
+	-- before they come.
+	STAND_OPEN = 1.5,
+	STAND_GAP = 4,
+	STAND_NEAR = 45,
+	STAND_CLEAR = 55,
+	STAND_STEP = 3,
+	STAND_SIDES = 16,
+	STAND_FAR = 90,
+	STAND_STILL = 2,
+	-- And nobody is hurt for this long as they land.
+	STAND_SHIELD_SECONDS = 3,
 	-- The HUD's enemies-left count goes out at most this often; a volley that kills thirty is one message.
 	REMAINING_INTERVAL = 0.1,
 	-- A body taken out for an event's room (MakeRoom) is best this far from every standing player: one just behind a
@@ -188,9 +204,8 @@ local skipOpensAt = 0
 local wavesHeldUntil = 0
 -- Whoever holds a boss whose way is done (HoldBossArrival), by their word.
 local bossHolders: { [string]: true } = {}
--- The run's mission's data, for its bosses, and those of its bosses that come once and have fallen (TMission.BossesOnce).
+-- The run's mission's data, for its bosses.
 local mission: TData.TMission? = nil
-local fallenOnce: { [number]: true } = {}
 -- Whether a rest owed waits (HoldRestArrival).
 local isRestHeld = false
 -- Whether the newest wave could be skipped when last looked at, so the moment it can is a count of its own.
@@ -205,6 +220,9 @@ local roundOf: { [jecs.Entity<any>]: TOpenRound } = {}
 local bosses: { [jecs.Entity<any>]: boolean } = {}
 -- Bosses up outside any round (the console's `boss`): no round counts them, so no clear waits on them (HoldForBoss).
 local loneBosses: { [jecs.Entity<any>]: boolean } = {}
+-- The bodies an opening left standing that have not come on yet, and the game clock they do (BeginStanding).
+local standing: { jecs.Entity<any> } = {}
+local standingUntil = 0
 local spawnAccumulator = 0
 local random = Random.new()
 local reusableRoots: { BasePart } = {}
@@ -297,6 +315,11 @@ function RoundService.BossesBeaten(): number
 	return bossesFallen
 end
 
+-- Whether a boss has come and gone this run (or its turn passed with none to send): the next one is a long way off.
+function RoundService.IsPastBoss(): boolean
+	return way.Number > 1
+end
+
 -- A boss has fallen and its rest is owed or open (RestService's, its extraction included, until EndRest): no upgrade
 -- pod comes until the players have picked whether to go.
 function RoundService.IsRestTime(): boolean
@@ -359,12 +382,8 @@ local function countRemaining(): number
 	return remaining
 end
 
-local function hasFallen(bossId: number): boolean
-	return fallenOnce[bossId] == true
-end
-
 local function getBoss(bossNumber: number): TData.TEnemy?
-	return RoundCore.GetBoss(bossNumber, RoundService.MapName, ENEMIES, EnemiesCore.HasModel, mission, hasFallen)
+	return RoundCore.GetBoss(bossNumber, RoundService.MapName, ENEMIES, EnemiesCore.HasModel, mission)
 end
 
 -- The boss the way leads to, or the one coming or up; nil on a map with none.
@@ -372,11 +391,10 @@ function RoundService.NextBoss(): TData.TEnemy?
 	return getBoss(way.Number)
 end
 
--- The run's mission from now on (nil for none; MissionsService's), with none of its bosses fallen.
+-- The run's mission from now on (nil for none; MissionsService's).
 function RoundService.SetMission(data: TData.TMission?)
 	mission = data
 	RoundService.MissionName = if data then data.Name else nil
-	table.clear(fallenOnce)
 end
 
 -- Boss `way.Number` has fallen (or its way ended with none, on a map without one): its rest is owed, and the way to the
@@ -567,7 +585,7 @@ function RoundService.Rest()
 	RoundService.OnRestStarted:Fire(round)
 end
 
--- The run's mission is done: a rest as after a boss, once nothing is left open. In a countdown with nothing open it
+-- The run's mission is done with its boss gone already: a rest as after a boss, once nothing is left open. In a countdown with nothing open it
 -- comes now, in front of the wave that was counted down to.
 function RoundService.OweRest()
 	if RoundService.State == ERoundState.Idle or RoundService.State == ERoundState.Resting then return end
@@ -646,11 +664,15 @@ function RoundService.SendState(player: Player)
 	checkVotes()
 end
 
--- A new run, from round 1.
-function RoundService.Begin()
+local function openRun()
 	RoundService.LastCleared = 0
 	table.clear(lateJoiners)
 	RoundService.OnRunBegan:Fire()
+end
+
+-- A new run, from round 1 (its first wave out already: BeginStanding).
+function RoundService.Begin()
+	openRun()
 	RoundService.Prepare(1)
 end
 
@@ -666,6 +688,7 @@ function RoundService.Stop()
 	table.clear(steadyRuns)
 	table.clear(paces)
 	table.clear(surges)
+	table.clear(standing)
 	wavePour = 1
 	squadPour = 1
 	table.clear(loneBosses)
@@ -959,6 +982,112 @@ local function nextBody(open: TOpenRound): TData.TEnemy?
 	end
 
 	return EnemiesService.Room(RoundCore.Draw(open.Pool, open.PoolWeight, random:NextNumber()), open.Pool)
+end
+
+-- What walking to each of the `count` players gathered costs from everywhere, flooded now: their own fields are of where they
+-- stood before they landed.
+local function walksTo(count: number): { buffer }
+	local walks: { buffer } = {}
+	local nav = ArenaCore.Nav
+	if not nav then return walks end
+	for player = 1, count do
+		local at = reusableRoots[player].Position
+		local node = ArenaCore.NodeAt(nav, at.X, at.Y, at.Z, 0)
+		if node ~= ArenaCore.NO_NODE then table.insert(walks, NavService.DistTo(nav, node)) end
+	end
+
+	return walks
+end
+
+-- Whether a body at `spot` has STAND_CLEAR to walk to every player gathered (`walks`), and a way to them.
+local function isFarOff(spot: vector, count: number, walks: { buffer }): boolean
+	for player = 1, count do
+		local at = reusableRoots[player].Position
+		local dx, dz = at.X - spot.x, at.Z - spot.z
+		if dx * dx + dz * dz < Tune.STAND_NEAR * Tune.STAND_NEAR then return false end
+	end
+	local nav = ArenaCore.Nav
+	if not nav then return true end
+	local node = ArenaCore.NodeAt(nav, spot.x, spot.y + 0.5, spot.z, 0)
+	if node == ArenaCore.NO_NODE then return false end
+	for _, walk in walks do
+		local cost = buffer.readu32(walk, node * 4)
+		if cost == NavService.INF then return false end
+		if cost * ArenaCore.CELL_SIZE / ArenaCore.COST_ORTHOGONAL < Tune.STAND_CLEAR then return false end
+	end
+
+	return true
+end
+
+-- The open floor nearest `at` for a body to stand on, off those in `taken` and far from the players (isFarOff); nil with
+-- none in STAND_FAR.
+local function pickStand(at: Vector3, taken: { vector }, count: number, walks: { buffer }): vector?
+	local nav = ArenaCore.Nav
+	for reach = 0, Tune.STAND_FAR, Tune.STAND_STEP do
+		local sides = if reach == 0 then 1 else Tune.STAND_SIDES
+		for i = 1, sides do
+			local angle = i / sides * 2 * math.pi
+			local x, z = at.X + math.cos(angle) * reach, at.Z + math.sin(angle) * reach
+			local floorY = if nav then pickReachableFloor(nav, nil, x, z) else ArenaCore.FlatY
+			local spot = if floorY then vector.create(x, floorY, z) else nil
+			if not spot or not Foot.IsOpen(spot, Tune.STAND_OPEN) then continue end
+			local isClear = true
+			for _, other in taken do
+				if vector.magnitude(other - spot) < Tune.STAND_GAP then
+					isClear = false
+					break
+				end
+			end
+			if isClear and isFarOff(spot, count, walks) then return spot end
+		end
+	end
+
+	return nil
+end
+
+-- A new run whose opening scene showed its first wave come out of the floor: that wave is on at once, with no countdown,
+-- its first bodies up already for everybody, as near where the scene left them (`stands`, in the world) as leaves the squad
+-- room to breathe: STAND_CLEAR to walk, and they stand STAND_STILL seconds before they come. Called once the squad is stood
+-- where it lands. One with no floor for it, and the rest of the wave, pour in as any wave's.
+function RoundService.BeginStanding(stands: { StoryScenesCore.TStand })
+	openRun()
+	RoundService.Round = 1
+	fight()
+	local open = openRounds[1]
+	if not open then return end
+
+	CharacterService.ShieldAll(Tune.STAND_SHIELD_SECONDS)
+	local count = gatherRoots()
+	local walks = walksTo(count)
+	local taken: { vector } = {}
+	standingUntil = TimeCore.GameClock + Tune.STAND_STILL
+	for _, stand in stands do
+		if open.ToSpawn <= 0 or not EnemiesService.HasRoom() then break end
+		local spot = pickStand(stand.At, taken, count, walks)
+		if not spot then continue end
+		local own = if stand.Id then ENEMIES[stand.Id] else nil
+		local enemyData = if own and SwitchesCore.IsEnemyOn(own) then own else nextBody(open)
+		if not enemyData then break end
+		local instanceId, enemyEntity =
+			EnemiesService.Spawn(enemyData.Id, spot, open.HealthScale, open.DamageScale, open.SpeedScale, 0, true)
+		if not instanceId or not enemyEntity then break end
+		table.insert(taken, spot)
+		-- Wherever each camera is under the black: one told of later would come into the picture out of nothing.
+		EnemiesService.ShowBodyToEveryone(instanceId)
+		EnemyMovementService.Lock(enemyEntity, EnemyWorld:get(enemyEntity, Components.Yaw) or 0)
+		table.insert(standing, enemyEntity)
+		track(open, enemyEntity)
+		open.ToSpawn -= 1
+	end
+end
+
+-- Those an opening left standing come on once their time is up.
+local function stepStanding()
+	if #standing == 0 or TimeCore.GameClock < standingUntil then return end
+	for _, enemyEntity in standing do
+		EnemyMovementService.Lock(enemyEntity, nil)
+	end
+	table.clear(standing)
 end
 
 -- Oldest round first, so a skipped wave finishes pouring in before the next one starts.
@@ -1439,10 +1568,6 @@ end
 -- A kill and a removal alike: a body that fell out of the map is no longer one to kill.
 EnemiesService.OnEnemyRemoving:Connect(function(enemyEntity: jecs.Entity<any>, isKilled: boolean)
 	loneBosses[enemyEntity] = nil
-	-- Killed, wherever it came from: one only taken away (a run cleared, a fall off the map) comes again.
-	local once = if isKilled and mission then mission.BossesOnce else nil
-	local dataId = if once then EnemyWorld:get(enemyEntity, Components.DataId) else nil
-	if once and dataId and table.find(once, dataId) then fallenOnce[dataId] = true end
 	burrowing[enemyEntity] = nil
 	crowdFlow.Forget(flowWatch, enemyEntity)
 	local open = roundOf[enemyEntity]
@@ -1560,6 +1685,7 @@ RunService.Heartbeat:Connect(function(dt: number)
 	if TimeCore.IsPaused then return end
 	local state = RoundService.State
 	if state ~= ERoundState.Idle then stepShares() end
+	stepStanding()
 	-- The way fills with time while waves are counted down or fought, never in a rest or under a console's boss.
 	local now = TimeCore.GameClock
 	local elapsed = math.max(now - wayClockAt, 0)

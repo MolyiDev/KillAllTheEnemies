@@ -34,7 +34,8 @@ export type TKind = {
 }
 
 local EventKinds: { [string]: TKind } = table.freeze({
-	-- The run's mission (MissionsController): what it is for as it starts, and the way home once it is done.
+	-- The run's mission (MissionsController): what it is for as it starts, and once it is done the way home, or the boss
+	-- that stands before it (the kinds named BossNext, which HudController picks while none has fallen).
 	MissionOn = table.freeze({
 		Icon = EIcons.MeteorCrystal,
 		Accent = Color3.fromRGB(226, 110, 255),
@@ -47,21 +48,68 @@ local EventKinds: { [string]: TKind } = table.freeze({
 		End = "Won",
 		Power = ERarities.Mythic,
 	}),
+	MissionBossNext = table.freeze({
+		Icon = EIcons.MeteorCrystal,
+		Accent = Palette.Green,
+		Words = Translate.Mark("NOW KILL THE BOSS!"),
+		End = "Won",
+		Power = ERarities.Mythic,
+	}),
+	-- The same for the drill's (Data/Missions/Drill's Accent).
+	MissionDrillOn = table.freeze({
+		Icon = EIcons.MegaDrill,
+		Accent = Palette.Gold,
+		Words = Translate.Mark("GUARD THE DRILL"),
+	}),
+	MissionDrillDone = table.freeze({
+		Icon = EIcons.MegaDrill,
+		Accent = Palette.Green,
+		Words = Translate.Mark("PODS ARE COMING!"),
+		End = "Won",
+		Power = ERarities.Mythic,
+	}),
+	MissionDrillBossNext = table.freeze({
+		Icon = EIcons.MegaDrill,
+		Accent = Palette.Green,
+		Words = Translate.Mark("NOW KILL THE BOSS!"),
+		End = "Won",
+		Power = ERarities.Mythic,
+	}),
+	-- The same for Bravo's (Data/Missions/Bravo's Accent).
+	MissionBravoOn = table.freeze({
+		Icon = EIcons.BravoHead,
+		Accent = Color3.fromRGB(89, 191, 255),
+		Words = Translate.Mark("RESCUE BRAVO"),
+	}),
+	MissionBravoDone = table.freeze({
+		Icon = EIcons.BravoHead,
+		Accent = Palette.Green,
+		Words = Translate.Mark("PODS ARE COMING!"),
+		End = "Won",
+		Power = ERarities.Mythic,
+	}),
+	MissionBravoBossNext = table.freeze({
+		Icon = EIcons.BravoHead,
+		Accent = Palette.Green,
+		Words = Translate.Mark("NOW KILL THE BOSS!"),
+		End = "Won",
+		Power = ERarities.Mythic,
+	}),
 	-- The same for the T-Rex's, and a piece of his armor cracked in an ambush.
-	TRexOn = table.freeze({
-		Icon = EIcons.SkeletonTRex,
+	MissionTRexOn = table.freeze({
+		Icon = EIcons.CrystalTRex,
 		Accent = REX_ACCENT,
 		Words = Translate.Mark("BREAK HIS ARMOR"),
 	}),
-	TRexDone = table.freeze({
-		Icon = EIcons.SkeletonTRex,
+	MissionTRexDone = table.freeze({
+		Icon = EIcons.CrystalTRex,
 		Accent = Palette.Green,
 		Words = Translate.Mark("PODS ARE COMING!"),
 		End = "Won",
 		Power = ERarities.Mythic,
 	}),
 	TRexCracked = table.freeze({
-		Icon = EIcons.SkeletonTRex,
+		Icon = EIcons.CrystalTRex,
 		Accent = REX_ACCENT,
 		Words = Translate.Mark("HE WILL BE BACK"),
 		End = "Won",

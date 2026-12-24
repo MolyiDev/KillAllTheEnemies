@@ -89,6 +89,7 @@ export type TCraterShape = { OpenAt: Vector3?, OpenRadius: number?, Size: number
 -- Every pool made, for Standing.
 local pools: { TPool } = {}
 local random = Random.new()
+local isWhole = false
 -- Each template's size, read once: a property read is an engine call, and a crater asks for every slab.
 local sizes: { [BasePart]: Vector3 } = {}
 -- What each pooled slab was last dressed as: a property read back is an engine call, and most floors are one material.
@@ -113,6 +114,17 @@ function brokenFloor.NewPool(name: string, limit: number, params: RaycastParams?
 	}
 	if not place then table.insert(pools, pool) end
 	return pool
+end
+
+-- Parked slabs built ahead of a fight, `most` a call and as many of each of `templates`, until `pool` holds `target` in
+-- all: true once it does. A crater's sixty built as it opens are a long frame in the middle of its blow (motorParts.Warm).
+function brokenFloor.Warm(pool: TPool, templates: { BasePart }, target: number, most: number): boolean
+	if #templates == 0 then return false end
+	local parts = pool.Parts
+	for _ = 1, most do
+		if motorParts.Warm(parts, templates[parts.Count % #templates + 1], target, 1) then return true end
+	end
+	return false
 end
 
 -- Every slab in every pool of the arena back under the floor at once (a run starting over: TimeController).
@@ -269,6 +281,11 @@ local function drawSize(width: NumberRange, depth: NumberRange, height: NumberRa
 	) * scale
 end
 
+-- While `isOn` no blow leaves a crater (a story scene's lens on the floor, behind where its slabs would stand).
+function brokenFloor.KeepWhole(isOn: boolean)
+	isWhole = isOn
+end
+
 -- A crater of rings of `templates` (narrowest first) round `center`, out to `radius`, in `color`, each ring rising as
 -- the blow's shock passes it and standing about `hold` seconds. `shape` changes it: with `OpenAt`, no slab stands
 -- within `OpenRadius` of that point (a crater left open on one side, where the blow went on: a point past the rim on
@@ -283,7 +300,7 @@ function brokenFloor.Crater(
 	hold: number,
 	shape: TCraterShape?
 )
-	if #templates == 0 then return end
+	if #templates == 0 or isWhole then return end
 	local rings = math.clamp(math.round(radius / Tune.RING_EVERY), 1, Tune.RINGS_MAX)
 	local size = if shape and shape.Size
 		then shape.Size

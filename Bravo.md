@@ -44,5 +44,9 @@ The photo is the key to the rest: it is the same four with nothing to fear. Each
 their beat in the dig and in their crystal (**the same line of the body, near enough that one could be laid over the
 other**), so the crystals are remembered in the photo and the photo is remembered at the crystals.
 
+In the crystals each is caught half in and half out (the user's, 2026-12-24), face, hands and gun out, the rest of them inside: a trooper standing free beside their crystal, or
+hidden whole in it, is wrong. Mira's rifle is stuck through the next crystal, a hand past her fingers. `Client/Utils/bravoShut` seats them; look with
+`Assets/cinematics/bravo_shut/field.sh <label>`.
+
 What comes later keeps to it as well: a trooper freed in the Rescue Bravo mission (PlanMissions.md), their lines, faces
 (`bravoFace`) and portraits, their pods and anything sold or given in their name.

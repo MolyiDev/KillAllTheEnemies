@@ -695,8 +695,10 @@ local function onStand(run: TStory, from: Vector3)
 	CameraController.Shake(Tune.ANGER_SHAKE, Tune.SHAKE_ROUGHNESS, Tune.ANGER_SHAKE_SECONDS)
 	SoundsCore.PlayFlatNamed("Station.Field", "Anger")
 	-- The T-Rex's sounds came with the match and the client lets go of them in a minute or two; a run fetches them again at
-	-- each countdown, and the tutorial has none: his bite was heard after his scene.
+	-- each countdown, and the tutorial has none: his bite was heard after his scene. The Cannon's and the voices are the
+	-- tutorial's own.
 	warmAssets.Refresh()
+	warmAssets.Next("Place Tutorial")
 	local untilAt = TimeCore.GameClock + TutorialCore.STAND
 	run.StandUntil = untilAt
 	run.StandShown = -1
@@ -848,10 +850,10 @@ local function onDown(run: TStory, from: Vector3)
 	light.Parent = part
 	-- Out of the hollow it leaves in him.
 	local wreck = run.Wreck
-	from = (if wreck then Wreck.Hollow(wreck) else nil) or from
-	part.CFrame = CFrame.new(from)
+	local hollow = (if wreck then Wreck.Hollow(wreck) else nil) or from
+	part.CFrame = CFrame.new(hollow)
 	shard.Parent = Workspace
-	run.Shard, run.ShardFrom, run.ShardSince = shard, from, os.clock()
+	run.Shard, run.ShardFrom, run.ShardSince = shard, hollow, os.clock()
 	run.ShardCaughtAt, run.ShardTrailAt = nil, 0
 	run.ShardHand = StationController.ShardMoment(TutorialCore.SHARD_FLIGHT)
 	-- His remains stay where he fell, his heap laid there once his body lies still.
@@ -862,7 +864,7 @@ local function onDown(run: TStory, from: Vector3)
 	end)
 	-- His armor bursts where the beam found him.
 	meteorFx.Burst(from - Vector3.yAxis * 6, from, 8)
-	siegeFx.Chips(from, 20, TutorialCore.GREEN)
+	siegeFx.Chips(hollow, 20, TutorialCore.GREEN)
 	SoundsCore.PlayFlatNamed("Bosses.TRex", "ShieldBreak")
 	SoundsCore.PlayFlatNamed("Bosses.TRex", "Shatter")
 	-- Its flight and the hand closing on it (SHARD_FLIGHT) in one.
@@ -913,7 +915,6 @@ local function onEscape(run: TStory, at: Vector3, door: Vector3)
 			ClientNetworkCutscenes.TutorialBeat.Fire(EBeats.Lift)
 			siegeFx.Wave(frame.Position, 45, 0.5, Color3.fromRGB(255, 196, 120), 3, true)
 		elseif beat == "Clear" then
-			if run.Field then Field.Unmark(run.Field) end
 			ClientNetworkCutscenes.TutorialBeat.Fire(EBeats.Clear)
 		elseif beat == "Results" then
 			run.CloseResults = Screens.Results()
@@ -1179,7 +1180,7 @@ local function step(dt: number)
 	local run = story
 	if not run then return end
 	local field = run.Field
-	if field then Field.Step(field, dt) end
+	if field then Field.Step(field, dt, StationController.IsSceneUp()) end
 	local ray = run.Ray
 	if ray then
 		local isAlive, isLanded = Ray.Step(ray, TimeCore.GameClock, dt * TimeCore.TimeScale, TimeCore.TimeScale)

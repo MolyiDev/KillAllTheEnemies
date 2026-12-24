@@ -130,6 +130,8 @@ Lune numbers are interpreter numbers. In Studio, on the real map:
 
 One line each; the doc pointer has the rest.
 
+- **Missions for Robux** (PlanMissions.md section 2, the ladder): the three products are made (2026-12-24), nothing published. Still to
+  play: a real purchase, and a mission finished in the Game place (its goal saved, the pods only with the boss's fall).
 - **COLORS pass** (Models.md 63): look by eye in a playtest at a painted glow (a crystal, the Lich Crown's soul)
   beside its own, and at a painted trick in the range; `PaintBlob` icon (subject in `Assets/ui/rendered/STYLE.md`); the
   pass's own icon uploaded to the game pass and its gift product (both carry Roblox's placeholder); a paint sound round

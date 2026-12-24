@@ -18,6 +18,7 @@ return table.freeze({
 	HomeSafe = 0,
 	MadScientist = 0,
 	BugSpray = 1556701768057485,
+	BoneToPick = 0,
 	SquadGoals = 1268272810958832,
 	NobodyLeftBehind = 2883775408301790,
 	FullyLoaded = 1661695073332231,

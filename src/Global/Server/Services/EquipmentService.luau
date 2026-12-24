@@ -623,10 +623,27 @@ EquipmentService.OnStart = function()
 	if HAS_LOCKER then PurchasesService.Register(EProducts.OutfitSlot, grantOutfitSlot, true) end
 end
 
+-- Whoever beat a version of a boss before its piece was in the game (or while it was switched off) is given it.
+local function giveVersionPieces(save: TSave, profile: TProfile.TProfile): boolean
+	local fights = profile.BossFights
+	if not fights then return false end
+	local hasGiven = false
+	for _, item in EquipmentCore.VERSION_PIECES do
+		local enemy = DataCore.Enemies.ById[(item.Drop :: TData.TEquipmentDrop).Enemy]
+		if not fights[enemy.Name] or EquipmentCore.IsOwned(save, item) then continue end
+		if not SwitchesCore.IsOn("Equipment", item.Name) then continue end
+		save.Owned[item.Name] = true
+		hasGiven = true
+	end
+
+	return hasGiven
+end
+
 EquipmentService.OnDataLoaded = function(player: Player)
 	local profile = DatabaseService.Get(player)
 	if not profile then return end
 	followClasses(player, profile)
+	change(player, giveVersionPieces)
 	-- A save from before a look taken off forgot its paint (EquipmentCore.Wear), read once its class looks are given.
 	change(player, EquipmentCore.ForgetUndrawn)
 	profile = DatabaseService.Get(player) :: TProfile.TProfile

@@ -1,7 +1,8 @@
 --!nonstrict
 -- The missions on the planet (MissionMapController says where each stands): a badge a mission on a stem from its place, with
 -- its picture and its word; picked, it grows into its colour and its brackets close; round the back, it waits on the
--- globe's rim pointing over the edge. One not open yet stands darkened with what opens it, and can be pressed to read.
+-- globe's rim pointing over the edge. One not open yet stands darkened behind its padlock, and can be pressed to read;
+-- as it unlocks on its page the badge's own padlock gives with it, and the badge takes the hit.
 -- Over them the friends' votes: each one's head flies from its seat onto the badge it votes for and hops over when they
 -- change their mind; with everybody's on one they turn gold. The host sees them and picks. As the party is made,
 -- corners fly in from far out onto the outline of the mission's badge, which takes the hit and goes.
@@ -20,9 +21,9 @@ local MissionsCore = require(ReplicatedStorage.GlobalShared.Core.MissionsCore)
 local PadsCore = require(ReplicatedStorage.Shared.Core.PadsCore)
 local Parts = require(script.Parent.Parts)
 local Seats = require(script.Parent.Seats)
+local padlock = require(script.Parent.Parent.Parent.Parent.Utils.padlock)
 local Types = require(script.Parent.Parent.Types)
 local TData = require(ReplicatedStorage.Types.TData)
-local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 
 local create = vide.create
 local derive = vide.derive
@@ -104,9 +105,10 @@ local function badge(
 	local isPicked = derive(function(): boolean
 		return chosen() == mission.Id
 	end)
-	local isOpen = derive(function(): boolean
-		return Parts.IsMissionOpen(state, mission.Id)
+	local lock = Parts.MissionLock(state, function(): number
+		return mission.Id
 	end)
+	local isLocked = lock.IsLocked
 	local since = derive(function(): number
 		return state.Now() - state.ChoosingAt() - Timing.BORN - Timing.STAGGER * (index - 1)
 	end)
@@ -144,6 +146,7 @@ local function badge(
 		ringAt(UiClock.Now())
 	end
 	Parts.OnChange(isPicked, hit)
+	Parts.OnChange(lock.HasPopped, hit)
 	-- The corners coming in on it as the party is made (0 to 1), and the hit as they land.
 	local locking = derive(function(): number
 		return if isPicked() then Progress(made(), Timing.LOCK_DELAY, Timing.LOCK) else 0
@@ -294,9 +297,7 @@ local function badge(
 				BackgroundColor3 = Color3.fromRGB(12, 8, 26),
 				BackgroundTransparency = 0.4,
 				BorderSizePixel = 0,
-				Visible = function()
-					return not isOpen()
-				end,
+				Visible = isLocked,
 				ZIndex = 4,
 				create("UICorner")({ CornerRadius = UDim.new(0, 3) }),
 			}),
@@ -345,18 +346,14 @@ local function badge(
 			BackgroundTransparency = 1,
 			Image = mission.Picture,
 			ImageColor3 = function()
-				return if isOpen() then Palette.White else Parts.LOCKED
+				return if isLocked() then Parts.LOCKED else Palette.White
 			end,
 			ZIndex = 5,
 		}),
-		Components.Picture(EIcons.Lock, {
-			Name = "Padlock",
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.new(0.5, 0, 0.5, -6),
-			Size = Components.PictureBox(Layout.LOCK),
-			Visible = function()
-				return not isOpen()
-			end,
+		padlock.Build({
+			Unlocking = lock.Unlocking,
+			At = Vector2.new(Layout.BADGE / 2, Layout.BADGE / 2 - 6),
+			Longest = Layout.LOCK,
 			ZIndex = 6,
 		}),
 		create("Frame")({

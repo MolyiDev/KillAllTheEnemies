@@ -1977,3 +1977,59 @@ Whole scenes scored at once, on their finished films. Every pick was "everything
 - **What the game plays by itself is laid under a scene before it is judged**: the pods' legs were heard while only a tail was seen, and four falls drowned the beat the scene is about. EyeFire brings its own cue.
 - **A held note after a blow is a chord**: the light's swell stays under the word and dies there.
 - **A cut that starts before its hit is levelled on hiss**: a file of four steps is cut from the frame each lands (`survey` its envelope), or a short piece comes out as loud noise (over 0.7 of it above 2 kHz gave it away).
+
+### The Crystal T-Rex's fight (`Review/TRexFight/`, 40 moments, C for 39 in two rounds, 80 files shipped 2026-12-24)
+
+- **Judge a fight's sounds on the fight's own code**: the page's films run the real `BossController` on ror (`Assets/effects/crystalrex/film.sh`) with a stand-in for the boss's sounds module that prints every moment as it is asked for (`films/cues.luau`), so each
+  sound is laid on the second, the gap and the wind-up the game gives it. It found what no film of a clip shows: every footfall already played (six moments had a foot of their own in them), a breath over the wind-ups, one tear for nine crystals, a moment never called.
+- **A row the server raises piece by piece is a bag of short takes that run into each other** (0.6 s each, one every 0.2 s), never one long file: the same cue then serves a wall, a star of rays and any tempo.
+- **An attack's wind-up is measured against a held gun with its hits and kills** (-13.2 now), not against the blow after it: at -13 it was level with the bed, at -11 it is over it.
+- **A bare or wounded giant keeps its weight**: his quick short step with the heart bare was sent back ("He is still massive, it strange if his steps didn't sound as deep as in its normal form"). A state changes what is on him, never how heavy he lands.
+- **A scene's cue borrowed by a fight comes far down**: a scene plays flat, so its line has no Min, and at 63 studs it was 16 dB under what the page played. Give it a line of its own in the fight's bank, the same id with the fight's rolloff.
+- **What breaks a move is not one of its sounds**: the crack that sent him under was faded with the move it cut. Read a playtest's cues for Volume 0.
+
+### The Queen's six scenes (`Review/QueenStory/`, 70 moments, all picked by the user in two rounds, 2026-12-24)
+
+The T-Rex's method on 117 s at once; `queen_kit.py` has her voice, silk, steel, bone, shell and eggs, `scenes.py` the mix.
+
+- **Read a scene's beats out of its own script**: wrap the `Scene` class's calls (`play`, `spray`, `knock`, `strand`, `pod`) and every blow, thread and knock comes out with its second. A clip file's clock may not be the film's (m2_entrance: 0.45 s ahead).
+- **One creature in two bodies** is the same recordings at two speeds with one thing of its own each: the bone one through a hollow box's short ring, the red one with gunge that follows her cry's own loudness.
+- **Silk is never a note**: two rubber bands a few semitones apart, slowed, with a rope's creak. One alone sings.
+- **A cue a scene is its air** (15 to 22 s): it holds its breath at every hush, and a scene stopped early must fade it (`SoundsCore.PlayFlatNamed` hands the Sound back for that).
+- **A crowd's own cues under a scene are counted**: seven monsters climbing out at their own Volume stood 3 dB over the boss; four at 0.45 sit under her.
+- **Silk is ropes under load**: plucked bands over half of a cue with steel edges ticking were sent back beside one that was half creaks and 1% steel. Measure the share of each family in what they liked before remaking what they did not.
+- **A monster in a scene sounds as it does in a match**: its own bank, Volume, distance and feet, never a groan like it.
+- **A boss's scream in a scene is the scream it has**: a new one in the same voice was missed as "the scream of before". One, not three, unless the body throws three.
+- **A cry has an end**: held to its break, then sagging 0.35 to 0.5 s under what comes next, ducked there and never cut (cut dead only where a blow does it).
+- **One leg is told apart by being heard over the body**: a bed of everything moving hid which leg it was; its own touches 6 dB over it, a little to its side, said so.
+
+### The Red Queen's fight (`Review/RedQueenFight/`, 33 moments, C for 32 and one mix in one round, 69 files shipped 2026-12-24)
+
+- **A bank may come after its hooks**: `redQueenSounds` skips a cue with no line in the bank, so a fight goes live and is playtested before its round is answered. Its builds and gaps are read by the film's stand-in out of the game's own file, so page and game never differ.
+- **A wind-up's end is found, not timed**: the wind before her blades ended 0.35 s early on a lane whose floor began further on. The code asks the floor where the blow will be, then starts the cue its own length before.
+- **What flies is carried** (`Follow`): a one-shot left where it began slides into one ear at 80 studs a second. A pass-by starts before she is beside the listener, from her speed.
+- **A sound for as long as something lasts is longer than its longest, and let go** (0.1 s, its end's own blow over it). Over a hollow of a few frames it is not out: two frames off the floor played the end and began it again.
+- **What grows over a fight is numbered files for its marks** (each thread, each egg, counted from the last so the last is always the biggest) and Volume for the rest (0.76 to 1 over five passes).
+- **Count what A and B share before the page**: built on one core they were 0.6 to 0.75 alike and 1 to 1.5 dB apart in colour, which is one idea twice. Two ideas are under 0.4 and over 2.
+- **Everything together buries a crack**: the layers that swell in over its first 0.1 s go 4 to 6 dB down in C.
+- **The one that was not C was a thing the boss already does**: the thread she shoots keeps the bone Queen's own shot in front (0.8 dB down) with the new one behind it (7 down). A move both bodies share is offered with today's inside it.
+
+### The breaker's ray (`Review/Breaker/`, 11 moments, C for every one in one round, 15 files shipped 2026-12-24)
+
+Rescue Bravo's machine opening a crystal: three charges and three strikes, the ray held between them, the burst.
+
+- **A held ray is a loop driven by its own width** (`(Power / 7) ^ 0.55`, its pitch with it), so it whispers while it charges and is gone in each breath; what grows into a blow (a charge, the last swell) is a baked file over it.
+- **A strike is two sounds at once, one at each end**: the machine's (hammer, ray) at its mouth and what the crystal takes 64 studs off, levelled together (-6.5 and -9).
+- **Three of a kind that grow are three files, not a bag**: named by their number, so the first is never heard third.
+- **A charge is judged by its brightness as well as its level**: measure the pitch centre an eighth at a time. A loop bent up in speed as its level is drawn (`make_round1.climb`) climbs evenly, where a designed wind-up has bumps of its own.
+- **A buried transient is not heard as weight**: the anvil and the breaking crystal were 10 to 13 dB under the boom until `checks.py` listed them.
+
+### The Crystal Heart and the Egg Sac (`Review/VersionTricks/`, 17 moments, C for every one in one round, 31 files shipped 2026-12-24)
+
+`Equipment/CrystalHeart` and `Equipment/EggSac`, in place of the bosses' own cues they had borrowed. The breaker's kit; what played was offered beside the new ones, and not one of it was kept.
+
+- **What is heard often is levelled by how often, not by how good it is**: the first bake stood 3 to 5 dB over what played, which wins on a page and tires in a match. A crystal every two kills, a bite every half second and feet went 3 to 9 dB under a held gun.
+- **A flight of any length ends on its blow**: one take whose END is the landing, its `TimePosition` moved on by what the flight is short of (`Haul`, `Run`), as a falling crystal is.
+- **A small thing of a boss's has her voice, 4 to 9 semitones up**, over feet no other creature has.
+- **Ten things let go 0.035 s apart are one take with ten cracks in it**, each higher; their arrivals, which the flights space, are a climb.
+- **The game's own log times the page**: the films' stub of `SoundsCore` writes every cue with its second, so a version is heard exactly where the game plays it, on every film.

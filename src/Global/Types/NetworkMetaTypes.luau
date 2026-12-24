@@ -150,8 +150,8 @@ local Queue: any = {
 
 export type Server_Profile_Player_Type = Player
 export type Server_Lobby_PadMember = { UserId: number, Vote: number }
-export type Server_Lobby_MissionRecord = { DifficultyBests: { number }, Shown: number }
-export type Server_Lobby_LobbyRecords = { BossKills: { number }, Missions: { { DifficultyBests: { number }, Shown: number } } }
+export type Server_Lobby_MissionRecord = { DifficultyBests: { number }, Shown: number, IsDone: boolean, IsBought: boolean, IsShown: boolean }
+export type Server_Lobby_LobbyRecords = { BossKills: { number }, Missions: { { DifficultyBests: { number }, Shown: number, IsDone: boolean, IsBought: boolean, IsShown: boolean } } }
 export type Server_Console_BenchOrder = { IsOn: boolean, Filter: string }
 export type Server_Settings_Keybind = { Primary: number, Alt: number }
 export type Server_Settings_Keybinds = {[string]: { Primary: number, Alt: number }}
@@ -180,6 +180,8 @@ export type Server_Held_HeldUpgrade = { Id: number, Level: number, Rarity: numbe
 export type Server_Held_HeldCharge = { Id: number, Count: number }
 export type Server_Missions_EnemyInstanceId_Type = number
 export type Server_Missions_Player_Type = Player
+export type Server_Missions_Pod_Vec_Type = Vector3
+export type Server_Missions_Pod_Type = { At: Vector3, Yaw: number }
 export type Server_Missions_Vec_Type = Vector3
 export type Server_MapCrystals_EnemyInstanceId_Type = number
 export type Server_MapCrystals_Vec_Type = Vector3
@@ -284,6 +286,10 @@ return {
 			},
 			Player = {
 			},
+			Pod = {
+				Vec = {
+				},
+			},
 			Vec = {
 			},
 		},
@@ -364,6 +370,8 @@ return {
 		Console = {
 		},
 		Profile = {
+		},
+		Missions = {
 		},
 	},
 

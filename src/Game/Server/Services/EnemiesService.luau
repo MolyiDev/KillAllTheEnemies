@@ -148,6 +148,9 @@ EnemiesService.OnEnemyRemoving = Signal.new()
 -- (TEnemy.HitReach, the treasure hunt's mounds: EventsService/Kinds/Hunt tells the player to come nearer). Never fired
 -- for a body without one.
 EnemiesService.OnOutOfReach = Signal.new()
+-- (player, enemyEntity), a body standing already has just been told to a player (Enemies.Added sent): whoever has more of
+-- it to tell tells them now (BossService, the crystals a boss left in the floor).
+EnemiesService.OnShownLate = Signal.new()
 -- (enemyEntity, inflictorEntity?, damage) -> whether the blow that puts a boss down waits (StoryScenesService, whose
 -- scene plays before the kill): it stays up, and whoever holds it deals the same kill later, this answering false. Asked
 -- twice for a volley, so it answers the same for one it holds already. Nothing in it may yield.
@@ -351,6 +354,12 @@ local function creditBoss(inflictorEntity: jecs.Entity<any>?, enemyEntity: jecs.
 	bossDamage[player] = (bossDamage[player] or 0) + landed
 end
 
+-- What a blow of `damage` takes off a boss at `health`: no more than what is left above its next phase (HealthStop).
+local function bossTakes(enemyEntity: jecs.Entity<any>, health: number, damage: number): number
+	local stop = EnemyWorld:get(enemyEntity, Components.HealthStop)
+	return if stop then math.min(damage, math.max(health - stop, 0)) else damage
+end
+
 function EnemiesService.GetCount(): number
 	return enemyCount
 end
@@ -441,7 +450,8 @@ local function yawToNearest(position: vector): number
 	return yaw
 end
 
--- Spawns one body at `position` (its feet), with `form` (BannerCore.FORM: the Banner Bearer's standard). Refuses past
+-- Spawns one body at `position` (its feet), with `form` (BannerCore.FORM: the Banner Bearer's standard), climbing out of
+-- the floor if its type does, unless `isUp`: standing there already (a scene has shown it come out). Refuses past
 -- MAX_ALIVE: callers hold their spawns, they do not drop them (RoundService). Returns the instance id and entity, or
 -- nothing when refused.
 function EnemiesService.Spawn(
@@ -450,7 +460,8 @@ function EnemiesService.Spawn(
 	healthScale: number?,
 	damageScale: number?,
 	speedScale: number?,
-	form: number?
+	form: number?,
+	isUp: boolean?
 ): (number?, jecs.Entity<any>?)
 	local enemyData = ENEMIES[dataId]
 	if not enemyData then return nil, nil end
@@ -470,7 +481,7 @@ function EnemiesService.Spawn(
 	-- A body that climbs out of the floor winds up nothing for its rise (attack 0): it stands, unstaggered, and starts
 	-- no attack until its Spawn clip is out of the floor and settling (enemiesUpdate holds a wind-up's walk; stagger
 	-- skips it).
-	local rise = enemyData.RiseSeconds
+	local rise = if isUp then nil else enemyData.RiseSeconds
 
 	-- Every enemy carries the same set, so the whole crowd shares one archetype and every per-tick write in the
 	-- movement update is a plain column store. Immunity leaves on its own timer; Boss is set once at spawn.
@@ -543,7 +554,14 @@ function EnemiesService.Spawn(
 	end
 
 	if #reusablePlayers > 0 then
-		ServerNetworkEnemies.Added.FireList(reusablePlayers, instanceId, dataId, position :: any, true, formOf(enemy))
+		ServerNetworkEnemies.Added.FireList(
+			reusablePlayers,
+			instanceId,
+			dataId,
+			position :: any,
+			not isUp,
+			formOf(enemy)
+		)
 	end
 
 	return instanceId, enemy
@@ -631,12 +649,13 @@ function EnemiesService.Burrow(enemyEntity: jecs.Entity<any>, seconds: number)
 end
 
 -- Brings a body up out of the floor at `position` (its feet), as a spawn comes on: the same body, its health and all,
--- climbing out to everyone who sees the spot and gone for those who held it and do not.
-function EnemiesService.Resurface(enemyEntity: jecs.Entity<any>, position: vector)
+-- climbing out to everyone who sees the spot and gone for those who held it and do not. `isUp`: standing there at once,
+-- with no climb (moved under a scene that hides the crowd).
+function EnemiesService.Resurface(enemyEntity: jecs.Entity<any>, position: vector, isUp: boolean?)
 	local instanceId = EnemyWorld:get(enemyEntity, Components.InstanceId)
 	local enemyData = EnemyWorld:get(enemyEntity, Components.Data)
 	if not instanceId or not enemyData then return end
-	local rise = enemyData.RiseSeconds
+	local rise = if isUp then nil else enemyData.RiseSeconds
 	EnemyWorld:set(enemyEntity, Components.Position, position)
 	EnemyWorld:set(enemyEntity, Components.Velocity, vector.zero)
 	EnemyWorld:set(enemyEntity, Components.Force, vector.zero)
@@ -657,7 +676,7 @@ function EnemiesService.Resurface(enemyEntity: jecs.Entity<any>, position: vecto
 	end
 	if #reusablePlayers > 0 then
 		local form = formOf(enemyEntity)
-		ServerNetworkEnemies.Added.FireList(reusablePlayers, instanceId, enemyData.Id, position :: any, true, form)
+		ServerNetworkEnemies.Added.FireList(reusablePlayers, instanceId, enemyData.Id, position :: any, not isUp, form)
 	end
 	for _, player in reusableHolders do
 		if table.find(reusablePlayers, player) then continue end
@@ -673,6 +692,7 @@ local function onNewlySubscribed(player: Player, instanceId: number)
 	local position = EnemyWorld:get(entity, Components.Position)
 	if not dataId or not position then return end
 	ServerNetworkEnemies.Added.Fire(player, instanceId, dataId, position :: any, false, formOf(entity))
+	EnemiesService.OnShownLate:Fire(player, entity)
 end
 
 -- A body just spawned, shown climbing out of the floor (isArriving) to every player not shown it yet, wherever their
@@ -903,8 +923,12 @@ function EnemiesService.Damage(
 		currentHealth,
 		fromOf(inflictorEntity)
 	)
-	if enemyData.IsBoss then creditBoss(inflictorEntity, enemyEntity, math.min(damage, currentHealth)) end
-	currentHealth -= damage
+	local taken = damage
+	if enemyData.IsBoss then
+		taken = bossTakes(enemyEntity, currentHealth, damage)
+		creditBoss(inflictorEntity, enemyEntity, math.min(taken, currentHealth))
+	end
+	currentHealth -= taken
 	if currentHealth <= 0 and outlives(enemyEntity, enemyData, inflictorEntity) then currentHealth = 1 end
 	if currentHealth <= 0 then
 		EnemiesService.Kill(inflictorEntity, enemyEntity, damage)
@@ -987,9 +1011,13 @@ local function damageBatch(
 			list[#list + 1] = enemyEntity
 			continue
 		end
-		if enemyData.IsBoss then creditBoss(inflictorEntity, enemyEntity, math.min(damage, currentHealth)) end
+		local taken = damage
+		if enemyData.IsBoss then
+			taken = bossTakes(enemyEntity, currentHealth, damage)
+			creditBoss(inflictorEntity, enemyEntity, math.min(taken, currentHealth))
+		end
 
-		currentHealth -= damage
+		currentHealth -= taken
 		if currentHealth <= 0 and outlives(enemyEntity, enemyData, inflictorEntity) then currentHealth = 1 end
 		if currentHealth <= 0 then
 			reusableKilledEntities[#reusableKilledEntities + 1] = enemyEntity

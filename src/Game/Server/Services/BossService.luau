@@ -22,6 +22,7 @@ local EnemyMovementService = require(script.Parent.EnemyMovementService)
 local NavService = require(script.Parent.NavService)
 local TimeService = require(script.Parent.TimeService)
 local crystalRex = require(script.Parent.Parent.Utils.crystalRex)
+local redQueen = require(script.Parent.Parent.Utils.redQueen)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local SwitchesCore = require(ReplicatedStorage.GlobalShared.Core.SwitchesCore)
 local ArenaCore = require(ReplicatedStorage.Shared.Core.ArenaCore)
@@ -86,6 +87,8 @@ local Tune = table.freeze({
 	-- A boss that moved less than this in STUCK_SECONDS while its target is beyond its reach is stuck.
 	STUCK_STUDS = 3,
 	STUCK_SECONDS = 3,
+	-- Its health is held this share of a line it has yet to answer (updateStop): under it, so it counts as crossed.
+	STOP_SHARE = 0.999,
 	-- A charge shorter than this, a wall in the way, is not worth making.
 	MIN_CHARGE = 15,
 	-- The charge's line is traced this finely, and a floor this much lower than the last ends it (a ledge).
@@ -430,6 +433,10 @@ type TBoss = {
 	Guards: { [any]: number },
 	GuardTotal: number,
 	ShieldEndsAt: number,
+	-- Its shield is up ahead of what holds it (raiseEarly): at its line, still in the middle of a move.
+	IsShieldEarly: boolean,
+	-- How many of its phases had begun when its HealthStop was last written (updateStop).
+	StopAt: number,
 	Run: TRun?,
 	Turn: TSpotTurn?,
 	TurnedAt: number,
@@ -470,6 +477,8 @@ type TBoss = {
 	Executed: { [Player]: boolean },
 	-- The Crystal T-Rex's armor, heart and ambush (crystalRex); nil for every other.
 	Rex: crystalRex.TRex?,
+	-- The Red Queen's eggs and swings (redQueen); nil for every other.
+	Queen: redQueen.TQueen?,
 	-- Handed to its ending's scene (LetGo): nothing here moves it any more.
 	IsLetGo: boolean,
 }
@@ -542,7 +551,9 @@ end
 
 -- Its rests' and cooldowns' tempo now (BossesCore.Tempo).
 local function tempoOf(boss: TBoss, share: number): number
-	return paced(boss, BossesCore.Tempo(boss.Kit, share)) * crystalRex.Rest(boss.Rex)
+	local queen = boss.Queen
+	local rest = if queen then redQueen.Rest(queen) else crystalRex.Rest(boss.Rex)
+	return paced(boss, BossesCore.Tempo(boss.Kit, share)) * rest
 end
 
 -- Its wind-ups' and clips' tempo now (BossesCore.WindupTempo).
@@ -1328,7 +1339,9 @@ local function diveAim(burrow: TBurrow): vector
 	local aim = leadPoint(feet, flatVelocity(burrow.Target), burrow.Warning, burrow.Attack.Lead or 0)
 	local direction = flatDirection(feet, aim)
 	if not direction then return feet end
-	local length, y = traceLine(feet, direction, vector.magnitude(aim - feet))
+	-- From the floor under them: an R6 body's feet are read 2 studs over it, and a way from there ends at once, on a ledge.
+	local floor = vector.create(feet.x, floorAt(feet.x, feet.z, feet.y), feet.z)
+	local length, y = traceLine(floor, direction, vector.magnitude(aim - feet))
 	return vector.create(feet.x + direction.x * length, y, feet.z + direction.z * length)
 end
 
@@ -1492,6 +1505,7 @@ end
 
 -- The shield comes down: what guards are left crumble with it.
 local function dropShield(boss: TBoss)
+	boss.IsShieldEarly = false
 	EnemyWorld:remove(boss.Entity, Tags.Shielded)
 	local guards = boss.Guards
 	boss.Guards = {}
@@ -1502,7 +1516,12 @@ local function dropShield(boss: TBoss)
 	sendShield(boss)
 end
 
--- The roar: a ring to jump, then its guards rise round the arena and its shield goes up until they are dead.
+-- Its shield up with nothing to kill for it (yet, or any more): itself for its only guard, of a total of none
+-- (BossController).
+local function sendBareShield(boss: TBoss)
+	ServerNetworkBosses.Shield.FireAll(boss.InstanceId, { boss.InstanceId }, 0)
+end
+
 -- How many of a Summon's health lines (TEnemyAttack.HealthLines) health share `share` is under; without lines, the one
 -- its phase opens.
 local function linesPassed(attack: TData.TEnemyAttack, share: number): number
@@ -1518,6 +1537,7 @@ local function linesPassed(attack: TData.TEnemyAttack, share: number): number
 	return count
 end
 
+-- The roar: a ring to jump, then its guards rise round the arena and its shield goes up until they are dead.
 local function startSummon(
 	boss: TBoss,
 	attack: TData.TEnemyAttack,
@@ -1551,7 +1571,11 @@ local function startSummon(
 		end
 
 		boss.GuardTotal = count
-		if next(boss.Guards) == nil then return end
+		if next(boss.Guards) == nil then
+			dropShield(boss)
+			return
+		end
+		boss.IsShieldEarly = false
 		EnemyWorld:add(entity, Tags.Shielded)
 		boss.ShieldEndsAt = TimeCore.EnemyClock + (attack.ShieldSeconds or 25)
 		sendShield(boss)
@@ -1780,9 +1804,12 @@ local function startBrood(
 		boss.GuardTotal = count
 		-- Shielded while they stand, as a Summon's guards hold one up: a gun on its hanging body
 		-- (TEnemyBoss.BroodAimPieces) lands on the shield instead of passing through.
+		boss.IsShieldEarly = false
 		if next(boss.Guards) ~= nil then
 			EnemyWorld:remove(entity, Components.Immunity)
 			EnemyWorld:add(entity, Tags.Shielded)
+		else
+			EnemyWorld:remove(entity, Tags.Shielded)
 		end
 		sendShield(boss)
 	end)
@@ -2754,6 +2781,12 @@ function BossService.DiveTo(entity: any, aim: TDiveAim): boolean
 	return true
 end
 
+-- Whether `attack` changes the fight's goal: its shield goes up and something else is to be killed. It comes at its health
+-- lines, once each.
+local function isGoalChanger(attack: TData.TEnemyAttack): boolean
+	return attack.HealthLines ~= nil or attack.Kind == "Summon" or attack.Kind == "Brood"
+end
+
 local function isInPhase(boss: TBoss, attack: TData.TEnemyAttack, share: number): boolean
 	if not crystalRex.IsOpen(boss.Rex, attack) then return false end
 	if attack.HealthBelow and share >= attack.HealthBelow then return false end
@@ -2767,7 +2800,7 @@ local function isOpen(boss: TBoss, index: number, attack: TData.TEnemyAttack, sh
 	-- that takes it out of the fight (its line crossed meanwhile, that comes once the scene is over).
 	local execution = boss.Execution
 	if execution and execution.Phase == "Wait" then
-		if attack.Kind == "Summon" or attack.Kind == "Brood" then return false end
+		if isGoalChanger(attack) then return false end
 		local length = (attack.Length or Tune.EXECUTION_MOVE_SECONDS) * windupTempoOf(boss, share)
 		if now + length > execution.SetOffAt then return false end
 	end
@@ -2818,10 +2851,18 @@ local function start(boss: TBoss, index: number, now: number, position: vector, 
 	local attack = boss.Data.Attacks[index]
 	local kind = attack.Kind
 	local bossTempo = tempoOf(boss, share)
-	-- The roar and the brood come once, at their lines, as authored.
-	local tempo = if kind == "Summon" or kind == "Brood" then 1 else windupTempoOf(boss, share)
+	-- What comes once, at its lines, is played as authored.
+	local tempo = if isGoalChanger(attack) then 1 else windupTempoOf(boss, share)
 	local length = (attack.Length or attack.Delay) * tempo
 	EnemyWorld:set(boss.Entity, Components.Yaw, yaw)
+	local queen = boss.Queen
+	if queen and attack.HealthLines then
+		-- One quarter after another, whatever a blow or the console (ForceNext) skipped: each has eggs of its own.
+		boss.Summoned = math.min(boss.Summoned + 1, #attack.HealthLines)
+		markUsed(boss, index, now)
+		redQueen.Start(boss, index, attack, now, position, yaw, tempo, boss.Summoned)
+		return
+	end
 	fireMove(boss, EBossMoves.Attack, index, position, position, yaw, tempo)
 	boss.ReadyAt[index] = now + length + crystalRex.Cooldown(boss.Rex, attack) * bossTempo
 	markUsed(boss, index, now)
@@ -2832,7 +2873,11 @@ local function start(boss: TBoss, index: number, now: number, position: vector, 
 	if kind == "Summon" then
 		startSummon(boss, attack, now, position, yaw, share)
 	elseif kind == "Own" then
-		crystalRex.Start(boss, index, attack, now, position, yaw, tempo)
+		if queen then
+			redQueen.Start(boss, index, attack, now, position, yaw, tempo, boss.Summoned)
+		else
+			crystalRex.Start(boss, index, attack, now, position, yaw, tempo)
+		end
 	elseif attack.IsVolley then
 		startVolley(boss, index, attack, now, position, tempo, lateScale(boss.Kit.LatePatchScale, share))
 	else
@@ -3054,8 +3099,7 @@ local function think(boss: TBoss, now: number, position: vector, yaw: number, sh
 
 	-- Never over a shield already up: its guards are still to kill.
 	for index, attack in attacks do
-		local isGoalChanger = attack.Kind == "Summon" or attack.Kind == "Brood"
-		if not isGoalChanger or next(boss.Guards) ~= nil then continue end
+		if not isGoalChanger(attack) or next(boss.Guards) ~= nil then continue end
 		if linesPassed(attack, share) <= boss.Summoned or not isOpen(boss, index, attack, share, now) then continue end
 		start(boss, index, now, position, yaw, share)
 		return
@@ -3139,8 +3183,14 @@ local function think(boss: TBoss, now: number, position: vector, yaw: number, sh
 				beginDive(boss, index, attack, now, position, yaw, feet, share)
 			end
 		elseif attack.Kind == "Own" and isSameLevel then
-			local ownYaw = crystalRex.FarYaw(boss, attack, position, yaw, feet)
+			local ownYaw, ownWeight = nil, nil
+			if boss.Queen then
+				ownYaw, ownWeight = redQueen.FarYaw(boss, attack, position, yaw)
+			else
+				ownYaw = crystalRex.FarYaw(boss, attack, position, yaw, feet)
+			end
 			if not ownYaw then continue end
+			weightScale = ownWeight or 1
 			move = function()
 				start(boss, index, now, position, ownYaw, share)
 			end
@@ -3190,6 +3240,8 @@ local function adopt(entity: any, data: TData.TEnemy, position: vector, ambush: 
 		Guards = {},
 		GuardTotal = 0,
 		ShieldEndsAt = 0,
+		IsShieldEarly = false,
+		StopAt = -1,
 		Run = nil,
 		Turn = nil,
 		TurnedAt = -math.huge,
@@ -3217,6 +3269,7 @@ local function adopt(entity: any, data: TData.TEnemy, position: vector, ambush: 
 		Queue = {},
 		Executed = {},
 		Rex = crystalRex.New(entity, kit, ambush),
+		Queen = redQueen.New(kit),
 		IsLetGo = false,
 	}
 	bosses[entity] = boss
@@ -3236,8 +3289,20 @@ local function cancel(boss: TBoss)
 	EnemyAttacksService.Clear(boss.Entity)
 end
 
-crystalRex.Bind({
+local lent = {
 	FireMove = fireMove,
+	TellMove = function(
+		player: Player,
+		boss: TBoss,
+		move: number,
+		index: number,
+		from: vector,
+		to: vector,
+		value: number,
+		tempo: number
+	)
+		ServerNetworkBosses.Move.Fire(player, boss.InstanceId, move, index, from :: any, to :: any, value, tempo)
+	end,
 	Schedule = schedule,
 	SetBusy = setBusy,
 	Place = place,
@@ -3251,7 +3316,18 @@ crystalRex.Bind({
 	TraceLine = traceLine,
 	FloorAt = floorAt,
 	FlatVelocity = flatVelocity,
-})
+	AheadOf = EnemyMovementService.AheadOf,
+	StartSlam = startSlam,
+	MinionOf = minionOf,
+	SummonScale = summonScale,
+	SendShield = sendShield,
+	SendBareShield = sendBareShield,
+	IsHeld = function(characterEntity: any): boolean
+		return TimeCore.EnemyClock < (webbedUntil[characterEntity] or 0)
+	end,
+}
+crystalRex.Bind(lent)
+redQueen.Bind(lent)
 
 -- Brings the Crystal T-Rex up out of the floor in the middle of a wave for one of his attacks, made over and over until
 -- its piece of armor cracks or his time is up; then he goes back under and is gone (crystalRex). He is no round's boss
@@ -3291,6 +3367,7 @@ function BossService.LetGo(entity: any)
 	table.clear(boss.Steps)
 	boss.Burrow = nil
 	boss.Leap = nil
+	redQueen.LetGo(boss)
 	setBusy(boss, math.max(boss.LastIndex, 1), math.huge)
 	EnemyWorld:set(entity, Components.Velocity, vector.zero)
 end
@@ -3309,6 +3386,57 @@ local function updateShield(boss: TBoss, now: number)
 	elseif isChanged then
 		sendShield(boss)
 	end
+end
+
+-- Its roar or brood (what its HealthLines call), nil for a boss with none.
+local function goalChangerOf(boss: TBoss): TData.TEnemyAttack?
+	for _, attack in boss.Data.Attacks do
+		if attack.HealthLines then return attack end
+	end
+
+	return nil
+end
+
+-- No blow takes it past a phase it has not begun (Components.HealthStop, which EnemiesService reads): the next line of its
+-- roar or brood, a hair under it so the line counts as crossed, or its armor's (crystalRex.StopShare).
+local function updateStop(boss: TBoss, maxHealth: number)
+	local rex = boss.Rex
+	local begun, line = boss.Summoned, nil
+	if rex then
+		begun, line = crystalRex.StopShare(rex)
+	else
+		local attack = goalChangerOf(boss)
+		local lines = if attack then attack.HealthLines else nil
+		line = if lines then lines[begun + 1] else nil
+	end
+	if begun == boss.StopAt then return end
+	boss.StopAt = begun
+	if line then
+		EnemyWorld:set(boss.Entity, Components.HealthStop, line * maxHealth * Tune.STOP_SHARE)
+	else
+		EnemyWorld:remove(boss.Entity, Components.HealthStop)
+	end
+end
+
+-- Down to its line in the middle of a move: its shield goes up there and then, so the blows it stops are seen to be
+-- stopped, and what holds it comes as soon as that move is over. Never over a scene with a body in its jaws.
+local function raiseEarly(boss: TBoss, share: number)
+	if
+		boss.IsShieldEarly
+		or boss.Brood
+		or redQueen.IsShowing(boss.Queen)
+		or boss.Leap
+		or boss.Burrow
+		or boss.Execution
+	then
+		return
+	end
+	if next(boss.Guards) ~= nil or EnemyWorld:has(boss.Entity, Tags.Shielded) then return end
+	local attack = goalChangerOf(boss)
+	if not attack or linesPassed(attack, share) <= boss.Summoned then return end
+	boss.IsShieldEarly = true
+	EnemyWorld:add(boss.Entity, Tags.Shielded)
+	sendBareShield(boss)
 end
 
 -- Its next dart or hold (TEnemySkitter): a dart goes straight for a target far off, on another level, or a decoy,
@@ -3376,11 +3504,11 @@ local function trackVelocities(dt: number)
 	end
 end
 
--- Put down by a player: the whole match drops into slow motion for its fall.
-EnemiesService.OnEnemyDied:Connect(function(_, enemyData: TData.TEnemy)
-	-- One with an ending of its own has fallen in its scene already.
-	local kit = enemyData.Boss
-	if enemyData.IsBoss and not (kit and kit.EndingScene) then TimeService.SlowMotion() end
+-- Somebody shown a boss late sees the crystals it has left standing, or the swing it is on.
+EnemiesService.OnShownLate:Connect(function(player: Player, entity: any)
+	local boss = bosses[entity]
+	if boss and boss.Rex then crystalRex.ShowStanding(boss, boss.Rex, player) end
+	if boss and boss.Queen then redQueen.ShowStanding(boss, boss.Queen, player) end
 end)
 
 -- A player an enemy's blow killed while a boss is up is that boss's to finish, its own kill or not, once per player
@@ -3466,9 +3594,11 @@ EnemiesService.OnEnemyRemoving:Connect(function(entity)
 		endExecution(boss, boss.Queue[1], true)
 	end
 	if boss.Execution then endExecution(boss, boss.Execution, true) end
+	if not boss.IsLetGo then redQueen.LetGo(boss) end
 	bosses[entity] = nil
 	local guards = boss.Guards
 	boss.Guards = {}
+	if boss.IsShieldEarly then ServerNetworkBosses.Shield.FireAll(boss.InstanceId, {}, 0) end
 	if next(guards) == nil and next(boss.Rushing) == nil then return end
 	-- Deferred: this runs inside the boss's own removal.
 	task.defer(function()
@@ -3504,13 +3634,18 @@ RunService.Heartbeat:Connect(function(dt: number)
 		runSteps(boss, now)
 		if not EnemyWorld:contains(entity) then continue end
 		if rex then crystalRex.Step(boss, rex, now, position, yaw, share) end
+		local queen = boss.Queen
+		local isCarried = queen ~= nil and redQueen.Step(boss, queen, now, position, yaw)
+		updateStop(boss, maxHealth)
+		raiseEarly(boss, share)
 		local brood = boss.Brood
 		if brood then
 			stepBrood(boss, brood, now, share)
-		else
+		elseif not redQueen.IsShowing(queen) then
 			updateShield(boss, now)
 		end
 		stepSlow(boss, now)
+		if isCarried then continue end
 
 		local leap = boss.Leap
 		if leap then

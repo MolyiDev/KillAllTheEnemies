@@ -224,7 +224,7 @@ TutorialCore.REMAINS_CLEAR = math.sqrt((BossesCore.HEAP_SIZE.X / 2) ^ 2 + (Bosse
 	+ 4
 -- The four in Bravo's crystals, in the field's first four: Reyes, who knocks, is the first.
 TutorialCore.BRAVO = table.freeze({ "REYES", "KANE", "MIRA", "DOC" })
--- Where the four stand back to back in the dig's fight, and their crystals after it, off Bravo's middle: studs toward the
+-- Where the four stand back to back in the dig's fight (their crystals after it: BRAVO_CRYSTALS), off Bravo's middle: studs toward the
 -- pit, studs to their right as they face it, and which way each looks out (degrees from the pit, to the right). Strung
 -- out along the way to the pit, which the commander comes down with it on their right, so each is made out by
 -- themselves from there; Reyes the nearest the pit, Kane and Doc side by side on their left, where the fight's lens is,
@@ -238,25 +238,126 @@ TutorialCore.BRAVO_SPOTS = table.freeze({
 
 type TBravoSpot = { At: Vector3, Out: Vector3 }
 
+-- The ways toward the pit and to its right, from Bravo's middle.
+local function axesTo(bravo: Vector3, pit: Vector3): (Vector3, Vector3)
+	local ahead = (pit - bravo) * Vector3.new(1, 0, 1)
+	ahead = if ahead.Magnitude > 1e-3 then ahead.Unit else Vector3.zAxis
+	return ahead, ahead:Cross(Vector3.yAxis)
+end
+
+-- The way `degrees` from `ahead`, toward `right`.
+local function wayAt(degrees: number, ahead: Vector3, right: Vector3): Vector3
+	local angle = math.rad(degrees)
+	return ahead * math.cos(angle) + right * math.sin(angle)
+end
+
 -- The four's places (at Bravo's height) and the ways they look out, for Bravo's middle and the pit's.
 function TutorialCore.BravoSpots(bravo: Vector3, pit: Vector3): { TBravoSpot }
-	local flat = Vector3.new(1, 0, 1)
-	local ahead = (pit - bravo) * flat
-	ahead = if ahead.Magnitude > 1e-3 then ahead.Unit else Vector3.zAxis
-	local right = ahead:Cross(Vector3.yAxis)
+	local ahead, right = axesTo(bravo, pit)
 	local spots = {}
 	for i, spot in TutorialCore.BRAVO_SPOTS do
-		local out = math.rad(spot.Out)
 		spots[i] = {
 			At = bravo + ahead * spot.Ahead + right * spot.Right,
-			Out = ahead * math.cos(out) + right * math.sin(out),
+			Out = wayAt(spot.Out, ahead, right),
 		}
 	end
 	return spots
 end
 
--- How much bigger than the meteor shower's Bravo's four crystals stand, a trooper's body inside each.
+-- How much bigger than the meteor shower's Bravo's four crystals stand, a trooper caught in each.
 TutorialCore.BRAVO_SIZE = 2.3
+
+-- The four's crystals, by number, where the tutorial and Rescue Bravo have them, none growing through another's. Found by
+-- Assets/cinematics/bravo_shut/fit.py for BRAVO_SIZE and the clusters as they are (run it again after changing either), and
+-- checked on the real meshes by overlaps.luau beside it.
+-- At and Body are studs toward the pit and to its right off Bravo's middle, as BRAVO_SPOTS: the cluster's feet, and the
+-- face of its spire its trooper comes half out of, the way Comes (degrees from the pit, to the right: all on the side the
+-- squad comes from, Kane and Doc toward each other). Look is its cluster (meteorPieces.NewCrystal's meteor), turned Turn
+-- degrees; Keeps, the prisms of it that stand whole, Stumps those broken short.
+local BRAVO_CRYSTALS = table.freeze({
+	table.freeze({
+		At = Vector2.new(11.051, 1.089),
+		Body = Vector2.new(10.54, 2.58),
+		Comes = 28,
+		Look = 1,
+		Turn = 210,
+		Keeps = table.freeze({ 1, 2, 5, 8 }),
+		Stumps = table.freeze({ 4, 6, 7 }),
+	}),
+	table.freeze({
+		At = Vector2.new(2.804, -3.817),
+		Body = Vector2.new(2.40, -0.64),
+		Comes = 116,
+		Look = 0,
+		Turn = 60,
+		Keeps = table.freeze({ 1, 3, 4, 8 }),
+		Stumps = table.freeze({ 2, 7 }),
+	}),
+	table.freeze({
+		At = Vector2.new(-10.393, 2.535),
+		Body = Vector2.new(-10.88, 2.71),
+		Comes = 152,
+		Look = 2,
+		Turn = 120,
+		Keeps = table.freeze({ 1, 3, 5, 7, 8 }),
+		Stumps = table.freeze({ 2, 4, 6 }),
+	}),
+	table.freeze({
+		At = Vector2.new(-1.486, -5.395),
+		Body = Vector2.new(-1.70, -0.64),
+		Comes = 64,
+		Look = 1,
+		Turn = 255,
+		Keeps = table.freeze({ 1, 2, 3, 5 }),
+		Stumps = table.freeze({ 4 }),
+	}),
+})
+
+-- Which cluster crystal `index` of the four is, the prisms of it that stand whole and those broken short.
+function TutorialCore.BravoCluster(index: number): (number, { number }, { number })
+	local crystal = BRAVO_CRYSTALS[index]
+	return crystal.Look, crystal.Keeps, crystal.Stumps
+end
+
+-- The four's crystals (their feet, at Bravo's height, and the way each is turned) for Bravo's middle and the pit's.
+function TutorialCore.BravoCrystals(bravo: Vector3, pit: Vector3): { { At: Vector3, Yaw: number } }
+	local ahead, right = axesTo(bravo, pit)
+	local turned = math.atan2(-ahead.Z, ahead.X)
+	local crystals = {}
+	for i, crystal in BRAVO_CRYSTALS do
+		crystals[i] = {
+			At = bravo + ahead * crystal.At.X + right * crystal.At.Y,
+			Yaw = turned + math.rad(crystal.Turn),
+		}
+	end
+	return crystals
+end
+
+-- Bravo's middle and the two axes, back from crystal `index` of the four with its feet at `at`, turned `yaw`.
+local function bravoFrom(index: number, at: Vector3, yaw: number): (Vector3, Vector3, Vector3)
+	local crystal = BRAVO_CRYSTALS[index]
+	local turned = yaw - math.rad(crystal.Turn)
+	local ahead = Vector3.new(math.cos(turned), 0, -math.sin(turned))
+	local right = Vector3.new(math.sin(turned), 0, math.cos(turned))
+	return at - ahead * crystal.At.X - right * crystal.At.Y, ahead, right
+end
+
+-- Where the trooper of crystal `index` stood when it took them, on the floor, looking out (BRAVO_SPOTS).
+function TutorialCore.BravoStood(index: number, at: Vector3, yaw: number): CFrame
+	local middle, ahead, right = bravoFrom(index, at, yaw)
+	local spot = TutorialCore.BRAVO_SPOTS[index]
+	local place = middle + ahead * spot.Ahead + right * spot.Right
+	return CFrame.lookAt(place, place + wayAt(spot.Out, ahead, right))
+end
+
+-- Where they come out of it, on the floor, looking the way they do.
+function TutorialCore.BravoCaught(index: number, at: Vector3, yaw: number): CFrame
+	local middle, ahead, right = bravoFrom(index, at, yaw)
+	local crystal = BRAVO_CRYSTALS[index]
+	local place = middle + ahead * crystal.Body.X + right * crystal.Body.Y
+	return CFrame.lookAt(place, place + wayAt(crystal.Comes, ahead, right))
+end
+
 -- The violet of the dig's crystals and the green of the T-Rex's (his stones, his guards' light: TRex's paint).
 TutorialCore.VIOLET = Color3.fromRGB(176, 104, 255)
 TutorialCore.GREEN = Color3.fromRGB(96, 255, 140)

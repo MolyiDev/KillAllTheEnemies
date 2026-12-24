@@ -2,7 +2,8 @@
 -- mission's end, its picture, its name and how many are done of its count. It lands with a flash, is punched and throws a
 -- ring for each one done, and turns green once it is all done. While a stage is on the map it opens downward on its two
 -- bars, each the players' (HealthBar) in its own colours: a pair of crystals' health; or the drill's fuel and its health,
--- each beside its picture, over a line that says what to do about it now (the whole of its teaching); or while the T-Rex is
+-- each beside its picture, over a line that says what to do about it now (the whole of its teaching); or the breaker's key, a cell a
+-- piece, then what is left to hold for as it opens a crystal; or while the T-Rex is
 -- out, the one piece of armor he can be cracked of, over the same kind of line, which says how it went as he goes under
 -- and is held to be read. It is apart from the run's events,
 -- whose panels keep their place under the wave: any of them can be up with it. Its per-frame sync lives here too, so
@@ -95,9 +96,14 @@ local EWord = table.freeze({
 	Crack = 10,
 	Cracked = 20,
 	Gone = 30,
+	-- Rescue Bravo's (Kinds/Bravo's EWord): the key's carriers, the opening, and who is out, by their number, from 50 on.
+	Carriers = 40,
+	Hold = 41,
+	Freed = 50,
 })
 local REX_GREEN = Color3.fromRGB(74, 235, 120)
 local AMBER = Color3.fromRGB(255, 193, 59)
+local BREAKER_BLUE = Color3.fromRGB(89, 191, 255)
 local WORDS = table.freeze({
 	[EWord.Kill] = table.freeze({ Text = "KILL IN THE RING", Color = Color3.fromRGB(255, 193, 59) }),
 	[EWord.GetIn] = table.freeze({ Text = "GET IN THE RING", Color = Palette.White }),
@@ -110,6 +116,12 @@ local WORDS = table.freeze({
 	[EWord.Cracked + 2] = table.freeze({ Text = "BACK CRACKED!", Color = REX_GREEN }),
 	[EWord.Cracked + 3] = table.freeze({ Text = "HEAD CRACKED!", Color = REX_GREEN }),
 	[EWord.Gone] = table.freeze({ Text = "HE WILL BE BACK", Color = Palette.White }),
+	[EWord.Carriers] = table.freeze({ Text = "KILL THE BLUE ONES", Color = BREAKER_BLUE }),
+	[EWord.Hold] = table.freeze({ Text = "HOLD THEM OFF", Color = AMBER }),
+	[EWord.Freed + 1] = table.freeze({ Text = "REYES IS FREE!", Color = Palette.Green }),
+	[EWord.Freed + 2] = table.freeze({ Text = "KANE IS FREE!", Color = Palette.Green }),
+	[EWord.Freed + 3] = table.freeze({ Text = "MIRA IS FREE!", Color = Palette.Green }),
+	[EWord.Freed + 4] = table.freeze({ Text = "DOC IS FREE!", Color = Palette.Green }),
 }) :: { [number]: { Text: string, Color: Color3 } }
 
 -- The banner's words for each piece cracked.
@@ -170,6 +182,17 @@ local ARMOR_LOOK = table.freeze({
 	Shine = 0.3,
 }) :: HealthBar.TLook
 
+-- The breaker's key: its blue, a cell a piece.
+local KEY_LOOK = table.freeze({
+	Rim = Color3.fromRGB(20, 62, 116),
+	Well = Color3.fromRGB(8, 16, 34),
+	Full = BREAKER_BLUE,
+	Low = BREAKER_BLUE,
+	Given = Color3.fromRGB(206, 236, 255),
+	Divider = Color3.fromRGB(12, 44, 96),
+	Shine = 0.3,
+}) :: HealthBar.TLook
+
 -- Each mission's plate, by its data's Name: its picture, its bars' looks and cells, each bar's picture, its word's middle
 -- (nil: no word), how much it opens by, and how long it is held open past its stage's end.
 type TPlate = {
@@ -199,8 +222,17 @@ local PLATES: { [string]: TPlate } = table.freeze({
 		Open = Layout.WORD_OPEN_HEIGHT,
 		Hold = Timing.CLOSE_HOLD,
 	},
+	Bravo = {
+		Picture = EIcons.BravoHead,
+		Bars = {
+			{ Look = KEY_LOOK, Cells = 3, Icon = EIcons.EnergyBolt },
+		},
+		Word = Layout.ONE_WORD_MIDDLE,
+		Open = Layout.ONE_WORD_OPEN_HEIGHT,
+		Hold = Timing.READ_HOLD,
+	},
 	TRex = {
-		Picture = EIcons.SkeletonTRex,
+		Picture = EIcons.CrystalTRex,
 		Bars = {
 			{ Look = ARMOR_LOOK, Cells = Layout.BAR_CELLS, Icon = EIcons.UpgradeArmor },
 		},
@@ -220,6 +252,7 @@ export type TPairSeen = {
 	IsInRing: boolean?,
 	Piece: number?,
 	Stand: number?,
+	Rescue: number?,
 }
 
 local chases = { BarJuice.NewChase(1), BarJuice.NewChase(1) }
@@ -228,8 +261,10 @@ local function whole(): number
 	return 1
 end
 
--- What the plate says now: the T-Rex's by his piece and how he stands (Kinds/TRex's EStand), else the drill's.
+-- What the plate says now: Bravo's own word, the T-Rex's by his piece and how he stands (Kinds/TRex's EStand), else the
+-- drill's.
 local function wordOf(seen: TPairSeen): number
+	if seen.Rescue then return seen.Rescue end
 	local piece = seen.Piece
 	if piece then
 		if seen.Stand == 2 then return EWord.Gone end
@@ -317,8 +352,9 @@ function MissionPanel.Sync(
 		if goal.IsDone then stir(now + MissionPanel.DONE_SECONDS) end
 	end
 
-	-- The T-Rex's piece empties after the blow that cracked it, on the plate held open to be read.
-	local isHeld = pair.Piece ~= nil and now - panel.EndedAt() < MissionPanel.CLOSE_SECONDS
+	-- The T-Rex's piece empties after the blow that cracked it, and Bravo's word says who is out, on the plate held open to
+	-- be read.
+	local isHeld = (pair.Piece ~= nil or pair.Rescue ~= nil) and now - panel.EndedAt() < MissionPanel.CLOSE_SECONDS
 	if not isEnding and not pair.IsUp and not isHeld then return end
 	local word = wordOf(pair)
 	if word ~= panel.Word() then
@@ -457,6 +493,9 @@ function MissionPanel.Build(state: Types.THudState): Frame
 			end,
 			[PLATES.Drill] = function()
 				return drawBars(state, PLATES.Drill, isOpen)
+			end,
+			[PLATES.Bravo] = function()
+				return drawBars(state, PLATES.Bravo, isOpen)
 			end,
 			[PLATES.TRex] = function()
 				return drawBars(state, PLATES.TRex, isOpen)

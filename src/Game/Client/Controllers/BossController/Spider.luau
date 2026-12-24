@@ -208,8 +208,9 @@ local function bladeEdge(api: Types.TApi, boss: Types.TBoss, x: number): (Vector
 end
 
 -- Each blade's strike: a glint on its tip as it is cocked, its swing hung in the air, then the gash cut along its
--- line on the floor with its sparks and the shake, and the blade pulled out again; the whoosh builds into it.
-local function blades(
+-- line on the floor with its sparks and the shake, and the blade pulled out again; the whoosh builds into it. (The Red Queen's Haul
+-- ends in it too: BossController/RedQueen.)
+function Spider.Blades(
 	api: Types.TApi,
 	boss: Types.TBoss,
 	attack: TData.TEnemyAttack,
@@ -476,7 +477,7 @@ function Spider.OnAttack(
 	local now = TimeCore.EnemyClock
 	if name == "ScytheCross" or name == "ScytheFlurry" then
 		spiderSounds.Play("Rear", headOf(api, boss) or from, boss.InstanceId)
-		blades(api, boss, attack, from, yaw, tempo)
+		Spider.Blades(api, boss, attack, from, yaw, tempo)
 	elseif name == "Impale" or name == "Impale2" then
 		stabs(api, boss, attack, from, yaw, tempo)
 	elseif name == "WebStorm" then

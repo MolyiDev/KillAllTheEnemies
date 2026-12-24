@@ -18,4 +18,6 @@ return table.freeze({
 	BravoBoots = 21,
 	BravoPack = 22,
 	MiniGoober = 23,
+	CrystalHeart = 24,
+	EggSac = 25,
 })

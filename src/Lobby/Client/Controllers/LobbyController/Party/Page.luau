@@ -3,6 +3,9 @@
 -- story (TMission.Story), and what it pays at the picked difficulty: Gems, XP, and the pieces of armor any mission may
 -- give, each with its chance or its tick (PieceCard). Another picked, its page slides in from the right as the old one's
 -- words go, the panel's colour turns to it, the prizes roll from what they were and a light runs along the armor.
+-- One still shut stands in the dark behind its padlock, its tag saying what it asks. Unlocked on the page
+-- (Parts.MissionLock), the padlock strains and gives, the picture bursts out of the dark in its own light and throws
+-- chips of it, its name lands again and UNLOCKED! falls where the tag was.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
@@ -10,6 +13,7 @@ local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Co
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local PieceCard = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.PieceCard)
+local Stamp = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Stamp)
 local Switched = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Switched)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
@@ -19,7 +23,9 @@ local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Tra
 local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
 local MapsCore = require(ReplicatedStorage.GlobalShared.Core.MapsCore)
 local MissionsCore = require(ReplicatedStorage.GlobalShared.Core.MissionsCore)
+local uiSounds = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.uiSounds)
 local Parts = require(script.Parent.Parts)
+local padlock = require(script.Parent.Parent.Parent.Parent.Utils.padlock)
 local Types = require(script.Parent.Parent.Types)
 local TData = require(ReplicatedStorage.Types.TData)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
@@ -91,10 +97,121 @@ local Timing = table.freeze({
 	PIECE_SHEEN = 0.4,
 	PIECE_SHEEN_DELAY = 0.45,
 })
+-- The mission unlocking on the page, seconds from its padlock going unless said otherwise.
+local Opened = table.freeze({
+	PADLOCK = 110,
+	-- The picture draws in from the padlock's click until it goes, then swells out of the dark.
+	WIND = 0.07,
+	BURST = 0.3,
+	SETTLE = 0.55,
+	-- Its own light behind it gathers from the click (CHARGE more of it), and is this much bigger and brighter as the
+	-- padlock goes, with a white glare over the picture.
+	CHARGE = 0.38,
+	LIGHT_GROW = 0.55,
+	LIGHT = 0.9,
+	GLARE = 0.34,
+	GLARE_SIZE = 620,
+	-- Its name lands again, a line after another, and the light crosses the panel.
+	NAME_AT = 0.05,
+	NAME_STEP = 0.08,
+	SHEEN_AT = 0.12,
+	SHEEN = 0.7,
+	STAMP_WIDTH = 170,
+})
+-- Chips of its colour thrown off its picture (px, px a second).
+local Chip = table.freeze({
+	COUNT = 26,
+	SIZE_MIN = 9,
+	SIZE_MAX = 20,
+	SPEED = 1150,
+	LIFE = 1.15,
+	-- The share of the picture they leave from.
+	FROM = 0.55,
+})
 
 local Page = {}
 
-local function pageOf(state: Types.TLobbyState, elapsed: () -> number, mission: TData.TMission): { any }
+-- 1 as `lock`'s padlock goes, dying away over `seconds`; 0 while it is shut and long after.
+local function burstOf(lock: Parts.TMissionLock, seconds: number): number
+	local since = lock.Since()
+	return if since < 0 then 0 else 1 - Motion.Decelerate(Progress(since, 0, seconds))
+end
+
+-- Over a mission's picture: its padlock, the glare as that goes and the chips that fly off it, sliding with its page
+-- (`across`) and as big as its picture is there (`scale`).
+local function lockOver(
+	lock: Parts.TMissionLock,
+	mission: TData.TMission,
+	across: () -> number,
+	scale: () -> number
+): Frame
+	local hero = mission.Hero
+	return create("Frame")({
+		Name = "Lock",
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = function()
+			return UDim2.new(1, hero.X + Timing.SLIDE * across(), 0, hero.Y - 14)
+		end,
+		BackgroundTransparency = 1,
+		Visible = derive(function(): boolean
+			return scale() > 0 and lock.Since() < Chip.LIFE
+		end),
+		ZIndex = 7,
+		create("UIScale")({ Scale = scale }),
+		create("ImageLabel")({
+			Name = "Glare",
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Size = function()
+				local side = math.round(Opened.GLARE_SIZE * (1 - 0.6 * burstOf(lock, Opened.GLARE)))
+				return UDim2.fromOffset(side, side)
+			end,
+			BackgroundTransparency = 1,
+			Image = Parts.SOFT,
+			ImageTransparency = function()
+				return 1 - 0.95 * burstOf(lock, Opened.GLARE)
+			end,
+			Visible = derive(function(): boolean
+				return lock.HasPopped() and lock.Since() < Opened.GLARE
+			end),
+			ZIndex = 1,
+		}),
+		create("Frame")({
+			Name = "Chips",
+			BackgroundTransparency = 1,
+			ZIndex = 2,
+			vide.show(
+				derive(function(): boolean
+					return lock.HasPopped() and lock.Since() < Chip.LIFE
+				end),
+				function()
+					return Parts.Chips({
+						Count = Chip.COUNT,
+						Color = mission.Accent,
+						From = Vector2.one * hero.Size * Chip.FROM,
+						Since = lock.Since,
+						SizeMin = Chip.SIZE_MIN,
+						SizeMax = Chip.SIZE_MAX,
+						Speed = Chip.SPEED,
+						Life = Chip.LIFE,
+					})
+				end
+			),
+		}),
+		padlock.Build({
+			Unlocking = lock.Unlocking,
+			At = Vector2.zero,
+			Longest = Opened.PADLOCK,
+			ZIndex = 3,
+		}),
+	})
+end
+
+local function pageOf(
+	state: Types.TLobbyState,
+	actions: Types.TLobbyActions,
+	elapsed: () -> number,
+	mission: TData.TMission
+): { any }
 	local isShown = derive(function(): boolean
 		return state.PickMission() == mission.Id
 	end)
@@ -120,9 +237,42 @@ local function pageOf(state: Types.TLobbyState, elapsed: () -> number, mission: 
 		return 1 - seen()
 	end)
 	local dealt = Parts.Dealt(state, elapsed, ScreenMotion.Deal(0.05, Timing.HERO_ROW))
-	local isOpen = derive(function(): boolean
-		return Parts.IsMissionOpen(state, mission.Id)
+	local lock = Parts.MissionLock(state, function(): number
+		return mission.Id
 	end)
+	local isLocked, opened = lock.IsLocked, lock.Since
+	Parts.OnChange(lock.HasPopped, function(hasPopped: boolean)
+		if not hasPopped then return end
+		-- A whole chapter: the small Unlock would be lost under all this.
+		uiSounds.Reward("Epic")
+		actions.MissionShown()
+	end)
+	-- How far its padlock is from its click to going, 0 to 1: the light gathers behind the picture as it draws in. 0
+	-- once it has gone.
+	local giving = derive(function(): number
+		if not isLocked() then return 0 end
+		return Progress(lock.Unlocking(), padlock.CLICK_SECONDS, padlock.OPEN_SECONDS - padlock.CLICK_SECONDS)
+	end)
+	-- When line `row` of its name lands again: at rest until that moment, or it would hang big waiting for it.
+	local function namedAt(row: number): () -> number
+		return derive(function(): number
+			local after = Opened.NAME_AT + Opened.NAME_STEP * (row - 1)
+			if not lock.HasPopped() or opened() < after then return -math.huge end
+			return lock.PoppedAt() + after
+		end)
+	end
+	-- UNLOCKED! over the tag's place, for as long as the page stays up.
+	local fall, struck = Stamp.FromMoment(state.Now, function(): number?
+		return if lock.HasPopped() then lock.PoppedAt() + Parts.MissionUnlock.STAMP_AT else nil
+	end)
+	Parts.OnChange(
+		derive(function(): boolean
+			return lock.HasPopped() and opened() >= Parts.MissionUnlock.STAMP_AT + Stamp.LANDS_AFTER
+		end),
+		function(hasLanded: boolean)
+			if hasLanded then uiSounds.Play("Stamp") end
+		end
+	)
 	local hero = mission.Hero
 	-- The map the run is played on, the one the pad's token sends it to.
 	local map = MapsCore.MAPS[mission.MapName]
@@ -147,6 +297,7 @@ local function pageOf(state: Types.TLobbyState, elapsed: () -> number, mission: 
 	local nameMiddle = Layout.NAME_Y + (Layout.NAME_TEXT + Lettered.DeepOf(Layout.NAME_TEXT)) / 2
 	for row, words in mission.Title do
 		local nameSlide = slide(row)
+		local landsAt = namedAt(row)
 		names[row] = Lettered.Words({
 			Name = `Name{row}`,
 			-- A long name shrinks to fit about its left middle.
@@ -158,6 +309,8 @@ local function pageOf(state: Types.TLobbyState, elapsed: () -> number, mission: 
 			Size = Layout.NAME_TEXT,
 			Color = mission.Accent,
 			MaxWidth = Layout.NAME_WIDTH,
+			Clock = Parts.LandingClock(state, landsAt),
+			SlamAt = landsAt,
 			TextXAlignment = Enum.TextXAlignment.Left,
 			TextTransparency = faded,
 			Visible = isDrawn,
@@ -172,12 +325,18 @@ local function pageOf(state: Types.TLobbyState, elapsed: () -> number, mission: 
 			Position = function()
 				return UDim2.new(1, hero.X + 90 * across(), 0, hero.Y + 30)
 			end,
-			Size = UDim2.fromOffset(560, 560),
+			Size = function()
+				-- Drawn in as it gathers, thrown wide as it goes.
+				local side =
+					math.round(560 * (1 - 0.2 * giving() ^ 2 + Opened.LIGHT_GROW * burstOf(lock, Opened.LIGHT)))
+				return UDim2.fromOffset(side, side)
+			end,
 			BackgroundTransparency = 1,
 			Image = Parts.SOFT,
 			ImageColor3 = mission.Accent,
 			ImageTransparency = function()
-				return 1 - 0.42 * seen() * dealt()
+				local light = 0.42 + Opened.CHARGE * giving() ^ 2 + 0.55 * burstOf(lock, Opened.LIGHT)
+				return 1 - math.min(light, 1) * seen() * dealt()
 			end,
 			Visible = isDrawn,
 			ZIndex = 4,
@@ -196,14 +355,16 @@ local function pageOf(state: Types.TLobbyState, elapsed: () -> number, mission: 
 			Image = mission.Picture,
 			ImageTransparency = faded,
 			ImageColor3 = function()
-				return if isOpen() then Palette.White else Parts.LOCKED
+				return if isLocked() then Parts.LOCKED else Palette.White
 			end,
 			Visible = isDrawn,
 			ZIndex = 6,
 			create("UIScale")({
 				Scale = function()
 					local strike = math.max(0, 1 - since() / 0.5)
-					return math.max(dealt() * (1 - 0.1 * strike * strike), 0)
+					local wind = Opened.WIND * Motion.Out(giving())
+					local swell = 1 - wind + Opened.BURST * burstOf(lock, Opened.SETTLE)
+					return math.max(dealt() * (1 - 0.1 * strike * strike) * swell, 0)
 				end,
 			}),
 			-- A trooper is drawn from the waist: the foot of the picture goes into the panel rather than ending on a line.
@@ -219,6 +380,9 @@ local function pageOf(state: Types.TLobbyState, elapsed: () -> number, mission: 
 				})
 				else nil,
 		}),
+		lockOver(lock, mission, across, function(): number
+			return math.max(dealt() * seen(), 0)
+		end),
 		create("Frame")({
 			Name = "Tags",
 			Position = function()
@@ -246,7 +410,9 @@ local function pageOf(state: Types.TLobbyState, elapsed: () -> number, mission: 
 				IsInk = true,
 				Icon = EIcons.Lock,
 				Text = function()
-					if not mission.Enabled then return Translate.T("COMING SOON") end
+					local shut = MissionsCore.LockOf(mission, Parts.Standing(state))
+					if shut == "Soon" then return Translate.T("COMING SOON") end
+					if shut == "Story" then return Translate.T("LOCKED") end
 					return Translate.F("LEVEL {level}", { level = mission.Level })
 				end,
 				AutoLocalize = false,
@@ -256,9 +422,26 @@ local function pageOf(state: Types.TLobbyState, elapsed: () -> number, mission: 
 			}, {
 				LayoutOrder = 2,
 				ZIndex = 7,
+				Visible = isLocked,
+			}),
+			create("Frame")({
+				Name = "Unlocked",
+				Size = UDim2.fromOffset(Opened.STAMP_WIDTH, Layout.TAG),
+				BackgroundTransparency = 1,
+				LayoutOrder = 3,
 				Visible = function()
-					return not isOpen()
+					return not isLocked()
 				end,
+				ZIndex = 9,
+				Stamp.Build({
+					Text = "UNLOCKED!",
+					IsHeader = true,
+					Accent = Palette.Green,
+					IsInk = true,
+					Fall = fall,
+					Struck = struck,
+					ZIndex = 9,
+				}, { AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.fromScale(0, 0.5) }),
 			}),
 		}),
 		names,
@@ -450,19 +633,26 @@ local function prizes(state: Types.TLobbyState, elapsed: () -> number): Frame
 	})
 end
 
-function Page.Build(state: Types.TLobbyState, _: Types.TLobbyActions, elapsed: () -> number): { any }
+-- `lock` is the picked mission's (Parts.MissionLock).
+function Page.Build(
+	state: Types.TLobbyState,
+	actions: Types.TLobbyActions,
+	elapsed: () -> number,
+	lock: Parts.TMissionLock
+): { any }
 	local accent = Parts.ColorSpring(function(): Color3
 		return Parts.PickedMission(state).Accent
 	end, Timing.ACCENT_PERIOD)
-	-- The light crosses it as the screen lands and as each page does.
+	-- The light crosses it as the screen lands, as each page does, and as its mission unlocks.
 	local sheen = derive(function(): number
 		local opening = ScreenMotion.Landed(state.IsChoosing(), elapsed())
 		if opening > 0 and opening < 1 then return opening end
+		if lock.HasPopped() then return Progress(lock.Since(), Opened.SHEEN_AT, Opened.SHEEN) end
 		return Progress(state.Now(), state.MissionAt(), Timing.SHEEN, Timing.SHEEN_DELAY)
 	end)
 	local pages = {}
 	for index, mission in MissionsCore.LIST do
-		pages[index] = pageOf(state, elapsed, mission)
+		pages[index] = pageOf(state, actions, elapsed, mission)
 	end
 	local size = UDim2.fromOffset(Layout.WIDTH - 8, Layout.HERO - 4)
 

@@ -55,6 +55,8 @@ local HEART_BACK = HEART_OFFSET:Inverse()
 local FIRE_WAY = "fire"
 
 local Tune = table.freeze({
+	-- How big a prism broken short is of what it was (Trim).
+	STUMP = 0.18,
 	-- A meteor falling: its plates stand out from the heart, wider as it comes (OPEN_GROW of meteorShapes.OPEN at
 	-- its landing, on the fall's share squared) and on a beat that quickens from OPEN_BEAT_FROM a second by
 	-- OPEN_BEAT_RAMP a second each second (OPEN_BEAT of it at full), each plate its own share of it (PLATE_REACH),
@@ -738,6 +740,28 @@ function meteorPieces.NewCrystal(
 		IsSpent = false,
 		Woken = 0,
 	}
+end
+
+-- Only the prisms `keeps` of its cluster (by number) left on it whole, for good, and `stumps` broken short on their patches
+-- of the rock (STUMP of their size, with no shine): the first, its spire, is always whole.
+function meteorPieces.Trim(crystal: TCrystal, keeps: { number }, stumps: { number })
+	for i = #crystal.Prisms, 2, -1 do
+		if table.find(keeps, i) then continue end
+		local item = crystal.Prisms[i]
+		local shell = item.Shell
+		item.Shell = nil
+		table.clear(item.Skin)
+		if shell then shell:Destroy() end
+		if table.find(stumps, i) then
+			item.Size *= Tune.STUMP
+			item.Middle *= Tune.STUMP
+			item.Height *= Tune.STUMP
+			item.Part.Size = item.Size
+		else
+			table.remove(crystal.Prisms, i)
+			item.Part:Destroy()
+		end
+	end
 end
 
 -- Its climbing shine taken off it for good: some eight see-through shells and forty Textures, for one of dozens.

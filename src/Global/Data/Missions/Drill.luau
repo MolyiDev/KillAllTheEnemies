@@ -1,4 +1,6 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local EEnemiesIds = require(ReplicatedStorage.Types.Enums.Data.EEnemiesIds)
+local EStoryScenes = require(ReplicatedStorage.Types.Enums.EStoryScenes)
 local TData = require(ReplicatedStorage.Types.TData)
 
 -- Guard the Drill (MissionsService/Kinds/Drill): hold a giant drill's ring at three sites.
@@ -19,6 +21,9 @@ local data: TData.TMission = {
 	Xp = 25,
 	Count = 3,
 	StageRounds = { 3, 7, 12 },
+	-- What was in the shell. She dies for good as she falls, and comes again all the same if the run goes on.
+	Bosses = { EEnemiesIds.RedQueen },
+	OpeningScene = EStoryScenes.RedOpening,
 	Level = 5,
 	Story = "Shooting Bravo's crystal open would hurt them. The lab can build a safer way, but it needs purer crystal, so deep that only a giant drill can reach it.",
 	Brief = {

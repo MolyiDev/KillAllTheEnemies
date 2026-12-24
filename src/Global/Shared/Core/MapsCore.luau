@@ -200,6 +200,14 @@ function MapsCore.BossBest(bossNumber: number): number
 	return bossNumber * MapsCore.BOSS_EVERY
 end
 
+-- Whether those bests hold a boss killed, on any difficulty.
+function MapsCore.HasKilledBoss(bests: { number }?): boolean
+	for _, best in bests or {} do
+		if best >= MapsCore.BossBest(1) then return true end
+	end
+	return false
+end
+
 -- From the mission's best at each difficulty (TProfile.DifficultyBest, BossBest), in DIFFICULTIES order
 -- (Lobby.MapRecords; nil before they came): the client has these, not the profile.
 function MapsCore.IsDifficultyOpenBy(difficultyIndex: number, bests: { number }?): boolean

@@ -1,12 +1,16 @@
 -- Readies Matt's cave before tools/maps/build.luau bakes its floor (Maps.md sections 18 and 21): the rock ceiling set apart
 -- from what is walked, the ground laid as one field, a second way up to each deck, and nothing left standing in the
 -- crowd's way. His rock, crystals, lanterns and moss are the look: nothing of ours is added but the ways up.
+local fs = require("@lune/fs")
 local roblox = require("@lune/roblox")
+local serde = require("@lune/serde")
 local kit = require("../kit")
 local stall = require("../stall")
 local crystals = require("../crystals")
 local bores = require("../bores")
 local places = require("../places")
+local den = require("../den")
+local silk = require("../silk")
 
 local Instance, Vector3, CFrame = roblox.Instance, roblox.Vector3, roblox.CFrame
 local V = Vector3.new
@@ -768,6 +772,28 @@ return function(map: any, island: any, backdrop: any)
 		print(`crystals: {#spots - hung} on the floor, {hung} hung, {lost} of his with no room`)
 	end
 
+	------------------------------------------------------------------------------------------------------------------
+	-- The Spider Queen's (Maps.md 21): her den cut up into the roof, once all that hangs from it is hung, and her silk, which
+	-- tools/maps/webs.py ties to this very rock: a build that moves any of it asks for that again.
+	------------------------------------------------------------------------------------------------------------------
+	do
+		assert(den.Cut(ceiling) > 0, "her den cut nothing")
+		local made = serde.decode("json", fs.readFile("tools/maps/dress/SpiderCave.silk.json"))
+		local ready, waiting = {}, {}
+		for _, piece in made.parts do
+			table.insert(if piece.mesh ~= "" and made.pictures.silk ~= "" then ready else waiting, piece)
+		end
+		silk.Lay(map, ready, made.pictures)
+		local triangles = 0
+		for _, piece in ready do
+			triangles += piece.triangles
+		end
+		print(`silk: {#ready} meshes, {triangles} triangles`)
+		for _, piece in waiting do
+			print(`  SILK NOT UPLOADED: {piece.name}`)
+		end
+	end
+
 	-- Dark rock behind every crack between his walls, where the sky showed.
 	for _, wall in
 		{
@@ -790,7 +816,8 @@ return function(map: any, island: any, backdrop: any)
 
 	------------------------------------------------------------------------------------------------------------------
 	-- The light: warm pools at his lanterns (the cold ones are the crystals' own). He had a wide light on an
-	-- unseen part beside most lanterns, and they washed the whole cave pink.
+	-- unseen part beside most lanterns, and they washed the whole cave pink. The Spider Queen's scenes are written over
+	-- this brightness (Assets/cinematics/queen_story/game: export.py's LANTERN, stage.luau's).
 	------------------------------------------------------------------------------------------------------------------
 	for _, folder in { island, ceiling } do
 		for _, piece in folder:GetDescendants() do
@@ -810,7 +837,7 @@ return function(map: any, island: any, backdrop: any)
 			continue
 		end
 		local flame = thing.Root:FindFirstChild("light", true)
-		if flame then light(flame, WARM, 36, 1.3) end
+		if flame then light(flame, WARM, 36, 0.78) end
 	end
 	for _, piece in map:GetDescendants() do
 		if not piece:IsA("BasePart") then continue end

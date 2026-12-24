@@ -474,7 +474,10 @@ for count = 1, 4 do
 	check(ordered[players[1]] == 15000, "every kill the killer's own")
 	check(math.abs(shards / 15000 - HEAVY.Shard.Chance) < 0.007, "  at its own chance")
 	for index = 2, count do
-		check(not ordered[players[index]] and not shardsTold[players[index]], "  a teammate's kills and shards are their own")
+		check(
+			not ordered[players[index]] and not shardsTold[players[index]],
+			"  a teammate's kills and shards are their own"
+		)
 	end
 	table.clear(profiles)
 end

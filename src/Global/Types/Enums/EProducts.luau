@@ -56,6 +56,11 @@ return table.freeze({
 	MarketHarpoonGun = 3746121337,
 	MarketLaserCannon = 3746121338,
 	MarketEyeBook = 3746121342,
+	-- A mission of the story opened before its level, once the one before it is finished (MissionsCore.ROBUX): 49, 49
+	-- and 99 Robux.
+	MissionDrill = 3751511972,
+	MissionBravo = 3751512192,
+	MissionTRex = 3751512241,
 	-- Donations to the game, for a place on TOP DONATORS and, for the #1 of all time, the Money Aura
 	-- (DonationsCore.TIERS): 10, 100, 1,000, 10,000, 100,000 and 1,000,000 Robux.
 	Donate10 = 3748271204,

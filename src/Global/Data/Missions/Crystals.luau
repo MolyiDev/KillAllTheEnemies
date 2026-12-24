@@ -1,4 +1,6 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local EEnemiesIds = require(ReplicatedStorage.Types.Enums.Data.EEnemiesIds)
+local EStoryScenes = require(ReplicatedStorage.Types.Enums.EStoryScenes)
 local TData = require(ReplicatedStorage.Types.TData)
 
 -- Break the Crystals (MissionsService/Kinds/Crystals): the first mission, and the easy one.
@@ -19,6 +21,9 @@ local data: TData.TMission = {
 	Xp = 20,
 	Count = 6,
 	StageRounds = { 3, 7, 12 },
+	-- Her old shell: what is in it comes in Guard the Drill.
+	Bosses = { EEnemiesIds.SpiderQueen },
+	OpeningScene = EStoryScenes.QueenOpening,
 	Level = 1,
 	Story = "Bullets made from your shard can crack Bravo's crystal, but it grows right back. Something under the dig is feeding it. Go down and break it.",
 	Brief = {

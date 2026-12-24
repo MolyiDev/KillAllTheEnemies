@@ -30,12 +30,13 @@ function Shared.Strike(wearer: Types.TWearer, center: Vector3, radius: number, s
 	field.Strike(wearer, center, radius + TricksCore.GRACE, damage, shove)
 end
 
--- Everybody draws what happened (TricksCore.FIRED) at `at`; all but the wearer when `isExceptWearer`.
-function Shared.Fire(wearer: Types.TWearer, what: number, at: Vector3, isExceptWearer: boolean?)
+-- Everybody draws what happened (TricksCore.FIRED) at `at`, to `body` (its id on the wire) when it is about one; all
+-- but the wearer when `isExceptWearer`.
+function Shared.Fire(wearer: Types.TWearer, what: number, at: Vector3, isExceptWearer: boolean?, body: number?)
 	if isExceptWearer then
-		ServerNetworkTricks.Fired.FireExcept(wearer.Player, wearer.InstanceId, what, at)
+		ServerNetworkTricks.Fired.FireExcept(wearer.Player, wearer.InstanceId, what, at, body)
 	else
-		ServerNetworkTricks.Fired.FireAll(wearer.InstanceId, what, at)
+		ServerNetworkTricks.Fired.FireAll(wearer.InstanceId, what, at, body)
 	end
 end
 

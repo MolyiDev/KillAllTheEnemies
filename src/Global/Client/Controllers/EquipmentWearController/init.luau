@@ -34,6 +34,8 @@ local toyParade = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.t
 local wornLooks = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.wornLooks)
 local Brood = require(script.Brood)
 local Crown = require(script.Crown)
+local CrystalHeart = require(script.CrystalHeart)
+local EggSac = require(script.EggSac)
 local GargoyleTail = require(script.GargoyleTail)
 local Joints = require(script.Joints)
 local MiniGoober = require(script.MiniGoober)
@@ -173,11 +175,14 @@ local wearers: { [Model]: TWearer } = {}
 -- Every piece in motion, the leaving ones too: the frame loop runs only while this has any.
 local moving: { TWorn } = {}
 -- What the tricks last said of each body's Phylactery (how full, and whether it is in play) and Trophy Belt (skulls
--- shown, -1 every one), and whether its Mini GOOBER frets, so a piece put on again is drawn as it was.
+-- shown, -1 every one), whether its Mini GOOBER frets, how many crystals its Crystal Heart has standing and how full
+-- its Egg Sac is (0 to 1; under 0 out of play), so a piece put on again is drawn as it was.
 local jarFills: { [Model]: number } = {}
 local jarsInPlay: { [Model]: boolean } = {}
 local trophiesShown: { [Model]: number } = {}
 local goobersFretting: { [Model]: boolean } = {}
+local heartFills: { [Model]: number } = {}
+local sacFills: { [Model]: number } = {}
 -- The moving looks of the bodies a screen stands up (Stage) and each one's root, stepped while it is in the world.
 local staged: { [Model]: { Rigs: { [any]: Joints.TRig }, Root: BasePart } } = {}
 local stagedAuras: { [Model]: TStagedAura } = {}
@@ -241,6 +246,19 @@ function EquipmentWearController.LookGlowOf(character: Model, modelName: string)
 	if not wearer or not paints then return nil end
 	for lookId, worn in wearer.Worn do
 		if worn.Look.ModelName == modelName then return EquipmentCore.GlowOf(worn.Look, paints[lookId]) end
+	end
+
+	return nil
+end
+
+-- How `character`'s piece doing `trick` is painted, a paint a colour slot; nil in its own colours.
+function EquipmentWearController.PaintsOf(character: Model, trick: TData.TEquipmentTrick): { ColorsCore.TPaint }?
+	local wearer = wearers[character]
+	local paints = if wearer then drawnPaints[wearer.Player] else nil
+	if not wearer or not paints then return nil end
+	for lookId, worn in wearer.Worn do
+		local item = worn.Item
+		if item and item.Trick == trick then return paints[lookId] end
 	end
 
 	return nil
@@ -628,26 +646,25 @@ function EquipmentWearController.StandIn(copy: Model, character: Model, folder: 
 	return moved
 end
 
--- The Phylactery `character` wears (its rig), or nil.
-local function jarOf(character: Model): Phylactery.TRig?
+-- The moving parts of kind `kind` (a field of Joints.TRig) among what `character` wears, or nil.
+local function wornRig(character: Model, kind: string): any
 	local wearer = wearers[character]
 	if not wearer then return nil end
 	for _, worn in wearer.Worn do
-		local rig = worn.Rig
-		if rig and rig.Phylactery then return rig.Phylactery end
+		local found = if worn.Rig then (worn.Rig :: any)[kind] else nil
+		if found then return found end
 	end
 	return nil
 end
 
+-- The Phylactery `character` wears (its rig), or nil.
+local function jarOf(character: Model): Phylactery.TRig?
+	return wornRig(character, "Phylactery")
+end
+
 -- The Trophy Belt `character` wears (its rig), or nil.
 local function beltOf(character: Model): Trophies.TRig?
-	local wearer = wearers[character]
-	if not wearer then return nil end
-	for _, worn in wearer.Worn do
-		local rig = worn.Rig
-		if rig and rig.Trophies then return rig.Trophies end
-	end
-	return nil
+	return wornRig(character, "Trophies")
 end
 
 -- How full `character`'s Phylactery is drawn (0 to 1: its fire's height, its skull's), and whether it is in play (its
@@ -715,13 +732,7 @@ end
 
 -- The Mini GOOBER `character` wears (its rig), or nil.
 local function gooberOf(character: Model): MiniGoober.TRig?
-	local wearer = wearers[character]
-	if not wearer then return nil end
-	for _, worn in wearer.Worn do
-		local rig = worn.Rig
-		if rig and rig.Goober then return rig.Goober end
-	end
-	return nil
+	return wornRig(character, "Goober")
 end
 
 -- Whether `character`'s Mini GOOBER frets over them.
@@ -740,6 +751,75 @@ function EquipmentWearController.GooberThrow(
 )
 	local goober = gooberOf(character)
 	if goober then MiniGoober.Throw(goober, good, target, os.clock(), show) end
+end
+
+-- The Crystal Heart `character` wears (its rig), or nil.
+local function heartOf(character: Model): CrystalHeart.TRig?
+	return wornRig(character, "Heart")
+end
+
+-- How many of its crystals stand (0 to 1): `character`'s heart beats by it.
+function EquipmentWearController.HeartFill(character: Model, fill: number)
+	heartFills[character] = fill
+	local heart = heartOf(character)
+	if heart then CrystalHeart.SetFill(heart, fill) end
+end
+
+-- `character`'s heart holds its breath (its crystals shaking loose), or lets it go.
+function EquipmentWearController.HeartClench(character: Model, isClenched: boolean)
+	local heart = heartOf(character)
+	if heart then CrystalHeart.Clench(heart, isClenched) end
+end
+
+-- A crystal goes into `character`'s heart, `strength` 1 for one, more for the last.
+function EquipmentWearController.HeartKnock(character: Model, strength: number)
+	local heart = heartOf(character)
+	if heart then CrystalHeart.Knock(heart, strength, os.clock()) end
+end
+
+-- Where `character`'s heart is in the world and the beats it has had so far; nil with none drawn.
+function EquipmentWearController.HeartPoints(character: Model): (Vector3?, number)
+	local heart = heartOf(character)
+	if not heart then return nil, 0 end
+	return CrystalHeart.Middle(heart), heart.Beats
+end
+
+-- The Egg Sac `character` wears (its rig), or nil.
+local function sacOf(character: Model): EggSac.TRig?
+	return wornRig(character, "Eggs")
+end
+
+-- How full `character`'s sac is (0 to 1, under 0 out of play). Returns the egg it finishes, nil for none.
+function EquipmentWearController.SacFill(character: Model, fill: number): number?
+	sacFills[character] = fill
+	local sac = sacOf(character)
+	return if sac then EggSac.SetFill(sac, fill) else nil
+end
+
+-- `character`'s sac hatches: its eggs swell, and come open one by one (SacOpen).
+function EquipmentWearController.SacHatch(character: Model)
+	sacFills[character] = 0
+	local sac = sacOf(character)
+	if sac then EggSac.Hatch(sac) end
+end
+
+-- Egg `index` of `character`'s sac comes open.
+function EquipmentWearController.SacOpen(character: Model, index: number)
+	local sac = sacOf(character)
+	if sac then EggSac.Open(sac, index, os.clock()) end
+end
+
+-- How many times one of the eggs of `character`'s full sac has stirred.
+function EquipmentWearController.SacStirs(character: Model): number
+	local sac = sacOf(character)
+	return if sac then sac.Stirs else 0
+end
+
+-- The top of egg `index` of `character`'s sac in the world, and the way it looks; nil with none drawn.
+function EquipmentWearController.EggTop(character: Model, index: number): (Vector3?, Vector3?)
+	local sac = sacOf(character)
+	if not sac then return nil, nil end
+	return EggSac.Top(sac, index)
 end
 
 local function isNearCamera(part: BasePart): boolean
@@ -802,6 +882,8 @@ local function rigOf(wearer: TWearer, parts: { equipmentPieces.TPiece }): Joints
 	end
 	if rig.Trophies then Trophies.Show(rig.Trophies, trophiesShown[character] or -1) end
 	if rig.Goober then MiniGoober.SetFretting(rig.Goober, goobersFretting[character] == true) end
+	if rig.Heart then CrystalHeart.SetFill(rig.Heart, heartFills[character] or 0) end
+	if rig.Eggs then EggSac.SetFill(rig.Eggs, sacFills[character] or -1) end
 
 	return rig
 end
@@ -1286,6 +1368,8 @@ EquipmentWearController.OnCharacterRemoving = function(character: TCharacter.TCh
 	jarsInPlay[character] = nil
 	trophiesShown[character] = nil
 	goobersFretting[character] = nil
+	heartFills[character] = nil
+	sacFills[character] = nil
 	local wearer = wearers[character]
 	if not wearer then return end
 	wearers[character] = nil

@@ -120,11 +120,18 @@ local bold = "Bold"
 -- has yet is out of 100%'s count, and back in it by itself once a map has the boss (tools/lune/achievements.luau checks
 -- the list).
 TitlesCore.ASKS_FOR_BOSS = table.freeze({
-	Extinct = EEnemiesIds.TRex,
+	BoneToPick = EEnemiesIds.BrokenTRex,
+	Extinct = EEnemiesIds.CrystalTRex,
 	BugSpray = EEnemiesIds.SpiderQueen,
 } :: { [string]: number })
 local isWaiting: { [string]: true } = {}
 local waitingCount = 0
+-- The names of the bosses that are another version of one (TEnemy.VersionOf): their fights are counted under their own
+-- name too (TProfile.BossFights), so a count of every boss passes them by.
+local isVersion: { [string]: true } = {}
+for _, enemy in DataCore.Enemies.Every do
+	if enemy.VersionOf then isVersion[enemy.Name] = true end
+end
 for name, bossId in TitlesCore.ASKS_FOR_BOSS do
 	if IndexCore.IsBossPlayed(bossId) then continue end
 	isWaiting[name] = true
@@ -449,7 +456,7 @@ TitlesCore.TITLES = table.freeze({
 		Particles = "Wisps",
 		Crest = EIcons.AuraGrand,
 	}, "Clear wave 20 on Hell alone, with no hits"),
-	title(43, "100%", "Mythic", { Kind = "Achievements", Of = "HundredPercent", Target = 45 }, {
+	title(43, "100%", "Mythic", { Kind = "Achievements", Of = "HundredPercent", Target = 46 }, {
 		Font = "Montserrat",
 		Weight = heavy,
 		Colors = { rgb(255, 250, 214), rgb(255, 206, 70), rgb(255, 160, 30), rgb(255, 232, 140) },
@@ -737,7 +744,8 @@ function TitlesCore.ProgressOf(profile: TProfile.TProfile, entry: TWithGoal): nu
 	elseif kind == "Bosses" then
 		local fights = profile.BossFights
 		if fights then
-			for _, times in fights do
+			for name, times in fights do
+				if isVersion[name] then continue end
 				value += times
 			end
 		end

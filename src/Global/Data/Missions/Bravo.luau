@@ -24,7 +24,9 @@ local data: TData.TMission = {
 	-- The wreck the tutorial left of him. He gets away each time, so he comes again.
 	Bosses = { EEnemiesIds.BrokenTRex },
 	OpeningScene = EStoryScenes.BrokenOpening,
-	Level = 10,
+	-- He gets away: it stays a red evening (missionDusk's EVENING), and is dark again each time he comes.
+	Sunset = 0.6,
+	Level = 7,
 	Story = "With your samples the lab built the breaker. It opens the big crystals without hurting what is inside. Bravo has waited long enough.",
 	Brief = {
 		Text = "Kill monsters to charge the <font color='#FFC13B'>breaker</font>. Free them one by one.",

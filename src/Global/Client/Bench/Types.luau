@@ -28,6 +28,8 @@ export type TCase = {
 	-- The place with nothing going on: run again every BASE_EVERY cases of a long bench, so a phone slowing down as it
 	-- heats up is told from a case that is dear (Runner). One a place.
 	IsBase: boolean?,
+	-- Whether it differs from map to map: the word `ofmap` asks for these alone (a second map's run).
+	IsOfMap: boolean?,
 }
 
 -- One phase's numbers, in ms a frame where they are times.

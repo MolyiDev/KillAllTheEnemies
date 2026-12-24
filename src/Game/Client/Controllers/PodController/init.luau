@@ -23,6 +23,7 @@ local RunService = game:GetService("RunService")
 local StarterPlayer = game:GetService("StarterPlayer")
 local Workspace = game:GetService("Workspace")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
+local Signal = require(ReplicatedStorage.Packages.Signal)
 local vide = require(ReplicatedStorage.Packages.vide)
 local Network = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Network)
 local CutsceneController = require(script.Parent.CutsceneController)
@@ -93,6 +94,13 @@ local Tune = table.freeze({
 	FADE_IN = 1,
 	SKIP_FADE = PodCore.SKIP_FADE_SECONDS,
 	FADE_BACK = 0.8,
+	-- An arrival skipped within this of its start was never to be seen from there.
+	SKIP_AT_ONCE = 0.1,
+	-- Pods seen to come down in the scene before are off this long after the black starts to lift.
+	SEEN_LIFT = 0.7,
+	-- A body is at its pod within this of it; its view is given back after SEEN_WAIT all the same.
+	SEEN_NEAR = 14,
+	SEEN_WAIT = 1,
 	BARS = 0.11,
 	BARS_SECONDS = 0.6,
 	-- Jolts: a pod's landing sets it this high times its strength, it decays this much a second, a jolt of 1 kicks the
@@ -219,8 +227,12 @@ local PodController = {}
 
 -- A scene is on screen.
 PodController.IsPlaying = source(false)
+-- (), just before one of its scenes takes the screen: whatever has it lets go (StoryScenesController).
+PodController.OnTaking = Signal.new()
 
 local playing: TScene? = nil
+-- A landing seen in the scene before it (landSeen), its view not given back yet.
+local seen: { LookAt: Vector3, Pod: CFrame?, Until: number }? = nil
 -- The pods left behind by the arrival, leaving on their own after the hand back.
 local leaving: { dropPodShow.TPod } = {}
 local leavingSince = 0
@@ -577,6 +589,8 @@ local function cameraStep(dt: number): (CFrame, number)
 		local out = scene.Beats.FADE_OUT
 		fade = math.max(fade, span(elapsed, out, scene.Length - out))
 	end
+	-- Skipped as it begins (after a mission's opening, which ended black): never a glimpse of the fall.
+	if skippedAt and skippedAt - scene.StartedAt < Tune.SKIP_AT_ONCE then fade = 1 end
 	fade = math.max(fade, skipFade)
 	local cutAt = scene.CutAt
 	if cutAt then fade = math.max(fade, 1 - math.clamp((os.clock() - cutAt) / Tune.SKIP_FADE, 0, 1)) end
@@ -1061,8 +1075,60 @@ local function framesOf(pods: { { At: Vector3, Yaw: number } }): { CFrame }
 	return frames
 end
 
-local function beginArrival(players: { Player }, pods: { { At: Vector3, Yaw: number } })
+-- The squad already stands at pods it saw come down in the scene before (a mission's opening): they stand there, and leave
+-- as the black lifts off each player's own view, which looks toward `lookAt` (stepSeen).
+local function landSeen(players: { Player }, frames: { CFrame }, lookAt: Vector3)
+	leavingSince = os.clock()
+	for i, player in players do
+		local pod = if frames[i] then dropPodShow.New(frames[i], -math.huge, nameOf(player)) else nil
+		if not pod then continue end
+		dropPodShow.Stand(pod, 0)
+		dropPodShow.Shut(pod, 0)
+		dropPodShow.Lift(pod, Tune.SEEN_LIFT + (i - 1) * 0.12)
+		table.insert(leaving, pod)
+	end
+	if #leaving > 0 then runFree(true) end
+
+	local own = table.find(players, LocalPlayer)
+	-- This client moves its own body (handBack): the server's word may come after the view is given back, which would then
+	-- look from where the body was.
+	local root = selfRoot
+	if own and frames[own] and root then
+		local at = PodCore.FootRoot(frames[own]).Position
+		root.AssemblyLinearVelocity = Vector3.zero
+		root.CFrame = CFrame.lookAt(at, Vector3.new(lookAt.X, at.Y, lookAt.Z))
+	end
+	seen = { LookAt = lookAt, Pod = if own then frames[own] else nil, Until = os.clock() + Tune.SEEN_WAIT }
+	-- Under the black: the scene may have given the camera back already, behind a body not stood here yet.
+	black(1)
+	isHeld(true)
+	heldUntil = math.huge
+	local camera = Workspace.CurrentCamera
+	CameraController.Script(function()
+		return camera.CFrame, camera.FieldOfView
+	end)
+end
+
+-- The view and the HUD given back once this player's body is at its pod here.
+local function stepSeen()
+	local landing = seen
+	if not landing then return end
+	local root, pod = selfRoot, landing.Pod
+	local isThere = not pod or root and (root.Position - pod.Position).Magnitude < Tune.SEEN_NEAR
+	if not isThere and os.clock() < landing.Until then return end
+
+	seen = nil
+	local at = landing.LookAt
+	CameraController.Script(nil, if root then Vector3.new(at.X, root.Position.Y, at.Z) else at)
+	isHeld(false)
+	UiFade.SetHidden(false)
+	endedAt = os.clock()
+	isOverlayUp(true)
+end
+
+local function beginArrival(players: { Player }, pods: { { At: Vector3, Yaw: number } }, lookAt: Vector3?)
 	if playing then finish(playing) end
+	PodController.OnTaking:Fire()
 	for _, pod in leaving do
 		dropPodShow.Destroy(pod)
 	end
@@ -1070,6 +1136,10 @@ local function beginArrival(players: { Player }, pods: { { At: Vector3, Yaw: num
 	clearRest()
 
 	local frames = framesOf(pods)
+	if lookAt then
+		landSeen(players, frames, lookAt)
+		return
+	end
 	local scene =
 		newScene("Arrival", podViews.Frame(frames), PodCore.ARRIVAL_SECONDS, table.find(players, LocalPlayer) ~= nil)
 	local jolt = function(_: Vector3, strength: number)
@@ -1115,6 +1185,7 @@ end
 
 local function beginExtraction(players: { Player }, pods: { { At: Vector3, Yaw: number } })
 	if playing then finish(playing) end
+	PodController.OnTaking:Fire()
 	local frames = framesOf(pods)
 	local scene = newScene(
 		"Extraction",
@@ -1204,6 +1275,15 @@ function PodController.EndHold()
 	if not isHeld() then return end
 	isHeld(false)
 	if not playing then black(0) end
+end
+
+-- The black again, until the arrival begins: a mission's opening is over and the pods come out of it.
+function PodController.HoldBlack()
+	if playing then return end
+	black(1)
+	isHeld(true)
+	heldUntil = os.clock() + Tune.HOLD_SECONDS
+	UiFade.SetHidden(true)
 end
 
 -- After a scene: the black lifts off the player's own view and the bars slide away.
@@ -1394,6 +1474,7 @@ PodController.OnStart = function()
 	})
 	vide.mount(overlay, LocalPlayer:WaitForChild("PlayerGui"))
 	RunService.PreRender:Connect(frameLabel("PodController", function(dt: number)
+		stepSeen()
 		if isHeld() and os.clock() >= heldUntil then release() end
 		stepLeaving(dt)
 		stepHanding()

@@ -925,11 +925,12 @@ function RangeService.StrikeDummies(instanceId: number, at: Vector3, radius: num
 end
 
 -- The standing dummy whose near side is nearest `at` within `radius` across the floor (its index), where its feet
--- are, and its shape (RangeCore.TDummy.Aim).
-function RangeService.NearestDummy(at: Vector3, radius: number): (number?, Vector3?, vector?)
+-- are, and its shape (RangeCore.TDummy.Aim); the ones in `except` passed over.
+function RangeService.NearestDummy(at: Vector3, radius: number, except: { [any]: any }?): (number?, Vector3?, vector?)
 	gatherBodies(Workspace:GetServerTimeNow(), os.clock())
 	local best, found, foundFeet = radius, nil, nil
 	for index, feet in standingFeet do
+		if except and except[index] then continue end
 		local distance = ((at - feet) * FLAT_XZ).Magnitude - dummies[index].Aim.z
 		if distance > best then continue end
 		best, found, foundFeet = distance, index, feet

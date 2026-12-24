@@ -26,6 +26,7 @@ local Cues = require(script.Cues)
 local Dig = require(script.Dig)
 local Fall = require(script.Fall)
 local Fly = require(script.Fly)
+local Ghosts = require(script.Ghosts)
 local Headset = require(script.Headset)
 local Landing = require(script.Landing)
 local Boarding = require(script.Boarding)
@@ -38,6 +39,7 @@ local Planet = require(script.Planet)
 local Room = require(script.Room)
 local Scene = require(script.Scene)
 local Scenes = require(script.Scenes)
+local Screens = require(script.Screens)
 local Shots = require(script.Shots)
 local Space = require(script.Space)
 -- Through PlayerScripts, the copies that run.
@@ -115,6 +117,8 @@ type TStation = {
 	IsDecoyAsked: boolean,
 	-- The dig before the station (shots 1 and 2), its stage, and how long it is on the intro's clock (0 with none).
 	Dig: Dig.TDig?,
+	-- What the station shows, streaming in unseen under the dig.
+	Ghosts: Ghosts.TGhosts?,
 	DigStage: Dig.TStage?,
 	DigLength: number,
 	-- The station's scene, made once the dig is over.
@@ -251,6 +255,7 @@ local function open(): TStation?
 		SkippedAt = nil,
 		WasGate = nil,
 		Dig = nil,
+		Ghosts = nil,
 		DigStage = nil,
 		DigLength = 0,
 		SceneStage = nil,
@@ -305,6 +310,11 @@ local function endSkip(made: TStation)
 	CutsceneController.End()
 end
 
+local function dropGhosts(made: TStation)
+	if made.Ghosts then Ghosts.Destroy(made.Ghosts) end
+	made.Ghosts = nil
+end
+
 -- Everything of the intro gone. `isLost`: another scene has the camera and the HUD, and gives them back itself.
 local function close(isLost: boolean)
 	local made = station
@@ -333,6 +343,7 @@ local function close(isLost: boolean)
 		Dig.Destroy(made.Dig)
 		made.Dig = nil
 	end
+	dropGhosts(made)
 	if made.Fall then Fall.Clear(made.Fall) end
 	if made.Landing then
 		Landing.Destroy(made.Landing)
@@ -773,6 +784,7 @@ local function show(dt: number): (CFrame, number)
 			made.Space.Folder.Parent = nil
 			Look.Off()
 			made.Dig = Dig.New(stage)
+			made.Ghosts = Ghosts.New({ Screens.DIG_MAP }, made.Folder)
 		else
 			made.Scene = Scene.New(pending)
 		end
@@ -815,12 +827,14 @@ local function show(dt: number): (CFrame, number)
 		if planet and not made.IsPlanetWarm then
 			made.IsPlanetWarm = Planet.WarmUnder(planet, digFrame, WARM_SECONDS, made.Folder)
 		end
+		if made.Ghosts then Ghosts.Step(made.Ghosts, digFrame) end
 		return digFrame, digFov
 	end
 	if dig then
 		-- The hard cut to the station on the roar.
 		Dig.Destroy(dig)
 		made.Dig = nil
+		dropGhosts(made)
 		if made.Planet then Planet.EndWarm(made.Planet) end
 		made.Room.Model.Parent = Workspace
 		made.Space.Folder.Parent = Workspace
@@ -1102,6 +1116,8 @@ function StationController.WarmBoard()
 	local character = selfCharacter
 	if rider or not character then return end
 	Eyes.Warm()
+	-- The escape's sounds, fetched as the field was laid, minutes ago.
+	warmAssets.Next("Place Tutorial")
 	-- Copied as it is drawn: under the Cannon's scene the body is hidden, what it wears switched off.
 	local isHidden = isSelfHidden
 	if isHidden then showSelf() end

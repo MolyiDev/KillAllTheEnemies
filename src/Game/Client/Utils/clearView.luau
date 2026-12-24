@@ -72,6 +72,10 @@ export type TShot = {
 	Reaches: { number },
 	-- The floor the scene is played on.
 	FloorY: number,
+	-- The map itself stays whole: a shot made on this very spot, with the map in it.
+	KeepsArena: boolean?,
+	-- Everybody is out of the picture already (EnemiesController.HideCrowd, hiddenBodies): nobody is looked for.
+	HasNobody: boolean?,
 }
 
 -- Something faded: an enemy's rig, an avatar, an arena part, a slab of broken floor, a scene prop.
@@ -315,6 +319,27 @@ local function settle(view: TView, dt: number, isAtOnce: boolean)
 	end
 end
 
+-- The bodies and avatars in the way of the shot being stepped.
+local function wantBodies(view: TView)
+	local keepId = view.KeepId
+	local bodyGap = Tune.BODY_GAP
+	for _, cframe, shape, instanceId, enemyData, model in BodiesQuery do
+		local feet = cframe.Position
+		if feet.X > PARKED_X or instanceId == keepId or enemyData.Boss or enemyData.IsBoss then continue end
+		-- Its aim shape is (chest, height, radius): a ball round its middle holds it.
+		local half = shape.y * 0.5
+		if isInWay(feet + Vector3.new(0, half, 0), math.max(half, shape.z) + bodyGap) then
+			want(view, model, instanceId)
+		end
+	end
+
+	local own = LocalPlayer.Character
+	local avatarRadius = Tune.AVATAR_RADIUS + bodyGap
+	for _, character, root in AvatarsQuery do
+		if character ~= own and isInWay(root.Position, avatarRadius) then want(view, character, 0) end
+	end
+end
+
 -- A frame of `view` on `shot`: what is in its way goes out and what no longer is comes back, over the fade, or at
 -- once with `isCut` (the shot is a new one: nothing is seen changing).
 function clearView.Step(view: TView, shot: TShot, dt: number, isCut: boolean)
@@ -336,30 +361,14 @@ function clearView.Step(view: TView, shot: TShot, dt: number, isCut: boolean)
 		farthest = math.max(farthest, length + reaches[i])
 	end
 
-	local keepId = view.KeepId
-	local bodyGap = Tune.BODY_GAP
-	for _, cframe, shape, instanceId, enemyData, model in BodiesQuery do
-		local feet = cframe.Position
-		if feet.X > PARKED_X or instanceId == keepId or enemyData.Boss or enemyData.IsBoss then continue end
-		-- Its aim shape is (chest, height, radius): a ball round its middle holds it.
-		local half = shape.y * 0.5
-		if isInWay(feet + Vector3.new(0, half, 0), math.max(half, shape.z) + bodyGap) then
-			want(view, model, instanceId)
-		end
-	end
-
-	local own = LocalPlayer.Character
-	local avatarRadius = Tune.AVATAR_RADIUS + bodyGap
-	for _, character, root in AvatarsQuery do
-		if character ~= own and isInWay(root.Position, avatarRadius) then want(view, character, 0) end
-	end
+	if not shot.HasNobody then wantBodies(view) end
 
 	if view.ShouldClearRubble then
 		for i = 1, brokenFloor.Standing(slabParts, slabSpots, slabReaches) do
 			local spot, reach = slabSpots[i], slabReaches[i]
 			local near = reach + Tune.RUBBLE_NEAR
 			local toEye = spot - shotEye
-			if toEye:Dot(toEye) <= near * near or isOnLine(spot, reach + bodyGap, Tune.RUBBLE_SHORT) then
+			if toEye:Dot(toEye) <= near * near or isOnLine(spot, reach + Tune.BODY_GAP, Tune.RUBBLE_SHORT) then
 				want(view, slabParts[i], 0)
 			end
 		end
@@ -369,7 +378,7 @@ function clearView.Step(view: TView, shot: TShot, dt: number, isCut: boolean)
 		if isColumnInWay(prop.Feet, prop.Radius, prop.Tall) then want(view, holder, 0, true) end
 	end
 
-	if findArena() then
+	if not shot.KeepsArena and findArena() then
 		local floorY = shot.FloorY
 		for i, subject in subjects do
 			local length = lengths[i]

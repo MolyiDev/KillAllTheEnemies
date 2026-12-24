@@ -548,7 +548,9 @@ everywhere; its players' complaints were edges they could not judge and overlaps
   last 0.18 s heats toward white; the sweep fills linearly from the anchor so it is FULL exactly when the hit lands; the
   hit is a white-hot flash; a warning taken back greys out in 0.22 s, so a cancel never reads as a hit. **A fill means
   "this lands when it is full"**: a shockwave shows its outline alone, then its front rolls out as the fill, and the
-  front is what hurts (filled, then rolled, it read as a circle that did nothing, then a second that hurt).
+  front is what hurts (filled, then rolled, it read as a circle that did nothing, then a second that hurt). **A blow that
+  runs down a line** (the Red Queen's lane, 2026-12-24) fills it as any, white for 0.14 s as it comes in, then wipes it
+  away under it from its near end in its own colour: one shape, never several end to end, and what is drawn still hurts.
 - **Shapes are data** (a Slam's `Shape`: `Circle`, `Cone` 60/90/120, `Line` with `Width`; Explode a circle, Shockwave a
   ring); an angle with no texture snaps to the nearest on both sides (`TelegraphCore.ConeAngle`). Explode resolves at
   its warning, not where its body was knocked to: the warning is the hitbox.
@@ -1630,6 +1632,8 @@ these lessons became; here is what each looked like on her.
 - **The patch is one flat particle with the patch's lifetime** (thrown open in its first three frames, held, faded in
   its last tenth): nothing written a frame. Emitted straight, not through `fxBudget`: it slows whoever stands in it, so
   like a ground warning it is drawn at every tier, and as wide as it slows (`Patch` sizes its copy by the radius given).
+- **Until 2026-12-24 it was drawn twice as wide as it slows** (a particle's `Size` is half its drawn width): players stood on the web and nothing happened. The user's yes to shrink it: `PATCH_DRAWN`, the
+  studs out its outer thread really lies, filmed with the slowing edge drawn on (`Assets/effects/redqueen/scenes/webwidth.luau`).
 - **White silk over a white pool is a sheet of paper**: a thin ring and a wash at 0.78 see-through read as a splash.
 - **Additive red on sand is white**: pools 0.7 see-through or more, a glow under a gash red from its first frame. A
   light on each of eight stabs strobed the body pink.
@@ -5731,3 +5735,182 @@ and `creatureFx`'s parts. Films: `Assets/effects/dinos/film.sh <scene> <Kind> <s
 - **A broken slab wears its floor's MaterialVariant** (`brokenFloor`'s `dress`, every crater in the game): in the floor's Color alone it came out as grey plastic on the Fossil Dig. Only Studio shows it.
 - **A flash's light is the pale end of its ramp at 0.45**, not the green at 0.8: the arena's saturation (0.85) turned the whole floor green for its 0.09 s.
 - **A kind is told when its warning is taken back** (`Cancelled`, from `TelegraphController.OnTakenBack`): thrown off its dive, the bird goes back to its flight.
+
+## 130. Kill All The Monsters: the Crystal T-Rex's fight, crystals thrown off him, standing in the floor and dragged home (built 2026-12-24; filmed in ror through the real client code, not played in Studio, not judged by the user)
+
+Code: `BossController/Crystal` (when and where, off his bones), `Client/Utils/crystalRexFx` (his effects), `crystalRexStones` (his loose crystals), `crystalRexLook` (armor, shine, heart), `crystalRexSounds` (one line a moment, a stand-in until his own cue is in the bank). What each move draws and
+the film stage: `Assets/effects/crystalrex/README.md`.
+
+- **He weighs what the T-Rex weighs**: his blows on the floor are `trexFx`'s (Stomp, Rise, Roar, footfalls, craters). What is his alone is crystal: it leaves him, lands, stands and comes back. No templates in the place: his kit is built in code (`dinoFx.NewThrower`), its emitters made as he first appears.
+- **A beat's size is a copy, never a `Size` write** (performance/07: a MeshPart's Size write rebuilds the scene): the heart is up to 11 copies of one mesh 0.025 apart, one of them on the Chest bone and the rest parked. Its light is an `EmissiveStrength` on that loose part, in steps of 0.1.
+- **Armor is one `Transparency` write a mesh, at the blow** (0 or 1; his cluster is rebuilt once), and by the server's state number for whoever is shown him late. The state waits 0.12 s, so the move that shows a break always comes before the silent change.
+- **A thrown crystal's arc is its two ends, its seconds and what it falls at**, never a speed: it is on its spot when the server says so. It flies point first and stops with a third of it in the floor (its middle a sixth of its length out).
+- **What hurts is unbroken on every device**: the rows stand whole at Low too (24 pieces of 165 triangles for a breath or a charge); only their dress is thinned.
+- **A stream out of a mouth that sweeps is aimed at where the teeth will be as it gets there** (0.1 s on, by how the throat and its line moved since the last frame), and never led more than about 20 degrees: a jaw thrown open is no sweep, and the first film's stones flew off to the side.
+- **A ring's sand goes at the ring's own speed as far as its reach**: 12 flat throws with no drag, so it is the telegraph's front for its whole life with nothing written a frame. `trexFx.Wave` under it (a point here and there, each with its pool of light) read as yellow spots.
+- **Over the dusk's orange, a green light is yellow**: his lamp and flashes are (56, 222, 132), bluer than his crystal, at 0.45 at most. An ambush's heaves have no ring of their own: its warning is the only one on the floor.
+- **On a floor of warnings only the warnings draw a shape**: his boss calls run `trexFx` bare (`SetBare`): no ring, wash, wave, no square front of a roar, no closing ring of a breath in, and its flash at most 0.4 over 28 studs (a pool as wide as a warning reads as one). What a kit draws later than its call (`Inhale`, `Roar`) takes "bare" as it is asked, not as it draws.
+- **What is dragged crosses its line as the line lands**: the pull's crystals get to him within 0.65 s of the word (the server's own spread closed up by `TAKEN_CLOSER`), half way in 0.3 s, for lines that land at 0.25 s; at first the last ones crossed 0.4 s after their warning was gone.
+- **ror lays a Top-face Texture as the engine does now** (seen on a calibration picture, 2026-12-24): a film that still flips the warnings' pictures or their offsets draws a cone cut in pieces torn and facing backwards (`dinos/film.sh`, `infested/film.sh` and `telegraphs/preview_telegraphs.luau` still do).
+
+## 131. Kill All The Monsters: the breaker's ray, a struck tuning fork's note held on a crystal (built 2026-12-24; filmed in ror on the real dig, played in Studio alone)
+
+Code: `Client/Utils/breakerRay` (the ray, the cracks), `breakerFrames` (its square frames), `breakerShow` (the beats round it). Films: `Assets/effects/breaker/preview.sh <land|open|last> <view>`, on the dig with `MAP=` (`place.luau`).
+
+- **A ray is paint with a dark edge round a thin white heart.** The first one was pale, white and glowing in every layer, and read as a tangle of white squares. Now: a soft glow (`glowstrip`, uploaded), a dark blue
+  band 1.24 times as wide with no light of its own, strong blue paint with none either, the heart 0.3 of it; only the strike's first frames are white from edge to edge (`Flash`).
+- **It is long enough to be a ray**: with the fork's own 17 studs and the crystals' foot, 50 studs apart left 22 of ray; 64 leave 36.
+- **Three strikes, each a step**: width 1.5, 2.8 and 4.8 studs, each jumping 80% over as it is struck, and after the last swelling to 7 while the crystal goes white. A hairline shows where the first will land.
+- **Its reach is seen on the ground**: sand kicked up along its line at 130 studs a second, a strip of light under it, a ring at each end.
+- **Sizes are written on a change, in steps** (its pixels, its rows' tiles, its frames); everything else is one `BulkMoveTo` a frame.
+- **A walking body with an Animator has its joints put back every frame**: legs swung at PreRender never showed; they are written at PreSimulation (`bravoAllies.swingLegs`).
+
+### Round 2: the charge (the user, 2026-12-24: "it needs more buildup and be more juicier", pointing at the tutorial's Orbital Cannon, the Freeze Ray and the Laser Cannon)
+
+Round 1 was a hairline for three seconds and then a ray. What those rays have and it had not, now in `breakerCharge` (before a strike) and `breakerBlast` (what a strike throws):
+
+- **Every strike is charged, and the last charge is the long one** (2, 1.8 and 3.1 s: `breakerTune.CHARGES`). A ball swells between the fork's tips on comets of light that spiral into it (parts with a Trail, lit from their second frame);
+  lightning climbs the two prongs as up a lab's rods; a square frame opens across the aim at each click of the hammer (2, 3 and 5 clicks, closer and closer); the last one lifts pebbles off the floor, throws lightning into the sand and dims the view.
+- **Between strikes the ray goes into the ball**: drawn down to a tenth in the first 40% of the next charge, so each strike is a jump from almost nothing. Held at full width, the second and third read as the same ray a little fatter.
+- **A breath, then one white frame**: 0.13 s (0.26 s before the last) with the ray cut, the ball shrunk and dark blue, the frames dark, the fork's lamps out, its shiver stopped and the hum silent. Then the ray goes through the frames, which fly open.
+- **Where it lands is as busy as where it leaves**: a stream thrown back (its own blue, the crystal's violet unlit among it, streaks, a jet along the ray), light out of the cracks, and the crystal losing prisms at each strike
+  (`meteorPieces.MineTo`) and chunks that are small copies of its own prisms. Neon boxes for chunks read as bricks.
+- **An emitter on a surface throws half of itself inside it**: the stream was unseen until it stood 1.5 studs off the face.
+- **Lightning between two bars is hidden by the nearer one from the side**: its ends look out over the prongs, so it bows clear of them.
+- **A texture code swaps as it runs is given to a film before it starts** (`breakerRay.BOLTS`): ror drew no lightning, the film's own swap being done once an instance.
+- Measured in Studio on the user's PC with films rendering beside it: 6.6 ms a frame on average through an opening, 28 ms at the 99th percentile, screenshots included. Not measured on a phone.
+
+### The crystal's answer (the user, 2026-12-24: "Make sure its the most satisfying and juicier it can be", of the openings made harder)
+
+`Client/Utils/breakerAnswer` (the crack and the crown), `breakerShow` (its anger), `breakerTune.ANGER`. Films: `preview.sh third|last <view>` with `SIDE1`, `SIDE2`.
+
+- **Anger is the crystal's own**: light climbs it prism by prism over the 0.5 s before each raise, then it jolts, loses chips and shakes the ground, each times which of the four it is. No new shapes on the floor.
+- **An answer is a line of things, no line**: over 0.5 s blocks of the floor lean off both banks and violet spikes break out between them, 2.6 to 8.5 studs, quicker as it goes, from clear of the crystal's rock on (begun nearer, its first ones came up inside it); the floor is blown out at its end and a crown of ten, 6 to 13 studs, stands round the hole while the giant climbs, then bursts as he is on his feet.
+- **What stands in a crowd is sized over the crowd**: the first one (spikes to 5, crown to 8) was lost among bodies 5 studs tall, and one of the two came up behind the crystal. Its place is now picked on the squad's side, 10 studs or more off the ray.
+- **A spike is a slender prism drawn tall**: a stub scaled to the same height is a fat gem (`SLIM`).
+
+## 132. Kill All The Monsters: a roar out of a mouth turned to the lens, and an eye catching the light (built 2026-12-24 for the Spider Queen's scenes; filmed in ror, sent to the user, not judged, not in the game)
+
+`Scene.scream` and `Scene.gleam` in `Assets/cinematics/queen_story/kit.py`, `PLAY.Voice` and `PLAY.Gleam` in its `stage.luau`. Her roar's effects had been sent back three times: streams at the lens (they hid her), then rays and rings out of her body ("he doesn't have any vfx going out of her mouth, I don't think the rays are good").
+
+- **A hollow cone.** Blown straight at a lens, a roar's own cubes and steam cover the face. Twelve small jets stand round the mouth's way and lean 24 and 46 degrees out of it: everything leaves the MOUTH, passes the lens on every side, and the middle is clear. Over the brow only a quarter as much.
+- **What it is made of**: her screech's own layers (splinters of light, embers, spit, shreds of silk) at about half their size and speed, each smaller as it nears the lens; thin round waves of air growing out of the jaws every 0.13 s and gone early (a wave held at full size is a frame round the picture); her throat alight, a lamp on her face.
+- **How hard is one number a frame** (her voice), so its swells, its break and its cut are the clip's: emission, waves and throat all follow it. Each swell bigger than the last.
+- **No rays off a body that roars.** Rays are for a thing that bursts.
+- **In the game** (2026-12-24, filmed in ror beside the six films, not played in Studio): `storyScene/Voice` (the voice, the gleams), `Air` (the waves, soft fields and soft rays of light), `Silk`, `Crew`, and the Queen's kinds in `Effects`. What that took:
+  - **A thin wave is four curves, not a row of lengths**: a Beam a quarter of it, its `CurveSize` 0.64 of its reach (`(8 * 2 ^ (-1 / n) - 4) / 3`: n 2 a circle, 4 a rounded square) on attachments whose X runs along the ring. 8 Beams with its two colours where the film had 96, and the same picture.
+  - **The jets hang on one part**: twelve attachments laid once round its -Z, the part turned with the mouth: one write a frame. One particle at a time goes under `fxBudget`'s thinning (a burst of one or two is always drawn), so a stream's rate is cut by the tier itself.
+  - **A kit held back for a close lens is a switch on the kit, given back at the end**: `burstLayers.SetThin`, `brokenFloor.KeepWhole`, `trexFx.SetFloorColor`, `thrownPieces.Hush`; `trexFx.RoarFloor` is a roar's floor with nothing out of the jaws. A breath in now keeps the paint it was asked in.
+  - **An emitter on the match's clock hangs under a scene**, which plays while the match is held: `creatureFx.NewEmitter(.., isReal)`, `silkLine.Burst(.., isReal)`, and `silkLine.Step(dt, now)` with the scene's own clock.
+  - **Silk of another colour is another template of the pool** (`silkLine.New(.., look)`), so no length goes back to the fight in the wrong paint.
+- **An eye that lights**: an ember that swells for 0.35 to 0.5 s, and at its top a star of pixels (`gleam.png`, a 4 x 4 flipbook of 32 pixel cells: the arms shoot out and draw in) on the eye itself, drawn 3 studs before the skull so that nothing cuts it, no wider than the head. An eye that goes out dies down over about a second. The mesh changes for its dark twin only at zero.
+
+### Round 3: its circles (the user, 2026-12-24: "The circles look strange, as I said, do them like the orbital cannon or others examples, you can see our style")
+
+Rounds 1 and 2 had shapes of their own where the house has its own: solid eight-sided Neon hoops across the aim and down the ray, a ball of two flat discs, two outlined strands coiled round the ray (from behind the breaker, a spring), a solid white block at its mouth, round pulses on the floor (`siegeFx.Wave`). All gone:
+
+- **A ring of an effect is the house's square** (`fatframe`, `frame`), see-through and lit past white, spun and settling: `breakerFrames`, which is Doomsday's seal (a flat part, the picture on both faces, one tile a face) as a small pool. By hand for the three
+  across the aim, thrown for a strike's and for a blow's along the floor. **Along the floor the thin one always**: the fat one at a blow's size is a slab over the crowd.
+- **Down the ray they are particles that hug it** (`VelocityPerpendicular`, 15 thin ones a second at 150 studs a second and a few fat, each dying where the ray lands), 1.45 times its width. At twice its width and 24 a second they were panes of glass in front of it.
+- **A ball of light is what comes off it**: a small heart under a halo, bars of light cracking off it (12 to 70 a second) and pixels spat, `breakerBlast.Ball`; some of it burns on at the mouth while the ray runs. A big bare Neon ball in a clear shell is two flat discs.
+- **What runs down a ray is rows of pixels** (two Beams of the `block` sprite at two speeds, tiles cut as long as the row is wide so the pixels stay square), never coils.
+- **"Look at the Cannon" means its shapes, not only its beats**: round 2 took the charge's timing and kept its own hoops, and was sent back for it. Take a named example's parts one by one first.
+
+### Round 4 of the breaker's ray (131): its start (the user, 2026-12-24: "the ray on the start is too thick... Look in the web how to do good laser / rays vfx", and "the whole breaker model moves when it shoots, but its literally anchored onto the ground")
+
+- **A ray leaves thin and opens.** Out of the fork at full width it covered the prongs it comes from. Now it leaves at 0.26 of its width (its heart at 0.2) and opens over 16 studs, as Doomsday's does (67: 0.3 over 16). **A ray is one Beam a layer, its outline painted in its
+  picture** (`Assets/effects/breaker/sprites/make_sprites.py`: the thin start, the curve, the rounded end). First it was a neck of three Beams and a run: every joint showed as a line and a step from some sides, since each Beam turns to the
+  camera by itself (the user: "some connections of the trails are really noticeable"). `TextureMode` Stretch and **`TextureSpeed = 0`**: a Beam runs its picture along itself unless told not to, which also cut the light on the floor in two.
+- **White is for the peak**: on the way out it is deep blue, white from edge to edge only as it is struck, and the brightest place is where it LANDS. What burns on at the mouth is a small light between the prongs (`breakerBlast.HELD`), the mouth's burst two thirds
+  of what it was, the landing's a little more.
+- **What the breakdowns read on the web agree on** (80.lv's giant laser and Kamehameha, Jettelly's stylized beam, realtimevfx's): the origin is a thing of its own (a cap, an orb, a swirl), never the beam made fatter; colour climbs with strength and only the strongest is white; a
+  moment of calm before the shot; quick to come, slower to go; sparks at both ends. None gives widths: those are ours.
+- **It goes from the outside in**: let go of, its bands close first and its heart is a hairline to the end (`breakerRay.LetGo`, 0.45 s).
+- **A thing rooted in the ground does not recoil.** The head's kick and the body's push back are gone; the blow is shown by what can move: the hammer, the prongs ringing, the sand, the crystal.
+- **The comets into the ball were hoops again** from close by (0.62 of a turn, thick trails): 0.3 of a turn and two thirds as thick, they are streaks drawn in.
+
+## 133. Kill All The Monsters: every ray one strip, and an Orbital Cannon turned down (the user, 2026-12-24: "other rays have some of these problems too, fix them"; of the Cannon: "No, I don't like it, leave how it was before")
+
+**The Orbital Cannon is as it was before that day** (`orbitalFx`, `StationController/Cannon` and `Satellite`): the painted beam, the pixels down the line, the bigger blow and the lens were all sent back, first for their squares, then whole. What was turned down is in
+`Assets/effects/rays/round2/turned_down/` (`orbitalRay` with it, out of `src`), so what is said of its beats and its painting below is what that version did, not the game. In the game: `rayShape` and `keptPictures`. Do not remake the Cannon unasked.
+
+Code: `GlobalClient/Utils/orbitalRay` (the beam), `orbitalFx` (its beats), `rayShape` (the start of a ray), `StationController/Cannon` and `Satellite` (the scene). Films: `Assets/effects/rays/round2/film.sh` (each ray before and after), `Assets/cinematics/wreck/cannon.sh` (the scene). Pictures: `Assets/effects/rays/make_sprites_round2.py`, `make_orbital_sprites.py`, `upload_round2.py`.
+
+- **Every ray here is one Beam a layer.** The Freeze Ray, Doomsday and the satellite's ray were a neck and a run end to end, with a hard step where they met. `rayShape` draws the opening from a long picture: **a Beam on Stretch draws `TextureLength` of its picture**, so
+  as much is shown as the ray is long, and the opening keeps its studs. The Laser Cannon, which left its crystal at full width, has it too. The picture's foot is empty, or it bleeds into the ray's start as a sliver (a Beam's picture wraps).
+- **A big beam is a painting, not bands of flat colour.** Red paint each side of a white core read as two posts with a gap; rows of one pixel read as the holes of a film strip. Now one picture runs down it: a ragged dark rim, deep red, red, orange, pale, white-hot,
+  each tone's line wandering by whole pixels, and over it loose pixels, no two alike.
+- **The Cannon's beats**: the line falls out of the sky; loose pixels stream down it thicker and thicker; pebbles lift; the view dims; a breath, all of it dark but a thread; the front comes down in 0.075 s; white, a crater of the floor's slabs; then the beam, lightning off its foot,
+  a furrow where it is dragged; its bands close first, its heart a line to the last.
+- **Nothing stands before what it is about to hit** (the user, 2026-12-24: "there is no sense a magic circle here... the squares are taking too much protagonism, I want to be able to see the ray and the t-rex, not a big square"). The first version stacked four great square frames up the line, dropped
+  more down the beam and opened more on the floor and on the planet: all out. The breaker's frames across its aim were liked because nothing is behind them; over the subject of a shot the same frame is a seal in front of it. The buildup is the line's own, the light's and the lens's.
+- **The tutorial's is 1.4 times the ability's** (`orbitalFx.Might`, set by the scene and read when it is called). In the scene the lens closes in and trembles as the mark fills, is still in the breath, and is kicked at the landing. The satellite fires the same painting, and it is seen to strike the world.
+- **Keep what a first shot wears** (`GlobalClient/Utils/keptPictures`): a Beam whose picture is not on the graphics card is a plain pane of its colour for a second, and one that was only fetched is dropped again (seen in Studio after `PreloadAsync` alone). A hair of a Beam wears each, parked under the world, and the Cannon's painting is
+  on screen a hair wide inside the falling line before it lands.
+- **Red as light over a blue sky is pink**: what crosses the sky is mostly paint.
+
+
+## 134. Kill All The Monsters: the Red Queen's eggs and her Haul (built 2026-12-24; filmed in ror through the real client code, not played in Studio, not judged by the user)
+
+Code: `Client/Utils/redQueenEggs`, `Client/Utils/redQueenHaul`, called by `BossController/RedQueen`. Scenes: `Assets/effects/redqueen/scenes/` (`eggs`, `haul`, `haul_self`; `film.sh` there mounts what they need, `view.sh` sees a finished film through another camera, `follow.py` is the camera of the player who is caught). Films: `Assets/models/Bosses/Spider/story/preview/fight/`.
+
+- **A thing that swells is bones, never a size.** A MeshPart's `Size` rebuilds the scene and copies at eleven sizes is what the T-Rex's heart cost. A mesh of its own on 15 bones (three petals: rim, left, middle, right, tip) swells, is pushed at from inside, cracks along its seams, peels, throws its shell off and grows back, and is one draw. **A petal whose corners hang on its own bones alone can fly**: move its joint to where a stone would be and it is a loose piece, with no part made.
+- **Two petals that meet share the way their seam moves**, or every swell opens it. Opening it is then a move of its own (the light before the burst).
+- **What stands in for a skinned mesh stands exactly where it was**: each egg sat on one bone, so a loose copy on that bone cannot be told from it, and the change of one for the other needs no cover. It is cut from the very mesh, never remade.
+- **What bursts out of a thing is thrown by the server from the first instant** (the Nest Walker's way): the real body, driven along the arc, so there is nobody to hand over to. It comes out from two studs deep, head first along the egg's own way: at full size on the first frame it appeared beside its egg.
+- **Growing back is five pushes, each a little too far, out of the cup**: folded, the shell is a skin bunched in the bottom of it.
+- **A web pulled off a floor is strings on its own picture's lines**: eleven spokes and three rings of thread laid where the picture has them, the picture gone in 0.2 s as the middle lifts. Only the middle is steered. It tents while the rim is stuck, tears from her side to the far one in 0.16 s, and then **its rings are drawn in to a third**: at their full length the net slid along open, a flat plate. Each knot catches on the floor by its own amount.
+- **A net closes on a body by leaning on it**: each ring is drawn a third of its way a step to a height round the body, in the body's own frame and at an R6 body's own width (2.08 by 0.72), and pushed out of it. Weaker, it trailed behind them; a round body left a gap.
+- **What a drag does to the floor is the heels'** (`clawFx`'s new `Heel`): a broad mark ploughed under each foot, dug again in the new colour where the floor changes.
+- **A thread across the lens is a pole**: 0.13 thick read as a beam from the caught player's own camera; 0.1.
+- The Luau of it (ree, five webs with a body in one): 0.33 ms a frame over the whole move, 1 ms at most; the eggs 0.09 and 0.8. The engine's part (390 lengths of thread, each with its glow) is not measured.
+
+## 135. Kill All The Monsters: the Red Queen's silk and her swings on it (built 2026-12-24; filmed in ror through the real client code, not played in Studio; the silk's strength passed by the user; the swing's motion made again the same day on his word)
+
+Code: `spiderFx` (`SetSilk`, `Patch`, `TakeWeb`, `TakeThreads`, `Furrow`), `Client/Utils/redQueenFx`, `BossController/RedQueen`. Stage, scenes and cameras: `Assets/effects/redqueen/README.md`; the sheet: `sheet.py`.
+
+- **A thread in another colour is a pale core in a soft Beam, not a see-through shell.** A neon box round each length hid the core and read as a red rod. The Beam's picture is the chests' `halo.png` (even along it, soft across): a Beam lays its picture's HEIGHT along itself, so a gradient drawn the other way is a row of blobs.
+- **White to red goes through pink**, which is the common warnings' colour: a particle that fades from one to the other over its life is pink for most of it. It turns within a sixth of its life, then darkens. The glow is paint (`LightEmission` 0.25): added to the cave's blue it was magenta. Squares of light in the air and on the floor went (Spit's, a splat's): pink on blue, a yellow warning on the green.
+- **A web's colour is under it, not in it**: a deep red picture of the knots and rim (`web_red.png`, drawn at 0.42 of its colour) under the threads with next to no glow of their own (`web_thread.png`). The old web's own white glow over the red came out peach at every strength. `webhue.py` measures it on the stone and on the green.
+- **A stream that sweeps is a rope bent by where it was thrown from** (`ropeAt`): each length is where the silk thrown that long ago has got to. A straight one swings like a stick.
+- **Someone else's kit changes for one boss alone when every new thing asks one local** (`look`): nil, and the code is the old code. Proof: `scenes/bone.luau` with `BEFORE=1` and without, every picture the same to the pixel.
+- **A thread let go of is a rope of knots flung in one curl**: a random kick a knot is a zigzag. Under full load its end is flung at 150 studs a second and is out of sight in a blink; let go of slack, 26 and it hangs, curls and thins.
+- **A rake is laid off the blades' own tips, a stretch at a time**, and a stretch starts past the last one's end: two glowing squares on one spot burn white, and the red line was a yellow one.
+- **The biggest blow has no ring.** At a landing's full size the kit's square of light was a red wall across a near lens and a pink floor. What rolls out is the floor: two rings of slabs round where she lies (never under her: she lay on a heap), a wall of dust, big bricks, cracks, and the roof's dust coming down for a second after.
+- **Nothing on the screen between the snap and the crash** but her and the shield's shards: 0.68 s, and the crash is bigger for it.
+- **At the dark ends of a cave a boss needs her own light**: 0.35 at her heart, while she is in the air and until she is up again: in the cave's dark light she lay dazed black on black.
+- **Round 2, "she stops for a lot of time on the air": a pendulum has no pause, so there is no clip for one.** She goes from one pass into the next at the very top; the turn is one clip laid over the end of the one and the start of the other. Measured on the film's own frames: 85 studs a second at the bottom, under a quarter of that for 0.22 to 0.32 s at each top.
+- **A clip laid over a motion is put at its time each frame and never runs by itself** (`lay`, `ClipAt`: speed 0, `TimePosition` for the NEXT frame). Left at speed 1 it ran past its last frame round to its first, one frame before the next clip had her: all eight legs thrown open for a sixtieth. And at exactly its length a looped track is back at 0. Clips made to meet take over with no fade.
+- **She does not wait at the top for the server's word.** Two frames late (a tick, or the wire), her clip stood still and then jumped four frames. She goes over by her own count, and what the word was off by is made up over 0.35 s as she drops (`Slip`), while she is slowest. The same at the fall: taken from the last drawn place she hung for one frame, from where her thread has her now she does not.
+- **A blade is not out of the floor until it has touched nothing for 0.07 s**: on a cave's steps each edge was a bite, a tear and a bite again.
+- **The thread she climbs is not the one she swings on**: her first lane is settled only as her feet leave the floor, so she goes up one held straight over the high end, shoots the lane's own at once and lets the first go at the top, as at every other top. Gliding the anchor across the roof would have been a thread held by nothing.
+- **A thread let go of is laid on threads of its own, the taut one kept two frames more** (`spent`): laid anew on the same ones, a length was already short where it still stood far apart, and the thread was a row of dashes for a frame (seen in ror; the engine not checked).
+- Filmed from a real fight written out by the server's headless run (`show.py`): lanes at players who run show what no staged lane did.
+- Not measured: a phone. Burst particles alive in ror (fxBudget's estimate): about 580 at the worst from the side at High, 310 at Low.
+
+
+## 136. Kill All The Monsters: the Crystal Heart's pull and the Egg Sac's young (built 2026-12-24; filmed in ror through the real code of both sides)
+
+Code: `GlobalClient/Utils/heartCrystalFx`, `hatchlingFx`, under `EquipmentTricksController/Tricks/CrystalPull` and `Hatch`. Film: `Assets/effects/versiontricks/preview.sh <CrystalHeart|EggSac>`, where
+the server's own trick modules decide on a stand-in crowd and the client's draw it, so what is filmed passing through a body is what strikes it.
+
+- **A kit in code is a kitLayers kit** (`GlobalClient/Utils/codeKit`): templates described in a table, thrown, sized and painted as any kit's, with nothing to put in the places.
+- **What lasts seconds runs on the match's time** (`TimeCore.TimeScale`, a clock of the kit's own, its emitters too): the young go on for ten, and on real
+  time they gnawed on through a pause the server did not count. One that stands still is not stepped at all. **A probe pauses with
+  `TimeService.SetManualPause`**: `TimeCore`'s own stops the server alone, and the young go on on the client as if nothing were tested.
+- **Loose copies of a model are `GlobalClient/Utils/looseParts`**: cloned by their own attachment, moved in one call a frame.
+- **Both sides fly it on one curve** (`TricksCore.PullEase`, `PullSeconds`): the blow is dealt along each step of the way, once a body a pull. Slow out of the floor, then all at once.
+- **The breath before is what makes the pull**: they crack loose, rise and turn their points on their wearer for 0.6 s, the heart holding still. Without it ten things only move.
+- **Home has no ring.** A square frame round a player facing the camera is a box on the screen; bars, voxels and a glow are the whole of it, and it promises no damage.
+- **Arrivals climb**: each a knock on the heart, a flare and a step up in pitch, the last with everything.
+- **A helper that fights is drawn on what it fights**: told only the body and where on it, a client runs it there and keeps it on that body's own frame. Its bites run on the server's beat with no word each.
+- **Its last blow is told by its body**: it swells, shakes and lights for as long as the sound that ends in the burst.
+- **A film records no `EmissiveStrength`**: a glow that moves is judged in Studio.
+- **What a kit throws all round the player keeps its copies apart** (`kitLayers.KeepApart`, on for every `codeKit`; the kits in the places do not
+  have it): four young shared one emitter, and as it went to one behind the camera the pixels of the one in view hung in the air (an emitter out of
+  view stops ageing its particles). A copy is thrown again only once all it threw has died.
+- **A small helper is filmed close on its own too** (`preview.sh Young`: `preview/Spiderling.mp4`): among a crowd nobody saw its legs pass through each
+  other. Its step (`hatchlingFx.legs`): half of it swung forward in the air, half left behind as evenly as the body goes on, `STRIDE` studs each way, so
+  the feet stay where they are set down; never over 11 steps a second (a run's flickered).
+- **A skinned thing of the client's own is anchored at a home of its own** (`HOME`, over 1,024 studs from the enemies'), its bones carrying it. A headless
+  Studio draws no 3D, not even in a ViewportFrame: there only its numbers can be checked.

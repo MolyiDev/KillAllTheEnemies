@@ -90,20 +90,31 @@ end
 local function points(name: string, seat)
 	local at, size = drawn(name, seat)
 	-- As Seats takes him (REX_SOLID).
-	if name == "TRex" then size *= Vector3.new(0.85, 1, 0.88) end
+	if name == "TRex" then
+		size *= Vector3.new(0.85, 1, 0.88)
+	end
 	local list = {}
 	for x = -2, 2 do
 		for y = -2, 2 do
 			for z = -4, 4 do
-				table.insert(list, (at * CFrame.new(size.X / 2 * x / 2 * 0.86, size.Y / 2 * y / 2 * 0.86, size.Z / 2 * z / 4 * 0.94)).Position)
+				table.insert(
+					list,
+					(at * CFrame.new(size.X / 2 * x / 2 * 0.86, size.Y / 2 * y / 2 * 0.86, size.Z / 2 * z / 4 * 0.94)).Position
+				)
 			end
 		end
 	end
 	return list
 end
 local BODY = {
-	{ -1, 1, -1, 1, -0.5, 0.5 }, { -0.6, 0.6, 0.9, 2.1, -0.6, 0.6 }, { -2, -1, -1, 1, -0.5, 0.5 }, { 1, 2, -1, 1, -0.5, 0.5 },
-	{ -1, 1, -3, -1, -0.5, 0.5 }, { -2, 2, 0, 0.98, -2.6, -0.5 }, { 0.3, 1.6, -0.1, 1.4, -6, -0.6 }, { 0.62, 4, 1.05, 6, -6, 2 },
+	{ -1, 1, -1, 1, -0.5, 0.5 },
+	{ -0.6, 0.6, 0.9, 2.1, -0.6, 0.6 },
+	{ -2, -1, -1, 1, -0.5, 0.5 },
+	{ 1, 2, -1, 1, -0.5, 0.5 },
+	{ -1, 1, -3, -1, -0.5, 0.5 },
+	{ -2, 2, 0, 0.98, -2.6, -0.5 },
+	{ 0.3, 1.6, -0.1, 1.4, -6, -0.6 },
+	{ 0.62, 4, 1.05, 6, -6, 2 },
 }
 
 if #process.args > 1 then
@@ -116,7 +127,17 @@ if #process.args > 1 then
 			continue
 		end
 		local at = drawn(name, seat)
-		print(string.format("%-10s %s%s  %5.2f %5.2f %5.2f", name, if seat.IsOnHead then "Head " else "Torso", if seat.IsHung then " hung" elseif seat.IsBack then " back" else " on  ", at.X, at.Y, at.Z))
+		print(
+			string.format(
+				"%-10s %s%s  %5.2f %5.2f %5.2f",
+				name,
+				if seat.IsOnHead then "Head " else "Torso",
+				if seat.IsHung then " hung" elseif seat.IsBack then " back" else " on  ",
+				at.X,
+				at.Y,
+				at.Z
+			)
+		)
 	end
 	return
 end
@@ -137,11 +158,29 @@ local function try(names: { string })
 		for _, point in clouds[name] do
 			local inside = nil
 			for _, b in BODY do
-				if point.X > b[1] + 0.05 and point.X < b[2] - 0.05 and point.Y > b[3] + 0.05 and point.Y < b[4] - 0.05 and point.Z > b[5] + 0.05 and point.Z < b[6] - 0.05 then inside = "the body" end
+				if
+					point.X > b[1] + 0.05
+					and point.X < b[2] - 0.05
+					and point.Y > b[3] + 0.05
+					and point.Y < b[4] - 0.05
+					and point.Z > b[5] + 0.05
+					and point.Z < b[6] - 0.05
+				then
+					inside = "the body"
+				end
 			end
 			for _, b in all do
 				local low, high = b.Low, b.High
-				if point.X > low.X + 0.05 and point.X < high.X - 0.05 and point.Y > low.Y + 0.05 and point.Y < high.Y - 0.05 and point.Z > low.Z + 0.05 and point.Z < high.Z - 0.05 then inside = "a worn piece" end
+				if
+					point.X > low.X + 0.05
+					and point.X < high.X - 0.05
+					and point.Y > low.Y + 0.05
+					and point.Y < high.Y - 0.05
+					and point.Z > low.Z + 0.05
+					and point.Z < high.Z - 0.05
+				then
+					inside = "a worn piece"
+				end
 			end
 			if inside then
 				failures += 1
@@ -154,10 +193,16 @@ local function try(names: { string })
 		for b in clouds do
 			if a == b then continue end
 			local at, size = drawn(b, seats[b])
-			if b == "TRex" then size *= Vector3.new(0.85, 1, 0.88) end
+			if b == "TRex" then
+				size *= Vector3.new(0.85, 1, 0.88)
+			end
 			for _, point in cloud do
 				local rel = at:PointToObjectSpace(point)
-				if math.abs(rel.X) < size.X / 2 * 0.95 and math.abs(rel.Y) < size.Y / 2 * 0.95 and math.abs(rel.Z) < size.Z / 2 * 0.95 then
+				if
+					math.abs(rel.X) < size.X / 2 * 0.95
+					and math.abs(rel.Y) < size.Y / 2 * 0.95
+					and math.abs(rel.Z) < size.Z / 2 * 0.95
+				then
 					failures += 1
 					if failures < 15 then print(`FAIL {label}: {a} in {b}`) end
 					break

@@ -19,7 +19,7 @@
     {
       "name_in_code": "Extinct",
       "name": "Extinct",
-      "description": "Defeat the Skeleton T-Rex. Again.",
+      "description": "Defeat the Crystal T-Rex. Again.",
       "icon": "Assets/ui/achievements/badges/Extinct.png",
       "badgeId": 1182235608404181
     },
@@ -280,6 +280,13 @@
       "name": "In a Hurry",
       "description": "Kill the first boss in 6 minutes on Hard or harder. No Robux items. Skip everything.",
       "icon": "Assets/ui/achievements/badges/InAHurry.png",
+      "badgeId": 0
+    },
+    {
+      "name_in_code": "BoneToPick",
+      "name": "Bone to Pick",
+      "description": "Defeat the Broken T-Rex. He got away. He will be back.",
+      "icon": "Assets/ui/achievements/badges/BoneToPick.png",
       "badgeId": 0
     },
     {

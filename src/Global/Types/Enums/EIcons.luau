@@ -897,4 +897,11 @@ return table.freeze({
 	EnemyCrystalEyeSilhouette = "EnemyCrystalEyeSilhouette",
 	EnemyWebSpinner = "EnemyWebSpinner",
 	EnemyWebSpinnerSilhouette = "EnemyWebSpinnerSilhouette",
+	BrokenTRex = "BrokenTRex",
+	CrystalTRex = "CrystalTRex",
+	RedQueen = "RedQueen",
+	LookCrystalHeart = "LookCrystalHeart",
+	LookEggSac = "LookEggSac",
+	LookCrystalHeartWhite = "LookCrystalHeartWhite",
+	LookEggSacWhite = "LookEggSacWhite",
 })

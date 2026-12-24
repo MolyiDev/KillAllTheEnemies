@@ -39,7 +39,7 @@ export type TAchievement = {
 
 local AchievementsCore = {}
 
--- What each rarity pays. The whole list comes to 339,050 Gems (Balance.md section 17, where a change is
+-- What each rarity pays. The whole list comes to 340,250 Gems (Balance.md section 17, where a change is
 -- argued).
 local XP: { [TData.TRarity]: number } = table.freeze({
 	Common = 10,
@@ -167,17 +167,6 @@ AchievementsCore.LIST = table.freeze({
 	}),
 	-- UNCOMMON: the first days.
 	achievement({
-		Id = 6,
-		Name = "Extinct",
-		Title = "EXTINCT",
-		Description = "Defeat the Skeleton T-Rex",
-		Note = "Again.",
-		Picture = EIcons.SkeletonTRex,
-		Rarity = "Uncommon",
-		Gems = 200,
-		Goal = { Kind = "Boss", Of = "Skeleton T-Rex", Target = 1 },
-	}),
-	achievement({
 		Id = 7,
 		Name = "NewMe",
 		Title = "NEW ME",
@@ -289,6 +278,18 @@ AchievementsCore.LIST = table.freeze({
 		Gems = 400,
 		Goal = { Kind = "Boss", Of = "Spider Queen", Target = 1 },
 	}),
+	-- The T-Rex has two: this one gets away, and the Crystal one's death is EXTINCT.
+	achievement({
+		Id = 47,
+		Name = "BoneToPick",
+		Title = "BONE TO PICK",
+		Description = "Defeat the Broken T-Rex",
+		Note = "He got away. He will be back.",
+		Picture = EIcons.BrokenTRex,
+		Rarity = "Rare",
+		Gems = 400,
+		Goal = { Kind = "Boss", Of = "Broken T-Rex", Target = 1 },
+	}),
 	achievement({
 		Id = 14,
 		Name = "SquadGoals",
@@ -378,6 +379,18 @@ AchievementsCore.LIST = table.freeze({
 		GivesTitle = "Monster Expert",
 	}),
 	-- EPIC: what a good player works toward.
+	achievement({
+		Id = 6,
+		Name = "Extinct",
+		Title = "EXTINCT",
+		-- He gets away as the Broken one: only the Crystal one dies.
+		Description = "Defeat the Crystal T-Rex",
+		Note = "Again.",
+		Picture = EIcons.CrystalTRex,
+		Rarity = "Epic",
+		Gems = 1000,
+		Goal = { Kind = "Boss", Of = "Crystal T-Rex", Target = 1 },
+	}),
 	achievement({
 		Id = 20,
 		Name = "SeenItAll",

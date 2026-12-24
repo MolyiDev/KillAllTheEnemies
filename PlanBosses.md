@@ -20,6 +20,8 @@ bodies or sooner by time (`MapsCore.BOSS_EVERY`; Balance.md section 9). A boss w
 - **The two bosses' strength is swapped (2026-12-23, not playtested)**: she has 3,300 base health and slower attacks, he
   4,850 and quicker ones (Balance.md section 8, "The Queen first, the T-Rex harder"). Their equipment is swapped too
   (Balance.md section 11). Not yet: the missions' maps, so on the Fossil Dig he is still the first boss a player meets.
+- **Since 2026-12-24 the T-Rex is three bosses** (not playtested): himself, the Broken T-Rex (his fight in a broken body) and the Crystal T-Rex, whose
+  armor and heart are `Server/Utils/crystalRex` (Architecture.md, BossService; Balance.md section 8). As agreed 2026-12-23:
 - **The T-Rex gets two more models (agreed 2026-12-23, not built)**: a wreck who escapes in Rescue Bravo, and one remade in
   crystal who dies for good in his own mission, the Spider Queen the boss after him there (PlanMissions.md section 2, "The T-Rex's story").
 - **The Spider Queen gets a second model (2026-12-24, not made)**: she sheds her shell in Break the crystals and is the red Queen in Guard the drill.
@@ -127,6 +129,13 @@ learned moves, never a new instant hit: the Stomp becomes the **Quake** (left, r
 out), the Charge chains once, the Barrage fires one more spine, cooldowns shorten. The shield never stays up more
 than its cap (the guards crumble). The guards are 4 bodies against the 255 cap. Every landing is a floor enemies can
 stand on (no player-only perches).
+
+**No phase is ever skipped (2026-12-24, the user: "the long pause is made so the battle is longer and the players not just oneshot the bosses").** Until a quarter's shield (or, on
+the Crystal T-Rex, its piece of armor) has begun, no blow takes a boss past that quarter: `Components.HealthStop`, written by `BossService.updateStop` and `crystalRex.StopShare`, read in
+`EnemiesService.Damage` and `damageBatch`. Before it, one blow through two quarters gave one shield, and a bigger one killed outright. **The shield goes up at the line itself**, in
+the middle of whatever move it is in (`raiseEarly`; on the wire a shield of total 0 held by the boss itself), so nobody shoots a bare body that takes nothing; what holds it comes when that
+move is over. Never with a body in its jaws, nor in a leap or a dive. Once the last phase has begun the next blow may kill, and goes to the ending's scene as ever.
+`lune run tools/lune/bossfight.luau "$PWD" check stops`: blows worth a whole bar still take 19 s on the Spider Queen, 9 to 10 s on the T-Rexes.
 
 ### The boss wave is the boss alone
 
@@ -310,6 +319,33 @@ asked "where do I stand round a big body". **Hers asks "where can I still move, 
   first.
 - **Her own escalation** (`TEnemyBoss.LateWalkScale`, `LatePatchScale`): she walks faster and her patches last longer
   as her health goes, evenly from full health, where his is "more of each at 50%".
+
+### The Red Queen's own fight (2026-12-24, in the Game place, unpublished)
+
+She asks "am I standing on her silk, and which way does she come through next?". What was agreed and who made what: `Assets/models/Bosses/Spider/story/fight/BRIEF.md`.
+Her data is `Enemies/RedQueen.luau`; what she does past any boss is `Server/Utils/redQueen`,
+lent `BossService`'s functions as `crystalRex` is; what both sides agree on is in `BossesCore` (`SwingPoint`, `ThreadPoint`, `SwingFallPoint`, `EggPoint`, `DragShare`); her times are
+`TEnemyBoss.Swings`, off her clips.
+
+- **The show, at each quarter** (an attack of Kind "Own" with `HealthLines`: the goal-changer needs no Kind of its own): `Eggs` > `Up` > `Swing`, one lane after another > `Fall`.
+  Her young are real bodies thrown through the air, held as one climbing out of the floor is, and are her shield's guards. Off the floor she is out of the spatial hash and
+  shielded, as the bone Queen on her line, so shots find her by `BroodAimPieces`.
+- **Where a lane may lie**: clear floor 7 studs across, level within 3.2 and with no deck over it, where she is lowest (the middle quarter of it); what is clear past that she rakes too, up to its middle 60%,
+  and only that is warned of. Over the rest she is high in the air, which rays look through (`sightCast`). Asked of all she could rake, 16 studs wide, the cave let 24% of her lanes meet anybody. What is too thin to stop
+  her (a post, an arch's foot) counts against a lane (`Clutter`).
+- **A real pendulum** (round 2, the user: "she stops for a lot of time on the air ... do physics calculations"): a pass takes `BossesCore.SwingSeconds` of its lane, and one ends in the instant the next begins,
+  from the same point, in another plane: at rest that costs nothing. There is no phase between them; her turn (`SwingTurn`, a twist round the thread, the shorter way) is laid over the top.
+- **Each lane goes where somebody will be**: every way round the coming high end is looked down while she is on the pass before it (`fanOf`, a slice a frame), and as her turn starts the one that best meets a player is taken, weighed in
+  studs of a miss (`costOf`): their run read along its arc as the crowd reads it (`EnemyMovementService.AheadOf`), under her lowest point, the players in turn, its far end within reach of somebody for the lane after it, and never the way she came by
+  for a small gain. The first lane's way is settled as her feet leave the floor (`SwingAim` then too). By her own aim 95% go through where somebody will be on open ground, 50 to 67% in the cave. Choosing costs under 1 ms.
+  Whether her thread gives is settled before the next lane is, so none is ever warned of and not swung.
+- **A lane's warning is one rectangle** (the user, 2026-12-24, on five end to end: "it cannot just be one big rectangle?"): it fills, full as her blades get to its near end, and is wiped away under them as they run down it, so all
+  that is still drawn still hurts. Any line can do it: `EnemyAttacksService.Telegraph`'s last argument, `front`, how fast its blow runs down it (`LaneRun` works hers out: a steady run within about 3 studs of her blades).
+- **No lane at all** (a narrow way): she never leaves the floor; her young hold the shield while she fights on, and it falls with them, with no daze.
+- **Her thread gives** on the way up of the fifth pass at the soonest, where there is floor to come down on and 12 studs clear to lie in; 5 s past her time, wherever she is.
+- **The Haul** trusts nobody: the server says who stood on a web as she heaved and how far they may come (`TraceLine`: a wall or a ledge ends it), their own client moves them, and the cross lands on where
+  everybody really is. A web's circle is taken back at the pull (`EnemyAttacksService.TakeBack`): it warned of a drag, not of a blow.
+- Checks: `bossfight.luau "$PWD" check queen [1 to 5]` (her order of events; 5 is no room, let go and killed in the middle of a show), `check stops`, and `MAP=<built map> ... check lanes`.
 
 ## Executions (2026-11-27; both built with their effects; both with their own sounds since 2026-11-28)
 

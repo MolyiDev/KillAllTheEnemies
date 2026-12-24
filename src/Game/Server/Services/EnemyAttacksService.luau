@@ -47,6 +47,9 @@ local WrappersQuery = EnemyWorld:query(Components.Position, Components.AttackWin
 
 -- A defense is in a cone or a line when its centre is this close to it (a circle measures its footprint instead).
 local DEFENSE_REACH = 1.5
+-- How far behind the front of a blow running down its line it still hurts: the thickness of what comes, no more, since what
+-- it has passed is drawn as over.
+local FRONT_BAND = 0.5
 -- A dive bursting up under a player throws them (studs a second): up, and out from its middle. A blow from under the
 -- floor that leaves them standing reads as a miss.
 local DIVE_KNOCK_UP = 48
@@ -78,7 +81,14 @@ type TPending = {
 	Footprint: { [number]: boolean }?,
 	Damage: number,
 	ResolveAt: number,
+	-- Who the blow it is part of has hit already (Telegraph's `shared`); nil for one of its own.
+	Shared: { [any]: boolean }?,
+	-- A line's blow that runs down it once its wind-up is over (Telegraph's `front`): how fast.
+	Front: number?,
 }
+
+-- One running (its Entry's Front), and how far down its line it is.
+type TFront = { Entry: TPending, At: number }
 
 type TRing = {
 	TelegraphId: number,
@@ -99,6 +109,7 @@ local pending: { TPending } = {}
 -- Each pending entry's Warning, at the same index: what enemiesUpdate keeps new warnings off.
 local warnings: { TelegraphCore.TWarning } = {}
 local rings: { TRing } = {}
+local fronts: { TFront } = {}
 -- Where a raisable body fell, which type, until when it can rise, and whether a wrapper has it.
 type TGrave = { At: vector, DataId: number, Until: number, IsClaimed: boolean }
 local graves: { TGrave } = {}
@@ -129,14 +140,18 @@ end
 
 -- Shows `attack`'s warning at `center` turned to `yaw` and resolves it `delay` seconds later; `size` stands in for
 -- the shape's own (a charge's line, cut short by a wall) when given. A boss's moves come here directly (BossService), so one
--- attack can land several times, behind the body, or after a run. Returns the warning's id.
+-- attack can land several times, behind the body, or after a run. Warnings given one `shared` table are one blow in
+-- several shapes: each player and defense takes it once between them. A line given a `front` does not land all at once: it
+-- runs down from its start at that many studs a second, and what it has passed is over. Returns the warning's id.
 function EnemyAttacksService.Telegraph(
 	entity: any,
 	attack: TData.TEnemyAttack,
 	center: vector,
 	yaw: number,
 	delay: number,
-	sizeOverride: number?
+	sizeOverride: number?,
+	shared: { [any]: boolean }?,
+	front: number?
 ): number
 	local damage = (EnemyWorld:get(entity, Components.Damage) or 0) * attack.DamageScale
 	local id = newTelegraphId()
@@ -161,7 +176,8 @@ function EnemyAttacksService.Telegraph(
 		size,
 		width,
 		delay,
-		attack.Speed or 0,
+		-- A line's is its blow's; a charge's is the body's own, and nothing the warning shows.
+		if kind == ETelegraphs.Line then front or 0 else attack.Speed or 0,
 		isBoss,
 		attack.Kind == "Explode" or attack.IsBlast == true,
 		casterId
@@ -177,6 +193,8 @@ function EnemyAttacksService.Telegraph(
 		Footprint = if floorY then footprint else nil,
 		Damage = damage,
 		ResolveAt = TimeCore.EnemyClock + delay,
+		Shared = if front then shared or {} else shared,
+		Front = front,
 	})
 	return id
 end
@@ -235,6 +253,13 @@ end
 -- `entity`'s warnings taken back: every one with `isEvery`, else only a fuse's and a boss's (what a body's death
 -- takes with it).
 local function takeBack(entity: any, isEvery: boolean)
+	-- What runs down its line is on its body: gone with it.
+	for i = #fronts, 1, -1 do
+		local entry = fronts[i].Entry
+		if entry.Entity ~= entity then continue end
+		ServerNetworkEnemies.TelegraphEnded.FireAll(entry.TelegraphId)
+		table.remove(fronts, i)
+	end
 	for i = #pending, 1, -1 do
 		local entry = pending[i]
 		if entry.Entity ~= entity then continue end
@@ -242,6 +267,17 @@ local function takeBack(entity: any, isEvery: boolean)
 		ServerNetworkEnemies.TelegraphEnded.FireAll(entry.TelegraphId)
 		table.remove(pending, i)
 		table.remove(warnings, i)
+	end
+end
+
+-- One warning taken back before it lands (the id Telegraph returned): what it warned of comes some other way than as a blow.
+function EnemyAttacksService.TakeBack(telegraphId: number)
+	for i, entry in pending do
+		if entry.TelegraphId ~= telegraphId then continue end
+		ServerNetworkEnemies.TelegraphEnded.FireAll(telegraphId)
+		table.remove(pending, i)
+		table.remove(warnings, i)
+		return
 	end
 end
 
@@ -277,24 +313,37 @@ function EnemyAttacksService.Reset()
 		ServerNetworkEnemies.TelegraphEnded.FireAll(ring.TelegraphId)
 	end
 
+	for _, front in fronts do
+		ServerNetworkEnemies.TelegraphEnded.FireAll(front.Entry.TelegraphId)
+	end
+
 	table.clear(pending)
+	table.clear(fronts)
 	table.clear(warnings)
 	table.clear(rings)
 	table.clear(graves)
 	table.clear(wraps)
 end
 
--- Everything inside a warning takes its damage: living characters and defenses.
-local function hitArea(entry: TPending)
+-- Everything inside a warning takes its damage: living characters and defenses. A running blow's: what stands between `from`
+-- and `to` studs down its line.
+local function hitArea(entry: TPending, from: number?, to: number?)
 	local nav = ArenaCore.Nav
 	local warning = entry.Warning
 	local kind, center, yaw, size, width = warning.Kind, warning.Center, warning.Yaw, warning.Size, warning.Width
+	local shared = entry.Shared
 	local isDive = entry.Attack.Kind == "Dive"
 	local knockUp = if isDive then DIVE_KNOCK_UP else entry.Attack.KnockUp
 	local knockOut = if isDive then DIVE_KNOCK_OUT else (knockUp or 0) * 0.5
 	for characterEntity, rootPart, humanoid in CharactersQuery do
 		local feet = getCharacterFeet(rootPart, humanoid, 0)
+		if shared and shared[characterEntity] then continue end
+		if from and to then
+			local _, along = TelegraphCore.ToLocal(center, yaw, feet)
+			if along < from or along > to then continue end
+		end
 		if not TelegraphCore.IsInside(nav, entry.Footprint, kind, center, yaw, size, width, feet) then continue end
+		if shared then shared[characterEntity] = true end
 		CharacterService.Damage(characterEntity, entry.Damage, entry.Entity)
 		if not knockUp then continue end
 		local player = getPlayerFromCharacterEntity(characterEntity)
@@ -309,19 +358,25 @@ local function hitArea(entry: TPending)
 			then vector.normalize(back)
 			elseif vector.magnitude(out) > 1e-3 then vector.normalize(out)
 			else vector.zero
-		ServerNetworkBosses.Knocked.Fire(player, (away * knockOut + vector.create(0, knockUp, 0)) :: any)
+		local knock = away * knockOut
+		local along = entry.Attack.KnockAlong
+		if along then knock = vector.create(math.sin(yaw), 0, math.cos(yaw)) * along end
+		ServerNetworkBosses.Knocked.Fire(player, (knock + vector.create(0, knockUp, 0)) :: any)
 	end
 
 	local reach = if kind == ETelegraphs.Line then math.sqrt(size * size + width * width / 4) else size
 	table.clear(reusableDefenses)
 	for _, id in DefenseService.GetInRadius(center, reach, reusableDefenses) do
 		local at = DefenseService.GetPosition(id)
-		if not at then continue end
+		-- Under its negative: a player's entity is a number too.
+		if not at or shared and shared[-id] then continue end
 		if kind ~= ETelegraphs.Circle then
 			local x, z = TelegraphCore.ToLocal(center, yaw, at)
 			if TelegraphCore.Distance(kind, size, width, x, z) > DEFENSE_REACH then continue end
+			if from and to and (z < from - DEFENSE_REACH or z > to) then continue end
 		end
 
+		if shared then shared[-id] = true end
 		DefenseService.Damage(id, entry.Damage, entry.Entity)
 	end
 end
@@ -334,9 +389,8 @@ local function resolve(entry: TPending)
 		hitArea(entry)
 		-- It is gone with the blast, credited to nobody: a blast is not a kill a player earned.
 		EnemiesService.Kill(nil, entry.Entity, 0)
-	elseif attack.IsWarningOnly then
-		-- What runs over it did the hitting (crystalRex's breath).
-		ServerNetworkEnemies.TelegraphEnded.FireAll(entry.TelegraphId)
+	elseif entry.Front then
+		table.insert(fronts, { Entry = entry, At = 0 })
 		return
 	elseif kind == "Slam" or kind == "Own" or kind == "Dive" or kind == "Pounce" or kind == "Brood" then
 		hitArea(entry)
@@ -464,6 +518,16 @@ RunService.Heartbeat:Connect(function(dt: number)
 	end
 
 	local enemyDt = TimeCore.GetEnemyDeltaTime(dt)
+	for i = #fronts, 1, -1 do
+		local front = fronts[i]
+		local entry, was = front.Entry, front.At
+		front.At += (entry.Front :: number) * enemyDt
+		hitArea(entry, was - FRONT_BAND, front.At)
+		if front.At < entry.Warning.Size then continue end
+		ServerNetworkEnemies.TelegraphEnded.FireAll(entry.TelegraphId)
+		table.remove(fronts, i)
+	end
+
 	local nav = ArenaCore.Nav
 	local band = TelegraphCore.RING_BAND
 	local clearance = TelegraphCore.RING_CLEARANCE

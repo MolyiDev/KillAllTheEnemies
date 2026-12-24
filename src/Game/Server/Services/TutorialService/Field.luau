@@ -63,8 +63,7 @@ local Tune = table.freeze({
 	FAR_LOOK = { 0, 8, 14, 20, 26 },
 	FAR_SIZE = NumberRange.new(1, 1.6),
 	-- The looks: the meteor crystal's layout is its look mod 4 and its colourway its look // 4, so 0 to 3 are its four
-	-- layouts in the violet one; 0 has the Spire stood upright in its middle (a trooper inside it).
-	BRAVO_LOOK = 0,
+	-- layouts in the violet one.
 	LOOKS = 3,
 })
 export type TCrystal = { At: vector, Yaw: number, Size: number, Look: number }
@@ -295,7 +294,7 @@ function Field.Build(landing: CFrame): TField?
 			At = vector.create(spot.At.X, floorY, spot.At.Z),
 			Yaw = math.atan2(spot.Out.X, spot.Out.Z),
 			Size = TutorialCore.BRAVO_SIZE,
-			Look = Tune.BRAVO_LOOK,
+			Look = 0,
 		})
 	end
 
@@ -331,6 +330,17 @@ function Field.Build(landing: CFrame): TField?
 	end
 
 	fillFar(ArenaCore.Nav, landingAt, crystals, random, keepsClear)
+	-- The field is laid round where the four stood; their crystals then come up apart from each other
+	-- (TutorialCore.BravoCrystals), so moving those never lays another field.
+	for i, crystal in TutorialCore.BravoCrystals(bravoAt3, pitAt3) do
+		local floorY = ArenaCore.GetFloorY(crystal.At.X, crystal.At.Z, bravo.y + 4) or bravo.y
+		crystals[i] = {
+			At = vector.create(crystal.At.X, floorY, crystal.At.Z),
+			Yaw = crystal.Yaw,
+			Size = TutorialCore.BRAVO_SIZE,
+			Look = (TutorialCore.BravoCluster(i)),
+		}
+	end
 
 	local field: TField = {
 		Crystals = crystals,

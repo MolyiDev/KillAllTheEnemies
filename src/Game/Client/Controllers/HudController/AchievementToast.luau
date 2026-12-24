@@ -10,6 +10,7 @@ local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local AchievementsCore = require(ReplicatedStorage.GlobalShared.Core.AchievementsCore)
 local PrizesCore = require(ReplicatedStorage.GlobalShared.Core.PrizesCore)
+local saidWords = require(script.Parent.Parent.Parent.Utils.saidWords)
 local StruckCard = require(script.Parent.StruckCard)
 local Types = require(script.Parent.Types)
 local ERarities = require(ReplicatedStorage.Types.Enums.ERarities)
@@ -66,7 +67,9 @@ function AchievementToast.Build(state: Types.THudState, isMine: () -> boolean): 
 		end,
 		Title = function(): string
 			local current = entry()
-			return if current then current.Title else ""
+			if not current then return "" end
+			-- A story scene has just landed the word itself: here, what it was for.
+			return if saidWords.IsLately(current.Name) then current.Description else current.Title
 		end,
 		-- The strike the lobby's stage has.
 		Sound = { "UI.Achievements", "Strike" },

@@ -403,15 +403,20 @@ local function registerDonate()
 	})
 end
 
--- `trick <roar|shield|stomp|impale|jar|trophy|goober>` sets one of your worn pieces' tricks off now, ready or not (`shield`
--- grows the plate, `impale` rears the Spider Legs unfed, `jar` opens the Phylactery unfilled, `trophy` hangs a skull
--- on the Trophy Belt, `goober` has the Mini GOOBER throw what you need now): in a match, or in the lobby's shooting range.
+-- `trick <roar|shield|stomp|impale|jar|trophy|goober|crystals|hatch>` sets one of your worn pieces' tricks off now,
+-- ready or not (`shield` grows the plate, `impale` rears the Spider Legs unfed, `jar` opens the Phylactery unfilled,
+-- `trophy` hangs a skull on the Trophy Belt, `goober` has the Mini GOOBER throw what you need now, `crystals` stands
+-- the Crystal Heart's round you and pulls them, `hatch` fills the Egg Sac): in a match, or in the lobby's shooting
+-- range.
 local function registerTrick()
 	Conch.register("trick", {
 		permissions = { PERMISSION_DEV },
-		description = "Set off a worn piece's trick now: roar, shield (grows the plate), stomp, impale, jar, trophy or goober.",
+		description = "Set off a worn piece's trick now: roar, shield (grows the plate), stomp, impale, jar, trophy, goober, crystals or hatch.",
 		arguments = function()
-			return CommandTypes.trickName("trick", "roar, shield, stomp, impale, jar, trophy or goober.")
+			return CommandTypes.trickName(
+				"trick",
+				"roar, shield, stomp, impale, jar, trophy, goober, crystals or hatch."
+			)
 		end,
 		callback = function(name: string)
 			local player = commandContext.Player()
@@ -425,9 +430,11 @@ local function registerTrick()
 				elseif wanted == "jar" then "SoulJar"
 				elseif wanted == "trophy" then "Trophies"
 				elseif wanted == "goober" then "Service"
+				elseif wanted == "crystals" then "CrystalPull"
+				elseif wanted == "hatch" then "Hatch"
 				else nil
 			if not trick then
-				commandContext.Log("error", "roar, shield, stomp, impale, jar, trophy or goober.")
+				commandContext.Log("error", "roar, shield, stomp, impale, jar, trophy, goober, crystals or hatch.")
 				return
 			end
 			local isWorn = EquipmentTricksService.Force(player, trick)

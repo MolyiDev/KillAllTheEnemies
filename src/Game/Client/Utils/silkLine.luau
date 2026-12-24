@@ -57,6 +57,9 @@ local Tune = table.freeze({
 	FAR_SHARE = 0.4,
 })
 
+-- A line's own colour and material in place of the fight's glowing silk (a story scene's: the cave's webs near the lens).
+export type TLook = { Name: string, Color: Color3, Material: Enum.Material }
+
 export type TLine = {
 	Movers: { motorParts.TMover },
 	-- Its lengths' joints as last laid, one more than its lengths: what a cut starts from.
@@ -97,8 +100,12 @@ local silkLine = {}
 local pool = motorParts.NewPool("SilkLines", Tune.LIMIT)
 local loose: { TLoose } = {}
 local threadTemplate: BasePart? = nil
+-- A thread of each look asked for, by its name: the pool keeps each one's lengths apart, so none ever changes colour.
+local lookTemplates: { [string]: BasePart } = {}
 local beadTemplate: BasePart? = nil
 local bursts: { TBurst } = {}
+-- The ones that run in real time, whatever the match's clock (a story scene's: the match is held under it).
+local realBursts: { TBurst } = {}
 local nextBurst = 0
 local random = Random.new()
 
@@ -122,7 +129,16 @@ local function newTemplate(name: string, shape: Enum.MeshType): BasePart
 	return part
 end
 
-local function thread(): BasePart
+local function thread(look: TLook?): BasePart
+	if look then
+		local found = lookTemplates[look.Name]
+		if found then return found end
+		local made = newTemplate(`Thread{look.Name}`, Enum.MeshType.Brick)
+		made.Color, made.Material = look.Color, look.Material
+		lookTemplates[look.Name] = made
+		return made
+	end
+
 	local made = threadTemplate or newTemplate("Thread", Enum.MeshType.Brick)
 	threadTemplate = made
 	return made
@@ -154,9 +170,9 @@ function silkLine.LengthsAt(at: Vector3, lengths: number): number
 end
 
 -- `count` threads off the pool, nil when it has not that many left.
-local function take(count: number): { motorParts.TMover }?
+local function take(count: number, look: TLook?): { motorParts.TMover }?
 	local movers = table.create(count)
-	local template = thread()
+	local template = thread(look)
 	for i = 1, count do
 		local mover = motorParts.Take(pool, template)
 		if not mover then
@@ -177,9 +193,21 @@ local function release(movers: { motorParts.TMover })
 	table.clear(movers)
 end
 
--- A line of `lengths` lengths `thick` across, nowhere until it is laid; nil when the pool is spent.
-function silkLine.New(lengths: number, thick: number): TLine?
-	local movers = take(lengths)
+-- `count` lengths of `look` built ahead and parked, at most `most` this call: true once they are.
+function silkLine.Warm(count: number, look: TLook?, most: number): boolean
+	local template = thread(look)
+	for _ = 1, most do
+		local free = pool.Free[template]
+		if (if free then #free else 0) >= count or pool.Count >= pool.Limit then return true end
+		motorParts.Warm(pool, template, pool.Count + 1, 1)
+	end
+	return false
+end
+
+-- A line of `lengths` lengths `thick` across, nowhere until it is laid; nil when the pool is spent. `look`: not the
+-- fight's glowing silk.
+function silkLine.New(lengths: number, thick: number, look: TLook?): TLine?
+	local movers = take(lengths, look)
 	if not movers then return nil end
 	return {
 		Movers = movers,
@@ -274,6 +302,18 @@ function silkLine.Lay(line: TLine, from: Vector3, to: Vector3, dt: number)
 		local wide = widthAt((n - 0.5) / lengths) * (1 + Tune.HUMP_SWELL * math.max(swell, lastSwell))
 		layThread(line.Movers[n], last, point, thick * wide)
 		last, lastSwell = point, swell
+	end
+end
+
+-- The line laid through `points` (one more than its lengths), one width all along: for a line moved by its owner's sums.
+function silkLine.LayThrough(line: TLine, points: { Vector3 })
+	local own, last = line.Points, points[1]
+	own[1] = last
+	for n, mover in line.Movers do
+		local point = points[n + 1]
+		own[n + 1] = point
+		layThread(mover, last, point, line.Thick)
+		last = point
 	end
 end
 
@@ -475,14 +515,14 @@ function silkLine.FreeBead(bead: motorParts.TMover)
 	motorParts.Release(pool, bead)
 end
 
-local function newBurst(): TBurst
+local function newBurst(isReal: boolean): TBurst
 	local at = Instance.new("Attachment")
 	at.Name = "SilkBurst"
 	at.Parent = Workspace.Terrain
 	local numbers, ramp, SPRITES = creatureFx.Numbers, creatureFx.Ramp, creatureFx.SPRITES
 
 	-- Its white-hot heart, gone in a blink, in a soft light of silk.
-	local core = creatureFx.NewEmitter("SilkCore", SPRITES.BLOCK, at)
+	local core = creatureFx.NewEmitter("SilkCore", SPRITES.BLOCK, at, isReal)
 	core.Lifetime = NumberRange.new(0.07, 0.1)
 	core.Speed = NumberRange.new(0)
 	core.Size = numbers({ 0, 1.7, 1, 0.3 })
@@ -491,7 +531,7 @@ local function newBurst(): TBurst
 	core.Brightness = 2
 	core.ZOffset = 1
 
-	local glow = creatureFx.NewEmitter("SilkGlow", SPRITES.SOFT, at)
+	local glow = creatureFx.NewEmitter("SilkGlow", SPRITES.SOFT, at, isReal)
 	glow.Lifetime = NumberRange.new(0.2, 0.26)
 	glow.Speed = NumberRange.new(0)
 	glow.Size = numbers({ 0, 5.4, 0.3, 4, 1, 1 })
@@ -501,7 +541,7 @@ local function newBurst(): TBurst
 	glow.ZOffset = 0.5
 
 	-- Splinters of the line thrown down its own way, gone before they slow.
-	local bars = creatureFx.NewEmitter("SilkBars", SPRITES.BLOCK, at)
+	local bars = creatureFx.NewEmitter("SilkBars", SPRITES.BLOCK, at, isReal)
 	bars.EmissionDirection = Enum.NormalId.Front
 	bars.SpreadAngle = Vector2.new(16, 16)
 	bars.Orientation = Enum.ParticleOrientation.VelocityParallel
@@ -515,7 +555,7 @@ local function newBurst(): TBurst
 	bars.Brightness = 1.5
 
 	-- Flecks that burst out, slow and hang before they sink.
-	local flecks = creatureFx.NewEmitter("SilkFlecks", SPRITES.BLOCK, at)
+	local flecks = creatureFx.NewEmitter("SilkFlecks", SPRITES.BLOCK, at, isReal)
 	flecks.Lifetime = NumberRange.new(0.55, 1.05)
 	flecks.Speed = NumberRange.new(8, 26)
 	flecks.Drag = 6
@@ -528,10 +568,12 @@ local function newBurst(): TBurst
 end
 
 -- Silk bursting at `at`, its splinters thrown along `along` (nil: none), `size` how much of it (1: a drag line torn).
-function silkLine.Burst(at: Vector3, along: Vector3?, size: number)
+-- `isReal`: in real time, the match held or not.
+function silkLine.Burst(at: Vector3, along: Vector3?, size: number, isReal: boolean?)
 	nextBurst = nextBurst % Tune.COPIES + 1
-	local burst = bursts[nextBurst] or newBurst()
-	bursts[nextBurst] = burst
+	local list = if isReal then realBursts else bursts
+	local burst = list[nextBurst] or newBurst(isReal == true)
+	list[nextBurst] = burst
 	burst.At.WorldCFrame = if along and along.Magnitude > 1e-3 then CFrame.lookAt(at, at + along) else CFrame.new(at)
 	local emitters = burst.Emitters
 	if size >= 0.5 then fxBudget.Emit(emitters.Core, 1, at) end
@@ -540,10 +582,19 @@ function silkLine.Burst(at: Vector3, along: Vector3?, size: number)
 	fxBudget.Emit(emitters.Flecks, math.round(16 * size), at)
 end
 
--- Once a frame, by the kinds that hold lines: the loose ends whip on. Asked again in a frame it does nothing.
+-- Every loose end gone at once (a story scene over: its own would hang in the held match).
+function silkLine.DropLoose()
+	for _, end_ in loose do
+		release(end_.Movers)
+	end
+	table.clear(loose)
+end
+
+-- Once a frame, by the kinds that hold lines: the loose ends whip on. Asked again in a frame it does nothing. `now`:
+-- the clock of a story scene, which plays while the enemies' stands still.
 local steppedAt = -1
-function silkLine.Step(dt: number)
-	local clock = TimeCore.EnemyClock
+function silkLine.Step(dt: number, now: number?)
+	local clock = now or TimeCore.EnemyClock
 	if dt <= 0 or steppedAt == clock then return end
 	steppedAt = clock
 	for i = #loose, 1, -1 do

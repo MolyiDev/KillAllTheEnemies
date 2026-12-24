@@ -22,7 +22,14 @@ local trexFx = {}
 
 type TLayers = burstLayers.TLayers
 
-local emit = burstLayers.Emit
+-- What a blow draws round itself on the floor, left out while the kit is bare (SetBare).
+local RINGS = table.freeze({ Ring = true, Shock = true, Echo = true, Under = true, Wash = true })
+local isBare = false
+
+local function emit(found: TLayers, layer: string, count: number)
+	if isBare and RINGS[layer] then return end
+	burstLayers.Emit(found, layer, count)
+end
 local roll = burstLayers.Roll
 local between = burstLayers.Between
 
@@ -285,6 +292,10 @@ local Tune = table.freeze({
 	SINK_CRATER = 10,
 	SINK_CRATER_HOLD = 1.2,
 	RISE_CRATER = 15,
+	-- Inside the circle it comes up in, the smallest of them 13 (SetBare).
+	RISE_CRATER_BARE = 11.5,
+	BARE_FLASH = 0.4,
+	BARE_FLASH_RANGE = 28,
 	RISE_CRATER_HOLD = 3,
 	-- A foot landing this hard (running, catching itself) breaks a little of the floor round it.
 	CATCH_STRENGTH = 1.3,
@@ -400,6 +411,8 @@ local Tune = table.freeze({
 	INHALE_AHEAD = 0.6,
 	INHALE_FLOOR_SHARE = 0.4,
 	INHALE_CLEAR = 0.85,
+	-- What it pulls passes no nearer the lens than this share of that.
+	INHALE_PASSES = 0.7,
 	INHALE_LEAD = 0.7,
 	INHALE_LAST = 0.6,
 	INHALE_RINGS = table.freeze({ 0, 0.4 }),
@@ -407,6 +420,9 @@ local Tune = table.freeze({
 	-- once.
 	PIECES = 96,
 	SLABS = 320,
+	-- Built before he comes, this many a frame: a stomp and the crater he bursts out of.
+	WARM_SLABS = 96,
+	WARM_A_FRAME = 2,
 	SLAB_RANGE = 160,
 	BRICK_OUT = NumberRange.new(8, 20),
 	BRICK_LIFT = NumberRange.new(16, 32),
@@ -701,6 +717,7 @@ type TInhale = {
 	Was: Vector3?,
 	Owed: { [string]: number },
 	Rings: number,
+	Paint: fxPaint.TPaint?,
 }
 
 local random = Random.new()
@@ -750,6 +767,7 @@ local isMawShown = false
 local glareLayers: { TLayers } = {}
 local glare: TGlare? = nil
 local inhale: TInhale? = nil
+local floorColor: Color3? = nil
 -- Each Inhale layer's lifetime and Drag as a decay rate (Drag halves the speed every 1 / Drag seconds), read once.
 local pulls: { [string]: { Life: number, Rate: number } } = {}
 local hasWarned = false
@@ -990,10 +1008,20 @@ local function throw(
 	end
 end
 
+-- The crater a scene asks for in place of a blow's own (WithCrater), nil for its own.
+export type TCrater = { Radius: number?, Hold: number?, Size: number? }
+local craterAsked: TCrater? = nil
+
 -- The floor round `center` broken into a crater out to `radius`, in `color`.
 local function crater(center: Vector3, color: Color3, radius: number, hold: number)
 	if not near(center, Tune.SLAB_RANGE) then return end
-	brokenFloor.Crater(slabs, rubble, center, color, radius, hold)
+	local asked = craterAsked
+	if not asked then
+		brokenFloor.Crater(slabs, rubble, center, color, radius, hold)
+		return
+	end
+	local shape = if asked.Size then { Size = asked.Size } else nil
+	brokenFloor.Crater(slabs, rubble, center, color, asked.Radius or radius, asked.Hold or hold, shape)
 end
 
 -- `color`: a light that is not its own green (the escape's fire).
@@ -1004,6 +1032,10 @@ local function flashLight(at: Vector3, brightness: number, range: number, second
 	made.Color = color or fxPaint.Color(Tune.LIGHT_COLOR, kit.Paint)
 	-- A flash: never over 0.8, however big a caller scales it (VFX.md 86).
 	brightness = math.min(brightness, 0.8)
+	-- Its pool on the floor is a shape too, and as wide as a warning.
+	if isBare then
+		brightness, range = math.min(brightness, Tune.BARE_FLASH), math.min(range, Tune.BARE_FLASH_RANGE)
+	end
 	made.Range = range
 	made.Brightness = brightness
 	made.Enabled = true
@@ -1028,14 +1060,27 @@ local function flashScreen(at: Vector3, strength: number, seconds: number, wash:
 	screenPeak, screenFrom, screenSeconds = strength * share, clock, seconds
 end
 
+-- While `isOn`, what is asked of the kit draws no ring, pool or wave on the floor, nor a front or a bar past the blow: a boss whose floor is full of warnings
+-- (the Crystal T-Rex) has them the only shapes on it. Set round a boss's calls and put back after them.
+function trexFx.SetBare(isOn: boolean)
+	isBare = isOn
+end
+
 -- ============================== Floor ==============================
+
+-- While `color` stands every floor is told as that colour (a story scene's stone, whatever lies on it: moss made its
+-- dust green); nil: its own.
+function trexFx.SetFloorColor(color: Color3?)
+	floorColor = color
+end
 
 -- The floor under `at`: (where, its normal, its colour), or nil over nothing.
 function trexFx.FloorUnder(at: Vector3): (Vector3?, Vector3, Color3)
 	-- Finds the lobby's floor first, where there is no arena.
 	ready()
 	local result = sightCast(at + UP * Tune.FLOOR_LOOK_UP, -UP * (Tune.FLOOR_LOOK_UP + Tune.FLOOR_SEARCH), floorParams)
-	if not result then return nil, UP, Color3.new(0.6, 0.6, 0.6) end
+	if not result then return nil, UP, floorColor or Color3.new(0.6, 0.6, 0.6) end
+	if floorColor then return result.Position, result.Normal, floorColor end
 	local part = result.Instance
 	local color = if part:IsA("BasePart") and not part:IsA("Terrain") then part.Color else Color3.new(0.55, 0.5, 0.42)
 	return result.Position, result.Normal, color
@@ -1120,7 +1165,7 @@ end
 -- A wave rolling out along the floor from `center` to `radius` at `speed`, tearing it up as it goes; `strength`
 -- thins or thickens it.
 function trexFx.Wave(center: Vector3, radius: number, speed: number, strength: number?)
-	if not ready() or not near(center, Tune.RANGE + radius) then return end
+	if isBare or not ready() or not near(center, Tune.RANGE + radius) then return end
 	waves[#waves + 1] = {
 		Center = center,
 		Radius = 2,
@@ -1161,7 +1206,8 @@ function trexFx.Bite(jaw: Vector3, forward: Vector3)
 	emit(level, "Bloom", 1)
 	emit(level, "Core", 1)
 	emit(level, "Snap", 1)
-	emit(place("Bite", if maw then maw.At else jaw), "Bar", 1)
+	-- Twice as wide as the bite's own warning.
+	if not isBare then emit(place("Bite", if maw then maw.At else jaw), "Bar", 1) end
 	flashLight(jaw, 0.63, 30, 0.2)
 
 	local floor, normal, color = trexFx.FloorUnder(jaw)
@@ -1383,6 +1429,14 @@ function trexFx.Burrow(floor: Vector3, normal: Vector3, color: Color3, along: Ve
 	)
 end
 
+-- Runs `run` (a Stomp, a Rise) with the floor it breaks up as `asked` has it: a scene's lens would lose his feet behind
+-- the fight's own slabs.
+function trexFx.WithCrater(asked: TCrater?, run: () -> ())
+	craterAsked = asked
+	run()
+	craterAsked = nil
+end
+
 -- Bursting up through `floor`.
 function trexFx.Rise(floor: Vector3, normal: Vector3, color: Color3)
 	if not ready() or not near(floor, Tune.RANGE) then return end
@@ -1408,7 +1462,7 @@ function trexFx.Rise(floor: Vector3, normal: Vector3, color: Color3)
 	later(Tune.DUST_AT, function()
 		dustRing(floor, normal, color, Tune.RISE_DUST_SIZE, Tune.RISE_DUST_RING)
 	end)
-	crater(floor, color, Tune.RISE_CRATER, Tune.RISE_CRATER_HOLD)
+	crater(floor, color, if isBare then Tune.RISE_CRATER_BARE else Tune.RISE_CRATER, Tune.RISE_CRATER_HOLD)
 	flashLight(floor, 0.74, 50, 0.4)
 	flashScreen(floor, 0.3, 0.35)
 	trexFx.Wave(floor, 26, 45, 0.8)
@@ -1442,7 +1496,8 @@ function trexFx.Roar(
 )
 	if not ready() then return end
 	local more = size or 1
-	local nextWave = 0
+	-- Its waves are square frames as tall as he is that cut the floor as they go: none while the kit is bare.
+	local nextWave = if isBare then math.huge else 0
 	ride(
 		"Roar",
 		function()
@@ -1459,8 +1514,13 @@ function trexFx.Roar(
 		nil,
 		more
 	)
-	if not floor then return end
+	if floor then trexFx.RoarFloor(floor, color, reach, size, floorSize) end
+end
 
+-- What a roar strikes on the `floor` under it, nothing out of the jaws (Roar says what each of these is).
+function trexFx.RoarFloor(floor: Vector3, color: Color3?, reach: number, size: number?, floorSize: number?)
+	if not ready() then return end
+	local more = size or 1
 	local ground = floorSize or more
 	local found = placeSized("RoarFloor", ground, floor + UP * Tune.LIFT)
 	tint("RoarFloor", found, color or WHITE)
@@ -1595,7 +1655,9 @@ function trexFx.Inhale(mouth: () -> (Vector3?, Vector3?), seconds: number, floor
 		Floor = floor,
 		Was = nil,
 		Owed = {},
-		Rings = 0,
+		-- Drawn over its whole time, after the call it was asked in: bare is settled now.
+		Rings = if isBare then #Tune.INHALE_RINGS else 0,
+		Paint = kit.Paint,
 	}
 end
 
@@ -2447,7 +2509,11 @@ local function inhaleSource(at: Vector3, facing: Vector3, floor: Vector3?, isOff
 			from = at + (random:NextUnitVector() + facing * Tune.INHALE_AHEAD).Unit * between(Tune.INHALE_REACH)
 			if floor and from.Y < floor.Y + 0.5 then from = Vector3.new(from.X, floor.Y + 0.5, from.Z) end
 		end
-		if (from - cameraPosition).Magnitude >= clear then return from end
+		-- Neither born by the lens nor pulled past it: one square of it covered him.
+		local way, toLens = at - from, cameraPosition - from
+		local share = math.clamp(toLens:Dot(way) / math.max(way:Dot(way), 1e-3), 0, 1)
+		local passes = (toLens - way * share).Magnitude
+		if toLens.Magnitude >= clear and passes >= clear * Tune.INHALE_PASSES then return from end
 	end
 
 	return nil
@@ -2461,6 +2527,7 @@ local function stepInhale(dt: number)
 		inhale = nil
 		return
 	end
+	local plain = kitLayers.SetPaint(kit, entry.Paint)
 	local was = entry.Was or at
 	entry.Was = at
 	local velocity = if dt > 0 then (at - was) / dt else Vector3.zero
@@ -2500,6 +2567,7 @@ local function stepInhale(dt: number)
 			fxBudget.Emit(emitter, 1, from)
 		end
 	end
+	kitLayers.SetPaint(kit, plain)
 end
 
 -- A string's drop let go at `from`: it falls as its template says, and lands.
@@ -2924,6 +2992,11 @@ end
 function trexFx.Update(dt: number, now: number, scale: number, body: Vector3?): (Vector3?, number)
 	updatedAt = os.clock()
 	return update(dt, now, scale, body)
+end
+
+-- The floor he breaks built ahead of him, a few slabs a call: true once it is (or has nothing to be built of).
+function trexFx.WarmFloor(): boolean
+	return not ready() or brokenFloor.Warm(slabs, rubble, Tune.WARM_SLABS, Tune.WARM_A_FRAME)
 end
 
 -- One frame in real time, unless something else steps the kit (Update: BossController in a match). The Tyrant set's

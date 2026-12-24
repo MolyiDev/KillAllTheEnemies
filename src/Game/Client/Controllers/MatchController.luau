@@ -73,7 +73,15 @@ export type THomeward = {
 
 export type TScore = { ClassId: number, Kills: number, Deaths: number, Gold: number }
 
+-- The longest a join is kept under its loading screen for the scene its run opens on.
+local OPENING_WAIT_SECONDS = 6
+
 local MatchController = {}
+
+-- Whether the scene the run opens on, if any, can be drawn (StoryScenesController writes it: it requires this).
+MatchController.IsOpeningReady = function(): boolean
+	return true
+end
 
 -- Votes to skip the rest of the preparation, or the wave once it has run RoundCore.GetSkipAfterSeconds.
 MatchController.SKIP_ACTION = EKeybinds.SkipWave
@@ -514,6 +522,11 @@ MatchController.OnStart = function()
 	-- Last thing on start, as every module's network listeners were connected when it loaded, and only once the
 	-- loading screen's assets are in, so the first countdown never runs under it.
 	LoadingGate.OnLoaded(function()
+		-- What the run opens on is drawn whole from its first frame, never blank while its paint comes in.
+		local giveUpAt = os.clock() + OPENING_WAIT_SECONDS
+		while not MatchController.IsOpeningReady() and os.clock() < giveUpAt do
+			task.wait()
+		end
 		ClientNetworkGame.GameLoaded.Fire()
 		-- After the screen's own assets, so the join is no slower; the run's first wave is still a countdown away.
 		warmAssets.Place("Game")

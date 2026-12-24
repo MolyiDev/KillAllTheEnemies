@@ -5,7 +5,8 @@
 -- A stage as the HUD's plate draws it (HudController/MissionPanel): whether one is on, and its bars (0 to 1: a pair
 -- of crystals' health; the drill's fuel and its health; the piece of armor the T-Rex is out with). The drill's says more:
 -- whether it is broken down, how many players repair it, and whether this one stands in its ring. And the T-Rex's: which
--- piece (BossesCore.ARMOR), and whether he is out, cracked or gone under with it whole (Kinds/TRex's EStand).
+-- piece (BossesCore.ARMOR), and whether he is out, cracked or gone under with it whole (Kinds/TRex's EStand). Rescue Bravo's: its word (Kinds/Bravo's
+-- EWord).
 export type TStageBar = {
 	IsUp: boolean,
 	Places: { { State: number, Health: number } },
@@ -14,6 +15,7 @@ export type TStageBar = {
 	IsInRing: boolean?,
 	Piece: number?,
 	Stand: number?,
+	Rescue: number?,
 }
 
 export type TMissionKind = {
@@ -26,6 +28,9 @@ export type TMissionKind = {
 	OnEnded: any,
 	-- Once a frame (PreRender).
 	Step: () -> (),
+	-- A story scene plays on its ground (true), or is over: its pieces are out of sight meanwhile. Nil: it stands nothing
+	-- a scene's camera would see.
+	SetHidden: ((isHidden: boolean) -> ())?,
 	-- The run has no mission any more, or takes one on: nothing of it is left.
 	Clear: () -> (),
 }

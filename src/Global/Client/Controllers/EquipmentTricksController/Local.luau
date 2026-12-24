@@ -188,9 +188,26 @@ local function glowOf(surface: SurfaceAppearance): TGlow?
 	return glow
 end
 
--- The crystal of `character`'s piece doing `trick` flares to `peak` over its level and eases back over `seconds`.
-function Local.Flare(character: Model, trick: TData.TEquipmentTrick, peak: number, seconds: number, now: number)
+-- Whether `surface` is on the accessory `only` of its piece (nil: any).
+local function isOn(surface: SurfaceAppearance, only: string?): boolean
+	if not only then return true end
+	local handle = surface.Parent
+	local accessory = if handle then handle.Parent else nil
+	return accessory ~= nil and accessory.Name == only
+end
+
+-- The crystal of `character`'s piece doing `trick` flares to `peak` over its level and eases back over `seconds`: all
+-- of it, or its accessory `only` alone.
+function Local.Flare(
+	character: Model,
+	trick: TData.TEquipmentTrick,
+	peak: number,
+	seconds: number,
+	now: number,
+	only: string?
+)
 	for _, surface in EquipmentWearController.SurfacesOf(character, trick) do
+		if not isOn(surface, only) then continue end
 		local glow = glowOf(surface)
 		if not glow then continue end
 		glow.FlarePeak, glow.FlareAt, glow.FlareSeconds = peak, now, seconds
@@ -198,9 +215,10 @@ function Local.Flare(character: Model, trick: TData.TEquipmentTrick, peak: numbe
 end
 
 -- The crystal of `character`'s piece doing `trick` held at `level`, pulsing `pulse` either side; nil lets it settle to
--- rest.
-function Local.Hold(character: Model, trick: TData.TEquipmentTrick, level: number?, pulse: number?)
+-- rest. All of it, or its accessory `only` alone.
+function Local.Hold(character: Model, trick: TData.TEquipmentTrick, level: number?, pulse: number?, only: string?)
 	for _, surface in EquipmentWearController.SurfacesOf(character, trick) do
+		if not isOn(surface, only) then continue end
 		local glow = glowOf(surface)
 		if not glow then continue end
 		glow.Hold, glow.Pulse = level, pulse or 0

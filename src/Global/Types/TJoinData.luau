@@ -31,6 +31,8 @@ export type TMessage = {
 	IsTutorial: boolean?,
 	-- When the lobby launched the party, as unix milliseconds: the match times its arrival from it (arrivalTimes).
 	SentAtMs: number?,
+	-- The host's benchmark goes on there with these words (BenchService.GoToMap).
+	Bench: string?,
 }
 
 -- A match taking friends, as the lobby finds it (JoinData.OpenAsync).

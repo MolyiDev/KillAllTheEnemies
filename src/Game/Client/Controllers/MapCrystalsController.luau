@@ -10,6 +10,8 @@ local Workspace = game:GetService("Workspace")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local NetworkMeta = require(StarterPlayer.StarterPlayerScripts.GlobalClient.NetworkMeta)
 local CameraController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.CameraController)
+local GraphicsQualityController =
+	require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.GraphicsQualityController)
 local bore = require(script.Parent.Parent.Utils.bore)
 local mapCrystalsShow = require(script.Parent.Parent.Utils.mapCrystalsShow)
 local fovPunch = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.fovPunch)
@@ -41,6 +43,7 @@ local Tune = table.freeze({
 	FALL_SOUND = 1.2,
 	-- A body's hits draw no flesh until this long after its end.
 	BARREN_HOLD = 1,
+	SPARE_SILK = table.freeze({ "Corners", "CornersBeads", "NorthBeads", "SouthBeads", "EastBeads" }),
 })
 
 -- What the server says of a slot: its body (nil: broken), as Stood gives it.
@@ -118,6 +121,20 @@ local function build()
 	end
 end
 
+-- Of the cave's silk (its `Silk`, tools/maps/webs.py) what nobody misses below High goes for good: the cobwebs up in the
+-- roof's corners, a third of its triangles in one mesh as wide as the map, so always drawn, and the drops on the small webs.
+-- The great web and her den's are the scenes' too. Asked with the crystals all up: the map is whole by then.
+local function trimSilk()
+	if GraphicsQualityController.Tier() >= GraphicsQualityController.HIGH then return end
+	local arena = Workspace:FindFirstChild("Arena")
+	local silk = if arena then arena:FindFirstChild("Silk") else nil
+	if not silk then return end
+	for _, name in Tune.SPARE_SILK do
+		local web = silk:FindFirstChild(name)
+		if web then web:Destroy() end
+	end
+end
+
 -- The nearest one standing hums, the last one fading out under it.
 local function stepHum(dt: number)
 	local now = os.clock()
@@ -169,7 +186,10 @@ local function step()
 	if not isRead then readMap() end
 	if next(spots) == nil then return end
 
-	if #waiting > 0 then build() end
+	if #waiting > 0 then
+		build()
+		if #waiting == 0 then trimSilk() end
+	end
 	mapCrystalsShow.Step(dt * TimeCore.TimeScale, TimeCore.TimeScale)
 	stepHum(dt)
 	for instanceId, at in releaseAt do

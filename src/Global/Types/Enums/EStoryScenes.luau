@@ -6,4 +6,10 @@ return table.freeze({
 	CrystalOpening = 4,
 	CrystalEntrance = 5,
 	CrystalDeath = 6,
+	QueenOpening = 7,
+	QueenEntrance = 8,
+	QueenEnding = 9,
+	RedOpening = 10,
+	RedEntrance = 11,
+	RedEnding = 12,
 })

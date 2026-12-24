@@ -246,6 +246,12 @@ local state: Types.TLobbyState = {
 	BossKills = source({} :: { [string]: number }),
 	DifficultyBests = source({} :: { [string]: { number } }),
 	DifficultyShown = source({} :: { [string]: number }),
+	MissionsDone = source({} :: { [string]: boolean }),
+	MissionsBought = source({} :: { [string]: boolean }),
+	MissionsShown = source({} :: { [string]: boolean }),
+	MissionOpenAt = source(-math.huge),
+	MissionPoppedAt = source(-math.huge),
+	BuyAskedAt = source(-math.huge),
 	UnlockAt = source(-math.huge),
 	UnlockFrom = source(1),
 	Level = source(1),
@@ -828,9 +834,12 @@ local function updateChoosing()
 	local padState = latest[state.CurrentPad()]
 	local isChoosing = padState ~= nil and padState.Phase == EPhase.Choosing
 	local isHost = padState ~= nil and padState.HostId == LocalPlayer.UserId
+	local isNewHost = isHost and not state.IsHost()
 	if state.IsHost() ~= isHost then state.IsHost(isHost) end
 	if state.IsChoosing() == isChoosing then
 		picking.Follow()
+		-- The party is theirs since the host left: what opened for them plays now.
+		if isNewHost then picking.Refresh() end
 		return
 	end
 	local now = UiClock.Now()
@@ -1277,6 +1286,8 @@ local actions: Types.TLobbyActions = {
 	StartParty = picking.Create,
 	PickDifficulty = picking.Difficulty,
 	DifficultyShown = picking.Shown,
+	BuyMission = picking.Buy,
+	MissionShown = picking.MissionShown,
 	PickMission = picking.Mission,
 	StepMission = picking.Step,
 	PickPlayers = picking.Players,
@@ -1849,11 +1860,8 @@ ServerNetworkLobby.PadRefused.On(function(index: number, reason: number)
 	local pad = pads[index]
 	local mission = if pad then MissionsCore.Of(pad.Mission()) else nil
 	local map = if mission then MissionsCore.MapOf(mission) else nil
-	if reason == ERefusal.Locked and mission and state.Level() < mission.Level then
-		showNotice(
-			"Locked",
-			Translate.F("Reach level {level} for this mission, or be invited to it", { level = mission.Level })
-		)
+	if reason == ERefusal.Locked and mission and not PartyParts.IsMissionOpen(state, mission.Id) then
+		showNotice("Locked", PartyParts.LockSentence(state, mission))
 	elseif reason == ERefusal.Locked and map and not isMapOpen(map) then
 		showNotice("Locked", MapsCore.RequirementText(map, Translate.T))
 	elseif reason == ERefusal.Locked and pad and mission then
@@ -2010,9 +2018,16 @@ ServerNetworkClasses.Equipped.On(function(pickedId: number)
 	uiSounds.Equip("Leather")
 end)
 
-type TMissionRecord = { DifficultyBests: { number }, Shown: number }
+type TMissionRecord = {
+	DifficultyBests: { number },
+	Shown: number,
+	IsDone: boolean,
+	IsBought: boolean,
+	IsShown: boolean,
+}
 ServerNetworkLobby.MapRecords.On(function(records: { BossKills: { number }, Missions: { TMissionRecord } })
 	local bossKills, difficultyBests, difficultyShown = {}, {}, {}
+	local done, bought, seen = {}, {}, {}
 	for index, map in MapsCore.LIST do
 		bossKills[map.Name] = records.BossKills[index] or 0
 	end
@@ -2020,13 +2035,20 @@ ServerNetworkLobby.MapRecords.On(function(records: { BossKills: { number }, Miss
 		local record = records.Missions[index]
 		difficultyBests[mission.Name] = if record then record.DifficultyBests else {}
 		difficultyShown[mission.Name] = if record then record.Shown else 1
+		if not record then continue end
+		done[mission.Name], bought[mission.Name], seen[mission.Name] = record.IsDone, record.IsBought, record.IsShown
 	end
 
 	vide.batch(function()
 		state.BossKills(bossKills)
 		state.DifficultyBests(difficultyBests)
 		state.DifficultyShown(difficultyShown)
+		state.MissionsDone(done)
+		state.MissionsBought(bought)
+		state.MissionsShown(seen)
 	end)
+	-- One bought with the map up unlocks there and then.
+	picking.Refresh()
 	tintPads()
 end)
 
@@ -2038,7 +2060,7 @@ function LobbyController.FollowSwitches()
 		state.PickDifficulty(MapsCore.DifficultyOn(state.PickDifficulty()))
 	end)
 	if not PartyParts.IsMissionOpen(state, state.PickMission()) and state.IsHost() then
-		actions.PickMission(MissionsCore.FirstFor(state.Level()).Id)
+		actions.PickMission(MissionsCore.FirstFor(PartyParts.Standing(state)).Id)
 	end
 	tintPads()
 end

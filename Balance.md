@@ -489,6 +489,107 @@ four numbers, and none of them is a shorter warning than a player can answer:
 off on any side (near) or 30 to 60 ahead (far). Not in it: the shields, the webs she slings from her line, her young, his
 guards, and the walk between moves.
 
+### The Crystal T-Rex, over the wreck (2026-12-24)
+
+Mission 4's boss has to be harder than mission 3's (the Broken T-Rex, today's T-Rex in every number) and still fair. Measured two ways: each
+move's dodge (`boss.luau`), and whole fights (`bossfight.luau`: the real `BossService` and `crystalRex` against made up players who see a
+warning 0.28 to 0.5 s late plus 0.1 s of ping, miss some altogether, and shoot less while they run). At wave 17, 438 damage a second a
+player (`run.luau`'s average hand there), 100 health and no armor:
+
+| | Broken: fight | blows | health taken | Crystal: fight | blows | health taken |
+| --- | --- | --- | --- | --- | --- | --- |
+| Solo, average (6 fights each) | 3:05 | 6.8 | 274 | 4:02 | 11.2 | 311 |
+| Solo, good (3) | 2:40 | 3.7 | 154 | 3:18 | 6.3 | 179 |
+| Solo, poor (3) | 3:50 | 18.3 | 707 | 4:58 | 24.3 | 692 |
+| Four, average, each (3) | 2:12 | 4.3 | 150 | 2:42 | 7.2 | 188 |
+
+- **`BaseMaxHealth` 7,400, 1.53 times the wreck's 4,850**, over the plan's "about 1.4": the wreck's three shields are time his health does not
+  show, and at 6,800 (1.4) the fight was 3:37, not the 4 minutes the plan asks. `run.luau` times the wreck at 3:01, `bossfight.luau` at 3:05.
+- **He is harder by more blows, not harder ones**: his hardest is the T-Rex's (30 at wave 1, 53 at wave 20), the ones only he has 0.2 (a row)
+  to 1 (the club) of it.
+- Reaction his worst spot leaves, full health / near death (about 0.3 s is the target):
+
+| Move | Warning | Reaction left | Worth (of 30) |
+| --- | --- | --- | --- |
+| Chomp (the T-Rex's) | 0.90 / 0.81 s | 0.38 / 0.29 | 1 |
+| Club swing, and its fan | 0.78 / 0.70 | 0.47 / 0.38 | 1, 0.6 |
+| Crystal rain | 1.10 / 0.99 | 0.64 / 0.53 (it leads: whoever runs on is hit) | 0.6 |
+| Breath | 1.12 / 1.01 at his right, 2.2 / 2.0 at his left | 1.33 / 1.14 | 0.9 |
+| Dive, and its star | 1.20 | 0.41 | 0.9, 0.5 |
+| The pull's lines (its rings are jumped) | 1.08 / 0.97 | 0.88 / 0.77 | 0.8 |
+
+- **The most of what he lands is the pull's rings**: four, each sooner than the last. At 0.5 of his damage and 42 studs a poor player went down
+  4.3 times a fight, at 0.4 and 36 3.7, and 2.0 (the wreck's 1.7) once the breath's cone was cut in six slices that each fill as the
+  stream gets there: one cone that filled as the stream ended read as safe while it already hurt. A poor player takes more blows from him than from
+  the wreck, and about the same health.
+- Up close he makes fewer moves a minute than the wreck while his armor is on (15.9 against 24.9 over the fight): slow and heavy is the point of it.
+- **What it does not show**: the crowd his wave pours in, a wall in the way, cards and equipment, a guard's own clip (the wreck's four count by
+  their warnings alone), and whether a ring under a bite reads. The players are made up: the two columns compare, neither is what a squad takes.
+- An ambush's piece: 475 times the wave's health, set by the mission (`MissionsService/Kinds/TRex`).
+
+### The Red Queen, out of the bone Queen's shell (2026-12-24)
+
+`bossfight.luau` as above, and since that day its players wade through a web at 0.45 of their speed and are dragged by her Haul (so the bone Queen's
+row is not the one of the section below). Wave 17, 438 a second a player:
+
+| | bone Queen | Red Queen | Broken T-Rex |
+| --- | --- | --- | --- |
+| Solo, average | 2:45, 8.4 blows, 222 health | 3:05, 6.9 blows, 228 health | 3:23, 9.1 blows, 376 health |
+| Solo, good | 2:33, 4.8, 131 | 2:39, 2, 68 | 2:47, 3.5, 148 |
+| Solo, poor | 3:09, 11.8, 325 | 3:41, 13.4, 433 | 3:55, 20.2, 810 |
+| Four, average, each | 2:20, 3.9, 101 | 2:32, 4.5, 141 | 2:22, 5.4, 185 |
+
+- Her column is her second swing's, with no pause at a high end and her lanes laid through where somebody will be (PlanBosses.md); the first one's was 3:01, 5.3, 152 / 2:41, 3.8, 137 / 3:48, 22, 674 / 2:24, 4.6, 152.
+- Her solo rows are measured again with each lane one warning her blow runs down (20 average, 5 good, 5 poor); the squad's is from before it.
+- **A small sample**: 8 fights for each other average solo, 4 for the good and the poor, 3 a squad (hers 2). The blows move by about 1 from one set of seeds to
+  the next, the seconds by about 5.
+- **She lands no more blows on an average player than the bone Queen, and asks more of them.** 6.2 of the bone Queen's 8.4 come out of her Brood, nearly
+  all of them the web from her line, which is near sure to hit on purpose. Without it she lands 2.2 to the Red Queen's 6.9.
+- **Not made harder than this** (settled 2026-12-24): the poor player takes a third more than the bone Queen costs them already, and her young's bites come on top. The tool
+  counts only warned blows, so no bite of anybody's young or guards is in the table.
+- `BaseMaxHealth` 4,600, set by the kill time. Three shows of 10 to 15 s and a daze of 3.3 s each are in it.
+- Under blows worth her whole bar all three shows still happen and she falls after 46 s (the bone Queen 19).
+
+| Move | Warning, full health / near death | Reaction left | Worth (of 28) |
+| --- | --- | --- | --- |
+| Scythe Cross | 0.70 / 0.62 s | 0.44 / 0.35 | 1 |
+| Flurry (under 75%) | 0.76 / 0.66 | 0.49 / 0.40 | 0.6 |
+| Pounce, chained once, twice under 50% | 1.41 / 1.31 | 0.49 / 0.39 | 1 |
+| Volley, two or three globs a spit | 1.08 / 0.95 | 0.62 / 0.50 | 0.5 |
+| Web Storm | 0.86 / 0.76 | 0.55 / 0.45 | 0.35 |
+| A web pulled by the Haul, from anywhere on it at a wade | 0.97 / 0.85 | 0.38 / 0.26 | 0 (it drags) |
+| The Haul's cross, on one just let go of | 0.86 / 0.76 after the release | 0.60 / 0.50 | 1 |
+| A lane of her swing: 90 studs at full health, 50 in her last quarter | 0.90 / 0.72 as her blades get to its near end | 0.74 / 0.46 | 0.9 |
+
+- **A pass's seconds are the pendulum's** (1.18 to 1.91 by its lane and the quarter), and one begins as the last ends, so the time to dodge a lane is when it is shown: as her turn
+  onto it starts (0.225 of a pass before the top), and up to 0.25 s sooner for a short lane, whose near end she is over sooner. Never under 0.78 s before the pass is 0.25 done, about when her blades are at its near end. No sooner than that: shown 1.6 s and more before,
+  an average player was hit by 0 or 1 of a fight's 12 passes.
+- With no pause in it a show needs more passes to be as long: four whole ones before her thread may give (two before), 10 to 15 s in all.
+- **A web's slow is most of its warning**: from the middle of a web of 6 studs at 0.45 of a run it takes 0.6 s to be off it. So what the Haul catches in is 0.85 of
+  a web's width.
+
+### The T-Rexes' dive leads a runner (2026-12-24)
+
+It was meant to from the start (`Lead` 0.85) and in the game came up right where a runner was (`.claude/rules/enemies.md`, `getCharacterFeet`). Mended, at the game's own feet height (`HIPS=2`), solo, average hands, wave 17:
+
+| | before | after |
+| --- | --- | --- |
+| Broken T-Rex (12 fights each) | 3:16, 9.1 blows, 369 health, the dive 0.83 | 3:22, 8.2, 337, the dive 1.17 |
+| Crystal T-Rex (28 each) | 3:50, 10.5, 331, the dive 0.99 | 3:48, 10.8, 340, the dive 1.31 |
+
+The dive hits a third more often and neither fight is harder for it. In Studio it came up 15 to 16 studs ahead of a player at a full run, and 4 to 5 from where they were by then.
+
+### Every phase happens (2026-12-24)
+
+The stop at each quarter and the shield that goes up right at it (PlanBosses.md, "No phase is ever skipped"), `bossfight.luau`, wave 17, 438 a second, solo, average, 8 fights each:
+
+| | Before | With it |
+| --- | --- | --- |
+| Spider Queen | 2:35, 7.3 blows, 187 health | 2:44, 6.7 blows, 177 health |
+| Broken T-Rex | 3:12, 8.0 blows, 335 health | 3:23, 9.1 blows, 375 health |
+
+About 10 s more: the seconds between a line and the roar used to take health, and now meet a shield. The Crystal T-Rex has no shield and is as he was.
+
 ### The Spider Queen (2026-11-27)
 
 Measured near death after her tuning (numbers in `Data/Enemies/SpiderQueen.luau`; since 2026-12-23 each warning is 5 to 9%
@@ -1656,14 +1757,15 @@ two of any tier.
 
 ## 17. The achievements
 
-`AchievementsCore.LIST`, set on 2026-12-16. Forty-six since 2026-12-22, each paid once: **339,050 Gems and 11,320 XP in all**.
+`AchievementsCore.LIST`, set on 2026-12-16. Forty-seven since 2026-12-24, each paid once: **340,250 Gems and 11,415 XP in all**. The T-Rex has two since then: BONE TO PICK (the Broken one, Rare, 400) and
+EXTINCT (the Crystal one, Uncommon 200 -> Epic 1,000).
 
 | Rarity | How many | Gems each | Gems in all | XP each |
 | --- | --- | --- | --- | --- |
 | Common | 6 | 50-100 | 500 | 10 |
-| Uncommon | 10 | 100-300 | 2,150 | 20 |
-| Rare | 9 | 300-3,000 | 5,900 | 40 |
-| Epic | 8 | 1,000-5,000 | 15,500 | 75 |
+| Uncommon | 9 | 100-300 | 1,950 | 20 |
+| Rare | 10 | 300-3,000 | 6,300 | 40 |
+| Epic | 9 | 1,000-5,000 | 16,500 | 75 |
 | Legendary | 5 | 5,000-10,000 | 40,000 | 300-500 |
 | Mythic | 2 | 15,000 and 50,000 | 65,000 | 800 and 1,500 |
 | The six hardest | 6 | 5,000-100,000 | 210,000 | 300-2,000 |
@@ -1703,7 +1805,7 @@ two of any tier.
 | Page | How many today | Gems each | XP each | Gems in all | The whole page (its achievement) |
 | --- | --- | --- | --- | --- | --- |
 | MONSTERS | 10 | 25 | 5 | 250 | MONSTER EXPERT 500 (new) |
-| BOSSES | 1 | 250 | 50 | 250 | EXTINCT 200 (as it was) |
+| BOSSES | 1 | 250 | 50 | 250 | BONE TO PICK 400, EXTINCT 1,000 (one of 200 until 2026-12-24) |
 | EVENTS | 10 | 50 | 10 | 500 | SEEN IT ALL 1,000 (as it was) |
 | POTIONS | 21 | 50 | 10 | 1,050 | POTION MASTER 1,000 (new) |
 | RELICS | 33 | 25, 50, 100, 200 by rarity | 5, 10, 15, 25 | 2,175 | RELIC HUNTER 3,000 (as it was) |
@@ -1824,6 +1926,13 @@ list) the results' revive climbed and NUKE and HEAL ALL went to its prices; CHAR
 | The pad's weapon | 79 | at least as good as any gun they own, to the run's end | left |
 | HEAL ALL, REVIVE | 29, 9 | the squad up, one up | HEAL ALL 14 until 2026-12-19 |
 | The results' REVIVE | 29, 49, 69, 99, 129, then 129 each | the whole run back, dearer with each one the run has had (`RunProductsCore.REVIVES`) | a flat 67 until 2026-12-19, which made an endless paid run cheap |
+
+### A mission opened before its level (2026-12-24, the user's)
+
+`MissionsCore.ROBUX`: Guard the Drill 49 (level 5, about 4 runs), Rescue Bravo 49 (level 7, 2 more), Kill the T-Rex 99 (level 15, 8
+more); 197 for the whole story. Cheap on purpose: all the levels it skips are about 4 hours, and the cheapest weapon sold for Robux is
+49. Only the level is sold: the mission before must be finished, which also keeps a starter's guns off the T-Rex. One that opened some
+other way under the dialog pays its worth in Gems.
 
 ## 19. The relics and the potions
 

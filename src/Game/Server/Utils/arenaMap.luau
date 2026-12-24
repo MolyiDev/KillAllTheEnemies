@@ -23,6 +23,8 @@ local stallPieces: { [string]: CFrame }? = nil
 -- The places the map keeps for what comes down to it (tools/maps/places.luau): each one's middle on the floor, turned as what
 -- stands there, by its name. Empty on a map that keeps none.
 local places: { [string]: CFrame } = {}
+-- How far from there the stall and the pods before it are set up now (MoveStall).
+local stallBy = Vector3.zero
 -- Whether what comes to them drills in through a roof and out through the floor (tools/maps/bores.luau).
 local isRoofed = false
 -- The floor held for good, so nothing is ever set down on it: round each of the upgrade pod's places and, as one, round all
@@ -45,32 +47,41 @@ local function hold(key: string, at: Vector3, radius: number, reach: number?)
 	mapRoom.Hold(key, vector.create(at.X, at.Y, at.Z), radius, reach)
 end
 
+local function isPod(name: string): boolean
+	return string.match(name, "^%a+") == "Pod"
+end
+
+-- The floor under all the pods' places, as one.
+local function holdPods()
+	local pods: { Vector3 } = {}
+	local podsAt = Vector3.zero
+	for name, frame in places do
+		if not isPod(name) then continue end
+		table.insert(pods, frame.Position)
+		podsAt += frame.Position
+	end
+	if #pods == 0 then return end
+	podsAt /= #pods
+	local furthest = 0
+	for _, at in pods do
+		furthest = math.max(furthest, (at - podsAt).Magnitude)
+	end
+	hold("PlacePods", podsAt + stallBy, furthest + PODS_RADIUS, furthest + PODS_REACH)
+end
+
 local function readPlaces(map: Instance)
 	isRoofed = map:FindFirstChild("Bores") ~= nil
 	local folder = map:FindFirstChild("Places")
 	if not folder then return end
-	local pods: { Vector3 } = {}
-	local podsAt = Vector3.zero
 	for _, place in folder:GetChildren() do
 		if not place:IsA("PVInstance") then continue end
 		local frame = place:GetPivot()
 		places[place.Name] = frame
-		local kind = string.match(place.Name, "^%a+")
-		if kind == "Upgrade" then
+		if string.match(place.Name, "^%a+") == "Upgrade" then
 			hold(`Place{place.Name}`, frame.Position, UPGRADE_RADIUS, UPGRADE_REACH)
-		elseif kind == "Pod" then
-			table.insert(pods, frame.Position)
-			podsAt += frame.Position
 		end
 	end
-	if #pods > 0 then
-		podsAt /= #pods
-		local furthest = 0
-		for _, at in pods do
-			furthest = math.max(furthest, (at - podsAt).Magnitude)
-		end
-		hold("PlacePods", podsAt, furthest + PODS_RADIUS, furthest + PODS_REACH)
-	end
+	holdPods()
 	-- Under a roof the squad lands facing the stall's ground: a weapon pad straight ahead of them came up in the middle of
 	-- the shop.
 	local counter = if stallPieces then stallPieces.Counter else nil
@@ -132,12 +143,27 @@ end
 
 -- The map's own place for the trader robot's stall: each piece's pivot by its name, nil when it places none.
 function arenaMap.StallPieces(): { [string]: CFrame }?
-	return stallPieces
+	local own = stallPieces
+	if not own or stallBy == Vector3.zero then return own end
+	local moved = {}
+	for name, frame in own do
+		moved[name] = frame + stallBy
+	end
+	return moved
+end
+
+-- From the next rest on the stall and the pods before it are set up `by` studs from the map's own places: something else
+-- stands there (Rescue Bravo's crystals). Zero: at them again.
+function arenaMap.MoveStall(by: Vector3)
+	if by == stallBy then return end
+	stallBy = by
+	holdPods()
 end
 
 -- The place the map keeps by this name ("Pod3_1": the first of three pods; "Upgrade1" on; "Robot"), nil when it keeps none.
 function arenaMap.PlaceOf(name: string): CFrame?
-	return places[name]
+	local frame = places[name]
+	return if frame and isPod(name) then frame + stallBy else frame
 end
 
 -- Whether what comes to the map's places drills through its roof: it can come nowhere else.

@@ -579,6 +579,12 @@ local function hide(instance: Instance, hidden: { [Instance]: number })
 	piece.Transparency = 1
 end
 
+-- Whose scene it is: the Crystal T-Rex finishes a player with the T-Rex's own clips, body clips and shots.
+local function setOf(scene: TScene): string
+	local set = scene.Boss.Data.AnimationSet
+	return if set == "CrystalTRex" then "TRex" else set
+end
+
 -- Between its fangs, and the way its head faces.
 local function mouthOf(api: Types.TApi, scene: TScene): (Vector3?, Vector3?)
 	local head = api.BoneFrame(scene.Boss, "Head")
@@ -714,7 +720,7 @@ local function buildPuppet(scene: TScene, source: Model)
 		animator.Parent = humanoid
 	end
 	local folder = ReplicatedStorage.Animations:FindFirstChild("Executions")
-	local set = if folder then folder:FindFirstChild(scene.Boss.Data.AnimationSet) else nil
+	local set = if folder then folder:FindFirstChild(setOf(scene)) else nil
 	for _, name in LIMB_CLIPS do
 		local animation = if set then set:FindFirstChild(name) else nil
 		if animation and animation:IsA("Animation") then
@@ -962,7 +968,7 @@ local function spitBody(api: Types.TApi, scene: TScene)
 	if not puppet or not root then return end
 	local mouth = mouthOf(api, scene) or root.Position
 	-- The T-Rex's spit has a sound of its own (trexKill).
-	local isQuiet = scene.Boss.Data.AnimationSet == "TRex"
+	local isQuiet = setOf(scene) == "TRex"
 	reviveFx.Spill(scene.Player, puppet, mouth, scene.Frame:PointToWorldSpace(scene.Kit.Land.Position), isQuiet)
 	impact(api, scene, mouth, Tune.SPIT)
 	puppet:Destroy()
@@ -1007,7 +1013,7 @@ end
 local function cameraStep(dt: number): (CFrame, number)
 	local scene = watching
 	local camera = Workspace.CurrentCamera
-	local set = if scene then scene.Boss.Data.AnimationSet else nil
+	local set = if scene then setOf(scene) else nil
 	local shots = if set then BossesCore.EXECUTION_SHOTS[set] else nil
 	if not scene or not set or not shots then return camera.CFrame, camera.FieldOfView end
 
@@ -2309,7 +2315,7 @@ end
 -- clock passes them, and each ending's end.
 local function step(api: Types.TApi, scene: TScene)
 	local kit = scene.Kit
-	local set = scene.Boss.Data.AnimationSet
+	local set = setOf(scene)
 	local isSpider, isTRex = set == "Spider", set == "TRex"
 	if watching == scene then scene.BossHead = api.BonePosition(scene.Boss, "Head") end
 	local now = TimeCore.EnemyClock
@@ -2393,7 +2399,7 @@ local function step(api: Types.TApi, scene: TScene)
 	end
 	-- The watcher's view outlasts the clip (the server holds the match's end for it).
 	local isWatched = watching == scene
-	local endsAt = if isWatched then BossesCore.KillViewEnd(scene.Boss.Data.AnimationSet, kit) else kit.KillLength
+	local endsAt = if isWatched then BossesCore.KillViewEnd(setOf(scene), kit) else kit.KillLength
 	if clock >= endsAt then finish(scene) end
 end
 

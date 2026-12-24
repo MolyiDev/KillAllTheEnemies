@@ -27,6 +27,7 @@ local EShardsIds = require(ReplicatedStorage.Types.Enums.Data.EShardsIds)
 local EUpgradesIds = require(ReplicatedStorage.Types.Enums.Data.EUpgradesIds)
 local EWeaponsIds = require(ReplicatedStorage.Types.Enums.Data.EWeaponsIds)
 local ERarities = require(ReplicatedStorage.Types.Enums.ERarities)
+local EStoryScenes = require(ReplicatedStorage.Types.Enums.EStoryScenes)
 
 -- One word an argument takes, how the list shows it (the word itself when nil), and the data id it stands for, if any.
 type TOption = { Word: string, Shown: string?, Id: number? }
@@ -201,6 +202,14 @@ for index, map in MapsCore.LIST do
 	maps[index] = { Word = string.lower(map.Name) }
 end
 
+local storyScenes: { TOption } = {}
+for name in EStoryScenes :: { [string]: number } do
+	table.insert(storyScenes, { Word = string.lower(name) })
+end
+table.sort(storyScenes, function(a, b)
+	return a.Word < b.Word
+end)
+
 local difficulties: { TOption } = {}
 for index, name in MapsCore.DIFFICULTIES do
 	difficulties[index] = { Word = string.lower(name) }
@@ -347,7 +356,7 @@ return {
 
 	enemyName = choice("enemy_name", enemies),
 	-- Any enemy can be staged as a boss: only the bosses are suggested.
-	bossName = choice("boss_name", bosses, enemies),
+	bossName = choice("boss_name", joined(wordsOf({ "broken", "crystal" }), bosses), enemies),
 	bossMove = choice("boss_move", bossMoves, bossMoveKinds),
 	indexTarget = choice(
 		"index_target",
@@ -388,12 +397,16 @@ return {
 	achievementOrAll = choice("achievement_or_all", achievements),
 	difficulty = choice("difficulty", difficulties),
 	pauseTarget = choice("pause_target", wordsOf({ "enemies", "spawns", "all", "reset" })),
+	storyAction = choice("story_action", wordsOf({ "done", "buy", "clear" })),
 	marketAction = choice("market_action", wordsOf({ "show", "restock", "window", "clear" })),
 	switchAction = choice("switch_action", wordsOf({ "show", "names", "off", "on", "clear" })),
 	switchKind = choice("switch_kind", wordsOf(SwitchesCore.KINDS :: any)),
 	switchName = register("switch_name", "name", tostring, switchNames),
 	crownBoard = choice("crown_board", wordsOf({ "kills", "wave", "both", "donations", "clear" })),
-	trickName = choice("trick_name", wordsOf({ "roar", "shield", "stomp", "impale", "jar", "trophy", "goober" })),
+	trickName = choice(
+		"trick_name",
+		wordsOf({ "roar", "shield", "stomp", "impale", "jar", "trophy", "goober", "crystals", "hatch" })
+	),
 	onOff = choice("on_off", wordsOf({ "on", "off" })),
 	-- What the `results` squad moves in: everybody one movement, a different one each (mix), or none.
 	stageMovement = choice(
@@ -403,7 +416,11 @@ return {
 	padAction = choice("pad_action", wordsOf({ "climb", "buy" })),
 	crystalAction = choice("crystal_action", wordsOf({ "break", "grow" })),
 	shopAction = choice("shop_action", wordsOf({ "chest", "charge" })),
-	missionWord = choice("mission_word", wordsOf({ "crystals", "drill", "next", "clear", "fuel", "down", "armor" })),
+	storyScene = choice("story_scene", storyScenes),
+	missionWord = choice(
+		"mission_word",
+		wordsOf({ "crystals", "drill", "bravo", "trex", "next", "crack", "scene", "clear", "fuel", "down", "armor" })
+	),
 	eventKind = choice(
 		"event_kind",
 		wordsOf({

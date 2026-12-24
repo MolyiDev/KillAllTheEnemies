@@ -128,6 +128,7 @@ local OPTIONAL_TYPES: { [string]: string } = table.freeze({
 	BossDry = "table",
 	DifficultyBest = "table",
 	DifficultyShown = "table",
+	Missions = "table",
 	PendingGift = "table",
 	GiftsOut = "table",
 	Onboarding = "table",

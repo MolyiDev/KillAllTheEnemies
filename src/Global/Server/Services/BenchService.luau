@@ -33,6 +33,10 @@ local BenchService = {}
 local PERMISSION_DEV = "command.dev"
 local MAX_FILTER = 200
 
+-- The match's way to another map (MatchService): a server only ever places one, so `player` goes on to a fresh run on
+-- `mapName` (in any case) and their bench starts there with `filter`. Returns why not. nil in a place with no maps.
+BenchService.GoToMap = nil :: ((player: Player, mapName: string, filter: string) -> string?)?
+
 -- What each runner's save held before their bench changed it.
 type THeld = {
 	SelectedClass: number,
@@ -182,7 +186,8 @@ local function restore(player: Player)
 	end)
 end
 
-local function start(player: Player, filter: string): boolean
+-- Starts `player`'s bench with the words `filter`; false while their save is not open yet.
+function BenchService.Start(player: Player, filter: string): boolean
 	local profile = DatabaseService.Get(player)
 	if not profile then return false end
 	if not held[player] then
@@ -208,20 +213,31 @@ Conch.register("bench", {
 		return args.optional(
 			args.string(
 				"filter",
-				'Words parted by commas ("ability,screen"); a word after - leaves out what holds it ("screen,-admin"); one after > starts from there (">boss"); or stop.'
+				'Words parted by commas ("ability,screen"); a word after - leaves out what holds it ("screen,-admin"); one after > starts from there (">boss"); ofmap for what differs from map to map; @ and a map to go there first ("@fossildig,ofmap"); or stop.'
 			)
 		)
 	end,
 	callback = function(filter: string?)
 		local player = commandContext.Player()
 		if not player then return end
-		local words = plainWords(filter or "", "/,>%-")
+		local words = plainWords(filter or "", "/,>@%-")
 		if words == "stop" then
 			ServerNetworkConsole.Bench.Fire(player, { IsOn = false, Filter = "" })
 			commandContext.Log("normal", "Benchmark stopped.")
 			return
 		end
-		if not start(player, words) then
+		local mapName = string.match(words, "@([^,]+)")
+		if mapName then
+			local go = BenchService.GoToMap
+			local rest = string.gsub(words, "@[^,]*,?", "")
+			local refused = if go then go(player, mapName, rest) else "This place has no maps."
+			commandContext.Log(
+				if refused then "error" else "normal",
+				refused or "On to that map: the benchmark starts there by itself."
+			)
+			return
+		end
+		if not BenchService.Start(player, words) then
 			commandContext.Log("error", "Your save is not open yet.")
 			return
 		end

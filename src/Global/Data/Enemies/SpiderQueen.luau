@@ -2,6 +2,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local EEnemiesIds = require(ReplicatedStorage.Types.Enums.Data.EEnemiesIds)
 local EShardsIds = require(ReplicatedStorage.Types.Enums.Data.EShardsIds)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
+local EStoryScenes = require(ReplicatedStorage.Types.Enums.EStoryScenes)
 local TData = require(ReplicatedStorage.Types.TData)
 
 -- The Spider Queen (PlanBosses.md, "The Spider Queen's set"): a run's first boss, the easier of the two (Balance.md
@@ -318,6 +319,9 @@ local data: TData.TEnemy = {
 		Title = "SPIDER QUEEN",
 		Subtitle = "MOTHER OF THE HOLLOW NEST",
 		Icon = EIcons.SpiderQueen,
+		-- In her own cave alone (StoryScenesCore's IsBound).
+		EntranceScene = EStoryScenes.QueenEntrance,
+		EndingScene = EStoryScenes.QueenEnding,
 		-- Slower than the T-Rex all fight long. A slower floor than this and a player running on without looking leaves
 		-- the pounce's circle (at 1, 43% of them: tools/lune/boss.luau).
 		TempoStart = 1.2,

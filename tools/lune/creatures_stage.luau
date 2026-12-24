@@ -119,7 +119,12 @@ return function(H, only: { string })
 		nextId += 1
 		local id = nextId
 		local entity = World:entity()
-		local root = { Size = vector.create(2, 2, 1), Position = nil, AssemblyLinearVelocity = nil, CFrame = { LookVector = { X = 0, Y = 0, Z = -1 } } }
+		local root = {
+			Size = vector.create(2, 2, 1),
+			Position = nil,
+			AssemblyLinearVelocity = nil,
+			CFrame = { LookVector = { X = 0, Y = 0, Z = -1 } },
+		}
 		local player = { Entity = entity, Id = id, Feet = feet, Velocity = vector.zero, Root = root }
 		-- The engine's Vector3 reads X, Lune's bare vectors x: each point is given both.
 		local function point(v: vector)

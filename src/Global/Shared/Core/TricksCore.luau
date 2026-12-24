@@ -21,6 +21,8 @@ TricksCore.ORDER = table.freeze({
 	"SoulJar",
 	"Trophies",
 	"Service",
+	"CrystalPull",
+	"Hatch",
 } :: { TTrick })
 -- What happened, on the wire (Tricks.Fired), and what its point is.
 TricksCore.FIRED = table.freeze({
@@ -63,6 +65,29 @@ TricksCore.FIRED = table.freeze({
 	-- The kills toward its next throw: the point's X the share of the way (under 0: not in play, drawn calm), its Y 1
 	-- while its wearer is hurt enough for a med kit.
 	ServiceFill = 22,
+	-- The Crystal Heart left a crystal standing in the floor at the point.
+	CrystalStood = 23,
+	-- The one standing at the point sinks: its wearer has left it behind.
+	CrystalSank = 24,
+	-- Every one standing is torn out and flies home: the blow follows them (CrystalPull.WINDUP later).
+	CrystalPull = 25,
+	-- How many of its crystals stand: the point's X the share of MOST (under 0: not in play, drawn calm, none
+	-- standing).
+	CrystalFill = 26,
+	-- The Egg Sac's kills toward its hatching: the point's X the share of the way (under 0: not in play, drawn full).
+	SacFill = 27,
+	-- Its eggs hatch, one after another from Hatch.WINDUP on.
+	SacHatch = 28,
+	-- One of its hatchlings, the first from this number on and the rest after it (COUNT of them): it runs at the body
+	-- told (Fired's last) and is on it LeapSeconds later: the point is where on that body, from its feet. The first
+	-- word of each hatchling is its birth.
+	HatchlingRuns = 29,
+	-- It has nothing to hunt, and stays by its wearer.
+	HatchlingStays = 33,
+	-- It swells, and bursts Hatch.POP later.
+	HatchlingPops = 37,
+	-- All of them are gone with their wearer.
+	HatchlingsGone = 41,
 })
 -- What happened (FIRED), by what is thrown.
 TricksCore.SERVED = table.freeze({
@@ -216,10 +241,73 @@ TricksCore.TRICKS = table.freeze({
 		FLIGHT = table.freeze({ MedKit = 0.5, Bomb = 0.55, GoldBag = 0.42 } :: { [TGood]: number }),
 		FILL_STEPS = 8,
 	}),
+	-- The Crystal Heart: every KILLS of the wearer's kills leave a crystal in the floor where one of them fell, at most
+	-- MOST. With the last one up they are torn out over WINDUP and fly home, one STAGGER after another in the order
+	-- they stood, each in FLY and FLY_PER_STUD more a stud, FLY_MOST at the longest (PullEase says where it is on the
+	-- way, on both sides): every body within WIDTH of the way of one takes GUN_SECONDS of the held gun's damage, once a
+	-- pull however many cross it. A crystal standing hurts nobody, nothing is dragged, and no crystal is left until
+	-- REST after the last one is home: a nuke's kills would set it off over and over. One FAR from its wearer sinks,
+	-- and comes up again at a kill of theirs, so walking on loses none.
+	CrystalPull = table.freeze({
+		Name = "Crystal Pull",
+		KILLS = 2,
+		MOST = 10,
+		GUN_SECONDS = 1.5,
+		WIDTH = 2.5,
+		WINDUP = 0.6,
+		STAGGER = 0.035,
+		FLY = 0.3,
+		FLY_PER_STUD = 0.012,
+		FLY_MOST = 0.75,
+		REST = 4,
+		FAR = 40,
+	}),
+	-- The Egg Sac: KILLS of the wearer's kills fill it, and with a monster within HUNT it hatches: COUNT spiderlings,
+	-- the first WINDUP after it is told and the rest EGG_EVERY apart, each living LIFE seconds. One runs at the nearest
+	-- body no other is on at SPEED (LEAP seconds at least), holds on to it and bites every BITE_EVERY for
+	-- BITE_GUN_SECONDS of the held gun's damage, then goes to the next. At the end it swells for POP and bursts:
+	-- GUN_SECONDS to every body within RADIUS. The sac fills again only once all are gone, so a player never has more
+	-- than COUNT.
+	Hatch = table.freeze({
+		Name = "Hatch",
+		KILLS = 30,
+		COUNT = 4,
+		LIFE = 10,
+		HUNT = 28,
+		-- A hatchling this far from its wearer hunts round them again.
+		LEASH = 45,
+		SPEED = 34,
+		LEAP = 0.3,
+		BITE_EVERY = 0.55,
+		BITE_GUN_SECONDS = 0.08,
+		RADIUS = 6,
+		GUN_SECONDS = 0.4,
+		POP = 0.45,
+		WINDUP = 0.5,
+		EGG_EVERY = 0.16,
+		FILL_STEPS = 12,
+	}),
 })
 
 -- The bodies a trick reaches past what is drawn of it, never short of it (a player's area blow).
 TricksCore.GRACE = 1.5
+
+-- The share of its way home a pulled crystal has flown `share` of its time in: slow out of the floor, then all at once.
+function TricksCore.PullEase(share: number): number
+	return share * share * (0.35 + 0.65 * share)
+end
+
+-- The seconds a crystal `studs` from its wearer flies home in.
+function TricksCore.PullSeconds(studs: number): number
+	local pull = TricksCore.TRICKS.CrystalPull
+	return math.min(pull.FLY + studs * pull.FLY_PER_STUD, pull.FLY_MOST)
+end
+
+-- The seconds a hatchling `studs` from the body it hunts is on it in.
+function TricksCore.LeapSeconds(studs: number): number
+	local hatch = TricksCore.TRICKS.Hatch
+	return math.max(studs / hatch.SPEED, hatch.LEAP)
+end
 
 -- Seconds `trick` takes to come back.
 function TricksCore.Recharge(trick: TTrick): number
@@ -326,6 +414,32 @@ function TricksCore.Text(trick: TTrick, accent: (string) -> string, translate: (
 					kills = accent(F("{n} kills", { n = service.KILLS })),
 					heal = accent(percent(service.HEAL)),
 					seconds = seconds(service.GUN_SECONDS),
+				}
+			)
+	end
+	if trick == "CrystalPull" then
+		local pull = TricksCore.TRICKS.CrystalPull
+		return pull.Name,
+			F(
+				"Every {kills} leave a crystal in the ground. At {most} they all fly home to you through the monsters, dealing {seconds} of your gun's damage to every one in their way.",
+				{
+					kills = accent(F("{n} kills", { n = pull.KILLS })),
+					most = accent(tostring(pull.MOST)),
+					seconds = seconds(pull.GUN_SECONDS),
+				}
+			)
+	end
+	if trick == "Hatch" then
+		local hatch = TricksCore.TRICKS.Hatch
+		return hatch.Name,
+			F(
+				"Every {kills} the sac hatches: {count} spiderlings leap at the monsters round you and bite for {bite} of your gun's damage. After {life} each one bursts for {burst} of it.",
+				{
+					kills = accent(F("{n} kills", { n = hatch.KILLS })),
+					count = accent(tostring(hatch.COUNT)),
+					bite = seconds(hatch.BITE_GUN_SECONDS),
+					life = seconds(hatch.LIFE),
+					burst = seconds(hatch.GUN_SECONDS),
 				}
 			)
 	end

@@ -1,6 +1,6 @@
 -- The match's cases (GlobalClient/Bench), most of them off the game's own lists through the console's words: the crowd
 -- at its sizes and the hit flash on 740 bodies (FlashCrowd), real waves, every enemy, gun, ability, look and trick, the
--- debuffs, every event, mission and boss move, the pods, the stall, every potion drunk, the weapon pad, a run's pickups, cards and
+-- debuffs, every event with its card, mission, story scene and boss move, the map's places and crystals, the pods, the stall, every potion drunk, the weapon pad, a run's pickups, cards and
 -- reveals, the whole tutorial scene by scene, the squad's fall and its way home.
 local ContentProvider = game:GetService("ContentProvider")
 local Players = game:GetService("Players")
@@ -15,7 +15,9 @@ local Types = require(GlobalBench.Types)
 local CutsceneController = require(script.Parent.Parent.Controllers.CutsceneController)
 local DownedController = require(script.Parent.Parent.Controllers.DownedController)
 local EnemiesController = require(script.Parent.Parent.Controllers.EnemiesController)
+local EventsController = require(script.Parent.Parent.Controllers.EventsController)
 local MatchController = require(script.Parent.Parent.Controllers.MatchController)
+local MissionsController = require(script.Parent.Parent.Controllers.MissionsController)
 local PodController = require(script.Parent.Parent.Controllers.PodController)
 local StallController = require(script.Parent.Parent.Controllers.StallController)
 local Drink = require(script.Parent.Parent.Controllers.StallController.Drink)
@@ -24,13 +26,17 @@ local StationController = require(script.Parent.Parent.Controllers.StationContro
 local TutorialController = require(script.Parent.Parent.Controllers.TutorialController)
 local Network = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Network)
 local NetworkMeta = require(StarterPlayer.StarterPlayerScripts.GlobalClient.NetworkMeta)
+local MapsCore = require(ReplicatedStorage.GlobalShared.Core.MapsCore)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local RestCore = require(ReplicatedStorage.Shared.Core.RestCore)
+local MapCrystalsCore = require(ReplicatedStorage.Shared.Core.MapCrystalsCore)
+local StoryScenesCore = require(ReplicatedStorage.Shared.Core.StoryScenesCore)
 local StallCore = require(ReplicatedStorage.Shared.Core.StallCore)
 local TutorialCore = require(ReplicatedStorage.Shared.Core.TutorialCore)
 local CommandTypes = require(ReplicatedStorage.Types.CommandTypes)
 local TData = require(ReplicatedStorage.Types.TData)
 local EEnemiesIds = require(ReplicatedStorage.Types.Enums.Data.EEnemiesIds)
+local EStoryScenes = require(ReplicatedStorage.Types.Enums.EStoryScenes)
 
 local Cases = {}
 
@@ -43,6 +49,19 @@ local Tune = table.freeze({
 	WAVES = table.freeze({ 5, 20, 45 }),
 	WAVE_SECONDS = 25,
 	TYPE_COUNT = 30,
+	-- One with no MostAlive but this much health is a big body: as many as the T-Rex's guard.
+	BIG_HEALTH = 500,
+	BIG_COUNT = 4,
+	FIGHT_SECONDS = 5,
+	-- One with a move of its own (TEnemy.IsCreature) is given the time to make it.
+	CREATURE_SECONDS = 10,
+	-- What a boss's story scene is given past its own length: its wait for a client that has not got it all yet, and its
+	-- armor's breaking (one piece at a time).
+	SCENE_ROOM = StoryScenesCore.READY_SECONDS + 3,
+	-- A map with a sky is walked at places this far off the spawn too, a floor looked for so far over and under it.
+	PLACE_AWAY = 90,
+	PLACE_UP = 60,
+	PLACE_DOWN = 120,
 	RUN_WAIT_SECONDS = 60,
 	-- A boss's way in with its scene, and one move of its fight.
 	INTRO_SECONDS = 10,
@@ -60,6 +79,10 @@ local Tune = table.freeze({
 	-- A potion's bottle stands this far before its drinker, and they this far off the table it is taken from.
 	BOTTLE_AWAY = 4,
 	TABLE_AWAY = 4,
+	PAY_SECONDS = 4,
+	-- What an event's card counts up.
+	CARD_GOLD = 5000,
+	CARD_GEMS = 25,
 })
 
 -- The guns' crowd stays up from one case to the next: only what fell is sent again.
@@ -318,24 +341,65 @@ local function addFlashCrowds(cases: { Types.TCase })
 	end
 end
 
+-- How many of `enemy` stand together: no more than a wave ever leaves alive of it.
+local function countOf(enemy: TData.TEnemy): number
+	if enemy.MostAlive then return enemy.MostAlive end
+	return if enemy.BaseMaxHealth >= Tune.BIG_HEALTH then Tune.BIG_COUNT else Tune.TYPE_COUNT
+end
+
 local function addEnemies(cases: { Types.TCase })
 	for key, id in EEnemiesIds :: { [string]: number } do
 		local enemy = DataCore.Enemies.ById[id]
 		if not enemy or not enemy.Enabled or enemy.IsBoss or enemy.IsProp or enemy.Treasure then continue end
+		-- Another map's family: measured there.
+		if enemy.Maps and not table.find(enemy.Maps, MatchController.MapName) then continue end
 		add(cases, `enemy/{key}`, emptied, {
-			{ Name = "arrive", Seconds = 2, Run = command(`enemy spawn {string.lower(key)} {Tune.TYPE_COUNT}`) },
-			{ Name = "fight", Seconds = 5 },
+			{ Name = "arrive", Seconds = 2, Run = command(`enemy spawn {string.lower(key)} {countOf(enemy)}`) },
+			{ Name = "fight", Seconds = if enemy.IsCreature then Tune.CREATURE_SECONDS else Tune.FIGHT_SECONDS },
 			{ Name = "die", Seconds = 2.5, Run = command("nuke") },
 		})
 	end
 end
 
+-- The bosses this map can bring: its own, its missions' and the tutorial's.
+local function bossesHere(): { [number]: boolean }
+	local mapName = MatchController.MapName
+	local ids: { [number]: boolean } = {}
+	local map = MapsCore.MAPS[mapName]
+	for _, id in if map then map.Bosses else {} do
+		ids[id] = true
+	end
+	for _, mission in DataCore.Missions.Every do
+		if mission.MapName ~= mapName then continue end
+		for _, id in mission.Bosses or {} do
+			ids[id] = true
+		end
+	end
+	if mapName == MapsCore.TUTORIAL then ids[EEnemiesIds.TRex] = true end
+	return ids
+end
+
+-- How long story scene `sceneId` plays, with room; `least` without one.
+local function sceneSeconds(sceneId: number?, least: number): number
+	return if sceneId then math.max(StoryScenesCore.Seconds(sceneId) + Tune.SCENE_ROOM, least) else least
+end
+
 local function addBosses(cases: { Types.TCase })
+	local here = bossesHere()
 	for key, id in EEnemiesIds :: { [string]: number } do
 		local boss = DataCore.Enemies.ById[id]
-		if not boss or not boss.Enabled or not boss.IsBoss then continue end
-		local phases: { Types.TPhase } =
-			{ { Name = "intro", Seconds = Tune.INTRO_SECONDS, Run = command(`boss {string.lower(key)}`) } }
+		if not boss or not boss.Enabled or not boss.IsBoss or not here[id] then continue end
+		local kit = boss.Boss
+		local phases: { Types.TPhase } = {
+			{
+				Name = "intro",
+				Seconds = sceneSeconds(
+					StoryScenesCore.EntranceOf(kit, MatchController.MapName, false),
+					Tune.INTRO_SECONDS
+				),
+				Run = command(`boss {string.lower(key)}`),
+			},
+		}
 		local seen: { [string]: true } = {}
 		for _, attack in boss.Attacks do
 			local move = string.lower(attack.AnimationName or attack.Kind)
@@ -343,8 +407,20 @@ local function addBosses(cases: { Types.TCase })
 			seen[move] = true
 			table.insert(phases, { Name = move, Seconds = Tune.MOVE_SECONDS, Run = command(`bossmove {move}`) })
 		end
-		table.insert(phases, { Name = "die", Seconds = 8, Run = command("nuke") })
-		add(cases, `boss/{key}`, emptied, phases)
+		table.insert(phases, { Name = "execution", Seconds = 2.5, Run = command("execute") })
+		table.insert(phases, {
+			Name = "escape",
+			Seconds = 4,
+			Run = function()
+				task.spawn(guard)
+			end,
+		})
+		table.insert(phases, {
+			Name = "die",
+			Seconds = sceneSeconds(StoryScenesCore.EndingOf(kit, MatchController.MapName, false), 8),
+			Run = command("nuke"),
+		})
+		add(cases, `boss/{key}`, emptied, phases, guard)
 	end
 end
 
@@ -381,21 +457,236 @@ local function addEvents(cases: { Types.TCase })
 	end
 end
 
-local function addMissions(cases: { Types.TCase })
-	for _, mission in DataCore.Missions.All do
-		local word = string.lower(mission.Name)
-		if not table.find(Kit.Words(CommandTypes.missionWord), word) then continue end
-		add(cases, `mission/{word}`, emptied, {
-			{ Name = "begin", Seconds = 10, Run = command(`mission {word}`) },
-			{ Name = "stage", Seconds = 12 },
-			{ Name = "done", Seconds = 5, Run = command("mission next") },
-		}, function()
-			Kit.Command("mission clear")
-		end)
+-- How each event ended, on its card (HudController/EventCard), and one that got away: the card alone, with no event on,
+-- as its controller tells the HUD.
+local CARDS: { { Name: string, Show: () -> () } } = {
+	{
+		Name = "gold enemy",
+		Show = function()
+			local gold = DataCore.Enemies.ById[EEnemiesIds.GoldZombie]
+			EventsController.Treasure.OnEnded:Fire(gold, EventsController.Treasure.EOutcome.Killed, Tune.CARD_GOLD)
+		end,
+	},
+	{
+		Name = "gold enemy got away",
+		Show = function()
+			local gold = DataCore.Enemies.ById[EEnemiesIds.GoldZombie]
+			EventsController.Treasure.OnEnded:Fire(gold, EventsController.Treasure.EOutcome.DugOut, 0)
+		end,
+	},
+	{
+		Name = "totem",
+		Show = function()
+			EventsController.Totem.OnEnded:Fire(EventsController.Totem.EOutcome.Broken, Tune.CARD_GOLD)
+		end,
+	},
+	{
+		Name = "hunt",
+		Show = function()
+			EventsController.Hunt.OnEnded:Fire(EventsController.Hunt.EOutcome.AllFound, Tune.CARD_GOLD, Tune.CARD_GEMS)
+		end,
+	},
+	{
+		Name = "meteor",
+		Show = function()
+			EventsController.Meteor.OnEnded:Fire(EventsController.Meteor.EOutcome.Done, Tune.CARD_GOLD, Tune.CARD_GEMS)
+		end,
+	},
+	{
+		Name = "drill",
+		Show = function()
+			EventsController.Drill.OnEnded:Fire(EventsController.Drill.EOutcome.Done, Tune.CARD_GOLD, Tune.CARD_GEMS)
+		end,
+	},
+	{
+		Name = "boulder",
+		Show = function()
+			EventsController.Boulder.OnEnded:Fire(
+				EventsController.Boulder.EOutcome.Burst,
+				Tune.CARD_GOLD,
+				Tune.CARD_GEMS
+			)
+		end,
+	},
+	{
+		Name = "crusher",
+		Show = function()
+			EventsController.Crusher.OnEnded:Fire(
+				EventsController.Crusher.EOutcome.Done,
+				Tune.CARD_GOLD,
+				Tune.CARD_GEMS
+			)
+		end,
+	},
+}
+
+local function addCards(cases: { Types.TCase })
+	for _, card in CARDS do
+		add(cases, `card/{card.Name}`, function()
+			local why = emptied()
+			Kit.Command("event clear")
+			task.wait(1)
+			return why
+		end, { { Name = "show", Seconds = 6, Run = card.Show } })
 	end
 end
 
--- Whether the rest's potion got to the body's hand (its case's note: refused by the server, the phase shows nothing).
+-- What a mission's stage is put through beside its coming and its end, by its console word.
+local MISSION_STEPS: { [string]: { Types.TPhase } } = {
+	drill = {
+		{ Name = "fuelled", Seconds = 4, Run = command("mission fuel") },
+		{ Name = "breaks down", Seconds = 6, Run = command("mission down") },
+	},
+	-- The first ambush is its stage; two more, then the three pieces broken off him as the boss.
+	trex = {
+		{ Name = "piece cracked", Seconds = 4, Run = command("mission crack") },
+		{ Name = "second ambush", Seconds = 10, Run = command("mission next") },
+		{ Name = "second piece cracked", Seconds = 4, Run = command("mission crack") },
+		{ Name = "third ambush", Seconds = 10, Run = command("mission next") },
+		{ Name = "third piece cracked", Seconds = 4, Run = command("mission crack") },
+		{
+			Name = "comes as the boss",
+			Seconds = sceneSeconds(EStoryScenes.CrystalEntrance, Tune.INTRO_SECONDS),
+			Run = command("boss crystaltrex"),
+		},
+		{ Name = "armor breaks", Seconds = 4, Run = command("mission crack") },
+		{ Name = "armor breaks again", Seconds = 4, Run = command("mission crack") },
+		{ Name = "the last of it breaks", Seconds = 4, Run = command("mission crack") },
+	},
+}
+
+-- The missions made for this map, the ones not switched on yet too. A stage comes only into a wave being fought: one is opened, with nothing pouring.
+local function addMissions(cases: { Types.TCase })
+	local stages = 0
+	MissionsController.OnStageStarted:Connect(function()
+		stages += 1
+	end)
+	for _, mission in DataCore.Missions.Every do
+		local word = string.lower(mission.Name)
+		if mission.MapName ~= MatchController.MapName then continue end
+		if not table.find(Kit.Words(CommandTypes.missionWord), word) then continue end
+		local phases: { Types.TPhase } = {
+			{ Name = "begin", Seconds = 10, Run = command(`mission {word}`) },
+			{ Name = "stage", Seconds = 12 },
+		}
+		for _, step in MISSION_STEPS[word] or {} do
+			table.insert(phases, step)
+		end
+		if word ~= "trex" then table.insert(phases, { Name = "done", Seconds = 5, Run = command("mission next") }) end
+		add(
+			cases,
+			`mission/{word}`,
+			function()
+				local why = emptied()
+				if why then return why end
+				stages = 0
+				Kit.Command("event clear")
+				Kit.Command("pod clear")
+				Kit.Command("nextwave")
+				task.wait(1)
+				return nil
+			end,
+			phases,
+			function()
+				Kit.Command("mission clear")
+				Kit.Command("enemy clear")
+			end
+		)
+		-- One whose stage never came measured an empty map: the report says so.
+		cases[#cases].IsUp = function(): boolean
+			return stages > 0
+		end
+		cases[#cases].Note = function()
+			return { StagesCame = stages }
+		end
+	end
+end
+
+-- The story's scenes, each on its own, on the map they are staged on.
+local function addStory(cases: { Types.TCase })
+	for name, id in EStoryScenes :: { [string]: number } do
+		if not StoryScenesCore.StageOf(id, MatchController.MapName) then continue end
+		local hasPlayed = false
+		add(cases, `story/{name}`, function()
+			hasPlayed = false
+			return emptied()
+		end, {
+			{
+				Name = "scene",
+				Seconds = sceneSeconds(id, 0),
+				Run = command(`mission scene {string.lower(name)}`),
+				Each = function()
+					if CutsceneController.IsPlaying() then hasPlayed = true end
+				end,
+			},
+		})
+		cases[#cases].IsUp = function(): boolean
+			return hasPlayed
+		end
+	end
+end
+
+-- Where the map is looked at and walked: the places it keeps for what comes down to it, one of each kind and every one of
+-- the upgrade pod's (all over it), and with a sky, floors round the spawn.
+local function placesOf(arena: Instance): { { Name: string, At: Vector3 } }
+	local list = {}
+	local folder = arena:FindFirstChild("Places")
+	for _, place in if folder then folder:GetChildren() else {} do
+		if not place:IsA("PVInstance") then continue end
+		if string.match(place.Name, "^Pod") and place.Name ~= "Pod1_1" then continue end
+		table.insert(list, { Name = string.lower(place.Name), At = place:GetPivot().Position })
+	end
+	table.sort(list, function(a, b)
+		return a.Name < b.Name
+	end)
+	local root = Kit.Root()
+	if arena:FindFirstChild("Bores") or not root then return list end
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Include
+	params.FilterDescendantsInstances = { arena }
+	for name, way in { east = Vector3.xAxis, west = -Vector3.xAxis, south = Vector3.zAxis, north = -Vector3.zAxis } do
+		local over = root.Position + way * Tune.PLACE_AWAY + Vector3.new(0, Tune.PLACE_UP, 0)
+		local hit = Workspace:Raycast(over, Vector3.new(0, -Tune.PLACE_UP - Tune.PLACE_DOWN, 0), params)
+		if hit then table.insert(list, { Name = name, At = hit.Position }) end
+	end
+	return list
+end
+
+local function addPlaces(cases: { Types.TCase })
+	local arena = Workspace:FindFirstChild("Arena")
+	if not arena then return end
+	for _, place in placesOf(arena) do
+		add(cases, `place/{place.Name}`, function()
+			local why = emptied()
+			if why then return why end
+			Kit.Stand(CFrame.new(place.At + Vector3.new(0, 4, 0)))
+			task.wait(1)
+			return nil
+		end, {
+			{ Name = "look round", Seconds = 4, Each = Kit.Spin(0.25) },
+			{
+				Name = "walk",
+				Seconds = 3,
+				Run = function()
+					Kit.Walk(true)
+				end,
+			},
+		}, function()
+			Kit.Walk(false)
+			goHome()
+		end)
+	end
+	-- The map's own crystals, shot down onto a crowd all at once, and grown back as each rest does.
+	if next(MapCrystalsCore.Read(arena)) == nil then return end
+	add(cases, "crystals/map", atCrowd, {
+		{ Name = "all break", Seconds = 5, Run = command("crystals break") },
+		{ Name = "bare", Seconds = 2, Each = Kit.Spin(0.25) },
+		{ Name = "grow back", Seconds = 5, Run = command("crystals grow") },
+	}, command("crystals grow"))
+end
+
+-- What the rest's stall was paid for, by its name (the note: a refused one shows nothing), and whether its potion got to the body's hand (its case's note: refused by the server, the phase shows nothing).
+local paidFor: { [string]: number } = {}
 local isPotionTaken = false
 
 local function watchPotion()
@@ -403,11 +694,9 @@ local function watchPotion()
 	if character and Drink.HoldOf(character) then isPotionTaken = true end
 end
 
--- The table's first potion taken as its prompt held takes it: asked of the server, from beside it.
-local function takePotion()
-	isPotionTaken = false
-	local stand = StallCore.EStands.Potions
-	local at = StallController.PadAt(stand, 1)
+-- The good on `stand`'s `pad` taken as its prompt held takes it: `ask`ed of the server from beside it.
+local function takeFrom(stand: number, pad: number, ask: () -> ())
+	local at = StallController.PadAt(stand, pad)
 	local root = Kit.Root()
 	if not at or not root then return end
 	local out = (root.Position - at) * Vector3.new(1, 0, 1)
@@ -415,8 +704,45 @@ local function takePotion()
 	local from = Vector3.new(at.X, root.Position.Y, at.Z) + way * Tune.TABLE_AWAY
 	Kit.Stand(CFrame.lookAt(from, Vector3.new(at.X, from.Y, at.Z)))
 	-- The server has to have seen the body there.
-	task.delay(0.5, function()
-		NetworkMeta.Client.Stall.Buy.Fire(stand, 1)
+	task.delay(0.5, ask)
+end
+
+local function takeGood(stand: number, pad: number)
+	takeFrom(stand, pad, function()
+		NetworkMeta.Client.Stall.Buy.Fire(stand, pad)
+	end)
+end
+
+local function takePotion()
+	isPotionTaken = false
+	table.clear(paidFor)
+	takeGood(StallCore.EStands.Potions, 1)
+end
+
+-- Notes the Gold `ask` is paid within PAY_SECONDS as `name`.
+local function paid(name: string, ask: () -> ())
+	local before = MatchController.Gold
+	ask()
+	task.delay(Tune.PAY_SECONDS, function()
+		paidFor[name] = before - MatchController.Gold
+	end)
+end
+
+-- A good of the stall's `stand` bought: its vase opens and hands it over.
+local function buy(name: string, stand: number): () -> ()
+	return function()
+		paid(name, function()
+			takeGood(stand, 1)
+		end)
+	end
+end
+
+-- The dice's prompt held: a fresh counter of relics.
+local function rollDice()
+	paid("Dice", function()
+		takeFrom(StallCore.EStands.Relics, StallCore.DICE_PAD, function()
+			NetworkMeta.Client.Stall.Roll.Fire()
+		end)
 	end)
 end
 
@@ -481,7 +807,8 @@ local function addRun(cases: { Types.TCase })
 	add(cases, "run/upgrade pod", emptied, {
 		{ Name = "fall", Seconds = 8, Run = command(`upgrade {SELF} 2`) },
 		{ Name = "stand", Seconds = 3 },
-		{ Name = "leave", Seconds = 4, Run = command("pod clear") },
+		-- Its hands picked: each card's vase opens.
+		{ Name = "hands picked", Seconds = 8, Run = command("pod clear") },
 	})
 	for grade = 1, 4 do
 		add(
@@ -543,7 +870,10 @@ local function addRun(cases: { Types.TCase })
 		{ Name = "pods", Seconds = 12, Run = command("rest") },
 		{ Name = "stall", Seconds = 8, Each = Kit.Spin(0.125) },
 		{ Name = "potion taken", Seconds = 7, Run = takePotion, Each = watchPotion },
-		{ Name = "ability bought", Seconds = 3, Run = command("shop charge") },
+		{ Name = "relic bought", Seconds = 5, Run = buy("Relic", StallCore.EStands.Relics) },
+		{ Name = "card bought", Seconds = 5, Run = buy("Card", StallCore.EStands.Cards) },
+		{ Name = "ability bought", Seconds = 5, Run = buy("Ability", StallCore.EStands.Abilities) },
+		{ Name = "dice rolled", Seconds = 6, Run = rollDice },
 		{ Name = "mythic chest", Seconds = 12, Run = command("shop chest") },
 		{
 			Name = "sent back",
@@ -555,7 +885,7 @@ local function addRun(cases: { Types.TCase })
 		},
 	})
 	cases[#cases].Note = function()
-		return { PotionTaken = isPotionTaken }
+		return { PotionTaken = isPotionTaken, Paid = table.clone(paidFor) }
 	end
 	for _, kind in Kit.Words(CommandTypes.abuseKind) do
 		if kind == "stop" then continue end
@@ -609,8 +939,31 @@ local TUTORIAL: { TStage } = {
 	{ Name = "scene 13 the dig and results", Seconds = 40, Scene = 13 },
 }
 
--- The whole tutorial, played once through; the run started over as an ordinary one after, whose arrival is a case too.
+-- The run over again as an ordinary one, its pods coming down.
+local function addArrival(cases: { Types.TCase })
+	local hasArrived = false
+	add(cases, "run/arrival", emptied, {
+		{
+			Name = "pods come down",
+			Seconds = Tune.ARRIVAL_SECONDS,
+			Run = function()
+				hasArrived = false
+				task.spawn(startOver, "restart")
+			end,
+			Until = function()
+				if PodController.IsPlaying() then hasArrived = true end
+				return hasArrived and not PodController.IsPlaying()
+			end,
+		},
+		{ Name = "stand out", Seconds = 4 },
+	})
+end
+
+-- The whole tutorial, played once through; the run started over as an ordinary one after.
 local function addTutorial(cases: { Types.TCase })
+	addArrival(cases)
+	-- Its scenes, crystals and pit are one map's.
+	if MatchController.MapName ~= MapsCore.TUTORIAL then return end
 	local reached = 1
 	local hasBegun = false
 	local escapeAt: number? = nil
@@ -679,23 +1032,6 @@ local function addTutorial(cases: { Types.TCase })
 	cases[#cases].IsUp = function(): boolean
 		return hasBegun and reached == #TUTORIAL
 	end
-
-	local hasArrived = false
-	add(cases, "run/arrival", emptied, {
-		{
-			Name = "pods come down",
-			Seconds = Tune.ARRIVAL_SECONDS,
-			Run = function()
-				hasArrived = false
-				task.spawn(startOver, "restart")
-			end,
-			Until = function()
-				if PodController.IsPlaying() then hasArrived = true end
-				return hasArrived and not PodController.IsPlaying()
-			end,
-		},
-		{ Name = "stand out", Seconds = 4 },
-	})
 end
 
 -- The squad wiped: the fall, the results with their count, and the bought REVIVE's blast. Then the way home and the
@@ -729,10 +1065,31 @@ local function addEnds(cases: { Types.TCase })
 	end)
 end
 
+-- What is another thing on another map (Types.TCase.IsOfMap), by how its case's name starts: what stands on it, what comes
+-- through its sky or its roof, and its crowd. The rest (guns, abilities, looks, cards) is measured on one.
+local OF_MAP = table.freeze({
+	"idle/",
+	"place/",
+	"crystals/",
+	"crowd/",
+	"wave/",
+	"enemy/",
+	"event/",
+	"mission/",
+	"story/",
+	"boss/",
+	"tutorial/",
+	"run/upgrade pod",
+	"run/rest",
+	"run/arrival",
+	"end/",
+})
+
 function Cases.Build(): { Types.TCase }
 	isReady = false
 	local cases: { Types.TCase } = {}
 	addCrowds(cases)
+	addPlaces(cases)
 	addWaves(cases)
 	addFlashCrowds(cases)
 	Common.Screens(cases, { unnamed = true })
@@ -743,15 +1100,27 @@ function Cases.Build(): { Types.TCase }
 	Common.Abilities(cases, atCrowd, command("ult"))
 	Common.Looks(cases, atCrowd)
 	addEvents(cases)
+	addCards(cases)
 	addMissions(cases)
+	addStory(cases)
 	addBosses(cases)
 	addDrinks(cases)
 	addRun(cases)
 	addTutorial(cases)
 	-- Last: the run is over with each.
 	addEnds(cases)
+	for _, case in cases do
+		for _, start in OF_MAP do
+			if string.sub(case.Name, 1, #start) == start then case.IsOfMap = true end
+		end
+	end
 
 	return cases
+end
+
+-- The map measured: the report's.
+function Cases.MapName(): string
+	return MatchController.MapName
 end
 
 return Cases

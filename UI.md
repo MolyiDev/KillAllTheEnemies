@@ -849,6 +849,21 @@ might add modes":
 - **Film a press's gesture with rur's `--actions`** (`{"type":"click","t":0.3,"node":"Hell"}`); `Activated:Fire()` does
   not exist in rur.
 
+### A mission unlocked, and its price (2026-12-24, rendered in rur, played in the Lobby by probe)
+
+The map's page of a mission still shut, and the moment it opens, paid for or reached (`Parts.MissionLock`, `Parts.MissionUnlock`; `Party/Page`,
+`Pins`, `Foot`). `Party` story: Story, Buy, Bought, OpenEnter; `Assets/ui/party/preview/mission_*_2026-12-24.*`.
+
+- **One slab at the foot, for whatever is next**: FINISH GUARD THE DRILL, or KILL THE RED QUEEN with only its boss left (grey; a press goes there), LEVEL 5, or gold UNLOCK NOW with
+  its Robux beside LEVEL 3 / 5 and a pip a level. The slab makes room and the level comes out from behind it; it never swaps with another.
+- **One thing asked at a time**: no price on a mission whose turn has not come.
+- **The unlock, from the padlock's click**: the mission's light gathers behind its picture and the picture draws in; the padlock goes and the
+  picture bursts out of the dark in its light, chips of its colour fly, the whole panel's edge and glow flare in it; its name lands again a
+  line at a time; UNLOCKED! is stamped where the tag was; CREATE is lit last, so the eye ends on what to press. Stars fall behind the planet.
+- **A colour that changes at once changes under white**: gold went to green in one bare frame until a flash was laid on it.
+- **Words that land later rest until then**: given a `SlamAt` still to come, Lettered holds them big (the second line hung over the story).
+- **It plays under nothing**: a purchase's grant waits for Roblox's dialog to close, and the pad's 30 s are held meanwhile.
+
 ### Baked faces (2026-12-13)
 
 The gloss faces (`Card`, `Slab`, `FlatSlab`, `DarkPlate`, `Panel`, `Plaque`) are drawn as one 9-slice picture each

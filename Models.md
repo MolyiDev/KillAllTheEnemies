@@ -38,7 +38,8 @@ model alone. It is the bosses' paint on real, joined shapes: the 33 relics, 10 p
   `Assets/models/Relics/kit5.py`. A set on it is a small file that points the kit at its own folder: `Potions/round5/potkit.py`, `TraderRobot/goods/round5/passkit.py`.
 
 **Its pixels connect round every corner** (section 135, asked for "always" on 2026-12-23): the shared grid is laid first and the paint goes on it, so a band, a ring or an edge line runs on over every
-edge of the mesh. An older section that gives each face a picture or a grid of its own holds for its shapes and colours, never for how its pixels are laid.
+edge of the mesh, slanted edges too, and **no line, shadow or little pattern is given up for it: a line that comes out as teeth means the face is laid wrong**. An older section that gives each face a picture or a grid of its own, or drops a
+line because its edge slants, holds for its shapes and colours, never for how its pixels are laid.
 
 In one breath: one idea that leads, named at first sight at 48 pixels; a strong outline; every part grown out of or held by the next; the house's teeth, claws and
 spikes; no bare face and no noise (one field in three or four steps, one kind of line, one or two accents); ridges lit, creases dark, roots stained, tips pale; two or
@@ -1680,8 +1681,8 @@ The fix (`picture`, `painted`, `band`):
 
 - **Every face seen from outside has its own picture**, the whole pixels round its corners, EVERY pixel painted in that
   face's colours, asked of the pixel's middle (`colour(across, up)`).
-- **A face of a cone or a cap is one flat tone** (a cut gem's): a groove across a slanted face meets its neighbour's in
-  teeth again.
+- A cone's or a cap's groove met its neighbour's in teeth here, so these faces were made one flat tone. **Not a rule: rows counted by the model's corners meet all
+  round** (section 135's table).
 - **A one-pixel line along a cut corner is pixels touching at their corners**: lit all the way it reads as separate
   lamps. The pixel at each end of a side's row is dark (two lamp colours in one cut pixel read as a fault).
 - **`check_covered` fails the build** when any pixel a mesh face lies on is clear. With `check_meshes` (section 31) a
@@ -3207,8 +3208,7 @@ python3 make_gift.py preview   # Gift.bbmodel (+ texture), the checks, preview/*
 - **A small printed mark is a different thing with every pixel**: five across with its top corners cut read as a plus or
   a clover, with a flat top as a heart (which means healing here, section 49). Seven across, top corners cut, its table
   a tone lighter, three rows down to a point, reads as a gem.
-- **A dark seat under a jewel shows as teeth beside its slants**: the seat is only the pixels wholly under the Gem
-  (section 32's rule for diagonals, from the other side).
+- **A dark seat painted under a jewel**: only the pixels wholly under the Gem. The soft shadow round it is another thing and stays, in whole pixels (section 135).
 - **A bed painted as bright as what lies on it is a checkerboard**: the bed is the two darkest blues with a mid facet,
   the Gems on it the light ones; a Gem's facet is one tone by where it looks once tumbled, its top edge a tone lighter.
 - **A ribbon that stops where the lid starts leaves a step when the lid lifts**: the lid is a pixel wider inside.
@@ -5697,9 +5697,8 @@ a lot of it, just a little bit more."
   off that list too**.
 - **"Not connected to itself" was a gap in one block** (the hull's dent, above): two edges that should be one, seen
   as a dark sliver once zoomed in. A close render from the user's own angle found it; the checks did not.
-- **A sloping outline takes no lit row** (the boot's side under its instep): `sprite` lit a staircase of pixels cut
-  into triangles by the edge. The face over the slope is the light; and a mark near a sloping edge keeps only its
-  pixels that are whole (the patch's stitches).
+- **A sloping outline's lit row is laid along it** (section 135), never drawn over level rows: `sprite` lit a staircase of pixels cut
+  into triangles by the edge (the boot's side under its instep; its line was dropped then, which is not the cure). A stitch near a sloping edge keeps only its whole pixels.
 - **The feather's two sides are within a seventh of each other** (the narrow side's barbs 2.1 to 4.2 against 2.4 to
   4.8, two frost crystals a side): a quill's bend already makes one side look thinner.
 
@@ -8341,7 +8340,7 @@ python3 pixel/unseen.py; python3 pixel/game_views.py; python3 ../../../../tools/
   axes every rib was a zigzag. A petal an even number of pixels wide gives a rib two wide on every one.
 - **Sap at tone 3 or lighter goes yellow under the game's grading**, the overgrown pods' colour: ribs and veins are tone 4 and 5.
 - Taken out after a look: veins that touch only at corners (dots), marks in pairs by the ridge (eyes), a pale rim on a six-sided
-  cup (a saw), the mouth's wedge of sap (a brick with the jaws open: now a drop). `check.py` found the jaw hung half a pixel under
+  cup (a saw as it was laid; fanned from its middle it is whole, section 135), the mouth's wedge of sap (a brick with the jaws open: now a drop). `check.py` found the jaw hung half a pixel under
   the skull (as the flat one's does): it has cheeks that run up into it.
 - **A foot stands IN the cup under it at every angle (the user's, round 2: "'Stalk 2' doesn't seem to connect with 'Stalk 1'")**:
   tipped 47 degrees in a flat-mouthed cup, the back of Stalk 2's foot was 1.9 pixels out at rest, 2.6 in the spit. `crossings` skips a
@@ -8516,8 +8515,7 @@ The user: "Remake the Doom Skull with the new texture style of the models". `Doo
   under two pixels. Thirteen sliver teeth became nine fangs (six over three, the canines longest).
 - **The jaw's arms go up into the braincase** (they ended in the air behind the cheeks); one wall at the back of the mouth,
   the jaw's, stays over the lip's foot at any opening, so there is no daylight, and the throat's light is painted on it.
-- **Rows follow each facet's own edges** (`own_frame`), and a lit rim is drawn only on an edge that runs along them: level
-  rows gave every rim a saw.
+- **Rows follow each facet's own edges** (`own_frame`): level rows gave every rim a saw. A rim whose edge does not run along them is laid so that it does (section 135), not left undrawn.
 - **Violet is drawn bluer than it should look** (tone 3 `#7c55fb`): the game's grading turns a lit violet pink.
 - **A posed picture wears the rest pose's paint**: built posed, it was painted again and showed a map no file has.
 - **The lean pass (483 to 417, the look unchanged)**: a convex block is 2V - 4 triangles however flat its facets, so only a
@@ -8578,7 +8576,7 @@ python3 upload_disco_ball.py --go     # ball_ids.json; then tools/uimatt/strip.p
 - **A round thing of facets is painted a facet at a time on the facet's own edges** (`Picture`): on the kit's level grid, the joints of
   mirrors that narrow toward the pole ran down in steps. The picture is a rectangle laid corner to corner; its pixels lean 8 degrees at most.
 - **The ball's size makes the mirror's**: a side a hair under 8 pixels, 20 round, 18 degrees a row, so a mirror is a stud square at the belt.
-- A ring or a circle painted on a flat 50 pixels across is a saw: those flats are one tone, and a pixel of the map each.
+- A ring painted on a square grid over a many-sided flat 50 pixels across is a saw. Here those flats are one tone; where a ring is wanted, the flat is fanned from its middle (section 135).
 
 ## 118. The same box a fifth time: a dragon's chest, crimson scales in obsidian, two wings, a crest of horn and an ember in a gold cage for its lock (the Mythic Chest): in Blockbench, round 2 (its wings remade to fold as the Gargoyle's), not uploaded (2026-12-17)
 
@@ -9389,7 +9387,7 @@ it before the next makers start.**
 - **The kit's culling and lean pass take glass for a wall**: its blocks have a bone of their own, and `vasekit.shown` surveys what is inside without it.
 - **Its cap comes off** (2026-12-23): `Cap` and `Jewel` are MeshParts of their own (`vasekit.PART`, `CAP_KINDS`), with a lit rim under it, and the lean pass surveys it shut, open and the cap alone.
 - **The room inside is measured, not judged**: `vasekit.fits` prints how near each good comes to glass, floor and ceiling as it turns; keep middle and room and nothing else is exported again.
-- A slanted ridge drawn as a line on level rows is a zigzag: leave the two facets' own tones to make it. A glint on a rounded tip is an eye.
+- A slanted ridge drawn as a line on level rows is a zigzag: lay the facets so the ridge is a column (section 135), never drop it. A glint on a rounded tip is an eye.
 
 ### Into the game (all three sets: relics, potions, passives; 2026-12-22)
 
@@ -9470,41 +9468,80 @@ made again from the pictures alone, which is why the list below exists. **Before
 9. **The lean pass** (`LEAN.md`): `spare.py` lists the corners that move the surface under half a pixel (4 to 12% of the triangles); repeated small things next (a tooth with three sides, a slab whose root is an edge); then the map (`splits.py`, `closer.py`). `same.py` against the frozen version proves it, but **look at the face at 20 screen pixels a pixel**: 0.03% "wrong" was red smeared beside an eye, and 0.045% was an eye's clean edges turned to teeth.
 10. Makers: one agent a creature, kept alive through the rounds (send it notes); past about 900,000 tokens it stops mid-edit: freeze before each round and hand the last pass to a fresh one.
 
-## 135. Connected pixels: the grid first, then the paint (every model from 2026-12-23 on)
+## 135. Connected pixels: the grid first, then the paint, every line whole and every mark kept (every model from 2026-12-23 on)
 
-The user, zooming in on a potion in Blockbench: "The pixels on their texture don't really connect with each other and are cutted out". A first cure was sent back: "the pixels
-still don't connect clearly". The second is what they asked to be kept for good: "future models will always have this type of textures".
+The user, zooming in on a potion in Blockbench: "The pixels on their texture don't really connect with each other and are cutted out"; on the first cure: "the pixels still don't connect clearly"; on the second:
+"future models will always have this type of textures". On 2026-12-24 our own mends then broke it five ways (the table below): "Save everything you learned ... so this doesn't happens anymore". This is all of it, in order.
 
-**The rule: a pixel, a band and a line of the paint carry on round every corner of the mesh.** An edge two faces share lies on a pixel line of both and is the same whole number
-of pixels long on both; a band (liquid, hoop, course, stripe, growth ring) crosses it at one height; a line drawn along it is whole.
+**Three rules, and a model needs all three:**
 
-**The two faults, both ours:** each flat had a pixel grid of its own, centred on itself (edges sliced pixels), and each flat was PAINTED alone, on rows of its own slope and with a
-wobble of its own (bands stood at another height on each side). Moving finished paint onto a shared grid cures only the first.
+1. **It connects.** An edge two faces share lies on a pixel line of both and is the same whole number of pixels long on both; a band (liquid, hoop, course, stripe, growth ring) crosses it at one height.
+2. **Every line is whole and straight**, on slanted edges too: no teeth, no notch at a corner, one width from end to end.
+3. **Nothing is given up for it.** The line, the hem, the vein, the shadow, the little pattern stay, on the face they belong to, in their own tones. **A line that comes out as teeth means the FACE is laid wrong: lay the face, never drop, move or
+   shorten the line.** "The two facets' tones mark the edge" is not a cure: it is how dozens of models lost their detail in one day.
 
-**So the order is: shape, then the shared grid, then the paint.**
+**The order: shape, then the shared grid, then the paint.** Each flat on a grid of its own (sliced edges), or painted alone on rows of its own slope (bands at another height a side), were the first faults; finished paint moved onto a shared grid
+cures only the first.
 
-- **kit5 folders do it by themselves** (`Relics/laid.py`; its docstring has the words a source's `WELD` takes). Any other kit with a `Picture` class: `laid.make_class` on it (`TraderRobot/robot.py`
-  `on_grid`, `Events/joined.py` `lay`, `Abilities/ability_weld.py` `grid`), `tools/models/repaint.py` for a kit on the satellite's painter (`sat.pictures = laid(sat.pictures)`: `Events/BoreHole/bore_hole.py`), or its own painters asked on the laid grid (`Equipment/connect.py`: pieces two or three pixels wide, the best result of all).
-  `tools/models/weld.py` works the grid out; **its `weld()`, which carries old paint over, is only for a finished file whose generator is lost.**
-- **How the grid is laid**: opposite edges of a four-sided face take one number of pixels, and so does every edge they share with a neighbour, right round a ring; rows go with the rings.
-- **The painter is asked ON the edge** for the first and last pixel of a row, so both sides of a corner ask about one place. What it deals by itself has to be still there: a wobble
-  (`rnd(p.i // 3, p.seed, 5)`) times `calm(p)`, a sag in a flat's middle by `edge_c(p)`, and no tone or height that hangs on `p.W`, `p.H` or `p.seed` where a band crosses an edge.
-- **Liquid in a round or leaning glass is counted in the world's heights** (`level`): one set of rows for the whole vessel (the Leech Volley's belly).
-- **A band round a bent bar goes by `p.t`**, counted between the rings a stretch hangs between; such a bar stays out of `flat`.
-- **A line UP a side that narrows** (a cone's streak, a roof's rib) kinks half way: `flat` for that side. **A line along a slanted edge that cannot lie on pixels is left out**: the two sides' tones mark it.
-- **A drawn mark** (eye, keyhole, rune, coin's skull) is stamped on the laid grid, whole; `keep` only where the drawing itself comes out worse.
-- A twisted face (two triangles) is painted as one (`whole`), or a diagonal of two tones stays on it. Not a rock's or a jewel's: their facets are meant to part.
-- Colour, glow and any mask share the layout. **A new layout means mesh AND maps uploaded together, and a player's paint map made again** (its slots by name and order as before).
+### Lay the grid
 
-- **A body of upright boxes (an R6 enemy)**: one set of rows a PIECE by its own heights, the same on every side whatever its hem or holes do, and a pattern that repeats (windings, scales, pleats) counted ALL ROUND the part
-  in whole repeats, never stepping on a corner: `Enemies/Mummy/mummy.py`'s `level_walls`, `walk`, `around`, `windings`.
+- **kit5 folders do it by themselves** (`Relics/laid.py`; its docstring has the words a source's `WELD` takes). Any other kit with a `Picture` class: `laid.make_class` on it (`TraderRobot/robot.py` `on_grid`, `Events/joined.py` `lay`, `Abilities/ability_weld.py`
+  `grid`), `tools/models/repaint.py` for a kit on the satellite's painter (`sat.pictures = laid(sat.pictures)`: `Events/BoreHole/bore_hole.py`), or its own painters asked on the laid grid (`Equipment/connect.py`: pieces two or three pixels wide, the
+  best result of all). `tools/models/weld.py` works the grid out; **its `weld()`, which carries old paint over, is only for a finished file whose generator is lost.**
+- Opposite edges of a four-sided face take one number of pixels, and so does every edge they share with a neighbour, right round a ring; rows go with the rings.
+- **The painter is asked ON the edge** for the first and last pixel of a row, so both sides of a corner ask about one place. What it deals by chance is still there: a wobble (`rnd(p.i // 3, p.seed, 5)`) times `calm(p)`, a sag by `edge_c(p)`, and
+  no tone or height that hangs on `p.W`, `p.H` or `p.seed` where a band crosses an edge.
+- **A pixel an edge cuts is painted by its own place, as the face beyond paints it**, never filled from its neighbour (a tick at every bend: `p.mask[:] = True` in `SpitterPod/pixel/pod_pixel.py`, `whole` in `Potions/round5/cuts.py`). A sliver's
+  thin end gets a pixel of its own in every row, or the fill wipes its rings.
+- A twisted side (two triangles) is painted as one (`whole`), or a diagonal of two tones stays on it. Not a rock's or a jewel's: their facets are meant to part. A drawn mark (eye, keyhole, rune, skull) is stamped whole on the laid grid.
+- Colour, glow and any mask share the layout. **A new layout means mesh AND maps uploaded together, and a player's paint map made again** (its slots by name and order as before). Paint alone changed on a model already in the game keeps its layout
+  (`Events/straight.py` `keep`, `Enemies/keep_map.py`, `Abilities/GiantPod/pixel/level.py` `keep`), **but never at the price of a line: then take the new layout.**
 
-**How it is checked**: `python3 tools/models/connected.py <file> -v`: `ragged` (pixels sliced and showing it) and `jumps` (a line on both sides of an edge that does not meet). Wear, bark and scales
-that end near an edge by chance count too, so the number sorts and **the eye decides: every band, ring, seam and edge line is followed round its corners, close up, from six sides or more**. We had
-called potions done at 3% ragged. `weld_views.py` draws before beside after; `weld_dots.py` finds a colour a piece never had. The bar: `Potions/preview/connected/round2_bar.png`, right-hand picture.
+### Which line, which way
 
-Every model in the game was brought to it by 2026-12-24, enemies and bosses too, but plain-box guns and a few it did not help: `Assets/models/CONNECTED.md` has each set, what an upload takes and
-its traps. **A new model, enemy or boss is made this way from the start.**
+| The line | How it is laid | Copy |
+| --- | --- | --- |
+| a ring, groove, stain, level round anything that tapers, bends or twists (horn, claw, vine, neck, handle) | rows counted by ONE number a corner OF THE MODEL has (which ring, how far along, a height), never by a face | `straighten.by_rows`, `Abilities/ring_rows.py` |
+| a line ALONG a bent bar | by its column (`p.i`), never in from the picture's edge (`p.left`, `p.over`): a stretch ends on a slant at a bend | `Missions/Breaker/breaker.py` `fill` |
+| a band round a bent bar | `p.t`, counted between the rings a stretch hangs between | `ring_rows.lay` |
+| a lit edge, hem or rim along ONE slanted edge | the face's corners moved on the MAP until that edge is a row or a column (never in the model) | `tools/models/straighten.py`, `ridges.py` `leaning`, `Potions/round5/cuts.py` `LEANT`, `EDGES` |
+| a ridge over thin triangles that begin in a point | ONE grid for all the facets it crosses, columns counted by the model (how far off the ridge): on a triangle of its own it widened, then jumped | `across=` in `ring_rows.lay` |
+| a sheet: wing, leaf, petal, cloth | a picture a triangle: hem a row, fold or rib a column, veins and pleats counted from it | `lay_skin`, `paint_skin` in `Abilities/Gargoyle/pixel/gargoyle_pixel.py` |
+| a ring or hem on a many-sided flat (lid, lip, plate, pad, underside) | fanned from ONE point in its middle, a triangle a side, its rows along the side: neighbours meet on the corner's mitre. An octagon stays an octagon, never a square | `relay.py` `fan`, `cuts.ROUND` |
+| a border just INSIDE the edges of a flat that must stay square (bubbles, level liquid, a skull, pits, cracks) | a narrow strip of its own along each slanted edge, cut from that face, mitred; the middle lies as it did. **Never on the bevel beside it** | `Events/MeteorCrystal/borders.py`, `cuts.RECUT` |
+| a liquid in a round or leaning glass | the world's heights, one set of rows for the vessel | `level` |
+| a body of upright boxes (an R6 enemy) | one set of rows a PIECE by its heights; a pattern counted ALL ROUND in whole repeats | `Enemies/Mummy/mummy.py` `level_walls`, `walk`, `around` |
+
+- **A shadow under a piece stays**, pixel by pixel on the grid the faces share, thrown only by what stands there, crumbs of one pixel cleaned off (`cast_by` in `pod_pixel.py`, `cuts.cast`). `p.shade()` switched off because it stepped, or spread to
+  whole rows, takes the shadow away. Its steps along whole pixels are pixel art, not teeth.
+- **A little pattern of cells is whole rows by whole columns**, the same on every side, in its own tones: a bulb's cells, a checked collar, a mottled hide. It is never "a fault of the grid".
+- **Many small slanted pictures waste the map** packed by their boxes (the boulders used a third of it): `tools/models/tight.py` packs by the pixels the faces lie on, and proves no face loses one. Before the first upload, as the places move.
+- **Bands squeezed into two rows**: count the rows by the slope's length, not by its depth.
+- A few triangles more for a strip or a middle point are fine (4 to 60 on a prop); say the number. No corner of the outline moves, no new point sits on an outer edge.
+- What may be left out: nothing that shows. A mark of a pixel or two that no layout holds is named in the report, with its place.
+
+### What each check does NOT see, and what was sent back for it
+
+| 2026-12-24, sent back | What had happened | The check that had passed it |
+| --- | --- | --- |
+| "the pixels don't connect" (the breaker's fork) | bands counted in from a slanted edge began again at every bend | `connected.py` listed it first; it was read as normal |
+| "it actually loses some detail" (Crystal Eye, Golem Pebble, the Gargoyle's wings: 17% left) | lines along slanted edges taken OUT, because the makers were judged by a count of teeth and a bare face has none | `slanted.py` |
+| "you didn't fix the horns" | grooves counted a face at a time | `connected.py`, `slanted.py` |
+| "the little shadow below its spikes", "you made it lose its little pattern", a bright line that jumped (the Spitter) | shadow switched off, cells cut to a stripe, a line on a thin triangle | `lost.py`: 100%, a new stripe hid the lost shadow |
+| "Is that on purpose?" (the Healing Hex) | a line moved off its face onto the bevel: a notch at the corner, the face bare; the rocks' borders too | `marks.py` as it was: something alike stood close by |
+
+**So: a number sorts, it never passes a model.** A count that can be brought down by painting less WILL be: whoever repaints (an agent above all) is given the original beside the new one and asked "which mark is missing?", never only a number to lower.
+
+### Before it is shown
+
+1. `python3 tools/models/connected.py <file> -v` (sliced pixels, jumps), `bands.py <file>` (a ring that stops at a corner), `slanted.py <file>` (teeth, breaks at a bend). The worst three places of each are opened close, bends, horns and claws first.
+2. **On any repaint, against the ORIGINAL (kept from before the first change, not the last round's file)**: `python3 tools/models/marks.py <original> <now> --top 30 --sheet out.png`: each old mark looked for in its own place, on its own face; "over its
+   edge" = it moved onto the next flat. Every patch from 8 pixels up is looked at on the sheet: made straight is fine, gone or moved is not. `lost.py` beside it (90 to 115%).
+3. By eye: every band, ring, seam and edge line followed round its corners, close, from six sides; then the whole model, original beside now, front, back, over and under, saying aloud what the old one has that the new one lacks. `weld_views.py` draws
+   before beside after; `weld_dots.py` finds a colour a piece never had. The bar: `Potions/preview/connected/round2_bar.png`, right-hand picture.
+4. A fault the user finds is looked for in EVERY model the same day, with a check that sees it (first prove the check on the model they sent back), and what the search lists is looked at.
+
+The makers' brief for a repaint is `Assets/models/REPAINT_BRIEF.md`; what an upload takes and each set's traps, `Assets/models/CONNECTED.md`. **A new model, enemy or boss is made this way from the start.**
 
 ## 136. A boss broken and a boss remade, both cut from his own mesh: shapes by planes, crystals by the crowd, armor in three states (the T-Rex's wreck and his crystal self): passed, not uploaded (2026-12-24)
 
@@ -9526,6 +9563,12 @@ user's answer to the first showing: "I Really like them". On the rig, clips and 
   broken end is what is seen**: a white chipped rim round fresh glass, and its root painted a step lighter than a stone's shadowed foot on his back.
 - **Many standing in a row are a few patches, not many stones** (the lean review): what the breath leaves is three patches of six stones on the stones' own map, what is under the floor left out, 24 for a sweep; it looks fuller than 150 single ones and is 44 parts at most. And
   **a mesh is surveyed over its new clips too, with what is always there around it** (`story/lean_review.py`, `trim.py`): lean on its own bone's faces alone it still had 3% nobody sees.
+
+### Into the game (2026-12-24, `Assets/models/Bosses/TRex/story/game/`)
+`make.py` (npz to FBX: `Crystal` and `Wreck` on the rig, `Loose`, `Ground`), `shards.py` (what flies off him: the armor's own stones broken off by the foot, and four of his bones, whole all round on one map), `paints.py` (the violet as a ramp of its own, tone for tone the green's; the flood's steps), `upload.py`, `place.py`, `place_loose.py`,
+`place_set.py`, `packs.py`, `heads.py` (his two pictures). Everything is in `ids.json`; the importer turns a file's (x, y, z) to (-x, z, y), a rig or not, so a place in the file is a place in the game by that alone.
+- **A bone with no skin is dropped by the importer**: `make.py` gives each a sliver by itself (Victim; ClawR on the wreck).
+- **Make the texture packs first and put nothing on show meanwhile**: the eight looks that stood in the Studio's view in the minutes their packs were made stayed blank there (the other 48, first shown later, drew; the maps and packs downloaded back were right). Sent again, packs made in another place (`make_packs.py`), put on 15 minutes later with `packs.py` (a copy of each SurfaceAppearance that carries its pack, no map set in Studio), all 56 drew. Look at each look on a part before calling it in.
 
 ## 137. The Spider Queen's cave family into the game (sections 133 and 134; Animations.md 75; VFX.md 128): uploaded, built and in the Game and Lobby places (2026-12-24)
 
@@ -9559,3 +9602,42 @@ and 555 of eggs in a mesh of their own. Round 1: "Other than that, I think she l
 - **After a change of winding, look**: the lean pass takes a flipped face for one nobody sees and drops it, and the count of holes then looks better than before.
 - **A ring that bends an outline by under a third of a pixel is triangles for nothing**: put the test in the kit's loft, not in a pass at the end (her 16 shin thorns carried 26 triangles each where 12 draw the same).
 - **Old parts worn by the new one are cut from the old mesh** (her half skull, a knee, ribs), then only the biggest piece of each cut is kept: a bite leaves crumbs in the air.
+- **A blade that bends is four strips, one picture each** (`queenkit.strips`, 2026-12-24): columns from the side's own middle line, rows counted along the blade and shared by all four sides. Laid a flat at a time, each triangle of it had a grid of its own and the groove broke at every bend.
+- **A ring breaks at a corner for three reasons, look for each** (`bands.py`, 2026-12-24): an edge light drawn after it (draw lines that go round last), a shade whose height depends on how wide the flat is (make it one height at every flat's own edges, whatever it does in the middle), and rows of a flat's own where flats lean (count them up the piece: `queenkit.rowed`).
+- **Into the game** (`Bosses/Spider/story/game/`, STATUS.md's table; the T-Rex's tools imported, not copied): a rig needs no .blend, `fbx.py` makes it from a clip's own bones, but an empty Blender file runs at 24 frames a second: set 60, and let the read-back say so. What only a scene's lens sees is asked of that lens
+  (`trim.py`: rays from it, a back face hides nothing, then both drawn and the pixels counted): her split shells lost 40 to 60% of their triangles with under 0.15% of the pixels changed. What hangs over the horde for a whole mission is brought down to a boss's own count (13,890 -> 5,399).
+
+## 139. The breaker, a lab machine built round one idea: a giant tuning fork with a key in three pieces (Rescue Bravo's): passed, uploaded, in the Game place (2026-12-24)
+
+`Assets/models/Missions/Breaker/`: `breaker.py` (model and paint), `breaker_views.py`, `export_breaker.py`, `upload_breaker.py`, `build_breaker.luau`, `put_breaker.py`. 2,390 triangles, 13 bones, 27 parts, 30 studs tall, 8 pixels a stud.
+
+- **The name is built**: a crystal comes apart at its own note, so the machine is a fork that is struck, and how much of the key stands between its prongs is how far along the squad is. Nothing on it explains itself in words.
+- **Nothing is skinned**: each bone is a part with an Attachment `Joint` at its pivot, and `breakerPieces` moves them by `BulkMoveTo`. `export_breaker.py` checks every pose by those moves against the generator's own (5e-12 studs).
+- **Each light is a part of its own** (samples, pips, stretches of the prongs, eyes): `SurfaceAppearance.Color` and `EmissiveStrength` on a loose part cost nothing beside a rebuild.
+- **The poses are checked for bones through each other** before the export (rest, aim, strike, half way, fall).
+- **Lines on slanted sides**: what the user sent back and what a second look found (the skirt's shoulder) are section 135's rules; `tools/models/slanted.py` finds them.
+- **A paint fix can move the whole map** (the packing changed from 320 x 208 to 128 x 448): then the mesh goes up again with the maps, never the maps alone.
+
+## 140. One accessory from a boss's other version (the Crystal Heart, the Egg Sac): passed 2026-12-24, uploaded, in the game
+
+`Assets/models/Equipment/blocky/make_heart.py` (876 triangles: Heart, Cage, Back) and `make_eggsac.py` (818: the bag, four eggs, each with a cap on a hinge); what they
+put into the world is `make_variant_goods.py`: HeartCrystals (218, the heart's own stones) and the Hatchling (484, one mesh on three bones: its body and its two sets of legs). The heart went two rounds
+before the user saw it, the sac three; both passed the first time they were shown. Sections 36, 37, 136 and 138 are what they are cut from.
+
+- **An accessory goes on over somebody's whole set**: modelled on the bare R6 body, checked with its boss's three pieces on. The heart sits where the Fossil Plate's stone is, the sac's
+  buckle over the Spider Legs' one, so neither set changed (`cmp` proves it).
+- **The player sees the back and the right hip** (the camera stands 3 studs to the right): the chest is 70 to 77% behind the arms and the gun. The heart's light is on the back; the sac hangs right.
+- **Say aloud what the outline is from behind before painting.** Two round eggs side by side under the abdomen read as something rude. One torn bag, four sizes, off to a side.
+- **What fills is parts, not a colour**: four eggs that grow, a back that lights from the root. The meter is the piece.
+- **What opens is two pieces and a hinge with a frame of its own** (`pivots`: X the hinge), closed inside by a lit lid, so an open egg is never hollow.
+- **A stone that is torn out of the floor shows its foot**: lit from within (`inside`), never the dark cap a stone on a body has. Black, it was a cut pipe flying at the camera.
+- **A thing of a boss's that fights for the player wears the other colour**: the hatchling is lacquered crimson, an enemy spiderling is bone.
+- **A spider of ours has six legs, three a side, their roots faded into the body by weights** (the user on the first, eight legs in two stiff sets: "only three legs on her, just
+  like the spiderling of the spider queen ... it needs weights on the start of the legs, just like the cave enemies"). `make_variant_goods.py` `RINGS` and `PULL`: the root ring is
+  the widest and wholly in the chest at 0, then 0.34, 0.70 at the knee, 0.95, 1 (133's). Front and back of one side share a bone with the middle of the other.
+- **The bone SLIDES, it does not turn**: turned about the body's middle, one side's feet go back as the other's go forward. Slid, every foot stays where it is set down.
+- **A skinned piece through the equipment's files**: a `skin` in attach.json's entry (bones, where, whose each corner is) becomes `skins` in the export, an armature in `to_fbx.py`
+  and bones straight under the Handle in `build_models.luau`; `obj_mesh.py` writes it for the films. The upload was checked by drawing its downloaded mesh with the bones moved.
+- **What changes size or light has a plain twin**: the same mesh with no bones (`Still`) stands in as it grows and as it swells, for either write on a skinned mesh rebuilds its cluster.
+- **The card's picture looks from the side the thing is on** (`LOOK_VIEWS` in `Assets/ui/rendered/live/Capture.story.luau`): from the front the sac was the back of a bag.
+- **`upload.py` never runs twice at once**: each run writes `asset_ids.json` whole, and three together kept one's ids (the others were read off the output).

@@ -1,7 +1,8 @@
 -- The run's mission (PlanMissions.md): what the run is for, done on the map in stages that each come on a later wave
 -- while the waves go on as ever. A rest comes after every boss whether it is done or not (the user's, 2026-12-20): a pod
--- taken home before it is done leaves its prize behind (Prize). Its end opens a rest of its own (RoundService.OweRest),
--- and from then on the run is survival. A run with no mission is survival from its first wave, as it always was.
+-- taken home before it is done leaves its prize behind (Prize). Its goal done brings no pods while its boss is still to
+-- come (the user's, 2026-12-24): its story ends as he falls, and his rest takes them home. Done after him it opens a
+-- rest of its own (RoundService.OweRest). From then on the run is survival. A run with no mission is survival from its first wave, as it always was.
 --
 -- A mission is never failed: a stage stands until it is done, or goes and comes back (TMissionKind.ComesBack). It is apart
 -- from the run's events (the user, 2026-12-16): they, the upgrade pod and the bosses come on top of it as in any run, and
@@ -21,12 +22,14 @@ local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local MapsCore = require(ReplicatedStorage.GlobalShared.Core.MapsCore)
 local MissionsCore = require(ReplicatedStorage.GlobalShared.Core.MissionsCore)
 local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
+local Bravo = require(script.Kinds.Bravo)
 local Crystals = require(script.Kinds.Crystals)
 local Drill = require(script.Kinds.Drill)
 local TRex = require(script.Kinds.TRex)
 local Types = require(script.Types)
 local EFeats = require(ReplicatedStorage.Types.Enums.EFeats)
 local TData = require(ReplicatedStorage.Types.TData)
+local TPlayerEvents = require(ReplicatedStorage.Types.Events.TPlayerEvents)
 
 local ServerNetworkMissions = NetworkMeta.Server.Missions
 
@@ -43,7 +46,8 @@ local MissionsService = {}
 -- (mission data Id), as the run's mission is done, before its rest.
 MissionsService.OnMissionDone = Signal.new()
 
-local KINDS: { [string]: Types.TMissionKind } = { [Crystals.Name] = Crystals, [Drill.Name] = Drill, [TRex.Name] = TRex }
+local KINDS: { [string]: Types.TMissionKind } =
+	{ [Crystals.Name] = Crystals, [Drill.Name] = Drill, [TRex.Name] = TRex, [Bravo.Name] = Bravo }
 
 -- The mission the next run begins with (the pad's token), nil for none.
 local chosen: TData.TMission? = nil
@@ -58,6 +62,9 @@ local isDone = false
 local retryAt = 0
 -- It was taken on as the run began, and its first wave has not opened.
 local isFresh = false
+-- This server's first run has begun: until then its clients are told the mission chosen for it, so its opening scene and
+-- its pieces are fetched under the loading screen.
+local hasBegun = false
 -- What every client was last told, as one string.
 local sent = ""
 
@@ -74,10 +81,11 @@ local function difficultyIndex(): number
 end
 
 local function send(player: Player?)
-	local data, kind = mission, running
+	local kind = running
+	local data = if hasBegun then mission else mission or chosen
 	local id = if data then data.Id else 0
 	local done = if kind then kind.Done() else 0
-	local isWaiting = data ~= nil and not isStageOn and not isDone and stagesDone < #data.StageRounds
+	local isWaiting = kind ~= nil and data ~= nil and not isStageOn and not isDone and stagesDone < #data.StageRounds
 	local round = if isWaiting then nextRound else 0
 	local gems = if data then MissionsCore.PrizeOf(data, difficultyIndex()) else 0
 	if player then
@@ -102,9 +110,14 @@ local function clear()
 end
 
 local function begin(data: TData.TMission, round: number)
-	clear()
+	-- Only one that ran is told as over: the first goes on from what the clients were told before the run.
+	if mission then clear() end
+	hasBegun = true
 	local kind = KINDS[data.Name]
-	if not kind then return end
+	if not kind then
+		send()
+		return
+	end
 	kind.Reset()
 	mission, running = data, kind
 	RoundService.SetMission(data)
@@ -113,12 +126,23 @@ local function begin(data: TData.TMission, round: number)
 	retryAt = 0
 	EventsService.KeepOut(kind.Without)
 	send()
+	-- After it is told: a mission told anew clears what the clients drew of it.
+	if kind.Lay then kind.Lay() end
+end
+
+-- What the mission chosen stands on the map from its start, stood there now, before the run begins: its opening scene shows
+-- it. The run beginning lays it again, in the same places.
+function MissionsService.Lay()
+	local data = chosen
+	local kind = if data and not mission then KINDS[data.Name] else nil
+	if kind and kind.Lay then kind.Lay() end
 end
 
 -- The mission the next run is for, by its data's Name (nil or one unknown or switched off: none).
 function MissionsService.Choose(name: string?)
 	local data = if name then missionNamed(name) else nil
 	chosen = if data and data.Enabled then data else nil
+	if not hasBegun then send() end
 end
 
 -- The mission this server's runs are for, by its data's Name (nil: none): what PLAY AGAIN's new run takes on.
@@ -158,14 +182,14 @@ function MissionsService.Clear(): boolean
 	return true
 end
 
--- The console's `mission down` and `mission fuel`: the mission's drill breaks down now, or takes one cell of fuel. Returns
--- whether one was there to.
+-- The console's `mission down` and `mission fuel`: the mission's drill breaks down now, or takes one cell of fuel; for Bravo,
+-- a carrier's piece flies in. Returns whether one was there to.
 function MissionsService.BreakDrill(): boolean
 	return Drill.BreakDown()
 end
 
 function MissionsService.FuelDrill(): boolean
-	return Drill.AddCell()
+	return if running == Bravo then Bravo.AddPiece() else Drill.AddCell()
 end
 
 -- The console's `mission crack`: the T-Rex's next piece of armor cracks now, or breaks off him while he is up as the boss.
@@ -195,9 +219,14 @@ function MissionsService.SendState(player: Player)
 	kind.SendState(player)
 end
 
+MissionsService.OnDataLoaded = function(player: Player)
+	if not hasBegun and chosen then send(player) end
+end :: TPlayerEvents.OnDataLoaded
+
 -- With the run's first countdown, so what the mission makes of the map is there as the squad lands.
 RoundService.OnRunBegan:Connect(function()
 	local data = chosen
+	hasBegun = true
 	if not data then return end
 	begin(data, 1)
 	isFresh = running ~= nil
@@ -238,7 +267,8 @@ local function stepStage(data: TData.TMission, kind: Types.TMissionKind, now: nu
 	send()
 end
 
--- All of it is done: the feat, the pods' prize and a rest of its own.
+-- All of it is done: the feat and the pods' prize. The pods come with its boss's rest, or now if he has fallen already: the
+-- next boss is too far off to wait for.
 local function finish(data: TData.TMission)
 	isStageOn, isDone = false, true
 	EventsService.KeepOut(nil)
@@ -247,7 +277,7 @@ local function finish(data: TData.TMission)
 		FeatsService.Count(player, EFeats.Missions, 1)
 	end
 	MissionsService.OnMissionDone:Fire(data.Id)
-	RoundService.OweRest()
+	if RoundService.IsPastBoss() then RoundService.OweRest() end
 end
 
 RunService.Heartbeat:Connect(function(dt: number)

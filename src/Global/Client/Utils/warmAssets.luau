@@ -216,6 +216,8 @@ local PLACES = table.freeze({
 		-- with them: a body climbing out of the floor on a clip still loading stands up straight, then drops under.
 		Fetched = {
 			{ "Animations", "Enemies" },
+			-- The body a boss finishes: its crawl and its end (BossController/Execution).
+			{ "Animations", "Executions" },
 			{ "Sounds", "Bosses", "TRex", "ShieldUp" },
 			{ "Sounds", "Bosses", "TRex", "ShieldHit" },
 			{ "Sounds", "Bosses", "TRex", "ShieldBreak" },
@@ -241,6 +243,7 @@ local PLACES = table.freeze({
 			-- And as a run takes its mission on (TMission.Brief), said in the frame the client first hears which it is.
 			{ "Sounds", "Voices", "Goober", "CaveBrief" },
 			{ "Sounds", "Voices", "Goober", "DrillBrief" },
+			{ "Sounds", "Voices", "Goober", "RexBrief" },
 		},
 		-- Every enemy's body staged (each is textured by a SurfaceAppearance, which PreloadAsync skips): the first of a
 		-- type would otherwise come in untextured and its paint snap on. So is whatever any run shows, event or none:
@@ -313,9 +316,13 @@ local PLACES = table.freeze({
 			{ "Sounds", "Events", "DropPodSettle" },
 			{ "Sounds", "Events", "DropPodLegs" },
 			{ "Sounds", "Events", "DropPodBrake" },
+			-- The room itself: its meshes and its studs.
+			{ "Models", "Station" },
 		},
 		Drawn = {
 			{ "Models", "StationHeadset" },
+			-- What hangs in the station's windows, and in the photo's.
+			{ "Models", "SkyPieces" },
 			{ "Models", "Events", "DropPod" },
 			{ "Models", "Events", "Meteor" },
 			{ "Models", "Planet" },
@@ -454,12 +461,45 @@ local MISSIONS = table.freeze({
 		Voice = "DrillDone",
 		Drawn = { { "Missions", "MegaDrill" }, { "Events", "BoreHoleMega" } },
 	},
+	-- An opening's cues are its own, the rest the other machines' (breakerShow's CUES).
+	Bravo = {
+		Cues = {
+			"Breaker",
+			"CrystalTick",
+			"MegaLand",
+			"DrillFall",
+			"DrillLeg",
+			"MoundHit",
+			"RootRumble",
+			"RootBurst",
+			"SiegeSoul",
+		},
+		Voice = "BravoDone",
+		Drawn = { { "Missions", "Breaker" }, { "Events", "MeteorCrystal" } },
+	},
+	-- All else of his ambushes is the boss's own, who is the next boss from the run's start (Boss).
+	TRex = { Cues = {}, Voice = "RexDone", Drawn = {} },
 } :: { [string]: TMission })
 
 -- A boss's own pieces past its sound bank, by ModelName: the kits it throws (the Spider Queen's beats are thrown in
 -- the T-Rex's kit too), models under Models staged, and sounds it borrows from another bank (spiderSounds.STAND_INS),
--- paths from ReplicatedStorage.
-type TBossExtra = { Effects: { string }, Drawn: { string }?, Sounds: { { string } }? }
+-- paths from ReplicatedStorage. `Loose`: the ones of a folder of Models he throws and wears, out of all it holds (the
+-- rest is his story scenes', which fetch their own).
+type TBossExtra = {
+	Effects: { string },
+	Drawn: { string }?,
+	Loose: { Folder: string, Names: { string } }?,
+	Sounds: { { string } }?,
+}
+-- The Spider Queen's, in her shell or out of it.
+local QUEEN: TBossExtra = {
+	Effects = { "SpiderFx", "TRexFx" },
+	Sounds = {
+		{ "Sounds", "Bosses", "TRex", "Collapse" },
+		{ "Sounds", "Bosses", "TRex", "Fall" },
+		{ "Sounds", "Bosses", "QueenStory" },
+	},
+}
 local BOSS_EXTRAS = table.freeze({
 	TRex = {
 		Effects = { "TRexFx" },
@@ -467,9 +507,44 @@ local BOSS_EXTRAS = table.freeze({
 		-- His name's hit in the tutorial's intro: here and not in PLACES, whose banks Refresh never fetches again.
 		Sounds = { { "Sounds", "Station", "Intro", "CardHit" } },
 	},
-	SpiderQueen = {
-		Effects = { "SpiderFx", "TRexFx" },
-		Sounds = { { "Sounds", "Bosses", "TRex", "Collapse" }, { "Sounds", "Bosses", "TRex", "Fall" } },
+	BrokenTRex = { Effects = { "TRexFx" }, Drawn = { "Dynamite" } },
+	-- His moves throw the T-Rex's kit and one built in code (Client/Utils/crystalRexFx).
+	CrystalTRex = {
+		Effects = { "TRexFx" },
+		Drawn = { "Dynamite" },
+		Loose = {
+			Folder = "TRexStory",
+			Names = {
+				"Heart",
+				"HeartDark",
+				"Spear",
+				"Twins",
+				"Slab",
+				"Clump",
+				"Needle",
+				"Sliver",
+				"Chip",
+				"Dart",
+				"Fork",
+				"Row1",
+				"Row2",
+				"Row3",
+				"Shards",
+			},
+		},
+		Sounds = { { "Sounds", "Bosses", "CrystalTRex" }, { "Sounds", "Bosses", "TRexStory" } },
+	},
+	SpiderQueen = QUEEN,
+	-- Out of it she throws her own eggs (Client/Utils/redQueenEggs).
+	RedQueen = {
+		Effects = QUEEN.Effects,
+		Loose = { Folder = "QueenStory", Names = { "RedEggs" } },
+		Sounds = {
+			{ "Sounds", "Bosses", "RedQueen" },
+			{ "Sounds", "Bosses", "TRex", "Collapse" },
+			{ "Sounds", "Bosses", "TRex", "Fall" },
+			{ "Sounds", "Bosses", "QueenStory" },
+		},
 	},
 } :: { [string]: TBossExtra })
 
@@ -488,6 +563,8 @@ local TRICK_EXTRAS = table.freeze({
 	SoulJar = { Sounds = "Lich", Effects = { "SoulFx" } },
 	Trophies = { Sounds = "Minotaur", Effects = { "TrophyFx" } },
 	Service = { Sounds = "Goober", Effects = { "GooberFx" }, Drawn = "MiniGooberGoods" },
+	CrystalPull = { Sounds = "CrystalHeart", Effects = {}, Drawn = "HeartCrystals" },
+	Hatch = { Sounds = "EggSac", Effects = {}, Drawn = "Hatchling" },
 } :: { [string]: TTrickExtra })
 
 -- PreloadAsync alone does not ready a model: it skips SurfaceAppearance (every model of ours is textured by one), and
@@ -499,6 +576,9 @@ local TRICK_EXTRAS = table.freeze({
 local STAGE = table.freeze({
 	BEHIND = 8,
 	SECONDS = 3,
+	-- Once the world is in view, copies stop for the frame past this many instances: the engine takes in what is put in
+	-- the scene after our turn is over (32 ms of it in one frame on a PC, in the middle of a fight).
+	INSTANCES = 40,
 	PARKED = CFrame.new(0, -4400, 0),
 })
 
@@ -514,6 +594,8 @@ type TGroup = {
 	-- A place's or a Set's, too big to fetch again every countdown (Refresh) and behind every other group's in the
 	-- queue.
 	IsBank: boolean,
+	-- Every Sound of it has been asked for (hearOnce): with none still waiting, all of it is here.
+	IsAsked: boolean,
 }
 local groups: { [string]: TGroup } = {}
 -- Instances already sent to PreloadAsync, for good (families and kits are shared between classes and guns), and the
@@ -547,27 +629,44 @@ local TURN_SECONDS = 0.003
 local turns: { thread } = {}
 local turnEndsAt = 0
 local turnStep: RBXScriptConnection? = nil
+-- The instances staged in this frame's turns, and who waits for the next one's.
+local stagedNow = 0
+local waitingNext: { thread } = {}
 
 local function stepTurns()
 	turnEndsAt = os.clock() + TURN_SECONDS
+	stagedNow = 0
+	table.move(waitingNext, 1, #waitingNext, #turns + 1, turns)
+	table.clear(waitingNext)
 	repeat
 		local waiting = table.remove(turns, 1)
 		if waiting then task.spawn(waiting) end
 	until not waiting or os.clock() >= turnEndsAt
 	turnEndsAt = 0
-	if turns[1] then return end
+	if turns[1] or waitingNext[1] then return end
 	local step = turnStep
 	if step then step:Disconnect() end
 	turnStep = nil
+end
+
+-- Yields in `list` (turns, or waitingNext) until stepTurns comes to it.
+local function waitIn(list: { thread })
+	table.insert(list, coroutine.running())
+	if not turnStep then turnStep = RunService.Heartbeat:Connect(frameLabel("WarmAssetsTurns", stepTurns)) end
+	coroutine.yield()
 end
 
 -- Yields until there is time left for a piece of work in this frame's turns. At once under the loading screen, which
 -- hides a long frame and is waited on.
 local function takeTurn()
 	if not LoadingGate.IsLifted or os.clock() < turnEndsAt then return end
-	table.insert(turns, coroutine.running())
-	if not turnStep then turnStep = RunService.Heartbeat:Connect(frameLabel("WarmAssetsTurns", stepTurns)) end
-	coroutine.yield()
+	waitIn(turns)
+end
+
+-- Yields to the next frame's turns once this one's have staged enough (STAGE.INSTANCES).
+local function takeStageTurn()
+	takeTurn()
+	if LoadingGate.IsLifted and stagedNow >= STAGE.INSTANCES then waitIn(waitingNext) end
 end
 
 local function folderAt(path: { string }): Instance?
@@ -581,7 +680,8 @@ end
 -- A new group named `name` (`isBank`: TGroup's IsBank), nil when one is held already.
 local function newGroup(name: string, isBank: boolean?): TGroup?
 	if groups[name] then return nil end
-	local group: TGroup = { Sounds = {}, Heard = {}, Staged = {}, Holders = {}, IsHeld = true, IsBank = isBank == true }
+	local group: TGroup =
+		{ Sounds = {}, Heard = {}, Staged = {}, Holders = {}, IsHeld = true, IsBank = isBank == true, IsAsked = false }
 	groups[name] = group
 	return group
 end
@@ -757,7 +857,7 @@ end
 -- is ever seen where its source stands.
 local function stageCopies(drawn: { Instance }, group: TGroup)
 	for _, source in drawn do
-		takeTurn()
+		takeStageTurn()
 		if not group.IsHeld then return end
 		if staged[source] then continue end
 		staged[source] = true
@@ -766,6 +866,7 @@ local function stageCopies(drawn: { Instance }, group: TGroup)
 		holder.Name = source.Name
 		local copy = source:Clone()
 		quiet(copy)
+		stagedNow += #copy:GetDescendants() + 1
 		copy.Parent = holder
 		local middle, size = holder:GetBoundingBox()
 		holder.WorldPivot = middle
@@ -826,10 +927,10 @@ end
 
 -- Queues `sound` of `group` for stepHear unless it is loaded or already waiting: ahead of all that waits, but a bank's
 -- behind it (a phone takes minutes over a place's sounds, and the held gun's waited for them).
-local function queueHear(sound: Sound, group: TGroup)
+local function queueHear(sound: Sound, isFirst: boolean)
 	if queued[sound] or sound.IsLoaded then return end
 	queued[sound] = true
-	table.insert(hearQueue, if group.IsBank then #hearQueue + 1 else hearNext, sound)
+	table.insert(hearQueue, if isFirst then hearNext else #hearQueue + 1, sound)
 	if not hearStep then hearStep = RunService.Heartbeat:Connect(frameLabel("WarmAssetsHear", stepHear)) end
 end
 
@@ -853,15 +954,16 @@ local function hearOnce(assets: { Instance }, group: TGroup)
 			if sound.SoundId == "" then continue end
 			group.Heard[sound] = true
 			table.insert(group.Sounds, sound)
-			queueHear(sound, group)
+			queueHear(sound, not group.IsBank)
 		end
 	end
+	group.IsAsked = true
 end
 
 -- Fetches again every sound of `group` that has been unloaded since it was fetched.
 local function hearAgain(group: TGroup)
 	for _, sound in group.Sounds do
-		if sound.Parent then queueHear(sound, group) end
+		if sound.Parent then queueHear(sound, not group.IsBank) end
 	end
 end
 
@@ -1057,6 +1159,8 @@ function warmAssets.Boss(enemyId: number)
 	local drawn: { Instance } = {}
 	local bank = if enemy.Sounds then enemy.Sounds.Group else nil
 	if bank then addOnce(folderAt(string.split(`Sounds.{bank}`, ".")), assets) end
+	-- Whoever it finishes (BossController/Execution). In the Game place's bank too, which Refresh leaves out.
+	addOnce(folderAt({ "Sounds", "Executions" }), assets)
 	-- Every boss's fall throws its Gems with the Gem Zombie's jackpot (CoinsController).
 	addOnce(folderAt({ "Sounds", "Treasure", "GemJackpot" }), assets)
 
@@ -1069,6 +1173,13 @@ function warmAssets.Boss(enemyId: number)
 		local models = ReplicatedStorage:FindFirstChild("Models")
 		for _, modelName in extra.Drawn or {} do
 			addDrawn(if models then models:FindFirstChild(modelName) else nil, assets, drawn)
+		end
+		local loose = extra.Loose
+		local folder = if loose and models then models:FindFirstChild(loose.Folder) else nil
+		if loose and folder then
+			for _, looseName in loose.Names do
+				addOnce(folder:FindFirstChild(looseName), assets)
+			end
 		end
 		for _, path in extra.Sounds or {} do
 			addOnce(folderAt(path), assets)
@@ -1190,7 +1301,7 @@ function warmAssets.Set(
 	for _, id in clipIds do
 		addClip(id, assets)
 	end
-	if sounds then task.spawn(hearOnce, sounds, group) end
+	task.spawn(hearOnce, sounds or {}, group)
 	task.spawn(function()
 		local asked: { any } = table.clone(assets)
 		for _, picture in pictures do
@@ -1204,6 +1315,37 @@ function warmAssets.Set(
 			task.spawn(call)
 		end
 	end)
+end
+
+-- Group `name` ("Place Tutorial", "Set <its Set's name>") is about to be heard: the sounds of it that the client has let
+-- go of, or not come to yet, are fetched before all else that waits, in their own order. For a bank, which Refresh leaves
+-- out.
+function warmAssets.Next(name: string)
+	local group = groups[name]
+	if not group then return end
+	-- Each goes in before the one after it.
+	for index = #group.Sounds, 1, -1 do
+		local sound = group.Sounds[index]
+		if not sound.Parent or sound.IsLoaded then continue end
+		-- Waiting further back; none when it is loading now.
+		local place = if queued[sound] then table.find(hearQueue, sound, hearNext) else nil
+		if place then
+			table.remove(hearQueue, place)
+			queued[sound] = nil
+		end
+		queueHear(sound, true)
+	end
+end
+
+-- Whether every sound of group `name` is here, but for what the client gave up on (HEAR.GIVE_UP_SECONDS).
+function warmAssets.IsHeard(name: string): boolean
+	local group = groups[name]
+	if not group or not group.IsAsked then return false end
+	for _, sound in group.Sounds do
+		if queued[sound] and not sound.IsLoaded then return false end
+	end
+
+	return true
 end
 
 -- Fetches again the lost sounds of what comes next (the guns, classes and tricks in play, the next boss, the event, the

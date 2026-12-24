@@ -12,8 +12,11 @@
 --
 -- A boss with a story scene for its entrance (TEnemyBoss.EntranceScene) comes in that instead of its Intro, on the place
 -- the scene was made for where the map has it (StoryScenesCore.StageOf), else on a stage picked as for any boss. Whoever
--- and whatever stands where it ends is moved clear, onto open floor.
+-- and whatever stands where it ends is moved clear, onto open floor. It plays once a run, and the Spider Queen's in her own
+-- cave alone (StoryScenesCore.EntranceOf): any other time the boss comes in its Intro.
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 local ServerScriptService = game:GetService("ServerScriptService")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local Signal = require(ReplicatedStorage.Packages.Signal)
@@ -36,11 +39,14 @@ local World = require(ReplicatedStorage.GlobalShared.ECS.Worlds.World)
 local getCharacterFeet = require(ReplicatedStorage.GlobalShared.Utils.Functions.getCharacterFeet)
 local getPlayerFromCharacterEntity =
 	require(ReplicatedStorage.GlobalShared.Utils.Functions.getPlayerFromCharacterEntity)
+local playerPresence = require(ReplicatedStorage.GlobalShared.Utils.playerPresence)
 local ESystems = require(ReplicatedStorage.Types.Enums.ESystems)
+local TPlayerEvents = require(ReplicatedStorage.Types.Events.TPlayerEvents)
 local TData = require(ReplicatedStorage.Types.TData)
 
 local ServerNetworkBosses = Network.Server.Bosses
 local ServerNetworkMissions = NetworkMeta.Server.Missions
+local ClientNetworkMissions = NetworkMeta.Client.Missions
 
 local ENEMIES = DataCore.Enemies.ById
 local CharactersQuery =
@@ -99,6 +105,12 @@ local party: { vector } = {}
 -- The boss whose intro holds the match now: its end shields the squad. A run reset lets the hold go with no end, and
 -- takes the boss with it.
 local introBoss: any? = nil
+-- The bosses (data Ids) that have come in this run.
+local hasCome: { [number]: true } = {}
+-- The story scene each player's client last said it has ready (Missions.StoryReady), and the one sent that waits for them
+-- all, with the real seconds it still may.
+local readyFor: { [Player]: number } = {}
+local waiting: { Scene: number, Left: number }? = nil
 
 -- Where the party stands: the middle of everyone standing (kept in `party`), nil for nobody.
 local function partyMiddle(): vector?
@@ -233,10 +245,50 @@ function BossIntroService.SceneStage(sceneId: number, enemyData: TData.TEnemy): 
 	return if StoryScenesCore.EndsAt(sceneId) then StoryScenesCore.StageFor(sceneId, frame) else frame
 end
 
--- Tells everybody to play `sceneId` in `stage`, about body `instanceId` (0: none).
-function BossIntroService.SendScene(sceneId: number, instanceId: number, stage: CFrame)
+-- Whether the scene waiting can start: everybody who can see the game has it. One still under their loading screen holds
+-- nobody.
+local function isEverybodyReady(sceneId: number): boolean
+	for _, player in Players:GetPlayers() do
+		if readyFor[player] ~= sceneId and playerPresence.IsHere(player) then return false end
+	end
+
+	return true
+end
+
+-- Starts the scene waiting once everybody has it, or its time to wait is up.
+local function tryStart()
+	local held = waiting
+	if not held or (held.Left > 0 and not isEverybodyReady(held.Scene)) then return end
+	waiting = nil
+	-- Played, it is let go of there: what plays it again makes it again, and says so again.
+	table.clear(readyFor)
+	-- Skipped while it waited: nothing starts.
+	if CutsceneService.SetLeft(StoryScenesCore.Seconds(held.Scene)) then ServerNetworkMissions.StoryGo.FireAll() end
+end
+
+-- Plays `sceneId` for everybody in `stage`, about body `instanceId` (0: none), `pods` the squad's coming down in it
+-- (PodService.Told; nil: the film's own), the match held under it and `secondsAfterSkip` past a skip
+-- (CutsceneService.Play). It starts at once with everybody's client ready for it, else as the last one is, the match held
+-- meanwhile (READY_SECONDS at most).
+function BossIntroService.PlayScene(
+	sceneId: number,
+	instanceId: number,
+	stage: CFrame,
+	pods: { { At: Vector3, Yaw: number } }?,
+	secondsAfterSkip: number?
+)
 	local look = stage.LookVector
-	ServerNetworkMissions.StoryScene.FireAll(sceneId, instanceId, stage.Position, math.atan2(-look.X, -look.Z))
+	ServerNetworkMissions.StoryScene.FireAll(
+		sceneId,
+		instanceId,
+		stage.Position,
+		math.atan2(-look.X, -look.Z),
+		pods or {}
+	)
+	CutsceneService.Play(StoryScenesCore.READY_SECONDS + StoryScenesCore.Seconds(sceneId), secondsAfterSkip)
+	-- After Play: a scene it ended clears this.
+	waiting = { Scene = sceneId, Left = StoryScenesCore.READY_SECONDS }
+	tryStart()
 end
 
 -- Open floor past the edge of a boss's room round `stand` (its feet, +Z ahead), for a body at `at` in that frame: past the
@@ -280,7 +332,8 @@ local function isInRoom(at: Vector3): boolean
 end
 
 -- Everybody standing where boss `bossEntity` ends its entrance (`stand`) is stood clear of it, facing it, and the
--- monsters there climb out of the floor round it instead. What an event or a mission stands stays.
+-- monsters there stand round it instead, up already as its scene, which hides them, lets the match go. What an event or a
+-- mission stands stays.
 local function clearRoom(stand: CFrame, bossEntity: any)
 	for _, rootPart, humanoid in CharactersQuery do
 		local feet = getCharacterFeet(rootPart, humanoid, 0) :: any
@@ -300,10 +353,10 @@ local function clearRoom(stand: CFrame, bossEntity: any)
 		local at = stand:PointToObjectSpace(position :: any)
 		if isInRoom(at) then moved[enemyEntity] = at end
 	end
-	-- Past the query: each comes up as a body does, which writes what it reads.
+	-- Past the query: moving one writes what it reads.
 	for enemyEntity, at in moved do
 		local spot = outOfRoom(stand, at, math.random() * Tune.CLEAR_SPREAD)
-		if spot then EnemiesService.Resurface(enemyEntity, spot :: any) end
+		if spot then EnemiesService.Resurface(enemyEntity, spot :: any, true) end
 	end
 end
 
@@ -316,10 +369,8 @@ function BossIntroService.Arrive(dataId: number, healthScale: number?, damageSca
 	if not enemyData then return nil end
 	local kit = enemyData.Boss
 	local heap = if kit and kit.Rebuild and not isWalkIn then BossesCore.FindHeap() else nil
-	local scene = if kit
-			and not isWalkIn
-			and SwitchesCore.IsSystemOn(ESystems.StoryScenes)
-		then kit.EntranceScene
+	local scene = if not isWalkIn and SwitchesCore.IsSystemOn(ESystems.StoryScenes)
+		then StoryScenesCore.EntranceOf(kit, arenaMap.Placed(), hasCome[dataId] == true)
 		else nil
 	local sceneStage = if scene then BossIntroService.SceneStage(scene, enemyData) else nil
 	local endsAt = if scene then StoryScenesCore.EndsAt(scene) else nil
@@ -339,6 +390,7 @@ function BossIntroService.Arrive(dataId: number, healthScale: number?, damageSca
 	if not position then return nil end
 	local instanceId, entity = EnemiesService.Spawn(dataId, position, healthScale, damageScale, 1)
 	if not instanceId or not entity then return nil end
+	hasCome[dataId] = true
 	EnemyWorld:set(entity, Components.Yaw, yaw)
 	BossIntroService.OnArriving:Fire(entity, enemyData)
 	EnemiesService.ShowBodyToEveryone(instanceId)
@@ -348,8 +400,7 @@ function BossIntroService.Arrive(dataId: number, healthScale: number?, damageSca
 		return entity
 	end
 	if scene and sceneStage and stand then
-		BossIntroService.SendScene(scene, instanceId, sceneStage)
-		CutsceneService.Play(StoryScenesCore.Seconds(scene))
+		BossIntroService.PlayScene(scene, instanceId, sceneStage)
 		clearRoom(stand, entity)
 		introBoss = entity
 		return entity
@@ -361,8 +412,41 @@ function BossIntroService.Arrive(dataId: number, healthScale: number?, damageSca
 	return entity
 end
 
+-- The run is over (StoryScenesService.Reset): no boss has come yet in the next.
+function BossIntroService.Reset()
+	table.clear(hasCome)
+	waiting = nil
+end
+
+BossIntroService.OnPlayerDisconnected = function(player: Player)
+	readyFor[player] = nil
+end :: TPlayerEvents.OnPlayerDisconnected
+
+-- Nothing to check: a word that is not so spares its sender the wait for their own pictures, and one never sent holds the
+-- squad READY_SECONDS.
+ClientNetworkMissions.StoryReady.On(function(player: Player, sceneId: number)
+	readyFor[player] = sceneId
+end)
+
+-- Real time, since the match's clocks are held.
+RunService.Heartbeat:Connect(function(dt: number)
+	local held = waiting
+	if not held then return end
+	-- Let go of with nobody told (TimeCore.Reset).
+	if not CutsceneService.IsPlaying() then
+		waiting = nil
+		return
+	end
+
+	held.Left -= dt
+	tryStart()
+end)
+
 -- Run out, skipped or cut short by another scene: the fight starts now.
 CutsceneService.OnEnded:Connect(function()
+	-- One cut off while it still waited: what the clients had of it goes with it.
+	if waiting then table.clear(readyFor) end
+	waiting = nil
 	local boss = introBoss
 	introBoss = nil
 	if not boss or not EnemyWorld:contains(boss) then return end

@@ -1,4 +1,5 @@
 import "../Types/CharacterInstanceId.blink"
+import "../Types/EnemyInstanceId.blink"
 import "../Types/Vec.blink"
 
 -- To everybody: a piece's trick went off on a character (EquipmentTricksService), for its effects and sounds.
@@ -6,12 +7,13 @@ import "../Types/Vec.blink"
 -- bone shield gone with its wearer (downed, out of the range), 6 a leg's stab, 7 an impale, 8 a body eaten, 9 the legs'
 -- hunger; a point: where the character stood, where the blow the shield took came from, where the stomp landed, the
 -- stabbed body's feet, the impale's feet, the eaten body's feet, the hunger's share in its X). A stomp goes to
--- everybody but its wearer, who drew it as they landed.
+-- everybody but its wearer, who drew it as they landed. Last, the body it is about, for what follows one (an Egg Sac's hatchling
+-- running at it: an enemy, or the range's dummy by its index).
 event Fired {
 	from: Server,
 	type: Reliable,
 	call: SingleAsync,
-	data: (CharacterInstanceId.Type, u8, Vec.Type)
+	data: (CharacterInstanceId.Type, u8, Vec.Type, EnemyInstanceId.Type?)
 }
 
 -- To the wearer: when each of their tricks is ready again, so their own stomp is drawn the moment they land and their

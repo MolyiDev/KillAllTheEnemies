@@ -670,7 +670,7 @@ end
 -- wide hat too), where Kane and Doc walk in from, and GOOBER: its screen's way (the body hung from it, the screen
 -- always on the lens), its lean about the line to the lens (radians), its clips and its moods. It hovers behind
 -- them, its head over the middle, from the timer's snap to the flash, lining itself up, and comes down with both
--- arms flung up for the flash. Its screen is about 12.5 studs over its thruster: a lens low enough to show the squad
+-- arms up square for the flash. Its screen is about 12.5 studs over its thruster: a lens low enough to show the squad
 -- this big (their feet just out of the picture) and all of GOOBER over them sees its face only from back here, never
 -- close.
 local STAGE = table.freeze({
@@ -724,8 +724,8 @@ local STAGE = table.freeze({
 			{ 6.2, 0 },
 			{ 7, 0 },
 		},
-		-- The timer set with a snap of its fingers, the 67 over them while they laugh, and both arms flung up over them
-		-- on the flash, as the commander's fist goes up (Cheese's 0.6 s).
+		-- The timer set with a snap of its fingers, the 67 over them while they laugh, and on the flash, as the
+		-- commander's fist goes up, "absolute cinema": both arms square, forearms straight up (Cheese's 0.6 s).
 		Clips = {
 			timed(0, "SnapLeft"),
 			timed(1.6, "Idle"),

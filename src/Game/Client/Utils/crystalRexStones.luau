@@ -32,8 +32,6 @@ local Tune = table.freeze({
 	ROW_HIGH = 3.75,
 	RISE = 0.1,
 	ROW_WAVE = 0.03,
-	-- Below High a row stands gaps between its pieces, at most every other one.
-	ROW_LEAST = 0.5,
 	ROWS_MOST = 84,
 	-- Dragged home: popped out of the floor over POP this high, then slow, and all at once.
 	POP = 0.1,
@@ -55,7 +53,8 @@ local Tune = table.freeze({
 	WARM_ROW = 9,
 })
 
-type TPart = { Part: MeshPart, Name: string, Long: number, Trail: Trail? }
+-- `Offset` takes a frame of its pivot (a row's is on the floor) to its part's own.
+type TPart = { Part: MeshPart, Name: string, Long: number, Offset: CFrame, Trail: Trail? }
 type TStone = {
 	Held: TPart,
 	Kind: "Fly" | "Stand" | "Pull" | "Sink",
@@ -192,7 +191,13 @@ local function build(name: string): TPart?
 	part.Parent = crystalRexLook.Folder()
 	built[name] = (built[name] or 0) + 1
 	local isThrown = table.find(BIG, name) ~= nil
-	return { Part = part, Name = name, Long = template.Size.Y, Trail = if isThrown then newTrail(part) else nil }
+	return {
+		Part = part,
+		Name = name,
+		Long = template.Size.Y,
+		Offset = template.PivotOffset:Inverse(),
+		Trail = if isThrown then newTrail(part) else nil,
+	}
 end
 
 local function take(name: string): TPart?
@@ -204,7 +209,7 @@ end
 local function move(held: TPart, to: CFrame)
 	movedCount += 1
 	movedParts[movedCount] = held.Part
-	movedTo[movedCount] = to
+	movedTo[movedCount] = to * held.Offset
 end
 
 local function setTrail(held: TPart, isOn: boolean)
@@ -280,8 +285,9 @@ function crystalRexStones.Throw(throw: TThrow)
 		Kind = "Fly",
 		At = clock,
 		From = throw.From,
-		-- Its middle stops short of the spot, its point goes past it.
-		To = throw.To - way * (held.Long * Tune.OUT),
+		-- Its middle stops short of the spot, its point goes into the floor under it, never past it: the spot is where its
+		-- warning ends.
+		To = throw.To - way * (held.Long * Tune.OUT) - way * FLAT * (held.Long / 3),
 		Seconds = seconds,
 		Fall = throw.Fall,
 		Spin = random:NextNumber(0, 6.2),
@@ -417,7 +423,7 @@ local function stepStone(stone: TStone): boolean
 		return true
 	end
 	local popped = stone.To - way * out + UP * (Tune.POP_HIGH * smooth(age / Tune.POP) * (1 - u))
-	local at = popped:Lerp(target, 0.1 * u + 0.9 * u ^ 2.6)
+	local at = popped:Lerp(target, 0.15 * u + 0.85 * u ^ 2)
 	local back = at - target
 	local trailing = if back.Magnitude > 1e-3 then back.Unit else way
 	local turned = way:Lerp(trailing, smooth(age / 0.16))
@@ -427,7 +433,7 @@ end
 
 -- ============================== Rows ==============================
 
--- Crystals out of the floor from `from` to `to`, one piece after another over `seconds`, standing `stay` more, their far
+-- Crystals out of the floor from `from` to `to`, unbroken on any device (they hurt whoever walks into them), one piece after another over `seconds`, standing `stay` more, their far
 -- side turned away from `away`. `floorAt` puts a point on the floor (nil over none); `came` hears of each piece as the
 -- row is laid: where, its place in the row, and how long until it comes up. Answers how many.
 function crystalRexStones.Row(
@@ -444,8 +450,7 @@ function crystalRexStones.Row(
 	if length < 0.1 then return 0 end
 	local side = (flat / length):Cross(UP)
 	local out = if side:Dot(away - from) < 0 then side else -side
-	local step = Tune.ROW_LONG / math.max(fxBudget.Share(), Tune.ROW_LEAST)
-	local count = math.max(math.round(length / step), 1)
+	local count = math.max(math.round(length / Tune.ROW_LONG), 1)
 	local stood = 0
 	for i = 1, count do
 		if #rows >= Tune.ROWS_MOST then break end
@@ -469,9 +474,18 @@ function crystalRexStones.Row(
 	return stood
 end
 
+-- Every row standing goes now (his armor broke: they hurt nobody any more).
+function crystalRexStones.SinkRows()
+	for _, piece in rows do
+		piece.GoesAt = math.min(piece.GoesAt, clock + random:NextNumber(0, 0.12))
+		-- One still to come up never does.
+		if clock < piece.UpAt then piece.UpAt = math.huge end
+	end
+end
+
 local function stepRow(piece: TRowPiece): boolean
 	local age = clock - piece.UpAt
-	if age < 0 then return false end
+	if age < 0 then return piece.UpAt == math.huge end
 	local going = clock - piece.GoesAt
 	if going >= 0 then
 		local u = going / Tune.SINK
@@ -644,9 +658,7 @@ function crystalRexStones.Clear(isAtOnce: boolean)
 			passing[#passing + 1] = stone
 			standing[number] = nil
 		end
-		for _, piece in rows do
-			piece.GoesAt = math.min(piece.GoesAt, clock + random:NextNumber(0, 0.6))
-		end
+		crystalRexStones.SinkRows()
 		return
 	end
 

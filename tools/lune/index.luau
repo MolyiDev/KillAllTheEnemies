@@ -365,12 +365,17 @@ discover(late, "Bosses")
 local missions = H.require("ReplicatedStorage/Data/Missions/Drill")
 local grown = table.clone(missions)
 grown.MapName = "Baseplate"
+local EEnemiesIds = H.require("ReplicatedStorage/Types/Enums/Data/EEnemiesIds")
+grown.Bosses = { EEnemiesIds.CrystalTRex, EEnemiesIds.SpiderQueen }
 H.Forget()
 H.Stub("ReplicatedStorage/Data/Missions/Drill", grown)
 load()
 check(has(IndexCore.ByName.Bosses.Entries, "Skeleton T-Rex"), "a map has him and the page does not")
 check(has(IndexCore.ByName.Monsters.Entries, "Long Neck"), "the Long Neck is missing")
-check(#IndexCore.ByName.Bosses.Achievements == 2, "the page asks for him with no prize")
+check(
+	#IndexCore.ByName.Bosses.Achievements == 2,
+	"the page asks for him with no prize, or for the Broken one no mission has here"
+)
 -- Whoever finished the page keeps what it gave, and has him to find and claim.
 for _, name in { "Monster Expert", "Curator" } do
 	check(TitlesCore.Owns(finished, TitlesCore.ByName[name]), `{name} was taken back as the page grew`)
@@ -379,9 +384,12 @@ local again = ready(finished)
 check(not again.MonsterExpert and not again.Curator and not again.BugSpray, "a grown page paid twice")
 check(claim(two, 0) == 0, "a grown page paid for what is not found")
 finished.Index["Skeleton T-Rex"] = { Kills = 1 }
-finished.BossFights = { ["Skeleton T-Rex"] = 1 }
+finished.BossFights = { ["Skeleton T-Rex"] = 1, ["Broken T-Rex"] = 1 }
 count, gems = claim(two, 0)
 check(count == 1 and gems == 250, `he paid {count}, {gems}`)
+check(not ready(finished).Extinct, "EXTINCT for the one who got away")
+check(ready(finished).BoneToPick, "no BONE TO PICK for the one who got away")
+finished.BossFights = { ["Skeleton T-Rex"] = 2, ["Broken T-Rex"] = 1, ["Crystal T-Rex"] = 1 }
 check(ready(finished).Extinct, "his page's prize")
 -- Whoever had not is asked for all of it.
 check(ready(late).MonsterExpert, "his coming took a finished page of monsters back")

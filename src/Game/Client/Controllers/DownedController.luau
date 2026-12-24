@@ -19,6 +19,7 @@ local BossController = require(script.Parent.BossController)
 local BossIntroController = require(script.Parent.BossIntroController)
 local PodController = require(script.Parent.PodController)
 local StationController = require(script.Parent.StationController)
+local StoryScenesController = require(script.Parent.StoryScenesController)
 local CameraController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.CameraController)
 local reviveFx = require(script.Parent.Parent.Utils.reviveFx)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
@@ -256,11 +257,12 @@ local function cameraStep(dt: number): (CFrame, number)
 	return shown, Tune.FOV
 end
 
--- A scene holds the camera: a boss's intro or execution, the pods', or any of the tutorial's.
+-- A scene holds the camera: a boss's intro or execution, the pods', a mission's, or any of the tutorial's.
 local function isSceneUp(): boolean
 	return BossIntroController.IsPlaying()
 		or BossController.IsExecutionOn()
 		or PodController.IsPlaying()
+		or StoryScenesController.IsPlaying()
 		or StationController.IsSceneUp()
 end
 

@@ -65,10 +65,19 @@ Who owns what (Architecture.md, The run, has each one's detail):
 - **MissionsService**: what the run is for (PlanMissions.md), a kind a mission, its stages coming on later waves; the first two are played in the Spider Cave (a roof over everything), the tutorial on the dig (`MapsCore.TUTORIAL`). **It is
   apart from the events** (the user's, 2026-12-16): events, the upgrade pod and bosses come on top of a stage as in any
   run, so whatever is set down on the map holds its floor (`mapRoom.Hold`; `IsClear` asks it) and a stage eases off under
-  a boss and through a rest. **The pods and the stall come after every boss, done or not** (the user's, 2026-12-20): a
+  a boss and through a rest. **The pods and the stall come after every boss, done or not** (the user's, 2026-12-20), **and never before the first**: the goal done with him still to come brings none (2026-12-24): a
   pod taken home before it is done leaves the mission's prize behind, and the pod's EXTRACT tip says so first
   (`MissionsService.IsUndone`). A stage never ends but by being done. **Its progress comes from kills, and what is not killing brings monsters of its own that keep coming**: one
-  monster kept alive must never make a mission safe.
+  monster kept alive must never make a mission safe. **Which boss comes next is asked of `RoundService.NextBoss` / `Client/Utils/nextBoss`**, never
+  of the map: a mission may have its own (`TMission.Bosses`), and each has the one, back every time the run goes on. Kill the T-Rex is done by his first death, not by its stages.
+- **What opens a mission is `MissionsCore.LockOf`, for everybody**: the one before it in the story finished (its goal and its boss: `LeftOf`), then its level or its Robux
+  (`PriceFor`). Never a level read alone, and never a mission sold that is off or whose turn has not come.
+- **StoryScenesService** (the missions' story scenes): an opening as the squad lands, an entrance in place of the Intro,
+  an ending **before** its boss's kill (`EnemiesService.HoldDeath`), so whatever hangs on a boss's death comes once and
+  after the scene by itself: hang it on `OnEnemyDied` / `OnEnemyRemoving`, never on his health reaching 0. **Monsters an opening
+  shows are up as it ends**: they are its `Stands` (`StoryScenesCore`), wave 1 with no countdown. **Its pods are the squad's**, one a player, where
+  they then stand (`Pods`), and what the mission stands on the map stands in it (`TMissionKind.Lay`). **What his scenes leave on
+  the ground stays for the run** (`storyRemains`), so nothing else is set down there: the stall moves (`StoryScenesCore.ShopBy`).
 - **ChestsService** + **ChestsCore**: the chests that are no event's (PlanEvents.md section 12): one for sale turns up
   on the map every so often under a stream of light (`Client/Utils/chestBeam`), each player's price their own; a boss
   leaves each player a chest by their share of its damage and what they healed. **A chest's rarity is never written on a screen**: its

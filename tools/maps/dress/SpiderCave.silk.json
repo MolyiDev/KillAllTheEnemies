@@ -1,0 +1,217 @@
+{
+ "about": "The Spider Queen's silk in her cave (Maps.md 21), written by tools/maps/webs.py: each mesh, its middle in the map, its size, and its upload (`mesh`: rbxassetid://...; Assets/models/Maps/SpiderCave/webs/<name>.glb). `pictures`: silk.png and light.png there.",
+ "pictures": {
+  "silk": "rbxassetid://100536607957492",
+  "light": "rbxassetid://140179815632908"
+ },
+ "parts": [
+  {
+   "name": "Throne",
+   "at": [
+    -30.0105,
+    37.6934,
+    -47.8025
+   ],
+   "size": [
+    111.6086,
+    62.9646,
+    15.8338
+   ],
+   "triangles": 5846,
+   "made": "bfac4357a552eb58",
+   "mesh": "rbxassetid://124425322274966"
+  },
+  {
+   "name": "ThroneBeads",
+   "at": [
+    -24.421,
+    34.4963,
+    -46.4557
+   ],
+   "size": [
+    25.8029,
+    21.3265,
+    2.6247
+   ],
+   "triangles": 64,
+   "made": "9de7d72c738bad76",
+   "mesh": "rbxassetid://78706216834482"
+  },
+  {
+   "name": "North",
+   "at": [
+    22.7974,
+    36.1769,
+    -62.0456
+   ],
+   "size": [
+    104.2255,
+    58.2494,
+    23.3329
+   ],
+   "triangles": 3220,
+   "made": "abd9287fcbd19aaf",
+   "mesh": "rbxassetid://124728275539114"
+  },
+  {
+   "name": "NorthBeads",
+   "at": [
+    50.2971,
+    37.0417,
+    -64.1928
+   ],
+   "size": [
+    9.2959,
+    7.796,
+    3.0473
+   ],
+   "triangles": 64,
+   "made": "63c0920a2a520077",
+   "mesh": "rbxassetid://115151233282869"
+  },
+  {
+   "name": "South",
+   "at": [
+    55.3582,
+    42.271,
+    80.7753
+   ],
+   "size": [
+    54.8641,
+    42.1327,
+    13.0357
+   ],
+   "triangles": 3590,
+   "made": "73d7a8484e34e584",
+   "mesh": "rbxassetid://138444350777997"
+  },
+  {
+   "name": "SouthBeads",
+   "at": [
+    54.606,
+    35.4744,
+    78.6736
+   ],
+   "size": [
+    11.3332,
+    9.4992,
+    2.5218
+   ],
+   "triangles": 64,
+   "made": "17b9aa9d1be614bb",
+   "mesh": "rbxassetid://116862609906420"
+  },
+  {
+   "name": "East",
+   "at": [
+    116.091,
+    36.1553,
+    7.737
+   ],
+   "size": [
+    9.6672,
+    43.2899,
+    43.1811
+   ],
+   "triangles": 4212,
+   "made": "23f0fcd2b5712a9f",
+   "mesh": "rbxassetid://94784063304430"
+  },
+  {
+   "name": "EastBeads",
+   "at": [
+    114.8453,
+    33.5468,
+    6.6446
+   ],
+   "size": [
+    1.7329,
+    12.2582,
+    16.2401
+   ],
+   "triangles": 64,
+   "made": "48d61a5fec30c130",
+   "mesh": "rbxassetid://110737792185524"
+  },
+  {
+   "name": "Den",
+   "at": [
+    -30.0265,
+    74.3,
+    -32.6226
+   ],
+   "size": [
+    28.5772,
+    21.8,
+    23.133
+   ],
+   "triangles": 4194,
+   "made": "df67a4ee5b1202da",
+   "mesh": "rbxassetid://81540669276582"
+  },
+  {
+   "name": "DenRopes",
+   "at": [
+    -27.0875,
+    55.8833,
+    -39.5082
+   ],
+   "size": [
+    24.7088,
+    16.6519,
+    10.3127
+   ],
+   "triangles": 240,
+   "made": "0e0c2eb74545412e",
+   "mesh": "rbxassetid://119159091854467"
+  },
+  {
+   "name": "Drapes",
+   "at": [
+    19.8262,
+    22.6599,
+    69.9201
+   ],
+   "size": [
+    31.7404,
+    11.2625,
+    9.2168
+   ],
+   "triangles": 492,
+   "made": "b2cbbd14612fbf82",
+   "mesh": "rbxassetid://89418847003096"
+  },
+  {
+   "name": "Corners",
+   "at": [
+    -6.6151,
+    55.5164,
+    -5.3774
+   ],
+   "size": [
+    244.2769,
+    33.4182,
+    238.4457
+   ],
+   "triangles": 9418,
+   "made": "1cc914fbd061ad97",
+   "mesh": "rbxassetid://131386779266980"
+  },
+  {
+   "name": "CornersBeads",
+   "at": [
+    -6.6151,
+    57.6384,
+    -5.7098
+   ],
+   "size": [
+    243.6698,
+    28.593,
+    238.5295
+   ],
+   "triangles": 240,
+   "made": "e1bddbda7b6dec55",
+   "mesh": "rbxassetid://121259409952353"
+  }
+ ]
+}

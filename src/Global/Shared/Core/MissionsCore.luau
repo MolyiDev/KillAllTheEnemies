@@ -1,11 +1,40 @@
 -- What both sides know of the missions (Data/Missions, PlanMissions.md): the ones on the planet, which a player may
--- host, and what one pays. The host's level opens a mission; whoever they invite comes along whatever theirs.
+-- host, and what one pays. THE STORY IS A LADDER, for everybody: a mission asks for the one before it finished, and then
+-- for its level or its Robux. Robux skip the level, never the story. The host's own opens it; whoever they invite comes
+-- along to anything.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local MapsCore = require(ReplicatedStorage.GlobalShared.Core.MapsCore)
+local SwitchesCore = require(ReplicatedStorage.GlobalShared.Core.SwitchesCore)
+local EProducts = require(ReplicatedStorage.Types.Enums.EProducts)
 local TData = require(ReplicatedStorage.Types.TData)
+local TProfile = require(ReplicatedStorage.Types.TProfile)
+
+-- What opens missions for one player: their level, and by mission Name the ones whose goal they did, the ones whose boss
+-- they killed and the ones they bought. FINISHED IS BOTH, the goal and the boss: a mission's story ends as its boss falls,
+-- and the next one begins from there.
+export type TStanding = {
+	Level: number,
+	Done: { [string]: boolean },
+	Beaten: { [string]: boolean },
+	Bought: { [string]: boolean },
+}
+-- Why a mission is shut: not in the game yet (or off), the one before it not finished, or its level not reached.
+export type TLock = "Soon" | "Story" | "Level"
+-- What a save keeps of a mission: its goal done, opened with Robux, its unlock seen.
+export type TMark = "IsDone" | "IsBought" | "IsShown"
+-- What is left of a mission to finish it.
+export type TLeft = "Goal" | "Boss"
 
 local MissionsCore = {}
+
+-- What opening a mission before its level costs in Robux, and its product (0: not on sale yet), by the mission's Name.
+-- The price is the product's own: change both (tools/shop/create_missions.py --reprice).
+MissionsCore.ROBUX = table.freeze({
+	Drill = table.freeze({ Price = 49, Product = EProducts.MissionDrill }),
+	Bravo = table.freeze({ Price = 49, Product = EProducts.MissionBravo }),
+	TRex = table.freeze({ Price = 99, Product = EProducts.MissionTRex }),
+}) :: { [string]: { Price: number, Product: number } }
 
 -- Each difficulty's share of a mission's prize, in MapsCore.DIFFICULTIES order.
 MissionsCore.PRIZE_SCALES = table.freeze({ 1, 1.5, 2, 3 })
@@ -20,6 +49,13 @@ table.sort(list, function(a, b)
 end)
 MissionsCore.LIST = table.freeze(list)
 
+-- The same in the story's order, which is the order of their levels.
+local story = table.clone(list)
+table.sort(story, function(a, b)
+	return a.Level < b.Level
+end)
+MissionsCore.STORY = table.freeze(story)
+
 function MissionsCore.Of(id: number): TData.TMission?
 	return DataCore.Missions.ById[id]
 end
@@ -28,17 +64,87 @@ function MissionsCore.MapOf(mission: TData.TMission): MapsCore.TMap
 	return MapsCore.MAPS[mission.MapName] or MapsCore.MAPS[MapsCore.DEFAULT]
 end
 
--- Whether a host of `level` may pick it: built, its map on, and their level reached.
-function MissionsCore.IsOpenBy(mission: TData.TMission, level: number): boolean
-	return mission.Enabled and MapsCore.IsOn(MissionsCore.MapOf(mission)) and level >= mission.Level
+local function isInGame(mission: TData.TMission): boolean
+	return mission.Enabled and MapsCore.IsOn(MissionsCore.MapOf(mission))
 end
 
--- The one a host of `level` is shown first: the last of those open to them, the newest they reached.
-function MissionsCore.FirstFor(level: number): TData.TMission
-	local first = list[1]
+-- The mission to finish before `mission`: the nearest one before it in the story that is in the game, so one switched
+-- off live never shuts the rest of the story. nil: none.
+function MissionsCore.GateOf(mission: TData.TMission): TData.TMission?
+	local gate: TData.TMission? = nil
+	for _, each in story do
+		if each == mission then break end
+		if isInGame(each) then gate = each end
+	end
+	return gate
+end
+
+function MissionsCore.StandingOf(profile: TProfile.TProfile): TStanding
+	local done, beaten, bought = {}, {}, {}
 	for _, mission in list do
-		if not MissionsCore.IsOpenBy(mission, level) then continue end
-		if mission.Level >= first.Level then first = mission end
+		local name = mission.Name
+		done[name] = MissionsCore.Has(profile, name, "IsDone")
+		beaten[name] = MapsCore.HasKilledBoss(MapsCore.DifficultyBestsOf(profile, name))
+		bought[name] = MissionsCore.Has(profile, name, "IsBought")
+	end
+	return { Level = profile.Level, Done = done, Beaten = beaten, Bought = bought }
+end
+
+-- What a player of `standing` has left to finish it, in whichever run: nil once it is finished.
+function MissionsCore.LeftOf(mission: TData.TMission, standing: TStanding): TLeft?
+	if not standing.Done[mission.Name] then return "Goal" end
+	return if standing.Beaten[mission.Name] then nil else "Boss"
+end
+
+-- The name of the boss its story ends on, nil for one with none of its own.
+function MissionsCore.BossOf(mission: TData.TMission): string?
+	local boss = if mission.Bosses then DataCore.Enemies.ById[mission.Bosses[1]] else nil
+	return if boss then boss.Name else nil
+end
+
+-- One mark of mission `name` in a profile (TProfile.Missions).
+function MissionsCore.Has(profile: TProfile.TProfile, name: string, mark: TMark): boolean
+	local record: any = if profile.Missions then profile.Missions[name] else nil
+	return record ~= nil and record[mark] == true
+end
+
+-- Sets it in a profile being written: a write of nothing else clones only MARKS_ROOTS (DatabaseService.Update).
+MissionsCore.MARKS_ROOTS = table.freeze({ "Missions" })
+function MissionsCore.Mark(profile: TProfile.TProfile, name: string, mark: TMark)
+	local all = profile.Missions or {}
+	local record: any = all[name] or {}
+	record[mark] = true
+	all[name] = record
+	profile.Missions = all
+end
+
+-- What keeps a host of `standing` from picking it, nil when it is open to them.
+function MissionsCore.LockOf(mission: TData.TMission, standing: TStanding): TLock?
+	if not isInGame(mission) then return "Soon" end
+	local gate = MissionsCore.GateOf(mission)
+	if gate and MissionsCore.LeftOf(gate, standing) then return "Story" end
+	if standing.Level < mission.Level and not standing.Bought[mission.Name] then return "Level" end
+	return nil
+end
+
+function MissionsCore.IsOpenBy(mission: TData.TMission, standing: TStanding): boolean
+	return MissionsCore.LockOf(mission, standing) == nil
+end
+
+-- What it costs a host of `standing` to open it now, nil when it is not for sale to them: only the next of the story is,
+-- with nothing but its level in the way.
+function MissionsCore.PriceFor(mission: TData.TMission, standing: TStanding): { Price: number, Product: number }?
+	local robux = MissionsCore.ROBUX[mission.Name]
+	if not robux or robux.Product == 0 or not SwitchesCore.IsProductOn(robux.Product) then return nil end
+	return if MissionsCore.LockOf(mission, standing) == "Level" then robux else nil
+end
+
+-- The one a host of `standing` is shown first: the furthest into the story of those open to them.
+function MissionsCore.FirstFor(standing: TStanding?): TData.TMission
+	local first = story[1]
+	if not standing then return first end
+	for _, mission in story do
+		if MissionsCore.IsOpenBy(mission, standing) then first = mission end
 	end
 	return first
 end
@@ -49,9 +155,9 @@ function MissionsCore.PrizeOf(mission: TData.TMission, index: number): (number, 
 	return math.floor(mission.Gems * scale + 0.5), math.floor(mission.Xp * scale + 0.5)
 end
 
--- What one not open says of itself.
-function MissionsCore.ClosedText(mission: TData.TMission): string
-	return if mission.Enabled then `LEVEL {mission.Level}` else "COMING SOON"
+-- Its whole name, in capitals: "GUARD THE DRILL".
+function MissionsCore.NameOf(mission: TData.TMission): string
+	return table.concat(mission.Title, " ")
 end
 
 return MissionsCore

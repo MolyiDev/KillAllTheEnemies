@@ -20,7 +20,8 @@ it can be". Ask nothing a Plan file or the models already answer; make the call 
 that one, for that model alone. A kind's section gives its numbers, joints, hold and budget; its look is the house style's, whatever an older section shows.
 
 **Its pixels connect round every corner** (Models.md 135, asked for "always"): the grid the faces share is laid first, then painted. A band, ring, liquid or edge line that stops or steps at an edge of the
-mesh sends the model back.
+mesh sends the model back. So does one that is MISSING: a line that comes out as teeth along a slanted edge is laid straight (135's table says how for each kind), never dropped, thinned away, or moved onto the bevel; the shadow under a piece and the
+little pattern of cells stay too.
 
 Two things make a model pass here: **it is rich** (step 3: the bosses, the Gargoyle, the Cursed Totem, the chests and round 5's
 relics, passives and potions are the bar, in shape and in paint) and **it is whole** (step 5: the dozen faults the user has found again and again). Rich
@@ -133,7 +134,7 @@ From the user's own corrections:
 - **The outline first, then paint, then details, and at least six rounds of looking**: render big from its best side,
   all round, close, and at icon size beside the Gargoyle or the totem; name the worst thing; fix it; again.
 
-- **The grid before the paint** (Models.md 135): kit5 does it by itself; a kit that paints each flat's own picture is given `Relics/laid.py`'s `make_class` or `Equipment/connect.py`'s way before its first model.
+- **The grid before the paint, and each line's way of being laid** (Models.md 135, its table: horns and vines by rings, sheets by hem and fold, many-sided flats from their middle, borders on strips): kit5 lays the shared grid by itself; a kit that paints each flat's own picture is given `Relics/laid.py`'s `make_class` or `Equipment/connect.py`'s way before its first model.
 - A generator in the kit's folder under `Assets/models/` (copy the newest of the kind; never write a property into a
   model file by hand). Name pieces by the thing, one piece for a thing and what grows out of it.
 - Load it into the user's open Blockbench in a tab of its own named after the model, selected by name in every call;
@@ -151,7 +152,8 @@ From the user's own corrections:
    The allow lines go in the report: they are decisions the user may overrule. It lists a few things on models the user
    passed, so a line is a thing to look at, not proof of a fault.
    **`python3 tools/models/connected.py <model>.bbmodel -v`**: `ragged` and `jumps` by piece; then follow every band, ring, seam and edge line round its corners by eye (`weld_views.py`, zoom 2 or more, six
-   sides). The number sorts, the eye decides: 3% ragged was sent back.
+   sides). The number sorts, the eye decides: 3% ragged was sent back. `bands.py` for every ring, groove and level.
+   **On a repaint of anything they have seen**: `python3 tools/models/marks.py <original> <now> --top 30 --sheet out.png` against the ORIGINAL, every patch looked at: made straight is fine, gone or moved is not. Then the whole model, original beside now, front, back, over, under.
 2. **The kind's own checks**: `check_winding.py` (guns; Roblox draws one side of a face), `unseen.py` or the kit's
    survey, the worn kit's fit counts and `Assets/models/Equipment/check_faces.py` (flicker), `tools/pixel_density.py`
    with `--units` and `--scale` (8 a stud as the game draws it, 20 for held things).
@@ -173,6 +175,7 @@ What the user corrected most, and where each is caught:
 | "doesn't have a face below", invisible faces | ~8 | `check.py` open; `check_winding.py` |
 | broken diagonals, holes in the paint, a flipped texture | ~9 | `check.py` diagonal, stretch, see, flipped |
 | "the pixels don't really connect with each other and are cutted out", "still don't connect clearly" | 2 (every model) | the grid before the paint; `connected.py`; bands followed round the corners |
+| "it actually loses some detail", "you lost some detail ... the little shadow", "you made it lose its little pattern", "Is that on purpose?" | 4 (dozens of models, 2026-12-24) | nothing is given up for straight pixels: Models.md 135; `marks.py --sheet` against the original |
 | left and right not mirrored | ~8 | `check.py` shape, paint |
 | "save what you learned in the md files" | 7 | step 7, unasked |
 | not like the model it comes from | ~5 | step 2, measured |

@@ -15,6 +15,7 @@ local fxPaint = require(script.Parent.fxPaint)
 local kitLayers = {}
 
 export type TLayers = burstLayers.TLayers
+type TLife = { Seconds: number, FreeAt: number }
 export type TKit = {
 	-- The kit's folder in the place; nil until its owner has found it whole.
 	Templates: Instance?,
@@ -26,6 +27,9 @@ export type TKit = {
 	-- Every emitter of the kit and its authored TimeScale, which the owner's scale is laid over.
 	AuthoredScales: { [ParticleEmitter]: number },
 	TimeScale: number,
+	-- For a kit thrown all round the player at once (KeepApart): how long each copy's particles live, and when the last
+	-- of them are gone. Nil: a copy is free again the next frame.
+	Lives: { [TLayers]: TLife }?,
 	-- What the copies handed out now are painted (nil: their own colours). Set round a call and put back after it.
 	Paint: fxPaint.TPaint?,
 }
@@ -46,10 +50,17 @@ function kitLayers.New(floorSized: { [string]: boolean }): TKit
 		Turns = {},
 		AuthoredScales = {},
 		TimeScale = 1,
+		Lives = nil,
 		Paint = nil,
 	}
 	table.insert(kits, kit)
 	return kit
+end
+
+-- No copy of `kit` is thrown again while anything it threw is alive: an emitter out of the camera's view stops ageing
+-- its particles, so one moved from a burst in view to one behind the player leaves the first hanging in the air.
+function kitLayers.KeepApart(kit: TKit)
+	kit.Lives = {}
 end
 
 -- Every kit's particles gone (a run starting over: TimeController).
@@ -123,6 +134,27 @@ function kitLayers.CopyOf(kit: TKit, template: Instance, size: number?): TLayers
 	return { Attachment = attachment, Emitters = emitters }
 end
 
+-- KeepApart's copy: one with nothing alive, else a new one, else (COPIES of them out) the first that will be free.
+local function takeFree(kit: TKit, lives: { [TLayers]: TLife }, list: { TLayers }, name: string, size: number?): TLayers
+	local now = os.clock()
+	local soonest: TLayers? = nil
+	for _, copy in list do
+		if not soonest or lives[copy].FreeAt < lives[soonest].FreeAt then soonest = copy end
+	end
+	local found = soonest
+	if not found or (lives[found].FreeAt > now and #list < COPIES) then
+		found = kitLayers.CopyOf(kit, (kit.Templates :: Instance):FindFirstChild(name) :: Instance, size)
+		local seconds = 0
+		for _, emitter in found.Emitters do
+			seconds = math.max(seconds, emitter.Lifetime.Max)
+		end
+		lives[found] = { Seconds = seconds, FreeAt = 0 }
+		list[#list + 1] = found
+	end
+	lives[found].FreeAt = now + lives[found].Seconds
+	return found
+end
+
 -- The next copy of template `name` (grown to `size`) this frame has not thrown from, made the first time a frame
 -- needs that many.
 local function take(kit: TKit, key: string, name: string, size: number?): TLayers
@@ -131,6 +163,7 @@ local function take(kit: TKit, key: string, name: string, size: number?): TLayer
 		list = {}
 		kit.Copies[key] = list
 	end
+	if kit.Lives then return takeFree(kit, kit.Lives, list, name, size) end
 	local index = (kit.Turns[key] or 0) + 1
 	kit.Turns[key] = index
 	local found = list[index]

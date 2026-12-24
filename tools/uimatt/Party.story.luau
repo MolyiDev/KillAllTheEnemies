@@ -8,7 +8,9 @@
 -- Moment: Rest (the host alone, Break the Crystals on Normal, a party of 4, Hard open, Nightmare next), Locked (Hard
 -- next, the first boss not killed yet), Unlock (Hard's padlock gives and Nightmare says what it asks), UnlockTwo (Hard,
 -- then Nightmare), UnlockEnter (the screen coming in with an unlock to play), Sealed (every rung past Hard untold: `--actions` presses Hell), Turn
--- (to the drill, whose ladder is untouched), Enter (the screen coming in), Pick (a mission not open yet put on the
+-- (to the drill, whose ladder is untouched), Story (Bravo's page with the drill not finished), StoryBoss (only its boss left), Buy (the drill's page a
+-- level short of it, for sale), Bought (the same, paid for: it unlocks and CREATE comes of the price), OpenEnter (the
+-- screen coming in with a mission reached to unlock), Enter (the screen coming in), Pick (a mission not open yet put on the
 -- page), Difficulty (Hell picked, every one open), Size (a party of 2), Access (friends), Join (a friend sits down), Votes (two friends vote, one changes their mind, both agree), Guest
 -- (a friend's own screen: the host picks Hard meanwhile), Create (CREATE: the corners close on the mission's badge and the view
 -- goes back up), Hurry (the last seconds to pick), Fling (the globe thrown by hand), for `rur-native sequence`.
@@ -69,6 +71,8 @@ for page, image in BakedLooks.Pages do
 end
 local HEADS = { "Molyi", "BananaLord", "Luna", "Fartshot" }
 local MOMENT_AT = 0.2
+-- The mission on the page as a moment starts, where it is not the first.
+local FIRST = { Story = 4, StoryBoss = 4, Buy = 2, Bought = 2, OpenEnter = 2 }
 
 local function swapImages(root: Instance)
 	-- On every change of Image too: a picture that follows a pick changes its id rather than being made again.
@@ -107,6 +111,11 @@ return {
 			"UnlockEnter",
 			"Sealed",
 			"Turn",
+			"Story",
+			"StoryBoss",
+			"Buy",
+			"Bought",
+			"OpenEnter",
 			"Enter",
 			"Pick",
 			"Difficulty",
@@ -122,6 +131,17 @@ return {
 	},
 	story = function(props)
 		local moment = props.controls.Moment()
+		-- As if every mission were in the game and had its product.
+		local lockOf = MissionsCore.LockOf
+		MissionsCore.LockOf = function(mission, standing)
+			local gate = MissionsCore.GateOf(mission)
+			local isStory = moment == "Story" or moment == "StoryBoss"
+			if isStory and gate and MissionsCore.LeftOf(gate, standing) then return "Story" end
+			return lockOf(mission, standing)
+		end
+		MissionsCore.PriceFor = function(mission, standing)
+			return if MissionsCore.LockOf(mission, standing) == "Level" then MissionsCore.ROBUX[mission.Name] else nil
+		end
 		local start = os.clock()
 		local at = start + MOMENT_AT
 		local isGuest = moment == "Guest"
@@ -152,7 +172,9 @@ return {
 			IsHost = source(not isGuest),
 			Members = source(if isWithFriends then { member(1, 0), member(2, 0), member(3, 0) } else { member(1, 0) }),
 			MapPins = source({}),
-			ChoosingAt = source(if moment == "Enter" or moment == "UnlockEnter" then at else -math.huge),
+			ChoosingAt = source(
+				if moment == "Enter" or moment == "UnlockEnter" or moment == "OpenEnter" then at else -math.huge
+			),
 			BossKills = source({}),
 			-- Normal's first boss killed, so Hard is open and Nightmare and Hell locked; every one open to pick Hell.
 			DifficultyBests = source({
@@ -164,6 +186,14 @@ return {
 				Drill = { 0, 0, 0, 0 },
 			}),
 			DifficultyShown = source({}),
+			MissionsDone = source({ Crystals = true, Drill = moment == "StoryBoss" }),
+			MissionsBought = source({}),
+			MissionsShown = source({}),
+			MissionOpenAt = source(
+				if moment == "OpenEnter" then at + PartyParts.MissionUnlock.AFTER_OPEN else -math.huge
+			),
+			MissionPoppedAt = source(-math.huge),
+			BuyAskedAt = source(-math.huge),
 			UnlockFrom = source(1),
 			UnlockAt = source(
 				if moment == "Unlock" or moment == "UnlockTwo"
@@ -171,10 +201,10 @@ return {
 					elseif moment == "UnlockEnter" then at + PartyParts.Unlock.AFTER_OPEN
 					else -math.huge
 			),
-			Level = source(4),
+			Level = source(if moment == "OpenEnter" then 5 else 4),
 			PickPlayers = source(4),
 			PickDifficulty = source(MapsCore.DIFFICULTIES[1]),
-			PickMission = source(1),
+			PickMission = source(if FIRST[moment] then FIRST[moment] else 1),
 			PickFriendsOnly = source(false),
 			MissionAt = source(-math.huge),
 			MissionFrom = source(1),
@@ -221,6 +251,15 @@ return {
 				state.DifficultyAt(os.clock())
 			end,
 			DifficultyShown = function() end,
+			BuyMission = function()
+				state.BuyAskedAt(os.clock())
+			end,
+			MissionShown = function()
+				state.MissionPoppedAt(os.clock())
+				local all = table.clone(state.MissionsShown())
+				all[PartyParts.PickedMission(state).Name] = true
+				state.MissionsShown(all)
+			end,
 			PickMission = function(id: number)
 				state.MissionFrom(state.PickMission())
 				state.PickMission(id)
@@ -245,6 +284,13 @@ return {
 		if moment == "Turn" then step(0, function()
 			actions.PickMission(2)
 		end) end
+		if moment == "Bought" then
+			step(0, function()
+				state.BuyAskedAt(-math.huge)
+				state.MissionOpenAt(os.clock())
+				state.MissionsBought({ Drill = true })
+			end)
+		end
 		if moment == "Difficulty" then step(0, function()
 			actions.PickDifficulty("Hell")
 		end) end
@@ -320,7 +366,7 @@ return {
 				Turn.Step(turn, places, dt)
 				-- From stepping on the pad: 1.35 s to the screen (Party.MAP_SECONDS), the first 1 of it on the pods.
 				local out, spin = 1, 0
-				if moment == "Enter" or moment == "UnlockEnter" then
+				if moment == "Enter" or moment == "UnlockEnter" or moment == "OpenEnter" then
 					out = math.clamp((now - at + 0.35) / 1.15, 0, 1)
 					spin = 1.5 * (1 - out) ^ 3
 				end

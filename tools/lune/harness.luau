@@ -98,6 +98,9 @@ local services = {
 		FindFirstChild = function()
 			return nil
 		end,
+		GetDescendants = function()
+			return {}
+		end,
 	},
 }
 

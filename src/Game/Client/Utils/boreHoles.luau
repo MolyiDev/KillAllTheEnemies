@@ -7,13 +7,16 @@
 -- floor falls back in and stays so. boreFx calls it and has everything it throws.
 -- Under a rock roof a hole can be made anywhere else too (Make: the missions' and the events' machines and crystals, which
 -- come at random spots): the rock is cut as it opens (rockCut) where a kept place hides its Lids. Four kinds are only ever
--- made (VFX.md 123; Assets/models/Events/BurstHole):
+-- made for what drills or tears (VFX.md 123; Assets/models/Events/BurstHole):
 --   Mega, the mission's giant drill's, roof and floor: an eight-sided mouth its body (12 studs each way) goes through and
 --     its feet (14.2) stand round. Standing (BreakFloor's isLeaving false) it is only a hot seam round the skid; leaving, it bursts.
 --   Gem, the event's drill's: the pods' hole, as bare as Mega's while it stands.
 --   Socket, where a crystal of the rain tore out of the roof (roof alone).
 --   Root, where a giant crystal burst out of the floor (floor alone), shut to everybody from the moment it opens, whose floor falls
 --     back in soon after Leave.
+--   Den and DenGem, the T-Rex's own in the dig's floor (floor alone, its story scenes'): plain rock, or his green crystal in it,
+--     and by what must be left clear of its debris: DenWay the way he dragged himself in, DenOut and DenGemOut the ground
+--     his feet come down on. A map with a sky has these too.
 -- boreFx opens the last two with what they throw (Tear, Erupt, Swallow).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
@@ -53,6 +56,8 @@ local Tune = table.freeze({
 	BESIDE = 26,
 	-- Holes made stay for the run, the oldest shut again past this many.
 	MOST_MADE = 36,
+	-- One stood there open (Stand) was broken this long ago: all it threw lies still.
+	LONG_AGO = 60,
 	-- One made is got ready this many boxes of rock a frame (rockCut.Prepare), after a frame for each of its models.
 	READY_BOXES = 3,
 })
@@ -90,6 +95,8 @@ export type TKind = {
 	Model: string?,
 	-- Whether nobody is let onto it from the moment it opens: what stands in it is no machine with a skid.
 	IsKept: boolean?,
+	-- Whether it throws nothing of its own as it stands and as its floor falls back: its scene throws all that is seen.
+	IsBare: boolean?,
 }
 local function drilled(mouth: number, shaft: number, deep: number, open: number, light: number): TKind
 	return {
@@ -137,6 +144,38 @@ local KINDS: { [string]: TKind } = {
 	},
 }
 
+local function den(open: number, heat: { Color3 }, cool: number, light: number, model: string): TKind
+	return {
+		Mouth = 8.4,
+		Shaft = 11,
+		Deep = 10.8,
+		Open = open,
+		Heat = heat,
+		Cool = cool,
+		Light = light,
+		RoofDark = 1,
+		RoofTorn = 1,
+		Model = model,
+		IsKept = true,
+		IsBare = true,
+	}
+end
+-- Torn by nothing hot.
+local COLD = table.freeze({ Color3.new(), Color3.new(), Color3.new(), Color3.new(), Color3.new() })
+-- His crystal's green, from alight to nearly out.
+local GREEN = table.freeze({
+	Color3.fromRGB(22, 120, 58),
+	Color3.fromRGB(16, 92, 44),
+	Color3.fromRGB(12, 72, 34),
+	Color3.fromRGB(8, 46, 22),
+	Color3.fromRGB(3, 22, 10),
+})
+KINDS.Den = den(1, COLD, 0.1, 1, "Den")
+KINDS.DenWay = KINDS.Den
+KINDS.DenOut = KINDS.Den
+KINDS.DenGem = den(1.8, GREEN, 30, 26, "DenGem")
+KINDS.DenGemOut = KINDS.DenGem
+
 -- The ground a machine standing in a hole keeps, which no debris comes up on: the pod's four legs and the way out of its door,
 -- the upgrade pod's four ways up to it. And what is still kept as it goes: whoever the pod let out stands before its door.
 local WAYS = table.freeze({ Vector2.new(0, 1), Vector2.new(1, 0), Vector2.new(0, -1), Vector2.new(-1, 0) })
@@ -154,7 +193,10 @@ for _, way in WAYS do
 end
 local LEAVING: { [string]: { brokenRim.TClear } } = {
 	Pod = { { From = Vector2.new(0, 5), To = Vector2.new(0, 12), Reach = 3 } },
+	DenWay = { { From = Vector2.new(0, 6), To = Vector2.new(0, 20), Reach = 3.4 } },
+	DenOut = { { From = Vector2.new(0, 7), To = Vector2.new(0, 24), Reach = 7.5 } },
 }
+LEAVING.DenGemOut = LEAVING.DenOut
 table.insert(STANDING.Pod, LEAVING.Pod[1])
 
 type TPiece = { Part: BasePart, Offset: CFrame }
@@ -502,14 +544,16 @@ local function isOverlapping(hole: THole, at: Vector3, half: number, isRoof: boo
 end
 
 -- A hole of `kind` (a Models.Events.BoreHole<kind>) over the floor point `at`, in its roof, its floor or both, for BreakRoof and BreakFloor
--- to open as at a place the map keeps: nothing shows until then, when an old one made there no bigger than it goes. False on a
--- map with no rock roof, or where a bigger hole or an open one of the map's own places is in the way: what comes there breaks
+-- to open as at a place the map keeps: nothing shows until then, when an old one made there no bigger than it goes. False for a roof's
+-- on a map with none, or where a bigger hole or an open one of the map's own places is in the way: what comes there breaks
 -- through plain rock.
 function boreHoles.Make(kind: string, at: Vector3, isRoof: boolean, isFloor: boolean): boolean
 	local arena = Workspace:FindFirstChild("Arena")
 	local ceiling = if arena then arena:FindFirstChild("Ceiling") else nil
 	local own = KINDS[kind]
-	if not arena or not ceiling or not own then return false end
+	-- A machine's comes with a rock roof alone (out of a sky it breaks no hole); his own dens are the open dig's.
+	local isDen = own ~= nil and (own.Model == "Den" or own.Model == "DenGem")
+	if not arena or not own or not (ceiling or isDen and not isRoof) then return false end
 	local half = own.Shaft
 	-- A ground's cells and studs end on whole studs, and a ground of its own runs on from them only about its middle: a floor's
 	-- is on the stud nearest `at` that puts its edges on the cells' own (odd ones).
@@ -538,7 +582,7 @@ function boreHoles.Make(kind: string, at: Vector3, isRoof: boolean, isFloor: boo
 	end
 
 	local roof: TMouth?, floor: TMouth? = nil, nil
-	if isRoof then
+	if isRoof and ceiling then
 		local height = bore.RoofOver(at)
 		local cut = if height
 			then rockCut.Plan({ ceiling }, at + Vector3.yAxis * height, half, own.Deep + 1, true)
@@ -608,6 +652,22 @@ function boreHoles.BreakFloor(at: Vector3, look: Vector3?, isLeaving: boolean, k
 	return true
 end
 
+-- A hole of `kind` (Make) in the floor at `at`, broken long ago by what faced `look`: open, or with `isFilled` the floor fallen back
+-- into it. False where there can be none.
+function boreHoles.Stand(kind: string, at: Vector3, look: Vector3, isFilled: boolean): boolean
+	if not boreHoles.Make(kind, at, false, true) then return false end
+	local now = clock
+	clock = now - Tune.LONG_AGO
+	local isBroken = boreHoles.BreakFloor(at, look, true, kind)
+	clock = now
+	local hole, mouth = holeAt(at, false, kind)
+	if not isBroken or not hole or not mouth then return false end
+	if not isFilled then return true end
+	hole.FilledAt = now - Tune.LONG_AGO / 2
+	if mouth.Rim then brokenRim.Settle(mouth.Rim, now - Tune.LONG_AGO / 2) end
+	return true
+end
+
 -- A drill still at the rock at `at` (the floor's, or with `isRoof` the roof's): it stays hot.
 function boreHoles.Rub(at: Vector3, isRoof: boolean)
 	local _, mouth = holeAt(at, isRoof)
@@ -620,6 +680,14 @@ function boreHoles.Leave(at: Vector3)
 	if not hole or hole.FilledAt then return end
 	hole.LeftAt = clock
 	hole.Ground = nil
+end
+
+-- The hole made at `at` gone at once, the floor whole again: its scene is over, and nothing of it is the match's.
+function boreHoles.Drop(at: Vector3)
+	for index = #holes, 1, -1 do
+		local hole = holes[index]
+		if hole.IsMade and ((hole.At - at) * FLAT).Magnitude < Tune.NEAR then unmake(index) end
+	end
 end
 
 -- What it threw up; dust where a plate slams back down.
@@ -664,6 +732,8 @@ local function stepPlug(hole: THole, mouth: TMouth, filledAt: number)
 	place(mouth.Plug, mouth.Frame * CFrame.new(0, -under, 0))
 end
 
+local function shedNothing() end
+
 -- Once a frame on boreFx's clock. `shed` lets dust out of a hot mouth; `fill` answers the floor falling back in at a place.
 function boreHoles.Step(
 	now: number,
@@ -680,6 +750,7 @@ function boreHoles.Step(
 	end
 	for _, hole in holes do
 		local floor, roof, kind = hole.Floor, hole.Roof, KINDS[hole.Kind]
+		local shedding = if kind.IsBare then shedNothing else shed
 		if roof and roof.IsOpen then
 			stepRim(roof, shed)
 			stepHeat(roof, kind, shed)
@@ -690,13 +761,13 @@ function boreHoles.Step(
 			hole.LeftAt = nil
 			hole.FilledAt = clock
 			if floor.Rim then brokenRim.Settle(floor.Rim, clock) end
-			fill(hole.At, kind.Mouth, kind.Heat == VIOLET)
+			if not kind.IsBare then fill(hole.At, kind.Mouth, kind.Heat == VIOLET) end
 		end
 		local filledAt = hole.FilledAt
 		local isBack = filledAt ~= nil and clock >= filledAt + Tune.FILL
 		holeWalls.Step(hole.Walls, hole.IsLeaving and not isBack, dt)
-		stepRim(floor, shed)
-		stepHeat(floor, kind, shed)
+		stepRim(floor, shedding)
+		stepHeat(floor, kind, shedding)
 		if filledAt then stepPlug(hole, floor, filledAt) end
 	end
 end

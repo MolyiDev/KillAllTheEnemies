@@ -29,7 +29,7 @@ end
 
 return table.freeze({
 	Robot = table.freeze({
-		Cheese = clip(97522029385493, 2.8, false, { Jump = 0.3 }, { { 0.05, "Wow" } }),
+		Cheese = clip(135372792314158, 2.8, false, { Jump = 0.3 }, { { 0.05, "Wow" } }),
 		SixSeven = clip(
 			74412241993712,
 			2.8,

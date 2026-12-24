@@ -36,12 +36,55 @@ Runs are in `runs/` (the 2026-12-17 ones below).
   receipt, the trial's question, the weapons' COLORS, WELCOME BACK, the gift's toast, a donation's rain, a spin, the
   daily gun, the index's and achievements' reveals, the theatre, a visit to the black market, the party's invite list,
   and `tutorial/lobby` (GOOBER's gifts).
+- **A match's bench is of the map it is on** (2026-12-24): only that map's enemies, bosses and missions are in it. The
+  Spider Cave is what a phone that joins the Game place gets; the Fossil Dig has the tutorial, the tomb's family, the
+  dinosaurs, the three T-Rexes and his story. `ofmap` asks for what differs by the map alone, and `@` and a map goes
+  there first: `bench @fossildig,ofmap` takes the runner to a fresh run on it and starts there by itself (`MatchService`'s
+  `goToMap`); in Studio, `--map=FossilDig`. A full bench is one on the cave, then that.
+- **What came with the cave** (2026-12-24): the map's places (`place/`), its crystals broken over a crowd and grown back
+  (`crystals/map`), each event's card (`card/`), the T-Rex's story (`story/`), the missions' own turns (the drill
+  fuelled and broken down, the T-Rex's ambushes and armor; `StagesCame` in the note), a boss's execution, and the
+  stall's relic, card, ability and dice bought as a player does. An enemy comes in no larger number than a wave leaves
+  alive (`MostAlive`; 4 for a body as big as the Long Neck): not to be compared with older runs of 30.
 - Something that goes on by itself is a case made with `Kit.Through` (a phase lasts until the next stage is reached). A
   card only the server sends is a line in `BenchService`'s `SHOWS`: sent to the runner alone, giving nothing.
 - `tutorial/whole` starts the run over, twice. `tutorial/lobby` takes the UZI and the Decoy's levels off the save as the
   console's `tutorial on` does; `BenchService` puts them back after the case, as the bench ends, or as the player leaves.
 - Not covered: Roblox's own menu over the match (the PAUSED card), a party's invitation from another player, other
   players' bodies, and what costs or gives for real (purchases, claims).
+
+## One long frame taken apart (`hitch.py`, 2026-12-24)
+
+`python3 tools/bench/hitch.py game <label> --map=FossilDig "12:mission trex" "22:boss crystaltrex"`: types each command, watches its seconds, and writes
+down every frame over 11 ms with its timers and what came into the world just before it. bench.py's profile is the last second of a phase, so a scene's
+first frame is never in it. Traps:
+
+- The profiler has a frame some frames late, and a gap can be Studio's or the PC's own (`SwapChainPresent` 10 ms and more, `IO::Request`): believe a frame only
+  when its timers add up, twice.
+- The probe's own reading shows as `Script_Unknown` on a worker (50 to 260 ms): it waits 1.5 s after one before the next step.
+- A console word is not how a player gets there: `mission trex` and the ambush come in one frame, where a real run knows its mission from the join. Judge the
+  second ambush (`mission crack`, `mission next`), or the second play of a scene.
+
+### The T-Rex's scenes and fight (2026-12-24, Studio on the PC, `runs/*hitch*`, `rexhitch-before`, `rexclean`)
+
+| The longest frame, ms | Before | After |
+| --- | --- | --- |
+| His entrance begins, all of it made ahead (a real run) | 58 | 19 to 24 |
+| His entrance ends | 49 | 16 to 24 |
+| The HUD back after it | 21 | under 11 |
+| An ambush once his things are built | 27 | 11 |
+| The next scene fetched after one (its pictures all at once) | 23 | under 11 |
+| His dive / his tail over the bench | 19 / 12 | 8 / 10 |
+
+- **What it was**: his crystals, slabs and rubble built in the frame he burst out; a scene's 400 parts destroyed, the next scene read (its data is 150 KB)
+  and fetched, and the light given back, all in its last frame; every root of the HUD moved in and out of a CanvasGroup in one frame each way; and
+  `Workspace:GetDescendants()` before an ending, to clear its sparks.
+- **His glow**: each write of it rebuilds his body (4.5 ms here), 85 of them in his entrance. Below High it now moves in steps of 0.4 at most every 0.4 s
+  (about 25). Not seen on a phone yet.
+- A scene played cold from the console still builds itself in its first frame (40 to 60 ms): no run does that.
+- His execution reads 18 one run and 51 the next, his death 5 to 24 frames over 16: `Prepare` and `SwapChainPresent`, Studio waiting for the graphics card, which
+  idle frames have too. A PC busy with other sessions' builds (a load of 30) made 150 long frames of nothing: look at the load first.
+- Not measured on the phone.
 
 ## Traps
 

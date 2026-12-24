@@ -20,6 +20,8 @@ local LOOK_FROM = 4
 local LOOK_UP = 200
 -- Half the biggest hole the map keeps (boreHoles' SHAFT).
 local KEPT_HALF = 8
+-- The cobwebs in the steps of the roof (tools/maps/webs.py).
+local CORNERS = "Corners"
 
 export type TSpec = {
 	-- Its hull: half across and how tall, off its floor. Its four feet: how far out on each axis, half across and how tall.
@@ -70,6 +72,22 @@ local function roofOver(ceiling: Instance, x: number, y: number, z: number): num
 	return if hit then distance + LOOK_FROM else nil
 end
 
+-- Whether what comes down over `at`, `half` studs each way, would come through a web of the map's (its `Silk`, whose
+-- meshes stand square to the world; the cobwebs up in the roof's corners, one mesh over all of the map, are not asked).
+local function isUnderSilk(at: vector, half: number): boolean
+	local arena = Workspace:FindFirstChild("Arena")
+	local silk = if arena then arena:FindFirstChild("Silk") else nil
+	if not silk then return false end
+	for _, web in silk:GetChildren() do
+		if not web:IsA("BasePart") or string.find(web.Name, CORNERS, 1, true) then continue end
+		local middle, size = web.Position, web.Size
+		if math.abs(middle.X - at.x) < size.X / 2 + half and math.abs(middle.Z - at.z) < size.Z / 2 + half then
+			return true
+		end
+	end
+	return false
+end
+
 local function isKept(at: vector, half: number): boolean
 	local arena = Workspace:FindFirstChild("Arena")
 	local places = if arena then arena:FindFirstChild("Places") else nil
@@ -108,7 +126,7 @@ function roofSites.IsEvenOver(at: vector, spec: { Mouth: number, Corner: number 
 	local ceiling = ceilingOf()
 	if not ceiling then return true end
 	local roof = roofOver(ceiling, at.x, at.y, at.z)
-	return roof ~= nil and isEven(ceiling, spec, at, roof)
+	return roof ~= nil and not isUnderSilk(at, spec.Mouth) and isEven(ceiling, spec, at, roof)
 end
 
 -- Whether what `spec` says can come in, stand and go on the floor at `at`, for all the map has to say.
@@ -117,7 +135,7 @@ function roofSites.IsFit(spec: TSpec, at: vector): boolean
 	if not ceiling then return true end
 	local roof = roofOver(ceiling, at.x, at.y, at.z)
 	if not roof or roof < spec.Roof or spec.KeepsOff and isKept(at, spec.Shaft) then return false end
-	if not isEven(ceiling, spec, at, roof) then return false end
+	if isUnderSilk(at, spec.Shaft) or not isEven(ceiling, spec, at, roof) then return false end
 
 	if not mapRoom.IsBare(at, Vector3.new(spec.Body * 2, spec.BodyTall, spec.Body * 2), 1) then return false end
 	for _, x in { -spec.FootOut, spec.FootOut } do

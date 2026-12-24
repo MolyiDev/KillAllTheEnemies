@@ -331,7 +331,8 @@ export type TProfile = {
 	-- Nil until the first, so adding it needed no store wipe.
 	BossKills: { [string]: number }?,
 	-- How many times this player was in the match as each boss fell, by the boss's data Name: its equipment's first
-	-- sure piece (EquipmentDropsService). Nil until the first, so no store wipe.
+	-- sure piece (EquipmentDropsService). Another version of a boss (TEnemy.VersionOf) counts under the boss's name and
+	-- under its own. Nil until the first, so no store wipe.
 	BossFights: { [string]: number }?,
 	-- How many of those in a row gave this player no new piece of the boss's, by its data Name: what makes the next one
 	-- sure (EquipmentCore.SURE). Nil until the first.
@@ -343,6 +344,10 @@ export type TProfile = {
 	-- The hardest difficulty the mission map has shown unlocking, by mission Name (its place in MapsCore.DIFFICULTIES):
 	-- one open past it still has its unlock to play. Nil until the first, so adding it needed no store wipe.
 	DifficultyShown: { [string]: number }?,
+	-- What this player has of each mission, by its Name (MissionsCore): its goal done with them in the run (its boss is
+	-- DifficultyBest's to say), opened with Robux before its level, and its unlock played on the mission map. Nil until the first of
+	-- them, so adding it needed no store wipe.
+	Missions: { [string]: { IsDone: boolean?, IsBought: boolean?, IsShown: boolean? } }?,
 	-- Game passes and one-time products, by name ("DoubleGems", "Vip", "StarterPack").
 	Entitlements: { [string]: boolean },
 	-- When the Starter Pack stops being offered to them (ShopCore.STARTER_SECONDS), os.time(). Nil until the first lobby

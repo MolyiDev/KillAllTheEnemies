@@ -203,6 +203,7 @@ local SWAPS = {
 	[Icons.Pictures.AuraLichWhite.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures8.png",
 	[Icons.Pictures.WaveTally.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures9.png",
 	[Icons.Pictures.MeteorCrystal.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures10.png",
+	[Icons.Pictures.CrystalTRex.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures57.png",
 	[Icons.Pictures.RelicGolemPebble.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures11.png",
 	[Icons.Pictures.RelicHuntersTally.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures12.png",
 	[Icons.Pictures.WeaponBoombox.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures13.png",
@@ -925,6 +926,7 @@ return {
 			"Mission",
 			"MissionBroken",
 			"MissionDone",
+			"MissionBossNext",
 			"DrillFuel",
 			"DrillDown",
 			"RexAmbush",
@@ -1502,7 +1504,12 @@ return {
 					hudState.Announce.At(os.clock() + DrillPanel.LEAVE_SECONDS)
 				end)
 			end
-		elseif moment == "Mission" or moment == "MissionBroken" or moment == "MissionDone" then
+		elseif
+			moment == "Mission"
+			or moment == "MissionBroken"
+			or moment == "MissionDone"
+			or moment == "MissionBossNext"
+		then
 			-- As MissionPanel.Sync and the controller's signals stamp it.
 			local function later(seconds: number, change: () -> ())
 				task.delay(MOMENT_AT + seconds, change)
@@ -1531,7 +1538,7 @@ return {
 					places[1].Health = 0.72
 				end)
 			else
-				local isLast = moment == "MissionDone"
+				local isLast = moment == "MissionDone" or moment == "MissionBossNext"
 				missionSeen.Goal.Id = 1
 				missionSeen.Goal.Done = if isLast then 4 else 2
 				missionSeen.Pair.IsUp = true
@@ -1566,7 +1573,7 @@ return {
 				if isLast then
 					later(2.2, function()
 						missionSeen.Goal.IsDone = true
-						say("MissionDone", "MISSION DONE", 1)
+						say(moment, "MISSION DONE", 1)
 					end)
 				end
 			end

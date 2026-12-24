@@ -16,9 +16,10 @@ The globe is the lobby's own in ror, the screen the game's own UI parts in rur.
 1. **Drop in with one goal**, on the HUD from landing to the end (CRYSTALS 0 / 6).
 2. **The waves go on as now**, auto-skip included. The mission is done on the map in the middle of them, in stages that
    each come on a later wave. Today's events stay as optional extras between the stages.
-3. **The mission done, the pods come**: today's rest (`RestService`, 45 s, EXTRACT at the pod's door, a full pod lifts
-   off), opened by the mission as by a boss. A boss's rest comes too while it is not done (the user's, 2026-12-20), and
-   going home then leaves the mission's prize behind.
+3. **The pods come with the boss's fall** and the shop (the user's, 2026-12-24): `RestService`'s rest, EXTRACT at the pod's door, a full
+   pod lifts off. The goal done before him brings none (NOW KILL THE BOSS!): the mission's story ends as he falls. Done after him, they
+   come right then, since the next boss is 20 waves off. His rest comes with the goal undone too (2026-12-20), and going home then leaves
+   the mission's prize behind. Until 2026-12-24 the goal done brought pods of its own, before the boss.
 4. **Extract or stay.** Staying is today's survival: pods again after each boss, each boss beaten adding its
    `EXTRACT_BONUS_PER_BOSS` (20%).
 
@@ -52,8 +53,8 @@ Rules (the user's, 2026-12-16, after "I see it as a really easy mission, I don't
 
 **How long** (`tools/lune/run.luau`, the average player, Normal): the wave 20 boss comes at about 9:00 solo and 6:40 for
 four, and takes about 3:00 and 2:30. The upgrade pod comes at waves 5, 10 and 15. With stages at waves 3, 7 and 12 a
-mission is done by about wave 13 (5 minutes solo) and **the first choice is whether to leave before the boss**, which the
-game has never asked.
+mission is done by about wave 13 (5 minutes solo), and the pods come with the boss's fall, about 12 minutes in (until 2026-12-24 at wave
+13, before him: "why the pods come before the boss?").
 
 ## 2. The missions
 
@@ -71,10 +72,17 @@ Each asks for something different: shoot targets, hold a spot, fight a boss, hun
 waves (Guard the drill + Rescue Bravo; the T-Rex + the crystals + Bravo). The troopers freed in it help with the rest. Bigger pays
 more. The pods come once all of it is done.
 
+**A ladder, for everybody** (the user's, 2026-12-24): a mission asks for the one before it **finished**, and then for its level **or its
+Robux** (Guard the Drill 49, Rescue Bravo 49, Kill the T-Rex 99: 197 for all of it). Robux skip the level, never the story: a payer sees
+every chapter in one sitting, and skips nothing a free player has to play. Finished is its goal done **and its boss killed** (the
+user's: the next opening shows what his ending left), in one run or two, on any difficulty, as a guest too. One out of the game is stepped over. No bundle of them all. In the game since
+that day (`MissionsCore.LockOf`, `PriceFor`, `ROBUX`; `tools/lune/story.luau`), its three products made the same day (the user's yes; `tools/shop/create_missions.py`):
+each price shows once the lobby is published, Bravo's and the T-Rex's once those missions are on. To watch: `MissionGoalDone`'s `First` by mission, for one nobody gets past.
+
 **Locked by level** (the user's): every mission is on the planet from the start, the ones ahead with the level they open at, so a new
 player sees what they are working toward. The levels follow the story (the user's, 2026-12-20): Break the crystals at once, Guard the
-drill at level 5, Rescue Bravo at 10, the T-Rex after it (15 for now). A run of about 20 waves is about a level (4% a wave and the
-mission's prize), so about four runs to the drill and five more to Bravo. **A player who has it can bring anybody they invite**,
+drill at level 5, Rescue Bravo at 7 (10 until 2026-12-24), the T-Rex after it (15 for now). A run of about 20 waves is about a level (4% a wave and the
+mission's prize), so about four runs to the drill and two or three more to Bravo. **A player who has it can bring anybody they invite**,
 whatever their level; a stranger walking onto the pad needs it themselves.
 
 Order to make them: crystals (nearly all of it exists, and it is the fiction's own: the crystals wake the dead), the
@@ -97,15 +105,15 @@ sets up the next. Every line is voiced (`BravoVoices/round3/ship.py`).
 | --- | --- | --- | --- | --- |
 | 1 | Break the crystals | 1 | "Bullets made from your shard can crack Bravo's crystal, but it grows right back. Something under the dig is feeding it. Go down and break it." | "The crystals down here are feeding Bravo's. Break all six." / "It worked! Bravo's crystal stopped growing back. Now we need a safe way to open it." |
 | 2 | Guard the drill | 5 | "Shooting Bravo's crystal open would hurt them. The lab can build a safer way, but it needs purer crystal, so deep that only a giant drill can reach it." | "The drill is on its way. Keep it running. Kills are its fuel." / "Samples secured. With these, the lab can build something stronger." |
-| 3 | Rescue Bravo | 10 | "With your samples the lab built the breaker. It opens the big crystals without hurting what is inside. Bravo has waited long enough." | "Kill monsters to charge the breaker. Free them one by one." / "All four are out. Welcome back, Bravo." |
-| 4 | Kill the T-Rex | 15 | "Bravo is home, but the T-Rex is not finished. His green heart grows its own crystal, and his armor is back. Break it and take him down." | "The T-Rex is awake, and he remembers you. Break his armor first." / "His heart has gone dark. Well done, Commander." |
+| 3 | Rescue Bravo | 7 | "With your samples the lab built the breaker. It opens the big crystals without hurting what is inside. Bravo has waited long enough." | "Kill monsters to charge the breaker. Free them one by one." / "All four are out. Welcome back, Bravo." |
+| 4 | Kill the T-Rex | 15 | "The T-Rex got away with Bravo's crystal. He has built himself a new heart and new armor out of it. Break them and take him down." | "The T-Rex is awake, and he remembers you. Break his armor first." / "His heart has gone dark. Well done, Commander." |
 
 - **The crystals that cannot be broken still cannot**: the dig's rooted violet ones (the field round Bravo) are the
   meteor's own, as Bravo's are; crystal rounds break the giant crystals that fall in a mission and the meteor shower's,
   and only the breaker opens a rooted one.
 - **The rocket has no chapter yet**: it stands as a mission of its own until the story needs it.
-- A chapter is never locked behind the one before by the story alone: what opens a mission stays the level (above), and
-  an invited friend of any level can land in a later one, so each chapter's words read on their own.
+- A chapter is locked behind the one before (the ladder, above; until 2026-12-24 its level alone opened it). An invited friend can
+  still land in a later one, so each chapter's words read on their own.
 
 #### The roots: which map each mission is on (the user's, 2026-12-22; in the game 2026-12-23, not playtested)
 
@@ -140,18 +148,18 @@ Dropped: young crystals under the ground and old ones above (nobody would expect
   | 1 | "Six of them are feeding Bravo's." | "Bullets made from your shard can crack Bravo's crystal, but it grows right back. Something under the dig is feeding it. Go down and break it." | "The crystals down here are feeding Bravo's. Break **all six**." (Determined) | "It worked! Bravo's crystal stopped growing back. Now we need a **safe way** to open it." (Glad) |
   | 2 | as today | "Shooting Bravo's crystal open would hurt them. The lab can build a safer way, but it needs purer crystal, so deep that only a giant drill can reach it." | as today | as today |
   | 3 | as today | as today | as today | as today |
-  | 4 | as today | "Bravo is home, but the T-Rex is not finished. His green heart grows its own crystal, and his armor is back. Break it and take him down." | "The T-Rex is awake, and he remembers you. Break his **armor** first." (Determined) | "His heart has gone dark. **Well done**, Commander." (Glad) |
+  | 4 | as today | "The T-Rex got away with Bravo's crystal. He has built himself a new heart and new armor out of it. Break them and take him down." | "The T-Rex is awake, and he remembers you. Break his **armor** first." (Determined) | "His heart has gone dark. **Well done**, Commander." (Glad) |
 - **In the cave the crystals burst out of the floor and walls**: nothing can fall there. The meteor shower is off or changed on it.
 - **The bosses trade places with their equipment**: PlanEquipment.md section "The Queen comes first". Both are
   in the game since 2026-12-23 (Balance.md sections 8 and 11).
 - **The switch did not wait for Rescue Bravo** (the user's, 2026-12-23), so after the tutorial nobody plays the dig until it or the T-Rex's mission
   is built, and the T-Rex can be met nowhere. What asked for him waits by itself and comes back with him: his page and his guards' on the
-  index, EXTINCT (out of 100%'s count), his two orders (`OrdersCore`, never dealt). His set cannot be won.
+  index, BONE TO PICK and EXTINCT (out of 100%'s count), his two orders (`OrdersCore`, never dealt). His set cannot be won.
 - `MapsCore.DEFAULT` (nobody's token) is the cave; the tutorial's own map is `MapsCore.TUTORIAL`, the dig.
-- Proposed, not answered: Bravo's level 10 -> about 7, being about 9 runs away, all in the cave; a violet vein across the
+- Bravo's level is 7 (the user's, 2026-12-24; 10 was about 9 runs away, all in the cave). Proposed, not answered: a violet vein across the
   planet joining the places, lit as the player gets on.
 
-#### The T-Rex's story: broken, escaped, remade (2026-12-23; agreed with the user; the two models are made since 2026-12-24 and wait for the user's look: `Assets/models/Bosses/TRex/story/STATUS.md`; nothing of it in the game)
+#### The T-Rex's story: broken, escaped, remade (2026-12-23; agreed with the user; in the game since 2026-12-24, both missions still switched off: `Assets/models/Bosses/TRex/story/INGAME.md`)
 
 The user's: the tutorial takes from him the crystal that woke him, so in mission 4 he is to feel **remade out of a lot of
 crystals, getting back what he lost**; the old T-Rex coming back whole in mission 3 made no sense; and what is left of him at
@@ -189,12 +197,12 @@ measured from him still hold. The wreck is made first; the crystal one is built 
   later in the run, since he got away.
 - **Mission 4, how he is remade**: broken violet crystals drag to his bones, turn green as they touch him and lock into place. Since 2026-12-24
   that is the MISSION's opening, not his entrance at wave 20: the ambushes show him whole long before it ("The scenes", below).
-- **After he dies in mission 4 the next boss is the Spider Queen (the bone one, today's; the red one is dead by then)**, never him again (she fights in the open on Baseplate
-  already). `MapsCore`'s `Bosses` is a list a map today: this asks for one a mission.
+- **After he dies in mission 4 the next boss is him again** (the user's, 2026-12-24; it was the Spider Queen, which "100% does not have any sense"): his bones go as he comes, his armor whole.
+  His two scenes play the first time alone, as every boss's (Architecture.md, StoryScenesService).
 
 **Mission 4's fight (the user's, 2026-12-24, on seeing the models; replaces "break a piece and he runs, its attack gone for good")**. What was wrong: today's
 boss with a new skin would be underwhelming, so would losing his own attacks at waves 5 and 10, before the fight they are for, and with a
-wave every 25 s or so a stop for each visit is one long pause. Nothing of it is built.
+wave every 25 s or so a stop for each visit is one long pause. Built 2026-12-24 (INGAME.md).
 
 1. **During the waves: ambushes, and nothing stops.** About three before the boss, some 15 s each: he bursts out of the sand while the wave goes on. No
    intro, no bar, no held crowd, no shield. Each shows ONE crystal attack: the tail, then the rain, then the breath. Shooting him (anywhere on him) **cracks**
@@ -210,7 +218,7 @@ wave every 25 s or so a stop for each visit is one long pause. Nothing of it is 
 
    Breaking him makes him more dangerous, never less.
 3. **He moves unlike the wreck.** Armored: a heavy walk and idle, the club dragged behind him. The heart: hunched, fast, desperate. The bite stays; the charge
-   leaves a trail of crystal spikes; the dive comes up in a burst of crystals. **Gone: the stomp and quake, the bone spines, the four guards.**
+   leaves crystal spikes where it ends; the dive comes up in a small burst of crystals (both cut down 2026-12-24: "too much crystal" in his normal attacks). **Gone: the stomp and quake, the bone spines, the four guards.**
 4. **He is harder than the wreck** (the user's, 2026-12-24: "make sure this one is harder than the damaged one"). The wreck keeps today's strength and never more. He is harder by what he asks: more
    health in all (armor and heart; proposed 1.4 times the wreck's, about 4 minutes solo against 3), three attacks the wreck has not, shorter rests between moves with each piece gone, and two dangers at once in the last
    phase (a ring and a line). Never by a blow worth a full health bar, nor a warning shorter than a player can answer (PlanBosses.md; the `boss-dodge-target` memory). Measured with `tools/lune/run.luau` and the dodge
@@ -224,8 +232,11 @@ heavy walk**, filmed and shown before anything is wired. The clips are made on t
 club must not cross where today's clips never took them.
 
 **The words**: GOOBER's two voiced lines of chapter 4 stay as they are. Its page says where his crystal came from (proposed):
-"Bravo is home, but the T-Rex got away with the crystal that held them. He has built himself a new heart and new armor out of
-it. Break them and take him down."
+"The T-Rex got away with Bravo's crystal. He has built himself a new heart and new armor out of it. Break them and take him
+down." (Shortened 2026-12-24 to stay at the other pages' size.)
+
+**Built 2026-12-24, both missions still off** (`mission trex`; Architecture.md, MissionsService): the mission is done as he dies, whatever is cracked, so ARMOR 0 / 3 is progress and never the end; an ambush
+waits for an event, the pod and a boss, and they for it; the page's words above are in `Data/Missions/TRex`.
 
 **It needs chapters 1 and 2 moved to the cave first**: until then the old T-Rex is their boss, on the dig, right after the Cannon broke him.
 
@@ -239,10 +250,11 @@ along: mission 1 is fought against her shell, mission 2 against what was in it.
 | Mission 1 (Break the crystals) | **the bone Queen**, today's model | Beaten, she climbs her last thread and hangs still; her back cracks and red shines out |
 | Mission 2 (Guard the drill) | **the red Queen**: red body, steel blades, scraps of her old bone still on her, her eggs on her back | **She dies for good** (the user's, 2026-12-24, on the film in which she fell and lived: "it survives?"): she flees up her great web, her eggs burst, and it comes down with her |
 
-- **Both stories end in a death that rewards**: the red Queen's in mission 2, the crystal T-Rex's in mission 4. After him, mission 4's next boss is **the bone Queen**, today's, never the red one again.
+- **Both stories end in a death that rewards**: the red Queen's in mission 2, the crystal T-Rex's in mission 4. If the run goes on they come back all the same, with no scene.
 - **Each mission has one version of its boss**, a second one in the same run too: a mission starts over each time it is played, and nobody minds
-  (the user's). The one exception is the T-Rex of mission 4, who never comes back after dying.
+  (the user's).
 - **Her shell hangs from the cave's roof all through mission 2**, split open: it tells the story to who left mission 1 before its boss.
+- **In the game since 2026-12-24** (`Assets/cinematics/queen_story/INGAME.md`): both missions have her as their boss, the red one with a fight of her own since that evening (PlanBosses.md, "The Red Queen's own fight", which replaces the three moves and the 4,000 health proposed below), their six scenes and the shell.
 - **What it takes**: one new model (the red Queen, on today's rig and at today's size, so her clips carry over), the shell with no light in it
   (whole, cracked, split, smashed), about 8 clips and the scenes'. The red Queen's first round is `Assets/models/Bosses/Spider/story/`
   (`STATUS.md`): body and eggs, two meshes; the ground warnings are pink and violet, so a red body does not hide them. She must not look like the black market's Queen, who stays somebody else.
@@ -253,7 +265,31 @@ along: mission 1 is fought against her shell, mission 2 against what was in it.
 - **Proposed, not answered, before the boss**: at each of the drill's sites silk comes down from the dark roof and wraps the drill, which stops until the silk is
   shot off. Only the silk is seen, never her.
 
-#### The scenes: each mission's opening, its boss's entrance and ending (agreed 2026-12-24; missions 3 and 4 filmed the same day, liked after round 3, `Assets/cinematics/trex_story/`, nothing in the game; missions 1 and 2, the Queen's, filmed 2026-12-24, sent, not judged: `Assets/cinematics/queen_story/README.md`)
+#### Rescue Bravo, decided (the user's, 2026-12-24): how it plays, and the breaker
+
+- **How a run goes**: all four shut in from the landing. At waves 3, 6, 9 and 12 three monsters come glowing; each one killed sends its piece of the
+  key flying to the breaker by itself, nothing to pick up. Three pieces, and the breaker starts on one crystal: **the crystals get angry and raise the dead until
+  it is open** (without that rush the mission was only 12 marked monsters). All four out, the pods.
+- **Each crystal is angrier than the last** (the user's yes, 2026-12-24, to "should it be harder?"; `breakerTune.ANGER`): alone, 4, 6, 8, then 10 of the dead every 1.9 s, at most 16, 24, 34 and 45 of them standing, half as many again an extra player. Doc's
+  crystal answers the ray's second strike, and Kane's the last two, with a **Stone Colossus** out of the sand on the squad's side. Doc's stays when the crystal bursts, for the squad and Doc to finish; Kane's burst takes everything, the second giant still half out of the floor. Not
+  defending the breaker: that is Guard the Drill. An opening still cannot fail and lasts 14.4 s. Numbers to be tuned on a real run.
+- **A trooper freed follows the squad** and fights for the rest of the run (never holding the pit). **Monsters ignore them**: they cannot be hurt.
+  Each does about **10% of the squad's damage**, its kills' Gold shared by the squad.
+- **Level 7** (10 before): 10 was about nine runs in the cave first.
+- **The breaker is a giant tuning fork** (`Assets/models/Missions/Breaker/breaker.py`, round 1 made 2026-12-24, passed; Models.md 139): a crystal
+  rung at its own note comes apart and the trooper in it feels nothing. The key is one long crystal in three pieces, put together in the air between the prongs,
+  so how much of it is there is how far along the squad is. Whole, the fork tips at Bravo's crystal and a hammer strikes its heel, **once a piece: crack, crack,
+  open**. Its base holds four small samples, lit one a trooper freed. 30 studs tall, so it is also the place's mark from afar.
+- **It stands back and fires a ray** (the user's, 2026-12-24: "I like it more if its a little far away, mostly to make its ray really good"): 64 studs from the
+  crystals, exactly where the tutorial leaves them, west of the pit (the user's, 2026-12-24): `breakerTune.SITES`. That sand was also the trader's stall's and the T-Rex scenes' stage: through the whole
+  mission the stall and its pods come down 36 studs west and 68 north of their place (`StoryScenesCore.ShopBy`, `arenaMap.MoveStall`: clear of the crystals and of what his scenes leave there; the Mythic Chest without its shaft), and his three scenes play at -114, 0 (`StoryScenesCore.BRAVO_STAGES`).
+- **Built** (2026-12-24, `Enabled = false` until the user has seen it): Architecture.md, MissionsService; its effects VFX.md 131. Checked by `tools/lune/bravomission.luau`,
+  filmed in ror (`Assets/effects/breaker`), played alone in Studio by the console with no script error. Round 2 of the ray the same day (the user's: "more buildup", "juicier"): an opening is 14.4 s, a charge before each strike. An opening's sounds are its own since 2026-12-24 (`Assets/sounds/Review/Breaker`); its fall, landing, legs and the pieces locking in still borrow the drill's and the pods' (`breakerShow`'s
+  CUES). Not yet: the user's word to switch it on, a squad, a phone, a whole run by play, the balance with four helpers.
+- **No outlines on the four** (the user's, 2026-12-24: "I don't think is needed"): they come half out of their crystals instead, as in the tutorial, which has the same crystals (`TutorialCore.BravoCrystals`).
+- **Open**: The carriers' mark on the screen is a bolt: no picture of the key's piece has been made.
+
+#### The scenes: each mission's opening, its boss's entrance and ending (agreed 2026-12-24; missions 3 and 4 filmed the same day, liked after round 3, `Assets/cinematics/trex_story/`, in the game and played in Studio the same day; missions 1 and 2, the Queen's, filmed 2026-12-24, sent, not judged: `Assets/cinematics/queen_story/README.md`)
 
 The user's: a scene as the mission STARTS too, to make players wonder what comes and play the whole run to the boss, never too revealing; and a boss's
 ending goes on in the next mission's opening.
@@ -266,9 +302,13 @@ ending goes on in the next mission's opening.
 | 4. Kill the T-Rex | 8 s. Under the sand, his skull with that crystal in its teeth. It turns green from his teeth out; more scrape in and lock on, still violet, faster and faster, in close shots only. His heart beats twice and the green runs through all of him, his eye blazes, black | 18 s. The ground beats like a heart. He tears his way out with his armor cracked, comes at the squad, finds them with one eye, smashes the ground with his tail so that crystals rise all round him. He sinks low, everything dark but his heart, and roars at the sky; he bites down and stands there heaving: **CRYSTAL T-REX** | 14 s. His heart beats too fast and cannot be held: rays break out of it, everything is drawn in, and it bursts, all his crystal off him. The green goes dark from his tail to his head, he takes one more step and falls apart into plain bones. Last, his eye goes out: the one that lit up at the tutorial's end. The day comes back over the dig: **EXTINCT** |
 
 - **An opening never promises what the next waves do not bring** (the user's, 2026-12-24: "nothing happens after it goes straight at them because they need to go through like 15-20 waves first"): it ends on what does come next.
-- **The dig is at dusk while he lives and the day comes back as he dies** (proposed, in the death's film).
+- **Mission 4's day ends as he draws near** (the user's, 2026-12-24): a sunny landing, the sun going down as the way to him fills, through a red evening, to his scenes' own sky while he is
+  up, and the sun out again with his death, as in its film (`Client/Utils/missionDusk`). **Rescue Bravo's goes down with its bar too** (the same day): dark as the Broken one comes, a red evening
+  once he has got away, dark again on the way to the next (`TMission.Sunset`).
 - **Their names** (the user's, 2026-12-24): **Broken T-Rex** (mission 3) and **Crystal T-Rex** (mission 4); under them, proposed, THE FALLEN TYRANT and THE TYRANT REBORN. Shown on the entrance's card and the boss bar.
-- **Round 3 of her films** (2026-12-24, `Assets/cinematics/queen_story/ROUND3.md` has the user's notes): the cave gets her webs in the Web of Fortune's style (Maps.md 21), she stands on her great web in the openings and in mission 1's entrance, and mission 2's opening shows her climbing off it instead of in a flash.
+- **Round 4 of her films** (2026-12-24, `Assets/cinematics/queen_story/ROUND4.md`; sent, not judged; 17, 21, 15, 20, 21 and 20 s): she has a DEN, a black hole in the roof over her great web (Maps.md 21), and is in it between scenes; her blades are no longer sharpened; both roars have effects; both jumps have a push. In mission 2 the shell hangs in the map from the opening until her entrance.
+- **Round 5 of her films** (2026-12-24, `Assets/cinematics/queen_story/ROUND5.md`; passed, all six in the Game place, mission 1's scream since then ONE): every roar comes out of her MOUTH (VFX.md 132), no rays off her; eyes swell alight and die down, never a snap; in mission 1 she climbs back up on her legs and jumps from the web without a pose; in mission 2 she turns round while the lens is away, comes down while her legs are planted, and the shell has lost the half of its face that she wears.
+- **Round 3 of her films** (2026-12-24, `Assets/cinematics/queen_story/ROUND3.md` has the user's notes; sent, not judged; 14, 19, 15, 15, 21 and 19 s): the cave gets her webs in the Web of Fortune's style (Maps.md 21), she stands on her great web in the openings and in mission 1's entrance, and mission 2's opening shows her climbing off it instead of in a flash.
 - **What the Queen's films changed in the table** (2026-12-24, round 2): both her openings end on the first wave climbing out, not on her (the user's note on the T-Rex's: "and then what happens? nothing"): in mission 1 her taps on the thread call them, in mission 2 a piece of the shell she shakes loose falls among the pods. Lengths 13, 17, 15, 13, 20 and 16 s.
   Mission 1's ending cuts into mission 2's opening on one frame. Her second name on the card is proposed: RED QUEEN, OUT OF HER SHELL.
 - **An opening never shows the boss whole, nor says a name**, and GOOBER does not explain it: his line stays the mission's. The T-Rex's shows the
@@ -276,7 +316,7 @@ ending goes on in the next mission's opening.
 - **An opening stands by itself**: the mission is done by about wave 13 and the boss comes near 20, so many players never saw the ending before it.
 - **When they play** (proposed): an opening for each player until they have beaten that mission's boss (`TProfile.DifficultyBest` knows, by mission), skipped by
   each for themselves. An ending every time, between the boss falling and the pods, skipped as an entrance is, by the whole squad holding.
-- **As the mission is done and its pods come, one sign of the boss and no scene** (proposed): the cave shakes and the silk trembles, or something passes
+- **As the mission's goal is done, one sign of the boss and no scene** (proposed; no pods come then since 2026-12-24): the cave shakes and the silk trembles, or something passes
   under the sand. Going home then is going home without knowing.
 - **The bone Queen's Death clip goes** in mission 1: she has to stay whole to hang there. Its start (the legs giving way) is kept.
 - **Order**: the red Queen's model, then the bone Queen's ending and the drill's opening as one film, shown before the T-Rex's.
@@ -337,7 +377,7 @@ The user's (2026-12-16): INVITE on the map, the friends choose where to go with 
 - A friend turns their own globe. Their panel is the same, its difficulty and party tiles showing the host's and not pressed; where the
   host has CREATE they read that the host is choosing.
 - **The time left** (`CHOOSE_SECONDS`, 30) starts over as a friend comes in, 90 s at most in all.
-- What opens a mission is the host's level: whoever they invite comes along (section 2).
+- What opens a mission is the host's own story and level, or their Robux: whoever they invite comes along (section 2).
 - If the host leaves while choosing, the next member is the host and the map stays up.
 - Server: joining by invite during `Choosing`, a vote a member (the mission's id, checked against what is offered) sent to the party.
 

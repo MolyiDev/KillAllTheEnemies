@@ -37,4 +37,5 @@ return table.freeze({
 	SpiderQueen = 102,
 	BrokenTRex = 103,
 	CrystalTRex = 104,
+	RedQueen = 105,
 })

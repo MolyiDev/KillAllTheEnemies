@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Makes the achievements' badges on Roblox, the ones of catalog.json that have no id yet.
+"""Makes the achievements' badges on Roblox, the ones of catalog.json that have no id yet, and puts right the ones there
+whose words the game has changed since (name, description and picture; free).
 
     python3 tools/badges/publish.py                              what is left, today's free ones and the cost: makes nothing
     python3 tools/badges/publish.py --create --max-cost 0        only the free ones left today
@@ -35,6 +36,8 @@ KEYS = ("ROBLOX_CONFIGS_API_KEY_PROD", "ROBLOX_CONFIGS_API_KEY")
 SCOPE, OPERATION = "legacy-universe.badge", "manage-and-spend-robux"
 PUBLIC = "https://badges.roblox.com/v1"
 CREATE = "https://apis.roblox.com/legacy-badges/v1/universes/{}/badges"
+UPDATE = "https://apis.roblox.com/legacy-badges/v1/badges/{}"
+ICON = "https://apis.roblox.com/legacy-publish/v1/badges/{}/icon"
 PAID_BY_GROUP = 2
 
 
@@ -55,15 +58,15 @@ class Refused(RuntimeError):
     """Roblox answered no (a 4xx): nothing was made, and nothing was paid."""
 
 
-def request(url, key=None, body=None, content_type=None):
+def request(url, key=None, body=None, content_type=None, method=None):
     headers = {"User-Agent": "badge-publisher/1.0"}
     if key:
         headers["x-api-key"] = key
     if content_type:
         headers["Content-Type"] = content_type
     try:
-        with urllib.request.urlopen(urllib.request.Request(url, data=body, headers=headers), timeout=30) as answer:
-            return json.loads(answer.read())
+        with urllib.request.urlopen(urllib.request.Request(url, data=body, headers=headers, method=method), timeout=30) as answer:
+            return json.loads(answer.read() or b"{}")
     except urllib.error.HTTPError as error:
         detail = error.read().decode(errors="replace")
         if key:
@@ -141,8 +144,41 @@ def check(catalog):
             raise RuntimeError(f"{badge['name']}: too long for Roblox (50 and 1,000 characters)")
 
 
-def create(catalog, badge, cost, key):
+def multipart(fields, file_field, icon):
+    """The body and content type of a form of `fields` with the picture at `icon` as `file_field`."""
     boundary = uuid.uuid4().hex
+    parts = [
+        f'--{boundary}\r\nContent-Disposition: form-data; name="{name}"\r\n\r\n{value}\r\n'.encode()
+        for name, value in fields.items()
+    ]
+    parts.append(
+        f'--{boundary}\r\nContent-Disposition: form-data; name="{file_field}"; filename="badge.png"\r\n'
+        "Content-Type: image/png\r\n\r\n".encode() + (ROOT / icon).read_bytes() + b"\r\n"
+    )
+    parts.append(f"--{boundary}--\r\n".encode())
+    return b"".join(parts), f"multipart/form-data; boundary={boundary}"
+
+
+def outdated(catalog, there):
+    """The badges on Roblox whose words are not the game's any more."""
+    live = {badge["id"]: (badge["name"], badge["description"]) for badge in there}
+    return [badge for badge in catalog["badges"]
+            if badge["badgeId"] in live and live[badge["badgeId"]] != (badge["name"], badge["description"])]
+
+
+def update(badge, key):
+    """Its picture, then its words: they are what outdated() sees, so a run cut short between the two does both again."""
+    try:
+        request(ICON.format(badge["badgeId"]), key, *multipart({}, "Files", badge["icon"]))
+    except Refused as error:
+        print(f"{badge['name']}: its picture was refused ({error}).\n  Put {badge['icon']} on it by hand: Creator Hub, "
+              "Engagement > Badges.")
+    words = json.dumps({"name": badge["name"], "description": badge["description"]}).encode()
+    request(UPDATE.format(badge["badgeId"]), key, words, "application/json", "PATCH")
+    print(f"{badge['name']}: now says \"{badge['description']}\"", flush=True)
+
+
+def create(catalog, badge, cost, key):
     fields = {
         "name": badge["name"],
         "description": badge["description"],
@@ -151,17 +187,7 @@ def create(catalog, badge, cost, key):
         "isActive": "true",
         "idempotencyKey": badge["createKey"],
     }
-    parts = [
-        f'--{boundary}\r\nContent-Disposition: form-data; name="{name}"\r\n\r\n{value}\r\n'.encode()
-        for name, value in fields.items()
-    ]
-    parts.append(
-        f'--{boundary}\r\nContent-Disposition: form-data; name="files"; filename="badge.png"\r\n'
-        "Content-Type: image/png\r\n\r\n".encode() + (ROOT / badge["icon"]).read_bytes() + b"\r\n"
-    )
-    parts.append(f"--{boundary}--\r\n".encode())
-    answer = request(CREATE.format(catalog["universeId"]), key, b"".join(parts),
-                     f"multipart/form-data; boundary={boundary}")
+    answer = request(CREATE.format(catalog["universeId"]), key, *multipart(fields, "files", badge["icon"]))
     return int(answer["id"])
 
 
@@ -199,10 +225,13 @@ def main():
     there = badges_there(universe)
     found = reconcile(catalog, there)
     left = [badge for badge in catalog["badges"] if not badge["badgeId"]]
+    changed = outdated(catalog, there)
     price, free = price_and_free(universe)
     print(f"{len(catalog['badges'])} achievements, {len(there)} badges on Roblox, {found} found again, {len(left)} to make")
     if not args.create:
         plan(left, price, free)
+        for badge in changed:
+            print(f"\n  to put right: {badge['name']}: {badge['description']}")
         print("\nDry run: nothing was made or written. --create makes them.")
         return
 
@@ -210,6 +239,8 @@ def main():
     require_scope(key)
     if found:
         save(catalog)
+    for badge in changed:
+        update(badge, key)
     spent = made = 0
     for badge in left:
         if args.limit and made >= args.limit:

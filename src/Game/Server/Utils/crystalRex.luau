@@ -8,12 +8,10 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Services = script.Parent.Parent.Services
 local CharacterService = require(Services.CharacterService)
-local DefenseService = require(Services.DefenseService)
 local EnemiesService = require(Services.EnemiesService)
 local EnemyAttacksService = require(Services.EnemyAttacksService)
 local BossesCore = require(ReplicatedStorage.Shared.Core.BossesCore)
 local EnemiesCore = require(ReplicatedStorage.Shared.Core.EnemiesCore)
-local TelegraphCore = require(ReplicatedStorage.Shared.Core.TelegraphCore)
 local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
 local Components = require(ReplicatedStorage.GlobalShared.ECS.Components)
 local Tags = require(ReplicatedStorage.GlobalShared.ECS.Tags)
@@ -45,7 +43,7 @@ end
 local Tune = table.freeze({
 	-- ClubSwing: the club crosses each sector of his front (degrees off the way he faced) in turn, all of them warned of
 	-- from SWING_SHOWN, and its crystals fly on low along the fan's lines, FAN_FROM to FAN_TO studs out.
-	SWING_SHOWN = 0.55,
+	SWING_SHOWN = 0.8,
 	SWING_SECTORS = table.freeze({
 		table.freeze({ Degrees = -60, At = 1.58 }),
 		table.freeze({ Degrees = 0, At = 1.7 }),
@@ -60,12 +58,21 @@ local Tune = table.freeze({
 	FAN_LANDS = 2.05,
 	-- A fan's line with less floor than this before a wall is not thrown.
 	FAN_LEAST = 6,
-	-- CrystalBreath: its cone is on the floor from BREATH_SHOWN until the stream has crossed it; it hurts this many
-	-- degrees either side of the stream, and a Row stands where it met the floor, a leg every so many degrees.
-	BREATH_SHOWN = 0.5,
-	BREATH_HALF = 6,
+	-- CrystalBreath: its cone cut in slices from his right to his left (degrees off the way he faces), all warned of from
+	-- BREATH_SHOWN, each landing as the stream is over its middle (BossesCore.BreathAngle) and leaving a Row where it met
+	-- the floor, up over the seconds the stream takes to cross it. One breath hits a player once.
+	-- Each laps a hair over the next: he aims at his target, whose place would be the very seam between two, in neither.
+	BREATH_SHOWN = 0.85,
+	BREATH = shape({ Shape = "Cone", Angle = 15, Radius = 30, DamageScale = 0.9 }),
+	BREATH_SLICES = table.freeze({
+		table.freeze({ Degrees = -37.25, At = 1.97, Crosses = 0.3 }),
+		table.freeze({ Degrees = -22.35, At = 2.13, Crosses = 0.17 }),
+		table.freeze({ Degrees = -7.45, At = 2.36, Crosses = 0.22 }),
+		table.freeze({ Degrees = 7.45, At = 2.58, Crosses = 0.2 }),
+		table.freeze({ Degrees = 22.35, At = 2.81, Crosses = 0.24 }),
+		table.freeze({ Degrees = 37.25, At = 3.08, Crosses = 0.3 }),
+	}),
 	BREATH_ROW_AT = 27,
-	BREATH_LEG = 14,
 	-- The Rows keep this far (degrees) inside the cone's own edges.
 	BREATH_EDGE = 43,
 	BREATH_ROW_STAYS = 5,
@@ -76,20 +83,23 @@ local Tune = table.freeze({
 	ROW_SCALE = 0.2,
 	ROW_EVERY = 0.6,
 	ROW_SINKS = 0.3,
-	-- A charge leaves them along its run from this far on, up this long after he has passed.
-	TRAIL_FROM = 8,
-	TRAIL_LEAST = 8,
+	-- A charge leaves them where it ends, over the last of its run, up this long after he has passed. Few and soon gone,
+	-- as the dive's: the user found both moves drowned in crystal (2026-12-24).
+	TRAIL_LONG = 14,
+	TRAIL_LEAST = 22,
 	TRAIL_AFTER = 0.12,
-	TRAIL_STAYS = 5,
-	-- A dive comes up in a star of them this many ways, STAR_AFTER its circle, from STAR_FROM studs out.
-	STAR = shape({ Shape = "Line", Width = 5, Radius = 25, DamageScale = 0.5 }),
-	STAR_WAYS = 6,
-	STAR_FROM = 5,
-	STAR_TO = 30,
-	STAR_LEAST = 14,
+	TRAIL_STAYS = 1.8,
+	-- A dive comes up in a star of them this many ways, STAR_AFTER its circle, from STAR_FROM studs out (its circle's edge).
+	STAR = shape({ Shape = "Line", Width = 5, Radius = 13, DamageScale = 0.5 }),
+	STAR_WAYS = 4,
+	STAR_FROM = 14,
+	STAR_TO = 27,
+	STAR_LEAST = 20,
 	STAR_AFTER = 0.3,
 	STAR_RISES = 0.15,
-	STAR_STAYS = 2.5,
+	STAR_STAYS = 1.2,
+	-- Told to a player shown him late, what stands already comes up in this.
+	LATE_RISE = 0.1,
 	-- A break throws this many crystals that stand in the floor, each its own slice of the way round him, this far out.
 	SHARDS_A_PIECE = 4,
 	SHARD_FAR = table.freeze({ 15, 34 }),
@@ -100,11 +110,11 @@ local Tune = table.freeze({
 	-- PULL_SHOWN, landing PULL_LANDS after they are hauled out, up to PULL_NEAR studs from him, from PULL_FAR at most;
 	-- and with the roar as many thrown out again (between these), one at each player and the rest all round.
 	PULL_BEATS = table.freeze({ 0.8, 1.62, 2.34, 2.96 }),
-	PULL_SHOWN = 2.4,
+	PULL_SHOWN = 2.7,
 	PULL_HAUL = 3.48,
-	PULL_LANDS = 0.25,
+	PULL_LANDS = 0.3,
 	PULL_FIRST = 0.44,
-	PULL_NEXT = 0.05,
+	PULL_NEXT = 0.025,
 	PULL_NEAR = 6,
 	PULL_FAR = 60,
 	PULL_ROAR = 4.62,
@@ -116,7 +126,7 @@ local Tune = table.freeze({
 	THROWN_LEAD = 0.85,
 	-- The heart's ring: jumped, or outrun to its end. Its warning is on the floor RING_WARNED before it leaves him.
 	-- While he is in a move no ring leaves him, until his health share is under LATE: then a line and a ring come at once.
-	RING = shape({ Kind = "Shockwave", Radius = 42, Speed = 30, DamageScale = 0.5 }),
+	RING = shape({ Kind = "Shockwave", Radius = 36, Speed = 30, DamageScale = 0.4 }),
 	RING_WARNED = 0.65,
 	LATE = 0.125,
 	-- An ambush: the floor heaves under its circle this long before he is through it, and his club comes down behind him.
@@ -127,10 +137,15 @@ local Tune = table.freeze({
 	-- Between two of its attacks, and how long past its time a move may still hold it up here.
 	AMBUSH_REST = 1.2,
 	AMBUSH_OVERTIME = 6,
+	-- With all his armor off and his heart not bare yet, no blow takes him under this share of the last piece's line.
+	HEART_STOP = 0.5,
 	-- Out of reach for as long as this, and let go as he is through the floor.
 	UNDER_IMMUNITY = 1e9,
 	RISE_IMMUNITY = 0.05,
 })
+
+-- For the headless dodge measure (tools/lune/boss.luau).
+crystalRex.Tune = Tune
 
 export type TAmbushOptions = {
 	At: vector,
@@ -152,19 +167,6 @@ export type TAmbushOptions = {
 }
 
 type TRow = { From: vector, To: vector, At: number, Rise: number, Until: number }
-type TBreath = {
-	Telegraph: number,
-	Index: number,
-	Position: vector,
-	Yaw: number,
-	StartedAt: number,
-	Tempo: number,
-	Damage: number,
-	Angle: number,
-	LegFrom: number,
-	Hit: { [any]: boolean },
-	HitDefenses: { [number]: boolean },
-}
 type TAmbush = {
 	Options: TAmbushOptions,
 	IsUp: boolean,
@@ -185,7 +187,6 @@ export type TRex = {
 	RingAt: number,
 	PullUntil: number,
 	Swing: { StartedAt: number, Tempo: number, Length: number, Yaw: number, Position: vector }?,
-	Breath: TBreath?,
 	-- The crystals standing in the floor, by their number, for the next pull.
 	Shards: { [number]: vector },
 	Rows: { TRow },
@@ -216,6 +217,17 @@ export type TBody = {
 export type TTools = {
 	FireMove: (boss: any, move: number, index: number, from: vector, to: vector, value: number, tempo: number?) -> (),
 	Schedule: (boss: any, time: number, run: () -> ()) -> (),
+	-- The same word to one player alone.
+	TellMove: (
+		player: Player,
+		boss: any,
+		move: number,
+		index: number,
+		from: vector,
+		to: vector,
+		value: number,
+		tempo: number
+	) -> (),
 	SetBusy: (boss: any, index: number, untilTime: number) -> (),
 	Place: (boss: any, position: vector, yaw: number?) -> (),
 	-- Takes it off whatever it is doing: its run, its turn, what it had yet to land and its warnings.
@@ -229,7 +241,6 @@ export type TTools = {
 }
 
 local tools: TTools = nil :: any
-local reusableDefenses: { number } = {}
 
 function crystalRex.Bind(lent: TTools)
 	tools = lent
@@ -344,7 +355,7 @@ local function breakPiece(boss: TBody, rex: TRex, piece: number, now: number, po
 	end
 
 	tools.Cancel(boss)
-	rex.Swing, rex.Breath, rex.Slide = nil, nil, slide
+	rex.Swing, rex.Slide = nil, slide
 	-- What stands in the floor to sting goes with it: the fall is the squad's.
 	table.clear(rex.Rows)
 	rex.PullUntil = 0
@@ -458,90 +469,37 @@ local function startSwing(
 	end)
 end
 
-local breathWarnings: { [TData.TEnemyAttack]: TData.TEnemyAttack } = {}
--- The breath's cone as a warning only: the stream crossing it does the hitting (stepBreath).
-local function breathWarning(attack: TData.TEnemyAttack): TData.TEnemyAttack
-	local kept = breathWarnings[attack]
-	if kept then return kept end
-	local made = table.clone(attack)
-	made.IsWarningOnly = true
-	table.freeze(made)
-	breathWarnings[attack] = made
-	return made
-end
-
 local function startBreath(
 	boss: TBody,
 	rex: TRex,
 	index: number,
-	attack: TData.TEnemyAttack,
 	now: number,
 	position: vector,
 	yaw: number,
 	tempo: number
 )
+	local edge = Tune.BREATH_EDGE
 	tools.Schedule(boss, now + Tune.BREATH_SHOWN * tempo, function()
-		-- A hair past the stream, so it is still there to be asked as the last of it passes (IsInsideWarning).
-		local delay = (BossesCore.BREATH_TO - Tune.BREATH_SHOWN) * tempo + 0.1
-		local from = BossesCore.BreathAngle(0)
-		rex.Breath = {
-			Telegraph = EnemyAttacksService.Telegraph(boss.Entity, breathWarning(attack), position, yaw, delay),
-			Index = index,
-			Position = position,
-			Yaw = yaw,
-			StartedAt = now,
-			Tempo = tempo,
-			Damage = (EnemyWorld:get(boss.Entity, Components.Damage) or 0) * attack.DamageScale,
-			Angle = from,
-			LegFrom = from,
-			Hit = {},
-			HitDefenses = {},
-		}
+		local hit = {}
+		for _, slice in Tune.BREATH_SLICES do
+			local delay = (slice.At - Tune.BREATH_SHOWN) * tempo
+			local way = yaw + math.rad(slice.Degrees)
+			EnemyAttacksService.Telegraph(boss.Entity, Tune.BREATH, position, way, delay, nil, hit)
+		end
 	end)
-end
 
--- Where the breath meets the floor `angle` off the way he faces; nil where its warning does not reach.
-local function breathSpot(breath: TBreath, angle: number): vector?
-	local edge = math.rad(Tune.BREATH_EDGE)
-	local flat = breath.Position + ahead(breath.Yaw + math.clamp(angle, -edge, edge)) * Tune.BREATH_ROW_AT
-	local spot = vector.create(flat.x, tools.FloorAt(flat.x, flat.z, breath.Position.y), flat.z)
-	return if EnemyAttacksService.IsInsideWarning(breath.Telegraph, spot) then spot else nil
-end
-
--- The stream crossing its cone: whoever it passes over is hit once, and its crystals stand where it met the floor.
-local function stepBreath(boss: TBody, rex: TRex, breath: TBreath, now: number)
-	local clip = (now - breath.StartedAt) / breath.Tempo
-	if clip < BossesCore.BREATH_FROM then return end
-	local angle = BossesCore.BreathAngle(clip)
-	local half = math.rad(Tune.BREATH_HALF)
-	local low, high = breath.Angle - half, angle + half
-	breath.Angle = angle
-
-	local function isCrossed(feet: vector): boolean
-		local x, z = TelegraphCore.ToLocal(breath.Position, breath.Yaw, feet)
-		local at = math.atan2(x, z)
-		return at >= low and at <= high and EnemyAttacksService.IsInsideWarning(breath.Telegraph, feet)
+	local half = (Tune.BREATH.Angle or 0) / 2
+	for _, slice in Tune.BREATH_SLICES do
+		tools.Schedule(boss, now + (slice.At - slice.Crosses / 2) * tempo, function()
+			local first = yaw + math.rad(math.max(slice.Degrees - half, -edge))
+			local last = yaw + math.rad(math.min(slice.Degrees + half, edge))
+			local from, fromLength = spotAlong(position, first, Tune.BREATH_ROW_AT)
+			local to, toLength = spotAlong(position, last, Tune.BREATH_ROW_AT)
+			-- A wall in the way: the stream meets it short of where a Row would stand.
+			if math.min(fromLength, toLength) < Tune.BREATH_ROW_AT - 1 then return end
+			raiseRow(boss, rex, index, from, to, slice.Crosses * tempo, Tune.BREATH_ROW_STAYS)
+		end)
 	end
-	for characterEntity, rootPart, humanoid in CharactersQuery do
-		if breath.Hit[characterEntity] or not isCrossed(getCharacterFeet(rootPart, humanoid, 0)) then continue end
-		breath.Hit[characterEntity] = true
-		CharacterService.Damage(characterEntity, breath.Damage, boss.Entity)
-	end
-	table.clear(reusableDefenses)
-	for _, id in DefenseService.GetInRadius(breath.Position, Tune.BREATH_ROW_AT, reusableDefenses) do
-		local at = DefenseService.GetPosition(id)
-		if breath.HitDefenses[id] or not at or not isCrossed(at) then continue end
-		breath.HitDefenses[id] = true
-		DefenseService.Damage(id, breath.Damage, boss.Entity)
-	end
-
-	local isOver = clip >= BossesCore.BREATH_TO
-	if isOver or angle - breath.LegFrom >= math.rad(Tune.BREATH_LEG) then
-		local from, to = breathSpot(breath, breath.LegFrom), breathSpot(breath, angle)
-		breath.LegFrom = angle
-		if from and to then raiseRow(boss, rex, breath.Index, from, to, 0.12, Tune.BREATH_ROW_STAYS) end
-	end
-	if isOver then rex.Breath = nil end
 end
 
 local function throwRing(boss: TBody, center: vector, warned: number)
@@ -646,7 +604,7 @@ function crystalRex.Start(
 	if name == "ClubSwing" then
 		startSwing(boss, rex, index, attack, now, position, yaw, tempo)
 	elseif name == "CrystalBreath" then
-		startBreath(boss, rex, index, attack, now, position, yaw, tempo)
+		startBreath(boss, rex, index, now, position, yaw, tempo)
 	elseif name == "CrystalPull" then
 		startPull(boss, rex, index, attack, now, position, tempo)
 	end
@@ -672,16 +630,16 @@ function crystalRex.FarYaw(
 	return if length + 1 >= distance then aim else nil
 end
 
--- A charge begins its run from `from`: crystals stand along it behind him.
+-- A charge begins its run from `from`: crystals stand behind him where it ends.
 function crystalRex.OnRun(boss: TBody, index: number, from: vector, direction: vector, length: number, speed: number)
 	local rex = boss.Rex
-	local trail = length - Tune.TRAIL_FROM
-	if not rex or trail < Tune.TRAIL_LEAST then return end
-	local first, last = from + direction * Tune.TRAIL_FROM, from + direction * length
-	tools.Schedule(boss, TimeCore.EnemyClock + Tune.TRAIL_FROM / speed + Tune.TRAIL_AFTER, function()
+	if not rex or length < Tune.TRAIL_LEAST then return end
+	local starts = length - Tune.TRAIL_LONG
+	local first, last = from + direction * starts, from + direction * length
+	tools.Schedule(boss, TimeCore.EnemyClock + starts / speed + Tune.TRAIL_AFTER, function()
 		local start = vector.create(first.x, tools.FloorAt(first.x, first.z, from.y), first.z)
 		local stop = vector.create(last.x, tools.FloorAt(last.x, last.z, from.y), last.z)
-		raiseRow(boss, rex, index, start, stop, trail / speed, Tune.TRAIL_STAYS)
+		raiseRow(boss, rex, index, start, stop, Tune.TRAIL_LONG / speed, Tune.TRAIL_STAYS)
 	end)
 end
 
@@ -786,7 +744,7 @@ local function goUnder(
 	local options = ambush.Options
 	ambush.IsLeaving = true
 	tools.Cancel(boss)
-	rex.Swing, rex.Breath = nil, nil
+	rex.Swing = nil
 	table.clear(rex.Rows)
 	EnemyWorld:set(entity, Components.Immunity, Tune.UNDER_IMMUNITY)
 	EnemyWorld:set(entity, Components.Velocity, vector.zero)
@@ -840,7 +798,6 @@ function crystalRex.New(entity: any, kit: TData.TEnemyBoss, options: TAmbushOpti
 		RingAt = 0,
 		PullUntil = 0,
 		Swing = nil,
-		Breath = nil,
 		Shards = {},
 		Rows = {},
 		StungAt = {},
@@ -867,6 +824,15 @@ function crystalRex.IsAmbush(rex: TRex?): boolean
 	return rex ~= nil and rex.Ambush ~= nil
 end
 
+-- How far his armor is off, and the share of his health no blow takes him under until the next step of it: the next
+-- piece's line, then half of what is left until his heart is bare. An ambush has none (he cannot die in it).
+function crystalRex.StopShare(rex: TRex): (number, number?)
+	if rex.Ambush then return 0, nil end
+	if rex.IsHeartOpen then return PIECES + 1, nil end
+	local lines = rex.Armor.Lines
+	return rex.Broken, if rex.Broken < PIECES then lines[rex.Broken + 1] else lines[PIECES] * Tune.HEART_STOP
+end
+
 -- Whether `attack` is one of his now: an ambush's one move, else by how many of his pieces are off.
 function crystalRex.IsOpen(rex: TRex?, attack: TData.TEnemyAttack): boolean
 	if not rex then return true end
@@ -883,6 +849,20 @@ end
 
 function crystalRex.Cooldown(rex: TRex?, attack: TData.TEnemyAttack): number
 	return if crystalRex.IsAmbush(rex) then Tune.AMBUSH_REST else attack.Cooldown
+end
+
+-- `player` has just been shown him: what of his crystals stands in the floor is told them as it is now, so nothing they
+-- cannot see stings them.
+function crystalRex.ShowStanding(boss: TBody, rex: TRex, player: Player)
+	local now = TimeCore.EnemyClock
+	for number, spot in rex.Shards do
+		tools.TellMove(player, boss, EBossMoves.Shard, 0, spot, spot, Tune.LATE_RISE, number)
+	end
+	for _, row in rex.Rows do
+		local rise = math.max(row.At + row.Rise - now, Tune.LATE_RISE)
+		local stays = row.Until - now - rise
+		if stays > 0 then tools.TellMove(player, boss, EBossMoves.Row, 0, row.From, row.To, rise, stays) end
+	end
 end
 
 -- A frame of him, before BossService moves him or picks his next move.
@@ -904,8 +884,6 @@ function crystalRex.Step(boss: TBody, rex: TRex, now: number, position: vector, 
 			rex.Swing = nil
 		end
 	end
-	local breath = rex.Breath
-	if breath then stepBreath(boss, rex, breath, now) end
 	stepRows(boss, rex, now)
 	if rex.IsHeartOpen and not rex.FellAt then stepHeart(boss, rex, now, position, share) end
 end

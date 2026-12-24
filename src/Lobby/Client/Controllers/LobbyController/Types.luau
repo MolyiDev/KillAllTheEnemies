@@ -133,6 +133,15 @@ export type TLobbyState = {
 	-- hardest difficulty whose unlock this player has been shown.
 	DifficultyBests: Source<{ [string]: { number } }>,
 	DifficultyShown: Source<{ [string]: number }>,
+	-- By mission Name (TProfile.Missions): the ones this player finished, bought before their level, and has seen unlock.
+	MissionsDone: Source<{ [string]: boolean }>,
+	MissionsBought: Source<{ [string]: boolean }>,
+	MissionsShown: Source<{ [string]: boolean }>,
+	-- When the padlock of the mission on the page starts to give (-math.huge for none: Parts.MissionLock), when one last
+	-- gave, and when a mission was last asked for with Robux.
+	MissionOpenAt: Source<number>,
+	MissionPoppedAt: Source<number>,
+	BuyAskedAt: Source<number>,
 	-- The unlocks playing on the mission on the page: when the first padlock starts to give (-math.huge for none), and
 	-- the hardest difficulty shown open before them. The next ones follow (Parts.DifficultyLocks).
 	UnlockAt: Source<number>,
@@ -305,6 +314,9 @@ export type TLobbyActions = {
 	PickDifficulty: (difficulty: string) -> (),
 	-- The page has just shown difficulty `index` (MapsCore.DIFFICULTIES) of its mission unlocking.
 	DifficultyShown: (index: number) -> (),
+	-- Asks to open the mission on the page with Robux, and the page has just shown it unlocking.
+	BuyMission: () -> (),
+	MissionShown: () -> (),
 	-- Puts a mission on the page (a friend choosing with the host votes for it too), and the next one round (1) or the one
 	-- before (-1).
 	PickMission: (id: number) -> (),

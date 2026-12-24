@@ -355,6 +355,7 @@ end
 -- sheet), in map pixels: the four where they stood, the dead closing on them, the T-Rex up before them and his crack
 -- back to the pit. Each line lost on the big screen goes out here too.
 local DIG_MAP = "rbxassetid://92027557993562"
+Screens.DIG_MAP = DIG_MAP
 local MAP = 48
 local PIT = Vector2.new(26, 23)
 local BRAVO = Vector2.new(14.5, 32.5)

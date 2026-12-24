@@ -743,7 +743,7 @@ local function deedCard(
 	local isMine, clock, at, elapsed, isStanding =
 		moment.IsMine, moment.Clock, moment.At, moment.Elapsed, moment.IsStanding
 	local deed = derive(function(): TDeed
-		if isMine() then last = DEEDS[announce.Kind()] end
+		if isMine() then last = DEEDS[announce.Kind()] or last end
 		return last
 	end)
 	local accent = function(): Color3

@@ -67,6 +67,7 @@ local Down = require(script.Down)
 local HealthUpgrade = require(script.HealthUpgrade)
 local Gold = require(script.Gold)
 local Hotbar = require(script.Hotbar)
+local EventKinds = require(script.EventKinds)
 local EventPanels = require(script.EventPanels)
 local Icons = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Icons)
 local Items = require(script.Items)
@@ -2588,13 +2589,24 @@ end)
 -- crystals, the drill) and closes once it is done.
 MissionsController.OnBegun:Connect(function()
 	local data = MissionsController.DataOf()
-	announce(if data and data.Name == "TRex" then "TRexOn" else "MissionOn", Translate.Mark("MISSION"), 0)
+	-- One with no words of its own yet says the crystals'.
+	local own = if data then `Mission{data.Name}On` else "MissionOn"
+	announce(if EventKinds[own] then own else "MissionOn", Translate.Mark("MISSION"), 0)
 end)
 
 MissionsController.OnDone:Connect(function()
 	local data = MissionsController.DataOf()
-	local kind = if data and data.Name == "TRex" then "TRexDone" else "MissionDone"
-	announce(kind, Translate.Mark("MISSION DONE"), 0, EventPanels.Mission.LEAVE_SECONDS)
+	-- The pods wait for its boss (MissionsService) unless he has gone. When his death is what did it (the T-Rex), the way
+	-- to the next one is not told yet, but his rest is owed already.
+	local isPastBoss = MatchController.IsRestOwed or MatchController.BossWayNumber > 1
+	local ending = if isPastBoss then "Done" else "BossNext"
+	local own = if data then `Mission{data.Name}{ending}` else `Mission{ending}`
+	announce(
+		if EventKinds[own] then own else `Mission{ending}`,
+		Translate.Mark("MISSION DONE"),
+		0,
+		EventPanels.Mission.LEAVE_SECONDS
+	)
 end)
 
 MissionsController.OnStageStarted:Connect(function(stage)

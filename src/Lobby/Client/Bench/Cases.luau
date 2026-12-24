@@ -16,16 +16,19 @@ local DailyController = require(script.Parent.Parent.Controllers.DailyController
 local IndexController = require(script.Parent.Parent.Controllers.IndexController)
 local InviteGiftController = require(script.Parent.Parent.Controllers.InviteGiftController)
 local LobbyController = require(script.Parent.Parent.Controllers.LobbyController)
+local PartyParts = require(script.Parent.Parent.Controllers.LobbyController.Party.Parts)
 local LobbyEnteringController = require(script.Parent.Parent.Controllers.LobbyEnteringController)
 local LobbyTutorialController = require(script.Parent.Parent.Controllers.LobbyTutorialController)
 local OrdersController = require(script.Parent.Parent.Controllers.OrdersController)
 local RangeController = require(script.Parent.Parent.Controllers.RangeController)
 local ShopController = require(script.Parent.Parent.Controllers.ShopController)
 local SpinsController = require(script.Parent.Parent.Controllers.SpinsController)
-local ProfileController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.ProfileController)
+local TitleToastController = require(script.Parent.Parent.Controllers.TitleToastController)
+local TitlesController = require(script.Parent.Parent.Controllers.TitlesController)
 local BlackMarketCore = require(ReplicatedStorage.GlobalShared.Core.BlackMarketCore)
 local MissionsCore = require(ReplicatedStorage.GlobalShared.Core.MissionsCore)
 local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
+local TitlesCore = require(ReplicatedStorage.GlobalShared.Core.TitlesCore)
 local AfkCore = require(ReplicatedStorage.Shared.Core.AfkCore)
 local LairCore = require(ReplicatedStorage.Shared.Core.LairCore)
 local PadsCore = require(ReplicatedStorage.Shared.Core.PadsCore)
@@ -144,7 +147,7 @@ local function addParty(cases: { Types.TCase })
 			Seconds = 4,
 			Run = function()
 				-- The step may have come to a mission not open yet.
-				LobbyController.PickMission(MissionsCore.FirstFor(ProfileController.Level).Id)
+				LobbyController.PickMission(MissionsCore.FirstFor(PartyParts.Standing(LobbyController.State)).Id)
 				LobbyController.StartParty()
 			end,
 		},
@@ -201,6 +204,21 @@ local function addShows(cases: { Types.TCase })
 			{ Name = "go", Seconds = 1.5, Run = Kit.Show("GiftToastGone") },
 		},
 		IsUp = InviteGiftController.IsShowing,
+	})
+	-- A title not owned: the server marks only owned ones as toasted, so the save does not change.
+	table.insert(cases, {
+		Name = "show/title toast",
+		Before = function()
+			inTheClear()
+			for _, title in TitlesCore.TITLES do
+				if TitlesController.State.Owned()[title.Id] or TitlesController.State.Seen()[title.Id] then continue end
+				TitlesController.PutBack({ title.Id })
+				return nil
+			end
+			return "every title is owned"
+		end,
+		Phases = { { Name = "come", Seconds = 6 } },
+		IsUp = TitleToastController.IsShowing,
 	})
 	table.insert(cases, {
 		Name = "show/donation",

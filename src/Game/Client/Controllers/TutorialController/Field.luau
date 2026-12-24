@@ -1,17 +1,18 @@
 -- The tutorial's crystal field as this client draws it (PlanTutorial.md sections 1 and 3): every crystal the server
 -- laid (TutorialService/Field) as the meteor shower's own cluster (meteorPieces), standing under Workspace.Arena so a
 -- shot lands on it and never breaks it. Bravo's four are the first four, a trooper inside each (bravoSquad), unseen
--- until the scan reaches them: from then a Highlight shows each through the crystal from anywhere (the user's,
--- 2026-12-20: four of them, over the crowd's 255; the tutorial's crowd is never near its cap; the crystal itself stays
--- solid, not a little clear: the outline is what shows them).
+-- until the scan reaches them, half out of their crystals from then on (bravoShut). The first time the player's own view
+-- has them after it, one pulse shows all four's shapes through everything, and no more: left on, their outlines lay over the
+-- scenes after it (the user's, 2026-12-24).
 -- A plain module: TutorialController owns the field and steps it.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 local Scan = require(script.Parent.Scan)
-local Commander = require(script.Parent.Parent.StationController.Commander)
 local bravoFace = require(script.Parent.Parent.Parent.Utils.bravoFace)
+local bravoShut = require(script.Parent.Parent.Parent.Utils.bravoShut)
 local bravoSquad = require(script.Parent.Parent.Parent.Utils.bravoSquad)
+local crystalWhite = require(script.Parent.Parent.Parent.Utils.crystalWhite)
 local meteorFx = require(script.Parent.Parent.Parent.Utils.meteorFx)
 local meteorPieces = require(script.Parent.Parent.Parent.Utils.meteorPieces)
 local mummyFx = require(script.Parent.Parent.Parent.Utils.mummyFx)
@@ -36,16 +37,16 @@ type TCrystal = {
 	IsSwept: boolean,
 	-- The field's clock a shot last sparked on it at.
 	HitAt: number,
-	-- Bravo's: where its trooper stands (on the floor under its spire, facing out), where they are shut in it (Tune.LIFT
-	-- up in the spire, turned to who they are after: SHUT), the trooper once made, and its light from within.
+	-- Bravo's: where its trooper stood when it took them (their root, facing out), where they are caught in it now (half
+	-- out of its spire: bravoShut), the trooper once made, and its light from within.
 	Stand: CFrame?,
 	Body: CFrame?,
 	Trooper: Model?,
 	Inner: PointLight?,
 	-- The field's clock it bursts up out of the sand at with its effects (Grow from a point), nil once it has.
 	BurstAt: number?,
-	-- The trooper's shape through the crystal, how lit it and the light within are (1 as they are found, 0 at
-	-- rest) and as last written (-1: not yet).
+	-- The trooper's shape while the pulse shows it, how lit the light within is (1 as they are found, 0 at rest) and as
+	-- last written (-1: not yet).
 	Outline: Highlight?,
 	Flare: number,
 	FlareShown: number,
@@ -67,10 +68,13 @@ export type TField = {
 	-- Every crystal's place, those past #Crystals not built yet (buildSome), and whether they wait under the sand (Bury).
 	Specs: { TSpec },
 	IsBuried: boolean,
-	-- No outline is shown on the four any more (Unmark).
-	IsUnmarked: boolean?,
-	-- Whether the scan has found Bravo's four.
+	-- Whether the scan has found Bravo's four; how long they have been in the player's view since, the field's clock the
+	-- view is looked at next and the one their pulse began at, and whether it is done with (seen, or never to be).
 	IsFound: boolean?,
+	SeenFor: number,
+	LookAt: number,
+	PulseAt: number?,
+	IsPulsed: boolean?,
 	ByPart: { [BasePart]: TCrystal },
 	Folder: Folder,
 	Clock: number,
@@ -132,20 +136,30 @@ local Tune = table.freeze({
 	SPEED_MAX = 1.2,
 	SPEED_JITTER = 0.04,
 	SPEED_APART = 0.05,
-	-- The crystal grew up round Bravo's four and carried them up in it, this far off the sand: against its own light,
-	-- clear of its rock, where each can be made out from across the dig.
-	LIFT = 2.4,
 	-- Lights only on these: Bravo's and the biggest (a light on every crystal is light for nothing at a distance).
 	LIT_SIZE = 2.4,
-	-- Each trooper once seen: a dark shape with a white edge (the user's, 2026-12-21: over a light one, so each is made
-	-- out against the pale prisms), lit to FLARE as they are found, settling back to the dark at
-	-- FLARE_RATE a second in FLARE_STEPS steps.
+	-- The light within each settles from its flare at FLARE_RATE a second in FLARE_STEPS steps.
+	FLARE_RATE = 3,
+	FLARE_STEPS = 24,
+	-- The pulse, once the four's middle has been SEEN_FOR seconds (looked at every SEEN_EVERY) within SEEN_MARGIN of the screen's edges, no further than
+	-- SEEN_REACH and nothing of the map before it: each a dark shape with a white edge (the user's, 2026-12-21: over a light
+	-- one, so each is made out against the pale prisms), struck to FLARE over PULSE_IN, settled to the dark by PULSE_DARK,
+	-- held to PULSE_HOLD, gone by PULSE_OUT; its crystal white with it, a ring out of the four.
+	SEEN_FOR = 0.3,
+	SEEN_EVERY = 0.1,
+	SEEN_MARGIN = 0.12,
+	SEEN_REACH = 170,
 	SHAPE = Color3.fromRGB(26, 14, 60),
 	SHAPE_CLEAR = 0.1,
 	SHAPE_EDGE = Color3.fromRGB(255, 255, 255),
 	FLARE = Color3.fromRGB(236, 214, 255),
-	FLARE_RATE = 3,
-	FLARE_STEPS = 24,
+	PULSE_IN = 0.09,
+	PULSE_DARK = 0.5,
+	PULSE_HOLD = 1.25,
+	PULSE_OUT = 1.9,
+	PULSE_WHITE = 0.85,
+	PULSE_RING = 26,
+	PULSE_RING_SECONDS = 0.6,
 	-- A crystal raising its dead (Raise) beats as the mission's giant crystal does toward its raise
 	-- (MissionsController/Kinds/Crystals): a fuse of RAISE_FUSE seconds run down to RAISE_LEFT, then let go on the
 	-- raise in a breath, a pulse out to RAISE_RING studs a size of it, RAISE_CHIPS chips and a flash; its tick heard
@@ -196,25 +210,8 @@ local Tune = table.freeze({
 -- A trooper waits this far under its spire until the scan finds it.
 local HIDDEN_DEPTH = 600
 local FLAT = Vector3.new(1, 0, 1)
-
--- How each of Bravo's four was taken, each on their own tell (Bravo.md: the scene changes, never the person): their pose
--- (Commander's), who they face (one of the others, by index; nil: out), turned that much more, how much higher in the
--- spire than the rest (Kane bent over Doc); and their gun: held, or
--- turned in the fist (Turn), or, Mira's alone, out of her hands and caught past them (Caught: the handle from the root).
-type TShut = { Pose: string, Faces: number?, Yaw: number, Up: number, Turn: CFrame?, Caught: CFrame? }
-local SHUT: { TShut } = table.freeze({
-	{ Pose = "ShutReyes", Faces = nil, Yaw = 0.7, Up = 0, Turn = nil, Caught = nil },
-	{ Pose = "ShutKane", Faces = 4, Yaw = 0.35, Up = 0.6, Turn = CFrame.Angles(-0.75, 0, 0), Caught = nil },
-	{
-		Pose = "MiraChase",
-		Faces = nil,
-		Yaw = 0.4,
-		Up = 0,
-		Turn = nil,
-		Caught = CFrame.new(1.6, 3.2, -4.4) * CFrame.Angles(0, -0.5, 0) * CFrame.Angles(0.6, 0, 0.6),
-	},
-	{ Pose = "DocCover", Faces = 2, Yaw = -0.6, Up = -0.7, Turn = nil, Caught = nil },
-} :: { TShut })
+-- Bravo's four are the field's first crystals.
+local BRAVO = #TutorialCore.BRAVO
 
 -- The field's next crystal, stood up grown, or under the sand once the field is buried.
 local function build(field: TField)
@@ -223,8 +220,12 @@ local function build(field: TField)
 	local folder = field.Folder
 	local turn = CFrame.Angles(0, spec.Yaw, 0)
 	local crystal = meteorPieces.NewCrystal(9000 + i, spec.Look, spec.At, turn, Tune.FOREVER, spec.Size)
+	local isBravo = i <= BRAVO
+	if isBravo then
+		local _, keeps, stumps = TutorialCore.BravoCluster(i)
+		meteorPieces.Trim(crystal, keeps, stumps)
+	end
 	meteorPieces.Show(crystal)
-	local isBravo = i <= 4
 	local isLit = isBravo or spec.Size >= Tune.LIT_SIZE
 	crystal.Light.Enabled = isLit
 	-- Shots land on it (sightCast takes the arena's parts), its chips in its colour.
@@ -270,13 +271,8 @@ local function build(field: TField)
 	collider.CanCollide, collider.CanQuery, collider.CanTouch = true, false, false
 	collider.Parent = folder
 	if isBravo then
-		-- Under its spire (the cluster's first prism, stood upright), their boots on the dig's floor as they stood
-		-- when it took them, facing out from the four.
-		local spire = crystal.Prisms[1]
-		local foot = (CFrame.new(spec.At) * turn * spire.Foot).Position
-		local out = Vector3.new(math.sin(spec.Yaw), 0, math.cos(spec.Yaw))
-		local at = Vector3.new(foot.X, spec.At.Y + 3, foot.Z)
-		entry.Stand = CFrame.lookAt(at, at + out)
+		-- Their boots on the dig's floor as they stood when it took them, facing out from the four.
+		entry.Stand = TutorialCore.BravoStood(i, spec.At, spec.Yaw) + Vector3.new(0, 3, 0)
 		local inner = Instance.new("PointLight")
 		inner.Color = TutorialCore.VIOLET
 		inner.Range = 10
@@ -332,23 +328,21 @@ function Field.New(specs: { TSpec }): TField
 		Fading = nil,
 		FadingFrom = 0,
 		FadingAt = 0,
+		SeenFor = 0,
+		LookAt = 0,
 		TickAt = -math.huge,
 		Beckoned = nil,
 		BeckonAt = 0,
 		BeckonColor = TutorialCore.VIOLET,
 		BeckonLoud = 0,
 	}
-	for _ = 1, math.min(#SHUT, #specs) do
+	local places = {}
+	for index = 1, math.min(BRAVO, #specs) do
 		build(field)
+		places[index] = TutorialCore.BravoCaught(index, specs[index].At, specs[index].Yaw)
 	end
-	for i, shut in SHUT do
-		local entry = field.Crystals[i]
-		local stand = if entry then entry.Stand else nil
-		if not entry or not stand then continue end
-		local other = if shut.Faces then field.Crystals[shut.Faces] else nil
-		local to = if other and other.Stand then (other.Stand.Position - stand.Position) * FLAT else stand.LookVector
-		local at = stand.Position + Vector3.new(0, Tune.LIFT + shut.Up, 0)
-		entry.Body = CFrame.lookAt(at, at + to) * CFrame.Angles(0, shut.Yaw, 0)
+	for index, body in bravoShut.Bodies(places) do
+		field.Crystals[index].Body = body
 	end
 	folder.Parent = arena
 	return field
@@ -378,28 +372,7 @@ end
 
 -- Crystal `entry`'s prisms at least `level` white (its white copies made on its first).
 local function whiten(entry: TCrystal, level: number)
-	if not entry.Whites then
-		local whites = {}
-		for _, item in entry.Crystal.Prisms do
-			local white = item.Part:Clone()
-			white:ClearAllChildren()
-			white.Name = "White"
-			white.Material = Enum.Material.Neon
-			white.Color = Color3.new(1, 1, 1)
-			white.Transparency = 1
-			white.Size *= Tune.WHITE_GROW
-			white.Anchored = false
-			white.CanCollide, white.CanQuery, white.CanTouch, white.Massless = false, false, false, true
-			white.CastShadow = false
-			white.CFrame = item.Part.CFrame
-			local weld = Instance.new("WeldConstraint")
-			weld.Part0, weld.Part1 = item.Part, white
-			weld.Parent = white
-			white.Parent = item.Part
-			table.insert(whites, white)
-		end
-		entry.Whites = whites
-	end
+	if not entry.Whites then entry.Whites = crystalWhite.Make(entry.Crystal, Tune.WHITE_GROW) end
 	entry.White = math.max(entry.White, level)
 end
 
@@ -412,9 +385,7 @@ local function stepWhite(entry: TCrystal, dt: number)
 	local shown = math.round(entry.White * Tune.WHITE_STEPS) / Tune.WHITE_STEPS
 	if shown == entry.WhiteShown then return end
 	entry.WhiteShown = shown
-	for _, white in whites do
-		white.Transparency = 1 - shown
-	end
+	crystalWhite.Show(whites, shown)
 end
 
 -- The field's crystals within `reach` of `from` (never Bravo's four) raise their dead: each beats quicker and brighter
@@ -589,29 +560,10 @@ function Field.Reveal(field: TField, from: Vector3)
 	field.ScanFrom = from
 	field.ScanAt = field.Clock - 1
 	field.ScanReach, field.ScanSeconds = 1e5, 1e-3
+	field.IsPulsed = true
 end
 
--- Trooper `trooper` (crystal `index`) frozen in the move it was taken in: its joints written once, with nothing left in
--- it that writes them again (its Animator taken out), so it stands still in the crystal for nothing a frame.
-local function shut(trooper: bravoSquad.TTrooper, index: number)
-	local spec = SHUT[index]
-	if not spec then return end
-	local humanoid = trooper.Model:FindFirstChildOfClass("Humanoid")
-	local animator = if humanoid then humanoid:FindFirstChildOfClass("Animator") else nil
-	if animator then animator:Destroy() end
-	local body = Commander.New(trooper.Model, nil)
-	Commander.Snap(body, (Commander.POSES :: any)[spec.Pose])
-	Commander.Step(body, 1 / 60)
-	local gun = trooper.Gun
-	if spec.Caught then
-		bravoSquad.Loose(trooper, spec.Caught)
-	elseif spec.Turn and gun then
-		local held = Commander.HandNow(body) * CFrame.Angles(-math.pi / 2, 0, 0)
-		bravoSquad.Loose(trooper, body.Frame:ToObjectSpace(held * spec.Turn * gun.Grip:Inverse()))
-	end
-end
-
--- Trooper `entry`'s body made, outlined (unseen until reveal sets its light), and stood in its spire once swept; kept
+-- Trooper `entry`'s body made, and caught in its crystal once swept; kept
 -- far under the floor until then (a Humanoid's model put back in the Workspace collides again).
 local function standTrooper(field: TField, entry: TCrystal)
 	local stand = entry.Body
@@ -625,44 +577,136 @@ local function standTrooper(field: TField, entry: TCrystal)
 	if not bravoSquad.IsReady() then return end
 	local trooper = bravoSquad.New(entry.Index, field.Folder, hidden, true)
 	if not trooper then return end
-	shut(trooper, entry.Index)
+	bravoShut.Shut(trooper)
 	entry.Trooper = trooper.Model
-	local outline = Instance.new("Highlight")
-	outline.Enabled = not field.IsUnmarked
-	outline.OutlineColor = Tune.SHAPE_EDGE
-	outline.FillTransparency = 1
-	outline.OutlineTransparency = 1
-	outline.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
-	outline.Parent = trooper.Model
-	entry.Outline = outline
 	-- The face held still as the crystal took them.
 	bravoFace.SetMood(entry.Index, bravoSquad.SHUT_MOODS[entry.Index])
 	bravoFace.SetStill(entry.Index, true)
 end
 
--- Bravo's four light from within and their troopers' outlines show through the crystal.
+-- One of Bravo's four found: their crystal goes white, lit from within, and they are there, half out of it.
 local function reveal(field: TField, entry: TCrystal)
 	standTrooper(field, entry)
 	entry.Flare = 1
+	whiten(entry, 1)
 	meteorFx.Burst(entry.Spec.At, meteorPieces.MiddleOf(entry.Crystal), 4)
 end
 
--- A found trooper's shape settling from its flare to the dark, and the light within with it, written in whole steps.
+-- A found trooper's light within settling from its flare, written in whole steps.
 local function stepFlare(entry: TCrystal, dt: number)
-	local outline, inner = entry.Outline, entry.Inner
-	if not outline or not inner or not entry.IsSwept or (entry.Flare == 0 and entry.FlareShown == 0) then return end
+	local inner = entry.Inner
+	if not inner or not entry.IsSwept or (entry.Flare == 0 and entry.FlareShown == 0) then return end
 	entry.Flare *= math.exp(-Tune.FLARE_RATE * dt)
 	local stepped = math.round(entry.Flare * Tune.FLARE_STEPS) / Tune.FLARE_STEPS
 	if stepped == 0 then entry.Flare = 0 end
 	if stepped == entry.FlareShown then return end
 	entry.FlareShown = stepped
-	outline.FillColor = Tune.SHAPE:Lerp(Tune.FLARE, stepped)
-	outline.FillTransparency = Tune.SHAPE_CLEAR
-	outline.OutlineTransparency = 0
 	inner.Brightness = Tune.INNER + Tune.INNER_FLARE * stepped
 end
 
--- Where Bravo's four stand in their crystals' spires, facing out from their middle (the first four's).
+-- The middle of the four on the floor.
+local function middleOf(field: TField): Vector3
+	local sum = Vector3.zero
+	for index = 1, BRAVO do
+		sum += field.Crystals[index].Spec.At
+	end
+	return sum / BRAVO
+end
+
+-- Whether the player's view has the four in it: well inside the screen, near enough, and nothing of the map before one of
+-- them at least.
+local function isSeeing(field: TField): boolean
+	local camera = Workspace.CurrentCamera
+	if not camera then return false end
+	local middle = middleOf(field) + Vector3.new(0, 6, 0)
+	local eye = camera.CFrame.Position
+	if (middle - eye).Magnitude > Tune.SEEN_REACH then return false end
+	local at = camera:WorldToViewportPoint(middle)
+	if at.Z <= 0 then return false end
+	local size = camera.ViewportSize
+	local offX, offY = math.abs(at.X / math.max(size.X, 1) - 0.5), math.abs(at.Y / math.max(size.Y, 1) - 0.5)
+	if math.max(offX, offY) > 0.5 - Tune.SEEN_MARGIN then return false end
+	for index = 1, BRAVO do
+		if Field.CanReach(field, index, eye) then return true end
+	end
+	return false
+end
+
+-- Whether all four are there to be shown.
+local function isAllCaught(field: TField): boolean
+	for index = 1, BRAVO do
+		local entry = field.Crystals[index]
+		if not entry.IsSwept or not entry.Trooper then return false end
+	end
+	return true
+end
+
+local function beginPulse(field: TField)
+	field.PulseAt = field.Clock
+	for index = 1, BRAVO do
+		local entry = field.Crystals[index]
+		local outline = Instance.new("Highlight")
+		outline.OutlineColor = Tune.SHAPE_EDGE
+		outline.FillColor = Tune.FLARE
+		outline.FillTransparency, outline.OutlineTransparency = 1, 1
+		outline.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+		outline.Parent = entry.Trooper
+		entry.Outline = outline
+		entry.Flare = 1
+		whiten(entry, Tune.PULSE_WHITE)
+		siegeFx.Glints(meteorPieces.MiddleOf(entry.Crystal), Tune.SHARD_GLINTS, TutorialCore.VIOLET)
+	end
+	siegeFx.Wave(middleOf(field), Tune.PULSE_RING, Tune.PULSE_RING_SECONDS, TutorialCore.VIOLET, 3)
+	SoundsCore.PlayFlatNamed("Station.Field", "BravoFound")
+end
+
+-- The pulse `age` seconds in.
+local function drawPulse(field: TField, age: number)
+	local lit = 1 - math.clamp((age - Tune.PULSE_IN) / (Tune.PULSE_DARK - Tune.PULSE_IN), 0, 1)
+	local gone = math.clamp((age - Tune.PULSE_HOLD) / (Tune.PULSE_OUT - Tune.PULSE_HOLD), 0, 1)
+	local shown = math.min(age / Tune.PULSE_IN, 1) * (1 - gone * gone)
+	local fill = Tune.SHAPE:Lerp(Tune.FLARE, lit * lit)
+	for index = 1, BRAVO do
+		local outline = field.Crystals[index].Outline
+		if not outline then continue end
+		outline.FillColor = fill
+		outline.FillTransparency = 1 - (1 - Tune.SHAPE_CLEAR) * shown
+		outline.OutlineTransparency = 1 - shown
+	end
+end
+
+local function endPulse(field: TField)
+	field.IsPulsed = true
+	for index = 1, BRAVO do
+		local entry = field.Crystals[index]
+		local outline = entry.Outline
+		entry.Outline = nil
+		if outline then outline:Destroy() end
+	end
+end
+
+-- The pulse that shows the four the first time they are seen after the scan, and never again. `isPlay`: the view is the
+-- player's own, no scene's; one that takes it ends the pulse at once.
+local function stepPulse(field: TField, isPlay: boolean)
+	if not field.IsFound or field.IsPulsed then return end
+	local clock = field.Clock
+	local pulseAt = field.PulseAt
+	if pulseAt then
+		local age = clock - pulseAt
+		if isPlay and age < Tune.PULSE_OUT then
+			drawPulse(field, age)
+		else
+			endPulse(field)
+		end
+		return
+	end
+	if clock < field.LookAt then return end
+	field.LookAt = clock + Tune.SEEN_EVERY
+	field.SeenFor = if isPlay and isAllCaught(field) and isSeeing(field) then field.SeenFor + Tune.SEEN_EVERY else 0
+	if field.SeenFor >= Tune.SEEN_FOR then beginPulse(field) end
+end
+
+-- Where Bravo's four stood when the crystals took them, facing out from their middle.
 function Field.Stands(field: TField): { CFrame }
 	local stands = {}
 	for _, entry in field.Crystals do
@@ -762,7 +806,8 @@ local function stepFading(field: TField)
 end
 
 -- One frame of the field: each crystal's shine and jolts, the scan's ring passing, the four lighting.
-function Field.Step(field: TField, dt: number)
+-- `isScene`: a scene has the view, not the player.
+function Field.Step(field: TField, dt: number, isScene: boolean?)
 	field.Clock += dt
 	local clock = field.Clock
 	bravoFace.Step()
@@ -795,11 +840,7 @@ function Field.Step(field: TField, dt: number)
 			end
 			if entry.IsBravo then
 				reveal(field, entry)
-				-- The four are found within a moment of each other: one sound for them all.
-				if not field.IsFound then
-					field.IsFound = true
-					SoundsCore.PlayFlatNamed("Station.Field", "BravoFound")
-				end
+				field.IsFound = true
 			end
 		end
 		local burstAt = entry.BurstAt
@@ -841,17 +882,9 @@ function Field.Step(field: TField, dt: number)
 	end
 	if count > 0 then Workspace:BulkMoveTo(parts, frames, Enum.BulkMoveMode.FireCFrameChanged) end
 	if from and scanned > field.ScanSeconds then field.ScanFrom = nil end
+	stepPulse(field, not isScene)
 	stepFading(field)
 	raiseShard.Step(dt)
-end
-
--- Bravo's four no longer seen through everything (the escape's last look at the T-Rex is of him alone: their outlines
--- lay over his skull).
-function Field.Unmark(field: TField)
-	for _, entry in field.Crystals do
-		if entry.Outline then entry.Outline.Enabled = false end
-	end
-	field.IsUnmarked = true
 end
 
 function Field.Destroy(field: TField)

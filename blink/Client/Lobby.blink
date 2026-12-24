@@ -80,3 +80,20 @@ event DifficultyShown {
 	call: SingleAsync,
 	data: (u8, u8)
 }
+
+-- Ask to open this mission with Robux before its level: the server opens Roblox's dialog if it is for sale to me, and
+-- holds the time my pad has to pick meanwhile. (TMission.Id)
+event BuyMission {
+	from: Client,
+	type: Reliable,
+	call: SingleAsync,
+	data: u8
+}
+
+-- The mission map has just shown me this mission unlocking, so it is not played again. (TMission.Id)
+event MissionShown {
+	from: Client,
+	type: Reliable,
+	call: SingleAsync,
+	data: u8
+}

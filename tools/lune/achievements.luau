@@ -333,7 +333,7 @@ judge()
 -- Whoever met a goal before it was an achievement has it at once, all of them in one write.
 local veteran = newProfile()
 veteran.Records["Baseplate:Solo"] = { HighestReached = 104, HighestCompleted = 103 }
-veteran.BossFights = { ["Skeleton T-Rex"] = 9, ["Spider Queen"] = 4 }
+veteran.BossFights = { ["Skeleton T-Rex"] = 9, ["Crystal T-Rex"] = 2, ["Broken T-Rex"] = 7, ["Spider Queen"] = 4 }
 veteran.Index = { Mummy = { Kills = 12000 } }
 veteran.HasMetQueen = true
 completed = {}
@@ -345,6 +345,7 @@ for _, name in
 		"PestControl",
 		"BabySteps",
 		"SpidersGuest",
+		"BoneToPick",
 		"Extinct",
 		"Diehard",
 		"HordeBreaker",
@@ -354,7 +355,16 @@ for _, name in
 do
 	check(has(two, name), `a veteran has no {name}`)
 end
-check(#completed == 8, `a veteran was told of {#completed}`)
+check(#completed == 9, `a veteran was told of {#completed}`)
+-- He gets away from every fight but the Crystal one's, and a version's fights are in no total twice.
+local hunter = newProfile()
+hunter.BossFights = { ["Skeleton T-Rex"] = 3, ["Broken T-Rex"] = 3 }
+check(TitlesCore.ProgressOf(hunter, Core.ByName.Extinct) == 0, "EXTINCT for the one who got away")
+check(TitlesCore.ProgressOf(hunter, Core.ByName.BoneToPick) == 1, "no BONE TO PICK for the one who got away")
+hunter.BossFights = { ["Skeleton T-Rex"] = 4, ["Broken T-Rex"] = 3, ["Crystal T-Rex"] = 1, ["Spider Queen"] = 2 }
+check(TitlesCore.ProgressOf(hunter, Core.ByName.Extinct) == 1, "no EXTINCT for his death")
+check(TitlesCore.ProgressOf(hunter, TitlesCore.ByName["Big Game Hunter"]) == 6, "a boss counted twice")
+check(TitlesCore.ProgressOf(hunter, TitlesCore.ByName["Fossil Hunter"]) == 4, "Fossil Hunter misses a version")
 check(writes == before + 1, "a veteran's took more than one write")
 check(awarded[0] == nil, "a badge not made yet was asked for")
 
@@ -451,7 +461,7 @@ local made = 0
 for _ in awarded do
 	made += 1
 end
-check(made == 7, `a visit made up {made} badges of 7`)
+check(made == 8, `a visit made up {made} badges of 8`)
 
 local NEW_ME = 1000 + Core.IndexOf[Core.ByName.NewMe.Id]
 isRobloxDown = true
@@ -489,7 +499,14 @@ H.Stub("ReplicatedStorage/GlobalShared/ECS/Worlds/EnemyWorld", {
 		for entity, data in World do
 			if data.IsBoss then bosses[entity] = data end
 		end
-		return bosses
+		-- None of them in an ambush.
+		return setmetatable(bosses, {
+			__index = {
+				without = function(self)
+					return self
+				end,
+			},
+		})
 	end,
 })
 H.Stub("ReplicatedStorage/GlobalShared/ECS/Components", {})
@@ -771,7 +788,9 @@ for _, entry in Core.LIST do
 	local bossId = TitlesCore.ASKS_FOR_BOSS[entry.Name]
 	local boss = if bossId then DataCore.Enemies.ById[bossId] else nil
 	check(boss ~= nil and boss.Name == entry.Goal.Of, `{entry.Name} is not in TitlesCore.ASKS_FOR_BOSS`)
-	if bossId and not IndexCore.IsBossPlayed(bossId) then waiting += 1 end
+	if bossId and not IndexCore.IsBossPlayed(bossId) then
+		waiting += 1
+	end
 end
 print(`100% asks for {Core.COUNT - 1 - waiting}: {waiting} wait for a boss with no map`)
 check(states[collector].Progress[Core.COUNT] == Core.COUNT - 2 - waiting, "100% counted a given one")

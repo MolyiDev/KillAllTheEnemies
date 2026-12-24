@@ -14,6 +14,7 @@ local made: { TLayers } = {}
 -- Each emitter's own TimeScale, as authored, which the match's is laid over.
 local authoredScales: { [ParticleEmitter]: number } = {}
 local timeScale = 1
+local thin: { [string]: number }? = nil
 
 -- A copy of `template` ready to throw, or nil when it is not an Attachment (the kit is not in the place).
 function burstLayers.Clone(template: Instance?): TLayers?
@@ -55,8 +56,16 @@ function burstLayers.ClearAll()
 	end
 end
 
+-- While `shares` stand, every kit throws only that share of the layers they name (a story scene's close shots; nil: all).
+function burstLayers.SetThin(shares: { [string]: number }?)
+	thin = shares
+end
+
 function burstLayers.Emit(layers: TLayers, layer: string, count: number)
 	local emitter = layers.Emitters[layer]
+	local shares = thin
+	local share = if shares then shares[layer] else nil
+	if share then count = math.floor(count * share + random:NextNumber()) end
 	if emitter and count > 0 then fxBudget.Emit(emitter, count) end
 end
 

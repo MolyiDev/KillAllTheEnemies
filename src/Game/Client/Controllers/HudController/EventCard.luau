@@ -199,7 +199,8 @@ local function card(
 	-- The last one of these stays drawn while something else is up, so it never changes under its own fade.
 	local last: TKind = if isWon then EventKinds.HuntDone else EventKinds.HuntGone
 	local kind = derive(function(): TKind
-		if isMine() then last = EventKinds[announce.Kind()] end
+		-- The kind changes a step before isMine says so: another card's is none of these, and drew an error that froze the HUD.
+		if isMine() then last = EventKinds[announce.Kind()] or last end
 		return last
 	end)
 	local accent = derive(function(): Color3

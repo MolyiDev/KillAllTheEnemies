@@ -325,6 +325,8 @@ local overkillPools = SoundsCore.CreateVariantPools(KILL_GROUP, "Overkill", MASS
 local killBigPools = SoundsCore.CreateVariantPools(KILL_GROUP, "KillBig", MASS_VOICES_EACH)
 local killHugePools = SoundsCore.CreateVariantPools(KILL_GROUP, "KillHuge", MASS_VOICES_EACH)
 local bossHitPools = SoundsCore.CreateVariantPools(HIT_GROUP, "BossHit", HIT_VOICES_EACH)
+-- A bullet on the Crystal T-Rex's crystal; empty until his bank has it, when he sounds as any boss.
+local crystalHitPools = SoundsCore.CreateVariantPools("Bosses.CrystalTRex", "CrystalHit", HIT_VOICES_EACH)
 local critPools = SoundsCore.CreateVariantPools(HIT_GROUP, "Crit", HIT_VOICES_EACH)
 
 local killsThisFrame = 0
@@ -916,7 +918,9 @@ function EnemyImpacts.EmitBossHit(hit: TBossHit, out: Vector3)
 	local now = os.clock()
 	if now - bossHitHeardAt >= Tune.BOSS_HIT_SOUND_GAP then
 		bossHitHeardAt = now
-		SoundsCore.PlayPooledRandom(bossHitPools, if hit.IsOwn then cameraPosition else at)
+		local isCrystal = hit.Data.AnimationSet == "CrystalTRex" and #crystalHitPools > 0
+		local pools = if isCrystal then crystalHitPools else bossHitPools
+		SoundsCore.PlayPooledRandom(pools, if hit.IsOwn then cameraPosition else at)
 	end
 
 	if bossBursts >= Tune.MAX_BOSS_BURSTS_PER_FRAME then return end

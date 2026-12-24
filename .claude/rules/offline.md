@@ -21,6 +21,11 @@ paths:
     `Color`: film a model whose glow or tint matters with them (`Assets/effects/boulder/local_rock.luau`), never a bare
     `TextureID` copy. A round not yet uploaded is drawn from its `.obj` files (`Assets/effects/tyrant/obj_mesh.py`). A
     kit's burst templates are `Enabled = false`; a film's `print`s are in its `record/events.json`.
+  - **The place is `LightingStyle` Soft and ror's default is Realistic**: a script cannot set it (a `pcall` round it does nothing), so hand ror the
+    place's own Lighting (`--lighting-from`) whenever local lights matter. Under Soft a lamp has no shadow and no angle: it lights every side of all
+    within its Range, through walls. The Queen's films were lit Realistic and burnt white in Studio (`Assets/cinematics/soften`
+    turns such lamps, by rays, for both bosses' scenes; `queen_story/game/soft.py`'s `measure` lays the brightness of two films side by side).
+    Hand ror a Lighting with no effects in it when the stage makes its own: ror goes on drawing the file's, and the dusk came out twice as yellow.
   - **A film's BEFORE is frozen the day the new one goes in** (`git show HEAD:<file>`, kept beside the film): taken from `src`
     it is the new code, and looks right (VFX.md 25).
   - **A body that travels is filmed with the camera carried with it** (`--camera-track` keys from a first film:

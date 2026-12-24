@@ -948,6 +948,7 @@ end
 
 RangeController.OnStart = function()
 	EquipmentTricksController.SetHeadTaker(takeHead)
+	EquipmentTricksController.SetBodyFinder(bodyCFrame)
 	-- The class's abilities are cast in the range for free, each back a moment after it is done (the server's word).
 	AbilityController.SetField({
 		CanCast = function(): boolean

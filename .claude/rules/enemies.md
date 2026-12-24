@@ -83,3 +83,6 @@ This is the part that makes the game: keep its rules when the enemies change. Ar
 - **`TEnemy.MostAlive`** keeps a big body's type few at once (a draw past it brings the commonest type): any new body whose move takes the whole eye has one.
 - **No body of the Spider Cave's crowd is over 4 studs wide** (`CollisionSize` X and Z): walls hold it off by half of it, and that map's narrowest ways are two
   nav cells, 4 studs: wider, it wedges there for good and holds the wave (`tools/maps/crowd.luau`). What it looks like and where it is hit are `AimPieces`', not this.
+- **`getCharacterFeet` is 2 studs over the floor on an R6 body** (its HipHeight is 0): a way traced over the nav grid from there (`traceLine`, `TraceLine`) ends at once, on a "ledge". Trace from `floorAt` under them, as
+  `redQueen.targetsNow` does. In the game her Haul dragged nobody and her lanes led nobody, while every headless fight had them on the floor: `HIPS=2` on `tools/lune/bossfight.luau` is the game's height (2026-12-24).
+  The T-Rexes' dive (`diveAim`) had it too, and came up where a runner was instead of 15 studs ahead. The helper itself is not changed: everything measured since is tuned on it.

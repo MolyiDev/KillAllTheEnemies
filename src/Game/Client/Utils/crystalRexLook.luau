@@ -61,19 +61,12 @@ function crystalRexLook.Folder(): Folder
 	return made
 end
 
--- Fetches what he changes into, once: a mesh first shown at the blow that cracks it is still coming down.
+-- Fetches what he changes into, once: a mesh first shown at the blow that cracks it is still coming down. His loose
+-- parts are warmAssets' (Boss).
 function crystalRexLook.Warm(model: Model)
 	if isWarm then return end
 	isWarm = true
-	local assets: { Instance } = { model }
-	local models = crystalRexLook.Models()
-	if models then
-		for _, name in { "Heart", "HeartDark", "Spear", "Row1", "Shards" } do
-			local found = models:FindFirstChild(name)
-			if found then table.insert(assets, found) end
-		end
-	end
-	task.spawn(ContentProvider.PreloadAsync, ContentProvider, assets)
+	task.spawn(ContentProvider.PreloadAsync, ContentProvider, { model })
 end
 
 local function wornOf(model: Model): TWorn
@@ -115,9 +108,8 @@ function crystalRexLook.SetShine(model: Model, share: number)
 	if entry.Shine == shine then return end
 	entry.Shine = shine
 
-	local strengths = entry.Strengths
-	if not strengths then
-		strengths = {}
+	local strengths: { [SurfaceAppearance]: number } = entry.Strengths or {}
+	if not entry.Strengths then
 		for _, child in model:GetDescendants() do
 			if child:IsA("SurfaceAppearance") then strengths[child] = child.EmissiveStrength end
 		end

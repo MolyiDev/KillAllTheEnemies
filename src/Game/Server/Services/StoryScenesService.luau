@@ -9,6 +9,9 @@
 --                pieces and achievements, the rest, the mission's end, everybody down back up) happens once, after the
 --                scene, and nothing has to know of it. Until then the squad is not wiped (IsEnding), and whatever ends
 --                the scene, run out, skipped or cut short, deals the kill.
+--
+-- A boss's two are told once a run (StoryScenesCore): past them it comes in its Intro and falls in its Death clip, in slow
+-- motion.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -21,11 +24,15 @@ local CharacterService = require(script.Parent.CharacterService)
 local CutsceneService = require(script.Parent.CutsceneService)
 local EnemiesService = require(script.Parent.EnemiesService)
 local MissionsService = require(script.Parent.MissionsService)
+local PodService = require(script.Parent.PodService)
 local RoundService = require(script.Parent.RoundService)
+local TimeService = require(script.Parent.TimeService)
+local arenaMap = require(script.Parent.Parent.Utils.arenaMap)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local MapsCore = require(ReplicatedStorage.GlobalShared.Core.MapsCore)
 local SwitchesCore = require(ReplicatedStorage.GlobalShared.Core.SwitchesCore)
 local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
+local ArenaCore = require(ReplicatedStorage.Shared.Core.ArenaCore)
 local EnemiesCore = require(ReplicatedStorage.Shared.Core.EnemiesCore)
 local PodCore = require(ReplicatedStorage.Shared.Core.PodCore)
 local StoryScenesCore = require(ReplicatedStorage.Shared.Core.StoryScenesCore)
@@ -40,14 +47,22 @@ local EStoryScenes = require(ReplicatedStorage.Types.Enums.EStoryScenes)
 local ESystems = require(ReplicatedStorage.Types.Enums.ESystems)
 local TData = require(ReplicatedStorage.Types.TData)
 
+local SCENES = EStoryScenes :: { [string]: number }
+
 local Tune = table.freeze({
 	-- Everybody standing is unhurt this long once an ending lets the match go: the crowd stands where it was, and they
 	-- have been looking elsewhere.
 	SHIELD_SECONDS = 3,
-	-- Where an ending leaves its boss, in its stage's frame: its chests rise round it and its Gold flies from it.
+	-- Where the match has its boss fall after an ending, in its stage's frame: its Gold flies from there and its chests
+	-- rise round it (ChestsCore's BOSS_RING, 15 studs). Before the Crystal T-Rex's skull, clear of the bones he leaves (they
+	-- lie 20 studs each way of the stage's middle).
 	RESTS = table.freeze({
 		[EStoryScenes.BrokenEnding] = Vector3.new(-16, 0, 10),
-		[EStoryScenes.CrystalDeath] = Vector3.new(-1.6, 0, 8.9),
+		[EStoryScenes.CrystalDeath] = Vector3.new(-1.6, 0, 38),
+		-- Both Queens fall over the ground the trader's stall and the squad's pods are about to take, which no chest may
+		-- stand on: the nearest open floor with room for them on nearly every side.
+		[EStoryScenes.QueenEnding] = Vector3.new(-16, 0, -30),
+		[EStoryScenes.RedEnding] = Vector3.new(-16, 0, -30),
 	}) :: { [number]: Vector3 },
 })
 
@@ -68,16 +83,13 @@ type TEnding = {
 local StoryScenesService = {}
 
 local ending: TEnding? = nil
+-- The bosses (data Ids) that have fallen in their ending in this run.
+local hasFallen: { [number]: true } = {}
 -- What follows the opening playing.
 local afterOpening: (() -> ())? = nil
 
 local function isOn(): boolean
 	return SwitchesCore.IsSystemOn(ESystems.StoryScenes)
-end
-
--- Holds the match for `scene`, with the moment a skip takes to go to black.
-local function hold(scene: number)
-	CutsceneService.Play(StoryScenesCore.Seconds(scene), PodCore.SKIP_FADE_SECONDS)
 end
 
 -- ============================== An ending ==============================
@@ -130,9 +142,8 @@ local function beginEnding(held: TEnding)
 	local rest = held.Stage:PointToWorldSpace(Tune.RESTS[held.Scene] or Vector3.zero) :: any
 	EnemyWorld:set(held.Entity, Components.Position, rest)
 	EnemiesCore.EnemiesSpatialHash:Update(held.Entity, rest)
-	BossIntroService.SendScene(held.Scene, held.InstanceId, held.Stage)
-	hold(held.Scene)
-	-- After Play: a scene it ended settles before this one is marked as playing.
+	BossIntroService.PlayScene(held.Scene, held.InstanceId, held.Stage, nil, PodCore.SKIP_FADE_SECONDS)
+	-- After it: a scene it ended settles before this one is marked as playing.
 	held.HasBegun = true
 end
 
@@ -144,7 +155,9 @@ local function holdDeath(entity: any, inflictor: any?, damage: number): boolean
 	if TimeCore.IsPaused or RoundService.State == RoundService.ERoundState.Idle or not isOn() then return false end
 	local data = EnemyWorld:get(entity, Components.Data) :: TData.TEnemy?
 	local instanceId = EnemyWorld:get(entity, Components.InstanceId)
-	local scene = if data and data.Boss then data.Boss.EndingScene else nil
+	local scene = if data
+		then StoryScenesCore.EndingOf(data.Boss, arenaMap.Placed(), hasFallen[data.Id] == true)
+		else nil
 	if not data or not instanceId or not scene then return false end
 	local stage = BossIntroService.SceneStage(scene, data)
 	if not stage then return false end
@@ -163,6 +176,7 @@ local function holdDeath(entity: any, inflictor: any?, damage: number): boolean
 		IsOver = false,
 	}
 	ending = made
+	hasFallen[data.Id] = true
 	task.defer(beginEnding, made)
 	return true
 end
@@ -172,13 +186,7 @@ end
 -- Whether `player` has put down the boss of mission `name`, on any difficulty.
 local function hasBeaten(player: Player, name: string): boolean
 	local profile = DatabaseService.Get(player)
-	local best = if profile then profile.DifficultyBest else nil
-	if not best then return false end
-	for _, difficulty in MapsCore.DIFFICULTIES do
-		if (best[MapsCore.DifficultyKey(name, difficulty)] or 0) >= MapsCore.BossBest(1) then return true end
-	end
-
-	return false
+	return profile ~= nil and MapsCore.HasKilledBoss(MapsCore.DifficultyBestsOf(profile, name))
 end
 
 local function openingOf(): number?
@@ -196,16 +204,77 @@ local function openingOf(): number?
 	return nil
 end
 
--- Plays the run's mission's opening, `onDone` once it is over (skipped too, never after Reset). False when there is none
--- to play now: nothing is held and `onDone` is never called.
-function StoryScenesService.Open(onDone: () -> ()): boolean
+-- Who `scene` leaves standing, in the world with its stage at `stage`.
+local function standsOn(scene: number, stage: CFrame): { StoryScenesCore.TStand }?
+	local stands = StoryScenesCore.Stands(scene)
+	if not stands then return nil end
+	local placed = table.create(#stands)
+	for i, stand in stands do
+		placed[i] = { At = stage:PointToWorldSpace(stand.At), Id = stand.Id }
+	end
+
+	return placed
+end
+
+-- Where the pods of a squad of `count` come down in `scene`, on its stage at `stage`: one a player, and the same whenever it
+-- is asked for so many, so the squad is stood where it was shown to land. Nil for a scene that shows none, or no room for
+-- so many.
+local function podsOf(scene: number, stage: CFrame, count: number): { CFrame }?
+	local own = StoryScenesCore.Pods(scene)
+	if not own or count == 0 then return nil end
+	if #own == 0 then return PodService.PlacesFor(count) end
+	if count > #own then return nil end
+	local frames = table.create(count)
+	for i = 1, count do
+		local frame = stage * own[i]
+		local at = frame.Position
+		frames[i] = frame + Vector3.yAxis * ((ArenaCore.GetFloorY(at.X, at.Z, at.Y + PodCore.RADIUS) or at.Y) - at.Y)
+	end
+
+	return frames
+end
+
+-- The middle of who a scene leaves standing: what the squad looks at as it lands.
+local function middleOf(stands: { StoryScenesCore.TStand }): Vector3
+	local sum = Vector3.zero
+	for _, stand in stands do
+		sum += stand.At
+	end
+
+	return sum / math.max(#stands, 1)
+end
+
+-- `scene` plays with no boss in it, the match held under it and for the moment a skip takes to go to black.
+local function play(scene: number, stage: CFrame)
+	local frames = podsOf(scene, stage, #Players:GetPlayers())
+	local pods = if frames then PodService.Told(frames) else nil
+	BossIntroService.PlayScene(scene, 0, stage, pods, PodCore.SKIP_FADE_SECONDS)
+end
+
+-- What an opening leaves on the map, in the world: who it leaves standing, and where the squad's pods came down in it, a
+-- frame a player, and what they look at (nil: they land as in any run, by the arrival's last beat).
+export type TLeft = { Stands: { StoryScenesCore.TStand }?, Pods: { CFrame }?, LookAt: Vector3? }
+
+-- Plays the run's mission's opening, `onDone` once it is over (skipped too, never after Reset) with what it leaves. False
+-- when there is none to play now: nothing is held and `onDone` is never called.
+function StoryScenesService.Open(onDone: (left: TLeft) -> ()): boolean
 	local scene = if isOn() then openingOf() else nil
 	local stage = if scene then StoryScenesCore.StageOf(scene, RoundService.MapName) else nil
 	if not scene or not stage then return false end
 
-	BossIntroService.SendScene(scene, 0, stage)
-	hold(scene)
-	afterOpening = onDone
+	-- What the mission stands on the map stands in its scene.
+	MissionsService.Lay()
+	play(scene, stage)
+	afterOpening = function()
+		local stands = standsOn(scene, stage)
+		-- At the map's own places the arrival lands them on the same ones, and its last beat is wanted: a pod there stands
+		-- behind its player, where their view would be given back inside it.
+		local own = StoryScenesCore.Pods(scene)
+		local isSeen = stands ~= nil and own ~= nil and #own > 0
+		-- As many as are here now: somebody may have come or gone under it.
+		local pods = if isSeen then podsOf(scene, stage, #Players:GetPlayers()) else nil
+		onDone({ Stands = stands, Pods = pods, LookAt = if stands then middleOf(stands) else nil })
+	end
 	return true
 end
 
@@ -214,11 +283,11 @@ end
 -- Every scene's name (EStoryScenes), in its order.
 function StoryScenesService.Names(): { string }
 	local names = {}
-	for name in EStoryScenes do
+	for name in SCENES do
 		table.insert(names, name)
 	end
 	table.sort(names, function(a, b)
-		return EStoryScenes[a] < EStoryScenes[b]
+		return SCENES[a] < SCENES[b]
 	end)
 
 	return names
@@ -228,35 +297,36 @@ end
 -- was, with no boss brought or put down. Returns why not, nil when it plays.
 function StoryScenesService.Play(name: string): string?
 	local scene: number? = nil
-	for key, id in EStoryScenes do
+	for key, id in SCENES do
 		if string.lower(key) == string.lower(name) then scene = id end
 	end
 	if not scene then return `No scene of that name. They are: {table.concat(StoryScenesService.Names(), ", ")}.` end
 	if ending or CutsceneService.IsPlaying() then return "A scene is playing: wait for it to end." end
 	if TimeCore.IsPaused then return "The match is stopped: let it go first." end
+	if not StoryScenesCore.PlaysOn(scene, arenaMap.Placed()) then
+		return "That scene plays in the Spider Cave alone."
+	end
 
 	-- The boss it is about, for a map with no place of its own for it.
+	-- An opening is of no boss's data: the room of any of them will do.
 	local boss: TData.TEnemy? = nil
 	for _, data in DataCore.Enemies.Every do
 		local kit = data.Boss
-		if not kit then continue end
-		if kit.EntranceScene == scene or kit.EndingScene == scene then boss = data end
-	end
-	-- An opening is of no boss's data: any boss's room will do for its stage.
-	for _, data in if boss then {} else DataCore.Enemies.Every do
-		if data.Boss and data.Boss.EndingScene then boss = data end
+		if not kit or not kit.EndingScene then continue end
+		if not boss or kit.EntranceScene == scene or kit.EndingScene == scene then boss = data end
 	end
 	if not boss then return "No boss has a scene yet." end
 	local stage = BossIntroService.SceneStage(scene, boss)
 	if not stage then return "Nobody is standing, so there is nowhere to play it." end
 
-	BossIntroService.SendScene(scene, 0, stage)
-	hold(scene)
+	play(scene, stage)
 	return nil
 end
 
 -- The run is over (MatchService): the scene playing for it lets the match go, and nothing it was for happens.
 function StoryScenesService.Reset()
+	BossIntroService.Reset()
+	table.clear(hasFallen)
 	if not ending and not afterOpening then return end
 	ending = nil
 	afterOpening = nil
@@ -266,6 +336,11 @@ end
 -- ============================== Wiring ==============================
 
 EnemiesService.HoldDeath = holdDeath
+
+-- A boss that falls in no scene: the whole match drops into slow motion for it.
+EnemiesService.OnEnemyDied:Connect(function(_, enemyData: TData.TEnemy)
+	if enemyData.IsBoss and not ending then TimeService.SlowMotion() end
+end)
 
 CutsceneService.OnEnded:Connect(function()
 	local held = ending

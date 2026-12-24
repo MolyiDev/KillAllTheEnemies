@@ -46,13 +46,18 @@ export type TBoss = {
 	-- A spider's (BossController/Spider): its silk line is up (from its brood's shot to its drop), and how many times
 	-- its legs' groups had landed when last looked (a footfall for each new one).
 	IsThreaded: boolean,
+	-- The Red Queen's young holding her shield, by instance id, and where each last stood.
+	Young: { [number]: Vector3 },
 	LegLandings: number,
 	-- Killed or cleared: its moves are let go (BossController's release) and no new one plays.
 	IsDead: boolean,
+	-- A story scene has its place (EnemiesController.TakeBody): its end is told there, its kill draws nothing.
+	IsTaken: boolean,
 }
 
--- What a child is handed of BossController's own: the timeline, the rig's bones, the shake, and `Later` (a call
--- `seconds` on, on the game's clock: what follows a death, when the boss's own timeline is gone).
+-- What a child is handed of BossController's own: the timeline, the rig's bones, the shake, `Later` (a call `seconds`
+-- on, on the game's clock: what follows a death, when the boss's own timeline is gone), a foot landing with its weight,
+-- a foot dragged, and the share of its health the bar shows (nil for a body with none).
 export type TApi = {
 	Schedule: (boss: TBoss, at: number, run: () -> ()) -> (),
 	BoneFrame: (boss: TBoss, name: string) -> CFrame?,
@@ -60,6 +65,9 @@ export type TApi = {
 	Shake: (at: Vector3, preset: { number }, scale: number?) -> (),
 	Facing: (boss: TBoss) -> Vector3,
 	Later: (seconds: number, run: () -> ()) -> (),
+	Footfall: (boss: TBoss, side: string, strength: number, preset: { number }) -> (),
+	Scrape: (boss: TBoss, bone: string, along: Vector3) -> (),
+	HealthShare: (boss: TBoss) -> number?,
 }
 
 return {}

@@ -12,6 +12,8 @@ local springStep = require(script.Parent.Parent.Parent.Utils.springStep)
 local Brood = require(script.Parent.Brood)
 local BullTail = require(script.Parent.BullTail)
 local Crown = require(script.Parent.Crown)
+local CrystalHeart = require(script.Parent.CrystalHeart)
+local EggSac = require(script.Parent.EggSac)
 local GargoyleTail = require(script.Parent.GargoyleTail)
 local MiniGoober = require(script.Parent.MiniGoober)
 local Phylactery = require(script.Parent.Phylactery)
@@ -117,6 +119,9 @@ export type TRig = {
 	Trophies: Trophies.TRig?,
 	-- The Mini GOOBER (MiniGoober), nil for none.
 	Goober: MiniGoober.TRig?,
+	-- The Crystal Heart's beat and the Egg Sac's eggs, nil for none.
+	Heart: CrystalHeart.TRig?,
+	Eggs: EggSac.TRig?,
 	-- The Minotaur's tail (BullTail), nil for none.
 	Bull: BullTail.TRig?,
 	-- The Gargoyle's tail (GargoyleTail), nil for none.
@@ -196,6 +201,8 @@ function Joints.Rig(parts: { equipmentPieces.TPiece }): TRig?
 	local phylactery = Phylactery.Rig(parts)
 	local trophies = Trophies.Rig(parts)
 	local goober = MiniGoober.Rig(parts)
+	local heart = CrystalHeart.Rig(parts)
+	local eggs = EggSac.Rig(parts)
 	local crown = Crown.Rig(parts)
 	local wings = Wings.Rig(parts)
 	local spitters = Spitters.Rig(parts)
@@ -206,6 +213,8 @@ function Joints.Rig(parts: { equipmentPieces.TPiece }): TRig?
 		and not phylactery
 		and not trophies
 		and not goober
+		and not heart
+		and not eggs
 		and not bull
 		and not gargoyle
 		and not crown
@@ -234,6 +243,8 @@ function Joints.Rig(parts: { equipmentPieces.TPiece }): TRig?
 		Phylactery = phylactery,
 		Trophies = trophies,
 		Goober = goober,
+		Heart = heart,
+		Eggs = eggs,
 		Bull = bull,
 		Gargoyle = gargoyle,
 		Crown = crown,
@@ -460,6 +471,10 @@ function Joints.Step(rig: TRig, dt: number, now: number, root: BasePart, beat: W
 	if trophies then Trophies.Step(trophies, dt, now, root) end
 	local goober = rig.Goober
 	if goober then MiniGoober.Step(goober, dt, now) end
+	local heart = rig.Heart
+	if heart then CrystalHeart.Step(heart, dt, now) end
+	local eggs = rig.Eggs
+	if eggs then EggSac.Step(eggs, dt, now) end
 	local bull = rig.Bull
 	if bull then BullTail.Step(bull, dt, now, root) end
 	local gargoyle = rig.Gargoyle

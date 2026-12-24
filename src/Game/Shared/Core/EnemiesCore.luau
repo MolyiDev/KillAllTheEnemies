@@ -188,8 +188,12 @@ function EnemiesCore.GetClips(enemyData: TData.TEnemy): TClips
 		end
 	end
 
+	-- Its set's own while the place has no clip of that name yet.
+	local idle = if enemyData.IdleName then find(enemyData.IdleName) else nil
+	-- Whoever plays her "Idle" by its name (an entrance handing her back) means this one: two idles would blend for good.
+	if idle then named.Idle = idle end
 	local result: TClips =
-		{ Idle = find("Idle"), Walk = find("Walk"), Death = find("Death"), Attacks = attacks, Named = named }
+		{ Idle = idle or find("Idle"), Walk = find("Walk"), Death = find("Death"), Attacks = attacks, Named = named }
 	clips[enemyData.Id] = result
 	return result
 end

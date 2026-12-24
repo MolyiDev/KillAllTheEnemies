@@ -4,8 +4,11 @@
 -- first, then every reward once, whatever happens under it (the killer gone, everybody down, a skip, a restart, a nuke,
 -- somebody joining). Run after changing any of them:
 --   lune run tools/lune/storyscenes.luau "$PWD"
+local fs = require("@lune/fs")
 local process = require("@lune/process")
 local H = require("./harness")(process.args[1])
+local placesOf = require("../maps/places")
+local stallOf = require("../maps/stall")
 
 local checks, failed = 0, 0
 local where = ""
@@ -41,12 +44,8 @@ function Frame.PointToObjectSpace(f, v: vector): vector
 end
 function Frame.Inverse(f)
 	local x, y, z = f.XVector, f.YVector, f.ZVector
-	local turn = frameOf(
-		vector.zero,
-		vector.create(x.x, y.x, z.x),
-		vector.create(x.y, y.y, z.y),
-		vector.create(x.z, y.z, z.z)
-	)
+	local turn =
+		frameOf(vector.zero, vector.create(x.x, y.x, z.x), vector.create(x.y, y.y, z.y), vector.create(x.z, y.z, z.z))
 	turn.Position = -turned(turn, f.Position)
 	return turn
 end
@@ -65,9 +64,7 @@ end
 local CFrame = {}
 function CFrame.new(x, y, z, qx, qy, qz, qw)
 	local at = if type(x) == "vector" then x else vector.create(x or 0, y or 0, z or 0)
-	if not qw then
-		return frameOf(at, vector.create(1, 0, 0), vector.create(0, 1, 0), vector.create(0, 0, 1))
-	end
+	if not qw then return frameOf(at, vector.create(1, 0, 0), vector.create(0, 1, 0), vector.create(0, 0, 1)) end
 	return frameOf(
 		at,
 		vector.create(1 - 2 * (qy * qy + qz * qz), 2 * (qx * qy + qz * qw), 2 * (qx * qz - qy * qw)),
@@ -186,6 +183,9 @@ end
 -- What went out to everybody or to one, in order: "Domain.Event", and its values.
 local sent: { { Name: string, Args: { any }, At: number } } = {}
 local heard: { [string]: any } = {}
+local players: { any } = {}
+-- Every client has every scene ready, as they do when it was made in time (off: each says so itself).
+local areFast = true
 local function network()
 	local function side(isServer: boolean)
 		return setmetatable({}, {
@@ -195,6 +195,10 @@ local function network()
 						local full = `{domain}.{name}`
 						local function out(...)
 							table.insert(sent, { Name = full, Args = { ... }, At = clock })
+							if not areFast or full ~= "Missions.StoryScene" then return end
+							for _, player in players do
+								heard["Missions.StoryReady"](player, (...))
+							end
 						end
 						local event = {
 							FireAll = out,
@@ -222,7 +226,9 @@ end
 local function count(name: string): number
 	local found = 0
 	for _, message in sent do
-		if message.Name == name then found += 1 end
+		if message.Name == name then
+			found += 1
+		end
 	end
 	return found
 end
@@ -275,7 +281,6 @@ local function quiet(fields: { [string]: any }?): any
 	})
 end
 
-local players: { any } = {}
 H.StubService("Players", {
 	GetPlayers = function()
 		return table.clone(players)
@@ -297,14 +302,17 @@ H.Stub(GLOBAL .. "Services/DatabaseService", {
 		return if profiles[player] then mutate(profiles[player]) else false
 	end,
 })
-for _, name in {
-	"AnalyticsEventsService",
-	"EquipmentService",
-	"EquipmentTricksService",
-	"LeaderboardService",
-	"PurchasesService",
-	"ShopService",
-} do
+for _, name in
+	{
+		"AnalyticsEventsService",
+		"EquipmentService",
+		"EquipmentTricksService",
+		"LeaderboardService",
+		"PurchasesService",
+		"ShopService",
+		"BenchService",
+	}
+do
 	H.Stub(`{GLOBAL}Services/{name}`, quiet())
 end
 H.Stub(
@@ -318,23 +326,25 @@ H.Stub(
 H.Stub(GLOBAL .. "Utils/prizes", quiet())
 H.Stub(GLOBAL .. "Utils/runCheats", quiet())
 H.Stub(GLOBAL .. "Utils/JoinData", quiet())
-for _, name in {
-	"AOIService",
-	"DefenseService",
-	"EnemyAttacksService",
-	"EnemyMovementService",
-	"EquipmentDropsService",
-	"EventsService",
-	"FeatsService",
-	"MutationService",
-	"RelicsService",
-	"RunAnalyticsService",
-	"TutorialService",
-	"UpgradesService",
-	"WeaponPadService",
-	"WeaponService",
-	"StallService",
-} do
+for _, name in
+	{
+		"AOIService",
+		"DefenseService",
+		"EnemyAttacksService",
+		"EnemyMovementService",
+		"EquipmentDropsService",
+		"EventsService",
+		"FeatsService",
+		"MutationService",
+		"RelicsService",
+		"RunAnalyticsService",
+		"TutorialService",
+		"UpgradesService",
+		"WeaponPadService",
+		"WeaponService",
+		"StallService",
+	}
+do
 	H.Stub(SERVICES .. name, quiet({ IsOn = false }))
 end
 H.Stub(SERVICES .. "NavService", { CharacterFields = {}, INF = 4294967295 })
@@ -386,7 +396,14 @@ H.Stub(SERVICES .. "PodService/Spots", {
 	Arc = function(landing, n)
 		return table.create(n, landing), true
 	end,
-	Kept = function() end,
+	-- The map's own places: a row of them.
+	Kept = function(n)
+		local frames = {}
+		for i = 1, n do
+			frames[i] = CFrame.new(vector.create(200 + 16 * i, 22, 40))
+		end
+		return frames
+	end,
 	KeptBeside = function() end,
 	Rest = function(body)
 		return CFrame.new(body)
@@ -407,9 +424,11 @@ H.Stub(UTILS .. "upgradeStats", {
 		return 0
 	end,
 })
+-- The map that stands (on): the T-Rex's dig, or the Spider Queen's cave.
+local placed = "FossilDig"
 H.Stub(UTILS .. "arenaMap", {
 	Placed = function()
-		return "FossilDig"
+		return placed
 	end,
 	Place = function() end,
 })
@@ -424,7 +443,14 @@ H.Stub("ReplicatedStorage/GlobalShared/Core/ConfigsCore", {
 		return true
 	end,
 })
-H.Stub("ReplicatedStorage/GlobalShared/Utils/playerPresence", { WaitAsync = function() end })
+-- Who is still under their loading screen.
+local isAway: { [any]: boolean } = {}
+H.Stub("ReplicatedStorage/GlobalShared/Utils/playerPresence", {
+	WaitAsync = function() end,
+	IsHere = function(player)
+		return not isAway[player]
+	end,
+})
 
 local ArenaCore = H.require("ReplicatedStorage/Shared/Core/ArenaCore")
 ArenaCore.FlatY = 22
@@ -497,7 +523,9 @@ end
 function CharacterService.CountAlive(): number
 	local n = 0
 	for _, player in players do
-		if CharacterService.IsAlive(player) then n += 1 end
+		if CharacterService.IsAlive(player) then
+			n += 1
+		end
 	end
 	return n
 end
@@ -511,7 +539,7 @@ function CharacterService.ReviveDead()
 			if CharacterService.IsAlive(player) then return end
 			revivals += 1
 			World:delete(bodies[player])
-			standBody(player, vector.create(0, 25, 0))
+			standBody(player, vector.create(0, ArenaCore.FlatY + 3, 0))
 			CharacterService.OnCharacterReady:Fire(nil, player)
 		end)
 	end
@@ -539,6 +567,7 @@ local DataCore = H.require("ReplicatedStorage/GlobalShared/Core/DataCore")
 local MapsCore = H.require("ReplicatedStorage/GlobalShared/Core/MapsCore")
 local PodCore = H.require("ReplicatedStorage/Shared/Core/PodCore")
 local EnemiesCore = H.require("ReplicatedStorage/Shared/Core/EnemiesCore")
+local RoundCore = H.require("ReplicatedStorage/Shared/Core/RoundCore")
 local StoryScenesCore = H.require("ReplicatedStorage/Shared/Core/StoryScenesCore")
 local EStoryScenes = H.require("ReplicatedStorage/Types/Enums/EStoryScenes")
 EnemiesCore.HasModel = function()
@@ -555,24 +584,45 @@ local CutsceneService = H.require(SERVICES .. "CutsceneService")
 local StoryScenesService = H.require(SERVICES .. "StoryScenesService")
 local RestService = H.require(SERVICES .. "RestService")
 local MatchService = H.require(SERVICES .. "MatchService")
-MatchService.MapName = "FossilDig"
+local FLOORS = { FossilDig = 22, SpiderCave = 2.4 }
+-- The runs from here on are on `mapName`.
+local function on(mapName: string)
+	placed = mapName
+	MatchService.MapName = mapName
+	ArenaCore.FlatY = FLOORS[mapName]
+end
+on("FossilDig")
 
 local bossOf: { [string]: any } = {}
+local mapOf: { [string]: string } =
+	{ Broken = "FossilDig", Crystal = "FossilDig", Queen = "SpiderCave", Red = "SpiderCave" }
 for _, data in DataCore.Enemies.Every do
 	local kit = data.Boss
 	if not kit then continue end
 	if kit.EndingScene == EStoryScenes.BrokenEnding then bossOf.Broken = data end
 	if kit.EndingScene == EStoryScenes.CrystalDeath then bossOf.Crystal = data end
+	if kit.EndingScene == EStoryScenes.QueenEnding then bossOf.Queen = data end
+	if kit.EndingScene == EStoryScenes.RedEnding then bossOf.Red = data end
 end
 
 -- Told of every boss down that pays, and of every rest.
 local died, restsOpened = 0, 0
 EnemiesService.OnEnemyDied:Connect(function(_, data)
-	if data.IsBoss then died += 1 end
+	if data.IsBoss then
+		died += 1
+	end
 end)
 RoundService.OnRestStarted:Connect(function()
 	restsOpened += 1
 end)
+-- The match slowed for a boss's fall.
+local slowed = 0
+local TimeService = H.require(SERVICES .. "TimeService")
+local slowMotion = TimeService.SlowMotion
+TimeService.SlowMotion = function(...)
+	slowed += 1
+	return slowMotion(...)
+end
 
 local nextUserId = 0
 local function join(): any
@@ -588,7 +638,7 @@ local function join(): any
 	World:set(player.Entity, Components.Player, player)
 	profiles[player] = { Records = {}, Settings = {}, Entitlements = {}, Level = 1, Xp = 0, Gems = 0 }
 	table.insert(players, player)
-	standBody(player, vector.create(4 * nextUserId, 25, 0))
+	standBody(player, vector.create(4 * nextUserId, ArenaCore.FlatY + 3, 0))
 	RoundService.OnPlayerConnected(player)
 	RestService.OnPlayerConnected(player)
 	MatchService.OnPlayerConnected(player)
@@ -664,8 +714,7 @@ end
 -- Past the landing, into the wave a boss of `data` comes in.
 local function toBoss(data: any)
 	run(PodCore.ARRIVAL_SECONDS + 1)
-	local instanceId, entity =
-		EnemiesService.Spawn(data.Id, vector.create(60, 22, 60), 1, 1, 1)
+	local instanceId, entity = EnemiesService.Spawn(data.Id, vector.create(60, 22, 60), 1, 1, 1)
 	check(instanceId and entity, "no boss")
 	EnemyWorld:remove(entity, Components.Immunity)
 	RoundService.HoldForBoss(entity)
@@ -675,7 +724,6 @@ end
 local function hit(player: any?, entity: any, damage: number)
 	EnemiesService.Damage(if player then bodies[player] else nil, entity, damage)
 end
-
 
 -- ============================== The landing ==============================
 
@@ -703,6 +751,191 @@ check(TimeCore.IsCutscene, "the last beat does not hold the match")
 run(TAIL + 0.1)
 check(not TimeCore.IsCutscene, "the match is still held")
 check(RoundService.State == RoundService.ERoundState.Preparing and RoundService.Round == 1, "no first countdown")
+
+-- An opening that shows the first wave come out of the floor: it is up as the squad gets its view, and on.
+local OPENINGS = {
+	{ Mission = "Bravo", Scene = EStoryScenes.BrokenOpening, Map = "FossilDig" },
+	{ Mission = "Crystals", Scene = EStoryScenes.QueenOpening, Map = "SpiderCave" },
+	{ Mission = "Drill", Scene = EStoryScenes.RedOpening, Map = "SpiderCave" },
+}
+local function standing(): { any }
+	local found = {}
+	for entity in EnemyWorld:query(Components.Position):with(Tags.Enemy) do
+		table.insert(found, entity)
+	end
+	return found
+end
+-- As the squad is stood there: the match goes on at once, and the rest of the wave pours in.
+local stoodUp: { { At: vector, Windup: number, Data: any } } = {}
+local beginStanding = RoundService.BeginStanding
+RoundService.BeginStanding = function(stands)
+	beginStanding(stands)
+	table.clear(stoodUp)
+	for _, body in standing() do
+		table.insert(stoodUp, {
+			At = EnemyWorld:get(body, Components.Position),
+			Windup = EnemyWorld:get(body, Components.AttackWindup),
+			Data = EnemyWorld:get(body, Components.Data),
+		})
+	end
+end
+local function openWith(opening: any, case: any)
+	local STANDS = StoryScenesCore.Stands(opening.Scene)
+	on(opening.Map)
+	newRun(
+		`the monsters of {opening.Mission}'s opening, {case.Size} players{if case.IsSkipped then ", skipped" else ""}`,
+		case.Size,
+		opening.Mission
+	)
+	startRun()
+	check(last("Missions.StoryScene").Args[1] == opening.Scene, "another scene")
+	local shown = last("Missions.StoryScene").Args[5]
+	check(#shown == case.Size, `{#shown} pods in the scene`)
+	if case.IsSkipped then
+		run(1)
+		skip()
+		run(SKIP + 0.1)
+	else
+		run(StoryScenesCore.Seconds(opening.Scene) + 0.1)
+	end
+	-- The pods were seen to come down: the squad is at them, and on. At the map's own places the last beat of the arrival
+	-- shows them there first.
+	local isSeen = #StoryScenesCore.Pods(opening.Scene) > 0
+	check(TimeCore.IsCutscene ~= isSeen, "the landing holds the match, or does not")
+	check(count("Cutscenes.Arrival") == 1, "no landing")
+	local landed = last("Cutscenes.Arrival").Args
+	check(#landed[2] == case.Size and (landed[3] ~= nil) == isSeen, "it is not the landing that was seen")
+	for i, pod in if isSeen then landed[2] else {} do
+		check(vector.magnitude(pod.At - shown[i].At) < 0.01, `pod {i} is not where the scene had it`)
+		local root = World:get(bodies[landed[1][i]], Components.HumanoidRootPart)
+		local away = root.Position - pod.At
+		check(math.abs(math.sqrt(away.x ^ 2 + away.z ^ 2) - 6.6) < 0.1, `player {i} is not at their pod's foot`)
+		for _, body in stoodUp do
+			local at = body.At - root.Position
+			check(
+				at.x ^ 2 + at.z ^ 2 >= 45 ^ 2 - 0.01,
+				`a monster {math.sqrt(at.x ^ 2 + at.z ^ 2)} studs from player {i}`
+			)
+		end
+	end
+	check(shields == 1, "the squad lands among them unshielded")
+	local owed = RoundCore.GetCount(1, case.Size)
+	local up = stoodUp
+	check(#up == math.min(owed, #STANDS), `{#up} up as they land`)
+	local stage = StoryScenesCore.StageOf(opening.Scene, opening.Map)
+	for _, body in up do
+		check(body.Windup == 0, "one is still climbing out")
+		local at = body.At
+		local isThere = false
+		for _, stand in STANDS do
+			-- As far as one too near a player is moved.
+			if vector.magnitude(stage:PointToWorldSpace(stand.At) - at) > 90 then continue end
+			isThere = true
+			check(body.Data.IntroRound <= 1, `a {body.Data.Name} in the first wave`)
+		end
+		check(isThere, "one stands where the scene left nobody")
+	end
+	run(if isSeen then 0.1 else TAIL + 0.1)
+	check(not TimeCore.IsCutscene, "the match is still held")
+	check(RoundService.State == RoundService.ERoundState.Fighting and RoundService.Round == 1, "the wave is not on")
+	check(count("Rounds.Preparing") == 0 and count("Rounds.Started") == 1, "a countdown, or no wave told")
+	run(3)
+	check(#standing() == owed, `{#standing()} of {owed} came`)
+	for _, body in standing() do
+		EnemiesService.Kill(bodies[players[1]], body, 1e6)
+	end
+	run(0.2)
+	check(RoundService.LastCleared == 1, "the wave was not cleared")
+	check(RoundService.State == RoundService.ERoundState.Preparing and RoundService.Round == 2, "no second countdown")
+end
+for _, opening in OPENINGS do
+	for _, case in { { Size = 1, IsSkipped = false }, { Size = 1, IsSkipped = true }, { Size = 3, IsSkipped = false } } do
+		openWith(opening, case)
+	end
+end
+on("FossilDig")
+
+-- Where its data's dead have walked to by its end (Client/Utils/storyScene/Arrivals: RISE_SECONDS, WALK_EARLY, PACE_IN).
+where = "the spots of an opening's dead"
+local STANDS = StoryScenesCore.Stands(EStoryScenes.BrokenOpening)
+local source = fs.readFile(`{process.args[1]}/src/Game/Client/Utils/storyScene/Scenes/BrokenOpening.luau`)
+local dead = string.match(source, "\n\tDead = (%b{})") :: string
+local index = 0
+for one in string.gmatch(string.sub(dead, 2, -2), "%b{}") do
+	index += 1
+	local function number(key: string): number
+		return tonumber(string.match(one, `{key} = ([%d%.]+)`)) :: number
+	end
+	local function flat(key: string): vector
+		local x, _, z = string.match(one, `{key} = Vector3%.new%(([^,]+), ([^,]+), ([^%)]+)%)`)
+		return vector.create(tonumber(x) :: number, 0, tonumber(z) :: number)
+	end
+	local walked = StoryScenesCore.Seconds(EStoryScenes.BrokenOpening) - (number("T") + 2.2 / number("Speed") - 0.2)
+	local far = number("Walk") * (if walked > 0.5 then walked - 0.25 else walked * walked)
+	local at = flat("At") + vector.normalize(flat("Facing")) * far
+	check(STANDS[index] and vector.magnitude(STANDS[index].At - at) < 0.2, `{index} is at {at} in the scene`)
+end
+check(index == #STANDS, `{index} dead in the scene, {#STANDS} spots`)
+where = "the pods of an opening"
+local PODS = StoryScenesCore.Pods(EStoryScenes.BrokenOpening)
+local filmed = string.match(source, "\n\tPods = (%b{})") :: string
+index = 0
+for x, z in string.gmatch(filmed, "CFrame%.new%(([^,]+), 0, ([^,]+),") do
+	index += 1
+	local at = vector.create(tonumber(x) :: number, 0, tonumber(z) :: number)
+	check(PODS[index] and vector.magnitude(PODS[index].Position - at) < 0.01, `pod {index} is at {at} in the scene`)
+end
+check(index == #PODS, `{index} pods in the scene, {#PODS} places`)
+
+-- The Spider Queen's: as long as their data, their boss where it has her, and each monster of an opening stood where the
+-- scene leaves it (the list's own order: the best seen first).
+-- A pod and its open door, with room to step out (arenaMap's PODS_RADIUS, and a body).
+local POD_ROOM = 12
+local SCENE_FILES = "StarterPlayer/StarterPlayerScripts/Client/Utils/storyScene/"
+local Track = H.require(SCENE_FILES .. "Track")
+for name, id in EStoryScenes do
+	if id < EStoryScenes.QueenOpening then continue end
+	where = `the data of {name}`
+	local data = H.require(`{SCENE_FILES}Scenes/{name}`)
+	local seconds = StoryScenesCore.Seconds(id)
+	-- The player gives everything back at its data's end: the match is never let go before.
+	check(seconds >= data.Seconds - 0.001 and seconds < data.Seconds + 0.05, `{data.Seconds} s, held for {seconds}`)
+	local endsAt = StoryScenesCore.EndsAt(id)
+	check((endsAt ~= nil) == (data.EndsAt ~= nil), "where its boss ends is in one of the two")
+	if endsAt and data.EndsAt then
+		check(vector.magnitude(endsAt.Position - data.EndsAt.Position) < 0.01, "its boss ends elsewhere")
+		check(vector.dot(endsAt.ZVector, data.EndsAt.ZVector) > 0.9999, "its boss faces elsewhere")
+	end
+	local stands = StoryScenesCore.Stands(id)
+	if not stands then continue end
+	check(#data.Crew == #stands, `{#data.Crew} monsters in it, {#stands} spots`)
+	for _, one in data.Crew do
+		local way = Track.Read(one.Way)
+		local at = vector.create(Track.At(way, data.Seconds, 1), 0, Track.At(way, data.Seconds, 3))
+		local found: any = nil
+		for _, stand in stands do
+			if vector.magnitude(stand.At - at) < 0.2 then found = stand end
+		end
+		check(found, `a {one.Kind} is left at {at}, and none stands there`)
+		check(found and (found.Id ~= nil) == (one.Set == "InfestedMiner"), `a {one.Kind} stands as another`)
+	end
+	for i = 1, RoundCore.GetCount(1, 1) do
+		check(stands[i].Id, `spot {i} of a squad of one is no miner's`)
+	end
+	-- The pods stand where the map keeps places for them, by the squad's size: nobody is stood in one, nor in its door.
+	local stage = StoryScenesCore.StageOf(id, "SpiderCave")
+	local pods = 0
+	for _, place in placesOf.Read(stallOf.Read("SpiderCave")) do
+		if not string.match(place.Name, "^Pod%d") then continue end
+		pods += 1
+		local pod = stage:PointToObjectSpace(vector.create(place.At.X, place.At.Y, place.At.Z))
+		for i, stand in stands do
+			local away = vector.magnitude(vector.create(pod.x - stand.At.x, 0, pod.z - stand.At.z))
+			check(away > POD_ROOM, `spot {i} is {away} studs from {place.Name}`)
+		end
+	end
+	check(pods == 10, `{pods} places for pods in all`)
+end
 
 newRun("an opening skipped", 2, "TRex")
 startRun()
@@ -763,6 +996,7 @@ local function paidOnce(what: string)
 end
 
 for name, data in bossOf do
+	on(mapOf[name])
 	local seconds = StoryScenesCore.Seconds(data.Boss.EndingScene)
 	newRun(`{name} falls`, 2)
 	startRun()
@@ -876,10 +1110,11 @@ for name, data in bossOf do
 	TimeCore.SetManualPause(false)
 end
 
+on("FossilDig")
 newRun("a boss with no ending", 1)
 startRun()
 for _, data in DataCore.Enemies.All do
-	if data.IsBoss and data.Boss and not data.Boss.EndingScene then
+	if data.IsBoss and data.Boss and not StoryScenesCore.EndingOf(data.Boss, placed, false) then
 		local boss = toBoss(data)
 		hit(players[1], boss, 1e7)
 		flush()
@@ -892,11 +1127,12 @@ end
 
 local BossIntroService = H.require(SERVICES .. "BossIntroService")
 for name, data in bossOf do
+	on(mapOf[name])
 	newRun(`{name} comes`, 2)
 	startRun()
 	run(PodCore.ARRIVAL_SECONDS + 1)
-	local stage = StoryScenesCore.StageOf(data.Boss.EntranceScene, "FossilDig")
-	check(stage, "no stage on the dig")
+	local stage = StoryScenesCore.StageOf(data.Boss.EntranceScene, placed)
+	check(stage, "no stage on its map")
 	local stand = stage * StoryScenesCore.EndsAt(data.Boss.EntranceScene)
 	local root = World:get(bodies[players[1]], Components.HumanoidRootPart)
 	root.CFrame = CFrame.new(stand.Position + vector.create(2, 3, 1))
@@ -924,23 +1160,191 @@ for name, data in bossOf do
 		return math.abs(own.x) > 14 or own.z < -36.5 or own.z > 29
 	end
 	check(isClear(root.Position), "a player stands in him")
-	check(vector.magnitude(World:get(bodies[players[2]], Components.HumanoidRootPart).Position - far) < 0.01, "one out of his way was moved")
+	check(
+		vector.magnitude(World:get(bodies[players[2]], Components.HumanoidRootPart).Position - far) < 0.01,
+		"one out of his way was moved"
+	)
 	for _, body in crowd do
 		check(isClear(EnemyWorld:get(body, Components.Position)), "a monster stands in him")
+		check(
+			EnemyWorld:get(body, Components.AttackWindup) == 0,
+			"a monster moved out of his way is still climbing out"
+		)
 	end
 	check(TimeCore.IsCutscene, "the match is not held")
 	run(StoryScenesCore.Seconds(data.Boss.EntranceScene) + 0.1)
 	check(not TimeCore.IsCutscene and shields == 1, "the fight did not start")
 end
 
+-- Come back in the same run: each in its Intro, and down in its Death clip and the match's slow motion, with no scene. The
+-- next run is a first time.
+for name, data in bossOf do
+	on(mapOf[name])
+	newRun(`{name} comes twice`, 1)
+	startRun()
+	run(PodCore.ARRIVAL_SECONDS + 1)
+	for time = 1, 2 do
+		local scenes, intros = count("Missions.StoryScene"), count("Bosses.Intro")
+		local boss = BossIntroService.Arrive(data.Id, 1, 1)
+		local isScene = time == 1
+		check(count("Missions.StoryScene") - scenes == (if isScene then 1 else 0), `time {time}: its entrance`)
+		check(count("Bosses.Intro") - intros == (if isScene then 0 else 1), `time {time}: its Intro`)
+		check(TimeCore.IsCutscene, `time {time}: the match is not held`)
+		run(30)
+		check(not TimeCore.IsCutscene, `time {time}: the fight did not start`)
+		EnemyWorld:remove(boss, Components.Immunity)
+		scenes = count("Missions.StoryScene")
+		slowed = 0
+		hit(players[1], boss, 1e7)
+		flush()
+		check(count("Missions.StoryScene") - scenes == (if isScene then 1 else 0), `time {time}: its ending`)
+		check(TimeCore.IsCutscene == isScene, `time {time}: the match held as it falls`)
+		check(slowed == (if isScene then 0 else 1), `time {time}: its slow motion`)
+		run(30)
+		check(not EnemyWorld:contains(boss) and died == time, `time {time}: not dead`)
+		check(slowed == (if isScene then 0 else 1), `time {time}: slowed again after its scene`)
+	end
+	newRun(`{name}, the next run`, 1)
+	startRun()
+	run(PodCore.ARRIVAL_SECONDS + 1)
+	BossIntroService.Arrive(data.Id, 1, 1)
+	check(last("Missions.StoryScene") and count("Bosses.Intro") == 0, "no entrance in a new run")
+	run(30)
+	local next = bossUp()
+	EnemyWorld:remove(next, Components.Immunity)
+	hit(players[1], next, 1e7)
+	flush()
+	check(count("Missions.StoryScene") == 2, "no ending in a new run")
+	run(30)
+end
+
+-- The Queens anywhere but in their cave: as bosses with no scene.
+on("FossilDig")
+for _, name in { "Queen", "Red" } do
+	local data = bossOf[name]
+	newRun(`{name} on the dig`, 1)
+	startRun()
+	run(PodCore.ARRIVAL_SECONDS + 1)
+	local boss = BossIntroService.Arrive(data.Id, 1, 1)
+	check(boss and count("Bosses.Intro") == 1, "no Intro")
+	run(20)
+	EnemyWorld:remove(boss, Components.Immunity)
+	hit(players[1], boss, 1e7)
+	flush()
+	check(died == 1 and count("Missions.StoryScene") == 0, "her fall waited for a scene")
+end
+for _, mission in { "Crystals", "Drill" } do
+	newRun(`{mission} on the dig`, 1, mission)
+	startRun()
+	check(count("Missions.StoryScene") == 0 and count("Cutscenes.Arrival") == 1, "its opening plays off its cave")
+end
+
+-- What her endings leave the boss's chests: clear of the ground the stall and the pods take (arenaMap's holds).
+on("SpiderCave")
+for _, name in { "Queen", "Red" } do
+	newRun(`where {name} falls for the match`, 1)
+	startRun()
+	local boss = toBoss(bossOf[name])
+	hit(players[1], boss, 1e7)
+	flush()
+	local at = EnemyWorld:get(boss, Components.Position)
+	check(vector.magnitude(at - vector.create(-37, at.y, 30)) > 26 + 6, `her chests would rise in the stall, {at}`)
+	run(30)
+end
+
+-- ============================== A client that has not got it all ==============================
+
+on("FossilDig")
+local OPENING = EStoryScenes.CrystalOpening
+local LENGTH = StoryScenesCore.Seconds(OPENING)
+-- What a slow client does, and the seconds after which the scene starts (nil: never).
+local SLOW: { { Name: string, Starts: number?, Do: () -> () } } = {
+	{
+		Name = "says so late",
+		Starts = 2,
+		Do = function()
+			run(2)
+			heard["Missions.StoryReady"](players[2], OPENING)
+		end,
+	},
+	{ Name = "never says so", Starts = StoryScenesCore.READY_SECONDS, Do = function() end },
+	{
+		Name = "has another one",
+		Starts = StoryScenesCore.READY_SECONDS,
+		Do = function()
+			heard["Missions.StoryReady"](players[2], EStoryScenes.CrystalDeath)
+		end,
+	},
+	{
+		Name = "leaves",
+		Starts = 1,
+		Do = function()
+			run(1)
+			leave(players[2])
+		end,
+	},
+}
+for _, slow in SLOW do
+	newRun(`a client {slow.Name}`, 2, "TRex")
+	areFast = false
+	startRun()
+	heard["Missions.StoryReady"](players[1], OPENING)
+	local from = clock
+	check(count("Missions.StoryScene") == 1 and count("Missions.StoryGo") == 0, "it did not wait")
+	check(TimeCore.IsCutscene, "the match is not held while it waits")
+	slow.Do()
+	run((slow.Starts :: number) - (clock - from) + 0.1)
+	check(count("Missions.StoryGo") == 1, "it does not start")
+	local began = last("Missions.StoryGo")
+	check(began and math.abs(began.At - from - slow.Starts :: number) < 0.11, "it starts at another time")
+	run(LENGTH - 0.4)
+	check(count("Cutscenes.Arrival") == 0, "the scene is cut short by its wait")
+	run(0.6)
+	check(count("Cutscenes.Arrival") == 1 and count("Missions.StoryGo") == 1, "it outlasts its end")
+	areFast = true
+end
+
+newRun("a client under its loading screen", 2, "TRex")
+areFast = false
+isAway[players[2]] = true
+startRun()
+heard["Missions.StoryReady"](players[1], OPENING)
+run(0.1)
+check(count("Missions.StoryGo") == 1, "the squad waits for one who cannot see it")
+areFast = true
+
+for _, wasTimedOut in { false, true } do
+	newRun(`an ending skipped as it waits, {wasTimedOut}`, 1)
+	startRun()
+	areFast = false
+	local data = bossOf.Crystal
+	local boss = toBoss(data)
+	hit(players[1], boss, 1e9)
+	flush()
+	check(count("Missions.StoryScene") == 1 and count("Missions.StoryGo") == 0 and died == 0, "it did not wait")
+	run(1)
+	skip()
+	if wasTimedOut then heard["Missions.StoryReady"](players[1], data.Boss.EndingScene) end
+	run(SKIP + 0.1)
+	check(died == 1 and not TimeCore.IsCutscene, "skipped as it waited, and its boss stands")
+	run(StoryScenesCore.READY_SECONDS)
+	check(count("Missions.StoryGo") == 0 and not TimeCore.IsCutscene, "a skipped scene starts")
+	areFast = true
+end
+
 -- ============================== The console ==============================
 
+on("FossilDig")
 newRun("the console", 1)
 startRun()
 check(StoryScenesService.Play("brokenending") ~= nil, "played under the arrival")
 run(PodCore.ARRIVAL_SECONDS + 1)
 for _, scene in StoryScenesService.Names() do
 	local before = count("Missions.StoryScene")
+	if not StoryScenesCore.PlaysOn(EStoryScenes[scene], placed) then
+		check(StoryScenesService.Play(scene) ~= nil, `{scene} played off its map`)
+		on("SpiderCave")
+	end
 	local why = StoryScenesService.Play(string.lower(scene))
 	check(why == nil and count("Missions.StoryScene") == before + 1, `{scene}: {why}`)
 	check(StoryScenesService.Play(scene) ~= nil, `{scene} played twice at once`)

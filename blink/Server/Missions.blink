@@ -1,5 +1,6 @@
 import "../Types/EnemyInstanceId.blink"
 import "../Types/Player.blink"
+import "../Types/Pod.blink"
 import "../Types/Vec.blink"
 
 -- The run's mission (Game/Server/Services/MissionsService): what the run is for, done in stages on later waves; the pods
@@ -16,12 +17,22 @@ event State {
 }
 
 -- A story scene plays for everybody, the match held meanwhile (StoryScenesService): (EStoryScenes; the boss it is about, 0
--- for none; where its stage's middle stands and its yaw, the frame its film was made in).
+-- for none; where its stage's middle stands and its yaw, the frame its film was made in; the pods that come down in it, one
+-- a player, each where that player stands after it (none: the film's own)).
 event StoryScene {
 	from: Server,
 	type: Reliable,
 	call: SingleAsync,
-	data: (u8, u16, Vec.Type, f32)
+	data: (u8, u16, Vec.Type, f32, Pod.Type[0..8])
+}
+
+-- To everybody: the scene last sent starts now. It comes with StoryScene when everybody has the scene ready, and up to
+-- StoryScenesCore.READY_SECONDS after it when somebody has not, every screen black until then.
+event StoryGo {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: ()
 }
 
 -- Break the Crystals. A crystal is told by its place in the mission, 1 to its Count.
@@ -44,7 +55,9 @@ event CrystalLanded {
 	data: (u8, EnemyInstanceId.Type, Vec.Type, f32, f32, boolean)
 }
 
--- To everybody, at most ten times a second while blows land: (its place, its health as a share of its max.)
+-- To everybody, at most ten times a second while blows land: (its place, its health as a share of its max.) In Kill the
+-- T-Rex, the piece of armor he is out for (BossesCore.ARMOR): sent as he comes and to a player who comes in while he is
+-- out too, and below 0 as he goes under with it whole.
 event CrystalHealth {
 	from: Server,
 	type: Reliable,
@@ -61,7 +74,8 @@ event CrystalRaised {
 }
 
 -- To everybody: it is broken. (its place, where it stood, the players paid for it, what each was paid, already credited;
--- whether it is the mission's last, whose burst takes the crowd with it; how fast that burst runs out, studs a second.)
+-- whether it is the mission's last, whose burst takes the crowd with it; how fast that burst runs out, studs a second.) In
+-- Kill the T-Rex, the piece of armor cracked and where he stands: no burst, its speed 0.
 event CrystalBroken {
 	from: Server,
 	type: Reliable,
@@ -114,4 +128,77 @@ event DrillDone {
 	type: Reliable,
 	call: SingleAsync,
 	data: (u8, Player.Type[], u16[], f32, f32)
+}
+
+-- Rescue Bravo. The four are told by their number (TutorialCore.BRAVO), the key's pieces by how many are in.
+
+-- To everybody, as the run takes it on and to a player who comes in: (each crystal's foot, by its trooper's number; the
+-- way each looks out, radians; where the breaker stands and its yaw; game seconds until it lands, 0 once it has, -1 while it is not on its way; who is
+-- free, a bit a trooper; how many pieces are in.)
+event BravoSet {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (Vec.Type[0..4], f32[0..4], Vec.Type, f32, f32, u8, u8)
+}
+
+-- To everybody: the bodies that carry a piece now, all of them.
+event BravoCarriers {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: EnemyInstanceId.Type[0..8]
+}
+
+-- To everybody: a carrier fell and its piece flies in. (how many are in with it; where from; whose kill, nil for nobody's.)
+event BravoPiece {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (u8, Vec.Type, Player.Type?)
+}
+
+-- To everybody, and to a player who comes in while it goes on: the breaker opens a crystal. (whose; game seconds since it
+-- began.)
+event BravoOpening {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (u8, f32)
+}
+
+-- To everybody: a crystal raised the dead. (whose crystal; where each comes up; whether they are the big ones it answers a
+-- strike with, climbing out breakerTune.ANSWER_SECONDS from now.)
+event BravoRaised {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (u8, Vec.Type[0..24], boolean)
+}
+
+-- To everybody: a crystal is open and its trooper out. (whose; the players paid for it, what each was paid, already
+-- credited; whether it is the last, whose burst takes the crowd; how fast that burst runs out, studs a second, 0 for one
+-- sent off by the console.)
+event BravoFreed {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (u8, Player.Type[], u16[], boolean, f32)
+}
+
+-- To everybody, ten times a second while any is free: (the troopers out, by number; where each stands, their feet; the way
+-- each faces, a turn in 256.)
+event BravoMoves {
+	from: Server,
+	type: Unreliable,
+	call: SingleAsync,
+	data: (u8[0..4], Vec.Type[0..4], u8[0..4])
+}
+
+-- To everybody: a trooper fires. (who; the body shot at; how many rounds.)
+event BravoShots {
+	from: Server,
+	type: Unreliable,
+	call: SingleAsync,
+	data: (u8, EnemyInstanceId.Type, u8)
 }

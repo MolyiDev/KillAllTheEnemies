@@ -14,6 +14,7 @@ local Dig = require(script.Parent.Dig)
 local EyeFire = require(script.Parent.EyeFire)
 local Eyes = require(script.Parent.Eyes)
 local Fall = require(script.Parent.Fall)
+local Ghosts = require(script.Parent.Ghosts)
 local Look = require(script.Parent.Look)
 local Overlay = require(script.Parent.Overlay)
 local Photo = require(script.Parent.Photo)
@@ -392,6 +393,8 @@ export type TEscape = {
 	FaceLight: Part?,
 	-- Scene 13: his skull, and the fire in its eyes.
 	Dead: Skull.TSkull?,
+	-- The sky in the photo's windows, streaming in unseen until its moment.
+	Ghosts: Ghosts.TGhosts?,
 	EyeFire: EyeFire.TEyeFire?,
 	-- The camera the run handed over, eased off over FROM_BLEND.
 	From: CFrame?,
@@ -522,6 +525,7 @@ function Escape.New(character: Model?, args: TArgs): TEscape
 		Shard = nil,
 		FaceLight = nil,
 		Dead = nil,
+		Ghosts = Ghosts.New({}, Workspace),
 		EyeFire = nil,
 		-- One that never got to the door is cut from (a flash of the black over it).
 		From = if run and not run.IsCut then run.Frame else nil,
@@ -1320,6 +1324,11 @@ local function stepSkull(escape: TEscape, t: number, dt: number, lens: CFrame)
 	Skull.Light(dead, EyeFire.Caught(fire))
 end
 
+local function dropGhosts(escape: TEscape)
+	if escape.Ghosts then Ghosts.Destroy(escape.Ghosts) end
+	escape.Ghosts = nil
+end
+
 -- A frame of the escape; gives back the camera.
 function Escape.Step(escape: TEscape, dt: number): (CFrame, number)
 	if escape.IsCut then
@@ -1518,6 +1527,13 @@ function Escape.Step(escape: TEscape, dt: number): (CFrame, number)
 		end
 	end
 	if escape.Dead and t < T.CUT_DIG then Skull.Warm(escape.Dead, frame) end
+	if escape.Ghosts then
+		if t < T.LIVE then
+			Ghosts.Step(escape.Ghosts, frame)
+		else
+			dropGhosts(escape)
+		end
+	end
 	-- After the lens is where it is this frame: what his eye throws lies level with the picture.
 	if t >= T.CUT_DIG then
 		if t < T.RESULTS then stepSkull(escape, t, dt, frame) end
@@ -1531,6 +1547,7 @@ end
 -- Everything it drew let go of but its overlay (the letterbox and the black).
 local function strike(escape: TEscape)
 	Look.LiftOff(nil)
+	dropGhosts(escape)
 	goOut(escape)
 	if escape.Planet then Planet.Destroy(escape.Planet) end
 	escape.Planet = nil

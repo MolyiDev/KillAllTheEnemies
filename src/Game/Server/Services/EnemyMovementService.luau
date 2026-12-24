@@ -14,6 +14,7 @@ local EnemyAttacksService = require(script.Parent.EnemyAttacksService)
 local NavService = require(script.Parent.NavService)
 local crowdTactics = require(ServerScriptService.Server.Utils.crowdTactics)
 local enemiesUpdate = require(ServerScriptService.Server.Utils.enemiesUpdate)
+local runAhead = require(ServerScriptService.Server.Utils.runAhead)
 local CharacterCore = require(ReplicatedStorage.GlobalShared.Core.CharacterCore)
 local ArenaCore = require(ReplicatedStorage.Shared.Core.ArenaCore)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
@@ -503,6 +504,14 @@ end
 -- A standing character's run as the crowd reads it (flat studs a second, smoothed), or nil.
 function EnemyMovementService.RunOf(characterId: number): vector?
 	return (tick.CharacterRuns :: { [number]: vector })[characterId]
+end
+
+-- Where a standing character at `feet` will be in `seconds` as the crowd reads it, along the arc they run (runAhead); `feet`
+-- for one it does not know.
+function EnemyMovementService.AheadOf(characterId: number, feet: vector, seconds: number): vector
+	local run = (tick.CharacterRuns :: { [number]: vector })[characterId]
+	if not run then return feet end
+	return runAhead(feet, run, (tick.CharacterTurns :: { [number]: number })[characterId] or 0, seconds)
 end
 
 -- The crowd hunts `characterId` as cleverly as `tactics` asks instead of the run's (RoundService's director); nil: as

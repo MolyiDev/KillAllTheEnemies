@@ -226,6 +226,9 @@ local function load(place: number): { [string]: any }
 				with = function(self)
 					return self
 				end,
+				without = function(self)
+					return self
+				end,
 				cached = function()
 					return bodies
 				end,

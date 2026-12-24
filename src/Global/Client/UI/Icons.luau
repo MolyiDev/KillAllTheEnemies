@@ -1052,6 +1052,13 @@ Icons.Pictures = table.freeze({
 	EnemyCrystalEyeSilhouette = table.freeze({ Image = "rbxassetid://100876782188711", Offset = Vector2.new(256, 768) }),
 	EnemyWebSpinner = table.freeze({ Image = "rbxassetid://100876782188711", Offset = Vector2.new(512, 768) }),
 	EnemyWebSpinnerSilhouette = table.freeze({ Image = "rbxassetid://100876782188711", Offset = Vector2.new(768, 768) }),
+	BrokenTRex = table.freeze({ Image = "rbxassetid://95325724051623", Offset = Vector2.new(0, 0) }),
+	CrystalTRex = table.freeze({ Image = "rbxassetid://95325724051623", Offset = Vector2.new(256, 0) }),
+	RedQueen = table.freeze({ Image = "rbxassetid://95325724051623", Offset = Vector2.new(512, 0) }),
+	LookCrystalHeart = table.freeze({ Image = "rbxassetid://95325724051623", Offset = Vector2.new(768, 0) }),
+	LookEggSac = table.freeze({ Image = "rbxassetid://95325724051623", Offset = Vector2.new(0, 256) }),
+	LookCrystalHeartWhite = table.freeze({ Image = "rbxassetid://95325724051623", Offset = Vector2.new(256, 256) }),
+	LookEggSacWhite = table.freeze({ Image = "rbxassetid://95325724051623", Offset = Vector2.new(512, 256) }),
 })
 Icons.PICTURE_PAGES = table.freeze({
 	"rbxassetid://121967489305929",
@@ -1110,6 +1117,7 @@ Icons.PICTURE_PAGES = table.freeze({
 	"rbxassetid://82911643867893",
 	"rbxassetid://87852766986780",
 	"rbxassetid://100876782188711",
+	"rbxassetid://95325724051623",
 })
 -- END Pictures
 

@@ -77,7 +77,8 @@ event AttackStarted {
 }
 
 -- A ground warning, to everybody (EnemyAttacksService). The area drawn is exactly the area that hurts.
--- (telegraphId, ETelegraphs kind, centre on the floor, yaw, size, width, wind-up seconds, ring speed or 0, a boss's,
+-- (telegraphId, ETelegraphs kind, centre on the floor, yaw, size, width, wind-up seconds, a ring's speed or that of a blow
+-- that runs down its line, or 0, a boss's,
 -- an explosion's, the caster's InstanceId or 0); size and width as TelegraphCore.Distance takes them.
 event Telegraph {
 	from: Server,

@@ -10,6 +10,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 local kitLayers = require(script.Parent.kitLayers)
+local rayShape = require(script.Parent.rayShape)
 local burstLayers = require(script.Parent.burstLayers)
 local thrownPieces = require(script.Parent.thrownPieces)
 local shotBend = require(script.Parent.shotBend)
@@ -64,6 +65,9 @@ local Tune = table.freeze({
 	-- third-person width was a hairline. What leaves the cannon is drawn this size (VFX.md 46).
 	CLOSE_START = 0.55,
 	CLOSE_FAR = 1.7,
+	-- It leaves the crystal thin and opens over this many studs (rayShape), and in first person, beside the eye.
+	NECK = 6,
+	CLOSE_NECK = 2.5,
 	CLOSE_SCALE = 0.45,
 	-- Continuous layers, thrown a second (each through fxBudget): at the crystal, along the beam (rings, and pixels shed
 	-- SHED_RATE a second per 50 studs of it), where it burns, and where it runs out in the air.
@@ -339,6 +343,9 @@ local function newRig(folder: Instance): TRig
 		ribbon.Enabled = false
 		ribbon.Parent = Workspace.Terrain
 		ribbons[name] = ribbon
+	end
+	for name, ribbon in ribbons do
+		if name ~= "Stream" and name ~= "Motes" then rayShape.Dress(ribbon, name == "Glow") end
 	end
 	ribbons.Stream.TextureSpeed = Tune.STREAM_SPEED / ribbons.Stream.TextureLength
 	ribbons.Motes.TextureSpeed = Tune.MOTES_SPEED / ribbons.Motes.TextureLength
@@ -634,8 +641,8 @@ function laserFx.IsOn(shooter: Model): boolean
 	return beam ~= nil and beam.EndedAt == 0
 end
 
--- The ribbons' widths this frame: warming, throbbing, overshooting as it lights, collapsing as it lets go.
-local function drawRibbons(beam: TBeam, now: number)
+-- The ribbons' widths this frame, `length` studs of them: warming, throbbing, overshooting as it lights, collapsing as it lets go.
+local function drawRibbons(beam: TBeam, now: number, length: number)
 	local rig = beam.Rig
 	local age = now - beam.StartedAt
 	local heat = beam.Heat
@@ -650,11 +657,18 @@ local function drawRibbons(beam: TBeam, now: number)
 
 	local startShare = if beam.IsClose then Tune.CLOSE_START else 1
 	local endShare = if beam.IsClose then Tune.CLOSE_FAR else 1
+	local neck = if beam.IsClose then Tune.CLOSE_NECK else Tune.NECK
 	for name, ribbon in rig.Ribbons do
 		-- The outer light goes first and the core last, a hairline to the end.
 		local fade = if name == "Core" then collapse else collapse * collapse
 		local width = Tune.WIDTHS[name] * warmth * throb * overshoot * fade
-		ribbon.Width0 = width * startShare
+		if name == "Stream" or name == "Motes" then
+			-- The rows fade in up the neck: half as wide where they start.
+			ribbon.Width0 = width * startShare * 0.5
+		else
+			ribbon.Width0 = width * startShare
+			rayShape.Fit(ribbon, length, neck)
+		end
 		ribbon.Width1 = width * endShare
 		if not ribbon.Enabled then ribbon.Enabled = true end
 	end
@@ -841,7 +855,7 @@ local function stepBeam(beam: TBeam, now: number, dt: number): boolean
 		rig.C0.CFrame = leaveTurn + muzzle.Position + holderFrame:VectorToObjectSpace(lift)
 		rig.C1.CFrame = endTurn + shown + (eyeAt - shown).Unit * Tune.CORE_LIFT
 	end
-	drawRibbons(beam, now)
+	drawRibbons(beam, now, length)
 	if not isOn then return true end
 
 	-- The crystal blazing, and its light.

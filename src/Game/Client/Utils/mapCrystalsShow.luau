@@ -88,6 +88,9 @@ mapCrystalsShow.OnFeel = function(_at: Vector3, _feel: Vector3) end
 mapCrystalsShow.OnFall = function(_riding: BasePart, _seconds: number) end
 
 local shows: { [number]: TShow } = {}
+-- A story scene's: how much of their light they give, and which of them are out of its picture.
+local dim = 1
+local isHiddenAt: ((middle: Vector3) -> boolean)? = nil
 local slabs = brokenFloor.NewPool("MapCrystalSlabs", Tune.SLABS)
 local slabTemplates: { BasePart } = {}
 local clock = 0
@@ -179,7 +182,7 @@ local function newDrawn(show: TShow, instanceId: number, maxHealth: number): met
 	drawn.Light.Enabled = false
 	-- A map stands dozens at once: below High they glow and twinkle without the climbing shine.
 	if GraphicsQualityController.Tier() < GraphicsQualityController.HIGH then meteorPieces.DropShine(drawn) end
-	drawn.Model.Parent = meteorFx.Folder()
+	drawn.Model.Parent = if isHiddenAt and isHiddenAt(spot.Middle) then nil else meteorFx.Folder()
 	show.Drawn = drawn
 	return drawn
 end
@@ -208,6 +211,22 @@ function mapCrystalsShow.Stand(slot: number, instanceId: number, maxHealth: numb
 	end)
 	setLight(show, "Grow")
 	mapCrystalsShow.OnCue("MapCrystalGrow", show.Spot.Middle)
+end
+
+-- How much of their light they give from now on (a story scene's): 1 all of it.
+function mapCrystalsShow.Dim(share: number)
+	dim = share
+end
+
+-- Those whose middle `isAway` answers for out of the picture, with their light, until it is asked again with nil.
+function mapCrystalsShow.Hide(isAway: ((middle: Vector3) -> boolean)?)
+	isHiddenAt = isAway
+	for _, show in shows do
+		local drawn = show.Drawn
+		if not drawn then continue end
+		local parent = if isAway and isAway(show.Spot.Middle) then nil else meteorFx.Folder()
+		if drawn.Model.Parent ~= parent then drawn.Model.Parent = parent end
+	end
 end
 
 -- `slot` as a player who comes in finds it broken: its dull rock alone.
@@ -401,7 +420,8 @@ local function stepLight(show: TShow)
 			light.Range = Tune.LIGHT_RANGE
 		end
 	end
-	local written = math.round(bright * 40) / 40
+	local isHidden = isHiddenAt ~= nil and isHiddenAt(show.Spot.Middle)
+	local written = if isHidden then 0 else math.round(bright * dim * 200) / 200
 	if written == show.Written then return end
 	show.Written = written
 	light.Brightness = written
@@ -441,6 +461,11 @@ function mapCrystalsShow.Step(dt: number, scale: number)
 	for _, show in shows do
 		local drawn = show.Drawn
 		if not drawn then continue end
+		if isHiddenAt and isHiddenAt(show.Spot.Middle) then
+			-- Out of a scene's picture, its light and its glints with it.
+			stepLight(show)
+			continue
+		end
 		stepDrop(show, drawn)
 		stepLight(show)
 		local isCracking = show.Drop ~= nil and not show.Drop.IsLoose

@@ -12,6 +12,8 @@ local EquipmentService = require(script.Parent.EquipmentService)
 local Shared = require(script.Shared)
 local Bite = require(script.Tricks.Bite)
 local BoneShield = require(script.Tricks.BoneShield)
+local CrystalPull = require(script.Tricks.CrystalPull)
+local Hatch = require(script.Tricks.Hatch)
 local Impale = require(script.Tricks.Impale)
 local Roar = require(script.Tricks.Roar)
 local Service = require(script.Tricks.Service)
@@ -38,6 +40,8 @@ local TRICKS: { [TData.TEquipmentTrick]: Types.TTrick } = table.freeze({
 	SoulJar = SoulJar,
 	Trophies = Trophies,
 	Service = Service,
+	CrystalPull = CrystalPull,
+	Hatch = Hatch,
 })
 -- The order a blow meets them in: a shield takes it whole before a skull or a roar halves it (a skull breaks only on a
 -- blow that reaches it).
@@ -126,6 +130,8 @@ local function forget(player: Player)
 	SoulJar.Forget(player)
 	Trophies.Forget(player)
 	Service.Forget(player)
+	CrystalPull.Forget(player)
+	Hatch.Forget(player)
 end
 
 -- Where tricks play in this place, set once as it starts: until then nothing plays.
@@ -212,6 +218,10 @@ function EquipmentTricksService.Force(player: Player, trick: TData.TEquipmentTri
 		Trophies.Force(wearer)
 	elseif trick == "Service" then
 		Service.Force(wearer)
+	elseif trick == "CrystalPull" then
+		CrystalPull.Force(wearer, now)
+	elseif trick == "Hatch" then
+		Hatch.Force(wearer)
 	else
 		return false
 	end

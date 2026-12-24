@@ -10,6 +10,9 @@ already earned it once it exists.
    order they are to be made.
 3. `python3 tools/badges/publish.py` says what is left and what it costs. It makes nothing without `--create`, and
    never spends more than `--max-cost` (0 unless given). **Making a badge is for the user to say yes to.**
+   The same run puts right any badge there whose words the game has changed (`catalog.json` against Roblox): EXTINCT is the
+   first (the user's yes, 2026-12-24). Its picture goes through an endpoint whose page could not be read, never tried yet: refused, the run says
+   to change it by hand and goes on.
 
 Roblox's rules (its docs and its badges announcement of 2026-12-10, read 2026-12-16):
 

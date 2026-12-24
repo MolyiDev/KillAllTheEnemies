@@ -362,6 +362,32 @@ local function regenerate(dt: number, now: number)
 	end
 end
 
+-- Every standing dummy whose near side is within `reach` of the way from `from` to `to`, and not in `struck` yet, takes
+-- `damage` once.
+local function strikeAlong(
+	wearer: any,
+	from: Vector3,
+	to: Vector3,
+	reach: number,
+	damage: number,
+	struck: { [any]: any }
+)
+	local way = (to - from) * FLAT_XZ
+	local lengthSq = way:Dot(way)
+	-- A blow changes the table of who stands: who is hit first, then the blows.
+	local hit = {}
+	for index, feet in RangeService.StandingDummies() do
+		if struck[index] then continue end
+		local share = if lengthSq > 0 then math.clamp(((feet - from) * FLAT_XZ):Dot(way) / lengthSq, 0, 1) else 0
+		local near = reach + RangeService.DummyAim(index).z
+		if ((feet - from - way * share) * FLAT_XZ).Magnitude <= near then table.insert(hit, index) end
+	end
+	for _, index in hit do
+		struck[index] = true
+		RangeService.StrikeDummy(wearer.InstanceId, index, damage)
+	end
+end
+
 RangeTricksService.OnStart = function()
 	EquipmentTricksService.SetField({
 		Clock = os.clock,
@@ -382,6 +408,11 @@ RangeTricksService.OnStart = function()
 			return (sightCast(origin, direction, params))
 		end,
 		Nearest = RangeService.NearestDummy,
+		FeetOf = RangeService.DummyFeet,
+		IdOf = function(target: any): number
+			return target
+		end,
+		StrikeAlong = strikeAlong,
 		StrikeOne = function(wearer, target: any, damage: number, mark: TData.TDebuffMark?)
 			RangeService.StrikeDummy(wearer.InstanceId, target, damage, mark)
 		end,

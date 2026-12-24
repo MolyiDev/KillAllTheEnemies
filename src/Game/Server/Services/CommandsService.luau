@@ -22,6 +22,7 @@ local EnemyMovementService = require(script.Parent.EnemyMovementService)
 local MapCrystalsService = require(script.Parent.MapCrystalsService)
 local MatchService = require(script.Parent.MatchService)
 local MissionsService = require(script.Parent.MissionsService)
+local StoryScenesService = require(script.Parent.StoryScenesService)
 local NavService = require(script.Parent.NavService)
 local OrderProgressService = require(script.Parent.OrderProgressService)
 local RelicsService = require(script.Parent.RelicsService)
@@ -75,7 +76,10 @@ local MAX_UPGRADE_HANDS = 10
 local NAV_DEFAULT_RADIUS = 24
 local NAV_MAX_RADIUS = 60
 -- The console's word for each mission: its data's Name (Data/Missions).
-local MISSION_WORDS: { [string]: string } = table.freeze({ crystals = "Crystals", drill = "Drill" })
+local MISSION_WORDS: { [string]: string } =
+	table.freeze({ crystals = "Crystals", drill = "Drill", trex = "TRex", bravo = "Bravo" })
+-- The console's short word for a version of a boss, beside its EEnemiesIds key.
+local BOSS_WORDS: { [string]: string } = table.freeze({ broken = "brokentrex", crystal = "crystaltrex" })
 -- The console's word for each event: its kind (EventsService's Kinds), the variant picked (Treasure: the enemy's data
 -- id), and what the console says when it came or why it might not have.
 local EVENT_WORDS: { [string]: { Kind: string, Choice: number?, Came: string, Refused: string } } = {
@@ -242,7 +246,7 @@ local function registerBoss()
 			return CommandTypes.bossName("name", "The boss.")
 		end,
 		callback = function(name: string)
-			local dataId = getIdByName(EEnemiesIds, name)
+			local dataId = getIdByName(EEnemiesIds, BOSS_WORDS[name] or name)
 			if not dataId then
 				commandContext.Log("error", `Unknown enemy: {name}`)
 				return
@@ -264,7 +268,7 @@ end
 local function registerBossMove()
 	Conch.register("bossmove", {
 		permissions = { PERMISSION_DEV },
-		description = "Make the boss up take a move next. T-Rex: chomp, tailsweep, stomp, quake, charge, barrage, barrage4, dive, summon. Spider: scythecross, scytheflurry, impale, impale2, pounce, webvolley, webvolley5, brood.",
+		description = "Make the boss up take a move next. T-Rex: chomp, tailsweep, stomp, quake, charge, barrage, barrage4, dive, summon. Spider: scythecross, scytheflurry, impale, impale2, pounce, webvolley, webvolley5, webstorm, brood. Red Queen: eggburst, haul.",
 		arguments = function()
 			return CommandTypes.bossMove("move", "The move: its clip's name or its kind.")
 		end,
@@ -543,18 +547,33 @@ local function registerEvent()
 	})
 end
 
--- The run's mission (MissionsService): takes one on now, brings its next stage or ends the one on as done, or takes it off.
+-- The run's mission (MissionsService): takes one on now, brings its next stage or ends the one on as done, or takes it off;
+-- or plays one of the story's scenes (StoryScenesService), whatever mission the run has.
 local function registerMission()
 	Conch.register("mission", {
 		permissions = { PERMISSION_DEV },
-		description = "Give the run a mission now (crystals, drill): no pods after a boss until it is done. next ends the stage on as done, or brings the next one; clear takes the mission off; fuel and down fill a cell of the mission's drill or break it down; armor makes your next completed mission give a piece for sure.",
+		description = "Give the run a mission now (crystals, drill, bravo, trex). next ends the stage on as done, or brings the next one; clear takes the mission off; fuel and down fill a cell of the mission's drill (or bring a piece of the breaker's key) or break it down; crack cracks the T-Rex's next piece of armor, or breaks it off him as the boss; scene <name> plays a story scene; armor makes your next completed mission give a piece for sure.",
 		arguments = function()
 			return CommandTypes.missionWord(
 				"mission",
-				"crystals or drill; next for its next stage; clear takes it off; fuel or down for its drill; armor for a sure piece."
-			)
+				"crystals, drill, bravo or trex; next for its next stage; clear takes it off; fuel or down for its drill (fuel: a piece for the breaker); crack for the T-Rex's armor; scene and its name; armor for a sure piece."
+			),
+				args.optional(CommandTypes.storyScene("scene", "With scene: which one."))
 		end,
-		callback = function(word: string)
+		callback = function(word: string, scene: string?)
+			if word == "scene" then
+				local refused = if scene then StoryScenesService.Play(scene) else "Which scene?"
+				commandContext.Log(if refused then "error" else "normal", refused or `Playing {scene}.`)
+				return
+			end
+			if word == "crack" then
+				local did = MissionsService.CrackArmor()
+				commandContext.Log(
+					if did then "normal" else "error",
+					did or "The run is not on the T-Rex's mission, or he is not out (`mission next` brings him)."
+				)
+				return
+			end
 			if word == "clear" then
 				local isCleared = MissionsService.Clear()
 				commandContext.Log(

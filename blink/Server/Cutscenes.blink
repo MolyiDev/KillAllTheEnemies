@@ -23,12 +23,13 @@ event Skipped {
 }
 
 -- The drop pods bring the squad down (PodService): the players in them, in their slots' order, and each one's pod.
--- Each body already stands at its pod's ramp, where it steps out.
+-- Each body already stands at its pod's ramp, where it steps out. With a point, they came down in the scene before this
+-- (a mission's opening): nothing is played, the pods stand there and leave, and every player looks that way.
 event Arrival {
 	from: Server,
 	type: Reliable,
 	call: SingleAsync,
-	data: (Player.Type[], Pod.Type[])
+	data: (Player.Type[], Pod.Type[], Vec.Type?)
 }
 
 -- The pods lift off with the players extracting, in their slots' order, each in the pod given.

@@ -197,6 +197,26 @@ its head); **the legs do the attacking**, as far as they reach ("not an effect")
 fangs**, never eaten at a distance; **running lays webs that show the slow's whole reach**. The Fangs are her jawbone
 under the wearer's mouth, never her face as a mask or her head as a hood (Models.md 37).
 
+### The bosses' other versions: one accessory each, never a set (the user's, 2026-12-24; both in the game, played by probe in both places, not yet by the user)
+
+The Crystal T-Rex and the red Queen each give one accessory, **sure on the first kill**: the prize for ending their story. The Broken T-Rex
+gives nothing of his own; all versions keep dropping their boss's set. The only free accessory was the Bravo Pack, which does no trick.
+
+| Boss | Piece | Trick |
+| --- | --- | --- |
+| Crystal T-Rex | **Crystal Heart** (Accessory, Rare as his set), on the chest, his crystals out over the shoulder blades | Every 2 kills leave a crystal in the ground, 10 at most; the 10th pulls them all home to the wearer through the crowd |
+| Red Queen | **Egg Sac** (Accessory, Uncommon as hers), four eggs in a torn silk bag on the right hip | Kills fill it, then it hatches 4 spiderlings that run at the monsters and bite for 10 s |
+
+- **The pull is the Heart's only damage**: a crystal standing hurts nobody. A monster takes one blow a pull however many cross it (a boss too), so many
+  seconds of the held gun (start at 1.5, the Stomp's), and is never dragged. No new crystal until the pull ends and a few seconds after: a nuke's kills would
+  set it off over and over. One left 40 studs behind sinks and comes up at the next kill, so walking loses nothing. 40 with a full squad.
+- **The sac fills again only once its four are gone**, so never more than 4 a player (16 a squad). At the end each jumps on the nearest monster and bursts. They are not
+  enemies: each client draws them, the server deals the bites, no pathfinding, no place in the 740. A lighter mesh than the Spiderling's 816 triangles.
+- On low graphics fewer of the others' are drawn, always all of one's own. Every number here is a first one: `run.luau` counts no accessory yet.
+- **Where they are**: `TricksCore.TRICKS.CrystalPull` and `Hatch` hold every number (the sac: 30 kills, a bite 0.08 s of the gun every 0.55 s, a burst 0.4 s of it over 6 studs).
+  `tools/lune/versiontricks.luau` prints what each is worth a kill beside the jar, the impale and GOOBER's bomb. Console: `trick crystals`, `trick hatch`.
+- **Whoever beat the Crystal T-Rex before the Heart existed gets it as they load** (EquipmentService). Models.md and VFX.md have their sections.
+
 ### The armour packs' sets: removed
 
 The Berserk and Mage sets (bought Minecraft packs) were removed on 2026-12-04 (ids 4 to 9 retired), so each boss drops

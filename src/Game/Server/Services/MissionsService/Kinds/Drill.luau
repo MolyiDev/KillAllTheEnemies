@@ -161,6 +161,8 @@ local Drill = {}
 -- The mission's data Name, and the run's event kept out while the run has it (Types.TMissionKind).
 Drill.Name = "Drill"
 Drill.Without = "Drill"
+Drill.IsWon = nil :: (() -> boolean)?
+Drill.ComesBack = nil :: number?
 
 local HOLD_KEY = "MegaDrill"
 -- The upgrade pod's places under a roof (arenaMap) are not kept from it: the pod comes to another while it stands on one.

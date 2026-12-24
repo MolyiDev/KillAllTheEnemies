@@ -18,7 +18,9 @@ local thrownPieces = require(script.Parent.thrownPieces)
 local burstLayers = require(script.Parent.burstLayers)
 local kitLayers = require(script.Parent.kitLayers)
 local fxPaint = require(script.Parent.fxPaint)
+local keptPictures = require(script.Parent.keptPictures)
 local fxLater = require(script.Parent.fxLater)
+local fxBudget = require(script.Parent.fxBudget)
 local trexFx = require(script.Parent.trexFx)
 
 local spiderFx = {}
@@ -114,6 +116,9 @@ local Tune = table.freeze({
 	LIFT = 0.1,
 	PIECES = 72,
 	SLABS = 200,
+	-- Built ahead of a scene it breaks the floor in (WarmFloor), this many a call.
+	WARM_SLABS = 48,
+	WARM_A_FRAME = 2,
 	RED = Color3.fromRGB(255, 58, 42),
 	-- A crack: a glowing square lying on the floor every STEP studs of the cut, each thrown SWAY aside so it is no
 	-- ruler line, the first the biggest, laid along the line over the cut's own seconds. Pixels rise off it this many
@@ -127,6 +132,23 @@ local Tune = table.freeze({
 	CRACK_SLAB_CHANCE = 0.45,
 	CRACK_SLAB_OUT = 2.1,
 	CRACK_SLAB_HOLD = 1.4,
+	-- A blade dragged through the floor (Furrow), a stretch: its cut laid over this long, a slab ploughed up either side
+	-- at this chance (never under LEAST of it, whatever the tier), this far out, and what it throws the way it goes.
+	FURROW_SECONDS = 0.04,
+	FURROW_SIZE = 0.8,
+	FURROW_EMBERS = 0.4,
+	FURROW_SLAB = 0.8,
+	FURROW_LEAST = 0.5,
+	FURROW_OUT = 1.6,
+	FURROW_HOLD = 1.5,
+	FURROW_SPARKS = NumberRange.new(3, 5),
+	FURROW_FLOOR_PIXELS = NumberRange.new(2, 4),
+	FURROW_BRICK = 0.55,
+	FURROW_THROW = NumberRange.new(20, 42),
+	-- A web her passing shakes (Shiver): this far up and down at its rim (radians), so often, over this long.
+	SHIVER = 0.05,
+	SHIVER_HZ = 11,
+	SHIVER_SECONDS = 0.7,
 	-- A blade's slash: a neon strip laid between where its edge was last frame and where it is now, over the outer
 	-- SHARE of the blade, THICK deep and THIN see-through (solid, it hid the head behind it); white-hot for HOT, gone
 	-- by FADE.
@@ -248,8 +270,9 @@ local Tune = table.freeze({
 	SPLAT_PIXELS = NumberRange.new(9, 12),
 	SPLAT_SHREDS = NumberRange.new(7, 10),
 	SPLAT_PUFF = NumberRange.new(5, 7),
-	-- A patch: the radius and the seconds its template is baked to, a glisten off it this often, wisps as it goes.
-	PATCH_RADIUS = 6,
+	-- A patch: how far out its template's outer thread is drawn (a particle's Size is half its width: its spokes' ends are 13
+	-- studs out, WORN.WEB_DRAWN) and the seconds it is baked to, a glisten off it this often, wisps as it goes.
+	PATCH_DRAWN = 11.5,
 	PATCH_SECONDS = 6,
 	PATCH_GLISTEN_RATE = 1.6,
 	PATCH_END = 0.5,
@@ -711,6 +734,107 @@ local CUT = table.freeze({
 	OVERLAP = 0.3,
 })
 
+-- A boss's silk in a colour of its own (SetSilk): each length of thread keeps an almost white core (CORE of the way to the
+-- colour at full strength) in a soft glow of the colour, a Beam GLOW_WIDE studs and GLOW_THICK times the thread wide, clearer
+-- the weaker it is (X at no strength, Y at full). A glob is a pale ball under rings of thread in the colour. Its particles
+-- are born as white as anybody's and die in the colour (TAIL of the way, by TURNS of their life, DARK darker at the end). A client whose share of effects is under GLOW_TIER
+-- draws the core alone, tinted CORE_LOW instead.
+-- Its web on the floor is a Part of its own under two pictures: the pale web, and its knots and rim in the colour.
+local RED_SILK = table.freeze({
+	-- Its core carries its own light (the fine neon Strand, not the market's cut one): lit by the cave, whose light is
+	-- lanterns and dark, a pale thread was an orange one. So does a glob's ball.
+	-- Well short of white: at white its bloom ate the red round it. CORE_WIDE of the width the same thread has in white.
+	PURE = Color3.fromRGB(146, 120, 108),
+	CORE_WIDE = 0.7,
+	CORE = 0.12,
+	CORE_LOW = 0.4,
+	GLOW = "rbxassetid://73630841936567",
+	GLOW_WIDE = 0.35,
+	GLOW_THICK = 3.6,
+	GLOW_TIER = 0.5,
+	CLEAR = Vector2.new(0.75, 0),
+	TAIL = Vector2.new(0.5, 1),
+	TURNS = 0.16,
+	DARK = 0.35,
+	-- (Never quite white even as they are born: silk that lies piled on the floor adds up to a white sheet.)
+	BIRTH = 0.12,
+	RING = Vector2.new(0.35, 1),
+	-- The share of the silk pieces it throws that are its colour.
+	SHARDS = 0.45,
+	-- The web's pictures (Assets/effects/spider/web_thread.png, web_red.png; the web's rim is WEB_RIM of the picture's half), how
+	-- bright each is drawn (the colour's deep: light over the cave's green studs is orange), the power of the strength it
+	-- clears by, and the most webs lying at once.
+	WEB = "rbxassetid://139508874479676",
+	WEB_RED = "rbxassetid://79285988944958",
+	WEB_RIM = 0.8,
+	WEB_PALE = Vector3.new(1.7, 1.75, 2.1),
+	WEB_GLOW = 0.62,
+	WEB_CLEARS = 1.7,
+	WEB_PALE_CLEAR = 0.08,
+	WEBS = 48,
+	-- Thrown open over OPEN_SECONDS ({ share of it, size }), gone over FADE at its end.
+	OPEN_SECONDS = 0.3,
+	OPEN = table.freeze({ Vector2.new(0, 0.2), Vector2.new(0.3, 1.08), Vector2.new(0.6, 0.97), Vector2.new(1, 1) }),
+	FADE = 0.6,
+	-- Its storm's rope: ROPES threads ROPE_THICK thick in ROPE_LENGTHS lengths each, twisted ROPE_TURNS round as they run,
+	-- ROPE_OUT studs apart where they leave it to where they land, and bent as a hose's water is (each length was thrown
+	-- the way it pointed then). The particles that were the rope are thinned to JET of their rate.
+	ROPES = 3,
+	ROPE_LENGTHS = 8,
+	ROPE_THICK = 0.13,
+	ROPE_TURNS = 1.4,
+	ROPE_OUT = Vector2.new(0.12, 0.9),
+	ROPE_SPIN = 9,
+	JET = 0.45,
+	-- A web is taken by whoever asks within this of its middle (TakeWeb).
+	TAKE_NEAR = 2,
+})
+-- The templates that are silk and nothing else: what a coloured silk paints.
+local SILK_LAYERS = table.freeze({
+	Charge = true,
+	Spit = true,
+	GlobTrail = true,
+	Splat = true,
+	Web = true,
+	Line = true,
+	Snap = true,
+	Storm = true,
+	StormHit = true,
+	Wind = true,
+	Cast = true,
+	Bind = true,
+})
+
+-- `Strength`, 0 to 1: how much of its colour a boss's silk has.
+export type TSilk = { Color: Color3, Strength: number }
+type TSilkLook = {
+	Silk: TSilk,
+	Strand: BasePart,
+	-- The same with its glow on every device, for the few threads a move is read by (TakeThreads).
+	Lit: BasePart,
+	-- The thread round a glob.
+	Ring: BasePart,
+	Bead: BasePart,
+	Glob: BasePart,
+	Paint: fxPaint.TPaint,
+	Core: Color3,
+	Shard: Color3,
+}
+-- The glow of a length of thread, and how it was last laid.
+type TGlow = { Beam: Beam, From: Attachment, To: Attachment, Length: number, Width: number }
+-- A web of hers on the floor. Its Part lies flat: the pictures' right is its -X, their top its +Z.
+type TWebPart = { Part: BasePart, Pale: Texture, Red: Texture, Side: number, Clear: number, Shown: number }
+-- A web taken off the floor (TakeWeb): its Part is the taker's to move until Free.
+export type TTakenWeb = {
+	Center: Vector3,
+	Normal: Vector3,
+	Radius: number,
+	Frame: CFrame,
+	Part: BasePart,
+	Fade: (share: number) -> (),
+	Free: () -> (),
+}
+
 -- A crack being laid: its squares' places, how many are down, and what it owes of its rising pixels.
 -- Size: a player's crack's squares and embers at that size (a worn stab's), nil for hers.
 -- `Paint`: the kit's paint as each was set going (Painted), here and on a wave and a worn feed.
@@ -720,6 +844,8 @@ type TCrack = {
 	Age: number,
 	Cut: number,
 	EmberOwed: number,
+	-- The share of the usual pixels rising off it.
+	Embers: number,
 	Size: number?,
 	Paint: fxPaint.TPaint?,
 }
@@ -786,6 +912,10 @@ type TPatch = {
 	IsEnding: boolean,
 	-- Drawn only (a player's silk, WornWeb): no body wades in it.
 	IsDrawn: boolean?,
+	-- A coloured silk's web, a Part of its own (SetSilk), how it lies, and since when it shivers (Shiver).
+	Web: TWebPart?,
+	Lies: CFrame?,
+	ShakenAt: number?,
 }
 -- Faded: how far it has faded since its boss died (spiderFx.LetGo), held where it last was.
 type TThread = {
@@ -813,6 +943,10 @@ type TStorm = {
 	Owed: { [string]: number },
 	LandOwed: number,
 	Lands: { TStormLand },
+	-- A coloured silk's rope: its threads' lengths, and where it was thrown from and which way over its last moments,
+	-- newest last.
+	Rope: { motorParts.TMover }?,
+	Thrown: { { At: number, From: Vector3, Way: Vector3 } },
 }
 -- The ball it winds between its front blade tips (what `Tips` answers), swelling From to To studs of radius over
 -- Seconds. LastLeft and LastRight: where each tip was off the ball's middle when it last laid a loop of thread.
@@ -977,8 +1111,21 @@ local moteTemplate: BasePart? = nil
 local threadTemplate: Beam? = nil
 local beadTemplate: BasePart? = nil
 local strandTemplate: BasePart? = nil
+-- Each as the kit has it, white, and what a coloured silk's glow is cut from (SetSilk).
+local plainStrand: BasePart? = nil
+local plainBead: BasePart? = nil
+local plainGlob: BasePart? = nil
+local plainLit: BasePart? = nil
 local isCut = false
 local hasCast = false
+-- The silk a boss's threads are in now (SetSilk; nil: white), each look made once, the glow round each length of thread,
+-- and the webs' Parts not in use.
+local look: TSilkLook? = nil
+local looks: { TSilkLook } = {}
+local glows: { [motorParts.TMover]: TGlow } = {}
+local freeWebs: { TWebPart } = {}
+local webCount = 0
+local webFolder: Folder? = nil
 local hasWarned = false
 local cracks: { TCrack } = {}
 local swings: { TSwing } = {}
@@ -1018,6 +1165,11 @@ local clock = 0
 local cameraPosition = Vector3.zero
 
 -- ============================== Helpers ==============================
+
+-- `range` at `strength`: its X at none, its Y at full.
+local function atStrength(range: Vector2, strength: number): number
+	return range.X + (range.Y - range.X) * strength
+end
 
 local function children(folder: Instance?, into: { BasePart })
 	if not folder then return end
@@ -1069,6 +1221,8 @@ local function ready(): boolean
 	isCut = cutStrand ~= nil and cutBead ~= nil
 	beadTemplate = if isCut then cutBead else firstPart(found:FindFirstChild("Bead"))
 	strandTemplate = if isCut then cutStrand else firstPart(found:FindFirstChild("Strand"))
+	plainStrand, plainBead, plainGlob = strandTemplate, beadTemplate, globTemplate
+	plainLit = firstPart(found:FindFirstChild("Strand"))
 	hasCast = strandTemplate ~= nil and beadTemplate ~= nil and globTemplate ~= nil
 	for _, name in CAST_LAYERS do
 		if not found:FindFirstChild(name) then hasCast = false end
@@ -1090,12 +1244,18 @@ local function ready(): boolean
 	return true
 end
 
-local function place(name: string, at: Vector3, up: Vector3?): TLayers
-	return kitLayers.Place(kit, name, at, up)
+local function placeSized(name: string, size: number, at: Vector3, up: Vector3?): TLayers
+	local worn = look
+	if not worn or kit.Paint or not SILK_LAYERS[name] then return kitLayers.PlaceSized(kit, name, size, at, up) end
+
+	kit.Paint = worn.Paint
+	local found = kitLayers.PlaceSized(kit, name, size, at, up)
+	kit.Paint = nil
+	return found
 end
 
-local function placeSized(name: string, size: number, at: Vector3, up: Vector3?): TLayers
-	return kitLayers.PlaceSized(kit, name, size, at, up)
+local function place(name: string, at: Vector3, up: Vector3?): TLayers
+	return placeSized(name, 1, at, up)
 end
 
 local function colorKey(color: Color3): number
@@ -1164,6 +1324,24 @@ local function threadFrame(from: Vector3, to: Vector3): CFrame
 	return CFrame.lookAt(from:Lerp(to, 0.5), to, up)
 end
 
+-- A thread's glow put along a length of it; written only as it changes, for most threads keep their length.
+local function layGlow(glow: TGlow, length: number, thick: number)
+	if math.abs(glow.Length - length) > 0.03 then
+		glow.Length = length
+		local half = Vector3.new(0, 0, length / 2)
+		glow.From.Position = half
+		glow.To.Position = -half
+	end
+	-- A thread thinned to nothing has no glow left round it.
+	local width = if thick > 1e-3 and length > 0
+		then (RED_SILK.GLOW_WIDE + thick * RED_SILK.GLOW_THICK) * math.min(thick / 0.05, 1)
+		else 0
+	if math.abs(glow.Width - width) < 0.02 then return end
+	glow.Width = width
+	glow.Beam.Width0 = width
+	glow.Beam.Width1 = width
+end
+
 -- A length of thread laid from `from` to `to`, `thick` across; one of no length is not there. In the market's look
 -- its ridges stand toward `face` (what it lies on faces that way), or up.
 local function layThread(mover: motorParts.TMover, from: Vector3, to: Vector3, thick: number, face: Vector3?)
@@ -1172,6 +1350,8 @@ local function layThread(mover: motorParts.TMover, from: Vector3, to: Vector3, t
 	local mesh = mover.Mesh
 	if length < 1e-3 then
 		if mesh then mesh.Scale = Vector3.zero end
+		local glow = glows[mover]
+		if glow then layGlow(glow, 0, 0) end
 		return
 	end
 	if not isCut then
@@ -1186,7 +1366,10 @@ local function layThread(mover: motorParts.TMover, from: Vector3, to: Vector3, t
 	mover.Joint.Transform = if isFaced and face
 		then CFrame.lookAt(from:Lerp(to, 0.5), to, face)
 		else threadFrame(from, to)
-	if mesh then mesh.Scale = Vector3.new(thick, thick, length + thick * CUT.OVERLAP * 2) end
+	local glow = glows[mover]
+	local core = if glow then thick * RED_SILK.CORE_WIDE else thick
+	if mesh then mesh.Scale = Vector3.new(core, core, length + core * CUT.OVERLAP * 2) end
+	if glow then layGlow(glow, length, thick) end
 end
 
 -- How much thicker a thread tied at both ends is `along` of its way (0 to 1): in the market's look ENDS times at its
@@ -1203,7 +1386,22 @@ local function takeThreads(into: { motorParts.TMover }, count: number, template:
 		local mover = motorParts.Take(silkThreads, template)
 		if not mover then return end
 		into[#into + 1] = mover
+		if not look or glows[mover] then continue end
+		-- A coloured silk's thread has its glow in it (newLook), kept with it from the first time it is taken.
+		local beam = mover.Part:FindFirstChildOfClass("Beam")
+		if not beam then continue end
+		glows[mover] = {
+			Beam = beam,
+			From = beam.Attachment0 :: Attachment,
+			To = beam.Attachment1 :: Attachment,
+			Length = 0,
+			Width = 0,
+		}
 	end
+end
+
+local function freeThread(mover: motorParts.TMover)
+	motorParts.Release(silkThreads, mover)
 end
 
 -- An R6 body's outline in its root's frame, `angle` round it at `y` up it and `wide` times as far out: its legs below
@@ -1432,6 +1630,21 @@ local function throw(
 	end
 end
 
+-- Pieces of silk thrown out of `at`, some of them in a coloured silk's colour.
+local function throwSilk(
+	at: Vector3,
+	floorY: number,
+	count: number,
+	out: NumberRange,
+	lift: NumberRange,
+	spread: number
+)
+	local worn = look
+	local red = if worn then math.round(count * RED_SILK.SHARDS) else 0
+	throw(silkBricks, if worn then worn.Core else nil, at, floorY, count - red, out, lift, spread)
+	if worn and red > 0 then throw(silkBricks, worn.Shard, at, floorY, red, out, lift, spread) end
+end
+
 -- The world lit red for a blink: its landings, a blade's cut and its fall only (a light every stab of eight read as
 -- a strobe).
 local function flashLight(at: Vector3, brightness: number, range: number, seconds: number)
@@ -1463,8 +1676,9 @@ local function flashScreen(at: Vector3, strength: number, seconds: number)
 end
 
 -- A crack in the floor from `from` to `to` (both on it), laid along its line over `cut` seconds; with `color` (the
--- floor's) chunks of it are pushed up either side. `size` draws its squares and embers smaller (a player's).
-local function crack(from: Vector3, to: Vector3, cut: number, color: Color3?, size: number?)
+-- floor's) chunks of it are pushed up either side. `size` draws its squares and embers smaller (a player's); `embers`, that
+-- share of the pixels off it.
+local function crack(from: Vector3, to: Vector3, cut: number, color: Color3?, size: number?, embers: number?)
 	local line = to - from
 	local length = line.Magnitude
 	if length < 0.2 or not near(from, Tune.RANGE) then return end
@@ -1500,6 +1714,7 @@ local function crack(from: Vector3, to: Vector3, cut: number, color: Color3?, si
 		Age = 0,
 		Cut = math.max(cut, 0.01),
 		EmberOwed = 0,
+		Embers = embers or 1,
 		Size = size,
 		Paint = kit.Paint,
 	}
@@ -1648,7 +1863,7 @@ local function throwGlob(from: Vector3, to: Vector3, flight: number, arc: number
 	if mover then mover.Part.Transparency = 0 end
 	local rings, tails = {}, {}
 	if mover and strand then
-		takeThreads(rings, Tune.GLOB_RINGS * Tune.RING_LENGTHS, strand)
+		takeThreads(rings, Tune.GLOB_RINGS * Tune.RING_LENGTHS, if look then look.Ring else strand)
 		takeThreads(tails, Tune.GLOB_TAILS * 2, strand)
 	end
 	local glob: TGlob = {
@@ -1679,6 +1894,123 @@ function spiderFx.Warm()
 	motorParts.Warm(silkThreads, strand, Tune.SILK_THREADS, Tune.SILK_WARM_FRAME)
 end
 
+-- `part` in `color`, for a pool of its own.
+local function repainted(part: BasePart, color: Color3): BasePart
+	local copy = part:Clone()
+	copy.Color = color
+	return copy
+end
+
+-- `part` in `color`, by its own light.
+local function selfLit(part: BasePart, color: Color3): BasePart
+	local copy = repainted(part, color)
+	copy.Material = Enum.Material.Neon
+	return copy
+end
+
+-- A length of `strand` in the glow of `color`, `clear` of it seen through.
+local function litStrand(strand: BasePart, core: Color3, color: Color3, clear: number): BasePart
+	local thread = repainted(strand, core)
+	local from, to = Instance.new("Attachment"), Instance.new("Attachment")
+	from.Name, to.Name = "GlowFrom", "GlowTo"
+	from.Parent, to.Parent = thread, thread
+	local beam = Instance.new("Beam")
+	beam.Attachment0 = from
+	beam.Attachment1 = to
+	beam.FaceCamera = true
+	beam.Texture = RED_SILK.GLOW
+	beam.TextureMode = Enum.TextureMode.Stretch
+	beam.TextureSpeed = 0
+	beam.Segments = 1
+	beam.Color = ColorSequence.new(color)
+	-- Paint more than light: added to the cave's blue, red is the common warnings' pink.
+	beam.LightEmission = 0.25
+	beam.LightInfluence = 0
+	beam.Brightness = 1.3
+	beam.Transparency = NumberSequence.new(clear)
+	beam.Width0 = 0
+	beam.Width1 = 0
+	beam.Parent = thread
+	return thread
+end
+
+local function newLook(silk: TSilk, strand: BasePart, bead: BasePart, ball: BasePart): TSilkLook
+	task.spawn(keptPictures.Keep, { RED_SILK.WEB, RED_SILK.WEB_RED })
+	local color, strength = silk.Color, math.clamp(silk.Strength, 0, 1)
+	local pure = RED_SILK.PURE
+	local isGlowing = fxBudget.Share() > RED_SILK.GLOW_TIER
+	local pale = (if isGlowing then RED_SILK.CORE else RED_SILK.CORE_LOW) * strength
+	local core = pure:Lerp(color, RED_SILK.CORE * strength)
+	local lit = litStrand(strand, core, color, atStrength(RED_SILK.CLEAR, strength))
+	local tail = atStrength(RED_SILK.TAIL, strength)
+	return {
+		Silk = silk,
+		Strand = if isGlowing then lit else repainted(strand, pure:Lerp(color, pale)),
+		Lit = lit,
+		Ring = repainted(strand, strand.Color:Lerp(color, atStrength(RED_SILK.RING, strength))),
+		Bead = repainted(bead, bead.Color:Lerp(color, atStrength(RED_SILK.RING, strength))),
+		Glob = selfLit(ball, pure:Lerp(color, pale)),
+		Paint = fxPaint.Tinted(`silk{colorKey(color)}:{strength}`, function(from: Color3, time: number)
+			-- The floor's own dust and stone keep their colour (they are recoloured where they are thrown).
+			local most = math.max(from.R, from.G, from.B)
+			if most < 0.8 or math.min(from.R, from.G, from.B) < most * 0.85 then return from end
+			-- Quickly from its white to its red, then darker as it dies: the way between the two is the common warnings' pink.
+			local red = color:Lerp(Color3.new(), RED_SILK.DARK * time)
+			return from:Lerp(red, tail * math.clamp(time / RED_SILK.TURNS, RED_SILK.BIRTH, 1))
+		end),
+		Core = pure:Lerp(color, pale),
+		Shard = WHITE:Lerp(color, tail),
+	}
+end
+
+-- What her silk is in from now on: a colour and how strongly (nil: white, as authored). Kit-wide, one boss at a time; what
+-- a player wears of her keeps its own (Painted, and the Worn calls).
+function spiderFx.SetSilk(silk: TSilk?)
+	local worn = look
+	if silk == (if worn then worn.Silk else nil) or not ready() then return end
+	local strand, bead, ball = plainStrand, plainBead, plainGlob
+	if not strand or not bead or not ball then return end
+	if not silk then
+		look = nil
+		strandTemplate, beadTemplate, globTemplate = strand, bead, ball
+		return
+	end
+
+	local found: TSilkLook? = nil
+	for _, made in looks do
+		if made.Silk == silk then found = made end
+	end
+	if not found then
+		found = newLook(silk, plainLit or strand, bead, ball)
+		looks[#looks + 1] = found
+	end
+	look = found
+	strandTemplate, beadTemplate, globTemplate = found.Strand, found.Bead, found.Glob
+end
+
+-- Lengths of her thread for another module's lines (the Haul's), in her silk's look: taken, laid from point to point
+-- each frame `thick` across, given back. `isLit`: with their glow on every device (the few a move is read by).
+function spiderFx.TakeThreads(count: number, isLit: boolean?): { motorParts.TMover }
+	local taken = {}
+	local strand = if ready() then strandTemplate else nil
+	if strand then takeThreads(taken, count, if look and isLit then look.Lit else strand) end
+	return taken
+end
+
+spiderFx.LayThread = layThread
+
+function spiderFx.FreeThreads(threadsTaken: { motorParts.TMover })
+	for _, mover in threadsTaken do
+		freeThread(mover)
+	end
+	table.clear(threadsTaken)
+end
+
+-- The floor it breaks built ahead of it, a few slabs a call: true once it is (or has nothing to be built of).
+function spiderFx.WarmFloor(): boolean
+	return not ready() or #rubble == 0 or brokenFloor.Warm(slabs, rubble, Tune.WARM_SLABS, Tune.WARM_A_FRAME)
+end
+
 -- One blade foot coming down on `floor` as it walks.
 function spiderFx.Tick(floor: Vector3, normal: Vector3, color: Color3)
 	if not ready() or not near(floor, Tune.RANGE) then return end
@@ -1694,17 +2026,25 @@ function spiderFx.Tick(floor: Vector3, normal: Vector3, color: Color3)
 end
 
 -- Its whole body landing on `floor`: `size` 1 is the pounce, its shock out to the pounce's circle. A cut is thrown
--- outward from each of `feet` (where its blades came down), and a wave rolls out past the circle.
-function spiderFx.Slam(floor: Vector3, normal: Vector3, color: Color3, size: number, feet: { Vector3 }?)
+-- outward from each of `feet` (where its blades came down), and a wave rolls out past the circle. `isBare`: no square
+-- of light rolls out, its flash is a small one and no crater opens, for a caller that breaks the floor its own way.
+function spiderFx.Slam(
+	floor: Vector3,
+	normal: Vector3,
+	color: Color3,
+	size: number,
+	feet: { Vector3 }?,
+	isBare: boolean?
+)
 	if not ready() or not near(floor, Tune.RANGE) then return end
 	local found = placeSized("Slam", size, floor + normal * Tune.LIFT, normal)
 	tint(found, color)
 	emit(found, "Wash", 1)
 	emit(found, "Bloom", 1)
 	emit(found, "Core", 1)
-	emit(found, "Under", 1)
-	emit(found, "Shock", 1)
-	emit(placeSized("Slam", size / WORN.ECHO, floor + normal * Tune.LIFT, normal), "Echo", 1)
+	if not isBare then emit(found, "Under", 1) end
+	if not isBare then emit(found, "Shock", 1) end
+	if not isBare then emit(placeSized("Slam", size / WORN.ECHO, floor + normal * Tune.LIFT, normal), "Echo", 1) end
 	emit(found, "Slit", roll(Tune.SLAM_SLIT))
 	emit(found, "DarkSlit", roll(Tune.SLAM_DARK_SLIT))
 	emit(found, "Pillar", math.round(roll(Tune.SLAM_PILLAR) * size))
@@ -1726,7 +2066,7 @@ function spiderFx.Slam(floor: Vector3, normal: Vector3, color: Color3, size: num
 			Tune.BRICK_LIFT,
 			5
 		)
-		if not near(floor, Tune.SLAB_RANGE) then return end
+		if isBare or not near(floor, Tune.SLAB_RANGE) then return end
 		brokenFloor.Crater(
 			slabs,
 			rubble,
@@ -1739,7 +2079,11 @@ function spiderFx.Slam(floor: Vector3, normal: Vector3, color: Color3, size: num
 	later(Tune.SLAM_DUST_AT, function()
 		dustRing(floor, normal, color, math.round(Tune.SLAM_DUST_FLAT * math.sqrt(size)), size)
 	end)
-	flashLight(floor, 0.56 * size, 34 * size, 0.42)
+	if isBare then
+		flashLight(floor, 0.4, 34, 0.42)
+	else
+		flashLight(floor, 0.56 * size, 34 * size, 0.42)
+	end
 	if size >= Tune.SLAM_BLINK then flashScreen(floor, 0.25, 0.3) end
 	wave(floor, Tune.SLAM_RADIUS * size * Tune.SLAM_WAVE, Tune.SLAM_WAVE_SPEED)
 	if not feet then return end
@@ -1827,6 +2171,54 @@ function spiderFx.Cut(from: Vector3, to: Vector3, normal: Vector3, color: Color3
 	emit(raked, "FloorPixels", roll(Tune.RAKE_FLOOR_PIXELS))
 end
 
+-- A crack torn open in the floor from `from` to `to` (both on it, in `color`) over `seconds`, the floor heaved up along it.
+function spiderFx.Fissure(from: Vector3, to: Vector3, color: Color3, seconds: number)
+	if ready() then crack(from, to, seconds, color) end
+end
+
+-- One stretch of a blade dragged through the floor in `color`, from `from` to `to` (both on it): the cut glowing behind it,
+-- the floor ploughed up either side, and what it tears out thrown the way it goes. A rake is these end to end.
+function spiderFx.Furrow(from: Vector3, to: Vector3, normal: Vector3, color: Color3)
+	local line = Vector3.new(to.X - from.X, 0, to.Z - from.Z)
+	if line.Magnitude < 0.3 or not ready() or not near(to, Tune.RANGE) then return end
+	local way = line.Unit
+	-- From past where the last stretch ended: two squares on one spot burn white.
+	crack(from + way * Tune.CRACK_STEP, to, Tune.FURROW_SECONDS, nil, Tune.FURROW_SIZE, Tune.FURROW_EMBERS)
+	local side = way:Cross(UP)
+	local solid = math.max(fxBudget.Share(), Tune.FURROW_LEAST)
+	if #rubble > 0 and near(to, Tune.SLAB_RANGE) then
+		for _, sign in SIDES do
+			if random:NextNumber() > Tune.FURROW_SLAB * solid then continue end
+			brokenFloor.Push(
+				slabs,
+				rubble[random:NextInteger(1, math.min(2, #rubble))],
+				color,
+				to + side * sign * Tune.FURROW_OUT * random:NextNumber(0.85, 1.35),
+				to + UP - way,
+				0,
+				Tune.FURROW_HOLD * random:NextNumber(0.8, 1.2)
+			)
+		end
+	end
+
+	local raked = place("Rake", to + normal * 0.4, way + UP * 0.55)
+	tint(raked, color)
+	emit(raked, "Sparks", roll(Tune.FURROW_SPARKS))
+	emit(raked, "Pixels", 1)
+	emit(raked, "Dust", 1)
+	emit(raked, "FloorPixels", roll(Tune.FURROW_FLOOR_PIXELS))
+	if #bricks == 0 or random:NextNumber() > Tune.FURROW_BRICK then return end
+	if thrownPieces.Allowed(pieces, 1, (to - cameraPosition).Magnitude) == 0 then return end
+	thrownPieces.Throw(
+		pieces,
+		bricks[random:NextInteger(1, #bricks)],
+		color,
+		to + UP * 0.6,
+		way * between(Tune.FURROW_THROW) + side * random:NextNumber(-9, 9) + UP * between(Tune.BRICK_LIFT) * 1.4,
+		to.Y
+	)
+end
+
 -- One foot stabbed into `floor`: its burst out to the stab's circle, a star of short cuts out of the hole and a crown
 -- of the floor pushed up round it.
 function spiderFx.Stab(floor: Vector3, normal: Vector3, color: Color3)
@@ -1875,7 +2267,8 @@ function spiderFx.Spit(from: Vector3, toward: Vector3)
 	if not ready() or not near(from, Tune.RANGE) then return end
 	local found = place("Spit", from, toward - from)
 	emit(found, "Core", 1)
-	emit(found, "Ring", 1)
+	-- (A coloured one has no ring: a square of it in the air was pink.)
+	if not look then emit(found, "Ring", 1) end
 	emit(found, "Pixels", roll(Tune.SPIT_PIXELS))
 	emit(found, "Shreds", roll(Tune.SPIT_SHREDS))
 	emit(found, "Puff", roll(Tune.SPIT_PUFF))
@@ -1898,7 +2291,8 @@ function spiderFx.Splat(floor: Vector3, normal: Vector3, size: number?)
 	-- over it, and its heart and a glob's pixels at that size were a white wall in front of who it caught.
 	if scale <= 1 then
 		emit(found, "Core", 1)
-		emit(found, "Shock", 1)
+		-- On the green a coloured one's square was a yellow warning.
+		if not look then emit(found, "Shock", 1) end
 	end
 	emit(found, "Strings", math.round(roll(Tune.SPLAT_STRINGS) * more))
 	emit(found, "Pixels", math.round(roll(Tune.SPLAT_PIXELS) / scale))
@@ -1906,8 +2300,87 @@ function spiderFx.Splat(floor: Vector3, normal: Vector3, size: number?)
 	emit(found, "Puff", math.round(roll(Tune.SPLAT_PUFF) * more))
 end
 
+-- A web Part's size now, `size` of its own, and how much of it is left to see.
+local function sizeWeb(web: TWebPart, size: number)
+	local side = web.Side * size
+	web.Part.Size = Vector3.new(side, 0.05, side)
+	for _, picture in { web.Pale, web.Red } do
+		picture.StudsPerTileU = side
+		picture.StudsPerTileV = side
+	end
+end
+
+local function showWeb(web: TWebPart, share: number)
+	if web.Shown == share then return end
+	web.Shown = share
+	web.Pale.Transparency = 1 - (1 - RED_SILK.WEB_PALE_CLEAR) * share
+	web.Red.Transparency = 1 - (1 - web.Clear) * share
+end
+
+local function freeWeb(web: TWebPart)
+	web.Part.CFrame = motorParts.PARK
+	freeWebs[#freeWebs + 1] = web
+end
+
+local function newWebPicture(part: BasePart, image: string, order: number): Texture
+	local picture = Instance.new("Texture")
+	picture.Face = Enum.NormalId.Top
+	picture.Texture = image
+	picture.ZIndex = order
+	picture.Parent = part
+	return picture
+end
+
+-- A web of her coloured silk lying on `floor`, turned any way round; nil with WEBS of them down.
+local function layWeb(worn: TSilkLook, floor: Vector3, normal: Vector3, radius: number): TWebPart?
+	local web = table.remove(freeWebs)
+	if not web then
+		if webCount >= RED_SILK.WEBS then return nil end
+		webCount += 1
+		local folder = webFolder
+		if not folder then
+			folder = Instance.new("Folder")
+			folder.Name = "SpiderWebs"
+			folder.Parent = Workspace
+			webFolder = folder
+		end
+		local part = Instance.new("Part")
+		part.Name = "SpiderWeb"
+		part.Anchored = true
+		part.CanCollide = false
+		part.CanQuery = false
+		part.CanTouch = false
+		part.CastShadow = false
+		part.Transparency = 1
+		part.Parent = folder
+		web = {
+			Part = part,
+			Pale = newWebPicture(part, RED_SILK.WEB, 2),
+			Red = newWebPicture(part, RED_SILK.WEB_RED, 1),
+			Side = 1,
+			Clear = 0,
+			Shown = -1,
+		}
+	end
+
+	local color = worn.Silk.Color
+	local bright = RED_SILK.WEB_GLOW
+	-- (Over 1: a Texture is lit as its floor is.)
+	local pale = RED_SILK.WEB_PALE
+	web.Pale.Color3 = Color3.new(pale.X, pale.Y, pale.Z):Lerp(color, RED_SILK.CORE * worn.Silk.Strength)
+	web.Red.Color3 = Color3.new(color.R * bright, color.G * bright, color.B * bright)
+	web.Clear = (1 - worn.Silk.Strength) ^ RED_SILK.WEB_CLEARS
+	web.Side = radius * 2 / RED_SILK.WEB_RIM
+	web.Part.CFrame = kitLayers.Aimed(floor + normal * Tune.LIFT, normal)
+		* CFrame.Angles(0, random:NextNumber(0, math.pi * 2), 0)
+	showWeb(web, 1)
+	sizeWeb(web, RED_SILK.OPEN[1].Y)
+	return web
+end
+
 -- A sticky web patch `radius` wide on `floor` for `seconds`.
 function spiderFx.Patch(floor: Vector3, normal: Vector3, radius: number, seconds: number)
+	local web = if look and ready() then layWeb(look, floor, normal, radius) else nil
 	patches[#patches + 1] = {
 		Center = floor,
 		Normal = normal,
@@ -1916,20 +2389,64 @@ function spiderFx.Patch(floor: Vector3, normal: Vector3, radius: number, seconds
 		Age = 0,
 		GlistenOwed = 0,
 		IsEnding = false,
+		Web = web,
+		Lies = if web then web.Part.CFrame else nil,
 	}
-	if not ready() then return end
+	if web or not ready() then return end
 
-	-- Drawn as wide as it slows: the template is baked to the volley's radius.
-	local found = placeSized("Web", radius / Tune.PATCH_RADIUS, floor + normal * Tune.LIFT, normal)
-	local web, sheen = found.Emitters.Web, found.Emitters.Sheen
+	-- Drawn as wide as it slows: its outer thread on the radius, its spokes' ends a little past it.
+	local found = placeSized("Web", radius / Tune.PATCH_DRAWN, floor + normal * Tune.LIFT, normal)
+	local drawn, sheen = found.Emitters.Web, found.Emitters.Sheen
 	-- Per copy: each holds the lifetime it was last given.
-	if web.Lifetime.Min ~= seconds then
-		web.Lifetime = NumberRange.new(seconds)
+	if drawn.Lifetime.Min ~= seconds then
+		drawn.Lifetime = NumberRange.new(seconds)
 		sheen.Lifetime = NumberRange.new(seconds)
 	end
 	-- Not through fxBudget: the patch slows whoever stands in it, so it is drawn whatever the tier and the view.
-	web:Emit(1)
+	drawn:Emit(1)
 	sheen:Emit(1)
+end
+
+-- The web patch whose middle is nearest `at`, taken off the floor: it slows nobody and grows no older from now, and its Part
+-- is the taker's. Nil with none there, or none of a coloured silk's.
+function spiderFx.TakeWeb(at: Vector3): TTakenWeb?
+	local nearest, best = RED_SILK.TAKE_NEAR, nil
+	for index, patch in patches do
+		local away = (patch.Center - at).Magnitude
+		if patch.Web and away <= nearest then
+			nearest, best = away, index
+		end
+	end
+	if not best then return nil end
+
+	local patch = table.remove(patches, best) :: TPatch
+	local web = patch.Web :: TWebPart
+	sizeWeb(web, 1)
+	local isFreed = false
+	return {
+		Center = patch.Center,
+		Normal = patch.Normal,
+		Radius = patch.Radius,
+		Frame = web.Part.CFrame,
+		Part = web.Part,
+		Fade = function(share: number)
+			showWeb(web, 1 - math.clamp(share, 0, 1))
+		end,
+		Free = function()
+			if isFreed then return end
+			isFreed = true
+			freeWeb(web)
+		end,
+	}
+end
+
+-- Her coloured webs within `radius` of `at` shake where they lie: something huge has just gone over them.
+function spiderFx.Shiver(at: Vector3, radius: number)
+	for _, patch in patches do
+		if not patch.Web or patch.ShakenAt then continue end
+		local off = patch.Center - at
+		if off.X * off.X + off.Z * off.Z <= radius * radius then patch.ShakenAt = clock end
+	end
 end
 
 -- Whether `feet` stand in a web patch (TimeController slows the body there): on its disc, at its floor's height.
@@ -2122,7 +2639,7 @@ function spiderFx.Pop(at: Vector3)
 	emit(found, "Puff", roll(Tune.POP_PUFF))
 	local floor, normal, color = floorUnder(at)
 	local floorY = if floor then floor.Y else thrownPieces.FloorUnder(at)
-	throw(silkBricks, nil, at, floorY, roll(Tune.POP_PIECES), Tune.BODY_OUT, Tune.BRICK_LIFT, 1)
+	throwSilk(at, floorY, roll(Tune.POP_PIECES), Tune.BODY_OUT, Tune.BRICK_LIFT, 1)
 	throw(boneBricks, nil, at, floorY, roll(Tune.POP_SHELL), Tune.BODY_OUT, Tune.BODY_LIFT, 1)
 	if not floor then return end
 	local under = place("PopFloor", floor + normal * Tune.LIFT, normal)
@@ -2153,7 +2670,7 @@ function spiderFx.Hatch(at: Vector3, isPopped: boolean?)
 	emit(found, "Silk", roll(Tune.HATCH_SILK))
 	emit(found, "Shreds", roll(Tune.HATCH_SHREDS))
 	emit(found, "Dust", roll(Tune.HATCH_DUST))
-	throw(silkBricks, nil, base + UP * 2, base.Y, roll(Tune.HATCH_PIECES), Tune.BODY_OUT, Tune.BRICK_LIFT, 1.5)
+	throwSilk(base + UP * 2, base.Y, roll(Tune.HATCH_PIECES), Tune.BODY_OUT, Tune.BRICK_LIFT, 1.5)
 	if not floor then return end
 	throw(bricks, color, floor, floor.Y, roll(Tune.HATCH_BRICKS), Tune.BRICK_OUT, Tune.BRICK_LIFT, 2)
 	if not isPopped and near(floor, Tune.SLAB_RANGE) then
@@ -2175,8 +2692,9 @@ end
 
 -- ============================== Its health ==============================
 
--- Bone and steel bursting off it at `at`: a quarter of its health gone, and the killing blow.
-function spiderFx.Shatter(at: Vector3)
+-- Bone and steel bursting off it at `at`: a quarter of its health gone, and the killing blow. Off a
+-- body with neither, `flesh`: pieces in those colours.
+function spiderFx.Shatter(at: Vector3, flesh: { Color3 }?)
 	if not ready() or not near(at, Tune.RANGE) then return end
 	local found = place("Shatter", at)
 	emit(found, "Bloom", 1)
@@ -2186,9 +2704,17 @@ function spiderFx.Shatter(at: Vector3)
 	emit(found, "DarkSlit", roll(Tune.SHATTER_DARK_SLIT))
 	emit(found, "Pixels", roll(Tune.SHATTER_PIXELS))
 	emit(found, "Shade", roll(Tune.SHATTER_SHADE))
-	emit(found, "Bone", roll(Tune.SHATTER_BONE))
+	if not flesh then emit(found, "Bone", roll(Tune.SHATTER_BONE)) end
 	emit(found, "Sparks", roll(Tune.SHATTER_SPARKS))
 	local floorY = thrownPieces.FloorUnder(at)
+	if flesh then
+		local share = math.ceil((roll(Tune.SHATTER_BONES) + roll(Tune.SHATTER_STEEL)) / #flesh)
+		for _, color in flesh do
+			throw(bricks, color, at, floorY, share, Tune.BODY_OUT, Tune.BODY_LIFT, 3)
+		end
+		flashScreen(at, 0.2, 0.25)
+		return
+	end
 	throw(boneBricks, nil, at, floorY, roll(Tune.SHATTER_BONES), Tune.BODY_OUT, Tune.BODY_LIFT, 3)
 	throw(steelBricks, nil, at, floorY, roll(Tune.SHATTER_STEEL), Tune.BODY_OUT, Tune.BODY_LIFT, 3)
 	flashScreen(at, 0.2, 0.25)
@@ -2263,7 +2789,21 @@ end
 -- wisps of it. Only what is seen: what it hits is the server's.
 function spiderFx.Storm(aim: () -> (Vector3?, Vector3?), seconds: number)
 	if not ready() then return end
-	storms[#storms + 1] = { Aim = aim, EndsAt = clock + seconds, Owed = {}, LandOwed = 0, Lands = {} }
+	local rope = nil
+	local strand = strandTemplate
+	if look and strand then
+		rope = {}
+		takeThreads(rope, RED_SILK.ROPES * RED_SILK.ROPE_LENGTHS, strand)
+	end
+	storms[#storms + 1] = {
+		Aim = aim,
+		EndsAt = clock + seconds,
+		Owed = {},
+		LandOwed = 0,
+		Lands = {},
+		Rope = rope,
+		Thrown = {},
+	}
 end
 
 -- ============================== Its intro ==============================
@@ -2696,16 +3236,7 @@ function spiderFx.Unlace(key: any)
 		emit(found, "Pixels", roll(Tune.FREE_PIXELS))
 		emit(found, "Shreds", roll(Tune.FREE_SHREDS))
 		emit(found, "Puff", roll(Tune.FREE_PUFF))
-		throw(
-			silkBricks,
-			nil,
-			middle,
-			thrownPieces.FloorUnder(middle),
-			roll(Tune.FREE_PIECES),
-			Tune.BRICK_OUT,
-			Tune.BRICK_LIFT,
-			1
-		)
+		throwSilk(middle, thrownPieces.FloorUnder(middle), roll(Tune.FREE_PIECES), Tune.BRICK_OUT, Tune.BRICK_LIFT, 1)
 	end
 end
 
@@ -2763,6 +3294,9 @@ function spiderFx.LetGo()
 	end
 	for key in anchors do
 		cut(key, 0)
+	end
+	for _, storm in storms do
+		if storm.Rope then spiderFx.FreeThreads(storm.Rope) end
 	end
 	table.clear(rides)
 	table.clear(swings)
@@ -2861,6 +3395,8 @@ function spiderFx.WornWeb(floor: Vector3, normal: Vector3, radius: number, secon
 		IsDrawn = true,
 	}
 	if not ready() then return end
+	local worn = look
+	look = nil
 	local found = placeSized("Web", radius / WORN.WEB_DRAWN, floor + normal * Tune.LIFT, normal)
 	local web, sheen = found.Emitters.Web, found.Emitters.Sheen
 	if web.Lifetime.Min ~= seconds then
@@ -2870,6 +3406,7 @@ function spiderFx.WornWeb(floor: Vector3, normal: Vector3, radius: number, secon
 	web:Emit(1)
 	sheen:Emit(1)
 	emit(place("Web", floor + normal * 0.3, normal), "Shreds", Tune.PATCH_END_SHREDS)
+	look = worn
 end
 
 -- The Queen's Fangs shut through a body's head at `at` (`color` its body's), facing `forward`: her crunch, small.
@@ -2948,7 +3485,7 @@ local function stepCracks(dt: number)
 			cracks[#cracks] = nil
 			continue
 		end
-		local owed = found.EmberOwed + Tune.EMBER_RATE * (size or 1) * dt
+		local owed = found.EmberOwed + Tune.EMBER_RATE * (size or 1) * found.Embers * dt
 		local rising = math.floor(owed)
 		found.EmberOwed = owed - rising
 		for _ = 1, rising do
@@ -3111,16 +3648,16 @@ local function stepAnchors()
 				if foot then foot:Destroy() end
 				if not movers then continue end
 				for _, mover in movers do
-					motorParts.Release(silkThreads, mover)
+					freeThread(mover)
 				end
 			end
 			local egg = found.Egg
 			if egg then
 				for _, mover in egg.Lace do
-					motorParts.Release(silkThreads, mover)
+					freeThread(mover)
 				end
 				for _, mover in egg.Chords do
-					motorParts.Release(silkThreads, mover)
+					freeThread(mover)
 				end
 			end
 			anchors[key] = nil
@@ -3267,10 +3804,10 @@ local function stepGlobs(dt: number)
 
 		if mover then motorParts.Release(globParts, mover) end
 		for _, thread in glob.Rings do
-			motorParts.Release(silkThreads, thread)
+			freeThread(thread)
 		end
 		for _, thread in glob.Tails do
-			motorParts.Release(silkThreads, thread)
+			freeThread(thread)
 		end
 		globs[i] = globs[#globs]
 		globs[#globs] = nil
@@ -3281,7 +3818,35 @@ local function stepPatches(dt: number)
 	for i = #patches, 1, -1 do
 		local patch = patches[i]
 		patch.Age += dt
+		local web = patch.Web
+		if web then
+			if patch.Age < RED_SILK.OPEN_SECONDS + dt then
+				local u = math.min(patch.Age / RED_SILK.OPEN_SECONDS, 1)
+				local size = 1
+				for index = 2, #RED_SILK.OPEN do
+					local from, to = RED_SILK.OPEN[index - 1], RED_SILK.OPEN[index]
+					if u > to.X then continue end
+					size = from.Y + (to.Y - from.Y) * (u - from.X) / (to.X - from.X)
+					break
+				end
+				sizeWeb(web, size)
+			end
+			local shakenAt, lies = patch.ShakenAt, patch.Lies
+			if shakenAt and lies then
+				local share = (clock - shakenAt) / Tune.SHIVER_SECONDS
+				local turn = Tune.SHIVER * math.max(1 - share, 0) ^ 1.5
+				local phase = (clock - shakenAt) * Tune.SHIVER_HZ * 2 * math.pi
+				-- Up off the floor as far as it tilts, or half of it is under the floor.
+				web.Part.CFrame = lies
+					* CFrame.new(0, turn * web.Side / 2, 0)
+					* CFrame.Angles(turn * math.sin(phase), 0, turn * math.cos(phase * 0.8))
+				if share >= 1 then patch.ShakenAt = nil end
+			end
+			local left = patch.Seconds - patch.Age
+			if left < RED_SILK.FADE then showWeb(web, math.max(left / RED_SILK.FADE, 0)) end
+		end
 		if patch.Age >= patch.Seconds then
+			if web then freeWeb(web) end
 			patches[i] = patches[#patches]
 			patches[#patches] = nil
 			continue
@@ -3290,7 +3855,10 @@ local function stepPatches(dt: number)
 
 		if not patch.IsEnding and patch.Age >= patch.Seconds - Tune.PATCH_END then
 			patch.IsEnding = true
+			local worn = look
+			if patch.IsDrawn then look = nil end
 			emit(place("Web", patch.Center + patch.Normal * 0.3, patch.Normal), "Shreds", Tune.PATCH_END_SHREDS)
+			look = worn
 			continue
 		end
 		local owed = patch.GlistenOwed + Tune.PATCH_GLISTEN_RATE * dt
@@ -3300,7 +3868,10 @@ local function stepPatches(dt: number)
 			local turn = random:NextNumber(0, math.pi * 2)
 			local out = patch.Radius * math.sqrt(random:NextNumber())
 			local at = patch.Center + Vector3.new(math.cos(turn) * out, 0.2, math.sin(turn) * out)
+			local worn = look
+			if patch.IsDrawn then look = nil end
 			emit(place("Web", at, patch.Normal), "Glisten", 1)
+			look = worn
 		end
 	end
 end
@@ -3368,7 +3939,7 @@ local function stepThreads(dt: number)
 			if not faded and lastSky and lastBody then dropThread(lastSky, lastBody) end
 			if movers then
 				for _, mover in movers do
-					motorParts.Release(silkThreads, mover)
+					freeThread(mover)
 				end
 			end
 			if thread.Sky then thread.Sky:Destroy() end
@@ -3483,12 +4054,64 @@ local function stormReach(at: Vector3, way: Vector3, floorY: number): number
 	return math.clamp((at.Y - floorY) / fall, Tune.STORM_NEAR, Tune.STORM_REACH)
 end
 
+-- Where the storm's rope is `age` seconds out of its spinnerets, and the way it was going.
+local function ropeAt(storm: TStorm, age: number): (Vector3, Vector3)
+	local thrown = storm.Thrown
+	local before = clock - age
+	local last = thrown[#thrown]
+	for index = #thrown, 1, -1 do
+		local moment = thrown[index]
+		if moment.At > before then
+			last = moment
+			continue
+		end
+		-- Between the two moments round it, so the bend is smooth at any frame rate.
+		local span = last.At - moment.At
+		local share = if span > 0 then math.clamp((before - moment.At) / span, 0, 1) else 0
+		local way = moment.Way:Lerp(last.Way, share)
+		return moment.From:Lerp(last.From, share) + way * (Tune.STORM_SPEED * age), way
+	end
+
+	return last.From + last.Way * (Tune.STORM_SPEED * age), last.Way
+end
+
+-- The rope laid from its spinnerets to the floor `flight` seconds down it.
+local function layRope(storm: TStorm, rope: { motorParts.TMover }, at: Vector3, way: Vector3, flight: number)
+	local thrown = storm.Thrown
+	thrown[#thrown + 1] = { At = clock, From = at, Way = way }
+	while thrown[2] and thrown[2].At < clock - flight do
+		table.remove(thrown, 1)
+	end
+
+	local lengths = RED_SILK.ROPE_LENGTHS
+	for n = 1, RED_SILK.ROPES do
+		local last = at
+		for i = 1, lengths do
+			local share = i / lengths
+			local middle, going = ropeAt(storm, flight * share)
+			local side = going:Cross(UP)
+			side = if side.Magnitude > 1e-3 then side.Unit else Vector3.xAxis
+			local turn = (n / RED_SILK.ROPES + share * RED_SILK.ROPE_TURNS) * 2 * math.pi - clock * RED_SILK.ROPE_SPIN
+			local out = atStrength(RED_SILK.ROPE_OUT, share)
+			local point = middle + (side * math.cos(turn) + side:Cross(going) * math.sin(turn)) * out
+			local mover = rope[(n - 1) * lengths + i]
+			if mover then layThread(mover, last, point, RED_SILK.ROPE_THICK) end
+			last = point
+		end
+	end
+end
+
 local function stepStorms(dt: number)
 	for i = #storms, 1, -1 do
 		local storm = storms[i]
 		local at, way = storm.Aim()
 		local lands = storm.Lands
 		local isSpraying = at ~= nil and way ~= nil and clock < storm.EndsAt
+		local rope = storm.Rope
+		if rope and not isSpraying then
+			spiderFx.FreeThreads(rope)
+			storm.Rope = nil
+		end
 		if at and way and isSpraying and near(at, Tune.RANGE) then
 			local floorY = thrownPieces.FloorUnder(at)
 			local found = place("Storm", at, way)
@@ -3497,8 +4120,10 @@ local function stepStorms(dt: number)
 			local life = NumberRange.new(flight * Tune.STORM_SHORT, flight)
 			found.Emitters.Jet.Lifetime = life
 			found.Emitters.Pixels.Lifetime = life
+			if rope then layRope(storm, rope, at, way, flight) end
 			for layer, rate in STORM_RATES do
-				local total = (storm.Owed[layer] or 0) + rate * dt
+				local share = if rope and layer == "Jet" then RED_SILK.JET else 1
+				local total = (storm.Owed[layer] or 0) + rate * share * dt
 				local count = math.floor(total)
 				storm.Owed[layer] = total - count
 				emit(found, layer, count)
@@ -3623,10 +4248,10 @@ local function stepWinds(dt: number)
 		if not left or not right or faded >= 1 then
 			if wind.Ball then motorParts.Release(silkBalls, wind.Ball) end
 			for _, mover in wind.Feeds do
-				motorParts.Release(silkThreads, mover)
+				freeThread(mover)
 			end
 			for _, mover in wind.Rings do
-				motorParts.Release(silkThreads, mover)
+				freeThread(mover)
 			end
 			wind.Center = nil
 			winds[i] = winds[#winds]
@@ -3730,7 +4355,7 @@ local function stepWraps(dt: number)
 		local center = wrap.Wind.Center
 		local left = 1 - wrap.Age / Tune.WRAP_SECONDS
 		if left <= 0 or not center then
-			motorParts.Release(silkThreads, wrap.Mover)
+			freeThread(wrap.Mover)
 			wraps[i] = wraps[#wraps]
 			wraps[#wraps] = nil
 			continue
@@ -3749,7 +4374,7 @@ local function freeNet(net: TNet)
 		motorParts.Release(silkBalls, mover)
 	end
 	for _, mover in net.Threads do
-		motorParts.Release(silkThreads, mover)
+		freeThread(mover)
 	end
 end
 
@@ -3760,16 +4385,7 @@ local function burstNet(net: TNet)
 	for n = #knots - Tune.NET_SPOKES + 1, #knots do
 		emit(place("Line", knots[n] + UP * 0.4), "Shreds", 1)
 	end
-	throw(
-		silkBricks,
-		nil,
-		net.To + UP,
-		net.To.Y,
-		roll(Tune.NET_PIECES),
-		Tune.BRICK_OUT,
-		Tune.BRICK_LIFT,
-		net.Radius * 0.6
-	)
+	throwSilk(net.To + UP, net.To.Y, roll(Tune.NET_PIECES), Tune.BRICK_OUT, Tune.BRICK_LIFT, net.Radius * 0.6)
 end
 
 -- The thread between knots `a` and `b` pulled back to `length` if it is stretched past it (a string: it pushes
@@ -3987,7 +4603,7 @@ local function stepBinds(dt: number)
 		local burst = (age - bind.Seconds) / Tune.BIND_BURST
 		if not frame or burst >= 1 then
 			for _, mover in bind.Threads do
-				motorParts.Release(silkThreads, mover)
+				freeThread(mover)
 			end
 			binds[i] = binds[#binds]
 			binds[#binds] = nil
@@ -4005,7 +4621,7 @@ local function stepBinds(dt: number)
 				emit(found, "Shreds", roll(Tune.FREE_SHREDS))
 				emit(found, "Puff", roll(Tune.FREE_PUFF))
 				local floorY = thrownPieces.FloorUnder(middle)
-				throw(silkBricks, nil, middle, floorY, roll(Tune.FREE_PIECES), Tune.BRICK_OUT, Tune.BRICK_LIFT, 1)
+				throwSilk(middle, floorY, roll(Tune.FREE_PIECES), Tune.BRICK_OUT, Tune.BRICK_LIFT, 1)
 			end
 		end
 
@@ -4038,7 +4654,7 @@ local function stepLaces(dt: number)
 		local flung = if goneAge then (age - goneAge) / Tune.BIND_BURST else 0
 		if not frame or flung >= 1 then
 			for _, mover in lace.Threads do
-				motorParts.Release(silkThreads, mover)
+				freeThread(mover)
 			end
 			laces[i] = laces[#laces]
 			laces[#laces] = nil
@@ -4075,7 +4691,7 @@ local function stepLines(dt: number)
 			local from, to = line.From, line.To
 			if from and to then dropThread(from, to) end
 			for _, mover in movers do
-				motorParts.Release(silkThreads, mover)
+				freeThread(mover)
 			end
 			lines[i] = lines[#lines]
 			lines[#lines] = nil
@@ -4131,7 +4747,7 @@ local function stepTethers()
 		-- Let go before it was ever drawn, there is nothing to spring back.
 		if (isLetGo and not snapAt) or snapped >= 1 then
 			for _, mover in movers do
-				motorParts.Release(silkThreads, mover)
+				freeThread(mover)
 			end
 			tethers[i] = tethers[#tethers]
 			tethers[#tethers] = nil

@@ -723,12 +723,14 @@ local function newRing(frame: CFrame, parent: Instance): (BasePart, UIStroke, Fr
 	return ring, stroke, disc
 end
 
--- The map's lid over the chest's hole, nil on a map with none.
-local function lidOf(): BasePart?
+-- The map's lid over the chest's hole at `at`, nil on a map with none there (a stall set up away from its own place:
+-- arenaMap.MoveStall).
+local function lidOf(at: Vector3): BasePart?
 	local arena = Workspace:FindFirstChild("Arena")
 	local hole = if arena then arena:FindFirstChild("StallHole", true) else nil
 	local lid = if hole then hole:FindFirstChild("Lid") else nil
-	return if lid and lid:IsA("BasePart") then lid else nil
+	if not lid or not lid:IsA("BasePart") then return nil end
+	return if ((lid.Position - at) * Vector3.new(1, 0, 1)).Magnitude < 6 then lid else nil
 end
 
 -- The hole's model at `frame`, kept out of the world until it opens; nil without the model. What was the map's floor in it is
@@ -779,7 +781,7 @@ function Pieces.New(frames: { CFrame }, hasChest: boolean): TPieces
 	folder.Parent = Workspace
 
 	local ring, stroke, wash = newRing(frames[EPieces.SellRing], folder)
-	local lid = lidOf()
+	local lid = lidOf(frames[EPieces.ChestHole].Position)
 	local robot = newRobot(frames[EPieces.TraderRobot], folder)
 	-- Never seen at its stall before its Arrive (Robot) places it: the goods are built over the frames between.
 	if robot.Rig then Rig.Place(robot.Rig, PARKED) end

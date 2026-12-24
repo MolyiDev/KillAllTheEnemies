@@ -232,6 +232,21 @@ function nukeFx.Blast(origin: Vector3, speed: number, seconds: number)
 	frontReach = 0
 end
 
+-- The blast over at once, wherever it had got: a match held while it rolls holds it too, and it would hang through a scene
+-- played meanwhile. Its bricks are thrownPieces.ClearAll's.
+function nukeFx.Stop()
+	local found = kit
+	if not found then return end
+	frontOrigin = nil
+	capAt, lightOnAt = 0, 0
+	found.Light.Enabled = false
+	for _, layers in { found.Blast, found.Cap, table.unpack(found.Fronts) } do
+		for _, emitter in layers.Emitters do
+			emitter:Clear()
+		end
+	end
+end
+
 -- One frame of the front: points round the ring it crossed since the last frame, each put on the floor that is really
 -- there (a point over a drop or past the map's edge draws nothing).
 local function stepFront(found: TKit, origin: Vector3, now: number)

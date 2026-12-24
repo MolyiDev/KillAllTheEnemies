@@ -2,7 +2,7 @@
 -- spot leaves a player who looks, how often one who does not (standing, or running on) is hit, and what it costs
 -- against a player's health. Moves are made as BossService makes them: a close slam only where it would land on its
 -- target (wouldHit, a front one turned onto them), a pounce and a glob Lead of the way to where they run, the brood's
--- drop round where it hung, and the webs it throws from its line: BroodWeb's whole circle, which hurts, and
+-- drop round where it hung, the Crystal T-Rex's own moves as his module makes them (crystalRex), and the webs it throws from its line: BroodWeb's whole circle, which hurts, and
 -- BroodWebHold's middle, which holds (TEnemyWeb). One player on flat open ground, running at a fixed speed in a straight line after their
 -- reaction plus ping (the best of DIRECTIONS ways out). Charges, dives and rings are not measured here.
 -- Last, how much it throws (its pace): its moves drawn as BossService's think draws them, round a player who stands near it
@@ -10,6 +10,8 @@
 -- it (Balance.md section 8). Its goal-changer, its walk and what its summons do are not in it.
 -- Run from the repo root:
 --   lune run tools/lune/boss.luau "$PWD" "<Boss Name>" [overrides.luau]
+-- The Red Queen's EggBurst is a lane of her swing, HaulWeb the
+-- web she pulls under whoever wades in it at its slow, HaulCross her blades on whoever she has just let go of.
 -- `overrides.luau` returns { [AnimationName] = { field = value } }, to try numbers before they go into Data/Enemies; its
 -- Boss entry is the kit's (TempoStart...).
 local fs = require("@lune/fs")
@@ -17,7 +19,15 @@ local luau = require("@lune/luau")
 local process = require("@lune/process")
 local H = require("./harness")(process.args[1])
 
+-- The Crystal T-Rex's and the Red Queen's own moves are their modules' (Tune): only its numbers are read, no service of it
+-- runs.
+H.Stub("ReplicatedStorage/GlobalShared/Utils/sightCast", function() end)
+for _, name in { "CharacterService", "DefenseService", "EnemiesService", "EnemyAttacksService" } do
+	H.Stub("ServerScriptService/Server/Services/" .. name, {})
+end
 local DataCore = H.require("ReplicatedStorage/GlobalShared/Core/DataCore")
+local RexTune = H.require("ServerScriptService/Server/Utils/crystalRex").Tune
+local redQueen = H.require("ServerScriptService/Server/Utils/redQueen")
 local BossesCore = H.require("ReplicatedStorage/Shared/Core/BossesCore")
 local TelegraphCore = H.require("ReplicatedStorage/Shared/Core/TelegraphCore")
 local RoundCore = H.require("ReplicatedStorage/Shared/Core/RoundCore")
@@ -31,7 +41,10 @@ local REACTIONS = { 0.3, 0.4 }
 local SHARES = { 1, 0.05 }
 local DIRECTIONS = 72
 local GRID = 0.75
+local LANE_SLICE = 4
 local HEADINGS = 16
+-- What a web leaves of a player's speed (TimeController's WEB_SLOW).
+local WEB_SLOW = 0.45
 local WAVES = { 20, 40, 60 }
 local VOLLEY_SEEDS = 24
 -- Kept in step with CharacterService's Tune.HURT_WINDOW_SECONDS and BossService's Tune.
@@ -368,6 +381,171 @@ local function webCases(attack): { TCase }
 	return cases
 end
 
+-- The Crystal T-Rex's club: his front's three sectors in turn, then the fan's lines past them (crystalRex.startSwing).
+local function swingHits(yaw: number, tempo: number): { THit }
+	local hits = {}
+	local shown = RexTune.SWING_SHOWN * tempo
+	for _, sector in RexTune.SWING_SECTORS do
+		local at = yaw + math.rad(sector.Degrees)
+		table.insert(hits, newHit(RexTune.SWING, sector.At * tempo, shown, vector.zero, at))
+	end
+	for _, degrees in RexTune.FAN_DEGREES do
+		local at = yaw + math.rad(degrees)
+		local from = flat(math.sin(at), math.cos(at)) * RexTune.FAN_FROM
+		table.insert(hits, newHit(RexTune.FAN, RexTune.FAN_LANDS * tempo, shown, from, at))
+	end
+	return hits
+end
+
+-- His breath: its cone's slices, each landing as the stream is over it (crystalRex.startBreath).
+local function breathHits(yaw: number, tempo: number): { THit }
+	local hits = {}
+	local shown = RexTune.BREATH_SHOWN * tempo
+	for _, slice in RexTune.BREATH_SLICES do
+		table.insert(hits, newHit(RexTune.BREATH, slice.At * tempo, shown, vector.zero, yaw + math.rad(slice.Degrees)))
+	end
+	return hits
+end
+
+-- One of his own moves on everybody it would be made at: the club and the breath round his front, the pull's lines from
+-- crystals standing all round him (its beats' rings are jumped, not measured).
+local function ownCases(attack, tempo: number): { TCase }
+	local cases = {}
+	if attack.AnimationName == "CrystalPull" then
+		local random = H.Random.new(5)
+		local lands = (RexTune.PULL_HAUL + RexTune.PULL_LANDS) * tempo
+		for _ = 1, 40 do
+			local hits = {}
+			for i = 1, RexTune.THROWN_COUNT[2] do
+				local angle = (i + random:NextNumber()) / RexTune.THROWN_COUNT[2] * 2 * math.pi
+				local far = random:NextNumber(RexTune.THROWN_FAR[1], RexTune.THROWN_FAR[2])
+				local spot = flat(math.sin(angle), math.cos(angle)) * far
+				local length = far - RexTune.PULL_NEAR
+				if length <= 1 then continue end
+				local shown = RexTune.PULL_SHOWN * tempo
+				table.insert(hits, newHit(RexTune.PULL, lands, shown, spot, angle + math.pi, length))
+			end
+			for _ = 1, 12 do
+				local angle = random:NextNumber() * 2 * math.pi
+				local feet = flat(math.sin(angle), math.cos(angle)) * random:NextNumber(8, 40)
+				local velocity = MOTIONS[random:NextInteger(1, #MOTIONS)]
+				table.insert(cases, { Feet = feet, Velocity = velocity, Hits = hits })
+			end
+		end
+		return cases
+	end
+
+	local reach = attack.Range
+	for x = -reach, reach, 1.5 do
+		for z = 0, reach, 1.5 do
+			local feet = flat(x, z)
+			if vector.magnitude(feet) > reach then continue end
+			local yaw = slamYaw(attack, feet)
+			if not yaw then continue end
+			local hits = if attack.AnimationName == "ClubSwing" then swingHits(yaw, tempo) else breathHits(yaw, tempo)
+			table.insert(cases, { Feet = feet, Velocity = vector.zero, Hits = hits })
+		end
+	end
+	return cases
+end
+
+-- One of her lanes laid through a player at the origin, standing or running each way, as they would be once her blades
+-- get there (redQueen.warnLane): from every side, by its near, its middle and its far part.
+local function laneCases(attack, share: number): { TCase }
+	local cases = {}
+	local tune = redQueen.Tune
+	-- The longest at full health, the shortest and quickest near death: the two ends of what it can be.
+	local quarter = if share == 1 then 1 else 3
+	local lengths = tune.LANE_LENGTHS
+	local size = if share == 1 then lengths[#lengths] else lengths[1]
+	local laneShape = { Kind = "Slam", Shape = "Line", Width = attack.Width }
+	local seconds = BossesCore.SwingSeconds(vector.zero, flat(size, 0), quarter)
+	-- As settlesIn has it, off a lane as long as this one.
+	local shortest = BossesCore.SwingSeconds(vector.zero, flat(lengths[1], 0), quarter)
+	local warned = math.max(BossesCore.SWING_TOP * seconds, tune.LANE_WARNED - tune.FIRST_CUT * shortest)
+	for turn = 1, 8 do
+		local yaw = turn / 8 * 2 * math.pi
+		local way = flat(math.sin(yaw), math.cos(yaw))
+		for _, along in { 0.25, 0.5, 0.75 } do
+			for _, velocity in MOTIONS do
+				local from = velocity * (warned + seconds / 2) - way * (size * along)
+				local lane = {
+					From = from,
+					To = from + way * size,
+					Way = way,
+					Yaw = yaw,
+					Length = size,
+					Seconds = seconds,
+					RakeFrom = tune.RAKE_FROM,
+					RakeTo = tune.RAKE_TO,
+					Clutter = 0,
+				}
+				local hits = {}
+				-- Its blow runs down it: a slice every LANE_SLICE studs, each as it gets there.
+				local reaches, speed = redQueen.LaneRun(lane)
+				local start, raked = size * tune.RAKE_FROM, size * (tune.RAKE_TO - tune.RAKE_FROM)
+				local slices = math.ceil(raked / LANE_SLICE)
+				local slice = raked / slices
+				for i = 1, slices do
+					local at = warned + reaches + (i - 0.5) * slice / speed
+					hits[i] = newHit(laneShape, at, 0, from + way * (start + (i - 1) * slice), yaw, slice)
+				end
+				table.insert(cases, { Feet = vector.zero, Velocity = velocity, Hits = hits })
+			end
+		end
+	end
+	return cases
+end
+
+-- Her Haul's web, pulled off the floor from under a player standing anywhere on it: they wade out at its slow, which is the
+-- web that much bigger to one at a run.
+local function haulWebCases(attack, tempo: number): { TCase }
+	local cases = {}
+	for x = -attack.Radius, attack.Radius, GRID do
+		for z = -attack.Radius, attack.Radius, GRID do
+			local feet = flat(x, z)
+			if vector.magnitude(feet) > attack.Radius then continue end
+			local hit = newHit(attack, kit.Swings.Pull * tempo, 0, vector.zero, 0, attack.Radius / WEB_SLOW)
+			table.insert(cases, { Feet = feet / WEB_SLOW, Velocity = vector.zero, Hits = { hit } })
+		end
+	end
+	return cases
+end
+
+-- And her blades, on whoever she let go of where it leaves them, one of up to four: the clock from when they are let go.
+local function haulCrossCases(attack, tempo: number): { TCase }
+	local cases = {}
+	local hits = {}
+	for i, hit in slamHits(attack, 0, tempo, 0) do
+		hit.At -= kit.Swings.LetGo * tempo
+		hit.Shown = 0
+		hits[i] = hit
+	end
+	for i = -3, 3 do
+		local feet = flat(i / 2 * redQueen.Tune.DRAG_APART, redQueen.Tune.DRAG_TO)
+		table.insert(cases, { Feet = feet, Velocity = vector.zero, Hits = hits })
+	end
+	return cases
+end
+
+-- His dive's circle with the star that bursts out after it (crystalRex.OnSurface), Lead of the way ahead of its target.
+local function starCases(attack): { TCase }
+	local cases = {}
+	for turn = 1, 6 do
+		for _, velocity in MOTIONS do
+			local land = leadOffset(velocity, attack.Delay, attack.Lead or 0)
+			local hits = { newHit(attack, attack.Delay, 0, land, 0) }
+			for i = 1, RexTune.STAR_WAYS do
+				local angle = (i + turn / 6) / RexTune.STAR_WAYS * 2 * math.pi
+				local from = land + flat(math.sin(angle), math.cos(angle)) * RexTune.STAR_FROM
+				table.insert(hits, newHit(RexTune.STAR, attack.Delay + RexTune.STAR_AFTER, 0, from, angle))
+			end
+			table.insert(cases, { Feet = vector.zero, Velocity = velocity, Hits = hits })
+		end
+	end
+	return cases
+end
+
 -- How far off the boss a web's target is measured standing: its warning is shorter the nearer they are
 -- (BossesCore.WebDelay).
 local WEB_DISTANCES = { 15, 25, 32, 45 }
@@ -396,10 +574,15 @@ local function webMoves(attack): { any }
 	return moves
 end
 
-local function casesOf(attack, tempo: number): { TCase }?
+local function casesOf(attack, tempo: number, share: number): { TCase }?
+	if attack.AnimationName == "EggBurst" then return laneCases(attack, share) end
+	if attack.AnimationName == "HaulWeb" then return haulWebCases(attack, tempo) end
+	if attack.AnimationName == "HaulCross" then return haulCrossCases(attack, tempo) end
 	if attack.Kind == "Pounce" then return pounceCases(attack, tempo) end
 	if attack.Kind == "Web" then return webCases(attack) end
 	if attack.Kind == "Brood" then return broodCases(attack) end
+	if attack.Kind == "Own" then return ownCases(attack, tempo) end
+	if attack.Kind == "Dive" and kit.Armor then return starCases(attack) end
 	if attack.Kind ~= "Slam" then return nil end
 	if attack.IsVolley then return volleyCases(attack, tempo) end
 	return slamCases(attack, tempo)
@@ -458,7 +641,9 @@ local function percent(share: number): string
 end
 
 local function phaseOf(attack): string
+	if attack.AnimationName == "HaulWeb" then return "all" end
 	if attack.HealthLines then return "lines" end
+	if attack.Broken then return `{attack.Broken[1]}-{attack.Broken[2]}off` end
 	if attack.HealthAbove then return string.format(">%d%%", attack.HealthAbove * 100) end
 	if attack.HealthBelow then return string.format("<%d%%", attack.HealthBelow * 100) end
 	return "all"
@@ -491,6 +676,15 @@ print(string.format(ROW, "", "", "full/death", "full/death", "full/death", "full
 local moves = {}
 for _, raw in data.Attacks do
 	local attack = attackOf(raw)
+	if attack.AnimationName == "Haul" then
+		local web = table.clone(redQueen.Tune.WEB)
+		web.AnimationName = "HaulWeb"
+		web.Radius = 6 * redQueen.Tune.WEB_SHARE
+		-- Never drawn in the pace: the Haul is, by its cross.
+		web.HealthLines = {}
+		table.insert(moves, web)
+		attack.AnimationName = "HaulCross"
+	end
 	table.insert(moves, attack)
 	if attack.Web then
 		for _, move in webMoves(attack) do
@@ -508,9 +702,9 @@ for _, attack in moves do
 	local most = attack.DamageScale
 	local isMeasured = true
 	for i, share in SHARES do
-		local isAsAuthored = attack.Kind == "Brood" or attack.Kind == "Web"
+		local isAsAuthored = attack.Kind == "Brood" or attack.Kind == "Web" or attack.Kind == "Dive"
 		local tempo = if isAsAuthored then 1 else BossesCore.WindupTempo(kit, share)
-		local cases = casesOf(attack, tempo)
+		local cases = casesOf(attack, tempo, share)
 		if not cases or #cases == 0 then
 			isMeasured = false
 			break
@@ -523,6 +717,8 @@ for _, attack in moves do
 		-- shuts out.
 		if attack.HealthBelow and share >= attack.HealthBelow then continue end
 		if attack.HealthAbove and share < attack.HealthAbove then continue end
+		-- One of his own moves lands several shapes worth different shares: its data's is what one deals.
+		if attack.Kind == "Own" or attack.Kind == "Dive" then continue end
 		for _, case in cases do
 			if case.Velocity == vector.zero then most = math.max(most, standingTaken(case, attack)) end
 		end
@@ -589,14 +785,27 @@ local function moveSeconds(attack, distance: number, tempo: number): number
 	return (attack.Length or attack.Delay) * tempo
 end
 
+-- How many pieces of its armor are off at health `share` (TEnemyArmor).
+local function brokenAt(share: number): number
+	local count = 0
+	for _, line in if kit.Armor then kit.Armor.Lines else {} do
+		if share <= line then
+			count += 1
+		end
+	end
+	return count
+end
+
 -- Whether it is open on a player at `feet` round a body facing +Z (BossService.think), and whether it is a close one.
 local function isOpenOn(attack, feet: vector, share: number): (boolean, boolean)
 	if attack.HealthLines or attack.Kind == "Web" then return false, false end
 	if attack.HealthBelow and share >= attack.HealthBelow then return false, false end
 	if attack.HealthAbove and share < attack.HealthAbove then return false, false end
+	local range = attack.Broken
+	if range and (brokenAt(share) < range[1] or brokenAt(share) > range[2]) then return false, false end
 	local distance = vector.magnitude(feet)
 	if distance > attack.Range then return false, false end
-	if attack.Kind == "Slam" and not attack.IsVolley then
+	if (attack.Kind == "Slam" and not attack.IsVolley) or (attack.Kind == "Own" and attack.Facing) then
 		if slamYaw(attack, feet) then return true, true end
 		-- A last beat's ring reaches past its circle (wouldHit).
 		return attack.FinisherRadius ~= nil and distance <= attack.FinisherRadius, true
@@ -609,7 +818,8 @@ local function paceAt(spot, share: number, random): (number, number)
 	local readyAt, usedAt = {}, {}
 	local now, count, taken = 0, 0, 0
 	local last = nil
-	local tempo, windup = BossesCore.Tempo(kit, share), BossesCore.WindupTempo(kit, share)
+	local rest = if kit.Armor then kit.Armor.Rest[brokenAt(share) + 1] else 1
+	local tempo, windup = BossesCore.Tempo(kit, share) * rest, BossesCore.WindupTempo(kit, share)
 	while now < PACE_SECONDS do
 		local angle = (random:NextNumber() * 2 - 1) * spot.Arc
 		local distance = spot.From + random:NextNumber() * (spot.To - spot.From)

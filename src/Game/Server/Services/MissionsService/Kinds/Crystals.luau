@@ -143,6 +143,8 @@ local Crystals = {}
 
 Crystals.Name = "Crystals"
 Crystals.Without = nil :: string?
+Crystals.IsWon = nil :: (() -> boolean)?
+Crystals.ComesBack = nil :: number?
 
 local standing: { [number]: TCrystal } = {}
 local broken = 0

@@ -250,6 +250,7 @@ once. A player whose class or weapon is off is told so once a visit, in the line
 | `Tricks` | worn pieces do nothing of themselves; their stats stay |
 | `Leaderboards` | neither posted nor read; crowns stay as they are |
 | `Executions` | a boss's kill is a plain down, no scene |
+| `StoryScenes` | the missions' story scenes: a run opens with its pods alone, a boss with an entrance comes in his Intro, one with an ending falls in his Death clip |
 | `HostPause` | the host's Roblox menu holds nothing |
 | `BodyWatch` | a body flying or too fast is neither put back nor kept off the boards |
 | `Burrowing` | no monster goes under to come up nearer, and no surges |
@@ -387,10 +388,40 @@ the console gives one (`mission crystals`). A run with none is survival as befor
   while the HUD is hidden (`UiFade.IsHidden`: a scene, the black before the pods) so it never takes a scene's letterbox. Each line is
   voiced (`BravoVoices/round3/ship.py`'s `MISSIONS`): a line whose words change is silent until it is shipped again, and a new
   mission's two go in `warmAssets` (the Brief with every run's pod lines, the Debrief as `MISSIONS`' `Voice`), or they start late.
-- **Which map each is on** (the user's, 2026-12-23): Break the Crystals and Guard the Drill on the Spider Cave, Rescue Bravo and the T-Rex (neither
-  built) on the Fossil Dig. **A boss is asked for only where a mission is played**: `IndexCore.IsBossPlayed` reads the missions' maps, and the index's pages,
+- **Which map each is on** (the user's, 2026-12-23): Break the Crystals and Guard the Drill on the Spider Cave, Rescue Bravo (not
+  built) and the T-Rex on the Fossil Dig. **A boss is asked for only where a mission is played**: `IndexCore.IsBossPlayed` reads the missions' bosses, and the index's pages,
   the achievements' 100% (`TitlesCore.ASKS_FOR_BOSS`) and the orders dealt (`OrdersCore`) follow it by themselves, so a mission moved or built needs no
   edit there. `MapsCore.DEFAULT` is where a server plays that knows no better; the tutorial's own map is `MapsCore.TUTORIAL`.
+- **Bosses by mission** (2026-12-24): `TMission.Bosses` takes the map's place (`MapsCore`'s `Bosses`; the map's again where none of the mission's can come: `RoundCore.GetBoss`). Each mission has one, which comes back for as long as
+  the run goes on, the Crystal T-Rex too (the user's: the Spider Queen after him "does not have any sense"), his armor whole again. The one
+  answer to "which boss comes next" is `RoundService.NextBoss()` on the server and `Client/Utils/nextBoss.Of()` on the client. A boss with `TEnemy.VersionOf` (the Broken and the Crystal T-Rex) is the T-Rex to
+  whatever counts, pays, drops or lists (`DataCore.KindOf`): no page, no orders and no drops of its own. Two things tell them apart:
+  **each version has an achievement of its own**, BONE TO PICK for the Broken one (he gets away) and EXTINCT for the Crystal one's death (`TProfile.BossFights` counts a version under its own name
+  beside the boss's, and every total passes those by), so each waits, out of 100% and off the index's page, until a mission has that version; and the
+  analytics log each by its own name, so their fight times never mix.
+- **The mission is told as it is chosen** (`Missions.State` before the first run begins, so its opening is fetched under the loading screen) and
+  begun with `RoundService.OnRunBegan`, before the first countdown, so the map is as the mission has it at the landing. The HUD's plate, its
+  banner and GOOBER's `Brief` still wait for wave 1 (`MissionsController.Goal`, `tellBegun`).
+- **Kill the T-Rex** (`Kinds/TRex`, 2026-12-24, `Enabled = false`): a stage is one ambush of about 15 s for one piece of armor (tail, back,
+  head), at `StageRounds` while the wave goes on (`BossService.BeginAmbush`, `Tags.Ambush`: never a round's boss, never killed). It is the
+  exception to "apart from the events", being seconds long: he comes with none on or due (`EventsService.IsBusy`), holds them and the pod off
+  (`HoldForMission`), and as a boss's way fills he goes under while the boss waits for his body to be gone
+  (`RoundService.HoldBossArrival(isHeld, holder)`, held by name). Gone under uncracked he keeps the damage and comes a wave later
+  (`TMissionKind.ComesBack`). **It is done by his death alone** (`TMissionKind.IsWon`), cracked or not, on the frame after the kill: the
+  boss's own rest follows, so the pods bring the prize. It cannot hang: the boss comes by time, a boss taken away comes again, and with
+  him switched off or his model missing the boss that came in his place finishes it. A piece's health is 475 at wave 1 times the waves' and
+  the party's scale and 1 / 1.15 / 1.3 / 1.5 by difficulty: 6 to 12 s of the average solo player's free guns on Normal. A crack pays an
+  event's pot, split by damage. On the wire it shares `CrystalHealth` and `CrystalBroken` with the giant crystals
+  (`MissionsController/PieceEvents`; speed 0 is his). `tools/lune/trexmission.luau` plays eleven paces of it.
+- **Rescue Bravo** (`Kinds/Bravo`, `Troopers`, 2026-12-24, `Enabled = false`): the four stand shut in giant crystals from the landing and the breaker falls 3 s
+  after wave 1 opens (`breakerTune.SITES`: a place of its own a map, on the dig the tutorial's own, the trader's stall moved aside for the whole mission (`StoryScenesCore.ShopBy`, `arenaMap.MoveStall`); else open floor near the squad). A stage is one of them: three carriers (the wave's draw at 4 times its
+  health, glowing in the breaker's blue, each with a piece of its key), each kill's piece flies in by itself, and the third begins an opening of 14.4 s
+  (`breakerTune`'s beats, both sides read them) in which the crystal raises the dead (`Tags.Cursed`: no Gold), more of them each opening, and the last two answer a strike with a Stone Colossus that is the wave's own body (`breakerTune.ANGER`; on the wire a `BravoRaised` with its last word true, 0.5 s before he climbs out). Only kills move it, a carrier taken
+  off with no kill comes again, and it cannot be lost. A trooper freed pays a Gold Zombie's pot and walks with a player for the rest of the run: **no body in the ECS**, only a
+  place the server moves over that player's flowfield and sends 10 times a second (`BravoMoves`), so nothing targets or hurts them. **Their damage is a share of the
+  squad's**: 10% each of what it has dealt lately, with a floor, banked while they have nothing in sight, credited to the player they follow. Drawn by
+  `Client/Utils/breakerShow` (crystals, breaker, key), `breakerAnswer` (the crack a Colossus comes by), `breakerCharge`, `breakerRay`, `breakerBlast`, `breakerFrames`, `breakerPieces`, `bravoAllies` (the four, shut in by `bravoShut`, which the tutorial's field shares). A kind
+  that stands things where a story scene's camera looks answers `SetHidden` (`StoryScenesController` calls it round every scene).
 - **It is apart from the run's events** (the user's, 2026-12-16: "it should be something apart and have the events on top of it"; it took
   their one slot for its first day). `MissionsService` steps its kind itself; an event, the upgrade pod or a boss comes
   while a stage stands, as in any run. Two things on the map at once keep off each other through `mapRoom.Hold(key, at, radius)`, which
@@ -438,6 +469,63 @@ the console gives one (`mission crystals`). A run with none is survival as befor
 - Checked 2026-12-16 in playtests by probe: a treasure and the upgrade pod coming while a pair stood, the T-Rex at wave 20 over a pair
   that raised nothing until he fell, his fall bringing no rest, the rest waiting out an event after the last burst, the prize paid.
   Its drawing is filmed by `Assets/effects/missioncrystals/preview.sh fall|last`.
+
+#### StoryScenesService (the missions' story scenes, 2026-12-24)
+
+Which of the twelve plays (`EStoryScenes`), when, and what waits for it. The match is held under each (`CutsceneService`), the squad's hold skips it, and
+the client is told by one message, `Missions.StoryScene` (the scene, the boss's body or 0, the stage's place and yaw).
+`StoryScenesCore` has each one's seconds, its stage on the map it was filmed on and where its boss ends; on another map
+`BossIntroService.SceneStage` lays it on a stage picked as for any boss.
+
+- **An opening** (`Open`, asked by `MatchService`'s arrival) plays while anybody here has not beaten that mission's boss
+  (`TProfile.DifficultyBest`). The arrival after it is sent with its skip in the same frame (`PodService.Arrive`'s
+  `isAfterOpening`, `CutsceneService.Skip`), so its last beat alone is seen, out of the opening's black.
+- **The monsters an opening shows are really there as it ends** (the user's, 2026-12-24): a scene with `Stands` in `StoryScenesCore` (where each is as
+  it ends, in the stage's frame) is followed by wave 1 at once, no countdown (`RoundService.BeginStanding`): its first bodies stand there, up, from under
+  the black, told to everybody, as near where the scene left them as gives the squad room to breathe (the user's, 2026-12-24: at 15 studs they were on them in
+  2.5 s): 55 studs to walk (`STAND_CLEAR`, by the floor's own ways) and 2 s standing before they come (`STAND_STILL`), so about 7 s, nobody hurt for the first 3; what
+  the wave has over the spots pours in. Skipped or not alike. A body told of under a held match gets no packet: the client stands it facing the
+  nearest player itself (`EnemiesController`'s `StandHeld`), or it would snap round with the first one.
+- **An opening's pods are the squad's** (the user's, 2026-12-24): one a player, each where that player stands after it. The server picks the places
+  (`StoryScenesCore.Pods`: the scene's own, or empty for the map's kept ones by the squad's size) and sends them with the scene; the client draws
+  those and leaves out the jolts of the rest. With places of its own (Rescue Bravo: round his hole, he bolts between them, so the map's kept ones will not
+  do) the landing has been seen: `PodService.Arrive` stands the squad there facing the monsters and `PodController`'s `landSeen` stands this client's own body too (the
+  server's word came after the view was given back, which then looked away from them) and gives the view back as the pods leave. At the kept ones (the cave) the arrival's last beat still plays: a pod there stands behind its player, and the view would come back inside it.
+- **What the T-Rex's scenes leave on the dig stays for the run** (the user's, 2026-12-24; `Client/Utils/storyRemains`, by `StoryScenesController`'s `MARKS`): his
+  print and trail, the floor he lifted and his holes, made once from each scene's own data on its stage and kept, so a skipped scene or a late joiner has them;
+  none of it while a scene plays (each was filmed on bare ground). Rescue Bravo's hole stands open from the landing until he comes (`boreHoles.Stand`; the
+  player's walls are `holeWalls`, the crowd's `Kinds/Bravo`'s `denNodes`), then filled and low like every hole that is fought over. In both his missions the
+  stall and its pods are set up off all of it (`StoryScenesCore.ShopBy`: the one place on the dig with room; his bones lay in the shop before).
+- **What a mission stands on the map stands in its opening**: `TMissionKind.Lay`, before the scene and again as the run begins (Bravo's crystals; the scene's
+  stage, its trail and its dead are laid clear of them). The other scenes hide it (`MissionsController.SetHidden`).
+- **An entrance** is `BossIntroService.Arrive`'s, in place of `Bosses.Intro`: the boss stands where the scene ends,
+  `OnArriving` fires before any client is told (the ambushes' cracked armor goes on there), and players and monsters in
+  his room are moved onto open floor past its edge, the monsters standing there already (`EnemiesService.Resurface`'s `isUp`).
+- **A boss's two scenes play once a run** (the user's, 2026-12-24: a story is told once, however many waves the squad stays): back again he comes in his Intro and falls in his
+  Death clip, the match in slow motion (`StoryScenesCore.EntranceOf` / `EndingOf`, told by `BossIntroService` and `StoryScenesService` what has been seen). A new run is a first time. **What a scene leaves stays only while it is true**:
+  the Crystal T-Rex's bones until he comes back, the bone Queen's shell until the red one comes; the floor's marks stay. The Crystal T-Rex's Intro is the T-Rex's clip, seen from further back (`BossesCore`'s `crownShots`).
+- **An ending comes BEFORE the kill.** The blow that puts him down is held (`EnemiesService.HoldDeath`): he stays at 1
+  health, untouchable, `BossService.LetGo` drops whoever he was finishing, the scene plays, and as it ends, run out or skipped, the same kill goes
+  through. So Gold, Gems, chests, pieces, achievements, the rest and the mission's end happen once, after the scene, and none of
+  them knows of it. The killer gone, the kill is credited to whoever hurt him most, since a kill of nobody's pays
+  nobody. Down as he fell, the squad has won: no wipe while `IsEnding`, nor while the kill's revives load.
+- **`StoryScenesController`** (client) is what goes round a scene that `Client/Utils/storyScene` plays: crowd, bodies, HUD and music away,
+  the black of a skip and of the hand over, the boss's body taken (`EnemiesController.TakeBody`, so the kill after it shows nothing), what stays lying
+  (the Crystal T-Rex's bones, one plain mesh) and **the sunset** (`TMission.Sunset`, `Utils/missionDusk`): as far along as the way to its boss (`Rounds.BossWay`), his scenes' own sky while he is up; lifted just before his death
+  plays, so the light the scene gives back is the day.
+- **The Spider Queen's six** (Break the Crystals, Guard the Drill; 2026-12-24) need her cave (`IsBound` in `StoryScenesCore`: her webs, her den, its roof): anywhere else she comes in her Intro and falls in her Death clip,
+  with her slow motion. Which scene a boss has here and now is asked of `StoryScenesCore.EntranceOf` / `EndingOf`, **never of its kit's `EntranceScene`**. The red Queen (`RedQueen`, 105) is the Spider Queen
+  in another body (`VersionOf`: her clips' set and sounds, no page or drops of her own), with a fight of her own (below).
+  Her kills are paid 34 studs from where she falls (`Tune.RESTS`): the stall's and the pods' held ground is under her, where no chest may rise.
+- **The Red Queen's own fight** (in the Game place since 2026-12-24) is told apart by `TEnemyBoss.Swings`, never by her `AnimationSet`, which stays "Spider". The server's is
+  `Server/Utils/redQueen`; the client's `BossController/RedQueen`, over `redQueenFx` (thread, swing, crash), `redQueenEggs` and `redQueenHaul`. Where she is on her thread is `BossesCore`'s on both sides. Her silk is red through `spiderFx.SetSilk`, set each frame she is there and given back once the last of it
+  has fallen; what a player wears of her never takes it.
+- **Her old shell** (`Client/Utils/hungShell`) hangs in the cave through Guard the Drill, from its opening (or the landing) until its boss comes, by whatever way. `StoryScenesController` works out where it hangs from the state of the run each time that moves, so a skip, a restart or somebody joining
+  leaves nothing to undo; it is down under every scene, each of which has its own. One still mesh of 5,399 triangles, its thread four plain parts; its paint is dimmed and cooled (`TONE`): under the cave's lanterns bone as the fight's looked on fire (judged again when the cave went dark).
+- **What an opening shows climbing out is the first wave** (`Stands`), the best seen in its last picture first: a squad of one stands only the first six.
+  In her two openings the pods come down at the film's own places ("Her openings keep the film's places", below), and the arrival's last beat lands them at the map's: no monster stands within 12 studs of either.
+- `mission scene <name>` in the console plays any of them alone. `lune run tools/lune/storyscenes.luau "$PWD"` after a change to
+  any of this.
 
 #### EventsService (the run's events)
 
@@ -1424,6 +1512,34 @@ hunt chest, `EventsService/Kinds/Hunt`'s `relicTaker`: Common, a 10% Rare), kept
   and a grab back never readies it sooner. Played 2026-12-12 in the Game place by network requests (drop, the floor
   relic and its prompt, the tip, a grab and its toast); the buttons themselves were not pressed.
 
+#### BossService (the Red Queen, `Server/Utils/redQueen`)
+
+Built as the Crystal T-Rex below is: the same tools lent (one table, two `Bind`s), her state in `TBoss.Queen`, `Step` a frame before anything else moves
+her (true while her show carries her: the rest of the frame is skipped). A boss has one of the two by its kit (`Armor`, `Swings`). Her fight is PlanBosses.md, "The Red Queen's own fight".
+A goal-changer is any attack with `HealthLines` (`isGoalChanger`), so hers is an `Own`.
+
+#### BossService (the Crystal T-Rex, `Server/Utils/crystalRex`)
+
+What he has past any boss lives in `crystalRex`, which `BossService` lends its own functions to once (`Bind`, `TTools`) and calls every
+frame (`Step`); it keeps its state in `TBoss.Rex`. The design is PlanMissions.md, "Mission 4's fight"; his numbers `Data/Enemies/CrystalTRex`.
+
+- **Armor** (`TEnemyBoss.Armor`): how many pieces are off is counted by breaks, never read off his health, so a blow through two lines
+  breaks both one after the other, the second as he gets up from the first. A break takes him off whatever he is in (`cancel`: run, turn,
+  steps, warnings, rings; an execution's steps are kept, `TStep.IsScene`), waits while he is under the floor or in a scene over a body, and
+  ends every Row standing. His moves by pieces off are `TEnemyAttack.Broken`. His look is his state (`EnemiesService.SetState`,
+  `BossesCore.WithArmor`), so whoever is shown him late sees it.
+- **His own moves are attacks of Kind `Own`**: with a `Facing` they are picked as a close slam is, by their own Shape; without, by
+  `crystalRex.FarYaw`. What lands is `crystalRex.Tune`, clip seconds times the move's tempo.
+- **The breath is six slices of its cone** (`Tune.BREATH_SLICES`), each full and landing as the stream is over it (`BossesCore.BreathAngle`, which the
+  client pours by): `EnemyAttacksService.Telegraph`'s `shared` makes them one blow. They lap a hair, or the target he aims at stands on a seam.
+- **Shown him late** (`EnemiesService.OnShownLate`), a player is told the crystals and Rows standing (`ShowStanding`).
+- **Rows** (crystals standing in the floor) rise inside a warning and sting whoever stands in them; they block nothing.
+- **Speed**: `TBoss.Stride` is his walk as a share of his Data's, and every `EBossMoves.Pace` is told times it.
+- **An ambush** (`BossService.BeginAmbush`) keeps `Tags.Boss` (some fifteen weapons ask it to know a giant) and has `Tags.Ambush`
+  beside it: whatever means "the round's boss is up" skips that tag. `EnemiesService` never lets one die, and keeps who shot it (`AmbushDamage`).
+- `tools/lune/bossfight.luau` plays the real thing against made up players: `check` for the order of events, a boss's name for how long it
+  lasts and what it costs them.
+
 #### BossService (executions)
 
 PlanBosses.md has the design. A player any enemy's blow kills while a boss is up is not burst: the boss claims the body
@@ -1922,6 +2038,12 @@ a piece can be several, one a limb; their model file draws them Pixelated).
   the thing's FLIGHT later, as each client draws it landing. His rig tells the trick each beat it is seen making
   (`TShow`), and a throw nobody saw him make still leaves. The field answers `HealthOf`, `Crowd` and `Pay`
   (`tricksArena`, `RangeTricksService`). `tools/lune/goober.luau` runs its rules.
+- **The bosses' other versions' pieces** (`EquipmentCore.VersionDropsOf`: a `Drop.Enemy` that is a version, TEnemy.VersionOf): sure on
+  that version's first kill, apart from the boss's promise, and given on load to whoever beat it before. The Crystal Heart's trick is `CrystalPull`
+  and the Egg Sac's `Hatch`, both sides (`tools/lune/versiontricks.luau` runs their rules; VFX.md, their section). A hatchling is no enemy: the
+  server keeps a place, a body and two clocks, and tells a word each time it changes (`Tricks.Fired`, whose last value is the body it is about:
+  the network has one free event left, so a new thing joins an event it fits); a place says where it draws a body
+  (`EquipmentTricksController.SetBodyFinder`).
 - **A piece that floats off the body rides the root, never the Torso**, and trails it round an arc (where the body is
   and which way it faces on two springs, its lag eased, never clamped): 3 studs out, every clip and lean of the Torso
   and a hard clamp on a run shook it (measured: the second difference of its world position read at the last render
@@ -2194,7 +2316,10 @@ films' mounts (`mounts.sh`), so a change here is filmed as it is.
   heard there and never on the player's press; `CANNON_MOST` casts for a client that never says) lets time come back as
   its scene's salute ends (`TimeService.EndSlowMotion`, `TutorialCore.CANNON_SECONDS`, from the thumb), and he falls as
   the beam lands, his feet kept as `RexFell` (the client lays his remains there: `TutorialController/Remains`, the
-  fossil heap moved where he fell, `fossilHeap.Lay`, his lying body taken in the same frame, `EnemiesController.TakeCorpse`); the shard flown out
+  fossil heap moved where he fell, `fossilHeap.Lay`, his lying body taken in the same frame, `EnemiesController.TakeCorpse`; since 2026-12-24 he is
+  the WRECK from the beam on: `TutorialController/Wreck` has the wreck's rig ready from his charge, and on the Cannon's `Land` beat, its flash all white,
+  puts it in his pose on his spot, hides him (`EnemiesController.Hide`, never `TakeBody`: the boss's own death effects are kept), throws his pieces and starts his Death almost still until the server's
+  kill; `fossilHeap.Lay` shows `TRexStory.WreckFallen` inside the heap's Model, the heap itself unseen under it, and `Settle` changes it for `WreckHeap`, the Rebuild's first frame, before scene 13; with any of those models missing he falls and lies whole); the shard flown out
   of him to the commander's hand over `SHARD_FLIGHT` (`StationController.ShardMoment`, nothing to pick up), one pod
   (the beam's blast kills every body left as he falls, `rexDown`; a few stir out of far crystals, `STIR`, through the
   stand's own pour path; it lands `ONE_POD_WAIT` after GOOBER says so, its place following them (`aimPod`,
@@ -2223,6 +2348,7 @@ films' mounts (`mounts.sh`), so a change here is filmed as it is.
   through. It pops a little after the hand back (`setOff`). The
   intro opens on the dig as the loading screen lifts: the server says the run is the tutorial as soon as it knows
   (`Tutorial.Coming`, from `SetOn`), and the screen is held for the dig's and the landing's own sounds (6 s at most). The
+  station's studs, the sky in its windows and the map on its screen do too, four pieces for 3 s each (`StationController/Ghosts`, and again under the escape for the photo's windows): nothing else on the dig wears them, and the cut to the room is a hard one. The
   planet, a minute away, streams in unseen under the dig (`Planet.WarmUnder`, three shells at a time); waited for in the
   black it was 4 s of it on every join (2026-12-22: 4.0 s -> 0.2 s, in Studio). Only an intro opening in space (`station
   play`, `tutorial scene` 3 to 5) still waits in the black for it, 8 s at most. It gives up its
@@ -2237,12 +2363,12 @@ films' mounts (`mounts.sh`), so a change here is filmed as it is.
   any (`fillFar`: a player in a far corner was 140 studs from one, and a wave took 23 s to reach them), never on a stair
   or across a way through; each walls its floor (`navFoot`) and holds it (`mapRoom`). `Cutscenes.TutorialField` sends it.
 - **`TutorialController`** (client) draws the story: the field (`Field`: `meteorPieces` clusters under `Workspace.Arena`,
-  struck through `WeaponController.OnWall` and never broken, a collider each; Bravo's four with a trooper inside that
-  shows as the scan's ring reaches it, the crystal solid and lit from within and each body (`bravoSquad`, kept
-  far under the floor until then, then up in its spire where it is clear of the rock (`Tune.LIFT`), each caught on their
-  own tell, `SHUT`, from `Bravo.md`) drawn as a dark shape with a white edge by a Highlight seen through it, lit as they are found and on `Knock`; the four crystals
-  in a row along the way to the pit, `TutorialCore.BravoSpots`, so each is made out from where the commander stands: four Highlights over the crowd's 255,
-  the user's, 2026-12-20; the tutorial's crowd is never near its cap), GOOBER's lines
+  struck through `WeaponController.OnWall` and never broken, a collider each; Bravo's four with a trooper half out of each
+  from the scan's ring reaching it on (`bravoSquad`, kept far under the floor until then; `bravoShut` seats them, each caught on their
+  own tell from `Bravo.md`), the crystal solid and lit from within. The four crystals stand apart, none through another, each turned and with only the prisms that fit
+  (`TutorialCore.BravoCrystals`; `BravoCaught`, where its trooper comes out of it, `BravoStood`, where they stood before; `meteorPieces.Trim`; the server lays the rest of the field round
+  `BRAVO_SPOTS`, where the fight has them, so the four can move and the field does not). One pulse of four Highlights shows their shapes through everything the first time the player's own view has
+  them, then is destroyed: `stepPulse`, never in a scene, the user's, 2026-12-24), GOOBER's lines
   (`DialogueController.Goober`, its face and a mood each, bare and lifted over the HUD out of a scene: `Begin(bar,
   isBare)`), the goal (`Screens.Goal`),
   the Cannon's prompt (`Utils/tutorialPrompt`, the ladder's), the green shard (`Utils/greenShard`: the T-Rex's own
@@ -2412,6 +2538,36 @@ the design; Models.md 100 the model; Animations.md 57 the clips.
 - **Not done**: a body bigger than an avatar (`TClass.BodySize`) sits by the same root (a clip's slide does not scale); a
   late joiner sees the pods fall again; the tutorial itself.
 
+#### The missions' story scenes, played as they were filmed (`Client/Utils/storyScene`, 2026-12-24)
+
+A scene is made as a film first (`Assets/cinematics/trex_story/`), and what the user passed is exported, never rebuilt: `game/export.py <film>` writes
+`storyScene/Scenes/<Name>.luau` (lens at 30 keys a second, light, cover, lamps, crystals on their ways, what lifts the floor, bursts, effects and sounds at their seconds, all in the
+stage's own frame), his bones as `game/bodies/<Clip>.npz` (one clip a scene, `Animations.Enemies.TRexStory`) and what stands still as meshes.
+
+- **Who does what**: `StoryScenesCore` (shared) has each scene's length, its stage on a map and where the boss stands as an entrance ends (the numbers of `game/checks`: change both). `StoryScenesService` holds the match, `StoryScenesController` clears the picture
+  round a scene (HUD, crowd, squad, music, skip), `storyScene` is everything inside it. `Play`, `Stop`, `Warm`, `IsReady`, `Refresh`, `IsPlaying`, `BarShare`, `RootOf`; `Stop` and the end give everything back in one call (light, lens, holes, his Idle where the scene left him).
+- **A scene starts once every client has it** (2026-12-24, the user's: nothing may come in untextured or unheard in the middle of one). A client says `Missions.StoryReady` as the scene it made ahead is built, painted and heard (`storyScene.IsReady`);
+  `BossIntroService.PlayScene` sends `StoryScene` and holds the match, and `StoryGo` starts it: in the same frame with everybody ready (no black at all, in Studio), else as the last one is, `StoryScenesCore.READY_SECONDS` (4) of black at most.
+  Whoever is under their loading screen holds nobody. One nobody foresaw (`mission scene`) is made in that black: 2.2 s of it in Studio. **So what a scene draws or plays must be among what `Warm` lists**, or ready does not cover it.
+  Its sounds are a bank, which `Refresh` leaves out: `storyScene.Refresh` fetches the lost ones again every 10 s until it plays (`warmAssets.Next`).
+- **One real-time clock** (`os.clock`), since the match is held under a scene. What steps a kit on the match's clock reads `storyScene/Live.IsOn` (BossController for trexFx, EnemiesController for mummyFx).
+- **The camera's `Focus` follows the lens**: `fxBudget` thins by the distance from it, and with it left on the player half of every burst was missing, all of them in the scene that plays far over the map.
+- **What stands on the sand finds today's floor** (`storyScene/Ground`): the films were made on the dig of 12-18, whose pit was narrower. Lifted blocks go down its steps, a crystal whose floor is gone stays away, pods and the dead stand on what is there. `game/film.sh` films on the map as the place has it (`game/map/`): cut it out again when the dig changes.
+- **What a phone draws**: loose grains are emitters with the film's own numbers, the lifted floor a pool of 49 / 96 / 300 blocks by tier, his print one model of six meshes, the violet field 8 / 14 / 24 clusters, one small crystal in two or three left out, every other picture of the green running through him, no lamp's shadows. Of hers: half of the broken slabs and pebbles, two in three of the grains drawn in and of the glitter, the lamps of the crystals that blaze up at her death (their glow stays).
+- **The Spider Queen's six** (in since 2026-12-24) go through an exporter of their own, `Assets/cinematics/queen_story/game/export.py` (the T-Rex's tracks and Luau, her films' own parts), and the same player. What a scene may have besides his fields, all optional
+  (`storyScene/Types.luau` says each one's shape): `Story` (the folder of its models and clips; `TRexStory` without one), `Bodies` (each its clip, rigs, seconds, its meshes' own glow and tone; her shell and the great web are bodies too), `Crew` and `Young`, `Silk`, `Signal`, `Den`, `Rings`, `Glows`, `Softs`, `Voices`, `Gleams`,
+  `Chunks` / `Pulls` / `Glitter` (loose parts, `Chunks.luau`), `HidesMap` (the map's silk), `HidesRock` / `Cuts` / `Lanterns` / `Crystals` (the map's rock, floor, lamps and hung crystals: `Rock.luau`, all given back in one call), `Field` with `Up` / `Palette` / `FieldShine` (crystals on the rock of a scene with no map in it: the T-Rex's den in `CrystalOpening`), `HasDusk = false` (no dig's dusk under it: `Light` has every number).
+  - **Both bosses' films were lit Realistic, the place is Soft** (no shadow, no angle to a surface: her lamps burnt her white, his heart flooded the floor green). Each exporter gives every lamp, the lanterns and the crystals the share that brings the same light onto the picture there
+    (`Assets/cinematics/soften`, asked by each kit's `game/soft.py`: about a tenth of the film's, nothing for one behind the boss). Worked out again by itself once the film's lens, lamps or bodies change; `python3 game/soft.py <film>` for her brightness beside the film's, a second at a time.
+  - A clip has all of a body's travel on its bones; its root stands still (`Root`). Her entrances play on rigs of the scene; the match's body waits 400 studs under the stage and is put in its Idle at `EndsAt` under the last black.
+  - A film may open later than its scene's clock (m2_entrance at 0.45): the exporter cuts every track and second there, once.
+  - **Her openings keep the film's places for the pods** (`HasOwnPlaces`), however few come: the lens flies between them, and the map's place for a squad of one is on its way. A jolt and a lamp of a pod's (`Pod`) are gone with it.
+  - Every loose part of a scene is a `Piece` (`storyScene/Piece.luau`: held still, found by nothing, parked under the map until it is moved in): never `Instance.new("Part")` in a module of its own.
+  - A cue still heard as a scene of hers ends goes out over 0.25 s (its air is as long as the scene).
+  - To add another boss's: a line in an exporter's `SCENES`, an id in `EStoryScenes`, an entry in `StoryScenesCore`, its folder's name in `Story`.
+- **Check it offline**: `game/film.py <film> [seconds]` plays the game's own module in ror and lays it beside the film (`TIER=1` as the weakest phone; `game/said.py <Name>` the cues it asked for, what it left in the world). His clip is posed there from the exporter's frames: the uploaded clips and rigs are only seen in Studio.
+  Hers is `Assets/cinematics/queen_story/game/film.py` (also `PODS=1` a squad of one's, `CHECK=1` under ree: made ahead, joined late, stopped half way, the map as it was after it).
+
 ### Enemies and navigation
 
 The rules are in CLAUDE.md; this is the detail behind them.
@@ -2510,6 +2666,9 @@ The rules are in CLAUDE.md; this is the detail behind them.
 - **A boss under fire** (VFX.md 41): no flinch, no last-few outline and only a faint tint a blow; each bullet's light
   and sound land where it goes in (`EnemyImpacts.EmitBossHit`, from the client's own bullets), and the body reacts at
   each quarter of its health (`BossController.hurt`) and falls in slow motion (`TimeService.SlowMotion`).
+- **The Crystal T-Rex on the client** (2026-12-24): `BossController/Crystal` plays `EBossMoves` 19 to 27 and his own attacks; his bite, charge, dive and executions are the T-Rex's (`Execution`'s `setOf`), the Broken T-Rex is the T-Rex in every test (AnimationSet `TRex`). What he wears comes from
+  `EnemiesController.BossStates` (the number `EnemiesService.SetState` sends, and `Added`'s form for who is shown him late); an event dresses him on its own beat, a state no event explains 0.12 s later. New on `EnemiesController`: `SetGait` (another Idle and Walk of his set, blended over), `PaceClip` (a
+  loop sped to his heart), `TakeBody` / `OnBodyTaken` (a story scene takes a living boss's place: his later `Killed` draws and sounds nothing, though `OnEnemyKilled` still fires), `HideCrowd`. His ground lift is read off his Root, not the model's height, which his armor adds to. VFX.md 130.
 - **Boss turns** (2026-11-28, spinning "looks pretty cheap"): it goes the way it faces (`enemiesUpdate`, never crabbing
   down the field's way with its face lagging), and a turn of 50 degrees or more where it stands is stepped on its turn
   clips (`BossesCore.TURNS`, `BossService.beginSpotTurn`, `EBossMoves.Turn`), Root yawed along the clip's own curve on
@@ -2705,15 +2864,21 @@ The rules are in CLAUDE.md; this is the detail behind them.
   - **The light** is one layer a difficulty (`ReplicatedStorage.Models.MissionLight`, saved with the Lobby place: 1,024 x 512 pictures with an
     emissive mask, made by `Assets/ui/missionmap/art/game_art.py`); one is drawn at rest, two while they cross.
   - **The screen** (`LobbyController/Party`): `Pins` (the badges, the votes and the lock, in a ScreenGui of its own whose empty part
-    takes the hand), `Page` (the mission and its prizes), `Picks`, `Seats` (heads and INVITE). `LobbyController/Picking` is every press, checked
+    takes the hand), `Page` (the mission and its prizes), `Picks`, `Foot` (CREATE, or what the mission asks), `Seats` (heads and INVITE). `LobbyController/Picking` is every press, checked
     as the server will check it. The queue's card is `Party/Card`.
   - **Choosing with friends**: while the pad is `Choosing` only who is invited may join. The host's picks go up as they are made
     (`PickParty`, sent on by the pad's poll) and a friend's screen follows them; a friend's press is a vote (`VoteMission`, `PadMembers`),
-    which decides nothing. A friend coming in starts the time over, `CHOOSE_MOST` in all. The host's level opens a mission; whoever is
-    invited comes whatever theirs. The host gone, the next member picks with time of their own.
+    which decides nothing. A friend coming in starts the time over, `CHOOSE_MOST` in all. The host's own ladder opens a mission
+    (`MissionsCore.LockOf`: the one before it finished, its goal and its boss, then its level or its Robux); whoever is invited comes whatever theirs. The host gone, the next member picks with time of their own.
   - **The countdown's two buttons** (`ChangeCountdown`, the host's alone): +15s once a party, which a party that fills then leaves alone;
     START NOW while more than 3 s are left.
-  - **A mission not open yet** is on the planet under a padlock and can be put on the page; CREATE says why it is shut.
+  - **A mission not open yet** is on the planet under a padlock and can be put on the page; the foot says why it is shut: the mission to
+    finish first (a press goes to it), the level, or the level beside UNLOCK NOW and its Robux.
+  - **A mission bought** (2026-12-24, played in a Lobby playtest by probe, the purchase itself stood in for): `BuyMission` asks the
+    server, which checks `MissionsCore.PriceFor`, gives the pad `PadsCore.BUY_SECONDS` under Roblox's dialog and opens it. The grant waits
+    for the dialog to close (`LobbyService.GrantMission`; its worth in Gems if it opened meanwhile), then `MapRecords` goes out again and
+    `Picking.Refresh` plays the unlock. `TProfile.Missions` keeps, by mission Name, `IsDone` (`MatchService`, as the goal is done; the boss killed is read off `DifficultyBest`), `IsBought`
+    and `IsShown`: one open but not seen to open stays drawn shut until it plays on its page. `story done|buy|clear` tests it.
 - **The sky** (`SkyController`, `Assets/models/Lobby/Sky`; 2026-12-16): a skybox stands at no distance, so the depth is in front of it. Far to
   near: the painted sky (`Lighting.DeepSpace`) turned 0.3 degrees a second by `SkyboxOrientation`; two shells of small stars and two of
   glints, a mesh each, that follow the camera only part of the way (`Follow`); a burning giant in a turning ring of stones in the window behind the first pads'
@@ -2787,7 +2952,7 @@ The rules are in CLAUDE.md; this is the detail behind them.
     `IndexController/Claims` asks, holds the Gems and XP back from the HUD and plays the answer; `Prize` is a card's part.
   - **A whole page's prize is its achievement's** (`TPage.Achievements`), paid by `AchievementsService` as it is finished and
     never claimed: MONSTER EXPERT, SEEN IT ALL, POTION MASTER, RELIC HUNTER, POWERED UP, and on BOSSES each boss's own
-    (EXTINCT, later BUG SPRAY). CURATOR is the whole index (`IndexCore.WHOLE`).
+    (BUG SPRAY; the T-Rex has two, BONE TO PICK and EXTINCT). CURATOR is the whole index (`IndexCore.WHOLE`).
   - **A page that grows takes nothing back**: a goal with `KeptBy` (`TitlesCore.TGoal`) stays met once that achievement is
     finished, so its title stays and it is never paid again; the new entry is one more to claim.
   - **The look for the whole index is the Collector Aura** (`Data/Cosmetics/CollectorAura`), CURATOR's `Cosmetic` in
@@ -2929,7 +3094,7 @@ learns of them until they land. A list of prizes on screen is `UI/PrizeParts`, a
 
 #### Achievements and badges (2026-12-16: run headless and rendered, not playtested; five badges exist on Roblox)
 
-Forty-six goals finished once and for good, the third tab of ORDERS, each with a Roblox badge (`AchievementsCore.LIST`;
+Forty-seven goals finished once and for good, the third tab of ORDERS, each with a Roblox badge (`AchievementsCore.LIST`;
 UI.md, "Kill All The Monsters: ACHIEVEMENTS"; Balance.md section 17).
 
 - **Goals are the titles'** (`TitlesCore.TGoal`, counted by `TitlesCore.ProgressOf` for both): worked out from what the

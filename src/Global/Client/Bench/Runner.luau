@@ -185,9 +185,9 @@ local function keep(index: number, record: any)
 end
 
 -- Whether `name` holds one of `filter`'s words (parted by commas) and none of its words that start with `-`. A word that
--- starts with `>` is where to begin (wantedOf), no word of its own.
-local function isWanted(name: string, filter: string): boolean
-	local plain = plainWords(name, "/")
+-- starts with `>` is where to begin (wantedOf), no word of its own; `ofmap` is every case that differs by the map.
+local function isWanted(case: Types.TCase, filter: string): boolean
+	local plain = plainWords(case.Name, "/")
 	local isAsked, isAny = false, false
 	for _, word in string.split(plainWords(filter, "/,>%-"), ",") do
 		if string.sub(word, 1, 1) == "-" then
@@ -197,7 +197,8 @@ local function isWanted(name: string, filter: string): boolean
 			continue
 		elseif word ~= "" then
 			isAny = true
-			if string.find(plain, word, 1, true) then isAsked = true end
+			local isIt = if word == "ofmap" then case.IsOfMap == true else string.find(plain, word, 1, true) ~= nil
+			if isIt then isAsked = true end
 		end
 	end
 	return isAsked or not isAny
@@ -211,7 +212,7 @@ local function wantedOf(cases: { Types.TCase }, filter: string): { Types.TCase }
 	local wanted = {}
 	for _, case in cases do
 		if from and string.find(plainWords(case.Name, "/"), from, 1, true) then hasBegun = true end
-		if hasBegun and isWanted(case.Name, filter) then table.insert(wanted, case) end
+		if hasBegun and isWanted(case, filter) then table.insert(wanted, case) end
 	end
 
 	return wanted
@@ -259,8 +260,9 @@ function Runner.Stop()
 	isStopping = true
 end
 
--- Runs every one of `cases` that `filter` wants. `finish` puts the player back as they were.
-function Runner.Run(cases: { Types.TCase }, filter: string, finish: () -> ())
+-- Runs every one of `cases` that `filter` wants, on `mapName` where the place has maps. `finish` puts the player back as
+-- they were.
+function Runner.Run(cases: { Types.TCase }, filter: string, finish: () -> (), mapName: string?)
 	if Runner.IsRunning then return end
 	Runner.IsRunning = true
 	isStopping = false
@@ -282,6 +284,7 @@ function Runner.Run(cases: { Types.TCase }, filter: string, finish: () -> ())
 	say("START", {
 		PlaceId = game.PlaceId,
 		PlaceVersion = game.PlaceVersion,
+		Map = mapName,
 		Cases = #turns,
 		MemoryMb = Stats:GetTotalMemoryUsageMb(),
 		Filter = filter,

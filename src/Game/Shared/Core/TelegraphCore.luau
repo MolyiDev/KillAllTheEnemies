@@ -34,7 +34,7 @@ TelegraphCore.FEET_TOLERANCE = 0.75
 TelegraphCore.RING_BAND = 2.5
 TelegraphCore.RING_CLEARANCE = 2.5
 -- The full angles a cone may have: each is its own texture (Assets/effects/telegraphs/make_telegraph_textures.py).
-TelegraphCore.CONE_ANGLES = table.freeze({ 60, 90, 120 })
+TelegraphCore.CONE_ANGLES = table.freeze({ 15, 60, 90, 120 })
 
 -- A cell is part of a warning when its centre is this close to the shape: half a cell's diagonal, so every cell the
 -- shape touches is in.

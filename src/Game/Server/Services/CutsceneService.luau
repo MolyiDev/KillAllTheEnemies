@@ -58,6 +58,14 @@ local function sendVotes()
 	ServerNetworkCutscenes.SkipVotes.FireAll(count, #Players:GetPlayers())
 end
 
+-- The scene playing runs `seconds` more from now: one that waited for the clients to have it starts here. False when it
+-- is over, or skipped meanwhile.
+function CutsceneService.SetLeft(seconds: number): boolean
+	if holdLeft <= 0 or isSkipped then return false end
+	holdLeft = math.max(seconds, 0.01)
+	return true
+end
+
 -- Skips the scene playing now, as if everybody had held (an arrival after a mission's opening plays its last beat alone).
 function CutsceneService.Skip()
 	if holdLeft <= 0 or isSkipped then return end

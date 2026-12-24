@@ -671,6 +671,19 @@ function AnalyticsEventsService.LogUpgradePicked(player: Player, card: string, r
 	logCustom(player, "UpgradePicked", 1, card, rarity, if isAuto then "Auto" else "Hand")
 end
 
+-- The goal of the run's mission, by its data's Name, was done with `player` in it: their first time or again.
+function AnalyticsEventsService.LogMissionGoal(player: Player, name: string, isFirst: boolean)
+	local run = runs[player]
+	logCustom(
+		player,
+		"MissionGoalDone",
+		wave,
+		name,
+		if isFirst then "First" else "Again",
+		if run then run.Place else nil
+	)
+end
+
 -- What `player` did with their pod at the rest after boss number `bosses`: "Extracted", "SentBack" or "LeftEmpty".
 function AnalyticsEventsService.LogRestChoice(player: Player, choice: string, bosses: number)
 	logCustom(player, "RestChoice", bosses, choice, if bosses >= 4 then "Boss 4+" else `Boss {bosses}`)

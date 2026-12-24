@@ -5,6 +5,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local AdminController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.AdminController)
+local LoadingGate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.LoadingGate)
 local NetworkMeta = require(StarterPlayer.StarterPlayerScripts.GlobalClient.NetworkMeta)
 
 local BenchController = {}
@@ -20,8 +21,12 @@ NetworkMeta.Server.Console.Bench.On(function(order)
 	-- Started from the admin panel (a phone has no console key), it would stand over every case.
 	AdminController.Close()
 	local Kit = (require :: any)(PlayerScripts.GlobalClient.Bench.Kit)
-	local cases = (require :: any)(PlayerScripts.Client.Bench.Cases).Build()
-	Runner.Run(cases, order.Filter, Kit.TakeOffAll)
+	local Cases = (require :: any)(PlayerScripts.Client.Bench.Cases)
+	-- Started as its player arrives (`@map`): what the cases are is read off the map, and a loading screen measures nothing.
+	while not LoadingGate.IsLifted do
+		task.wait(0.5)
+	end
+	Runner.Run(Cases.Build(), order.Filter, Kit.TakeOffAll, if Cases.MapName then Cases.MapName() else nil)
 end)
 
 return Ignis.Register(BenchController)

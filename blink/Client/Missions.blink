@@ -1,0 +1,8 @@
+-- The story scene this client has made and fetched, picture and sound: it could draw it now. (EStoryScenes) Said once a
+-- scene, well before it as a rule; one said to be playing starts once everybody has said so (Missions.StoryGo).
+event StoryReady {
+	from: Client,
+	type: Reliable,
+	call: SingleAsync,
+	data: u8
+}

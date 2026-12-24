@@ -75,6 +75,8 @@ local isCutting = false
 local sat = 0
 local clock = 0
 local overAt: number? = nil
+-- The last mission unlocked on the page that the stars fell for (state.MissionPoppedAt).
+local poppedAt = -math.huge
 local globe: Globe.TGlobe? = nil
 local space: Space.TSpace? = nil
 local turn: Turn.TState = Turn.New(places, 1)
@@ -253,6 +255,12 @@ local function step(dt: number)
 	if ended and clock >= ended and not isCutting then
 		isCutting = true
 		viewDark.Cut(shut)
+	end
+
+	-- A mission unlocked on its page: the stars fall for it.
+	if state.MissionPoppedAt() ~= poppedAt then
+		poppedAt = state.MissionPoppedAt()
+		if space and not overAt then Space.Shower(space, Tune.SHOWER) end
 	end
 
 	local made = globe

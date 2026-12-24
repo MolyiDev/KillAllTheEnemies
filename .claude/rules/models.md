@@ -15,7 +15,10 @@ paths:
   sheets first. A kind's section gives its numbers, joints and hold, never an older look; an R6 horde enemy alone is painted calmer.
 - **EVERY NEW MODEL'S PIXELS CONNECT ROUND ITS CORNERS** (Models.md 135; the user, 2026-12-23: "always"): shape, then ONE pixel grid shared by the faces that meet, then the paint on it, so a band, ring,
   liquid or edge line runs on over every edge at one height. Never a picture or a grid of its own a face, and never finished paint moved onto a grid. kit5 does it (`Relics/laid.py`); another kit uses
-  `laid.make_class` or `Equipment/connect.py`'s way. Before showing: `tools/models/connected.py` (`ragged`, `jumps`), then each band and edge line followed by eye, close, from six sides.
+  `laid.make_class` or `Equipment/connect.py`'s way. Before showing: `tools/models/connected.py` (`ragged`, `jumps`), `bands.py` (a ring that stops at a corner), then each band and edge line followed by eye, close, from six sides.
+- **NO LINE, SHADOW OR PATTERN IS GIVEN UP FOR IT** (Models.md 135; five mends sent back on 2026-12-24): a line that comes out as teeth along a slanted edge means the FACE is laid wrong. Lay the face (135's table says how for each kind), on its own flat; never leave the
+  line out, "let the facets' tones mark the edge", switch `p.shade()` off, spread a shadow to whole rows, cut a cell pattern to a stripe, or move a border onto the bevel. **Any repaint is compared with the ORIGINAL, mark by mark**: `tools/models/marks.py <original> <now> --sheet out.png`,
+  each patch looked at. A count of teeth or of detail alone passed every one of those five. Brief for makers: `Assets/models/REPAINT_BRIEF.md`.
 - **Models** (each kind's section is the method: read it first). Enemy rigs: `tools/rig/`, Models.md 7-8; **a
   horde enemy is R6's parts at R6's size, square-edged with the round head as eight flats of four pixels and soft normals (the lean pass, Models.md 120), sculpted where its design has a
   thing (a brow and jaws on the head, cloth proud of the flesh, a hole with what is in it), the paint restrained, no

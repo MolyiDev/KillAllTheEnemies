@@ -69,7 +69,7 @@ leaderboards; anything that helps their run takes them off. Yours comes off eith
 | `donate <robux>` | Studio only: donate as a tier's receipt would, into your save and onto TOP DONATORS, with the room's money show and your receipt, and the Donor Shades with the first |
 | `achievements finish <name\|all>` | Finish an achievement (or all) and pay it, with its notice in a match or its moment on the ORDERS screen's tab (no badge) |
 | `achievements unsee` / `achievements clear` | Play every finished one again on the tab's next look / forget them all |
-| `trick <roar\|shield\|stomp\|impale\|jar\|trophy\|goober>` | Set off a worn piece's trick |
+| `trick <roar\|shield\|stomp\|impale\|jar\|trophy\|goober\|crystals\|hatch>` | Set off a worn piece's trick |
 | `plus on\|off\|reset` | Count as a Roblox Plus member or not |
 | `premium on\|off\|reset` | Count as Premium or not (AFK Gems) |
 | `trial on\|off\|reset` | Count as on Roblox's own free trial of COLORS for this session, or not |
@@ -116,7 +116,7 @@ leaderboards; anything that helps their run takes them off. Yours comes off eith
 | `pause enemies\|spawns\|all\|reset` | Toggle a pause |
 | `timescale <scale>` / `timescale reset` | Speed the match up or down |
 | `tactics normal\|hard\|nightmare\|hell` | Make the crowd hunt as cleverly as that difficulty does (timed swings, cutting runners off, aiming ahead and covering escapes), the run's own difficulty and records left as they were |
-| `boss <name>` | Bring a boss on |
+| `boss <name>` | Bring a boss on; `boss broken` and `boss crystal` are the T-Rex of Rescue Bravo and of Kill the T-Rex, `boss redqueen` Guard the Drill's. A Queen comes in her scene the first time in a run and in the Spider Cave alone, else in her Intro |
 | `bossmove <move>` | Make the boss do a move next |
 | `execute` | Die to the boss to see its execution |
 | `enemy spawn <name> [amount] [random]` | Spawn enemies round you (`true`: anywhere) |
@@ -130,11 +130,13 @@ leaderboards; anything that helps their run takes them off. Yours comes off eith
 | `goldpack <amount> [who]` | Give a Gold pack with its show |
 | `event gold\|gem\|totem\|hunt\|meteor\|drill\|potato\|boulder\|siege\|crusher` | Start a run event now, as a wave brings it: a Gold or Gem Enemy, the Cursed Totem, the treasure hunt, the meteor shower, the Gem Drill, the Hot Potato (from the console it comes for one player too: its blast then spares them), the Boulder Run, the Crystal Siege, or the Crusher. A refusal says why (an event running, the pod, too few standing) |
 | `event clear` | End the event running now, as a boss's wave does (what it paid is kept), so another can be started |
-| `mission crystals`, `mission drill` | Give the run a mission now (PlanMissions.md): its first stage comes as soon as no boss is out; the pods still come after every boss, and going home before it is done leaves its prize behind |
+| `mission crystals`, `mission drill`, `mission trex` | Give the run a mission now (PlanMissions.md), its own bosses with it: its first stage comes as soon as no boss is out; the pods still come after every boss, and going home before it is done leaves its prize behind |
 | `mission next` | End the stage on as done (it pays nobody), or let the next one come now |
 | `mission clear` | Take the mission off: the run is the waves alone again |
 | `mission armor` | Your next completed mission gives a piece of Bravo's armor you lack for sure (it is rolled as the pod takes you home) |
 | `mission fuel`, `mission down` | Guard the Drill: one cell of fuel for the drill standing, or break it down now |
+| `mission crack` | Kill the T-Rex: the piece of armor he is out with cracks (it pays nobody), or while he is up as the boss, his next piece breaks off. `mission next` brings his next ambush |
+| `mission scene <name>` | Play a story scene now, whatever mission the run has, and change nothing of the run: `brokenopening`, `brokenentrance`, `brokenending`, `crystalopening`, `crystalentrance`, `crystaldeath`; on the Spider Cave alone `queenopening`, `queenentrance`, `queenending`, `redopening`, `redentrance`, `redending`. One not fetched ahead waits for its pictures and sounds in black first, 4 s at most |
 | `siege <crystals>` | Give yourself this many crystals in the Crystal Siege standing and end it now as held, to see a prize step and its chest: 12 a Wooden Chest, 28 Rare, 50 Epic, 80 Legendary |
 | `pad <climb\|buy>` | The weapon pads: move your offer on to the next better weapon, or give you the one offered as if you had paid for it (WeaponPadService) |
 | `shop <chest\|charge>` | The trader robot's stall (it comes with `rest`): give you the Mythic Chest as if you had paid for it, or a random ability on your hotbar, a copy of one you hold stacking on it (StallService, AbilityService) |
@@ -167,6 +169,9 @@ leaderboards; anything that helps their run takes them off. Yours comes off eith
 | `maps unlock\|lock <map\|all>` | Unlock or lock maps |
 | `maps bosskills <map> <amount>` | Set a map's boss kills |
 | `difficulty <mission\|all> <difficulty>` | Open a mission's difficulties up to that one and shut the rest; their unlocks play again on the mission map |
+| `story done <mission\|all>` | Finish that mission and every one before it, goal and boss (so Hard opens too): what the next one asks for |
+| `story buy <mission>` | Open it before its level, as paying for it does (its product need not exist). On the map, its unlock plays |
+| `story clear` | No mission finished, bought or seen open: the story starts over |
 | `levels set <level>` | Set your level |
 | `levels pass` | Give or take the premium pass |
 | `levels reset` | Unclaim every level reward |

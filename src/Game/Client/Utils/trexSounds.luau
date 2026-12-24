@@ -65,6 +65,11 @@ function trexSounds.Play(name: string, at: Vector3, owner: number?)
 	if sound and owner then trexSounds.Ring(owner, sound) end
 end
 
+-- One cue eased out over `seconds` of real time: a breath cut off by the jaws shutting on it.
+function trexSounds.Fade(sound: Sound, seconds: number)
+	fading[#fading + 1] = { Sound = sound, Volume = sound.Volume, StartedAt = os.clock(), Seconds = seconds }
+end
+
 -- Every cue `owner` started that is still ringing eases out over `seconds` of real time, so a move cut short by its
 -- death never plays on over the fall, nor stops dead.
 function trexSounds.FadeOut(owner: number, seconds: number)

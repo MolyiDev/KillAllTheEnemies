@@ -138,6 +138,22 @@ local STYLES = table.freeze({
 		Rip = 1.3,
 		IsBitten = false,
 	}),
+	-- A heel dug in against a drag (the Red Queen's Haul): one broad mark, ploughed, sprayed.
+	Heel = table.freeze({
+		AtEnd = true,
+		Grooves = 1,
+		Apart = 0,
+		Wide = NumberRange.new(0.5, 0.62),
+		Deep = 0.012,
+		Shade = 0.42,
+		Lead = 0,
+		Lag = 0,
+		Crumb = 1.6,
+		IsScored = false,
+		Spray = 1.4,
+		Rip = 1,
+		IsBitten = false,
+	}),
 	-- A foot dragged behind: no mark, a few chips kicked up.
 	Toe = table.freeze({
 		AtEnd = true,
@@ -155,7 +171,7 @@ local STYLES = table.freeze({
 		IsBitten = false,
 	}),
 })
-export type TStyle = "Hand" | "Skid" | "Toe"
+export type TStyle = "Hand" | "Skid" | "Heel" | "Toe"
 type TStyleData = typeof(STYLES.Hand)
 
 -- A stroke clawed in the floor, Across the drag from the limb's point and its end Lag behind it, laid From to To;

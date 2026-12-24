@@ -203,6 +203,7 @@ export type Server_Rest_Player_Type = Player
 export type Server_Rest_Pod_Vec_Type = Vector3
 export type Server_Rest_Pod_Type = { At: Vector3, Yaw: number }
 export type Server_Tricks_CharacterInstanceId_Type = number
+export type Server_Tricks_EnemyInstanceId_Type = number
 export type Server_Tricks_Vec_Type = Vector3
 export type Server_Events_EnemyInstanceId_Type = number
 export type Server_Events_DataId_Type = number
@@ -367,6 +368,8 @@ return {
 		},
 		Tricks = {
 			CharacterInstanceId = {
+			},
+			EnemyInstanceId = {
 			},
 			Vec = {
 			},

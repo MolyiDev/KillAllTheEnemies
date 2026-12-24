@@ -33,9 +33,23 @@ export type TField = {
 	Strike: (wearer: TWearer, center: Vector3, radius: number, damage: number, shove: number) -> (),
 	-- A ray for sight on this field (sightCast's, with the place's floor).
 	Sight: (origin: Vector3, direction: Vector3) -> RaycastResult?,
-	-- The standing body whose near side is nearest `center` within `radius` across its floor (the field's own handle for
-	-- it), where its feet are, and its shape (EnemiesCore.AimShape: chest height, height, half width); nil when none.
-	Nearest: (center: Vector3, radius: number) -> (any, Vector3?, vector?),
+	-- The standing body whose near side is nearest `center` within `radius` across its floor (the field's own handle
+	-- for it), where its feet are, and its shape (EnemiesCore.AimShape: chest height, height, half width); nil when
+	-- none. The bodies in `except` are passed over.
+	Nearest: (center: Vector3, radius: number, except: { [any]: any }?) -> (any, Vector3?, vector?),
+	-- Where the body `target` (Nearest's handle) has its feet while it stands, and its id on the wire.
+	FeetOf: (target: any) -> Vector3?,
+	IdOf: (target: any) -> number,
+	-- Every standing body whose near side is within `reach` of the way from `from` to `to` across its floor, and not in
+	-- `struck` yet, takes `damage` from the wearer as one blow and goes in `struck`.
+	StrikeAlong: (
+		wearer: TWearer,
+		from: Vector3,
+		to: Vector3,
+		reach: number,
+		damage: number,
+		struck: { [any]: any }
+	) -> (),
 	-- The body `target` (Nearest's handle) takes `damage` from the wearer as one blow, and `mark` on it when given.
 	StrikeOne: (wearer: TWearer, target: any, damage: number, mark: TData.TDebuffMark?) -> (),
 	-- Everything within `radius` of `center` on its floor walks at `share` of its speed for `seconds` (never a boss).

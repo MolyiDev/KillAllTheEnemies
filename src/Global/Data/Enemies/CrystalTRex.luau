@@ -1,5 +1,6 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local EEnemiesIds = require(ReplicatedStorage.Types.Enums.Data.EEnemiesIds)
+local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local EStoryScenes = require(ReplicatedStorage.Types.Enums.EStoryScenes)
 local TData = require(ReplicatedStorage.Types.TData)
 local TRex = require(script.Parent.TRex)
@@ -15,6 +16,7 @@ local TRex = require(script.Parent.TRex)
 local kit = table.clone(TRex.Boss :: TData.TEnemyBoss)
 kit.Title = "CRYSTAL T-REX"
 kit.Subtitle = "THE TYRANT REBORN"
+kit.Icon = EIcons.CrystalTRex
 kit.EntranceScene = EStoryScenes.CrystalEntrance
 kit.EndingScene = EStoryScenes.CrystalDeath
 kit.Rebuild = nil
@@ -25,6 +27,8 @@ kit.TurnRate = 85
 kit.BodyFront = 25
 kit.WalkSpeed = 10.25
 kit.WalkSteps = { 0, 0.8 }
+kit.DeathDown = 2.07
+kit.DeathLength = 4.4
 kit.Armor = table.freeze({
 	Lines = table.freeze({ 0.75, 0.5, 0.25 }),
 	StaggerLength = 4.6,
@@ -32,7 +36,7 @@ kit.Armor = table.freeze({
 	StaggerUp = 2.75,
 	-- 10.25, 11.5, 12.8 and 21 studs a second: whoever runs away from the bare heart is caught up with, never outrun.
 	Speed = table.freeze({ 1, 1.12, 1.25, 2.05 }),
-	Rest = table.freeze({ 1.3, 1.1, 0.9, 0.7 }),
+	Rest = table.freeze({ 1.2, 1.05, 0.9, 0.6 }),
 	HeavyWalkSpeed = 10.25,
 	HeartWalkSpeed = 21,
 	BurstOut = 0.55,
@@ -60,7 +64,7 @@ data.AimPieces = {
 	{ Ahead = -7.5, Bottom = 2, Height = 11, Radius = 3.5 },
 	{ Ahead = -15.5, Bottom = 0, Height = 14, Radius = 4 },
 }
-data.BaseMaxHealth = 6800
+data.BaseMaxHealth = 7400
 data.BaseMovementSpeed = 10.25
 data.Attacks = {
 	{
@@ -72,7 +76,7 @@ data.Attacks = {
 		Range = 25,
 		Delay = 0.9,
 		Length = 2,
-		Cooldown = 3,
+		Cooldown = 2.5,
 		DamageScale = 1,
 		AnimationName = "Chomp",
 	},
@@ -87,7 +91,7 @@ data.Attacks = {
 		Range = 21.5,
 		Delay = 1.58,
 		Length = 3.8,
-		Cooldown = 7,
+		Cooldown = 6,
 		DamageScale = 1,
 		Broken = { 0, 2 },
 		AnimationName = "ClubSwing",
@@ -120,7 +124,7 @@ data.Attacks = {
 		Range = 29,
 		Delay = 1.7,
 		Length = 4.6,
-		Cooldown = 12,
+		Cooldown = 10,
 		DamageScale = 0.9,
 		AnimationName = "CrystalBreath",
 	},
@@ -172,7 +176,7 @@ data.Attacks = {
 		MinRange = 0,
 		Delay = 0.8,
 		Length = 6,
-		Cooldown = 14,
+		Cooldown = 22,
 		DamageScale = 0.8,
 		Broken = { 3, 3 },
 		AnimationName = "CrystalPull",

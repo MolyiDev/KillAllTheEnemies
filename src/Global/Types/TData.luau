@@ -98,9 +98,6 @@ export type TEnemyAttack = {
 	-- A creature's own move whose warning lands as an explosion does, drawn and heard (the Burst Tick's): its kind takes
 	-- the body with it.
 	IsBlast: boolean?,
-	-- Its warning lands on nobody by itself: what runs over it does the hitting (the Crystal T-Rex's breath), as a Charge's
-	-- run does down its line.
-	IsWarningOnly: boolean?,
 
 	-- A boss's (BossService), each nil for none:
 	-- Where its target must stand, and how far at least (flat studs). MinRange holds for a crowd body's too.
@@ -138,7 +135,7 @@ export type TEnemyAttack = {
 	-- in a wave and one of four here. nil: all of it.
 	Raised: { Health: number, Damage: number, Gold: number }?,
 	ShieldSeconds: number?,
-	-- Summon or Brood: made each time its health share falls under one of these (a blow past two is one). nil: once.
+	-- Summon, Brood or an Own that changes the goal: made each time its health share falls under one of these (a blow past two is one). nil: once.
 	HealthLines: { number }?,
 	-- A crowd body's attack clip: seconds into it the blow lands, when not EnemiesCore.ATTACK_CLIP_IMPACT (a clip made
 	-- for a boss, played by a small one). It is played faster or slower to land it on Delay.
@@ -172,6 +169,8 @@ export type TEnemyAttack = {
 	StunSeconds: number?,
 	-- Whoever its warning catches is thrown up at this many studs a second, and out from its middle at half that.
 	KnockUp: number?,
+	-- With KnockUp, a Line's: thrown down the line at this many studs a second, not out from its middle.
+	KnockAlong: number?,
 	-- A crowd body's Charge: seconds it stands where its skid left it after the run, facing the way it ran, its back
 	-- to whoever it missed.
 	HoldSeconds: number?,
@@ -343,6 +342,8 @@ export type TEnemy = {
 	-- its clips key rotations only and play on any size. A kill ragdolls (EnemiesController), unless the set has a
 	-- Death clip: then the body plays it and stays where it fell until it sinks.
 	AnimationSet: string,
+	-- The clip of its set it stands in, in place of `Idle`: a second body on another's set that holds itself its own way.
+	IdleName: string?,
 	-- A boss's fight past its attacks (BossService, BossController); nil for an ordinary body.
 	Boss: TEnemyBoss?,
 	-- Its legs are stood and walked by the game's IK (Client/Utils/spiderLegs) wherever its Idle is all it plays: no
@@ -505,6 +506,9 @@ export type TEnemyBoss = {
 	EndingScene: number?,
 	-- Armor that breaks off it piece by piece, then a bare heart (the Crystal T-Rex); nil for a boss with none.
 	Armor: TEnemyArmor?,
+	-- Its show at each health line of its goal-changer, its eggs thrown and its swings on a thread, and its Haul (the Red
+	-- Queen); nil for a boss with neither.
+	Swings: TEnemySwings?,
 }
 
 -- A boss's armor: its pieces break in this order as its health passes each line, and with the last one off its heart is
@@ -528,6 +532,30 @@ export type TEnemyArmor = {
 	BurstLength: number,
 	UnderAt: number,
 	UnderLength: number,
+}
+
+-- The Red Queen's show (Server/Utils/redQueen), a value a quarter where there are three: seconds, off her clips
+-- (Assets/models/Bosses/Spider/story/fight/clips.json).
+export type TEnemySwings = {
+	-- When each of a quarter's eggs bursts (BossesCore.RED_EGGS) in its EggBurst clip, how long that is, and how many times
+	-- as long as authored it is played.
+	Bursts: { { number } },
+	BurstLength: number,
+	BurstTempo: { number },
+	-- Up her thread, seconds in all, and the share of them her feet are still on the floor. How long a pass is after it goes
+	-- by its lane (BossesCore.SwingSeconds).
+	ThreadUp: { number },
+	ThreadLeaves: number,
+	-- Down off her thread: how long she lies dazed once she is at rest, and her GetUp clip.
+	Daze: number,
+	GetUp: number,
+	-- How long the burst eggs take to swell back.
+	EggsGrow: number,
+	-- Her rests and cooldowns with 0, 1, 2 and 3 quarters gone, as shares of her own.
+	Rest: { number },
+	-- Her Haul clip: her first heave, and her threads letting go of what they dragged in.
+	Pull: number,
+	LetGo: number,
 }
 
 -- A walk in darts: Dart times its speed for DartSeconds (fewest, most), then Hold times it for HoldSeconds, facing
@@ -1499,12 +1527,13 @@ export type TMission = {
 	-- How many of them in all, and the wave each stage comes on at the earliest.
 	Count: number,
 	StageRounds: { number },
-	-- Its bosses in order, round and round (EEnemiesIds), in place of its map's (MapsCore); one in BossesOnce comes no more
-	-- once it has fallen. nil: the map's.
+	-- Its bosses in order, round and round (EEnemiesIds), in place of its map's (MapsCore). nil: the map's.
 	Bosses: { number }?,
-	BossesOnce: { number }?,
 	-- The story scene (EStoryScenes) played as the squad lands. nil: none.
 	OpeningScene: number?,
+	-- The sun goes down as the way to its boss fills (Client/Utils/missionDusk), and this much of the way down is where it
+	-- is once he is gone: 0 brings the day back for the rest of the run. nil: it stays day.
+	Sunset: number?,
 	-- The player level its host needs. Whoever they invite comes along.
 	Level: number,
 	-- Its chapter of the story (PlanMissions.md, "The story through the missions"): a few sentences on its page on the
@@ -1633,6 +1662,8 @@ export type TEquipmentTrick =
 	| "SoulJar"
 	| "Trophies"
 	| "Service"
+	| "CrystalPull"
+	| "Hatch"
 
 -- A piece of equipment, kept for good once got (TProfile.Equipment) and worn on the avatar while it is in its slot.
 export type TEquipment = {

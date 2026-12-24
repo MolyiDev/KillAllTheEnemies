@@ -128,9 +128,6 @@ local Chip = table.freeze({
 	SIZE_MIN = 6,
 	SIZE_MAX = 12,
 	SPEED = 620,
-	DRAG = 4.2,
-	FALL = 260,
-	SPIN = 280,
 	LIFE = 0.85,
 })
 
@@ -287,35 +284,6 @@ local function faceWord(props: { [any]: any }): Frame
 		SlamAt = props.SlamAt,
 		ZIndex = 7,
 		Text = props.Text,
-	})
-end
-
--- One chip thrown off a card's middle (`size` the card's), `since` seconds ago.
-local function chip(since: () -> number, color: Color3, size: Vector2, index: number): Frame
-	local side = math.round(Chip.SIZE_MIN + (Chip.SIZE_MAX - Chip.SIZE_MIN) * (((index * 37) % 10) / 10))
-	local speed = Chip.SPEED * (0.5 + 0.5 * (((index * 59) % 10) / 10))
-	local angle = (index + 0.3 * (index % 3)) / Chip.COUNT * math.pi * 2
-	local way = Vector2.new(math.cos(angle), math.sin(angle))
-	-- Off the card's edge, whichever side it leaves by.
-	local edge = 0.4 * math.min(size.X / math.max(math.abs(way.X), 0.01), size.Y / math.max(math.abs(way.Y), 0.01))
-
-	return create("Frame")({
-		Name = "Chip",
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Size = UDim2.fromOffset(side, side),
-		BackgroundColor3 = color:Lerp(Palette.White, if index % 3 == 0 then 0.75 else 0.25),
-		BorderSizePixel = 0,
-		Position = function()
-			local t = math.max(since(), 0)
-			local out = edge + speed / Chip.DRAG * (1 - math.exp(-Chip.DRAG * t))
-			return UDim2.fromOffset(math.round(way.X * out), math.round(way.Y * out + Chip.FALL * t * t))
-		end,
-		Rotation = function()
-			return since() * Chip.SPIN * (if index % 2 == 0 then 1 else -1)
-		end,
-		BackgroundTransparency = function()
-			return math.clamp((since() / Chip.LIFE - 0.45) / 0.55, 0, 1)
-		end,
 	})
 end
 
@@ -616,11 +584,16 @@ local function difficultyCard(
 			BackgroundTransparency = 1,
 			ZIndex = 10,
 			vide.show(isBursting, function()
-				local chips = table.create(Chip.COUNT)
-				for index = 1, Chip.COUNT do
-					chips[index] = chip(since, color, size, index)
-				end
-				return chips
+				return Parts.Chips({
+					Count = Chip.COUNT,
+					Color = color,
+					From = size,
+					Since = since,
+					SizeMin = Chip.SIZE_MIN,
+					SizeMax = Chip.SIZE_MAX,
+					Speed = Chip.SPEED,
+					Life = Chip.LIFE,
+				})
 			end),
 		}),
 	},

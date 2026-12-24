@@ -38,6 +38,9 @@ switches the place's Lighting (Medium: SunRays, DepthOfField off; Low: Bloom, sh
   its own: every client downloaded all 2,397 at the join, performance/load-2026-12-13): `SoundsCore` fills it in from
   `GlobalShared.Utils.soundIds` as it is warmed, looked up or played, so a cue is reached only through `SoundsCore`, and
   `warmAssets` fetches only what comes next (the held and next ladder gun, the events in play, the next boss).
+- **What a scene or a boss needs is built before it, and goes after it, a few pieces a frame** (performance/bench, the T-Rex's scenes): pools by
+  `motorParts.Warm` / `brokenFloor.Warm` / a kit's `WarmFloor` while `nextBoss` leads to him, a scene's parts parked at its end and destroyed a dozen a frame,
+  the next scene's fetch 1.5 s later. A scene that begins on a cut takes the HUD out with `UiFade.Cut`, never the fade (its groups are a long frame each way).
 - **Every client per-frame hook carries its own MicroProfiler label**: `RunService.X:Connect(frameLabel("Name", fn))`
   (`GlobalClient/Utils/frameLabel`), or a phone's dump shows all our code as one `Script_Client`.
 - **UI gestures step at `UiClock`'s rate** (`SetRate`, set by tier: 24 a second below High, slower with a low frame

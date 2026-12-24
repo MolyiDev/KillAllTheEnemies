@@ -79,7 +79,7 @@ local function start(piece: number, health: number)
 	bar.Places[1].Health = health
 	bodyId, lastAt = 0, nil
 	EdgeMarkController.Add(Tune.MARK_KEY, {
-		Picture = if REX and REX.Boss then REX.Boss.Icon else EIcons.SkeletonTRex,
+		Picture = if REX and REX.Boss then REX.Boss.Icon else EIcons.CrystalTRex,
 		Accent = Tune.ACCENT,
 		ShowFrom = Tune.MARK_FROM,
 		Height = Tune.MARK_UP.Y,

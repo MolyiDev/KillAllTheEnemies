@@ -80,10 +80,25 @@ local function stand(pod: TPod)
 	exits[pod.Owner] = root.CFrame
 end
 
+-- The map's own places for `count` pods (arenaMap.PlaceOf), nil on a map that keeps none for so many.
+function PodService.PlacesFor(count: number): { CFrame }?
+	return Spots.Kept(count)
+end
+
+-- `frames` as the network carries them.
+function PodService.Told(frames: { CFrame }): { { At: Vector3, Yaw: number } }
+	local list = table.create(#frames)
+	for i, frame in frames do
+		list[i] = { At = frame.Position, Yaw = PodCore.YawOf(frame) }
+	end
+	return list
+end
+
 -- Brings `players` down (in their slots' order): each body is stood at its pod's ramp, where it steps out, and the
--- arrival plays for everybody: its last beat alone after a mission's opening (`isAfterOpening`), which has shown the
--- pods come down itself. False with nobody to bring: they spawn as they are.
-function PodService.Arrive(players: { Player }, isAfterOpening: boolean?): boolean
+-- arrival plays for everybody: its last beat alone after a mission's opening (`isAfterOpening`). An opening that showed
+-- their pods come down (`shown`, a frame a player) has been the arrival: they stand there, looking at `lookAt`, nothing is
+-- played or held, and the pods leave beside them. False with nobody to bring: they spawn as they are.
+function PodService.Arrive(players: { Player }, isAfterOpening: boolean?, shown: { CFrame }?, lookAt: Vector3?): boolean
 	local roots: { BasePart } = {}
 	local arriving: { Player } = {}
 	local feet: { Vector3 } = {}
@@ -99,19 +114,30 @@ function PodService.Arrive(players: { Player }, isAfterOpening: boolean?): boole
 	end
 	if count == 0 then return false end
 
+	table.clear(exits)
+	if shown and #shown >= count and lookAt then
+		for i, root in roots do
+			local at = PodCore.FootRoot(shown[i]).Position
+			root.AssemblyLinearVelocity = Vector3.zero
+			root.CFrame = CFrame.lookAt(at, Vector3.new(lookAt.X, at.Y, lookAt.Z))
+			exits[arriving[i]] = root.CFrame
+		end
+		ServerNetworkCutscenes.Arrival.FireAll(arriving, podsOf(arriving, shown), lookAt)
+		return true
+	end
+
 	local landing = Spots.Landing(feet, roots[1].CFrame.LookVector)
 	local frames, hasRoom = Spots.Arc(landing, count, feet[1])
 	if not hasRoom then
 		warn("[PodService] no room on this map for the arrival and its camera: landed on the best spot")
 	end
-	table.clear(exits)
 	for i, root in roots do
 		-- The root's CFrame, never PivotTo: a body loaded from a description pivots on its Head.
 		root.CFrame = PodCore.FootRoot(frames[i])
 		exits[arriving[i]] = root.CFrame
 	end
 
-	ServerNetworkCutscenes.Arrival.FireAll(arriving, podsOf(arriving, frames))
+	ServerNetworkCutscenes.Arrival.FireAll(arriving, podsOf(arriving, frames), nil)
 	CutsceneService.Play(PodCore.ARRIVAL_SECONDS, PodCore.ARRIVAL_AFTER_SKIP_SECONDS)
 	if isAfterOpening then CutsceneService.Skip() end
 	return true

@@ -21,7 +21,7 @@ export type TMissionKind = {
 	Start: (index: number) -> (boolean, string?),
 	-- Whether a stage is on.
 	IsOn: () -> boolean,
-	-- The game clock its last stage's end's show plays to, 0 for none: the rest its end brings waits for it.
+	-- The game clock its last stage's end's show plays to, 0 for none: a rest its end brings waits for it.
 	Settles: () -> number,
 	-- Catches a player who came into the run up on the stage on.
 	SendState: (player: Player) -> (),
@@ -29,6 +29,9 @@ export type TMissionKind = {
 	Step: (now: number, dt: number) -> (),
 	-- The console's `mission next`: the stage on ends as done, paying nobody.
 	Sink: () -> (),
+	-- Stands what is on the map from the mission's start, once (asked again it does nothing): for its opening scene, before the
+	-- run begins, and as it begins, after Reset. nil: nothing is.
+	Lay: (() -> ())?,
 	-- Nothing done and nothing standing: a run begins with it, or ends, or has it taken off.
 	Reset: () -> (),
 }

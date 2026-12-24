@@ -11,6 +11,7 @@ local NetworkMeta = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Netw
 local DialogueController = require(script.Parent.DialogueController)
 local MatchController = require(script.Parent.MatchController)
 local PieceEvents = require(script.PieceEvents)
+local Bravo = require(script.Kinds.Bravo)
 local Crystals = require(script.Kinds.Crystals)
 local Drill = require(script.Kinds.Drill)
 local TRex = require(script.Kinds.TRex)
@@ -47,7 +48,7 @@ MissionsController.OnStageStarted = Signal.new()
 MissionsController.OnStageEnded = Signal.new()
 
 local state = MissionsController.State
-local KINDS: { Types.TMissionKind } = { Crystals, Drill, TRex }
+local KINDS: { Types.TMissionKind } = { Crystals, Drill, Bravo, TRex }
 -- What the HUD's plate reads before a mission is told of (Goal).
 local NO_GOAL = table.freeze({ Id = 0, Done = 0, NextRound = 0, IsDone = false, Gems = 0 })
 -- A mission taken on and not told of yet.
@@ -105,6 +106,14 @@ end
 -- What the HUD's plate shows of it: State, once it has been told of.
 function MissionsController.Goal(): typeof(state)
 	return if isTold then state else NO_GOAL
+end
+
+-- What the missions stand on the map is out of sight (a story scene plays on its ground), or back.
+function MissionsController.SetHidden(isHidden: boolean)
+	for _, kind in KINDS do
+		local hide = kind.SetHidden
+		if hide then hide(isHidden) end
+	end
 end
 
 -- Whether the run has a mission still to do: a pod taking this player home now leaves its prize behind.

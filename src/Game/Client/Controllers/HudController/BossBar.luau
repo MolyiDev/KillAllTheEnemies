@@ -178,8 +178,8 @@ local Armor = table.freeze({
 	-- A crack: steps this big (px) down the bar, each this many steps to the side of the one before.
 	STEP = 4,
 	STEPS = table.freeze({ 0, 1, 1, -1, 1, 1, -1 }),
-	-- Where the cracks run down a segment, as shares of its width.
-	AT = table.freeze({ 0.5, 0.68 }),
+	-- Where the cracks run down a segment, as shares of its width: past its name, short of the boss's share in the last.
+	AT = table.freeze({ 0.4, 0.53 }),
 })
 local SEGMENT = Color3.fromRGB(49, 44, 66)
 -- What was just taken, behind the fill, and what is being given back; on the way to a boss, the kills just made.

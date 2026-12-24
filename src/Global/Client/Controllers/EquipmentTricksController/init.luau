@@ -8,11 +8,14 @@ local RunService = game:GetService("RunService")
 local StarterPlayer = game:GetService("StarterPlayer")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local Network = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Network)
+local hatchlingFx = require(script.Parent.Parent.Utils.hatchlingFx)
 local spiderFx = require(script.Parent.Parent.Utils.spiderFx)
 local trexFx = require(script.Parent.Parent.Utils.trexFx)
 local Local = require(script.Local)
 local Bite = require(script.Tricks.Bite)
 local BoneShield = require(script.Tricks.BoneShield)
+local CrystalPull = require(script.Tricks.CrystalPull)
+local Hatch = require(script.Tricks.Hatch)
 local Impale = require(script.Tricks.Impale)
 local Roar = require(script.Tricks.Roar)
 local Service = require(script.Tricks.Service)
@@ -46,9 +49,11 @@ local TRICKS: { [TData.TEquipmentTrick]: Types.TTrick } = table.freeze({
 	SoulJar = SoulJar,
 	Trophies = Trophies,
 	Service = Service,
+	CrystalPull = CrystalPull,
+	Hatch = Hatch,
 })
 -- Which trick draws each thing that can go off (TricksCore.FIRED).
-local FIRED_BY: { [number]: Types.TTrick } = table.freeze({
+local FIRED_BY: { [number]: Types.TTrick } = {
 	[TricksCore.FIRED.Roar] = Roar,
 	[TricksCore.FIRED.ShieldGrown] = BoneShield,
 	[TricksCore.FIRED.ShieldBurst] = BoneShield,
@@ -71,7 +76,20 @@ local FIRED_BY: { [number]: Types.TTrick } = table.freeze({
 	[TricksCore.FIRED.ServeBomb] = Service,
 	[TricksCore.FIRED.ServeGoldBag] = Service,
 	[TricksCore.FIRED.ServiceFill] = Service,
-})
+	[TricksCore.FIRED.CrystalStood] = CrystalPull,
+	[TricksCore.FIRED.CrystalSank] = CrystalPull,
+	[TricksCore.FIRED.CrystalPull] = CrystalPull,
+	[TricksCore.FIRED.CrystalFill] = CrystalPull,
+	[TricksCore.FIRED.SacFill] = Hatch,
+	[TricksCore.FIRED.SacHatch] = Hatch,
+	[TricksCore.FIRED.HatchlingsGone] = Hatch,
+}
+for which = 0, TricksCore.TRICKS.Hatch.COUNT - 1 do
+	FIRED_BY[TricksCore.FIRED.HatchlingRuns + which] = Hatch
+	FIRED_BY[TricksCore.FIRED.HatchlingStays + which] = Hatch
+	FIRED_BY[TricksCore.FIRED.HatchlingPops + which] = Hatch
+end
+table.freeze(FIRED_BY)
 
 local EquipmentTricksController = {}
 
@@ -92,6 +110,12 @@ function EquipmentTricksController.SetHeadTaker(take: (at: Vector3) -> Local.THe
 	Local.TakeHead = take
 end
 
+-- Where a place draws the body of an id on the wire (its feet, facing its way), nil for one it does not: what a
+-- hatchling runs at and holds on to.
+function EquipmentTricksController.SetBodyFinder(find: (id: number) -> CFrame?)
+	hatchlingFx.BodyOf = find
+end
+
 EquipmentTricksController.OnStart = function()
 	RunService.PreRender:Connect(frameLabel("EquipmentTricksController", frame))
 end
@@ -110,14 +134,14 @@ EquipmentTricksController.OnSelfCharacterRemoving = function()
 	end
 end
 
-ServerNetworkTricks.Fired.On(function(characterId: number, what: number, at: Vector3)
+ServerNetworkTricks.Fired.On(function(characterId: number, what: number, at: Vector3, body: number?)
 	local trick = FIRED_BY[what]
 	local entity = CharacterCore.GetCharacterByInstanceId(characterId)
 	if not trick or not entity then return end
 	local model = World:get(entity, Components.Model)
 	local root = World:get(entity, Components.HumanoidRootPart)
 	if not model or not root then return end
-	trick.Fired(what, model, root, at, model == LocalPlayer.Character)
+	trick.Fired(what, model, root, at, model == LocalPlayer.Character, body)
 end)
 
 ServerNetworkTricks.Charged.On(function(index: number, seconds: number)

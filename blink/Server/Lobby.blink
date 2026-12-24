@@ -74,11 +74,14 @@ event InviteAnswered {
 }
 
 -- One mission's part of MapRecords: its bests at each difficulty (bosses killed, as MapsCore.BossBest), in
--- MapsCore.DIFFICULTIES order (TProfile.DifficultyBest), and the hardest whose unlock its player has seen
--- (TProfile.DifficultyShown, 1 for none).
+-- MapsCore.DIFFICULTIES order (TProfile.DifficultyBest), the hardest whose unlock its player has seen
+-- (TProfile.DifficultyShown, 1 for none), and what they have of the mission itself (TProfile.Missions).
 struct MissionRecord {
 	DifficultyBests: u16[],
 	Shown: u8,
+	IsDone: boolean,
+	IsBought: boolean,
+	IsShown: boolean,
 }
 
 struct LobbyRecords {
@@ -88,7 +91,7 @@ struct LobbyRecords {
 
 -- To one player, so the mission map can show what is open and what the rest needs: how many times each map's boss has
 -- fallen with them in the run (TProfile.BossKills, in MapsCore.LIST's order), and each mission's record, in
--- MissionsCore.LIST's order. The level they also need comes with Profile.Sync.
+-- MissionsCore.LIST's order. The level they also need comes with Profile.Sync. Sent again as a mission is bought.
 event MapRecords {
 	from: Server,
 	type: Reliable,

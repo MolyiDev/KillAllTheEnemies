@@ -513,7 +513,7 @@ local function update(dt: number)
 	local cameraPosition = Camera.CFrame.Position
 	local now = os.clock()
 	-- Faded with every screen's UI for a cutscene.
-	local shown = UiFade.Shown()
+	local shown = if UiFade.IsUp() then UiFade.Shown() else 0
 	local liveCount = 0
 	for _, popup in popups do
 		if not popup.IsLive then continue end

@@ -5,8 +5,8 @@
 -- comes with no event, upgrade pod or boss on or due, holds them off while he is out, and goes under as a boss's way
 -- fills (himself, as a rule: RoundService waits for his body to be gone).
 --
--- The mission is done as he falls, never by the cracks: he comes at the boss's time whatever is cracked, wearing it
--- (OnArriving), and comes again until he is killed (TMission.BossesOnce), so it cannot hang. Where he cannot come at all
+-- The mission is done as he first falls, never by the cracks: he comes at the boss's time whatever is cracked, wearing it
+-- (OnArriving), and at every boss's time after, so it cannot hang. Where he cannot come at all
 -- (switched off live, no model in the place) the boss that came in his place finishes it.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -27,11 +27,13 @@ local ArenaCore = require(ReplicatedStorage.Shared.Core.ArenaCore)
 local BossesCore = require(ReplicatedStorage.Shared.Core.BossesCore)
 local EnemiesCore = require(ReplicatedStorage.Shared.Core.EnemiesCore)
 local RoundCore = require(ReplicatedStorage.Shared.Core.RoundCore)
+local StoryScenesCore = require(ReplicatedStorage.Shared.Core.StoryScenesCore)
 local Components = require(ReplicatedStorage.GlobalShared.ECS.Components)
 local Tags = require(ReplicatedStorage.GlobalShared.ECS.Tags)
 local EnemyWorld = require(ReplicatedStorage.GlobalShared.ECS.Worlds.EnemyWorld)
 local World = require(ReplicatedStorage.GlobalShared.ECS.Worlds.World)
 local Foot = require(script.Parent.Parent.Parent.Parent.Utils.navFoot)
+local arenaMap = require(script.Parent.Parent.Parent.Parent.Utils.arenaMap)
 local mapRoom = require(script.Parent.Parent.Parent.Parent.Utils.mapRoom)
 local EEnemiesIds = require(ReplicatedStorage.Types.Enums.Data.EEnemiesIds)
 local EEconomySources = require(ReplicatedStorage.Types.Enums.EEconomySources)
@@ -325,13 +327,19 @@ function TRex.Step(_: number, dt: number)
 	ServerNetworkMissions.CrystalHealth.FireAll(one.Piece, share)
 end
 
--- The console's end of it: the piece cracks, and pays nobody. The blow is one a player could have dealt, so he goes as he
--- does for one; he takes none while he is still coming up.
+-- A blow that cracks him and pays nobody, one a player could have dealt, so he goes as he does for one. Returns whether it
+-- landed: he takes none while he is still coming up.
+local function crack(one: TAmbush): boolean
+	isUnpaid = true
+	local isDealt = EnemiesService.Damage(nil, one.Entity, one.MaxHealth * 10) ~= nil
+	isUnpaid = isDealt
+	return isDealt
+end
+
+-- The console's end of it: the piece cracks.
 function TRex.Sink()
 	local one = ambush
-	if not one or one.IsLeaving then return end
-	isUnpaid = true
-	if not EnemiesService.Damage(nil, one.Entity, one.MaxHealth * 10) then isUnpaid = false end
+	if one and not one.IsLeaving then crack(one) end
 end
 
 -- The console's `mission crack`: the piece he is out with cracks, or while he is up as the boss, his next one breaks off.
@@ -339,9 +347,8 @@ end
 function TRex.Crack(): string?
 	local one = ambush
 	if one and not one.IsLeaving then
-		TRex.Sink()
 		local word = string.lower(BossesCore.ARMOR[one.Piece])
-		return if one.IsLeaving then `His {word} cracks.` else "He is still coming up: again in a second."
+		return if crack(one) then `His {word} cracks.` else "He is still coming up: again in a second."
 	end
 
 	local armor = if REX and REX.Boss then REX.Boss.Armor else nil
@@ -363,7 +370,13 @@ function TRex.Crack(): string?
 	return nil
 end
 
+-- The stall is set up off the ground he comes out of and falls on: his bones lie there until he comes back.
+function TRex.Lay()
+	arenaMap.MoveStall(StoryScenesCore.ShopBy(RoundService.MapName) or Vector3.zero)
+end
+
 function TRex.Reset()
+	arenaMap.MoveStall(Vector3.zero)
 	local one = ambush
 	if one then
 		one.IsLeaving = true
@@ -374,9 +387,9 @@ function TRex.Reset()
 	isSlain = false
 end
 
--- He comes as the boss in what the squad cracked of him.
+-- He comes as the boss in what the squad cracked of him; back from the dead, in armor made whole again.
 BossIntroService.OnArriving:Connect(function(enemyEntity: jecs.Entity<any>, enemyData: TData.TEnemy)
-	if enemyData.Id ~= EEnemiesIds.CrystalTRex or cracked == 0 then return end
+	if enemyData.Id ~= EEnemiesIds.CrystalTRex or cracked == 0 or isSlain then return end
 	EnemiesService.SetState(enemyEntity, stateOf(cracked))
 end)
 

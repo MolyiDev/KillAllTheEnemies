@@ -3,8 +3,10 @@
 -- piece won is theirs at once and shown to them where they stand (Equipment.Dropped). Each player's fights against each
 -- boss are counted (TProfile.BossFights): the first time a boss falls with them it drops one of its pieces they lack
 -- for sure, and so does the last of EquipmentCore.SURE in a row that gave nothing new (TProfile.BossDry; the equipment
--- screen says how many are left). A completed mission rolls for one of its own pieces (TEquipment.MissionChance, times
--- the Luck pass's luck) as a pod takes a player home, shown on the EXTRACTED panel rather than here.
+-- screen says how many are left). Another version of a boss (TEnemy.VersionOf) drops the boss's, under the boss's
+-- promise, and its own piece besides, to whoever lacks it (EquipmentCore.VersionDropsOf). A completed mission rolls for
+-- one of its own pieces (TEquipment.MissionChance, times the Luck pass's luck) as a pod takes a player home, shown on
+-- the EXTRACTED panel rather than here.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
@@ -111,13 +113,15 @@ local function luckOf(player: Player): number
 	return passLuckOf(player) + passives.Get(player, "DropLuck")
 end
 
--- Counts this fight against `enemyData` for `player`: and, when `isDry`, one more in a row that
--- gave nothing new while a piece was lacking. Every version of a boss counts as the boss.
+-- Counts this fight against `enemyData` for `player`: and, when `isDry`, one more in a row that gave nothing new while
+-- a piece was lacking. Another version of a boss counts as the boss, and under its own name besides (EXTINCT asks for
+-- the Crystal T-Rex alone).
 local function countFight(player: Player, enemyData: TData.TEnemy, isDry: boolean)
 	local name = DataCore.Enemies.ById[DataCore.KindOf(enemyData.Id)].Name
 	DatabaseService.Update(player, function(profile)
 		local fights, dry = profile.BossFights or {}, profile.BossDry or {}
 		fights[name] = (fights[name] or 0) + 1
+		if enemyData.VersionOf then fights[enemyData.Name] = (fights[enemyData.Name] or 0) + 1 end
 		dry[name] = if isDry then (dry[name] or 0) + 1 else nil
 		profile.BossFights, profile.BossDry = fights, dry
 		return true
@@ -147,6 +151,15 @@ local function roll(player: Player, enemyData: TData.TEnemy, drops: { TData.TEqu
 	countFight(player, enemyData, not wonAny and sureIn > 0)
 end
 
+-- `drops` without the pieces switched off (SwitchesCore): the promises are kept with the others, or at a later fight.
+local function switchedOn(drops: { TData.TEquipment }): { TData.TEquipment }
+	local on = {}
+	for _, item in drops do
+		if SwitchesCore.IsOn("Equipment", item.Name) then table.insert(on, item) end
+	end
+	return on
+end
+
 EquipmentDropsService.OnPlayerDisconnected = function(player: Player)
 	shownUntil[player] = nil
 	isSure[player] = nil
@@ -154,15 +167,14 @@ end :: TPlayerEvents.OnPlayerDisconnected
 
 EnemiesService.OnEnemyDied:Connect(function(_, enemyData: TData.TEnemy)
 	if unsavedRun.IsOn then return end
-	-- The pieces switched off (SwitchesCore) are left out: the promises below are kept with the others, or at a later
-	-- fight.
-	local drops = {}
-	for _, item in EquipmentCore.DropsOf(enemyData.Id) do
-		if SwitchesCore.IsOn("Equipment", item.Name) then table.insert(drops, item) end
-	end
-	if #drops == 0 then return end
+	local drops = switchedOn(EquipmentCore.DropsOf(DataCore.KindOf(enemyData.Id)))
+	local own = switchedOn(EquipmentCore.VersionDropsOf(enemyData.Id))
 	for _, player in Players:GetPlayers() do
-		roll(player, enemyData, drops)
+		-- The version's own is shown first: it is what the fight was for.
+		for _, item in own do
+			give(player, item)
+		end
+		if #drops > 0 then roll(player, enemyData, drops) end
 	end
 end)
 

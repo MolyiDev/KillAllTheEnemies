@@ -17,6 +17,8 @@ export type TPaint = {
 	To2: Color3?,
 	-- More families moved at once (a painted aura's: auraPaint), each keyed on its own colour as From is.
 	Also: { TPair }?,
+	-- A paint that moves a colour by its own rule instead (Tinted), given the time in its sequence.
+	Tint: ((color: Color3, time: number) -> Color3)?,
 	Colors: { [number]: Color3 },
 	Sequences: { [ColorSequence]: ColorSequence },
 }
@@ -45,6 +47,16 @@ function fxPaint.Of(from: Color3, to: Color3?, to2: Color3?): TPaint?
 	local found = paints[key]
 	if found then return found end
 	found = { Key = key, From = from, To = to, To2 = to2, Also = nil, Colors = {}, Sequences = {} }
+	paints[key] = found
+	return found
+end
+
+-- A paint of its caller's own rule: `tint` answers what a colour is at `time` of a sequence (0 for a single colour). `key`
+-- names it, and keeps its copies apart.
+function fxPaint.Tinted(key: string, tint: (color: Color3, time: number) -> Color3): TPaint
+	local found = paints[key]
+	if found then return found end
+	found = { Key = key, From = Color3.new(), To = Color3.new(), Tint = tint, Colors = {}, Sequences = {} }
 	paints[key] = found
 	return found
 end
@@ -106,6 +118,11 @@ function fxPaint.Color(color: Color3, paint: TPaint?): Color3
 	local key = packed(color)
 	local found = paint.Colors[key]
 	if found then return found end
+	if paint.Tint then
+		found = paint.Tint(color, 0)
+		paint.Colors[key] = found
+		return found
+	end
 	local from, to = familyOf(color, paint)
 	found = if to == from then color else ColorsCore.Shift(color, from, to)
 	paint.Colors[key] = found
@@ -130,6 +147,9 @@ local function sequenceAt(keypoints: { ColorSequenceKeypoint }, time: number): C
 	return keypoints[#keypoints].Value
 end
 
+-- When in a life a rule of its own (Tinted) is read besides the sequence's own keys.
+local EARLY = 0.08
+
 -- `sequence` under `paint` (itself with none). A key of a family painted as a fade is moved to that fade's colour at
 -- the key's time.
 function fxPaint.Sequence(sequence: ColorSequence, paint: TPaint?): ColorSequence
@@ -137,6 +157,20 @@ function fxPaint.Sequence(sequence: ColorSequence, paint: TPaint?): ColorSequenc
 	local found = paint.Sequences[sequence]
 	if found then return found end
 	local keypoints = sequence.Keypoints
+	local tint = paint.Tint
+	if tint then
+		local tintedKeys = table.create(#keypoints + 1)
+		for index, key in keypoints do
+			tintedKeys[#tintedKeys + 1] = ColorSequenceKeypoint.new(key.Time, tint(key.Value, key.Time))
+			-- A long straight run from birth would hold a rule that turns early back until its next key.
+			if index > 1 or keypoints[2].Time <= EARLY * 2 then continue end
+			tintedKeys[2] = ColorSequenceKeypoint.new(EARLY, tint(sequenceAt(keypoints, EARLY), EARLY))
+		end
+		found = ColorSequence.new(tintedKeys)
+		paint.Sequences[sequence] = found
+		return found
+	end
+
 	local times = table.create(#keypoints + #FADE_TIMES)
 	local isFading = false
 	for index, key in keypoints do

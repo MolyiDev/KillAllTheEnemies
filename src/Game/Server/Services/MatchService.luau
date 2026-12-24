@@ -18,6 +18,7 @@ local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local Network = require(ServerScriptService.GlobalServer.Network)
 local NetworkMeta = require(ServerScriptService.GlobalServer.NetworkMeta)
 local AnalyticsEventsService = require(ServerScriptService.GlobalServer.Services.AnalyticsEventsService)
+local BenchService = require(ServerScriptService.GlobalServer.Services.BenchService)
 local DatabaseService = require(ServerScriptService.GlobalServer.Services.DatabaseService)
 local EquipmentService = require(ServerScriptService.GlobalServer.Services.EquipmentService)
 local EquipmentTricksService = require(ServerScriptService.GlobalServer.Services.EquipmentTricksService)
@@ -62,6 +63,7 @@ local ConfigsCore = require(ReplicatedStorage.GlobalShared.Core.ConfigsCore)
 local InvitesCore = require(ReplicatedStorage.GlobalShared.Core.InvitesCore)
 local LeaderboardsCore = require(ReplicatedStorage.GlobalShared.Core.LeaderboardsCore)
 local MapsCore = require(ReplicatedStorage.GlobalShared.Core.MapsCore)
+local MissionsCore = require(ReplicatedStorage.GlobalShared.Core.MissionsCore)
 local RunProductsCore = require(ReplicatedStorage.GlobalShared.Core.RunProductsCore)
 local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
 local SwitchesCore = require(ReplicatedStorage.GlobalShared.Core.SwitchesCore)
@@ -106,6 +108,8 @@ local Tune = table.freeze({
 	SWITCHES_WAIT_SECONDS = 5,
 	-- The arrival waits for every loading screen to lift, at most this long once the run has started.
 	LIFT_WAIT_SECONDS = 10,
+	-- Seconds from the run told to its arrival, the least: a few frames.
+	ARRIVE_AFTER = 0.1,
 	-- A run started over waits for its new bodies' avatars (undressedPlayers) at most this long from the restart.
 	APPEARANCE_WAIT_SECONDS = 8,
 	-- The results' countdown.
@@ -224,6 +228,8 @@ local teleportTries: { [Player]: number } = {}
 -- Players whose return to the lobby is on its way. A second TeleportAsync for one of them errors ("already in
 -- progress"), so LEAVE pressed again, or the countdown running out after it, asks for nothing.
 local returning: { [Player]: boolean } = {}
+-- The words of the benchmark a player came to this map for (TMessage.Bench), until it starts.
+local benchOwed: { [Player]: string } = {}
 -- Players who asked to leave a run that goes on without them (RETURN TO LOBBY on the squad screen). A return of
 -- theirs that fails is not retried past RETURN_RETRIES and never kicks: they are still in the run, and may ask again.
 local leaving: { [Player]: boolean } = {}
@@ -326,11 +332,21 @@ local function beginRun(player: Player, isLate: boolean)
 end
 
 -- The pods bring the squad down (`isAfterOpening`: only the end of it is seen), and the first countdown follows its scene,
--- which holds the match.
-local function land(isAfterOpening: boolean)
+-- which holds the match. `left`: what the mission's opening leaves on the map (StoryScenesService). Monsters standing are the
+-- first wave, with no countdown, and the squad is at the pods it saw come down.
+local function land(left: StoryScenesService.TLeft?)
 	if MatchService.State ~= EMatchState.Running then return end
-	PodService.Arrive(Players:GetPlayers(), isAfterOpening)
-	RoundService.Begin()
+	local stands = if left then left.Stands else nil
+	if left then
+		PodService.Arrive(Players:GetPlayers(), true, left.Pods, left.LookAt)
+	else
+		PodService.Arrive(Players:GetPlayers())
+	end
+	if stands then
+		RoundService.BeginStanding(stands)
+	else
+		RoundService.Begin()
+	end
 end
 
 local function arrive()
@@ -350,10 +366,7 @@ local function arrive()
 		EquipmentService.SetBare(false)
 	end
 	-- The mission's opening first, where it has one to show: it brings the pods down itself.
-	local hasOpening = StoryScenesService.Open(function()
-		land(true)
-	end)
-	if not hasOpening then land(false) end
+	if not StoryScenesService.Open(land) then land() end
 end
 
 -- Once every screen here has lifted, so nobody watches the start of it under theirs.
@@ -414,7 +427,9 @@ local function startMatch()
 	isArrivalOwed = true
 	if arrivalThread then task.cancel(arrivalThread) end
 	arrivalThread = task.delay(Tune.LIFT_WAIT_SECONDS, arrive)
-	tryArrive()
+	-- An opening's word goes out on the other network (NetworkMeta): sent in one frame with the run's own, it came first,
+	-- and the run's start then ended the scene it had just begun (every run started over: nobody has a screen to lift).
+	task.delay(Tune.ARRIVE_AFTER, tryArrive)
 end
 
 -- How far into the place `player` has come, once both their profile and the party's token are read: the funnel's steps
@@ -649,6 +664,32 @@ local function launchRun(players: { Player })
 		task.spawn(teleportToLobby, player)
 	end
 end
+
+-- The benchmark's `@map` (BenchService.GoToMap): `player` alone into a fresh run on it, their bench going on there.
+local function goToMap(player: Player, mapName: string, filter: string): string?
+	local map = nil
+	for _, one in MapsCore.LIST do
+		if string.lower(one.Name) == string.lower(mapName) then map = one end
+	end
+	if not map then return `No map is called {mapName}.` end
+	if RunService:IsStudio() then return "Studio does not teleport: `bench.py studio game --map=` picks its map." end
+
+	local ok, err = pcall(function()
+		local token = HttpService:GenerateGUID(false)
+		local code = TeleportService:ReserveServer(EPlaceIds.Game)
+		JoinData.StoreAsync(token, {
+			SupposedPlayers = 1,
+			PadName = "Bench",
+			MapName = map.Name,
+			AccessCode = code,
+			HostUserId = player.UserId,
+			Bench = filter,
+		})
+		TeleportService:TeleportToPrivateServer(EPlaceIds.Game, code, { player }, nil, { SecureToken = token })
+	end)
+	return if ok then nil else `Could not go there: {err}`
+end
+BenchService.GoToMap = goToMap
 
 -- A wait to play again run out: `voters` go on to a fresh run together, the rest of `players` to the lobby.
 local function sendOn(voters: { Player }, players: { Player })
@@ -1041,6 +1082,12 @@ local function placeArena()
 	tryStart()
 end
 
+-- The benchmark `player` came here for, once their save is open: their client waits for its loading screen and the run.
+local function startBench(player: Player)
+	local filter = benchOwed[player]
+	if filter and BenchService.Start(player, filter) then benchOwed[player] = nil end
+end
+
 MatchService.OnStart = function()
 	SwitchesCore.HoldChanges()
 	abilitiesArena.Install()
@@ -1096,6 +1143,7 @@ MatchService.OnPlayerConnected = function(player: Player)
 				MatchService.Difficulty = difficulty
 			end
 			if not message.IsInvited then MissionsService.Choose(message.Mission) end
+			if message.HostUserId == player.UserId then benchOwed[player] = message.Bench end
 			-- Before anything of the run is set up: its class, and that nothing of it is kept.
 			if message.IsTutorial then TutorialService.SetOn(true) end
 			if not message.IsInvited and message.HostUserId then RestService.SetHost(message.HostUserId) end
@@ -1111,6 +1159,7 @@ MatchService.OnPlayerConnected = function(player: Player)
 
 	if not player.Parent then return end
 	fetchedPlayers[player] = true
+	startBench(player)
 	arrivalTimes.Mark(`{player.Name} token`)
 	logArrival(player)
 	tryStart()
@@ -1123,6 +1172,7 @@ MatchService.OnDataLoaded = function(player: Player)
 	dataPlayers[player] = true
 	arrivalTimes.Mark(`{player.Name} profile`)
 	logArrival(player)
+	startBench(player)
 	if MatchService.State == EMatchState.Running then
 		beginRun(player, RoundService.IsLateJoiner(player))
 		MutationService.Drink(player)
@@ -1139,6 +1189,7 @@ MatchService.OnDataLoaded = function(player: Player)
 end :: TPlayerEvents.OnDataLoaded
 
 MatchService.OnPlayerDisconnected = function(player: Player)
+	benchOwed[player] = nil
 	-- Walking out of a run ends it for them: the lobby shows it as it stood. A run already over was saved as it ended.
 	local wave, seconds = getWaveReached(), math.floor(TimeCore.GameClock)
 	if MatchService.State == EMatchState.Running then
@@ -1242,12 +1293,25 @@ EnemiesService.OnEnemyRemoving:Connect(function(enemyEntity: any)
 	end)
 end)
 
--- Everybody in the run as its mission is done, the downed too, has its prize coming.
-MissionsService.OnMissionDone:Connect(function()
+-- Everybody in the run as its mission is done, the downed too, has its prize coming, and has done its goal for good
+-- whatever comes of the run after: with its boss killed (RoundService's DifficultyBest), in this run or another, it is
+-- what the next mission of the story asks for (MissionsCore.LeftOf).
+MissionsService.OnMissionDone:Connect(function(missionId: number)
 	table.clear(missionBy)
 	table.clear(missionPaid)
+	local mission = MissionsCore.Of(missionId)
 	for player in runs do
 		missionBy[player.UserId] = true
+		local profile = DatabaseService.Get(player)
+		if not mission or not profile or unsavedRun.IsOn then continue end
+		local isFirst = not MissionsCore.Has(profile, mission.Name, "IsDone")
+		if isFirst then
+			DatabaseService.Update(player, function(draft)
+				MissionsCore.Mark(draft, mission.Name, "IsDone")
+				return true
+			end, MissionsCore.MARKS_ROOTS)
+		end
+		AnalyticsEventsService.LogMissionGoal(player, mission.Name, isFirst)
 	end
 end)
 

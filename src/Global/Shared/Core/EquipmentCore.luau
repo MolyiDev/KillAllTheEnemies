@@ -269,6 +269,26 @@ table.sort(EquipmentCore.MISSION_PIECES, function(a: TEquipment, b: TEquipment):
 end)
 table.freeze(EquipmentCore.MISSION_PIECES)
 local NO_DROPS: { TEquipment } = table.freeze({})
+-- The pieces another version of a boss gives besides the boss's own (its Drop names the version), and the whole of what it
+-- drops, its own first: by the version's data Id.
+local versionDrops: { [number]: { TEquipment } } = {}
+local versionWhole: { [number]: { TEquipment } } = {}
+-- Every piece a version of a boss gives.
+EquipmentCore.VERSION_PIECES = {} :: { TEquipment }
+for enemyId, own in dropsByEnemy do
+	local kindId = DataCore.KindOf(enemyId)
+	if kindId == enemyId then continue end
+	local whole = table.clone(own)
+	for _, item in dropsByEnemy[kindId] or NO_DROPS do
+		table.insert(whole, item)
+	end
+	for _, item in own do
+		table.insert(EquipmentCore.VERSION_PIECES, item)
+	end
+	versionDrops[enemyId] = own
+	versionWhole[enemyId] = table.freeze(whole)
+end
+table.freeze(EquipmentCore.VERSION_PIECES)
 local NO_LOOKS: { TLook } = table.freeze({})
 local NO_COLORS: { string } = table.freeze({})
 
@@ -918,13 +938,19 @@ function EquipmentCore.StatText(bonus: TData.TEquipmentBonus): (string, string)
 end
 
 -- The pieces the enemy of data Id `enemyId` drops, the rarest first; empty for one that drops none. Another version of a
--- boss (TEnemy.VersionOf) drops the boss's.
+-- boss (TEnemy.VersionOf) drops the boss's, after any of its own (VersionDropsOf).
 function EquipmentCore.DropsOf(enemyId: number): { TEquipment }
-	return dropsByEnemy[DataCore.KindOf(enemyId)] or NO_DROPS
+	return versionWhole[enemyId] or dropsByEnemy[DataCore.KindOf(enemyId)] or NO_DROPS
+end
+
+-- The pieces the version of a boss of data Id `enemyId` alone gives (the Crystal T-Rex's heart, the red Queen's eggs): sure on
+-- its first kill, apart from the boss's own promise. Empty for the boss itself, and for a version with none.
+function EquipmentCore.VersionDropsOf(enemyId: number): { TEquipment }
+	return versionDrops[enemyId] or NO_DROPS
 end
 
 -- How many more kills of the boss of data Id `enemyId` bring `profile` a new piece for sure: 1 before the first, 0 once
--- they hold every piece it drops (or for one that promises none).
+-- they hold every piece it drops (or for one that promises none). A version's own piece is no part of it: it is always sure.
 function EquipmentCore.SureIn(profile: TProfile.TProfile, enemyId: number): number
 	local kindId = DataCore.KindOf(enemyId)
 	local most = EquipmentCore.SURE[kindId]

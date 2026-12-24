@@ -46,18 +46,18 @@ padlock.CLICK_SECONDS = Open.CLICK
 padlock.OPEN_SECONDS = Open.LEAVE_AT
 padlock.SECONDS = Open.LEAVE_AT + Open.LEAVE
 
--- `Unlocking` is seconds into its opening (0 shut); `Turn` (degrees) and `Grow` (a share of its size, nil for none) are
--- the caller's own on top of it, a rattle or the hand's rise. Placed by its middle at `At`, its picture `Longest` px.
+-- `Unlocking` is seconds into its opening (0 shut); `Turn` (degrees) and `Grow` (a share of its size), nil for none, are
+-- the caller's own on top of it: a rattle, the hand's rise. Placed by its middle at `At`, its picture `Longest` px.
 function padlock.Build(props: {
 	Unlocking: () -> number,
-	Turn: () -> number,
+	Turn: (() -> number)?,
 	Grow: (() -> number)?,
 	At: Vector2,
 	Longest: number,
 	ZIndex: number,
 }): Frame
 	local unlocking = props.Unlocking
-	local grow = props.Grow
+	local turn, grow = props.Turn, props.Grow
 	local at = props.At
 	local rise = Open.LEAVE_RISE * props.Longest
 	-- 0 to 1 as it blows away, and how far it has faded.
@@ -88,7 +88,7 @@ function padlock.Build(props: {
 		end,
 		Size = box,
 		Rotation = function()
-			return shake() + props.Turn() + Open.LEAVE_DEGREES * faded()
+			return shake() + (if turn then turn() else 0) + Open.LEAVE_DEGREES * faded()
 		end,
 		BackgroundTransparency = 1,
 		-- Taken out only once it has faded away; derived, so it is written once, not every frame of the fade.

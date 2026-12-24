@@ -499,6 +499,24 @@ local function liveGradient(keys: any): (any, () -> UIGradient)
 	end
 end
 
+-- Content on its way back out of a fade's group (FadeGroup), one a frame: every root of the HUD is up again in the same
+-- step after a scene, and all of them laid out in one frame held it (21 ms on a PC).
+local goingHome: { () -> () } = {}
+local isSendingHome = false
+
+local function sendHome(send: () -> ())
+	table.insert(goingHome, send)
+	if isSendingHome then return end
+	isSendingHome = true
+	task.defer(function()
+		while goingHome[1] do
+			task.spawn(table.remove(goingHome, 1) :: () -> ())
+			if goingHome[1] then task.wait() end
+		end
+		isSendingHome = false
+	end)
+end
+
 -- `content` laid in a frame of `props`, drawn straight while it stands still and through a CanvasGroup only while
 -- `shown` is under 1: a group re-renders its whole texture on any change inside it, so at rest every hover and punch
 -- would redraw the panel. Returns both frames, for the caller to place.
@@ -506,6 +524,8 @@ function Components.FadeGroup(name: string, shown: () -> number, props: TProps, 
 	local isFading = vide.derive(function(): boolean
 		return shown() < 1
 	end)
+	-- Where the content stands: in the group while it fades, and until its turn to go home.
+	local isAway = vide.source(vide.untrack(isFading))
 	local still = create("Frame")({
 		Name = `{name}Still`,
 		BackgroundTransparency = 1,
@@ -514,7 +534,9 @@ function Components.FadeGroup(name: string, shown: () -> number, props: TProps, 
 	local fading = create("CanvasGroup")({
 		Name = `{name}Fading`,
 		BackgroundTransparency = 1,
-		Visible = isFading,
+		Visible = function()
+			return isFading() or isAway()
+		end,
 		GroupTransparency = function()
 			return 1 - shown()
 		end,
@@ -523,10 +545,9 @@ function Components.FadeGroup(name: string, shown: () -> number, props: TProps, 
 	-- Moving the content is the dear part (every object in it leaves the tree and comes back: 30 ms for the shop's on a
 	-- PC), so it waits for the answer to settle: as a screen opens or shuts, `shown` reads 1 for a moment between its
 	-- state and its clock, and each such moment moved it there and back. Deferred, it is still this frame.
-	local function homeNow(): Instance
-		return if vide.untrack(isFading) then fading else still
+	local function settle()
+		isAway(vide.untrack(isFading))
 	end
-	local home = vide.source(homeNow())
 	local isSettling = false
 	vide.effect(function()
 		isFading()
@@ -534,14 +555,20 @@ function Components.FadeGroup(name: string, shown: () -> number, props: TProps, 
 		isSettling = true
 		task.defer(function()
 			isSettling = false
-			home(homeNow())
+			if vide.untrack(isFading) then
+				settle()
+			else
+				sendHome(settle)
+			end
 		end)
 	end)
 	create("Frame")({
 		Name = name,
 		Size = UDim2.fromScale(1, 1),
 		BackgroundTransparency = 1,
-		Parent = home,
+		Parent = function()
+			return if isAway() then fading else still
+		end,
 		content,
 	})
 

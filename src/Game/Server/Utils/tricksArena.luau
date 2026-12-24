@@ -90,11 +90,12 @@ local function strike(wearer: any, center: Vector3, reach: number, damage: numbe
 end
 
 -- The standing body whose near side is nearest `center` within `reach` across its floor, its feet and its shape.
-local function nearest(center: Vector3, reach: number): (jecs.Entity<any>?, Vector3?, vector?)
+local function nearest(center: Vector3, reach: number, except: { [any]: any }?): (jecs.Entity<any>?, Vector3?, vector?)
 	table.clear(candidates)
 	EnemiesSpatialHash:QueryRadiusAsPoints(center.X, center.Z, reach + Tune.MAX_BODY_RADIUS, collect)
 	local best, bestEntity, bestPosition, bestAim = reach, nil, nil, nil
 	for _, enemyEntity in candidates do
+		if except and except[enemyEntity] then continue end
 		local position = EnemyWorld:get(enemyEntity, Components.Position)
 		if not position or math.abs(position.y - center.Y) > Tune.RISE then continue end
 		if (EnemyWorld:get(enemyEntity, Components.CurrentHealth) or 0) <= 0 then continue end
@@ -107,6 +108,49 @@ local function nearest(center: Vector3, reach: number): (jecs.Entity<any>?, Vect
 	if not bestEntity or not bestPosition then return nil, nil, nil end
 
 	return bestEntity, Vector3.new(bestPosition.x, bestPosition.y, bestPosition.z), bestAim
+end
+
+local function feetOfTarget(target: jecs.Entity<any>): Vector3?
+	if not EnemyWorld:contains(target) or (EnemyWorld:get(target, Components.CurrentHealth) or 0) <= 0 then
+		return nil
+	end
+	local position = EnemyWorld:get(target, Components.Position)
+	return if position then Vector3.new(position.x, position.y, position.z) else nil
+end
+
+-- Every standing body within `reach` of the way from `from` to `to` across its floor (its near side), once a `hit`: one
+-- that is in it is passed over, and what is struck goes in it.
+local function strikeAlong(wearer: any, from: Vector3, to: Vector3, reach: number, damage: number, hit: { [any]: any })
+	if damage <= 0 then return end
+	local middle = (from + to) / 2
+	local wayX, wayZ = to.X - from.X, to.Z - from.Z
+	local lengthSq = wayX * wayX + wayZ * wayZ
+	table.clear(candidates)
+	EnemiesSpatialHash:QueryRadiusAsPoints(
+		middle.X,
+		middle.Z,
+		math.sqrt(lengthSq) / 2 + reach + Tune.MAX_BODY_RADIUS,
+		collect
+	)
+	table.clear(struck)
+	for _, enemyEntity in candidates do
+		if hit[enemyEntity] then continue end
+		local position = EnemyWorld:get(enemyEntity, Components.Position)
+		if not position then continue end
+		local share = if lengthSq > 0
+			then math.clamp(((position.x - from.X) * wayX + (position.z - from.Z) * wayZ) / lengthSq, 0, 1)
+			else 0
+		if math.abs(position.y - (from.Y + (to.Y - from.Y) * share)) > Tune.RISE then continue end
+		if (EnemyWorld:get(enemyEntity, Components.CurrentHealth) or 0) <= 0 then continue end
+		local aim = EnemyWorld:get(enemyEntity, Components.AimShape)
+		local near = reach + (if aim then aim.z else 0)
+		local dx, dz = position.x - (from.X + wayX * share), position.z - (from.Z + wayZ * share)
+		if dx * dx + dz * dz > near * near then continue end
+		hit[enemyEntity] = true
+		struck[#struck + 1] = enemyEntity
+	end
+	if #struck > 0 then EnemiesService.DamageMultiple(wearer.CharacterEntity, struck, damage) end
+	table.clear(struck)
 end
 
 local function strikeOne(wearer: any, target: jecs.Entity<any>, damage: number, mark: TData.TDebuffMark?)
@@ -182,6 +226,11 @@ function tricksArena.Install()
 			return (sightCast(origin, direction))
 		end,
 		Nearest = nearest,
+		FeetOf = feetOfTarget,
+		IdOf = function(target: any): number
+			return EnemyWorld:get(target, Components.InstanceId) or 0
+		end,
+		StrikeAlong = strikeAlong,
 		StrikeOne = strikeOne,
 		Slow = slow,
 		Crowd = crowd,

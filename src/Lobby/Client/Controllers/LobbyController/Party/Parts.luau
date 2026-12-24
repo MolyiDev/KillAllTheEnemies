@@ -67,6 +67,18 @@ Parts.Unlock = table.freeze({
 	LAST = 2.4,
 })
 
+-- A mission unlocking on its page and its badge, seconds. Its padlock starts to give this long after the screen comes in,
+-- its page is turned to, or it was bought with the page up; the rest from the padlock going: UNLOCKED! falls onto the
+-- page, then CREATE has its whole width and is lit. LAST is the whole moment, padlock and all.
+Parts.MissionUnlock = table.freeze({
+	AFTER_OPEN = 0.95,
+	AFTER_TURN = 0.7,
+	AFTER_BUY = 0.3,
+	STAMP_AT = 0.26,
+	READY_AT = 0.56,
+	LAST = 2.4,
+})
+
 -- A party by its size.
 Parts.PARTY_NAMES = table.freeze({ "SOLO", "DUO", "TRIO", "QUAD" })
 -- Room either side of a difficulty tag's word (DifficultyTag), both sides together.
@@ -87,11 +99,64 @@ function Parts.MissionOf(pad: Types.TPadView): TData.TMission
 	return MissionsCore.Of(pad.Mission()) or MissionsCore.LIST[1]
 end
 
--- Whether this player may host mission `id`: built, their level reached and its map open to them.
+-- What opens missions for this player (MissionsCore).
+function Parts.Standing(state: Types.TLobbyState): MissionsCore.TStanding
+	local beaten = {}
+	for name, bests in state.DifficultyBests() do
+		beaten[name] = MapsCore.HasKilledBoss(bests)
+	end
+	return { Level = state.Level(), Done = state.MissionsDone(), Beaten = beaten, Bought = state.MissionsBought() }
+end
+
+-- Whether this player may host mission `id`: the story and its level (or its Robux) open it, and its map is open to them.
 function Parts.IsMissionOpen(state: Types.TLobbyState, id: number): boolean
 	local mission = MissionsCore.Of(id)
-	if not mission or not MissionsCore.IsOpenBy(mission, state.Level()) then return false end
+	if not mission or not MissionsCore.IsOpenBy(mission, Parts.Standing(state)) then return false end
 	return MapsCore.IsUnlockedBy(MissionsCore.MapOf(mission), state.Level(), state.BossKills())
+end
+
+-- Whether mission `id` is open to this player and they have not seen it unlock. The story's first is open from the start.
+function Parts.IsMissionNews(state: Types.TLobbyState, id: number): boolean
+	local mission = MissionsCore.Of(id)
+	if not mission or mission == MissionsCore.STORY[1] or state.MissionsShown()[mission.Name] then return false end
+	return Parts.IsMissionOpen(state, id)
+end
+
+-- A mission's whole name in the player's language, its lines translated as its page's are.
+function Parts.MissionName(mission: TData.TMission): string
+	local lines = table.create(#mission.Title)
+	for index, line in mission.Title do
+		lines[index] = Translate.T(line)
+	end
+	return table.concat(lines, " ")
+end
+
+-- The boss of `gate` in the player's language, when he is all that is left of it to finish.
+local function bossLeft(state: Types.TLobbyState, gate: TData.TMission): string?
+	local boss = MissionsCore.BossOf(gate)
+	local isLeft = MissionsCore.LeftOf(gate, Parts.Standing(state)) == "Boss"
+	return if boss and isLeft then Translate.T(boss) else nil
+end
+
+-- What is left of `gate`, the mission to finish before the one on the page, for the slab: its goal, or its boss.
+function Parts.GateWord(state: Types.TLobbyState, gate: TData.TMission): string
+	local boss = bossLeft(state, gate)
+	if boss then return Translate.F("KILL THE {boss}", { boss = string.upper(boss) }) end
+	return Translate.F("FINISH {mission}", { mission = Parts.MissionName(gate) })
+end
+
+-- What a mission shut to this player asks for, in a sentence.
+function Parts.LockSentence(state: Types.TLobbyState, mission: TData.TMission): string
+	local lock = MissionsCore.LockOf(mission, Parts.Standing(state))
+	local gate = MissionsCore.GateOf(mission)
+	if lock == "Story" and gate then
+		local boss = bossLeft(state, gate)
+		if boss then return Translate.F("Kill the {boss} first, or be invited to this one", { boss = boss }) end
+		return Translate.F("Finish {mission} first, or be invited to this one", { mission = Parts.MissionName(gate) })
+	elseif lock == "Level" then
+		return Translate.F("Reach level {level} for this mission, or be invited to it", { level = mission.Level })
+	end
+	return Translate.T("This mission is closed for now")
 end
 
 -- Whether difficulty `index` (MapsCore.DIFFICULTIES) is open to this player on `mission`. Read every frame by the pads.
@@ -182,6 +247,101 @@ function Parts.DifficultyLock(state: Types.TLobbyState, order: number): TLock
 	}
 end
 
+export type TMissionLock = {
+	-- Seconds into its padlock's opening (Utils/padlock): 0 shut, past its end once gone.
+	Unlocking: () -> number,
+	-- Drawn locked: shut for this player, or its padlock still to give.
+	IsLocked: () -> boolean,
+	-- Its padlock has just given on the page: false for one open from before.
+	HasPopped: () -> boolean,
+	-- When it gave (-math.huge from before, math.huge still shut), and seconds since (LAST at most).
+	PoppedAt: () -> number,
+	Since: () -> number,
+}
+
+-- How mission `id()` is drawn as it unlocks (state.MissionOpenAt). One open that its host has not seen unlock stays drawn
+-- shut until it is on the page and plays.
+function Parts.MissionLock(state: Types.TLobbyState, id: () -> number): TMissionLock
+	local last = Parts.MissionUnlock.LAST
+	local startAt = derive(function(): number
+		local mission = id()
+		if not Parts.IsMissionOpen(state, mission) then return math.huge end
+		if not state.IsHost() then return -math.huge end
+		if state.PickMission() == mission and isPlayed(state.MissionOpenAt()) then return state.MissionOpenAt() end
+		return if Parts.IsMissionNews(state, mission) then math.huge else -math.huge
+	end)
+	local unlocking = derive(function(): number
+		local at = startAt()
+		if at == math.huge then return 0 end
+		if at == -math.huge then return last end
+		return math.clamp(state.Now() - at, 0, last)
+	end)
+	local isLocked = derive(function(): boolean
+		return unlocking() < padlock.OPEN_SECONDS
+	end)
+
+	return {
+		Unlocking = unlocking,
+		IsLocked = isLocked,
+		HasPopped = derive(function(): boolean
+			return state.IsChoosing() and isPlayed(startAt()) and not isLocked()
+		end),
+		PoppedAt = derive(function(): number
+			return startAt() + padlock.OPEN_SECONDS
+		end),
+		Since = derive(function(): number
+			return unlocking() - padlock.OPEN_SECONDS
+		end),
+	}
+end
+
+export type TChips = {
+	Count: number,
+	Color: Color3,
+	-- What they are thrown off, px, and seconds since.
+	From: Vector2,
+	Since: () -> number,
+	-- Px, and px a second.
+	SizeMin: number,
+	SizeMax: number,
+	Speed: number,
+	Life: number,
+}
+local Chip = table.freeze({ DRAG = 4.2, FALL = 260, SPIN = 280 })
+
+-- Square chips thrown off a thing as its padlock goes, about their parent's top left.
+function Parts.Chips(props: TChips): { Frame }
+	local since, from = props.Since, props.From
+	local chips = table.create(props.Count)
+	for index = 1, props.Count do
+		local side = math.round(props.SizeMin + (props.SizeMax - props.SizeMin) * (((index * 37) % 10) / 10))
+		local speed = props.Speed * (0.5 + 0.5 * (((index * 59) % 10) / 10))
+		local angle = (index + 0.3 * (index % 3)) / props.Count * math.pi * 2
+		local way = Vector2.new(math.cos(angle), math.sin(angle))
+		-- Off its edge, whichever side it leaves by.
+		local edge = 0.4 * math.min(from.X / math.max(math.abs(way.X), 0.01), from.Y / math.max(math.abs(way.Y), 0.01))
+		chips[index] = create("Frame")({
+			Name = "Chip",
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Size = UDim2.fromOffset(side, side),
+			BackgroundColor3 = props.Color:Lerp(Palette.White, if index % 3 == 0 then 0.75 else 0.25),
+			BorderSizePixel = 0,
+			Position = function()
+				local t = math.max(since(), 0)
+				local out = edge + speed / Chip.DRAG * (1 - math.exp(-Chip.DRAG * t))
+				return UDim2.fromOffset(math.round(way.X * out), math.round(way.Y * out + Chip.FALL * t * t))
+			end,
+			Rotation = function()
+				return since() * Chip.SPIN * (if index % 2 == 0 then 1 else -1)
+			end,
+			BackgroundTransparency = function()
+				return math.clamp((since() / props.Life - 0.45) / 0.55, 0, 1)
+			end,
+		})
+	end
+	return chips
+end
+
 function Parts.Label(props: { [any]: any }): TextLabel
 	return create("TextLabel")({
 		BackgroundTransparency = 1,
@@ -194,7 +354,6 @@ function Parts.Label(props: { [any]: any }): TextLabel
 	})
 end
 
--- His dark plaque, `props` sized to his drawn rect.
 -- His dark plaque: an unpicked button's plate (Components.DarkPlate), `props` sized to his drawn rect.
 function Parts.Plaque(props: { [any]: any }): Frame
 	return Components.DarkPlate({}, props)

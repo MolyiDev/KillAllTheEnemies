@@ -250,6 +250,7 @@ export type Server_Rest_Player_Type = Player
 export type Server_Rest_Pod_Vec_Type = Vector3
 export type Server_Rest_Pod_Type = { At: Vector3, Yaw: number }
 export type Server_Tricks_CharacterInstanceId_Type = number
+export type Server_Tricks_EnemyInstanceId_Type = number
 export type Server_Tricks_Vec_Type = Vector3
 export type Server_Events_EnemyInstanceId_Type = number
 export type Server_Events_DataId_Type = number
@@ -2932,9 +2933,9 @@ function SerdesFunctions.Server_Cutscenes_WriteEVENT_Skipped(Value: nil): ()
 	buffer.writeu8(SendBuffer, BLOCK_START + 0, 179)
 end
 
-function SerdesFunctions.Server_Cutscenes_WriteEVENT_Arrival(Value1: { Player }, Value2: { { At: Vector3, Yaw: number } }): ()
-	-- Allocate BLOCK: 5 bytes
-	local BLOCK_START = Allocate(5)
+function SerdesFunctions.Server_Cutscenes_WriteEVENT_Arrival(Value1: { Player }, Value2: { { At: Vector3, Yaw: number } }, Value3: Vector3?): ()
+	-- Allocate BLOCK: 6 bytes
+	local BLOCK_START = Allocate(6)
 	buffer.writeu8(SendBuffer, BLOCK_START + 0, 180)
 	-- START ARRAY
 	buffer.writeu16(SendBuffer, BLOCK_START + 1, #Value1)
@@ -2968,6 +2969,15 @@ function SerdesFunctions.Server_Cutscenes_WriteEVENT_Arrival(Value1: { Player },
 		buffer.writef32(SendBuffer, OPERATION_OFFSET_3, Item_1.Yaw)
 	end
 	-- END ARRAY
+	buffer.writeu8(SendBuffer, BLOCK_START + 5, Value3 ~= nil and 1 or 0)
+	if Value3 ~= nil then
+		-- Allocate BLOCK: 12 bytes
+		local BLOCK_START = Allocate(12)
+		local Vector = Value3
+		buffer.writef32(SendBuffer, BLOCK_START + 0, Vector.X)
+		buffer.writef32(SendBuffer, BLOCK_START + 4, Vector.Y)
+		buffer.writef32(SendBuffer, BLOCK_START + 8, Vector.Z)
+	end
 end
 
 function SerdesFunctions.Server_Cutscenes_WriteEVENT_Extraction(Value1: { Player }, Value2: { { At: Vector3, Yaw: number } }): ()
@@ -3177,9 +3187,9 @@ function SerdesFunctions.Server_Rest_WriteEVENT_Ended(Value: nil): ()
 	buffer.writeu8(SendBuffer, BLOCK_START + 0, 192)
 end
 
-function SerdesFunctions.Server_Tricks_WriteEVENT_Fired(Value1: number, Value2: number, Value3: Vector3): ()
-	-- Allocate BLOCK: 16 bytes
-	local BLOCK_START = Allocate(16)
+function SerdesFunctions.Server_Tricks_WriteEVENT_Fired(Value1: number, Value2: number, Value3: Vector3, Value4: number?): ()
+	-- Allocate BLOCK: 17 bytes
+	local BLOCK_START = Allocate(17)
 	buffer.writeu8(SendBuffer, BLOCK_START + 0, 193)
 	buffer.writeu16(SendBuffer, BLOCK_START + 1, Value1)
 	buffer.writeu8(SendBuffer, BLOCK_START + 3, Value2)
@@ -3187,6 +3197,12 @@ function SerdesFunctions.Server_Tricks_WriteEVENT_Fired(Value1: number, Value2: 
 	buffer.writef32(SendBuffer, BLOCK_START + 4, Vector.X)
 	buffer.writef32(SendBuffer, BLOCK_START + 8, Vector.Y)
 	buffer.writef32(SendBuffer, BLOCK_START + 12, Vector.Z)
+	buffer.writeu8(SendBuffer, BLOCK_START + 16, Value4 ~= nil and 1 or 0)
+	if Value4 ~= nil then
+		-- Allocate BLOCK: 2 bytes
+		local BLOCK_START = Allocate(2)
+		buffer.writeu16(SendBuffer, BLOCK_START + 0, Value4)
+	end
 end
 
 function SerdesFunctions.Server_Tricks_WriteEVENT_Charged(Value1: number, Value2: number): ()
@@ -5575,6 +5591,8 @@ if not RunService:IsRunning() then
 		},
 		Tricks = {
 			CharacterInstanceId = {
+			},
+			EnemyInstanceId = {
 			},
 			Vec = {
 			},
@@ -14315,14 +14333,14 @@ local Returns = table.freeze({
 				end,
 			},
 			Arrival = {
-				Fire = function(Player: Player, Value1: { Player }, Value2: { { At: Vector3, Yaw: number } }): ()
+				Fire = function(Player: Player, Value1: { Player }, Value2: { { At: Vector3, Yaw: number } }, Value3: Vector3?): ()
 					Load(PlayersMap[Player])
-					SerdesFunctions.Server_Cutscenes_WriteEVENT_Arrival(Value1, Value2)
+					SerdesFunctions.Server_Cutscenes_WriteEVENT_Arrival(Value1, Value2, Value3)
 					PlayersMap[Player] = Save()
 				end,
-				FireAll = function(Value1: { Player }, Value2: { { At: Vector3, Yaw: number } }): ()
+				FireAll = function(Value1: { Player }, Value2: { { At: Vector3, Yaw: number } }, Value3: Vector3?): ()
 					Load()
-					SerdesFunctions.Server_Cutscenes_WriteEVENT_Arrival(Value1, Value2)
+					SerdesFunctions.Server_Cutscenes_WriteEVENT_Arrival(Value1, Value2, Value3)
 					local Buffer, Size, Instances = SendBuffer, SendCursor, SendInstances
 					for _, Player in Players:GetPlayers() do
 						Load(PlayersMap[Player])
@@ -14332,9 +14350,9 @@ local Returns = table.freeze({
 						PlayersMap[Player] = Save()
 					end
 				end,
-				FireList = function(List: {Player}, Value1: { Player }, Value2: { { At: Vector3, Yaw: number } }): ()
+				FireList = function(List: {Player}, Value1: { Player }, Value2: { { At: Vector3, Yaw: number } }, Value3: Vector3?): ()
 					Load()
-					SerdesFunctions.Server_Cutscenes_WriteEVENT_Arrival(Value1, Value2)
+					SerdesFunctions.Server_Cutscenes_WriteEVENT_Arrival(Value1, Value2, Value3)
 					local Buffer, Size, Instances = SendBuffer, SendCursor, SendInstances
 					for _, Player in List do
 						Load(PlayersMap[Player])
@@ -14344,9 +14362,9 @@ local Returns = table.freeze({
 						PlayersMap[Player] = Save()
 					end
 				end,
-				FireExcept = function(Except: Player, Value1: { Player }, Value2: { { At: Vector3, Yaw: number } }): ()
+				FireExcept = function(Except: Player, Value1: { Player }, Value2: { { At: Vector3, Yaw: number } }, Value3: Vector3?): ()
 					Load()
-					SerdesFunctions.Server_Cutscenes_WriteEVENT_Arrival(Value1, Value2)
+					SerdesFunctions.Server_Cutscenes_WriteEVENT_Arrival(Value1, Value2, Value3)
 					local Buffer, Size, Instances = SendBuffer, SendCursor, SendInstances
 					for _, Player in Players:GetPlayers() do
 						if Player == Except then
@@ -14924,17 +14942,19 @@ local Returns = table.freeze({
 		Tricks = {
 			CharacterInstanceId = {
 			},
+			EnemyInstanceId = {
+			},
 			Vec = {
 			},
 			Fired = {
-				Fire = function(Player: Player, Value1: number, Value2: number, Value3: Vector3): ()
+				Fire = function(Player: Player, Value1: number, Value2: number, Value3: Vector3, Value4: number?): ()
 					Load(PlayersMap[Player])
-					SerdesFunctions.Server_Tricks_WriteEVENT_Fired(Value1, Value2, Value3)
+					SerdesFunctions.Server_Tricks_WriteEVENT_Fired(Value1, Value2, Value3, Value4)
 					PlayersMap[Player] = Save()
 				end,
-				FireAll = function(Value1: number, Value2: number, Value3: Vector3): ()
+				FireAll = function(Value1: number, Value2: number, Value3: Vector3, Value4: number?): ()
 					Load()
-					SerdesFunctions.Server_Tricks_WriteEVENT_Fired(Value1, Value2, Value3)
+					SerdesFunctions.Server_Tricks_WriteEVENT_Fired(Value1, Value2, Value3, Value4)
 					local Buffer, Size, Instances = SendBuffer, SendCursor, SendInstances
 					for _, Player in Players:GetPlayers() do
 						Load(PlayersMap[Player])
@@ -14944,9 +14964,9 @@ local Returns = table.freeze({
 						PlayersMap[Player] = Save()
 					end
 				end,
-				FireList = function(List: {Player}, Value1: number, Value2: number, Value3: Vector3): ()
+				FireList = function(List: {Player}, Value1: number, Value2: number, Value3: Vector3, Value4: number?): ()
 					Load()
-					SerdesFunctions.Server_Tricks_WriteEVENT_Fired(Value1, Value2, Value3)
+					SerdesFunctions.Server_Tricks_WriteEVENT_Fired(Value1, Value2, Value3, Value4)
 					local Buffer, Size, Instances = SendBuffer, SendCursor, SendInstances
 					for _, Player in List do
 						Load(PlayersMap[Player])
@@ -14956,9 +14976,9 @@ local Returns = table.freeze({
 						PlayersMap[Player] = Save()
 					end
 				end,
-				FireExcept = function(Except: Player, Value1: number, Value2: number, Value3: Vector3): ()
+				FireExcept = function(Except: Player, Value1: number, Value2: number, Value3: Vector3, Value4: number?): ()
 					Load()
-					SerdesFunctions.Server_Tricks_WriteEVENT_Fired(Value1, Value2, Value3)
+					SerdesFunctions.Server_Tricks_WriteEVENT_Fired(Value1, Value2, Value3, Value4)
 					local Buffer, Size, Instances = SendBuffer, SendCursor, SendInstances
 					for _, Player in Players:GetPlayers() do
 						if Player == Except then

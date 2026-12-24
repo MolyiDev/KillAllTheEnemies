@@ -475,6 +475,80 @@ local function registerDifficulty()
 	})
 end
 
+-- Finishes the story up to its mission number `last`: each one's goal, and its boss killed on Normal.
+local function finishStory(profile: TProfile.TProfile, last: number)
+	local bests = profile.DifficultyBest or {}
+	for index = 1, last do
+		local name = MissionsCore.STORY[index].Name
+		local key = MapsCore.DifficultyKey(name, MapsCore.DIFFICULTIES[1])
+		bests[key] = math.max(bests[key] or 0, MapsCore.BossBest(1))
+		MissionsCore.Mark(profile, name, "IsDone")
+	end
+	profile.DifficultyBest = bests
+end
+
+-- Does to the runner what paying for `mission` does, whether or not its product is made.
+local function buyMission(mission: TData.TMission)
+	local player = commandContext.Player()
+	local profile = if player then DatabaseService.Get(player) else nil
+	if not MissionsCore.ROBUX[mission.Name] then
+		commandContext.Log("error", `{mission.Name} is not sold.`)
+		return
+	end
+	if profile and MissionsCore.LockOf(mission, MissionsCore.StandingOf(profile)) ~= "Level" then
+		commandContext.Log("error", `{mission.Name} is not for sale to you: only the next one short of its level is.`)
+		return
+	end
+
+	local isDone = commit(function(draft)
+		LobbyService.GrantMission(draft, mission)
+	end, LobbyService.TellMissionBought)
+	if isDone then commandContext.Log("normal", `{mission.Name} opened as if it was bought.`) end
+end
+
+-- `story done <mission|all>` finishes that mission and every one before it, `story buy <mission>` opens it as paying for it
+-- does, and `story clear` forgets it all. Their unlocks play on the mission map.
+local function registerStory()
+	Conch.register("story", {
+		permissions = { PERMISSION_DEV },
+		description = "Test what opens a mission: finish the ones up to it, buy it, or start the story over.",
+		arguments = function()
+			return CommandTypes.storyAction("action", "done, buy or clear."),
+				args.optional(CommandTypes.missionOrAll("mission", "The mission, or all (not for buy or clear)."))
+		end,
+		callback = function(action: string, target: string?)
+			if action == "clear" then
+				local isDone = commit(function(profile)
+					profile.Missions = nil
+				end, LobbyService.SendMapRecords)
+				if isDone then
+					commandContext.Log("normal", "The story starts over: no mission's goal done, none bought.")
+				end
+				return
+			end
+
+			local last: number? = if target == ALL and action == "done" then #MissionsCore.STORY else nil
+			for index, mission in MissionsCore.STORY do
+				if string.lower(mission.Name) == target then last = index end
+			end
+			if not last then
+				commandContext.Log("error", `Say which mission: story {action} <mission>`)
+				return
+			end
+
+			local mission = MissionsCore.STORY[last]
+			if action == "buy" then
+				buyMission(mission)
+				return
+			end
+			local isDone = commit(function(profile)
+				finishStory(profile, last)
+			end, LobbyService.SendMapRecords)
+			if isDone then commandContext.Log("normal", `Finished up to {mission.Name}.`) end
+		end,
+	})
+end
+
 -- `levels set <level>` puts the player at that level with no XP into it; `levels pass` gives the premium row's pass or
 -- takes it back, whether or not it is made on Roblox yet; `levels reset` unclaims every level reward.
 local function registerLevels()
@@ -724,6 +798,7 @@ CommandsService.OnStart = function()
 	registerOrder()
 	registerMaps()
 	registerDifficulty()
+	registerStory()
 	registerLevels()
 	registerComeback()
 	registerTitles()

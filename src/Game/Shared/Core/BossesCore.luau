@@ -75,7 +75,13 @@ local function slowBeat(at: number, scale: number, easeIn: number, hold: number,
 	return table.freeze({ At = at, Scale = scale, In = easeIn, Hold = hold, Out = easeOut })
 end
 
-BossesCore.INTRO_SHOTS = table.freeze({
+-- `bySet` with the T-Rex's for his Crystal self too: the same skeleton, clips and scenes.
+local function likeTRex<T>(bySet: { [string]: T }): { [string]: T }
+	bySet.CrystalTRex = bySet.TRex
+	return table.freeze(bySet)
+end
+
+local introShots: { [string]: { { TShotKey } } } = {
 	TRex = table.freeze({
 		-- Ground level, feet stomping out of the fog.
 		{
@@ -160,10 +166,33 @@ BossesCore.INTRO_SHOTS = table.freeze({
 			key(12.6, V(6, 10, -34), V(0, 5, 0), 55, 0, "InOut"),
 		},
 	}),
-})
+}
+-- The Crystal T-Rex comes in the T-Rex's Intro, seen from further back and lower where a shot is close on his skull (its
+-- place among the shots): his crown would fill it.
+do
+	local crownShots: { [number]: { Back: number, Drop: number } } = {
+		[3] = { Back = 1.45, Drop = 0.5 },
+		[5] = { Back = 1.8, Drop = 2 },
+		[7] = { Back = 2, Drop = 2.4 },
+		[8] = { Back = 1.6, Drop = 0 },
+	}
+	local shots = table.clone(introShots.TRex)
+	for i, far in crownShots do
+		local moved = {}
+		for j, k in shots[i] do
+			-- The title's pull back ends where it does for the T-Rex.
+			local isTitle = i == #shots and j == #shots[i]
+			local eye = if isTitle then k.Eye else k.Look + (k.Eye - k.Look) * far.Back - Vector3.yAxis * far.Drop
+			moved[j] = key(k.Time, eye, k.Look, k.Fov, k.Roll, k.Ease)
+		end
+		shots[i] = moved
+	end
+	introShots.CrystalTRex = table.freeze(shots)
+end
+BossesCore.INTRO_SHOTS = table.freeze(introShots)
 -- A key's studs at the size the boss is played: the T-Rex's are the delivered body's scale times the rig's (built at
 -- 0.7, ScaleTo'd 1.25 in the place); the spider's were authored on its rig.
-BossesCore.INTRO_KEY_SCALES = table.freeze({
+BossesCore.INTRO_KEY_SCALES = likeTRex({
 	TRex = 2.2859 * 0.875,
 	Spider = 1,
 })
@@ -769,12 +798,6 @@ local function ride(): { TShotKey }
 	}
 end
 
--- `bySet` with the T-Rex's for his Crystal self too: the same skeleton, clips and scenes.
-local function likeTRex<T>(bySet: { [string]: T }): { [string]: T }
-	bySet.CrystalTRex = bySet.TRex
-	return table.freeze(bySet)
-end
-
 BossesCore.EXECUTION_SHOTS = likeTRex({
 	TRex = table.freeze({
 		-- Over the jaws as they shut on the body, the bites and the swallow from above, then down in front of him for
@@ -1029,6 +1052,220 @@ function BossesCore.StrikeTurn(strike: TData.TEnemyStrike, distance: number): nu
 	local secondTurn = if second >= 0 and second <= 1 then turnOnto(from + along * second) else math.huge
 	if firstTurn == math.huge and secondTurn == math.huge then return turnOnto(nearEnd) end
 	return if math.abs(firstTurn) <= math.abs(secondTurn) then firstTurn else secondTurn
+end
+
+-- The Red Queen's swing (Server/Utils/redQueen): her Root is this high over the floor at either end of a lane, where one
+-- pass ends and the next begins in the same instant, and this high at its lowest point, half way, where her blades are in
+-- the floor.
+BossesCore.SWING_HIGH = 20
+BossesCore.SWING_LOW = 3
+-- How far her nose is down as she leaves one end and up as she reaches the other: square to her thread on a lane 80 studs
+-- long, and the same on every other, since a shorter one's own angle put her blades and her fangs under the floor.
+BossesCore.SWING_PITCH = math.rad(46.05)
+-- What pulls her down, by the quarter: gravity, then a little over it. Never a longer hang.
+BossesCore.SWING_PULL = table.freeze({ 196.2, 1.08 * 196.2, 1.18 * 196.2 })
+-- Two lanes' floors may be of two heights: she is over the new one's by this share of its length, before her blades are in
+-- it.
+local SWING_LEVEL_BY = 0.2
+
+-- Half a swing's lane, the length of the thread she hangs by for a pendulum that long to rise from low to high, and how
+-- far to either side of straight down it swings (radians).
+local function swingThread(from: vector, to: vector): (number, number, number)
+	local half = math.max(vector.magnitude(vector.create(to.x - from.x, 0, to.z - from.z)) / 2, 1)
+	local rise = BossesCore.SWING_HIGH - BossesCore.SWING_LOW
+	local thread = (half * half + rise * rise) / (2 * rise)
+	-- Past a quarter turn the thread would be held under her: a lane shorter than twice the rise is not swung.
+	return half, thread, math.asin(math.min(half / thread, 1))
+end
+
+-- Where her thread is held, over the middle of the lane between the floor points `from` and `to` under its high ends:
+-- the same distance from every point of SwingPoint.
+function BossesCore.SwingAnchor(from: vector, to: vector): vector
+	local _, thread = swingThread(from, to)
+	return vector.create((from.x + to.x) / 2, to.y + BossesCore.SWING_LOW + thread, (from.z + to.z) / 2)
+end
+
+-- The seconds a pass down that lane takes in her `quarter`th show (1 to 3): a real pendulum's, from rest to rest. Exact
+-- at any angle (the small swing's over the arithmetic-geometric mean of 1 and the half angle's cosine).
+function BossesCore.SwingSeconds(from: vector, to: vector, quarter: number): number
+	local _, thread, widest = swingThread(from, to)
+	local a, b = 1, math.cos(widest / 2)
+	for _ = 1, 3 do
+		a, b = (a + b) / 2, math.sqrt(a * b)
+	end
+	return math.pi * math.sqrt(thread / BossesCore.SWING_PULL[quarter]) / a
+end
+
+-- Her Root `share` of the way through a pass's time (0 to 1), and how far her nose is up (radians, down when under 0): a
+-- pendulum let go at one end, at rest there and at the other for an instant, fastest half way. In her frame (+Z ahead down
+-- the lane, yaw math.atan2(way.x, way.z)) that is CFrame.Angles(-pitch, 0, 0); over a high end she is held as SwingTurn has
+-- it.
+function BossesCore.SwingPoint(from: vector, to: vector, share: number): (vector, number)
+	local half, thread, widest = swingThread(from, to)
+	local swung = -math.cos(math.pi * math.clamp(share, 0, 1))
+	local angle = widest * swung
+	local along = 0.5 + 0.5 * math.sin(angle) * thread / half
+	local level = math.clamp(along / SWING_LEVEL_BY, 0, 1)
+	local floorY = from.y + (to.y - from.y) * level * level * (3 - 2 * level)
+	local y = floorY + BossesCore.SWING_LOW + thread * (1 - math.cos(angle))
+	local at = vector.create(from.x + (to.x - from.x) * along, y, from.z + (to.z - from.z) * along)
+	return at, BossesCore.SWING_PITCH * swung
+end
+
+-- How far ahead of Root the tips of her two front blades are at each share of a pass's time while they are in the floor
+-- (measured off her SwingPass clip on the rig), and in between.
+local SWING_TIPS = table.freeze({
+	table.freeze({ 0.24, 7.5 }),
+	table.freeze({ 0.3, 12.3 }),
+	table.freeze({ 0.36, 15.8 }),
+	table.freeze({ 0.42, 16.6 }),
+	table.freeze({ 0.5, 13.4 }),
+	table.freeze({ 0.6, 8.3 }),
+	table.freeze({ 0.65, 5.9 }),
+})
+function BossesCore.SwingTips(share: number): number
+	local from = SWING_TIPS[1]
+	if share <= from[1] then return from[2] end
+	for _, to in SWING_TIPS do
+		if share <= to[1] then return from[2] + (to[2] - from[2]) * (share - from[1]) / (to[1] - from[1]) end
+		from = to
+	end
+
+	return from[2]
+end
+
+-- She turns onto her next lane over the top of the last: from this share of a pass's time before its high end to the same
+-- share of the next one's after it.
+BossesCore.SWING_TOP = 0.225
+
+-- Which way her back faces, pitched so on a lane down `yaw`.
+local function upOf(yaw: number, pitch: number): vector
+	local lean = -math.sin(pitch)
+	return vector.create(lean * math.sin(yaw), math.cos(pitch), lean * math.cos(yaw))
+end
+
+-- Her whole frame `seconds` from the high end over `high` (under 0: still on the lane from `lastFrom`; over it: on the next
+-- one, to `nextTo`), in her `quarter`th show: where her Root is, which way is ahead, which way is up, her yaw, how far
+-- through the turn its clip is (0 to 1), and how far round it goes in all (radians, + to her left). A twist round her
+-- thread, whichever way is shorter: straight back the thread is one line and it is nothing else. Outside the turn it is
+-- SwingPoint's own frame, and the clip's speed there is the passes'.
+function BossesCore.SwingTurn(
+	lastFrom: vector,
+	high: vector,
+	nextTo: vector,
+	quarter: number,
+	seconds: number
+): (vector, vector, vector, number, number, number)
+	local lastSeconds = BossesCore.SwingSeconds(lastFrom, high, quarter)
+	local nextSeconds = BossesCore.SwingSeconds(high, nextTo, quarter)
+	local before, after = BossesCore.SWING_TOP * lastSeconds, BossesCore.SWING_TOP * nextSeconds
+	local u = math.clamp((seconds + before) / (before + after), 0, 1)
+	local uu, uuu = u * u, u * u * u
+	local clock = (uuu - 2 * uu + u) * (before + after) * 0.5 / before
+		+ (3 * uu - 2 * uuu)
+		+ (uuu - uu) * (before + after) * 0.5 / after
+	local turned = clock * clock * clock * (clock * (clock * 6 - 15) + 10)
+
+	local fromYaw = math.atan2(high.x - lastFrom.x, high.z - lastFrom.z)
+	local toYaw = math.atan2(nextTo.x - high.x, nextTo.z - high.z)
+	local round = math.atan2(math.sin(toYaw - fromYaw), math.cos(toYaw - fromYaw))
+	local yaw = fromYaw + round * turned
+	-- The lane she is not on yet, or no more, holds her as it does at that end of it.
+	local lastAt, lastPitch = BossesCore.SwingPoint(lastFrom, high, 1 + seconds / lastSeconds)
+	local nextAt, nextPitch = BossesCore.SwingPoint(high, nextTo, seconds / nextSeconds)
+	local lastUp, nextUp = upOf(fromYaw, lastPitch), upOf(toYaw, nextPitch)
+	local up = vector.normalize(lastUp + (nextUp - lastUp) * turned)
+	local way = vector.create(math.sin(yaw), 0, math.cos(yaw))
+	local ahead = vector.normalize(way - up * vector.dot(way, up))
+	return if seconds < 0 then lastAt else nextAt, ahead, up, yaw, clock, round
+end
+
+-- Her way up her thread, `u` of the way (0 to 1) through it once her feet have left the floor: snatched off `from`,
+-- slowing into the high end over `to`.
+function BossesCore.ThreadPoint(from: vector, to: vector, u: number): vector
+	local flat = u * u * (3 - 2 * u)
+	return from + (to - from) * flat + vector.create(0, BossesCore.SWING_HIGH * (1 - (1 - u) * (1 - u)), 0)
+end
+
+-- Her thread gives on the way up, FALL_GIVES of a pass's time through it: she flies on, is on the floor FALL_CRASH
+-- seconds later on any lane, skids, and is at rest at FALL_REST, dragged round FALL_TURN to her left by the shoulder she
+-- came down on (she lies so, and gets up so). FALL_SLIDES is how far she goes in all, in seconds of the speed she had along
+-- the lane. The numbers are her SwingFall clip's, by how her body's own middle goes as the line parts.
+BossesCore.FALL_GIVES = 0.7
+BossesCore.FALL_CRASH = 0.68
+BossesCore.FALL_REST = 1.45
+BossesCore.FALL_TURN = math.rad(34)
+-- How fast she is going up as it gives (studs a second): 30 to 36 by the lane.
+local FALL_RISE = 33
+local FALL_BRAKE = 2.5
+local FALL_KEPT = 0.55
+
+-- How far on she is `seconds` after it gave, in seconds of the speed she had: Root, whipped round by the swing, eases to
+-- the slower way her body goes, then skids it off.
+local function fallGone(seconds: number): number
+	local crash = BossesCore.FALL_CRASH
+	local air = math.min(seconds, crash)
+	local gone = 0.75 * air + 0.04 * (1 - math.exp(-air / 0.16))
+	if seconds <= crash then return gone end
+	local slides = BossesCore.FALL_REST - crash
+	local q = math.min((seconds - crash) / slides, 1)
+	return gone + FALL_KEPT * slides / FALL_BRAKE * (1 - (1 - q) ^ FALL_BRAKE)
+end
+BossesCore.FALL_SLIDES = fallGone(BossesCore.FALL_REST)
+
+-- Where her Root is `seconds` after it gave at `from` (as she hung there, off the floor), come to rest on `to`; its pitch
+-- (as SwingPoint's); and how far round to her left she is by then (radians).
+function BossesCore.SwingFallPoint(from: vector, to: vector, seconds: number): (vector, number, number)
+	local crash = BossesCore.FALL_CRASH
+	local flat = from + (to - from) * (fallGone(seconds) / BossesCore.FALL_SLIDES)
+	if seconds >= crash then
+		local q = math.min((seconds - crash) / (BossesCore.FALL_REST - crash), 1)
+		local u = 1 - (1 - q) * (1 - q)
+		return vector.create(flat.x, to.y, flat.z), 0, BossesCore.FALL_TURN * u * u * (3 - 2 * u)
+	end
+
+	-- What she falls by is what has her on the floor at the crash.
+	local pull = (from.y - to.y + FALL_RISE * crash) / (crash * crash)
+	local y = from.y + FALL_RISE * seconds - pull * seconds * seconds
+	-- Off with the pitch and the turn the swing gave her, flat by the crash.
+	local f = seconds / crash
+	local pitch = 27.07 * (2 * f ^ 3 - 3 * f ^ 2 + 1) + 73 * crash * (f ^ 3 - 2 * f ^ 2 + f)
+	return vector.create(flat.x, y, flat.z), math.rad(pitch), 0
+end
+
+-- The eggs she bursts at each quarter of her health gone, in the order they go: their numbers as Models.QueenStory.RedParts
+-- has them (0 to 9), all ten over a fight. EggBurst1, 2 and 3 are the clips.
+BossesCore.RED_EGGS = table.freeze({
+	table.freeze({ 7, 8, 9 }),
+	table.freeze({ 4, 5, 6 }),
+	table.freeze({ 1, 0, 2, 3 }),
+})
+-- One of her young thrown out of its egg is in the air this long, however far it goes.
+BossesCore.EGG_FLIGHT = 0.95
+
+-- Where it is `share` of the way through that, from its egg to its spot.
+function BossesCore.EggPoint(from: vector, to: vector, share: number): vector
+	local flat = vector.magnitude(vector.create(to.x - from.x, 0, to.z - from.z))
+	return from + (to - from) * share + vector.create(0, (7 + 0.12 * flat) * 4 * share * (1 - share), 0)
+end
+
+-- The Haul's drag: how far in a web, or whoever stands on it, has come (0 to 1), `share` of the way through it (from the
+-- first heave to her threads letting go). It comes on her two heaves, not evenly: the knots are its clip's (clips.json).
+local DRAG = table.freeze({
+	table.freeze({ 0, 0 }),
+	table.freeze({ 0.286, 0.36 }),
+	table.freeze({ 0.524, 0.4 }),
+	table.freeze({ 1, 1 }),
+})
+function BossesCore.DragShare(share: number): number
+	for i = 2, #DRAG do
+		local from, to = DRAG[i - 1], DRAG[i]
+		if share > to[1] then continue end
+		local u = math.clamp((share - from[1]) / (to[1] - from[1]), 0, 1)
+		return from[2] + (to[2] - from[2]) * u * u * (3 - 2 * u)
+	end
+
+	return 1
 end
 
 -- How far a skid has slid `seconds` in: `speed` bled off evenly over `stop` seconds.

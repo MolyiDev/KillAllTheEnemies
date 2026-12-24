@@ -386,6 +386,11 @@ H.Stub(
 	{ Server = { Events = { InPlay = { FireAll = function() end, Fire = function() end } } } }
 )
 H.Stub(SERVICES .. "RoundService", rounds)
+H.Stub("ServerScriptService/Server/Utils/roofSites", {
+	HasRoof = function()
+		return false
+	end,
+})
 H.Stub(SERVICES .. "UpgradesService", {
 	IsPodDue = function()
 		return false

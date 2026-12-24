@@ -2,10 +2,11 @@
 """The whole game's benchmark: every screen, ability, gun, enemy, boss move, event, look and place, one after another,
 each measured by the game itself (src/*/Client/Bench) and, in Studio, by its MicroProfiler (LibMP).
 
-    python3 tools/bench/bench.py studio game|lobby|afk <label> [--only=word,word] [--keep] [--fast] [--hidden]
+    python3 tools/bench/bench.py studio game|lobby|afk <label> [--only=word,word] [--map=FossilDig] [--keep] [--fast] [--hidden]
         Starts a playtest (one already running is somebody else's: it stops there), runs every case, or those whose
         names hold a word, and stops it (--keep leaves it up). About 45 minutes for a whole place, 25 with --fast, which
         leaves the MicroProfiler out: frame lengths and the labelled hooks only. The window must be on show the whole time;
+        --map plays a map other than the one saved in the place (ServerStorage.StudioMap, put back after).
         --hidden runs without: what the scripts and the UI cost is right, what the world costs to draw is missing.
     python3 tools/bench/bench.py phone <label> [--dumps] [--catch]
         Reads a bench running on the phone (adb logcat) until it is done: start it there with the console's `bench`
@@ -90,7 +91,7 @@ def one_line(record):
 
 # ============================== Studio ==============================
 
-def studio_run(place, label, only, keep, fast, allow_hidden):
+def studio_run(place, label, only, keep, fast, allow_hidden, map_name=None):
     from studio_mcp import PLACES, Studio, lua_string
 
     studio = Studio(PLACES[place])
@@ -100,9 +101,12 @@ def studio_run(place, label, only, keep, fast, allow_hidden):
     if not allow_hidden and not is_on_show(title):
         sys.exit(f'"{title}" must be on a desktop on show (--hidden: the scripts\' cost alone)')
     print(f"load {os.getloadavg()[0]:.1f}")
+    saved_map = pick_map(studio, map_name) if map_name else None
     try:
         studio.call("start_stop_play", {"is_start": True})
     except SystemExit as error:
+        if map_name:
+            pick_map(studio, saved_map)
         sys.exit(f"Studio would not start: {error}. Look at its window for a dialog, or restart it")
     for _ in range(60):
         time.sleep(2)
@@ -128,9 +132,29 @@ return 1""", "Server")
                 studio.call("start_stop_play", {"is_start": False})
             except SystemExit:
                 pass
+        if map_name and not keep:
+            for _ in range(20):
+                try:
+                    pick_map(studio, saved_map)
+                    break
+                except (SystemExit, Exception):
+                    time.sleep(1)
+            else:
+                print(f"ServerStorage.StudioMap is still {map_name}: put it back to {saved_map}")
+        elif map_name:
+            print(f"ServerStorage.StudioMap is {map_name} until you put it back to {saved_map}")
     path = save(label, place, records, {"Only": only})
     studio.close()
     report(path)
+
+
+def pick_map(studio, name):
+    """Sets the map a playtest places, in Edit; returns the one it was."""
+    return studio.luau(f"""local value = game:GetService("ServerStorage"):FindFirstChild("StudioMap")
+assert(value, "no ServerStorage.StudioMap in this place")
+local was = value.Value
+value.Value = {json.dumps(name)}
+return was""", "Edit")
 
 
 def is_on_show(title):
@@ -406,7 +430,8 @@ if __name__ == "__main__":
     if not words:
         sys.exit(__doc__)
     if words[0] == "studio" and len(words) == 3:
-        studio_run(words[1], words[2], flag("only"), flag("keep"), flag("fast"), flag("hidden"))
+        studio_run(words[1], words[2], flag("only"), flag("keep"), flag("fast"), flag("hidden"),
+                   flag("map"))
     elif words[0] == "phone" and len(words) == 2:
         phone_run(words[1], flag("dumps"), flag("catch"))
     elif words[0] == "report":

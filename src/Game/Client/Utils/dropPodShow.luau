@@ -161,6 +161,11 @@ export type TPod = {
 	Frame: CFrame,
 	-- The view's answer to its landing and lift-off: (where, how hard 0 to 1).
 	Feel: ((at: Vector3, strength: number) -> ())?,
+	-- A scene's: its landing at this share of its loudness, with no settling heard after it, and the floor it breaks up
+	-- standing this long.
+	LandVolume: number?,
+	CraterHold: number?,
+	IsSettleHushed: boolean?,
 }
 
 local folder: Folder? = nil
@@ -175,8 +180,8 @@ local function folderOf(): Folder
 	return made
 end
 
-local function play(name: string, at: Vector3)
-	SoundsCore.PlayWorldNamed(SOUNDS, name, at)
+local function play(name: string, at: Vector3, volumeScale: number?)
+	SoundsCore.PlayWorldNamed(SOUNDS, name, at, volumeScale)
 end
 
 -- A looped Sound never fires Ended: dropping its loop destroys the Attachment PlayWorldNamed put it on.
@@ -226,6 +231,9 @@ end
 local function span(clock: number, from: number, seconds: number): number
 	return math.clamp((clock - from) / seconds, 0, 1)
 end
+
+-- How long before it lands its fall is drawn (and heard).
+dropPodShow.FALL_SHOWN = Tune.FALL_SHOWN
 
 -- A pod to stand at `at` (the floor under its middle, door toward -Z), landing at `landAt` on the caller's clock
 -- (-math.huge: it stands there already, cold). `name` goes on its plate. Nil when the model is not in the place.
@@ -523,11 +531,11 @@ local function land(pod: TPod)
 	if drill then
 		boreFx.Land(at, Tune.BORE_RADIUS, Tune.CRATER_HOLD, drill.FloorColor, pod.At.LookVector)
 	else
-		meteorFx.Land(at, Tune.LAND_RADIUS, false, Tune.CRATER_HOLD)
-		play("PodLand", at)
+		meteorFx.Land(at, Tune.LAND_RADIUS, false, pod.CraterHold or Tune.CRATER_HOLD)
+		play("PodLand", at, pod.LandVolume)
 	end
 	upgradePodFx.Land(at)
-	play("DropPodSettle", at)
+	if not pod.IsSettleHushed then play("DropPodSettle", at) end
 	if pod.Feel then pod.Feel(at, 1) end
 end
 
@@ -579,7 +587,7 @@ local function stepBore(pod: TPod, drill: TBore, clock: number, left: number, dt
 	if not drill.HasBitten and left <= plan.BiteAt then
 		drill.HasBitten = true
 		boreFx.Bite(drill.Runner, foot, drill.FloorColor, pod.At.LookVector)
-		play("BoreLand", foot)
+		play("BoreLand", foot, pod.LandVolume)
 		if pod.Feel then pod.Feel(foot, 0.4) end
 	end
 	local body = plan.Body

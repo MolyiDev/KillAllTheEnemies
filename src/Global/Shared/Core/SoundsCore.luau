@@ -614,11 +614,10 @@ end
 
 -- No position: heard the same wherever the listener stands or faces, on the clip's own bus, so a muffle still takes
 -- it. For a moment that belongs to the whole squad rather than to a place (the nuke, a heal for everybody).
-function SoundsCore.PlayFlatNamed(group: string, name: string)
+function SoundsCore.PlayFlatNamed(group: string, name: string): Sound?
 	local source, node = resolveNamed(group, name)
-	if not source or not claim(node, 0) then return end
-
-	playClone(source, SoundService)
+	if not source or not claim(node, 0) then return nil end
+	return playClone(source, SoundService)
 end
 
 -- For infrequent cues; a cue fired many times a frame wants a pool.

@@ -6,7 +6,10 @@
 -- Where the map holds the T-Rex's fossil heap (the Fossil Dig), he rises out of it instead (Bosses.Intro's last field):
 -- his Rebuild clip, which starts on the heap's pose, so the heap is swapped for his body under the opening black, its
 -- own shots (BossesCore.REBUILD_SHOTS) and beats (REBUILD), whoever stood in the heap thrown clear on the crystal's
--- first beat. Between bosses this steps the heap too (Utils/fossilHeap): its crystal waking as his way fills.
+-- first beat. Between bosses this steps the heap too (Utils/fossilHeap): its crystal waking as his way fills. He lies
+-- there in the tutorial alone: after it he has crawled off, and no bones are where he fell.
+-- A boss coming in its story scene has no intro here (StoryScenesController); the Spider Queens still have theirs, off
+-- their cave and when they come back in a run.
 -- Everything runs off BossesCore.IntroClock, the clock the server holds the match by. Once the whole squad has held to
 -- skip it (CutsceneController), it cuts to black and hands back at once.
 local Lighting = game:GetService("Lighting")
@@ -28,6 +31,7 @@ local clearView = require(script.Parent.Parent.Utils.clearView)
 local trexFx = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.trexFx)
 local trexSounds = require(script.Parent.Parent.Utils.trexSounds)
 local fossilHeap = require(script.Parent.Parent.Utils.fossilHeap)
+local nextBoss = require(script.Parent.Parent.Utils.nextBoss)
 local storyRun = require(script.Parent.Parent.Utils.storyRun)
 local warmAssets = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.warmAssets)
 local spiderFx = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.spiderFx)
@@ -36,8 +40,6 @@ local spiderLegs = require(script.Parent.Parent.Utils.spiderLegs)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local BossesCore = require(ReplicatedStorage.Shared.Core.BossesCore)
-local EnemiesCore = require(ReplicatedStorage.Shared.Core.EnemiesCore)
-local RoundCore = require(ReplicatedStorage.Shared.Core.RoundCore)
 local NameCard = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.NameCard)
 local UiFade = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiFade)
 local Components = require(ReplicatedStorage.GlobalShared.ECS.Components)
@@ -516,9 +518,8 @@ local BossIntroController = {}
 BossIntroController.IsPlaying = source(false)
 
 local playing: TPlaying? = nil
--- Which boss of the run and the map the next boss was last looked up for (warmNextBoss).
-local warmedNumber = 0
-local warmedMap = ""
+-- The next boss last fetched (warmNextBoss), 0 for none.
+local warmedId = 0
 -- What the overlay draws: the bars in (0 to 1), the black (0 to 1), the white flash.
 local bars = source(0)
 local black = source(0)
@@ -1643,12 +1644,10 @@ end)
 -- The next boss's sounds are fetched a wave or more before it comes, so its intro's first cues land on their beats.
 -- The boss is the one HudController's NEXT BOSS strip names.
 local function warmNextBoss()
-	local bossNumber = math.max(MatchController.BossWayNumber, 1)
-	local mapName = MatchController.MapName
-	if bossNumber == warmedNumber and mapName == warmedMap then return end
-	warmedNumber = bossNumber
-	warmedMap = mapName
-	local boss = RoundCore.GetBoss(bossNumber, mapName, ENEMIES, EnemiesCore.HasModel)
+	local boss = nextBoss.Of()
+	local id = if boss then boss.Id else 0
+	if id == warmedId then return end
+	warmedId = id
 	isNextRebuilder = boss ~= nil and boss.Boss ~= nil and boss.Boss.Rebuild ~= nil
 	if boss then warmAssets.Boss(boss.Id) end
 end
@@ -1672,7 +1671,9 @@ local function stepHeap(dt: number)
 	end
 	local needed = MatchController.BossWayNeeded
 	local way = if isNextRebuilder and needed > 0 then MatchController.BossWayKills / needed else 0
-	fossilHeap.Step(dt, now, way, isRebuilderUp or (playing ~= nil and playing.IsRebuild))
+	-- After the tutorial nobody lies there: he crawled off, and comes back as the wreck.
+	local isAway = not storyRun.IsOn()
+	fossilHeap.Step(dt, now, way, isAway or isRebuilderUp or (playing ~= nil and playing.IsRebuild))
 end
 
 -- After the hand back: the black lifts off the player's own view and the bars slide away.

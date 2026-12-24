@@ -467,8 +467,12 @@ local function wearOf(character: Model, parts: { BasePart }): { [BasePart]: { TL
 				})
 			elseif child:IsA("SpecialMesh") and child.TextureId ~= "" then
 				addLayer(wear, part, { Image = child.TextureId, Tint = WHITE, ZIndex = 1, IsPatch = true })
-			elseif child:IsA("SurfaceAppearance") and child.ColorMap ~= "" then
-				addLayer(wear, part, { Image = child.ColorMap, Tint = child.Color, ZIndex = 1, IsPatch = true })
+			elseif child:IsA("SurfaceAppearance") then
+				-- Never its ColorMap: a client may not read that, and errors.
+				local image = child.ColorMapContent.Uri
+				if image and image ~= "" then
+					addLayer(wear, part, { Image = image, Tint = child.Color, ZIndex = 1, IsPatch = true })
+				end
 			end
 		end
 		if part:IsA("MeshPart") and part.TextureID ~= "" then

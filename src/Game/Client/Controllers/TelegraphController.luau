@@ -76,6 +76,9 @@ local Tune = table.freeze({
 	-- A rolling shockwave dims its area so the front is what reads.
 	ROLL_BODY_TRANSPARENCY = 0.6,
 	ROLL_FADE_SECONDS = 0.2,
+	-- A line its blow runs down goes from white-hot to this share of it, over this long, as the blow comes in.
+	RUN_HEAT = 0.15,
+	RUN_COOLS = 0.14,
 	-- The blast shake: SHAKE at its centre, falling off with the square of the distance to nothing FELT_RADII radii
 	-- out, so only a blast the player stood in or beside is felt, and a crowd going off across the arena is not.
 	SHAKE = 3,
@@ -615,14 +618,15 @@ local function burst(telegraph: TTelegraph)
 	telegraphFx.Spray(telegraph.Palette, reusablePoints, math.min(sprays, found), telegraph.Dust)
 end
 
--- One frame of a shockwave's front at `reach` from its centre: pixels and dust kicked up all along it, and bricks
--- torn out of the floor it rolls over.
+-- One frame of a shockwave's front at `reach` from its centre, or of a blow's that far down its line: pixels and dust
+-- kicked up all along it, and bricks torn out of the floor it rolls over.
 local function roll(telegraph: TTelegraph, reach: number, dt: number)
-	local center = telegraph.Frame.Position
+	local isLine = telegraph.Kind == ETelegraphs.Line
+	local center = if isLine then telegraph.Frame * Vector3.new(0, 0, reach) else telegraph.Frame.Position
 	local share = telegraphFx.Share(center)
 	if share <= 0 or reach <= 0 then return end
 
-	local front = 2 * math.pi * reach
+	local front = if isLine then telegraph.Width else 2 * math.pi * reach
 	local sprays
 	sprays, telegraph.FrontDebt = owed(telegraph.FrontDebt, front * Tune.FRONT_SPRAY, dt, share)
 	local bricks
@@ -630,7 +634,7 @@ local function roll(telegraph: TTelegraph, reach: number, dt: number)
 	local count = math.max(sprays, bricks)
 	if count == 0 then return end
 
-	local found = gatherOutline(telegraph, count, bricks, reach, false)
+	local found = gatherOutline(telegraph, count, bricks, reach, isLine)
 	telegraphFx.Bricks(reusablePoints, reusableFloors, reusableColors, math.min(bricks, found), center)
 	telegraphFx.Spray(telegraph.Palette, reusablePoints, math.min(sprays, found), telegraph.Dust)
 end
@@ -658,14 +662,15 @@ local function mapBodies(telegraph: TTelegraph, scale: number)
 end
 
 -- Shows the sweep's picture over [ix0, ix1] x [iz0, iz1]: each sweep piece is its body piece cut to the picture, so
--- the picture never tiles, and hidden where they do not meet.
-local function mapSweeps(telegraph: TTelegraph, ix0: number, ix1: number, iz0: number, iz1: number)
+-- the picture never tiles, and hidden where they do not meet. `from`: nothing of it before this far down a line.
+local function mapSweeps(telegraph: TTelegraph, ix0: number, ix1: number, iz0: number, iz1: number, from: number?)
 	local rects = telegraph.Rects
+	local least = math.max(iz0, from or iz0)
 	local isEmpty = ix1 - ix0 < 0.05 or iz1 - iz0 < 0.05
 	for index, piece in telegraph.Sweeps do
 		local r = (index - 1) * 5
 		local x0, x1 = math.max(rects[r + 1], ix0), math.min(rects[r + 2], ix1)
-		local z0, z1 = math.max(rects[r + 3], iz0), math.min(rects[r + 4], iz1)
+		local z0, z1 = math.max(rects[r + 3], least), math.min(rects[r + 4], iz1)
 		if isEmpty or x1 - x0 < 0.02 or z1 - z0 < 0.02 then
 			showPiece(piece, false)
 			continue
@@ -674,6 +679,22 @@ local function mapSweeps(telegraph: TTelegraph, ix0: number, ix1: number, iz0: n
 		placePiece(piece, telegraph.Frame, x0, x1, z0, z1, rects[r + 5] + Look.SWEEP_LIFT)
 		mapTexture(piece.Texture, x1, z1, ix0, ix1, iz0, iz1)
 		showPiece(piece, true)
+	end
+end
+
+-- A line's outline from `reach` studs down it on: what the blow running down it has passed is no longer warned of.
+local function wipeBodies(telegraph: TTelegraph, reach: number)
+	local ix0, ix1, iz0, iz1 = imageRect(telegraph.Kind, telegraph.Size, telegraph.Width, 1)
+	local rects = telegraph.Rects
+	for index, piece in telegraph.Bodies do
+		local r = (index - 1) * 5
+		local z0, z1 = math.max(rects[r + 3], reach), rects[r + 4]
+		if z1 - z0 < 0.02 then
+			showPiece(piece, false)
+			continue
+		end
+		placePiece(piece, telegraph.Frame, rects[r + 1], rects[r + 2], z0, z1, rects[r + 5])
+		mapTexture(piece.Texture, rects[r + 2], z1, ix0, ix1, iz0, iz1)
 	end
 end
 
@@ -701,8 +722,15 @@ local function shakeForBlast(telegraph: TTelegraph)
 	CameraController.Shake(Tune.SHAKE * felt * felt, Tune.SHAKE_ROUGHNESS, Tune.SHAKE_SECONDS)
 end
 
--- The wind-up has run out: a shockwave starts rolling, anything else lands.
+-- The wind-up has run out: a shockwave starts rolling, a blow that runs down its line starts down it, anything else lands.
 local function strike(telegraph: TTelegraph)
+	if telegraph.Kind == ETelegraphs.Line and telegraph.Speed > 0 then
+		telegraph.StateElapsed = 0
+		telegraph.State = EState.Rolling
+		telegraph.FrontDebt = 0
+		telegraph.Dust = floorColorAt(telegraph.Frame.Position)
+		return
+	end
 	shakeForBlast(telegraph)
 	-- A Lich's guards standing in it flinch from it (they cannot be hurt).
 	doomsdayFx.Struck(landingOf(telegraph), telegraph.Size)
@@ -818,6 +846,25 @@ function TelegraphController.End(id: number)
 	strike(telegraph)
 end
 
+-- One frame of the blow running down a line that was full as it came in at the near end. What it has passed is wiped away,
+-- so all that is still drawn still hurts. Returns false once it is at the far end.
+local function runDown(telegraph: TTelegraph, dt: number): boolean
+	local kind, size, width = telegraph.Kind, telegraph.Size, telegraph.Width
+	local reach = telegraph.StateElapsed * telegraph.Speed
+	if reach >= size then return false end
+
+	-- White as the blow comes in, then its own colour again: a white sheet outshone what came down it.
+	local cooled = math.min(telegraph.StateElapsed / Tune.RUN_COOLS, 1)
+	local heat = floorWarning.Heat(0) * (1 - (1 - Tune.RUN_HEAT) * cooled)
+	paint(telegraph.Bodies, floorWarning.OutlineTint(telegraph.Color, telegraph.Phase, telegraph.GlowPulse, heat), 0)
+	paint(telegraph.Sweeps, floorWarning.FillTint(telegraph.Color, heat), 0)
+	wipeBodies(telegraph, reach)
+	local ix0, ix1, iz0, iz1 = fillRect(kind, size, width, 1)
+	mapSweeps(telegraph, ix0, ix1, iz0, iz1, reach)
+	roll(telegraph, reach, dt)
+	return true
+end
+
 -- One frame of one warning. Returns false once it is done.
 local function step(telegraph: TTelegraph, dt: number): boolean
 	telegraph.Elapsed += dt
@@ -859,6 +906,7 @@ local function step(telegraph: TTelegraph, dt: number): boolean
 	end
 
 	if state == EState.Rolling then
+		if telegraph.Kind == ETelegraphs.Line then return runDown(telegraph, dt) end
 		local travelled = telegraph.StateElapsed * telegraph.Speed
 		local reach = math.min(travelled, telegraph.Size)
 		local ix0, ix1, iz0, iz1 = imageRect(ETelegraphs.Ring, reach, 0, 1)

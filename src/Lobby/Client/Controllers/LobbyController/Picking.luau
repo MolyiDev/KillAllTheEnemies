@@ -36,6 +36,11 @@ export type TPicking = {
 	Mission: (id: number) -> (),
 	Step: (step: number) -> (),
 	Difficulty: (difficulty: string) -> (),
+	-- The page has shown its mission unlocking; the mission on it is asked for with Robux; and what this player has of the
+	-- missions came in again.
+	MissionShown: () -> (),
+	Buy: () -> (),
+	Refresh: () -> (),
 	-- The page has shown difficulty `index` (MapsCore.DIFFICULTIES) of its mission unlocking.
 	Shown: (index: number) -> (),
 	Players: (count: number) -> (),
@@ -68,9 +73,16 @@ function Picking.New(state: Types.TLobbyState, deps: TDeps): TPicking
 		return MapsCore.HardestOpenBy(state.DifficultyBests()[mission.Name]), state.DifficultyShown()[mission.Name] or 1
 	end
 
-	-- The host's `mission` is put on the page `delay` from now: what opened on it since they last saw it unlocks then,
-	-- one after the other. A friend's page is the host's, so nothing plays on it.
-	local function playUnlocks(mission: TData.TMission, delay: number)
+	-- The host's `mission` is put on the page: `missionDelay` from now it unlocks if they have not seen it open, and
+	-- `delay` from now (or once it has) what opened on it since they last saw it, one after the other. A friend's page
+	-- is the host's, so nothing plays on it.
+	local function playUnlocks(mission: TData.TMission, delay: number, missionDelay: number)
+		local isNew = state.IsHost() and Parts.IsMissionNews(state, mission.Id)
+		state.MissionOpenAt(if isNew then UiClock.Now() + missionDelay else -math.huge)
+		if isNew then
+			delay = missionDelay + Parts.MissionUnlock.LAST
+			deps.Stir(delay)
+		end
 		local hardest, shown = hardestOf(mission)
 		local isNews = state.IsHost() and hardest > shown and Parts.IsMissionOpen(state, mission.Id)
 		state.UnlockFrom(shown)
@@ -78,14 +90,25 @@ function Picking.New(state: Types.TLobbyState, deps: TDeps): TPicking
 		if isNews then deps.Stir(delay + Parts.UnlockSeconds(hardest - shown)) end
 	end
 
-	-- The mission the host is shown first: the last with an unlock to play, or else the newest open to them.
+	-- The furthest mission of the story open to this player that they have not seen unlock.
+	local function newMission(): TData.TMission?
+		local new: TData.TMission? = nil
+		for _, mission in MissionsCore.STORY do
+			if Parts.IsMissionNews(state, mission.Id) then new = mission end
+		end
+		return new
+	end
+
+	-- The mission the host is shown first: one to unlock, the last with a difficulty to unlock, or else the furthest open
+	-- to them.
 	local function firstMission(): TData.TMission
-		local first: TData.TMission? = nil
+		local first = newMission()
+		if first then return first end
 		for _, mission in MissionsCore.LIST do
 			local hardest, shown = hardestOf(mission)
 			if hardest > shown and Parts.IsMissionOpen(state, mission.Id) then first = mission end
 		end
-		return first or MissionsCore.FirstFor(state.Level())
+		return first or MissionsCore.FirstFor(Parts.Standing(state))
 	end
 
 	-- The difficulty picked if it is open on `mission`, or else the hardest one that is.
@@ -113,7 +136,7 @@ function Picking.New(state: Types.TLobbyState, deps: TDeps): TPicking
 		state.MissionFrom(mission.Id)
 		state.MissionAt(-math.huge)
 		if isHost then state.PickDifficulty(difficultyFor(mission)) end
-		playUnlocks(mission, arrives + Parts.Unlock.AFTER_OPEN)
+		playUnlocks(mission, arrives + Parts.Unlock.AFTER_OPEN, arrives + Parts.MissionUnlock.AFTER_OPEN)
 	end
 
 	function picking.Follow()
@@ -172,9 +195,44 @@ function Picking.New(state: Types.TLobbyState, deps: TDeps): TPicking
 			state.MissionAt(now)
 			local difficulty = if state.IsHost() then difficultyFor(mission) else state.PickDifficulty()
 			if difficulty ~= state.PickDifficulty() then setDifficulty(difficulty, now) end
-			playUnlocks(mission, Parts.Unlock.AFTER_TURN)
+			playUnlocks(mission, Parts.Unlock.AFTER_TURN, Parts.MissionUnlock.AFTER_TURN)
 		end)
 		deps.Stir()
+		picking.Send(false)
+	end
+
+	function picking.MissionShown()
+		local mission = Parts.PickedMission(state)
+		state.MissionPoppedAt(UiClock.Now())
+		if state.MissionsShown()[mission.Name] then return end
+		local all = table.clone(state.MissionsShown())
+		all[mission.Name] = true
+		state.MissionsShown(all)
+		ClientNetworkLobby.MissionShown.Fire(mission.Id)
+	end
+
+	-- The server opens Roblox's dialog: it checks the mission is for sale, and holds the pad's time meanwhile.
+	function picking.Buy()
+		if isRefused() then return end
+		local mission = Parts.PickedMission(state)
+		if not MissionsCore.PriceFor(mission, Parts.Standing(state)) then return end
+		state.BuyAskedAt(UiClock.Now())
+		deps.Stir()
+		ClientNetworkLobby.BuyMission.Fire(mission.Id)
+	end
+
+	function picking.Refresh()
+		if not state.IsChoosing() or not state.IsHost() then return end
+		-- One is unlocking already, or about to.
+		if UiClock.Now() < state.MissionOpenAt() + Parts.MissionUnlock.LAST then return end
+		local mission = newMission()
+		if not mission then return end
+		if mission.Id ~= state.PickMission() then
+			picking.Mission(mission.Id)
+			return
+		end
+		state.BuyAskedAt(-math.huge)
+		playUnlocks(mission, 0, Parts.MissionUnlock.AFTER_BUY)
 		picking.Send(false)
 	end
 

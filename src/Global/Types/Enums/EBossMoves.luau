@@ -39,6 +39,27 @@
 --   Row         crystals burst out of the floor from `from` to `to`, all of them up in value seconds, and stay `tempo` more.
 --   HeartOpen   its last piece is off and its heart is bare: the Heart clips from now.
 --   Beat        its heart beats: a ring leaves `from` at value studs a second and dies at `tempo` studs.
+-- The Red Queen's (Server/Utils/redQueen). A lane's floor is `to`'s height; `from` is at the last one's.
+--   EggBurst    the eggs of a quarter (`attack`, 1 to 3: BossesCore.RED_EGGS) burst, its EggBurst clip from now, `tempo`
+--               times as long as authored. Told in place of Attack.
+--   EggThrown   egg number `attack` (0 to 9) bursts now: the young whose instance id is in `tempo` is thrown out of it, from
+--               `from` onto `to` in value seconds (BossesCore.EggPoint). It holds a moment there, then goes.
+--   EggsGrown   every egg gone from her back swells back over value seconds; at once when it is 0 (she fell meanwhile).
+--   ThreadUp    she shoots her thread up at `from` and is hauled up it to the high end over `to` (BossesCore.ThreadPoint once
+--               she is off the floor), value seconds in all: her first lane starts there, down the yaw in `tempo`, and is
+--               `attack` studs long. She swings it at once.
+--   SwingAim    her next lane is settled: from the high end over `from`, which she reaches in value seconds, to the one over
+--               `to` (its warning is shown as this is told). She turns onto it over the top, BossesCore.SwingTurn's window.
+--               Told as she leaves the floor too: down which way her first lane goes, in place of ThreadUp's.
+--   Swing       she passes a high end and swings the lane from `from` to `to` (floor points under its high ends) in value
+--               seconds, as BossesCore.SwingPoint has it, `tempo` seconds of them already gone (0 but for a player shown her
+--               in the middle of it). One pass ends in the instant the next begins.
+--   SwingFall   her thread gives in the middle of a swing, her Root at `from`: she comes down on `to`, at rest there in value
+--               seconds (BossesCore.SwingFallPoint), and lies dazed for `tempo` more before she gets up.
+--   HaulTaut    the web on the floor at `to` (number `tempo`) is taken up by a thread to her blades, and is pulled in value
+--               seconds: whoever is off it by then is free.
+--   Hauled      that pull: web number `tempo` (`attack` 0), or the character whose instance id is in `tempo` (`attack` 1), is
+--               dragged from `from` to `to` in value seconds, both heaves of it (BossesCore.DragShare). Told once for each.
 return table.freeze({
 	Attack = 1,
 	ChargeRun = 2,
@@ -67,4 +88,13 @@ return table.freeze({
 	Row = 25,
 	HeartOpen = 26,
 	Beat = 27,
+	EggBurst = 28,
+	EggThrown = 29,
+	EggsGrown = 30,
+	ThreadUp = 31,
+	SwingAim = 32,
+	Swing = 33,
+	SwingFall = 34,
+	HaulTaut = 35,
+	Hauled = 36,
 })

@@ -1,5 +1,6 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local EEnemiesIds = require(ReplicatedStorage.Types.Enums.Data.EEnemiesIds)
+local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local EStoryScenes = require(ReplicatedStorage.Types.Enums.EStoryScenes)
 local TData = require(ReplicatedStorage.Types.TData)
 local TRex = require(script.Parent.TRex)
@@ -9,6 +10,7 @@ local TRex = require(script.Parent.TRex)
 local kit = table.clone(TRex.Boss :: TData.TEnemyBoss)
 kit.Title = "BROKEN T-REX"
 kit.Subtitle = "THE FALLEN TYRANT"
+kit.Icon = EIcons.BrokenTRex
 kit.EntranceScene = EStoryScenes.BrokenEntrance
 kit.EndingScene = EStoryScenes.BrokenEnding
 kit.Rebuild = nil

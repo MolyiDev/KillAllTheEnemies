@@ -11,6 +11,7 @@
 -- Only the streaks and the circles step: what glows (the ball, its light) rises smoothly on the charge's own clock.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local lichFx = require(script.Parent.cannonRayKit)
+local rayShape = require(script.Parent.rayShape)
 local LichCore = require(ReplicatedStorage.GlobalShared.Core.LichCore)
 
 local doomRayFx = {}
@@ -163,8 +164,8 @@ local Tune = table.freeze({
 	CANCEL = 0.25,
 
 	-- The ray's ribbons, studs wide at a half width of WIDTH_AT (the dealt width is shown by the floor it tears up:
-	-- a ribbon that wide was a wall of light across the screen), and how clear each is. It leaves the ball NECK of
-	-- its width and opens to all of it over NECK_REACH studs: a ribbon at full width beside its own Lich's camera
+	-- a ribbon that wide was a wall of light across the screen), and how clear each is. It leaves the ball
+	-- thin and opens to all of it over NECK_REACH studs (rayShape): a ribbon at full width beside its own Lich's camera
 	-- was a pane of light over half the screen.
 	WIDTH_AT = 5,
 	-- RayEdge is its dark edge (VFX.md 68): an unlit band of its night a little wider than the body, so the violet
@@ -179,7 +180,6 @@ local Tune = table.freeze({
 			[string]: number,
 		}
 	),
-	NECK = 0.3,
 	NECK_REACH = 16,
 	-- How late in its collapse each goes: the band of light first, the core a hairline to the end.
 	GOES = table.freeze(
@@ -680,22 +680,21 @@ function doomRayFx.Fire(casterId: number, feet: Vector3, way: Vector3, reach: nu
 	giveStreaks(charge)
 
 	-- A ray that stops on a wall ends hard on it; one that runs out of reach fades into the air.
-	-- Each ribbon is two Beams end to end: its neck out of the ball, then its run.
+	-- Each ribbon is one Beam, its opening in its picture; the rows of pixels start half way up it.
 	for _, name in RIBBONS do
-		local row = lichFx.TakeRow(name, 2)
+		local row = lichFx.TakeRow(name, 1)
 		if not row then continue end
-		local neck, run = row.Beams[1], row.Beams[2]
+		local run = row.Beams[1]
 		local clear = Tune.CLEARS[name]
-		-- (ror draws nothing of a Beam whose Transparency starts at 1, and a hair short of clear costs nothing.)
-		neck.Transparency = NumberSequence.new(0.02 + clear, clear)
 		run.Transparency = runClear(clear, isWall)
 		local speed = if name == "RayStream"
 			then Tune.STREAM_SPEED
 			elseif name == "RayMotes" then Tune.MOTES_SPEED
 			else nil
 		if speed then
-			neck.TextureSpeed = speed / neck.TextureLength
 			run.TextureSpeed = speed / run.TextureLength
+		else
+			rayShape.Dress(run, name == "RayGlow")
 		end
 		charge.Rows[name] = row
 	end
@@ -1060,7 +1059,7 @@ local function measure(charge: TCharge)
 	if isWall == charge.IsWall then return end
 	charge.IsWall = isWall
 	for name, row in charge.Rows do
-		row.Beams[2].Transparency = runClear(Tune.CLEARS[name], isWall)
+		row.Beams[1].Transparency = runClear(Tune.CLEARS[name], isWall)
 	end
 end
 
@@ -1191,30 +1190,25 @@ local function stepRay(charge: TCharge, since: number, dt: number, eye: Vector3,
 	local toEye = eye - (from + way * along)
 	local lift = if toEye.Magnitude > 1e-3 then toEye.Unit else UP
 	local neckLength = math.min(Tune.NECK_REACH, near * 0.5)
-	local neckEnd = from + way * neckLength
-	-- The run from the neck's end bends from the near way onto the far one: a third of each leg at each end makes the
-	-- Beam that curve (LichCore.RayPoint's).
-	local curve0 = (near - neckLength) * 2 / 3
+	-- It bends from the near way onto the far one: a third of each leg at each end makes the Beam that curve
+	-- (LichCore.RayPoint's).
 	local curve1 = far * 2 / 3
 	for name, row in charge.Rows do
-		local neck, run = row.Beams[1], row.Beams[2]
+		local run = row.Beams[1]
 		local width = Tune.WIDTHS[name] * scale * overshoot * throb * left ^ Tune.GOES[name]
 		local isShown = width > 0.02
-		if neck.Enabled ~= isShown then
-			neck.Enabled = isShown
-			run.Enabled = isShown
-		end
+		if run.Enabled ~= isShown then run.Enabled = isShown end
 		if not isShown then continue end
 		local raised = lift * (Tune.LIFTS[name] * scale)
-		endAlong(row.Ends[1], from + raised, way)
-		endAlong(row.Ends[2], neckEnd + raised, way)
-		endAlong(row.Ends[3], finish + raised, endWay)
-		run.CurveSize0 = curve0
+		local isRow = name == "RayStream" or name == "RayMotes"
+		local starts = if isRow then neckLength / 2 else 0
+		endAlong(row.Ends[1], from + way * starts + raised, way)
+		endAlong(row.Ends[2], finish + raised, endWay)
+		run.CurveSize0 = (near - starts) * 2 / 3
 		run.CurveSize1 = curve1
-		neck.Width0 = width * Tune.NECK
-		neck.Width1 = width
-		run.Width0 = width
+		run.Width0 = if isRow then width * rayShape.OpenAt(starts, neckLength) else width
 		run.Width1 = width
+		if not isRow then rayShape.Fit(run, near + far, neckLength) end
 	end
 
 	dress(charge, math.min(since * Tune.FRONT_SPEED, charge.Length, Tune.DRESS_REACH))

@@ -153,6 +153,12 @@ local EnemiesService = {
 	HasRoom = function()
 		return true
 	end,
+	CountOf = function()
+		return 0
+	end,
+	Room = function(enemyData)
+		return enemyData
+	end,
 	ShowToEveryone = function() end,
 	Spawn = function()
 		local body = {}
@@ -243,6 +249,8 @@ check(opens(ace) == "Normal", `a new player opens {opens(ace)}`)
 
 bossUp("Normal", every)
 check(opens(ace) == "Normal", "reaching the first boss opened Hard")
+-- What a mission's goal asks before it brings the pods (MissionsService): they wait for a first boss still to fall.
+check(not RoundService.IsPastBoss(), "the first boss, up, counts as gone")
 -- The run is lost: its bodies are taken out, then it stops (MatchService).
 remove(arrived, false)
 check(opens(ace) == "Normal", "a lost run opened Hard")
@@ -253,6 +261,7 @@ local friend = newPlayer()
 RoundService.OnPlayerConnected(friend)
 remove(arrived, true)
 check(opens(ace) == "Normal Hard", `the first boss on Normal opens {opens(ace)}`)
+check(RoundService.IsPastBoss(), "the first boss, killed, is not gone")
 check(opens(friend) == "Normal Hard", `and for who came in late, {opens(friend)}`)
 run(1)
 local first = news()

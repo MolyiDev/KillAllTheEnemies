@@ -2,11 +2,13 @@
 
     python3 tools/maps/webs.py <built map.rbxm> [out folder]        plan and build (default out: Assets/models/Maps/SpiderCave/webs)
 
-Writes <name>.mesh / .glb a region, silk.png and parts.json (the meshes, where each stands, what is checked). Everything is in the map's own coordinates. Three things are hung, and why there:
+Writes <name>.mesh / .glb a region, silk.png, parts.json (the meshes, where each stands, what is checked) and, in the default folder, tools/maps/dress/SpiderCave.silk.json, which the cave's dress lays them from. Everything is in the map's own coordinates. Three things are hung, and why there:
     ORBS     her great web (Throne) behind the squad's landing, the one landmark and where she sits in the scenes, and three small ones between pillars
     DRAPES   ropes from pillar to pillar, over every head
     CORNERS  cobwebs in the steps of the roof
+    DEN      the funnel round the mouth of her den, the shaft in the roof over her great web (tools/maps/den.luau cuts it, before this), and the ropes from it to the web
 Nothing collides. What is checked (and must be 0): thread ends in the air, threads through rock or crystal, silk where a drill comes through, silk lower than HEAD over a floor."""
+import hashlib
 import json
 import math
 import os
@@ -21,6 +23,7 @@ sys.path.insert(0, os.path.join(ROOT, "tools", "lobby"))
 import web_models as W  # noqa: E402
 
 OUT = os.path.join(ROOT, "Assets", "models", "Maps", "SpiderCave", "webs")
+DRESS = os.path.join(ROOT, "tools", "maps", "dress", "SpiderCave.silk.json")
 MOSS = "4c8429"
 # Silk hangs at least this far over what a body stands on.
 HEAD = 11.0
@@ -48,6 +51,7 @@ class Rock:
         self.holds = ~(moss | crystal | wood | thin)
         reach = np.abs(self.turn) @ self.half[:, :, None]
         self.low, self.high = self.at - reach[:, :, 0], self.at + reach[:, :, 0]
+        self.den = any(p["name"] == "Step" and p["folder"] == "Ceiling" for p in parts)  # den.luau has been here
         self.bores = [(p["at"][0], p["at"][2]) for p in parts if p["folder"] == "Bores"]
 
     def cast(self, a, way, far=200.0, only=None):
@@ -295,6 +299,75 @@ def corners(rock, middle, wanted, apart, sizes, taken, seed):
     return picked
 
 
+DEN = V(-28, 65.3, -32)  # the middle of the den's mouth, on the rock's face (den.luau's square)
+
+
+def den(rock, throne, thick=2.0, seed=23, count=15):
+    """The silk of her den: lines from the roof all round it, over the lip and up its walls to the dark, ringed as a funnel is, and ropes from the lip to the top of her great web."""
+    made = Silk("Den", seed)
+    rng = made.rng
+    lines = []
+    for k in range(count):
+        a = 2 * math.pi * (k + rng.uniform(-0.2, 0.2)) / count
+        way = V(math.cos(a), 0, math.sin(a))
+        lip, foot = 9.0 + rng.uniform(-0.3, 0.3), None
+        for r in np.arange(rng.uniform(13.5, 18.0), 10.5, -0.5):  # tied where the roof is still at the mouth's height
+            far, out = rock.cast(DEN + way * r - V(0, 2.5, 0), V(0, 1, 0), 4)
+            near, _ = rock.cast(DEN + way * lip - V(0, 1.6, 0), way, r - lip)
+            if far is not None and abs(far - 2.5) < 0.4 and near is None:
+                foot = DEN + way * r + V(0, far - 2.5 + 0.25, 0)
+                break
+        up = lambda r, y: DEN + way * r + V(0, y, 0)
+        inner = [up(lip, -1.2), up(8.9, 0.6), up(8.8, 3.0), up(8.7, 6.0), up(8.4, 9.5), up(8.0, 13.5), up(7.5, 19.9)]
+        if foot is not None:
+            r = np.linalg.norm((foot - DEN) * V(1, 0, 1))
+            tied = True
+            points = np.array([foot, up(lip + (r - lip) * 0.6, -0.75), up(lip + (r - lip) * 0.25, -1.25), *inner])
+            made.ends.append(foot)
+        else:
+            tied = False
+            points = np.array([up(lip - 0.1, -1.9), *inner])
+        # Thickest where it is stuck to the roof and over the lip, thinning to a hair in the dark: no end of it is seen.
+        made.line(points, np.interp(points[:, 1] - DEN[1], (-1.3, 3.0, 9.5, 13.5, 19.9), (0.21, 0.16, 0.12, 0.08, 0.015)) * thick + (np.arange(len(points)) == 0) * 0.14 * thick * tied, -way)
+        lines.append((points, foot is not None))
+    def ring(height, wide, bow):
+        """Round the funnel at a height over the rock's face, sagging in between line and line."""
+        at = []
+        for points, _ in lines:
+            some = points[-7:]
+            j = max(1, min(len(some) - 1, int(np.searchsorted(some[:, 1] - DEN[1], height))))
+            u = (height - (some[j - 1][1] - DEN[1])) / (some[j][1] - some[j - 1][1])
+            at.append(some[j - 1] + (some[j] - some[j - 1]) * u)
+        for p, q in zip(at, at[1:] + at[:1]):
+            inn = unit((DEN - (p + q) / 2) * V(1, 0, 1))
+            far = np.linalg.norm(q - p)
+            arc = np.array([p + (q - p) * t + (inn * bow * far * 0.6 - V(0, bow * far, 0)) * 4 * t * (1 - t) for t in np.linspace(0, 1, 7)])
+            made.line(arc, W.joined(7, wide * 0.7 * thick, wide * thick), inn)
+        return at
+    lip = ring(-1.2, 0.26, 0.10)
+    for height, wide in ((1.2, 0.15), (3.8, 0.13), (6.8, 0.11), (10.4, 0.08), (14.5, 0.04)):
+        ring(height + rng.uniform(-0.3, 0.3), wide, 0.13)
+    for (a, tied), (b, too) in zip(lines, lines[1:] + lines[:1]):  # and outside it, under the roof, where two lines are tied side by side
+        if tied and too:
+            p, q = a[1] + (a[2] - a[1]) * 0.3, b[1] + (b[2] - b[1]) * 0.3
+            mid = unit((DEN - (p + q) / 2) * V(1, 0, 1))
+            far = np.linalg.norm(q - p)
+            made.line(np.array([p + (q - p) * t + (mid * 0.10 * far - V(0, 0.05 * far, 0)) * 4 * t * (1 - t) for t in np.linspace(0, 1, 7)]), W.joined(7, 0.10 * thick, 0.16 * thick), V(0, -1, 0))
+    # Up to it from the great web: ropes off the top of its frame, spread, the way she takes.
+    ropes = Silk("DenRopes", seed)  # on their own: a scene that tears the great web down takes them off
+    all_ = np.concatenate(throne.lines[:len(throne.webs[0][0].threads)])
+    us, vs = (all_ - throne.hub) @ throne.right, (all_ - throne.hub) @ throne.up
+    for u, angle in ((-14.0, 200), (-8.0, 235), (-2.5, 268), (3.0, 292), (9.5, 325)):
+        near = np.nonzero((abs(us - u) < 0.9) & (np.hypot(us, vs) < throne.radius))[0]
+        end = all_[near[int(np.argmax(vs[near]))]]
+        goal = DEN + 9 * V(math.cos(math.radians(angle)), 0, math.sin(math.radians(angle)))
+        start = lip[int(np.argmin([np.linalg.norm(p - goal) for p in lip]))]
+        far = np.linalg.norm(end - start)
+        rope = np.array([start + (end - start) * t - V(0, 0.05 * far, 0) * 4 * t * (1 - t) for t in np.linspace(0, 1, 9)])
+        ropes.line(rope, W.joined(9, 0.19 * thick, 0.30 * thick), throne.facing)
+    return made, ropes
+
+
 def built(made):
     """A region's silk and beads, each in the world."""
     silk, beads = [], []
@@ -381,6 +454,8 @@ ORBS = [
     ("South", (56, 34, 78), (0.2, -0.1, -1), 12, 1.9, 6, 13),
     ("East", (114, 33, 7), (-1, -0.1, 0), 12, 1.9, 6, 13),
 ]
+# Where the great web is tied, as pins_for found it before the den was cut over it: her scenes stand her blades on these threads.
+THRONE_PINS = [(39.57142857142857, 0), (-29.85714285714286, -0.2), (-51.28571428571428, -0.2), (-114.71428571428572, 0), (-157.14285714285717, 0), (-217.57142857142856, 0)]
 # Between two pillars: (x, z) and (x, z), how high at each, how deep it hangs, its thickness.
 DRAPES = [
     ((3, 66), (38, 74), (28, 28), 6.0, 1.7),
@@ -390,8 +465,10 @@ DRAPES = [
 def plan(rock):
     made = []
     for k, (name, hub, facing, radius, thick, count, spokes) in enumerate(ORBS):
-        pins = pins_for(rock, hub, V(*facing), radius * 1.02, count, 8 if name == "Throne" else 13)
+        pins = THRONE_PINS if name == "Throne" else pins_for(rock, hub, V(*facing), radius * 1.02, count, 13)
         made.append(orb(rock, name, hub, V(*facing), radius, thick, pins, seed=11 + k, spokes=spokes))
+    if rock.den:
+        made += den(rock, made[0])
     drapes = Silk("Drapes", 3)
     for k, (a, b, high, sag, thick) in enumerate(DRAPES):
         drape(rock, drapes, a, b, high, sag, thick, 7 + k * 6)
@@ -406,6 +483,19 @@ def plan(rock):
         print("  corner", np.round(corner), size)
     made.append(roof)
     return made
+
+
+def write_dress(parts):
+    """What the cave's dress lays its `Silk` folder from: where each mesh stands and its upload. An upload is kept while its mesh is the one that was uploaded (`made`: the file's own mark); a new one waits for its id (`mesh` empty: the dress leaves it out and says so)."""
+    before = json.load(open(DRESS)) if os.path.exists(DRESS) else {}
+    known = {p["name"]: p for p in before.get("parts", [])}
+    rows = []
+    for part in parts:
+        made = hashlib.sha256(open(part["mesh"], "rb").read()).hexdigest()[:16]
+        old = known.get(part["name"], {})
+        rows.append(dict(name=part["name"], at=[round(float(v), 4) for v in part["at"]], size=[round(float(v), 4) for v in part["size"]], triangles=part["triangles"], made=made, mesh=old.get("mesh", "") if old.get("made") == made else ""))
+    about = "The Spider Queen's silk in her cave (Maps.md 21), written by tools/maps/webs.py: each mesh, its middle in the map, its size, and its upload (`mesh`: rbxassetid://...; Assets/models/Maps/SpiderCave/webs/<name>.glb). `pictures`: silk.png and light.png there."
+    json.dump(dict(about=about, pictures=before.get("pictures", dict(silk="", light="")), parts=rows), open(DRESS, "w"), indent=1)
 
 
 def main(path, out):
@@ -436,7 +526,13 @@ def main(path, out):
                 np.savez_compressed(os.path.join(out, f"Throne{kind}.npz"), P=P[F], N=N[F][:, 0], UV=T[F])
                 if not kind:
                     np.savez_compressed(os.path.join(out, "ThroneLines.npz"), hub=made.hub, right=made.right, up=made.up, facing=made.facing, radius=made.radius, long=[len(v) for v in made.lines], lines=np.concatenate(made.lines))
+        if made.name == "Den":
+            np.savez_compressed(os.path.join(out, "DenLines.npz"), hub=DEN, long=[len(v) for v in made.lines], lines=np.concatenate(made.lines))
+        elif made.name == "DenRopes":
+            np.savez_compressed(os.path.join(out, "DenRopes.npz"), lines=np.array(made.lines))
     json.dump(parts, open(os.path.join(out, "parts.json"), "w"), indent=1)
+    if os.path.abspath(out) == OUT:
+        write_dress(parts)
     print(f"{total} triangles, {len(parts)} meshes, FAULTS {faults}")
 
 

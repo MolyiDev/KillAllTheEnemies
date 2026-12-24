@@ -4067,6 +4067,9 @@ and then throwing it ... they need to feel human". `StationController/Photo` (ac
 - **A look at somebody who passes behind you goes round the back of the head**: let go of them before they do (a head
   turned 9 degrees in a frame).
 - **Key a gesture's peak for the time its spring needs**: beckons 0.25 s apart never got up. One raise, held, one scoop.
+- **GOOBER's hands on the flash are "absolute cinema"** (the user, 2026-12-24, with Scorsese's picture: "instead of their arms being diagonal they need to be rect, so people makes memes of it"): upper arms straight out, forearms straight up, palms at the lens, dead still. `cheese` in
+  `Assets/models/TraderRobot/anim/axle/axle_clips.py` (`CINEMA`: the upper arm opened 55 degrees out of its plate, for this pose alone); `one_clip.py Cheese` and `film_quick.py film Cheese` make it again without touching the others. The photo after the T-Rex (`Assets/cinematics/bravo_home`) plays the same clip.
+  The print's picture is taken again with it (`photo.sh picture`, `picture_upload.py`), and a film's local copy of a repainted model needs its mesh as well as its paint (the trophy head came out scrambled).
 
 ## 71. The same four people in the dig, the crystal and the photo (squad Bravo's tells, 2026-12-21, filmed in ror through the game's own Dig and Field)
 
@@ -4231,6 +4234,13 @@ python3 clip_verify.py dump && heavy blender -b --factory-startup --python clip_
     and whatever would touch the floor first lets go first.
   - **A clip the user passed is kept as numbers** (`moves/liked/`): run again after the kit had changed, two of them had moved by up to 1.6 units, found only by comparing with the baked file (`check_bake.py`). Compare before every new bake.
 
+### Into the game (2026-12-24; read back exactly, seen in Studio in Edit, not playtested)
+- **One tool, for him or for a scene**: `Assets/models/Bosses/TRex/story/game/clips.py <folder of .npz bone frames> <set> --go --place=game` bakes, exports, uploads, fetches what Roblox made of each FBX, holds every bone of 60 keyframes against the frames (all 26: 0.0000 studs off) and places them. A clip made again takes its line out of `game/ids.json` first.
+- **One Animator moves several skinned meshes**: the bones hang under `Bone` alone, every other mesh is skinned to the same names and tied to it by a WeldConstraint `SkinJoint` (as the old Neon was). It works with every part anchored (`Active` reads false), and on a body whose whole travel is in its Hips, 430 studs off. A scene's rig can hold its bones in a Part nobody sees.
+- What rides him by its size (the heart beats) is never skinned: a loose part put on the bone each frame, its pivot the point it beats about.
+- An imported clip says Loop = true and priority Action: set both on the track.
+- **His Death does not end where his Rebuild begins** (0.31 studs lower, the left forearm turned): a prop swapped for him is made in both poses (`WreckFallen`, `WreckHeap`) and changed while nobody sees it.
+
 ## 78. Six boss scenes filmed offline on the real map: a stage, a brief, one maker a scene (the T-Rex's story, 2026-12-24, not judged)
 
 `Assets/cinematics/trex_story/` (its README is the manual, the user's likes for scenes in one list, and each scene's beats).
@@ -4268,3 +4278,96 @@ python3 clip_verify.py dump && heavy blender -b --factory-startup --python clip_
   (a red light reaches only what is right by its source; a near-white key for the bone, cold for the rest), the kit's silk bursts reading as lightning up close (a quarter of them), a white square where a spark's core is seen from 5 studs, green dust off moss (`floorColor`).
 - **What made the best moments**: a thing that waits (the blade tapping the skull before it goes through it; the eye alone in the dark for 0.3 s before the light finds the face); the last light being her eyes, on us; a fall followed by her own light on the walls until it is a point, and a count of two before it comes on again far below.
 - **A call needs a messenger**: the light her taps send runs down a thread to the floor, and there the first wave climbs out. The bone shaken off the shell does the same. The lens follows the messenger, so one unbroken move crosses the whole cave and what comes is caused by what was seen.
+
+### Round 3: what the user sent back, and why (2026-12-24, sent, not judged)
+
+- **"She seems flying": a creature needs its ground, and it must be in the map.** Her silk was thin lines strung for the film. The cave got her webs first (Maps.md 21), then she could stand: `WEB.frame` for her root, `WEB.snap` for each blade, and the silk bending and ringing under her (18 to 26 bones on one mesh). A film's set is made before the film.
+- **"Appears in a snap, moving its entire body": no body is shown as one piece sliding.** One leg lifts, reaches, tests, takes hold; only then does the body come after it, in a haul. The glimpse in a flash of light became an outline climbing for eight seconds, and it is stronger and still not too revealing: never lit whole.
+- **"It goes through a lot of things": measured, not looked for.** `Scene.through()` asks every 0.1 s which of her skin is in rock, in the floor, in the scene's blocks or in another body, by bone and depth. Last round's fall had her legs 3.5 studs in the walls for seconds and nobody had said so. It compares boxes: pieces that fly (a shell's bits) are asked on their real meshes.
+- **One light picture for all scenes of one place**: rock near black, one soft deep glow behind the web, the boss's own colour the only warm thing. An evenly lit cave was what made round 2 look flat beside the T-Rex's. No lamp's edge on a rock (it reads as a torch).
+- **A dead pose must read as an outline, and lie.** A spider on its back, eight legs closed over it like a hand, blades in, its face clear: found in stills and in black first, its lowest skin measured to 0.02 off the floor. The tangle before it hovered (sent back by me; the T-Rex's was sent back by the user for the same).
+- **A screech seen from the front is not a starfish**: one foreleg high and the other low, the body thrown forward at the lens, dragged back between the swells, the ribs open with fire between them. The game's square roar rings near a face read as a picture frame: one thin red ring behind her at each break of the voice (`Scene.ring`).
+
+### Round 4: jumps, a leg that spun, eyes and rays (2026-12-24, sent, not judged)
+
+The user: "she didn't take impulse", "like she is floating towards the web", "a strange twist", "goes through her head", "from the top left instead of the whole" (`Assets/cinematics/queen_story/ROUND4.md`).
+
+- **"No impulse" and "floating" are numbers** (`leap_speeds` in `Spider/story/moves/kit.py`). No impulse: a push of 0.10 s over 2.5 studs, right after being drawn BACK. Floating: left at 69 studs a second, slowed to 16 in the air, then snapped to 51 at the web.
+  What is right for a body 22 studs long: two sinkings (0.5 to 0.8 s), a tenth of a second of nothing, a push of 0.27 s over 9 studs with the pushing feet nailed and the speed only climbing, the flight begun at exactly that speed, one fall and nothing else in the air, an arrival at speed that the ground or the web takes.
+  Jumping spiders do it so (filmed at 5000 frames a second, PMC11883279): the front pairs come off and are held up first, the tail goes down, the fourth legs leave before the third.
+- **A push is seen from the side.** Straight from the front it cannot be: the lens swings 30 to 45 degrees off her line for the coil, then goes with the flight.
+- **A leg that twists is a knee going round its own leg** (`twist`, the same file): 48 degrees in one frame as it folded. Nothing else measured had shown it (its point and its hip moved smoothly).
+- **A roar is one held pose**: thrown once, planted; what moves is the head, the jaws, the ribs, the light. Going at the lens and back between swells read as wrong.
+- **A light belongs to what gives it.** An eye's glint stands before the skull, toward the lens, no wider than the head; a line across the picture is cut by the head and "goes through" it. Rays leave an opening from its middle line along its whole length; one whose foot is hidden is a line from nowhere.
+- **Nothing leaves on camera but into something**: over the roof's edge she was still in the picture as she was taken away. A dark mouth hides a body, and gives the last picture for nothing: her eyes in it.
+- **What lies on the floor moves only when something seen touches it.** A touch as light as a feather has no blow's ring under it.
+
+### Round 5: a roar out of the mouth, light that never snaps, two things at one time (2026-12-24, passed: "Good")
+
+**A scream is ONE** (the user, once it had sound: three swells "overworked and not something that she would do"). Hit at full at once, held as long as the creature's own recorded cry lasts (lay the cry's loudness beside `_push` first), ebbing, one slow sweep of the head, the lens drifting without a step; what flies goes on for as long as she has breath. Not a throw, a rest and a bigger throw.
+
+**What falls, falls straight**: 13 degrees of turn in a quarter-second fall, and a body turning on over feet already planted, read as a slide. A sweep or a lean is finished before the fall begins, the lens does not swing in it, and after a blow the body holds and only the head looks round.
+
+
+The user: "she just slides", "take out her pose in the webs", "I can see clearly how she rotates super fast", "one thing at a time when it should be the two things at the same time" (`Assets/cinematics/queen_story/ROUND5.md`; the roar and the eyes' star: VFX.md 132).
+
+- **A body goes nowhere its legs do not take it.** Her last way up was body and eight blades rising 17 studs as one piece, 39 studs a second, no leg changing its length. Measured now: a planted blade's slip (0.00) and the frames in which the body moves while no leg folds or opens (0).
+- **What comes down on its legs comes down WHILE they are planted.** All eight stood with the body 13 studs up, and then it sank. Now each blade that lands takes weight and lets her a step lower: 19.7 up at the first, 8.5 at the seventh, and the last blade and the belly are one blow.
+- **No display on the way to something**: she opened her legs at us on the web before jumping. A stop, a lifted head, an eye that catches, and into the coil.
+- **A turn that must not be seen is made with the place out of the frame**, never in the dark: the lens goes away with a cause (the tremor of the last blade let go) and comes back when she is turned. Dark is a setting on a player's screen. Film that part once with the light forced up.
+- **A thing that falls is one rigid body to the end** (`Piece` in `Spider/story/moves/m2_entrance.py`): its turning changes at a knock and nowhere else, and it lies on its broad side. A fall blended into a chosen pose stood on its edge and then snapped flat.
+- **One thing exists once**: the red Queen wears half of her old skull, so the shell has only the other half (`Torn`, story/moves/shell.py, cut on the same two planes). With both whole it read as a second spider.
+
+### Her own fight: EggBurst, the Haul, an Idle (2026-12-24, filmed in ror on her fight's stage, not judged by the user, not uploaded)
+
+`Assets/models/Bosses/Spider/story/moves/fight_haul.py` (its header has the commands; beats in `story/fight/clips.json`; films `story/preview/fight/clip_*.mp4`).
+
+- **A pull is read off the threads**: judged with plain rods for threads and webs from the first look (`Threads` there), from a player's eye. Each runs web, blade, jaws, always both lengths: a blade goes out for a new grip along a thread that stays taut, and nothing changes hands.
+- **Before weight is thrown back it is lost forward for 0.15 s** (the webs win); the second heave is bigger because it tears the pair of legs behind her blades off the floor, not because it is faster.
+- **An `out` ease starts at full speed**: thrown weight jumped 58 studs a second in one frame. `throw` (`1 - (1 - u^1.7)^3`) takes three or four frames to get going: 14.
+- **A move that ends in another's wind-up runs on into it** (the Haul has ScytheCross in it from its 0.65 s): no clip started in its middle, no return to standing between the heave and the blow.
+- **A kick has a side**: each egg throws her away from itself, abdomen, thorax, head 0.04 s apart, and the feet under it leave the floor. That is why each cluster has a clip of its own.
+- **The clip that hands over gives a function, not a pose** (`burst_end(t)`, t past the end): the next one blends out of it and has its place and its speed (0.0 apart, the same speed either side).
+- **Under the leg IK an Idle is only its body**: the bone Queen's leg taps never show in the game, and what is left moves 0.4 studs a second. `RedIdle`: 2.4, and 1.4 lower.
+
+### Her swing on one thread: ThreadUp, SwingPass, SwingApex, SwingFall, Dazed, GetUp (2026-12-24, filmed in ror without effects, not judged by the user, not uploaded)
+
+`Assets/models/Bosses/Spider/story/moves/fight_swing.py` (`write`, `check`, `seams`, `look`, `beats`); `story/work/swing/`: `show.py test` (every handover and top, Root by BossesCore's own functions), `film.py` (`LENS=with|player|lane|near:<degrees>`), `curves.py` (speeds as a picture).
+
+- **Clips that follow each other round and round are ONE motion cut up**: tracks that repeat every pass and change of thread, sampled once round. Each seam then has one pose and one speed with nothing blended. What enters it blends into the motion read at negative time.
+- **The legs are springs in her body's frame, run round until they repeat**: pushed by what her body feels (gravity less her own carrying) and by the air. That gives the streaming, the catching up and the weightless float; only where each leg wants to be is keyed.
+- **The body hangs by a rule, not by keys**: posed first, then moved so that the tail's tip is on the thread's line. The game keeps Root square to the thread, so that line is Root's own up axis.
+- **What cuts the floor is authored in the world** (a depth, and how far ahead of Root), then taken into her frame; first ask how far the hip can reach at each share. **The blades are not where Root is**: up to 16.6 studs ahead, so the blows are timed by the tips.
+- **A swing's pitch is one number whatever the lane's length**: a true pendulum pitches a 50 stud lane 68 degrees, and the same clip put its blades 4.3 studs under the floor.
+- **No foot is asked nearer its hip than the leg folds, nor further than it opens** (`within`, eased over 1.5 studs): past either end the solver clamps, and the knee jumped at up to 530 studs a second in one frame.
+- **Down is legs gone over**: each leg turned about the line from its hip to its tip until its knee is on the floor (`gone_over`). With only the belly down and the feet wide, she still read as a spider standing low.
+- **Round 2 of the fall (main: "too small": 0.32 s from low on the way down).** The thread gives on the way UP, so she is thrown. The throw is her body's own middle, measured (it had 0.75 of Root's speed, still being whipped round), on one pull worked out from where it must lie at the crash: 0.68 s, 156 studs a second a second. Checked so, nothing floats.
+  She tumbles by what is inside her (the abdomen that was pulled drops first, and that brings the nose over), lands on one shoulder, and that shoulder is why the skid turns her. **On her side she lies on her hips' roots**: the floor's rule must know them (they went 2.8 under).
+- **Still from 25 studs is still**: breath and a trembling leg were not seen. One leg drawn up, pushed on and slipping, and the head lifted and dropped are; her body never moves.
+- **Round 3 (the user: "she stops for a lot of time on the air"): a pendulum has no pause.** It is slow (under a quarter of its top speed) for about 0.25 s, at rest for one instant; ours stood 1.2 s, because the change of thread was a clip BETWEEN two passes. Now a pass ends where the next begins, and the turn is laid OVER the top, from share 0.775 of one to 0.225 of the next.
+  **A window over motions of different lengths is a share, not seconds**, and its clip runs on a clock with each motion's own pace at its ends (`turn_clock`): one clip then meets a pass of any length in pose and speed. The twist is all in Root and the clip only her answer, in two sizes a side.
+  A body still keeps moving where its path stands still: 19 studs a second at the least, from the whip nose up to nose down. **Draw the speeds as curves**: the last corner (a blade torn out of the floor) was plain there and in no film.
+- **A passed clip that leaves a remade one**: the old motion's controls are kept as numbers (`fight_takes/swing_round1.npz`) and the new one passes through them at that share, so the passed clip moved 0.0.
+- `twist` says 180 degrees in one frame of a leg folded shut, as its knee crosses the line it is measured from: look at the sharpest change of speed beside it.
+
+## 80. A body swapped for another in the middle of its clip (the tutorial's beam breaking the T-Rex, 2026-12-24, filmed in ror, not playtested)
+
+`TutorialController/Wreck`; offline `Assets/cinematics/wreck/cannon.sh` and `skull.sh` (before and after in `Assets/models/Bosses/TRex/story/preview/game/tutorial_scene*`).
+
+- **Two rigs on one skeleton trade places in one frame**: the new one waits parented and far away with its clip loaded, takes every bone's `Transform` off the old one, and the clip starts under an `inertialBlend` from that pose. Its Root goes through each rig's OWN rest and box
+  (`GetExtentsSize`): the wreck's box is not the whole one's.
+- **The client's own flash is the moment, the server's kill only lets him fall**: the kill comes a ping later, when the white is half gone. Until it does the new body's clip runs at 0.12 of its speed, which reads as the blow holding him (filmed at 0.45 s late).
+- **The Death's last frame is not the Rebuild's first** (0.31 studs, one forearm): the heap that takes the body's place is the Death's (`WreckFallen`), changed for the Rebuild's while nobody looks. The whole T-Rex's heap popped there (frame to frame difference 8, against 1.2 round it), the wreck's does not.
+- **Pieces off a blow under a white screen go UP** (28 to 58 studs a second): thrown flat they were down before the white let go of the picture. None at the lens: a bone there is a wall of a few pixels.
+
+## 81. A film taken into the game as it is, and what the first look beside it showed (the T-Rex's scenes, 2026-12-24, filmed in ror through the game's own module, not playtested)
+
+How it is built: Architecture.md, "The missions' story scenes". The lens came out exact (0.000 studs off) because the film had been made on the game's own camera path; everything else was found by laying both frames at the same second on one sheet:
+
+- **A white flash lies under the letterbox**, or the bars go grey on every blow.
+- **Particles take the low sun with no shadow on them**: sand thrown at dusk came out orange. It takes none of the place's light and the floor's colour in shade.
+- **A burst's sparks hang in the air for a second, and a lens that goes in through them meets one**: a square of light covered his face for half a second. They are swept as his heart knocks, a beat that hides it. What a breath pulls in is never pulled past the lens.
+- **Studs run along a mesh's own axes**: a print that lies at 40 degrees is written in its own frame and turned as it is placed.
+- **What a lamp's shadows need still casts one**: with his heart's shadow off, the lamp beside it burnt his leg white.
+- **A long clip's travel is in the bones, the rig stands where the scene ENDS**: then handing him to his Idle is a clip swapped for another in place, under the last black.
+

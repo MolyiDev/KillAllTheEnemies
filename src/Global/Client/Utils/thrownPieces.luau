@@ -103,6 +103,7 @@ export type TPool = {
 local random = Random.new()
 -- Every pool made in Workspace (none in another world), for ClearAll; weakly, so a pool its owner drops goes.
 local pools: { [TPool]: true } = setmetatable({}, { __mode = "k" }) :: any
+local isHushed = false
 
 -- A pool of at most `limit` pieces at a graphics scale of 1, their parts under a Folder `name` in Workspace, or in
 -- `place` (another world, on its flat floor: brokenFloor.TPlace's).
@@ -143,10 +144,15 @@ local function roomAt(position: Vector3): TRoom?
 	return nil
 end
 
+-- While `isOn` no brick is heard to land (a story scene that has its own sounds for what it breaks).
+function thrownPieces.Hush(isOn: boolean)
+	isHushed = isOn
+end
+
 -- A pool of stud bricks sets this as its Landed. One bag for every pool, so SoundsCore's merge caps a wave dying
 -- together, wherever its bricks came from.
 function thrownPieces.BrickLanded(position: Vector3, bounces: number)
-	if bounces ~= 1 then return end
+	if bounces ~= 1 or isHushed then return end
 	local room = roomAt(position)
 	if room and room.IsHushed then return end
 	SoundsCore.PlayWorldRandom(Tune.BRICK_SOUND_GROUP, Tune.BRICK_SOUND, position)

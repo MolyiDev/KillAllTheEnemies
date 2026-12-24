@@ -34,6 +34,8 @@ local progress = 1
 local keptProgress = 1
 local isFading = false
 local lastAt = 0
+-- Hidden by Cut: its content was never put in a fade.
+local isCut = false
 
 -- `content` in a screen-sized frame that fades with every screen's UI.
 function UiFade.Group(content: { any }): { Instance }
@@ -84,7 +86,34 @@ end
 function UiFade.SetHidden(isHidden: boolean)
 	if isHidden == UiFade.IsHidden() then return end
 	UiFade.IsHidden(isHidden)
+	if isCut then
+		isCut = false
+		progress, keptProgress = 0, 0
+		UiFade.Shown(0)
+		UiFade.KeptShown(0)
+	end
 	wake()
+end
+
+-- Every screen's UI out, or back, at once, for a scene that begins on a cut and ends under black: a fade puts all of the
+-- HUD in groups and takes it out again, and each way is a long frame (31 ms and 21 on a PC). SetHidden brings one cut
+-- out back with its fade.
+function UiFade.Cut(isHidden: boolean)
+	if isHidden == UiFade.IsHidden() then return end
+	if not isHidden and not isCut then
+		UiFade.SetHidden(false)
+		return
+	end
+	UiFade.IsHidden(isHidden)
+	-- Part way through a fade, or with a piece kept up: the fade it is.
+	if isHidden and (isFading or progress < 1 or UiFade.IsKept()) then
+		wake()
+		return
+	end
+	isCut = isHidden
+	UiFade.IsUp(not isHidden)
+	UiFade.IsKeptUp(not isHidden)
+	GuiService.TouchControlsEnabled = not isHidden
 end
 
 -- The GroupKept pieces stay up (or come back) through a hide while `isKept`.

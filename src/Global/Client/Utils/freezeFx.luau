@@ -20,6 +20,7 @@ local Workspace = game:GetService("Workspace")
 local GraphicsQualityController = require(script.Parent.Parent.Controllers.GraphicsQualityController)
 local burstLayers = require(script.Parent.burstLayers)
 local kitLayers = require(script.Parent.kitLayers)
+local rayShape = require(script.Parent.rayShape)
 local sightCast = require(ReplicatedStorage.GlobalShared.Utils.sightCast)
 local Components = require(ReplicatedStorage.GlobalShared.ECS.Components)
 local Tags = require(ReplicatedStorage.GlobalShared.ECS.Tags)
@@ -179,7 +180,7 @@ local Tune = table.freeze({
 	STREAK_WIDTH = 0.22,
 	STREAKS = 48,
 	-- The ray: its ribbons' widths (studs) at rest, inside to out (an Edge of deep blue under the body, VFX.md 68's
-	-- value gap). It leaves the crystal NECK of its width and opens to all of it over NECK_REACH studs (at full width
+	-- value gap). It leaves the crystal thin and opens to all of it over NECK_REACH studs (rayShape; at full width
 	-- beside its own camera it was a pane over half the screen). It reaches its end in RAY_REACH, OVERSHOOT times as
 	-- wide, settles over RAY_HOLD, then collapses over RAY_FADE, each ribbon GOES of the way through it (the band of light
 	-- first, the core a hairline to the end).
@@ -199,7 +200,6 @@ local Tune = table.freeze({
 		RayStream = 0.6,
 		RayMotes = 0.75,
 	} :: { [string]: number }),
-	NECK = 0.3,
 	NECK_REACH = 9,
 	RAY_REACH = 0.06,
 	RAY_HOLD = 0.14,
@@ -297,8 +297,7 @@ type TRay = {
 	Mid: Attachment,
 	End: Attachment,
 	Muzzle: Attachment?,
-	Near: { [string]: Beam },
-	Far: { [string]: Beam },
+	Ribbons: { [string]: Beam },
 	From: Vector3,
 	Unit: Vector3,
 	Length: number,
@@ -363,8 +362,8 @@ type TShard = {
 local kit = kitLayers.New({})
 local rays: { TRay } = {}
 local spareRays: { TRay } = {}
--- Each textured ribbon's repeat length along the ray (its template's), by name.
-local neckTextures: { [string]: number } = {}
+-- The ribbons that are rows of pixels racing down the ray.
+local ROWS = table.freeze({ RayStream = true, RayMotes = true }) :: { [string]: boolean }
 local charges: { [Model]: TCharge } = {}
 -- Every streak in the air, all charges', for its cap.
 local streaks: { TStreak } = {}
@@ -784,21 +783,17 @@ end
 
 -- ============================== The ray ==============================
 
--- A neck's ribbons hold the strength their template starts at: a template fades out at its far end (the ray's tip), and
--- a neck faded that way left a gap where it meets the rest.
-local function cloneRibbons(found: Instance, a0: Attachment, a1: Attachment, isNeck: boolean): { [string]: Beam }
+-- Each ribbon one Beam, its opening in its picture (rayShape): a neck and a rest end to end met at a line. The rows of
+-- pixels start half way up it.
+local function cloneRibbons(found: Instance, a0: Attachment, mid: Attachment, a1: Attachment): { [string]: Beam }
 	local ribbons = {}
 	for name in Tune.WIDTHS do
 		local template = found:FindFirstChild(name)
 		if not template or not template:IsA("Beam") then continue end
 		local ribbon = template:Clone()
-		if isNeck then
-			ribbon.Transparency = NumberSequence.new(template.Transparency.Keypoints[1].Value)
-			if template.Texture ~= "" and template.TextureMode == Enum.TextureMode.Wrap then
-				neckTextures[name] = template.TextureLength
-			end
-		end
-		ribbon.Attachment0 = a0
+		local isRow = ROWS[name] == true
+		if not isRow then rayShape.Dress(ribbon, name == "RayGlow") end
+		ribbon.Attachment0 = if isRow then mid else a0
 		ribbon.Attachment1 = a1
 		ribbon.Enabled = false
 		ribbon.Parent = Workspace.Terrain
@@ -822,8 +817,7 @@ local function newRay(): TRay?
 		Mid = mid,
 		End = a1,
 		Muzzle = nil,
-		Near = cloneRibbons(found, a0, mid, true),
-		Far = cloneRibbons(found, mid, a1, false),
+		Ribbons = cloneRibbons(found, a0, mid, a1),
 		From = Vector3.zero,
 		Unit = -Vector3.zAxis,
 		Length = 0,
@@ -838,10 +832,7 @@ local function newRay(): TRay?
 end
 
 local function releaseRay(ray: TRay)
-	for _, ribbon in ray.Near do
-		ribbon.Enabled = false
-	end
-	for _, ribbon in ray.Far do
+	for _, ribbon in ray.Ribbons do
 		ribbon.Enabled = false
 	end
 	ray.Muzzle = nil
@@ -982,28 +973,17 @@ local function stepRay(ray: TRay, now: number): boolean
 	local shown = span * reach
 	local neck = math.min(Tune.NECK_REACH * (if ray.IsClose then 0.6 else 1), span * 0.4, shown)
 	ray.Start.WorldPosition = start
-	ray.Mid.WorldPosition = start + way * neck
+	-- Where its rows of pixels start: half way up its neck.
+	ray.Mid.WorldPosition = start + way * neck / 2
 	ray.End.WorldPosition = start + way * shown
 
-	-- The neck and the rest are cloned from the same templates, so they share names.
-	for name, ribbon in ray.Near do
-		local far = ray.Far[name]
+	for name, ribbon in ray.Ribbons do
 		local full = Tune.WIDTHS[name] * ray.Width * widthOf(name, age)
-		ribbon.Width0 = full * Tune.NECK
+		ribbon.Width0 = if ROWS[name] then full * rayShape.OpenAt(neck / 2, neck) else full
 		ribbon.Width1 = full
-		far.Width0 = full
-		far.Width1 = full
-		-- A textured neck ends on a whole repeat of its texture, so the pattern runs on into the rest unbroken.
-		local repeatLength = neckTextures[name]
-		if repeatLength and neck > 0.05 then
-			local fitted = neck / math.max(1, math.round(neck / repeatLength))
-			if math.abs(ribbon.TextureLength - fitted) > 1e-3 then ribbon.TextureLength = fitted end
-		end
+		if not ROWS[name] then rayShape.Fit(ribbon, shown, neck) end
 		local isOn = full > 0.005
-		if ribbon.Enabled ~= isOn then
-			ribbon.Enabled = isOn
-			far.Enabled = isOn
-		end
+		if ribbon.Enabled ~= isOn then ribbon.Enabled = isOn end
 	end
 	return true
 end

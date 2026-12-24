@@ -940,7 +940,9 @@ Assets/models/Lobby/RecoveryBay/film.sh [WxH]     # the offline film it was desi
 - **It has a light of its own** (`src/Game/Server/Utils/mapLight.luau`, laid by `arenaMap` from the server; the tools draw with the same file,
   `MAP=SpiderCave render.py`). Nothing in `Ceiling` casts a shadow, so a faint cold sun falls through the roof: tops
   are told from sides, a body has a shadow, and the lowest graphics (no shadows) looks the same. The place's Saturation
-  0.85 turned the whole cave pink under one orange lantern: 0.25 here. His 40 lights are 31: a warm one in each lantern (the cold ones are the
+  0.85 turned the whole cave pink under one orange lantern: 0.25 here. **Dark since 2026-12-24** (the user: "more dark like the cinematics, not that much"; the darkest of three, `preview/dark/`): the first two tries did not look darker,
+  because the LANTERNS light the floor (1.3 to 0.78 with it) and any `Haze` or a lit Atmosphere colour is a pale fog over the dark. The scenes write every value of their own, so none of it reaches them, but their lantern share is of the
+  map's brightness: change that and it changes in the dress, in Studio's map, in `queen_story/game/{export.py,stage.luau}`, and her six are exported again. The hung shell's tint (`hungShell`, `TONE`) is judged against it too. His 40 lights are 31: a warm one in each lantern (the cold ones are the
   crystals' own, drawn by the clients).
 - **Two ways up to every deck, at opposite ends**, so a squad runs in rings: his four stairs made again and four of ours.
   A stair's wall never stands at another's head, and the ground is level at its foot.
@@ -954,11 +956,16 @@ Assets/models/Lobby/RecoveryBay/film.sh [WxH]     # the offline film it was desi
   unseen `Anchor` whose Y is the way it grows and, for whoever opens the map in Studio, its look (`arenaMap` takes it off; every
   client draws its own). The dress puts one on the rock face nearest each of his 31 that holds all of its base, and eight more over
   the open floor (`HUNG_OVER`). Broken, a floor one opens its floor; all grow back at each rest. `crystals break|grow` in the console.
-- **Her webs** (2026-12-24, asked for by the user "in the web style of the web of fortune place"; shown, NOT YET IN THE MAP): `tools/maps/webs.py <built map>` makes them with the Web of Fortune's own kit (section 17, round 9) into
+- **Her webs** (2026-12-24, asked for by the user "in the web style of the web of fortune place"; in the dress since the same day): `tools/maps/webs.py <built map>` makes them with the Web of Fortune's own kit (section 17, round 9) into
   `Assets/models/Maps/SpiderCave/webs/`: her GREAT WEB (48 studs across, upright behind the squad's landing: the map's one landmark, and where she sits in her scenes), three small ones between pillars, a drape, ten cobwebs in the steps of the roof. 27,000 triangles in 11 meshes, nothing collides.
   Each rope goes where a ray finds rock. It prints its faults, which must be 0: ends in the air, threads through rock or crystal, silk where a drill comes through, silk lower than 11 over a floor.
   What did not work: long drapes across the play area (nearly straight, laddered: bridges), sails whose feet stand on the floor, a hub in the sheet's middle when one side has no tie (it is the middle of its outline). Silk is near white only with a faint light of its own (emissive 0.3, cold): in the cave's shade it went a dull violet.
-  `webs_place.luau` lays them in a built map to be drawn. Left: upload, a `Silk` folder in the dress, a phone's frame rate.
+  `webs_place.luau` lays them in a built map to be drawn from the files. The dress lays them from their uploads: `dress/SpiderCave.silk.json`, which `webs.py` writes (where each stands; an upload's id is kept only while its mesh is the same) and
+  `silk.luau` reads into the map's `Silk` folder. **After a build that moves any rock**: `den.luau`'s cut is in the dress already, so `webs.py <built map>`, upload what it lists with no id, build again. Counted: 13 meshes and 31,708 triangles, and 25 parts of the den; below High the client drops the roof's
+  cobwebs and the small webs' drops (`MapCrystalsController`'s `trimSilk`): 8 meshes, 21,858. Not measured on a phone. What drills or smashes down through the roof keeps out from over a web (`roofSites`, by each mesh's box): 116 spots left for the giant drill in ten areas, 1,853 for the Gem Drill (`tools/ree/roofsites.sh`).
+- **Her den** (2026-12-24, round 4 of her films; in the dress since the same day, cut once the crystals are hung): a shaft 20 studs square cut up into the roof right over the top of her great web, black at its end. The user asked whether she "would need to be always there in the map": between scenes she is in it, so nothing of her stands in the map.
+  `lune run tools/maps/den.luau <built map> <out>` cuts it (each rock over the square laid again as strips round it, its corners stepped, its walls going dark to black Neon) BEFORE `webs.py`, which then hangs its silk (`Den`, a funnel tied to the roof; `DenRopes`, five ropes to the web's top, on their own so that a scene may move or cut them).
+  The great web's ties are written down in `webs.py` (`THRONE_PINS`): a new hole near a web moves what the rays find, and with it every thread her blades stand on. Films: `DEN` in `Assets/cinematics/queen_story/kit.py`. Preview: `preview/den.png`.
 - **The stall**: `SpiderCave.stall.json`, Fossil Dig's own layout turned, on the main floor (`tools/maps/stall.luau`
   lays any map's, its chest's hole and Lid).
 - **What falls out of a sky elsewhere drills**: the pods, the upgrade pod and GOOBER come in through the roof and leave down through the floor (VFX.md
@@ -977,3 +984,5 @@ Assets/models/Lobby/RecoveryBay/film.sh [WxH]     # the offline film it was desi
 - **What has no drill smashes straight down through the roof** and leaves a hole wherever it came (`Client/Utils/roofBreak`, `boreHoles.Make`; VFX.md 127): the Cursed Totem, the Hot
   Potato. Nothing of it is in the map: each client cuts its own rock (`rockCut`), so **every roof slab and ground cell must stand square to the world**.
 - A chest's stream of light goes up through the rock (seen from anywhere under it), and the Queen's thread comes out of it with no hole.
+- **Its rock is a kit for a scene's own set** (the T-Rex's den in mission 4's opening, 2026-12-24, `Assets/cinematics/trex_story/den.py`): three blues of square slabs (4c6f82 most, 567e94, 618ea6), a pillar stepped from a wide foot with needles beside it, roof let down in three steps, boulder piles of
+  7 lavender bricks, the azure crystals on ledges and roof. What made it read as this cave and not a box: **depth behind a dark near edge** (a lit hall with pillars past the pocket), light in pools, and no single flat wall. Made for one lens, it is checked by rays from it (none may find nothing) and keeps only the faces it sees (a quarter of them).

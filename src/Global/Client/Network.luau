@@ -456,6 +456,7 @@ export type Server_Rest_Player_Type = Player
 export type Server_Rest_Pod_Vec_Type = Vector3
 export type Server_Rest_Pod_Type = { At: Vector3, Yaw: number }
 export type Server_Tricks_CharacterInstanceId_Type = number
+export type Server_Tricks_EnemyInstanceId_Type = number
 export type Server_Tricks_Vec_Type = Vector3
 export type Server_Events_EnemyInstanceId_Type = number
 export type Server_Events_DataId_Type = number
@@ -3377,9 +3378,9 @@ function SerdesFunctions.Server_Cutscenes_ReadEVENT_Skipped(): (nil)
 	return Value
 end
 
-function SerdesFunctions.Server_Cutscenes_ReadEVENT_Arrival(): ({ Player }, { { At: Vector3, Yaw: number } })
-	-- Read BLOCK: 4 bytes
-	local BLOCK_START = Read(4)
+function SerdesFunctions.Server_Cutscenes_ReadEVENT_Arrival(): ({ Player }, { { At: Vector3, Yaw: number } }, Vector3?)
+	-- Read BLOCK: 5 bytes
+	local BLOCK_START = Read(5)
 	-- START ARRAY
 	local Length = buffer.readu16(RecieveBuffer, BLOCK_START + 0)
 	if Length < 0 then error(`Expected "Length" to be larger than 0, got {Length} instead.`) end
@@ -3422,7 +3423,16 @@ function SerdesFunctions.Server_Cutscenes_ReadEVENT_Arrival(): ({ Player }, { { 
 		table.insert(Value2, Item_1)
 	end
 	-- END ARRAY
-	return Value1, Value2
+	local Value3
+	if buffer.readu8(RecieveBuffer, BLOCK_START + 4) == 1 then
+		-- Read BLOCK: 12 bytes
+		local BLOCK_START = Read(12)
+		local X = buffer.readf32(RecieveBuffer, BLOCK_START + 0)
+		local Y = buffer.readf32(RecieveBuffer, BLOCK_START + 4)
+		local Z = buffer.readf32(RecieveBuffer, BLOCK_START + 8)
+		Value3 = Vector3.new(X, Y, Z)
+	end
+	return Value1, Value2, Value3
 end
 
 function SerdesFunctions.Server_Cutscenes_ReadEVENT_Extraction(): ({ Player }, { { At: Vector3, Yaw: number } })
@@ -3658,16 +3668,22 @@ function SerdesFunctions.Server_Rest_ReadEVENT_Ended(): (nil)
 	return Value
 end
 
-function SerdesFunctions.Server_Tricks_ReadEVENT_Fired(): (number, number, Vector3)
-	-- Read BLOCK: 15 bytes
-	local BLOCK_START = Read(15)
+function SerdesFunctions.Server_Tricks_ReadEVENT_Fired(): (number, number, Vector3, number?)
+	-- Read BLOCK: 16 bytes
+	local BLOCK_START = Read(16)
 	local Value1 = buffer.readu16(RecieveBuffer, BLOCK_START + 0)
 	local Value2 = buffer.readu8(RecieveBuffer, BLOCK_START + 2)
 	local X = buffer.readf32(RecieveBuffer, BLOCK_START + 3)
 	local Y = buffer.readf32(RecieveBuffer, BLOCK_START + 7)
 	local Z = buffer.readf32(RecieveBuffer, BLOCK_START + 11)
 	local Value3 = Vector3.new(X, Y, Z)
-	return Value1, Value2, Value3
+	local Value4
+	if buffer.readu8(RecieveBuffer, BLOCK_START + 15) == 1 then
+		-- Read BLOCK: 2 bytes
+		local BLOCK_START = Read(2)
+		Value4 = buffer.readu16(RecieveBuffer, BLOCK_START + 0)
+	end
+	return Value1, Value2, Value3, Value4
 end
 
 function SerdesFunctions.Server_Tricks_ReadEVENT_Charged(): (number, number)
@@ -5707,6 +5723,8 @@ if not RunService:IsRunning() then
 		Tricks = {
 			CharacterInstanceId = {
 			},
+			EnemyInstanceId = {
+			},
 			Vec = {
 			},
 			Fired = {
@@ -7445,14 +7463,14 @@ Reliable.OnClientEvent:Connect(function(Buffer: buffer, Instances: {Instance})
 				table.insert(Queue.Reliable[179], {Value} :: {any})
 			end
 		elseif Index == 180 then
-			local Value1: { Player }, Value2: { { At: Vector3, Yaw: number } } = SerdesFunctions.Server_Cutscenes_ReadEVENT_Arrival()
+			local Value1: { Player }, Value2: { { At: Vector3, Yaw: number } }, Value3: Vector3? = SerdesFunctions.Server_Cutscenes_ReadEVENT_Arrival()
 			if Events.Reliable[180] ~= nil then
-				task.spawn(Events.Reliable[180], Value1, Value2)
+				task.spawn(Events.Reliable[180], Value1, Value2, Value3)
 			else
 				if #Queue.Reliable[180] > 256 then
 					warn("[Blink]: Event queue of \"Arrival\" exceeded 256, did you forget to implement a listener?")
 				end
-				table.insert(Queue.Reliable[180], {Value1, Value2} :: {any})
+				table.insert(Queue.Reliable[180], {Value1, Value2, Value3} :: {any})
 			end
 		elseif Index == 181 then
 			local Value1: { Player }, Value2: { { At: Vector3, Yaw: number } } = SerdesFunctions.Server_Cutscenes_ReadEVENT_Extraction()
@@ -7575,14 +7593,14 @@ Reliable.OnClientEvent:Connect(function(Buffer: buffer, Instances: {Instance})
 				table.insert(Queue.Reliable[192], {Value} :: {any})
 			end
 		elseif Index == 193 then
-			local Value1: number, Value2: number, Value3: Vector3 = SerdesFunctions.Server_Tricks_ReadEVENT_Fired()
+			local Value1: number, Value2: number, Value3: Vector3, Value4: number? = SerdesFunctions.Server_Tricks_ReadEVENT_Fired()
 			if Events.Reliable[193] ~= nil then
-				task.spawn(Events.Reliable[193], Value1, Value2, Value3)
+				task.spawn(Events.Reliable[193], Value1, Value2, Value3, Value4)
 			else
 				if #Queue.Reliable[193] > 256 then
 					warn("[Blink]: Event queue of \"Fired\" exceeded 256, did you forget to implement a listener?")
 				end
-				table.insert(Queue.Reliable[193], {Value1, Value2, Value3} :: {any})
+				table.insert(Queue.Reliable[193], {Value1, Value2, Value3, Value4} :: {any})
 			end
 		elseif Index == 194 then
 			local Value1: number, Value2: number = SerdesFunctions.Server_Tricks_ReadEVENT_Charged()
@@ -10857,7 +10875,7 @@ local Returns = table.freeze({
 				end
 			},
 			Arrival = {
-				On = function(Listener: (Value1: { Player }, Value2: { { At: Vector3, Yaw: number } }) -> ()): () -> ()
+				On = function(Listener: (Value1: { Player }, Value2: { { At: Vector3, Yaw: number } }, Value3: Vector3?) -> ()): () -> ()
 					Events.Reliable[180] = Listener
 					for Index, Arguments in Queue.Reliable[180] do
 						task.spawn(Listener, table.unpack(Arguments))
@@ -11050,10 +11068,12 @@ local Returns = table.freeze({
 		Tricks = {
 			CharacterInstanceId = {
 			},
+			EnemyInstanceId = {
+			},
 			Vec = {
 			},
 			Fired = {
-				On = function(Listener: (Value1: number, Value2: number, Value3: Vector3) -> ()): () -> ()
+				On = function(Listener: (Value1: number, Value2: number, Value3: Vector3, Value4: number?) -> ()): () -> ()
 					Events.Reliable[193] = Listener
 					for Index, Arguments in Queue.Reliable[193] do
 						task.spawn(Listener, table.unpack(Arguments))

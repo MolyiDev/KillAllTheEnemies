@@ -10,6 +10,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local MapsCore = require(ReplicatedStorage.GlobalShared.Core.MapsCore)
 local PrizesCore = require(ReplicatedStorage.GlobalShared.Core.PrizesCore)
+local EEnemiesIds = require(ReplicatedStorage.Types.Enums.Data.EEnemiesIds)
 local ERarities = require(ReplicatedStorage.Types.Enums.ERarities)
 local TData = require(ReplicatedStorage.Types.TData)
 local TProfile = require(ReplicatedStorage.Types.TProfile)
@@ -56,21 +57,23 @@ local RELIC_PRIZES: { [number]: { Gems: number, Xp: number } } = table.freeze({
 -- The achievement of the whole index: what everything found gives is its prizes.
 IndexCore.WHOLE = "Curator"
 
--- The bosses (enemy Ids, each as the type it counts as) of every mission played.
+-- The bosses (enemy Ids) of every mission played: each itself, and the type it counts as.
 local PLAYED_BOSSES = (function()
 	local played: { [number]: true } = {}
 	for _, mission in DataCore.Missions.All do
 		local map = MapsCore.MAPS[mission.MapName]
 		for _, bossId in mission.Bosses or (if map then map.Bosses else {}) do
+			played[bossId] = true
 			played[DataCore.KindOf(bossId)] = true
 		end
 	end
 	return table.freeze(played)
 end)()
 
--- Whether a boss (its data Id) can be met: some mission has it, in whatever version.
+-- Whether a boss (its data Id) can be met: some mission has it, in whatever version. Asked of one version (the Crystal
+-- T-Rex), that one alone.
 function IndexCore.IsBossPlayed(bossId: number): boolean
-	return PLAYED_BOSSES[DataCore.KindOf(bossId)] == true
+	return PLAYED_BOSSES[bossId] == true
 end
 
 -- An event's prop and a treasure body are the index's events, never its monsters.
@@ -133,11 +136,20 @@ local function newPage(order: number, name: TPageName, records: { any }, achieve
 end
 
 local BOSSES = enemies(true)
--- Each boss's own first kill, by its enemy Name.
-local BOSS_ACHIEVEMENTS = table.freeze({ ["Skeleton T-Rex"] = "Extinct", ["Spider Queen"] = "BugSpray" })
+-- Each boss's own achievements, by its enemy Name, and the boss (its Id) whose fall gives each: the T-Rex has one for the
+-- Broken one, who gets away, and one for the Crystal one's death. Its page asks for one once that boss can be met.
+local BOSS_ACHIEVEMENTS: { [string]: { { Name: string, Boss: number } } } = table.freeze({
+	["Skeleton T-Rex"] = table.freeze({
+		table.freeze({ Name = "BoneToPick", Boss = EEnemiesIds.BrokenTRex }),
+		table.freeze({ Name = "Extinct", Boss = EEnemiesIds.CrystalTRex }),
+	}),
+	["Spider Queen"] = table.freeze({ table.freeze({ Name = "BugSpray", Boss = EEnemiesIds.SpiderQueen }) }),
+})
 local bossAchievements = {}
 for _, boss in BOSSES do
-	table.insert(bossAchievements, BOSS_ACHIEVEMENTS[boss.Name])
+	for _, own in BOSS_ACHIEVEMENTS[boss.Name] or {} do
+		if IndexCore.IsBossPlayed(own.Boss) then table.insert(bossAchievements, own.Name) end
+	end
 end
 
 -- The index's tabs, in order. A page's place is its number on the network: append, never reorder.

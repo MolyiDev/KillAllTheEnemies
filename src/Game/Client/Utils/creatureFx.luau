@@ -52,6 +52,7 @@ local Tune = table.freeze({
 	FELT = 40,
 	-- Slabs of broken floor standing at once, for the whole family.
 	MAX_SLABS = 60,
+	WARM_A_FRAME = 2,
 	CRATER_SEEN = 110,
 })
 
@@ -87,8 +88,8 @@ end
 local numbers, ramp = creatureFx.Numbers, creatureFx.Ramp
 
 -- An emitter of the house's under `parent`, off (Rate 0) until its owner fires or runs it, on the match's clock. A pixel
--- and a streak are never turned; the soft puffs are.
-function creatureFx.NewEmitter(name: string, texture: string, parent: Instance): ParticleEmitter
+-- and a streak are never turned; the soft puffs are. `isReal`: in real time instead, the match held or not.
+function creatureFx.NewEmitter(name: string, texture: string, parent: Instance, isReal: boolean?): ParticleEmitter
 	local emitter = Instance.new("ParticleEmitter")
 	emitter.Name = name
 	emitter.Texture = texture
@@ -99,7 +100,7 @@ function creatureFx.NewEmitter(name: string, texture: string, parent: Instance):
 	emitter.Rate = 0
 	emitter.SpreadAngle = Vector2.new(180, 180)
 	emitter.Rotation = if texture == SPRITES.PUFF then NumberRange.new(0, 360) else NumberRange.new(0)
-	scaledEmitters.Add(particles, emitter)
+	if not isReal then scaledEmitters.Add(particles, emitter) end
 	emitter.Parent = parent
 	return emitter
 end
@@ -404,6 +405,11 @@ function creatureFx.Later(seconds: number, run: () -> ())
 end
 
 -- Once a frame: `dt` of enemy time, 0 while the match is held.
+-- The family's broken floor built ahead, a few slabs a call: true once it is.
+function creatureFx.WarmFloor(): boolean
+	return brokenFloor.Warm(creatureFx.Slabs(), rubbleTemplates(), Tune.MAX_SLABS, Tune.WARM_A_FRAME)
+end
+
 function creatureFx.Step(dt: number)
 	clock += dt
 	fxLater.Step(calls, clock)
