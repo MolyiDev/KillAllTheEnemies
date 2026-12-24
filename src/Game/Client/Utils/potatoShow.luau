@@ -18,6 +18,7 @@ local Workspace = game:GetService("Workspace")
 local blasts = require(script.Parent.Parent.Parent.GlobalClient.Utils.blasts)
 local potatoFx = require(script.Parent.potatoFx)
 local potatoPieces = require(script.Parent.potatoPieces)
+local roofBreak = require(script.Parent.roofBreak)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
 
@@ -39,6 +40,12 @@ local Tune = table.freeze({
 	-- times about a tipped axis.
 	FALL_SHOWN = 1.3,
 	FALL_HEIGHT = 90,
+	-- Under a rock roof it bursts out of that instead (roofBreak), over where its holder is as the rock starts to
+	-- crumble, ROOF_WARN seconds before: how tall it is, how far out it reaches, and the hole it leaves.
+	ROOF_WARN = 0.7,
+	ROOF_TALL = 3,
+	ROOF_RADIUS = 2,
+	ROOF_KINDS = table.freeze({ "Robot" }) :: { string },
 	FALL_TURNS = 2.5,
 	-- Riding: its middle RIDE_UP times the body's size over the root's middle (an R6 head's top is 2.2 over it: about
 	-- half a stud of air under it), bobbing BOB studs at BOB_RATE rad a second.
@@ -200,6 +207,9 @@ type TShown = {
 	LastAt: Vector3,
 	LastFeet: Vector3,
 	IsFallHeard: boolean,
+	-- Its way through the roof, once looked for; nil under a sky.
+	Roof: roofBreak.TFall?,
+	IsRoofAsked: boolean,
 	IsWarnHeard: boolean,
 	-- Its fuse's loop (its Volume as authored, and its Volume and speed as last written) and its last moment's warning,
 	-- each nil until it plays.
@@ -336,6 +346,13 @@ local function feetOf(root: BasePart): Vector3
 	return root.Position - UP * (root.Size.Y * Tune.ROOT_LIFT)
 end
 
+local function freeRoof(current: TShown)
+	local roof = current.Roof
+	if not roof then return end
+	current.Roof = nil
+	roofBreak.Free(roof)
+end
+
 local function freeBomb(current: TShown)
 	local bomb = current.Bomb
 	if not bomb then return end
@@ -352,6 +369,7 @@ local function forget()
 	local current = shown
 	if not current then return end
 	shown = nil
+	freeRoof(current)
 	freeBomb(current)
 	local warning = current.Warning
 	if warning then potatoFx.FreeWarning(warning) end
@@ -412,7 +430,19 @@ local function stepFall(current: TShown, now: number)
 	local to = if root then headOf(root) else current.LastAt
 	if root then current.LastFeet = feetOf(root) end
 	local left = current.LandsAt - now
+	if not current.IsRoofAsked and left <= Tune.FALL_SHOWN + Tune.ROOF_WARN then
+		current.IsRoofAsked = true
+		local made = roofBreak.New(current.LastFeet, Tune.ROOF_TALL, Tune.ROOF_RADIUS, Tune.ROOF_KINDS)
+		if made then
+			-- On the bomb's own clock.
+			made.BreakAt, made.ClearAt = Tune.FALL_SHOWN, Tune.FALL_SHOWN - 0.12
+		end
+		current.Roof = made
+	end
+	local roof = current.Roof
+	if roof and roofBreak.Step(roof, left) then play("BoulderCrack", roof.Roof) end
 	if left <= 0 and root then
+		freeRoof(current)
 		current.LastAt = to
 		catch(current, root, Tune.FALL_SQUASH)
 		play("PotatoBonk", to)
@@ -427,7 +457,8 @@ local function stepFall(current: TShown, now: number)
 	end
 	local share = math.max(left, 0) / Tune.FALL_SHOWN
 	local tumble = CFrame.fromAxisAngle(Vector3.new(1, 0, 0.6).Unit, Tune.FALL_TURNS * 2 * math.pi * share)
-	local frame = CFrame.new(to + UP * Tune.FALL_HEIGHT * share * share) * tumble
+	local from = if roof then roof.Roof else to + UP * Tune.FALL_HEIGHT
+	local frame = CFrame.new(to:Lerp(from, share * share)) * tumble
 	potatoPieces.Place(bomb, frame)
 	current.Frame = frame
 	current.LastAt = frame.Position
@@ -744,6 +775,8 @@ function potatoShow.Started(holder: Player, landsIn: number, blowsIn: number, pa
 		LastAt = head,
 		LastFeet = if root then feetOf(root) else head,
 		IsFallHeard = false,
+		Roof = nil,
+		IsRoofAsked = false,
 		IsWarnHeard = false,
 		Fuse = nil,
 		FuseVolume = 0,

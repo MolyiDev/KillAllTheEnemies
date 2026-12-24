@@ -650,7 +650,7 @@ local function startChain(
 	table.clear(chainEntities)
 	local count = 0
 	for _, enemyEntity in reusableCandidates do
-		if enemyEntity == struck then continue end
+		if enemyEntity == struck or EnemyWorld:has(enemyEntity, Tags.Scenery) then continue end
 		local feet = EnemyWorld:get(enemyEntity, Components.Position)
 		if not feet then continue end
 		count += 1

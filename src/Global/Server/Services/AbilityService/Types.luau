@@ -48,7 +48,7 @@ export type TField = {
 	Sight: (origin: Vector3, direction: Vector3) -> (RaycastResult?, number),
 
 	-- Every body whose middle is within `radius` of `center` across the floor, into `out` (cleared), which is returned.
-	Bodies: (center: Vector3, radius: number, out: { TBody }) -> { TBody },
+	Bodies: (center: Vector3, radius: number, out: { TBody }, isBlow: boolean?) -> { TBody },
 	-- Every boss there is, into `out` (cleared), which is returned.
 	Bosses: (out: { TBody }) -> { TBody },
 	-- Where a body's feet are and its shape (chest height, height, half width), nil once it is gone; its id on the wire.

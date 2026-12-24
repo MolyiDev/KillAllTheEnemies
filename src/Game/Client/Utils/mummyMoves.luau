@@ -1,9 +1,8 @@
 -- The mummies' moves as this client draws them, timed off each body's warning (TelegraphController.OnShown names its
--- caster) and its wind-up (AttackStarted): the Falcon Diver's flight tilted on its body (rearing, diving head first in
--- a corkscrew, crumpling dazed, climbing, banking round its circle), its slam, daze and climb; the Sarcophagus Guard's
--- charge kicking up the floor and skidding; the Cursed Priest's orb flown off its staff; the Stone Colossus's stamp
+-- caster) and its wind-up (AttackStarted): the Sarcophagus Guard's charge kicking up the floor and skidding; the Cursed Priest's orb flown off its staff; the Stone Colossus's stamp
 -- and its throw (its rock hauled out of the floor on its fist, carried by the clip's own arm (colossusThrow), flown and
--- thrown apart on its warning).
+-- thrown apart on its warning). And how any flier is tilted on its way (TEnemy.Flight): banked round its circle, level
+-- through its dive, whose clips have it all (the Pterodactyl's: CreaturesController/Kinds).
 -- Its effects are mummyFx's. Stepped by EnemiesController on the enemy clock, so a held match holds them; what it
 -- needs of a body comes through Bind, as EnemiesController requires this.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -33,39 +32,21 @@ export type THooks = {
 }
 
 local Tune = table.freeze({
-	-- A flier as drawn (its angles in degrees, + leaning forward): tilted round its chest, CHEST up from its feet.
-	CHEST = 2.6,
-	-- Its cruise: leaned into its flight, bobbing BOB studs at BOB_SPEED radians a second, banked into its turns by
-	-- BANK_PER_RATE degrees for each radian a second it turns, at most BANK_MAX.
+	-- A flier as drawn (its angles in degrees, + leaning forward): tilted round its middle, MIDDLE up from its feet;
+	-- leaned CRUISE_LEAN into its flight, whole from LEAN_SPEED studs a second (hanging in place it is level), bobbing
+	-- BOB studs at BOB_SPEED radians a second, banked into its turns by BANK_PER_RATE degrees for each radian a second it
+	-- turns, at most BANK_MAX.
+	MIDDLE = 3.5,
 	CRUISE_LEAN = 14,
+	LEAN_SPEED = 9,
 	BOB = 0.45,
 	BOB_SPEED = 1.8,
 	BANK_PER_RATE = 22,
 	BANK_MAX = 32,
-	-- Its Pounce: reared back nose up through the wind-up, then head first down its dive inside the first DIVE_TURN of
-	-- it, aimed down the line to its mark (DIVE_MIN to DIVE_MAX under level, past the 90 that lays it flat), turning
-	-- DIVE_SPIN round its own length by SPIN_END of the way; from TALONS_AT it swings its talons ahead under it, as a
-	-- falcon strikes, to TALONS at the slam.
-	REAR = -24,
-	DIVE_MIN = 40,
-	DIVE_MAX = 75,
-	DIVE_TURN = 0.22,
-	DIVE_SPIN = 360,
-	SPIN_END = 0.8,
-	TALONS_AT = 0.82,
-	TALONS = 15,
-	-- Slammed down: pitched CRUMPLE forward, settling, and wobbling WOBBLE either side WOBBLE_SPEED radians a second.
-	CRUMPLE = 30,
-	CRUMPLE_SETTLE = 7,
-	WOBBLE = 9,
-	WOBBLE_SPEED = 9,
-	-- Climbing back up for CLIMB_SECONDS, leaned into it.
-	CLIMB = 24,
-	CLIMB_SECONDS = 0.8,
 	-- How fast its drawn angles follow what they should be (a share a second, exponential).
-	FOLLOW = 16,
-	-- Wind off it as it dives, every WIND_EVERY seconds.
-	WIND_EVERY = 0.05,
+	FOLLOW = 9,
+	-- Back in its flight this long after its dive's stun: its climb is its clip's.
+	CLIMB_SECONDS = 0.9,
 	-- A charge: a kick every KICK_EVERY of its run; its lid's foot LID_AHEAD ahead of its feet, LID_UP up.
 	KICK_EVERY = 0.06,
 	LID_AHEAD = 1.6,
@@ -73,8 +54,7 @@ local Tune = table.freeze({
 	-- The Priest's crystals sit this far up its staff's bone; with no posed rig, this far over its feet.
 	STAFF_TIP = 2.2,
 	STAFF_FALLBACK_UP = 6.5,
-	-- A slam or stamp felt by the camera: SHAKE at its middle, gone FELT studs off.
-	SLAM_SHAKE = 1.1,
+	-- A stamp felt by the camera: SHAKE at its middle, gone FELT studs off.
 	STOMP_SHAKE = 1.6,
 	SHAKE_ROUGHNESS = 9,
 	SHAKE_SECONDS = 0.28,
@@ -113,10 +93,8 @@ local clock = 0
 -- A flier's dive in progress: its Pounce and when its wind-up began (enemy clock).
 type TDive = { Attack: TData.TEnemyAttack, StartAt: number }
 local dives: { [number]: TDive } = {}
--- Where each flier's dive lands (its warning's middle), from its warning shown.
-local marks: { [number]: Vector3 } = {}
--- Each flier's drawn angles (radians), last yaw and bank, followed frame to frame.
-type TTilt = { Pitch: number, Roll: number, Yaw: number?, Bank: number }
+-- Each flier's drawn angles (radians), last yaw and place, bank, speed over the floor and bob, followed frame to frame.
+type TTilt = { Pitch: number, Roll: number, Yaw: number?, At: Vector3?, Bank: number, Speed: number, Bob: number }
 local tilts: { [number]: TTilt } = {}
 -- A charge in progress: its run's start and end (enemy clock), its way and speed, its next kick, and whether it has
 -- skidded.
@@ -130,9 +108,6 @@ type TRush = {
 	IsRunning: boolean,
 }
 local rushes: { [number]: TRush } = {}
--- Divers whose wind streams off them, until when.
-local windUntil: { [number]: number } = {}
-local windAt = 0
 -- A Colossus's throw: its rock, when its wind-up began and how fast its clip plays, where it lands and its warning's
 -- radius, the enemy clock it lands at; while on the fist (`throws`, by its thrower) the frame it was last drawn at and
 -- when sand next pours off it; once let go (`flights`), where it left from, its arc's peak, its tumble and the clock
@@ -196,37 +171,6 @@ function mummyMoves.IsDiving(instanceId: number): boolean
 	return dives[instanceId] ~= nil
 end
 
--- A falcon's dive onto its warning at `center`: wind off it as it comes down, the slam, its daze and its climb.
-local function dive(instanceId: number, enemyData: TData.TEnemy, attack: TData.TEnemyAttack, center: Vector3)
-	local delay = attack.Delay
-	local leave = delay * (attack.LeaveShare or 0.3)
-	local stun = attack.StunSeconds or 0
-	local height = EnemiesCore.AimShape(enemyData).y
-	local scale = math.clamp(height / 5, 0.8, 1.6)
-	fxLater.Add(calls, clock + leave, function()
-		windUntil[instanceId] = clock + (delay - leave)
-	end)
-	fxLater.Add(calls, clock + delay, function()
-		mummyFx.Slam(center, scale)
-		shake(center, Tune.SLAM_SHAKE)
-		if stun <= 0 then return end
-		mummyFx.Daze(center + Vector3.yAxis * (height + 0.5), stun)
-		local given = hooks
-		if not given then return end
-		given.PlayClip(instanceId, "Stun", true)
-		given.Say(instanceId, "Daze", center)
-	end)
-	if stun <= 0 then return end
-	fxLater.Add(calls, clock + delay + stun, function()
-		mummyFx.Climb(center)
-		local given = hooks
-		if not given then return end
-		given.StopClip(instanceId, "Stun")
-		given.PlayClip(instanceId, "TakeOff", false)
-		given.Say(instanceId, "TakeOff", center)
-	end)
-end
-
 -- Where body `instanceId`'s staff holds its crystals now.
 local function staffTip(instanceId: number): Vector3?
 	local given = hooks
@@ -285,10 +229,9 @@ local function throwRock(casterId: number, attack: TData.TEnemyAttack, center: V
 	end)
 end
 
--- Crowd body `casterId` (of `enemyData`) showed a warning for its `attack`: what it throws, dives or runs down there.
+-- Crowd body `casterId` showed a warning for its `attack`: what it throws or runs down there.
 function mummyMoves.Shown(
 	casterId: number,
-	enemyData: TData.TEnemy,
 	attack: TData.TEnemyAttack,
 	kind: number,
 	center: Vector3,
@@ -308,9 +251,6 @@ function mummyMoves.Shown(
 			local from = staffTip(casterId)
 			if from then mummyFx.Orb(from, center, attack.Delay * (1 - share), size) end
 		end)
-	elseif attack.Kind == "Pounce" and enemyData.Flight then
-		marks[casterId] = center
-		dive(casterId, enemyData, attack, center)
 	elseif attack.Kind == "Charge" and kind == ETelegraphs.Line then
 		local runAt = clock + attack.Delay
 		local way = Vector3.new(math.sin(yaw), 0, math.cos(yaw))
@@ -339,96 +279,59 @@ function mummyMoves.Shown(
 end
 
 -- `cf` (flier `instanceId`'s ground CFrame) tilted as it flies, `dt` of enemy time since the last frame: leaned and
--- banked in its cruise, reared, diving, crumpled or climbing through its Pounce.
+-- banked in its cruise, level through its Pounce, its stun and its climb, which its clips have whole.
 function mummyMoves.Tilt(instanceId: number, cf: CFrame, dt: number): CFrame
 	local tilt = tilts[instanceId]
 	if not tilt then
-		tilt = { Pitch = math.rad(Tune.CRUISE_LEAN), Roll = 0, Yaw = nil, Bank = 0 }
+		tilt = { Pitch = 0, Roll = 0, Yaw = nil, At = nil, Bank = 0, Speed = 0, Bob = 0 }
 		tilts[instanceId] = tilt
 	end
 
 	-- Banked by how fast it turns, from its yaw (the CFrame's Z is its way).
-	local look = cf.ZVector
+	local look, at = cf.ZVector, cf.Position
 	local yaw = math.atan2(look.X, look.Z)
-	local lastYaw = tilt.Yaw
+	local lastYaw, lastAt = tilt.Yaw, tilt.At
 	tilt.Yaw = yaw
-	if lastYaw and dt > 0 then
+	tilt.At = at
+	if lastYaw and lastAt and dt > 0 then
+		local follow = 1 - math.exp(-dt * 6)
 		local rate = ((yaw - lastYaw + math.pi) % (2 * math.pi) - math.pi) / dt
 		local bank = math.clamp(-rate * Tune.BANK_PER_RATE, -Tune.BANK_MAX, Tune.BANK_MAX)
-		tilt.Bank += (math.rad(bank) - tilt.Bank) * (1 - math.exp(-dt * 6))
+		tilt.Bank += (math.rad(bank) - tilt.Bank) * follow
+		local speed = math.min(Vector2.new(at.X - lastAt.X, at.Z - lastAt.Z).Magnitude / dt, 2 * Tune.LEAN_SPEED)
+		tilt.Speed += (speed - tilt.Speed) * follow
 	end
 
-	local pitch = math.rad(Tune.CRUISE_LEAN)
+	local pitch = math.rad(Tune.CRUISE_LEAN) * smooth(tilt.Speed / Tune.LEAN_SPEED)
 	local roll = tilt.Bank
-	local spin = 0
 	local bob = math.sin(clock * Tune.BOB_SPEED + instanceId) * Tune.BOB
-	local isSnapped = false
 	local current = dives[instanceId]
 	if current then
 		local attack = current.Attack
-		local t = clock - current.StartAt
-		local delay = attack.Delay
-		local leave = delay * (attack.LeaveShare or 0.3)
-		local stun = attack.StunSeconds or 0
-		if t < leave then
-			pitch = math.rad(Tune.REAR) * smooth(t / leave)
-			bob = 0
-		elseif t < delay then
-			local s = (t - leave) / math.max(delay - leave, 1e-3)
-			-- Head first down the line to its mark, steeper as it closes (the server carries it level at one pace
-			-- while its height falls faster and faster).
-			local down = Tune.DIVE_MIN
-			local mark = marks[instanceId]
-			if mark then
-				local at = cf.Position
-				local flat = Vector2.new(mark.X - at.X, mark.Z - at.Z).Magnitude
-				down = math.clamp(math.deg(math.atan2(at.Y - mark.Y, flat)), Tune.DIVE_MIN, Tune.DIVE_MAX)
-			end
-			local dived = Tune.REAR + (90 + down - Tune.REAR) * smooth(s / Tune.DIVE_TURN)
-			local talons = smooth((s - Tune.TALONS_AT) / (1 - Tune.TALONS_AT))
-			pitch = math.rad(dived + (Tune.TALONS - dived) * talons)
-			local spun = math.min(s / Tune.SPIN_END, 1)
-			spin = math.rad(Tune.DIVE_SPIN) * spun * spun
-			roll, bob, isSnapped = 0, 0, true
-		elseif t < delay + stun then
-			local since = t - delay
-			pitch = math.rad(Tune.CRUMPLE) * math.exp(-since * Tune.CRUMPLE_SETTLE)
-			roll = math.rad(Tune.WOBBLE) * math.sin(since * Tune.WOBBLE_SPEED)
-			bob = 0
-			-- The blow lands in one frame: the crumple is not eased into.
-			isSnapped = since < 0.05
-		elseif t < delay + stun + Tune.CLIMB_SECONDS then
-			pitch = math.rad(Tune.CLIMB)
-			bob = 0
+		if clock - current.StartAt < attack.Delay + (attack.StunSeconds or 0) + Tune.CLIMB_SECONDS then
+			pitch, roll, bob = 0, 0, 0
 		else
 			dives[instanceId] = nil
-			marks[instanceId] = nil
 		end
 	end
 
-	if isSnapped then
-		tilt.Pitch, tilt.Roll = pitch, roll
-	else
-		local follow = 1 - math.exp(-dt * Tune.FOLLOW)
-		tilt.Pitch += (pitch - tilt.Pitch) * follow
-		tilt.Roll += (roll - tilt.Roll) * follow
-	end
+	local follow = 1 - math.exp(-dt * Tune.FOLLOW)
+	tilt.Pitch += (pitch - tilt.Pitch) * follow
+	tilt.Roll += (roll - tilt.Roll) * follow
+	tilt.Bob += (bob - tilt.Bob) * follow
 
-	local chest = Tune.CHEST
+	local middle = Tune.MIDDLE
 	return cf
-		* CFrame.new(0, bob + chest, 0)
+		* CFrame.new(0, tilt.Bob + middle, 0)
 		* CFrame.Angles(tilt.Pitch, 0, tilt.Roll)
-		* CFrame.Angles(0, spin, 0)
-		* CFrame.new(0, -chest, 0)
+		* CFrame.new(0, -middle, 0)
 end
 
 -- Body `instanceId` gone: what was kept for it goes.
 function mummyMoves.Forget(instanceId: number)
 	dives[instanceId] = nil
-	marks[instanceId] = nil
 	tilts[instanceId] = nil
 	rushes[instanceId] = nil
-	windUntil[instanceId] = nil
 	-- A rock still on its fist falls apart where it is; one in the air flies on.
 	local held = throws[instanceId]
 	if held then
@@ -565,26 +468,14 @@ function mummyMoves.Step(dt: number)
 	if next(rushes) ~= nil then stepRushes(given) end
 	if next(throws) ~= nil then stepThrows(given) end
 	if #flights > 0 then stepFlights() end
-	if next(windUntil) == nil or clock < windAt then return end
-	windAt = clock + Tune.WIND_EVERY
-	for instanceId, untilAt in windUntil do
-		local cf = given.CFrameOf(instanceId)
-		if clock >= untilAt or not cf then
-			windUntil[instanceId] = nil
-			continue
-		end
-		mummyFx.Wind(cf.Position + Vector3.yAxis * Tune.CHEST, Vector3.yAxis)
-	end
 end
 
 -- Everything let go (the match over).
 function mummyMoves.Clear()
 	table.clear(calls)
 	table.clear(dives)
-	table.clear(marks)
 	table.clear(tilts)
 	table.clear(rushes)
-	table.clear(windUntil)
 	for _, held in throws do
 		mummyFx.FreeRock(held.Rock)
 	end

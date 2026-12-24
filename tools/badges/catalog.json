@@ -77,70 +77,70 @@
       "name": "Gun Show",
       "description": "Own 5 weapons. The free ones do not count.",
       "icon": "Assets/ui/achievements/badges/GunShow.png",
-      "badgeId": 0
+      "badgeId": 3849379869760791
     },
     {
       "name_in_code": "HordeBreaker",
       "name": "Horde Breaker",
       "description": "Kill 10,000 monsters. Guns that pierce get there faster.",
       "icon": "Assets/ui/achievements/badges/HordeBreaker.png",
-      "badgeId": 0
+      "badgeId": 4123501669978890
     },
     {
       "name_in_code": "NobodyLeftBehind",
       "name": "Nobody Left Behind",
       "description": "Clear a wave as the last one standing. Clear it and your squad gets back up.",
       "icon": "Assets/ui/achievements/badges/NobodyLeftBehind.png",
-      "badgeId": 0
+      "badgeId": 2883775408301790
     },
     {
       "name_in_code": "SquadGoals",
       "name": "Squad Goals",
       "description": "Beat a boss with a squad of 4. Bring friends. Or make some.",
       "icon": "Assets/ui/achievements/badges/SquadGoals.png",
-      "badgeId": 0
+      "badgeId": 1268272810958832
     },
     {
       "name_in_code": "BugSpray",
       "name": "Bug Spray",
-      "description": "Defeat the Spider Queen. Wave 40. Shoot the egg sacs first.",
+      "description": "Defeat the Spider Queen. Shoot the egg sacs first.",
       "icon": "Assets/ui/achievements/badges/BugSpray.png",
-      "badgeId": 0
+      "badgeId": 1556701768057485
     },
     {
       "name_in_code": "Strike",
       "name": "Strike!",
       "description": "Secret: Run. Let it follow you.",
       "icon": "Assets/ui/achievements/badges/Strike.png",
-      "badgeId": 0
+      "badgeId": 73677684163535
     },
     {
       "name_in_code": "Pancakes",
       "name": "Pancakes",
       "description": "Secret: Big press. Big crowd. One button.",
       "icon": "Assets/ui/achievements/badges/Pancakes.png",
-      "badgeId": 0
+      "badgeId": 2656556611117838
     },
     {
       "name_in_code": "FullyLoaded",
       "name": "Fully Loaded",
       "description": "Upgrade a weapon to its last level. Five stars. No regrets.",
       "icon": "Assets/ui/achievements/badges/FullyLoaded.png",
-      "badgeId": 0
+      "badgeId": 1661695073332231
     },
     {
       "name_in_code": "Untouchable",
       "name": "Untouchable",
       "description": "Kill 150 monsters in a row without getting hit. One scratch and the count starts over.",
       "icon": "Assets/ui/achievements/badges/Untouchable.png",
-      "badgeId": 0
+      "badgeId": 1719810544048695
     },
     {
       "name_in_code": "ToughCookie",
       "name": "Tough Cookie",
       "description": "Clear wave 20 on Hard. Kill the first boss on Normal to open Hard.",
       "icon": "Assets/ui/achievements/badges/ToughCookie.png",
-      "badgeId": 0
+      "badgeId": 3668810369053165
     },
     {
       "name_in_code": "SeenItAll",
@@ -213,48 +213,6 @@
       "badgeId": 0
     },
     {
-      "name_in_code": "NotAScratch",
-      "name": "Not a Scratch",
-      "description": "Beat a boss alone without getting hit. No Robux items. Just you and it.",
-      "icon": "Assets/ui/achievements/badges/NotAScratch.png",
-      "badgeId": 0
-    },
-    {
-      "name_in_code": "LoneWolf",
-      "name": "Lone Wolf",
-      "description": "Clear wave 50 alone. No Robux items. One life. Good luck.",
-      "icon": "Assets/ui/achievements/badges/LoneWolf.png",
-      "badgeId": 0
-    },
-    {
-      "name_in_code": "Flawless",
-      "name": "Flawless",
-      "description": "Clear wave 20 alone without getting hit. No Robux items. One scratch ends it.",
-      "icon": "Assets/ui/achievements/badges/Flawless.png",
-      "badgeId": 0
-    },
-    {
-      "name_in_code": "KingOfHell",
-      "name": "King of Hell",
-      "description": "Clear wave 50 on Hell. No Robux items. Bring your best squad.",
-      "icon": "Assets/ui/achievements/badges/KingOfHell.png",
-      "badgeId": 0
-    },
-    {
-      "name_in_code": "Impossible",
-      "name": "Impossible",
-      "description": "Clear wave 20 on Hell alone, with no hits. No Robux items. Prove the name wrong.",
-      "icon": "Assets/ui/achievements/badges/Impossible.png",
-      "badgeId": 0
-    },
-    {
-      "name_in_code": "HundredPercent",
-      "name": "100%",
-      "description": "Finish every other achievement. All of them. Yes, that one too.",
-      "icon": "Assets/ui/achievements/badges/HundredPercent.png",
-      "badgeId": 0
-    },
-    {
       "name_in_code": "MissionAccomplished",
       "name": "Mission Accomplished",
       "description": "Finish a mission. The commander almost smiled.",
@@ -322,6 +280,48 @@
       "name": "In a Hurry",
       "description": "Kill the first boss in 6 minutes on Hard or harder. No Robux items. Skip everything.",
       "icon": "Assets/ui/achievements/badges/InAHurry.png",
+      "badgeId": 0
+    },
+    {
+      "name_in_code": "NotAScratch",
+      "name": "Not a Scratch",
+      "description": "Beat a boss alone without getting hit. No Robux items. Just you and it.",
+      "icon": "Assets/ui/achievements/badges/NotAScratch.png",
+      "badgeId": 0
+    },
+    {
+      "name_in_code": "LoneWolf",
+      "name": "Lone Wolf",
+      "description": "Clear wave 50 alone. No Robux items. One life. Good luck.",
+      "icon": "Assets/ui/achievements/badges/LoneWolf.png",
+      "badgeId": 0
+    },
+    {
+      "name_in_code": "Flawless",
+      "name": "Flawless",
+      "description": "Clear wave 20 alone without getting hit. No Robux items. One scratch ends it.",
+      "icon": "Assets/ui/achievements/badges/Flawless.png",
+      "badgeId": 0
+    },
+    {
+      "name_in_code": "KingOfHell",
+      "name": "King of Hell",
+      "description": "Clear wave 50 on Hell. No Robux items. Bring your best squad.",
+      "icon": "Assets/ui/achievements/badges/KingOfHell.png",
+      "badgeId": 0
+    },
+    {
+      "name_in_code": "Impossible",
+      "name": "Impossible",
+      "description": "Clear wave 20 on Hell alone, with no hits. No Robux items. Prove the name wrong.",
+      "icon": "Assets/ui/achievements/badges/Impossible.png",
+      "badgeId": 0
+    },
+    {
+      "name_in_code": "HundredPercent",
+      "name": "100%",
+      "description": "Finish every other achievement. All of them. Yes, that one too.",
+      "icon": "Assets/ui/achievements/badges/HundredPercent.png",
       "badgeId": 0
     }
   ]

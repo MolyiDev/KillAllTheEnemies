@@ -251,9 +251,21 @@ local function grid(
 			return not isGated or isSeen(cardTop, cardTop + Layout.CARD.Y)
 		end)
 	end
-	cards[1] = card(state, actions, owns, 0, section.None, 1, dealt(1, true), room)
-	for index, look in looks do
-		cards[index + 1] = card(state, actions, owns, look.Id, section.None, index + 1, dealt(index + 1, true), room)
+	-- NONE, then the looks.
+	for order = 1, #looks + 1 do
+		local look = looks[order - 1]
+		cards[order] = vide.show(Kept.InTurn(), function(): Instance
+			return card(
+				state,
+				actions,
+				owns,
+				if look then look.Id else 0,
+				section.None,
+				order,
+				dealt(order, true),
+				room
+			)
+		end)
 	end
 	local rows = math.ceil(#cards / Layout.COLUMNS)
 	local firstDealt = dealt(1, false)
@@ -381,7 +393,8 @@ function Items.Build(
 	state: Types.TEquipmentState,
 	actions: Types.TEquipmentActions,
 	owns: (EquipmentCore.TLook) -> boolean,
-	height: () -> number
+	height: () -> number,
+	isUp: () -> boolean
 ): Frame
 	-- Built again as what is owned changes, so owned cards stand first: the one drawn at once, the others each on its
 	-- turn (Kept.Later). All of them at once were most of the page's 16,000 objects.
@@ -397,7 +410,7 @@ function Items.Build(
 					Kept.Later(function(): Frame
 						return grid(state, actions, owns, place, height)
 					end, function(): boolean
-						return isGridOn(state, place)
+						return isUp() and isGridOn(state, place)
 					end)
 				)
 			end

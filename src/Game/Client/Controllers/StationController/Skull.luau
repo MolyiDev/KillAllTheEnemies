@@ -1,7 +1,7 @@
 -- The T-Rex's dead skull moving by itself, the tutorial's last picture (scene 13): it lies still, twitches, rattles
 -- awake on the sand and settles, turns its eye to the lens and at the end heaves at it. His remains are one still mesh
--- (Utils/fossilHeap), so his own rig stands in for them, held on the first frame of his Rebuild: the pose the heap lies
--- in (Dig.SKULL). The skull rocks as what it is, a block lying on its crown: tipped over the edge of its foot it falls
+-- (Utils/fossilHeap), so his own rig (the wreck's, as they are) stands in for them, held on the first frame of his
+-- Rebuild: the pose the heap lies in (Dig.SKULL). The skull rocks as what it is, a block lying on its crown: tipped over the edge of its foot it falls
 -- back, knocks and tips the other way, quicker each time, so it never leaves the floor nor goes into it.
 -- A plain module: Escape makes it, steps it and lets it go.
 local Players = game:GetService("Players")
@@ -9,6 +9,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 local Curve = require(script.Parent.Curve)
 local Dig = require(script.Parent.Dig)
+local fossilHeap = require(script.Parent.Parent.Parent.Utils.fossilHeap)
 local trexSounds = require(script.Parent.Parent.Parent.Utils.trexSounds)
 local fxBudget = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.fxBudget)
 local houseFire = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.houseFire)
@@ -185,7 +186,8 @@ end
 
 -- His rig made ready where `heap` lies, unseen until its clip has it lying as the heap does; nil with no rig in the place.
 function Skull.New(heap: Model): TSkull?
-	local data = DataCore.Enemies.ById[EEnemiesIds.TRex]
+	-- The wreck's skull is his own round the eyes and the crown, corner for corner: everything here is measured on both.
+	local data = fossilHeap.WreckBody() or DataCore.Enemies.ById[EEnemiesIds.TRex]
 	if not data or not EnemiesCore.HasModel(data) then return nil end
 	local clip = EnemiesCore.GetClips(data).Named.Rebuild
 	local rig = EnemiesCore.GetModel(data):Clone() :: any

@@ -688,6 +688,52 @@ Commander.POSES = table.freeze({
 		ArmR = { 0.08, 0, 0.12 },
 		ArmL = { 0.06, 0, -0.12 },
 	}),
+	-- Up and out for the shard as it comes (Cannon).
+	CatchOut = pose({
+		Torso = { 0, 0, 0, 0.04, -0.12, 0 },
+		Head = { 0.34, 0, 0 },
+		ArmR = { 2.45, 0, 0.12 },
+		ArmL = { 0.25, 0, -0.34 },
+		LegR = { -0.16, 0, 0.18 },
+		LegL = { 0.14, 0, -0.18 },
+	}),
+	-- The shard flipped over the head from the right hand to the left (Shard): the arm drawn down with it, thrown up
+	-- and across with the left coming for it, taken.
+	TossDip = pose({
+		Torso = { 0, -0.05, 0, -0.06, -0.12, -0.03 },
+		Head = { 0.24, -0.1, 0 },
+		ArmR = { 2.2, 0, 0.1 },
+		ArmL = { 0.75, 0, -0.3 },
+	}),
+	TossUp = pose({
+		Torso = { 0, 0.05, 0, 0.1, 0.14, 0.05 },
+		Head = { 0.5, 0.14, 0 },
+		ArmR = { 3.0, 0, -0.18 },
+		ArmL = { 2.1, 0, -0.16 },
+	}),
+	Taken = pose({
+		Torso = { 0, 0, 0, 0.02, 0.1, 0.02 },
+		Head = { 0.22, 0.22, 0 },
+		ArmR = { 0.45, 0, 0.3 },
+		ArmL = { 2.2, 0, -0.1 },
+	}),
+	-- The shard before the chest in the left hand, on the way to the pod.
+	Carry = pose({
+		Torso = { 0, 0, 0, -0.03, 0, 0 },
+		Head = { -0.03, 0, 0 },
+		ArmR = { 0, 0, 0.07 },
+		ArmL = { 1.36, 0, -0.12 },
+	}),
+	-- A pod coming down before them: down on spread legs into its blast, the free arm up before the face, the shard
+	-- kept back from it.
+	Blast = pose({
+		Torso = { 0, -0.12, 0, -0.2, 0.12, 0 },
+		Head = { -0.18, 0, 0 },
+		ArmR = { 1.75, 0, -0.5 },
+		ArmL = { 0.6, 0, -0.3 },
+		LegR = { -0.34, 0, 0.08 },
+		LegL = { 0.32, 0, -0.08 },
+	}),
 	-- The caller thrust up overhead, the body stretched up under it, the head back to it.
 	CallerUp = pose({
 		Torso = { 0, 0.06, 0, 0.12, 0.08, 0 },

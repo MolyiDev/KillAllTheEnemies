@@ -14,6 +14,7 @@ local ExitButton = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Ex
 local GunPicture = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.GunPicture)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Heading = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Heading)
+local Kept = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Kept)
 local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local Ribbon = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Ribbon)
@@ -1047,7 +1048,12 @@ function FreeRewardsUI.Build(
 	local stepGlyphs = table.create(#STEPS)
 	for index in STEPS do
 		local at = corner + Layout.STEP + Vector2.new((index - 1) * (Layout.STEP_SIZE.X + Layout.STEP_GAP), 0)
-		steps[index], stepGlyphs[index] = stepCard(state, actions, index, at, arrival)
+		-- Each on a turn of its own while the screen is shut, its glyph there from then on.
+		steps[index] = Kept.Later(function(): Instance
+			local step, glyph = stepCard(state, actions, index, at, arrival)
+			stepGlyphs[index] = glyph
+			return step
+		end, state.IsOpen)
 	end
 
 	local chrome = create("CanvasGroup")({

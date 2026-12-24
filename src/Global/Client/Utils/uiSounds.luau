@@ -15,8 +15,6 @@ export type TCue =
 	| "Brew"
 	| "CountLand"
 	| "Deal"
-	-- The upgrade pod's card coming up keeps the first deal (the user's, 2026-12-19); every other card or line is Deal.
-	| "DealPod"
 	| "Dissolve"
 	| "GemBurst"
 	| "Heart"

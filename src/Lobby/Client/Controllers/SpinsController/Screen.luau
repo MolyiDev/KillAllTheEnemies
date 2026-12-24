@@ -702,7 +702,13 @@ function Screen.Build(
 			}),
 		}),
 	},
-		{ oddsPanel(state, elapsed, lift, shape), flights },
+		{
+			-- On a turn of its own while the screen is shut.
+			Kept.Later(function(): Frame
+				return oddsPanel(state, elapsed, lift, shape)
+			end, state.IsOpen),
+			flights,
+		},
 		shake
 end
 

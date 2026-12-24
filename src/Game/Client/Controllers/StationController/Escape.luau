@@ -19,6 +19,7 @@ local Overlay = require(script.Parent.Overlay)
 local Photo = require(script.Parent.Photo)
 local Planet = require(script.Parent.Planet)
 local Print = require(script.Parent.Print)
+local Shard = require(script.Parent.Shard)
 local Skull = require(script.Parent.Skull)
 local StallCues = require(script.Parent.Parent.StallController.Cues)
 local Pieces = require(script.Parent.Parent.StallController.Pieces)
@@ -197,13 +198,6 @@ local Tune = table.freeze({
 	SHOULDER_R = Vector3.new(1, 0.5, 0),
 	SHOULDER_L = Vector3.new(-1, 0.5, 0),
 	SINK_MOST = 0.75,
-	-- The shard in the left hand (greenShard's scale; on the arm's frame: its foot in the fist, the rest out ahead of
-	-- it and a little down along the arm, so it lies forward along the thigh) and its light, a soft glow at the
-	-- house's most (VFX.md 86).
-	SHARD_SCALE = 0.42,
-	SHARD_GRIP = CFrame.new(0, -0.84, 0) * CFrame.Angles(math.rad(-90), 0, 0) * CFrame.new(0, 0.5, 0),
-	SHARD_LIGHT = 0.35,
-	SHARD_RANGE = 12,
 	-- The pod's float under its shaking (studs, radians, radians a second).
 	FLOAT = 0.05,
 	FLOAT_ROLL = math.rad(0.5),
@@ -394,7 +388,7 @@ export type TEscape = {
 	Print: Print.TCard?,
 	-- The print's frame on the torso this frame (the acting lays it), the shard in the left hand and its light.
 	PrintFrame: CFrame,
-	Shard: Model?,
+	Shard: Shard.TShard?,
 	FaceLight: Part?,
 	-- Scene 13: his skull, and the fire in its eyes.
 	Dead: Skull.TSkull?,
@@ -559,6 +553,14 @@ function Escape.New(character: Model?, args: TArgs): TEscape
 	if rider then
 		Boarding.TakeOver(rider, args.Pod, run)
 		escape.Rider, escape.Body, escape.Model = rider, rider.Body, rider.Model
+	end
+	if run then Boarding.DropHeld(run) end
+	-- In their left hand since the Cannon's scene; with nobody to hold it, gone with that scene's commander.
+	local shard = if run and run.Held then run.Held.Shard else nil
+	if shard and not rider then
+		Shard.Destroy(shard)
+	else
+		escape.Shard = shard
 	end
 	return escape
 end
@@ -850,7 +852,7 @@ local function act(escape: TEscape, parts: { CFrame })
 	local wasTorso = torsoAt(hip, was)
 	local _, seen = holdingAt(was, grip, lateIn(was), wasTorso:Inverse())
 	local yaw, pitch = gaze(t, {
-		Shard = (leftArm * Tune.SHARD_GRIP).Position,
+		Shard = (leftArm * Shard.SEAT_GRIP).Position,
 		Pocket = Tune.POCKET_LOOK,
 		Print = if seen then toTorso * wasTorso * seen.Position else Tune.POCKET_LOOK,
 		Out = Tune.OUT_AT,
@@ -865,25 +867,14 @@ local function act(escape: TEscape, parts: { CFrame })
 		* CFrame.new(0, 0.5, 0)
 end
 
--- The shard in the commander's left hand (on the arm: it goes where the acting puts the fist), its light on them.
-local function holdShard(escape: TEscape)
+-- The shard in the commander's left hand (on the arm: it goes where the acting puts the fist): the one they came in with,
+-- or one of its own with no run before the scene.
+local function holdShard(escape: TEscape, body: Commander.TBody)
 	local model = escape.Model
-	local arm = if model then model:FindFirstChild("Left Arm") else nil
-	if escape.Shard or not arm or not arm:IsA("BasePart") then return end
-	local shard = greenShard.New(Tune.SHARD_SCALE)
-	local part = shard.PrimaryPart :: BasePart
-	local weld = Instance.new("Weld")
-	weld.Part0, weld.Part1 = arm, part
-	weld.C0 = Tune.SHARD_GRIP
-	weld.Parent = part
-	local light = Instance.new("PointLight")
-	light.Color = TutorialCore.GREEN
-	light.Range = Tune.SHARD_RANGE
-	light.Brightness = Tune.SHARD_LIGHT
-	light.Shadows = false
-	light.Parent = part
-	shard.Parent = model
+	if not model then return end
+	local shard = escape.Shard or Shard.Hold(greenShard.New(greenShard.HELD), body, true)
 	escape.Shard = shard
+	Shard.Seat(shard, body, model)
 end
 
 -- The print where the acting put it this frame (after the body's step, from the Transforms it wrote), shown only
@@ -993,7 +984,7 @@ local function goInside(escape: TEscape)
 		Commander.Over(body, function(parts: { CFrame })
 			act(escape, parts)
 		end)
-		holdShard(escape)
+		holdShard(escape, body)
 	end
 	escape.Print = Print.New()
 	startWork(escape, function()
@@ -1349,6 +1340,7 @@ function Escape.Step(escape: TEscape, dt: number): (CFrame, number)
 	local body = escape.Body
 	local pod = escape.Pod
 	-- Scene 11.
+	if once(escape, "getin", Boarding.T.GET_IN) and escape.Shard then Shard.Sit(escape.Shard) end
 	if once(escape, "seat", T.SAT) and body then Commander.Clip(body, "Seat", 1, 0, 0.2) end
 	if once(escape, "shut", T.SHUT) and pod then dropPodShow.Shut(pod, T.SHUT) end
 	if once(escape, "dome", T.DOME) and not escape.Dome then
@@ -1456,6 +1448,7 @@ function Escape.Step(escape: TEscape, dt: number): (CFrame, number)
 	end
 	-- Scene 13. His skull's rig ahead of the cut, once the plan is made (it may lay him elsewhere): its clip has to come.
 	if t >= T.IN and (escape.Skull or t >= T.CUT_DIG) and once(escape, "skull", T.IN) then
+		fossilHeap.Settle()
 		local heap = BossesCore.FindHeap()
 		escape.Dead = if heap then Skull.New(heap) else nil
 	end
@@ -1530,6 +1523,7 @@ function Escape.Step(escape: TEscape, dt: number): (CFrame, number)
 		if t < T.RESULTS then stepSkull(escape, t, dt, frame) end
 		trexFx.StepUnlessDriven(dt, os.clock())
 	end
+	if escape.Shard and body and t < T.CUT_DIG then Shard.Step(escape.Shard, body, dt, frame.Position) end
 	Workspace.CurrentCamera.Focus = frame * CFrame.new(0, 0, -12)
 	return frame, fov
 end
@@ -1544,6 +1538,8 @@ local function strike(escape: TEscape)
 	escape.Pod = nil
 	if escape.Dome then domeFx.Drop(escape.Dome) end
 	escape.Dome = nil
+	if escape.Shard then Shard.Destroy(escape.Shard) end
+	escape.Shard = nil
 	if escape.Rider then Boarding.DropRider(escape.Rider) end
 	escape.Rider = nil
 	if escape.Clear then clearView.Release(escape.Clear, true) end

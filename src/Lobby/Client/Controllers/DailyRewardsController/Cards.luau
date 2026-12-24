@@ -16,6 +16,7 @@ local GunPicture = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Gu
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Icons = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Icons)
 local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
+local Kept = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Kept)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local Ribbon = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Ribbon)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
@@ -1052,11 +1053,11 @@ function Cards.Build(
 	actions: Types.TDailyActions,
 	elapsed: () -> number,
 	shown: () -> number
-): ({ Instance }, { ImageLabel }, Frame)
+): ({ any }, { ImageLabel }, Frame)
 	local gunPiece: Frame
-	local children = table.create(2 * WEEK)
+	local children = table.create(WEEK)
 	local glyphs = table.create(WEEK)
-	for slot = 1, WEEK do
+	local function build(slot: number): { Instance }
 		local card = cardState(state, elapsed, shown, slot)
 		local size = card.Size
 		local gemGlyph = gem(state, card)
@@ -1071,7 +1072,7 @@ function Cards.Build(
 		end
 		glyphs[slot] = gemGlyph
 
-		children[2 * slot - 1] = create("CanvasGroup")({
+		local group = create("CanvasGroup")({
 			Name = `Day{slot}`,
 			Position = function()
 				return topLeft() - UDim2.fromOffset(Layout.MARGIN, Layout.MARGIN)
@@ -1083,7 +1084,7 @@ function Cards.Build(
 			face(state, actions, card, gemGlyph, art),
 		})
 		-- The same rect, offset and scale as the card, anchored in its middle so the scale grows it about the same point.
-		children[2 * slot] = create("Frame")({
+		local over = create("Frame")({
 			Name = `Day{slot}Effects`,
 			AnchorPoint = Vector2.new(0.5, 0.5),
 			Position = function()
@@ -1095,6 +1096,16 @@ function Cards.Build(
 			create("UIScale")({ Scale = card.Scale }),
 			effects(state, card, artFront, if card.IsPrize then gunPiece else nil),
 		})
+
+		return { group, over }
+	end
+	for slot = 1, WEEK do
+		-- Each on a turn of its own while the screen is shut; day 7's at once, for its gun's picture.
+		children[slot] = if slot == WEEK
+			then build(slot)
+			else Kept.Later(function(): { Instance }
+				return build(slot)
+			end, state.IsOpen)
 	end
 
 	return children, glyphs, gunPiece

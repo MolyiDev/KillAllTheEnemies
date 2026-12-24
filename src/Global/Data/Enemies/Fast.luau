@@ -2,6 +2,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local EEnemiesIds = require(ReplicatedStorage.Types.Enums.Data.EEnemiesIds)
 local EShardsIds = require(ReplicatedStorage.Types.Enums.Data.EShardsIds)
+local MapFamilies = require(ReplicatedStorage.Types.Enums.MapFamilies)
 local TData = require(ReplicatedStorage.Types.TData)
 
 -- GDD 11: the same rule, faster. Punishes standing still and gaps in the defenses.
@@ -30,6 +31,7 @@ local data: TData.TEnemy = {
 	},
 	HitStunTime = 0.2,
 	RiseSeconds = 1.3,
+	Maps = MapFamilies.TOMB,
 	IntroRound = 3,
 	SpawnWeight = 4,
 	GoldDrop = 3,

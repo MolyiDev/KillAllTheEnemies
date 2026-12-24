@@ -13,6 +13,7 @@ local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
+local Sentence = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Sentence)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local TextFit = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TextFit)
 local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
@@ -38,12 +39,12 @@ local Lerp = Motion.Lerp
 -- His drawn rects in px at 1080, from the panel's top left corner unless said otherwise. The panel's height follows
 -- the rows (a party is four at most, PadsCore), and his four make his 560.
 local Layout = table.freeze({
-	WIDTH = 1240,
+	WIDTH = 1560,
 	-- The screen's share down which the panel's middle sits.
 	CENTER_Y = 0.4168,
 	HEADER = Vector2.new(23, 23),
-	HEADER_SIZE = Vector2.new(1114, 75),
-	CLOSE = Vector2.new(1147, 27),
+	HEADER_SIZE = Vector2.new(1434, 75),
+	CLOSE = Vector2.new(1467, 27),
 	CLOSE_SIZE = 66,
 	-- The X: each bar's length and weight.
 	CLOSE_BAR = Vector2.new(23, 2),
@@ -52,39 +53,45 @@ local Layout = table.freeze({
 	ICON_SIZE = 35,
 	TITLE = Vector2.new(73, 17),
 	TITLE_SIZE = 41,
-	INFO = Vector2.new(221, 29),
-	INFO_SIZE = 20,
-	COLUMNS_Y = 118,
-	COLUMNS_SIZE = 20,
+	INFO = Vector2.new(224, 27),
+	INFO_SIZE = 24,
+	COLUMNS_Y = 116,
+	COLUMNS_SIZE = 23,
 	-- Where each column's words and numbers start: the numbers close up on the name so the relics have room for eight
 	-- cards a line (his contraband's place). The relics' room stops this far short of a row's right end.
 	PLAYER_X = 40,
-	KILLS_X = 390,
-	DEATHS_X = 492,
-	CASH_X = 590,
-	RELICS_X = 712,
+	KILLS_X = 420,
+	DEATHS_X = 525,
+	CASH_X = 640,
+	RELICS_X = 830,
 	RELICS_RIGHT = 14,
-	RELICS_COLUMN = 440,
+	RELICS_COLUMN = 680,
 	ROWS = Vector2.new(24, 150),
 	-- Rows stand 16 apart: a row's brackets open to 8 px out under the hand.
-	ROW_SIZE = Vector2.new(1191, 80),
-	ROW_PITCH = 96,
+	ROW_SIZE = Vector2.new(1511, 100),
+	ROW_PITCH = 116,
 	ROW_GAP = 16,
 	ROWS_BOTTOM = 38,
+	-- The panel's top is never over TOP, and past TALLEST (four players all with two lines of items) the whole screen is
+	-- drawn smaller, so RETURN TO LOBBY stays on the shortest one.
+	TOP = 16,
+	TALLEST = 954,
+	-- Drawn smaller too on a screen narrower than it (a tablet's), this far off each side.
+	SIDE = 16,
 	-- From a row's corner.
-	AVATAR = Vector2.new(13, 10),
-	AVATAR_SIZE = 60,
-	NAME = Vector2.new(92, 15),
-	NAME_SIZE = 27,
-	TAG = Vector2.new(92, 46),
-	TAG_HEIGHT = 22,
-	TAG_SIZE = 20,
-	NUMBER_Y = 23,
-	NUMBER_SIZE = 34,
-	CASH_Y = 24,
-	CASH_SIZE = 32,
-	RELICS_Y = 31,
-	RELICS_SIZE = 20,
+	AVATAR = Vector2.new(15, 14),
+	AVATAR_SIZE = 72,
+	NAME = Vector2.new(106, 20),
+	NAME_SIZE = 30,
+	TAG = Vector2.new(106, 57),
+	TAG_HEIGHT = 26,
+	TAG_SIZE = 21,
+	NUMBER_Y = 31,
+	NUMBER_SIZE = 38,
+	CASH_Y = 32,
+	CASH_SIZE = 35,
+	RELICS_Y = 38,
+	RELICS_SIZE = 24,
 	-- The relics' sideways scrollbar's middle this far over a row's foot, in the room a row that scrolls keeps under its
 	-- cards (Relics.Height), clear of the row's edge and the shade along its bottom.
 	RELICS_BAR_UP = 13,
@@ -97,7 +104,7 @@ local Layout = table.freeze({
 	ROW_MARGIN = 44,
 	-- The open place's words (from its corner, as a player's name and tag) and its INVITE slab, from its right end.
 	INVITE_PICTURE = 64,
-	INVITE_SUB_SIZE = 20,
+	INVITE_SUB_SIZE = 23,
 	INVITE_BUTTON = Vector2.new(196, 56),
 	INVITE_BUTTON_RIGHT = 14,
 	INVITE_TEXT = 24,
@@ -574,7 +581,10 @@ local function row(
 						Name = "Cash",
 						Position = UDim2.fromOffset(Layout.CASH_X - Layout.ROWS.X, Layout.CASH_Y),
 						Size = UDim2.fromOffset(Layout.RELICS_X - Layout.CASH_X - 8, Layout.CASH_SIZE),
-						TextSize = Layout.CASH_SIZE,
+						-- A long run's Gold has six digits: smaller, never into the items.
+						TextSize = TextFit.Fit(function(): string
+							return `${Components.Commas(member().Cash())}`
+						end, Layout.CASH_SIZE, Layout.RELICS_X - Layout.CASH_X - 16),
 						TextColor3 = Palette.Gold,
 						AutoLocalize = false,
 						Text = function()
@@ -587,7 +597,8 @@ local function row(
 						Position = UDim2.fromOffset(RELICS_LEFT, Layout.RELICS_Y),
 						Size = UDim2.fromOffset(RELICS_WIDTH, Layout.RELICS_SIZE),
 						TextSize = Layout.RELICS_SIZE,
-						TextColor3 = Palette.Lavender,
+						TextColor3 = Sentence.Color,
+						TextTransparency = 0.35,
 						Visible = function()
 							return #relics() == 0
 						end,
@@ -754,9 +765,9 @@ local function inviteRow(
 					Name = "Sub",
 					Position = UDim2.fromOffset(Layout.NAME.X, Layout.TAG.Y + 3),
 					Size = UDim2.fromOffset(600, Layout.INVITE_SUB_SIZE),
-					FontFace = Font.DisplayBold,
+					FontFace = Sentence.Font,
 					TextSize = Layout.INVITE_SUB_SIZE,
-					TextColor3 = Palette.Lavender,
+					TextColor3 = Sentence.Color,
 					ZIndex = 3,
 					Text = "Bring a Roblox friend into this run.",
 				}),
@@ -1197,6 +1208,17 @@ function Squad.Build(state: Types.THudState, actions: Types.TActions, pin: TPin?
 			Layout.ROWS.Y + rowsTall() + invitePresent() * Layout.ROW_PITCH - Layout.ROW_GAP + Layout.ROWS_BOTTOM
 		)
 	end)
+	local fit = derive(function(): number
+		-- 0 until the HUD has measured it.
+		local screen = state.ScreenWidth()
+		local across = if screen > 0 then (screen - 2 * Layout.SIDE) / Layout.WIDTH else 1
+		return math.min(1, across, Layout.TALLEST / height())
+	end)
+	-- How far a tall panel stands under its usual middle, for its top to clear the screen's.
+	local lowered = derive(function(): number
+		local over = Layout.TOP + fit() * height() / 2 - Layout.CENTER_Y * Theme.DESIGN_HEIGHT
+		return math.max(0, math.round(over))
+	end)
 	-- RETURN TO LOBBY: 1 to 0 as it drops in, last, after the rows, and shrinks away as every screen's EXIT does.
 	local leaveGone = function(): number
 		return ScreenMotion.Gone(state.IsSquadOpen(), elapsed(), Timing.LEAVE_DELAY)
@@ -1355,8 +1377,9 @@ function Squad.Build(state: Types.THudState, actions: Types.TActions, pin: TPin?
 			Name = "Window",
 			AnchorPoint = Vector2.new(0.5, 0.5),
 			Position = function()
-				return UDim2.new(0.5, 0, Layout.CENTER_Y, math.round(drop()))
+				return UDim2.new(0.5, 0, Layout.CENTER_Y, lowered() + math.round(drop()))
 			end,
+			create("UIScale")({ Scale = fit }),
 			Size = function()
 				return UDim2.fromOffset(Layout.WIDTH, height())
 			end,
@@ -1438,6 +1461,9 @@ function Squad.Build(state: Types.THudState, actions: Types.TActions, pin: TPin?
 					return key ~= nil and key.Member().IsSelf and not key.Slot.Info
 				end,
 				Shown = tipShown,
+				Scale = function(): number
+					return state.Scale() * fit()
+				end,
 				OnDrop = function()
 					local key = tip.Last()
 					if not key or not key.Member().IsSelf or key.Slot.Info or not isHeld(key) then return end

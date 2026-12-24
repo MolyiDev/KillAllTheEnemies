@@ -20,6 +20,7 @@ local SHOW_AT = 0.2
 local ANSWER_AT = 1.8
 local SWAPS = {
 	[Icons.MEDAL] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/hud/Medal.png",
+	[Icons.SHOWCASE] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/hud/Showcase.png",
 	[Icons.Pictures.AuraLichWhite.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures8.png",
 	[Icons.Pictures.ClassLich.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures7.png",
 	[Icons.Pictures.BossSigil.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures6.png",

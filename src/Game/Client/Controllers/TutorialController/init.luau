@@ -1,7 +1,7 @@
 -- The tutorial's story after the landing on this client (PlanTutorial.md section 3): what the server tells it, step by
 -- step (TutorialService, TutorialCore.ESteps), drawn and said. It owns the story (TStory) and what its modules stand:
--- the crystal field (Field), the scan (Ray, Scan), what points at the crystal to shoot (Shoot), the T-Rex's remains
--- (Remains), the goal and the results (Screens); its scenes are StationController's. The lines are GOOBER's, under its
+-- the crystal field (Field), the scan (Ray, Scan), what points at the crystal to shoot (Shoot), the T-Rex broken by the
+-- beam (Wreck) and his remains (Remains), the goal and the results (Screens); its scenes are StationController's. The lines are GOOBER's, under its
 -- name, never a narrator's.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -25,6 +25,7 @@ local Remains = require(script.Remains)
 local Scan = require(script.Scan)
 local Screens = require(script.Screens)
 local Shoot = require(script.Shoot)
+local Wreck = require(script.Wreck)
 local dropPodShow = require(script.Parent.Parent.Utils.dropPodShow)
 local fossilHeap = require(script.Parent.Parent.Utils.fossilHeap)
 local greenShard = require(script.Parent.Parent.Utils.greenShard)
@@ -95,11 +96,10 @@ local Tune = table.freeze({
 	SHAKE_REACH = 220,
 	-- A press of the ultimate before its moment is answered, at most this often.
 	NOT_YET_EVERY = 3,
-	-- The shard: how high its arc goes, how fast it spins, its size (one all the way, armor to hand), how often it leaves a
-	-- glint behind it, and how long it is held up once caught with no scene to hold it in.
+	-- The shard: how high its arc goes, how fast it spins, how often it leaves a glint behind it, and how long it is
+	-- held up once caught with no scene to hold it in.
 	SHARD_ARC = 7,
 	SHARD_SPIN = 9,
-	SHARD_SIZE = 0.9,
 	SHARD_TRAIL = 0.035,
 	SHARD_SHOWN = 0.9,
 	-- The beam's blast as he falls: a wave this far out over this long, at one speed.
@@ -115,8 +115,12 @@ local Tune = table.freeze({
 	POD_SHAKE_SECONDS = 0.6,
 	POD_MARK = 8,
 	POD_COOLS = 0.9,
-	-- The copy of them that gets in is made this long after it is called.
-	POD_WARM = 0.4,
+	-- The copy of them that gets in is made this long after the shard is theirs, while they hold it up: made as the pod
+	-- is called, it held up the flip.
+	POD_WARM = 0.95,
+	-- As GOOBER says to take it home, the commander flips the shard into the other hand: done as the way to the pod
+	-- starts.
+	FLIP_AFTER = 0.12,
 	-- The rocks of its crater this near its ramp's foot sink as the ramp comes down.
 	POD_WAY = 4,
 	-- A goal done is held green this long before the next comes in, a wave's longer (its slow beat, its green edge and
@@ -234,6 +238,8 @@ type TStory = {
 	JumpTo: number,
 	-- The T-Rex's body frame while he is up under the charge: his remains are laid on it where he falls (Remains).
 	RexFrame: CFrame?,
+	-- What the beam makes of him, ready since his charge, until his remains are laid (nil: the wreck is not in the place).
+	Wreck: Wreck.TWreck?,
 	NotYetAt: number,
 	-- The game clock the crystal was asked for at (ESteps.Shoot), the blows it has taken and when the last was.
 	ShootAt: number,
@@ -251,7 +257,7 @@ type TStory = {
 	Shard: Model?,
 	ShardFrom: Vector3,
 	ShardSince: number,
-	ShardHand: (() -> Vector3?)?,
+	ShardHand: (() -> CFrame?)?,
 	ShardCaughtAt: number?,
 	ShardTrailAt: number,
 	-- The stand: the game clock the Cannon is charged at (the goal counts down to it), and the seconds last written.
@@ -778,14 +784,29 @@ local function cannonScene(run: TStory, rex: Vector3): boolean
 				showCannonPrompt(run)
 			elseif beat == "Press" then
 				castCannon(run)
+			elseif beat == "Land" and run.Wreck then
+				-- Under the flash's first frame, all white.
+				Wreck.Break(run.Wreck)
 			end
 		end,
 	})
 end
 
+-- What the beam makes of him, made while he comes: its rig and clip are in by then.
+local function readyWreck(run: TStory)
+	if not run.Wreck then run.Wreck = Wreck.New() end
+end
+
+local function dropWreck(run: TStory)
+	local wreck = run.Wreck
+	run.Wreck = nil
+	if wreck then Wreck.Destroy(wreck) end
+end
+
 -- The T-Rex charges: the world slows to a crawl, the ULT card is theirs from now on, and the scene waits on its press.
 local function onCharge(run: TStory, rex: Vector3)
 	run.Rex = rex
+	readyWreck(run)
 	run.Goal.Set(nil)
 	run.StandUntil = nil
 	run.Goal.Note(nil)
@@ -802,6 +823,7 @@ end
 -- Called (by the press, or by the server for them): the scene goes on, or plays from the press if it never could.
 local function onCannon(run: TStory, at: Vector3)
 	run.IsCalled = true
+	readyWreck(run)
 	-- Cast on the server already: nothing more to send from the thumb.
 	run.IsCast = true
 	local prompt = run.Prompt
@@ -815,7 +837,7 @@ end
 -- The shard thrown out of his armor on an arc, spinning, straight to the commander: into the hand the Cannon's scene
 -- puts up for it, or to the body with no scene.
 local function onDown(run: TStory, from: Vector3)
-	local shard = greenShard.New(Tune.SHARD_SIZE)
+	local shard = greenShard.New(greenShard.HELD)
 	local part = shard.PrimaryPart :: BasePart
 	part.Anchored = true
 	local light = Instance.new("PointLight")
@@ -824,15 +846,19 @@ local function onDown(run: TStory, from: Vector3)
 	light.Brightness = 0.35
 	light.Shadows = false
 	light.Parent = part
+	-- Out of the hollow it leaves in him.
+	local wreck = run.Wreck
+	from = (if wreck then Wreck.Hollow(wreck) else nil) or from
 	part.CFrame = CFrame.new(from)
 	shard.Parent = Workspace
 	run.Shard, run.ShardFrom, run.ShardSince = shard, from, os.clock()
 	run.ShardCaughtAt, run.ShardTrailAt = nil, 0
 	run.ShardHand = StationController.ShardMoment(TutorialCore.SHARD_FLIGHT)
 	-- His remains stay where he fell, his heap laid there once his body lies still.
-	local fell = run.RexFrame
+	local fell = (if wreck then wreck.Frame else nil) or run.RexFrame
 	later(run, Remains.AFTER, function()
 		if fell then Remains.Lay(fell) end
+		dropWreck(run)
 	end)
 	-- His armor bursts where the beam found him.
 	meteorFx.Burst(from - Vector3.yAxis * 6, from, 8)
@@ -848,6 +874,7 @@ end
 -- In their hand (the server's beat, as its flight ends).
 local function onShard(run: TStory)
 	run.Goal.Set(nil)
+	later(run, Tune.POD_WARM, StationController.WarmBoard)
 	later(run, 0.4, function()
 		say(Translate.Mark("It <font color='#FFC13B'>broke!</font> That's the sample we need."), 2, "Glad")
 	end)
@@ -906,7 +933,8 @@ local function podAt(at: Vector3, door: Vector3): CFrame
 end
 
 -- One pod (the user's, 2026-12-20: after the Cannon no fight, the way out): GOOBER calls it as the field lies cleared,
--- the seconds to its landing counted under the goal while the dead only stir out of the crystals far off. It comes down
+-- the shard held up in the Cannon's scene, which goes on until the run to the pod takes it over (the user's, 2026-12-23;
+-- with that scene lost, the seconds to its landing are counted under a goal). It comes down
 -- by the commander wherever they are (onPodAim, settled before it is in sight: the user's, 2026-12-21), with no mark on any
 -- edge or map: it lands before them. Its dome goes up the moment it lands (the upgrade pod's own, a little bigger than
 -- it was) and it opens.
@@ -922,7 +950,7 @@ local function onOnePod(run: TStory, at: Vector3, door: Vector3)
 		"Determined"
 	)
 	music(Tune.MUSIC.OnePod)
-	run.Goal.Set(Translate.Mark("YOUR POD IS COMING"))
+	if not StationController.IsSceneUp() then run.Goal.Set(Translate.Mark("YOUR POD IS COMING")) end
 	local pod = dropPodShow.New(frame, os.clock() + wait, LocalPlayer.DisplayName)
 	run.Pod = pod
 	if pod then
@@ -933,7 +961,7 @@ local function onOnePod(run: TStory, at: Vector3, door: Vector3)
 		end
 	end
 	domeFx.Warm()
-	later(run, Tune.POD_WARM, StationController.WarmBoard)
+	later(run, Tune.FLIP_AFTER, StationController.FlipShard)
 	later(run, wait + Tune.DOME_AFTER, function()
 		local now = run.PodFrame
 		if run.PodDome or not run.Pod or not now then return end
@@ -983,25 +1011,27 @@ local function stepShard(run: TStory)
 	local clock = os.clock()
 	local root = selfRoot
 	local held = if run.ShardHand then run.ShardHand() else nil
-	local target = held or (if root then root.Position else run.ShardFrom)
+	-- With no scene to hold it, it goes into the body.
+	local target = held or CFrame.new((if root then root.Position else run.ShardFrom) + Vector3.yAxis * 1.5)
 	local caughtAt = run.ShardCaughtAt
 	if caughtAt then
-		-- In the hand while the scene holds it up; with no scene (or once it is over) it goes into them.
-		if not held and clock - caughtAt >= Tune.SHARD_SHOWN then
+		if clock - caughtAt >= Tune.SHARD_SHOWN then
 			siegeFx.Glints(part.Position, 12, TutorialCore.GREEN)
 			shard:Destroy()
 			run.Shard = nil
 			return
 		end
-		part.CFrame = CFrame.new(target + Vector3.yAxis * (if held then 0.5 else 1.5))
-			* CFrame.Angles(0, clock * 2.2, 0.3)
+		part.CFrame = target
 		return
 	end
 	local u = math.clamp((clock - run.ShardSince) / TutorialCore.SHARD_FLIGHT, 0, 1)
 	if u < 1 then
-		-- Out and up, then in fast: it comes at them.
-		local at = run.ShardFrom:Lerp(target, Curve.Ease(u)) + Vector3.yAxis * (Tune.SHARD_ARC * 4 * u * (1 - u))
-		part.CFrame = CFrame.new(at) * CFrame.Angles(clock * Tune.SHARD_SPIN, clock * Tune.SHARD_SPIN * 0.7, 0)
+		-- Out and up, then in fast: it comes at them, its turns run out as it gets there, so it lands in the fist as it
+		-- is held.
+		local at = run.ShardFrom:Lerp(target.Position, Curve.Ease(u))
+			+ Vector3.yAxis * (Tune.SHARD_ARC * 4 * u * (1 - u))
+		local left = Tune.SHARD_SPIN * TutorialCore.SHARD_FLIGHT * (1 - u)
+		part.CFrame = CFrame.new(at) * target.Rotation * CFrame.Angles(left, left * 0.7, 0)
 		if clock >= run.ShardTrailAt then
 			run.ShardTrailAt = clock + Tune.SHARD_TRAIL
 			siegeFx.Glints(at, 2, TutorialCore.GREEN)
@@ -1009,9 +1039,16 @@ local function stepShard(run: TStory)
 		return
 	end
 	run.ShardCaughtAt = clock
-	siegeFx.Glints(target, 26, TutorialCore.GREEN)
-	siegeFx.Chips(target, 8, TutorialCore.GREEN)
-	meteorFx.Hit(target, target + Vector3.yAxis)
+	part.CFrame = target
+	-- The scene's from here: in this hand, then the other, to the end of the escape, with bursts of its own sized for its
+	-- lens (these flew past it as big as the frame).
+	if StationController.HoldShard(shard) then
+		run.Shard = nil
+		return
+	end
+	siegeFx.Glints(target.Position, 26, TutorialCore.GREEN)
+	siegeFx.Chips(target.Position, 8, TutorialCore.GREEN)
+	meteorFx.Hit(target.Position, target.Position + Vector3.yAxis)
 end
 
 -- The T-Rex's steps over the stand's last seconds, nearer and harder each, from the pit (or ahead of the view with
@@ -1044,7 +1081,8 @@ end
 -- The one pod's countdown under the goal: the seconds until it lands, written as they change.
 local function stepPod(run: TStory)
 	local untilAt = run.PodUntil
-	if not untilAt then return end
+	-- Under a scene the goal is out of sight: its ticks would count nothing.
+	if not untilAt or StationController.IsSceneUp() then return end
 	local left = math.max(math.ceil(untilAt - TimeCore.GameClock), 0)
 	if left == run.PodShown then return end
 	run.PodShown = left
@@ -1167,6 +1205,8 @@ local function step(dt: number)
 	end
 	-- Where the T-Rex stands until he falls (the Down step comes as he is killed).
 	if run.Step == ESteps.Charge or run.Step == ESteps.Cannon then run.RexFrame = Remains.RexFrame() or run.RexFrame end
+	if run.Wreck then Wreck.Step(run.Wreck, dt) end
+	Wreck.StepPieces()
 	stepShard(run)
 	stepStand(run)
 	stepPod(run)
@@ -1179,7 +1219,7 @@ local function step(dt: number)
 		dropPodShow.Step(pod, os.clock(), dt)
 		stepPodMark(run, pod, dt)
 	end
-	if run.Shard or pod then
+	if run.Shard or run.ShardCaughtAt or pod then
 		upgradePodFx.Step(TimeCore.TimeScale)
 		meteorFx.Step(TimeCore.TimeScale)
 	end
@@ -1195,6 +1235,7 @@ local function stop()
 	isDuskWanted = false
 	fossilHeap.Hold(false)
 	Remains.Clear()
+	dropWreck(run)
 	hudLocks.Release()
 	clearBuy(run)
 	quietReady(run)
@@ -1266,6 +1307,7 @@ ServerNetworkCutscenes.TutorialField.On(function(crystals, scene: number)
 		IsReadySaid = false,
 		JumpTo = scene,
 		RexFrame = nil,
+		Wreck = nil,
 		NotYetAt = -math.huge,
 		ShootAt = 0,
 		Strikes = 0,
@@ -1331,6 +1373,7 @@ ServerNetworkCutscenes.TutorialField.On(function(crystals, scene: number)
 	end
 	-- What its scenes draw, fetched now (the satellite came in late, at the moment it was needed).
 	warmAssets.Place("Tutorial")
+	warmAssets.Set("TutorialWreck", Wreck.Drawn(), {}, {})
 	-- Squad Bravo's bodies, for the intro's dig and their crystals (their avatar is fetched).
 	bravoSquad.Warm()
 	-- And their fingers, in hand from the first frame.
@@ -1436,6 +1479,12 @@ ServerNetworkCutscenes.TutorialStep.On(function(number: number, at: Vector3, to:
 	elseif number == ESteps.More then
 		onMore(run)
 	end
+end)
+
+-- The beam's kill: the wreck falls in his place.
+EnemiesController.OnEnemyKilled:Connect(function(instanceId: number)
+	local wreck = if story then story.Wreck else nil
+	if wreck then Wreck.Down(wreck, instanceId) end
 end)
 
 ServerNetworkCutscenes.TutorialCount.On(function(dead: number, total: number)

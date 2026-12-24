@@ -108,7 +108,7 @@ function Shared.Nearest(at: vector, radius: number, most: number, except: TEntit
 	Shared.Within(at, radius, out)
 	for index = #out, 1, -1 do
 		local enemyEntity = out[index]
-		if enemyEntity == except then
+		if enemyEntity == except or EnemyWorld:has(enemyEntity, Tags.Scenery) then
 			table.remove(out, index)
 			continue
 		end

@@ -166,20 +166,17 @@ Monkeys' Missile Launcher stats on each (no trick):
 | Legs | **Snow Boots** | +12% ice damage, chill builds 20% faster |
 | Head | **Lucky Clover** | +10% boss drop luck |
 
-### The Queen comes first (2026-12-22, not in the game)
+### The Queen comes first (in the game 2026-12-23, not playtested)
 
-The Spider Queen becomes the first boss and the T-Rex the second (PlanMissions.md section 2, "The roots"), so their sets trade places:
-a bigger boss gives a better colour (Balance.md section 11). Looks, names, models and tricks stay. It goes live with the missions' move.
+The Spider Queen is the first boss and the T-Rex the second (PlanMissions.md section 2, "The roots"), so their sets traded places:
+a bigger boss gives a better colour. Looks, names, models and tricks stayed. The user had it done before the missions' move.
 
-| | Now | New |
+| | Before | Now |
 | --- | --- | --- |
 | Queen's pieces | Rare, 4% each, a new one within 25 kills | Uncommon, 5%, within 15 |
 | T-Rex's pieces | Uncommon, 5% each, within 15 | Rare, 4%, within 25 |
 
-The power follows the colour. Today hers is the stronger (`run.luau`, waves 1 to 45: none 27:35 and 57 downs, T-Rex 25:45 and 17.7, Queen
-24:37 and 1.3). Proposed, numbers still to find with `run.luau`: the Fossil Plate's shield grows back faster (`BoneShield.GROW`, 20
-s), by itself and never through a set bonus; the Fangs' `HEAL` (18) and the Impale come down a little. Measure them together with
-the two bosses' new health and attacks (PlanBosses.md).
+The power followed the colour: the numbers and how they were found are Balance.md section 11.
 
 ### The T-Rex (waves 15 and 45): the Tyrant set, melee and shove
 

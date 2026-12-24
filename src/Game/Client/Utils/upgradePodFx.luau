@@ -2,10 +2,11 @@
 -- crater), in the house look (VFX.md 30, 51, 68): its landing zone marked on the floor in gold (a gift, not a blow:
 -- never the enemies' warning colour), the blaze round its heat shield and the shock rings it punches through the air
 -- as it falls, steam off its vents as it cools (a burst as it lands and as it is cold), while it is hot fire out of its
--- four roof vents (over the cards, never in front of them), embers and a flickering orange glow on the floor (each card
--- throwing embers and small flames off its top edge and doused in a puff of steam and ash as it cools), the
--- cyan sparks and flash of its power coming on with a ring along the floor, dust where each door slams down, glints
--- in a card's rarity as it comes up, and the orb a card taken flies to its taker as. Built in code from the house
+-- four roof vents (over the vases, never in front of them), embers and a flickering orange glow on the floor (each vase
+-- throwing embers and small flames off its lid and doused in a puff of steam and ash as it cools), the
+-- cyan sparks and flash of its power coming on with a ring along the floor, dust where each door slams down, the
+-- burst of a vase lighting up in its rarity, and the orb a teammate's upgrade
+-- flies to its taker as. Built in code from the house
 -- sprites, no place instance: `Assets/effects/upgradepod` films it through this module.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
@@ -47,7 +48,7 @@ local Steam = table.freeze({
 	Grey = Color3.fromRGB(168, 172, 180),
 })
 local DUST = Color3.fromRGB(176, 166, 150)
--- The smoke over its flames and the ash off a doused card: warm grey to near black, unlit as dark paint.
+-- The smoke over its flames and the ash off a doused vase: warm grey to near black, unlit as dark paint.
 local Smoke = table.freeze({
 	Warm = Color3.fromRGB(96, 74, 62),
 	Dark = Color3.fromRGB(36, 32, 34),
@@ -60,14 +61,14 @@ local Tune = table.freeze({
 	-- Embers off it while hot, at most this many a second (times its heat), and steam off its vents.
 	EMBER_RATE = 14,
 	STEAM_RATE = 9,
-	-- Its landing's steam burst, its power coming on, a door slamming down, a card coming up.
+	-- Its landing's steam burst, its power coming on, a door slamming down, a thing coming up.
 	LAND_STEAM = 18,
 	COOL_STEAM = 26,
 	POWER = table.freeze({ Flash = 1, Sparks = 22, PowerRing = 1, PowerRays = 10 }),
 	SEGMENT_SPARKS = 4,
 	DOOR = table.freeze({ Dust = 6, Grit = 5 }),
 	GLINTS = 12,
-	-- A rarer card's reveal throws this many more glints a step up from Common.
+	-- A rarer one's reveal throws this many more glints a step up from Common.
 	GLINTS_STEP = 4,
 	-- Its take-off: steam and dust round its foot.
 	LIFT = table.freeze({ Steam = 22, Dust = 14, DustRing = 1 }),
@@ -75,7 +76,7 @@ local Tune = table.freeze({
 	-- that stays: 0.35 at most, VFX.md 86), flickering FLICKER_HZ times a second. A flare (a heat tick in its last
 	-- seconds) throws FLARE more fire pixels a vent; cooling, each vent snuffs in SNUFF puffs of soot. The vents stand
 	-- VENT_OUT from its middle and VENT_UP over its runner, on the roof over each door (pod.py's scoops): over the
-	-- cards, so the fire never stands in front of one as it turns to its player.
+	-- vases, so the fire never stands in front of one as it turns to its player.
 	FLAME_RATE = 34,
 	SMOKE_RATE = 4,
 	VENT_OUT = 2.9,
@@ -86,11 +87,25 @@ local Tune = table.freeze({
 	FLARE = 7,
 	FLARE_EMBERS = 10,
 	SNUFF = 6,
-	-- A card while hot throws CARD_EMBERS a second (times its heat) off its top edge; doused, a puff of steam and ash.
-	CARD_EMBERS = 9,
-	CARD_FLAMES = 12,
+	-- A vase while hot throws VASE_EMBERS and VASE_FLAMES a second (times its heat) off its lid; doused, a puff of steam
+	-- and ash. Held out and lit, MOTES a second rise through the light under it, a step up from Common adding MOTES_STEP.
+	VASE_EMBERS = 12,
+	VASE_FLAMES = 26,
 	QUENCH = table.freeze({ Steam = 7, Ash = 9 }),
-	-- An orb flying a card to its taker: this big, its trail this long.
+	MOTES = 5,
+	MOTES_STEP = 2,
+	-- A vase lighting up in its rarity: the bars and pixels at Common, a step up adding STEP of them; from
+	-- RING_RARITY its white heart and a ring thrown off it, from RAYS_RARITY its bars half again as many.
+	LIT = table.freeze({ Bars = 3, Pixels = 7 }),
+	LIT_STEP = 0.35,
+	RING_RARITY = 4,
+	RAYS_RARITY = 5,
+	-- Its light's flash as it lights (0.8 at most: VFX.md 86) and how fast that goes.
+	VASE_FLASH = 0.8,
+	VASE_FLASH_DECAY = 7,
+	-- Lit, it stays this bright on High alone (three more lights are more than a phone wants).
+	VASE_GLOW = 0.3,
+	-- An orb flying an upgrade to its taker: this big, its trail this long.
 	ORB = 0.9,
 	ORB_TRAIL = 0.16,
 	ORB_TRAIL_WIDTH = 0.7,
@@ -119,14 +134,27 @@ export type TRunner = {
 	Brightness: number,
 }
 
--- What a card throws while hot (its embers off its top edge) and as it is doused (steam and ash at its middle).
-export type TCardHeat = {
+-- What a vase throws: while hot (embers and flames off its lid), as it is doused (steam and ash), while it is held out
+-- (motes up the light under it), and as it lights up (its heart, bars, pixels, ring and light), those in
+-- its rarity's colour.
+export type TVaseFx = {
 	Embers: ParticleEmitter,
 	Flames: ParticleEmitter,
 	Shade: ParticleEmitter,
 	Steam: ParticleEmitter,
 	Ash: ParticleEmitter,
-	Rate: number,
+	Motes: ParticleEmitter,
+	Heart: ParticleEmitter,
+	Bars: ParticleEmitter,
+	Pixels: ParticleEmitter,
+	Ring: ParticleEmitter,
+	Light: PointLight,
+	Middle: Attachment,
+	Color: Color3?,
+	Heat: number,
+	MotesRate: number,
+	Flash: number,
+	Brightness: number,
 }
 
 export type TWarning = { Flat: floorWarning.TFlat, Age: number, LandedAt: number? }
@@ -607,23 +635,41 @@ function upgradePodFx.Cool(runner: TRunner, feet: Vector3)
 	end
 end
 
--- ============================== A card's heat
+-- ============================== A vase
 
--- What card `item` throws while hot, its top edge `top` studs over its middle (the front of the card being -Z).
-function upgradePodFx.NewCardHeat(item: BasePart, top: number): TCardHeat
-	local edge = Instance.new("Attachment")
-	edge.Name = "HeatEdge"
-	edge.Position = Vector3.new(0, top, 0)
-	edge.Parent = item
-	local middle = Instance.new("Attachment")
-	middle.Name = "HeatMiddle"
-	middle.Position = Vector3.new(0, 0, -0.3)
-	middle.Parent = item
+-- What the vase riding `item` throws, its jewel's tip `top` studs over its middle, its foot `under` it, `wide` across
+-- (its front being -Z).
+function upgradePodFx.NewVaseFx(item: BasePart, top: number, under: number, wide: number): TVaseFx
+	local function point(name: string, at: Vector3): Attachment
+		local made = Instance.new("Attachment")
+		made.Name = name
+		made.Position = at
+		made.Parent = item
+		return made
+	end
+	local middle = point("VaseMiddle", Vector3.zero)
+	local face = point("VaseFace", Vector3.new(0, 0, -wide / 2))
+	local function box(name: string, size: Vector3, up: number): Part
+		local part = newPart(name, size)
+		part.Anchored = false
+		part.Massless = true
+		local weld = Instance.new("Weld")
+		weld.Part0, weld.Part1, weld.C0 = item, part, CFrame.new(0, up, 0)
+		weld.Parent = part
+		part.Parent = item
+		return part
+	end
+	-- Its light, out in front of its glass so it falls on what is in it.
+	local front = point("VaseFront", Vector3.new(0, 0.6, -wide / 2 - 0.9))
+	-- What its fire and its motes are born in: its lid, and the light under it.
+	local lid = box("VaseLid", Vector3.new(wide * 0.7, 0.2, wide * 0.7), top - 0.7)
+	local base = box("VaseLight", Vector3.new(wide * 0.6, 0.4, wide * 0.6), -under - 1.6)
 
-	-- Embers drifting up off its top edge, hanging a moment, dark at their end.
-	local embers = newEmitter("CardEmbers", Sprites.BLOCK, edge)
+	-- Embers drifting up off its lid, hanging a moment, dark at their end.
+	local embers = newEmitter("VaseEmbers", Sprites.BLOCK, lid)
+	embers.Shape = Enum.ParticleEmitterShape.Box
 	embers.EmissionDirection = Enum.NormalId.Top
-	embers.SpreadAngle = Vector2.new(70, 20)
+	embers.SpreadAngle = Vector2.new(30, 30)
 	embers.Lifetime = NumberRange.new(0.7, 1.3)
 	embers.Speed = NumberRange.new(2.5, 5)
 	embers.Drag = 2
@@ -632,13 +678,13 @@ function upgradePodFx.NewCardHeat(item: BasePart, top: number): TCardHeat
 	embers.Color = colors(Fire.Pale, Fire.Hue, Fire.Deep)
 	embers.LightEmission = 1
 	embers.Brightness = 1.6
-	-- Small tongues of the house fire licking up off the top edge, gone in a moment.
-	local flames, shade = fireOf("CardFlames", edge, 0.42, NumberRange.new(0.25, 0.4), NumberRange.new(2, 4), 70)
-	flames.SpreadAngle = Vector2.new(80, 8)
-	shade.SpreadAngle = Vector2.new(80, 8)
+	-- Small tongues of the house fire licking up off it, gone in a moment.
+	local flames, shade = fireOf("VaseFlames", lid, 0.75, NumberRange.new(0.28, 0.46), NumberRange.new(2.5, 5), 14)
+	flames.Shape = Enum.ParticleEmitterShape.Box
+	shade.Shape = Enum.ParticleEmitterShape.Box
 
 	-- Doused: a puff of steam off its face and ash falling from it.
-	local steam = newEmitter("CardSteam", Sprites.PUFF, middle)
+	local steam = newEmitter("VaseSteam", Sprites.PUFF, face)
 	steam.EmissionDirection = Enum.NormalId.Front
 	steam.SpreadAngle = Vector2.new(60, 60)
 	steam.Lifetime = NumberRange.new(0.6, 1)
@@ -651,7 +697,7 @@ function upgradePodFx.NewCardHeat(item: BasePart, top: number): TCardHeat
 	steam.RotSpeed = NumberRange.new(-40, 40)
 	steam.Color = colors(Steam.Pale, Steam.Grey)
 	steam.LightInfluence = 0.7
-	local ash = newEmitter("CardAsh", Sprites.BLOCK, middle)
+	local ash = newEmitter("VaseAsh", Sprites.BLOCK, face)
 	ash.EmissionDirection = Enum.NormalId.Front
 	ash.SpreadAngle = Vector2.new(70, 70)
 	ash.Lifetime = NumberRange.new(0.5, 0.9)
@@ -662,29 +708,152 @@ function upgradePodFx.NewCardHeat(item: BasePart, top: number): TCardHeat
 	ash.Color = colors(Smoke.Warm, Smoke.Dark)
 	ash.LightInfluence = 0.6
 
-	return { Embers = embers, Flames = flames, Shade = shade, Steam = steam, Ash = ash, Rate = -1 }
+	-- Held out: motes climbing the light under it.
+	local motes = newEmitter("VaseMotes", Sprites.BLOCK, base)
+	motes.Shape = Enum.ParticleEmitterShape.Box
+	motes.EmissionDirection = Enum.NormalId.Top
+	motes.SpreadAngle = Vector2.new(6, 6)
+	motes.Lifetime = NumberRange.new(0.6, 1)
+	motes.Speed = NumberRange.new(1.5, 3)
+	motes.Size = numbers({ 0, 0, 0.3, 0.34, 0.7, 0.3, 1, 0 })
+	motes.LightEmission = 1
+	motes.Brightness = 1.6
+
+	-- Lighting up (VFX.md 30's layers): the white-hot heart, the first frame's bars, pixels that swell, hang
+	-- and pop, and a ring thrown flat off it.
+	local heart = newEmitter("VaseHeart", Sprites.BLOCK, middle)
+	heart.Lifetime = NumberRange.new(0.1, 0.12)
+	heart.Speed = NumberRange.new(0)
+	heart.Size = numbers({ 0, 5, 1, 0 })
+	heart.LightEmission = 1
+	heart.Brightness = 2
+	heart.ZOffset = 1.5
+	local bars = newEmitter("VaseBars", Sprites.BLOCK, middle)
+	bars.Orientation = Enum.ParticleOrientation.VelocityParallel
+	bars.Squash = numbers({ 0, -3.8, 1, -3.8 })
+	bars.Lifetime = NumberRange.new(0.06, 0.1)
+	bars.Speed = NumberRange.new(80, 130)
+	bars.Drag = 14
+	bars.Size = numbers({ 0, 1.3, 1, 0.8 })
+	bars.LightEmission = 1
+	bars.Brightness = 2
+	local pixels = newEmitter("VasePixels", Sprites.BLOCK, middle)
+	pixels.Lifetime = NumberRange.new(0.4, 0.85)
+	pixels.Speed = NumberRange.new(10, 24)
+	pixels.Drag = 5
+	pixels.Acceleration = Vector3.new(0, 3, 0)
+	pixels.Size = numbers({ 0, 0.5, 0.25, 1, 0.7, 0.8, 1, 0 })
+	pixels.LightEmission = 0.5
+	pixels.Brightness = 1.4
+	local ring = newEmitter("VaseRing", Sprites.FATFRAME, middle)
+	ring.Orientation = Enum.ParticleOrientation.VelocityPerpendicular
+	ring.EmissionDirection = Enum.NormalId.Top
+	ring.SpreadAngle = Vector2.zero
+	ring.Speed = NumberRange.new(0.01)
+	ring.Lifetime = NumberRange.new(0.26, 0.3)
+	ring.Size = numbers({ 0, 3, 0.25, 8, 1, 10.5 })
+	ring.Transparency = numbers({ 0, 0.15, 0.5, 0.55, 1, 1 })
+	ring.LightEmission = 1
+	ring.Brightness = 1.3
+
+	local light = Instance.new("PointLight")
+	light.Name = "VaseFlash"
+	light.Range = 14
+	light.Brightness = 0
+	light.Enabled = false
+	light.Shadows = false
+	light.Parent = front
+
+	return {
+		Embers = embers,
+		Flames = flames,
+		Shade = shade,
+		Steam = steam,
+		Ash = ash,
+		Motes = motes,
+		Heart = heart,
+		Bars = bars,
+		Pixels = pixels,
+		Ring = ring,
+		Light = light,
+		Middle = middle,
+		Color = nil,
+		Heat = -1,
+		MotesRate = 0,
+		Flash = 0,
+		Brightness = 0,
+	}
+end
+
+-- Its bursts, motes and light in `color` (an emitter's Color repaints what it threw, so it is written on a change).
+local function paintVase(fx: TVaseFx, color: Color3)
+	if fx.Color == color then return end
+	fx.Color = color
+	local pale, deep = color:Lerp(WHITE, 0.6), color:Lerp(Color3.new(), 0.45)
+	fx.Heart.Color = colors(WHITE, pale, color)
+	fx.Bars.Color = colors(WHITE, pale, color)
+	fx.Pixels.Color = colors(pale, color, deep)
+	fx.Ring.Color = colors(WHITE, color, deep)
+	fx.Motes.Color = colors(color, deep)
+	fx.Light.Color = color
 end
 
 -- Its embers and flames at `heat` (0 to 1: 0 stops them), each Rate written only when it changes.
-function upgradePodFx.CardHeat(heat: TCardHeat, share: number)
-	local stepped = math.round(share * 10) / 10
-	if stepped == heat.Rate then return end
-	heat.Rate = stepped
+function upgradePodFx.VaseHeat(fx: TVaseFx, heat: number)
+	local stepped = math.round(heat * 10) / 10
+	if stepped == fx.Heat then return end
+	fx.Heat = stepped
 	local scale = fxBudget.Scale()
-	local embers = math.round(Tune.CARD_EMBERS * stepped * scale)
-	local flames = math.round(Tune.CARD_FLAMES * stepped * scale)
-	heat.Embers.Rate = embers
-	heat.Embers.Enabled = embers > 0
-	heat.Flames.Rate = flames
-	heat.Flames.Enabled = flames > 0
-	heat.Shade.Rate = flames
-	heat.Shade.Enabled = flames > 0
+	local embers = math.round(Tune.VASE_EMBERS * stepped * scale)
+	local flames = math.round(Tune.VASE_FLAMES * stepped * scale)
+	fx.Embers.Rate = embers
+	fx.Embers.Enabled = embers > 0
+	for _, emitter in { fx.Flames, fx.Shade } do
+		emitter.Rate = flames
+		emitter.Enabled = flames > 0
+	end
 end
 
--- The card doused: steam off its face and ash falling.
-function upgradePodFx.Quench(heat: TCardHeat)
-	fxBudget.Emit(heat.Steam, Tune.QUENCH.Steam)
-	fxBudget.Emit(heat.Ash, Tune.QUENCH.Ash)
+-- Motes up the light under it, more the rarer it is; none at rarity 0.
+function upgradePodFx.VaseMotes(fx: TVaseFx, rarity: number)
+	local rate = if rarity > 0 then math.round((Tune.MOTES + Tune.MOTES_STEP * (rarity - 1)) * fxBudget.Scale()) else 0
+	if rate == fx.MotesRate then return end
+	fx.MotesRate = rate
+	fx.Motes.Rate = rate
+	fx.Motes.Enabled = rate > 0
+end
+
+-- It lights up in `color`: a bigger show the rarer it is (`rarity`, ERarities).
+function upgradePodFx.VaseLit(fx: TVaseFx, color: Color3, rarity: number)
+	paintVase(fx, color)
+	local grown = 1 + Tune.LIT_STEP * (rarity - 1)
+	fxBudget.Emit(fx.Pixels, math.round(Tune.LIT.Pixels * grown))
+	fxBudget.Emit(fx.Bars, math.round(Tune.LIT.Bars * grown * (if rarity >= Tune.RAYS_RARITY then 1.5 else 1)))
+	if rarity >= Tune.RING_RARITY then
+		fxBudget.Emit(fx.Heart, 1)
+		fxBudget.Emit(fx.Ring, 1)
+	end
+	fx.Flash = Tune.VASE_FLASH
+end
+
+-- Doused: steam off its face and ash falling, its colour now `color`.
+function upgradePodFx.VaseQuench(fx: TVaseFx, color: Color3)
+	paintVase(fx, color)
+	fxBudget.Emit(fx.Steam, Tune.QUENCH.Steam)
+	fxBudget.Emit(fx.Ash, Tune.QUENCH.Ash)
+end
+
+-- One frame of its light, `dt` on: a flash dying away to its glow while it `isLit`, in steps.
+function upgradePodFx.StepVase(fx: TVaseFx, dt: number, isLit: boolean)
+	local rest = if isLit and fxBudget.Share() >= 1 then Tune.VASE_GLOW else 0
+	if fx.Flash == rest then return end
+	fx.Flash = rest + (fx.Flash - rest) * math.exp(-Tune.VASE_FLASH_DECAY * dt)
+	if math.abs(fx.Flash - rest) < 0.03 then fx.Flash = rest end
+	local brightness = math.round(fx.Flash * 20) / 20
+	if brightness == fx.Brightness then return end
+	fx.Brightness = brightness
+	fx.Light.Brightness = brightness
+	fx.Light.Enabled = brightness > 0
 end
 
 -- A strip segment coming on at `at`.
@@ -724,7 +893,7 @@ local function glintsOf(color: Color3): ParticleEmitter
 	return made
 end
 
--- A card in `color` coming up at `at`: glints, more the rarer it is (`rarity`, ERarities).
+-- A thing in `color` coming up at `at`: glints, more the rarer it is (`rarity`, ERarities).
 function upgradePodFx.Reveal(at: Vector3, color: Color3, rarity: number)
 	local made = kitOf()
 	made.Anchor.WorldCFrame = CFrame.new(at)
@@ -738,9 +907,9 @@ function upgradePodFx.Lift(feet: Vector3)
 	emit("DustRing", Tune.LIFT.DustRing, feet + UP * 0.3)
 end
 
--- ============================== A card's flight
+-- ============================== An upgrade's flight
 
--- An orb in `color` for a card flying to its taker, off until placed: one freed before, or a new one.
+-- An orb in `color` for an upgrade flying to its taker, off until placed: one freed before, or a new one.
 function upgradePodFx.NewOrb(color: Color3): TOrb
 	local orb = table.remove(freeOrbs)
 	if not orb then

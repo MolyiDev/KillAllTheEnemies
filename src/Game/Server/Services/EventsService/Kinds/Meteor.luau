@@ -7,6 +7,9 @@
 -- A crystal's kill pays nothing (Tags.Cursed): the event pays. One event at a time: EventsService (init) schedules it
 -- and steps it, and it never runs with a boss (a boss due waits for it). Its whole pay is
 -- about a Gold Zombie's jackpot and a few Gems (the treasure hunt's measure, Balance.md section 9).
+-- Under a rock roof nothing falls out of the sky: it is a rain of crystals (Client/Utils/crystalRain), each grown out of the
+-- roof over its spot, torn loose and come down on it. The blow, the pay and how long the floor warns are a meteor's; they
+-- come a few at a time, in a line or a ring, with a breath between.
 -- Every crystal comes out of the cap (RoundService.MakeRoom) and counts toward no wave; a meteor with none needs no slot.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -30,7 +33,9 @@ local EnemyWorld = require(ReplicatedStorage.GlobalShared.ECS.Worlds.EnemyWorld)
 local World = require(ReplicatedStorage.GlobalShared.ECS.Worlds.World)
 local Foot = require(script.Parent.Parent.Parent.Parent.Utils.navFoot)
 local mapRoom = require(script.Parent.Parent.Parent.Parent.Utils.mapRoom)
+local roofSites = require(script.Parent.Parent.Parent.Parent.Utils.roofSites)
 local Shares = require(script.Parent.Parent.Shares)
+local crystalRainTune = require(ReplicatedStorage.Shared.Utils.crystalRainTune)
 local EEnemiesIds = require(ReplicatedStorage.Types.Enums.Data.EEnemiesIds)
 local EEventsIds = require(ReplicatedStorage.Types.Enums.Data.EEventsIds)
 local EEconomySources = require(ReplicatedStorage.Types.Enums.EEconomySources)
@@ -56,11 +61,9 @@ local Tune = table.freeze({
 	CRYSTALS_BASE = 2,
 	CRYSTALS_PER_PLAYER = 1,
 	CRYSTALS_MOST = 6,
-	-- Game seconds between one meteor's warning and the next's, and from a warning to its landing (the dodge: a player
-	-- walks about 28 studs in it, out of any warning).
+	-- Game seconds between one meteor's warning and the next's (how long one warns: crystalRainTune).
 	FIRE_EVERY_MIN = 0.5,
 	FIRE_EVERY_MAX = 1.05,
-	WARN_SECONDS = 1.8,
 	-- Its landing hurts a standing player within this flat radius (a crystal's a little wider) and this far above or
 	-- below it, for this much times the wave's damage scale, and blasts the monsters within THROW_EXTRA more: this much
 	-- times the wave's health scale (a Basic's whole health, a Heavy's quarter), then out and up.
@@ -79,6 +82,14 @@ local Tune = table.freeze({
 	AIM_TRIES = 6,
 	STRAY_MIN = 12,
 	STRAY_MAX = 46,
+	-- Under a rock roof they come GROUP at a time, IN_GROUP seconds apart, then a breath as long as keeps the shower's
+	-- length: the first where any would land, but ROOF_AIM_SHARE of them aimed, as the rest of its group fall GROUP_STEP
+	-- studs from the one before, on in a line (LINE_SHARE of the groups) or round it.
+	GROUP = NumberRange.new(2, 4),
+	IN_GROUP = 0.24,
+	GROUP_STEP = 15,
+	LINE_SHARE = 0.55,
+	ROOF_AIM_SHARE = 0.8,
 	-- Where a crystal lands: SPOT_MIN to SPOT_MAX studs from a random standing player, at least CLEAR from every one and
 	-- SPACING from the other crystals, on a floor some player can walk to that runs level (within LEVEL) FOOTPRINT
 	-- every way; tried SPOT_TRIES times.
@@ -166,7 +177,16 @@ type TCrystal = {
 	Nodes: { number },
 }
 
+-- A few of the rain's crystals coming together: how many are still to come, where the last one fell, the way the next one
+-- is from it (radians) and how far round that turns each time (0: a line).
+type TGroup = { Left: number, Last: vector, Way: number, Turn: number }
+
 type TShower = {
+	-- Whether it falls off a rock roof, and the group coming down.
+	IsRain: boolean,
+	Group: TGroup?,
+	-- The seconds its group came quicker than a meteor each, owed to the breath after it.
+	Debt: number,
 	-- Where its meteors come from: the flat way (radians) the clients draw them falling out of.
 	Yaw: number,
 	Count: number,
@@ -244,11 +264,12 @@ local function floorNear(x: number, y: number, z: number): vector?
 	return vector.create(x, height, z)
 end
 
--- Where a plain meteor lands: on or near a standing player (a dodge), or stray round one. nil with nobody standing.
-local function plainSpot(): vector?
+-- Where a plain meteor lands: on or near a standing player (a dodge, `aimShare` of them), or stray round one. nil with
+-- nobody standing.
+local function plainSpot(aimShare: number): vector?
 	local feet = anyFeet()
 	if not feet then return nil end
-	local isAimed = random:NextNumber() < Tune.AIM_SHARE
+	local isAimed = random:NextNumber() < aimShare
 	for _ = 1, Tune.AIM_TRIES do
 		local angle = random:NextNumber(0, 2 * math.pi)
 		local reach = if isAimed
@@ -261,6 +282,35 @@ local function plainSpot(): vector?
 
 	-- Off the grid (no arena) or nothing found: at the player.
 	return feet
+end
+
+-- Where the rain's next plain crystal falls: on from the last of its group, or a new group's first.
+local function rainSpot(shower: TShower): vector?
+	local group = shower.Group
+	if group and group.Left > 0 then
+		group.Left -= 1
+		local last = group.Last
+		local x = last.x + math.cos(group.Way) * Tune.GROUP_STEP
+		local z = last.z + math.sin(group.Way) * Tune.GROUP_STEP
+		group.Way += group.Turn
+		local floor = floorNear(x, last.y, z)
+		if floor then
+			group.Last = floor
+			return floor
+		end
+	end
+
+	local first = plainSpot(Tune.ROOF_AIM_SHARE)
+	if not first then return nil end
+	shower.Group = {
+		Left = random:NextInteger(Tune.GROUP.Min, Tune.GROUP.Max) - 1,
+		Last = first,
+		Way = random:NextNumber(0, 2 * math.pi),
+		Turn = if random:NextNumber() < Tune.LINE_SHARE
+			then 0
+			else 2 * math.pi / 3 * (if random:NextNumber() < 0.5 then -1 else 1),
+	}
+	return first
 end
 
 -- Whether a crystal may stand on `at`: some player's field reaches it (never a roof or a ledge nothing climbs to), and
@@ -349,6 +399,9 @@ function Meteor.Start(complete: (player: Player) -> ()): boolean
 		else 0
 	local yaw = random:NextNumber(-math.pi, math.pi)
 	active = {
+		IsRain = roofSites.HasRoof(),
+		Group = nil,
+		Debt = 0,
 		Yaw = yaw,
 		Count = count,
 		Fired = 0,
@@ -413,7 +466,7 @@ end
 -- The next meteor let go, warned where it will land.
 local function fire(shower: TShower, now: number)
 	shower.Fired += 1
-	shower.NextFireAt = now + random:NextNumber(Tune.FIRE_EVERY_MIN, Tune.FIRE_EVERY_MAX)
+	local every = random:NextNumber(Tune.FIRE_EVERY_MIN, Tune.FIRE_EVERY_MAX)
 	local hasCrystal = shower.CrystalSlots[shower.Fired] == true
 	local at = if hasCrystal then crystalSpot(shower) else nil
 	if hasCrystal and at then
@@ -423,20 +476,30 @@ local function fire(shower: TShower, now: number)
 			shower.CrystalCount -= 1
 		end
 		hasCrystal = false
-		at = plainSpot()
+		at = if shower.IsRain then rainSpot(shower) else plainSpot(Tune.AIM_SHARE)
 	end
+	-- A group comes quick, and its breath gives back the time it took.
+	local group = shower.Group
+	if group then
+		shower.Debt += every
+		every = if group.Left > 0 then Tune.IN_GROUP else shower.Debt
+		shower.Debt = math.max(shower.Debt - every, 0)
+	end
+	shower.NextFireAt = now + every
 	if not at then return end
 
 	nextMeteorId = nextMeteorId % 65535 + 1
 	local radius = if hasCrystal then Tune.CRYSTAL_RADIUS else Tune.PLAIN_RADIUS
+	-- One grown out of the roof is there to be seen before the floor warns of it, as long as a meteor's does.
+	local seconds = if shower.IsRain then crystalRainTune.LEAD_SECONDS else crystalRainTune.WARN_SECONDS
 	table.insert(shower.Falling, {
 		Id = nextMeteorId,
 		At = at,
 		Radius = radius,
-		LandsAt = now + Tune.WARN_SECONDS,
+		LandsAt = now + seconds,
 		HasCrystal = hasCrystal,
 	})
-	ServerNetworkEvents.MeteorFalling.FireAll(nextMeteorId, at :: any, radius, Tune.WARN_SECONDS, hasCrystal)
+	ServerNetworkEvents.MeteorFalling.FireAll(nextMeteorId, at :: any, radius, seconds, hasCrystal)
 end
 
 local function collectBody(enemyEntity: jecs.Entity<any>)

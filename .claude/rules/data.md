@@ -86,7 +86,7 @@ listed, sold, dealt, dropped or given reads `All` (or a list built from it: `Loa
 and `Looks`), and a server handler that takes an id checks `Enabled` (buy, equip, try, place). `Every` and `ById` hold
 the disabled too, for the console and for lookups of what something already holds (a saved name, a Tool's name). A
 loadout tier holding a disabled gun holds its starter (`LoadoutCore.EquippedOf`). Content waiting for a date is added
-with `Enabled = false` and switched on then (the Freeze Ray, until Christmas). Enemies name their models (`ModelName`)
+with `Enabled = false` and switched on then. Enemies name their models (`ModelName`)
 rather than holding them, so data loads before the art is in the place.
 
 **Shards are a type, never an enemy's own** (the user's, 2026-12-15): `TEnemy.Shard` names one of the seven in

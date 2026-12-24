@@ -89,7 +89,7 @@ local function strike(beam: TBeam, radius: number)
 	local toughest = 0
 
 	table.clear(struck)
-	field.Bodies(beam.Position, radius, candidates)
+	field.Bodies(beam.Position, radius, candidates, true)
 	for _, body in candidates do
 		local maxHealth = field.MaxHealth(body)
 		if field.IsBoss(body) then

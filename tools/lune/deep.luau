@@ -10,7 +10,7 @@
 -- Environment:
 --   CLASS (Human; "none": the gun alone), CLASS_LEVEL (1; best 6), SKILL (pro), PACE (0.5), SKIP (1), SEEDS (1: each
 --   crowd fight's), PLAY_SEED (7: the run's own draws of relics, hands and chests: another seed is another run of the
---   same player), MAP (FossilDig; Baseplate adds the Spider Queen), PLAYERS (1: a squad built alike);
+--   same player), MAP (SpiderCave; Baseplate adds the T-Rex), PLAYERS (1: a squad built alike);
 --   BOSS_PER_PLAYER, COUNT_PER_PLAYER (trying a squad's boss and bodies: below);
 --   the kit: GUN4 (the tier 4 gun by name; best: Shark Launcher), LOADOUT_LEVEL (every ladder gun's, 1 to 6), POTIONS
 --   ("Gold Hunter:Mythic,..."), SET (Tyrant or Brood, played by worn.luau), EQUIP (pieces by name: KillGold, kind damage,
@@ -90,9 +90,9 @@ local KEEP_CHESTS = tonumber(process.env.KEEP_CHESTS) or 0
 local LEVELS_FROM = tonumber(process.env.LEVELS_FROM) or 0
 local LEVEL_BASE = tonumber(process.env.LEVEL_BASE) or GunsCore.RUN_LEVEL_BASE
 local IS_SAVER = process.env.SAVER == "1"
--- The map the run is on: its bodies' mix and its bosses (MapsCore.DEFAULT, where the lobby sends every squad; Baseplate
--- adds the Spider Queen). The crowd fights themselves are measured on Baseplate's mix, as health a second.
-local MAP = process.env.MAP or "FossilDig"
+-- The map the run is on: its bodies' mix and its bosses (SpiderCave, where the first missions are; Baseplate
+-- adds the T-Rex). The crowd fights themselves are measured on Baseplate's mix, as health a second.
+local MAP = process.env.MAP or "SpiderCave"
 -- The loadout: every ladder gun's level (1 to 6), and the tier 4 gun the ladder ends on (GUN4, by name).
 local LOADOUT_LEVEL = tonumber(process.env.LOADOUT_LEVEL) or (if IS_BEST then LoadoutCore.MAX_LEVEL else 1)
 local GUN4_NAME = process.env.GUN4 or (if IS_BEST then "Shark Launcher" else nil)
@@ -776,7 +776,8 @@ local function play(config: string)
 					local lines, summons = attack.HealthLines, attack.Summons
 					if not lines or not summons then continue end
 					local summon = DataCore.Enemies.ById[summons]
-					local shield = (attack.Count or 4) * (summon.BaseMaxHealth * summonScale / dps + SUMMON_SECONDS)
+					local each = summon.BaseMaxHealth * (if attack.Raised then attack.Raised.Health else 1)
+					local shield = (attack.Count or 4) * (each * summonScale / dps + SUMMON_SECONDS)
 					bossSeconds += #lines * (math.min(shield, attack.ShieldSeconds or 25) + SHIELD_EXTRA_SECONDS)
 				end
 				if IS_NUKE then

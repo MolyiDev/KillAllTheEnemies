@@ -751,11 +751,22 @@ function SerdesFunctions.Server_Enemies_WriteEVENT_Removed(Value1: number): ()
 	buffer.writeu16(SendBuffer, BLOCK_START + 1, Value1)
 end
 
-function SerdesFunctions.Server_Enemies_WriteEVENT_Burrowed(Value: number): ()
-	-- Allocate BLOCK: 3 bytes
-	local BLOCK_START = Allocate(3)
+function SerdesFunctions.Server_Enemies_WriteEVENT_Acted(Value1: number, Value2: number, Value3: Vector3, Value4: Vector3, Value5: number, Value6: number): ()
+	-- Allocate BLOCK: 34 bytes
+	local BLOCK_START = Allocate(34)
 	buffer.writeu8(SendBuffer, BLOCK_START + 0, 63)
-	buffer.writeu16(SendBuffer, BLOCK_START + 1, Value)
+	buffer.writeu16(SendBuffer, BLOCK_START + 1, Value1)
+	buffer.writeu8(SendBuffer, BLOCK_START + 3, Value2)
+	local Vector = Value3
+	buffer.writef32(SendBuffer, BLOCK_START + 4, Vector.X)
+	buffer.writef32(SendBuffer, BLOCK_START + 8, Vector.Y)
+	buffer.writef32(SendBuffer, BLOCK_START + 12, Vector.Z)
+	local Vector = Value4
+	buffer.writef32(SendBuffer, BLOCK_START + 16, Vector.X)
+	buffer.writef32(SendBuffer, BLOCK_START + 20, Vector.Y)
+	buffer.writef32(SendBuffer, BLOCK_START + 24, Vector.Z)
+	buffer.writef32(SendBuffer, BLOCK_START + 28, Value5)
+	buffer.writeu16(SendBuffer, BLOCK_START + 32, Value6)
 end
 
 function SerdesFunctions.Server_Enemies_WriteEVENT_Killed(Value1: number, Value2: number, Value3: number, Value4: boolean): ()
@@ -4611,7 +4622,7 @@ if not RunService:IsRunning() then
 				FireList = NOOP,
 				FireExcept = NOOP
 			},
-			Burrowed = {
+			Acted = {
 				Fire = NOOP,
 				FireAll = NOOP,
 				FireList = NOOP,
@@ -8294,15 +8305,15 @@ local Returns = table.freeze({
 					end
 				end,
 			},
-			Burrowed = {
-				Fire = function(Player: Player, Value: number): ()
+			Acted = {
+				Fire = function(Player: Player, Value1: number, Value2: number, Value3: Vector3, Value4: Vector3, Value5: number, Value6: number): ()
 					Load(PlayersMap[Player])
-					SerdesFunctions.Server_Enemies_WriteEVENT_Burrowed(Value)
+					SerdesFunctions.Server_Enemies_WriteEVENT_Acted(Value1, Value2, Value3, Value4, Value5, Value6)
 					PlayersMap[Player] = Save()
 				end,
-				FireAll = function(Value: number): ()
+				FireAll = function(Value1: number, Value2: number, Value3: Vector3, Value4: Vector3, Value5: number, Value6: number): ()
 					Load()
-					SerdesFunctions.Server_Enemies_WriteEVENT_Burrowed(Value)
+					SerdesFunctions.Server_Enemies_WriteEVENT_Acted(Value1, Value2, Value3, Value4, Value5, Value6)
 					local Buffer, Size, Instances = SendBuffer, SendCursor, SendInstances
 					for _, Player in Players:GetPlayers() do
 						Load(PlayersMap[Player])
@@ -8312,9 +8323,9 @@ local Returns = table.freeze({
 						PlayersMap[Player] = Save()
 					end
 				end,
-				FireList = function(List: {Player}, Value: number): ()
+				FireList = function(List: {Player}, Value1: number, Value2: number, Value3: Vector3, Value4: Vector3, Value5: number, Value6: number): ()
 					Load()
-					SerdesFunctions.Server_Enemies_WriteEVENT_Burrowed(Value)
+					SerdesFunctions.Server_Enemies_WriteEVENT_Acted(Value1, Value2, Value3, Value4, Value5, Value6)
 					local Buffer, Size, Instances = SendBuffer, SendCursor, SendInstances
 					for _, Player in List do
 						Load(PlayersMap[Player])
@@ -8324,9 +8335,9 @@ local Returns = table.freeze({
 						PlayersMap[Player] = Save()
 					end
 				end,
-				FireExcept = function(Except: Player, Value: number): ()
+				FireExcept = function(Except: Player, Value1: number, Value2: number, Value3: Vector3, Value4: Vector3, Value5: number, Value6: number): ()
 					Load()
-					SerdesFunctions.Server_Enemies_WriteEVENT_Burrowed(Value)
+					SerdesFunctions.Server_Enemies_WriteEVENT_Acted(Value1, Value2, Value3, Value4, Value5, Value6)
 					local Buffer, Size, Instances = SendBuffer, SendCursor, SendInstances
 					for _, Player in Players:GetPlayers() do
 						if Player == Except then

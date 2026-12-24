@@ -10,6 +10,10 @@
 --     void planes). When there are any, the grid covers only their footprint, so scenery past them costs nothing;
 --   * Caps: invisible collision for players only, on top of whatever enemies cannot climb (a canopy, a roof), so
 --     no player stands where no enemy can follow. Never floor, never a wall to enemies;
+--   * Ledges: boxes in low rocks a player may stand on and the crowd goes round (a blow from the floor beside reaches them
+--     there), and in any floor the crowd cannot get to. They touch nothing: no floor is read at or under their tops;
+--   * Ceiling: a cave's rock overhead (and what hangs from it), solid to shots and cameras. Never floor, never a wall to
+--     enemies: baked, its top was a floor over the whole map, and its slabs took a column's layers from what is walked;
 --   * Backdrop: the scenery outside the walls, moved out of the arena when it is placed (arenaMap);
 --   * Posts: the invisible boxes round a tree's trunk or a crane's mast, which stop players and the Boulder Run (it
 --     strikes them as round, ArenaCore.Posts). Never floor, never a wall to enemies: a body caught on a post that thin
@@ -55,6 +59,12 @@ local DIAG_SIDE_B = { 0, 0, 0, 0, 3, 4, 3, 4 }
 -- How many rays and how many nodes go by between Bake's looks at whether to rest.
 local RAYS_A_LOOK = 64
 local NODES_A_LOOK = 128
+-- A Ledge hides floors this much over its top: the rock's own is where a ray lands, never exactly.
+local LEDGE_SLACK = 0.05
+-- How far NodeBeside looks: this many cells round, this far over the feet and under them.
+local BESIDE_CELLS = 3
+local BESIDE_OVER = 0.75
+local BESIDE_UNDER = 7
 
 export type TNavGrid = {
 	Width: number,
@@ -141,6 +151,34 @@ function ArenaCore.PostsOf(folder: Instance?): { TPost }
 	return posts
 end
 
+-- By cell (its index in the grid), the height no floor is read at or under: the highest Ledge's top there. Nil with none.
+-- Ledges are square to the world.
+function ArenaCore.LedgesOf(
+	folder: Instance?,
+	width: number,
+	depth: number,
+	cellSize: number,
+	originX: number,
+	originZ: number
+): { [number]: number }?
+	if not folder then return nil end
+	local tops: { [number]: number } = {}
+	for _, part in folder:GetChildren() do
+		if not part:IsA("BasePart") then continue end
+		local at, half = part.CFrame.Position, part.Size / 2
+		local top = at.Y + half.Y + LEDGE_SLACK
+		local fromX, toX = math.ceil((at.X - half.X - originX) / cellSize), floor((at.X + half.X - originX) / cellSize)
+		local fromZ, toZ = math.ceil((at.Z - half.Z - originZ) / cellSize), floor((at.Z + half.Z - originZ) / cellSize)
+		for cz = math.max(fromZ, 0), math.min(toZ, depth - 1) do
+			for cx = math.max(fromX, 0), math.min(toX, width - 1) do
+				local cell = cz * width + cx
+				tops[cell] = math.max(tops[cell] or -math.huge, top)
+			end
+		end
+	end
+	return tops
+end
+
 -- A rest for Bake: waits for the next frame each time the work since the last took `seconds()` of one.
 function ArenaCore.RestAfter(seconds: () -> number): () -> ()
 	local from = os.clock()
@@ -166,10 +204,13 @@ function ArenaCore.Bake(rest: () -> (), isFlooded: boolean)
 	local caps = getChild(arena, "Caps")
 	local blockers = getChild(arena, "Blockers")
 	local postsFolder = getChild(arena, "Posts")
+	local ceiling = getChild(arena, "Ceiling")
+	local ledgesFolder = getChild(arena, "Ledges")
 	local include = {}
 
 	for _, child in arena:GetChildren() do
-		if child ~= caps and child ~= postsFolder then include[#include + 1] = child end
+		if child == caps or child == postsFolder or child == ceiling or child == ledgesFolder then continue end
+		include[#include + 1] = child
 	end
 
 	local rayParams = RaycastParams.new()
@@ -207,6 +248,7 @@ function ArenaCore.Bake(rest: () -> (), isFlooded: boolean)
 	local originZ = (minZ + maxZ) / 2 - (depth - 1) * cellSize / 2
 	local topY = center.Y + boundsSize.Y / 2 + 1
 	local bottomY = center.Y - boundsSize.Y / 2 - 1
+	local ledges = ArenaCore.LedgesOf(ledgesFolder, width, depth, cellSize, originX, originZ)
 	-- Floors per cell, highest first, by raycasting.
 	local floors: { { number } } = table.create(width * depth)
 	local rays = 0
@@ -216,6 +258,7 @@ function ArenaCore.Bake(rest: () -> (), isFlooded: boolean)
 		for x = 0, width - 1 do
 			local worldX = originX + x * cellSize
 			local worldZ = originZ + z * cellSize
+			local ledge = if ledges then ledges[z * width + x] or -math.huge else -math.huge
 			local column = {}
 			local fromY = topY
 			local ceilingY = math.huge
@@ -228,6 +271,7 @@ function ArenaCore.Bake(rest: () -> (), isFlooded: boolean)
 				if blockers and hit.Instance:IsDescendantOf(blockers) then break end
 				if hit.Material == Enum.Material.Water then break end
 				local y = hit.Position.Y
+				if y <= ledge then break end
 				local isFloor = hit.Normal.Y >= ArenaCore.FLOOR_NORMAL_Y and ceilingY - y >= clearance
 				-- Under another floor, the air between may still be solid (a cliff sitting on the ground).
 				if isFloor and ceilingY ~= math.huge then
@@ -430,6 +474,30 @@ function ArenaCore.NodeAt(nav: TNavGrid, x: number, feetY: number, z: number, to
 	end
 
 	return ArenaCore.NO_NODE
+end
+
+-- The node nearest a character who stands over none (on a low rock the crowd goes round: Ledges), no higher than their feet
+-- and within a blow under them. NO_NODE with none that near.
+function ArenaCore.NodeBeside(nav: TNavGrid, x: number, feetY: number, z: number): number
+	local cx, cz = ArenaCore.CellOf(nav, x, z)
+	local best, bestSq = ArenaCore.NO_NODE, math.huge
+	for nz = math.max(cz - BESIDE_CELLS, 0), math.min(cz + BESIDE_CELLS, nav.Depth - 1) do
+		for nx = math.max(cx - BESIDE_CELLS, 0), math.min(cx + BESIDE_CELLS, nav.Width - 1) do
+			local dx, dz = nav.OriginX + nx * nav.CellSize - x, nav.OriginZ + nz * nav.CellSize - z
+			local farSq = dx * dx + dz * dz
+			if farSq >= bestSq then continue end
+			-- The highest floor there that is near enough.
+			local cell = nz * nav.Width + nx
+			local first = readu32(nav.CellFirstNode, cell * 4)
+			for node = first, first + readu8(nav.CellLayerCount, cell) - 1 do
+				local under = feetY - readf32(nav.NodeHeight, node * 4)
+				if under < -BESIDE_OVER or under > BESIDE_UNDER then continue end
+				best, bestSq = node, farSq
+				break
+			end
+		end
+	end
+	return best
 end
 
 -- The cell (x, z) is in, which may be off the grid. For code outside the hot loops, which work it out themselves.

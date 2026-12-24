@@ -4,12 +4,15 @@
 -- (TProfile.Orders) and the wire carries Ids. Progress is capped at the goal, and a order pays its Prizes the moment it
 -- reaches it, wherever that happens (Claimed: paid).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
+local IndexCore = require(ReplicatedStorage.GlobalShared.Core.IndexCore)
 local PrizesCore = require(ReplicatedStorage.GlobalShared.Core.PrizesCore)
 local EEnemiesIds = require(ReplicatedStorage.Types.Enums.Data.EEnemiesIds)
+local EShardsIds = require(ReplicatedStorage.Types.Enums.Data.EShardsIds)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local TProfile = require(ReplicatedStorage.Types.TProfile)
 
--- What a order counts. Kills (by the player, of `Enemy` when it names one), Bosses (defeated with the player in the
+-- What a order counts. Kills (by the player, of `Enemy` or of `Shard`'s type when it names one), Bosses (defeated with the player in the
 -- match, of `Enemy` when it names one), Waves (cleared with the player in the match), BestWave (the highest wave
 -- cleared in one run: a high mark, not a sum), Runs (runs started), Abilities and Ultimates (cast).
 export type TMetric = "Kills" | "Bosses" | "Waves" | "BestWave" | "Runs" | "Abilities" | "Ultimates"
@@ -22,7 +25,7 @@ export type TOrder = {
 	-- The saved key. Never renamed.
 	Name: string,
 	Title: string,
-	-- What to do, in sentence case ("Kill 40 tomb cats"), and a short tip under it.
+	-- What to do, in sentence case ("Kill 40 fast monsters"), and a short tip under it.
 	Description: string,
 	Note: string,
 	-- Its card's picture (EIcons).
@@ -32,7 +35,10 @@ export type TOrder = {
 	-- What finishing it pays (PrizesCore): its Gems, and XP as the level plate counts it.
 	Prizes: { PrizesCore.TPrize },
 	Group: TGroup,
+	-- Which bodies it counts: this one, or every one that drops this type of shard (TEnemy.Shard: what a monster does,
+	-- whichever family it is of, so an order can be done on any map). Neither: all of them.
 	Enemy: number?,
+	Shard: number?,
 }
 
 export type TBoardKind = "Daily" | "Weekly"
@@ -80,53 +86,53 @@ local Pools: { [TBoardKind]: { TOrder } } = {
 			Id = 3,
 			Name = "SpeedBump",
 			Title = "SPEED BUMP",
-			Description = "Kill 40 tomb cats",
-			Note = "They bound for whoever is alone.",
+			Description = "Kill 40 fast monsters",
+			Note = "They go for whoever is alone.",
 			Picture = EIcons.EnemyFast,
 			Metric = "Kills",
 			Goal = 40,
 			Prizes = { PrizesCore.Gems(50), PrizesCore.Xp(15) },
 			Group = "Hunt",
-			Enemy = EEnemiesIds.Fast,
+			Shard = EShardsIds.Fast,
 		},
 		{
 			Id = 4,
 			Name = "BigGame",
 			Title = "BIG GAME",
-			Description = "Kill 20 sarcophagus guards",
-			Note = "Their lids stop bullets. Shoot their sides.",
+			Description = "Kill 20 armored monsters",
+			Note = "Find where they are soft, or when.",
 			Picture = EIcons.EnemySarcophagusGuard,
 			Metric = "Kills",
 			Goal = 20,
 			Prizes = { PrizesCore.Gems(50), PrizesCore.Xp(15) },
 			Group = "Hunt",
-			Enemy = EEnemiesIds.SarcophagusGuard,
+			Shard = EShardsIds.Armored,
 		},
 		{
 			Id = 5,
 			Name = "BombSquad",
 			Title = "BOMB SQUAD",
-			Description = "Kill 25 exploding statues",
+			Description = "Kill 25 exploding monsters",
 			Note = "Break them before they reach you.",
 			Picture = EIcons.EnemyExploding,
 			Metric = "Kills",
 			Goal = 25,
 			Prizes = { PrizesCore.Gems(50), PrizesCore.Xp(15) },
 			Group = "Hunt",
-			Enemy = EEnemiesIds.Exploding,
+			Shard = EShardsIds.Explosive,
 		},
 		{
 			Id = 6,
 			Name = "Grounded",
 			Title = "GROUNDED",
-			Description = "Kill 15 croc brutes",
-			Note = "Step out of the ring when they slam.",
+			Description = "Kill 10 heavy monsters",
+			Note = "Step out of the ring when they strike.",
 			Picture = EIcons.EnemySlammer,
 			Metric = "Kills",
-			Goal = 15,
+			Goal = 10,
 			Prizes = { PrizesCore.Gems(50), PrizesCore.Xp(15) },
 			Group = "Hunt",
-			Enemy = EEnemiesIds.Slammer,
+			Shard = EShardsIds.Heavy,
 		},
 		{
 			Id = 7,
@@ -243,53 +249,53 @@ local Pools: { [TBoardKind]: { TOrder } } = {
 			Id = 103,
 			Name = "RoadBlock",
 			Title = "ROAD BLOCK",
-			Description = "Kill 400 tomb cats",
+			Description = "Kill 400 fast monsters",
 			Note = "Hold a corner and let them come to you.",
 			Picture = EIcons.RoadBlock,
 			Metric = "Kills",
 			Goal = 400,
 			Prizes = { PrizesCore.Gems(300), PrizesCore.Xp(30) },
 			Group = "Hunt",
-			Enemy = EEnemiesIds.Fast,
+			Shard = EShardsIds.Fast,
 		},
 		{
 			Id = 104,
 			Name = "TitanTamer",
 			Title = "TITAN TAMER",
-			Description = "Kill 200 sarcophagus guards",
-			Note = "Get round the lid and hit them hard.",
+			Description = "Kill 200 armored monsters",
+			Note = "Find where they are soft and hit them hard.",
 			Picture = EIcons.ChainedBrute,
 			Metric = "Kills",
 			Goal = 200,
 			Prizes = { PrizesCore.Gems(350), PrizesCore.Xp(35) },
 			Group = "Hunt",
-			Enemy = EEnemiesIds.SarcophagusGuard,
+			Shard = EShardsIds.Armored,
 		},
 		{
 			Id = 105,
 			Name = "Demolition",
 			Title = "DEMOLITION",
-			Description = "Kill 250 exploding statues",
+			Description = "Kill 250 exploding monsters",
 			Note = "Pop them from far away.",
 			Picture = EIcons.ZombieBlast,
 			Metric = "Kills",
 			Goal = 250,
 			Prizes = { PrizesCore.Gems(300), PrizesCore.Xp(30) },
 			Group = "Hunt",
-			Enemy = EEnemiesIds.Exploding,
+			Shard = EShardsIds.Explosive,
 		},
 		{
 			Id = 106,
 			Name = "Aftershock",
 			Title = "AFTERSHOCK",
-			Description = "Kill 150 croc brutes",
+			Description = "Kill 100 heavy monsters",
 			Note = "Watch the floor and hit them back.",
 			Picture = EIcons.SlamFist,
 			Metric = "Kills",
-			Goal = 150,
+			Goal = 100,
 			Prizes = { PrizesCore.Gems(350), PrizesCore.Xp(35) },
 			Group = "Hunt",
-			Enemy = EEnemiesIds.Slammer,
+			Shard = EShardsIds.Heavy,
 		},
 		{
 			Id = 107,
@@ -384,6 +390,13 @@ OrdersCore.ByName = {} :: { [string]: TOrder }
 -- Each board's orders of each group, in pool order: the deal picks from these.
 local byGroup: { [TBoardKind]: { [TGroup]: { TOrder } } } = {}
 
+-- Whether it can be done today: one asking for a boss that no mission's map has is kept but never dealt, and comes back
+-- by itself once a map has it.
+local function canBeDealt(order: TOrder): boolean
+	local enemy = if order.Enemy then DataCore.Enemies.ById[order.Enemy] else nil
+	return not enemy or not enemy.IsBoss or IndexCore.IsBossPlayed(enemy.Id)
+end
+
 for kind, pool in Pools do
 	local groups = {}
 	for _, group in OrdersCore.GROUPS do
@@ -396,7 +409,7 @@ for kind, pool in Pools do
 		end
 		OrdersCore.ById[order.Id] = order
 		OrdersCore.ByName[order.Name] = order
-		table.insert(groups[order.Group], order)
+		if canBeDealt(order) then table.insert(groups[order.Group], order) end
 	end
 	for _, group in OrdersCore.GROUPS do
 		if #groups[group] == 0 then warn(`[OrdersCore] the {kind} board has no {group} order`) end
@@ -472,7 +485,11 @@ end
 -- Whether a order counts this event (`enemyId` 0 for an event about no body).
 function OrdersCore.Counts(order: TOrder, metric: TMetric, enemyId: number): boolean
 	if order.Metric ~= metric then return false end
-	return order.Enemy == nil or order.Enemy == enemyId
+	if order.Shard then
+		local enemy = DataCore.Enemies.ById[enemyId]
+		return enemy ~= nil and enemy.Shard ~= nil and enemy.Shard.Type == order.Shard
+	end
+	return order.Enemy == nil or order.Enemy == DataCore.KindOf(enemyId)
 end
 
 -- Adds `amount` of `metric` to every order on `board` it counts for (a BestWave raises its mark to `amount`), in place.

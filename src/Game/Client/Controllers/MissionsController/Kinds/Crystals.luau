@@ -1,21 +1,25 @@
--- Break the Crystals (MissionsService/Kinds/Crystals) as this client draws it: each giant crystal's floor warning, the
--- meteor that brings it, the crystal shooting up out of its crater, beating faster toward each raise and throwing its
--- light to every body it wakes, its blows and the prisms breaking off it as its health goes, its breaking, and the last
--- one's burst rolling out over the map. Drawn with the meteor shower's pieces and effects (meteorPieces, meteorFx),
--- its cluster grown SCALE times: a stand-in until the giant crystal has a model of its own. The HUD reads Bar.
+-- Break the Crystals (MissionsService/Kinds/Crystals) as this client draws it: each giant crystal's floor warning, what
+-- brings it (a meteor out of the sky; under a rock roof nothing falls, and it bursts up out of the floor it is rooted in:
+-- Utils/rootCrystalShow), the crystal coming up, beating faster toward each raise and throwing its light to every body it
+-- wakes, its blows and the prisms breaking off it as its health goes, its breaking, and the last one's burst rolling out
+-- over the map. Drawn with the meteor shower's pieces and effects (meteorPieces, meteorFx), its cluster grown SCALE times:
+-- a stand-in until the giant crystal has a model of its own. The HUD reads Bar.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Players = game:GetService("Players")
 local StarterPlayer = game:GetService("StarterPlayer")
 local Workspace = game:GetService("Workspace")
 local Signal = require(ReplicatedStorage.Packages.Signal)
 local NetworkMeta = require(StarterPlayer.StarterPlayerScripts.GlobalClient.NetworkMeta)
+local PieceEvents = require(script.Parent.Parent.PieceEvents)
 local CoinsController = require(script.Parent.Parent.Parent.CoinsController)
 local EdgeMarkController = require(script.Parent.Parent.Parent.EdgeMarkController)
 local CameraController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.CameraController)
 local DamageNumbersController =
 	require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.DamageNumbersController)
+local bore = require(script.Parent.Parent.Parent.Parent.Utils.bore)
 local meteorFx = require(script.Parent.Parent.Parent.Parent.Utils.meteorFx)
 local meteorPieces = require(script.Parent.Parent.Parent.Parent.Utils.meteorPieces)
+local rootCrystalShow = require(script.Parent.Parent.Parent.Parent.Utils.rootCrystalShow)
 local siegeFx = require(script.Parent.Parent.Parent.Parent.Utils.siegeFx)
 local fovPunch = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.fovPunch)
 local targetHits = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.targetHits)
@@ -44,6 +48,17 @@ local Tune = table.freeze({
 	CRATER = 600,
 	GROW_DELAY = 0.12,
 	GROW_FX_DELAY = 0.1,
+	-- Out of the floor instead: its prisms are driven up DRIVE times as fast as a map's own crystal pushes, and its tallest,
+	-- the last, is felt again.
+	DRIVE = 2.3,
+	DRIVE_REACH = 24,
+	DRIVE_SHAKE = 1.5,
+	DRIVE_SHAKE_SECONDS = 0.45,
+	DRIVE_PUNCH = 3,
+	-- The rumble under a floor about to break, its sound this long: one heard late comes in part way.
+	RUMBLE = 2.6,
+	-- Its rock goes back down its hole this long after it breaks.
+	ROOT_HOLD = 0.3,
 	-- Its raises (MissionsService/Kinds/Crystals' RAISE_SECONDS and FIRST_RAISE_SECONDS), which its beat quickens toward:
 	-- meteorPieces draws it as a fuse of FUSE seconds that runs down to REST_LEFT and never into its last moment.
 	RAISE_SECONDS = 6,
@@ -98,6 +113,8 @@ type TFall = {
 	Rock: meteorPieces.TRock?,
 	Carrier: meteorFx.TCarrier?,
 	LandedAt: number?,
+	-- It comes up out of the floor, not down: no meteor.
+	IsRooted: boolean,
 }
 
 type TStanding = {
@@ -136,6 +153,8 @@ local falls: { [number]: TFall } = {}
 local crystals: { [number]: TStanding } = {}
 -- The crater each place's fall left, until its crystal is broken.
 local craters: { [number]: meteorFx.TCrater } = {}
+-- Under a rock roof, what is drawn round each place's crystal: its floor, its hole and its light.
+local roots: { [number]: rootCrystalShow.TRoot } = {}
 -- Bodies whose hits draw no flesh, each let go at an os.clock after its end.
 local releaseAt: { [number]: number } = {}
 local flashing: { { Warning: meteorFx.TWarning, At: Vector3, Radius: number } } = {}
@@ -160,6 +179,8 @@ local function feel(at: Vector3, magnitude: number, seconds: number, punch: numb
 	CameraController.Shake(magnitude * share, Tune.SHAKE_ROUGHNESS, seconds)
 	if punch then fovPunch.Punch(punch * share, seconds * 0.6) end
 end
+
+rootCrystalShow.OnFeel = feel
 
 -- Its place in the pair, 1 or 2.
 local function placeOf(slot: number): TPlace
@@ -208,11 +229,25 @@ local function endCrater(slot: number, delay: number)
 	meteorFx.EndCrater(crater, delay)
 end
 
+local function dropRoot(slot: number)
+	local root = roots[slot]
+	if not root then return end
+	roots[slot] = nil
+	rootCrystalShow.Free(root)
+end
+
+-- What is drawn round the crystal of place `slot`, which stands or will at `at`.
+local function rootOf(slot: number, at: Vector3): rootCrystalShow.TRoot
+	local root = roots[slot] or rootCrystalShow.New(at)
+	roots[slot] = root
+	return root
+end
+
 local function release(instanceId: number)
 	releaseAt[instanceId] = os.clock() + Tune.BARREN_HOLD
 end
 
--- ============================== A crystal falling
+-- ============================== A crystal coming
 
 local function land(slot: number, fall: TFall)
 	if fall.LandedAt then return end
@@ -223,6 +258,15 @@ local function land(slot: number, fall: TFall)
 		meteorFx.WarningLanded(warning)
 		table.insert(flashing, { Warning = warning, At = fall.At, Radius = fall.Radius })
 	end
+	if fall.IsRooted then
+		rootCrystalShow.Erupt(rootOf(slot, fall.At))
+		siegeFx.Wave(fall.At, Tune.BREAK_REACH, 0.5, COLOR, 2.5)
+		play("RootBurst", fall.At)
+		feel(fall.At, Tune.LAND_SHAKE, Tune.LAND_SHAKE_SECONDS, Tune.LAND_PUNCH)
+		placeOf(slot).State = EPlace.Standing
+		return
+	end
+
 	local rock = fall.Rock
 	if rock then
 		meteorPieces.BreakRock(rock, fall.At)
@@ -255,6 +299,10 @@ local function stepFall(slot: number, fall: TFall, now: number, dt: number)
 	end
 	if left <= 0 then
 		land(slot, fall)
+		return
+	end
+	if fall.IsRooted then
+		rootCrystalShow.Rise(rootOf(slot, fall.At), left)
 		return
 	end
 	if left > Tune.FALL_SHOWN then return end
@@ -330,6 +378,12 @@ local function stepCrystal(slot: number, crystal: TStanding, dt: number, count: 
 		dropCrystal(slot)
 		return count
 	end
+	local root = roots[slot]
+	if root and not crystal.IsDone then
+		-- None is coming once it is late: its light rests.
+		local raisesIn = crystal.RaisesAt - TimeCore.GameClock
+		rootCrystalShow.Hold(root, drawn, if raisesIn > 0 then raisesIn else math.huge)
+	end
 	local growFxAt = crystal.GrowFxAt
 	if growFxAt and clock >= growFxAt then
 		crystal.GrowFxAt = nil
@@ -341,6 +395,16 @@ local function stepCrystal(slot: number, crystal: TStanding, dt: number, count: 
 end
 
 -- ============================== The frame
+
+-- One of its prisms shoved up out of the floor at `at`: the last is the tallest, standing where it will.
+local function shoved(slot: number, feet: Vector3, at: Vector3, way: Vector3, isLast: boolean)
+	meteorFx.Shove(at, way, feet.Y)
+	if not isLast then return end
+	local crystal = crystals[slot]
+	if crystal then meteorFx.Grow(feet, meteorPieces.MiddleOf(crystal.Drawn)) end
+	siegeFx.Wave(feet, Tune.DRIVE_REACH, 0.4, COLOR, 2)
+	feel(feet, Tune.DRIVE_SHAKE, Tune.DRIVE_SHAKE_SECONDS, Tune.DRIVE_PUNCH)
+end
 
 -- Once a frame from MissionsController's step (PreRender). meteorFx and siegeFx are stepped by the events' own kinds.
 function Crystals.Step()
@@ -366,6 +430,7 @@ function Crystals.Step()
 		count = stepCrystal(slot, crystal, dt, count)
 	end
 	if count > 0 then Workspace:BulkMoveTo(reusableParts, reusableFrames, Enum.BulkMoveMode.FireCFrameChanged) end
+	rootCrystalShow.Step(roots, dt, TimeCore.TimeScale)
 
 	for index = #waves, 1, -1 do
 		local wave = waves[index]
@@ -392,6 +457,10 @@ function Crystals.Clear()
 	for slot in craters do
 		endCrater(slot, 0)
 	end
+	for slot in roots do
+		dropRoot(slot)
+	end
+	rootCrystalShow.Clear()
 	table.clear(waves)
 	if not bar.IsUp then return end
 	bar.IsUp = false
@@ -421,6 +490,7 @@ ServerNetworkMissions.CrystalFalling.On(function(slot: number, at: Vector3, radi
 	showPair(slot)
 	local place = placeOf(slot)
 	place.State, place.Health = EPlace.Sky, 1
+	local isRooted = bore.HasRoof()
 	falls[slot] = {
 		At = at,
 		Radius = radius,
@@ -431,8 +501,16 @@ ServerNetworkMissions.CrystalFalling.On(function(slot: number, at: Vector3, radi
 		Rock = nil,
 		Carrier = nil,
 		LandedAt = nil,
+		IsRooted = isRooted,
 	}
-	play("MeteorWarn", at)
+	if not isRooted then
+		play("MeteorWarn", at)
+		return
+	end
+	dropRoot(slot)
+	rootOf(slot, at)
+	local _, sound = SoundsCore.PlayWorldNamed(SOUND_GROUP, "RootRumble", at)
+	if sound then sound.TimePosition = math.max(Tune.RUMBLE - seconds, 0) end
 end)
 
 ServerNetworkMissions.CrystalLanded.On(
@@ -463,8 +541,19 @@ ServerNetworkMissions.CrystalLanded.On(
 		local place = placeOf(slot)
 		place.State, place.Health = EPlace.Standing, health
 		mineTo(crystal, health, false)
+		local isRooted = bore.HasRoof()
 		if isGrown then
 			meteorPieces.Show(drawn)
+			if isRooted then rootCrystalShow.Stand(rootOf(slot, at)) end
+			return
+		end
+		if isRooted then
+			-- One this client was never warned of: its floor breaks all the same.
+			if not fall then rootCrystalShow.Erupt(rootOf(slot, at)) end
+			drawn.Light.Enabled = false
+			meteorPieces.Drive(drawn, clock, Tune.DRIVE, function(from: Vector3, way: Vector3, _, isLast: boolean)
+				shoved(slot, at, from, way, isLast)
+			end)
 			return
 		end
 		local growAt = clock + (if isJustDown then Tune.GROW_DELAY else 0)
@@ -473,7 +562,8 @@ ServerNetworkMissions.CrystalLanded.On(
 	end
 )
 
-ServerNetworkMissions.CrystalHealth.On(function(slot: number, health: number)
+PieceEvents.OnHealth:Connect(function(slot: number, health: number)
+	if PieceEvents.Mission ~= Crystals.Name then return end
 	local place = placeOf(slot)
 	place.Health = health
 	local crystal = crystals[slot]
@@ -497,15 +587,21 @@ ServerNetworkMissions.CrystalRaised.On(function(slot: number, spots: { Vector3 }
 	feel(drawn.Feet, Tune.RAISE_SHAKE, 0.25)
 end)
 
-ServerNetworkMissions.CrystalBroken.On(
+PieceEvents.OnBroken:Connect(
 	function(slot: number, at: Vector3, takers: { Player }, golds: { number }, isLast: boolean, speed: number)
+		if speed <= 0 then return end
 		dropFall(slot)
 		local crystal = crystals[slot]
 		local middle = if crystal then meteorPieces.MiddleOf(crystal.Drawn) else at + UP * 8
+		local root = roots[slot]
 		if crystal and not crystal.IsDone then
 			crystal.IsDone = true
 			meteorPieces.Shatter(crystal.Drawn, clock)
-			meteorPieces.Sink(crystal.Drawn, clock + Tune.PEDESTAL_HOLD)
+			meteorPieces.Sink(crystal.Drawn, clock + (if root then Tune.ROOT_HOLD else Tune.PEDESTAL_HOLD))
+		end
+		if root then
+			rootCrystalShow.Break(root)
+			play("RootPulled", at)
 		end
 		endCrater(slot, Tune.PEDESTAL_HOLD)
 		EdgeMarkController.End(markKey(slot), "Done")
@@ -518,6 +614,10 @@ ServerNetworkMissions.CrystalBroken.On(
 		play("CrystalBurst", middle)
 		if isLast then
 			siegeFx.Pillar(at, COLOR, Tune.PILLAR)
+			if root then
+				rootCrystalShow.Last(at, speed)
+				SoundsCore.PlayFlatNamed(SOUND_GROUP, "RootsDie")
+			end
 			for index = 1, Tune.BURST_WAVES do
 				table.insert(waves, { At = clock + Tune.BURST_GAP * (index - 1), Center = at, Speed = speed })
 			end

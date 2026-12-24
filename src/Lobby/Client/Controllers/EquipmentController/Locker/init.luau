@@ -3,7 +3,9 @@
 -- ADJUST, OUTFITS) and UNDO | REDO | RANDOM | RESET | FRONT under the avatar (StageBar), which stands between them
 -- (EquipmentController eases it over). Drawn only on COSMETICS.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
+local Kept = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Kept)
 local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
 local Panel = require(script.Panel)
 local Parts = require(script.Parent.Parts)
@@ -15,7 +17,9 @@ local create = vide.create
 
 local Locker = {}
 
-function Locker.Build(state: Types.TEquipmentState, actions: Types.TEquipmentActions): Frame
+-- `isUp`: whether the locker is on show. Its three parts are built one a turn before it is (Kept.Later): whole, they held
+-- a phone's frame 0.7 s.
+function Locker.Build(state: Types.TEquipmentState, actions: Types.TEquipmentActions, isUp: () -> boolean): Frame
 	-- Whether the player owns `look` (a piece's with the piece). Reads vide sources.
 	local function owns(look: EquipmentCore.TLook): boolean
 		return Parts.IsOwned(state, look.Id, true)
@@ -26,9 +30,15 @@ function Locker.Build(state: Types.TEquipmentState, actions: Types.TEquipmentAct
 		BackgroundTransparency = 1,
 		Size = UDim2.fromScale(1, 1),
 		ZIndex = 4,
-		StageBar.Build(state, actions),
-		Rail.Build(state, actions),
-		Panel.Build(state, actions, owns),
+		Kept.Later(function(): Instance
+			return StageBar.Build(state, actions)
+		end, isUp),
+		Kept.Later(function(): Instance
+			return Rail.Build(state, actions)
+		end, isUp),
+		Kept.Later(function(): Instance
+			return Panel.Build(state, actions, owns, isUp)
+		end, isUp),
 	})
 end
 

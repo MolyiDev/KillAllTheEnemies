@@ -12,7 +12,7 @@ paths:
 Who owns what (Architecture.md, The run, has each one's detail):
 
 - **PodService** + **PodCore** (the drop pods: everybody comes down in a pod of their own as a run starts, and at
-  the rest after a boss a pod falls by each player; **sitting in it is extracting, leaving it is the run going on**,
+  the rest after a boss a pod falls for each player, before the stall where the map keeps places (`arenaMap.PlaceOf`), else by them; **sitting in it is extracting, leaving it is the run going on**,
   never a button: `RestService` asks, `PodController` draws; PlanTutorial.md 4b). Every body in a pod is a copy
   playing a `podClips` clip with its root held in the seat (`PodController/Riders`); the pod is `dropPodRig`
   (global, the lobby's too) moved by `dropPodShow`.
@@ -31,13 +31,13 @@ Who owns what (Architecture.md, The run, has each one's detail):
   prize split by damage, by the event, never by its kill), the treasure hunt (`EventsService/Kinds/Hunt`: dirt mounds
   scattered over the map, dug only from near, `TEnemy.HitReach`, a Wooden Chest under one a player), the meteor
   shower (`EventsService/Kinds/Meteor`: warned meteors, a few leaving a crystal mined from near for Gold and Gems before
-  its fuse bursts it), the Gem Drill (`EventsService/Kinds/Drill`: a ward the crowd is drawn to bite, paying every
+  its fuse bursts it; under a rock roof a rain of crystals grown out of it, `Client/Utils/crystalRain`), the Gem Drill (`EventsService/Kinds/Drill`: a ward the crowd is drawn to bite, paying every
   player at each vein it digs to) and the Hot Potato (`EventsService/Kinds/Potato`: a bomb over a head, passed by
   walking into a teammate, killing its holder, never the last one up, and the monsters round them); each one a kind (`EventsService/Kinds`, drawn by `EventsController/Kinds`) and on the
   boss's bar in its place (the hunt and the shower each on a panel of its own kept up the whole event,
   `HudController/HuntPanel`, `MeteorPanel` and `DrillPanel`, all built by `EventPanel`), so **an event never runs with a boss** (none starts in
   a boss's wave, and a boss whose way fills while one runs waits for it to end, its prize or failure's show included: `Settles`, `RoundService.HoldBossArrival`) **nor with the upgrade pod** (one thing at a time: none starts with one out or due, a pod waits for one, and
-  neither comes for 12 s after the other ends). The Crusher (`EventsService/Kinds/Crusher`) is shot through a prop body whose only aim piece is high on it
+  neither comes for 12 s after the other ends). The Crusher and the Crystal Siege never come on a map with a rock roof (`NeedsSky`). The Crusher (`EventsService/Kinds/Crusher`) is shot through a prop body whose only aim piece is high on it
   (`TEnemy.AimPieces`), immune until armed. **HudController's main chunk is at Luau's 200-local limit**: it reaches
   every event panel through `HudController/EventPanels`; a new panel goes there and keeps its sync in its own module. **A `Tags.Cursed` body pays nothing**: `EnemiesService` leaves it out of
   `OnEnemyDied`, `OnEnemyKilled` and a volley's kill count, as it does a kill taken (`EnemiesService.AddKillTaker`: the
@@ -62,7 +62,7 @@ Who owns what (Architecture.md, The run, has each one's detail):
 - **RelicsService** + **RelicsCore**: the run's relics (PlanRelics.md), copies stacking; their `Stats` reach every
   reader through the one passive sum (`Utils/relicsHeld`, the client's `wornEquipment.SetRelics`), their `Kind`s act
   through hooks called for holders only (`RelicsService.Hit` from weapons and abilities, never a relic's own blow).
-- **MissionsService**: what the run is for (PlanMissions.md), a kind a mission, its stages coming on later waves. **It is
+- **MissionsService**: what the run is for (PlanMissions.md), a kind a mission, its stages coming on later waves; the first two are played in the Spider Cave (a roof over everything), the tutorial on the dig (`MapsCore.TUTORIAL`). **It is
   apart from the events** (the user's, 2026-12-16): events, the upgrade pod and bosses come on top of a stage as in any
   run, so whatever is set down on the map holds its floor (`mapRoom.Hold`; `IsClear` asks it) and a stage eases off under
   a boss and through a rest. **The pods and the stall come after every boss, done or not** (the user's, 2026-12-20): a
@@ -84,9 +84,12 @@ Who owns what (Architecture.md, The run, has each one's detail):
   for run Gold, every player buying their own copies; the dice, the shredder and the Mythic Chest (Robux, a paid random
   item), and a table of four **free potions, one a player a stall, good until the next stall comes**
   (`MutationService.DrinkTreat` / `EndTreats`; never a Boss recipe, the four of a table equally strong: `StallCore.POTION_POOLS`).
-  A bottle taken is thrown to its drinker's left hand and drunk on every client (`StallController/Drink`, Animations.md 74).
-  **Two counters' goods stand over twice `REACH` apart**, so one BUY never reaches both: `tools/lune/stall.luau` after moving a
-  piece, a map's `stall.json` or `REACH`. Its one-use abilities go to the hotbar, a slot an ability after the gun's (copies stack in it), ten slots in
+  A bottle taken is thrown to its drinker's left hand, its stopper bitten out and spat, and drunk on every client (`StallController/Drink`,
+  Animations.md 74); a new or changed potion needs its opened pair too (`Models.PotionsOpen`, `Assets/models/Potions/round5/OPEN.md`).
+  **An upgrade or an ability comes out of its vase, which stays** (`StallController/Vases`, `Client/Utils/vaseOpen`, VFX.md 119): the main file is near Luau's 200 locals, so what a buy
+  gains goes there.
+  **Two counters' goods stand over twice `REACH` apart**, so one BUY never reaches both (out to `LOOK_REACH` only the good
+  looked straight at has it): `tools/lune/stall.luau` after moving a piece, a map's `stall.json` or `REACH`. Its one-use abilities go to the hotbar, a slot an ability after the gun's (copies stack in it), ten slots in
   all (`AbilityService.GiveCharge`, `CHARGED_SLOT`).
   GOOBER and the chest play their uploaded clips on the stall's clock (`StallController/Rig`, `Clips` written by
   `Assets/models/TraderRobot/anim/game_clips.py`), and **the chest's goods are timed on both sides from

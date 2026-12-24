@@ -18,6 +18,7 @@ local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local ItemCard = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ItemCard)
+local Kept = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Kept)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local Scrollbar = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Scrollbar)
@@ -824,7 +825,9 @@ function Outfits.Build(state: Types.TEquipmentState, actions: Types.TEquipmentAc
 	local cards = table.create(EquipmentCore.OUTFITS)
 	for index = 1, EquipmentCore.OUTFITS do
 		local delay = ScreenMotion.Deal(0, (index - 1) // Look.COLUMNS + 1, (index - 1) % Look.COLUMNS + 1)
-		cards[index] = card(state, actions, index, Bits.Dealt(state, delay), room)
+		cards[index] = vide.show(Kept.InTurn(), function(): Instance
+			return card(state, actions, index, Bits.Dealt(state, delay), room)
+		end)
 	end
 	local rows = math.ceil(EquipmentCore.OUTFITS / Look.COLUMNS)
 	local top = Look.TOP - Look.CARD_TOP

@@ -1,7 +1,8 @@
 -- The Gem Drill (PlanEvents.md section 6): a drill warned on the floor in gold drops out of orbit anywhere on the map,
 -- throws the monsters round it, braces and digs. Its noise draws the crowd (a ward, DefenseService: a wall monsters
 -- bite, its pull weighing it over a player), and while it is bitten it jams and digs slower. Each vein it strikes on
--- the way down pays every player Gold and Gems, the last its jackpot; broken, it pays nothing more. One event at a
+-- the way down pays every player Gold and Gems, the last its jackpot; broken, it pays nothing more. On a map with a
+-- rock roof it drills in through it and away through the floor (Client/Utils/drillBore). One event at a
 -- time: EventsService (init) schedules it and steps it, and it never runs with a boss (a boss due waits for it).
 -- It adds no body: it is a ward, not an enemy, so nothing of it counts against the cap.
 local Players = game:GetService("Players")
@@ -22,7 +23,9 @@ local Components = require(ReplicatedStorage.GlobalShared.ECS.Components)
 local Tags = require(ReplicatedStorage.GlobalShared.ECS.Tags)
 local EnemyWorld = require(ReplicatedStorage.GlobalShared.ECS.Worlds.EnemyWorld)
 local World = require(ReplicatedStorage.GlobalShared.ECS.Worlds.World)
+local Foot = require(script.Parent.Parent.Parent.Parent.Utils.navFoot)
 local mapRoom = require(script.Parent.Parent.Parent.Parent.Utils.mapRoom)
+local roofSites = require(script.Parent.Parent.Parent.Parent.Utils.roofSites)
 local drillTune = require(ReplicatedStorage.Shared.Utils.drillTune)
 local domes = require(ReplicatedStorage.GlobalShared.Utils.domes)
 local EEnemiesIds = require(ReplicatedStorage.Types.Enums.Data.EEnemiesIds)
@@ -48,6 +51,8 @@ local Tune = table.freeze({
 	-- SPAWN_MIN to SPAWN_MAX studs from a random standing player.
 	NODE_TRIES = 200,
 	SPAWN_TRIES = 12,
+	-- Under a rock roof about one floor in three has it even over its hole (roofSites): more asked.
+	ROOF_TRIES = 60,
 	SPAWN_MIN_STUDS = 18 * SCALE,
 	SPAWN_MAX_STUDS = 30 * SCALE,
 	CLEAR_STUDS = 9 * SCALE,
@@ -62,8 +67,8 @@ local Tune = table.freeze({
 	-- Its outline, HEIGHT tall from ROOM_LIFT over its floor, must be clear of the map's parts (mapRoom): the grid
 	-- alone misses a wall thinner than a cell.
 	ROOM_LIFT = 1,
-	-- Game seconds from its zone's warning to its landing (its fall is drawn over the last of them).
-	FALL_SECONDS = 2.6,
+	-- The hole it leaves in the floor under a rock roof is walled off for the crowd this far out until it has filled.
+	HOLE_RADIUS = 6,
 	-- Its landing throws the monsters within THROW_STUDS out and up, away from it.
 	THROW_STUDS = 14 * SCALE,
 	THROW_PUSH = 12,
@@ -126,6 +131,22 @@ local SHAPE: { Vector3 } = table.freeze({
 -- Its room on the map: its outline across, as tall as it stands.
 local ROOM = Vector3.new(Tune.OUTLINE * 2, Tune.HEIGHT, Tune.OUTLINE * 2)
 
+-- What it asks of a rock roof and the floor under it.
+local SITE: roofSites.TSpec = table.freeze({
+	Body = 3.4 * SCALE,
+	BodyTall = 7.6 * SCALE,
+	FootOut = 4.066 * SCALE,
+	Foot = 1.05 * SCALE,
+	FootTall = 3 * SCALE,
+	Flat = Tune.HALF,
+	-- Its hull free of the rock, its string over the floor and a fall left.
+	Roof = 16 * SCALE,
+	Mouth = 5.6,
+	Corner = 7.8,
+	Shaft = drillTune.SHAFT,
+	KeepsOff = true,
+})
+
 type TDrill = {
 	At: vector,
 	Yaw: number,
@@ -160,6 +181,9 @@ type TDrill = {
 local active: TDrill? = nil
 -- The game clock its last end's show plays to (Settles), 0 for none.
 local settlesAt = 0
+-- The hole it went down last: the nodes walled over it, until when.
+local hole: { Nodes: { number }, FillsAt: number }? = nil
+local HOLE_KEY = "GemDrillHole"
 local random = Random.new()
 local reusableBodies: { any } = {}
 local reusableOne: { any } = table.create(1)
@@ -229,7 +253,8 @@ end
 -- Where it lands and the way it faces (toward the nearest standing player), held for it: nil, 0 when no spot is
 -- found.
 local function pickLanding(): (Vector3?, number, number?)
-	for _ = 1, Tune.SPAWN_TRIES do
+	local isRoofed = roofSites.HasRoof()
+	for _ = 1, if isRoofed then Tune.ROOF_TRIES else Tune.SPAWN_TRIES do
 		local aim = randomAim()
 		if not aim then return nil, 0, nil end
 		local yaw = random:NextNumber(-math.pi, math.pi)
@@ -252,6 +277,7 @@ local function pickLanding(): (Vector3?, number, number?)
 		local feet = vector.create(spot.X, spot.Y, spot.Z)
 		if not isClear(spot.X, spot.Z) or not isReached(feet) or isDomed(feet) then continue end
 		if not mapRoom.IsClear(feet, ROOM, Tune.ROOM_LIFT, yaw) then continue end
+		if isRoofed and not roofSites.IsFit(SITE, feet) then continue end
 		local holdId = DefenseService.HoldWard(spot, Tune.HALF, SHAPE, yaw)
 		if holdId then return spot, yaw, holdId end
 	end
@@ -269,10 +295,11 @@ function Drill.Start(complete: (player: Player) -> ()): boolean
 
 	local now = TimeCore.GameClock
 	local at = vector.create(spot.X, spot.Y, spot.Z)
+	local seconds = if roofSites.HasRoof() then drillTune.BORE_FALL_SECONDS else drillTune.FALL_SECONDS
 	active = {
 		At = at,
 		Yaw = yaw,
-		LandsAt = now + Tune.FALL_SECONDS,
+		LandsAt = now + seconds,
 		WardId = holdId,
 		IsStanding = false,
 		DigsAt = math.huge,
@@ -293,7 +320,7 @@ function Drill.Start(complete: (player: Player) -> ()): boolean
 		SendAccumulator = 0,
 	}
 	mapRoom.Hold(Drill.Name, at, Tune.OUTLINE)
-	ServerNetworkEvents.DrillFalling.FireAll(at :: any, yaw, Tune.FALL_SECONDS)
+	ServerNetworkEvents.DrillFalling.FireAll(at :: any, yaw, seconds)
 	return true
 end
 
@@ -336,6 +363,14 @@ function Drill.SendState(player: Player)
 	)
 end
 
+local function closeHole()
+	local open = hole
+	if not open then return end
+	hole = nil
+	Foot.Free(open.Nodes)
+	mapRoom.Free(HOLE_KEY)
+end
+
 -- Ends it now, as `outcome` says, telling each player what it paid them: its ward taken down.
 local function finish(drill: TDrill, outcome: number)
 	active = nil
@@ -343,6 +378,16 @@ local function finish(drill: TDrill, outcome: number)
 	settlesAt = TimeCore.GameClock + (SETTLE_SECONDS[outcome] or 0)
 	if drill.IsStanding then
 		DefenseService.RemoveWard(drill.WardId)
+		-- Down through the floor, or its wreck sunk in it: a hole nobody walks over until it has filled.
+		if outcome ~= EOutcome.Gone and roofSites.HasRoof() then
+			settlesAt = TimeCore.GameClock + drillTune.BORE_SETTLE_SECONDS
+			closeHole()
+			hole = {
+				Nodes = Foot.Wall(drill.At, Tune.HOLE_RADIUS),
+				FillsAt = settlesAt + drillTune.BORE_OPEN_SECONDS,
+			}
+			mapRoom.Hold(HOLE_KEY, drill.At, Tune.HOLE_RADIUS)
+		end
 	else
 		DefenseService.FreeHold(drill.WardId)
 	end
@@ -363,6 +408,7 @@ end
 function Drill.Stop()
 	local drill = active
 	if drill then finish(drill, EOutcome.Gone) end
+	closeHole()
 	settlesAt = 0
 end
 
@@ -472,6 +518,7 @@ end
 
 -- Once a frame from EventsService's step, with the match's game clock and the real `dt`.
 function Drill.Step(now: number, dt: number)
+	if hole and now >= hole.FillsAt then closeHole() end
 	local drill = active
 	if not drill then return end
 	if not drill.IsStanding then

@@ -10,6 +10,7 @@ local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
 local domes = require(ReplicatedStorage.GlobalShared.Utils.domes)
 local sightCast = require(ReplicatedStorage.GlobalShared.Utils.sightCast)
 local Components = require(ReplicatedStorage.GlobalShared.ECS.Components)
+local Tags = require(ReplicatedStorage.GlobalShared.ECS.Tags)
 local EnemyWorld = require(ReplicatedStorage.GlobalShared.ECS.Worlds.EnemyWorld)
 local World = require(ReplicatedStorage.GlobalShared.ECS.Worlds.World)
 local TData = require(ReplicatedStorage.Types.TData)
@@ -92,6 +93,7 @@ function Eye.Cast(casterEntity: jecs.Entity<any>, gun: TData.TGun, origin: Vecto
 	for _, enemyEntity in candidates do
 		local position = EnemyWorld:get(enemyEntity, Components.Position)
 		if not position or (shelter and not domes.Holds(shelter, position)) then continue end
+		if EnemyWorld:has(enemyEntity, Tags.Scenery) then continue end
 		local dx, dz = position.x - point.X, position.z - point.Z
 		if dx * dx + dz * dz < best then
 			mark, best = enemyEntity, dx * dx + dz * dz

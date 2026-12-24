@@ -1,7 +1,8 @@
 -- The stall's sounds (Sounds.Stall; Assets/sounds/Review/Stall), on its clips' own clock: each clip's cues as the clip
 -- passes them (CueTimes: a cue starts its lead before the clip's event, as it was reviewed), GOOBER's arm servo one
 -- track a clip (let go when the clip is cut), its thruster's hum while it hovers, and a cue the game plays on a beat of
--- its own (a buy, a refusal). Plain functions over a state its show keeps.
+-- its own (a buy, a refusal, a potion's drink). Plain functions over a state its show keeps.
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local Clips = require(script.Parent.Clips)
@@ -10,14 +11,55 @@ local CueTimes = require(script.Parent.CueTimes)
 local Cues = {}
 
 local GROUP = "Stall"
+-- A drink's beats (potionDrink) and what each plays; a gulp and a stopper's bounce are told apart by their count (Cues.Drink).
+local DRINK: { [string]: string } = table.freeze({
+	Launch = "DrinkFlick",
+	Catch = "DrinkCatch",
+	Bite = "DrinkBite",
+	Pop = "DrinkPop",
+	Spit = "DrinkSpit",
+	Off = "DrinkOff",
+	Swell = "DrinkPower",
+	Away = "DrinkAway",
+	Smash = "DrinkSmash",
+})
+-- What stops these bottles is metal, stone or bone, not cork, and lands as it.
+local HEAVY: { [string]: boolean } = table.freeze({
+	IronHide = true,
+	TriggerStorm = true,
+	SteelRush = true,
+	Juggernaut = true,
+	KingsFeast = true,
+	VaultGuard = true,
+	HexBomb = true,
+	Archmage = true,
+	BloodMagic = true,
+	BoneWard = true,
+	VampiresKiss = true,
+})
+-- A vase's beats (vaseOpen) and what each plays. A fresh good is heard in GOOBER's own snap (CueTimes); the last one's
+-- jar goes dark as its cap lands ajar.
+local VASE: { [string]: { string } } = table.freeze({
+	Squeeze = { "VaseSqueeze" },
+	Pop = { "VasePop", "VaseTumble" },
+	-- The upgrade pod's last: its cap is back before it has tumbled.
+	PopShort = { "VasePop" },
+	Shut = { "VaseShut1" },
+	Hop = { "VaseShut2" },
+	Ajar = { "VaseAjar", "VaseDark" },
+})
 local Tune = table.freeze({
 	-- An arm track whose clip was cut fades out over this long (never a click at the cut).
 	CUT_FADE = 0.12,
 	-- The hum comes up and dies away over this long.
 	HUM_FADE = 0.6,
+	-- Another player's drink against this one's own.
+	ALLY_DB = -4,
+	-- A stopper's bounces that are heard: the last is too small.
+	KNOCKS = 2,
 })
 -- Heard where it was played, not riding the body: what GOOBER does as it flies off (its model goes soon after).
-local FIXED = table.freeze({ Charge = true, Launch = true })
+local FIXED = table.freeze({ Charge = true, Launch = true, CaveDown = true })
 
 type TFade = { Sound: Sound, Volume: number }
 
@@ -61,6 +103,28 @@ function Cues.Play(name: string, at: Vector3)
 	start(name, at, 0, 1, (CueTimes.Leads :: { [string]: number })[name] or 0)
 end
 
+-- `player`'s drink of `name`'s bottle passed `beat` at `at` (Drink.OnBeat), `count` of its kind.
+function Cues.Drink(beat: string, at: Vector3, player: Player, count: number, name: string)
+	local cue: string? = DRINK[beat]
+	if beat == "Gulp" then
+		cue = `DrinkGulp{count}`
+	elseif beat == "Knock" and count <= Tune.KNOCKS then
+		cue = `{if HEAVY[name] then "DrinkStopperHeavy" else "DrinkStopperLands"}{count}`
+	end
+	if cue then start(cue, at, if player == Players.LocalPlayer then 0 else Tune.ALLY_DB, 1, 0) end
+end
+
+-- This player's vase passed `beat` at `at` (vaseOpen.OnBeat), its good on its way to the hotbar (`isHanded`) or the body.
+function Cues.Vase(beat: string, at: Vector3, isHanded: boolean)
+	if beat == "LetGo" then
+		start(if isHanded then "VaseAwayHotbar" else "VaseAwayBody", at, 0, 1, 0)
+		return
+	end
+	for _, name in VASE[beat] or {} do
+		start(name, at, 0, 1, 0)
+	end
+end
+
 -- The clip playing changed: the last one's arm track is let go.
 function Cues.Cut(state: TState)
 	local track = state.Track
@@ -82,7 +146,8 @@ function Cues.Passed(
 	run: number?
 )
 	if at <= last then return end
-	local cues = (CueTimes :: any)[kind][clip] :: { CueTimes.TCue }?
+	local known = (CueTimes :: any)[kind]
+	local cues = (if known then known[clip] else nil) :: { CueTimes.TCue }?
 	local meta = (Clips :: any)[kind][clip] :: Clips.TClip?
 	if not cues or not meta then return end
 	local seconds = meta.Seconds

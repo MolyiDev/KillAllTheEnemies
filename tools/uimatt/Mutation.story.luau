@@ -12,8 +12,7 @@
 -- sequence`), Dissolve (picking potions to dissolve, two picked), Enter / Leave (opening / shutting 0.2 s in: film
 -- them with `rur-native sequence`), Switch (POTIONS picked over MUTATE 0.2 s in: the tab bar's pick, to film). Shards:
 -- the two picked (Bosses: MAGIC and BOSS, four effect lines). Luck: 2 is the Luck pass. The
--- group-owned images 403 offline, so they are swapped for the local PNGs they were made from. The enemy rigs live in
--- the places, not on disk, so the energy pictures come out empty here: judge them in a playtest.
+-- group-owned images 403 offline, so they are swapped for the local PNGs they were made from.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local StarterPlayer = game:GetService("StarterPlayer")

@@ -12,6 +12,11 @@ export type TMissionKind = {
 	Without: string?,
 	-- How many of the mission's Count are done.
 	Done: () -> number,
+	-- Whether the mission is done, for one its last stage does not finish (the T-Rex: he has to fall): done as this turns
+	-- true, whatever stages are left. nil: done with its last stage.
+	IsWon: (() -> boolean)?,
+	-- A stage over with its work not done comes again this many waves later. nil: at once.
+	ComesBack: number?,
 	-- Lets stage `index` come now. Returns whether it did: false to try again later (nobody standing, no room), and why.
 	Start: (index: number) -> (boolean, string?),
 	-- Whether a stage is on.

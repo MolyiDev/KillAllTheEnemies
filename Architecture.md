@@ -201,7 +201,8 @@ python3 tools/configs/upload.py --on Weapons "Eye Book"      turn it back on, on
 python3 tools/configs/upload.py --names Weapons              how the names are spelled (no kind: all of them)
 ```
 
-- **It goes straight to the live game: there is no test universe.** Add `--dry-run` to see what would be sent.
+- **It goes to the test universe, then straight on to the live game**: `--only test` stops at the test one, `--only prod`
+  leaves it out (a failure on test stops the live one from being sent). Add `--dry-run` to see what would be sent.
 - No publish and no restart: servers already running take it by themselves (Roblox tells each one the configs changed;
   how long that takes was not measured, expect about a minute).
 - A wrong name, or one that can never be off, is refused before anything is sent, with the right spelling.
@@ -386,6 +387,10 @@ the console gives one (`mission crystals`). A run with none is survival as befor
   while the HUD is hidden (`UiFade.IsHidden`: a scene, the black before the pods) so it never takes a scene's letterbox. Each line is
   voiced (`BravoVoices/round3/ship.py`'s `MISSIONS`): a line whose words change is silent until it is shipped again, and a new
   mission's two go in `warmAssets` (the Brief with every run's pod lines, the Debrief as `MISSIONS`' `Voice`), or they start late.
+- **Which map each is on** (the user's, 2026-12-23): Break the Crystals and Guard the Drill on the Spider Cave, Rescue Bravo and the T-Rex (neither
+  built) on the Fossil Dig. **A boss is asked for only where a mission is played**: `IndexCore.IsBossPlayed` reads the missions' maps, and the index's pages,
+  the achievements' 100% (`TitlesCore.ASKS_FOR_BOSS`) and the orders dealt (`OrdersCore`) follow it by themselves, so a mission moved or built needs no
+  edit there. `MapsCore.DEFAULT` is where a server plays that knows no better; the tutorial's own map is `MapsCore.TUTORIAL`.
 - **It is apart from the run's events** (the user's, 2026-12-16: "it should be something apart and have the events on top of it"; it took
   their one slot for its first day). `MissionsService` steps its kind itself; an event, the upgrade pod or a boss comes
   while a stage stands, as in any run. Two things on the map at once keep off each other through `mapRoom.Hold(key, at, radius)`, which
@@ -940,8 +945,8 @@ own yet): GOOBER's shop at every rest after a boss.
   uploaded by `Assets/models/TraderRobot/face/upload_face.py`), booted as it stops over the floor, and the face's sign flies beside its head as 16 Neon cubes (`GooberFace`'s `SignPose`, `Pieces.DrawSign`).
 - **The goods**: six relics on the counter (three either side of the dice), four upgrades on the card stand and
   four one-use abilities on the ability stand (other classes' first). An upgrade and an ability each stand in the
-  stall's vase (`ReplicatedStorage.Models.StallGoods`: `Vase`, `Glass` and `Light`, and each upgrade's passive; an
-  ability's scene is `Models.AbilityGoods`), its glass and light tinted (`SurfaceAppearance.Color`) by the upgrade's
+  stall's vase (`ReplicatedStorage.Models.StallGoods`: `Vase`, `Glass`, `Light`, the `Cap` that comes off and its `Jewel`, and each upgrade's passive; an
+  ability's scene is `Models.AbilityGoods`), its glass, light and jewel tinted (`SurfaceAppearance.Color`) by the upgrade's
   rarity or the ability's class's; on its pad the vase stands still and only what is in it turns. Made by
   `Assets/models/TraderRobot/goods/`: `goods.py`, `export_goods.py`, the Witch's `to_fbx.py` (TO_FBX_EXPORT at
   `export_vases/`), `upload_goods.py --go`, `tools/uimatt/strip.py`, `build_goods.luau`, `put_goods.py`;
@@ -976,9 +981,15 @@ own yet): GOOBER's shop at every rest after a boss.
 - **Buying** is a held prompt (F, a pad's L3) on each good: refused on the client with a word, a shake, GOOBER's shrug and
   the HUD's Gold packs beckoning (`HudController.DenyGold`), else asked; the server checks the body is by the good, its
   stock, that the player can hold one more, and the Gold. A relic rises out of its pad in its own light
-  (`RelicsService.Grant` from the pad, relicShow), a card as the pod's orb landing in the body's rings
-  (`UpgradesService.GrantCard`), an ability onto the hotbar (`AbilityService.GiveCharge`, its flight from the pad to its
-  stack or the last slot).
+  (`RelicsService.Grant` from the pad, relicShow); a card (`UpgradesService.GrantCard`) and an ability (`AbilityService.GiveCharge`)
+  come out of their vase, which stays on its pad.
+- **A vase opens for its buyer** (the user's, 2026-12-23; VFX.md 119): `StallController/Vases` over `Client/Utils/vaseOpen`, which draws a vase
+  from its first buy on (`Goods.Open`; `Goods.Leave` takes it back as it stands). A passive goes into the body 1.04 s after the buy, an ability is let
+  go at 0.74 for the hotbar and in its slot at 1.29. The jar fills again on GOOBER's snap by the vase's own clock, so it does whether he is free or
+  not; a second buy waits for the first one's cap (`Orders`), and the BUY prompt is off until it is shut. **An ability's hotbar copy is held by
+  `AbilityController.Arrival`** (its `Charges` comes just before `Bought`) and let go with its model's size, so its picture starts as big as the model
+  stood (`Charges.FromSize`) and the model waits for the HUD's next step (`UiClock.HasStepped`: a phone's HUD draws 24 times a second). Bought by
+  somebody else, it is the pod's orb: each player's vases are their own. A stall that closes hands over whatever was still in the air.
 - **The hotbar's bought abilities** (the user's, 2026-12-19: a slot an ability, never different ones stacked in one, and
   copies of the same one stacked in its slot with an `xN` tag; `AbilitiesCore.CHARGED_SLOT` on, `HudController/Charges`):
   up to nine abilities after the gun's slot, ten slots with it, `MOST_COPIES` (99) on a stack, any class's abilities at
@@ -1007,7 +1018,7 @@ own yet): GOOBER's shop at every rest after a boss.
   already standing takes the die off their counter (`Stall.DiceGone`). Everybody else keeps them.
 - **The Mythic Chest** (`EProducts.MythicChest`, 99 Robux; where paid random items are allowed;
   `ChestShow`, Animations.md 66): its own rig and 11 clips. Once the stall is stocked the hole bursts open (the map's
-  `StallHole` lid hidden on the client, a client wall round it, the `ChestHole` model's slabs thrown up and its lava
+  `StallHole` lid hidden on the client, walls round it that shut nobody in (`Client/Utils/holeWalls`), the `ChestHole` model's floor heaved up (`Client/Utils/brokenRim`) and its lava
   rising; its rumble, spikes and fire are `Client/Utils/chestHoleFx`, VFX.md 108) and it comes up out of it (Rise: launch, its lid thrown open, a roar, a hard catch), hovers on its wingbeat
   and peeks at whoever is near. Its price stands over it in the world's lettering (a BillboardGui, 50 px, the Robux mark,
   within 70 studs), its odds in its prompt's tip; its prompt stands at the hole's middle and reaches 13 studs flat
@@ -1040,6 +1051,8 @@ playtest from the server, not yet played through by a person):
 - **When**: one of the kinds `startNext` draws, from its `FIRST_ROUND` (6), in the "Picked" group with the Hot Potato,
   the Boulder Run and the Crusher. Console: `event siege`
   (`EventsService.Start`).
+- **Never in the Spider Cave** (`NeedsSky`, the user's, 2026-12-24): its dome pokes through the roof, its rush rises past the walls, and its only 27 open
+  spots are the floor held for the rest's pods and stall, so it was drawn and refused without a word. A set piece this big for a cave is designed for one.
 - **Where**: an open space, never by a wall (the user's, 2026-12-11). The map is scanned once a match in the background
   (`scanMap`, from its first step: 300 nodes a frame) on a lattice of every third nav cell: open when rings at 8, 14, 20
   and 26 studs, sixteen points each, are floor on its own layer (within 1.6 of its height; six may miss, for a pillar
@@ -1380,7 +1393,7 @@ hunt chest, `EventsService/Kinds/Hunt`'s `relicTaker`: Common, a 10% Rare), kept
   streams, rays and orbiting pixels, then pulled into its taker (upgradeFx's rings on the body). `RelicsController.OnFound`
   fires as it lands, so the HUD's card and toast come only then; a sync or a find from nowhere fires at once.
 - **The HUD** (`HudController/Relics`, 2026-12-12, the user: as Survive a Million Monkeys' contraband): **relics are
-  drawn only on the squad screen**, never on the fight's HUD. Each player's row holds a card a relic, 56 px (its model
+  drawn only on the squad screen**, never on the fight's HUD. Each player's row holds a card a relic, 76 px (its model
   laid over the row's CanvasGroup, as a ViewportFrame draws nothing inside one), eight a line; a row is two lines tall
   at most, and past sixteen the lines run on and the strip scrolls sideways under a bar in the row's colour
   (`Scrollbar.Build`'s `IsAcross`; the models' strip moved by the same scroll), as Survive a Million Monkeys'
@@ -1474,6 +1487,21 @@ acknowledged by every client, then registered).
   bigger than the round one (`GlobalShared.Utils.headFit`, by the mesh it draws, measured the first time a head piece
   goes on it) is drawn round, its face lost, under a head piece. A copy of a body carries `OwnParts`, so `Strip` puts them back. The head is **their face**: never set
   `Head` to 0 for everybody or strip the rest of the description.
+
+#### CreaturesService and CreaturesController (the cave family's own moves, 2026-12-24)
+
+What nine monsters do past a plain attack (PlanEnemies.md, "Infested"), a kind each on both sides (`Kinds/*`, picked by enemy id). They walk, are hurt and
+die as the crowd does; `CreaturesService/init` hands a kind its bodies' `Spawned`, `MayStart`, `Started`, `Hurt`, `Dying`, `Removing` and steps it on the enemy
+clock (`EnemiesService.BindCreatures`, `EnemyMovementService.BindOwnMoves`: both are required by it, so they are given their answers). What kinds share is
+`Shared` (who stands near, a hurt, a knock, a look for walls, open floor, a share of damage that several may lay on one body).
+
+- **State and acts**: `EnemiesService.SetState(entity, 0 to 255)` is sent at once (`Enemies.Acted`, act State) and again in `Enemies.Added`'s form to whoever is
+  shown the body later; `EnemiesService.Act` is a moment. One event for all of it (it took the old `Burrowed`'s id).
+- **Under the floor** (the Rock Worm): `Tags.Submerged`, out of the hash, immune, moved by its own kind down the player's flowfield; never more than 7.5 s, two
+  at a player, never a plug in a narrow way (`Shared.SetPassable`).
+- **The eggs** (the Nest Walker) are bodies of their own riding it (`NestEgg`: scenery, a prop, cursed), so every gun and blast finds one by itself.
+- **The drag** (the Bent Miner) is laid on by the player's own client in small steps, never `Bosses.Knocked`, which would put them in freefall each heave.
+- **Fewer at once**: `TEnemy.MostAlive` through `EnemiesService.Room`, asked by the waves' draws and the crystals mission's.
 
 #### EnemiesService, AOIService, EnemyAttacksService
 
@@ -2173,7 +2201,8 @@ films' mounts (`mounts.sh`), so a change here is filmed as it is.
   `TutorialService/PodSpot` on the real floor, `ESteps.PodAim` to the client's `dropPodShow.Steer`)
   until `ONE_POD_LOCK` before it lands (`PodLock`), before it is in sight: never steered where it is seen; its dome goes up as it lands, the upgrade pod's own: `domeFx` on the client, `domes` and
   `UpgradesService/Pod`'s `RaiseDome` on the server, held by `TutorialController` until the escape takes it over;
-  from the lock the commander is run to it with no prompt: `StationController.Board`, `Boarding`'s run, the body driven
+  from the lock the commander goes to it with no prompt: `StationController.Board`, `Boarding`'s run: the Cannon's scene's own copy (`THeld`,
+  the live body hidden and held still, safe and gunless since the shard was taken), or with that scene lost the body driven
   through `AbilityController/Steer` as an ability drives it, a copy of them taking over a few strides out, that frame
   the `Extract` beat and the escape's start; its cameras planned over the ground by `StationController/Eyes`;
   `tools/tutorial/pod_sweep.py` tries it all from every floor of the dig), and the escape held as a cutscene that leaves the match running
@@ -2393,8 +2422,9 @@ The rules are in CLAUDE.md; this is the detail behind them.
   new paint pass.
 - **The horde is the mummies** (2026-12-14, Models.md 101; data in `Data/Enemies`, their clips Animations.md 55): the
   Mummy (the Basic, five looks), the Tomb Cat (Fast), the Croc Brute (AoE), the Exploding Statue, the Sarcophagus
-  Guard (the waves' slow, tough body in the Heavy's place), the Embalmer, the Cursed Priest, the Falcon Diver and the
-  Stone Colossus (a miniboss, rare). The Heavy record is off until the Heavy form is built (PlanEnemies.md 4).
+  Guard (the waves' slow, tough body in the Heavy's place), the Embalmer, the Cursed Priest and the Stone Colossus (a
+  miniboss, rare), and since 2026-12-24 two dinosaurs of the T-Rex's (below) in the places of the Falcon Diver and the
+  Fossil Guard. The Heavy record is off until the Heavy form is built (PlanEnemies.md 4).
   - **Looks** (`TEnemy.Looks`): a body wears the look its instance id picks (id mod the count), so nothing is sent;
     the client keeps a look's templates, reserves, parked pools, lifts and ragdoll rigs apart by a rig key
     (`EnemiesController`'s `rigKeyOf`: the type's id plus the look's index times 65536). `ModelName` is the first
@@ -2405,7 +2435,7 @@ The rules are in CLAUDE.md; this is the detail behind them.
     blends the clip out as it takes over (`Tomb.Release`). Held to the clip's end (2026-12-14), it stood a tick, a
     packet and a fade after its settle: the user saw it wait before walking. The client plays its Spawn clip from where the rise is when it is first shown (owed through
     `Loops` while the clip still loads), with sand from `Client/Utils/mummyFx`. Every mummy type rises, the treasure
-    mummies and the Fossil Guards too; there is no drop or fade-in any more (2026-12-14: no arrival writes a mesh's
+    mummies and the dinosaurs too; there is no drop or fade-in any more (2026-12-14: no arrival writes a mesh's
     Transparency, so none rebuilds a cluster), and a body with no Spawn clip (a spiderling, an egg sac) comes with what
     brings it.
   - **Ready before the first of a type** (2026-12-14: the first mummies came in untextured, their paint snapping on,
@@ -2418,16 +2448,17 @@ The rules are in CLAUDE.md; this is the detail behind them.
     flinch it for the same test (`Tomb.IsFromFront`).
   - **Unstoppable** (`TEnemy.IsUnstoppable`): never staggered, shoved, carried or thrown (`stagger`,
     `EnemyMovementService`'s `isMovable`).
-  - **A crowd body's Pounce** (the Falcon's): an area attack `enemiesUpdate` starts at its target (`MinRange` holds
+  - **A crowd body's Pounce** (the Pterodactyl's): an area attack `enemiesUpdate` starts at its target (`MinRange` holds
     for a crowd body too); `EnemyMovementService` carries it from `LeaveShare` of the wind-up onto the warning's middle,
     landing as it resolves (a carried body is not held still by its wind-up). `KnockUp` throws whoever it catches.
-  - **A flier** (`TEnemy.Flight`, the Falcon; 2026-12-14): its `Position` is in the air, so shots, aim, the hash and
+  - **A flier** (`TEnemy.Flight`, the Pterodactyl; 2026-12-14): its `Position` is in the air, so shots, aim, the hash and
     the drawing all find it there with nothing new on the wire. `enemiesUpdate` walks its feet down the ground's
     flowfield (`TTick.Floors` keeps its floor: every level question asks its feet, never its height), lifts it by
     `flightLift` (its cruise plus a spread from its id; higher through its Pounce's rear, then a dive that speeds up onto
     the floor; on the floor for `StunSeconds`, read off its negative wind-up; on the floor through its rise), climbs at
     `Climb`, ignores bodies below it, and circles its target at `Orbit`. The client tilts it (`Client/Utils/mummyMoves`'
-    `Tilt`: leaned and banked in its cruise, reared, head first in a corkscrew, crumpled, climbing).
+    `Tilt`): leaned by its speed and banked into its turns; level through its Pounce, its stun and its climb, which its
+    clips have whole.
   - **A crowd body's Charge** (the Guard's): `EnemyMovementService.startRush` measures the line it can run
     (`runLength`, cut by a wall or a drop), shows it as the warning (`Delay` plus the run), then carries it down it at
     `Speed`, throws every player in the warning it reaches (`Bosses.Knocked`), shoves the crowd out of its lane, skids
@@ -2443,14 +2474,25 @@ The rules are in CLAUDE.md; this is the detail behind them.
   - **What a warning's caster does on it** (2026-12-14): `Enemies.Telegraph` names its caster, and
     `TelegraphController.OnShown` hands it to `EnemiesController`, which times the mummies' moves through
     `mummyMoves` (a Priest's orb thrown at `ThrowShare` of the wind-up, its clip sped so its blow is the throw; the
-    Falcon's slam, daze and climb; the Guard's kicks and skid; a crowd Shockwave's stamp). Their effects are
+    Guard's kicks and skid; a crowd Shockwave's stamp). Their effects are
     `mummyFx`'s, filmed in `Assets/effects/mummy/preview.sh`.
+- **The dig's two dinosaurs** (2026-12-24, `Assets/models/Enemies/Dino`: STATUS.md, INGAME.md): creatures (`TEnemy.IsCreature`: kinds in
+  `CreaturesService` and `CreaturesController`, a Death clip in place of the ragdoll), their effects `pteroFx` and `longNeckFx` on the family's
+  `dinoFx` (a new one of the family throws its own layers through `dinoFx.NewThrower`, its rocks through `ThrowRocks`, its light through `Flash`), their times in `Shared/Utils/pteroTune` and `longNeckTune` (the clips' own); a move that lays a body down changes what a gun hits of it through `Shared/Utils/setAimPieces`, on both sides. Checks: `tools/lune/creatures_dinos.luau`.
+  - **The Pterodactyl** (id 17): its dive sticks its beak in the floor for `StunSeconds`; killed there it falls by `DeathStuck` (its kind's `FallOf`), in
+    the air straight down in `pteroTune.FALL` seconds (`corpseToss`, isFlier).
+  - **The Long Neck** (id 6): three moves of its own (attack Kind `Own`), each holding it to its clip's end; one throws at a time; while its head is
+    stuck its aim pieces are `longNeckTune.STUCK` on both sides.
+  - **It comes on set rounds** (`TEnemy.Visits`, RoundService's `oweVisits` and `nextBody`): rounds 10, 15, 20 and on, one, two from 30, in the place of
+    a wave's body, never with 2 of them alive nor with a boss coming or up. `SpawnWeight` is 0.
+  - **The T-Rex raises it as his guard**: as many as make `Count` (4) stand, at `TEnemyAttack.Raised`'s share of its health, damage and Gold and with
+    no shards (`BossService`'s `raisedOf`: a record of its own on the body), so the shield asks what the Fossil Guards did (90 health each).
 - **What the crowd sounds like**: each type has its bank (`Sounds.Enemies.<Type>`). One body in view groans every 1.6 to
   3.4 s; an attack's wind-up is its type's `Attack` or its own (`TEnemyAttack.Sound`), swings and leaps thinned to one every
   0.25 s. `Tomb.Say` plays it as the body's one sound (`Client/Utils/bodyCues`): its next takes the last one's place (the
   Guard's charge, run and skid), a held match holds it, and it dies with the body. `riseCues` plays the climbs on the same
   module, a few at once. `hordeFeet` is everybody's feet (two loops and the nearest few's steps) and, apart from them, a
-  type's own (`TOwn`: the Colossus's steps, the Falcon's wings). A warned blow lands with its shape's sound
+  type's own (`TOwn`: the Colossus's and the Long Neck's steps, the Pterodactyl's wings). A warned blow lands with its shape's sound
   (`TelegraphController`'s `Blow`) or its own (`BlowSound`, set through `SetBlow` as the warning is shown). How they are made:
   Sounds.md 8. Checks: `tools/lune/hordefeet.luau`, `risecues.luau`.
 - **Parking rigs** (`EnemiesController`'s `retireRig`): in the scene the crowd's skinned meshes are drawn as shared

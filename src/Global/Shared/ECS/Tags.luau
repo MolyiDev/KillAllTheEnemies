@@ -11,6 +11,9 @@ local Tags = {
 	Enemy = jecs.tag(),
 	-- A boss (TEnemy.IsBoss): never staggered, has the round's health bar.
 	Boss = jecs.tag(),
+	-- A boss come up in the middle of a wave for one attack (BossService.BeginAmbush), beside Boss: a giant to every weapon,
+	-- but no round's boss, so it has no bar and nobody's fight starts or ends with it. It cannot die (EnemiesService).
+	Ambush = jecs.tag(),
 	-- A boss under the floor (its dive, BossService): out of the movement update and the spatial hash, so nothing
 	-- moves it, streams it or hits it.
 	Submerged = jecs.tag(),
@@ -25,6 +28,9 @@ local Tags = {
 	-- Never moved by a blow (EnemyMovementService's Push, Carry, Toss and Slow skip it, as they skip a boss): the
 	-- Cursed Totem.
 	Rooted = jecs.tag(),
+	-- Part of the map (TEnemy.IsScenery): never moved at all, not even by gravity (enemiesUpdate), picked by nothing, and
+	-- in no count of the monsters.
+	Scenery = jecs.tag(),
 	-- An aim magnet (TEnemy.IsAimMagnet, set at spawn on the server): a straight shot aimed into it goes into it
 	-- (WeaponService's shootMagnet).
 	AimMagnet = jecs.tag(),

@@ -10,6 +10,7 @@ local LoadoutCore = require(ReplicatedStorage.GlobalShared.Core.LoadoutCore)
 local PotionsCore = require(ReplicatedStorage.GlobalShared.Core.PotionsCore)
 local PrizesCore = require(ReplicatedStorage.GlobalShared.Core.PrizesCore)
 local ShardsCore = require(ReplicatedStorage.GlobalShared.Core.ShardsCore)
+local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
 local OrdersCore = require(ReplicatedStorage.GlobalShared.Core.OrdersCore)
 local TitlesCore = require(ReplicatedStorage.GlobalShared.Core.TitlesCore)
 local EClassesIds = require(ReplicatedStorage.Types.Enums.Data.EClassesIds)
@@ -193,14 +194,14 @@ function savedThings.GiveTitles(profile: TProfile.TProfile): number
 	return given
 end
 
--- `amount` more of each of `shards`, never past its cap (ShardsCore.MaxHeld), or that many fewer (below 0), never under
+-- `amount` more of each of `shards`, never past its cap (ShopCore.MaxShards), or that many fewer (below 0), never under
 -- none. Returns how many changed in all.
 function savedThings.AddShards(profile: TProfile.TProfile, shards: { TData.TShard }, amount: number): number
 	local mutation = profile.Mutation or PotionsCore.Empty()
 	local moved = 0
 	for _, shard in shards do
 		if amount > 0 then
-			moved += ShardsCore.Give(mutation.Energy, shard, amount)
+			moved += ShardsCore.Give(mutation.Energy, shard, amount, ShopCore.MaxShards(profile, shard))
 			continue
 		end
 		local before = mutation.Energy[shard.Name] or 0

@@ -3,12 +3,32 @@
 local fs = require("@lune/fs")
 local roblox = require("@lune/roblox")
 
+-- What a dress lays to be walked on, by its parts' names: everything else stood on is a rock or a prop.
+local LAID = table.freeze({ Ground = true, Earth = true, Tread = true, Lid = true })
+
 export type THit = { Top: number, Bottom: number, Level: number, Name: string }
 
 local floors = {}
 
 function floors.Read(path: string): any
 	return roblox.deserializeModel(fs.readFile(path))[1]
+end
+
+-- The folders of a map that are walked on: its island, and the Lids over the holes in its floor (bores.luau). Every check and
+-- the build ask here: with the Lids left out, each place a pod lands was a pit to all of them, walled off, and all passed.
+function floors.Grounds(map: any): { any }
+	return { map:FindFirstChild("Island"), map:FindFirstChild("Bores") }
+end
+
+-- Whether a part (its name, or a THit's: its parent's, a slash and its own) is ground the dress laid.
+function floors.IsLaid(name: string): boolean
+	return LAID[string.match(name, "[^/]+$") :: string] == true
+end
+
+-- Whether a type of the horde walks up to its player on this map (TEnemy.Maps; none named: on every one).
+function floors.IsWalker(enemy: any, map: any): boolean
+	if enemy.IsBoss or enemy.Boss or enemy.Treasure or enemy.Flight or enemy.StandOff then return false end
+	return enemy.Maps == nil or table.find(enemy.Maps, map.Name) ~= nil
 end
 
 function floors.Of(H: any, map: any): any
@@ -27,8 +47,7 @@ function floors.Of(H: any, map: any): any
 				reachZ += math.abs(axis[1].Z) * axis[2]
 			end
 			local at = frame.Position
-			local solid =
-				{ At = at, Axes = axes, Name = part.Parent.Name .. "/" .. part.Name, IsWall = folder.Name ~= "Island" }
+			local solid = { At = at, Axes = axes, Name = part.Parent.Name .. "/" .. part.Name }
 			for bx = math.floor((at.X - reachX) / BIN), math.floor((at.X + reachX) / BIN) do
 				for bz = math.floor((at.Z - reachZ) / BIN), math.floor((at.Z + reachZ) / BIN) do
 					local key = bx * 4096 + bz
@@ -39,7 +58,9 @@ function floors.Of(H: any, map: any): any
 		end
 	end
 	local island, blockers, caps = {}, {}, {}
-	load(map:FindFirstChild("Island"), island)
+	for _, ground in floors.Grounds(map) do
+		load(ground, island)
+	end
 	load(map:FindFirstChild("Blockers"), blockers)
 	load(map:FindFirstChild("Caps"), caps)
 
@@ -63,7 +84,12 @@ function floors.Of(H: any, map: any): any
 				low = math.max(low, a)
 			end
 			if low > high then continue end
-			table.insert(out, { Top = solid.At.Y + high, Bottom = solid.At.Y + low, Level = level, Name = solid.Name })
+			table.insert(out, {
+				Top = solid.At.Y + high,
+				Bottom = solid.At.Y + low,
+				Level = level,
+				Name = solid.Name,
+			})
 		end
 	end
 
@@ -91,6 +117,7 @@ function floors.Of(H: any, map: any): any
 	local REACH = 130
 	local WIDTH = REACH * 2 + 1
 	local columns = table.create(WIDTH * WIDTH)
+	local ledges = ArenaCore.LedgesOf(map:FindFirstChild("Ledges"), WIDTH, WIDTH, CELL, -REACH * CELL, -REACH * CELL)
 	for cz = -REACH, REACH do
 		for cx = -REACH, REACH do
 			local x, z = cx * CELL, cz * CELL
@@ -101,6 +128,9 @@ function floors.Of(H: any, map: any): any
 			for _, wall in walls do
 				roof = math.max(roof, wall.Top)
 			end
+			-- No floor at a low rock's top either, though a player may stand there.
+			local ledge = if ledges then ledges[(cz + REACH) * WIDTH + cx + REACH] else nil
+			if ledge then roof = math.max(roof, ledge) end
 			table.sort(hits, function(a, b)
 				return a.Top > b.Top
 			end)

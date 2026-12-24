@@ -39,6 +39,14 @@ for name, hex in
 		Bed1 = "b9b49a",
 		Bed2 = "7fb0a6",
 		Bed3 = "3f8c96",
+		-- The cave's (dress/SpiderCave), seen under its own light (MapLightCore), not the sun's.
+		CaveFloor = "557288",
+		CavePlate = "61829a",
+		CaveShelf = "6e90a6",
+		CaveMoss = "4c8429",
+		CaveDeep = "3f5a6b",
+		CaveStair = "6e90a6",
+		CaveWall = "4c6f82",
 	}
 do
 	INK[name] = Color3.fromHex(hex)
@@ -125,20 +133,44 @@ local TREAD = 2
 -- A straight stair from a deck's edge at `head` down along Z (`down` 1 or -1) to `floor`, between two ODD X and from an
 -- odd `head`: a tread is one cell deep, so every sample falls mid-tread; a riser is under half of what an enemy steps
 -- (ArenaCore.MAX_STEP); it is solid to the ground, as a hollow under it is a floor to the bake; its walls' faces are on
--- odd studs too. 30 wide is no neck to a horde.
-function kit.Stairs(parent: any, floor: number, x0: number, x1: number, head: number, down: number, deck: number)
+-- odd studs too. 30 wide is no neck to a horde. `isAlongX`: down along X instead, between two odd Z. `inks`: the treads'
+-- colour and the walls'.
+function kit.Stairs(
+	parent: any,
+	floor: number,
+	x0: number,
+	x1: number,
+	head: number,
+	down: number,
+	deck: number,
+	isAlongX: boolean?,
+	inks: { string }?
+)
+	local stone = if inks then inks[1] else "Stone"
+	local dark = if inks then inks[2] else "StoneDark"
+	local function lay(name: string, across: number, y: number, along: number, size: any, ink: string, look: TLook?)
+		kit.Part(
+			parent,
+			name,
+			if isAlongX then V(size.Z, size.Y, size.X) else size,
+			if isAlongX then CFrame.new(along, y, across) else CFrame.new(across, y, along),
+			ink,
+			look
+		)
+	end
 	local count = math.ceil((deck - floor) / 1.22)
 	local rise = (deck - floor) / count
 	for index = 1, count - 1 do
 		local top = deck - rise * index
 		local z = head + down * (index - 0.5) * TREAD
 		-- Solid down to the ground: the hollow under a stair is one more floor to the bake, one nobody can walk to.
-		kit.Part(
-			parent,
+		lay(
 			"Tread",
+			(x0 + x1) / 2,
+			(top + floor - 1) / 2,
+			z,
 			V(x1 - x0, top - floor + 1, TREAD),
-			CFrame.new((x0 + x1) / 2, (top + floor - 1) / 2, z),
-			"Stone",
+			stone,
 			{ Solid = true, Shade = false }
 		)
 	end
@@ -149,20 +181,13 @@ function kit.Stairs(parent: any, floor: number, x0: number, x1: number, head: nu
 		for index = 1, count - 1, 2 do
 			local top = deck - rise * index + 4.5
 			local z = head + down * index * TREAD
-			kit.Part(
-				parent,
-				"Wall",
-				V(4, top - floor + 2, TREAD * 2),
-				CFrame.new(x, (top + floor - 2) / 2, z),
-				"StoneDark",
-				{ Solid = true }
-			)
+			lay("Wall", x, (top + floor - 2) / 2, z, V(4, top - floor + 2, TREAD * 2), dark, { Solid = true })
 		end
 		-- Flush on the end of the wall's last step, which is two treads long.
 		local last = if count % 2 == 0 then count - 1 else count - 2
 		local foot = head + down * (last * TREAD + TREAD + 2)
-		kit.Part(parent, "Post", V(4, 7, 4), CFrame.new(x, floor + 3, foot), "StoneDark", { Solid = true })
-		kit.Part(parent, "Cap", V(5, 1, 5), CFrame.new(x, floor + 7, foot), "Stone")
+		lay("Post", x, floor + 3, foot, V(4, 7, 4), dark, { Solid = true })
+		lay("Cap", x, floor + 7, foot, V(5, 1, 5), stone)
 	end
 end
 

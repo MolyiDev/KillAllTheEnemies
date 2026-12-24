@@ -1,7 +1,7 @@
 --!nonstrict
 -- The run upgrades on this client (UpgradesService deals the hands and applies the picks): the server's word about the
--- upgrade pod handed to Utils/upgradePodShow, which draws it, its prompts' presses turned into requests, the cards on
--- its faces (upgradeCard on SurfaceGuis) and the marker over it mounted, and what the run's picks add up to (GetStat).
+-- upgrade pod handed to Utils/upgradePodShow, which draws it, its prompts' presses turned into requests, the marker over
+-- it mounted, and what the run's picks add up to (GetStat).
 -- The server decides what is in a hand and which card was taken; nothing is shown as taken before it says so.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -15,7 +15,6 @@ local CameraController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.
 local GamepadController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.GamepadController)
 local PromptController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.PromptController)
 local MatchController = require(script.Parent.MatchController)
-local upgradeCard = require(script.Parent.Parent.Utils.upgradeCard)
 local upgradePodPieces = require(script.Parent.Parent.Utils.upgradePodPieces)
 local upgradePodShow = require(script.Parent.Parent.Utils.upgradePodShow)
 local cannotAfford = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.cannotAfford)
@@ -98,35 +97,6 @@ local function onTriggered(face: upgradePodShow.TFace)
 	ClientNetworkUpgrades.Pick.Fire(face.Index)
 end
 
--- One side of a card's part: its front or its back, so the card really turns over.
-local function cardSide(
-	name: string,
-	item: BasePart,
-	side: Enum.NormalId,
-	isShown: () -> boolean,
-	content: Frame
-): SurfaceGui
-	return create("SurfaceGui")({
-		Name = name,
-		Adornee = item,
-		Face = side,
-		ResetOnSpawn = false,
-		LightInfluence = 0,
-		Brightness = 1.4,
-		MaxDistance = 260,
-		-- Fixed: the canvas is stretched over the part, whatever size its flight gives it.
-		SizingMode = Enum.SurfaceGuiSizingMode.FixedSize,
-		CanvasSize = upgradeCard.CANVAS,
-		Enabled = isShown,
-		create("Frame")({
-			Name = "Root",
-			Size = UDim2.fromOffset(upgradeCard.CANVAS.X, upgradeCard.CANVAS.Y),
-			BackgroundTransparency = 1,
-			content,
-		}),
-	})
-end
-
 ServerNetworkUpgrades.PodCalled.On(upgradePodShow.Call)
 
 ServerNetworkUpgrades.PodGone.On(upgradePodShow.Gone)
@@ -183,19 +153,11 @@ UpgradePickController.OnStart = function()
 		return if characterEntity then World:get(characterEntity, Components.HumanoidRootPart) else nil
 	end
 	domeFx.Warm()
-	local pod = upgradePodShow.Init(onTriggered)
+	upgradePodShow.Init(onTriggered)
 
 	local marker = upgradePodShow.Marker
 	vide.mount(function()
 		local guis = {}
-		for index = 1, UpgradesCore.HAND_SIZE do
-			local sources = upgradePodShow.Faces[index].Sources :: upgradePodShow.TCardSources
-			local item = pod.Faces[index].Item
-			local front = upgradeCard.Front(sources)
-			guis[2 * index - 1] = cardSide(`UpgradePodCard{index}`, item, Enum.NormalId.Front, sources.IsShown, front)
-			local back = upgradeCard.Back()
-			guis[2 * index] = cardSide(`UpgradePodCardBack{index}`, item, Enum.NormalId.Back, sources.IsShown, back)
-		end
 		-- Its marker, lettered on no plate as the world's prices are: the hands it holds for this player, and while hot
 		-- the seconds it stays hot, each of its last slamming in again; cooled, the seconds left.
 		local now = source(UiClock.Now())

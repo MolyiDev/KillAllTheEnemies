@@ -358,7 +358,8 @@ def report(path, top=25):
     print("\nhitches (longest frame)")
     for name, p in sorted(rows, key=lambda r: -r[1]["Max"])[:top]:
         hitch = p.get("Hitch") or p.get("Profile") or {}
-        print(f"  {p['Max']:6.1f}  over16 {p['Over16']:3d}  {name}   {busiest(hitch.get('Worst'))}")
+        ours = ", ".join(f"{k} {v:.0f}" for k, v in sorted((p.get("MaxLabels") or {}).items(), key=lambda i: -i[1])[:4])
+        print(f"  {p['Max']:6.1f}  over16 {p['Over16']:3d}  {name}   {ours or busiest(hitch.get('Worst'))}")
     print("\nleft behind (instances, Luau MB)")
     for name, p in sorted(rows, key=lambda r: -r[1]["InstancesAdded"])[:10]:
         print(f"  {p['InstancesAdded']:6.0f}  {p['LuauMbAdded']:6.1f}  {name}")

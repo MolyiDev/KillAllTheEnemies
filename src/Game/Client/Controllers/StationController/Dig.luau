@@ -499,6 +499,8 @@ export type TDig = {
 	Reach: number,
 	-- The four at ease (until the dead are up), then the four in the ring with their guns up.
 	Guards: { TGuard },
+	-- The post of the next of them to stand (standGuards).
+	NextGuard: number,
 	-- What the four react to after the hit (Shaken), refilled each frame.
 	Around: Shaken.TAround,
 	Troopers: { bravoSquad.TTrooper },
@@ -915,68 +917,69 @@ end
 -- The four at their posts, once their bodies are made (bravoSquad.Warm fetches them as the tutorial starts): each a
 -- body of Commander's, standing easy, its gun low in its hand or slung.
 local function standGuards(dig: TDig)
-	if next(dig.Guards) or dig.Done.ring or not bravoSquad.IsReady() then return end
+	local i = dig.NextGuard
+	if i > #POSTS or dig.Done.ring or not bravoSquad.IsReady() then return end
+	dig.NextGuard += 1
 	local stage = dig.Stage
 	local posts: { Vector3 } = {}
-	for i, post in POSTS do
-		posts[i] = floorAt(dig, place(dig, post.X, 0, post.Z)) + UP * 3
+	for index, each in POSTS do
+		posts[index] = floorAt(dig, place(dig, each.X, 0, each.Z)) + UP * 3
 	end
-	for i, post in POSTS do
-		local at = posts[i]
-		local frame = CFrame.lookAt(at, at + AtEase.Facing(post, at, posts, stage.Bravo, dig.Ahead))
-		local trooper = bravoSquad.New(i, stage.Folder, frame, true)
-		if not trooper then continue end
-		local model = trooper.Model
-		for _, item in model:GetDescendants() do
-			if item:IsA("Animator") then item:Destroy() end
-		end
-		local humanoid = model:FindFirstChildOfClass("Humanoid")
-		if humanoid then humanoid.PlatformStand = true end
-		if not post.HasGun and trooper.Gun then
-			for _, part in trooper.Gun:GetDescendants() do
-				if part:IsA("BasePart") then part.LocalTransparencyModifier = 1 end
-			end
-		end
-		local body = Commander.New(model, nil)
-		local pose = (Commander.POSES :: any)[post.Pose]
-		Commander.Snap(body, pose)
-		Commander.Place(body, frame)
-		Commander.Stand(body)
-		body.OnStep = function(foot: string, scale: number)
-			FootstepsController.StepOn(model, foot, nil, scale)
-		end
-		local guard: TGuard = {
-			Body = body,
-			Model = model,
-			Post = frame,
-			Shove = Vector3.zero,
-			ShoveSpeed = Vector3.zero,
-			Walk = nil,
-			Grip = nil,
-			Handle = nil,
-			Hold = CFrame.identity,
-			Axis = Vector3.zAxis,
-			Middle = Vector3.zero,
-			Dropped = nil,
-			Shaken = nil,
-			AtEase = AtEase.New(body, i),
-			TakenFrom = nil,
-			TakenAt = 0,
-			Hand = nil,
-			Shape = nil,
-			Left = nil,
-			Trooper = trooper,
-			IsHanded = false,
-		}
-		if post.IsTurned then holdFromHand(guard, trooper) end
-		if AtEase.IsPlaying(i) then
-			local head = model:FindFirstChild("Head")
-			local skin = if head and head:IsA("BasePart") then head.Color else Color3.new(1, 1, 1)
-			guard.Hand = fingerHands.Wear(model, "Left", { Skin = skin, Glove = Tune.GLOVE })
-		end
-		Commander.Breathe(body, Tune.CALM_BREATH[1], Tune.CALM_BREATH[2], i * 2.1)
-		dig.Guards[i] = guard
+	local post = POSTS[i]
+	local at = posts[i]
+	local frame = CFrame.lookAt(at, at + AtEase.Facing(post, at, posts, stage.Bravo, dig.Ahead))
+	local trooper = bravoSquad.New(i, stage.Folder, frame, true)
+	if not trooper then return end
+	local model = trooper.Model
+	for _, item in model:GetDescendants() do
+		if item:IsA("Animator") then item:Destroy() end
 	end
+	local humanoid = model:FindFirstChildOfClass("Humanoid")
+	if humanoid then humanoid.PlatformStand = true end
+	if not post.HasGun and trooper.Gun then
+		for _, part in trooper.Gun:GetDescendants() do
+			if part:IsA("BasePart") then part.LocalTransparencyModifier = 1 end
+		end
+	end
+	local body = Commander.New(model, nil)
+	local pose = (Commander.POSES :: any)[post.Pose]
+	Commander.Snap(body, pose)
+	Commander.Place(body, frame)
+	Commander.Stand(body)
+	body.OnStep = function(foot: string, scale: number)
+		FootstepsController.StepOn(model, foot, nil, scale)
+	end
+	local guard: TGuard = {
+		Body = body,
+		Model = model,
+		Post = frame,
+		Shove = Vector3.zero,
+		ShoveSpeed = Vector3.zero,
+		Walk = nil,
+		Grip = nil,
+		Handle = nil,
+		Hold = CFrame.identity,
+		Axis = Vector3.zAxis,
+		Middle = Vector3.zero,
+		Dropped = nil,
+		Shaken = nil,
+		AtEase = AtEase.New(body, i),
+		TakenFrom = nil,
+		TakenAt = 0,
+		Hand = nil,
+		Shape = nil,
+		Left = nil,
+		Trooper = trooper,
+		IsHanded = false,
+	}
+	if post.IsTurned then holdFromHand(guard, trooper) end
+	if AtEase.IsPlaying(i) then
+		local head = model:FindFirstChild("Head")
+		local skin = if head and head:IsA("BasePart") then head.Color else Color3.new(1, 1, 1)
+		guard.Hand = fingerHands.Wear(model, "Left", { Skin = skin, Glove = Tune.GLOVE })
+	end
+	Commander.Breathe(body, Tune.CALM_BREATH[1], Tune.CALM_BREATH[2], i * 2.1)
+	dig.Guards[i] = guard
 end
 
 -- `guard`'s gun in the hand, turned `roll` about its length and `tip` up about the fist (its weld is let go:
@@ -1486,6 +1489,7 @@ function Dig.New(stage: TStage): TDig
 		Side = side,
 		Reach = reach,
 		Guards = {},
+		NextGuard = 1,
 		Around = { Crater = crater, Skull = skull, Heads = heads, Rifle = nil },
 		Troopers = {},
 		Facing = {},

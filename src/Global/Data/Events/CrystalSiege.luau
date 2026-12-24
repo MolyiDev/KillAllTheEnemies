@@ -24,6 +24,8 @@ local data: TData.TEvent = {
 	Accent = Color3.fromRGB(60, 255, 205),
 	Pays = { "Gold", "Gems", "Relics" },
 	Rarity = "Uncommon",
+	-- Its dome stands 56 studs tall and its rush rises 60 to 95 off: past a cave's roof and its walls.
+	NeedsSky = true,
 	Sounds = { Group = "Events", Poke = "CrystalHit", Reveal = "CrystalMined" },
 }
 

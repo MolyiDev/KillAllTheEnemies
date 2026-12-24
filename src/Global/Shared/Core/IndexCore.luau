@@ -2,8 +2,9 @@
 -- discovery pays. Each pays once, as its page is looked at or with CLAIM ALL (the lobby's IndexService). A whole page's
 -- prize is its achievement's (`Achievements`, paid by AchievementsService), so one deed is never paid twice.
 --
--- **A page asks only for what can be met today**: a boss is on it once an enabled mission plays a map that has it
--- (MapsCore's Bosses), and what comes only in a boss's fight (TEnemy.ComesWith) with it. A page that grows keeps what
+-- **A page asks only for what can be met today**: a boss is on it once an enabled mission has it, among its own bosses
+-- (TMission.Bosses) or its map's (MapsCore), as the type it counts as (DataCore.KindOf: another version of a boss has no
+-- page of its own), and what comes only in a boss's fight (TEnemy.ComesWith) with it. A page that grows keeps what
 -- was already given: the achievement and its title stay (TGoal.KeptBy), and the new entry is one more to claim.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
@@ -55,26 +56,26 @@ local RELIC_PRIZES: { [number]: { Gems: number, Xp: number } } = table.freeze({
 -- The achievement of the whole index: what everything found gives is its prizes.
 IndexCore.WHOLE = "Curator"
 
--- The bosses (enemy Ids) of every map a mission is played on.
+-- The bosses (enemy Ids, each as the type it counts as) of every mission played.
 local PLAYED_BOSSES = (function()
 	local played: { [number]: true } = {}
 	for _, mission in DataCore.Missions.All do
 		local map = MapsCore.MAPS[mission.MapName]
-		for _, bossId in if map then map.Bosses else {} do
-			played[bossId] = true
+		for _, bossId in mission.Bosses or (if map then map.Bosses else {}) do
+			played[DataCore.KindOf(bossId)] = true
 		end
 	end
 	return table.freeze(played)
 end)()
 
--- Whether a boss (its data Id) can be met: some mission is played on a map that has it.
+-- Whether a boss (its data Id) can be met: some mission has it, in whatever version.
 function IndexCore.IsBossPlayed(bossId: number): boolean
-	return PLAYED_BOSSES[bossId] == true
+	return PLAYED_BOSSES[DataCore.KindOf(bossId)] == true
 end
 
 -- An event's prop and a treasure body are the index's events, never its monsters.
 local function isListed(enemy: TData.TEnemy): boolean
-	if enemy.IsProp or enemy.Treasure then return false end
+	if enemy.IsProp or enemy.Treasure or enemy.VersionOf then return false end
 	if enemy.IsBoss then return IndexCore.IsBossPlayed(enemy.Id) end
 	return enemy.ComesWith == nil or IndexCore.IsBossPlayed(enemy.ComesWith)
 end

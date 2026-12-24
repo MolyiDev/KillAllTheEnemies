@@ -94,8 +94,8 @@ EquipmentCore.SET_SLOTS = table.freeze({ "Head", "Torso", "Legs" } :: { TData.TE
 -- The kills of a boss without a new piece by which the next one is sure (its first kill always gives one), by the
 -- boss's data Id: counted in TProfile.BossDry, told on the screen (SureIn).
 EquipmentCore.SURE = table.freeze({
-	[EEnemiesIds.TRex] = 15,
-	[EEnemiesIds.SpiderQueen] = 25,
+	[EEnemiesIds.SpiderQueen] = 15,
+	[EEnemiesIds.TRex] = 25,
 } :: { [number]: number })
 -- A save with nothing in it: what a profile holds before its first change.
 EquipmentCore.EMPTY = table.freeze({
@@ -917,20 +917,22 @@ function EquipmentCore.StatText(bonus: TData.TEquipmentBonus): (string, string)
 	return PassivesCore.Text(bonus.Stat, bonus.Value)
 end
 
--- The pieces the enemy of data Id `enemyId` drops, the rarest first; empty for one that drops none.
+-- The pieces the enemy of data Id `enemyId` drops, the rarest first; empty for one that drops none. Another version of a
+-- boss (TEnemy.VersionOf) drops the boss's.
 function EquipmentCore.DropsOf(enemyId: number): { TEquipment }
-	return dropsByEnemy[enemyId] or NO_DROPS
+	return dropsByEnemy[DataCore.KindOf(enemyId)] or NO_DROPS
 end
 
 -- How many more kills of the boss of data Id `enemyId` bring `profile` a new piece for sure: 1 before the first, 0 once
 -- they hold every piece it drops (or for one that promises none).
 function EquipmentCore.SureIn(profile: TProfile.TProfile, enemyId: number): number
-	local most = EquipmentCore.SURE[enemyId]
-	local enemy = DataCore.Enemies.ById[enemyId]
+	local kindId = DataCore.KindOf(enemyId)
+	local most = EquipmentCore.SURE[kindId]
+	local enemy = DataCore.Enemies.ById[kindId]
 	if not most or not enemy then return 0 end
 	local save = EquipmentCore.SaveOf(profile.Equipment)
 	local isLacking = false
-	for _, item in EquipmentCore.DropsOf(enemyId) do
+	for _, item in EquipmentCore.DropsOf(kindId) do
 		if not EquipmentCore.IsOwned(save, item) then isLacking = true end
 	end
 	if not isLacking then return 0 end

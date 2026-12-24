@@ -344,10 +344,12 @@ local function countText(state: Types.TEquipmentState, owns: (EquipmentCore.TLoo
 	end
 end
 
+-- `isUp`: whether the locker is on show; what it holds is built on turns of its own before that (Kept.Later).
 function Panel.Build(
 	state: Types.TEquipmentState,
 	actions: Types.TEquipmentActions,
-	owns: (EquipmentCore.TLook) -> boolean
+	owns: (EquipmentCore.TLook) -> boolean,
+	isUp: () -> boolean
 ): Frame
 	local headerIn = Bits.Dealt(state, 0)
 	local headerSlide = function(): number
@@ -367,7 +369,15 @@ function Panel.Build(
 	local rows = {}
 	for _, key in Sections.RAIL do
 		local section = Sections.Of(key)
-		if #section.Slots > 0 then table.insert(rows, slotRow(state, actions, section, owns)) end
+		if #section.Slots == 0 then continue end
+		table.insert(
+			rows,
+			Kept.Later(function(): Frame
+				return slotRow(state, actions, section, owns)
+			end, function(): boolean
+				return isUp() and state.Section() == key
+			end)
+		)
 	end
 	local section = function(): Sections.TSection
 		return Sections.Of(state.Section())
@@ -454,7 +464,7 @@ function Panel.Build(
 					end,
 					ZIndex = 4,
 				}),
-				Items.Build(state, actions, owns, height),
+				Items.Build(state, actions, owns, height, isUp),
 				-- What another tab or section shows, each built on its own turn: in one, they held a frame 0.3 s on a PC.
 				Kept.Later(function(): any
 					return Colors.Build(state, actions)

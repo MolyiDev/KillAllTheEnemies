@@ -4,7 +4,9 @@
     // Each place serves on its own port, so all three can run at once.
     "servePort": 34872,
     "servePlaceIds": [
-        105859632802526
+        105859632802526,
+        // The test universe's copy (EPlaceIds.TEST).
+        98738088429658
     ],
     "globIgnorePaths": [
         "**/package.json",

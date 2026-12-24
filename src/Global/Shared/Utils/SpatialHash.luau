@@ -27,6 +27,10 @@ export type RecordAABB = {
 	isQueued: boolean?,
 	-- How far a queued body stood between it and its target on its last step (0 to 1): it goes round the crowd.
 	blocked: number?,
+	-- The crowd walks over it as if it were not there (a mine dug into the floor), while shots and blasts still find it.
+	isPassable: boolean?,
+	-- It hangs over the crowd's heads (TEnemy.IsOverhead): only another that does pushes it, or is pushed by it.
+	isOverhead: boolean?,
 }
 
 export type Records = { [EntityId]: RecordPoint | RecordCircle | RecordAABB }

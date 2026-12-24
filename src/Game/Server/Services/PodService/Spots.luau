@@ -5,6 +5,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 local NavService = require(script.Parent.Parent.NavService)
+local arenaMap = require(script.Parent.Parent.Parent.Utils.arenaMap)
 local mapRoom = require(script.Parent.Parent.Parent.Utils.mapRoom)
 local ArenaCore = require(ReplicatedStorage.Shared.Core.ArenaCore)
 local PodCore = require(ReplicatedStorage.Shared.Core.PodCore)
@@ -68,6 +69,34 @@ local FOOTPRINT = table.freeze({
 })
 
 local Spots = {}
+
+-- The map's own places for `count` pods, evenly about the trader robot's stall's middle with their doors toward it; nil on a
+-- map that keeps none, and for more than a squad.
+function Spots.Kept(count: number): { CFrame }?
+	local frames = table.create(count)
+	for index = 1, count do
+		local frame = arenaMap.PlaceOf(`Pod{count}_{index}`)
+		if not frame then return nil end
+		frames[index] = frame
+	end
+	return frames
+end
+
+-- One of the map's places clear of every pod in `taken`, the nearest the middle first; nil with none.
+function Spots.KeptBeside(taken: { CFrame }): CFrame?
+	for count = 1, PodCore.SLOTS do
+		local kept = Spots.Kept(count)
+		if not kept then return nil end
+		for _, frame in kept do
+			local isTaken = false
+			for _, other in taken do
+				if (other.Position - frame.Position).Magnitude < Tune.POD_GAP then isTaken = true end
+			end
+			if not isTaken then return frame end
+		end
+	end
+	return nil
+end
 
 -- The nav grid's node for the floor at (`x`, `z`) near height `y`, or ArenaCore.NO_NODE.
 local function nodeNear(nav: ArenaCore.TNavGrid, x: number, y: number, z: number): number
@@ -161,6 +190,15 @@ local function isSeen(from: Vector3, to: Vector3): boolean
 	return sightCast(from, to - from) == nil
 end
 
+-- Whether a pod can come down to `from` along `way`: a cave's roof over it is no wall (it drills through the rock).
+local function isSkyOver(from: Vector3, way: Vector3): boolean
+	local hit = sightCast(from, way * Tune.SKY_REACH)
+	if not hit then return true end
+	local arena = Workspace:FindFirstChild("Arena")
+	local ceiling = if arena then arena:FindFirstChild("Ceiling") else nil
+	return ceiling ~= nil and hit.Instance:IsDescendantOf(ceiling)
+end
+
 local function isEyeClear(eye: Vector3): boolean
 	return mapRoom.IsClear((eye - Vector3.yAxis * Tune.EYE_ROOM.Y / 2) :: any, Tune.EYE_ROOM, 0)
 end
@@ -182,8 +220,7 @@ local function viewOf(pods: { CFrame }): (number, boolean)
 	local lift = Vector3.yAxis * Tune.SKY_LIFT
 	for _, pod in pods do
 		local top = pod.Position + lift
-		if not isSeen(top, top + PodCore.FallWay(pod) * Tune.SKY_REACH) then return passed, false end
-		if not isSeen(top, top + Vector3.yAxis * Tune.SKY_REACH) then return passed, false end
+		if not isSkyOver(top, PodCore.FallWay(pod)) or not isSkyOver(top, Vector3.yAxis) then return passed, false end
 		passed += 1
 	end
 
@@ -253,6 +290,10 @@ end
 -- the camera that shows them. Whether it found that room; without it, the best seen, a pod on no good floor standing at
 -- the landing's height all the same. `squadAt`: a floor players stand on now, which the landing must be joined to.
 function Spots.Arc(landing: CFrame, count: number, squadAt: Vector3): ({ CFrame }, boolean)
+	-- Under a roof they drill in at the map's own places, the camera's way before them clear.
+	local kept = if arenaMap.IsRoofed() then Spots.Kept(count) else nil
+	if kept then return kept, true end
+
 	local walk = walkTo(squadAt)
 	local best: { CFrame } = {}
 	local bestGood, bestPassed = 0, -1

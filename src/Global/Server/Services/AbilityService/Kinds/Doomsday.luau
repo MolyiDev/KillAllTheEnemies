@@ -224,7 +224,7 @@ local function dealRay(doom: TDoom, now: number)
 	local bound = length / 2 + ability.Radius + DoomTune.RAY_GRACE + Tune.MAX_BODY_RADIUS
 
 	table.clear(struck)
-	field.Bodies(middle, bound, candidates)
+	field.Bodies(middle, bound, candidates, true)
 	for _, body in candidates do
 		if doom.RayStruck[body] then continue end
 		local position = field.Feet(body)
@@ -495,7 +495,7 @@ local function dealBlow(doom: TDoom, guard: TGuard, blow: LichCore.TBlow)
 	local reach = (blow.Ahead + (blow.HalfWide or blow.Side or 0) + (blow.Radius or blow.HalfDeep or 0)) * size
 
 	table.clear(struck)
-	field.Bodies(spot, reach + DoomTune.GRACE + Tune.MAX_BODY_RADIUS, candidates)
+	field.Bodies(spot, reach + DoomTune.GRACE + Tune.MAX_BODY_RADIUS, candidates, true)
 	for _, body in candidates do
 		local position = field.Feet(body)
 		local aim = field.Shape(body)

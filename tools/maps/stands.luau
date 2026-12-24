@@ -8,14 +8,24 @@ type TSpot = { any }
 export type TStands = {
 	Total: number,
 	Safe: { TSpot },
+	-- Every one a player gets to: where, whether the crowd's own floor is under it, from how many of 16 ways it is struck, and
+	-- on how many of 16 sides, NEAR round it, the crowd has floor to come from (told of rocks alone: 16 on floor).
+	Spots: { { X: number, Y: number, Z: number, Ways: number, Sides: number, IsFloor: boolean } },
 	Awkward: { TSpot },
 	Cut: { TSpot },
 	Crossed: { TSpot },
+	-- The heights the crowd walks at in the grid's cell at (x, z), its middle on even numbers.
+	WalkedAt: (x: number, z: number) -> { number },
 	Arm: number,
 	Head: number,
 }
 
-return function(H: any, map: any, spawnX: number, spawnZ: number, room: number): TStands
+-- How far round a player the crowd is asked for, to tell on how many sides of them it comes.
+local NEAR = 9
+
+-- `least`: a rock the crowd comes to from fewer of 16 sides than this is told among the Safe (nil: none is). By a wall it is
+-- half of them: few of a crowd get at who stands there, and all from the front. In the open it is all 16, however few reach.
+return function(H: any, map: any, spawnX: number, spawnZ: number, room: number, least: number?): TStands
 	local DataCore = H.require("ReplicatedStorage/GlobalShared/Core/DataCore")
 	local floors = floorsOf.Of(H, map)
 	local nav, ArenaCore = floors.Nav, floors.ArenaCore
@@ -29,16 +39,7 @@ return function(H: any, map: any, spawnX: number, spawnZ: number, room: number):
 	-- The shortest arm and the lowest head of the bodies that walk in to strike.
 	local arm, head = math.huge, math.huge
 	for _, enemy in DataCore.Enemies.All do
-		if
-			enemy.IsBoss
-			or enemy.Boss
-			or enemy.Treasure
-			or enemy.Flight
-			or enemy.StandOff
-			or (enemy.SpawnWeight or 0) < 1
-		then
-			continue
-		end
+		if (enemy.SpawnWeight or 0) < 1 or not floorsOf.IsWalker(enemy, map) then continue end
 		for _, attack in enemy.Attacks do
 			if attack.Kind ~= "Melee" then continue end
 			arm = math.min(arm, enemy.CollisionSize.Z / 2 + PLAYER_RADIUS + attack.Range)
@@ -143,12 +144,15 @@ return function(H: any, map: any, spawnX: number, spawnZ: number, room: number):
 
 	local total, safe = 0, {}
 	local awkward = {}
+	local spots = {}
 	for cell, list in reached do
 		local x, z = cell % WIDTH - REACH + 0.5, cell // WIDTH - REACH + 0.5
 		for order in list do
 			local y = stands[cell + 1][order][1]
 			total += 1
 			local isHit, gap = false, math.huge
+			local ways, count = {}, 0
+			local isRim = false
 			for cx = math.floor((x - arm) / 2), math.ceil((x + arm) / 2) do
 				for cz = math.floor((z - arm) / 2), math.ceil((z + arm) / 2) do
 					local far = math.sqrt((cx * 2 - x) ^ 2 + (cz * 2 - z) ^ 2)
@@ -156,18 +160,61 @@ return function(H: any, map: any, spawnX: number, spawnZ: number, room: number):
 					for _, height in byCell[cx * 4096 + cz] or {} do
 						local dy = y - height
 						if far < 1.5 then gap = math.min(gap, math.abs(dy)) end
+						-- The rim of the crowd's own floor, whose cell has its middle past the edge.
+						if far < 2.6 and math.abs(dy) < 0.3 then isRim = true end
 						-- Half a stud in hand: a body is never quite on its floor's height.
-						if dy >= -UNDERREACH + 0.5 and dy <= head - 0.5 then isHit = true end
+						if dy < -UNDERREACH + 0.5 or dy > head - 0.5 then continue end
+						isHit = true
+						-- Right under them it strikes from anywhere: no way of its own.
+						local way = math.floor(math.atan2(cz * 2 - z, cx * 2 - x) / math.pi * 8 + 0.5) % 16
+						if far >= 1 and not ways[way] then
+							ways[way] = true
+							count += 1
+						end
 					end
 				end
 			end
+			local isFloor = gap <= 0.76 or isRim or floorsOf.IsLaid(stands[cell + 1][order][3])
+			-- Nor where the crowd passes: a stone beside its way, among two or more of its cells.
+			local passes = 0
+			for cx = math.floor(x / 2), math.floor(x / 2) + 1 do
+				for cz = math.floor(z / 2), math.floor(z / 2) + 1 do
+					for _, height in byCell[cx * 4096 + cz] or {} do
+						if math.abs(height - y) < ArenaCore.MAX_STEP then
+							passes += 1
+						end
+					end
+				end
+			end
+			isFloor = isFloor or passes >= 2
+			local sides = 16
+			if not isFloor then
+				local open = {}
+				sides = 0
+				for cx = math.floor((x - NEAR) / 2), math.ceil((x + NEAR) / 2) do
+					for cz = math.floor((z - NEAR) / 2), math.ceil((z + NEAR) / 2) do
+						local side = math.floor(math.atan2(cz * 2 - z, cx * 2 - x) / math.pi * 8 + 0.5) % 16
+						local far = math.sqrt((cx * 2 - x) ^ 2 + (cz * 2 - z) ^ 2)
+						if open[side] or far > NEAR or far < 2 then continue end
+						for _, height in byCell[cx * 4096 + cz] or {} do
+							if y - height < -UNDERREACH + 0.5 or y - height > head - 0.5 then continue end
+							open[side] = true
+							sides += 1
+							break
+						end
+					end
+				end
+			end
+			table.insert(spots, { X = x, Y = y, Z = z, Ways = count, Sides = sides, IsFloor = isFloor })
+			local isWeak = isHit and not isFloor and least ~= nil and (sides < least or count < 2)
+			if isWeak then isHit = false end
 			if not isHit then
 				-- A slit between two floors is filled to the lower of them, not walled to the sky across both.
 				local brim = stands[cell + 1][order][2]
 				for cx = math.floor((x - 2) / 2), math.ceil((x + 2) / 2) do
 					for cz = math.floor((z - 2) / 2), math.ceil((z + 2) / 2) do
 						if math.max(math.abs(cx * 2 - x), math.abs(cz * 2 - z)) > 2 then continue end
-						for _, height in byCell[cx * 4096 + cz] or {} do
+						for _, height in if isWeak then {} else byCell[cx * 4096 + cz] or {} do
 							if height > y then brim = math.min(brim, height) end
 						end
 					end
@@ -179,8 +226,9 @@ return function(H: any, map: any, spawnX: number, spawnZ: number, room: number):
 		end
 	end
 
-	-- Walked to from the spawn, no jump: up what a Humanoid steps up (WALK_STEP), down anything.
-	local WALK_STEP = 2.2
+	-- Walked to from the spawn, no jump: up what a Humanoid steps up (WALK_STEP: it took a shelf 2.4 high in a playtest), down
+	-- anything.
+	local WALK_STEP = 2.5
 	local onFoot, line = {}, {}
 	local function tread(cell: number, order: number)
 		local key = cell * 8 + order
@@ -216,6 +264,10 @@ return function(H: any, map: any, spawnX: number, spawnZ: number, room: number):
 				end
 			end
 		end
+		-- A rock's top is hopped onto, and one the crowd alone gets to shuts nothing a player needs.
+		for _, hit in floors.SolidAt(x, z) do
+			if math.abs(hit.Top - y) < 0.1 and not floorsOf.IsLaid(hit.Name) then isWalked = true end
+		end
 		if not isWalked then table.insert(cut, { x, y, z }) end
 	end
 
@@ -239,5 +291,17 @@ return function(H: any, map: any, spawnX: number, spawnZ: number, room: number):
 		end
 	end
 
-	return { Total = total, Safe = safe, Awkward = awkward, Cut = cut, Crossed = crossed, Arm = arm, Head = head }
+	return {
+		Total = total,
+		Safe = safe,
+		Spots = spots,
+		Awkward = awkward,
+		Cut = cut,
+		Crossed = crossed,
+		WalkedAt = function(x: number, z: number): { number }
+			return byCell[math.round(x / 2) * 4096 + math.round(z / 2)] or {}
+		end,
+		Arm = arm,
+		Head = head,
+	}
 end

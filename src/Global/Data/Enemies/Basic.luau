@@ -2,6 +2,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local EEnemiesIds = require(ReplicatedStorage.Types.Enums.Data.EEnemiesIds)
 local EShardsIds = require(ReplicatedStorage.Types.Enums.Data.EShardsIds)
+local MapFamilies = require(ReplicatedStorage.Types.Enums.MapFamilies)
 local TData = require(ReplicatedStorage.Types.TData)
 
 -- GDD 11: runs at the nearest player or barricade and hits at melee range. The main horde unit, in five looks
@@ -32,6 +33,7 @@ local data: TData.TEnemy = {
 	},
 	HitStunTime = 0.3,
 	RiseSeconds = 2.2,
+	Maps = MapFamilies.TOMB,
 	IntroRound = 1,
 	SpawnWeight = 10,
 	GoldDrop = 3,

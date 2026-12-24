@@ -309,6 +309,7 @@ round was sent back for a reason that could have been known in round 1: these, i
 | "its too acute", "too acute for how big he is" | High clicks and whooshes | Measure the pitch first (9) |
 | "The slam ... is underwhelming" | A landing at -12, 0.45 s long | A blow at a blow's level and length (10) |
 | "doesn't have a sound for the slam" | The preview stopped at the blow | Film past it, with the game's own sounds (11) |
+| "those same step sounds are all over the place in other parts" | One helper (a tick on a palm) made three bodies' steps and filled 100 other takes | A foot, a click, a stone and a crack of its own for each body; a foot is heard only where one lands; count what two share before showing (`Review/Infested/cave_round2.py --shared`) |
 | "you forgot to give me the leather wings option" | A material offered in one move only | Each version in every move (8) |
 
 **The order.**
@@ -395,7 +396,6 @@ that is happening, that would just leave incoherence." Ninety sounds, picked and
 | Asked for | What it is |
 | --- | --- |
 | `Play("Stamp")`, `"Deal"`, `"CountLand"`, `"Back"`, ... | stamped; a card or a line comes in; a number lands; taken back or refused |
-| `Play("DealPod")` | the upgrade pod's card coming up alone: it kept the first deal when every other card took the arcane slide (`Review/NoticeArrive/`) |
 | `Reward(rarity)` | yours now, six sizes: a card taken, a purchase, a prize, where the wheel stops, LEVEL UP |
 | `Unlock(order)`, `Play("Bought")` | a slot, a class, a receipt's line; a bought gun, which alone has the big one |
 | `Reveal(rarity)`, `RarityStep(rarity)` | a rare thing shows up (Epic and up, the rarest of several); a climb's step |
@@ -999,6 +999,25 @@ thing's flight, `Timing.FLY` before it lands. Changing
   own"): the flask flies, then only the LAB's potion lands.
 - **A sound on a part that is swapped out in mid air is cut**: hang it on the wearer's torso.
 
+### The upgrade pod's vases (`Review/PodVases/`, 13 files on 55 lines shipped in one round)
+
+`Events/PodVase<What>`, played by `upgradePodShow`'s `vaseSound`; the opening is the stall's own (above). Suggestions picked but two, which were mixes made on the page: the reroll is the die
+thrown over the whirl (no clicks), a vase stopping is metal and glass over the latch. The cards' `DealPod` and `UpgradePick/Hover` left the bank with them.
+
+- **A run of three is one recording at three pitches, a bag a step** (`PodVaseLight1` to `3`): one upload, and each step still rolls its takes.
+- **Two of a thing in one frame are one sound** (0.05 s, `SOUND_GAP`): the two vases that go back in, and come up again, do it together.
+- **A sound that builds under a held key goes with the key** (0.08 s), and is at its fullest as the hold ends, not at the blow after it: there the reward was on top of it.
+- **A round is checked in the whole mix before it goes out** (`check_mix.py`): the vases coming up were 6 dB under the doors slamming, the press 13 under the reward.
+
+### A potion drunk at the stall (`Review/PotionDrink/`, 45 takes on 23 files shipped in one round)
+
+`Stall/Drink<Moment>`, played by `Cues.Drink` from the drink's own beats (`Drink.OnBeat`); an ally's is 4 dB under. All suggestions picked but one: the
+lips leaving the bottle with a breath (C) over the lips alone. "Everything together" won every moment but the bite (teeth, then a creak).
+
+- **A thing with a sound for each beat drops the general one**: the stall's `Bought` (coins) no longer plays on a free potion.
+- **A cue that builds has a beat of its own before its blow** (`Swell`, 0.2 s before `Power`).
+- **What bounces is told by its material**: cork, wood and felt, or metal, stone and bone (`HEAVY`).
+
 ### The match's potions banner and souls (`Review/MatchMutation/`, shipped)
 
 - **The souls' count is a bag, not a climb**: the picked takes play as authored. (A number on a screen climbs: "One thing
@@ -1075,11 +1094,17 @@ thing's flight, `Timing.FLY` before it lands. Changing
 - **An effect module stays silent; its controller plays from hooks** (`flaskFx` hands `FlaskController` what a sound
   needs), so ror previews run with no bank.
 
-**Open: the Potion Flask's round.** The flask is now five potions and a big one every 8th (VFX.md 53); every potion
-still plays the poison's bag. `FlaskController` already plays `ReadyBig` and `BreakBig`, silent until the bank has
-them. The round needs each potion's layer on the break and its puddle (a frost crack and chime, a fire whoosh and
-crackle, a shock zap and buzz, a curse's low whisper) and the big one's cues. Debuffs' own sounds on bodies already
-play.
+**The big throw** (`Review/BigPotion/`, 21 files shipped in one round, 2026-12-23: "everything together" for all four):
+`ReadyBig`, `ThrowBig`, `BreakBig<Potion>` and `PuddleBig<Potion>`, each over the small flask's own cue; the shop's Witch show
+plays all but the first.
+
+- **A cue that says "the next one is big" climbs**: the glass and the liquid's slap are where the hand stops, not where it
+  grabs; at the start they made it fall from 2,000 to 450 Hz, a failure.
+- **Five of a kind under one blast sound alike**: the potion's own is 5 dB over the blast it shares (`check.py`).
+- **A puddle's sound comes up as the break dies away**, or its best part is under it.
+
+**Still open: the small potions'**, each playing the poison's bag: a layer on its break and its puddle. The smog's takes are 4 s
+and the puddle lies 3.
 
 ### The Laser Cannon (`Review/LaserCannon/`, shipped)
 
@@ -1763,7 +1788,7 @@ The tutorial's drop and the mission map's planet, one family for both (`Sounds.S
   `ship_voices.py`). **An attack whose wind-up differs names its own** (`TEnemyAttack.Sound`: the Embalmer's `Wrap`, the
   Guard's `Charge`). It is the body's one sound (`Client/Utils/bodyCues`, `Tomb.Say`): the next takes its place (charge,
   run, skid), the Roblox menu holds it, and it dies with the body, so a statue shot in its fuse goes quiet. Swings and
-  leaps are thinned to one every 0.25 s; a bigger blow is always heard. The Colossus's steps and the Falcon's wings are
+  leaps are thinned to one every 0.25 s; a bigger blow is always heard. The Colossus's steps and the Pterodactyl's wings are
   their own, apart from the horde's feet (`hordeFeet`, `TOwn`). **A blow's own landing is `TEnemyAttack.BlowSound`**, a
   bag under `Enemies/Attacks` (the Focus bus), in place of its shape's: without it every warned blow lands with the
   crowd's `Slam`, so a landing made for one type is heard on top of it.
@@ -1812,6 +1837,14 @@ The tutorial's drop and the mission map's planet, one family for both (`Sounds.S
   ones that belong together (`pools.ONLY`).
 - **A giant robot's servos are the Mecha pack's**, never a small robot's motor slowed (zapsplat's still centre at 1.4 to
   2.1 kHz at 0.55) nor a car window's motor (recorded foley, sent back with the rest of round 1).
+
+### The stall's vases opening (`Review/VaseOpen/`, 18 files shipped in one round)
+
+- **Three whole soundtracks for a film are not a round**: sent back at once ("you should've read the sounds md file"). A moment at a time, and every version
+  sent before stays on the page: four of the nine picks were from the sent-back films.
+- **"It cuts too fast" was a trim**: the file ended 11 dB under its peak. A pick's file is measured at its last 0.1 s (-40 dB or under) before it is offered.
+- Played by `StallController/Cues.Vase` on `vaseOpen.OnBeat`; the slot's is flat (`PlayFlatNamed`), as the hotbar has no place in the world. A fresh good is GOOBER's own
+  snap, already in his clip. `ship_picks.py` writes the files and the bank's lines.
 
 ### The tutorial (`Review/Tutorial/`, 75 files shipped in four rounds)
 
@@ -1888,3 +1921,59 @@ holds for a need, and what it lacks:
   partly in Monster Sounds, a water whooshes zip already in `Whooshes/Water`): compare by checksum.
 - BeACastleLord's shard burst ice is Gamemaster `ice_spell_impact_shatter` (01, 02, 03, 05, 06, 08, 10).
 - Local Stable Audio is not installed (repo absent, weights gated). ElevenLabs costs credits: ask first.
+
+### The crystal rain (2026-12-23, my picks shipped, NOT heard by the user)
+
+`Review/CrystalRain/` (README.md; page `round1/Crystal_rain_1.html`, three named versions a moment, the third in the game): `Events/RainTear` (out of the roof, -14), `RainSmash` (a plain one on the floor, -9.5), `RainStab` (one that stands, -8.5: nothing breaks
+in it). Made of the cave crystals' own sources and tools, so they are one family. `CrystalMined` is never a landing's here: it is the reward for mining one. Another pick: `ship_picks.py Smash=A`, upload, its lines in Sounds.txt, `build.luau`.
+
+### The cave's drills and crystals (2026-12-23, picked by the user: C, everything together, of all twelve)
+
+`Review/CaveCrystals/` (`Events/MapCrystalGrow`, `MapCrystalFall`), `Review/CaveDrills/pods/` (`Events/BoreIn`, `BoreLand`, `BoreOut`, `BoreRide`, both pods) and
+`Review/CaveDrills/goober/` (`Stall/Cave*`, `ArmsCave*`; their times `cue_times.luau`, which `Review/Stall/ship.py luau` lays into `CueTimes`). Each has its page with
+three named versions a moment; the third is in the game.
+
+- **No small pick on stone at a big blow** ("too acute", the pods' piece 43, a tap at 2,400 to 4,900 Hz as the point meets the floor): a low stone knock (`rock_impact_small_hit_*` at
+  0.75, 250 to 650 Hz) took its place in all three `BoreLand` takes, 4 to 10 dB less over 2 kHz in the first 50 ms and the same weight. A tick on the first sample is measured with
+  a window that starts at full: a Hann hides it.
+
+- **One drill, three machines**: `pods/voice.py`'s `bed()` driven by the move's own speed (`bore.luau`, GOOBER's `travel.py`): held by the rock it drops and its
+  teeth come slower, where the rock gives it runs up. A machine's sound follows its curve, never a loop laid under it.
+- **The giant drill and the Gem Drill in the cave** (`Review/CaveDrills/giant/`, six cues of two takes; the page's c shipped before the user's pick): the same voice as a bigger machine
+  (`pace` 0.7 and 0.92: lower, slower teeth), the breaks at 0.72 and 0.9 of their speed, a longer room; the slam has its own landing from the other maps in it (`MegaLand`, `DrillLand`).
+- **A fall of any length is one take whose END is the smash**, started part way (`MapCrystalFall`, 1.2 s). A library wind that slides down into it is a bomb whistle: look at the spectrogram.
+- **What plays past its body's end is heard where it was played** (`Cues`' `FIXED`): GOOBER is gone 1.4 s before `CaveDown` is.
+
+### The giant crystals out of the floor (`Review/RootCrystals/`, 9 files shipped 2026-12-23 as my suggestion, not yet heard by the user)
+
+`Events/RootRumble`, `RootBurst`, `RootPulse`, `RootPulled`, `RootsDie`: Break the Crystals in the cave (VFX.md 125), three named versions each on its page.
+
+- **A warning that ends in a blow is one take whose END is the blow**, as a fall is: heard late it starts part way, and the blow is a cue of its own on the client's own frame.
+- **A hole before the blow**: 0.16 s of nothing where the floor draws breath makes the burst bigger than 3 dB more would.
+- **What ends everywhere is played flat, once** (`RootsDie`), and what is at the thing (its shatter, its root going down) stays at the thing.
+
+### The Spider Queen's cave family (`Review/Infested/`, 80 moments, 222 files, picked by the user in two rounds, 2026-12-24)
+
+Nine monsters at once (`Enemies/<Type>`, nine blows under `Enemies/Attacks`, `Horde/Rise`), three versions a moment on `round1/Cave_family_1.html`; README.md has when each is called.
+Round 1 gave everybody the same feet and clicks and was sent back for it; round 2 (`cave_round2.py`) gives each a foot, click, stone and crack of its own under the same picks, and all 62 were
+taken. **A family is told by its voice, never by one shared click.** The miner's picked voice: a man short of breath, with the spider quieter inside him.
+
+- **Every layer is tagged as it is scored** (`cave_kit.py`: V the voice, M the body and what it hits, B both), so "the creature", "its body" and "both" of every moment come out of one score.
+- **A move's sound starts with its clip and never holds its landing**: the landing is the warning's own (`TEnemyAttack.BlowSound`), so neither is heard twice and a blow late on one client is still on its light.
+- **An enemy's move that asks for an answer plays on Focus** (`SoundsCore`'s `FOCUS_ENEMY_CUES`), the rest of its bank on Crowd: on Crowd a held trigger ducks it and a phone's few voices drop it.
+  Measure the part BEFORE the blow against the gun's bed (-17.5), not the whole take: the spit's gags and the beam's charge were 6 dB under their own takes.
+- **A charge climbs all the way**: every layer of it on one drawn curve, then 0.05 s of nothing before the shot. A designed wind-up has bumps of its own: read its envelope at 40 ms.
+- **A pulse follows its light, not its clip** (the mine's: brightest 0.33 s after each beat): read the effect's code before the loop is made.
+- **`kit.write` writes a take peaking at -1 dB, its level is only in the listing**: a film mixed off the files alone plays every cue at the wrong level.
+
+### The T-Rex's six scenes (`Review/TRexStory/`, 38 moments, 43 files, C for every one in two rounds of one answer each, 2026-12-24)
+
+Whole scenes scored at once, on their finished films. Every pick was "everything together".
+
+- **A scene plays flat, so its cues are STEREO** (`story_kit.py`: `pan`, a space with two different sides, a stereo page): the mono kits are for what stands in the world.
+- **Versions are the score's tags** (B in all, S body and floor, G crystal and light, V voice): A and B are two readings of the moment, C all of it, so one score makes the three and C is never a pile of finished cues.
+- **A wind-up is one file whose END is its blow, with 0.1 to 0.2 s of nothing before it**, the blow a file of its own. The roar and the heart's burst were built on that hush.
+- **One creature, two states**: the same animal's recordings, whole and ringing through crystal (`sings`: the voice heard through a crystal's own ring, nothing beside it), or cut off by his jaw in the middle and left with a growl.
+- **What the game plays by itself is laid under a scene before it is judged**: the pods' legs were heard while only a tail was seen, and four falls drowned the beat the scene is about. EyeFire brings its own cue.
+- **A held note after a blow is a chord**: the light's swell stays under the word and dies there.
+- **A cut that starts before its hit is levelled on hiss**: a file of four steps is cut from the frame each lands (`survey` its envelope), or a short piece comes out as loud noise (over 0.7 of it above 2 kHz gave it away).

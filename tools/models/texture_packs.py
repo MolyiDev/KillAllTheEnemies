@@ -2,18 +2,20 @@
 """Which SurfaceAppearances of a place have no TEXTURE PACK (their maps as the one texture the live game loads).
 
 Studio makes one for every part as its maps are set, and Roblox refuses most of a big batch (HTTP 429, "PBR textures may
-not be visible in game"). Studio still looks right, so only this tells. Edit mode; changes nothing. From the repo's root:
+not be visible in game"). Studio still looks right, so only this tells. Edit mode. From the repo's root:
 
     python3 tools/models/texture_packs.py game|lobby|afk Relics [Stall/TraderRobot ...]     (under ReplicatedStorage.Models)
+    python3 tools/models/texture_packs.py --mend game|lobby|afk Enemies ...                 (then save the place)
 
-prints each pack with its parts, then the parts without one; exits 1 if there are any. To mend them: set ONE part's map
-again for each pair of maps (`map = s.ColorMapContent; s.ColorMapContent = Content.none; ...; s.ColorMapContent = map`), wait
-20 s, run this again, and write the pack's id where the set's build script reads it (`packs` in its ids file), then build and put.
+prints each pack with its parts, then the parts without one; exits 1 if there are any. `--mend` sets the maps of those again, a few at a time, until Studio has
+read a pack back for each: for what is built in Studio (the enemies' place_build.py, GoldGuns). A set that goes in as a file has its packs made before the build
+(make_packs.py) and written into it (its build script's `packs`, or wear_packs.luau).
 """
 import base64
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -23,10 +25,11 @@ SERIALIZE = '''
 local at = game:GetService("ReplicatedStorage").Models
 for _, name in string.split("PATH", "/") do at = at[name] end
 local copies = Instance.new("Folder")
-for _, found in at:GetDescendants() do
+local above = #at:GetFullName() + 2
+for nth, found in at:GetDescendants() do
 	if not found:IsA("SurfaceAppearance") then continue end
 	local copy = found:Clone()
-	copy.Name = found.Parent.Name
+	copy.Name = `{nth}\t{string.sub(found.Parent:GetFullName(), above)}`
 	copy.Parent = copies
 end
 local bytes = game:GetService("SerializationService"):SerializeInstancesAsync({ copies })
@@ -38,25 +41,56 @@ local fs = require("@lune/fs")
 local roblox = require("@lune/roblox")
 local copies = roblox.deserializeModel(fs.readFile(require("@lune/process").args[1]))[1]
 for _, surface in copies:GetChildren() do print(`{surface.Name}\\t{(surface :: any).TexturePack}`) end'''
+# A surface is told by its place in the walk: parts share names
+AGAIN = '''
+local at = game:GetService("ReplicatedStorage").Models
+for _, name in string.split("PATH", "/") do at = at[name] end
+local all = at:GetDescendants()
+for _, nth in { NTHS } do
+	local surface = all[nth]
+	local color, glow = surface.ColorMapContent, surface.EmissiveMaskContent
+	surface.ColorMapContent = Content.none
+	surface.EmissiveMaskContent = Content.none
+	surface.ColorMapContent = color
+	surface.EmissiveMaskContent = glow
+end
+return true'''
+AT_ONCE, WAIT, TURNS = 3, 12, 60
 
 
 def packs_of(studio, path):
-    """{part's name: its pack's content id, "" for none} of everything under ReplicatedStorage.Models.<path>."""
+    """[(place in the walk, its part's path under `path`, its pack's content id or "")] of each surface under ReplicatedStorage.Models.<path>."""
     content = base64.b64decode(studio.luau(SERIALIZE.replace("PATH", path), "Edit").strip().strip('"'))
     with tempfile.TemporaryDirectory() as folder:
         model, script = Path(folder) / "copies.rbxm", Path(folder) / "read.luau"
         model.write_bytes(content)
         script.write_text(READ)
         done = subprocess.run(["lune", "run", str(script), str(model)], capture_output=True, text=True, check=True)
-    return dict(line.split("\t") for line in done.stdout.splitlines() if "\t" in line)
+    return [(int(nth), part, pack) for nth, part, pack in (line.split("\t") for line in done.stdout.splitlines() if line.count("\t") == 2)]
 
 
-def main(place, paths):
+def mend(studio, path):
+    """Sets the maps of the surfaces without a pack again, a few at a time, until none is left. The next few each turn: Roblox may refuse one for a while."""
+    for turn in range(TURNS):
+        while studio.mode() != "Edit":  # somebody else's playtest: waited for, never stopped
+            time.sleep(20)
+        bare = [nth for nth, _, pack in packs_of(studio, path) if not pack]
+        print(f"{path}: {len(bare)} to mend", flush=True)
+        if not bare:
+            return
+        now = {bare[(turn * AT_ONCE + k) % len(bare)] for k in range(AT_ONCE)}
+        studio.luau(AGAIN.replace("PATH", path).replace("NTHS", ", ".join(map(str, now))))
+        time.sleep(WAIT)
+
+
+def main(place, paths, is_mending):
     from studio_mcp import PLACES, Studio
     studio, missing = Studio(PLACES[place]), 0
     for path in paths:
+        if is_mending:
+            mend(studio, path)
         by_pack = {}
-        for part, pack in packs_of(studio, path).items():
+        for _, part, pack in packs_of(studio, path):
             by_pack.setdefault(pack, []).append(part)
         without = by_pack.pop("", [])
         missing += len(without)
@@ -68,6 +102,7 @@ def main(place, paths):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) < 3:
+    args = [a for a in sys.argv[1:] if a != "--mend"]
+    if len(args) < 2:
         sys.exit(__doc__)
-    sys.exit(main(sys.argv[1], sys.argv[2:]))
+    sys.exit(main(args[0], args[1:], "--mend" in sys.argv))

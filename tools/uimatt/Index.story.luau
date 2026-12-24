@@ -242,7 +242,7 @@ return {
 			for _, id in
 				{
 					EEnemiesIds.CursedPriest,
-					EEnemiesIds.FalconDiver,
+					EEnemiesIds.Pterodactyl,
 					EEnemiesIds.Embalmer,
 					EEnemiesIds.SarcophagusGuard,
 				}

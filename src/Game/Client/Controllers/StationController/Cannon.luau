@@ -36,7 +36,8 @@ local Cannon = {}
 -- prompt up as the camera comes round. From the press: the hands and the thumb (PRESS: the call), space, the
 -- satellite's gather and its shot (the ray's own RAY_AT after the gather), back on the ground, the hand off the brow; the
 -- beam lands as the game clock reaches it (TutorialCore.CANNON_SECONDS, from the thumb, is timed to it), never before
--- LAND_FIRST nor after LAND_MOST; the scene ends AFTER after it.
+-- LAND_FIRST nor after LAND_MOST; the shard is then held in the hand until the run to the pod takes the scene over
+-- (StationController.Board), or for AFTER with no pod come.
 local T = table.freeze({
 	OPENER = 1.1,
 	PROMPT = 2.5,
@@ -52,10 +53,15 @@ local T = table.freeze({
 	BROW_OFF = 3.3 + Satellite.CHARGE + 2.55,
 	LAND_FIRST = 3.3 + Satellite.CHARGE + 2.85,
 	LAND_MOST = 3.3 + Satellite.CHARGE + 4.1,
-	-- After the land: the burn, the shard out of his armor into the commander's hand, a moment holding it.
-	AFTER = 3.3,
-	-- The hand goes up this long before the shard reaches it.
+	-- After the land: the burn, the shard out of his armor into the commander's hand, held up under GOOBER's two lines.
+	-- The pod's fall is cut to about 5.7 in (the user's, 2026-12-23: one cinematic from here to the lift-off; the view
+	-- was the player's own again for 2 s between the two): this is only for a pod that never comes.
+	AFTER = 10,
+	-- From the catch the lens goes on round behind them over this long.
+	CATCH_DRIFT = 4.4,
+	-- The hand goes up this long before the shard reaches it, and thrusts it up for all to see this long after.
 	CATCH = 0.55,
+	RAISE = 0.26,
 })
 Cannon.T = T
 
@@ -114,6 +120,8 @@ local WHITE = Color3.new(1, 1, 1)
 -- The close on the hand that takes the shard (off's axes): the eye, and the hand up, about where it goes.
 local CATCH_EYE = Vector3.new(-5.6, 0.4, 3.4)
 local CATCH_LOOK = Vector3.new(0.4, 2.4, 0.9)
+-- Where the lens drifts to while they hold it: right behind them, for the flip from hand to hand across it (Shard.Flip).
+local CATCH_END = Vector3.new(-5.3, 1.1, 0.5)
 -- What the shot down onto the hands looks at (off's axes): the caller before the chest.
 local HANDS_LOOK = Vector3.new(1.75, 0.05, 0.05)
 local ORBITAL = DataCore.Abilities.ById[EAbilitiesIds.OrbitalCannon]
@@ -197,6 +205,8 @@ export type TCannon = {
 	-- The shard his armor threw out (Shard): the scene's clock it was thrown at and how long it flies to the hand.
 	ShardAt: number?,
 	ShardFlight: number,
+	-- What the lens is on once it is caught (the shard, eased: Moments), nil until then.
+	LookAt: Vector3?,
 	-- The map alone, for the cameras: the scene's own pieces and every body seen through.
 	Params: RaycastParams,
 	-- Each ground shot's view as picked (pickView), and the way the commander faced when it was.
@@ -332,6 +342,7 @@ function Cannon.New(
 		Heart = nil,
 		ShardAt = nil,
 		ShardFlight = 0,
+		LookAt = nil,
 		Params = params,
 		Views = {},
 	}
@@ -341,11 +352,6 @@ end
 function Cannon.Shard(cannon: TCannon, flight: number)
 	cannon.ShardAt = cannon.Clock
 	cannon.ShardFlight = flight
-end
-
--- Where the commander's right hand closes now (the shard flies to it).
-function Cannon.Hand(cannon: TCannon): Vector3
-	return Commander.HandNow(cannon.Body).Position
 end
 
 -- Where the T-Rex is on this client now (his feet), kept as the scene's mark of him while he is up. Until the press
@@ -622,6 +628,7 @@ local function back(cannon: TCannon, p: number): (Vector3, Vector3, number, numb
 		{ Eye = backEye(0), Look = backLook(0) },
 		{ Eye = backEye(1), Look = backLook(1) },
 		{ Eye = CATCH_EYE, Look = CATCH_LOOK },
+		{ Eye = CATCH_END, Look = CATCH_LOOK },
 	})
 	local u = ease(span(p, T.CUT_BACK, landP + 1))
 	local eye = viewed(cannon, view, backEye(u), true)
@@ -631,16 +638,24 @@ local function back(cannon: TCannon, p: number): (Vector3, Vector3, number, numb
 	if shardAt then
 		local since = cannon.Clock - shardAt
 		local flight = cannon.ShardFlight
-		if once(cannon, "catch", flight - T.CATCH, since) then Commander.Pose(body, poses.CallerUp, 9, 0.7) end
+		if once(cannon, "catch", flight - T.CATCH, since) then Commander.Pose(body, poses.CatchOut, 9, 0.7) end
 		if once(cannon, "caught", flight, since) then
 			Overlay.Flash(cannon.Overlay, 0.4, 5, Color3.fromRGB(150, 255, 180))
+			-- It lands in the fist: the arm knocked back with it.
 			Commander.Kick(body, Commander.CHANNELS.TORSO + 3, -1.2)
+			Commander.Kick(body, Commander.CHANNELS.ARM_R, -11)
 			cannon.Shake = math.max(cannon.Shake, 0.9)
 			cannon.Kick = 5
 		end
+		if once(cannon, "raise", flight + T.RAISE, since) then
+			Commander.Pose(body, poses.CallerUp, 7, 0.55)
+			Commander.Breathe(body, 0.4, 1.3)
+			cannon.Shake = math.max(cannon.Shake, 0.5)
+		end
 		local closing = ease(span(since, flight * 0.35, flight + 0.5))
-		eye = eye:Lerp(viewed(cannon, view, CATCH_EYE, true), closing)
-		look = look:Lerp(Commander.HandNow(body).Position + UP * 0.4, closing)
+		local drift = ease(span(since, flight, flight + T.CATCH_DRIFT))
+		eye = eye:Lerp(viewed(cannon, view, CATCH_EYE:Lerp(CATCH_END, drift), true), closing)
+		look = look:Lerp(cannon.LookAt or Commander.HandNow(body).Position + UP * 0.7, closing)
 	end
 	return eye, look, 64 + math.min(cannon.Shake, 2) * 2.5, 0.03 + cannon.Shake
 end

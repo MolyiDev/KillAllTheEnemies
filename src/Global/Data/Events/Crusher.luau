@@ -21,6 +21,8 @@ local data: TData.TEvent = {
 	Accent = Color3.fromRGB(255, 190, 60),
 	Pays = { "Gold", "Gems" },
 	Rarity = "Uncommon",
+	-- It hovers with its button 104 studs over the floor: higher than a cave's roof.
+	NeedsSky = true,
 	Sounds = { Group = "Events", Poke = "CrusherButtonHit", Reveal = "CrusherSlam" },
 }
 

@@ -9,6 +9,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
+local BakedLooks = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.BakedLooks)
 local Icons = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Icons)
 local PadsCore = require(ReplicatedStorage.Shared.Core.PadsCore)
 local Parts = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.LobbyController.Party.Parts)
@@ -41,9 +42,13 @@ local SWAPS = {
 	[Icons.Pictures.Shard.Image] = ROOT .. "rendered/Pictures19.png",
 	[Icons.Pictures.ShoppingBagWhite.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures24.png",
 	[Icons.Pictures.GearWhite.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures25.png",
+	[Icons.SHOWCASE] = ROOT .. "hud/Showcase.png",
 	[Icons.IMAGE] = ROOT .. "hud/Icons.png",
 	[Icons.PANEL_TEXTURE] = ROOT .. "hud/PanelTexture.png",
 }
+for page, image in BakedLooks.Pages do
+	SWAPS[image] = `{ROOT}baked/BakedPage{page}.png`
+end
 -- Offline there are no avatar thumbnails: the head is drawn as the rendered player bust instead.
 local HEAD = Icons.Pictures.Player
 local MOMENT_AT = 0.2
@@ -76,6 +81,8 @@ return {
 	vide = vide,
 	controls = {
 		Moment = { "Rest", "Enter", "Call", "Hurry", "Join", "Decline" },
+		-- The longest name, mission and difficulty.
+		Longest = false,
 	},
 	story = function(props)
 		local moment = props.controls.Moment()
@@ -89,15 +96,20 @@ return {
 			Phase = source(EPhase.Open),
 			Count = source(2),
 			MaxPlayers = source(4),
-			Mission = source(1),
+			Mission = source(if props.controls.Longest() then 2 else 1),
 			HostId = source(1),
 			Total = source(15),
 			IsTimeAdded = source(false),
-			Difficulty = source(2),
+			Difficulty = source(if props.controls.Longest() then 3 else 2),
 			IsFriendsOnly = source(false),
 			Seconds = source(12),
 		}
-		local invitation = { Pad = 1, UserId = 104, DisplayName = "Madara6777h", EndsAt = endsAt }
+		local invitation = {
+			Pad = 1,
+			UserId = 104,
+			DisplayName = if props.controls.Longest() then "MadaraUchihaTheThird" else "Madara6777h",
+			EndsAt = endsAt,
+		}
 		local state = {
 			Scale = source(1),
 			PageScale = source(1),

@@ -10,7 +10,7 @@ local data: TData.TEnemy = {
 	Id = EEnemiesIds.CursedTotem,
 	Name = "Cursed Totem",
 	Enabled = true,
-	Description = "Falls from the sky and raises stronger monsters until it is broken.",
+	Description = "Crashes down and raises stronger monsters until it is broken.",
 	ModelName = "CursedTotem",
 	AnimationSet = "EggSac",
 	-- Its own stone hit in place of the zombies' flesh one (EventsController.Totem plays the rest of its cues), silent

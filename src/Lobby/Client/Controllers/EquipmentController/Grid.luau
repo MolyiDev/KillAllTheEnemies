@@ -13,6 +13,7 @@ local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Heading = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Heading)
 local ItemCard = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ItemCard)
 local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
+local Kept = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Kept)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local Scrollbar = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Scrollbar)
@@ -447,7 +448,9 @@ local function page(
 	local room = source(1)
 	local cards = table.create(#items)
 	for order, item in items do
-		cards[order] = card(state, actions, item, order, dealt(order, true), room)
+		cards[order] = vide.show(Kept.InTurn(present), function(): Instance
+			return card(state, actions, item, order, dealt(order, true), room)
+		end)
 	end
 
 	local rows = math.max(1, math.ceil(#items / Timing.COLUMNS))

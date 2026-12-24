@@ -29,6 +29,7 @@
 -- seconds (a quick human: the user reached the first boss in 0.4 of the model's time on 2026-12-11), PACE=1.5 in half
 -- as many again (one taking their time). SKIP=1 skips every wave as soon as it may (auto-skip): a wave takes its
 -- fighting or the skip's 5 s (10 s from wave 6) or its spawning, with its countdown, whichever is longer. The clock is that real time.
+-- MAP=FossilDig plays another map's bosses and mix (Baseplate: both bosses).
 -- TIME=0 brings nothing by time: every boss on its kills alone (every 20 waves), the pod every 5 waves and the events
 -- every 2 or 3, as before 2026-12-17. It is the class grid's measure (Balance.md section 15): a slower class meeting its
 -- bosses, pods and events sooner would hide what it is slower by.
@@ -71,7 +72,7 @@ local TREASURE_FIRST, TREASURE_GAPS, TREASURE_GEM_CHANCE = 4, { 2, 3 }, 0.25
 -- buy; the rest climbs the ladder. Once the last step is bought every coin is theirs.
 local SHARE = tonumber(process.env.SHARE) or 0.3
 assert(SET == nil or SET == "Tyrant" or SET == "Brood", "a set worn is Tyrant or Brood")
-local MAP = "Baseplate"
+local MAP = process.env.MAP or "Baseplate"
 -- Each wave is played this many times and averaged (SEEDS=12 steadies an early comparison, Balance.md 15).
 local SEEDS = tonumber(process.env.SEEDS) or 3
 -- The first of them: SEED_FROM=5 SEEDS=4 plays seeds 5 to 8, one more block of the class grid (Balance.md 15).
@@ -127,7 +128,8 @@ local function bossSeconds(boss, round: number, dps: number): number
 		if not lines or not summons then continue end
 		local summon = DataCore.Enemies.ById[summons]
 		local count = attack.Count or 4
-		local shield = count * (summon.BaseMaxHealth * summonScale / party + SUMMON_SECONDS)
+		local each = summon.BaseMaxHealth * (if attack.Raised then attack.Raised.Health else 1)
+		local shield = count * (each * summonScale / party + SUMMON_SECONDS)
 		seconds += #lines * (math.min(shield, attack.ShieldSeconds or 25) + SHIELD_EXTRA_SECONDS)
 	end
 

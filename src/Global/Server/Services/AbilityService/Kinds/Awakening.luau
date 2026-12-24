@@ -151,7 +151,7 @@ local function strike(statue: Statues.TStatue)
 	local count = 0
 
 	table.clear(struck)
-	for _, body in field.Bodies(at, ability.Radius, candidates) do
+	for _, body in field.Bodies(at, ability.Radius, candidates, true) do
 		local feet = field.Feet(body)
 		if not feet or math.abs(feet.y - at.Y) > Tune.HEIGHT or not field.IsLiving(body) then continue end
 		count += 1

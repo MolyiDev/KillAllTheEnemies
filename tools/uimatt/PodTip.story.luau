@@ -99,6 +99,9 @@ return {
 		if moment == "Finish" then task.delay(0.8, isEarly, false) end
 		local bosses = 1
 		local tip = Relics.Tip({
+			Scale = function()
+				return 1
+			end,
 			Relic = function()
 				return nil
 			end,

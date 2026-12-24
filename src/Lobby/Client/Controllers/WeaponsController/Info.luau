@@ -15,6 +15,7 @@ local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local Heading = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Heading)
 local LevelStars = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.LevelStars)
+local Kept = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Kept)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local PriceStrike = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.PriceStrike)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
@@ -1133,91 +1134,94 @@ function Info.Build(
 				}),
 			}),
 		}),
-		-- His rect, so the bottom buttons keep their place as the panel grows over them.
-		Components.FadeGroup("Buttons", Parts.Leaving(state, elapsed), {
-			Position = function()
-				return UDim2.fromOffset(-margin, lift() - margin)
-			end,
-			Size = UDim2.fromOffset(Layout.SIZE.X + 2 * margin, Layout.SIZE.Y + 2 * margin),
-			ZIndex = 2,
-		}, {
-			create("Frame")({
-				Name = "Buttons",
-				Position = UDim2.fromOffset(margin, margin),
-				Size = UDim2.fromOffset(Layout.SIZE.X, Layout.SIZE.Y),
-				BackgroundTransparency = 1,
-				statsRow("ActionRow", Timing.ROWS.ACTION, false, {
-					slab(actionLook, actionHand, nil, {
-						Name = "Action",
-						Visible = isOwned,
-						grown(Timing.ROWS.ACTION),
-						-- Under the cost it pays, so it rides up with what is written on the panel.
+		-- His rect, so the bottom buttons keep their place as the panel grows over them. On a turn of their own while the
+		-- screen is shut.
+		Kept.Later(function(): Instance
+			return Components.FadeGroup("Buttons", Parts.Leaving(state, elapsed), {
+				Position = function()
+					return UDim2.fromOffset(-margin, lift() - margin)
+				end,
+				Size = UDim2.fromOffset(Layout.SIZE.X + 2 * margin, Layout.SIZE.Y + 2 * margin),
+				ZIndex = 2,
+			}, {
+				create("Frame")({
+					Name = "Buttons",
+					Position = UDim2.fromOffset(margin, margin),
+					Size = UDim2.fromOffset(Layout.SIZE.X, Layout.SIZE.Y),
+					BackgroundTransparency = 1,
+					statsRow("ActionRow", Timing.ROWS.ACTION, false, {
+						slab(actionLook, actionHand, nil, {
+							Name = "Action",
+							Visible = isOwned,
+							grown(Timing.ROWS.ACTION),
+							-- Under the cost it pays, so it rides up with what is written on the panel.
+							Position = function()
+								return UDim2.fromOffset(
+									Layout.ACTION.X + Layout.SLAB_SIZE.X / 2,
+									Layout.ACTION.Y + Layout.SLAB_SIZE.Y / 2 - lift()
+								)
+							end,
+							Activated = function()
+								actionHand.Commit()
+								actions.Upgrade()
+							end,
+						}),
+					}),
+					paintRows,
+					-- The ? and what it opens ride up with the name, as the button under the cost does.
+					DetailParts.Help(actions.ToggleHelp, helpArrived, {
 						Position = function()
 							return UDim2.fromOffset(
-								Layout.ACTION.X + Layout.SLAB_SIZE.X / 2,
-								Layout.ACTION.Y + Layout.SLAB_SIZE.Y / 2 - lift()
+								Layout.NAME.X + Layout.NAME_SIZE.X - Layout.HELP_SIZE / 2,
+								Layout.HELP_Y + Layout.HELP_SIZE / 2 - lift()
+							)
+						end,
+						Visible = hasSpecial,
+					}),
+					DetailParts.Explain({
+						Width = Layout.NAME_SIZE.X,
+						Texts = wornSpecials,
+						Key = function()
+							return gun().Id
+						end,
+						Opened = helpOpened,
+					}, {
+						Position = function()
+							return UDim2.fromOffset(Layout.NAME.X + Layout.NAME_SIZE.X / 2, Layout.EXPLAIN_Y - lift())
+						end,
+					}),
+					statsRow("SmallRow", Timing.ROWS.STARS, false, {
+						small("TRY", Layout.TRY, 1, grown(Timing.ROWS.SMALL, 1), actions.Try),
+						showButton(Layout.SHOW, 3, grown(Timing.ROWS.SMALL, 2)),
+					}),
+					paintRow("PaintSmallRow", Timing.ROWS.STARS, {
+						small("RANDOM", Layout.TRY, 1, nil, actions.RandomColors),
+						small("RESET", Layout.SHOW, 3, nil, actions.ResetColors),
+					}),
+					colorsButton(grown(Timing.ROWS.SMALL, 2, thirds)),
+					slab(equipLook, equipHand, tickPop, {
+						Name = "Equip",
+						grown(Timing.ROWS.EQUIP),
+						Position = function()
+							return UDim2.fromOffset(
+								Layout.EQUIP.X + Layout.SLAB_SIZE.X / 2 + lockedJolt(),
+								Layout.EQUIP.Y + Layout.SLAB_SIZE.Y / 2
 							)
 						end,
 						Activated = function()
-							actionHand.Commit()
-							actions.Upgrade()
+							equipHand.Commit()
+							if state.IsSellingPass() then
+								actions.BuyPass()
+							elseif level() then
+								actions.Equip()
+							else
+								actions.Get()
+							end
 						end,
-					}),
+					}, { IsOn = isGift, Since = struck }),
 				}),
-				paintRows,
-				-- The ? and what it opens ride up with the name, as the button under the cost does.
-				DetailParts.Help(actions.ToggleHelp, helpArrived, {
-					Position = function()
-						return UDim2.fromOffset(
-							Layout.NAME.X + Layout.NAME_SIZE.X - Layout.HELP_SIZE / 2,
-							Layout.HELP_Y + Layout.HELP_SIZE / 2 - lift()
-						)
-					end,
-					Visible = hasSpecial,
-				}),
-				DetailParts.Explain({
-					Width = Layout.NAME_SIZE.X,
-					Texts = wornSpecials,
-					Key = function()
-						return gun().Id
-					end,
-					Opened = helpOpened,
-				}, {
-					Position = function()
-						return UDim2.fromOffset(Layout.NAME.X + Layout.NAME_SIZE.X / 2, Layout.EXPLAIN_Y - lift())
-					end,
-				}),
-				statsRow("SmallRow", Timing.ROWS.STARS, false, {
-					small("TRY", Layout.TRY, 1, grown(Timing.ROWS.SMALL, 1), actions.Try),
-					showButton(Layout.SHOW, 3, grown(Timing.ROWS.SMALL, 2)),
-				}),
-				paintRow("PaintSmallRow", Timing.ROWS.STARS, {
-					small("RANDOM", Layout.TRY, 1, nil, actions.RandomColors),
-					small("RESET", Layout.SHOW, 3, nil, actions.ResetColors),
-				}),
-				colorsButton(grown(Timing.ROWS.SMALL, 2, thirds)),
-				slab(equipLook, equipHand, tickPop, {
-					Name = "Equip",
-					grown(Timing.ROWS.EQUIP),
-					Position = function()
-						return UDim2.fromOffset(
-							Layout.EQUIP.X + Layout.SLAB_SIZE.X / 2 + lockedJolt(),
-							Layout.EQUIP.Y + Layout.SLAB_SIZE.Y / 2
-						)
-					end,
-					Activated = function()
-						equipHand.Commit()
-						if state.IsSellingPass() then
-							actions.BuyPass()
-						elseif level() then
-							actions.Equip()
-						else
-							actions.Get()
-						end
-					end,
-				}, { IsOn = isGift, Since = struck }),
-			}),
-		}),
+			})
+		end, state.IsOpen),
 	})
 end
 

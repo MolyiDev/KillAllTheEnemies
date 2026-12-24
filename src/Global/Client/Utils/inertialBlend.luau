@@ -35,6 +35,7 @@ export type TInertialBlend = typeof(setmetatable(
 		Bases: { CFrame },
 		Watched: AnimationTrack?,
 		WatchSeconds: number,
+		Under: AnimationTrack?,
 	},
 	InertialBlend
 ))
@@ -103,10 +104,11 @@ function InertialBlend.Start(self: TInertialBlend, seconds: number)
 end
 
 -- Cuts one-shot `track` a frame before it runs out and blends out of it over `seconds`: a track that runs out drops
--- its pose at once.
-function InertialBlend.Watch(self: TInertialBlend, track: AnimationTrack, seconds: number)
+-- its pose at once. `under`: the loop it was built to end on the first frame of, put there as it is cut.
+function InertialBlend.Watch(self: TInertialBlend, track: AnimationTrack, seconds: number, under: AnimationTrack?)
 	self.Watched = track
 	self.WatchSeconds = seconds
+	self.Under = under
 end
 
 -- Ends a blend: its last write put back to the fresh pose under it on any joint no clip keys (it would keep it).
@@ -270,6 +272,7 @@ function InertialBlend.Step(self: TInertialBlend, dt: number, rate: number)
 	if length > 0 and watched.TimePosition + dt * math.abs(watched.Speed) * 1.5 >= length then
 		self.Watched = nil
 		watched:Stop(0)
+		if self.Under then self.Under.TimePosition = 0 end
 		self:Start(self.WatchSeconds)
 	end
 end

@@ -12,6 +12,7 @@ local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lett
 local ExitButton = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ExitButton)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Heading = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Heading)
+local Kept = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Kept)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
@@ -606,7 +607,10 @@ function Screen.Build(state: Types.TLevelsState, actions: Types.TLevelsActions):
 		}, {
 			header(state, elapsed),
 			heads(state, actions, elapsed),
-			Road.Build(state, actions, shown),
+			-- On a turn of its own while the screen is shut.
+			Kept.Later(function(): Instance
+				return Road.Build(state, actions, shown)
+			end, state.IsOpen),
 			claimAll(state, actions, elapsed),
 		}),
 		ExitButton.Build(

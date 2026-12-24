@@ -15,7 +15,9 @@ local NetworkMeta = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Netw
 local GamepadController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.GamepadController)
 local InvitesCore = require(ReplicatedStorage.GlobalShared.Core.InvitesCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
+local Kept = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Kept)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
+local ToastParts = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ToastParts)
 local Toast = require(script.Toast)
 local Types = require(script.Types)
 local frameLabel = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.frameLabel)
@@ -34,6 +36,8 @@ local Tune = table.freeze({
 	-- How many online friends are asked for, and how many pages of the whole list are read when none of those will do.
 	MAX_ONLINE = 200,
 	FRIEND_PAGES = 4,
+	-- The longest the toast waits for the friend's face.
+	FACE_WAIT = 4,
 })
 
 local InviteGiftController = {}
@@ -225,9 +229,15 @@ local function updateScale()
 end
 
 InviteGiftController.OnStart = function()
-	vide.mount(function()
-		return Toast.Build(state, actions)
-	end, LocalPlayer:WaitForChild("PlayerGui"))
+	Kept.Mount(
+		function()
+			return Toast.Build(state, actions)
+		end,
+		LocalPlayer:WaitForChild("PlayerGui"),
+		function(): boolean
+			return state.ShownAt() > -math.huge
+		end
+	)
 
 	RunService.PreRender:Connect(frameLabel("InviteGiftController", function()
 		local now = UiClock.Now()
@@ -256,6 +266,7 @@ ServerNetworkInvites.Gift.On(function(gems: number, seconds: number)
 		local isRead, canInvite = pcall(SocialService.CanSendGameInviteAsync, SocialService, LocalPlayer)
 		if not isRead or not canInvite then return end
 		local friend = pickFriend()
+		if friend then ToastParts.FetchFace(friend.UserId, Tune.FACE_WAIT) end
 		if offer ~= offers then return end
 		vide.batch(function()
 			state.Friend(friend)

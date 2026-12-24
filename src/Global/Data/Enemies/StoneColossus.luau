@@ -2,6 +2,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local EEnemiesIds = require(ReplicatedStorage.Types.Enums.Data.EEnemiesIds)
 local EShardsIds = require(ReplicatedStorage.Types.Enums.Data.EShardsIds)
+local MapFamilies = require(ReplicatedStorage.Types.Enums.MapFamilies)
 local TData = require(ReplicatedStorage.Types.TData)
 
 -- A granite pharaoh at twice R6 (Models.md 99), a miniboss among the crowd: slow, and nothing staggers or moves it
@@ -78,6 +79,7 @@ local data: TData.TEnemy = {
 	},
 	IsUnstoppable = true,
 	RiseSeconds = 3.4,
+	Maps = MapFamilies.TOMB,
 	IntroRound = 15,
 	-- A miniboss: about one every other wave at 20, one a wave by 40.
 	SpawnWeight = 0.15,

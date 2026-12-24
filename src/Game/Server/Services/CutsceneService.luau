@@ -58,6 +58,28 @@ local function sendVotes()
 	ServerNetworkCutscenes.SkipVotes.FireAll(count, #Players:GetPlayers())
 end
 
+-- Skips the scene playing now, as if everybody had held (an arrival after a mission's opening plays its last beat alone).
+function CutsceneService.Skip()
+	if holdLeft <= 0 or isSkipped then return end
+	ServerNetworkCutscenes.Skipped.FireAll()
+	if afterSkipSeconds <= 0 then
+		finish(true)
+		return
+	end
+	isSkipped = true
+	holdLeft = math.min(holdLeft, afterSkipSeconds)
+end
+
+-- Lets the match go with nothing settled: the run the scene was for is gone (a restart).
+function CutsceneService.Drop()
+	if holdLeft <= 0 then return end
+	holdLeft = 0
+	isSkipped = false
+	isLive = false
+	table.clear(skipVotes)
+	TimeService.SetCutscene(false)
+end
+
 -- Ends the scene once everybody here has held to skip it, or (one that plays on after a skip) holds the match only as
 -- long as it still runs.
 local function checkSkip()
@@ -67,13 +89,7 @@ local function checkSkip()
 		if not skipVotes[player] then return end
 	end
 
-	ServerNetworkCutscenes.Skipped.FireAll()
-	if afterSkipSeconds <= 0 then
-		finish(true)
-		return
-	end
-	isSkipped = true
-	holdLeft = math.min(holdLeft, afterSkipSeconds)
+	CutsceneService.Skip()
 end
 
 -- Holds the match for a scene `seconds` of real time long. The caller has told the clients what to play.

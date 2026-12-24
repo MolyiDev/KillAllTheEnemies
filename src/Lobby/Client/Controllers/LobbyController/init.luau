@@ -37,7 +37,9 @@ local AbilitiesCore = require(ReplicatedStorage.GlobalShared.Core.AbilitiesCore)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local KeybindsCore = require(ReplicatedStorage.GlobalShared.Core.KeybindsCore)
 local Icons = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Icons)
+local Kept = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Kept)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local ToastParts = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ToastParts)
 local Topbar = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Topbar)
 local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local LoadingGate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.LoadingGate)
@@ -143,6 +145,8 @@ local InviteTune = table.freeze({
 	ANSWER_SECONDS = 4,
 	CALL_SECONDS = 2.6,
 	QUEUE = 4,
+	-- An invite waits this long at the most for the inviter's face (seconds).
+	FACE_WAIT = 1,
 	-- Friends online elsewhere: how many cards at most (Roblox's own picker, the last card, has every friend), how often
 	-- the open list reads them again, and how long a Roblox invite to one stands on their card. Roblox says nothing of
 	-- what its prompt did (GameInvitePromptClosed's ids are always empty), so a prompt that shut reads as SENT; one that
@@ -1866,27 +1870,34 @@ ServerNetworkLobby.PadRefused.On(function(index: number, reason: number)
 	end
 end)
 
--- A party's invite: shown at once if nothing else is, else it waits its turn. The same party asking again only renews
--- the one it already has, wherever it is in line.
-ServerNetworkLobby.Invited.On(function(index: number, userId: number, seconds: number)
-	local inviter = Players:GetPlayerByUserId(userId)
-	if not inviter or not pads[index] then return end
-	local lapsesAt = os.clock() + seconds
+-- Puts a party's invite in line: shown at once if nothing else is. The same party asking again only renews the one it
+-- already has, wherever it is in line.
+local function queueInvitation(invitation: Types.TInvitation)
 	local current = state.Invitation()
-	if current and current.Pad == index and state.InvitationGoneAt() < state.InvitationAt() then
-		state.Invitation({ Pad = index, UserId = userId, DisplayName = inviter.DisplayName, EndsAt = lapsesAt })
+	if current and current.Pad == invitation.Pad and state.InvitationGoneAt() < state.InvitationAt() then
+		state.Invitation(invitation)
 		return
 	end
+
 	for position, waiting in invitationQueue do
-		if waiting.Pad ~= index then continue end
+		if waiting.Pad ~= invitation.Pad then continue end
 		table.remove(invitationQueue, position)
 		break
 	end
 	if #invitationQueue >= InviteTune.QUEUE then table.remove(invitationQueue, 1) end
-	table.insert(
-		invitationQueue,
-		{ Pad = index, UserId = userId, DisplayName = inviter.DisplayName, EndsAt = lapsesAt }
-	)
+	table.insert(invitationQueue, invitation)
+end
+
+ServerNetworkLobby.Invited.On(function(index: number, userId: number, seconds: number)
+	local inviter = Players:GetPlayerByUserId(userId)
+	if not inviter or not pads[index] then return end
+	local invitation: Types.TInvitation =
+		{ Pad = index, UserId = userId, DisplayName = inviter.DisplayName, EndsAt = os.clock() + seconds }
+	-- Their face falls onto the card: fetched first, or its frame falls empty and the face pops in after.
+	task.spawn(function()
+		ToastParts.FetchFace(userId, InviteTune.FACE_WAIT)
+		queueInvitation(invitation)
+	end)
 end)
 
 -- What came of an invite this player sent: its card stamps the answer. Joining sounds here; the rest sound as they
@@ -2882,7 +2893,11 @@ LobbyController.OnStart = function()
 			Queue.Build(state, actions, Party.BACK_SECONDS),
 			Invite.Build(state, actions),
 			PadExit.Build(state, actions),
-			Invitation.Build(state, actions),
+			Kept.Later(function()
+				return Invitation.Build(state, actions)
+			end, function(): boolean
+				return state.Invitation() ~= nil
+			end),
 			Classes.Build(state, actions, {
 				Pieces = EquipmentController.BuildPage(),
 				FadeSeconds = EquipmentController.FADE_SECONDS,

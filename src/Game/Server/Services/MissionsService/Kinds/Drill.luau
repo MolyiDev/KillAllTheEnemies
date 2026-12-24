@@ -3,7 +3,8 @@
 -- and goes on to the next site. Its noise draws the crowd, which bites it as a wall (a ward, DefenseService). Bitten down
 -- it BREAKS DOWN: it takes no fuel and nobody bites it, until the players standing in its ring have repaired it, with no
 -- prompt and nothing to hold. Standing there mends it while it runs too, slower. So the whole mission is one thing to
--- know: stay in the ring and kill.
+-- know: stay in the ring and kill. On a map with a rock roof it drills in through it and, full, away down through the
+-- floor to the next site (Client/Utils/drillBore): only where it fits (roofSites), its hole walled off until it fills.
 --
 -- It is never lost and has no timer. Only kills fill it, so a wave's last monster kept alive gets nobody further. The
 -- run's events, upgrade pod and bosses come on top of it (but the Gem Drill, which would be taken for it: Without); it
@@ -31,7 +32,9 @@ local EnemyWorld = require(ReplicatedStorage.GlobalShared.ECS.Worlds.EnemyWorld)
 local World = require(ReplicatedStorage.GlobalShared.ECS.Worlds.World)
 local getCharacterEntityFromPlayer =
 	require(ReplicatedStorage.GlobalShared.Utils.Functions.getCharacterEntityFromPlayer)
+local Foot = require(script.Parent.Parent.Parent.Parent.Utils.navFoot)
 local mapRoom = require(script.Parent.Parent.Parent.Parent.Utils.mapRoom)
+local roofSites = require(script.Parent.Parent.Parent.Parent.Utils.roofSites)
 local megaDrillTune = require(ReplicatedStorage.Shared.Utils.megaDrillTune)
 local EEnemiesIds = require(ReplicatedStorage.Types.Enums.Data.EEnemiesIds)
 local EEconomySources = require(ReplicatedStorage.Types.Enums.EEconomySources)
@@ -65,9 +68,16 @@ local Tune = table.freeze({
 	OUTLINE = 5.1 * SCALE,
 	HEIGHT = 14 * SCALE,
 	ROOM_LIFT = 1,
-	-- Game seconds from its zone's warning to its landing. It crushes the monsters under its skid (CRUSH_STUDS, nobody's
-	-- kills) and throws the ones within THROW_STUDS out and up; its restart after a repair throws them too.
-	FALL_SECONDS = 3,
+	-- Under a rock roof it lands where it can come through it (roofSites): so many of the map's nodes looked at a frame until
+	-- every one has been, long before its first wave. Refused this many times over, it takes the farthest spot there is
+	-- from its earlier ones instead of waiting for one APART.
+	SCAN_NODES = 160,
+	REFUSED_BEFORE_NEARER = 2,
+	-- The hole it leaves in the floor is walled off for the crowd this far out, as its clients' walls are, until it has
+	-- filled.
+	HOLE_RADIUS = 13,
+	-- It crushes the monsters under its skid (CRUSH_STUDS, nobody's kills) and throws the ones within THROW_STUDS out and
+	-- up; its restart after a repair throws them too.
 	CRUSH_STUDS = 3.4 * SCALE,
 	THROW_STUDS = 34,
 	THROW_PUSH = 16,
@@ -92,8 +102,6 @@ local Tune = table.freeze({
 	BURST_SPEED = 70,
 	BURST_REACH = 60,
 	LAST_REACH = 400,
-	-- Game seconds its leaving plays once it has burst (Settles).
-	SETTLE_SECONDS = 4.5,
 	-- Its fuel and health are sent at most this often while they change.
 	SEND_SECONDS = 0.1,
 })
@@ -106,6 +114,21 @@ local SHAPE: { Vector3 } = table.freeze({
 	Vector3.new(-Tune.OUTLINE, 0, Tune.OUTLINE),
 })
 local ROOM = Vector3.new(Tune.OUTLINE * 2, Tune.HEIGHT, Tune.OUTLINE * 2)
+-- What it asks of a rock roof and the floor under it: its hull is wide, its four feet low and out at its corners, its mast
+-- narrow enough to stand up into its own hole.
+local SITE: roofSites.TSpec = table.freeze({
+	Body = 3.4 * SCALE,
+	BodyTall = 7.6 * SCALE,
+	FootOut = 4.066 * SCALE,
+	Foot = 1.05 * SCALE,
+	FootTall = 3 * SCALE,
+	Flat = Tune.HALF,
+	Roof = megaDrillTune.ROOF_LEAST,
+	Mouth = 12.6,
+	Corner = 19.9,
+	Shaft = megaDrillTune.SHAFT,
+	KeepsOff = false,
+})
 
 type TDrill = {
 	Site: number,
@@ -140,6 +163,9 @@ Drill.Name = "Drill"
 Drill.Without = "Drill"
 
 local HOLD_KEY = "MegaDrill"
+-- The upgrade pod's places under a roof (arenaMap) are not kept from it: the pod comes to another while it stands on one.
+local UPGRADE_PLACES = "PlaceUpgrade"
+local HOLE_KEY = "MegaDrillHole"
 
 local active: TDrill? = nil
 local sitesDone = 0
@@ -148,6 +174,11 @@ local hasBrokenDown = false
 local settlesAt = 0
 local lastSite: vector? = nil
 local refused = 0
+local sites = roofSites.NewScan(SITE)
+-- Where it has come through the roof this run: each hole stays, and it never comes down at one again.
+local bored: { vector } = {}
+-- The hole it went down last: the nodes walled over it, until when.
+local hole: { Nodes: { number }, FillsAt: number }? = nil
 local doomed: { [jecs.Entity<any>]: TDoomed } = {}
 local random = Random.new()
 -- This frame's kills in its ring: those a player made first, then nobody's (Missions.DrillFuel).
@@ -190,11 +221,61 @@ local function isNodeReached(node: number): boolean
 	return false
 end
 
+-- How far `at` is from the nearest place it has come through the roof this run, and whether its hole there would reach
+-- into that one's.
+local function fromBored(at: vector): (number, boolean)
+	local nearest, isOver = math.huge, false
+	for _, one in bored do
+		nearest = math.min(nearest, vector.magnitude(at - one))
+		local across = math.max(math.abs(at.x - one.x), math.abs(at.z - one.z))
+		if across < megaDrillTune.SHAFT * 2 then isOver = true end
+	end
+	return nearest, isOver
+end
+
+-- Where it comes in through a rock roof, as pickLanding: any of the map's sites APART from its earlier ones, or once it
+-- has been refused (`isNearer`) the farthest from them, one whose hole leaves theirs whole before any other.
+local function pickSite(isNearer: boolean, isAnywhere: boolean): (Vector3?, number?)
+	local nav = ArenaCore.Nav
+	if not nav or not sites.IsDone then return nil, nil end
+	local spots: { { At: vector, Worth: number } } = {}
+	for _, at in sites.Spots do
+		local far, isOver = fromBored(at)
+		local isApart = far >= Tune.APART_STUDS
+		if far < 1 or not isApart and not isNearer or not isAnywhere and not isClear(at.x, at.z) then continue end
+		local worth = if isApart then 1000 + random:NextNumber() elseif isOver then far - 1000 else far
+		table.insert(spots, { At = at, Worth = worth })
+	end
+	table.sort(spots, function(a, b)
+		return a.Worth > b.Worth
+	end)
+
+	for _, one in spots do
+		local at = one.At
+		local node = ArenaCore.NodeAt(nav, at.x, at.y, at.z, 1)
+		if
+			node == ArenaCore.NO_NODE
+			or not isNodeReached(node)
+			or not mapRoom.IsFree(at, Tune.OUTLINE, nil, UPGRADE_PLACES)
+		then
+			continue
+		end
+		local spot = Vector3.new(at.x, at.y, at.z)
+		local holdId = DefenseService.HoldWard(spot, Tune.HALF, SHAPE, 0)
+		if holdId then return spot, holdId end
+	end
+	return nil, nil
+end
+
 -- Where it lands, held for it, and the hold's id; nil, nil when no spot is found. `isAnywhere`: however near the players
 -- or the last site.
 local function pickLanding(isAnywhere: boolean): (Vector3?, number?)
 	local nav = ArenaCore.Nav
 	if not nav or nav.NodeCount == 0 then return nil, nil end
+	-- Under a roof with no site for it at all it comes down on whatever floor has the room, through plain rock.
+	if roofSites.HasRoof() and (not sites.IsDone or #sites.Spots > 0) then
+		return pickSite(refused >= Tune.REFUSED_BEFORE_NEARER, isAnywhere)
+	end
 	for _ = 1, Tune.SPAWN_TRIES do
 		local node = random:NextInteger(0, nav.NodeCount - 1)
 		if not isNodeReached(node) then continue end
@@ -329,10 +410,30 @@ local function land(drill: TDrill, now: number)
 	throwCrowd(drill.At)
 end
 
+local function closeHole()
+	local open = hole
+	if not open then return end
+	hole = nil
+	Foot.Free(open.Nodes)
+	mapRoom.Free(HOLE_KEY)
+end
+
+-- The hole it goes down through the floor is nobody's floor until it has filled.
+local function openHole(at: vector, now: number)
+	closeHole()
+	hole = {
+		Nodes = Foot.Wall(at, Tune.HOLE_RADIUS),
+		FillsAt = now + megaDrillTune.BORE_SETTLE_SECONDS + megaDrillTune.BORE_OPEN_SECONDS,
+	}
+	mapRoom.Hold(HOLE_KEY, at, Tune.HOLE_RADIUS)
+end
+
 -- A site is done, full (`outcome`) or sent off by the console, which pays nobody: told, paid, and its burst takes the crowd.
 local function finish(drill: TDrill, now: number, outcome: number)
 	active = nil
 	takeDown(drill)
+	local isBored = drill.IsStanding and roofSites.HasRoof()
+	if isBored then openHole(drill.At, now) end
 	lastSite = drill.At
 	sitesDone += 1
 	local isLast = outcome == EOutcome.Last
@@ -353,7 +454,8 @@ local function finish(drill: TDrill, now: number, outcome: number)
 			doomed[entity] = { At = now + distance / Tune.BURST_SPEED, By = drill.LastBy }
 		end
 	end
-	settlesAt = now + math.max(longest, Tune.SETTLE_SECONDS)
+	local settles = if isBored then megaDrillTune.BORE_SETTLE_SECONDS else megaDrillTune.SETTLE_SECONDS
+	settlesAt = now + math.max(longest, settles)
 
 	local takers: { Player }, golds: { number } = {}, {}
 	if reach > 0 and PRIZE then
@@ -465,10 +567,13 @@ function Drill.Start(index: number): (boolean, string?)
 	sitesDone = index - 1
 	local now = TimeCore.GameClock
 	local at = vector.create(spot.X, spot.Y, spot.Z)
+	local isBored = roofSites.HasRoof()
+	local seconds = if isBored then megaDrillTune.BORE_FALL_SECONDS else megaDrillTune.FALL_SECONDS
+	if isBored then table.insert(bored, at) end
 	active = {
 		Site = index,
 		At = at,
-		LandsAt = now + Tune.FALL_SECONDS,
+		LandsAt = now + seconds,
 		WardId = holdId,
 		IsStanding = false,
 		DigsAt = math.huge,
@@ -485,7 +590,7 @@ function Drill.Start(index: number): (boolean, string?)
 		SendAccumulator = 0,
 	}
 	mapRoom.Hold(HOLD_KEY, at, Tune.OUTLINE)
-	ServerNetworkMissions.DrillFalling.FireAll(index, at :: any, Tune.FALL_SECONDS)
+	ServerNetworkMissions.DrillFalling.FireAll(index, at :: any, seconds)
 	return true
 end
 
@@ -520,6 +625,8 @@ end
 
 function Drill.Step(now: number, dt: number)
 	stepDoomed(now)
+	if not sites.IsDone and roofSites.HasRoof() then roofSites.Scan(sites, Tune.SCAN_NODES) end
+	if hole and now >= hole.FillsAt then closeHole() end
 	local drill = active
 	if not drill then return end
 	if not drill.IsStanding then
@@ -562,6 +669,8 @@ function Drill.Reset()
 	local drill = active
 	active = nil
 	if drill then takeDown(drill) end
+	closeHole()
+	table.clear(bored)
 	table.clear(doomed)
 	table.clear(fuelFroms)
 	table.clear(fuelNobody)

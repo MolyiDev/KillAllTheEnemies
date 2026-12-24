@@ -13,6 +13,7 @@ local StarterPlayer = game:GetService("StarterPlayer")
 local Workspace = game:GetService("Workspace")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local vide = require(ReplicatedStorage.Packages.vide)
+local Kept = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Kept)
 local Dialog = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Dialog)
 local LoadingGate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.LoadingGate)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
@@ -317,9 +318,15 @@ TrialsController.OnStart = function()
 			build(),
 		})
 	end, LocalPlayer:WaitForChild("PlayerGui"))
-	vide.mount(function()
-		return Toast.Build(toast, toastActions)
-	end, LocalPlayer:WaitForChild("PlayerGui"))
+	Kept.Mount(
+		function()
+			return Toast.Build(toast, toastActions)
+		end,
+		LocalPlayer:WaitForChild("PlayerGui"),
+		function(): boolean
+			return toast.ShownAt() > -math.huge
+		end
+	)
 
 	vide.root(function()
 		vide.effect(function()

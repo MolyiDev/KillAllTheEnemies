@@ -283,6 +283,9 @@ local held = {
 -- The player's own view as last drawn, and what it was framed on.
 local drawnCFrame = CFrame.identity
 local drawnSubject = Vector3.zero
+-- The tip laid on the last frame: the PlayerModule turns its next view from the camera as it was drawn, so it is taken off again
+-- first, or a held tip adds up every frame and the view swings to the sky.
+local laidTip = 0
 
 -- One shake impulse that fades over `duration`. `roughness` runs backward to its name: SMALLER is faster.
 function CameraController.Shake(magnitude: number, roughness: number, duration: number, positionInfluence: Vector3?)
@@ -997,6 +1000,7 @@ local function update(frameDt: number)
 	local camera = Workspace.CurrentCamera
 	local step = scripted
 	if step then
+		laidTip = 0
 		stepLock(dt, isFirstPersonZoom())
 		-- The pointer still follows its owners (a downed player spectating clicks REVIVE).
 		applyLock()
@@ -1012,7 +1016,8 @@ local function update(frameDt: number)
 		return
 	end
 
-	local framed = camera.CFrame
+	local found = camera.CFrame
+	local framed = if laidTip ~= 0 then found * CFrame.Angles(-laidTip, 0, 0) else found
 	local releasing = pendingRelease
 	if releasing then
 		pendingRelease = nil
@@ -1075,12 +1080,13 @@ local function update(frameDt: number)
 	end
 
 	local tip = CameraController.Tip * CameraController.ShakeMultiplier
+	laidTip = tip
 	if tip ~= 0 then
 		render *= CFrame.Angles(tip, 0, 0)
 	end
 
 	-- A frame with nothing laid on is left as the PlayerModule framed it: no write to the Instance.
-	if render ~= framed then camera.CFrame = render end
+	if render ~= found then camera.CFrame = render end
 	drawnCFrame, drawnSubject = render, camera.Focus.Position
 end
 

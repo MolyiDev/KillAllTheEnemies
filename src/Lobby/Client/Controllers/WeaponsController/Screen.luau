@@ -9,6 +9,7 @@ local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local ItemCard = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ItemCard)
+local Kept = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Kept)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local Notice = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Notice)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
@@ -227,10 +228,19 @@ function Screen.Build(state: Types.TWeaponsState, actions: Types.TWeaponsActions
 				return 1 - dim * (1 - dimFaded())
 			end,
 		}),
-		tabs(state, actions, elapsed),
-		List.Build(state, actions, elapsed),
-		Stage.Build(state, actions, elapsed),
-		Info.Build(state, actions, elapsed, paint),
+		-- One a turn while the screen is shut, all at once if it is opened first.
+		Kept.Later(function(): { Instance }
+			return tabs(state, actions, elapsed)
+		end, state.IsOpen),
+		Kept.Later(function(): Instance
+			return List.Build(state, actions, elapsed)
+		end, state.IsOpen),
+		Kept.Later(function(): { Instance }
+			return Stage.Build(state, actions, elapsed)
+		end, state.IsOpen),
+		Kept.Later(function(): Instance
+			return Info.Build(state, actions, elapsed, paint)
+		end, state.IsOpen),
 		Flight.Build(state),
 	}
 end

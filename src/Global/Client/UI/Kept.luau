@@ -148,28 +148,29 @@ function Kept.InTurn(isWanted: (() -> boolean)?): () -> boolean
 end
 
 -- How long after the loading screen starts lifting the shut screens start being built, and the least time left between
--- two of them. A slow device is left longer: AHEAD_GAP_SHARE times what the last one held its frame.
+-- two turns. A slow device is left longer: AHEAD_GAP_SHARE times what the last turn held its frame. Small pieces share a
+-- turn, AHEAD_TURN_SECONDS of them; a large one has its own, so a heavy screen is given to the line in parts.
 local AHEAD_SECONDS = 1.5
 local AHEAD_GAP_SECONDS = 0.2
 local AHEAD_GAP_SHARE = 2
+local AHEAD_TURN_SECONDS = 0.003
 -- The pieces of shut screens not built yet, in the order they were asked for.
-local ahead: { { IsBuilt: (boolean?) -> boolean } } = {}
+type TAhead = { IsBuilt: (boolean?) -> boolean }
+local ahead: { TAhead } = {}
 local nextAheadAt = math.huge
 -- How many at the head of them are there before the rest: the pieces of a screen most players open.
 local firstCount = 0
 
 local function buildAhead(now: number): boolean
 	if now < nextAheadAt then return true end
-	while #ahead > 0 do
-		local piece = table.remove(ahead, 1) :: { IsBuilt: (boolean?) -> boolean }
+	local from = os.clock()
+	while #ahead > 0 and os.clock() - from < AHEAD_TURN_SECONDS do
+		local piece = table.remove(ahead, 1) :: TAhead
 		firstCount = math.max(firstCount - 1, 0)
-		-- Opened meanwhile: built already, and no turn is spent on it.
-		if vide.untrack(piece.IsBuilt) then continue end
-		local from = os.clock()
-		piece.IsBuilt(true)
-		nextAheadAt = UiClock.Now() + math.max(AHEAD_GAP_SECONDS, (os.clock() - from) * AHEAD_GAP_SHARE)
-		break
+		-- One opened meanwhile is built already.
+		if not vide.untrack(piece.IsBuilt) then piece.IsBuilt(true) end
 	end
+	nextAheadAt = UiClock.Now() + math.max(AHEAD_GAP_SECONDS, (os.clock() - from) * AHEAD_GAP_SHARE)
 
 	return #ahead > 0
 end
@@ -196,12 +197,22 @@ end
 -- Puts a piece last in the line of those built once the loading screen has lifted, or (`isFirst`) before all but others
 -- asked for so.
 local function queueAhead(isBuilt: (boolean?) -> boolean, isFirst: boolean?)
+	local piece: TAhead = { IsBuilt = isBuilt }
 	if isFirst then
 		firstCount += 1
-		table.insert(ahead, firstCount, { IsBuilt = isBuilt })
+		table.insert(ahead, firstCount, piece)
 	else
-		table.insert(ahead, { IsBuilt = isBuilt })
+		table.insert(ahead, piece)
 	end
+	-- Its screen built again before its turn came (the shop's cards, as its prices arrive).
+	vide.cleanup(function()
+		local at = table.find(ahead, piece)
+		if not at then return end
+		table.remove(ahead, at)
+		if at <= firstCount then
+			firstCount -= 1
+		end
+	end)
 	if #ahead == 1 and LoadingGate.IsLifted then UiClock.Wake(buildAhead) end
 end
 

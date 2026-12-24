@@ -1,5 +1,5 @@
--- How the crowd's warned attacks fall on a moving player: the real enemiesUpdate on a flat 240-stud arena, Falcon
--- Divers, Cursed Priests and Stone Colossi round one player for 60 s, each warning kept as EnemyAttacksService keeps
+-- How the crowd's warned attacks fall on a moving player: the real enemiesUpdate on a flat 240-stud arena, Pterodactyls,
+-- Cursed Priests and Stone Colossi round one player for 60 s, each warning kept as EnemyAttacksService keeps
 -- them (on the tick's list until it lands) and judged as it lands against where the player is then. Run from the repo
 -- root:
 --   lune run tools/lune/warnings.luau "$PWD" [Normal|Hard|Nightmare|Hell|none] [line|circle|still|dodge] [run speed]
@@ -33,7 +33,7 @@ local SECONDS = 60
 local REACTION = 0.3
 local LINE_HALF = 80
 local CIRCLE_RADIUS = 30
-local ROSTER = { FalconDiver = 8, CursedPriest = 8, StoneColossus = 2 }
+local ROSTER = { Pterodactyl = 8, CursedPriest = 8, StoneColossus = 2 }
 
 local W, D, CELL = 120, 120, 2
 local floors = table.create(W * D)

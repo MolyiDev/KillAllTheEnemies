@@ -45,7 +45,8 @@ local Tune = table.freeze({
 -- What a type makes in place of the horde's Step: `Cue` under `Group`, within `Reach` of the camera's focus. A giant's is
 -- always heard; with `Nearest` only that many are, on each graphics tier, and only while their clip is seen playing.
 type TOwn = { Group: string, Cue: string, Reach: number, Nearest: { number }? }
-type TStride = { Seconds: number, Feet: { number }, Own: TOwn? }
+-- `StepGroup` holds the Step of a type that walks in the horde's loops and is only told apart up close.
+type TStride = { Seconds: number, Feet: { number }, Own: TOwn?, StepGroup: string? }
 -- Each set's Walk clip: its length, and when in it (0 to 1) a foot lands, measured off the clips. A set with no line has
 -- no feet to hear (a spider).
 local STRIDES: { [string]: TStride } = {
@@ -58,16 +59,59 @@ local STRIDES: { [string]: TStride } = {
 	},
 	MummyCroc = { Seconds = 1.2, Feet = { 0.38, 0.88 } },
 	MummyEmbalmer = { Seconds = 0.7, Feet = { 0.24, 0.74 } },
-	-- Its wings' beats, each from its top.
-	MummyFalcon = {
-		Seconds = 1.52,
-		Feet = { 0, 0.253, 0.495, 0.758 },
-		Own = { Group = "Enemies.FalconDiver", Cue = "Wing", Reach = 40, Nearest = { 1, 2, 2 } },
-	},
-	MummyFossil = { Seconds = 1, Feet = { 0.32, 0.82 } },
 	MummyGuard = { Seconds = 1, Feet = { 0.27, 0.88 } },
 	MummyPriest = { Seconds = 1.1, Feet = { 0.38, 0.88 } },
 	MummyUshabti = { Seconds = 0.56, Feet = { 0, 0.52 } },
+	-- The dig's dinosaurs: a wing's beats, each from its top, and a giant's four feet.
+	Pterodactyl = {
+		Seconds = 2.8,
+		Feet = { 0, 0.226, 0.506, 0.774 },
+		Own = { Group = "Enemies.Pterodactyl", Cue = "Wing", Reach = 40, Nearest = { 1, 2, 2 } },
+	},
+	LongNeck = {
+		Seconds = 1.1,
+		Feet = { 0, 0.2, 0.5, 0.7 },
+		Own = { Group = "Enemies.LongNeck", Cue = "Step", Reach = 70 },
+	},
+	-- The Spider Queen's cave, no two on one sound: boots on rock, gloves and boots, then points of bone, crust and
+	-- crystal (quick, so the nearest one or two only), a cart dropping back on the crab under it, a miniboss's four
+	-- hoofs, and hands taking a thread.
+	InfestedMiner = { Seconds = 0.8, Feet = { 0, 0.5 }, StepGroup = "Enemies.InfestedMiner" },
+	BentMiner = {
+		Seconds = 0.333,
+		Feet = { 0, 0.5 },
+		Own = { Group = "Enemies.BentMiner", Cue = "Step", Reach = 30, Nearest = { 0, 1, 2 } },
+	},
+	SkullCrawler = {
+		Seconds = 0.4,
+		Feet = { 0, 0.5 },
+		Own = { Group = "Enemies.SkullCrawler", Cue = "Step", Reach = 30, Nearest = { 0, 1, 2 } },
+	},
+	BurstTick = {
+		Seconds = 0.367,
+		Feet = { 0, 0.5 },
+		Own = { Group = "Enemies.BurstTick", Cue = "Step", Reach = 30, Nearest = { 0, 1, 1 } },
+	},
+	CrystalEye = {
+		Seconds = 0.85,
+		Feet = { 0, 0.5 },
+		Own = { Group = "Enemies.CrystalEye", Cue = "Step", Reach = 40, Nearest = { 0, 1, 2 } },
+	},
+	CartCrab = {
+		Seconds = 0.633,
+		Feet = { 0.143, 0.643 },
+		Own = { Group = "Enemies.CartCrab", Cue = "Step", Reach = 40, Nearest = { 0, 1, 2 } },
+	},
+	NestWalker = {
+		Seconds = 1.3,
+		Feet = { 0, 0.12, 0.5, 0.62 },
+		Own = { Group = "Enemies.NestWalker", Cue = "Step", Reach = 90 },
+	},
+	WebSpinner = {
+		Seconds = 1.1,
+		Feet = { 0, 0.5 },
+		Own = { Group = "Enemies.WebSpinner", Cue = "Step", Reach = 30, Nearest = { 0, 1, 2 } },
+	},
 }
 
 type TLoop = { Sound: Sound, FullVolume: number, Share: number, IsPlaying: boolean }
@@ -90,7 +134,8 @@ local fewDistances: { number } = {}
 
 -- Body `instanceId` of `enemyData` is on this client: its feet count while it walks.
 function hordeFeet.Add(instanceId: number, enemyData: TData.TEnemy)
-	if enemyData.IsBoss then return end
+	-- A prop rides or stands (the Nest Walker's eggs, on its clip set): no feet of its own.
+	if enemyData.IsBoss or enemyData.IsProp then return end
 	walkers[instanceId] = STRIDES[enemyData.AnimationSet]
 end
 
@@ -263,7 +308,7 @@ function hordeFeet.Step(
 		if not stride or not at or not moving[instanceId] then continue end
 		if not hasStepped(instanceId, stride, enemyDt, strideOf) or sinceStep < Tune.STEP_GAP then continue end
 		sinceStep = 0
-		SoundsCore.PlayWorldNamed(GROUP, "Step", at, zoomScale)
+		SoundsCore.PlayWorldNamed(stride.StepGroup or GROUP, "Step", at, zoomScale)
 	end
 	for _, instanceId in owners do
 		local stride = walkers[instanceId]

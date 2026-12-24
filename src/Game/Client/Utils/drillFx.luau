@@ -24,12 +24,12 @@ local Sprites = table.freeze({
 
 local WHITE = Color3.new(1, 1, 1)
 local UP = Vector3.yAxis
-local Dirt = table.freeze({
+local EARTH = table.freeze({
 	Light = Color3.fromRGB(176, 140, 98),
 	Hue = Color3.fromRGB(122, 88, 56),
 	Deep = Color3.fromRGB(64, 44, 30),
 })
-local DUST = Color3.fromRGB(176, 166, 150)
+local EARTH_DUST = Color3.fromRGB(176, 166, 150)
 local Gold = table.freeze({
 	Pale = Color3.fromRGB(255, 244, 196),
 	Hue = Color3.fromRGB(255, 196, 60),
@@ -79,6 +79,10 @@ function drillFx.New(spec: TSpec)
 	local SCALE = spec.Scale
 	local Gem = spec.Ore
 	local kitFx = {}
+	-- What it digs in, the dig's earth until SetRock says otherwise.
+	local Dirt = table.clone(EARTH)
+	local DUST = EARTH_DUST
+	local isRock = false
 
 	local Tune = table.freeze({
 		-- Out round its skid (this wide) as it digs, at most this many a second (times how hard it digs).
@@ -114,6 +118,8 @@ function drillFx.New(spec: TSpec)
 		SPOIL_HEARD = 0.3,
 		HEAVE_SPEED = 1.35,
 		HEAVE = table.freeze({ Grit = 5, Dust = 2 }),
+		ROOF = table.freeze({ RoofGrit = 7, RoofPuff = 1 }),
+		ROLL = table.freeze({ Roll = 30, Grit = 16 }),
 		-- The most places its bursts are thrown from in one frame.
 		COPIES = 9,
 		-- A blast (spec.Blast's): the house fire's ball and its dark twin, and the explosion's glow round it (VFX.md 51).
@@ -209,6 +215,16 @@ function drillFx.New(spec: TSpec)
 		part.CanTouch = false
 		part.CastShadow = false
 		return part
+	end
+
+	-- It digs in `rock` (a cave's floor): what it throws is that rock. Before anything of it is thrown.
+	function kitFx.SetRock(rock: Color3)
+		isRock = true
+		Dirt.Light = rock:Lerp(WHITE, 0.1)
+		Dirt.Hue = rock
+		Dirt.Deep = rock:Lerp(Color3.new(), 0.45)
+		DUST = rock:Lerp(WHITE, 0.2)
+		SPOIL_DIRT = { Dirt.Light, Dirt.Light, Dirt.Hue, Dirt.Hue, Dirt.Deep }
 	end
 
 	-- Where its parts live: outside Workspace.Arena (nothing aims at or lands on them).
@@ -337,6 +353,46 @@ function drillFx.New(spec: TSpec)
 		made.Transparency = numbers({ 0, 0.45, 0.6, 0.75, 1, 1 })
 		made.LightInfluence = 1
 		return made
+	end
+
+	-- Shaken off a roof far from it: grit let go in a little fall of its own, and the breath of dust it leaves hanging.
+	function build.RoofGrit(anchor: Attachment): ParticleEmitter
+		local grit = newEmitter("RoofGrit", Sprites.BLOCK, anchor)
+		grit.EmissionDirection = Enum.NormalId.Bottom
+		grit.SpreadAngle = Vector2.new(9, 9)
+		grit.Lifetime = NumberRange.new(0.9, 1.35)
+		grit.Speed = NumberRange.new(1, 9)
+		grit.Acceleration = Vector3.new(0, -58, 0)
+		grit.Size = numbers({ 0, 0.75, 0.85, 0.6, 1, 0 })
+		grit.Color = colors(Dirt.Light, Dirt.Hue)
+		grit.LightInfluence = 1
+		return grit
+	end
+
+	function build.RoofPuff(anchor: Attachment): ParticleEmitter
+		local puff = dustEmitter("RoofPuff", anchor)
+		puff.EmissionDirection = Enum.NormalId.Bottom
+		puff.SpreadAngle = Vector2.new(30, 30)
+		puff.Lifetime = NumberRange.new(1.4, 2.2)
+		puff.Speed = NumberRange.new(5, 15)
+		puff.Drag = 1.4
+		puff.Acceleration = Vector3.new(0, -5, 0)
+		puff.Size = numbers({ 0, 1.6, 0.4, 4.2, 1, 7 })
+		puff.Transparency = numbers({ 0, 0.6, 0.4, 0.78, 1, 1 })
+		return puff
+	end
+
+	-- The floor's dust driven out along it by something this heavy coming down: fast, then caught, hanging as it thins.
+	function build.Roll(anchor: Attachment): ParticleEmitter
+		local roll = dustEmitter("Roll", anchor)
+		roll.SpreadAngle = Vector2.new(86, 86)
+		roll.Lifetime = NumberRange.new(1.1, 1.9)
+		roll.Speed = NumberRange.new(24 * SCALE, 48 * SCALE)
+		roll.Drag = 3.2
+		roll.Acceleration = Vector3.new(0, 1.5, 0)
+		roll.Size = sized({ 0, 1.4, 0.3, 4, 1, 6.5 })
+		roll.Transparency = numbers({ 0, 0.4, 0.3, 0.66, 1, 1 })
+		return roll
 	end
 
 	-- A dark puff out of a stack: quick out, slow to rise and swell, ending dark.
@@ -655,6 +711,11 @@ function drillFx.New(spec: TSpec)
 			brick.Name = `Spoil{i}`
 			brick.Size = size * spec.Bricks
 			brick.Material = Enum.Material.SmoothPlastic
+			if isRock then
+				-- The map's own (boreFx's chunks are).
+				brick.Material = Enum.Material.Plastic
+				brick.MaterialVariant = "Studs"
+			end
 			brick.TopSurface = Enum.SurfaceType.Studs
 			brick.BottomSurface = Enum.SurfaceType.Inlet
 			brick.Anchored = true
@@ -716,6 +777,16 @@ function drillFx.New(spec: TSpec)
 	-- It breaks the ground at `feet`: a ring of dirt, chunks and dust.
 	function kitFx.BreakGround(feet: Vector3)
 		emitAll(Tune.BREAK, feet + UP * 0.3)
+	end
+
+	-- It is down at `feet`, all its weight: the floor's dust rolls out from under it.
+	function kitFx.Slam(feet: Vector3)
+		emitAll(Tune.ROLL, feet + UP)
+	end
+
+	-- A patch of the roof at `at` letting its dust go, shaken by it.
+	function kitFx.RoofDust(at: Vector3)
+		emitAll(Tune.ROOF, at)
 	end
 
 	-- A bite landing at `at`: sparks and a hot flash.

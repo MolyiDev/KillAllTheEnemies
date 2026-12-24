@@ -2,6 +2,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local EEnemiesIds = require(ReplicatedStorage.Types.Enums.Data.EEnemiesIds)
 local EShardsIds = require(ReplicatedStorage.Types.Enums.Data.EShardsIds)
+local MapFamilies = require(ReplicatedStorage.Types.Enums.MapFamilies)
 local TData = require(ReplicatedStorage.Types.TData)
 
 -- A jackal-masked servant of the tomb with a roll of linen on its back (Models.md 94): near where mummies fell it stops
@@ -44,6 +45,7 @@ local data: TData.TEnemy = {
 	},
 	HitStunTime = 0.3,
 	RiseSeconds = 1.65,
+	Maps = MapFamilies.TOMB,
 	IntroRound = 10,
 	SpawnWeight = 1,
 	GoldDrop = 4,

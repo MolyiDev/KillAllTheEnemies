@@ -28,6 +28,9 @@ ORDER = [
     "Strike", "Pancakes", "FullyLoaded", "Untouchable", "ToughCookie",
     "SeenItAll", "DressedToKill", "MasterClass", "RelicHunter", "Curator",
     "Unbreakable", "NightTerror", "HellAndBack", "Shapeshifter", "Apocalypse",
+    "MissionAccomplished", "HomeSafe", "MadScientist", "PoweredUp", "WellOiled",
+    "MonsterExpert", "OldSchool", "PotionMaster", "WebCollector", "InAHurry",
+    # The six hard ones stay last: they are played before their badges exist. A new achievement goes above them.
     "NotAScratch", "LoneWolf", "Flawless", "KingOfHell", "Impossible",
     "HundredPercent",
 ]

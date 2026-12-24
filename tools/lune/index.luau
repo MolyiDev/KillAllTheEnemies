@@ -187,12 +187,12 @@ check(
 	"the whole index's target"
 )
 
--- The Spider Queen and what comes only with her wait for a map that has her.
-for _, name in { "Spider Queen", "Egg Sac", "Spiderling" } do
+-- The T-Rex waits for a mission on a map that has him; his guards come in the waves too.
+for _, name in { "Skeleton T-Rex" } do
 	check(not has(IndexCore.ByName.Bosses.Entries, name), `{name} is asked for`)
 	check(not has(IndexCore.ByName.Monsters.Entries, name), `{name} is asked for`)
 end
-check(has(IndexCore.ByName.Monsters.Entries, "Fossil Guard"), "the T-Rex's guards are gone")
+check(has(IndexCore.ByName.Monsters.Entries, "Egg Sac"), "the Spider Queen's egg sacs are gone")
 
 -- ============================== Claiming
 
@@ -228,7 +228,7 @@ local veteran = newProfile()
 for name in IndexCore.ByName do
 	discover(veteran, name)
 end
-veteran.Index["Spider Queen"] = { Kills = 2 }
+veteran.Index["Skeleton T-Rex"] = { Kills = 2 }
 veteran.Index["A Monster Long Gone"] = { Kills = 9 }
 local two = {}
 profiles[two] = veteran
@@ -350,12 +350,12 @@ do
 	print(`{renames} renamed relics came through the migrations`)
 end
 
--- ============================== A map gets the Spider Queen
+-- ============================== A mission on a map with the T-Rex
 
 local now = 1790000000
 local finished = profiles[two]
-finished.Index["Spider Queen"] = nil
-for _, name in { "MonsterExpert", "Curator", "Extinct" } do
+finished.Index["Skeleton T-Rex"] = nil
+for _, name in { "MonsterExpert", "Curator", "BugSpray" } do
 	finished.Achievements[name] = now
 end
 local late = newProfile()
@@ -368,23 +368,23 @@ grown.MapName = "Baseplate"
 H.Forget()
 H.Stub("ReplicatedStorage/Data/Missions/Drill", grown)
 load()
-check(has(IndexCore.ByName.Bosses.Entries, "Spider Queen"), "a map has her and the page does not")
-check(has(IndexCore.ByName.Monsters.Entries, "Egg Sac"), "her egg sacs are missing")
-check(#IndexCore.ByName.Bosses.Achievements == 2, "the page asks for her with no prize")
--- Whoever finished the page keeps what it gave, and has her to find and claim.
+check(has(IndexCore.ByName.Bosses.Entries, "Skeleton T-Rex"), "a map has him and the page does not")
+check(has(IndexCore.ByName.Monsters.Entries, "Long Neck"), "the Long Neck is missing")
+check(#IndexCore.ByName.Bosses.Achievements == 2, "the page asks for him with no prize")
+-- Whoever finished the page keeps what it gave, and has him to find and claim.
 for _, name in { "Monster Expert", "Curator" } do
 	check(TitlesCore.Owns(finished, TitlesCore.ByName[name]), `{name} was taken back as the page grew`)
 end
 local again = ready(finished)
-check(not again.MonsterExpert and not again.Curator and not again.Extinct, "a grown page paid twice")
+check(not again.MonsterExpert and not again.Curator and not again.BugSpray, "a grown page paid twice")
 check(claim(two, 0) == 0, "a grown page paid for what is not found")
-finished.Index["Spider Queen"] = { Kills = 1 }
-finished.BossFights = { ["Spider Queen"] = 1 }
+finished.Index["Skeleton T-Rex"] = { Kills = 1 }
+finished.BossFights = { ["Skeleton T-Rex"] = 1 }
 count, gems = claim(two, 0)
-check(count == 1 and gems == 250, `she paid {count}, {gems}`)
-check(ready(finished).BugSpray, "her page's prize")
+check(count == 1 and gems == 250, `he paid {count}, {gems}`)
+check(ready(finished).Extinct, "his page's prize")
 -- Whoever had not is asked for all of it.
-check(not ready(late).MonsterExpert, "a page finished without her brood")
+check(ready(late).MonsterExpert, "his coming took a finished page of monsters back")
 
 -- ============================== The screen
 

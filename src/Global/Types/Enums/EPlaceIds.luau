@@ -13,9 +13,9 @@ local PROD = {
 }
 
 local TEST = {
-	Lobby = 0,
-	Game = 0,
-	Afk = 0,
+	Lobby = 98738088429658,
+	Game = 131663110055306,
+	Afk = 122709818965099,
 }
 
 local isTest = game.PlaceId ~= 0

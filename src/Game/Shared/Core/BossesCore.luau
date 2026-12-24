@@ -9,6 +9,24 @@ local BossesCore = {}
 -- A guard's glow (TEnemy.Glow): its own Highlight's fill, this transparent between hits.
 BossesCore.GLOW_TRANSPARENCY = 0.55
 
+-- The Crystal T-Rex's armor (TEnemyBoss.Armor): a piece's place here is its number everywhere (EBossMoves, the marks of
+-- its ambushes), and the order they break in.
+BossesCore.ARMOR = table.freeze({ "Tail", "Back", "Head" })
+-- Its armor as one number (EnemiesService.SetState, so whoever is shown it late wears it right): two bits a piece, 0
+-- whole, 1 cracked, 2 a stump, and HEART_OPEN added once its heart is bare.
+BossesCore.ARMOR_WHOLE = 0
+BossesCore.ARMOR_CRACKED = 1
+BossesCore.ARMOR_STUMP = 2
+BossesCore.HEART_OPEN = 64
+
+function BossesCore.ArmorOf(state: number, piece: number): number
+	return bit32.extract(state, (piece - 1) * 2, 2)
+end
+
+function BossesCore.WithArmor(state: number, piece: number, look: number): number
+	return bit32.replace(state, look, (piece - 1) * 2, 2)
+end
+
 -- The intro's roar plays in slow motion: at ROAR_SPEED for ROAR_SLOW seconds of real time, then back up to full speed
 -- over ROAR_RAMP. The camera, the effects and the server's hold all run off IntroClock, so they agree.
 BossesCore.ROAR_SPEED = 0.3
@@ -347,7 +365,339 @@ BossesCore.TURNS = table.freeze({
 			},
 		}),
 	}) :: { [number]: TTurnClip },
+	-- The Crystal T-Rex's in his armor (Assets/models/Bosses/TRex/story/moves/turns.py, its yaw.json): the club hauled
+	-- round after him.
+	CrystalTRex = table.freeze({
+		[45] = table.freeze({
+			Length = 1.7,
+			Steps = {
+				{ Side = "L", Lift = 0.220, At = 0.600 },
+				{ Side = "R", Lift = 0.660, At = 1.040 },
+			},
+			Yaw = {
+				0.0000,
+				0.0000,
+				0.0000,
+				0.0009,
+				0.0054,
+				0.0181,
+				0.0438,
+				0.0853,
+				0.1422,
+				0.2112,
+				0.2861,
+				0.3597,
+				0.4282,
+				0.4938,
+				0.5629,
+				0.6394,
+				0.7205,
+				0.7992,
+				0.8683,
+				0.9227,
+				0.9606,
+				0.9835,
+				0.9949,
+				0.9991,
+				1.0000,
+				1.0000,
+				1.0000,
+				1.0000,
+				1.0000,
+				1.0000,
+				1.0000,
+				1.0000,
+				1.0000,
+				1.0000,
+				1.0000,
+			},
+		}),
+		[90] = table.freeze({
+			Length = 2.1,
+			Steps = {
+				{ Side = "L", Lift = 0.240, At = 0.700 },
+				{ Side = "R", Lift = 0.760, At = 1.240 },
+			},
+			Yaw = {
+				0.0000,
+				0.0000,
+				0.0000,
+				0.0002,
+				0.0020,
+				0.0080,
+				0.0215,
+				0.0451,
+				0.0803,
+				0.1266,
+				0.1823,
+				0.2440,
+				0.3075,
+				0.3684,
+				0.4250,
+				0.4794,
+				0.5365,
+				0.5994,
+				0.6674,
+				0.7366,
+				0.8027,
+				0.8616,
+				0.9105,
+				0.9476,
+				0.9731,
+				0.9887,
+				0.9964,
+				0.9994,
+				1.0000,
+				1.0000,
+				1.0000,
+				1.0000,
+				1.0000,
+				1.0000,
+				1.0000,
+				1.0000,
+				1.0000,
+				1.0000,
+				1.0000,
+				1.0000,
+				1.0000,
+				1.0000,
+				1.0000,
+			},
+		}),
+		[180] = table.freeze({
+			Length = 3.2,
+			Steps = {
+				{ Side = "L", Lift = 0.240, At = 0.700 },
+				{ Side = "R", Lift = 0.760, At = 1.240 },
+				{ Side = "L", Lift = 1.300, At = 1.760 },
+				{ Side = "R", Lift = 1.820, At = 2.300 },
+			},
+			Yaw = {
+				0.0000,
+				0.0000,
+				0.0000,
+				0.0001,
+				0.0005,
+				0.0020,
+				0.0054,
+				0.0115,
+				0.0207,
+				0.0331,
+				0.0485,
+				0.0661,
+				0.0849,
+				0.1038,
+				0.1223,
+				0.1415,
+				0.1633,
+				0.1895,
+				0.2206,
+				0.2560,
+				0.2944,
+				0.3341,
+				0.3733,
+				0.4103,
+				0.4438,
+				0.4740,
+				0.5030,
+				0.5340,
+				0.5689,
+				0.6073,
+				0.6478,
+				0.6884,
+				0.7271,
+				0.7622,
+				0.7925,
+				0.8179,
+				0.8397,
+				0.8602,
+				0.8812,
+				0.9027,
+				0.9239,
+				0.9434,
+				0.9605,
+				0.9744,
+				0.9849,
+				0.9921,
+				0.9965,
+				0.9989,
+				0.9998,
+				1.0000,
+				1.0000,
+				1.0000,
+				1.0000,
+				1.0000,
+				1.0000,
+				1.0000,
+				1.0000,
+				1.0000,
+				1.0000,
+				1.0000,
+				1.0000,
+				1.0000,
+				1.0000,
+				1.0000,
+				1.0000,
+			},
+		}),
+	}) :: { [number]: TTurnClip },
 }) :: { [string]: { [number]: TTurnClip } }
+
+-- What a turn clip is called before its side and angle, for the sets that do not say "Turn".
+local TURN_NAMES: { [string]: string } = { CrystalTRex = "HeavyTurn" }
+
+-- The set (TURNS) a boss turns on the spot with: its own, but the light T-Rex's with its armor all off (`state`, the
+-- one EnemiesService.SetState says).
+function BossesCore.TurnSet(data: TData.TEnemy, state: number): string
+	local set = data.AnimationSet
+	if set == "CrystalTRex" and state >= BossesCore.HEART_OPEN then return "TRex" end
+	return set
+end
+
+-- The Crystal T-Rex's ClubSwing turns him one whole turn to his left, which the game gives Root as it does a turn's:
+-- shares of the turn every TURN_SAMPLE seconds of the clip (moves/yaw.json).
+local SWING_YAW = table.freeze({
+	0.0000,
+	-0.0044,
+	-0.0119,
+	-0.0159,
+	-0.0186,
+	-0.0192,
+	-0.0107,
+	0.0070,
+	0.0301,
+	0.0549,
+	0.0778,
+	0.0996,
+	0.1232,
+	0.1477,
+	0.1721,
+	0.1954,
+	0.2167,
+	0.2369,
+	0.2572,
+	0.2766,
+	0.2945,
+	0.3100,
+	0.3222,
+	0.3329,
+	0.3425,
+	0.3488,
+	0.3496,
+	0.3466,
+	0.3430,
+	0.3422,
+	0.3555,
+	0.3767,
+	0.4069,
+	0.4449,
+	0.4833,
+	0.5233,
+	0.5583,
+	0.5811,
+	0.5994,
+	0.6167,
+	0.6339,
+	0.6502,
+	0.6664,
+	0.6833,
+	0.7015,
+	0.7205,
+	0.7401,
+	0.7598,
+	0.7793,
+	0.7984,
+	0.8167,
+	0.8347,
+	0.8530,
+	0.8710,
+	0.8885,
+	0.9050,
+	0.9201,
+	0.9333,
+	0.9455,
+	0.9574,
+	0.9685,
+	0.9783,
+	0.9861,
+	0.9917,
+	0.9957,
+	0.9993,
+	1.0018,
+	1.0028,
+	1.0027,
+	1.0024,
+	1.0021,
+	1.0016,
+	1.0012,
+	1.0007,
+	1.0003,
+	1.0001,
+	1.0000,
+})
+
+-- How far round (radians, + to his left) a ClubSwing has turned him `seconds` into its clip.
+function BossesCore.SwingYaw(seconds: number): number
+	local at = math.clamp(seconds / BossesCore.TURN_SAMPLE, 0, #SWING_YAW - 1)
+	local i = math.min(math.floor(at), #SWING_YAW - 2)
+	return (SWING_YAW[i + 1] + (SWING_YAW[i + 2] - SWING_YAW[i + 1]) * (at - i)) * 2 * math.pi
+end
+
+-- Where his CrystalBreath's stream meets the floor, degrees off the way he faces (+ to his left) every TURN_SAMPLE
+-- seconds of the clip from BREATH_FROM on (moves/stones.py's path): it hurts from then until BREATH_TO, and only there.
+BossesCore.BREATH_FROM = 1.7
+BossesCore.BREATH_TO = 3.25
+local BREATH_ANGLES = table.freeze({
+	-45,
+	-45,
+	-44.5,
+	-43.5,
+	-42,
+	-40,
+	-34.2,
+	-28.3,
+	-24.9,
+	-21.2,
+	-18,
+	-15.1,
+	-11.4,
+	-8.2,
+	-5,
+	-1.2,
+	1.9,
+	5.2,
+	9.2,
+	12.1,
+	15.4,
+	19.3,
+	22,
+	25.3,
+	28.3,
+	30.9,
+	33.6,
+	36.5,
+	38.3,
+	40.3,
+	42.2,
+	45,
+})
+
+function BossesCore.BreathAngle(seconds: number): number
+	local at = math.clamp((seconds - BossesCore.BREATH_FROM) / BossesCore.TURN_SAMPLE, 0, #BREATH_ANGLES - 1)
+	local i = math.min(math.floor(at), #BREATH_ANGLES - 2)
+	return math.rad(BREATH_ANGLES[i + 1] + (BREATH_ANGLES[i + 2] - BREATH_ANGLES[i + 1]) * (at - i))
+end
+
+-- The Crystal T-Rex's bare heart beats every HeartBeat seconds, quicker as his health goes from the last armor line to
+-- nothing, and every BEATS_PER_RING-th beat throws a ring (EBossMoves.Beat).
+BossesCore.BEATS_PER_RING = 6
+local HEART_SLOW, HEART_FAST = 0.8, 0.45
+
+function BossesCore.HeartBeat(kit: TData.TEnemyBoss, share: number): number
+	local armor = kit.Armor
+	local opensAt = if armor then armor.Lines[#armor.Lines] else 1
+	return HEART_FAST + (HEART_SLOW - HEART_FAST) * math.clamp(share / opensAt, 0, 1)
+end
 
 -- A claimed body awake (BossService's executions; Assets/animations/Executions/crawl.py, which its `Crawl` clip is cut
 -- from): on its front FALL seconds after the blow, crawling from FROM, a pull of each arm every LOOP. It starts at
@@ -419,7 +769,13 @@ local function ride(): { TShotKey }
 	}
 end
 
-BossesCore.EXECUTION_SHOTS = table.freeze({
+-- `bySet` with the T-Rex's for his Crystal self too: the same skeleton, clips and scenes.
+local function likeTRex<T>(bySet: { [string]: T }): { [string]: T }
+	bySet.CrystalTRex = bySet.TRex
+	return table.freeze(bySet)
+end
+
+BossesCore.EXECUTION_SHOTS = likeTRex({
 	TRex = table.freeze({
 		-- Over the jaws as they shut on the body, the bites and the swallow from above, then down in front of him for
 		-- the bricks hacked out, and back. It outlasts his clip (7.75 s).
@@ -476,7 +832,7 @@ BossesCore.EXECUTION_SHOTS = table.freeze({
 -- starts, the ending's once it is settled (the kit's Trigger less its Lock), so a beat in both endings after that is
 -- written in both. Picked by the user from rendered previews (2026-11-28, execution_first_person.py's SLOW): the
 -- same beats in every player's view, first person or third.
-BossesCore.EXECUTION_SLOW = table.freeze({
+BossesCore.EXECUTION_SLOW = likeTRex({
 	TRex = table.freeze({
 		-- the stamp that throws the body up
 		Open = table.freeze({ slowBeat(0.88, 0.35, 0.05, 0.2, 0.3) }),
@@ -695,7 +1051,7 @@ function BossesCore.TurnClip(animationSet: string, delta: number): (number?, str
 			best, bestOff = angle, off
 		end
 	end
-	return best, `Turn{if delta > 0 then "L" else "R"}{best}`
+	return best, `{TURN_NAMES[animationSet] or "Turn"}{if delta > 0 then "L" else "R"}{best}`
 end
 
 -- How much of its turn (0 to 1) a turn on clip `angle` has made `seconds` in: the clip's own curve, fast while a foot

@@ -6,8 +6,9 @@
 -- (four potions tossed off its palms onto the round table between them, free, one a player a stall: DRINK), then the
 -- Mythic Chest bursts up out of its hole behind it (where paid random items are allowed). One BUY prompt
 -- glides to the good under the crosshair, the good's price on its plate and its tip over it: held, it buys, refused
--- here with a word, a shake, a shrug (and the HUD's Gold packs beckoning) when the Gold is short; bought, its copy
--- flies to its buyer and GOOBER snaps a fresh one onto its pad while stock is left, or tips its cap. The dice: GOOBER
+-- here with a word, a shake, a shrug (and the HUD's Gold packs beckoning) when the Gold is short; bought, a vase opens
+-- and what is in it flies to its buyer (a relic's copy as it is), and GOOBER snaps a fresh one in while stock is left, or
+-- tips its cap. The dice: GOOBER
 -- sweeps the counter clear and deals a new one. Stepping into the shredder's ring with relics opens the squad screen,
 -- its DROP reading SELL; a relic sold is thrown into its hopper as GOOBER flinches, chewed down into the rollers
 -- (Shred), then its Gold pours out of the chute as the machine kicks. A trail on the floor leads a player to the stall
@@ -32,6 +33,7 @@ local MutationController = require(script.Parent.MutationController)
 local RelicsController = require(script.Parent.RelicsController)
 local ChestShow = require(script.ChestShow)
 local Clips = require(script.Clips)
+local Cave = require(script.Cave)
 local Cues = require(script.Cues)
 local Drink = require(script.Drink)
 local Goods = require(script.Goods)
@@ -39,6 +41,8 @@ local Pieces = require(script.Pieces)
 local Rig = require(script.Rig)
 local Robot = require(script.Robot)
 local Shred = require(script.Shred)
+local Vases = require(script.Vases)
+local bore = require(script.Parent.Parent.Utils.bore)
 local chestHoleFx = require(script.Parent.Parent.Utils.chestHoleFx)
 local meteorFx = require(script.Parent.Parent.Utils.meteorFx)
 local nearTip = require(script.Parent.Parent.Utils.nearTip)
@@ -135,15 +139,18 @@ local Tune = table.freeze({
 	CHEST_FOOT = 2.6,
 	-- The room the BUY plate keeps for a price on its far end: PRICE_PX letters (WorldPrompt's), the coin PRICE_COIN of
 	-- them wide with its gap and air, each digit PRICE_DIGIT.
-	PRICE_PX = 34,
+	PRICE_PX = WorldPrompt.PRICE_TEXT,
 	PRICE_COIN = 1.6,
 	PRICE_DIGIT = 0.66,
-	-- The BUY prompt goes to the good the crosshair is nearest (its angle off the camera's look, degrees), of those
-	-- within StallCore's REACH of the body, each stud from the body counting BODY_WEIGHT degrees; it moves off the good
-	-- it is on only for one STICK degrees better. Its anchor glides there at GLIDE (a share of the way a second, as
-	-- 1 - exp(-GLIDE dt)), and its reach is GLIDE_ROOM more, as the anchor may still be on its way.
+	-- The BUY prompt goes to the good the crosshair is nearest (its angle off the camera's look, degrees), of those within
+	-- StallCore's REACH of the body, or its LOOK_REACH for one within LOOK degrees of the crosshair; each stud from the body
+	-- counts BODY_WEIGHT degrees. The good it is on is let go only for one STICK degrees better, and keeps it STICK degrees
+	-- and STICK_STUDS past those edges, so it never flickers there. Its anchor glides at GLIDE (a share of the way a second,
+	-- as 1 - exp(-GLIDE dt)), and its reach is GLIDE_ROOM more, as the anchor may still be on its way.
 	BODY_WEIGHT = 1,
+	LOOK = 12,
 	STICK = 4,
+	STICK_STUDS = 0.6,
 	GLIDE = 16,
 	GLIDE_ROOM = 3,
 	-- The prices stand a size in the world, as Survive a Million Monkeys' do (nearer, bigger): letters PRICE_STUDS tall,
@@ -181,6 +188,8 @@ local Tune = table.freeze({
 	-- The Mythic Chest's pop throws its Gold and its Gems up out of its mouth in fountains of CHEST_COINS and
 	-- CHEST_GEMS pieces, their numbers over it NUMBERS_UP studs.
 	CHEST_COINS = 30,
+	-- What an opened bottle wears is kept drawn this far under the potion table's foot, below the floor.
+	KEPT_UNDER = 3,
 	-- The shredder comes up this long after the potion table, both on GOOBER's two-handed push.
 	SHREDDER_AFTER = 0.16,
 	CHEST_GEMS = 24,
@@ -264,15 +273,11 @@ local buyGood: Goods.TGood? = nil
 local isBuyShown = false
 -- What the BUY prompt and its anchor were last written: whether it is on, where the anchor stands, the price on its
 -- plate and whether this player could pay it (nothing is written again until one changes).
-local isBuyOn = false
-local buyAt = Vector3.zero
-local buyPrice = -1
-local canBuyPrice = false
+local buyShown = { IsOn = false, At = Vector3.zero, Price = -1, CanPay = false }
 local isChestNear = false
 -- What the tip shows, as last written to nearTip (written only on a change): the good or the chest (nil: none), the
 -- good's stock left, the copies this player holds and their rolls.
-local nearShown: any = nil
-local nearLeft, nearOwned, nearRolls = -1, -1, -1
+local nearShown = { Of = nil :: any, Left = -1, Owned = -1, Rolls = -1 }
 local clock = 0
 -- Whether the stall's own assets are in (warmStall) and this rest's goods' models (warmDealt, counted by the rest it
 -- was asked for), and the stall's setting up waiting for them (since, the clock).
@@ -287,10 +292,12 @@ local lastFrameAt = os.clock()
 local signFrom = Pieces.SignFrom()
 -- Each buyer's look while their chest is with them (StallService's ChestFacing), laid flat.
 local chestLooks: { [Player]: Vector3 } = {}
--- This player's chest abilities in their vases (ChestAbility), oldest first: each is handed its hotbar copy's landing
--- (AbilityController.Arrival) as the copy comes, called as the vase reaches the body.
-type TVase = { Id: number, Land: ((at: Vector3?) -> ())?, HasLanded: boolean }
-local vases: { TVase } = {}
+-- This player's chest abilities (ChestAbility), oldest first: each is handed its hotbar copy's landing
+-- (AbilityController.Arrival) as the copy comes, called as it reaches the body.
+type TChestGood = { Id: number, Land: ((at: Vector3?) -> ())?, HasLanded: boolean }
+local chestGoods: { TChestGood } = {}
+-- The vases this player has bought out of.
+local vases = Vases.New()
 
 local function keyOf(stand: number, pad: number): number
 	return stand * 16 + pad
@@ -427,7 +434,8 @@ local function tipOf(good: Goods.TGood, left: number, owned: number): nearTip.TI
 		local ability = DataCore.Abilities.ById[good.Id] :: TData.TAbility?
 		if not ability then return nil end
 		local owner = AbilitiesCore.OwnerOf(ability)
-		local look = if owner then Theme.RaritiesByNumber[owner.Rarity] else nil
+		-- A class's rarity is its name.
+		local look = if owner then Theme.Rarities[owner.Rarity] else nil
 		local accent = if look then look.Accent else Palette.Violet
 		return {
 			Title = string.upper(ability.Name),
@@ -496,8 +504,8 @@ local function stepNearGood()
 	local placed = pieces
 	local chest = if placed then placed.Chest else nil
 	if isChestNear and chest then
-		if nearShown == chest then return end
-		nearShown = chest
+		if nearShown.Of == chest then return end
+		nearShown.Of = chest
 		nearTip.Set("Stall", {
 			Info = chestTip(),
 			At = chest.Frame.Position + UP * Tune.CHEST_MIDDLE,
@@ -507,16 +515,18 @@ local function stepNearGood()
 	end
 	local good = if isBuyShown then buyGood else nil
 	if not good or good.LeftAt then
-		if nearShown == nil then return end
-		nearShown = nil
+		if nearShown.Of == nil then return end
+		nearShown.Of = nil
 		nearTip.Set("Stall", nil)
 		return
 	end
 	local slot = slotOf(good.Stand, good.Pad)
 	local left = StallTune.STOCK - (if slot then bought[slot] or 0 else 0)
 	local owned = if good.Kind == "Relic" then RelicsController.Copies(LocalPlayer, good.Id) else 0
-	if good == nearShown and left == nearLeft and owned == nearOwned and rolls == nearRolls then return end
-	nearShown, nearLeft, nearOwned, nearRolls = good, left, owned, rolls
+	local shown = nearShown
+	local isSame = good == shown.Of and left == shown.Left and owned == shown.Owned and rolls == shown.Rolls
+	if isSame then return end
+	nearShown = { Of = good, Left = left, Owned = owned, Rolls = rolls }
 	local info = tipOf(good, left, owned)
 	-- Over the good, where its price stood (the price is on the plate meanwhile).
 	nearTip.Set("Stall", if info then { Info = info, At = good.PriceAt, Around = 0 } else nil)
@@ -621,7 +631,7 @@ end
 
 -- A good's prompt held: asked of the server, or refused here with why.
 local function onPress(good: Goods.TGood)
-	if good.LeftAt or stale[good] or isSoldOut(good) then return end
+	if good.LeftAt or stale[good] or isSoldOut(good) or Goods.IsOpening(good) then return end
 	local price = priceOf(good)
 	if not price then return end
 	if MatchController.Gold < price then
@@ -846,26 +856,24 @@ local function rerollAct(): Robot.TAct
 	}
 end
 
--- A good set down again after a buy: GOOBER snaps its fingers and points to it; dropped on if it cannot.
-local function restock(stand: number, pad: number)
-	local good = newGood(stand, pad)
-	if not good then return end
+-- GOOBER snaps its fingers and points to `pad` of `stand`: `onSnap` on the snap, `onCancel` if he cannot.
+local function snapAt(stand: number, pad: number, onSnap: (() -> ())?, onCancel: (() -> ())?)
 	local isLeft = if stand == EStands.Relics then pad < StallCore.DICE_PAD else stand == EStands.Abilities
 	local side = if isLeft then "L" else "R"
-	local isSet = false
+	local hasSnapped = false
 	act({
 		Clip = if isLeft then "SnapLeft" else "SnapRight",
 		IsBusy = false,
 		OnEvent = function(event: string)
-			if event ~= "Snap" or isSet then return end
-			isSet = true
-			Goods.Drop(good, clock)
+			if event ~= "Snap" or hasSnapped then return end
+			hasSnapped = true
+			if onSnap then onSnap() end
 			sparkleAt(robotPoint(`IndexTip{side}`, `Pinch{side}`), 6)
 		end,
 		OnCancel = function()
-			if isSet then return end
-			isSet = true
-			Goods.Drop(good, clock + Tune.RESTOCK)
+			if hasSnapped then return end
+			hasSnapped = true
+			if onCancel then onCancel() end
 		end,
 	})
 end
@@ -894,7 +902,7 @@ local function newBuyPrompt(placed: Pieces.TPieces)
 	-- X and the face buttons are abilities and the jump; the stick's press is free (the pod's, the pad's).
 	prompt.GamepadKeyCode = Enum.KeyCode.ButtonL3
 	prompt.HoldDuration = StallTune.HOLD
-	prompt.MaxActivationDistance = StallTune.REACH + Tune.GLIDE_ROOM
+	prompt.MaxActivationDistance = StallTune.LOOK_REACH + Tune.GLIDE_ROOM
 	prompt.RequiresLineOfSight = false
 	prompt.Exclusivity = Enum.ProximityPromptExclusivity.OneGlobally
 	prompt.Enabled = false
@@ -910,7 +918,7 @@ local function newBuyPrompt(placed: Pieces.TPieces)
 		isBuyShown = false
 	end)
 	buyPrompt, buySpot, buyGood, isBuyShown = prompt, spot, nil, false
-	isBuyOn, buyAt, buyPrice, canBuyPrice = false, spot.Position, -1, false
+	buyShown = { IsOn = false, At = spot.Position, Price = -1, CanPay = false }
 end
 
 -- The plate wide enough for every good's name, so it keeps its size as it glides from one to the next.
@@ -956,22 +964,30 @@ local function stepBuy(root: BasePart?, dt: number)
 		for _, good in goods do
 			-- Judged by the good itself, never by whether its price shows: the picked one's price leaves for the plate,
 			-- and testing that flipped the prompt between two goods every frame.
-			if not good.HasLanded or good.LeftAt or stale[good] or isSoldOut(good) then continue end
+			local isOpening = Goods.IsOpening(good)
+			if not good.HasLanded or good.LeftAt or stale[good] or (isSoldOut(good) and not isOpening) then continue end
 			local distance = ((good.Rest.Position - root.Position) * Vector3.new(1, 0, 1)).Magnitude
-			if distance > StallTune.REACH then continue end
+			local stick, room = 0, 0
+			if good == current then
+				stick, room = Tune.STICK, Tune.STICK_STUDS
+			end
+			if distance > StallTune.LOOK_REACH + room then continue end
 			-- From a counter's front only: behind it is GOOBER's side, and the chest's. The table is walked all round.
 			if good.Stand ~= EStands.Potions and good.Rest:PointToObjectSpace(root.Position).Z > 0 then continue end
 			local toward = good.Rest.Position + UP * good.Middle - eye
 			local off = math.deg(math.acos(math.clamp(look:Dot(toward.Unit), -1, 1)))
-			local score = off + Tune.BODY_WEIGHT * distance - (if good == current then Tune.STICK else 0)
+			if distance > StallTune.REACH and off > Tune.LOOK + stick then continue end
+			local score = off + Tune.BODY_WEIGHT * distance - stick
 			if score < bestScore then
 				best, bestScore = good, score
 			end
 		end
 	end
+	-- The one looked at is opening: no prompt until it can be bought again, never the next one's under the same press.
+	if best and Goods.IsOpening(best) then best = nil end
 	local isOn = best ~= nil
-	if isBuyOn ~= isOn then
-		isBuyOn = isOn
+	if buyShown.IsOn ~= isOn then
+		buyShown.IsOn = isOn
 		prompt.Enabled = isOn
 	end
 	for _, good in goods do
@@ -983,8 +999,8 @@ local function stepBuy(root: BasePart?, dt: number)
 	end
 	local price = priceOf(best) or 0
 	local canPay = MatchController.Gold >= price
-	if price ~= buyPrice or canPay ~= canBuyPrice then
-		buyPrice, canBuyPrice = price, canPay
+	if price ~= buyShown.Price or canPay ~= buyShown.CanPay then
+		buyShown.Price, buyShown.CanPay = price, canPay
 		WorldPrompt.SetPrice(prompt, {
 			Text = if price == 0 then Translate.T("FREE") else UiComponents.Commas(price),
 			Accent = if price == 0 then Palette.Green elseif canPay then Palette.Gold else Tune.SHORT,
@@ -1002,15 +1018,15 @@ local function stepBuy(root: BasePart?, dt: number)
 		buyGood = best
 		-- From nothing it stands there at once; from another good it glides across.
 		if not current or not isBuyShown then
-			buyAt = target
+			buyShown.At = target
 			spot.CFrame = CFrame.new(target)
 			return
 		end
 	end
-	if buyAt == target then return end
-	local next = buyAt:Lerp(target, 1 - math.exp(-Tune.GLIDE * dt))
-	buyAt = if (next - target).Magnitude < 0.02 then target else next
-	spot.CFrame = CFrame.new(buyAt)
+	if buyShown.At == target then return end
+	local next = buyShown.At:Lerp(target, 1 - math.exp(-Tune.GLIDE * dt))
+	buyShown.At = if (next - target).Magnitude < 0.02 then target else next
+	spot.CFrame = CFrame.new(buyShown.At)
 end
 
 -- ============================== The Mythic Chest
@@ -1336,7 +1352,7 @@ local function stepGoods(placed: Pieces.TPieces, camera: Vector3)
 		Pieces.SetTag(placed, good.Stand, good.Pad, isOn and not isOut, clock)
 		-- A potion's comes on as it catches it.
 		local isLit = if good.Kind == "Potion" then Goods.IsCaught(good, clock) else good.HasLanded
-		lightPad(placed, good.Stand, good.Pad, isLit and not isOut and not good.LeftAt)
+		lightPad(placed, good.Stand, good.Pad, isLit and (not isOut or Goods.IsOpening(good)) and not good.LeftAt)
 	end
 	stepNearGood()
 	for index = #leaving, 1, -1 do
@@ -1408,7 +1424,12 @@ local function clear()
 	waiting = nil
 	table.clear(building)
 	local show = robotShow
-	if show then Cues.Clear(show.Cues) end
+	if show then
+		Cues.Clear(show.Cues)
+		if show.Cave then Cave.Destroy(show.Cave) end
+	end
+	-- Before the calls are cleared: whatever was in the air is its buyer's now.
+	Vases.Clear(vases)
 	for _, good in goods do
 		Goods.Destroy(good)
 	end
@@ -1469,7 +1490,7 @@ local function step(dt: number)
 	-- Its fire goes out as it shrinks into the sky. Far over the play it is scenery: fed to the budget at the camera's
 	-- focus, so its height does not cull it (VFX.md 67).
 	local isFading = show.Exit ~= nil or show.IsGone
-	local view = if Robot.IsAway(show, clock) then Workspace.CurrentCamera else nil
+	local view = if not show.Cave and Robot.IsAway(show, clock) then Workspace.CurrentCamera else nil
 	local budgetAt = if view then view.Focus.Position else nil
 	Pieces.Thrust(placed, show.Power, dt, isFading, budgetAt)
 
@@ -1489,6 +1510,7 @@ local function step(dt: number)
 	stepBuy(root, dt)
 	stepPrices()
 	stepGoods(placed, camera)
+	Vases.Step(vases, dt, camera)
 	stepFlights()
 	stepSales(placed, dt)
 	stepRing(placed, root)
@@ -1497,9 +1519,8 @@ local function step(dt: number)
 
 	-- Gone once GOOBER has flown, its goods have dropped out and the chest is home.
 	local chest = chestShow
-	if show.IsGone and #leaving == 0 and #flights == 0 and #sales == 0 and not (chest and ChestShow.IsBusy(chest)) then
-		clear()
-	end
+	local isQuiet = #leaving == 0 and #flights == 0 and #sales == 0 and not Vases.IsBusy(vases)
+	if show.IsGone and isQuiet and not (chest and ChestShow.IsBusy(chest)) then clear() end
 end
 
 -- The relics of `ids` by their place on the counter (an id this client does not know leaves its pad empty).
@@ -1534,6 +1555,11 @@ local function warmStall()
 	for _, one in Clips.Robot :: { [string]: Clips.TClip } do
 		table.insert(clipIds, `rbxassetid://{one.Id}`)
 	end
+	if bore.HasRoof() then
+		for _, one in Clips.RobotCave :: { [string]: Clips.TClip } do
+			table.insert(clipIds, `rbxassetid://{one.Id}`)
+		end
+	end
 	for _, one in Clips.Chest :: { [string]: Clips.TClip } do
 		table.insert(clipIds, `rbxassetid://{one.Id}`)
 	end
@@ -1562,6 +1588,8 @@ local function warmDealt(relicList: { TData.TRelic }, abilityList: { TData.TAbil
 	for _, potion in potionList do
 		local found = Goods.BottleOf(potion)
 		if found then table.insert(asked, found) end
+		local open = Drink.OpenedOf(Goods.BottleName(potion))
+		if open then table.insert(asked, open) end
 	end
 	local rest = opened
 	task.spawn(function()
@@ -1586,7 +1614,8 @@ local function arrive(placed: Pieces.TPieces)
 		OnEvent = function(event: string)
 			local at = robot.Frame.Position
 			if event == "Brake" then
-				upgradePodFx.Shock(robotPoint("Thruster") or at, -UP)
+				-- The cave's brakes on the light of its windows (Cave).
+				if not show.Cave then upgradePodFx.Shock(robotPoint("Thruster") or at, -UP) end
 			elseif event == "Stop" then
 				-- Its screen boots as it comes to a stop over the floor.
 				local current = face
@@ -1668,6 +1697,7 @@ end
 local function setUp(frames: { CFrame }, hasChest: boolean)
 	local placed = Pieces.New(frames, false)
 	pieces = placed
+	Drink.Keep(StallCore.StandFrame(placed.Frames, EStands.Potions) * CFrame.new(0, -Tune.KEPT_UNDER, 0), placed.Folder)
 	leftAt = nil
 	table.insert(building, function()
 		newFace(placed)
@@ -1677,6 +1707,10 @@ local function setUp(frames: { CFrame }, hasChest: boolean)
 			table.insert(building, function()
 				local good = newGood(stand, pad)
 				if good then writePrice(good, MatchController.Gold) end
+			end)
+			table.insert(building, function()
+				local good = goodOn(stand, pad)
+				if good then Vases.Warm(good) end
 			end)
 		end
 	end
@@ -1691,6 +1725,12 @@ local function buildSlice()
 		local job = table.remove(building, 1) :: () -> ()
 		job()
 	end
+end
+
+-- Where the good on `stand`'s `pad` stands, nil with no stall up: the benchmark's way to it.
+function StallController.PadAt(stand: number, pad: number): Vector3?
+	local placed = pieces
+	return if placed then StallCore.GoodAt(placed.Frames, stand, pad) else nil
 end
 
 -- ============================== Wiring
@@ -1710,20 +1750,24 @@ StallController.OnStart = function()
 		local show = chestShow
 		return if show then ChestShow.Ride(show, player, from) else nil
 	end
-	-- Its abilities too, in their vases (ChestAbility): their hotbar copies wait for them to reach the body.
-	AbilityController.Arrival = function(ability: TData.TAbility, _from: Vector3, land: (at: Vector3?) -> ()): boolean
-		for index, vase in vases do
-			if vase.Id ~= ability.Id or vase.Land then continue end
-			if vase.HasLanded then
-				table.remove(vases, index)
+	-- Its abilities too (ChestAbility): their hotbar copies wait for them to reach the body. One bought at its stand waits
+	-- for its vase to let it go (Bought comes right after its copy's word).
+	AbilityController.Arrival = function(ability: TData.TAbility, from: Vector3, land: Vases.TLand): boolean
+		local placed = pieces
+		if placed and Vases.Await(vases, placed.Frames, ability.Id, from, land) then return true end
+		for index, good in chestGoods do
+			if good.Id ~= ability.Id or good.Land then continue end
+			if good.HasLanded then
+				table.remove(chestGoods, index)
 				return false
 			end
-			vase.Land = land
+			good.Land = land
 			return true
 		end
 		return false
 	end
 	Drink.Pose()
+	Drink.OnBeat = Cues.Drink
 	-- Fetched with the run, so the first rest's stall is ready when it comes.
 	task.defer(warmStall)
 	HudController.SetSellCorner(nil, function(relicId: number)
@@ -1849,7 +1893,6 @@ local function drinkPotion(buyer: Player, pad: number, count: number, good: Good
 		local slot = slotOf(EStands.Potions, pad)
 		if slot then bought[slot] = count end
 		moodUntil = 0
-		Cues.Play("Bought", rest.Position)
 		if good then
 			Goods.Destroy(good)
 			goods[keyOf(EStands.Potions, pad)] = nil
@@ -1863,14 +1906,15 @@ local function drinkPotion(buyer: Player, pad: number, count: number, good: Good
 		end
 		thankFor(StallCore.POTION_RARITY)
 	end
-	local bottle = Goods.BottleAt(potion, rest, placed.Folder)
+	local bottle, scale = Goods.BottleAt(potion, rest, placed.Folder)
 	local color = DataCore.Shards.ById[potion.Shards[1]].Color
-	local isDrunk = Drink.Start(buyer, bottle, isMine, color, onPower)
+	local isDrunk = Drink.Start(buyer, bottle, Goods.BottleName(potion), scale, isMine, color, onPower)
 	if not isDrunk and onPower then onPower() end
 end
 
--- Somebody bought a good: its copy flies to them; for this player, the pad's stock goes down and GOOBER sets a fresh
--- one down while there is stock left, or tips its cap.
+-- Somebody bought a good. For this player its vase opens (Vases); a relic rises out of its pad in its own light
+-- (relicShow, the server's Grant) and its pad's stock goes down, GOOBER setting a fresh one down while there is stock
+-- left, or tipping its cap. What another buys flies to them as the pod's orb: their vase is theirs alone.
 ServerNetworkStall.Bought.On(function(buyer: Player, stand: number, pad: number, count: number)
 	local good = goodOn(stand, pad)
 	local isMine = buyer == LocalPlayer
@@ -1878,25 +1922,60 @@ ServerNetworkStall.Bought.On(function(buyer: Player, stand: number, pad: number,
 		drinkPotion(buyer, pad, count, good)
 		return
 	end
-	if not good then return end
+	local ability = if isMine and stand == EStands.Abilities then abilities[pad] else nil
+	local land = if ability then Vases.Landing(vases, ability.Id) else nil
+	if not good then
+		if land then land(nil) end
+		return
+	end
 	local from = Goods.At(good)
 	if isMine then
 		local slot = slotOf(stand, pad)
 		if slot then bought[slot] = count end
 		moodUntil = 0
+		local isLast = count >= StallTune.STOCK
+		local info = if good.Kind == "Relic" then nil else tipOf(good, 0, 0)
+		local isOpened = Vases.Open(vases, {
+			Good = good,
+			Info = info,
+			IsLast = isLast,
+			Land = land,
+			RootOf = function(): BasePart?
+				return selfRoot
+			end,
+			Clock = function(): number
+				return clock
+			end,
+			Calls = calls,
+			OnOpen = function()
+				if isLast then
+					thankFor(good.Rarity)
+				else
+					snapAt(stand, pad)
+				end
+			end,
+		})
+		if isOpened then return end
+
 		Cues.Play("Bought", from)
 		Goods.Leave(good, clock)
 		goods[keyOf(stand, pad)] = nil
 		table.insert(leaving, good)
 		sparkleAt(from, 6 + 2 * good.Rarity)
-		if count < StallTune.STOCK then
-			restock(stand, pad)
-		else
+		if good.Kind ~= "Relic" then Vases.Toast(good, info, Tune.FLY) end
+		if land then land(from) end
+		if isLast then
 			thankFor(good.Rarity)
+		else
+			-- A fresh one set down on GOOBER's snap; dropped on if he cannot.
+			local again = newGood(stand, pad)
+			snapAt(stand, pad, function()
+				if again then Goods.Drop(again, clock) end
+			end, function()
+				if again then Goods.Drop(again, clock + Tune.RESTOCK) end
+			end)
 		end
 	end
-	-- A relic rises out of its pad in its own light (relicShow, the server's Grant); an ability flies into the HUD's
-	-- slot for its buyer. A card, and anything bought by another, flies to its buyer as the pod's orb.
 	if good.Kind == "Relic" or (good.Kind == "Ability" and isMine) then return end
 	local rarity, color = good.Rarity, good.Color
 	table.insert(flights, {
@@ -1983,8 +2062,8 @@ ServerNetworkStall.ChestBought.On(function(buyer: Player)
 	})
 end)
 
--- Somebody's chest spits out a one-use ability: it comes out in its vase (the stand's, the glass its class's colour)
--- and rides the chest in its light as a relic does, then flies into them. This player's own copy waits off the hotbar
+-- Somebody's chest spits out a one-use ability: it rides the chest in its light (its class's colour) as a relic does,
+-- then flies into them. This player's own copy waits off the hotbar
 -- until it lands (its Charges come right after this, AbilityController.Arrival).
 ServerNetworkStall.ChestAbility.On(function(buyer: Player, abilityId: number)
 	local show = chestShow
@@ -1993,18 +2072,18 @@ ServerNetworkStall.ChestAbility.On(function(buyer: Player, abilityId: number)
 	if not show or not placed or not ability then return end
 	local ride = ChestShow.Ride(show, buyer, nil)
 	if not ride then return end
-	local body, shell, tint, rarity = Goods.Vase(ability, placed.Folder)
-	local vase: TVase? = if buyer == LocalPlayer then { Id = abilityId, Land = nil, HasLanded = false } else nil
-	if vase then table.insert(vases, vase) end
-	relicShow.PlayBody(rarity, body, shell, tint, ChestShow.MouthOf(show), function(): BasePart?
+	local body, tint, rarity = Goods.Bare(ability, placed.Folder)
+	local good: TChestGood? = if buyer == LocalPlayer then { Id = abilityId, Land = nil, HasLanded = false } else nil
+	if good then table.insert(chestGoods, good) end
+	relicShow.PlayBody(rarity, body, tint, ChestShow.MouthOf(show), function(): BasePart?
 		return rootOf(buyer)
 	end, function()
-		if not vase then return end
-		vase.HasLanded = true
-		local land = vase.Land
+		if not good then return end
+		good.HasLanded = true
+		local land = good.Land
 		if not land then return end
-		local index = table.find(vases, vase)
-		if index then table.remove(vases, index) end
+		local index = table.find(chestGoods, good)
+		if index then table.remove(chestGoods, index) end
 		local root = rootOf(buyer)
 		land(if root then root.Position else nil)
 	end, false, ride, "Ability")
@@ -2074,6 +2153,8 @@ ServerNetworkStall.Closed.On(function()
 			if event == "Crouch" then
 				Pieces.Sink(placed, clock)
 			elseif event == "Launch" then
+				local show = robotShow
+				if show and show.Cave then return end
 				upgradePodFx.Lift(robotFeet())
 				upgradePodFx.Shock(robotPoint("Thruster") or placed.Robot.Frame.Position, UP)
 			end

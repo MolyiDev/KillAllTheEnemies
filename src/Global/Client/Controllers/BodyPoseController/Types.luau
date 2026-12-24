@@ -46,8 +46,9 @@ export type TSeatPose = {
 export type TAct = { Turn: CFrame, Share: number, Want: CFrame?, Look: Vector3? }
 
 -- What a drink has its drinker do this frame (BodyPoseController.DrinkOf): the head's and the chest's lean (radians, + back),
--- where the left palm is (the torso's space, at an avatar's own size) and how much of that arm is the drink's (0 to 1).
-export type TDrink = { Head: number, Chest: number, Palm: Vector3, Share: number }
+-- the head's turn (+ to the left), where the left palm is (the torso's space, at an avatar's own size) and how much of that
+-- arm is the drink's (0 to 1).
+export type TDrink = { Head: number, Turn: number, Chest: number, Palm: Vector3, Share: number }
 
 export type TRig = {
 	Model: Model,

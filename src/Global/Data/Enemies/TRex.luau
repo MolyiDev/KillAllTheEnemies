@@ -4,14 +4,14 @@ local EShardsIds = require(ReplicatedStorage.Types.Enums.Data.EShardsIds)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local TData = require(ReplicatedStorage.Types.TData)
 
--- The Skeleton T-Rex (PlanBosses.md): Baseplate's principal boss. What it does is decided by where
--- its target stands round it: a bite in front, the tail behind, a stamp on any side close in, a charge at a runner, a
--- volley of spines at the back line, a dive at anyone it cannot walk to or keeps away. At each quarter of its health
--- gone it raises four guards and shields itself; under 50% its moves grow, and the lower its health the faster it all
--- comes (Tempo). Every time below is read off its clips (Assets/models/Bosses/TRex/anim/clips.json) and every reach off its poses at impact:
--- the snout bites 26.9 studs ahead of Root, the tail sweeps 18.3 behind it (the rig at 0.875 of delivered:
--- ReplicatedStorage.Models.Enemies.TRex is ScaleTo'd 1.25 over the 0.7 it was built at). No hit is worth a full
--- health bar at wave 45 (30 x 2.76 = 83 at most).
+-- The Skeleton T-Rex (PlanBosses.md): the second boss, harder than the Spider Queen (Balance.md section 8). What it
+-- does is decided by where its target stands round it: a bite in front, the tail behind, a stamp on any side close in,
+-- a charge at a runner, a volley of spines at the back line, a dive at anyone it cannot walk to or keeps away. At each
+-- quarter of its health gone it raises four guards and shields itself; under 50% its moves grow, and the lower its
+-- health the faster it all comes (Tempo). Every time below is read off its clips
+-- (Assets/models/Bosses/TRex/anim/clips.json) and every reach off its poses at impact: the snout bites 26.9 studs ahead
+-- of Root, the tail sweeps 18.3 behind it (the rig at 0.875 of delivered: ReplicatedStorage.Models.Enemies.TRex is
+-- ScaleTo'd 1.25 over the 0.7 it was built at). No hit is worth a full health bar at wave 45 (30 x 2.76 = 83 at most).
 local data: TData.TEnemy = {
 	Id = EEnemiesIds.TRex,
 	Name = "Skeleton T-Rex",
@@ -42,7 +42,7 @@ local data: TData.TEnemy = {
 		{ Ahead = -18.5, Bottom = 7, Height = 7, Radius = 2.5 },
 	},
 	Mass = 50,
-	BaseMaxHealth = 3300,
+	BaseMaxHealth = 4850,
 	BaseDamage = 30,
 	BaseMovementSpeed = 13,
 	Attacks = {
@@ -141,7 +141,7 @@ local data: TData.TEnemy = {
 			Beats = { 0.9, 1.5, 2.1 },
 			Length = 2.9,
 			Cooldown = 8,
-			DamageScale = 0.45,
+			DamageScale = 0.6,
 			HealthAbove = 0.5,
 			AnimationName = "Barrage",
 		},
@@ -158,7 +158,7 @@ local data: TData.TEnemy = {
 			Beats = { 0.9, 1.5, 2.1, 2.7 },
 			Length = 3.5,
 			Cooldown = 8,
-			DamageScale = 0.45,
+			DamageScale = 0.6,
 			HealthBelow = 0.5,
 			AnimationName = "Barrage4",
 		},
@@ -185,8 +185,11 @@ local data: TData.TEnemy = {
 			DamageScale = 0.5,
 			-- The boss bar's segments: it roars at each quarter of its health gone.
 			HealthLines = { 0.75, 0.5, 0.25 },
-			Summons = EEnemiesIds.FossilGuard,
+			Summons = EEnemiesIds.LongNeck,
 			Count = 4,
+			-- 90 health, 18 damage and 15 Gold before the wave's scaling: what his guards always had, so the party breaks
+			-- the shield in the time it always took.
+			Raised = { Health = 0.15, Damage = 0.6, Gold = 0.5 },
 			ShieldSeconds = 25,
 			AnimationName = "Summon",
 		},
@@ -200,8 +203,10 @@ local data: TData.TEnemy = {
 		Title = "SKELETON T-REX",
 		Subtitle = "THE BONE TYRANT",
 		Icon = EIcons.SkeletonTRex,
-		TempoStart = 1.15,
-		TempoEnd = 0.7,
+		-- Harder by coming more often, and by its spines' damage from afar, where its clips' own lengths hold its pace: its
+		-- wind-ups are at the least a player can answer (WindupTempoMin).
+		TempoStart = 1,
+		TempoEnd = 0.6,
 		WindupTempoMin = 0.9,
 		OpeningSeconds = 2.5,
 		TurnRate = 90,

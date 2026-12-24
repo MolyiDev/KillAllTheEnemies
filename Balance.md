@@ -450,17 +450,49 @@ in time, and that stays under the starter a player holds by then with no card (t
 
 | Boss, wave | Summons | Time | Needed a second, solo (2026-12-16) |
 | --- | --- | --- | --- |
-| T-Rex, 20 | 4 Fossil Guards (90 each) | 25 s | 150 |
-| Spider Queen, 40 | 4 Egg Sacs (70 each) | 20 s, about 7 s of it running between them | 779 |
-| T-Rex, 60 | 4 Fossil Guards | 25 s | 922 |
+| Spider Queen, 20 | 4 Egg Sacs (70 each) | 20 s, about 7 s of it running between them | 224 |
+| T-Rex, 40 | 4 Long Necks as he raises them (90 each: 600 x `Raised.Health` 0.15) | 25 s | 521 |
+| Spider Queen, 60 | 4 Egg Sacs | 20 s, 7 of it running | 1,378 (over the bare Minigun; the average hand has 2,455) |
 
 Summons take the wave's and the party's health scale (`RoundCore.GetSummonHealthScale`, put on the boss as
 `Components.SummonScale` by `RoundService`), never what a later boss has over it (section 9): a shield asks the same of
 the guns at every boss. A party's need a second grows with its size.
 
+### The Queen first, the T-Rex harder (2026-12-23)
+
+The user's: the two trade places (PlanBosses.md, "The roster and the rotation") and **the T-Rex is the harder one**. Harder is
+four numbers, and none of them is a shorter warning than a player can answer:
+
+| | Spider Queen (before) | T-Rex (before) |
+| --- | --- | --- |
+| `BaseMaxHealth` | 3,300 (4,850) | 4,850 (3,300) |
+| `TempoStart` / `TempoEnd` | 1.2 / 0.85 (1.1 / 0.7) | 1 / 0.6 (1.15 / 0.7) |
+| `WindupTempoMin` | 0.95 (0.9) | 0.9, as it was |
+| A spine's `DamageScale` | | 0.6 (0.45) |
+| Moves a minute, near / far | 13.8 / 10.7 (15.0 / 11.8) | 24.9 / 11.0 (23.3 / 10.8) |
+| Damage a minute on one who dodges none, wave 20, near / far | 948 / 730 (1,023 / 800) | 1,295 / 814 (1,208 / 714) |
+
+- **On the same wave he has 1.47 times her health and throws 37% more up close, 12% more from afar.** Met in their turns he also hits
+  for wave 40's damage. Before, from afar, she threw more than he did.
+- **The slots kept their minutes**: a boss's health is its base times its wave's, so trading the bases left each turn's
+  health as it was (section 9's table).
+- **His warnings near death are what they were** (0.29 s left on the Chomp's worst spot): he was at the floor already.
+  What changed is that he opens quicker (the Chomp warns 0.90 s at full health, 1.03 before) and rests less.
+- **Her floor stops at 0.95**: at 1, 43% of the players running on without looking left the pounce's circle.
+- **From afar his pace cannot grow**: he is always in a move already, and a charge's skid and a dive last what their clips do. So a
+  quicker tempo gave him 1% there and shorter cooldowns nothing: his spines hit harder instead (32 at wave 20, 46 at 40), the
+  move a player gets out of from every spot at 0.4 s.
+- **On the Fossil Dig he is still the first boss, and the only one**, until the missions move to the cave: there the first fight
+  is 3:01 with the average hand (2:19 before), 3:59 with no damage card (3:01) (`MAP=FossilDig lune run tools/lune/run.luau`).
+
+`boss.luau`'s last table is the pace: its moves drawn as `BossService` draws them, on a player who stands about 8 to 20 studs
+off on any side (near) or 30 to 60 ahead (far). Not in it: the shields, the webs she slings from her line, her young, his
+guards, and the walk between moves.
+
 ### The Spider Queen (2026-11-27)
 
-Measured near death after her tuning (numbers in `Data/Enemies/SpiderQueen.luau`):
+Measured near death after her tuning (numbers in `Data/Enemies/SpiderQueen.luau`; since 2026-12-23 each warning is 5 to 9%
+longer and leaves 0.03 to 0.07 s more, above):
 
 | Move | Warning (full / near death) | Reaction left near death | Runner on autopilot hit | Blow at wave 45 (most a move) |
 | --- | --- | --- | --- | --- |
@@ -544,12 +576,14 @@ skipping, who meets the same bosses on the same waves):
 
 | Boss, wave | Health, solo | Gun | Way there | No damage card | Average hand | Damage and Fire Rate first |
 | --- | --- | --- | --- | --- | --- | --- |
-| T-Rex, 20 | 34,244 | Assault Rifle | 8:13 | 3:40 | 2:47 (0.34 of the way) | 1:57 |
-| Spider Queen, 40 | 238,526 | Minigun | 10:53 | 6:53 | 3:41 (0.34) | 3:01 |
-| T-Rex, 60 | 390,636 | Minigun | 21:14 | 11:03 | 4:45 (0.22) | 4:45 |
+| Spider Queen, 20 | 34,244 | Assault Rifle | 8:13 | 3:32 | 2:41 (0.33 of the way) | 1:54 |
+| T-Rex, 40 | 238,526 | Minigun | 10:53 | 7:02 | 3:45 (0.35) | 3:04 |
+| Spider Queen, 60 | 390,636 | Minigun | 21:14 | 10:48 | 4:39 (0.22) | 4:39 |
 
-A party of four: 2:21, 3:05 and 3:57 with the average hand, the gun steps after waves 3, 10 and 26; of two 2:30, 3:17 and
-4:13, after 3, 10 and 24. The dearest paid gun of the tier shortens the first boss to about 1:50 and the second to 1:20,
+(The bosses' rows measured again on 2026-12-23, the Queen first; with the T-Rex first 2:47, 3:41 and 4:45.)
+
+A party of four: 2:17, 3:09 and 3:52 with the average hand, the gun steps after waves 3, 10 and 26; of two 2:25, 3:21 and
+4:08, after 3, 10 and 24. The dearest paid gun of the tier shortens the first boss to about 1:50 and the second to 1:20,
 its top level to 1:23 and 1:03.
 
 ### The steps as spikes (2026-12-16)
@@ -1106,9 +1140,27 @@ day 7 of week 2):
 
 ## 11. Equipment sets
 
+**The two sets trade places (2026-12-23, the user's)**: the T-Rex is the second boss and the harder one now (section 8), so his
+pieces are Rare (4% each, a new one within 25 kills: a whole set in 28 kills half the time, never over 51) and the Queen's
+Uncommon (5%, within 15: 19, never over 31). Their strength follows, solo to wave 45 (`run.luau 1 45 <set>`):
+
+| Set | Run | Blows took | Downs | Before |
+| --- | --- | --- | --- | --- |
+| None | 27:34 | 8,742 | 57.3 | |
+| Brood (Queen, Uncommon) | 25:25 | 3,746 | 12.0 | 24:37, 1.3 downs |
+| Tyrant (T-Rex, Rare) | 24:23 | 2,012 | 5.0 | 25:44, 17.7 downs |
+
+- **The Tyrant**: the Bone Shield grows back in 10 s (20), the Stomp deals 1.5 s of the gun (1) every 3.5 s (5). The shield alone was
+  not enough: at 8 s it still went down 9.3 times and saved 14 s.
+- **The Brood**: a bite gives 8 health (18) and +3% damage (5%, 6 stacks at most as before), the Impale 0.2 s of the gun (0.4), the
+  Fangs' poison 0.1% a stack (0.2%). The heal alone moved little (6 health: 6.7 downs). The legs' stabs and the silk were left: fewer
+  stabs reads as a nerf (the user's). Taken out one at a time, the poison carried the most (24:37 to 25:27), then the
+  stacks, the Impale and the stabs.
+- The highest wave (section 9, 2026-12-22) was measured with the Tyrant as it was: not measured again.
+
 **Changed on 2026-12-22, the user's** (what is below it is from before, its method still good):
 
-- **A boss is one rarity**: every T-Rex piece Uncommon, every Spider Queen piece Rare, the next bosses Epic, Legendary and
+- **A boss is one rarity** (which is whose: swapped, above): every T-Rex piece Uncommon, every Spider Queen piece Rare, the next bosses Epic, Legendary and
   Mythic. A bigger boss gives a better colour: a child reads it at once (each boss had an Epic, a Legendary and a Mythic, so
   the second had nowhere to go). Bravo's armor, plain stats, is Common (Rare before).
 - **A set has no bonus** (`EquipmentCore.SETS` is gone): it tied the pieces' tricks together, so the whole set was the only
@@ -1135,7 +1187,7 @@ boss's, with room left for the bosses still to come.
 the whole set in every wave through `crowd.luau`'s hooks (a step a frame, each gun hit for its marks, each kill, each
 blow that lands on the player), counts the player's own health through it (max, regeneration, every heal and down),
 and adds its damage a second on a boss, at the guns' 20 to 45 studs and within its tricks' reach ("near"). Both sets
-are played on the game's numbers (`TricksCore`, the pieces' data; `worn.luau`'s `BROOD` mirrors the Brood's). Try
+are played on the game's numbers (`TricksCore`, the pieces' data). Try
 numbers without an edit: `BROOD="IMPALE_SHARE=2,POISON_STRENGTH=0.001" lune run tools/lune/run.luau ...`. Its last
 table is the run with the set: the whole clock, the health blows took, the health bites and regeneration gave back,
 the downs, and how often each trick went off. With no set worn every number of section 9 is the same.
@@ -1169,7 +1221,8 @@ it a quarter faster than the Tyrant with a third of its downs. Taken out one at 
 | The poison | the most on a boss: a stack is a share of the body's max health, so it grows with the boss (at 0.5% it doubled the Minigun on the Spider Queen) |
 | The stabs, the silk | little, as modelled |
 
-So the impale is 0.4 s of the gun and a poison stack 0.2% of max health a second (the Queen's Fangs' mark).
+So the impale was 0.4 s of the gun and a poison stack 0.2% of max health a second (the Queen's Fangs' mark); half of each since
+2026-12-23.
 **The poison is the number to watch on a boss**: a boss takes `DebuffsCore`'s `POISON_BOSS_SHARE` of it, on its whole
 health.
 
@@ -1508,8 +1561,8 @@ three; section 9, "How a squad shares a run"). The prices were left on the row b
 | 4, 40 | 388 | 26.6 | 19.0 | 8.7 | 11.4 | 8.6 | 10.5 | 1.0 |
 | 4, 60 | 582 | 58.3 | 42.2 | 19.3 | 25.9 | 19.2 | 23.6 | 1.5 |
 
-**The seven types** (`Data/Shards`): Basic (Mummy), Fast (Tomb Cat, Falcon Diver), Explosive (Statue), Heavy (Croc Brute
-5%, Stone Colossus 25%), Armored (Sarcophagus Guard), Magic (Cursed Priest, Embalmer), Boss (every boss). **A new enemy
+**The seven types** (`Data/Shards`): Basic (Mummy), Fast (Tomb Cat, Pterodactyl), Explosive (Statue), Heavy (Croc Brute
+5%, Stone Colossus 25%, Long Neck 25%, none from the T-Rex's guards), Armored (Sarcophagus Guard), Magic (Cursed Priest, Embalmer), Boss (every boss). **A new enemy
 raises its type's income**: give it a lower `Chance`, or measure again and copy the row below.
 
 - **A shard price takes half the time the weapon's Gems would from runs alone** (`TIME_SHARE`, 0.85 until 2026-12-16: runs
@@ -1537,8 +1590,10 @@ raises its type's income**: give it a lower `Chance`, or measure again and copy 
   console's gifts fill only to it; a save already over it keeps what it holds. `blackmarket.luau` fails on any
   price, market or level, over its type's cap: raise the cap with the price.
 - **DOUBLE SHARDS** (249 Robux, 2026-12-21; `ShopCore.ShardsPerDrop`): a drop gives two shards at the same chance, so
-  every shard price takes half the runs (the Eye Book 16 hours -> about 8 for a regular). Prices, `SHARDS_PER_GEM` and the
-  caps are for a player without it. A pass of its own and not part of DOUBLE LUCK: nearly all of the currency is a kill's.
+  every shard price takes half the runs (the Eye Book 16 hours -> about 8 for a regular), and its owner holds twice as
+  many of each type (`ShopCore.MaxShards`, the user's, 2026-12-23: Basic 4,000, Boss 120), so a type still fills in the
+  same runs. Prices, `SHARDS_PER_GEM` and `MaxHeld` are for a player without it, and no price may need the pass's room.
+  A pass of its own and not part of DOUBLE LUCK: nearly all of the currency is a kill's.
 - Measure again after a drop chance, a spawn weight, an `IntroRound`, the boss order or a wave's Gems changes, and
   copy the 2-player, wave-40 row into `SHARDS_PER_GEM`, its horde types divided by 1.2 (the teammates' part, which
   `run.luau` now counts): copied whole, every price would go up a fifth, a solo player's too.
@@ -1573,19 +1628,19 @@ two of any tier.
 
 | | Uncommon | Rare | Epic | Legendary | Mythic |
 | --- | --- | --- | --- | --- | --- |
-| A cocoon | 60.0% | 14.6% | 11.0% | 9.3% | 5.1% |
-| A stock holds one | 99.9% | 66.0% | 53.4% | 46.0% | 27.9% |
-| Each weapon of it, a stock holds it | 42-47% | 28-31% | 21-23% | 14-16% | 8-9% |
+| A cocoon | 57.9% | 14.0% | 14.2% | 8.9% | 4.9% |
+| A stock holds one | 99.8% | 63.9% | 63.1% | 44.5% | 26.8% |
+| Each weapon of it, a stock holds it | 41-47% | 28% | 21-23% | 14-16% | 8-9% |
 
-(With the Freeze Ray held until Christmas: 22 weapons. Switched on, a cocoon's are 57.9, 14.0, 14.2, 8.9 and 4.9%.)
+(23 weapons, the Freeze Ray on since 2026-12-23.)
 
 - **A Mythic is in about one stock in four**: a player who looks 3 times a day spread over it sees one on 65% of
   days, 6 times 86%, once 30% (with the guarantees, below). Most days for one who checks back, never every time.
 - **Guaranteed: a Mythic at least every 8 half hours (4 hours), a Legendary every 4 (2 hours)** (the user's,
   2026-12-14; `BlackMarketCore.GUARANTEED`). A stretch that would run longer has one put into its last window's any-tier
   cocoon (the one of lower rarity). The roll alone leaves a Mythic out of 8 stocks running 1 time in 12, a Legendary out
-  of 4 running 1 time in 10, so the guarantees move the odds a little: a stock holds a Mythic 30.1% of the time (27.9%
-  by its roll), a Legendary 50.2% (46.0%). The table above is the roll alone; `blackmarket.luau` prints both and
+  of 4 running 1 time in 10, so the guarantees move the odds a little: a stock holds a Mythic 29.3% of the time (26.8%
+  by its roll), a Legendary 49.2% (44.5%). The table above is the roll alone; `blackmarket.luau` prints both and
   asserts the longest stretch. The screen's GUARANTEED line counts down to the latest stock each is sure
   to be in (`BlackMarketCore.GuaranteedIn`: the last stock that held one, plus its stretch), never to the next one the
   roll brings (the user's, 2026-12-14): any half hour before it may hold one by chance, and the countdown starts again

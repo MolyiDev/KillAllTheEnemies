@@ -11,6 +11,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local ServerScriptService = game:GetService("ServerScriptService")
+local ServerStorage = game:GetService("ServerStorage")
 local HttpService = game:GetService("HttpService")
 local TeleportService = game:GetService("TeleportService")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
@@ -37,6 +38,7 @@ local EquipmentDropsService = require(script.Parent.EquipmentDropsService)
 local EventsService = require(script.Parent.EventsService)
 local FeatsService = require(script.Parent.FeatsService)
 local PodService = require(script.Parent.PodService)
+local StoryScenesService = require(script.Parent.StoryScenesService)
 local MissionsService = require(script.Parent.MissionsService)
 local MutationService = require(script.Parent.MutationService)
 local RelicsService = require(script.Parent.RelicsService)
@@ -264,10 +266,11 @@ local revivesBought = 0
 local missionBy: { [number]: true } = {}
 local missionPaid: { [number]: true } = {}
 
+-- Every type this match may bring: those of its map (TEnemy.Maps) and those of every map.
 local function getAllEnemyIds(): { number }
 	local ids = table.create(#DataCore.Enemies.Every)
-	for i, enemyData in DataCore.Enemies.Every do
-		ids[i] = enemyData.Id
+	for _, enemyData in DataCore.Enemies.Every do
+		if RoundCore.IsOnMap(enemyData, MatchService.MapName) then table.insert(ids, enemyData.Id) end
 	end
 
 	return ids
@@ -322,7 +325,14 @@ local function beginRun(player: Player, isLate: boolean)
 	RunAnalyticsService.Begin(player, MatchService.MapName, MatchService.Difficulty, isLate)
 end
 
--- The pods bring the squad down, and the first countdown follows its scene (which holds the match).
+-- The pods bring the squad down (`isAfterOpening`: only the end of it is seen), and the first countdown follows its scene,
+-- which holds the match.
+local function land(isAfterOpening: boolean)
+	if MatchService.State ~= EMatchState.Running then return end
+	PodService.Arrive(Players:GetPlayers(), isAfterOpening)
+	RoundService.Begin()
+end
+
 local function arrive()
 	if not isArrivalOwed then return end
 	isArrivalOwed = false
@@ -339,8 +349,11 @@ local function arrive()
 		TutorialService.SetOn(false)
 		EquipmentService.SetBare(false)
 	end
-	PodService.Arrive(Players:GetPlayers())
-	RoundService.Begin()
+	-- The mission's opening first, where it has one to show: it brings the pods down itself.
+	local hasOpening = StoryScenesService.Open(function()
+		land(true)
+	end)
+	if not hasOpening then land(false) end
 end
 
 -- Once every screen here has lifted, so nobody watches the start of it under theirs.
@@ -475,6 +488,8 @@ local function resetRun()
 	revivesBought = 0
 	table.clear(missionBy)
 	table.clear(missionPaid)
+	-- Before the bodies go: a boss whose ending plays is not to be killed by the scene's end.
+	StoryScenesService.Reset()
 	RoundService.Stop()
 	RestService.Reset()
 	EnemyMovementService.IsRunning = false
@@ -846,6 +861,8 @@ end
 
 local function checkWiped()
 	if MatchService.State ~= EMatchState.Running or next(reviving) ~= nil or next(testDowns) ~= nil then return end
+	-- Down as its boss fell: they have won, and its kill, after the scene, stands them back up.
+	if StoryScenesService.IsEnding() then return end
 	-- A body a boss is finishing is not down for good yet: a revive bought in time breaks them out.
 	if CharacterService.CountAlive() > 0 or CharacterService.HasClaims() then return end
 	endMatch()
@@ -1004,6 +1021,9 @@ local function placeArena()
 		warn("[MatchService] the live switches have not come: the run starts with nothing switched off")
 	end
 	arrivalTimes.Mark("switches")
+	-- In Studio nobody comes from a lobby: ServerStorage.StudioMap (a StringValue saved with the place) names the map.
+	local picked = if RunService:IsStudio() then ServerStorage:FindFirstChild("StudioMap") else nil
+	if picked and picked:IsA("StringValue") and MapsCore.MAPS[picked.Value] then MatchService.MapName = picked.Value end
 	local map = MapsCore.MAPS[MatchService.MapName]
 	-- Switched off while the party was on its way.
 	if map and not MapsCore.IsOn(map) then MatchService.MapName = MapsCore.FirstOn().Name end
@@ -1211,9 +1231,13 @@ end)
 -- (OnRoundKilled, which a boss is not one of). Deferred: the boss lets go of a body it was finishing as it goes
 -- (BossService), and a body still claimed would take the revive as its escape.
 EnemiesService.OnEnemyRemoving:Connect(function(enemyEntity: any)
-	if not EnemyWorld:has(enemyEntity, Tags.Boss) then return end
+	if not EnemyWorld:has(enemyEntity, Tags.Boss) or EnemyWorld:has(enemyEntity, Tags.Ambush) then return end
 	task.defer(function()
 		if MatchService.State ~= EMatchState.Running then return end
+		-- All of them down (they fell with it): no wipe while their bodies come.
+		for _, player in Players:GetPlayers() do
+			if CharacterService.CanRevive(player) then awaitBody(player) end
+		end
 		CharacterService.ReviveDead()
 	end)
 end)

@@ -14,6 +14,7 @@ local DatabaseService = require(ServerScriptService.GlobalServer.Services.Databa
 local EnemiesService = require(script.Parent.EnemiesService)
 local RoundService = require(script.Parent.RoundService)
 local unsavedRun = require(script.Parent.Parent.Utils.unsavedRun)
+local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local PrizesCore = require(ReplicatedStorage.GlobalShared.Core.PrizesCore)
 local OrdersCore = require(ReplicatedStorage.GlobalShared.Core.OrdersCore)
 local SwitchesCore = require(ReplicatedStorage.GlobalShared.Core.SwitchesCore)
@@ -218,8 +219,9 @@ RunService.Heartbeat:Connect(function()
 end)
 
 EnemiesService.OnEnemyDied:Connect(function(_, enemyData: TData.TEnemy, killer: Player?)
-	if killer then OrderProgressService.Add(killer, "Kills", 1, enemyData.Id) end
-	if enemyData.IsBoss then OrderProgressService.AddForAll("Bosses", 1, enemyData.Id) end
+	local kindId = DataCore.KindOf(enemyData.Id)
+	if killer then OrderProgressService.Add(killer, "Kills", 1, kindId) end
+	if enemyData.IsBoss then OrderProgressService.AddForAll("Bosses", 1, kindId) end
 end)
 
 RoundService.OnRoundCleared:Connect(function(round: number)

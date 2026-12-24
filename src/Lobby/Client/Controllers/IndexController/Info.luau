@@ -25,6 +25,7 @@ local StatParts = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Sta
 local PrizeParts = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.PrizeParts)
 local Showcase = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Showcase)
 local TextSizeBoost = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TextSizeBoost)
+local Sentence = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Sentence)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
@@ -1216,7 +1217,7 @@ function Info.Build(state: Types.TIndexState, actions: Types.TIndexActions, elap
 						FontFace = Font.DisplayBold,
 						TextSize = Layout.DESCRIPTION_TEXT,
 						TextWrapped = true,
-						TextColor3 = Palette.Lavender,
+						TextColor3 = Sentence.Color,
 						-- A passive's and a relic's lines hold numbers: every line is translated here.
 						AutoLocalize = false,
 						Text = function()

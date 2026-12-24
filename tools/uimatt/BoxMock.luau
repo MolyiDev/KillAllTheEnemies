@@ -51,7 +51,7 @@ Mock.BOXES = {
 		),
 		item("EYEBALL HAT", "HAT", "Epic", "RelicGhoulEye", "ITS EYES FOLLOW WHOEVER IS NEAR"),
 		item("EGG BACKPACK", "BACK", "Epic", "EnemyEggSac", "SOMETHING IS MOVING IN THERE"),
-		item("POCKET FALCON", "BUDDY", "Epic", "EnemyFalconDiver", "FLIES CIRCLES OVER YOUR HEAD"),
+		item("POCKET FALCON", "BUDDY", "Epic", "EnemyPterodactyl", "FLIES CIRCLES OVER YOUR HEAD"),
 		item("BAT SWARM", "AURA", "Epic", "RelicBatWing", "BATS POUR UP ROUND YOU"),
 		item("MUMMY MASK", "HAT", "Rare", "EnemyBasic", "ONE BANDAGE NEVER STAYS ON"),
 		item("TOMB CAT MASK", "HAT", "Rare", "EnemyFast", "ITS EARS TURN TO A NOISE"),

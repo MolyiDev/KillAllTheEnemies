@@ -1711,7 +1711,11 @@ local function tagPlate(spec: TProps, squareSide: string?, isHalf: boolean, prop
 	return create("Frame")({
 		Name = "Tag",
 		AutomaticSize = if isFixed then Enum.AutomaticSize.None else Enum.AutomaticSize.X,
-		Size = UDim2.fromOffset(spec.Width or 0, tall),
+		Size = if type(spec.Width) == "function"
+			then function(): UDim2
+				return UDim2.fromOffset(spec.Width(), tall)
+			end
+			else UDim2.fromOffset(spec.Width or 0, tall),
 		BackgroundTransparency = if isHalf then 1 else fade,
 		BorderSizePixel = 0,
 		ZIndex = 4,
@@ -1791,9 +1795,12 @@ end
 -- Two words as one tag: `spec.Text` strong ("+15,000", "+ HEAVY SNIPER") and `spec.Kind` quiet (GEMS, UNCOMMON) in one
 -- accent, under one edge, so they read as one piece. `spec` as Components.Tag's (Flash whitens the strong half only).
 -- `spec.Plate`, a frame of the pair's height with no corner or edge of its own, stands in for the strong half (a title's
--- lettered plate): the pair rounds it and edges it with the other half.
+-- lettered plate): the pair rounds it and edges it with the other half. `spec.Width` and `spec.KindWidth` (px, or
+-- sources) fix the halves' widths: a pair unrolled by a clip needs both, since the engine draws nothing of an
+-- AutomaticSize frame while its middle is outside its clip.
 function Components.TagPair(spec: TProps, props: TProps?): Frame
 	local tall = spec.Height or 30
+	local isFixed = spec.Width ~= nil and spec.KindWidth ~= nil
 	local function half(isQuiet: boolean): Frame
 		if not isQuiet and spec.Plate then
 			spec.Plate.LayoutOrder = 1
@@ -1802,6 +1809,7 @@ function Components.TagPair(spec: TProps, props: TProps?): Frame
 		end
 		local each = table.clone(spec)
 		each.Text = if isQuiet then spec.Kind else spec.Text
+		each.Width = if isQuiet then spec.KindWidth or spec.Width else spec.Width
 		each.IsQuiet = isQuiet
 		each.Flash = if isQuiet then nil else spec.Flash
 		return tagPlate(each, if isQuiet then "Left" else "Right", true, { LayoutOrder = if isQuiet then 2 else 1 })
@@ -1812,8 +1820,12 @@ function Components.TagPair(spec: TProps, props: TProps?): Frame
 
 	return create("Frame")({
 		Name = "Pair",
-		AutomaticSize = Enum.AutomaticSize.X,
-		Size = UDim2.fromOffset(0, tall),
+		AutomaticSize = if isFixed then Enum.AutomaticSize.None else Enum.AutomaticSize.X,
+		Size = if isFixed
+			then function(): UDim2
+				return UDim2.fromOffset(read(spec.Width) + read(spec.KindWidth), tall)
+			end
+			else UDim2.fromOffset(0, tall),
 		BackgroundTransparency = 1,
 		ZIndex = 4,
 		create("Frame")({

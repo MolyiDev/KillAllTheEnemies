@@ -7,6 +7,7 @@ local ContentProvider = game:GetService("ContentProvider")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(script.Parent.Components)
+local Hang = require(script.Parent.Hang)
 local Icons = require(script.Parent.Icons)
 local Lettered = require(script.Parent.Lettered)
 local Motion = require(script.Parent.Motion)
@@ -43,8 +44,11 @@ local Timing = table.freeze({
 	-- Home again.
 	HOME = 0.36,
 	SWAY = 3.2,
+	SWAY_RISE = 12,
+	-- Its tilt is on a clock of its own, growing in over SWAY_IN (UI/Hang).
+	SWAY_TILT = 4.2,
 	SWAY_DEG = 3,
-	SWAY_RISE = 6,
+	SWAY_IN = 1.2,
 	-- The bow of both flights, as a share of the picture.
 	LIFT = 0.14,
 })
@@ -352,25 +356,33 @@ function Reveal.Build(spec: TSpec): Frame
 		front,
 		rings,
 		chips,
-		create("Frame")({
+		Hang.Build({
 			Name = "Prize",
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = function()
+			At = function(): Vector2
 				local k = away()
 				local from = if clock() < homeAt then spec.From() else spec.To()
 				local at = from:Lerp(spec.Middle(), k)
 				-- A bow over the way: thrown up out of its card, and dropped into where it goes.
 				local lift = Timing.LIFT * size * math.sin(math.pi * k)
-				local rest = Timing.SWAY_RISE * math.sin(2 * math.pi * (clock() - arriveAt) / Timing.SWAY) * shown()
-				return UDim2.fromOffset(math.round(at.X), math.round(at.Y - lift - rest))
+				return Vector2.new(math.round(at.X), math.round(at.Y - lift))
 			end,
-			Size = UDim2.fromOffset(size, size),
-			BackgroundTransparency = 1,
-			Rotation = function()
-				local sway = math.sin(2 * math.pi * (clock() - arriveAt) / Timing.SWAY + 1)
-				return (spec.Lean or 0) + Timing.SWAY_DEG * sway * shown()
+			Side = size,
+			Since = function(): number
+				return clock() - arriveAt
+			end,
+			Rise = Timing.SWAY_RISE,
+			RiseSeconds = Timing.SWAY,
+			Tilt = Timing.SWAY_DEG,
+			TiltSeconds = Timing.SWAY_TILT,
+			TiltIn = Timing.SWAY_IN,
+			Lean = spec.Lean,
+			-- Eased off as it sets out for home, so it leaves from where it hangs.
+			Share = function(): number
+				local k = shown()
+				return k * k * (3 - 2 * k)
 			end,
 			ZIndex = 7,
+		}, {
 			create("UIScale")({
 				Scale = function()
 					local small = if clock() < homeAt then spec.FromScale else spec.ToScale

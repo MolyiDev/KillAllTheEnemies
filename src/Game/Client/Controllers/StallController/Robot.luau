@@ -5,7 +5,9 @@
 -- while a busy act plays. Leaving cuts everything. Between acts it idles, and now and then welcomes whoever stands at
 -- its counter or does its little dance. Its face follows each clip's moods. The clips run on the stall's clock (Rig),
 -- and without a rig its events still come on time. Its Arrive and Leave carry their own SKY studs of sky; past its
--- Leave it climbs on and goes as the pods do (skyExit). Plain functions over the show they make.
+-- Leave it climbs on and goes as the pods do (skyExit). On a map with a rock roof it comes and goes through the rock (Cave),
+-- its Arrive and Leave its cave clips. Plain functions over the show they make.
+local Cave = require(script.Parent.Cave)
 local Clips = require(script.Parent.Clips)
 local Cues = require(script.Parent.Cues)
 local Rig = require(script.Parent.Rig)
@@ -63,11 +65,20 @@ export type TShow = {
 	-- Its thruster: where its bell was last frame, and the power eased to.
 	BellY: number?,
 	Power: number,
+	-- Its drill and the rock it comes through (nil under a sky).
+	Cave: Cave.TCave?,
 	-- Its sounds (its clips' cues, its arm servo, its hum).
 	Cues: Cues.TState,
 }
 
 local random = Random.new()
+
+-- Clip `name`'s data, and the family its cues are told in (CueTimes).
+local function clipOf(name: string): (Clips.TClip?, string)
+	local cave = (Clips.RobotCave :: { [string]: Clips.TClip })[name]
+	if cave then return cave, "RobotCave" end
+	return (CLIPS :: { [string]: Clips.TClip })[name], "Robot"
+end
 
 local function play(show: TShow, name: string, clock: number, blend: number?)
 	Cues.Cut(show.Cues)
@@ -100,6 +111,7 @@ function Robot.New(rig: Rig.TRig?, frame: CFrame, onFace: (mood: string) -> (), 
 		OnFace = onFace,
 		BellY = nil,
 		Power = 0,
+		Cave = Cave.New(rig, frame),
 		Cues = Cues.New(),
 	}
 end
@@ -117,7 +129,7 @@ end
 
 local function begin(show: TShow, act: TAct, clock: number)
 	show.Act = act
-	play(show, act.Clip, clock, Tune.BLEND)
+	play(show, if show.Cave then Cave.CLIPS[act.Clip] or act.Clip else act.Clip, clock, Tune.BLEND)
 end
 
 -- `act` from `clock`: a busy one now or after the busy ones before it, a reaction now unless a busy act plays (then
@@ -180,9 +192,23 @@ end
 
 -- Its Heart stood for `clock`: at its place, but up in the sky until its Arrive has posed it (its rest pose is at its
 -- stall), and climbing once its Leave has run out.
-local function place(show: TShow, clock: number)
+local function place(show: TShow, clock: number, dt: number)
 	if show.IsGone then return end
 	local rig = show.Rig
+	local cave = show.Cave
+	if cave and rig then
+		if not show.IsPosed then show.IsPosed = Rig.IsPosed(rig) end
+		local into = clock - show.ClipAt
+		local height, isGone = Cave.HeightAt(cave, show.Clip, into, show.IsPosed)
+		Cave.Step(cave, show.Clip, into, height, clock, dt)
+		if isGone then
+			show.IsGone = true
+			rig.Model.Parent = nil
+		else
+			Rig.Place(rig, show.Frame + UP * height)
+		end
+		return
+	end
 	local past = if show.Clip == "Leave" then clock - show.ClipAt - (CLIPS.Leave.Seconds - Tune.LEAVE_HELD) else 0
 	if not rig then
 		show.IsGone = past > 0
@@ -200,19 +226,24 @@ end
 
 -- Whether it is up off its stall for good: from its launch on.
 function Robot.IsAway(show: TShow, clock: number): boolean
+	if show.Clip == Cave.CLIPS.Leave then return clock - show.ClipAt >= Clips.RobotCave.CaveLeave.Events.Launch end
 	return show.Clip == "Leave" and clock - show.ClipAt >= CLIPS.Leave.Events.Launch
 end
 
 -- One frame at `clock` (`dt` on): its clip's time, events and moods, the next act once one runs out, a fidget when
 -- it has idled long enough (`fidget` picks it: nil for none now).
 function Robot.Step(show: TShow, clock: number, dt: number, fidget: (() -> TAct?)?)
-	local clip = CLIPS[show.Clip]
+	local clip, family = clipOf(show.Clip)
 	local act = show.Act
 	if clip then
 		local into = clock - show.ClipAt
-		Rig.Passed(clip, show.ClipLast, into, if act then act.OnEvent else nil, show.OnFace)
+		local cave = show.Cave
+		Rig.Passed(clip, show.ClipLast, into, function(event: string)
+			if cave then Cave.OnEvent(cave, event) end
+			if act and act.OnEvent then act.OnEvent(event) end
+		end, show.OnFace)
 		local body = if show.Rig then show.Rig.Parts.Root else nil
-		if body then Cues.Passed(show.Cues, "Robot", show.Clip, show.ClipLast, into, body) end
+		if body then Cues.Passed(show.Cues, family, show.Clip, show.ClipLast, into, body) end
 		show.ClipLast = into
 		-- Leaving is its last act: it never idles back at its stall while the rest of it packs up.
 		if not clip.IsLooped and into >= clip.Seconds and not (act and act.IsLeave) then
@@ -236,11 +267,13 @@ function Robot.Step(show: TShow, clock: number, dt: number, fidget: (() -> TAct?
 	end
 	local rig = show.Rig
 	if rig then Rig.Step(rig, clock) end
-	place(show, clock)
+	place(show, clock, dt)
 
 	-- Its hum while it hovers: from the stop at the end of its fall to its launch.
 	local into = clock - show.ClipAt
-	local isHovering = not (show.Clip == "Arrive" and into < CLIPS.Arrive.Events.Stop) and not Robot.IsAway(show, clock)
+	local isComing = (show.Clip == "Arrive" and into < CLIPS.Arrive.Events.Stop)
+		or (show.Clip == Cave.CLIPS.Arrive and into < Clips.RobotCave.CaveArrive.Events.Stop)
+	local isHovering = not isComing and not Robot.IsAway(show, clock)
 	Cues.Hum(show.Cues, if rig then rig.Parts.Root else nil, isHovering, dt)
 	Cues.Step(show.Cues, dt)
 

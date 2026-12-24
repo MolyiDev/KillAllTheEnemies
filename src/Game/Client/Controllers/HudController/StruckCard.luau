@@ -2,20 +2,23 @@
 -- The match's big notice (an achievement finished, a difficulty opened): the orders' notice (OrderToast) made bigger
 -- and rarer, in the same corner and the same queue. Its card slides in with its emblem still dull, breaking out of the
 -- card's end; the emblem is struck, bursting out with rays turning behind it, a ring and chips thrown off it, and the
--- card takes its colour; what is on the card's strip flashes after it.
+-- card and its title take its colour; once the emblem has settled the card's header unrolls along its top edge, clear of
+-- the emblem, as every announcement's does (UI/BurstCard), and what is on the card's strip flashes.
 --
 -- It runs off the notice's own clock (state.Order), so it waits under a boss's scene as an order's does.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
+local BurstCard = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.BurstCard)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
-local Icons = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Icons)
+local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local Medal = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Medal)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local Pad = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Pad)
 local OrderLook = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.OrderLook)
-local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local TextFit = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TextFit)
+local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local uiSounds = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.uiSounds)
 local Types = require(script.Parent.Types)
@@ -23,7 +26,6 @@ local Types = require(script.Parent.Types)
 local create = vide.create
 local derive = vide.derive
 local Palette = Theme.Palette
-local Font = Theme.Font
 local Progress = Motion.Progress
 
 export type TMoment = {
@@ -42,39 +44,55 @@ export type TSpec = {
 	IsMine: () -> boolean,
 	-- Its colour once struck.
 	Accent: () -> Color3,
-	Kicker: () -> string,
+	-- Its header, what it is (BurstCard.THeader): a strong word and the quiet one beside it, and whether the strong one is
+	-- ink on its colour.
+	Header: () -> string,
+	HeaderKind: () -> string,
+	IsInk: () -> boolean,
 	Title: () -> string,
 	-- The strike's sound (SoundsCore.PlayUINamed).
 	Sound: { string },
 	-- What is struck, EMBLEM px a side, from its Moment.
 	Emblem: (moment: TMoment) -> any,
-	-- What lies on the strip; `flash` is each piece's, 1 as it is lit to 0, in order.
+	-- What lies on the strip, and how wide that is (px, STRIP_ROOM at most); `flash` is each piece's, 1 as it is lit to 0,
+	-- in order.
+	-- How much it throws, as an ERarities number.
+	Power: () -> number,
+	StripWidth: () -> number,
 	Strip: (flash: (order: number) -> number) -> any,
 }
 
 -- In px at 1080: the card's place (an order's, its foot on the same line) and size, the emblem's middle and width,
--- and the words from the card's top left.
+-- the header's left end and the words from the card's top left. A card is as wide as the widest of
+-- its header, its title and its strip, between LEAST and WIDEST.
 local Layout = table.freeze({
 	LEFT = 40,
-	-- On a touch screen an order's place is under the thumb on the stick: the card's middle stands this far left of
-	-- the screen's, clear of the Gold counter, and past the stick wherever the screen is wide enough.
-	TOUCH_FROM_MIDDLE = 470,
+	-- On a touch screen an order's place is under the thumb on the stick: the card's right end stands this far left of
+	-- the screen's middle, clear of the Gold counter, and the card past the stick wherever the screen is wide enough.
+	TOUCH_FROM_MIDDLE = 200,
 	TOP = 864,
-	SIZE = Vector2.new(540, 136),
+	LEAST = 400,
+	WIDEST = 620,
+	HEIGHT = 136,
 	EMBLEM = Vector2.new(86, 68),
 	EMBLEM_SIZE = 178,
-	RAYS = 430,
+	-- How far the emblem's light runs along the face.
+	WASH = 330,
+	-- Clear of the emblem at rest (its right corner is at 163).
+	HEADER_AT = Vector2.new(182, 1),
+	HEADER_HEIGHT = 34,
+	HEADER_TEXT = 21,
 	WORDS_X = 188,
-	KICKER_Y = 14,
-	KICKER_TEXT = 21,
-	TITLE_Y = 40,
-	TITLE_SIZE = Vector2.new(336, 38),
-	TITLE_TEXT = 36,
-	STRIP_Y = 88,
-	STRIP_HEIGHT = 34,
+	WORDS_RIGHT = 18,
+	TITLE_Y = 51,
+	TITLE_TEXT = 44,
+	STRIP_Y = 83,
+	STRIP_HEIGHT = 38,
 	STRIP_PAD = 12,
-	STRIP_ITEM = 27,
+	STRIP_ITEM = 30,
+	STRIP_TEXT = 24,
 })
+local TITLE_ROOM = Layout.WIDEST - Layout.WORDS_X - Layout.WORDS_RIGHT
 
 -- Seconds from the card's start: in as an order's, then the emblem draws in over WIND and is struck at STRIKE.
 local Timing = table.freeze({
@@ -82,17 +100,14 @@ local Timing = table.freeze({
 	STRIKE = 0.86,
 	WIND = 0.14,
 	DRAWN = 0.84,
-	BURST = 1.42,
-	SETTLE = 0.34,
+	BURST = 1.36,
 	FLASH = 0.45,
 	MARK = 0.2,
 	RING = 0.55,
 	RING_REACH = 84,
-	RAYS_IN = 0.4,
-	-- The rays stay this long after the strike, then go with no hurry.
-	RAYS_STAY = 2.6,
-	RAYS_OUT = 0.8,
-	RAYS_TURN = 12,
+	-- The header, from the strike: the emblem is down from its burst by then.
+	HEADER = 0.24,
+	HEADER_SECONDS = 0.28,
 	DIP = 6,
 	DIP_SECONDS = 0.2,
 	ITEMS_AFTER = 0.28,
@@ -102,7 +117,8 @@ local Timing = table.freeze({
 	HOLD = 5.4,
 	SHORT_HOLD = 3.2,
 })
-local AWAY = Layout.LEFT + Layout.SIZE.X + 80
+local emblemPop = BurstCard.Pop(Timing.DRAWN, Timing.BURST)
+local AWAY = Layout.LEFT + Layout.WIDEST + 80
 local TOUCH_AWAY = 1200
 local CHIPS = 16
 local Chip = table.freeze({ SIZE_MIN = 7, SIZE_MAX = 14, SPEED = 900, DRAG = 4.2, FALL = 240, SPIN = 300, LIFE = 0.9 })
@@ -111,10 +127,12 @@ local LOCKED = Color3.fromRGB(96, 80, 152)
 
 local StruckCard = {}
 
--- For what is drawn in it: the emblem's side, the strip's height and a picture on it.
+-- For what is drawn in it: the emblem's side, the strip's height and widest, and a picture and words on it.
 StruckCard.EMBLEM = Layout.EMBLEM_SIZE
 StruckCard.STRIP_HEIGHT = Layout.STRIP_HEIGHT
+StruckCard.STRIP_ROOM = Layout.WIDEST - Layout.WORDS_X - Layout.WORDS_RIGHT - 2 * Layout.STRIP_PAD
 StruckCard.STRIP_ITEM = Layout.STRIP_ITEM
+StruckCard.STRIP_TEXT = Layout.STRIP_TEXT
 -- How long a card stays past its strike: shorter while another waits behind it.
 StruckCard.HOLD = Timing.HOLD
 StruckCard.SHORT_HOLD = Timing.SHORT_HOLD
@@ -122,25 +140,6 @@ StruckCard.SHORT_HOLD = Timing.SHORT_HOLD
 -- A card's whole life, for one held `hold` seconds past its strike.
 function StruckCard.Seconds(hold: number): number
 	return Timing.STRIKE + hold + Timing.LEAVE
-end
-
--- 1 at `at`, gone `length` later with no overshoot.
-local function punch(now: number, at: number, length: number): number
-	local t = (now - at) / length
-	if t < 0 or t > 1 then return 0 end
-	return (1 - t) * (1 - t)
-end
-
-local function label(props: { [any]: any }): TextLabel
-	return create("TextLabel")({
-		BackgroundTransparency = 1,
-		FontFace = Font.Display,
-		TextColor3 = Palette.White,
-		TextXAlignment = Enum.TextXAlignment.Left,
-		TextYAlignment = Enum.TextYAlignment.Top,
-		ZIndex = 5,
-		props,
-	})
 end
 
 -- One square chip thrown off the emblem's rim as it is struck.
@@ -223,9 +222,25 @@ function StruckCard.Build(state: Types.THudState, spec: TSpec): Frame
 		end)
 	end)
 
-	local rays = derive(function(): number
-		local t = since()
-		return Progress(t, 0, Timing.RAYS_IN) * (1 - Progress(t, Timing.RAYS_STAY, Timing.RAYS_OUT))
+	-- What the shared light reads: seconds into the card, struck at STRIKE.
+	local burst: BurstCard.TBurst = {
+		Clock = elapsed,
+		At = function(): number
+			return Timing.STRIKE
+		end,
+		Fall = function(): number
+			return 0
+		end,
+		StrikeAt = function(): number
+			return Timing.STRIKE
+		end,
+		Accent = accent,
+		Power = spec.Power,
+		Picture = Layout.EMBLEM_SIZE,
+		PictureAt = Layout.EMBLEM,
+	}
+	local heat = derive(function(): number
+		return BurstCard.Struck(elapsed(), Timing.STRIKE, BurstCard.Timing.HEAT)
 	end)
 	local ring = derive(function(): number
 		return Progress(since(), 0, Timing.RING)
@@ -236,86 +251,102 @@ function StruckCard.Build(state: Types.THudState, spec: TSpec): Frame
 	end
 	local emblemScale = derive(function(): number
 		local t = since()
-		if t >= 0 then return 1 + (Timing.BURST - 1) * (1 - Motion.Decelerate(math.clamp(t / Timing.SETTLE, 0, 1))) end
+		if t >= 0 then return emblemPop(t) end
 		return 1 - (1 - Timing.DRAWN) * Motion.Out(math.clamp((t + Timing.WIND) / Timing.WIND, 0, 1))
+	end)
+
+	local header: BurstCard.THeader = {
+		Text = spec.Header,
+		Kind = spec.HeaderKind,
+		IsInk = spec.IsInk,
+		Accent = accent,
+		Height = Layout.HEADER_HEIGHT,
+		TextSize = Layout.HEADER_TEXT,
+	}
+	local headerWidth = derive(function(): number
+		return BurstCard.HeaderWidth(header)
+	end)
+	local width = derive(function(): number
+		local headerEnd = Layout.HEADER_AT.X + headerWidth()
+		local strip = Layout.WORDS_X + 2 * Layout.STRIP_PAD + spec.StripWidth()
+		local title = Layout.WORDS_X + TextFit.Width(Translate.T(spec.Title()), Layout.TITLE_TEXT)
+		local widest = math.max(headerEnd, strip, title)
+		return math.clamp(math.ceil(widest) + Layout.WORDS_RIGHT, Layout.LEAST, Layout.WIDEST)
+	end)
+	-- A longer language's header is drawn smaller past the widest card.
+	local headerFit = derive(function(): number
+		return math.min(1, (Layout.WIDEST - Layout.WORDS_RIGHT - Layout.HEADER_AT.X) / headerWidth())
+	end)
+	local opened = derive(function(): number
+		return Motion.Decelerate(Progress(since(), Timing.HEADER, Timing.HEADER_SECONDS))
 	end)
 
 	return create("Frame")({
 		Name = spec.Name,
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = function()
-			local dip = Timing.DIP * punch(since(), 0, Timing.DIP_SECONDS)
-			local y = Layout.TOP + Layout.SIZE.Y / 2 + math.round(dip)
+			local dip = Timing.DIP * BurstCard.Struck(since(), 0, Timing.DIP_SECONDS)
+			local y = Layout.TOP + Layout.HEIGHT / 2 + math.round(dip)
+			local half = math.round(width() / 2)
 			if Pad.IsTouch() then
-				return UDim2.new(0.5, -Layout.TOUCH_FROM_MIDDLE - math.round(TOUCH_AWAY * away()), 0, y)
+				return UDim2.new(0.5, -Layout.TOUCH_FROM_MIDDLE - half - math.round(TOUCH_AWAY * away()), 0, y)
 			end
-			return UDim2.fromOffset(Layout.LEFT + Layout.SIZE.X / 2 - math.round(AWAY * away()), y)
+			return UDim2.fromOffset(Layout.LEFT + half - math.round(AWAY * away()), y)
 		end,
-		Size = UDim2.fromOffset(Layout.SIZE.X, Layout.SIZE.Y),
+		Size = function()
+			return UDim2.fromOffset(width(), Layout.HEIGHT)
+		end,
 		BackgroundTransparency = 1,
 		Visible = isShown,
-		-- Behind the card: the light the emblem throws.
-		create("ImageLabel")({
-			Name = "Rays",
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.fromOffset(Layout.EMBLEM.X, Layout.EMBLEM.Y),
-			Size = function()
-				local side = math.round(Layout.RAYS * (0.5 + 0.5 * Motion.Decelerate(rays())))
-				return UDim2.fromOffset(side, side)
-			end,
-			BackgroundTransparency = 1,
-			Image = Icons.SHOWCASE,
-			ImageRectOffset = Icons.ShowcaseCells.Rays.Offset,
-			ImageRectSize = Icons.ShowcaseCells.Rays.Size,
-			ImageColor3 = function()
-				return accent():Lerp(Palette.White, 0.25)
-			end,
-			ImageTransparency = function()
-				return 1 - 0.75 * rays()
-			end,
-			Rotation = function()
-				return since() * Timing.RAYS_TURN
-			end,
-			Visible = function()
-				return rays() > 0
-			end,
-			ZIndex = 1,
-		}),
 		Components.Card({
 			Accent = cardAccent,
 			GlowTransparency = function()
-				return (if isStruck() then 0.45 else 0.7) - 0.45 * punch(since(), 0, Timing.FLASH)
+				return (if isStruck() then 0.45 else 0.7) - 0.45 * BurstCard.Struck(since(), 0, Timing.FLASH)
 			end,
-			Tint = 0.34,
+			-- As dark as the family's: on a face in its own colour the light over it was lost.
+			Tint = 0.16,
 		}, {
 			Name = "Card",
 			Size = UDim2.fromScale(1, 1),
 			ZIndex = 2,
+			create("Frame")({
+				Name = "Lit",
+				Size = UDim2.fromScale(1, 1),
+				BackgroundTransparency = 1,
+				ZIndex = 4,
+				Visible = isStruck,
+				BurstCard.Wash(accent, Layout.WASH),
+			}),
+		}),
+		-- The light the emblem throws, over the card's face and under its words, as every announcement's (the user: behind
+		-- the panel it only stuck out round its edges).
+		BurstCard.Behind(burst),
+		-- A layer of its own over the rays, which would streak the words.
+		create("Frame")({
+			Name = "Words",
+			Size = UDim2.fromScale(1, 1),
+			BackgroundTransparency = 1,
+			ClipsDescendants = true,
+			ZIndex = 6,
 			Components.Sheen(function(): number
 				return Progress(since(), 0.08, 0.6)
-			end, 4, Layout.SIZE.X / Layout.SIZE.Y),
-			label({
-				Name = "Kicker",
-				Position = UDim2.fromOffset(Layout.WORDS_X, Layout.KICKER_Y),
-				Size = UDim2.fromOffset(Layout.TITLE_SIZE.X, Layout.KICKER_TEXT),
-				TextSize = TextFit.Fit(spec.Kicker, Layout.KICKER_TEXT, Layout.TITLE_SIZE.X),
-				TextColor3 = function()
-					return Palette.Lavender:Lerp(
-						accent():Lerp(Palette.White, 0.3),
-						Progress(elapsed(), Timing.STRIKE, Timing.MARK)
-					)
-				end,
-				-- Built by its owner in the player's language (a rarity in a sentence).
-				AutoLocalize = false,
-				Text = spec.Kicker,
-			}),
-			label({
+			end, 4, Layout.LEAST / Layout.HEIGHT),
+			-- White on the dull card, taking its colour from the strike.
+			Lettered.Words({
 				Name = "Title",
+				AnchorPoint = Vector2.new(0, 0.5),
 				Position = UDim2.fromOffset(Layout.WORDS_X, Layout.TITLE_Y),
-				Size = UDim2.fromOffset(Layout.TITLE_SIZE.X, Layout.TITLE_SIZE.Y),
-				TextScaled = true,
+				Size = Layout.TITLE_TEXT,
+				Color = cardAccent,
+				Clock = since,
+				SlamAt = function(): number
+					return 0
+				end,
+				IsHeld = true,
+				MaxWidth = TITLE_ROOM,
+				TextXAlignment = Enum.TextXAlignment.Left,
+				ZIndex = 4,
 				Text = spec.Title,
-				create("UITextSizeConstraint")({ MaxTextSize = Layout.TITLE_TEXT }),
 			}),
 			create("Frame")({
 				Name = "Strip",
@@ -333,9 +364,14 @@ function StruckCard.Build(state: Types.THudState, spec: TSpec): Frame
 				}),
 				create("UIListLayout")({ FillDirection = Enum.FillDirection.Horizontal }),
 				spec.Strip(function(order: number): number
-					return punch(since(), Timing.ITEMS_AFTER + Timing.ITEM_STEP * (order - 1), Timing.ITEM_FLASH)
+					return BurstCard.Struck(
+						since(),
+						Timing.ITEMS_AFTER + Timing.ITEM_STEP * (order - 1),
+						Timing.ITEM_FLASH
+					)
 				end),
 			}),
+			BurstCard.Heat(accent, heat, 6),
 		}),
 		Medal.Ring({
 			Side = function()
@@ -354,12 +390,16 @@ function StruckCard.Build(state: Types.THudState, spec: TSpec): Frame
 		}),
 		chips,
 		create("Frame")({
-			Name = "Emblem",
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.fromOffset(Layout.EMBLEM.X, Layout.EMBLEM.Y),
-			Size = UDim2.fromOffset(Layout.EMBLEM_SIZE, Layout.EMBLEM_SIZE),
+			Name = "HeaderFit",
+			AnchorPoint = Vector2.new(0, 0.5),
+			Position = UDim2.fromOffset(Layout.HEADER_AT.X, Layout.HEADER_AT.Y),
+			Size = UDim2.new(),
 			BackgroundTransparency = 1,
 			ZIndex = 9,
+			create("UIScale")({ Scale = headerFit }),
+			BurstCard.Header(header, opened, Vector2.zero),
+		}),
+		BurstCard.Hung(since, Layout.EMBLEM, Layout.EMBLEM_SIZE, 10, {
 			create("UIScale")({ Scale = emblemScale }),
 			spec.Emblem({
 				Since = since,
@@ -369,7 +409,7 @@ function StruckCard.Build(state: Types.THudState, spec: TSpec): Frame
 					return Motion.Out(Progress(elapsed(), Timing.SLIDE * 0.6, Timing.STRIKE - Timing.SLIDE * 0.6))
 				end,
 				Flash = function(): number
-					return punch(since(), 0, Timing.FLASH)
+					return BurstCard.Struck(since(), 0, Timing.FLASH)
 				end,
 			}),
 		}),

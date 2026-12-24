@@ -270,7 +270,7 @@ local function plough(hand: THand)
 	table.clear(struck)
 	table.clear(ploughLeft)
 	table.clear(ploughRight)
-	field.Bodies(at, reach + Tune.MAX_BODY_RADIUS, candidates)
+	field.Bodies(at, reach + Tune.MAX_BODY_RADIUS, candidates, true)
 	for _, body in candidates do
 		if hand.Ploughed[body] then continue end
 		local position = field.Feet(body)

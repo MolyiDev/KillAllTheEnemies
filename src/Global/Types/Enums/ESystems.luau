@@ -40,6 +40,8 @@ return table.freeze({
 	Donations = "Donations",
 	-- A boss finishing a player it killed in a scene: they go down as by any blow.
 	Executions = "Executions",
+	-- The missions' story scenes: a run opens with its pods alone, a boss with one comes in his Intro and falls as any.
+	StoryScenes = "StoryScenes",
 	-- The host's Roblox menu holding the match.
 	HostPause = "HostPause",
 	-- The watch on where bodies go (bodyWatch): one flying or too fast is neither put back nor kept off the boards.

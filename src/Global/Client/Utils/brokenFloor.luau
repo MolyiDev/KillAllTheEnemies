@@ -91,6 +91,9 @@ local pools: { TPool } = {}
 local random = Random.new()
 -- Each template's size, read once: a property read is an engine call, and a crater asks for every slab.
 local sizes: { [BasePart]: Vector3 } = {}
+-- What each pooled slab was last dressed as: a property read back is an engine call, and most floors are one material.
+type TDress = { Material: Enum.Material, Variant: string }
+local dressed: { [BasePart]: TDress } = setmetatable({}, { __mode = "k" }) :: any
 -- A clump's stuck-on pieces while it is laid out, reused.
 local clumpTemplates: { BasePart } = {}
 local clumpShifts: { Vector3 } = {}
@@ -143,18 +146,34 @@ function brokenFloor.Standing(parts: { BasePart }, spots: { Vector3 }, reaches: 
 	return count
 end
 
--- The floor under `at` in `pool`'s world: where and its normal, or nil.
-local function floorAt(pool: TPool, at: Vector3): (Vector3?, Vector3)
+-- The floor under `at` in `pool`'s world: where, its normal and the part it is, or nil.
+local function floorAt(pool: TPool, at: Vector3): (Vector3?, Vector3, BasePart?)
 	local flat = pool.FlatFloor
-	if flat then return Vector3.new(at.X, flat, at.Z), Vector3.yAxis end
+	if flat then return Vector3.new(at.X, flat, at.Z), Vector3.yAxis, nil end
 	local params = pool.Params
 	local result = sightCast(
 		at + Vector3.yAxis * Tune.FLOOR_LOOK_UP,
 		-Vector3.yAxis * (Tune.FLOOR_LOOK_UP + Tune.FLOOR_SEARCH),
 		params
 	)
-	if not result then return nil, Vector3.yAxis end
-	return result.Position, result.Normal
+	if not result then return nil, Vector3.yAxis, nil end
+	return result.Position, result.Normal, result.Instance :: BasePart
+end
+
+-- `part` in the material of the floor it breaks out of: a map whose floor has a material of its own (the Fossil Dig's
+-- studs are a MaterialVariant) shows a slab in plain plastic as another stone. On any other floor, its template's own.
+local function dress(part: BasePart, template: BasePart, floor: BasePart?)
+	local variant = if floor and not floor:IsA("Terrain") then floor.MaterialVariant else ""
+	local material = if floor and variant ~= "" then floor.Material else template.Material
+	local worn = dressed[part]
+	if worn and worn.Material == material and worn.Variant == variant then return end
+	if not worn and variant == "" then return end
+	dressed[part] = { Material = material, Variant = variant }
+	part.Material = material
+	part.MaterialVariant = variant
+	-- The variant draws studs of its own: the old ones on top of them would be drawn twice.
+	part.TopSurface = if variant ~= "" then Enum.SurfaceType.Smooth else template.TopSurface
+	part.BottomSurface = if variant ~= "" then Enum.SurfaceType.Smooth else template.BottomSurface
 end
 
 local function sizeOf(template: BasePart): Vector3
@@ -166,10 +185,10 @@ local function sizeOf(template: BasePart): Vector3
 end
 
 -- Where a piece of `size` rests on `pool`'s floor under `at`, its studded top (+Y) turned to `facing` and its Z
--- standing up, and the floor's normal; nil over no floor.
-local function restOn(pool: TPool, at: Vector3, facing: Vector3, size: Vector3): (CFrame?, Vector3)
-	local floor, normal = floorAt(pool, at)
-	if not floor or (facing - floor).Magnitude < 1e-3 then return nil, normal end
+-- standing up, the floor's normal and its part; nil over no floor.
+local function restOn(pool: TPool, at: Vector3, facing: Vector3, size: Vector3): (CFrame?, Vector3, BasePart?)
+	local floor, normal, part = floorAt(pool, at)
+	if not floor or (facing - floor).Magnitude < 1e-3 then return nil, normal, nil end
 	local jitter = math.rad(Tune.TURN_JITTER)
 	local turned = CFrame.lookAt(floor, facing)
 		* CFrame.Angles(-math.pi / 2, 0, 0)
@@ -179,7 +198,7 @@ local function restOn(pool: TPool, at: Vector3, facing: Vector3, size: Vector3):
 			random:NextNumber(-jitter, jitter)
 		)
 
-	return turned + normal * (size.Z * Tune.SHOW - size.Y * Tune.LEAN_SINK - Tune.BURY), normal
+	return turned + normal * (size.Z * Tune.SHOW - size.Y * Tune.LEAN_SINK - Tune.BURY), normal, part
 end
 
 -- How far a piece of `size` sinks from its rest to be out of sight.
@@ -188,7 +207,7 @@ local function depthOf(size: Vector3): number
 end
 
 -- A copy of `template` (in `color`) standing at `rest` from `startsAt` to `sinksAt` on the pool's clock, sinking
--- along `down`; false with no copy of it to spare.
+-- along `down`, in the material of `floor`; false with no copy of it to spare.
 local function stand(
 	pool: TPool,
 	template: BasePart,
@@ -196,11 +215,13 @@ local function stand(
 	rest: CFrame,
 	down: Vector3,
 	startsAt: number,
-	sinksAt: number
+	sinksAt: number,
+	floor: BasePart?
 ): boolean
 	local mover = motorParts.Take(pool.Parts, template)
 	if not mover then return false end
 	mover.Part.Color = color
+	dress(mover.Part, template, floor)
 
 	local slabs = pool.Slabs
 	slabs[#slabs + 1] =
@@ -220,11 +241,11 @@ function brokenFloor.Push(
 	hold: number
 )
 	local size = sizeOf(template)
-	local rest, normal = restOn(pool, at, facing, size)
+	local rest, normal, floor = restOn(pool, at, facing, size)
 	if not rest then return end
 
 	local startsAt = pool.Clock + delay
-	stand(pool, template, color, rest, normal * depthOf(size), startsAt, startsAt + Tune.RISE + hold)
+	stand(pool, template, color, rest, normal * depthOf(size), startsAt, startsAt + Tune.RISE + hold, floor)
 end
 
 -- The one of `templates` nearest `want` in size (X across, Y deep, Z tall).
@@ -288,7 +309,7 @@ function brokenFloor.Crater(
 				+ Vector3.new(random:NextNumber(-irregular, irregular), 0, random:NextNumber(-irregular, irregular))
 			local template = nearest(templates, drawSize(Tune.WIDTH, Tune.DEPTH, Tune.HEIGHT, ringSize))
 			local templateSize = sizeOf(template)
-			local rest, normal = restOn(pool, at, facing, templateSize)
+			local rest, normal, floor = restOn(pool, at, facing, templateSize)
 			if not rest then continue end
 			local depth = depthOf(templateSize)
 
@@ -310,9 +331,9 @@ function brokenFloor.Crater(
 			local startsAt = pool.Clock + delay
 			local sinksAt = startsAt + Tune.RISE + hold + random:NextNumber(0, Tune.HOLD_JITTER)
 			-- A part pool caps its parts, not each template's: one template can be out while others are free.
-			if not stand(pool, template, color, rest, down, startsAt, sinksAt) then continue end
+			if not stand(pool, template, color, rest, down, startsAt, sinksAt, floor) then continue end
 			for k = 1, pieces do
-				stand(pool, clumpTemplates[k], color, rest + clumpShifts[k], down, startsAt, sinksAt)
+				stand(pool, clumpTemplates[k], color, rest + clumpShifts[k], down, startsAt, sinksAt, floor)
 			end
 		end
 	end

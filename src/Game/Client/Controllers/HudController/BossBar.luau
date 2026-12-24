@@ -11,6 +11,10 @@
 -- struck with one ring and a light run, and the last one rings the whole strip, reads INCOMING and charges white until
 -- the boss comes on (its intro is the release).
 --
+-- A boss in armor (the Crystal T-Rex, TEnemyBoss.Armor) breaks a piece at the end of each segment, so its segments are
+-- named for what they are, the pieces in its crystal's green (one an ambush cracked with a crack down it) and the last one
+-- its heart in the boss's own pink; a name goes dark with its segment.
+--
 -- What it does is BarJuice's chase on the boss's health, plus its own moments, each with its cue: the bar fills on
 -- arrival a segment at a time, a segment emptied bursts, and a fall punches the strip, rings the bar and stamps it
 -- DEFEATED, rolls for its drops, and turns back into the way to the next one. Everything timed off the HUD's clock is derived, so a bar at
@@ -163,6 +167,20 @@ local Boss = table.freeze({
 -- The room round the strip's panel for its shade (about 34 px under it), inside the group it fades out as.
 local SHADE_ROOM = 40
 
+-- A boss in armor: what each segment is, left to right, the crystal's green, a cracked piece's paler one, and a segment
+-- name's size and place in it.
+local Armor = table.freeze({
+	NAMES = table.freeze({ "HEART", "HEAD", "BACK", "TAIL" }),
+	GREEN = Color3.fromRGB(52, 201, 98),
+	CRACKED = Color3.fromRGB(40, 166, 84),
+	TEXT = 20,
+	LEFT = 10,
+	-- A crack: steps this big (px) down the bar, each this many steps to the side of the one before.
+	STEP = 4,
+	STEPS = table.freeze({ 0, 1, 1, -1, 1, 1, -1 }),
+	-- Where the cracks run down a segment, as shares of its width.
+	AT = table.freeze({ 0.5, 0.68 }),
+})
 local SEGMENT = Color3.fromRGB(49, 44, 66)
 -- What was just taken, behind the fill, and what is being given back; on the way to a boss, the kills just made.
 local GHOST = Palette.White
@@ -343,6 +361,8 @@ export type TBossSeen = {
 	Seconds: number?,
 	IsDigging: boolean?,
 	Cut: number?,
+	-- A boss in armor: how many pieces it came with cracked (nil: no armor).
+	Cracked: number?,
 }
 
 -- A damage share line between frames: whose it is, its part as last sent, its fill's and lead's springs, and the
@@ -580,6 +600,7 @@ function BossBar.Update(bar: Types.TBossBar, memory: TBossMemory, seen: TBossSee
 		bar.Name(seen.Name)
 		bar.Treasure(seen.Treasure)
 		bar.Event(seen.Event)
+		bar.Armor(seen.Cracked)
 		bar.Escaped(false)
 		bar.Cut(0)
 		-- A treasure drops nothing: YOUR LOOT stands in the drops' place.
@@ -706,9 +727,65 @@ type TBarLook = {
 	Flare: () -> number,
 	-- The light run across the bar once it has filled.
 	Sheen: () -> number,
-	-- The fill's colour: the boss's pink, a treasure's loot.
+	-- The fill's colour: the boss's pink, a treasure's loot; and a segment's own (a piece of armor's).
 	Accent: () -> Color3,
+	SegmentAccent: (index: number) -> Color3,
 }
+
+-- What a boss in armor has at segment `index`: its name, and a piece of armor's cracks down it. Nothing for any other.
+local function armorMarks(state: Types.THudState, look: TBarLook, index: number, part: () -> number): { Instance }
+	local boss = state.Boss
+	local shown = derive(function(): number
+		return if boss.Armor() then math.clamp((look.Mix() - 0.6) / 0.4, 0, 1) else 0
+	end)
+	local isCracked = derive(function(): boolean
+		local cracked = boss.Armor()
+		return cracked ~= nil and index > 1 and Layout.SEGMENTS - index < cracked
+	end)
+
+	local marks: { Instance } = {
+		label({
+			Name = "Piece",
+			AnchorPoint = Vector2.new(0, 0.5),
+			Position = UDim2.new(0, Armor.LEFT, 0.5, 0),
+			Size = UDim2.new(1, -Armor.LEFT, 0, Armor.TEXT),
+			FontFace = Font.DisplayBold,
+			TextSize = Armor.TEXT,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			ZIndex = 5,
+			Text = Armor.NAMES[index],
+			-- Dark once it is off him.
+			TextColor3 = function()
+				return if part() > 0 then Palette.White else DEFEATED_NAME
+			end,
+			TextTransparency = function()
+				return 1 - shown() * (if part() > 0 then 1 else 0.6)
+			end,
+			inked(look.Mix, Armor.TEXT, shown),
+		}),
+	}
+	for _, at in Armor.AT do
+		local x = 0
+		for step, aside in Armor.STEPS do
+			x += aside * Armor.STEP
+			table.insert(
+				marks,
+				create("Frame")({
+					Name = "Crack",
+					Position = UDim2.new(at, x, 0, (step - 1) * Armor.STEP),
+					Size = UDim2.fromOffset(Armor.STEP + 1, Armor.STEP),
+					BackgroundColor3 = Palette.Ink,
+					BorderSizePixel = 0,
+					ZIndex = 4,
+					Visible = function()
+						return isCracked() and shown() > 0 and part() > at
+					end,
+				}) :: Instance
+			)
+		end
+	end
+	return marks
+end
 
 -- `extras` are drawn on the bar too: what the boss's bar hangs on it in its panel's place.
 local function bar(state: Types.THudState, look: TBarLook, extras: { Instance }?): Frame
@@ -751,7 +828,9 @@ local function bar(state: Types.THudState, look: TBarLook, extras: { Instance }?
 				Size = function()
 					return UDim2.fromScale(fillPart(), 1)
 				end,
-				BackgroundColor3 = look.Accent,
+				BackgroundColor3 = function()
+					return look.SegmentAccent(index)
+				end,
 				BorderSizePixel = 0,
 				ZIndex = 2,
 				BackgroundTransparency = function()
@@ -811,16 +890,32 @@ local function bar(state: Types.THudState, look: TBarLook, extras: { Instance }?
 				create("UICorner")({ CornerRadius = UDim.new(0, 2) }),
 			}),
 			-- Off a segment emptied, or one the way completed.
-			ring(function()
-				local now = state.Now()
-				local life = if boss.Broken() == index then Progress(now, boss.BrokeAt(), Timing.RING) else 1
-				if boss.Filled() == index then life = math.min(life, Progress(now, boss.FilledAt(), Timing.RING)) end
-				return life
-			end, BREAK_REACH, look.Accent, 0),
+			ring(
+				function()
+					local now = state.Now()
+					local life = if boss.Broken() == index then Progress(now, boss.BrokeAt(), Timing.RING) else 1
+					if boss.Filled() == index then
+						life = math.min(life, Progress(now, boss.FilledAt(), Timing.RING))
+					end
+					return life
+				end,
+				BREAK_REACH,
+				function()
+					return look.SegmentAccent(index)
+				end,
+				0
+			),
+			armorMarks(state, look, index, fillPart),
 		})
 	end
 
-	local chipColor = look.Accent
+	-- A blow's chips are the colour of what it lands on, a segment's of what went.
+	local function chipColor(): Color3
+		return look.SegmentAccent(math.clamp(math.ceil(look.Fill() * count - 1e-6), 1, count))
+	end
+	local function breakColor(): Color3
+		return look.SegmentAccent(math.clamp(boss.Broken(), 1, count))
+	end
 
 	return create("Frame")({
 		Name = "Bar",
@@ -864,7 +959,7 @@ local function bar(state: Types.THudState, look: TBarLook, extras: { Instance }?
 			Gravity = 260,
 			Life = 0.7,
 			Spread = 1 / Layout.SEGMENTS,
-			Color = chipColor,
+			Color = breakColor,
 		}),
 		extras,
 	})
@@ -1921,6 +2016,11 @@ function BossBar.Build(
 			return Progress(now, boss.AppearedAt() + fillDelay() + Timing.FILL, Timing.SHEEN)
 		end),
 		Accent = accent,
+		SegmentAccent = function(index: number): Color3
+			local cracked = if isBossUp() then boss.Armor() else nil
+			if not cracked or index <= 1 then return accent() end
+			return if Layout.SEGMENTS - index < cracked then Armor.CRACKED else Armor.GREEN
+		end,
 	}
 
 	-- An event still standing: it runs on through the countdown, so its bar stays out, lowered under the square.

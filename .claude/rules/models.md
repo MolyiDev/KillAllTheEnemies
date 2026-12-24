@@ -13,6 +13,9 @@ paths:
 
 - **THE HOUSE STYLE: every new model and texture is in it unless the user asks for another** (Models.md, "The house style"; settled 2026-12-22 with the 64 of round 5): open its
   sheets first. A kind's section gives its numbers, joints and hold, never an older look; an R6 horde enemy alone is painted calmer.
+- **EVERY NEW MODEL'S PIXELS CONNECT ROUND ITS CORNERS** (Models.md 135; the user, 2026-12-23: "always"): shape, then ONE pixel grid shared by the faces that meet, then the paint on it, so a band, ring,
+  liquid or edge line runs on over every edge at one height. Never a picture or a grid of its own a face, and never finished paint moved onto a grid. kit5 does it (`Relics/laid.py`); another kit uses
+  `laid.make_class` or `Equipment/connect.py`'s way. Before showing: `tools/models/connected.py` (`ragged`, `jumps`), then each band and edge line followed by eye, close, from six sides.
 - **Models** (each kind's section is the method: read it first). Enemy rigs: `tools/rig/`, Models.md 7-8; **a
   horde enemy is R6's parts at R6's size, square-edged with the round head as eight flats of four pixels and soft normals (the lean pass, Models.md 120), sculpted where its design has a
   thing (a brow and jaws on the head, cloth proud of the flesh, a hole with what is in it), the paint restrained, no
@@ -36,8 +39,8 @@ paths:
   (`Assets/models/Equipment/`, 0.125 studs a pixel; Models.md 22, 36, 37, 41, 62, 73): **the head is round**
   (`bbfile.HEAD_PROFILE`), a piece goes round a body part, never through it, no flicker, a boss's miniature is measured
   from its mesh, the fit prints a count for each rule (read them first); **never write a property into a model file by
-  hand** (`ResampleMode` left every MeshPart a blank box: count blank MeshParts in a playtest after any change; **run
-  `tools/models/texture_packs.py` after a put**: Roblox refuses a big batch and only the live game shows it); import
+  hand** (`ResampleMode` left every MeshPart a blank box: count blank MeshParts in a playtest after any change; **make the texture packs
+  before the build with `tools/models/make_packs.py`, put many files with one save with `tools/models/put.py`, and run `tools/models/texture_packs.py` after (`wear_packs.luau` writes packs into built files, `texture_packs.py --mend` mends what is built in Studio)**: Roblox refuses a big batch and only the live game shows it); import
   `make_rex.py`, never run it for its kit. Generated creatures and placed models (Models.md 42, 57, 68, 72, 77):
   **pieces are connected**, **variety is poses of the one mesh**, **a loose budget still asks for the most optimized
   model**, **a fitting (hinge, lug, pin) is modelled as what it is, never a plain box**, and **a face open to the air

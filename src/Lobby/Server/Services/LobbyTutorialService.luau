@@ -111,7 +111,7 @@ local function launch(player: Player): boolean
 		JoinData.StoreAsync(token, {
 			SupposedPlayers = 1,
 			PadName = "Tutorial",
-			MapName = MapsCore.DEFAULT,
+			MapName = MapsCore.TUTORIAL,
 			IsTutorial = true,
 			HostUserId = player.UserId,
 			SentAtMs = DateTime.now().UnixTimestampMillis,
@@ -133,7 +133,7 @@ local function letIn(player: Player, why: string)
 end
 
 local function isSwitchedOff(): boolean
-	return not SwitchesCore.IsSystemOn(ESystems.Tutorial) or not MapsCore.IsOn(MapsCore.MAPS[MapsCore.DEFAULT])
+	return not SwitchesCore.IsSystemOn(ESystems.Tutorial) or not MapsCore.IsOn(MapsCore.MAPS[MapsCore.TUTORIAL])
 end
 
 -- Yields until they are gone, or let in.

@@ -11,6 +11,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local EnemiesService = require(script.Parent.Parent.EnemiesService)
 local EnemyMovementService = require(script.Parent.Parent.EnemyMovementService)
 local NavService = require(script.Parent.Parent.NavService)
+local arenaMap = require(script.Parent.Parent.Parent.Utils.arenaMap)
 local mapRoom = require(script.Parent.Parent.Parent.Utils.mapRoom)
 local UpgradesCore = require(ReplicatedStorage.GlobalShared.Core.UpgradesCore)
 local ArenaCore = require(ReplicatedStorage.Shared.Core.ArenaCore)
@@ -33,6 +34,8 @@ local Tune = table.freeze({
 	NODE_TRIES = 200,
 	NEAR_MIN = 25,
 	NEAR_MAX = 80,
+	-- Of a map's own places for it, how many of the nearest it may come to.
+	KEPT_NEAREST = 3,
 	-- A player's walk, studs a second (MovementController's BASE_WALK_SPEED): what a path to the pod takes.
 	WALK_SPEED = 22,
 	RING_STEP = 4,
@@ -223,6 +226,44 @@ local function floorNearParty(nav: any, feet: { vector }, random: Random): vecto
 	return nil
 end
 
+-- The floor it takes at one of them: its hole and the ways up to it.
+local KEPT_ROOM = 12
+-- Which of the map's places it came to last.
+local lastKept = 0
+
+-- One of the places the map keeps for it (a rock roof's, where it drills through): any of the KEPT_NEAREST to the players past
+-- NEAR_MIN studs, never the last one again nor one the mission's drill stands on or by (or has just gone down through).
+-- Nil on a map that keeps none.
+local function keptFloor(random: Random): vector?
+	local nav = ArenaCore.Nav
+	local floors: { vector } = {}
+	local open: { { Index: number, Path: number } } = {}
+	local spare = 1
+	while true do
+		local index = #floors + 1
+		local frame = arenaMap.PlaceOf(`Upgrade{index}`)
+		if not frame then break end
+		local at = frame.Position
+		local floor = vector.create(at.X, at.Y, at.Z)
+		floors[index] = floor
+		local path = math.huge
+		if nav and nav.NodeCount > 0 then
+			local _, node = floorNear(nav, floor.x, floor.y, floor.z)
+			if node ~= ArenaCore.NO_NODE then path = nearestPath(node) end
+		end
+		if index == lastKept or mapRoom.IsHeldBy("MegaDrill", floor, KEPT_ROOM) then continue end
+		spare = index
+		if path >= Tune.NEAR_MIN then table.insert(open, { Index = index, Path = path }) end
+	end
+	if #floors == 0 then return nil end
+	table.sort(open, function(a, b)
+		return a.Path < b.Path
+	end)
+	local most = math.min(#open, Tune.KEPT_NEAREST)
+	lastKept = if most > 0 then open[random:NextInteger(1, most)].Index else spare
+	return floors[lastKept]
+end
+
 -- Where it lands and the way its first face looks (rad, yawAt), or nil with nobody standing or no floor found.
 function Pod.Spot(random: Random): (vector?, number)
 	local feet: { vector } = {}
@@ -231,6 +272,10 @@ function Pod.Spot(random: Random): (vector?, number)
 		feet[#feet + 1] = vector.create(position.X, position.Y - Tune.ROOT_HEIGHT, position.Z)
 	end
 	if #feet == 0 then return nil, 0 end
+
+	-- Square to its hole's broken slabs.
+	local kept = keptFloor(random)
+	if kept then return kept, math.round(yawAt(kept, feet) / (math.pi / 2)) * math.pi / 2 end
 
 	local nav = ArenaCore.Nav
 	local at: vector?

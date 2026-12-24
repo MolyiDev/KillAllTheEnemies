@@ -1,7 +1,7 @@
 -- The Mutation Lab's part of a match (PotionsCore): the shards kills drop, and the potions each player drinks as a run
 -- starts. A kill drops a shard of its type (TEnemy.Shard) for its killer on its own chance; a boss's drops for everybody
 -- in the match, each on their own roll, two at a time with the Double Shards pass (ShopCore.ShardsPerDrop), and none of a
--- type held to its cap (ShardsCore.MaxHeld). A drop is told to its player at once (Mutation.EnergyDropped) and gathered
+-- type held to its cap (ShopCore.MaxShards). A drop is told to its player at once (Mutation.EnergyDropped) and gathered
 -- in memory, written every FLUSH_SECONDS and once more as the player leaves, since a nuke can drop a dozen in one frame
 -- and a profile write clones the whole profile.
 --
@@ -153,13 +153,16 @@ end
 local function drop(player: Player, shard: TData.TShard, at: vector)
 	local counts = pending[player]
 	local waiting = if counts then counts[shard] or 0 else 0
-	-- A profile not loaded yet holds none: the flush caps what it drops.
+	-- A profile not loaded yet holds none and has no pass: the flush caps what it drops.
+	local held, most, perDrop = 0, ShardsCore.MaxHeld(shard), 1
 	local profile = DatabaseService.Get(player)
-	local mutation = if profile then profile.Mutation else nil
-	local held = if mutation then mutation.Energy[shard.Name] or 0 else 0
-	local room = ShardsCore.MaxHeld(shard) - held - waiting
-	local count = math.min(if profile then ShopCore.ShardsPerDrop(profile) else 1, room)
+	if profile then
+		held = if profile.Mutation then profile.Mutation.Energy[shard.Name] or 0 else 0
+		most, perDrop = ShopCore.MaxShards(profile, shard), ShopCore.ShardsPerDrop(profile)
+	end
+	local count = math.min(perDrop, most - held - waiting)
 	if count <= 0 then return end
+
 	if not counts then
 		counts = {}
 		pending[player] = counts
@@ -178,7 +181,7 @@ local function flush(player: Player)
 	local isWritten = DatabaseService.Update(player, function(profile)
 		local mutation = profile.Mutation or PotionsCore.Empty()
 		for shard, amount in counts do
-			ShardsCore.Give(mutation.Energy, shard, amount)
+			ShardsCore.Give(mutation.Energy, shard, amount, ShopCore.MaxShards(profile, shard))
 		end
 		profile.Mutation = mutation
 		AnalyticsEventsService.SetSource(profile, EEconomySources.Kill)

@@ -8,6 +8,7 @@ local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local DifficultyLook = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.DifficultyLook)
 local PrizeParts = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.PrizeParts)
+local TextFit = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TextFit)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local MapsCore = require(ReplicatedStorage.GlobalShared.Core.MapsCore)
@@ -15,19 +16,19 @@ local MissionsCore = require(ReplicatedStorage.GlobalShared.Core.MissionsCore)
 local StruckCard = require(script.Parent.StruckCard)
 local Types = require(script.Parent.Types)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
+local ERarities = require(ReplicatedStorage.Types.Enums.ERarities)
 
 local create = vide.create
 local derive = vide.derive
 local Palette = Theme.Palette
 
--- Shares of the emblem's side, and the strip's words in px at 1080.
+-- Shares of the emblem's side, and the strip's gap in px at 1080.
 local Look = table.freeze({
 	SKULL = 0.98,
 	PADLOCK = 0.56,
 	PADLOCK_Y = 0.54,
 	-- The skull under the lock.
 	LOCKED = Color3.fromRGB(92, 80, 124),
-	TEXT = 22,
 	GAP = 8,
 })
 -- The padlock strains for its last STRAIN seconds, then is thrown (px a second) and falls, turning, for LIFE.
@@ -38,6 +39,13 @@ local Lock = table.freeze({
 	FALL = 1500,
 	SPIN = 420,
 	LIFE = 0.75,
+})
+
+-- How much each throws as it opens, as a rarity's.
+local POWERS: { [string]: number } = table.freeze({
+	Hard = ERarities.Epic,
+	Nightmare = ERarities.Legendary,
+	Hell = ERarities.Mythic,
 })
 
 local DifficultyToast = {}
@@ -82,6 +90,10 @@ function DifficultyToast.Build(state: Types.THudState, isMine: () -> boolean): F
 		return MapsCore.DIFFICULTIES[index() or 1]
 	end)
 
+	local function prizesText(): string
+		return Translate.F("PRIZES x{scale}", { scale = MissionsCore.PRIZE_SCALES[index() or 1] })
+	end
+
 	return StruckCard.Build(state, {
 		Name = "DifficultyToast",
 		IsMine = function(): boolean
@@ -90,10 +102,17 @@ function DifficultyToast.Build(state: Types.THudState, isMine: () -> boolean): F
 		Accent = function(): Color3
 			return DifficultyLook.COLORS[difficulty()]
 		end,
-		Kicker = function(): string
+		Header = function(): string
+			return Translate.T("UNLOCKED")
+		end,
+		HeaderKind = function(): string
 			local mission = MissionsCore.Of(state.Mission.Id())
-			if not mission then return Translate.T("DIFFICULTY UNLOCKED") end
-			return Translate.F("UNLOCKED ON {mission}", { mission = Translate.T(mission.Short) })
+			if not mission then return Translate.T("NEW DIFFICULTY") end
+			return Translate.F("ON {mission}", { mission = Translate.T(mission.Short) })
+		end,
+		-- Ink on gold, white on the others.
+		IsInk = function(): boolean
+			return difficulty() == "Hard"
 		end,
 		Title = function(): string
 			return string.upper(difficulty())
@@ -115,6 +134,15 @@ function DifficultyToast.Build(state: Types.THudState, isMine: () -> boolean): F
 				}),
 				padlock(moment),
 			}
+		end,
+		-- The harder, the more.
+		Power = function(): number
+			return POWERS[difficulty()] or ERarities.Rare
+		end,
+		StripWidth = function(): number
+			return Components.PictureBox(StruckCard.STRIP_ITEM).X.Offset
+				+ Look.GAP
+				+ TextFit.Width(prizesText(), StruckCard.STRIP_TEXT)
 		end,
 		-- What a harder one is for: the cards' own words in the lobby.
 		Strip = function(flash: (order: number) -> number)
@@ -142,14 +170,12 @@ function DifficultyToast.Build(state: Types.THudState, isMine: () -> boolean): F
 					Size = UDim2.fromScale(0, 1),
 					BackgroundTransparency = 1,
 					FontFace = Theme.Font.Display,
-					TextSize = Look.TEXT,
+					TextSize = StruckCard.STRIP_TEXT,
 					TextColor3 = function()
 						return Palette.Gold:Lerp(Palette.White, PrizeParts.FLASH_WHITE * flash(1))
 					end,
 					AutoLocalize = false,
-					Text = function()
-						return Translate.F("PRIZES x{scale}", { scale = MissionsCore.PRIZE_SCALES[index() or 1] })
-					end,
+					Text = prizesText,
 					ZIndex = 5,
 				}),
 			})

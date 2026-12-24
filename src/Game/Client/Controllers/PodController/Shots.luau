@@ -9,7 +9,6 @@ local cameraPath = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils
 local podViews = require(ReplicatedStorage.Shared.Utils.podViews)
 
 local ARRIVAL = Timeline.ARRIVAL
-local EXTRACTION = Timeline.EXTRACTION
 local ease = Timeline.Ease
 local span = Timeline.Span
 local FLAT = Vector3.new(1, 0, 1)
@@ -71,28 +70,46 @@ function Shots.Arrival(
 end
 
 -- The lift-off's shot at `clock`: (eye, look, field of view). `frame` is the scene's, `middle` the pods' middle as they
--- are drawn now, `star` the frame of the pod whose window the close shot rides.
+-- are drawn now, `star` the frame of the pod whose window the close shot rides; its `beats` (Timeline.ExtractionFor). With
+-- `isCave` the pods leave down through the floor and `star` is where that pod stood.
 function Shots.Extraction(
 	frame: CFrame,
 	count: number,
 	middle: Vector3,
 	star: CFrame,
-	clock: number
+	clock: number,
+	beats: Timeline.TExtraction,
+	isCave: boolean
 ): (Vector3, Vector3, number)
 	local wide = spread(count)
-	if clock < EXTRACTION.SHOT_WINDOW then
+	if isCave then
+		-- One move: on the floor before them, in and down with them as their drills take them under it, then up over the hole
+		-- `star` left, its cut rock still hot, down which its drill's light is lost.
+		local u = ease(clock / beats.SHOT_WINDOW)
+		local over = ease(span(clock, beats.SHOT_WINDOW, beats.OVER))
+		local on = span(clock, beats.SHOT_WINDOW, beats.FADE_OUT + 1 - beats.SHOT_WINDOW)
+		local eye = frame * Vector3.new(11 * wide, 4.5, -27 * wide):Lerp(Vector3.new(7 * wide, 3.4, -19 * wide), u)
+		local look = frame * Vector3.new(0, 5 - 3.2 * u, 0)
+		local above = star * Vector3.new(5 - 2.5 * on, 12.5 + 1.5 * on, -12 + 2.5 * on)
+		-- By way of a point over the straight line, so it comes up and over and never skims the slabs.
+		local by = eye:Lerp(above, 0.5) + Vector3.yAxis * 4
+		return eye:Lerp(by, over):Lerp(by:Lerp(above, over), over),
+			look:Lerp(star * Vector3.new(0, -2.5, 0.3), over),
+			50 + 6 * (1 - u) + 6 * over
+	end
+	if clock < beats.SHOT_WINDOW then
 		-- Low and wide on the floor, tipping up after them as they leave it.
-		local u = ease(clock / EXTRACTION.SHOT_WINDOW)
+		local u = ease(clock / beats.SHOT_WINDOW)
 		local eye = Vector3.new(10 * wide, 2, -27 * wide):Lerp(Vector3.new(7 * wide, 1.3, -22 * wide), u)
 		return frame * eye, middle + Vector3.yAxis * 5, 56 - 4 * u
-	elseif clock < EXTRACTION.SHOT_AWAY then
+	elseif clock < beats.SHOT_AWAY then
 		-- Riding beside the window: the body in its seat, the world falling away behind it.
-		local u = ease(span(clock, EXTRACTION.SHOT_WINDOW, EXTRACTION.SHOT_AWAY - EXTRACTION.SHOT_WINDOW))
+		local u = ease(span(clock, beats.SHOT_WINDOW, beats.SHOT_AWAY - beats.SHOT_WINDOW))
 		local eye = Vector3.new(3.4, 6.2, -11):Lerp(Vector3.new(1.6, 5.7, -8.5), u)
 		return star * eye, star * Vector3.new(0, 5.3, -1.5), 42
 	end
 	-- From the floor they left: the pods small on their fire, climbing out of sight.
-	local u = ease(span(clock, EXTRACTION.SHOT_AWAY, 9 - EXTRACTION.SHOT_AWAY))
+	local u = ease(span(clock, beats.SHOT_AWAY, 9 - beats.SHOT_AWAY))
 	return frame * Vector3.new(-16 * wide, 2.5, -34 * wide), middle + Vector3.yAxis * 4, 58 - 20 * u
 end
 

@@ -12,6 +12,7 @@ local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local Ribbon = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Ribbon)
+local Sentence = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Sentence)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
@@ -351,14 +352,16 @@ function Card.Front(state: TCardState): Frame
 			Size = UDim2.fromOffset(Layout.DESCRIPTION_SIZE.X, Layout.DESCRIPTION_SIZE.Y),
 			FontFace = Font.DisplayBold,
 			TextSize = Layout.DESCRIPTION_TEXT,
-			TextColor3 = Palette.Lavender,
+			TextColor3 = Sentence.Color,
+			RichText = true,
 			TextWrapped = true,
 			TextYAlignment = Enum.TextYAlignment.Top,
 			-- Translated before its number goes in.
 			AutoLocalize = false,
 			Text = function()
 				local upgrade = data()
-				return if upgrade then UpgradesCore.Describe(upgrade, state.Rarity(), Translate.T) else ""
+				if not upgrade then return "" end
+				return Sentence.Rich(UpgradesCore.Describe(upgrade, state.Rarity(), Translate.T))
 			end,
 		}),
 		tag(state, function()

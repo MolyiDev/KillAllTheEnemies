@@ -401,6 +401,7 @@ return {
 		wordsOf({ "mix", "none", "glide", "wingflight", "broomride", "stampede", "toadride" })
 	),
 	padAction = choice("pad_action", wordsOf({ "climb", "buy" })),
+	crystalAction = choice("crystal_action", wordsOf({ "break", "grow" })),
 	shopAction = choice("shop_action", wordsOf({ "chest", "charge" })),
 	missionWord = choice("mission_word", wordsOf({ "crystals", "drill", "next", "clear", "fuel", "down", "armor" })),
 	eventKind = choice(

@@ -65,7 +65,7 @@ local function blast(decoy: TDecoy, crusher: Types.TBody?)
 	local count = 0
 
 	table.clear(struck)
-	field.Bodies(Vector3.new(feet.x, feet.y, feet.z), radius, candidates)
+	field.Bodies(Vector3.new(feet.x, feet.y, feet.z), radius, candidates, true)
 	for _, body in candidates do
 		local position = field.Feet(body)
 		if not position or math.abs(position.y - feet.y) > Tune.BLAST_HEIGHT then continue end

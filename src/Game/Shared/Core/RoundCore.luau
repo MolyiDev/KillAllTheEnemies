@@ -281,26 +281,40 @@ function RoundCore.GetPool(round: number, mapName: string, all: { TData.TEnemy }
 	return only.SpawnWeight
 end
 
--- Boss `bossNumber` of a run on `mapName`: its bosses (MapsCore) take turns, the principal first, and one `isReady` refuses
--- (its rig not in the place yet) or that is switched off (SwitchesCore) is left out of the turn. nil on a map with
--- none: its ways end with no boss.
+-- Boss `bossNumber` of a run on `mapName`: its bosses (the run's `mission`'s own, TMission.Bosses, or else the map's,
+-- MapsCore) take turns in their order, and one `isReady` refuses (its rig not in the place yet) or that is switched off
+-- (SwitchesCore) is left out of the turn. One the mission has once (TMission.BossesOnce) comes before any other for as
+-- long as it has not fallen, whatever the number, and never after: `isFallen` answers for its id; with none it is taken
+-- for fallen past its own place in the order. nil with none: its ways end with no boss.
 function RoundCore.GetBoss(
 	bossNumber: number,
 	mapName: string,
 	byId: { [number]: TData.TEnemy },
-	isReady: ((TData.TEnemy) -> boolean)?
+	isReady: ((TData.TEnemy) -> boolean)?,
+	mission: TData.TMission?,
+	isFallen: ((bossId: number) -> boolean)?
 ): TData.TEnemy?
 	local map = MapsCore.MAPS[mapName]
-	if not map then return nil end
+	local ids = if mission and mission.Bosses then mission.Bosses elseif map then map.Bosses else nil
+	if not ids then return nil end
+	local once = if mission then mission.BossesOnce else nil
 	local ready: { TData.TEnemy } = {}
-	for _, id in map.Bosses do
+	local fallen = 0
+	for _, id in ids do
 		local enemyData = byId[id]
-		local isIn = enemyData ~= nil and enemyData.Enabled and SwitchesCore.IsEnemyOn(enemyData)
-		if isIn and (not isReady or isReady(enemyData)) then ready[#ready + 1] = enemyData end
+		if not enemyData or not enemyData.Enabled or not SwitchesCore.IsEnemyOn(enemyData) then continue end
+		if isReady and not isReady(enemyData) then continue end
+		if not once or not table.find(once, id) then
+			ready[#ready + 1] = enemyData
+			continue
+		end
+		local isGone = if isFallen then isFallen(id) else bossNumber > fallen + 1
+		if not isGone then return enemyData end
+		fallen += 1
 	end
 
 	if #ready == 0 then return nil end
-	return ready[(math.max(bossNumber, 1) - 1) % #ready + 1]
+	return ready[(math.max(bossNumber - fallen, 1) - 1) % #ready + 1]
 end
 
 -- One weighted draw from a pool built by GetPool. `roll` is in [0, 1).

@@ -6,8 +6,7 @@ local TData = require(ReplicatedStorage.Types.TData)
 local data: TData.TGun = {
 	Id = EWeaponsIds.FreezeRay,
 	Name = "Freeze Ray",
-	-- Out until Christmas (the user's, 2026-12-09): the console's `gun` still hands it out.
-	Enabled = false,
+	Enabled = true,
 	ModelName = "FreezeRay",
 	Icon = EIcons.WeaponFreezeRay,
 	Rarity = "Epic",

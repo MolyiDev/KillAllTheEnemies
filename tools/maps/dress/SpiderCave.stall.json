@@ -1,0 +1,136 @@
+{
+ "about": "The trader robot's stall in the Spider Cave, laid out as the user placed Fossil Dig's (FossilDig.stall.json says what each number is), its opening toward +Z. tools/maps/stall.py SpiderCave writes the pivots back from Studio.",
+ "pieces": {
+  "TraderRobot": {
+   "at": [
+    -37,
+    5.4,
+    7.0
+   ],
+   "yaw": 180.0
+  },
+  "Counter": {
+   "at": [
+    -37,
+    2.4,
+    12.5
+   ],
+   "yaw": 180.0
+  },
+  "CardStand": {
+   "at": [
+    -57.75,
+    2.4,
+    20.5
+   ],
+   "yaw": -105.0
+  },
+  "AbilityStand": {
+   "at": [
+    -16.25,
+    2.4,
+    20.5
+   ],
+   "yaw": 105.0
+  },
+  "Shredder": {
+   "at": [
+    -37,
+    2.4,
+    47.5
+   ],
+   "yaw": 0.0
+  },
+  "MythicChest": {
+   "at": [
+    -37,
+    5.4,
+    -5.0
+   ],
+   "yaw": 0.0
+  },
+  "ChestHole": {
+   "at": [
+    -37,
+    2.4,
+    -5.0
+   ],
+   "yaw": 180.0
+  },
+  "SellRing": {
+   "at": [
+    -37,
+    2.4,
+    39.7
+   ],
+   "yaw": 0.0
+  },
+  "PotionTable": {
+   "at": [
+    -37,
+    2.4,
+    25.25
+   ],
+   "yaw": 180.0
+  }
+ },
+ "places": {
+  "about": "Where what drills comes in and leaves by, each on the ground's cells (its x and z 1 before a multiple of 4; tools/maps/places.luau, bores.luau, VFX.md 122). Pods: the middle of the pods before the stall, on the stall's own middle line, its yaw the way their doors face (0: -Z, into the stall's opening). Upgrade1 on: the upgrade pod's, one drawn at a time, each with 14 studs of plain floor round it. Robot: GOOBER's, under where he hovers.",
+  "Pods": {
+   "at": [
+    -37,
+    2.4,
+    63
+   ],
+   "yaw": 0
+  },
+  "Upgrade1": {
+   "at": [
+    3,
+    2.4,
+    23
+   ],
+   "yaw": 0
+  },
+  "Upgrade2": {
+   "at": [
+    -9,
+    2.4,
+    -25
+   ],
+   "yaw": 0
+  },
+  "Upgrade3": {
+   "at": [
+    23,
+    2.4,
+    -29
+   ],
+   "yaw": 0
+  },
+  "Upgrade4": {
+   "at": [
+    71,
+    2.4,
+    -21
+   ],
+   "yaw": 0
+  },
+  "Upgrade5": {
+   "at": [
+    59,
+    2.4,
+    -105
+   ],
+   "yaw": 0
+  },
+  "Robot": {
+   "at": [
+    -37,
+    2.4,
+    7
+   ],
+   "yaw": 0
+  }
+ }
+}

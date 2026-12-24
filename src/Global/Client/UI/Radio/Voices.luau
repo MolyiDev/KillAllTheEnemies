@@ -52,8 +52,13 @@ return table.freeze({
 		["On me again."] = "OnMeAgain",
 		["A bigger pop. They'll hate it."] = "BiggerPop",
 		["You're ready, Commander. Drop in alone, or bring friends!"] = "YourCall",
+		["The crystals down here are feeding Bravo's. Break all six."] = "CaveBrief",
+		["It worked! Bravo's crystal stopped growing back. Now we need a safe way to open it."] = "CaveDone",
+		["The T-Rex is awake, and he remembers you. Break his armor first."] = "RexBrief",
+		["His heart has gone dark. Well done, Commander."] = "RexDone",
 		["Commander! I kept your streak safe!"] = "StreakSafe",
 		["Commander! Your next prize is waiting!"] = "NextPrize",
 		["And I saved you a gift!"] = "SavedGift",
+		["Clean dig. Next stop: home."] = "CleanLift",
 	}),
 })

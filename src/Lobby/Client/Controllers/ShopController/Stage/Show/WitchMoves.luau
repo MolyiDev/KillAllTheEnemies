@@ -280,11 +280,15 @@ local function witchOf(show)
 	-- The flask's: FlaskController's own shake the player's view; its sounds are played here (Cue's "Flask").
 	show.Hook(fx.flaskFx, "OnBroke", function(_, at: Vector3, smog: Vector3?, _, throw)
 		if not isNear(at) then return false end
+		local isBig = throw.IsBig
 		show.Cue("Flask", "Break", at)
-		if throw.IsBig then show.Cue("Flask", "BreakBig", at) end
-		if smog then show.Cue("Flask", "Smog", smog) end
-		show.Shake((if throw.IsBig then Game.BIG_SHAKE else Game.BREAK_SHAKE) * Game.SHAKE_SHARE)
-		if throw.IsBig then show.Stop(0.07) end
+		if isBig then show.Cue("Flask", `BreakBig{throw.Potion}`, at) end
+		if smog then
+			show.Cue("Flask", "Smog", smog)
+			if isBig then show.Cue("Flask", `PuddleBig{throw.Potion}`, smog) end
+		end
+		show.Shake((if isBig then Game.BIG_SHAKE else Game.BREAK_SHAKE) * Game.SHAKE_SHARE)
+		if isBig then show.Stop(0.07) end
 		return true
 	end)
 	show.Hook(fx.flaskFx, "OnCorkLanded", function(_, at: Vector3)
@@ -675,6 +679,7 @@ function WitchMoves.Flask(show, beat)
 		show.HeroModule.FlaskThrow(hero)
 		show.HeroModule.Kick(hero, 0.15)
 		show.Cue("Flask", "Throw", show.Feet)
+		if stats.IsBig then show.Cue("Flask", "ThrowBig", show.Feet) end
 		return true
 	end
 end

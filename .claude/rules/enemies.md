@@ -69,3 +69,17 @@ This is the part that makes the game: keep its rules when the enemies change. Ar
   on both ends: **anything that forgets a body for a player must clear its `sentAt`**.
 - **Only the nearest bodies animate** (~20x dearer on a phone): **never start a looping clip on a body outside the
   set**.
+- **A body that is part of the map** (`TEnemy.IsScenery`, `Tags.Scenery`: a map's crystals, MapCrystalsService) stands where it is put (no
+  gravity: one hangs from the roof), is in no count of the monsters nor the cap, and **nothing that picks a target may pick it**: a new
+  homing shot, chain, statue or aim assist skips the tag. An ability's `field.Bodies` leaves it out; a blow that lands passes `isBlow`.
+- **A creature with a move of its own** (`TEnemy.IsCreature`, an attack of Kind `Own`) is data, a file in `CreaturesService/Kinds` (decides) and one in
+  `CreaturesController/Kinds` (draws), by the contracts in their `Types.luau`: never a branch in `enemiesUpdate` or `EnemiesController`, never a Service of
+  its own. Its state goes by `EnemiesService.SetState`, its moments by `EnemiesService.Act` (**the game network has one event id left**). The enemy clock
+  everywhere. `lune run tools/lune/creatures_<type>.luau "$PWD"` after changing one; films in `Assets/effects/infested/README.md`; the how in
+  `Assets/models/Enemies/Infested/INGAME.md`.
+- **A family belongs to its maps** (`TEnemy.Maps`, `Types/Enums/MapFamilies`): the mummies on the Baseplate and the Fossil Dig, the infested in the Spider Cave.
+  A new order, mission or event names what a monster does (its shard's type), never one type: it may not come on the map played.
+- **A one-shot ends on its Idle's first frame**, and `blendOut` puts the Idle there as it is cut: an Idle with a look to one side is slow and small, or a blow reads as ending in a snap (Animations.md 76).
+- **`TEnemy.MostAlive`** keeps a big body's type few at once (a draw past it brings the commonest type): any new body whose move takes the whole eye has one.
+- **No body of the Spider Cave's crowd is over 4 studs wide** (`CollisionSize` X and Z): walls hold it off by half of it, and that map's narrowest ways are two
+  nav cells, 4 studs: wider, it wedges there for good and holds the wave (`tools/maps/crowd.luau`). What it looks like and where it is hit are `AimPieces`', not this.

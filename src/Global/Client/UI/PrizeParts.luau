@@ -8,6 +8,7 @@ local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(script.Parent.Components)
 local Lettered = require(script.Parent.Lettered)
+local TextFit = require(script.Parent.TextFit)
 local Theme = require(script.Parent.Theme)
 local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
@@ -128,6 +129,17 @@ export type TRowSpec = {
 	Mark: ((order: number, picture: GuiObject) -> ())?,
 	ZIndex: number?,
 }
+
+-- Px a Row of `prizes` takes at its full size, `size` and `textSize` as its spec's: a card is made as wide as this.
+function PrizeParts.RowWidth(prizes: { TPrize }, size: number, textSize: number?): number
+	local text = textSize or math.max(LEAST_TEXT, math.round(size * 0.82))
+	local each = Components.PictureBox(size).X.Offset + math.round(size * 0.15)
+	local width = math.round(size * 0.6) * math.max(#prizes - 1, 0)
+	for _, prize in prizes do
+		width += each + TextFit.Width(PrizeParts.WordsOf(prize), text)
+	end
+	return width
+end
 
 -- The prizes in one row, centred in the frame `props` places, each picture and its words lettered.
 function PrizeParts.Row(spec: TRowSpec, props: { [any]: any }): Frame

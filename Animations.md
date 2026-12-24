@@ -3732,7 +3732,8 @@ The first clips swung the arms through his shoulder plates (up to 0.4 studs). Th
 - **Way up from behind the counter**: the elbow draws straight back while the forearm folds, then pushes ahead (`drawn_up`); home is the same way round (`let_down`). A free arm is dead still (`hangs`).
 - **One set of clips for both GOOBERs** (thruster, and the cave's drill), `anim/axle/` (`NOTES.md` has the maker's rules): `python3 axle_clips.py json`, `lune run clips_to_rbxm.luau`, then `../upload_clips.py --go`
   and `../game_clips.py`. `ids.json`'s `RobotFirst` holds the first clips' ids, `../../versions/round2` their model: both go back together, never one alone.
-- **CaveArrive and CaveLeave** are `Clips.RobotCave`, a table nothing loads yet; their travel is not in them (`anim/cave/travel.luau`).
+- **CaveArrive and CaveLeave** are `Clips.RobotCave`, played in the place of Arrive and Leave under a rock roof (`StallController/Cave`); their travel is not in them:
+  `anim/cave/travel.py` writes it, for the films and as `StallController/CaveTravel.luau`.
 - **A clip changed under a sound cut to it takes the sound with it**: the arm servo is one track a clip off the joints' speed, and Sad's new hand moved at 0.6 s where the old one did at 1.4. `ship.py arms`
   cuts the 14 tracks again from the picked recording, as a new take (`_2`): an upload under a used name changes the asset the live game plays.
 - **Proof in the engine**: every uploaded clip played through `Rig` on both models in a playtest, 12 parts at 8 moments each against the approved films' own numbers: 0.004 studs at worst.
@@ -3977,6 +3978,34 @@ ramp's foot and a copy started the clip there: 1.25 studs in a frame and a dead 
 - **The steps are fitted to the way** (`Commander.StepTo`), so the clip finds the left foot coming down as its own first
   step does.
 
+### Out of a scene: its own copy walks on (2026-12-23, filmed in ror, measured and watched in a Game playtest)
+
+The user, of the cut from the shard to the live body: "a big snap on the movement of the player and the camera", "a lot
+faster on the start ... then slows down a lot", and the minigun back in the hands for two seconds. Measured: 22 studs a
+second, then 9 within 0.4 s; the lens at 200 degrees and 60 studs a second.
+
+- **Where a scene has a copy on screen, that copy goes on** (`Boarding`'s `THeld`): no body to swap, so nothing to match,
+  equip or snap. The copy that climbs in still takes over from it mid stride (its root waits on the seat), pose, phase
+  and speed the same.
+- **One pace, not a run and then a walk** (`walkFor`): the way is measured first and the top speed worked out from it, so
+  gathering, going and easing are one curve that ends at the clip's own walk. Its steps are fitted over the whole of it.
+- **The lens goes about the body** (`swung`: bearing, distance and height eased on their own, its look kept off the
+  bearing), starting at the speed the last scene's was going; lerping two frames would cut through the body.
+- **A held thing is held by its end and does not turn in the hand** (2026-12-23, the user: "the shard goes inside players
+  hand ... really noticeable because its rotating"): its foot in the fist, the rest out of the arm's end (`Shard`'s
+  `gripOf`), its angle in the fist changing only as the arm goes from up to forward. One in flight has its turns counted
+  down to the moment it lands, so it arrives already lying as it is held.
+- **A flip from hand to hand** (`Shard.Flip`): dip, throw, one whole turn end over end across the lens, the eyes on it, and
+  its weight in the catch (the arm and the chest kicked down). The arc is worked out from both hands each frame, the far
+  one wherever it is by then. Played while the lens is still and right behind: under the turn to the pod an arm hid half.
+- **One object all the way**: handed from the scene's body to the copy that climbs in and to the seat (`Shard.Give`,
+  `Shard.Seat`), one size, never a second one made for the next scene.
+- **What moves the lens is read frame by frame in the game**: a jerk 1 s into the walk looked like the ramp's shake and was
+  the lens dodging the box round the T-Rex's bones as the body stepped out of it. A box roomier than its thing is
+  eased round both ways, never at once.
+- Film: `HELD=true FROM=<degrees> Assets/cinematics/boarding/film.sh <label>`; before you call it smooth, print body and lens
+  speeds over time.
+
 ## 69. A photo drawn from a jacket in one move, and looked at through the commander's eyes (scene 12, 2026-12-21, filmed in ror)
 
 The user: the take-out was "tweaking a little like shaking goes out -> in -> out"; the close-up "not as good as it can
@@ -4096,7 +4125,7 @@ colours).
   step, so both reach the client together (88 bodies near on the last frame of play, 3 on the first of the scene).
 - **A hit is measured hand to body** (`photo.sh check`, "Meant contacts"): Mira's swat stopped 0.15 studs short and he recoiled first.
 
-## 74. A bottle caught, drunk and thrown away over whatever is held, in code (the trader's potions, 2026-12-22, films approved)
+## 74. A bottle caught, opened with the teeth, drunk and thrown away over whatever is held, in code (the trader's potions, in the game)
 
 `Game/Client/Utils/potionDrink` (the numbers), `potionDrinkFx`, `StallController/Drink`; film `Assets/effects/potiondrink/preview.sh`, and on the real
 controllers `tools/ree/bodypose.sh` / `viewmodel.sh` with `"Drink":1`.
@@ -4108,3 +4137,134 @@ controllers `tools/ree/bodypose.sh` / `viewmodel.sh` with `"Drink":1`.
   torso, the space the arm is solved in, so the two never part.
 - **First person has keys of its own on the same beats**: the mouth under the view's edge, the bottle left of the gun, no flash or rays at the
   burst (they filled the view), and its arm sized for its own depth.
+
+### Its stopper bitten out and spat (2026-12-23, films and sounds approved, in the game)
+
+The user: "make the player take out the cork on drinking the potion". The right hand keeps the gun, so the teeth do it: bitten, worried, the bottle
+yanked off it, spat aside, bounced on the floor, then drunk. `StallController/OpenBottle` has the two halves (`Models.PotionsOpen`,
+`Assets/models/Potions/round5/OPEN.md`): hung unseen from the closed bottle, they take its place as the teeth close.
+
+- **The mouth is the bottle's own** (`TGrip`: where, which way, how far up the stopper the teeth close): a mosquito's is behind it, a hat's hangs from
+  its tip. A turn puts it where the top was (`LEAD`), so one set of keys drinks all 21.
+- **In the teeth it hangs from the torso** by the head's own frame (`potionDrink.Head`), so it goes with every shake of the head.
+- **The bottle empties by its map**: a vessel wears `Half` at the first gulp and `Empty` at the last (the same map, its liquid's pixels over the level
+  painted as glass).
+- **Every beat after the catch takes its time** (5.5 s in all; the throw alone stays quick): sent back twice as "too fast" at 3.5 and 3.8 s. Now 0.35 s
+  worried, 0.45 in the teeth, 0.7 to the lips, a gulp every 0.42.
+- **What it wears later is already drawn** (`OpenBottle.Keep`): `PreloadAsync` fetches a mesh but none of a `SurfaceAppearance`'s maps (tested), so the opened
+  and emptied looks are worn by four small pieces under the floor while the stall stands, or the first gulp could show a bare bottle.
+- **A thing held along a line is tipped the least from standing, never faced anew each frame** (`framed`): faced, it spun half round as the line crossed the
+  way it faces ("it rotates a lot", 2,900 degrees a second at the first gulp; under 150 since). `"Turns":true` in the film's context prints it.
+- **First person holds the stopper on the view's bottom edge** (`VIEW_TEETH`), near where the bottle is drunk from: in the middle it was "a little too up".
+- **A held tip of the view adds up**: the PlayerModule turns its next view from the camera as drawn, so `CameraController` takes the last tip off first
+  (`laidTip`). Without it 7 degrees held swung the view to the sky; no film shows it, only the camera's pitch read in a playtest.
+
+## 75. The Spider Queen's cave: eight creatures on their own bones and five R6 miners, on one clip kit (2026-12-23, filmed offline, the films "Good"; nothing uploaded)
+
+`Assets/models/Enemies/Infested/`: `clipkit.py` (its header is the manual), a module of clips a creature (`<design>_clips.py`; `crawler_clips.py` is the worked example), `miner_set.py` (the five miners,
+on the mummies' own `anim_kit.py`), `CLIPS.md` (the brief seven Opus agents worked from, one a creature), `clips/<Set>.json` and `.rbxm`. Films: `preview/clips/<design>_scene.mp4` (as it is met in play:
+show this first) and `<design>.mp4` (every clip). STATUS.md there has each set's clips, blows and what the game must do for it.
+
+```sh
+cd Assets/models/Enemies/Infested; export MINER_DESIGN=<crawler|eye|bent|tick|crab|worm|walker|spinner | bone|silk|...>
+heavy python3 clipkit.py measure|sheet|strip|film|cross|scene|game [only=Clip,...]      # numbers first, then pictures
+lune run clips_to_rbxm.luau clips/<Set>.json
+python3 clip_verify.py dump && heavy blender -b --factory-startup --python clip_verify.py    # the FBX's own weights moved by the .json's own Poses, against the films: 0.002 px at most
+```
+
+- **The body is never on `Root`.** `EnemiesController` writes `Root.Transform` every frame, so a clip's key there is lost: five of the seven models had their body on it and could not have moved at all. An empty `Root`,
+  a `Body` under it, the legs' bones under `Root` and their roots weighted to `Body`: the feet stay planted by themselves whatever the body does. It costs one bone and no vertex. Check it before any new rig is called done.
+- **A leg bone that carries a diagonal pair can still plant one foot**: turn the bone about the foot that stays. The Nest Walker and the Crystal Eye rear up on two legs of two different bones this way (`pair` in `walker_clips.py`).
+- **Every creature has ONE idea, in a sentence, kept through every clip** (the eye never looks away; the crab is a trap; the worm pays for its strike; the walker is an elephant carrying its young). It is what makes them unlike each other,
+  and what an agent with a brief needs most. The real animal is looked up first (a bobbit worm, a gibbon, a crane, a jumping spider).
+- **A pose is the model module's own functions** (`about`, `turn`, `bent(...)`), its controls are plain numbers, and the kit turns whatever comes out into Poses: no Euler angle, no sign convention, in any clip.
+- **Skin that stretches is measured apart from bone**: up to about 1.35 of its length never shows, a short edge inside a bend at 2 does not either; flesh made to stretch (the worm's neck) can go to 4.
+- **A loop is a whole number of frames** (the kit asserts it): 0.38 s jumped where it joined.
+- **"Known and left" is a fault.** What `cross` still prints is fixed or is somewhere nobody sees; two sets went back for it.
+- **A thing that may be gone** (an egg) is keyed only by its own clip (`keys`), so a body's clip never brings it back.
+- **Python 3.14 starts pool workers afresh, not by a fork**: each rebuilt the model (four times the RAM and the time) until the pool was given `get_context("fork")`.
+
+## 76. The dig's two dinosaurs: a flier that sticks in the floor by its beak, and a crane made of bone (2026-12-24, in the game; the user judged them good but for the Idle)
+
+`Assets/models/Enemies/Dino/`: section 75's kit copied and widened (`clipkit.py`), `CLIPS.md` (the brief four Opus agents worked from), a pose module a creature (`ptero_pose.py`, `longneck_pose.py`) and its clips; STATUS.md there has every clip's times and what the game must do.
+
+- **One creature by several makers works when one person writes its controls first** (`longneck_pose.py`: names, signs, springs, places) and its Idle comes first: three makers' clips, no seam between them. Each has a module of his own and `PART=` loads it alone, so a half-written one stops nobody.
+- **An Idle keeps its eyes on you, and the blow ends on its first frame, in the game too** (the user: "when they finish an attack they look to the right in a snap"): its look to one side was 40 degrees in 0.9 s, and the Idle under a
+  blow ran on at a random point, so the blend out of it landed in the middle of that look. A look is slow, small and to both sides, after a second on the player; `blendOut` (EnemiesController) starts the Idle again as any one-shot is cut (InertialBlend.Watch's `under`), never worked out as it starts: a clip still loading has no length. A film stage has to do the same.
+- **The plan's move may be replaced by the creature's own idea**: "lies stunned" became "stuck by its pick", the same 1.6 s to shoot it in, and the dive, the stun, the take off and a second death all came out of it.
+- **A point that must stay is PINNED** (`pin`: the whole body is carried so that the beak's point is where it is told): every other control then only swings the body about it. The same for a muzzle on the floor (`held`, `stuck`).
+- **A long neck strikes as a felled tree**: the chest first, each joint dragged behind the one under it and then thrown, the head last; its way up is a chain lifted, never the way down backwards. What sells it is the wind-up's height (17 studs), the hind feet thrown off the floor by it, the tail cracking up, and the head STUCK after.
+- **A body that turns under itself needs its feet's own turn** (`spin` and `fls`, `frs` ...: held while a foot is down, moved while it is up).
+- **A heavy thing carried moves its carrier**: the rock swings the body round, a foot is flung out to catch it; once it is gone the empty neck whips on through and nearly takes it off its feet.
+- **A long body comes out of the floor a part at a time** ("a snake?", then a jaw hooked on the edge, an arm slammed down, the other, the barrel, the rump) and the shake runs down its whole length once.
+- **A dead body's rest is read bone by bone**: each bone's lowest point on the last frame (0 to 1 px for what lies). The first take's wing hung 12 px up with nothing under it and looked right on its own sheet.
+- **A flier's dive pitch belongs to the clip when the body is level at rest**: `mummyMoves.Tilt`'s dive is for an upright body (90 more).
+- `Body` keeps the built model between runs (35 s to under 1): its stamp must leave out the clip modules, or every save builds it again.
+
+## 77. The crystal T-Rex: a club on the floor, a turn written in the world, and a blow that runs through him (2026-12-24, filmed in ror, "good" but for two notes, fixed; nothing uploaded)
+
+`Assets/models/Bosses/TRex/story/moves/` (that folder's STATUS.md has the clips, their beats and the commands). Section 16's leg solver and curves, with what these five needed on top:
+
+- **A clip that turns is written in the world, his turn part of the pose** (`c["yaw"]`): the feet are places on the floor, the club a direction round him, and the turn is taken out at the end for the game to give Root. **The springs then act in the
+  world too**, on the turn itself (`springs`: a rotation error, never a vector from the first pose, which wraps past half a turn), so his own turning drags the loose parts with nothing authored.
+- **The legs are still solved in HIS frame** (`_matrices`): `solve_leg` leans the knee out along the world's left and right, so past 90 degrees of turn it flipped the knee 1.8 units in one frame.
+- **A foot that goes round a turning body stands at most 60 degrees off the way he faces**, is carried out round him and low: lifted high under a crouch it hits the knee's limit and the knee jumps.
+- **A thing that lies on the floor is a goal, not a rule** (`tail_rules`): each frame's tail is the least-squares pose nearest the authored one with the club where it is asked, started from the last frame's. Three things it needed: across held
+  firmly and IN AND OUT LOOSELY (pushed shorter than it hangs, a chain buckles to one side or the other in a frame); each bone's roll inside the solve (a lopsided club rolled after it went 0.7 into the floor); leaving the floor by handing over the
+  ANGLES, not by letting the goal's weight go (that jumped 2.4 units).
+- **A slam's fall takes about 0.22 s even for a tail 14 units long**: over 0.11 its last frame moved 11.7 units, over 0.23 the peak is 5. A swing that crosses the front at 3 units a frame shows five or six frames of its arc.
+- **One blow, one wave**: the slam is felt by each part 0.04 s after the one before (hips, belly, chest, neck, head), each thrown up fast and let down slower; that reads as the cause of what flies off his back, with no effect drawn.
+- **A tell is judged from in front**: the club raised over his back was hidden by his back's own crystals from where its target stands. Rump up, chest down, the tail straighter: it stands over all of him.
+- **Aim is written in the world and the skull makes up the difference** (`aimed`): a stream sweeps at the pace written, whatever the body does under it.
+- **What leaves a mouth starts in the throat, not at the snout** (the user: "the crystal goes out from his nose, not his mouth"): the start is read between the palate and the tongue, the way between the two rows of teeth, the gaps measured in the
+  skull's and the jaw's own frames; and a head that sweeps carries its mouth off a straight shot, so it is aimed at where the teeth will be.
+- **ror films a skinned mesh from matrices**: version 4.00 mesh with every bone bound at the model's origin (`rig.py`), so `Bone.Transform` is the bone's matrix; the MeshPart needs `HasSkinnedMesh = true` in the file or it is drawn stiff. A 4 s clip at 60 fps
+  takes about 3 s.
+- **The second round (entrance, ambush, staggers, pull, bare heart, turns; filmed, not judged yet)**, what it taught:
+  - **Down must change the outline.** A stagger that only bent him lower read as a duck: the fall was made of three different ways to lie (face down with the rump up, belly flat with the legs splayed, over on one side), each from what the blow took away, the jaw shut under his own
+    weight. The ribs lie ON the floor by rule (`body_rule`), the claws clear it by swinging forward (`arm_rule`).
+  - **A body going head first into a hole has its legs solved in its own tipped frame** (`c["tip"]`), or the knees swing round to point at the ground; its feet let go before the hips pass over them. **The last thing under is the best picture** (the club, like a whale's tail).
+  - **What is meant to be under the floor says so** (`c["sunk"]`, and `deep` for a tail still being pulled out): the floor's rules let go by that much and come back over 0.3 s. Switched on in a frame they threw the tail 7 units.
+  - **A heartbeat is a kick with a delay a part** (`heart.kick`, `beat`: chest, neck, jaw, claws, tail), so one function gives the idle's pulse, the pull's four and the entrance's, each at its own strength.
+  - **Read the plan again as the work starts, not only where it was read before**: "The scenes" had been added to PlanMissions.md the same day, and the first entrance was made without it.
+  - **A death is told in parts that let go one after another** (`death.out`: tail, legs, chest, neck, head), with one thing left alight to look at. The trunk is one piece only from the moment it falls, in the shape it is bent in then (snapped to its rest shape it jumped 1.6 units),
+    and whatever would touch the floor first lets go first.
+  - **A clip the user passed is kept as numbers** (`moves/liked/`): run again after the kit had changed, two of them had moved by up to 1.6 units, found only by comparing with the baked file (`check_bake.py`). Compare before every new bake.
+
+## 78. Six boss scenes filmed offline on the real map: a stage, a brief, one maker a scene (the T-Rex's story, 2026-12-24, not judged)
+
+`Assets/cinematics/trex_story/` (its README is the manual, the user's likes for scenes in one list, and each scene's beats).
+
+- **A scene file is data**: his clip's frames, meshes shown and when, props on their own ways, lamps, light over the tutorial's Dusk, the game's own effects by name, and the lens as keys it PASSES (the game's `cameraPath`, ported). A rough film takes seconds, so each scene had 6 to 10 rounds.
+- **One lens a scene, no cuts, held in all six**: what a cut would have hidden is hidden by a crystal passing, a flash or the dark.
+- **The light belongs to the story**: the heart's own lamp lights the death and goes out as it stops; the hollow under the sand is only lit by what glows. Lamps near white and weak: a green lamp turned his bone to lime.
+- **The scenes answer each other**: the tutorial's skull, its print in the sand, the same skull lighting up, the chip that turns green, the crystal in his teeth, and the same framing as the eye goes out.
+- **What the review caught by looking at 20 to 28 frames of each**: a crystal standing in an open mouth (it must be bitten), a head out of the picture as the roar starts, loose bones lying before the eye in the last shot, a crater hiding the feet, a "fin" too low to read, the snout cut by the bar.
+
+### Round 2: what the user sent back, and why (2026-12-24)
+
+- **A boss's entrance comes AT the player.** Seen from the side and afar, the final form was "a little underwhelming" beside today's normal one. Filming both on one stage showed why: feet by the lens, the face, a stare that finds you, then the roar. Film the one they like through the same stage before remaking the one they do not.
+- **Hold his name for about 2.5 s** (`Scene.named`), on a picture where he is seen three-quarter on, his light back on him.
+- **What shows of a thing under the ground is a piece of ITS OWN body** (his broken tail), never a stand-in, and where it goes needs a reason the picture shows (the pods landing), or it reads as bumping into things.
+- **A long body goes into a hole by being threaded, never dragged**: every joint over the same arc, legs tucked in before the hips are over the edge, the tail last. Feet left up in the air read as a swimmer's; pieces sliding in one by one read as goofy.
+- **A colour never snaps**: it runs, pixel by pixel, from what causes it (his bite, his heart), and the glow's tint goes with it, or the last step is still a snap.
+
+### Round 3 (2026-12-24)
+
+- **A big roar is five things, and leaving one out is felt**: a coil (about a second, low, the trunk pitched down), a throw of a few hundredths, the pose (trunk nearly LEVEL, the neck reaching up, the skull at the sky, jaws at their widest), a hard end (bitten shut and whipped down), and a break (1.7 s held low, breathing) before he stands. A roar with the trunk upright and the skull looking ahead reads as standing up. When the user prefers a clip, print both clips' angles bone by bone over time: the difference was in the numbers at once.
+- **A break needs its own motion**: two great breaths, the skull looking from one to another, smoke from the nose; then up in parts, hips first and skull last, with one foot brought in, never one blend of the whole pose.
+- **A powerful thing's death is a payoff**: strain that grows (each ray knocks him the other way), all of it drawn IN, a breath of dark, the burst, slow time to look at it, and something better than before left behind (the day, a word). The quiet end only works after that.
+- **A heap of bones is checked bone against bone.** Falling each by itself on the floor, they settle INTO each other, and the skull through its own jaw is what the eye finds first (sent back). A skull and its jaw fall as one body; the rest are thrown until none lies in another (`story/moves/lay.py`, `overlap.py`).
+- **An opening ends on what truly comes next** in the game, never on a threat that is 20 waves away.
+- **Threading a body along a way** (serpent.py): the way must never double back on itself, or every bone flips as it passes that place (it looked like "snaps" in the tail). Assert it, and give a body going straight down a fixed side (`keep`).
+
+## 79. The Queen sheds her shell: six scenes in the real cave, by six makers (2026-12-24, filmed in ror, not judged by the user)
+
+`Assets/cinematics/queen_story/` (README: the manual, the beats, what is left before the game); her clips' kit `Assets/models/Bosses/Spider/story/moves/kit.py` (the game's own clip system, `spider_clips.py`, brought into plain python: a new clip is written, measured and seen in seconds).
+
+- **An empty shell is the model itself, cut** (`moves/shell.py`): her mesh split by a zigzag beside her spikes, each side given a lining turned inward and a broken edge, its swing blended from none at a hinge along her belly to all of it at the back, over four stations, so a crack can RUN down her and then gape. Her light goes out as twelve pictures ordered by where each pixel is on her, tail to eyes.
+- **Scenes that hand over share numbers, written before anybody starts**: one pose (`dead_hang`), one place, one lens for the last and first frame. Joined, no cut is seen; what showed was only what one side ADDED on its first frames (silk across the crack). Film the join and look at it at 20 frames a second.
+- **The stage first, whole, by one hand** (cave, both Queens, shell, silk, holes, pods, her young, light), tested, and a brief with the user's corrections; then one maker a scene. Every scene still came back once or twice. What the review found, again and again: the lens too far (she must take 75 to 95% of the height; a house seems a toy beside a pod nearer the lens), her red lamp painting bone pink and stone magenta
+  (a red light reaches only what is right by its source; a near-white key for the bone, cold for the rest), the kit's silk bursts reading as lightning up close (a quarter of them), a white square where a spark's core is seen from 5 studs, green dust off moss (`floorColor`).
+- **What made the best moments**: a thing that waits (the blade tapping the skull before it goes through it; the eye alone in the dark for 0.3 s before the light finds the face); the last light being her eyes, on us; a fall followed by her own light on the walls until it is a point, and a count of two before it comes on again far below.
+- **A call needs a messenger**: the light her taps send runs down a thread to the floor, and there the first wave climbs out. The bone shaken off the shell does the same. The lens follows the messenger, so one unbroken move crosses the whole cave and what comes is caused by what was seen.

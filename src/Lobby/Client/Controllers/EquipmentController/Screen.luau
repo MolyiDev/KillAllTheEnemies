@@ -49,6 +49,13 @@ function Screen.Build(state: Types.TEquipmentState, actions: Types.TEquipmentAct
 		if ticker then ticker:Disconnect() end
 	end)
 
+	local function isLockerUp(): boolean
+		return isDrawn() and isLockerDrawn()
+	end
+	local function isEquipmentUp(): boolean
+		return isDrawn() and isEquipmentDrawn()
+	end
+
 	return {
 		create("Frame")({
 			Name = "Equipment",
@@ -58,16 +65,15 @@ function Screen.Build(state: Types.TEquipmentState, actions: Types.TEquipmentAct
 			Kept.Later(function(): any
 				return Stage.Build(state, actions)
 			end, isDrawn),
-			Kept.Later(function(): { Instance }
-				return { Grid.Build(equipmentState, actions), Info.Build(equipmentState, actions, sway) }
-			end, function(): boolean
-				return isDrawn() and isEquipmentDrawn()
-			end),
 			Kept.Later(function(): Instance
-				return Locker.Build(lockerState, actions)
-			end, function(): boolean
-				return isDrawn() and isLockerDrawn()
-			end),
+				return Grid.Build(equipmentState, actions)
+			end, isEquipmentUp),
+			Kept.Later(function(): Instance
+				return Info.Build(equipmentState, actions, sway)
+			end, isEquipmentUp),
+			Kept.Later(function(): Instance
+				return Locker.Build(lockerState, actions, isLockerUp)
+			end, isLockerUp),
 		}),
 	}
 end

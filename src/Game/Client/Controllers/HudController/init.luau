@@ -48,7 +48,7 @@ local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
 local GunsCore = require(ReplicatedStorage.GlobalShared.Core.GunsCore)
 local InvitesCore = require(ReplicatedStorage.GlobalShared.Core.InvitesCore)
-local EnemiesCore = require(ReplicatedStorage.Shared.Core.EnemiesCore)
+local nextBoss = require(script.Parent.Parent.Utils.nextBoss)
 local RoundCore = require(ReplicatedStorage.Shared.Core.RoundCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
@@ -292,6 +292,7 @@ local state: Types.THudState = {
 		DropWonAt = table.create(BossBar.MOST_DROPS),
 		Treasure = source(nil),
 		Event = source(nil),
+		Armor = source(nil),
 		Escaped = source(false),
 		Seconds = source(-1),
 		IsDigging = source(false),
@@ -368,6 +369,7 @@ local state: Types.THudState = {
 		TickAt = source(-math.huge),
 	},
 	Meteor = {
+		IsRain = source(false),
 		At = source(-math.huge),
 		EndedAt = source(-math.huge),
 		Outcome = source(-1),
@@ -507,6 +509,7 @@ local state: Types.THudState = {
 		GotAt = source(-math.huge),
 		GotIndex = source(1),
 		From = source(nil),
+		FromSize = source(nil),
 		UsedAt = source(-math.huge),
 		UsedIndex = source(1),
 		Used = source(nil),
@@ -656,7 +659,6 @@ local drillChase = BarJuice.NewChase(1)
 -- The Gold counter's memory between frames (Gold.Step).
 local goldMemory = Gold.NewMemory()
 local goldDeniedAt = -math.huge
-local nextBossNumber, nextBossName, nextBossIcon = -1, "", EIcons.BossSigil
 -- The boss bar's memory between frames, and what is seen of the boss each frame (one table, refilled).
 local bossMemory = BossBar.NewMemory()
 local bossSeen: BossBar.TBossSeen = {
@@ -784,18 +786,10 @@ local function updateRound(now: number, gameNow: number)
 	state.Countdown(countdown)
 
 	-- The boss the way leads to, which moves on as it falls; before the server has said, the first one.
-	local upcoming = math.max(MatchController.BossWayNumber, 1)
-	if upcoming ~= nextBossNumber then
-		nextBossNumber = upcoming
-		local nextBoss =
-			RoundCore.GetBoss(upcoming, MatchController.MapName, DataCore.Enemies.ById, EnemiesCore.HasModel)
-		nextBossName = if nextBoss then nextBoss.Name else ""
-		nextBossIcon = if nextBoss and nextBoss.Boss then nextBoss.Boss.Icon else EIcons.BossSigil
-	end
-
-	state.NextBossNumber(nextBossNumber)
-	state.NextBossName(nextBossName)
-	state.NextBossIcon(nextBossIcon)
+	local coming = nextBoss.Of()
+	state.NextBossNumber(math.max(MatchController.BossWayNumber, 1))
+	state.NextBossName(if coming then coming.Name else "")
+	state.NextBossIcon(if coming and coming.Boss then coming.Boss.Icon else EIcons.BossSigil)
 end
 
 -- One line of the boss's damage share: `damage` taken off a boss of `maxHealth` by `userId` (0 for nobody).
@@ -990,6 +984,12 @@ local function updateBoss(now: number, dt: number)
 	bossSeen.IsRunning = MatchController.IsRunning and not MatchController.IsEnded
 	bossSeen.Treasure = nil
 	bossSeen.Event = nil
+	bossSeen.Cracked = if not data
+			or not data.Boss
+			or not data.Boss.Armor
+		then nil
+		elseif MissionsController.Stage().Piece then MissionsController.State.Done
+		else 0
 	if not data and isTotemNewest then
 		seeTotem()
 	elseif treasureData and treasure then
@@ -1128,7 +1128,18 @@ end
 -- clock. One at a time, a relic's in turn; a weapon upgrade goes first and cuts a relic's short. One table: this
 -- file's main chunk is at Luau's 200 locals.
 local toasts = {
-	Queue = {} :: { { Kind: string, Slot: Types.TRelicSlot?, Copies: number, Gun: number? } },
+	-- `From`: the UiClock time it may come at the soonest (a stall's good, once it has flown to its buyer); `Count`: its
+	-- copies, read as it comes.
+	Queue = {} :: {
+		{
+			Kind: string,
+			Slot: Types.TRelicSlot?,
+			Copies: number,
+			Gun: number?,
+			From: number?,
+			Count: (() -> number)?,
+		}
+	},
 	GoneAt = -math.huge,
 	-- A black market weapon to tell of once no boss or execution is up (a gun data Id), 0 for none.
 	MarketHeld = 0,
@@ -1144,6 +1155,7 @@ local toasts = {
 function toasts.Next(now: number)
 	local queue = toasts.Queue
 	if #queue == 0 or now < toasts.GoneAt + Toast.NEXT then return end
+	if now < (queue[1].From or 0) then return end
 	local entry = table.remove(queue, 1)
 	local hold = if entry.Kind == "Weapon"
 		then Toast.WEAPON_HOLD
@@ -1152,7 +1164,7 @@ function toasts.Next(now: number)
 	local toast = state.Toast
 	toasts.GoneAt = now + Toast.IN + hold + Toast.OUT
 	toast.Kind(entry.Kind)
-	toast.Copies(entry.Copies)
+	toast.Copies(if entry.Count then entry.Count() else entry.Copies)
 	toast.Hold(hold)
 	toast.Out(Toast.OUT)
 	toast.At(now)
@@ -1164,7 +1176,11 @@ end
 -- A find or drop of the local player's, told in turn (a run of finds one after another, never one over another): the
 -- one up stays less long while others wait, leaving from where it is, never cut short.
 function toasts.Relic(slot: Types.TRelicSlot, kind: string, copies: number, now: number)
-	table.insert(toasts.Queue, { Kind = kind, Slot = slot, Copies = copies })
+	toasts.Add({ Kind = kind, Slot = slot, Copies = copies }, now)
+end
+
+function toasts.Add(entry: any, now: number)
+	table.insert(toasts.Queue, entry)
 	local toast = state.Toast
 	if now < toasts.GoneAt then
 		local current = toast.Hold()
@@ -1363,10 +1379,21 @@ local function updateAbilities(now: number, gameNow: number)
 	if shown.Counts() ~= charges.Counts then shown.Counts(charges.Counts) end
 	if shown.GotIndex() ~= charges.GotIndex then shown.GotIndex(charges.GotIndex) end
 	if shown.GotAt() ~= UiClock.FromOs(charges.GotAt) then
-		local from = charges.From
-		local point = if from then Workspace.CurrentCamera:WorldToViewportPoint(from) else nil
+		local from, size = charges.From, charges.FromSize
+		local camera = Workspace.CurrentCamera
+		local point = if from then camera:WorldToViewportPoint(from) else nil
+		local isSeen = point ~= nil and point.Z > 0
 		local scale = state.Scale()
-		shown.From(if point and point.Z > 0 then UDim2.fromOffset(point.X / scale, point.Y / scale) else nil)
+		if point and isSeen then
+			shown.From(UDim2.fromOffset(point.X / scale, point.Y / scale))
+		else
+			-- A model let go of behind the camera: its picture flies in all the same, from the middle.
+			local middle = camera.ViewportSize / 2 / scale
+			shown.From(if size then UDim2.fromOffset(middle.X, middle.Y) else nil)
+		end
+		-- Its model's size on the screen there: its picture takes over from it as big as it stood.
+		local tall = if point then 2 * point.Z * math.tan(math.rad(camera.FieldOfView) / 2) else 0
+		shown.FromSize(if size and isSeen then size * camera.ViewportSize.Y / tall / scale else nil)
 	end
 	mirrorStamp(shown.GotAt, charges.GotAt, now)
 	if shown.Used() ~= charges.Used then shown.Used(charges.Used) end
@@ -1776,6 +1803,25 @@ function relicCards.Found(player: Player, relic: TData.TRelic, how: number)
 	toasts.Relic(card, if isDropped then "Dropped" elseif isNew then "New" else "Copy", card.Copies(), now)
 end
 
+-- The local player bought `look` (its Name, Icon and Rarity) at the stall, an upgrade or a one-use ability: told by the
+-- toast `delay` seconds from now, as it reaches them, with how many they hold by then (the server's Held comes first).
+function relicCards.Bought(kind: "Upgrade" | "Ability", look: any, info: Types.TTipInfo, delay: number)
+	local now = UiClock.Now()
+	local slot: any = { Relic = look, Info = info, Kind = kind, Copies = source(1) }
+	toasts.Add({
+		Kind = "Good",
+		Slot = slot,
+		Copies = 1,
+		From = now + delay,
+		Count = function(): number
+			for _, held in relicCards[if kind == "Upgrade" then "Upgrades" else "Charges"][LocalPlayer] or {} do
+				if held.Relic.Name == look.Name then return held.Copies() end
+			end
+			return 1
+		end,
+	}, now)
+end
+
 -- The local player threw a copy of `relic` on the floor: its ghost falls out of its card on the squad screen.
 function relicCards.Dropped(relic: TData.TRelic, now: number)
 	state.Relics.Dropped(relic)
@@ -1823,7 +1869,7 @@ local function update(dt: number)
 	local isCrusherArmed = EventPanels.Crusher.Sync(state, EventsController.Crusher.Bar, now, false, stamp)
 	EventPanels.Potato.Sync(state, EventsController.Potato.Bar, now, false, stamp, stir)
 	EventPanels.Siege.Sync(state, EventsController.Siege.Bar, now, dt, false, stamp, stir)
-	EventPanels.Mission.Sync(state, MissionsController.State, MissionsController.Stage(), now, dt, false, stamp, stir)
+	EventPanels.Mission.Sync(state, MissionsController.Goal(), MissionsController.Stage(), now, dt, false, stamp, stir)
 	local isBoulderHunting = EventPanels.Boulder.Sync(state, EventsController.Boulder.Bar, now, false, stamp, stir)
 	-- A boss up or on its way is in the count (RoundService's countRemaining): the label waits for it to fall.
 	local wayNeeded = MatchController.BossWayNeeded
@@ -2314,6 +2360,7 @@ EventsController.Meteor.OnStarted:Connect(function()
 		panel.At(now)
 		panel.EndedAt(-math.huge)
 		panel.Outcome(-1)
+		panel.IsRain(shower.IsRain)
 		panel.Meteors(shower.Meteors)
 		panel.Landed(shower.Landed)
 		panel.LandedAt(-math.huge)
@@ -2349,8 +2396,15 @@ EventsController.Meteor.OnEnded:Connect(function(outcome: number, gold: number, 
 		state.Now(now)
 	end)
 	if isGone then return end
-	local kind = if gold + gems > 0 then "MeteorDone" else "MeteorNone"
-	announce(kind, Translate.Mark("METEOR SHOWER"), gold, EventPanels.Meteor.LEAVE_SECONDS, gems)
+	local isRain = panel.IsRain()
+	local isPaid = gold + gems > 0
+	announce(
+		if isRain then if isPaid then "RainDone" else "RainNone" else if isPaid then "MeteorDone" else "MeteorNone",
+		if isRain then Translate.Mark("CRYSTAL RAIN") else Translate.Mark("METEOR SHOWER"),
+		gold,
+		EventPanels.Meteor.LEAVE_SECONDS,
+		gems
+	)
 end)
 
 -- The Gem Drill: its panel lands as it falls (it is its own announcement) and stays; over, it stamps how it went and
@@ -2533,11 +2587,14 @@ end)
 -- The run's mission: said as it starts and as it is done; its plate opens on a stage's two bars as it comes (a pair of
 -- crystals, the drill) and closes once it is done.
 MissionsController.OnBegun:Connect(function()
-	announce("MissionOn", Translate.Mark("MISSION"), 0)
+	local data = MissionsController.DataOf()
+	announce(if data and data.Name == "TRex" then "TRexOn" else "MissionOn", Translate.Mark("MISSION"), 0)
 end)
 
 MissionsController.OnDone:Connect(function()
-	announce("MissionDone", Translate.Mark("MISSION DONE"), 0, EventPanels.Mission.LEAVE_SECONDS)
+	local data = MissionsController.DataOf()
+	local kind = if data and data.Name == "TRex" then "TRexDone" else "MissionDone"
+	announce(kind, Translate.Mark("MISSION DONE"), 0, EventPanels.Mission.LEAVE_SECONDS)
 end)
 
 MissionsController.OnStageStarted:Connect(function(stage)
@@ -2551,12 +2608,14 @@ end)
 
 MissionsController.OnStageEnded:Connect(function(stage, isDone: boolean)
 	local now = UiClock.Now()
-	stir(now + EventPanels.Mission.LEAVE_SECONDS)
+	stir(now + EventPanels.Mission.CLOSE_SECONDS)
 	vide.batch(function()
-		EventPanels.Mission.Sync(state, MissionsController.State, stage, now, 0, true, stamp, stir)
+		EventPanels.Mission.Sync(state, MissionsController.Goal(), stage, now, 0, true, stamp, stir)
 		EventPanels.Mission.Ended(state, isDone, now)
 		state.Now(now)
 	end)
+	local cracked = EventPanels.Mission.CrackedName(stage)
+	if isDone and cracked then announce("TRexCracked", cracked, 0) end
 end)
 
 -- The Crystal Siege: its panel lands as it falls (it is its own announcement) and stays; over, it stamps how it went
@@ -2627,6 +2686,17 @@ end
 -- Gold packs beckon, as for the HUD's own.
 function HudController.DenyGold()
 	goldDeniedAt = UiClock.Now()
+end
+
+-- An upgrade or a one-use ability bought at the stall, on its way to this player: the toast tells of it as it lands,
+-- `delay` seconds from now. `info` is what its tip said, `look` its Name, Icon and Rarity (an ERarities number).
+function HudController.ToastBought(
+	kind: "Upgrade" | "Ability",
+	look: { Name: string, Icon: string, Rarity: number },
+	info: Types.TTipInfo,
+	delay: number
+)
+	relicCards.Bought(kind, look, info, delay)
 end
 
 HudController.OnPlayerConnected = function(player: Player)
@@ -2973,7 +3043,7 @@ HudController.OnStart = function()
 				weaponUpgrade,
 				healthUpgrade,
 				orderToast,
-				Toast.Build(state),
+				Toast.Later(state),
 				results,
 			}, { if flight then flight.Layer else nil }),
 			hudRoot("HudSquad", Tune.DISPLAY_ORDERS.Squad, { squad }, nil, isSquadUp),

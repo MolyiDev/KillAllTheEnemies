@@ -169,9 +169,9 @@ local function holds(mutation: TProfile.TMutation, potionId: number): boolean
 	return false
 end
 
--- Takes the potion `potionId` out of `mutation` and gives back its share of shards. False when it is not held, or is in
--- a slot.
-local function dissolve(mutation: TProfile.TMutation, potionId: number): boolean
+-- Takes the potion `potionId` out of `mutation` (`profile`'s) and gives back its share of shards. False when it is not
+-- held, or is in a slot.
+local function dissolve(profile: TProfile.TProfile, mutation: TProfile.TMutation, potionId: number): boolean
 	if table.find(mutation.Equipped, potionId) then return false end
 	local index = 0
 	for at, potion in mutation.Potions do
@@ -187,7 +187,8 @@ local function dissolve(mutation: TProfile.TMutation, potionId: number): boolean
 	if not recipe or not rarity then return true end
 	for at, amount in PotionsCore.Refund(recipe, rarity) do
 		if amount <= 0 then continue end
-		ShardsCore.Give(mutation.Energy, DataCore.Shards.ById[recipe.Shards[at]], amount)
+		local shard = DataCore.Shards.ById[recipe.Shards[at]]
+		ShardsCore.Give(mutation.Energy, shard, amount, ShopCore.MaxShards(profile, shard))
 	end
 	return true
 end
@@ -386,7 +387,7 @@ ClientNetworkMutation.Dissolve.On(function(player: Player, potionIds: { number }
 		local mutation = profile.Mutation
 		if not mutation or not isOpen() then return false end
 		for _, potionId in potionIds do
-			if dissolve(mutation, potionId) then table.insert(gone, potionId) end
+			if dissolve(profile, mutation, potionId) then table.insert(gone, potionId) end
 		end
 		AnalyticsEventsService.SetSource(profile, EEconomySources.Dissolve)
 		return #gone > 0

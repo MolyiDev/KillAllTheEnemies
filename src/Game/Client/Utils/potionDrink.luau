@@ -1,29 +1,34 @@
 -- A potion thrown to a player and drunk, as numbers in time: the bottle flicked up off its pad, caught in the left hand
--- (whose arm gives with its weight), brought to the lips, tipped back and gulped down, then thrown away over the
--- shoulder as what was in it takes hold. Keys and springs: a key says where a thing is going, its spring how it gets
--- there, so the arm, the bottle, the head and the chest each arrive in their own time and nothing stops in a frame. The
--- right hand is never asked for: a gun stays in it. Pure: it owns no instance, so a body, first person and a film are
--- posed by the same numbers.
+-- (whose arm gives with its weight), its stopper bitten and worried until the bottle is yanked off it, the stopper spat
+-- aside, the drink tipped back and gulped down, the bottle then thrown away over the shoulder as what was in it takes hold.
+-- Keys and springs: a key says where a thing is going, its spring how it gets there, so the arm, the bottle, the head and
+-- the chest each arrive in their own time and nothing stops in a frame. The right hand is never asked for: a gun stays in
+-- it. Pure: it owns no instance, so a body, first person and a film are posed by the same numbers.
 --
 -- Spaces: the torso's at an avatar's own size (-Z ahead, +X right, its middle the origin), and first person's, the
--- view's. A bottle's frame has +Y to its mouth and -Z out of its face.
+-- view's. A bottle's frame has +Y up it and -Z out of its face; where its mouth is and which way that looks is its own
+-- (TGrip): a mosquito's is behind it, a hat's hangs from its tip.
 local StarterPlayer = game:GetService("StarterPlayer")
 local springStep = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.springStep)
 
 local potionDrink = {}
 
--- Seconds from its start: it leaves the pad, is caught, is opened, meets the lips, each gulp, leaves them, what was in it
--- takes hold, it is thrown away, and the arm is given back.
+-- Seconds from its start: it leaves the pad, is caught, the teeth close on its stopper, the stopper is out, it is spat, the
+-- mouth meets the lips, each gulp, leaves them, what was in it takes hold, it is thrown away, and the arm is given back.
 local Beats = table.freeze({
 	Launch = 0.12,
 	Catch = 0.66,
-	Open = 0.98,
-	Lips = 1.2,
-	Gulps = table.freeze({ 1.36, 1.6, 1.84 }),
-	Off = 2.08,
-	Power = 2.18,
-	Away = 2.4,
-	Done = 2.95,
+	Bite = 1.16,
+	Pop = 1.5,
+	Spit = 1.94,
+	Lips = 2.66,
+	Gulps = table.freeze({ 3.0, 3.42, 3.84 }),
+	-- What it is about to do begins to be heard.
+	Swell = 4.28,
+	Off = 4.3,
+	Power = 4.48,
+	Away = 4.84,
+	Done = 5.45,
 })
 potionDrink.Beats = Beats
 
@@ -42,9 +47,37 @@ local Tune = table.freeze({
 	GULP_HEAD = 2.6,
 	GULP_HAND = Vector3.new(0, 1.7, 0.9),
 	GULP_VIEW = 0.75,
+	-- The stopper worried in the teeth: shakes a second, how far the head turns and nods with it (radians), how far it
+	-- goes in the view, and how far it has crept out by the time it gives (studs).
+	WORRY = 7.5,
+	WORRY_TURN = math.rad(7),
+	WORRY_NOD = math.rad(3),
+	WORRY_VIEW = 0.05,
+	CREEP = 0.09,
+	-- As it gives: what the hand, the bottle, the head and the view are thrown by.
+	POP_HAND = Vector3.new(-5, -15, -7),
+	POP_TIP = Vector3.new(-1, 1, -3),
+	POP_HEAD = 4,
+	POP_CHEST = 2.6,
+	POP_VIEW = 0.8,
+	-- Spat: its speed in the torso's space, its spin (radians a second), and what each bounce leaves of its speed and spin.
+	SPIT = Vector3.new(5.6, 4.6, -8.4),
+	-- The same in the view's: higher and straighter, so the drinker sees it go.
+	VIEW_SPIT = Vector3.new(4.2, 7.5, -5.6),
+	SPIT_HEAD = -5,
+	SPIN = 17,
+	BOUNCE = 0.4,
+	SLOWED = 0.55,
+	BOUNCES = 3,
+	-- After its last bounce it lies this long before it sinks into the floor, over this long and this deep (the biggest is 1.25 studs across).
+	LIES = 1.1,
+	SINKS = 0.3,
+	SINK_DEPTH = 1.6,
 	-- The springs: (rate, damping).
 	HAND = { 24, 0.62 },
 	TIP = { 19, 0.55 },
+	-- How the bottle is tipped from the bite on: led to and from the lips, never swung.
+	POUR = { 12, 0.9 },
 	HEAD = { 15, 0.62 },
 	CHEST = { 10.5, 0.5 },
 	VIEW = { 13, 0.6 },
@@ -57,6 +90,8 @@ local Tune = table.freeze({
 	-- First person: the shoulder its arm comes from and the lips, off the eye.
 	VIEW_SHOULDER = Vector3.new(-1.5, -2.6, 0.4),
 	VIEW_LIPS = Vector3.new(-0.42, -1.02, -1.05),
+	-- Where the teeth hold the stopper: over the lips, on the view's bottom edge, so it is just seen to come out.
+	VIEW_TEETH = Vector3.new(-0.36, -0.88, -1.25),
 	VIEW_PALM = 0.42,
 	-- Thrown away: its speed in the torso's space (over the left shoulder), its fall and its spin (radians a second).
 	AWAY = Vector3.new(-6.5, 15, 13),
@@ -77,8 +112,11 @@ local HOLD: { TKey<Vector3> } = {
 	key(0.44, Vector3.new(-1.05, 1.0, -1.7)),
 	key(Beats.Catch, Vector3.new(-1.1, 0.95, -1.65)),
 	key(Beats.Catch + 0.16, Vector3.new(-0.95, 0.35, -1.6)),
-	key(Beats.Open, Vector3.new(-0.55, 0.5, -1.6)),
-	key(Beats.Lips - 0.06, Vector3.new(-0.3, 1.1, -1.5)),
+	key(Beats.Bite, Vector3.new(-0.35, 0.75, -1.75)),
+	key(Beats.Pop, Vector3.new(-0.4, 0.65, -1.85)),
+	key(Beats.Pop + 0.14, Vector3.new(-1.0, -0.15, -1.95)),
+	key(Beats.Spit + 0.04, Vector3.new(-0.95, 0.05, -1.75)),
+	key(Beats.Lips - 0.04, Vector3.new(-0.3, 1.1, -1.5)),
 	key(Beats.Off, Vector3.new(-0.3, 1.2, -1.5)),
 	key(Beats.Power, Vector3.new(-1.1, 0.35, -1.45)),
 	key(Beats.Away - 0.1, Vector3.new(-1.35, 0.1, -1.2)),
@@ -89,40 +127,68 @@ local HOLD: { TKey<Vector3> } = {
 local TOP: { TKey<Vector3> } = {
 	key(0, Vector3.new(0, 1, 0)),
 	key(Beats.Catch + 0.16, Vector3.new(-0.2, 1, 0.1)),
-	key(Beats.Open, Vector3.new(0.25, 1, 0.15)),
-	key(Beats.Lips, Vector3.new(0.42, 0.45, 0.8)),
-	key(Beats.Gulps[1], Vector3.new(0.36, -0.12, 0.92)),
-	key(Beats.Gulps[3], Vector3.new(0.3, -0.5, 0.82)),
-	key(Beats.Off, Vector3.new(0.3, 0.2, 0.9)),
-	key(Beats.Power, Vector3.new(-0.3, 1, 0)),
-	key(Beats.Away, Vector3.new(-0.3, 0.7, 0.8)),
+	key(Beats.Bite, Vector3.new(0.3, 0.75, 0.75)),
+	key(Beats.Pop, Vector3.new(0.3, 0.72, 0.8)),
+	key(Beats.Pop + 0.3, Vector3.new(0.12, 0.95, 0.35)),
+	key(Beats.Spit + 0.1, Vector3.new(0.15, 0.95, 0.35)),
+	key(Beats.Lips, Vector3.new(0.35, 0.5, 0.8)),
+	key(Beats.Gulps[1], Vector3.new(0.34, 0.05, 0.94)),
+	key(Beats.Gulps[3], Vector3.new(0.3, -0.35, 0.89)),
+	key(Beats.Off, Vector3.new(0.3, -0.1, 0.95)),
+	key(Beats.Power + 0.2, Vector3.new(-0.1, 1, 0.25)),
+	key(Beats.Away, Vector3.new(-0.3, 0.8, 0.6)),
 }
--- How much its mouth is held to the lips (over HOLD).
+-- How much it is held to the lips over HOLD: by its stopper, let go as that gives, then by its mouth.
 local LIPS: { TKey<number> } = {
-	key(Beats.Open + 0.06, 0),
+	key(Beats.Catch + 0.14, 0),
+	key(Beats.Bite, 1),
+	key(Beats.Pop, 1),
+	key(Beats.Pop + 0.06, 0),
+	key(Beats.Spit + 0.02, 0),
 	key(Beats.Lips, 1),
 	key(Beats.Off - 0.06, 1),
-	key(Beats.Off + 0.08, 0),
+	key(Beats.Off + 0.14, 0),
 }
--- The head back (radians, + up), the chest back (+) and the arm's own share of the drink against whatever held it.
+-- From the whole bottle standing up in the hand (0) to its mouth being what TOP points (1), and so to its end.
+local LEAD: { TKey<number> } = {
+	key(Beats.Catch + 0.1, 0),
+	key(Beats.Bite, 1),
+}
+-- The head back (radians, + up), its turn (+ to the left), the chest back (+) and the arm's own share of the drink against
+-- whatever held it.
 local HEAD: { TKey<number> } = {
 	key(0, 0),
 	key(0.24, math.rad(14)),
 	key(Beats.Catch + 0.14, math.rad(-12)),
-	key(Beats.Open, math.rad(-7)),
+	key(Beats.Bite, math.rad(-8)),
+	key(Beats.Pop, math.rad(2)),
+	key(Beats.Pop + 0.1, math.rad(10)),
+	key(Beats.Spit - 0.1, math.rad(13)),
+	key(Beats.Spit + 0.1, math.rad(-12)),
+	key(Beats.Lips, math.rad(6)),
 	key(Beats.Gulps[1], math.rad(24)),
-	key(Beats.Gulps[3], math.rad(36)),
+	key(Beats.Gulps[3], math.rad(38)),
 	key(Beats.Off + 0.04, math.rad(14)),
 	key(Beats.Power, math.rad(-20)),
 	key(Beats.Power + 0.2, math.rad(13)),
 	key(Beats.Done, 0),
 }
+local TURN: { TKey<number> } = {
+	key(Beats.Pop, 0),
+	key(Beats.Spit - 0.1, math.rad(16)),
+	key(Beats.Spit + 0.1, math.rad(-36)),
+	key(Beats.Lips - 0.1, 0),
+}
 local CHEST: { TKey<number> } = {
 	key(0, 0),
 	key(0.4, math.rad(3)),
 	key(Beats.Catch + 0.16, math.rad(-8)),
-	key(Beats.Open, math.rad(-2)),
-	key(Beats.Gulps[3], math.rad(13)),
+	key(Beats.Bite, math.rad(-6)),
+	key(Beats.Pop + 0.1, math.rad(7)),
+	key(Beats.Spit - 0.05, math.rad(9)),
+	key(Beats.Spit + 0.08, math.rad(-7)),
+	key(Beats.Lips, 0),
+	key(Beats.Gulps[3], math.rad(14)),
 	key(Beats.Power, math.rad(-12)),
 	key(Beats.Power + 0.22, math.rad(9)),
 	key(Beats.Done, 0),
@@ -140,8 +206,11 @@ local VIEW_HOLD: { TKey<Vector3> } = {
 	key(0.44, Vector3.new(-1.15, -0.72, -3.1)),
 	key(Beats.Catch, Vector3.new(-1.1, -0.72, -3.0)),
 	key(Beats.Catch + 0.16, Vector3.new(-0.95, -1.2, -2.8)),
-	key(Beats.Open, Vector3.new(-0.62, -0.62, -2.7)),
-	key(Beats.Lips - 0.06, Vector3.new(-0.5, -0.6, -2.3)),
+	key(Beats.Bite, Vector3.new(-0.6, -0.7, -2.5)),
+	key(Beats.Pop, Vector3.new(-0.62, -0.75, -2.55)),
+	key(Beats.Pop + 0.14, Vector3.new(-1.25, -1.35, -2.75)),
+	key(Beats.Spit + 0.04, Vector3.new(-1.15, -1.1, -2.7)),
+	key(Beats.Lips - 0.04, Vector3.new(-0.5, -0.6, -2.3)),
 	key(Beats.Off, Vector3.new(-0.55, -0.7, -2.3)),
 	key(Beats.Power, Vector3.new(-1.1, -1.15, -2.5)),
 	key(Beats.Away - 0.1, Vector3.new(-1.2, -1.2, -2.3)),
@@ -152,19 +221,26 @@ local VIEW_HOLD: { TKey<Vector3> } = {
 local VIEW_TOP: { TKey<Vector3> } = {
 	key(0, Vector3.new(0, 1, 0)),
 	key(Beats.Catch + 0.16, Vector3.new(-0.2, 1, -0.1)),
-	key(Beats.Open, Vector3.new(0.3, 1, 0.1)),
-	key(Beats.Lips, Vector3.new(0.08, 0.4, 0.9)),
-	key(Beats.Gulps[1], Vector3.new(0, -0.42, 1)),
-	key(Beats.Gulps[3], Vector3.new(-0.04, -0.72, 0.8)),
-	key(Beats.Off, Vector3.new(0.1, 0.3, 0.9)),
-	key(Beats.Power, Vector3.new(-0.3, 1, 0)),
-	key(Beats.Away, Vector3.new(-0.4, 0.7, 0.8)),
+	key(Beats.Bite, Vector3.new(0.3, 0.75, 0.6)),
+	key(Beats.Pop, Vector3.new(0.3, 0.72, 0.65)),
+	key(Beats.Pop + 0.3, Vector3.new(0.05, 0.95, 0.35)),
+	key(Beats.Spit + 0.1, Vector3.new(0.1, 0.95, 0.35)),
+	key(Beats.Lips, Vector3.new(0.08, 0.45, 0.9)),
+	key(Beats.Gulps[1], Vector3.new(0.02, -0.2, 1)),
+	key(Beats.Gulps[3], Vector3.new(-0.02, -0.55, 0.85)),
+	key(Beats.Off, Vector3.new(0.04, -0.25, 0.97)),
+	key(Beats.Power + 0.2, Vector3.new(-0.1, 1, 0.25)),
+	key(Beats.Away, Vector3.new(-0.4, 0.8, 0.6)),
 }
 -- What the drink adds to the view's own pitch (radians, + up): eased in and out, never held.
 local VIEW: { TKey<number> } = {
 	key(0, 0),
 	key(Beats.Catch + 0.12, math.rad(-1.4)),
-	key(Beats.Open, 0),
+	key(Beats.Bite, math.rad(-1)),
+	key(Beats.Pop + 0.12, math.rad(2)),
+	key(Beats.Spit - 0.04, math.rad(2.4)),
+	key(Beats.Spit + 0.08, math.rad(-1.8)),
+	key(Beats.Lips, 0),
 	key(Beats.Gulps[1], math.rad(4)),
 	key(Beats.Gulps[3], math.rad(7)),
 	key(Beats.Off + 0.04, math.rad(2.5)),
@@ -175,7 +251,11 @@ local VIEW: { TKey<number> } = {
 
 type TSpring = { Value: any, Speed: any }
 
-export type TBeat = "Launch" | "Catch" | "Open" | "Gulp" | "Power" | "Away" | "Done"
+export type TBeat = "Launch" | "Catch" | "Bite" | "Pop" | "Spit" | "Gulp" | "Off" | "Swell" | "Power" | "Away" | "Done"
+
+-- A bottle's mouth as the hand holds it, from its middle in its own frame at an avatar's size: its place, the way it looks,
+-- and how far past it the teeth close on what stops it.
+export type TGrip = { Mouth: Vector3, Way: Vector3, Teeth: number }
 
 export type TState = {
 	-- Seconds since it began.
@@ -186,6 +266,7 @@ export type TState = {
 	ViewHold: TSpring,
 	ViewTop: TSpring,
 	Head: TSpring,
+	Turn: TSpring,
 	Chest: TSpring,
 	View: TSpring,
 }
@@ -202,6 +283,7 @@ function potionDrink.New(): TState
 		ViewHold = spring(VIEW_HOLD[1].To),
 		ViewTop = spring(VIEW_TOP[1].To),
 		Head = spring(0),
+		Turn = spring(0),
 		Chest = spring(0),
 		View = spring(0),
 	}
@@ -247,7 +329,20 @@ function potionDrink.Step(state: TState, dt: number): { TBeat }?
 		state.Top.Speed += Tune.CATCH_TIP
 		state.ViewTop.Speed += Tune.CATCH_TIP
 	end
-	pass("Open", Beats.Open)
+	pass("Bite", Beats.Bite)
+	if pass("Pop", Beats.Pop) then
+		state.Hold.Speed += Tune.POP_HAND
+		state.ViewHold.Speed += Tune.POP_HAND * 0.7
+		state.Top.Speed += Tune.POP_TIP
+		state.ViewTop.Speed += Tune.POP_TIP * 0.6
+		state.Head.Speed += Tune.POP_HEAD
+		state.Chest.Speed += Tune.POP_CHEST
+		state.View.Speed += Tune.POP_VIEW
+	end
+	if pass("Spit", Beats.Spit) then
+		state.Head.Speed += Tune.SPIT_HEAD
+		state.View.Speed -= Tune.GULP_VIEW
+	end
 	for _, when in Beats.Gulps do
 		if not pass("Gulp", when) then continue end
 		state.Head.Speed += Tune.GULP_HEAD
@@ -255,31 +350,70 @@ function potionDrink.Step(state: TState, dt: number): { TBeat }?
 		state.ViewHold.Speed += Tune.GULP_HAND
 		state.View.Speed += Tune.GULP_VIEW
 	end
+	pass("Swell", Beats.Swell)
+	pass("Off", Beats.Off)
 	pass("Power", Beats.Power)
 	pass("Away", Beats.Away)
 	pass("Done", Beats.Done)
 
 	pull(state.Hold, at(HOLD, t), Tune.HAND, dt)
-	pull(state.Top, at(TOP, t), Tune.TIP, dt)
+	local tip = if t < Beats.Bite then Tune.TIP else Tune.POUR
+	pull(state.Top, at(TOP, t), tip, dt)
 	pull(state.ViewHold, at(VIEW_HOLD, t), Tune.HAND, dt)
-	pull(state.ViewTop, at(VIEW_TOP, t), Tune.TIP, dt)
+	pull(state.ViewTop, at(VIEW_TOP, t), tip, dt)
 	pull(state.Head, at(HEAD, t), Tune.HEAD, dt)
+	pull(state.Turn, at(TURN, t), Tune.HEAD, dt)
 	pull(state.Chest, at(CHEST, t), Tune.CHEST, dt)
 	pull(state.View, at(VIEW, t), Tune.VIEW, dt)
 	return passed
 end
 
--- `middle` with its mouth along `top` and its face along `face`.
-local function framed(middle: Vector3, top: Vector3, face: Vector3): CFrame
-	local y = top.Unit
-	local z = -(face - y * face:Dot(y))
-	z = if z.Magnitude > 1e-3 then z.Unit else Vector3.xAxis:Cross(y).Unit
-	return CFrame.fromMatrix(middle, y:Cross(z), y, z)
+-- Standing with its face along `face`, then tipped the least that lays its up along `top` (a unit): it never rolls about itself, however
+-- far over it goes (faced anew each frame, it spun half round as `top` crossed the way it faces).
+local function framed(top: Vector3, face: Vector3): CFrame
+	local stood = CFrame.lookAlong(Vector3.zero, Vector3.new(face.X, 0, face.Z))
+	local axis = Vector3.yAxis:Cross(top)
+	if axis.Magnitude < 1e-3 then return stood end
+	return CFrame.fromAxisAngle(axis.Unit, math.acos(math.clamp(top.Y, -1, 1))) * stood
 end
 
--- The head's pitch and the chest's lean now (radians, + back).
-function potionDrink.Body(state: TState): (number, number)
-	return state.Head.Value, state.Chest.Value
+-- `share` of the turn that puts a bottle's mouth, looking `way`, where its top was.
+local function led(way: Vector3, share: number): CFrame
+	local axis = way:Cross(Vector3.yAxis)
+	if share <= 0 or axis.Magnitude < 1e-3 then return CFrame.identity end
+	return CFrame.fromAxisAngle(axis.Unit, math.acos(math.clamp(way.Y, -1, 1)) * share)
+end
+
+-- How far into worrying the stopper it is (0 before the bite and once it is out, up to 1 as it gives).
+local function strain(state: TState): number
+	local t = state.At
+	if t < Beats.Bite or t >= Beats.Pop then return 0 end
+	return (t - Beats.Bite) / (Beats.Pop - Beats.Bite)
+end
+
+-- The shake of the head that worries the stopper now, side to side and up and down (-1 to 1, 0 but between bite and pop).
+local function worry(state: TState): (number, number)
+	local much = math.min(strain(state) * 3, 1)
+	local wave = (state.At - Beats.Bite) * Tune.WORRY * 2 * math.pi
+	return math.sin(wave) * much, math.sin(wave * 0.8) * much
+end
+
+-- The head's pitch (+ back), its turn (+ to the left) and the chest's lean (+ back) now, in radians.
+function potionDrink.Body(state: TState): (number, number, number)
+	local side, nod = worry(state)
+	return state.Head.Value + nod * Tune.WORRY_NOD, state.Turn.Value + side * Tune.WORRY_TURN, state.Chest.Value
+end
+
+-- The head in the torso's space, about its neck.
+function potionDrink.Head(state: TState): CFrame
+	local pitch, turn = potionDrink.Body(state)
+	return CFrame.new(Tune.NECK) * CFrame.Angles(0, turn, 0) * CFrame.Angles(pitch, 0, 0)
+end
+
+-- How far its stopper has crept out of its mouth (studs).
+function potionDrink.Creep(state: TState): number
+	local share = strain(state)
+	return Tune.CREEP * share * share
 end
 
 -- How much of the left arm is the drink's (0 to 1).
@@ -292,35 +426,69 @@ function potionDrink.View(state: TState): number
 	return state.View.Value
 end
 
--- How empty it is (0 to 1), each gulp its share.
-function potionDrink.Drained(state: TState): number
-	local gulps = Beats.Gulps
-	local drunk = 0
-	for _, when in gulps do
-		drunk += math.clamp((state.At - when) / 0.18, 0, 1)
-	end
-
-	return drunk / #gulps
-end
-
--- The held bottle (`half` its height in the hand) and the palm on it, in the torso's space: its mouth on the lips of the
--- head as it is tipped while it is drunk from.
-function potionDrink.Held(state: TState, half: number): (CFrame, Vector3)
-	local middle, top = state.Hold.Value, state.Top.Value.Unit
+-- Held in the hand at `middle` along `top`, `share` of it brought to `lips` instead: by its stopper before that is out, by
+-- its mouth after.
+local function brought(state: TState, grip: TGrip, middle: Vector3, top: Vector3, face: Vector3, lips: Vector3): CFrame
+	local turned = framed(top, face) * led(grip.Way, at(LEAD, state.At))
 	local share = at(LIPS, state.At)
 	if share > 0 then
-		local lips = Tune.NECK + CFrame.Angles(state.Head.Value, 0, 0) * Tune.LIPS
-		middle = middle:Lerp(lips - top * half, share)
+		local reach = if state.At < Beats.Spit then grip.Teeth + potionDrink.Creep(state) else 0
+		middle = middle:Lerp(lips - turned * (grip.Mouth + grip.Way * reach), share)
 	end
-	return framed(middle, top, Vector3.new(-0.5, 0, -1)), middle + (Tune.SHOULDER - middle).Unit * Tune.PALM
+	return CFrame.new(middle) * turned
+end
+
+-- The held bottle and the palm on it, in the torso's space: to the lips of the head as it is tipped and turned.
+function potionDrink.Held(state: TState, grip: TGrip): (CFrame, Vector3)
+	local lips = potionDrink.Head(state) * Tune.LIPS
+	local held = brought(state, grip, state.Hold.Value, state.Top.Value.Unit, Vector3.new(-0.5, 0, -1), lips)
+	local middle = held.Position
+	return held, middle + (Tune.SHOULDER - middle).Unit * Tune.PALM
 end
 
 -- The same as first person draws them, in the view's space: its face to the eye.
-function potionDrink.HeldInView(state: TState, half: number): (CFrame, Vector3)
-	local middle, top = state.ViewHold.Value, state.ViewTop.Value.Unit
-	local share = at(LIPS, state.At)
-	if share > 0 then middle = middle:Lerp(Tune.VIEW_LIPS - top * half, share) end
-	return framed(middle, top, Vector3.new(0.15, -0.3, 1)), middle + (Tune.VIEW_SHOULDER - middle).Unit * Tune.VIEW_PALM
+function potionDrink.HeldInView(state: TState, grip: TGrip): (CFrame, Vector3)
+	local lips = if state.At < Beats.Spit
+		then Tune.VIEW_TEETH + Vector3.xAxis * (worry(state) * Tune.WORRY_VIEW)
+		else Tune.VIEW_LIPS
+	local held = brought(state, grip, state.ViewHold.Value, state.ViewTop.Value.Unit, Vector3.new(0.15, -0.3, 1), lips)
+	local middle = held.Position
+	return held, middle + (Tune.VIEW_SHOULDER - middle).Unit * Tune.VIEW_PALM
+end
+
+-- What of the view the teeth move with once the stopper is out: it jumps up a little and settles.
+function potionDrink.TeethInView(state: TState): CFrame
+	local t = math.max(state.At - Beats.Pop, 0)
+	return CFrame.new(0, 0.1 * math.sin(math.min(t * 16, math.pi)) * math.exp(-t * 3), 0)
+end
+
+-- Spat `t` seconds ago from `from` at `speed` (the world's), over a floor at `floor` with its middle `half` over it as it
+-- lies: its frame now and how many times it has struck the floor.
+function potionDrink.Spat(t: number, from: CFrame, speed: Vector3, floor: number, half: number): (CFrame, number)
+	local flat, up = speed * Vector3.new(1, 0, 1), speed.Y
+	local place, spin, turned, hits = from.Position, Tune.SPIN, 0, 0
+	local ground = floor + half
+	local axis = Vector3.yAxis:Cross(flat).Unit
+	while true do
+		local over = math.max(place.Y - ground, 0)
+		local fall = (up + math.sqrt(up * up + 2 * Tune.GRAVITY * over)) / Tune.GRAVITY
+		if hits >= Tune.BOUNCES then
+			local sunk = math.clamp((t - Tune.LIES) / Tune.SINKS, 0, 1)
+			local down = Vector3.yAxis * (sunk * sunk * Tune.SINK_DEPTH)
+			return CFrame.new(place - down) * CFrame.fromAxisAngle(axis, turned) * from.Rotation, hits
+		end
+		if t < fall then
+			local now = place + flat * t + Vector3.yAxis * (up * t - Tune.GRAVITY * t * t / 2)
+			return CFrame.new(now) * CFrame.fromAxisAngle(axis, turned + spin * t) * from.Rotation, hits
+		end
+		t -= fall
+		place = Vector3.new(place.X + flat.X * fall, ground, place.Z + flat.Z * fall)
+		turned += spin * fall
+		up = (Tune.GRAVITY * fall - up) * Tune.BOUNCE
+		flat *= Tune.SLOWED
+		spin *= Tune.SLOWED
+		hits += 1
+	end
 end
 
 -- In the air from its place on the pad (`from`, its middle's frame) to `to` (where the hand has it): its frame, and its

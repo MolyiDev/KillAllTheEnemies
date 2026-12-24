@@ -11,7 +11,7 @@ local data: TData.TEquipment = {
 	Name = "Rex Skull",
 	Enabled = true,
 	Slot = "Head",
-	Rarity = "Uncommon",
+	Rarity = "Rare",
 	Description = "The king's own skull. It still remembers how to roar.",
 	Stats = { { Stat = "Shove", Value = 0.15 } },
 	Trick = "Roar",
@@ -20,7 +20,7 @@ local data: TData.TEquipment = {
 	Icon = EIcons.LookRexSkull,
 	Colors = { "Bone", "Crystals" },
 	Glow = "Crystals",
-	Drop = { Enemy = EEnemiesIds.TRex, Chance = 0.05 },
+	Drop = { Enemy = EEnemiesIds.TRex, Chance = 0.04 },
 	Set = "Tyrant",
 }
 

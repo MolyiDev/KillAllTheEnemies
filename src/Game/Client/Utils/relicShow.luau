@@ -250,10 +250,6 @@ export type TRide = {
 	IsTaken: boolean,
 }
 
--- A piece carried with a show's body (a vase round what is in it): where it stands on the body's frame and its size,
--- both at full size, and how see-through it is drawn.
-export type TPiece = { Part: BasePart, Offset: CFrame, Size: Vector3, Transparency: number }
-
 -- One find in the world. What it writes every frame is kept as last written (the ...Shown fields): an Instance's
 -- property read is an engine call (performance/15), a table's is not.
 type TShow = {
@@ -280,7 +276,6 @@ type TShow = {
 	ScaleShown: number,
 	Body: BasePart,
 	BodySize: Vector3,
-	Pieces: { TPiece },
 	-- What it is, over it from its reveal until it is taken (kindMark).
 	Mark: kindMark.TMark,
 	Appearance: SurfaceAppearance?,
@@ -304,6 +299,10 @@ type TShow = {
 	-- Its light's strength as it eases, and as last written.
 	LightLevel: number,
 	LightShown: number,
+	-- Its size against a find's own (a shine seen from close by: NewShine).
+	Fit: number,
+	-- How bright its rays burn at their most.
+	RayLight: number,
 	Bursts: { [string]: ParticleEmitter },
 	Rising: ParticleEmitter,
 	Twinkle: ParticleEmitter,
@@ -446,7 +445,8 @@ end
 local function buildBursts(show: TShow, holder: Part)
 	local color, bright = show.Color, show.Bright
 	local deep = color:Lerp(Color3.new(0, 0, 0), 0.45)
-	local swell = show.Grade.Swell
+	local fit = show.Fit
+	local swell = show.Grade.Swell * fit
 
 	local core = newEmitter("Core", holder)
 	core.Lifetime = NumberRange.new(0.1, 0.12)
@@ -471,10 +471,10 @@ local function buildBursts(show: TShow, holder: Part)
 
 	local pixels = newEmitter("Pixels", holder)
 	pixels.Lifetime = NumberRange.new(0.35, 0.75)
-	pixels.Speed = NumberRange.new(9, 20)
+	pixels.Speed = NumberRange.new(9 * fit, 20 * fit)
 	pixels.Drag = 5
 	pixels.Acceleration = Vector3.new(0, 3, 0)
-	pixels.Size = numbers({ 0, 0.5, 0.25, 1, 0.7, 0.8, 1, 0 })
+	pixels.Size = numbers({ 0, 0.5 * fit, 0.25, fit, 0.7, 0.8 * fit, 1, 0 })
 	pixels.Color = colors(bright, color, deep)
 	pixels.LightEmission = 0.5
 	pixels.Brightness = 1.4
@@ -643,6 +643,7 @@ local function buildRays(show: TShow, holder: Part)
 		tip.Parent = holder
 		local beam = newBeam(`Ray{index}`, base, tip, holder)
 		local wide = Tune.RAY_WIDE.Min + (Tune.RAY_WIDE.Max - Tune.RAY_WIDE.Min) * random:NextNumber() ^ 2
+		wide *= show.Fit
 		beam.Width0, beam.Width1 = wide, wide
 		beam.Color = sequence
 		beam.LightEmission = 0.5
@@ -684,13 +685,13 @@ local function stepRays(show: TShow, dt: number, level: number, pullIn: number)
 		local grow = if t < 0.33 then easeOut(t / 0.33) elseif t < 0.66 then 1 else 1 - smoothstep((t - 0.66) / 0.34)
 		local lit = if ray.Age < 0 then 0 elseif t < 0.22 then t / 0.22 elseif t < 0.5 then 1 else 1 - (t - 0.5) / 0.5
 		-- In hundredths of a stud: still, it is not written again.
-		local reach = math.round((Tune.RAY_CLEAR + ray.Length) * grow * level * pullIn * 100) / 100
+		local reach = math.round((Tune.RAY_CLEAR + ray.Length) * show.Fit * grow * level * pullIn * 100) / 100
 		if reach ~= ray.Reach then
 			ray.Reach = reach
 			local out = Vector3.new(math.cos(ray.Bearing), math.sin(ray.Bearing), 0)
 			ray.Tip.Position = out * reach
 		end
-		local brightness = math.round(3 * lit * level * 10) / 10
+		local brightness = math.round(show.RayLight * lit * level * 10) / 10
 		if brightness ~= ray.Lit then
 			ray.Lit = brightness
 			ray.Beam.Brightness = brightness
@@ -739,13 +740,13 @@ end
 
 -- `out` 0 to 1 is how far out its pixels have flown: they swing out as it stops, and in as it is taken.
 local function stepOrbits(show: TShow, out: number)
-	local radius = Tune.ORBIT_RADIUS * out
+	local radius = Tune.ORBIT_RADIUS * show.Fit * out
 	local isOut = out > 0.02
 	for _, orbit in show.Orbits do
 		local angle = orbit.Phase + show.Age * orbit.Turns * TAU
 		local offset = orbit.Axis:VectorToWorldSpace(Vector3.new(math.cos(angle), 0, math.sin(angle)) * radius)
 		orbit.Part.CFrame = CFrame.new(show.At + offset)
-		local size = math.round(Tune.ORBIT_PIXEL * math.clamp(out * 1.5, 0, 1) * 100) / 100
+		local size = math.round(Tune.ORBIT_PIXEL * show.Fit * math.clamp(out * 1.5, 0, 1) * 100) / 100
 		if size ~= orbit.Size then
 			orbit.Size = size
 			orbit.Part.Size = Vector3.one * size
@@ -757,13 +758,26 @@ local function stepOrbits(show: TShow, out: number)
 	end
 end
 
--- How far over its body's middle the top of a find stands (its pieces too: a vase round it), at full size.
-local function topOf(body: BasePart, pieces: { TPiece }): number
-	local top = body.Size.Y / 2
-	for _, piece in pieces do
-		top = math.max(top, piece.Offset.Y + piece.Size.Y / 2)
-	end
-	return top
+-- The streak a find leaves as it is pulled in (or a thing of another's as it is thrown), off until it is, `reach` studs
+-- either side of its middle: its own colour all along (a white head burns a swoosh near the camera).
+function relicShow.Streak(body: BasePart, color: Color3, reach: number): Trail
+	local a, b = Instance.new("Attachment"), Instance.new("Attachment")
+	a.Position = Vector3.new(0, reach, 0)
+	b.Position = Vector3.new(0, -reach, 0)
+	a.Parent, b.Parent = body, body
+	local trail = Instance.new("Trail")
+	trail.Attachment0, trail.Attachment1 = a, b
+	trail.FaceCamera = true
+	trail.Lifetime = 0.18
+	trail.MinLength = 0.1
+	trail.LightEmission = 0.8
+	trail.Brightness = 1.2
+	trail.Color = colors(color:Lerp(WHITE, 0.35), color)
+	trail.Transparency = numbers({ 0, 0.15, 1, 1 })
+	trail.WidthScale = numbers({ 0, 1, 1, 0.2 })
+	trail.Enabled = false
+	trail.Parent = body
+	return trail
 end
 
 -- Plays the find of `relic`, drawn in `color` (its rarity's), out of `from` (a chest's mouth), taken by the body whose
@@ -780,26 +794,14 @@ function relicShow.Play(
 	ride: TRide?
 )
 	local parent = folderOf()
-	relicShow.PlayBody(
-		relic.Rarity,
-		bodyOf(relic, color, parent),
-		{},
-		color,
-		from,
-		target,
-		onArrived,
-		quick,
-		ride,
-		"Relic"
-	)
+	relicShow.PlayBody(relic.Rarity, bodyOf(relic, color, parent), color, from, target, onArrived, quick, ride, "Relic")
 end
 
--- As Play, for a find that is not a relic (the Mythic Chest's ability in its vase): `body` (anchored, out of every
--- query; the show's from now on, destroyed with it) carrying `pieces`, at `rarity`'s grade.
+-- As Play, for a find that is not a relic (the Mythic Chest's ability): `body` (anchored, out of every query; the show's
+-- from now on, destroyed with it), at `rarity`'s grade.
 function relicShow.PlayBody(
 	rarity: number,
 	body: BasePart,
-	pieces: { TPiece },
 	color: Color3,
 	from: Vector3,
 	target: () -> BasePart?,
@@ -812,9 +814,6 @@ function relicShow.PlayBody(
 	local popFrom = if quick then 1 else Tune.POP_FROM
 	local parent = folderOf()
 	body.Parent = parent
-	for _, piece in pieces do
-		piece.Part.Parent = parent
-	end
 
 	-- Another out of the same place at once hangs beside it, round the ring (a ride has a place of its own).
 	local near = 0
@@ -848,23 +847,7 @@ function relicShow.PlayBody(
 	light.Shadows = false
 	light.Parent = holder
 
-	-- Its streak as it is pulled in: its own colour all along (a white head burns a swoosh near the camera).
-	local a, b = Instance.new("Attachment"), Instance.new("Attachment")
-	a.Position = Vector3.new(0, 0.4, 0)
-	b.Position = Vector3.new(0, -0.4, 0)
-	a.Parent, b.Parent = body, body
-	local trail = Instance.new("Trail")
-	trail.Attachment0, trail.Attachment1 = a, b
-	trail.FaceCamera = true
-	trail.Lifetime = 0.18
-	trail.MinLength = 0.1
-	trail.LightEmission = 0.8
-	trail.Brightness = 1.2
-	trail.Color = colors(color:Lerp(WHITE, 0.35), color)
-	trail.Transparency = numbers({ 0, 0.15, 1, 1 })
-	trail.WidthScale = numbers({ 0, 1, 1, 0.2 })
-	trail.Enabled = false
-	trail.Parent = body
+	local trail = relicShow.Streak(body, color, 0.4)
 
 	-- Pixels winking off it as it hangs.
 	local twinkle = newEmitter("Twinkle", body)
@@ -897,8 +880,7 @@ function relicShow.PlayBody(
 		ScaleShown = popFrom,
 		Body = body,
 		BodySize = body.Size,
-		Pieces = pieces,
-		Mark = kindMark.New(kind or "Relic", body, topOf(body, pieces) + Tune.MARK_UP),
+		Mark = kindMark.New(kind or "Relic", body, body.Size.Y / 2 + Tune.MARK_UP),
 		Appearance = appearance,
 		Emissive = if appearance then appearance.EmissiveStrength else 0,
 		EmissiveShown = if appearance then appearance.EmissiveStrength else 0,
@@ -918,6 +900,8 @@ function relicShow.PlayBody(
 		Light = light,
 		LightLevel = 0,
 		LightShown = 0,
+		Fit = 1,
+		RayLight = 3,
 		Bursts = {},
 		Rising = nil :: any,
 		Twinkle = twinkle,
@@ -933,10 +917,6 @@ function relicShow.PlayBody(
 	buildOrbits(show, parent)
 	body.Size = show.BodySize * popFrom
 	body.CFrame = CFrame.new(from)
-	for _, piece in pieces do
-		piece.Part.Size = piece.Size * popFrom
-		piece.Part.CFrame = CFrame.new(from + piece.Offset.Position * popFrom) * piece.Offset.Rotation
-	end
 
 	-- Out of the mouth: a white-hot blink and a handful of pixels in its colour.
 	emit(show, "Core", 1)
@@ -956,9 +936,6 @@ local function destroyShow(show: TShow)
 	show.Foot:Destroy()
 	kindMark.Destroy(show.Mark)
 	show.Body:Destroy()
-	for _, piece in show.Pieces do
-		piece.Part:Destroy()
-	end
 	for _, orbit in show.Orbits do
 		orbit.Part:Destroy()
 	end
@@ -985,9 +962,6 @@ end
 local function land(show: TShow)
 	show.LandedAt = show.Age
 	show.Body.Transparency = 1
-	for _, piece in show.Pieces do
-		piece.Part.Transparency = 1
-	end
 	show.Trail.Enabled = false
 	show.Twinkle.Enabled = false
 	show.Light.Brightness = 0
@@ -1079,18 +1053,11 @@ local function stepShow(show: TShow, dt: number, view: glowView.TView): boolean
 	show.Yaw += spin * TAU * dt
 	show.At, show.Scale = at, scale
 	local sway = math.rad(Tune.SWAY) * math.sin(age * 1.3)
-	local bodyFrame = CFrame.new(at) * CFrame.Angles(0, show.Yaw, 0) * CFrame.Angles(sway * 0.6, 0, sway)
-	show.Body.CFrame = bodyFrame
+	show.Body.CFrame = CFrame.new(at) * CFrame.Angles(0, show.Yaw, 0) * CFrame.Angles(sway * 0.6, 0, sway)
 	local shownScale = math.round(scale * 200) / 200
-	local isResized = shownScale ~= show.ScaleShown
-	if isResized then
+	if shownScale ~= show.ScaleShown then
 		show.ScaleShown = shownScale
 		show.Body.Size = show.BodySize * shownScale
-	end
-	for _, piece in show.Pieces do
-		local offset = piece.Offset
-		piece.Part.CFrame = bodyFrame * CFrame.new(offset.Position * shownScale) * offset.Rotation
-		if isResized then piece.Part.Size = piece.Size * shownScale end
 	end
 	-- The fan faces the eye from behind it. Its flight is always drawn (it lands on its taker); unseen, nothing round it
 	-- is written.
@@ -1202,6 +1169,74 @@ function relicShow.Step(realDt: number, scale: number)
 		if stepShow(shows[index], dt, view) then continue end
 		shows[index] = shows[#shows]
 		shows[#shows] = nil
+	end
+end
+
+-- ============================== What a find has round it, for a thing something else holds
+
+-- A find's fan of rays, its pixels in orbit and its bursts round a thing whose owner places it (the tutorial's shard in
+-- the commander's hand), stepped by that owner. Quiet: seconds since it was last open.
+export type TShine = { Show: TShow, Quiet: number }
+
+-- `fit`: its size against a find's own.
+function relicShow.NewShine(rarity: number, color: Color3, at: Vector3, fit: number): TShine
+	local parent = folderOf()
+	local holder = newPart("Holder", Vector3.one * 0.2, parent)
+	holder.CFrame = CFrame.new(at)
+	local show = {
+		Grade = GRADES[rarity] or GRADES[ERarities.Common],
+		Color = color,
+		Bright = color:Lerp(WHITE, 0.55),
+		From = at,
+		At = at,
+		Age = 0,
+		Fit = fit,
+		RayLight = 1.3,
+		Bursts = {},
+		Rays = {},
+		RaysBorn = 0,
+		Orbits = {},
+		Holder = holder,
+	} :: any
+	buildRays(show, holder)
+	-- Paint, not light, and its own deep hue: over the dusk's orange, added green went yellow.
+	local deep = color:Lerp(Color3.new(), 0.12)
+	for _, ray in show.Rays do
+		ray.Beam.LightEmission = 0
+		ray.Beam.Color = colors(color:Lerp(WHITE, 0.2), color, deep)
+	end
+	buildOrbits(show, parent)
+	buildBursts(show, holder)
+	return { Show = show, Quiet = 0 }
+end
+
+-- A find's reveal: its white-hot heart, first-frame bars and pixels, `share` of them.
+function relicShow.BurstShine(shine: TShine, share: number)
+	local show = shine.Show
+	emit(show, "Core", 1)
+	if share >= 1 then emit(show, "Bars", 7) end
+	emit(show, "Pixels", math.round(16 * share))
+end
+
+-- Round `at` this frame, `level` (0 to 1) open, facing `eye`.
+function relicShow.StepShine(shine: TShine, at: Vector3, eye: Vector3, level: number, dt: number)
+	local show = shine.Show
+	show.Age += dt
+	show.At = at
+	shine.Quiet = if level > 0 then 0 else shine.Quiet + dt
+	show.Holder.CFrame = CFrame.lookAt(at, eye) * CFrame.Angles(0, 0, math.rad(Tune.RAY_SPIN * show.Age))
+	stepRays(show, dt, level, 1)
+	stepOrbits(show, level)
+end
+
+function relicShow.DestroyShine(shine: TShine)
+	local show = shine.Show
+	for _, emitter in show.Bursts do
+		scaledEmitters.Remove(particles, emitter)
+	end
+	show.Holder:Destroy()
+	for _, orbit in show.Orbits do
+		orbit.Part:Destroy()
 	end
 end
 

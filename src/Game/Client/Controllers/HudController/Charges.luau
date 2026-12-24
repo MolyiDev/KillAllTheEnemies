@@ -72,11 +72,19 @@ local Shove = table.freeze({
 -- One flying in: FLY seconds from where it was set down, along an arc HIGH px over the line, growing from START to its
 -- size; landed, the slot punches by LAND_PUNCH, flashes, lights from its floor and throws an echo of its frame ECHO px
 -- out over LAND_SECONDS, its picture knocked KNOCK degrees and swinging home, a light crossing its face.
+-- One handed over from the world (a vase let go of its model): HANDED_HIGH over the line, turning once as it goes, from its
+-- model's size on the screen (HANDED_FIT of it, as a picture fills 0.9 of its box; HANDED_LEAST to HANDED_MOST slots'
+-- pictures) down to its own.
 local Got = table.freeze({
 	FLY = 0.55,
 	HIGH = 140,
 	START = 0.45,
 	SPIN = 220,
+	HANDED_HIGH = 90,
+	HANDED_TURN = 360,
+	HANDED_FIT = 1 / 0.9,
+	HANDED_LEAST = 0.6,
+	HANDED_MOST = 4,
 	LAND_SECONDS = 0.5,
 	LAND_PUNCH = 0.24,
 	LAND_FLASH = 0.85,
@@ -135,6 +143,9 @@ local FLOOR_LIGHT = NumberSequence.new({
 })
 
 local Charges = {}
+
+-- Seconds a copy is in the air to its slot.
+Charges.FLY = Got.FLY
 
 -- How many bought slots the row is laid out for, sprung as one comes or goes (not whole while it moves): what the gun's
 -- slot and these both place themselves by, each its own spring on the same count, so they move as one.
@@ -691,7 +702,8 @@ function Charges.Build(state: Types.THudState, actions: Types.TActions, at: UDim
 		}),
 	})
 
-	-- The one in the air: its picture along an arc from where it was set down to its slot, spinning in.
+	-- The one in the air: its picture along an arc from where it was set down to its slot, spinning in; one handed over
+	-- from the world starts as its model stood, and turns and shrinks only as it goes.
 	local flying = picture(gotAbility, {
 		Name = "ChargeFlight",
 		Size = UDim2.fromOffset(Layout.SLOT * Layout.PICTURE, Layout.SLOT * Layout.PICTURE),
@@ -706,17 +718,23 @@ function Charges.Build(state: Types.THudState, actions: Types.TActions, at: UDim
 			if not from then return to end
 			local t = flight()
 			local u = Motion.Accelerate(t)
+			local high = if charges.FromSize() then Got.HANDED_HIGH else Got.HIGH
 			local x = from.X.Offset + (to.X.Offset - from.X.Offset) * u
-			local y = from.Y.Offset + (to.Y.Offset - from.Y.Offset) * u - Got.HIGH * 4 * t * (1 - t)
+			local y = from.Y.Offset + (to.Y.Offset - from.Y.Offset) * u - high * 4 * t * (1 - t)
 			return UDim2.new(to.X.Scale * u, x, to.Y.Scale * u, y)
 		end,
 		Rotation = function()
+			if charges.FromSize() then return Got.HANDED_TURN * Motion.Accelerate(flight()) end
 			return Got.SPIN * (1 - flight())
 		end,
 		create("UIScale")({
 			Scale = function()
 				local side = sideOf(spread(), gunSize) / Layout.SLOT
-				return side * (Got.START + (1 - Got.START) * Motion.Decelerate(flight()))
+				local size = charges.FromSize()
+				if not size then return side * (Got.START + (1 - Got.START) * Motion.Decelerate(flight())) end
+				local start = size * Got.HANDED_FIT / (Layout.SLOT * Layout.PICTURE)
+				start = math.clamp(start, Got.HANDED_LEAST, Got.HANDED_MOST)
+				return start + (side - start) * Motion.Accelerate(flight())
 			end,
 		}),
 	})

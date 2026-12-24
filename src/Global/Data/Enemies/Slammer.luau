@@ -2,6 +2,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local EEnemiesIds = require(ReplicatedStorage.Types.Enums.Data.EEnemiesIds)
 local EShardsIds = require(ReplicatedStorage.Types.Enums.Data.EShardsIds)
+local MapFamilies = require(ReplicatedStorage.Types.Enums.MapFamilies)
 local TData = require(ReplicatedStorage.Types.TData)
 
 -- GDD 11, required: a crocodile brute with a charged area attack. It plants, shows its circle, and slams.
@@ -38,6 +39,7 @@ local data: TData.TEnemy = {
 		},
 	},
 	RiseSeconds = 2.5,
+	Maps = MapFamilies.TOMB,
 	IntroRound = 6,
 	SpawnWeight = 2,
 	GoldDrop = 8,

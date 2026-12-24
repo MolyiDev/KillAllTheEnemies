@@ -1,6 +1,6 @@
 -- The trader robot's and the Mythic Chest's clips (Animations.md sections 65 and 66): each one's uploaded id, its
 -- length, whether it loops, its events (seconds into it) and the moods its face takes on the way.
--- `RobotCave` is the cave map's way in and way out, for the robot with a drill: no code plays them yet. Written by
+-- `RobotCave` is the cave map's way in and way out, for the robot with a drill (Cave). Written by
 -- Assets/models/TraderRobot/anim/game_clips.py from the clips' clips.json and ids.json: never edited by hand.
 export type TClip = {
 	Id: number,

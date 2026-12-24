@@ -4,14 +4,14 @@ local EShardsIds = require(ReplicatedStorage.Types.Enums.Data.EShardsIds)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local TData = require(ReplicatedStorage.Types.TData)
 
--- The Spider Queen (PlanBosses.md, "The Spider Queen's set"): the filler boss. Its blades chop a chevron in front, its
--- feet stab a ring round it, it pounces on runners and onto decks, it spits web at the back line (each glob leaves a
--- sticky patch), and at each quarter of its health gone it hangs out of reach while egg sacs pulse round the arena,
--- throwing webs that hold whoever they land on for its young. It walks in darts, round its target.
--- Under 50% the volley spits 5, the stabs go round twice, a pounce chains and the blade flurry joins. Every time is
--- read off its clips (Assets/models/Bosses/Spider/anim/clips.json) and every spot off its poses, turned into this
--- frame: +X its left, +Z ahead, Root on the floor under its middle (the .blend's -X, +Y; played at the .blend's size).
--- Its walk is the game's IK, so it has no walk clip.
+-- The Spider Queen (PlanBosses.md, "The Spider Queen's set"): a run's first boss, the easier of the two (Balance.md
+-- section 8). Its blades chop a chevron in front, its feet stab a ring round it, it pounces on runners and onto decks,
+-- it spits web at the back line (each glob leaves a sticky patch), and at each quarter of its health gone it hangs out
+-- of reach while egg sacs pulse round the arena, throwing webs that hold whoever they land on for its young. It walks
+-- in darts, round its target. Under 50% the volley spits 5, the stabs go round twice, a pounce chains and the blade
+-- flurry joins. Every time is read off its clips (Assets/models/Bosses/Spider/anim/clips.json) and every spot off its
+-- poses, turned into this frame: +X its left, +Z ahead, Root on the floor under its middle (the .blend's -X, +Y; played
+-- at the .blend's size). Its walk is the game's IK, so it has no walk clip.
 local data: TData.TEnemy = {
 	Id = EEnemiesIds.SpiderQueen,
 	Name = "Spider Queen",
@@ -37,7 +37,7 @@ local data: TData.TEnemy = {
 		{ Ahead = -6.5, Bottom = 3.5, Height = 10, Radius = 5.5 },
 	},
 	Mass = 40,
-	BaseMaxHealth = 4850,
+	BaseMaxHealth = 3300,
 	BaseDamage = 28,
 	BaseMovementSpeed = 14,
 	Attacks = {
@@ -318,9 +318,11 @@ local data: TData.TEnemy = {
 		Title = "SPIDER QUEEN",
 		Subtitle = "MOTHER OF THE HOLLOW NEST",
 		Icon = EIcons.SpiderQueen,
-		TempoStart = 1.1,
-		TempoEnd = 0.7,
-		WindupTempoMin = 0.9,
+		-- Slower than the T-Rex all fight long. A slower floor than this and a player running on without looking leaves
+		-- the pounce's circle (at 1, 43% of them: tools/lune/boss.luau).
+		TempoStart = 1.2,
+		TempoEnd = 0.85,
+		WindupTempoMin = 0.95,
 		OpeningSeconds = 2,
 		-- Round, not long: it turns faster than the T-Rex, but still not on the spot.
 		TurnRate = 150,

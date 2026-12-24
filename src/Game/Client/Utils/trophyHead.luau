@@ -15,11 +15,11 @@ local trophyHead = {}
 trophyHead.SIZE = Vector3.new(1.42278, 2.66758, 1.55545)
 trophyHead.CENTRE = Vector3.new(-0.03034, -0.99351, -0.14944)
 
--- head_ids.json: the mesh Roblox made of the uploaded Model (124426949390679), and the colour map eight times up.
+-- head_ids.json: the mesh Roblox made of the uploaded Model (116706270607041), and the colour map eight times up.
 -- A client cannot give a MeshPart it makes Pixelated sampling (a TextureID has none), so the map's pixels are drawn
 -- eight to one and stay hard under smooth sampling.
-local MESH = "rbxassetid://124636249551430"
-local TEXTURE = "rbxassetid://138451907954364"
+local MESH = "rbxassetid://137764218664103"
+local TEXTURE = "rbxassetid://105263726841526"
 
 local template: Model? = nil
 local isLoading = false

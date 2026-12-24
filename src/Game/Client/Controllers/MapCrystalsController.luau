@@ -1,0 +1,214 @@
+-- The crystals a map is built with, as this client shows them (MapCrystalsService; the drawing is Utils/mapCrystalsShow):
+-- read off the map as it comes in, put up a few a frame, and moved by the server's word. A crystal it has never told of
+-- is broken: its bare rock stands until it does. This owns what is this player's alone: the cues, the hum of the ones
+-- near them, and the view's shake.
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local StarterPlayer = game:GetService("StarterPlayer")
+local Workspace = game:GetService("Workspace")
+local Ignis = require(ReplicatedStorage.Packages.Ignis)
+local NetworkMeta = require(StarterPlayer.StarterPlayerScripts.GlobalClient.NetworkMeta)
+local CameraController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.CameraController)
+local bore = require(script.Parent.Parent.Utils.bore)
+local mapCrystalsShow = require(script.Parent.Parent.Utils.mapCrystalsShow)
+local fovPunch = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.fovPunch)
+local frameLabel = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.frameLabel)
+local targetHits = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.targetHits)
+local warmAssets = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.warmAssets)
+local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
+local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
+local MapCrystalsCore = require(ReplicatedStorage.Shared.Core.MapCrystalsCore)
+
+local ServerNetworkMapCrystals = NetworkMeta.Server.MapCrystals
+
+local SOUND_GROUP = "Events"
+
+local Tune = table.freeze({
+	-- Built this many a frame as the map comes in: each is some forty parts and textures.
+	BUILDS_A_FRAME = 1,
+	-- The view shakes full within NEAR studs of a break and not at all past REACH.
+	SHAKE_NEAR = 20,
+	SHAKE_REACH = 120,
+	SHAKE_ROUGHNESS = 0.4,
+	-- A growth is heard within this far: a rest grows dozens at once.
+	GROW_HEARD = 70,
+	-- The nearest one standing within HUM_REACH hums, looked for every HUM_SECONDS, faded over HUM_FADE.
+	HUM_REACH = 34,
+	HUM_SECONDS = 0.4,
+	HUM_FADE = 0.6,
+	-- A fall's sound swells to the smash at its end, this long whole: a short fall comes in part way.
+	FALL_SOUND = 1.2,
+	-- A body's hits draw no flesh until this long after its end.
+	BARREN_HOLD = 1,
+})
+
+-- What the server says of a slot: its body (nil: broken), as Stood gives it.
+type TTold = { InstanceId: number, MaxHealth: number, Stage: number, IsShown: boolean }
+type THum = { Slot: number, Sound: Sound, Volume: number, Share: number, IsEnding: boolean }
+
+local MapCrystalsController = {}
+
+-- The map's crystals by slot, once it is in; those not yet put up; and what was told of one before it was.
+local spots: { [number]: MapCrystalsCore.TSpot } = {}
+local waiting: { MapCrystalsCore.TSpot } = {}
+local isUp: { [number]: boolean } = {}
+local told: { [number]: TTold } = {}
+local isRead = false
+local hums: { THum } = {}
+local nextHumAt = 0
+local releaseAt: { [number]: number } = {}
+local lastFrameAt = os.clock()
+
+mapCrystalsShow.OnCue = function(name: string, at: Vector3)
+	if name == "MapCrystalGrow" then
+		local camera = Workspace.CurrentCamera
+		if camera and (camera.CFrame.Position - at).Magnitude > Tune.GROW_HEARD then return end
+	end
+	SoundsCore.PlayWorldNamed(SOUND_GROUP, name, at)
+end
+
+mapCrystalsShow.OnFall = function(riding: BasePart, seconds: number)
+	local sound = SoundsCore.PlayNamedOnPart(SOUND_GROUP, "MapCrystalFall", riding)
+	if sound then sound.TimePosition = math.max(Tune.FALL_SOUND - seconds, 0) end
+end
+
+mapCrystalsShow.OnFeel = function(at: Vector3, feel: Vector3)
+	local camera = Workspace.CurrentCamera
+	if not camera then return end
+	local distance = (camera.CFrame.Position - at).Magnitude
+	local share = 1 - math.clamp((distance - Tune.SHAKE_NEAR) / (Tune.SHAKE_REACH - Tune.SHAKE_NEAR), 0, 1)
+	if share <= 0 then return end
+	CameraController.Shake(feel.X * share, Tune.SHAKE_ROUGHNESS, feel.Y)
+	if feel.Z > 0 then fovPunch.Punch(feel.Z * share, feel.Y * 0.6) end
+end
+
+local function raise(slot: number, crystal: TTold)
+	targetHits.Barren[crystal.InstanceId] = true
+	releaseAt[crystal.InstanceId] = nil
+	mapCrystalsShow.Stand(slot, crystal.InstanceId, crystal.MaxHealth, crystal.Stage, crystal.IsShown)
+end
+
+local function readMap()
+	local arena = Workspace:FindFirstChild("Arena")
+	if not arena then return end
+	isRead = true
+	if bore.HasRoof() then warmAssets.Place("Cave") end
+	spots = MapCrystalsCore.Read(arena)
+	for _, spot in spots do
+		table.insert(waiting, spot)
+	end
+end
+
+local function build()
+	for _ = 1, Tune.BUILDS_A_FRAME do
+		local spot = table.remove(waiting)
+		if not spot then return end
+		local slot = spot.Slot
+		mapCrystalsShow.Add(spot)
+		isUp[slot] = true
+		local crystal = told[slot]
+		if crystal then
+			-- It has stood since before it could be drawn.
+			crystal.IsShown = true
+			raise(slot, crystal)
+		else
+			mapCrystalsShow.Bare(slot)
+		end
+	end
+end
+
+-- The nearest one standing hums, the last one fading out under it.
+local function stepHum(dt: number)
+	local now = os.clock()
+	if now >= nextHumAt then
+		nextHumAt = now + Tune.HUM_SECONDS
+		local camera = Workspace.CurrentCamera
+		local from = if camera then camera.CFrame.Position else Vector3.zero
+		local best, nearest = nil, Tune.HUM_REACH
+		for slot, spot in spots do
+			if not told[slot] or not isUp[slot] then continue end
+			local away = (spot.Middle - from).Magnitude
+			if away < nearest then
+				best, nearest = slot, away
+			end
+		end
+		local isHeard = false
+		for _, hum in hums do
+			hum.IsEnding = hum.Slot ~= best
+			if not hum.IsEnding then isHeard = true end
+		end
+		if best and not isHeard then
+			local _, sound = SoundsCore.PlayWorldNamed(SOUND_GROUP, "CrystalHum", spots[best].Middle)
+			if sound then
+				table.insert(hums, { Slot = best, Sound = sound, Volume = sound.Volume, Share = 0, IsEnding = false })
+				sound.Volume = 0
+			end
+		end
+	end
+
+	for index = #hums, 1, -1 do
+		local hum = hums[index]
+		local share = math.clamp(hum.Share + (if hum.IsEnding then -dt else dt) / Tune.HUM_FADE, 0, 1)
+		if hum.IsEnding and share <= 0 then
+			table.remove(hums, index)
+			local host: Instance = hum.Sound.Parent or hum.Sound
+			host:Destroy()
+			continue
+		end
+		if share == hum.Share then continue end
+		hum.Share = share
+		hum.Sound.Volume = hum.Volume * share
+	end
+end
+
+local function step()
+	local real = os.clock()
+	local dt = math.min(real - lastFrameAt, 1 / 15)
+	lastFrameAt = real
+	if not isRead then readMap() end
+	if next(spots) == nil then return end
+
+	if #waiting > 0 then build() end
+	mapCrystalsShow.Step(dt * TimeCore.TimeScale, TimeCore.TimeScale)
+	stepHum(dt)
+	for instanceId, at in releaseAt do
+		if real < at then continue end
+		releaseAt[instanceId] = nil
+		targetHits.Barren[instanceId] = nil
+	end
+end
+
+MapCrystalsController.OnStart = function()
+	RunService.PreRender:Connect(frameLabel("MapCrystalsController", step))
+end
+
+ServerNetworkMapCrystals.Stood.On(
+	function(slot: number, instanceId: number, maxHealth: number, stage: number, isShown: boolean)
+		local crystal = { InstanceId = instanceId, MaxHealth = maxHealth, Stage = stage, IsShown = isShown }
+		told[slot] = crystal
+		if isUp[slot] then raise(slot, crystal) end
+	end
+)
+
+ServerNetworkMapCrystals.Cracked.On(function(slot: number, stage: number)
+	local crystal = told[slot]
+	if crystal then crystal.Stage = stage end
+	if isUp[slot] then mapCrystalsShow.Crack(slot, stage) end
+end)
+
+ServerNetworkMapCrystals.Broken.On(function(slot: number, to: Vector3)
+	local crystal = told[slot]
+	told[slot] = nil
+	if crystal then releaseAt[crystal.InstanceId] = os.clock() + Tune.BARREN_HOLD end
+	if isUp[slot] then mapCrystalsShow.Break(slot, to) end
+end)
+
+targetHits.Damaged:Connect(function(bodyId: number, _, damage: number, chest: Vector3)
+	if next(spots) == nil then return end
+	local slot = mapCrystalsShow.SlotOf(bodyId)
+	local camera = Workspace.CurrentCamera
+	if slot and camera then mapCrystalsShow.Hit(slot, damage, chest, camera.CFrame.Position) end
+end)
+
+return Ignis.Register(MapCrystalsController)

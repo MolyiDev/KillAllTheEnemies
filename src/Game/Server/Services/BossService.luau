@@ -21,6 +21,7 @@ local EnemyAttacksService = require(script.Parent.EnemyAttacksService)
 local EnemyMovementService = require(script.Parent.EnemyMovementService)
 local NavService = require(script.Parent.NavService)
 local TimeService = require(script.Parent.TimeService)
+local crystalRex = require(script.Parent.Parent.Utils.crystalRex)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local SwitchesCore = require(ReplicatedStorage.GlobalShared.Core.SwitchesCore)
 local ArenaCore = require(ReplicatedStorage.Shared.Core.ArenaCore)
@@ -38,6 +39,7 @@ local getCharacterEntityFromPlayer =
 local getPlayerFromCharacterEntity =
 	require(ReplicatedStorage.GlobalShared.Utils.Functions.getPlayerFromCharacterEntity)
 local EBossMoves = require(ReplicatedStorage.Types.Enums.EBossMoves)
+local EEnemiesIds = require(ReplicatedStorage.Types.Enums.Data.EEnemiesIds)
 local EExecutionStages = require(ReplicatedStorage.Types.Enums.EExecutionStages)
 local ESystems = require(ReplicatedStorage.Types.Enums.ESystems)
 local ETelegraphs = require(ReplicatedStorage.Types.Enums.ETelegraphs)
@@ -270,9 +272,18 @@ type TControl = "Slow" | "Lure"
 -- A decoy it goes for: the lure's id (EnemyMovementService.SetLure) and where it stands.
 type TBait = { Id: number, Feet: vector }
 
--- A turn on the spot on its turn clips (beginSpotTurn): from yaw From by Delta radians (+ to its left), clip Angle.
+-- A turn on the spot on its turn clips (beginSpotTurn): from yaw From by Delta radians (+ to its left), clip Angle of Set
+-- (BossesCore.TURNS).
 -- WasBusy: it was held by a move already (an execution's walk), which keeps it once the turn is done.
-type TSpotTurn = { From: number, Delta: number, Angle: number, StartedAt: number, Length: number, WasBusy: boolean }
+type TSpotTurn = {
+	Set: string,
+	From: number,
+	Delta: number,
+	Angle: number,
+	StartedAt: number,
+	Length: number,
+	WasBusy: boolean,
+}
 
 type TRun = {
 	Index: number,
@@ -395,7 +406,8 @@ type TExecution = {
 	IsQueued: boolean,
 }
 
-type TStep = { At: number, Run: () -> () }
+-- IsScene: an execution's, which goes on whatever its boss is broken off (cancel).
+type TStep = { At: number, Run: () -> (), IsScene: boolean? }
 
 type TBoss = {
 	Entity: any,
@@ -429,6 +441,9 @@ type TBoss = {
 	Forced: string?,
 	-- Its own walk speed, and the enemy clock its slow ends at (0: not slowed).
 	WalkSpeed: number,
+	-- What WalkSpeed is of its Data's speed, which is what a Pace is told in (EBossMoves): 1 but for a boss whose armor
+	-- holds it back (crystalRex).
+	Stride: number,
 	SlowUntil: number,
 	-- The enemy clock each kind of control takes on it again from (canControl).
 	WiseUntil: { [TControl]: number },
@@ -453,6 +468,10 @@ type TBoss = {
 	Execution: TExecution?,
 	Queue: { TExecution },
 	Executed: { [Player]: boolean },
+	-- The Crystal T-Rex's armor, heart and ambush (crystalRex); nil for every other.
+	Rex: crystalRex.TRex?,
+	-- Handed to its ending's scene (LetGo): nothing here moves it any more.
+	IsLetGo: boolean,
 }
 
 local BossService = {}
@@ -490,6 +509,13 @@ local function schedule(boss: TBoss, time: number, run: () -> ())
 	end)
 end
 
+local function scheduleScene(boss: TBoss, time: number, run: () -> ())
+	table.insert(boss.Steps, { At = time, Run = run, IsScene = true })
+	table.sort(boss.Steps, function(a, b)
+		return a.At < b.At
+	end)
+end
+
 -- Held where it stands until `untilTime` (math.huge until a move lets it go itself), on attack `index` so the
 -- movement update holds it rather than walking it.
 local function setBusy(boss: TBoss, index: number, untilTime: number)
@@ -516,7 +542,7 @@ end
 
 -- Its rests' and cooldowns' tempo now (BossesCore.Tempo).
 local function tempoOf(boss: TBoss, share: number): number
-	return paced(boss, BossesCore.Tempo(boss.Kit, share))
+	return paced(boss, BossesCore.Tempo(boss.Kit, share)) * crystalRex.Rest(boss.Rex)
 end
 
 -- Its wind-ups' and clips' tempo now (BossesCore.WindupTempo).
@@ -705,7 +731,7 @@ end
 -- else the short way. False when the turn is too small for a clip, or it has none: checked before turnWay's traces,
 -- which a body turning a little on the spot would otherwise pay every frame.
 local function beginSpotTurn(boss: TBoss, now: number, position: vector, yaw: number, toYaw: number): boolean
-	local animationSet = boss.Data.AnimationSet
+	local animationSet = BossesCore.TurnSet(boss.Data, EnemiesService.GetState(boss.Entity))
 	local short = shortWay(yaw, toYaw)
 	if not BossesCore.TURNS[animationSet] or math.abs(short) < BossesCore.TURN_CLIP_MIN then return false end
 	local way = turnWay(boss.Kit, position, yaw, toYaw) or short
@@ -713,6 +739,7 @@ local function beginSpotTurn(boss: TBoss, now: number, position: vector, yaw: nu
 	if not angle then return false end
 
 	boss.Turn = {
+		Set = animationSet,
 		From = yaw,
 		Delta = way,
 		Angle = angle,
@@ -730,7 +757,7 @@ end
 -- Held through the clip's settle too: let go at its last footfall, it would walk on under a clip holding its feet.
 local function stepSpotTurn(boss: TBoss, turning: TSpotTurn, now: number, position: vector)
 	local elapsed = now - turning.StartedAt
-	local share = BossesCore.TurnShare(boss.Data.AnimationSet, turning.Angle, elapsed)
+	local share = BossesCore.TurnShare(turning.Set, turning.Angle, elapsed)
 	place(boss, position, turning.From + turning.Delta * share)
 	if elapsed < turning.Length then return end
 
@@ -1037,6 +1064,7 @@ local function beginRun(boss: TBoss, run: TRun, now: number, from: vector)
 	run.From = from
 	run.Traveled = 0
 	fireMove(boss, EBossMoves.ChargeRun, run.Index, from, from + run.Direction * run.Length, run.Speed)
+	crystalRex.OnRun(boss, run.Index, from, run.Direction, run.Length, run.Speed)
 end
 
 -- Faced along its line: the wind-up's clip, then the run.
@@ -1342,6 +1370,8 @@ local function surface(boss: TBoss, burrow: TBurrow, now: number, isCaught: bool
 	if isCaught then fireMove(boss, EBossMoves.Dart, index, head, landing, Tune.DIVE_DART_SECONDS) end
 	fireMove(boss, EBossMoves.Surface, index, landing, landing, warning)
 	EnemyAttacksService.Telegraph(entity, attack, landing, 0, warning)
+	-- A body's scene or a story's has nobody to dodge a star round it.
+	if not burrow.Spot then crystalRex.OnSurface(boss, index, landing, warning) end
 
 	local riseAt = now + warning - kit.DiveRiseImpact
 	schedule(boss, riseAt, function()
@@ -1427,6 +1457,19 @@ local function minionOf(dataId: number?): TData.TEnemy?
 	return if enemyData and SwitchesCore.IsEnemyOn(enemyData) then enemyData else nil
 end
 
+-- `guardData` as a Summon raises it (TEnemyAttack.Raised): worth less Gold, and no shard.
+local raisedData: { [TData.TEnemy]: TData.TEnemy } = {}
+local function raisedOf(guardData: TData.TEnemy, raised: { Health: number, Damage: number, Gold: number }): TData.TEnemy
+	local kept = raisedData[guardData]
+	if kept then return kept end
+	local made = table.clone(guardData)
+	made.GoldDrop = math.max(math.floor(guardData.GoldDrop * raised.Gold + 0.5), 1)
+	made.Shard = nil
+	table.freeze(made)
+	raisedData[guardData] = made
+	return made
+end
+
 local function guardSpot(center: vector, yaw: number, i: number, count: number): vector?
 	for _, radius in { Tune.GUARD_RADIUS, Tune.GUARD_RADIUS_NEAR } do
 		local angle = yaw + (i - 0.5) / count * 2 * math.pi
@@ -1493,13 +1536,16 @@ local function startSummon(
 		if not guardData then return end
 
 		local damage = EnemyWorld:get(entity, Components.Damage) or boss.Data.BaseDamage
-		local healthScale = summonScale(boss)
-		local damageScale = damage / boss.Data.BaseDamage
-		local count = attack.Count or 4
+		local raised = attack.Raised
+		local healthScale = summonScale(boss) * (if raised then raised.Health else 1)
+		local damageScale = damage / boss.Data.BaseDamage * (if raised then raised.Damage else 1)
+		-- One at least, so his roar always puts the shield up.
+		local count = math.max((attack.Count or 4) - EnemiesService.CountOf(guardData.Id), 1)
 		for i = 1, count do
 			local spot = guardSpot(position, yaw, i, count) or position
 			local instanceId, guard = EnemiesService.Spawn(guardData.Id, spot, healthScale, damageScale)
 			if not instanceId or not guard then continue end
+			if raised then EnemyWorld:set(guard, Components.Data, raisedOf(guardData, raised)) end
 			boss.Guards[guard] = instanceId
 			EnemiesService.ShowBodyToEveryone(instanceId)
 		end
@@ -2207,7 +2253,8 @@ local function endPace(boss: TBoss, execution: TExecution)
 	execution.Pace = nil
 	local position = EnemyWorld:get(boss.Entity, Components.Position)
 	if not position then return end
-	fireMove(boss, EBossMoves.Pace, 0, position, position, if boss.SlowUntil > 0 then Tune.SLOW_PACE else 1)
+	local pace = if boss.SlowUntil > 0 then Tune.SLOW_PACE else 1
+	fireMove(boss, EBossMoves.Pace, 0, position, position, pace * boss.Stride)
 end
 
 -- The scene over, played out or not (`isAborted`: every client bursts the body where it is), or a body still waiting
@@ -2270,7 +2317,7 @@ local function slowBeats(boss: TBoss, execution: TExecution, part: string)
 	local list = if beats then beats[part] else nil
 	if not list then return end
 	for _, beat in list do
-		schedule(boss, execution.StartedAt + beat.At, function()
+		scheduleScene(boss, execution.StartedAt + beat.At, function()
 			if boss.Execution == execution then TimeService.SlowMotion(beat) end
 		end)
 	end
@@ -2297,21 +2344,21 @@ local function lockExecution(boss: TBoss, execution: TExecution)
 			player,
 			CFrame.lookAt(feet + height, Vector3.new(stand.x, stand.y, stand.z) + height)
 		)
-		schedule(boss, started + kit.StandAt + Tune.EXECUTION_STAND_MARGIN, function()
+		scheduleScene(boss, started + kit.StandAt + Tune.EXECUTION_STAND_MARGIN, function()
 			if boss.Execution == execution then CharacterService.LetGo(player) end
 		end)
-		schedule(boss, started + kit.EscapeLength, function()
+		scheduleScene(boss, started + kit.EscapeLength, function()
 			endExecution(boss, execution, false)
 		end)
 		return
 	end
 
 	sendExecution(boss, execution, EExecutionStages.Kill, stand, 0)
-	schedule(boss, started + kit.HealAt, function()
+	scheduleScene(boss, started + kit.HealAt, function()
 		if boss.Execution ~= execution or not EnemyWorld:contains(entity) then return end
 		EnemiesService.Heal(entity, (EnemyWorld:get(entity, Components.MaxHealth) or 0) * kit.Heal)
 	end)
-	schedule(boss, started + kit.LandAt, function()
+	scheduleScene(boss, started + kit.LandAt, function()
 		if boss.Execution ~= execution then return end
 		-- The pile is where the body was thrown, when that is floor a body can stand on; else where it fell.
 		local pile = levelFloor(strikePoint(stand, yaw, kit.Land.Position), stand.y)
@@ -2320,7 +2367,7 @@ local function lockExecution(boss: TBoss, execution: TExecution)
 	-- Its clip over, it goes back to its fight, but the player it finished is still watching: their view of the kill
 	-- runs on, and they are not down for good until it has ended on their screen. The last one standing, they would
 	-- have the match end (the clock stopped, the results up) over the scene's last shot.
-	schedule(boss, started + kit.KillLength, function()
+	scheduleScene(boss, started + kit.KillLength, function()
 		if boss.Execution ~= execution then return end
 		execution.Phase = "View"
 		boss.BusyUntil = TimeCore.EnemyClock
@@ -2329,7 +2376,7 @@ local function lockExecution(boss: TBoss, execution: TExecution)
 		if execution.ReviveAfter then endExecution(boss, execution, false) end
 	end)
 	local viewEnd = BossesCore.KillViewEnd(boss.Data.AnimationSet, kit)
-	schedule(boss, started + viewEnd + Tune.EXECUTION_VIEW_MARGIN, function()
+	scheduleScene(boss, started + viewEnd + Tune.EXECUTION_VIEW_MARGIN, function()
 		endExecution(boss, execution, false)
 	end)
 end
@@ -2343,14 +2390,15 @@ local function startExecution(boss: TBoss, execution: TExecution, now: number)
 	execution.StartedAt = now
 	boss.Executed[execution.Player] = true
 	sendExecution(boss, execution, EExecutionStages.Start, execution.Stand, execution.Yaw)
-	schedule(boss, now + execution.Kit.Trigger - execution.Kit.Lock, function()
+	scheduleScene(boss, now + execution.Kit.Trigger - execution.Kit.Lock, function()
 		lockExecution(boss, execution)
 	end)
 	slowBeats(boss, execution, "Open")
 
 	local stamp = execution.Kit.Stamp
 	if not stamp then return end
-	for _, attack in boss.Data.Attacks do
+	-- The Crystal T-Rex plays the T-Rex's scene, whose stamp is no attack of his own.
+	for _, attack in ENEMIES[DataCore.KindOf(boss.Data.Id)].Attacks do
 		if attack.AnimationName ~= stamp.Attack then continue end
 		local at = strikePoint(execution.Stand, execution.Yaw, stamp.Spot)
 		EnemyAttacksService.Telegraph(boss.Entity, attack, at, 0, stamp.At)
@@ -2382,7 +2430,7 @@ local function startSnare(boss: TBoss, execution: TExecution, snare: TData.TEnem
 	EnemyWorld:set(boss.Entity, Components.Velocity, vector.zero)
 	endPace(boss, execution)
 	sendExecution(boss, execution, EExecutionStages.Snare, stand, execution.Yaw)
-	schedule(boss, hitAt + snare.Haul, function()
+	scheduleScene(boss, hitAt + snare.Haul, function()
 		if boss.Execution ~= execution or execution.Phase ~= "Snare" then return end
 		startExecution(boss, execution, TimeCore.EnemyClock)
 	end)
@@ -2554,7 +2602,7 @@ local function stepExecution(
 			end
 			pace = speed / boss.WalkSpeed
 			execution.Pace = pace
-			fireMove(boss, EBossMoves.Pace, 0, position, position, pace)
+			fireMove(boss, EBossMoves.Pace, 0, position, position, pace * boss.Stride)
 		end
 		speed = boss.WalkSpeed * pace
 	end
@@ -2589,6 +2637,7 @@ local function executioner(player: Player, source: any, body: vector): TBoss?
 	for entity, boss in bosses do
 		-- No scene, or this player has had theirs this arrival.
 		if not boss.Kit.Execution or boss.Executed[player] then continue end
+		if boss.IsLetGo or crystalRex.IsAmbush(boss.Rex) then continue end
 		-- Up its line, under the floor (but on its way to a body) or behind its shield. One finishing somebody else
 		-- takes it in turn.
 		if boss.Brood or (boss.Burrow and not boss.Execution) or EnemyWorld:has(entity, Tags.Shielded) then continue end
@@ -2631,7 +2680,7 @@ local function setPace(boss: TBoss, pace: number)
 	boss.WalkWritten = boss.WalkSpeed * pace
 	EnemyWorld:set(boss.Entity, Components.MovementSpeed, boss.WalkWritten)
 	local position = EnemyWorld:get(boss.Entity, Components.Position) :: vector
-	fireMove(boss, EBossMoves.Pace, 0, position, position, pace)
+	fireMove(boss, EBossMoves.Pace, 0, position, position, pace * boss.Stride)
 end
 
 -- Slows boss `entity` for `seconds` (foam): it walks at SLOW_PACE, and each move it starts meanwhile takes 1 /
@@ -2705,7 +2754,8 @@ function BossService.DiveTo(entity: any, aim: TDiveAim): boolean
 	return true
 end
 
-local function isInPhase(attack: TData.TEnemyAttack, share: number): boolean
+local function isInPhase(boss: TBoss, attack: TData.TEnemyAttack, share: number): boolean
+	if not crystalRex.IsOpen(boss.Rex, attack) then return false end
 	if attack.HealthBelow and share >= attack.HealthBelow then return false end
 	if attack.HealthAbove and share < attack.HealthAbove then return false end
 	return true
@@ -2721,7 +2771,7 @@ local function isOpen(boss: TBoss, index: number, attack: TData.TEnemyAttack, sh
 		local length = (attack.Length or Tune.EXECUTION_MOVE_SECONDS) * windupTempoOf(boss, share)
 		if now + length > execution.SetOffAt then return false end
 	end
-	return isInPhase(attack, share)
+	return isInPhase(boss, attack, share)
 end
 
 -- Whether its target is somewhere it cannot walk to, for StrandedSeconds or more: off its flowfield, or the boss
@@ -2773,7 +2823,7 @@ local function start(boss: TBoss, index: number, now: number, position: vector, 
 	local length = (attack.Length or attack.Delay) * tempo
 	EnemyWorld:set(boss.Entity, Components.Yaw, yaw)
 	fireMove(boss, EBossMoves.Attack, index, position, position, yaw, tempo)
-	boss.ReadyAt[index] = now + length + attack.Cooldown * bossTempo
+	boss.ReadyAt[index] = now + length + crystalRex.Cooldown(boss.Rex, attack) * bossTempo
 	markUsed(boss, index, now)
 	if kind == "Brood" then
 		startBrood(boss, index, attack, now, position, yaw, share)
@@ -2781,6 +2831,8 @@ local function start(boss: TBoss, index: number, now: number, position: vector, 
 	end
 	if kind == "Summon" then
 		startSummon(boss, attack, now, position, yaw, share)
+	elseif kind == "Own" then
+		crystalRex.Start(boss, index, attack, now, position, yaw, tempo)
 	elseif attack.IsVolley then
 		startVolley(boss, index, attack, now, position, tempo, lateScale(boss.Kit.LatePatchScale, share))
 	else
@@ -2924,7 +2976,7 @@ local function goForBait(boss: TBoss, now: number, position: vector, yaw: number
 	local attacks = boss.Data.Attacks
 	for index, attack in attacks do
 		if attack.Kind ~= "Slam" or attack.IsVolley then continue end
-		if distance > attack.Range or not isInPhase(attack, share) then continue end
+		if distance > attack.Range or not isInPhase(boss, attack, share) then continue end
 		local aimYaw = aimedYaw(boss.Kit, attack, position, yaw, feet)
 		if not aimYaw then continue end
 		dropBait(boss)
@@ -2938,7 +2990,7 @@ local function goForBait(boss: TBoss, now: number, position: vector, yaw: number
 
 	for index, attack in attacks do
 		if attack.Kind ~= "Charge" or distance < (attack.MinRange or 0) or distance > attack.Range then continue end
-		if not isInPhase(attack, share) then continue end
+		if not isInPhase(boss, attack, share) then continue end
 		local direction, length, isReaching = chargeLine(boss, attack, position, feet, nil, tempo)
 		-- A wall short of the doll, or no room to turn onto it: it walks round instead.
 		if not direction or length < Tune.MIN_CHARGE or not isReaching then continue end
@@ -3036,7 +3088,10 @@ local function think(boss: TBoss, now: number, position: vector, yaw: number, sh
 	local weights: { number } = {}
 	if isSameLevel then
 		for index, attack in attacks do
-			if attack.Kind ~= "Slam" or attack.IsVolley or distance > attack.Range then continue end
+			-- One of its own is a close one when it says where its target stands (Facing).
+			local isOwn = attack.Kind == "Own" and attack.Facing ~= nil
+			if attack.Kind ~= "Slam" and not isOwn then continue end
+			if attack.IsVolley or distance > attack.Range then continue end
 			if not isOpen(boss, index, attack, share, now) then continue end
 			local aimYaw = aimedYaw(kit, attack, position, yaw, feet)
 			if not aimYaw then continue end
@@ -3083,6 +3138,12 @@ local function think(boss: TBoss, now: number, position: vector, yaw: number, sh
 			move = function()
 				beginDive(boss, index, attack, now, position, yaw, feet, share)
 			end
+		elseif attack.Kind == "Own" and isSameLevel then
+			local ownYaw = crystalRex.FarYaw(boss, attack, position, yaw, feet)
+			if not ownYaw then continue end
+			move = function()
+				start(boss, index, now, position, ownYaw, share)
+			end
 		elseif attack.IsVolley and isAnyoneBetween(position, attack.MinRange or 0, attack.Range) then
 			move = function()
 				start(boss, index, now, position, yaw, share)
@@ -3106,7 +3167,7 @@ end
 
 -- ============================== Lifecycle ==============================
 
-local function adopt(entity: any, data: TData.TEnemy, position: vector): TBoss?
+local function adopt(entity: any, data: TData.TEnemy, position: vector, ambush: crystalRex.TAmbushOptions?): TBoss?
 	local kit = data.Boss
 	if not kit then return nil end
 	local now = TimeCore.EnemyClock
@@ -3139,6 +3200,7 @@ local function adopt(entity: any, data: TData.TEnemy, position: vector): TBoss?
 		NextThinkAt = now + kit.OpeningSeconds,
 		Forced = nil,
 		WalkSpeed = EnemyWorld:get(entity, Components.MovementSpeed) or data.BaseMovementSpeed,
+		Stride = 1,
 		SlowUntil = 0,
 		WiseUntil = {},
 		Bait = nil,
@@ -3154,9 +3216,83 @@ local function adopt(entity: any, data: TData.TEnemy, position: vector): TBoss?
 		Execution = nil,
 		Queue = {},
 		Executed = {},
+		Rex = crystalRex.New(entity, kit, ambush),
+		IsLetGo = false,
 	}
 	bosses[entity] = boss
 	return boss
+end
+
+-- Off whatever it is doing at once: its run, its turn, its warnings and what it had yet to land. A body it is finishing
+-- keeps its scene's steps.
+local function cancel(boss: TBoss)
+	local steps = boss.Steps
+	for i = #steps, 1, -1 do
+		if not steps[i].IsScene then table.remove(steps, i) end
+	end
+	boss.Run = nil
+	boss.Turn = nil
+	boss.Crushing = nil
+	EnemyAttacksService.Clear(boss.Entity)
+end
+
+crystalRex.Bind({
+	FireMove = fireMove,
+	Schedule = schedule,
+	SetBusy = setBusy,
+	Place = place,
+	Cancel = cancel,
+	SetStride = function(boss: TBoss, stride: number)
+		boss.WalkSpeed *= stride / boss.Stride
+		boss.Stride = stride
+		setPace(boss, if TimeCore.EnemyClock < boss.SlowUntil then Tune.SLOW_PACE else 1)
+	end,
+	TraceBody = traceBody,
+	TraceLine = traceLine,
+	FloorAt = floorAt,
+	FlatVelocity = flatVelocity,
+})
+
+-- Brings the Crystal T-Rex up out of the floor in the middle of a wave for one of his attacks, made over and over until
+-- its piece of armor cracks or his time is up; then he goes back under and is gone (crystalRex). He is no round's boss
+-- (Tags.Ambush): no bar, nothing held for him, no kill. The body, or nil with no room for one.
+function BossService.BeginAmbush(options: crystalRex.TAmbushOptions): any
+	local data = ENEMIES[EEnemiesIds.CrystalTRex]
+	local healthScale = options.MaxHealth / data.BaseMaxHealth
+	local instanceId, entity = EnemiesService.Spawn(data.Id, options.At, healthScale, options.DamageScale)
+	if not instanceId or not entity then return nil end
+	EnemyWorld:add(entity, Tags.Ambush)
+	EnemyWorld:set(entity, Components.CurrentHealth, math.clamp(options.Health, 1, options.MaxHealth))
+	EnemiesService.SetState(entity, options.State)
+	EnemiesService.ShowBodyToEveryone(instanceId)
+	local boss = adopt(entity, data, options.At, options)
+	if boss then crystalRex.ComeUp(boss) end
+	return entity
+end
+
+-- Sends an ambushing boss back under now, OnEnded told as ever.
+function BossService.EndAmbush(entity: any)
+	local boss = bosses[entity]
+	if boss then crystalRex.EndAmbush(boss) end
+end
+
+-- Everybody it holds let go and whatever it was doing called off, for the scene of its ending: it stays in the world until
+-- it is removed, and nothing here moves it any more.
+function BossService.LetGo(entity: any)
+	local boss = bosses[entity]
+	if not boss or boss.IsLetGo then return end
+	boss.IsLetGo = true
+	-- The waiting first, so none is made its next as the one it has goes.
+	while boss.Queue[1] do
+		endExecution(boss, boss.Queue[1], true)
+	end
+	if boss.Execution then endExecution(boss, boss.Execution, true) end
+	cancel(boss)
+	table.clear(boss.Steps)
+	boss.Burrow = nil
+	boss.Leap = nil
+	setBusy(boss, math.max(boss.LastIndex, 1), math.huge)
+	EnemyWorld:set(entity, Components.Velocity, vector.zero)
 end
 
 local function updateShield(boss: TBoss, now: number)
@@ -3242,7 +3378,9 @@ end
 
 -- Put down by a player: the whole match drops into slow motion for its fall.
 EnemiesService.OnEnemyDied:Connect(function(_, enemyData: TData.TEnemy)
-	if enemyData.IsBoss then TimeService.SlowMotion() end
+	-- One with an ending of its own has fallen in its scene already.
+	local kit = enemyData.Boss
+	if enemyData.IsBoss and not (kit and kit.EndingScene) then TimeService.SlowMotion() end
 end)
 
 -- A player an enemy's blow killed while a boss is up is that boss's to finish, its own kill or not, once per player
@@ -3359,10 +3497,13 @@ RunService.Heartbeat:Connect(function(dt: number)
 
 	for entity, position, yaw, health, maxHealth, data in BossQuery do
 		local boss = bosses[entity] or adopt(entity, data, position)
-		if not boss then continue end
-		local share = if maxHealth > 0 then health / maxHealth else 1
+		if not boss or boss.IsLetGo then continue end
+		local rex = boss.Rex
+		-- An ambush's health is its piece's: it fights as he does whole.
+		local share = if maxHealth > 0 and not crystalRex.IsAmbush(rex) then health / maxHealth else 1
 		runSteps(boss, now)
 		if not EnemyWorld:contains(entity) then continue end
+		if rex then crystalRex.Step(boss, rex, now, position, yaw, share) end
 		local brood = boss.Brood
 		if brood then
 			stepBrood(boss, brood, now, share)

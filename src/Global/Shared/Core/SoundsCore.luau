@@ -52,6 +52,20 @@ local CROWD_EVENTS: { [string]: true } = {
 	SiegeSoul = true,
 	SiegeBite = true,
 	CrusherButtonHit = true,
+	MapCrystalGrow = true,
+}
+-- An enemy's own moves that ask the player for an answer, or pay them for one: Focus among the crowd's cries, so a held
+-- trigger's bed ducks under them and a phone's few Crowd voices never drop one. By type, then cue.
+local FOCUS_ENEMY_CUES: { [string]: { [string]: true } } = {
+	CrystalEye = { Beam = true },
+	BentMiner = { Silk = true, Caught = true, Snap = true },
+	BurstTick = { Attack = true, Blow = true },
+	CartCrab = { Ambush = true },
+	RockWorm = { Burst = true, Strike = true, Lunge = true, TearOut = true },
+	NestWalker = { Stomp = true, Crush = true, EggPop = true, Hatch = true },
+	WebSpinner = { Cast = true, ThreadSnap = true },
+	Pterodactyl = { Attack = true, DeathStuck = true },
+	LongNeck = { NeckSlam = true, TailSpin = true, Boulder = true, TearOut = true },
 }
 -- Heard clear through the match's slow motion (SetDulled leaves this bus alone; Crowd ducks under it as under Focus):
 -- what the slow motion is for, the story's Cannon and the prompts' own. By top folder, then the start of a cue's path.
@@ -143,7 +157,11 @@ local function busFor(sound: Sound, path: string, top: Instance, second: Instanc
 	if CROWD_FOLDERS[top.Name] then return ESoundGroups.Crowd end
 	if sound.Looped then return ESoundGroups.Beds end
 	local secondName = if second then second.Name else ""
-	if top.Name == "Enemies" and secondName ~= "Attacks" then return ESoundGroups.Crowd end
+	if top.Name == "Enemies" and secondName ~= "Attacks" then
+		local focused = FOCUS_ENEMY_CUES[secondName]
+		local cue = if focused then string.match(path, "^[^/]+/[^/]+/([^/]+)") else nil
+		return if focused and cue and focused[cue] then ESoundGroups.Focus else ESoundGroups.Crowd
+	end
 	if top.Name == "Abilities" and string.sub(secondName, -3) == "Hit" then return ESoundGroups.Crowd end
 	if top.Name == "Events" and CROWD_EVENTS[secondName] then return ESoundGroups.Crowd end
 
@@ -586,12 +604,12 @@ function SoundsCore.PlayWorldClimb(group: string, name: string, position: Vector
 end
 
 -- PlayWorldNamed riding `part`: anything a body does that rings on while it moves (Sounds.md, "Where a one-shot is
--- heard from").
-function SoundsCore.PlayNamedOnPart(group: string, name: string, part: BasePart)
+-- heard from"). The Sound, for a caller that starts it part way (nil when it was turned down).
+function SoundsCore.PlayNamedOnPart(group: string, name: string, part: BasePart): Sound?
 	local source, node = resolveNamed(group, name)
-	if not source or not claim(node, distSqFromCamera(part.Position)) or not admits(source) then return end
+	if not source or not claim(node, distSqFromCamera(part.Position)) or not admits(source) then return nil end
 
-	playClone(source, part)
+	return playClone(source, part)
 end
 
 -- No position: heard the same wherever the listener stands or faces, on the clip's own bus, so a muffle still takes

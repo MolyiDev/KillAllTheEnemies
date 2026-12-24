@@ -8,7 +8,8 @@
 --               player's own is theirs: EXTRACT at its door sits them in it (seen through its window), GET OUT lets
 --               them back out, SEND IT BACK on its lever sends it home empty. A pod nobody sits in leaves empty as the
 --               rest ends.
---   Lift-off    for whoever sits in one as the rest ends: the pods light their bells and climb out of sight, and those
+--   Lift-off    for whoever sits in one as the rest ends: the pods light their bells and climb out of sight (on a map
+--               with a rock roof they drill away through the floor and leave their holes open behind them), and those
 --               they took get the EXTRACTED panel with what the run paid them (Utils/extractedPanel).
 --
 -- The scenes are drawn with copies of the bodies in them (Riders), the bodies themselves hidden on this client
@@ -41,6 +42,8 @@ local WeaponController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.
 local Riders = require(script.Riders)
 local Shots = require(script.Shots)
 local Timeline = require(script.Timeline)
+local bore = require(script.Parent.Parent.Utils.bore)
+local boreFx = require(script.Parent.Parent.Utils.boreFx)
 local dropPodShow = require(script.Parent.Parent.Utils.dropPodShow)
 local extractedPanel = require(script.Parent.Parent.Utils.extractedPanel)
 local meteorFx = require(script.Parent.Parent.Utils.meteorFx)
@@ -79,7 +82,6 @@ local source = vide.source
 local Palette = Theme.Palette
 local Font = Theme.Font
 local ARRIVAL = Timeline.ARRIVAL
-local EXTRACTION = Timeline.EXTRACTION
 local EChoices = RestCore.EChoices
 local ease = Timeline.Ease
 local span = Timeline.Span
@@ -137,6 +139,8 @@ local Tune = table.freeze({
 	HAND_WAIT = 1,
 	-- The seat's view: round the pod's window from this far.
 	SEAT_DISTANCE = 15,
+	-- How far from a landed pod's middle whoever stood there is put.
+	CLEAR_OUT = 9,
 	-- Its last lights: the walls' strips go amber and it beeps.
 	LAST_LIGHTS = 3,
 	-- The marks over a rest's pod, in its frame: over the top of its door and over its lever. The door's counts as on
@@ -182,6 +186,9 @@ type TScene = {
 	CutAt: number?,
 	IsEnding: boolean,
 	IsMine: boolean,
+	-- A lift-off's beats.
+	Beats: Timeline.TExtraction,
+	IsCave: boolean,
 }
 
 -- A rest's pod standing in the world.
@@ -345,16 +352,19 @@ end
 -- The lift-off at its clock: the bells light, each pod leaves the floor in its turn, its rider braced.
 local function stepExtraction(scene: TScene, dt: number)
 	local clock = scene.Clock
-	lines(scene, EXTRACTION.LINES)
+	local beats = scene.Beats
+	lines(scene, beats.LINES)
 	-- The window shot is heard from inside the pod it rides as it climbs.
-	local star = if due(scene, "Ride", EXTRACTION.SHOT_WINDOW) then starOf(scene) else nil
-	if star then SoundsCore.PlayNamedOnPart("Events", "DropPodRide", star.Pod.Rig.Heart) end
+	local star = starOf(scene)
+	if star and not scene.IsCave and due(scene, "Ride", beats.SHOT_WINDOW) then
+		SoundsCore.PlayNamedOnPart("Events", "DropPodRide", star.Pod.Rig.Heart)
+	end
 	for _, actor in scene.Actors do
 		local pod = actor.Pod
 		dropPodShow.Step(pod, clock, dt)
 		local rider = actor.Rider
 		if not rider then continue end
-		Riders.Play(rider, if clock >= EXTRACTION.BRACE then "Ride" else "Seat")
+		Riders.Play(rider, if clock >= beats.BRACE then "Ride" else "Seat")
 		Riders.Hide(rider, true)
 		Riders.Step(rider, PodCore.SeatRoot(pod.Frame))
 	end
@@ -374,6 +384,7 @@ end
 local function runFree(isOn: boolean)
 	upgradePodFx.RunFree(isOn)
 	meteorFx.RunFree(isOn)
+	boreFx.RunFree(isOn)
 end
 
 -- What this player's own camera looks at as the scene hands back to it: straight out from the pods. Nil with no body.
@@ -557,12 +568,14 @@ local function cameraStep(dt: number): (CFrame, number)
 	-- The match's clocks are held while a scene plays: its fire and dust run on real time.
 	upgradePodFx.Step(1)
 	meteorFx.Step(1)
+	boreFx.Step(1)
 	scene.Jolt = math.max(scene.Jolt - dt * Tune.JOLT_DECAY, 0)
 
 	-- The black: lifting at the start and off a skipped arrival's cut, down for the lift-off's end or a skip.
 	local fade = 1 - math.clamp(elapsed / Tune.FADE_IN, 0, 1)
 	if scene.Kind == "Extraction" then
-		fade = math.max(fade, span(elapsed, EXTRACTION.FADE_OUT, scene.Length - EXTRACTION.FADE_OUT))
+		local out = scene.Beats.FADE_OUT
+		fade = math.max(fade, span(elapsed, out, scene.Length - out))
 	end
 	fade = math.max(fade, skipFade)
 	local cutAt = scene.CutAt
@@ -577,8 +590,10 @@ local function cameraStep(dt: number): (CFrame, number)
 		eye, look, fov = follow.Eye, follow.Look, follow.Fov
 	else
 		local star = starOf(scene)
-		local starFrame = if star then star.Pod.Frame else scene.Frame
-		eye, look, fov = Shots.Extraction(scene.Frame, #scene.Actors, middleOf(scene), starFrame, elapsed)
+		-- Down through a cave's floor, the hole it left is what is watched.
+		local starFrame = if not star then scene.Frame elseif scene.IsCave then star.Pod.At else star.Pod.Frame
+		eye, look, fov =
+			Shots.Extraction(scene.Frame, #scene.Actors, middleOf(scene), starFrame, elapsed, scene.Beats, scene.IsCave)
 	end
 	-- How far the hand back has come: the arrival turns round this player, from the front to where their own camera will
 	-- take over, letting go of the hand's drift and the jolts on the way.
@@ -598,7 +613,9 @@ local function cameraStep(dt: number): (CFrame, number)
 	local wander = math.rad(Tune.HANDHELD_DEGREES)
 	local drift = CFrame.Angles(math.noise(n * 0.7, 1.3) * wander, math.noise(n * 0.6, 7.1) * wander, 0)
 	local shake = scene.Jolt * scene.Jolt
-	if scene.Kind == "Extraction" and elapsed >= EXTRACTION.LIFT then shake = math.max(shake, Tune.LIFT_SHAKE * 0.3) end
+	if scene.Kind == "Extraction" and elapsed >= scene.Beats.LIFT then
+		shake = math.max(shake, Tune.LIFT_SHAKE * 0.3)
+	end
 	local kick = CFrame.new((math.random() - 0.5) * shake * 0.4, (math.random() - 0.5) * shake * 0.4, 0)
 		* CFrame.Angles((math.random() - 0.5) * shake * 0.04, (math.random() - 0.5) * shake * 0.04, 0)
 	local view = CFrame.lookAt(eye, look) * (drift * kick):Lerp(CFrame.identity, home)
@@ -911,9 +928,22 @@ local function addRest(owner: Player, frame: CFrame, landAt: number)
 end
 
 -- One frame of a rest's pod: its moves, its lights as the rest's timer, its rider and its prompts.
+-- Puts this player out from under a pod come down where they stand (a map with places of its own for them drops it there
+-- whoever is on it).
+local function clearFoot(at: Vector3)
+	local root = selfRoot
+	if not root or root.Anchored then return end
+	local flat = (root.Position - at) * Vector3.new(1, 0, 1)
+	if flat.Magnitude >= Tune.CLEAR_OUT or math.abs(root.Position.Y - at.Y) > 10 then return end
+	local away = if flat.Magnitude > 1e-3 then flat.Unit else Vector3.xAxis
+	root.CFrame += away * (Tune.CLEAR_OUT - flat.Magnitude)
+end
+
 local function stepRest(rest: TRestPod, clock: number, dt: number)
 	local pod = rest.Pod
+	local wasLanded = pod.IsLanded
 	dropPodShow.Step(pod, clock, dt)
+	if pod.IsLanded and not wasLanded then clearFoot(pod.At.Position) end
 	if pod.IsGone then
 		freeRest(rest, false)
 		return
@@ -1002,6 +1032,8 @@ local function newScene(kind: string, frame: CFrame, length: number, isMine: boo
 		CutAt = nil,
 		IsEnding = false,
 		IsMine = isMine,
+		Beats = Timeline.EXTRACTION,
+		IsCave = bore.HasRoof(),
 	}
 end
 
@@ -1093,6 +1125,8 @@ local function beginExtraction(players: { Player }, pods: { { At: Vector3, Yaw: 
 	local jolt = function(_: Vector3, strength: number)
 		scene.Jolt = math.max(scene.Jolt, Tune.JOLT * strength)
 	end
+	local beats = Timeline.ExtractionFor(#players, scene.IsCave)
+	scene.Beats = beats
 	-- A scene's clock starts at 0: a pod that stood in the world is one that has always stood here.
 	for i, player in players do
 		local frame = frames[i]
@@ -1111,7 +1145,7 @@ local function beginExtraction(players: { Player }, pods: { { At: Vector3, Yaw: 
 		pod.Feel = jolt
 		pod.LightsShown = PodCore.LIGHTS
 		dropPodShow.Timer(pod, PodCore.LIGHTS, Colors.Boarded)
-		dropPodShow.Lift(pod, EXTRACTION.LIFT + (i - 1) * EXTRACTION.STAGGER, EXTRACTION.LIFT_ACCEL, math.huge)
+		dropPodShow.Lift(pod, beats.LIFT + (i - 1) * beats.STAGGER, beats.LIFT_ACCEL, math.huge)
 		local body = player.Character
 		if not rider and body then rider = Riders.Build(player, body, PodCore.SeatRoot(frame)) end
 		table.insert(scene.Actors, {
@@ -1140,6 +1174,7 @@ local function stepLeaving(dt: number)
 	if #leaving == 0 and not playing then runFree(false) end
 	upgradePodFx.Step(TimeCore.TimeScale)
 	meteorFx.Step(TimeCore.TimeScale)
+	boreFx.Step(TimeCore.TimeScale)
 end
 
 local function stepRests(dt: number)
@@ -1150,6 +1185,7 @@ local function stepRests(dt: number)
 	end
 	upgradePodFx.Step(TimeCore.TimeScale)
 	meteorFx.Step(TimeCore.TimeScale)
+	boreFx.Step(TimeCore.TimeScale)
 end
 
 -- The hold over with no arrival (a scene that never came): the black lifts as after a scene.

@@ -202,7 +202,7 @@ end
 -- most of its rush standing at once and the gunner's souls.
 local function siege(wave: number, acquire: number?, random): (number, number?, number, number)
 	local pool = {}
-	local weight = RoundCore.GetPool(wave, "", DataCore.Enemies.All, pool)
+	local weight = RoundCore.GetPool(wave, "Baseplate", DataCore.Enemies.All, pool)
 	local _, _, speedScale = RoundCore.GetScales(wave)
 	local seconds = Shared.SIEGE_SECONDS
 	local health = Tune.HEALTH

@@ -46,6 +46,7 @@ local getCharacterEntityFromPlayer =
 local chestShapes = require(ReplicatedStorage.Shared.Utils.chestShapes)
 local mapRoom = require(script.Parent.Parent.Parent.Parent.Utils.mapRoom)
 local navFoot = require(script.Parent.Parent.Parent.Parent.Utils.navFoot)
+local roofSites = require(script.Parent.Parent.Parent.Parent.Utils.roofSites)
 local Shares = require(script.Parent.Parent.Shares)
 local Shockwave = require(script.Parent.Parent.Shockwave)
 local EEnemiesIds = require(ReplicatedStorage.Types.Enums.Data.EEnemiesIds)
@@ -407,10 +408,12 @@ local function wallNear(feet: Vector3, reach: number, isWall: boolean): number
 	return mapRoom.NearestWall(at, reach, Tune.PROP_LIFT, Tune.WALL_HEIGHT, 0)
 end
 
--- The map's open spots, found once a match a few hundred nodes a frame (the nav grid and the map stand still).
+-- The map's open spots, found once a match a few hundred nodes a frame (the nav grid and the map stand still). None are
+-- looked for under a rock roof, where it never comes (NeedsSky).
 local function scanMap(nav: ArenaCore.TNavGrid)
-	local made = { Nav = nav, Spots = {} :: { TSpot }, IsDone = false }
+	local made = { Nav = nav, Spots = {} :: { TSpot }, IsDone = roofSites.HasRoof() }
 	scan = made
+	if made.IsDone then return end
 	task.spawn(function()
 		local cellSize, originX, originZ = nav.CellSize, nav.OriginX, nav.OriginZ
 		for node = 0, nav.NodeCount - 1 do
@@ -1103,6 +1106,7 @@ local function autoAim(siege: TSiege, turret: TTurret, now: number): Vector3?
 		for _, enemyEntity in reusableBodies do
 			local position = EnemyWorld:get(enemyEntity, Components.Position)
 			if not position or EnemyWorld:has(enemyEntity, Tags.Boss) then continue end
+			if EnemyWorld:has(enemyEntity, Tags.Scenery) then continue end
 			local point = Vector3.new(position.x, siege.At.Y, position.z)
 			local distance = (point - siege.At).Magnitude
 			if (point - base).Magnitude < Layout.AIM_NEAR then continue end

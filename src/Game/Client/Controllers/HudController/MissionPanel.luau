@@ -2,7 +2,9 @@
 -- mission's end, its picture, its name and how many are done of its count. It lands with a flash, is punched and throws a
 -- ring for each one done, and turns green once it is all done. While a stage is on the map it opens downward on its two
 -- bars, each the players' (HealthBar) in its own colours: a pair of crystals' health; or the drill's fuel and its health,
--- each beside its picture, over a line that says what to do about it now (the whole of its teaching). It is apart from the run's events,
+-- each beside its picture, over a line that says what to do about it now (the whole of its teaching); or while the T-Rex is
+-- out, the one piece of armor he can be cracked of, over the same kind of line, which says how it went as he goes under
+-- and is held to be read. It is apart from the run's events,
 -- whose panels keep their place under the wave: any of them can be up with it. Its per-frame sync lives here too, so
 -- HudController's main chunk spends no local on it (it is at Luau's 200-local limit).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -50,6 +52,9 @@ local Layout = table.freeze({
 	WORD_MIDDLE = 152,
 	WORD_SIZE = 20,
 	WORD_OPEN_HEIGHT = 90,
+	-- One bar's word, under it, and how much the two open it by.
+	ONE_WORD_MIDDLE = 126,
+	ONE_WORD_OPEN_HEIGHT = 62,
 })
 
 local Timing = table.freeze({
@@ -69,6 +74,8 @@ local Timing = table.freeze({
 	-- Opening on a pair, and closing once both are broken and their emptied bars have been seen.
 	OPEN = 0.24,
 	CLOSE_HOLD = 0.9,
+	-- One whose word says how it went is held to be read.
+	READ_HOLD = 2.2,
 	CLOSE = 0.2,
 	-- The drill's word changed: struck white and punched from this big.
 	WORD = 0.4,
@@ -83,18 +90,40 @@ local EWord = table.freeze({
 	GetIn = 1,
 	Repairing = 2,
 	GoRepair = 3,
+	-- The T-Rex's: which piece to crack, that it cracked, or that he went under with it whole. By the piece's number in
+	-- BossesCore.ARMOR, from these on.
+	Crack = 10,
+	Cracked = 20,
+	Gone = 30,
 })
+local REX_GREEN = Color3.fromRGB(74, 235, 120)
+local AMBER = Color3.fromRGB(255, 193, 59)
 local WORDS = table.freeze({
 	[EWord.Kill] = table.freeze({ Text = "KILL IN THE RING", Color = Color3.fromRGB(255, 193, 59) }),
 	[EWord.GetIn] = table.freeze({ Text = "GET IN THE RING", Color = Palette.White }),
 	[EWord.Repairing] = table.freeze({ Text = "REPAIRING", Color = Palette.Green }),
 	[EWord.GoRepair] = table.freeze({ Text = "GET CLOSE TO REPAIR", Color = Color3.fromRGB(255, 92, 92) }),
+	[EWord.Crack + 1] = table.freeze({ Text = "CRACK HIS TAIL", Color = AMBER }),
+	[EWord.Crack + 2] = table.freeze({ Text = "CRACK HIS BACK", Color = AMBER }),
+	[EWord.Crack + 3] = table.freeze({ Text = "CRACK HIS HEAD", Color = AMBER }),
+	[EWord.Cracked + 1] = table.freeze({ Text = "TAIL CRACKED!", Color = REX_GREEN }),
+	[EWord.Cracked + 2] = table.freeze({ Text = "BACK CRACKED!", Color = REX_GREEN }),
+	[EWord.Cracked + 3] = table.freeze({ Text = "HEAD CRACKED!", Color = REX_GREEN }),
+	[EWord.Gone] = table.freeze({ Text = "HE WILL BE BACK", Color = Palette.White }),
 }) :: { [number]: { Text: string, Color: Color3 } }
+
+-- The banner's words for each piece cracked.
+local CRACKED = table.freeze({
+	Translate.Mark("TAIL CRACKED"),
+	Translate.Mark("BACK CRACKED"),
+	Translate.Mark("HEAD CRACKED"),
+})
 
 local MissionPanel = {}
 
--- How long its clock runs on past a pair's end, and for any one gesture.
+-- How long its clock runs on past a pair's end, at the longest, and for any one gesture.
 MissionPanel.LEAVE_SECONDS = Timing.CLOSE_HOLD + Timing.CLOSE
+MissionPanel.CLOSE_SECONDS = Timing.READ_HOLD + Timing.CLOSE
 MissionPanel.MOTION_SECONDS = math.max(Timing.OPEN, Timing.RING, Timing.COUNT)
 -- How long the goal's clock runs once all is done: until it has gone.
 MissionPanel.DONE_SECONDS = Timing.DONE_HOLD + Timing.OUT
@@ -130,9 +159,26 @@ local REPAIR_LOOK = table.freeze({
 	Shine = 0.3,
 }) :: HealthBar.TLook
 
--- Each mission's plate, by its data's Name: its picture, its bars' looks and cells, and for the drill each bar's picture
--- and its word's line.
-type TPlate = { Picture: string, Bars: { { Look: HealthBar.TLook, Cells: number, Icon: string? } }, HasWord: boolean }
+-- The T-Rex's armor: the green of his crystal, paling to white as it is about to crack.
+local ARMOR_LOOK = table.freeze({
+	Rim = Color3.fromRGB(16, 78, 40),
+	Well = Color3.fromRGB(6, 24, 14),
+	Full = REX_GREEN,
+	Low = Color3.fromRGB(206, 255, 170),
+	Given = Color3.fromRGB(214, 255, 224),
+	Divider = Color3.fromRGB(12, 84, 42),
+	Shine = 0.3,
+}) :: HealthBar.TLook
+
+-- Each mission's plate, by its data's Name: its picture, its bars' looks and cells, each bar's picture, its word's middle
+-- (nil: no word), how much it opens by, and how long it is held open past its stage's end.
+type TPlate = {
+	Picture: string,
+	Bars: { { Look: HealthBar.TLook, Cells: number, Icon: string? } },
+	Word: number?,
+	Open: number,
+	Hold: number,
+}
 local PLATES: { [string]: TPlate } = table.freeze({
 	Crystals = {
 		Picture = EIcons.MeteorCrystal,
@@ -140,7 +186,8 @@ local PLATES: { [string]: TPlate } = table.freeze({
 			{ Look = HEALTH_LOOK, Cells = Layout.BAR_CELLS },
 			{ Look = HEALTH_LOOK, Cells = Layout.BAR_CELLS },
 		},
-		HasWord = false,
+		Open = Layout.OPEN_HEIGHT,
+		Hold = Timing.CLOSE_HOLD,
 	},
 	Drill = {
 		Picture = EIcons.MegaDrill,
@@ -148,7 +195,18 @@ local PLATES: { [string]: TPlate } = table.freeze({
 			{ Look = FUEL_LOOK, Cells = 8, Icon = EIcons.EnergyBolt },
 			{ Look = REPAIR_LOOK, Cells = Layout.BAR_CELLS, Icon = EIcons.UpgradeArmor },
 		},
-		HasWord = true,
+		Word = Layout.WORD_MIDDLE,
+		Open = Layout.WORD_OPEN_HEIGHT,
+		Hold = Timing.CLOSE_HOLD,
+	},
+	TRex = {
+		Picture = EIcons.SkeletonTRex,
+		Bars = {
+			{ Look = ARMOR_LOOK, Cells = Layout.BAR_CELLS, Icon = EIcons.UpgradeArmor },
+		},
+		Word = Layout.ONE_WORD_MIDDLE,
+		Open = Layout.ONE_WORD_OPEN_HEIGHT,
+		Hold = Timing.READ_HOLD,
 	},
 })
 
@@ -160,6 +218,8 @@ export type TPairSeen = {
 	IsDown: boolean?,
 	Repairers: number?,
 	IsInRing: boolean?,
+	Piece: number?,
+	Stand: number?,
 }
 
 local chases = { BarJuice.NewChase(1), BarJuice.NewChase(1) }
@@ -168,8 +228,13 @@ local function whole(): number
 	return 1
 end
 
--- What the drill's plate says now.
+-- What the plate says now: the T-Rex's by his piece and how he stands (Kinds/TRex's EStand), else the drill's.
 local function wordOf(seen: TPairSeen): number
+	local piece = seen.Piece
+	if piece then
+		if seen.Stand == 2 then return EWord.Gone end
+		return (if seen.Stand == 1 then EWord.Cracked else EWord.Crack) + piece
+	end
 	if seen.IsDown then return if seen.IsInRing then EWord.Repairing else EWord.GoRepair end
 	return if seen.IsInRing then EWord.Kill else EWord.GetIn
 end
@@ -189,6 +254,11 @@ function MissionPanel.NewState(): Types.TMissionState
 		Word = source(EWord.GetIn),
 		WordAt = source(-math.huge),
 	}
+end
+
+-- What the banner says of a stage just ended: the piece the T-Rex was cracked of, nil for any other end.
+function MissionPanel.CrackedName(seen: TPairSeen): string?
+	return if seen.Piece and seen.Stand == 1 then CRACKED[seen.Piece] else nil
 end
 
 -- Whether its plate is up (Build's Visible): the HUD draws the event panels' root only while one is.
@@ -214,7 +284,7 @@ end
 
 -- The pair is over, both broken, or taken away with the run (`isBroken` false): then it goes at once.
 function MissionPanel.Ended(state: Types.THudState, isBroken: boolean, now: number)
-	state.Mission.EndedAt(if isBroken then now else now - MissionPanel.LEAVE_SECONDS)
+	state.Mission.EndedAt(if isBroken then now else now - MissionPanel.CLOSE_SECONDS)
 end
 
 -- Once a frame: each change stamped for its gesture. `isEnding`: the pair's last word, read as it ends.
@@ -247,7 +317,9 @@ function MissionPanel.Sync(
 		if goal.IsDone then stir(now + MissionPanel.DONE_SECONDS) end
 	end
 
-	if not isEnding and not pair.IsUp then return end
+	-- The T-Rex's piece empties after the blow that cracked it, on the plate held open to be read.
+	local isHeld = pair.Piece ~= nil and now - panel.EndedAt() < MissionPanel.CLOSE_SECONDS
+	if not isEnding and not pair.IsUp and not isHeld then return end
 	local word = wordOf(pair)
 	if word ~= panel.Word() then
 		panel.Word(word)
@@ -294,7 +366,8 @@ local function drawBars(state: Types.THudState, plate: TPlate, isOpen: () -> boo
 			})
 		)
 	end
-	if not plate.HasWord then return made end
+	local wordMiddle = plate.Word
+	if not wordMiddle then return made end
 
 	local struck = derive(function(): number
 		return math.min(state.Now() - panel.WordAt(), Timing.WORD)
@@ -304,7 +377,7 @@ local function drawBars(state: Types.THudState, plate: TPlate, isOpen: () -> boo
 		create("TextLabel")({
 			Name = "Word",
 			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.fromOffset(Layout.GOAL_SIZE.X / 2, Layout.WORD_MIDDLE),
+			Position = UDim2.fromOffset(Layout.GOAL_SIZE.X / 2, wordMiddle),
 			Size = UDim2.fromOffset(Layout.GOAL_SIZE.X - 16, Layout.WORD_SIZE + 4),
 			BackgroundTransparency = 1,
 			FontFace = Theme.Font.Display,
@@ -356,21 +429,20 @@ function MissionPanel.Build(state: Types.THudState): Frame
 		if not panel.IsDone() then return 0 end
 		return Motion.Accelerate(Progress(state.Now() - panel.FinishedAt(), Timing.DONE_HOLD, Timing.OUT))
 	end)
+	local plate = derive(function(): TPlate
+		local mission = data()
+		return if mission then PLATES[mission.Name] or PLATES.Crystals else PLATES.Crystals
+	end)
 	-- How far it stands open on a pair's bars.
 	local opened = derive(function(): number
 		local now, at, endedAt = state.Now(), panel.At(), panel.EndedAt()
 		if at == -math.huge then return 0 end
 		local open = Motion.Decelerate(Progress(now - at, 0, Timing.OPEN))
 		if endedAt < at then return open end
-		return open * (1 - Motion.Accelerate(Progress(now - endedAt, Timing.CLOSE_HOLD, Timing.CLOSE)))
-	end)
-	local plate = derive(function(): TPlate
-		local mission = data()
-		return if mission then PLATES[mission.Name] or PLATES.Crystals else PLATES.Crystals
+		return open * (1 - Motion.Accelerate(Progress(now - endedAt, plate().Hold, Timing.CLOSE)))
 	end)
 	local height = derive(function(): number
-		local open = if plate().HasWord then Layout.WORD_OPEN_HEIGHT else Layout.OPEN_HEIGHT
-		return Layout.GOAL_SIZE.Y + 2 * math.round(open / 2 * opened())
+		return Layout.GOAL_SIZE.Y + 2 * math.round(plate().Open / 2 * opened())
 	end)
 	local function isOpen(): boolean
 		return opened() > 0
@@ -385,6 +457,9 @@ function MissionPanel.Build(state: Types.THudState): Frame
 			end,
 			[PLATES.Drill] = function()
 				return drawBars(state, PLATES.Drill, isOpen)
+			end,
+			[PLATES.TRex] = function()
+				return drawBars(state, PLATES.TRex, isOpen)
 			end,
 		})
 	end)

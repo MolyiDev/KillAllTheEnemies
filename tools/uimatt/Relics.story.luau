@@ -77,9 +77,12 @@ local Relics = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.Hud
 local Toast = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.HudController.Toast)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
+local UpgradesCore = require(ReplicatedStorage.GlobalShared.Core.UpgradesCore)
 local GunsCore = require(ReplicatedStorage.GlobalShared.Core.GunsCore)
 local Icons = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Icons)
 local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
+
+local ERarities = require(ReplicatedStorage.Types.Enums.ERarities)
 
 local source = vide.source
 local create = vide.create
@@ -109,6 +112,7 @@ local SWAPS = {
 	[Icons.Pictures.Shard.Image] = ROOT .. "rendered/Pictures19.png",
 	[Icons.Pictures.ShoppingBagWhite.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures24.png",
 	[Icons.Pictures.GearWhite.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures25.png",
+	[Icons.SHOWCASE] = ROOT .. "hud/Showcase.png",
 	[Icons.IMAGE] = ROOT .. "hud/Icons.png",
 	[Icons.PANEL_TEXTURE] = ROOT .. "hud/PanelTexture.png",
 }
@@ -148,7 +152,23 @@ end
 return {
 	vide = vide,
 	controls = {
-		Moment = { "Find", "Copy", "Dropped", "Queue", "Weapon", "Cut", "Tip", "Floor" },
+		Moment = {
+			"Find",
+			"Copy",
+			"Dropped",
+			"Queue",
+			"Weapon",
+			"Cut",
+			"Tip",
+			"Floor",
+			"Common",
+			"Epic",
+			"Legendary",
+			"Market",
+			"Passive",
+			"Ability",
+			"Long",
+		},
 	},
 	story = function(props)
 		local moment = props.controls.Moment()
@@ -173,7 +193,7 @@ return {
 			Held = source(GunsCore.STARTER_LADDER[3]),
 			BoughtAt = source(-math.huge),
 		}
-		local state: any = { Relics = relics, Toast = toast, Weapon = weapon }
+		local state: any = { Scale = source(1), Relics = relics, Toast = toast, Weapon = weapon }
 		local stir = UiClock.Motion(relics.Clock)
 		local now = UiClock.Now()
 		local at = now + MOMENT_AT
@@ -183,6 +203,13 @@ return {
 			Name = "Stage",
 			Size = UDim2.fromOffset(1920, 1080),
 			BackgroundTransparency = 1,
+			-- Over a bright map, where an announcement is hardest to read.
+			create("ImageLabel")({
+				Name = "Backdrop",
+				Size = UDim2.fromScale(1, 1),
+				Image = ROOT .. "stalltip/backdrop/render.png",
+				ZIndex = 0,
+			}),
 		})
 		if moment == "Tip" or moment == "Floor" then
 			-- The Turtle Shell, two copies; grown in on its spring as the hand comes onto its card.
@@ -193,6 +220,9 @@ return {
 			local relic = DataCore.Relics.ById[13]
 			local isFloor = moment == "Floor"
 			local tip = Relics.Tip({
+				Scale = function()
+					return 1
+				end,
 				Relic = function()
 					return relic
 				end,
@@ -255,10 +285,40 @@ return {
 			Toast.Build(state).Parent = stage
 		else
 			local relic = DataCore.Relics.ById[if moment == "Dropped" then 13 else 14]
+			local rarity = ERarities[moment]
+			for _, other in DataCore.Relics.All do
+				if rarity and other.Rarity == rarity then relic = other end
+				if moment == "Long" and #other.Description > #relic.Description then relic = other end
+			end
 			local card = slotOf(relic, if moment == "Copy" then 2 else 1)
-			toast.Relic(card)
-			toast.Kind(if moment == "Find" then "New" elseif moment == "Copy" then "Copy" else "Dropped")
-			toast.Copies(if moment == "Copy" then 2 else 1)
+			if moment == "Passive" or moment == "Ability" then
+				-- As the stall tells of what was bought (StallController's toastBought).
+				local isAbility = moment == "Ability"
+				local data: any = if isAbility then DataCore.Classes.All[1].Abilities[1] else DataCore.Upgrades.All[3]
+				local good: any = slotOf({ Name = data.Name, Icon = data.Icon, Rarity = if isAbility then 4 else 3 }, 1)
+				good.Kind = if isAbility then "Ability" else "Upgrade"
+				good.Info = {
+					Title = string.upper(data.Name),
+					Line = if isAbility then data.Description else UpgradesCore.Describe(data, 3, Translate.T),
+				}
+				toast.Relic(good)
+			elseif moment == "Market" then
+				toast.Gun(DataCore.Weapons.All[1].Id)
+				for _, gun in DataCore.Weapons.All do
+					if gun.Rarity == "Legendary" then toast.Gun(gun.Id) end
+				end
+			else
+				toast.Relic(card)
+			end
+			toast.Kind(
+				if moment == "Copy"
+						or moment == "Dropped"
+						or moment == "Market"
+					then moment
+					elseif moment == "Passive" or moment == "Ability" then "Good"
+					else "New"
+			)
+			toast.Copies(if moment == "Copy" or moment == "Passive" then 2 else 1)
 			toast.At(at)
 			Toast.Build(state).Parent = stage
 		end

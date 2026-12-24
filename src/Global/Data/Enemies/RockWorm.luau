@@ -1,0 +1,97 @@
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
+local EEnemiesIds = require(ReplicatedStorage.Types.Enums.Data.EEnemiesIds)
+local EShardsIds = require(ReplicatedStorage.Types.Enums.Data.EShardsIds)
+local MapFamilies = require(ReplicatedStorage.Types.Enums.MapFamilies)
+local TData = require(ReplicatedStorage.Types.TData)
+
+-- Hunts from under the floor behind a trail of cracking rock, then bursts up. Keep moving, and lead it under the crowd: it
+-- hurts them too.
+local data: TData.TEnemy = {
+	Id = EEnemiesIds.RockWorm,
+	Name = "Rock Worm",
+	Enabled = true,
+	Description = "It hunts from under the floor. When the rock starts cracking behind you, don't stop running.",
+	ModelName = "RockWorm",
+	IndexIcon = EIcons.EnemyRockWorm,
+	IndexSilhouette = EIcons.EnemyRockWormSilhouette,
+	AnimationSet = "RockWorm",
+	IsCreature = true,
+	Sounds = { Group = "Enemies.RockWorm", Idle = "Idle", Attack = "Attack", Death = "Death" },
+	Colors = {
+		Skin = Color3.fromRGB(176, 34, 38),
+		Top = Color3.fromRGB(85, 114, 136),
+		Legs = Color3.fromRGB(233, 213, 170),
+	},
+	-- Slim to the crowd, which goes round it or past it: up in the only way in, it held everybody out (its hole and its
+	-- skirts are drawn 6 wide).
+	CollisionSize = Vector3.new(2, 9, 2),
+	-- Its trunk, and its head out ahead of it. While its jaws are in the floor its kind swaps these for wormTune.STUCK.
+	AimPieces = {
+		{ Ahead = 0.4, Bottom = 0, Height = 8.5, Radius = 2.6 },
+		{ Ahead = 5, Bottom = 5.2, Height = 5.6, Radius = 2.6 },
+	},
+	Mass = 8,
+	BaseMaxHealth = 170,
+	BaseDamage = 24,
+	-- How fast it hunts under the floor (CreaturesService's kind): up out of it, it never walks. Slower than a player
+	-- (22), who gets away by running.
+	BaseMovementSpeed = 16,
+	-- All three are its kind's to start (wormTune has their order).
+	Attacks = {
+		-- Up through the floor: warned from the moment the rock boils.
+		{
+			Kind = "Own",
+			Range = 10,
+			Delay = 1,
+			Cooldown = 1,
+			DamageScale = 1,
+			Radius = 5,
+			KnockUp = 52,
+			AnimationName = "Spawn",
+			BlowSound = "WormBurst",
+		},
+		-- Thrown down its whole length: its jaws reach 12 studs, and stay in the floor.
+		{
+			Kind = "Own",
+			Range = 13.5,
+			Delay = 0.9,
+			Cooldown = 1.4,
+			DamageScale = 1.4,
+			Shape = "Line",
+			Radius = 13.5,
+			Width = 5.5,
+			AnimationName = "Strike",
+			ClipImpact = 0.9,
+			Sound = "Strike",
+			BlowSound = "WormStrike",
+		},
+		-- At whoever is close: a little slower than its clip's own 0.7, so one beside it who sees it gets out.
+		{
+			Kind = "Own",
+			Range = 7.5,
+			Delay = 0.8,
+			Cooldown = 0.8,
+			DamageScale = 1,
+			Shape = "Cone",
+			Angle = 90,
+			Radius = 10,
+			AnimationName = "Lunge",
+			ClipImpact = 0.7,
+			Sound = "Lunge",
+			BlowSound = "WormLunge",
+		},
+	},
+	IndexTags = { "DIGS", "BURSTS UP", "STRIKES" },
+	-- Its Spawn and Burrow clips. Its kind takes it under and up; it is never on foot for the crowd's flow to take.
+	RiseSeconds = 1.4,
+	BurrowSeconds = 1,
+	Maps = MapFamilies.CAVE,
+	IntroRound = 8,
+	SpawnWeight = 0.7,
+	MostAlive = 4,
+	GoldDrop = 12,
+	Shard = { Type = EShardsIds.Heavy, Chance = 0.08 },
+}
+
+return table.freeze(data)

@@ -11,7 +11,7 @@ local data: TData.TEquipment = {
 	Name = "Rex Legs",
 	Enabled = true,
 	Slot = "Legs",
-	Rarity = "Uncommon",
+	Rarity = "Rare",
 	Description = "The strongest legs in the city. Every landing is an earthquake.",
 	Stats = { { Stat = "WalkSpeed", Value = 0.1 }, { Stat = "MeleeDamage", Value = 0.15 } },
 	Trick = "Stomp",
@@ -20,7 +20,7 @@ local data: TData.TEquipment = {
 	Icon = EIcons.LookRexLegs,
 	Colors = { "Bone", "Wraps", "Crystals" },
 	Glow = "Crystals",
-	Drop = { Enemy = EEnemiesIds.TRex, Chance = 0.05 },
+	Drop = { Enemy = EEnemiesIds.TRex, Chance = 0.04 },
 	Set = "Tyrant",
 }
 

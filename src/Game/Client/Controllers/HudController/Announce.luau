@@ -1,8 +1,11 @@
 --!nonstrict
--- The squad's announcement: who used NUKE ALL or HEAL ALL, or came into the run, a treasure body's event (on, down
--- with its loot counted up, or gone) and the Cursed Totem's (falling, broken, sunk), on a banner under the wave plate, in the item's colour with its glyph. It lands hard (a white face, one ring thrown off it, the glyph punched in), holds while the light runs
--- across it, and leaves by fading and shrinking. The nuke's counts its kills up as the blast rolls out
--- (EnemiesCore.NUKE_SECONDS). Not in the designer's set: built from his panel, his fonts and his two item colours.
+-- The squad's announcement, under the wave plate, drawn in one of two ways.
+-- What somebody did (NUKE ALL, HEAL ALL and REVIVE, which they paid for; or came into the run): a BurstCard, its picture
+-- slammed down over its light, then who and what. The nuke's counts its kills up as the blast rolls out
+-- (EnemiesCore.NUKE_SECONDS). A join is the same card small and at its lowest power: it is news, not a moment.
+-- What an event did (a treasure body's on, down with its loot counted up, or gone; the Cursed Totem's; a panel's end): a
+-- flat banner in the event's colour. It lands hard (a white face, one ring thrown off it, the glyph punched in), holds
+-- while the light runs across it, and leaves by fading and shrinking.
 -- An event's banner and its bar are one thing (the user, 2026-12-10): the banner that announces an event flies up into
 -- its bar as the bar comes on (FlyIntoBar), and at the event's end the bar flies back down into the banner that says
 -- how it ended (FromBar); both flights are drawn here, over the bar (BossBar's EVENT_* times).
@@ -10,14 +13,23 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local EnemiesCore = require(ReplicatedStorage.Shared.Core.EnemiesCore)
+local BurstCard = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.BurstCard)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
+local Kept = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Kept)
+local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
+local TextFit = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TextFit)
+local Sentence = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Sentence)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local BossBar = require(script.Parent.BossBar)
+local EventCard = require(script.Parent.EventCard)
+local EventKinds = require(script.Parent.EventKinds)
 local EventPanel = require(script.Parent.EventPanel)
 local Types = require(script.Parent.Types)
+local bannerMoment = require(script.Parent.bannerMoment)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
+local ERarities = require(ReplicatedStorage.Types.Enums.ERarities)
 
 local create = vide.create
 local derive = vide.derive
@@ -45,19 +57,12 @@ local Layout = table.freeze({
 	GLYPH = Vector2.new(50, 42),
 	PICTURE_SIZE = 56,
 	TEXT_LEFT = 96,
-	-- Between the longer line and the counts, or the right edge.
+	-- Between the longer line and the right edge.
 	TEXT_RIGHT = 28,
 	NAME_TOP = 15,
 	NAME_SIZE = 20,
 	WORDS_TOP = 39,
 	WORDS_SIZE = 30,
-	-- Each count: a column at the right end, behind a divider, this much either side of its number at its swell or
-	-- its word, whichever is wider.
-	COUNT_PAD = 18,
-	COUNT_TOP = 14,
-	COUNT_SIZE = 36,
-	COUNT_LABEL_TOP = 53,
-	COUNT_LABEL_SIZE = 20,
 })
 
 local Timing = table.freeze({
@@ -97,6 +102,8 @@ local Morph = table.freeze({
 	-- Echoes trailing it, each this many seconds behind the one before, this solid.
 	ECHO_STEP = 0.028,
 	ECHO_SOLID = { 0.4, 0.2 },
+	-- On its way out of the bar it draws in to this share of the picture it becomes (EventCard).
+	SEAT = Vector2.new(0.8, 0.62),
 	-- Its glyph flies apart on a bow to the bar's tag, out by this share of its trip, landing this big.
 	BOW = 0.3,
 	GLYPH_LANDED = 30,
@@ -111,343 +118,141 @@ local Morph = table.freeze({
 	CHIP_GRAVITY = 260,
 })
 
--- What counted kinds count up over (seconds) and the word under the count; a kind leaves them out for the nuke's.
-local COUNT_SECONDS = EnemiesCore.NUKE_SECONDS
-local COUNT_LABEL = Translate.Mark("KILLED")
--- A treasure's loot counts up over the fountain's landings (CoinsController's Treasure).
-local LOOT_SECONDS = 1.6
-local GEM_ACCENT = Theme.Color.Gem
--- The Hot Potato's bomb: its hot orange (PotatoPanel's).
-local POTATO_ACCENT = Color3.fromRGB(255, 92, 48)
--- The Boulder Run's molten core (BoulderPanel's).
-local BOULDER_ACCENT = Color3.fromRGB(255, 150, 54)
-
--- A banner's look: its glyph, colour and words, and for a counted one how long its count runs and the word under it
--- (nil: the nuke's).
-type TKind = {
-	Icon: string,
-	Accent: Color3,
-	Words: string,
-	IsCounted: boolean,
-	CountSeconds: number?,
-	CountLabel: string?,
-	-- A second count beside the first (an event that pays Gold and Gems both): the word under it. Either count at 0
-	-- is left out while the other is not.
-	SecondLabel: string?,
-	-- The name is a player's (who used the item, who came in): drawn as it is, never translated.
-	IsName: boolean?,
-	-- The sentence the name stands in (a body's: "{name} DOWN"), translated whole.
-	Named: string?,
+-- A deed's card, in px at 1080 of its top left corner: its picture breaks out over its top edge.
+type TBurstLayout = {
+	-- How far its top edge stands under the strip or the bar (its picture's top clear of it), and under the countdown's
+	-- square (its header is what stands under that; the picture is beside it).
+	UnderBar: number,
+	UnderSquare: number,
+	Height: number,
+	-- Its width is its words', between these. The most is the banner's: clear of the items' strip on a 4:3 screen.
+	WidthLeast: number,
+	WidthMost: number,
+	Picture: number,
+	PictureAt: Vector2,
+	HeaderAt: Vector2,
+	-- The words' left end; who did it and what, each by its middle's height and at its size with no count beside them
+	-- (Kills.SHARE of it with one); and what is kept clear at the right end.
+	WordsX: number,
+	NameY: number,
+	NameText: number,
+	WordsY: number,
+	WordsText: number,
+	Right: number,
 }
 
-local KINDS: { [string]: TKind } = table.freeze({
+local Big: TBurstLayout = table.freeze({
+	UnderBar = 32,
+	UnderSquare = 10,
+	Height = 112,
+	WidthLeast = 400,
+	WidthMost = 712,
+	Picture = 150,
+	PictureAt = Vector2.new(74, 51),
+	HeaderAt = Vector2.new(154, 1),
+	WordsX = 160,
+	NameY = 45,
+	NameText = 52,
+	WordsY = 85,
+	WordsText = 32,
+	Right = 24,
+})
+
+local Small: TBurstLayout = table.freeze({
+	UnderBar = 26,
+	UnderSquare = 10,
+	Height = 66,
+	WidthLeast = 220,
+	WidthMost = 560,
+	Picture = 84,
+	PictureAt = Vector2.new(44, 31),
+	HeaderAt = Vector2.zero,
+	WordsX = 96,
+	NameY = 22,
+	NameText = 28,
+	WordsY = 48,
+	WordsText = 22,
+	Right = 20,
+})
+
+-- The nuke's kills: the biggest thing on its card, a column at its right end.
+local Kills = table.freeze({
+	SECONDS = EnemiesCore.NUKE_SECONDS,
+	LABEL = Translate.Mark("KILLED"),
+	TEXT = 74,
+	Y = 46,
+	LABEL_TEXT = 24,
+	LABEL_Y = 93,
+	-- Between the words and the column, and how big the words are beside it.
+	GAP = 26,
+	SHARE = 0.78,
+	-- The last number lands white and cools.
+	COOL = 0.35,
+})
+
+-- A sound strikes on the frame the nuke, the heal and the revive go off: the picture is down with it.
+local STRUCK_FALL = 0.05
+
+-- A deed's card: its picture, colour, header (nil: none) and words, and how much it throws (an ERarities number).
+type TDeed = {
+	Icon: string,
+	Accent: Color3,
+	Header: string?,
+	-- The header's word is ink on its colour, not white.
+	IsInk: boolean,
+	Words: string,
+	Power: number,
+	-- Its count is the kills.
+	IsCounted: boolean,
+	Fall: number,
+	IsSmall: boolean,
+}
+
+local DEEDS: { [string]: TDeed } = table.freeze({
 	Nuke = table.freeze({
 		Icon = EIcons.Bomb,
 		Accent = Palette.Gold,
+		Header = Translate.Mark("NUKE ALL"),
+		IsInk = true,
 		Words = Translate.Mark("NUKED ALL ENEMIES"),
+		Power = ERarities.Legendary,
 		IsCounted = true,
-		IsName = true,
-	}),
-	-- The run's mission (MissionsController): what it is for as it starts, and the way home once it is done.
-	MissionOn = table.freeze({
-		Icon = EIcons.MeteorCrystal,
-		Accent = Color3.fromRGB(226, 110, 255),
-		Words = Translate.Mark("BREAK THE CRYSTALS"),
-		IsCounted = false,
-	}),
-	MissionDone = table.freeze({
-		Icon = EIcons.MeteorCrystal,
-		Accent = Palette.Green,
-		Words = Translate.Mark("PODS ARE COMING!"),
-		IsCounted = false,
-	}),
-	-- A treasure body (EventsController.Treasure): it came on, it fell with this player's loot, or it got away.
-	GoldOn = table.freeze({
-		Icon = EIcons.GoldZombie,
-		Accent = Palette.Gold,
-		Words = Translate.Mark("KILL IT BEFORE IT DIGS AWAY"),
-		IsCounted = false,
-		Named = Translate.Mark("{name}!"),
-	}),
-	GemOn = table.freeze({
-		Icon = EIcons.GemZombie,
-		Accent = GEM_ACCENT,
-		Words = Translate.Mark("KILL IT BEFORE IT DIGS AWAY"),
-		IsCounted = false,
-		Named = Translate.Mark("{name}!"),
-	}),
-	GoldDown = table.freeze({
-		Icon = EIcons.GoldZombie,
-		Accent = Palette.Gold,
-		Words = Translate.Mark("JACKPOT!"),
-		IsCounted = true,
-		CountSeconds = LOOT_SECONDS,
-		CountLabel = Translate.Mark("GOLD"),
-		Named = Translate.Mark("{name} DOWN"),
-	}),
-	GemDown = table.freeze({
-		Icon = EIcons.GemZombie,
-		Accent = GEM_ACCENT,
-		Words = Translate.Mark("JACKPOT!"),
-		IsCounted = true,
-		CountSeconds = LOOT_SECONDS,
-		CountLabel = Translate.Mark("GEMS"),
-		Named = Translate.Mark("{name} DOWN"),
-	}),
-	-- It fell, but this player never hit it: the loot is split by damage.
-	GoldNone = table.freeze({
-		Icon = EIcons.GoldZombie,
-		Accent = Palette.Grey,
-		Words = Translate.Mark("NO HITS, NO LOOT"),
-		IsCounted = false,
-		Named = Translate.Mark("{name} DOWN"),
-	}),
-	GemNone = table.freeze({
-		Icon = EIcons.GemZombie,
-		Accent = Palette.Grey,
-		Words = Translate.Mark("NO HITS, NO LOOT"),
-		IsCounted = false,
-		Named = Translate.Mark("{name} DOWN"),
-	}),
-	GoldAway = table.freeze({
-		Icon = EIcons.GoldZombie,
-		Accent = Palette.Grey,
-		Words = Translate.Mark("GOT AWAY"),
-		IsCounted = false,
-	}),
-	GemAway = table.freeze({
-		Icon = EIcons.GemZombie,
-		Accent = Palette.Grey,
-		Words = Translate.Mark("GOT AWAY"),
-		IsCounted = false,
-	}),
-	-- The Cursed Totem (EventsController.Totem): falling, broken (its prize counted up, or nothing for a player who
-	-- never hit it), or sunk with its time.
-	TotemOn = table.freeze({
-		Icon = EIcons.CursedTotem,
-		Accent = Theme.Color.Curse,
-		Words = Translate.Mark("BREAK IT FOR ITS LOOT"),
-		IsCounted = false,
-	}),
-	TotemDown = table.freeze({
-		Icon = EIcons.CursedTotem,
-		Accent = Theme.Color.Curse,
-		Words = Translate.Mark("CURSE BROKEN"),
-		IsCounted = true,
-		CountSeconds = LOOT_SECONDS,
-		CountLabel = Translate.Mark("GOLD"),
-	}),
-	TotemNone = table.freeze({
-		Icon = EIcons.CursedTotem,
-		Accent = Palette.Grey,
-		Words = Translate.Mark("NO HITS, NO LOOT"),
-		IsCounted = false,
-	}),
-	TotemGone = table.freeze({
-		Icon = EIcons.CursedTotem,
-		Accent = Palette.Grey,
-		Words = Translate.Mark("THE CURSE FADED"),
-		IsCounted = false,
-	}),
-	-- The treasure hunt (EventsController.Hunt), landing where its panel (HuntPanel) stood: over with this player's
-	-- Gold and Gems from its chests counted up, over with none for them, or its time up with nothing dug for them.
-	HuntDone = table.freeze({
-		Icon = EIcons.TreasureHunt,
-		Accent = Palette.Gold,
-		Words = Translate.Mark("TREASURE FOUND!"),
-		IsCounted = true,
-		CountSeconds = LOOT_SECONDS,
-		CountLabel = Translate.Mark("GOLD"),
-		SecondLabel = Translate.Mark("GEMS"),
-	}),
-	HuntNone = table.freeze({
-		Icon = EIcons.TreasureHunt,
-		Accent = Palette.Grey,
-		Words = Translate.Mark("NO DIGGING, NO LOOT"),
-		IsCounted = false,
-	}),
-	HuntGone = table.freeze({
-		Icon = EIcons.TreasureHunt,
-		Accent = Palette.Grey,
-		Words = Translate.Mark("TIME UP"),
-		IsCounted = false,
-	}),
-	-- The meteor shower (EventsController.Meteor), landing where its panel (MeteorPanel) stood: over with this player's
-	-- Gold and Gems from its crystals counted up, or over with none mined by them.
-	MeteorDone = table.freeze({
-		Icon = EIcons.MeteorShower,
-		Accent = Palette.Violet,
-		Words = Translate.Mark("CRYSTALS MINED!"),
-		IsCounted = true,
-		CountSeconds = LOOT_SECONDS,
-		CountLabel = Translate.Mark("GOLD"),
-		SecondLabel = Translate.Mark("GEMS"),
-	}),
-	MeteorNone = table.freeze({
-		Icon = EIcons.MeteorShower,
-		Accent = Palette.Grey,
-		Words = Translate.Mark("NO MINING, NO LOOT"),
-		IsCounted = false,
-	}),
-	-- The Gem Drill (EventsController.Drill), landing where its panel (DrillPanel) stood: dug to its jackpot with this
-	-- player's Gold and Gems counted up, broken with what it paid before or with nothing, or recalled as a boss came.
-	DrillDone = table.freeze({
-		Icon = EIcons.GemDrill,
-		Accent = GEM_ACCENT,
-		Words = Translate.Mark("JACKPOT STRUCK!"),
-		IsCounted = true,
-		CountSeconds = LOOT_SECONDS,
-		CountLabel = Translate.Mark("GOLD"),
-		SecondLabel = Translate.Mark("GEMS"),
-	}),
-	DrillBroken = table.freeze({
-		Icon = EIcons.GemDrill,
-		Accent = Theme.Color.HealthLow,
-		Words = Translate.Mark("DRILL DESTROYED"),
-		IsCounted = true,
-		CountSeconds = LOOT_SECONDS,
-		CountLabel = Translate.Mark("GOLD"),
-		SecondLabel = Translate.Mark("GEMS"),
-	}),
-	DrillNone = table.freeze({
-		Icon = EIcons.GemDrill,
-		Accent = Palette.Grey,
-		Words = Translate.Mark("DRILL DESTROYED"),
-		IsCounted = false,
-	}),
-	DrillGone = table.freeze({
-		Icon = EIcons.GemDrill,
-		Accent = Palette.Grey,
-		Words = Translate.Mark("DRILL RECALLED"),
-		IsCounted = false,
-	}),
-	-- The Crystal Siege (EventsController.Siege), landing where its panel (SiegePanel) stood: held to the end with this
-	-- player's prize Gold and Gems counted up, shattered by the crowd (every player the first step), or called off as a boss came.
-	SiegeDone = table.freeze({
-		Icon = EIcons.SiegeCrystal,
-		Accent = Color3.fromRGB(60, 255, 205),
-		Words = Translate.Mark("CRYSTAL HELD!"),
-		IsCounted = true,
-		CountSeconds = LOOT_SECONDS,
-		CountLabel = Translate.Mark("GOLD"),
-		SecondLabel = Translate.Mark("GEMS"),
-	}),
-	SiegeBroken = table.freeze({
-		Icon = EIcons.SiegeCrystal,
-		Accent = Theme.Color.HealthLow,
-		Words = Translate.Mark("CRYSTAL SHATTERED"),
-		IsCounted = true,
-		CountSeconds = LOOT_SECONDS,
-		CountLabel = Translate.Mark("GOLD"),
-		SecondLabel = Translate.Mark("GEMS"),
-	}),
-	SiegeGone = table.freeze({
-		Icon = EIcons.SiegeCrystal,
-		Accent = Palette.Grey,
-		Words = Translate.Mark("SIEGE CALLED OFF"),
-		IsCounted = true,
-		CountSeconds = LOOT_SECONDS,
-		CountLabel = Translate.Mark("GOLD"),
-		SecondLabel = Translate.Mark("GEMS"),
-	}),
-	-- The Crusher (EventsController.Crusher), landing where its panel (CrusherPanel) stood: its slams done with this
-	-- player's Gold and Gems from them counted up, done with nothing crushed, or recalled as a boss came.
-	CrusherDone = table.freeze({
-		Icon = EIcons.Crusher,
-		Accent = Palette.Gold,
-		Words = Translate.Mark("CRUSHED IT!"),
-		IsCounted = true,
-		CountSeconds = LOOT_SECONDS,
-		CountLabel = Translate.Mark("GOLD"),
-		SecondLabel = Translate.Mark("GEMS"),
-	}),
-	CrusherNone = table.freeze({
-		Icon = EIcons.Crusher,
-		Accent = Palette.Grey,
-		Words = Translate.Mark("NOTHING CRUSHED"),
-		IsCounted = false,
-	}),
-	CrusherGone = table.freeze({
-		Icon = EIcons.Crusher,
-		Accent = Palette.Grey,
-		Words = Translate.Mark("CRUSHER RECALLED"),
-		IsCounted = false,
-	}),
-	-- The Hot Potato (EventsController.Potato), landing where its panel (PotatoPanel) stood: its holder's SACRIFICE with
-	-- their Gold and Gems counted up, the blast's kills and Gold counted up for the rest (or for a holder it spared), or defused as a
-	-- boss came.
-	PotatoSacrifice = table.freeze({
-		Icon = EIcons.HotPotato,
-		Accent = POTATO_ACCENT,
-		Words = Translate.Mark("SACRIFICE!"),
-		IsCounted = true,
-		CountSeconds = LOOT_SECONDS,
-		CountLabel = Translate.Mark("GOLD"),
-		SecondLabel = Translate.Mark("GEMS"),
-	}),
-	PotatoBoom = table.freeze({
-		Icon = EIcons.HotPotato,
-		Accent = POTATO_ACCENT,
-		Words = Translate.Mark("BOOM!"),
-		IsCounted = true,
-		CountSeconds = LOOT_SECONDS,
-		CountLabel = Translate.Mark("KILLED"),
-		SecondLabel = Translate.Mark("GOLD"),
-	}),
-	PotatoSpared = table.freeze({
-		Icon = EIcons.HotPotato,
-		Accent = Palette.Gold,
-		Words = Translate.Mark("SPARED!"),
-		IsCounted = true,
-		CountSeconds = LOOT_SECONDS,
-		CountLabel = Translate.Mark("KILLED"),
-		SecondLabel = Translate.Mark("GOLD"),
-	}),
-	PotatoDefused = table.freeze({
-		Icon = EIcons.HotPotato,
-		Accent = Palette.Grey,
-		Words = Translate.Mark("BOMB DEFUSED"),
-		IsCounted = false,
-	}),
-	-- The Boulder Run (EventsController.Boulder), landing where its panel (BoulderPanel) stood: burst with this player's
-	-- Gold and Gems counted up, or crumbled as a boss came.
-	BoulderBurst = table.freeze({
-		Icon = EIcons.Boulder,
-		Accent = BOULDER_ACCENT,
-		Words = Translate.Mark("THE BOULDER BURST!"),
-		IsCounted = true,
-		CountSeconds = LOOT_SECONDS,
-		CountLabel = Translate.Mark("GOLD"),
-		SecondLabel = Translate.Mark("GEMS"),
-	}),
-	BoulderCrumbled = table.freeze({
-		Icon = EIcons.Boulder,
-		Accent = Palette.Grey,
-		Words = Translate.Mark("THE BOULDER CRUMBLED"),
-		IsCounted = false,
+		Fall = STRUCK_FALL,
+		IsSmall = false,
 	}),
 	Heal = table.freeze({
 		Icon = EIcons.Potion,
 		Accent = Palette.Green,
+		Header = Translate.Mark("HEAL ALL"),
+		IsInk = true,
 		Words = Translate.Mark("HEALED ALL PLAYERS"),
+		Power = ERarities.Legendary,
 		IsCounted = false,
-		IsName = true,
+		Fall = STRUCK_FALL,
+		IsSmall = false,
 	}),
 	-- The results' REVIVE: the squad back up and the crowd thrown away.
 	Revive = table.freeze({
 		Icon = EIcons.Revive,
 		Accent = Palette.Pink,
+		Header = Translate.Mark("REVIVE"),
+		IsInk = false,
 		Words = Translate.Mark("REVIVED THE SQUAD"),
+		Power = ERarities.Legendary,
 		IsCounted = false,
-		IsName = true,
+		Fall = STRUCK_FALL,
+		IsSmall = false,
 	}),
 	-- A friend came into the run.
 	Joined = table.freeze({
 		Icon = EIcons.AddFriend,
 		Accent = Palette.Green,
+		IsInk = true,
 		Words = Translate.Mark("JOINED THE SQUAD"),
+		Power = ERarities.Common,
 		IsCounted = false,
-		IsName = true,
+		Fall = BurstCard.Timing.FALL,
+		IsSmall = true,
 	}),
 })
 
@@ -484,13 +289,11 @@ function Announce.FromBar(state: Types.THudState, kind: string, name: string, co
 	return at
 end
 
--- One line of words, `right()` px short of the banner's right edge.
-local function line(top: number, size: number, right: () -> number, props: { [any]: any }): TextLabel
+-- One line of the banner's words.
+local function line(top: number, size: number, props: { [any]: any }): TextLabel
 	return create("TextLabel")({
 		Position = UDim2.fromOffset(Layout.TEXT_LEFT, top),
-		Size = function()
-			return UDim2.new(1, -Layout.TEXT_LEFT - right(), 0, size)
-		end,
+		Size = UDim2.new(1, -Layout.TEXT_LEFT - Layout.TEXT_RIGHT, 0, size),
 		BackgroundTransparency = 1,
 		FontFace = Font.Display,
 		TextSize = size,
@@ -583,18 +386,21 @@ local function sizeOf(rect: TRect?): UDim2
 	return UDim2.fromOffset(math.round(rect.Size.X), math.round(rect.Size.Y))
 end
 
--- The name line in the player's language: a player's name as it is, a body's or an event's translated, in its kind's
--- sentence when it has one.
-local function nameText(look: TKind, name: string): string
-	local upper = string.upper(name)
-	if look.IsName then return upper end
-	local words = Translate.T(upper)
+-- The name line in the player's language: a body's or an event's, in its kind's sentence when it has one.
+local function nameText(look: EventKinds.TKind, name: string): string
+	local words = Translate.T(string.upper(name))
 	return if look.Named then Translate.F(look.Named, { name = words }) else words
 end
 
 -- The two flights between the banner and an event's bar, over both. `bannerRect` is where the banner stands (its
 -- middle and size), `barDrop` how far the event's bar stands lowered.
-local function flights(state: Types.THudState, kind: () -> TKind, bannerRect: () -> TRect, barDrop: () -> number): Frame
+local function flights(
+	state: Types.THudState,
+	kind: () -> EventKinds.TKind,
+	bannerRect: () -> TRect,
+	barDrop: () -> number,
+	seat: () -> (Vector2, number)
+): Frame
 	local announce = state.Announce
 	-- Derived, so the chips' many bindings share one rect a frame.
 	local barRect = derive(function(): TRect
@@ -631,8 +437,15 @@ local function flights(state: Types.THudState, kind: () -> TKind, bannerRect: ()
 		if t < 0 or t >= 1 then return nil end
 
 		local look = kind()
-		local banner = bannerRect()
 		local bar = barRect()
+		local banner = bannerRect()
+		-- Out, it is how the event went: the bar draws in on the place of its picture and is it (EventCard).
+		local side = 0
+		if not isInto then
+			local middle, pictureSide = seat()
+			side = pictureSide
+			banner = { Centre = middle, Size = Vector2.new(side * Morph.SEAT.X, side * Morph.SEAT.Y) }
+		end
 		local echoes = table.create(#Morph.ECHO_SOLID)
 		for index in Morph.ECHO_SOLID do
 			local behind = t - index * Morph.ECHO_STEP / seconds
@@ -656,20 +469,16 @@ local function flights(state: Types.THudState, kind: () -> TKind, bannerRect: ()
 				Accent = look.Accent,
 			}
 		end
-		-- Out: the banner it lands as is born at its arrival's scale and white (Build), so the swap is unseen.
-		local landing = { Centre = banner.Centre, Size = banner.Size * Timing.IN_SCALE }
-		local rect, k = outOfBar(bar, landing, t)
-		local glyphSize = Lerp(Morph.GLYPH_LANDED, Layout.PICTURE_SIZE * Timing.GLYPH_SCALE * Timing.IN_SCALE, k)
+
+		local rect, k = outOfBar(bar, banner, t)
+		local glyphSize = Lerp(Morph.GLYPH_LANDED, side * Morph.SEAT.X, k * k)
 		return {
 			Rect = rect,
 			White = math.max(0.5 * (1 - math.clamp(t / 0.3, 0, 1)), 0.95 * t * t * t),
-			Tint = 0.9 * (1 - k),
+			Tint = 0.9,
 			Words = 0,
-			Glyph = {
-				Centre = bowed(tagMiddle(), glyphOf(landing, Timing.IN_SCALE), k),
-				Size = Vector2.new(glyphSize, glyphSize),
-			},
-			GlyphShown = 1 - math.clamp((t - 0.75) / 0.25, 0, 1),
+			Glyph = { Centre = bowed(tagMiddle(), banner.Centre, k), Size = Vector2.new(glyphSize, glyphSize) },
+			GlyphShown = 1,
 			Echoes = echoes,
 			Accent = look.Accent,
 		}
@@ -915,12 +724,253 @@ local function flights(state: Types.THudState, kind: () -> TKind, bannerRect: ()
 	})
 end
 
--- How wide a count's column is for `total` under `label`. Every number it counts up through has at most its digits.
-local function countWidth(total: number, label: string): number
-	local number = EventPanel.Width(string.rep("0", #tostring(total)), Layout.COUNT_SIZE)
-	local widest =
-		math.max(number * (1 + Timing.COUNT_PUNCH_SCALE), EventPanel.Width(Translate.T(label), Layout.COUNT_LABEL_SIZE))
-	return math.ceil(widest) + Layout.COUNT_PAD * 2
+-- One of the two sizes of a deed's card, hidden while the other or an event's banner is up. `barBottom` and
+-- `clearOfSquare` are Announce.Build's. Returns it, and its bottom edge while it stands, 0 otherwise.
+local function deedCard(
+	state: Types.THudState,
+	layout: TBurstLayout,
+	isSmall: boolean,
+	barBottom: () -> number,
+	clearOfSquare: () -> number
+): (() -> any, () -> number)
+	local announce = state.Announce
+	-- The last deed of this size stays drawn while something else is up.
+	local last: TDeed = if isSmall then DEEDS.Joined else DEEDS.Nuke
+	local moment = bannerMoment(state, function(kind: string): boolean
+		local own = DEEDS[kind]
+		return own ~= nil and own.IsSmall == isSmall
+	end)
+	local isMine, clock, at, elapsed, isStanding =
+		moment.IsMine, moment.Clock, moment.At, moment.Elapsed, moment.IsStanding
+	local deed = derive(function(): TDeed
+		if isMine() then last = DEEDS[announce.Kind()] end
+		return last
+	end)
+	local accent = function(): Color3
+		return deed().Accent
+	end
+	local fall = function(): number
+		return deed().Fall
+	end
+
+	-- A player's name as it is, never translated.
+	local name = derive(function(): string
+		return if isMine() then string.upper(announce.Name()) else ""
+	end)
+	local words = derive(function(): string
+		return Translate.T(deed().Words)
+	end)
+	local isCounted = derive(function(): boolean
+		return deed().IsCounted
+	end)
+	local killsWidth = derive(function(): number
+		if not isCounted() then return 0 end
+		-- Every number it counts up through has at most its digits.
+		local number = TextFit.Width(string.rep("0", #tostring(announce.Count())), Kills.TEXT)
+		local widest =
+			math.max(number * (1 + Timing.COUNT_PUNCH_SCALE), TextFit.Width(Translate.T(Kills.LABEL), Kills.LABEL_TEXT))
+		return math.ceil(widest)
+	end)
+	-- What the words cannot have: their left end, the kills and the right end.
+	local taken = derive(function(): number
+		local kills = killsWidth()
+		return layout.WordsX + layout.Right + (if kills > 0 then kills + Kills.GAP else 0)
+	end)
+	local share = function(): number
+		return if isCounted() then Kills.SHARE else 1
+	end
+	local width = derive(function(): number
+		local widest = share()
+			* math.max(TextFit.Width(name(), layout.NameText), TextFit.Width(words(), layout.WordsText))
+		return math.clamp(taken() + math.ceil(widest), layout.WidthLeast, layout.WidthMost)
+	end)
+	local wordsRoom = derive(function(): number
+		return width() - taken()
+	end)
+
+	local burst: BurstCard.TBurst = {
+		Clock = clock,
+		At = at,
+		Fall = fall,
+		StrikeAt = derive(function(): number
+			return at() + fall()
+		end),
+		Accent = accent,
+		Power = if isSmall
+			then DEEDS.Joined.Power
+			else function(): number
+				return deed().Power
+			end,
+		Picture = layout.Picture,
+		PictureAt = layout.PictureAt,
+	}
+	local top = derive(function(): number
+		return math.round(math.max(barBottom() + layout.UnderBar, clearOfSquare() + layout.UnderSquare))
+	end)
+
+	local function kills(slid: (step: number) -> (() -> number, () -> number)): Frame
+		local slide, fade = slid(0)
+		local landed = derive(function(): number
+			return Progress(elapsed(), Kills.SECONDS, Timing.COUNT_PUNCH)
+		end)
+		-- In tenths, as every lettered word cools: each step repaints the letters' gradients.
+		local hot = derive(function(): number
+			if elapsed() < Kills.SECONDS then return 0 end
+			return math.ceil(Motion.Fade(elapsed(), Kills.SECONDS, Kills.COOL) * 10) / 10
+		end)
+		return create("Frame")({
+			Name = "Kills",
+			AnchorPoint = Vector2.new(1, 0),
+			Position = function()
+				return UDim2.fromOffset(width() - layout.Right + slide(), 0)
+			end,
+			Size = function()
+				return UDim2.new(0, killsWidth(), 1, 0)
+			end,
+			BackgroundTransparency = 1,
+			Visible = isCounted,
+			ZIndex = 4,
+			Lettered.Words({
+				Name = "Count",
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = UDim2.new(0.5, 0, 0, Kills.Y),
+				Size = Kills.TEXT,
+				Color = function(): Color3
+					return accent():Lerp(Palette.White, hot())
+				end,
+				IsVerbatim = true,
+				TextTransparency = fade,
+				Text = derive(function(): string
+					return tostring(math.round(announce.Count() * Motion.Out(Progress(elapsed(), 0, Kills.SECONDS))))
+				end),
+				create("UIScale")({
+					Scale = function()
+						return 1 + Timing.COUNT_PUNCH_SCALE * Motion.Bump(landed())
+					end,
+				}),
+			}),
+			create("TextLabel")({
+				Name = "Label",
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = UDim2.new(0.5, 0, 0, Kills.LABEL_Y),
+				Size = UDim2.new(1, 0, 0, Kills.LABEL_TEXT),
+				BackgroundTransparency = 1,
+				FontFace = Font.Display,
+				TextSize = Kills.LABEL_TEXT,
+				TextColor3 = Sentence.Color,
+				TextTransparency = fade,
+				-- Measured by killsWidth.
+				AutoLocalize = false,
+				Text = function()
+					return Translate.T(Kills.LABEL)
+				end,
+			}),
+		})
+	end
+
+	local function build(): Frame
+		return create("Frame")({
+			Name = if isSmall then "Joined" else "Deed",
+			AnchorPoint = Vector2.new(0.5, 0),
+			Position = function()
+				return UDim2.new(0.5, 0, 0, top() + math.round(BurstCard.Dip(burst)))
+			end,
+			Size = function()
+				return UDim2.fromOffset(width(), layout.Height)
+			end,
+			BackgroundTransparency = 1,
+			ZIndex = 6,
+			Visible = isStanding,
+			BurstCard.Build({
+				Name = "Announce",
+				Burst = burst,
+				Size = function(): Vector2
+					return Vector2.new(width(), layout.Height)
+				end,
+				LeaveAt = function(): number
+					return Announce.SECONDS - Timing.OUT
+				end,
+				LeaveSeconds = function(): number
+					return Timing.OUT
+				end,
+				HeaderAt = layout.HeaderAt,
+				Header = if isSmall
+					then nil
+					else {
+						Text = function(): string
+							return deed().Header or ""
+						end,
+						Accent = accent,
+						IsInk = function(): boolean
+							return deed().IsInk
+						end,
+					},
+				Content = function(fade: () -> number)
+					return BurstCard.Icon(function(): string
+						return deed().Icon
+					end, fade)
+				end,
+				Words = function(slid)
+					local nameSlide, nameFade = slid(0)
+					local wordsSlide, wordsFade = slid(1)
+					return {
+						-- A long name shrinks to its room about its left middle.
+						Lettered.Words({
+							Name = "Name",
+							AnchorPoint = Vector2.new(0, 0.5),
+							Position = function()
+								return UDim2.fromOffset(layout.WordsX + nameSlide(), layout.NameY)
+							end,
+							Size = layout.NameText,
+							Color = accent,
+							IsVerbatim = true,
+							TextXAlignment = Enum.TextXAlignment.Left,
+							TextTransparency = nameFade,
+							ZIndex = 4,
+							Text = name,
+							create("UIScale")({
+								Scale = function()
+									return math.min(
+										share(),
+										wordsRoom() / math.max(TextFit.Width(name(), layout.NameText), 1)
+									)
+								end,
+							}),
+						}),
+						create("TextLabel")({
+							Name = "Words",
+							-- Sentence's look by hand: its Props, nested, would win over the size and the one line set here.
+							BackgroundTransparency = 1,
+							FontFace = Sentence.Font,
+							TextColor3 = Sentence.Color,
+							AutoLocalize = false,
+							TextXAlignment = Enum.TextXAlignment.Left,
+							AnchorPoint = Vector2.new(0, 0.5),
+							Position = function()
+								return UDim2.fromOffset(layout.WordsX + wordsSlide(), layout.WordsY)
+							end,
+							Size = function()
+								return UDim2.fromOffset(wordsRoom(), layout.WordsText + 4)
+							end,
+							TextTransparency = wordsFade,
+							TextSize = function()
+								local fitted = wordsRoom() / math.max(TextFit.Width(words(), layout.WordsText), 1)
+								return math.floor(layout.WordsText * math.min(share(), fitted) + 0.01)
+							end,
+							ZIndex = 4,
+							Text = words,
+						}),
+						if isSmall then nil else kills(slid),
+					}
+				end,
+			}),
+		})
+	end
+
+	return Kept.Later(build, isMine),
+		function(): number
+			return if isStanding() then top() + layout.Height + Layout.BRACKETS else 0
+		end
 end
 
 -- From Wave.Build: `barDrop` is how far an event's bar stands lowered (the flights go to and from it), `barBottom` the
@@ -934,13 +984,19 @@ function Announce.Build(
 	clearOfSquare: () -> number
 ): (Frame, () -> number)
 	local announce = state.Announce
+	local bigCard, bigBottom = deedCard(state, Big, false, barBottom, clearOfSquare)
+	local smallCard, smallBottom = deedCard(state, Small, true, barBottom, clearOfSquare)
+	local eventCards, eventBottom, eventSeat = EventCard.Build(state, nameText, barBottom, clearOfSquare)
 	-- The last kind shown stays drawn while nothing is up, so the banner never changes under its own fade.
 	local kind = function()
-		return KINDS[announce.Kind()] or KINDS.Nuke
+		return EventKinds[announce.Kind()] or EventKinds.GoldOn
 	end
 	local accent = function(): Color3
 		return kind().Accent
 	end
+	local isEvents = derive(function(): boolean
+		return EventKinds[announce.Kind()] ~= nil
+	end)
 	-- Seconds since it went up, held at SECONDS once it is gone: the HUD's clock also runs for other pieces (a
 	-- prompted item breathes every frame), and held, nothing below is worked out again for them. Below 0 for one still
 	-- to be born out of a bar.
@@ -956,40 +1012,12 @@ function Announce.Build(
 	local shown = function(): number
 		return 1 - Motion.Accelerate(Progress(elapsed(), Announce.SECONDS - Timing.OUT, Timing.OUT))
 	end
-	-- A kind with a second count shows each that is not 0, and the first alone when both are. Its sizes are worked out
-	-- once a banner, not each frame it moves.
-	local secondShown = derive(function(): boolean
-		local look = kind()
-		return look.IsCounted and look.SecondLabel ~= nil and announce.Second() > 0
-	end)
-	local countShown = derive(function(): boolean
-		return kind().IsCounted and (announce.Count() > 0 or not secondShown())
-	end)
-	local firstLabel = function(): string
-		return kind().CountLabel or COUNT_LABEL
-	end
-	local secondLabel = function(): string
-		return kind().SecondLabel or ""
-	end
-	-- 0 for a count not shown.
-	local firstWidth = derive(function(): number
-		return if countShown() then countWidth(announce.Count(), firstLabel()) else 0
-	end)
-	local secondWidth = derive(function(): number
-		return if secondShown() then countWidth(announce.Second(), secondLabel()) else 0
-	end)
-	local textRight = derive(function(): number
-		return Layout.TEXT_RIGHT + firstWidth() + secondWidth()
-	end)
 	local width = derive(function(): number
 		local name = EventPanel.Width(nameText(kind(), announce.Name()), Layout.NAME_SIZE)
 		local words = EventPanel.Width(Translate.T(kind().Words), Layout.WORDS_SIZE)
-		local fitted = Layout.TEXT_LEFT + math.ceil(math.max(name, words)) + textRight()
+		local fitted = Layout.TEXT_LEFT + math.ceil(math.max(name, words)) + Layout.TEXT_RIGHT
 		return math.clamp(fitted, Layout.WIDTH_LEAST, Layout.WIDTH_MOST)
 	end)
-	local countSeconds = function(): number
-		return kind().CountSeconds or COUNT_SECONDS
-	end
 	-- Its middle: straight under the strip or the bar, and under the countdown's square while one runs.
 	local centreY = function(): number
 		return math.round(math.max(barBottom() + Layout.GAP, clearOfSquare() + Layout.BRACKETS) + Layout.HEIGHT / 2)
@@ -1002,207 +1030,144 @@ function Announce.Build(
 		return { Centre = Vector2.new(0, y), Size = Vector2.new(width(), Layout.HEIGHT) }
 	end
 
-	-- One count's column, behind a divider: its number counted up and landing with a swell, the word under it.
-	local function countColumn(
-		order: number,
-		columnWidth: () -> number,
-		total: () -> number,
-		label: () -> string
-	): Frame
+	local function isStanding(): boolean
+		local t = elapsed()
+		return isEvents() and not EventCard.Owns(announce.Kind()) and t >= 0 and t < Announce.SECONDS and not hasLeft()
+	end
+	local function bottom(): number
+		if isStanding() then return centreY() + Layout.HEIGHT / 2 + Layout.BRACKETS end
+		return math.max(bigBottom(), smallBottom(), eventBottom())
+	end
+
+	local function openingBanner(): Frame
 		return create("Frame")({
-			Name = "Count",
-			LayoutOrder = order,
+			Name = "Announce",
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = function()
+				local y = centreY()
+				if not hasLeft() then leftFromY = y end
+				return UDim2.new(0.5, 0, 0, y)
+			end,
 			Size = function()
-				return UDim2.new(0, columnWidth(), 1, 0)
+				return UDim2.fromOffset(width(), Layout.HEIGHT)
 			end,
 			BackgroundTransparency = 1,
-			Visible = function()
-				return columnWidth() > 0
-			end,
-			create("Frame")({
-				Name = "Divider",
-				Position = UDim2.fromOffset(0, 14),
-				Size = UDim2.new(0, 2, 1, -28),
-				BackgroundColor3 = accent,
-				BackgroundTransparency = 0.6,
-				BorderSizePixel = 0,
-			}),
-			create("TextLabel")({
-				AnchorPoint = Vector2.new(0.5, 0.5),
-				Position = UDim2.new(0.5, 0, 0, Layout.COUNT_TOP + Layout.COUNT_SIZE / 2),
-				Size = UDim2.new(1, -8, 0, Layout.COUNT_SIZE),
-				BackgroundTransparency = 1,
-				FontFace = Font.Display,
-				TextSize = Layout.COUNT_SIZE,
-				TextColor3 = accent,
-				AutoLocalize = false,
-				Text = function()
-					return tostring(math.round(total() * Motion.Out(Progress(elapsed(), 0, countSeconds()))))
+			ZIndex = 6,
+			Visible = isStanding,
+			create("UIScale")({
+				Scale = function()
+					local t = elapsed()
+					local arriving = Lerp(Timing.IN_SCALE, 1, Motion.Decelerate(Progress(t, 0, Timing.IN)))
+					local leaving = Lerp(
+						1,
+						Timing.OUT_SCALE,
+						Motion.Accelerate(Progress(t, Announce.SECONDS - Timing.OUT, Timing.OUT))
+					)
+					return arriving * leaving
 				end,
-				create("UIScale")({
-					Scale = function()
-						local landed = Progress(elapsed(), countSeconds(), Timing.COUNT_PUNCH)
-						return 1 + Timing.COUNT_PUNCH_SCALE * Motion.Bump(landed)
+			}),
+			-- One ring: the banner's outline thrown off it as it lands, growing by pixels and thinning out.
+			create("Frame")({
+				Name = "Ring",
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = UDim2.fromScale(0.5, 0.5),
+				BackgroundTransparency = 1,
+				Size = function()
+					local grown = math.round(Timing.RING_GROWTH * Motion.Out(Progress(elapsed(), 0, Timing.RING)))
+					return UDim2.new(1, grown * 2, 1, grown * 2)
+				end,
+				create("UICorner")({ CornerRadius = UDim.new(0, 5) }),
+				create("UIStroke")({
+					Thickness = 2,
+					Color = accent,
+					Transparency = function()
+						return 1 - 0.9 * Motion.Fade(elapsed(), 0, Timing.RING)
 					end,
 				}),
 			}),
-			create("TextLabel")({
-				Position = UDim2.fromOffset(0, Layout.COUNT_LABEL_TOP),
-				Size = UDim2.new(1, 0, 0, Layout.COUNT_LABEL_SIZE),
+			create("CanvasGroup")({
+				Name = "Banner",
+				Position = UDim2.fromOffset(-Layout.MARGIN, -Layout.MARGIN),
+				Size = UDim2.new(1, Layout.MARGIN * 2, 1, Layout.MARGIN * 2),
 				BackgroundTransparency = 1,
-				FontFace = Font.DisplayBold,
-				TextSize = Layout.COUNT_LABEL_SIZE,
-				TextColor3 = Palette.Lavender,
-				-- Measured by countWidth.
-				AutoLocalize = false,
-				Text = function()
-					return Translate.T(label())
+				GroupTransparency = function()
+					return 1 - shown()
 				end,
+				Components.Panel({
+					Stroke = accent,
+					Glow = accent,
+					GlowTransparency = 0.45,
+					Brackets = true,
+					-- No banner draws the line inset round the face (the user's, 2026-12-10 and 2026-12-16).
+					HasInsetLine = false,
+				}, {
+					Position = UDim2.fromOffset(Layout.MARGIN, Layout.MARGIN),
+					Size = UDim2.new(1, -Layout.MARGIN * 2, 1, -Layout.MARGIN * 2),
+					Components.Picture(function()
+						return kind().Icon
+					end, {
+						AnchorPoint = Vector2.new(0.5, 0.5),
+						Position = UDim2.fromOffset(Layout.GLYPH.X, Layout.GLYPH.Y),
+						Size = Components.PictureBox(Layout.PICTURE_SIZE),
+						ZIndex = 2,
+						create("UIScale")({
+							Scale = function()
+								return Lerp(Timing.GLYPH_SCALE, 1, Motion.OutBack(Progress(elapsed(), 0, Timing.GLYPH)))
+							end,
+						}),
+					}),
+					line(Layout.NAME_TOP, Layout.NAME_SIZE, {
+						TextColor3 = accent,
+						Text = function()
+							return nameText(kind(), announce.Name())
+						end,
+					}),
+					line(Layout.WORDS_TOP, Layout.WORDS_SIZE, {
+						TextColor3 = Palette.White,
+						Text = function()
+							return Translate.T(kind().Words)
+						end,
+					}),
+					-- Born white: the banner's own first frame is its brightest.
+					create("Frame")({
+						Name = "Flash",
+						Size = UDim2.fromScale(1, 1),
+						BackgroundColor3 = Palette.White,
+						BorderSizePixel = 0,
+						ZIndex = 4,
+						BackgroundTransparency = function()
+							local left = Motion.Fade(elapsed(), 0, Timing.FLASH)
+							return 1 - 0.95 * left * left
+						end,
+						create("UICorner")({ CornerRadius = UDim.new(0, 3) }),
+					}),
+					create("Frame")({
+						Name = "SheenWindow",
+						Size = UDim2.fromScale(1, 1),
+						BackgroundTransparency = 1,
+						ClipsDescendants = true,
+						ZIndex = 3,
+						Components.Sheen(function()
+							return Progress(elapsed(), Timing.SHEEN_DELAY, Timing.SHEEN)
+						end, 3),
+					}),
+				}),
 			}),
 		})
 	end
-
-	local function isStanding(): boolean
-		local t = elapsed()
-		return announce.Kind() ~= "" and t >= 0 and t < Announce.SECONDS and not hasLeft()
-	end
-	local function bottom(): number
-		return if isStanding() then centreY() + Layout.HEIGHT / 2 + Layout.BRACKETS else 0
-	end
-
-	local banner = create("Frame")({
-		Name = "Announce",
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = function()
-			local y = centreY()
-			if not hasLeft() then leftFromY = y end
-			return UDim2.new(0.5, 0, 0, y)
-		end,
-		Size = function()
-			return UDim2.fromOffset(width(), Layout.HEIGHT)
-		end,
-		BackgroundTransparency = 1,
-		ZIndex = 6,
-		Visible = isStanding,
-		create("UIScale")({
-			Scale = function()
-				local t = elapsed()
-				local arriving = Lerp(Timing.IN_SCALE, 1, Motion.Decelerate(Progress(t, 0, Timing.IN)))
-				local leaving =
-					Lerp(1, Timing.OUT_SCALE, Motion.Accelerate(Progress(t, Announce.SECONDS - Timing.OUT, Timing.OUT)))
-				return arriving * leaving
-			end,
-		}),
-		-- One ring: the banner's outline thrown off it as it lands, growing by pixels and thinning out.
-		create("Frame")({
-			Name = "Ring",
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.fromScale(0.5, 0.5),
-			BackgroundTransparency = 1,
-			Size = function()
-				local grown = math.round(Timing.RING_GROWTH * Motion.Out(Progress(elapsed(), 0, Timing.RING)))
-				return UDim2.new(1, grown * 2, 1, grown * 2)
-			end,
-			create("UICorner")({ CornerRadius = UDim.new(0, 5) }),
-			create("UIStroke")({
-				Thickness = 2,
-				Color = accent,
-				Transparency = function()
-					return 1 - 0.9 * Motion.Fade(elapsed(), 0, Timing.RING)
-				end,
-			}),
-		}),
-		create("CanvasGroup")({
-			Name = "Banner",
-			Position = UDim2.fromOffset(-Layout.MARGIN, -Layout.MARGIN),
-			Size = UDim2.new(1, Layout.MARGIN * 2, 1, Layout.MARGIN * 2),
-			BackgroundTransparency = 1,
-			GroupTransparency = function()
-				return 1 - shown()
-			end,
-			Components.Panel({
-				Stroke = accent,
-				Glow = accent,
-				GlowTransparency = 0.45,
-				Brackets = true,
-				-- No banner draws the line inset round the face (the user's, 2026-12-10 and 2026-12-16).
-				HasInsetLine = false,
-			}, {
-				Position = UDim2.fromOffset(Layout.MARGIN, Layout.MARGIN),
-				Size = UDim2.new(1, -Layout.MARGIN * 2, 1, -Layout.MARGIN * 2),
-				Components.Picture(function()
-					return kind().Icon
-				end, {
-					AnchorPoint = Vector2.new(0.5, 0.5),
-					Position = UDim2.fromOffset(Layout.GLYPH.X, Layout.GLYPH.Y),
-					Size = Components.PictureBox(Layout.PICTURE_SIZE),
-					ZIndex = 2,
-					create("UIScale")({
-						Scale = function()
-							return Lerp(Timing.GLYPH_SCALE, 1, Motion.OutBack(Progress(elapsed(), 0, Timing.GLYPH)))
-						end,
-					}),
-				}),
-				line(Layout.NAME_TOP, Layout.NAME_SIZE, textRight, {
-					TextColor3 = accent,
-					Text = function()
-						return nameText(kind(), announce.Name())
-					end,
-				}),
-				line(Layout.WORDS_TOP, Layout.WORDS_SIZE, textRight, {
-					TextColor3 = Palette.White,
-					Text = function()
-						return Translate.T(kind().Words)
-					end,
-				}),
-				-- The counts at its right end, a hidden one taking no room.
-				create("Frame")({
-					Name = "Counts",
-					Size = UDim2.fromScale(1, 1),
-					BackgroundTransparency = 1,
-					ZIndex = 2,
-					create("UIListLayout")({
-						FillDirection = Enum.FillDirection.Horizontal,
-						HorizontalAlignment = Enum.HorizontalAlignment.Right,
-						SortOrder = Enum.SortOrder.LayoutOrder,
-					}),
-					countColumn(1, firstWidth, announce.Count, firstLabel),
-					countColumn(2, secondWidth, announce.Second, secondLabel),
-				}),
-				-- Born white: the banner's own first frame is its brightest.
-				create("Frame")({
-					Name = "Flash",
-					Size = UDim2.fromScale(1, 1),
-					BackgroundColor3 = Palette.White,
-					BorderSizePixel = 0,
-					ZIndex = 4,
-					BackgroundTransparency = function()
-						local left = Motion.Fade(elapsed(), 0, Timing.FLASH)
-						return 1 - 0.95 * left * left
-					end,
-					create("UICorner")({ CornerRadius = UDim.new(0, 3) }),
-				}),
-				create("Frame")({
-					Name = "SheenWindow",
-					Size = UDim2.fromScale(1, 1),
-					BackgroundTransparency = 1,
-					ClipsDescendants = true,
-					ZIndex = 3,
-					Components.Sheen(function()
-						return Progress(elapsed(), Timing.SHEEN_DELAY, Timing.SHEEN)
-					end, 3),
-				}),
-			}),
-		}),
-	})
 
 	return create("Frame")({
 		Name = "Announcements",
 		Size = UDim2.fromScale(1, 1),
 		BackgroundTransparency = 1,
 		ZIndex = 6,
-		banner,
-		flights(state, kind, bannerRect, barDrop),
+		Kept.Later(openingBanner, isEvents),
+		bigCard,
+		smallCard,
+		eventCards,
+		Kept.Later(function()
+			return flights(state, kind, bannerRect, barDrop, eventSeat)
+		end, isEvents),
 	}),
 		bottom
 end

@@ -85,7 +85,7 @@ local function land(frenzy: TFrenzy, root: BasePart, now: number)
 	local reach = ability.Radius + FrenzyTune.GRACE
 
 	table.clear(struck)
-	field.Bodies(at, reach + Tune.MAX_BODY_RADIUS, candidates)
+	field.Bodies(at, reach + Tune.MAX_BODY_RADIUS, candidates, true)
 	for _, body in candidates do
 		local where = field.Feet(body)
 		local aim = field.Shape(body)

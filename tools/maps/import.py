@@ -1,6 +1,7 @@
 """Puts a map its builder sent into the Game place's ServerStorage.Maps, through Studio's MCP.
 
     python3 tools/maps/import.py <sent.rbxl> <Map>      # FossilDig: a line of tools/maps/build.luau's MAPS
+    python3 tools/maps/import.py <sent.rbxl> <Map> --backup    # as its builder sent it, beside it as <Map>Backup
 
 build.luau makes the model (its Blockers, Caps, Backdrop and spawn worked out from the floor); this replaces the map of
 that name, and the MaterialVariants it is drawn with, in the Game place open in Studio. Edit mode; save the place after."""
@@ -17,6 +18,9 @@ from studio_mcp import PLACES, Studio
 
 
 def main(argv):
+    if "--backup" in argv:
+        os.environ["SENT"] = "1"
+        argv = [a for a in argv if a != "--backup"]
     if len(argv) != 2:
         raise SystemExit(__doc__)
     sent, name = os.path.abspath(argv[0]), argv[1]
@@ -27,6 +31,8 @@ def main(argv):
         print(made.stdout.strip())
         if made.returncode:
             raise SystemExit("the build failed")
+        if "PLACE SHUT" in made.stdout:
+            raise SystemExit("something lands where nobody can walk: run tools/maps/check.py")
         if "SHUT to players" in made.stdout:
             raise SystemExit("an invisible wall shuts floor to players: run tools/maps/check.py")
         with open(out, "rb") as handle:
@@ -46,7 +52,7 @@ local maps = game:GetService("ServerStorage").Maps
 local materials = game:GetService("MaterialService")
 local said = {{}}
 for _, root in made do
-	if root.Name == "{name}" then
+	if root:IsA("Model") then
 		local old = maps:FindFirstChild(root.Name)
 		if old then old:Destroy() end
 		root.Parent = maps

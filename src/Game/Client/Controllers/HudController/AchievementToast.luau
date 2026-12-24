@@ -12,6 +12,7 @@ local AchievementsCore = require(ReplicatedStorage.GlobalShared.Core.Achievement
 local PrizesCore = require(ReplicatedStorage.GlobalShared.Core.PrizesCore)
 local StruckCard = require(script.Parent.StruckCard)
 local Types = require(script.Parent.Types)
+local ERarities = require(ReplicatedStorage.Types.Enums.ERarities)
 
 local derive = vide.derive
 
@@ -34,20 +35,34 @@ function AchievementToast.Build(state: Types.THudState, isMine: () -> boolean): 
 		return if look == Theme.Rarities.Common then Theme.Palette.Steel else look.Accent
 	end)
 
+	local prizes = derive(function(): { PrizesCore.TPrize }
+		local current = entry()
+		return if current then current.Prizes else NO_PRIZES
+	end)
+	-- One with a prize that has a name (an aura) can be longer than the widest card: it is drawn smaller.
+	local stripWidth = derive(function(): number
+		return PrizeParts.RowWidth(prizes(), StruckCard.STRIP_ITEM, StruckCard.STRIP_TEXT)
+	end)
+	local stripFit = derive(function(): number
+		return math.min(1, StruckCard.STRIP_ROOM / math.max(stripWidth(), 1))
+	end)
+
 	return StruckCard.Build(state, {
 		Name = "AchievementToast",
 		IsMine = function(): boolean
 			return entry() ~= nil
 		end,
 		Accent = accent,
-		Kicker = function(): string
+		Header = function(): string
+			return rarity().Text
+		end,
+		HeaderKind = function(): string
 			local current = entry()
 			-- Which title is told in the lobby, where its name is struck into it.
-			local rarityText = Translate.T(rarity().Text)
-			if current and current.GivesTitle then
-				return Translate.F("{rarity} ACHIEVEMENT + TITLE", { rarity = rarityText })
-			end
-			return Translate.F("{rarity} ACHIEVEMENT", { rarity = rarityText })
+			return Translate.T(if current and current.GivesTitle then "ACHIEVEMENT + TITLE" else "ACHIEVEMENT")
+		end,
+		IsInk = function(): boolean
+			return rarity().IsInk
 		end,
 		Title = function(): string
 			local current = entry()
@@ -74,13 +89,19 @@ function AchievementToast.Build(state: Types.THudState, isMine: () -> boolean): 
 				Position = UDim2.fromScale(0.5, 0.5),
 			})
 		end,
+		Power = function(): number
+			local current = entry()
+			return ERarities[if current then current.Rarity else "Common"]
+		end,
+		StripWidth = function(): number
+			return math.min(stripWidth(), StruckCard.STRIP_ROOM)
+		end,
 		Strip = function(flash: (order: number) -> number)
 			return PrizeParts.Row({
-				Prizes = derive(function(): { PrizesCore.TPrize }
-					local current = entry()
-					return if current then current.Prizes else NO_PRIZES
-				end),
+				Prizes = prizes,
 				Size = StruckCard.STRIP_ITEM,
+				TextSize = StruckCard.STRIP_TEXT,
+				Scale = stripFit,
 				Flash = flash,
 				ZIndex = 5,
 			}, {

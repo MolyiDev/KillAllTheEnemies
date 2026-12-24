@@ -54,10 +54,13 @@ StallCore.Tune = table.freeze({
 		{ Rarity = ERarities.Epic, Weight = 12 },
 		{ Rarity = ERarities.Legendary, Weight = 3 },
 	}) :: RelicsCore.TOdds,
-	-- The stall's BUY prompt (F, a pad's L3), held HOLD seconds, is on the good nearest the body within REACH studs
-	-- (flat, from the good's pad); the server allows ASK_SLACK more. Goods on two counters stand over twice REACH apart
-	-- (Layout, and each map's own Stall), so whoever is at one is never asked about another (the user's, 2026-12-22).
+	-- The stall's BUY prompt (F, a pad's L3), held HOLD seconds, is on the good the player looks nearest to of those within
+	-- REACH studs of the body (flat, from the good's pad), or within LOOK_REACH when looked straight at: in first person nobody
+	-- stands against the counter (the user's, 2026-12-23). The server allows LOOK_REACH and ASK_SLACK more. Goods on two
+	-- counters stand over twice REACH apart (Layout, and each map's own Stall), so whoever is at one is never asked about
+	-- another (the user's, 2026-12-22).
 	REACH = 5.5,
+	LOOK_REACH = 10,
 	HOLD = 0.3,
 	ASK_SLACK = 4,
 	-- The Mythic Chest's prompt, held longer: it opens a purchase. Its reach is flat from its hole's middle, so it is

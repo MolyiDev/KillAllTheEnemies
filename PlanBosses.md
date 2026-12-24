@@ -10,15 +10,20 @@ follows, the user's calls, and the plan for the next boss. The source scene plac
 
 ## The roster and the rotation
 
-Every map has two bosses: a **principal** and the **filler**. A boss wave comes every 15 waves (`RoundCore.BOSS_EVERY`)
-and they take turns: wave 15 the principal, 30 the filler, 45 the principal.
+A map's bosses take turns, the easier first: `MapsCore.LIST`'s `Bosses`, picked by `RoundCore.GetBoss`, one after 20 waves'
+bodies or sooner by time (`MapsCore.BOSS_EVERY`; Balance.md section 9). A boss whose rig is not in the place is skipped.
 
-- `MapsCore.LIST`'s `Bosses = { principal, filler }`, picked by `RoundCore.GetBoss`. A boss whose rig is not in the
-  place is skipped. Today only Baseplate is listed: T-Rex, then Spider Queen.
+- Baseplate has both (Spider Queen, then T-Rex), the Fossil Dig the T-Rex, the Spider Cave the Queen.
 - Planned: Pirate Cove (T-Rex, Spider Queen), Grass Lands (Pumpkin Head, Spider Queen).
-- **Decided 2026-12-22, not in the game**: the Spider Queen's cave comes first, then the Fossil Dig (T-Rex), then the Gardener's farm grown
-  over into a jungle (PlanMissions.md section 2, "The roots"). It replaces the planned line above. The Queen was built as the
-  second boss (4,850 base health to the T-Rex's 3,300): she needs less health and probably slower attacks, he more of both.
+- **Decided 2026-12-22**: the Spider Queen's cave comes first, then the Fossil Dig (T-Rex), then the Gardener's farm grown
+  over into a jungle (PlanMissions.md section 2, "The roots"). It replaces the planned line above.
+- **The two bosses' strength is swapped (2026-12-23, not playtested)**: she has 3,300 base health and slower attacks, he
+  4,850 and quicker ones (Balance.md section 8, "The Queen first, the T-Rex harder"). Their equipment is swapped too
+  (Balance.md section 11). Not yet: the missions' maps, so on the Fossil Dig he is still the first boss a player meets.
+- **The T-Rex gets two more models (agreed 2026-12-23, not built)**: a wreck who escapes in Rescue Bravo, and one remade in
+  crystal who dies for good in his own mission, the Spider Queen the boss after him there (PlanMissions.md section 2, "The T-Rex's story").
+- **The Spider Queen gets a second model (2026-12-24, not made)**: she sheds her shell in Break the crystals and is the red Queen in Guard the drill.
+  Each boss gets an ending scene and each mission an opening (PlanMissions.md section 2, "The Queen's story" and "The scenes").
 - A boss needs its own picture (`TEnemyBoss.Icon`, its head rendered from its own mesh in `Assets/ui/rendered/heads/`),
   read by the NEXT BOSS portrait and the equipment screen's "drops from". Bosses in general are `EIcons.BossSigil`,
   the monsters `EIcons.MonsterHorde` (the user's picks).

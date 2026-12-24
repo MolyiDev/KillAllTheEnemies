@@ -268,7 +268,7 @@ end
 -- `into` (which may be `taken` itself).
 local function gather(center: Vector3, reach: number, taken: { Types.TBody }, into: { Types.TBody })
 	local field = Field.Get()
-	field.Bodies(center, reach + Tune.MAX_BODY_RADIUS, candidates)
+	field.Bodies(center, reach + Tune.MAX_BODY_RADIUS, candidates, true)
 	for _, body in candidates do
 		local position = field.Feet(body)
 		local aim = field.Shape(body)

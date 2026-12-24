@@ -8,6 +8,20 @@ local podClips = require(ReplicatedStorage.GlobalShared.Utils.podClips)
 
 local Timeline = {}
 
+-- A lift-off's beats (EXTRACTION says what each is).
+export type TExtraction = {
+	LIFT: number,
+	STAGGER: number,
+	LIFT_ACCEL: number,
+	-- How long the shot over the hole takes to get there (a rock roof's alone).
+	OVER: number,
+	BRACE: number,
+	SHOT_WINDOW: number,
+	SHOT_AWAY: number,
+	FADE_OUT: number,
+	LINES: { { any } },
+}
+
 -- The arrival's beats on its clock (it runs PodCore.ARRIVAL_SECONDS).
 local ARRIVAL = {
 	-- The last pod touches down at LAST_LAND, each one before it STAGGER sooner, so a squad of any size ends together.
@@ -45,6 +59,7 @@ Timeline.EXTRACTION = table.freeze({
 	LIFT = 1.5,
 	STAGGER = 0.22,
 	LIFT_ACCEL = 17,
+	OVER = 0,
 	BRACE = 1.2,
 	-- The cut to the window of the pod this player rides (or the first), then to the pods leaving from the floor.
 	SHOT_WINDOW = 3.7,
@@ -55,6 +70,40 @@ Timeline.EXTRACTION = table.freeze({
 		{ 4.3, "Wink", Translate.Mark("Clean lift. Next stop: <font color='#FFC13B'>orbit</font>.") },
 	}),
 })
+
+-- The same on a map with a rock roof, where the pods leave down through the floor (dropPodShow's dive): their drills come up
+-- to speed at LIFT, the last is under UNDER_AFTER later, and OVER_BEFORE that the shot begins to rise over the hole of this
+-- player's (or the first), there OVER seconds later, and looks down it into the black.
+local CAVE = {
+	LIFT = 1.2,
+	STAGGER = 0.22,
+	UNDER_AFTER = 2.25,
+	OVER_BEFORE = 0.95,
+	OVER = 2.3,
+	BRACE = 0.9,
+	FADE_OUT = 8,
+	LINES = table.freeze({
+		{ 0.3, "Tender", Translate.Mark("Pods sealed. Bringing you <font color='#FFC13B'>home</font>!") },
+		{ 5.2, "Wink", Translate.Mark("Clean dig. Next stop: <font color='#FFC13B'>home</font>.") },
+	}),
+}
+
+-- The lift-off's beats for `count` pods, on a map with a rock roof (`isCave`) or a sky.
+function Timeline.ExtractionFor(count: number, isCave: boolean): TExtraction
+	if not isCave then return Timeline.EXTRACTION end
+	return {
+		LIFT = CAVE.LIFT,
+		STAGGER = CAVE.STAGGER,
+		LIFT_ACCEL = 0,
+		OVER = CAVE.OVER,
+		BRACE = CAVE.BRACE,
+		SHOT_WINDOW = CAVE.LIFT + (count - 1) * CAVE.STAGGER + CAVE.UNDER_AFTER - CAVE.OVER_BEFORE,
+		-- Never: it stays over the hole into the black.
+		SHOT_AWAY = PodCore.EXTRACTION_SECONDS + 1,
+		FADE_OUT = CAVE.FADE_OUT,
+		LINES = CAVE.LINES,
+	}
+end
 
 -- When slot `index` of `count` touches down in the arrival.
 function Timeline.LandAt(index: number, count: number): number

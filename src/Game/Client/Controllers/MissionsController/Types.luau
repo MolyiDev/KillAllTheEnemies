@@ -2,15 +2,18 @@
 -- drawing of its mission's pieces and listens to its own network events; init.luau owns the Ignis lifecycles, the frame
 -- step, which mission the run has and the HUD's word of it. A stage is two bars on the HUD's plate whatever the mission.
 
--- A stage as the HUD's plate draws it (HudController/MissionPanel): whether one is on, and its two bars (0 to 1: a pair
--- of crystals' health; the drill's fuel and its health). The drill's says more: whether it is broken down, how many
--- players repair it, and whether this one stands in its ring.
+-- A stage as the HUD's plate draws it (HudController/MissionPanel): whether one is on, and its bars (0 to 1: a pair
+-- of crystals' health; the drill's fuel and its health; the piece of armor the T-Rex is out with). The drill's says more:
+-- whether it is broken down, how many players repair it, and whether this one stands in its ring. And the T-Rex's: which
+-- piece (BossesCore.ARMOR), and whether he is out, cracked or gone under with it whole (Kinds/TRex's EStand).
 export type TStageBar = {
 	IsUp: boolean,
 	Places: { { State: number, Health: number } },
 	IsDown: boolean?,
 	Repairers: number?,
 	IsInRing: boolean?,
+	Piece: number?,
+	Stand: number?,
 }
 
 export type TMissionKind = {

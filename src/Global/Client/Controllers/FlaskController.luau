@@ -9,9 +9,9 @@
 -- (WeaponService's Spells/Flask, RangeService). In first person ViewmodelController draws it, posed from here
 -- (Posers.Throw), its copy following the held tool's transparency and glow. The arm and the grip are written after the
 -- Animator, on each client, for every flask it sees. Its sounds are played here (Sounds.Guns.PoisonFlask,
--- Assets/sounds/Review/PoisonFlask): the throw and the next flask on the thrower, the flight riding the flask, the
--- break, the smog and the cork where they happen; a body stirring the smog and one it melts are EnemiesController's,
--- once a volley.
+-- Assets/sounds/Review/PoisonFlask; the big one's play over them, BigPotion): the throw and the next flask on the thrower,
+-- the flight riding the flask, the break, the smog and the cork where they happen; a body stirring the smog and one it
+-- melts are EnemiesController's, once a volley.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -287,7 +287,6 @@ local function setShown(held: THeld, isShown: boolean)
 	held.Shown = body
 	held.Glow = -1
 	-- The next flask comes up into the hand. A flask held from the start never was hidden, so nothing sounds on load.
-	-- The big one's own cue over it, once its bank has one (silent until then).
 	local root = held.Root
 	if not isShown or wasShown or held.Count == 0 or not root then return end
 	SoundsCore.PlayNamedOnPart(SOUND_GROUP, "Ready", root)
@@ -461,10 +460,11 @@ local function cast(gun: TData.TGun, shooter: Model, target: Vector3, count: num
 	local floor, normal = FlaskCore.Floor(path, floorCast)
 	local toTarget = target - head
 	local flat = Vector3.new(toTarget.X, 0, toTarget.Z)
+	local stats = FlaskCore.Throw(gun, count, held.Seed)
 	held.Throw = {
 		Gun = gun,
 		Count = count,
-		Stats = FlaskCore.Throw(gun, count, held.Seed),
+		Stats = stats,
 		Path = path,
 		Floor = floor,
 		Normal = normal,
@@ -472,14 +472,20 @@ local function cast(gun: TData.TGun, shooter: Model, target: Vector3, count: num
 	}
 	flaskMotion.Throw(held.State)
 	SoundsCore.PlayNamedOnPart(SOUND_GROUP, "Throw", root)
+	if stats.IsBig then SoundsCore.PlayNamedOnPart(SOUND_GROUP, "ThrowBig", root) end
 end
 
 -- A break: its sound and its smog's where they are, its flight's sound faded out, and the view shaken by how near it is
 -- (the big potion's harder and from further).
 local function broke(at: Vector3, smog: Vector3?, flying: BasePart, throw: FlaskCore.TThrow)
+	local isBig = throw.IsBig
 	SoundsCore.PlayWorldNamed(SOUND_GROUP, "Break", at)
-	if throw.IsBig then SoundsCore.PlayWorldNamed(SOUND_GROUP, "BreakBig", at) end
-	if smog then SoundsCore.PlayWorldNamed(SOUND_GROUP, "Smog", smog) end
+	if isBig then SoundsCore.PlayWorldNamed(SOUND_GROUP, `BreakBig{throw.Potion}`, at) end
+	if smog then
+		SoundsCore.PlayWorldNamed(SOUND_GROUP, "Smog", smog)
+		if isBig then SoundsCore.PlayWorldNamed(SOUND_GROUP, `PuddleBig{throw.Potion}`, smog) end
+	end
+
 	local voice = flightVoices[flying]
 	if voice then
 		flightVoices[flying] = nil
@@ -488,7 +494,6 @@ local function broke(at: Vector3, smog: Vector3?, flying: BasePart, throw: Flask
 	end
 
 	local distance = (Workspace.CurrentCamera.CFrame.Position - at).Magnitude
-	local isBig = throw.IsBig
 	local share = 1 - distance / (Tune.BREAK_SHAKE_REACH * (if isBig then Tune.BIG_SHAKE_REACH else 1))
 	if share <= 0 then return end
 	local shake = Tune.BREAK_SHAKE * (if isBig then Tune.BIG_SHAKE else 1)

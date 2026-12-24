@@ -247,6 +247,9 @@ export type TBossBar = {
 	-- Another event's body on the bar in a boss's place (the Cursed Totem, EventsController.Totem.Bar), nil for a boss
 	-- or a treasure: kept through its fall. Its tag and colour come before Treasure's, which it sets too for its prize.
 	Event: Source<TEventLook?>,
+	-- A boss in armor (TEnemyBoss.Armor, the Crystal T-Rex): how many of its pieces the ambushes cracked before it came,
+	-- nil for a boss with none. Its bar's segments are the pieces, the last one its heart.
+	Armor: Source<number?>,
 	Escaped: Source<boolean>,
 	Seconds: Source<number>,
 	SecondAt: Source<number>,
@@ -300,7 +303,7 @@ export type TGoodNear = nearTip.TNear
 
 -- One of a player's relics, a card on their squad row (Relics). Stamps are UiClock time. A card of something else
 -- they hold (an upgrade, a one-use ability: HudController's Held) has `Info`, what its tip says; its Relic is then only
--- its look (its Name, Icon and Rarity), never a relic: it has no DROP, no SELL and no toast.
+-- its look (its Name, Icon and Rarity), never a relic: it has no DROP and no SELL.
 export type TRelicSlot = {
 	Relic: TData.TRelic,
 	Info: TTipInfo?,
@@ -634,8 +637,9 @@ export type THudState = {
 	-- the last came down, when a crystal was last mined out and last burst, the Gold this player mined from it, what it
 	-- showed before and when it last changed, and its crystals' places (how many, and each one's state as
 	-- EventsController.Meteor.ESlot and when it changed, how far it is mined and when it was last chipped, and the
-	-- share of its fuse left).
+	-- share of its fuse left). IsRain: it comes off a rock roof, crystals and no meteors.
 	Meteor: {
+		IsRain: Source<boolean>,
 		At: Source<number>,
 		EndedAt: Source<number>,
 		Outcome: Source<number>,
@@ -681,7 +685,7 @@ export type THudState = {
 	},
 
 	-- The announcement under the crosshair (Toast), one at a time: what it tells ("New", "Copy" or "Dropped" for a
-	-- relic, "Weapon" for a weapon upgrade bought), the relic card and copies it tells of, the UiClock time it came, how
+	-- relic, "Good" for an upgrade or an ability bought at the stall (its slot has Info), "Weapon" for a weapon upgrade bought), the relic card and copies it tells of, the UiClock time it came, how
 	-- long it stays (less with more waiting behind it) and takes to leave (less when a weapon upgrade cuts it short),
 	-- and its own clock, written only while one is up.
 	Toast: {
@@ -721,13 +725,14 @@ export type THudState = {
 	},
 	-- The hotbar's slots after the gun's (AbilityController.Charges): the abilities bought at the stall in its order (the
 	-- newest last) and the copies stacked in each, when one last came in, the slot it went to and where from on the
-	-- screen (design px; nil: nowhere), the last cast, when and from which slot, and the last press refused and on which.
+	-- screen (design px; nil: nowhere) and how big its model stood there (its longest side, design px; nil: it had none), the last cast, when and from which slot, and the last press refused and on which.
 	Charges: {
 		Abilities: Source<{ TData.TAbility }>,
 		Counts: Source<{ number }>,
 		GotAt: Source<number>,
 		GotIndex: Source<number>,
 		From: Source<UDim2?>,
+		FromSize: Source<number?>,
 		UsedAt: Source<number>,
 		UsedIndex: Source<number>,
 		Used: Source<TData.TAbility?>,

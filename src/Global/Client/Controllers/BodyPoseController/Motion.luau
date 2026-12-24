@@ -256,7 +256,7 @@ function Motion.Pose(rig: Types.TRig)
 		pitch += seatPose.Nod
 	end
 	local neckC0 = CFrame.new(neckBase.Position)
-		* CFrame.fromAxisAngle(Vector3.yAxis, turn + rig.RoarYaw + towardTurn)
+		* CFrame.fromAxisAngle(Vector3.yAxis, turn + rig.RoarYaw + towardTurn + (if drink then drink.Turn else 0))
 		* CFrame.fromAxisAngle(
 			Vector3.xAxis,
 			pitch

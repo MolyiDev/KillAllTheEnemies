@@ -56,7 +56,7 @@ family's turquoise; a chip off a shoulder and a foot the table below does not as
 - **In the game:** the type's data names several models instead of one; the client picks one from the enemy's id
   (id mod the count), so every player sees the same look and nothing new is sent. Each look is its own mesh and
   texture; the clips are shared.
-- **In the Index** (the user's call): one entry per type. Its picture changes look with **two arrows at its sides and
+- **In the Index** (the user's call; **the look switcher below was dropped by the user, 2026-12-23: do not build it**): one entry per type. Its picture changes look with **two arrows at its sides and
   a dot a look under it**, the current one lit. No entry, "new" mark or mission per look.
 
 ## 3. The families
@@ -215,7 +215,7 @@ at 0.6 of the wind-up), Run (looped) and Skid; the Priest's Cast with its blow a
 to be its flying one (a far body plays no clip): a mesh rebuild. Sounds for the dive, the charge and the cast are a
 round of their own.
 
-#### Flying (the Falcon Diver)
+#### Flying (the Falcon Diver's, now the Pterodactyl's)
 
 How Last Wave flies its Bee (`../Ballarc/src/Survivors/Server/Utils/flyingEnemiesUpdateServer.luau`, the client's
 pitch in `Client/Controllers/Actor/EnemiesController.luau` 808), and what to take:
@@ -243,6 +243,8 @@ pitch in `Client/Controllers/Actor/EnemiesController.luau` 808), and what to tak
   headroom the bake keeps (`ArenaCore.StepTarget` already reads a head's height in the way).
 
 #### The Fossil Guard (the T-Rex's own)
+
+**Replaced by the Long neck** (the user, 2026-12-23 and 24; "The dig gets dinosaurs", below). Out of the game; its files are kept in `Assets/`.
 
 The four guards the T-Rex raises at each quarter of its health (its Summon, holding its shield 25 s) are still the
 Mummy's looks with a green glow and a beam (`Data/Enemies/FossilGuard.luau`): a horde body called a guard. **Picked
@@ -291,6 +293,52 @@ so they do not run the shared clips and are not six bones**: each needs its own 
 bone in the client's rig (section 1's last rule holds for the Embalmer and the basics). All three are R6 at R6's
 size; their heavies (a Heavy Guard behind a lid as big as it is) are the same builds at 1.5x, never a scale of these.
 
+### The dig gets dinosaurs: two (2026-12-23; IN THE CODE since 2026-12-24, the Falcon Diver and the Fossil Guard out of the game: Architecture.md, "The dig's two dinosaurs"; `Assets/models/Enemies/Dino/STATUS.md`)
+
+The user: the cave and its enemies are better than the dig's, and "we cannot have something better for the start and something worse for
+the late game". The cave stays first (PlanMissions.md, "The roots"); the dig is raised. Its gap is mostly outlines: nearly every
+mummy type is an R6 body. The T-Rex gets skeleton dinosaurs with his green crystals, each on a move already in the code:
+
+| Type | Cave | Dig |
+| --- | --- | --- |
+| Basic | Infested Miner | Mummy |
+| Fast | Skull Crawler | Tomb cat (stays: the user's) |
+| Fast | Bent Miner | **Pterodactyl**, for the Falcon: circles, dives, its beak STICKS in the floor a moment |
+| Explosive | Burst Tick | Clay statue |
+| Armored | Cart Crab | Sarcophagus Guard (stays: the crab's match) |
+| Heavy | Rock Worm | Crocodile brute (stays) |
+| Miniboss | Nest Walker | Stone Colossus (stays), and beside it the **Long neck**, who is also the T-Rex's guard (below) |
+| Magic | Crystal Eye | Cursed Priest (stays) |
+| Magic | Web Spinner | Embalmer |
+
+- **Four models were made, two kept** (the user, seeing them: "I don't think things like this work for a swarm, because they need a low poly count they look
+  bad when they need to be detailed, I think the pterodactyl looks good, but not the others"). The Triceratops and the Spitter are dropped; the crocodile
+  and the Priest stay. A body of the swarm is one simple shape with one idea; a body of many parts needs a boss's triangles, so it has to be rare.
+- **The Long neck is the T-Rex's guard and a miniboss of the waves** (the user, 2026-12-23: it replaces the Fossil Guard, "but they should still spawn in the
+  waves ... like for example every 5 waves"). It does NOT replace the Stone Colossus. **4 alive at most**, which is why it may have about 3,050 triangles: four of
+  them are 22 mummies. It is 12.8 studs tall and 23.7 long, over the Colossus (10.6) and well under the T-Rex (16 and 41): the user took a bigger one for the boss.
+- **Its three attacks** (the user's yes; the numbers are a start). The first plan's three (a stamp's ring, a circle, a boulder) were the Colossus's own; the stamp is
+  dropped. Nothing pushes it back.
+
+  | Attack | When | What is seen | The player's answer | In the code |
+  | --- | --- | --- | --- | --- |
+  | **Neck slam** (its main one) | someone in front | rears up, the mane's blades lift, the whole neck comes down in a line about 14 studs long and 5 wide; the head stays stuck about 1 s | sidestep, then shoot it while stuck | a Slam of Shape `Line` (exists; no crowd body uses one yet) |
+  | **Tail spin** | someone close | the crystal club swung all the way round, about 11 studs out | run out of the circle | a Slam's circle (exists) |
+  | **Boulder** | someone far | bites a rock out of the floor and hurls it with its neck | step off the mark | the Colossus's Throw (`MinRange`, `AtTarget`, `Thrown`; exists); new: one of them throws at a time |
+
+- **In the waves** (proposed numbers): on a schedule, never the weighted draw (`SpawnWeight` stays 0): waves 10, 15, 20 and on, one each time, two from wave 30, in
+  the place of one of the wave's bodies. At most 2 alive from the waves, so the T-Rex can always raise at least 2. While he is up its turn waits until he
+  falls: beside his guards nobody could tell which ones hold the shield. New: a field of `TEnemy` for the schedule, read where `RoundService` picks a type.
+- **As guards**: his Summon raises as many as make four alive (4 with none about), and only the raised ones hold the shield, each tied to him by the green beam.
+  **One record, two healths**: the record has the miniboss's (the Colossus's 600 to start), the Summon gives its guards a share of it, so that they have what the
+  Fossil Guard has now (90, before the boss's scale) and the fight keeps its length. New: that share on the Summon.
+- **The Fossil Guard is gone**, its id taken over, its model and clips kept in `Assets/` only.
+- No raptor: it would be the cat again. The Falcon's model is kept (a tomb map later).
+- **Both cave missions get every enemy, by wave** (`IntroRound`), never fewer in the first mission: the boards are shared by every map
+  and mission, so an easier one would be where records are set. Proposed: Miner 1, Skull Crawler 3, Burst Tick 4, Cart Crab 5,
+  Rock Worm 6, Crystal Eye 7, Bent Miner 9, Web Spinner 10, Nest Walker 15. For the same reason the two maps are to be about equally hard.
+- Proposed: the dig met again for Bravo is at dusk, violet crystals all over it, not the tutorial's sunny one.
+
 ### Infested (Spider Queen)
 
 **The roster since 2026-12-22** (the user: "take the shards as what category they should be and the mummies as examples of
@@ -304,13 +352,22 @@ the clips; the state is in that folder's `STATUS.md`.
 | --- | --- | --- | --- | --- |
 | Infested Miner | Basic | the bulk of the horde | shoot | five looks, done |
 | Skull Crawler | Fast | small packs, zigzags, leaps over the front line at a face (Pounce, exists) | shoot it in the air, step aside | done: four legs, five bones |
-| Bent Miner | Fast | scuttles round the crowd, shoots a silk line that drags a player toward the horde (new; one at a time, any hit on it frees: not answered) | dodge the line, shoot it | |
-| Burst Tick | Explosive | digs in ahead of a player and waits as a glowing mine (new) | stay clear, or set it off as monsters pass | |
-| Cart Crab | Armored | shut in its mine cart it takes little damage; it opens to snap its claw (new) | wait for it to open: WHEN, where the Guard is WHERE | |
-| Rock Worm | Heavy | hunts from under the floor behind a trail of cracking rock, then bursts up (new) | keep moving, lead it under the crowd: it hurts them too | |
-| Nest Walker | Heavy, the miniboss | four eggs on its back hatch Skull Crawlers; a player can run under it (new) | shoot the eggs first | |
-| Crystal Eye | Magic | stands over the crowd on four tall legs, stares, fires a straight beam (new) | step out of the line, get behind cover | |
-| Web Spinner | Magic | hangs from the ceiling, ties threads to monsters near it, which take less damage (new); cave maps only | kill it first: all it holds fall stunned | |
+| Bent Miner | Fast | scuttles round the crowd, shoots a silk line that drags a player toward the horde (new; the user's yes, 2026-12-23: "I like the bent miner's silk line drag the player towards the horde"; one at a time, any hit on it frees) | dodge the line, shoot it | done: 533 triangles, six bones |
+| Burst Tick | Explosive | digs in ahead of a player and waits as a glowing mine (new) | stay clear, or set it off as monsters pass | done: 629, six bones |
+| Cart Crab | Armored | shut in its mine cart it takes little damage; it opens to snap its claw (new) | wait for it to open: WHEN, where the Guard is WHERE | done: 745, nine bones |
+| Rock Worm | Heavy | hunts from under the floor behind a trail of cracking rock, then bursts up (new) | keep moving, lead it under the crowd: it hurts them too | done: 780, eight bones |
+| Nest Walker | Heavy, the miniboss | four eggs on its back hatch Skull Crawlers; a player can run under it (new) | shoot the eggs first | done: 954, eight bones |
+| Crystal Eye | Magic | stands over the crowd on four tall legs, stares, fires a straight beam (new) | step out of the line, get behind cover | done: 657, five bones |
+| Web Spinner | Magic | hangs from the ceiling, ties threads to monsters near it, which take less damage (new); cave maps only | kill it first: all it holds fall stunned | done: 711, nine bones |
+
+**All nine are in the game since 2026-12-24** (models, clips, moves, effects; the Spider Cave only: `Types/Enums/MapFamilies`). Their numbers are in
+`Data/Enemies/<Type>.luau`; a wave's health, damage, Gold and shards are the mummies' to within a few in a hundred at every wave. What each ended up as,
+where it differs from the table: the Skull Crawler's leap really leaves the floor (5 to 6.5 studs) and dies with its warning when shot in the air; the
+Bent Miner hauls 4.6 studs a heave, six at most, a runner straight away from it loses 45% of their speed; a Burst Tick is worth its wave's health to
+the monsters round it, paid to whoever shot it; the Cart Crab takes 0.12 shut and 1.75 as it opens; the Rock Worm is up at most two blows and never under
+more than 7.5 s; the Nest Walker throws THREE crawlers an egg and takes 0.7 of a blow with four eggs up, 1.25 with none; the Web Spinner's puppets take
+0.35 and it holds only ordinary monsters. At most so many of a type stand at once (`MostAlive`). Not made: a standard of their own (no Banner Bearer comes in the
+cave), a Gold and Gem body in this family's look, packs of crawlers.
 
 ### Scarecrows (the Gardener)
 

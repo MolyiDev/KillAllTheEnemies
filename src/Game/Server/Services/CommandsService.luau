@@ -19,6 +19,7 @@ local EnemiesService = require(script.Parent.EnemiesService)
 local EquipmentDropsService = require(script.Parent.EquipmentDropsService)
 local EventsService = require(script.Parent.EventsService)
 local EnemyMovementService = require(script.Parent.EnemyMovementService)
+local MapCrystalsService = require(script.Parent.MapCrystalsService)
 local MatchService = require(script.Parent.MatchService)
 local MissionsService = require(script.Parent.MissionsService)
 local NavService = require(script.Parent.NavService)
@@ -729,6 +730,32 @@ local function registerCooldowns()
 			end
 			local names = commandTargets.Names(targets)
 			commandContext.Log("normal", if isFree then `No cooldowns for {names}.` else `Cooldowns back for {names}.`)
+		end,
+	})
+end
+
+-- The map's own crystals (MapCrystalsService).
+local function registerCrystals()
+	Conch.register("crystals", {
+		permissions = { PERMISSION_DEV },
+		description = "The map's crystals: break them all, or grow the broken ones back.",
+		arguments = function()
+			return CommandTypes.crystalAction("action", "break or grow.")
+		end,
+		callback = function(action: string)
+			if not MapCrystalsService.HasAny() then
+				commandContext.Log("error", "This map has no crystals.")
+				return
+			end
+			if action == "break" then
+				MapCrystalsService.BreakAll()
+			else
+				MapCrystalsService.GrowAll()
+			end
+			commandContext.Log(
+				"normal",
+				if action == "break" then "Every crystal breaks." else "The crystals grow back."
+			)
 		end,
 	})
 end
@@ -1445,6 +1472,7 @@ CommandsService.OnStart = function()
 	registerUlt()
 	registerCooldowns()
 	registerGod()
+	registerCrystals()
 	registerHeal()
 	registerUpgrade()
 	registerPod()

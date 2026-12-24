@@ -37,8 +37,8 @@ the squad in, results, daily rewards, the free rewards gift (like, favorite, not
 - **The mummies replaced the zombies in the game** (2026-12-14, Models.md 101): every model and clip uploaded, built
   into the Game, Lobby and AFK places, the range's dummies the Mummy's looks and the Stone Colossus. Since the same
   day no zombie rig is left in any place (and no MonsterR6 clip set): the shop's bundle shows and the theatre cast
-  the Mummy's looks, the Tomb Cat, the Croc Brute and the Exploding Statue, and the Fossil Guard is a Mummy in its
-  five looks, told by its glow and beam. Left: the Heavy form (each look at 1.5x; the Heavy record is off and names
+  the Mummy's looks, the Tomb Cat, the Croc Brute and the Exploding Statue. **The Pterodactyl and the Long Neck took the
+  Falcon Diver's and the Fossil Guard's places** (2026-12-24). Left: the Heavy form (each look at 1.5x; the Heavy record is off and names
   the Mummy until then), the mummies' own voices (they groan with the zombies' and the troll's for now; the statues
   are bloodless), the generated icons that draw zombie heads (the Index's MONSTERS tab, Exterminator, Demolition, Road Block), the Index's arrows
   and dots for the Mummy's looks, and a Curse on the player for the Priest's blow (PlanEnemies.md 4: there is no
@@ -56,7 +56,7 @@ health, damage and the mix of types. A type is data (`Data/Enemies`, `TData.TEne
 kind in `enemiesUpdate` / `EnemyAttacksService`. `Enemies.MaxAlive` in `MainConfig.json` lowers the cap live.
 
 **Bodies climb out of the ground** (the user's, 2026-12-07; done 2026-12-14): every mummy type, the treasure mummies
-and the Fossil Guards climb out on their own `Spawn` clip over their `TEnemy.RiseSeconds` (the server holds their
+and the dinosaurs climb out on their own `Spawn` clip over their `TEnemy.RiseSeconds` (the server holds their
 walk and attacks that long), with a burst of sand (`mummyFx.Rise`). The drop and fade-in are gone from
 `EnemiesController` (`arrivalEndsAt`, `Tune.ARRIVAL_*`, every arrival's Transparency write): a body with no Spawn
 clip (a spiderling out of its sac, a sac the Spider Queen spits) comes with what brings it. Every enemy's body is

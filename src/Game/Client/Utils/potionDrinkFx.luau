@@ -1,6 +1,6 @@
 -- What a potion drunk throws about (Effects.PotionDrinkFx, Assets/effects/potiondrink), in the potion's own colour: the
--- pad's flick, what the bottle sheds in the air, the slap in the palm, the breath out of its mouth, the drops off the
--- lips, the burst as it takes hold and the empty bottle broken on the floor. potionDrink says when.
+-- pad's flick, what the bottle sheds in the air, the slap in the palm, the fizz as its stopper comes out, the drops off
+-- the lips, the burst as it takes hold and the empty bottle broken on the floor. potionDrink says when.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local GlobalUtils = script.Parent.Parent.Parent.GlobalClient.Utils
 local fxBudget = require(GlobalUtils.fxBudget)
@@ -14,7 +14,9 @@ local KEY = Color3.fromRGB(170, 70, 245)
 local COUNTS: { [string]: { [string]: number } } = table.freeze({
 	Flick = { Core = 1, Ring = 1, Pixels = 9 },
 	Catch = { Core = 1, Bars = 4, Pixels = 10 },
-	Open = { Core = 1, Pixels = 8 },
+	Pop = { Core = 1, Ring = 1, Bars = 5, Pixels = 9, Fizz = 18 },
+	Spit = { Pixels = 6 },
+	Knock = { Pixels = 3 },
 	Gulp = { Pixels = 5 },
 	Power = { Core = 1, Glow = 1, Ring = 1, Rays = 9, Pixels = 26, Shade = 10, Glints = 10 },
 	Smash = { Core = 1, Ring = 1, Glass = 16, Pixels = 11 },
@@ -22,7 +24,8 @@ local COUNTS: { [string]: { [string]: number } } = table.freeze({
 -- The same seen from behind the drinker's own eyes, where they go off in the view's face: no flash, no rays, fewer pixels.
 local VIEW_COUNTS: { [string]: { [string]: number } } = table.freeze({
 	Catch = { Pixels = 7 },
-	Open = { Pixels = 6 },
+	Pop = { Near = 12, Fizz = 7 },
+	Spit = {},
 	Power = { Pixels = 12, Glints = 10 },
 })
 local Tune = table.freeze({

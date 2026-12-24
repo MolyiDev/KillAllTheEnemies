@@ -11,6 +11,10 @@ local greenShard = {}
 local SCALED_FROM = 3.5
 -- Alight in a scene more than a dropped shard is (build_shards.luau's 0.5): it is the first crystal anything broke.
 local GLOW = 1.1
+-- Its scale from his armor to the pod's seat (one size all the way, a little longer than an arm), and how many studs
+-- long that is.
+greenShard.HELD = 0.66
+greenShard.LONG = greenShard.HELD * SCALED_FROM
 
 -- A shard `scale` times the meteor crystal's Shard prism, in a Model whose PrimaryPart is it.
 function greenShard.New(scale: number): Model

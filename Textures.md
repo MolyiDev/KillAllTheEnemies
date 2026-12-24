@@ -243,6 +243,9 @@ material, shade down the column).
 
 ### Pixels on a model that is not built on the pixel grid (the Wooden Chest's variant, 2026-12-10)
 
+**NOT how pixels are laid any more (2026-12-23; Models.md 135, "Connected pixels"):** a grid a flat, centred on itself, is what the user sent back: edges sliced its pixels and no band met itself round a
+corner. The grid is shared first, then painted. The first three points below are kept as history; the tones, edges, grain and ramps under them hold.
+
 `Assets/models/Events/WoodenChest/chest_pixel.py` (Models.md section 77): a model of flaring, bowed, chamfered blocks
 whose colours were a flat map, given the weapons' paint with its shape untouched. Shown, not picked yet.
 
@@ -278,7 +281,7 @@ whose colours were a flat map, given the weapons' paint with its shape untouched
 `Assets/models/Events/CursedTotem/totem_pixel.py` (Models.md section 76): the chest's method on a pole of stacked
 rings with pieces carved on it and bone standing out of it. Picked and in the game (2026-12-10).
 
-- **A picture a flat of a PIECE**: every face of a piece in one plane shares one picture, across its blocks, so a wall
+- **A picture a flat of a PIECE** (laid on the grid it shares with the flats beside it: Models.md 135): every face of a piece in one plane shares one picture, across its blocks, so a wall
   that runs on from one ring of the pole to the next has no lit row across it.
 - **Shadows and creases come from the model** (`Picture.shade`): a pixel is a tone down if a point one pixel off its
   face and one or two up the world is inside another piece (the shadow under a lip, a brow, a frame), and a tone down
@@ -456,7 +459,7 @@ in the Cursed Totem's bone and its crystals the meteor crystal's own prisms and 
   1.1). At the totem's three steps to 3.3 a socket seven pixels across was pink edge to edge: the bright rectangle
   again, and the crystal lost in it.
 - **A mark that lies over several faces is painted from the piece's own numbers** (`nose_hole`: the bridge's foot, the
-  cheekbones, the muzzle's slope), not stamped on one. Each face's picture is centred on its own width, so the mark
+  cheekbones, the muzzle's slope), not stamped on one. Before the shared grid (Models.md 135) each face's picture was centred on its own width, so the mark
   is an even number of pixels across on one and an odd number on the next: give it widths that step either way. A
   spine in a nose hole five pixels across was two legs.
 - **A great stone is never the deep tones** (`paint_jewel`: tones 3 to 5 by where a facet looks, a table of tone 2 with
@@ -1828,6 +1831,12 @@ is a function a `kind` of piece (`PAINTERS`); it writes a tone for each pixel of
   row is dark); the inside of an ear as a column by the ear's middle (bands across a leant ear: everything inside a
   rim a pixel wide, two tones down).
 
+### A family of creatures that are not R6: one bone paint in one file (the Spider Queen's cave, 2026-12-23)
+
+The user on seven makers' seven paints: "All of their textures don't go with how the textures of the mummies or the infested miners are." A tone a facet with random darker squares reads as cut tan rock. So **one file paints the family's bone and every maker imports it** (`Enemies/Infested/coat.py`): pale cream (mean tone 2.4 to
+3.3, `python3 coat.py <Model>.bbmodel` measures it), thin growth lines that all run ONE way along the thing (across a limb, round a ring, along a plate's worn edge), edges worn pale, roots stained, a crack or two; never a lone square. Big plates: lines two pixels wide, six apart. Every other material is taken from the family's model that has it. `paint_sheet.py`
+lays the new one beside two mummies, two miners and the crawler at one scale: did one hand paint them all? Models.md 134.
+
 ### A thing 14 pixels tall on a faceted generator's blocks (the Spitter Pod's seed, 2026-12-13)
 
 `Assets/models/Abilities/SpitterSeed/pixel/seed_pixel.py` (plain Python, no Blender): it imports `../seed.py`, builds
@@ -1911,6 +1920,9 @@ by side). The screen is 1.0 x 0.625 studs on a model painted at 8 a stud.
 
 `Assets/models/Relics/kit5.py` (Models.md 131). How every new model is painted unless the user asks for another style
 (Models.md, "The house style"); the first six were called "awesome", after eighteen it was settled, then the passives and the potions were remade in it and passed.
+
+- **The paint runs on round every corner** (Models.md 135): the shared grid first, then the paint. A band, a ring, a liquid's line or an edge line that stops or steps at an edge of the mesh is a fault, however good
+  each side looks alone. Chance (a wobble, a dash) is still at the edges.
 
 - **Every face of 40 pixels or more has something drawn on it, and nothing is noise**: one tone never over 80% of it, lone pixels
   under about 3% of the model. The build prints both.

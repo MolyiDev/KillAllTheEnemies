@@ -18,8 +18,8 @@ GargoyleCore.CLIPS = table.freeze({
 	SwoopLeft = 87963085304535,
 	SwoopRight = 135224079322534,
 	Settle = 115289560679724,
-	Crumble = 110124321127660,
-	CrumbleAir = 126079802966997,
+	Crumble = 94702698311527,
+	CrumbleAir = 121471219658244,
 }) :: { [string]: number }
 
 -- Each clip's length and beats, in its own seconds (clips.json).

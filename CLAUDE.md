@@ -10,7 +10,7 @@ together into the **Game** place to survive escalating waves. Luau on `jecs` (EC
 
 The look is **not anime**: stud-style maps (LEGO-like bricks at real scale), a sleek modern UI, and **every model
 pixelated** (its texture painted in sharp pixels, sampled `Pixelated` in the game) **in the one house style** (Models.md, "The house style": any new model or
-texture, unless the user asks for another), at **one pixel
+texture, unless the user asks for another), **its pixels connected round every corner** (Models.md 135), at **one pixel
 size: 8 a stud as the game draws it** for what stands in the world, the packs' 20 for what is held (Models.md 90). The
 designer's UI spec is `UI Matt.rbxl`, inventoried in `UIMatt.md`. `Plan.md` is the status and what is still to do.
 **`Architecture.md` has each system's detail** (weapons, classes, equipment and paint, bosses, the lobby's rooms, the
@@ -32,14 +32,16 @@ bodies per mesh, tint vs Highlight flash) are why the enemy flash is a Highlight
 
 ### Places
 
-| | Place id (served by Rojo) | Old place (read only) |
-| --- | --- | --- |
-| Lobby (`lobby.project.json`) | 105859632802526 (the start place) | none: published over (`LobbyOld.rbxl`) |
-| Game (`game.project.json`) | 113327793187086 | 104435679031452 |
-| AFK (`afk.project.json`) | 74888852793140 | none |
+| | Place id (served by Rojo) | Test copy (served too) | Old place (read only) |
+| --- | --- | --- | --- |
+| Lobby (`lobby.project.json`) | 105859632802526 (the start place) | 98738088429658 | none: published over (`LobbyOld.rbxl`) |
+| Game (`game.project.json`) | 113327793187086 | 131663110055306 | 104435679031452 |
+| AFK (`afk.project.json`) | 74888852793140 | 122709818965099 | none |
 
-All five are in universe **10768635421**, owned by group **34796361**. Audio and animations play only in games their
-owner owns: anything uploaded by the earlier games' group (35115431) or a user needs this universe granted use of it
+The live places and the old one are in universe **10768635421**, the test copies in the private **10793605229** (its
+own saves and configs; no badge, pass or product of its own, and everybody in it gets the console), both owned by group
+**34796361**. Audio and animations play only in games their
+owner owns: anything uploaded by the earlier games' group (35115431) or a user needs each universe granted use of it
 (Open Cloud's asset permissions, through the Studio MCP's `open_cloud_invoke`) or a re-upload by 34796361. The old Game
 place holds an earlier version of this game: read its code and instances through the Studio MCP to see what to keep or
 improve; never serve Rojo into it or teleport to it. The earlier lobby is in `LobbyOld.rbxl` and its place's version
@@ -93,9 +95,12 @@ what every session needs comes here. This file stays under 40,000 characters.
 - **Studio without Rojo:** `tools/studio_push.py <project> <place> [roots]` builds a project's script trees in a place's
   Studio (never while Rojo is connected); `tools/studio_copy.py <from> <to> <path> <parent> ...` copies instances
   between two places' Studios. Places by name in `tools/studio_mcp.py`'s `PLACES`.
+- **Publishing to test:** `python3 tools/publish_test.py [lobby game afk]` sends the live places' latest saves to the test
+  universe (save in Studio first) and can reach no other. The same key could publish to the live game: never without
+  the user's yes.
 - **Configs:** `python3 tools/configs/upload.py [Key ...]` publishes `MainConfig.json` to the universe's Experience
-  Configs (no test universe yet: add it first in `UNIVERSES`), with `ROBLOX_CONFIGS_API_KEY_PROD` (or
-  `ROBLOX_CONFIGS_API_KEY`) from `.env` (`universe:read`, `universe:write`). A new key also needs an `EConfigKeys` entry
+  Configs (test first, then live; `--only test` or `--only prod` for one), with `ROBLOX_CONFIGS_API_KEY_TEST` / `_PROD`
+  (or `ROBLOX_CONFIGS_API_KEY`) from `.env` (`universe:read`, `universe:write`). A new key also needs an `EConfigKeys` entry
   and an observer. `--off` / `--on <Kind> "<Name>"`, `--live` and `--names` are the live switches.
 - **Sounds:** any new one is made as Sounds.md 8, "How a new sound is made here": read the move, measure, score what is
   seen, two or three named versions on the review page, ship what was reviewed. An enemy's are `Sounds.Enemies.<Type>`

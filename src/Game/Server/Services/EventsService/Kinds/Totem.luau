@@ -29,6 +29,7 @@ local EnemyWorld = require(ReplicatedStorage.GlobalShared.ECS.Worlds.EnemyWorld)
 local World = require(ReplicatedStorage.GlobalShared.ECS.Worlds.World)
 local Foot = require(script.Parent.Parent.Parent.Parent.Utils.navFoot)
 local mapRoom = require(script.Parent.Parent.Parent.Parent.Utils.mapRoom)
+local roofSites = require(script.Parent.Parent.Parent.Parent.Utils.roofSites)
 local Shares = require(script.Parent.Parent.Shares)
 local EEnemiesIds = require(ReplicatedStorage.Types.Enums.Data.EEnemiesIds)
 local EEventsIds = require(ReplicatedStorage.Types.Enums.Data.EEventsIds)
@@ -53,11 +54,13 @@ local Tune = table.freeze({
 	SPAWN_MIN_STUDS = 22,
 	SPAWN_MAX_STUDS = 34,
 	CLEAR_STUDS = 15,
-	SPAWN_TRIES = 10,
+	SPAWN_TRIES = 30,
 	-- The room it needs clear of the map's parts (mapRoom), ROOM_LIFT over its floor: its body (CursedTotem's, 5.25
 	-- across and 18 tall) and a step round it.
 	ROOM = Vector3.new(8, 18, 8),
 	ROOM_LIFT = 1,
+	-- Under a rock roof, the hole it asks to leave in it (boreHoles' Pod): rock of one height right across it, looked for first.
+	ROOF = table.freeze({ Mouth = 5.4, Corner = 7.6 }),
 	-- Game seconds from the floor's warning to the landing: the warning is the hitbox (TelegraphCore's rule), and a
 	-- player walking out of it is out of the blow.
 	FALL_SECONDS = 2.4,
@@ -173,6 +176,7 @@ end
 -- A floor for it to land on: SPAWN_MIN to SPAWN_MAX studs from a random standing player, CLEAR_STUDS from every one,
 -- with room on the map.
 local function pickLanding(): vector?
+	local uneven: vector? = nil
 	for _ = 1, Tune.SPAWN_TRIES do
 		local at = RoundService.PickSpawnPosition(Tune.SPAWN_MIN_STUDS, Tune.SPAWN_MAX_STUDS)
 		if not at then return nil end
@@ -185,10 +189,12 @@ local function pickLanding(): vector?
 				break
 			end
 		end
-		if isClear and mapRoom.IsClear(at, Tune.ROOM, Tune.ROOM_LIFT) then return at end
+		if not isClear or not mapRoom.IsClear(at, Tune.ROOM, Tune.ROOM_LIFT) then continue end
+		if roofSites.IsEvenOver(at, Tune.ROOF) then return at end
+		uneven = uneven or at
 	end
 
-	return nil
+	return uneven
 end
 
 -- Lets it fall now, to land near the party. Returns whether it did: not with one running, with nobody standing or no

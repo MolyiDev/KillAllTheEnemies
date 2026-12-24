@@ -144,8 +144,14 @@ local SAME_LEVEL = ArenaCore.MAX_STEP + 1
 -- path cost at most this many times its Hold), so it never stands still behind a wall; it walks back at BACK_PACE.
 local STAND_OFF_CLEAR = 1.6
 local BACK_PACE = 0.6
+-- A crowd thinner than this about its target (crowdWay's length: a share of 8 bodies all on one side) has no side to
+-- come round (TEnemy.Flank); one going round while it stands off looks this many studs ahead for floor.
+local FLANK_CROWD = 0.2
+local FLANK_LOOK = 3
 -- A body walking to its own spot (TTick.Goals) stops this near it.
 local GOAL_REACHED = 1.5
+-- Enemy seconds stepped so far, for the zigzags (TEnemy.Weave).
+local weaveClock = 0
 -- A flier's own height (TEnemyFlight.Spread) from its id, by the golden angle so neighbours differ.
 local GOLDEN_ANGLE = 2.39996
 
@@ -229,6 +235,9 @@ export type TTick = {
 	OutViews: { vector },
 	-- Sent every tick wherever they are, in a camera's view or not (bosses, treasure bodies: EnemyPacker.PackFiltered).
 	OutEveryTick: { boolean },
+	-- Whether a creature may start its own move (an attack of Kind "Own") on this target now, asked once its range allows
+	-- it. Optional: a harness's tick leaves it out (it always may).
+	MayStart: ((enemy: any, attackIndex: number, attack: TData.TEnemyAttack, targetId: number) -> boolean)?,
 	-- Deferred effects. A target id > 0 is a character, < 0 is -barricadeId.
 	OnAttackStarted: (
 		enemy: any,
@@ -281,6 +290,8 @@ local cbShoveX, cbShoveZ = 0, 0
 local cbStandOn = 0
 -- A flier ignores bodies wholly below it: it neither stands on their heads nor shoves them.
 local cbIsFlier = false
+-- It hangs over the crowd's heads (TEnemy.IsOverhead).
+local cbIsOverhead = false
 -- The ways off every body it stands on (flat, from each one's middle, summed as units): the way it walks off them.
 local cbStandX, cbStandZ = 0, 0
 
@@ -307,7 +318,8 @@ local swingHits: { number } = {}
 local function enemyCollisionCallback(neighbor: any)
 	if neighbor == cbEntity then return end
 	local info = HashRecords[neighbor] :: SpatialHash.RecordAABB
-	if not info then return end
+	if not info or info.isPassable then return end
+	if (info.isOverhead == true) ~= cbIsOverhead then return end
 	if info.y > cbPos.y + cbRadius * 2 then return end
 	if cbIsFlier and info.y + info.halfy * 2 < cbPos.y + 0.5 then return end
 	local dx = cbPos.x - info.x
@@ -432,8 +444,9 @@ end
 
 -- Whether a body standing at `standY` can go in a line from one point to another: floor it can step onto all the way,
 -- none of it walled. Checked every cell's length: a knock or a carry crosses several cells in a step and would
--- otherwise land past a wall's edge, inside it. A walk's step is one check.
-local function canWalk(fromX: number, fromZ: number, toX: number, toZ: number, standY: number): boolean
+-- otherwise land past a wall's edge, inside it. A walk's step is one check. `feetY` for a step taken in one tick: where its
+-- feet will be, which must reach the floor it ends on (shoved over two treads at once, a body fell through the stair).
+local function canWalk(fromX: number, fromZ: number, toX: number, toZ: number, standY: number, feetY: number?): boolean
 	local dx, dz = toX - fromX, toZ - fromZ
 	local lengthSq = dx * dx + dz * dz
 	local steps = if lengthSq <= navCell * navCell then 1 else math.ceil(sqrt(lengthSq) / navCell)
@@ -445,7 +458,7 @@ local function canWalk(fromX: number, fromZ: number, toX: number, toZ: number, s
 		y = readf32(navHeights, at * 4)
 	end
 
-	return true
+	return feetY == nil or y <= feetY + MAX_STEP
 end
 
 -- The way a body standing on others' heads (the collision query's cbStand*) walks off them, away from the middles of
@@ -861,6 +874,8 @@ return function(query: any, tick: TTick, aggroCounts: { [number]: number }): num
 	local barricadeCenters = tick.BarricadeCenters
 	local barricadePulls = tick.BarricadePulls
 	local dt = tick.Dt
+	weaveClock += dt
+	local mayStart = tick.MayStart
 	local gravityStep = GRAVITY * dt
 	local kForce = K_FORCE * dt
 	local fallOutY = (if grid then grid.MinY else ArenaCore.FlatY) - FALL_OUT_DEPTH
@@ -890,6 +905,22 @@ return function(query: any, tick: TTick, aggroCounts: { [number]: number }): num
 		enemyData
 	in query do
 		local data = enemyData :: TData.TEnemy
+		-- Part of the map (a crystal on the floor, or hung from the roof): it stands where it was put, whatever is under
+		-- it, and is only told to who sees it. The crowd is pushed off it as off any prop.
+		if data.IsScenery then
+			local kept: SpatialHash.RecordAABB? = HashRecords[entity] :: any
+			if kept then
+				kept.mass = mass
+				kept.isStill = true
+			end
+			written += 1
+			outIds[written] = instanceId
+			outPositions[written] = pos
+			outYaws[written] = yaw
+			outViews[written] = viewSphereOf(data)
+			outEveryTick[written] = false
+			continue
+		end
 		local flight = data.Flight
 		if hastes then
 			speed *= hastes[entity] or 1
@@ -925,6 +956,8 @@ return function(query: any, tick: TTick, aggroCounts: { [number]: number }): num
 		local targetId = 0
 		local targetX, targetY, targetZ = pos.x, pos.y, pos.z
 		local bestScore = math.huge
+		-- The chosen target's path cost itself, without the tally that spreads the crowd (AGGRO_SPREAD).
+		local targetCost = math.huge
 		local fallbackId = 0
 		local fallbackSq = math.huge
 		local fbX, fbY, fbZ = 0, 0, 0
@@ -958,6 +991,7 @@ return function(query: any, tick: TTick, aggroCounts: { [number]: number }): num
 			local score = if lureSq then cost * LURE_PULL else cost * (1 + AGGRO_SPREAD * (aggroCounts[id] or 0))
 			if score < bestScore then
 				bestScore = score
+				targetCost = cost
 				targetId = id
 				targetX, targetY, targetZ = feet.x, feet.y, feet.z
 			end
@@ -968,6 +1002,7 @@ return function(query: any, tick: TTick, aggroCounts: { [number]: number }): num
 		local focusFeet = if focusId then charFeet[focusId] else nil
 		if focusId and focusFeet then
 			bestScore = 0
+			targetCost = 0
 			targetId = focusId
 			targetX, targetY, targetZ = focusFeet.x, focusFeet.y, focusFeet.z
 		end
@@ -1145,6 +1180,9 @@ return function(query: any, tick: TTick, aggroCounts: { [number]: number }): num
 		-- Keeping its distance: still where the way is clear and near enough, walking back from one too near, its face on
 		-- its target throughout.
 		local standOff = data.StandOff
+		-- Whether the way is clear is the path's own cost. The tally on top of it reads as a wall in any real crowd, so a
+		-- mummy that stands off comes on through one (as it was tuned); a creature holds its distance.
+		local wayCost = if data.IsCreature then targetCost else bestScore
 		local pace = 1
 		local facesTarget = false
 		if
@@ -1154,7 +1192,7 @@ return function(query: any, tick: TTick, aggroCounts: { [number]: number }): num
 			and toLen > 1e-6
 			and toLen <= standOff.Hold
 			and abs(targetY - levelY) <= SAME_LEVEL
-			and bestScore <= standOff.Hold * STAND_OFF_CLEAR
+			and wayCost <= standOff.Hold * STAND_OFF_CLEAR
 		then
 			facesTarget = true
 			if toLen < standOff.Back then
@@ -1162,6 +1200,46 @@ return function(query: any, tick: TTick, aggroCounts: { [number]: number }): num
 				pace = BACK_PACE
 			else
 				pace = 0
+			end
+		end
+
+		-- Coming round the crowd (TEnemy.Flank): while it is near the line from its target to the middle of their crowd, its
+		-- way is bent round them, away from that line, and standing off it goes on round. Off the last tick's crowd.
+		local flank = data.Flank
+		if
+			flank
+			and targetId > 0
+			and not goal
+			and not isWindingUp
+			and trueLen > 1e-6
+			and trueLen <= flank.From
+			and abs(targetY - levelY) <= SAME_LEVEL
+			and wayCost <= trueLen * STAND_OFF_CLEAR
+		then
+			local ux, uz = -trueX / trueLen, -trueZ / trueLen
+			local way = crowdWay[targetId] or vector.zero
+			local crowd = vector.magnitude(way)
+			if crowd > FLANK_CROWD and (way.x * ux + way.z * uz) / crowd > cos(math.rad(flank.Degrees)) then
+				local across = way.x * uz - way.z * ux
+				local side = if abs(across) > 0.05
+					then (if across > 0 then 1 else -1)
+					elseif instanceId % 2 == 0 then 1
+					else -1
+				local roundX, roundZ = -uz * side, ux * side
+				if pace > 0 then
+					local bendX = walkDirX * (1 - flank.Bend) + roundX * flank.Bend
+					local bendZ = walkDirZ * (1 - flank.Bend) + roundZ * flank.Bend
+					local bend = sqrt(bendX * bendX + bendZ * bendZ)
+					if bend > 1e-6 then
+						walkDirX, walkDirZ = bendX / bend, bendZ / bend
+					end
+				elseif
+					not grid
+					or canWalk(pos.x, pos.z, pos.x + roundX * FLANK_LOOK, pos.z + roundZ * FLANK_LOOK, levelY)
+				then
+					walkDirX, walkDirZ = roundX, roundZ
+					pace = flank.Pace
+				end
 			end
 		end
 
@@ -1182,6 +1260,14 @@ return function(query: any, tick: TTick, aggroCounts: { [number]: number }): num
 			if outX ~= 0 or outZ ~= 0 then
 				walkDirX, walkDirZ = outX, outZ
 			end
+		end
+		-- A zigzag either side of its way, each body on its own beat (TEnemy.Weave), straight in for the bite.
+		local weave = data.Weave
+		if weave and trueLen > weave.Straight and not isWindingUp and not goal and not isInside then
+			local swing = math.sin((weaveClock / weave.Seconds + instanceId * SWING_SALT) * TAU)
+			local bend = math.rad(weave.Degrees) * swing
+			local c, s = cos(bend), math.sin(bend)
+			walkDirX, walkDirZ = walkDirX * c + walkDirZ * s, walkDirZ * c - walkDirX * s
 		end
 		local isStill = isWindingUp or lockedYaw ~= nil or isStunned or isAtGoal
 		local walkSpeed = if (hasTargets or isInside) and not isStill then speed * pace else 0
@@ -1261,6 +1347,7 @@ return function(query: any, tick: TTick, aggroCounts: { [number]: number }): num
 		if record then
 			record.mass = cbMass
 			record.isStill = speed <= 0
+			record.isOverhead = data.IsOverhead
 			record.vx = velocity.x
 			record.vz = velocity.z
 		end
@@ -1278,13 +1365,14 @@ return function(query: any, tick: TTick, aggroCounts: { [number]: number }): num
 		cbShoveX, cbShoveZ = 0, 0
 		cbStandOn = -math.huge
 		cbIsFlier = flight ~= nil
+		cbIsOverhead = data.IsOverhead == true
 		cbStandX, cbStandZ = 0, 0
 		-- Short of the separation ring's outer edge, where its push is weakest: reaching all of it cost 10% of the update
 		-- and moved the crowd's spacing by nothing measurable (tools/lune/sim.luau, 2026-10-24).
 		EnemiesSpatialHash:QueryRadius(pos.x, pos.z, (radius + CROWD_GAP) * SEP_RANGE, enemyCollisionCallback)
 		-- A body on an errand counts as the queue to the rest, so they give way to it where it pushes on.
 		if record then
-			record.isQueued = speed > 0 and (not cbYields or cbIsFront or cbIsQueued)
+			record.isQueued = speed > 0 and not cbIsOverhead and (not cbYields or cbIsFront or cbIsQueued)
 			record.blocked = cbBlocked
 		end
 		walkVelX, walkVelZ = cbWalkVelX, cbWalkVelZ
@@ -1343,7 +1431,7 @@ return function(query: any, tick: TTick, aggroCounts: { [number]: number }): num
 			local pdx = pos.x - feet.x
 			local pdz = pos.z - feet.z
 			local pdist2 = pdx * pdx + pdz * pdz
-			if pdist2 >= pMin * pMin or pdist2 <= 1e-6 then continue end
+			if pdist2 >= pMin * pMin or pdist2 <= 1e-6 or cbIsOverhead then continue end
 			if abs(feet.y - pos.y) > SAME_LEVEL then continue end
 			local pdist = sqrt(pdist2)
 			local pen = pMin - pdist
@@ -1451,12 +1539,16 @@ return function(query: any, tick: TTick, aggroCounts: { [number]: number }): num
 		-- slides along the edge instead of stopping dead. Measured from the floor it stands on, not its feet, so a jump
 		-- or a knock-up cannot carry it in.
 		if grid and node ~= NO_NODE and not isInside then
+			-- Asked of the position as it is stored, rounded to a float: squeezed to the edge of a cell, a body passed just
+			-- short of it, was stored on it, over no floor, and fell through the map.
+			local stored = vectorCreate(newX, 0, newZ)
+			newX, newZ = stored.x, stored.z
 			local standY = readf32(navHeights, node * 4)
 			local px, pz = pos.x, pos.z
-			if not canWalk(px, pz, newX, newZ, standY) then
+			if not canWalk(px, pz, newX, newZ, standY, newY) then
 				-- One axis kept at most, the longer when both are open, so it keeps the most of its step.
-				local canX = canWalk(px, pz, newX, pz, standY)
-				local canZ = canWalk(px, pz, px, newZ, standY)
+				local canX = canWalk(px, pz, newX, pz, standY, newY)
+				local canZ = canWalk(px, pz, px, newZ, standY, newY)
 				local keepsX = canX and (not canZ or abs(newX - px) >= abs(newZ - pz))
 				if not keepsX then
 					newX = px
@@ -1550,10 +1642,12 @@ return function(query: any, tick: TTick, aggroCounts: { [number]: number }): num
 					end
 				end
 				if not isReady then continue end
+				if attack.Kind == "Own" and mayStart and not mayStart(entity, index, attack, targetId) then continue end
 				local center = newPos
 				-- It faces its target from the first frame of the wind-up.
 				local faceYaw = if trueLen > 1e-6 then atan2(trueX, trueZ) else atan2(walkDirX, walkDirZ)
-				if attack.Kind ~= "Melee" then
+				-- A creature's own move with no area of its own keeps off nobody's warning: its kind warns as it goes.
+				if attack.Kind ~= "Melee" and (attack.Kind ~= "Own" or attack.Radius) then
 					local isBoss = data.IsBoss == true
 					local kind, size, width = TelegraphCore.ShapeOf(attack)
 					local feet = vectorCreate(targetX, targetY, targetZ)

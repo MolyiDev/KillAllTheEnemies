@@ -2,6 +2,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local EEnemiesIds = require(ReplicatedStorage.Types.Enums.Data.EEnemiesIds)
 local EShardsIds = require(ReplicatedStorage.Types.Enums.Data.EShardsIds)
+local MapFamilies = require(ReplicatedStorage.Types.Enums.MapFamilies)
 local TData = require(ReplicatedStorage.Types.TData)
 
 -- GDD 11: more health and a slower, readable strike. Not staggered by every hit. Off until the Heavy form is built
@@ -29,6 +30,7 @@ local data: TData.TEnemy = {
 	Attacks = {
 		{ Kind = "Melee", Range = 3, Delay = 1, Cooldown = 1.6, DamageScale = 1 },
 	},
+	Maps = MapFamilies.TOMB,
 	IntroRound = 5,
 	SpawnWeight = 2,
 	GoldDrop = 10,

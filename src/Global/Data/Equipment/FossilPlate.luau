@@ -11,7 +11,7 @@ local data: TData.TEquipment = {
 	Name = "Fossil Plate",
 	Enabled = true,
 	Slot = "Torso",
-	Rarity = "Uncommon",
+	Rarity = "Rare",
 	Description = "Ribs older than the city, and they keep growing back.",
 	Stats = { { Stat = "MaxHealth", Value = 25 } },
 	Trick = "BoneShield",
@@ -20,7 +20,7 @@ local data: TData.TEquipment = {
 	Icon = EIcons.LookFossilPlate,
 	Colors = { "Bone", "Wraps", "Crystals" },
 	Glow = "Crystals",
-	Drop = { Enemy = EEnemiesIds.TRex, Chance = 0.05 },
+	Drop = { Enemy = EEnemiesIds.TRex, Chance = 0.04 },
 	Set = "Tyrant",
 }
 

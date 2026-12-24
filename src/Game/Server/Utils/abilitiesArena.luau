@@ -93,10 +93,18 @@ local function landing(feet: vector, target: Vector3): vector
 	return feet
 end
 
-local function bodies(center: Vector3, radius: number, out: { any }): { any }
+-- `isBlow`: a blow landing there, which breaks what is part of the map too (Tags.Scenery); without it, monsters alone,
+-- for whatever picks who to go for.
+local function bodies(center: Vector3, radius: number, out: { any }, isBlow: boolean?): { any }
 	table.clear(out)
 	collecting = out
 	EnemiesSpatialHash:QueryRadiusAsPoints(center.X, center.Z, radius, collect)
+	if isBlow then return out end
+	for index = #out, 1, -1 do
+		if not EnemyWorld:has(out[index], Tags.Scenery) then continue end
+		out[index] = out[#out]
+		out[#out] = nil
+	end
 	return out
 end
 

@@ -5,15 +5,31 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerStorage = game:GetService("ServerStorage")
 local SoundService = game:GetService("SoundService")
 local Workspace = game:GetService("Workspace")
+local MapCrystalsCore = require(ReplicatedStorage.Shared.Core.MapCrystalsCore)
+local mapLight = require(script.Parent.mapLight)
+local mapRoom = require(script.Parent.mapRoom)
 local ESoundGroups = require(ReplicatedStorage.Types.Enums.Sounds.ESoundGroups)
 
 local arenaMap = {}
 
 local isPlaced = false
+-- The map that stands (MapsCore), nil with none placed or none of its name.
+local placedName: string? = nil
 local waiting: { thread } = {}
 -- Where the map puts the trader robot's stall: each piece's pivot by its name (StallCore.PIECES), nil for a map that
 -- places none.
 local stallPieces: { [string]: CFrame }? = nil
+
+-- The places the map keeps for what comes down to it (tools/maps/places.luau): each one's middle on the floor, turned as what
+-- stands there, by its name. Empty on a map that keeps none.
+local places: { [string]: CFrame } = {}
+-- Whether what comes to them drills in through a roof and out through the floor (tools/maps/bores.luau).
+local isRoofed = false
+-- The floor held for good, so nothing is ever set down on it: round each of the upgrade pod's places and, as one, round all
+-- the pods' (PODS past the furthest pod's middle), with their prompts' reach past that.
+local UPGRADE_RADIUS, UPGRADE_REACH = 12, 16
+local PODS_RADIUS, PODS_REACH = 8, 16
+local STALL_RADIUS = 26
 
 -- A map's own Sounds (PirateCove's cicadas) are ambience built in Studio with no bus: one with none plays straight to
 -- the output, past the volume settings (Sounds.md section 8, "What is heard first").
@@ -22,6 +38,45 @@ local function busSounds(map: Instance)
 	if not beds or not beds:IsA("SoundGroup") then return end
 	for _, descendant in map:GetDescendants() do
 		if descendant:IsA("Sound") and not descendant.SoundGroup then descendant.SoundGroup = beds end
+	end
+end
+
+local function hold(key: string, at: Vector3, radius: number, reach: number?)
+	mapRoom.Hold(key, vector.create(at.X, at.Y, at.Z), radius, reach)
+end
+
+local function readPlaces(map: Instance)
+	isRoofed = map:FindFirstChild("Bores") ~= nil
+	local folder = map:FindFirstChild("Places")
+	if not folder then return end
+	local pods: { Vector3 } = {}
+	local podsAt = Vector3.zero
+	for _, place in folder:GetChildren() do
+		if not place:IsA("PVInstance") then continue end
+		local frame = place:GetPivot()
+		places[place.Name] = frame
+		local kind = string.match(place.Name, "^%a+")
+		if kind == "Upgrade" then
+			hold(`Place{place.Name}`, frame.Position, UPGRADE_RADIUS, UPGRADE_REACH)
+		elseif kind == "Pod" then
+			table.insert(pods, frame.Position)
+			podsAt += frame.Position
+		end
+	end
+	if #pods > 0 then
+		podsAt /= #pods
+		local furthest = 0
+		for _, at in pods do
+			furthest = math.max(furthest, (at - podsAt).Magnitude)
+		end
+		hold("PlacePods", podsAt, furthest + PODS_RADIUS, furthest + PODS_REACH)
+	end
+	-- Under a roof the squad lands facing the stall's ground: a weapon pad straight ahead of them came up in the middle of
+	-- the shop.
+	local counter = if stallPieces then stallPieces.Counter else nil
+	local shredder = if stallPieces then stallPieces.Shredder else nil
+	if isRoofed and counter and shredder then
+		hold("StallGround", (counter.Position + shredder.Position) / 2, STALL_RADIUS)
 	end
 end
 
@@ -35,6 +90,7 @@ function arenaMap.Place(mapName: string)
 	local map = if maps then maps:FindFirstChild(mapName) else nil
 	if map then
 		busSounds(map)
+		mapLight.Apply(mapName)
 		-- Scenery outside the play area (the sea, far islands): out of the arena, so the bake's grid (the arena's
 		-- bounding box) and every ray at the arena skip it, and nothing walks or stands on it.
 		local backdrop = map:FindFirstChild("Backdrop")
@@ -50,7 +106,17 @@ function arenaMap.Place(mapName: string)
 			stallPieces = pieces
 			stall:Destroy()
 		end
+		readPlaces(map)
+		-- Its crystals' look is for who opens the map in Studio: every client draws its own at their Anchors
+		-- (MapCrystalsController).
+		local crystals = map:FindFirstChild(MapCrystalsCore.FOLDER)
+		for _, piece in if crystals then crystals:GetDescendants() else {} do
+			if piece:IsA("BasePart") and piece.Name ~= "Anchor" then piece:Destroy() end
+			if piece:IsA("Attachment") then piece:Destroy() end
+		end
+
 		map.Name = "Arena"
+		placedName = mapName
 		-- Whole on every client and never streamed out: each client bakes its own nav grid from it (TelegraphController).
 		map.ModelStreamingMode = Enum.ModelStreamingMode.Persistent
 		map.Parent = Workspace
@@ -67,6 +133,21 @@ end
 -- The map's own place for the trader robot's stall: each piece's pivot by its name, nil when it places none.
 function arenaMap.StallPieces(): { [string]: CFrame }?
 	return stallPieces
+end
+
+-- The place the map keeps by this name ("Pod3_1": the first of three pods; "Upgrade1" on; "Robot"), nil when it keeps none.
+function arenaMap.PlaceOf(name: string): CFrame?
+	return places[name]
+end
+
+-- Whether what comes to the map's places drills through its roof: it can come nowhere else.
+function arenaMap.IsRoofed(): boolean
+	return isRoofed
+end
+
+-- The name of the map that stands (MapsCore), nil for the flat floor.
+function arenaMap.Placed(): string?
+	return placedName
 end
 
 -- Yields until a map is placed: a character loaded sooner would miss the map's SpawnLocations.

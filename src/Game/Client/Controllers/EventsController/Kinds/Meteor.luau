@@ -6,7 +6,8 @@
 -- word in its number's place, a dud where it landed and the edge of its reach lit on the floor nearest the player, and
 -- what the HUD's shower panel (Bar) and the banners (OnStarted, OnEnded) show of it. The meteors and crystals are
 -- Utils/meteorPieces, the effects Utils/meteorFx; the server's crystal is a rig-less enemy (TEnemy.IsProp) every gun
--- and ability hits from within its HitReach.
+-- and ability hits from within its HitReach. Under a rock roof it is a rain of crystals (Utils/crystalRain): each grows out of the
+-- roof over its spot and comes down on it, one to be mined standing where it struck; Bar.IsRain says so to the HUD.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
@@ -19,6 +20,8 @@ local CameraController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.
 local DamageNumbersController =
 	require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.DamageNumbersController)
 local WeaponController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.WeaponController)
+local boreFx = require(script.Parent.Parent.Parent.Parent.Utils.boreFx)
+local crystalRain = require(script.Parent.Parent.Parent.Parent.Utils.crystalRain)
 local meteorFx = require(script.Parent.Parent.Parent.Parent.Utils.meteorFx)
 local meteorPieces = require(script.Parent.Parent.Parent.Parent.Utils.meteorPieces)
 local fovPunch = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.fovPunch)
@@ -30,6 +33,7 @@ local Components = require(ReplicatedStorage.GlobalShared.ECS.Components)
 local World = require(ReplicatedStorage.GlobalShared.ECS.Worlds.World)
 local getCharacterEntityFromPlayer =
 	require(ReplicatedStorage.GlobalShared.Utils.Functions.getCharacterEntityFromPlayer)
+local crystalRainTune = require(ReplicatedStorage.Shared.Utils.crystalRainTune)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local EEnemiesIds = require(ReplicatedStorage.Types.Enums.Data.EEnemiesIds)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
@@ -107,6 +111,8 @@ local Tune = table.freeze({
 	BURST_HOLD = 0.3,
 	-- The Gems' figure stands this far over the Gold's, which would cover it at the same height.
 	GEMS_LIFT = 3.5,
+	-- How long a crystal's fall off the roof is as its cue has it (MapCrystalFall): its end is the smash.
+	FALL_SOUND = 1.2,
 	-- The warning's call is heard only with this long left before the landing.
 	WARN_HEARD = 1.2,
 	-- A crystal's standing loop (CrystalHum) fades in over HUM_FADE_IN as it grows, and out as it ends: over
@@ -141,6 +147,8 @@ type TMeteor = {
 	Carrier: meteorFx.TCarrier?,
 	-- Its landing as drawn (its own clock), nil until it lands.
 	LandedAt: number?,
+	-- Under a rock roof, its crystal (nil for a meteor).
+	Drop: crystalRain.TDrop?,
 }
 
 -- A crystal's standing loop: the looped Sound PlayWorldNamed put on an Attachment at its middle, its Volume as the bank
@@ -206,6 +214,8 @@ Meteor.ESlot = ESlot
 -- -1 while it runs).
 Meteor.Bar = {
 	IsUp = false,
+	-- Off a rock roof: a rain of crystals.
+	IsRain = false,
 	Meteors = 0,
 	Landed = 0,
 	Slots = {} :: { TSlot },
@@ -414,6 +424,9 @@ local function dropMeteor(meteor: TMeteor)
 	local carrier = meteor.Carrier
 	if carrier then meteorFx.FreeCarrier(carrier) end
 	meteor.Carrier = nil
+	local drop = meteor.Drop
+	if drop then crystalRain.Free(drop) end
+	meteor.Drop = nil
 end
 
 -- A crystal's screen mark (EdgeMarkController), keyed by its body.
@@ -463,7 +476,7 @@ end
 -- ============================== A meteor
 
 -- Down as this client draws it: its warning flashing out, its rock gone into its crater, the blow and the view's
--- answer.
+-- answer (a crystal off the roof has its own of both).
 local function land(meteor: TMeteor)
 	if meteor.LandedAt then return end
 	meteor.LandedAt = meteorClock
@@ -483,12 +496,42 @@ local function land(meteor: TMeteor)
 
 	bar.Landed = math.min(bar.Landed + 1, bar.Meteors)
 	if meteor.HasCrystal then awaited[meteor.Id] = meteorClock + Tune.CRYSTAL_WAIT end
+	local drop = meteor.Drop
+	if drop then
+		crystalRain.Land(drop, meteorClock)
+		return
+	end
 
 	local hold = if meteor.HasCrystal then Tune.CRATER_CRYSTAL else Tune.CRATER_PLAIN
 	local crater = meteorFx.Land(meteor.At, meteor.Radius, meteor.HasCrystal, hold)
 	if meteor.HasCrystal then craters[meteor.Id] = crater end
 	play("MeteorLand", meteor.At)
 	feel(meteor.At, Tune.LAND_SHAKE, Tune.LAND_SHAKE_SECONDS, Tune.LAND_PUNCH, Tune.LAND_PUNCH_SECONDS)
+end
+
+-- One frame of a meteor's warning, `left` seconds before it lands: over its last WARN_SECONDS.
+local function stepWarning(meteor: TMeteor, left: number, dt: number)
+	if left <= 0 or left > meteor.WarnSeconds then return end
+	local warning = meteor.Warning
+	if not warning then
+		warning = meteorFx.NewWarning(meteor.Radius)
+		meteor.Warning = warning
+	end
+	local share = 1 - math.clamp(left / math.max(meteor.WarnSeconds, 1e-3), 0, 1)
+	meteorFx.DrawWarning(warning :: meteorFx.TWarning, meteor.At, meteor.Radius, share, left, dt)
+end
+
+-- One frame of a crystal off the roof at `now`, its frames added after `count`. Returns the new count.
+local function stepDrop(meteor: TMeteor, drop: crystalRain.TDrop, now: number, dt: number, count: number): number
+	local left = meteor.LandsAt - now
+	if not meteor.LandedAt then
+		stepWarning(meteor, left, dt)
+		if left <= 0 then land(meteor) end
+	end
+	local isOver
+	count, isOver = crystalRain.Step(drop, left, meteorClock, dt, reusableParts, reusableFrames, count)
+	if isOver then dropMeteor(meteor) end
+	return count
 end
 
 -- One frame of a meteor at `now` (the game clock): its warning, its fall over its last moment, its landing, and once
@@ -501,11 +544,7 @@ local function stepMeteor(meteor: TMeteor, now: number, dt: number)
 	end
 
 	local left = meteor.LandsAt - now
-	local warning = meteor.Warning
-	if warning then
-		local share = 1 - math.clamp(left / math.max(meteor.WarnSeconds, 1e-3), 0, 1)
-		meteorFx.DrawWarning(warning, meteor.At, meteor.Radius, share, left, dt)
-	end
+	stepWarning(meteor, left, dt)
 	if left <= 0 then
 		land(meteor)
 		return
@@ -633,13 +672,17 @@ function Meteor.Step()
 		table.remove(flashing, i)
 	end
 
-	for _, meteor in meteors do
-		stepMeteor(meteor, now, dt)
-	end
-
 	table.clear(reusableParts)
 	table.clear(reusableFrames)
 	local count = 0
+	for _, meteor in meteors do
+		local drop = meteor.Drop
+		if drop then
+			count = stepDrop(meteor, drop, now, dt, count)
+		else
+			stepMeteor(meteor, now, dt)
+		end
+	end
 	for instanceId, crystal in crystals do
 		count = stepCrystal(instanceId, crystal, now, dt, count)
 	end
@@ -661,15 +704,31 @@ function Meteor.Step()
 	end
 
 	meteorFx.Step(TimeCore.TimeScale)
+	-- What the roof throws as a crystal tears out of it, and its holes cooling.
+	if not bar.IsRain then return end
+	crystalRain.Scale(TimeCore.TimeScale)
+	boreFx.Step(TimeCore.TimeScale)
 end
 
 -- ============================== The server's word
+
+crystalRain.OnCue = play
+-- A fall of any length is the end of one take, whose end is the smash.
+crystalRain.OnFall = function(riding: BasePart, seconds: number)
+	local sound = SoundsCore.PlayNamedOnPart(SOUND_GROUP, "MapCrystalFall", riding)
+	if sound then sound.TimePosition = math.max(Tune.FALL_SOUND - seconds, 0) end
+end
+crystalRain.OnFeel = function(at: Vector3, how: Vector3)
+	local punch = if how.Z > 0 then how.Z else nil
+	feel(at, how.X, how.Y, punch, if punch then how.Y * 0.7 else nil)
+end
 
 ServerNetworkEvents.MeteorStarted.On(
 	function(yaw: number, count: number, crystalCount: number, landed: number, mined: number, burst: number)
 		forgetAll()
 		showerYaw = yaw
 		bar.IsUp = true
+		bar.IsRain = crystalRain.HasRoof()
 		bar.Meteors = count
 		bar.Landed = math.min(landed, count)
 		resetSlots(crystalCount, mined, burst)
@@ -685,20 +744,25 @@ ServerNetworkEvents.MeteorFalling.On(
 	function(id: number, at: Vector3, radius: number, seconds: number, hasCrystal: boolean)
 		local old = meteors[id]
 		if old then dropMeteor(old) end
+		local isRain = crystalRain.HasRoof()
 		meteors[id] = {
 			Id = id,
 			At = at,
 			Radius = radius,
 			LandsAt = TimeCore.GameClock + seconds,
-			WarnSeconds = seconds,
+			WarnSeconds = math.min(seconds, crystalRainTune.WARN_SECONDS),
 			HasCrystal = hasCrystal,
 			Way = wayOf(id),
-			Warning = meteorFx.NewWarning(radius),
+			Warning = nil,
 			Rock = nil,
 			Carrier = nil,
 			LandedAt = nil,
+			Drop = if isRain
+				then crystalRain.New(id, at, radius, seconds, meteorClock, if hasCrystal then facing(at) else nil)
+				else nil,
 		}
-		if seconds >= Tune.WARN_HEARD then play("MeteorWarn", at) end
+		-- One off the roof is heard growing.
+		if seconds >= Tune.WARN_HEARD and not isRain then play("MeteorWarn", at) end
 	end
 )
 
@@ -717,7 +781,22 @@ ServerNetworkEvents.MeteorCrystal.On(
 			dropHum(old)
 			meteorPieces.FreeCrystal(old.Drawn)
 		end
-		local drawn = meteorPieces.NewCrystal(instanceId, meteorId, at, facing(at), maxHealth)
+		-- The server lands a meteor on its own clock: one this client has not drawn down yet lands now.
+		local meteor = meteors[meteorId]
+		local isJustDown = meteor ~= nil and meteor.LandedAt == nil
+		if meteor then land(meteor) end
+		-- The very crystal that came off the roof stands; one a player finds standing is of its colours.
+		local drop = if meteor then meteor.Drop else nil
+		local struck, struckCrater = nil, nil
+		if drop then
+			struck, struckCrater = crystalRain.Take(drop)
+		end
+		local paletteName = if crystalRain.HasRoof() then crystalRain.PALETTE else nil
+		local drawn = struck
+			or meteorPieces.NewCrystal(instanceId, meteorId, at, facing(at), maxHealth, nil, paletteName)
+		if struck then
+			struck.InstanceId, struck.MaxHealth, struck.Health = instanceId, math.max(maxHealth, 1), maxHealth
+		end
 		drawn.Model.Parent = meteorFx.Folder()
 		meteorPieces.MineTo(drawn, stage, nil)
 		targetHits.Barren[instanceId] = true
@@ -726,7 +805,7 @@ ServerNetworkEvents.MeteorCrystal.On(
 		local crystal: TCrystal = {
 			Drawn = drawn,
 			BurstAt = TimeCore.GameClock + burstIn,
-			Crater = if old then old.Crater else nil,
+			Crater = struckCrater or (if old then old.Crater else nil),
 			Warning = nil,
 			GrowFxAt = nil,
 			HitFxAt = -math.huge,
@@ -749,11 +828,11 @@ ServerNetworkEvents.MeteorCrystal.On(
 			return
 		end
 
-		-- The server lands a meteor on its own clock: one this client has not drawn down yet lands now.
-		local meteor = meteors[meteorId]
-		local isJustDown = meteor ~= nil and meteor.LandedAt == nil
-		if meteor then land(meteor) end
 		awaited[meteorId] = nil
+		if struck then
+			startHum(crystal)
+			return
+		end
 		crystal.Crater = craters[meteorId] or crystal.Crater
 		craters[meteorId] = nil
 		local growAt = meteorClock + (if isJustDown then Tune.GROW_DELAY else 0)
@@ -848,6 +927,16 @@ ServerNetworkEvents.MeteorEnded.On(function(outcome: number, gold: number, gems:
 		-- A boss came: its meteors burn up in the sky, its crystals fizzle into the floor.
 		for _, meteor in meteors do
 			if meteor.LandedAt then continue end
+			local drop = meteor.Drop
+			if drop then
+				-- Its warning goes; its pieces fall where they were.
+				local warning = meteor.Warning
+				if warning then meteorFx.FreeWarning(warning) end
+				meteor.Warning = nil
+				meteor.LandedAt = meteorClock
+				crystalRain.Fizzle(drop, meteorClock)
+				continue
+			end
 			local rock = meteor.Rock
 			if rock then meteorFx.BurnUp(rock.Root.Position) end
 			dropMeteor(meteor)

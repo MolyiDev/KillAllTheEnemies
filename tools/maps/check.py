@@ -5,6 +5,7 @@
 Builds it, then: z-fights, spots out of every enemy's reach, floors a player cannot walk to, how much longer the crowd walks
 than the straight line, the real enemiesUpdate against a player on every awkward spot (--fast leaves it out; --plain: the map as sent, undressed: what is wrong with it), what it costs
 to draw, and pictures of it and of its routes, to be LOOKED AT. Exits 1 with what failed."""
+import collections
 import concurrent.futures
 import os
 import re
@@ -59,6 +60,12 @@ def main(argv):
 
     if "SHUT to players" in built:
         failed.append("an invisible wall shuts floor to players (CUT, CROSSED above)")
+    # A walled place is no part of the play area, so nothing below asks about it.
+    if "PLACE SHUT" in built:
+        failed.append("something lands where nobody can walk (PLACE SHUT above)")
+
+    # To be looked at: a sail and a cloth hang too.
+    print(lune("tools/maps/floating.luau", model).strip())
 
     reach = lune("tools/maps/reach.luau", ROOT, model, *spawn, spots)
     print(reach.strip())
@@ -79,19 +86,22 @@ def main(argv):
                 range(1, SLICES + 1)))
         text = "".join(parts)
         tried = sum(int(n) for n in re.findall(r"(\d+) spots, \d+ bodies each", text))
+        types = int(re.search(r"bodies each of (\d+) types", text)[1])
         hit = sum(int(n) for n in re.findall(r"hit at (\d+) of them", text))
         print(f"the horde: a player stood on {tried} spots, hit at {hit}")
         if hit < tried:
             failed.append("the horde never hit: " + "; ".join(re.findall(r"NEVER HIT (.*)", text)))
-        # A few wait their turn on open floor; the same place again and again is a snag.
-        held = {}
-        for count, x, z in re.findall(r"STUCK x(\d+) at (-?[\d.]+), -?[\d.]+, (-?[\d.]+)", text):
-            place = (round(float(x) / 10) * 10, round(float(z) / 10) * 10)
-            held[place] = held.get(place, 0) + int(count)
-        for place, count in sorted(held.items(), key=lambda item: -item[1]):
-            print(f"  {count} held near {place[0]}, {place[1]}")
-            if count >= 3:
-                failed.append(f"{count} bodies held near {place[0]}, {place[1]}: look for a neck or half a step there")
+        failed += [f"a body went through the floor: {fell}" for fell in re.findall(r"FELL (.*)", text)]
+        # A few wait their turn on open floor (more of them the more spots are tried); the same place again and again is a snag.
+        # So is one in a hundred of a single type there: a wide one is too few to show among them all (the Nest Walker's neck).
+        held = collections.defaultdict(collections.Counter)
+        for count, x, z, kind in re.findall(r"STUCK x(\d+) at (-?[\d.]+), -?[\d.]+, (-?[\d.]+) \((.+?),", text):
+            held[round(float(x) / 10) * 10, round(float(z) / 10) * 10][kind] += int(count)
+        for (x, z), kinds in sorted(held.items(), key=lambda item: -item[1].total()):
+            told = f"{kinds.total()} held near {x}, {z} ({', '.join(f'{count} {kind}' for kind, count in kinds.most_common())})"
+            print("  " + told)
+            if kinds.total() >= max(3, tried / 30) or max(kinds.values()) >= max(3, tried * BODIES / types / 100):
+                failed.append(told + ": look for a neck or half a step there")
 
     script = os.path.join(out, "count.luau")
     with open(script, "w") as handle:
@@ -100,7 +110,8 @@ def main(argv):
     os.remove(script)
     print(f"{drawn} parts drawn, {shadows} casting a shadow, {clear} see-through, {studless} solid ones with no studs")
 
-    subprocess.run([sys.executable, "tools/maps/render.py", model, os.path.join(out, "views")], cwd=ROOT, check=True)
+    subprocess.run([sys.executable, "tools/maps/render.py", model, os.path.join(out, "views")], cwd=ROOT, check=True,
+                   env={"MATERIALS": sent, **os.environ, "MAP": name})
     print(f"look at {out}/views/sheet.png and {out}/routes.png")
     print("FAILED:\n  " + "\n  ".join(failed) if failed else "passed; next: import.py, then live.py in a playtest")
     sys.exit(1 if failed else 0)

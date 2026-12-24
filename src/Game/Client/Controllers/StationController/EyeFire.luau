@@ -171,6 +171,8 @@ export type TEyeFire = {
 		Glare: number,
 	},
 	Dark: number,
+	-- Its catch is not heard: the scene has a sound of its own for it (the boss's story scenes).
+	IsSilent: boolean,
 }
 
 -- A place in the socket on the skull's `side` (its own frame): `at` ahead and toward the crown, `out` studs off his middle
@@ -252,8 +254,8 @@ local function newShed(corner: Part): ParticleEmitter?
 	return shed
 end
 
--- Lit in the sockets of the skull at `skull` seen from `lens`, the near one first.
-function EyeFire.New(skull: CFrame, lens: Vector3): TEyeFire
+-- Lit in the sockets of the skull at `skull` seen from `lens`, the near one first; `isSilent`: unheard as it catches.
+function EyeFire.New(skull: CFrame, lens: Vector3, isSilent: boolean?): TEyeFire
 	-- Glowing black, so no light of the place's shows on it.
 	local curtain = newPart("EyeDark", Workspace)
 	curtain.Material, curtain.Color = Enum.Material.Neon, BLACK
@@ -332,6 +334,7 @@ function EyeFire.New(skull: CFrame, lens: Vector3): TEyeFire
 			Glare = if air then air.Glare else 0,
 		},
 		Dark = 0,
+		IsSilent = isSilent == true,
 	}
 end
 
@@ -448,7 +451,7 @@ function EyeFire.Step(fire: TEyeFire, dt: number, skull: CFrame, lens: CFrame, s
 			for k, glint in eye.Glints do
 				fxBudget.Emit(glint, if k == 1 then 1 else Tune.GLINT_COUNT, heart)
 			end
-			if i == 1 then SoundsCore.PlayFlatNamed("Station.Photo", "EyeCatches") end
+			if i == 1 and not fire.IsSilent then SoundsCore.PlayFlatNamed("Station.Photo", "EyeCatches") end
 		end
 		draw(eye, heart, lens, math.max(1 - age / Tune.LINE_SECONDS, Tune.LINE_SURGE * surge * surge))
 		local flicker = math.sin(t * 9.3 + i * 2) * 0.6 + math.sin(t * 15.1 + i) * 0.4

@@ -1,6 +1,6 @@
--- Break the Crystals (PlanMissions.md section 2), the first mission and the easy one: giant crystals fall two at a time,
--- far apart, each on a later wave than the last pair; they are shot from any range and in any order, and nothing has a
--- timer. Each raises its own dead round it for as long as it stands, so a player who keeps one monster of the wave
+-- Break the Crystals (PlanMissions.md section 2), the first mission and the easy one: giant crystals come two at a time,
+-- far apart, each on a later wave than the last pair: out of the sky, or under a rock roof up out of the floor they are
+-- rooted in, the same blow either way. They are shot from any range and in any order, and nothing has a timer. Each raises its own dead round it for as long as it stands, so a player who keeps one monster of the wave
 -- alive is never left alone with them. What they raise pays nothing (Tags.Cursed) and crumbles as its crystal breaks;
 -- a crystal pays its breakers by the damage each dealt. The last one bursts and takes the whole crowd with it, its
 -- kills its breaker's. A pair is one stage (MissionsService), and the run's events, its upgrade pod and its bosses come
@@ -9,6 +9,7 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
+local Workspace = game:GetService("Workspace")
 local jecs = require(ReplicatedStorage.Packages.jecs)
 local NetworkMeta = require(ServerScriptService.GlobalServer.NetworkMeta)
 local CharacterService = require(script.Parent.Parent.Parent.CharacterService)
@@ -29,6 +30,7 @@ local EnemyWorld = require(ReplicatedStorage.GlobalShared.ECS.Worlds.EnemyWorld)
 local World = require(ReplicatedStorage.GlobalShared.ECS.Worlds.World)
 local Foot = require(script.Parent.Parent.Parent.Parent.Utils.navFoot)
 local mapRoom = require(script.Parent.Parent.Parent.Parent.Utils.mapRoom)
+local roofSites = require(script.Parent.Parent.Parent.Parent.Utils.roofSites)
 local EEnemiesIds = require(ReplicatedStorage.Types.Enums.Data.EEnemiesIds)
 local EEconomySources = require(ReplicatedStorage.Types.Enums.EEconomySources)
 local TData = require(ReplicatedStorage.Types.TData)
@@ -48,23 +50,33 @@ local Tune = table.freeze({
 	PAIR = 2,
 	TOTAL = 6,
 	PAY_SHARE = 0.5,
-	-- Where they land: SPAWN_MIN to SPAWN_MAX studs from a standing player, CLEAR_STUDS from every one and APART from
+	-- Where they come: SPAWN_MIN to SPAWN_MAX studs from a standing player, CLEAR_STUDS from every one and APART from
 	-- each other, SPAWN_TRIES floors tried; with none, the farthest apart of those tried (a small or crowded map).
 	SPAWN_MIN_STUDS = 28,
 	SPAWN_MAX_STUDS = 95,
 	CLEAR_STUDS = 20,
 	APART_STUDS = 75,
 	SPAWN_TRIES = 40,
+	-- Under a roof more are drawn: about one floor in four is level enough.
+	ROOT_TRIES = 160,
 	-- The room one needs clear of the map's parts (mapRoom), ROOM_LIFT over its floor, and its foot on the nav grid.
 	ROOM = Vector3.new(15, 18, 15),
 	ROOM_LIFT = 1,
 	FOOT_RADIUS = 6,
 	-- The floor it holds off whatever else lands: its body and a lane round it to fight in.
 	HOLD_STUDS = 14,
-	-- Game seconds from the floor's warning to its landing (the warning is the hitbox), the second's this much later.
+	-- Under a rock roof, the floor one bursts out of: level this far each way, as its hole is cut there (Client/Utils/boreHoles'
+	-- Root), and this far from any place the map keeps a hole of its own. Its cells are ROOT_CELL studs.
+	ROOT_LEVEL = 8,
+	ROOT_FLAT = 0.1,
+	ROOT_PLACES = 17,
+	ROOT_CELL = 2,
+	-- Its foot stays walled this long after it breaks: its hole stands open, then the floor falls back in (boreFx.Swallow).
+	PIT_SECONDS = 3.4,
+	-- Game seconds from the floor's warning to its coming (the warning is the hitbox), the second's this much later.
 	FALL_SECONDS = 2.6,
 	SECOND_AFTER = 1.1,
-	-- Its landing hurts a standing player within this flat radius and this far above or below it, for this much times
+	-- It hurts a standing player as it comes within this flat radius and this far above or below it, for this much times
 	-- the wave's damage scale (about a Heavy's fist), and throws the monsters within THROW_STUDS out and up.
 	LAND_RADIUS = 14,
 	LAND_HEIGHT = 7,
@@ -94,7 +106,7 @@ local Tune = table.freeze({
 	BURST_SPEED = 70,
 	-- Game seconds its end's show plays once a pair is down, past its burst's own run (Settles).
 	SETTLE_SECONDS = 1.6,
-	LAST_SETTLE_SECONDS = 3.2,
+	LAST_SETTLE_SECONDS = 3.6,
 	-- Its health is sent at most this often while blows land.
 	HEALTH_SECONDS = 0.1,
 })
@@ -102,12 +114,12 @@ local Tune = table.freeze({
 type TCrystal = {
 	-- Its place in the mission, 1 to TOTAL.
 	Slot: number,
-	-- Where it lands (its feet), and the game clocks it is let go and lands at.
+	-- Where it comes (its feet), and the game clocks it is warned from and comes at.
 	At: vector,
 	FallsAt: number,
 	LandsAt: number,
 	IsFalling: boolean,
-	-- Its body once down (nil while it falls), its health after the last blow counted and its max.
+	-- Its body once it stands (nil until then), its health after the last blow counted and its max.
 	Entity: jecs.Entity<any>?,
 	InstanceId: number,
 	Health: number,
@@ -136,6 +148,8 @@ local standing: { [number]: TCrystal } = {}
 local broken = 0
 local settlesAt = 0
 local doomed: { [jecs.Entity<any>]: TDoomed } = {}
+-- Holes broken ones left, their nodes walled until each clock.
+local pits: { { At: number, Nodes: { number } } } = {}
 local healthAccumulator = 0
 local random = Random.new()
 local reusablePool: { TData.TEnemy } = {}
@@ -163,13 +177,48 @@ local function isClear(at: vector): boolean
 	return true
 end
 
+-- `at` moved onto the ground's own cells, where one may burst up out of the floor: level ground all round it that no place
+-- kept by the map reaches into. nil where it may not.
+local function rootSpot(at: vector): vector?
+	local nav = ArenaCore.Nav
+	local arena = Workspace:FindFirstChild("Arena")
+	if not nav or not arena then return nil end
+	local cell = Tune.ROOT_CELL
+	local x, z = math.round(at.x / cell) * cell, math.round(at.z / cell) * cell
+	for offX = -Tune.ROOT_LEVEL, Tune.ROOT_LEVEL, cell do
+		for offZ = -Tune.ROOT_LEVEL, Tune.ROOT_LEVEL, cell do
+			local node = ArenaCore.NodeAt(nav, x + offX, at.y + Tune.ROOM_LIFT, z + offZ, 0)
+			if node == ArenaCore.NO_NODE then return nil end
+			if math.abs(ArenaCore.NodeHeight(nav, node) - at.y) > Tune.ROOT_FLAT then return nil end
+		end
+	end
+
+	local places = arena:FindFirstChild("Places")
+	if places then
+		for _, place in places:GetChildren() do
+			if not place:IsA("Model") then continue end
+			local away = place:GetPivot().Position
+			local far = math.max(math.abs(away.X - x), math.abs(away.Z - z))
+			if far < Tune.ROOT_PLACES then return nil end
+		end
+	end
+	return vector.create(x, at.y, z)
+end
+
 -- Two floors far apart, each with room for one on the map. nil with nobody standing or too little room.
 local function pickPair(): (vector?, vector?)
 	local spots: { vector } = {}
 	local bestA: vector?, bestB: vector?, bestApart = nil, nil, 0
-	for _ = 1, Tune.SPAWN_TRIES do
+	-- Nothing falls under a rock roof: they come up out of the floor.
+	local isRooted = roofSites.HasRoof()
+	for _ = 1, if isRooted then Tune.ROOT_TRIES else Tune.SPAWN_TRIES do
 		local at = RoundService.PickSpawnPosition(Tune.SPAWN_MIN_STUDS, Tune.SPAWN_MAX_STUDS)
 		if not at then return nil, nil end
+		if isRooted then
+			local root = rootSpot(at)
+			if not root then continue end
+			at = root
+		end
 		if not isClear(at) or not mapRoom.IsClear(at, Tune.ROOM, Tune.ROOM_LIFT) then continue end
 		for _, other in spots do
 			local apart = vector.magnitude(at - other)
@@ -213,6 +262,22 @@ local function drop(crystal: TCrystal)
 	Foot.Free(crystal.Nodes)
 end
 
+-- One broken over the hole it came out of: the crowd walks round that until its floor is back.
+local function leavePit(crystal: TCrystal, now: number)
+	if #crystal.Nodes == 0 or not roofSites.HasRoof() then return end
+	table.insert(pits, { At = now + Tune.PIT_SECONDS, Nodes = crystal.Nodes })
+	crystal.Nodes = {}
+end
+
+local function stepPits(now: number)
+	for index = #pits, 1, -1 do
+		local pit = pits[index]
+		if now < pit.At then continue end
+		table.remove(pits, index)
+		Foot.Free(pit.Nodes)
+	end
+end
+
 -- Every body in `bodies` goes as a burst from `at` running out at `speed` reaches it, a kill of `by`'s. Returns the
 -- game seconds the last one takes.
 local function doom(bodies: { jecs.Entity<any> }, at: vector, speed: number, now: number, by: jecs.Entity<any>?): number
@@ -231,6 +296,7 @@ end
 -- It is over, broken (or the console's end of the stage, `isPaid` false): told, paid, its dead gone with it, and the
 -- mission's last takes every body on the map but a boss and what an event stood.
 local function breakOne(crystal: TCrystal, now: number, isPaid: boolean)
+	leavePit(crystal, now)
 	drop(crystal)
 	broken += 1
 	local isLast = broken >= Tune.TOTAL
@@ -268,7 +334,7 @@ local function collectBody(enemyEntity: jecs.Entity<any>)
 	reusableBodies[#reusableBodies + 1] = enemyEntity
 end
 
--- Down: its body stands where it fell, the players in the warning are hurt and the monsters round it thrown.
+-- It comes: its body stands there, the players in the warning are hurt and the monsters round it thrown.
 local function land(crystal: TCrystal, now: number)
 	local round = math.max(RoundService.Round, 1)
 	local healthScale = RoundCore.GetSummonHealthScale(round, #Players:GetPlayers())
@@ -277,7 +343,7 @@ local function land(crystal: TCrystal, now: number)
 	if RoundService.MakeRoom(1) then
 		instanceId, entity = EnemiesService.Spawn(EEnemiesIds.GiantCrystal, crystal.At, healthScale, 1, 1)
 	end
-	-- No room even from the crowd (a console horde at the cap): it comes down again in a moment.
+	-- No room even from the crowd (a console horde at the cap): it comes again in a moment.
 	if not instanceId or not entity then
 		crystal.IsFalling = false
 		crystal.FallsAt = now + 1
@@ -374,7 +440,7 @@ local function raise(crystal: TCrystal, now: number)
 	local spots: { vector } = {}
 	for _ = 1, wanted do
 		if not EnemiesService.HasRoom() then break end
-		local enemyData = RoundCore.Draw(reusablePool, weight, random:NextNumber())
+		local enemyData = EnemiesService.Room(RoundCore.Draw(reusablePool, weight, random:NextNumber()), reusablePool)
 		local at = pickRaise(crystal)
 		if not enemyData or not at then continue end
 		local instanceId, entity = EnemiesService.Spawn(
@@ -406,7 +472,7 @@ local function stepCrystal(crystal: TCrystal, now: number, isHealthDue: boolean)
 		return
 	end
 
-	-- Rooted, but a crowd's press could still nudge it: it stands where it fell (its height is the movement update's).
+	-- Rooted, but a crowd's press could still nudge it: it stands where it came (its height is the movement update's).
 	local position = EnemyWorld:get(entity, Components.Position)
 	if position and (position.x ~= crystal.At.x or position.z ~= crystal.At.z) then
 		EnemyWorld:set(entity, Components.Position, vector.create(crystal.At.x, position.y, crystal.At.z))
@@ -450,7 +516,7 @@ end
 
 -- ============================== A stage (MissionsService/Types)
 
--- Lets pair `index` fall. Returns whether it did: not with one standing, nobody standing, or no two floors far enough
+-- Lets pair `index` come. Returns whether it did: not with one standing, nobody standing, or no two floors far enough
 -- apart.
 function Crystals.Start(index: number): (boolean, string?)
 	if next(standing) ~= nil then return false, "a pair of crystals is standing." end
@@ -499,6 +565,7 @@ end
 
 function Crystals.Step(now: number, dt: number)
 	stepDoomed(now)
+	stepPits(now)
 	if next(standing) == nil then return end
 	healthAccumulator += dt
 	local isHealthDue = healthAccumulator >= Tune.HEALTH_SECONDS
@@ -526,6 +593,10 @@ function Crystals.Reset()
 		drop(crystal)
 		if entity and EnemyWorld:contains(entity) then EnemiesService.Remove(entity, true) end
 	end
+	for _, pit in pits do
+		Foot.Free(pit.Nodes)
+	end
+	table.clear(pits)
 	table.clear(doomed)
 	broken = 0
 	settlesAt = 0

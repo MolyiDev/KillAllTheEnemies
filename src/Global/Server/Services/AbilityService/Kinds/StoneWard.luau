@@ -40,7 +40,7 @@ local function land(statue: Statues.TStatue)
 	local count = 0
 
 	table.clear(struck)
-	for _, body in field.Bodies(at, radius + GargoyleCore.HALF, candidates) do
+	for _, body in field.Bodies(at, radius + GargoyleCore.HALF, candidates, true) do
 		local feet = field.Feet(body)
 		if not feet or math.abs(feet.y - at.Y) > HEIGHT or not field.IsLiving(body) then continue end
 		count += 1

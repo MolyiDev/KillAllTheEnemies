@@ -90,4 +90,11 @@ DataCore.Events = collect(ReplicatedStorage.Data.Events, true) :: TCollection<TD
 DataCore.Missions = collect(ReplicatedStorage.Data.Missions, true) :: TCollection<TData.TMission>
 DataCore.Relics = collect(ReplicatedStorage.Data.Relics, true) :: TCollection<TData.TRelic>
 
+-- The type an enemy counts as (TEnemy.VersionOf): the Broken and the Crystal T-Rex are the T-Rex to the index, the orders,
+-- the achievements, the drops and the titles.
+function DataCore.KindOf(enemyId: number): number
+	local data = DataCore.Enemies.ById[enemyId]
+	return if data and data.VersionOf then data.VersionOf else enemyId
+end
+
 return table.freeze(DataCore)

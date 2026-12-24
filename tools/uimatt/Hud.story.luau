@@ -7,12 +7,13 @@
 -- slots after it (Bought: four at rest, the second a stack of three, BoughtFull: nine, BoughtGot: a fifth flying in,
 -- BoughtStack: a copy of the third flying onto it, BoughtUsed: the third cast and the row closing up, BoughtStackUsed: a
 -- copy cast off the stack, BoughtLast: the only one cast and the gun back in the middle, BoughtDenied) and the squad's
--- announcements (Nuke, Heal), a bought Gold pack (GoldPack, GoldPackBig), the Gold counter fed by kills (Coins, and
+-- announcements (Nuke, Heal, Revive, Joined, and BossNuke under a boss's bar with a long name), a bought Gold pack (GoldPack, GoldPackBig), the Gold counter fed by kills (Coins, and
 -- CoinsBig for a big streak), a wave's pay (WavePay), Gold spent (Spend) and a purchase refused for want of it (Broke),
 -- CHARGE NOW bought (UltBought from 62%,
 -- UltBoughtEmpty from nothing), CHARGE NOW coming in as wave 11 starts (ChargeArrive) and going as the meter fills
 -- (ChargeLeave), a order finished (Order, OrderWeekly,
--- OrderLong), an achievement finished (Achievement, Rare; AchievementMythic; AchievementLong, the longest name, Rare),
+-- OrderLong), an achievement finished (Achievement, Rare; AchievementMythic; AchievementLong, the longest name, Rare;
+-- AchievementTitle, the longest rarity with a title; AchievementAura, the longest prizes: an aura and a title),
 -- a difficulty opened (DifficultyHard, DifficultyNightmare, DifficultyHell; DifficultyAfter, behind EXTINCT),
 -- the countdown's last beats (Go: 1, GO, then the wave starts) and the squad screen's (Squad opens it,
 -- SquadKill opens it and scores on the second row a second later, SquadClose shuts it, SquadJoin opens it with two and
@@ -40,7 +41,7 @@
 -- a pile is dug out, then a chest is found), HuntHurry (its last seconds tick red as a pile goes) and HuntFound (the
 -- last chest found: ALL FOUND!, it leaves and the closing banner lands where it stood, its Gold counted up). The meteor
 -- shower's own panel (MeteorPanel): Meteor (it streaks in, meteors thump it down, a crystal comes up and is chipped for
--- Gold), MeteorFuse (crystals beating over their fuses, one running red bursts, another comes up) and MeteorMined (the
+-- Gold; Rain, RainFuse and RainMined are the three under a rock roof), MeteorFuse (crystals beating over their fuses, one running red bursts, another comes up) and MeteorMined (the
 -- last crystals mined out: ALL MINED!, it leaves and the closing banner lands where it stood). The Gem Drill's own
 -- panel (DrillPanel): Drill (it lands, digs, is bitten and jams, strikes a vein for Gems and Gold) and DrillJackpot
 -- (its last vein struck: JACKPOT!, it leaves and the closing banner lands where it stood). The Hot Potato's own panel
@@ -52,7 +53,9 @@
 -- rolling up past 12 into WOODEN) and SiegeDone (RARE punched in, CRYSTAL HELD! and the closing banner where it stood).
 -- The run's mission (MissionPanel): Mission (its plate lands with its banner, then opens on a pair of crystals as they
 -- fall), MissionBroken (the pair shot down, one broken and then the other: its count punched, and it closes) and
--- MissionDone (the last one: DONE! and the pods' banner); DrillFuel (the drill's plate: this player walks into its ring
+-- MissionDone (the last one: DONE! and the pods' banner); RexAmbush, RexCracked and RexGone (the T-Rex's: he comes for his
+-- back's armor and is shot, it cracks, or he goes under with it whole), and on the boss's bar BossArmor, BossArmorBreak and
+-- BossHeart (his segments named, two of them cracked; his back breaking off; only his heart left); DrillFuel (the drill's plate: this player walks into its ring
 -- and its fuel climbs, bitten the while) and DrillDown (bitten down, then repaired from inside its ring).
 -- The Crusher's own panel (CrusherPanel): Crusher (it lands, charges as the crowd under it climbs, is armed: SHOOT IT!,
 -- and slams, a pip lit and its Gold rolled up), CrusherDone (its last slam: ALL CRUSHED!, the banner where it stood) and
@@ -256,10 +259,21 @@ end
 
 local LADDER = GunsCore.STARTER_LADDER
 local MOMENT_AT = 0.2
+-- The achievement each Achievement moment tells of (AchievementsCore's Ids).
+local ACHIEVEMENT_IDS = { AchievementMythic = 30, AchievementLong = 15, AchievementTitle = 27, AchievementAura = 25 }
 -- An event's banner is read this long before its bar comes on (HudController's EVENT_READ); the totem's comes on as it
 -- lands, sooner here than in a match so a film holds the flight and the fill.
 local EVENT_READ = 1.25
 local TOTEM_LANDS = 1.4
+-- The squad's announcements of what somebody did, BossNuke with a boss up over it, the
+-- longest name and the most kills.
+local DEEDS = {
+	Nuke = { Kind = "Nuke", Name = "Molyi", Count = 137 },
+	BossNuke = { Kind = "Nuke", Name = "Dragonslayer_99_XxX", Count = 740 },
+	Heal = { Kind = "Heal", Name = "Molyi", Count = 0 },
+	Revive = { Kind = "Revive", Name = "Molyi", Count = 0 },
+	Joined = { Kind = "Joined", Name = "Dragonslayer99", Count = 0 },
+}
 
 -- The gun models' meshes cannot be fetched offline, so the starter guns are swapped for silhouettes of plain parts
 -- (barrel, body, grip, stock), each a different length so the swap reads. SmoothPlastic, since the viewport worker
@@ -489,6 +503,7 @@ local function state(phase: string, moment: string)
 			DropWonAt = { source(-math.huge), source(-math.huge), source(-math.huge), source(-math.huge) },
 			Treasure = source(nil),
 			Event = source(nil),
+			Armor = source(nil),
 			Escaped = source(false),
 			Seconds = source(-1),
 			IsDigging = source(false),
@@ -527,6 +542,7 @@ local function state(phase: string, moment: string)
 			GotAt = source(-math.huge),
 			GotIndex = source(1),
 			From = source(nil),
+			FromSize = source(nil),
 			UsedAt = source(-math.huge),
 			UsedIndex = source(1),
 			Used = source(nil),
@@ -658,6 +674,7 @@ local function state(phase: string, moment: string)
 			KillsAt = source(-math.huge),
 		},
 		Meteor = {
+			IsRain = source(false),
 			At = source(-math.huge),
 			EndedAt = source(-math.huge),
 			Outcome = source(-1),
@@ -857,7 +874,10 @@ return {
 			"Swap",
 			"Nuke",
 			"NukeIdle",
+			"BossNuke",
 			"Heal",
+			"Revive",
+			"Joined",
 			"HealthBuy",
 			"HealthMaxed",
 			"Boss",
@@ -867,6 +887,9 @@ return {
 			"BossFall",
 			"BossOwned",
 			"BossShield",
+			"BossArmor",
+			"BossArmorBreak",
+			"BossHeart",
 			"Way",
 			"WayFull",
 			"Treasure",
@@ -885,6 +908,9 @@ return {
 			"Meteor",
 			"MeteorFuse",
 			"MeteorMined",
+			"Rain",
+			"RainFuse",
+			"RainMined",
 			"Drill",
 			"DrillJackpot",
 			"Potato",
@@ -901,6 +927,9 @@ return {
 			"MissionDone",
 			"DrillFuel",
 			"DrillDown",
+			"RexAmbush",
+			"RexCracked",
+			"RexGone",
 			"EnemiesLeft",
 			"EnemiesLeftBanner",
 			"EnemiesLeftBoss",
@@ -921,6 +950,7 @@ return {
 			"Bought",
 			"BoughtFull",
 			"BoughtGot",
+			"BoughtHanded",
 			"BoughtUsed",
 			"BoughtLast",
 			"BoughtDenied",
@@ -947,6 +977,8 @@ return {
 			"Achievement",
 			"AchievementMythic",
 			"AchievementLong",
+			"AchievementTitle",
+			"AchievementAura",
 			"DifficultyAfter",
 			"DifficultyHard",
 			"DifficultyNightmare",
@@ -969,6 +1001,7 @@ return {
 		cardsLandAt = if moment == "SquadKindsLand" then math.huge else -math.huge
 		local hudState = state(props.controls.Phase(), moment)
 		hudState.IsFirstPerson(props.controls.FirstPerson())
+		if props.controls.FirstPerson() then hudState.Vital.BarAt(Hotbar.HEALTH) end
 		if props.controls.Downed() then
 			hudState.Downed(table.freeze({
 				{ DisplayName = "Player2" },
@@ -1080,16 +1113,17 @@ return {
 			if held > 1 then counts[2] = 3 end
 			charges.Abilities(list)
 			charges.Counts(counts)
-			if moment == "BoughtGot" or moment == "BoughtStack" then
+			if moment == "BoughtGot" or moment == "BoughtHanded" or moment == "BoughtStack" then
 				task.delay(MOMENT_AT, function()
 					local more, moreCounts = table.clone(list), table.clone(counts)
-					local index = if moment == "BoughtGot" then #list + 1 else 3
+					local index = if moment == "BoughtStack" then 3 else #list + 1
 					more[index] = BOUGHT[index]
 					moreCounts[index] = (counts[index] or 0) + 1
 					charges.Abilities(more)
 					charges.Counts(moreCounts)
 					charges.GotIndex(index)
 					charges.From(UDim2.fromOffset(1500, 520))
+					charges.FromSize(if moment == "BoughtHanded" then 180 else nil)
 					charges.GotAt(os.clock())
 				end)
 			elseif moment == "BoughtUsed" or moment == "BoughtLast" or moment == "BoughtStackUsed" then
@@ -1112,10 +1146,10 @@ return {
 				charges.DeniedIndex(3)
 				charges.DeniedAt(at)
 			end
-		elseif moment == "Nuke" or moment == "Heal" then
-			hudState.Announce.Kind(moment)
-			hudState.Announce.Name("Molyi")
-			hudState.Announce.Count(137)
+		elseif DEEDS[moment] then
+			hudState.Announce.Kind(DEEDS[moment].Kind)
+			hudState.Announce.Name(DEEDS[moment].Name)
+			hudState.Announce.Count(DEEDS[moment].Count)
 			hudState.Announce.At(at)
 		elseif moment == "Hunt" or moment == "HuntHurry" or moment == "HuntFound" then
 			-- As HudController's updateHunt and the controller's signals stamp it: three players, 15 piles.
@@ -1168,7 +1202,16 @@ return {
 					hudState.Announce.At(os.clock() + HuntPanel.LEAVE_SECONDS)
 				end)
 			end
-		elseif moment == "Meteor" or moment == "MeteorFuse" or moment == "MeteorMined" then
+		elseif
+			moment == "Meteor"
+			or moment == "MeteorFuse"
+			or moment == "MeteorMined"
+			or string.match(moment, "^Rain")
+		then
+			-- Under a rock roof: the same three as a rain of crystals.
+			local isRain = string.match(moment, "^Rain") ~= nil
+			hudState.Meteor.IsRain(isRain)
+			moment = string.gsub(moment, "^Rain", "Meteor")
 			-- As HudController's syncMeteor and the controller's signals stamp it: three players, 18 meteors, 5
 			-- crystals.
 			local shower = hudState.Meteor
@@ -1277,8 +1320,8 @@ return {
 					later(2.6, function()
 						shower.Outcome(0)
 						shower.EndedAt(os.clock())
-						hudState.Announce.Kind("MeteorDone")
-						hudState.Announce.Name("METEOR SHOWER")
+						hudState.Announce.Kind(if isRain then "RainDone" else "MeteorDone")
+						hudState.Announce.Name(if isRain then "CRYSTAL RAIN" else "METEOR SHOWER")
 						hudState.Announce.Count(shower.Gold())
 						hudState.Announce.Second(12)
 						hudState.Announce.At(os.clock() + MeteorPanel.LEAVE_SECONDS)
@@ -1527,6 +1570,50 @@ return {
 					end)
 				end
 			end
+		elseif moment == "RexAmbush" or moment == "RexCracked" or moment == "RexGone" then
+			-- As MissionsController's Kinds/TRex writes its bar: he comes for the piece after the ones cracked, is shot, and
+			-- cracks or goes under with it whole.
+			local seen: any = missionSeen.Pair
+			seen.Places = { { State = 0, Health = 1 } }
+			seen.Piece = 2
+			seen.Stand = 0
+			missionSeen.Goal.Id = 3
+			missionSeen.Goal.Done = 1
+			local function later(seconds: number, change: () -> ())
+				task.delay(MOMENT_AT + seconds, change)
+			end
+			if moment == "RexAmbush" then
+				later(0.2, function()
+					seen.IsUp = true
+					MissionPanel.Started(hudState, seen, os.clock())
+				end)
+				for step = 1, 14 do
+					later(0.8 + step * 0.12, function()
+						seen.Places[1].Health = 1 - step * 0.045
+					end)
+				end
+			else
+				seen.IsUp = true
+				seen.Places[1].Health = 0.24
+				MissionPanel.Started(hudState, seen, startedAt - 20)
+				later(0.4, function()
+					local isCracked = moment == "RexCracked"
+					seen.Stand = if isCracked then 1 else 2
+					if isCracked then
+						seen.Places[1].Health = 0
+						missionSeen.Goal.Done = 2
+						hudState.Announce.Kind("TRexCracked")
+						hudState.Announce.Name("BACK CRACKED")
+						hudState.Announce.Count(0)
+						hudState.Announce.At(os.clock())
+					end
+					MissionPanel.Sync(hudState, missionSeen.Goal, seen, os.clock(), 0, true, function(source, now)
+						source(now)
+					end, function() end)
+					MissionPanel.Ended(hudState, true, os.clock())
+					seen.IsUp = false
+				end)
+			end
 		elseif moment == "DrillFuel" or moment == "DrillDown" then
 			-- As MissionsController's stage comes on and megaDrillShow.Bar is written.
 			local seen = missionSeen.Pair
@@ -1743,7 +1830,7 @@ return {
 			hudState.Announce.At(at)
 		elseif moment == "TreasureJackpot" then
 			task.delay(MOMENT_AT + 0.6, function()
-				Announce.FromBar(hudState, "GoldDown", "GOLD ZOMBIE DOWN", 486, os.clock())
+				Announce.FromBar(hudState, "GoldDown", "GOLD ZOMBIE", 486, os.clock())
 			end)
 		elseif string.sub(moment, 1, 5) == "Order" then
 			-- A daily order, a weekly one, and the longest title on either board.
@@ -1752,7 +1839,7 @@ return {
 			hudState.Order.Id(id)
 			hudState.Order.At(at)
 		elseif string.sub(moment, 1, 11) == "Achievement" then
-			local id = if moment == "AchievementMythic" then 30 elseif moment == "AchievementLong" then 15 else 13
+			local id = ACHIEVEMENT_IDS[moment] or 13
 			hudState.Order.Board(OrderToast.ACHIEVEMENT)
 			hudState.Order.Hold(OrderToast.HoldOf(OrderToast.ACHIEVEMENT, false))
 			hudState.Order.Id(id)
@@ -2060,8 +2147,21 @@ return {
 		end
 		local isBossMoment = string.sub(moment, 1, 4) == "Boss"
 		local function bossShare(t: number): (number, number)
-			if moment == "Boss" or moment == "BossShield" or moment == "BossOwned" or moment == "BossShare" then
+			if
+				moment == "Boss"
+				or moment == "BossShield"
+				or moment == "BossOwned"
+				or moment == "BossShare"
+				or moment == "BossNuke"
+			then
 				return 0.62, 0.18
+			end
+			if moment == "BossArmor" then return 0.93, 0.05 end
+			if moment == "BossHeart" then return 0.17, 0.5 end
+			-- His back breaks off: a stream of hits past its line.
+			if moment == "BossArmorBreak" then
+				local share = 0.53 - 0.006 * math.clamp(math.floor((t - MOMENT_AT) * 10), 0, 12)
+				return share, 0.4
 			end
 			if moment == "BossArrive" or moment == "WayFull" then return 1, 0 end
 			if moment == "BossFight" then
@@ -2284,7 +2384,9 @@ return {
 				and not (moment == "BossFall" and t >= MOMENT_AT + 0.6)
 			local share, mine = bossShare(t)
 			seen.DataId = if isUp then 1 else 0
-			seen.Name = if isUp then "The Cove King" else ""
+			local isRex = moment == "BossArmor" or moment == "BossArmorBreak" or moment == "BossHeart"
+			seen.Name = if not isUp then "" elseif isRex then "Crystal T-Rex" else "The Cove King"
+			seen.Cracked = if isRex then 2 else nil
 			seen.Share = if isUp then share else 0
 			-- A squadmate leads until the local player's part passes theirs. The parts come ten times a second, as the
 			-- server sends them.
@@ -2506,7 +2608,7 @@ return {
 			radio.SetBar(function(): number
 				return 0.1
 			end, function(): number
-				return Gold.HEIGHT + GooberBench.Line.OVER_GOLD
+				return Gold.HEIGHT + GooberBench.Line.Raised + GooberBench.Line.OVER_GOLD
 			end)
 			local sheets = GooberBench.Sheets
 			local face = GooberBench.Face.New(os.clock, {

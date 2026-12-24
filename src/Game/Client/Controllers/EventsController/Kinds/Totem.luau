@@ -16,6 +16,7 @@ local CoinsController = require(script.Parent.Parent.Parent.CoinsController)
 local EdgeMarkController = require(script.Parent.Parent.Parent.EdgeMarkController)
 local EnemiesController = require(script.Parent.Parent.Parent.EnemiesController)
 local CameraController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.CameraController)
+local roofBreak = require(script.Parent.Parent.Parent.Parent.Utils.roofBreak)
 local totemFx = require(script.Parent.Parent.Parent.Parent.Utils.totemFx)
 local fovPunch = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.fovPunch)
 local targetHits = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.targetHits)
@@ -46,6 +47,13 @@ local Tune = table.freeze({
 	FALL_HEIGHT = 120,
 	FALL_SIDE = 26,
 	FALL_LEAN = 16,
+	-- Under a rock roof it smashes straight down through it instead (roofBreak): how far it reaches from its
+	-- middle and how tall it is, and the first of these holes that can be cut over it. The rock is heard to crack this
+	-- long before.
+	ROOF_RADIUS = 3.6,
+	ROOF_TALL = 18,
+	ROOF_KINDS = table.freeze({ "Pod", "Robot" }) :: { string },
+	ROOF_CRACK_SECONDS = 1.1,
 	-- Landing, it is driven this far into its crater and springs back over this long.
 	PLANT_DEPTH = 1.2,
 	PLANT_SECONDS = 0.28,
@@ -172,6 +180,9 @@ type TState = {
 	-- Sinking: the time on totemClock it started, the next puff; nil while it stands.
 	SinkFrom: number?,
 	NextPuffAt: number,
+	-- Its way through the roof, nil under a sky; and whether the rock was heard to crack over its place.
+	Roof: roofBreak.TFall?,
+	IsCrackHeard: boolean,
 }
 
 local Totem = {}
@@ -485,6 +496,13 @@ end
 
 -- ============================== Its life
 
+local function freeRoof(current: TState)
+	local roof = current.Roof
+	if not roof then return end
+	current.Roof = nil
+	roofBreak.Free(roof)
+end
+
 local function freeWarning(current: TState)
 	local warning = current.Warning
 	if not warning then return end
@@ -538,7 +556,10 @@ end
 
 local function newState(at: Vector3, radius: number, landsAt: number): TState
 	local previous = state
-	if previous then freeWarning(previous) end
+	if previous then
+		freeWarning(previous)
+		freeRoof(previous)
+	end
 	local made: TState = {
 		At = at,
 		Turn = facing(at),
@@ -558,6 +579,8 @@ local function newState(at: Vector3, radius: number, landsAt: number): TState
 		Cracks = 0,
 		SinkFrom = nil,
 		NextPuffAt = 0,
+		Roof = nil,
+		IsCrackHeard = false,
 	}
 	state = made
 	hideModel()
@@ -571,6 +594,7 @@ end
 local function land(current: TState)
 	current.IsDown = true
 	current.LandedAt = totemClock
+	freeRoof(current)
 	local made = modelOf()
 	made.Trail.Enabled = false
 	made.Collision.CanCollide = true
@@ -603,6 +627,28 @@ local function fallFrame(current: TState, left: number): CFrame
 	return CFrame.new(current.At + UP * Tune.FALL_HEIGHT * remaining + side) * lean * current.Turn
 end
 
+-- The same under a rock roof: the rock cracks over its place, it smashes out of it and comes straight down.
+local function stepRoof(current: TState, roof: roofBreak.TFall, left: number)
+	if not current.IsCrackHeard and left < roof.BreakAt + Tune.ROOF_CRACK_SECONDS then
+		current.IsCrackHeard = true
+		if left > roof.BreakAt then play("BoulderCrack", roof.Roof) end
+	end
+	local isBreaking = roofBreak.Step(roof, left)
+	if not roof.IsBroken then return end
+	local made = modelOf()
+	made.Root.CFrame = CFrame.new(current.At + UP * roofBreak.HeightAt(roof, left)) * current.Turn
+	if made.Model.Parent == nil then
+		made.Model.Parent = totemFx.Folder()
+		made.Trail:Clear()
+		made.Trail.Enabled = true
+	end
+	if not isBreaking then return end
+	play("BoulderBurst", roof.Roof)
+	play("TotemFall", roof.Roof)
+	local shake, seconds = roofBreak.Feel(roof)
+	if shake > 0 then CameraController.Shake(shake, Tune.SHAKE_ROUGHNESS, seconds) end
+end
+
 local function stepFalling(current: TState, now: number, dt: number)
 	local left = current.LandsAt - now
 	local warning = current.Warning
@@ -612,6 +658,11 @@ local function stepFalling(current: TState, now: number, dt: number)
 	end
 	if left <= 0 then
 		land(current)
+		return
+	end
+	local roof = current.Roof
+	if roof then
+		stepRoof(current, roof, left)
 		return
 	end
 	if left > Tune.FALL_SHOWN then return end
@@ -693,6 +744,7 @@ local function finish(outcome: number, at: Vector3)
 		return
 	end
 	freeWarning(current)
+	freeRoof(current)
 
 	if outcome == EOutcome.Broken then
 		state = nil
@@ -784,6 +836,7 @@ end
 ServerNetworkEvents.TotemFalling.On(function(at: Vector3, radius: number, seconds: number)
 	local current = newState(at, radius, TimeCore.GameClock + seconds)
 	current.Warning = totemFx.NewWarning(radius)
+	current.Roof = roofBreak.New(at, Tune.ROOF_TALL, Tune.ROOF_RADIUS, Tune.ROOF_KINDS)
 	-- Its start's call, heard flat by everybody (not at its crater): with every event's call.
 	if seconds >= Tune.WARN_HEARD then SoundsCore.PlayFlatNamed(SOUND_GROUP, "TotemCall") end
 	Totem.OnFalling:Fire(at)

@@ -3,10 +3,14 @@
 -- and cooling, its visor lifting and its ramp slamming down, its lights coming on, its doors shutting, and its lift-off
 -- on its fire. It is the upgrade pod's make, so it wears that pod's blaze, steam and sounds (upgradePodFx, meteorFx),
 -- and its own where the two differ (the DropPod cues: Sounds.md, "The drop pods").
+-- On a map with a rock roof (bore.RoofOver) it is the one with a drill: it grinds in through the roof, straight down, bites
+-- the floor and slams onto its foot, and its lift-off is a dive: away down into the floor, which closes over it.
 -- Each move is asked for by a time on the caller's clock (a scene's, or the rest's): Step plays whatever is due, so a
 -- scene skipped ahead lands where it should.
 local Workspace = game:GetService("Workspace")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local bore = require(script.Parent.bore)
+local boreFx = require(script.Parent.boreFx)
 local fallLean = require(script.Parent.fallLean)
 local meteorFx = require(script.Parent.meteorFx)
 local skyExit = require(script.Parent.skyExit)
@@ -69,6 +73,20 @@ dropPodShow.Tune = table.freeze({
 	HUM_FADE_IN = 0.6,
 	HUM_FADE_OUT = 1.2,
 	CUE_LATE = 0.2,
+	-- Through a rock roof: shown from BORE_SHOWN before it is down (the roof crumbling), its body shuddering as the rock
+	-- holds it (BORE_SHAKE studs, BORE_TWIST radians), its legs down between the roof and the floor, its drill running down
+	-- over BORE_STOP once it stands. BORE_BODY is how it is built, BORE_RADIUS its cutter's. The hull it scraped is this hot.
+	BORE_SHOWN = 2.6,
+	BORE_BODY = table.freeze({ Under = 7.1, Top = 11.7 }),
+	BORE_RADIUS = 4.7,
+	BORE_SHAKE = 0.12,
+	BORE_TWIST = 0.05,
+	BORE_STOP = 0.9,
+	BORE_HULL = 0.5,
+	-- BoreIn breaks the roof this far in, and BoreLand bites as it starts.
+	BORE_IN_LEAD = 0.65,
+	-- Leaving: its shake as its drill comes up to speed.
+	DIVE_SHAKE = 0.1,
 })
 local Tune = dropPodShow.Tune
 
@@ -82,8 +100,24 @@ type THum = {
 	Written: number,
 }
 
+-- A pod that drills: its way in, the rock over it and the floor under it, and what has happened of it.
+type TBore = {
+	Plan: bore.TPlan,
+	Runner: boreFx.TRunner,
+	RoofColor: Color3?,
+	FloorColor: Color3,
+	IsInHeard: boolean,
+	HasBroken: boolean,
+	IsThrough: boolean,
+	HasBitten: boolean,
+	HasDived: boolean,
+	IsUnder: boolean,
+}
+
 export type TPod = {
 	Rig: dropPodRig.TRig,
+	-- Nil under an open sky.
+	Bore: TBore?,
 	Runner: upgradePodFx.TRunner,
 	Carrier: meteorFx.TCarrier?,
 	-- Where it stands, and the way back up its fall.
@@ -196,14 +230,29 @@ end
 -- A pod to stand at `at` (the floor under its middle, door toward -Z), landing at `landAt` on the caller's clock
 -- (-math.huge: it stands there already, cold). `name` goes on its plate. Nil when the model is not in the place.
 function dropPodShow.New(at: CFrame, landAt: number, name: string?): TPod?
-	local rig = dropPodRig.New()
+	local roof, roofColor = bore.RoofOver(at.Position)
+	local rig = dropPodRig.New(roof ~= nil)
 	if not rig then return nil end
 	if name then dropPodRig.Name(rig, name) end
 
-	local way = PodCore.FallWay(at)
+	local way = if roof then UP else PodCore.FallWay(at)
 	local isDown = landAt == -math.huge
 	local pod: TPod = {
 		Rig = rig,
+		Bore = if roof
+			then {
+				Plan = bore.Plan(Tune.BORE_BODY, roof),
+				Runner = boreFx.NewRunner(Tune.BORE_RADIUS),
+				RoofColor = roofColor,
+				FloorColor = boreFx.FloorColor(at.Position),
+				IsInHeard = false,
+				HasBroken = false,
+				IsThrough = false,
+				HasBitten = false,
+				HasDived = false,
+				IsUnder = false,
+			}
+			else nil,
 		Runner = upgradePodFx.NewRunner(),
 		Carrier = nil,
 		At = at,
@@ -256,6 +305,7 @@ function dropPodShow.Destroy(pod: TPod)
 		pod.Carrier = nil
 	end
 	pod.Runner.Part:Destroy()
+	if pod.Bore then boreFx.FreeRunner(pod.Bore.Runner) end
 	dropPodRig.Destroy(pod.Rig)
 end
 
@@ -264,6 +314,16 @@ end
 -- by next to nothing up there and never swings.
 function dropPodShow.Steer(pod: TPod, at: CFrame)
 	if pod.IsLanded then return end
+	local drill = pod.Bore
+	if drill then
+		-- Seen in the rock already, it comes down where it was going.
+		if pod.IsShown then return end
+		pod.At = at
+		local roof, roofColor = bore.RoofOver(at.Position)
+		drill.Plan = bore.Plan(Tune.BORE_BODY, roof or bore.Tune.ROOF)
+		drill.RoofColor, drill.FloorColor = roofColor, boreFx.FloorColor(at.Position)
+		return
+	end
 	pod.At = at
 	if pod.IsShown then
 		pod.Way = (pod.Sky - at.Position).Unit
@@ -340,6 +400,12 @@ end
 
 -- Where a pod standing at `at` and landing at `landAt` is on its way down at `clock`.
 function dropPodShow.FallAt(at: CFrame, landAt: number, clock: number): Vector3
+	local roof = bore.RoofOver(at.Position)
+	if roof then
+		-- Seen from the rock down: it is where its roof is until it is through it.
+		local height = bore.HeightAt(bore.Plan(Tune.BORE_BODY, roof), math.max(landAt - clock, 0))
+		return at.Position + UP * math.min(height, roof)
+	end
 	local share = math.max(landAt - clock, 0) / Tune.FALL_SHOWN
 	return at.Position + PodCore.FallWay(at) * Tune.FALL_LENGTH * share
 end
@@ -453,11 +519,72 @@ local function land(pod: TPod)
 		meteorFx.FreeCarrier(carrier)
 		pod.Carrier = nil
 	end
-	meteorFx.Land(at, Tune.LAND_RADIUS, false, Tune.CRATER_HOLD)
+	local drill = pod.Bore
+	if drill then
+		boreFx.Land(at, Tune.BORE_RADIUS, Tune.CRATER_HOLD, drill.FloorColor, pod.At.LookVector)
+	else
+		meteorFx.Land(at, Tune.LAND_RADIUS, false, Tune.CRATER_HOLD)
+		play("PodLand", at)
+	end
 	upgradePodFx.Land(at)
-	play("PodLand", at)
 	play("DropPodSettle", at)
 	if pod.Feel then pod.Feel(at, 1) end
+end
+
+-- A shudder of up to `size` studs and `twist` radians, at `clock`.
+local function shudder(clock: number, size: number, twist: number): CFrame
+	return CFrame.new(math.noise(clock * 23, 1.7) * size, 0, math.noise(clock * 21, 6.1) * size)
+		* CFrame.Angles(0, math.noise(clock * 13, 3.3) * twist, 0)
+end
+
+-- Its way in through the rock at `left` seconds before it is down.
+local function stepBore(pod: TPod, drill: TBore, clock: number, left: number, dt: number)
+	local rig = pod.Rig
+	local plan = drill.Plan
+	if not pod.IsShown then
+		pod.IsShown = true
+		rig.Model.Parent = folderOf()
+		dropPodRig.Legs(rig, 0)
+		dropPodRig.Heat(rig, Tune.BORE_HULL)
+	end
+
+	local foot = pod.At.Position
+	local height = bore.HeightAt(plan, left)
+	local isHeld = left > plan.ClearAt or left < plan.BiteAt
+	local shake = if isHeld then shudder(clock, Tune.BORE_SHAKE, Tune.BORE_TWIST) else CFrame.identity
+	local frame = pod.At * CFrame.new(0, height, 0) * shake
+	pod.Frame = frame
+	dropPodRig.Place(rig, frame)
+	dropPodRig.Legs(rig, ease(1 - span(left, plan.BiteAt, plan.ClearAt - plan.BiteAt)))
+	dropPodRig.Drill(rig, 1, dt)
+	dropPodRig.DrillHeat(rig, 1)
+
+	local roof = foot + UP * plan.Roof
+	if not drill.IsInHeard and left <= plan.BreakAt + Tune.BORE_IN_LEAD then
+		drill.IsInHeard = true
+		if left > plan.BreakAt then play("BoreIn", roof) end
+	end
+	if not drill.HasBroken then
+		boreFx.Crumble(drill.Runner, roof, 1 - span(left, plan.BreakAt, Tune.BORE_SHOWN - plan.BreakAt))
+		if left > plan.BreakAt then return end
+		drill.HasBroken = true
+		boreFx.Crumble(drill.Runner, roof, 0)
+		boreFx.Break(drill.Runner, roof, foot.Y, drill.RoofColor)
+		if pod.Feel then pod.Feel(roof, 0.45) end
+	end
+	if not drill.IsThrough and left <= plan.ClearAt then
+		drill.IsThrough = true
+		boreFx.Through(drill.Runner, foot.Y)
+	end
+	if not drill.HasBitten and left <= plan.BiteAt then
+		drill.HasBitten = true
+		boreFx.Bite(drill.Runner, foot, drill.FloorColor, pod.At.LookVector)
+		play("BoreLand", foot)
+		if pod.Feel then pod.Feel(foot, 0.4) end
+	end
+	local body = plan.Body
+	local at = foot.Y + height
+	boreFx.Grind(drill.Runner, foot, at - body.Under, at + body.Top, roof.Y, 1, drill.RoofColor, drill.FloorColor)
 end
 
 -- Its fall at `left` seconds before it lands.
@@ -519,9 +646,20 @@ local function stepDown(pod: TPod, clock: number, dt: number)
 	dropPodRig.Legs(rig, 1)
 
 	local heat = 1 - span(age, 0, pod.CoolSeconds)
-	dropPodRig.Heat(rig, heat)
+	if not pod.Bore then dropPodRig.Heat(rig, heat) end
 	dropPodRig.Thrust(rig, 0.6 * (1 - span(age, 0, 0.5)))
-	upgradePodFx.Run(pod.Runner, pod.At, false, heat)
+	local drill = pod.Bore
+	if drill then
+		-- Under the floor its drill runs down, the last of its sparks round its foot.
+		dropPodRig.Heat(rig, heat * Tune.BORE_HULL)
+		local power = 1 - span(age, 0, Tune.BORE_STOP)
+		dropPodRig.Drill(rig, power * power, dt)
+		dropPodRig.DrillHeat(rig, heat)
+		local foot = pod.At.Position
+		boreFx.Grind(drill.Runner, foot, foot.Y - 1, foot.Y + 1, nil, 1 - span(age, 0, 0.35), nil, drill.FloorColor)
+	end
+	-- What fell out of the sky burns on out of its roof; what drilled in only steams.
+	upgradePodFx.Run(pod.Runner, pod.At, false, if drill then 0 else heat)
 	if not pod.IsCooled and heat <= 0 then
 		pod.IsCooled = true
 		upgradePodFx.Cool(pod.Runner, pod.At.Position)
@@ -591,6 +729,52 @@ local function stepDown(pod: TPod, clock: number, dt: number)
 	end
 end
 
+-- Away down through the floor, `t` seconds in: its drill up to speed on its foot, then under, and the floor closed on it.
+local function stepDive(pod: TPod, drill: TBore, clock: number, t: number, dt: number)
+	local rig = pod.Rig
+	local hum = pod.Hum
+	if hum and not hum.FadeFrom then hum.FadeFrom = clock end
+	stepHum(pod, clock)
+	local foot = pod.At.Position
+	if not pod.IsLifting then
+		pod.IsLifting = true
+		upgradePodFx.Run(pod.Runner, pod.At, false, 0)
+		boreFx.Start(foot)
+		play("BoreOut", foot)
+	end
+	local power = bore.SpinUp(t)
+	if not drill.HasDived and t >= bore.Tune.SPIN_UP then
+		drill.HasDived = true
+		boreFx.Bite(drill.Runner, foot, drill.FloorColor, pod.At.LookVector, true)
+		boreFx.Crater(foot, Tune.BORE_RADIUS, bore.Tune.SINK * 2, drill.FloorColor)
+		if pod.Feel then pod.Feel(foot, 0.6) end
+	end
+
+	local body = drill.Plan.Body
+	local sunk, isUnder, isOut = bore.SunkAt(body, t, boreFx.DeepAt(foot))
+	local frame = pod.At * CFrame.new(0, -sunk, 0) * shudder(clock, Tune.DIVE_SHAKE * power, Tune.BORE_TWIST * power)
+	pod.Frame = frame
+	dropPodRig.Place(rig, frame)
+	dropPodRig.Visor(rig, 0)
+	dropPodRig.Ramp(rig, 0)
+	-- Its feet let go of the floor as its drill takes it.
+	dropPodRig.Legs(rig, 1 - ease(span(t, bore.Tune.SPIN_UP, 0.45)))
+	dropPodRig.Drill(rig, power, dt)
+	dropPodRig.DrillHeat(rig, power)
+	dropPodRig.Heat(rig, Tune.BORE_HULL * span(t, 0.3, 1))
+	boreFx.Grind(drill.Runner, foot, foot.Y - 1, foot.Y - sunk + body.Top, nil, power, nil, drill.FloorColor)
+	if isUnder and not drill.IsUnder then
+		drill.IsUnder = true
+		boreFx.Quiet(drill.Runner)
+		boreFx.Close(foot, Tune.BORE_RADIUS, drill.FloorColor)
+		if pod.Feel then pod.Feel(foot, 0.35) end
+	end
+	if not isOut then return end
+	pod.IsGone = true
+	dropHum(pod)
+	rig.Model.Parent = nil
+end
+
 -- Lifting off `t` seconds in.
 local function stepLift(pod: TPod, clock: number, t: number)
 	local rig = pod.Rig
@@ -643,14 +827,22 @@ end
 function dropPodShow.Step(pod: TPod, clock: number, dt: number)
 	if pod.IsGone then return end
 	local liftAt = pod.LiftAt
+	local drill = pod.Bore
 	if liftAt and clock >= liftAt and pod.IsLanded then
+		if drill then
+			stepDive(pod, drill, clock, clock - liftAt, dt)
+			return
+		end
 		stepLift(pod, clock, clock - liftAt)
 		return
 	end
 
 	local left = pod.LandAt - clock
-	if left > Tune.FALL_SHOWN then return end
-	if left > 0 then
+	if left > (if drill then Tune.BORE_SHOWN else Tune.FALL_SHOWN) then return end
+	if left > 0 and drill then
+		stepBore(pod, drill, clock, left, dt)
+		return
+	elseif left > 0 then
 		stepFall(pod, clock, left)
 		return
 	end

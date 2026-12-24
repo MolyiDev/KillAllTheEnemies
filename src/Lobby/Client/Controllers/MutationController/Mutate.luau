@@ -31,7 +31,6 @@ local PotionsCore = require(ReplicatedStorage.GlobalShared.Core.PotionsCore)
 local Brew = require(script.Parent.Brew)
 local Parts = require(script.Parent.Parts)
 local Tray = require(script.Parent.Tray)
-local Picture = require(script.Parent.Parent.IndexController.Picture)
 local countPicker = require(script.Parent.Parent.Parent.Utils.countPicker)
 local TData = require(ReplicatedStorage.Types.TData)
 local Types = require(script.Parent.Types)
@@ -52,7 +51,7 @@ local Layout = table.freeze({
 	-- Inside an ingredient: the cost tag, the picture, the name band.
 	COST_TAG = Rect.new(12, 12, 72, 44),
 	PICTURE_CENTRE = Vector2.new(115, 92),
-	ENEMY = 116,
+	SHARD = 116,
 	BAND = 45,
 	BAND_TEXT = 21,
 	-- A shard's words on its band, short of the band's ends.
@@ -93,8 +92,8 @@ local Layout = table.freeze({
 	CARD_SIZE = Vector2.new(190, 170),
 	CARD_MIN = 150,
 	CARD_GAP = 25,
-	CARD_ENEMY_Y = 58,
-	CARD_ENEMY = 92,
+	CARD_SHARD_Y = 58,
+	CARD_SHARD = 92,
 	CARD_NAME_Y = 107,
 	CARD_NAME_TEXT = 21,
 	CARD_COUNT_Y = 135,
@@ -147,7 +146,7 @@ local Timing = table.freeze({
 })
 
 -- A shard card short of a brew: its colour darkened toward the card's face, keeping its hue so the kinds still tell
--- apart (toward the locked violet, a red read as the pink beside it), its count less, and its monster faded.
+-- apart (toward the locked violet, a red read as the pink beside it), its count less, and its shard faded.
 local Dimmed = table.freeze({
 	DARK = Color3.fromRGB(19, 19, 40),
 	ACCENT = 0.5,
@@ -393,16 +392,11 @@ local function ingredient(state: Types.TLabState, actions: Types.TLabActions, in
 					end,
 				}
 			),
-			-- Its Index render (no ViewportFrame).
-			Picture.Still(function()
+			Components.Picture(function(): string?
 				local shardId = pick()
-				return if shardId then Parts.FaceOf(Parts.Shard(shardId)) else nil
+				return if shardId then Parts.Shard(shardId).Icon else nil
 			end, {
-				Transparency = function()
-					return math.clamp(poured() * 1.2, 0, 1)
-				end,
-			}, {
-				Name = "Enemy",
+				Name = "Shard",
 				AnchorPoint = Vector2.new(0.5, 0.5),
 				Position = function()
 					local fall = 1 - Motion.Decelerate(dropped())
@@ -415,8 +409,11 @@ local function ingredient(state: Types.TLabState, actions: Types.TLabActions, in
 					)
 				end,
 				Size = function()
-					local px = math.round((Layout.ENEMY + topGrowth()) * (1 - 0.45 * poured()))
+					local px = math.round((Layout.SHARD + topGrowth()) * (1 - 0.45 * poured()))
 					return UDim2.fromOffset(px, px)
+				end,
+				ImageTransparency = function()
+					return math.clamp(poured() * 1.2, 0, 1)
 				end,
 				ZIndex = 4,
 			}),
@@ -426,7 +423,7 @@ local function ingredient(state: Types.TLabState, actions: Types.TLabActions, in
 				Position = function()
 					return UDim2.fromOffset(Layout.PICTURE_CENTRE.X, Layout.PICTURE_CENTRE.Y + topShift())
 				end,
-				Size = UDim2.fromOffset(Layout.ENEMY, 40),
+				Size = UDim2.fromOffset(Layout.SHARD, 40),
 				TextSize = 40,
 				TextColor3 = Palette.Lavender,
 				TextXAlignment = Enum.TextXAlignment.Center,
@@ -1018,7 +1015,6 @@ local function energyCard(
 	soulsShown: () -> number
 ): TextButton
 	local shardId = kind.Id
-	local face = Parts.FaceOf(kind)
 	local x = Parts.LEFT + 2 + (index - 1) * (CARD_WIDTH + Layout.CARD_GAP)
 	local dealt = Parts.Dealt(state, 1, ScreenMotion.Deal(0, 3, index))
 	local isKnown = derive(function(): boolean
@@ -1043,9 +1039,9 @@ local function energyCard(
 	local shake = shakeOf(state, `Energy{shardId}`)
 	-- The held count rolls down as a brew spends it.
 	local count = Hand.Spring(held, 0.35)
-	-- The monster grows with the card, its top staying put.
-	local enemyCentre = function(): UDim2
-		return UDim2.fromOffset(CARD_WIDTH / 2, Layout.CARD_ENEMY_Y + math.round(cardsGrowth() / 2))
+	-- The shard grows with the card, its top staying put.
+	local shardCentre = function(): UDim2
+		return UDim2.fromOffset(CARD_WIDTH / 2, Layout.CARD_SHARD_Y + math.round(cardsGrowth() / 2))
 	end
 
 	return Components.Button({
@@ -1093,27 +1089,24 @@ local function energyCard(
 				Size = UDim2.fromScale(1, 1),
 				BackgroundTransparency = 1,
 				ZIndex = 3,
-				-- Its Index render (no ViewportFrame).
-				Picture.Still(function()
-					return if isKnown() then face else nil
-				end, {
-					Transparency = function()
-						return Dimmed.PICTURE * dim()
-					end,
-				}, {
-					Name = "Enemy",
+				Components.Picture(kind.Icon, {
+					Name = "Shard",
 					AnchorPoint = Vector2.new(0.5, 0.5),
-					Position = enemyCentre,
+					Position = shardCentre,
 					Size = function()
-						local px = Layout.CARD_ENEMY + cardsGrowth()
+						local px = Layout.CARD_SHARD + cardsGrowth()
 						return UDim2.fromOffset(px, px)
 					end,
+					ImageTransparency = function()
+						return Dimmed.PICTURE * dim()
+					end,
+					Visible = isKnown,
 					ZIndex = 3,
 				}),
 				Components.Picture(EIcons.Lock, {
 					Name = "Lock",
 					AnchorPoint = Vector2.new(0.5, 0.5),
-					Position = enemyCentre,
+					Position = shardCentre,
 					Size = Components.PictureBox(64),
 					ImageColor3 = Color3.fromRGB(120, 110, 150),
 					Visible = function()

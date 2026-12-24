@@ -3,6 +3,7 @@
 -- got no nearer for STUCK seconds while still far off (held by a wall, a step or a prop).
 --
 --   lune run tools/maps/crowd.luau "$PWD" <map.rbxm> <spawn x> <spawn z> <spots.txt from reach.luau> [<k>/<n>: every nth from k] [count]
+--   ONLY="Stone Colossus" before it: bodies of that type alone, whatever it is (does a wide one wedge anywhere?).
 local fs = require("@lune/fs")
 local process = require("@lune/process")
 local H = require("../lune/harness")(process.args[1])
@@ -32,20 +33,24 @@ end
 table.sort(walked)
 local rng = H.Random.new(tonumber(process.env.SEED) or 7)
 
+-- An "Own" blow is the creature's own code (CreaturesService), not loaded here: one with no other (the Rock Worm, who hunts
+-- under the floor; the Burst Tick, who digs in) would say nothing of the map by what it hits or where it is held.
+local function hasPlainBlow(enemy: any): boolean
+	for _, attack in enemy.Attacks do
+		if attack.Kind ~= "Own" then return true end
+	end
+	return false
+end
+
+local ONLY = process.env.ONLY
 local roster = {}
 for _, enemy in DataCore.Enemies.All do
-	if
-		enemy.IsBoss
-		or enemy.Boss
-		or enemy.Treasure
-		or enemy.Flight
-		or enemy.StandOff
-		or (enemy.SpawnWeight or 0) <= 0
-	then
-		continue
-	end
-	table.insert(roster, enemy)
+	local isIn = if ONLY
+		then enemy.Name == ONLY
+		else (enemy.SpawnWeight or 0) > 0 and floorsOf.IsWalker(enemy, floors.Map) and hasPlainBlow(enemy)
+	if isIn then table.insert(roster, enemy) end
 end
+assert(#roster > 0, "no such enemy")
 table.sort(roster, function(a, b)
 	return a.Id < b.Id
 end)
@@ -81,7 +86,9 @@ local query = EnemyWorld:query(
 	:with(Tags.Enemy)
 	:cached()
 
-local firsts, never, stuckAt, fellAt = {}, {}, {}, 0
+local firsts, never, stuckAt = {}, {}, {}
+-- Bodies that went through the floor, each with where: the game takes them out of the run there (EnemyMovementService).
+local fellAt: { [any]: vector } = {}
 for _, spot in spots do
 	local bodies = {}
 	local at = vector.create(spot[1], spot[2], spot[3])
@@ -179,8 +186,8 @@ for _, spot in spots do
 		OnSwingLanded = function(_, target)
 			if target > 0 and not first then first = now end
 		end,
-		OnFellOut = function()
-			fellAt += 1
+		OnFellOut = function(enemy)
+			fellAt[enemy] = fellAt[enemy] or EnemyWorld:get(enemy, Components.Position)
 		end,
 	}
 	local aggro = {}
@@ -226,7 +233,9 @@ for _, spot in spots do
 		end
 	end
 	for _, body in bodies do
-		if body.Left > 30 and now - body.Since > STUCK then
+		if fellAt[body.E] then
+			print(string.format("  FELL %s at %.1f, %.1f", body.Data.Name, fellAt[body.E].x, fellAt[body.E].z))
+		elseif body.Left > 30 and now - body.Since > STUCK then
 			table.insert(stuckAt, { spot, body.At, body.Data.Name, body.Left })
 		end
 		EnemiesCore.EnemiesSpatialHash:Remove(body.E)
@@ -237,16 +246,16 @@ end
 table.sort(firsts)
 print(
 	string.format(
-		"%d spots, %d bodies each: hit at %d of them, first blow after %.0f s (median), %.0f s (slowest); %d never hit; %d bodies of %d stuck; %d fell out",
+		"%d spots, %d bodies each of %d types: hit at %d of them, first blow after %.0f s (median), %.0f s (slowest); %d never hit; %d bodies of %d stuck",
 		#spots,
 		COUNT,
+		#roster,
 		#firsts,
 		firsts[math.ceil(#firsts / 2)] or -1,
 		firsts[#firsts] or -1,
 		#never,
 		#stuckAt,
-		#spots * COUNT,
-		fellAt
+		#spots * COUNT
 	)
 )
 for _, spot in never do
@@ -254,7 +263,7 @@ for _, spot in never do
 end
 local seen = {}
 for _, stuck in stuckAt do
-	local key = `{math.round(stuck[2].x / 6)},{math.round(stuck[2].z / 6)}`
+	local key = `{stuck[3]} {math.round(stuck[2].x / 6)},{math.round(stuck[2].z / 6)}`
 	seen[key] = seen[key] or { 0, stuck }
 	seen[key][1] += 1
 end

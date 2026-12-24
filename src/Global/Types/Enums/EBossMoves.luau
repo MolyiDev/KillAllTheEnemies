@@ -28,6 +28,17 @@
 --               warning, in value seconds (TEnemyBoss.BroodWebThrow), unless the brood ends first.
 --   YoungPace   one of its young (its instance id in tempo) runs at value times its own speed, its Walk clip sped to
 --               match so its feet hold; 1 is its own speed again.
+-- The Crystal T-Rex's (TEnemyBoss.Armor). A piece is its place in BossesCore.ARMOR, sent as the attack index:
+--   Burst       an ambush: it tears out of the floor at `to`, facing the yaw in value (its AmbushIn clip).
+--   GoUnder     an ambush ends: it goes back into the floor where it stands (its AmbushOut clip).
+--   ArmorCrack  piece `attack` is cracked: it wears its Cracked look from now.
+--   ArmorBreak  piece `attack` breaks off it: its stump from now, and its Stagger clip, value seconds long.
+--   Shard       a crystal number `tempo` flies off it at `from`, stands in the floor at `to` in value seconds and stays.
+--   ShardPulled crystal number `tempo` leaves the floor at `from` and is dragged into it (`to`) over value seconds: its
+--               line was warned already.
+--   Row         crystals burst out of the floor from `from` to `to`, all of them up in value seconds, and stay `tempo` more.
+--   HeartOpen   its last piece is off and its heart is bare: the Heart clips from now.
+--   Beat        its heart beats: a ring leaves `from` at value studs a second and dies at `tempo` studs.
 return table.freeze({
 	Attack = 1,
 	ChargeRun = 2,
@@ -47,4 +58,13 @@ return table.freeze({
 	Turn = 16,
 	WebWind = 17,
 	YoungPace = 18,
+	Burst = 19,
+	GoUnder = 20,
+	ArmorCrack = 21,
+	ArmorBreak = 22,
+	Shard = 23,
+	ShardPulled = 24,
+	Row = 25,
+	HeartOpen = 26,
+	Beat = 27,
 })

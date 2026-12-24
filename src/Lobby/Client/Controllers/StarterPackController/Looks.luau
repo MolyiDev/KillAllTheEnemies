@@ -92,7 +92,7 @@ local Looks: { [string]: Types.TBadgeLook } = {
 		Twinkles = { Vector2.new(0.1, -0.33), Vector2.new(-0.39, -0.2), Vector2.new(0.11, 0.35) },
 	},
 	LichBundle = {
-		Image = "rbxassetid://139696638414416",
+		Image = "rbxassetid://72476425781261",
 		Pieces = BundlePieces.LichBundle,
 		Title = "LICH BUNDLE",
 		Sounds = "UI.Bundles.Lich",
@@ -131,7 +131,7 @@ local Looks: { [string]: Types.TBadgeLook } = {
 		Twinkles = { Vector2.new(-0.07, -0.2), Vector2.new(0.17, 0.02), Vector2.new(-0.05, 0.29) },
 	},
 	GargoyleBundle = {
-		Image = "rbxassetid://125023447214645",
+		Image = "rbxassetid://90225108525704",
 		Pieces = BundlePieces.GargoyleBundle,
 		Title = "GARGOYLE BUNDLE",
 		Sounds = "UI.Bundles.Gargoyle",

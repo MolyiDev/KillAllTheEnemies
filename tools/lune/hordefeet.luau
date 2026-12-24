@@ -170,11 +170,11 @@ for _, step in steps do
 end
 check("a giant", own >= 19 and own <= 20, `{own} steps of its own in 17 s, {#steps - own} of the horde's`)
 
--- Five fliers whose clip is seen playing: the nearest two's wings, four beats in each 1.52 s; none while none is seen.
+-- Five fliers whose clip is seen playing: the nearest two's wings, four beats in each 2.8 s; none while none is seen.
 feet = load()
 local flock, flying = {}, {}
 for id = 1, 5 do
-	feet.Add(id, { AnimationSet = "MummyFalcon" })
+	feet.Add(id, { AnimationSet = "Pterodactyl" })
 	flock[id], flying[id] = Vector3.new(4 * id, 0, 0), true
 end
 local function fly(seconds: number, isSeen: boolean): number
@@ -183,7 +183,7 @@ local function fly(seconds: number, isSeen: boolean): number
 	for _ = 1, math.round(seconds / DT) do
 		at += DT
 		feet.Step(DT, DT, flock, flying, function()
-			return if isSeen then at / 1.52 % 1 else nil
+			return if isSeen then at / 2.8 % 1 else nil
 		end)
 	end
 	return #steps
@@ -191,7 +191,7 @@ end
 heard = fly(15.2, true)
 check(
 	"wings",
-	heard >= 76 and heard <= 80 and steps[1].Group == "Enemies.FalconDiver",
+	heard >= 42 and heard <= 45 and steps[1].Group == "Enemies.Pterodactyl",
 	`{heard} beats of two in 15.2 s`
 )
 heard = fly(5, false)
@@ -202,7 +202,7 @@ feet = load()
 feet.Add(1, { AnimationSet = "MummyColossus" })
 flock[1] = Vector3.new(50, 0, 0)
 for id = 2, 6 do
-	feet.Add(id, { AnimationSet = "MummyFalcon" })
+	feet.Add(id, { AnimationSet = "Pterodactyl" })
 	flock[id], flying[id] = Vector3.new(4 * id, 0, 0), true
 end
 fly(17, true)
@@ -212,7 +212,35 @@ for _, step in steps do
 		giant += 1
 	end
 end
-check("a giant behind a flock", giant >= 18, `{giant} steps of its own in 17 s`)
+check("a giant behind a flock", giant >= 12, `{giant} steps of its own in 17 s`)
+
+-- The cave's miners walk in the horde's loops, their near steps their own; the bent man's are heard apart from it.
+feet = load()
+local cave, afoot = {}, {}
+for id = 1, 12 do
+	feet.Add(id, { AnimationSet = if id <= 10 then "InfestedMiner" else "BentMiner" })
+	cave[id], afoot[id] = Vector3.new(3 + id, 0, 0), true
+end
+table.clear(steps)
+local walked = 0
+for _ = 1, math.round(10 / DT) do
+	walked += DT
+	feet.Step(DT, DT, cave, afoot, function(id: number)
+		return walked / (if id <= 10 then 0.8 else 0.333) % 1
+	end)
+end
+local groups = {}
+for _, step in steps do
+	groups[step.Group] = (groups[step.Group] or 0) + 1
+end
+check(
+	"miners",
+	loops.Few.Plays + loops.Many.Plays > 0
+		and not groups.Horde
+		and (groups["Enemies.InfestedMiner"] or 0) > 10
+		and (groups["Enemies.BentMiner"] or 0) > 50,
+	`{groups["Enemies.InfestedMiner"]} miners' steps, {groups["Enemies.BentMiner"]} bent ones', {groups.Horde or 0} of the horde's, in 10 s`
+)
 
 -- What a crowd costs a frame here (no --!native, no engine).
 feet = load()

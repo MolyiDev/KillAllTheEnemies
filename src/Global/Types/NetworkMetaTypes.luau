@@ -181,6 +181,8 @@ export type Server_Held_HeldCharge = { Id: number, Count: number }
 export type Server_Missions_EnemyInstanceId_Type = number
 export type Server_Missions_Player_Type = Player
 export type Server_Missions_Vec_Type = Vector3
+export type Server_MapCrystals_EnemyInstanceId_Type = number
+export type Server_MapCrystals_Vec_Type = Vector3
 export type Server_Admin_Held = { Key: string, Count: number }
 export type Server_Abuse_Start = { Kind: number, Seconds: number, By: string, ById: number, Amount: number, Players: { number }, IsLate: boolean }
 export type Client_Index_DataId_Type = number
@@ -281,6 +283,12 @@ return {
 			EnemyInstanceId = {
 			},
 			Player = {
+			},
+			Vec = {
+			},
+		},
+		MapCrystals = {
+			EnemyInstanceId = {
 			},
 			Vec = {
 			},

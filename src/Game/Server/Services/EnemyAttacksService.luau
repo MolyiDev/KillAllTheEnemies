@@ -51,6 +51,8 @@ local DEFENSE_REACH = 1.5
 -- floor that leaves them standing reads as a miss.
 local DIVE_KNOCK_UP = 48
 local DIVE_KNOCK_OUT = 26
+-- A player nearer than this to a throwing blow's middle is thrown back the way they came, not out from it.
+local DEAD_ON = 1
 -- A grave stays to be raised this long (enemy seconds), and at most this many are kept: the oldest go first.
 local GRAVE_SECONDS = 14
 local MAX_GRAVES = 48
@@ -161,7 +163,7 @@ function EnemyAttacksService.Telegraph(
 		delay,
 		attack.Speed or 0,
 		isBoss,
-		attack.Kind == "Explode",
+		attack.Kind == "Explode" or attack.IsBlast == true,
 		casterId
 	)
 	local warning: TelegraphCore.TWarning =
@@ -250,6 +252,17 @@ function EnemyAttacksService.Drop(entity: any)
 	takeBack(entity, true)
 end
 
+-- `entity` off its move altogether: its warnings taken back and its rings that are still rolling too.
+function EnemyAttacksService.Clear(entity: any)
+	EnemyAttacksService.Drop(entity)
+	for i = #rings, 1, -1 do
+		local ring = rings[i]
+		if ring.Entity ~= entity then continue end
+		ServerNetworkEnemies.TelegraphEnded.FireAll(ring.TelegraphId)
+		table.remove(rings, i)
+	end
+end
+
 -- The warnings still winding up, for enemiesUpdate to keep new ones off. Read only.
 function EnemyAttacksService.GetWarnings(): { TelegraphCore.TWarning }
 	return warnings
@@ -287,7 +300,15 @@ local function hitArea(entry: TPending)
 		local player = getPlayerFromCharacterEntity(characterEntity)
 		if not player then continue end
 		local out = vector.create(feet.x - center.x, 0, feet.z - center.z)
-		local away = if vector.magnitude(out) > 1e-3 then vector.normalize(out) else vector.zero
+		-- One it landed right on (somebody standing still is its very middle) has no way out of it: back off the way they
+		-- look, so they come down with it before them, never straight up and into it again.
+		local look = rootPart.CFrame.LookVector
+		local back = vector.create(-look.X, 0, -look.Z)
+		local isOn = vector.magnitude(out) < DEAD_ON and vector.magnitude(back) > 1e-3
+		local away = if isOn
+			then vector.normalize(back)
+			elseif vector.magnitude(out) > 1e-3 then vector.normalize(out)
+			else vector.zero
 		ServerNetworkBosses.Knocked.Fire(player, (away * knockOut + vector.create(0, knockUp, 0)) :: any)
 	end
 
@@ -313,7 +334,11 @@ local function resolve(entry: TPending)
 		hitArea(entry)
 		-- It is gone with the blast, credited to nobody: a blast is not a kill a player earned.
 		EnemiesService.Kill(nil, entry.Entity, 0)
-	elseif kind == "Slam" or kind == "Dive" or kind == "Pounce" or kind == "Brood" then
+	elseif attack.IsWarningOnly then
+		-- What runs over it did the hitting (crystalRex's breath).
+		ServerNetworkEnemies.TelegraphEnded.FireAll(entry.TelegraphId)
+		return
+	elseif kind == "Slam" or kind == "Own" or kind == "Dive" or kind == "Pounce" or kind == "Brood" then
 		hitArea(entry)
 	elseif kind == "Shockwave" or kind == "Summon" then
 		table.insert(rings, {

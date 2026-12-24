@@ -10,6 +10,7 @@ local Cannon = require(script.Parent.Cannon)
 local Clips = require(script.Parent.Clips)
 local Commander = require(script.Parent.Commander)
 local Overlay = require(script.Parent.Overlay)
+local Shard = require(script.Parent.Shard)
 
 local Moments = {}
 
@@ -38,9 +39,14 @@ export type TMoment = {
 	Button: Weld?,
 	-- The Cannon's scene, for that kind.
 	Cannon: Cannon.TCannon?,
+	-- The shard once it is in their hand, and for how long it has been.
+	Shard: Shard.TShard?,
+	ShardFor: number,
 }
 
 local FLAT = Vector3.new(1, 0, 1)
+-- Seconds from the catch the shard is thrust all the way up, and its shine opens.
+local PRESENT = Cannon.T.RAISE + 0.12
 
 local function still(part: BasePart)
 	part.Anchored = false
@@ -109,6 +115,8 @@ function Moments.New(kind: TKind, character: Model, args: TArgs): TMoment?
 		Caller = nil,
 		Button = nil,
 		Cannon = nil,
+		Shard = nil,
+		ShardFor = 0,
 	}
 	-- The overlay opens in the black (the intro's way): a moment cuts in on the letterbox at once.
 	Overlay.Black(moment.Overlay, 0, 60)
@@ -130,14 +138,26 @@ function Moments.Press(moment: TMoment)
 end
 
 -- The shard his armor threw out flies to the commander over `flight` seconds: the Cannon's scene has a hand go up for
--- it. Gives back where that hand is, asked each frame (nil with no Cannon's scene).
-function Moments.Shard(moment: TMoment, flight: number): (() -> Vector3)?
+-- it. Gives back where it sits in that hand, asked each frame (nil with no Cannon's scene).
+function Moments.Shard(moment: TMoment, flight: number): (() -> CFrame)?
 	local cannon = moment.Cannon
 	if not cannon then return nil end
 	Cannon.Shard(cannon, flight)
-	return function(): Vector3
-		return Cannon.Hand(cannon)
+	return function(): CFrame
+		return Shard.CatchFrame(moment.Body)
 	end
+end
+
+-- It is there: `model` is in that hand from now on.
+function Moments.Caught(moment: TMoment, model: Model)
+	local shard = Shard.Hold(model, moment.Body)
+	moment.Shard = shard
+	Shard.Strike(shard)
+end
+
+-- They flip it into the other hand (Shard.Flip), once it is held up.
+function Moments.Flip(moment: TMoment)
+	if moment.Shard then Shard.Flip(moment.Shard) end
 end
 
 -- A frame of the moment; gives back the camera, and whether it is over.
@@ -150,13 +170,32 @@ function Moments.Step(moment: TMoment, dt: number): (CFrame, number, boolean)
 	end
 	local frame, fov, isOver = Cannon.Step(cannon, dt)
 	Commander.Step(moment.Body, dt)
+	local shard = moment.Shard
+	if shard then
+		local was = moment.ShardFor
+		moment.ShardFor = was + dt
+		-- Thrust up: what a find out of a chest has round it opens behind it.
+		if was < PRESENT and moment.ShardFor >= PRESENT then Shard.Present(shard) end
+		Shard.Step(shard, moment.Body, dt, frame.Position)
+		-- The lens goes with it from hand to hand, most of the way and a beat behind.
+		local head = Commander.HeadNow(moment.Body).Position
+		local want = Shard.Position(shard):Lerp(head, 0.3)
+		local look = cannon.LookAt or Commander.HandNow(moment.Body).Position + Vector3.yAxis * 0.7
+		cannon.LookAt = look:Lerp(want, 1 - math.exp(-3.5 * dt))
+	end
 	Overlay.Step(moment.Overlay, dt)
 	return frame, fov, isOver
 end
 
+-- Its scene let go of, the commander and the letterbox left standing for what goes on from it (Boarding's THeld).
+function Moments.Release(moment: TMoment)
+	if moment.Cannon then Cannon.Destroy(moment.Cannon) end
+end
+
 -- Its letterbox slides away over the player's view (Overlay.Leave), never cut.
 function Moments.Destroy(moment: TMoment)
-	if moment.Cannon then Cannon.Destroy(moment.Cannon) end
+	Moments.Release(moment)
+	if moment.Shard then Shard.Destroy(moment.Shard) end
 	Overlay.Leave(moment.Overlay)
 	moment.Model:Destroy()
 end

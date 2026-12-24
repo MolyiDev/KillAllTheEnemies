@@ -1,7 +1,7 @@
 -- The T-Rex's remains where the beam killed him (the user's, 2026-12-20: never taken away, left where the player killed
--- him): his body, once it lies still in its Death clip, swapped for the fossil heap laid on the frame he fell on
--- (Utils/fossilHeap.Lay: the heap lies as his Death ends), kept there until the story ends. The escape's last scene
--- finds it there (BossesCore.FindHeap reads the heap where this client laid it).
+-- him): his body, once it lies still in its Death clip, swapped for his heap laid on the frame he fell on
+-- (Utils/fossilHeap.Lay: the heap lies as his Death ends, broken as the wreck that fell: Wreck), kept there until the
+-- story ends. The escape's last scene finds it there (BossesCore.FindHeap reads the heap where this client laid it).
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local EnemiesController = require(script.Parent.Parent.EnemiesController)
@@ -52,7 +52,8 @@ function Remains.RexFrame(): CFrame?
 end
 
 -- His remains laid on `frame` (where he fell): the heap shown and his lying body taken in the same frame, under a
--- shudder of bone and dust. On a map with no heap his body lies and sinks as any boss's.
+-- shudder of bone and dust (the wreck that lies there in his body's place is its owner's to let go of). On a map with
+-- no heap his body lies and sinks as any boss's.
 function Remains.Lay(frame: CFrame)
 	fossilHeap.Lay(frame)
 	local laid = fossilHeap.Laid()

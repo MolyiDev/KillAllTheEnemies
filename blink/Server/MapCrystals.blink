@@ -1,0 +1,31 @@
+import "../Types/EnemyInstanceId.blink"
+import "../Types/Vec.blink"
+
+-- The crystals a map is built with (Game/Server/Services/MapCrystalsService). A crystal is told by its slot, the number in
+-- its name in the map's Crystals folder; one never told of is broken.
+
+-- To everybody as one stands, and to a player who comes in, of each standing: (its slot, its body, its max health, how
+-- many of its stages are broken off it, whether it is shown grown at once.)
+event Stood {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (u8, EnemyInstanceId.Type, f32, u8, boolean)
+}
+
+-- To everybody: prisms broke off it. (its slot, how many of its stages are gone.)
+event Cracked {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (u8, u8)
+}
+
+-- To everybody: it is broken. (its slot; where it bursts, on the floor: where it stood, or under where it hung.) A hung
+-- one's fall is timed by MapCrystalsCore.
+event Broken {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (u8, Vec.Type)
+}

@@ -7,13 +7,13 @@
 -- it lands (its picture thumps and a ring goes out of its box), as the passive will each time it goes off in a match.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
-local TextService = game:GetService("TextService")
 local vide = require(ReplicatedStorage.Packages.vide)
 local AbilityPicture = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.AbilityPicture)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local TextFit = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TextFit)
-local TextSizeBoost = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TextSizeBoost)
+local drawnHeight = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.drawnHeight)
+local Sentence = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Sentence)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local TData = require(ReplicatedStorage.Types.TData)
@@ -81,7 +81,7 @@ local Passive = {}
 -- The line's width: the plate's past TEXT_X, less a pad on the right.
 local LINE_WIDTH = Layout.SIZE.X - Layout.TEXT_X - 12
 
--- The px a line's rows past its first add, by its words: the plate is built again on each pick, and measured once it
+-- The px a line's rows past its first add, by its scale and words: the plate is built again on each pick, and measured once it
 -- is drawn at its height from the first frame.
 local extraByLine: { [string]: number } = {}
 
@@ -101,22 +101,16 @@ local function label(props: { [any]: any }): TextLabel
 	})
 end
 
--- Measures how many px `line`'s rows past its first add, into the cache and `into`. Measured, not read off the label:
--- a label's TextBounds come back under the UIScale.
-local function measureExtra(line: string, into: (number) -> ())
-	local params = Instance.new("GetTextBoundsParams")
-	params.Font = Font.DisplayBold
-	params.Size = math.max(1, Layout.LINE_TEXT - TextSizeBoost())
-	params.Width = LINE_WIDTH
-	params.Text = "A"
-	local isRowMeasured, row = pcall(TextService.GetTextBoundsAsync, TextService, params)
-	params.Text = line
-	local isLineMeasured, bounds = pcall(TextService.GetTextBoundsAsync, TextService, params)
-	params:Destroy()
-	if not (isRowMeasured and isLineMeasured) then return end
+-- Measures how many px `line`'s rows past its first add as they are drawn at `scale`, into the cache and `into`.
+-- Measured, not read off the label: a label's TextBounds come back under the UIScale.
+local function measureExtra(line: string, scale: number, into: (number) -> ())
+	local row = drawnHeight("A", Font.DisplayBold, Layout.LINE_TEXT, LINE_WIDTH, scale)
+	local rows = drawnHeight(line, Font.DisplayBold, Layout.LINE_TEXT, LINE_WIDTH, scale)
+	if not (row and rows) then return end
 
-	extraByLine[line] = math.max(0, math.ceil(bounds.Y - row.Y))
-	into(extraByLine[line])
+	local key = `{scale}|{line}`
+	extraByLine[key] = math.max(0, rows - row)
+	into(extraByLine[key])
 end
 
 export type TSpec = {
@@ -128,6 +122,8 @@ export type TSpec = {
 	-- solid to 0 gone, the stage's own leave).
 	IsShown: () -> boolean,
 	Leaving: () -> number,
+	-- The page's UIScale: its words are measured as they are drawn.
+	Scale: () -> number,
 }
 
 -- The plate for `spec.Class`'s passive, or nil for a class with none.
@@ -160,11 +156,12 @@ function Passive.Build(spec: TSpec): Frame?
 	local extra = vide.source(0)
 	vide.effect(function()
 		local line = Translate.T(passive.Description)
-		local known = extraByLine[line]
+		local scale = spec.Scale()
+		local known = extraByLine[`{scale}|{line}`]
 		if known then
 			extra(known)
 		else
-			task.defer(measureExtra, line, extra)
+			task.defer(measureExtra, line, scale, extra)
 		end
 	end)
 	local height = function(): number
@@ -303,10 +300,11 @@ function Passive.Build(spec: TSpec): Frame?
 					TextWrapped = true,
 					FontFace = Font.DisplayBold,
 					TextSize = Layout.LINE_TEXT,
-					TextColor3 = Palette.Lavender,
+					TextColor3 = Sentence.Color,
+					RichText = true,
 					AutoLocalize = false,
 					Text = function()
-						return Translate.T(passive.Description)
+						return Sentence.Rich(Translate.T(passive.Description))
 					end,
 				}),
 			}),

@@ -104,7 +104,7 @@ local function drinkStepper(character: Model, at: number, from: Vector3): (numbe
 		clock += dt
 		if not hasBegun and clock >= at then
 			hasBegun = true
-			print(`DRINK {Drink.Start(Players.LocalPlayer, bottle, true, bottle.Color)}`)
+			print(`DRINK {Drink.Start(Players.LocalPlayer, bottle, "", 1, true, bottle.Color)}`)
 		end
 		if hasBegun then Drink.Step(dt) end
 	end, Drink

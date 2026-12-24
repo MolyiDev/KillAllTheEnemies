@@ -4,7 +4,9 @@
     // code and instances through the Studio MCP (pick it by placeId in list_roblox_studios), never to serve into.
     "servePort": 34873,
     "servePlaceIds": [
-        113327793187086
+        113327793187086,
+        // The test universe's copy (EPlaceIds.TEST).
+        131663110055306
     ],
     "globIgnorePaths": [
         "**/package.json",

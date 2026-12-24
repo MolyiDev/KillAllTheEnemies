@@ -264,7 +264,7 @@ local function burn(bottle: TBottle, at: Vector3)
 	if radius <= 0 or damage <= 0 then return end
 	local count = 0
 	table.clear(struck)
-	field.Bodies(at, radius, candidates)
+	field.Bodies(at, radius, candidates, true)
 	for _, body in candidates do
 		local feet = field.Feet(body)
 		if not feet or math.abs(feet.y - at.Y) > PotionTune.SPLASH_HEIGHT or not field.IsLiving(body) then continue end

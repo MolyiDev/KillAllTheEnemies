@@ -17,6 +17,7 @@ local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion
 local PrizeParts = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.PrizeParts)
 local OrderLook = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.OrderLook)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
+local Sentence = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Sentence)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local TitleText = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TitleText)
 local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
@@ -798,7 +799,7 @@ function Stage.Build(state: Types.TAchievementsState, actions: Types.TAchievemen
 					Size = UDim2.fromOffset(1400, Layout.GOAL_TEXT),
 					FontFace = Font.Bold,
 					TextSize = Layout.GOAL_TEXT,
-					TextColor3 = Palette.Lavender:Lerp(Palette.White, 0.35),
+					TextColor3 = Sentence.Color,
 					Text = function()
 						return entry().Description
 					end,

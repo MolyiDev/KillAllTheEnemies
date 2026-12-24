@@ -9,7 +9,8 @@
 -- coming on the prize took the moment away). Their bodies are out of the wave's budget (the 255 cap)
 -- and count toward no wave. The next kind is drawn as the last one ends, so every client fetches its assets the while
 -- before it comes (Events.InPlay). The run's mission is apart (MissionsService): its stages stand under whatever event,
--- pod or boss comes, and only the rest its end brings waits for an event on (RoundService.HoldRestArrival).
+-- pod or boss comes, and only the rest its end brings waits for an event on (RoundService.HoldRestArrival). A stage that
+-- takes the whole eye for a moment (the T-Rex's ambush) waits for all of them (IsBusy), and they for it (HoldForMission).
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -19,6 +20,7 @@ local Signal = require(ReplicatedStorage.Packages.Signal)
 local Network = require(ServerScriptService.GlobalServer.Network)
 local RoundService = require(script.Parent.RoundService)
 local UpgradesService = require(script.Parent.UpgradesService)
+local roofSites = require(script.Parent.Parent.Utils.roofSites)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local SwitchesCore = require(ReplicatedStorage.GlobalShared.Core.SwitchesCore)
 local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
@@ -72,6 +74,8 @@ end
 
 -- The kind kept out of the run by its mission (KeepOut), by its Name.
 local keptOut: string? = nil
+-- Whether the mission holds the events and the pod off (HoldForMission).
+local isMissionHolding = false
 
 -- The group of the last event that came, so the next is of another (the first picks any).
 local lastGroup = ""
@@ -133,10 +137,20 @@ local function sendInPlay(player: Player?)
 	ServerNetworkEvents.InPlay.FireAll(names)
 end
 
--- Whether any of the events `kind` runs may come (Enabled, and not switched off live), and the run's mission does not
--- keep it out.
+-- Whether the map played has the sky `kind` needs (TEvent.NeedsSky): always on one with no rock roof.
+local function hasItsSky(kind: Types.TEventKind): boolean
+	for _, eventId in kind.Events do
+		local event = DataCore.Events.ById[eventId]
+		if event and event.NeedsSky then return not roofSites.HasRoof() end
+	end
+
+	return true
+end
+
+-- Whether any of the events `kind` runs may come (Enabled, and not switched off live), on this map, and the run's mission
+-- does not keep it out.
 local function isOn(kind: Types.TEventKind): boolean
-	if kind.Name == keptOut then return false end
+	if kind.Name == keptOut or not hasItsSky(kind) then return false end
 	for _, eventId in kind.Events do
 		local event = DataCore.Events.ById[eventId]
 		if event and event.Enabled and SwitchesCore.IsOn("Events", event.Name) then return true end
@@ -194,9 +208,11 @@ local function start(kind: Types.TEventKind, choice: number?): (boolean, string?
 	if running then return false, `the {running.Name} event is running (event clear ends it).` end
 	if TimeCore.GameClock < settlesAt() then return false, "the last event's end is still playing." end
 	if UpgradesService.IsPodDue() then return false, "the upgrade pod is out or due (pod clear ends it)." end
+	if isMissionHolding then return false, "the mission's T-Rex is out." end
 	if RoundService.IsBossTime() then return false, "a boss is coming or up." end
 	if RoundService.IsRestTime() then return false, "the pods are coming or down." end
 	if kind.Name == keptOut then return false, "the run's mission keeps it out (mission clear)." end
+	if not hasItsSky(kind) then return false, "it needs the sky, and this map has a rock roof." end
 	-- The event it runs is only known once it started (a treasure picks its body then).
 	local eventId: number? = nil
 	local function complete(player: Player)
@@ -243,6 +259,17 @@ function EventsService.KeepOut(name: string?)
 	keptOut = name
 	local coming = upcoming
 	if coming and not isOn(coming) then drawUpcoming(math.max(nextRound, RoundService.Round)) end
+end
+
+-- Whether an event or its end's show is on, or the upgrade pod is out or due.
+function EventsService.IsBusy(): boolean
+	return runningKind() ~= nil or TimeCore.GameClock < settlesAt() or UpgradesService.IsPodDue()
+end
+
+-- While held no event starts and no pod is called: what the mission has out is the one thing on.
+function EventsService.HoldForMission(isHeld: boolean)
+	isMissionHolding = isHeld
+	if isHeld then holdPod(true) end
 end
 
 -- Ends the Crystal Siege standing now as held, `player` given `souls` souls first: the console's `siege`, to see each
@@ -328,6 +355,7 @@ RunService.Heartbeat:Connect(function(dt: number)
 		for _, kind in KINDS do
 			kind.Stop()
 		end
+		isMissionHolding = false
 		holdPod(false)
 		RoundService.HoldBossArrival(false)
 		RoundService.HoldRestArrival(false)
@@ -352,7 +380,7 @@ RunService.Heartbeat:Connect(function(dt: number)
 	end
 	if wasPodDue and not isPodDue then quietUntil = math.max(quietUntil, now + Tune.QUIET_SECONDS) end
 	wasRunning, wasBusy, wasPodDue = isRunning, isBusy, isPodDue
-	holdPod(isBusy or now < quietUntil)
+	holdPod(isBusy or now < quietUntil or isMissionHolding)
 	-- A boss waits only for the event and its end's show, never the quiet after it.
 	RoundService.HoldBossArrival(isBusy)
 	-- A mission's rest, which can be owed with one on (a boss's never is), nor with the upgrade pod still standing.

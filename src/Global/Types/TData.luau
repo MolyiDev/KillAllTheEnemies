@@ -53,6 +53,9 @@ export type TEnemyAttackKind =
 	| "Pounce"
 	| "Brood"
 	| "Wrap"
+	-- A creature's own move: started by its Range as any, then its kind's in CreaturesService to warn of and to land. A
+	-- boss's is its own module's (Server/Utils/crystalRex).
+	| "Own"
 
 -- Where a boss's close attack reaches round its body; it is taken only on a target it would catch (BossService).
 --   Front   whoever is in the front arc (BossesCore's arcs), its head turned onto them.
@@ -92,6 +95,12 @@ export type TEnemyAttack = {
 	Sound: string?,
 	-- Its blow's sound as its warning lands, under Sounds.Enemies.Attacks, in place of its shape's.
 	BlowSound: string?,
+	-- A creature's own move whose warning lands as an explosion does, drawn and heard (the Burst Tick's): its kind takes
+	-- the body with it.
+	IsBlast: boolean?,
+	-- Its warning lands on nobody by itself: what runs over it does the hitting (the Crystal T-Rex's breath), as a Charge's
+	-- run does down its line.
+	IsWarningOnly: boolean?,
 
 	-- A boss's (BossService), each nil for none:
 	-- Where its target must stand, and how far at least (flat studs). MinRange holds for a crowd body's too.
@@ -100,6 +109,8 @@ export type TEnemyAttack = {
 	-- Taken only while the boss's health share is under / over these.
 	HealthBelow: number?,
 	HealthAbove: number?,
+	-- Taken only with at least and at most this many of its armor's pieces off (TEnemyArmor).
+	Broken: { number }?,
 	-- Seconds from its start until the body moves again: its clip's length.
 	Length: number?,
 	-- A sequence: seconds into the clip each blow lands, the first being Delay. Each is the attack's shape again.
@@ -121,7 +132,11 @@ export type TEnemyAttack = {
 	Chains: number?,
 	-- Summon: the type raised (an EEnemiesIds value), how many, and the longest the shield holds without them dead.
 	Summons: number?,
+	-- How many stand once it has roared: those of the type already about (a wave's) are counted in, and hold no shield.
 	Count: number?,
+	-- What those raised have of the type's own health, damage and Gold (they drop no shards): the same body is a miniboss
+	-- in a wave and one of four here. nil: all of it.
+	Raised: { Health: number, Damage: number, Gold: number }?,
 	ShieldSeconds: number?,
 	-- Summon or Brood: made each time its health share falls under one of these (a blow past two is one). nil: once.
 	HealthLines: { number }?,
@@ -147,6 +162,10 @@ export type TEnemyAttack = {
 	-- A crowd body's Pounce: the share of Delay it is still on its feet before it leaves the floor (its clip's take-off
 	-- over its blow).
 	LeaveShare: number?,
+	-- A crowd body's Pounce that leaves the floor: how high its feet are at the top of a leap as long as its Range, less
+	-- on a shorter one (Shared/Utils/leapArc). It is really up there, so a shot finds it in the air, and killed before
+	-- it lands it takes its warning with it. nil: it goes along the floor (a flier's dive has its own height).
+	LeapHeight: number?,
 	-- Wrap: the types whose fallen bodies it winds back up (EEnemiesIds values).
 	Raises: { number }?,
 	-- A flier's Pounce (TEnemy.Flight): seconds it lies stunned on the floor where it slammed down, before it flies up.
@@ -175,11 +194,32 @@ export type TEnemyFlight = {
 	Orbit: number,
 }
 
+-- A crowd body that comes by the calendar and never by the draw (TEnemy.Visits, RoundService): from round From, every
+-- Every rounds, one (two from TwoFrom) in the place of that many of the wave's bodies, while fewer than Most are alive and
+-- no boss is on its way or up. One held back comes as soon as nothing holds it.
+export type TEnemyVisits = {
+	From: number,
+	Every: number,
+	TwoFrom: number,
+	Most: number,
+}
+
 -- A crowd body that keeps its distance (TEnemy.StandOff): it comes no nearer its target than Hold flat studs when
 -- nothing is in the way, and walks back from one nearer than Back.
 export type TEnemyStandOff = {
 	Hold: number,
 	Back: number,
+}
+
+-- A crowd body that comes at its target from the side of its crowd (TEnemy.Flank): within From studs of it with an open
+-- way, and less than Degrees round it from the middle of the crowd, its way is bent by Bend (0 none, 1 all the way
+-- round) toward the side it is on. Standing off (TEnemy.StandOff) it goes on round at Pace of its speed until it is
+-- there.
+export type TEnemyFlank = {
+	Degrees: number,
+	From: number,
+	Bend: number,
+	Pace: number,
 }
 
 -- What a Brood throws from its line: one web at one standing player in turn, every Every seconds from First after its
@@ -245,10 +285,24 @@ export type TEnemy = {
 	-- The share of a blow it takes when it comes from in front of it (EnemiesCore.FRONT_GUARD_COS): a shield held out
 	-- ahead (the Sarcophagus Guard). nil: all of it from everywhere.
 	FrontGuard: number?,
-	-- It flies (the Falcon Diver): its Position is in the air, so shots, aim and drawing all find it there.
+	-- It flies (the Pterodactyl): its Position is in the air, so shots, aim and drawing all find it there.
 	Flight: TEnemyFlight?,
 	-- It keeps its distance (the Cursed Priest, the Embalmer).
 	StandOff: TEnemyStandOff?,
+	-- It comes round the crowd at its target (the Bent Miner).
+	Flank: TEnemyFlank?,
+	-- It hangs over the crowd's heads on the floor's paths (the Web Spinner): bodies and players walk under it, neither
+	-- pushing it nor pushed by it.
+	IsOverhead: boolean?,
+	-- A creature with moves of its own past its attacks (the Spider Queen's cave family): its kind in CreaturesService
+	-- decides them and its kind in CreaturesController draws them. Its rig need not be R6 (no ragdoll: its set's Death).
+	IsCreature: boolean?,
+	-- The ground speed its Walk clip is made for (studs a second): the clip is played faster to match its speed, so its
+	-- feet do not slide. nil: at its own rate.
+	WalkClipSpeed: number?,
+	-- It comes on in a zigzag: up to Degrees either side of its way, a full swing every Seconds, each body on its own
+	-- beat, straight once within Straight studs of its target.
+	Weave: { Degrees: number, Seconds: number, Straight: number }?,
 	-- It climbs out of the floor as it arrives: its set's Spawn clip plays, this long, and it stands unstaggered until
 	-- the clip's settle into its Idle, where its walk or a blow takes over (EnemiesService.Spawn). nil: it drops in.
 	RiseSeconds: number?,
@@ -261,7 +315,15 @@ export type TEnemy = {
 	-- drawn: RoundCore adds it to every BOSS_EVERY-th round.
 	IntroRound: number,
 	SpawnWeight: number,
+	-- The most of it a draw leaves standing at once (EnemiesService.Room): past it the draw's commonest type comes in its
+	-- place. For a big body whose move takes the whole of a player's eye, or whose drawing a phone feels in numbers.
+	MostAlive: number?,
 	IsBoss: boolean?,
+	-- The type (an EEnemiesIds) it is another version of, for a boss a mission changes (the Broken and the Crystal T-Rex):
+	-- everything that counts, pays, drops or lists by type goes by that one (DataCore.KindOf). nil: a type of its own.
+	VersionOf: number?,
+	-- It comes on set rounds (SpawnWeight 0); nil for one the waves draw.
+	Visits: TEnemyVisits?,
 	-- What a gun hits instead of the one AimShape cylinder: a long body whose head and tail are far from its feet.
 	-- Studs at the size it is played, in its own frame. nil: the AimShape.
 	AimPieces: { TEnemyAimPiece }?,
@@ -307,6 +369,10 @@ export type TEnemy = {
 	-- a plain model, never as a rig (so no Highlight of its own), never moved, never in the lobby's index (its kill is
 	-- never counted, so the index could never be completed). Never drawn into a wave.
 	IsProp: boolean?,
+	-- Part of the map from the start (a map's crystals, MapCrystalsService), not of the fight: a blow aimed at it or landing
+	-- on it hurts it as any body, and nothing that picks a target for itself (the aim assist, a homing shot, a chain, a
+	-- statue) picks it. Out of EnemiesService.GetCount and its cap (Tags.Scenery).
+	IsScenery: boolean?,
 	-- Only a player standing within this many studs of it (flat) can hurt it (the treasure hunt's mounds,
 	-- EventsService/Kinds/Hunt): a blow from farther, or from nobody, is refused and EnemiesService.OnOutOfReach told.
 	HitReach: number?,
@@ -433,6 +499,35 @@ export type TEnemyBoss = {
 	-- starts on the heap's pose so the body stands in for the prop with nothing moving. Its beats are
 	-- BossIntroController's REBUILD.
 	Rebuild: TEnemyBossIntro?,
+	-- Its story scenes (EStoryScenes): played as it arrives in place of its Intro, and as it falls in place of its Death
+	-- clip. nil: the Intro and the Death.
+	EntranceScene: number?,
+	EndingScene: number?,
+	-- Armor that breaks off it piece by piece, then a bare heart (the Crystal T-Rex); nil for a boss with none.
+	Armor: TEnemyArmor?,
+}
+
+-- A boss's armor: its pieces break in this order as its health passes each line, and with the last one off its heart is
+-- bare. A piece is its place in BossesCore.ARMOR.
+export type TEnemyArmor = {
+	-- The health share each piece breaks at, in that order.
+	Lines: { number },
+	-- A break's stagger clips' length, and from when to when it lies open.
+	StaggerLength: number,
+	StaggerDown: number,
+	StaggerUp: number,
+	-- Its speed and its rests with 0, 1, 2 and 3 pieces off, as shares of its own.
+	Speed: { number },
+	Rest: { number },
+	-- The studs a second its armored and its bare walk clips are made for, and seconds into each its feet land.
+	HeavyWalkSpeed: number,
+	HeartWalkSpeed: number,
+	-- An ambush's clips: when its body is through the floor and when its club lands, coming; when it is gone, going.
+	BurstOut: number,
+	BurstSlam: number,
+	BurstLength: number,
+	UnderAt: number,
+	UnderLength: number,
 }
 
 -- A walk in darts: Dart times its speed for DartSeconds (fewest, most), then Hold times it for HoldSeconds, facing
@@ -541,9 +636,8 @@ export type TEnemyShard = {
 	Chance: number,
 }
 
--- A type of shards (PotionsCore): the run upgrades a brew of it adds, how many one brew takes, its colour wherever it
--- is drawn, and the enemy whose Index render stands for it on the lab's card. `Name` is its save key
--- (TMutation.Energy) and its word on every screen.
+-- A type of shards (PotionsCore): the run upgrades a brew of it adds, how many one brew takes, and its colour
+-- wherever it is drawn. `Name` is its save key (TMutation.Energy) and its word on every screen.
 export type TShard = {
 	Id: number,
 	Name: string,
@@ -552,7 +646,6 @@ export type TShard = {
 	Upgrades: { number },
 	Cost: number,
 	Color: Color3,
-	Face: number,
 	-- Its own picture (an EIcons value), rendered from the model a kill throws (ReplicatedStorage.Models.Shards).
 	Icon: string,
 }
@@ -1370,6 +1463,8 @@ export type TEvent = {
 	Rarity: TRarity,
 	-- Its own sounds on the index's stage: a clip or bag under Sounds[Group] for a click and for its reveal.
 	Sounds: { Group: string, Poke: string, Reveal: string },
+	-- true keeps it off a map with a rock roof (Workspace.Arena's Ceiling): it needs the sky, or an open field's room.
+	NeedsSky: boolean?,
 }
 
 -- ============================== Missions ==============================
@@ -1404,6 +1499,12 @@ export type TMission = {
 	-- How many of them in all, and the wave each stage comes on at the earliest.
 	Count: number,
 	StageRounds: { number },
+	-- Its bosses in order, round and round (EEnemiesIds), in place of its map's (MapsCore); one in BossesOnce comes no more
+	-- once it has fallen. nil: the map's.
+	Bosses: { number }?,
+	BossesOnce: { number }?,
+	-- The story scene (EStoryScenes) played as the squad lands. nil: none.
+	OpeningScene: number?,
 	-- The player level its host needs. Whoever they invite comes along.
 	Level: number,
 	-- Its chapter of the story (PlanMissions.md, "The story through the missions"): a few sentences on its page on the

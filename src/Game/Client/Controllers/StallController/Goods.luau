@@ -7,8 +7,8 @@
 -- comes out; a potion standing on the open Palm), thrown to its pad along an arc (Fly; a potion's Toss, caught by its
 -- pad's light so it never strikes the glass on it) or set down from the hand (Pad), landing with a sparkle of its
 -- rarity and a squash, its price slamming in after. A good the robot cannot bring drops onto its pad from over it.
--- Bought, it hops off as its copy flies; swept (the dice), it is knocked off the counter. Plain functions over the
--- goods they make.
+-- Bought, a vase stays and opens for what is in it (Open, Utils/vaseOpen, which draws it from then on); anything else
+-- hops off its pad. Swept (the dice), it is knocked off the counter. Plain functions over the goods they make.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
@@ -18,6 +18,7 @@ local NameFit = require(script.Parent.NameFit)
 local relicShow = require(script.Parent.Parent.Parent.Utils.relicShow)
 local upgradeCard = require(script.Parent.Parent.Parent.Utils.upgradeCard)
 local upgradePodFx = require(script.Parent.Parent.Parent.Utils.upgradePodFx)
+local vaseOpen = require(script.Parent.Parent.Parent.Utils.vaseOpen)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local StallCore = require(ReplicatedStorage.Shared.Core.StallCore)
 local EPotionsIds = require(ReplicatedStorage.Types.Enums.Data.EPotionsIds)
@@ -77,6 +78,8 @@ local Tune = table.freeze({
 	DIE = 1.1,
 	-- A good's prompt stands this far over its foot.
 	PROMPT_UP = 1.2,
+	-- An ability out of a chest with no vase round it: its longest side, as big as the biggest relics.
+	BARE = 2.6,
 	-- A potion's bottle, grown or shrunk evenly to fit this wide and this tall, its foot this far over its pad (over the
 	-- pad's lines of light).
 	POTION_FIT = Vector2.new(2.1, 2.4),
@@ -99,9 +102,9 @@ export type TKind = "Relic" | "Card" | "Ability" | "Dice" | "Potion"
 -- dropping onto it.
 export type TMode = "Hidden" | "Held" | "Palm" | "Fly" | "Toss" | "Pad" | "Drop"
 
--- A piece of a vase that does not turn with what is in it (its body, glass and light): where it stands over the
+-- A piece of a vase that does not turn with what is in it (its body, glass, light and cap): where it stands over the
 -- good's foot, its own size and clearness.
-export type TShellPart = { Part: BasePart, Offset: CFrame, Size: Vector3, Transparency: number }
+export type TShellPart = vaseOpen.TPart
 
 export type TGood = {
 	Stand: number,
@@ -126,6 +129,14 @@ export type TGood = {
 	Shell: { TShellPart },
 	ShellWritten: CFrame?,
 	ShellScale: number,
+	-- Another of what is in its vase (nil: it is in none), its vase from its first buy until it goes, and whether that one
+	-- went with its last in its buyer's hands: nothing is left in it.
+	Fresh: (() -> BasePart)?,
+	Vase: vaseOpen.TVase?,
+	IsEmpty: boolean,
+	-- Its glass' colour as tinted, and where its turn starts from.
+	Tint: Color3,
+	Phase: number,
 	Unmount: (() -> ())?,
 	-- Its frame on its pad (its foot) and its middle's height over it.
 	Rest: CFrame,
@@ -258,8 +269,11 @@ local function templateOf(folder: string, name: string): BasePart?
 	return if one and one:IsA("BasePart") then one else nil
 end
 
+-- The vase's pieces in its good's colour.
+local TINTED: { [string]: boolean } = table.freeze({ Glass = true, Light = true, Jewel = true })
+
 -- A good in the stall's vase: `inside` (a part standing at its middle over the vase's foot) turning in the glass,
--- its glass and light tinted `tint`. Without the vase's models, what is inside alone; without that, a glass block.
+-- its glass, light and jewel tinted `tint`. Without the vase's models, what is inside alone; without that, a glass block.
 -- Its root (what is inside), its middle's height over its foot, and the vase's pieces.
 local function newVase(
 	inside: BasePart?,
@@ -268,11 +282,11 @@ local function newVase(
 	owned: { Instance }
 ): (BasePart, number, { TShellPart })
 	local shell: { TShellPart } = {}
-	for _, name in { "Vase", "Glass", "Light" } do
+	for _, name in { "Vase", "Glass", "Light", "Cap", "Jewel" } do
 		local found = templateOf("StallGoods", name)
 		if not found then continue end
 		local piece = quiet(found:Clone(), parent)
-		if name ~= "Vase" then
+		if TINTED[name] then
 			local look = piece:FindFirstChildWhichIsA("SurfaceAppearance")
 			if look then look.Color = tint end
 		end
@@ -292,6 +306,13 @@ local function newVase(
 	block.Material = Enum.Material.Glass
 	block.CastShadow = false
 	return block, 1.6, shell
+end
+
+-- Makes another of what stands in a vase (`inside`, its model), for the place of one bought out of it.
+local function freshOf(inside: BasePart, parent: Instance): () -> BasePart
+	return function(): BasePart
+		return quiet(inside:Clone(), parent)
+	end
 end
 
 -- An upgrade card standing on its pad: its face on the front (as the pod deals it) and its back behind.
@@ -342,33 +363,39 @@ local function newCard(
 	return carrier, unmount
 end
 
--- `potion`'s model, nil without it.
-function Goods.BottleOf(potion: TData.TPotion): BasePart?
-	return templateOf("Potions", BOTTLES[potion.Id] or "")
+-- What `potion`'s models are named.
+function Goods.BottleName(potion: TData.TPotion): string
+	return BOTTLES[potion.Id] or ""
 end
 
--- `potion`'s bottle, grown or shrunk evenly to fit POTION_FIT; a glass block of its liquid's colour without its model.
-local function newBottle(potion: TData.TPotion, parent: Instance): BasePart
+-- `potion`'s model, nil without it.
+function Goods.BottleOf(potion: TData.TPotion): BasePart?
+	return templateOf("Potions", Goods.BottleName(potion))
+end
+
+-- `potion`'s bottle, grown or shrunk evenly to fit POTION_FIT, and how many times its model's size that is; a glass block of its
+-- liquid's colour without its model.
+local function newBottle(potion: TData.TPotion, parent: Instance): (BasePart, number)
 	local found = Goods.BottleOf(potion)
 	if not found then
 		local block = quiet(Instance.new("Part"), parent)
 		block.Size = Vector3.new(1, 2, 1)
 		block.Color = DataCore.Shards.ById[potion.Shards[1]].Color
 		block.Material = Enum.Material.Glass
-		return block
+		return block, 1
 	end
 	local bottle = quiet(found:Clone(), parent)
 	local size = found.Size
 	local fit = math.min(Tune.POTION_FIT.X / math.max(size.X, size.Z), Tune.POTION_FIT.Y / size.Y)
 	bottle.Size = size * fit
-	return bottle
+	return bottle, fit
 end
 
--- `potion`'s bottle standing at `rest` as its good does, on its own: for a drink (Drink).
-function Goods.BottleAt(potion: TData.TPotion, rest: CFrame, parent: Instance): BasePart
-	local bottle = newBottle(potion, parent)
+-- `potion`'s bottle standing at `rest` as its good does, on its own, and how many times its model's size it is: for a drink (Drink).
+function Goods.BottleAt(potion: TData.TPotion, rest: CFrame, parent: Instance): (BasePart, number)
+	local bottle, scale = newBottle(potion, parent)
 	bottle.CFrame = rest * CFrame.new(0, Tune.POTION_LIFT + bottle.Size.Y / 2, 0)
-	return bottle
+	return bottle, scale
 end
 
 -- Its price over its pad, `over` studs over `rest`'s foot, after its `lead` picture, its words in `gui`: a BillboardGui on an anchor of its own
@@ -472,26 +499,22 @@ local function vaseTint(ability: TData.TAbility): Color3
 	return if look then look.Accent else Goods.ColorOf(ERarities.Rare)
 end
 
--- `ability` in the stall's vase for a show of its own (the Mythic Chest's, relicShow.PlayBody), in `parent`: what is
--- inside (its body), the vase's pieces on its frame, its colour and its rarity (its class's).
-function Goods.Vase(ability: TData.TAbility, parent: Instance): (BasePart, { relicShow.TPiece }, Color3, number)
+-- `ability`'s scene with no vase round it for a show of its own (the Mythic Chest's, relicShow.PlayBody), in `parent`: its
+-- body, its colour and its rarity (its class's).
+function Goods.Bare(ability: TData.TAbility, parent: Instance): (BasePart, Color3, number)
 	local tint = vaseTint(ability)
-	local inside = templateOf("AbilityGoods", ability.Kind)
-	local root, middle, shell = newVase(inside, tint, parent, {})
-	-- The vase stands upright on its body's frame (a show turns the body about up as it spins).
-	local rootAt = CFrame.new(0, middle, 0)
-	local pieces: { relicShow.TPiece } = table.create(#shell)
-	for _, piece in shell do
-		table.insert(pieces, {
-			Part = piece.Part,
-			Offset = rootAt:ToObjectSpace(piece.Offset),
-			Size = piece.Size,
-			Transparency = piece.Transparency,
-		})
+	local found = templateOf("AbilityGoods", ability.Kind)
+	local body: BasePart
+	if found then
+		body = quiet(found:Clone(), parent)
+	else
+		body = part("Ability", Vector3.one, tint, parent)
 	end
+	local size = body.Size
+	body.Size = size * (Tune.BARE / math.max(size.X, size.Y, size.Z))
 	local owner = AbilitiesCore.OwnerOf(ability)
 	local rarity = if owner then (ERarities :: { [string]: number })[owner.Rarity] else nil
-	return root, pieces, tint, rarity or ERarities.Rare
+	return body, tint, rarity or ERarities.Rare
 end
 
 -- A good for its pad, hidden until it is brought (Hold, Fly, Place) or dropped (Drop).
@@ -506,6 +529,8 @@ function Goods.New(spec: TSpec): TGood
 	local unmount: (() -> ())? = nil
 	local middle: number? = nil
 	local shell: { TShellPart } = {}
+	local inside: BasePart? = nil
+	local tint: Color3? = nil
 	if kind == "Relic" then
 		local relic = data :: TData.TRelic
 		rarity, name, id = relic.Rarity, relic.Name, relic.Id
@@ -514,10 +539,10 @@ function Goods.New(spec: TSpec): TGood
 		rarity, id = data.Rarity, data.Id
 		local upgrade = DataCore.Upgrades.ById[id] :: TData.TUpgrade?
 		name = if upgrade then upgrade.Name else "Card"
-		local passive = templateOf("StallGoods", (string.gsub(name, " ", "")))
-		if passive or not upgrade then
+		inside = templateOf("StallGoods", (string.gsub(name, " ", "")))
+		if inside or not upgrade then
 			-- Its passive in the vase, the glass its rarity's.
-			root, middle, shell = newVase(passive, Goods.ColorOf(rarity), spec.Folder, owned)
+			root, middle, shell = newVase(inside, Goods.ColorOf(rarity), spec.Folder, owned)
 		else
 			root, unmount = newCard(data, spec.Folder, spec.Gui, owned)
 		end
@@ -525,7 +550,9 @@ function Goods.New(spec: TSpec): TGood
 		local ability = data :: TData.TAbility
 		rarity, name, id = ERarities.Rare, ability.Name, ability.Id
 		-- Its scene in the vase, the glass its class's.
-		root, middle, shell = newVase(templateOf("AbilityGoods", ability.Kind), vaseTint(ability), spec.Folder, owned)
+		inside = templateOf("AbilityGoods", ability.Kind)
+		tint = vaseTint(ability)
+		root, middle, shell = newVase(inside, tint :: Color3, spec.Folder, owned)
 	elseif kind == "Potion" then
 		local potion = data :: TData.TPotion
 		rarity, name, id = StallCore.POTION_RARITY, potion.Name, potion.Id
@@ -562,6 +589,11 @@ function Goods.New(spec: TSpec): TGood
 		Shell = shell,
 		ShellWritten = nil,
 		ShellScale = 1,
+		Fresh = if inside and #shell > 0 then freshOf(inside, spec.Folder) else nil,
+		Vase = nil,
+		IsEmpty = false,
+		Tint = tint or Goods.ColorOf(rarity),
+		Phase = spec.Pad,
 		Unmount = unmount,
 		Rest = spec.Rest,
 		Middle = height,
@@ -639,9 +671,60 @@ function Goods.Refuse(good: TGood)
 	good.Words.Flush(Color3.fromRGB(255, 70, 70))
 end
 
+-- Its turn on its pad and where its bob is at `clock` (radians).
+local function turnAt(good: TGood, clock: number): number
+	return (clock * Tune.SPIN + good.Phase) % (2 * math.pi)
+end
+
+local function swayAt(good: TGood, clock: number): number
+	return clock * 2 * math.pi * Tune.BOB_HZ + good.Pad
+end
+
+-- Bought at `clock` out of its vase, for `order`: it opens for it, now or once it is shut again. Its vase the first time,
+-- for its caller to step from then on.
+function Goods.Open(good: TGood, clock: number, order: vaseOpen.TOrder): vaseOpen.TVase?
+	local vase = good.Vase
+	if vase then
+		vaseOpen.Open(vase, order)
+		return nil
+	end
+	local root = good.Root
+	root.Size = good.BaseSize
+	local made =
+		vaseOpen.New(good.Rest, good.Tint, good.Shell, root, good.Middle, turnAt(good, clock), swayAt(good, clock))
+	good.Vase = made
+	vaseOpen.Open(made, order)
+	return made
+end
+
+-- Whether its vase is opening: nothing of it is offered until it stands shut (or ajar) again.
+function Goods.IsOpening(good: TGood): boolean
+	local vase = good.Vase
+	return vase ~= nil and vaseOpen.IsOpening(vase)
+end
+
+-- Its vase given back as it stands (a cap ajar or in the air keeps its place on it), for it to go as any other good.
+local function takeBack(good: TGood, clock: number)
+	local vase = good.Vase
+	if not vase then return end
+	vaseOpen.Release(vase)
+	good.Vase = nil
+	for _, piece in good.Shell do
+		piece.Offset, piece.Size = good.Rest:ToObjectSpace(piece.Part.CFrame), piece.Part.Size
+	end
+	good.ShellWritten, good.ShellScale = nil, 1
+	local inside = vase.Inside
+	good.IsEmpty = inside == nil
+	if not inside then return end
+	good.Root, good.BaseSize, good.Scale, good.Written = inside, vase.InsideSize, 0, inside.CFrame
+	good.Phase = vase.Turn - clock * Tune.SPIN
+	table.insert(good.Owned, inside)
+end
+
 -- It goes from its pad at `clock`: hopping off and shrinking away (knocked along `knock`, studs a second, when given).
 function Goods.Leave(good: TGood, clock: number, knock: Vector3?)
 	if good.LeftAt then return end
+	takeBack(good, clock)
 	good.LeftAt = clock
 	good.Knock = knock
 	good.From = if good.Written then good.Written.Position else good.Rest.Position + UP * good.Middle
@@ -738,7 +821,7 @@ local function onPad(good: TGood, clock: number, camera: Vector3): CFrame
 	end
 	-- A bottle keeps its face to its side of the table: turning, it would go through the next one.
 	if good.Kind == "Potion" then return rest end
-	return rest * CFrame.Angles(0, (clock * Tune.SPIN + good.Pad) % (2 * math.pi), 0)
+	return rest * CFrame.Angles(0, turnAt(good, clock), 0)
 end
 
 -- Where its middle stands at `clock`, its size, whether it is drawn, and where its vase's foot stands (on its pad a
@@ -820,7 +903,7 @@ local function poseAt(good: TGood, clock: number, camera: Vector3): (CFrame, num
 		return rest * CFrame.Angles(rock, 0, 0) * CFrame.new(0, middle, 0), 1, true, rest
 	end
 	local size = 1 + Tune.SQUASH * math.max(0, 1 - since / Tune.SQUASH_SECONDS) ^ 2
-	local bob = Tune.BOB * math.sin(clock * 2 * math.pi * Tune.BOB_HZ + good.Pad)
+	local bob = Tune.BOB * math.sin(swayAt(good, clock))
 	return onPad(good, clock, camera) * CFrame.new(0, middle * size + bob, 0), size, true, rest
 end
 
@@ -845,9 +928,8 @@ local function stepShell(good: TGood, foot: CFrame, scale: number, isDrawn: bool
 	end
 end
 
--- One frame of it at `clock`, the camera at `camera`: landing on its pad with a sparkle of its rarity, as a card comes
--- up on the pod, its price slamming in after.
-function Goods.Step(good: TGood, clock: number, camera: Vector3)
+-- One frame of its model at `clock`: landing on its pad with a sparkle of its rarity, as a card comes up on the pod.
+local function stepModel(good: TGood, clock: number, camera: Vector3)
 	local frame, size, isDrawn, foot = poseAt(good, clock, camera)
 	local root = good.Root
 	if
@@ -865,27 +947,33 @@ function Goods.Step(good: TGood, clock: number, camera: Vector3)
 	local wasDrawn = good.IsDrawn
 	if isDrawn ~= wasDrawn then
 		good.IsDrawn = isDrawn
-		root.Transparency = if isDrawn then 0 else 1
+		if not good.IsEmpty then root.Transparency = if isDrawn then 0 else 1 end
 	end
 	-- Grown in steps of a twentieth: a size from a moving number is written only when it moves a step.
 	local scale = math.max(math.round(size * 20) / 20, 0.05)
 	stepShell(good, foot, scale, isDrawn, wasDrawn)
-	if isDrawn then
-		if good.Scale ~= scale then
-			good.Scale = scale
-			root.Size = good.BaseSize * scale
-		end
-		if good.Written ~= frame then
-			good.Written = frame
-			root.CFrame = frame
-		end
+	if not isDrawn or good.IsEmpty then return end
+	if good.Scale ~= scale then
+		good.Scale = scale
+		root.Size = good.BaseSize * scale
 	end
+	if good.Written ~= frame then
+		good.Written = frame
+		root.CFrame = frame
+	end
+end
+
+-- One frame of it at `clock`, the camera at `camera`, its price slamming in once it has landed. A vase that has been
+-- opened is drawn by vaseOpen's own step.
+function Goods.Step(good: TGood, clock: number, camera: Vector3)
+	if not good.Vase then stepModel(good, clock, camera) end
 
 	-- Offered (its plate up, its name on it) once it lands and while near; its price over it too, but not while a
 	-- nearer price covers it or the BUY plate carries it.
 	local distance = (camera - good.Rest.Position).Magnitude
 	local isOffered = good.HasLanded
 		and not good.LeftAt
+		and not Goods.IsOpening(good)
 		and clock >= good.SetAt + Tune.TAG_AFTER
 		and distance < Tune.TAG_FAR
 	if isOffered ~= good.IsOffered then
@@ -923,6 +1011,11 @@ function Goods.Destroy(good: TGood)
 	if good.Unmount then good.Unmount() end
 	good.Words.Destroy()
 	if good.NameWords then good.NameWords.Destroy() end
+	local vase = good.Vase
+	if vase then
+		vaseOpen.Destroy(vase)
+		if vase.Inside then vase.Inside:Destroy() end
+	end
 	for _, one in good.Owned do
 		one:Destroy()
 	end

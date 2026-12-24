@@ -42,9 +42,10 @@ function mapRoom.Free(key: string)
 end
 
 -- Whether nobody holds any floor within `radius` (flat) of `at`, and with `reach` (a prompt's on `at`), no held prompt's
--- reach comes within PROMPT_GAP of it.
-function mapRoom.IsFree(at: vector, radius: number, reach: number?): boolean
-	for _, one in held do
+-- reach comes within PROMPT_GAP of it. `but`: the start of the keys that do not count.
+function mapRoom.IsFree(at: vector, radius: number, reach: number?, but: string?): boolean
+	for key, one in held do
+		if but and string.sub(key, 1, #but) == but then continue end
 		local dx, dz = one.At.x - at.x, one.At.z - at.z
 		local away = one.Radius + radius
 		local otherReach = one.Reach
@@ -52,6 +53,26 @@ function mapRoom.IsFree(at: vector, radius: number, reach: number?): boolean
 		if dx * dx + dz * dz < away * away then return false end
 	end
 	return true
+end
+
+-- Whether what is held under a key starting with `start` reaches within `radius` (flat) of `at`.
+function mapRoom.IsHeldBy(start: string, at: vector, radius: number): boolean
+	for key, one in held do
+		if string.sub(key, 1, #start) ~= start then continue end
+		local dx, dz = one.At.x - at.x, one.At.z - at.z
+		local away = one.Radius + radius
+		if dx * dx + dz * dz < away * away then return true end
+	end
+	return false
+end
+
+-- Whether nothing of the map stands in a box of `size` on the floor at `feet`, its bottom `lift` over it, whoever holds
+-- that floor (IsClear asks that too).
+function mapRoom.IsBare(feet: vector, size: Vector3, lift: number): boolean
+	local arena = Workspace:FindFirstChild("Arena")
+	if not arena then return true end
+	local box = CFrame.new(feet.x, feet.y + lift + size.Y / 2, feet.z)
+	return #Workspace:GetPartBoundsInBox(box, size, paramsFor(arena)) == 0
 end
 
 -- Whether nothing of the map stands in a box of `size` on the floor at `feet`, its bottom `lift` over the floor (over

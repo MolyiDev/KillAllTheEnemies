@@ -320,7 +320,8 @@ said not to let any icon escape, even ones left flat "on purpose":
     Relics | Potions | StallGoods --ship`: the squad screen, the toast, the Index, the lab, the upgrade cards) and **events** (`TEvent.Icon`, `Assets/ui/rendered/events/`) everywhere.
   - **The Index's enemies**: `TEnemy.IndexIcon`, standing mid stride as a card at rest drew it, over its white
     silhouette `TEnemy.IndexSilhouette` (`IndexController/Picture.Still`: the silhouette tinted and burned as before,
-    crossfading as it is discovered); the Mutation Lab's soul cards and picks draw the same renders. Their rigs and clips live in the places: `Assets/models/Enemies/index_export/`
+    crossfading as it is discovered). The Mutation Lab's shard cards and picks draw the shard's own `TShard.Icon`, never an
+    enemy (many enemies drop one type). The enemies' rigs and clips live in the places: `Assets/models/Enemies/index_export/`
     exports them from the Lobby's Studio (`export.py`), and the story poses each from its walk's keyframes (rur steps
     no Animator, and sends ror a bone's CFrame but not its Transform).
   - **Equipment and cosmetics**: `TEquipment.Icon`, `TCosmetic.Icon` (`TLook.Icon`; the Broom Ride's is its broom),
@@ -1350,9 +1351,8 @@ little more competitive", and the bars never colliding. Moments `Treasure*` in `
   flies into it (`Announce.FlyIntoBar`): a dip away, whitening (the wind-up), then faster and faster up into the fill
   bar, stretched along its way, its words gone in the first quarter, its glyph on a bow to the tag; it lands with a
   white strike past the bar's edges, a ring and chips, the tag and the strip punched, and the bar fills from that
-  landing. At the end the bar holds its fall's word 0.75 s, then flies down into the closing banner
-  (`Announce.FromBar`, its banner stamped at the flight's end): the flight ends at the banner's arrival scale and
-  white, so the swap is unseen. Flights live in `Announce` (over the bar, in HudTop); times in `BossBar.EVENT_*`.
+  landing. At the end the bar holds its fall's word 0.75 s, then flies down and draws in on the
+  picture of how the event went (`Announce.FromBar`, `EventCard`; since 2026-12-23): it is that picture as it lands. Flights live in `Announce` (over the bar, in HudTop); times in `BossBar.EVENT_*`.
 - **An event's bar stays through the countdown, under the square** (the user, 2026-12-10: "the timer of the next wave
   is on top of the health bar of the totem"): a cleared wave tucks the strip, but an event still standing runs on, so
   its bar steps down 87 px ahead of the square (`Wave`'s `eventDrop`), rides the GO square's swell and follows it up
@@ -1407,6 +1407,8 @@ satisfying and juicier it can be." Moments `Meteor`, `MeteorFuse` and `MeteorMin
   coin bumped; drawn at 32 px from four digits and 26 from five, "123K" past that, so it never touches the edge.
 - METEORS LEFT touched its divider at 18 px: the label is INCOMING.
 - The panel lives in `HudEvents` (every event panel's root since 2026-12-17; its beat writes every frame while a crystal stands, on `state.Breath`).
+- **Under a rock roof it is CRYSTAL RAIN** (2026-12-23, `state.Meteor.IsRain`): the same panel in the crystal's picture, dropped straight down into it, RAIN OVER at its end, and closing cards of its own (`EventKinds.RainDone`, `RainNone`). `EventPanel`'s `Picture` and `Title` may be
+  functions for this. Moments `Rain`, `RainFuse`, `RainMined`. The index keeps one entry, Meteor Shower, whose words are true of both.
 - New pictures `Meteor` and `MeteorCrystal` (`Assets/ui/rendered/STYLE.md`, take 1 of each), the closing banners'
   icon too.
 
@@ -1577,7 +1579,67 @@ of the first UI (an edge, one centred line), and the user sent it back: "the not
 - Asked for again while it is up it stays and shakes its picture's head: a second press is answered, and nothing flickers.
 - `tools/uimatt/TopNotice.story.luau`, Moment `All` for every kind on one page.
 
-### A surprise offer: the invite gift toast (2026-11-26, rendered in rur, not playtested)
+### Announcements: one family (`UI/BurstCard`, 2026-12-23, played in both places)
+
+The user, beside Survive a Million Monkeys' "ARMING KEY": ours was "a lot more underwhelming". Everything that tells of
+something with a picture is now one card and one gesture: `HudController/Toast` (relics, the stall's upgrades and
+abilities, weapon upgrades, the Web of Fortune), the squad's banner (`Announce`: nuke, heal, revive, joined; the event
+banners that fly into the boss bar keep their own), the order card, the achievement's header, and the lobby's three
+toasts (`ToastParts.Offer`, `TitleToastController/Toast`). Films: `Assets/ui/announce/preview`.
+
+- **The picture is the only thing that slams.** It falls, lands squashed, pops, and the card shoots out from behind it
+  white-hot and cools through its own colour (white fading alone over a dark face went grey). A header stamped on "takes
+  protagonism from the actual icon, also it overlaps with it": it unrolls along the top edge after the pop
+  (`BurstCard.Header`), beginning clear of the picture. Words slide in from the left as every title does. A title toast
+  has no picture: the title itself is what falls.
+- **The picture's motion is one curve and one float, each with no join** (the user: "pretty linear and the first time it
+  goes up, it goes down in a snap"). The pop (`BurstCard.Pop`) is a critically damped spring let go with a kick: squash,
+  peak and rest in one formula, 0.1 s up and half a second home. The float (`BurstCard.Hung`) is `1 - cos` from the strike,
+  so it starts from a standstill under the pop's end; the old one was a sine faded in by a straight ramp, which climbed
+  in a line and turned within a frame. Its tilt has a clock of its own.
+- **The light a picture throws lies over the card's face, under its words** (the user, of the achievement's rays behind the
+  panel: "is that good?"): behind it they only stick out round its edges. The face is dark for it (`Tint` 0.16): on a
+  face in the light's own colour the rays are lost.
+- **A slow float turns about a far point (`UI/Hang`), it is never written to Position**: the engine draws a Position in whole px (a
+  rotated picture's too), so 8 px over a second and a half ticks; a rotation is drawn in fractions, and a frame 400 px
+  away turning a hair carries the picture a quarter px at a time (measured in Studio, 2026-12-23; the picture itself
+  has to be tilted a little, a level one snaps).
+- **How much it throws is its rarity's** (`Power`): one ring always; chips, light and rays by rarity. An offer is
+  Common's, whatever it offers.
+- **A card is as wide as its words, to a maximum** (the user: "too much horizontal space that they don't take"): the
+  widest of its header (`BurstCard.HeaderWidth`), its name (`TextFit.Width`), its sentence (`Sentence.Width`: one line,
+  or two even ones) and its prizes (`PrizeParts.RowWidth`). `Sentence.Wrap` keeps a word from standing alone.
+- **The maximum stays near what the card was before the family** (the user, of the title's at 580 where it had been 392:
+  "it might be too much compared to before"): the lobby's right side 450 (a title) and 470 (an offer), a find's or a
+  bought good's 600, an achievement's 620. A longer sentence takes another line and the card grows taller, never wider,
+  and never under 22 px where a fourth line saves it. Measure every real title, relic and ability, not the story's few.
+- **A sentence is measured as it is drawn** (`Sentence`'s `scale`: every UIScale over it): the engine draws words at
+  `floor(TextSize x UIScale)` px and small letters do not shrink evenly, so one measured at 1080's px came out up to 7%
+  wider and wrapped onto a line more than its box had: "2 IN STOCK" lay under the stall tip's fourth line at a 0.58
+  window, and at a phone's 0.36 one description in eight did. `GetTextSize` at the floored px in the scaled room gave
+  the engine's own line count for all 141 descriptions at 18 scales (Studio, 2026-12-23).
+- **A sentence that is read is `UI/Sentence`**: near white, bold, its numbers in gold. Lavender at a medium weight was
+  8.5:1 and thin where theirs is 17:1; ours is 16:1. Lavender stays for captions (the squad's column titles).
+- **A tip's name stands on a plate in its rarity's colour** (`Relics.Tip`), its sentence on the dark under it; a prompt's
+  key is a light cap on the dark plate, gold and sunk while held.
+- **A picture fetched as it falls falls empty**: a friend's headshot is preloaded before the toast is due.
+- **An AutomaticSize frame is not drawn while its middle is outside its clip**: a tag unrolled by one gives its halves
+  fixed widths (`TagPair`'s `Width` and `KindWidth`), or its words come before their plate.
+- **A lettered picture's size decides its baked outline** (`[LETTER-MISS]` in Studio's output names a missing one): pick
+  a size that lands on a baked weight before asking for a new bake.
+
+- **How an event went is one of them since 2026-12-23** (`HudController/EventCard`; what each kind says, throws and counts is
+  `EventKinds`). Won: the loot spills out of the picture under the card's foot and is pulled up into its counts, never
+  across the words; each total lands with a ring, chips and the card lit once more. Lost: a small grey or red card with no
+  light. The opening banner (`Announce`) and the panels that stay up during an event are read while fighting: calm.
+- **A card that waits hidden is built with `Kept.Later`** (`Kept.Mount` for a lobby toast): the HUD's cost 13.6 ms and 1,300
+  objects at the join on a PC, 0.3 ms since. Always the same `Power` or `IsQuiet` is given as a value, not a function:
+  `BurstCard` then makes only the chips it can throw.
+- **The party's invite is one of them since 2026-12-23** (`Party/Invitation`, on `ToastParts`' `Portrait`, `Button`,
+  `TimeBar` and `Screen`): the inviter falls onto the card and stands out of their frame; an invite waits at most 1 s for
+  their face. A wrapped text that is not a `Sentence` is measured with `Utils/drawnHeight` (the classes screen's).
+
+### A surprise offer: the invite gift toast (2026-11-26; its card since 2026-12-23: "Announcements: one family")
 
 `InviteGiftController` (init, `Toast`) offers 5,000 Gems once a lobby visit for a friend's first join by its invite
 (`InvitesService`, `Invites.Gift`), after SAMM's "Invite @Name to play!". The payout is the shop's receipt.
@@ -1587,16 +1649,14 @@ of the first UI (an edge, one centred line), and the user sent it back: "the not
   aside while any screen, pad, invite or loading screen is up (`SetBlocked`). The receipt is for what the player is
   owed.
 - **The reference's size, measured, not the sibling's**: SAMM's prompt is 392 x 97, right edge 38 px in on 1080; ours
-  is 392 x 112 there (100 until its header stamp needed room over the line), one line shrinking to fit before the X, a
-  72 px head with a green online dot, the X inside the top right corner ("the 'x' should be inside the ui").
+  was 392 x 112 there until 2026-12-23, and is now 150 tall and as wide as its row (380 to 470), the friend's head and
+  shoulders breaking out of a low frame with a green online dot, the X inside the top right corner ("the 'x' should be inside the ui").
 - **An offer that is not always there gets taken**: it goes after 8 s (`Toast.LAPSE_SECONDS`), its time draining along
   its bottom (gold, warming to pink over the last 3 s). Running out is not a turn-down: the server is not told.
 - **A toast's buttons wear no brackets, and its time drains along the card's own foot** (the user, 2026-12-14): the
   bar runs inside the card's edge from side to side, its ends rounded as the face's corners, so it never reads as a
-  line joining the card's corner brackets, and a button's brackets never lie on the words over it. Its header word
-  (SURPRISE GIFT, NEW TITLE) is a header stamp (`UI/Stamp`, `IsHeader`) on the middle of the top edge, landing with
-  the card, never a flat tag over the top-left corner's bracket. On the title toast, +N MORE stands on WEAR's foot
-  line.
+  line joining the card's corner brackets, and a button's brackets never lie on the words over it. Its header
+  (SURPRISE GIFT, NEW TITLE and +N MORE) unrolls on the top edge (`BurstCard.Header`).
 - **A `UITextSizeConstraint`'s sizes are screen px, after every UIScale**: the line's `MinTextSize` 16 under a phone's
   0.33 page drew it three times its 20 px box, cut off and over INVITE. A line that shrinks to fit is `TextScaled` in
   a box its height, with no constraint of its own.
@@ -1606,23 +1666,23 @@ of the first UI (an edge, one centred line), and the user sent it back: "the not
   (`Players:GetFriendsAsync`), never one in this server or who has played (`GetFriendsWhoPlayedAsync`), since only a
   first join pays. Each call is guarded; with none, "Invite a friend" with the gift's picture.
 - **Anchor what animates at its middle.**
-- **A stamped reward on a small card**: the gem grows from nothing and the count stamps down from 1.7x in gold cooling
-  to white, its own sound (`UI.InviteGift` `Stamp`) on the controller's clock. INVITE and X play only the universal
+- **Its strike is its picture's**: `UI.InviteGift` `Stamp` sounds as the head lands (`Toast.STAMP_SECONDS`), and the
+  Gems slide in quietly after it. INVITE and X play only the universal
   button sounds.
 
 ### A free trial told: the trial toast (2026-12-20, rendered in rur, seen in a Studio playtest)
 
 `TrialsController/Toast`: the STYLE PASS trial was only met by opening its card. It is the gift toast's sibling, the
 same card, place, motion, X and draining bar, so the right of the lobby has one kind of unasked offer: FREE TRIAL
-stamped on top, the offer's picture on a plaque where the friend's head stands, "Try STYLE PASS for free!", TRY and
-the stopwatch with 24 HOURS stamping down where the Gems do (white cooling to gold, the shop's TRY colour). One at a
+on top, the offer's picture breaking out where the friend's head stands, "Try STYLE PASS for free!", TRY and the
+stopwatch with 24 HOURS where the Gems are. One at a
 time on the right: it waits for the gift, a party's invite and a title won, never the other way. TRY opens the card
 with its question over it as the card's buttons deal in, so the press leads straight to TRY IT, with the price
 behind it for CANCEL.
 - **Every toast on the right is built from `UI/ToastParts`** (the gift's, a title won's, a free trial's): the
   slide, landing flash and ring, the X, the draining bar, the green button (its arrow lettered as its word) and the
-  holder off the right edge. A toast owns only what is its own (a head, a stamped title, what it pays); the three were
-  moved onto it with every frame of their stories unchanged.
+  holder off the right edge; an offer whole is `ToastParts.Offer`. A toast owns only what is its own (a head, a title,
+  what it pays).
 
 ### Titles: words worn over the name (2026-12-13, rendered in rur, not playtested)
 
@@ -8077,6 +8137,10 @@ stands between the Gold counter and the toast under the crosshair (the user's as
   (4 in a scene), and **the toast rises out of its way** while it is up (`Utils/hudLine`: the line's top, eased as
   room over 0.14 s, about the face's slam, so the two meet for two frames at most at 60 fps). Easing the line's top
   instead held the toast still for 0.1 s, while the top climbed to the toast's bottom.
+- **In first person the health bar stands over the Gold on every device, and the line over it** (`hudLine.Raise`, the user's,
+  2026-12-23: the line's second row was drawn over the bar. The bottom left was tried and dropped: a phone's thumb is
+  there, and one place for all is better than two). Preview: `Assets/ui/dialogue/preview/first_person_bar_2026-12-23.png`.
+- **A scene that hands back lets its line go** (`DialogueController.End`), never leaves it where its bar was.
 - **A story that draws the line warms `Theme.Font.Display`** as DialogueController does as it starts, or the line is
   laid out from the stand-in advance and its letters stand apart. Bench: `Hud.story.luau`'s `Goober` control (with
   `Market` for the toast), `Dialogue.story.luau`'s moments.

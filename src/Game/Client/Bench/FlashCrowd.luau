@@ -59,7 +59,8 @@ type TBody = {
 }
 
 local kind = "own"
-local template: Model = nil :: any
+-- What the crowd is built of, in turn: one, or a family's in the shares its waves draw them (Build).
+local templates: { Model } = {}
 local folder: Folder? = nil
 local bodies: { TBody } = {}
 local pool: { Highlight } = {}
@@ -101,7 +102,7 @@ local function newFlash(): Highlight
 	return flash
 end
 
-local function makeRig(parent: Folder, home: Vector3, hasFlash: boolean, hasHumanoid: boolean): TRig
+local function makeRig(parent: Folder, template: Model, home: Vector3, hasFlash: boolean, hasHumanoid: boolean): TRig
 	local model = template:Clone()
 	local mesh = model.PrimaryPart :: MeshPart
 	for _, part in model:GetDescendants() do
@@ -139,7 +140,7 @@ local function makeRigs(parent: Folder, count: number, hasFlash: boolean, hasHum
 	local home = nextHome()
 	for index = 1, count do
 		if (index - 1) % Tune.RIGS_PER_HOME == 0 and index > 1 then home = nextHome() end
-		rigs[index] = makeRig(parent, home, hasFlash, hasHumanoid)
+		rigs[index] = makeRig(parent, templates[(index - 1) % #templates + 1], home, hasFlash, hasHumanoid)
 		if index % Tune.BUILD_A_FRAME == 0 then task.wait() end
 	end
 	return rigs
@@ -179,7 +180,7 @@ local function spots(count: number, feet: Vector3): { TBody }
 end
 
 -- Builds the crowd of `count` bodies of `crowdKind` before the camera, standing at `feet`, of the template `model` (a
--- name in `Models.Bench`, then in `Models.Enemies`; Tune.TEMPLATE without): what it built, for the log. `Models.Bench`
+-- name, or several joined by commas and taken in turn, in `Models.Bench`, then in `Models.Enemies`; Tune.TEMPLATE without): what it built, for the log. `Models.Bench`
 -- holds the Game place's copies made for the bench alone (Mummy4Perf: RenderFidelity Performance, which no script can
 -- set at run time).
 function FlashCrowd.Build(crowdKind: string, count: number, feet: Vector3, model: string?): string
@@ -188,7 +189,10 @@ function FlashCrowd.Build(crowdKind: string, count: number, feet: Vector3, model
 	local name = model or Tune.TEMPLATE
 	local models = ReplicatedStorage.Models :: any
 	local bench = models:FindFirstChild("Bench")
-	template = (if bench then bench:FindFirstChild(name) else nil) or models.Enemies[name]
+	table.clear(templates)
+	for _, each in string.split(name, ",") do
+		table.insert(templates, (if bench then bench:FindFirstChild(each) else nil) or models.Enemies[each])
+	end
 	random = Random.new(7)
 	homes = 0
 	frame = 0
@@ -228,10 +232,15 @@ function FlashCrowd.Build(crowdKind: string, count: number, feet: Vector3, model
 		flashes.Parent = made
 	end
 
-	local walk = (ReplicatedStorage.Animations.Enemies :: any)[Tune.CLIP_SET]:FindFirstChild("Walk")
+	local sets = ReplicatedStorage.Animations.Enemies :: any
 	local animated = if UserInputService.TouchEnabled then Tune.TOUCH_ANIMATED else Tune.ANIMATED
 	animatedCount = math.min(animated, #bodies)
 	for index = 1, animatedCount do
+		-- A look walks on its type's set: the miners' and the mummies' looks have none of their own.
+		local own = bodies[index].Rig.Model.Name
+		local isMiner = string.sub(own, 1, 5) == "Miner"
+		local set = if isMiner then sets.InfestedMiner else sets:FindFirstChild(own) or sets[Tune.CLIP_SET]
+		local walk = set:FindFirstChild("Walk")
 		local controller = bodies[index].Rig.Model:FindFirstChildOfClass("AnimationController")
 		local animator = if controller then controller:FindFirstChildOfClass("Animator") else nil
 		if walk and animator then animator:LoadAnimation(walk):Play(0) end

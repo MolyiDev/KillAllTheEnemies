@@ -280,7 +280,6 @@ run is often longer than 30 minutes: without it, a player in a run never sees a 
   anywhere as well. It replaces section 4's floor (a Robux price never under the Gems worth): Gems no longer buy them.
 - **Its name is WEB OF FORTUNE** on every screen, with a sign and an emblem of its own (UI.md), and in the products'
   words on Roblox.
-- **The Freeze Ray is off until Christmas**: `Enabled = true` had been left in its file.
 
 **As built, where it differs from the sections above** (2026-12-14):
 

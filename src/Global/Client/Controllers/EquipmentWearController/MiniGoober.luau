@@ -386,7 +386,8 @@ local function look(rig: TRig, now: number, age: number?): number
 	elseif isGlancing and rig.IsBack then
 		setFace(rig, "Glad")
 	elseif isLooking then
-		setFace(rig, if rig.Glance > 0 then "LookLeft" else "LookRight")
+		-- A glance over 0 turns the head to its own left; the faces are named from in front of it, where that is the right.
+		setFace(rig, if rig.Glance > 0 then "LookRight" else "LookLeft")
 	else
 		setFace(rig, "Neutral")
 	end

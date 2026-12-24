@@ -1003,11 +1003,22 @@ function SerdesFunctions.Server_Enemies_ReadEVENT_Removed(): (number)
 	return Value1
 end
 
-function SerdesFunctions.Server_Enemies_ReadEVENT_Burrowed(): (number)
-	-- Read BLOCK: 2 bytes
-	local BLOCK_START = Read(2)
-	local Value = buffer.readu16(RecieveBuffer, BLOCK_START + 0)
-	return Value
+function SerdesFunctions.Server_Enemies_ReadEVENT_Acted(): (number, number, Vector3, Vector3, number, number)
+	-- Read BLOCK: 33 bytes
+	local BLOCK_START = Read(33)
+	local Value1 = buffer.readu16(RecieveBuffer, BLOCK_START + 0)
+	local Value2 = buffer.readu8(RecieveBuffer, BLOCK_START + 2)
+	local X = buffer.readf32(RecieveBuffer, BLOCK_START + 3)
+	local Y = buffer.readf32(RecieveBuffer, BLOCK_START + 7)
+	local Z = buffer.readf32(RecieveBuffer, BLOCK_START + 11)
+	local Value3 = Vector3.new(X, Y, Z)
+	X = buffer.readf32(RecieveBuffer, BLOCK_START + 15)
+	Y = buffer.readf32(RecieveBuffer, BLOCK_START + 19)
+	Z = buffer.readf32(RecieveBuffer, BLOCK_START + 23)
+	local Value4 = Vector3.new(X, Y, Z)
+	local Value5 = buffer.readf32(RecieveBuffer, BLOCK_START + 27)
+	local Value6 = buffer.readu16(RecieveBuffer, BLOCK_START + 31)
+	return Value1, Value2, Value3, Value4, Value5, Value6
 end
 
 function SerdesFunctions.Server_Enemies_ReadEVENT_Killed(): (number, number, number, boolean)
@@ -5177,7 +5188,7 @@ if not RunService:IsRunning() then
 			Removed = {
 				On = NOOP
 			},
-			Burrowed = {
+			Acted = {
 				On = NOOP
 			},
 			Killed = {
@@ -6264,14 +6275,14 @@ Reliable.OnClientEvent:Connect(function(Buffer: buffer, Instances: {Instance})
 				table.insert(Queue.Reliable[62], {Value1} :: {any})
 			end
 		elseif Index == 63 then
-			local Value: number = SerdesFunctions.Server_Enemies_ReadEVENT_Burrowed()
+			local Value1: number, Value2: number, Value3: Vector3, Value4: Vector3, Value5: number, Value6: number = SerdesFunctions.Server_Enemies_ReadEVENT_Acted()
 			if Events.Reliable[63] ~= nil then
-				task.spawn(Events.Reliable[63], Value)
+				task.spawn(Events.Reliable[63], Value1, Value2, Value3, Value4, Value5, Value6)
 			else
 				if #Queue.Reliable[63] > 256 then
-					warn("[Blink]: Event queue of \"Burrowed\" exceeded 256, did you forget to implement a listener?")
+					warn("[Blink]: Event queue of \"Acted\" exceeded 256, did you forget to implement a listener?")
 				end
-				table.insert(Queue.Reliable[63], {Value} :: {any})
+				table.insert(Queue.Reliable[63], {Value1, Value2, Value3, Value4, Value5, Value6} :: {any})
 			end
 		elseif Index == 64 then
 			local Value1: number, Value2: number, Value3: number, Value4: boolean = SerdesFunctions.Server_Enemies_ReadEVENT_Killed()
@@ -8985,8 +8996,8 @@ local Returns = table.freeze({
 					end
 				end
 			},
-			Burrowed = {
-				On = function(Listener: (Value: number) -> ()): () -> ()
+			Acted = {
+				On = function(Listener: (Value1: number, Value2: number, Value3: Vector3, Value4: Vector3, Value5: number, Value6: number) -> ()): () -> ()
 					Events.Reliable[63] = Listener
 					for Index, Arguments in Queue.Reliable[63] do
 						task.spawn(Listener, table.unpack(Arguments))

@@ -1,5 +1,4 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local EEnemiesIds = require(ReplicatedStorage.Types.Enums.Data.EEnemiesIds)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local EShardsIds = require(ReplicatedStorage.Types.Enums.Data.EShardsIds)
 local EUpgradesIds = require(ReplicatedStorage.Types.Enums.Data.EUpgradesIds)
@@ -13,7 +12,6 @@ local data: TData.TShard = {
 	Upgrades = { EUpgradesIds.Lifesteal },
 	Cost = 4,
 	Color = Color3.fromRGB(140, 90, 255),
-	Face = EEnemiesIds.Slammer,
 	Icon = EIcons.ShardHeavy,
 }
 

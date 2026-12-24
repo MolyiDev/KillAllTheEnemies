@@ -24,7 +24,7 @@ local EnemyWorld = require(ReplicatedStorage.GlobalShared.ECS.Worlds.EnemyWorld)
 local TData = require(ReplicatedStorage.Types.TData)
 local TPlayerEvents = require(ReplicatedStorage.Types.Events.TPlayerEvents)
 
-local BossesQuery = EnemyWorld:query(Components.Data):with(Tags.Boss):cached()
+local BossesQuery = EnemyWorld:query(Components.Data):with(Tags.Boss):without(Tags.Ambush):cached()
 
 local RunAnalyticsService = {}
 

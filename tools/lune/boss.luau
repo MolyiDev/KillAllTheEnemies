@@ -5,9 +5,13 @@
 -- drop round where it hung, and the webs it throws from its line: BroodWeb's whole circle, which hurts, and
 -- BroodWebHold's middle, which holds (TEnemyWeb). One player on flat open ground, running at a fixed speed in a straight line after their
 -- reaction plus ping (the best of DIRECTIONS ways out). Charges, dives and rings are not measured here.
+-- Last, how much it throws (its pace): its moves drawn as BossService's think draws them, round a player who stands near it
+-- or far off, the moves a minute and the damage a minute they cost a player who dodges none. Two bosses are compared by
+-- it (Balance.md section 8). Its goal-changer, its walk and what its summons do are not in it.
 -- Run from the repo root:
 --   lune run tools/lune/boss.luau "$PWD" "<Boss Name>" [overrides.luau]
--- `overrides.luau` returns { [AnimationName] = { field = value } }, to try numbers before they go into Data/Enemies.
+-- `overrides.luau` returns { [AnimationName] = { field = value } }, to try numbers before they go into Data/Enemies; its
+-- Boss entry is the kit's (TempoStart...).
 local fs = require("@lune/fs")
 local luau = require("@lune/luau")
 local process = require("@lune/process")
@@ -39,6 +43,22 @@ local STILL_SPEED = 4
 local SPINE_FLICK = 10
 local SPINE_SCATTER = { 6, 13 }
 local SPINE_STAGGER = 0.08
+local REST = 0.35
+local THINK_SECONDS = 0.1
+local FRESH_WEIGHT = 2
+local FRESH_SECONDS = 20
+local REPEAT_SHARE = 0.25
+local RUN_TEMPO_POWER = 0.5
+local MIN_UNDER = 0.6
+local CHAIN_POUNCE_AFTER = 0.9
+-- The pace: seconds of fight at each health share, and where the player stands (studs off, every side of it near, in
+-- front of it far off).
+local PACE_SECONDS = 1500
+local PACE_SHARES = { 1, 0.75, 0.5, 0.25, 0.05 }
+local PACE_SPOTS = {
+	{ Name = "near", From = 8, To = 20, Arc = math.pi },
+	{ Name = "far", From = 30, To = 60, Arc = 0 },
+}
 
 local ROW = "%-14s %-5s %-11s %-14s %-12s %-12s %-9s %s"
 
@@ -76,7 +96,10 @@ for _, enemy in DataCore.Enemies.All do
 	if enemy.Name == bossName then data = enemy end
 end
 assert(data and data.Boss, "no boss named " .. bossName)
-local kit = data.Boss
+local kit = table.clone(data.Boss)
+for field, value in overrides.Boss or {} do
+	kit[field] = value
+end
 
 local function attackOf(raw)
 	local attack = table.clone(raw)
@@ -476,6 +499,8 @@ for _, raw in data.Attacks do
 	end
 end
 
+-- The most of its damage shares one of each move deals a player who dodges none of it.
+local mostOf: { [any]: number } = {}
 for _, attack in moves do
 	local name = attack.AnimationName or attack.Kind
 	local warnings, lefts, dodged3, dodged4 = {}, {}, {}, {}
@@ -494,11 +519,17 @@ for _, attack in moves do
 		local worst, dodged, runners, standers = measure(cases)
 		lefts[i], dodged3[i], dodged4[i] = worst, dodged[1], dodged[2]
 		runnerShare, standShare = runners, standers
+		-- Only at a pace it is ever made at: slowed to full health's, a move of the last half lands blows a hurt window
+		-- shuts out.
+		if attack.HealthBelow and share >= attack.HealthBelow then continue end
+		if attack.HealthAbove and share < attack.HealthAbove then continue end
 		for _, case in cases do
 			if case.Velocity == vector.zero then most = math.max(most, standingTaken(case, attack)) end
 		end
 	end
 
+	-- A volley's cases are one beat of it; a charge or a pounce lands once more a chain.
+	mostOf[attack] = most * (if attack.IsVolley then #(attack.Beats or { 0 }) else 1 + (attack.Chains or 0))
 	local damages = table.create(#WAVES)
 	for i, wave in WAVES do
 		local _, damageScale = RoundCore.GetScales(wave)
@@ -534,3 +565,120 @@ for _, attack in moves do
 		)
 	)
 end
+
+-- Seconds from a move's start until it is free again, on a target `distance` off (BossService's start, stepRun, surface
+-- and stepLeap), every chain made.
+local function moveSeconds(attack, distance: number, tempo: number): number
+	if attack.Kind == "Charge" then
+		local chains = attack.Chains or 0
+		local run = (attack.Radius or 70) / ((attack.Speed or 50) / tempo ^ RUN_TEMPO_POWER)
+		return attack.Delay * tempo + run + (kit.SkidStop + kit.TurnLength + run) * chains + kit.SkidLength
+	end
+	if attack.Kind == "Dive" then
+		-- Its circle shows once it has run under to them, and it breaks the floor as the circle resolves.
+		local under = math.max(distance / kit.DiveSpeed, MIN_UNDER) + attack.Delay - kit.DiveRiseImpact
+		return kit.DiveUnder + under + kit.DiveRiseLength + kit.ReassembleLength
+	end
+	if attack.Kind == "Pounce" then
+		-- A chained one is at whoever just stepped out of the last: the shortest flight.
+		local leave = (kit.PounceLeave or 0.8) * tempo
+		local chained = CHAIN_POUNCE_AFTER * tempo + leave + POUNCE_FLIGHT[1]
+		local flight = flightOf(attack, flat(0, distance))
+		return leave + flight + chained * (attack.Chains or 0) + (kit.PounceLandLength or 1.7) * tempo
+	end
+	return (attack.Length or attack.Delay) * tempo
+end
+
+-- Whether it is open on a player at `feet` round a body facing +Z (BossService.think), and whether it is a close one.
+local function isOpenOn(attack, feet: vector, share: number): (boolean, boolean)
+	if attack.HealthLines or attack.Kind == "Web" then return false, false end
+	if attack.HealthBelow and share >= attack.HealthBelow then return false, false end
+	if attack.HealthAbove and share < attack.HealthAbove then return false, false end
+	local distance = vector.magnitude(feet)
+	if distance > attack.Range then return false, false end
+	if attack.Kind == "Slam" and not attack.IsVolley then
+		if slamYaw(attack, feet) then return true, true end
+		-- A last beat's ring reaches past its circle (wouldHit).
+		return attack.FinisherRadius ~= nil and distance <= attack.FinisherRadius, true
+	end
+	return distance >= (attack.MinRange or 0), false
+end
+
+-- (moves a minute, damage shares a minute) at health `share` on a player standing about `spot`.
+local function paceAt(spot, share: number, random): (number, number)
+	local readyAt, usedAt = {}, {}
+	local now, count, taken = 0, 0, 0
+	local last = nil
+	local tempo, windup = BossesCore.Tempo(kit, share), BossesCore.WindupTempo(kit, share)
+	while now < PACE_SECONDS do
+		local angle = (random:NextNumber() * 2 - 1) * spot.Arc
+		local distance = spot.From + random:NextNumber() * (spot.To - spot.From)
+		local feet = flat(math.sin(angle) * distance, math.cos(angle) * distance)
+		local open, weights, total, isClose = {}, {}, 0, false
+		for _, attack in moves do
+			if now < (readyAt[attack] or 0) then continue end
+			local isOpen, isNear = isOpenOn(attack, feet, share)
+			if not isOpen or (isClose and not isNear) then continue end
+			-- A close move that would land goes before any far one.
+			if isNear and not isClose then
+				isClose = true
+				open, weights, total = {}, {}, 0
+			end
+			local since = math.min((now - (usedAt[attack] or -math.huge)) / FRESH_SECONDS, 1)
+			local weight = (1 + FRESH_WEIGHT * since) * (if attack == last then REPEAT_SHARE else 1)
+			table.insert(open, attack)
+			table.insert(weights, weight)
+			total += weight
+		end
+		if #open == 0 then
+			now += THINK_SECONDS
+			continue
+		end
+
+		local roll = random:NextNumber() * total
+		local picked = open[#open]
+		for i, weight in weights do
+			roll -= weight
+			if roll > 0 then continue end
+			picked = open[i]
+			break
+		end
+		local seconds = moveSeconds(picked, distance, windup)
+		usedAt[picked], last = now, picked
+		readyAt[picked] = now + (if picked.Kind == "Dive" then 0 else seconds) + picked.Cooldown * tempo
+		count += 1
+		taken += mostOf[picked]
+		now += seconds + REST * tempo
+	end
+	return count / now * 60, taken / now * 60
+end
+
+print()
+local _, paceDamage = RoundCore.GetScales(WAVES[1])
+print(`Its pace: moves a minute, and the damage a minute (wave {WAVES[1]}) a player who dodges none of it would take`)
+print(string.format("%-6s %-9s %-13s %s", "health", "tempo", "near", "far"))
+local function paceText(count: number, damage: number): string
+	return string.format("%4.1f %5d", count, rounded(damage))
+end
+local pacedMoves, pacedDamage = { 0, 0 }, { 0, 0 }
+for _, share in PACE_SHARES do
+	local texts = {}
+	for i, spot in PACE_SPOTS do
+		local count, taken = paceAt(spot, share, H.Random.new(11))
+		local damage = taken * data.BaseDamage * paceDamage
+		pacedMoves[i] += count / #PACE_SHARES
+		pacedDamage[i] += damage / #PACE_SHARES
+		texts[i] = paceText(count, damage)
+	end
+	local tempos = string.format("%4.2f/%4.2f", BossesCore.Tempo(kit, share), BossesCore.WindupTempo(kit, share))
+	print(string.format("%5d%% %-9s %-13s %s", share * 100, tempos, texts[1], texts[2]))
+end
+print(
+	string.format(
+		"%-6s %-9s %-13s %s",
+		"fight",
+		"",
+		paceText(pacedMoves[1], pacedDamage[1]),
+		paceText(pacedMoves[2], pacedDamage[2])
+	)
+)

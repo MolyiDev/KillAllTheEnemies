@@ -1628,9 +1628,10 @@ local function podGround(run: TStory): PodSpot.TGround?
 end
 
 -- Where the one pod comes down for the commander as they are now (PodSpot): by where their run will have them once it
--- is taken over (`lead` seconds on, never through a wall), before them where they look, the place it is falling on kept
--- while it is still a good one. With no floor under them or no room anywhere it keeps its place, else the landing's:
--- there is always one, or the story would wait on it for ever.
+-- is taken over (`lead` seconds on, never through a wall), before them (toward where the T-Rex fell: they stand turned
+-- to it in the Cannon's scene until the pod's fall is cut to, whose lens is not their look), the place it is falling on
+-- kept while it is still a good one. With no floor under them or no room anywhere it keeps its place, else the
+-- landing's: there is always one, or the story would wait on it for ever.
 local function podFrame(run: TStory, lead: number): CFrame?
 	local ground = run.PodGround or podGround(run)
 	run.PodGround = ground
@@ -1646,7 +1647,8 @@ local function podFrame(run: TStory, lead: number): CFrame?
 	-- In the air or up on something: the floor under them.
 	local floor = PodSpot.FloorAt(ground, at.X, at.Y, at.Z)
 	if not floor then return run.PodFrame or landing end
-	local look = AOIService.GetCameraLook(run.Player) or root.CFrame.LookVector
+	local fell = run.RexFell
+	local look = if fell then toVector3(fell) - at else AOIService.GetCameraLook(run.Player) or root.CFrame.LookVector
 	return PodSpot.Find(ground, Vector3.new(at.X, floor, at.Z), look, run.PodFrame) or run.PodFrame or landing
 end
 
@@ -1890,6 +1892,11 @@ local function stepStory(run: TStory)
 		if since >= Tune.BEAM_OUT and not run.Done.Beam then
 			run.Done.Beam = true
 			AbilityService.Detonate(player, AbilitiesCore.UltimateSlot(AbilityService.GetClass(player)))
+			-- No fight after it: their gun goes under the Cannon's scene, never seen in their hands again, and the body
+			-- held still behind that scene until the pod's is not to be hurt.
+			WeaponService.Disarm(player)
+			CharacterService.SetGod(player, true)
+			madeGod[player] = true
 		end
 		if feet then stepPours(run, feet, now, pickStir) end
 		if since >= Tune.ONE_POD_AFTER then
@@ -1904,12 +1911,10 @@ local function stepStory(run: TStory)
 	elseif phase == "OnePod" then
 		local left = run.PodLandsAt - now
 		aimPod(run, now, left)
-		-- Down: it stands, and its dome goes up round it at once (the user's, 2026-12-20), so they run into it. Their
-		-- gun is gone in its blast: they get in with their hands free.
+		-- Down: it stands, and its dome goes up round it at once (the user's, 2026-12-20), so they walk into it.
 		local frame = run.PodFrame
 		if frame and left <= 0 and not podFloors.TutorialOnePod then
 			AnalyticsEventsService.LogOnboarding(player, "PodLanded")
-			WeaponService.Disarm(player)
 			standPod("TutorialOnePod", frame, player)
 			podDome(frame, true)
 		end

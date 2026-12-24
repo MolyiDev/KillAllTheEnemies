@@ -12,6 +12,7 @@ local DetailParts = require(script.Parent.DetailParts)
 local Hand = require(script.Parent.Hand)
 local Motion = require(script.Parent.Motion)
 local ScreenMotion = require(script.Parent.ScreenMotion)
+local Sentence = require(script.Parent.Sentence)
 local Theme = require(script.Parent.Theme)
 local TextSizeBoost = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TextSizeBoost)
 local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
@@ -444,7 +445,7 @@ function Dialog.Build(spec: TSpec): Frame
 				BackgroundTransparency = 1,
 				FontFace = Font.DisplayBold,
 				TextSize = Layout.BODY_LINE,
-				TextColor3 = Palette.Lavender,
+				TextColor3 = Sentence.Color,
 				TextWrapped = true,
 				RichText = true,
 				TextYAlignment = Enum.TextYAlignment.Top,

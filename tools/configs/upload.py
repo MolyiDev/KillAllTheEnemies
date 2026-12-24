@@ -2,8 +2,8 @@
 """Publish MainConfig.json to Roblox Experience Configs (Creator Hub > Configs).
 
 Configs live on the universe, so each universe below covers both its lobby and
-its game place. By default every universe gets the upload, in order (test first
-once there is one), and a later one is only touched once the earlier published
+its game place. By default every universe gets the upload, in order (test
+first), and a later one is only touched once the earlier published
 and verified.
 
 Usage:
@@ -18,7 +18,7 @@ live"). Each edits MainConfig.json's "Disabled" and sends that key alone:
     python3 tools/configs/upload.py --on Weapons "Eye Book"
     python3 tools/configs/upload.py --names Weapons    # how its names are spelled (no kind: every kind)
     python3 tools/configs/upload.py --live             # what is off right now, read back from Roblox
-There is no test universe, so each goes straight to the live game.
+Each goes to the test universe first, then the live game; --only prod for the live game alone.
 
 API keys come from ROBLOX_CONFIGS_API_KEY_TEST / ROBLOX_CONFIGS_API_KEY_PROD,
 falling back to ROBLOX_CONFIGS_API_KEY for a key that covers both. The root
@@ -51,10 +51,11 @@ ENUM_PATH = ROOT / "src/Global/Types/Enums/EConfigKeys.luau"
 SWITCHES_PATH = ROOT / "tools/lune/switches.luau"
 SWITCHES_KEY = "Disabled"
 
-# Lobby and game places share one universe per environment, uploaded in this order. There is no test universe
-# yet: add it FIRST ("test": <id>) when one exists. The prod universe also holds the old game place
+# Lobby and game places share one universe per environment, uploaded in this order: test stays
+# first. The prod universe also holds the old game place
 # (104435679031452), so a config published here is live for it too.
 UNIVERSES = {
+    "test": 10793605229,  # lobby 98738088429658, game 131663110055306, afk 122709818965099
     "prod": 10768635421,  # lobby 105859632802526, game 113327793187086
 }
 

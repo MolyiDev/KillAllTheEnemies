@@ -8,7 +8,6 @@ local GuiService = game:GetService("GuiService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local StarterPlayer = game:GetService("StarterPlayer")
-local TextService = game:GetService("TextService")
 local Workspace = game:GetService("Workspace")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
@@ -16,7 +15,7 @@ local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
-local TextSizeBoost = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TextSizeBoost)
+local Sentence = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Sentence)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local frameLabel = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.frameLabel)
@@ -38,48 +37,50 @@ local Progress = Motion.Progress
 -- the strip scrolls sideways, as Survive a Million Monkeys' contraband does), the room over and under them. Its
 -- count's size and inset, and its landing ring's growth.
 local Layout = table.freeze({
-	SIZE = 56,
-	GAP = 5,
+	SIZE = 76,
+	GAP = 6,
 	LINES = 2,
 	PAD_Y = 12,
 	-- A row whose strip scrolls is this much taller, for its scrollbar under the cards.
 	BAR_ROOM = 16,
 	-- The count, lettered as the kind's mark is (and the game's billboard words): its size, its ink's width and its
 	-- block's drop under it, its ink's right edge COUNT_EDGE px in from the card's and its middle COUNT_Y down.
-	COUNT_TEXT = 20,
+	COUNT_TEXT = 27,
 	COUNT_INK = 1,
 	COUNT_DEEP = 2,
 	COUNT_EDGE = 4,
-	COUNT_Y = 15,
+	COUNT_Y = 20,
 	-- The count's lean, in degrees, the mark's too (the billboards' is -4).
 	LEAN = -4,
 	RING_GROW = 22,
 	-- The kind's mark (itemKinds) in the card's top left: KIND_BOX px (its picture that over Icons.PICTURE_SHARE, for the
 	-- clear air round it in its cell), placed so its drawn ink starts
 	-- KIND_EDGE px in from the card's left and top edges, as the count's does from the right.
-	KIND_BOX = 20,
+	KIND_BOX = 27,
 	KIND_EDGE = 4,
 	-- The tip: its width, its padding, its words' places and sizes, DROP's height; how far it stands off the card or
 	-- over the world prompt's plate.
-	TIP_WIDTH = 440,
-	TIP_PAD = 18,
-	TIP_NAME_Y = 16,
-	TIP_NAME = 28,
-	TIP_TAG = 26,
-	TIP_LINE_Y = 58,
-	TIP_LINE = 21,
-	-- The line's room until it is measured, the most it may take, and the air under it.
-	TIP_LINE_HEIGHT = 26,
-	TIP_LINE_MOST = 260,
-	TIP_LINE_AIR = 10,
+	-- Its header is a plate in the rarity's colour across its top, TIP_HEAD px of the card.
+	TIP_WIDTH = 500,
+	TIP_PAD = 20,
+	TIP_HEAD = 54,
+	TIP_NAME = 31,
+	TIP_TAG = 30,
+	TIP_TAG_TEXT = 20,
+	TIP_TAG_ROOM = 170,
+	TIP_LINE_Y = 70,
+	TIP_LINE = Sentence.SIZE,
+	-- The most lines it may take, and the air under it.
+	TIP_LINES_MOST = 10,
+	TIP_LINE_AIR = 12,
 	-- A warning under the line (TTipInfo.Warning): its row's height, its letters, its picture's longer side and the gap
 	-- after it, the air under the row.
 	TIP_WARN = 30,
-	TIP_WARN_TEXT = 20,
+	TIP_WARN_TEXT = 22,
 	TIP_WARN_ICON = 28,
 	TIP_WARN_GAP = 10,
 	TIP_WARN_AIR = 8,
-	TIP_FOOT = 18,
+	TIP_FOOT = 21,
 	TIP_DROP = 58,
 	TIP_DROP_TEXT = 26,
 	TIP_GAP = 10,
@@ -103,10 +104,6 @@ local Timing = table.freeze({
 	FIRED = 0.26,
 	FIRED_FLASH = 0.3,
 	DROPPED = 0.32,
-	DEAL_DELAY = 0.16,
-	DEAL_STEP = 0.025,
-	DEAL = 0.3,
-	TIP = 0.12,
 	-- The tip over a thing in the world (NearTip): in over NEAR_IN, grown from NEAR_FROM of its size, out over NEAR_OUT.
 	NEAR_IN = 0.3,
 	NEAR_FROM = 0.6,
@@ -140,9 +137,6 @@ local BOOST_RED = Color3.fromRGB(255, 52, 64)
 -- The recharge's shade over a card.
 local SHADE = Color3.fromRGB(8, 6, 18)
 local NO_RELIC: TData.TRelic? = nil
-
--- A tip's line's height by its words, measured once each.
-local lineHeights: { [string]: number } = {}
 
 local Relics = {}
 
@@ -607,6 +601,8 @@ export type TTipSpec = {
 	-- that follows it from card to card) and rises the last LIFT px.
 	Shown: () -> number,
 	From: number?,
+	-- Every UIScale over it, its own grow apart: its words are measured as they are drawn.
+	Scale: () -> number,
 	-- DROP pressed; the hand coming onto the tip and leaving it.
 	OnDrop: (() -> ())?,
 	-- In the trader robot's sell corner, what a copy sells for (nil elsewhere): DROP reads SELL and its price, gold, and
@@ -702,36 +698,15 @@ function Relics.Tip(spec: TTipSpec, props: { [any]: any }): CanvasGroup
 			soldUntil = os.clock() + 0.8
 		end)
 	end)
-	-- The line's height (one line to four), so the tip is as tall as its words: measured at 1080's px by its words, as
-	-- the tip may be switched off (TextBounds is not laid out then) and drawn under a UIScale.
+	-- The line's height, so the tip is as tall as its words: measured, as the tip may be switched off (TextBounds is not
+	-- laid out then), at the size it is drawn at.
 	local text = derive(function(): string
 		local current = info()
 		return if current then current.Line else ""
 	end)
-	local lineTall = source(Layout.TIP_LINE_HEIGHT)
-	vide.effect(function()
-		local words = text()
-		vide.untrack(function()
-			local known = lineHeights[words]
-			if known then
-				lineTall(known)
-				return
-			end
-			if words == "" then return end
-			task.spawn(function()
-				local params = Instance.new("GetTextBoundsParams")
-				params.Text = words
-				params.Font = Font.Medium
-				params.Size = math.max(1, Layout.TIP_LINE - TextSizeBoost())
-				params.Width = Layout.TIP_WIDTH - 2 * Layout.TIP_PAD
-				local isMeasured, bounds = pcall(TextService.GetTextBoundsAsync, TextService, params)
-				params:Destroy()
-				if not isMeasured then return end
-				local tall = math.clamp(math.ceil(bounds.Y), Layout.TIP_LINE, Layout.TIP_LINE_MOST)
-				lineHeights[words] = tall
-				if vide.untrack(text) == words then lineTall(tall) end
-			end)
-		end)
+	local lineTall = derive(function(): number
+		local room = Layout.TIP_WIDTH - 2 * Layout.TIP_PAD
+		return Layout.TIP_LINE * Sentence.Lines(text(), room, Layout.TIP_LINES_MOST, spec.Scale())
 	end)
 	-- The height the tip is drawn at, eased to its words' (a longer line grows it rather than snapping it open).
 	local tallShown = Hand.Spring(function(): number
@@ -803,18 +778,19 @@ function Relics.Tip(spec: TTipSpec, props: { [any]: any }): CanvasGroup
 			ZIndex = 3,
 		}),
 	})
-	local line = label({
+	local line = create("TextLabel")({
 		Name = "Line",
+		Sentence.Props,
+		TextSize = Layout.TIP_LINE,
+		TextYAlignment = Enum.TextYAlignment.Top,
 		Position = function()
 			return UDim2.fromOffset(Layout.TIP_PAD + math.round(6 * swap()), Layout.TIP_LINE_Y)
 		end,
 		TextTransparency = dipped,
-		Size = UDim2.new(1, -2 * Layout.TIP_PAD, 0, Layout.TIP_LINE_MOST),
-		TextSize = Layout.TIP_LINE,
-		TextWrapped = true,
-		FontFace = Font.Medium,
-		TextColor3 = Palette.Lavender,
-		Text = text,
+		Size = UDim2.new(1, -2 * Layout.TIP_PAD, 0, Layout.TIP_LINES_MOST * Layout.TIP_LINE),
+		Text = function(): string
+			return Sentence.Rich(text())
+		end,
 		ZIndex = 3,
 	})
 
@@ -868,54 +844,84 @@ function Relics.Tip(spec: TTipSpec, props: { [any]: any }): CanvasGroup
 					return from + (1 - from) * Motion.Decelerate(spec.Shown())
 				end,
 			}),
-			-- No line inset round its face (the user): a tip is a card of words, not a window.
-			Components.Panel({ Stroke = accent, Glow = accent, GlowTransparency = 0.55, HasInsetLine = false }, {
+			-- Its name on a plate in its rarity's colour, what it does on the dark under it (Survive a Million Monkeys' own
+			-- split: the plate says how good at a glance, the dark keeps the sentence the brightest thing on the card).
+			Components.Card({
+				Accent = accent,
+				Tint = 0.1,
+				Edge = 2,
+				Tall = true,
+				Header = Layout.TIP_HEAD,
+				GlowTransparency = 0.5,
+			}, {
 				Name = "Panel",
 				Size = UDim2.fromScale(1, 1),
-				-- Lettered in its rarity's colour; the holder pops, the words keep their own scale for their fit.
+				-- Struck white as it comes to tell of another thing, and a light crosses it as it comes in.
+				create("Frame")({
+					Name = "HeadFlash",
+					Position = UDim2.fromOffset(3, 3),
+					Size = UDim2.new(1, -6, 0, Layout.TIP_HEAD),
+					BackgroundColor3 = Palette.White,
+					BackgroundTransparency = function(): number
+						return 1 - 0.7 * math.clamp(swap(), 0, 1)
+					end,
+					BorderSizePixel = 0,
+					ZIndex = 3,
+					create("UICorner")({ CornerRadius = UDim.new(0, 4) }),
+				}),
+				create("Frame")({
+					Name = "HeadLight",
+					Position = UDim2.fromOffset(3, 3),
+					Size = UDim2.new(1, -6, 0, Layout.TIP_HEAD),
+					BackgroundTransparency = 1,
+					ClipsDescendants = true,
+					ZIndex = 3,
+					Components.Sheen(spec.Shown, 3, Layout.TIP_WIDTH / Layout.TIP_HEAD),
+				}),
 				create("Frame")({
 					Name = "Name",
 					AnchorPoint = Vector2.new(0, 0.5),
-					Position = UDim2.fromOffset(Layout.TIP_PAD, Layout.TIP_NAME_Y + Layout.TIP_NAME / 2),
-					Size = UDim2.fromOffset(Layout.TIP_WIDTH - 2 * Layout.TIP_PAD - 130, Layout.TIP_NAME),
+					Position = UDim2.fromOffset(Layout.TIP_PAD, 2 + Layout.TIP_HEAD / 2),
+					Size = UDim2.fromOffset(
+						Layout.TIP_WIDTH - 2 * Layout.TIP_PAD - Layout.TIP_TAG_ROOM,
+						Layout.TIP_NAME
+					),
 					BackgroundTransparency = 1,
-					ZIndex = 3,
+					ZIndex = 4,
 					create("UIScale")({
 						Scale = function()
-							return 1 + 0.08 * namePop()
+							return 1 + 0.1 * namePop()
 						end,
 					}),
 					Lettered.Words({
 						AnchorPoint = Vector2.new(0, 0.5),
 						Position = UDim2.fromScale(0, 0.5),
 						Size = Layout.TIP_NAME,
-						MaxWidth = Layout.TIP_WIDTH - 2 * Layout.TIP_PAD - 130,
+						MaxWidth = Layout.TIP_WIDTH - 2 * Layout.TIP_PAD - Layout.TIP_TAG_ROOM,
 						Color = accent,
 						TextXAlignment = Enum.TextXAlignment.Left,
 						TextTransparency = dipped,
 						-- A relic's or an upgrade's name, in capitals as the table holds it.
 						Text = title,
-						ZIndex = 3,
+						ZIndex = 4,
 					}),
 				}),
+				-- Ink on the plate: a strong tag in the plate's own colour was lost on it.
 				Components.Tag({
 					Accent = accent,
+					IsQuiet = true,
 					Text = function()
 						local current = info()
 						return if current then current.Tag else ""
 					end,
-					IsInk = function()
-						local current = info()
-						return if current then current.IsInk else true
-					end,
 					Height = Layout.TIP_TAG,
-					TextSize = 18,
-					Pad = 10,
+					TextSize = Layout.TIP_TAG_TEXT,
+					Pad = 11,
 				}, {
 					Name = "Rarity",
-					AnchorPoint = Vector2.new(1, 0),
-					Position = UDim2.new(1, -Layout.TIP_PAD, 0, Layout.TIP_NAME_Y + 1),
-					ZIndex = 3,
+					AnchorPoint = Vector2.new(1, 0.5),
+					Position = UDim2.new(1, -Layout.TIP_PAD + 4, 0, 3 + Layout.TIP_HEAD / 2),
+					ZIndex = 4,
 				}),
 				line,
 				warning,
@@ -930,8 +936,9 @@ function Relics.Tip(spec: TTipSpec, props: { [any]: any }): CanvasGroup
 					end,
 					Size = UDim2.new(1, -2 * Layout.TIP_PAD, 0, Layout.TIP_FOOT),
 					TextSize = Layout.TIP_FOOT,
-					FontFace = Font.DisplayBold,
-					TextColor3 = accent,
+					TextColor3 = function(): Color3
+						return accent():Lerp(Palette.White, 0.35)
+					end,
 					TextTransparency = dipped,
 					Text = spec.Foot,
 					ZIndex = 3,
@@ -1179,6 +1186,7 @@ function Relics.NearTip(state: Types.THudState): ScreenGui
 		end,
 		Shown = shown,
 		From = Timing.NEAR_FROM,
+		Scale = scale,
 	}, {
 		-- Its panel's foot on the point (its group stands TIP_PAD round it).
 		AnchorPoint = Vector2.new(0.5, 1),

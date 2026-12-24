@@ -39,6 +39,8 @@ local burstLayers = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils
 local kitLayers = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.kitLayers)
 local thrownPieces = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.thrownPieces)
 local brokenFloor = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.brokenFloor)
+local boreHoles = require(Players.LocalPlayer.PlayerScripts.Client.Utils.boreHoles)
+local holeWalls = require(Players.LocalPlayer.PlayerScripts.Client.Utils.holeWalls)
 
 local ServerNetworkGame = Network.Server.Game
 local ServerNetworkBosses = Network.Server.Bosses
@@ -113,6 +115,7 @@ TimeController.OnSelfCharacterAdded = function(character: TCharacter.TCharacter)
 	local body = character.Humanoid
 	humanoid = body
 	root = character.HumanoidRootPart
+	holeWalls.SetBody(character.HumanoidRootPart)
 	baseWalkSpeed = body.WalkSpeed
 	isJumpPower = body.UseJumpPower
 	baseJump = if isJumpPower then body.JumpPower else body.JumpHeight
@@ -126,6 +129,7 @@ end :: TCharacterEvents.OnCharacterAdded
 TimeController.OnSelfCharacterRemoving = function()
 	humanoid = nil
 	root = nil
+	holeWalls.SetBody(nil)
 end :: TCharacterEvents.OnCharacterRemoving
 
 -- Before the arrival is told (MatchStarted comes first), so its own dust and debris are never taken.
@@ -135,6 +139,7 @@ MatchController.OnMatchStarted:Connect(function()
 	kitLayers.ClearAll()
 	thrownPieces.ClearAll()
 	brokenFloor.ClearAll()
+	boreHoles.ClearAll()
 end)
 
 ServerNetworkGame.TimeScale.On(function(scale: number, seconds: number, enemyScale: number)

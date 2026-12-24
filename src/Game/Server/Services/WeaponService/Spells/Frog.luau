@@ -95,7 +95,7 @@ local function gatherPrey(aim: Vector3, gun: TData.TGun, shelter: domes.TDome?)
 	EnemiesSpatialHash:QueryRadiusAsPoints(aim.X, aim.Z, reach + MAX_BODY_RADIUS, collect)
 	local count = 0
 	for _, enemyEntity in candidates do
-		if EnemyWorld:has(enemyEntity, Tags.Submerged) then continue end
+		if EnemyWorld:has(enemyEntity, Tags.Submerged) or EnemyWorld:has(enemyEntity, Tags.Scenery) then continue end
 		local position = EnemyWorld:get(enemyEntity, Components.Position)
 		local enemyData = EnemyWorld:get(enemyEntity, Components.Data)
 		if not position or not enemyData then continue end

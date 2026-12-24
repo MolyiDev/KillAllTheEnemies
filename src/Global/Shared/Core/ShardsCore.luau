@@ -31,9 +31,10 @@ local SHARDS_PER_GEM = table.freeze({
 -- (tools/lune/economy.luau; Balance.md section 16).
 local TIME_SHARE = 0.5
 local TIME_SHARE_ALSO_FOR_GEMS = 0.75
--- The most of each type a player holds, so shards never stack for ever (the user's, 2026-12-18; a new type needs one):
--- about twice the dearest thing the type buys (the Eye Book's 1,100 Basic; tools/lune/blackmarket.luau fails on a price
--- over its cap), and each in proportion to SHARDS_PER_GEM, so every type takes as many runs to fill (25,000 Gems' worth).
+-- The most of each type held without the Double Shards pass, so shards never stack for ever (the user's, 2026-12-18; a
+-- new type needs one): about twice the dearest thing the type buys (the Eye Book's 1,100 Basic;
+-- tools/lune/blackmarket.luau fails on a price over its cap), and each in proportion to SHARDS_PER_GEM, so every type
+-- takes as many runs to fill (25,000 Gems' worth).
 local MAX_HELD = table.freeze({
 	[EShardsIds.Basic] = 2000,
 	[EShardsIds.Fast] = 1500,
@@ -119,16 +120,17 @@ function ShardsCore.Price(gems: number, ids: { number }, share: number, least: n
 	return table.freeze(costs)
 end
 
--- The most of `shard`'s type a player may hold.
+-- The most of `shard`'s type a player may hold without the Double Shards pass. A grant asks ShopCore.MaxShards, which
+-- counts the pass; a price is held to this one, so nobody needs the pass to pay it.
 function ShardsCore.MaxHeld(shard: TData.TShard): number
 	return MAX_HELD[shard.Id]
 end
 
--- Puts `amount` more of `shard` in `energy` (TMutation.Energy, by shard type Name), inside its write, never past its
--- MaxHeld; what a save already held over it stays. Returns how many went in.
-function ShardsCore.Give(energy: { [string]: number }, shard: TData.TShard, amount: number): number
+-- Puts `amount` more of `shard` in `energy` (TMutation.Energy, by shard type Name), inside its write, never past
+-- `most` (ShopCore.MaxShards); what a save already held over it stays. Returns how many went in.
+function ShardsCore.Give(energy: { [string]: number }, shard: TData.TShard, amount: number, most: number): number
 	local held = energy[shard.Name] or 0
-	local room = ShardsCore.MaxHeld(shard) - held
+	local room = most - held
 	if amount <= 0 or room <= 0 then return 0 end
 	local added = math.min(amount, room)
 	energy[shard.Name] = held + added

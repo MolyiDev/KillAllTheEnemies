@@ -192,7 +192,24 @@ local chest: { [string]: { TCue } } = {
 	},
 }
 
-for _, clips in { robot, chest } do
+-- On a map with a rock roof: his way in and out (Assets/sounds/Review/CaveDrills/goober/ship.py).
+local robotCave: { [string]: { TCue } } = {
+	CaveArrive = {
+		{ At = 0.000, Cue = "ArmsCaveArrive" },
+		{ At = 0.000, Cue = "CaveIn" },
+		{ At = 2.500, Cue = "CaveBrake" },
+		{ At = 2.600, Cue = "CaveSettle" },
+		{ At = 3.998, Cue = "CaveDust" },
+		{ At = 4.332, Cue = "CaveDust" },
+		{ At = 4.486, Cue = "CaveCap" },
+	},
+	CaveLeave = {
+		{ At = 0.000, Cue = "ArmsCaveLeave" },
+		{ At = 1.450, Cue = "CaveDown" },
+	},
+}
+
+for _, clips in { robot, robotCave, chest } do
 	for _, cues in clips do
 		for _, cue in cues do
 			table.freeze(cue)
@@ -204,6 +221,7 @@ end
 
 return table.freeze({
 	Robot = robot,
+	RobotCave = robotCave,
 	Chest = chest,
 	-- What the game plays on its own beat (a buy, a refusal, a relic landing in the shredder): how far into the take
 	-- that beat comes.

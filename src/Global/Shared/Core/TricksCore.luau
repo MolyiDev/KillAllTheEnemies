@@ -93,7 +93,7 @@ TricksCore.TRICKS = table.freeze({
 	-- GUN_SECONDS of the held gun's damage.
 	BoneShield = table.freeze({
 		Name = "Bone Shield",
-		GROW = 20,
+		GROW = 10,
 		FIRST_GROW = 3,
 		RADIUS = 10,
 		GUN_SECONDS = 0.75,
@@ -104,9 +104,9 @@ TricksCore.TRICKS = table.freeze({
 		Name = "Stomp",
 		AIR = 0.3,
 		RADIUS = 14,
-		GUN_SECONDS = 1,
+		GUN_SECONDS = 1.5,
 		SHOVE = 9,
-		RECHARGE = 5,
+		RECHARGE = 3.5,
 	}),
 	-- The Spider Legs: every STAB_EVERY a leg stabs the nearest body whose near side is within STAB_RADIUS of the
 	-- wearer's middle (as far as a blade reaches: make_brood.py's reach map), for STAB_GUN_SECONDS of the gun's
@@ -125,7 +125,7 @@ TricksCore.TRICKS = table.freeze({
 		STAB_HIGH = 4.8,
 		KILLS = 20,
 		RADIUS = 12,
-		GUN_SECONDS = 0.4,
+		GUN_SECONDS = 0.2,
 		-- Seconds from the legs rearing (Fired) to their slam, when the blow lands: what every client draws first.
 		WINDUP = 0.42,
 		-- The hunger is told to everybody each time it passes another of these shares (the legs fill on every client).
@@ -145,10 +145,10 @@ TricksCore.TRICKS = table.freeze({
 		EAT_ALONE = 0.45,
 		SNAP = 0.85,
 		SNAP_ALONE = 0.3,
-		HEAL = 18,
-		STACK = 0.05,
+		HEAL = 8,
+		STACK = 0.03,
 		SECONDS = 5,
-		MOST = 0.3,
+		MOST = 0.18,
 	}),
 	-- The Silk Boots: running faster than MOVING (studs a second, across the floor) lays a web every WEB_EVERY studs run,
 	-- WEB_RADIUS wide; it lasts SECONDS, and a body on it walks at 1 - SLOW for SLOW_SECONDS (never a boss), looked at
@@ -198,8 +198,8 @@ TricksCore.TRICKS = table.freeze({
 	-- shoved SHOVE away from them), else a bag of the Gold of GOLD_KILLS kills. It leaves his head THROW after he starts
 	-- (EquipmentWearController/MiniGoober's act) and lands its FLIGHT later: only then does it count, on both sides. The
 	-- wearer hears the kills toward the next in FILL_STEPS steps.
-	-- A bomb is worth the Spider Legs' impales, kill for kill. The bag alone would be a fifth more Gold: a wave mostly
-	-- crowds its wearer, so few throws are bags, and the piece stays under the Hip Pack.
+	-- A bomb is worth twice the Spider Legs' impales, kill for kill. The bag alone would be a fifth more Gold: a wave
+	-- mostly crowds its wearer, so few throws are bags, and the piece stays under the Hip Pack.
 	Service = table.freeze({
 		Name = "At Your Service",
 		KILLS = 40,

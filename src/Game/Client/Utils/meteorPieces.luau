@@ -26,8 +26,16 @@ local UP = Vector3.yAxis
 local WHITE = Color3.new(1, 1, 1)
 local Crystal = meteorFx.CRYSTAL
 -- A template folder's colour as the effects draw it (its chips, its light).
-local WAY_COLORS: { [string]: Color3 } =
-	table.freeze({ violet = Crystal.Hue, pink = Crystal.Pink, cyan = Crystal.Cyan, green = Crystal.Green })
+local WAY_COLORS: { [string]: Color3 } = table.freeze({
+	violet = Crystal.Hue,
+	pink = Crystal.Pink,
+	cyan = Crystal.Cyan,
+	green = Crystal.Green,
+	azure = meteorFx.BLUE.Hue,
+})
+-- A colour with no maps of its own: another's, its appearances tinted (SurfaceAppearance.Color and its glow).
+local DYES: { [string]: { Way: string, Tint: Color3 } } =
+	table.freeze({ azure = table.freeze({ Way = "cyan", Tint = Color3.fromRGB(112, 138, 255) }) })
 local MIDDLES = meteorLayouts.MIDDLES
 -- The colourways in the order a meteor's id picks them (paletteOf).
 local PALETTES =
@@ -77,6 +85,26 @@ local Tune = table.freeze({
 	OVERSHOOT = 2.4,
 	STRETCH = 0.32,
 	BIRTH = 0.3,
+	-- Pushed out of its rock (Push): the rock wakes over WAKE_SECONDS, trembling WAKE_SHAKE, and lights; then each prism,
+	-- the shortest first and the tallest last, PUSH_DELAY apart, slides out of its own socket along its own lean, a stud
+	-- of it every PUSH_A_STUD on top of PUSH_SECONDS, in two shoves: PUSH_FIRST of the way in the first PUSH_SPLIT of
+	-- its time, held by the rock, then the rest, slowing to its stand. It never passes it: past it its foot would leave
+	-- the rock. Each shove kicks the rock back PUSH_KICK studs and lights the prism PUSH_FLASH.
+	WAKE_SECONDS = 0.45,
+	WAKE_SHAKE = 0.07,
+	PUSH_DELAY = 0.11,
+	PUSH_SECONDS = 0.42,
+	PUSH_A_STUD = 0.055,
+	PUSH_FIRST = 0.36,
+	PUSH_SPLIT = 0.36,
+	-- Its tip waits this far under its foot's place (studs at the shower's size).
+	PUSH_UNDER = 0.6,
+	PUSH_KICK = 0.12,
+	PUSH_FLASH = 0.55,
+	-- One that bursts out of the floor (Drive) has no rock standing there: it comes up with it over DRIVE_ROCK seconds, and
+	-- its first prism with that.
+	DRIVE_ROCK = 0.2,
+	DRIVE_FROM = 0.07,
 	-- A blow jolts it this far (studs, along the blow), easing back at JOLT_DECAY; the prism it lands on rocks back
 	-- from it on a spring (WOBBLE radians a blow at most WOBBLE_MAX, its stiffness and damping) and flashes, its
 	-- neighbours NEIGHBOUR_FLASH of that; a flash fades at FLASH_DECAY.
@@ -152,6 +180,10 @@ local Tune = table.freeze({
 	TWINKLE_SPAN = NumberRange.new(0.25, 0.88),
 	TWINKLE_TAPER = 0.6,
 	HUM_UP = 0,
+	-- What its rock is darkened to with nothing alight in it.
+	SPENT = Color3.fromRGB(96, 98, 112),
+	-- Falling off a ceiling, its prisms turn this far together (radians) by the floor.
+	FALL_TURN = 1.1,
 	-- Sinking at its end: this far down over this long.
 	SINK_DEPTH = 9,
 	SINK_SECONDS = 0.8,
@@ -243,8 +275,17 @@ end
 
 -- A copy of the crystal's mesh `name` in colour `way`, or a plain block where the place has no templates.
 local function pieceOf(way: string, name: string): BasePart
-	local template = templateOf("MeteorCrystal", way, name)
-	if template then return template:Clone() end
+	local dye = DYES[way]
+	local template = templateOf("MeteorCrystal", if dye then dye.Way else way, name)
+	if template then
+		local piece = template:Clone()
+		local surface = if dye then piece:FindFirstChildOfClass("SurfaceAppearance") else nil
+		if dye and surface then
+			surface.Color = dye.Tint
+			surface.EmissiveTint = dye.Tint
+		end
+		return piece
+	end
 	return standIn(Vector3.new(1, 3, 1), WAY_COLORS[way] or WHITE)
 end
 
@@ -454,12 +495,16 @@ type TPrism = {
 	FlyVelocity: Vector3,
 	FlyAxis: Vector3,
 	FlySpin: number,
+	-- Shoves of its pushing already felt (0 to 2).
+	Shoves: number,
 }
 
 export type TCrystal = {
 	InstanceId: number,
 	Feet: Vector3,
 	Turn: CFrame,
+	-- The way it grows: up, or out of the wall or the ceiling it is on (its Turn's).
+	Up: Vector3,
 	-- How many times the shower's own size it is drawn (1 for the shower's).
 	Scale: number,
 	MaxHealth: number,
@@ -479,6 +524,12 @@ export type TCrystal = {
 	Beat: number?,
 	-- The clock its growing started at; nil once grown.
 	GrownFrom: number?,
+	-- It is pushed out of its rock (Push) and what each shove of a prism calls: (its socket, the way it comes, its colour,
+	-- whether it is the last shove of all); nil when it shoots up (Grow).
+	Pushed: ((at: Vector3, way: Vector3, color: Color3, isLast: boolean) -> ())?,
+	-- How many times faster than a Push it comes, and whether it bursts out of the floor (Drive).
+	Pace: number,
+	IsDriven: boolean,
 	Jolt: Vector3,
 	-- Its shine: the beat's phase, the fuse's glow (0 to 1), how hard it shakes, the tile's place in pixels and the
 	-- pixel last written.
@@ -491,9 +542,16 @@ export type TCrystal = {
 	LastStruck: number,
 	-- Sinking at its end: the clock it started; nil while it stands.
 	SinkFrom: number?,
+	-- Come loose of the rock it hangs from (Loosen): the clock it lets go at, how far it falls and over how long, and the
+	-- axis it turns about as it does; nil while it holds.
+	Fall: { From: number, By: Vector3, Seconds: number, Axis: Vector3 }?,
 	IsAwake: boolean,
-	-- At rest out of the camera's view, and so not stepped.
+	-- At rest out of the camera's view, or under the floor, and so not stepped.
 	IsAsleep: boolean,
+	-- Shattered with its rock left standing dull (Spend): no hum, no light.
+	IsSpent: boolean,
+	-- How far its rock is lit again as it is pushed (Push), as last written.
+	Woken: number,
 }
 
 -- The faces of a prism's shell the shine is laid on: every side and the top (its crown's facets look up).
@@ -532,7 +590,8 @@ local function shellOf(way: string, kind: string, size: Vector3, skin: { Texture
 	local template = byKind[kind]
 	if not template then
 		local tile = found:FindFirstChild("Shine")
-		local folder = found:FindFirstChild(way)
+		local dye = DYES[way]
+		local folder = found:FindFirstChild(if dye then dye.Way else way)
 		local mesh = if folder then folder:FindFirstChild(kind) else nil
 		if not tile or not tile:IsA("Texture") or not mesh or not mesh:IsA("BasePart") then return nil end
 		shineTexelStuds = tile.StudsPerTileV / SHINE_TILE
@@ -564,23 +623,27 @@ end
 -- Body `instanceId`'s crystal at `feet` turned `turn`, of `maxHealth`, out of sight under the floor until it grows
 -- (Grow) or is shown (Show). Its layout and colourway follow the id of meteor `meteorId` it came on, so every player
 -- sees the same one and the meteor (TakeRock) wore its colour. Its owner parents its Model. `scale` grows it (a
--- mission's giant crystal), 1 without.
+-- mission's giant crystal), 1 without. `turn` may lay it on a wall or a ceiling. `paletteName`: a colourway no shower picks
+-- (a meteorLayouts.PALETTES key).
 function meteorPieces.NewCrystal(
 	instanceId: number,
 	meteorId: number,
 	feet: Vector3,
 	turn: CFrame,
 	maxHealth: number,
-	scale: number?
+	scale: number?,
+	paletteName: string?
 ): TCrystal
 	local grown = scale or 1
 	local layouts = meteorLayouts.LAYOUTS
 	local layout = layouts[meteorId % #layouts + 1]
-	local palette = paletteOf(meteorId)
+	local named = if paletteName then meteorLayouts.PALETTES[paletteName] else nil
+	local palette = named or paletteOf(meteorId)
 
 	local model = Instance.new("Model")
 	model.Name = `MeteorCrystal{instanceId}`
-	local hidden = CFrame.new(feet - UP * 30 * grown)
+	local up = turn.UpVector
+	local hidden = CFrame.new(feet - up * 30 * grown)
 
 	local rock = pieceOf(palette[1], layout.Rock)
 	if grown ~= 1 then
@@ -628,6 +691,7 @@ function meteorPieces.NewCrystal(
 			FlyVelocity = Vector3.zero,
 			FlyAxis = Vector3.xAxis,
 			FlySpin = 0,
+			Shoves = 0,
 		}
 	end
 
@@ -640,6 +704,7 @@ function meteorPieces.NewCrystal(
 		InstanceId = instanceId,
 		Feet = feet,
 		Turn = turn,
+		Up = up,
 		Scale = grown,
 		MaxHealth = math.max(maxHealth, 1),
 		Health = maxHealth,
@@ -656,6 +721,9 @@ function meteorPieces.NewCrystal(
 		NextTwinkleAt = 0,
 		Beat = nil,
 		GrownFrom = nil,
+		Pushed = nil,
+		Pace = 1,
+		IsDriven = false,
 		Jolt = Vector3.zero,
 		Phase = 0,
 		Fuse = 0,
@@ -664,14 +732,53 @@ function meteorPieces.NewCrystal(
 		ShinePixel = -1,
 		LastStruck = 0,
 		SinkFrom = nil,
+		Fall = nil,
 		IsAwake = true,
 		IsAsleep = false,
+		IsSpent = false,
+		Woken = 0,
 	}
+end
+
+-- Its climbing shine taken off it for good: some eight see-through shells and forty Textures, for one of dozens.
+function meteorPieces.DropShine(crystal: TCrystal)
+	for _, item in crystal.Prisms do
+		local shell = item.Shell
+		if shell then shell:Destroy() end
+		item.Shell = nil
+		table.clear(item.Skin)
+	end
+end
+
+-- A crystal done with, whole again as New made it, at `feet` turned `turn` and out of sight there (the rain drops a dozen,
+-- one after another): its layout and colours are the ones it had.
+function meteorPieces.Again(crystal: TCrystal, feet: Vector3, turn: CFrame)
+	crystal.Feet, crystal.Turn, crystal.Up = feet, turn, turn.UpVector
+	crystal.Health, crystal.Stage = crystal.MaxHealth, 0
+	crystal.GrownFrom, crystal.Pushed, crystal.SinkFrom, crystal.Fall, crystal.Beat = nil, nil, nil, nil, nil
+	crystal.Pace, crystal.IsDriven = 1, false
+	crystal.Jolt, crystal.Shake, crystal.Fuse, crystal.Phase = Vector3.zero, 0, 0, 0
+	crystal.IsSpent, crystal.IsAsleep, crystal.IsAwake, crystal.Woken = false, false, true, 0
+	crystal.RockGlow, crystal.LastStruck = -1, 0
+	crystal.Light.Enabled = true
+	crystal.Rock.Parent = crystal.Model
+	for _, item in crystal.Prisms do
+		item.IsOn, item.FlyFrom, item.Shoves = true, nil, 0
+		item.Flash, item.Glow = 0, -1
+		item.Tilt, item.TiltSpeed = Vector3.zero, Vector3.zero
+		if item.Stretch ~= 1 then
+			item.Stretch = 1
+			item.Part.Size = item.Size
+		end
+		item.Part.Parent = crystal.Model
+		local shell = item.Shell
+		if shell then shell.Parent = crystal.Model end
+	end
 end
 
 -- Its middle, for what bursts out of it.
 function meteorPieces.MiddleOf(crystal: TCrystal): Vector3
-	return crystal.Feet + UP * (Tune.MIDDLE_UP * crystal.Scale)
+	return crystal.Feet + crystal.Up * (Tune.MIDDLE_UP * crystal.Scale)
 end
 
 -- Its top (the tallest prism still on it), for its sparkle.
@@ -682,13 +789,79 @@ function meteorPieces.TopOf(crystal: TCrystal): Vector3
 		local foot = item.Foot
 		height = math.max(height, foot.Position.Y + foot.UpVector.Y * item.Height)
 	end
-	return crystal.Feet + UP * height
+	return crystal.Feet + crystal.Up * height
 end
 
--- Growing out of its crater from `clock`.
+-- When prism `i` starts to push, from the crystal's start (the layout has the tallest first), and for how long.
+local function pushFrom(crystal: TCrystal, i: number): number
+	local wake = if crystal.IsDriven then Tune.DRIVE_FROM else Tune.WAKE_SECONDS
+	return wake + (#crystal.Prisms - i) * Tune.PUSH_DELAY / crystal.Pace
+end
+
+local function pushSeconds(crystal: TCrystal, item: TPrism): number
+	return (Tune.PUSH_SECONDS + item.Height / crystal.Scale * Tune.PUSH_A_STUD) / crystal.Pace
+end
+
+-- One shove at `u` of it (0 to 1): it gives, runs, and is held.
+local function shove(u: number): number
+	return 1 - (1 - u ^ 1.4) ^ 3
+end
+
+-- How far out of its socket a prism is at `u` of its pushing.
+local function pushOut(u: number): number
+	local split = Tune.PUSH_SPLIT
+	if u < split then return Tune.PUSH_FIRST * shove(u / split) end
+	return Tune.PUSH_FIRST + (1 - Tune.PUSH_FIRST) * shove((u - split) / (1 - split))
+end
+
+-- Growing out of its crater from `clock` (math.huge: under the floor until it is told when).
 function meteorPieces.Grow(crystal: TCrystal, clock: number)
 	crystal.GrownFrom = clock
 	crystal.IsAwake = true
+end
+
+-- Pushed up out of its rock from `clock`, a prism after another, its rock standing there already (one that grows again).
+-- `shoved` answers each shove. Returns the clock its tallest comes to rest at.
+function meteorPieces.Push(
+	crystal: TCrystal,
+	clock: number,
+	shoved: (at: Vector3, way: Vector3, color: Color3, isLast: boolean) -> ()
+): number
+	crystal.GrownFrom = clock
+	crystal.Pushed = shoved
+	crystal.IsAwake = true
+	local rockSurface = crystal.RockSurface
+	if rockSurface then rockSurface.Color = Tune.SPENT end
+	for _, item in crystal.Prisms do
+		item.Shoves = 0
+	end
+	return clock + pushFrom(crystal, 1) + pushSeconds(crystal, crystal.Prisms[1])
+end
+
+-- Burst up out of the floor from `clock`: as Push, `pace` times as fast, its rock coming up with it. Returns the clock its
+-- tallest comes to rest at.
+function meteorPieces.Drive(
+	crystal: TCrystal,
+	clock: number,
+	pace: number,
+	shoved: (at: Vector3, way: Vector3, color: Color3, isLast: boolean) -> ()
+): number
+	crystal.Pace = pace
+	crystal.IsDriven = true
+	local restsAt = meteorPieces.Push(crystal, clock, shoved)
+	local rockSurface = crystal.RockSurface
+	if rockSurface then rockSurface.Color = WHITE end
+	crystal.Woken = 1
+	return restsAt
+end
+
+-- Its prisms lit in turn as a light runs up it, from the shortest to the tallest: those between `from` and `to` of the way.
+function meteorPieces.Surge(crystal: TCrystal, from: number, to: number)
+	local count = #crystal.Prisms
+	for i, item in crystal.Prisms do
+		local share = (count - i + 1) / count
+		if item.IsOn and share > from and share <= to then item.Flash = 1 end
+	end
 end
 
 -- Shown grown at once (a player who came in).
@@ -708,22 +881,41 @@ local function dropShell(item: TPrism)
 	if shell then shell.Parent = nil end
 end
 
+-- How far through its fall a loosened crystal is at `clock` (0 to 1, faster as it goes), and what that does to its
+-- prisms in the world: nil while it holds.
+local function fallOf(crystal: TCrystal, clock: number): (CFrame?, number)
+	local fall = crystal.Fall
+	if not fall or clock <= fall.From then return nil, 0 end
+	local t = math.min((clock - fall.From) / fall.Seconds, 1)
+	local middle = meteorPieces.MiddleOf(crystal)
+	-- Its way across is even, its way down gathers.
+	local by = Vector3.new(fall.By.X * t, fall.By.Y * t * t, fall.By.Z * t)
+	return CFrame.new(middle + by) * CFrame.fromAxisAngle(fall.Axis, Tune.FALL_TURN * t * t) * CFrame.new(-middle), t
+end
+
 -- `item` thrown off from where it stands, `power` times as hard: up and away from the crystal's middle, tumbling.
 local function throwOff(crystal: TCrystal, item: TPrism, clock: number, power: number)
 	item.IsOn = false
 	dropShell(item)
 	local start = CFrame.new(crystal.Feet + crystal.Jolt) * crystal.Turn * item.Foot * CFrame.new(item.Middle)
-	local away = start.Position - crystal.Feet
-	away = Vector3.new(away.X, 0, away.Z)
+	local from, up = crystal.Feet, crystal.Up
+	local fallen = fallOf(crystal, clock)
+	if fallen then
+		-- Down on the floor: it flies up off it as any does.
+		start = fallen * start
+		from, up = fallen * meteorPieces.MiddleOf(crystal), UP
+	end
+	local away = start.Position - from
+	away -= up * away:Dot(up)
 	if away.Magnitude < 0.2 then
 		local yaw = random:NextNumber(0, 2 * math.pi)
-		away = Vector3.new(math.cos(yaw), 0, math.sin(yaw))
+		away = crystal.Turn * Vector3.new(math.cos(yaw), 0, math.sin(yaw))
 	end
 	local axis = Vector3.new(random:NextNumber(-1, 1), random:NextNumber(-0.3, 0.3), random:NextNumber(-1, 1))
 	item.FlyFrom = clock
 	item.FlyStart = start
 	item.FlyVelocity = (
-		away.Unit * Tune.OUT * random:NextNumber(0.8, 1.2) + UP * Tune.LIFT * random:NextNumber(0.85, 1.1)
+		away.Unit * Tune.OUT * random:NextNumber(0.8, 1.2) + up * Tune.LIFT * random:NextNumber(0.85, 1.1)
 	) * power
 	item.FlyAxis = if axis.Magnitude > 1e-3 then axis.Unit else Vector3.xAxis
 	item.FlySpin = Tune.SPIN * random:NextNumber(0.7, 1.3) * power * (if random:NextNumber() < 0.5 then -1 else 1)
@@ -757,6 +949,45 @@ function meteorPieces.Shatter(crystal: TCrystal, clock: number)
 		if item.IsOn then throwOff(crystal, item, clock, Tune.SHATTER) end
 	end
 	crystal.Light.Enabled = false
+	crystal.Fall = nil
+	crystal.IsAwake = true
+end
+
+-- Loose of the rock it is on at `clock`: its prisms fall `by` over `seconds`, turning together, and stay there until its
+-- owner shatters them (Shatter). Its rock holds.
+function meteorPieces.Loosen(crystal: TCrystal, clock: number, by: Vector3, seconds: number)
+	local axis = Vector3.new(random:NextNumber(-1, 1), 0, random:NextNumber(-1, 1))
+	crystal.Fall = {
+		From = clock,
+		By = by,
+		Seconds = seconds,
+		Axis = if axis.Magnitude > 1e-3 then axis.Unit else Vector3.xAxis,
+	}
+	crystal.Shake = 0
+	crystal.IsAwake = true
+end
+
+-- Its middle as it falls (Loosen), at `clock`.
+function meteorPieces.FallingAt(crystal: TCrystal, clock: number): Vector3
+	local middle = meteorPieces.MiddleOf(crystal)
+	local fallen = fallOf(crystal, clock)
+	return if fallen then fallen * middle else middle
+end
+
+-- Its rock left standing with nothing alight in it, until it is freed: what is left of one that grows again. `isBare`:
+-- its prisms gone at once too (a player who comes in on it broken).
+function meteorPieces.Spend(crystal: TCrystal, isBare: boolean?)
+	crystal.IsSpent = true
+	crystal.Light.Enabled = false
+	local rockSurface = crystal.RockSurface
+	if rockSurface then rockSurface.Color = Tune.SPENT end
+	if isBare then
+		for _, item in crystal.Prisms do
+			item.IsOn = false
+			item.Part.Parent = nil
+			dropShell(item)
+		end
+	end
 	crystal.IsAwake = true
 end
 
@@ -787,7 +1018,7 @@ function meteorPieces.Strike(crystal: TCrystal, damage: number, at: Vector3, fro
 	local struck = crystal.Prisms[index]
 	struck.Flash = 1
 	-- Its top rocks away along the blow: a turn about the axis across it.
-	local speed = struck.TiltSpeed + UP:Cross(way.Unit) * Tune.WOBBLE
+	local speed = struck.TiltSpeed + crystal.Up:Cross(way.Unit) * Tune.WOBBLE
 	struck.TiltSpeed = speed
 end
 
@@ -833,7 +1064,10 @@ local function paintGlow(crystal: TCrystal, glow: number)
 		item.Glow = strength
 		surface.EmissiveStrength = strength
 	end
-	local rock = math.round((Tune.ROCK_REST + (Tune.ROCK_FULL - Tune.ROCK_REST) * glow) / stepOf) * stepOf
+	local rock = if crystal.IsSpent
+		then 0
+		else math.round((Tune.ROCK_REST + (Tune.ROCK_FULL - Tune.ROCK_REST) * glow) / stepOf) * stepOf
+	if crystal.Pushed then rock = math.round(rock * crystal.Woken / stepOf) * stepOf end
 	if rock == crystal.RockGlow then return end
 	crystal.RockGlow = rock
 	local rockSurface = crystal.RockSurface
@@ -844,7 +1078,7 @@ end
 -- Whether `crystal` may be in the camera's view, and how far from it.
 local function inView(crystal: TCrystal): (boolean, number)
 	local view = Workspace.CurrentCamera.CFrame
-	local offset = crystal.Feet + UP * (Tune.MIDDLE_UP * crystal.Scale) - view.Position
+	local offset = crystal.Feet + crystal.Up * (Tune.MIDDLE_UP * crystal.Scale) - view.Position
 	local distance = offset.Magnitude
 	local isAhead = distance < Tune.VIEW_FAR and view.LookVector:Dot(offset) > Tune.VIEW_CONE * distance
 	return isAhead or distance < Tune.VIEW_BESIDE * crystal.Scale, distance
@@ -915,11 +1149,32 @@ local function draw(
 	local wobble = if shake > 0
 		then Vector3.new(math.sin(clock * 53) * shake, 0, math.cos(clock * 47) * shake)
 		else Vector3.zero
-	local base = CFrame.new(crystal.Feet + crystal.Jolt + wobble - UP * sink) * crystal.Turn
+	local up = crystal.Up
+	local base = CFrame.new(crystal.Feet + crystal.Jolt + wobble - up * sink) * crystal.Turn
+	local fallen, fallShare = fallOf(crystal, clock)
+	if crystal.Fall then isMoving = fallShare < 1 end
 
 	local grownFrom = crystal.GrownFrom
 	local rockDrop = 0
-	if grownFrom then
+	local pushed = crystal.Pushed
+	if grownFrom and pushed and crystal.IsDriven then
+		local u = math.clamp((clock - grownFrom) / Tune.DRIVE_ROCK, 0, 1)
+		rockDrop = Tune.ROCK_DROP * crystal.Scale * (1 - shove(u))
+		if u < 1 then isMoving = true end
+	elseif grownFrom and pushed then
+		-- Its rock stands there already: it trembles and its light comes back up through it.
+		local u = math.clamp((clock - grownFrom) / Tune.WAKE_SECONDS, 0, 1)
+		if u < 1 then
+			isMoving = true
+			local tremble = Tune.WAKE_SHAKE * u
+			base *= CFrame.new(math.sin(clock * 61) * tremble, 0, math.cos(clock * 53) * tremble)
+		end
+		local rockSurface = crystal.RockSurface
+		if rockSurface and u ~= crystal.Woken then
+			crystal.Woken = u
+			rockSurface.Color = Tune.SPENT:Lerp(WHITE, math.round(u * 10) / 10)
+		end
+	elseif grownFrom then
 		local u = math.clamp((clock - grownFrom) / Tune.ROCK_SECONDS, 0, 1)
 		rockDrop = Tune.ROCK_DROP * crystal.Scale * (1 - backOut(u))
 		if u < 1 then isMoving = true end
@@ -929,7 +1184,7 @@ local function draw(
 	frames[count] = base * CFrame.new(crystal.RockMiddle - UP * rockDrop)
 	count += 1
 	parts[count] = crystal.Hum.Part
-	frames[count] = CFrame.new(base.Position + UP * ((Tune.MIDDLE_UP + Tune.HUM_UP) * crystal.Scale))
+	frames[count] = CFrame.new(base.Position + up * ((Tune.MIDDLE_UP + Tune.HUM_UP) * crystal.Scale))
 
 	for i, item in crystal.Prisms do
 		local flyFrom = item.FlyFrom
@@ -957,7 +1212,22 @@ local function draw(
 		if not item.IsOn then continue end
 
 		local drop = 0
-		if grownFrom then
+		-- The way it comes out: straight up with a shower's, along its own lean when it is pushed.
+		local along = up
+		if grownFrom and pushed then
+			local u = math.clamp((clock - grownFrom - pushFrom(crystal, i)) / pushSeconds(crystal, item), 0, 1)
+			if u < 1 then isMoving = true end
+			local foot = base * item.Foot
+			along = foot.UpVector
+			drop = (item.Height + Tune.PUSH_UNDER * crystal.Scale) * (1 - pushOut(u))
+			local shoves = if u >= Tune.PUSH_SPLIT then 2 elseif u > 0 then 1 else 0
+			if shoves > item.Shoves then
+				item.Shoves = shoves
+				item.Flash = math.max(item.Flash, Tune.PUSH_FLASH)
+				crystal.Jolt -= along * (Tune.PUSH_KICK * item.Height / crystal.Prisms[1].Height)
+				pushed(foot.Position, along, item.Color, i == 1 and shoves == 2)
+			end
+		elseif grownFrom then
 			local from = grownFrom + Tune.ROCK_SECONDS * 0.5 + (i - 1) * Tune.PRISM_DELAY
 			local u = math.clamp((clock - from) / Tune.PRISM_SECONDS, 0, 1)
 			if u < 1 then isMoving = true end
@@ -968,7 +1238,7 @@ local function draw(
 			end
 			if u >= Tune.BIRTH and item.Flash == 0 and u < 1 then
 				item.Flash = 1
-				meteorFx.Sparkle(middleOf(crystal, item) + UP * item.Height * 0.4, 1)
+				meteorFx.Sparkle(middleOf(crystal, item) + up * item.Height * 0.4, 1)
 			end
 			drop = (item.Height + item.Foot.Position.Y + 1) * (1 - backOut(u))
 		end
@@ -976,10 +1246,11 @@ local function draw(
 		local tilt = item.Tilt
 		local angle = tilt.Magnitude
 		local stood = if angle > 1e-4
-			then CFrame.new(foot.Position - UP * drop) * CFrame.fromAxisAngle(tilt / angle, angle) * foot.Rotation
-			else foot - UP * drop
+			then CFrame.new(foot.Position - along * drop) * CFrame.fromAxisAngle(tilt / angle, angle) * foot.Rotation
+			else foot - along * drop
 		local middle = item.Middle
 		local frame = stood * CFrame.new(middle.X, middle.Y * item.Stretch, middle.Z)
+		if fallen then frame = fallen * frame end
 		count += 1
 		parts[count] = item.Part
 		frames[count] = frame
@@ -990,7 +1261,10 @@ local function draw(
 			frames[count] = frame
 		end
 	end
-	if grownFrom and not isMoving then crystal.GrownFrom = nil end
+	if grownFrom and not isMoving then
+		crystal.GrownFrom = nil
+		crystal.Pushed = nil
+	end
 
 	return count, isMoving
 end
@@ -1066,7 +1340,7 @@ end
 -- its last moment), a twinkle on its faces now and then, faster as it runs out, and on each beat of its shine (a peak of
 -- its phase, the controller's tick) a breath and twinkles. Quiet while it grows or sinks.
 local function stepHum(crystal: TCrystal, clock: number, left: number)
-	local isQuiet = crystal.GrownFrom ~= nil or crystal.SinkFrom ~= nil
+	local isQuiet = crystal.GrownFrom ~= nil or crystal.SinkFrom ~= nil or crystal.Fall ~= nil or crystal.IsSpent
 	meteorFx.DriveHum(crystal.Hum, crystal.Fuse, left <= Tune.WARN, isQuiet)
 	if isQuiet then return end
 
@@ -1078,7 +1352,10 @@ local function stepHum(crystal: TCrystal, clock: number, left: number)
 	local last = crystal.Beat
 	crystal.Beat = beat
 	if not last or beat <= last or left <= Tune.WARN then return end
-	meteorFx.Breath(crystal.Feet + crystal.Jolt + UP * ((Tune.MIDDLE_UP + Tune.HUM_UP) * crystal.Scale), crystal.Tint)
+	meteorFx.Breath(
+		crystal.Feet + crystal.Jolt + crystal.Up * ((Tune.MIDDLE_UP + Tune.HUM_UP) * crystal.Scale),
+		crystal.Tint
+	)
 	twinkle(crystal, Tune.BEAT_TWINKLES)
 end
 
@@ -1095,6 +1372,8 @@ function meteorPieces.Step(
 	frames: { CFrame },
 	count: number
 ): (number, boolean)
+	local isBuried = crystal.GrownFrom == math.huge
+	if isBuried and crystal.IsAsleep then return count, false end
 	local isSeen, distance = inView(crystal)
 	local isStill = not crystal.IsAwake and crystal.GrownFrom == nil and crystal.SinkFrom == nil and left > Tune.WARN
 	if isStill and not isSeen and crystal.Jolt == Vector3.zero then
@@ -1128,6 +1407,7 @@ function meteorPieces.Step(
 
 	local isAwake = crystal.GrownFrom ~= nil
 		or sinkFrom ~= nil
+		or crystal.Fall ~= nil
 		or crystal.Jolt ~= Vector3.zero
 		or crystal.Shake > 0
 		or isSettling
@@ -1136,6 +1416,8 @@ function meteorPieces.Step(
 		count, isMoving = draw(crystal, clock, parts, frames, count)
 	end
 	crystal.IsAwake = isAwake or isMoving
+	-- Put under the floor once, and left there: a tutorial's 38 were moved every frame until its meteor.
+	crystal.IsAsleep = isBuried
 
 	local isGone = sinkFrom ~= nil and clock - sinkFrom >= Tune.SINK_SECONDS
 	return count, isGone

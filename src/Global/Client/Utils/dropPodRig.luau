@@ -3,6 +3,8 @@
 -- its pivot). Every piece rides one anchored Heart on a Weld, so only the Heart is placed (VFX.md, "a thing of many
 -- parts rides one part"); the ramp, the visor, the legs, the lever and the beacon move on a Motor6D's Transform (never
 -- C0 or C1, performance/18). Its glows are loose parts' SurfaceAppearances, written only on a change and in steps.
+-- On a map with a rock roof it is `DropPodCave` (Models.md 132): a drill for its bells, its `Bit` and `Cutter` turning
+-- against each other under it, its flutes and heat slots alight as it grinds.
 -- A plain module: whoever makes a rig steps it and destroys it.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
@@ -41,7 +43,14 @@ local Glow = table.freeze({
 	CABIN = 1.2,
 	HULL_MAX = 3.5,
 	THRUST_MAX = 3,
+	-- A dark flute takes far more than a pale bell (Models.md 132).
+	DRILL_MAX = 7,
 })
+local CAVE = "DropPodCave"
+-- The drill's turns at full power (radians a second): its bit's, and its cutter's against it.
+local BIT_SPIN = math.rad(420)
+local CUTTER_SPIN = -math.rad(200)
+local DRILL_TINT = Color3.fromRGB(255, 160, 50)
 
 dropPodRig.LIGHTS = 10
 -- Points in the pod's frame the scenes and the effects stand things at.
@@ -88,6 +97,14 @@ export type TRig = {
 	LampSurface: SurfaceAppearance?,
 	BodySurface: SurfaceAppearance?,
 	ThrustSurface: SurfaceAppearance?,
+	-- The cave's: its drill's joints, how far round it is, and what glows with it.
+	BitJoint: Motor6D?,
+	CutterJoint: Motor6D?,
+	Turn: number,
+	DrillSurfaces: { SurfaceAppearance },
+	-- What hangs on the ramp's hinge with it (the ramp's own heat slots).
+	RampVents: Motor6D?,
+	DrillHeat: number,
 	NamePlate: TNamePlate?,
 	-- What was last written, so a pod at rest writes nothing.
 	Ramp: number,
@@ -104,17 +121,18 @@ export type TRig = {
 	Thrust: number,
 }
 
-local isTemplateMissing = false
+local isMissing: { [string]: boolean } = {}
 
-local function templateOf(): Model?
-	if isTemplateMissing then return nil end
+local function templateOf(name: string): Model?
+	if isMissing[name] then return nil end
 	local models = ReplicatedStorage:FindFirstChild("Models")
 	local events = if models then models:FindFirstChild("Events") else nil
-	local found = if events then events:FindFirstChild("DropPod") else nil
+	local found = if events then events:FindFirstChild(name) else nil
 	if found and found:IsA("Model") and found:FindFirstChild("Body") then return found end
-	isTemplateMissing = true
-	warn("dropPodRig: no ReplicatedStorage.Models.Events.DropPod")
-	return nil
+	isMissing[name] = true
+	warn(`dropPodRig: no ReplicatedStorage.Models.Events.{name}`)
+	-- A cave with no copy of it still gets its pod.
+	return if name == CAVE then templateOf("DropPod") else nil
 end
 
 -- A copy of `source` to ride the Heart, and its appearance.
@@ -208,9 +226,9 @@ local function namePlate(heart: BasePart, model: Model): TNamePlate
 end
 
 -- A new pod: shut, legs braced, dark. Nil when the model is not in the place. Parent its Model where it is drawn and
--- place it (Place).
-function dropPodRig.New(): TRig?
-	local template = templateOf()
+-- place it (Place). `isCave`: the one with the drill.
+function dropPodRig.New(isCave: boolean?): TRig?
+	local template = templateOf(if isCave then CAVE else "DropPod")
 	if not template then return nil end
 
 	local model = Instance.new("Model")
@@ -244,6 +262,12 @@ function dropPodRig.New(): TRig?
 		LampSurface = nil,
 		BodySurface = nil,
 		ThrustSurface = nil,
+		BitJoint = nil,
+		CutterJoint = nil,
+		Turn = 0,
+		DrillSurfaces = {},
+		RampVents = nil,
+		DrillHeat = -1,
 		NamePlate = nil,
 		Ramp = 0,
 		Visor = 0,
@@ -279,6 +303,14 @@ function dropPodRig.New(): TRig?
 		elseif name == "Lamp" then
 			rig.LampJoint = hinge(part, heart, placed, model)
 			rig.LampSurface = surface
+		elseif name == "Bit" then
+			rig.BitJoint = hinge(part, heart, placed, model)
+			if surface then table.insert(rig.DrillSurfaces, surface) end
+		elseif name == "Cutter" then
+			rig.CutterJoint = hinge(part, heart, placed, model)
+		elseif name == "VentsRamp" then
+			rig.RampVents = hinge(part, heart, placed, model)
+			if surface then table.insert(rig.DrillSurfaces, surface) end
 		elseif string.match(name, "^Leg%d$") then
 			rig.LegJoints[tonumber(string.sub(name, 4)) :: number] = hinge(part, heart, placed, model)
 		else
@@ -291,6 +323,8 @@ function dropPodRig.New(): TRig?
 				rig.CabinSurface = surface
 			elseif name == "Thrust" then
 				rig.ThrustSurface = surface
+			elseif name == "Vents" and surface then
+				table.insert(rig.DrillSurfaces, surface)
 			elseif name == "Body" then
 				rig.BodySurface = surface
 				if surface then surface.EmissiveTint = Colors.HullHeat end
@@ -305,6 +339,10 @@ function dropPodRig.New(): TRig?
 	dropPodRig.Lamp(rig, 0)
 	dropPodRig.Heat(rig, 0)
 	dropPodRig.Thrust(rig, 0)
+	for _, surface in rig.DrillSurfaces do
+		surface.EmissiveTint = DRILL_TINT
+	end
+	dropPodRig.DrillHeat(rig, 0)
 	return rig
 end
 
@@ -325,8 +363,9 @@ end
 function dropPodRig.Ramp(rig: TRig, share: number)
 	if math.abs(share - rig.Ramp) < 1e-4 then return end
 	rig.Ramp = share
-	local joint = rig.RampJoint
-	if joint then joint.Transform = CFrame.Angles(Moves.RAMP_OPEN * share, 0, 0) end
+	local turn = CFrame.Angles(Moves.RAMP_OPEN * share, 0, 0)
+	if rig.RampJoint then rig.RampJoint.Transform = turn end
+	if rig.RampVents then rig.RampVents.Transform = turn end
 end
 
 -- The visor at `share` of its way up (0 shut over the doorway, 1 lifted clear).
@@ -433,6 +472,24 @@ function dropPodRig.Thrust(rig: TRig, power: number)
 	if not surface then return end
 	surface.EmissiveTint = Colors.Hot:Lerp(Colors.HotPale, stepped * 0.45)
 	surface.EmissiveStrength = stepped * Glow.THRUST_MAX
+end
+
+-- Its drill turning at `power` (0 still, 1 boring) for `dt` seconds.
+function dropPodRig.Drill(rig: TRig, power: number, dt: number)
+	if power <= 0 or dt <= 0 then return end
+	rig.Turn += power * dt
+	if rig.BitJoint then rig.BitJoint.Transform = CFrame.Angles(0, BIT_SPIN * rig.Turn, 0) end
+	if rig.CutterJoint then rig.CutterJoint.Transform = CFrame.Angles(0, CUTTER_SPIN * rig.Turn, 0) end
+end
+
+-- Its flutes and heat slots at `heat` (0 cold, 1 as it grinds), in steps.
+function dropPodRig.DrillHeat(rig: TRig, heat: number)
+	local stepped = math.round(math.clamp(heat, 0, 1) * 16) / 16
+	if stepped == rig.DrillHeat then return end
+	rig.DrillHeat = stepped
+	for _, surface in rig.DrillSurfaces do
+		surface.EmissiveStrength = stepped * Glow.DRILL_MAX
+	end
 end
 
 -- The name on its plate.

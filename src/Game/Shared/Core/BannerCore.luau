@@ -35,7 +35,6 @@ BannerCore.MOUNTS = table.freeze({
 	MummyEmbalmer = table.freeze({ At = Vector3.new(0, 29, -8.5), Lean = 12 }),
 	MummyCat = table.freeze({ At = Vector3.new(0, 18, -6.4), Lean = 12 }),
 	MummyCroc = table.freeze({ At = Vector3.new(0, 38, -8.6), Lean = 12 }),
-	MummyFalcon = table.freeze({ At = Vector3.new(0, 26, -8.1), Lean = 12 }),
 })
 -- The standard's middle from its socket, in its own frame (export_standard.py prints it): Roblox places a MeshPart by
 -- its middle.

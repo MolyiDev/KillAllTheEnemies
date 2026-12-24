@@ -1,10 +1,12 @@
 -- The match's cases (GlobalClient/Bench), most of them off the game's own lists through the console's words: the crowd
 -- at its sizes and the hit flash on 740 bodies (FlashCrowd), real waves, every enemy, gun, ability, look and trick, the
--- debuffs, every event, mission and boss move, the pods, the stall and the weapon pad, a run's pickups, cards and
+-- debuffs, every event, mission and boss move, the pods, the stall, every potion drunk, the weapon pad, a run's pickups, cards and
 -- reveals, the whole tutorial scene by scene, the squad's fall and its way home.
+local ContentProvider = game:GetService("ContentProvider")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
+local Workspace = game:GetService("Workspace")
 local GlobalBench = Players.LocalPlayer.PlayerScripts.GlobalClient.Bench
 local Common = require(GlobalBench.Common)
 local FlashCrowd = require(script.Parent.FlashCrowd)
@@ -15,13 +17,19 @@ local DownedController = require(script.Parent.Parent.Controllers.DownedControll
 local EnemiesController = require(script.Parent.Parent.Controllers.EnemiesController)
 local MatchController = require(script.Parent.Parent.Controllers.MatchController)
 local PodController = require(script.Parent.Parent.Controllers.PodController)
+local StallController = require(script.Parent.Parent.Controllers.StallController)
+local Drink = require(script.Parent.Parent.Controllers.StallController.Drink)
+local Goods = require(script.Parent.Parent.Controllers.StallController.Goods)
 local StationController = require(script.Parent.Parent.Controllers.StationController)
 local TutorialController = require(script.Parent.Parent.Controllers.TutorialController)
 local Network = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Network)
+local NetworkMeta = require(StarterPlayer.StarterPlayerScripts.GlobalClient.NetworkMeta)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local RestCore = require(ReplicatedStorage.Shared.Core.RestCore)
+local StallCore = require(ReplicatedStorage.Shared.Core.StallCore)
 local TutorialCore = require(ReplicatedStorage.Shared.Core.TutorialCore)
 local CommandTypes = require(ReplicatedStorage.Types.CommandTypes)
+local TData = require(ReplicatedStorage.Types.TData)
 local EEnemiesIds = require(ReplicatedStorage.Types.Enums.Data.EEnemiesIds)
 
 local Cases = {}
@@ -49,6 +57,9 @@ local Tune = table.freeze({
 	TUTORIAL_LEAVE = 3,
 	-- The relics worn all at once: each flies in first.
 	RELICS_WAIT = 6,
+	-- A potion's bottle stands this far before its drinker, and they this far off the table it is taken from.
+	BOTTLE_AWAY = 4,
+	TABLE_AWAY = 4,
 })
 
 -- The guns' crowd stays up from one case to the next: only what fell is sent again.
@@ -265,6 +276,21 @@ local function addFlashCrowds(cases: { Types.TCase })
 				{ Name = "swap5 hit30", Hits = 30, Swaps = 5 },
 			},
 		},
+		-- A whole family each, in the shares its waves draw it (SpawnWeight): the mummies' and the Spider Queen's cave's.
+		{
+			Kind = "swap",
+			Count = 740,
+			Model = "Mummy,Mummy2,MummyCat,Mummy3,Mummy4,MummyGuard,Mummy5,MummyCat,Mummy,MummyCroc,Mummy2,MummyUshabti,Mummy3,MummyCat,Mummy4,MummyPriest,Mummy5,MummyUshabti,MummyCroc,MummyCat,MummyGuard,Pterodactyl,MummyEmbalmer",
+			Name = "tomb",
+			Work = { { Name = "swap5 hit30", Hits = 30, Swaps = 5 } },
+		},
+		{
+			Kind = "swap",
+			Count = 740,
+			Model = "MinerBone,MinerSilk,SkullCrawler,MinerChitin,MinerRider,CartCrab,MinerNest,SkullCrawler,MinerBone,BurstTick,MinerSilk,BentMiner,MinerChitin,SkullCrawler,MinerRider,CrystalEye,MinerNest,BurstTick,CartCrab,SkullCrawler,BentMiner,RockWorm,WebSpinner",
+			Name = "cave",
+			Work = { { Name = "swap5 hit30", Hits = 30, Swaps = 5 } },
+		},
 		{
 			Kind = "pool",
 			Count = 740,
@@ -277,7 +303,7 @@ local function addFlashCrowds(cases: { Types.TCase })
 			table.insert(phases, { Name = work.Name, Seconds = 6, Each = FlashCrowd.Work(work.Hits, work.Swaps) })
 		end
 		table.insert(phases, { Name = "rest again", Seconds = 6, Each = FlashCrowd.Work(0, 0) })
-		local suffix = if crowd.Model then " perf" else ""
+		local suffix = if crowd.Name then ` {crowd.Name}` elseif crowd.Model then " perf" else ""
 		add(cases, `flash/{crowd.Kind} {crowd.Count}{suffix}`, function()
 			local why = emptied()
 			if why then return why end
@@ -369,6 +395,88 @@ local function addMissions(cases: { Types.TCase })
 	end
 end
 
+-- Whether the rest's potion got to the body's hand (its case's note: refused by the server, the phase shows nothing).
+local isPotionTaken = false
+
+local function watchPotion()
+	local character = Players.LocalPlayer.Character
+	if character and Drink.HoldOf(character) then isPotionTaken = true end
+end
+
+-- The table's first potion taken as its prompt held takes it: asked of the server, from beside it.
+local function takePotion()
+	isPotionTaken = false
+	local stand = StallCore.EStands.Potions
+	local at = StallController.PadAt(stand, 1)
+	local root = Kit.Root()
+	if not at or not root then return end
+	local out = (root.Position - at) * Vector3.new(1, 0, 1)
+	local way = if out.Magnitude > 0.1 then out.Unit else Vector3.zAxis
+	local from = Vector3.new(at.X, root.Position.Y, at.Z) + way * Tune.TABLE_AWAY
+	Kit.Stand(CFrame.lookAt(from, Vector3.new(at.X, from.Y, at.Z)))
+	-- The server has to have seen the body there.
+	task.delay(0.5, function()
+		NetworkMeta.Client.Stall.Buy.Fire(stand, 1)
+	end)
+end
+
+-- Every potion's bottle drunk, on this client alone and giving nothing: its models fetched first and its looks kept drawn,
+-- as the stall does (StallController's warmDealt, Drink.Keep). The last case is seen through first person.
+local function addDrinks(cases: { Types.TCase })
+	local kept: Folder? = nil
+	local hasDrunk = false
+	local function case(name: string, potion: TData.TPotion, isFirstPerson: boolean)
+		add(cases, name, function()
+			local why = emptied()
+			if why then return why end
+			local root = Kit.Root()
+			if not root then return "no body" end
+			local folder = Instance.new("Folder")
+			folder.Name = "BenchDrinks"
+			folder.Parent = Workspace
+			kept = folder
+			hasDrunk = false
+			Drink.Keep(root.CFrame * CFrame.new(0, -12, 0), folder)
+			local models = {}
+			for _, model in { Goods.BottleOf(potion) :: any, Drink.OpenedOf(Goods.BottleName(potion)) :: any } do
+				table.insert(models, model)
+			end
+			pcall(ContentProvider.PreloadAsync, ContentProvider, models)
+			if isFirstPerson then
+				Kit.Command("camera first")
+				task.wait(1)
+			end
+			return nil
+		end, {
+			{
+				Name = "drink",
+				Seconds = 5,
+				Run = function()
+					local root, folder = Kit.Root(), kept
+					if not root or not folder then return end
+					local bottle, scale =
+						Goods.BottleAt(potion, root.CFrame * CFrame.new(0, 0, -Tune.BOTTLE_AWAY), folder)
+					local color = DataCore.Shards.ById[potion.Shards[1]].Color
+					hasDrunk =
+						Drink.Start(Players.LocalPlayer, bottle, Goods.BottleName(potion), scale, true, color, nil)
+				end,
+			},
+			{ Name = "thrown away", Seconds = 2 },
+		}, function()
+			if kept then kept:Destroy() end
+			kept = nil
+			if isFirstPerson then Kit.Command("camera third") end
+		end)
+		cases[#cases].IsUp = function(): boolean
+			return hasDrunk
+		end
+	end
+	for _, potion in DataCore.Potions.All do
+		case(`drink/{potion.Name}`, potion, false)
+	end
+	case("drink/first person", DataCore.Potions.All[1], true)
+end
+
 local function addRun(cases: { Types.TCase })
 	add(cases, "run/upgrade pod", emptied, {
 		{ Name = "fall", Seconds = 8, Run = command(`upgrade {SELF} 2`) },
@@ -434,6 +542,7 @@ local function addRun(cases: { Types.TCase })
 	add(cases, "run/rest", emptied, {
 		{ Name = "pods", Seconds = 12, Run = command("rest") },
 		{ Name = "stall", Seconds = 8, Each = Kit.Spin(0.125) },
+		{ Name = "potion taken", Seconds = 7, Run = takePotion, Each = watchPotion },
 		{ Name = "ability bought", Seconds = 3, Run = command("shop charge") },
 		{ Name = "mythic chest", Seconds = 12, Run = command("shop chest") },
 		{
@@ -445,6 +554,9 @@ local function addRun(cases: { Types.TCase })
 			end,
 		},
 	})
+	cases[#cases].Note = function()
+		return { PotionTaken = isPotionTaken }
+	end
 	for _, kind in Kit.Words(CommandTypes.abuseKind) do
 		if kind == "stop" then continue end
 		local amount = if string.find(kind, "rain") then 100 else 6
@@ -633,6 +745,7 @@ function Cases.Build(): { Types.TCase }
 	addEvents(cases)
 	addMissions(cases)
 	addBosses(cases)
+	addDrinks(cases)
 	addRun(cases)
 	addTutorial(cases)
 	-- Last: the run is over with each.

@@ -29,7 +29,9 @@ Runs are in `runs/` (the 2026-12-17 ones below).
 - **What it covers since 2026-12-22** beside those lists. Both places: the place with nothing on (`idle/stand`,
   `place/spawn`) again every 14 cases, so a phone's slowing as it heats is told from a dear case (`report` prints it),
   and the game's memory a phase. Match: 740 bodies, waves 5, 20 and 45 as they come, first person, each debuff, every
-  relic at once, the stall and its Mythic Chest, the weapon pad, the siege's prize, the toasts and reveals, the arrival,
+  relic at once, the stall, a potion taken off its table (`PotionTaken` in the note) and
+  its Mythic Chest, every potion drunk (`drink/`, a new one by itself), the weapon pad, the siege's prize, the toasts and
+  reveals, the arrival,
   the wipe and its REVIVE, and `tutorial/whole`, one phase a scene or beat. Lobby: each offer's card, the hero's films, a
   receipt, the trial's question, the weapons' COLORS, WELCOME BACK, the gift's toast, a donation's rain, a spin, the
   daily gun, the index's and achievements' reveals, the theatre, a visit to the black market, the party's invite list,
@@ -267,10 +269,44 @@ Fixed after those runs, in Studio only (longest frame there, `runs/*-lobby-openi
 - **A nuke on 740, 57 -> 30**: `EnemiesController` destroys 6 rigs a frame, the rest put far away first.
 - **Frenzy**: worn pieces are grown in place (`equipmentPieces.Readjust`), not cloned again every 5% of the growth:
   `EquipmentWearController` 0.55 -> 0.14 ms a frame of the cast. What is left is `ScaleTo` on the body (`bodyScale`).
+- **The tutorial's scene 1** (359 ms on the phone): Bravo's four were built in one frame under its black, one a frame now.
+- What is left of the boss intros is not ours: `BossIntroController.begin` is 5 ms on a PC, and the phone's profiler starts
+  too late to show the rest (`--catch` missed every freeze: they are in a phase's first frames). `MaxLabels` in a run now
+  names what our hooks cost in each phase's longest frame.
 - The chat is off until the loading screen lifts, and under a teleport's cover.
 
 How the first two were found: `ScriptProfilerService` around a bench case names the function (Studio's MicroProfiler shows
 the bench's own thread, `Script_NetworkMeta`, for all a case starts).
+
+## The second round on the phone (2026-12-23; Lobby 3202, match 2836)
+
+`runs/*-phone-lobby-second.json` (105 cases) and `*-phone-game-second.json` (740 bodies, Frenzy, both bosses, the whole
+tutorial), 34-39 C, no error. Longest frame, ms, against the build before (the nuke and the bosses: against
+`*-phone-game-clean.json`, two builds before):
+
+| | Before | After |
+| --- | --- | --- |
+| ORDERS' ACHIEVEMENTS tab | 1,028 | 320 |
+| The Shop, first open | 588 | 294 |
+| CHARACTER, first open | 438 | 416 (what is left is not a hook of ours) |
+| A nuke on 740 | 407 | 268 |
+| Frenzy's cast (mean) | 153 (89) | 133 (71) |
+| The Spider Queen's intro / the T-Rex's | 360 / 254 | 80 / 71 (nothing of ours changed them: one run, after the crowd had been drawn) |
+| **Standing in the lobby just after joining** | 167 | **994** |
+| The tutorial's load / scene 1 / the stand | 1,008 / 359 / 171 | 1,174 / 749 / 412 |
+
+- **The lobby's 994 was the line of shut screens** (`Kept`): the Shop's cards going first pushed WEAPONS, DAILY and the
+  locker's whole pages, always built there, to where the player walks. A thrown-away Shop's cards also kept their turns
+  (4 s of nothing). Now a piece leaves the line with its screen, small ones share a turn, and the heavy screens are given
+  in parts (`Kept.Later` inside them, their cards `Kept.InTurn`): the longest 60 -> 18 ms on a PC (about 12 times that
+  on this phone). Left whole: DAILY's shell 17, the class's ABILITIES panel 15.
+- **Scene 1 was the crystal field**: all 38 crystals built in the network event that starts it (46 ms on a PC), and the
+  station opened in the same frame (26, still whole). No hook of ours runs then, so `MaxLabels` cannot name it. Bravo's
+  four are built at once now, the rest 2 ms a frame. Buried ones were also moved every frame until the meteor
+  (`meteorPieces.Step`): placed once now. In Studio the event 49 -> 7 ms and `Field.Step` half of what it was
+  (`runs/*-game-tutorial-field.json`: the whole tutorial, no error). One frame of 102 ms is left in scene 1 there, none of
+  it in our hooks. Neither fix is on the phone yet.
+- The stand's 412 has 48 ms of `BossIntroController` in it; the rest is not a hook of ours, and it was 171 the run before.
 
 ## The AFK place on the phone, its first run (2026-12-23; version 533)
 

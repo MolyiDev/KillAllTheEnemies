@@ -47,6 +47,8 @@ export type TReading = {
 	Engine: { [string]: number },
 	-- The heaviest labelled hooks (frameLabel).
 	Labels: { [string]: number },
+	-- The same in the phase's longest frame alone, its ms: what a freeze was, or that none of our hooks were.
+	MaxLabels: { [string]: number },
 	-- What was made and not let go of: instances and Luau MB at the end less at the start.
 	InstancesAdded: number,
 	LuauMbAdded: number,

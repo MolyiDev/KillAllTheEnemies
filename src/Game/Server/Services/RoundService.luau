@@ -163,6 +163,8 @@ RoundService.KillGold = 1
 -- no wave starts, no boss's way fills and nothing else comes by time; whoever scripts it brings everything.
 RoundService.IsScripted = false
 
+-- (), as a new run begins, before its first countdown: what the squad must see as it lands is told here.
+RoundService.OnRunBegan = Signal.new()
 -- (round), after its rewards are paid.
 RoundService.OnRoundCleared = Signal.new()
 -- (round), once the run's kills reach that round's size added to every size before it, whichever bodies fell: a
@@ -184,8 +186,11 @@ local skipOpensAt = 0
 -- An event holding the waves (HoldWaves) until this game clock, 0 for none: nothing is skipped and a countdown runs to
 -- this and then its own length.
 local wavesHeldUntil = 0
--- Whether a boss whose way is done waits (HoldBossArrival).
-local isBossHeld = false
+-- Whoever holds a boss whose way is done (HoldBossArrival), by their word.
+local bossHolders: { [string]: true } = {}
+-- The run's mission's data, for its bosses, and those of its bosses that come once and have fallen (TMission.BossesOnce).
+local mission: TData.TMission? = nil
+local fallenOnce: { [number]: true } = {}
 -- Whether a rest owed waits (HoldRestArrival).
 local isRestHeld = false
 -- Whether the newest wave could be skipped when last looked at, so the moment it can is a count of its own.
@@ -223,6 +228,8 @@ local paces: { [Player]: director.TPlayer } = {}
 local wavePour = 1
 -- How many times a solo wave's rate the waves spawn at: the newest one's squad's (RoundCore.GetSquadScale).
 local squadPour = 1
+-- How many of each type that comes on set rounds (TEnemy.Visits) are owed and not come yet, by data id.
+local visitsOwed: { [number]: number } = {}
 type TSurge = { Player: Player, RiseAt: number, Bodies: { jecs.Entity<any> }, Owed: number }
 local surges: { TSurge } = {}
 local reusableRootPlayers: { Player? } = {}
@@ -352,8 +359,24 @@ local function countRemaining(): number
 	return remaining
 end
 
+local function hasFallen(bossId: number): boolean
+	return fallenOnce[bossId] == true
+end
+
 local function getBoss(bossNumber: number): TData.TEnemy?
-	return RoundCore.GetBoss(bossNumber, RoundService.MapName, ENEMIES, EnemiesCore.HasModel)
+	return RoundCore.GetBoss(bossNumber, RoundService.MapName, ENEMIES, EnemiesCore.HasModel, mission, hasFallen)
+end
+
+-- The boss the way leads to, or the one coming or up; nil on a map with none.
+function RoundService.NextBoss(): TData.TEnemy?
+	return getBoss(way.Number)
+end
+
+-- The run's mission from now on (nil for none; MissionsService's), with none of its bosses fallen.
+function RoundService.SetMission(data: TData.TMission?)
+	mission = data
+	RoundService.MissionName = if data then data.Name else nil
+	table.clear(fallenOnce)
 end
 
 -- Boss `way.Number` has fallen (or its way ended with none, on a map without one): its rest is owed, and the way to the
@@ -378,7 +401,7 @@ local function attachBoss(open: TOpenRound)
 
 	open.IsBossPending = true
 	open.BossNumber = way.Number
-	open.BossAt = if isBossHeld then math.huge else TimeCore.GameClock + RoundCore.BOSS_ARRIVE_SECONDS
+	open.BossAt = if next(bossHolders) ~= nil then math.huge else TimeCore.GameClock + RoundCore.BOSS_ARRIVE_SECONDS
 end
 
 -- Skips the wave being fought into the next one's countdown once everyone counts; otherwise tells everyone the count.
@@ -391,6 +414,20 @@ local function checkVotes()
 	end
 
 	RoundService.Prepare(RoundService.Round + 1)
+end
+
+-- The types that come on set rounds (TEnemy.Visits) owed to `round` as it opens, on top of any still held back.
+local function oweVisits(round: number)
+	for _, enemyData in ALL_ENEMIES do
+		local visits = enemyData.Visits
+		if not visits or round < visits.From or (round - visits.From) % visits.Every ~= 0 then continue end
+		if not RoundCore.IsOnMap(enemyData, RoundService.MapName) or not SwitchesCore.IsEnemyOn(enemyData) then
+			continue
+		end
+		-- Never more than may stand at once: a player who skips waves is not sent a queue of them.
+		visitsOwed[enemyData.Id] =
+			math.min((visitsOwed[enemyData.Id] or 0) + (if round >= visits.TwoFrom then 2 else 1), visits.Most)
+	end
 end
 
 -- Opens the fight for RoundService.Round, beside any round a skip left open.
@@ -420,6 +457,7 @@ local function fight()
 		PoolWeight = RoundCore.GetPool(round, RoundService.MapName, ALL_ENEMIES, pool),
 	}
 	openRounds[#openRounds + 1] = open
+	oweVisits(round)
 	-- A way filled in the countdown: its boss comes in the wave the countdown was for.
 	if way.IsDone and way.BossRound == 0 then attachBoss(open) end
 	skipOpensAt = TimeCore.GameClock + RoundCore.GetSkipAfterSeconds(round)
@@ -558,11 +596,13 @@ end
 -- A boss whose way is done waits while held, and comes BOSS_ARRIVE_SECONDS after it is let go: an event running or its
 -- end's show playing holds it (EventsService), so the boss never cuts an event or its prize short and the two never
 -- share the bar. Still its boss time
--- (IsBossTime): no wave is skipped and no pod comes while it waits.
-function RoundService.HoldBossArrival(isHeld: boolean)
-	if isBossHeld == isHeld then return end
-	isBossHeld = isHeld
-	if isHeld then return end
+-- (IsBossTime): no wave is skipped and no pod comes while it waits. `holder`: whose hold it is (nil: the events'); he comes
+-- once nobody holds him.
+function RoundService.HoldBossArrival(isHeld: boolean, holder: string?)
+	local key = holder or "Events"
+	if (bossHolders[key] == true) == isHeld then return end
+	bossHolders[key] = if isHeld then true else nil
+	if next(bossHolders) ~= nil then return end
 	for _, open in openRounds do
 		if open.IsBossPending and open.BossAt == math.huge then
 			open.BossAt = TimeCore.GameClock + RoundCore.BOSS_ARRIVE_SECONDS
@@ -610,12 +650,14 @@ end
 function RoundService.Begin()
 	RoundService.LastCleared = 0
 	table.clear(lateJoiners)
+	RoundService.OnRunBegan:Fire()
 	RoundService.Prepare(1)
 end
 
 function RoundService.Stop()
 	RoundService.State = ERoundState.Idle
 	table.clear(openRounds)
+	table.clear(visitsOwed)
 	table.clear(roundOf)
 	table.clear(bosses)
 	table.clear(burrowing)
@@ -903,6 +945,22 @@ local function rollForm(enemyData: TData.TEnemy, round: number): number
 	return if bearers < BannerCore.MOST then BannerCore.FORM else 0
 end
 
+-- The next body of `open`: one of a type owed a visit when nothing holds it (none with a boss coming or up, whose own
+-- guards it may be), else a draw from the wave's pool.
+local function nextBody(open: TOpenRound): TData.TEnemy?
+	if next(visitsOwed) ~= nil and not RoundService.IsBossTime() then
+		for dataId, owed in visitsOwed do
+			local enemyData = ENEMIES[dataId]
+			local visits = enemyData.Visits
+			if not visits or EnemiesService.CountOf(dataId) >= visits.Most then continue end
+			visitsOwed[dataId] = if owed > 1 then owed - 1 else nil
+			return enemyData
+		end
+	end
+
+	return EnemiesService.Room(RoundCore.Draw(open.Pool, open.PoolWeight, random:NextNumber()), open.Pool)
+end
+
 -- Oldest round first, so a skipped wave finishes pouring in before the next one starts.
 local function spawnBodies(dt: number)
 	-- Nothing to pour: no banked burst for the next wave either.
@@ -914,8 +972,8 @@ local function spawnBodies(dt: number)
 	spawnAccumulator += TimeCore.GetDeltaTime(dt) * RoundCore.SPAWNS_PER_SECOND * wavePour * squadPour
 	for _, open in openRounds do
 		while spawnAccumulator >= 1 and open.ToSpawn > 0 and EnemiesService.HasRoom() do
-			local enemyData = RoundCore.Draw(open.Pool, open.PoolWeight, random:NextNumber())
 			local position = pickSpawnPosition(nil, nil, true)
+			local enemyData = if position then nextBody(open) else nil
 			if not enemyData or not position then break end
 			local form = rollForm(enemyData, open.Round)
 			local _, enemyEntity =
@@ -1074,7 +1132,8 @@ local function riseSurge(surge: TSurge)
 			k += 1
 			owed -= 1
 			local spot = reusableSpots[k]
-			local enemyData = RoundCore.Draw(open.Pool, open.PoolWeight, random:NextNumber())
+			local enemyData =
+				EnemiesService.Room(RoundCore.Draw(open.Pool, open.PoolWeight, random:NextNumber()), open.Pool)
 			if not spot or not enemyData then continue end
 			local form = rollForm(enemyData, open.Round)
 			local _, enemyEntity =
@@ -1380,6 +1439,10 @@ end
 -- A kill and a removal alike: a body that fell out of the map is no longer one to kill.
 EnemiesService.OnEnemyRemoving:Connect(function(enemyEntity: jecs.Entity<any>, isKilled: boolean)
 	loneBosses[enemyEntity] = nil
+	-- Killed, wherever it came from: one only taken away (a run cleared, a fall off the map) comes again.
+	local once = if isKilled and mission then mission.BossesOnce else nil
+	local dataId = if once then EnemyWorld:get(enemyEntity, Components.DataId) else nil
+	if once and dataId and table.find(once, dataId) then fallenOnce[dataId] = true end
 	burrowing[enemyEntity] = nil
 	crowdFlow.Forget(flowWatch, enemyEntity)
 	local open = roundOf[enemyEntity]

@@ -55,13 +55,15 @@ WALK = """
 
 JUMP = """
 		local ArenaCore = require(game:GetService("ReplicatedStorage").Shared.Core.ArenaCore)
-		if not ArenaCore.Nav then ArenaCore.Bake() end
+		if not ArenaCore.Nav then ArenaCore.Bake(ArenaCore.RestAfter(function() return 0.02 end), false) end
 		local nav = ArenaCore.Nav
 		local random = Random.new(5)
 		local edges = {}
 		for cell = 0, nav.Width * nav.Depth - 1 do
-			if buffer.readu8(nav.CellLayerCount, cell) == 0 then continue end
-			local node = buffer.readu32(nav.CellFirstNode, cell * 4)
+			local layers = buffer.readu8(nav.CellLayerCount, cell)
+			if layers == 0 then continue end
+			-- The lowest: a cave's wall has a top under the roof, which nobody gets to.
+			local node = buffer.readu32(nav.CellFirstNode, cell * 4) + layers - 1
 			local wayX, wayZ = 0, 0
 			for d = 1, 4 do
 				if ArenaCore.Link(nav, node, d) >= 0 then continue end

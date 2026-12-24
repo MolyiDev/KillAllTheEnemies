@@ -17,6 +17,7 @@ local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Pad = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Pad)
 local SlotFrame = require(script.Parent.SlotFrame)
+local hudLine = require(script.Parent.Parent.Parent.Utils.hudLine)
 local Types = require(script.Parent.Types)
 local TData = require(ReplicatedStorage.Types.TData)
 
@@ -37,8 +38,8 @@ local Layout = table.freeze({
 	-- top right, the slot's longest line, so a long gun is drawn bigger than it could be lying flat.
 	GUN_SHARE = 0.95,
 	GUN_TILT = -30,
-	-- The overhead bar's shape (HealthBar), drawn bigger, at one length whatever the max health, and this far over
-	-- the Gold counter.
+	-- The overhead bar's shape (HealthBar), drawn bigger, at one length whatever the max health, and this far over the
+	-- Gold counter, on every device alike (the user's, 2026-12-23); GOOBER's line stands over it (hudLine).
 	HEALTH_WIDTH = 300,
 	HEALTH_HEIGHT = 30,
 	HEALTH_GAP = 14,
@@ -142,6 +143,10 @@ end
 -- ============================== Health (first person) ==============================
 
 local function healthBar(state: Types.THudState): Frame
+	vide.effect(function()
+		hudLine.Raised = if state.IsFirstPerson() then Layout.HEALTH_GAP + Layout.HEALTH_HEIGHT else 0
+	end)
+
 	return HealthBar.Build(state, {
 		Name = "Health",
 		AnchorPoint = Vector2.new(0.5, 0.5),

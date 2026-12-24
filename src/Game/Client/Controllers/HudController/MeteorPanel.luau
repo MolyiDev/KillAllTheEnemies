@@ -4,6 +4,7 @@
 -- still in the sky, punched in lit as it comes up, beating faster and faster over its fuse (drawn under it, running
 -- red) as it waits to be mined, jolted at every chip, stamped with a gold check when mined out and burnt red when it
 -- bursts. Its columns count the meteors still to come and roll up the Gold this player has mined from it.
+-- Under a rock roof (IsRain) it is a rain of crystals: the same panel in a crystal's picture, dropped straight down into it.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
@@ -50,6 +51,7 @@ local Layout = table.freeze({
 	-- streak behind the one before, GHOST_SHRINK px smaller and GHOST_FADE more see-through (the first from
 	-- GHOST_TRANSPARENCY).
 	STREAK_FROM = Vector2.new(70, -60),
+	RAIN_FROM = Vector2.new(0, -92),
 	GHOSTS = 2,
 	GHOST_LAG = 0.3,
 	GHOST_SHRINK = 14,
@@ -352,16 +354,24 @@ function MeteorPanel.Build(
 		crystals[index] = crystalSlot(state, index, isOver)
 	end
 
+	local streakFrom = function(): Vector2
+		return if shower.IsRain() then Layout.RAIN_FROM else Layout.STREAK_FROM
+	end
+	-- What comes down, by the map's roof: a meteor, or a crystal.
+	local falling = function(): string
+		return if shower.IsRain() then EIcons.MeteorCrystal else EIcons.Meteor
+	end
+
 	-- Ghosts of the meteor along its streak, gone as it lands.
 	local ghosts = table.create(Layout.GHOSTS)
 	for index = 1, Layout.GHOSTS do
 		local lag = index * Layout.GHOST_LAG
-		ghosts[index] = Components.Picture(EIcons.Meteor, {
+		ghosts[index] = Components.Picture(falling, {
 			Name = "Ghost" .. index,
 			AnchorPoint = Vector2.new(0.5, 0.5),
 			Position = function()
 				local p = math.max(streak() - lag, 0)
-				local away = Layout.STREAK_FROM * (1 - p)
+				local away = streakFrom() * (1 - p)
 				return UDim2.fromOffset(math.round(Shared.GLYPH.X + away.X), math.round(Shared.GLYPH.Y + away.Y))
 			end,
 			Size = Components.PictureBox(Shared.PICTURE_SIZE - Layout.GHOST_SHRINK * index),
@@ -375,7 +385,7 @@ function MeteorPanel.Build(
 
 	local incomingColumn = EventPanel.Column(1, {
 		EventPanel.Count(
-			Components.Picture(EIcons.Meteor, {
+			Components.Picture(falling, {
 				LayoutOrder = 1,
 				Size = Components.PictureBox(Shared.COUNT_ICON),
 			}),
@@ -440,17 +450,22 @@ function MeteorPanel.Build(
 		Name = "MeteorPanel",
 		BarBottom = barBottom,
 		ClearOfSquare = clearOfSquare,
-		Picture = EIcons.MeteorShower,
-		Title = Translate.Mark("METEOR SHOWER"),
+		Picture = function()
+			return if shower.IsRain() then EIcons.MeteorCrystal else EIcons.MeteorShower
+		end,
+		Title = function()
+			return if shower.IsRain() then Translate.Mark("CRYSTAL RAIN") else Translate.Mark("METEOR SHOWER")
+		end,
 		Accent = accent,
 		Word = function()
-			return if isAllMined() then Translate.Mark("ALL MINED!") else Translate.Mark("SHOWER OVER")
+			if isAllMined() then return Translate.Mark("ALL MINED!") end
+			return if shower.IsRain() then Translate.Mark("RAIN OVER") else Translate.Mark("SHOWER OVER")
 		end,
 		WordColor = function()
 			return if isAllMined() then Palette.White else Palette.Lavender
 		end,
 		GlyphOffset = function()
-			local away = Layout.STREAK_FROM * (1 - streak())
+			local away = streakFrom() * (1 - streak())
 			return Vector2.new(math.round(away.X), math.round(away.Y))
 		end,
 		GlyphScale = function()

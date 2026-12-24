@@ -19,7 +19,7 @@ AFK place's, and run section 16's audit after any change to either.
 - **Inside a map's Model**: the playable parts in folders by area, `Blockers` (invisible walls round the play area;
   the nav grid covers only their footprint), `Caps` (section 3), `Backdrop` (section 6), `Posts` (section 5), a
   `SpawnLocation`.
-  `ArenaCore.Bake` skips `Caps` and every part players cannot collide with (water sheets, foliage); `arenaMap` moves
+  `Ceiling` is a cave's rock overhead (section 21). `ArenaCore.Bake` skips `Caps`, `Ceiling` and every part players cannot collide with (water sheets, foliage); `arenaMap` moves
   `Backdrop` to `Workspace` first. No enemy spawn parts: enemies drop in on a ring round a player, on a floor that
   leads to them (`RoundService`). The authoring contract is `ArenaCore`'s header.
 - **Invisible means Transparency 1, and only bodies meet it.** Blockers, Caps, trunk boxes, emitter holders, invisible
@@ -46,6 +46,7 @@ the lower beaches and the sea; `Caps` over the ledges left. So never edit those 
   Studio plays (`MapsCore.DEFAULT`). No mission is on it yet, so the lobby does not lead there. It is his map **dressed**
   by `tools/maps/dress/FossilDig.luau` (section 18) as it is built. His plain one is `ServerStorage.Maps.FossilDigBackup`
   and `Assets/models/Maps/FossilDig/backup/`.
+- **SpiderCave** (2026-12-23, `Map2` of Matt's `Matt_2MAPS_12-23-26.rbxl`): the Spider Queen's, under a rock ceiling. Section 21.
 
 ## 3. No player stands where zombies cannot follow
 
@@ -811,7 +812,7 @@ said first. The checks exist now. **Do the steps in order, and show the user not
 | `zfight.luau` | pairs of faces on one plane, any turn, any colour, and one of each drawn in |
 | `stands.luau`, `reach.luau` | every stud a player can stand on: hit by a blow? walked to? walled across? |
 | `routes.luau`, `routes.py` | how much longer a walk is than the straight line; the picture |
-| `crowd.luau` | the real enemiesUpdate against a player on each awkward spot; bodies held at one place |
+| `crowd.luau` | the real enemiesUpdate against a player on each awkward spot; bodies held at one place (a snag for all of them, or for one type) or gone through the floor. Leaves out creatures whose every attack is `Own` (the Rock Worm, the Burst Tick: their kinds are not loaded). `ONLY="<Name>"` sends one type alone: do it with any new body over 4 studs wide, which can wedge in a way two cells wide (the Nest Walker and the Long Neck at 5, 2026-12-24; 4.4 passes on Fossil Dig) |
 | `live.py` | on foot and jumping, in the playtest that is running |
 | `import.py`, `pull.py`, `render.py`, `colours.py` | into Studio, out of it, drawn offline, the colour to use |
 
@@ -826,6 +827,10 @@ said first. The checks exist now. **Do the steps in order, and show the user not
 | A square no enemy entered under a hanging load | over `MAX_LAYERS` (4) solid tops in a column and the floor is none: what hangs out of reach does not collide |
 | Seams, 0.06 steps and holes in the floor | the ground is ONE field of 4-stud cells, boxes in multiples of 4 so studs line up; another colour or height is other cells of it, never a piece laid on it |
 | A strip of grass past the edge, flickering | the same |
+| An invisible wall across open floor at x = 0 or z = 0 | `math.ceil(-0.5)` is -0 and its string is "-0", another key: `build.luau` adds 0. A `Barrier` where nothing stands is the build's fault: print that cell |
+| Rock climbed two studs at a time to a ledge | his rock over 0.7 from its own floor is named `terrain`: walled from its top up, never walked |
+| A block half under a deck: its wall shut the deck, without one it was a ledge | cut to what is out over the lower floor (`SpiderCave`'s `trim`) |
+| A gap one body wide between two rocks, or a rock and a stair's wall | filled with rock: the horde takes it for a short cut |
 | Z-fighting | `zfight.luau` on every build; one colour fights too, its studs do |
 | Post tops, twigs, ledges out of every blow's reach | the 2-stud grid cannot see them: `stands.luau` asks every stud |
 | Borders made of square cells stuck out of turned rocks | a border is the rock's OWN shape and turn, from its top up, in `Blockers` (in `Caps` the bake counts the rock's top as floor) |
@@ -921,3 +926,54 @@ Assets/models/Lobby/RecoveryBay/film.sh [WxH]     # the offline film it was desi
   are in both, `bay.luau` and `Stage.luau`: change them together.
 - 415 parts, 424 stud Textures, 14 SpotLights (no shadows) and 6 PointLights, in the world only while the results are up.
 
+## 21. The Spider Cave
+
+`tools/maps/dress/SpiderCave.luau` makes it out of Matt's map (section 18's steps); as he sent it, it is
+`ServerStorage.Maps.SpiderCaveBackup` (`import.py <sent> SpiderCave --backup`). To play it in Studio set the StringValue
+`ServerStorage.StudioMap` to `SpiderCave` (what is played without one too: `MapsCore.DEFAULT`; `FossilDig` for the tutorial; read only in Studio, `MatchService`).
+**Break the Crystals and Guard the Drill are played here** since 2026-12-23 (PlanMissions.md, "The roots").
+
+- **A map with a roof keeps the rock overhead in `Ceiling`**, beside `Island`: whatever hangs over 14 studs above the
+  floor under it. Baked, its top was a floor over the whole map: `check.py` PASSED the plain cave with the player stood
+  on the roof (591 cells of play area: read that number). It stays solid to shots and cameras. A pod's search for open
+  sky takes it for sky (`PodService/Spots`): what falls there drills through.
+- **It has a light of its own** (`src/Game/Server/Utils/mapLight.luau`, laid by `arenaMap` from the server; the tools draw with the same file,
+  `MAP=SpiderCave render.py`). Nothing in `Ceiling` casts a shadow, so a faint cold sun falls through the roof: tops
+  are told from sides, a body has a shadow, and the lowest graphics (no shadows) looks the same. The place's Saturation
+  0.85 turned the whole cave pink under one orange lantern: 0.25 here. His 40 lights are 31: a warm one in each lantern (the cold ones are the
+  crystals' own, drawn by the clients).
+- **Two ways up to every deck, at opposite ends**, so a squad runs in rings: his four stairs made again and four of ours.
+  A stair's wall never stands at another's head, and the ground is level at its foot.
+- **Floors**: 2.4, plates 3.2, shelves 4.2; the landing 7.6, the east deck 10, the west one 14.4, the top 20.4. The
+  ceiling is 45 to 66 over them.
+- **Taken out**: the fences and the crate on the main floor, and where a stair, the stall or a jam needed it 8 of his 31
+  boulders, 4 of 23 stalagmites, 4 of 22 lanterns, 4 of 35 crystals; the gate outside the walls; his moss sheets (cells now).
+- **Checked here and not by `check.py`** (throwaway scripts of that day): rays from eyes over the floor in every direction
+  (no sky seen; `Shell` stands dark behind every crack) and pieces touching nothing.
+- **The crystals are ours and break** (VFX.md 120): `tools/maps/crystals.luau` lays each in the map's `Crystals` folder, `Floor<n>` or `Hung<n>`, an
+  unseen `Anchor` whose Y is the way it grows and, for whoever opens the map in Studio, its look (`arenaMap` takes it off; every
+  client draws its own). The dress puts one on the rock face nearest each of his 31 that holds all of its base, and eight more over
+  the open floor (`HUNG_OVER`). Broken, a floor one opens its floor; all grow back at each rest. `crystals break|grow` in the console.
+- **Her webs** (2026-12-24, asked for by the user "in the web style of the web of fortune place"; shown, NOT YET IN THE MAP): `tools/maps/webs.py <built map>` makes them with the Web of Fortune's own kit (section 17, round 9) into
+  `Assets/models/Maps/SpiderCave/webs/`: her GREAT WEB (48 studs across, upright behind the squad's landing: the map's one landmark, and where she sits in her scenes), three small ones between pillars, a drape, ten cobwebs in the steps of the roof. 27,000 triangles in 11 meshes, nothing collides.
+  Each rope goes where a ray finds rock. It prints its faults, which must be 0: ends in the air, threads through rock or crystal, silk where a drill comes through, silk lower than 11 over a floor.
+  What did not work: long drapes across the play area (nearly straight, laddered: bridges), sails whose feet stand on the floor, a hub in the sheet's middle when one side has no tie (it is the middle of its outline). Silk is near white only with a faint light of its own (emissive 0.3, cold): in the cave's shade it went a dull violet.
+  `webs_place.luau` lays them in a built map to be drawn. Left: upload, a `Silk` folder in the dress, a phone's frame rate.
+- **The stall**: `SpiderCave.stall.json`, Fossil Dig's own layout turned, on the main floor (`tools/maps/stall.luau`
+  lays any map's, its chest's hole and Lid).
+- **What falls out of a sky elsewhere drills**: the pods, the upgrade pod and GOOBER come in through the roof and leave down through the floor (VFX.md
+  121). `Client/Utils/bore` is what says a map has a roof (its `Ceiling`) and how high it is over a point. An event that needs the sky says so
+  (`TEvent.NeedsSky`: the Crusher and the Crystal Siege) and never comes here.
+- **No wall in the air over a low rock** (the user, 2026-12-23: "it feels wrong that my character cannot go over"). `HasLedges` on the map's line in `build.luau`: each rock up to 5.6 studs over its floor is
+  (1) the crowd's floor too, when it is a step up (2.5) and has over 40 bare studs; else (2) a `Ledge`: stood on by players, gone round by the crowd, a blow from beside it reaching across; else (3) walled. The rule is as ever: nowhere out of every blow's reach.
+  **The horde snags on small steps** (24 bodies at one stalagmite when it might climb them), so small rocks are never its floor. **A floor it cannot get to, left under a player's feet, loses it**: every such cell is a Ledge, and `ArenaCore.NodeBeside` gives a player over none the
+  floor beside them. A shelf that had to be walled is let down to a step (2.4) or raised past a jump, in the dress (`SHELVES`), with what stands on it: `WALLED LOW` in the build's print lists those left. Both maps have it. **A stair's side walls and capped posts stay as they are, walled over**: cut down to curbs for all to walk on, they were sent back ("a bad quality change").
+  **A rock by a wall is part of the wall** (the user: "being on top of something close to a wall makes less enemies can target you"): one hit is not enough, it is asked from how many of 16 sides, 9 studs round, the crowd comes (`stands.luau`'s `Sides`: 16 in the open, about 8 by a wall). Under 11 over most of its top it is walled whole, a strip under 8 alone. Measured with 30 and 120 bodies: struck from 1 to 3 ways a player takes a quarter to 40% less than in the open. `exposed.luau` tells it of a whole map. A wide shelf is floor for all, and no better than any floor by a wall.
+- **The checks take the map's own horde** (`floors.IsOn`: `TEnemy.Maps`), so a new type or a new `Range` is a reason to run `check.py` again: the arm and the head a map is built for are its shortest.
+- **What a rock carries moves with it, and is asked for after** (`floating.luau`, in `check.py`): a shelf let down left its moss in the air, and ten crystals stood with their rock half over an edge (held at four points a third of the way out: ask the whole rim).
+- **The Lids over the drills' holes are floor, in a folder of their own (`Bores`)**: `floors.Grounds` says what a map is walked on, for the build and for every check. For an evening
+  they asked `Island` alone: each place a pod lands was a pit to all of them, walled off to the roof, the squad stood shut in a box with no floor under it the crowd could find (no enemy came),
+  and `check.py` passed, as what is walled off is no part of the play area. `PLACE SHUT` fails that now. **A new folder of solid parts goes in `Grounds`.** Look at `routes.png`: a square hole is a pit.
+- **What has no drill smashes straight down through the roof** and leaves a hole wherever it came (`Client/Utils/roofBreak`, `boreHoles.Make`; VFX.md 127): the Cursed Totem, the Hot
+  Potato. Nothing of it is in the map: each client cuts its own rock (`rockCut`), so **every roof slab and ground cell must stand square to the world**.
+- A chest's stream of light goes up through the rock (seen from anywhere under it), and the Queen's thread comes out of it with no hole.

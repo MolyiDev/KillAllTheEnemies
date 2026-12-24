@@ -11,11 +11,11 @@ local returnSeconds = 0.18
 type THold = { Degrees: number, Target: number, Seconds: number }
 local holds: { [string]: THold } = {}
 
--- Punches the view out by `punchDegrees`, easing back over `seconds`. The larger of the running punch and the new one
--- wins rather than their sum: two hits a frame apart must not stack into a lurch.
+-- Punches the view out by `punchDegrees` (in, below 0), easing back over `seconds`. The larger of the running punch and
+-- the new one wins rather than their sum: two hits a frame apart must not stack into a lurch.
 function fovPunch.Punch(punchDegrees: number, seconds: number)
-	if punchDegrees <= 0 then return end
-	if punchDegrees > degrees then degrees = punchDegrees end
+	if punchDegrees == 0 then return end
+	if math.abs(punchDegrees) > math.abs(degrees) then degrees = punchDegrees end
 	if seconds > 0 then returnSeconds = seconds end
 end
 
@@ -39,7 +39,7 @@ function fovPunch.Step(dt: number): number
 	-- Snapped to zero at the tail rather than left creeping toward it, so an ordinary frame skips it.
 	if degrees ~= 0 then
 		degrees -= degrees * math.clamp(dt / returnSeconds, 0, 1)
-		if degrees < 0.01 then degrees = 0 end
+		if math.abs(degrees) < 0.01 then degrees = 0 end
 	end
 
 	local held = 0

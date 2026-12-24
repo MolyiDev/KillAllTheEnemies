@@ -16,6 +16,7 @@ local ShopService = require(ServerScriptService.GlobalServer.Services.ShopServic
 local EnemiesService = require(script.Parent.EnemiesService)
 local passives = require(script.Parent.Parent.Utils.passives)
 local unsavedRun = require(script.Parent.Parent.Utils.unsavedRun)
+local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
 local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
 local SwitchesCore = require(ReplicatedStorage.GlobalShared.Core.SwitchesCore)
@@ -111,10 +112,10 @@ local function luckOf(player: Player): number
 end
 
 -- Counts this fight against `enemyData` for `player`: and, when `isDry`, one more in a row that
--- gave nothing new while a piece was lacking.
+-- gave nothing new while a piece was lacking. Every version of a boss counts as the boss.
 local function countFight(player: Player, enemyData: TData.TEnemy, isDry: boolean)
+	local name = DataCore.Enemies.ById[DataCore.KindOf(enemyData.Id)].Name
 	DatabaseService.Update(player, function(profile)
-		local name = enemyData.Name
 		local fights, dry = profile.BossFights or {}, profile.BossDry or {}
 		fights[name] = (fights[name] or 0) + 1
 		dry[name] = if isDry then (dry[name] or 0) + 1 else nil

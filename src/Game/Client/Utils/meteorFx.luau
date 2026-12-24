@@ -56,8 +56,20 @@ local Crystal = table.freeze({
 	Deep = Color3.fromRGB(98, 38, 196),
 	Cool = Color3.fromRGB(40, 16, 84),
 })
+-- The cave's crystals (MapCrystalsController): the same light, cold. Violet is the living crystal's alone (PlanMissions.md,
+-- "The roots"). Pink and Cyan are its second and third.
+local Blue = table.freeze({
+	Pale = Color3.fromRGB(224, 246, 255),
+	Hue = Color3.fromRGB(58, 158, 255),
+	Pink = Color3.fromRGB(118, 236, 255),
+	Cyan = Color3.fromRGB(92, 214, 255),
+	Deep = Color3.fromRGB(18, 70, 196),
+	Cool = Color3.fromRGB(8, 24, 84),
+})
+type TRamp = { Pale: Color3, Hue: Color3, Pink: Color3, Cyan: Color3, Deep: Color3, Cool: Color3 }
 meteorFx.FIRE = Fire
 meteorFx.CRYSTAL = Crystal
+meteorFx.BLUE = Blue
 -- The dust a landing throws along the floor (a pale grey, lit by the map).
 local DUST = Color3.fromRGB(196, 188, 178)
 -- The meteor's rock: the crater it leaves and the chunks it throws.
@@ -107,6 +119,13 @@ local Tune = table.freeze({
 	CRATER_REACH = 4,
 	-- A crystal growing in its crater: its sparkle and a small ring of it.
 	GROW = table.freeze({ Core = 1, CrystalRays = 10, Glints = 14, CrystalRing = 1 }),
+	-- A prism shoved out of its rock (Shove): grit and glints at its socket, SHOVE_CHUNKS chips of the rock, soft; the
+	-- last of all is the GROW.
+	SHOVE = table.freeze({ Glints = 3 }),
+	SHOVE_CHUNKS = 5,
+	SHOVE_OUT = NumberRange.new(4, 9),
+	SHOVE_LIFT = NumberRange.new(7, 14),
+	SHOVE_DROP = NumberRange.new(-4, 2),
 	-- A blow on a crystal: its glints and a chip of it (the controller's HIT_FX_SECONDS apart).
 	HIT = table.freeze({ Glints = 2, Spark = 1 }),
 	HIT_SHARDS = 1,
@@ -124,6 +143,28 @@ local Tune = table.freeze({
 		CrystalRing = 1,
 	}),
 	MINED_SHARDS = 16,
+	-- One come down off a roof and flown apart on the floor (Smash), and one that stands where it struck (SMASH_STOOD: its
+	-- own light is there to see). SMASH_SHARDS of it, SMASH_ROCKS chunks and SMASH_GRIT crumbs of the rock it tore out with; the floor's own slabs heaved
+	-- up SMASH_CRATER of its warning's radius out.
+	SMASH = table.freeze({
+		Core = 1,
+		CrystalBars = 5,
+		CrystalRays = 18,
+		CrystalShade = 12,
+		CrystalPops = 7,
+		CrystalPuffs = 9,
+		Glints = 20,
+		Dust = 11,
+	}),
+	SMASH_STOOD = table.freeze({ Core = 1, CrystalRays = 14, CrystalShade = 6, Glints = 22, Dust = 16 }),
+	SMASH_UP = 2.4,
+	SMASH_SHARDS = 9,
+	SMASH_ROCKS = 4,
+	SMASH_GRIT = 6,
+	SMASH_CRATER = 0.62,
+	-- Crumbs off a roof as something grows out of it: straight down, nearly.
+	CRUMB_OUT = NumberRange.new(0.5, 4),
+	CRUMB_LIFT = NumberRange.new(-14, 0),
 	-- Its fuse out: it bursts, flinging shards far.
 	BURST = table.freeze({
 		Core = 1,
@@ -227,7 +268,9 @@ local PLATE_HERO: thrownPieces.THero = table.freeze({
 	MovedBounces = 0,
 })
 local rockTemplates: { BasePart } = {}
+local gritTemplates: { BasePart } = {}
 local hotTemplates: { BasePart } = {}
+local slabTemplates: { BasePart } = {}
 local shardTemplates: { BasePart } = {}
 local scorches: { TScorch } = {}
 -- Scorches faded out, out of sight under the map, kept for the next landing.
@@ -243,6 +286,9 @@ local random = Random.new()
 -- holds every particle it threw where it is.
 local clock = 0
 local lastStepAt = -1
+-- What is thrown now is the cave's (Dress), and what its copies of the crystal's layers are named by.
+local isBlue = false
+local BLUE_SUFFIX = "Blue"
 -- A scene that plays while the match is held runs these on real time (RunFree).
 local isFree = false
 local particles = scaledEmitters.New()
@@ -475,43 +521,43 @@ local function buildFire(anchor: Attachment, bursts: { [string]: ParticleEmitter
 	bursts.Dust = dust
 end
 
--- The crystal's layers, in its ramp.
-local function buildCrystal(anchor: Attachment, bursts: { [string]: ParticleEmitter })
+-- The crystal's layers in ramp `Crystal`, each kept under its name and `suffix` (a ramp's own copies: Dress).
+local function buildCrystal(anchor: Attachment, bursts: { [string]: ParticleEmitter }, ramp: TRamp, suffix: string)
 	-- The light a crystal's end stands in after its flash, behind the rest.
 	local afterglow = newEmitter("Afterglow", Sprites.SOFT, anchor)
 	afterglow.Lifetime = NumberRange.new(0.45, 0.55)
 	afterglow.Speed = NumberRange.new(0)
 	afterglow.Size = numbers({ 0, 12, 1, 22 })
 	afterglow.Transparency = numbers({ 0, 0.4, 1, 1 })
-	afterglow.Color = colors(Crystal.Pale, Crystal.Hue, Crystal.Deep)
+	afterglow.Color = colors(ramp.Pale, ramp.Hue, ramp.Deep)
 	afterglow.LightEmission = 1
 	afterglow.ZOffset = -0.5
-	bursts.Afterglow = afterglow
+	bursts[`Afterglow{suffix}`] = afterglow
 
 	local bars = bursts.Bars:Clone()
 	bars.Name = "CrystalBars"
 	bars.SpreadAngle = Vector2.new(180, 180)
-	bars.Color = colors(WHITE, Crystal.Pale, Crystal.Hue)
+	bars.Color = colors(WHITE, ramp.Pale, ramp.Hue)
 	bars.Parent = anchor
 	scaledEmitters.Add(particles, bars)
-	bursts.CrystalBars = bars
+	bursts[`CrystalBars{suffix}`] = bars
 
 	local rays = bursts.Rays:Clone()
 	rays.Name = "CrystalRays"
 	rays.SpreadAngle = Vector2.new(180, 180)
-	rays.Color = colors(Crystal.Pale, Crystal.Hue, Crystal.Pink)
+	rays.Color = colors(ramp.Pale, ramp.Hue, ramp.Pink)
 	rays.Parent = anchor
 	scaledEmitters.Add(particles, rays)
-	bursts.CrystalRays = rays
+	bursts[`CrystalRays{suffix}`] = rays
 
 	local shade = bursts.Shade:Clone()
 	shade.Name = "CrystalShade"
 	shade.SpreadAngle = Vector2.new(180, 180)
-	shade.Color = colors(Crystal.Deep, Crystal.Cool)
+	shade.Color = colors(ramp.Deep, ramp.Cool)
 	voxels.Dress(shade)
 	shade.Parent = anchor
 	scaledEmitters.Add(particles, shade)
-	bursts.CrystalShade = shade
+	bursts[`CrystalShade{suffix}`] = shade
 
 	-- Big pixels thrown past the edge that go off there after the heart is gone, in the cluster's three colours.
 	local pops = newEmitter("CrystalPops", Sprites.BLOCK, anchor)
@@ -519,10 +565,10 @@ local function buildCrystal(anchor: Attachment, bursts: { [string]: ParticleEmit
 	pops.Speed = NumberRange.new(36, 62)
 	pops.Drag = 5
 	pops.Size = numbers({ 0, 0, 0.39, 0, 0.4, 2.2, 0.7, 1.2, 1, 0 })
-	pops.Color = colors(WHITE, Crystal.Pink, Crystal.Hue, Crystal.Cyan)
+	pops.Color = colors(WHITE, ramp.Pink, ramp.Hue, ramp.Cyan)
 	pops.LightEmission = 0.5
 	pops.Brightness = 1.5
-	bursts.CrystalPops = pops
+	bursts[`CrystalPops{suffix}`] = pops
 
 	-- A twinkle left hanging and drifting up.
 	local glints = newEmitter("Glints", Sprites.BLOCK, anchor)
@@ -532,20 +578,20 @@ local function buildCrystal(anchor: Attachment, bursts: { [string]: ParticleEmit
 	glints.Acceleration = Vector3.new(0, 5, 0)
 	glints.Size = numbers({ 0, 0.7, 1, 0.7 })
 	glints.Transparency = numbers({ 0, 0, 0.2, 0.7, 0.4, 0, 0.6, 0.8, 0.8, 0.1, 1, 1 })
-	glints.Color = colors(Crystal.Pale, Crystal.Cyan, Crystal.Pink, Crystal.Hue)
+	glints.Color = colors(ramp.Pale, ramp.Cyan, ramp.Pink, ramp.Hue)
 	glints.LightEmission = 1
 	glints.Brightness = 1.6
-	bursts.Glints = glints
+	bursts[`Glints{suffix}`] = glints
 
 	-- A blow's spark: a quick white-hot square where it landed.
 	local spark = newEmitter("Spark", Sprites.BLOCK, anchor)
 	spark.Lifetime = NumberRange.new(0.06, 0.08)
 	spark.Speed = NumberRange.new(0)
 	spark.Size = numbers({ 0, 2.2, 1, 0 })
-	spark.Color = colors(WHITE, Crystal.Pale)
+	spark.Color = colors(WHITE, ramp.Pale)
 	spark.LightEmission = 1
 	spark.Brightness = 2
-	bursts.Spark = spark
+	bursts[`Spark{suffix}`] = spark
 
 	-- Its square ring flat on the floor (a crystal growing, mined out), half light in its deep tone.
 	local ring = newEmitter("CrystalRing", Sprites.FATFRAME, anchor)
@@ -556,10 +602,10 @@ local function buildCrystal(anchor: Attachment, bursts: { [string]: ParticleEmit
 	ring.Lifetime = NumberRange.new(0.38, 0.42)
 	ring.Size = numbers({ 0, 1, 0.25, 9, 1, 11 })
 	ring.Transparency = numbers({ 0, 0.55, 0.6, 0.75, 1, 1 })
-	ring.Color = colors(Crystal.Hue, Crystal.Deep)
+	ring.Color = colors(ramp.Hue, ramp.Deep)
 	ring.LightEmission = 0.5
 	ring.Brightness = 1.3
-	bursts.CrystalRing = ring
+	bursts[`CrystalRing{suffix}`] = ring
 
 	-- A burst's body: soft puffs of its light thrown every way, swelling and dying dark (its reach on the floor is its
 	-- warning's flash: a ring out to it painted the floor in the first film).
@@ -571,10 +617,10 @@ local function buildCrystal(anchor: Attachment, bursts: { [string]: ParticleEmit
 	puffs.Transparency = numbers({ 0, 0, 0.55, 0.2, 1, 1 })
 	puffs.Rotation = NumberRange.new(0, 360)
 	puffs.RotSpeed = NumberRange.new(-60, 60)
-	puffs.Color = colors(Crystal.Pale, Crystal.Pink, Crystal.Hue, Crystal.Deep, Crystal.Cool)
+	puffs.Color = colors(ramp.Pale, ramp.Pink, ramp.Hue, ramp.Deep, ramp.Cool)
 	puffs.LightEmission = 0.8
 	puffs.Brightness = 1.6
-	bursts.CrystalPuffs = puffs
+	bursts[`CrystalPuffs{suffix}`] = puffs
 
 	-- A glint off a prism as it breaks the rock's face, or left where one thrown off shrank away, drifting up.
 	local sparkle = newEmitter("Sparkle", Sprites.BLOCK, anchor)
@@ -584,10 +630,10 @@ local function buildCrystal(anchor: Attachment, bursts: { [string]: ParticleEmit
 	sparkle.Speed = NumberRange.new(2, 5)
 	sparkle.Size = numbers({ 0, 0, 0.2, 0.7, 0.7, 0.5, 1, 0 })
 	sparkle.Transparency = numbers({ 0, 0, 0.3, 0.6, 0.5, 0, 0.75, 0.7, 1, 0.2 })
-	sparkle.Color = colors(Crystal.Pale, Crystal.Pink, Crystal.Hue)
+	sparkle.Color = colors(ramp.Pale, ramp.Pink, ramp.Hue)
 	sparkle.LightEmission = 1
 	sparkle.Brightness = 1.6
-	bursts.Sparkle = sparkle
+	bursts[`Sparkle{suffix}`] = sparkle
 
 	-- A twinkle ON a standing prism's face: a pixel white-hot and biggest on its first frame, shrinking into its
 	-- prism's colour where it was born, drawn over the face (ZOffset toward the camera). A glint that drifted up off
@@ -600,7 +646,7 @@ local function buildCrystal(anchor: Attachment, bursts: { [string]: ParticleEmit
 	twinkle.LightEmission = 1
 	twinkle.Brightness = 2
 	twinkle.ZOffset = 1
-	bursts.Twinkle = twinkle
+	bursts[`Twinkle{suffix}`] = twinkle
 
 	-- Its breath on a beat of its shine: a soft light swelling behind the cluster as its glow peaks, and fading.
 	local breath = newEmitter("Breath", Sprites.SOFT, anchor)
@@ -610,7 +656,7 @@ local function buildCrystal(anchor: Attachment, bursts: { [string]: ParticleEmit
 	breath.Transparency = numbers({ 0, 1, 0.14, 0.62, 0.5, 0.82, 1, 1 })
 	breath.LightEmission = 1
 	breath.ZOffset = -3
-	bursts.Breath = breath
+	bursts[`Breath{suffix}`] = breath
 end
 
 local function kitOf(): TKit
@@ -621,15 +667,32 @@ local function kitOf(): TKit
 	anchor.Parent = Workspace.Terrain
 	local bursts: { [string]: ParticleEmitter } = {}
 	buildFire(anchor, bursts)
-	buildCrystal(anchor, bursts)
+	buildCrystal(anchor, bursts, Crystal, "")
 	local made = { Anchor = anchor, Bursts = bursts }
 	kit = made
 	return made
 end
 
+-- The crystals' effects thrown from here on in the cave's blue (Blue) instead of the shower's violet, until it is called
+-- with false: whoever turns it on turns it off in the same breath.
+function meteorFx.Dress(isOn: boolean)
+	isBlue = isOn
+	if not isOn then return end
+	local made = kitOf()
+	if made.Bursts[`Glints{BLUE_SUFFIX}`] then return end
+	buildCrystal(made.Anchor, made.Bursts, Blue, BLUE_SUFFIX)
+	-- The heart's edge is fire's: its own, cold.
+	local core = made.Bursts.Core:Clone()
+	core.Name = `Core{BLUE_SUFFIX}`
+	core.Color = colors(WHITE, Blue.Pale, Blue.Hue)
+	scaledEmitters.Add(particles, core)
+	core.Parent = made.Anchor
+	made.Bursts[core.Name] = core
+end
+
 local function emit(name: string, count: number, at: Vector3)
 	local made = kitOf()
-	local emitter = made.Bursts[name]
+	local emitter = if isBlue then made.Bursts[`{name}{BLUE_SUFFIX}`] or made.Bursts[name] else made.Bursts[name]
 	if not emitter or count <= 0 then return end
 	made.Anchor.WorldPosition = at
 	fxBudget.Emit(emitter, count, at)
@@ -668,6 +731,28 @@ local function rocks(): { BasePart }
 		rockTemplates[i] = rock
 	end
 	return rockTemplates
+end
+
+-- What crumbles off a rock's face: small studded crumbs.
+local function grit(): { BasePart }
+	if #gritTemplates > 0 then return gritTemplates end
+	for i, size in { Vector3.new(0.3, 0.3, 0.3), Vector3.new(0.5, 0.4, 0.45), Vector3.new(0.75, 0.6, 0.65) } do
+		local crumb = newTemplate(`Grit{i}`, size, Enum.Material.Plastic)
+		crumb.TopSurface = Enum.SurfaceType.Studs
+		gritTemplates[i] = crumb
+	end
+	return gritTemplates
+end
+
+-- The floor's own slabs, in its studs (a place without the material shows plain plastic).
+local function floorSlabs(): { BasePart }
+	if #slabTemplates > 0 then return slabTemplates end
+	for i, size in { Vector3.new(1.4, 1, 1.4), Vector3.new(2.2, 1.4, 1.8), Vector3.new(3, 1.8, 2.4) } do
+		local slab = newTemplate(`Slab{i}`, size, Enum.Material.Plastic)
+		slab.MaterialVariant = "Studs"
+		slabTemplates[i] = slab
+	end
+	return slabTemplates
 end
 
 local function hots(): { BasePart }
@@ -716,7 +801,12 @@ local function throwPieces(
 end
 
 local SHARD_COLORS = { Crystal.Hue, Crystal.Pink, Crystal.Cyan, Crystal.Deep }
+local BLUE_COLORS = { Blue.Hue, Blue.Pink, Blue.Cyan, Blue.Deep }
 local HOT_COLORS = { Fire.Hue, Fire.Deep, Fire.Pale }
+
+local function shardColors(): { Color3 }
+	return if isBlue then BLUE_COLORS else SHARD_COLORS
+end
 
 -- ============================== The warnings
 
@@ -957,6 +1047,36 @@ function meteorFx.Land(feet: Vector3, radius: number, hasCrystal: boolean, hold:
 	return { Feet = feet, Radius = radius }
 end
 
+-- A crystal down off a roof at `feet`, its warning `radius` out, on a floor of `color`: it flies apart, or with `isStanding`
+-- strikes and stays; the floor's own slabs stand round it for `hold` seconds. No fire and no scorch, a cold thing fell; and no
+-- square ring (its owner's wave says how far it reached). Returns its crater.
+function meteorFx.Smash(feet: Vector3, radius: number, color: Color3, isStanding: boolean, hold: number): TCrater
+	local heart = feet + UP * Tune.SMASH_UP
+	emitAll(if isStanding then Tune.SMASH_STOOD else Tune.SMASH, heart)
+	if not isStanding then
+		throwPieces(shards(), shardColors(), heart, feet.Y, Tune.SMASH_SHARDS, Tune.SHARD_OUT, Tune.SHARD_LIFT, 1.5)
+	end
+	local rock = { color, color:Lerp(Color3.new(), 0.15), color:Lerp(Color3.new(), 0.35) }
+	throwPieces({ floorSlabs()[1] }, rock, heart, feet.Y, Tune.SMASH_ROCKS, Tune.CHUNK_OUT, Tune.CHUNK_LIFT, 0.8)
+	throwPieces(grit(), rock, heart, feet.Y, Tune.SMASH_GRIT, Tune.CHUNK_OUT, Tune.CHUNK_LIFT, 0.7)
+	brokenFloor.Crater(
+		slabs,
+		floorSlabs(),
+		feet,
+		color:Lerp(Color3.new(), 0.1),
+		radius * Tune.SMASH_CRATER,
+		hold,
+		{ Size = Tune.CRATER_SIZE }
+	)
+	return { Feet = feet, Radius = radius }
+end
+
+-- `count` crumbs of a roof in `color` falling from `at` to a floor at `floorY`, and a glint or two with them.
+function meteorFx.Crumbs(at: Vector3, floorY: number, color: Color3, count: number)
+	emit("Glints", 2, at)
+	throwPieces(grit(), { color, color:Lerp(Color3.new(), 0.3) }, at, floorY, count, Tune.CRUMB_OUT, Tune.CRUMB_LIFT, 1)
+end
+
 -- A crater and its scorch going `delay` seconds from now instead of when its hold ends: what stood in it is gone (a
 -- crystal broken, a machine lifted off). What holds a crater for its own life calls this as it goes, and its hold is
 -- only a bound.
@@ -985,10 +1105,17 @@ function meteorFx.Grow(feet: Vector3, middle: Vector3)
 	emit("CrystalRing", 1, feet + UP * 0.25)
 end
 
+-- A prism shoved out of its rock at `at`, coming `way`, over a floor at `floorY`: the rock crumbles round it.
+function meteorFx.Shove(at: Vector3, way: Vector3, floorY: number)
+	emitAll(Tune.SHOVE, at)
+	local lift = if way.Y > 0.3 then Tune.SHOVE_LIFT else Tune.SHOVE_DROP
+	throwPieces(grit(), meteorFx.ROCK, at, floorY, Tune.SHOVE_CHUNKS, Tune.SHOVE_OUT, lift, 1)
+end
+
 -- A blow on a crystal landing at `at`, standing at `feet`: a spark, glints and a chip or two of it.
 function meteorFx.Hit(feet: Vector3, at: Vector3)
 	emitAll(Tune.HIT, at)
-	throwPieces(shards(), SHARD_COLORS, at, feet.Y, Tune.HIT_SHARDS, Tune.SHARD_OUT, Tune.SHARD_LIFT, 0.6)
+	throwPieces(shards(), shardColors(), at, feet.Y, Tune.HIT_SHARDS, Tune.SHARD_OUT, Tune.SHARD_LIFT, 0.6)
 end
 
 -- A piece of it in `color` breaking off at `at` (a step mined).
@@ -996,7 +1123,7 @@ function meteorFx.BreakOff(feet: Vector3, at: Vector3, color: Color3)
 	emitAll(Tune.STEP, at)
 	throwPieces(
 		shards(),
-		{ color, color, Crystal.Deep },
+		{ color, color, if isBlue then Blue.Deep else Crystal.Deep },
 		at,
 		feet.Y,
 		Tune.STEP_SHARDS,
@@ -1010,14 +1137,14 @@ end
 function meteorFx.Mined(feet: Vector3, middle: Vector3)
 	emitAll(Tune.MINED, middle)
 	emit("CrystalRing", 1, feet + UP * 0.25)
-	throwPieces(shards(), SHARD_COLORS, middle, feet.Y, Tune.MINED_SHARDS, Tune.SHARD_OUT, Tune.SHARD_LIFT, 1.2)
+	throwPieces(shards(), shardColors(), middle, feet.Y, Tune.MINED_SHARDS, Tune.SHARD_OUT, Tune.SHARD_LIFT, 1.2)
 end
 
 -- Its fuse out at `feet`, its middle at `middle`: it bursts out to `radius`, flinging its shards far.
 function meteorFx.Burst(feet: Vector3, middle: Vector3, radius: number)
 	emitAll(Tune.BURST, middle)
-	throwPieces(shards(), SHARD_COLORS, middle, feet.Y, Tune.BURST_SHARDS, Tune.SHARD_OUT, Tune.SHARD_LIFT, 2)
-	gargoyleFx.Flash(feet, math.clamp(radius / 10, 1, 1.6), Crystal.Hue)
+	throwPieces(shards(), shardColors(), middle, feet.Y, Tune.BURST_SHARDS, Tune.SHARD_OUT, Tune.SHARD_LIFT, 2)
+	gargoyleFx.Flash(feet, math.clamp(radius / 10, 1, 1.6), if isBlue then Blue.Hue else Crystal.Hue)
 end
 
 -- A boss took it at `middle`: it fizzles into the floor.

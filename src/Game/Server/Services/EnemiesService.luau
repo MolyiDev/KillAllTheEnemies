@@ -24,6 +24,7 @@ local domes = require(ReplicatedStorage.GlobalShared.Utils.domes)
 local getPlayerFromCharacterEntity =
 	require(ReplicatedStorage.GlobalShared.Utils.Functions.getPlayerFromCharacterEntity)
 local passives = require(script.Parent.Parent.Utils.passives)
+local ECreatureActs = require(ReplicatedStorage.Types.Enums.ECreatureActs)
 local EConfigKeys = require(ReplicatedStorage.Types.Enums.EConfigKeys)
 local EGenerator = require(ReplicatedStorage.Types.Enums.EGenerator)
 local TData = require(ReplicatedStorage.Types.TData)
@@ -36,9 +37,12 @@ local ENEMIES = DataCore.Enemies.ById
 local EnemiesSpatialHash = EnemiesCore.EnemiesSpatialHash
 local EnemiesImmuneQuery = EnemyWorld:query(Components.Immunity):with(Tags.Enemy):cached()
 local EnemiesQuery = EnemyWorld:query(Tags.Enemy):cached()
+local DataIdQuery = EnemyWorld:query(Components.DataId):with(Tags.Enemy):cached()
 local FrontQuery = EnemyWorld:query(Components.Position, Components.MaxHealth):with(Tags.Enemy):cached()
-local BossQuery =
-	EnemyWorld:query(Components.DataId, Components.CurrentHealth, Components.MaxHealth):with(Tags.Boss):cached()
+local BossQuery = EnemyWorld:query(Components.DataId, Components.CurrentHealth, Components.MaxHealth)
+	:with(Tags.Boss)
+	:without(Tags.Ambush)
+	:cached()
 local StandingQuery = World:query(Components.HumanoidRootPart):with(Tags.Character, Tags.Alive):cached()
 
 -- A fresh body cannot be hurt for this long, so a blast on the spawn point does not delete it before anyone saw it.
@@ -54,12 +58,16 @@ local SHIELD_HIT_SECONDS = 0.08
 -- u16 on the wire; 0 is never handed out.
 local IdEntityGen = IdGenerator.new(EGenerator.EnemyEntities, 1, 65535)
 
+-- The monsters standing, and beside them what is part of the map (TEnemy.IsScenery): never in the cap or the counts.
 local enemyCount = 0
+local sceneryCount = 0
 local aoiAccumulator = 0
 local bossBarAccumulator = 0
 local isBossBarDirty = false
 -- The health each player has taken off the boss now up, for their part of its bar. A new boss starts it over.
 local bossDamage: { [Player]: number } = {}
+-- The health each player has taken off each ambushing boss standing (Tags.Ambush), which has no bar.
+local ambushDamage: { [jecs.Entity<any>]: { [Player]: number } } = {}
 -- The health bars of teammates each player has healed under that boss (1: one whole bar), for their chest.
 local bossHealing: { [Player]: number } = {}
 -- The blasts rolling (KillAll, ReviveBlast): where each was set off, the GameClock it started at, who is paid, its
@@ -77,6 +85,22 @@ local fronts: { TFront } = {}
 local shieldHitAt = 0
 -- Above 0 while blows are dealt at full share (FullShare): a body's HitShare is not laid on them.
 local fullShareDepth = 0
+-- What each creature's body is in (SetState): its kind's number, told to whoever is shown it.
+local states: { [jecs.Entity<any>]: number } = {}
+-- What CreaturesService is told of its bodies (BindCreatures).
+type TCreatureHooks = {
+	Spawned: (enemyEntity: jecs.Entity<any>, enemyData: TData.TEnemy) -> (),
+	Hurt: (
+		enemyEntity: jecs.Entity<any>,
+		enemyData: TData.TEnemy,
+		inflictorEntity: jecs.Entity<any>?,
+		landed: number
+	) -> (),
+	-- Whether a killing blow leaves it standing, at 1 health (a mine set off by it). Asked in the middle of a volley: it
+	-- may note it, never deal a blow.
+	Dying: (enemyEntity: jecs.Entity<any>, enemyData: TData.TEnemy, inflictorEntity: jecs.Entity<any>?) -> boolean,
+}
+local creatureHooks: TCreatureHooks? = nil
 -- Whoever takes a kill before it pays (AddKillTaker).
 local killTakers: { (jecs.Entity<any>, TData.TEnemy?, vector?, Player?) -> boolean } = {}
 
@@ -91,6 +115,10 @@ local scaledByDepth: { { [number]: { jecs.Entity<any> } } } = {}
 local scaledDepth = 0
 local scaledListPool: { { jecs.Entity<any> } } = {}
 local reusablePlayers: { Player } = {}
+-- Act's and Kill's own: a kind tells of its body (Act) or takes another out (Remove) from inside a kill's OnEnemyRemoving,
+-- which would refill the list that kill is still to send to.
+local actPlayers: { Player } = {}
+local killPlayers: { Player } = {}
 local reusableHolders: { Player } = {}
 local reusablePerPlayer: { [Player]: { number } } = {}
 
@@ -120,6 +148,11 @@ EnemiesService.OnEnemyRemoving = Signal.new()
 -- (TEnemy.HitReach, the treasure hunt's mounds: EventsService/Kinds/Hunt tells the player to come nearer). Never fired
 -- for a body without one.
 EnemiesService.OnOutOfReach = Signal.new()
+-- (enemyEntity, inflictorEntity?, damage) -> whether the blow that puts a boss down waits (StoryScenesService, whose
+-- scene plays before the kill): it stays up, and whoever holds it deals the same kill later, this answering false. Asked
+-- twice for a volley, so it answers the same for one it holds already. Nothing in it may yield.
+EnemiesService.HoldDeath =
+	nil :: ((enemyEntity: jecs.Entity<any>, inflictorEntity: jecs.Entity<any>?, damage: number) -> boolean)?
 
 -- A hit the body survives drops the swing it was winding up and holds the next one off for HitStunTime, carried
 -- as a NEGATIVE AttackWindup: that is already the countdown a finished attack recovers through, so the stagger needs
@@ -296,10 +329,24 @@ function EnemiesService.FullShare(isOn: boolean)
 	fullShareDepth = math.max(fullShareDepth + (if isOn then 1 else -1), 0)
 end
 
+local function isDeathHeld(enemyEntity: jecs.Entity<any>, inflictorEntity: jecs.Entity<any>?, damage: number): boolean
+	-- An ambushing boss never dies: not by a nuke either.
+	if EnemyWorld:has(enemyEntity, Tags.Ambush) then return true end
+	local hold = EnemiesService.HoldDeath
+	return hold ~= nil and EnemyWorld:has(enemyEntity, Tags.Boss) and hold(enemyEntity, inflictorEntity, damage)
+end
+
 -- `landed` is what the blow took off, never past what the boss had left, so the parts add up to its bar.
-local function creditBoss(inflictorEntity: jecs.Entity<any>?, landed: number)
-	isBossBarDirty = true
+local function creditBoss(inflictorEntity: jecs.Entity<any>?, enemyEntity: jecs.Entity<any>, landed: number)
 	local player = getKillerPlayer(inflictorEntity)
+	if EnemyWorld:has(enemyEntity, Tags.Ambush) then
+		if not player then return end
+		local taken = ambushDamage[enemyEntity] or {}
+		taken[player] = (taken[player] or 0) + landed
+		ambushDamage[enemyEntity] = taken
+		return
+	end
+	isBossBarDirty = true
 	if not player then return end
 	bossDamage[player] = (bossDamage[player] or 0) + landed
 end
@@ -308,10 +355,45 @@ function EnemiesService.GetCount(): number
 	return enemyCount
 end
 
+-- How many of type `dataId` stand: counted over the crowd, so only for a rare question.
+function EnemiesService.CountOf(dataId: number): number
+	local count = 0
+	for _, id in DataIdQuery do
+		if id == dataId then
+			count += 1
+		end
+	end
+
+	return count
+end
+
+-- What a draw from `pool` that came out as `enemyData` brings on: it, or the pool's commonest type while as many of it
+-- stand as may (TEnemy.MostAlive).
+function EnemiesService.Room(enemyData: TData.TEnemy?, pool: { TData.TEnemy }): TData.TEnemy?
+	local most = if enemyData then enemyData.MostAlive else nil
+	if not enemyData or not most or EnemiesService.CountOf(enemyData.Id) < most then return enemyData end
+	local commonest = enemyData
+	for _, other in pool do
+		if other.SpawnWeight > commonest.SpawnWeight then commonest = other end
+	end
+
+	return commonest
+end
+
+-- Whether any body stands at all, the map's own (TEnemy.IsScenery) too: there is something to tell the clients of.
+function EnemiesService.HasBodies(): boolean
+	return enemyCount + sceneryCount > 0
+end
+
 -- The health each player took off the boss now up, or the last one, until the next comes (its parts add up to its bar):
 -- read, never kept or written.
 function EnemiesService.BossDamage(): { [Player]: number }
 	return bossDamage
+end
+
+-- The health each player took off ambushing boss `enemyEntity` (BossService.BeginAmbush) so far.
+function EnemiesService.AmbushDamage(enemyEntity: jecs.Entity<any>): { [Player]: number }
+	return ambushDamage[enemyEntity] or {}
 end
 
 -- `healer` gave back `share` of a teammate's whole health bar, really missing (abilitiesArena): counted while a boss is
@@ -334,8 +416,10 @@ function EnemiesService.HasRoom(): boolean
 	return enemyCount < EnemiesService.MAX_ALIVE
 end
 
--- The form a body comes with, as the wire says it (Enemies.Added): 0 none.
+-- The form a body comes with, as the wire says it (Enemies.Added): 0 none, a creature's its state.
 local function formOf(enemyEntity: jecs.Entity<any>): number
+	local state = states[enemyEntity]
+	if state then return state end
 	return if EnemyWorld:has(enemyEntity, Tags.Banner) then BannerCore.FORM else 0
 end
 
@@ -368,9 +452,9 @@ function EnemiesService.Spawn(
 	speedScale: number?,
 	form: number?
 ): (number?, jecs.Entity<any>?)
-	if enemyCount >= EnemiesService.MAX_ALIVE then return nil, nil end
 	local enemyData = ENEMIES[dataId]
 	if not enemyData then return nil, nil end
+	if enemyCount >= EnemiesService.MAX_ALIVE and not enemyData.IsScenery then return nil, nil end
 
 	-- Skip any id still in use: recycling a live id would silently steal its body on every client.
 	local instanceId = IdEntityGen:Generate()
@@ -442,8 +526,15 @@ function EnemiesService.Spawn(
 	if enemyData.IsAimMagnet then EnemyWorld:add(enemy, Tags.AimMagnet) end
 	if form == BannerCore.FORM then EnemyWorld:add(enemy, Tags.Banner) end
 
-	enemyCount += 1
+	if enemyData.IsScenery then
+		EnemyWorld:add(enemy, Tags.Scenery)
+		sceneryCount += 1
+	else
+		enemyCount += 1
+	end
 	EnemiesSpatialHash:AddAABB(enemy, position, halfExtents)
+	-- Before it is told of, so a state its kind gives it goes with it.
+	if enemyData.IsCreature and creatureHooks then creatureHooks.Spawned(enemy, enemyData) end
 	table.clear(reusablePlayers)
 	local view = EnemiesCore.ViewSphere(enemyData)
 	AOIService.GetVisiblePlayersInto(position.x, position.y + view.x, position.z, view.y, reusablePlayers)
@@ -452,7 +543,7 @@ function EnemiesService.Spawn(
 	end
 
 	if #reusablePlayers > 0 then
-		ServerNetworkEnemies.Added.FireList(reusablePlayers, instanceId, dataId, position :: any, true, form or 0)
+		ServerNetworkEnemies.Added.FireList(reusablePlayers, instanceId, dataId, position :: any, true, formOf(enemy))
 	end
 
 	return instanceId, enemy
@@ -465,7 +556,11 @@ function EnemiesService.Remove(enemyEntity: jecs.Entity<any>, signal: boolean): 
 
 	EnemiesService.OnEnemyRemoving:Fire(enemyEntity, not signal)
 	if EnemyWorld:has(enemyEntity, Tags.Boss) then isBossBarDirty = true end
-	enemyCount -= 1
+	if EnemyWorld:has(enemyEntity, Tags.Scenery) then
+		sceneryCount -= 1
+	else
+		enemyCount -= 1
+	end
 	EnemiesSpatialHash:Remove(enemyEntity)
 	if signal then
 		table.clear(reusablePlayers)
@@ -475,8 +570,53 @@ function EnemiesService.Remove(enemyEntity: jecs.Entity<any>, signal: boolean): 
 		AOIService.OnEnemyRemoved(instanceId)
 	end
 
+	states[enemyEntity] = nil
+	ambushDamage[enemyEntity] = nil
 	EnemyWorldRef:Nuke(instanceId, enemyEntity)
 	return instanceId
+end
+
+-- CreaturesService hears of its bodies here, as it requires this.
+function EnemiesService.BindCreatures(hooks: TCreatureHooks)
+	creatureHooks = hooks
+end
+
+-- Tells `enemyEntity`'s subscribers (everybody with `isForAll`, whether they hold it or not) that it did `act`
+-- (ECreatureActs); what `at`, `to`, `seconds` and `other` (a u16) say is the act's.
+function EnemiesService.Act(
+	enemyEntity: jecs.Entity<any>,
+	act: number,
+	at: vector?,
+	to: vector?,
+	seconds: number?,
+	other: number?,
+	isForAll: boolean?
+)
+	local instanceId = EnemyWorld:get(enemyEntity, Components.InstanceId)
+	if not instanceId then return end
+	local from: any = at or EnemyWorld:get(enemyEntity, Components.Position) or vector.zero
+	local toward: any = to or from
+	if isForAll then
+		ServerNetworkEnemies.Acted.FireAll(instanceId, act, from, toward, seconds or 0, other or 0)
+		return
+	end
+
+	table.clear(actPlayers)
+	AOIService.GetSubscribedPlayersInto(instanceId, actPlayers)
+	if #actPlayers == 0 then return end
+	ServerNetworkEnemies.Acted.FireList(actPlayers, instanceId, act, from, toward, seconds or 0, other or 0)
+end
+
+-- What a creature's body is in (1 to 255; 0 its plain self), told to its subscribers now and to whoever is shown it
+-- later (Enemies.Added's form), so a body walked up to is drawn as it is.
+function EnemiesService.SetState(enemyEntity: jecs.Entity<any>, state: number)
+	if (states[enemyEntity] or 0) == state or not EnemyWorld:contains(enemyEntity) then return end
+	states[enemyEntity] = if state == 0 then nil else state
+	EnemiesService.Act(enemyEntity, ECreatureActs.State, nil, nil, 0, state)
+end
+
+function EnemiesService.GetState(enemyEntity: jecs.Entity<any>): number
+	return states[enemyEntity] or 0
 end
 
 -- Takes a body under the floor where it stands, to come up elsewhere (Resurface): it is held still `seconds` and
@@ -487,9 +627,7 @@ function EnemiesService.Burrow(enemyEntity: jecs.Entity<any>, seconds: number)
 	EnemyWorld:set(enemyEntity, Components.AttackWindup, seconds + BURROW_HOLD_SPARE)
 	EnemyWorld:set(enemyEntity, Components.AttackIndex, 0)
 
-	table.clear(reusablePlayers)
-	AOIService.GetSubscribedPlayersInto(instanceId, reusablePlayers)
-	if #reusablePlayers > 0 then ServerNetworkEnemies.Burrowed.FireList(reusablePlayers, instanceId) end
+	EnemiesService.Act(enemyEntity, ECreatureActs.Burrow, nil, nil, seconds)
 end
 
 -- Brings a body up out of the floor at `position` (its feet), as a spawn comes on: the same body, its health and all,
@@ -578,7 +716,7 @@ function EnemiesService.ClearAll()
 	end
 
 	table.clear(reusableToRemove)
-	enemyCount = 0
+	enemyCount, sceneryCount = 0, 0
 	table.clear(fronts)
 	EnemiesSpatialHash:Reset()
 	AOIService.Reset()
@@ -601,7 +739,7 @@ function EnemiesService.Kill(inflictorEntity: jecs.Entity<any>?, enemyEntity: je
 	local enemyData = EnemyWorld:get(enemyEntity, Components.Data)
 	local instanceId = EnemyWorld:get(enemyEntity, Components.InstanceId)
 	local maxHealth = EnemyWorld:get(enemyEntity, Components.MaxHealth)
-	if not instanceId then return end
+	if not instanceId or isDeathHeld(enemyEntity, inflictorEntity, damage) then return end
 	local isCursed = EnemyWorld:has(enemyEntity, Tags.Cursed)
 	if enemyData and (enemyData.Treasure or enemyData.IsProp) then
 		EnemiesService.OnEventHit:Fire(enemyEntity, inflictorEntity, true)
@@ -609,14 +747,14 @@ function EnemiesService.Kill(inflictorEntity: jecs.Entity<any>?, enemyEntity: je
 	local killerPlayer = getKillerPlayer(inflictorEntity)
 	-- Asked before the row goes (a taker reads the body); a taken kill pays nothing, as a cursed one.
 	if isKillTaken(enemyEntity, enemyData, position, killerPlayer) then isCursed = true end
-	table.clear(reusablePlayers)
-	AOIService.PopSubscribedPlayersInto(instanceId, reusablePlayers)
+	table.clear(killPlayers)
+	AOIService.PopSubscribedPlayersInto(instanceId, killPlayers)
 	EnemiesService.Remove(enemyEntity, false)
 
-	if #reusablePlayers > 0 then
+	if #killPlayers > 0 then
 		local isOverkill = maxHealth ~= nil and damage >= maxHealth * OVERKILL_DAMAGE_RATIO
 		ServerNetworkEnemies.Killed.FireList(
-			reusablePlayers,
+			killPlayers,
 			getInflictorId(inflictorEntity),
 			instanceId,
 			damage,
@@ -648,7 +786,7 @@ function EnemiesService.KillMultiple(
 	for _, enemyEntity in enemyEntities do
 		if not EnemyWorld:contains(enemyEntity) then continue end
 		local instanceId = EnemyWorld:get(enemyEntity, Components.InstanceId)
-		if not instanceId then continue end
+		if not instanceId or isDeathHeld(enemyEntity, inflictorEntity, damage) then continue end
 		reusableKilledIds[#reusableKilledIds + 1] = instanceId
 		toughestMaxHealth = math.max(toughestMaxHealth, EnemyWorld:get(enemyEntity, Components.MaxHealth) or 0)
 	end
@@ -661,6 +799,7 @@ function EnemiesService.KillMultiple(
 		if not EnemyWorld:contains(enemyEntity) then continue end
 		local position = EnemyWorld:get(enemyEntity, Components.Position)
 		local enemyData = EnemyWorld:get(enemyEntity, Components.Data)
+		if isDeathHeld(enemyEntity, inflictorEntity, damage) then continue end
 		local isCursed = EnemyWorld:has(enemyEntity, Tags.Cursed)
 		if enemyData and (enemyData.Treasure or enemyData.IsProp) then
 			EnemiesService.OnEventHit:Fire(enemyEntity, inflictorEntity, true)
@@ -722,6 +861,18 @@ function EnemiesService.Heal(enemyEntity: jecs.Entity<any>, amount: number)
 	isBossBarDirty = true
 end
 
+-- Whether a killing blow leaves it standing: an ambushing boss, or a creature whose kind keeps it up
+-- (TCreatureHooks.Dying).
+local function outlives(
+	enemyEntity: jecs.Entity<any>,
+	enemyData: TData.TEnemy,
+	inflictorEntity: jecs.Entity<any>?
+): boolean
+	if EnemyWorld:has(enemyEntity, Tags.Ambush) then return true end
+	if not enemyData.IsCreature or not creatureHooks then return false end
+	return creatureHooks.Dying(enemyEntity, enemyData, inflictorEntity)
+end
+
 -- One blow on one body. `damage` is the server's figure, never the client's. Returns what landed, or nothing when
 -- it did not (gone, immune).
 function EnemiesService.Damage(
@@ -752,8 +903,9 @@ function EnemiesService.Damage(
 		currentHealth,
 		fromOf(inflictorEntity)
 	)
-	if enemyData.IsBoss then creditBoss(inflictorEntity, math.min(damage, currentHealth)) end
+	if enemyData.IsBoss then creditBoss(inflictorEntity, enemyEntity, math.min(damage, currentHealth)) end
 	currentHealth -= damage
+	if currentHealth <= 0 and outlives(enemyEntity, enemyData, inflictorEntity) then currentHealth = 1 end
 	if currentHealth <= 0 then
 		EnemiesService.Kill(inflictorEntity, enemyEntity, damage)
 		return damage
@@ -764,6 +916,11 @@ function EnemiesService.Damage(
 	if enemyData.Treasure or enemyData.IsProp then
 		EnemiesService.OnEventHit:Fire(enemyEntity, inflictorEntity, false)
 	end
+	if enemyData.IsCreature and creatureHooks then
+		creatureHooks.Hurt(enemyEntity, enemyData, inflictorEntity, damage)
+	end
+	-- A kind may have taken it out for what the blow did.
+	if not EnemyWorld:contains(enemyEntity) then return damage end
 	local instanceId = EnemyWorld:get(enemyEntity, Components.InstanceId) :: number
 	table.clear(reusablePlayers)
 	AOIService.GetSubscribedPlayersInto(instanceId, reusablePlayers)
@@ -772,6 +929,21 @@ function EnemiesService.Damage(
 	end
 
 	return damage
+end
+
+-- The creatures a volley hurt and left standing, told to their kinds (BindCreatures) once it is through.
+local hurtCreatures: { jecs.Entity<any> } = {}
+
+local function tellHurt(inflictorEntity: jecs.Entity<any>?, damage: number)
+	local hooks = creatureHooks
+	local told = hurtCreatures
+	hurtCreatures = {}
+	if not hooks then return end
+	for _, enemyEntity in told do
+		if not EnemyWorld:contains(enemyEntity) then continue end
+		local enemyData = EnemyWorld:get(enemyEntity, Components.Data)
+		if enemyData then hooks.Hurt(enemyEntity, enemyData, inflictorEntity, damage) end
+	end
 end
 
 -- One figure on many bodies: one event for the survivors and one for the dead per player. A body whose blow is
@@ -815,9 +987,10 @@ local function damageBatch(
 			list[#list + 1] = enemyEntity
 			continue
 		end
-		if enemyData.IsBoss then creditBoss(inflictorEntity, math.min(damage, currentHealth)) end
+		if enemyData.IsBoss then creditBoss(inflictorEntity, enemyEntity, math.min(damage, currentHealth)) end
 
 		currentHealth -= damage
+		if currentHealth <= 0 and outlives(enemyEntity, enemyData, inflictorEntity) then currentHealth = 1 end
 		if currentHealth <= 0 then
 			reusableKilledEntities[#reusableKilledEntities + 1] = enemyEntity
 			continue
@@ -827,6 +1000,8 @@ local function damageBatch(
 		if enemyData.Treasure or enemyData.IsProp then
 			EnemiesService.OnEventHit:Fire(enemyEntity, inflictorEntity, false)
 		end
+		-- Told once the volley is through: a kind that deals a blow of its own in here would refill these lists.
+		if enemyData.IsCreature and creatureHooks then hurtCreatures[#hurtCreatures + 1] = enemyEntity end
 		reusableDamagedIds[#reusableDamagedIds + 1] = EnemyWorld:get(enemyEntity, Components.InstanceId) :: number
 	end
 
@@ -842,6 +1017,8 @@ local function damageBatch(
 
 		AOIService.ReleasePerPlayerLists(reusablePerPlayer)
 	end
+
+	if #hurtCreatures > 0 then tellHurt(inflictorEntity, damage) end
 
 	return killCount
 end

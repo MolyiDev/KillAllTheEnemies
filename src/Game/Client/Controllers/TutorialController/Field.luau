@@ -64,6 +64,9 @@ type TCrystal = {
 
 export type TField = {
 	Crystals: { TCrystal },
+	-- Every crystal's place, those past #Crystals not built yet (buildSome), and whether they wait under the sand (Bury).
+	Specs: { TSpec },
+	IsBuried: boolean,
 	-- No outline is shown on the four any more (Unmark).
 	IsUnmarked: boolean?,
 	-- Whether the scan has found Bravo's four.
@@ -100,6 +103,9 @@ export type TField = {
 local Tune = table.freeze({
 	-- Long enough that nothing ever counts down (the crystals never burst).
 	FOREVER = 1e9,
+	-- How much of a frame the crystals still to be built may take, past the first of them: all 38 in one held a phone for
+	-- 0.5 s as scene 1 began.
+	BUILD_SECONDS = 0.002,
 	-- A struck crystal's sparks, at most this often.
 	HIT_EVERY = 0.07,
 	-- Bravo's light from within once revealed, and how much more on a flare.
@@ -210,13 +216,106 @@ local SHUT: { TShut } = table.freeze({
 	{ Pose = "DocCover", Faces = 2, Yaw = -0.6, Up = -0.7, Turn = nil, Caught = nil },
 } :: { TShut })
 
--- Every crystal of `specs` stood up at once, grown (the dig has been like this since the meteor).
+-- The field's next crystal, stood up grown, or under the sand once the field is buried.
+local function build(field: TField)
+	local i = #field.Crystals + 1
+	local spec = field.Specs[i]
+	local folder = field.Folder
+	local turn = CFrame.Angles(0, spec.Yaw, 0)
+	local crystal = meteorPieces.NewCrystal(9000 + i, spec.Look, spec.At, turn, Tune.FOREVER, spec.Size)
+	meteorPieces.Show(crystal)
+	local isBravo = i <= 4
+	local isLit = isBravo or spec.Size >= Tune.LIT_SIZE
+	crystal.Light.Enabled = isLit
+	-- Shots land on it (sightCast takes the arena's parts), its chips in its colour.
+	local entry: TCrystal = {
+		Index = i,
+		Spec = spec,
+		Crystal = crystal,
+		Collider = Instance.new("Part"),
+		IsBravo = isBravo,
+		IsSwept = false,
+		HitAt = 0,
+		Stand = nil,
+		Body = nil,
+		Trooper = nil,
+		Inner = nil,
+		BurstAt = nil,
+		Outline = nil,
+		Flare = 0,
+		FlareShown = -1,
+		ChargeFrom = nil,
+		RaiseAt = nil,
+		Whites = nil,
+		White = 0,
+		WhiteShown = 0,
+		AngerAt = nil,
+	}
+	for _, item in crystal.Model:GetDescendants() do
+		if item:IsA("BasePart") and item.Transparency < 1 then
+			item.CanQuery = true
+			item.Color = TutorialCore.VIOLET
+			field.ByPart[item] = entry
+		end
+	end
+	local collider = entry.Collider
+	collider.Name = "Collider"
+	collider.Shape = Enum.PartType.Cylinder
+	collider.Size =
+		Vector3.new(Tune.COLLIDER_HEIGHT * spec.Size, Tune.COLLIDER * 2 * spec.Size, Tune.COLLIDER * 2 * spec.Size)
+	collider.CFrame = CFrame.new(spec.At + Vector3.new(0, Tune.COLLIDER_HEIGHT * spec.Size / 2, 0))
+		* CFrame.Angles(0, 0, math.pi / 2)
+	collider.Transparency = 1
+	collider.Anchored = true
+	collider.CanCollide, collider.CanQuery, collider.CanTouch = true, false, false
+	collider.Parent = folder
+	if isBravo then
+		-- Under its spire (the cluster's first prism, stood upright), their boots on the dig's floor as they stood
+		-- when it took them, facing out from the four.
+		local spire = crystal.Prisms[1]
+		local foot = (CFrame.new(spec.At) * turn * spire.Foot).Position
+		local out = Vector3.new(math.sin(spec.Yaw), 0, math.cos(spec.Yaw))
+		local at = Vector3.new(foot.X, spec.At.Y + 3, foot.Z)
+		entry.Stand = CFrame.lookAt(at, at + out)
+		local inner = Instance.new("PointLight")
+		inner.Color = TutorialCore.VIOLET
+		inner.Range = 10
+		inner.Brightness = 0
+		inner.Shadows = false
+		inner.Parent = crystal.Prisms[1].Part
+		entry.Inner = inner
+	end
+	crystal.Model.Parent = folder
+	if field.IsBuried then meteorPieces.Grow(crystal, math.huge) end
+	table.insert(field.Crystals, entry)
+end
+
+-- Its crystals still to be built, a few a frame.
+local function buildSome(field: TField)
+	local from = os.clock()
+	while #field.Crystals < #field.Specs do
+		build(field)
+		if os.clock() - from >= Tune.BUILD_SECONDS then return end
+	end
+end
+
+-- All of them there now (one is about to be seen).
+local function buildAll(field: TField)
+	while #field.Crystals < #field.Specs do
+		build(field)
+	end
+end
+
+-- The field of `specs`, grown (the dig has been like this since the meteor): Bravo's four at once, for the scenes staged
+-- on them, the rest over the next frames (Step), before they are first seen (Grow).
 function Field.New(specs: { TSpec }): TField
 	local arena = Workspace:FindFirstChild("Arena") or Workspace
 	local folder = Instance.new("Folder")
 	folder.Name = "TutorialField"
 	local field: TField = {
 		Crystals = {},
+		Specs = specs,
+		IsBuried = false,
 		ByPart = {},
 		Folder = folder,
 		Clock = 0,
@@ -239,73 +338,8 @@ function Field.New(specs: { TSpec }): TField
 		BeckonColor = TutorialCore.VIOLET,
 		BeckonLoud = 0,
 	}
-	for i, spec in specs do
-		local turn = CFrame.Angles(0, spec.Yaw, 0)
-		local crystal = meteorPieces.NewCrystal(9000 + i, spec.Look, spec.At, turn, Tune.FOREVER, spec.Size)
-		meteorPieces.Show(crystal)
-		local isBravo = i <= 4
-		local isLit = isBravo or spec.Size >= Tune.LIT_SIZE
-		crystal.Light.Enabled = isLit
-		-- Shots land on it (sightCast takes the arena's parts), its chips in its colour.
-		local entry: TCrystal = {
-			Index = i,
-			Spec = spec,
-			Crystal = crystal,
-			Collider = Instance.new("Part"),
-			IsBravo = isBravo,
-			IsSwept = false,
-			HitAt = 0,
-			Stand = nil,
-			Body = nil,
-			Trooper = nil,
-			Inner = nil,
-			BurstAt = nil,
-			Outline = nil,
-			Flare = 0,
-			FlareShown = -1,
-			ChargeFrom = nil,
-			RaiseAt = nil,
-			Whites = nil,
-			White = 0,
-			WhiteShown = 0,
-			AngerAt = nil,
-		}
-		for _, item in crystal.Model:GetDescendants() do
-			if item:IsA("BasePart") and item.Transparency < 1 then
-				item.CanQuery = true
-				item.Color = TutorialCore.VIOLET
-				field.ByPart[item] = entry
-			end
-		end
-		local collider = entry.Collider
-		collider.Name = "Collider"
-		collider.Shape = Enum.PartType.Cylinder
-		collider.Size =
-			Vector3.new(Tune.COLLIDER_HEIGHT * spec.Size, Tune.COLLIDER * 2 * spec.Size, Tune.COLLIDER * 2 * spec.Size)
-		collider.CFrame = CFrame.new(spec.At + Vector3.new(0, Tune.COLLIDER_HEIGHT * spec.Size / 2, 0))
-			* CFrame.Angles(0, 0, math.pi / 2)
-		collider.Transparency = 1
-		collider.Anchored = true
-		collider.CanCollide, collider.CanQuery, collider.CanTouch = true, false, false
-		collider.Parent = folder
-		if isBravo then
-			-- Under its spire (the cluster's first prism, stood upright), their boots on the dig's floor as they stood
-			-- when it took them, facing out from the four.
-			local spire = crystal.Prisms[1]
-			local foot = (CFrame.new(spec.At) * turn * spire.Foot).Position
-			local out = Vector3.new(math.sin(spec.Yaw), 0, math.cos(spec.Yaw))
-			local at = Vector3.new(foot.X, spec.At.Y + 3, foot.Z)
-			entry.Stand = CFrame.lookAt(at, at + out)
-			local inner = Instance.new("PointLight")
-			inner.Color = TutorialCore.VIOLET
-			inner.Range = 10
-			inner.Brightness = 0
-			inner.Shadows = false
-			inner.Parent = crystal.Prisms[1].Part
-			entry.Inner = inner
-		end
-		crystal.Model.Parent = folder
-		table.insert(field.Crystals, entry)
+	for _ = 1, math.min(#SHUT, #specs) do
+		build(field)
 	end
 	for i, shut in SHUT do
 		local entry = field.Crystals[i]
@@ -322,6 +356,7 @@ end
 
 -- Every crystal of the field under the sand, until Grow (the intro's meteor has not fallen yet).
 function Field.Bury(field: TField)
+	field.IsBuried = true
 	for _, entry in field.Crystals do
 		meteorPieces.Grow(entry.Crystal, math.huge)
 	end
@@ -330,6 +365,7 @@ end
 -- The crystals shoot up out of the sand, the nearest `from` first, running out from it at GROW_SPEED: the field's
 -- (`isBravo` false: the meteor's hit) or Bravo's four (true: they are taken, off screen). Nil `from`: all at once.
 function Field.Grow(field: TField, from: Vector3?, isBravo: boolean)
+	buildAll(field)
 	for _, entry in field.Crystals do
 		if entry.IsBravo ~= isBravo then continue end
 		local away = if from then (entry.Spec.At - from).Magnitude else 0
@@ -730,6 +766,7 @@ function Field.Step(field: TField, dt: number)
 	field.Clock += dt
 	local clock = field.Clock
 	bravoFace.Step()
+	buildSome(field)
 	local beckoned = field.Beckoned
 	if beckoned and clock >= field.BeckonAt then
 		local isLoud = field.BeckonLoud > 0
@@ -746,6 +783,7 @@ function Field.Step(field: TField, dt: number)
 	table.clear(parts)
 	table.clear(frames)
 	local count = 0
+	local hasStood = false
 	local from = field.ScanFrom
 	local scanned = clock - field.ScanAt
 	local reach = Scan.ReachAt(field.ScanReach, field.ScanSeconds, scanned)
@@ -778,8 +816,12 @@ function Field.Step(field: TField, dt: number)
 			siegeFx.Wave(entry.Spec.At, Tune.ANGER_RING * entry.Spec.Size, 0.5, TutorialCore.VIOLET, 1.5)
 			siegeFx.Chips(middle, Tune.ANGER_CHIPS, TutorialCore.VIOLET)
 		end
-		-- Made as soon as the bodies are (bravoSquad.Warm), hidden until the scan: never built on its beat.
-		if entry.IsBravo and not entry.Trooper then standTrooper(field, entry) end
+		-- Made as soon as the bodies are (bravoSquad.Warm), hidden until the scan: never built on its beat. One a
+		-- frame.
+		if entry.IsBravo and not entry.Trooper and not hasStood then
+			standTrooper(field, entry)
+			hasStood = entry.Trooper ~= nil
+		end
 		stepFlare(entry, dt)
 		-- Raising: its fuse run down toward its raise, let go on it.
 		local left, fuse = Tune.FOREVER, Tune.FOREVER

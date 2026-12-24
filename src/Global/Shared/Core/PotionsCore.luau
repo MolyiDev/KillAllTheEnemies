@@ -98,7 +98,8 @@ PotionsCore.SHARDS = DataCore.Shards.All
 local droppers: { [number]: { TData.TEnemy } } = {}
 for _, enemy in DataCore.Enemies.All do
 	local shard = enemy.Shard
-	if not shard then continue end
+	-- Another version of a boss is the boss, listed once.
+	if not shard or enemy.VersionOf then continue end
 	assert(DataCore.Shards.ById[shard.Type], `[PotionsCore] {enemy.Name} drops no known shards`)
 	local list = droppers[shard.Type] or {}
 	list[#list + 1] = enemy

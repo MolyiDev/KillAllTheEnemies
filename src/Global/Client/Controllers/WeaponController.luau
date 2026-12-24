@@ -69,7 +69,10 @@ local ClientNetworkWeapons = Network.Client.Weapons
 local GUNS = DataCore.Weapons.ById
 local SOUND_GROUP = "Guns"
 -- Rendered bodies only: a parked one sits far away and is never under the crosshair.
-local DrawnEnemiesQuery = EnemyWorld:query(Components.CFrame, Components.AimShape):with(Tags.Enemy):cached()
+local DrawnEnemiesQuery =
+	EnemyWorld:query(Components.CFrame, Components.AimShape):with(Tags.Enemy):without(Tags.Scenery):cached()
+-- The map's own (TEnemy.IsScenery): a shot goes into one, and nothing pulls the aim to it.
+local SceneryQuery = EnemyWorld:query(Components.CFrame, Components.AimShape):with(Tags.Enemy, Tags.Scenery):cached()
 -- A long body's pieces (TEnemy.AimPieces), which a gun hits in place of its AimShape, as on the server: its AimShape
 -- stood up from its feet is a pole the server never has (the Crusher's button's reached down into the crowd).
 local PiecedQuery = EnemyWorld:query(Components.CFrame, Components.AimPieces):with(Tags.Enemy):cached()
@@ -524,13 +527,18 @@ local function addPieced()
 	end
 end
 
--- The drawn bodies a shot from `origin` can reach, gathered once a shot.
-local function gatherDrawnBodies(origin: Vector3, direction: Vector3, range: number)
+-- The drawn bodies a shot from `origin` can reach, gathered once a shot; `isPicking`: to weigh whom to send it at, so
+-- monsters alone.
+local function gatherDrawnBodies(origin: Vector3, direction: Vector3, range: number, isPicking: boolean?)
 	local rangeSq = range * range
 
 	bodies.Count = 0
 	addPieced()
 	for entity, cframe, aim in DrawnEnemiesQuery do
+		addBodyAhead(entity, cframe.Position, aim, origin, direction, rangeSq)
+	end
+	if isPicking then return end
+	for entity, cframe, aim in SceneryQuery do
 		addBodyAhead(entity, cframe.Position, aim, origin, direction, rangeSq)
 	end
 end
@@ -689,6 +697,9 @@ local function gatherAim(
 	bodies.Count = 0
 	assistCount = 0
 	addPieced()
+	for entity, cframe, aim in SceneryQuery do
+		addBodyAhead(entity, cframe.Position, aim, eye, direction, aimRangeSq)
+	end
 	for entity, cframe, aim in DrawnEnemiesQuery do
 		local feet = cframe.Position
 		addBodyAhead(entity, feet, aim, eye, direction, aimRangeSq)
@@ -868,7 +879,16 @@ local function areaPoint(
 ): Vector3?
 	local way = aim - head
 	if way.Magnitude < 1e-3 then return nil end
-	gatherDrawnBodies(head, way.Unit, range)
+	-- Aimed at a crystal on purpose: it goes there.
+	if
+		WeaponController.IsOnEnemy
+		and heldEntity ~= nil
+		and EnemyWorld:contains(heldEntity :: any)
+		and EnemyWorld:has(heldEntity :: any, Tags.Scenery)
+	then
+		return nil
+	end
+	gatherDrawnBodies(head, way.Unit, range, true)
 	local aimed = 0
 	if WeaponController.IsOnEnemy and heldEntity ~= nil then
 		for index = 1, bodies.Count do

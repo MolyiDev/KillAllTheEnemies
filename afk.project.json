@@ -4,7 +4,9 @@
     // map (Workspace.Lobby, saved with the place). Everything below is lobby.project.json's: change both together.
     "servePort": 34874,
     "servePlaceIds": [
-        74888852793140
+        74888852793140,
+        // The test universe's copy (EPlaceIds.TEST).
+        122709818965099
     ],
     "globIgnorePaths": [
         "**/package.json",

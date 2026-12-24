@@ -2,14 +2,19 @@
 -- grey; waking as the boss's way fills while the T-Rex is the boss to come (its SurfaceAppearance's Color and
 -- EmissiveStrength, Assets/models/Bosses/TRex/pixel/fossil_glow.py's, a heartbeat quickening in it, a soft green
 -- light), and its bones shivering, more often and harder the nearer he is, only while it is in view and near; gone
--- while he is up (his Rebuild swaps it for his body); back once he is gone, out of sight.
+-- while he is up (his Rebuild swaps it for his body); back once he is gone, out of sight. Laid as his remains in the
+-- tutorial (Lay) it is the wreck the Cannon left of him (Models.TRexStory), a still prop in the heap's place.
 -- Its two parts are loose anchored map parts: their CFrame and their appearance's Color and EmissiveStrength are free
 -- to write (CLAUDE.md, What a client draws). BossIntroController steps it.
 local Workspace = game:GetService("Workspace")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
+local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local BossesCore = require(ReplicatedStorage.Shared.Core.BossesCore)
+local EnemiesCore = require(ReplicatedStorage.Shared.Core.EnemiesCore)
+local EEnemiesIds = require(ReplicatedStorage.Types.Enums.Data.EEnemiesIds)
+local TData = require(ReplicatedStorage.Types.TData)
 local trexFx = require(game:GetService("Players").LocalPlayer.PlayerScripts.GlobalClient.Utils.trexFx)
 
 local fossilHeap = {}
@@ -81,6 +86,9 @@ local boneRest = CFrame.identity
 -- Where the map has it (the pit), and whether it is laid elsewhere (Lay: boneRest is there then).
 local pitRest = CFrame.identity
 local isLaid = false
+-- The wreck's heap shown in this one's place while it is laid, inside its Model: whoever finds or hides the heap has
+-- both.
+local remains: PVInstance? = nil
 -- The crystal's part in the bone's frame.
 local crystalFromBone = CFrame.identity
 local random = Random.new()
@@ -126,7 +134,7 @@ end
 -- Finds this arena's heap once it is there, and readies its light.
 local function find(): boolean
 	if heap and heap.Parent then return true end
-	heap, bone, crystal, look, light = nil, nil, nil, nil, nil
+	heap, bone, crystal, look, light, remains = nil, nil, nil, nil, nil, nil
 	local now = os.clock()
 	if now - lookedAt < Tune.FIND_EVERY then return false end
 	lookedAt = now
@@ -193,9 +201,43 @@ function fossilHeap.Hold(held: boolean)
 	isHeld = held
 end
 
+-- The wreck's body and its heap (as his Rebuild finds it, and as his Death leaves it: a breath higher, an arm another
+-- way), nil unless they are in the place: one of them alone would change him as he lies.
+local function wreck(): (TData.TEnemy?, PVInstance?, PVInstance?)
+	local models = ReplicatedStorage:FindFirstChild("Models")
+	local story = if models then models:FindFirstChild("TRexStory") else nil
+	local data = DataCore.Enemies.ById[EEnemiesIds.BrokenTRex]
+	if not story or not data or not EnemiesCore.HasModel(data) then return nil end
+	local lying, fallen = story:FindFirstChild("WreckHeap"), story:FindFirstChild("WreckFallen")
+	if not lying or not lying:IsA("PVInstance") then return nil end
+	return data, lying, if fallen and fallen:IsA("PVInstance") then fallen else lying
+end
+
+-- Whose body his remains are of: the wreck's data, nil while its models are not in the place (he falls and lies whole).
+function fossilHeap.WreckBody(): TData.TEnemy?
+	return (wreck())
+end
+
+-- What the wreck lies as, for a warm: none as WreckBody.
+function fossilHeap.WreckHeaps(): { Instance }
+	local _, lying, fallen = wreck()
+	if not lying or not fallen then return {} end
+	return if fallen == lying then { lying } else { fallen, lying }
+end
+
+-- `source` shown where the heap is laid, which is under it unseen: where the scenes read that he lies.
+local function show(source: PVInstance)
+	if remains then remains:Destroy() end
+	local made = source:Clone()
+	made:PivotTo(boneRest)
+	made.Parent = heap
+	remains = made
+	setHidden(true)
+end
+
 -- Laid where the T-Rex fell (`stage`: his body's frame on the floor, turned as he lay, the frame his Rebuild would rise
--- on), shown at once, asleep, and kept there whatever else asks (the tutorial's: his remains stay where he was killed);
--- nil puts it back in the pit, gone until it is out of view as after any fall.
+-- on), shown at once, asleep, and kept there whatever else asks (the tutorial's: his remains stay where he was killed),
+-- broken as the Cannon left him; nil puts it back in the pit, whole, gone until it is out of view as after any fall.
 function fossilHeap.Lay(stage: CFrame?)
 	if not find() then return end
 	isLaid = stage ~= nil
@@ -204,11 +246,25 @@ function fossilHeap.Lay(stage: CFrame?)
 	table.clear(jolts)
 	moveTo(boneRest)
 	if stage then
-		setHidden(false)
+		local _, _, fallen = wreck()
+		if fallen then
+			show(fallen)
+		else
+			setHidden(false)
+		end
 		return
 	end
+	if remains then remains:Destroy() end
+	remains = nil
 	goneAt = TimeCore.GameClock
 	setHidden(true)
+end
+
+-- His remains lie from here on as his Rebuild finds them (scene 13's rig stands in for them so): asked while they are out
+-- of the picture.
+function fossilHeap.Settle()
+	local _, lying = wreck()
+	if lying and remains then show(lying) end
 end
 
 -- Where it is laid (its Bone part's frame), nil while it is the pit's.
@@ -290,6 +346,8 @@ function fossilHeap.Step(dt: number, now: number, way: number, isUp: boolean)
 		fossilHeap.Hide()
 		return
 	end
+	-- Nothing lives in the wreck's.
+	if remains then return end
 	local distance, isInView = seen(Workspace.CurrentCamera)
 	if isHidden then
 		if isHeld then return end

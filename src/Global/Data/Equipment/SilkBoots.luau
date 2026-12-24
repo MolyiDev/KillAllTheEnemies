@@ -11,7 +11,7 @@ local data: TData.TEquipment = {
 	Name = "Silk Boots",
 	Enabled = true,
 	Slot = "Legs",
-	Rarity = "Rare",
+	Rarity = "Uncommon",
 	Description = "Wherever you run, her webs follow. Anything that chases you gets stuck in them.",
 	Stats = { { Stat = "Duration", Value = 0.2 } },
 	Trick = "SilkTrail",
@@ -20,7 +20,7 @@ local data: TData.TEquipment = {
 	Icon = EIcons.LookSilkBoots,
 	Colors = { "Silk", "Bone", "Straps", "Neon" },
 	Glow = "Neon",
-	Drop = { Enemy = EEnemiesIds.SpiderQueen, Chance = 0.04 },
+	Drop = { Enemy = EEnemiesIds.SpiderQueen, Chance = 0.05 },
 	Set = "Brood",
 }
 

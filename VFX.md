@@ -4215,6 +4215,28 @@ modules, the cards drawn by rur: set `ROR_RUR`).
     gone by 8.5 in four steps with a ragged top, and the roof vents' mouths; `upgradePodPieces.Heat` drives the Body's
     `EmissiveStrength` (3.5 at full heat) and `EmissiveTint` (`HullHeat`, redder than the shield's: the engine
     multiplies by the navy, which heats salmon to orange as blued steel does on the guns).
+- **Its upgrades in the trader's vases** (2026-12-23, the user: "I need to be zoomed in a lot to read what the card says"; filmed in ror, approved, played in
+  Studio with its real key the same day): the three cards are the stall's own vase models (`Client/Utils/upgradeVase`, 1.35 of the stall's size) and what
+  one does is in the stall's tip (`nearTip`) with a TAKE plate, so it reads at any zoom. The film: `preview.sh show`, then `show.py`, which lays the
+  tips the log says were up and the bank's sounds over it (`preview/show.mp4`). The cards' code is frozen in `Assets/effects/upgradepod/before/`.
+  - **They come out dark, then light up one after another, the rarest last** (0.11 s apart): what is in each is a silhouette in smoked glass until its
+    lamps, jewel and name come on in its rarity. The white heart and the ring are Legendary's and Mythic's alone: on a Common they burned the vase out.
+  - **A press is answered on the vase** (it crouches, shakes, its upgrade winds up), and a pick **opens it as the stall's opens** (`Client/Utils/vaseOpen`,
+    the stall's own module and its sounds, at 1.35 of its size and carried by `vaseOpen.Move`). The vase taken from stays out: the next hand's upgrade grows
+    in the open jar and its rarity lights as the cap shuts on it. The last one does not stand open as the stall's sold out does (the user: "it looks strange"): its
+    cap is back in 0.32 s (`ShutsEmpty`) and it sinks as the others of its hand did, the door shutting while the upgrade still hangs. A first take burst the glass instead
+    (`Assets/effects/upgradepod/burst/`): the user pointed at the shop's. **One thing opens one way wherever it stands**: look at how it is done where it
+    already is before drawing it a way of its own.
+  - **A redeal is a reel**: another upgrade each half turn in gold glass, stopping with a squash.
+  - **What is in a vase sways 34 degrees about its front, never a whole turn**: a shield or a tag edge-on is a line. Its bay behind it is 0.45 of its
+    rarity's colour: as bright as the glass, it swallowed the vase. The vase leans back 15 degrees, so its lid hides less from a camera above.
+  - **Its name is drawn on top** (its own light stands in it, the pod's fins cut it) and is gone when the way to it from the camera passes the pod's
+    middle within 3.4 studs (by the face's own direction it was gone from vases in plain view). Studio's `screen_capture` draws no BillboardGui at all.
+  - **A light standing on a thing starts as a point inside it** (the user: the shine on the lid "looks cutted on the bottom"): begun wider than the jewel
+    it stood on it cut off flat. And **a Beam scrolls its texture unless `TextureSpeed` is 0**: the round soft sprite ran up it as a blob, chopped at both
+    ends. Soft sides and even along is the chests' `halo.png` (98); the rays' own sprite fades along a beam and leaves its sides hard.
+  - **Its sounds** (2026-12-23): each move of a vase has its own, `Events/PodVase*` (Sounds.md, "The upgrade pod's vases"). `preview.luau` logs each move (`BEAT`), so a film says when each is due.
+  - A film's camera inside the dome: one 28 studs out sat in its wall, and the sweep's squares filled the frame.
 
 ## 89. Kill All The Monsters: the scalable energy dome, pixel-snapped UV scroll, impact ripples and burst (built 2026-12-11)
 
@@ -4648,6 +4670,13 @@ quarter, `pull`: the throw at a quarter), through the real module on the chest's
   written but a find's own flight. The find's fan now starts in the relic's middle, whole at its heart, on the soft
   sprite: started 0.9 off it, its hard-ended bars stood on a ring round the relic. Films side by side with BCL's own modules:
   `Assets/effects/relic/ground/preview.sh` (`compare_row`, `compare_close`, `compare_field`).
+
+- **The same shine round a thing something else holds** (`relicShow.NewShine`, `StepShine`, `BurstShine`; the tutorial's shard,
+  2026-12-23, the user: "a shine around it like 'item obtained' ... the items that come out of the chests"): the find's rays,
+  orbits and bursts at a share of their size (`Fit` 0.62 for a lens 5 studs off). Over an orange dusk green rays at
+  `LightEmission` 0.5 and Brightness 3 went yellow: they are paint (0) at 1.3 there. A burst made for a fight's distance
+  threw pixels past a close lens as big as the frame: one seen close is sized for it. Film:
+  `Assets/cinematics/boarding/preview/shard_flip.mp4` (`Assets/cinematics/climb_study/cannon/film.sh <label> src`).
 
 ## 96. Kill All The Monsters: a blow from too far, a dud on the body and the edge of its reach (built 2026-12-12)
 
@@ -5124,12 +5153,16 @@ shapes: the Minotaur's spike and tongue meshes in the hole's own pictures, `Asse
 - **Round 2 (the user, 2026-12-19: "the most satisfying and juicier it can be")**: as it pops it throws its Gold (4
   waves of the rest's, `StallCore.ChestGold`) and 250 Gems (granted with the receipt) up out of its mouth in two
   fountains (`CoinsController.Throw`), their numbers over it for the buyer; the server tells the Gold first
-  (`Stall.ChestPaid`) so the counter holds it back and counts it in coin by coin. A one-use ability comes out in the
-  stand's own vase (`Goods.Vase`, the glass its class's colour) riding the chest in a relic's light and taken into the
+  (`Stall.ChestPaid`) so the counter holds it back and counts it in coin by coin. A one-use ability comes out as its
+  scene alone, 2.6 studs long (`Goods.Bare`; in the stand's vase until 2026-12-23), riding the chest in a relic's light and taken into the
   body as a relic is (`relicShow.PlayBody`), and only then does its copy fly to the hotbar (`AbilityController.Arrival`
   holds it off its slot). The goods' shafts were cut off in the air (a shaft stood `HOVER_UP` under its good): a riding
   good's shaft now stands on its ride's `Base`, the floor under the buyer for the two at the sides and the open box for
   the one over the middle, so none runs through the chest. Not seen in a playtest yet.
+- **Round 3 (2026-12-23): its ten slabs are the drills' heaved floor** (122, `brokenRim`), hotter: the seams of its torn rock are alight in their own colour, down to the lava. The ground round its mouth, its plates
+  and its bricks wear the lid's own material, read off the map: its painted studs matched no floor. `chestHoleFx`'s spikes come up in the plates' real gaps (`brokenRim.Gaps`), and its numbers are the hole's again (its seams
+  were at 6 studs, the lid's edge is at 8: they had stayed at the first shaft's). It closes whole: the plates fall level and are the floor, the rest sinks. The ground steps behind it on both maps, so no crack is laid past the
+  shaft on that side, and each loose piece looks for its own floor.
 
 ## 109. Kill All The Monsters: a chest's ward, the push off it, the circle no monster crosses and its low wall (built 2026-12-19; filmed in ror, played in Studio by probe)
 
@@ -5441,3 +5474,260 @@ drawn by `GlobalClient/Utils/toyParade`; Architecture.md has the wiring.
   on one part.
 
 Open: silent until its sound round; its look under the places' light and bloom; its cost on the phone.
+
+## 119. Kill All The Monsters: a vase that opens for what was bought in it (built 2026-12-23; the film approved, played in Studio at full speed and slowed)
+
+The user: "the vase should open itself and give the player whats inside instead of giving the entire vase", then "the most satisfying and juicier it can
+be". `Client/Utils/vaseOpen` (its `Tune` has every number), filmed by `Assets/effects/vaseopen` on the game's own file.
+
+- **What was bought is the show, the vase is its stage**: it stays on its pad. Squeezed (0.12 s), the cap blown off end over end, the good up out of the
+  mouth and grown to 2.2, stopped facing its buyer in a fan of light, a breath back, then pulled in. The cap lands on the next good, or ajar on a dark jar.
+- **Nothing may cross the good while it hangs**: the cap flies over and behind it, its cubes are thrown wide and drawn behind it (`ZOffset`), the rings lie on
+  the mouth. First cuts had all three in front of it.
+- **Two landings within 0.15 s are heard as one**: the cap's time in the air (0.74) is set so it lands well before the good does.
+- **A model handed to the UI is handed at its own size**: a picture that starts at a fixed scale jumps. Its size on the screen goes with it, and the model stays
+  until the HUD has drawn, or a phone shows a gap of 0.04 s.
+- **A thing refilled by a character's gesture is filled on its own clock**, set to that gesture: GOOBER may be busy, and the jar would stay empty under its cap.
+- **What an opening throws is lent, never built at the buy** (`lendKit`, `returnKit`): 17 emitters and 13 beams are 1 ms on a PC, and cloning them costs the same as
+  building them (1.15 against 1.12 ms), so a kit a colour is made as the stall is (`vaseOpen.Warm`) and goes back once drained. The buy's frame fell from 1 ms to
+  0.22, most of it its sound; an opening is about 21 us a frame, a vase at rest 2 (it writes only its good's turn).
+
+Open: its cost on the phone; nobody but the user has heard its sounds in the game.
+
+## 120. Kill All The Monsters: a map's own crystals, shot down off the roof onto the crowd (built 2026-12-23; filmed in ror, played in Studio)
+
+The user, of the Spider Cave: "replace the crystals on the map with ours ... have the effects and everything of the crystals ... make them be
+destroyable", then "if the ones of the floor break then the ones of the ceiling should too". `Client/Utils/mapCrystalsShow` (drawing),
+`MapCrystalsController` (cues, hum, shake), `MapCrystalsService` (what they do), `MapCrystalsCore` (a hung one's fall, timed alike on both
+sides); films `Assets/effects/mapcrystals/preview.sh <built map.rbxm> <floor|hung|grow|chain>`, in the cave itself.
+
+- **Nothing new was drawn**: the meteor shower's crystal and kit (87), in blue. Violet is the living crystal's alone (PlanMissions.md, "The
+  roots"), so scenery is never taken for the mission. `meteorFx.Dress(true)` throws the crystal's layers from copies in `BLUE` until
+  `Dress(false)`; what a crystal throws in its own `Step` is inside it too (a few pink glints were left in the first film).
+- **`meteorPieces` grows a crystal out of any face** (`TCrystal.Up`, its turn's): a wall, a ledge, a roof. `Loosen` drops its prisms together, its
+  rock holds; `Spend` leaves that rock dull; `DropShine` takes the climbing shine off (below High).
+- **A hung one's end is its fall**: 0.28 s of the fuse's last moment (flicker, shake, chips raining), then the whole cluster down with its
+  light in it, so the floor lights as it comes, a soft ribbon and glints left hanging, and a smash with the floor broken. In the first
+  film its stages had thrown off all but one prism, and a sliver fell: a stage takes one of its five steps, no more.
+- **Its light is the reward and the loss**: each is the light of its own corner (a lamp at its middle, 0.5 at rest: one on its rock lit only the
+  rock), it gutters out over half a second and the corner stays dark until it grows back, in a wave out from the squad as the rest opens.
+- Measured on a PC (2026-12-23): 39 standing or 39 broken, 9 to 12 ms a frame either way. Not measured on a phone.
+- **Growing back, it pushes out of its rock** (`meteorPieces.Push`; the shower's own `Grow` shoots up on a bounce). The first one was sent back: "overshoot too
+  much, they look cartoonish and don't really go out of their holes of the rock". Two faults, both read off the code: every prism slid straight up while it leans, so
+  it never lined up with its socket, and the overshoot of a prism 18 studs tall lifted its foot out of the rock. Now the dull rock trembles and its light comes back up through it, then each
+  prism, the shortest first and the tallest last, slides out **along its own lean** in two shoves (held by the rock, then through) and stops dead where it stands, crumbs of the
+  rock falling at each shove, a flash and the ring for the last one alone. **What comes out of a hole never passes where it ends.**
+
+## 121. Kill All The Monsters: drilling in through a cave's roof and away through its floor (built 2026-12-23; filmed in ror, played in Studio)
+
+The user, for the Spider Queen's cave: a drill under each pod and GOOBER, "no holes", and **they leave down** (one drill, always moving the way it
+points). `Client/Utils/bore` (the way: the roof's height over a point, the height by the time left, the dive), `boreFx` (what the rock throws),
+`dropPodShow` and `upgradePodShow` (`Bore`, nil under a sky), `StallController/Cave` (GOOBER, on his own clips' travel). Films: `Assets/effects/bore/preview.sh <built map.rbxm> <pod|squad|upgrade>` and `scene.sh <map> <arrive|extract> <count>`
+(the two scenes through the game's own shots).
+
+- **Its weight is where it is held.** The way out of the rock is one curve with two holds in it (it bursts through, is held, gives, is held, tears free), then a plain
+  fall, then the floor catches it: 110 studs a second to 11 in 0.05 s, chewed through for 0.3 s, and only then the slam of its foot. A pod that slid
+  in at one speed was a lift. The dive has the same holds. No speed jumps, no step ever goes back up (checked in lune on roofs of 20 to 62).
+- **Everything is thrown from the seam**: a collar of emitters lies on the face of the rock, as wide as the cutter, and runs only while a body is through it
+  (its point past the face, its top not yet), so sparks, embers, grit, dust and stud chunks always come from where steel meets stone. The roof trickles
+  and warms before it breaks. A crust of blocks is pushed out round the breach, hangs while the body passes, and drops as it is through: that hides the seam. Where the map keeps a hole (122) the hole's own slabs do it.
+- **The rock is the map's**: chunks and slabs take the colour of the part that was drilled (a ray to it), never the meteor's brown.
+- **No fire on what drilled**: the pod from orbit burns out of its roof as it cools; this one steams. The upgrade pod keeps its flames, as they say its cards are hot.
+- **Leaving, the crater rises as it bites and falls back in once its roof is under**, on the frame it goes: with 1.5 studs more to sink, an empty ring stood there for a beat.
+- **A pod's crater is left open before its door** (`OpenAt`): players walk out of it.
+- **What pours is hot studded cubes, what a blow throws is streaks.** First all of it was streaks, thinned to needles so as not to be planks up close, 170 a second and pulled down hard:
+  "the little sparks don't go with our style" (44 at once from below drew a lens star; embers so small they were round dots). Then all of it was cubes: "but we use squashed lines too, no? Why
+  you removed them entirely?" **A streak that looks wrong is put right (thick, few, gone in flight: 69), never taken out.**
+  - Cubes: voxels (105), 2.6 and 1.9 at birth, each its own size by a third. `LightEmission` 0.5, under `voxels`' LIT: the crisp fire cube, as a light's wide halo rounds a cube into a ball
+    from afar. Off the floor 0.58 the size (`FLOOR_SIZE`): the roof is seen from 40 studs, the floor from 10, where one was as big as a head.
+  - Streaks: 14 as the point breaks through or bites, 9 each time the rock gives, which `Grind` reads off the body's own speed (`gave`: held, then lurching on), the same for the pods and GOOBER
+    at 24 to 144 frames a second. Off the floor 0.38 the size, shorter and golder: a long white one past the lens is a plank.
+- **The collar is a Disc's rim (77).** It was a Cylinder's surface: on the client that threw everything from two ends of one line, half of it into the rock. It passed for a ring in ror's films and
+  in play; a burst stopped in Studio (`boreFx.Step(0.03)` after a tenth of a second) showed it at once. **A new shaped emitter is looked at stopped, from under it.**
+- **A pod's first showing can be blank white**: every piece's glow is on in the file (EmissiveStrength 1 under its map), so until the map is in, all of it glows. The cave's
+  models are fetched as the map comes in (`warmAssets`' `Cave`).
+- **Its sounds** (Sounds.md 8, "The cave's drills and crystals"): `BoreIn` breaks the roof 0.65 s in, `BoreLand` bites as it starts and slams 0.34 s in, `BoreOut` runs the
+  whole dive: change a time in `bore` and its cue is made again. `BoreRide` (the old window shot's) is in the bank and played by nothing.
+
+## 122. Kill All The Monsters: the holes the drills leave, as the Mythic Chest's (built 2026-12-23; filmed in ror, played in Studio)
+
+After "they need to leave something in the floor and roof" the first answer was a mark on the rock (a picture of the cut, 121 as it was), sent back with the lift-off's
+tunnel: "the thing on the floor and roof is not really in our style, I would want something like what the mythic chest does ... we need to make the pods go into a scripted
+place ... they should be in front of the shop. For the tunnel ... you cannot just don't have it?" So: real holes, kept places, no tunnel.
+
+- **The map keeps the places** (`<Map>.stall.json`'s `places`; `tools/maps/places.luau`, `bores.luau`): the pods before the shop, GOOBER under his hover place, five for the upgrade pod (`Pod.Spot` draws
+  one of the three nearest the players, never the last again). **The pods have an arrangement for each size of squad** (`Pod3_1`: the first of three), evenly about the shop's middle line: with one arc of four, one player's pod
+  stood at its side ("the one that I got is too much at the side"). Those places overlap, so their shafts are one under many Lids (`Arena.Bores`, the roof's in `Ceiling.Bores`), cut along every hole's edge: a hole
+  hides the Lids over its square, and one of another size of squad under it is rock again in that frame (`shutOverlapping`). The bake, the server and every ray see plain rock. `arenaMap.PlaceOf(name)` hands
+  them out and their floor, and the shop's, is held for the whole run. Fossil Dig keeps pods' places too (no roof, no holes; a rest's only: its arrival stays where its camera was made for).
+- **The hole** (`Client/Utils/boreHoles`; `Assets/models/Events/BoreHole`, `make.sh` then `ship.sh`): one mesh, turned over for the roof. No lava: a bore wound with the drill's cuts going to a black floor
+  (black Neon: anything lit came out grey). Its machine stands plugged in it: what lies on its legs', its ramp's or its four ways' ground stays down (`STANDING`), and as it goes the rest bursts.
+- **Hot, then cold**: the glow map is where steel rubbed, over a colour map of the rock COLD, so `EmissiveTint` and `EmissiveStrength` cool it from amber to red to plain rock in 13 s. The rock is dark, so its strength is 14, not 1.
+- **It is left**: the roof's for the run; the floor's stands open 6.5 s, then the broken floor falls back in (`Plug`) and the debris settles (0.4 studs at most): a wave is fought over it. Beside the
+  horde (the upgrade pod) it fills in 0.35 s. Drilled again, it opens again.
+- **Nobody stands on an open one** (the user, 2026-12-23: "it looks bad how they float"; its Lids stay solid, so a body over it stood on air): `Client/Utils/holeWalls` stands walls 9 studs high from
+  the drill's bite as it leaves until the floor is back up, and first slides out this player's body if it is over it (it opened under them, or they flew in), to the nearest side that is not over another open hole. A machine
+  standing in its hole has none. The Mythic Chest's hole has the same, from its burst until it is shut. `TimeController` hands it the body.
+- **WHAT WAS THE MAP'S SURFACE KEEPS THE MAP'S OWN MATERIAL.** The first one had the floor's studs painted on it, as the chest's: "it doesn't go with the studs style of the surrounding parts, from the color
+  to the studs". A painting never matches a `MaterialVariant` (its normal map, its light, its tile). The ground round the mouth, the slabs and the plug are MeshParts with no SurfaceAppearance, given the
+  Lid's `Material`, `MaterialVariant` and `Color`: the studs run on with no seam (the variant lies along the part's own axes, so a slab's mesh is in its own frame, and the ring's part is a whole number of studs
+  across about the grid). Only what was cut or torn is painted. The thrown chunks wear it too.
+- **The lift-off is one move**: before the pods, down with them, then up over the hole this player's pod left, looking down into the black as it cools (`Shots`, `Timeline`'s `OVER`).
+- **THE DEBRIS IS THE FLOOR HEAVED UP, NOT PIECES LAID ROUND A HOLE** (2026-12-23; the twelve even slabs sent back, with the chest's ten: "the debris around it looks bad"). They read as petals: one size, one tilt, even
+  gaps, bevelled, lying ON the floor. One generator for both holes, `Assets/models/Events/BrokenRim/broken_rim.py` (a layout a hole: `pod`, `upgrade`, `robot`, `chest`), one behaviour, `Client/Utils/brokenRim`:
+  - **Plates are cut along the stud lines and hinged at the floor on their far side**, so the studs run on up them, their edges step like broken bricks, and 2 to 3 studs of layered rock under the skin make a solid wedge down
+    to the floor. **A plate is an EVEN number of studs each way**: a material's tile starts at its part's middle, so an odd one's are cut.
+  - **WHAT GLOWS IS A THING WITH A SHAPE, NEVER A LINE** (2026-12-23). The one-pixel zigzags in the walls and the torn sides were sent back ("I don't feel that they go with our style"), and taking them out was wrong too ("I wanted
+    them reworked"). Of four versions (seams between stones, crystals and hot chunks, one thick layer, stepped cracks; `BurstHole/versions/lines_2026-12-23`, sheet `Assets/effects/bore/preview/lines_sheet.png`) the user picked the second: at a drill's
+    hole, and the chest's, **square chunks of rock still hot**, set in the plates' torn sides (`chunk`) and thrown out with the stones (`ember`, `StoneNN`); at a crystal's, **crystals** set in the wall and the torn sides (`lump`) and shot up out of the floor,
+    the nearest first (`shard`, `ShardNN`). Each has a light side and a dark one, its glow falling fast by tone (`GLOW`) or the planes melt into one. A chunk all alight with a bright frame read as a cardboard box: half of it is cold crust, in square
+    steps. The drill's level cuts stay: they are what the drill did. Under a roof the loose ones are not shown; as the hole fills all of them sink with the rest.
+  - Three sizes: plates, mid bricks tipped against their feet, stones and grit sunk a little. **Nothing drawn along the floor**: cracks ran on from the mouth and round each plate's foot, and were sent back ("I don't like these lines"). Laid out by the machine: a pod's big ones on its three free sides, the upgrade pod's at its corners.
+  - **A machine's ground is asked of every piece** (`TGround`: legs, door, ways up), its neighbours' too: a pod 16 studs off makes what lies on its ground give way as it lands. One standing askew turns its debris with it.
+  - **Weight is a slump, not a spring**: a plate goes up over its throw, hangs, falls back onto its rubble and knocks twice, dust at the slam; loose ones fly on real arcs, two bounces; under a roof plates swing and hang, and nothing loose is shown.
+    Every motion is worked out from the clock, so a slow frame lands where a fast one does.
+  - Torn faces share ONE small strip (along and down, 8 pixels a stud) in the hole's own map, no picture a face. A perfectly flat mesh drew white offline (no height to be scaled by): a skin has a sliver inside its rock.
+  - **A roof's dark tint is grey**: `SurfaceAppearance.Color` is over the glow too, and the old blue one turned the heat olive.
+  - 45 parts and 1,806 triangles a pod's hole, 40 / 1,776 the upgrade pod's, 29 / 1,282 GOOBER's, 40 / 1,443 the chest's. Debris at rest is not worked out again (`brokenRim`'s `IsStill`), and `boreFx.Step` does its work once a frame however many of the machines call it. Not measured on a phone. Films: `scene.sh` and `chesthole/preview.sh`, `BEFORE=1` for the petals.
+
+## 123. Kill All The Monsters: a hole anywhere in the cave, the giant drill's, a crystal's in the roof and one in the floor (built 2026-12-23; filmed in ror, played in Studio)
+
+The user, moving the first two missions to the cave: "make sure the drill leaves a hole in the ceiling just like everything else and the meteor rain too (they should be mostly random)". The kept places (122) are cut
+into the map as it is built; these are cut on each client as they open. Films: `Assets/effects/bore/holes.sh <built map.rbxm> <mega|socket|root>`; models `Assets/models/Events/BurstHole` (`burst_hole.py`, `ship.sh`, `put_burst.py`).
+
+- **The rock is cut at run time** (`Client/Utils/rockCut`): the cave's slabs and ground cells all lie square to the world, so a hole is each box over its square hidden (`LocalTransparencyModifier`) and laid again as up to four strips in
+  its own material. The server, every ray and every body still meet plain rock. A leaning part is never cut: keep the roof and the ground square. `lune run tools/lune/rockcut.luau "$PWD" <built map.rbxm>` sweeps it over a map
+  (no rock left in the shaft, none missing round it, whole again once shut): run it after changing the map's roof or `rockCut`.
+- **`boreHoles.Make(kind, at, isRoof, isFloor)` as the thing is warned, `BreakRoof` / `BreakFloor` as it comes**: between them its models are cloned and its strips made, a hole's share a frame, so the break only swaps them in.
+  A floor's hole is moved to the nearest stud that puts its edges on the ground's cells (under 1.5 studs), or its studs would not run on. A smaller hole never takes a bigger one's place; one overlapped stays until the new one breaks, and
+  goes under its burst. 36 are kept, the oldest closing first. Where it answers false (about one spot in forty) the burst is thrown on plain rock.
+- **A roof of slabs is all steps, so the cut goes through them** (`rockCut`, 2026-12-23, after the first playtest): rock up to 9 studs lower is cut with it, a thin thing (a vine, a stalactite) however low, and where the rock beside the square is higher a `CutWall` shuts the gap.
+  Only a big slab hanging lower still over its middle refuses it. **The cave has invisible slabs under its roof** (Matt's, 64.65 up): a raw ray stops on them, so the server took six studs of steps for a flat roof and sent the drill where the client could cut nothing. Every ray at a roof is `sightCast`.
+- **The kinds**: `Mega` (12.2 studs each way, eight-sided: a square body in a round hole needs one 16 wide), `Gem` (the pods' hole under the Gem Drill), `Socket` (a crystal's, in the roof), `Root` (a giant crystal's, in the floor). **The two
+  drills stand bare**: the crowd bites them from 7 to 12 studs, so nothing of the floor is up until they leave, only a hot seam round the skid. `Root` is shut to everybody from the moment it opens: under the crystal the floor is still solid.
+- **What a crystal leaves is not what a drill leaves**: no cuts going round, but broken rock with more of the crystal set in it (122, what glows), and **its snapped roots left standing in it**. From 60 studs under it those are what is
+  read, not the hole. Violet heat (`KINDS`' `Heat`), then dull: the colour map has the crystal gone out, and all of its violet is the glow map's.
+- **Read from the floor, a roof's hole is made half again as big as what came out of it**: the first Socket, cut to its crystal, was a purple dot at 60 studs.
+- **The wall is ONE picture round the hole** (twice round the giant's), a whole number of its pixels to a side and level: every groove and stone runs on round every corner (Models.md 135; `connected.py`: 0% ragged).
+- `boreFx.Tear` (a crystal lets go of the roof), `Erupt` (one bursts out of the floor), `Swallow` (its root goes back down) open them with what they throw, in the crystal's look (`LOOKS`; `NewRunner(radius, "Crystal")` for a trickle). A
+  runner throws by its radius: from 7 studs up, more, off the whole of the body's round, up to 2.2 times a pod's.
+- **No square frame wider than a pod's** (27 studs): the same ring at 60, or lying under a crystal, read as a pane of glass. The big ones and the crystals throw none.
+- Triangles and parts: Mega 1,862 / 54, Root 1,579 / 41, Socket 446 / 13. Under a roof the loose pieces are thrown away as the hole is made, not kept hidden. Not measured on a phone.
+
+## 124. Kill All The Monsters: the giant drill in the cave, in through the roof and down to its next site (built 2026-12-23; filmed in ror, played in Studio)
+
+"Guard the Drill" moved to the Spider Cave, and "make sure the drill leaves a hole in the ceiling just like everything else". `Client/Utils/drillBore` is the way of both drills that dig (the mission's giant,
+`megaDrillShow`; the event's Gem Drill, `gemDrillShow`), nil under a sky, where they fall and lift off as before (90, 104). Numbers: `megaDrillTune.Bore`, `drillTune.Bore`, read by both sides. Films:
+`Assets/effects/megadrill/cave.sh <built map.rbxm> <arrive|leave|gem|gemleave>`; curves checked by `tools/lune/drillbore.luau`.
+
+- **It comes through twice.** Its string hangs out 13 studs under its skid, so the bit bursts out first, a small hole in a roof still whole, and a beat later the skid opens the roof (123, `Mega`). One break for
+  50 studs of machine was a big pod; two say how big it is before it is seen.
+- **The rock holds it by its hull alone.** It is taller than the room it falls in (50 studs under a roof of 55), so its mast is still in the hole as its bit meets the floor: once the hull is out nothing holds it and
+  it drops. The hull takes 1.75 s in three shoves, each longer than the last and held between them; a pod's takes 1.05 with two.
+- **Its weight is what the cave does**: the roof lets its dust go all over (`RoofDust`, round it and in front of the view), three times as thick for 0.4 s after each blow; the view shakes for as long as it
+  grinds and never under 0.45 of a blow however far (`FAR`); at the slam the floor's dust rolls out from under it (`Slam`).
+- **The string is the reason for each move**: it lands on it, winds it back up out of the floor before it digs, and full (its head is at the bottom by then) follows it down. Its legs let go on the bite.
+- **What it digs is the floor it stands on** (`drillFx.SetRock`): brown earth thrown out of a blue cave was another map's. No meteor's crater or fire where its hole is.
+- **Under a roof it comes only where it fits** (server, `Utils/roofSites`: roof with no step over 8 studs across its mouth, 45 studs of it, hull and four feet clear), worked out once a map, 160 nodes a frame. It may stand on one of the upgrade
+  pod's places: that pod then comes to another. Never twice at one spot in a run; the next as far from its earlier holes as there is. Counted on the map itself (`tools/ree/roofsites.sh <built map>`): 189 spots for the giant
+  in 14 areas of the cave, 2,204 for the Gem Drill. The hole it goes down is walled for the crowd until it has filled.
+- Warned 5.2 s (3 under a sky) and gone 6.6 s after its burst (4.5): the Gem Drill 3.9 and 5.4.
+- Sounds: `MegaBoreIn`, `MegaBoreLand`, `MegaBoreOut`, `DrillBoreIn`, `DrillBoreLand`, `DrillBoreOut` (`Assets/sounds/Review/CaveDrills/giant/`): in the game as my suggestion, not picked by the user yet. Change a time in
+  `Bore` and its cue is made again.
+
+## 125. Kill All The Monsters: the mission's giant crystals, bursting out of the cave's floor (built 2026-12-23; filmed in ror, played in Studio)
+
+Break the Crystals moved to the Spider Cave, where nothing can fall: its six are rooted under the dig (PlanMissions.md, "The roots"), so they come up. `Client/Utils/rootCrystalShow` is all that is round one (its floor, its light, the last one's end), the
+crystal is still `meteorPieces` and its hole `boreHoles`' `Root` (123). A map with a sky keeps the meteor (87). Films: `Assets/effects/missioncrystals/cave.sh <built map.rbxm> <rise|break|last>`, through the real `MissionsController/Kinds/Crystals`.
+
+- **The warning is told by the floor itself, never by lines on it** (the user's, of the holes: "I don't like these lines"). The ground over it is cut (`rockCut`) into 49 blocks of 2 studs in its own material, lying where they were. Seven knocks from under lift them
+  into a dome 4.4 studs high, each sooner and harder (2.35 s to 0.22 s before), each block its own height and turned out from the middle; between knocks they tremble. The light under them is seen in the gaps their turning opens. Pebbles jump round it at each knock. The enemies' circle stays as it is: it is the hitbox.
+- **It draws breath**: over the last 0.16 s the dome sinks by half, then goes. Without it the burst was only the next knock.
+- **The blocks that lifted are the blocks that fly**: thrown out from where each stood, the middle ones highest, so the floor is what was blown off. The first dome (2.7 studs) was lost behind the crowd's legs.
+- **The crystal is DRIVEN, not grown** (`meteorPieces.Drive`: 120's push 2.3 times as fast, its rock coming up with it): the shortest prism first, the tallest last and hardest 0.6 s in, with a second wave and shake of its own. Each stops dead where it stands: what comes out of a hole never passes where it ends.
+- **Rooted, it is fed**: for 1.1 s before each raise a light climbs out of the hole and up it, prism after prism (`meteorPieces.Surge`), and the hole glows again (`Rub`). One lamp does it all: under the dome, in the crystal, up it, and back down.
+- **Broken, what is left goes down the hole, not away**: the light is held 0.18 s in the burst, then everything hanging there is drawn in (pixels off a ball, inward, gathering speed: negative `Drag`) after the rock dropping down the pit. A gush, the dark, and 1.8 s later the floor falls in.
+  The server keeps its foot walled 3.4 s more (`PIT_SECONDS`), so nobody walks over the pit.
+- **The last one ends all six**: as its burst passes each place one stood, a pillar of its light goes out there, and the roof sheds dust, grit and stones over the whole map, each spot as the burst is under it (its budget is asked at the floor's height: what falls is seen from below).
+- **A kit whose owner goes away still has to be stepped**: the pit never filled in the first film, `boreFx` having been stepped only while a crystal stood. It is stepped 20 s past the last.
+- In ror's two-pass films the last puffs under the roof hang there for good; the same emitter filmed alone lets them go. Look for it in Studio.
+- **Where one may come** (`MissionsService/Kinds/Crystals`' `rootSpot`): on an even stud (the hole's edges on the ground's cells), level 8 studs each way, 17 from any place the map keeps. `lune run tools/lune/rootcrystals.luau "$PWD" <map.rbxm>` runs whole missions on the cave's own floor.
+- Sounds: Sounds.md, "The giant crystals out of the floor".
+
+## 126. Kill All The Monsters: the crystal rain, a roof that grows crystals and drops them (built 2026-12-23; filmed in ror, played in Studio)
+
+The user: "the meteor rain can be changed by making crystals grow on the roof and making them fall, but these damage the player too, not like the others that you shoot." The meteor shower under a rock
+roof (`bore.HasRoof`): the same event on the server (its blow, pay, fuse and counts), `Client/Utils/crystalRain` in place of the meteors, CRYSTAL RAIN on the HUD. Under a sky nothing changed. Films:
+`Assets/effects/crystalrain/preview.sh <built map.rbxm> <one|onelow|mined|shower|up>`, `frames.sh` for a sheet of one.
+
+- **Two clocks, one dodge.** `crystalRainTune`: a crystal is seen for `LEAD_SECONDS` (3.25: out of the rock 2.16, trembling 0.3 to 0.6, down 0.5 to 0.8 by the roof's height), the floor warns for the last `WARN_SECONDS` (1.8), as a
+  meteor's does. Warned from its first tremble the dodge would have been free. `tools/lune/rain.luau` counts hits a shower on the real server file, meteors against rain on one map: standing still 6.6 -> 4.3, running 0.4 -> 0.2,
+  circling 0.2 -> 1.0, dodging 0.3 or 0.9 s after the warning under 0.05 either way.
+- **It comes in groups with a breath**: 2 to 4, a quarter of a second apart, 15 studs on from each other in a line or a ring, then a rest that gives back the time (a shower lasts as long, 11 s against 10.5). Four in a line, each a stage behind the last, are what
+  makes the roof look alive; one every 0.8 s was a drip.
+- **What the floor says before the warning**: sparks sift down off the whole of its rock (`DUST_FROM` to `DUST_TO` a second), with crumbs at the prisms' shoves. From eye height the roof is out of the picture: without them the first thing seen was the ring.
+- **The growth is the map crystals' `Push`** (120), at its own pace, so their cue (`MapCrystalGrow`) fits to the frame. Its rock comes out of the roof first, over the wake.
+- **It tears out whole, its rock with it**, and leaves `boreHoles`' Socket (123), hot violet, for the run. A plain one (1.2 times the size) comes point first and flies apart. **One to be mined turns over as it falls, its rock being the heavy end, and strikes standing**: the very
+  `TCrystal` is handed to the event (`Take`), so nothing is swapped at the blow. With no body from the server it falls apart on its own.
+- **Violet alone** (`Amethyst`): the shower's Frost is cyan and would be taken for the cave's own. A meteor's fire, scorch and black rock are out of its landing (`meteorFx.Smash`), and so are both square rings: at 16 studs a pale frame on the floor read as a pane.
+- Cost: a plain one is kept and used again (`meteorPieces.Again`), its shine dropped below High; one BulkMoveTo with the standing ones; its light and dust are written on steps. Not measured on a phone.
+- Sounds (Sounds.md 8, "The crystal rain"): `RainTear`, `RainSmash`, `RainStab` are new; growing and falling are the cave crystals'. The meteor's warning call is not played here: it is heard growing.
+
+## 127. Kill All The Monsters: what has no drill smashing down through the cave's roof (built 2026-12-23; filmed in ror, played in Studio)
+
+The Cursed Totem and the Hot Potato came out of a sky, 90 studs up and more: in the cave they slid through the rock with nothing where they passed it. `Client/Utils/roofBreak` is their way down
+under a roof (nil under a sky: their old fall is untouched). Films: `Assets/effects/bore/falls.sh <built map.rbxm> <totem|potato>`. The Crystal Siege had one too, until
+2026-12-24: it never comes to the cave (Architecture.md, "The Crystal Siege").
+
+- **It is heavy, so it breaks through all at once**: no holds, no sparks pouring round it (that is a drill, 121). The rock over its place trickles and warms for 1.3 s, cracks aloud 1.1 s before, then in one frame the roof bursts, the thing is
+  out at 34 studs a second and falls at 190, straight down. Down by the server's clock, so its landing, its warning and its damage are what they were.
+- **Straight down, whatever its fall was before.** A slant through a hole is a body cutting its edge.
+- **No fire from orbit on it**: the totem keeps its own trail, let out as it clears the rock.
+- **The hole is by its width** (`boreHoles.Make`, 123): the totem a pod's (`Pod`), the potato GOOBER's (`Robot`).
+  A smaller one is cut where a low slab hangs beside the place, and at worst GOOBER's: `Make` refuses a square with one in it, and a wide one asked for alone left no hole at all. So the server takes a place
+  whose rock is of one height right across its hole first (`roofSites.IsEvenOver`), any other only when there is none.
+- **The potato falls onto a head that runs**: the roof breaks over where its holder was as it began to crumble, and it leans in from there to wherever they are.
+- Sounds are stand-ins from the Boulder Run (`BoulderCrack` as the rock cracks, `BoulderBurst` as it gives), over each one's own fall: not reviewed.
+
+
+## 128. Kill All The Monsters: the Spider Queen's cave family's moves (built 2026-12-24; filmed in ror through the real client code, played in Studio)
+
+Nine monsters, five makers (four for the moves, one for the sounds), one brief (`Assets/models/Enemies/Infested/INGAME.md`: how a creature is
+built, what juice means here, the rules of performance). The shared kit is `Client/Utils/creatureFx` (the family's colours, its rock, its red
+light, the shake, calls owed later); each kind's own is `crystalEyeFx`, `skullCrawlerFx`, `tickFx`, `crabFx`, `wormFx`, `walkerFx`, `silkLine`.
+
+- **The film stage** (`Assets/effects/infested/README.md`): the REAL kind, warnings, rigs and clips, 3 seconds filmed in 3. Built once, before the
+  makers needed it: it is why four of them could judge about fifteen moves in one evening. Its one fault cost the most: it gave a body's facing
+  turned round to the game's (a body faces its CFrame's **ZVector**).
+- **Beam** (Crystal Eye): light drawn into the eye, a breath of 0.1 s with nothing, then the beam strikes 7 studs out and rakes to its end in 0.17 s,
+  slabs and fire thrown as it passes; the scorch cools to soot. Killed charging, its light blows up in its face.
+- **A mine** (Burst Tick): a dim ring on the floor at exactly the blast's edge, a wave rolling out to it on each beat and lighting it; the beat
+  doubles as somebody comes near, twice. Seen from 40 studs, understood with no words.
+- **Steel or flesh** (Cart Crab): shut, a hit is sparks, a ping and a faint flash; open, it is lit red from inside and gushes light. A full white
+  flash on a shrugged-off blow says it hurt: the kind's `Hurt` returning true makes the flash faint (`EnemiesController.onDamaged`).
+- **The worm**: a ridge of cracking floor, the rock boiling, the burst, then a collar of slabs. **Broken floor may not lie on the next warning**: the
+  collar was 5 studs of big slabs held 2.4 s, and it hid the lunge's cone from whoever stood in it; now 4 studs, small, gone in 0.7 s. Seen only in
+  Studio, never in a film from the side.
+- **A throw needs a way out**: somebody standing still is the exact middle of a blow aimed at them, so it threw them straight up and back down inside the
+  worm. Under a stud from the middle they go back the way they face (`EnemyAttacksService`'s `DEAD_ON`).
+- **Silk** (`silkLine`): one line kit for the drag and the puppets, laid each frame between bones as posed, that whips out, tautens, sags and snaps.
+  Who holds you is lit red through walls by its own Highlight (`SetGlow`), never a new one.
+- **The player's right answer is louder than the monster's success**: a leaping skull shot in the air spins back the way the shot came; an egg popped
+  rains shell; the Spinner cut down drops both puppets on their faces.
+- **What a crowd of it costs** (PC, Studio, 740 of a wave's mix, all fighting): level with the mummies' (8 to 15 ms a frame for both by turns, the PC
+  busy: run them back to back, twice, before believing a difference). Its own scripts 0.57 ms, most of it the Spinners' threads and the worms'
+  trails, so `TEnemy.MostAlive` keeps the big ones few. The phone is not measured.
+
+## 129. Kill All The Monsters: the dig's dinosaurs, a beak that sticks in the floor and a neck dropped on a line (built 2026-12-24; filmed in ror through the real kinds, played in Studio alone, not judged by the user)
+
+`CreaturesController/Kinds/Pterodactyl` and `LongNeck` time them; `Client/Utils/pteroFx`, `longNeckFx` (its boulder too) draw them on the family's `dinoFx` (sand, bone, linen, the T-Rex's green)
+and `creatureFx`'s parts. Films: `Assets/effects/dinos/film.sh <scene> <Kind> <seconds> '<camera>'` (its README), the best at `preview/<scene>/cut.mp4`; in Studio: `preview/studio/`.
+
+- **What falls draws its own line**: a ribbon off the pick that outlives the fall stands from the sky to the floor as it lands, and shows where it came from to who was not looking up.
+- **A thing stuck is told by the floor**: the cracks run on by a piece at each tug and shut only once it is loose, so how long is left to shoot it is read off the ground.
+- **The right answer is the loudest**: killed stuck, 18 bars and 34 pixels against the landing's 14 and 14; a hit on the stuck skull throws green toward the shooter. **The floor does nothing new there** (the user: "there is not really a why the floor does this"): no crack, rock or sand, in picture or sound; its pick is still in it.
+- **A blow on a line breaks the line in its first two frames** (the crack first, whole, then slabs up both sides, then sand thrown off both sides), never a circle at its end.
+- **A swing's arc is drawn from a path baked off its clip** (`longneck_paths.py` -> `longNeckPaths`), not from the bone frame by frame: whole at any frame rate. Run it again after a change to TailSpin or NeckSlam.
+- **A broken slab wears its floor's MaterialVariant** (`brokenFloor`'s `dress`, every crater in the game): in the floor's Color alone it came out as grey plastic on the Fossil Dig. Only Studio shows it.
+- **A flash's light is the pale end of its ramp at 0.45**, not the green at 0.8: the arena's saturation (0.85) turned the whole floor green for its 0.09 s.
+- **A kind is told when its warning is taken back** (`Cancelled`, from `TelegraphController.OnTakenBack`): thrown off its dive, the bird goes back to its flight.

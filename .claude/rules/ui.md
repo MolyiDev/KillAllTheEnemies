@@ -28,6 +28,10 @@ never from Wally.
   details panel's pieces), `UI/StatParts` (every stat), `UI/Timer` (a time running out). A new look is a change to the shared part, made once for every
   screen: matching numbers screen by screen drifted for six rounds in one day. Before showing a UI change, compare it
   across screens (`tools/uimatt/compare.py rest` and `film`) and run `tools/uimatt/sweep.py`.
+- **Whatever announces something with a picture is `UI/BurstCard`** (whole, or its pieces for a card with its own way in):
+  the picture is the only thing that slams, nothing passes over it, the header unrolls after its pop, and the card is as
+  wide as its words to a maximum. A sentence that is read is `UI/Sentence` (near white, numbers in gold), never lavender
+  (UI.md, "Announcements: one family").
 - **A shut screen is never built at the join** (it holds a phone's loading screen): mount it with `Kept.Mount`, a piece of
   it with `Kept.Later` (UI.md, "The loading screen").
 - Every button, card and plate is the gloss look, built only in `Components` (`Slab` for words on colour, `Card` for a
@@ -108,6 +112,8 @@ never from Wally.
 - **A screen most players open is built before they do**: `Kept.Show(..., true)` for its shell and `Kept.LaterInTurn` for
   its pieces, on their turns once the loading screen has lifted; what it is built for (`version`) must be vide sources, so
   it is built again while shut, never in the frame it opens. A 3D show on a card starts a moment after the card.
+  **Whatever is built ahead is given in parts** (`Kept.Later` inside it), each under ~10 ms on a PC: the phone takes 12
+  times that, while its player already walks (the locker whole was a 0.7 s freeze at the join).
 - **A write anywhere in a ScreenGui lays out every visible element in it again**, the same value excepted
   (performance/runui-2026-11-09: ~1.15 us an element on a PC, the phone's biggest UI cost). So the HUD's ScreenGuis
   are split by how often they are written (`HudController`'s `hudRoot`: calm `Hud`; `HudLive` for the wave and Down;

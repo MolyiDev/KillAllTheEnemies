@@ -6,6 +6,7 @@
 --   lune run tools/lune/economy.luau "$PWD"
 local fs = require("@lune/fs")
 local process = require("@lune/process")
+local task = require("@lune/task")
 local ROOT = process.args[1]
 local H = require("./harness")(ROOT)
 
@@ -101,6 +102,21 @@ local function runSeconds(last: number, pace: number): ({ number }, { [number]: 
 	assert(runCache[pace][1][last], "run.luau's table was not read")
 	return runCache[pace][1], runCache[pace][2]
 end
+
+-- Every player's runs side by side (a minute or more each), so the tables below find them made.
+local running = #PLAYERS
+local failed: string?
+for _, player in PLAYERS do
+	task.spawn(function()
+		local ok, problem = pcall(runSeconds, player.Wave, player.Pace)
+		if not ok then failed = tostring(problem) end
+		running -= 1
+	end)
+end
+while running > 0 do
+	task.wait(0.1)
+end
+assert(not failed, failed)
 
 -- One run to `last`: hours with its lobby time, Gems by source, kills by enemy, shards by type.
 local function runOf(last: number, pace: number, lobbyMinutes: number, extracts: number, difficulty: number)

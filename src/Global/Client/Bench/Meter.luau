@@ -9,6 +9,7 @@ local Types = require(script.Parent.Types)
 local Meter = {}
 
 local TOP_LABELS = 14
+local TOP_MAX_LABELS = 5
 -- The frames after a profiler snapshot hold the snapshot itself.
 local SKIPPED_AFTER_SNAP = 3
 
@@ -43,10 +44,31 @@ local skipped = 0
 -- When the last frame was counted (os.clock), and the longest so far.
 local lastAt = 0
 local longest = 0
+-- What each hook cost over the phase (seconds), and in its longest frame: a phone's profiler starts too late for one.
+local costs: { [string]: number } = {}
+local worstCosts: { [string]: number } = {}
 local connection: RBXScriptConnection? = nil
 
 -- Called with a frame's length in ms, for who looks for hitches.
 Meter.OnFrame = nil :: ((ms: number) -> ())?
+
+-- The `most` dearest of `from` (seconds), each times `scale`.
+local function heaviest(from: { [string]: number }, most: number, scale: number): { [string]: number }
+	local order = {}
+	for label in from do
+		table.insert(order, label)
+	end
+	table.sort(order, function(a, b)
+		return from[a] > from[b]
+	end)
+
+	local kept = {}
+	for index = 1, math.min(most, #order) do
+		kept[order[index]] = from[order[index]] * scale
+	end
+
+	return kept
+end
 
 -- The next frames are not the game's.
 function Meter.Skip()
@@ -56,6 +78,8 @@ end
 function Meter.Start()
 	table.clear(frameMs)
 	table.clear(sums)
+	table.clear(costs)
+	worstCosts = {}
 	frameCosts.IsOn = true
 	frameCosts.Take()
 	startedAt = os.clock()
@@ -65,13 +89,20 @@ function Meter.Start()
 
 	connection = RunService.RenderStepped:Connect(function(dt: number)
 		lastAt = os.clock()
+		local taken = frameCosts.Take()
+		for label, cost in taken do
+			costs[label] = (costs[label] or 0) + cost
+		end
 		if skipped > 0 then
 			skipped -= 1
 			return
 		end
 		local ms = dt * 1000
 		table.insert(frameMs, ms)
-		longest = math.max(longest, ms)
+		if ms > longest then
+			longest = ms
+			worstCosts = taken
+		end
 		for _, name in COUNTERS do
 			sums[name] = (sums[name] or 0) + (Stats :: any)[name]
 		end
@@ -116,17 +147,12 @@ function Meter.Stop(phase: string): Types.TReading
 		engine[name] = sum / count * (if string.find(name, "Time", 1, true) then 1000 else 1)
 	end
 
-	local costs = {}
-	for label, cost in frameCosts.Take() do
-		table.insert(costs, { Label = label, Ms = cost * 1000 / count })
+	-- What the frame under way has cost so far.
+	local last = frameCosts.Take()
+	for label, cost in last do
+		costs[label] = (costs[label] or 0) + cost
 	end
-	table.sort(costs, function(a, b)
-		return a.Ms > b.Ms
-	end)
-	local labels = {}
-	for index = 1, math.min(TOP_LABELS, #costs) do
-		labels[costs[index].Label] = costs[index].Ms
-	end
+	if underWay > longest then worstCosts = last end
 
 	return {
 		Phase = phase,
@@ -140,7 +166,8 @@ function Meter.Stop(phase: string): Types.TReading
 		Over16 = over16,
 		Over33 = over33,
 		Engine = engine,
-		Labels = labels,
+		Labels = heaviest(costs, TOP_LABELS, 1000 / count),
+		MaxLabels = heaviest(worstCosts, TOP_MAX_LABELS, 1000),
 		InstancesAdded = Stats.InstanceCount - instancesAt,
 		LuauMbAdded = gcinfo() / 1024 - luauMbAt,
 		MemoryMb = Stats:GetTotalMemoryUsageMb(),

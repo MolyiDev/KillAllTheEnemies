@@ -44,8 +44,18 @@ local STUBS = {
 
 -- PlaceId: what `game.PlaceId` reads, for a module that does one thing in the lobby and another in a match.
 -- Task, Os: the `task` and `os` modules are given (a check on a clock of its own stands them in).
-local Harness =
-	{ Gravity = 196.2, Heartbeats = {}, PlaceId = 0, Task = require("@lune/task"), Os = os, Seed = nil :: number? }
+-- Env: globals given in place of the harness's own (a CFrame on native vectors, a `warn` that is counted).
+-- Rewrite: by a module's path, its source as it is to be loaded (a native vector has no Magnitude here).
+local Harness = {
+	Gravity = 196.2,
+	Heartbeats = {},
+	PlaceId = 0,
+	Task = require("@lune/task"),
+	Os = os,
+	Seed = nil :: number?,
+	Env = {} :: { [string]: any },
+	Rewrite = {} :: { [string]: (string) -> string },
+}
 local cache = {}
 local proxyOf
 
@@ -175,8 +185,13 @@ local function requireModule(proxy)
 		task = Harness.Task,
 		os = Harness.Os,
 	}, { __index = _G })
-	local fn =
-		luau.load(luau.compile(fs.readFile(file)), { debugName = path, environment = env, codegenEnabled = true })
+	for name, value in Harness.Env do
+		env[name] = value
+	end
+	local source = fs.readFile(file)
+	local rewrite = Harness.Rewrite[path]
+	if rewrite then source = rewrite(source) end
+	local fn = luau.load(luau.compile(source), { debugName = path, environment = env, codegenEnabled = true })
 	local result = fn()
 	cache[path] = result
 	return result

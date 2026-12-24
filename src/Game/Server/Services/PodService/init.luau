@@ -81,8 +81,9 @@ local function stand(pod: TPod)
 end
 
 -- Brings `players` down (in their slots' order): each body is stood at its pod's ramp, where it steps out, and the
--- arrival plays for everybody. False with nobody to bring: they spawn as they are.
-function PodService.Arrive(players: { Player }): boolean
+-- arrival plays for everybody: its last beat alone after a mission's opening (`isAfterOpening`), which has shown the
+-- pods come down itself. False with nobody to bring: they spawn as they are.
+function PodService.Arrive(players: { Player }, isAfterOpening: boolean?): boolean
 	local roots: { BasePart } = {}
 	local arriving: { Player } = {}
 	local feet: { Vector3 } = {}
@@ -112,6 +113,7 @@ function PodService.Arrive(players: { Player }): boolean
 
 	ServerNetworkCutscenes.Arrival.FireAll(arriving, podsOf(arriving, frames))
 	CutsceneService.Play(PodCore.ARRIVAL_SECONDS, PodCore.ARRIVAL_AFTER_SKIP_SECONDS)
+	if isAfterOpening then CutsceneService.Skip() end
 	return true
 end
 
@@ -134,7 +136,7 @@ function PodService.ExitOf(player: Player): CFrame?
 	return exits[player]
 end
 
--- A rest opens: a pod falls by each player standing, and everybody is told where.
+-- A rest opens: a pod falls by each player standing (or at the places the map keeps for them), and everybody is told where.
 function PodService.OpenRest()
 	PodService.CloseRest()
 	local bodies: { Vector3 } = {}
@@ -147,8 +149,9 @@ function PodService.OpenRest()
 	end
 
 	local frames: { CFrame } = {}
+	local kept = Spots.Kept(#standing)
 	for i, player in standing do
-		local frame = Spots.Rest(bodies[i], frames, bodies, random)
+		local frame = if kept then kept[i] else Spots.Rest(bodies[i], frames, bodies, random)
 		frames[i] = frame
 		pods[player] = {
 			Owner = player,
@@ -238,6 +241,11 @@ function PodService.Extract(players: { Player })
 	if #players == 0 then return end
 	local frames: { CFrame } = {}
 	local bodies: { Vector3 } = {}
+	-- Every pod still down, whoever's.
+	local standing: { CFrame } = {}
+	for _, pod in pods do
+		table.insert(standing, pod.Frame)
+	end
 	table.clear(liftingPods)
 	for i, player in players do
 		local pod = pods[player]
@@ -252,7 +260,8 @@ function PodService.Extract(players: { Player })
 		local feet = if root and root:IsA("BasePart")
 			then root.Position - Vector3.yAxis * PodCore.ROOT_HEIGHT
 			else Vector3.zero
-		frames[i] = Spots.Rest(feet, frames, bodies, random)
+		frames[i] = Spots.KeptBeside(standing) or Spots.Rest(feet, standing, bodies, random)
+		table.insert(standing, frames[i])
 	end
 
 	ServerNetworkCutscenes.Extraction.FireAll(players, podsOf(players, frames))

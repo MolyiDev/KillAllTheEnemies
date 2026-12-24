@@ -1,4 +1,6 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local EEnemiesIds = require(ReplicatedStorage.Types.Enums.Data.EEnemiesIds)
+local EStoryScenes = require(ReplicatedStorage.Types.Enums.EStoryScenes)
 local TData = require(ReplicatedStorage.Types.TData)
 
 -- Rescue Bravo (PlanMissions.md section 2): not built yet. The third chapter, after the drill.
@@ -14,11 +16,14 @@ local data: TData.TMission = {
 	Hero = { X = -196, Y = 84, Size = 372 },
 	Accent = Color3.fromRGB(89, 191, 255),
 	MapName = "FossilDig",
-	At = { Yaw = -10.2, Pitch = -16 },
+	At = { Yaw = -4.2, Pitch = 0 },
 	Gems = 180,
 	Xp = 35,
 	Count = 4,
 	StageRounds = { 3, 6, 9, 12 },
+	-- The wreck the tutorial left of him. He gets away each time, so he comes again.
+	Bosses = { EEnemiesIds.BrokenTRex },
+	OpeningScene = EStoryScenes.BrokenOpening,
 	Level = 10,
 	Story = "With your samples the lab built the breaker. It opens the big crystals without hurting what is inside. Bravo has waited long enough.",
 	Brief = {

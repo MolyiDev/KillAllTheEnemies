@@ -192,6 +192,8 @@ local PLACES = table.freeze({
 					"CrusherPay",
 				},
 			},
+			-- A vase opening (vaseOpen): the upgrade pod's, before any stall has come.
+			{ Folder = { "Sounds", "Stall" }, Prefixes = { "Vase" } },
 			-- What happens on any screen (uiSounds), but for the lab's, the locker's, the reels' and last run's.
 			{
 				Folder = { "Sounds", "UI", "Shared" },
@@ -227,7 +229,6 @@ local PLACES = table.freeze({
 			{ "Sounds", "UI", "Hurt" },
 			{ "Sounds", "UI", "HealthUpgrade" },
 			{ "Sounds", "UI", "WeaponUpgrade" },
-			{ "Sounds", "UI", "UpgradePick" },
 			{ "Sounds", "UI", "Mutation" },
 			{ "Sounds", "UI", "Order" },
 			{ "Sounds", "UI", "Achievements" },
@@ -238,7 +239,7 @@ local PLACES = table.freeze({
 			{ "Sounds", "Voices", "Goober", "PodsSealed" },
 			{ "Sounds", "Voices", "Goober", "CleanLift" },
 			-- And as a run takes its mission on (TMission.Brief), said in the frame the client first hears which it is.
-			{ "Sounds", "Voices", "Goober", "CrystalsBrief" },
+			{ "Sounds", "Voices", "Goober", "CaveBrief" },
 			{ "Sounds", "Voices", "Goober", "DrillBrief" },
 		},
 		-- Every enemy's body staged (each is textured by a SurfaceAppearance, which PreloadAsync skips): the first of a
@@ -253,6 +254,8 @@ local PLACES = table.freeze({
 			{ "Models", "Shards" },
 			{ "Models", "Relics" },
 			{ "Models", "Events", "UpgradePod" },
+			-- The vases the pod holds its upgrades out in (the trader's stall's own).
+			{ "Models", "StallGoods" },
 			{ "Models", "Events", "Dome" },
 			{ "Models", "Events", "WoodenChest" },
 			{ "Models", "Events", "RareChest" },
@@ -269,6 +272,28 @@ local PLACES = table.freeze({
 			podClips.CLIPS.Seat.Id,
 			podClips.CLIPS.GetOut.Id,
 			podClips.CLIPS.GetIn.Id,
+		},
+	},
+	-- A map with a rock roof on top of the Game's (MapCrystalsController, as the map comes in): what drills through it (the
+	-- pods' Bore cues and the ones with a drill) and its crystals.
+	Cave = {
+		Sounds = {},
+		Effects = {},
+		Picked = {
+			{
+				Folder = { "Sounds", "Events" },
+				Prefixes = { "Bore", "BoulderBurst", "BoulderCrack", "Crystal", "MapCrystal", "Rain" },
+			},
+		},
+		Fetched = {},
+		Drawn = {
+			{ "Models", "Events", "DropPodCave" },
+			{ "Models", "Events", "UpgradePodCave" },
+			{ "Models", "Events", "BoreHolePod" },
+			{ "Models", "Events", "BoreHoleUpgrade" },
+			{ "Models", "Events", "BoreHoleRobot" },
+			{ "Models", "Events", "BoreHoleSocket" },
+			{ "Models", "Events", "MeteorCrystal" },
 		},
 	},
 	-- The AFK world is the lobby's code.
@@ -417,17 +442,17 @@ local EVENTS = table.freeze({
 -- paths under ReplicatedStorage.Models; Voice is GOOBER's line as it is done (TMission.Debrief).
 type TMission = { Cues: { string }, Voice: string, Drawn: { { string } } }
 local MISSIONS = table.freeze({
-	-- Drawn from the meteor shower's pieces.
+	-- Drawn from the meteor shower's pieces; in a cave they come up out of the floor (rootCrystalShow's Root cues).
 	Crystals = {
-		Cues = { "Meteor", "Crystal" },
-		Voice = "CrystalsDone",
-		Drawn = { { "Events", "Meteor" }, { "Events", "MeteorCrystal" } },
+		Cues = { "Meteor", "Crystal", "Root" },
+		Voice = "CaveDone",
+		Drawn = { { "Events", "Meteor" }, { "Events", "MeteorCrystal" }, { "Events", "BoreHoleRoot" } },
 	},
 	-- Its own cues, the Gem Drill's it shares and a soul's.
 	Drill = {
 		Cues = { "Mega", "Drill", "SiegeSoul" },
 		Voice = "DrillDone",
-		Drawn = { { "Missions", "MegaDrill" } },
+		Drawn = { { "Missions", "MegaDrill" }, { "Events", "BoreHoleMega" } },
 	},
 } :: { [string]: TMission })
 
@@ -1192,6 +1217,61 @@ function warmAssets.Refresh()
 	end
 end
 
+-- What `enemy` alone is made of and plays: its rigs, its clips, its sounds.
+local function ownOf(enemy: TData.TEnemy, into: { [Instance]: true })
+	local rigs = folderAt({ "Models", "Enemies" })
+	for _, look in enemy.Looks or { enemy.ModelName } do
+		local rig = if rigs then rigs:FindFirstChild(look) else nil
+		if rig then into[rig] = true end
+	end
+	local set = folderAt({ "Animations", "Enemies", enemy.AnimationSet })
+	if set then into[set] = true end
+	local cues = if enemy.Sounds
+		then folderAt({ "Sounds", table.unpack(string.split(enemy.Sounds.Group, ".")) })
+		else nil
+	if cues then into[cues] = true end
+end
+
+-- What only the monsters of some map are made of and play (TEnemy.Maps), nobody else: left out of the Game's own warming
+-- until the match says which map it is on (Enemies).
+local function mapBound(): { [Instance]: true }
+	local bound: { [Instance]: true } = {}
+	local shared: { [Instance]: true } = {}
+	for _, enemy in DataCore.Enemies.All do
+		ownOf(enemy, if enemy.Maps then bound else shared)
+	end
+	for instance in shared do
+		bound[instance] = nil
+	end
+	return bound
+end
+
+-- Fetches what the map's own monsters among `dataIds` (the match's types) are made of and play, once: a match has one
+-- family of them, and both held on a phone are a family for nothing.
+function warmAssets.Enemies(dataIds: { number })
+	local group = newGroup("Enemies", true)
+	if not group then return end
+
+	local bound = mapBound()
+	local own: { [Instance]: true } = {}
+	for _, dataId in dataIds do
+		local enemy = DataCore.Enemies.ById[dataId]
+		if enemy and enemy.Maps then ownOf(enemy, own) end
+	end
+	local rigs = folderAt({ "Models", "Enemies" })
+	local assets: { Instance } = {}
+	local drawn: { Instance } = {}
+	for instance in own do
+		if not bound[instance] then continue end
+		if instance.Parent == rigs then
+			addDrawn(instance, assets, drawn)
+		else
+			addOnce(instance, assets)
+		end
+	end
+	fetch(assets, drawn, group)
+end
+
 -- Fetches what place `name` (a PLACES key) plays whoever is in it, once.
 function warmAssets.Place(name: string)
 	local place = PLACES[name]
@@ -1202,8 +1282,20 @@ function warmAssets.Place(name: string)
 	local assets: { Instance } = {}
 	local drawn: { Instance } = {}
 	local sounds = ReplicatedStorage:FindFirstChild("Sounds")
+	local bound: { [Instance]: true } = if name == "Game" then mapBound() else {}
+	-- The enemies' folders are taken a child at a time, without the other maps' monsters.
+	local function addChildrenBut(folder: Instance)
+		for _, child in folder:GetChildren() do
+			if not bound[child] then addOnce(child, assets) end
+		end
+	end
 	for _, folder in place.Sounds do
-		addOnce(if sounds then sounds:FindFirstChild(folder) else nil, assets)
+		local found = if sounds then sounds:FindFirstChild(folder) else nil
+		if found and folder == "Enemies" and next(bound) then
+			addChildrenBut(found)
+		else
+			addOnce(found, assets)
+		end
 	end
 	for _, picked in place.Picked do
 		local folder = folderAt(picked.Folder)
@@ -1214,11 +1306,22 @@ function warmAssets.Place(name: string)
 		addOnce(if effects then effects:FindFirstChild(kit) else nil, assets)
 	end
 	for _, path in place.Fetched do
-		addOnce(folderAt(path), assets)
+		local at = folderAt(path)
+		if at and path[1] == "Animations" and path[2] == "Enemies" and next(bound) then
+			addChildrenBut(at)
+		else
+			addOnce(at, assets)
+		end
 	end
 	for _, path in place.Drawn do
 		local at = folderAt(path)
 		if not at then continue end
+		if path[2] == "Enemies" and next(bound) then
+			for _, child in at:GetChildren() do
+				if not bound[child] then addDrawn(child, assets, drawn) end
+			end
+			continue
+		end
 		local copies = if at:IsA("Folder") then at:GetChildren() else nil
 		addDrawn(at, assets, drawn, copies)
 	end

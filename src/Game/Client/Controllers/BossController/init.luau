@@ -188,9 +188,9 @@ local Tune = table.freeze({
 	BEAM_WIDTH = 0.9,
 	BEAM_SHIVER = 0.3,
 	BEAM_SHIVER_RATE = 9,
-	-- Where a beam leaves its guard: the Fossil Guard's chest stone in its own frame, off its feet, as its hunched Idle
-	-- and Walk carry it (measured through the clips with anim_kit; the rest pose's 5.95 up is above the chest).
-	GUARD_STONE = Vector3.new(0, 4.85, -1.8),
+	-- Where a beam leaves its guard: the light in the Long Neck's ribs, its Body bone's own place, which its clips carry;
+	-- off its feet in its own frame while it is not posed.
+	GUARD_LIGHT = Vector3.new(0, 5, -0.3),
 	-- A spider's silk to its sacs: this wide, from this high on a sac; a fallen sac bursts this high.
 	SILK_WIDTH = 0.3,
 	SAC_TOP = 4.6,
@@ -1005,7 +1005,7 @@ local function setBeams(boss: TBoss, guardIds: { number })
 		local at = if here then here.Position else entry.At
 		if isSilk and not at then spiderFx.SacGone(guardId) end
 		if not at then continue end
-		local chest = at + UP * (if isSilk then Tune.SAC_CHEST else Tune.GUARD_STONE.Y)
+		local chest = at + UP * (if isSilk then Tune.SAC_CHEST else Tune.GUARD_LIGHT.Y)
 		if not isSilk then trexSounds.Play("BeamSnap", chest) end
 		if isSilk then
 			Spider.OnSacGone(guardId, chest)
@@ -1102,7 +1102,8 @@ local function stepShield(boss: TBoss, dt: number, now: number)
 		beam.Enabled = guard ~= nil
 		if not guard then continue end
 		entry.At = guard.Position
-		local from = guard:PointToWorldSpace(Tune.GUARD_STONE)
+		local light = EnemiesController.BoneOf(guardId, "Body")
+		local from = if light then light.Position else guard:PointToWorldSpace(Tune.GUARD_LIGHT)
 		entry.From.WorldPosition = from
 		entry.Phase += dt
 		beam.Width0 = Tune.BEAM_WIDTH * (1 + Tune.BEAM_SHIVER * math.sin(now * Tune.BEAM_SHIVER_RATE + entry.Phase * 7))

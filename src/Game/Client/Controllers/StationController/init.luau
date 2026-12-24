@@ -923,6 +923,8 @@ end
 -- play (another scene has the camera, no body).
 local moment: Moments.TMoment? = nil
 local momentAt = 0
+-- How fast its lens goes, for what goes on from it to start at (handOver).
+local momentSpeed = Vector3.zero
 local escape: Escape.TEscape? = nil
 -- The run to the one pod before the escape (StationController.Board), until the escape takes it over.
 local boarding: Boarding.TRun? = nil
@@ -942,8 +944,25 @@ local function endMoment(made: Moments.TMoment)
 	Moments.Destroy(made)
 	showSelf()
 	UiFade.SetHidden(false)
-	DialogueController.Begin(Overlay.Bar)
+	-- Its bar is going: a line still up falls out with it.
+	DialogueController.End()
 	CameraController.Script(nil, (made.Body.Frame * CFrame.new(0, 1.5, -20)).Position)
+end
+
+-- The moment gone on from by the way to the one pod, nothing let go of between the two: the commander it plays, still
+-- drawn, its letterbox and how fast its lens goes. The player's own body stays hidden and held where it is.
+local function handOver(made: Moments.TMoment): Boarding.THeld
+	moment = nil
+	tagScene(nil)
+	Moments.Release(made)
+	return { Model = made.Model, Body = made.Body, Overlay = made.Overlay, EyeSpeed = momentSpeed, Shard = made.Shard }
+end
+
+-- `body`, the player's own that a moment hid and held still, let go of and shown.
+local function freeSelf(body: Model?)
+	local root = if body and body.Parent then body:FindFirstChild("HumanoidRootPart") else nil
+	if root and root:IsA("BasePart") then root.Anchored = false end
+	showSelf()
 end
 
 -- A moment gone where it is, its beats unsaid (another scene took the camera, or a new run started): `body` (the one it
@@ -953,10 +972,9 @@ local function dropMoment(made: Moments.TMoment, body: Model?)
 	moment = nil
 	tagScene(nil)
 	Moments.Destroy(made)
-	local root = if body and body.Parent then body:FindFirstChild("HumanoidRootPart") else nil
-	if root and root:IsA("BasePart") then root.Anchored = false end
-	showSelf()
+	freeSelf(body)
 	UiFade.SetHidden(false)
+	DialogueController.End()
 end
 
 -- Whether the station's scene (the intro, or the console's look at the station) has the camera.
@@ -1021,6 +1039,10 @@ function StationController.Moment(kind: Moments.TKind, spec: Moments.TArgs): boo
 		if moment ~= made then return camera.CFrame, camera.FieldOfView end
 		momentAt = os.clock()
 		local frame, fov, isOver = Moments.Step(made, if isFrozen then 0 else dt)
+		if dt > 0 then
+			local went = (frame.Position - camera.CFrame.Position) / dt
+			momentSpeed = if went.Magnitude > 60 then Vector3.zero else momentSpeed:Lerp(went, 1 - math.exp(-8 * dt))
+		end
 		local cannon = made.Cannon
 		if cannon then
 			tagScene(Scenes.OfCannon(cannon))
@@ -1047,14 +1069,29 @@ function StationController.PressMoment(): boolean
 	return true
 end
 
--- The shard thrown out of the T-Rex's armor flies to the commander over `flight` seconds: the Cannon's scene, if it
--- is up, has their hand go up and take it. Gives back where that hand is while the scene is up (nil once it is not).
-function StationController.ShardMoment(flight: number): () -> Vector3?
+-- The shard thrown out of the T-Rex's armor flies to the commander over `flight` seconds: the Cannon's scene, if it is
+-- up, has their hand go up and take it. Gives back where it is to sit in that hand while the scene is up (nil once it
+-- is not).
+function StationController.ShardMoment(flight: number): () -> CFrame?
 	local made = moment
 	local hand = if made then Moments.Shard(made, flight) else nil
-	return function(): Vector3?
+	return function(): CFrame?
 		return if hand and moment == made then hand() else nil
 	end
+end
+
+-- It got there: `model` is the scene's from now on, in that hand and then the other to the end of the escape. False
+-- with no scene to hold it.
+function StationController.HoldShard(model: Model): boolean
+	local made = moment
+	if not made then return false end
+	Moments.Caught(made, model)
+	return true
+end
+
+-- The commander flips the shard into the hand it is carried in, while the Cannon's scene holds on them.
+function StationController.FlipShard()
+	if moment then Moments.Flip(moment) end
 end
 
 -- The copy of the player that gets into the one pod made ahead of the run to it, while it falls: made as the run starts,
@@ -1065,7 +1102,11 @@ function StationController.WarmBoard()
 	local character = selfCharacter
 	if rider or not character then return end
 	Eyes.Warm()
+	-- Copied as it is drawn: under the Cannon's scene the body is hidden, what it wears switched off.
+	local isHidden = isSelfHidden
+	if isHidden then showSelf() end
 	rider, riderOf = Boarding.Rider(character), character
+	if isHidden then hideSelf() end
 end
 
 -- The one made ready for `character`, if it is still theirs; it is the caller's from here.
@@ -1082,25 +1123,39 @@ end
 -- The run to the one pod (between scenes 10 and 11, no prompt: the user's, 2026-12-20): from the moment its place is
 -- settled at `pod`, landing `landsIn` seconds from now and drawn at `where()` until then, the player's own body is run
 -- to its door (Boarding), the camera coming round behind them onto the escape's first shot, and `onIn` once the escape
--- is to take over, a few strides out. It takes the camera and the letterbox from it. False when it cannot play (a scene
--- has the camera, no body): `onIn` is called once the pod is down.
+-- is to take over, a few strides out. It takes the camera and the letterbox from it. Out of the Cannon's scene it is
+-- that scene's own commander who goes, never cut from: they flip the shard into the other hand and turn to the pod as
+-- the lens comes round behind them (the user's, 2026-12-23: cut to the live body there, it snapped round with the
+-- minigun in its hands). False when it cannot play (another scene has the camera, no body): `onIn` is called once the
+-- pod is down.
 function StationController.Board(pod: CFrame, landsIn: number, where: () -> Vector3, onIn: () -> ()): boolean
 	local character = selfCharacter
 	local root = if character then character:FindFirstChild("HumanoidRootPart") else nil
-	if boarding or escape or station or moment or not character or not root or not root:IsA("BasePart") then
+	if boarding or escape or station or not character or not root or not root:IsA("BasePart") then
 		task.delay(math.max(landsIn, 0) + 0.2, onIn)
 		return false
 	end
+	local held = if moment then handOver(moment) else nil
 	local camera = Workspace.CurrentCamera
-	local made =
-		Boarding.New(pod, character, root, camera.CFrame, camera.FieldOfView, landsIn, where, takeRider(character))
+	local made = Boarding.New(
+		pod,
+		character,
+		root,
+		camera.CFrame,
+		camera.FieldOfView,
+		landsIn,
+		where,
+		takeRider(character),
+		held
+	)
 	boarding = made
+	local body = if held then held.Body.Root else root
 	UiFade.SetHidden(true)
 	DialogueController.Begin(Overlay.Bar)
 	local isTold = false
 	CameraController.Script(function(dt: number): (CFrame, number)
 		if boarding ~= made then return camera.CFrame, camera.FieldOfView end
-		local frame, fov, isIn = Boarding.Step(made, root, if isFrozen then 0 else dt)
+		local frame, fov, isIn = Boarding.Step(made, body, if isFrozen then 0 else dt)
 		if isIn and not isTold then
 			isTold = true
 			task.defer(onIn)
@@ -1116,6 +1171,8 @@ local function endBoarding()
 	if not made then return end
 	boarding = nil
 	Boarding.End(made, true)
+	if made.Held then freeSelf(selfCharacter) end
+	DialogueController.End()
 	CameraController.Script(nil)
 	UiFade.SetHidden(false)
 end
@@ -1155,6 +1212,8 @@ function StationController.Escape(
 	boarding = nil
 	local character = selfCharacter
 	if moment then endMoment(moment) end
+	-- The server holds it on the pod's seat from here.
+	if run and run.Held then freeSelf(character) end
 	-- `tutorial scene <n>` past its start: run on to the scene's on its first frame, its line unsaid on the way.
 	local skipTo = if jumpScene then Scenes.EscapeAt(jumpScene) else nil
 	jumpScene = nil

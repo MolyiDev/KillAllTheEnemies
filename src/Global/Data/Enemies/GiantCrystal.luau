@@ -2,7 +2,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local EEnemiesIds = require(ReplicatedStorage.Types.Enums.Data.EEnemiesIds)
 local TData = require(ReplicatedStorage.Types.TData)
 
--- The giant crystal of the Break the Crystals mission (MissionsService/Kinds/Crystals): two fall at a time and raise the
+-- The giant crystal of the Break the Crystals mission (MissionsService/Kinds/Crystals): two come at a time and raise the
 -- dead round them until they are broken. It never moves or strikes; its health is a boss summon's (the wave's and the
 -- party's), never the crowd's: a swarm already leaves a player less time to shoot it. Drawn by
 -- MissionsController/Kinds/Crystals, never as a rig. Shot from any range. Its kill pays nothing (Tags.Cursed): the
@@ -11,7 +11,7 @@ local data: TData.TEnemy = {
 	Id = EEnemiesIds.GiantCrystal,
 	Name = "Giant Crystal",
 	Enabled = true,
-	Description = "Fell with the meteors. Wakes the dead round it until it is broken.",
+	Description = "Wakes the dead round it until it is broken.",
 	ModelName = "GiantCrystal",
 	AnimationSet = "EggSac",
 	Sounds = { Group = "Events", Hit = "CrystalHit", IsBloodless = true },

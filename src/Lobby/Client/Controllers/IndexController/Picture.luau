@@ -65,12 +65,23 @@ local FRAMINGS: { [string]: TFraming } = table.freeze({
 	SpiderQueen = table.freeze({ Yaw = REST_YAW, Fit = 1.65, Look = Vector2.new(-0.07, 0.13) }),
 	SpiderEggSac = table.freeze({ Yaw = REST_YAW, Fit = 1.11, Look = Vector2.new(0, -0.04) }),
 	Spiderling = table.freeze({ Yaw = REST_YAW, Fit = 2.71, Look = Vector2.new(-0.04, 0.51) }),
-	-- The Tomb Cat bounds leaning 42 degrees, so mid stride it is far ahead of its rest box; the Falcon Diver's wing
-	-- reaches past its side; the Fossil Guard walks hunched, its feet thrown ahead of its rest box. Each measured on its
-	-- capture (Assets/ui/rendered/live): inside the box, centred.
+	-- The Tomb Cat bounds leaning 42 degrees, so mid stride it is far ahead of its rest box. Measured on its capture
+	-- (Assets/ui/rendered/live): inside the box, centred.
 	MummyCat = table.freeze({ Yaw = REST_YAW, Fit = 1.02, Look = Vector2.new(-0.15, 0.01) }),
-	MummyFalcon = table.freeze({ Yaw = REST_YAW, Fit = 1.21, Look = Vector2.new(0.11, 0) }),
-	MummyFossil = table.freeze({ Yaw = REST_YAW, Fit = 1.04, Look = Vector2.new(-0.03, -0.055) }),
+	-- The dig's dinosaurs: a wingspan and a neck far longer than they stand tall. Measured the same way.
+	Pterodactyl = table.freeze({ Yaw = REST_YAW, Fit = 1.76, Look = Vector2.new(0.18, -0.05) }),
+	LongNeck = table.freeze({ Yaw = REST_YAW, Fit = 1.08, Look = Vector2.new(-0.106, -0.085) }),
+	-- The Spider Queen's cave family: legs and claws wider than a mummy stands tall, the Web Spinner's body over its feet.
+	-- Measured on their captures as well.
+	SkullCrawler = table.freeze({ Yaw = REST_YAW, Fit = 1.50, Look = Vector2.new(-0.097, -0.057) }),
+	BentMiner = table.freeze({ Yaw = REST_YAW, Fit = 1.23, Look = Vector2.new(0.029, -0.142) }),
+	BurstTick = table.freeze({ Yaw = REST_YAW, Fit = 1.22, Look = Vector2.new(0.058, -0.030) }),
+	CartCrab = table.freeze({ Yaw = REST_YAW, Fit = 2.05, Look = Vector2.new(-0.105, -0.048) }),
+	RockWorm = table.freeze({ Yaw = REST_YAW, Fit = 1.04, Look = Vector2.new(-0.033, -0.005) }),
+	NestWalker = table.freeze({ Yaw = REST_YAW, Fit = 1.59, Look = Vector2.new(-0.048, -0.077) }),
+	CrystalEye = table.freeze({ Yaw = REST_YAW, Fit = 1.17, Look = Vector2.new(-0.009, -0.080) }),
+	WebSpinner = table.freeze({ Yaw = REST_YAW, Fit = 1.33, Look = Vector2.new(-0.227, 0.427) }),
+	MinerBone = table.freeze({ Yaw = REST_YAW, Fit = 1.06, Look = Vector2.new(-0.021, -0.021) }),
 })
 -- A guard's glow (TEnemy.Glow) is its in-game Highlight's fill at this transparency: BossesCore.GLOW_TRANSPARENCY, a
 -- Game-place module.

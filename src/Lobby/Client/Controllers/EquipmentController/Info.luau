@@ -18,6 +18,7 @@ local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.
 local StatParts = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.StatParts)
 local TextFit = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TextFit)
 local TextSizeBoost = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TextSizeBoost)
+local Sentence = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Sentence)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
@@ -427,7 +428,7 @@ local function sureRow(state: Types.TEquipmentState, item: () -> any): { Instanc
 				FontFace = Font.DisplayBold,
 				TextSize = Layout.STAT_LABEL_TEXT,
 				TextYAlignment = Enum.TextYAlignment.Center,
-				TextColor3 = Palette.Lavender,
+				TextColor3 = Sentence.Color,
 				Text = "NEW PIECE GUARANTEED",
 				ZIndex = 5,
 			}),
@@ -860,7 +861,7 @@ function Info.Build(state: Types.TEquipmentState, actions: Types.TEquipmentActio
 							Vector2.new(Layout.DESCRIPTION_WIDTH, Layout.DESCRIPTION_HEIGHT)
 						)
 					end,
-					TextColor3 = Palette.Lavender,
+					TextColor3 = Sentence.Color,
 					TextWrapped = true,
 					RichText = true,
 					TextTransparency = function()

@@ -39,13 +39,12 @@ local UP = Vector3.yAxis
 
 local Tune = table.freeze({
 	-- The hole (Assets/models/TraderRobot/ChestHole/hole.py): its mouth's reach, how deep its lava lies, the shaft's
-	-- half width (the lid's seams), its slabs (how many, the turn of the first, how far they reach).
-	MOUTH = 4.9,
+	-- half width (the lid's seams), how far the floor is heaved up round it, and how many gaps are in that where nobody says.
+	MOUTH = 6.5,
 	LAVA_DEEP = 4.4,
-	SEAM = 6,
-	SLABS = 10,
-	SLAB_TURN = 0.3,
-	SLAB_REACH = 8,
+	SEAM = 8,
+	RIM_REACH = 10,
+	GAPS = 9,
 	-- Its light (VFX.md 86: a glow that stays peaks at 0.35, a flash at 0.8, never under 12 studs). It wakes to
 	-- RUMBLE_LIGHT over the rumble standing RUMBLE_UP over the floor (in the shaft it lit nothing seen), flashes to
 	-- BURST_LIGHT at the burst and eases down to OPEN_LIGHT over FLASH_SECONDS from down in the pit, breathing OPEN_BREATH
@@ -65,11 +64,11 @@ local Tune = table.freeze({
 	-- puffs a second.
 	SEAM_RATE = 60,
 	HOP_RATE = 26,
-	-- The burst's spikes, one up through each crack between two slabs from GAP_FROM to GAP_TO out, GAP_TALL tall,
-	-- leaning GAP_LEAN degrees out, standing GAP_HOLD and drawn back over GAP_SINK; a second, shorter one in each crack
+	-- The burst's spikes, one up through each gap between two plates of the floor from GAP_FROM to GAP_TO out, GAP_TALL tall,
+	-- leaning GAP_LEAN degrees out, standing GAP_HOLD and drawn back over GAP_SINK; a second, shorter one in each gap
 	-- further out. A spike's narrow foot is SPIKE_BURY of it under the floor (VFX.md 105).
-	GAP_FROM = 5.2,
-	GAP_TO = 6.4,
+	GAP_FROM = 6.7,
+	GAP_TO = 7.8,
 	GAP_TALL = NumberRange.new(5.5, 8.5),
 	GAP_OUTER = NumberRange.new(2.6, 4),
 	GAP_LEAN = 24,
@@ -113,6 +112,8 @@ local Tune = table.freeze({
 	BURST_EMBERS = 14,
 	CLOSE_DUST = 16,
 	CLOSE_SOOT = 6,
+	-- A plate of the floor slamming back down.
+	KNOCK_DUST = 3,
 	PIECES = 40,
 	SHAPES = 64,
 })
@@ -308,7 +309,7 @@ local function buildKit(): TKit
 	end
 
 	-- The pit: a box over the lava the open hole's embers rise out of.
-	local pit = newPart("Pit", Vector3.new(5.5, 0.4, 5.5))
+	local pit = newPart("Pit", Vector3.new(7, 0.4, 7))
 	local rising = newEmitter("Rising", Sprites.BLOCK, pit)
 	houseFire.Tongue(rising, {
 		Size = 0.5,
@@ -401,13 +402,21 @@ local SPIKES_SHORT = { "HellSpike3", "HellSpike4" }
 local FIRE = { "HellFire1", "HellFire2", "HellFire3" }
 local FIRE_ALL = { "HellFire1", "HellFire2", "HellFire3", "Deep1", "Deep2", "Deep3" }
 
--- A spike up through each crack between two slabs, and a shorter one further out in it.
-local function crackSpikes(mouth: CFrame)
+-- Evenly round, where no hole's own gaps are given.
+local function evenGaps(): { Vector3 }
+	local gaps = table.create(Tune.GAPS)
+	for k = 1, Tune.GAPS do
+		local turn = 2 * math.pi * k / Tune.GAPS
+		gaps[k] = Vector3.new(math.sin(turn), 0, math.cos(turn))
+	end
+	return gaps
+end
+
+-- A spike up through each of `gaps` (the ways between the floor's plates: brokenRim.Gaps), and a shorter one further out in it.
+local function crackSpikes(mouth: CFrame, gaps: { Vector3 })
 	local share = shapeShare()
-	for k = 0, Tune.SLABS - 1 do
+	for _, out in gaps do
 		if random:NextNumber() > share then continue end
-		local turn = 2 * math.pi * (k + 0.5) / Tune.SLABS + Tune.SLAB_TURN
-		local out = mouth:VectorToWorldSpace(Vector3.new(math.sin(turn), 0, math.cos(turn)))
 		local lean = math.rad(Tune.GAP_LEAN + random:NextNumber(-6, 8))
 		local reach = random:NextNumber(Tune.GAP_FROM, Tune.GAP_TO)
 		local delay = random:NextNumber(0, 0.06)
@@ -528,8 +537,8 @@ function chestHoleFx.Rumble(mouth: CFrame, floor: Color3, seconds: number)
 	end
 end
 
--- The floor bursts open: the slabs are thrown, spikes come up through their cracks and fire bursts out of the pit.
-function chestHoleFx.Burst(mouth: CFrame, floor: Color3)
+-- The floor bursts open: its plates heave up, spikes come up through the `gaps` between them and fire bursts out of the pit.
+function chestHoleFx.Burst(mouth: CFrame, floor: Color3, gaps: { Vector3 }?)
 	local current = hole
 	if not current or current.Mouth ~= mouth then
 		chestHoleFx.Rumble(mouth, floor, 0.05)
@@ -545,7 +554,7 @@ function chestHoleFx.Burst(mouth: CFrame, floor: Color3)
 	end
 	made.Lamp.CFrame = mouth * CFrame.new(0, -Tune.LAVA_DEEP + 1.2, 0)
 
-	crackSpikes(mouth)
+	crackSpikes(mouth, gaps or evenGaps())
 	tongues(
 		mouth,
 		math.ceil(Tune.GEYSER * shapeShare()),
@@ -559,7 +568,7 @@ function chestHoleFx.Burst(mouth: CFrame, floor: Color3)
 	emitAt(made.Embers, Tune.BURST_EMBERS, mouth.Position)
 	fxLater.Add(later, clock + 0.08, function()
 		emitAt(made.Soot, Tune.BURST_SOOT, mouth.Position + UP * 2)
-		dustAt(mouth, Tune.BURST_DUST, Tune.SLAB_REACH)
+		dustAt(mouth, Tune.BURST_DUST, Tune.RIM_REACH)
 	end)
 	made.Rising.Enabled = true
 end
@@ -581,7 +590,12 @@ function chestHoleFx.Whoosh(mouth: CFrame)
 	emitAt(kitOf().Embers, 6, mouth.Position)
 end
 
--- The slabs fall back and the floor closes over it: its fire sinks, dust out round the rim, a last breath of soot.
+-- A plate of the floor slams back down at `at`: dust out from under it.
+function chestHoleFx.Knock(at: Vector3)
+	emitAt(kitOf().Dust, Tune.KNOCK_DUST, at + UP * 0.4)
+end
+
+-- The plates fall back and the floor closes over it: its fire sinks, dust out round the rim, a last breath of soot.
 function chestHoleFx.Close(mouth: CFrame)
 	local current = hole
 	if not current or current.ClosedAt then return end
@@ -591,7 +605,7 @@ function chestHoleFx.Close(mouth: CFrame)
 	for _, seep in made.SeamEmitters do
 		seep.Enabled = false
 	end
-	dustAt(mouth, Tune.CLOSE_DUST, Tune.SLAB_REACH - 1)
+	dustAt(mouth, Tune.CLOSE_DUST, Tune.RIM_REACH - 1.5)
 	emitAt(made.Soot, Tune.CLOSE_SOOT, mouth.Position + UP * 0.5)
 end
 

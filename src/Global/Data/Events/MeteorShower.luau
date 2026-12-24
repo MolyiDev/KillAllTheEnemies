@@ -3,12 +3,12 @@ local EEventsIds = require(ReplicatedStorage.Types.Enums.Data.EEventsIds)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local TData = require(ReplicatedStorage.Types.TData)
 
--- The meteor shower (EventsService/Kinds/Meteor).
+-- The meteor shower (EventsService/Kinds/Meteor); under a rock roof it is a rain of crystals, and the HUD says CRYSTAL RAIN.
 local data: TData.TEvent = {
 	Id = EEventsIds.MeteorShower,
 	Name = "Meteor Shower",
 	Enabled = true,
-	Description = "Meteors rain down where the floor glows. A few leave a crystal to mine for Gold and Gems before it bursts.",
+	Description = "Meteors, or crystals off a cave's roof, crash down where the floor glows. Mine the ones that stand for Gold and Gems before they burst.",
 	IndexTags = { "FALLING ROCKS", "CRYSTALS" },
 	Icon = EIcons.MeteorShower,
 	Picture = {

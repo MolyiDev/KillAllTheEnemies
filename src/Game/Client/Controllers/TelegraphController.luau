@@ -40,6 +40,8 @@ local TelegraphController = {}
 -- A warning shown for a body's attack (casterId, ETelegraphs kind, centre, yaw, size, width, seconds, the warning's id):
 -- what the body throws, dives or runs down onto it is drawn by whoever listens (EnemiesController, a mummy's moves).
 TelegraphController.OnShown = Signal.new()
+-- (id): a warning taken back before its time (its caster thrown off its blow, or killed), after OnShown gave it.
+TelegraphController.OnTakenBack = Signal.new()
 
 -- Measured against the map's floors (VFX.md section 15): red vanishes on the track, and violet is the hits' colour.
 -- Above 1 brightens a Texture, the way a Decal's Color3 does.
@@ -809,6 +811,7 @@ function TelegraphController.End(id: number)
 		telegraph.StateElapsed = 0
 		mapSweeps(telegraph, 0, 0, 0, 0)
 		fizzle(telegraph)
+		TelegraphController.OnTakenBack:Fire(id)
 		return
 	end
 

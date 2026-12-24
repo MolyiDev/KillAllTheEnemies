@@ -1,7 +1,7 @@
 -- The mummies' own moments (Data/Enemies: the tomb's family), in the house look (VFX.md 30, 68): the sand a body throws
 -- up as it climbs out of the floor (TEnemy.RiseSeconds), the sparks off the Sarcophagus Guard's lid when a blow from
 -- in front glances off it (TEnemy.FrontGuard), the strips of linen an Embalmer winds out to the graves it raises
--- (its Wrap), the Falcon Diver's dive, slam, daze and climb, the Guard's charge and skid, the Cursed Priest's orb and
+-- (its Wrap), a dazed body's stars, the Guard's charge and skid, the Cursed Priest's orb and
 -- the curse fire it bursts into, and the Stone Colossus's stamp and its rock: the floor smashed, the boulder hauled
 -- out of it, its seams beating open alight as it is swung, flown, and thrown apart in its plates where it lands
 -- (mummyMoves times them). Built in code from the house sprites, the rock the place's model
@@ -35,14 +35,15 @@ local Tune = table.freeze({
 	SAND_PALE = Color3.fromRGB(238, 216, 168),
 	SAND = Color3.fromRGB(206, 172, 116),
 	SAND_DEEP = Color3.fromRGB(122, 92, 58),
+	-- The Spider Cave's floor, for the family that climbs out of it (Rise and RiseBeats with isRock).
+	ROCK_PALE = Color3.fromRGB(142, 170, 190),
+	ROCK = Color3.fromRGB(85, 114, 136),
+	ROCK_DEEP = Color3.fromRGB(34, 48, 62),
 	GOLD_PALE = Color3.fromRGB(255, 240, 190),
 	GOLD = Color3.fromRGB(255, 186, 52),
 	GOLD_DEEP = Color3.fromRGB(176, 92, 18),
 	LINEN = Color3.fromRGB(226, 206, 166),
-	-- The falcon's slate feathers, the Priest's curse (its crystals' blue, ending in indigo), the Colossus's granite.
-	FEATHER_PALE = Color3.fromRGB(150, 162, 196),
-	FEATHER = Color3.fromRGB(88, 100, 132),
-	FEATHER_DEEP = Color3.fromRGB(40, 46, 70),
+	-- The Priest's curse (its crystals' blue, ending in indigo), the Colossus's granite.
 	CURSE_HOT = Color3.fromRGB(228, 250, 255),
 	CURSE = Color3.fromRGB(80, 196, 255),
 	CURSE_DEEP = Color3.fromRGB(70, 58, 204),
@@ -55,19 +56,10 @@ local Tune = table.freeze({
 	TEAL = Color3.fromRGB(34, 220, 198),
 	TEAL_DEEP = Color3.fromRGB(14, 136, 140),
 	TEAL_DARK = Color3.fromRGB(10, 66, 82),
-	-- A dive's slam: bars on the first frame, the flat ring's throws, sand, grains, feathers, sparks; a daze's stars
-	-- (three round the head, a step apart, every DAZE_EVERY); a climb's sand and feathers.
-	SLAM_BARS = 10,
-	SLAM_RING = 3,
-	SLAM_SAND = 10,
-	SLAM_GRAINS = 14,
-	SLAM_FEATHERS = 16,
-	SLAM_SPARKS = 8,
+	-- A daze's stars: three round the head, a step apart, every DAZE_EVERY.
 	DAZE_EVERY = 0.11,
 	DAZE_RADIUS = 1.1,
 	DAZE_TURN = 0.9,
-	CLIMB_RING = 2,
-	CLIMB_FEATHERS = 5,
 	-- A charge: the sand and grit kicked back each step of the run, sparks off the lid's foot, and the skid's plume.
 	KICK_SAND = 3,
 	KICK_GRAINS = 2,
@@ -338,6 +330,20 @@ local function build(): Attachment
 	grains.Color = colors(Tune.SAND, Tune.SAND_DEEP)
 	grains.LightEmission = 0
 
+	-- The same two out of the cave's rock.
+	local rock = sand:Clone()
+	rock.Name = "Rock"
+	rock.Color = colors(Tune.ROCK_PALE, Tune.ROCK, Tune.ROCK_DEEP)
+	scaledEmitters.Add(particles, rock)
+	rock.Parent = made
+	bursts.Rock = rock
+	local gravel = grains:Clone()
+	gravel.Name = "Gravel"
+	gravel.Color = colors(Tune.ROCK, Tune.ROCK_DEEP)
+	scaledEmitters.Add(particles, gravel)
+	gravel.Parent = made
+	bursts.Gravel = gravel
+
 	-- Sparks off the lid's gold: streaks that fly, slow and hang a moment before they go (VFX.md 69).
 	local sparks = newEmitter("Sparks", Sprites.BLOCK, made)
 	sparks.Orientation = Enum.ParticleOrientation.VelocityParallel
@@ -362,32 +368,6 @@ local function build(): Attachment
 	dust.Color = colors(Tune.SAND_PALE, Tune.SAND)
 	dust.LightEmission = 0
 
-	-- Long gold bars on a slam's first frame, gone before they slow (VFX.md 69).
-	local bars = newEmitter("Bars", Sprites.BLOCK, made)
-	bars.EmissionDirection = Enum.NormalId.Top
-	bars.SpreadAngle = Vector2.new(70, 70)
-	bars.Orientation = Enum.ParticleOrientation.VelocityParallel
-	bars.Squash = numbers({ 0, -3.2, 1, -1.6 })
-	bars.Lifetime = NumberRange.new(0.1, 0.16)
-	bars.Speed = NumberRange.new(60, 95)
-	bars.Drag = 10
-	bars.Size = numbers({ 0, 0.6, 1, 0.3 })
-	bars.Color = colors(Tune.GOLD_PALE, Tune.GOLD, Tune.GOLD_DEEP)
-	bars.LightEmission = 1
-	bars.Brightness = 1.5
-
-	-- Feathers shaken loose: thrown, then drifting down turning.
-	local feathers = newEmitter("Feathers", Sprites.BLOCK, made)
-	feathers.EmissionDirection = Enum.NormalId.Top
-	feathers.SpreadAngle = Vector2.new(80, 80)
-	feathers.Lifetime = NumberRange.new(1, 1.6)
-	feathers.Speed = NumberRange.new(9, 17)
-	feathers.Drag = 3.5
-	feathers.Acceleration = Vector3.new(0, -4, 0)
-	feathers.Size = numbers({ 0, 0.9, 0.8, 0.7, 1, 0 })
-	feathers.Color = colors(Tune.FEATHER_PALE, Tune.FEATHER, Tune.FEATHER_DEEP)
-	feathers.LightEmission = 0
-
 	-- A daze's stars over the head, put down in a turning ring.
 	local stars = newEmitter("Stars", Sprites.BLOCK, made)
 	stars.Lifetime = NumberRange.new(0.28, 0.34)
@@ -397,7 +377,7 @@ local function build(): Attachment
 	stars.LightEmission = 1
 	stars.Brightness = 1.4
 
-	-- Wind streaking off a body diving or running, along its way.
+	-- Wind streaking off a body running, along its way.
 	local wind = newEmitter("Wind", Sprites.BLOCK, made)
 	wind.EmissionDirection = Enum.NormalId.Top
 	wind.SpreadAngle = Vector2.new(6, 6)
@@ -566,6 +546,7 @@ local function buildRing(): Part
 		attachment.CFrame = CFrame.Angles(0, (way - 1) / Tune.RING_WAYS * 2 * math.pi, 0)
 		attachment.Parent = holder
 		newThrow("RingSand", Tune.SAND, Tune.SAND_DEEP, 0, 0.45, attachment)
+		newThrow("RingRock", Tune.ROCK_PALE, Tune.ROCK_DEEP, 0, 0.6, attachment)
 		newThrow("RingCurse", Tune.CURSE, Tune.CURSE_DEEP, 0.5, 0.45, attachment)
 		-- Grey on the sand it lands on reads only near solid.
 		newThrow("RingGranite", Tune.GRANITE_PALE, Tune.GRANITE_DEEP, 0, 0.7, attachment)
@@ -605,16 +586,17 @@ local function emit(name: string, count: number, at: Vector3, direction: Vector3
 end
 
 -- A body `height` studs tall climbing out of the floor at `feet`: sand heaved up round it and grains falling back.
-function mummyFx.Rise(feet: Vector3, height: number)
+-- Out of the cave's rock with `isRock`.
+function mummyFx.Rise(feet: Vector3, height: number, isRock: boolean?)
 	local scale = math.clamp(height / 5, 0.7, 2)
-	emit("Sand", math.round(Tune.RISE_PUFFS * scale), feet + Vector3.yAxis * 0.3)
-	emit("Grains", math.round(Tune.RISE_GRAINS * scale), feet + Vector3.yAxis * 0.2)
+	emit(if isRock then "Rock" else "Sand", math.round(Tune.RISE_PUFFS * scale), feet + Vector3.yAxis * 0.3)
+	emit(if isRock then "Gravel" else "Grains", math.round(Tune.RISE_GRAINS * scale), feet + Vector3.yAxis * 0.2)
 end
 
 -- The beats of a body of `set` climbing out of the floor (riseBeats), `root` its ground frame (riseBeats' X and Z are
 -- along its own: the body faces its ZVector), `age` seconds into its rise: the sand each hand, foot, lid or staff throws
 -- up as it breaks the floor or lands on it, each at its moment on the enemy clock. Beats already past are skipped.
-function mummyFx.RiseBeats(set: string, root: CFrame, age: number)
+function mummyFx.RiseBeats(set: string, root: CFrame, age: number, isRock: boolean?)
 	local beats = riseBeats[set]
 	if not beats then return end
 	for _, beat in beats do
@@ -622,11 +604,11 @@ function mummyFx.RiseBeats(set: string, root: CFrame, age: number)
 		local at = root:PointToWorldSpace(Vector3.new(beat.X, 0, beat.Z))
 		local size = beat.Size
 		fxLater.Add(calls, clock + beat.At - age, function()
-			emit("Sand", math.round(Tune.BEAT_PUFFS * size), at + Vector3.yAxis * 0.25)
-			emit("Grains", math.round(Tune.BEAT_GRAINS * size), at + Vector3.yAxis * 0.15)
+			emit(if isRock then "Rock" else "Sand", math.round(Tune.BEAT_PUFFS * size), at + Vector3.yAxis * 0.25)
+			emit(if isRock then "Gravel" else "Grains", math.round(Tune.BEAT_GRAINS * size), at + Vector3.yAxis * 0.15)
 			if size >= Tune.BEAT_RING_FROM then
 				local scale = if size > Tune.BEAT_RING_FULL_FROM then 1 else Tune.BEAT_RING_SMALL
-				ring("RingSand", 1, at + Vector3.yAxis * 0.15, scale)
+				ring(if isRock then "RingRock" else "RingSand", 1, at + Vector3.yAxis * 0.15, scale)
 			end
 		end)
 	end
@@ -704,20 +686,6 @@ function mummyFx.Strip(hands: Vector3, grave: Vector3, seconds: number)
 	end)
 end
 
--- A diving body slamming into the floor at `at` (`scale` its size against R6's): gold bars and sparks on the first
--- frame, the floor thrown flat round it and heaved up, grains, and feathers shaken loose drifting down.
-function mummyFx.Slam(at: Vector3, scale: number)
-	local up = at + Vector3.yAxis * 0.3
-	emit("Bars", math.round(Tune.SLAM_BARS * scale), up)
-	emit("Sparks", math.round(Tune.SLAM_SPARKS * scale), up, Vector3.yAxis)
-	ring("RingSand", Tune.SLAM_RING, at + Vector3.yAxis * 0.2, scale)
-	emit("Sand", math.round(Tune.SLAM_SAND * scale), up)
-	emit("Grains", math.round(Tune.SLAM_GRAINS * scale), up)
-	fxLater.Add(calls, clock + 0.05, function()
-		emit("Feathers", math.round(Tune.SLAM_FEATHERS * scale), at + Vector3.yAxis * 1.5)
-	end)
-end
-
 -- Stars turning round a dazed head at `head` for `seconds`.
 function mummyFx.Daze(head: Vector3, seconds: number)
 	local turn = 0
@@ -734,12 +702,6 @@ function mummyFx.Daze(head: Vector3, seconds: number)
 		turn += Tune.DAZE_TURN
 		at += Tune.DAZE_EVERY
 	end
-end
-
--- A body beating up off the floor at `feet`: the floor blown flat round it and feathers.
-function mummyFx.Climb(feet: Vector3)
-	ring("RingSand", Tune.CLIMB_RING, feet + Vector3.yAxis * 0.2, 0.7)
-	emit("Feathers", Tune.CLIMB_FEATHERS, feet + Vector3.yAxis * 1.2)
 end
 
 -- Wind streaking off a body at `at` moving along `direction` (its speed's way).

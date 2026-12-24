@@ -11,6 +11,7 @@ local Workspace = game:GetService("Workspace")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local vide = require(ReplicatedStorage.Packages.vide)
 local GamepadController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.GamepadController)
+local Kept = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Kept)
 local LoadingGate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.LoadingGate)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
@@ -156,9 +157,15 @@ end
 TitleToastController.TOP = Toast.TOP
 
 TitleToastController.OnStart = function()
-	vide.mount(function()
-		return Toast.Build(state, actions)
-	end, LocalPlayer:WaitForChild("PlayerGui"))
+	Kept.Mount(
+		function()
+			return Toast.Build(state, actions)
+		end,
+		LocalPlayer:WaitForChild("PlayerGui"),
+		function(): boolean
+			return state.ShownAt() > -math.huge
+		end
+	)
 
 	RunService.PreRender:Connect(frameLabel("TitleToastController", function()
 		local now = UiClock.Now()

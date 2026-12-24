@@ -1,0 +1,325 @@
+-- The Rock Worm as this client draws it: out of sight while it hunts under the floor, only the ridge it pushes up seen
+-- (the server's legs of its way, told to everybody: nobody holds a body down there), then the burst, its hole, its blows
+-- and its way back down. What each throws is wormFx's.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Workspace = game:GetService("Workspace")
+local EnemiesController = require(script.Parent.Parent.Parent.EnemiesController)
+local creatureFx = require(script.Parent.Parent.Parent.Parent.Utils.creatureFx)
+local loopCue = require(script.Parent.Parent.Parent.Parent.Utils.loopCue)
+local wormFx = require(script.Parent.Parent.Parent.Parent.Utils.wormFx)
+local Types = require(script.Parent.Parent.Types)
+local setAimPieces = require(ReplicatedStorage.Shared.Utils.setAimPieces)
+local wormTune = require(ReplicatedStorage.Shared.Utils.wormTune)
+local EnemyWorldRef = require(ReplicatedStorage.GlobalShared.ECS.References.EnemyWorldRef)
+local ECreatureActs = require(ReplicatedStorage.Types.Enums.ECreatureActs)
+local TData = require(ReplicatedStorage.Types.TData)
+
+local FLAT = Vector3.new(1, 0, 1)
+
+local Tune = table.freeze({
+	-- A step of its ridge every this many studs, drawn this near the camera's focus.
+	RIDGE_STEP = 1.7,
+	RIDGE_SEEN = 110,
+	-- Behind the server by more than this (seconds of its way not drawn yet), it is drawn catching up.
+	BEHIND = 0.35,
+	-- A trail told of no more is forgotten after this.
+	TRAIL_KEPT = 2.5,
+	-- The nearest one is heard and felt from this near.
+	HEARD = 70,
+	FELT = 18,
+	RUMBLE_EVERY = 0.13,
+	-- Its throat breathes and its body sheds crumbs this often as it hauls back, from this share of the wind-up on.
+	HAUL_EVERY = 0.07,
+	HAUL_FROM = 0.3,
+	HAUL_TO = 0.86,
+	-- The heaves of its Strike before the one that frees it, seconds into it.
+	TUGS = table.freeze({ 1.2, 1.45 }),
+	WOUND_EVERY = 0.07,
+	-- Its Burrow clip's pulls.
+	PULLS = table.freeze({ 0.05, 0.33, 0.58 }),
+	-- Its Death clip's landings: when, and how hard.
+	DEATH_BEATS = table.freeze({
+		table.freeze({ 1.3, 0.8 }),
+		table.freeze({ 1.38, 1 }),
+		table.freeze({ 1.62, 0.5 }),
+	}),
+	-- A dead one's hole stays under it until it has sunk; one blown apart leaves it a moment.
+	DEATH_SHUTS = 3.6,
+	GONE_SHUTS = 0.5,
+})
+
+type TLeg = { From: Vector3, To: Vector3, Seconds: number, At: number }
+type TTrail = { Legs: { TLeg }, Head: Vector3, Walked: number, Steps: number, QuietFor: number }
+type TWorm = {
+	Hole: wormFx.TWormHole?,
+	-- Counts its moves, so what one owes is dropped once another has begun or it is gone.
+	Move: number,
+	-- The move it is hauling back for: its wind-up's end on this clock, and how long it is.
+	BlowAt: number,
+	Windup: number,
+	NextHaul: number,
+	IsStuck: boolean,
+	NextWound: number,
+}
+
+local worms: { [number]: TWorm } = {}
+local trails: { [number]: TTrail } = {}
+local trailLoop = loopCue.New()
+local clock = 0
+local nextRumble = 0
+
+local function setPieces(id: number, isStuck: boolean)
+	local entity = EnemyWorldRef:Search(id)
+	if entity then setAimPieces(entity, if isStuck then wormTune.STUCK else nil) end
+end
+
+-- Out of sight at once; under the floor it is sent no more places, so EnemiesController parks it (its clips stopped, out of
+-- every aim) a second later. Up again it is a new arrival, with neither.
+local function hide(id: number)
+	EnemiesController.Hide(id, true)
+	EnemiesController.Hush(id, true)
+end
+
+local function footOf(id: number): (Vector3?, Vector3)
+	local ground = EnemiesController.GetCFrame(id)
+	if not ground then return nil, Vector3.zAxis end
+	local ahead = ground.ZVector * FLAT
+	return ground.Position, if ahead.Magnitude > 1e-3 then ahead.Unit else Vector3.zAxis
+end
+
+-- `run` `seconds` from now if worm `id` is still in the move it is in now.
+local function later(id: number, seconds: number, run: (worm: TWorm) -> ())
+	local worm = worms[id]
+	if not worm then return end
+	local move = worm.Move
+	creatureFx.Later(seconds, function()
+		if worms[id] == worm and worm.Move == move then run(worm) end
+	end)
+end
+
+-- Where its jaws are in the floor.
+local function biteOf(id: number): (Vector3?, Vector3?)
+	local foot, ahead = footOf(id)
+	if not foot then return nil, nil end
+	return foot + ahead * wormTune.BITE_AHEAD, foot
+end
+
+local function strike(id: number, delay: number)
+	later(id, delay, function(worm)
+		worm.IsStuck = true
+		setPieces(id, true)
+		local bite, foot = biteOf(id)
+		if bite and foot then wormFx.Bite(bite, foot) end
+	end)
+	for _, at in Tune.TUGS do
+		later(id, at, function()
+			local bite = biteOf(id)
+			if bite then wormFx.Tug(bite) end
+		end)
+	end
+	later(id, wormTune.TEARS_AT, function(worm)
+		worm.IsStuck = false
+		setPieces(id, false)
+		local bite, foot = biteOf(id)
+		if not bite or not foot then return end
+		EnemiesController.Say(id, "TearOut", bite)
+		wormFx.Tear(bite, foot)
+	end)
+end
+
+local function lunge(id: number, delay: number)
+	later(id, delay, function()
+		local head = EnemiesController.BoneOf(id, "Head")
+		local foot = footOf(id)
+		if head and foot then wormFx.Snap(head, foot) end
+	end)
+end
+
+-- Its way along its legs this frame: a step of the ridge every RIDGE_STEP studs of it.
+local function walkTrail(trail: TTrail, dt: number, focus: Vector3)
+	local owed = 0
+	for _, leg in trail.Legs do
+		owed += leg.Seconds - leg.At
+	end
+	local left = dt * math.max(owed / Tune.BEHIND, 1)
+	while left > 0 do
+		local leg = trail.Legs[1]
+		if not leg then return end
+		local step = math.min(left, leg.Seconds - leg.At)
+		leg.At += step
+		left -= step
+		local isDone = leg.At >= leg.Seconds - 1e-4
+		local head = if isDone then leg.To else leg.From:Lerp(leg.To, leg.At / leg.Seconds)
+		local way = (leg.To - leg.From) * FLAT
+		trail.Walked += ((head - trail.Head) * FLAT).Magnitude
+		trail.Head = head
+		if isDone then table.remove(trail.Legs, 1) end
+		if way.Magnitude < 1e-3 or (head - focus).Magnitude > Tune.RIDGE_SEEN then
+			trail.Walked = 0
+			continue
+		end
+		way = way.Unit
+		while trail.Walked >= Tune.RIDGE_STEP do
+			trail.Walked -= Tune.RIDGE_STEP
+			trail.Steps += 1
+			wormFx.Ridge(head - way * trail.Walked, way, trail.Steps)
+		end
+	end
+end
+
+local function stepTrails(dt: number)
+	local camera = Workspace.CurrentCamera
+	if not camera then return end
+	local focus = camera.Focus.Position
+	local nearest: TTrail? = nil
+	local nearestAt = Tune.HEARD
+	for id, trail in trails do
+		if #trail.Legs == 0 then
+			trail.QuietFor += dt
+			if trail.QuietFor > Tune.TRAIL_KEPT then trails[id] = nil end
+			continue
+		end
+		trail.QuietFor = 0
+		walkTrail(trail, dt, focus)
+		local distance = (trail.Head - focus).Magnitude
+		if distance >= nearestAt then continue end
+		nearest, nearestAt = trail, distance
+	end
+
+	-- One voice for them all, on the nearest: a cue apiece would be a roar.
+	local at = if nearest then nearest.Head else focus
+	loopCue.Ease(trailLoop, "Enemies.RockWorm", "Trail", at, if nearest then 1 else 0, 1, 7, dt)
+	local sound = trailLoop.Sound
+	local host = if sound then sound.Parent else nil
+	if nearest and host and host:IsA("Attachment") then host.WorldPosition = at end
+	if nearest and nearestAt < Tune.FELT and clock >= nextRumble then
+		nextRumble = clock + Tune.RUMBLE_EVERY
+		creatureFx.Shake(at, 0.4, Tune.FELT * 1.3)
+	end
+end
+
+local RockWorm: Types.TCreatureKind = {
+	Added = function(id: number, _: TData.TEnemy, at: Vector3, state: number, isArriving: boolean)
+		if state == wormTune.UNDER then
+			hide(id)
+			return
+		end
+
+		trails[id] = nil
+		local worm: TWorm = {
+			Hole = wormFx.Open(at, if isArriving then wormTune.BREAKS_AT - 0.05 else 0),
+			Move = 0,
+			BlowAt = 0,
+			Windup = 0,
+			NextHaul = 0,
+			IsStuck = false,
+			NextWound = 0,
+		}
+		worms[id] = worm
+		if isArriving then EnemiesController.Say(id, "Burst", at) end
+	end,
+	Removed = function(id: number, at: Vector3?, isKilled: boolean)
+		local worm = worms[id]
+		if not worm then return end
+		worms[id] = nil
+		local model = if isKilled then EnemiesController.GetModel(id) else nil
+		local hole = worm.Hole
+		if not model or not at then
+			if hole then wormFx.Shut(hole, Tune.GONE_SHUTS) end
+			return
+		end
+
+		-- Its corpse, if it leaves one (a blow that blows it apart does not), is on its rig: where its head is says so.
+		local head = model:FindFirstChild("Head", true)
+		local function headAt(): Vector3?
+			if not head or not head:IsA("Bone") then return nil end
+			local spot = head.TransformedWorldCFrame.Position
+			return if (spot - at).Magnitude < 24 then spot else nil
+		end
+		if head and head:IsA("Bone") and headAt() then wormFx.Die(head.TransformedWorldCFrame) end
+		creatureFx.Later(0.1, function()
+			if hole then wormFx.Shut(hole, if headAt() then Tune.DEATH_SHUTS else Tune.GONE_SHUTS) end
+		end)
+		for _, beat in Tune.DEATH_BEATS do
+			creatureFx.Later(beat[1], function()
+				local spot = headAt()
+				if spot then wormFx.Slam(Vector3.new(spot.X, at.Y, spot.Z), at, beat[2]) end
+			end)
+		end
+	end,
+	State = function(id: number, state: number)
+		if state ~= wormTune.UNDER then return end
+		local worm = worms[id]
+		worms[id] = nil
+		if worm and worm.Hole then wormFx.Shut(worm.Hole, 0) end
+		hide(id)
+	end,
+	AttackStarted = function(id: number, index: number, attack: TData.TEnemyAttack)
+		local worm = worms[id]
+		if not worm then return end
+		worm.Move += 1
+		worm.IsStuck = false
+		worm.BlowAt = clock + attack.Delay
+		worm.Windup = attack.Delay
+		if index == wormTune.STRIKE then
+			strike(id, attack.Delay)
+		else
+			lunge(id, attack.Delay)
+		end
+	end,
+	Acted = function(id: number, act: number, at: Vector3, to: Vector3, seconds: number)
+		if act == ECreatureActs.WormTrail then
+			local trail = trails[id]
+			if not trail then
+				trail = { Legs = {}, Head = at, Walked = 0, Steps = 0, QuietFor = 0 }
+				trails[id] = trail
+			end
+			table.insert(trail.Legs, { From = at, To = to, Seconds = math.max(seconds, 1 / 60), At = 0 })
+		elseif act == ECreatureActs.WormBoil then
+			wormFx.Boil(at, 4.6, seconds)
+			-- Told to everybody, as the trail is: who was not shown its body yet still sees the floor go.
+			creatureFx.Later(seconds, function()
+				wormFx.Burst(at)
+			end)
+		elseif act == ECreatureActs.WormSink then
+			local worm = worms[id]
+			if not worm then return end
+			worm.Move += 1
+			worm.BlowAt = 0
+			EnemiesController.Say(id, "Sink", at)
+			for _, pull in Tune.PULLS do
+				later(id, pull, function()
+					wormFx.Pull(at, false)
+				end)
+			end
+			later(id, wormTune.CROWN_UNDER, function()
+				wormFx.Pull(at, true)
+				if worm.Hole then wormFx.Shut(worm.Hole, 0.05) end
+			end)
+		end
+	end,
+	Hurt = function(id: number, at: Vector3, from: Vector3?): boolean
+		local worm = worms[id]
+		if not worm or not worm.IsStuck or clock < worm.NextWound then return false end
+		worm.NextWound = clock + Tune.WOUND_EVERY
+		local neck = EnemiesController.BoneOf(id, "Mid")
+		wormFx.Wound(if neck then neck.Position else at, from)
+		return false
+	end,
+	Step = function(dt: number)
+		clock += dt
+		for id, worm in worms do
+			if worm.BlowAt <= clock or clock < worm.NextHaul then continue end
+			local u = 1 - (worm.BlowAt - clock) / worm.Windup
+			if u < Tune.HAUL_FROM or u > Tune.HAUL_TO then continue end
+			worm.NextHaul = clock + Tune.HAUL_EVERY
+			local head = EnemiesController.BoneOf(id, "Head")
+			local foot = footOf(id)
+			if head and foot then wormFx.Haul(head, foot, u) end
+		end
+		stepTrails(dt)
+		wormFx.Step(dt)
+	end,
+}
+
+return RockWorm

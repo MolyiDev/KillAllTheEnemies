@@ -1,61 +1,16 @@
 -- A worn set for the balance tools (PlanEquipment.md section 10): what each boss's whole set does in a wave
 -- (crowd.luau's fight calls its hooks) and on a boss (run.luau), and the player's own health through it, so sets of
 -- different roles are compared by what they carry a run to: a wave's seconds, the health its blows take, the downs.
--- The Tyrant is played on the game's numbers (TricksCore, its pieces' data). The Brood is played on BROOD, which holds
--- the game's numbers since its tricks were built (2026-12-04: TricksCore.TRICKS Impale, Bite, SilkTrail, the Queen's
--- Fangs' poison mark): change both together.
+-- Both are played on the game's numbers (TricksCore, the pieces' data), but for the silk's reach.
 -- How a standing player plays a trick: a stomp the moment one is ready and a body is in its reach (a jump in place),
 -- the roar when a blow leaves them under its share. A player who never moves lays no trail, so the Brood's silk is a
 -- reach round them where the bodies chasing a moving player walk on it (SILK_REACH).
--- BROOD's numbers can be tried without an edit: BROOD="SILK_REACH=0,POISON_STRENGTH=0.002" in the environment.
+-- The Brood's numbers can be tried without an edit: BROOD="SILK_REACH=0,POISON_STRENGTH=0.002" in the environment, and the
+-- Tyrant's by their trick: TYRANT="BoneShield.GROW=12,Stomp.GUN_SECONDS=1.2".
 --   local Worn = require("./worn")(H);  Worn.New("Tyrant") / Worn.New("Brood") / Worn.New(nil)
 local process = require("@lune/process")
 
 local DT = 0.05
-
--- The Spider Queen's Brood set, as the game has it (TricksCore.TRICKS Impale, Bite, SilkTrail; the user's changes of
--- 2026-12-04: the legs themselves stab, as far as a blade reaches, and bring a body gone down within their reach to the
--- Fangs, one at a time; running lays webs).
-local BROOD = {
-	-- Spider Legs: a stab every STAB_EVERY s at the nearest body whose near side is within STAB_RADIUS for STAB_SHARE
-	-- of the gun's damage a second (TricksCore's STAB_GUN_SECONDS).
-	STAB_EVERY = 0.4,
-	STAB_RADIUS = 6.5,
-	STAB_SHARE = 0.1,
-	-- Every IMPALE_KILLS kills every body within IMPALE_RADIUS takes IMPALE_SHARE of
-	-- the gun's damage a second, placed to put the set a little over the Tyrant (Balance.md section 11).
-	IMPALE_KILLS = 20,
-	IMPALE_RADIUS = 12,
-	IMPALE_SHARE = 0.4,
-	-- Queen's Fangs: a body killed within BITE_RADIUS has its head taken by the legs and eaten, one every BITE_EAT s (a
-	-- body killed meanwhile is let be): BITE_HEAL health back and BITE_STACK damage for BITE_SECONDS, at most
-	-- BITE_MOST. Every hit of the gun poisons. (Every body within 10, for 3 health and
-	-- 3%, before: a quarter as many bites, each worth five times the health, keep the set's sustain.)
-	BITE_RADIUS = 6.5,
-	BITE_EAT = 1.1,
-	BITE_HEAL = 18,
-	BITE_STACK = 0.05,
-	BITE_SECONDS = 5,
-	BITE_MOST = 0.3,
-	-- A poison stack's share of the body's max health a second (TDebuffMark.Strength). The plan gives none. A boss takes
-	-- it on its whole health, so this is the number that moves a boss fight most (0.005 cut the Spider Queen's from
-	-- 4:00 to 2:29 with the average hand).
-	POISON_STRENGTH = 0.002,
-	POISON_DAMAGE = 0.15, -- the Fangs' +15% poison damage
-	-- Silk Boots: a body on the silk walks at 1 - SILK_SLOW for SILK_SECONDS (never a boss); bodies within SILK_REACH
-	-- of the player stand for the ones on a moving player's trail (a guess: about the last second of their walk).
-	SILK_SLOW = 0.4,
-	SILK_SECONDS = 1.5,
-	SILK_REACH = 15,
-	DURATION = 0.2, -- the boots' +20% duration (the poison, the silk's slow)
-}
-for _, pair in string.split(process.env.BROOD or "", ",") do
-	local key, value = string.match(pair, "^%s*([%w_]+)%s*=%s*([%d.]+)%s*$")
-	if not key then continue end
-	assert(BROOD[key] ~= nil, `BROOD has no {key}`)
-	BROOD[key] = tonumber(value)
-end
-table.freeze(BROOD)
 
 -- CharacterService's Tune: health back a second once nothing has hit for REGEN_DELAY. Keep them in step.
 local REGEN_PER_SECOND = 5
@@ -67,13 +22,16 @@ return function(H)
 	local DebuffsCore = H.require("ReplicatedStorage/GlobalShared/Core/DebuffsCore")
 	local healthUpgrades = H.require("ReplicatedStorage/Shared/Utils/healthUpgrades")
 
-	local TRICKS = TricksCore.TRICKS
-	local GRACE = TricksCore.GRACE
-	local TICK = DebuffsCore.Tune.TICK
-	local POISON_MOST = DebuffsCore.Tune.POISON_MAX_STACKS
-	local POISON_SECONDS = DebuffsCore.Tune.POISON_SECONDS * (1 + BROOD.DURATION)
-	local SILK_SECONDS = BROOD.SILK_SECONDS * (1 + BROOD.DURATION)
-	local BITE_MOST = math.floor(BROOD.BITE_MOST / BROOD.BITE_STACK + 0.5)
+	local TRICKS = {}
+	for _, trick in { "Roar", "BoneShield", "Stomp" } do
+		TRICKS[trick] = table.clone(TricksCore.TRICKS[trick])
+	end
+	for _, pair in string.split(process.env.TYRANT or "", ",") do
+		local trick, key, value = string.match(pair, "^%s*(%a+)%.([%u_]+)%s*=%s*([%d.]+)%s*$")
+		if not trick then continue end
+		assert(TRICKS[trick] and TRICKS[trick][key] ~= nil, `the Tyrant has no {trick}.{key}`)
+		TRICKS[trick][key] = tonumber(value)
+	end
 
 	-- What a set's pieces add up to: { [stat]: value }.
 	local function statsOf(setName: string): { [string]: number }
@@ -87,7 +45,47 @@ return function(H)
 		return sum
 	end
 
-	local Worn = { BROOD = BROOD }
+	-- The Brood's, as the game has them: the legs' stabs and Impale, the Fangs' bite and poison, the silk's slow. A body
+	-- on the silk stands for one on a moving player's trail: SILK_REACH is a guess (about the last second of their walk).
+	local impale, bite, silk = TricksCore.TRICKS.Impale, TricksCore.TRICKS.Bite, TricksCore.TRICKS.SilkTrail
+	local broodStats = statsOf("Brood")
+	local BROOD = {
+		STAB_EVERY = impale.STAB_EVERY,
+		STAB_RADIUS = impale.STAB_RADIUS,
+		STAB_SHARE = impale.STAB_GUN_SECONDS,
+		IMPALE_KILLS = impale.KILLS,
+		IMPALE_RADIUS = impale.RADIUS,
+		IMPALE_SHARE = impale.GUN_SECONDS,
+		BITE_RADIUS = bite.RADIUS,
+		BITE_EAT = bite.EAT,
+		BITE_HEAL = bite.HEAL,
+		BITE_STACK = bite.STACK,
+		BITE_SECONDS = bite.SECONDS,
+		BITE_MOST = bite.MOST,
+		-- A boss takes it on its whole health, so this is the number that moves a boss fight most.
+		POISON_STRENGTH = H.require("ReplicatedStorage/Data/Equipment/QueensFangs").Marks[1].Debuff.Strength,
+		POISON_DAMAGE = broodStats.PoisonDamage or 0,
+		SILK_SLOW = silk.SLOW,
+		SILK_SECONDS = silk.SLOW_SECONDS,
+		SILK_REACH = 15,
+		DURATION = broodStats.Duration or 0,
+	}
+	for _, pair in string.split(process.env.BROOD or "", ",") do
+		local key, value = string.match(pair, "^%s*([%w_]+)%s*=%s*([%d.]+)%s*$")
+		if not key then continue end
+		assert(BROOD[key] ~= nil, `the Brood has no {key}`)
+		BROOD[key] = tonumber(value)
+	end
+	table.freeze(BROOD)
+
+	local GRACE = TricksCore.GRACE
+	local TICK = DebuffsCore.Tune.TICK
+	local POISON_MOST = DebuffsCore.Tune.POISON_MAX_STACKS
+	local POISON_SECONDS = DebuffsCore.Tune.POISON_SECONDS * (1 + BROOD.DURATION)
+	local SILK_SECONDS = BROOD.SILK_SECONDS * (1 + BROOD.DURATION)
+	local BITE_MOST = math.floor(BROOD.BITE_MOST / BROOD.BITE_STACK + 0.5)
+
+	local Worn = {}
 
 	-- A run's worn set (`setName` "Tyrant", "Brood", or nil for none): its totals over every wave it plays.
 	function Worn.New(setName: string?)
@@ -205,7 +203,7 @@ return function(H)
 					health = self.MaxHealth
 				end
 				if setName == "Tyrant" and health < self.MaxHealth * TRICKS.Roar.UNDER and now >= roarAt then
-					roarAt = now + TricksCore.Recharge("Roar")
+					roarAt = now + TRICKS.Roar.RECHARGE
 					roarUntil = now + TRICKS.Roar.SECONDS
 					fired("Roar")
 					local shove = TRICKS.Roar.SHOVE * (1 + self.Shove)
@@ -230,7 +228,7 @@ return function(H)
 				local stomp = TRICKS.Stomp
 				local damage = around(stomp.RADIUS, stomp.GUN_SECONDS)
 				if not next(damage) then return end
-				stompAt = now + TricksCore.Recharge("Stomp", "Tyrant")
+				stompAt = now + TRICKS.Stomp.RECHARGE
 				fired("Stomp")
 				deal(damage)
 				local shove = stomp.SHOVE * (1 + self.Shove)

@@ -133,7 +133,7 @@ end
 local function noteHit(player: Player)
 	streaks[player] = nil
 	hitInRun[player] = true
-	for _ in EnemyWorld:query(Tags.Boss) do
+	for _ in EnemyWorld:query(Tags.Boss):without(Tags.Ambush) do
 		hitByBoss[player] = true
 		break
 	end

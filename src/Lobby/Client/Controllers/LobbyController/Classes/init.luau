@@ -16,7 +16,6 @@
 -- written only while it moves; the hand's reactions are vide springs.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
-local TextService = game:GetService("TextService")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local DetailParts = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.DetailParts)
@@ -39,7 +38,7 @@ local TabBar = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TabBar
 local Switched = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Switched)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local TextFit = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TextFit)
-local TextSizeBoost = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TextSizeBoost)
+local drawnHeight = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.drawnHeight)
 local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local AbilitiesCore = require(ReplicatedStorage.GlobalShared.Core.AbilitiesCore)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
@@ -99,7 +98,7 @@ local Layout = table.freeze({
 	CLASS_CARD_STEP = 107,
 	GLYPH_BOX = Vector2.new(12, 12),
 	GLYPH_BOX_SIZE = Vector2.new(63, 64),
-	CLASS_GLYPH = 44,
+	CLASS_GLYPH = 62,
 	RARITY = Vector2.new(92, 20),
 	RARITY_TEXT = 20,
 	CLASS_NAME = Vector2.new(92, 45),
@@ -1272,25 +1271,27 @@ end
 
 -- Each ability's description wrapped to its box, in px high, by index: empty until measured. Not the label's TextBounds:
 -- that comes back under the screen's UIScale.
-local function descriptionHeights(abilities: { TData.TAbility }): () -> { number }
+local function descriptionHeights(abilities: { TData.TAbility }, scale: () -> number): () -> { number }
 	local heights = vide.source({})
-	-- Measured in the player's language, again as it changes (deferred: a source is never set inside the effect).
+	-- Measured as it is drawn, in the player's language and at the page's scale, again as either changes (deferred: a
+	-- source is never set inside the effect).
+	local asked = 0
 	vide.effect(function()
 		Translate.Version()
+		local drawnAt = scale()
+		asked += 1
+		local mine = asked
 		task.defer(function()
-			local params = Instance.new("GetTextBoundsParams")
-			params.Font = Font.DisplayBold
-			params.Size = math.max(1, Layout.DESCRIPTION_TEXT - TextSizeBoost())
-			params.Width = Layout.DESCRIPTION_WIDTH - 2 * Layout.DESCRIPTION_PAD
-
-			local measured = table.create(#abilities)
+			local width = Layout.DESCRIPTION_WIDTH - 2 * Layout.DESCRIPTION_PAD
+			local measured: { [number]: number } = {}
 			for index, ability in abilities do
-				params.Text = Translate.T(ability.Description or "")
-				local isMeasured, bounds = pcall(TextService.GetTextBoundsAsync, TextService, params)
-				if isMeasured then measured[index] = math.ceil(bounds.Y) end
+				local words = Translate.T(ability.Description or "")
+				measured[index] = drawnHeight(words, Font.DisplayBold, Layout.DESCRIPTION_TEXT, width, drawnAt)
+					or Layout.DESCRIPTION_TEXT
 			end
 
-			heights(measured)
+			-- A measure yields: a newer one may be in already.
+			if mine == asked then heights(measured) end
 		end)
 	end)
 	return heights
@@ -1320,7 +1321,7 @@ local function details(
 	local isHelpVisible = derive(function(): boolean
 		return helpShown() > 0.01
 	end)
-	local textHeights = descriptionHeights(abilities)
+	local textHeights = descriptionHeights(abilities, state.PageScale)
 	local shownAbility = derive(function()
 		return abilities[state.ShownAbility()]
 	end)
@@ -1892,6 +1893,7 @@ function Classes.Build(state: Types.TLobbyState, actions: Types.TLobbyActions, e
 					return isPageShown(state)
 				end,
 				Leaving = passiveLeaving,
+				Scale = state.PageScale,
 			})
 		end
 	end
@@ -1915,7 +1917,7 @@ function Classes.Build(state: Types.TLobbyState, actions: Types.TLobbyActions, e
 		return ScreenMotion.Drop(false, elapsedOf(state))
 	end)
 	local nameSlid, nameShown = pageTitle(state, Timing.STAGE_NAME)
-	local function buildPage(): { Instance }
+	local function buildPage(): { any }
 		local stageFrame, celebrate = Stage.Build(state, shownClass, {
 			Rings = pagePresence(state, Timing.STAGE),
 			Name = nameSlid,
@@ -1929,7 +1931,16 @@ function Classes.Build(state: Types.TLobbyState, actions: Types.TLobbyActions, e
 			vide.switch(state.ShownClass)(passives),
 		})
 
-		return { stageFrame, classList(state, actions, celebrate), infoPanel(state, actions) }
+		-- The two panels on turns of their own.
+		return {
+			stageFrame,
+			Kept.Later(function(): { Instance }
+				return classList(state, actions, celebrate)
+			end, isDrawn),
+			Kept.Later(function(): { Instance }
+				return infoPanel(state, actions)
+			end, isDrawn),
+		}
 	end
 
 	return create("ScreenGui")({

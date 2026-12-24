@@ -15,6 +15,15 @@ event State {
 	data: (u8, u8, u16, boolean, u16)
 }
 
+-- A story scene plays for everybody, the match held meanwhile (StoryScenesService): (EStoryScenes; the boss it is about, 0
+-- for none; where its stage's middle stands and its yaw, the frame its film was made in).
+event StoryScene {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (u8, u16, Vec.Type, f32)
+}
+
 -- Break the Crystals. A crystal is told by its place in the mission, 1 to its Count.
 
 -- To everybody, as one is let go and to a player who comes in while it falls: (its place; where it lands, on the floor;

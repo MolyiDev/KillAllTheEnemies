@@ -510,7 +510,7 @@ local function landGlobs(now: number)
 		if g.DueAt > now then continue end
 		table.remove(globs, index)
 		if not g.Owner.Parent then continue end
-		local struck = field.Bodies(g.At, g.Radius, around)
+		local struck = field.Bodies(g.At, g.Radius, around, true)
 		if #struck == 0 then continue end
 		field.Damage(getCharacterEntityFromPlayer(g.Owner), struck, g.Damage)
 		field.Slow(struck, GIANT.GLOB_SLOW, GIANT.GLOB_SLOW_SECONDS)
@@ -521,7 +521,7 @@ end
 -- `damage`, thrown up and shoved out.
 function Pods.Slam(pod: TPod, radius: number, damage: number)
 	local field = Field.Get()
-	local struck = field.Bodies(pod.At, radius + GIANT.HALF, around)
+	local struck = field.Bodies(pod.At, radius + GIANT.HALF, around, true)
 	if #struck == 0 then return end
 	field.Damage(getCharacterEntityFromPlayer(pod.Owner), struck, damage)
 	for _, body in struck do

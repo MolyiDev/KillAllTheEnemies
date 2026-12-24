@@ -8,7 +8,7 @@ type Damage = f32
 -- Lifecycle goes only to the players SUBSCRIBED to the body (AOIService): the first time it came into their view,
 -- they were sent Added, and from then on everything about it. (enemy, dataId, feet, isArriving, form): isArriving on
 -- the spawn itself, false for a body that walked into view, which must not drop in again; form what it comes with (0
--- none, BannerCore.FORM the Banner Bearer's standard).
+-- none, BannerCore.FORM the Banner Bearer's standard; a creature's state, EnemiesService.SetState).
 event Added {
 	from: Server,
 	type: Reliable,
@@ -24,13 +24,15 @@ event Removed {
 	data: (EnemyInstanceId.Type)
 }
 
--- A body stuck behind the crowd goes under the floor where it stands (TEnemy.BurrowSeconds), to climb out again the way
--- round the players the crowd is thin: an Added with isArriving follows where it comes up, or a Removed if out of view.
-event Burrowed {
+-- A body did something no attack or packet says (ECreatureActs): it goes under the floor to come up elsewhere (Burrow:
+-- an Added with isArriving follows where it comes up, or a Removed if out of view), it is in a new state (State, in
+-- `other`), or a creature's own move (CreaturesService's kinds). One event for them all: this network's ids are nearly
+-- spent. (enemy, act, at, to, seconds, other): what each means is the act's.
+event Acted {
 	from: Server,
 	type: Reliable,
 	call: SingleAsync,
-	data: EnemyInstanceId.Type
+	data: (EnemyInstanceId.Type, u8, Vec.Type, Vec.Type, f32, u16)
 }
 
 -- (killer, enemy, damage, overkill). killer 0 is nobody: a blast, the environment. Overkill is a blow worth several

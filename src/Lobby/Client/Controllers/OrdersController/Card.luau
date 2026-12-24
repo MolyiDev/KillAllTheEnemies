@@ -17,6 +17,7 @@ local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lett
 local PrizeParts = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.PrizeParts)
 local SegmentBar = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.SegmentBar)
 local Stamp = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Stamp)
+local Sentence = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Sentence)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local PrizesCore = require(ReplicatedStorage.GlobalShared.Core.PrizesCore)
 local OrdersCore = require(ReplicatedStorage.GlobalShared.Core.OrdersCore)
@@ -296,7 +297,7 @@ local function words(motion: TCardMotion): Frame
 			TextWrapped = true,
 			FontFace = Font.Bold,
 			TextSize = Layout.GOAL_TEXT,
-			TextColor3 = Palette.Lavender,
+			TextColor3 = Sentence.Color,
 			Text = function()
 				local order = motion.Order()
 				return if order then order.Description else ""

@@ -572,7 +572,7 @@ ClientNetworkStall.Buy.On(function(player: Player, stand: number, pad: number)
 	local good, index, price = goodOf(player, stand, pad)
 	if not good or not index or not price then return end
 	local at = StallCore.GoodAt(placed, stand, pad)
-	if not isNear(root, at, StallTune.REACH) then return end
+	if not isNear(root, at, StallTune.LOOK_REACH) then return end
 	local list = boughtOf(player)
 	local slot = slotOf(stand, index)
 	if list[slot] >= StallTune.STOCK or not canTake(player, stand, good) then return end
@@ -594,7 +594,9 @@ ClientNetworkStall.Roll.On(function(player: Player)
 	local done = rolls[player] or 0
 	local price = StallCore.DicePrice(round, done)
 	if not price then return end
-	if not isNear(root, StallCore.GoodAt(placed, EStands.Relics, StallCore.DICE_PAD), StallTune.REACH) then return end
+	if not isNear(root, StallCore.GoodAt(placed, EStands.Relics, StallCore.DICE_PAD), StallTune.LOOK_REACH) then
+		return
+	end
 	if not EconomyService.TrySpendGold(player, price, EEconomySources.StallDice) then return end
 
 	done += 1

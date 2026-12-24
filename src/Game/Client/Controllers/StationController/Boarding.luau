@@ -1,7 +1,8 @@
--- The commander into the one pod: the run to it (the player's own body run for them, no prompt: AbilityController's
--- Steer), the copy that takes over mid stride a few strides out and gets in, and scene 11's shots. Nothing slides (the
--- user's, 2026-12-21): every step is as long as the body goes. The shots are planned over the ground the pod landed on
--- before they are flown (Eyes).
+-- The commander into the one pod: the way to it, the copy that takes over mid stride a few strides out and gets in, and
+-- scene 11's shots. Out of the Cannon's scene it is that scene's own commander who walks (THeld), with no cut; with that
+-- scene lost, the player's own body is run for them, no prompt (AbilityController's Steer). Nothing slides (the user's,
+-- 2026-12-21): every step is as long as the body goes. The shots are planned over the ground the pod landed on before
+-- they are flown (Eyes).
 -- A plain module: StationController steps the run and Escape the rest.
 local Lighting = game:GetService("Lighting")
 local Players = game:GetService("Players")
@@ -12,6 +13,7 @@ local Commander = require(script.Parent.Commander)
 local Curve = require(script.Parent.Curve)
 local Eyes = require(script.Parent.Eyes)
 local Overlay = require(script.Parent.Overlay)
+local Shard = require(script.Parent.Shard)
 local dropPodShow = require(script.Parent.Parent.Parent.Utils.dropPodShow)
 local fossilHeap = require(script.Parent.Parent.Parent.Utils.fossilHeap)
 -- Through PlayerScripts, the copies that run.
@@ -59,7 +61,7 @@ local Tune = table.freeze({
 	-- the ramp's foot where the copy takes over (there within REACH);
 	-- given up on after RUN_MOST seconds of it, or no nearer for STUCK: the copy is then cut to at the door. A stand this
 	-- far off the door or nearer takes over where it is.
-	RUN_PACE = 1,
+	RUN_PACE = 0.45,
 	POINT_REACH = 2.5,
 	REACH = 0.7,
 	HAND_OUT = 7.4,
@@ -93,9 +95,16 @@ local Tune = table.freeze({
 	REST_MOST = 34,
 	FOV = 60,
 	-- While it falls the lens is lower and wider and tips up no further than PITCH_MOST, so the body stays under it.
-	SKY_UP = 2.2,
+	SKY_UP = 0.8,
+	SKY_NEAREST = 4.5,
+	-- Down off the sky onto the pod over this long once it lands.
+	SETTLE = 1,
 	SKY_FOV = 68,
 	PITCH_MOST = math.rad(19),
+	-- Out of the Cannon's scene, how quick the lens drifts out from close behind them and in again (his bones' box is far
+	-- roomier than they are), and the share a second it is let back out by from before a wall.
+	DRIFT = 1.6,
+	NEAR_OUT = 0.35,
 	FOV_RATE = 5,
 	LOOK_UP = 4.2,
 	SKY_SHARE = 0.42,
@@ -106,9 +115,52 @@ local Tune = table.freeze({
 	-- The pace the last strides end at, and how far out a copy cut to starts.
 	WALK = 5.2,
 	CUT_OUT = 7,
+	-- Out of the Cannon's scene (THeld), seconds from its last frame: the turn to the pod from TURN on, the lens round and
+	-- back to its place over ARC.
+	TURN = 0.12,
+	ARC = 2.4,
+	-- How much of the carrying pose the left arm keeps over the stride, and how quick both arms come to theirs.
+	KEEP_LEFT = 0.88,
+	KEEP_RATE = 4,
+	-- Then the walk, once the blast is past: one gathering of pace over GATHER to a brisk one, JOG_MOST studs a second
+	-- at most, and one easing of it to WALK, which the copy's last strides carry (walkFor). A run flat out for half a
+	-- second and a walk after it read as two speeds (the user's, 2026-12-23).
+	GATHER = 0.9,
+	JOG_MOST = 9,
+	JOG_LEAST = 3,
 })
+-- Where in its stride the clip finds the copy: the left foot on its way down, as the clip has it (its first step lands
+-- 0.14 s in, at a cycle of 1.1).
+local LAST_STEP = 0.87
 local UP = Vector3.yAxis
 local FLAT = Vector3.new(1, 0, 1)
+
+-- The commander of a scene gone on from, with its letterbox and how fast its lens was going.
+export type THeld = {
+	Model: Model,
+	Body: Commander.TBody,
+	Overlay: Overlay.TOverlay,
+	EyeSpeed: Vector3,
+	Shard: Shard.TShard?,
+}
+
+-- The lens on its way round from that scene's last frame, about the body: where it stood (its bearing, how far out and
+-- how high), how it looked (off that bearing, up, its roll), its field of view, the way round it goes (1 or -1), how far
+-- it is brought in.
+type TSwing = {
+	Bearing: number,
+	Out: number,
+	Up: number,
+	Yaw: number,
+	Pitch: number,
+	Roll: number,
+	Fov: number,
+	Way: number,
+	Near: number,
+}
+
+-- The held commander's walk: its line, its length, how far along it they are and how fast, its top pace.
+type TWalk = { Points: { Vector3 }, Length: number, Along: number, Since: number, Speed: number, Most: number }
 
 -- The run: its pod, the way there, its own clock, the seconds on it the pod lands at and where that is drawn now; the
 -- letterbox it slides in (the scene keeps it); the camera as it is drawn; the copy made ready; whether the copy is to
@@ -124,6 +176,10 @@ export type TRun = {
 	Overlay: Overlay.TOverlay,
 	Bars: number,
 	Character: Model,
+	Held: THeld?,
+	Swing: TSwing?,
+	Walk: TWalk?,
+	Beat: number,
 	Ready: TRider?,
 	-- The ground its shots are seen on, and the same without his remains: gone over, never brought in before.
 	Eyes: Eyes.TWorld,
@@ -143,6 +199,7 @@ export type TRun = {
 	Rise: number,
 	Pivot: Vector3?,
 	Fov: number,
+	FromFov: number,
 	Frame: CFrame,
 	-- How fast the eye goes, for the scene to take it over moving.
 	EyeSpeed: Vector3,
@@ -452,16 +509,22 @@ function Boarding.TakeOver(rider: TRider, pod: CFrame, run: TRun?)
 	rider.Way = way
 	local character = if run and not run.IsCut then run.Character else nil
 	local root = if character then character:FindFirstChild("HumanoidRootPart") else nil
-	Commander.Snap(body, Commander.POSES.Stand)
+	local held = if run then run.Held else nil
+	Commander.Snap(body, if held then Commander.POSES.Carry else Commander.POSES.Stand)
+	if held then body.KeepL = Tune.KEEP_LEFT end
 	body.Style = "Board"
 	-- The root waits on the seat from here, the walk carried in the torso's joint, so nothing moves at the clip.
 	Commander.Anchor(body, seat)
 	if run and character and root and root:IsA("BasePart") then
 		rider.From = root.Position
-		rider.Speed = root.AssemblyLinearVelocity * FLAT
+		rider.Speed = if held then run.Speed else root.AssemblyLinearVelocity * FLAT
 		rider.Yaw = yawOf(root.CFrame.LookVector)
 		Commander.Place(body, CFrame.new(rider.From) * CFrame.Angles(0, rider.Yaw, 0))
 		Commander.Match(body, character, Tune.MATCH, run.LegSpeeds, rider.Speed.Magnitude)
+		-- The same stride, where it is in it.
+		if held then
+			body.Phase, body.Gait = held.Body.Phase, held.Body.Gait
+		end
 	else
 		rider.From = rider.To - way * Tune.CUT_OUT
 		rider.Speed = way * Tune.WALK
@@ -470,14 +533,14 @@ function Boarding.TakeOver(rider: TRider, pod: CFrame, run: TRun?)
 		body.Gait = 1
 	end
 	rider.Turn = wrap(yawOf(way) - rider.Yaw)
-	-- The left foot on its way down as the clip has it (its first step lands 0.14 s in, at a cycle of 1.1).
-	Commander.StepTo(body, ((rider.To - rider.From) * FLAT).Magnitude, 0.87)
+	Commander.StepTo(body, ((rider.To - rider.From) * FLAT).Magnitude, LAST_STEP)
 	body.WasAt = rider.From
 	body.OnStep = function(foot: string)
 		FootstepsController.StepOn(rider.Model, foot, if rider.IsSeated then Enum.Material.Metal else nil)
 	end
 	rider.Model.Parent = Workspace
 	hiddenBodies.Show(rider.Model)
+	if held and held.Shard then Shard.Give(held.Shard, body) end
 end
 
 -- The copy at `t` of the escape, its pod drawn at `pod`: its last strides, then in and sat, riding it.
@@ -561,7 +624,8 @@ end
 -- ============================== The run
 
 -- The run taken over from `character`'s body at `root` for the pod at `pod`, landing in `landsIn` seconds and drawn at
--- `where()` until then, the camera taken from `from` (and `fov`); `ready`, a copy of them made already.
+-- `where()` until then, the camera taken from `from` (and `fov`); `ready`, a copy of them made already. With `held`,
+-- it goes on from another scene: its commander goes, its lens and letterbox go on.
 function Boarding.New(
 	pod: CFrame,
 	character: Model,
@@ -570,7 +634,8 @@ function Boarding.New(
 	fov: number,
 	landsIn: number,
 	where: () -> Vector3,
-	ready: TRider?
+	ready: TRider?,
+	held: THeld?
 ): TRun
 	local mine = pod:PointToObjectSpace(root.Position)
 	local points = {}
@@ -580,11 +645,21 @@ function Boarding.New(
 		table.insert(points, (pod * CFrame.new(side * (PodCore.RADIUS + 5), 0, -3)).Position)
 	end
 	table.insert(points, (pod * CFrame.new(0, 0, PodCore.FOOT.Z - Tune.HAND_OUT)).Position)
-	local overlay = Overlay.New()
-	-- No black over the player's own view: straight on from it, the bars sliding in.
-	Overlay.Black(overlay, 0)
-	overlay.Set.Black(0)
-	overlay.Set.Bars(0)
+	local overlay = if held then held.Overlay else Overlay.New()
+	if held then
+		local model, body = held.Model, held.Body
+		character = model
+		-- The last strides' own steps from the turn on, so the copy that takes over goes on in them.
+		body.Style = "Board"
+		body.OnStep = function(foot: string)
+			FootstepsController.StepOn(model, foot)
+		end
+	else
+		-- No black over the view: straight on from it, the bars sliding in.
+		Overlay.Black(overlay, 0)
+		overlay.Set.Black(0)
+		overlay.Set.Bars(0)
+	end
 	local on = Boarding.Ground()
 	local walls = Eyes.On()
 	local doorway = planDoorway(on, pod)
@@ -603,28 +678,33 @@ function Boarding.New(
 		Clock = 0,
 		Speed = root.AssemblyLinearVelocity * FLAT,
 		Overlay = overlay,
-		Bars = 0,
+		Bars = if held then 1 else 0,
 		Character = character,
+		Held = held,
+		Swing = nil,
+		Walk = nil,
+		Beat = 0,
 		Ready = ready or Boarding.Rider(character),
 		Eyes = on,
 		Walls = walls,
 		Doorway = doorway,
 		View = Boarding.RunView(on, walls, pod, doorway.Door.Side, root.Position, points),
 		-- From too far off to swing from: behind them from the first frame.
-		Yaw = if (from.Position - root.Position).Magnitude > Tune.REST_MOST
+		Yaw = if held or (from.Position - root.Position).Magnitude > Tune.REST_MOST
 			then yawOf((pod.Position - root.Position) * FLAT)
 			else yawOf(look),
 		YawSpeed = 0,
-		Pitch = math.asin(math.clamp(look.Y, -1, 1)),
+		Pitch = if held then Tune.PITCH_MOST else math.asin(math.clamp(look.Y, -1, 1)),
 		PitchSpeed = 0,
-		Rest = nil,
+		Rest = if held then CFrame.identity else nil,
 		Near = 1,
 		Tight = nil,
 		Rise = 0,
 		Pivot = nil,
-		Fov = fov,
+		Fov = if held then Tune.SKY_FOV else fov,
+		FromFov = fov,
 		Frame = from,
-		EyeSpeed = Vector3.zero,
+		EyeSpeed = if held then held.EyeSpeed else Vector3.zero,
 		LegParts = legs,
 		Legs = {},
 		LegSpeeds = { 0, 0 },
@@ -764,24 +844,215 @@ local function isWalled(run: TRun, at: Vector3): boolean
 	return false
 end
 
+-- ============================== Out of the Cannon's scene
+
+-- That scene's commander let go of: the copy that gets in is drawn in their place.
+function Boarding.DropHeld(run: TRun)
+	local held = run.Held
+	if not held then return end
+	FootstepsController.Forget(held.Model)
+	held.Model:Destroy()
+end
+
+-- The walk from `at` to where the copy's clip starts, as fast as leaves its last strides (GET_IN of them, from that
+-- pace to WALK) one even easing: they take over once what is left is theirs.
+local function walkFor(run: TRun, held: THeld, at: Vector3): TWalk
+	local points = { at * FLAT }
+	for i = 1, #run.Points - 1 do
+		table.insert(points, run.Points[i] * FLAT)
+	end
+	local rider = run.Ready
+	local last = if rider
+		then Commander.ClipStart(rider.Body, "GetIn", IN_FROM, PodCore.SeatRoot(run.Pod)).Position
+		else run.Points[#run.Points]
+	table.insert(points, last * FLAT)
+	local length = 0
+	for i = 2, #points do
+		length += (points[i] - points[i - 1]).Magnitude
+	end
+	-- Their steps fitted over the whole way, so none is stretched at the end of it.
+	Commander.StepTo(held.Body, length, LAST_STEP)
+	local most = (length - Tune.WALK * T.GET_IN / 2) / (Tune.GATHER / 2 + T.GET_IN / 2)
+	return {
+		Points = points,
+		Length = length,
+		Along = 0,
+		Since = 0,
+		Speed = 0,
+		Most = math.clamp(most, Tune.JOG_LEAST, Tune.JOG_MOST),
+	}
+end
+
+-- The point `along` studs down its line, and the way there.
+local function onWalk(walk: TWalk, along: number): (Vector3, Vector3)
+	local points = walk.Points
+	for i = 2, #points do
+		local leg = points[i] - points[i - 1]
+		local long = leg.Magnitude
+		if long > 1e-3 and (along <= long or i == #points) then
+			return points[i - 1] + leg / long * along, leg / long
+		end
+		along -= long
+	end
+	return points[#points], Vector3.zAxis
+end
+
+-- Whether the held commander's beat `number` comes now (`from` on the run's clock): once, in their order.
+local function beat(run: TRun, number: number, from: number): boolean
+	if run.Beat >= number or run.Clock < from then return false end
+	run.Beat = number
+	return true
+end
+
+-- The held commander's part of a frame.
+local function stepHeld(run: TRun, held: THeld, dt: number)
+	local body = held.Body
+	local clock, lands = run.Clock, run.LandsAt
+	local poses = Commander.POSES
+	local at = body.Frame.Position
+	local ahead = (run.Pod.Position - at) * FLAT
+	local shard = held.Shard
+	-- In the other hand by now, unless the pod came sooner than it was asked for.
+	if beat(run, 1, 0) then
+		body.KeepR, body.KeepL = 1, 1
+		if shard then Shard.Flip(shard) end
+	end
+	if beat(run, 2, Tune.TURN) and ahead.Magnitude > 1 then Commander.Face(body, ahead) end
+	if beat(run, 3, lands - Tune.BRACE.Lead) then Commander.Pose(body, poses.Blast, 7, 0.9) end
+	local goes = lands + Tune.GO_AFTER
+	if beat(run, 4, goes) then Commander.Pose(body, poses.Carry, 3.6, 1) end
+	if clock >= goes then
+		local rate = 1 - math.exp(-Tune.KEEP_RATE * dt)
+		body.KeepR -= body.KeepR * rate
+		body.KeepL += (Tune.KEEP_LEFT - body.KeepL) * rate
+	end
+	-- Up at the pod as it comes down, once the shard is not what they look at.
+	if not (shard and Shard.IsFlipping(shard)) then
+		body.LookPoint = if clock < goes then run.Where() + UP * 4 else nil
+	end
+	if clock >= goes and not run.IsIn then
+		if run.IsWalled then
+			if clock >= lands + Tune.CUT_AFTER then
+				run.IsIn, run.IsCut = true, true
+			end
+		else
+			local walk = run.Walk or walkFor(run, held, at)
+			run.Walk = walk
+			walk.Since += dt
+			walk.Speed = walk.Most * ease(walk.Since / Tune.GATHER)
+			walk.Along += walk.Speed * dt
+			local spot, way = onWalk(walk, walk.Along)
+			local floor = Eyes.Floor(run.Walls, Vector3.new(spot.X, at.Y + 1, spot.Z))
+			local y = if floor then floor + PodCore.ROOT_HEIGHT else run.Pod.Y + PodCore.ROOT_HEIGHT
+			at = Vector3.new(spot.X, at.Y + (y - at.Y) * (1 - math.exp(-12 * dt)), spot.Z)
+			body.Frame = CFrame.new(at) * body.Frame.Rotation
+			Commander.Face(body, way)
+			run.Speed = way * walk.Speed
+			run.IsIn = walk.Length - walk.Along <= (walk.Speed + Tune.WALK) / 2 * T.GET_IN
+		end
+	end
+	Commander.Step(body, dt)
+end
+
+-- The two ways round: the one with the least in its way, the shorter before the longer.
+local function swingWay(run: TRun, swing: TSwing, pivot: Vector3, goal: Vector3): number
+	local to = goal - pivot
+	local round = wrap(math.atan2(to.X, to.Z) - swing.Bearing)
+	local short = if round >= 0 then 1 else -1
+	local best, bestCost = short, math.huge
+	for _, way in { short, -short } do
+		local full = if way == short then round else round + way * 2 * math.pi
+		local cost = math.abs(full) * 2
+		for i = 1, 4 do
+			local u = i / 5
+			local bearing, out = swing.Bearing + full * u, swing.Out + ((to * FLAT).Magnitude - swing.Out) * u
+			local eye = pivot
+				+ Vector3.new(math.sin(bearing) * out, swing.Up + (to.Y - swing.Up) * u, math.cos(bearing) * out)
+			cost += (Eyes.Clear(run.Walls, eye, pivot + UP, Tune.NEAREST) - eye).Magnitude
+			if Eyes.IsIn(run.Eyes, eye) and not Eyes.IsIn(run.Eyes, pivot) then
+				cost += 2
+			end
+		end
+		if cost < bestCost then
+			best, bestCost = way, cost
+		end
+	end
+	return best
+end
+
+-- The lens `frame` (and `fov`) come to from the held scene's last one: about the body all the way, in one move that
+-- starts at the pace that scene's was going and comes to rest on it.
+local function swung(run: TRun, held: THeld, pivot: Vector3, frame: CFrame, fov: number, dt: number): (CFrame, number)
+	if run.Clock >= Tune.ARC then return frame, fov end
+	local swing = run.Swing
+	if not swing then
+		local from = run.Frame
+		local off = from.Position - pivot
+		local pitch, yaw, roll = from:ToOrientation()
+		local bearing = math.atan2(off.X, off.Z)
+		local made: TSwing = {
+			Bearing = bearing,
+			Out = (off * FLAT).Magnitude,
+			Up = off.Y,
+			Yaw = wrap(yaw - bearing),
+			Pitch = pitch,
+			Roll = roll,
+			Fov = run.FromFov,
+			Way = 1,
+			Near = 1,
+		}
+		made.Way = swingWay(run, made, pivot, frame.Position)
+		run.Swing = made
+		swing = made
+	end
+	local now = swing :: TSwing
+	local u = run.Clock / Tune.ARC
+	local s = ease(u)
+	local to = frame.Position - pivot
+	local pitch, yaw = frame:ToOrientation()
+	local goal = math.atan2(to.X, to.Z)
+	local round = wrap(goal - now.Bearing)
+	-- Kept to its way round while the goal moves; a hair the other way is no turn of its own.
+	if round * now.Way < 0 and math.abs(round) > 0.5 then
+		round += now.Way * 2 * math.pi
+	end
+	local bearing = now.Bearing + round * s
+	local out = now.Out + ((to * FLAT).Magnitude - now.Out) * s
+	local eye = pivot + Vector3.new(math.sin(bearing) * out, now.Up + (to.Y - now.Up) * s, math.cos(bearing) * out)
+	eye += held.EyeSpeed * (run.Clock * math.exp(-3 * run.Clock) * (1 - s))
+	-- In before what stands behind it, eased both ways.
+	local full = (eye - pivot).Magnitude
+	local near = math.min((Eyes.Clear(run.Walls, eye, pivot + UP, Tune.NEAREST) - pivot).Magnitude / full, 1)
+	now.Near += (near - now.Near) * (1 - math.exp(-10 * dt))
+	eye = pivot + (eye - pivot) * now.Near
+	local look = bearing + now.Yaw + wrap(wrap(yaw - goal) - now.Yaw) * s
+	return CFrame.new(eye) * CFrame.fromOrientation(now.Pitch + (pitch - now.Pitch) * s, look, now.Roll * (1 - s)),
+		now.Fov + (fov - now.Fov) * s
+end
+
 -- A frame of the run with the body at `root`: the camera (and field of view) and whether the copy is to take over.
 function Boarding.Step(run: TRun, root: BasePart, dt: number): (CFrame, number, boolean)
 	run.Clock += dt
 	local bars = ease(run.Clock / Tune.BARS_IN)
-	if bars ~= run.Bars then
+	if bars > run.Bars then
 		run.Bars = bars
 		run.Overlay.Set.Bars(bars)
 	end
 	Overlay.Step(run.Overlay, dt)
 	readLegs(run, root, dt)
-	if not run.IsIn then stepBody(run, root, dt) end
+	local held = run.Held
+	if held then
+		stepHeld(run, held, dt)
+	elseif not run.IsIn then
+		stepBody(run, root, dt)
+	end
 	if not run.HasLanded and run.Clock >= run.LandsAt then
 		run.HasLanded = true
 		-- Nor is a long way run: the pod had no room near them.
 		local away = ((run.Pod.Position - root.Position) * FLAT).Magnitude
 		run.IsWalled = away > Tune.RUN_FAR or isWalled(run, root.Position)
 		-- On its own feet from the blast on: a ride or a glide would be under the copy one frame and gone the next.
-		BodyPoseController.Hold(run.Character, true)
+		if not held then BodyPoseController.Hold(run.Character, true) end
 	end
 
 	if run.HasLanded then shadow(run, root) end
@@ -799,21 +1070,31 @@ function Boarding.Step(run: TRun, root: BasePart, dt: number): (CFrame, number, 
 	run.Yaw, run.YawSpeed = spring(run.Yaw, run.YawSpeed, wrap(want - run.Yaw), dt)
 	-- How much of it is still to fall.
 	local height = math.max(run.Where().Y - pod.Y, 0)
-	local isUp = if run.HasLanded then 1 - ease((run.Clock - run.LandsAt) / 0.7) else 1
+	local isUp = if run.HasLanded then 1 - ease((run.Clock - run.LandsAt) / Tune.SETTLE) else 1
 	local view = run.View
 	local eye = runEye(view, run.Doorway.Door.Side, pivot, run.Yaw, Tune.UP + (Tune.SKY_UP - Tune.UP) * isUp)
-	-- With his remains or a rock right behind them, in before it and a little higher.
+	-- With his remains or a rock right behind them, in before it and a little higher; while the lens is tipped up at
+	-- the pod in the air no higher but nearer, over their shoulder, or they are under the frame (2 s of an empty dig,
+	-- 2026-12-23), and back and over the remains only as it lands. Out of the Cannon's scene it is close already and
+	-- stays so, drifting back as they walk clear of them.
 	local rise, tight = view.Rise * Tune.RISE, 1
-	if isTight(run.Eyes, eye, pivot) then
-		local over = eye + UP * Tune.RISE
-		local before = Eyes.Clear(run.Eyes, over, pivot + UP, Tune.TIGHT_NEAREST)
-		if Eyes.IsIn(run.Eyes, before) then
-			rise = Tune.OVER
+	-- Stood in among his bones, no line back from them meets the box: close until they are out of it, or the lens drifts
+	-- back through it and is pulled in again as they step clear.
+	local isAmong = held ~= nil and Eyes.IsIn(run.Eyes, pivot)
+	if isAmong or isTight(run.Eyes, eye, pivot) then
+		local isLow = if held then 1 else isUp
+		local lift = Tune.RISE * (1 - isLow)
+		local over = eye + UP * lift
+		local nearest = Tune.TIGHT_NEAREST + (Tune.SKY_NEAREST - Tune.TIGHT_NEAREST) * isLow
+		local before = Eyes.Clear(run.Eyes, over, pivot + UP, nearest)
+		if isAmong or Eyes.IsIn(run.Eyes, before) then
+			local close = Tune.SKY_NEAREST / (over - pivot).Magnitude
+			rise, tight = Tune.OVER * (1 - isLow), 1 + (close - 1) * isLow
 		else
-			rise, tight = Tune.RISE, math.min((before - pivot).Magnitude / (over - pivot).Magnitude, 1)
+			rise, tight = lift, math.min((before - pivot).Magnitude / (over - pivot).Magnitude, 1)
 		end
 	end
-	local keep = math.exp(-9 * dt)
+	local keep = math.exp(-(if held then Tune.DRIFT else 9) * dt)
 	local eased = tight + ((run.Tight or tight) - tight) * keep
 	run.Tight = eased
 	run.Rise += (rise - run.Rise) * (1 - keep)
@@ -822,7 +1103,7 @@ function Boarding.Step(run: TRun, root: BasePart, dt: number): (CFrame, number, 
 	local clear = Eyes.Clear(run.Walls, eye, pivot + UP, Tune.NEAREST)
 	local reach = (eye - pivot).Magnitude
 	local share = math.min((clear - pivot).Magnitude / reach, 1)
-	run.Near = math.min(share, run.Near + dt * 1.2)
+	run.Near = math.min(share, run.Near + dt * (if held then Tune.NEAR_OUT else 1.2))
 	eye = pivot + (clear - pivot).Unit * (reach * math.min(run.Near, eased))
 
 	local aim = pod + UP * (Tune.LOOK_UP + math.min(height * Tune.SKY_SHARE, Tune.SKY_MOST))
@@ -841,28 +1122,39 @@ function Boarding.Step(run: TRun, root: BasePart, dt: number): (CFrame, number, 
 		if rest.Position.Magnitude > Tune.REST_MOST then rest = CFrame.identity end
 		run.Rest = rest
 	end
-	if run.Clock < Tune.REST then
+	-- Cut to, nothing of another view is left to let go of.
+	if run.Clock < Tune.REST and rest ~= CFrame.identity then
 		frame *= CFrame.identity:Lerp(rest :: CFrame, 1 - ease(run.Clock / Tune.REST))
 		-- What is left of that view swings round with the lens: never down into the floor.
 		frame += Eyes.Lift(run.Eyes, frame.Position, pivot.Y) - frame.Position
+	end
+	run.Fov += (Tune.FOV + (Tune.SKY_FOV - Tune.FOV) * isUp - run.Fov) * (1 - math.exp(-dt * Tune.FOV_RATE))
+	local fov = run.Fov
+	if held then
+		frame, fov = swung(run, held, pivot, frame, fov, dt)
+		if held.Shard then Shard.Step(held.Shard, held.Body, dt, frame.Position) end
 	end
 	if dt > 0 then
 		run.EyeSpeed = run.EyeSpeed:Lerp((frame.Position - run.Frame.Position) / dt, 1 - math.exp(-20 * dt))
 	end
 	run.Frame = frame
-	run.Fov += (Tune.FOV + (Tune.SKY_FOV - Tune.FOV) * isUp - run.Fov) * (1 - math.exp(-dt * Tune.FOV_RATE))
 	Workspace.CurrentCamera.Focus = CFrame.new(pivot)
 
-	return frame, run.Fov, run.IsIn
+	return frame, fov, run.IsIn
 end
 
 -- The run let go of: the body given back to the keys and stood up. With `isOver`, no scene after it: its letterbox slides
 -- away and its copy goes.
 function Boarding.End(run: TRun, isOver: boolean)
-	Steer.Run(nil)
-	BodyPoseController.Stance(run.Character, 0, 0, 0)
+	local held = run.Held
+	if not held then
+		Steer.Run(nil)
+		BodyPoseController.Stance(run.Character, 0, 0, 0)
+	end
 	if not isOver then return end
-	BodyPoseController.Hold(run.Character, false)
+	if not held then BodyPoseController.Hold(run.Character, false) end
+	if held and held.Shard then Shard.Destroy(held.Shard) end
+	Boarding.DropHeld(run)
 	Overlay.Leave(run.Overlay)
 	local ready = run.Ready
 	run.Ready = nil

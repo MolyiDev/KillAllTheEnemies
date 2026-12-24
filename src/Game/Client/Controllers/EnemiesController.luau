@@ -169,6 +169,7 @@ local Tune = table.freeze({
 	-- A body's idle and walk play this share faster or slower than their speed, its own (Loops.Of), so a crowd that
 	-- started together drifts apart instead of moving as one.
 	LOOP_SPEED_SPREAD = 0.08,
+	CLIP_PACE_MOST = 2.3,
 	-- An Embalmer's hands as it winds (its Wrap clip's), ahead of and over its feet: where its strips of linen start.
 	WRAP_HANDS_AHEAD = 1.3,
 	WRAP_HANDS_UP = 2.4,
@@ -240,6 +241,11 @@ local Tune = table.freeze({
 	DEATH_HOLD_MARGIN = 0.05,
 	DEATH_LINGER = 3,
 	DEATH_CORPSES = 4,
+	-- A creature's (TEnemy.IsCreature): as many as this at once, lying this long.
+	CREATURE_CORPSES = 24,
+	CREATURE_LINGER = 0.6,
+	-- A creature taller than this is rocked by a hit so much less (by the square of the share).
+	FLINCH_TALL = 5.5,
 	-- A moving clip of its own fades in over this.
 	CLIP_FADE = 0.15,
 	-- Every playing track is the Animator's work each frame: 218 bodies playing 420 tracks stepped in 0.34 ms on a PC,
@@ -296,6 +302,24 @@ EnemiesController.OnEnemyDamaged = targetHits.Damaged
 -- (instanceId, killerCharacterId, damage, isOverkill, worldPosition, halfWidth?): the position is the chest, as a
 -- hit's is.
 EnemiesController.OnEnemyKilled = targetHits.Killed
+-- The creatures' (TEnemy.IsCreature) moments, for CreaturesController, which requires this: a row given one, a row let
+-- go (killerId nil when it was not killed), its rig posed by its clips again, an attack's wind-up begun, and what the
+-- server says one did (Enemies.Acted: an id this client may hold no row for). `Hurt` is its answer to a blow: whether
+-- it drew it itself. One table, for the 200 locals.
+EnemiesController.Creatures = {
+	Added = require(ReplicatedStorage.Packages.Signal).new(),
+	Removed = require(ReplicatedStorage.Packages.Signal).new(),
+	Posed = require(ReplicatedStorage.Packages.Signal).new(),
+	AttackStarted = require(ReplicatedStorage.Packages.Signal).new(),
+	Acted = require(ReplicatedStorage.Packages.Signal).new(),
+	Hurt = nil :: ((id: number, enemyData: TData.TEnemy, at: Vector3, from: Vector3?, damage: number) -> boolean)?,
+	-- The clip of its set a body killed now falls by, when not its Death (one that dies hanging from its beak).
+	FallOf = nil :: ((id: number, enemyData: TData.TEnemy) -> string?)?,
+	-- Bodies whose clips play however far they stand (KeepPosed).
+	Kept = {} :: { [number]: true },
+}
+-- (instanceId, dataId): a scene has taken a living body's place (TakeBody).
+EnemiesController.OnBodyTaken = require(ReplicatedStorage.Packages.Signal).new()
 -- os.clock() of the local player's last kill, by anything they dealt, for the screen's edge (HudController).
 EnemiesController.OwnKillAt = -math.huge
 
@@ -361,6 +385,17 @@ local Tomb = {
 	-- Read from here, as a closure below reading TelegraphController itself put the file past its 200 locals.
 	SetBlow = TelegraphController.SetBlow,
 	Wrapping = {} :: { [AnimationTrack]: number },
+	-- Creatures' corpses thrown by what killed them (Client/Utils/corpseToss): here for the 200 locals.
+	Toss = require(script.Parent.Parent.Utils.corpseToss),
+	-- What the map's own monsters are made of, fetched (GlobalClient/Utils/warmAssets): here for the 200 locals.
+	WarmEnemies = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.warmAssets).Enemies,
+	BURROW_ACT = require(ReplicatedStorage.Types.Enums.ECreatureActs).Burrow,
+	-- The Idle and Walk a boss plays in place of its set's (SetGait), and the ground speed that walk's clip is made for.
+	Gaits = {} :: { [number]: { Idle: Animation?, Walk: Animation?, WalkSpeed: number } },
+	-- Living bodies whose place a scene has taken (TakeBody): out of sight, and gone with nothing drawn once killed.
+	Taken = {} :: { [number]: true },
+	-- Every body is out of the picture (HideCrowd).
+	IsCrowdHidden = false,
 	-- Each rig's bones by name (mummyMoves' BoneOf), weak so a destroyed rig's go with it.
 	Bones = setmetatable({}, { __mode = "k" }) :: { [Model]: { [string]: Bone } },
 }
@@ -543,6 +578,10 @@ type TClipCorpse = {
 	flashRemaining: number,
 	ashShare: number,
 	ashColor: Color3?,
+	-- One thrown by what killed it (Client/Utils/corpseToss), until it lands.
+	toss: any?,
+	-- How fast it goes under, when not at SINK_SPEED.
+	sinkSpeed: number?,
 }
 local clipCorpses: { TClipCorpse } = {}
 
@@ -626,7 +665,9 @@ end
 
 -- A boss's walk clip speed: at the clip's own ground speed times its pace (SetWalkPace), so its planted feet hold.
 local function bossWalkSpeed(instanceId: number, enemyData: TData.TEnemy, boss: TData.TEnemyBoss): number
-	return enemyData.BaseMovementSpeed / boss.WalkSpeed * (walkPaces[instanceId] or 1)
+	local gait = Tomb.Gaits[instanceId]
+	local made = if gait then gait.WalkSpeed else boss.WalkSpeed
+	return enemyData.BaseMovementSpeed / made * (walkPaces[instanceId] or 1)
 end
 
 -- Plays a body's walk at `pace` times its own speed (the server slows a boss's walk, or rushes a boss's young). A boss
@@ -635,11 +676,14 @@ function EnemiesController.SetWalkPace(instanceId: number, pace: number)
 	walkPaces[instanceId] = if pace == 1 then nil else pace
 	local entity = EnemyWorldRef:Search(instanceId)
 	local enemyData = if entity then EnemyWorld:get(entity, Components.Data) else nil
-	local walkTrack = EnemiesController.GetTrack(instanceId, "Walk")
+	local gait = Tomb.Gaits[instanceId]
+	local walkTrack = EnemiesController.GetTrack(instanceId, if gait and gait.Walk then gait.Walk.Name else "Walk")
 	if not enemyData or not walkTrack or not playingTracks[walkTrack] then return end
 	local boss = enemyData.Boss
 	local _, ownPace = Loops.Of(instanceId)
-	local speed = if boss then bossWalkSpeed(instanceId, enemyData, boss) else pace * ownPace
+	local speed = if boss
+		then bossWalkSpeed(instanceId, enemyData, boss)
+		else Loops.PaceOf(instanceId, enemyData) * ownPace
 	trackSpeeds[walkTrack] = speed
 	walkTrack:AdjustSpeed(speed * clipScale)
 end
@@ -663,6 +707,38 @@ function EnemiesController.Hide(instanceId: number, isHidden: boolean)
 
 	-- false: its next drawing puts it back and clears this. A body not in the world has no drawing coming.
 	hidden[instanceId] = if EnemyWorldRef:Search(instanceId) then false else nil
+end
+
+-- Every body of the match out of the picture while `isOn` (a story scene's: no film has the crowd in it), and back
+-- where it stands after. Their rigs stay theirs: 740 given up and taken again would be a clone and a swap each.
+function EnemiesController.HideCrowd(isOn: boolean)
+	if Tomb.IsCrowdHidden == isOn then return end
+	Tomb.IsCrowdHidden = isOn
+	if isOn then
+		EnemiesController.ClearCorpses()
+		return
+	end
+
+	-- false: each one's next drawing puts it back (Hide). One its owner still hides stays hidden.
+	local hidden = EnemiesController.Hidden
+	for _, instanceId in ModelQuery do
+		if not hidden[instanceId] then hidden[instanceId] = false end
+	end
+end
+
+-- A scene takes living body `instanceId`'s place: out of sight from now on, and gone with no fall, corpse, flash or
+-- burst once the server kills it. Answers the ground frame it stood on, nil with no such body drawn.
+function EnemiesController.TakeBody(instanceId: number): CFrame?
+	local entity = EnemyWorldRef:Search(instanceId)
+	local enemyData = if entity then EnemyWorld:get(entity, Components.Data) else nil
+	if not enemyData or Tomb.Taken[instanceId] then return nil end
+	local at = positions[instanceId]
+	local stood = EnemiesController.GetCFrame(instanceId)
+		or (if at then CFrame.new(at) * CFrame.Angles(0, yaws[instanceId] or 0, 0) else nil)
+	Tomb.Taken[instanceId] = true
+	EnemiesController.Hide(instanceId, true)
+	EnemiesController.OnBodyTaken:Fire(instanceId, enemyData.Id)
+	return stood
 end
 
 -- Draws a body where `driver` says each frame instead of chasing its packets: given the enemy clock, it returns the
@@ -770,6 +846,12 @@ local function getTemplate(enemyData: TData.TEnemy, key: number): TData.TEnemyMo
 
 	-- The server's position is the FEET; a skinned body deforms about its MeshPart's centre, half a body up.
 	groundLifts[key] = CFrame.new(0, template:GetExtentsSize().Y / 2, 0)
+	-- A creature's Root rests on its floor, which its mesh may hang over or go under (the Web Spinner, the Rock Worm);
+	-- a body in armor's stands under more than itself, its armor's height is none of its own.
+	if enemyData.IsCreature or (enemyData.Boss and enemyData.Boss.Armor) then
+		local mesh = template.PrimaryPart
+		groundLifts[key] = CFrame.new(0, mesh.Position.Y - mesh.Root.WorldPosition.Y, 0)
+	end
 
 	-- Every clip the server times a blow by is fetched now, ahead of the round: a clip played the first time it is
 	-- asked for is still downloading and starts after the blow it shows.
@@ -784,7 +866,7 @@ local function getTemplate(enemyData: TData.TEnemy, key: number): TData.TEnemyMo
 	if clips.Walk then table.insert(preload, clips.Walk) end
 	if clips.Named.Spawn then table.insert(preload, clips.Named.Spawn) end
 	-- A boss plays its whole set, each clip timed by the server.
-	if enemyData.Boss then
+	if enemyData.Boss or enemyData.IsCreature then
 		for _, clip in clips.Named do
 			table.insert(preload, clip)
 		end
@@ -846,12 +928,17 @@ local function blendFrom(model: TData.TEnemyModel, isUnscaled: boolean?)
 	steppingBlends[blend] = true
 end
 
--- One-shot `track` blends out of its last frame into whatever is under it, instead of dropping its pose.
-local function blendOut(track: AnimationTrack)
+-- One-shot `track` blends out of its last frame into whatever is under it, instead of dropping its pose. `clips`: its
+-- body's set, whose Idle starts again as it ends: every one-shot of the horde is built to end on that first frame
+-- (Animations.md 76), and left where it was, a body came out of its blow in the middle of a look to one side. A boss's
+-- own clips start and end where they say.
+local function blendOut(track: AnimationTrack, clips: EnemiesCore.TClips?)
 	local model = trackModels[track]
 	if not model then return end
 	local blend = blendOf(model)
-	blend:Watch(track, blendSeconds(model))
+	local tracks = modelTracks[model]
+	local idle = if clips and clips.Idle and tracks and not bossRigs[model] then tracks[clips.Idle] else nil
+	blend:Watch(track, blendSeconds(model), idle)
 	steppingBlends[blend] = true
 end
 
@@ -878,6 +965,14 @@ function Loops.Of(instanceId: number): (number, number)
 	local share = instanceId * 0.6180339887 % 1
 	local spread = (instanceId * 0.7548776662 % 1) * 2 - 1
 	return share, 1 + Tune.LOOP_SPEED_SPREAD * spread
+end
+
+-- How fast body `instanceId`'s walk plays: its pace (SetWalkPace) times what its own speed asks of a clip made for
+-- another (TEnemy.WalkClipSpeed), at most CLIP_PACE_MOST: faster, its legs are a blur.
+function Loops.PaceOf(instanceId: number, enemyData: TData.TEnemy): number
+	local made = enemyData.WalkClipSpeed
+	local pace = walkPaces[instanceId] or 1
+	return if made then math.min(pace * enemyData.BaseMovementSpeed / made, Tune.CLIP_PACE_MOST) else pace
 end
 
 -- `track` (an idle or a walk) started for body `instanceId` at its own point and its own speed times `speed`: the
@@ -949,8 +1044,12 @@ local function holdStill(model: TData.TEnemyModel)
 	end
 end
 
--- A body's clip by name off its set, loaded on its rig; nil while it has no rig or the set has no such clip.
-local function namedTrack(instanceId: number, name: string, options: TClipOptions?): AnimationTrack?
+-- A body's clip by name off its set, loaded on its rig, and the set; nil while it has no rig or the set has no such clip.
+local function namedTrack(
+	instanceId: number,
+	name: string,
+	options: TClipOptions?
+): (AnimationTrack?, EnemiesCore.TClips?)
 	local entity = EnemyWorldRef:Search(instanceId)
 	if not entity then return nil end
 	local model = EnemyWorld:get(entity, Components.Model) :: TData.TEnemyModel?
@@ -960,13 +1059,13 @@ local function namedTrack(instanceId: number, name: string, options: TClipOption
 	local animation = clips.Named[name]
 	if not animation then return nil end
 	local priority = if options and options.Priority then options.Priority else ATTACK_PRIORITY
-	return getTrack(model, animation, priority, options ~= nil and options.IsLooped == true)
+	return getTrack(model, animation, priority, options ~= nil and options.IsLooped == true), clips
 end
 
 -- Plays clip `name` of the body's set as an action over whatever it was doing (BossController's moves). It follows
 -- the match's clock like every other clip unless IsUnscaled. Returns the track, or nil with no rig or no such clip.
 function EnemiesController.PlayClip(instanceId: number, name: string, options: TClipOptions?): AnimationTrack?
-	local track = namedTrack(instanceId, name, options)
+	local track, clips = namedTrack(instanceId, name, options)
 	if not track then return nil end
 	track.Looped = options ~= nil and options.IsLooped == true
 	leglessTracks[track] = if options and options.LeavesLegs then true else nil
@@ -976,13 +1075,48 @@ function EnemiesController.PlayClip(instanceId: number, name: string, options: T
 		if options then options.Speed else nil,
 		options ~= nil and options.IsUnscaled == true
 	)
-	if not track.Looped then blendOut(track) end
+	if not track.Looped then blendOut(track, clips) end
 	return track
 end
 
 function EnemiesController.StopClip(instanceId: number, name: string, fade: number?)
 	local track = namedTrack(instanceId, name)
 	if track then stop(track, fade or Tune.CLIP_FADE) end
+end
+
+-- Body `instanceId` (a boss) stands and walks by clips `idle` and `walk` of its set from now on, the walk's made for
+-- `walkSpeed` studs a second; nil for its own again. What it plays now is blended over to them.
+function EnemiesController.SetGait(instanceId: number, idle: string?, walk: string?, walkSpeed: number?)
+	local entity = EnemyWorldRef:Search(instanceId)
+	local enemyData = if entity then EnemyWorld:get(entity, Components.Data) else nil
+	local model = if entity then EnemyWorld:get(entity, Components.Model) :: TData.TEnemyModel? else nil
+	if not enemyData then return end
+	local clips = clipsById[enemyData.Id] or EnemiesCore.GetClips(enemyData)
+	local was = Tomb.Gaits[instanceId]
+	local wasIdle = if was and was.Idle then was.Idle else clips.Idle
+	local wasWalk = if was and was.Walk then was.Walk else clips.Walk
+	local gait = if idle and walk
+		then { Idle = clips.Named[idle], Walk = clips.Named[walk], WalkSpeed = walkSpeed or 1 }
+		else nil
+	Tomb.Gaits[instanceId] = gait
+
+	local newIdle = if gait and gait.Idle then gait.Idle else clips.Idle
+	local tracks = if model then modelTracks[model] else nil
+	if not model or not tracks or not isShown[instanceId] then return end
+	-- The loop starts the walk again as the new one the next time it asks (isWalking).
+	local walkTrack = if wasWalk then tracks[wasWalk] else nil
+	if walkTrack and playingTracks[walkTrack] then stop(walkTrack, Tune.LOCOMOTION_FADE) end
+	isWalking[instanceId] = nil
+	if wasIdle == newIdle or not newIdle then return end
+	local idleTrack = if wasIdle then tracks[wasIdle] else nil
+	if idleTrack then stop(idleTrack, Tune.LOCOMOTION_FADE) end
+	play(getTrack(model, newIdle, IDLE_PRIORITY, true), Tune.LOCOMOTION_FADE)
+end
+
+-- Keeps body `instanceId` posed by its clips however far it stands (`isKept`): one dug in or shut away would stand
+-- there in its mesh's rest pose. Only for a handful.
+function EnemiesController.KeepPosed(instanceId: number, isKept: boolean)
+	EnemiesController.Creatures.Kept[instanceId] = if isKept then true else nil
 end
 
 -- The track of clip `name` on the body's rig if it is loaded (played once), for reading where it is.
@@ -1558,8 +1692,11 @@ local function forgetId(instanceId: number)
 	drivers[instanceId] = nil
 	hushed[instanceId] = nil
 	EnemiesController.Hidden[instanceId] = nil
+	EnemiesController.Creatures.Kept[instanceId] = nil
 	legRigs[instanceId] = nil
 	EnemiesController.Bosses[instanceId] = nil
+	Tomb.Gaits[instanceId] = nil
+	Tomb.Taken[instanceId] = nil
 end
 
 -- The floor height under a point: the arena only (never an enemy, which all sit at the origin). Off the arena, or
@@ -1714,7 +1851,7 @@ local function startDeathClip(model: TData.TEnemyModel, clip: Animation, cframe:
 		model = model,
 		root = model.PrimaryPart.Root,
 		track = track,
-		frame = cframe * lift,
+		frame = lift * cframe,
 		rate = clipScale,
 		isHeld = false,
 		lingers = Tune.DEATH_LINGER,
@@ -1746,10 +1883,13 @@ local function removeEnemy(
 		return nil
 	end
 
+	-- A scene drew its end (TakeBody): it goes as one cleared away does, its rig with nothing.
+	local isTaken = Tomb.Taken[instanceId] == true
+	if isTaken then killerId = nil end
 	local enemyData = EnemyWorld:get(entity, Components.Data)
 	local model = EnemyWorld:get(entity, Components.Model) :: TData.TEnemyModel?
 	local cframe = EnemyWorld:get(entity, Components.CFrame)
-	local isOnScreen = cframe ~= nil and cframe.Position.X ~= FAR_AWAY_X
+	local isOnScreen = cframe ~= nil and cframe.Position.X ~= FAR_AWAY_X and not isTaken
 	local at = if isOnScreen then (cframe :: CFrame).Position else positions[instanceId]
 	-- A bearer's standard topples away from whoever killed it, or goes with a body gone without dying.
 	Tomb.Banners.Remove(instanceId, if killerId then killerPosition or at else nil, TimeCore.EnemyClock)
@@ -1765,12 +1905,44 @@ local function removeEnemy(
 	if model and enemyData then
 		-- A set with its own fall plays it, whatever killed it (a boss, which no ragdoll can take).
 		local deathClip = clipsById[enemyData.Id] and clipsById[enemyData.Id].Death
+		-- A creature's own blast leaves nothing to fall, and a blow that blows it apart neither, as any body of the crowd.
+		local isCreature = enemyData.IsCreature == true
+		local fallOf = EnemiesController.Creatures.FallOf
+		local fall = if isCreature and killerId and fallOf then fallOf(instanceId, enemyData) else nil
+		if fall then deathClip = clipsById[enemyData.Id].Named[fall] or deathClip end
+		-- Nobody's kill is a creature's own blast, but one that comes on set rounds has none: the T-Rex's guards crumble
+		-- with his shield, and a body that size never pops out of sight.
+		local canFall = if isCreature
+			then (killerId ~= 0 or enemyData.Visits ~= nil) and not isOverkill and #clipCorpses < Tune.CREATURE_CORPSES
+			else #clipCorpses < Tune.DEATH_CORPSES
 		local clipCorpse = if killerId
 				and isOnScreen
 				and deathClip
-				and #clipCorpses < Tune.DEATH_CORPSES
+				and canFall
 			then startDeathClip(model, deathClip, cframe :: CFrame, groundLifts[rigKeyOf(enemyData, instanceId)])
 			else nil
+		if clipCorpse and isCreature then
+			clipCorpse.lingers = Tune.CREATURE_LINGER
+			local feet = (cframe :: CFrame).Position
+			if sinks.Near(feet) then
+				-- Pulled under whole, as it stood.
+				clipCorpse.isHeld = true
+				clipCorpse.lingers = sinks.DELAY
+				clipCorpse.sinkSpeed = sinks.SPEED
+				clipCorpse.track:AdjustSpeed(0)
+				trackSpeeds[clipCorpse.track] = 0
+			else
+				local aim = EnemiesCore.AimShape(enemyData)
+				clipCorpse.toss, clipCorpse.ashColor = Tomb.Toss.Start(
+					cframe :: CFrame,
+					aim.y * 0.5,
+					launches.Take(feet),
+					probeFloor,
+					killerPosition,
+					enemyData.Flight ~= nil
+				)
+			end
+		end
 		if clipCorpse then
 			-- A body on a plain rig (Swap) falls with no flash.
 			local highlight = flashHighlights[instanceId]
@@ -1780,6 +1952,10 @@ local function removeEnemy(
 			end
 			clipCorpse.highlight = highlight
 			clipCorpse.flashRemaining = Tune.FLASH_TIME
+			if isMelt then
+				local potion = flaskFx.PotionAt(at :: Vector3)
+				clipCorpse.ashColor = if potion then flaskFx.ColorOf(potion) else Tune.MELT_COLOR
+			end
 			clipCorpses[#clipCorpses + 1] = clipCorpse
 		end
 		-- A body the Spatula batted flies whole, however hard the blow was (launches).
@@ -1870,9 +2046,15 @@ local function removeEnemy(
 		end
 	end
 
+	-- Before its state goes, so its kind can still ask where it was.
+	if enemyData and enemyData.IsCreature then
+		EnemiesController.Creatures.Removed:Fire(instanceId, enemyData, at, killerId)
+	end
 	forgetId(instanceId)
+	if not EnemyWorld:has(entity, Tags.Scenery) then
+		EnemiesController.Count -= 1
+	end
 	EnemyWorldRef:Nuke(instanceId, entity)
-	EnemiesController.Count -= 1
 	return at
 end
 
@@ -1956,7 +2138,9 @@ local function addEnemy(instanceId: number, dataId: number, position: Vector3, i
 
 	viewSpheresById[enemyData.Id] = EnemiesCore.ViewSphere(enemyData)
 	local entity = EnemyWorldRef:EntityRef(instanceId)
-	EnemiesController.Count += 1
+	if not enemyData.IsScenery then
+		EnemiesController.Count += 1
+	end
 	if enemyData.Boss then EnemiesController.Bosses[instanceId] = enemyData end
 	jecs.bulk_insert(EnemyWorld, entity, {
 		Components.CFrame,
@@ -1971,7 +2155,13 @@ local function addEnemy(instanceId: number, dataId: number, position: Vector3, i
 		EnemiesCore.AimShape(enemyData),
 	})
 	if enemyData.AimPieces then EnemyWorld:set(entity, Components.AimPieces, enemyData.AimPieces) end
-	Tomb.Banners.Add(instanceId, enemyData, form)
+	if enemyData.IsScenery then EnemyWorld:add(entity, Tags.Scenery) end
+	-- A creature's form is its state (EnemiesService.SetState), never a standard.
+	if enemyData.IsCreature then
+		EnemiesController.Creatures.Added:Fire(instanceId, enemyData, position, form, isArriving)
+	else
+		Tomb.Banners.Add(instanceId, enemyData, form)
+	end
 	Tomb.Feet.Add(instanceId, enemyData)
 
 	rigQueueTail += 1
@@ -2037,6 +2227,12 @@ local function onDamaged(
 		local yaw = yaws[instanceId] or 0
 		local face = Vector3.new(math.sin(yaw), 0, math.cos(yaw))
 		mummyFx.Glance(at + face * Tune.GUARD_LID_AHEAD, attackerPosition)
+		return at
+	end
+	local hurt = EnemiesController.Creatures.Hurt
+	if enemyData.IsCreature and hurt and hurt(instanceId, enemyData, at, attackerPosition, damage) then
+		-- Its kind drew the blow as one it shrugged off (steel, not flesh): the full white flash would say it hurt.
+		flash(instanceId, Tune.POISON_FLASH_TRANSPARENCY)
 		return at
 	end
 	if isCrit then
@@ -2118,6 +2314,7 @@ local function onKilled(
 	-- Read before the row goes.
 	local enemyData = enemyDataOf(instanceId)
 	local chest, aim = hitPosition(instanceId)
+	local isTaken = Tomb.Taken[instanceId] == true
 	local at = removeEnemy(instanceId, killerId, isOverkill, killerPosition, isMelt)
 	if at then
 		EnemiesController.OnEnemyKilled:Fire(
@@ -2130,6 +2327,8 @@ local function onKilled(
 			isCrit
 		)
 	end
+	-- Killed while a scene had its place, its end is already told: no kill's sound.
+	if isTaken then return nil, enemyData end
 	return at, enemyData
 end
 
@@ -2163,7 +2362,7 @@ end
 
 -- A reeling body as drawn: leaned away from the shooter on its feet and shaken sideways. The lean outlasts the shake,
 -- so its end is the flinch's.
-local function flinched(instanceId: number, cf: CFrame, elapsed: number): CFrame
+local function flinched(instanceId: number, cf: CFrame, elapsed: number, weight: number): CFrame
 	local phase = elapsed * Tune.FLINCH_SPEED
 	if phase >= TAU then
 		flinchStartedAt[instanceId] = nil
@@ -2171,9 +2370,12 @@ local function flinched(instanceId: number, cf: CFrame, elapsed: number): CFrame
 		return cf
 	end
 
-	local lean = math.sin(phase) * math.exp(-phase * Tune.FLINCH_DAMPER)
+	local lean = math.sin(phase) * math.exp(-phase * Tune.FLINCH_DAMPER) * weight
 	local shake = if elapsed < Tune.FLINCH_SHAKE_TIME
-		then math.sin(elapsed * Tune.FLINCH_SHAKE_SPEED) * (1 - elapsed / Tune.FLINCH_SHAKE_TIME) * Tune.FLINCH_SHAKE_STUDS
+		then math.sin(elapsed * Tune.FLINCH_SHAKE_SPEED)
+			* (1 - elapsed / Tune.FLINCH_SHAKE_TIME)
+			* Tune.FLINCH_SHAKE_STUDS
+			* weight
 		else 0
 	local away = flinchAway[instanceId]
 	-- The axis that tips the top toward `away`, and also the sideways the shake runs along.
@@ -2181,6 +2383,12 @@ local function flinched(instanceId: number, cf: CFrame, elapsed: number): CFrame
 	return CFrame.new(cf.Position + away * (lean * Tune.FLINCH_PUSH) + side * shake)
 		* CFrame.fromAxisAngle(side, lean * Tune.FLINCH_ANGLE)
 		* cf.Rotation
+end
+
+-- Whether a type comes only in the Spider Cave, whose floor is rock where the tomb's family throws up sand.
+function Tomb.IsOfCave(enemyData: TData.TEnemy): boolean
+	local maps = enemyData.Maps
+	return maps ~= nil and #maps == 1 and maps[1] == "SpiderCave"
 end
 
 -- A body climbing out of the floor as it is first shown, `age` seconds into its rise (TEnemy.RiseSeconds): its Spawn
@@ -2198,7 +2406,8 @@ function Tomb.Rise(
 )
 	local seconds = enemyData.RiseSeconds or 0
 	if age >= seconds then return end
-	if age < 0.25 then mummyFx.Rise(feet, EnemiesCore.AimShape(enemyData).y) end
+	local isOfCave = Tomb.IsOfCave(enemyData)
+	if age < 0.25 then mummyFx.Rise(feet, EnemiesCore.AimShape(enemyData).y, isOfCave) end
 	local spawn = clips.Named.Spawn
 	local model = EnemyWorld:get(entity, Components.Model) :: TData.TEnemyModel?
 	if not isAnimating or not spawn or not model then return end
@@ -2206,26 +2415,15 @@ function Tomb.Rise(
 	play(track, 0)
 	Tomb.Climbing[instanceId] = track
 	Tomb.ClimbedOn[instanceId] = renderFrame
-	mummyFx.RiseBeats(enemyData.AnimationSet, buildTarget(feet, yaws[instanceId] or 0), age)
+	mummyFx.RiseBeats(enemyData.AnimationSet, buildTarget(feet, yaws[instanceId] or 0), age, isOfCave)
 	local length = track.Length
 	if length > 0 then
-		local at = math.min(age, length)
-		track.TimePosition = at
-		-- The Spawn's last half second is its Idle moving, reaching the Idle's first frame as it ends: the Idle under
-		-- it is set to be there then, at its own pace, so the climb hands over in one motion (Animations.md 58).
-		local idle = clips.Idle
-		local idleTrack = if idle then getTrack(model, idle, IDLE_PRIORITY, true) else nil
-		local idleLength = if idleTrack then idleTrack.Length else 0
-		if idleTrack and idleLength > 0 then
-			local _, pace = Loops.Of(instanceId)
-			idleTrack.TimePosition = (-(length - at) * pace) % idleLength
-			Loops.Owed[idleTrack] = nil
-		end
+		track.TimePosition = math.min(age, length)
 	elseif age > 0 then
 		-- A clip still loading has no length yet: how far into its rise the body is, owed until it has (Loops.Step).
 		Loops.Owed[track] = age / seconds
 	end
-	blendOut(track)
+	blendOut(track, clips)
 end
 
 -- A body's rig, nil while it has none (bannerShow rides a bearer's).
@@ -2257,6 +2455,14 @@ function Tomb.Release(instanceId: number)
 	if track.IsPlaying then stop(track, Tune.LOCOMOTION_FADE) end
 end
 
+-- A body of a type that climbs out of the floor that comes on another way (a hatchling thrown out of its egg): no climb.
+function EnemiesController.Creatures.SkipRise(instanceId: number)
+	Tomb.Release(instanceId)
+	Tomb.RisingFrom[instanceId] = nil
+	Tomb.ClimbedOn[instanceId] = nil
+	Tomb.RiseCues.Stop(instanceId)
+end
+
 -- A body stuck behind the crowd going back under the floor where it stands (EnemiesService.Burrow), to come up
 -- elsewhere as a new arrival: the sand heaves, and one that animates plays its set's Burrow clip if it has one, which
 -- takes it under on its own (Sink). The rest sink straight down.
@@ -2269,7 +2475,7 @@ function Tomb.Burrow(instanceId: number)
 	Tomb.Release(instanceId)
 	moving[instanceId] = false
 	local feet = positions[instanceId]
-	if feet then mummyFx.Rise(feet, EnemiesCore.AimShape(enemyData).y) end
+	if feet then mummyFx.Rise(feet, EnemiesCore.AimShape(enemyData).y, Tomb.IsOfCave(enemyData)) end
 
 	local clips = clipsById[enemyData.Id]
 	local clip = if clips then clips.Named.Burrow else nil
@@ -2372,6 +2578,12 @@ local function update(dt: number)
 		local corpse = clipCorpses[i]
 		stepCorpseHighlight(corpse, dt)
 
+		local toss = corpse.toss
+		if toss and gameDt > 0 then
+			local thrown, hasLanded = Tomb.Toss.Step(toss, gameDt)
+			corpse.frame = groundLifts[rigKeys[corpse.model]] * thrown
+			if hasLanded then corpse.toss = nil end
+		end
 		-- Every frame: the clip keys Root too (at rest), and its write lands before this one.
 		corpse.root.Transform = CFrame.new(0, -corpse.sunk, 0) * corpse.frame + shiftOf(corpse.root)
 		-- On the game clock, as its fall's thud is: a clip left running through a pause plays off its end and stands
@@ -2388,10 +2600,10 @@ local function update(dt: number)
 				trackSpeeds[track] = 0
 				corpse.isHeld = true
 			end
-		elseif corpse.lingers > 0 then
+		elseif corpse.lingers > 0 or corpse.toss then
 			corpse.lingers -= gameDt
 		else
-			corpse.sunk = math.min(corpse.sinkDepth, corpse.sunk + Tune.SINK_SPEED * gameDt)
+			corpse.sunk = math.min(corpse.sinkDepth, corpse.sunk + (corpse.sinkSpeed or Tune.SINK_SPEED) * gameDt)
 			if corpse.sunk < corpse.sinkDepth then continue end
 			retireRig(corpse.model, corpse.highlight ~= nil)
 			clipCorpses[i] = clipCorpses[#clipCorpses]
@@ -2458,6 +2670,9 @@ local function update(dt: number)
 
 	local enemyDt = TimeCore.GetEnemyDeltaTime(dt)
 	local hiddenIds = EnemiesController.Hidden
+	local isCrowdHidden = Tomb.IsCrowdHidden
+	local gaits = Tomb.Gaits
+	local creatures = EnemiesController.Creatures
 	for entity, cf, bone, instanceId, enemyData in RiggedQuery do
 		local targetPos = positions[instanceId]
 		if not targetPos then continue end
@@ -2475,7 +2690,7 @@ local function update(dt: number)
 		-- Shown and not animated is past the clip distance (a boss or treasure body always animates); a flinch is a
 		-- move of its own, stepped every frame.
 		local isHeldStill = not driven and isShown[instanceId] and not isAnimated[instanceId]
-		local hidden = hiddenIds[instanceId]
+		local hidden = if isCrowdHidden then true else hiddenIds[instanceId]
 		if
 			isHeldStill
 			and (instanceId + renderFrame) % Tune.FAR_STRIDE ~= 0
@@ -2520,10 +2735,12 @@ local function update(dt: number)
 		local model: TData.TEnemyModel? = nil
 		-- A read from this module's own map: GetClips is a cross-module call, and this runs per body per frame.
 		local clips = clipsById[enemyData.Id]
+		local gait = gaits[instanceId]
+		local idleClip = if gait then gait.Idle or clips.Idle else clips.Idle
 		-- Its clips play only inside the animated radius (Tune.ANIMATION_DISTANCE); one seen far or driven always.
 		local toX, toY, toZ = targetPos.X - cameraX, targetPos.Y - cameraY, targetPos.Z - cameraZ
 		local cameraDistSq = toX * toX + toY * toY + toZ * toZ
-		local isAlwaysAnimated = isSeenFar or driven ~= nil
+		local isAlwaysAnimated = isSeenFar or driven ~= nil or creatures.Kept[instanceId] == true
 		local shouldAnimate = isAlwaysAnimated or cameraDistSq <= animatedRadiusSq
 		if shouldAnimate and not isAlwaysAnimated then
 			animatedCount += 1
@@ -2531,9 +2748,9 @@ local function update(dt: number)
 		if not isShown[instanceId] then
 			isShown[instanceId] = true
 			isAnimated[instanceId] = shouldAnimate
-			if shouldAnimate and clips.Idle then
+			if shouldAnimate and idleClip then
 				model = EnemyWorld:get(entity, Components.Model) :: TData.TEnemyModel
-				local idleTrack = getTrack(model :: TData.TEnemyModel, clips.Idle, IDLE_PRIORITY, true)
+				local idleTrack = getTrack(model :: TData.TEnemyModel, idleClip, IDLE_PRIORITY, true)
 				Loops.Play(idleTrack, instanceId, 0)
 				if stiffYaws[instanceId] then idleTrack:AdjustSpeed(0) end
 			end
@@ -2541,17 +2758,19 @@ local function update(dt: number)
 			if risenAt then
 				Tomb.Rise(entity, instanceId, enemyData, clips, targetPos, enemyClock - risenAt, shouldAnimate)
 			end
+			if shouldAnimate and enemyData.IsCreature then creatures.Posed:Fire(instanceId, enemyData) end
 		elseif shouldAnimate ~= isAnimated[instanceId] then
 			isAnimated[instanceId] = shouldAnimate
 			isWalking[instanceId] = nil
 			model = EnemyWorld:get(entity, Components.Model) :: TData.TEnemyModel
 			if not shouldAnimate then
 				holdStill(model :: TData.TEnemyModel)
-			elseif clips.Idle then
+			elseif idleClip then
 				-- Blended in from its rest pose; the walk below starts too if it is moving.
-				local idleTrack = getTrack(model :: TData.TEnemyModel, clips.Idle, IDLE_PRIORITY, true)
+				local idleTrack = getTrack(model :: TData.TEnemyModel, idleClip, IDLE_PRIORITY, true)
 				Loops.Play(idleTrack, instanceId, Tune.LOCOMOTION_FADE)
 				if stiffYaws[instanceId] then idleTrack:AdjustSpeed(0) end
+				if enemyData.IsCreature then creatures.Posed:Fire(instanceId, enemyData) end
 			end
 		end
 
@@ -2569,7 +2788,7 @@ local function update(dt: number)
 		then
 			isMoving = false
 		end
-		local walkClip = clips.Walk
+		local walkClip = if gait then gait.Walk or clips.Walk else clips.Walk
 		if isAnimated[instanceId] and isMoving ~= isWalking[instanceId] and walkClip and not stiffYaw then
 			isWalking[instanceId] = isMoving
 			model = model or EnemyWorld:get(entity, Components.Model) :: TData.TEnemyModel
@@ -2580,7 +2799,7 @@ local function update(dt: number)
 				if boss then
 					play(walkTrack, Tune.LOCOMOTION_FADE, bossWalkSpeed(instanceId, enemyData, boss))
 				else
-					Loops.Play(walkTrack, instanceId, Tune.LOCOMOTION_FADE, walkPaces[instanceId])
+					Loops.Play(walkTrack, instanceId, Tune.LOCOMOTION_FADE, Loops.PaceOf(instanceId, enemyData))
 				end
 			else
 				stop(walkTrack, Tune.LOCOMOTION_FADE)
@@ -2626,7 +2845,12 @@ local function update(dt: number)
 		-- The CFrame stays the ground one, a flinch only moves what is drawn: hits and effects aim at where the server
 		-- has the body.
 		local flinchedAt = flinchStartedAt[instanceId]
-		local drawn = if flinchedAt then flinched(instanceId, cf, now - flinchedAt) else cf
+		local isCreature = enemyData.IsCreature
+		local drawn = cf
+		if flinchedAt then
+			local short = if isCreature then math.min(Tune.FLINCH_TALL / EnemiesCore.AimShape(enemyData).y, 1) else 1
+			drawn = flinched(instanceId, cf, now - flinchedAt, short * short)
+		end
 		if enemyData.Flight then drawn = mummyMoves.Tilt(instanceId, drawn, enemyDt) end
 		local lift = groundLifts[rigKeyOf(enemyData, instanceId)]
 		if isRising then
@@ -2641,7 +2865,8 @@ local function update(dt: number)
 			continue
 		end
 		if hidden == false then hiddenIds[instanceId] = nil end
-		bone.Transform = drawn * lift + shiftOf(bone)
+		-- A creature leans about its feet, wherever its mesh's middle is over them.
+		bone.Transform = (if isCreature then lift * drawn else drawn * lift) + shiftOf(bone)
 	end
 
 	-- Nothing visible had a groan to give: held shut a beat, or every visible body would test for one every frame.
@@ -2669,7 +2894,15 @@ ServerNetworkEnemies.Removed.On(function(instanceId: number)
 	removeEnemy(instanceId, nil)
 end)
 
-ServerNetworkEnemies.Burrowed.On(Tomb.Burrow)
+ServerNetworkEnemies.Acted.On(
+	function(instanceId: number, act: number, at: Vector3, to: Vector3, seconds: number, other: number)
+		if act == Tomb.BURROW_ACT then
+			Tomb.Burrow(instanceId)
+			return
+		end
+		EnemiesController.Creatures.Acted:Fire(instanceId, act, at, to, seconds, other)
+	end
+)
 
 ServerNetworkEnemies.Killed.On(function(killerId: number, instanceId: number, damage: number, isOverkill: boolean)
 	local at, enemyData = onKilled(killerId, characterPosition(killerId), instanceId, damage, isOverkill, false, false)
@@ -2794,8 +3027,16 @@ function Tomb.Say(instanceId: number, name: string, at: Vector3)
 	if sound then Tomb.BodyCues.Start(Tomb.Cues, instanceId, sound) end
 end
 
+-- Bone `name` of body `instanceId`'s rig as posed this frame, nil while its clips do not play (far, parked).
+function EnemiesController.BoneOf(instanceId: number, name: string): CFrame?
+	return Tomb.Hooks.BoneOf(instanceId, name)
+end
+
+-- Body `instanceId` makes its type's sound `name` from `at`, in place of the one it is making.
+EnemiesController.Say = Tomb.Say
+
 -- What mummyMoves reads off a body and plays on it.
-mummyMoves.Bind({
+Tomb.Hooks = {
 	CFrameOf = function(instanceId: number): CFrame?
 		local entity = EnemyWorldRef:Search(instanceId)
 		local cf = if entity and isShown[instanceId] then EnemyWorld:get(entity, Components.CFrame) else nil
@@ -2826,7 +3067,8 @@ mummyMoves.Bind({
 		EnemiesController.StopClip(instanceId, name, Tune.ATTACK_FADE)
 	end,
 	Say = Tomb.Say,
-})
+}
+mummyMoves.Bind(Tomb.Hooks)
 
 -- A body's warning shown: what a mummy throws, dives or runs down onto it.
 TelegraphController.OnShown:Connect(
@@ -2846,9 +3088,7 @@ TelegraphController.OnShown:Connect(
 		if not enemyData or enemyData.IsBoss then return end
 		local attack = mummyMoves.AttackOf(enemyData, kind, size)
 		if attack and attack.BlowSound then Tomb.SetBlow(warningId, attack.BlowSound) end
-		if attack and isShown[casterId] then
-			mummyMoves.Shown(casterId, enemyData, attack, kind, center, yaw, size, seconds)
-		end
+		if attack and isShown[casterId] then mummyMoves.Shown(casterId, attack, kind, center, yaw, size, seconds) end
 	end
 )
 
@@ -2859,6 +3099,9 @@ ServerNetworkEnemies.AttackStarted.On(function(instanceId: number, attackIndex: 
 	local attack = if enemyData then enemyData.Attacks[attackIndex] else nil
 
 	if enemyData and attack then mummyMoves.AttackStarted(instanceId, enemyData, attack) end
+	if enemyData and attack and enemyData.IsCreature then
+		EnemiesController.Creatures.AttackStarted:Fire(instanceId, enemyData, attackIndex, attack)
+	end
 
 	-- On the wind-up, not the blow, while it can still be answered.
 	local at = positions[instanceId]
@@ -2903,8 +3146,9 @@ ServerNetworkEnemies.AttackStarted.On(function(instanceId: number, attackIndex: 
 	-- Its clip only where clips play (Tune.ANIMATION_DISTANCE): the snarl above is heard from anywhere.
 	if not isAnimated[instanceId] then return end
 	local model = EnemyWorld:get(entity, Components.Model) :: TData.TEnemyModel?
-	local animation = if enemyData then EnemiesCore.GetClips(enemyData).Attacks[attackIndex] else nil
-	if not model or not attack or not animation then return end
+	local clips = if enemyData then EnemiesCore.GetClips(enemyData) else nil
+	local animation = if clips then clips.Attacks[attackIndex] else nil
+	if not model or not attack or not clips or not animation then return end
 	Tomb.Release(instanceId)
 
 	-- A Wrap loops its clip for the whole wind-up, the strips out to the graves it winds.
@@ -2921,22 +3165,38 @@ ServerNetworkEnemies.AttackStarted.On(function(instanceId: number, attackIndex: 
 	local speed = (attack.ClipImpact or EnemiesCore.ATTACK_CLIP_IMPACT) / math.max(blowAt, 0.05)
 	local track = getTrack(model, animation, ATTACK_PRIORITY, false)
 	play(track, Tune.ATTACK_FADE, speed)
-	blendOut(track)
+	blendOut(track, clips)
 end)
 
 ServerNetworkEnemies.Positions.On(function(packet: buffer)
 	EnemyPacker.UnpackInto(packet, netBase, positions, yaws, moving, lastUpdate, TimeCore.EnemyClock)
 end)
 
--- Templates built and reserves opened before the first round, so the refill fills them during preparation.
+-- `enemyData`'s templates (each look's, and its plain rig's: Swap) owed, one a frame (OnStart).
+function Swap.Owe(enemyData: TData.TEnemy)
+	if enemyData.IsBoss or enemyData.IsProp then return end
+	for look = 1, if enemyData.Looks then #enemyData.Looks else 1 do
+		local key = enemyData.Id + (look - 1) * Tune.LOOK_KEY_STEP
+		if templates[key] then continue end
+		table.insert(unbuiltRigs, { Data = enemyData, Key = key })
+		-- Its plain rig too (Swap), built off the first: the list is taken from its end.
+		table.insert(unbuiltRigs, 1, { Data = enemyData, Key = -key })
+	end
+end
+
+-- The match's types, its map's own among them (TEnemy.Maps): their templates owed and what they are made of fetched
+-- during preparation, before the first round.
 ServerNetworkEnemies.TypesForMatch.On(function(dataIds: { number })
 	for _, dataId in dataIds do
 		local enemyData = ENEMIES[dataId]
 		if not enemyData then continue end
-		for look = 1, math.max(#(enemyData.Looks or {}), 1) do
-			getTemplate(enemyData, enemyData.Id + (look - 1) * Tune.LOOK_KEY_STEP)
+		if enemyData.IsBoss then
+			getTemplate(enemyData, enemyData.Id)
+		elseif enemyData.Maps then
+			Swap.Owe(enemyData)
 		end
 	end
+	Tomb.WarmEnemies(dataIds)
 end)
 
 MatchController.OnChanged:Connect(remark)
@@ -3036,14 +3296,9 @@ EnemiesController.OnStart = function()
 	end)
 	applyGraphicsScale()
 	GraphicsQualityController.OnChanged:Connect(applyGraphicsScale)
+	-- A map's own monsters wait for the match to say which map it is (TypesForMatch).
 	for _, enemyData in DataCore.Enemies.All do
-		if enemyData.IsBoss or enemyData.IsProp then continue end
-		for look = 1, if enemyData.Looks then #enemyData.Looks else 1 do
-			local key = enemyData.Id + (look - 1) * Tune.LOOK_KEY_STEP
-			table.insert(unbuiltRigs, { Data = enemyData, Key = key })
-			-- Its plain rig too (Swap), built off the first: the list is taken from its end.
-			table.insert(unbuiltRigs, 1, { Data = enemyData, Key = -key })
-		end
+		if not enemyData.Maps then Swap.Owe(enemyData) end
 	end
 	-- PreSimulation runs after the Animator has posed the rigs for the frame, so these root writes land last.
 	RunService.PreSimulation:Connect(frameLabel("EnemiesController", function(dt: number)

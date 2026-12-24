@@ -399,10 +399,9 @@ local actions: Types.TLabActions = {
 	PickTab = pickTab,
 	PickEnergy = function(shardId: number)
 		if Brew.IsBusy(state) then return end
-		local face = Parts.FaceOf(Parts.Shard(shardId))
 		local isKnown = state.Discovered()[shardId] or (state.Energy()[shardId] or 0) > 0
 		if not isKnown then
-			refuse(`Energy{shardId}`, Translate.T("KILL ONE IN A MATCH TO UNLOCK ITS SHARDS"))
+			refuse(`Energy{shardId}`, Translate.T("KILL MONSTERS IN A MATCH TO FIND THESE SHARDS"))
 			return
 		end
 		local picks = table.clone(state.Picks())
@@ -418,9 +417,6 @@ local actions: Types.TLabActions = {
 		table.insert(picks, shardId)
 		setPicks(picks, shardId)
 		SoundsCore.PlayUINamed("UI.Mutation", "Soul")
-		if face and face.Sounds and face.Sounds.Idle then
-			SoundsCore.PlayUINamed(face.Sounds.Group, face.Sounds.Idle)
-		end
 	end,
 	DropPick = function(index: number)
 		if Brew.IsBusy(state) then return end

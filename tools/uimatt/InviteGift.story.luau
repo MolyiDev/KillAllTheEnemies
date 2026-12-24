@@ -1,11 +1,11 @@
--- The surprise gift's toast on the left of the lobby (InviteGiftController/Toast), for rur to render beside its
+-- The surprise gift's toast on the right of the lobby (InviteGiftController/Toast), for rur to render beside its
 -- previews (Assets/ui/lobby/preview/invite_gift):
 --   rur-native render --headless --offline --rojo <lobby.project.json without its comments> \
 --     --story tools/uimatt/InviteGift.story.luau --viewport 1920x1080 --scale 1 --background 40,40,60 --time 2 \
 --     --controls '{"Moment": "Rest", "Friend": "Online"}' --dir <out>
 -- Moment: Rest, Enter (sliding in), Call (the light crossing INVITE), Invite, Close, Lapse (its time running out 0.6 s
 -- in), for `rur-native sequence`.
--- Friend: Online, Offline (a friend not online now), None (no friend could be named).
+-- Friend: Online, Offline (a friend not online now), Long (a name of 20 letters, the most), None (no friend could be named).
 -- Size: Desk, Phone (the page scale a phone held sideways draws it at, a third).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -13,6 +13,7 @@ local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local BakedLooks = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.BakedLooks)
 local Icons = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Icons)
+local Pad = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Pad)
 local Toast = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.InviteGiftController.Toast)
 
 local source = vide.source
@@ -21,26 +22,23 @@ local create = vide.create
 local ROOT = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/"
 local SWAPS = {
 	[Icons.Pictures.Gem.Image] = ROOT .. "rendered/Pictures1.png",
-	[Icons.Pictures.Potion.Image] = ROOT .. "rendered/Pictures2.png",
-	[Icons.Pictures.Pointer.Image] = ROOT .. "rendered/Pictures3.png",
-	[Icons.Pictures.UpArrow.Image] = ROOT .. "rendered/Pictures4.png",
-	[Icons.Pictures.SurvivorVest.Image] = ROOT .. "rendered/Pictures5.png",
-	[Icons.Pictures.BossSigil.Image] = ROOT .. "rendered/Pictures6.png",
-	[Icons.Pictures.PassiveDoom.Image] = ROOT .. "rendered/Pictures7.png",
-	[Icons.Pictures.AuraLichWhite.Image] = ROOT .. "rendered/Pictures8.png",
-	[Icons.Pictures.WaveTally.Image] = ROOT .. "rendered/Pictures9.png",
-	[Icons.Pictures.MeteorCrystal.Image] = ROOT .. "rendered/Pictures10.png",
-	[Icons.Pictures.RelicGolemPebble.Image] = ROOT .. "rendered/Pictures11.png",
-	[Icons.Pictures.RelicHuntersTally.Image] = ROOT .. "rendered/Pictures12.png",
-	[Icons.Pictures.WeaponBoombox.Image] = ROOT .. "rendered/Pictures13.png",
-	[Icons.Pictures.WeaponLaserCannon.Image] = ROOT .. "rendered/Pictures14.png",
-	[Icons.Pictures.WeaponUmp45.Image] = ROOT .. "rendered/Pictures15.png",
-	[Icons.Pictures.PassiveSceneStoneHeart.Image] = ROOT .. "rendered/Pictures16.png",
-	[Icons.Pictures.EnemySlammerSilhouette.Image] = ROOT .. "rendered/Pictures17.png",
-	[Icons.Pictures.LookWitchHat.Image] = ROOT .. "rendered/Pictures18.png",
-	[Icons.Pictures.Shard.Image] = ROOT .. "rendered/Pictures19.png",
-	[Icons.Pictures.ShoppingBagWhite.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures24.png",
-	[Icons.Pictures.GearWhite.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures25.png",
+	[Icons.Pictures.Stopwatch.Image] = ROOT .. "rendered/Pictures2.png",
+	[Icons.Pictures.Player.Image] = ROOT .. "rendered/Pictures3.png",
+	[Icons.Pictures.InviteGift.Image] = ROOT .. "rendered/Pictures5.png",
+	[Icons.Pictures.GemWhite.Image] = ROOT .. "rendered/Pictures25.png",
+	[Icons.Pictures.GemUnder60.Image] = ROOT .. "rendered/Pictures31.png",
+	[Icons.Pictures.ArrowUnder135.Image] = ROOT .. "rendered/Pictures38.png",
+	[Icons.Pictures.ArrowUnder60.Image] = ROOT .. "rendered/Pictures39.png",
+	[Icons.Pictures.GemUnder100.Image] = ROOT .. "rendered/Pictures40.png",
+	[Icons.Pictures.StopwatchUnder55.Image] = ROOT .. "rendered/Pictures41.png",
+	[Icons.Pictures.GemUnder110.Image] = ROOT .. "rendered/Pictures42.png",
+	[Icons.Pictures.GemUnder130.Image] = ROOT .. "rendered/Pictures44.png",
+	[Icons.Pictures.StyleHatUnder90.Image] = ROOT .. "rendered/Pictures45.png",
+	[Icons.Pictures.PlayerUnder80.Image] = ROOT .. "rendered/Pictures47.png",
+	[Icons.Pictures.StopwatchUnder80.Image] = ROOT .. "rendered/Pictures48.png",
+	["rbxassetid://135824539894385"] = ROOT .. "keys/art/ButtonL2.png",
+	["rbxassetid://84122627218208"] = ROOT .. "keys/art/ButtonLT.png",
+	[Icons.SHOWCASE] = ROOT .. "hud/Showcase.png",
 	[Icons.IMAGE] = ROOT .. "hud/Icons.png",
 	[Icons.PANEL_TEXTURE] = ROOT .. "hud/PanelTexture.png",
 }
@@ -52,6 +50,7 @@ local HEAD = Icons.Pictures.Player
 local MOMENT_AT = 0.2
 local FRIENDS = {
 	Online = { UserId = 104, Username = "ChapexEZ", IsOnline = true },
+	Long = { UserId = 106, Username = "MadaraUchihaTheThird", IsOnline = true },
 	Offline = { UserId = 105, Username = "Madara6777h", IsOnline = false },
 }
 
@@ -83,12 +82,17 @@ return {
 	vide = vide,
 	controls = {
 		Moment = { "Rest", "Enter", "Call", "Invite", "Close", "Lapse" },
-		Friend = { "Online", "Offline", "None" },
+		Friend = { "Online", "Offline", "Long", "None" },
 		-- Phone: the page scale a phone held sideways draws it at (360 of 1080), on this canvas.
 		Size = { "Desk", "Phone" },
+		-- Bright: over a bright map, where a card is hardest to read.
+		Backdrop = { "None", "Bright" },
+		-- On a gamepad: its key on the button.
+		Pad = false,
 	},
 	story = function(props)
 		local moment = props.controls.Moment()
+		Pad.IsActive(props.controls.Pad())
 		local start = os.clock()
 		local at = start + MOMENT_AT
 		local isEnter = moment == "Enter"
@@ -160,7 +164,15 @@ return {
 		local root = create("Frame")({
 			Name = "Stage",
 			BackgroundTransparency = 1,
-			Size = UDim2.fromOffset(1920, 1080),
+			Size = UDim2.fromScale(1, 1),
+			vide.create("ImageLabel")({
+				Name = "Backdrop",
+				Size = UDim2.fromScale(1, 1),
+				Image = ROOT .. "stalltip/backdrop/render.png",
+				ScaleType = Enum.ScaleType.Crop,
+				Visible = props.controls.Backdrop() == "Bright",
+				ZIndex = 0,
+			}),
 		})
 		local toast = Toast.Build(state :: any, actions):FindFirstChild("Root") :: Frame
 		toast.Parent = root

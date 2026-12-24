@@ -155,6 +155,16 @@ type TTargets = {
 	Passives: { TData.TUpgrade },
 }
 
+-- Every enemy with a page, once: another version of a boss is the boss's (DataCore.KindOf).
+local function allEnemies(): { TData.TEnemy }
+	local list = {}
+	for _, enemy in DataCore.Enemies.All do
+		if not enemy.VersionOf then table.insert(list, enemy) end
+	end
+
+	return list
+end
+
 -- What a command names: everything for "all", a whole page for "enemies", "potions", "events", "relics" or "passives",
 -- else each whose EEnemiesIds, EPotionsIds, EEventsIds, ERelicsIds or EUpgradesIds key it is in lower case (the Gold
 -- Zombie is an enemy and an event).
@@ -162,7 +172,7 @@ local function named(target: string): TTargets
 	local all = DataCore
 	if target == "all" then
 		return {
-			Enemies = all.Enemies.All,
+			Enemies = allEnemies(),
 			Potions = all.Potions.All,
 			Events = all.Events.All,
 			Relics = all.Relics.All,
@@ -170,7 +180,7 @@ local function named(target: string): TTargets
 		}
 	end
 	local pages: { [string]: TTargets } = {
-		enemies = { Enemies = all.Enemies.All, Potions = {}, Events = {}, Relics = {}, Passives = {} },
+		enemies = { Enemies = allEnemies(), Potions = {}, Events = {}, Relics = {}, Passives = {} },
 		potions = { Enemies = {}, Potions = all.Potions.All, Events = {}, Relics = {}, Passives = {} },
 		events = { Enemies = {}, Potions = {}, Events = all.Events.All, Relics = {}, Passives = {} },
 		relics = { Enemies = {}, Potions = {}, Events = {}, Relics = all.Relics.All, Passives = {} },
@@ -222,7 +232,8 @@ local function edit(
 	DatabaseService.Update(player, function(profile)
 		local index = profile.Index or {}
 		for _, enemy in enemies do
-			index[enemy.Name] = changeEnemy(index[enemy.Name])
+			local name = DataCore.Enemies.ById[DataCore.KindOf(enemy.Id)].Name
+			index[name] = changeEnemy(index[name])
 		end
 		profile.Index = if next(index) then index else nil
 		if changeEvent and #events > 0 then

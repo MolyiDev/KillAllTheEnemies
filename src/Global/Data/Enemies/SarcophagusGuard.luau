@@ -2,6 +2,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local EEnemiesIds = require(ReplicatedStorage.Types.Enums.Data.EEnemiesIds)
 local EShardsIds = require(ReplicatedStorage.Types.Enums.Data.EShardsIds)
+local MapFamilies = require(ReplicatedStorage.Types.Enums.MapFamilies)
 local TData = require(ReplicatedStorage.Types.TData)
 
 -- A mummy behind its coffin's lid (Models.md 94), held out ahead on a bone of its own: a blow from in front takes
@@ -48,6 +49,7 @@ local data: TData.TEnemy = {
 	HitStunTime = 0.2,
 	FrontGuard = 0.35,
 	RiseSeconds = 2.2,
+	Maps = MapFamilies.TOMB,
 	IntroRound = 5,
 	SpawnWeight = 2,
 	GoldDrop = 10,

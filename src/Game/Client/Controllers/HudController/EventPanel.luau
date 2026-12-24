@@ -141,8 +141,9 @@ export type TSpec = {
 	Name: string,
 	BarBottom: () -> number,
 	ClearOfSquare: () -> number,
-	Picture: string,
-	Title: string,
+	-- Either may turn on what the event is on this map.
+	Picture: string | () -> string,
+	Title: string | () -> string,
 	Accent: () -> Color3,
 	Word: () -> string,
 	WordColor: () -> Color3,
@@ -270,6 +271,10 @@ function EventPanel.Build(spec: TSpec, clocks: TClocks): (Frame, () -> number)
 	local elapsed, ended, isShown, isOver = clocks.Elapsed, clocks.Ended, clocks.IsShown, clocks.IsOver
 	-- Derived: it is read by every edge and glow, which change only when it does.
 	local accent = derive(spec.Accent)
+	local title = function(): string
+		local named = spec.Title
+		return if type(named) == "string" then named else named()
+	end
 	local glyphScale, glyphOffset, drop = spec.GlyphScale, spec.GlyphOffset, spec.Drop
 	local flash, flashColor = spec.Flash, spec.FlashColor
 	local top = function(): number
@@ -366,15 +371,13 @@ function EventPanel.Build(spec: TSpec, clocks: TClocks): (Frame, () -> number)
 					Size = UDim2.fromOffset(EventPanel.ROW_WIDTH, Layout.NAME_SIZE),
 					BackgroundTransparency = 1,
 					FontFace = Font.Display,
-					TextSize = EventPanel.Fit(function()
-						return spec.Title
-					end, Layout.NAME_SIZE, EventPanel.ROW_WIDTH),
+					TextSize = EventPanel.Fit(title, Layout.NAME_SIZE, EventPanel.ROW_WIDTH),
 					TextXAlignment = Enum.TextXAlignment.Left,
 					TextColor3 = accent,
 					-- Fitted to its translation.
 					AutoLocalize = false,
 					Text = function()
-						return Translate.T(spec.Title)
+						return Translate.T(title())
 					end,
 					ZIndex = 2,
 				}),

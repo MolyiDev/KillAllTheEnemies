@@ -21,7 +21,8 @@ export type TMap = {
 	-- LIST fell (TProfile.BossKills). 0 and 0 is always open.
 	UnlockLevel: number,
 	UnlockBossKills: number,
-	-- Its bosses (enemy data ids), taking turns as a run's bosses come: the principal first, then the filler.
+	-- Its bosses (enemy data ids), taking turns as a run's bosses come: the easier first. A mission with bosses of its own
+	-- (TMission.Bosses) plays those instead.
 	Bosses: { number },
 	-- Where it really is on the planet (MissionMapController/Turn.Place's degrees), whatever its missions' places on the
 	-- mission map: nil falls back to those (Assets/models/Lobby/Planet/isle.py: change both).
@@ -48,20 +49,34 @@ MapsCore.LIST = table.freeze({
 		DisplayName = "Baseplate",
 		UnlockLevel = 0,
 		UnlockBossKills = 0,
-		Bosses = table.freeze({ EEnemiesIds.TRex, EEnemiesIds.SpiderQueen }),
+		Bosses = table.freeze({ EEnemiesIds.SpiderQueen, EEnemiesIds.TRex }),
 	}),
+	-- The tutorial's, Rescue Bravo's and the T-Rex's: until one of those two is built the lobby offers it nobody.
 	table.freeze({
 		Name = "FossilDig",
 		DisplayName = "Fossil Dig",
 		UnlockLevel = 0,
 		UnlockBossKills = 0,
-		Bosses = table.freeze({ EEnemiesIds.TRex }),
+		-- As the tutorial's Cannon left him: the whole one (TRex) is the tutorial's alone.
+		Bosses = table.freeze({ EEnemiesIds.BrokenTRex }),
 		At = table.freeze({ Yaw = -4.2, Pitch = 0 }),
+	}),
+	-- Under the dig, on the same island (PlanMissions.md, "The roots"): the first two missions'.
+	table.freeze({
+		Name = "SpiderCave",
+		DisplayName = "Spider Cave",
+		UnlockLevel = 0,
+		UnlockBossKills = 0,
+		Bosses = table.freeze({ EEnemiesIds.SpiderQueen }),
+		-- The mine's mouth, on the island's other side from the dig's pit.
+		At = table.freeze({ Yaw = -6.8, Pitch = 0.2 }),
 	}),
 }) :: { TMap }
 -- The map played when nobody came from the lobby (Studio, a party whose token could not be read), and a mission's when
 -- its own is unknown.
-MapsCore.DEFAULT = "FossilDig"
+MapsCore.DEFAULT = "SpiderCave"
+-- The map the tutorial is made on: its scenes, crystals and pit are this one's.
+MapsCore.TUTORIAL = "FossilDig"
 
 local maps: { [string]: TMap } = {}
 local indexes: { [string]: number } = {}

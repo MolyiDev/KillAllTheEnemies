@@ -11,7 +11,7 @@ local data: TData.TEquipment = {
 	Name = "Spider Legs",
 	Enabled = true,
 	Slot = "Torso",
-	Rarity = "Rare",
+	Rarity = "Uncommon",
 	Description = "Six legs that never stop hunting. Feed them enough and they tear the ground open.",
 	Stats = {},
 	Trick = "Impale",
@@ -20,7 +20,7 @@ local data: TData.TEquipment = {
 	Icon = EIcons.LookSpiderLegs,
 	Colors = { "Bone", "Blades", "Straps", "Neon" },
 	Glow = "Neon",
-	Drop = { Enemy = EEnemiesIds.SpiderQueen, Chance = 0.04 },
+	Drop = { Enemy = EEnemiesIds.SpiderQueen, Chance = 0.05 },
 	Set = "Brood",
 }
 

@@ -34,7 +34,7 @@ function BoneShield.End(wearer: Types.TWearer)
 	if state and state.IsUp then Shared.Fire(wearer, TricksCore.FIRED.ShieldGone, wearer.Root.Position) end
 end
 
--- One grows now if none is up (a whole Tyrant set's stomp).
+-- One grows now if none is up (the console's).
 function BoneShield.Grow(wearer: Types.TWearer, now: number)
 	local state = states[wearer.Player]
 	if state and not state.IsUp then state.GrowAt = now end

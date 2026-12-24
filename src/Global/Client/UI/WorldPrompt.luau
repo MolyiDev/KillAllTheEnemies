@@ -104,6 +104,10 @@ local WHITE = Palette.White
 local GOLD = Palette.Gold
 local GOLD_HOT = Color3.fromRGB(255, 236, 170)
 local VIOLET = Palette.Violet
+-- The light key's foot and how tall it stands on it (keyCap), and its gold once held.
+local KEY_SHADE = Color3.fromRGB(120, 106, 160)
+local GOLD_DEEP = Color3.fromRGB(168, 108, 14)
+local KEY_FOOT = 6
 local ECHO = Color3.fromRGB(190, 170, 255)
 local BURST_COLOURS = table.freeze({ GOLD, GOLD_HOT, WHITE })
 -- The top edge's front throws its sparks up, the bottom one's down.
@@ -112,23 +116,23 @@ local EDGE_SIDES = table.freeze({ -1, 1 })
 -- Design px at 1080, drawn on the HUD's scale.
 local Layout = table.freeze({
 	HEIGHT = 100,
-	KEY = 58,
-	KEY_LEFT = 26,
+	KEY = 62,
+	KEY_LEFT = 22,
 	-- The hand in the key's place on a touch screen: this tall, the ring round its fingertip included.
 	TAP = 82,
 	WORDS_LEFT = 104,
 	WORDS_RIGHT = 28,
-	TITLE = 34,
-	TITLE_Y = 38,
-	SUB = 21,
-	SUB_Y = 72,
+	TITLE = 38,
+	TITLE_Y = 36,
+	SUB = 25,
+	SUB_Y = 73,
 	-- The picture hangs off the far end: this much of it over the words' room, its middle this far out and up.
 	PICTURE = 104,
 	PICTURE_OVER = 30,
 	PICTURE_OUT = 6,
 	PICTURE_UP = 6,
 	-- A price on its far end: letters PRICE px.
-	PRICE = 34,
+	PRICE = 40,
 	-- DarkPlate's corner, which the fuse and the echoes keep.
 	CORNER = 5,
 	-- The fade group's room round the plate, for its echoes, its thump and its sparks.
@@ -139,6 +143,9 @@ local Layout = table.freeze({
 	-- What a word measures when TextService cannot say, as a share of its size a letter.
 	ADVANCE = 0.72,
 })
+
+-- A price's letters, for whoever keeps room for one (TPlacement.PriceRoom).
+WorldPrompt.PRICE_TEXT = Layout.PRICE
 
 local Timing = table.freeze({
 	-- Arrival: the plate grows in from 0.6 and fades in; the key, the words and the picture follow it.
@@ -253,7 +260,7 @@ function WorldPrompt.Measure(title: string, sub: string): number
 	local params = Instance.new("GetTextBoundsParams")
 	params.Width = 100000
 	local titleWidth = measure(params, title, Layout.TITLE, Font.Display)
-	local subWidth = measure(params, sub, Layout.SUB, Font.DisplayBold)
+	local subWidth = measure(params, sub, Layout.SUB, Font.Display)
 	params:Destroy()
 	return math.ceil(math.max(titleWidth, subWidth))
 end
@@ -518,6 +525,11 @@ local function keyCap(spec: TSpec, lit: () -> number, scale: () -> number, props
 	local tint = derive(function(): Color3
 		return WHITE:Lerp(GOLD, lit())
 	end)
+	-- The key's cap: a light key standing on its own foot, the first thing seen on the dark plate (an ink square on it was
+	-- the last), sinking onto the foot as it is pressed.
+	local function capY(): number
+		return math.round((KEY_FOOT - 1) * lit())
+	end
 
 	return create("Frame")({
 		Name = "Key",
@@ -542,29 +554,39 @@ local function keyCap(spec: TSpec, lit: () -> number, scale: () -> number, props
 				ZIndex = -1,
 			}),
 			create("Frame")({
-				Name = "Lit",
+				Name = "Foot",
 				Size = UDim2.fromScale(1, 1),
-				BackgroundTransparency = 1,
-				ZIndex = 3,
-				create("UICorner")({ CornerRadius = UDim.new(0, 4) }),
-				create("UIStroke")({
-					Color = GOLD,
-					Thickness = 2,
-					BorderStrokePosition = Enum.BorderStrokePosition.Inner,
-					Transparency = function()
-						return 1 - lit()
-					end,
-				}),
+				BackgroundColor3 = function(): Color3
+					return KEY_SHADE:Lerp(GOLD_DEEP, lit())
+				end,
+				BorderSizePixel = 0,
+				ZIndex = 2,
+				create("UICorner")({ CornerRadius = UDim.new(0, 6) }),
 			}),
-			create("TextLabel")({
-				Name = "Letter",
-				Size = UDim2.fromScale(1, 1),
-				BackgroundTransparency = 1,
-				FontFace = Font.Display,
-				TextSize = math.round(size * 0.6),
-				Text = Components.KeyLabel(spec.Key),
-				TextColor3 = tint,
-				ZIndex = 4,
+			create("Frame")({
+				Name = "Cap",
+				Position = function(): UDim2
+					return UDim2.fromOffset(0, capY())
+				end,
+				Size = UDim2.new(1, 0, 1, -KEY_FOOT),
+				BackgroundColor3 = tint,
+				BorderSizePixel = 0,
+				ZIndex = 3,
+				create("UICorner")({ CornerRadius = UDim.new(0, 6) }),
+				create("UIGradient")({
+					Rotation = 90,
+					Color = ColorSequence.new(WHITE, Color3.fromRGB(214, 206, 238)),
+				}),
+				create("TextLabel")({
+					Name = "Letter",
+					Size = UDim2.fromScale(1, 1),
+					BackgroundTransparency = 1,
+					FontFace = Font.Display,
+					TextSize = math.round(size * 0.62),
+					Text = Components.KeyLabel(spec.Key),
+					TextColor3 = Palette.Ink,
+					ZIndex = 4,
+				}),
 			}),
 		}),
 		Components.PadGlyph(spec.PadKey, size),
@@ -914,8 +936,8 @@ function WorldPrompt.Plate(spec: TSpec, tl: TTimeline): TextButton
 			Text = spec.Sub,
 			ChangedAt = spec.ChangedAt,
 			Size = Layout.SUB,
-			Font = Font.DisplayBold,
-			Color = GOLD,
+			Font = Font.Display,
+			Color = WHITE,
 			Y = Layout.SUB_Y,
 			Width = spec.WordsWidth,
 			Delay = 0.15,

@@ -89,11 +89,6 @@ function Parts.Shard(shardId: number): TData.TShard
 	return DataCore.Shards.ById[shardId]
 end
 
--- The enemy whose picture stands for a type of shards.
-function Parts.FaceOf(shard: TData.TShard): TData.TEnemy
-	return DataCore.Enemies.ById[shard.Face]
-end
-
 -- A type of shards named in full (BASIC SHARDS), in the player's language: drawn with AutoLocalize off.
 function Parts.ShardsWord(shard: TData.TShard): string
 	return Translate.F("{shard} SHARDS", { shard = Translate.T(PotionsCore.ShardWord(shard)) })

@@ -127,11 +127,13 @@ export type TSlot = {
 export type TCharges = {
 	Abilities: { TData.TAbility },
 	Counts: { number },
-	-- os.clock one last came in, the slot it went to and the world point it flew out of (nil: from nowhere), the last
+	-- os.clock one last came in, the slot it went to, the world point it flew out of (nil: from nowhere) and how big its
+	-- model stood there (studs; nil: it had none, only its picture flies), the last
 	-- press that cast and the last one refused, and the slots they were in, for the HUD's gestures.
 	GotAt: number,
 	GotIndex: number,
 	From: Vector3?,
+	FromSize: number?,
 	UsedAt: number,
 	UsedIndex: number,
 	DeniedAt: number,
@@ -166,6 +168,7 @@ AbilityController.Charges = {
 	GotAt = -math.huge,
 	GotIndex = 1,
 	From = nil,
+	FromSize = nil,
 	UsedAt = -math.huge,
 	UsedIndex = 1,
 	DeniedAt = -math.huge,
@@ -183,10 +186,11 @@ AbilityController.IsCooldownFree = false
 -- Takes a press of `slot` for a story that scripts it (the tutorial: the Decoy thrown out of the pod's door, the
 -- Cannon held back until its moment): true and the press is its, the slot cast or refused by it.
 AbilityController.Gate = nil :: ((slot: number) -> boolean)?
--- Shows a bought copy that came out of `from` reaching the body before its slot fills (the Mythic Chest's ability in its
--- vase): true and it is the hook's, which calls `land` as it reaches the body (where, for the slot's flight). Until
--- then the copy is held off the hotbar.
-AbilityController.Arrival = nil :: ((ability: TData.TAbility, from: Vector3, land: (at: Vector3?) -> ()) -> boolean)?
+-- Shows a bought copy that came out of `from` before its slot fills (the Mythic Chest's ability riding it, one bought at
+-- its stand coming out of its vase): true and it is the hook's, which calls `land` as it lets it go (where, and how big
+-- its model stands there, for the slot's flight). Until then the copy is held off the hotbar.
+AbilityController.Arrival =
+	nil :: ((ability: TData.TAbility, from: Vector3, land: (at: Vector3?, size: number?) -> ()) -> boolean)?
 -- os.clock the meter last filled, and the GameClock until which this player's own ultimate is out (0 for none) and
 -- how long it lasts (Local's, copied each frame for the HUD).
 AbilityController.ChargedAt = -math.huge
@@ -551,8 +555,8 @@ end
 
 -- The slots drawn: the server's (`sentCharges`) less the copies still on their way (`ridingCharges`, Arrival). A slot
 -- at the end whose every copy rides is not there yet; one before a drawn slot keeps its place and shows them early.
--- `landed`: where the newest copy came in from, for its flight to the slot.
-local function showCharges(landed: Vector3?)
+-- `landed`: where the newest copy came in from, for its flight to the slot, its model `size` studs there (nil: none).
+local function showCharges(landed: Vector3?, size: number?)
 	local charges = AbilityController.Charges
 	local abilities = table.clone(sentCharges.Abilities)
 	local counts = table.clone(sentCharges.Counts)
@@ -571,6 +575,7 @@ local function showCharges(landed: Vector3?)
 		charges.GotAt = os.clock()
 		charges.GotIndex = grown
 		charges.From = landed
+		charges.FromSize = size
 	end
 	charges.Abilities = abilities
 	charges.Counts = counts
@@ -604,11 +609,11 @@ ServerNetworkStall.Charges.On(function(list: { { Id: number, Level: number, Coun
 	local isRiding = false
 	if ability and arrival and isFrom then
 		local id = ability.Id
-		isRiding = arrival(ability, from, function(at: Vector3?)
+		isRiding = arrival(ability, from, function(at: Vector3?, size: number?)
 			local left = ridingCharges[id]
 			if not left then return end
 			ridingCharges[id] = if left > 1 then left - 1 else nil
-			showCharges(at)
+			showCharges(at, size)
 		end)
 		if isRiding then ridingCharges[id] = (ridingCharges[id] or 0) + 1 end
 	end

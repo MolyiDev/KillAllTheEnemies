@@ -8,16 +8,22 @@ local process = require("@lune/process")
 local roblox = require("@lune/roblox")
 local H = require("../lune/harness")(process.args[1])
 local ArenaCore = H.require("ReplicatedStorage/Shared/Core/ArenaCore")
+local floorsOf = require("./floors")
 
 local map = roblox.deserializeModel(fs.readFile(process.args[2]))[1]
 local CELL = ArenaCore.CELL_SIZE
 local REACH = 130
 local WIDTH = REACH * 2 + 1
 
-local function columnsOf(root: any): { [number]: { any } }
+local function columnsOf(roots: { any }): { [number]: { any } }
 	local bins = {}
-	for _, part in root:GetDescendants() do
-		if not part:IsA("BasePart") or not part.CanCollide then continue end
+	local parts = {}
+	for _, root in roots do
+		for _, part in root:GetDescendants() do
+			if part:IsA("BasePart") and part.CanCollide then table.insert(parts, part) end
+		end
+	end
+	for _, part in parts do
 		local frame, half = part.CFrame, part.Size / 2
 		local axes = { { frame.RightVector, half.X }, { frame.UpVector, half.Y }, { frame.LookVector, half.Z } }
 		local extentX, extentZ = 0, 0
@@ -57,9 +63,10 @@ local function columnsOf(root: any): { [number]: { any } }
 	return bins
 end
 
-local solid = columnsOf(map:FindFirstChild("Island"))
-local blocked = columnsOf(map:FindFirstChild("Blockers"))
+local solid = columnsOf(floorsOf.Grounds(map))
+local blocked = columnsOf({ map:FindFirstChild("Blockers") })
 local floors = table.create(WIDTH * WIDTH)
+local ledges = ArenaCore.LedgesOf(map:FindFirstChild("Ledges"), WIDTH, WIDTH, CELL, -REACH * CELL, -REACH * CELL)
 for cell = 0, WIDTH * WIDTH - 1 do
 	local hits = solid[cell] or {}
 	for _, wall in blocked[cell] or {} do
@@ -69,10 +76,12 @@ for cell = 0, WIDTH * WIDTH - 1 do
 		return a.Top > b.Top
 	end)
 	local column, ceiling = {}, math.huge
+	local ledge = if ledges then ledges[cell] or -math.huge else -math.huge
 	for _, hit in hits do
 		-- A wall hides everything under it.
 		if hit.IsWall then break end
 		if #column >= ArenaCore.MAX_LAYERS then break end
+		if hit.Top <= ledge then break end
 		local y = hit.Top
 		local isFloor = hit.Level >= ArenaCore.FLOOR_NORMAL_Y and ceiling - y >= ArenaCore.CLEARANCE
 		if isFloor and ceiling ~= math.huge then

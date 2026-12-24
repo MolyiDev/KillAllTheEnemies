@@ -9,8 +9,11 @@ local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local Signal = require(ReplicatedStorage.Packages.Signal)
 local NetworkMeta = require(StarterPlayer.StarterPlayerScripts.GlobalClient.NetworkMeta)
 local DialogueController = require(script.Parent.DialogueController)
+local MatchController = require(script.Parent.MatchController)
+local PieceEvents = require(script.PieceEvents)
 local Crystals = require(script.Kinds.Crystals)
 local Drill = require(script.Kinds.Drill)
+local TRex = require(script.Kinds.TRex)
 local Types = require(script.Types)
 local UiFade = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiFade)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
@@ -34,7 +37,9 @@ MissionsController.State = {
 	Gems = 0,
 }
 
--- (), as the run takes a mission on; and as it is done.
+-- (), after anything of State has changed.
+MissionsController.OnChanged = Signal.new()
+-- (), as the run takes a mission on, once its first wave is open (the server says it as the squad lands); and as it is done.
 MissionsController.OnBegun = Signal.new()
 MissionsController.OnDone = Signal.new()
 -- (its TStageBar), as a stage comes on; and (its bar, whether it is done), as it ends.
@@ -42,7 +47,11 @@ MissionsController.OnStageStarted = Signal.new()
 MissionsController.OnStageEnded = Signal.new()
 
 local state = MissionsController.State
-local KINDS: { Types.TMissionKind } = { Crystals, Drill }
+local KINDS: { Types.TMissionKind } = { Crystals, Drill, TRex }
+-- What the HUD's plate reads before a mission is told of (Goal).
+local NO_GOAL = table.freeze({ Id = 0, Done = 0, NextRound = 0, IsDone = false, Gems = 0 })
+-- A mission taken on and not told of yet.
+local isTold = true
 -- The stage the HUD's plate is on: the last to come, whichever mission's.
 local stage: Types.TStageBar = KINDS[1].Bar
 -- GOOBER's line still to say, until the HUD it stands over is up: a scene hides it, and has its letterbox for lines of
@@ -62,7 +71,22 @@ local function sayLine()
 	uiSounds.Play("Radio")
 end
 
+-- The run's first wave is open, or a later one is counted down to.
+local function isRunOpen(): boolean
+	return MatchController.Round > 1 or (MatchController.Round == 1 and not MatchController.IsPreparing)
+end
+
+-- The mission is said as the first wave opens: the landing before it is the pods' and its opening scene's.
+local function tellBegun()
+	if isTold or not isRunOpen() then return end
+	isTold = true
+	local data = DataCore.Missions.ById[state.Id]
+	line = if data then data.Brief else nil
+	MissionsController.OnBegun:Fire()
+end
+
 local function step()
+	tellBegun()
 	for _, kind in KINDS do
 		kind.Step()
 	end
@@ -71,6 +95,16 @@ end
 
 function MissionsController.Stage(): Types.TStageBar
 	return stage
+end
+
+-- The run's mission, nil for none.
+function MissionsController.DataOf(): TData.TMission?
+	return DataCore.Missions.ById[state.Id]
+end
+
+-- What the HUD's plate shows of it: State, once it has been told of.
+function MissionsController.Goal(): typeof(state)
+	return if isTold then state else NO_GOAL
 end
 
 -- Whether the run has a mission still to do: a pod taking this player home now leaves its prize behind.
@@ -101,19 +135,20 @@ ServerNetworkMissions.State.On(function(id: number, done: number, nextRound: num
 	state.IsDone = isDone
 	state.Gems = gems
 	local data = DataCore.Missions.ById[id]
+	PieceEvents.Mission = if data then data.Name else ""
 	if isNew then
 		-- Its pieces fetched before its first stage comes: one cloned for the first time is drawn late.
 		warmAssets.Mission(if data and not isDone then data.Name else nil)
 		for _, kind in KINDS do
 			kind.Clear()
 		end
-		local isBegun = id ~= 0 and not isDone
-		line = if data and isBegun then data.Brief else nil
-		if isBegun then MissionsController.OnBegun:Fire() end
+		line = nil
+		isTold = id == 0 or isDone
 	elseif isDone and not wasDone then
 		line = if data then data.Debrief else nil
 		MissionsController.OnDone:Fire()
 	end
+	MissionsController.OnChanged:Fire()
 end)
 
 return Ignis.Register(MissionsController)

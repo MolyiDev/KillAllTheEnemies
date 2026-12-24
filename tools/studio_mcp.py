@@ -202,7 +202,15 @@ def download_asset(asset_id, out_path):
     return len(content)
 
 
-PLACES = {"game": 113327793187086, "lobby": 105859632802526, "afk": 74888852793140}
+PLACES = {
+    "game": 113327793187086,
+    "lobby": 105859632802526,
+    "afk": 74888852793140,
+    # The private test universe's copies (EPlaceIds.TEST).
+    "test-game": 131663110055306,
+    "test-lobby": 98738088429658,
+    "test-afk": 122709818965099,
+}
 
 
 def run_snippets(argv):

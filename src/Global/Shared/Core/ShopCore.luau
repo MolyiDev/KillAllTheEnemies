@@ -6,11 +6,13 @@ local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
 local LoadoutCore = require(ReplicatedStorage.GlobalShared.Core.LoadoutCore)
 local PrizesCore = require(ReplicatedStorage.GlobalShared.Core.PrizesCore)
+local ShardsCore = require(ReplicatedStorage.GlobalShared.Core.ShardsCore)
 local SwitchesCore = require(ReplicatedStorage.GlobalShared.Core.SwitchesCore)
 local EClassesIds = require(ReplicatedStorage.Types.Enums.Data.EClassesIds)
 local EGamePasses = require(ReplicatedStorage.Types.Enums.EGamePasses)
 local EProducts = require(ReplicatedStorage.Types.Enums.EProducts)
 local ESystems = require(ReplicatedStorage.Types.Enums.ESystems)
+local TData = require(ReplicatedStorage.Types.TData)
 local TProfile = require(ReplicatedStorage.Types.TProfile)
 
 -- One thing an offer gives: a prize (PrizesCore). Spins and brews are paid random items: where they are restricted each
@@ -323,7 +325,7 @@ ShopCore.OFFERS = table.freeze({
 		199,
 		"Permanently double every XP a run pays. Daily and weekly orders are not doubled."
 	),
-	pass("DoubleShards", "DOUBLE SHARDS", 249, "Permanently double every shard a kill drops."),
+	pass("DoubleShards", "DOUBLE SHARDS", 249, "Permanently double every shard a kill drops, and hold twice as many."),
 	pass(
 		"Luck",
 		"DOUBLE LUCK",
@@ -549,6 +551,12 @@ end
 -- How many shards a kill's drop gives. The count, never the drop's chance: a multiplier as Double Gems is, not luck sold.
 function ShopCore.ShardsPerDrop(profile: TProfile.TProfile): number
 	return if ShopCore.HasPass(profile, "DoubleShards") then 2 else 1
+end
+
+-- The most of `shard`'s type this player may hold. It grows with what a drop gives, so a type takes as many runs to
+-- fill with the pass as without.
+function ShopCore.MaxShards(profile: TProfile.TProfile, shard: TData.TShard): number
+	return ShardsCore.MaxHeld(shard) * ShopCore.ShardsPerDrop(profile)
 end
 
 -- The free daily spins the passes add. Nothing where paid random items are restricted: there a pass's spin would be

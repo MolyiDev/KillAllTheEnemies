@@ -11,10 +11,14 @@
 -- it digs, its bit's flutes glow as they grind, its tanks fill a vein at a time), its own effects gemDrillFx; the fall,
 -- crater and lift-off are meteorFx's and upgradePodFx's. What the HUD's drill panel draws of it is Bar.
 --
+-- Under a rock roof (drillBore) it grinds in through it with its string hanging out under it, and leaves down through the
+-- floor after it; broken, its husk sinks into that hole.
+--
 -- What the world round it does (the camera, the figures and coins, this player's body) comes through Context, which
 -- the controller fills and a film fakes.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
+local drillBore = require(script.Parent.drillBore)
 local gemDrillFx = require(script.Parent.gemDrillFx)
 local fallLean = require(script.Parent.fallLean)
 local gemDrillPieces = require(script.Parent.gemDrillPieces)
@@ -156,10 +160,14 @@ local Tune = table.freeze({
 	SHAKE_REACH = 150,
 	SHAKE_ROUGHNESS = 0.4,
 	PUNCH_NEAR = 45,
-	-- Leaving: it holds LEAVE_HOLD (its jackpot's geyser read first; RECALL_HOLD recalled), its head winding back up its
+	-- Under a rock roof: its string turns BORE_SPIN of full as it comes through; down, it is wound back up out of the
+	-- floor over STRING_UP seconds from STRING_FROM.
+	BORE_SPIN = 1.3,
+	STRING_FROM = 0.75,
+	STRING_UP = 1.35,
+	-- Leaving: it holds drillTune.LEAVE_HOLD (its jackpot's geyser read first; RECALL_HOLD recalled), its head winding back up its
 	-- columns from RETRACT_FROM of the hold, folds its legs over FOLD, then lifts off at LIFT_ACCEL studs a second a
 	-- second, shrinking into the sky after LIFT_SECONDS (skyExit).
-	LEAVE_HOLD = 1.6,
 	RECALL_HOLD = 0.35,
 	RETRACT_FROM = 0.35,
 	FOLD = 0.45,
@@ -200,6 +208,9 @@ type TShown = {
 	Yaw: number,
 	Turn: CFrame,
 	State: TState,
+	-- How it drills in and out, nil under an open sky.
+	Bore: drillBore.TWay?,
+	WarnSeconds: number,
 	-- Game clock: its landing and its first bite into the floor.
 	LandsAt: number,
 	DigsAt: number,
@@ -374,6 +385,7 @@ local function forget()
 	if warning then upgradePodFx.FreeWarning(warning) end
 	local carrier = current.Carrier
 	if carrier then meteorFx.FreeCarrier(carrier) end
+	if current.Bore then drillBore.Free(current.Bore) end
 	gemDrillFx.FreeRunner(current.Runner)
 	upgradePodFx.Run(current.Blaze, current.Blaze.Frame, false, 0)
 	current.Blaze.Part:Destroy()
@@ -382,7 +394,22 @@ local function forget()
 	bar.IsHealthShown = false
 end
 
+-- What it does for the way it drills.
+local boreOwner: drillBore.TOwner = {
+	Cue = function(name: string, at: Vector3)
+		play(EVENTS, name, at)
+	end,
+	Feel = function(at: Vector3, magnitude: number, seconds: number, punch: number?)
+		feel(at, magnitude, seconds, punch, if punch then seconds * 0.6 else nil)
+	end,
+	Shed = function(at: Vector3)
+		gemDrillFx.RoofDust(at)
+	end,
+}
+
 local function newShown(at: Vector3, yaw: number, landsAt: number): TShown
+	local bored = drillBore.New(drillTune.Bore, boreOwner, at)
+	if bored then gemDrillFx.SetRock(bored.FloorColor) end
 	local drawn = gemDrillPieces.New()
 	drawn.Model.Parent = gemDrillFx.Folder()
 	bar.Heart = drawn.Heart
@@ -395,6 +422,8 @@ local function newShown(at: Vector3, yaw: number, landsAt: number): TShown
 		Yaw = yaw,
 		Turn = CFrame.Angles(0, yaw, 0),
 		State = "Falling",
+		Bore = bored,
+		WarnSeconds = drillTune.FALL_SECONDS,
 		LandsAt = landsAt,
 		DigsAt = math.huge,
 		Warning = nil,
@@ -464,11 +493,19 @@ local function land(current: TShown)
 		meteorFx.Light(carrier, false, current.At + UP * 2)
 		current.CarrierOffAt = drillClock
 	end
-	upgradePodFx.Run(current.Blaze, CFrame.new(current.At), false, 0)
-	current.Crater = meteorFx.Land(current.At, Tune.LAND_RADIUS, false, Tune.CRATER_HOLD)
+	local bored = current.Bore
+	if bored then
+		drillBore.Down(bored)
+		gemDrillFx.BreakGround(current.At)
+		gemDrillFx.Heave(current.At, Tune.BREAK_HEAVE, 0)
+		gemDrillFx.Slam(current.At)
+	else
+		upgradePodFx.Run(current.Blaze, CFrame.new(current.At), false, 0)
+		current.Crater = meteorFx.Land(current.At, Tune.LAND_RADIUS, false, Tune.CRATER_HOLD)
+		play(EVENTS, "DrillLand", current.At)
+		feel(current.At, Tune.LAND_SHAKE, Tune.LAND_SHAKE_SECONDS, Tune.LAND_PUNCH, Tune.LAND_PUNCH_SECONDS)
+	end
 	upgradePodFx.Land(current.At)
-	play(EVENTS, "DrillLand", current.At)
-	feel(current.At, Tune.LAND_SHAKE, Tune.LAND_SHAKE_SECONDS, Tune.LAND_PUNCH, Tune.LAND_PUNCH_SECONDS)
 	gemDrillPieces.Solid(current.Drawn, true)
 
 	local root = Context.RootOf()
@@ -484,10 +521,28 @@ local function stepFall(current: TShown, now: number, dt: number)
 	local left = current.LandsAt - now
 	local warning = current.Warning
 	if warning then
-		upgradePodFx.DrawWarning(warning, current.At, Tune.ZONE_RADIUS, 1 - math.clamp(left / 2.6, 0, 1), left, dt)
+		upgradePodFx.DrawWarning(
+			warning,
+			current.At,
+			Tune.ZONE_RADIUS,
+			1 - math.clamp(left / current.WarnSeconds, 0, 1),
+			left,
+			dt
+		)
 	end
 	if left <= 0 then
 		land(current)
+		return
+	end
+	local bored = current.Bore
+	if bored then
+		local height, shake = drillBore.Arrive(bored, left, dt)
+		gemDrillPieces.Place(current.Drawn, CFrame.new(current.At + UP * height) * current.Turn * shake)
+		gemDrillPieces.Heat(current.Drawn, 1)
+		current.SpinSpeed = Tune.FULL_SPIN * Tune.BORE_SPIN
+		current.Spin = (current.Spin + current.SpinSpeed * dt) % (2 * math.pi)
+		current.Wheel = (current.Wheel + current.SpinSpeed * Tune.WHEEL * dt) % (2 * math.pi)
+		gemDrillPieces.Turn(current.Drawn, 1, current.Spin, current.Wheel)
 		return
 	end
 	if left > Tune.FALL_SHOWN then return end
@@ -525,7 +580,8 @@ end
 local function stepLegs(current: TShown, since: number)
 	local drawn = current.Drawn
 	local leftAt = current.LeftAt
-	local folding = if leftAt then math.clamp((drillClock - leftAt - current.LeaveHold) / Tune.FOLD, 0, 1) else 0
+	local foldAt = current.LeaveHold + (if current.Bore then drillTune.Bore.SpinUp else 0)
+	local folding = if leftAt then math.clamp((drillClock - leftAt - foldAt) / Tune.FOLD, 0, 1) else 0
 	if folding > 0 and not current.IsFoldHeard then
 		current.IsFoldHeard = true
 		play(EVENTS, "DrillFold", gemDrillPieces.Middle(drawn))
@@ -609,6 +665,12 @@ end
 -- by a chug (by `share` of its full spin), winding back up to the top as it leaves.
 local function headDrop(current: TShown, share: number): number
 	local drop = current.ShownDepth
+	local landedAt = current.LandedAt
+	if current.Bore and landedAt then
+		-- It came down on its string: wound back up out of the floor before it digs.
+		local up = math.clamp((drillClock - landedAt - Tune.STRING_FROM) / Tune.STRING_UP, 0, 1)
+		drop = math.max(drop, 1 - up * up * (3 - 2 * up))
+	end
 	local popSince = drillClock - current.PopAt
 	if popSince < 0.6 then
 		drop -= Tune.HEAD_KICK * math.exp(-9 * popSince) * math.cos(22 * popSince)
@@ -618,7 +680,9 @@ local function headDrop(current: TShown, share: number): number
 	if leftAt then
 		local from = current.LeaveHold * Tune.RETRACT_FROM
 		local u = math.clamp((drillClock - leftAt - from) / (current.LeaveHold - from + Tune.FOLD), 0, 1)
-		drop *= 1 - u * u * (3 - 2 * u)
+		local eased = u * u * (3 - 2 * u)
+		-- Down the hole it is about to follow, or back up to be lifted off.
+		drop += ((if current.Bore then 1 else 0) - drop) * eased
 	end
 	return math.max(drop, 0)
 end
@@ -629,7 +693,11 @@ local function stepMotor(current: TShown, now: number, dt: number, since: number
 	local isDigging = now >= current.DigsAt and not current.LeftAt
 	local isJammed = isDigging and isJammedAt(current, current.Rate)
 	local target = 0
-	if current.LeftAt then
+	local leftAt = current.LeftAt
+	local isDiving = leftAt ~= nil and current.Bore ~= nil and drillClock - leftAt > current.LeaveHold
+	if isDiving then
+		target = Tune.FULL_SPIN * Tune.BORE_SPIN
+	elseif leftAt then
 		target = 0
 	elseif isDigging then
 		target = if isJammed then Tune.JAM_SPIN else Tune.FULL_SPIN
@@ -651,8 +719,9 @@ local function stepMotor(current: TShown, now: number, dt: number, since: number
 	gemDrillPieces.Turn(drawn, headDrop(current, share), current.Spin, current.Wheel)
 	stepLoops(current, share)
 
-	local heat = if current.LeftAt or not isDigging
-		then 0
+	local heat = if isDiving
+		then 1
+		elseif leftAt or not isDigging then 0
 		elseif isJammed then Tune.JAM_HEAT
 		else Tune.GRIND_HEAT * share
 	local heatRate = if heat > current.Heat then Tune.HEAT_RATE else Tune.COOL_RATE
@@ -689,6 +758,21 @@ local function leave(current: TShown, frame: CFrame): CFrame?
 		current.Carrier = nil
 	end
 	return skyExit.Step(exit, frame, drillClock)
+end
+
+-- Away down through the floor, `t` seconds after its string began to turn. Returns false once it is out of sight.
+local function stepDive(current: TShown, way: drillBore.TWay, t: number, dt: number): boolean
+	if not current.IsLifting then
+		current.IsLifting = true
+		gemDrillPieces.Solid(current.Drawn, false)
+		bar.IsHealthShown = false
+	end
+	local wasUnder = way.IsUnder
+	local sunk, shake, _, isOut = drillBore.Dive(way, t, dt)
+	if way.IsUnder and not wasUnder then dropLoops(current) end
+	gemDrillPieces.Place(current.Drawn, CFrame.new(current.At - UP * sunk) * current.Turn * shake)
+	gemDrillFx.Run(current.Runner, current.At, current.At, 0, 0)
+	return not isOut
 end
 
 -- One frame of it standing at `now` (the game clock): settling, bracing, booting, digging, hurt, leaving.
@@ -734,6 +818,12 @@ local function stepStanding(current: TShown, now: number, dt: number)
 	bar.Depth = current.ShownDepth
 	bar.IsJammed = isJammed
 	stepBeacon(current)
+	local bored = current.Bore
+	local goneAt = current.LeftAt
+	if bored and goneAt and drillClock - goneAt >= current.LeaveHold then
+		if not stepDive(current, bored, drillClock - goneAt - current.LeaveHold, dt) then forget() end
+		return
+	end
 
 	-- Its body: settling after the landing, juddering as it digs (harder jammed), kicked on a chug, popped by a vein,
 	-- jolted toward a stomp, and lifting off once it leaves.
@@ -828,7 +918,11 @@ local function stepWreck(current: TShown)
 		0,
 		1 - sinking
 	)
-	if sinking >= 1 then forget() end
+	if sinking >= 1 then
+		-- Its hole was under it: open a while, then filled.
+		if current.Bore then drillBore.Shut(current.Bore) end
+		forget()
+	end
 end
 
 -- ============================== The frame
@@ -838,6 +932,7 @@ function gemDrillShow.Step(realDt: number)
 	local dt = math.min(realDt, 1 / 15) * TimeCore.TimeScale
 	drillClock += dt
 	gemDrillFx.Step(TimeCore.TimeScale)
+	drillBore.Step()
 	local current = shown
 	if not current then return end
 	upgradePodFx.Step(TimeCore.TimeScale)
@@ -877,6 +972,7 @@ end
 function gemDrillShow.Falling(at: Vector3, yaw: number, seconds: number)
 	local current = begin(at, yaw, TimeCore.GameClock + seconds)
 	current.Warning = upgradePodFx.NewWarning(Tune.ZONE_RADIUS)
+	current.WarnSeconds = math.max(seconds, drillTune.FALL_SECONDS)
 	if seconds > 1 then SoundsCore.PlayFlatNamed(EVENTS, "DrillStart") end
 end
 
@@ -922,6 +1018,7 @@ function gemDrillShow.Landed(
 	if warning then upgradePodFx.FreeWarning(warning) end
 	made.Warning = nil
 	made.State = "Standing"
+	if made.Bore then drillBore.Stand(made.Bore) end
 	local booted = math.max(2.4 - bootLeft, 0)
 	made.LandedAt = drillClock - math.max(booted, Tune.SETTLE_SECONDS + 1)
 	made.Stomped = gemDrillPieces.LegCount(made.Drawn)
@@ -1032,7 +1129,7 @@ function gemDrillShow.Ended(outcome: number, gold: number, gems: number)
 			gemDrillFx.Wreck(middle)
 			-- Its landing's crater sinks with the husk; the blast's own (after it, untouched) stands its few seconds.
 			endCrater(current, Tune.HUSK_HOLD)
-			meteorFx.Land(current.At, Tune.LAND_RADIUS * 0.8, false, 6)
+			if not current.Bore then meteorFx.Land(current.At, Tune.LAND_RADIUS * 0.8, false, 6) end
 			-- What is thrown is gone from it; the husk stays, knocked over and smoking, until it sinks.
 			bar.IsHealthShown = false
 			for _, piece in gemDrillPieces.Wreck(drawn) do
@@ -1054,8 +1151,8 @@ function gemDrillShow.Ended(outcome: number, gold: number, gems: number)
 		forget()
 	elseif not current.LeftAt then
 		current.LeftAt = drillClock
-		current.LeaveHold = if outcome == EOutcome.Done then Tune.LEAVE_HOLD else Tune.RECALL_HOLD
-		play(EVENTS, "DrillRetract", gemDrillPieces.Crown(current.Drawn))
+		current.LeaveHold = if outcome == EOutcome.Done then drillTune.LEAVE_HOLD else Tune.RECALL_HOLD
+		if not current.Bore then play(EVENTS, "DrillRetract", gemDrillPieces.Crown(current.Drawn)) end
 	end
 end
 

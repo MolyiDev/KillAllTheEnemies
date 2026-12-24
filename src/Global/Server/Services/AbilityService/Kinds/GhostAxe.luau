@@ -95,7 +95,7 @@ local function land(axe: TAxe)
 	local field = Field.Get()
 
 	table.clear(struck)
-	field.Bodies(middle, reach + Tune.MAX_BODY_RADIUS, candidates)
+	field.Bodies(middle, reach + Tune.MAX_BODY_RADIUS, candidates, true)
 	for _, body in candidates do
 		local position = field.Feet(body)
 		local aim = field.Shape(body)

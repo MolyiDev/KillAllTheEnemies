@@ -73,5 +73,16 @@
    ],
    "yaw": 90.0
   }
+ },
+ "places": {
+  "about": "Where a rest's drop pods land (tools/maps/places.luau): the middle of the pods, before the stall on its own middle line, and the yaw their doors face (-90: +X, into the stall's opening).",
+  "Pods": {
+   "at": [
+    -125,
+    22.0,
+    3
+   ],
+   "yaw": -90
+  }
  }
 }

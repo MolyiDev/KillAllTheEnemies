@@ -12,7 +12,10 @@ local StarterPlayer = game:GetService("StarterPlayer")
 local Workspace = game:GetService("Workspace")
 local fxBudget = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.fxBudget)
 local houseFire = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.houseFire)
+local bore = require(script.Parent.Parent.Parent.Utils.bore)
+local brokenRim = require(script.Parent.Parent.Parent.Utils.brokenRim)
 local chestHoleFx = require(script.Parent.Parent.Parent.Utils.chestHoleFx)
+local holeWalls = require(script.Parent.Parent.Parent.Utils.holeWalls)
 local Clips = require(script.Parent.Clips)
 local Rig = require(script.Parent.Rig)
 local StallCore = require(ReplicatedStorage.Shared.Core.StallCore)
@@ -82,6 +85,9 @@ local ROBOT_JOINTS = table.freeze({
 local ROBOT_WELDS = table.freeze({
 	Windows = "Thruster",
 	Thrust = "Thruster",
+	-- The cave's, for the Thrust (Cave turns them).
+	Bit = "Thruster",
+	Cutter = "Thruster",
 	StripL = "ForearmL",
 	StripR = "ForearmR",
 	EarLights = "Head",
@@ -143,16 +149,9 @@ local Tune = table.freeze({
 	RING_EDGE = 14,
 	RING_BREATH_HZ = 0.8,
 	RING_WASH = 0.14,
-	-- The hole (ReplicatedStorage.Models.Stall.ChestHole, shown in the map's shaft while its lid is hidden): each slab
-	-- bursts up out of the floor from SLAB_SINK studs under it, flat, to its own throw over SLAB_BURST seconds,
-	-- overshooting by SLAB_POP, the ring's slabs up to SLAB_STAGGER apart; at the end each falls back flat and sinks
-	-- over SLAB_FALL. The lava heaves up from LAVA_DEEP under its place over LAVA_RISE seconds, then breathes LAVA_HEAVE
-	-- studs at LAVA_HZ.
-	SLAB_SINK = 1.6,
-	SLAB_BURST = 0.3,
-	SLAB_POP = 0.1,
-	SLAB_STAGGER = 0.14,
-	SLAB_FALL = 0.3,
+	-- The hole (ReplicatedStorage.Models.Stall.ChestHole, shown in the map's shaft while its lid is hidden): brokenRim has
+	-- the floor heaved up round it. The lava heaves up from LAVA_DEEP under its place over LAVA_RISE seconds, then breathes
+	-- LAVA_HEAVE studs at LAVA_HZ.
 	LAVA_DEEP = 2.2,
 	LAVA_RISE = 0.7,
 	LAVA_HEAVE = 0.08,
@@ -161,10 +160,8 @@ local Tune = table.freeze({
 	-- A rumble with no burst this long after it was due is let go; the floor's colour where a map has no lid.
 	RUMBLE_SLACK = 1,
 	FLOOR = Color3.fromRGB(196, 172, 128),
-	-- The client-only wall round the chest's open hole: HOLE_HALF studs out from its middle (Fossil Dig's shaft is 16
-	-- across), WALL_HIGH tall.
+	-- The walls round the chest's open hole (holeWalls) stand this far from its middle (its shaft is 16 across).
 	HOLE_HALF = 8.4,
-	WALL_HIGH = 6,
 	-- The rollers' turn while the shredder grinds (rad a second), and the hopper's shudder (studs) as it bites. Its
 	-- kick as its Gold comes out: squatting KICK_SQUAT studs over KICK_DOWN, then up KICK_POP over it and settling,
 	-- all over KICK seconds.
@@ -270,20 +267,9 @@ export type TShredder = TStand & {
 	Turn: number,
 }
 
--- A slab of the hole: turned about its hinge (its model's Joint) from flat (0) to its own throw (1).
-export type TSlab = {
-	Part: BasePart,
-	Flat: CFrame,
-	Throw: number,
-	Offset: CFrame,
-	Delay: number,
-	-- The (throw share, sink) last written: nothing is written while it stands still.
-	Written: Vector2?,
-}
-
 export type THole = {
 	Model: Model,
-	Slabs: { TSlab },
+	Rim: brokenRim.TRim,
 	Lava: BasePart?,
 	LavaRest: CFrame,
 	LavaWritten: number,
@@ -307,7 +293,7 @@ export type TPieces = {
 	RingWashShown: number,
 	-- The map's lid over the chest's hole (Workspace.Arena's StallHole), and the walls kept round it while it is open.
 	Lid: BasePart?,
-	Walls: { BasePart },
+	Walls: holeWalls.TWalls,
 	-- The hole the chest comes up out of, shown in the map's shaft while the lid is hidden; nil on a map with no shaft.
 	Hole: THole?,
 	-- When the hole last opened and began to close (the stall's clock); open between the two. A rumble before it
@@ -543,8 +529,18 @@ local function newJet(flame: Attachment): (ParticleEmitter, ParticleEmitter)
 end
 
 local function newRobot(frame: CFrame, parent: Instance): TRobot
-	local copy = template("TraderRobot", frame, parent)
-	local rig = if copy then Rig.New(copy, "Root", ROBOT_HANG, ROBOT_JOINTS, ROBOT_WELDS, Clips.Robot) else nil
+	-- On a map with a rock roof, the one with a drill and the clips that bring it in and out.
+	local copy = if bore.HasRoof() then template("TraderRobotCave", frame, parent) else nil
+	local clips = Clips.Robot :: { [string]: Clips.TClip }
+	if copy then
+		clips = table.clone(clips)
+		for name, clip in Clips.RobotCave :: { [string]: Clips.TClip } do
+			clips[name] = clip
+		end
+	else
+		copy = template("TraderRobot", frame, parent)
+	end
+	local rig = if copy then Rig.New(copy, "Root", ROBOT_HANG, ROBOT_JOINTS, ROBOT_WELDS, clips) else nil
 	local model = copy or newModel("TraderRobot", frame, parent)
 	local head: BasePart
 	local screenPart: BasePart
@@ -584,8 +580,10 @@ local function newRobot(frame: CFrame, parent: Instance): TRobot
 		light.Parent = flameAt
 		jet, shade = newJet(flameAt)
 	else
+		-- The cave's has a drill there: its light is its ring of windows'.
 		local at = Instance.new("Attachment")
-		at.Parent = head
+		at.Name = "PowerLight"
+		at.Parent = if rig then rig.Parts.Thruster or head else head
 		at.WorldPosition = frame.Position
 		light.Parent = at
 	end
@@ -733,35 +731,26 @@ local function lidOf(): BasePart?
 	return if lid and lid:IsA("BasePart") then lid else nil
 end
 
--- The hole's model at `frame`, kept out of the world until it opens; nil without the model.
-local function newHole(frame: CFrame): THole?
-	local model = template("ChestHole", frame, nil)
+-- The hole's model at `frame`, kept out of the world until it opens; nil without the model. What was the map's floor in it is
+-- in the material and the colour of its `lid` (a painted stud never matched one: VFX.md 122).
+local function newHole(frame: CFrame, lid: BasePart): THole?
+	local model = template("ChestHole", CFrame.identity, nil)
 	if not model then return nil end
-	local slabs = {}
 	for _, child in model:GetChildren() do
-		local joint = child:FindFirstChild("Joint")
-		if not child:IsA("BasePart") or child.Name == "Lava" or not joint or not joint:IsA("Attachment") then
-			continue
+		if not child:IsA("BasePart") then continue end
+		if not child:FindFirstChildOfClass("SurfaceAppearance") then
+			child.Material, child.MaterialVariant, child.Color = lid.Material, lid.MaterialVariant, lid.Color
 		end
-		local hinge = joint.WorldCFrame
-		local flat = CFrame.fromMatrix(hinge.Position, hinge.RightVector, UP)
-		local up = hinge.UpVector
-		local throw = math.atan2(UP:Cross(up):Dot(hinge.RightVector), UP:Dot(up))
-		-- round the ring one after another from the slab nearest the hole's front, a little each off its turn
-		local out = (hinge.Position - frame.Position) * Vector3.new(1, 0, 1)
-		local turn = math.atan2(out:Dot(frame.RightVector), out:Dot(-frame.LookVector)) % (2 * math.pi)
-		table.insert(slabs, {
-			Part = child,
-			Flat = flat,
-			Throw = throw,
-			Offset = (flat * CFrame.Angles(throw, 0, 0)):ToObjectSpace(child.CFrame),
-			Delay = Tune.SLAB_STAGGER * turn / (2 * math.pi),
-		})
+	end
+	local rim = brokenRim.New(model, frame, false)
+	-- What is left in it stands still: the ground round the mouth, the pit and its lava.
+	for _, child in model:GetChildren() do
+		if child:IsA("BasePart") then child.CFrame = frame * child.CFrame end
 	end
 	local lava = model:FindFirstChild("Lava")
 	return {
 		Model = model,
-		Slabs = slabs,
+		Rim = rim,
 		Lava = if lava and lava:IsA("BasePart") then lava else nil,
 		LavaRest = if lava and lava:IsA("BasePart") then lava.CFrame else CFrame.identity,
 		LavaWritten = -1,
@@ -824,9 +813,9 @@ function Pieces.New(frames: { CFrame }, hasChest: boolean): TPieces
 		RingWash = wash,
 		RingWashShown = 1,
 		Lid = lid,
-		Walls = {},
+		Walls = holeWalls.New(frames[EPieces.ChestHole], Tune.HOLE_HALF),
 		-- a map with no shaft (no lid) has nowhere to show the pit
-		Hole = if lid then newHole(frames[EPieces.ChestHole]) else nil,
+		Hole = if lid then newHole(frames[EPieces.ChestHole], lid) else nil,
 		HoleOpenAt = nil,
 		HoleCloseAt = nil,
 		RumbleUntil = nil,
@@ -910,7 +899,12 @@ end
 function Pieces.OpenHole(pieces: TPieces, clock: number)
 	pieces.HoleOpenAt, pieces.HoleCloseAt, pieces.RumbleUntil = clock, nil, nil
 	local mouth, floor = mouthOf(pieces)
-	chestHoleFx.Burst(mouth, floor)
+	local hole = pieces.Hole
+	if hole then
+		brokenRim.Reset(hole.Rim)
+		brokenRim.Burst(hole.Rim, clock, mouth.LookVector)
+	end
+	chestHoleFx.Burst(mouth, floor, if hole then brokenRim.Gaps(hole.Rim) else nil)
 end
 
 -- The chest clears the hole's mouth, on its way up or down: fire rushes up after it.
@@ -921,6 +915,7 @@ end
 function Pieces.CloseHole(pieces: TPieces, clock: number)
 	if not pieces.HoleOpenAt or pieces.HoleCloseAt then return end
 	pieces.HoleCloseAt = clock
+	if pieces.Hole then brokenRim.Shut(pieces.Hole.Rim, clock) end
 	chestHoleFx.Close((mouthOf(pieces)))
 end
 
@@ -1061,73 +1056,29 @@ local function stepStand(one: TStand, clock: number, shake: Vector3?)
 	end
 end
 
--- The walls round the open hole, client-only: nobody walks onto its hidden lid.
-local function setWalls(pieces: TPieces, isUp: boolean)
-	if isUp == (#pieces.Walls > 0) then return end
-	if not isUp then
-		for _, wall in pieces.Walls do
-			wall:Destroy()
-		end
-		table.clear(pieces.Walls)
-		return
-	end
-	local at = pieces.Frames[EPieces.ChestHole]
-	local half = Tune.HOLE_HALF
-	for _, side in
-		{ Vector3.new(half, 0, 0), Vector3.new(-half, 0, 0), Vector3.new(0, 0, half), Vector3.new(0, 0, -half) }
-	do
-		local isAlongX = side.X == 0
-		local wall = part(
-			"HoleWall",
-			if isAlongX then Vector3.new(2 * half, Tune.WALL_HIGH, 0.4) else Vector3.new(0.4, Tune.WALL_HIGH, 2 * half),
-			Colors.Navy,
-			pieces.Folder
-		)
-		wall.Transparency = 1
-		wall.CanCollide = true
-		wall.CFrame = at * CFrame.new(side + UP * Tune.WALL_HIGH / 2)
-		table.insert(pieces.Walls, wall)
-	end
-end
-
 -- The map's lid shown or hidden for this client (LocalTransparencyModifier, as clearView writes map parts).
 local function setLid(pieces: TPieces, isOpen: boolean)
 	local lid = pieces.Lid
 	if not lid then return end
 	local wanted = if isOpen then 1 else 0
 	if lid.LocalTransparencyModifier ~= wanted then lid.LocalTransparencyModifier = wanted end
-	setWalls(pieces, isOpen)
 end
 
--- The hole at `openFor` seconds since it opened (`closeFor`: since its slabs began to fall back), shown while open.
+-- The hole at `openFor` seconds since it opened (`closeFor`: since the floor began to close over it), shown while open.
 local function stepHole(hole: THole, isOpen: boolean, openFor: number, closeFor: number?, clock: number, folder: Folder)
 	if isOpen ~= hole.IsShown then
 		hole.IsShown = isOpen
 		hole.Model.Parent = if isOpen then folder else nil
+		if not isOpen then brokenRim.Reset(hole.Rim) end
 	end
 	if not isOpen then return end
-	for _, slab in hole.Slabs do
-		local share, sink
-		if closeFor then
-			local t = math.clamp(closeFor / Tune.SLAB_FALL, 0, 1)
-			share, sink = 1 - t * t, Tune.SLAB_SINK * t * t
-		else
-			local t = (openFor - slab.Delay) / Tune.SLAB_BURST
-			share = popOut(t, Tune.SLAB_POP)
-			-- up out of the floor first, thrown on the way
-			sink = Tune.SLAB_SINK * (1 - cubicOut(t * 1.6))
-		end
-		-- a few steps of each, so a slab at rest is never written again
-		local key = Vector2.new(math.round(share * 200) / 200, math.round(sink * 200) / 200)
-		if slab.Written == key then continue end
-		slab.Written = key
-		slab.Part.CFrame = (slab.Flat * CFrame.Angles(slab.Throw * key.X, 0, 0) - UP * key.Y) * slab.Offset
-	end
+	local landed = brokenRim.Step(hole.Rim, clock)
+	if landed then chestHoleFx.Knock(landed) end
 	local lava = hole.Lava
 	if not lava then return end
 	local rise = Tune.LAVA_DEEP * (1 - cubicOut(openFor / Tune.LAVA_RISE))
 	local heave = Tune.LAVA_HEAVE * math.sin(clock * 2 * math.pi * Tune.LAVA_HZ)
-	local fall = if closeFor then Tune.LAVA_DEEP * math.clamp(closeFor / Tune.SLAB_FALL, 0, 1) else 0
+	local fall = if closeFor then Tune.LAVA_DEEP * math.clamp(closeFor / brokenRim.SHUT_SECONDS, 0, 1) else 0
 	local under = math.round((rise - heave + fall) / Tune.LAVA_STEP) * Tune.LAVA_STEP
 	if under == hole.LavaWritten then return end
 	hole.LavaWritten = under
@@ -1159,10 +1110,12 @@ function Pieces.Step(pieces: TPieces, clock: number, dt: number)
 		pieces.RingWash.BackgroundTransparency = wash
 	end
 
-	-- The hole is open from its burst until its slabs have fallen back.
+	-- The hole is open from its burst until the floor has closed over it.
 	local openAt, closeAt = pieces.HoleOpenAt, pieces.HoleCloseAt
-	local isOpen = openAt ~= nil and clock >= openAt and (not closeAt or clock - closeAt < Tune.SLAB_FALL)
+	local isOpen = openAt ~= nil and clock >= openAt and (not closeAt or clock - closeAt < brokenRim.SHUT_SECONDS)
 	setLid(pieces, isOpen)
+	-- A map with no lid over it has no hole to see.
+	holeWalls.Step(pieces.Walls, isOpen and pieces.Lid ~= nil, dt)
 	local hole = pieces.Hole
 	if hole then
 		stepHole(
@@ -1196,7 +1149,11 @@ end
 function Pieces.Destroy(pieces: TPieces)
 	chestHoleFx.Stop()
 	setLid(pieces, false)
-	if pieces.Hole then pieces.Hole.Model:Destroy() end
+	holeWalls.Drop(pieces.Walls)
+	if pieces.Hole then
+		brokenRim.Destroy(pieces.Hole.Rim)
+		pieces.Hole.Model:Destroy()
+	end
 	local robot = pieces.Robot
 	if robot.Rig then Rig.Destroy(robot.Rig) end
 	local chest = pieces.Chest

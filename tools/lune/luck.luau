@@ -1,7 +1,8 @@
 -- Headless check of what the DOUBLE LUCK and DOUBLE SHARDS passes do, through the real SpinsCore, PotionsCore, the Game
 -- place's EquipmentDropsService and MutationService: the lucky spin prizes, potions, boss pieces and a mission's armor
 -- come up twice as often (and not where paid random items are restricted), a kill drops two shards at the same chance,
--- never past the cap. Run after changing any of them, a prize's or a rarity's weight, or a piece's chance.
+-- never past the cap, which is twice as high too. Run after changing any of them, a prize's or a rarity's weight, or a
+-- piece's chance.
 --   lune run tools/lune/luck.luau "$PWD"
 local process = require("@lune/process")
 
@@ -302,8 +303,17 @@ end
 local before = 100
 local told, held = shards({ "DoubleShards" }, before, 2000)
 check(held - before == told, `what was told is what was saved: {told}`)
-told, held = shards({ "DoubleShards" }, cap - 1, 2000)
-check(told == 1 and held == cap, `one short of the cap, one shard fits: {told} told, {held} held of {cap}`)
+for _, case in { { {}, 1 }, { { "DoubleShards" }, 2 } } do
+	local passes: any, most: any = case[1], cap * case[2]
+	told, held = shards(passes, most - 1, 2000)
+	check(
+		told == 1 and held == most,
+		`{passes[1] or "no pass"}, one short of the cap, one shard fits: {told} told, {held} held of {most}`
+	)
+end
+-- A pass gone (a refund) with more held than its owner may now have: nothing dropped, nothing taken.
+told, held = shards({}, cap + 100, 2000)
+check(told == 0 and held == cap + 100, `over the cap without the pass: {told} told, {held} kept`)
 
 if failures > 0 then
 	print(`\n{failures} FAILED`)

@@ -1,6 +1,6 @@
 -- The line GOOBER says over the HUD (DialogueController's, out of a scene) stands over the Gold counter, and the toast
 -- under the crosshair (HudController/Toast) rises out of its way while it is up: where its top stands is kept here for
--- both, in px at 1080 (under the HUD's scale) over the screen's bottom.
+-- both, in px at 1080 (under the HUD's scale) over the screen's bottom, and what stands between it and the counter.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
@@ -17,6 +17,8 @@ local hudLine = {}
 
 -- Px at 1080 between the Gold counter's top (its brackets' included) and the line's lowest edge.
 hudLine.OVER_GOLD = 18
+-- And what is on the counter under the line, its gap with it: the first-person health bar (Hotbar writes it), or 0.
+hudLine.Raised = 0
 
 -- Seconds what makes room takes to get there: about the face's slam, so the two never meet.
 local MOVE_SECONDS = 0.14

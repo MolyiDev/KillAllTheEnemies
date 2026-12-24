@@ -57,7 +57,7 @@ local function load(file: string, modules: { [string]: any }): any
 						return math.random(from, to)
 					end,
 					NextNumber = function(_, from, to)
-						return from + (to - from) * math.random()
+						return (from or 0) + ((to or 1) - (from or 0)) * math.random()
 					end,
 				}
 			end,
@@ -173,6 +173,20 @@ local World = {
 	end,
 }
 local Nav = { NodeCount = 1 }
+local isRoofed = false
+local walled: any = nil
+local caveScan = { Spots = {}, IsDone = false }
+for _, x in { 47, 49 } do
+	for _, z in { -29, -27, -25 } do
+		table.insert(caveScan.Spots, vector.create(x, 0, z))
+	end
+end
+for _, x in { -49, -47 } do
+	for z = -85, -75, 2 do
+		table.insert(caveScan.Spots, vector.create(x, 0, z))
+	end
+end
+table.insert(caveScan.Spots, vector.create(-45, 0, -73))
 local GOLD = 9
 local drill = load("src/Game/Server/Services/MissionsService/Kinds/Drill.luau", {
 	jecs = {},
@@ -247,6 +261,10 @@ local drill = load("src/Game/Server/Services/MissionsService/Kinds/Drill.luau", 
 		NodeHeight = function()
 			return 0
 		end,
+		NO_NODE = -1,
+		NodeAt = function()
+			return 0
+		end,
 	},
 	EnemiesCore = {
 		EnemiesSpatialHash = {
@@ -277,7 +295,33 @@ local drill = load("src/Game/Server/Services/MissionsService/Kinds/Drill.luau", 
 	getCharacterEntityFromPlayer = function(player)
 		return player
 	end,
+	navFoot = {
+		Wall = function(at, radius)
+			walled = { At = at, Radius = radius }
+			return { 1 }
+		end,
+		Free = function(nodes)
+			if #nodes > 0 then walled = nil end
+			table.clear(nodes)
+		end,
+	},
+	-- A rock roof with two places for it, six spots on one and thirteen on the other (the cave has more: tools/ree/roofsites.sh).
+	roofSites = {
+		HasRoof = function()
+			return isRoofed
+		end,
+		NewScan = function()
+			return caveScan
+		end,
+		Scan = function(scan)
+			scan.IsDone = true
+			return true
+		end,
+	},
 	mapRoom = {
+		IsFree = function()
+			return true
+		end,
 		Hold = function(key, at)
 			held[key] = at
 		end,
@@ -462,6 +506,55 @@ for site = 1, 3 do
 end
 check(feats.CleanDrills == #players, `a clean drill counts for {feats.CleanDrills or 0} of {#players}`)
 drill.Reset()
+
+-- Under a rock roof: a warning as long as its way in, three places and never one twice, the second far from the first, the third
+-- clear of both their holes in the roof where the map has one; the hole it goes down walled off, and floor again once it has filled.
+isRoofed = true
+local apart, repeats, closest = 0, 0, math.huge
+for run = 1, 40 do
+	local been: { any } = {}
+	for site = 1, 3 do
+		one.Position = Vector3.new(90, 0, 90)
+		step(0.1)
+		local tries = 0
+		while not drill.Start(site) and tries < 20 do
+			tries += 1
+		end
+		check(drill.IsOn(), `site {site} never comes under a roof`)
+		local told = last("DrillFalling")
+		check(told[3] == tune.BORE_FALL_SECONDS, "it is not warned as long as it drills")
+		for _, other in been do
+			local away = vector.magnitude(other - told[2])
+			closest = math.min(closest, away)
+			if away < 1 then
+				repeats += 1
+			end
+		end
+		if site == 2 and vector.magnitude(been[1] - told[2]) >= 70 then
+			apart += 1
+		end
+		table.insert(been, told[2])
+		step(tune.BORE_FALL_SECONDS + tune.BOOT_SECONDS + 0.2)
+		for _ = 1, tune.CELLS do
+			drill.AddCell()
+			step(0.2)
+		end
+		step(tune.ERUPT_SECONDS)
+		check(not drill.IsOn(), "a full one does not go")
+		check(walled ~= nil and walled.At == told[2] and held.MegaDrillHole ~= nil, "its hole is walked over")
+		check(drill.Settles() - clock > tune.BORE_SETTLE_SECONDS - 0.6, "its way down is not waited for")
+		if run % 2 == 0 then
+			step(tune.BORE_SETTLE_SECONDS + tune.BORE_OPEN_SECONDS + 0.1)
+			check(walled == nil and held.MegaDrillHole == nil, "its hole never fills")
+		end
+	end
+	drill.Reset()
+	check(walled == nil and held.MegaDrillHole == nil, "a run's end leaves its hole")
+end
+check(repeats == 0, `it came down {repeats} times where it had been`)
+check(apart == 40, `the second site was near the first in {40 - apart} runs of 40`)
+print(`under a roof: the nearest two sites of a run stood {string.format("%.0f", closest)} studs apart`)
+isRoofed = false
 
 print("\nkills a site takes (and how many of its wave's bodies that is):")
 for _, party in { 1, 2, 4 } do

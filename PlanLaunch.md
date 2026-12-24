@@ -11,9 +11,11 @@ live configs and place publishes. Section 5 is the list waiting for that yes.
 
 ## 1. Needed before launch
 
+**Not for launch (the user, 2026-12-23):** the Gardener, the scarecrows and their map. The Index's look switcher is dropped for good.
+
 | # | What | State on 2026-12-17 |
 | --- | --- | --- |
-| 1 | **Maps** | `MapsCore.LIST` has `Baseplate` and `FossilDig`, but no mission is played on the Fossil Dig yet, so the lobby sends nobody there, and a live server that cannot read its party's token plays Baseplate (`MapsCore.DEFAULT`). Plan.md puts PirateCove and GrassLands in the Game place, not playable: no entry, no perch check (Maps.md). The tutorial wants the fossil dig as the first map |
+| 1 | **Maps** | Since 2026-12-23 the first two missions are played on `SpiderCave` (what a live server that cannot read its party's token plays too, `MapsCore.DEFAULT`) and the tutorial on `FossilDig` (`MapsCore.TUTORIAL`), which has no mission of its own until Rescue Bravo or the T-Rex's is built: until then the T-Rex, his equipment set and what asks for him cannot be had. Plan.md puts PirateCove and GrassLands in the Game place, not playable: no entry, no perch check (Maps.md). The tutorial wants the fossil dig as the first map |
 | 2 | **Onboarding** | PlanTutorial.md: the story and two offline mockups; the playable tutorial is not built (`TProfile.Tutorial` is saved, nothing reads it) |
 | 3 | **Analytics and funnels** | Built 2026-12-16, checked headless, not playtested (section 2) |
 | 4 | **Kill switches** | Built 2026-12-16, checked headless, not playtested; work once the three places are published (section 3) |
@@ -21,7 +23,7 @@ live configs and place publishes. Section 5 is the list waiting for that yes.
 | 6 | **Economy and balance** | Done headless 2026-12-16 (section 5, "Balance pass"), every tool run again after it with nothing off; the harder difficulties open on bosses, no longer at wave 50 (Balance.md section 12). What is left needs playing, not numbers |
 | 7 | **Playtesting** | Section 4 |
 | 8 | **Deleting a player's data on request** | Built 2026-12-17, checked headless, not playtested; the 20 templates are published (2026-12-17, the user's yes) and take effect for the new keys once the three places are published. Every key of one player's data is `User_<id>` (`GlobalServer/Utils/userKey`): the profile, the gift and invite inboxes, the leaderboards, each write storing the id beside it. The daily and weekly boards were a new store every period, which no template can match: each board is one store now, a period's figure stored past its floor (Architecture.md, The leaderboards). Profiles, inboxes and boards all start again under the new keys; what was saved under the old ones is still in the stores, unread |
-| 9 | **A test universe** | Moved up from section 6: launch week means fixes, and today every publish and config upload goes straight to players. `EPlaceIds`' TEST ids are 0 and `upload.py` knows only the live universe. Needs a second experience with the three places, its ids in `EPlaceIds` and `UNIVERSES` |
+| 9 | **A test universe** | Moved up from section 6: launch week means fixes, and today every publish and config upload goes straight to players. Made 2026-12-23: private universe 10793605229, its ids in `EPlaceIds`, `UNIVERSES`, `PLACES` and the project files, the config uploaded. All three places published there the same day with `tools/publish_test.py`; not playtested there yet |
 
 ## 2. Analytics (3)
 
@@ -168,7 +170,7 @@ their Gems (Balance.md section 16), not played.
 | **The Gargoyle and Mandrake bundles** | Ready 2026-12-16, rendered and checked headless, not playtested: cards, shows, receipts and store pictures done, hidden until their ids exist (section 5) |
 | **Badges and achievements** | Built 2026-12-16: forty-three achievements on ORDERS' third tab, the match's notice, `BadgesService`, the icons. Rendered in rur and checked headless (`tools/lune/achievements.luau`), not playtested. No badge made on Roblox yet (section 5) |
 | **An exploit and bug audit** | Ballarc's (`../Ballarc/data/audit/REPORT.md`) found a way for any player to kick anybody from any lobby. **Done 2026-12-21** (`research/Audit-2026-12-21.md`): 15 findings, all fixed, to publish. Left: watch the live server log for `[bodyWatch]` lines on honest players, and go over whatever is added after it |
-| **The store page** | Icon, thumbnails, description, social links, the content questionnaire, and "Allow Mesh / Image APIs" on in the experience's settings (off, every painted cosmetic fails on live servers). `../Ballarc/Marketing.md` has what the user liked and sent back in artwork. **The questionnaire declares paid random items**: the black market's restock for Robux (`BlackMarketCore.RESTOCK_PRODUCT`, 39 Robux) is one, its odds shown and kept from players `ShopService.IsRandomRestricted` names |
+| **The store page** | Icon, thumbnails, description, social links, the content questionnaire; "Allow Mesh / Image APIs" is on already (the user, 2026-12-23). `../Ballarc/Marketing.md` has what the user liked and sent back in artwork. **The questionnaire declares paid random items**: the black market's restock for Robux (`BlackMarketCore.RESTOCK_PRODUCT`, 39 Robux) is one, its odds shown and kept from players `ShopService.IsRandomRestricted` names |
 | **A bans and moderation path** | The console is there for the group's ranks; no ban command. Creator Hub's own bans may be enough |
 
 ## 7. Order
