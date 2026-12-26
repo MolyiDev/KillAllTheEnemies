@@ -1,5 +1,6 @@
 -- What BossController and its children share: a boss as this client follows it.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local bossShield = require(script.Parent.Parent.Parent.Utils.bossShield)
 local TData = require(ReplicatedStorage.Types.TData)
 
 export type TBoss = {
@@ -10,13 +11,17 @@ export type TBoss = {
 	Timeline: { { At: number, Run: () -> () } },
 	-- Last place each step clip was read at, to see a footfall pass.
 	StepClock: { [string]: number },
-	Shield: BasePart?,
+	Shield: bossShield.TShield?,
 	ShieldAlpha: number,
 	ShieldHitAt: number,
 	ShieldSoundAt: number,
 	ShieldTarget: boolean,
 	-- The floor under the bubble's middle, looked up once as it rises.
 	ShieldFloor: Vector3?,
+	-- Where it last stood over the floor; whether a dive has it under, and how far that has gone (0 to 1).
+	ShieldAt: CFrame?,
+	IsShieldUnder: boolean,
+	ShieldUnder: number,
 	-- Each guard's beam, its own phase (so beams do not pulse together), the motes it owes, and for a spider's sac the
 	-- enemy clock its line was shot at it and where the sac last stood (its body is gone before the shield's word).
 	Beams: { [number]: { Beam: Beam, From: Attachment, Phase: number, Owed: number, LaidAt: number, At: Vector3? } },

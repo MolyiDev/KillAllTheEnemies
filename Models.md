@@ -8184,7 +8184,7 @@ cd Assets/models/Abilities && python3 human_unseen.py decoy|foam_cannon faces
   and `put_model.py` into all three places as `ReplicatedStorage.Models.Decoy` (Studio-owned, never Rojo's); `build.sh`
   runs them (`--go` uploads). Model 131118351925370, map 77351369777953 (`asset_ids.json`). Its scraps are its paint's
   tones (`decoyFx`'s `DOLL_COLORS`), as its parts are white under the map.
-- **Its poses are the game's** (2026-12-15): `decoy.py` reads `src/Global/Client/Utils/decoyPose.luau` (eleven poses,
+- **Its poses are the game's** (2026-12-15): `decoy.py` reads `src/Global/Shared/Utils/decoyPose.luau` (eleven poses,
   the two dances at their rest, and the Tuck it flies in) and draws each (`preview/poses.png`, `_side`, `_above`); `rig.json` carries them. The old
   `Call` (an arm swung 128 out sideways about R6's inner shoulder, its top behind the head) is the game's `Hello`,
   the arm up its own column. A leg turned on its hip lifts a top corner 0.06-0.28 into the torso, inside its stud of
@@ -9293,6 +9293,8 @@ Assets/models/Hands/turns.sh <label> [bare|kit]; Assets/models/Hands/sheet.sh fi
   the next starts inside it a step thinner. The last bone's top is drawn: a thumb's root was seen open.
 - **A shape reads by its colour as much as its outline**: the first bones in the glove's navy were lost on a navy suit;
   bare fingers from the knuckle read at 30 pixels.
+- **A bone's top is drawn on every one, the last ones too** (the user, 2026-12-25, of a fist at the lens: "some of the fingers have transparent parts"): the four tips and the thumb's had none, and folded into a fist
+  they are seen into from the knuckle, in the game as in ror. Closed (2 triangles each), uploaded again, read back. A piece that turns is judged open to the air in EVERY shape, not hung straight.
 
 ## 131. The relics again, one maker a relic, in the bosses' paint: real shapes, the house's points, no bare face (the relics' round 5): the first six called "awesome", all 33 made, passed and in the game (2026-12-22)
 
@@ -9641,3 +9643,32 @@ before the user saw it, the sac three; both passed the first time they were show
 - **What changes size or light has a plain twin**: the same mesh with no bones (`Still`) stands in as it grows and as it swells, for either write on a skinned mesh rebuilds its cluster.
 - **The card's picture looks from the side the thing is on** (`LOOK_VIEWS` in `Assets/ui/rendered/live/Capture.story.luau`): from the front the sac was the back of a bag.
 - **`upload.py` never runs twice at once**: each run writes `asset_ids.json` whole, and three together kept one's ids (the others were read off the output).
+
+## 141. The second lean pass: every enemy to ONE budget, redesigned and painted by its own kit (2026-12-25): passed, uploaded, in the Game, Lobby and AFK places
+
+`Assets/models/Enemies/lean2/` (`BRIEF.md` is the makers' brief, read it first; `native.py` the hook; `recipes/<kit>_<design>.py` a model each; `preview/all_*.png` the sheets). The user: "cut the models triangles, by a lot ...
+sacrificing their looks a little", then of the result "I really like all of them, they don't seem that far apart from their original model". Before it: each kit's `versions/before_lean2_2026-12-25/`, the old asset ids in `fbx/ids_replaced.json`.
+
+**The budget (a new enemy starts from it):** a horde body or cave creature 350 to 370 triangles, 397 at the very most (was 450 to 780); an R6 or walking miniboss about 510 to 550 (Stone Colossus 513, Nest Walker 546); a rare
+miniboss at a boss's detail about 1,700 (Long Neck, was 3,053); a boss's young 390, under 1.9 vertices a triangle (Spiderling 817 to 390 and 2,417 vertices to 733; Egg Sac 904 to 390).
+
+- **One budget for all, or they stop being of one quality.** Round 1 cut the mummies to about 210 and left the miners at 370, and the user saw it at once. Spend up to the number: 300 with something missing is worse than 365.
+- **Never move finished paint onto new flats** (round 1: "all the textures are broken"). The shapes change first, then the kit's own painters paint them on their own grid. Slants on level boxes became teeth.
+- **The eyes and the face keep their shapes and pixels** (`faces.py` counts them). What pays: a chin inside the torso, a crown's steps, bevels, a second band, the fourth plate, an inner step, a limb of four sides made three.
+- **What it is known by stays a shape** (ribs, web threads, crossed bands, collar points, wheels, jaws); its small company becomes level paint. Few whole good things beat many crumbs. A redesign that says the same with less is welcome: legs two a side
+  under the cart, plates whose walls run to one point deep in the ball, a toe and its claw one skin, a lamp of a cone and a glass 3 x 3 pixels inside a ring 5 x 5.
+- **A face open to the air is still drawn**: the Web Spinner's ribs were sent back for their undrawn inner sides, the Egg Sac for a back missing behind a leg.
+- **Look for the thing it reads as by accident**: a broken lamp was a cartoon eye with its pupil, a wheel's two holes and its axle a face, a plate a table, a foot a floor tile.
+- **A clip shows what the rest pose hides**: thighs in cups, an open end out of a knee. `cross` against the SHIPPED model, clip by clip; the same clips fit when bones, pivots and weights stay (the dinosaurs' are not baked again: Death is laid by its lowest corner).
+- **Export last**: the FBX of every model is written again just before the upload, since a rebuild moves the map (`lean2/out` kept the comparison); one FBX of round 1 had been left in the folder.
+- **After the upload**: lowest points compared (`lean2/tools/low.py`: the game stands a horde body on its box), packs (`texture_packs.py`), and the place's own models drawn offline (`lean2/tools/lineup.py`: Studio draws nothing while its window is hidden).
+- **Whole faces glowing white in ror are ror's**: a face of one colour has its UVs in a point and so no tangent; ror takes a mesh's stored tangents when 95% are good and those faces are then no number. The shipped bodies have hundreds and the game draws them right.
+- A folder of ours named as a module of a kit (`designs/`) is imported in its place and ran the kit's own script: name folders apart.
+- **The Skull Crawler became the Cave Scorpion** (387 triangles, was 647; the user picked the scorpion of two redesigns, "remove the pickaxe and make it an actual sting of scorpion, and remove its mouth, it looks silly"). Its id, files, icons, sounds and
+  asset names stay `SkullCrawler`; saves carry the new name by a migration (`DatabaseService`, 4 -> 5). Six bones: a `Tail` under `Skull`, asked for because a tail on the shell's own bone stayed up in Death and it looked alive.
+- **A creature remade is more than its model**: its burst's chips (`creatureFx.COLORS.SHELL`, they were bone), its eyes' offsets, its rise beats (`rise_beats.py` in the kit, then the Mummy's: `riseBeats.luau` is generated, a line added by hand is lost), its index framing, its name in the saves.
+- **The index's pictures of all of them were drawn again** (`Assets/ui/rendered/live/capture.py Enemy:<file> Silhouette:<file>`, the old in `rendered/versions/before_lean2_2026-12-25/`); the Egg Sac's draws flat there (its old one stays), and white faces on
+  the Crystal Eye's and Long Neck's eyes were filled from the old pictures.
+- **What it came to** (`lean2/tools/waste.py`, `lean2/COST.txt` a line a body): 29 bodies 21,001 to 12,419 triangles and 33,537 to 21,849 vertices. Audited after the upload: no face lying unseen, no idle bone but Root, 11 triangles in all too thin to show (on faces, left),
+  vertices within 3 to 20% of what shape and light alone need. What is over it is paint that differs from flat to flat; the one outlier is the Crystal Eye's eye (115), left because eyes are not touched.
+

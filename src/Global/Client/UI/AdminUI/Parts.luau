@@ -5,6 +5,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local vide = require(ReplicatedStorage.Packages.vide)
 local AchievementsCore = require(ReplicatedStorage.GlobalShared.Core.AchievementsCore)
 local AdminCore = require(ReplicatedStorage.GlobalShared.Core.AdminCore)
+local MapsCore = require(ReplicatedStorage.GlobalShared.Core.MapsCore)
 local OrdersCore = require(ReplicatedStorage.GlobalShared.Core.OrdersCore)
 local Components = require(script.Parent.Parent.Components)
 local Hand = require(script.Parent.Parent.Hand)
@@ -71,14 +72,6 @@ function Parts.PickedAccent(state: Types.TAdminState): Color3
 	local option = Parts.Option(state)
 	local own = if option then Parts.RarityColor(option.Word) else nil
 	return own or Parts.Accent(state.Picked())
-end
-
--- The colour its picture takes: a white one (a potion) takes the rarity picked.
-function Parts.PickedTint(state: Types.TAdminState): Color3
-	local action = state.Picked()
-	if not action or not action.Tint then return Palette.White end
-	local option = Parts.Option(state)
-	return (if option then Parts.RarityColor(option.Word) else nil) or action.Tint
 end
 
 -- A field to type in: a sunk face whose pink edge lights under the hand, and more while it is typed in. `box` is the
@@ -223,8 +216,8 @@ function Parts.HeldOf(state: Types.TAdminState, action: AdminCore.TAction): numb
 	return held[action.Held] or 0
 end
 
--- The same in a card's few letters: "19.2K", "LV 5", "OWNED", "3/10", "DONE", "+50%", "PLAYING", "ON"; "" for none, or
--- not known.
+-- The same in a card's few letters: "19.2K", "LV 5", "OWNED", "3/10", "DONE", "+50%", "PLAYING", "ON", "HELL"; "" for none,
+-- or not known.
 function Parts.HeldWords(state: Types.TAdminState, action: AdminCore.TAction): string
 	local count = Parts.HeldOf(state, action)
 	if not count then return "" end
@@ -240,6 +233,8 @@ function Parts.HeldWords(state: Types.TAdminState, action: AdminCore.TAction): s
 	if kind == "Achievements" then return `{count}/{AchievementsCore.COUNT}` end
 	if kind == "Owned" then return "OWNED" end
 	if kind == "Done" then return "DONE" end
+	if kind == "Of" then return `{count}/{action.HeldMost or count}` end
+	if kind == "Difficulty" then return string.upper(MapsCore.DIFFICULTIES[count] or "") end
 	if kind == "Playing" then return "PLAYING" end
 	if kind == "On" then return "ON" end
 	if kind == "Share" then return `+{Parts.Brief(math.round(count * 1000) / 10)}%` end
@@ -250,7 +245,7 @@ end
 -- Who a press would be for: the players picked, less oneself where the action is never one's own.
 function Parts.Targets(state: Types.TAdminState): { Types.TPlayer }
 	local action = state.Picked()
-	if not action or action.Target == "Server" then return {} end
+	if not action or not AdminCore.NeedsPlayers(action) then return {} end
 	local chosen = state.Chosen()
 	local targets = {}
 	for _, player in state.Players() do
@@ -267,7 +262,7 @@ function Parts.Blocked(state: Types.TAdminState): string?
 	local form = Parts.Form(state)
 	if not action or not form then return "PICK A CARD" end
 	if form.Text and form.Text.IsNeeded and not string.find(state.Text(), "%S") then return "TYPE IT FIRST" end
-	if action.Target == "Server" then return nil end
+	if not AdminCore.NeedsPlayers(action) then return nil end
 	local count = #Parts.Targets(state)
 	if count == 0 then
 		if not action.IsNeverSelf then return "PICK A PLAYER" end
@@ -283,6 +278,7 @@ end
 function Parts.ForWhom(state: Types.TAdminState): string
 	local action = state.Picked()
 	if not action then return "" end
+	if action.Target == "You" then return "FOR YOU" end
 	if action.Target == "Server" then
 		local option = Parts.Option(state)
 		if action.Id == "Unban" then return "" end

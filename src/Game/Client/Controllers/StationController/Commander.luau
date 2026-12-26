@@ -172,6 +172,42 @@ Commander.STYLES = table.freeze({
 		Head = -0.24,
 		Bob = 0.05,
 	}) :: TStyle,
+	-- A soldier's run (Bravo's four, bravoHome), the gun or the arms going with it: long, leant in, the chest up.
+	Run = table.freeze({
+		Reach = 1.5,
+		Speed = 15,
+		Lean = 0.3,
+		Nod = 0.07,
+		Drop = 0.14,
+		Twist = 0.13,
+		Roll = 0.025,
+		Sway = 0.02,
+		Swing = 0.95,
+		Ahead = 0.3,
+		Out = 0.16,
+		Late = 0.05,
+		Head = 0.12,
+		Bob = 0.04,
+		IsFirm = true,
+	}) :: TStyle,
+	-- A few quick steps to somebody, upright: a jog's.
+	Jog = table.freeze({
+		Reach = 1.15,
+		Speed = 9,
+		Lean = 0.16,
+		Nod = 0.05,
+		Drop = 0.08,
+		Twist = 0.1,
+		Roll = 0.02,
+		Sway = 0.02,
+		Swing = 0.6,
+		Ahead = 0.16,
+		Out = 0.14,
+		Late = 0.06,
+		Head = 0.02,
+		Bob = 0.035,
+		IsFirm = true,
+	}) :: TStyle,
 	-- The last strides to the one pod (Boarding), out of the player's own run into the pod clip's shorter steps: Stalk's
 	-- carriage, upright enough to come out of a run, its steps its own pace.
 	Board = table.freeze({
@@ -812,6 +848,8 @@ export type TBody = {
 	-- Where the body is (its root as it would stand), and where its root part is held instead when it is (Anchor).
 	Frame: CFrame,
 	Anchor: CFrame?,
+	-- The scene's own space it is acted in (bravoHome), Frame and everything asked of the body told in it: nil, the world's.
+	Origin: CFrame?,
 	Style: string,
 	-- A foot come down ("Left", "Right"): of a stride, a clip (`isOnPod`: on the pod's metal) or a standing body's feet.
 	OnStep: ((foot: string, scale: number, isOnPod: boolean?) -> ())?,
@@ -951,6 +989,7 @@ function Commander.New(model: Model, clips: Clips.TClips?): TBody
 		HeadOut = nil,
 		Frame = root.CFrame,
 		Anchor = nil,
+		Origin = nil,
 		Style = "Stalk",
 		OnStep = nil,
 		Breath = nil,
@@ -1097,7 +1136,9 @@ end
 -- walk into a clip that holds the root on a pod's seat has the root waiting on the seat from the start.
 function Commander.Anchor(body: TBody, at: CFrame?)
 	body.Anchor = at
-	body.Root.CFrame = at or body.Frame
+	local stood = at or body.Frame
+	local origin = body.Origin
+	body.Root.CFrame = if origin then origin * stood else stood
 end
 
 -- The torso's frame at `from` seconds into clip `name` played with the root at `root`: where the clip has the body.
@@ -1799,7 +1840,8 @@ function Commander.Step(body: TBody, dt: number)
 		-- The torso carried from the held root to where the body is.
 		torsoOut = c0s[1]:Inverse() * anchor:ToObjectSpace(frame) * c0s[1] * torsoOut
 	else
-		body.Root.CFrame = frame
+		local origin = body.Origin
+		body.Root.CFrame = if origin then origin * frame else frame
 	end
 	local joints = body.Joints
 	joints[1].Transform, joints[2].Transform = torsoOut, headOut

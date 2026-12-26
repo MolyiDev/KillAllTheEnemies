@@ -24,6 +24,7 @@ local GraphicsQualityController =
 	require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.GraphicsQualityController)
 local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
+local EmoteToastController = require(script.Parent.EmoteToastController)
 local LobbyController = require(script.Parent.LobbyController)
 local LobbyEnteringController = require(script.Parent.LobbyEnteringController)
 local RangeController = require(script.Parent.RangeController)
@@ -112,11 +113,12 @@ local actions: Types.TBadgeActions = {
 	end,
 }
 
--- What takes its place on the right: a party's invite, the gift's toast, a title won's and a free trial's, and in the
+-- What takes its place on the right: a party's invite, the gift's toast, a title won's, an emote's and a free trial's, and in the
 -- shooting range the abilities' cards.
 local function isPlaceTaken(): boolean
 	return LobbyController.RightCardTop() ~= nil
 		or TitleToastController.IsShowing()
+		or EmoteToastController.IsShowing()
 		or TrialsController.IsShowing()
 		or RangeController.IsInside()
 end

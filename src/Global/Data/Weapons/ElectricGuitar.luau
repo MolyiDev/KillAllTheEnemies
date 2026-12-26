@@ -11,7 +11,7 @@ local data: TData.TGun = {
 	Icon = EIcons.WeaponElectricGuitar,
 	Rarity = "Mythic",
 	Tier = 3,
-	Price = 14000,
+	Price = 9300,
 	IsBlackMarket = true,
 	Kinds = { "Sound", "Fire" },
 	-- Every shot is one strum (GuitarCore): a wave of sound in a cone down the aim (28 studs, 40 degrees either side),

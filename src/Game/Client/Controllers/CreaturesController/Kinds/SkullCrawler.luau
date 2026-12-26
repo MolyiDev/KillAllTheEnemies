@@ -1,4 +1,4 @@
--- The Skull Crawler as this client draws it: its crouch, the leap carried along the server's own arc (leapArc) between
+-- The Cave Scorpion as this client draws it: its crouch, the leap carried along the server's own arc (leapArc) between
 -- two packets, its landing, being shot out of the air, and the grit of its zigzag. There can be hundreds of them, so
 -- only a body in the middle of a leap costs anything a frame; its skids are looked for a few bodies at a time.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -14,13 +14,13 @@ local UP = Vector3.yAxis
 
 local Tune = table.freeze({
 	-- Its eyes off its Skull bone (the bbmodel's, over the bone's pivot): to each side, up, ahead.
-	EYE_SIDE = 0.42,
-	EYE_UP = 0.66,
-	EYE_AHEAD = 0.2,
+	EYE_SIDE = 0.48,
+	EYE_UP = -0.09,
+	EYE_AHEAD = 1.47,
 	-- How far the server may have it from its arc before the leap is over for this client too: thrown or carried off it.
 	-- Its packets run a few studs behind.
 	LOST = 11,
-	-- Its middle over its feet, for a burst.
+	-- Its middle over its feet in the air, for a burst (standing it is lower).
 	MIDDLE = 2.2,
 	-- The skids: bodies looked at a frame, how near they must be, the least turn between two looks (radians), the least
 	-- way made between them (studs), and the least time between two skids of all of them.

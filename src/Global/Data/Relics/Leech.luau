@@ -11,7 +11,7 @@ local data: TData.TRelic = {
 	Rarity = ERarities.Rare,
 	Icon = EIcons.RelicLeech,
 	ModelName = "Leech",
-	Description = "Heal {n} health a kill",
+	Description = "Kills heal {n} health, up to twice a second",
 	PercentScale = 1,
 	Stats = {
 		{ Stat = "Lifesteal", Value = 1, PerCopy = 1 },

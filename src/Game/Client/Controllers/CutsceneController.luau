@@ -9,7 +9,6 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local StarterPlayer = game:GetService("StarterPlayer")
-local Workspace = game:GetService("Workspace")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local Signal = require(ReplicatedStorage.Packages.Signal)
 local vide = require(ReplicatedStorage.Packages.vide)
@@ -18,10 +17,10 @@ local GamepadController = require(Players.LocalPlayer.PlayerScripts.GlobalClient
 local KeybindsController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.KeybindsController)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
+local HudScreen = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.HudScreen)
 local HoldButton = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.HoldButton)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local Pad = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Pad)
-local TextFit = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TextFit)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
@@ -55,15 +54,13 @@ local Layout = table.freeze({
 	-- How far past the plate its brackets and glow reach: parked off screen by this too, or they peek in at the edge.
 	OVERHANG = 32,
 	HEIGHT = 66,
-	KEY = 38,
-	KEY_X = 16,
-	KEY_GAP = 12,
+	-- The least left under the plate, its brackets' room: over a bar too low for it, or none, it stands this far off the
+	-- screen's bottom.
+	BOTTOM = 14,
 	TEXT = 25,
-	-- HOLD TO SKIP's room at TEXT: 185 drawn at 1080, more on a small screen, where each letter's box rounds up to a
-	-- whole px. Measure it again after changing the words or TEXT.
-	WORDS = 197,
-	-- From the words to the plate's right edge, with no count there.
-	WORDS_EDGE = 55,
+	TRACKING = 2,
+	-- From the words to the plate's edge, each side.
+	WORDS_EDGE = 24,
 	COUNT = Vector2.new(70, 40),
 	COUNT_TEXT = 24,
 	COUNT_GAP = 14,
@@ -108,6 +105,8 @@ local now = source(0)
 local barShare = source(function(): number
 	return 0
 end)
+-- The tallest that bar has stood since Begin: what it has come down from there, the plate has too.
+local tallest = 0
 
 local isUp = false
 -- Whether the scene up can be skipped: the tutorial's only where its scene says so (Begin), and no plate comes in for
@@ -140,6 +139,7 @@ local fill = hold.Fill
 -- A scene is up on this client: the plate comes in on its bottom bar (`bar`, its height as drawn: a share of the
 -- screen's) and a hold can start. `skip`: who skips it (TSkip); by default the squad, and in the tutorial nobody.
 function CutsceneController.Begin(bar: () -> number, skip: TSkip?)
+	tallest = 0
 	barShare(bar)
 	if isUp then return end
 	isUp = true
@@ -181,43 +181,51 @@ local function plate()
 		if isShown() then return Motion.OutBack(Progress(t, shownAt(), Tune.IN, Tune.IN_DELAY)) end
 		return 1 - Motion.Out(Progress(t, hiddenAt(), Tune.OUT))
 	end)
-	local isKeyboard = function(): boolean
-		return not Pad.IsActive() and not Pad.IsTouch() and SKIP_KEY() ~= nil
-	end
-	local keyWidth = derive(function(): number
-		return if isKeyboard() then Components.WORD_KEY_SIZE.X else Layout.KEY
-	end)
+	local words, wordsWidth = HoldButton.Words({
+		Text = Translate.Mark("HOLD {key} TO SKIP"),
+		Plain = Translate.Mark("HOLD TO SKIP"),
+		Key = SKIP_KEY,
+		PadKey = SKIP_PAD_KEY,
+		Size = Layout.TEXT,
+		Tracking = Layout.TRACKING,
+		Color = Palette.White,
+		Visible = function()
+			return not isSent()
+		end,
+		ZIndex = 4,
+	})
 	-- The squad's count shows only with somebody else to wait for.
 	local hasCount = function(): boolean
 		return needed() > 1 and not isOwn()
 	end
-	local wordsX = function(): number
-		return Layout.KEY_X + keyWidth() + Layout.KEY_GAP
-	end
-	-- HOLD TO SKIP's room, grown by as much as the player's language makes it (or WAITING) longer than the English.
+	-- The words' room, or WAITING's in a language where it is the longer.
 	local wordsRoom = derive(function(): number
-		local english = TextFit.Width("HOLD TO SKIP", Layout.TEXT)
-		local skip = TextFit.Width(Translate.T("HOLD TO SKIP"), Layout.TEXT)
-		local waiting = TextFit.Width(Translate.T("WAITING"), Layout.TEXT)
-		return math.max(Layout.WORDS, math.ceil(Layout.WORDS * math.max(skip, waiting) / english))
+		return math.max(wordsWidth(), Lettered.TrackedWidth(Translate.T("WAITING"), Layout.TEXT, Layout.TRACKING))
 	end)
 	local width = function(): number
 		local past = if hasCount() then Layout.COUNT_GAP + Layout.COUNT.X + Layout.COUNT_EDGE else Layout.WORDS_EDGE
-		return wordsX() + wordsRoom() + past
-	end
-	local textX = function(): UDim2
-		return UDim2.new(0, wordsX(), 0.5, 0)
+		return Layout.WORDS_EDGE + wordsRoom() + past
 	end
 
+	-- How far its middle stands over the screen's bottom: in the middle of the bar at its tallest, and carried by it from
+	-- there, whole, out under the screen as the bar slides away.
+	local up = derive(function(): number
+		local share = barShare()
+		local bar = share()
+		tallest = math.max(tallest, bar)
+		local screen = HudScreen.Size().Y
+		local rest = math.max(tallest * screen / 2, Layout.HEIGHT / 2 + Layout.BOTTOM)
+		return rest - (tallest - bar) * screen
+	end)
+
 	-- Laid out at 1080 and scaled to the screen about its middle.
-	local scale = create("UIScale")({ Scale = 1 })
 	local root = create("Frame")({
 		Name = "Root",
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.5),
-		Size = UDim2.fromScale(1, 1),
+		Size = HudScreen.Fill,
 		BackgroundTransparency = 1,
-		scale,
+		create("UIScale")({ Scale = HudScreen.Scale }),
 		create("TextButton")({
 			Name = "Skip",
 			-- Centred, so the hold's swell and the vote's pop grow about its middle.
@@ -226,8 +234,7 @@ local function plate()
 				local w = width()
 				local edge = if Pad.IsTouch() then Layout.TOUCH_EDGE else Layout.EDGE
 				local away = math.round((1 - present()) * (w + edge + Layout.OVERHANG))
-				local bar = barShare()
-				return UDim2.new(1, -edge - w / 2 + away, 1 - bar() / 2, 0)
+				return UDim2.new(1, -edge - w / 2 + away, 1, -up())
 			end,
 			Size = function()
 				return UDim2.fromOffset(width(), Layout.HEIGHT)
@@ -254,38 +261,25 @@ local function plate()
 			}, {
 				Name = "Plate",
 				Size = UDim2.fromScale(1, 1),
-				Components.WordKey(SKIP_KEY, {
-					Name = "SpaceKey",
-					AnchorPoint = Vector2.new(0, 0.5),
-					Position = UDim2.new(0, Layout.KEY_X, 0.5, 0),
-					ZIndex = 4,
-				}),
-				Components.PadGlyph(SKIP_PAD_KEY, Layout.KEY, {
-					AnchorPoint = Vector2.new(0, 0.5),
-					Position = UDim2.new(0, Layout.KEY_X, 0.5, 0),
-					ZIndex = 4,
-				}),
-				Lettered.Tracked({
-					Text = "HOLD TO SKIP",
-					Size = Layout.TEXT,
-					Tracking = 2,
-					Color = Palette.White,
-					AnchorPoint = Vector2.new(0, 0.5),
-					Position = textX,
-					Visible = function()
-						return not isSent()
+				create("Frame")({
+					Name = "Room",
+					Position = UDim2.fromOffset(Layout.WORDS_EDGE, 0),
+					Size = function()
+						return UDim2.new(0, wordsRoom(), 1, 0)
 					end,
+					BackgroundTransparency = 1,
 					ZIndex = 4,
-				}),
-				Lettered.Tracked({
-					Text = "WAITING",
-					Size = Layout.TEXT,
-					Tracking = 2,
-					Color = Palette.Lavender,
-					AnchorPoint = Vector2.new(0, 0.5),
-					Position = textX,
-					Visible = isSent,
-					ZIndex = 4,
+					words,
+					Lettered.Tracked({
+						Text = "WAITING",
+						Size = Layout.TEXT,
+						Tracking = Layout.TRACKING,
+						Color = Palette.Lavender,
+						AnchorPoint = Vector2.new(0.5, 0.5),
+						Position = UDim2.fromScale(0.5, 0.5),
+						Visible = isSent,
+						ZIndex = 4,
+					}),
 				}),
 				Components.Slab({
 					Kind = function()
@@ -315,13 +309,6 @@ local function plate()
 			HoldButton.Ring(hold, now, Palette.Pink),
 		}),
 	})
-	local function fit()
-		local s = Theme.HudScale(Workspace.CurrentCamera.ViewportSize.Y)
-		scale.Scale = s
-		root.Size = UDim2.fromScale(1 / s, 1 / s)
-	end
-	fit()
-	Workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(fit)
 
 	return create("ScreenGui")({
 		Name = "CutsceneSkip",

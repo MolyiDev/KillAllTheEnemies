@@ -41,6 +41,9 @@ StatParts.Look = table.freeze({
 	VALUE_TEXT = 32,
 	NEXT_TEXT = 24,
 	NEXT_GAP = 8,
+	-- The next number is raised this much: a bigger text leaves more room under its digits, so with the two boxes'
+	-- bottoms level the smaller number's digits stood 3 px lower (measured off a render).
+	NEXT_RISE = 3,
 	-- A bonus's row: the bar down its left, the picture and the words after it.
 	BONUS_HEIGHT = 44,
 	BONUS_BAR = 4,
@@ -295,19 +298,26 @@ function StatParts.Meter(spec: { [string]: any }, props: { [any]: any }): Frame
 				TextXAlignment = Enum.TextXAlignment.Right,
 				ZIndex = 6,
 			}),
-			Lettered.Words({
+			-- Its digits stand on the same line as the value's (NEXT_RISE).
+			create("Frame")({
 				Name = "Next",
 				LayoutOrder = 2,
-				Text = function()
-					return read(spec.Next) or ""
-				end,
-				Size = Look.NEXT_TEXT,
-				Color = Palette.Green,
+				Size = UDim2.fromOffset(0, Look.NEXT_TEXT + Lettered.DeepOf(Look.NEXT_TEXT) + Look.NEXT_RISE),
+				AutomaticSize = Enum.AutomaticSize.X,
+				BackgroundTransparency = 1,
 				Visible = function()
 					local words = read(spec.Next)
 					return words ~= nil and words ~= ""
 				end,
 				ZIndex = 6,
+				Lettered.Words({
+					Text = function()
+						return read(spec.Next) or ""
+					end,
+					Size = Look.NEXT_TEXT,
+					Color = Palette.Green,
+					ZIndex = 6,
+				}),
 			}),
 		}),
 		if spec.Cells

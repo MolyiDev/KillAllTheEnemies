@@ -351,6 +351,7 @@ local function abilityCard(state: TState, actions: TActions, index: number): Tex
 		hand.Events,
 		Components.Card({
 			Accent = abilityAccent,
+			IsStepped = true,
 			Band = BAND,
 			Brackets = hand.Rise,
 			BracketTransparency = function()
@@ -574,6 +575,7 @@ local function ultimate(state: TState, actions: TActions, top: number): ({ Frame
 		hand.Events,
 		Components.Card({
 			Accent = ultAccent,
+			IsStepped = true,
 			Band = BAND,
 			Brackets = hand.Rise,
 			BracketTransparency = function()

@@ -1,7 +1,7 @@
 -- The crystals a map is built with, as this client shows them (MapCrystalsService; the drawing is Utils/mapCrystalsShow):
 -- read off the map as it comes in, put up a few a frame, and moved by the server's word. A crystal it has never told of
 -- is broken: its bare rock stands until it does. This owns what is this player's alone: the cues, the hum of the ones
--- near them, and the view's shake.
+-- near them, and the view's shake. The map's webs are stepped from here too (Utils/mapSilk).
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -10,10 +10,9 @@ local Workspace = game:GetService("Workspace")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local NetworkMeta = require(StarterPlayer.StarterPlayerScripts.GlobalClient.NetworkMeta)
 local CameraController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.CameraController)
-local GraphicsQualityController =
-	require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.GraphicsQualityController)
 local bore = require(script.Parent.Parent.Utils.bore)
 local mapCrystalsShow = require(script.Parent.Parent.Utils.mapCrystalsShow)
+local mapSilk = require(script.Parent.Parent.Utils.mapSilk)
 local fovPunch = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.fovPunch)
 local frameLabel = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.frameLabel)
 local targetHits = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.targetHits)
@@ -35,7 +34,9 @@ local Tune = table.freeze({
 	SHAKE_ROUGHNESS = 0.4,
 	-- A growth is heard within this far: a rest grows dozens at once.
 	GROW_HEARD = 70,
-	-- The nearest one standing within HUM_REACH hums, looked for every HUM_SECONDS, faded over HUM_FADE.
+	-- The nearest one standing within HUM_REACH hums, looked for every HUM_SECONDS, faded over HUM_FADE. Its cue is
+	-- its own, far under an event crystal's (CrystalHum, a warning) and full only within 10 studs: most of the cave is
+	-- in reach of one.
 	HUM_REACH = 34,
 	HUM_SECONDS = 0.4,
 	HUM_FADE = 0.6,
@@ -43,7 +44,6 @@ local Tune = table.freeze({
 	FALL_SOUND = 1.2,
 	-- A body's hits draw no flesh until this long after its end.
 	BARREN_HOLD = 1,
-	SPARE_SILK = table.freeze({ "Corners", "CornersBeads", "NorthBeads", "SouthBeads", "EastBeads" }),
 })
 
 -- What the server says of a slot: its body (nil: broken), as Stood gives it.
@@ -58,6 +58,7 @@ local waiting: { MapCrystalsCore.TSpot } = {}
 local isUp: { [number]: boolean } = {}
 local told: { [number]: TTold } = {}
 local isRead = false
+local arena: Instance?
 local hums: { THum } = {}
 local nextHumAt = 0
 local releaseAt: { [number]: number } = {}
@@ -93,11 +94,11 @@ local function raise(slot: number, crystal: TTold)
 end
 
 local function readMap()
-	local arena = Workspace:FindFirstChild("Arena")
-	if not arena then return end
-	isRead = true
+	local map = Workspace:FindFirstChild("Arena")
+	if not map then return end
+	isRead, arena = true, map
 	if bore.HasRoof() then warmAssets.Place("Cave") end
-	spots = MapCrystalsCore.Read(arena)
+	spots = MapCrystalsCore.Read(map)
 	for _, spot in spots do
 		table.insert(waiting, spot)
 	end
@@ -118,20 +119,6 @@ local function build()
 		else
 			mapCrystalsShow.Bare(slot)
 		end
-	end
-end
-
--- Of the cave's silk (its `Silk`, tools/maps/webs.py) what nobody misses below High goes for good: the cobwebs up in the
--- roof's corners, a third of its triangles in one mesh as wide as the map, so always drawn, and the drops on the small webs.
--- The great web and her den's are the scenes' too. Asked with the crystals all up: the map is whole by then.
-local function trimSilk()
-	if GraphicsQualityController.Tier() >= GraphicsQualityController.HIGH then return end
-	local arena = Workspace:FindFirstChild("Arena")
-	local silk = if arena then arena:FindFirstChild("Silk") else nil
-	if not silk then return end
-	for _, name in Tune.SPARE_SILK do
-		local web = silk:FindFirstChild(name)
-		if web then web:Destroy() end
 	end
 end
 
@@ -156,7 +143,7 @@ local function stepHum(dt: number)
 			if not hum.IsEnding then isHeard = true end
 		end
 		if best and not isHeard then
-			local _, sound = SoundsCore.PlayWorldNamed(SOUND_GROUP, "CrystalHum", spots[best].Middle)
+			local _, sound = SoundsCore.PlayWorldNamed(SOUND_GROUP, "MapCrystalHum", spots[best].Middle)
 			if sound then
 				table.insert(hums, { Slot = best, Sound = sound, Volume = sound.Volume, Share = 0, IsEnding = false })
 				sound.Volume = 0
@@ -188,8 +175,10 @@ local function step()
 
 	if #waiting > 0 then
 		build()
-		if #waiting == 0 then trimSilk() end
+		-- With the crystals all up the map is whole.
+		if #waiting == 0 and arena then mapSilk.Take(arena) end
 	end
+	mapSilk.Step(real)
 	mapCrystalsShow.Step(dt * TimeCore.TimeScale, TimeCore.TimeScale)
 	stepHum(dt)
 	for instanceId, at in releaseAt do

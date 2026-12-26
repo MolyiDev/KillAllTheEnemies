@@ -32,6 +32,8 @@ local NO_PROPS = table.freeze({})
 -- A word key's word, and the least room either side of it.
 local WORD_KEY_TEXT = 20
 local WORD_KEY_PAD = 10
+local WORD_KEY_HEIGHT = 38
+local WORD_KEY_MOST = 140
 -- The share of a pad glyph's picture its button fills, and how far and how fast it dips while held.
 local PAD_GLYPH_SHARE = 0.75
 local PAD_GLYPH_DIP = 0.18
@@ -138,6 +140,11 @@ local Look = table.freeze({
 	CARD_UNDER = 0.45,
 	PLAQUE_CORNER = 4,
 	PLAQUE_LIP = 0.8,
+	-- A key named by a word: a pale cap standing on its darker side, this many px of it seen under the cap.
+	WORD_KEY_BOTTOM = Color3.fromRGB(214, 210, 232),
+	WORD_KEY_SIDE = Color3.fromRGB(126, 118, 158),
+	WORD_KEY_CORNER = 6,
+	WORD_KEY_DEPTH = 5,
 	-- The word tags (Components.Tag): their corner and edge; strong, the rim's share of the accent and the rim light and
 	-- shade; quiet, its face's tint toward the accent, its rim light, its word this far toward white. A flash takes a
 	-- strong face this far toward white.
@@ -531,11 +538,16 @@ function Components.FadeGroup(name: string, shown: () -> number, props: TProps, 
 		BackgroundTransparency = 1,
 		props,
 	})
+	-- Off until its fade starts: a screen's panels come in one after another, and all of them laid out and their words
+	-- shaped in the frame it opens was most of that frame.
+	local hasBegun = vide.derive(function(): boolean
+		return shown() > 0
+	end)
 	local fading = create("CanvasGroup")({
 		Name = `{name}Fading`,
 		BackgroundTransparency = 1,
 		Visible = function()
-			return isFading() or isAway()
+			return hasBegun() and (isFading() or isAway())
 		end,
 		GroupTransparency = function()
 			return 1 - shown()
@@ -591,43 +603,66 @@ function Components.Corner(radius: number, squareSide: string?): UICorner
 	})
 end
 
+-- Whether a sheen is crossing. Out of the renderer while it is not (it is invisible at both ends anyway): a layer at
+-- full transparency is still drawn (UI.md 5g). Derived, so it is written only as it starts and ends.
+local function isSheenCrossing(travel: () -> number): () -> boolean
+	return vide.derive(function(): boolean
+		local t = travel()
+		return t > 0 and t < 1
+	end)
+end
+
+local function sheenTransparency(travel: () -> number): () -> number
+	return function(): number
+		return 1 - 0.65 * math.sin(math.pi * travel())
+	end
+end
+
+-- The band itself, over whatever white piece it is put in.
+local function sheenGradient(travel: () -> number, rotation: number): UIGradient
+	return create("UIGradient")({
+		Rotation = rotation,
+		Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 1),
+			NumberSequenceKeypoint.new(0.42, 1),
+			NumberSequenceKeypoint.new(0.5, 0),
+			NumberSequenceKeypoint.new(0.58, 1),
+			NumberSequenceKeypoint.new(1, 1),
+		}),
+		Offset = function()
+			local t = travel()
+			return Vector2.new(-1 + 2 * (1 - (1 - t) * (1 - t)), 0)
+		end,
+	})
+end
+
 -- A band of white light swept once across its parent as `travel` runs 0 to 1: a surface catching the light as it comes
 -- alive. Its strength rides an envelope over the sweep, nothing at either end, so it never sits at a flat alpha and pops
 -- off when the sweep settles (UI.md, "A SWEPT band's travel"). A UIGradient turns in its frame's 0-1 space, so on a
 -- wide face its 20 degrees lie almost flat: `aspect` (width / height) turns it back to lean 20 degrees on the screen.
 function Components.Sheen(travel: () -> number, zIndex: number, aspect: number?): Frame
-	-- Out of the renderer while it is not crossing (it is invisible at both ends anyway): a layer at full transparency
-	-- is still drawn (UI.md 5g). Derived, so it is written only as it starts and ends.
-	local isCrossing = vide.derive(function(): boolean
-		local t = travel()
-		return t > 0 and t < 1
-	end)
-
 	return create("Frame")({
 		Name = "Sheen",
 		Size = UDim2.fromScale(1, 1),
 		BackgroundColor3 = Palette.White,
 		BorderSizePixel = 0,
 		ZIndex = zIndex,
-		Visible = isCrossing,
-		BackgroundTransparency = function()
-			return 1 - 0.65 * math.sin(math.pi * travel())
-		end,
+		Visible = isSheenCrossing(travel),
+		BackgroundTransparency = sheenTransparency(travel),
 		create("UICorner")({ CornerRadius = UDim.new(0, 2) }),
-		create("UIGradient")({
-			Rotation = if aspect then math.deg(math.atan(math.tan(math.rad(20)) / aspect)) else 20,
-			Transparency = NumberSequence.new({
-				NumberSequenceKeypoint.new(0, 1),
-				NumberSequenceKeypoint.new(0.42, 1),
-				NumberSequenceKeypoint.new(0.5, 0),
-				NumberSequenceKeypoint.new(0.58, 1),
-				NumberSequenceKeypoint.new(1, 1),
-			}),
-			Offset = function()
-				local t = travel()
-				return Vector2.new(-1 + 2 * (1 - (1 - t) * (1 - t)), 0)
-			end,
-		}),
+		sheenGradient(travel, if aspect then math.deg(math.atan(math.tan(math.rad(20)) / aspect)) else 20),
+	})
+end
+
+-- The same light across a picture with no face behind it, cut to its shape: `white` is the picture's white twin
+-- (rendered/build.py's WHITE pictures), laid over it by `props`.
+function Components.PictureSheen(white: string | () -> string?, travel: () -> number, props: TProps): ImageLabel
+	return Components.Picture(white, {
+		Name = "Sheen",
+		Visible = isSheenCrossing(travel),
+		ImageTransparency = sheenTransparency(travel),
+		sheenGradient(travel, 20),
+		props,
 	})
 end
 
@@ -1151,29 +1186,36 @@ local function panelEdge(stroke: any): TBand
 	return { Name = "Edge", Px = Look.GLOSS_EDGE, Color = color, Gradient = gradient }
 end
 
--- A window or a surface (every screen's panel, the WAVE plate, the boss strip, the money plate, the head tags), in the
--- glass look the user picked (2026-12-01, `tools/uimatt/Panels.story.luau`): a dark rim, a violet edge lit at its top,
--- a smooth face (no streak texture: its lines fought the light), a pane of light across its top, a reflection, a strong
--- lip, a line inset round the face, a violet glow. `spec` fields may be sources: Stroke (the edge's colour, where a
--- panel has its own), Glow (the glow's colour, violet by default), GlowTransparency, Brackets (true, or the hand's rise
--- to open them by; nil for none), BracketLength, BracketsClosed (true while it is picked: the brackets close into one
--- outline), Tall (true for one hundreds of px high: its lights reach less far down), HasInsetLine (false to leave out
--- the line inset round the face; a source turns it on and off), HasRimLight (false to leave out the lip and the shade;
--- never a source). `props` is the outer Frame's; children are placed against it.
+-- A window or a surface (every screen's panel, the WAVE plate, the boss strip, the money plate, the head tags), in
+-- the glass look the user picked (2026-12-01, `tools/uimatt/Panels.story.luau`): a dark rim, a violet edge lit at
+-- its top, a smooth face (no streak texture: its lines fought the light), a pane of light across its top, a
+-- reflection, a strong lip, a line inset round the face, a violet glow. `spec` fields may be sources: Stroke (the
+-- edge's colour, where a panel has its own), Glow (the glow's colour, violet by default), GlowTransparency, Brackets
+-- (true, or the hand's rise to open them by; nil for none), BracketLength, BracketsClosed (true while it is picked:
+-- the brackets close into one outline), Tall (true for one hundreds of px high: its lights reach less far down),
+-- Small (true for one about 34 px high: a picture of its own, a taller one's squeezed to it showed a seam across its
+-- middle), HasInsetLine (false to leave out the line inset round the face; a source turns it on and off), LitStroke
+-- and Lit (a colour the edge warms to, and how far, 0 to 1, a source: a second baked face over the first, where a
+-- Stroke that is a source is drawn live), HasRimLight (false to leave out the lip and the shade; never a source).
+-- `props` is the outer Frame's; children are placed against it.
 function Components.Panel(spec: TProps, props: TProps): Frame
 	local corner = Look.PANEL_CORNER
 	local edge = Look.GLOSS_RIM + Look.GLOSS_EDGE
 	local hasRimLight = spec.HasRimLight ~= false
 	local reach = if spec.Tall then Look.PANEL_REACH_TALL else Look.PANEL_REACH
 	local backColor, backGradient = liveGradient(PANEL_FACE)
-	local function fields(): string?
-		if type(spec.Stroke) == "function" or type(spec.HasInsetLine) == "function" then return nil end
+	local function keyOf(stroke: any): string
 		local list = {}
-		if spec.Stroke then table.insert(list, { "Stroke", spec.Stroke }) end
+		if stroke then table.insert(list, { "Stroke", stroke }) end
 		if spec.Tall then table.insert(list, { "Tall", true }) end
+		if spec.Small then table.insert(list, { "Small", true }) end
 		if spec.HasInsetLine == false then table.insert(list, { "HasInsetLine", false }) end
 		if not hasRimLight then table.insert(list, { "HasRimLight", false }) end
 		return Baked.Fields("Panel", list)
+	end
+	local function fields(): string?
+		if type(spec.Stroke) == "function" or type(spec.HasInsetLine) == "function" then return nil end
+		return keyOf(spec.Stroke)
 	end
 	return create("Frame")({
 		BorderSizePixel = 0,
@@ -1217,7 +1259,10 @@ function Components.Panel(spec: TProps, props: TProps): Frame
 				}),
 			}
 		end, function()
-			return reflectionOver(edge, Look.PANEL_REFLECTION)
+			return {
+				if spec.LitStroke then Baked.Layer(keyOf(spec.LitStroke), spec.Lit) else nil,
+				reflectionOver(edge, Look.PANEL_REFLECTION),
+			}
 		end),
 		if spec.Brackets
 			then Components.Brackets(riseOf(spec.Brackets), nil, spec.BracketLength, spec.BracketsClosed)
@@ -1340,6 +1385,9 @@ end
 -- (px, where his is not the cards' 3), Wide (true for one hundreds of px wide), Tall (true for one hundreds of px
 -- high), Face (the dark of the face, where his is not the cards' own). `props` is the outer Frame's, sized to his
 -- drawn rect.
+-- An Accent that is a source is drawn live, piece by piece, unless it only ever goes from one colour to another
+-- (IsStepped, true or a source): then each colour is a baked picture. One that fades is baked with LitAccent (the colour
+-- it goes to) and Lit (how far, 0 to 1, a source), with its Glow given apart.
 function Components.Card(spec: TProps, props: TProps): Frame
 	local edge = spec.Edge or Look.CARD_EDGE
 	local band = spec.Band
@@ -1369,12 +1417,8 @@ function Components.Card(spec: TProps, props: TProps): Frame
 	end)
 	local backColor, backGradient = liveGradient(faceKeys)
 	local isWide = spec.Wide or spec.Tall
-	local function fields(): string?
-		if type(spec.Accent) == "function" or type(spec.Tint) == "function" or type(band) == "function" then
-			return nil
-		end
-		if type(spec.Header) == "function" or type(spec.Face) == "function" then return nil end
-		local list = { { "Accent", spec.Accent } }
+	local function keyOf(color: Color3): string
+		local list = { { "Accent", color } }
 		if spec.Tint then table.insert(list, { "Tint", spec.Tint }) end
 		if band then table.insert(list, { "Band", band }) end
 		if spec.Header then table.insert(list, { "Header", spec.Header }) end
@@ -1383,6 +1427,12 @@ function Components.Card(spec: TProps, props: TProps): Frame
 		if spec.Wide then table.insert(list, { "Wide", true }) end
 		if spec.Tall then table.insert(list, { "Tall", true }) end
 		return Baked.Fields("Card", list)
+	end
+	local function fields(): string?
+		if type(spec.Accent) == "function" and not read(spec.IsStepped) then return nil end
+		if type(spec.Tint) == "function" or type(band) == "function" then return nil end
+		if type(spec.Header) == "function" or type(spec.Face) == "function" then return nil end
+		return keyOf(read(spec.Accent))
 	end
 	return create("Frame")({
 		BorderSizePixel = 0,
@@ -1464,9 +1514,12 @@ function Components.Card(spec: TProps, props: TProps): Frame
 					}),
 				}
 			end,
-			if isWide
+			if isWide or spec.LitAccent
 				then function()
-					return reflectionOver(inset, Look.CARD_REFLECTION)
+					return {
+						if spec.LitAccent then Baked.Layer(keyOf(spec.LitAccent), spec.Lit) else nil,
+						if isWide then reflectionOver(inset, Look.CARD_REFLECTION) else nil,
+					}
 				end
 				else nil
 		),
@@ -1707,8 +1760,8 @@ local function tagPlate(spec: TProps, squareSide: string?, isHalf: boolean, prop
 		return if flash > 0 then color:Lerp(Palette.White, flash) else color
 	end)
 
-	local edge
-	if not isHalf then
+	local function edge(): Frame?
+		if isHalf then return nil end
 		local band
 		if isQuiet then
 			local edgeColor, edgeRamp = ramp(painted(function(): { { any } }
@@ -1725,7 +1778,23 @@ local function tagPlate(spec: TProps, squareSide: string?, isHalf: boolean, prop
 				Transparency = fade,
 			}
 		end
-		edge = border(corner, { band }, 3, squareSide)
+		return border(corner, { band }, 3, squareSide)
+	end
+
+	-- The key names the height: a tag is too short for a picture made at another (bake.py's cells).
+	local function keyOf(color: Color3): string
+		local list: { { any } } = { { "Accent", color }, { "Height", tall } }
+		if isQuiet then table.insert(list, { "IsQuiet", true }) end
+		return Baked.Fields("Tag", list)
+	end
+	local canBake = not isHalf and squareSide == nil and fade == 0
+	local fields: any
+	if canBake and type(spec.Accent) ~= "function" then
+		fields = keyOf(spec.Accent)
+	elseif canBake and spec.IsStepped then
+		fields = function(): string?
+			return if read(spec.IsStepped) then keyOf(read(spec.Accent)) else nil
+		end
 	end
 
 	local isFixed = spec.Width ~= nil
@@ -1735,6 +1804,35 @@ local function tagPlate(spec: TProps, squareSide: string?, isHalf: boolean, prop
 			return UDim.new(0, pad())
 		end
 		else UDim.new(0, pad)
+	local backColor, backGradient = liveGradient(keys)
+	local function live(): { any }
+		return {
+			if isHalf then nil else backGradient(),
+			face(if isHalf then 0 else Look.TAG_EDGE, corner, keys, {
+				BackgroundTransparency = fade,
+				ZIndex = 1,
+				edgeLight(
+					Palette.White,
+					if isQuiet then Look.TAG_QUIET_LIP else Look.TAG_LIP,
+					true,
+					Look.GLOSS_REACH,
+					spec.Transparency
+				),
+				if isQuiet
+					then nil
+					else edgeLight(Color3.new(), Look.TAG_UNDER, false, Look.GLOSS_REACH, spec.Transparency),
+			}, squareSide),
+			edge(),
+		}
+	end
+	-- A strong tag's flash is its whitened face laid over it.
+	local flashOver = if type(spec.Flash) == "function"
+			and type(spec.Accent) ~= "function"
+			and not isQuiet
+		then function(): Instance?
+			return Baked.Layer(keyOf(spec.Accent:Lerp(Palette.White, Look.TAG_FLASH)), spec.Flash)
+		end
+		else nil
 	return create("Frame")({
 		Name = "Tag",
 		AutomaticSize = if isFixed then Enum.AutomaticSize.None else Enum.AutomaticSize.X,
@@ -1743,26 +1841,13 @@ local function tagPlate(spec: TProps, squareSide: string?, isHalf: boolean, prop
 				return UDim2.fromOffset(spec.Width(), tall)
 			end
 			else UDim2.fromOffset(spec.Width or 0, tall),
-		BackgroundTransparency = if isHalf then 1 else fade,
+		-- Baked.Face's own to set where the face may be baked.
+		BackgroundTransparency = if fields then nil elseif isHalf then 1 else fade,
+		BackgroundColor3 = if isHalf then nil else backColor,
 		BorderSizePixel = 0,
 		ZIndex = 4,
 		Components.Corner(corner, squareSide),
-		if isHalf then nil else Components.Gradient(keys),
-		face(if isHalf then 0 else Look.TAG_EDGE, corner, keys, {
-			BackgroundTransparency = fade,
-			ZIndex = 1,
-			edgeLight(
-				Palette.White,
-				if isQuiet then Look.TAG_QUIET_LIP else Look.TAG_LIP,
-				true,
-				Look.GLOSS_REACH,
-				spec.Transparency
-			),
-			if isQuiet
-				then nil
-				else edgeLight(Color3.new(), Look.TAG_UNDER, false, Look.GLOSS_REACH, spec.Transparency),
-		}, squareSide),
-		edge,
+		if fields then Baked.Face(fields, live, flashOver) else live(),
 		create("Frame")({
 			Name = "Content",
 			AutomaticSize = if isFixed then Enum.AutomaticSize.None else Enum.AutomaticSize.X,
@@ -1812,7 +1897,8 @@ end
 -- `spec` fields that may be sources: Accent, Text, IsInk (ink letters on a bright accent, white otherwise), Flash (0 to
 -- 1 toward white: a grant's punch), Transparency (fades it whole); one that moves with a clock goes in a derive, or the
 -- tag repaints every step. Plain: IsQuiet, Height (px, 30 by default), Width (px: a fixed width, the word centred; nil,
--- as wide as its word), TextSize and Pad (px each side of the word; either may be a source, to fit a narrow slot),
+-- as wide as its word), IsStepped (true, or a source, while an Accent that is a source stands at one of a few colours: it
+-- is baked then), TextSize and Pad (px each side of the word; either may be a source, to fit a narrow slot),
 -- Icon (an EIcons picture before the word), AutoLocalize (false for a number rewritten often). `props` is the outer
 -- Frame's.
 function Components.Tag(spec: TProps, props: TProps?): Frame
@@ -2119,26 +2205,48 @@ function Components.KeyBadge(key: any, size: number, props: TProps?, padKey: any
 	})
 end
 
-Components.WORD_KEY_SIZE = Vector2.new(84, 38)
+-- How wide WordKey draws `keyCode`'s cap: square for a letter, as wide as its word for SPACE, WORD_KEY_MOST at most.
+function Components.WordKeyWidth(keyCode: Enum.KeyCode): number
+	local width = math.ceil(TextFit.Width(Components.KeyLabel(keyCode), WORD_KEY_TEXT))
+	return math.clamp(width + 2 * WORD_KEY_PAD, WORD_KEY_HEIGHT, WORD_KEY_MOST)
+end
 
--- A key named by a word (SPACE) as a wide cap (WORD_KEY_SIZE), where a KeyBadge's square draws the word at a third of
--- the cap: smaller only for a rebound key's longer name. `key` as KeyBadge's; not drawn on a pad or a touch screen.
+-- A key among words (SPACE, a rebound E) as a cap as wide as its name (WordKeyWidth), where a KeyBadge's square draws a
+-- word at a third of the cap: the letters are smaller only for a name past the widest cap. Pale with ink letters, as a
+-- real key: on a badge's ink plaque the cap was lost against a dark plate, and its name read as one more word of the
+-- sentence. `key` as KeyBadge's; not drawn on a pad or a touch screen.
 function Components.WordKey(key: any, props: TProps?): Frame
-	local size = Components.WORD_KEY_SIZE
-	local room = size.X - 2 * WORD_KEY_PAD
+	local room = WORD_KEY_MOST - 2 * WORD_KEY_PAD
 	local name = function(): string
 		local current = read(key)
 		return if current then Components.KeyLabel(current) else ""
 	end
 
-	return Components.Plaque({
+	return create("Frame")({
 		Name = "Key",
-		Size = UDim2.fromOffset(size.X, size.Y),
+		Size = function()
+			local current = read(key)
+			return UDim2.fromOffset(if current then Components.WordKeyWidth(current) else 0, WORD_KEY_HEIGHT)
+		end,
 		Visible = function()
 			return read(key) ~= nil and not Pad.IsTouch() and not Pad.IsActive()
 		end,
+		BackgroundColor3 = Look.WORD_KEY_SIDE,
+		BorderSizePixel = 0,
+		create("UICorner")({ CornerRadius = UDim.new(0, Look.WORD_KEY_CORNER) }),
+		create("Frame")({
+			Name = "Cap",
+			Size = UDim2.new(1, 0, 1, -Look.WORD_KEY_DEPTH),
+			BackgroundColor3 = Palette.White,
+			BorderSizePixel = 0,
+			create("UICorner")({ CornerRadius = UDim.new(0, Look.WORD_KEY_CORNER) }),
+			create("UIGradient")({
+				Rotation = 90,
+				Color = ColorSequence.new(Palette.White, Look.WORD_KEY_BOTTOM),
+			}),
+		}),
 		create("TextLabel")({
-			Size = UDim2.fromScale(1, 1),
+			Size = UDim2.new(1, 0, 1, -Look.WORD_KEY_DEPTH),
 			BackgroundTransparency = 1,
 			FontFace = Font.Display,
 			-- A key's name, never translated.
@@ -2147,7 +2255,7 @@ function Components.WordKey(key: any, props: TProps?): Frame
 				local width = TextFit.Width(name(), WORD_KEY_TEXT)
 				return if width <= room then WORD_KEY_TEXT else math.floor(WORD_KEY_TEXT * room / width)
 			end,
-			TextColor3 = Palette.White,
+			TextColor3 = Palette.Ink,
 			Text = name,
 			ZIndex = 2,
 		}),

@@ -212,7 +212,7 @@ function Foot.Build(
 		local now = mode()
 		if now == "Guest" then return Translate.T("HOST IS PICKING") end
 		if now == "Buy" then return Translate.T("UNLOCK NOW") end
-		if now == "Soon" then return Translate.T("COMING SOON") end
+		if now == "Soon" then return Parts.ShutWord(mission()) end
 		local gate = MissionsCore.GateOf(mission())
 		if now == "Story" and gate then return Parts.GateWord(state, gate) end
 		return Translate.F("LEVEL {level}", { level = mission().Level })

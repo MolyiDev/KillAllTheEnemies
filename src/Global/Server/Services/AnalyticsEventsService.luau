@@ -17,6 +17,7 @@ local ServerScriptService = game:GetService("ServerScriptService")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local NetworkMeta = require(ServerScriptService.GlobalServer.NetworkMeta)
 local DatabaseService = require(script.Parent.DatabaseService)
+local VisitsService = require(script.Parent.VisitsService)
 local hasPlayed = require(script.Parent.Parent.Utils.hasPlayed)
 local runCheats = require(script.Parent.Parent.Utils.runCheats)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
@@ -269,6 +270,15 @@ local SENT_STEPS = table.freeze(
 	{ SentToTutorial = true, TutorialOver = true, SentToLobby = true, SentToRun = true } :: { [string]: boolean }
 )
 
+-- The steps that are a teleport setting off, and where to. Told every time, whoever it is.
+local SENT_TO: { [string]: string } = table.freeze({
+	SentToTutorial = "tutorial",
+	SentToLobby = "lobby",
+	SentToRun = "run",
+})
+-- A visit has a line for each step up to here (VisitsService); from a first run on, the runs' own lines say it.
+local LAST_NOTED = STEP_INDEX.LobbyIsTheirs
+
 -- The last wave of each band a wave is told by, where its number alone would be too many values.
 local BANDS = table.freeze({
 	{ Last = 5, Name = "1-5" },
@@ -382,6 +392,13 @@ end
 local function where(): string
 	if IS_MATCH then return bandOf(wave) end
 	return if IS_AFK then "AFK" else "Lobby"
+end
+
+-- What `player` paid Gems for, or got them from, outside a run and the AFK world's pay, as a line of their visit.
+local function noteGems(player: Player, change: number, source: string, item: string?)
+	if IS_MATCH or change == 0 or source == EEconomySources.Afk then return end
+	local what = if item then `{source} {item}` else source
+	VisitsService.Note(player, if change < 0 then `Paid {-change} Gems: {what}` else `Got {change} Gems: {what}`)
 end
 
 -- ============================== Currencies ==============================
@@ -498,8 +515,16 @@ end
 -- `player` has done `step` (ONBOARDING_STEPS), the first time it is told. Kept even where it is not sent on (GATES):
 -- which of their runs is their first is read off it.
 function AnalyticsEventsService.LogOnboarding(player: Player, step: string)
+	local sentTo = SENT_TO[step]
+	if sentTo then VisitsService.MarkSent(player, sentTo) end
+	if step == "ArrivedInTutorial" then VisitsService.SetTutorial(player) end
+	if step == "PadEntered" then VisitsService.Note(player, "Stepped on a pad") end
 	local state = onboarding[player]
 	if not state or not state.IsCounted then return end
+	local place = STEP_INDEX[step]
+	if place and place <= LAST_NOTED and not sentTo and not state.Done.FirstRunOver then
+		VisitsService.NoteOnce(player, step)
+	end
 	-- Told again as well: somebody back for a second go at the tutorial is sent on once more.
 	state.IsSentOn = SENT_STEPS[step] == true
 	if state.Done[step] or isSilent(player) then return end
@@ -527,22 +552,33 @@ end
 -- funnel cannot say, whose steps are passed whether the player did them or the show went on without them.
 function AnalyticsEventsService.LogTutorialBeat(player: Player, beat: string, seconds: number, how: string)
 	logCustom(player, "TutorialBeat", math.floor(seconds * 10 + 0.5) / 10, beat, how)
+	if how == "Skipped" or how == "Left" or how == "Stuck" then VisitsService.Note(player, `Tutorial {beat}: {how}`) end
 end
 
--- A new player starts with no tutorial: "Invited" (on to a friend's match), "Failed" (the teleport), "GaveUp" (sent too
--- many times and never through it) or "SwitchedOff".
+-- A new player starts with no tutorial: "Invited" (on to a friend's match), "Failed" (the teleport), "NoAnswer" (it
+-- neither started nor failed), "GaveUp" (in it too many times and never through it) or "SwitchedOff".
 function AnalyticsEventsService.LogTutorialMissed(player: Player, why: string)
 	logCustom(player, "TutorialMissed", 1, why)
+	VisitsService.ClearSent(player, `the tutorial ({why})`)
 end
 
 -- `player` is gone before their first run was over, and not because they were sent on: the step they had last done and
--- the seconds they stood on it. The funnel counts a player once; this tells every time one leaves.
-local function logDrop(player: Player)
+-- the seconds they stood on it. The funnel counts a player once; this tells every time one leaves. Sent on by a teleport
+-- that never took them (`cause`: VisitsCore.CauseOf's) is a drop too.
+local function logDrop(player: Player, cause: string?)
 	local state = onboarding[player]
 	if not state or not state.IsCounted or state.Done.FirstRunOver then return end
 	local last = state.Last
-	if not last or state.IsSentOn then return end
+	if not last or (state.IsSentOn and cause ~= "StuckTeleport") then return end
 	logCustom(player, "OnboardingLeft", math.floor(os.clock() - state.LastAt + 0.5), last, where())
+end
+
+-- `player` has left the game, and was not sent on: why, as far as it shows, where, and the screen they had open. Whoever
+-- they are, new or not.
+local function logLeft(player: Player, left: VisitsService.TLeft)
+	if left.Cause == "SentOn" then return end
+	local place = if left.Place == "Tutorial" then left.Place else where()
+	logCustom(player, "Left", left.Seconds, left.Cause, place, left.Screen or "None")
 end
 
 local function saveOnboarding(player: Player)
@@ -576,6 +612,7 @@ end
 function AnalyticsEventsService.LogWaveCleared(player: Player, number: number)
 	AnalyticsEventsService.LogRunStep(player, `Cleared{number}`)
 	AnalyticsEventsService.LogOnboarding(player, "FirstWaveCleared")
+	if number <= 3 or number % 5 == 0 then VisitsService.Note(player, `Cleared wave {number}`) end
 	local run = runs[player]
 	if run and run.Number == "Second" and number >= 5 then
 		AnalyticsEventsService.LogOnboarding(player, "SecondRunCleared5")
@@ -603,6 +640,9 @@ function AnalyticsEventsService.StartRun(player: Player, start: TRunStart)
 	}
 	runs[player] = run
 	goldOf[player] = 0
+	VisitsService.SetLost(player, false)
+	local late = if start.IsLate then ", came in late" else ""
+	VisitsService.Note(player, `Run begins: {run.Place}, {start.ClassName}, party of {start.PartySize}{late}`)
 
 	if not start.IsLate then
 		local breakdown = fields(run.Place, start.ClassName, number)
@@ -621,6 +661,8 @@ function AnalyticsEventsService.EndRun(player: Player, result: TRunResult, reach
 	local run = runs[player]
 	if not run then return end
 	runs[player] = nil
+	if result == "Wiped" then VisitsService.SetLost(player, true) end
+	VisitsService.Note(player, `Run over: {result}, wave {reached}, {math.floor(seconds / 60 + 0.5)} min`)
 
 	local band = bandOf(reached)
 	flush(player, band)
@@ -652,17 +694,27 @@ end
 
 function AnalyticsEventsService.LogEvent(player: Player, name: string, isCompleted: boolean, number: number)
 	logCustom(player, "EventEnded", 1, name, if isCompleted then "Completed" else "Missed", bandOf(number))
+	VisitsService.Note(player, `Event {name}: {if isCompleted then "completed" else "missed"}`)
 end
 
 -- `cause` is what downed them: an enemy's Name, or the event's.
 function AnalyticsEventsService.LogDeath(player: Player, cause: string, className: string)
 	logCustom(player, "PlayerDeath", wave, cause, className, bandOf(wave))
+	VisitsService.SetDowned(player, true)
+	VisitsService.Note(player, `Downed by {cause}, wave {wave}`)
+end
+
+-- `player` is on their feet again.
+function AnalyticsEventsService.LogBackUp(player: Player)
+	VisitsService.SetDowned(player, false)
+	VisitsService.Note(player, "Back up")
 end
 
 -- A boss's fight is over for `player`, `seconds` after it came: "Beaten", "Wiped" or "Left".
 function AnalyticsEventsService.LogBoss(player: Player, name: string, outcome: string, seconds: number)
 	local run = runs[player]
 	logCustom(player, "BossFight", math.floor(seconds + 0.5), name, outcome, if run then run.Place else nil)
+	VisitsService.Note(player, `Boss {name}: {outcome}, {math.floor(seconds + 0.5)} s`)
 end
 
 -- A card of the upgrade pod's, kept by hand or dealt to them as its time ran out.
@@ -682,21 +734,25 @@ function AnalyticsEventsService.LogMissionGoal(player: Player, name: string, isF
 		if isFirst then "First" else "Again",
 		if run then run.Place else nil
 	)
+	VisitsService.Note(player, `Mission {name}: goal done`)
 end
 
 -- What `player` did with their pod at the rest after boss number `bosses`: "Extracted", "SentBack" or "LeftEmpty".
 function AnalyticsEventsService.LogRestChoice(player: Player, choice: string, bosses: number)
 	logCustom(player, "RestChoice", bosses, choice, if bosses >= 4 then "Boss 4+" else `Boss {bosses}`)
+	VisitsService.Note(player, `Pod after boss {bosses}: {choice}`)
 end
 
 -- ============================== Anywhere ==============================
 
 function AnalyticsEventsService.LogOrder(player: Player, board: string, name: string)
 	logCustom(player, "OrderDone", 1, board, name)
+	VisitsService.Note(player, `Order done: {name}`)
 end
 
 function AnalyticsEventsService.LogAchievement(player: Player, name: string)
 	logCustom(player, "AchievementDone", 1, name)
+	VisitsService.Note(player, `Achievement: {name}`)
 end
 
 -- `player` is back in the lobby after `days` away ("Back"), owed the gift for it or not; or takes that gift ("Taken").
@@ -705,10 +761,12 @@ function AnalyticsEventsService.LogComeback(player: Player, stage: "Back" | "Tak
 end
 
 -- An offer the server put in front of `player` ("Shown"), one they asked the price of ("Asked") or paid for
--- ("Bought"). The Robux are Roblox's to count.
-function AnalyticsEventsService.LogOffer(player: Player, offer: string, stage: "Shown" | "Asked" | "Bought")
+-- ("Bought"), or whose free trial they began ("Tried"). The Robux are Roblox's to count.
+function AnalyticsEventsService.LogOffer(player: Player, offer: string, stage: "Shown" | "Asked" | "Tried" | "Bought")
 	if stage ~= "Bought" and isCapped(player, `{offer} {stage}`, Tune.MOST_ASKED) then return end
 	logCustom(player, "Offer", 1, offer, stage, where())
+	-- A price asked for or paid is noted as Roblox's dialog shuts.
+	if stage == "Shown" or stage == "Tried" then VisitsService.Note(player, `Offer {offer}: {string.lower(stage)}`) end
 end
 
 -- A press their client refused as they could not pay, for a thing of `kind` (ECannotAfford) with data Id `id`. The
@@ -725,12 +783,14 @@ function AnalyticsEventsService.LogCannotAfford(player: Player, kind: number, id
 		return
 	end
 	logCustom(player, "CannotAfford", 1, unpaid.Name, item, where())
+	VisitsService.Note(player, `Could not afford {item}`)
 end
 
 -- The black market's Queen let `player` go: how they came to her and whether they leave with a weapon.
 function AnalyticsEventsService.LogMarketVisit(player: Player, way: string, hasBought: boolean)
 	if isCapped(player, "MarketVisit", Tune.MOST_ASKED) then return end
 	logCustom(player, "MarketVisit", 1, way, if hasBought then "Bought" else "Nothing")
+	VisitsService.Note(player, `Black market: {if hasBought then "bought a weapon" else "left with nothing"}`)
 end
 
 -- The console's `analytics`: prints every event in the server's output as it would go out. Returns whether it is on.
@@ -771,7 +831,9 @@ AnalyticsEventsService.OnPlayerDisconnected = function(player: Player)
 	saveOnboarding(player)
 	-- After the other hooks: they end the run they walk out of and write the last of what they gathered.
 	task.defer(function()
-		logDrop(player)
+		local left = VisitsService.Finish(player)
+		if left then logLeft(player, left) end
+		logDrop(player, if left then left.Cause else nil)
 		flush(player, where())
 		runs[player] = nil
 		onboarding[player] = nil
@@ -795,6 +857,7 @@ DatabaseService.OnProfileChanged:Connect(function(player: Player, profile: TProf
 	if source == EEconomySources.Event then item = eventName end
 	local gems = profile.Gems - before.Gems
 	add(player, "Gems", gems, source, item)
+	noteGems(player, gems, source, item)
 
 	local hasMoved = gems ~= 0
 	local held: { [string]: number } = if profile.Mutation then profile.Mutation.Energy else {}

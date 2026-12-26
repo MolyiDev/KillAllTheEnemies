@@ -27,6 +27,7 @@ local prizes = require(ServerScriptService.GlobalServer.Utils.prizes)
 local runCheats = require(ServerScriptService.GlobalServer.Utils.runCheats)
 local PurchasesService = require(ServerScriptService.GlobalServer.Services.PurchasesService)
 local ShopService = require(ServerScriptService.GlobalServer.Services.ShopService)
+local VisitsService = require(ServerScriptService.GlobalServer.Services.VisitsService)
 local JoinData = require(ServerScriptService.GlobalServer.Utils.JoinData)
 local AbilityService = require(ServerScriptService.GlobalServer.Services.AbilityService)
 local CharacterService = require(script.Parent.CharacterService)
@@ -55,6 +56,7 @@ local WeaponService = require(script.Parent.WeaponService)
 local arenaMap = require(ServerScriptService.Server.Utils.arenaMap)
 local abilitiesArena = require(ServerScriptService.Server.Utils.abilitiesArena)
 local tricksArena = require(ServerScriptService.Server.Utils.tricksArena)
+local emotesArena = require(ServerScriptService.Server.Utils.emotesArena)
 local unsavedRun = require(ServerScriptService.Server.Utils.unsavedRun)
 local arrivalTimes = require(ServerScriptService.Server.Utils.arrivalTimes)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
@@ -446,6 +448,13 @@ local function logArrival(player: Player)
 	end
 end
 
+-- Their profile or their token has been read: with both, they are in.
+local function checkArrived(player: Player)
+	if not dataPlayers[player] or not fetchedPlayers[player] then return end
+	if TutorialService.IsOn then TutorialService.CountArrival(player) end
+	logArrival(player)
+end
+
 -- Loaded, past any ad, their token read and profile opened, with a character every client knows.
 local function isReady(player: Player): boolean
 	if not loadedPlayers[player] or not fetchedPlayers[player] or not dataPlayers[player] then return false end
@@ -656,7 +665,12 @@ local function launchRun(players: { Player })
 		})
 		TeleportService:TeleportToPrivateServer(EPlaceIds.Game, code, players, nil, { SecureToken = token })
 	end)
-	if ok then return end
+	if ok then
+		for _, player in players do
+			VisitsService.MarkSent(player, "next run")
+		end
+		return
+	end
 
 	warn(`[MatchService] PLAY AGAIN's new run failed: {err}`)
 	for _, player in players do
@@ -925,11 +939,14 @@ local function checkPlayAgain()
 
 	if needed > 0 and count >= needed and next(buying) == nil then
 		local map = MapsCore.MAPS[MatchService.MapName]
-		if not map or MapsCore.IsOn(map) then
+		local mission = MissionsService.ChosenName()
+		local isMissionOn = mission == nil or SwitchesCore.IsOn("Missions", mission)
+		if isMissionOn and (not map or MapsCore.IsOn(map)) then
 			MatchService.Restart()
 			return
 		end
-		-- The map was switched off while they played it, and a server only ever places one: back to the lobby for another.
+		-- The map or its mission was switched off while they played it, and a server only ever places one: back to the
+		-- lobby for another.
 		returnLeft = 0
 	end
 
@@ -1068,6 +1085,7 @@ local function placeArena()
 	local map = MapsCore.MAPS[MatchService.MapName]
 	-- Switched off while the party was on its way.
 	if map and not MapsCore.IsOn(map) then MatchService.MapName = MapsCore.FirstOn().Name end
+	MissionsService.DropIfOff()
 	arenaMap.Place(MatchService.MapName)
 	arrivalTimes.Mark("map placed")
 	-- Nobody plays yet, but the players' arrival is being answered: most of each frame.
@@ -1092,6 +1110,7 @@ MatchService.OnStart = function()
 	SwitchesCore.HoldChanges()
 	abilitiesArena.Install()
 	tricksArena.Install()
+	emotesArena.Install()
 	-- A server shutting down takes nobody else.
 	game:BindToClose(function()
 		if accessCode then pcall(JoinData.CloseAsync, game.JobId) end
@@ -1161,7 +1180,7 @@ MatchService.OnPlayerConnected = function(player: Player)
 	fetchedPlayers[player] = true
 	startBench(player)
 	arrivalTimes.Mark(`{player.Name} token`)
-	logArrival(player)
+	checkArrived(player)
 	tryStart()
 end :: TPlayerEvents.OnPlayerConnected
 
@@ -1171,7 +1190,7 @@ end :: TPlayerEvents.OnPlayerConnected
 MatchService.OnDataLoaded = function(player: Player)
 	dataPlayers[player] = true
 	arrivalTimes.Mark(`{player.Name} profile`)
-	logArrival(player)
+	checkArrived(player)
 	startBench(player)
 	if MatchService.State == EMatchState.Running then
 		beginRun(player, RoundService.IsLateJoiner(player))

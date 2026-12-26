@@ -1,18 +1,23 @@
 -- The shop's purchases (ShopCore), in both places: every Gem pack, bundle and pass bought for oneself or as a gift,
 -- which passes each player holds (bought here, on the game's page, or given), who is VIP, and who is a Roblox Plus
--- member (the guns members claim for free, TGun.IsPlus, are LoadoutService's).
+-- member (the guns members claim for free, TGun.IsPlus, are LoadoutService's). What another service sells (a slot, a
+-- black market weapon: TOffer.HasOwnGrant) is given to somebody else here too.
 --
 -- A GIFT GOES THROUGH THE RECEIVER'S INBOX, a DataStore key of their own that any server may write: the receipt moves
 -- the buyer's pick (PendingGift) into their GiftsOut in the write that claims it, the inbox is written from there, and
 -- the receiver takes it into their profile with a receipt of its own. Each step is in the DataStore before the next one
--- starts (SaveAsync) and can be retried, so a gift is never lost or granted twice, and one to a player who has left
--- reaches them the next time they load.
+-- starts (SaveAsync) and can be retried, so a gift is never lost or granted twice. It goes to anybody in the server or
+-- any friend who has played: nothing of an absent friend's save is written, their own server takes the gift, told over
+-- MessagingService if they are in a lobby now, else as they next load into one. Never in a match, which has no receipt
+-- to tell them with.
 local DataStoreService = game:GetService("DataStoreService")
 local MarketplaceService = game:GetService("MarketplaceService")
+local MessagingService = game:GetService("MessagingService")
 local Players = game:GetService("Players")
 local PolicyService = game:GetService("PolicyService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
+local UserService = game:GetService("UserService")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local NetworkMeta = require(ServerScriptService.GlobalServer.NetworkMeta)
 local AnalyticsEventsService = require(script.Parent.AnalyticsEventsService)
@@ -29,6 +34,7 @@ local prizes = require(script.Parent.Parent.Utils.prizes)
 local userKey = require(script.Parent.Parent.Utils.userKey)
 local getStoreName = require(ReplicatedStorage.GlobalShared.Utils.Functions.getStoreName)
 local EEconomySources = require(ReplicatedStorage.Types.Enums.EEconomySources)
+local EGiftResult = require(ReplicatedStorage.Types.Enums.EGiftResult)
 local EPlaceIds = require(ReplicatedStorage.Types.Enums.EPlaceIds)
 local ESystems = require(ReplicatedStorage.Types.Enums.ESystems)
 local TPlayerEvents = require(ReplicatedStorage.Types.Events.TPlayerEvents)
@@ -60,17 +66,20 @@ local Tune = table.freeze({
 local KEPT_KINDS =
 	table.freeze({ Gun = true, Class = true, Equipment = true, Cosmetic = true }) :: { [string]: boolean }
 
+-- What keepPolicy writes, the only root its write clones.
+local POLICY_ROOTS = table.freeze({ "IsRandomRestricted" })
+
 local IS_MATCH = game.PlaceId == EPlaceIds.Game
-local GIFT_SENT = 0
-local GIFT_REFUSED = 1
+-- Told between servers: the user id a gift was just written for.
+local TOPIC = "Gifts"
 
 local ShopService = {}
 
 local inbox = DataStoreService:GetDataStore(`{getStoreName()}_Gifts`)
-local offerIndex: { [string]: number } = {}
-for index, offer in ShopCore.OFFERS do
-	offerIndex[offer.Name] = index
-end
+-- The inbox as it is now: the default read answers from up to 4 s ago, before a gift another server just wrote.
+local fresh = Instance.new("DataStoreGetOptions")
+fresh.UseCache = false
+local offerIndex = ShopCore.IndexOf
 
 -- PolicyService's word per player: nil (restricted) until it has answered, so nothing random is sold before it does.
 local restricted: { [Player]: boolean } = {}
@@ -88,6 +97,8 @@ local isClaiming: { [Player]: boolean } = {}
 -- A gift that came in while its receiver's inbox was being taken: it is read again.
 local isClaimDue: { [Player]: boolean } = {}
 local isDelivering: { [Player]: boolean } = {}
+-- Whose gift pick is being checked: one at a time a giver, as each may read a save and a friendship off the web.
+local isPicking: { [Player]: boolean } = {}
 -- The console's stand-ins for what Roblox says of a player (`plus`, `premium`, `policy`); none keeps Roblox's word.
 local plusOverrides: { [Player]: boolean? } = {}
 local premiumOverrides: { [Player]: boolean? } = {}
@@ -178,8 +189,7 @@ end
 local function stateOf(player: Player, profile: TProfile.TProfile): ({ number }, boolean, { number })
 	local owned, trying = {}, {}
 	for index, offer in ShopCore.OFFERS do
-		if offer.GamePassId == 0 then continue end
-		if ShopCore.HasPass(profile, offer.Name) then
+		if ShopCore.IsOwned(profile, offer) then
 			table.insert(owned, index)
 		elseif passTrials.Has(player, offer.Name) then
 			table.insert(trying, index)
@@ -297,7 +307,7 @@ end
 -- they own on Roblox comes back, contents and all, the next time they join (syncPasses).
 function ShopService.TakeOffer(player: Player, offer: ShopCore.TOffer): boolean
 	return DatabaseService.Update(player, function(profile)
-		if not ShopCore.IsOwned(profile, offer) then return false end
+		if not ShopCore.HasPass(profile, offer.Name) then return false end
 		-- Gone from the list rather than kept as false.
 		local entitlements: { [string]: boolean? } = profile.Entitlements
 		entitlements[offer.Name] = nil
@@ -422,7 +432,7 @@ end
 local function takeInbox(player: Player)
 	ShopService.AwaitPolicy(player)
 	local key = userKey.Of(player.UserId)
-	local ok, entries = pcall(inbox.GetAsync, inbox, key)
+	local ok, entries = pcall(inbox.GetAsync, inbox, key, fresh)
 	if not ok or type(entries) ~= "table" or #entries == 0 then return end
 
 	local ids: { [string]: boolean } = {}
@@ -473,7 +483,7 @@ local function claim(player: Player)
 end
 
 -- The next gift `giver` paid for that is not in `tried` yet.
-local function nextGift(giver: Player, tried: { [string]: boolean }): { Id: string, Offer: string, UserId: number }?
+local function nextGift(giver: Player, tried: { [string]: boolean }): TProfile.TGiftOut?
 	local profile = DatabaseService.Get(giver)
 	local outgoing = if profile then profile.GiftsOut else nil
 	for _, gift in outgoing or {} do
@@ -524,10 +534,14 @@ local function deliver(giver: Player)
 		ServerNetworkShop.GiftResult.Fire(
 			giver,
 			offerIndex[gift.Offer],
-			if receiver then receiver.DisplayName else "",
-			GIFT_SENT
+			if receiver then receiver.DisplayName else gift.Name or "",
+			EGiftResult.Sent
 		)
-		if receiver then task.spawn(claim, receiver) end
+		if receiver then
+			task.spawn(claim, receiver)
+		else
+			pcall(MessagingService.PublishAsync, MessagingService, TOPIC, gift.UserId)
+		end
 	end
 
 	isDelivering[giver] = nil
@@ -537,6 +551,7 @@ local function registerProducts()
 	for productId, entry in ShopCore.ByProduct do
 		local offer = entry.Offer
 		if not entry.IsGift then
+			if offer.HasOwnGrant then continue end
 			PurchasesService.Register(productId, function(player, profile)
 				local refund = grant(profile, offer, false, ShopService.IsRandomRestricted(player))
 				return true,
@@ -562,7 +577,7 @@ local function registerProducts()
 			end
 
 			local outgoing = profile.GiftsOut or {}
-			table.insert(outgoing, { Id = receiptId, Offer = offer.Name, UserId = pending.UserId })
+			table.insert(outgoing, { Id = receiptId, Offer = offer.Name, UserId = pending.UserId, Name = pending.Name })
 			profile.GiftsOut = outgoing
 			profile.PendingGift = nil
 			return true,
@@ -614,6 +629,18 @@ local function readPolicy(player: Player): boolean?
 	return policy.ArePaidRandomItemsRestricted == true
 end
 
+-- Keeps Roblox's word on paid random items for `player` in their save, so a gift of one can be checked while they are away
+-- (checkPick). Called by whichever comes last, the answer or the profile; what the console says instead is never kept.
+local function keepPolicy(player: Player)
+	local isRestricted = restricted[player]
+	local profile = DatabaseService.Get(player)
+	if isRestricted == nil or not profile or profile.IsRandomRestricted == isRestricted then return end
+	DatabaseService.Update(player, function(draft)
+		draft.IsRandomRestricted = isRestricted
+		return true
+	end, POLICY_ROOTS)
+end
+
 -- Asks PolicyService until it answers, for as long as `player` is here: restricted until then, never for the whole
 -- session because one call failed.
 local function learnPolicy(player: Player)
@@ -623,6 +650,7 @@ local function learnPolicy(player: Player)
 		if not player.Parent then return end
 		if isRestricted ~= nil then
 			restricted[player] = isRestricted
+			keepPolicy(player)
 			-- What depends on it (the shop, the level rewards, the spins, the lab, the market) is sent again. An answer
 			-- after the profile loaded is the case this covers: every mirror of the profile resends on this signal.
 			local profile = DatabaseService.Get(player)
@@ -645,6 +673,18 @@ ShopService.OnStart = function()
 	registerProducts()
 	-- A receipt left by another server comes as its buyer joins, maybe before PolicyService's answer.
 	PurchasesService.WaitBeforeGrant(ShopService.AwaitPolicy)
+
+	-- A gift written on another server for somebody here.
+	if IS_MATCH then return end
+	task.spawn(function()
+		local ok, err = pcall(MessagingService.SubscribeAsync, MessagingService, TOPIC, function(message)
+			if type(message.Data) ~= "number" then return end
+			local receiver = Players:GetPlayerByUserId(message.Data)
+			-- One still loading reads the inbox as their profile opens.
+			if receiver and DatabaseService.Get(receiver) then claim(receiver) end
+		end)
+		if not ok then warn("[ShopService] SubscribeAsync failed:", err) end
+	end)
 end
 
 ShopService.OnPlayerConnected = function(player: Player)
@@ -667,11 +707,12 @@ ShopService.OnDataLoaded = function(player: Player)
 	ServerNetworkShop.Vips.Fire(player, vipIds())
 	sendPlus(player)
 
+	keepPolicy(player)
 	keepBundles(player)
 	-- Apart: it waits on PolicyService and on Roblox's retries, which the gifts going out need not.
 	task.spawn(syncPasses, player)
 	deliver(player)
-	claim(player)
+	if not IS_MATCH then claim(player) end
 end :: TPlayerEvents.OnDataLoaded
 
 ShopService.OnPlayerDisconnected = function(player: Player)
@@ -688,6 +729,7 @@ ShopService.OnPlayerDisconnected = function(player: Player)
 	isClaiming[player] = nil
 	isClaimDue[player] = nil
 	isDelivering[player] = nil
+	isPicking[player] = nil
 	if vips[player] then
 		vips[player] = nil
 		sendVips()
@@ -742,48 +784,94 @@ ClientNetworkShop.GetPlus.On(function(player: Player, gunId: number)
 	if not ok then sendPlus(player) end
 end)
 
--- A gift pick: the giver's and the receiver's profiles loaded, the receiver here and not the giver, able to hold it
--- (not held already, nothing random where it is restricted for either). The pick is saved in the giver's profile, so
--- the receipt finds it on any server, and only then is the gift product prompted: with the pick lost to a crash, the
--- giver would get the gift themselves.
-ClientNetworkShop.Gift.On(function(player: Player, index: number, userId: number)
-	local offer = ShopCore.OFFERS[index]
-	if not offer or offer.GiftProductId == 0 then return end
+-- The save of a friend of `giver`'s who is not in this server, read and never written; nil and why (EGiftResult). Yields.
+local function absentProfile(giver: Player, userId: number): (TProfile.TProfile?, number)
+	if userId % 1 ~= 0 or userId <= 0 then return nil, EGiftResult.Left end
+	local isKnown, isFriend = pcall(giver.IsFriendsWithAsync, giver, userId)
+	if not isKnown then return nil, EGiftResult.Failed end
+	if not isFriend then return nil, EGiftResult.Left end
+	local profile, why = DatabaseService.ReadUser(userId)
+	if profile then return profile, EGiftResult.Sent end
+	return nil, if why == DatabaseService.NO_SAVE then EGiftResult.NeverPlayed else EGiftResult.Failed
+end
+
+-- The display name of somebody not in this server, nil when Roblox will not say. Yields.
+local function absentName(userId: number): string?
+	local ok, infos = pcall(UserService.GetUserInfosByUserIdsAsync, UserService, { userId })
+	local info = if ok and type(infos) == "table" then infos[1] else nil
+	return if info then info.DisplayName else nil
+end
+
+-- Whether `offer` may be bought for somebody by `giver` now, whoever it is for.
+local function isGiftable(giver: Player, offer: ShopCore.TOffer): boolean
+	if not SwitchesCore.IsSystemOn(ESystems.Gifts) or not ShopCore.IsOnSale(offer) then return false end
+	if not SwitchesCore.IsProductOn(offer.GiftProductId) then return false end
+	local profile = DatabaseService.Get(giver)
+	if ShopCore.IsOver(offer.Name, if profile then profile.StarterEndsAt or 0 else 0, os.time()) then return false end
+	-- They would be buying random items for somebody else.
+	local isRandom = offer.IsRandomItem == true or ShopCore.HasRandomContent(offer)
+	return not (isRandom and ShopService.IsRandomRestricted(giver))
+end
+
+-- How `giver`'s pick of the player `userId` for `offer` stands (EGiftResult.Sent: it may be paid for), and the
+-- receiver's display name. Somebody absent is a friend who has played (absentProfile). A pass that is a paid random item is
+-- never sold for somebody who may not have it, nor turned into Gems on them: PolicyService answers only for players here,
+-- so for a friend away it is what it last said, kept in their save (keepPolicy), and no word yet is a no. A bundle
+-- holding spins or brews may always be given, as those are paid to a restricted receiver as Gems (grant). Yields for
+-- somebody not here.
+local function checkPick(giver: Player, offer: ShopCore.TOffer, userId: number): (number, string?)
 	local receiver = Players:GetPlayerByUserId(userId)
-	local receiverProfile = if receiver then DatabaseService.Get(receiver) else nil
-	local name = if receiver then receiver.DisplayName else ""
-	-- A paid random item is refused if either side may not have one. A bundle holding spins or brews is refused only if
-	-- the giver may not: they would be buying random items for somebody else, and a restricted receiver is paid Gems
-	-- in their place (grant).
-	local isGiverRestricted = ShopService.IsRandomRestricted(player)
-	local giverProfile = DatabaseService.Get(player)
-	local starterEndsAt = if giverProfile then giverProfile.StarterEndsAt or 0 else 0
-	local isRandomRefused = if offer.IsRandomItem
-		then isGiverRestricted or (receiver ~= nil and ShopService.IsRandomRestricted(receiver))
-		else ShopCore.HasRandomContent(offer) and isGiverRestricted
-	local isOff = not SwitchesCore.IsSystemOn(ESystems.Gifts)
-		or not ShopCore.IsOnSale(offer)
-		or not SwitchesCore.IsProductOn(offer.GiftProductId)
-		or ShopCore.IsOver(offer.Name, starterEndsAt, os.time())
-	if
-		not receiver
-		or isOff
-		or receiver == player
-		or not receiverProfile
-		or ShopCore.IsOwned(receiverProfile, offer)
-		or isRandomRefused
-	then
-		ServerNetworkShop.GiftResult.Fire(player, index, name, GIFT_REFUSED)
+	if receiver == giver or not isGiftable(giver, offer) then return EGiftResult.NotAllowed, nil end
+
+	local profile: TProfile.TProfile?
+	if receiver then
+		profile = DatabaseService.Get(receiver)
+		if not profile then return EGiftResult.Failed, nil end
+	else
+		local result
+		profile, result = absentProfile(giver, userId)
+		if not profile then return result, nil end
+	end
+	local held = profile :: TProfile.TProfile
+	if ShopCore.IsOwned(held, offer) then return EGiftResult.HasIt, nil end
+	if offer.IsRandomItem then
+		local isRestricted = if receiver
+			then ShopService.IsRandomRestricted(receiver)
+			else held.IsRandomRestricted ~= false
+		if isRestricted then return EGiftResult.NotAllowed, nil end
+	end
+
+	return EGiftResult.Sent, if receiver then receiver.DisplayName else absentName(userId)
+end
+
+-- A gift pick, checked (checkPick). It is saved in the giver's profile, so the receipt finds it on any server, and only
+-- then is the gift product prompted: with the pick lost to a crash, the giver would get the gift themselves.
+ClientNetworkShop.Gift.On(function(player: Player, index: number, userId: number)
+	local offer = ShopCore.GIFTS[index]
+	if not offer or offer.GiftProductId == 0 then return end
+	if isPicking[player] then
+		ServerNetworkShop.GiftResult.Fire(player, index, "", EGiftResult.Failed)
 		return
 	end
 
-	local isKept = DatabaseService.Update(player, function(profile)
-		profile.PendingGift = { Offer = offer.Name, UserId = userId }
-		return true
-	end)
-	if not isKept then return end
-	if not DatabaseService.SaveAsync(player) then
-		ServerNetworkShop.GiftResult.Fire(player, index, name, GIFT_REFUSED)
+	isPicking[player] = true
+	local ok, result, name = pcall(checkPick, player, offer, userId)
+	if not ok then
+		warn(`[ShopService] checking {player.Name}'s gift of {offer.Name} failed: {result}`)
+		result = EGiftResult.Failed
+	end
+	if result == EGiftResult.Sent then
+		local isKept = DatabaseService.Update(player, function(profile)
+			profile.PendingGift = { Offer = offer.Name, UserId = userId, Name = name }
+			return true
+		end)
+		if not isKept or not DatabaseService.SaveAsync(player) then result = EGiftResult.Failed end
+	end
+	isPicking[player] = nil
+	if not player.Parent then return end
+
+	if result ~= EGiftResult.Sent then
+		ServerNetworkShop.GiftResult.Fire(player, index, "", result)
 		return
 	end
 	MarketplaceService:PromptProductPurchase(player, offer.GiftProductId)

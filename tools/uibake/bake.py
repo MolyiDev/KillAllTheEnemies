@@ -48,6 +48,8 @@ PAGE = 1024
 FINE = 16
 # Each side's slice, design px: the corner, the rim and edge bands, a panel's inset line and the face's own corner.
 SIDE = 16
+# A word tag's: its corner alone, so a dozen of them take little of the page.
+TAG_SIDE = 6
 # The column kept between the sides, design px (any width stretches it).
 MIDDLE = 2
 GAP = 8
@@ -185,15 +187,17 @@ def number_field(spec, name):
 
 
 # Each part's corner and how far in its rim and edge reach, design px (Components' Look).
-CORNERS = {"Card": (6, 4), "Slab": (6, 3), "FlatSlab": (6, 3), "Panel": (8, 3), "DarkPlate": (5, 2), "Plaque": (4, 1)}
+CORNERS = {"Card": (6, 4), "Slab": (6, 3), "FlatSlab": (6, 3), "Panel": (8, 3), "DarkPlate": (5, 2), "Plaque": (4, 1),
+           "Tag": (4, 1)}
 
 
 def geometry(part, spec, height):
     # The cell a look is rendered in and cut from, design px: its size, where the live piece stands in it (x, y, w, h),
     # and its side, top and bottom cells.
-    width = 2 * SIDE + 4 * MIDDLE
+    side = TAG_SIDE if part == "Tag" else SIDE
+    width = 2 * side + 4 * MIDDLE
     top, bottom = cells_of(part, spec, height)
-    return (width, height), (0, 0, width, height), SIDE, top, bottom
+    return (width, height), (0, 0, width, height), side, top, bottom
 
 
 def cells_of(part, spec, height):
@@ -220,6 +224,8 @@ def cells_of(part, spec, height):
 def spec_for_bake(part, spec):
     # The glow is drawn outside the face and stays live; brackets are their own piece.
     inner = spec.strip()[1:-1].strip()
+    if part == "Tag":
+        return "{ " + inner + f', Text = "", Width = {2 * TAG_SIDE + 4 * MIDDLE}' + " }"
     glow = "" if part in ("DarkPlate", "Plaque") else "GlowTransparency = 1"
     return "{ " + ", ".join(x for x in (inner, glow) if x) + " }"
 
@@ -288,7 +294,7 @@ def squeeze(image, rows):
     return Image.fromarray(numpy.clip(numpy.round(result * 255), 0, 255).astype(numpy.uint8), "RGBA")
 
 
-def cut(fine, scale, x, y, width, height, side_cells, top, bottom):
+def cut(fine, scale, x, y, width, height, side_cells, top, bottom, most_rows=STRIP):
     # The face at DENSITY out of a render at `scale` px a design px, cut to its two sides and a middle column, and its
     # rows to the top cell, the middle squeezed to STRIP and the bottom cell. Returns the picture and its slice.
     cell = premultiplied_reduce(fine.crop((x * scale, y * scale, (x + width) * scale, (y + height) * scale)),
@@ -301,7 +307,7 @@ def cut(fine, scale, x, y, width, height, side_cells, top, bottom):
     narrow.paste(cell.crop((cell.width - side, 0, cell.width, cell.height)), (side + middle, 0))
     top_px, bottom_px = top * DENSITY, bottom * DENSITY
     middle_rows = narrow.crop((0, top_px, narrow.width, narrow.height - bottom_px))
-    rows = min(STRIP, middle_rows.height)
+    rows = min(most_rows, middle_rows.height)
     out = Image.new("RGBA", (narrow.width, top_px + rows + bottom_px))
     out.paste(narrow.crop((0, 0, narrow.width, top_px)), (0, 0))
     out.paste(squeeze(middle_rows, rows) if rows < middle_rows.height else middle_rows, (0, top_px))
@@ -383,7 +389,10 @@ def build():
             fine = Image.open(path).convert("RGBA")
             for key, part, spec, height, x, y in batch:
                 (width, cell_height), _, side, top, bottom = geometry(part, spec, height)
-                pictures[key] = cut(fine, scale, x, y, width, cell_height, side, top, bottom)
+                # A tag's middle is a few px high: more rows than px there and rur cuts them off instead of shrinking
+                # them (a step across the tag, 2026-12-25), and a smooth ramp loses nothing at one row a px.
+                most_rows = min(STRIP, cell_height - top - bottom) if part == "Tag" else STRIP
+                pictures[key] = cut(fine, scale, x, y, width, cell_height, side, top, bottom, most_rows)
             print(f"[BAKE] render {number}: {len(batch)} faces, rendered at {scale}")
     pages, places = pack({key: image for key, (image, _) in pictures.items()})
     for number, page in enumerate(pages, 1):

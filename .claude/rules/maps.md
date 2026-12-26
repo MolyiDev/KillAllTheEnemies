@@ -16,7 +16,7 @@ paths:
   `import.py` and `live.py` (walked, never teleported). The map stays calm: routes first, no prop nobody asked for.
   **A map under a roof** keeps its rock overhead in `Ceiling` (the bake skips it) and its light in
   `Game/Server/Utils/mapLight` (Maps.md 21). What falls out of the sky elsewhere **drills in through that roof and leaves down
-  through the floor** (`Client/Utils/bore`, `boreFx`; VFX.md 121) **at places the map keeps, leaving real holes** (`places` in its `stall.json`, `tools/maps/places.luau` and `bores.luau`, `boreHoles`; VFX.md 122): a new thing that comes from above asks `bore.RoofOver`, and
+  through the floor** (`Client/Utils/bore`, `boreFx`; VFX.md 121) **at places the map keeps, leaving real holes** (`places` in its `stall.json`, `tools/maps/places.luau` and `bores.luau`, `boreHoles`; VFX.md 122; put away 10 s after they close, once off the player's screen: 123): a new thing that comes from above asks `bore.RoofOver`, and
   an event that needs the sky says `NeedsSky`. One with no drill smashes straight down through the roof (`Client/Utils/roofBreak`: the totem, the potato; VFX.md 127). `ServerStorage.StudioMap` names the map a Studio playtest loads.
 - **A model that is broken out of the map's floor or walls is drawn in their own material** (a MeshPart with no SurfaceAppearance, the part's `Material`, `MaterialVariant` and `Color`): painted studs beside real ones are
   seen at once (VFX.md 122).

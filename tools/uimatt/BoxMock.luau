@@ -32,10 +32,50 @@ local SOFT = "rbxassetid://131076345923453"
 
 local Mock = {}
 
-export type TItem = { Name: string, Kind: string, Rarity: string, Picture: string, Line: string }
+-- File: a picture of its own not packed yet (Assets/ui/cosmetic_boxes/pictures), drawn in place of Picture's.
+export type TItem = { Name: string, Kind: string, Rarity: string, Picture: string, Line: string, File: string? }
 
 local function item(name: string, kind: string, rarity: string, picture: string, line: string): TItem
 	return { Name = name, Kind = kind, Rarity = rarity, Picture = EIcons[picture], Line = line }
+end
+
+local function fileOf(name: string): string
+	return `{ASSETS}ui/cosmetic_boxes/pictures/{name}.png`
+end
+
+-- `one`'s white twin.
+function Mock.White(one: any, props: { [any]: any }): ImageLabel
+	return create("ImageLabel")({
+		Name = "White",
+		BackgroundTransparency = 1,
+		ScaleType = Enum.ScaleType.Fit,
+		Image = fileOf(`white_{one.File}`),
+		props,
+	})
+end
+
+-- `one`'s picture (an item, or a source of one).
+function Mock.Picture(one: any, props: { [any]: any }): ImageLabel
+	local shown = if type(one) == "function" then one else nil
+	if not shown and not one.File then return Components.Picture(one.Picture, props) end
+	local now = shown or function()
+		return one
+	end
+	return create("ImageLabel")({
+		BackgroundTransparency = 1,
+		ScaleType = Enum.ScaleType.Fit,
+		Image = function()
+			local file = now().File
+			return if file then fileOf(file) else Icons.Pictures[now().Picture].Image
+		end,
+		ImageRectOffset = function()
+			return if now().File then Vector2.zero else Icons.Pictures[now().Picture].Offset
+		end,
+		ImageRectSize = function()
+			return if now().File then Vector2.zero else Icons.PICTURE_CELL_SIZE
+		end,
+		props,
+	})
 end
 
 -- Best first, as both screens lay them.
@@ -132,6 +172,13 @@ end
 
 function Mock.Percent(tenths: number): string
 	return string.format("%.1f%%", tenths / 10)
+end
+
+-- A chance as it is, so that all of them still add up to 100: two places only where one would not say it (4.45%).
+function Mock.Chance(percent: number): string
+	return if math.abs(percent * 10 - math.round(percent * 10)) < 1e-6
+		then string.format("%.1f%%", percent)
+		else string.format("%.2f%%", percent)
 end
 
 -- Seconds of a jump from `at`: how high it is (0 to 1) and how squashed (under 0 stretched).
@@ -309,10 +356,11 @@ function Mock.Promise(opened: () -> number, width: number, props: { [any]: any }
 	})
 end
 
--- The four rarities' chances (UI/OddsPanel), as the black market's.
-function Mock.Odds(shares: () -> { [string]: number }, width: number, props: { [any]: any }): Frame
-	local outcomes = table.create(#TIERS)
-	for index, tier in TIERS do
+-- The rarities' chances (UI/OddsPanel), as the black market's; `tiers`: the four, or a box's own.
+function Mock.Odds(shares: () -> { [string]: number }, width: number, props: { [any]: any }, tiers: { string }?): Frame
+	local rows = tiers or TIERS
+	local outcomes = table.create(#rows)
+	for index, tier in rows do
 		local look = Theme.Rarities[tier]
 		outcomes[index] = {
 			Text = look.Text,
@@ -335,17 +383,21 @@ function Mock.Odds(shares: () -> { [string]: number }, width: number, props: { [
 end
 
 -- A slab with a word and a price in Gems (nil for none), grown about its middle by `Grown`.
-function Mock.Button(spec: {
-	Word: string,
-	Kind: string,
-	Price: number?,
-	Center: Vector2,
-	Size: Vector2,
-	TextSize: number,
-	Grown: () -> number,
-	Pop: () -> number,
-	ZIndex: number,
-}): TextButton
+function Mock.Button(
+	spec: {
+		Word: string,
+		Kind: string,
+		Price: (number | () -> number)?,
+		-- In the price's place (BoxSnacks.Price).
+		After: { Instance }?,
+		Center: Vector2,
+		Size: Vector2,
+		TextSize: number,
+		Grown: () -> number,
+		Pop: () -> number,
+		ZIndex: number,
+	}
+): TextButton
 	local hand = Hand.React("Take")
 	local color = Components.SlabColor(spec.Kind)
 	return Components.Button({
@@ -402,20 +454,24 @@ function Mock.Button(spec: {
 					then Lettered.Words({
 						Name = "Price",
 						LayoutOrder = 3,
-						Text = Components.Commas(spec.Price),
+						Text = function(): string
+							local price = spec.Price
+							return Components.Commas(if type(price) == "function" then price() else price)
+						end,
 						IsVerbatim = true,
 						Size = spec.TextSize,
 						Color = Theme.Color.Gem,
 						ZIndex = 4,
 					})
 					else nil,
+				spec.After,
 			}),
 		}),
 	}) :: TextButton
 end
 
 -- What a mock-up has to say about itself, in the corner.
-function Mock.Caption(): TextLabel
+function Mock.Caption(words: string?): TextLabel
 	return create("TextLabel")({
 		Name = "StandIns",
 		AnchorPoint = Vector2.new(0, 1),
@@ -426,24 +482,31 @@ function Mock.Caption(): TextLabel
 		TextSize = 20,
 		TextColor3 = Palette.Lavender,
 		TextXAlignment = Enum.TextXAlignment.Left,
-		Text = "MOCK-UP: STAND-IN PICTURES AND BOX",
+		Text = words or "MOCK-UP: STAND-IN PICTURES AND BOX",
 		ZIndex = 3,
 	})
 end
 
 -- The game's one reveal (UI/Reveal) of `one`, out of `from` and home to `to`, on the clock `since` (seconds from the
 -- press at `pressedAt`).
-function Mock.Reveal(spec: {
-	Item: TItem,
-	Since: () -> number,
-	PressedAt: number,
-	LeaveAt: number,
-	From: Vector2,
-	FromSize: number,
-	To: Vector2,
-	ToSize: number,
-	Dark: number,
-}): Frame
+function Mock.Reveal(
+	spec: {
+		Item: TItem,
+		Since: () -> number,
+		PressedAt: number,
+		LeaveAt: number,
+		From: Vector2,
+		FromSize: number,
+		To: Vector2,
+		-- Over a set's, whose own dark, rays and words are BoxMythic's: nothing behind it and no caption.
+		IsBare: boolean?,
+		ToSize: number,
+		Dark: number,
+		-- What it says over the name and under it, in place of a new piece's.
+		Caption: string?,
+		Lines: { { Text: string, Color: Color3 } }?,
+	}
+): Frame
 	local one = spec.Item
 	local size = 600
 	local shown = Reveal.Build({
@@ -453,9 +516,10 @@ function Mock.Reveal(spec: {
 		Rarity = one.Rarity,
 		Picture = one.Picture,
 		White = one.Picture,
-		Caption = if one.Kind == "BACK" then "NEW LOOK" else `NEW {one.Kind}`,
+		Caption = spec.Caption
+			or if spec.IsBare then "" elseif one.Kind == "BACK" then "NEW LOOK" else `NEW {one.Kind}`,
 		Name = one.Name,
-		Lines = { { Text = one.Line, Color = Palette.White } },
+		Lines = spec.Lines or { { Text = one.Line, Color = Palette.White } },
 		From = function()
 			return spec.From
 		end,
@@ -470,29 +534,40 @@ function Mock.Reveal(spec: {
 		Size = size,
 		CaptionY = -308,
 		CaptionSize = 40,
-		NameY = 300,
+		NameY = if spec.IsBare then 322 else 300,
 		NameSize = 92,
-		LineY = 380,
+		LineY = if spec.IsBare then 400 else 380,
 		LineSize = 34,
-		LineGap = 0,
+		LineGap = 52,
 		MaxWidth = 1500,
 		Dark = "Room",
 		DarkAlpha = spec.Dark,
 	})
-	-- The white twin, whitened from the stand-in's own picture: the game's come from rendered/build.py.
+	-- The white twin, whitened from the stand-in's own picture: the game's come from rendered/build.py. A piece with a picture
+	-- of its own wears it here, over the one that held its place.
+	local placed = Icons.Pictures[one.Picture]
 	for _, instance in shown:GetDescendants() do
-		if instance.Name == "White" and instance:IsA("ImageLabel") then
-			instance.Image = `{ASSETS}ui/cosmetic_boxes/boxes/white_{one.Picture}.png`
-			instance.ImageRectOffset = Vector2.zero
-			instance.ImageRectSize = Vector2.zero
+		if not instance:IsA("ImageLabel") then continue end
+		local file = nil
+		if instance.Name == "White" then
+			file = if one.File
+				then fileOf(`white_{one.File}`)
+				else `{ASSETS}ui/cosmetic_boxes/boxes/white_{one.Picture}.png`
+		elseif one.File and instance.Image == placed.Image and instance.ImageRectOffset == placed.Offset then
+			file = fileOf(one.File)
 		end
+		if not file then continue end
+		instance.Image = file
+		instance.ImageRectOffset = Vector2.zero
+		instance.ImageRectSize = Vector2.zero
 	end
 	shown.ZIndex = 40
 	return shown
 end
 
 -- The HUD's Gems pill at 1080 (LobbyController's Hud); SHIFT: how much further right on a phone, whose top bar is wider.
-local PILL = table.freeze({ SHIFT = 176, X = 762, Y = 11, WIDTH = 298, HEIGHT = 78, GEM = Vector2.new(68, 39) })
+-- In the middle of the screen at every shape: here it stands alone, over the box and its buttons (the HUD's own makes room for the level beside it).
+local PILL = table.freeze({ SHIFT = 0, X = 811, Y = 11, WIDTH = 298, HEIGHT = 78, GEM = Vector2.new(68, 39) })
 
 -- 1 at `at` falling to 0 over `seconds` on the clock `since`; 0 before it.
 function Mock.Struck(since: number, at: number, seconds: number): number
@@ -589,17 +664,30 @@ end
 
 -- The page over the blurred lobby on a 1920 x 1080 layout fitted to the screen, the Gems pill over it, all on one
 -- Heartbeat. `Step` runs each frame; `Jolt` is the page's knock (px down).
-function Mock.Mount(state: any, page: { Content: { any }, Step: () -> (), Jolt: () -> number }): Frame
+-- IsBare: over a film of the box in its own room (BoxFeed), so nothing of its own behind the page.
+function Mock.Mount(
+	state: any,
+	page: {
+		Content: { any },
+		Step: () -> (),
+		Jolt: () -> number,
+		IsBare: boolean?,
+		HasNoPill: boolean?,
+		PillShift: number?,
+	}
+): Frame
 	local scale, screen = vide.source(1), vide.source(Vector2.new(1920, 1080))
 	local root: Frame
 	root = create("Frame")({
 		Name = "Root",
 		Size = UDim2.fromScale(1, 1),
 		BackgroundColor3 = Color3.new(),
+		BackgroundTransparency = if page.IsBare then 1 else 0,
 		BorderSizePixel = 0,
 		ClipsDescendants = true,
 		create("ImageLabel")({
 			Name = "Lobby",
+			Visible = not page.IsBare,
 			AnchorPoint = CENTRE,
 			Position = UDim2.fromScale(0.5, 0.5),
 			Size = UDim2.fromScale(1, 1),
@@ -610,6 +698,7 @@ function Mock.Mount(state: any, page: { Content: { any }, Step: () -> (), Jolt: 
 		}),
 		create("Frame")({
 			Name = "Dark",
+			Visible = not page.IsBare,
 			Size = UDim2.fromScale(1, 1),
 			BackgroundColor3 = Color3.fromRGB(6, 3, 16),
 			BorderSizePixel = 0,
@@ -626,9 +715,11 @@ function Mock.Mount(state: any, page: { Content: { any }, Step: () -> (), Jolt: 
 			ZIndex = 3,
 			create("UIScale")({ Scale = scale }),
 			page.Content,
-			pill(state, function(): number
-				return if screen().X / screen().Y > 2 then PILL.SHIFT else 0
-			end),
+			if page.HasNoPill
+				then nil
+				else pill(state, function(): number
+					return (page.PillShift or 0) + (if screen().X / screen().Y > 2 then PILL.SHIFT else 0)
+				end),
 		}),
 	})
 	RunService.Heartbeat:Connect(function()

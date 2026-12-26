@@ -1,5 +1,5 @@
--- The shop screen's request (ShopService): gift an offer (its index in ShopCore.OFFERS) to a player in this server, by
--- user id. The server checks the pick, keeps it in the buyer's profile and prompts the gift product; buying for
+-- The gift list's request (ShopService): gift an offer (its index in ShopCore.GIFTS) to a player in this server, or to a
+-- friend who is not and has played, by user id. The server checks the pick, keeps it in the buyer's profile and prompts the gift product; buying for
 -- oneself is a plain Roblox prompt the client opens.
 event Gift {
 	from: Client,

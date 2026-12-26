@@ -21,7 +21,7 @@ paths:
 
 This is the part that makes the game: keep its rules when the enemies change. Architecture.md has the numbers.
 
-- **The cap is 740 alive** (`EnemiesCore.MAX_ALIVE`, the user's, 2026-12-20) **and the engine draws at most 255
+- **The cap is 600 alive** (`EnemiesCore.MAX_ALIVE`, the user's, 2026-12-25; 740 before) **and the engine draws at most 255
   Highlights**, every parented one counted (a corpse's, a parked rig's, a disabled one): so only the bodies nearest the
   camera wear a rig with its hit-flash Highlight bound in, the rest a plain rig of their type, and a body crossing the
   line takes the other kind of rig by its Root alone (`EnemiesController`'s `Swap`, never a Highlight re-aimed or
@@ -56,7 +56,8 @@ This is the part that makes the game: keep its rules when the enemies change. Ar
   a body stuck behind the queue goes round it, and the crowd walks each field's `CrowdDist` (the floor the crowd
   stands stalled on costs more), while bosses, unstoppable and errand bodies and every other reader keep `Dist`. **Every
   prediction of a player is in seconds of their smoothed run along its arc, never studs** (`CharacterRuns`,
-  `CharacterTurns`); how clever the crowd is comes from the run's difficulty (`Utils/crowdTactics`, console `tactics`).
+  `CharacterTurns`), and a warning is aimed through `EnemyMovementService.AheadOf`, never at `feet + run * seconds`: the smoothed
+  run is late, and it lands behind anybody who turns; how clever the crowd is comes from the run's difficulty (`Utils/crowdTactics`, console `tactics`).
   **A body stuck out of the fight goes under and comes up again, the same body** (the user's, 2026-12-14;
   `Utils/crowdFlow`, RoundService): far behind the crowd, no nearer for 4 s, on a side much fuller than another; its
   health and all kept, never a kill or a spawn. A type that climbs out of the floor goes back under with its set's

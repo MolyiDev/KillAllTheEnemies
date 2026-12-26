@@ -1,5 +1,5 @@
 -- The match's cases (GlobalClient/Bench), most of them off the game's own lists through the console's words: the crowd
--- at its sizes and the hit flash on 740 bodies (FlashCrowd), real waves, every enemy, gun, ability, look and trick, the
+-- at its sizes and the hit flash on 600 bodies (FlashCrowd), real waves, every enemy, gun, ability, look and trick, the
 -- debuffs, every event with its card, mission, story scene and boss move, the map's places and crystals, the pods, the stall, every potion drunk, the weapon pad, a run's pickups, cards and
 -- reveals, the whole tutorial scene by scene, the squad's fall and its way home.
 local ContentProvider = game:GetService("ContentProvider")
@@ -9,8 +9,10 @@ local StarterPlayer = game:GetService("StarterPlayer")
 local Workspace = game:GetService("Workspace")
 local GlobalBench = Players.LocalPlayer.PlayerScripts.GlobalClient.Bench
 local Common = require(GlobalBench.Common)
+local CameraController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.CameraController)
 local FlashCrowd = require(script.Parent.FlashCrowd)
 local Kit = require(GlobalBench.Kit)
+local Parts = require(script.Parent.Parts)
 local Types = require(GlobalBench.Types)
 local CutsceneController = require(script.Parent.Parent.Controllers.CutsceneController)
 local DownedController = require(script.Parent.Parent.Controllers.DownedController)
@@ -23,7 +25,9 @@ local StallController = require(script.Parent.Parent.Controllers.StallController
 local Drink = require(script.Parent.Parent.Controllers.StallController.Drink)
 local Goods = require(script.Parent.Parent.Controllers.StallController.Goods)
 local StationController = require(script.Parent.Parent.Controllers.StationController)
+local StoryScenesController = require(script.Parent.Parent.Controllers.StoryScenesController)
 local TutorialController = require(script.Parent.Parent.Controllers.TutorialController)
+local missionDusk = require(script.Parent.Parent.Utils.missionDusk)
 local Network = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Network)
 local NetworkMeta = require(StarterPlayer.StarterPlayerScripts.GlobalClient.NetworkMeta)
 local MapsCore = require(ReplicatedStorage.GlobalShared.Core.MapsCore)
@@ -33,6 +37,10 @@ local MapCrystalsCore = require(ReplicatedStorage.Shared.Core.MapCrystalsCore)
 local StoryScenesCore = require(ReplicatedStorage.Shared.Core.StoryScenesCore)
 local StallCore = require(ReplicatedStorage.Shared.Core.StallCore)
 local TutorialCore = require(ReplicatedStorage.Shared.Core.TutorialCore)
+local PodCore = require(ReplicatedStorage.Shared.Core.PodCore)
+local bravoHug = require(ReplicatedStorage.Shared.Utils.bravoHug)
+local bravoOut = require(ReplicatedStorage.Shared.Utils.bravoOut)
+local breakerTune = require(ReplicatedStorage.Shared.Utils.breakerTune)
 local CommandTypes = require(ReplicatedStorage.Types.CommandTypes)
 local TData = require(ReplicatedStorage.Types.TData)
 local EEnemiesIds = require(ReplicatedStorage.Types.Enums.Data.EEnemiesIds)
@@ -43,8 +51,15 @@ local Cases = {}
 local Tune = table.freeze({
 	-- The crowd a gun, an ability and a trick are measured in.
 	CROWD = 90,
+	-- Of one kind (mass/), and in the fight a part is taken out of (part/).
+	MASS = 150,
+	PARTS_CROWD = 600,
+	-- The fight things are turned off and on in (turns/), and with (true) or without in this order.
+	TURNS_CROWD = 255,
+	TURNS = table.freeze({ true, false, false, true, true, false, false, true }),
+	WAVE_BATCH = 20,
 	-- The last is the most there can be (EnemiesCore.MAX_ALIVE).
-	CROWDS = table.freeze({ 60, 120, 255, 740 }),
+	CROWDS = table.freeze({ 60, 120, 255, 600 }),
 	-- Waves fought as they come: an early one, one at a boss's and a late one.
 	WAVES = table.freeze({ 5, 20, 45 }),
 	WAVE_SECONDS = 25,
@@ -66,8 +81,28 @@ local Tune = table.freeze({
 	-- A boss's way in with its scene, and one move of its fight.
 	INTRO_SECONDS = 10,
 	MOVE_SECONDS = 6,
+	-- One that calls up a shield is over once its time is up (nobody shoots what holds it), and this much more to get up.
+	SHIELD_ROOM = 12,
+	-- A boss in armor shot from its whole plates, with this gun: long enough for a piece to crack and fly apart.
+	SHOT_SECONDS = 15,
+	SHOT_GUN = "lasercannon",
+	-- Between two of the console's asks in one step.
+	ASK_EVERY = 0.7,
+	CRACK_TRIES = 6,
+	STAGE_TRIES = 10,
+	-- Past the hand over of a trooper's scene out of their crystal, and past the last one's: two palms meet in it, and the
+	-- dead the blast throws are to land.
+	OUT_ROOM = 1.5,
+	LAST_OUT_ROOM = 4.5,
+	-- The sunset of the missions that have one, down and back.
+	DUSK_SECONDS = 10,
+	DAY_SECONDS = 6,
+	-- A run started on its mission: its bodies in and its opening over, at most, past the opening's own length.
+	OPENING_ROOM = 30,
 	-- The wave a run is on as it is measured: every type can come.
 	GOLD = 100000,
+	-- Over the spawn, for a body's root.
+	STAND = 3.5,
 	-- A run over from its start: the pods' arrival, at most.
 	ARRIVAL_SECONDS = 40,
 	-- The tutorial: how long its first scene may take to come, and how long before its end the bench calls it off (its
@@ -87,6 +122,8 @@ local Tune = table.freeze({
 
 -- The guns' crowd stays up from one case to the next: only what fell is sent again.
 local isReady = false
+-- The mission's stages that came since its case began (MissionsController.OnStageStarted).
+local stagesCame = 0
 local SELF = `@{Players.LocalPlayer.Name}`
 local home: CFrame? = nil
 
@@ -95,6 +132,10 @@ local home: CFrame? = nil
 local function guard()
 	Kit.Command(`god {SELF} on`)
 	if DownedController.IsDown then Kit.Command(`revive {SELF}`) end
+end
+
+local function goHome()
+	if home then Kit.Stand(home) end
 end
 
 -- The run on, nobody able to die in it, no wave pouring over what is measured.
@@ -117,8 +158,13 @@ local function readyRun(): string?
 	end
 	Kit.Command("enemy clear")
 	Kit.Command(`gold {Tune.GOLD}`)
+	-- The map's own spawn, the same in every run and after a boss's fresh one: where the pod came down is anywhere, and
+	-- a rest measured from another place draws twice as much of the map (2026-12-25, phone-r3-game against phone-r3-rest-a).
+	local arena = Workspace:FindFirstChild("Arena")
+	local spawnPad = if arena then arena:FindFirstChildWhichIsA("SpawnLocation") else nil
 	local root = Kit.Root()
-	home = if root then root.CFrame else nil
+	home = if spawnPad then spawnPad.CFrame * CFrame.new(0, Tune.STAND, 0) elseif root then root.CFrame else nil
+	goHome()
 	isReady = true
 	return nil
 end
@@ -127,10 +173,6 @@ end
 local function startOver(words: string)
 	isReady = false
 	Kit.Command(words)
-end
-
-local function goHome()
-	if home then Kit.Stand(home) end
 end
 
 local function emptied(): string?
@@ -174,6 +216,39 @@ end
 local function command(text: string): () -> ()
 	return function()
 		task.spawn(Kit.Command, text)
+	end
+end
+
+-- `count` bodies as a late wave has them: by TEnemy.SpawnWeight, and past TEnemy.MostAlive the map's commonest instead
+-- (EnemiesService.Room). `horde` brings as many of each kind, and a kind that never stands five at once is a tenth of it.
+local function bringWave(count: number)
+	local pool, whole, commonest = {}, 0, nil
+	for key, id in EEnemiesIds :: { [string]: number } do
+		local enemy = DataCore.Enemies.ById[id]
+		if not enemy or not enemy.Enabled or enemy.IsBoss or enemy.IsProp or enemy.Treasure then continue end
+		if enemy.SpawnWeight <= 0 or (enemy.Maps and not table.find(enemy.Maps, MatchController.MapName)) then
+			continue
+		end
+		local kind =
+			{ Word = string.lower(key), Weight = enemy.SpawnWeight, Most = enemy.MostAlive or math.huge, Count = 0 }
+		table.insert(pool, kind)
+		whole += kind.Weight
+		if not commonest or kind.Weight > commonest.Weight then commonest = kind end
+	end
+	if not commonest then return end
+	local left = count
+	for _, kind in pool do
+		kind.Count = math.min(math.floor(count * kind.Weight / whole), kind.Most)
+		left -= kind.Count
+	end
+	commonest.Count += left
+	for _, kind in pool do
+		while kind.Count > 0 do
+			local batch = math.min(kind.Count, Tune.WAVE_BATCH)
+			kind.Count -= batch
+			Kit.Command(`enemy spawn {kind.Word} {batch} true`)
+			task.wait(0.1)
+		end
 	end
 end
 
@@ -231,6 +306,37 @@ local function rest()
 	Kit.Walk(false)
 end
 
+-- The most that may stand, as a wave makes them up.
+local function addRealCrowd(cases: { Types.TCase })
+	local stood = 0
+	add(cases, "crowd/as a wave", function()
+		local why = emptied()
+		if why then return why end
+		bringWave(Tune.PARTS_CROWD)
+		task.wait(6)
+		return nil
+	end, {
+		-- Twice round: a body is this client's from the first time its camera is on it (AOIService), and what is not its is
+		-- neither drawn nor counted.
+		{ Name = "look round", Seconds = 8, Each = Kit.Spin(0.25) },
+		{ Name = "stand", Seconds = 4 },
+		{
+			Name = "fire",
+			Seconds = 4,
+			Run = function()
+				stood = EnemiesController.Count
+				Kit.Trigger(true)
+			end,
+		},
+	}, function()
+		Kit.Trigger(false)
+		Kit.Command("enemy clear")
+	end)
+	cases[#cases].Note = function()
+		return { Stood = stood, Left = EnemiesController.Count }
+	end
+end
+
 -- A wave as the run brings it (its pace, its mix, its surges, what comes in it), run and shot through; and the same
 -- crowd seen in first person.
 local function addWaves(cases: { Types.TCase })
@@ -283,16 +389,16 @@ local function addFlashCrowds(cases: { Types.TCase })
 		},
 		{
 			Kind = "swap",
-			Count = 740,
+			Count = 600,
 			Work = {
 				{ Name = "swap0.5 hit30", Hits = 30, Swaps = 0.5 },
 				{ Name = "swap5 hit30", Hits = 30, Swaps = 5 },
 			},
 		},
 		{
-			-- The same with every body's mesh at RenderFidelity Performance: what 740 costs is the triangles.
+			-- The same with every body's mesh at RenderFidelity Performance: what 600 costs is the triangles.
 			Kind = "swap",
-			Count = 740,
+			Count = 600,
 			Model = "Mummy4Perf",
 			Work = {
 				{ Name = "swap0.5 hit30", Hits = 30, Swaps = 0.5 },
@@ -302,21 +408,21 @@ local function addFlashCrowds(cases: { Types.TCase })
 		-- A whole family each, in the shares its waves draw it (SpawnWeight): the mummies' and the Spider Queen's cave's.
 		{
 			Kind = "swap",
-			Count = 740,
+			Count = 600,
 			Model = "Mummy,Mummy2,MummyCat,Mummy3,Mummy4,MummyGuard,Mummy5,MummyCat,Mummy,MummyCroc,Mummy2,MummyUshabti,Mummy3,MummyCat,Mummy4,MummyPriest,Mummy5,MummyUshabti,MummyCroc,MummyCat,MummyGuard,Pterodactyl,MummyEmbalmer",
 			Name = "tomb",
 			Work = { { Name = "swap5 hit30", Hits = 30, Swaps = 5 } },
 		},
 		{
 			Kind = "swap",
-			Count = 740,
+			Count = 600,
 			Model = "MinerBone,MinerSilk,SkullCrawler,MinerChitin,MinerRider,CartCrab,MinerNest,SkullCrawler,MinerBone,BurstTick,MinerSilk,BentMiner,MinerChitin,SkullCrawler,MinerRider,CrystalEye,MinerNest,BurstTick,CartCrab,SkullCrawler,BentMiner,RockWorm,WebSpinner",
 			Name = "cave",
 			Work = { { Name = "swap5 hit30", Hits = 30, Swaps = 5 } },
 		},
 		{
 			Kind = "pool",
-			Count = 740,
+			Count = 600,
 			Work = { { Name = "hit3", Hits = 3, Swaps = 0 }, { Name = "hit30", Hits = 30, Swaps = 0 } },
 		},
 	}
@@ -361,6 +467,138 @@ local function addEnemies(cases: { Types.TCase })
 	end
 end
 
+-- One kind of the map's at a time, as many of each as may stand: which of them a crowd is dear for.
+local function addMass(cases: { Types.TCase })
+	for key, id in EEnemiesIds :: { [string]: number } do
+		local enemy = DataCore.Enemies.ById[id]
+		if not enemy or not enemy.Enabled or enemy.IsBoss or enemy.IsProp or enemy.Treasure then continue end
+		if enemy.Maps and not table.find(enemy.Maps, MatchController.MapName) then continue end
+		local stood = 0
+		add(cases, `mass/{key}`, emptied, {
+			{ Name = "arrive", Seconds = 3, Run = command(`enemy spawn {string.lower(key)} {Tune.MASS}`) },
+			{
+				Name = "fight",
+				Seconds = 4,
+				Run = function()
+					stood = EnemiesController.Count
+				end,
+			},
+		}, command("enemy clear"))
+		cases[#cases].Note = function()
+			return { Stood = stood }
+		end
+	end
+end
+
+-- A fight with one part of the picture taken out (Parts), between the same fight whole: the crowd held where it stands, or
+-- it closes in meanwhile and is another crowd.
+local function addParts(cases: { Types.TCase })
+	local arena = Workspace:FindFirstChild("Arena")
+	if not arena then return end
+	for _, part in Parts.Of(arena) do
+		local undo: (() -> ())? = nil
+		local function putBack()
+			if undo then undo() end
+			undo = nil
+		end
+		add(cases, `part/{part.Name}`, function()
+			local why = crowded(Tune.PARTS_CROWD)
+			if why then return why end
+			Kit.Command("pause enemies")
+			task.wait(1)
+			return nil
+		end, {
+			{ Name = "whole", Seconds = 1.5 },
+			{
+				Name = "taken out",
+				Seconds = 0.8,
+				Run = function()
+					undo = part.Off()
+				end,
+			},
+			{ Name = "without", Seconds = 1.5 },
+			{ Name = "put back", Seconds = 0.8, Run = putBack },
+			{ Name = "whole again", Seconds = 1.5 },
+		}, function()
+			putBack()
+			Kit.Command("pause reset")
+			Kit.Command("pause spawns")
+		end)
+	end
+end
+
+-- A fight that goes on, one thing (Parts.TURNS) turned off and on in it by turns: with, without, without, with, twice over,
+-- so what the crowd does meanwhile falls on both alike. Two runs of one crowd are up to a third apart on a phone; two
+-- halves of one fight are not. Read by tools/bench/turns.py.
+local function addTurns(cases: { Types.TCase })
+	for _, part in Parts.Turns(Workspace:FindFirstChild("Arena")) do
+		local undo: (() -> ())? = nil
+		local function turn(isWith: boolean)
+			if isWith == (undo == nil) then return end
+			if undo then
+				undo()
+				undo = nil
+			else
+				undo = part.Off()
+			end
+		end
+		local phases: { Types.TPhase } = {
+			{ Name = "arrive", Seconds = 7, Run = command(`horde {Tune.TURNS_CROWD}`) },
+			{
+				Name = "close in",
+				Seconds = 5,
+				Run = function()
+					Kit.Trigger(true)
+				end,
+			},
+		}
+		for index, isWith in Tune.TURNS do
+			table.insert(phases, {
+				Name = `turn {index}`,
+				Seconds = 0.7,
+				Run = function()
+					turn(isWith)
+				end,
+			})
+			table.insert(phases, { Name = `{if isWith then "with" else "without"} {index}`, Seconds = 3 })
+		end
+		add(cases, `turns/{part.Name}`, emptied, phases, function()
+			turn(true)
+			Kit.Trigger(false)
+		end)
+	end
+end
+
+-- A full ultimate waiting to be used: its card breathes for as long as it does, so its ScreenGui is laid out again at every
+-- step of the UI's clock. Alone in the empty arena, then with the card's ScreenGui off: what is left is the script's.
+local function addUltimate(cases: { Types.TCase })
+	local function show(isShown: boolean)
+		local gui = Players.LocalPlayer.PlayerGui:FindFirstChild("HudUltimate") :: ScreenGui?
+		if gui then gui.Enabled = isShown end
+	end
+	add(cases, "hud/ultimate waiting", emptied, {
+		{ Name = "before", Seconds = 6 },
+		{ Name = "fills", Seconds = 3, Run = command("ult") },
+		{ Name = "waiting", Seconds = 8 },
+		{
+			Name = "card off",
+			Seconds = 6,
+			Run = function()
+				show(false)
+			end,
+		},
+		{
+			Name = "waiting again",
+			Seconds = 8,
+			Run = function()
+				show(true)
+			end,
+		},
+	}, function()
+		show(true)
+	end)
+end
+
 -- The bosses this map can bring: its own, its missions' and the tutorial's.
 local function bossesHere(): { [number]: boolean }
 	local mapName = MatchController.MapName
@@ -384,6 +622,13 @@ local function sceneSeconds(sceneId: number?, least: number): number
 	return if sceneId then math.max(StoryScenesCore.Seconds(sceneId) + Tune.SCENE_ROOM, least) else least
 end
 
+-- The camera kept on the boss up, for a shot at it.
+local function atBoss()
+	local instanceId = next(EnemiesController.Bosses)
+	local at = if instanceId then EnemiesController.GetPosition(instanceId) else nil
+	if at then CameraController.LookAt(at + Vector3.new(0, 6, 0)) end
+end
+
 local function addBosses(cases: { Types.TCase })
 	local here = bossesHere()
 	for key, id in EEnemiesIds :: { [string]: number } do
@@ -400,12 +645,40 @@ local function addBosses(cases: { Types.TCase })
 				Run = command(`boss {string.lower(key)}`),
 			},
 		}
+		local hasScene = kit ~= nil and (kit.EntranceScene ~= nil or kit.EndingScene ~= nil)
+		local played: { [string]: boolean } = {}
+		-- Whether the story's own came where it was to: past a boss's first time in a run it does not.
+		local function watch(which: string): () -> ()
+			return function()
+				if StoryScenesController.IsPlaying() then played[which] = true end
+			end
+		end
+		phases[1].Each = watch("Entrance")
+
+		if kit and kit.Armor then
+			table.insert(phases, {
+				Name = "armor shot",
+				Seconds = Tune.SHOT_SECONDS,
+				Run = function()
+					task.spawn(Kit.Command, `weapon give {Tune.SHOT_GUN}`)
+					Kit.Trigger(true)
+				end,
+				Each = atBoss,
+			})
+			table.insert(phases, { Name = "held fire", Seconds = 2, Run = rest })
+		end
 		local seen: { [string]: true } = {}
 		for _, attack in boss.Attacks do
 			local move = string.lower(attack.AnimationName or attack.Kind)
 			if seen[move] then continue end
 			seen[move] = true
-			table.insert(phases, { Name = move, Seconds = Tune.MOVE_SECONDS, Run = command(`bossmove {move}`) })
+			table.insert(phases, {
+				Name = move,
+				Seconds = if attack.HealthLines
+					then (attack.ShieldSeconds or 0) + Tune.SHIELD_ROOM
+					else Tune.MOVE_SECONDS,
+				Run = command(`bossmove {move}`),
+			})
 		end
 		table.insert(phases, { Name = "execution", Seconds = 2.5, Run = command("execute") })
 		table.insert(phases, {
@@ -419,8 +692,34 @@ local function addBosses(cases: { Types.TCase })
 			Name = "die",
 			Seconds = sceneSeconds(StoryScenesCore.EndingOf(kit, MatchController.MapName, false), 8),
 			Run = command("nuke"),
+			Each = watch("Ending"),
 		})
-		add(cases, `boss/{key}`, emptied, phases, guard)
+		-- Its story is told once a run: whoever stays on meets it again as only a boss.
+		if hasScene then
+			table.insert(phases, {
+				Name = "intro again",
+				Seconds = Tune.INTRO_SECONDS,
+				Run = command(`boss {string.lower(key)}`),
+			})
+			table.insert(phases, { Name = "die again", Seconds = 8, Run = command("nuke") })
+		end
+		add(
+			cases,
+			`boss/{key}`,
+			function()
+				table.clear(played)
+				return emptied()
+			end,
+			phases,
+			function()
+				rest()
+				guard()
+			end
+		)
+		if not hasScene then continue end
+		cases[#cases].Note = function()
+			return { ScenesPlayed = table.clone(played) }
+		end
 	end
 end
 
@@ -531,19 +830,108 @@ local function addCards(cases: { Types.TCase })
 	end
 end
 
--- What a mission's stage is put through beside its coming and its end, by its console word.
+-- `text` asked `times` over, a moment apart.
+local function commands(text: string, times: number): () -> ()
+	return function()
+		task.spawn(function()
+			for _ = 1, times do
+				Kit.Command(text)
+				task.wait(Tune.ASK_EVERY)
+			end
+		end)
+	end
+end
+
+-- The T-Rex's piece cracked in his ambush, asked again until it is: he takes nothing while he is still coming up.
+local function crackPiece()
+	local before = MissionsController.State.Done
+	task.spawn(function()
+		for _ = 1, Tune.CRACK_TRIES do
+			Kit.Command("mission crack")
+			task.wait(Tune.ASK_EVERY)
+			if MissionsController.State.Done > before then return end
+		end
+	end)
+end
+
+-- The mission's next stage, asked for until it comes: while the last one is still leaving the console brings none.
+local function nextStage()
+	local before = stagesCame
+	task.spawn(function()
+		for _ = 1, Tune.STAGE_TRIES do
+			Kit.Command("mission next")
+			task.wait(Tune.ASK_EVERY)
+			if stagesCame > before then return end
+		end
+	end)
+end
+
+-- Rescue Bravo whole: for each of the four the key's pieces flown in, the breaker's opening with all its crystal raises,
+-- and the trooper's own scene out of it; the four in a fight beside the runner; and the scenes they are all in.
+local function bravoSteps(): { Types.TPhase }
+	local steps: { Types.TPhase } = {}
+	local pieces = breakerTune.PIECES
+	for number, who in breakerTune.ORDER do
+		local name = bravoOut.NAMES[who]
+		local room = if number == #breakerTune.ORDER then Tune.LAST_OUT_ROOM else Tune.OUT_ROOM
+		if number > 1 then
+			table.insert(steps, { Name = `{name}: carriers`, Seconds = 6, Run = command("mission next") })
+		end
+		table.insert(steps, {
+			Name = `{name}: key`,
+			Seconds = pieces * Tune.ASK_EVERY + breakerTune.FLY_SECONDS + 0.5,
+			Run = commands("mission fuel", pieces),
+		})
+		table.insert(steps, { Name = `{name}: opening`, Seconds = breakerTune.OPENS_AT })
+		table.insert(steps, { Name = `{name}: out`, Seconds = bravoOut.FREE[who] + room })
+	end
+	table.insert(steps, {
+		Name = "the four in a fight",
+		Seconds = 12,
+		Run = function()
+			task.spawn(Kit.Command, `horde {Tune.CROWD}`)
+			fight()
+		end,
+	})
+	-- The rest that takes them home: the group hug first, then its pods and the stall. The four seeing off a teammate who
+	-- leaves early (the runner, nobody else is here); and the squad and the four gone home.
+	table.insert(steps, {
+		Name = "group hug",
+		Seconds = bravoHug.AFTER + bravoHug.SECONDS + 1,
+		Run = function()
+			rest()
+			Kit.Command("enemy clear")
+			task.spawn(Kit.Command, "rest")
+		end,
+	})
+	table.insert(steps, { Name = "pods and stall", Seconds = 8 })
+	table.insert(steps, { Name = "see-off", Seconds = PodCore.EXTRACTION_SECONDS + 1, Run = Kit.Show("SeenOff") })
+	table.insert(steps, {
+		Name = "all home",
+		Seconds = PodCore.HOME_LEAD_SECONDS + PodCore.HOME_SECONDS + 6,
+		Run = command("win"),
+	})
+	return steps
+end
+
+-- What a mission's stage is put through beside its coming, by its console word; one with none here is only ended.
+local STAGE_DONE: Types.TPhase = { Name = "done", Seconds = 5, Run = command("mission next") }
 local MISSION_STEPS: { [string]: { Types.TPhase } } = {
+	bravo = bravoSteps(),
 	drill = {
 		{ Name = "fuelled", Seconds = 4, Run = command("mission fuel") },
 		{ Name = "breaks down", Seconds = 6, Run = command("mission down") },
+		STAGE_DONE,
 	},
-	-- The first ambush is its stage; two more, then the three pieces broken off him as the boss.
+	-- The first ambush is its stage, left to its end: he goes under whole and comes back for the same piece. Two more, then
+	-- the three pieces broken off him as the boss.
 	trex = {
-		{ Name = "piece cracked", Seconds = 4, Run = command("mission crack") },
-		{ Name = "second ambush", Seconds = 10, Run = command("mission next") },
-		{ Name = "second piece cracked", Seconds = 4, Run = command("mission crack") },
-		{ Name = "third ambush", Seconds = 10, Run = command("mission next") },
-		{ Name = "third piece cracked", Seconds = 4, Run = command("mission crack") },
+		{ Name = "comes back", Seconds = 12, Run = nextStage },
+		{ Name = "piece cracked", Seconds = 5, Run = crackPiece },
+		{ Name = "second ambush", Seconds = 12, Run = nextStage },
+		{ Name = "second piece cracked", Seconds = 5, Run = crackPiece },
+		{ Name = "third ambush", Seconds = 12, Run = nextStage },
+		{ Name = "third piece cracked", Seconds = 5, Run = crackPiece },
 		{
 			Name = "comes as the boss",
 			Seconds = sceneSeconds(EStoryScenes.CrystalEntrance, Tune.INTRO_SECONDS),
@@ -557,9 +945,8 @@ local MISSION_STEPS: { [string]: { Types.TPhase } } = {
 
 -- The missions made for this map, the ones not switched on yet too. A stage comes only into a wave being fought: one is opened, with nothing pouring.
 local function addMissions(cases: { Types.TCase })
-	local stages = 0
 	MissionsController.OnStageStarted:Connect(function()
-		stages += 1
+		stagesCame += 1
 	end)
 	for _, mission in DataCore.Missions.Every do
 		local word = string.lower(mission.Name)
@@ -569,17 +956,16 @@ local function addMissions(cases: { Types.TCase })
 			{ Name = "begin", Seconds = 10, Run = command(`mission {word}`) },
 			{ Name = "stage", Seconds = 12 },
 		}
-		for _, step in MISSION_STEPS[word] or {} do
+		for _, step in MISSION_STEPS[word] or { STAGE_DONE } do
 			table.insert(phases, step)
 		end
-		if word ~= "trex" then table.insert(phases, { Name = "done", Seconds = 5, Run = command("mission next") }) end
 		add(
 			cases,
 			`mission/{word}`,
 			function()
 				local why = emptied()
 				if why then return why end
-				stages = 0
+				stagesCame = 0
 				Kit.Command("event clear")
 				Kit.Command("pod clear")
 				Kit.Command("nextwave")
@@ -588,42 +974,102 @@ local function addMissions(cases: { Types.TCase })
 			end,
 			phases,
 			function()
+				rest()
 				Kit.Command("mission clear")
 				Kit.Command("enemy clear")
+				-- Its run ended on the way home.
+				if word == "bravo" then startOver("restart none") end
 			end
 		)
 		-- One whose stage never came measured an empty map: the report says so.
 		cases[#cases].IsUp = function(): boolean
-			return stages > 0
+			return stagesCame > 0
 		end
 		cases[#cases].Note = function()
-			return { StagesCame = stages }
+			return { StagesCame = stagesCame, Done = MissionsController.State.Done }
 		end
 	end
 end
 
--- The story's scenes, each on its own, on the map they are staged on.
-local function addStory(cases: { Types.TCase })
-	for name, id in EStoryScenes :: { [string]: number } do
-		if not StoryScenesCore.StageOf(id, MatchController.MapName) then continue end
+-- Each mission's run as it starts for a squad that never beat its boss: the opening scene, the pods down where it showed
+-- them, and its first monsters standing there already. Unlike a real join, the scene is made here with nothing of it
+-- fetched ahead (its loading screen does that), the match held under black meanwhile.
+local function addStarts(cases: { Types.TCase })
+	for _, mission in DataCore.Missions.Every do
+		if mission.MapName ~= MatchController.MapName or not mission.OpeningScene then continue end
 		local hasPlayed = false
-		add(cases, `story/{name}`, function()
-			hasPlayed = false
-			return emptied()
-		end, {
+		add(cases, `start/{string.lower(mission.Name)}`, emptied, {
 			{
-				Name = "scene",
-				Seconds = sceneSeconds(id, 0),
-				Run = command(`mission scene {string.lower(name)}`),
-				Each = function()
-					if CutsceneController.IsPlaying() then hasPlayed = true end
+				Name = "opening",
+				Seconds = sceneSeconds(mission.OpeningScene, 0) + Tune.OPENING_ROOM,
+				Run = function()
+					hasPlayed = false
+					task.spawn(startOver, `restart {string.lower(mission.Name)}`)
+				end,
+				Until = function()
+					if StoryScenesController.IsPlaying() then hasPlayed = true end
+					return hasPlayed and not StoryScenesController.IsPlaying()
 				end,
 			},
-		})
+			{ Name = "landing", Seconds = 6 },
+			{ Name = "first wave", Seconds = 12, Run = fight },
+		}, function()
+			rest()
+			startOver("restart none")
+		end)
 		cases[#cases].IsUp = function(): boolean
 			return hasPlayed
 		end
 	end
+end
+
+-- The sun going down with the way to the boss, and the day back: every step of it moves the sun, and each shadow with it.
+local function addSunset(cases: { Types.TCase })
+	local hasSunset = false
+	for _, mission in DataCore.Missions.Every do
+		if mission.MapName == MatchController.MapName and mission.Sunset then hasSunset = true end
+	end
+	if not hasSunset then return end
+	-- Every frame: the run asks for its own day again as it moves on.
+	local function to(share: number, seconds: number): () -> ()
+		return function()
+			missionDusk.Set(share, seconds)
+		end
+	end
+	add(cases, "light/sunset", atCrowd, {
+		{ Name = "goes down", Seconds = Tune.DUSK_SECONDS, Each = to(1, Tune.DUSK_SECONDS) },
+		{ Name = "dark", Seconds = 3, Each = to(1, Tune.DUSK_SECONDS) },
+		{ Name = "day again", Seconds = Tune.DAY_SECONDS, Each = to(0, Tune.DAY_SECONDS) },
+	}, to(0, 0))
+end
+
+-- Scene `name` by itself, for `seconds`, through the console's `mission scene`.
+local function addScene(cases: { Types.TCase }, name: string, seconds: number)
+	local hasPlayed = false
+	add(cases, `story/{name}`, function()
+		hasPlayed = false
+		return emptied()
+	end, {
+		{
+			Name = "scene",
+			Seconds = seconds,
+			Run = command(`mission scene {string.lower(name)}`),
+			Each = function()
+				if CutsceneController.IsPlaying() then hasPlayed = true end
+			end,
+		},
+	})
+	cases[#cases].IsUp = function(): boolean
+		return hasPlayed
+	end
+end
+
+-- The story's scenes on the map they are staged on, and Rescue Bravo's group hug, which is none of EStoryScenes.
+local function addStory(cases: { Types.TCase })
+	for name, id in EStoryScenes :: { [string]: number } do
+		if StoryScenesCore.StageOf(id, MatchController.MapName) then addScene(cases, name, sceneSeconds(id, 0)) end
+	end
+	if bravoHug.PLACES[MatchController.MapName] then addScene(cases, bravoHug.NAME, bravoHug.SECONDS + 2) end
 end
 
 -- Where the map is looked at and walked: the places it keeps for what comes down to it, one of each kind and every one of
@@ -857,6 +1303,22 @@ local function addRun(cases: { Types.TCase })
 	end, { { Name = "won", Seconds = 14, Run = command("siege 80") } }, function()
 		Kit.Command("event clear")
 	end)
+	-- What the match sells, bought: the shows alone, then the meter filled as it is.
+	add(cases, "show/heal all", emptied, { { Name = "show", Seconds = 5, Run = Kit.Show("HealedAll") } })
+	add(cases, "show/charge now", emptied, {
+		{
+			Name = "show",
+			Seconds = 4,
+			Run = function()
+				Kit.Show("UltimateBought")()
+				task.spawn(Kit.Command, "ult")
+			end,
+		},
+	})
+	add(cases, "show/paused", emptied, {
+		{ Name = "held", Seconds = 3, Run = Kit.Show("Paused") },
+		{ Name = "let go", Seconds = 1.5, Run = Kit.Show("PausedOver") },
+	})
 	add(cases, "run/gold pack", emptied, { { Name = "show", Seconds = 5, Run = command("goldpack 99999") } })
 	add(cases, "run/horde dies to a nuke", atCrowd, { { Name = "nuke", Seconds = 5, Run = command("nuke") } })
 	add(cases, "run/down and up", atCrowd, {
@@ -1060,6 +1522,7 @@ local function addEnds(cases: { Types.TCase })
 	end
 	add(cases, "end/extract", emptied, {
 		{ Name = "ride and results", Seconds = 20, Run = command("win") },
+		{ Name = "gems doubled", Seconds = 4, Run = Kit.Show("GemsDoubled") },
 	}, function()
 		startOver("restart")
 	end)
@@ -1071,11 +1534,15 @@ local OF_MAP = table.freeze({
 	"idle/",
 	"place/",
 	"crystals/",
+	"light/",
 	"crowd/",
 	"wave/",
 	"enemy/",
+	"mass/",
+	"part/",
 	"event/",
 	"mission/",
+	"start/",
 	"story/",
 	"boss/",
 	"tutorial/",
@@ -1089,19 +1556,28 @@ function Cases.Build(): { Types.TCase }
 	isReady = false
 	local cases: { Types.TCase } = {}
 	addCrowds(cases)
+	addRealCrowd(cases)
 	addPlaces(cases)
 	addWaves(cases)
 	addFlashCrowds(cases)
 	Common.Screens(cases, { unnamed = true })
 	addEnemies(cases)
+	addMass(cases)
+	addParts(cases)
+	addTurns(cases)
+	addUltimate(cases)
 	Common.Guns(cases, atCrowd, function(word: string)
 		Kit.Command(`weapon give {word}`)
 	end)
 	Common.Abilities(cases, atCrowd, command("ult"))
 	Common.Looks(cases, atCrowd)
+	Common.Emotes(cases, emptied)
 	addEvents(cases)
 	addCards(cases)
+	addSunset(cases)
 	addMissions(cases)
+	-- Before the bosses: a run started over forgets who has come, so each comes in its own scene.
+	addStarts(cases)
 	addStory(cases)
 	addBosses(cases)
 	addDrinks(cases)

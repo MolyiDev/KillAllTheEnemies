@@ -898,6 +898,16 @@ local function bagCell(
 	})
 end
 
+-- A cell of the grid built on its turn, a few a frame: a full bag's in one held a phone 0.4 s as the lab opened.
+local function inTurn(build: () -> any): Frame
+	return create("Frame")({
+		Name = "Cell",
+		Size = UDim2.fromScale(1, 1),
+		BackgroundTransparency = 1,
+		Kept.Part(build),
+	})
+end
+
 local function grid(state: Types.TLabState, actions: Types.TLabActions, shown: () -> number): Frame
 	local ids = sorted(state)
 	-- The bag's cells after the potions: 0 for each open slot standing empty, then 1, 2 ... for the closed ones.
@@ -939,14 +949,18 @@ local function grid(state: Types.TLabState, actions: Types.TLabActions, shown: (
 		end,
 		ZIndex = 3,
 		vide.values(ids, function(potionId: number, index: () -> number)
-			return potionCard(state, actions, potionId, index, function()
-				return window
-			end, isSeen)
+			return inTurn(function()
+				return potionCard(state, actions, potionId, index, function()
+					return window
+				end, isSeen)
+			end)
 		end),
 		vide.indexes(cells, function(locked: () -> number, at: number)
-			return bagCell(state, actions, locked, function(): number
-				return #ids() + at
-			end, isSeen)
+			return inTurn(function()
+				return bagCell(state, actions, locked, function(): number
+					return #ids() + at
+				end, isSeen)
+			end)
 		end),
 	})
 

@@ -10,7 +10,9 @@
 --               rest ends.
 --   Lift-off    for whoever sits in one as the rest ends: the pods light their bells and climb out of sight (on a map
 --               with a rock roof they drill away through the floor and leave their holes open behind them), and those
---               they took get the EXTRACTED panel with what the run paid them (Utils/extractedPanel).
+--               they took get the EXTRACTED panel with what the run paid them (Utils/extractedPanel). With Bravo's four
+--               out (Farewell), they go home with a squad that all goes; or they see off whoever goes, and whoever stays
+--               watches that with their own camera.
 --
 -- The scenes are drawn with copies of the bodies in them (Riders), the bodies themselves hidden on this client
 -- meanwhile. A scene runs off its own clock (real seconds since it began), so the camera, the pods and the squad agree,
@@ -40,6 +42,7 @@ local GamepadController = require(Players.LocalPlayer.PlayerScripts.GlobalClient
 local ProfileController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.ProfileController)
 local PromptController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.PromptController)
 local WeaponController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.WeaponController)
+local Farewell = require(script.Farewell)
 local Riders = require(script.Riders)
 local Shots = require(script.Shots)
 local Timeline = require(script.Timeline)
@@ -54,6 +57,7 @@ local podGuide = require(script.Parent.Parent.Utils.podGuide)
 local sceneBar = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Radio.sceneBar)
 local upgradePodFx = require(script.Parent.Parent.Utils.upgradePodFx)
 local LoadingGate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.LoadingGate)
+local HudScreen = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.HudScreen)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local UiFade = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiFade)
@@ -67,6 +71,7 @@ local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
 local podClips = require(ReplicatedStorage.GlobalShared.Utils.podClips)
 local PodCore = require(ReplicatedStorage.Shared.Core.PodCore)
 local RestCore = require(ReplicatedStorage.Shared.Core.RestCore)
+local TutorialCore = require(ReplicatedStorage.Shared.Core.TutorialCore)
 local podViews = require(ReplicatedStorage.Shared.Utils.podViews)
 local uiSounds = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.uiSounds)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
@@ -115,8 +120,10 @@ local Tune = table.freeze({
 	SATURATION = 0.1,
 	CONTRAST = 0.12,
 	TINT = Color3.fromRGB(255, 244, 230),
-	-- A rider whose pod is not in the sky yet waits this far under its landing spot.
-	RIDER_UNDER = 200,
+	-- How far before a lens of Bravo's what it is on stands, about.
+	LENS_FOCUS = 14,
+	-- A body taken home stays out of sight this long after it for whoever watched it go.
+	GONE_WAIT = 2,
 	FOCUS_RADIUS = 14,
 	NEAR_BLUR = 0.2,
 	FAR_BLUR = 0.3,
@@ -197,6 +204,9 @@ type TScene = {
 	-- A lift-off's beats.
 	Beats: Timeline.TExtraction,
 	IsCave: boolean,
+	-- Bravo's four in it (nil without them); and whether this player stays, and sees it with their own camera.
+	Show: Farewell.TShow?,
+	IsWatched: boolean,
 }
 
 -- A rest's pod standing in the world.
@@ -240,6 +250,8 @@ local restPods: { [Player]: TRestPod } = {}
 -- Riders handed back, each copy kept until its body is posed to take its place (BodyPoseController.TakenOver), and
 -- since when (os.clock).
 local handing: { { Rider: Riders.TRider, At: number } } = {}
+-- Those a watched lift-off took, their bodies kept out of sight here since (os.clock).
+local gone: { { Rider: Riders.TRider, At: number } } = {}
 local isSeatHeld = false
 local selfRoot: BasePart? = nil
 -- What the overlay draws: the bars (0 to 1) and the black (0 to 1), held under the EXTRACTED panel while it is up.
@@ -335,20 +347,14 @@ local function stepArrival(scene: TScene, dt: number)
 		if not rider or actor.IsHandedOver then continue end
 
 		local sinceLand = clock - actor.LandAt
-		if sinceLand < 0 then
-			Riders.Play(rider, "Ride")
-		elseif sinceLand < podClips.CLIPS.Impact.Seconds then
-			Riders.Play(rider, "Impact", sinceLand)
-		elseif sinceLand < ARRIVAL.OUT_AFTER then
-			Riders.Play(rider, "Seat")
-		else
-			Riders.Play(rider, "GetOut", sinceLand - ARRIVAL.OUT_AFTER)
-		end
 		Riders.Hide(rider, true)
-		-- Out of its seat it stands on the floor its pod stands on, whatever the pod does after. Before its pod is drawn
-		-- it would sit in the open where the pod is to land.
-		local seat = PodCore.SeatRoot(if sinceLand < ARRIVAL.OUT_AFTER then pod.Frame else pod.At)
-		Riders.Step(rider, if pod.IsShown then seat else seat - Vector3.yAxis * Tune.RIDER_UNDER)
+		if sinceLand < ARRIVAL.OUT_AFTER then
+			Riders.ComeDown(rider, sinceLand, pod.Frame, pod.IsShown)
+		else
+			-- Out of its seat it stands on the floor its pod stands on, whatever the pod does after.
+			Riders.Play(rider, "GetOut", sinceLand - ARRIVAL.OUT_AFTER)
+			Riders.Step(rider, PodCore.SeatRoot(pod.At))
+		end
 		if isDraw or clock >= ARRIVAL.HAND_BACK then handOver(actor) end
 	end
 end
@@ -482,7 +488,51 @@ local function hideCard()
 	UiFade.SetHidden(false)
 end
 
+-- Bravo's four as the scene leaves them: gone home, or back with the squad from where the server has them stand.
+local function endShow(scene: TScene, show: Farewell.TShow)
+	if show.IsHome then
+		MissionsController.ClearBravo()
+	else
+		local first = scene.Actors[1].Pod.At
+		for who in TutorialCore.BRAVO do
+			local _, spot = PodCore.SeeOffSpots(who)
+			local stands = first * spot
+			local look = stands.LookVector
+			MissionsController.StandBravo(who, stands.Position, math.atan2(look.X, look.Z))
+		end
+		MissionsController.SetBravoHidden(false)
+	end
+	if scene.IsWatched then
+		for _, pod in leaving do
+			dropPodShow.Destroy(pod)
+		end
+		leaving = Farewell.LetPodsGo(show, scene.Clock)
+		leavingSince = scene.StartedAt
+	end
+	Farewell.End(show)
+end
+
+-- Over for whoever stayed: nothing of their own was taken, so nothing is given back.
+local function finishWatched(scene: TScene, show: Farewell.TShow)
+	playing = nil
+	-- Whoever went is taken off the map by the server a moment later: never seen sat in the air until then.
+	for _, rider in show.Riders do
+		table.insert(gone, { Rider = rider, At = os.clock() })
+	end
+	table.clear(show.Riders)
+	endShow(scene, show)
+	freeScene(scene)
+	CutsceneController.End()
+	BodyPoseController.RunThroughHold(false)
+	if #leaving == 0 then runFree(false) end
+end
+
 local function finish(scene: TScene)
+	local show = scene.Show
+	if show and scene.IsWatched then
+		finishWatched(scene, show)
+		return
+	end
 	playing = nil
 	-- Ended before the draw (another scene began): every body takes over where its pod leaves it.
 	if scene.Kind == "Arrival" then
@@ -509,6 +559,9 @@ local function finish(scene: TScene)
 			if not pod.LiftAt then dropPodShow.Lift(pod, scene.Clock + 0.4) end
 			table.insert(leaving, pod)
 		end
+	elseif show then
+		runFree(false)
+		endShow(scene, show)
 	else
 		runFree(false)
 		for _, actor in scene.Actors do
@@ -558,6 +611,31 @@ local function cutToEnd(scene: TScene)
 	CutsceneController.End()
 end
 
+-- The match's clocks are held while a scene plays: its fire and dust run on real time.
+local function stepEffects()
+	upgradePodFx.Step(1)
+	meteorFx.Step(1)
+	boreFx.Step(1)
+end
+
+-- The lift-off with Bravo's four in it, `elapsed` seconds in, for whoever stays: under their own camera.
+local function stepWatched()
+	for index = #gone, 1, -1 do
+		if os.clock() - gone[index].At < Tune.GONE_WAIT then continue end
+		Riders.Destroy(gone[index].Rider)
+		table.remove(gone, index)
+	end
+	local scene = playing
+	local show = if scene and scene.IsWatched then scene.Show else nil
+	if not scene or not show then return end
+	local elapsed = os.clock() - scene.StartedAt
+	scene.Clock = elapsed
+	Farewell.Step(show, elapsed)
+	stepEffects()
+	local skippedAt = scene.SkippedAt
+	if elapsed >= scene.Length or skippedAt and os.clock() - skippedAt >= Tune.SKIP_FADE then finish(scene) end
+end
+
 local function cameraStep(dt: number): (CFrame, number)
 	local scene = playing
 	local camera = Workspace.CurrentCamera
@@ -572,19 +650,26 @@ local function cameraStep(dt: number): (CFrame, number)
 	local elapsed = os.clock() - scene.StartedAt
 	scene.Clock = elapsed
 
+	local show = scene.Show
 	if scene.Kind == "Arrival" then
 		stepArrival(scene, dt)
+	elseif show then
+		lines(scene, scene.Beats.LINES)
+		-- The climb is heard from inside the pod whose window it is seen through.
+		local star = starOf(scene)
+		if star and due(scene, "Ride", scene.Beats.LIFT + dropPodShow.Tune.LIFT_DELAY) then
+			SoundsCore.PlayNamedOnPart("Events", "DropPodRide", star.Pod.Rig.Heart)
+		end
+		Farewell.Step(show, elapsed)
 	else
 		stepExtraction(scene, dt)
 	end
-	-- The match's clocks are held while a scene plays: its fire and dust run on real time.
-	upgradePodFx.Step(1)
-	meteorFx.Step(1)
-	boreFx.Step(1)
+	stepEffects()
 	scene.Jolt = math.max(scene.Jolt - dt * Tune.JOLT_DECAY, 0)
 
 	-- The black: lifting at the start and off a skipped arrival's cut, down for the lift-off's end or a skip.
-	local fade = 1 - math.clamp(elapsed / Tune.FADE_IN, 0, 1)
+	local lead = if show and show.IsHome then show.Lead else 0
+	local fade = 1 - math.clamp((elapsed - lead) / Tune.FADE_IN, 0, 1)
 	if scene.Kind == "Extraction" then
 		local out = scene.Beats.FADE_OUT
 		fade = math.max(fade, span(elapsed, out, scene.Length - out))
@@ -634,6 +719,15 @@ local function cameraStep(dt: number): (CFrame, number)
 		* CFrame.Angles((math.random() - 0.5) * shake * 0.04, (math.random() - 0.5) * shake * 0.04, 0)
 	local view = CFrame.lookAt(eye, look) * (drift * kick):Lerp(CFrame.identity, home)
 	local viewFov = fov + scene.Jolt * Tune.JOLT_FOV * (1 - home)
+	if show and elapsed < scene.Beats.SHOT_AWAY then
+		-- Its own lens, held by nobody's hand: what shakes it is the scene's.
+		local lens, lensFov = Farewell.Lens(show)
+		if lens then
+			view, viewFov = lens, podViews.FovOn(lensFov, camera.ViewportSize.X / math.max(camera.ViewportSize.Y, 1))
+			-- Where the effects' budget looks from (fxBudget).
+			camera.Focus = lens * CFrame.new(0, 0, -Tune.LENS_FOCUS)
+		end
+	end
 	bars(barsIn)
 
 	local isOver = elapsed >= scene.Length or skipFade >= 1
@@ -874,7 +968,6 @@ local function board(rest: TRestPod)
 	local rider = rest.Rider
 	if rider then
 		Riders.Warm(rider, { "Seat", "GetOut", "Ride" })
-		Riders.Hide(rider, true)
 		rider.Clip = nil
 		Riders.Play(rider, "GetIn")
 	end
@@ -990,6 +1083,8 @@ local function stepRest(rest: TRestPod, clock: number, dt: number)
 			Riders.Play(rider, "GetOut")
 		end
 		Riders.Step(rider, PodCore.SeatRoot(pod.Frame))
+		-- The real body goes as its copy comes, never a frame before.
+		if rest.IsBoarded and rider.IsUp then Riders.Hide(rider, true) end
 		if rest.FreeAt and clock >= rest.FreeAt and isOutOfSeat(rider, rest.FreeAt + Tune.FREE_WAIT) then
 			rest.Rider = nil
 			rest.OutAt, rest.FreeAt = nil, nil
@@ -1048,12 +1143,24 @@ local function newScene(kind: string, frame: CFrame, length: number, isMine: boo
 		IsMine = isMine,
 		Beats = Timeline.EXTRACTION,
 		IsCave = bore.HasRoof(),
+		Show = nil,
+		IsWatched = false,
 	}
+end
+
+-- The skip plate stands where a letterbox's bar would have it, for whoever has none.
+local function plateShare(): number
+	return sceneBar.Share(Tune.BARS)
 end
 
 local function start(scene: TScene)
 	playing = scene
 	runFree(true)
+	if scene.IsWatched then
+		BodyPoseController.RunThroughHold(true)
+		CutsceneController.Begin(plateShare)
+		return
+	end
 	black(1)
 	isHeld(false)
 	isOverlayUp(false)
@@ -1183,10 +1290,69 @@ local function beginArrival(players: { Player }, pods: { { At: Vector3, Yaw: num
 	start(scene)
 end
 
-local function beginExtraction(players: { Player }, pods: { { At: Vector3, Yaw: number } })
+-- The copy sitting in `player`'s rest pod, the pod itself gone (its scene stands its own there).
+local function takeRest(player: Player): Riders.TRider?
+	local rest = restPods[player]
+	if not rest then return nil end
+	local rider = rest.Rider
+	rest.Rider = nil
+	freeRest(rest, false)
+	return rider
+end
+
+-- The lift-off with Bravo's four in it: everybody going home (`isHome`), or seen off by them.
+local function beginFarewell(players: { Player }, frames: { CFrame }, isHome: boolean)
+	local own = table.find(players, LocalPlayer)
+	local before = {}
+	for _, player in players do
+		local rider = takeRest(player)
+		if rider then table.insert(before, rider) end
+	end
+	local length = if isHome then PodCore.HOME_LEAD_SECONDS + PodCore.HOME_SECONDS else PodCore.EXTRACTION_SECONDS
+	local scene = newScene("Extraction", podViews.Frame(frames), length, own ~= nil)
+	scene.Beats = if isHome then Timeline.HOME else Timeline.SEE_OFF
+	scene.IsWatched = not isHome and not own
+	-- Its light is the mission's own evening.
+	scene.Grade.Enabled, scene.Focus.Enabled = false, false
+	local function onShown()
+		MissionsController.SetBravoHidden(true)
+	end
+	if isHome then
+		-- Told from the first seat, which is this player's.
+		local cast = table.clone(players)
+		if own then table.insert(cast, 1, table.remove(cast, own) :: Player) end
+		scene.Show = Farewell.Home(cast, before, onShown)
+	else
+		local show = Farewell.SeeOff(players, frames, before, own ~= nil, MissionsController.BravoBody, onShown)
+		scene.Show = show
+		for i, player in players do
+			local pod = show.Pods[`L{i}`]
+			if not pod then continue end
+			table.insert(
+				scene.Actors,
+				{ Player = player, Pod = pod, Rider = nil, LandAt = -math.huge, IsHandedOver = false }
+			)
+		end
+	end
+	start(scene)
+end
+
+local function beginExtraction(
+	players: { Player },
+	pods: { { At: Vector3, Yaw: number } },
+	bravoPods: { { At: Vector3, Yaw: number } },
+	isSeenOff: boolean
+)
 	if playing then finish(playing) end
 	PodController.OnTaking:Fire()
 	local frames = framesOf(pods)
+	local isHome = #bravoPods > 0
+	if (isHome or isSeenOff) and Farewell.CanShow() then
+		beginFarewell(players, frames, isHome)
+		return
+	end
+	-- They have gone home all the same.
+	if isHome then MissionsController.ClearBravo() end
 	local scene = newScene(
 		"Extraction",
 		podViews.Frame(frames),
@@ -1202,12 +1368,7 @@ local function beginExtraction(players: { Player }, pods: { { At: Vector3, Yaw: 
 	for i, player in players do
 		local frame = frames[i]
 		if not frame then continue end
-		local rest = restPods[player]
-		local rider = if rest then rest.Rider else nil
-		if rest then
-			rest.Rider = nil
-			freeRest(rest, false)
-		end
+		local rider = takeRest(player)
 		local pod = dropPodShow.New(frame, -math.huge, nameOf(player))
 		if not pod then
 			if rider then Riders.Destroy(rider) end
@@ -1318,23 +1479,15 @@ local function overlay()
 	end
 
 	-- Laid out at 1080 and scaled to the screen about its middle.
-	local scale = create("UIScale")({ Scale = 1 })
 	local scaled = create("Frame")({
 		Name = "Scaled",
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.5),
-		Size = UDim2.fromScale(1, 1),
+		Size = HudScreen.Fill,
 		BackgroundTransparency = 1,
 		ZIndex = 9,
-		scale,
+		create("UIScale")({ Scale = HudScreen.Scale }),
 	})
-	local function fit()
-		local s = Theme.HudScale(Workspace.CurrentCamera.ViewportSize.Y)
-		scale.Scale = s
-		scaled.Size = UDim2.fromScale(1 / s, 1 / s)
-	end
-	fit()
-	Workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(fit)
 
 	return create("ScreenGui")({
 		Name = "PodScene",
@@ -1468,6 +1621,7 @@ PodController.OnStart = function()
 	PromptController.Draw(PodCore.PROMPT_GET_OUT)
 	PromptController.Draw(PodCore.PROMPT_SEND_BACK, EIcons.WaveFlag)
 	GamepadController.Screen({
+		Name = "Extracted",
 		IsOpen = isCardUp,
 		First = GamepadController.FirstIn("Extracted", { "PlayAgain", "Lobby" }),
 		Root = GamepadController.RootOf("Extracted"),
@@ -1479,6 +1633,7 @@ PodController.OnStart = function()
 		stepLeaving(dt)
 		stepHanding()
 		stepRests(dt)
+		stepWatched()
 		stepAfter()
 	end))
 end

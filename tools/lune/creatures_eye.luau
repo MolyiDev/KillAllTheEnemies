@@ -1,4 +1,4 @@
--- The Crystal Eye's beam and the Skull Crawler's leap through the real EnemiesService, EnemyMovementService (enemiesUpdate),
+-- The Crystal Eye's beam and the Cave Scorpion's leap through the real EnemiesService, EnemyMovementService (enemiesUpdate),
 -- EnemyAttacksService and CreaturesService on a flat arena, their whole lives: started, dodged, stood in, walked into, cut
 -- short by a wall, thrown, calmed, killed and cleared at every stage, on a player who leaves. Run from the repo root:
 --   lune run tools/lune/creatures_eye.luau "$PWD"

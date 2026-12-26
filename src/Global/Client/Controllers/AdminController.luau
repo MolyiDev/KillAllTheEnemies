@@ -70,8 +70,7 @@ local Tune = table.freeze({
 })
 
 -- A request waiting for its answer.
-type TPending =
-	{ Action: AdminCore.TAction, Targets: { Types.TPlayer }, Amount: number, IsTaking: boolean, Tint: Color3 }
+type TPending = { Action: AdminCore.TAction, Targets: { Types.TPlayer }, Amount: number, IsTaking: boolean }
 -- What landed on a player last, to add the next to.
 type TGot = { Id: string, Sum: number, At: number, IsTaking: boolean }
 
@@ -79,7 +78,6 @@ local flights = table.create(Tune.FLIGHTS)
 for index = 1, Tune.FLIGHTS do
 	flights[index] = {
 		Icon = source(nil :: string?),
-		Tint = source(Theme.Palette.White),
 		At = source(-math.huge),
 		Index = source(index),
 		To = source(0),
@@ -313,8 +311,7 @@ local function ask(action: AdminCore.TAction, targets: { Types.TPlayer })
 	local form = AdminCore.FormOf(action, state.IsTaking())
 	local isTaking = Parts.IsTaking(state)
 	local amount = if form.Amount then state.Amount() else 0
-	pending[id] =
-		{ Action = action, Targets = targets, Amount = amount, IsTaking = isTaking, Tint = Parts.PickedTint(state) }
+	pending[id] = { Action = action, Targets = targets, Amount = amount, IsTaking = isTaking }
 	updateAsking()
 	ClientNetworkAdmin.Run.Fire({
 		Id = id,
@@ -530,7 +527,6 @@ local function throw(request: TPending)
 				nextFlight = nextFlight % #flights + 1
 				vide.batch(function()
 					flight.Icon(action.Icon)
-					flight.Tint(request.Tint)
 					flight.Index(order)
 					flight.To(player.UserId)
 					flight.IsBack(isTaking)
@@ -651,7 +647,6 @@ local function mountIcon()
 		:bindEvent("deselected", AdminController.Close)
 	Topbar.Dress(icon, {
 		IsSelected = state.IsOpen,
-		HasBrackets = false,
 		Now = state.Now,
 		OnPress = stir,
 		IsShown = function(): boolean
@@ -683,8 +678,7 @@ local function grant(isDeveloper: boolean)
 	updateScale()
 	mountPanel()
 	mountIcon()
-	Workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(updateScale)
-	GuiService:GetPropertyChangedSignal("TopbarInset"):Connect(updateScale)
+	Theme.OnScreenChanged(updateScale)
 	task.spawn(function()
 		while true do
 			task.wait(Tune.LOOK_EVERY)
@@ -752,8 +746,13 @@ ServerNetworkAdmin.Answer.On(function(id: number, isOk: boolean, text: string)
 		refuse()
 		return
 	end
-	-- Nobody is left to fly to.
 	task.delay(Tune.LOOK_AFTER, look)
+	-- Out of the way of what was pressed to be seen.
+	if request.Action.IsWatched then
+		AdminController.Close()
+		return
+	end
+	-- Nobody is left to fly to.
 	if request.Action.IsLeaving or #request.Targets == 0 then
 		uiSounds.Reward(rarityOf(request.Action))
 		return

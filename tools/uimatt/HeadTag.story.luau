@@ -2,8 +2,8 @@
 --   rur-native render --headless --offline --rojo <lobby.project.json without its comments> \
 --     --story tools/uimatt/HeadTag.story.luau --viewport 1920x1080 --scale 1 --background 40,40,60 --time 1.5 --dir <out>
 -- Moment: Rest, Arrive (each dealt in, counting up), LevelUp, Kills (a run's kills added), Wave (a new best wave), Vip
--- (the middle one buys it), Donate (the middle one gives its first, then climbs a tier), Sweep (the light at rest), Title (each puts on another title), TitleOff (the first takes
--- its title off), Hardest (the hardest achievements' titles on); each plays MOMENT_AT seconds in, on every tag. The
+-- (the middle one buys it), Donate (the middle one gives its first, then climbs a tier), Sweep (the light at rest), Class
+-- (each picks another class), Title (each puts on another title), TitleOff (the first takes its title off), Hardest (the hardest achievements' titles on); each plays MOMENT_AT seconds in, on every tag. The
 -- left one wears VIP and the smallest donor's bill, the right one the biggest's.
 -- In the game each is drawn in a BillboardGui, scaled to it. The group-owned images 403 offline, so they are swapped
 -- for the local PNGs they were made from.
@@ -59,8 +59,28 @@ end
 
 -- The three tags' middles, and their figures.
 local TAGS = {
-	{ At = Vector2.new(330, 400), Name = "Renkamens", Level = 9, Kills = 2140, BestWave = 23, Title = 2, Next = 16 },
-	{ At = Vector2.new(960, 400), Name = "TurboTaco", Level = 24, Kills = 48210, BestWave = 61, Title = 35, Next = 31 },
+	{
+		At = Vector2.new(330, 400),
+		Name = "Renkamens",
+		Level = 9,
+		Kills = 2140,
+		BestWave = 23,
+		Title = 2,
+		Next = 16,
+		Class = 1,
+		NextClass = 4,
+	},
+	{
+		At = Vector2.new(960, 400),
+		Name = "TurboTaco",
+		Level = 24,
+		Kills = 48210,
+		BestWave = 61,
+		Title = 35,
+		Next = 31,
+		Class = 2,
+		NextClass = 5,
+	},
 	{
 		At = Vector2.new(1590, 400),
 		Name = "NitroNana",
@@ -69,6 +89,8 @@ local TAGS = {
 		BestWave = 152,
 		Title = 36,
 		Next = 0,
+		Class = 3,
+		NextClass = 6,
 	},
 }
 
@@ -103,6 +125,7 @@ return {
 			"Vip",
 			"Donate",
 			"Sweep",
+			"Class",
 			"Title",
 			"TitleOff",
 			"Hardest",
@@ -121,7 +144,7 @@ return {
 		for index, spec in TAGS do
 			local public = source({
 				Level = spec.Level,
-				ClassId = 1,
+				ClassId = spec.Class,
 				Kills = spec.Kills,
 				BestWave = spec.BestWave,
 				Gems = 0,
@@ -184,6 +207,13 @@ return {
 			Sweep = function()
 				for _, entry in tags do
 					entry.Tag.Sweep()
+				end
+			end,
+			Class = function()
+				for index, entry in tags do
+					local figures = table.clone(entry.Public())
+					figures.ClassId = TAGS[index].NextClass
+					entry.Public(figures)
 				end
 			end,
 			Title = function()

@@ -7,6 +7,7 @@
 local GuiService = game:GetService("GuiService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
+local Workspace = game:GetService("Workspace")
 local ERarities = require(ReplicatedStorage.Types.Enums.ERarities)
 
 local Theme = {}
@@ -102,10 +103,16 @@ Theme.DESK_SCALE = 0.8
 -- A 1080 layout's scale for a screen `height` px tall (its own design height, 1080 unless given), the same on every
 -- display size: within MIN_SCALE and MAX_SCALE, except on a touch screen, where it is never held up. A phone is about
 -- 390 px tall, and held at 0.6 a 1080 layout spills a third past its bottom and runs into Roblox's thumbstick and jump
--- button; scaled down whole, it lays out as on a PC. For what stays big on a PC: the upgrade picks, the lobby's entrance.
+-- button; scaled down whole, it lays out as on a PC. Nor on a phone worked by a pad, whose screen is no taller; a
+-- small window on a PC reads as Small too, and is held up.
+-- For what stays big on a PC: the upgrade picks, the lobby's entrance. Whatever keeps this scale or HudScale works it
+-- out again on Theme.OnScreenChanged.
 function Theme.FitScale(height: number, designHeight: number?): number
 	local scale = height / (designHeight or Theme.DESIGN_HEIGHT)
-	if UserInputService.PreferredInput == Enum.PreferredInput.Touch then return math.min(scale, Theme.MAX_SCALE) end
+	local isPhone = UserInputService.TouchEnabled and GuiService.ViewportDisplaySize == Enum.DisplaySize.Small
+	if isPhone or UserInputService.PreferredInput == Enum.PreferredInput.Touch then
+		return math.min(scale, Theme.MAX_SCALE)
+	end
 	return math.clamp(scale, Theme.MIN_SCALE, Theme.MAX_SCALE)
 end
 
@@ -115,6 +122,22 @@ function Theme.HudScale(height: number, designHeight: number?): number
 	if UserInputService.PreferredInput == Enum.PreferredInput.Touch then return scale end
 	if GuiService.ViewportDisplaySize == Enum.DisplaySize.Medium then return scale * Theme.DESK_SCALE end
 	return scale
+end
+
+-- Calls `run` whenever anything a scale or a place on the screen is worked out from changes: the screen's size, what
+-- the player holds (a pad picked up on a phone, a touch on a laptop) and Roblox's top bar. Returns what stops it.
+function Theme.OnScreenChanged(run: () -> ()): () -> ()
+	local connections = {
+		Workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(run),
+		UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(run),
+		GuiService:GetPropertyChangedSignal("ViewportDisplaySize"):Connect(run),
+		GuiService:GetPropertyChangedSignal("TopbarInset"):Connect(run),
+	}
+	return function()
+		for _, connection in connections do
+			connection:Disconnect()
+		end
+	end
 end
 
 -- Distance from the screen's edges, and between stacked pieces.

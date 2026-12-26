@@ -17,6 +17,7 @@ local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local GemPayout = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.GemPayout)
 local Heading = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Heading)
+local HudScreen = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.HudScreen)
 local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
@@ -471,7 +472,7 @@ local function mount(spec: {
 }): () -> ()
 	local gui: GuiBase
 	local isUp = true
-	local viewportChanged: RBXScriptConnection
+	local stopFitting: () -> ()
 	local clock: TClock
 	local secondsLeft, tickAt
 	local openedAt = UiClock.Now()
@@ -541,12 +542,16 @@ local function mount(spec: {
 			}),
 		})
 		local function fit()
-			local s = Theme.FitScale(Workspace.CurrentCamera.ViewportSize.Y)
+			-- With the armor's strip it is taller than a small window at its scale.
+			local s = HudScreen.FitMiddle(
+				Vector2.new(Layout.PANEL_WIDTH, spec.Height),
+				Theme.FitScale(Workspace.CurrentCamera.ViewportSize.Y)
+			)
 			scale.Scale = s
 			scaled.Size = UDim2.fromScale(1 / s, 1 / s)
 		end
 		fit()
-		viewportChanged = Workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(fit)
+		stopFitting = Theme.OnScreenChanged(fit)
 
 		local host = extractedPanel.Host
 		gui = if host
@@ -598,7 +603,7 @@ local function mount(spec: {
 	return function()
 		if not isUp then return end
 		isUp = false
-		viewportChanged:Disconnect()
+		stopFitting()
 		gui:Destroy()
 		unmount()
 	end

@@ -96,6 +96,9 @@ local Tune = table.freeze({
 	MAX_CLONES_PER_FRAME = 5,
 	-- How much of that the reserve refill may take: it is work ahead of a round, never urgent.
 	MAX_RESERVE_CLONES_PER_FRAME = 2,
+	-- With bodies about, the refill clones one at a time and rests this many times what the clone took: about 1.6% of the
+	-- frame whatever the device (2 a frame were 4 to 5 ms of every fight's on a phone, 2026-12-25).
+	RESERVE_REST = 60,
 	-- Bodies handed a rig a frame. One off the reserve is a parent and two loaded tracks, so this rarely binds.
 	MAX_RIGS_PER_FRAME = 8,
 	-- Rigs destroyed a frame: past it one waits its turn far away (destroyRig).
@@ -117,6 +120,10 @@ local Tune = table.freeze({
 	HIGHLIGHT_MARGIN = 12,
 	SWAP_STRIDE = 4,
 	MAX_SWAPS_PER_FRAME = 4,
+	-- And as many more coming into view, before their clips start: a body playing its clips keeps the rig it has.
+	MAX_SHOWN_SWAPS_PER_FRAME = 4,
+	-- Slots left open for those: past them the bodies off the screen, which else keep their Highlight, give it up.
+	SHOWN_SPARE = 30,
 	-- Bodies asked a frame, swapped or not (one busy keeps its rig): a queue of busy ones is never walked whole.
 	MAX_SWAP_TRIES_PER_FRAME = 16,
 	-- The radius never regrows from under this: squeezed to nothing by a full budget, it is back in a second or two.
@@ -143,6 +150,8 @@ local Tune = table.freeze({
 	SINK_DELAY = 0.4,
 	SINK_SPEED = 3,
 	SINK_MARGIN = 0.3,
+	-- A boss a mega dap throws out of the world (Tomb.Launch): its legs still going, this much faster than they ran.
+	LAUNCH_CLIP_SPEED = 1.7,
 	-- The floor under a falling body is re-measured each time it slides this far from where it was last measured.
 	FLOOR_REPROBE_DISTANCE = 1.5,
 	FLOOR_PROBE_UP = 4,
@@ -389,8 +398,11 @@ local Tomb = {
 	Wrapping = {} :: { [AnimationTrack]: number },
 	-- Creatures' corpses thrown by what killed them (Client/Utils/corpseToss): here for the 200 locals.
 	Toss = require(script.Parent.Parent.Utils.corpseToss),
+	Flights = require(script.Parent.Parent.Utils.bossLaunch),
+	IsLaunching = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.EmotesController).IsLaunching,
 	-- What the map's own monsters are made of, fetched (GlobalClient/Utils/warmAssets): here for the 200 locals.
 	WarmEnemies = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.warmAssets).Enemies,
+	SetFighting = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.warmAssets).SetFighting,
 	BURROW_ACT = require(ReplicatedStorage.Types.Enums.ECreatureActs).Burrow,
 	STATE_ACT = require(ReplicatedStorage.Types.Enums.ECreatureActs).State,
 	-- A story scene plays, the match held under it: what it throws of the mummies' runs in real time.
@@ -503,9 +515,14 @@ local Swap = {
 	ToPlain = {} :: { number },
 	ToFlash = {} :: { number },
 	Queued = {} :: { [number]: boolean },
+	-- The bodies off the screen that wear a Highlight (Step), and how many coming into view may still take one.
+	Undrawn = {} :: { number },
+	ShownLeft = 0,
 	-- Rigs waiting to be destroyed, and how many more may be this frame (destroyRig). Here for want of a local.
 	Doomed = {} :: { Model },
 	DestroysLeft = Tune.MAX_DESTROYED_PER_FRAME,
+	-- When the reserves' refill may clone again (RESERVE_REST).
+	RefillAt = 0,
 }
 -- The order they are taken in (Step), made once.
 Swap.InOrder = table.freeze({ Swap.ToPlain, Swap.ToFlash })
@@ -585,6 +602,9 @@ type TClipCorpse = {
 	ashColor: Color3?,
 	-- One thrown by what killed it (Client/Utils/corpseToss), until it lands.
 	toss: any?,
+	-- A boss a mega dap throws out of the world (Client/Utils/bossLaunch), and how white it is.
+	flight: any?,
+	white: number?,
 	-- How fast it goes under, when not at SINK_SPEED.
 	sinkSpeed: number?,
 }
@@ -715,7 +735,7 @@ function EnemiesController.Hide(instanceId: number, isHidden: boolean)
 end
 
 -- Every body of the match out of the picture while `isOn` (a story scene's: no film has the crowd in it), and back
--- where it stands after. Their rigs stay theirs: 740 given up and taken again would be a clone and a swap each.
+-- where it stands after. Their rigs stay theirs: a crowd's given up and taken again would be a clone and a swap each.
 function EnemiesController.HideCrowd(isOn: boolean)
 	if Tomb.IsCrowdHidden == isOn then return end
 	Tomb.IsCrowdHidden = isOn
@@ -1286,6 +1306,19 @@ local function parkRig(model: TData.TEnemyModel)
 	setMarked(highlight, false)
 end
 
+-- A rig with a Highlight made a plain one of its type (Swap), its slot free: true when there is room for one more.
+-- Destroyed instead, the next body far off had another cloned for it, dozens a second as a crowd came in.
+function Swap.TakeFlash(model: TData.TEnemyModel, key: number): boolean
+	local flash = model:FindFirstChild("Flash")
+	local plain = parked[-key]
+	if key < 0 or not flash or not templates[-key] then return false end
+	if plain and #plain >= Tune.PARKED_PER_TYPE then return false end
+	flash:Destroy()
+	highlightCount -= 1
+	rigKeys[model] = -key
+	return true
+end
+
 -- A rig its body is done with: parked for the next of its type, or destroyed (a type never reused, a body still seen
 -- through, one whose Highlight gave way, a full pool). `hasFlash`: its Highlight is still parented and counted.
 local function retireRig(model: TData.TEnemyModel, hasFlash: boolean)
@@ -1295,6 +1328,11 @@ local function retireRig(model: TData.TEnemyModel, hasFlash: boolean)
 	local pool = if key then parked[key] else nil
 	-- A plain rig (Swap) holds no slot, so more of them are kept.
 	local isPlain = key ~= nil and key < 0
+	if hasFlash and key and pool and #pool >= Tune.PARKED_FLASH_PER_TYPE and Swap.TakeFlash(model, key) then
+		hasFlash, isPlain = false, true
+		key = -key
+		pool = parked[key]
+	end
 	local most = if isPlain then Tune.PARKED_PER_TYPE else Tune.PARKED_FLASH_PER_TYPE
 	local isKept = (hasFlash or isPlain)
 		and enemyData ~= nil
@@ -1326,6 +1364,12 @@ local function evictParked(): boolean
 		if key < 0 then continue end
 		local model = table.remove(pool)
 		if not model then continue end
+		if Swap.TakeFlash(model, key) then
+			local plain = parked[-key] or {}
+			parked[-key] = plain
+			table.insert(plain, model)
+			return true
+		end
 		highlightCount -= 1
 		destroyRig(model)
 		return true
@@ -1569,21 +1613,36 @@ local function drainRigQueue(cloneBudget: number): number
 	return cloneBudget
 end
 
+-- Bodies parked by the dead are as ready as the reserve's, and count toward its target.
 local function refillReserves(cloneBudget: number)
-	cloneBudget = math.min(cloneBudget, Tune.MAX_RESERVE_CLONES_PER_FRAME)
+	local isFighting = EnemiesController.Count > 0
+	local startedAt = os.clock()
+	if isFighting and startedAt < Swap.RefillAt then return end
+	cloneBudget = math.min(cloneBudget, if isFighting then 1 else Tune.MAX_RESERVE_CLONES_PER_FRAME)
 	if cloneBudget <= 0 then return end
 	for dataId, reserve in reserves do
 		local template = templates[dataId]
 		if not template then continue end
-		local count = #reserve
+		local pool = parked[dataId]
+		local count = #reserve + if pool then #pool else 0
 		while count < Tune.RESERVE_TARGET and cloneBudget > 0 do
 			count += 1
-			reserve[count] = template:Clone()
+			reserve[#reserve + 1] = template:Clone()
 			cloneBudget -= 1
+			local ended = os.clock()
+			Swap.RefillAt = ended + (ended - startedAt) * Tune.RESERVE_REST
 		end
 
 		if cloneBudget <= 0 then return end
 	end
+end
+
+-- Whether a body plays its clips, is driven, set stiff or mid-flash: it keeps its rig until that is over.
+function Swap.IsBusy(instanceId: number): boolean
+	return isAnimated[instanceId]
+		or flashTarget[instanceId] ~= nil
+		or stiffYaws[instanceId] ~= nil
+		or drivers[instanceId] ~= nil
 end
 
 -- `instanceId`'s body takes a rig of the other kind (Swap), put where it stands by its Root alone: one with a Highlight
@@ -1591,15 +1650,13 @@ end
 -- set stiff, hidden or mid-flash keeps its rig. Taken from the parked and the reserves, never a clone of its own: the
 -- refill builds them. Returns whether it swapped.
 function Swap.Rig(instanceId: number, toFlash: boolean): boolean
+	if Swap.IsBusy(instanceId) then return false end
 	local entity = EnemyWorldRef:Search(instanceId)
 	local enemyData = if entity then EnemyWorld:get(entity, Components.Data) else nil
 	local old = if entity then EnemyWorld:get(entity, Components.Model) :: TData.TEnemyModel? else nil
 	if not entity or not enemyData or not old then return false end
 	local hasFlash = (flashHighlights[instanceId] :: Highlight?) ~= nil
 	if hasFlash == toFlash or not isReusable(enemyData) then return false end
-	if isAnimated[instanceId] or flashTarget[instanceId] or stiffYaws[instanceId] or drivers[instanceId] then
-		return false
-	end
 	if Tomb.RisingFrom[instanceId] or Tomb.BurrowingFrom[instanceId] then return false end
 	if EnemiesController.Hidden[instanceId] ~= nil then return false end
 	if toFlash and highlightCount >= Tune.MAX_HIGHLIGHTS and not evictParked() then return false end
@@ -1625,11 +1682,15 @@ end
 
 -- Sorts every rigged body near (drawn, within the radius) or far one frame in SWAP_STRIDE and rescales the radius to
 -- the slots free (the animated radius's way), then swaps a few: bodies letting a Highlight go first, so the slot is
--- there for one coming near.
+-- there for one coming near. A body off the screen keeps its Highlight while slots are spare: turned back to, it plays
+-- its clips at once and could not take one again (30 of 150 in view had one after a turn round, 2026-12-25).
 function Swap.Step()
+	Swap.ShownLeft = Tune.MAX_SHOWN_SWAPS_PER_FRAME
 	if renderFrame % Tune.SWAP_STRIDE == 0 then
 		local radiusSq = Swap.RadiusSq
-		local wanted, worn = 0, 0
+		local wanted, worn, lacking = 0, 0, 0
+		local undrawn = Swap.Undrawn
+		table.clear(undrawn)
 		for _, cf, _, instanceId, enemyData in RiggedQuery do
 			if not isReusable(enemyData) or enemyData.Treasure or ownGlows[instanceId] then continue end
 			local hasFlash = (flashHighlights[instanceId] :: Highlight?) ~= nil
@@ -1639,19 +1700,35 @@ function Swap.Step()
 			local at = positions[instanceId]
 			if not at then continue end
 			local dx, dy, dz = at.X - cameraX, at.Y - cameraY, at.Z - cameraZ
-			-- Only one drawn: a body out of view is parked far away, and wearing one there held 180 of the slots while 57
-			-- in view had them (Studio at 740, 2026-12-20). Turned back to, it takes one a few a frame.
-			local isNear = cf.Position.X ~= FAR_AWAY_X and dx * dx + dy * dy + dz * dz <= radiusSq
+			-- Those drawn come first: bodies out of view (parked far away) held 180 of the slots while 57 in view had them
+			-- (Studio at 740, 2026-12-20).
+			local isNear = dx * dx + dy * dy + dz * dz <= radiusSq
+			if cf.Position.X == FAR_AWAY_X then
+				if hasFlash and isNear then
+					table.insert(undrawn, instanceId)
+					continue
+				end
+				isNear = false
+			end
 			if isNear then
 				wanted += 1
 			end
-			if isNear == hasFlash or Swap.Queued[instanceId] then continue end
+			if isNear == hasFlash or Swap.Queued[instanceId] or Swap.IsBusy(instanceId) then continue end
+			if isNear then
+				lacking += 1
+			end
 			Swap.Queued[instanceId] = true
 			table.insert(if isNear then Swap.ToFlash else Swap.ToPlain, instanceId)
 		end
 
 		-- Every slot not worn by a body that swaps is taken already: corpses, parked rigs, bosses, treasures.
 		local free = math.max(Tune.MAX_HIGHLIGHTS - Tune.HIGHLIGHT_MARGIN - (highlightCount - worn), 0)
+		for index = 1, math.min(#undrawn, math.max(lacking, Tune.SHOWN_SPARE) - (free - worn)) do
+			local instanceId = undrawn[index]
+			if Swap.Queued[instanceId] then continue end
+			Swap.Queued[instanceId] = true
+			table.insert(Swap.ToPlain, instanceId)
+		end
 		if wanted > free then
 			radiusSq *= free / wanted
 		elseif wanted < free * Tune.ANIMATED_REGROW then
@@ -1837,7 +1914,13 @@ end
 -- Turns a killed body into one falling as its Death clip has it, in the ground frame it died in. Everything else it
 -- was playing stops, so the fall is the clip's alone.
 -- What both kinds of corpse carry for their Highlight.
-type TCorpseFlash = { highlight: Highlight?, flashRemaining: number, ashShare: number, ashColor: Color3? }
+type TCorpseFlash = {
+	highlight: Highlight?,
+	flashRemaining: number,
+	ashShare: number,
+	ashColor: Color3?,
+	white: number?,
+}
 
 -- A corpse's Highlight: the killing blow's white flash, then the ash coming over it. Over budget a parked rig gives way
 -- first, then this, never a living body's.
@@ -1851,6 +1934,7 @@ local function stepCorpseHighlight(corpse: TCorpseFlash, dt: number)
 		return
 	end
 
+	if corpse.white then return end
 	corpse.flashRemaining -= dt
 	local remaining = corpse.flashRemaining
 	if remaining > 0 then
@@ -1884,6 +1968,44 @@ local function startDeathClip(model: TData.TEnemyModel, clip: Animation, cframe:
 	}
 	corpse.root.Transform = corpse.frame + shiftOf(corpse.root)
 	return corpse
+end
+
+-- A boss killed by a mega dap thrown off its feet, legs going, from `cframe`: a clip corpse that never lands.
+-- `floorY`: the floor it was over, which a dive draws it far under.
+function Tomb.Launch(model: TData.TEnemyModel, enemyData: TData.TEnemy, cframe: CFrame, floorY: number): TClipCorpse?
+	local set = clipsById[enemyData.Id]
+	local clip = if set then set.Named.Charge or set.Named.PounceAir or set.Idle else nil
+	local lift = groundLifts[rigKeys[model] or enemyData.Id]
+	if not clip or not lift then return nil end
+	local corpse = startDeathClip(model, clip, cframe, lift)
+	corpse.track.Looped = true
+	corpse.white = -1
+	corpse.flight = Tomb.Flights.Start(cframe, EnemiesCore.AimShape(enemyData).y * 0.5, floorY)
+
+	return corpse
+end
+
+-- One frame of it; true once it is a star, its rig given up.
+function Tomb.StepLaunch(corpse: TClipCorpse, gameDt: number): boolean
+	local frame, white, isOver = Tomb.Flights.Step(corpse.flight, gameDt)
+	corpse.root.Transform = if frame
+		then groundLifts[rigKeys[corpse.model]] * frame + shiftOf(corpse.root)
+		else CFrame.new(FAR_AWAY_X, 0, 0)
+	-- In a few steps: each write is an engine call.
+	local shown = math.round(white * 10) / 10
+	local highlight = corpse.highlight
+	if highlight and shown ~= corpse.white then
+		corpse.white = shown
+		highlight.FillTransparency = 1 - shown
+	end
+	local rate = TimeCore.TimeScale * Tune.LAUNCH_CLIP_SPEED
+	if corpse.rate ~= rate then
+		corpse.rate = rate
+		corpse.track:AdjustSpeed(rate)
+	end
+	if isOver then retireRig(corpse.model, highlight ~= nil) end
+
+	return isOver
 end
 
 -- Drops the row. A body killed on screen ragdolls and is a corpse until it has sunk, flashing on the way down;
@@ -1924,6 +2046,18 @@ local function removeEnemy(
 	if tinted then tinted.FillColor = Tune.FLASH_COLOR end
 
 	if model and enemyData then
+		-- Its own end, whatever it was at and wherever this view was looking.
+		local isLaunched = killerId ~= nil and at ~= nil and enemyData.Boss ~= nil and Tomb.IsLaunching()
+		local launched = if isLaunched
+			then Tomb.Launch(
+				model,
+				enemyData,
+				if isOnScreen
+					then cframe :: CFrame
+					else CFrame.new(at :: Vector3) * CFrame.Angles(0, yaws[instanceId] or 0, 0),
+				(positions[instanceId] or at :: Vector3).Y
+			)
+			else nil
 		-- A set with its own fall plays it, whatever killed it (a boss, which no ragdoll can take).
 		local deathClip = clipsById[enemyData.Id] and clipsById[enemyData.Id].Death
 		-- A creature's own blast leaves nothing to fall, and a blow that blows it apart neither, as any body of the crowd.
@@ -1936,11 +2070,14 @@ local function removeEnemy(
 		local canFall = if isCreature
 			then (killerId ~= 0 or enemyData.Visits ~= nil) and not isOverkill and #clipCorpses < Tune.CREATURE_CORPSES
 			else #clipCorpses < Tune.DEATH_CORPSES
-		local clipCorpse = if killerId
-				and isOnScreen
-				and deathClip
-				and canFall
-			then startDeathClip(model, deathClip, cframe :: CFrame, groundLifts[rigKeyOf(enemyData, instanceId)])
+		local clipCorpse = if launched
+			then launched
+			elseif killerId and isOnScreen and deathClip and canFall then startDeathClip(
+				model,
+				deathClip,
+				cframe :: CFrame,
+				groundLifts[rigKeyOf(enemyData, instanceId)]
+			)
 			else nil
 		if clipCorpse and isCreature then
 			clipCorpse.lingers = Tune.CREATURE_LINGER
@@ -1970,6 +2107,8 @@ local function removeEnemy(
 			if highlight then
 				setMarked(highlight, false)
 				highlight.FillTransparency = 0
+				-- Off through a boss's dive (SetBuried).
+				highlight.Enabled = true
 			end
 			clipCorpse.highlight = highlight
 			clipCorpse.flashRemaining = Tune.FLASH_TIME
@@ -2569,7 +2708,6 @@ end
 -- Kept small (performance/optimization-2026-10-22/RESULTS.md): a target is rebuilt only when a packet moved or turned
 -- the body, and walk / idle is tracked here rather than by asking a track IsPlaying.
 local function update(dt: number)
-	debug.profilebegin("EnemiesRender")
 	renderFrame += 1
 	local camera = Workspace.CurrentCamera
 	local cameraCFrame = camera.CFrame
@@ -2620,6 +2758,13 @@ local function update(dt: number)
 	for i = #clipCorpses, 1, -1 do
 		local corpse = clipCorpses[i]
 		stepCorpseHighlight(corpse, dt)
+		if corpse.flight then
+			if Tomb.StepLaunch(corpse, gameDt) then
+				clipCorpses[i] = clipCorpses[#clipCorpses]
+				clipCorpses[#clipCorpses] = nil
+			end
+			continue
+		end
 
 		local toss = corpse.toss
 		if toss and gameDt > 0 then
@@ -2790,6 +2935,16 @@ local function update(dt: number)
 			animatedCount += 1
 		end
 		if not isShown[instanceId] then
+			-- Before its clips start, or it would keep a plain rig for as long as it plays them.
+			if
+				Swap.ShownLeft > 0
+				and not flashHighlights[instanceId]
+				and cameraDistSq <= Swap.RadiusSq
+				and Swap.Rig(instanceId, true)
+			then
+				Swap.ShownLeft -= 1
+				bone = EnemyWorld:get(entity, Components.Bone) :: Bone
+			end
 			isShown[instanceId] = true
 			isAnimated[instanceId] = shouldAnimate
 			if shouldAnimate and idleClip then
@@ -2925,7 +3080,6 @@ local function update(dt: number)
 	elseif animatedCount < maxAnimated * Tune.ANIMATED_REGROW then
 		animatedRadiusSq = math.min(animatedRadiusSq * Tune.ANIMATED_GROWTH, animationDistanceSq)
 	end
-	debug.profileend()
 end
 
 ServerNetworkEnemies.Added.On(
@@ -3084,6 +3238,12 @@ function EnemiesController.BoneOf(instanceId: number, name: string): CFrame?
 	return Tomb.Hooks.BoneOf(instanceId, name)
 end
 
+-- Every bone of that rig by its name, nil as BoneOf's: for one that reads several in a frame (their TransformedWorldCFrame).
+-- Good for this frame only: a body may be handed another rig.
+function EnemiesController.BonesOf(instanceId: number): { [string]: Bone }?
+	return Tomb.Hooks.BonesOf(instanceId)
+end
+
 -- Body `instanceId` makes its type's sound `name` from `at`, in place of the one it is making.
 EnemiesController.Say = Tomb.Say
 
@@ -3094,7 +3254,7 @@ Tomb.Hooks = {
 		local cf = if entity and isShown[instanceId] then EnemyWorld:get(entity, Components.CFrame) else nil
 		return if cf and cf.Position.X ~= FAR_AWAY_X then cf else nil
 	end,
-	BoneOf = function(instanceId: number, name: string): CFrame?
+	BonesOf = function(instanceId: number): { [string]: Bone }?
 		if not isAnimated[instanceId] then return nil end
 		local entity = EnemyWorldRef:Search(instanceId)
 		local model = if entity then EnemyWorld:get(entity, Components.Model) :: TData.TEnemyModel? else nil
@@ -3108,7 +3268,11 @@ Tomb.Hooks = {
 			end
 			Tomb.Bones[model] = bones
 		end
-		local bone = bones[name]
+		return bones
+	end,
+	BoneOf = function(instanceId: number, name: string): CFrame?
+		local bones = Tomb.Hooks.BonesOf(instanceId)
+		local bone = if bones then bones[name] else nil
 		return if bone then bone.TransformedWorldCFrame else nil
 	end,
 	PlayClip = function(instanceId: number, name: string, isLooped: boolean)
@@ -3353,10 +3517,8 @@ EnemiesController.OnStart = function()
 	for _, enemyData in DataCore.Enemies.All do
 		if not enemyData.Maps then Swap.Owe(enemyData) end
 	end
-	-- PreSimulation runs after the Animator has posed the rigs for the frame, so these root writes land last.
-	RunService.PreSimulation:Connect(frameLabel("EnemiesController", function(dt: number)
-		EnemyImpacts.BeginFrame()
-		debug.profilebegin("Enemies.rigs")
+	-- Each part timed apart, so that a benchmark on a phone says which of them the crowd costs.
+	local stepRigs = frameLabel("Enemies.rigs", function()
 		Swap.StepDoomed()
 		local budget = drainRigQueue(Tune.MAX_CLONES_PER_FRAME)
 		local unbuilt = if budget > 0 then table.remove(unbuiltRigs) else nil
@@ -3365,17 +3527,22 @@ EnemiesController.OnStart = function()
 			budget -= 1
 		end
 		refillReserves(budget)
-		Swap.Step()
-		debug.profileend()
-		update(dt)
-		debug.profilebegin("Enemies.blends")
-		stepBlends(dt)
-		debug.profileend()
-		debug.profilebegin("Enemies.legs")
-		stepLegs(dt)
-		debug.profileend()
+	end)
+	local stepSwaps = frameLabel("Enemies.swaps", Swap.Step)
+	local stepBodies = frameLabel("EnemiesRender", update)
+	local fadeBlends = frameLabel("Enemies.blends", stepBlends)
+	local walkLegs = frameLabel("Enemies.legs", stepLegs)
+	-- PreSimulation runs after the Animator has posed the rigs for the frame, so these root writes land last.
+	RunService.PreSimulation:Connect(frameLabel("EnemiesController", function(dt: number)
+		EnemyImpacts.BeginFrame()
+		stepRigs()
+		stepSwaps()
+		stepBodies(dt)
+		fadeBlends(dt)
+		walkLegs(dt)
 		Tomb.Step(dt)
 		if next(Loops.Owed) then Loops.Step() end
+		Tomb.SetFighting(EnemiesController.Count > 0)
 	end))
 end
 

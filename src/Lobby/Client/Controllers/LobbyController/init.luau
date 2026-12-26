@@ -305,6 +305,8 @@ local state: Types.TLobbyState = {
 	OrdersReady = source(0),
 	CanUpgradeWeapons = source(false),
 	CanUpgradeClasses = source(false),
+	HasNewCosmetic = source(false),
+	HasNewPiece = source(false),
 	CanBrew = source(false),
 	LevelsReady = source(0),
 	CallAt = source(-math.huge),
@@ -638,6 +640,7 @@ local function updateCover()
 
 	RangeController.SetCovered(isCovered)
 	DebugInfoController.SetCovered(isCovered)
+	Kept.Hold(isCovered)
 	updateControls()
 end
 
@@ -659,7 +662,8 @@ local function takeAvatar()
 	replaceCopy(state.Avatar, if copy then classAvatar.Bare(copy) else nil)
 end
 
-local function setClassesOpen(isOpen: boolean)
+-- `page`: the tab it opens on, CLASSES when nil.
+local function setClassesOpen(isOpen: boolean, page: Types.TClassesPage?)
 	-- Shut while covered: it has already left, so only the room, its blur and sound go.
 	if not isOpen and isClassesCovered then
 		isClassesCovered = false
@@ -681,7 +685,7 @@ local function setClassesOpen(isOpen: boolean)
 		-- The CHARACTER slab opens the screen on its own page and the player's own class, whichever was left up, the
 		-- description shut.
 		if isOpen then
-			state.ClassesPage("Classes")
+			state.ClassesPage(page or "Classes")
 			state.ClassesPageAt(-math.huge)
 			state.ClassesTabAt(-math.huge)
 			state.IsAbilityHelpOpen(false)
@@ -1412,6 +1416,13 @@ function LobbyController.ShowAbility(classId: number, slot: number)
 	end)
 end
 
+-- Opens the classes screen on COSMETICS, the locker on EMOTES with emote `id` played (EmoteToastController's TRY IT).
+function LobbyController.ShowEmote(id: number)
+	if state.IsClassesOpen() then return end
+	EquipmentController.ShowEmote(id)
+	setClassesOpen(true, "Cosmetics")
+end
+
 function LobbyController.CloseClasses()
 	setClassesOpen(false)
 end
@@ -1652,6 +1663,8 @@ local function isAnythingWaiting(): boolean
 		or state.LevelsReady() > 0
 		or state.CanUpgradeWeapons()
 		or state.CanUpgradeClasses()
+		or state.HasNewCosmetic()
+		or state.HasNewPiece()
 end
 
 local function update()
@@ -2197,8 +2210,7 @@ LobbyController.OnStart = function()
 	ghostLayer = layer
 
 	updateScale()
-	Workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(updateScale)
-	GuiService:GetPropertyChangedSignal("TopbarInset"):Connect(updateScale)
+	Theme.OnScreenChanged(updateScale)
 	-- The AFK world's panel hangs under the HUD's top row and comes and goes with it (nothing in the lobby).
 	AfkController.Mount({
 		IsCovered = LobbyController.IsCovered,
@@ -2229,7 +2241,6 @@ LobbyController.OnStart = function()
 	updateTopbarRoomRight()
 	Topbar.Dress(dailyIcon, {
 		IsSelected = DailyController.IsOpen,
-		HasBrackets = false,
 		Now = state.Now,
 		OnPress = stir,
 		IsShown = isTopbarShown,
@@ -2255,7 +2266,6 @@ LobbyController.OnStart = function()
 		:bindEvent("deselected", CodesController.Close)
 	Topbar.Dress(codesIcon, {
 		IsSelected = CodesController.IsOpen,
-		HasBrackets = false,
 		Now = state.Now,
 		OnPress = stir,
 		IsShown = isTopbarShown,
@@ -2278,7 +2288,6 @@ LobbyController.OnStart = function()
 	updateTopbarRightEdge()
 	Topbar.Dress(settingsIcon, {
 		IsSelected = SettingsController.IsOpen,
-		HasBrackets = false,
 		Now = state.Now,
 		OnPress = stir,
 		IsShown = isTopbarShown,
@@ -2323,8 +2332,12 @@ LobbyController.OnStart = function()
 		padActions[entry.Key] = entry.Action
 		padKeys[index] = entry.Key
 	end
+	Hud.Emotes.Build(function(key: Enum.KeyCode): boolean
+		return padActions[key] ~= nil
+	end, showNotice)
 	ContextActionService:BindAction("LobbyPadKeys", function(_, inputState, input: InputObject)
-		if inputState ~= Enum.UserInputState.Begin then return Enum.ContextActionResult.Pass end
+		-- As it goes down, or for the emote wheel's own key as a tap of it is let go.
+		if not Hud.Emotes.Acts(inputState, input.KeyCode) then return Enum.ContextActionResult.Pass end
 		-- In the range, the keys that step through its guns (the shoulders by default) and cast the class's abilities
 		-- are its own.
 		local value = input.KeyCode.Value
@@ -2401,6 +2414,8 @@ LobbyController.OnStart = function()
 		ColorRows = true,
 		GradientRows = true,
 		QuickColors = true,
+		EmoteSlots = true,
+		EmoteCards = true,
 		OutfitCards = true,
 		NumberField = true,
 		StageButtons = true,
@@ -2411,7 +2426,7 @@ LobbyController.OnStart = function()
 	local firstClass = GamepadController.FirstIn("Classes", classNames)
 	local firstOfPage = GamepadController.FirstIn(
 		"Classes",
-		{ "Cards>", "LockerCards>", "ColorRows>", "Box", "OutfitCards>", "Rail>", "Exit" }
+		{ "Cards>", "LockerCards>", "ColorRows>", "Box", "EmoteCards>", "OutfitCards>", "Rail>", "Exit" }
 	)
 	local function firstPiece(): GuiObject?
 		local name = EquipmentController.SelectedName()
@@ -2459,8 +2474,8 @@ LobbyController.OnStart = function()
 		Gui = "Classes",
 		Tabs = { First = "Tab1", Last = "Tab3" },
 		-- The pad walks the class list, the pieces, the slot tabs over them and the WEARING slots beside the avatar, and
-		-- on COSMETICS the locker's rail, slots, cards, colour rows, gradient switch and stops, quick colours,
-		-- outfits and the stage's buttons (walking onto a card or a tab picks it, a rail's section only A), and its number
+		-- on COSMETICS the locker's rail, slots, cards, colour rows, gradient switch and stops, quick colours, the
+		-- emotes' slots and cards, outfits and the stage's buttons (walking onto a card or a tab picks it, a rail's section only A), and its number
 		-- fields (a TextBox is no button, so never taken out of reach: left and right step one, Y resets it); every other
 		-- button is a key, from anywhere on the page. A equips (the class, the picked piece on or off, the locker's foot;
 		-- on a button of OWN_PRESS its own press), X levels up the ability on show, Y opens the ?, L2 / R2 walk the
@@ -2477,6 +2492,8 @@ LobbyController.OnStart = function()
 			"ColorRows",
 			"GradientRows",
 			"QuickColors",
+			"EmoteSlots",
+			"EmoteCards",
 			"OutfitCards",
 			"StageButtons",
 		},
@@ -2613,6 +2630,7 @@ LobbyController.OnStart = function()
 		},
 	})
 	GamepadController.Screen({
+		Name = "Queue",
 		IsOpen = function()
 			return state.CurrentPad() ~= 0 and not state.IsChoosing()
 		end,
@@ -2625,12 +2643,14 @@ LobbyController.OnStart = function()
 		ExitGui = "PadExit",
 	})
 	GamepadController.Screen({
+		Name = "Invite",
 		IsOpen = state.IsInviteOpen,
 		Close = actions.CloseInvite,
 		First = GamepadController.FirstIn("Invite", { "Here1", "Friend1", "AllFriends", "Exit" }),
 		Root = GamepadController.RootOf("Invite"),
 	})
 	GamepadController.Screen({
+		Name = "Invitation",
 		IsOpen = function()
 			return state.Invitation() ~= nil and state.InvitationGoneAt() < state.InvitationAt()
 		end,
@@ -2834,6 +2854,12 @@ LobbyController.OnStart = function()
 		end)
 		vide.effect(function()
 			state.CanUpgradeClasses(Classes.HasAnyOffer(state))
+		end)
+		vide.effect(function()
+			state.HasNewCosmetic(EquipmentController.HasNew("Cosmetics"))
+		end)
+		vide.effect(function()
+			state.HasNewPiece(EquipmentController.HasNew("Equipment"))
 		end)
 		vide.effect(function()
 			local held = DailyRewardsController.HeldGems()

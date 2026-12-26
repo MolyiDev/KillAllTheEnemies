@@ -392,6 +392,10 @@ end
 
 -- Its lamp's brightness now, written on a step of it.
 local function stepLight(show: TShow)
+	-- Lit and left so: nothing here moves it, and dozens stand.
+	if show.LightDoes == "Rest" and not isHiddenAt and show.Written == math.round(Tune.LIGHT * dim * 200) / 200 then
+		return
+	end
 	local light = show.Light
 	if not light.Enabled then return end
 	local age = clock - show.LightFrom
@@ -457,19 +461,26 @@ function mapCrystalsShow.Step(dt: number, scale: number)
 	brokenFloor.Step(slabs, scale)
 	table.clear(reusableParts)
 	table.clear(reusableFrames)
-	local count = 0
+	local camera = Workspace.CurrentCamera
+	meteorPieces.Watch(if camera then camera.CFrame else nil)
 	for _, show in shows do
+		local drawn = show.Drawn
+		if not drawn then continue end
+		if not isHiddenAt or not isHiddenAt(show.Spot.Middle) then stepDrop(show, drawn) end
+		stepLight(show)
+	end
+
+	local count = 0
+	meteorFx.Dress(true)
+	for _, show in shows do
+		-- A drop may just have ended it.
 		local drawn = show.Drawn
 		if not drawn then continue end
 		if isHiddenAt and isHiddenAt(show.Spot.Middle) then
 			-- Out of a scene's picture, its light and its glints with it.
-			stepLight(show)
 			continue
 		end
-		stepDrop(show, drawn)
-		stepLight(show)
 		local isCracking = show.Drop ~= nil and not show.Drop.IsLoose
-		meteorFx.Dress(true)
 		count = meteorPieces.Step(
 			drawn,
 			clock,
@@ -480,8 +491,9 @@ function mapCrystalsShow.Step(dt: number, scale: number)
 			reusableFrames,
 			count
 		)
-		meteorFx.Dress(false)
 	end
+	meteorFx.Dress(false)
+	meteorPieces.Watch(nil)
 	if count > 0 then Workspace:BulkMoveTo(reusableParts, reusableFrames, Enum.BulkMoveMode.FireCFrameChanged) end
 end
 

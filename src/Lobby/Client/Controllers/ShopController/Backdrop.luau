@@ -229,6 +229,15 @@ local THEMES: { [string]: TSet } = table.freeze({
 		Rise = { Kind = "Square", Count = 14, Speed = 30, Size = 14, Sway = 8, Colors = SWATCH_CHIPS },
 		Glints = 3,
 	},
+	-- The slots: the dot field with what goes in one falling through it.
+	OutfitSlot = {
+		Tile = DOTS,
+		Fall = { Kind = "Picture", Picture = EIcons.Hanger, Count = 7, Speed = 50, Size = 32, Sway = 14 },
+	},
+	EmoteSlot = {
+		Tile = DOTS,
+		Fall = { Kind = "Picture", Picture = EIcons.Emotes, Count = 7, Speed = 50, Size = 32, Sway = 14 },
+	},
 	-- The Shark Launcher's card, one look a bench variant (Parts.Looks.Shark; Cards.Shark draws the teeth and every
 	-- beat of the stage). The deep: caustic light rippling over the sea floor and shafts falling from the surface, a
 	-- shark's shadow passing far behind, motes drifting up.

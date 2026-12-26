@@ -9,7 +9,7 @@ fits two players is refused.
 **Using a server command takes your run off the leaderboards** (no kills or wave posted, no record, trophy or NEW
 BEST, achievement or badge), and silences the analytics: the whole squad's for that run, yours until you leave the server.
 The console says so the first time. Commands aimed at other players take their runs off too. `analytics`, `announce`, `ban`,
-`banuser`, `imacheater`, `kick`, `nav`, `reboard`, `resetdata`, `savebackup`, `savehealth`, `switch`, `titles`, `unban` and `unboard` don't count.
+`banuser`, `imacheater`, `kick`, `nav`, `reboard`, `resetdata`, `savebackup`, `savehealth`, `switch`, `titles`, `unban`, `unboard` and `visits` don't count.
 `imacheater` turns all of it back on, whatever you use.
 
 ## The admin panel
@@ -24,10 +24,30 @@ a moderator may do (BRING, GO TO, KICK).
 - **GIVE and TAKE**, beside the search, turns every card round: TAKE takes Gems, levels, shards, potions, weapons, classes,
   gear, cosmetics, bundles, passes and achievements away, starts orders over and clears passives. It goes back to GIVE
   when the panel shuts.
-- **EVERYTHING** (on PLAYER, pressed twice) gives all there is to own at once: every weapon and class at the top level, all
-  gear, cosmetics, gold skins, titles, passes and bundles (their Gems too). Nothing is put on them. Not the champions'
-  crowns and auras, which only a board's #1 keeps, nor shards, potions, orders and achievements, which have their own
-  cards. There is no one press to take it back.
+- **EVERYTHING** (on PLAYER, pressed twice) gives all there is to own at once: every mission open to Hell, every weapon
+  and class at the top level, all gear, cosmetics, gold skins, emotes, titles, passes and bundles (their Gems too). Nothing
+  is put on them. Not the champions' crowns and auras, which only a board's #1 keeps, nor shards, potions, orders and
+  achievements, which have their own cards. There is no one press to take it back.
+- **MISSIONS** (on PLAYER) opens a mission, or all of them, UP TO the difficulty picked, with no level to reach and no boss
+  to beat: the missions before it are finished for them, its own goal stays to do. The card says the hardest difficulty open.
+  TAKE starts it over, and every mission after it.
+- **INDEX** (on PLAYER, in the lobby) discovers a page or the whole index, or forgets it, plays the reveals again and puts
+  its prizes back.
+- **EMOTES and TITLES** (on GEAR; OWNED in a match) give each one whatever earns it, and TAKE takes back what was given: one
+  they earned stays. WHEEL SLOT opens the next slot of their emote wheel, OUTFIT SLOT (with the cosmetics) of their outfits. **GOLD SKINS** is at the end of the weapons.
+- **MISSION** (on MATCH) gives the run a mission, ends its stage, feeds or breaks its drill, cracks the T-Rex's armor, makes
+  Bravo's armor sure, or takes the mission off; RUN OVER ON A MISSION starts the run again on one, with its opening scene.
+  STORY SCENES plays any boss's, CHESTS AND SHOPS gives what the run sells, and MONSTER TACTICS and MAP CRYSTALS are with
+  the waves.
+- **TRY ON YOURSELF** (on PLAYER, in the lobby) is always for you, whoever is picked: the tutorial, days away, run results,
+  level rewards, achievements and titles again, the invite's gift, a market restock, the Starter Pack's time, the free
+  trial, a champion's crown, KEEP SCORE, and counting as Premium, as Roblox Plus or as somewhere with no paid random items.
+  KEEP SCORE is on MATCH too, with GO DOWN (down without ending the run).
+- **LUCKY DAPS** (on MATCH, and on PLAYER in the lobby): DAP NOW has a copy of you dap you, SUPER, MEGA or PLAIN, with
+  nobody else needed; NEXT DAP makes the next one with a player lucky for sure; A BOSS TO DAP brings one on to try them on.
+- **Boss moves** (on MONSTERS, in a match): every move of each boss on a card of its own, made next by the boss up, and
+  EXECUTION. **EQUIPMENT TRICKS** (on MATCH; on GEAR in the lobby, for the shooting range) sets off what you wear.
+- What is pressed to be watched (a dap, a boss and its moves, a story scene, a trick) shuts the panel by itself.
 - **PLAY AS** (on PLAYER) changes the class they play, in a run too: given first if it isn't theirs. The card of the class
   they play now says PLAYING.
 - **Weapons and classes** are given at the LEVEL picked (6 is the top), lower than they have too, and a run going takes
@@ -69,6 +89,10 @@ leaderboards; anything that helps their run takes them off. Yours comes off eith
 | `donate <robux>` | Studio only: donate as a tier's receipt would, into your save and onto TOP DONATORS, with the room's money show and your receipt, and the Donor Shades with the first |
 | `achievements finish <name\|all>` | Finish an achievement (or all) and pay it, with its notice in a match or its moment on the ORDERS screen's tab (no badge) |
 | `achievements unsee` / `achievements clear` | Play every finished one again on the tab's next look / forget them all |
+| `emote give <emote\|all> [who]` / `emote slot [who]` / `emote clear` | Give emotes for good, open the wheel's next slot, or take back all but what the save earns |
+| `emote luck <super\|mega>` | Your next dap comes out as that one |
+| `emote dap <super\|mega\|plain>` | A copy of you runs in and daps you now, with nobody else needed: in a match its slow motion, its blast and what it does to a boss are a real one's |
+| `gear slot [who]` | Open the next slot to save an outfit in, for good |
 | `trick <roar\|shield\|stomp\|impale\|jar\|trophy\|goober\|crystals\|hatch>` | Set off a worn piece's trick |
 | `plus on\|off\|reset` | Count as a Roblox Plus member or not |
 | `premium on\|off\|reset` | Count as Premium or not (AFK Gems) |
@@ -76,9 +100,10 @@ leaderboards; anything that helps their run takes them off. Yours comes off eith
 | `starterpack <seconds>\|clear` | How long your Starter Pack is still offered (its badge in the lobby, its card in the shop); `clear` forgets its clock, which starts again in the next lobby you load into. Holding it already, `take offer` it first |
 | `trials end\|clear` | End your free trial of COLORS (TRY on its card) now, its question coming in the lobby; `clear` also forgets it, so it can be tried again |
 | `policy on\|off\|reset` | Paid random items off (on) or allowed (off) |
-| `gift <thing> ... [who]` | Give something to keep: `weapon`, `class`, `gear` or `cosmetic` `<name\|all>`, `shards <type\|all> <amount>`, `potion <name\|all> <rarity\|random> <count>`, `order <daily\|weekly\|all> <place 1-5, or 0 for every one>` (finished and paid), `offer <name>` (a store bundle, pass or pack, shown as a gift from you), `achievement <name\|all>` (finished and paid as if earned, with its Roblox badge), `everything` (every weapon and class at the top level, all gear, cosmetics, gold skins, titles, passes and bundles with their Gems; not the champions' crowns and auras) |
-| `take <thing> ... [who]` | Take it away: the same, and `gems <amount>` and `levels <count>`. `order` starts them over (what they paid is kept), `potion ... random` takes any rarity, `offer` takes what came in it too, not its Gems; a pass bought with Robux comes back when they rejoin; `achievement` keeps what it paid and its Roblox badge, and refuses one whose goal they meet |
+| `gift <thing> ... [who]` | Give something to keep: `weapon`, `class`, `gear` or `cosmetic` `<name\|all>`, `shards <type\|all> <amount>`, `potion <name\|all> <rarity\|random> <count>`, `order <daily\|weekly\|all> <place 1-5, or 0 for every one>` (finished and paid), `offer <name>` (a store bundle, pass or pack, shown as a gift from you), `achievement <name\|all>` (finished and paid as if earned, with its Roblox badge), `mission <mission\|all> <difficulty>` (open up to that difficulty whatever their level and bosses, the missions before it finished), `title <title\|all>`, `emote <emote\|all>`, `goldskins`, `everything` (every mission open to Hell, every weapon and class at the top level, all gear, cosmetics, gold skins, emotes, titles, passes and bundles with their Gems; not the champions' crowns and auras) |
+| `take <thing> ... [who]` | Take it away: the same, and `gems <amount>` and `levels <count>`. `order` starts them over (what they paid is kept), `potion ... random` takes any rarity, `offer` takes what came in it too, not its Gems; a pass bought with Robux comes back when they rejoin; `achievement` keeps what it paid and its Roblox badge, and refuses one whose goal they meet; `mission <mission\|all>` starts it and every one after it over; `title` and `emote` take back what was given, never one earned |
 | `resetdata <who>` | Delete their saved data and kick them: they rejoin as a new player, off the leaderboards. Receipts stay, and passes they bought on Roblox come back as they rejoin. Roblox keeps a save's old versions for 30 days |
+| `visits <username> [count]` | What a player did the last times they played (3 visits, or `count`), and how they left each (Analytics.md). Here or gone; for one in a game on another server, `python3 tools/visits.py <username>` reads it |
 | `savebackup <username> show\|clear` | A save repaired as it loaded (damaged, a backup kept in it; the player is told in the lobby and the server logs an error): what was wrong and which parts the backup holds that the save does not, here or gone; `clear` drops the backup once nothing more is to be put back |
 | `savebackup <username> restore <part\|all>` | Put a part of the backup (as `show` names it), or all of it, back over what they hold now: what they did since in that part is lost; Entitlements, Receipts and GiftsOut are joined, never lost. A part whose backup is the damage itself (the wrong type) is refused: write a mended one with `set`. Refused while they are in a game on another server |
 | `savebackup <username> set '<part>' '<json>'` | Write a value into their save by hand, here or gone: `part` a top-level key or a dotted path, quoted (`'Loadout.Owned.Pistol'`: unquoted, the console reads the dots as its own indexing), the value JSON in single quotes (`'1500'`, `'"Pistol"'`, `'{"Step":3}'`, `'null'` to drop an optional key). Checked as any write is: the type its key must hold, what a DataStore can hold |
@@ -116,12 +141,12 @@ leaderboards; anything that helps their run takes them off. Yours comes off eith
 | `pause enemies\|spawns\|all\|reset` | Toggle a pause |
 | `timescale <scale>` / `timescale reset` | Speed the match up or down |
 | `tactics normal\|hard\|nightmare\|hell` | Make the crowd hunt as cleverly as that difficulty does (timed swings, cutting runners off, aiming ahead and covering escapes), the run's own difficulty and records left as they were |
-| `boss <name>` | Bring a boss on; `boss broken` and `boss crystal` are the T-Rex of Rescue Bravo and of Kill the T-Rex, `boss redqueen` Guard the Drill's. A Queen comes in her scene the first time in a run and in the Spider Cave alone, else in her Intro |
-| `bossmove <move>` | Make the boss do a move next |
+| `boss <name>` | Bring a boss on; `boss broken` and `boss crystal` are the T-Rex of Rescue Bravo and of Defeat the T-Rex, `boss redqueen` Guard the Drill's. A Queen comes in her scene the first time in a run and in the Spider Cave alone, else in her Intro. Refused while a scene plays (the pods' arrival too) |
+| `bossmove <move>` | Make the boss do a move next; refused with no boss up that has it |
 | `execute` | Die to the boss to see its execution |
 | `enemy spawn <name> [amount] [random]` | Spawn enemies round you (`true`: anywhere) |
 | `enemy clear` | Remove every enemy |
-| `horde <amount>` | Monsters of every kind climb out all over the map at once |
+| `horde <amount>` | Monsters of every kind climb out all over the map at once, the same ones on the same floors every time (the benchmark compares them) |
 | `nuke` | Blow up every monster, bosses too: the Nuke All without buying it |
 | `nav show [radius]` / `nav hide` | Draw the way enemies walk to you |
 | `nav stats` / `nav rebuild` | Nav grid numbers, flood every field again |
@@ -135,7 +160,7 @@ leaderboards; anything that helps their run takes them off. Yours comes off eith
 | `mission clear` | Take the mission off: the run is the waves alone again |
 | `mission armor` | Your next completed mission gives a piece of Bravo's armor you lack for sure (it is rolled as the pod takes you home) |
 | `mission fuel`, `mission down` | Guard the Drill: one cell of fuel for the drill standing, or break it down now |
-| `mission crack` | Kill the T-Rex: the piece of armor he is out with cracks (it pays nobody), or while he is up as the boss, his next piece breaks off. `mission next` brings his next ambush |
+| `mission crack` | Defeat the T-Rex: the piece of armor he is out with cracks (it pays nobody), or while he is up as the boss, his next piece breaks off. `mission next` brings his next ambush |
 | `mission scene <name>` | Play a story scene now, whatever mission the run has, and change nothing of the run: `brokenopening`, `brokenentrance`, `brokenending`, `crystalopening`, `crystalentrance`, `crystaldeath`; on the Spider Cave alone `queenopening`, `queenentrance`, `queenending`, `redopening`, `redentrance`, `redending`. One not fetched ahead waits for its pictures and sounds in black first, 4 s at most |
 | `siege <crystals>` | Give yourself this many crystals in the Crystal Siege standing and end it now as held, to see a prize step and its chest: 12 a Wooden Chest, 28 Rare, 50 Epic, 80 Legendary |
 | `pad <climb\|buy>` | The weapon pads: move your offer on to the next better weapon, or give you the one offered as if you had paid for it (WeaponPadService) |
@@ -176,13 +201,13 @@ leaderboards; anything that helps their run takes them off. Yours comes off eith
 | `levels pass` | Give or take the premium pass |
 | `levels reset` | Unclaim every level reward |
 | `comeback <days> [day]` | Come back as after that many days away, on that day of the daily streak: WELCOME BACK opens once nothing covers the lobby (3 days or more; the 14 days between two gifts are forgotten) |
-| `tutorial on` / `tutorial off` / `tutorial run` (the Lobby's) | Play the tutorial's lobby part again from its first gift: your UZI and your Decoy's levels go back to a new player's, everything else is kept / end it / all of it as a new player has it: sent to its run at once, then back here for the gifts (a live server only: Studio cannot teleport). The run itself is the Game place's `tutorial` |
+| `tutorial on` / `tutorial off` / `tutorial run` (the Lobby's) | Play the tutorial's lobby part again from its first gift: your UZI and your Decoy's levels go back to a new player's, everything else is kept / end it / all of it as a new player has it: sent to its run at once, then back here for the gifts. The run itself is the Game place's `tutorial` |
 | `titles give <title\|all> [who]` | Own a title without its goal (its name without spaces: `armyofone`) |
 | `titles new` / `titles clear` | Make every owned title NEW and its toast due again (it plays next visit) / take back every title given, seen and worn |
-| `index discover\|forget <name\|enemies\|potions\|events\|relics\|passives\|all>` | Discover or forget index entries (an event: met; a relic or a passive: found once) |
-| `index replay` | Replay the reveals |
-| `index unclaim` | Forget the prizes paid: each page pays again as it is looked at |
-| `index kills <enemy> <amount>` | Set an enemy's kills |
+| `index discover\|forget <name\|enemies\|potions\|events\|relics\|passives\|all> [who]` | Discover or forget index entries (an event: met; a relic or a passive: found once) |
+| `index replay [who]` | Replay the reveals |
+| `index unclaim [who]` | Forget the prizes paid: each page pays again as it is looked at |
+| `index kills <enemy> <amount> [who]` | Set an enemy's kills |
 | `potions shards <amount> [type\|all] [who]` | Give shards (the lab's and the black market's currency): basic, fast, explosive, heavy, armored, magic, boss |
 | `market [show]` | Print the black market's half hour and your six cocoons |
 | `market restock` | Roll yourself a restock, free (she spins it in while you are in her legs) |

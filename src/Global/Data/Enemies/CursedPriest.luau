@@ -31,9 +31,10 @@ local data: TData.TEnemy = {
 	Attacks = {
 		{
 			Kind = "Slam",
-			Range = 30,
+			-- Past where a runner (22 studs a second) is as it lands: nearer, it could never be thrown ahead of one.
+			Range = 42,
 			Delay = 1.8,
-			Cooldown = 3.5,
+			Cooldown = 6.5,
 			DamageScale = 1,
 			Radius = 6,
 			AtTarget = true,

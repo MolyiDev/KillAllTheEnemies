@@ -10,21 +10,25 @@ each measured by the game itself (src/*/Client/Bench) and, in Studio, by its Mic
         --hidden runs without: what the scripts and the UI cost is right, what the world costs to draw is missing.
     python3 tools/bench/bench.py phone <label> [--dumps] [--catch]
         Reads a bench running on the phone (adb logcat) until it is done: start it there with the console's `bench`
-        or the admin panel. --dumps fetches a MicroProfiler dump 1 s into every phase (tools/phone/mp.py); the dump
+        or the admin panel. --dumps fetches a MicroProfiler dump as every phase begins (tools/phone/mp.py); the dump
         hitches the phone, so read a phase's max and p99 from a run without it. --catch records every
-        phase's first frames and keeps the dump only when a frame of 200 ms or more fell in the phase (the phone's
-        profiler records the frames after it is asked, never those before).
+        phase through, CATCH_FRAMES at a time, and keeps only the dump a frame of 200 ms or more fell in (the phone's
+        profiler records the frames after it is asked, never those before). Each dump handed over is a hitch of its own.
         Cut short (the game closed, the cable out), it prints the word that starts the rest: `>` and the case it was in.
     python3 tools/bench/bench.py report <run.json> [top]       the worst cases, hitches and leaks
     python3 tools/bench/bench.py case <run.json> <name>        one case whole, with its timers
     python3 tools/bench/bench.py compare <before.json> <after.json> [over ms]
+    python3 tools/bench/bench.py unheard <run.json> ...        what the server can tell a client and did in none of these
+        Studio runs: what no case brings about (give it both maps' runs and the lobby's)
 
 Runs are saved in performance/bench/runs/. Studio must be on screen and the machine quiet (the run notes the load)."""
 import datetime
 import json
+import math
 import os
 import pathlib
 import re
+import signal
 import subprocess
 import sys
 import threading
@@ -33,16 +37,25 @@ import time
 HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 RUNS = ROOT / "performance" / "bench" / "runs"
-# --catch: frames recorded a phase, by its seconds and at most (each is about 45 KB of dump).
-CATCH_FPS = 25
-CATCH_FRAMES = 250
+# --catch: frames a recording, one after another through a phase (each frame is about 45 KB of dump).
+CATCH_FRAMES = 100
 # Two things end a bench nobody touches, and adb's touches count as a finger's: Samsung's Game Booster locks the touch
 # screen after 3 minutes and holds the game to 15 fps, then 5; Roblox drops the player after 20. One goes out between two
 # cases once TOUCH_SECONDS have gone by, or in the middle of a case that lasts past TOUCH_LATEST. A plain tap, which our
 # buttons do not take (they need a held press), high in the middle of the view.
 TOUCH_SECONDS = 60
+# Android's own words as it runs out of memory (it closes apps, and its system process hangs meanwhile): a freeze with
+# one of them in it, or in the second before, is the phone's and not the game's.
+PHONE_TROUBLE = re.compile(r"Slow dispatch took|Slow delivery took|Long monitor contention|memory pressure events were "
+                           r"skipped after a kill|triggerSource: TRIGGER_SOURCE_LMKD|No processes to kill with adj")
 TOUCH_LATEST = 150
 TOUCH_AT = "1200 300"
+# GB free for a playtest to begin with (it adds up to 4 to Studio's own), and under which one is stopped: at 5% free
+# `earlyoom` closes the biggest program, which is a Studio, unsaved work and all. One left open for hours of playtests grows
+# (19.9 GB on 2026-12-24, 7.7 just opened): past OLD_GB it is to be saved and opened again.
+START_GB = 6
+LEAST_GB = 2.5
+OLD_GB = 13
 sys.path.insert(0, str(ROOT / "tools"))
 
 STARTER = """local GlobalCommandsService = require(game:GetService("ServerScriptService").GlobalServer.Services.GlobalCommandsService)
@@ -57,6 +70,49 @@ repeat
 until not isRefused or os.clock() - from > 60"""
 
 
+# Counts every word the server sends to a client, by its event's name, so what no case brings about is found
+# (`unheard`). The networks' own tables, wrapped where a service calls them.
+EVENTS = """local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local GlobalServer = game:GetService("ServerScriptService").GlobalServer
+local counts = {}
+for _, module in { GlobalServer.Network, GlobalServer.NetworkMeta } do
+	for scope, events in (require(module) :: any).Server do
+		if type(events) ~= "table" then continue end
+		for name, event in events do
+			if type(event) ~= "table" or not event.FireAll then continue end
+			local key = `{scope}.{name}`
+			counts[key] = 0
+			if table.isfrozen(event) then continue end
+			for way, fire in table.clone(event) do
+				if type(fire) ~= "function" then continue end
+				event[way] = function(...)
+					counts[key] += 1
+					return fire(...)
+				end
+			end
+		end
+	end
+end
+local value = Instance.new("StringValue")
+value.Name = "BenchEvents"
+value.Parent = ReplicatedStorage
+while true do
+	value.Value = game:GetService("HttpService"):JSONEncode(counts)
+	task.wait(2)
+end"""
+
+
+def free_gb():
+    with open("/proc/meminfo") as info:
+        return next(int(line.split()[1]) for line in info if line.startswith("MemAvailable")) / 1024 / 1024
+
+
+def biggest_studio_gb():
+    """What the biggest Studio open takes, 0 with none."""
+    listed = subprocess.run(["ps", "-eo", "rss=,args="], capture_output=True, text=True).stdout.splitlines()
+    return max((int(line.split()[0]) for line in listed if "RobloxStudioBeta" in line), default=0) / 1024 / 1024
+
+
 def flag(name, default=None):
     for arg in sys.argv:
         if arg == f"--{name}":
@@ -66,16 +122,35 @@ def flag(name, default=None):
     return default
 
 
+dumping = threading.Lock()
+DUMP_FRAMES = 18
+
+
+def dump(label):
+    """One dump at a time; one lost is no reason to lose the run."""
+    import mp
+
+    if not dumping.acquire(blocking=False):
+        print(f"no dump of {label}: the one before it was still coming", flush=True)
+        return
+    try:
+        mp.fetch(label, DUMP_FRAMES)
+    except SystemExit as lost:
+        print(lost, flush=True)
+    finally:
+        dumping.release()
+
+
 TITLES = {"game": "Game - Roblox Studio", "lobby": "KILL ALL MONSTERS - Roblox Studio", "afk": "AFK - Roblox Studio"}
 STARTED = datetime.datetime.now()
 
 
-def save(label, where, records, start):
+def save(label, where, records, start, events=None):
     RUNS.mkdir(parents=True, exist_ok=True)
     path = RUNS / f"{STARTED:%Y-%m-%d_%H%M}-{where}-{label}.json"
     path.write_text(json.dumps({
         "Label": label, "Where": where, "At": STARTED.isoformat(timespec="seconds"),
-        "Start": start, "Load": os.getloadavg(), "Cases": records,
+        "Start": start, "Load": os.getloadavg(), "Cases": records, "Events": events,
     }))
     return path
 
@@ -100,10 +175,15 @@ def studio_run(place, label, only, keep, fast, allow_hidden, map_name=None):
     title = TITLES[place]
     if not allow_hidden and not is_on_show(title):
         sys.exit(f'"{title}" must be on a desktop on show (--hidden: the scripts\' cost alone)')
-    print(f"load {os.getloadavg()[0]:.1f}")
+    print(f"load {os.getloadavg()[0]:.1f}, {free_gb():.1f} GB free, the biggest Studio {biggest_studio_gb():.1f} GB")
+    if biggest_studio_gb() > OLD_GB:
+        print("that Studio has grown: save it and open it again soon, or the PC closes it when the RAM is full")
+    if free_gb() < START_GB:
+        sys.exit(f"under {START_GB} GB of RAM free: Studio could die in the playtest. Close a Studio or wait for the renders")
+    events = None
     saved_map = pick_map(studio, map_name) if map_name else None
     try:
-        studio.call("start_stop_play", {"is_start": True})
+        studio.play()
     except SystemExit as error:
         if map_name:
             pick_map(studio, saved_map)
@@ -123,13 +203,21 @@ return p ~= nil and p.Character ~= nil and p:FindFirstChild("PlayerScripts") ~= 
         studio.luau(f"""local script = Instance.new("Script")
 script.Name = "BenchStarter"
 script.Source = {lua_string(STARTER % json.dumps(only or ""))}
+local events = Instance.new("Script")
+events.Name = "BenchEventsProbe"
+events.Source = {lua_string(EVENTS)}
+events.Parent = game:GetService("ServerScriptService")
 script.Parent = game:GetService("ServerScriptService")
 return 1""", "Server")
         records = collect(studio, title, allow_hidden, lambda done: save(label, place, done, {"Only": only}))
+        try:
+            events = json.loads(studio.luau('return game:GetService("ReplicatedStorage").BenchEvents.Value', "Server"))
+        except (SystemExit, Exception) as error:
+            print(f"the server's words were not counted: {error}")
     finally:
         if not keep:
             try:
-                studio.call("start_stop_play", {"is_start": False})
+                studio.stop()
             except SystemExit:
                 pass
         if map_name and not keep:
@@ -143,7 +231,7 @@ return 1""", "Server")
                 print(f"ServerStorage.StudioMap is still {map_name}: put it back to {saved_map}")
         elif map_name:
             print(f"ServerStorage.StudioMap is {map_name} until you put it back to {saved_map}")
-    path = save(label, place, records, {"Only": only})
+    path = save(label, place, records, {"Only": only}, events)
     studio.close()
     report(path)
 
@@ -168,6 +256,9 @@ def collect(studio, title, allow_hidden, keep_so_far):
     records, quiet = [], 0
     while True:
         time.sleep(3)
+        if free_gb() < LEAST_GB:
+            print(f"only {free_gb():.1f} GB of RAM left: stopping before Studio dies")
+            return records
         try:
             size = studio.luau(f"""local folder = game:GetService("ReplicatedStorage"):FindFirstChild("BenchResults")
 local value = folder and folder:FindFirstChild("{len(records) + 1}")
@@ -223,8 +314,10 @@ def phone_run(label, with_dumps, catch=False):
     awake = phone.keep_awake()
     records, start, pieces, case, seen = [], {}, {}, "", set()
     caught = None
+    phase_at = time.monotonic()
     path = None
     is_done = is_cut = False
+    trouble_at, stalled = -math.inf, set()
     touched_at = time.monotonic()
 
     def touch(after):
@@ -252,6 +345,8 @@ def phone_run(label, with_dumps, catch=False):
             log = subprocess.Popen(["adb", "logcat", "-v", "raw", *follow], stdout=subprocess.PIPE, text=True,
                                    errors="replace")
             for line in log.stdout:
+                if PHONE_TROUBLE.search(line):
+                    trouble_at = time.monotonic()
                 # The client goes on with its cases without a server: none of them would mean anything.
                 cut = re.search(r"replicator disconnect reason to (\d+)", line)
                 if cut and start:
@@ -286,15 +381,25 @@ def phone_run(label, with_dumps, catch=False):
                     case = data["Case"]
                     data["Heat"] = heat()
                     start.setdefault("Heat", {})[f"{case} #{data['Pass']}"] = data["Heat"]
-                elif kind == "PHASE" and catch:
-                    caught = mp.record(re.sub(r"[^\w]+", "-", f"freeze {case} {data['Phase']}"),
-                                       min(int(data["Seconds"] * CATCH_FPS), CATCH_FRAMES))
+                if kind == "PHASE":
+                    phase_at = time.monotonic()
+                if kind == "PHASE" and catch:
+                    if caught:
+                        caught.stop()
+                    caught = mp.follow(re.sub(r"[^\w]+", "-", f"freeze {case} {data['Phase']}"), CATCH_FRAMES)
                 elif kind == "PHASE" and with_dumps:
-                    # Inside the phase: a case's set-up (the 740 rigs built) is over by then.
-                    time.sleep(1)
-                    mp.fetch(re.sub(r"[^\w]+", "-", f"{case} {data['Phase']}"), 30)
+                    # A dump is the frames after it is asked for: DUMP_FRAMES are 2.5 s of a phone's crowd, inside a phase of 4.
+                    # By a thread, or the words of the phases after it are read late and theirs show the next one.
+                    name = re.sub(r"[^\w]+", "-", f"{case} {data['Phase']}")
+                    timer = threading.Timer(0.3, dump, (name,))
+                    timer.daemon = True
+                    timer.start()
                 elif kind == "FREEZE":
-                    print(f"  FREEZE {case} {data['Phase']} {data['Ms']} ms", flush=True)
+                    is_phone = time.monotonic() - trouble_at < data["Ms"] / 1000 + 1.2
+                    if is_phone:
+                        stalled.add((case, data["Phase"]))
+                    print(f"  FREEZE {case} {data['Phase']} {data['Ms']} ms, {time.monotonic() - phase_at:.1f} s in{'  (the phone, short of memory)' if is_phone else ''}",
+                          flush=True)
                     if caught:
                         caught.keep()
                 elif kind == "RESULT":
@@ -303,6 +408,9 @@ def phone_run(label, with_dumps, catch=False):
                         continue
                     seen.add(key)
                     data["Heat"] = start.get("Heat", {}).get(f"{data['Case']} #{data['Pass']}")
+                    for phase in data["Phases"]:
+                        phase["IsPhone"] = (data["Case"], phase["Phase"]) in stalled
+                    stalled.clear()
                     records.append(data)
                     path = save(label, "phone", records, start)
                     skin = (data["Heat"] or {}).get("Skin")
@@ -318,6 +426,8 @@ def phone_run(label, with_dumps, catch=False):
     except KeyboardInterrupt:
         print("stopped here: what was read is kept", flush=True)
     finally:
+        if caught:
+            caught.stop()
         phone.restore_awake(awake)
     print(f"heat {heat()}", flush=True)
     if not is_done and case:
@@ -358,6 +468,11 @@ def baseline(run):
         skin = (record.get("Heat") or {}).get("Skin")
         print(f"  after {at:3d} cases  P50 {phase['P50']:5.1f}  CPU {cpu(phase):5.1f}"
               f"  memory {phase.get('MemoryMb', 0):5.0f} MB{f'  skin {skin}' if skin else ''}")
+    first, last = (turns[at][1]["Phases"][0].get("MemoryTags") for at in (0, -1))
+    if first and last:
+        kinds = sorted(set(first) | set(last), key=lambda kind: -last.get(kind, 0))
+        print("  what it is made of, MB, the first time and the last: "
+              + ", ".join(f"{kind} {first.get(kind, 0)} -> {last.get(kind, 0)}" for kind in kinds))
 
 
 def report(path, top=25):
@@ -383,7 +498,8 @@ def report(path, top=25):
     for name, p in sorted(rows, key=lambda r: -r[1]["Max"])[:top]:
         hitch = p.get("Hitch") or p.get("Profile") or {}
         ours = ", ".join(f"{k} {v:.0f}" for k, v in sorted((p.get("MaxLabels") or {}).items(), key=lambda i: -i[1])[:4])
-        print(f"  {p['Max']:6.1f}  over16 {p['Over16']:3d}  {name}   {ours or busiest(hitch.get('Worst'))}")
+        whose = "(the phone, short of memory)  " if p.get("IsPhone") else ""
+        print(f"  {p['Max']:6.1f}  over16 {p['Over16']:3d}  {name}   {whose}{ours or busiest(hitch.get('Worst'))}")
     print("\nleft behind (instances, Luau MB)")
     for name, p in sorted(rows, key=lambda r: -r[1]["InstancesAdded"])[:10]:
         print(f"  {p['InstancesAdded']:6.0f}  {p['LuauMbAdded']:6.1f}  {name}")
@@ -391,6 +507,20 @@ def report(path, top=25):
         print("\nmost memory (the whole game's, MB)")
         for name, p in sorted(rows, key=lambda r: -r[1].get("MemoryMb", 0))[:5]:
             print(f"  {p.get('MemoryMb', 0):6.0f}  {name}")
+
+
+def unheard(paths):
+    """The events no run of `paths` had the server send: each is a card, a show or a state no case brings about."""
+    total = {}
+    for path in paths:
+        for name, count in (json.loads(pathlib.Path(path).read_text()).get("Events") or {}).items():
+            total[name] = total.get(name, 0) + count
+    if not total:
+        sys.exit("none of these runs counted them (Studio runs since 2026-12-24 do)")
+    silent = sorted(name for name, count in total.items() if count == 0)
+    print(f"{len(total) - len(silent)} of {len(total)} events were sent; never:")
+    for name in silent:
+        print(f"  {name}")
 
 
 def show_case(path, wanted):
@@ -426,6 +556,8 @@ def compare(before, after, over=0.5):
 
 
 if __name__ == "__main__":
+    # Killed (a `timeout` round it), it still stops the playtest it started: one left up looked like somebody else's.
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit("cut off"))
     words = [a for a in sys.argv[1:] if not a.startswith("--")]
     if not words:
         sys.exit(__doc__)
@@ -438,6 +570,8 @@ if __name__ == "__main__":
         report(words[1], int(words[2]) if len(words) > 2 else 25)
     elif words[0] == "case":
         show_case(words[1], words[2])
+    elif words[0] == "unheard" and len(words) > 1:
+        unheard(words[1:])
     elif words[0] == "compare":
         compare(words[1], words[2], float(words[3]) if len(words) > 3 else 0.5)
     else:

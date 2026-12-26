@@ -19,14 +19,14 @@ local data: TData.TAbility = {
 	Levels = {
 		{ { Stat = "Duration", Label = "RIDE TIME", Value = 9 } },
 		{ { Stat = "Heal", Label = "SPARK HEALING", Value = 16 } },
-		{ { Stat = "ChargeKills", Label = "CHARGE", Value = 60 } },
+		{ { Stat = "ChargeKills", Label = "ABILITY KILLS TO FILL", Value = 60 } },
 		{
 			{ Stat = "Duration", Label = "RIDE TIME", Value = 10 },
 			{ Stat = "Radius", Label = "SPARK REACH", Value = 15 },
 		},
 		{
 			{ Stat = "Heal", Label = "SPARK HEALING", Value = 22 },
-			{ Stat = "ChargeKills", Label = "CHARGE", Value = 58 },
+			{ Stat = "ChargeKills", Label = "ABILITY KILLS TO FILL", Value = 58 },
 		},
 	},
 }

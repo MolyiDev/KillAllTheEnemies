@@ -12,6 +12,8 @@ local TOP_LABELS = 14
 local TOP_MAX_LABELS = 5
 -- The frames after a profiler snapshot hold the snapshot itself.
 local SKIPPED_AFTER_SNAP = 3
+-- A kind of memory (Enum.DeveloperMemoryTag) under this many MB is left out of a reading.
+local LEAST_TAG_MB = 4
 
 -- Stats' properties read each frame; one this engine build lacks is left out.
 local COUNTERS: { string } = {}
@@ -68,6 +70,19 @@ local function heaviest(from: { [string]: number }, most: number, scale: number)
 	end
 
 	return kept
+end
+
+-- What the game's memory is made of, in MB by kind; empty where the engine keeps no count of it (a phone: each ask
+-- there writes a warning instead, 130 a phase).
+local function memoryTags(): { [string]: number }
+	local tags = {}
+	if not Stats.MemoryTrackingEnabled then return tags end
+	for _, tag in Enum.DeveloperMemoryTag:GetEnumItems() do
+		local mb = Stats:GetMemoryUsageMbForTag(tag)
+		if mb >= LEAST_TAG_MB then tags[tag.Name] = math.round(mb) end
+	end
+
+	return tags
 end
 
 -- The next frames are not the game's.
@@ -171,6 +186,7 @@ function Meter.Stop(phase: string): Types.TReading
 		InstancesAdded = Stats.InstanceCount - instancesAt,
 		LuauMbAdded = gcinfo() / 1024 - luauMbAt,
 		MemoryMb = Stats:GetTotalMemoryUsageMb(),
+		MemoryTags = memoryTags(),
 	}
 end
 

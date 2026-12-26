@@ -20,7 +20,33 @@ local HEALTH = table.freeze({
 	{ Round = 60, Scale = 64 },
 })
 
+-- The bodies of a solo player's first waves, one entry a wave: fewer than Tune's line, which takes over after them. On that
+-- line from wave 1 a player on the first gun who skips (auto-skip) had 40 to 50 alive by wave 6, before the second gun
+-- could be bought (Balance.md section 9, "Fewer, slower monsters to start").
+local OPENING_COUNTS = table.freeze({ 5, 7, 8, 10, 13, 17, 21, 26, 31, 36, 41, 46, 52 })
+
+-- How many times its wave's health a boss of the first two ways has, by wave, in straight lines between these: up to the
+-- last gun's coming (GunsCore.LADDER_PRICES: about wave 17) nothing more, then enough that the first boss lasts against it;
+-- past the last of these LATER_BOSS_HEALTH alone (Balance.md section 9).
+local BOSS_HEALTH = table.freeze({
+	{ Round = 16, Scale = 1 },
+	{ Round = 20, Scale = 1.6 },
+	{ Round = 40, Scale = 1.36 },
+})
+
+-- How many times faster than in wave 10 a player's kills come, by wave, in straight lines between these: a kill's charge
+-- is divided by it (GetUltimateCharge), so an ultimate takes as long to fill in wave 60 as in wave 10. The jump is the
+-- last guns' coming; after it a wave's bodies and its seconds grow together (Balance.md section 15, "The ultimate's
+-- charge").
+local KILL_PACE = table.freeze({
+	{ Round = 1, Scale = 1 },
+	{ Round = 10, Scale = 1 },
+	{ Round = 22, Scale = 2.6 },
+	{ Round = 60, Scale = 3 },
+})
+
 local Tune = table.freeze({
+	-- Past OPENING_COUNTS.
 	BASE_COUNT = 6,
 	COUNT_PER_ROUND = 4,
 	-- Each extra player adds this share of a solo round (GDD 7: scale pressure for party size). A whole one (0.5 until
@@ -30,6 +56,8 @@ local Tune = table.freeze({
 	COUNT_PER_EXTRA_PLAYER = 1,
 	-- What an ability's damage was set against: health growing this much a wave all run long (GetAbilityScale).
 	ABILITY_HEALTH_PER_ROUND = 0.15,
+	-- What a kill no ability made (a gun's, a relic's, a trick's) charges the ultimate, against an ability's 1.
+	OTHER_KILL_CHARGE = 0.5,
 	-- Each extra player adds this share of a solo boss's health.
 	BOSS_HEALTH_PER_EXTRA_PLAYER = 0.75,
 	-- A boss has this many times more health, on top of its wave's, for every BOSS_EVERY waves past the BOSS_EVERY-th it
@@ -38,6 +66,9 @@ local Tune = table.freeze({
 	DAMAGE_PER_ROUND = 0.04,
 	SPEED_PER_ROUND = 0.01,
 	MAX_SPEED_SCALE = 1.4,
+	-- A body of wave 1 walks at this share of its speed, climbing evenly to all of it by OPENING_SPEED_ROUND.
+	OPENING_SPEED = 0.8,
+	OPENING_SPEED_ROUND = 10,
 	-- Rewards for a cleared round.
 	ROUND_GOLD = 25,
 	ROUND_GOLD_PER_ROUND = 5,
@@ -137,18 +168,23 @@ end
 -- Ordinary bodies in `round`, a boss's wave's too: its boss is brought on by its way (RoundService), not counted.
 -- `playerCount`: the players the wave is sized for (squadShare.Squad: an idle one is not).
 function RoundCore.GetCount(round: number, playerCount: number): number
-	local solo = Tune.BASE_COUNT + Tune.COUNT_PER_ROUND * (round - 1)
+	local solo = OPENING_COUNTS[round] or Tune.BASE_COUNT + Tune.COUNT_PER_ROUND * (round - 1)
 	return math.floor(solo * RoundCore.GetSquadScale(playerCount) + 0.5)
 end
 
--- A body's health in `round` (HEALTH); past the last of its waves the last line goes on.
-local function healthScaleOf(round: number): number
+-- `lines` at `round`; past the last of its waves the last line goes on.
+local function scaleOn(lines: { { Round: number, Scale: number } }, round: number): number
 	local index = 2
-	while index < #HEALTH and round > HEALTH[index].Round do
+	while index < #lines and round > lines[index].Round do
 		index += 1
 	end
-	local from, to = HEALTH[index - 1], HEALTH[index]
+	local from, to = lines[index - 1], lines[index]
 	return from.Scale + (to.Scale - from.Scale) * (round - from.Round) / (to.Round - from.Round)
+end
+
+-- A body's health in `round`.
+local function healthScaleOf(round: number): number
+	return scaleOn(HEALTH, round)
 end
 
 -- (health, damage, speed) multipliers for a body spawned in `round`. A boss also scales with the party, since it
@@ -156,6 +192,8 @@ end
 function RoundCore.GetScales(round: number): (number, number, number)
 	local step = round - 1
 	local speed = math.min(1 + Tune.SPEED_PER_ROUND * step, Tune.MAX_SPEED_SCALE)
+	local opening = math.min(step / (Tune.OPENING_SPEED_ROUND - 1), 1)
+	speed *= Tune.OPENING_SPEED + (1 - Tune.OPENING_SPEED) * opening
 	return healthScaleOf(round), 1 + Tune.DAMAGE_PER_ROUND * step, speed
 end
 
@@ -165,13 +203,21 @@ function RoundCore.GetAbilityScale(round: number): number
 	return healthScaleOf(round) / (1 + Tune.ABILITY_HEALTH_PER_ROUND * (round - 1))
 end
 
--- What a boss come in `round` takes: its summons' scale, times LATER_BOSS_HEALTH for every BOSS_EVERY waves past the
--- BOSS_EVERY-th. The wave's scale grows in a straight line while a player's damage grows faster (a gun step and the
+-- What one kill in `round` charges its killer's ultimate (TAbility.ChargeKills): 1 for an ability's to wave 10, less in
+-- later waves as kills come faster (KILL_PACE), and a share of that for any other kill.
+function RoundCore.GetUltimateCharge(round: number, isAbility: boolean): number
+	return (if isAbility then 1 else Tune.OTHER_KILL_CHARGE) / scaleOn(KILL_PACE, round)
+end
+
+-- What a boss come in `round` takes: its summons' scale, times BOSS_HEALTH's, and past its waves LATER_BOSS_HEALTH for
+-- every BOSS_EVERY waves past the BOSS_EVERY-th. The wave's scale grows in a straight line while a player's damage grows faster (a gun step and the
 -- cards), so on it alone every boss after the first would fall quicker than the one before (Balance.md section 9). By
 -- the wave, not by the bosses before: a squad whose bosses come early meets more of them, never tougher ones.
 function RoundCore.GetBossHealthScale(round: number, playerCount: number): number
-	local later = math.max(round - RoundCore.BOSS_EVERY, 0) / RoundCore.BOSS_EVERY
-	return RoundCore.GetSummonHealthScale(round, playerCount) * Tune.LATER_BOSS_HEALTH ^ later
+	local scale = RoundCore.GetSummonHealthScale(round, playerCount)
+	if round <= BOSS_HEALTH[1].Round then return scale end
+	if round < BOSS_HEALTH[#BOSS_HEALTH].Round then return scale * scaleOn(BOSS_HEALTH, round) end
+	return scale * Tune.LATER_BOSS_HEALTH ^ (round / RoundCore.BOSS_EVERY - 1)
 end
 
 -- What a boss's summons and young take on `round`: the wave's and the party's, never a later boss's extra, so a shield

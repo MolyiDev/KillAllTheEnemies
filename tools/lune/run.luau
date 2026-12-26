@@ -541,6 +541,13 @@ if isClass then
 	table.sort(lines)
 	print("the class: " .. table.concat(lines, "; "))
 	print(string.format("Gold on abilities: %.0f", worn.Spent / SEEDS))
+	-- How fast the ultimate's meter fills: RAWCHARGE wave seconds abilityKills gunKills.
+	for round = 1, LAST_WAVE do
+		local at = worn.Charging[round]
+		print(
+			string.format("RAWCHARGE %d %.2f %.1f %.1f", round, at.Seconds / SEEDS, at.Ability / SEEDS, at.Gun / SEEDS)
+		)
+	end
 	-- The time a lure, a wall or a throw buys, beside what it kills.
 	print(
 		string.format(

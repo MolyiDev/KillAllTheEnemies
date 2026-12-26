@@ -10,15 +10,16 @@ local EnemiesCore = {}
 -- moves it with room to spare (no Actors, no snapshot packing, no decoding), and every body can afford real
 -- behaviour - attacks with wind-ups, staggers, readable swings - instead of being a dot in a flow field.
 --
--- 740 ALIVE, AS SURVIVE A MILLION MONKEYS HOLDS (the user's, 2026-12-20). The engine renders 255 Highlights across the
--- whole DataModel, so only the bodies nearest a client's camera wear a rig with its hit-flash Highlight bound in, the
--- rest plain rigs, a body crossing the line swapping rigs by its root bone (EnemiesController's Swap; measured in
--- performance/crowd-740-2026-12-18: no rebuild, the server and the stream at 740 too). A far body shows no flash, glow
--- or outline until it comes near. Nothing else in the game may use a Highlight.
+-- 600 ALIVE (the user's, 2026-12-25, for every device's frame; 740 before, as Survive a Million Monkeys holds). The
+-- engine renders 255 Highlights across the whole DataModel, so only the bodies nearest a client's camera wear a rig
+-- with its hit-flash Highlight bound in, the rest plain rigs, a body crossing the line swapping rigs by its root bone
+-- (EnemiesController's Swap; measured in performance/crowd-740-2026-12-18: no rebuild, the server and the stream held
+-- at 740 too). A far body shows no flash, glow or outline until it comes near. Nothing else in the game may use a
+-- Highlight.
 --
 -- Spawning HOLDS at the cap rather than dropping (RoundService), so a stalled team faces a steady press instead
 -- of a round quietly deleting itself; the skip waits for a wave to finish spawning.
-EnemiesCore.MAX_ALIVE = 740
+EnemiesCore.MAX_ALIVE = 600
 
 -- Every positional query about enemies goes through here, on both sides. The rigs are useless for it: each body is a
 -- skinned MeshPart anchored at the origin with its root bone carrying the world CFrame, so raycasts and

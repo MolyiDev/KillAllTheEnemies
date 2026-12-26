@@ -4,6 +4,8 @@
 -- is written in steps, a few times a second. The Spider Queen's web and shell are bodies too; her entrances play on rigs
 -- of their own, the match's body waiting under the map until it is handed back.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local StarterPlayer = game:GetService("StarterPlayer")
+local isPosed = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.isPosed)
 local EnemiesController = require(script.Parent.Parent.Parent.Controllers.EnemiesController)
 local crystalRexLook = require(script.Parent.Parent.crystalRexLook)
 local Piece = require(script.Parent.Piece)
@@ -40,6 +42,11 @@ local Tune = table.freeze({
 	LONG_LOOK = 0.5,
 	-- The server's word on where he stands is waited for this many frames under the last black.
 	SETTLE_FRAMES = 4,
+	-- One that comes in part way is held unseen in its clip's first pose from this long before (isPosed): the red Queen
+	-- stood on the floor in her rest pose for the frame her clip was started in.
+	POSE_LEAD = 0.5,
+	-- And shown this long after it was to come in, whatever its bones say (a clip that never loads).
+	POSE_WAIT = 0.2,
 })
 
 type TLooks = { { At: number, Look: boolean | string } }
@@ -89,6 +96,8 @@ export type TBody = {
 	Strengths: { [SurfaceAppearance]: number },
 	Holder: Folder,
 	IsOn: boolean,
+	-- Whether its clip is on its bones: none of it is seen before.
+	IsPosed: boolean,
 }
 
 local function find(path: { string }): Instance?
@@ -283,6 +292,7 @@ function Body.New(data: Types.TBody, story: string, holder: Folder, isFew: boole
 		Strengths = {},
 		Holder = holder,
 		IsOn = false,
+		IsPosed = (data.At or 0) <= 0,
 	}
 	for _, name in data.Rigs do
 		local rig = if name == "Boss" then nil else newRig(name, story, data, holder, isFew, pace)
@@ -463,13 +473,37 @@ local function stepShine(body: TBody, track: Track.TTrack, t: number, hasChanged
 	end
 end
 
+-- Whether every rig of it that has a clip was posed by it in the last frame.
+local function isOnBones(body: TBody): boolean
+	for _, rig in body.Rigs do
+		if rig.Track and not isPosed(rig.Model) then return false end
+	end
+	return true
+end
+
+-- A body that comes in part way, before it does: its clip held at its first pose, nothing of it seen.
+local function stepAhead(body: TBody, t: number)
+	if t < body.At - Tune.POSE_LEAD then return end
+	for _, rig in body.Rigs do
+		local track = rig.Track
+		if not track or track.IsPlaying then continue end
+		playFrom(rig, 0)
+		track:AdjustSpeed(0)
+	end
+end
+
 -- A frame of him at the scene's second `t`.
 function Body.Step(body: TBody, t: number)
-	if not body.IsOn or t < body.At then return end
+	if not body.IsOn then return end
+	if t < body.At then
+		stepAhead(body, t)
+		return
+	end
 	local till = body.Data.Till
 	local isGone = till ~= nil and t >= till
 	local hasChanged = false
 	local own = t - body.At
+	if not body.IsPosed then body.IsPosed = own >= Tune.POSE_WAIT or isOnBones(body) end
 	for _, rig in body.Rigs do
 		local track = rig.Track
 		if track and body.At > 0 and not track.IsPlaying and not isGone then playFrom(rig, own) end
@@ -483,10 +517,12 @@ function Body.Step(body: TBody, t: number)
 					track.TimePosition = last
 					track:AdjustSpeed(0)
 				end
-			elseif math.abs(track.TimePosition - own) > Tune.DRIFT then
-				track.TimePosition = own
+			else
+				if track.Speed == 0 then track:AdjustSpeed(1) end
+				if math.abs(track.TimePosition - own) > Tune.DRIFT then track.TimePosition = own end
 			end
 		end
+		if not body.IsPosed then continue end
 		for _, mesh in rig.Meshes do
 			if stepMesh(mesh, t, isGone) then hasChanged = true end
 		end

@@ -281,16 +281,16 @@ function MapsCore.DifficultyRequirementText(
 	local values = { gate = wordOf(gate or 1), difficulty = wordOf(difficultyIndex) }
 	-- One sentence a boss, so a language words its own "first" and "second".
 	if MapsCore.UNLOCK_BOSSES[difficultyIndex] == 2 then
-		return filled(translate, "Kill the second boss of this mission on {gate} to play {difficulty}", values)
+		return filled(translate, "Defeat the second boss of this mission on {gate} to play {difficulty}", values)
 	end
-	return filled(translate, "Kill the first boss of this mission on {gate} to play {difficulty}", values)
+	return filled(translate, "Defeat the first boss of this mission on {gate} to play {difficulty}", values)
 end
 
 -- The same for its card, in two lines: the boss, and where.
 function MapsCore.DifficultyCardText(difficultyIndex: number): (string, string)
 	if not SwitchesCore.IsOn("Difficulties", MapsCore.DIFFICULTIES[difficultyIndex]) then return "CLOSED", "FOR NOW" end
 	local boss = BOSS_MARKS[MapsCore.UNLOCK_BOSSES[difficultyIndex]]
-	return `KILL {boss} BOSS`, `ON {string.upper(gateNameOf(difficultyIndex))}`
+	return `BEAT {boss} BOSS`, `ON {string.upper(gateNameOf(difficultyIndex))}`
 end
 
 -- What a refusal to join a locked map's party says (GDD 8: show the exact requirement), in a client's translation when

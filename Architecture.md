@@ -150,6 +150,18 @@ gift taken out of the inbox. Never for Gems, drops or a pass (`syncPasses` asks 
 - **A gift's steps**, each saved before the next starts: the pick (`PendingGift`), the receipt with `GiftsOut`, the
   receiver's inbox, their profile (a receipt of its own, `gift:<id>`), the inbox emptied. An offer the receiver's server
   does not know stays in the inbox.
+- **What can be given is `ShopCore.GIFTS`** (2026-12-25): the shop's offers, then the black market's weapons; the network's
+  offer indexes are in it. A slot and a market weapon say `HasOwnGrant`: bought for oneself they are granted by their
+  own service, and `ShopService` grants only the gift. Their products are `tools/shop/create_gifts.py`'s.
+- **A gift reaches a friend who is not in the server** (2026-12-25; run headless with crashes at each step, the list opened
+  in an AFK playtest, never paid for live): the absent friend's save is only read (is there one, do they hold it:
+  `checkPick`), never written, since their own server may hold it open; the inbox is theirs to take. A lobby they stand
+  in is told over MessagingService; else they take it as they next load into a lobby. **Never in a match**: nothing there
+  shows a gift, so one would come in silently. Refused: no friend, and never played (it could wait for ever).
+  **A pass that is a paid random item is never sold for somebody who may not have it, nor turned into Gems without the
+  giver knowing** (the user's, 2026-12-25): PolicyService answers only for players here, so its last word is kept in each save
+  (`TProfile.IsRandomRestricted`) and read for a friend who is away; no word yet is a no. Every refusal is an
+  `EGiftResult`, said on the row before anything is paid.
 - **Every key of one player's data is `User_<id>`** (`GlobalServer/Utils/userKey`: the profile, the gift and invite
   inboxes, every leaderboard), each write storing the id beside it, so Roblox deletes it by itself on a
   right-to-be-forgotten request once the universe's templates are published (`tools/rtbf/templates.py`, read off the
@@ -222,6 +234,7 @@ The kinds, and what a name in each does:
 | `Weapons` | as shown: `Eye Book`, `AK-47` | not sold, claimed, levelled, tried, in a cocoon or on a pad; its bundle leaves the shop | from the next run its tier is the starter |
 | `Classes` | `Lich`, `Mandrake` | not sold, raised or picked; its bundle leaves the shop | from the next run they are Human |
 | `Maps` | `MapsCore.LIST`'s Name: `Baseplate` | closed; a waiting party goes to the first map left on | a run on it plays out, then the lobby |
+| `Missions` | `Drill`, `Bravo`, `TRex` (`Crystals` stays on: a new player's only one) | CLOSED on the planet, not sold, and the story skips it; a waiting party goes to the host's furthest one open, one already on its way plays its map with no mission | a run plays out, then the lobby |
 | `Difficulties` | `Normal`, `Hard`, `Nightmare`, `Hell` | closed; a waiting party plays the next easier one | a run plays out |
 | `Enemies` | `Mummy`, `Egg Sac` (a boss's helpers too) | not spawned: what is still owed of a wave is drawn from the rest | those standing stay |
 | `Bosses` | `Skeleton T-Rex`, `Spider Queen` | the map's other boss takes its turns | one that is up stays |
@@ -248,6 +261,8 @@ once. A player whose class or weapon is off is told so once a visit, in the line
 | `AfkPay` | the AFK world pays nothing |
 | `Gifts` | no offer bought for somebody else; one paid for still arrives |
 | `Tricks` | worn pieces do nothing of themselves; their stats stay |
+| `Emotes` | none is played or answered, no slot of the wheel sold |
+| `LuckyDaps` | every dap is a plain one |
 | `Leaderboards` | neither posted nor read; crowns stay as they are |
 | `Executions` | a boss's kill is a plain down, no scene |
 | `StoryScenes` | the missions' story scenes: a run opens with its pods alone, a boss with an entrance comes in his Intro, one with an ending falls in his Death clip |
@@ -323,7 +338,7 @@ spawns or takes an id from a client asks `SwitchesCore.IsOn` beside `Enabled`.**
   and pays before the rest, and the waves go on from the countdown after it. Kills made while a boss is coming or up
   count for no way. **Anything keyed to the boss asks RoundService, never the wave number**: which boss is the run's
   count (`RoundCore.GetBoss(number)`, `RoundService.BossesBeaten`), its health its wave's
-  (`RoundCore.GetBossHealthScale`, `LATER_BOSS_HEALTH` for every 20 waves past the 20th, never for the bosses before:
+  (`RoundCore.GetBossHealthScale`: a line of its own to wave 40, `BOSS_HEALTH`, then `LATER_BOSS_HEALTH` for every 20 waves past the 20th, never for the bosses before:
   a squad meeting its bosses early meets more, never tougher ones), and a difficulty opens on its kill
   (`MapsCore.BossBest`: the boss's number times 20 into `TProfile.DifficultyBest`, which saves from before read the
   same; a clear writes nothing there now), **of the run's mission alone** (2026-12-22: `RoundService.MissionName`, set by
@@ -395,14 +410,15 @@ the console gives one (`mission crystals`). A run with none is survival as befor
 - **Bosses by mission** (2026-12-24): `TMission.Bosses` takes the map's place (`MapsCore`'s `Bosses`; the map's again where none of the mission's can come: `RoundCore.GetBoss`). Each mission has one, which comes back for as long as
   the run goes on, the Crystal T-Rex too (the user's: the Spider Queen after him "does not have any sense"), his armor whole again. The one
   answer to "which boss comes next" is `RoundService.NextBoss()` on the server and `Client/Utils/nextBoss.Of()` on the client. A boss with `TEnemy.VersionOf` (the Broken and the Crystal T-Rex) is the T-Rex to
-  whatever counts, pays, drops or lists (`DataCore.KindOf`): no page, no orders and no drops of its own. Two things tell them apart:
+  the orders, the drops and the titles (`DataCore.KindOf`). **The index lists each as itself** (the user's, 2026-12-25): the bosses its missions bring, with a card, kills and
+  a prize of their own (`IndexCore`), so the plain T-Rex, whom no mission brings, has none. Two more things tell them apart:
   **each version has an achievement of its own**, BONE TO PICK for the Broken one (he gets away) and EXTINCT for the Crystal one's death (`TProfile.BossFights` counts a version under its own name
   beside the boss's, and every total passes those by), so each waits, out of 100% and off the index's page, until a mission has that version; and the
   analytics log each by its own name, so their fight times never mix.
 - **The mission is told as it is chosen** (`Missions.State` before the first run begins, so its opening is fetched under the loading screen) and
   begun with `RoundService.OnRunBegan`, before the first countdown, so the map is as the mission has it at the landing. The HUD's plate, its
   banner and GOOBER's `Brief` still wait for wave 1 (`MissionsController.Goal`, `tellBegun`).
-- **Kill the T-Rex** (`Kinds/TRex`, 2026-12-24, `Enabled = false`): a stage is one ambush of about 15 s for one piece of armor (tail, back,
+- **Defeat the T-Rex** (`Kinds/TRex`, 2026-12-24): a stage is one ambush of about 15 s for one piece of armor (tail, back,
   head), at `StageRounds` while the wave goes on (`BossService.BeginAmbush`, `Tags.Ambush`: never a round's boss, never killed). It is the
   exception to "apart from the events", being seconds long: he comes with none on or due (`EventsService.IsBusy`), holds them and the pod off
   (`HoldForMission`), and as a boss's way fills he goes under while the boss waits for his body to be gone
@@ -413,14 +429,22 @@ the console gives one (`mission crystals`). A run with none is survival as befor
   the party's scale and 1 / 1.15 / 1.3 / 1.5 by difficulty: 6 to 12 s of the average solo player's free guns on Normal. A crack pays an
   event's pot, split by damage. On the wire it shares `CrystalHealth` and `CrystalBroken` with the giant crystals
   (`MissionsController/PieceEvents`; speed 0 is his). `tools/lune/trexmission.luau` plays eleven paces of it.
-- **Rescue Bravo** (`Kinds/Bravo`, `Troopers`, 2026-12-24, `Enabled = false`): the four stand shut in giant crystals from the landing and the breaker falls 3 s
+- **Rescue Bravo** (`Kinds/Bravo`, `Troopers`, 2026-12-24): the four stand shut in giant crystals from the landing and the breaker falls 3 s
   after wave 1 opens (`breakerTune.SITES`: a place of its own a map, on the dig the tutorial's own, the trader's stall moved aside for the whole mission (`StoryScenesCore.ShopBy`, `arenaMap.MoveStall`); else open floor near the squad). A stage is one of them: three carriers (the wave's draw at 4 times its
   health, glowing in the breaker's blue, each with a piece of its key), each kill's piece flies in by itself, and the third begins an opening of 14.4 s
   (`breakerTune`'s beats, both sides read them) in which the crystal raises the dead (`Tags.Cursed`: no Gold), more of them each opening, and the last two answer a strike with a Stone Colossus that is the wave's own body (`breakerTune.ANGER`; on the wire a `BravoRaised` with its last word true, 0.5 s before he climbs out). Only kills move it, a carrier taken
   off with no kill comes again, and it cannot be lost. A trooper freed pays a Gold Zombie's pot and walks with a player for the rest of the run: **no body in the ECS**, only a
   place the server moves over that player's flowfield and sends 10 times a second (`BravoMoves`), so nothing targets or hurts them. **Their damage is a share of the
   squad's**: 10% each of what it has dealt lately, with a floor, banked while they have nothing in sight, credited to the player they follow. Drawn by
-  `Client/Utils/breakerShow` (crystals, breaker, key), `breakerAnswer` (the crack a Colossus comes by), `breakerCharge`, `breakerRay`, `breakerBlast`, `breakerFrames`, `breakerPieces`, `bravoAllies` (the four, shut in by `bravoShut`, which the tutorial's field shares). A kind
+  `Client/Utils/breakerShow` (crystals, breaker, key), `breakerAnswer` (the crack a Colossus comes by), `breakerCharge`, `breakerRay`, `breakerBlast`, `breakerFrames`, `breakerPieces`, `bravoAllies` (the four, shut in by `bravoShut`, which the tutorial's field shares).
+  **Each trooper out acts a scene on the spot** (2026-12-24, `Utils/bravoHome`: `Acts` the films' acting engine, `Stage` one scene as it plays, `Kit` its effects, one module a trooper; films and brief
+  `Assets/cinematics/bravo_home/`, `INGAME.md` how it stands in the code): nobody's camera or controls are taken and nothing in it is worked out from a player but a head turned to the nearest. Its ground
+  (where they land and end, `Shared/Utils/bravoOut`) is read by both sides, so the server stands them where the scene leaves them until `bravoOut.FREE`, and the acted body goes over to the live one in 0.32 s.
+  Doc stays by Kane's crystal from his own until it opens (`Troopers.Post`), for the two's dap: left palms at arm's length, **never an embrace** (the user's); small dead come up round them and its blast takes them
+  (`Kinds/Bravo.raiseForDap`, `blowDap`), on it the card SQUAD BRAVO IS BACK TOGETHER! (`Announce`'s `DEEDS.Bravo`).
+  **The first rest with all four out begins with the group hug and GOOBER's photo** (`RestService.stepHug`, `Shared/Utils/bravoHug`, the clients' `ReunionController`, `bravoHome/Hug` playing `HugScene`), the match held 11.65 s, then the pods.
+  **They go home with the last ones** (`PodService.Extract` with everybody in it: `bravoHome/Home`, 17 s, four more pods) and **see off whoever leaves early** (`bravoHome/SeeOff`: whoever stays keeps their own camera, the four stay on);
+  both are played by `PodController/Farewell`, on the Fossil Dig alone (`PodCore.HomePods`). A kind
   that stands things where a story scene's camera looks answers `SetHidden` (`StoryScenesController` calls it round every scene).
 - **It is apart from the run's events** (the user's, 2026-12-16: "it should be something apart and have the events on top of it"; it took
   their one slot for its first day). `MissionsService` steps its kind itself; an event, the upgrade pod or a boss comes
@@ -487,8 +511,8 @@ the client is told by one message, `Missions.StoryScene` (the scene, the boss's 
   the wave has over the spots pours in. Skipped or not alike. A body told of under a held match gets no packet: the client stands it facing the
   nearest player itself (`EnemiesController`'s `StandHeld`), or it would snap round with the first one.
 - **An opening's pods are the squad's** (the user's, 2026-12-24): one a player, each where that player stands after it. The server picks the places
-  (`StoryScenesCore.Pods`: the scene's own, or empty for the map's kept ones by the squad's size) and sends them with the scene; the client draws
-  those and leaves out the jolts of the rest. With places of its own (Rescue Bravo: round his hole, he bolts between them, so the map's kept ones will not
+  (`StoryScenesCore.Pods`: the scene's own, or empty for the map's kept ones by the squad's size) and sends them with the scene and who sits in each; the client draws
+  those, each with a copy of its player in the seat (`storyScene/Arrivals` on `PodController/Riders`; they came down empty until 2026-12-24), and leaves out the jolts of the rest. With places of its own (Rescue Bravo: round his hole, he bolts between them, so the map's kept ones will not
   do) the landing has been seen: `PodService.Arrive` stands the squad there facing the monsters and `PodController`'s `landSeen` stands this client's own body too (the
   server's word came after the view was given back, which then looked away from them) and gives the view back as the pods leave. At the kept ones (the cave) the arrival's last beat still plays: a pod there stands behind its player, and the view would come back inside it.
 - **What the T-Rex's scenes leave on the dig stays for the run** (the user's, 2026-12-24; `Client/Utils/storyRemains`, by `StoryScenesController`'s `MARKS`): his
@@ -515,7 +539,7 @@ the client is told by one message, `Missions.StoryScene` (the scene, the boss's 
   plays, so the light the scene gives back is the day.
 - **The Spider Queen's six** (Break the Crystals, Guard the Drill; 2026-12-24) need her cave (`IsBound` in `StoryScenesCore`: her webs, her den, its roof): anywhere else she comes in her Intro and falls in her Death clip,
   with her slow motion. Which scene a boss has here and now is asked of `StoryScenesCore.EntranceOf` / `EndingOf`, **never of its kit's `EntranceScene`**. The red Queen (`RedQueen`, 105) is the Spider Queen
-  in another body (`VersionOf`: her clips' set and sounds, no page or drops of her own), with a fight of her own (below).
+  in another body (`VersionOf`: her clips' set and sounds, no drops of her own but the Egg Sac), with a fight of her own (below).
   Her kills are paid 34 studs from where she falls (`Tune.RESTS`): the stall's and the pods' held ground is under her, where no chest may rise.
 - **The Red Queen's own fight** (in the Game place since 2026-12-24) is told apart by `TEnemyBoss.Swings`, never by her `AnimationSet`, which stays "Spider". The server's is
   `Server/Utils/redQueen`; the client's `BossController/RedQueen`, over `redQueenFx` (thread, swing, crash), `redQueenEggs` and `redQueenHaul`. Where she is on her thread is `BossesCore`'s on both sides. Her silk is red through `spiderFx.SetSilk`, set each frame she is there and given back once the last of it
@@ -1337,7 +1361,7 @@ untouchable picker (the old `Tags.Picking`, `TimeService.SetHeld` and `RoundServ
   through the Body's glow map, and each card shows HOT +1 and a fuse, doused one after another as it cools (VFX.md 88).
   Each player sees their own cards; a player with nothing on it sees its doors shut. Prompts are made on the client
   (`UpgradePod1`-`4`, house look through `PromptController.Draw`): F, a pad's L3 (X and the face buttons are abilities
-  and the jump), held 0.25 s, 6.5 studs, line of sight on (the pod's parts take no ray). The reroll face's die is the
+  and the jump), held 0.25 s, 10 studs from the vase (`PROMPT_REACH`; the server allows `POD_REACH`, 18 from the pod's middle), line of sight on (the pod's parts take no ray). The reroll face's die is the
   Dice Cup's own (`Die1` of its model, squared by `diceFx.CUBES`, grown to 2.3 studs). Filmed offline by `Assets/effects/upgradepod/preview.sh`; VFX.md 88 and 89.
 
 #### ChestsService (the chests on the map and the bosses')
@@ -1749,7 +1773,10 @@ weapon.
 
 **AbilityService** + **AbilitiesCore**: classes (`Data/Classes`, two abilities and an ultimate each, listed from
 `Data/Abilities`; everybody is Human until a class is picked, `TProfile.SelectedClass`). The client sends a slot and its
-aim (`Abilities.Cast`); cooldowns, the ultimate's meter (kills, never time) and every effect are the server's. Console:
+aim (`Abilities.Cast`); cooldowns, the ultimate's meter (kills, never time) and every effect are the server's. What a kill charges is
+`RoundCore.GetUltimateCharge`'s: 1 for an ability's (dealt through the field's `Damage` or `DamageOne`, which
+`abilitiesArena` marks), half for any other (a gun's, a relic's, a trick's), each less in later waves as kills come faster
+(Balance.md section 15, "The ultimate's charge"). Console:
 `ult` fills the meter. PlanAbilities.md has each class's design.
 
 - **Kinds**: one module a `TAbilityKind` in `AbilityService/Kinds` and one in `AbilityController/Kinds` (the contracts
@@ -1775,6 +1802,12 @@ aim (`Abilities.Cast`); cooldowns, the ultimate's meter (kills, never time) and 
   A thrown Decoy is the inflatable doll (`ReplicatedStorage.Models.Decoy`, Studio-owned in all three places,
   Models.md 106), a block one standing in while it is missing. It stands in one of eleven poses, two of them dances (`Utils/decoyPose`, Animations.md 60), picked from
   its decoy id so every client shows the same one and two throws in a row differ: no network change.
+  **What it did is marked over the heads, for its thrower alone** (2026-12-25): a pink "!" over each monster it fooled, nearest
+  the doll first and never two at once (`Utils/decoyMarks`: 10 at most, 4 on the lowest graphics, 0.09 s apart), and NOT FOOLED
+  over a boss that ignores it. The server says who (`Abilities.DecoySeen`, unreliable): the bodies whose target the lure was in
+  the crowd's first step with it (`SetLure`'s `onSeen`, `tick.Watched`), and `BossService.Unfooled`, a boss behind its shield or
+  wise to decoys for longer than the doll stands. Drawn by `DamageNumbersController.ShowMark` on the numbers' own labels, with
+  damage numbers off too. A story's doll (`Decoy.Keep`) marks nobody. Film: `Assets/effects/decoymarks/preview.sh Crowd|Boss`.
 - **A kind that picks a body aimed at** sends the point on the body the crosshair is on (`WeaponController.AimOnBody`,
   through the kind's `AimAt`), never the first body along the head's line (a camera above sees past the one in front:
   Potion Toss).
@@ -1953,6 +1986,9 @@ boss's look and rarity, with no bonus (Balance.md 11). Console:
 - A whole look travels as one `EquipmentCore.TDress` (`PackDress`: a look Id a slot, then each look's paint and ADJUST),
   the locker's every change sent as `Equipment.Dress` and checked by `CanWear`; `Equipment.Looks` answers with what is
   owned, worn, painted and saved as outfits.
+- **The Animal Box's looks** (`TCosmetic.Animal`, `GlobalClient/Utils/animalBox`; models `Models.AnimalBox`, templates `Effects.AnimalBox`, sounds `Sounds.Cosmetics.<look>`): each body read once a frame, each look's motion
+  (`Motions/`) moving its own joints (`Rig`, a Motor6D a part). A blow, a coin and a boss are told to it (`Cue`, `SetBoss`). The Ghost Fox, the Turtle Surf and the Snake Body are movements: their motion lays the whole
+  body out, handed to `BodyPoseController` as a seat (`AbilityController/Movements/AnimalRides`). How one is sent up again: `Assets/models/CosmeticBoxes/AnimalBox/README.md`, "In the game".
 - **ADJUST** moves a Head or Extra look (`EquipmentCore.ADJUSTS`, the weld's C0 past its attachment and its size;
   `equipmentPieces.Attach`), saved by look, with the STYLE PASS (Paint and ADJUST, below). Up to nine **outfits** (`TEquipmentSave.Outfits`, never the class): one slot
   free, the rest bought one at a time with one developer product (`EProducts.OutfitSlot`,
@@ -1960,9 +1996,14 @@ boss's look and rarity, with no bonus (Balance.md 11). Console:
 - **An aura is a cosmetic of its own slot** (`TCosmetic.Aura`: the Lich's through `doomFx`, a champion's through
   `championAura`, the Collector's toys through `GlobalClient/Utils/toyParade`, all put on by `EquipmentWearController`), `TCosmetic.Picture` its card's picture, as it has no model
   (the screen's avatar wears it in the dressing room, `EquipmentWearController.StageAura`; a story's viewport draws no
-  particles). A bundle's cosmetic goes on into an empty slot of its place as it is given
-  (`EquipmentService.GiveCosmetic`), and a cosmetic added to a bundle reaches those who got it before as they load
-  (`ShopService`).
+  particles). A cosmetic added to a bundle reaches those who got it before as they load (`ShopService`).
+- **Nothing given is put on by itself** (the user, 2026-12-25: a #1 who played for hours never found where the crown came
+  off), but a class's own looks as it is picked, and a gun. What is given is kept as new (`TEquipmentSave.New`, by Name) and
+  told by `Equipment.Unseen`, before the Sync and Looks that hold it: CHARACTER, the tab (EQUIPMENT for a piece, COSMETICS
+  for a cosmetic), the rail's section or the filter wear "!" and the card NEW, which stays until the screen shuts; a grid
+  on show marks its new ones seen (`Equipment.Seen`). A receipt that gave something to wear (`TReceipt.Wears`) has EQUIP
+  beside AWESOME! and a line that says where it is changed: `Equipment.PutOn` puts all of it on, a leaderboard's prize in the
+  place of another's. Check: `tools/lune/newlooks.luau`.
 
 **Paint and ADJUST (the STYLE PASS**, ShopCore's `"Colors"`, `ColorsCore.PASS`; COLORS until 2026-12-20, when it took
 ADJUST too; Models.md section 63 has each model's slots and calls).
@@ -2347,7 +2388,9 @@ films' mounts (`mounts.sh`), so a change here is filmed as it is.
   Gangnam then 67 into its pop (`SetDances`, `decoyFx`); the door's beat throws it for them only if no press came
   through. It pops a little after the hand back (`setOff`). The
   intro opens on the dig as the loading screen lifts: the server says the run is the tutorial as soon as it knows
-  (`Tutorial.Coming`, from `SetOn`), and the screen is held for the dig's and the landing's own sounds (6 s at most). The
+  (`Tutorial.Coming`, from `SetOn`), and the screen is held for the dig's and the landing's own sounds (6 s at most)
+  and until squad Bravo's kit and guns are painted (`bravoSquad.IsDrawn`, 20 s at most: their images fetched as
+  pictures, then drawn once, as a SurfaceAppearance comes in only once drawn). The
   station's studs, the sky in its windows and the map on its screen do too, four pieces for 3 s each (`StationController/Ghosts`, and again under the escape for the photo's windows): nothing else on the dig wears them, and the cut to the room is a hard one. The
   planet, a minute away, streams in unseen under the dig (`Planet.WarmUnder`, three shells at a time); waited for in the
   black it was 4 s of it on every join (2026-12-22: 4.0 s -> 0.2 s, in Studio). Only an intro opening in space (`station
@@ -2420,19 +2463,35 @@ films' mounts (`mounts.sh`), so a change here is filmed as it is.
 - Not built: the first join's teleport. The avatar is copied from the character, so worn pieces drawn outside it
   (`wornLooks`) are not on the commander (a light it carries, a class aura, is).
 
-#### A new player's way in (LobbyTutorialService, 2026-12-21; not played live: Studio cannot teleport)
+#### A new player's way in (LobbyTutorialService, 2026-12-21; the teleport redone 2026-12-25, into the tutorial in Studio)
 
 A profile with no run played (`GlobalServer/Utils/hasPlayed`) and `Tutorial.Step` 0 is sent from the lobby straight to
 the tutorial's run, before it has seen the lobby: its client is told the step `Sent` and holds its loading screen
-(`LoadingGate.IsHeld`, no skip), and once any pre-roll ad is past the server reserves a Game server of theirs alone and
+(`LoadingGate.IsHeld`, no skip), and once that client has said it is ready the server reserves a Game server of theirs alone and
 teleports them with a token saying `IsTutorial` (`TJoinData`), which `MatchService` reads before anything of the run is set
 up (`TutorialService.SetOn`: the Human, nothing kept). The join's own loading screen is the teleport's cover
 (`TeleportCoverController`: a second cover closed in over the same title). There, `PodController.EndHold` lets the
 arrival's black go as the intro takes the screen; left to run out, it hid the intro's first 12 s and then put the HUD up
 over it (only `tutorial on`, a restart, had ever played it).
 
-Never a player kept from playing: three tries a join (18 s each with no teleport started), three joins in all
-(`Tutorial.Sent`), the `Tutorial` switch, Fossil Dig switched off, or RETURN TO LOBBY in it (`TutorialService.Decline`:
+**Nobody is sent on from the lobby before their client says it can be** (`LobbyTutorialService.WaitReadyAsync`: its
+loading screen is drawn, `ESeen.Ready`, any pre-roll ad is over, and 2 s more; a friend's match invite waits on it too, its
+screen held over the lobby by `Hold`).
+`Player.Presence` is not enough: it says Connected as the place is in, just before our own start holds the client for
+seconds, and a client teleported there can freeze for good. A player sat 15 minutes on the bare first cover (2026-12-25;
+the likely cause, not proven). One that never says so is never sent.
+
+The teleport is `TeleportAsync` onto a `ReservedServerId` made for the trip, the same at every try. **A teleport may
+neither start nor fail** (2026-12-25: a new player sent on three joins and never in it, the second try refused as "already
+in progress"), and the call itself may not come back: 30 s with no answer lets them into the lobby (`TutorialMissed`:
+`NoAnswer`), and only one Roblox says has failed is tried again. A late one may still take them.
+`lune run tools/lune/lobbytutorial.luau "$PWD"` plays each of these. **Studio plays a teleport now, by `TeleportAsync`
+alone**: the playtest goes on in the other place (`tutorial run` there; it resets the UZI and the Decoy of the Studio
+save). The pads, PLAY AGAIN and a friend's invite (`LobbyService`, `MatchService`) still use `TeleportToPrivateServer`,
+which Roblox no longer supports: to be moved once this one has run live.
+
+Never a player kept from playing: three tries a join, three times in it in all (`Tutorial.Arrivals`, counted by the
+Game place, so a teleport that never gets there costs nothing), the `Tutorial` switch, Fossil Dig switched off, or RETURN TO LOBBY in it (`TutorialService.Decline`:
 on to the lobby's gifts, never sent back) leave them in an ordinary lobby. A friend's match invite wins: they go to it,
 and a match that takes nobody sends them to the tutorial after all (`LobbyService`'s `sendToMatch`). The onboarding
 funnel is told every step on the way (Analytics.md). `tutorial run` in the lobby plays all of it as a new player does.
@@ -2780,9 +2839,11 @@ The rules are in CLAUDE.md; this is the detail behind them.
   going past a Mummy is hit 7% of passes before, 70% on Normal, 100% on Hell; one who turns away as it starts is
   not); a body with a clear line cuts a runner off up to `Lookahead` seconds ahead (none when it is already ahead of
   them, Reynolds' pursuit); a warned attack on a target goes where a runner who keeps on will be and its partners
-  take the other escapes in turn (stopping, either turn), never two on one spot and never the way back
+  take the other escapes in turn (stopping, either turn), never two on one spot and never the way back,
+  and none of them while where the run leads is out of its `Range`, which has to be past what a runner covers in the wind-up
   (`warnings.luau`: a moving player was never hit before); a long wind-up round the body starts as a runner comes on
-  (the Colossus's slam); a Charge turns up to `ChargeLeadDeg` toward where its target is going.
+  (the Colossus's slam); a Charge turns up to `ChargeLeadDeg` toward where it meets its target's run. Every lead, the bosses' too, goes
+  by `Utils/runAhead` (`EnemyMovementService.AheadOf`): the smoothed run is 0.35 s late on a turn, and it makes up for it.
 - **The stream**: `Enemies.Positions` carries an `EnemyPacker` buffer, reliable and whole (an unreliable event's
   ~1,000-byte payload limit would force chunking): a 9-byte absolute record or a 6-byte delta from the last position
   sent, at most 2,299 bytes at 255. Both ends keep that last position per id (the server's per-player `sentQ` in
@@ -2871,7 +2932,7 @@ The rules are in CLAUDE.md; this is the detail behind them.
     which decides nothing. A friend coming in starts the time over, `CHOOSE_MOST` in all. The host's own ladder opens a mission
     (`MissionsCore.LockOf`: the one before it finished, its goal and its boss, then its level or its Robux); whoever is invited comes whatever theirs. The host gone, the next member picks with time of their own.
   - **The countdown's two buttons** (`ChangeCountdown`, the host's alone): +15s once a party, which a party that fills then leaves alone;
-    START NOW while more than 3 s are left.
+    START NOW, shown while more than 3 s are left, launches the pods on the press.
   - **A mission not open yet** is on the planet under a padlock and can be put on the page; the foot says why it is shut: the mission to
     finish first (a press goes to it), the level, or the level beside UNLOCK NOW and its Robux.
   - **A mission bought** (2026-12-24, played in a Lobby playtest by probe, the purchase itself stood in for): `BuyMission` asks the
@@ -2907,7 +2968,8 @@ The rules are in CLAUDE.md; this is the detail behind them.
     head tag while near and drawn (`HeadTagController`, not on the Low tier), the locker while TITLES is up (only the
     rows in the window), the toast while it is up. A blackletter face is written in title case (`IsTitleCase`).
   - **Shown in three places**: the head tag (`HeadTagController/Tag`, the user's pick of four mock-ups,
-    `Assets/ui/titles/preview/headtag-ideas.png` B: nothing behind it, the title on top, the class's card, the name
+    `Assets/ui/titles/preview/headtag-ideas.png` B: nothing behind it, the title on top, the class's shield (on no plate since
+    2026-12-25, `Lettered.Picture`; its flash, light and echo are its white twin's), the name
     and VIP in one centred row, the level, the kills and the best wave under it, all lined in ink, from
     `Profile.Public`; a title put on
     stamps down lit white, one taken off fades, LEVEL UP drops over it), the cosmetics locker's TITLES section
@@ -2942,9 +3004,12 @@ The rules are in CLAUDE.md; this is the detail behind them.
   each passive a relic-shaped record whose Id is `Parts.PASSIVE_IDS` past its upgrade's (`Parts.RELICS_BY_ID`), so the
   two pages share the relics' state and only `init.luau` turns the ids back for the network.
   - **What is on each page is `IndexCore`'s** (global), for the screen, the claims, the titles and the achievements alike.
-    **A page asks only for what can be met today**: a boss is on it once an enabled mission plays a map with it in
-    `MapsCore`'s `Bosses`, and what comes only in its fight (`TEnemy.ComesWith`: the Egg Sac, the Spiderling, the Fossil
-    Guard) with it. The Spider Queen comes in by herself the day a mission's map has her.
+    **A page asks only for what can be met today**: a boss is on it once an enabled mission brings that very
+    body (`TMission.Bosses`, or its map's in `MapsCore`), and what comes only in its fight (`TEnemy.ComesWith`: the Egg Sac, the
+    Spiderling) with it. BOSSES is the Spider Queen, the Red Queen, the Broken and the Crystal T-Rex (2026-12-25).
+    **MONSTERS and BOSSES stand in the order the game brings them** (the user's, 2026-12-25): the story's first mission each comes
+    in (`MissionsCore.STORY`), then its `IntroRound` there; a mission moved or added reorders them by itself. FOUND IN is
+    `IndexCore.MapsOf`: only maps a mission is played on.
   - **Each discovery pays once, by itself as its page comes up**, or with CLAIM ALL for the pages not on show
     (`Index.Claim`, a page, 0 for the whole index): the server works out what waits from the profile, writes
     `TProfile.IndexClaimed` ("Monsters:Mummy"), pays in one write and answers with what it paid, in the order asked.
@@ -2952,7 +3017,7 @@ The rules are in CLAUDE.md; this is the detail behind them.
     `IndexController/Claims` asks, holds the Gems and XP back from the HUD and plays the answer; `Prize` is a card's part.
   - **A whole page's prize is its achievement's** (`TPage.Achievements`), paid by `AchievementsService` as it is finished and
     never claimed: MONSTER EXPERT, SEEN IT ALL, POTION MASTER, RELIC HUNTER, POWERED UP, and on BOSSES each boss's own
-    (BUG SPRAY; the T-Rex has two, BONE TO PICK and EXTINCT). CURATOR is the whole index (`IndexCore.WHOLE`).
+    (BUG SPRAY, BONE TO PICK, EXTINCT; the Red Queen has none, her fall counts for BUG SPRAY). CURATOR is the whole index (`IndexCore.WHOLE`).
   - **A page that grows takes nothing back**: a goal with `KeptBy` (`TitlesCore.TGoal`) stays met once that achievement is
     finished, so its title stays and it is never paid again; the new entry is one more to claim.
   - **The look for the whole index is the Collector Aura** (`Data/Cosmetics/CollectorAura`), CURATOR's `Cosmetic` in
@@ -2961,7 +3026,7 @@ The rules are in CLAUDE.md; this is the detail behind them.
     land), `Seats`, `Kit`, `Toy` and `Types` beside it; `MatchController` says when
     a monster is left (`SetFight`) and the toys climb onto their player (VFX.md 118). Its instances
     (`Models.IndexAura`, `Effects.IndexFx`) go in the three places with `Assets/effects/index_aura/put_in_places.py`; a place
-    without them draws nothing. The index itself still says nothing of it: its place is under
+    without them draws nothing. The index shows it as the whole index's prize, under
     COMPLETION's bar.
 
 #### The leaderboards
@@ -2995,8 +3060,8 @@ a total.
   no third statue.
 - **A board's #1 wears its crown and its aura** (a head cosmetic and an aura cosmetic with `TCosmetic.Leaderboard`: the
   red Kills Crown and Kills Aura for any MOST KILLS board, the blue Wave ones for any HIGHEST WAVE one, the purple Grand
-  ones for one of each at once). The lobby gives both as it reads them #1 (`EquipmentService.HoldCosmetic`, each worn as
-  it is new, the crown's receipt played by `ShopController` off `Leaderboards.Crowned`) and takes both back, the slot's
+  ones for one of each at once). The lobby gives both as it reads them #1 (`EquipmentService.HoldCosmetic`, never put on:
+  the receipt's EQUIP does it, and one lost and won back stays off; the crown's receipt played by `ShopController` off `Leaderboards.Crowned`) and takes both back, the slot's
   look left empty, once its boards say otherwise and `LeaderboardsCore.CROWN_HOLD_SECONDS` (a day) have passed since a
   lobby last saw them #1 (`TEquipmentSave.CosmeticsHeldUntil`). A champion's aura is drawn by
   `GlobalClient/Utils/championAura` in both places (fed by `EquipmentWearController`; the kit `Effects.LeaderboardFx` is
@@ -3094,7 +3159,7 @@ learns of them until they land. A list of prizes on screen is `UI/PrizeParts`, a
 
 #### Achievements and badges (2026-12-16: run headless and rendered, not playtested; five badges exist on Roblox)
 
-Forty-seven goals finished once and for good, the third tab of ORDERS, each with a Roblox badge (`AchievementsCore.LIST`;
+Fifty-one goals finished once and for good, the third tab of ORDERS, each with a Roblox badge (`AchievementsCore.LIST`;
 UI.md, "Kill All The Monsters: ACHIEVEMENTS"; Balance.md section 17).
 
 - **Goals are the titles'** (`TitlesCore.TGoal`, counted by `TitlesCore.ProgressOf` for both): worked out from what the
@@ -3321,7 +3386,8 @@ the floor, its `Clouds` shell turned by the client.
 
 ### Analytics
 
-`Analytics.md` lists every event and what it answers. `AnalyticsEventsService` (global, all three places) is the one
+`Analytics.md` lists every event and what it answers. What one player did, and why they left, is in their save
+(`VisitsService`, `VisitsCore`, the client's `VisitController`; Analytics.md, "Why somebody left"). `AnalyticsEventsService` (global, all three places) is the one
 way to Roblox's AnalyticsService; a failure in it never reaches who called.
 
 - **Gold** is counted where it changes: `EconomyService.AddGold` and `TrySpendGold` take an `EEconomySources` and an item.
@@ -3377,6 +3443,23 @@ The console's commands to press instead of type, in both places, for whoever the
   that failed, and the real thing never pays it again; one the console's `achievements finish` gave is stamped and
   badged, not paid twice. Take leaves the prizes and the badge (Roblox has no way for a game to take one back), and
   refuses one whose goal the profile meets: the next judge would finish and pay it again.
+- **Missions** go through `gift mission` / `take mission` (`savedThings.OpenMissions` and `ForgetMissions`), in both places.
+  Opening writes what playing there would have: every mission before it finished (goal and boss), each one's level passed
+  over with the mark a purchase leaves (`IsBought`), and the bosses killed that open its difficulties. So the lock's own
+  rules (`MissionsCore.LockOf`) are asked as ever, nothing else has to know of it, and a better best is never lowered. Its
+  own goal is left to do. Forgetting takes every mission after it too. `SaveCommandsService.OnMissionsChanged` sends the
+  lobby's mission map again. What reads a mission's `IsDone` counts one finished so (Bravo's gives the dap).
+- **Titles and emotes** given are the save's `Granted`: `take` removes that and says so when the goal itself is met. One
+  title given alone is toasted, several are not.
+- **`IsWatched`** is an action pressed to be seen (a dap, a boss and its moves, a story scene, a trick): the panel shuts itself as the answer comes.
+- **Pictures are the thing's own** (`potion.Icon`, `shard.Icon`, the shop's for an offer, the Index's for its pages), never a
+  white one tinted: the panel kept a plain bottle and shard after every other screen had each one's picture.
+- **DAP NOW** (`emote dap`) is `EmotesService.DapAlone`: a pair of the same player twice, there and on the wire; each client
+  draws the copy (`EmotesController`'s `joinCopy`), and the match's part takes it as any lucky dap.
+- **`Target = "You"`** is an action on whoever presses it, whoever is picked (`AdminCore.NeedsPlayers` is false): the
+  commands that only read their runner (`comeback`, `results`, `market`, `crown`, `pad`, ...).
+- **Check**: `lune run tools/lune/admin.luau "$PWD"` (every card's command is in its place, words fit their buttons, a
+  mission unlocked is open at level 1 and shut again when taken, a full save fits in `Admin.Holdings`' 500).
 - **Passives** run `passive <name> <value> who`: the panel's PERCENT is divided by 100 for a share. What a card shows is
   `passives.Console` (the Game place's `runHoldings`), what was set by hand, not the sum of every source.
 - **What a player has** is `AdminCore.Holdings`: one number a key, out of their profile, the keys being the actions' own
@@ -3389,7 +3472,8 @@ The console's commands to press instead of type, in both places, for whoever the
   slot keeps its cooldown and the meter its kills), `playas` through `EquipmentService.ChangeClass` and
   `AbilityService.Reload` (what they placed breaks, the meter starts again). The weapon and class cards give through
   `level`, at the LEVEL picked.
-- **EVERYTHING** (`gift everything`) is three writes: weapons, gold skins, classes and titles (`savedThings`), then
+- **EVERYTHING** (`gift everything`) is three writes: weapons, gold skins, classes, titles, emotes and the missions, open to
+  Hell (`savedThings.GiveEverything`), then
   `EquipmentService.GrantAll`, then `ShopService.GivePasses`, which leaves out of a bundle what the first two gave (a gun
   owned would be refunded in Gems) and shows no receipt. Only `Enabled` content; titles are given as told already, or
   the lobby would toast each.

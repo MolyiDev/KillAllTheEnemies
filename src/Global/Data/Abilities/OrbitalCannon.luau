@@ -24,7 +24,7 @@ local data: TData.TAbility = {
 	Levels = {
 		{ { Stat = "Duration", Label = "LASTS", Value = 8.5 } },
 		{ { Stat = "BossShare", Label = "BOSS DAMAGE", Value = 0.003 } },
-		{ { Stat = "ChargeKills", Label = "CHARGE", Value = 105 } },
+		{ { Stat = "ChargeKills", Label = "ABILITY KILLS TO FILL", Value = 105 } },
 		{ { Stat = "Radius", Label = "BEAM SIZE", Value = 8.5 } },
 		{ { Stat = "BossShare", Label = "BOSS DAMAGE", Value = 0.004 } },
 	},

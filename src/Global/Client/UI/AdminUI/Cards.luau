@@ -161,7 +161,6 @@ local function card(
 				Size = function()
 					return Components.PictureBox(if words() ~= "" then Layout.PICTURE_UNDER_TAG else Layout.PICTURE)
 				end,
-				ImageColor3 = action.Tint,
 				ImageTransparency = function()
 					return if isOut() then 0.6 else 0
 				end,

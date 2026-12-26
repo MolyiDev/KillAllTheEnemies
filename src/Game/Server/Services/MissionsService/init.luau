@@ -21,6 +21,7 @@ local RoundService = require(script.Parent.RoundService)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local MapsCore = require(ReplicatedStorage.GlobalShared.Core.MapsCore)
 local MissionsCore = require(ReplicatedStorage.GlobalShared.Core.MissionsCore)
+local SwitchesCore = require(ReplicatedStorage.GlobalShared.Core.SwitchesCore)
 local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
 local Bravo = require(script.Kinds.Bravo)
 local Crystals = require(script.Kinds.Crystals)
@@ -138,11 +139,23 @@ function MissionsService.Lay()
 	if kind and kind.Lay then kind.Lay() end
 end
 
--- The mission the next run is for, by its data's Name (nil or one unknown or switched off: none).
-function MissionsService.Choose(name: string?)
+-- Whether `data` was switched off live while its party was on the way. Never of a run that has begun: it plays out.
+local function isOffOnArrival(data: TData.TMission): boolean
+	return not hasBegun and not SwitchesCore.IsOn("Missions", data.Name)
+end
+
+-- The mission the next run is for, by its data's Name (nil or one unknown or switched off: none). `isTest`: one not in the
+-- game yet too (the console's `restart`).
+function MissionsService.Choose(name: string?, isTest: boolean?)
 	local data = if name then missionNamed(name) else nil
-	chosen = if data and data.Enabled then data else nil
+	local isPlayed = data ~= nil and (isTest or (data.Enabled and not isOffOnArrival(data)))
+	chosen = if isPlayed then data else nil
 	if not hasBegun then send() end
+end
+
+-- The live switches have come, after the party's choice was read: one that is off is let go, and the run has none.
+function MissionsService.DropIfOff()
+	if chosen and isOffOnArrival(chosen) then MissionsService.Choose(nil) end
 end
 
 -- The mission this server's runs are for, by its data's Name (nil: none): what PLAY AGAIN's new run takes on.

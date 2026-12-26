@@ -3,7 +3,7 @@
 --   rur-native render --headless --offline --rojo <lobby.project.json without its comments> \
 --     --story tools/uimatt/Cosmetics.story.luau --viewport 1920x1080 --scale 1 --background 40,40,60 --time 1.5 \
 --     --controls '{"Moment": "Head"}' --dir <out>
--- Moment: Head (HEAD, the Witch Hat and the horns worn, ITEMS), Wear (the Lich Crown put on the third head slot 0.2 s
+-- Moment: Head (HEAD, the Witch Hat and the horns worn, ITEMS, the horns NEW, an emote and an aura not seen: "!" on the rail), Wear (the Lich Crown put on the third head slot 0.2 s
 -- in: it falls into its slot and its card rings), Extras (EXTRAS, the Bull Tail worn), Body, Aura (the Lich Aura
 -- worn), Movement (MOVEMENT on Glide, Broom Ride picked and locked: the Witch is not owned), Colors (the Witch Hat's
 -- COLORS, its HAT slot a gradient Violet to Pink, BOTTOM picked, four colours in RECENT), Tryon (the same without the COLORS pass: the foot
@@ -13,8 +13,13 @@
 -- once on the second 0.2 s in), Delete (the second deleted 0.2 s in: its picture blows away), Random (RANDOM pressed 0.2 s in:
 -- the slots flicker), Turned (the avatar turned off the front 0.2 s in: FRONT lights), Titles (TITLES: eleven owned,
 -- Legend worn, two of them NEW), TitleWear (Titles, then Riptide worn 0.2 s in: its row punches; the title over the
--- head stands in the dressing room only, so it is not drawn here). The stage is the viewport's (no dressing room offline), the avatar the
+-- head stands in the dressing room only, so it is not drawn here), Emotes (EMOTES: the four slots, three owned with
+-- ROCK, PAPER, SCISSORS NEW, the DAP locked), EmotePicked (a slot picked), EmoteLocked (the DAP's card pressed 0.2 s in:
+-- refused), EmoteEquip (ROCK, PAPER, SCISSORS off the wheel, put in its empty slot 0.2 s in), EmoteOff (WAVE taken off
+-- 0.2 s in), EmoteSwap (WAVE and 67 change places 0.2 s in), EmoteHeld (a full wheel, every slot asking for
+-- the emote held), EmoteSale (the four diagonals for sale, calling 0.2 s in; the other moments are with their sale switched off), EmoteBuy (the lower right one bought 0.2 s in), EmoteFull (all eight slots open, five of them empty), EmoteMore (HUSS, FLOSS and the others, COPY ME locked and pressed). The stage is the viewport's (no dressing room offline), the avatar the
 -- equipment story's blocky stand-in.
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local StarterPlayer = game:GetService("StarterPlayer")
@@ -91,11 +96,15 @@ end
 local vide = require(ReplicatedStorage.Packages.vide)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local Icons = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Icons)
+local EmoteWheelArt = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.EmoteWheelArt)
 local BakedLooks = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.BakedLooks)
 local Showcase = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Showcase)
 local dressingRoom = require(StarterPlayer.StarterPlayerScripts.Client.Utils.dressingRoom)
 local EClassesIds = require(ReplicatedStorage.Types.Enums.Data.EClassesIds)
 local EEquipmentIds = require(ReplicatedStorage.Types.Enums.Data.EEquipmentIds)
+local EmotesController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.EmotesController)
+local EmotesCore = require(ReplicatedStorage.GlobalShared.Core.EmotesCore)
+local EEmotesIds = require(ReplicatedStorage.Types.Enums.Data.EEmotesIds)
 local Classes = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.LobbyController.Classes)
 local EquipmentParts = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.EquipmentController.Parts)
 local EquipmentScreen = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.EquipmentController.Screen)
@@ -135,6 +144,23 @@ local SWAPS = {
 	[Icons.SHOWCASE] = ROOT .. "Showcase.png",
 	[Icons.SHOWCASE_FLOOR] = ROOT .. "ShowcaseFloor.png",
 }
+-- A wheel with none of its diagonals bought: what its four open slots hold, clockwise from the top.
+local function wheelOf(up: number, right: number, down: number, left: number): { number }
+	local shut = EmotesCore.CLOSED
+	return { up, shut, right, shut, down, shut, left, shut }
+end
+
+-- The emote wheel's sheets, by the number of slices.
+for count, art in EmoteWheelArt do
+	for page in art.Pages do
+		art.Pages[page] =
+			`file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/emotes/sheets/EmoteWheel{count}_{page}.png`
+	end
+end
+-- Every page of the icons, those above and any added since.
+for page, image in Icons.PICTURE_PAGES do
+	SWAPS[image] = `file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures{page}.png`
+end
 -- The gloss faces' baked atlas pages: without them every baked card, plate and slab draws as its glow alone.
 for page, image in BakedLooks.Pages do
 	SWAPS[image] = `file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/baked/BakedPage{page}.png`
@@ -173,10 +199,18 @@ local function swapImages(root: Instance)
 		end
 	end
 
-	for _, instance in root:GetDescendants() do
+	-- A picture that changes on its label (an emote landing in a slot) is swapped again.
+	local function follow(instance: Instance)
 		swap(instance)
+		if not instance:IsA("ImageLabel") then return end
+		instance:GetPropertyChangedSignal("Image"):Connect(function()
+			swap(instance)
+		end)
 	end
-	root.DescendantAdded:Connect(swap)
+	for _, instance in root:GetDescendants() do
+		follow(instance)
+	end
+	root.DescendantAdded:Connect(follow)
 end
 
 -- A blocky R6 body in plain colours, its root at the origin, with the attachments an R6 body carries for accessories.
@@ -256,6 +290,17 @@ return {
 			"Turned",
 			"Titles",
 			"TitleWear",
+			"Emotes",
+			"EmotePicked",
+			"EmoteLocked",
+			"EmoteEquip",
+			"EmoteOff",
+			"EmoteSwap",
+			"EmoteHeld",
+			"EmoteSale",
+			"EmoteBuy",
+			"EmoteFull",
+			"EmoteMore",
 		},
 	},
 	story = function(props)
@@ -305,6 +350,7 @@ return {
 			elseif moment == "Movement" then "Movement"
 			elseif moment == "Outfits" or moment == "Unlock" or moment == "Arm" or moment == "Delete" then "Outfits"
 			elseif moment == "Titles" or moment == "TitleWear" then "Titles"
+			elseif string.sub(moment, 1, 5) == "Emote" then "Emotes"
 			else "Head"
 		local slot = if moment == "Adjust" or moment == "AdjustTryon"
 			then "Head2"
@@ -330,6 +376,26 @@ return {
 			}
 		end
 
+		local dap, seven = EEmotesIds.Dap, EEmotesIds.SixSeven
+		local wave, throws = EEmotesIds.Wave, EEmotesIds.RockPaperScissors
+		local emoteLayout = if moment == "EmoteEquip"
+			then wheelOf(dap, seven, wave, 0)
+			elseif moment == "EmoteHeld" then wheelOf(dap, seven, wave, wave)
+			elseif moment == "EmoteFull" then { dap, seven, wave, 0, 0, 0, 0, 0 }
+			elseif moment == "EmoteMore" then wheelOf(EEmotesIds.Huss, EEmotesIds.Aura, EEmotesIds.Floss, wave)
+			else wheelOf(dap, seven, wave, throws)
+		vide.batch(function()
+			local owned = { [seven] = true, [wave] = true, [throws] = true }
+			local new = { [throws] = true }
+			if moment == "EmoteMore" then
+				owned = { [wave] = true, [EEmotesIds.Huss] = true, [EEmotesIds.Aura] = true, [EEmotesIds.Floss] = true }
+				new = { [EEmotesIds.Floss] = true }
+			end
+			EmotesController.Owned(owned)
+			EmotesController.New(new)
+			EmotesController.IsLoaded(true)
+		end)
+
 		local lobby = {
 			Scale = source(1),
 			PageScale = source(1),
@@ -344,6 +410,8 @@ return {
 			ClassPickedAt = source(-math.huge),
 			OwnedClasses = source({ [EClassesIds.Human] = true }),
 			CanUpgradeClasses = source(true),
+			HasNewCosmetic = source(moment == "Head"),
+			HasNewPiece = source(moment == "Head"),
 			EquippedClass = source(EClassesIds.Human),
 			ClassEquippedAt = source(-math.huge),
 			ShownAbility = source(1),
@@ -382,6 +450,9 @@ return {
 			IsHelpOpen = source(false),
 			HelpAt = source(-math.huge),
 			OwnedLooks = source(ownedLooks),
+			-- A crown's aura won and not looked at: "!" on AURA; the horns, NEW on HEAD's grid.
+			Unseen = source(if moment == "Head" then { [aura] = true } else {}),
+			SeenNow = source(if moment == "Head" then { [horns] = true } else {}),
 			Saved = source(dress),
 			SavedPaints = source(paints),
 			SavedAdjusts = source(adjusts),
@@ -392,6 +463,23 @@ return {
 			SlotCallAt = source(-math.huge),
 			DeleteArmedAt = source(-math.huge),
 			Deleted = source({}),
+			EmoteLayout = source(emoteLayout),
+			EmoteSlot = source(if moment == "EmotePicked" then 3 else 0),
+			Emote = source(
+				if moment == "EmotePicked" or moment == "EmoteSwap"
+					then seven
+					elseif moment == "EmoteLocked" then dap
+					elseif moment == "EmoteMore" then EEmotesIds.CopyMe
+					elseif moment == "EmoteOff" then wave
+					else throws
+			),
+			IsEmoteHeld = source(moment == "EmoteHeld"),
+			EmotePlay = source({ Emote = 0, At = -math.huge }),
+			IsEmoteSlotSold = source(moment == "EmoteSale" or moment == "EmoteBuy"),
+			EmoteOpenedAt = source({}),
+			IsBuyingEmoteSlot = source(false),
+			EmoteCallAt = source(-math.huge),
+			EmoteSlotAsked = source(0),
 			Dress = source(dress),
 			Changed = source(nil),
 			Section = source(section),
@@ -470,6 +558,23 @@ return {
 					state.OutfitSlots(4)
 					state.OpenedAt({ [4] = now })
 					state.Outfit(4)
+				end)
+			elseif moment == "EmoteLocked" then
+				state.RefusedAt(now)
+			elseif moment == "EmoteEquip" then
+				state.EmoteLayout(wheelOf(dap, seven, wave, throws))
+			elseif moment == "EmoteOff" then
+				state.EmoteLayout(wheelOf(dap, seven, 0, throws))
+			elseif moment == "EmoteSwap" then
+				state.EmoteLayout(wheelOf(dap, wave, seven, throws))
+			elseif moment == "EmoteSale" then
+				state.EmoteCallAt(now)
+			elseif moment == "EmoteBuy" then
+				vide.batch(function()
+					local layout = wheelOf(dap, seven, wave, throws)
+					layout[4] = 0
+					state.EmoteLayout(layout)
+					state.EmoteOpenedAt({ [4] = now })
 				end)
 			elseif moment == "Arm" then
 				state.DeleteArmedAt(now)

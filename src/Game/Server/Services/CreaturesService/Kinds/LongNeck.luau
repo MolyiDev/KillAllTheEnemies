@@ -29,6 +29,10 @@ local moves: { [any]: TMove } = {}
 local thrower: any = nil
 local throwsFrom = 0
 local lastNow = 0
+-- The clock one was last let try a rock at: the crowd's step asks every body before any of them has started, so two asked
+-- in one step both threw. One a step, and each one asked once before any is asked again (its spot may be out of reach).
+local triedAt = -math.huge
+local hasTried: { [any]: true } = {}
 
 local function setStuck(entity: any, move: TMove, isStuck: boolean)
 	if move.IsStuck == isStuck then return end
@@ -44,10 +48,15 @@ local function letGo(entity: any, move: TMove)
 	EnemyMovementService.Lock(entity, nil)
 end
 
-function LongNeck.MayStart(_: any, index: number, _: TData.TEnemyAttack, targetId: number): boolean
+function LongNeck.MayStart(entity: any, index: number, _: TData.TEnemyAttack, targetId: number): boolean
 	if index ~= longNeckTune.BOULDER then return true end
 	-- Never at a barricade: it walks up to one and drops its neck on it.
-	return targetId > 0 and thrower == nil and TimeCore.EnemyClock >= throwsFrom
+	local now = TimeCore.EnemyClock
+	if targetId <= 0 or thrower ~= nil or now < throwsFrom then return false end
+	if triedAt == now or hasTried[entity] then return false end
+	triedAt = now
+	hasTried[entity] = true
+	return true
 end
 
 function LongNeck.Started(entity: any, index: number, attack: TData.TEnemyAttack, center: vector)
@@ -82,8 +91,13 @@ end
 
 function LongNeck.Step(now: number)
 	-- A run started over starts the clock over.
-	if now < lastNow then throwsFrom = 0 end
+	if now < lastNow then
+		throwsFrom = 0
+		triedAt = -math.huge
+	end
 	lastNow = now
+	-- A step went by with nobody left to ask: all of them again.
+	if now - triedAt > 1.5 * TimeCore.FIXED_DT then table.clear(hasTried) end
 	for entity, move in moves do
 		if now < move.SureAt then
 			-- Thrown off its blow by an event (EnemyMovementService.Throw): its warning is taken back already.

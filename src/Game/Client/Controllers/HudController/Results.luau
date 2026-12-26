@@ -9,6 +9,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
+local HudScreen = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.HudScreen)
 local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local Heading = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Heading)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
@@ -109,14 +110,17 @@ local Layout = table.freeze({
 	DOUBLE = Vector2.new(579, 336),
 	DOUBLE_CARD = Vector2.new(632, 210),
 	BONUS = Vector2.new(28, 20),
-	BONUS_TAG = Vector2.new(78, 26),
+	BONUS_HEIGHT = 26,
 	BONUS_TEXT = 20,
-	DOUBLE_LABEL = Vector2.new(28, 56),
-	DOUBLE_LABEL_SIZE = 36,
-	-- The doubled amount ends at this x, its gem standing before it.
-	DOUBLE_RIGHT = 604,
-	DOUBLE_VALUE_Y = 51,
+	-- What it does, beside the BONUS tag.
+	DOUBLE_LABEL_SIZE = 30,
+	DOUBLE_LABEL_GAP = 12,
+	DOUBLE_LABEL_WIDTH = 450,
+	-- Under them the run's Gems, an arrow and what they become: the doubled amount alone, over the Robux button, read as
+	-- a price.
+	DOUBLE_VALUE = Vector2.new(28, 52),
 	DOUBLE_VALUE_SIZE = 48,
+	DOUBLE_ARROW_SIZE = 32,
 	DOUBLE_GEM_SIZE = 33,
 	DOUBLE_GEM_GAP = 13,
 	-- The two offers 5 px narrower than his and 24 apart (his 14): under a press one's brackets reach 16 px out.
@@ -154,7 +158,7 @@ local Layout = table.freeze({
 	-- gem into the big one.
 	GEM_AT = Vector2.new(644, 235),
 	TOTAL_AT = Vector2.new(1135, 233),
-	DOUBLE_GEM_AT = Vector2.new(1052, 413),
+	DOUBLE_GEM_AT = Vector2.new(624, 412),
 })
 
 -- The room a stat's caption has: to its plate's right edge.
@@ -1161,6 +1165,10 @@ local function doubleCard(state: Types.THudState, actions: Types.TActions): Fram
 	local isDone = function(): boolean
 		return results.Doubled() > 0
 	end
+	-- Whether there is anything to double, and it is not yet: the amounts before and after are shown.
+	local hasGain = function(): boolean
+		return not isDone() and results.Gems() > 0
+	end
 	-- 1 as the doubling arrives, falling to 0.
 	local flash = function(): number
 		if not isDone() then return 0 end
@@ -1180,36 +1188,49 @@ local function doubleCard(state: Types.THudState, actions: Types.TActions): Fram
 		Name = "Double",
 		Size = UDim2.fromScale(1, 1),
 		cardBrackets(),
-		Components.Tag({
-			Accent = Colors.BONUS,
-			Text = "BONUS",
-			Height = Layout.BONUS_TAG.Y,
-			TextSize = Layout.BONUS_TEXT,
-		}, {
-			Name = "Bonus",
-			Position = UDim2.fromOffset(Layout.BONUS.X, Layout.BONUS.Y),
-			ZIndex = 2,
-		}),
-		Lettered.Words({
-			Position = UDim2.fromOffset(Layout.DOUBLE_LABEL.X, Layout.DOUBLE_LABEL.Y),
-			Text = function()
-				return if isDone() then Translate.Mark("GEMS DOUBLED") else Translate.Mark("DOUBLE YOUR GEMS")
-			end,
-			Size = Layout.DOUBLE_LABEL_SIZE,
-			Color = Colors.BONUS,
-			TextXAlignment = Enum.TextXAlignment.Left,
-			ZIndex = 2,
-		}),
 		create("Frame")({
-			Name = "Doubled",
-			AnchorPoint = Vector2.new(1, 0),
-			Position = UDim2.fromOffset(Layout.DOUBLE_RIGHT, Layout.DOUBLE_VALUE_Y),
-			Size = UDim2.fromOffset(300, Layout.DOUBLE_VALUE_SIZE),
+			Name = "Title",
+			Position = UDim2.fromOffset(Layout.BONUS.X, Layout.BONUS.Y),
+			AutomaticSize = Enum.AutomaticSize.X,
+			Size = UDim2.fromOffset(0, Layout.BONUS_HEIGHT),
 			BackgroundTransparency = 1,
 			ZIndex = 2,
 			create("UIListLayout")({
 				FillDirection = Enum.FillDirection.Horizontal,
-				HorizontalAlignment = Enum.HorizontalAlignment.Right,
+				VerticalAlignment = Enum.VerticalAlignment.Center,
+				Padding = UDim.new(0, Layout.DOUBLE_LABEL_GAP),
+				SortOrder = Enum.SortOrder.LayoutOrder,
+			}),
+			Components.Tag({
+				Accent = Colors.BONUS,
+				Text = "BONUS",
+				Height = Layout.BONUS_HEIGHT,
+				TextSize = Layout.BONUS_TEXT,
+			}, {
+				Name = "Bonus",
+				LayoutOrder = 1,
+				ZIndex = 2,
+			}),
+			Lettered.Words({
+				LayoutOrder = 2,
+				Text = function()
+					return if isDone() then Translate.Mark("GEMS DOUBLED") else Translate.Mark("DOUBLE YOUR GEMS")
+				end,
+				Size = Layout.DOUBLE_LABEL_SIZE,
+				MaxWidth = Layout.DOUBLE_LABEL_WIDTH,
+				Color = Colors.BONUS,
+				ZIndex = 2,
+			}),
+		}),
+		create("Frame")({
+			Name = "Doubled",
+			Position = UDim2.fromOffset(Layout.DOUBLE_VALUE.X, Layout.DOUBLE_VALUE.Y),
+			AutomaticSize = Enum.AutomaticSize.X,
+			Size = UDim2.fromOffset(0, Layout.DOUBLE_VALUE_SIZE),
+			BackgroundTransparency = 1,
+			ZIndex = 2,
+			create("UIListLayout")({
+				FillDirection = Enum.FillDirection.Horizontal,
 				VerticalAlignment = Enum.VerticalAlignment.Center,
 				Padding = UDim.new(0, Layout.DOUBLE_GEM_GAP),
 				SortOrder = Enum.SortOrder.LayoutOrder,
@@ -1223,7 +1244,30 @@ local function doubleCard(state: Types.THudState, actions: Types.TActions): Fram
 				ZIndex = 2,
 			}),
 			Lettered.Words({
+				Name = "Before",
 				LayoutOrder = 2,
+				Size = Layout.DOUBLE_VALUE_SIZE,
+				Color = Palette.Lavender,
+				IsVerbatim = true,
+				ZIndex = 2,
+				Visible = hasGain,
+				Text = function()
+					return compact(results.Gems())
+				end,
+			}),
+			Lettered.Picture({
+				Name = "Arrow",
+				Picture = EIcons.Arrow,
+				Longest = Layout.DOUBLE_ARROW_SIZE,
+				LetterSize = Layout.DOUBLE_VALUE_SIZE,
+				Color = Palette.Lavender,
+				LayoutOrder = 3,
+				ZIndex = 2,
+				Visible = hasGain,
+			}),
+			Lettered.Words({
+				Name = "After",
+				LayoutOrder = 4,
 				Size = Layout.DOUBLE_VALUE_SIZE,
 				Color = Colors.GEM,
 				IsVerbatim = true,
@@ -1476,6 +1520,13 @@ function Results.Build(state: Types.THudState, actions: Types.TActions): Frame
 	local drop = function(): number
 		return ScreenMotion.Drop(results.IsOpen(), elapsed())
 	end
+	-- How far under its usual middle it stands, for its corner to clear Roblox's buttons in a small window.
+	local lowered = derive(function(): number
+		local screen = HudScreen.Size()
+		local left = screen.X / 2 + Layout.CENTER_X - Layout.SIZE.X / 2
+		local top = Layout.CENTER_Y * screen.Y - Layout.SIZE.Y / 2
+		return math.max(0, math.ceil(HudScreen.Top(left, 0) - top))
+	end)
 	local panelLanded = derive(function(): number
 		return ScreenMotion.Landed(results.IsOpen(), elapsed())
 	end)
@@ -1506,7 +1557,7 @@ function Results.Build(state: Types.THudState, actions: Types.TActions): Frame
 			Name = "Window",
 			AnchorPoint = Vector2.new(0.5, 0.5),
 			Position = function()
-				return UDim2.new(0.5, Layout.CENTER_X, Layout.CENTER_Y, math.round(drop()))
+				return UDim2.new(0.5, Layout.CENTER_X, Layout.CENTER_Y, lowered() + math.round(drop()))
 			end,
 			Size = UDim2.fromOffset(Layout.SIZE.X, Layout.SIZE.Y),
 			BackgroundTransparency = 1,

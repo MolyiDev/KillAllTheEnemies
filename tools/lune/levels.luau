@@ -391,8 +391,8 @@ for _, case in
 	}
 do
 	profile = newPlayer(case.Step)
-	-- Sent as often as anybody is: nobody is teleported here.
-	profile.Tutorial.Sent = 3
+	-- Been in it as often as anybody is sent: nobody is teleported here.
+	profile.Tutorial.Arrivals = 3
 	profile.Records = {}
 	profile.LastMatch = case.Last
 	LobbyTutorialService.OnDataLoaded(player)

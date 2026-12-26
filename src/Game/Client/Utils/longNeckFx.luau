@@ -341,6 +341,13 @@ local function slab(at: Vector3, leans: Vector3, size: number, color: Color3, de
 	brokenFloor.Push(pool, creatureFx.Rubble()[size], color, at, at + leans * 2 + UP * 2.2, delay, hold)
 end
 
+local function rockPool(): thrownPieces.TPool
+	local pool = rocks or thrownPieces.NewPool("LongNeckRocks", Tune.MAX_ROCKS)
+	rocks = pool
+	if #chunks == 0 then chunks = dinoFx.Chunks("NeckChunk", Tune.CHUNKS) end
+	return pool
+end
+
 local function throwRocks(
 	at: Vector3,
 	color: Color3,
@@ -350,9 +357,7 @@ local function throwRocks(
 	up: number,
 	way: Vector3?
 )
-	local pool = rocks or thrownPieces.NewPool("LongNeckRocks", Tune.MAX_ROCKS)
-	rocks = pool
-	if #chunks == 0 then chunks = dinoFx.Chunks("NeckChunk", Tune.CHUNKS) end
+	local pool = rockPool()
 	dinoFx.ThrowRocks(
 		pool,
 		chunks,
@@ -1500,6 +1505,12 @@ function longNeckFx.Step(dt: number)
 	if slabs then brokenFloor.Step(slabs, TimeCore.TimeScale) end
 	if rocks then thrownPieces.Step(rocks, TimeCore.TimeScale) end
 	if plates then thrownPieces.Step(plates, TimeCore.TimeScale) end
+end
+
+-- The floor it breaks and the rocks it throws built ahead, a piece a call: true once they are.
+function longNeckFx.Warm(): boolean
+	return brokenFloor.Warm(slabPool(), creatureFx.Rubble(), Tune.MAX_SLABS, 1)
+		and thrownPieces.Warm(rockPool(), chunks)
 end
 
 return longNeckFx

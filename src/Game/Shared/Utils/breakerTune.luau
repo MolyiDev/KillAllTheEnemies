@@ -50,7 +50,7 @@ breakerTune.STRIKES = table.freeze({ 4, 7, 11.2 })
 breakerTune.CHARGES = table.freeze({ 2, 1.8, 3.1 })
 breakerTune.OPENS_AT = 14.4
 breakerTune.RISE_SECONDS = 1.9
--- The game seconds its end's show plays: the burst, the trooper out and on their feet.
+-- The game seconds its end's show plays: the burst (a trooper's own scene out of it: bravoOut.FREE).
 breakerTune.SETTLE_SECONDS = 3.2
 
 -- The crystal's anger while it is opened, by which of the four openings it is (MissionsService/Kinds/Bravo): it raises Count
@@ -67,8 +67,7 @@ breakerTune.ANGER = table.freeze({
 	table.freeze({ Count = 10, Most = 45, Answers = { 2, 3 } }),
 }) :: { TAnger }
 
--- A trooper freed: how long they stand where they were before they go with the squad, and the walk's speed.
-breakerTune.OUT_SECONDS = 2.4
+-- The walk of a trooper freed.
 breakerTune.WALK_SPEED = 20
 
 return table.freeze(breakerTune)

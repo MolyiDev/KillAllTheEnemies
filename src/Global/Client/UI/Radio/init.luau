@@ -182,6 +182,8 @@ function Radio.New(
 	local leaveAt = 0
 	local hold = Tune.HOLD
 	local lastNow: number? = nil
+	-- The screen's size the line up was laid out for (layout).
+	local laidAt = Vector2.zero
 	-- When the line came in, and whether it slams in (a new speaker) or goes on (the same one again).
 	local arrivedAt = -math.huge
 	local isSlam = true
@@ -308,6 +310,7 @@ function Radio.New(
 	-- Everything but the words sized for the line up and the screen as it is: their column, the pieces left of it.
 	local function layout(speaker: string)
 		local size = screenSize()
+		laidAt = size
 		scale = Theme.HudScale(size.Y)
 		sizes.Name = px(Tune.NAME)
 		sizes.MeterTall = px(Tune.METER_HEIGHT)
@@ -572,8 +575,16 @@ function Radio.New(
 			end
 		end
 
+		-- The screen's size or its scale is another than the line was laid out at.
+		local size = screenSize()
+		local isUp = state == "Typing" or state == "Held"
+		if isUp and (size ~= laidAt or Theme.HudScale(size.Y) ~= scale) then
+			layout(nameText)
+			fit()
+			place()
+		end
 		-- Letters a translation brought were laid out on a stand-in width, and have been measured since.
-		if (state == "Typing" or state == "Held") and line.Width() ~= wordsW then
+		if isUp and line.Width() ~= wordsW then
 			fit()
 			place()
 		end

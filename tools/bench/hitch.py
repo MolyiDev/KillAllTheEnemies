@@ -1,15 +1,17 @@
 #!/usr/bin/env python3
 """What the engine and the game did in each long frame of something short (a scene, a screen's open, a boss coming on).
 
-    python3 tools/bench/hitch.py game <label> [--map=FossilDig] [--keep] [--log=<regex>] "<seconds>:<console command>" ...
+    python3 tools/bench/hitch.py game <label> [--map=FossilDig] [--keep] [--over=11] [--log=<regex>] "<seconds>:<console command>" ...
 
 Starts a playtest (one running is somebody else's: it stops there), then for each step runs the command (none after the
-colon: only waits) and watches `seconds`; every frame over 11 ms is written down with its timers, own time and inclusive
+colon: only waits) and watches `seconds`; every frame over 11 ms (--over: another floor,
+to see what an ordinary frame is made of) is written down with its timers, own time and inclusive
 (hitch.client.luau). Saved as performance/bench/runs/<date>-hitch-<label>.json, printed short. Studio's window must be on show
 for what the world costs to draw. --log: the playtest's output lines that match, after the last step."""
 import datetime
 import json
 import re
+import signal
 import sys
 import time
 
@@ -38,6 +40,7 @@ def main(argv):
     place, label, steps = words[0], words[1], [s.split(":", 1) for s in words[2:]]
     keep = "--keep" in argv
     log = next((a[6:] for a in argv if a.startswith("--log=")), None)
+    over = next((a[7:] for a in argv if a.startswith("--over=")), None)
     map_name = next((a[6:] for a in argv if a.startswith("--map=")), None)
     studio = Studio(PLACES[place])
     if studio.mode() != "Edit":
@@ -50,7 +53,7 @@ def main(argv):
     take_out(studio)
     studio.luau(f'local s = Instance.new("LocalScript") s.Name = "HitchDoor" s.Source = {lua_string(DOOR)} s.Parent = {SCRIPTS}')
     try:
-        studio.call("start_stop_play", {"is_start": True})
+        studio.play()
         for _ in range(60):
             time.sleep(2)
             try:
@@ -59,7 +62,10 @@ def main(argv):
             except (SystemExit, Exception):
                 continue
         time.sleep(12)
-        studio.luau((HERE / "hitch.client.luau").read_text(), "Client")
+        reader = (HERE / "hitch.client.luau").read_text()
+        if over:
+            reader = reader.replace("local OVER_MS = 11", f"local OVER_MS = {float(over)}", 1)
+        studio.luau(reader, "Client")
         for seconds, command in steps:
             # What the last read cost is still in the profiler.
             time.sleep(1.5)
@@ -74,7 +80,7 @@ def main(argv):
             print("\n".join(lines))
     finally:
         if not keep:
-            studio.call("start_stop_play", {"is_start": False})
+            studio.stop()
             time.sleep(3)
             take_out(studio)
             if map_name:
@@ -98,4 +104,6 @@ def show(step):
 
 
 if __name__ == "__main__":
+    # Killed (a `timeout` round it), it still stops the playtest it started: one left up looked like somebody else's.
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit("cut off"))
     main(sys.argv[1:])

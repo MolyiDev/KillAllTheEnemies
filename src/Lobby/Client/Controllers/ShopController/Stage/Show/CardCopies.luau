@@ -8,8 +8,9 @@ local CardCopies = {}
 
 -- `names` copied out of `from` (GlobalClient.Utils when nil: an offline film hands its own) into a folder of their own
 -- beside a stand-in fxBudget that emits nothing (CardBudget: a viewport draws no particles), so the copies require
--- each other as siblings. The folder stays out of the DataModel: a module needs no parent to be required, and nothing
--- finds them there. Nil when a module is missing from the place.
+-- each other as siblings: every sibling a copy requires is in its list too (tools/lune/cardcopies.luau). The folder
+-- stays out of the DataModel: a module needs no parent to be required, and nothing finds them there. Nil when a module
+-- is missing from the place.
 function CardCopies.New(names: { string }, from: Instance?): Folder?
 	local utils = from
 	if not utils then

@@ -12,6 +12,7 @@ local Lighting = game:GetService("Lighting")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 local brokenFloor = require(script.Parent.brokenFloor)
+local builtAhead = require(script.Parent.builtAhead)
 local burstLayers = require(script.Parent.burstLayers)
 local fxBudget = require(script.Parent.fxBudget)
 local fxLater = require(script.Parent.fxLater)
@@ -828,6 +829,20 @@ local function standBoxes(at: Vector3, way: Vector3, scale: number)
 		boxes[#boxes + 1] = box
 	end
 end
+
+-- One slam's boxes ahead of it, a part a call: true once they are.
+local function warmBoxes(): boolean
+	local folder = templates()
+	local fill = if folder then folder:FindFirstChild("BoxFill") else nil
+	local edge = if folder then folder:FindFirstChild("BoxEdge") else nil
+	if not fill or not fill:IsA("BasePart") or not edge or not edge:IsA("BasePart") then return true end
+	return motorParts.WarmFree(boxParts, fill, Tune.BOXES, 1)
+		and motorParts.WarmFree(boxParts, edge, Tune.BOXES * 12, 1)
+end
+
+builtAhead.Add("AxeFx", slabs, bricks, function()
+	return partsOf("Rubble", rubble), partsOf("Debris", debris)
+end, warmBoxes)
 
 local function stepBoxes(now: number)
 	for index = #boxes, 1, -1 do

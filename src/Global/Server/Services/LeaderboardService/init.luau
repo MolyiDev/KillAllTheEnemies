@@ -820,8 +820,7 @@ local function isOwedShades(profile: TProfile.TProfile): boolean
 	return not (owned and owned[DonationsCore.SHADES])
 end
 
--- Puts the Donor Shades into `profile` (a draft) when it is owed them: owned for good, and worn when a head slot is free
--- (a first donation's prize is seen at once; an earlier donor's hat stays). Returns whether it gave them.
+-- Puts the Donor Shades into `profile` (a draft) when it is owed them, owned for good. Returns whether it gave them.
 local function giveShades(profile: TProfile.TProfile): boolean
 	if not isOwedShades(profile) then return false end
 	EquipmentService.GiveCosmetic(profile, DonationsCore.SHADES)

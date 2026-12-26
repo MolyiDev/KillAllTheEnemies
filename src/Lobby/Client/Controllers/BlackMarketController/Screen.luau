@@ -47,7 +47,7 @@ local Screen = {}
 Screen.DESIGN = Vector2.new(1920, 1080)
 
 local Layout = table.freeze({
-	-- The header's row, raised to just under the top bar (panelTop). Its ends are the cards' own: the sign and the
+	-- The header's row, moved to just under the top bar (panelTop), up on a PC and down on a phone. Its ends are the cards' own: the sign and the
 	-- first card share one left edge, RESTOCK, its odds and the last card one right edge.
 	HEADER_Y = 150,
 	LEFT = 66,
@@ -108,8 +108,12 @@ local RIM_TRANSPARENCY = 0.05
 local HUSH_LIFT = 260
 -- How long after a sale its show has the cards and the tabs stood aside.
 local HUSH_SECONDS = ShowTiming.SOLD + 0.4
--- The header's rise to just under the top bar.
-local lift = panelTop.Lift(Layout.HEADER_Y - 40)
+-- The header's rise to just under the top bar; negative, its drop out from under Roblox's buttons.
+local rise = panelTop.Lift(Layout.HEADER_Y - 40)
+local sink = panelTop.Drop(Layout.HEADER_Y - Layout.RESTOCK.Y / 2)
+local function lift(): number
+	return rise() - sink()
+end
 
 -- Whether a sale's show has the cards and the tabs stood aside at `now` (UiClock): nothing on the screen is pressed.
 function Screen.IsHushed(state: Types.TState, now: number): boolean

@@ -197,7 +197,11 @@ reorganised for mobile where it helps, not a phone-only layout or a text floor. 
 - **A small card whose picture matters is made taller, never its words smaller**: the classes screen's abilities had a
   slim band of 16 px names (`ItemCard`'s `IsCompact`, gone since 2026-12-21); at 143 x 162 with every card's band the
   picture kept its size, `PICTURE_DROP` under the price. A line across a grid's columns takes `IsWide`.
-- **A key named by a word (SPACE) is `Components.WordKey`**, a wide cap at 20 px: `KeyBadge`'s square draws it at 11.
+- **A prompt whose words are about a key says the key inside them: `UI/KeyWords`** (HOLD [SPACE] TO SKIP, LET GO OF [B] TO
+  DAP): one template with {key} in it, translated whole, the key drawn there as `Components.WordKey` (a pale cap as wide
+  as its name) or the pad's glyph. A key before the words read as one of them ("space hold to skip", "B point with the
+  mouse", 2026-12-25). Words that say nothing of a key draw none, and a key is never written as letters (a pad's
+  `KeyLabel` is BUTTONR2). A key that only names an action ([F] BUY, a card's corner) stays a badge.
 - **Clear the phone's own controls** (on the 2411 x 1080 canvas): Roblox's top bar is 159 tall, its buttons end 647
   in; thumbstick top about 818, jump button top about 830 at the right; the fire button about 354-602 from the right,
   572-821 down. The match HUD's columns end above them; HEAL ALL / NUKE ALL / CHARGE NOW stand beside the abilities.
@@ -228,6 +232,22 @@ reorganised for mobile where it helps, not a phone-only layout or a text floor. 
 3. Frame it: `python3 tools/uimatt/phone_frame.py out.png hud.png [screen.png] --stick --samm ui/SAMM/<Screen>.jpeg`,
    compare with SAMM's, and keep what the user is shown in `Assets/ui/phone/preview/`.
 
+### Cut off or under Roblox's buttons: what players sent back (2026-12-25, rendered in rur, not playtested)
+
+- **HOLD TO SKIP half under the screen's bottom**: it is centred on the scene's bottom bar, and a story scene's bar read 0 until
+  the scene began (and was no vide source, so the plate stayed there). `storyScene.BarShare(sceneId)` reads the film's own bar,
+  and the plate rests at least `Layout.BOTTOM` off the edge.
+  As a bar slides away it carries the plate out whole: held at that least height, it was left hanging over the match.
+- **WEB OF FORTUNE under the top bar**: `panelTop.Lift` only raises a panel. One laid out higher than 175 takes
+  `panelTop.Drop` too (the market's header, SPIN's five reels, which are slimmer there).
+- **The level plate's "!" on Roblox's chat button**: the plate kept 16 px clear, its Notice hangs 20 past it (`PLATE_CLEAR`).
+- **In a HUD, `UI/HudScreen`** has the screen's size and Roblox's top bar in the HUD's px: `Top(left, least)` is the highest a
+  piece may start, `FitMiddle` the scale of a centred panel (SQUAD, the results, EXTRACTED). Below `Theme.MIN_SCALE` the screen
+  is shorter than 1080 design px, so a height is never taken from `DESIGN_HEIGHT`.
+- **`Theme.HudScale` changes with what the player holds** (a pad on a phone), so `Theme.OnScreenChanged(run)` is the one
+  listener: the screen's size, the preferred input, the display size and the top bar. A phone (`Small` with `TouchEnabled`) is never held up at 0.6, pad
+  or not; a small PC window reads as `Small` too and still is.
+
 ### UI time is `UiClock`, never `os.clock()` (2026-11-30)
 
 - **What broke**: gestures drew off a `Now` written only while `now < motionUntil`; a phone froze 3 s as a match
@@ -237,6 +257,8 @@ reorganised for mobile where it helps, not a phone-only layout or a text floor. 
   hitch a gesture goes on from where it was. `Motion(clock)` returns `stir(untilAt)`: written every frame up to
   `untilAt` and once at or past it, so a gesture always lands. `Wake(stepper)` is for a clock that also runs for its
   own reasons: write first, answer whether to go on after, write once more when it stops.
+- **A gesture that raises an error is dropped and the rest go on** (2026-12-25): one kept raising it every frame and
+  stopped every other gesture.
 - **vide's springs are stepped by `GraphicsQualityController`**, a long frame held to `UiClock.MAX_STEP`: on its own
   vide steps all the time that went by at 120 a second for every spring in one frame: 200 springs after an hour away
   took 5.6 s on a PC, and the error report of 2026-12-13 has clients over 15 s in it.
@@ -318,11 +340,15 @@ said not to let any icon escape, even ones left flat "on purpose":
     Zoom into `VIEWS`) and `build.py --upload`; `capture.py` leaves them alone.
   - **The health kit** (`EIcons.HealthKit`, `Assets/models/Upgrades/health_kit.py icon`: Models.md section 109), **relics, potions and the run's passives** (`TRelic.Icon`, `TPotion.Icon`, `EIcons.Upgrade<Name>`: `Assets/models/Relics/icons.py
     Relics | Potions | StallGoods --ship`: the squad screen, the toast, the Index, the lab, the upgrade cards) and **events** (`TEvent.Icon`, `Assets/ui/rendered/events/`) everywhere.
+  - **The Index's unknown things** (every page): a flat white silhouette (`<Name>Silhouette`), tinted dark, burned white by
+    the discovery and crossfaded into the picture, drawn by `IndexController/Revealed` alone. **Never the picture itself
+    darkened**: `ImageColor3` multiplies, so its colours and paint still show (the user, 2026-12-25). `build.py` cuts the
+    EVENTS, POTIONS, RELICS and PASSIVES pages' (`SILHOUETTES`) and stops at a thing added to one without its own.
   - **The Index's enemies**: `TEnemy.IndexIcon`, standing mid stride as a card at rest drew it, over its white
     silhouette `TEnemy.IndexSilhouette` (`IndexController/Picture.Still`: the silhouette tinted and burned as before,
     crossfading as it is discovered). The Mutation Lab's shard cards and picks draw the shard's own `TShard.Icon`, never an
     enemy (many enemies drop one type). The enemies' rigs and clips live in the places: `Assets/models/Enemies/index_export/`
-    exports them from the Lobby's Studio (`export.py`), and the story poses each from its walk's keyframes (rur steps
+    exports them from the Lobby's Studio (`export.py`; `--game` for the bosses' other versions, which only the Game place holds), and the story poses each from its walk's keyframes (rur steps
     no Animator, and sends ror a bone's CFrame but not its Transform).
   - **Equipment and cosmetics**: `TEquipment.Icon`, `TCosmetic.Icon` (`TLook.Icon`; the Broom Ride's is its broom),
     as their cards drew them (`GunPicture.Look`): the equipment grid, its details and slots, the locker's cards and
@@ -351,6 +377,8 @@ Benches: `src/Lobby/Client/Stories/Notice.story.luau`, `tools/uimatt/LobbyHud.st
   light crossing it every 2.6 s, on a clock of the bar's own. Never a count (the orders' tabs wore a small "1" and it
   was not seen) and never the light alone (the daily screen's SPIN). A screen whose button gets a new reason to call
   gives its tab the same reason.
+  Something won to wear goes all the way too (2026-12-25): CHARACTER, EQUIPMENT or COSMETICS, the slot's filter or the rail's
+  section, and NEW on the card (`Parts.HasUnseen`, `Parts.NewRibbon`); EQUIPMENT opens on the new piece itself.
   CHARACTER's up arrow goes the same way: the CLASSES tab (`WaitingKind = "Upgrade"`, a gold glow), the class's card, the
   ability's card, each asking the rule under it (`Classes.HasAnyOffer`, `HasOffer`, `CanRaise`).
   WEAPONS' too (`WeaponsController/Parts.IsOffered`): on a gun owned in the top left corner, on one the Gems held can
@@ -854,7 +882,7 @@ might add modes":
 The map's page of a mission still shut, and the moment it opens, paid for or reached (`Parts.MissionLock`, `Parts.MissionUnlock`; `Party/Page`,
 `Pins`, `Foot`). `Party` story: Story, Buy, Bought, OpenEnter; `Assets/ui/party/preview/mission_*_2026-12-24.*`.
 
-- **One slab at the foot, for whatever is next**: FINISH GUARD THE DRILL, or KILL THE RED QUEEN with only its boss left (grey; a press goes there), LEVEL 5, or gold UNLOCK NOW with
+- **One slab at the foot, for whatever is next**: FINISH GUARD THE DRILL, or DEFEAT THE RED QUEEN with only its boss left (grey; a press goes there), LEVEL 5, or gold UNLOCK NOW with
   its Robux beside LEVEL 3 / 5 and a pip a level. The slab makes room and the level comes out from behind it; it never swaps with another.
 - **One thing asked at a time**: no price on a mission whose turn has not come.
 - **The unlock, from the padlock's click**: the mission's light gathers behind its picture and the picture draws in; the padlock goes and the
@@ -888,6 +916,18 @@ The gloss faces (`Card`, `Slab`, `FlatSlab`, `DarkPlate`, `Panel`, `Plaque`) are
   one solid px); a picture is resampled and spreads it over two at part strength, and the brackets' 65% see-through
   on top all but hid it. A face's thin edges sit against solid colour, so its bake reads the same. A thin line alone
   over the world stays a stroke.
+- **A face that warms from one colour to another is two pictures**, the second faded in over the first (`Baked.Layer`;
+  `Components.Panel`'s `LitStroke` and `Lit`, the top bar's buttons), not a `Stroke` that is a source, which is drawn live.
+  A face far from the height its look was baked at gets a picture of its own (`Small`, about 34 px): a taller one's squeezed
+  to it showed a seam across its middle (2026-12-25). Before and after: `Assets/ui/baked/preview/topbar_buttons_before_after.png`.
+- **A card that goes from one accent to another is a picture an accent** (`Card`'s and `Tag`'s `IsStepped`: the ability and
+  ultimate cards, the upgrade cards, the boss's tag), and one that fades has the second colour laid over it (`LitAccent`,
+  `Lit`: NUKE ALL going grey, an upgrade's punch to gold), its `Glow` given apart. A word tag (`Tag`) is baked by its height
+  too. The boss tag's short moments (shielded, fallen, a loot's, an event's) stay live: their pictures would open a
+  second page. **The page is 97% full** (2026-12-25): a new look most likely opens one (4 MB more, and a draw of its own).
+- **A builder handed to `Baked.Face` builds everything afresh and returns instances only**: it runs again each time the
+  face goes back to live, so a colour goes on the outer frame (`liveGradient`), never as a property in its list (the HUD
+  failed to build on it, 2026-12-25). Before and after: `Assets/ui/baked/preview/hud_pieces_before_after.png`.
 - **The one approximation**: inside the top and bottom cells (6-14 px) the ramp is baked as it falls at the look's most
   seen height, a px or so off on a much taller or shorter piece.
 
@@ -1002,6 +1042,9 @@ Every screen in both places follows these; a new piece follows them before it is
 
 **The rules**
 
+- **In the fight's HUD, brackets are for what is pressed** (the cards, the packs, SKIP WAVE), where they answer the hand: the
+  Gold counter, the wave plate and the boss's bar have none, though he drew them, nor have the top bar's buttons (the
+  user, 2026-12-25). Side by side: `Assets/ui/baked/preview/hud_brackets_pc.png`.
 - **One distance everywhere.** Every set of brackets stands `Look.BRACKET_OUTSET` (6) off what it frames and opens
   `BRACKET_OPEN` (2) more under the hand, inside `Components.Brackets(rise, transparency, length, isClosed)`. A caller
   passes the hand's rise (`Brackets = hand.Rise`) or `true`, never a distance. Tuning it per screen was turned down
@@ -1186,6 +1229,14 @@ catalog in `GlobalShared.Core.ShopCore`, grants in the global `ShopService`. Sto
   the profile, never after the save.
 - **Paid random items are not offered where PolicyService restricts them** (no Extra Daily Spin or 2x Luck pass, no
   VIP spin chip, no spin or luck granted there).
+- **The gift list is one, over whatever sells** (`Gift`, 2026-12-25): the shop, the offer card and the black market's ALL
+  page (`ShopController.OpenGift(name)`). IN THIS SERVER, then FRIENDS: only those who have played (`GiftFriends`, at most
+  100, in the game now first), as Roblox's whole friends list can be 1,000 long; a row is built and its head asked for only
+  near the window (`Kept.InTurn`), and only in the copy on show. It stays up while the server checks a pick: the row says
+  WAIT, then why not (OWNED, TRY AGAIN), and a dialog turned down leaves the list to pick from.
+- **What can be given has a card that never goes away**: a locked slot in the locker is gone once every slot is open, and a
+  gift button on it would go with it, so the slots have cards of their own among the passes, and a market weapon
+  keeps its gift button once owned.
 - **The passes never leave a hole** (the user likes the shop symmetric, 2026-12-21): two to a row in `ShopCore.OFFERS`' pairs,
   and while the small ones on show are odd, PREMIUM REWARDS (the dearest) goes across the row under VIP with its perks as
   chips (`Parts.WidePass`). Never a pass made up to fill the row. Restricted players see other counts: check both.
@@ -1294,6 +1345,9 @@ a time, once Roblox's dialog has closed and the lobby is not showing the last ru
   they come together as the player joins, so it is told once; one that comes while the card still waits its turn joins it
   (`enqueueUndelivered`). Its lines are the Gems' accent, which is baked. Rendered at a desk's and the phone's shape:
   `Assets/ui/shop/preview/undelivered/`.
+- **What it gave to wear is offered, never put on** (the user, 2026-12-25): EQUIP in green on the left, AWESOME! in violet on
+  the right (alone it stays green and in the middle), and under both where it is changed, CHARACTER > COSMETICS or >
+  EQUIPMENT (`TReceipt.Wears`, `Receipts.WhereOf`). A key or a pad's A still means AWESOME!, so nothing goes on by mashing.
 - **What a receipt says is the server's**: a bundle's gun or class already owned is paid as Gems, and Shop.Granted carries that
   refund as its own line.
 - **A line comes out from under the line above it** (ZIndex falling down the list), never over the landed ones.
@@ -1327,6 +1381,28 @@ a time, once Roblox's dialog has closed and the lobby is not showing the last ru
   brackets; the rest darken. A piece already owned reads OWNED. Every segment emptied runs a light across the cards.
 - **A panel fading as a whole** is a CanvasGroup with room for its UIShadow (`SHADE_ROOM`); pieces laid on it stay
   outside the group.
+
+### A boss's armor on its bar: cracks that are the pieces (2026-12-24, rendered in rur, played in the Game place by probe)
+
+`HudController/BossArmor`, drawn from `BossArmorArt` (one atlas page, generated with its cells by
+`Assets/ui/boss_armor/build.py`; `--upload` writes the id). Two ink zigzags stamped on each cracked piece were sent back
+("I don't like the ui cracks"): the same mark everywhere, joined to nothing that happened.
+
+- **A crack is the edge of a piece.** The segment is cut by straight cracks out from the point it was hit at (a fan, none
+  carried straight on through it: crossing lines read as a window), smaller near that point, each piece a bevelled facet lit
+  from the upper left. The same picture holds each piece cut out, so what flies off is what stood there.
+- **What is off him and what is only hurt are two looks**: his health is the light in the crystal, the plate stands on in dark
+  glass until the piece breaks, so the break has a whole plate to throw however little health was left.
+- **The bar follows his body**: a piece cracks at half of its segment too (`crystalRex.stepArmor`), not only when it came
+  cracked from an ambush.
+- **The beats**: the cracks run out white hot (0.32 s) and cool; they heat up as the piece nears its end and flare at each
+  blow; the break whitens for 0.09 s, then lets go: fast out, hung by the drag, then falling, every fourth piece at the eye;
+  the next piece's cracks catch. No idle loop: at rest nothing reads the clock.
+- **Out of the layout while unseen**: the flying pieces and each plate's pictures are `Visible` only while they show. The
+  pieces come on for the 0.09 s blaze, still clear, so none is seen a frame where the last break left it; one clear glow
+  stays on, so the picture they are all cut from is loaded before the first crack.
+- A picture that runs out from a point is a `UIGradient` window over it (`reveal`), `Enabled` only while it runs.
+- Moments: `BossArmor`, `BossArmorArrive`, `BossArmorCrack`, `BossArmorBreak`, `BossHeart` (Hud.story).
 
 ### A treasure body on the boss bar (2026-12-10, rendered in rur, played in the Game place)
 
@@ -1534,7 +1610,9 @@ by `Assets/ui/edge_mark/render.sh`.
 Bench `tools/uimatt/Loading.story.luau`.
 
 - **Covered from the first frame**: the script puts up a flat frame of the backdrop's base colour by hand (vide and the
-  UI modules have not replicated yet) and only then removes Roblox's default screen.
+  UI modules have not replicated yet) and only then removes Roblox's default screen. The real screen needs the whole place
+  in, so a slow join stands on this frame: after 0.8 s it says LOADING... where the bar's words come (a player took the
+  empty one for a broken game, 2026-12-25), and it goes by itself if the real screen is not drawn 45 s after the place is in.
 - **The place says when it is ready, the screen says when it lifts** (`UI/LoadingGate`, required by the StarterPlayer
   path from both sides so there is one copy): the lobby on the profile, a run on `MatchStarted`. The lobby's HUD
   enters on `OnLifted`; anything new that pops up on joining waits on it too. The gate lifts itself after 120 s.
@@ -1971,6 +2049,25 @@ so one baked picture serves both; the face is 74 px, level with SKIP WAVE, and t
 phone draws 1080 px as 394 points, and a finger wants 44). Its middle is halfway between the widest plate's edge and
 SKIP WAVE, following the skip block's step for the top bar; with less than 120 px between them (a 4:3 tablet) it is not
 drawn. The Hud story's `FirstPerson` control shows the eye. Previews: `Assets/ui/phone/preview/viewbutton/`.
+
+### The emote wheel (`UI/EmoteWheel`, `EmotesController/Wheel`, 2026-12-24, rendered in rur, its hand checked headless)
+
+`UI/EmoteWheel` draws it from a state and a clock (`Build` the wheel alone, `Screen` all of it over a HUD); `EmotesController/Wheel`
+is its hand (key, mouse, stick, finger); `UI/EmoteButton` the touch screens' button, stood by each place's HUD.
+
+- **Its faces are painted a slice at a time, never one mask turned by the engine** (`Assets/ui/emotes/art.py`, `EmoteWheelArt`, 4 to 8 slices): the
+  light comes from above on every slice, and a slice is four pictures and no gradient. A wheel loads its own count's sheets alone
+  (the locker's always the eight). The
+  script also works out where each slice's picture and two lines of words fit; a slot not owned is the same face darkened by `ImageColor3`.
+- **The match goes on under it**: `CameraController.SetPointing` holds the view and the gun and hides the crosshair while the body walks,
+  `BlurController.SetSoft` is the light blur for what does not cover the world, and `UiFade.Middle` takes the Gold, the hotbar's row and the
+  boss's shares and drops aside. A new piece in the screen's lower middle reads it too.
+- **The mouse is read as moves from the middle, clamped** (110 px at 1080), so the way back is as short from a wide throw; a free cursor is
+  held where it stands meanwhile. A slot already picked is kept 5 degrees past its edge.
+- **A key two actions share** acts for the other one as a tap of it is let go: ask `EmotesController.Wheel.Acts(isDown, input)`, which answers at once
+  for a key of its own. `tools/lune/emotewheel.luau` plays every press.
+- A lucky dap's card is `Announce`'s `DapSuper` / `DapMega`, the lobby's a line at the top (`LobbyController/Emotes`), both on the blast
+  (`Utils/luckyDap`).
 
 ### Superseded here
 
@@ -3734,7 +3831,8 @@ button describes something else on arrival. **A key acts on what the hand is on 
 
 `GlobalClient/UI/HoldButton` is the one way anything is held: its `Clock` fills while held (ticks on the way up through
 `uiSounds.Count`, drains back once let go short, `OnDone` once full), `Pointer` is the finger's and the mouse's half,
-`Face` the white wash and bar over the button's face, `Ring` the ring as it goes through. HOLD TO SKIP
+`Face` the white wash and bar over the button's face, `Ring` the ring as it goes through, `Words` its sentence
+(`UI/KeyWords`) and how wide it is. HOLD TO SKIP
 (`CutsceneController`) and HOLD TO CLOSE draw from it; a new hold does too, never a copy.
 
 The save's notice (`SaveNoticeController`, story `tools/uimatt/SaveNotice.story.luau`, Moments Rest, Held, Let) is the
@@ -7063,6 +7161,15 @@ Every discovery pays, and the screen had to say so without a piece more to look 
 
 - **A prize takes the place of something that said nothing.** A locked card's Gems stand on its name plate, where "???" was:
   no card has a piece more than it had. A chip on every card was busier, and prizes in the details alone were never seen.
+- **A prize never looks like a price** (the user, 2026-12-25: "it seems like something you can buy"): a Gem and a bare number under a
+  padlock, or under a thing's name, is what a shop shows. PRIZE or PRIZES stands beside it where there is room (the page cards, the
+  whole index's), and the amount is a gain everywhere (`PrizeParts.Row`'s `IsGain`: "+25"). Options:
+  `Assets/ui/rendered/live/preview/index_prize_options.png`.
+  The same on two other screens: Level Rewards' amounts are gains ("+420 GEMS", beside a padlock), and the results' DOUBLE YOUR GEMS
+  shows the run's Gems, an arrow and what they become ("7.6K -> 15.1K", the user's), never the doubled total alone over the Robux button.
+- **The details' tags take a second line** rather than shrink (a boss's five were drawn at 12 to 16 px): the stage gives up its foot for
+  it, its picture moved up by half, and only past two lines (a phone's stage has one to give) do they shrink to fit. **A description
+  has three lines and is cut without a word past them**: about 105 characters in English, 95 to hold in a longer language too (`tools/lune/index.luau` fails one over 114).
 - **A page pays itself as it comes up** (the user: "just like the orders or the achievements"), never by a press on each
   card, which only picks it. Asked for at once, so a quick look pays as a long one does; played once the page has settled
   (1.05 s from an open, 0.75 from a pick): green glow and the Gems in the corner till then, then the cards strike 0.09 s
@@ -7073,6 +7180,10 @@ Every discovery pays, and the screen had to say so without a piece more to look 
   count down as the counter's climb, and it leaves on the last one. It never counts the page on show.
 - **Cut short, nothing is lost or held**: a page left before it struck strikes once on its own card; the screen shut, what
   has not flown goes straight to the counter. `index.luau` plays 400 random visits against the real service.
+- **The whole index's prize stands under COMPLETION's bar** (the user, 2026-12-25), until it is given: the Collector Aura's picture and
+  name over its 5,000 Gems and its title, laid out as a page card is, and gone with COMPLETION while CLAIM ALL is up. A phone's
+  panel had 44 px under the bar, so the page cards stand 14 apart (16 before) and COMPLETION 23 under them; render it with
+  `--viewport 2411x1080 --topbar-inset 159`, since with no top bar the panel is 65 px taller than a phone's.
 - A page's card says what the whole page gives at its right end, gone once given, and wears "!" while anything on it waits
   and it is not on show. Its NEW band stays off while those Gems are there: it lay over them.
 - Story: `Index.story.luau`, moments `Claim...` (the real `Claims`, its server stood in for). Previews:

@@ -12,7 +12,7 @@ local data: TData.TGun = {
 	Rarity = "Epic",
 	Tier = 3,
 	-- The Poison Flask's place on Gems since the flask went to the Witch: tier 3's Epic, its price.
-	Price = 10000,
+	Price = 6700,
 	IsBlackMarket = true,
 	Kinds = { "Ice" },
 	-- Placed by Balance.md section 3. A charged ray a second: its worth is the crowd on its line, the chill a little

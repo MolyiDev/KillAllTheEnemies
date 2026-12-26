@@ -4,7 +4,7 @@
 
 **Kill All The Monsters** is a co-op Roblox wave-survival shooter. The loop follows Roblox's *Survive a Million
 Monkeys* (counted waves, run cash spent on upgrades, a class picked in the lobby) with **many more enemy types**; the
-number alive capped at 740, as Survive a Million Monkeys holds (below). Players queue on a pad in the **Lobby** place and are teleported
+number alive capped at 600 (below). Players queue on a pad in the **Lobby** place and are teleported
 together into the **Game** place to survive escalating waves. Luau on `jecs` (ECS), `Ignis` (loader and lifecycles),
 `Signal`, `Butler`, `Blink` (network codegen), `vide` for UI; packages via Wally.
 
@@ -195,7 +195,7 @@ boss nor with the upgrade pod. The ground warning is the hitbox.
 
 ### Enemies and navigation
 
-This is the part that makes the game: `.claude/rules/enemies.md` before any change. The cap is 740 alive and the engine
+This is the part that makes the game: `.claude/rules/enemies.md` before any change. The cap is 600 alive and the engine
 draws at most 255 Highlights, so **nothing but the enemies' hit flash may use a Highlight**; never write an enemy mesh's
 `Transparency`, `Size` or emissive; nothing may raycast or overlap-query an enemy (`EnemiesCore.EnemiesSpatialHash`).
 

@@ -35,6 +35,8 @@ export type TStand = {
 	-- How bright its paint is drawn at rest and the frame it is born (LIGHT and FLASH): bone is no light.
 	Light: number?,
 	Flash: number?,
+	-- Its paint in what light there is, a channel each (a light of its own is as bright in a dark cave).
+	Tint: Vector3?,
 }
 
 type TShape = {
@@ -51,6 +53,7 @@ type TShape = {
 	Drop: Vector3,
 	Light: number,
 	Flash: number,
+	Tint: Vector3,
 }
 
 type TFlung = {
@@ -94,9 +97,9 @@ function paintedShapes.Along(at: Vector3, up: Vector3, spin: number?): CFrame
 	return if spin then frame * CFrame.Angles(0, spin, 0) else frame
 end
 
-local function paint(mover: motorParts.TMover, light: number)
+local function paint(mover: motorParts.TMover, light: number, tint: Vector3?)
 	local mesh = mover.Mesh
-	if mesh then mesh.VertexColor = Vector3.one * light end
+	if mesh then mesh.VertexColor = (tint or Vector3.one) * light end
 end
 
 -- `template` stood at `foot` (its origin there, growing along +Y), `scale` times its own size. Nothing with the pool
@@ -123,6 +126,7 @@ function paintedShapes.Stand(pool: TPool, template: Instance?, foot: CFrame, sca
 		Drop = how.Drop or foot.UpVector * scale.Y,
 		Light = how.Light or Tune.LIGHT,
 		Flash = how.Flash or Tune.FLASH,
+		Tint = how.Tint or Vector3.one,
 	})
 end
 
@@ -187,7 +191,7 @@ end
 function paintedShapes.Hide(rider: TRider)
 	if not rider.IsShown then return end
 	rider.IsShown = false
-	rider.Mover.Joint.Transform = motorParts.PARK
+	motorParts.Hide(rider.Mover)
 end
 
 function paintedShapes.Give(pool: TPool, rider: TRider)
@@ -306,7 +310,7 @@ local function stepShape(pool: TPool, shape: TShape, now: number): boolean
 	local heat = math.ceil((1 - math.min(age / Tune.FLASH_SECONDS, 1)) * Tune.FLASH_STEPS) / Tune.FLASH_STEPS
 	if heat ~= shape.Heat or age < 1e-3 then
 		shape.Heat = heat
-		paint(mover, shape.Light + (shape.Flash - shape.Light) * heat)
+		paint(mover, shape.Light + (shape.Flash - shape.Light) * heat, shape.Tint)
 	end
 	return true
 end

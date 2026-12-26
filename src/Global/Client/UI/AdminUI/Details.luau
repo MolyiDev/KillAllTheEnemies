@@ -58,6 +58,9 @@ local Layout = table.freeze({
 	CHOICE_HEIGHT = 84,
 	CHOICE_SIZE_Y = 48,
 	CHOICE_GAP = 10,
+	-- The least left beside a button's word, and a capital's width as a share of its size.
+	CHOICE_AIR = 8,
+	CHOICE_LETTER = 0.73,
 	SWATCH = 46,
 	TEXT_HEIGHT = 96,
 	TEXT_SIZE = Vector2.new(WIDTH - 12, 62),
@@ -479,6 +482,16 @@ local function caption(text: () -> string, color: (() -> Color3)?): TextLabel
 	})
 end
 
+-- The size a choice's words are written at on buttons `width` wide: the longest fits with air at its sides.
+local function wordSize(choice: AdminCore.TChoice, width: number): number
+	local letters = 1
+	for _, option in choice.Options do
+		letters = math.max(letters, #(option.Short or option.Word))
+	end
+	local most = if #choice.Options > 2 then 22 else 20
+	return math.min((width - Layout.CHOICE_AIR) // (letters * Layout.CHOICE_LETTER), most)
+end
+
 -- The choice's row: words on buttons, or the rarities as colours. One is made for each action that has a choice as it is
 -- picked, and stays through its shrinking away.
 local function choiceBox(
@@ -533,7 +546,7 @@ local function choiceBox(
 						else Options.Words(row, function(index: number): string
 							local option = current.Options[index]
 							return option.Short or option.Word
-						end, "Pink", if count > 2 then 22 else 20),
+						end, "Pink", wordSize(current, width)),
 				})
 			end)
 		end),
@@ -678,9 +691,6 @@ local function picture(
 			Position = middle,
 			Size = function()
 				return Components.PictureBox(side())
-			end,
-			ImageColor3 = function()
-				return Parts.PickedTint(state)
 			end,
 			ZIndex = 4,
 			create("UIScale")({

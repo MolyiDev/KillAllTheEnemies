@@ -6,14 +6,13 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local StarterPlayer = game:GetService("StarterPlayer")
-local Workspace = game:GetService("Workspace")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local Signal = require(ReplicatedStorage.Packages.Signal)
 local vide = require(ReplicatedStorage.Packages.vide)
 local Network = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Network)
 local MatchController = require(script.Parent.MatchController)
 local MissionsController = require(script.Parent.MissionsController)
-local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local HudScreen = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.HudScreen)
 local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local UiFade = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiFade)
@@ -98,15 +97,11 @@ local actions: Panel.TActions = {
 
 local function mount()
 	-- Laid out at 1080 and scaled to the screen about its middle.
-	local scale = create("UIScale")({ Scale = 1 })
+	local scale = create("UIScale")({ Scale = HudScreen.Scale })
 	local root = Panel.Build(state, actions, scale)
-	local function fit()
-		local s = Theme.HudScale(Workspace.CurrentCamera.ViewportSize.Y)
-		scale.Scale = s
-		root.Size = UDim2.fromScale(1 / s, 1 / s)
-	end
-	fit()
-	Workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(fit)
+	vide.effect(function()
+		root.Size = HudScreen.Fill()
+	end)
 
 	return create("ScreenGui")({
 		Name = "Rest",

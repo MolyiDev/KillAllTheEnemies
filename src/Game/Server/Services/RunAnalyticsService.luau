@@ -207,6 +207,7 @@ EventsService.OnEventCompleted:Connect(function(player: Player)
 end)
 
 CharacterService.OnCharacterReady:Connect(function(_, player: Player)
+	if downed[player] then AnalyticsEventsService.LogBackUp(player) end
 	downed[player] = nil
 end)
 

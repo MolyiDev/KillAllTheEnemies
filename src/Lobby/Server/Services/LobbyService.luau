@@ -26,6 +26,7 @@ local NetworkMeta = require(ServerScriptService.GlobalServer.NetworkMeta)
 local AnalyticsEventsService = require(ServerScriptService.GlobalServer.Services.AnalyticsEventsService)
 local DatabaseService = require(ServerScriptService.GlobalServer.Services.DatabaseService)
 local PurchasesService = require(ServerScriptService.GlobalServer.Services.PurchasesService)
+local VisitsService = require(ServerScriptService.GlobalServer.Services.VisitsService)
 local LobbyTutorialService = require(script.Parent.LobbyTutorialService)
 local JoinData = require(ServerScriptService.GlobalServer.Utils.JoinData)
 local InvitesCore = require(ReplicatedStorage.GlobalShared.Core.InvitesCore)
@@ -827,6 +828,9 @@ end
 -- a token of their own, if it still takes friends. If it does not, or the hop fails, they simply stay in the lobby.
 local function sendToMatch(player: Player, jobId: string)
 	if RunService:IsStudio() or EPlaceIds.Game == 0 then return end
+	LobbyTutorialService.Hold(player, true)
+	LobbyTutorialService.WaitReadyAsync(player)
+	if not player.Parent then return end
 	local match = JoinData.FindOpenAsync(jobId)
 	if not player.Parent then return end
 	if not match then
@@ -849,6 +853,7 @@ local function sendToMatch(player: Player, jobId: string)
 		})
 	end)
 	if ok then
+		VisitsService.MarkSent(player, "friend's match")
 		LobbyTutorialService.PassOn(player)
 		return
 	end
@@ -986,18 +991,21 @@ end)
 -- The call to teleport returned, but this player's teleport did not start: release him so he can queue again.
 TeleportService.TeleportInitFailed:Connect(function(player: Player, result: Enum.TeleportResult, message: string)
 	warn(`[LobbyService] teleport of {player.Name} failed: {result.Name} {message}`)
+	-- An invited one stays (sendToMatch).
+	LobbyTutorialService.Hold(player, false)
 	local pad = padOfPlayer[player]
 	if not pad or pad.Phase ~= EPhase.Teleporting then return end
 	LobbyService.Leave(player)
 end)
 
--- A map or difficulty switched off while a party waits for it: the party goes to the host's first mission left open
--- instead, or plays the next easier difficulty. One already on its way is put right where it lands (MatchService).
+-- A mission, its map or a difficulty switched off while a party waits for it: the party goes to the host's furthest
+-- mission left open instead, or plays the next easier difficulty. One already on its way is put right where it lands
+-- (MatchService).
 SwitchesCore.Observe(function()
 	for _, pad in pads do
 		if pad.Phase == EPhase.Teleporting then continue end
 		local difficulty = MapsCore.DifficultyOn(pad.Difficulty)
-		local isOn = MapsCore.IsOn(MissionsCore.MapOf(pad.Mission))
+		local isOn = MissionsCore.IsInGame(pad.Mission)
 		if isOn and difficulty == pad.Difficulty then continue end
 		if not isOn then
 			local host = pad.Host
@@ -1103,7 +1111,7 @@ ClientNetworkLobby.VoteMission.On(function(player: Player, missionId: number)
 	local pad = padOfPlayer[player]
 	if not pad or pad.Phase ~= EPhase.Choosing or pad.Host == player then return end
 	local mission = MissionsCore.Of(missionId)
-	if not mission or not mission.Enabled or pad.Votes[player] == missionId then return end
+	if not mission or not MissionsCore.IsInGame(mission) or pad.Votes[player] == missionId then return end
 	pad.Votes[player] = missionId
 	sendMembers(pad)
 end)
@@ -1111,14 +1119,14 @@ end)
 ClientNetworkLobby.ChangeCountdown.On(function(player: Player, isAdding: boolean)
 	local pad = padOfPlayer[player]
 	if not pad or pad.Host ~= player or pad.Phase ~= EPhase.Open then return end
-	if isAdding then
-		if pad.IsTimeAdded then return end
-		pad.IsTimeAdded = true
-		runFor(pad, secondsLeft(pad) + PadsCore.ADD_SECONDS)
-	else
-		if secondsLeft(pad) <= PadsCore.FULL_COUNTDOWN_SECONDS then return end
-		runFor(pad, PadsCore.FULL_COUNTDOWN_SECONDS)
+	if not isAdding then
+		-- At once, however little is left: a clock still counting after the press read as a button that did nothing.
+		task.spawn(startTeleport, pad)
+		return
 	end
+	if pad.IsTimeAdded then return end
+	pad.IsTimeAdded = true
+	runFor(pad, secondsLeft(pad) + PadsCore.ADD_SECONDS)
 	sendState(pad)
 end)
 

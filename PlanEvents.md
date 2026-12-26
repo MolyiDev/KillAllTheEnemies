@@ -552,7 +552,7 @@ first idea, judged on the renders.
 a while and cost money, in a big stream of light to find them by; and "make the bosses spawn a chest for each player
 depending on their contribution just like the chests of the crystal siege"; Architecture.md, ChestsService). A chest
 for sale (the Wooden, a Rare one in seven) comes every 30 to 50 s from wave 3, stands 75 s and sinks unbought; its
-price is 1.5 waves of a player's Gold, each player's own, 12% dearer for every chest they opened, so it competes with
+price is 0.75 waves of a player's Gold (1.5, and 12% dearer for every chest they opened, until 2026-12-25), so it competes with
 the abilities' climbing casts for the Gold past the gun ladder. A boss leaves each player a chest round where it fell,
 its grade by their share of its damage against a fair one (solo, the Legendary), only theirs to open, opening itself
 after 45 s. The Epic and Legendary come only from events and bosses. Its rarity is never written on a screen (the

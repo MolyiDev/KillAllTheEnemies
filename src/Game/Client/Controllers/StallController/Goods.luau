@@ -11,6 +11,7 @@
 -- hops off its pad. Swept (the dice), it is knocked off the counter. Plain functions over the goods they make.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
+local Workspace = game:GetService("Workspace")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local WorldWords = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.WorldWords)
@@ -69,6 +70,9 @@ local Tune = table.freeze({
 	TAG_BOX = Vector2.new(300, 100),
 	TAG_OVER = 0.6,
 	TAG_FAR = 60,
+	-- Farther than this many screens off its middle its words are not seen, unless the camera is this near.
+	SEEN_SCREENS = 0.8,
+	SEEN_NEAR = 9,
 	-- Its name lettered on its plate's board at NAME_PX px a stud, as big as its face holds (NameFit).
 	NAME_PX = 110,
 	-- An upgrade card stands this wide (its canvas' shape gives its height), its foot this far over the pad.
@@ -963,6 +967,17 @@ local function stepModel(good: TGood, clock: number, camera: Vector3)
 	end
 end
 
+-- Whether `at` is on the screen or less than a third of one off it.
+local function isOnScreen(at: Vector3): boolean
+	local view = Workspace.CurrentCamera
+	if not view then return true end
+	local spot = view:WorldToViewportPoint(at)
+	local size = view.ViewportSize
+	return spot.Z > 0
+		and math.abs(spot.X - size.X / 2) < size.X * Tune.SEEN_SCREENS
+		and math.abs(spot.Y - size.Y / 2) < size.Y * Tune.SEEN_SCREENS
+end
+
 -- One frame of it at `clock`, the camera at `camera`, its price slamming in once it has landed. A vase that has been
 -- opened is drawn by vaseOpen's own step.
 function Goods.Step(good: TGood, clock: number, camera: Vector3)
@@ -995,6 +1010,12 @@ function Goods.Step(good: TGood, clock: number, camera: Vector3)
 		else
 			good.Words.Hide()
 		end
+	end
+	-- Nineteen words waving at once were 10 ms a frame on a phone: the ones off the screen rest.
+	if isOffered then
+		local isSeen = distance < Tune.SEEN_NEAR or isOnScreen(good.Rest.Position + UP * good.Middle)
+		good.Words.SetSeen(isSeen)
+		if good.NameWords then good.NameWords.SetSeen(isSeen) end
 	end
 	local isPriced = good.Words.IsDrawn()
 	if good.TagGui.Enabled ~= isPriced then good.TagGui.Enabled = isPriced end

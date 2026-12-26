@@ -25,6 +25,8 @@ local PERMISSION_DEV = "command.dev"
 -- A horde climbs out this many at a time, so it pours in and no one frame makes them all.
 local HORDE_BATCH = 8
 local HORDE_GAP = 0.12
+-- The same bodies on the same floors every time: the benchmark's crowds are compared between runs.
+local HORDE_SEED = 7
 
 -- Which horde is pouring in: a newer one, or a nuke, ends the one before.
 local horde = 0
@@ -60,8 +62,9 @@ local function registerHorde()
 			if not whole then return end
 			local ids = hordeTypes()
 			local count = math.min(whole, EnemiesCore.MAX_ALIVE)
-			local first = arenaFloor.Random()
-			if not first or not EnemiesService.Spawn(ids[math.random(#ids)], first) then
+			local random = Random.new(HORDE_SEED)
+			local first = arenaFloor.Random(nil, random)
+			if not first or not EnemiesService.Spawn(ids[random:NextInteger(1, #ids)], first) then
 				commandContext.Log("error", "None came: the arena is full, or not ready yet.")
 				return
 			end
@@ -73,8 +76,9 @@ local function registerHorde()
 				for index = 2, count do
 					if index % HORDE_BATCH == 0 then task.wait(HORDE_GAP) end
 					if horde ~= mine then return end
-					local at = arenaFloor.Random()
-					if at then EnemiesService.Spawn(ids[math.random(#ids)], at) end
+					local id = ids[random:NextInteger(1, #ids)]
+					local at = arenaFloor.Random(nil, random)
+					if at then EnemiesService.Spawn(id, at) end
 				end
 			end)
 			commandContext.Log("normal", `A horde of {count} is climbing out.`)

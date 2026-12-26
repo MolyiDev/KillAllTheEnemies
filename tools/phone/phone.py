@@ -3,6 +3,7 @@ needs root: frame times come from SurfaceFlinger's time stats for Roblox's own s
 temperatures from the thermal service, threads from /proc."""
 import re
 import subprocess
+import urllib.parse
 
 PACKAGE = "com.roblox.client"
 CLOCK_TICKS = 100  # /proc stat times are in 1/100 s on Android
@@ -39,9 +40,11 @@ def roblox_pid():
     return int(pid.split()[0]) if pid else None
 
 
-def launch_place(place_id):
-    """Opens a place in the Roblox app as a link would: joins a public server of it on the phone's account."""
-    shell(f"am start -a android.intent.action.VIEW -d 'roblox://placeId={place_id}' {PACKAGE}")
+def launch_place(place_id, data=""):
+    """Opens a place in the Roblox app as a link would: joins a public server of it on the phone's account. `data`: the
+    link's launchData (BenchService takes `bench:<words>` in the test experience)."""
+    link = f"roblox://placeId={place_id}" + (f"&launchData={urllib.parse.quote(data, safe='')}" if data else "")
+    shell(f"am start -a android.intent.action.VIEW -d '{link}' {PACKAGE}")
 
 
 def keep_awake():

@@ -125,6 +125,10 @@ local Tune = table.freeze({
 	HUM_FADE_FIZZLE = 0.8,
 	HUM_SWELL = 1,
 	HUM_RISE = 0.15,
+	-- Only the two nearest hum (up to six stand at once), the others' loops held; one passes to another over HUM_PASS
+	-- once that one is HUM_LEAD studs nearer.
+	HUM_PASS = 0.4,
+	HUM_LEAD = 4,
 	-- A tick (CrystalTick) on each beat of its shine until its fuse's cue takes over, higher over its fuse: its
 	-- PlaybackSpeed x (1 + TICK_RISE x the share of the fuse gone).
 	TICK_RISE = 0.3,
@@ -152,8 +156,9 @@ type TMeteor = {
 }
 
 -- A crystal's standing loop: the looped Sound PlayWorldNamed put on an Attachment at its middle, its Volume as the bank
--- sets it, the meteorClock it started at, once let go when its fade began and how long it takes, and the Volume and
--- speed last written (written only when they change).
+-- sets it, the meteorClock it started at, once let go when its fade began and how long it takes, the Volume and speed
+-- last written (written only when they change), whether it is one of the nearest two, and the share of it that lets
+-- through (nil until its first step: it starts where it belongs).
 type THum = {
 	Sound: Sound,
 	Volume: number,
@@ -162,6 +167,8 @@ type THum = {
 	FadeSeconds: number,
 	Written: number,
 	Speed: number,
+	IsNear: boolean,
+	Near: number?,
 }
 
 type TCrystal = {
@@ -287,12 +294,38 @@ local function startHum(crystal: TCrystal)
 		FadeSeconds = 0,
 		Written = 0,
 		Speed = 1,
+		IsNear = false,
+		Near = nil,
 	}
 	sound.Volume = 0
 	if sound.TimeLength > 0 then sound.TimePosition = random:NextNumber(0, sound.TimeLength) end
 end
 
-local function stepHum(crystal: TCrystal)
+-- Which two hums are heard: the nearest to the camera, those heard so far kept until another is clearly nearer. One
+-- fading out keeps what it had.
+local function pickHums()
+	local camera = Workspace.CurrentCamera
+	if not camera then return end
+	local from = camera.CFrame.Position
+	local first: THum?, second: THum? = nil, nil
+	local firstAt, secondAt = math.huge, math.huge
+	for _, crystal in crystals do
+		local hum = crystal.Hum
+		if not hum or hum.FadeFrom then continue end
+		local distance = (crystal.Drawn.Feet - from).Magnitude - (if hum.IsNear then Tune.HUM_LEAD else 0)
+		hum.IsNear = false
+		if distance < firstAt then
+			second, secondAt = first, firstAt
+			first, firstAt = hum, distance
+		elseif distance < secondAt then
+			second, secondAt = hum, distance
+		end
+	end
+	if first then first.IsNear = true end
+	if second then second.IsNear = true end
+end
+
+local function stepHum(crystal: TCrystal, dt: number)
 	local hum = crystal.Hum
 	if not hum then return end
 	local fadeFrom = hum.FadeFrom
@@ -305,8 +338,17 @@ local function stepHum(crystal: TCrystal)
 		return
 	end
 
+	local goal = if hum.IsNear then 1 else 0
+	local pass = dt / Tune.HUM_PASS
+	local near = hum.Near or goal
+	near += math.clamp(goal - near, -pass, pass)
+	hum.Near = near
+	local isHeard = near > 0
+	if hum.Sound.Playing ~= isHeard then hum.Sound.Playing = isHeard end
+	if not isHeard then return end
+
 	local fuse = crystal.FuseShare * crystal.FuseShare
-	local volume = hum.Volume * share * (1 + Tune.HUM_SWELL * fuse)
+	local volume = hum.Volume * share * near * (1 + Tune.HUM_SWELL * fuse)
 	local speed = 1 + Tune.HUM_RISE * fuse
 	if volume ~= hum.Written then
 		hum.Written = volume
@@ -624,7 +666,7 @@ local function stepCrystal(instanceId: number, crystal: TCrystal, now: number, d
 		local slot = slotOf[instanceId]
 		if slot then slot.Fuse = 1 - crystal.FuseShare end
 	end
-	stepHum(crystal)
+	stepHum(crystal, dt)
 	if crystal.IsDone then return count end
 
 	local growFxAt = crystal.GrowFxAt
@@ -683,6 +725,7 @@ function Meteor.Step()
 			stepMeteor(meteor, now, dt)
 		end
 	end
+	pickHums()
 	for instanceId, crystal in crystals do
 		count = stepCrystal(instanceId, crystal, now, dt, count)
 	end

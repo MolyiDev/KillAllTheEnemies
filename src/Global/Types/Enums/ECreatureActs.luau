@@ -6,7 +6,7 @@ return table.freeze({
 	-- It is in a new state, `other` (EnemiesService.SetState).
 	State = 1,
 
-	-- Skull Crawler: 10 to 19.
+	-- Cave Scorpion: 10 to 19.
 	-- Bent Miner: 20 to 29.
 	-- Its line leaves its mouth: `to` where it comes down, `other` the character it goes to (0 none), `seconds` its flight.
 	SilkSpit = 20,

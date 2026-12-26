@@ -17,20 +17,20 @@ local data: TData.TAbility = {
 	Radius = 9.1,
 	Duration = 0,
 	Heal = 35,
-	Damage = 78,
+	Damage = 86,
 	BlastRadius = 10.4,
 	EmpoweredCooldown = 0.4,
 	Levels = {
 		{ { Stat = "Heal", Label = "HEALING", Value = 45 } },
 		{
 			{ Stat = "Range", Label = "THROW RANGE", Value = 85 },
-			{ Stat = "Damage", Label = "SPLASH DAMAGE", Value = 105 },
+			{ Stat = "Damage", Label = "SPLASH DAMAGE", Value = 116 },
 		},
 		{ { Stat = "Heal", Label = "HEALING", Value = 55 } },
 		{ { Stat = "Cooldown", Label = "COOLDOWN", Value = 4.5 } },
 		{
 			{ Stat = "Heal", Label = "HEALING", Value = 70 },
-			{ Stat = "Damage", Label = "SPLASH DAMAGE", Value = 110 },
+			{ Stat = "Damage", Label = "SPLASH DAMAGE", Value = 122 },
 			{ Stat = "BlastRadius", Label = "SPLASH SIZE", Value = 13 },
 		},
 	},

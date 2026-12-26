@@ -38,4 +38,14 @@ return table.freeze({
 	CleanBosses = "CleanBosses",
 	-- The best wave cleared on Hell, in a squad or not.
 	WaveHellUnbought = "WaveHellUnbought",
+	-- Times their Decoy did the 67, Gangnam Style, and the Dab.
+	DecoySixSeven = "DecoySixSeven",
+	DecoyGangnam = "DecoyGangnam",
+	DecoyDab = "DecoyDab",
+	-- The most waves cleared in a row without a blow landing on them, on Hard or harder.
+	CleanWaves = "CleanWaves",
+	-- Bosses beaten on Hard or harder with no blow landed on them while it was up, alone or not.
+	UnhitBosses = "UnhitBosses",
+	-- The best wave cleared by a full squad none of whom had gone down in the run.
+	WaveTogether = "WaveTogether",
 })

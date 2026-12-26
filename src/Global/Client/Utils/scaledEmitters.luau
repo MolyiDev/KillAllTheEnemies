@@ -56,6 +56,14 @@ function scaledEmitters.Add(set: TSet, emitter: ParticleEmitter)
 	emitter.TimeScale = authored * set.Scale
 end
 
+-- A copy of `emitter`, one of `set`'s, at the TimeScale it was authored with: cloned as it runs, it would take the scale of
+-- the moment for its own, and one first asked for while the match stands still (0) held its particles in the air for good.
+function scaledEmitters.Copy(set: TSet, emitter: ParticleEmitter): ParticleEmitter
+	local copy = emitter:Clone()
+	copy.TimeScale = set.Authored[emitter] or emitter.TimeScale
+	return copy
+end
+
 -- `emitter` out of `set`, as its owner destroys it.
 function scaledEmitters.Remove(set: TSet, emitter: ParticleEmitter)
 	set.Authored[emitter] = nil

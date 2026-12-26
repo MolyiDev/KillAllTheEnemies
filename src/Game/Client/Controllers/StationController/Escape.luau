@@ -495,7 +495,7 @@ end
 function Escape.New(character: Model?, args: TArgs): TEscape
 	local run = args.Run
 	if run then Boarding.End(run, false) end
-	domeFx.Warm()
+	if not args.Dome then domeFx.Ready(TutorialCore.POD_DOME_RADIUS, T.DOME) end
 	Climb.Warm()
 	Print.Warm()
 	bravoSquad.Warm()

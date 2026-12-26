@@ -1,9 +1,10 @@
 --!nonstrict
--- One head tag with nothing behind it, so the world shows round it and the title has the room (the user's pick of four
--- mock-ups, 2026-12-13): the title worn on top, under it the class's card, the username, VIP's slab and a donor's bill in one row, and
--- under that the level, the kills and the best wave reached (the leaderboards' marks for each), all lined in ink. The title moves
--- on its own clock, which the controller writes while the tag is near and drawn (TitleText); every gesture runs on the
--- tag's own clock (UiClock.Motion), written only while one plays, so a tag at rest costs nothing.
+-- One head tag with nothing behind it, so the world shows round it and the title has the room (the user's pick of
+-- four mock-ups, 2026-12-13): the title worn on top, under it the class's shield, the username, VIP's slab and a
+-- donor's bill in one row, and under that the level, the kills and the best wave reached (the leaderboards' marks
+-- for each), all lined in ink. The title moves on its own clock, which the controller writes while the tag is near
+-- and drawn (TitleText); every gesture runs on the tag's own clock (UiClock.Motion), written only while one plays,
+-- so a tag at rest costs nothing.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local TextService = game:GetService("TextService")
@@ -49,7 +50,7 @@ export type TTag = {
 	Frame: Frame,
 	-- Deals the tag in, as it appears: `isFirst` counts its figures up from nothing as well.
 	Arrive: (isFirst: boolean) -> (),
-	-- The light crosses the class's card (and VIP), as it does every few seconds at rest.
+	-- The light crosses the class's shield (and VIP), as it does every few seconds at rest.
 	Sweep: () -> (),
 }
 
@@ -61,11 +62,10 @@ local Layout = table.freeze({
 	TITLE_Y = 44,
 	TITLE_TEXT = 60,
 	TITLE_WIDTH = 580,
-	-- The row of the class's card, the name and VIP, centred: its middle, the card, the gaps, the name's size and the
-	-- widest it is drawn (shrunk to fit past it).
+	-- The row of the class's shield, the name and VIP, centred: its middle, the shield, the gaps, the name's size and
+	-- the widest it is drawn (shrunk to fit past it).
 	ROW_Y = 128,
-	CARD = 78,
-	CARD_GLYPH = 54,
+	CLASS = 78,
 	ROW_GAP = 14,
 	NAME_TEXT = 46,
 	NAME_WIDTH = 400,
@@ -92,10 +92,10 @@ local Layout = table.freeze({
 })
 
 local Timing = table.freeze({
-	-- Dealt in as every screen's content is (ScreenMotion): the card lands and flashes, the name slides in from the
+	-- Dealt in as every screen's content is (ScreenMotion): the shield lands and flashes, the name slides in from the
 	-- left, the title stamps down, the figures one after another left to right counting up, then the light crosses the
-	-- card.
-	CARD_AT = 0.04,
+	-- shield.
+	CLASS_AT = 0.04,
 	NAME_AT = 0.1,
 	TAG_AT = 0.16,
 	TITLE_AT = 0.13,
@@ -105,7 +105,7 @@ local Timing = table.freeze({
 	LANDING_FLASH = 0.45,
 	SHEEN_AT = 0.42,
 	SHEEN = ScreenMotion.Timing.SHEEN,
-	-- VIP's light crosses it this long after the card's.
+	-- VIP's light crosses it this long after the shield's.
 	VIP_SHEEN_LAG = 0.22,
 	-- A figure that changes rolls from its old value onto its new one.
 	ROLL = 0.6,
@@ -114,14 +114,13 @@ local Timing = table.freeze({
 	POP_RISE = 0.14,
 	PUNCH = 0.2,
 	FLASH = 0.5,
-	-- One ring off what changed, in its own shape (UI.md, "One ring").
+	-- One echo off what changed: the shield's own shape, a ring off the bill (UI.md, "One ring").
 	RING = 0.6,
 	RING_REACH = 30,
-	-- The level gained: motes off its figure, the card's glow gone gold, and LEVEL UP dropped onto the title, held,
-	-- then lifted away as every piece leaves.
+	-- The level gained: motes off its figure, the light across the shield, and LEVEL UP dropped onto the title,
+	-- held, then lifted away as every piece leaves.
 	MOTES = 0.85,
 	MOTE_FALL = 16,
-	EDGE = 1.4,
 	BANNER_AT = 0.06,
 	BANNER_IN = 0.32,
 	BANNER_HOLD = 1.6,
@@ -144,16 +143,8 @@ local Timing = table.freeze({
 	TITLE = 0.9,
 })
 
--- The class's card's corner (Components' cards), which its flash and echo take.
-local CORNER = 6
-
-local Colors = table.freeze({
-	CARD_TINT = 0.5,
-	CARD_GLOW = 0.62,
-	-- The card's glow as the level goes up (gold), and as it lands or its class changes (its own colour).
-	CARD_GLOW_LIT = 0.2,
-	SLAB_GLOW = 0.62,
-})
+-- How see-through VIP's slab's glow is.
+local SLAB_GLOW = 0.62
 
 type TMote = { Direction: Vector2, Start: Vector2, Reach: number, Size: number, Delay: number }
 
@@ -255,31 +246,29 @@ local function flashed(t: number): number
 	return (1 - t) * (1 - t)
 end
 
--- A wash over a card's face, in its corner (an overlay takes the piece's corner), `strength` 0 to 1.
-local function wash(strength: () -> number, color: Color3?): Frame
-	return create("Frame")({
-		Name = "Flash",
-		Size = UDim2.fromScale(1, 1),
-		BackgroundColor3 = color or Palette.White,
-		BorderSizePixel = 0,
-		ZIndex = 5,
+-- A picture's white twin over it (build.py's WHITE pictures), `strength` 0 to 1: what lights a picture that has no
+-- plate to flash. `extras` go on its label.
+local function twin(name: string, picture: () -> string?, strength: () -> number, extras: { [any]: any }): ImageLabel
+	return Components.Picture(picture, {
+		Name = name,
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
 		Visible = derive(function(): boolean
 			return strength() > 0.01
 		end),
-		BackgroundTransparency = function()
-			return 1 - 0.7 * strength()
+		ImageTransparency = function()
+			return 1 - strength()
 		end,
-		create("UICorner")({ CornerRadius = UDim.new(0, CORNER) }),
+		extras,
 	})
 end
 
--- One outline of a piece's own shape growing off it as `t` runs 0 to 1, fading as it goes; `middle` and `size` place
--- the piece in the tag's box.
-local function ring(t: () -> number, middle: Vector2, size: Vector2, color: any): Frame
+-- One outline growing off a square piece `side` px wide, from its middle, as `t` runs 0 to 1, fading as it goes.
+local function ring(t: () -> number, side: number, color: Color3): Frame
 	return create("Frame")({
 		Name = "Ring",
 		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromOffset(middle.X, middle.Y),
+		Position = UDim2.fromScale(0.5, 0.5),
 		BackgroundTransparency = 1,
 		ZIndex = 6,
 		Visible = derive(function(): boolean
@@ -287,12 +276,12 @@ local function ring(t: () -> number, middle: Vector2, size: Vector2, color: any)
 			return at > 0 and at < 1
 		end),
 		Size = function()
-			local grown = math.round(Timing.RING_REACH * Out(t()))
-			return UDim2.fromOffset(size.X + 2 * grown, size.Y + 2 * grown)
+			local grown = side + 2 * math.round(Timing.RING_REACH * Out(t()))
+			return UDim2.fromOffset(grown, grown)
 		end,
-		-- The piece's own corner however far it has grown, so the echo is its shape: a corner growing with the ring read
-		-- as a rounder shape than the chip (the user, 2026-12-01).
-		create("UICorner")({ CornerRadius = UDim.new(0, CORNER) }),
+		-- One corner however far it has grown: a corner growing with the ring read as a rounder shape than the piece
+		-- (the user, 2026-12-01).
+		create("UICorner")({ CornerRadius = UDim.new(0, 6) }),
 		create("UIStroke")({
 			Thickness = 2,
 			Color = color,
@@ -322,7 +311,7 @@ local function vipSlab(grown: () -> number, sheen: () -> number, isShown: () -> 
 			Size = UDim2.fromScale(1, 1),
 			BackgroundTransparency = 1,
 			create("UIScale")({ Scale = grown }),
-			Components.Slab({ Kind = "Gold", GlowTransparency = Colors.SLAB_GLOW }, {
+			Components.Slab({ Kind = "Gold", GlowTransparency = SLAB_GLOW }, {
 				Name = "Slab",
 				Size = UDim2.fromScale(1, 1),
 				Components.Sheen(sheen, 5),
@@ -557,13 +546,7 @@ function Tag.Build(
 		return Vector2.new(Layout.BOX.X / 2 + (index - 2) * Layout.STAT_STEP, Layout.STATS_Y)
 	end
 
-	-- The level gained: its figure punches and lights, motes leave it, the card's glow goes gold and LEVEL UP drops
-	-- onto the title.
-	local levelPop = track(levelAt, Timing.POP, nil, pop)
-	local edgeLit = track(levelAt, Timing.EDGE, nil, function(t: number): number
-		if t <= 0 or t >= 1 then return 0 end
-		return 1 - Accelerate(t)
-	end)
+	-- The level gained: LEVEL UP drops onto the title.
 	local bannerIn = track(levelAt, Timing.BANNER_IN, Timing.BANNER_AT, Decelerate)
 	local bannerOut =
 		track(levelAt, Timing.BANNER_OUT, Timing.BANNER_AT + Timing.BANNER_IN + Timing.BANNER_HOLD, Accelerate)
@@ -573,10 +556,10 @@ function Tag.Build(
 	local bannerSheen = track(levelAt, Timing.SHEEN, Timing.BANNER_AT + Timing.BANNER_SHEEN_AT)
 	local classPop = track(classAt, Timing.POP, nil, pop)
 	local donorPop = track(donorAt, Timing.POP, nil, pop)
-	-- The card lit as it lands on arrival, and as a class is picked.
-	local landingFlash = track(arrivedAt, Timing.LANDING_FLASH, Timing.CARD_AT + Timing.GROW * 0.6, flashed)
+	-- The shield lit as it lands on arrival, and as a class is picked.
+	local landingFlash = track(arrivedAt, Timing.LANDING_FLASH, Timing.CLASS_AT + Timing.GROW * 0.6, flashed)
 	local classFlash = track(classAt, Timing.FLASH, nil, flashed)
-	local cardFlash = derive(function(): number
+	local shieldFlash = derive(function(): number
 		return math.max(0.6 * landingFlash(), classFlash())
 	end)
 	local sheen = track(sweptAt, Timing.SHEEN)
@@ -587,7 +570,7 @@ function Tag.Build(
 	local nameShown = derive(function(): number
 		return ScreenMotion.Shown(true, now() - arrivedAt(), Timing.NAME_AT)
 	end)
-	-- VIP grown in as it is bought, its light just after the card's or across it as it is bought.
+	-- VIP grown in as it is bought, its light just after the shield's or across it as it is bought.
 	local vipDealt = dealt(Timing.TAG_AT)
 	local vipBought = track(vipAt, Timing.GROW)
 	local vipGrown = derive(function(): number
@@ -639,61 +622,71 @@ function Tag.Build(
 		return math.min(nameWidth(), Layout.NAME_WIDTH)
 	end
 	local function rowLeft(): number
-		local width = Layout.CARD + Layout.ROW_GAP + nameShownWidth() + vipRoom() + donorRoom()
+		local width = Layout.CLASS + Layout.ROW_GAP + nameShownWidth() + vipRoom() + donorRoom()
 		return math.round(Layout.BOX.X / 2 - width / 2)
 	end
-	local cardGrown = dealt(Timing.CARD_AT)
-	local half = Layout.CARD / 2
+	local shieldGrown = dealt(Timing.CLASS_AT)
 
-	local card = create("Frame")({
-		Name = "ClassCard",
+	local classPicture = derive(function(): string
+		local current = class()
+		return if current then current.Icon else EIcons.Helmet
+	end)
+	local classWhite = derive(function(): string?
+		return (EIcons :: { [string]: string })[`{classPicture()}White`]
+	end)
+	local classEcho = track(classAt, Timing.RING)
+
+	-- The class's shield on no plate. Its flash, its light and its echo as a class is picked are its white twin's, so
+	-- each has the shield's own shape.
+	local shield = create("Frame")({
+		Name = "Class",
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = function()
-			return UDim2.fromOffset(rowLeft() + half, Layout.ROW_Y)
+			return UDim2.fromOffset(rowLeft() + Layout.CLASS / 2, Layout.ROW_Y)
 		end,
-		Size = UDim2.fromOffset(Layout.CARD, Layout.CARD),
+		Size = UDim2.fromOffset(Layout.CLASS, Layout.CLASS),
 		BackgroundTransparency = 1,
 		ZIndex = 3,
 		create("UIScale")({
 			Scale = function()
-				return math.max(cardGrown() * (1 + Timing.PUNCH * classPop()), 0.01)
+				return math.max(shieldGrown() * (1 + Timing.PUNCH * classPop()), 0.01)
 			end,
 		}),
-		Components.Card({
-			Accent = accent,
-			Glow = function(): Color3
-				return accent():Lerp(Palette.Gold, edgeLit())
+		twin("Echo", classWhite, function(): number
+			return 0.6 * flashed(classEcho())
+		end, {
+			Size = function()
+				return Components.PictureBox(Layout.CLASS + 2 * math.round(Timing.RING_REACH * Out(classEcho())))
 			end,
-			Tint = Colors.CARD_TINT,
-			Edge = 3,
-			GlowTransparency = function()
-				local lit = math.max(cardFlash(), edgeLit(), 0.6 * levelPop())
-				return Motion.Lerp(Colors.CARD_GLOW, Colors.CARD_GLOW_LIT, lit)
-			end,
-		}, {
-			Name = "Card",
-			Size = UDim2.fromScale(1, 1),
-			Components.Picture(function()
-				local current = class()
-				return if current then current.Icon else EIcons.Helmet
-			end, {
-				AnchorPoint = Vector2.new(0.5, 0.5),
-				Position = UDim2.fromScale(0.5, 0.5),
-				Size = Components.PictureBox(Layout.CARD_GLYPH),
-				ZIndex = 4,
-			}),
-			wash(cardFlash),
-			Components.Sheen(sheen, 6),
+			ImageColor3 = accent,
+			ZIndex = 3,
 		}),
-		ring(track(classAt, Timing.RING), Vector2.new(half, half), Vector2.new(Layout.CARD, Layout.CARD), accent),
+		Lettered.Picture({
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0.5, 0.5),
+			Picture = classPicture,
+			Longest = Layout.CLASS,
+			LetterSize = Layout.NAME_TEXT,
+			Color = accent,
+			ZIndex = 4,
+		}),
+		twin("Flash", classWhite, function(): number
+			return 0.7 * shieldFlash()
+		end, { Size = Components.PictureBox(Layout.CLASS), ZIndex = 6 }),
+		Components.PictureSheen(classWhite, sheen, {
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0.5, 0.5),
+			Size = Components.PictureBox(Layout.CLASS),
+			ZIndex = 7,
+		}),
 	})
 
-	-- Lettered in the class's rarity's colour, the card's beside it; shrunk past NAME_WIDTH by its measure.
+	-- Lettered in the class's rarity's colour, as the shield's block beside it; shrunk past NAME_WIDTH by its measure.
 	local nameLabel = create("Frame")({
 		Name = "Name",
 		AnchorPoint = Vector2.new(0, 0.5),
 		Position = function()
-			return UDim2.fromOffset(rowLeft() + Layout.CARD + Layout.ROW_GAP + nameSlide(), Layout.ROW_Y)
+			return UDim2.fromOffset(rowLeft() + Layout.CLASS + Layout.ROW_GAP + nameSlide(), Layout.ROW_Y)
 		end,
 		AutomaticSize = Enum.AutomaticSize.XY,
 		BackgroundTransparency = 1,
@@ -723,7 +716,7 @@ function Tag.Build(
 		AnchorPoint = Vector2.new(0, 0.5),
 		Position = function()
 			return UDim2.fromOffset(
-				rowLeft() + Layout.CARD + Layout.ROW_GAP + nameShownWidth() + Layout.ROW_GAP,
+				rowLeft() + Layout.CLASS + Layout.ROW_GAP + nameShownWidth() + Layout.ROW_GAP,
 				Layout.ROW_Y
 			)
 		end,
@@ -739,7 +732,7 @@ function Tag.Build(
 		Name = "Donor",
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = function()
-			local left = rowLeft() + Layout.CARD + Layout.ROW_GAP + nameShownWidth() + vipRoom() + Layout.ROW_GAP
+			local left = rowLeft() + Layout.CLASS + Layout.ROW_GAP + nameShownWidth() + vipRoom() + Layout.ROW_GAP
 			return UDim2.fromOffset(left + Layout.DONOR / 2, Layout.ROW_Y)
 		end,
 		Size = UDim2.fromOffset(Layout.DONOR, Layout.DONOR),
@@ -762,12 +755,7 @@ function Tag.Build(
 			Color = Palette.Green,
 			ZIndex = 4,
 		}),
-		ring(
-			track(donorAt, Timing.RING),
-			Vector2.new(Layout.DONOR / 2, Layout.DONOR / 2),
-			Vector2.new(Layout.DONOR, Layout.DONOR),
-			Palette.Green
-		),
+		ring(track(donorAt, Timing.RING), Layout.DONOR, Palette.Green),
 	})
 
 	local stats = {
@@ -956,7 +944,7 @@ function Tag.Build(
 		Position = UDim2.fromScale(0.5, 0.5),
 		Size = UDim2.fromOffset(Layout.BOX.X, Layout.BOX.Y),
 		BackgroundTransparency = 1,
-		card,
+		shield,
 		nameLabel,
 		vipHolder,
 		donorHolder,

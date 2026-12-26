@@ -14,6 +14,7 @@ local AchievementsService = require(script.Parent.AchievementsService)
 local AnalyticsEventsService = require(script.Parent.AnalyticsEventsService)
 local DatabaseService = require(script.Parent.DatabaseService)
 local EquipmentService = require(script.Parent.EquipmentService)
+local EmotesService = require(script.Parent.EmotesService)
 local EquipmentTricksService = require(script.Parent.EquipmentTricksService)
 local LeaderboardService = require(script.Parent.LeaderboardService)
 local ShopService = require(script.Parent.ShopService)
@@ -31,6 +32,7 @@ local PrizesCore = require(ReplicatedStorage.GlobalShared.Core.PrizesCore)
 local CommandTypes = require(ReplicatedStorage.Types.CommandTypes)
 local ECosmeticsIds = require(ReplicatedStorage.Types.Enums.Data.ECosmeticsIds)
 local EEquipmentIds = require(ReplicatedStorage.Types.Enums.Data.EEquipmentIds)
+local EDapLuck = require(ReplicatedStorage.Types.Enums.EDapLuck)
 local EPlaceIds = require(ReplicatedStorage.Types.Enums.EPlaceIds)
 local TData = require(ReplicatedStorage.Types.TData)
 local TPlayerEvents = require(ReplicatedStorage.Types.Events.TPlayerEvents)
@@ -49,6 +51,9 @@ local ROLE_MODERATOR = "moderator"
 -- A developer holds the moderator's permission too, so the player-support commands need no second role.
 local PERMISSION_DEV = "command.dev"
 local PERMISSION_MOD = "command.mod"
+-- How lucky a dap is, by its word in `emote`.
+local DAP_LUCKS =
+	table.freeze({ super = EDapLuck.Super, mega = EDapLuck.Mega, plain = EDapLuck.Plain }) :: { [string]: number }
 -- The lowest group rank for each role; below the moderator's there is no console at all.
 local MIN_ADMIN_RANK = 254
 local MIN_DEVELOPER_RANK = 200
@@ -89,6 +94,7 @@ local UNMARKED = table.freeze({
 	titles = true,
 	unban = true,
 	unboard = true,
+	visits = true,
 })
 
 local areRolesInitialized = false
@@ -171,6 +177,10 @@ local function registerGear()
 					},
 				},
 				{
+					description = "Open the next outfit slot",
+					arguments = { args.literal("slot"), CommandTypes.whoOrYou() },
+				},
+				{
 					description = "Clear your equipment",
 					arguments = { args.literal("clear") },
 				},
@@ -198,6 +208,22 @@ local function registerGear()
 				end
 				EquipmentService.Reload(player)
 				commandContext.Log("normal", "Equipment cleared.")
+				return
+			end
+
+			if verb == "slot" then
+				local isFull = false
+				local written = commandSaves.Write(target, function(profile)
+					if not EquipmentService.OpenOutfitSlot(profile) then isFull = true end
+					return nil
+				end, EquipmentService.SyncLooks)
+				if #written == 0 then return end
+				local names = commandTargets.Names(written)
+				if isFull and #written == 1 then
+					commandContext.Log("error", `Every outfit slot of {names} is open already.`)
+					return
+				end
+				commandContext.Log("normal", `Opened an outfit slot for {names}.`)
 				return
 			end
 
@@ -408,6 +434,91 @@ end
 -- `trophy` hangs a skull on the Trophy Belt, `goober` has the Mini GOOBER throw what you need now, `crystals` stands
 -- the Crystal Heart's round you and pulls them, `hatch` fills the Egg Sac): in a match, or in the lobby's shooting
 -- range.
+-- `emote give <emote|all>` gives emotes for good, `emote slot` opens the wheel's next slot, `emote luck <super|mega>` makes
+-- your next dap that one, `emote dap <super|mega|plain>` has a copy of you dap you now, blast and all, and `emote clear` takes
+-- back everything but what the rest of the save earns.
+local function registerEmote()
+	Conch.register("emote", {
+		permissions = { PERMISSION_DEV },
+		description = "Emotes: give one or all, open a slot of the wheel, choose your next dap's luck, dap yourself, or clear them.",
+		arguments = function()
+			return args.overload({
+				{
+					description = "Give an emote, or all",
+					arguments = {
+						args.literal("give"),
+						CommandTypes.emoteOrAll("emote", "The emote, or all."),
+						CommandTypes.whoOrYou(),
+					},
+				},
+				{
+					description = "Open the wheel's next slot",
+					arguments = { args.literal("slot"), CommandTypes.whoOrYou() },
+				},
+				{
+					description = "Your next dap is a super or a mega one",
+					arguments = { args.literal("luck"), CommandTypes.dapLuck("luck", "super or mega.") },
+				},
+				{
+					description = "A copy of you daps you now, for real",
+					arguments = { args.literal("dap"), CommandTypes.dapKind("luck", "super, mega or plain.") },
+				},
+				{ description = "Clear your emotes", arguments = { args.literal("clear") } },
+			})
+		end,
+		callback = function(verb: string, what: string?, who: string?)
+			if verb == "luck" then
+				local player = commandContext.Player()
+				if not player then return end
+				EmotesService.Force(player, DAP_LUCKS[what or ""] or EDapLuck.Super)
+				commandContext.Log("normal", `Your next dap is a {what} one.`)
+				return
+			end
+			if verb == "dap" then
+				local player = commandContext.Player()
+				if not player then return end
+				local isDone, why = EmotesService.DapAlone(player, DAP_LUCKS[what or ""] or EDapLuck.Plain)
+				commandContext.Log(if isDone then "normal" else "error", why or `A {what} dap with yourself.`)
+				return
+			end
+			if verb == "slot" then who = what end
+			local given: { string } = {}
+			if verb == "give" then
+				for _, emote in DataCore.Emotes.Every do
+					local isAsked = what == "all" or string.lower(emote.Name) == string.lower(what or "")
+					if isAsked then table.insert(given, emote.Name) end
+				end
+				if #given == 0 then
+					commandContext.Log("error", `No emote is called {what}.`)
+					return
+				end
+			end
+			local written = commandSaves.Write(if verb == "clear" then nil else who, function(profile)
+				if verb == "clear" then
+					profile.Emotes = nil
+				elseif verb == "slot" then
+					EmotesService.OpenSlot(profile)
+				else
+					local save = profile.Emotes or {} :: any
+					local granted = save.Granted or {}
+					for _, name in given do
+						granted[name] = true
+					end
+					save.Granted = granted
+					profile.Emotes = save
+				end
+				return nil
+			end)
+			if #written == 0 then return end
+			local done = if verb == "give"
+				then `Gave {table.concat(given, ", ")} to`
+				elseif verb == "slot" then "Opened a slot for"
+				else "Cleared the emotes of"
+			commandContext.Log("normal", `{done} {commandTargets.Names(written)}.`)
+		end,
+	})
+end
+
 local function registerTrick()
 	Conch.register("trick", {
 		permissions = { PERMISSION_DEV },
@@ -938,6 +1049,7 @@ runCheats.OnMarked:Connect(tellMarked)
 GlobalCommandsService.OnStart = function()
 	registerGear()
 	registerTrick()
+	registerEmote()
 	registerCrown()
 	registerDonate()
 	registerCheater()

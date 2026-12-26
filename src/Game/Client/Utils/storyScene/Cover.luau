@@ -24,7 +24,6 @@ export type TCover = {
 	Bars: Track.TTrack,
 	Frames: { [string]: Frame },
 	Written: { [string]: number },
-	Bar: number,
 }
 
 local function sheet(name: string, color: Color3, zIndex: number, anchor: number): Frame
@@ -77,7 +76,6 @@ function Cover.New(data: Types.TScene): TCover
 		Bars = Track.Read(data.Bars),
 		Frames = { Top = top, Bottom = bottom, White = white, Black = black },
 		Written = { White = 0, Black = 0, Bars = 0 },
-		Bar = 0,
 	}
 end
 
@@ -96,7 +94,6 @@ function Cover.Step(cover: TCover, t: number)
 	clear(cover, "Black", math.clamp(Track.At(cover.Black, t), 0, 1))
 	clear(cover, "White", math.clamp(Track.At(cover.White, t), 0, 1))
 	local bar = Track.At(cover.Bars, t)
-	cover.Bar = bar
 	if bar ~= cover.Written.Bars then
 		cover.Written.Bars = bar
 		local size = UDim2.fromScale(1, bar)

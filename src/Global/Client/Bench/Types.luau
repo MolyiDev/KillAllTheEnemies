@@ -56,6 +56,8 @@ export type TReading = {
 	LuauMbAdded: number,
 	-- The whole game's memory as the phase ended, in MB: what a phone closes it over.
 	MemoryMb: number,
+	-- What it is made of (Enum.DeveloperMemoryTag), the kinds that count.
+	MemoryTags: { [string]: number },
 	-- The MicroProfiler's, when tools/bench is there to read it (Runner): filled in at the case's end.
 	Profile: any?,
 }

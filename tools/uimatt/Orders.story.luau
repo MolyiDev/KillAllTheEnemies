@@ -221,6 +221,8 @@ local function achievementsOf(moment: string)
 		finishNow("Impossible", 12)
 	elseif moment == "FinishLegendary" then
 		finishNow("LoneWolf", 38)
+	elseif moment == "FinishEmote" then
+		finishNow("WhileTheyPartied", 3)
 	elseif moment == "FinishCurator" then
 		finishNow("Curator", 84)
 	elseif moment == "FinishMany" or moment == "FinishOnWall" then
@@ -288,6 +290,8 @@ local function hudTop(gems: () -> number, xp: () -> number, isFed: () -> boolean
 		IndexCount = source(0),
 		CanUpgradeWeapons = source(false),
 		CanUpgradeClasses = source(false),
+		HasNewCosmetic = source(false),
+		HasNewPiece = source(false),
 		CanBrew = source(false),
 		LevelsReady = source(0),
 		CallAt = source(-math.huge),
@@ -379,6 +383,10 @@ return {
 			"FinishLegendary",
 			"FinishCurator",
 			"WallOff:Curator",
+			"WallOff:WhileTheyPartied",
+			"WallDone:InfiniteAura",
+			"WallOff:MonkeySee",
+			"FinishEmote",
 			"FinishSkip",
 			"FinishMany",
 			"FinishOnWall",

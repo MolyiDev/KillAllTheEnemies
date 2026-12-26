@@ -352,6 +352,7 @@ do
 						}),
 						ProfileController = node("profile", { Gems = 5240, Level = 14, Xp = 62 }),
 					},
+					Utils = { warmAssets = node("warmAssets", quiet) },
 				},
 			},
 		},
@@ -426,7 +427,6 @@ do
 			return quiet
 		end,
 	})
-	H.Stub(`{C}GlobalClient/Utils/warmAssets`, quiet)
 	local place = `{C}Client/Controllers/`
 	local listed: any
 	H.Stub(`{place}LobbyController`, {

@@ -69,7 +69,7 @@ Who owns what (Architecture.md, The run, has each one's detail):
   pod taken home before it is done leaves the mission's prize behind, and the pod's EXTRACT tip says so first
   (`MissionsService.IsUndone`). A stage never ends but by being done. **Its progress comes from kills, and what is not killing brings monsters of its own that keep coming**: one
   monster kept alive must never make a mission safe. **Which boss comes next is asked of `RoundService.NextBoss` / `Client/Utils/nextBoss`**, never
-  of the map: a mission may have its own (`TMission.Bosses`), and each has the one, back every time the run goes on. Kill the T-Rex is done by his first death, not by its stages.
+  of the map: a mission may have its own (`TMission.Bosses`), and each has the one, back every time the run goes on. Defeat the T-Rex is done by his first death, not by its stages.
 - **What opens a mission is `MissionsCore.LockOf`, for everybody**: the one before it in the story finished (its goal and its boss: `LeftOf`), then its level or its Robux
   (`PriceFor`). Never a level read alone, and never a mission sold that is off or whose turn has not come.
 - **StoryScenesService** (the missions' story scenes): an opening as the squad lands, an entrance in place of the Intro,

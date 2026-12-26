@@ -461,6 +461,7 @@ local Pterodactyl: Types.TCreatureKind = {
 	FallOf = function(id: number): string?
 		return if isStuck(dives[id]) then "DeathStuck" else nil
 	end,
+	Warm = pteroFx.Warm,
 	Step = function(dt: number)
 		clock += dt
 		for id, dive in dives do

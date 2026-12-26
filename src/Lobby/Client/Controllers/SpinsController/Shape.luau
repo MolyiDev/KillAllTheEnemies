@@ -8,6 +8,7 @@ local vide = require(ReplicatedStorage.Packages.vide)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local SpinsCore = require(ReplicatedStorage.Shared.Core.SpinsCore)
 local Types = require(script.Parent.Types)
+local panelTop = require(script.Parent.Parent.Parent.Utils.panelTop)
 
 -- Px at 1080, from the panel's top.
 local Layout = table.freeze({
@@ -23,7 +24,8 @@ local Layout = table.freeze({
 	STACK_GAP = 10,
 	SLIM_WELL = 120,
 	SLIM_INSET = 20,
-	-- Every lobby panel ends by here (EXIT's room) and starts no higher than the daily screen's.
+	-- Every lobby panel ends by here (EXIT's room) and starts no higher than this, or than Roblox's top bar reaches
+	-- where it reaches lower (panelTop.Drop): the reels are slimmer there.
 	BOTTOM = 940,
 	CEILING = 100,
 	-- Slim from this many reels.
@@ -50,14 +52,14 @@ local Shape = {}
 
 Shape.Layout = Layout
 
--- The shape for `reels` reels, at rest.
-function Shape.For(reels: number): TShape
+-- The shape for `reels` reels, at rest, no higher than `ceiling`.
+local function shapeFor(reels: number, ceiling: number): TShape
 	local slim = reels >= Layout.SLIM_FROM
 	local first = if reels == 1 then Layout.WELL_Y else Layout.STACK_Y
 	local well = Layout.WELL
 	if slim then
 		local room = Layout.BOTTOM
-			- Layout.CEILING
+			- ceiling
 			- (Layout.HEIGHT - Layout.WELL_Y - Layout.WELL)
 			- first
 			- (reels - 1) * Layout.STACK_GAP
@@ -111,8 +113,10 @@ end
 -- The shape now: from wherever it stood as the count changed to the new one, decelerating. Put on outright while the
 -- page is not on show. Built once inside the daily screen's vide root; every piece of the page and the panel read it.
 function Shape.Build(state: Types.TSpinsState): () -> TShape
+	local lowered = panelTop.Drop(Layout.CEILING)
 	local toReels = vide.untrack(state.Reels)
-	local from = Shape.For(toReels)
+	local toCeiling = Layout.CEILING + vide.untrack(lowered)
+	local from = shapeFor(toReels, toCeiling)
 	local to = from
 	local at = -math.huge
 	local current = from
@@ -121,9 +125,16 @@ function Shape.Build(state: Types.TSpinsState): () -> TShape
 	return vide.derive(function(): TShape
 		local reels = state.Reels()
 		local now = state.Now()
+		local ceiling = Layout.CEILING + lowered()
+		if ceiling ~= toCeiling then
+			-- The screen changed: its shape there, at once.
+			toCeiling = ceiling
+			to = shapeFor(toReels, ceiling)
+			from, current = to, to
+		end
 		if reels ~= toReels then
 			-- Off show it takes the shape at once; on show it moves from where it stands.
-			to = Shape.For(reels)
+			to = shapeFor(reels, ceiling)
 			toReels = reels
 			from = if vide.untrack(state.IsOpen) then current else to
 			at = vide.untrack(state.ReelsAt)

@@ -10,15 +10,20 @@ local GlobalBench = Players.LocalPlayer.PlayerScripts.GlobalClient.Bench
 local Common = require(GlobalBench.Common)
 local Kit = require(GlobalBench.Kit)
 local Types = require(GlobalBench.Types)
+local EmotesController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.EmotesController)
 local BlackMarketController = require(script.Parent.Parent.Controllers.BlackMarketController)
 local ComebackController = require(script.Parent.Parent.Controllers.ComebackController)
 local DailyController = require(script.Parent.Parent.Controllers.DailyController)
+local EmoteToastController = require(script.Parent.Parent.Controllers.EmoteToastController)
+local EquipmentController = require(script.Parent.Parent.Controllers.EquipmentController)
 local IndexController = require(script.Parent.Parent.Controllers.IndexController)
 local InviteGiftController = require(script.Parent.Parent.Controllers.InviteGiftController)
+local LevelRewardsController = require(script.Parent.Parent.Controllers.LevelRewardsController)
 local LobbyController = require(script.Parent.Parent.Controllers.LobbyController)
 local PartyParts = require(script.Parent.Parent.Controllers.LobbyController.Party.Parts)
 local LobbyEnteringController = require(script.Parent.Parent.Controllers.LobbyEnteringController)
 local LobbyTutorialController = require(script.Parent.Parent.Controllers.LobbyTutorialController)
+local MutationController = require(script.Parent.Parent.Controllers.MutationController)
 local OrdersController = require(script.Parent.Parent.Controllers.OrdersController)
 local RangeController = require(script.Parent.Parent.Controllers.RangeController)
 local ShopController = require(script.Parent.Parent.Controllers.ShopController)
@@ -26,6 +31,8 @@ local SpinsController = require(script.Parent.Parent.Controllers.SpinsController
 local TitleToastController = require(script.Parent.Parent.Controllers.TitleToastController)
 local TitlesController = require(script.Parent.Parent.Controllers.TitlesController)
 local BlackMarketCore = require(ReplicatedStorage.GlobalShared.Core.BlackMarketCore)
+local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
+local MapsCore = require(ReplicatedStorage.GlobalShared.Core.MapsCore)
 local MissionsCore = require(ReplicatedStorage.GlobalShared.Core.MissionsCore)
 local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
 local TitlesCore = require(ReplicatedStorage.GlobalShared.Core.TitlesCore)
@@ -177,6 +184,94 @@ local function addParty(cases: { Types.TCase })
 	})
 end
 
+-- The mission map with the story's second mission short of its level (its price and the level's pips on the slab), then
+-- turned to as it opens: its padlock, its stamp and, one after another, each difficulty's. Told to this client alone: what
+-- it says it has seen, the server keeps only of a mission that is open to its save, so one that really is and was never
+-- shown is left out of it.
+local function addUnlocks(cases: { Types.TCase })
+	local state = LobbyController.State
+	local second = MissionsCore.STORY[2]
+	local before: { [string]: any } = {}
+	local function told(name: string, value: any)
+		if before[name] == nil then before[name] = (state :: any)[name]() end
+		(state :: any)[name](value)
+	end
+	local function with(name: string, value: any)
+		local all = table.clone((state :: any)[name]())
+		all[second.Name] = value
+		told(name, all)
+	end
+	table.insert(cases, {
+		Name = "party/unlock",
+		Before = function()
+			tidy()
+			if PartyParts.IsMissionNews(state, second.Id) then
+				return "its real unlock was never seen: not to be spent"
+			end
+			local pad = PadsCore.GetPads()[1]
+			if not pad then return "no pad" end
+			local first = MissionsCore.STORY[1]
+			local done, bests = table.clone(state.MissionsDone()), table.clone(state.DifficultyBests())
+			done[first.Name] = true
+			bests[first.Name] = { MapsCore.BossBest(1) }
+			bests[second.Name] = {}
+			told("MissionsDone", done)
+			told("DifficultyBests", bests)
+			with("MissionsBought", nil)
+			with("MissionsShown", nil)
+			told("Level", 1)
+			Kit.Stand(spawnFrame())
+			task.wait(2)
+			Kit.Stand(pad.CFrame * CFrame.new(0, 4, 0))
+			task.wait(4)
+			return if state.IsChoosing() then nil else "the map did not open"
+		end,
+		Phases = {
+			{
+				Name = "for sale",
+				Seconds = 4,
+				Run = function()
+					LobbyController.PickMission(second.Id)
+				end,
+			},
+			{
+				Name = "back",
+				Seconds = 2,
+				Run = function()
+					LobbyController.PickMission(MissionsCore.STORY[1].Id)
+				end,
+			},
+			{
+				Name = "unlocks",
+				Seconds = PartyParts.MissionUnlock.AFTER_TURN
+					+ PartyParts.MissionUnlock.LAST
+					+ PartyParts.UnlockSeconds(#MapsCore.DIFFICULTIES - 1)
+					+ 1,
+				Run = function()
+					local bests = table.create(#MapsCore.DIFFICULTIES, MapsCore.BossBest(1))
+					with("DifficultyBests", bests)
+					with("DifficultyShown", 1)
+					with("MissionsBought", true)
+					LobbyController.PickMission(second.Id)
+				end,
+			},
+		},
+		Note = function()
+			return { Unlocked = state.MissionsShown()[second.Name] == true }
+		end,
+		After = function()
+			LobbyController.Leave()
+			for name, value in before do
+				(state :: any)[name](value)
+			end
+			table.clear(before)
+			task.wait(1)
+			Kit.Stand(spawnFrame())
+			task.wait(2)
+		end,
+	})
+end
+
 -- In the open at the spawn, nothing over the lobby.
 local function inTheClear(): string?
 	tidy()
@@ -205,6 +300,25 @@ local function addShows(cases: { Types.TCase })
 		},
 		IsUp = InviteGiftController.IsShowing,
 	})
+	table.insert(cases, {
+		Name = "show/party invite",
+		Before = inTheClear,
+		-- It lapses by itself (BenchService's INVITE_SECONDS).
+		Phases = { { Name = "come and lapse", Seconds = 11, Run = Kit.Show("PartyInvite") } },
+		IsUp = function(): boolean
+			return LobbyController.State.Invitation() ~= nil
+		end,
+		After = Kit.Show("PartyInviteGone"),
+	})
+	for name, show in { ["trial begun"] = "Trial", ["friend joined"] = "FriendJoined" } do
+		table.insert(cases, {
+			Name = `show/{name}`,
+			Before = inTheClear,
+			Phases = { { Name = "receipt", Seconds = 7, Run = Kit.Show(show) } },
+			IsUp = Kit.IsUp("Receipt"),
+			After = Kit.ShutScreens,
+		})
+	end
 	-- A title not owned: the server marks only owned ones as toasted, so the save does not change.
 	table.insert(cases, {
 		Name = "show/title toast",
@@ -219,6 +333,67 @@ local function addShows(cases: { Types.TCase })
 		end,
 		Phases = { { Name = "come", Seconds = 6 } },
 		IsUp = TitleToastController.IsShowing,
+	})
+	-- An emote won, told of; then every emote's card played on the locker's stage, and a slot of the wheel broken open.
+	local wasToasted = false
+	table.insert(cases, {
+		Name = "show/emote toast",
+		Before = function()
+			wasToasted = false
+			inTheClear()
+			Kit.Command("emote clear")
+			task.wait(1)
+			for id in EmotesController.Untold() do
+				EmotesController.MarkTold(id)
+			end
+			return nil
+		end,
+		Phases = {
+			{
+				Name = "come",
+				Seconds = 7,
+				Run = function()
+					Kit.Command("emote give gangnam")
+				end,
+				Each = function()
+					if EmoteToastController.IsShowing() then wasToasted = true end
+				end,
+			},
+		},
+		IsUp = function(): boolean
+			return wasToasted
+		end,
+	})
+	local locker: { Types.TPhase } = {}
+	for index, emote in DataCore.Emotes.All do
+		table.insert(locker, {
+			Name = emote.Name,
+			Seconds = 4,
+			Run = function()
+				if index == 1 then
+					LobbyController.ShowEmote(emote.Id)
+				else
+					EquipmentController.ShowEmote(emote.Id)
+				end
+			end,
+		})
+	end
+	table.insert(locker, {
+		Name = "slot opened",
+		Seconds = 5,
+		Run = function()
+			Kit.Command("emote slot")
+		end,
+	})
+	table.insert(cases, {
+		Name = "show/locker emotes",
+		Before = function()
+			tidy()
+			Common.GiveEmotes()
+			return nil
+		end,
+		Phases = locker,
+		After = LobbyController.CloseClasses,
 	})
 	table.insert(cases, {
 		Name = "show/donation",
@@ -266,6 +441,40 @@ local function addShows(cases: { Types.TCase })
 		end,
 		Phases = { { Name = "reveal", Seconds = 9, Run = Kit.Show("DailyGun") } },
 		After = DailyController.Close,
+	})
+	-- The answers a press on each screen is shown, nothing taken or given.
+	table.insert(cases, {
+		Name = "show/brew",
+		Before = function()
+			tidy()
+			MutationController.Open()
+			task.wait(2)
+			return nil
+		end,
+		Phases = {
+			{
+				Name = "brew and reveal",
+				Seconds = 12,
+				Run = function()
+					MutationController.BenchBrew(3)
+					Kit.Show("Brewed")()
+				end,
+			},
+		},
+		IsUp = MutationController.IsOpen,
+		After = MutationController.Close,
+	})
+	table.insert(cases, {
+		Name = "show/level rewards",
+		Before = function()
+			tidy()
+			LevelRewardsController.Open()
+			task.wait(2)
+			return nil
+		end,
+		Phases = { { Name = "claimed", Seconds = 6, Run = Kit.Show("LevelsClaimed") } },
+		IsUp = LevelRewardsController.IsOpen,
+		After = LevelRewardsController.Close,
 	})
 	table.insert(cases, {
 		Name = "show/index reveals",
@@ -356,6 +565,8 @@ local function addMarket(cases: { Types.TCase })
 				end,
 			},
 			{ Name = "held", Seconds = 4 },
+			-- She hauls the cocoon up and cuts it open over them.
+			{ Name = "bought", Seconds = 7, Run = Kit.Show("MarketBought") },
 			{
 				Name = "restock",
 				Seconds = 6,
@@ -510,6 +721,7 @@ function Cases.Build(): { Types.TCase }
 	-- No pad to play from in the AFK world, nor a run to come back from.
 	if not isAfkWorld then
 		addParty(cases)
+		addUnlocks(cases)
 		-- On foot, then each in a movement of their own.
 		for _, squad in { { Name = "stage", Words = "results 4" }, { Name = "movements", Words = "results 4 mix" } } do
 			table.insert(cases, {
@@ -538,6 +750,7 @@ function Cases.Build(): { Types.TCase }
 		task.wait(RangeCore.ABILITY_QUICK_SECONDS)
 	end)
 	Common.Looks(cases, inRange)
+	Common.Emotes(cases, inTheClear)
 	Common.Paint(cases)
 
 	return cases

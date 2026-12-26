@@ -105,10 +105,16 @@ function CrystalEye.MayStart(entity: any, _: number, attack: TData.TEnemyAttack,
 end
 
 function CrystalEye.Started(entity: any, _: number, attack: TData.TEnemyAttack, _: vector, targetId: number)
-	local from, yaw = EnemyWorld:get(entity, Components.Position, Components.Yaw)
-	if not from or not yaw then return end
+	local from = EnemyWorld:get(entity, Components.Position)
+	local feet = EnemyMovementService.Feet()[targetId]
+	if not from or not feet then return end
 	local now = TimeCore.EnemyClock
 	aimedUntil[targetId] = now + Tune.TARGET_GAP
+
+	-- At where their run has them as it fires: one who runs on without looking is burned, one who turns is not.
+	local aim = EnemyMovementService.AheadOf(targetId, feet, Tune.FIRE_AT)
+	local yaw = math.atan2(aim.x - from.x, aim.z - from.z)
+	EnemyWorld:set(entity, Components.Yaw, yaw)
 
 	local direction = Shared.WayOf(yaw)
 	local up = vector.create(0, Tune.HEIGHT, 0)

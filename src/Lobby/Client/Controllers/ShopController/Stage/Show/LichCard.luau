@@ -24,6 +24,9 @@ local COPIED = table.freeze({
 	"bonePileFx",
 	"doomsdayFx",
 	"doomRayFx",
+	"rayShape",
+	"keptPictures",
+	"builtAhead",
 	"brokenFloor",
 	"thrownPieces",
 	"motorParts",
@@ -34,6 +37,7 @@ local COPIED = table.freeze({
 	"fxLater",
 	"fxPaint",
 	"blasts",
+	"frameLabel",
 	"swallows",
 })
 -- The modules the moves are handed (LichMoves' show.Fx).

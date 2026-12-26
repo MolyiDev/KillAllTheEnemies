@@ -73,9 +73,9 @@ local CharactersQuery = World:query(Components.HumanoidRootPart, Components.Huma
 	:with(Tags.Character, Tags.Alive)
 	:cached()
 
--- A player's run is read smoothed over about this many seconds (BossService's VELOCITY_SMOOTHING): one frame's
+-- A player's run is read smoothed over about this many seconds, by the crowd and the bosses: one frame's
 -- velocity is a jump, a dodge's first step or a knockback, and a prediction off it goes to the wrong side.
-local RUN_SMOOTHING = 0.35
+local RUN_SMOOTHING = runAhead.SMOOTHING
 -- A run slower than this (studs a second) has no way to turn: a standing player's jitter is not a circle.
 local RUN_TURNING = 4
 -- A shove is spent a tick at a time: this share of what is left, until under PUSH_REST studs are. Counted in ticks,
@@ -109,7 +109,7 @@ EnemyMovementService.IsRunning = false
 -- The studs each shoved body still has to travel, for a Mass of 1.
 local pushes: { [any]: vector } = {}
 -- Spots the crowd goes for as it goes for a character (SetLure), by an id no character has.
-type TLure = { Feet: vector, OnStruck: (crusher: any?) -> () }
+type TLure = { Feet: vector, OnStruck: (crusher: any?) -> (), OnSeen: ((takers: { any }) -> ())? }
 local lures: { [number]: TLure } = {}
 local aggroCounts: { [number]: number } = {}
 -- Crowd bodies leaping (a Pounce, TEnemyAttack.LeaveShare): from where they stood onto their warning's middle, carried
@@ -412,10 +412,30 @@ end
 -- Stands a lure at `feet` (a point on the nav grid's floor): every body within `radius` flat studs goes for it ahead
 -- of any player, by path as it would for a character, and swings at it; each blow that lands calls `onStruck`, with
 -- the body that dealt it when it was a crushing one (CrushLure). `id` must be one no character has (theirs stop at
--- 1000). It stands until ClearLure. A boss goes for one only when baited (Tags.Baited).
-function EnemyMovementService.SetLure(id: number, feet: vector, radius: number, onStruck: (crusher: any?) -> ())
-	lures[id] = { Feet = feet, OnStruck = onStruck }
+-- 1000). It stands until ClearLure. A boss goes for one only when baited (Tags.Baited). `onSeen` is told once, after the
+-- crowd's next step, of every body that chose it there.
+function EnemyMovementService.SetLure(
+	id: number,
+	feet: vector,
+	radius: number,
+	onStruck: (crusher: any?) -> (),
+	onSeen: ((takers: { any }) -> ())?
+)
+	lures[id] = { Feet = feet, OnStruck = onStruck, OnSeen = onSeen }
 	tick.Lures[id] = radius * radius
+	if not onSeen then return end
+	local watched = tick.Watched or {}
+	watched[id] = {}
+	tick.Watched = watched
+end
+
+-- Tells each lure stood since the last step who went for it (SetLure's `onSeen`).
+local function tellSeen(watched: { [number]: { any } })
+	tick.Watched = nil
+	for id, takers in watched do
+		local lure = lures[id]
+		if lure and lure.OnSeen then lure.OnSeen(takers) end
+	end
 end
 
 function EnemyMovementService.ClearLure(id: number)
@@ -511,7 +531,7 @@ end
 function EnemyMovementService.AheadOf(characterId: number, feet: vector, seconds: number): vector
 	local run = (tick.CharacterRuns :: { [number]: vector })[characterId]
 	if not run then return feet end
-	return runAhead(feet, run, (tick.CharacterTurns :: { [number]: number })[characterId] or 0, seconds)
+	return runAhead.Of(feet, run, (tick.CharacterTurns :: { [number]: number })[characterId] or 0, seconds)
 end
 
 -- The crowd hunts `characterId` as cleverly as `tactics` asks instead of the run's (RoundService's director); nil: as
@@ -874,6 +894,7 @@ RunService.Heartbeat:Connect(function(dt: number)
 	findHastes()
 	table.clear(aggroCounts)
 	stream(enemiesUpdate(WalkQuery, tick, aggroCounts))
+	if tick.Watched then tellSeen(tick.Watched) end
 	ticksSinceReflood += 1
 	if ticksSinceReflood >= CROWD_REFLOOD_TICKS then
 		ticksSinceReflood = 0

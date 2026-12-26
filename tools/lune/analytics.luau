@@ -2,7 +2,8 @@
 -- DatabaseService and runCheats against a stand-in for Roblox's AnalyticsService, through a 4-player run to wave 40, a
 -- late joiner, a player who quits mid run, one whole first session across the places, and a console command. Checks that
 -- every step is logged once and in order, that what is logged of each currency adds up to each wallet, that nothing
--- leaves a silenced run, and every event against Roblox's limits; then reads the server code for a write that moves
+-- leaves a silenced run, what a save keeps of the visits (VisitsService) and why each player is said to have left, and
+-- every event against Roblox's limits; then reads the server code for a write that moves
 -- Gems or shards and names no source.
 -- Run from the repo root:
 --   lune run tools/lune/analytics.luau "$PWD" [events]
@@ -10,6 +11,7 @@
 local fs = require("@lune/fs")
 local process = require("@lune/process")
 local roblox = require("@lune/roblox")
+local serde = require("@lune/serde")
 local task = require("@lune/task")
 
 local Enum = (roblox :: any).Enum
@@ -106,6 +108,7 @@ local function newStore(options: any)
 			function document.Close()
 				saved[key] = cache
 				cache = nil
+				return { success = true }
 			end
 			function document.GetCache()
 				return cache
@@ -123,11 +126,29 @@ end
 
 local here: { any } = {}
 local lastGuid = 0
+-- Seconds the services' clocks are put on by, on top of the real ones.
+local skipped = 0
+H.Os = setmetatable({
+	clock = function()
+		return os.clock() + skipped
+	end,
+	time = function()
+		return os.time() + math.floor(skipped)
+	end,
+}, { __index = os })
+H.StubService("MarketplaceService", {
+	PromptProductPurchaseFinished = newSignal(),
+	PromptGamePassPurchaseFinished = newSignal(),
+})
+H.StubService("TeleportService", { TeleportInitFailed = newSignal() })
 H.StubService("AnalyticsService", AnalyticsService)
 H.StubService("HttpService", {
 	GenerateGUID = function()
 		lastGuid += 1
 		return `guid-{lastGuid}`
+	end,
+	JSONEncode = function(_, value)
+		return serde.encode("json", value)
 	end,
 })
 H.StubService("Players", {
@@ -177,12 +198,23 @@ local silentNetwork = setmetatable({}, {
 })
 H.Stub("ServerScriptService/GlobalServer/Network", silentNetwork)
 local onUnpaid: any = nil
+local onDevice: any, onPulse: any = nil, nil
 H.Stub("ServerScriptService/GlobalServer/NetworkMeta", {
 	Client = {
 		Analytics = {
 			CannotAfford = {
 				On = function(fn)
 					onUnpaid = fn
+				end,
+			},
+			Device = {
+				On = function(fn)
+					onDevice = fn
+				end,
+			},
+			Pulse = {
+				On = function(fn)
+					onPulse = fn
 				end,
 			},
 		},
@@ -272,6 +304,9 @@ local function newPlayer(name: string): any
 		Kick = function(_, why)
 			error(why)
 		end,
+		GetNetworkPing = function()
+			return 0.08
+		end,
 	}
 end
 
@@ -282,10 +317,10 @@ local function join(player: any)
 end
 
 -- The player gone, as the engine and MatchService have it (`onLeave`: MatchService's own hook, after the analytics').
-local function leave(G: any, player: any, onLeave: (() -> ())?)
+local function leave(G: any, player: any, onLeave: (() -> ())?, reason: any?)
 	table.remove(here, table.find(here, player) :: number)
 	player.Parent = nil
-	fireLifecycle("OnPlayerDisconnected", player)
+	fireLifecycle("OnPlayerDisconnected", player, nil, reason)
 	if onLeave then onLeave() end
 	G.Cheats.Forget(player)
 	task.wait()
@@ -864,6 +899,171 @@ for _, player in { veteran, renumbered } do
 	leave(G, player)
 end
 check(#since(from, nil, "LogOnboardingFunnelStepEvent") == 0, "neither is logged in it")
+
+-- ============================== Visits ==============================
+
+print("\nWhat a save keeps of the visits, and why each is said to have left")
+local Visits = H.require("ReplicatedStorage/GlobalShared/Core/VisitsCore")
+local function screenAt(name: string): number
+	return table.find(Visits.SCREENS, name) :: number
+end
+-- As VisitController tells it, with nothing wrong.
+local function pulseOf(player: any, screen: string?, fps: number?, idle: number?, isLoaded: boolean?)
+	onPulse(player, if screen then screenAt(screen) else 0, fps or 60, 900, idle or 1, isLoaded ~= false, false)
+end
+local function lastStay(player: any): any
+	local stays = saved[`User_{player.UserId}`].Visits
+	return stays[#stays]
+end
+local function has(stay: any, words: string): boolean
+	for _, line in stay.Log do
+		if string.find(line, words, 1, true) then return true end
+	end
+	return false
+end
+-- `player` has left: the cause in the event and in the save are the one wanted (none in the event for one sent on).
+local function checkLeft(at: number, player: any, cause: string, place: string, screen: string?)
+	local events = customs(at, player, "Left")
+	local stay = lastStay(player)
+	local isTold = if cause == "SentOn"
+		then #events == 0
+		else #events == 1
+			and field(events[1], 1) == cause
+			and field(events[1], 2) == place
+			and field(events[1], 3) == (screen or "None")
+	check(isTold and stay.End == cause, `{cause} ({place}): {stay.Last}`)
+end
+
+local stuck = newPlayer("Stuck")
+G = load(PLACES.Lobby)
+join(stuck)
+onDevice(stuck, 1, 844, 390)
+pulseOf(stuck, nil, 60, 0, false)
+tellSteps(G, stuck, "LobbyLoaded", "SentToTutorial")
+skipped += 25
+pulseOf(stuck, nil, 60, 25, false)
+from = mark()
+leave(G, stuck)
+checkLeft(from, stuck, "StuckTeleport", "Lobby")
+check(#customs(from, stuck, "OnboardingLeft") == 1, "a teleport that never took them is a drop of the onboarding's too")
+check(lastStay(stuck).Device == "Phone 844x390", "on a phone")
+
+skipped += 600
+G = load(PLACES.Lobby)
+join(stuck)
+tellSteps(G, stuck, "LobbyLoaded", "SentToTutorial")
+skipped += 5
+from = mark()
+leave(G, stuck)
+checkLeft(from, stuck, "SentOn", "Lobby")
+check(#customs(from, stuck, "OnboardingLeft") == 0, "and one that did is none")
+skipped += 12
+table.clear(polls)
+G = load(PLACES.Game)
+join(stuck)
+tellSteps(G, stuck, "ArrivedInTutorial", "Wave1Cleared")
+pulseOf(stuck)
+skipped += 40
+from = mark()
+leave(G, stuck)
+checkLeft(from, stuck, "WentSilent", "Tutorial")
+check(
+	lastStay(stuck).Place == "Tutorial" and has(lastStay(stuck), "Wave1Cleared"),
+	"in the tutorial, its steps with it"
+)
+check(#saved[`User_{stuck.UserId}`].Visits == 3, "three stays kept")
+
+local downedOne = newPlayer("Floored")
+table.clear(polls)
+G = load(PLACES.Game)
+G.Cheats.ClearRun()
+join(downedOne)
+startRun(G, { downedOne })
+pulseOf(downedOne)
+playWaves(G, 1, 3)
+Characters.OnCharacterDied:Fire(nil, downedOne, nil)
+from = mark()
+leave(G, downedOne, function()
+	G.Run.Leave(downedOne, false, 4, 200)
+end)
+checkLeft(from, downedOne, "Downed", "1-5")
+check(has(lastStay(downedOne), "Run over: LeftDowned, wave 4"), "what is told after the save's own hook is in it too")
+check(has(lastStay(downedOne), "Cleared wave 3"), "with the waves")
+
+join(downedOne)
+startRun(G, { downedOne })
+pulseOf(downedOne)
+Characters.OnCharacterDied:Fire(nil, downedOne, nil)
+Characters.OnCharacterReady:Fire(nil, downedOne)
+from = mark()
+leave(G, downedOne, function()
+	G.Run.Leave(downedOne, false, 1, 20)
+end)
+checkLeft(from, downedOne, "Playing", "1-5")
+join(downedOne)
+startRun(G, { downedOne })
+pulseOf(downedOne)
+G.Run.EndAll("Wiped", 2, 90)
+from = mark()
+leave(G, downedOne)
+checkLeft(from, downedOne, "AfterLosing", "1-5")
+
+local shopper = newPlayer("Shopper")
+G = load(PLACES.Lobby)
+join(shopper)
+pulseOf(shopper, "Shop")
+skipped += 9
+pulseOf(shopper, "Offer")
+G.Analytics.LogOffer(shopper, "Colors", "Tried")
+G.Database.Update(shopper, function(profile)
+	profile.Gems -= 500
+	G.Analytics.SetSource(profile, G.Sources.Weapon, "UZI")
+	return true
+end)
+from = mark()
+leave(G, shopper)
+checkLeft(from, shopper, "InScreen", "Lobby", "Offer")
+check(has(lastStay(shopper), "Opened Shop for 9 s"), "how long a screen was open")
+check(has(lastStay(shopper), "Offer Colors: tried"), "the free trial begun")
+check(has(lastStay(shopper), "Paid 500 Gems: Weapon UZI"), "what was bought")
+for _, case in { { "Lag", 8, 1 }, { "Idle", 60, 90 } } :: { any } do
+	join(shopper)
+	pulseOf(shopper, nil, case[2], case[3])
+	from = mark()
+	leave(G, shopper)
+	checkLeft(from, shopper, case[1], "Lobby")
+end
+join(shopper)
+pulseOf(shopper)
+from = mark()
+leave(G, shopper, nil, "CreatorKick")
+checkLeft(from, shopper, "Kicked", "Lobby")
+
+join(shopper)
+pulseOf(shopper)
+onPulse(shopper, 250, 60000, 60000, 1, true, true)
+G.Cheats.Mark(shopper)
+from = mark()
+leave(G, shopper)
+check(#customs(from, shopper, "Left") == 0, "a console command silences the event")
+check(lastStay(shopper).End == "Playing" and has(lastStay(shopper), "Used a console command"), "and not the save's own")
+
+local sleeper = newPlayer("Sleeper")
+for hop = 1, 40 do
+	G = load(PLACES.Afk)
+	join(sleeper)
+	pulseOf(sleeper, nil, 60, 600)
+	skipped += 1140
+	pulseOf(sleeper, nil, 60, 1140)
+	if hop < 40 then
+		H.require("ServerScriptService/GlobalServer/Services/VisitsService").MarkSent(sleeper, "AFK world")
+	end
+	skipped += 3
+	leave(G, sleeper)
+	skipped += 15
+end
+check(#saved[`User_{sleeper.UserId}`].Visits == 1, "a night in the AFK world is one stay")
+check(lastStay(sleeper).Seconds > 39 * 1140, `of {Visits.Clock(lastStay(sleeper).Seconds)}`)
 
 -- ============================== Roblox's limits ==============================
 

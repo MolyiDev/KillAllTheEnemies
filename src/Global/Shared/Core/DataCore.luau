@@ -84,14 +84,15 @@ DataCore.Classes = collect(ReplicatedStorage.Data.Classes, true) :: TCollection<
 DataCore.Upgrades = collect(ReplicatedStorage.Data.Upgrades, true) :: TCollection<TData.TUpgrade>
 DataCore.Equipment = collect(ReplicatedStorage.Data.Equipment, true) :: TCollection<TData.TEquipment>
 DataCore.Cosmetics = collect(ReplicatedStorage.Data.Cosmetics, true) :: TCollection<TData.TCosmetic>
+DataCore.Emotes = collect(ReplicatedStorage.Data.Emotes, true) :: TCollection<TData.TEmote>
 DataCore.Shards = collect(ReplicatedStorage.Data.Shards, true) :: TCollection<TData.TShard>
 DataCore.Potions = collect(ReplicatedStorage.Data.Potions, true) :: TCollection<TData.TPotion>
 DataCore.Events = collect(ReplicatedStorage.Data.Events, true) :: TCollection<TData.TEvent>
 DataCore.Missions = collect(ReplicatedStorage.Data.Missions, true) :: TCollection<TData.TMission>
 DataCore.Relics = collect(ReplicatedStorage.Data.Relics, true) :: TCollection<TData.TRelic>
 
--- The type an enemy counts as (TEnemy.VersionOf): the Broken and the Crystal T-Rex are the T-Rex to the index, the orders,
--- the achievements, the drops and the titles.
+-- The type an enemy counts as (TEnemy.VersionOf): the Broken and the Crystal T-Rex are the T-Rex to the orders, the drops and
+-- the titles. The index lists each as itself (IndexCore).
 function DataCore.KindOf(enemyId: number): number
 	local data = DataCore.Enemies.ById[enemyId]
 	return if data and data.VersionOf then data.VersionOf else enemyId

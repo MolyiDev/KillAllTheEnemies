@@ -117,6 +117,8 @@ local nextLogAt = -math.huge
 local frames = 0
 local fpsFrom = os.clock()
 local fps = 0
+-- Frames drawn since the client started.
+local allFrames = 0
 local selfRoot: BasePart? = nil
 -- The readout's ScreenGui, inside the device's safe insets: the column's right edge is measured from its own.
 local gui: ScreenGui? = nil
@@ -157,6 +159,11 @@ function DebugInfoController.Track(name: string, read: () -> number)
 	assert(entry, `DebugInfoController.Track: no line {name}`)
 	table.insert(entry.Readers, read)
 	entry.Line.IsUsed(true)
+end
+
+-- Frames drawn since the client started: what a longer rate than the readout's is counted from (VisitController).
+function DebugInfoController.Frames(): number
+	return allFrames
 end
 
 -- Keeps `px` (design px off the screen's right edge) for the place's own corner: the column stands left of it.
@@ -269,6 +276,7 @@ local function update()
 	local now = os.clock()
 
 	frames += 1
+	allFrames += 1
 	local elapsed = now - fpsFrom
 	if elapsed >= Tune.FPS_SECONDS then
 		fps = frames / elapsed
@@ -357,8 +365,7 @@ DebugInfoController.OnStart = function()
 
 	RunService.Heartbeat:Connect(frameLabel("DebugInfoController", update))
 
-	local camera = Workspace.CurrentCamera
-	camera:GetPropertyChangedSignal("ViewportSize"):Connect(updateScale)
+	Theme.OnScreenChanged(updateScale)
 	updateScale()
 end
 

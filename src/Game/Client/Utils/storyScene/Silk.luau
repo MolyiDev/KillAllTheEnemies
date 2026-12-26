@@ -2,6 +2,7 @@
 -- fight's own lines, silkLine), the signal thread of mission 1's opening, her den shaken, and the map's silk out of the
 -- picture while a scene draws its own.
 local Workspace = game:GetService("Workspace")
+local mapSilk = require(script.Parent.Parent.mapSilk)
 local silkLine = require(script.Parent.Parent.silkLine)
 local Piece = require(script.Parent.Piece)
 local Track = require(script.Parent.Track)
@@ -237,6 +238,7 @@ end
 function Silk.Begin(silk: TSilk, stage: CFrame, _: number)
 	silk.Stage = stage
 	silk.IsOn = true
+	mapSilk.Hold()
 	if #silk.Hides == 0 and not silk.Den then return end
 	local arena = Workspace:FindFirstChild("Arena")
 	local folder = if arena then arena:FindFirstChild("Silk") else nil
@@ -434,6 +436,7 @@ end
 function Silk.End(silk: TSilk)
 	if not silk.IsOn then return end
 	silk.IsOn = false
+	mapSilk.Free()
 	for _, strand in silk.Strands do
 		free(strand)
 	end

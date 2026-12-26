@@ -251,7 +251,7 @@ def main():
         pass_id = ensure("game pass", title, robux, description, pass_image, passes, key, args)
         if pass_id and args.create:
             write_id(PASSES, name, pass_id)
-        gift_text = f"Gift {title} to another player in your server.\n\n{description}"
+        gift_text = f"Gift {title} to another player in your server, or to a friend who has played.\n\n{description}"
         gift_id = ensure("product", f"Gift: {title}", robux, gift_text, gift_image, products, key, args)
         if gift_id and args.create:
             write_id(PRODUCTS, f"Gift{name}", gift_id)

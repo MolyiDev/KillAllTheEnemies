@@ -14,6 +14,8 @@ local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local GunPicture = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.GunPicture)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
+local Kept = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Kept)
+local Ribbon = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Ribbon)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local Switched = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Switched)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
@@ -34,6 +36,9 @@ local Palette = Theme.Palette
 local Font = Theme.Font
 local Progress = Motion.Progress
 local PIECES = DataCore.Equipment.ById
+
+-- The NEW ribbon's reach from its corner, its thickness and its word (UI/Ribbon).
+local NEW = table.freeze({ ALONG = 62, THICKNESS = 22, TEXT = 20 })
 
 local Parts = {}
 
@@ -120,6 +125,40 @@ function Parts.ForMode(state: Types.TEquipmentState, mode: Types.TMode): (Types.
 	end)
 
 	return Parts.WhileOn(state, isDrawn), isDrawn
+end
+
+-- Whether a look `isAmong` accepts is owned and not shown yet: what a tab, a rail card or a filter wears "!" for. Reads a
+-- vide source.
+function Parts.HasUnseen(state: Types.TEquipmentState, isAmong: (EquipmentCore.TLook) -> boolean): boolean
+	for lookId in state.Unseen() do
+		local look = EquipmentCore.LookById[lookId]
+		if look and isAmong(look) then return true end
+	end
+
+	return false
+end
+
+-- Whether look `lookId`'s card wears NEW: not shown yet, or shown since the screen came up. Reads vide sources.
+function Parts.IsNew(state: Types.TEquipmentState, lookId: number): boolean
+	return state.Unseen()[lookId] == true or state.SeenNow()[lookId] == true
+end
+
+-- NEW across a card's top left corner, on every grid alike, for a card's children. Built the first time it is shown: it is
+-- some fifteen objects, and hardly a card ever wears it.
+function Parts.NewRibbon(isShown: () -> boolean): () -> any
+	return vide.show(Kept.Opened(isShown), function(): Frame
+		return Ribbon.Build({
+			Corner = "TopLeft",
+			Text = "NEW",
+			Color = Palette.Pink,
+			IsShown = isShown,
+			Along = NEW.ALONG,
+			Thickness = NEW.THICKNESS,
+			TextSize = NEW.TEXT,
+			CallOrder = 1,
+			ZIndex = 7,
+		})
+	end)
 end
 
 -- Whether the page is drawn at all: on show, or still leaving.

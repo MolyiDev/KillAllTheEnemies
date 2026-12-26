@@ -19,6 +19,7 @@ local MatchController = require(script.Parent.MatchController)
 -- Through PlayerScripts, the copy that runs (see HudController).
 local CameraController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.CameraController)
 local DebugInfoController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.DebugInfoController)
+local EmotesController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.EmotesController)
 local WeaponController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.WeaponController)
 local EnemyImpacts = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.enemyImpacts)
 local trexFx = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.trexFx)
@@ -26,6 +27,8 @@ local trexSounds = require(script.Parent.Parent.Utils.trexSounds)
 local spiderFx = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.spiderFx)
 local spiderSounds = require(script.Parent.Parent.Utils.spiderSounds)
 local spiderLegs = require(script.Parent.Parent.Utils.spiderLegs)
+local bossLaunch = require(script.Parent.Parent.Utils.bossLaunch)
+local bossShield = require(script.Parent.Parent.Utils.bossShield)
 local clawFx = require(script.Parent.Parent.Utils.clawFx)
 local creatureFx = require(script.Parent.Parent.Utils.creatureFx)
 local nextBoss = require(script.Parent.Parent.Utils.nextBoss)
@@ -40,7 +43,9 @@ local BossesCore = require(ReplicatedStorage.Shared.Core.BossesCore)
 local EnemiesCore = require(ReplicatedStorage.Shared.Core.EnemiesCore)
 local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
 local EBossMoves = require(ReplicatedStorage.Types.Enums.EBossMoves)
+local EDapLuck = require(ReplicatedStorage.Types.Enums.EDapLuck)
 local TCharacter = require(ReplicatedStorage.Types.TCharacter)
+local TData = require(ReplicatedStorage.Types.TData)
 local TCharacterEvents = require(ReplicatedStorage.Types.Events.TCharacterEvents)
 local TPlayerEvents = require(ReplicatedStorage.Types.Events.TPlayerEvents)
 local frameLabel = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.frameLabel)
@@ -181,11 +186,19 @@ local Tune = table.freeze({
 	-- studs from it, inside the bubble's smallest breath. Off Root (held where it rose) where the bone is not read.
 	HANG_SHIELD_SIZE = 30,
 	HANG_SHIELD_CENTER = Vector3.new(0, 23.5, 3.2),
-	SHIELD_TRANSPARENCY = 0.55,
-	SHIELD_BREATHE = 0.04,
+	SHIELD_BREATHE = 0.016,
 	SHIELD_HIT_SWELL = 0.06,
 	SHIELD_HIT_SECONDS = 0.18,
 	SHIELD_FADE = 0.4,
+	-- A dive takes it down into the floor with the body and brings it up where that comes out: in this long, this many
+	-- studs under and this share smaller.
+	SHIELD_DIVE = 0.5,
+	SHIELD_DIVE_DEPTH = 12,
+	SHIELD_DIVE_SHRINK = 0.3,
+	-- Its picture streams in for this long as the boss comes, and whenever less than this share of a quarter is left
+	-- before the next.
+	SHIELD_READY_ARRIVED = 6,
+	SHIELD_READY_QUARTER = 0.35,
 	-- The shield's hit sound plays at most this often: a fast gun turns several blows a second, and each take rings for
 	-- most of one.
 	SHIELD_HIT_SOUND_GAP = 0.15,
@@ -378,17 +391,10 @@ local function schedule(boss: TBoss, at: number, run: () -> ())
 	end)
 end
 
-local function fxPart(shape: Enum.PartType, material: Enum.Material, color: Color3): Part
-	local part = Instance.new("Part")
-	part.Shape = shape
-	part.Material = material
-	part.Color = color
-	part.Anchored = true
-	part.CanCollide = false
-	part.CanQuery = false
-	part.CanTouch = false
-	part.CastShadow = false
-	return part
+-- The pattern painted on a boss's shield, its own (bossShield).
+local function shieldKind(data: TData.TEnemy): string
+	if data.Boss and data.Boss.Swings then return "Blades" end
+	return if data.AnimationSet == "Spider" then "Web" else "Ribs"
 end
 
 local function track(instanceId: number): TBoss?
@@ -409,6 +415,9 @@ local function track(instanceId: number): TBoss?
 		ShieldSoundAt = -math.huge,
 		ShieldTarget = false,
 		ShieldFloor = nil,
+		ShieldAt = nil,
+		IsShieldUnder = false,
+		ShieldUnder = 0,
 		Beams = {},
 		Anchor = nil,
 		Guards = {},
@@ -431,6 +440,7 @@ local function track(instanceId: number): TBoss?
 		IsTaken = false,
 	}
 	bosses[instanceId] = boss
+	bossShield.Ready(shieldKind(enemyData), Tune.SHIELD_READY_ARRIVED)
 	return boss
 end
 
@@ -523,6 +533,9 @@ local function onAttack(boss: TBoss, index: number, from: Vector3, yaw: number, 
 	if kind == "Dive" then
 		boss.CrackOwed = Tune.CRACK_STEP
 		boss.CrackSteps = 0
+		schedule(boss, now + kit.DiveUnder - Tune.SHIELD_DIVE, function()
+			boss.IsShieldUnder = true
+		end)
 		-- Out of sight once it is under: the clip ends there, and its last frame is not held.
 		schedule(boss, now + kit.DiveUnder, function()
 			local here = EnemiesController.GetCFrame(id)
@@ -824,7 +837,9 @@ local function onRise(boss: TBoss, to: Vector3, yaw: number)
 		end
 	end)
 	schedule(boss, startedAt + kit.DiveRiseImpact, function()
+		boss.IsShieldUnder = false
 		local floor, normal, color = floorUnder(to)
+		boss.ShieldFloor = floor
 		shake(floor or to, Tune.RISE)
 		if floor then trexFx.Rise(floor, normal, color) end
 	end)
@@ -959,7 +974,7 @@ end
 
 -- ============================== Shield ==============================
 
--- Its shield's middle, size and colour: a spider's round its body in its red, nil for the kit's own green.
+-- Its shield's middle, size and its bursts' colour: a spider's round its body in its red, nil for the kit's own green.
 local function shieldCenter(boss: TBoss, here: CFrame): Vector3
 	if boss.Data.AnimationSet ~= "Spider" then return here:PointToWorldSpace(Tune.SHIELD_CENTER) end
 	if RedQueen.Is(boss) then return RedQueen.ShieldCenter(api, boss) or here.Position end
@@ -1076,11 +1091,7 @@ local function onShield(boss: TBoss, guardIds: { number }, total: number)
 	local here = EnemiesController.GetCFrame(boss.InstanceId)
 	if boss.ShieldTarget and not boss.Shield then
 		local color = shieldColor(boss)
-		local bubble = fxPart(Enum.PartType.Ball, Enum.Material.ForceField, color or GREEN)
-		bubble.Size = Vector3.one * shieldSize(boss)
-		bubble.Transparency = 1
-		bubble.Parent = Workspace
-		boss.Shield = bubble
+		boss.Shield = bossShield.New(shieldKind(boss.Data))
 		if not here then return end
 		local center = shieldCenter(boss, here)
 		-- Round the bubble's middle, at the feet's height; a spider's floats, with no foot.
@@ -1131,14 +1142,16 @@ end
 local function stepShield(boss: TBoss, dt: number, now: number)
 	local isSpider = boss.Data.AnimationSet == "Spider"
 	if isSpider then stepSilk(boss, now) end
-	local bubble = boss.Shield
-	if not bubble then return end
+	local dived = if boss.IsShieldUnder then 1 else 0
+	boss.ShieldUnder += math.clamp(dived - boss.ShieldUnder, -dt / Tune.SHIELD_DIVE, dt / Tune.SHIELD_DIVE)
+	local shield = boss.Shield
+	if not shield then return end
 	local target = if boss.ShieldTarget then 1 else 0
 	boss.ShieldAlpha += math.clamp(target - boss.ShieldAlpha, -dt / Tune.SHIELD_FADE, dt / Tune.SHIELD_FADE)
 	local here = EnemiesController.GetCFrame(boss.InstanceId)
 	if boss.ShieldAlpha <= 0 or not here then
 		if not boss.ShieldTarget then
-			bubble:Destroy()
+			bossShield.Drop(shield)
 			boss.Shield = nil
 		end
 		return
@@ -1146,12 +1159,21 @@ local function stepShield(boss: TBoss, dt: number, now: number)
 
 	local hit = math.max(1 - (now - boss.ShieldHitAt) / Tune.SHIELD_HIT_SECONDS, 0)
 	local breathe = math.sin(now * 2.4) * Tune.SHIELD_BREATHE
-	bubble.Size = Vector3.one * (shieldSize(boss) * (1 + breathe + hit * Tune.SHIELD_HIT_SWELL))
-	bubble.CFrame = here.Rotation + shieldCenter(boss, here)
-	bubble.Transparency = 1 - (1 - Tune.SHIELD_TRANSPARENCY * (1 - hit * 0.6)) * boss.ShieldAlpha
+	-- The body jumps far under the floor in one frame as its dive ends: the shield stays where it went in.
+	local at = if boss.IsBuried and boss.ShieldAt then boss.ShieldAt else here.Rotation + shieldCenter(boss, here)
+	boss.ShieldAt = at
+	local under = boss.ShieldUnder * boss.ShieldUnder * (3 - 2 * boss.ShieldUnder)
+	local shown = 1 - under
+	local sunk = UP * (under * Tune.SHIELD_DIVE_DEPTH)
+	local size = shieldSize(boss) * (1 + breathe + hit * Tune.SHIELD_HIT_SWELL) * (1 - under * Tune.SHIELD_DIVE_SHRINK)
+	-- It comes up and goes in a flash; a dive only takes it out of sight.
+	local flash = math.max(hit, (1 - boss.ShieldAlpha) * 0.8)
+	bossShield.Step(shield, now, size, at - sunk, boss.ShieldAlpha * shown, flash)
 
 	local floor = boss.ShieldFloor
-	if floor and boss.ShieldTarget then trexFx.ShieldRim(floor, Tune.SHIELD_SIZE / 2, dt) end
+	if floor and boss.ShieldTarget and boss.ShieldUnder == 0 then
+		trexFx.ShieldRim(Vector3.new(at.X, floor.Y, at.Z), Tune.SHIELD_SIZE / 2, dt)
+	end
 	-- (Where each of a Red Queen's young last stood: its body is gone before the shield's word is.)
 	for id in boss.Young do
 		local young = EnemiesController.GetCFrame(id)
@@ -1161,19 +1183,23 @@ local function stepShield(boss: TBoss, dt: number, now: number)
 	if isSpider then return end
 
 	local anchor = boss.Anchor
-	local chest = here.Position + UP * Tune.BOSS_CHEST
+	-- A dive thins them out as it takes the shield down, their ends going with it.
+	local chest = (if boss.IsBuried then at.Position else here.Position + UP * Tune.BOSS_CHEST) - sunk
 	if anchor then anchor.WorldPosition = chest end
 	for guardId, entry in boss.Beams do
 		local guard = EnemiesController.GetCFrame(guardId)
 		local beam = entry.Beam
-		beam.Enabled = guard ~= nil
+		beam.Enabled = guard ~= nil and shown > 0
 		if not guard then continue end
 		entry.At = guard.Position
 		local light = EnemiesController.BoneOf(guardId, "Body")
 		local from = if light then light.Position else guard:PointToWorldSpace(Tune.GUARD_LIGHT)
 		entry.From.WorldPosition = from
 		entry.Phase += dt
-		beam.Width0 = Tune.BEAM_WIDTH * (1 + Tune.BEAM_SHIVER * math.sin(now * Tune.BEAM_SHIVER_RATE + entry.Phase * 7))
+		local shiver = 1 + Tune.BEAM_SHIVER * math.sin(now * Tune.BEAM_SHIVER_RATE + entry.Phase * 7)
+		beam.Width0 = Tune.BEAM_WIDTH * shiver * shown
+		beam.Width1 = Tune.BEAM_WIDTH * 1.6 * shown
+		if boss.ShieldUnder > 0 then continue end
 		entry.Owed = trexFx.BeamFlow(from, chest, entry.Phase, dt, entry.Owed)
 	end
 end
@@ -1238,6 +1264,10 @@ local function stepQuarters(boss: TBoss)
 	if not share then return end
 
 	local quarters = math.ceil(share * Tune.QUARTERS - 1e-6)
+	-- Its shield goes up as a quarter goes, but the last.
+	if not boss.Shield and quarters > 1 and share * Tune.QUARTERS - (quarters - 1) < Tune.SHIELD_READY_QUARTER then
+		bossShield.Ready(shieldKind(boss.Data), 0)
+	end
 	local was = boss.Quarters
 	boss.Quarters = quarters
 	-- The last quarter going is its fall, which has its own.
@@ -1259,7 +1289,7 @@ local function release(boss: TBoss)
 end
 
 local function forget(boss: TBoss)
-	if boss.Shield then boss.Shield:Destroy() end
+	if boss.Shield then bossShield.Drop(boss.Shield) end
 	for _, entry in boss.Beams do
 		entry.From:Destroy()
 	end
@@ -1338,6 +1368,7 @@ local function update(dt: number)
 	if passedAt and not isIntro then shake(passedAt, Tune.WAVE_PASS, passedStrength) end
 	spiderFx.Update(fxDt, fxClock, fxScale)
 	warmNext()
+	bossLaunch.Update(dt, TimeCore.TimeScale)
 	Crystal.StepShared()
 	trexSounds.Update()
 	Execution.Step(api)
@@ -1518,6 +1549,12 @@ EnemiesController.OnEnemyKilled:Connect(function(instanceId: number, _, _, _, ch
 	local enemyData = ENEMIES[boss.Data.Id]
 	if enemyData then EnemyImpacts.EmitOverkill(enemyData, chest, EnemiesCore.AimShape(enemyData), nil) end
 	local isSpider = boss.Data.AnimationSet == "Spider"
+	-- Thrown out of the world (Utils/bossLaunch): it is not here to fall.
+	if EmotesController.IsLaunching() then
+		(if isSpider then spiderSounds else trexSounds).Play("DeathCry", chest)
+		shake(chest, Tune.FALL)
+		return
+	end
 	if not isSpider then trexFx.Shatter(chest) end
 	-- The burst, its cry and its body coming apart, all on the killing blow (the cry's short build comes after it).
 	local sounds = if isSpider then spiderSounds else trexSounds
@@ -1546,6 +1583,15 @@ EnemiesController.OnEnemyKilled:Connect(function(instanceId: number, _, _, _, ch
 			sounds.Play("DeathSettle", last.Position)
 		end,
 	})
+end)
+
+-- A mega dap's hands are on their way to each other: every boss standing has its way out made ready (bossLaunch).
+EmotesController.OnPaired:Connect(function(pair)
+	if pair.Luck ~= EDapLuck.Mega then return end
+	for instanceId in EnemiesController.Bosses do
+		local here = EnemiesController.GetCFrame(instanceId)
+		if here then bossLaunch.Ready(pair.Middle, here.Position) end
+	end
 end)
 
 BossController.OnStart = function()

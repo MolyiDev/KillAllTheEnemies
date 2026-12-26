@@ -48,6 +48,8 @@ Never filter `DataCore.All` (the titles count it) or a save's own reading with i
 
 **`Analytics.md` is every event and the question it answers**: ask before adding one; names, never ids; three fields at
 most. A console command silences the analytics of the whole squad's run (`imacheater` lifts it).
+**A teleport is told to `VisitsService.MarkSent`** where it sets off (`LogOnboarding`'s `SentTo...` steps do it), or whoever it
+takes is counted as having left; what a player did worth a line in their save is `VisitsService.Note`.
 
 ### Networking
 

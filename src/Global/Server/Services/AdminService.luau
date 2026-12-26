@@ -96,7 +96,7 @@ local function run(player: Player, request: any): (boolean, string)
 	if not text then return false, "Type something first, and not too long." end
 
 	local who, count = "", 0
-	if action.Target ~= "Server" then
+	if AdminCore.NeedsPlayers(action) then
 		who, count = namesOf(player, action, request.Players)
 		if count == 0 then return false, "They left, or nobody was picked." end
 		if action.Target == "One" and count > 1 then return false, "Pick one player only." end

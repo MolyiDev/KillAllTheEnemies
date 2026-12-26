@@ -557,6 +557,14 @@ function TutorialService.SetOn(isOn: boolean, scene: number?)
 	ServerNetworkTutorial.Coming.FireAll()
 end
 
+-- `player` has come into the tutorial's run: the lobby sends nobody to it for ever (LobbyTutorialService).
+function TutorialService.CountArrival(player: Player)
+	DatabaseService.Update(player, function(profile)
+		profile.Tutorial.Arrivals = (profile.Tutorial.Arrivals or 0) + 1
+		return true
+	end)
+end
+
 -- Whether `player`'s intro is playing.
 function TutorialService.IsPlaying(player: Player): boolean
 	return beats[player] ~= nil

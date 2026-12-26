@@ -3,7 +3,8 @@
 --   rur-native render --headless --offline --rojo <lobby.project.json without its comments> \
 --     --story tools/uimatt/Equipment.story.luau --viewport 1920x1080 --scale 1 --background 40,40,60 --time 1.5 \
 --     --controls '{"Moment": "Rest"}' --dir <out>
--- Moment: Rest (the page up and settled on the helmet, worn), Tab (EQUIPMENT picked 0.2 s in: the page fading in over
+-- Moment: Rest (the page up and settled on the helmet, worn), New (HEAD's pieces, the helmet NEW and a vest not seen:
+-- "!" on TORSO's filter), Tab (EQUIPMENT picked 0.2 s in: the page fading in over
 -- the classes page), Pick (the shoulders picked 0.2 s in), Equip (the shoulders put on 0.2 s in), Bundle (the Trophy
 -- Belt, which only the Minotaur bundle gives: its slab names the bundle), Locked (the hip pack picked and its slab
 -- pressed 0.2 s in: refused, where it comes from opened), Filter (TORSO picked 0.2 s in), Close (the screen shutting
@@ -231,6 +232,7 @@ return {
 	controls = {
 		Moment = {
 			"Rest",
+			"New",
 			"Tab",
 			"Pick",
 			"Equip",
@@ -317,6 +319,8 @@ return {
 			ClassPickedAt = source(-math.huge),
 			OwnedClasses = source({ [EClassesIds.Human] = true }),
 			CanUpgradeClasses = source(true),
+			HasNewCosmetic = source(true),
+			HasNewPiece = source(moment == "New"),
 			EquippedClass = source(EClassesIds.Human),
 			ClassEquippedAt = source(-math.huge),
 			ShownAbility = source(1),
@@ -340,7 +344,7 @@ return {
 			IsByScreen = source(moment == "Close"),
 			Mode = source("Equipment"),
 			ModeAt = source(-math.huge),
-			Filter = source(if moment == "Filter" then "Torso" else "All"),
+			Filter = source(if moment == "Filter" then "Torso" elseif moment == "New" then "Head" else "All"),
 			FilterAt = source(if moment == "Filter" then at else -math.huge),
 			Selected = source(selected),
 			SelectedAt = source(
@@ -358,11 +362,22 @@ return {
 			IsHelpOpen = source(false),
 			HelpAt = source(-math.huge),
 			OwnedLooks = source({}),
+			Unseen = source(if moment == "New" then { [EEquipmentIds.BravoVest] = true } else {}),
+			SeenNow = source(if moment == "New" then { [helmet] = true } else {}),
 			Saved = source(dress),
 			SavedPaints = source({}),
 			SavedAdjusts = source({}),
 			Outfits = source({}),
 			OutfitSlots = source(1),
+			EmoteLayout = source({ 1, 2, 3, 4 }),
+			EmoteSlot = source(0),
+			Emote = source(0),
+			IsEmoteHeld = source(false),
+			EmotePlay = source({ Emote = 0, At = -math.huge }),
+			IsEmoteSlotSold = source(false),
+			EmoteOpenedAt = source({}),
+			IsBuyingEmoteSlot = source(false),
+			EmoteCallAt = source(-math.huge),
 			OpenedAt = source({}),
 			IsBuyingSlot = source(false),
 			SlotCallAt = source(-math.huge),

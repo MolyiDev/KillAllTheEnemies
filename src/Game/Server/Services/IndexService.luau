@@ -160,8 +160,8 @@ end)
 
 EnemiesService.OnEnemyDied:Connect(function(_, enemyData: TData.TEnemy, killer: Player?)
 	if unsavedRun.IsOn then return end
-	-- Another version of a boss is the boss's page.
-	local name = DataCore.Enemies.ById[DataCore.KindOf(enemyData.Id)].Name
+	-- By its own name, another version of a boss too: each has its card.
+	local name = enemyData.Name
 	if killer then add(killer, name, 1) end
 	for _, player in Players:GetPlayers() do
 		if player ~= killer and not isKnown(player, name) then add(player, name, 0) end

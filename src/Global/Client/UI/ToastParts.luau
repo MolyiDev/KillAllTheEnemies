@@ -1,5 +1,5 @@
 --!nonstrict
--- The lobby's toasts on the right (the surprise gift's, a title won's, a free trial's: one up at a time), built from one
+-- The lobby's toasts on the right (the surprise gift's, a title won's, an emote's, a free trial's: one up at a time), built from one
 -- set of parts so they move and read as one: how a toast slides in, lands, is taken and leaves, its X, the time
 -- draining along its foot, its green button, its flash and ring, and the screen that holds it off the right edge.
 local ContentProvider = game:GetService("ContentProvider")
@@ -145,6 +145,8 @@ export type TOffer = {
 	CallAt: () -> number,
 	CallSeconds: number,
 	Accent: () -> Color3,
+	-- How hard its picture strikes (an ERarities number); nil: a Common thing's, an offer's.
+	Power: (() -> number)?,
 	-- The header's word and its colour, with ink letters.
 	Header: string,
 	HeaderAccent: Color3,
@@ -154,10 +156,11 @@ export type TOffer = {
 	Line: () -> string,
 	Button: string,
 	ButtonWidth: number,
-	-- What it pays, or how long it lasts: its picture, then its words (in the player's language) in their colour.
-	PayIcon: string,
-	PayText: () -> string,
-	PayColor: Color3,
+	-- What it pays, or how long it lasts: its picture, then its words (in the player's language) in their colour. Nil:
+	-- its button stands alone.
+	PayIcon: string?,
+	PayText: (() -> string)?,
+	PayColor: Color3?,
 }
 
 export type TScreen = {
@@ -635,6 +638,7 @@ end
 
 -- What an offer pays or how long it lasts, after its button, sliding in with the words.
 local function pay(props: TOffer, burst: BurstCard.TBurst): { Instance }
+	if not props.PayText then return {} end
 	local slide, fade = BurstCard.Slid(burst, 2)
 	local iconX = OfferLayout.WORDS_X + props.ButtonWidth + OfferLayout.PAY_GAP + OfferLayout.PAY_ICON / 2
 	local wordsX = iconX + OfferLayout.PAY_ICON / 2 + OfferLayout.PAY_WORDS_GAP
@@ -686,13 +690,11 @@ function ToastParts.Offer(props: TOffer): ScreenGui
 	local motion = ToastParts.MotionOf(state, props.Taken)
 	local lineRight = Layout.CLOSE_IN + Layout.CLOSE / 2 + OfferLayout.LINE_CLEAR
 	local size = derive(function(): Vector2
-		local row = OfferLayout.WORDS_X
-			+ props.ButtonWidth
-			+ OfferLayout.PAY_GAP
-			+ OfferLayout.PAY_ICON
-			+ OfferLayout.PAY_WORDS_GAP
-			+ TextFit.Width(props.PayText(), OfferLayout.PAY_TEXT)
-		row += OfferLayout.RIGHT
+		local row = OfferLayout.WORDS_X + props.ButtonWidth + OfferLayout.RIGHT
+		if props.PayText then
+			row += OfferLayout.PAY_GAP + OfferLayout.PAY_ICON + OfferLayout.PAY_WORDS_GAP
+			row += TextFit.Width(props.PayText(), OfferLayout.PAY_TEXT)
+		end
 		-- Its sentence ends before the X.
 		local most = OfferLayout.WIDEST - OfferLayout.WORDS_X - lineRight
 		local beside = row - OfferLayout.WORDS_X - lineRight
@@ -705,7 +707,8 @@ function ToastParts.Offer(props: TOffer): ScreenGui
 	local accent = props.Accent
 	local margin = BurstCard.RoomOf(OfferLayout.PICTURE)
 
-	local burst = ToastParts.BurstOf(state, accent, ERarities.Common, OfferLayout.PICTURE, OfferLayout.PICTURE_AT)
+	local burst =
+		ToastParts.BurstOf(state, accent, props.Power or ERarities.Common, OfferLayout.PICTURE, OfferLayout.PICTURE_AT)
 	local call = derive(function(): number
 		return Progress(state.Now(), props.CallAt(), props.CallSeconds)
 	end)

@@ -1,7 +1,7 @@
 -- How a thing with no drill comes down on a map with a rock roof (the Cursed Totem, the Hot Potato; what drills is
 -- bore's): not along its slant out of the sky, but straight down through the rock over its place. The rock trickles,
--- warms and bulges, it smashes out of it all at once, and it falls faster and faster. It leaves a real hole up there for
--- the run (boreHoles.Make), or a broken crust where none can be cut. Everything thrown is boreFx's, in the map's own rock.
+-- warms and bulges, it smashes out of it all at once, and it falls faster and faster. It leaves a real hole up
+-- there a while (boreHoles.Make), or a broken crust where none can be cut. Everything thrown is boreFx's, in the map's own rock.
 local Workspace = game:GetService("Workspace")
 local bore = require(script.Parent.bore)
 local boreFx = require(script.Parent.boreFx)
@@ -101,7 +101,7 @@ function roofBreak.Step(fall: TFall, left: number): boolean
 	return false
 end
 
--- Down, or gone before it was: what it threw lives out, and its hole stays.
+-- Down, or gone before it was: what it threw lives out, and its hole a while longer.
 function roofBreak.Free(fall: TFall)
 	boreFx.FreeRunner(fall.Runner)
 end

@@ -12,6 +12,7 @@ local HoldButton = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Ho
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local Types = require(script.Parent.Types)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 
@@ -32,13 +33,11 @@ local Layout = table.freeze({
 	BODY = Vector2.new(40, 196),
 	BODY_SIZE = Vector2.new(640, 110),
 	BODY_TEXT_SIZE = 24,
-	-- A primary slab's 72 px face (78 with its rim), its word letter spaced, the key it is held by beside it.
+	-- A primary slab's 72 px face (78 with its rim), its words letter spaced, the key it is held by among them.
 	HOLD = Vector2.new(360, 384),
 	HOLD_SIZE = Vector2.new(460, 78),
 	HOLD_TEXT = 30,
 	HOLD_TRACKING = 3,
-	KEY = 38,
-	KEY_GAP = 16,
 	-- The room round the panel inside the group that fades it, for its glow and brackets (a CanvasGroup clips).
 	MARGIN = 48,
 })
@@ -87,6 +86,16 @@ SaveNoticeUI.LEAVE_SECONDS = Timing.CLOSE + 0.05
 -- HOLD TO CLOSE: the pink slab, the key it is held by (none on a touch screen), filling white as it is held.
 local function holdSlab(state: Types.TState, landed: () -> number): TextButton
 	local hold = state.Hold
+	local words = HoldButton.Words({
+		Text = Translate.Mark("HOLD {key} TO CLOSE"),
+		Plain = Translate.Mark("HOLD TO CLOSE"),
+		Key = Enum.KeyCode.Space,
+		PadKey = Enum.KeyCode.ButtonA,
+		Size = Layout.HOLD_TEXT,
+		Tracking = Layout.HOLD_TRACKING,
+		Color = Components.SlabColor("Pink"),
+		ZIndex = 5,
+	})
 	return create("TextButton")({
 		Name = "Hold",
 		AnchorPoint = Vector2.new(0.5, 0.5),
@@ -115,30 +124,7 @@ local function holdSlab(state: Types.TState, landed: () -> number): TextButton
 			Name = "Slab",
 			Size = UDim2.fromScale(1, 1),
 			Components.Sheen(landed, 4),
-			create("Frame")({
-				Name = "Content",
-				Size = UDim2.fromScale(1, 1),
-				BackgroundTransparency = 1,
-				ZIndex = 5,
-				create("UIListLayout")({
-					FillDirection = Enum.FillDirection.Horizontal,
-					HorizontalAlignment = Enum.HorizontalAlignment.Center,
-					VerticalAlignment = Enum.VerticalAlignment.Center,
-					Padding = UDim.new(0, Layout.KEY_GAP),
-					SortOrder = Enum.SortOrder.LayoutOrder,
-				}),
-				Components.WordKey(Enum.KeyCode.Space, { LayoutOrder = 1, ZIndex = 5 }),
-				Components.PadGlyph(Enum.KeyCode.ButtonA, Layout.KEY, { LayoutOrder = 1, ZIndex = 5 }),
-				Lettered.Tracked({
-					Text = "HOLD TO CLOSE",
-					Size = Layout.HOLD_TEXT,
-					Tracking = Layout.HOLD_TRACKING,
-					Color = Components.SlabColor("Pink"),
-					Name = "Word",
-					LayoutOrder = 2,
-					ZIndex = 5,
-				}),
-			}),
+			words,
 			HoldButton.Face(hold, state.Now, Palette.White, 3),
 		}),
 		HoldButton.Ring(hold, state.Now, Palette.Pink),

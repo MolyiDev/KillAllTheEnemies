@@ -21,7 +21,6 @@ export type TPlayer = {
 -- One piece flying from the picture into a player's row: pooled. `At` is when it sets off.
 export type TFlight = {
 	Icon: Source<string?>,
-	Tint: Source<Color3>,
 	At: Source<number>,
 	-- Which piece of its throw, for its bend, and whose row it lands on, or leaves from on its way back (taken).
 	Index: Source<number>,

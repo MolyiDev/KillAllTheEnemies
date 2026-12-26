@@ -14,7 +14,7 @@ local TopNotice = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.
 local source, create = vide.source, vide.create
 local ROOT = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/"
 local LINES = {
-	{ "Locked", "Kill the second boss on Nightmare to play Hell" },
+	{ "Locked", "Defeat the second boss on Nightmare to play Hell" },
 	{ "PadsFull", "Try again in a moment." },
 	{ "FriendsOnly", "Only the host's friends can join this party." },
 	{ "Vote", "Press a mission to vote for it." },

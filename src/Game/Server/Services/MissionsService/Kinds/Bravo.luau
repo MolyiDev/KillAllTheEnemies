@@ -1,14 +1,17 @@
--- Rescue Bravo (PlanMissions.md section 2, "Rescue Bravo, decided"): the four stand shut in the meteor's crystal, seen from
--- the landing, and only the breaker opens them. It comes down as the first wave opens. Each stage frees one: three
+-- Rescue Bravo (PlanMissions.md section 2, "Rescue Bravo, decided"): the four stand shut in the meteor's crystal, seen
+-- from the landing, and only the breaker opens them. It comes down as the first wave opens. Each stage frees one: three
 -- monsters come carrying a piece of its key, each killed sends its piece flying in by itself, and with the three in it
 -- opens a crystal (breakerTune's beats), its hammer striking once a piece. The crystals raise the dead all through that
--- (Tags.Cursed: they pay nothing), each more of them than the last (breakerTune.ANGER), and the last two answer the ray's
--- strikes with a Stone Colossus out of the sand. A trooper out goes with the squad for the rest of the run (Troopers).
+-- (Tags.Cursed: they pay nothing), each more of them than the last (breakerTune.ANGER), and the last two answer the
+-- ray's strikes with a Stone Colossus out of the sand. A trooper out acts a scene of their own on the spot (the
+-- clients': Utils/ bravoHome, its ground told by bravoOut) and goes with the squad for the rest of the run (Troopers),
+-- but Doc, who stays by Kane's crystal and fights from there until it is open; and the blast of the two's palms meeting
+-- throws back the dead that came up round them.
 --
--- A carrier taken off the map with no kill (the console's `wave`, the cap) comes again, so a stage cannot hang; and only
--- kills move it, so one monster kept alive gets nobody further. Nothing here can be lost: the breaker takes no blows.
--- The run's events, upgrade pod and bosses come on top of it as in any run: it holds its floor (mapRoom), and under a boss
--- or a rest no carrier comes, no opening begins and nothing is raised.
+-- A carrier taken off the map with no kill (the console's `wave`, the cap) comes again, so a stage cannot hang; and
+-- only kills move it, so one monster kept alive gets nobody further. Nothing here can be lost: the breaker takes no
+-- blows. The run's events, upgrade pod and bosses come on top of it as in any run: it holds its floor (mapRoom), and
+-- under a boss or a rest no carrier comes, no opening begins and nothing is raised.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
@@ -31,6 +34,7 @@ local Tags = require(ReplicatedStorage.GlobalShared.ECS.Tags)
 local EnemyWorld = require(ReplicatedStorage.GlobalShared.ECS.Worlds.EnemyWorld)
 local World = require(ReplicatedStorage.GlobalShared.ECS.Worlds.World)
 local breakerTune = require(ReplicatedStorage.Shared.Utils.breakerTune)
+local bravoOut = require(ReplicatedStorage.Shared.Utils.bravoOut)
 local getCharacterEntityFromPlayer =
 	require(ReplicatedStorage.GlobalShared.Utils.Functions.getCharacterEntityFromPlayer)
 local Foot = require(script.Parent.Parent.Parent.Parent.Utils.navFoot)
@@ -51,6 +55,7 @@ local ALL_ENEMIES = DataCore.Enemies.All
 -- What a crystal answers a strike with.
 local COLOSSUS = DataCore.Enemies.ById[EEnemiesIds.StoneColossus]
 local TOTAL = #TutorialCore.BRAVO
+local KANE, DOC = bravoOut.KANE, bravoOut.DOC
 
 local Tune = table.freeze({
 	-- The breaker is let fall this long after the first wave opens.
@@ -58,7 +63,8 @@ local Tune = table.freeze({
 	-- What a crystal walls for the crowd (a share of its foot) and holds off whatever else lands (studs past it).
 	WALL_SHARE = 0.9,
 	HOLD_PAST = 2,
-	-- Off a map with a site of its own (breakerTune.SITES): floors tried for the four, and turns round them for the breaker.
+	-- Off a map with a site of its own (breakerTune.SITES): floors tried for the four, and turns round them for the
+	-- breaker.
 	SITE_TRIES = 60,
 	-- His hole's mouth and a body's half past it (boreHoles' Den), and the floor kept with what it threw up round it.
 	DEN_FOOT = 9.5,
@@ -67,14 +73,15 @@ local Tune = table.freeze({
 	SITE_ROOM = Vector3.new(30, 14, 30),
 	BREAKER_ROOM = Vector3.new(22, 14, 22),
 	ROOM_LIFT = 1.5,
-	-- The carriers: all of a stage's at once, from a floor this far from a player, each this many times the wave's health.
-	-- One gone with no kill comes again after AGAIN_SECONDS.
+	-- The carriers: all of a stage's at once, from a floor this far from a player, each this many times the wave's
+	-- health. One gone with no kill comes again after AGAIN_SECONDS.
 	CARRY_MIN_STUDS = 34,
 	CARRY_MAX_STUDS = 62,
 	CARRY_HEALTH = 4,
 	AGAIN_SECONDS = 1.5,
-	-- The dead raised while it opens a crystal (how many: breakerTune.ANGER, this much more of it an extra player, at most
-	-- RAISE_MOST at once): round the crystal being opened, RAISE_MIN to RAISE_MAX studs off it, a little tougher than the wave's.
+	-- The dead raised while it opens a crystal (how many: breakerTune.ANGER, this much more of it an extra player, at
+	-- most RAISE_MOST at once): round the crystal being opened, RAISE_MIN to RAISE_MAX studs off it, a little tougher
+	-- than the wave's.
 	RAISE_PER_PLAYER = 0.5,
 	RAISE_MOST = 24,
 	RAISE_MIN_STUDS = 12,
@@ -83,9 +90,9 @@ local Tune = table.freeze({
 	RAISE_TRIES = 8,
 	RAISED_HEALTH = 1.1,
 	RAISED_DAMAGE = 1,
-	-- The big one a crystal answers a strike with: this far off it, ANSWER_CLEAR studs or more off the ray, on level floor
-	-- ANSWER_FOOT each way with nothing between them past the crystal's own foot; of the floors found, the one nearest the
-	-- squad that leaves whoever is nearest it ANSWER_OFF studs, so it is seen and nobody stands on it.
+	-- The big one a crystal answers a strike with: this far off it, ANSWER_CLEAR studs or more off the ray, on level
+	-- floor ANSWER_FOOT each way with nothing between them past the crystal's own foot; of the floors found, the one
+	-- nearest the squad that leaves whoever is nearest it ANSWER_OFF studs, so it is seen and nobody stands on it.
 	ANSWER_MIN_STUDS = 17,
 	ANSWER_MAX_STUDS = 25,
 	ANSWER_CLEAR = 10,
@@ -96,10 +103,22 @@ local Tune = table.freeze({
 	ANSWER_TRIES = 60,
 	-- A crystal's burst runs out this fast and takes what it raised; the last one's every body on the map but a boss.
 	BURST_SPEED = 70,
-	LAST_SETTLE_SECONDS = 4.5,
-	-- How far off its crystal a trooper may come out.
+	-- The last one's scene whole, its words said, before the mission is told as done.
+	LAST_SETTLE_SECONDS = 8.6,
+	-- How far off its crystal a trooper may come out, where their own ground is not open floor.
 	OUT_MOST = 26,
+	-- The dap: the dead that come up round the two of them after the last burst, that far off them, and how fast and
+	-- how far the blast goes out. It takes the small ones alone (HEAVY times a Basic's health and over stays).
+	DAP_RAISED = 11,
+	DAP_RAISE_AT = 0.45,
+	DAP_RAISE_NEAR = 13,
+	DAP_RAISE_FAR = 21,
+	DAP_REACH = 26,
+	DAP_SPEED = 95,
+	DAP_HEAVY = 2.5,
 })
+local BASIC = DataCore.Enemies.ById[EEnemiesIds.Basic]
+local SMALL_HEALTH = (if BASIC then BASIC.BaseMaxHealth else 40) * Tune.DAP_HEAVY
 
 type TOpening = {
 	Who: number,
@@ -119,6 +138,8 @@ type TSite = {
 	Middle: vector,
 	Breaker: vector,
 	BreakerYaw: number,
+	-- All of it as both sides work the four's scenes out on it.
+	Ground: bravoOut.TSite,
 	-- What each crystal and the breaker wall.
 	Nodes: { [number]: { number } },
 	BreakerNodes: { number },
@@ -156,6 +177,11 @@ local lastBy: Player? = nil
 local brood: { [jecs.Entity<any>]: boolean } = {}
 local doomed: { [jecs.Entity<any>]: TDoomed } = {}
 local settlesAt = 0
+-- The big one that comes for Doc as he is out: when and where.
+local comesFor: { At: number, Spot: vector }? = nil
+-- Kane is out: when the dead come up round him and Doc, and when their palms' blast goes out.
+local dapRaisesAt: number? = nil
+local dapAt: number? = nil
 local random = Random.new()
 local reusablePool: { TData.TEnemy } = {}
 local reusableBodies: { jecs.Entity<any> } = {}
@@ -288,10 +314,11 @@ local function place(): boolean
 	local isOwn = own ~= nil and math.abs(middle.x - own.Bravo.X) < 0.1 and math.abs(middle.z - own.Bravo.Z) < 0.1
 	if own and isOwn then arenaMap.MoveStall(StoryScenesCore.ShopBy(RoundService.MapName) or Vector3.zero) end
 	local crystals: { vector }, yaws: { number }, nodes = {}, {}, {}
+	local feet: { Vector3 } = {}
 	local foot = footOf()
 	for who, crystal in TutorialCore.BravoCrystals(middle3, if own and isOwn then own.Faces else breaker3) do
 		local at = vector.create(crystal.At.X, middle.y, crystal.At.Z)
-		crystals[who] = at
+		crystals[who], feet[who] = at, Vector3.new(at.x, at.y, at.z)
 		yaws[who] = crystal.Yaw
 		nodes[who] = Foot.Wall(at, foot * Tune.WALL_SHARE)
 		mapRoom.Hold(crystalKey(who), at, foot + Tune.HOLD_PAST)
@@ -303,6 +330,7 @@ local function place(): boolean
 		Middle = middle,
 		Breaker = breaker,
 		BreakerYaw = math.atan2(middle.x - breaker.x, middle.z - breaker.z),
+		Ground = bravoOut.Site(feet, yaws, breaker3),
 		Nodes = nodes,
 		BreakerNodes = {},
 	}
@@ -313,11 +341,20 @@ end
 
 -- ============================== The key's carriers
 
+-- Fills `reusablePool` with what the wave may bring; the wave and the weight of it all, for draw.
+local function poolNow(): (number, number)
+	local round = math.max(RoundService.Round, 1)
+	return round, RoundCore.GetPool(round, RoundService.MapName, ALL_ENEMIES, reusablePool)
+end
+
+local function draw(weight: number): TData.TEnemy?
+	return EnemiesService.Room(RoundCore.Draw(reusablePool, weight, random:NextNumber()), reusablePool)
+end
+
 -- One more of the stage's carriers comes on. False with no room or floor for it yet.
 local function bringCarrier(): boolean
-	local round = math.max(RoundService.Round, 1)
-	local weight = RoundCore.GetPool(round, RoundService.MapName, ALL_ENEMIES, reusablePool)
-	local enemyData = EnemiesService.Room(RoundCore.Draw(reusablePool, weight, random:NextNumber()), reusablePool)
+	local round, weight = poolNow()
+	local enemyData = draw(weight)
 	local at = RoundService.PickSpawnPosition(Tune.CARRY_MIN_STUDS, Tune.CARRY_MAX_STUDS)
 	if not enemyData or not at or not RoundService.MakeRoom(1) then return false end
 	local healthScale, damageScale, speedScale = RoundCore.GetScales(round)
@@ -357,6 +394,20 @@ local function pickRaise(at: vector): vector?
 	return nil
 end
 
+-- A body the crystals raise at `at`, which pays nothing: nil with no room for it.
+local function spawnCursed(
+	data: TData.TEnemy,
+	at: vector,
+	health: number,
+	damage: number,
+	speed: number
+): jecs.Entity<any>?
+	if not EnemiesService.HasRoom() then return nil end
+	local _, entity = EnemiesService.Spawn(data.Id, at, health, damage, speed)
+	if entity then EnemyWorld:add(entity, Tags.Cursed) end
+	return entity
+end
+
 local function raise(one: TOpening, now: number)
 	one.RaiseAt = now + breakerTune.RAISE_EVERY
 	local here = site
@@ -370,25 +421,16 @@ local function raise(one: TOpening, now: number)
 	local wanted = math.min(math.round(anger.Count * more), math.round(anger.Most * more) - alive, Tune.RAISE_MOST)
 	if wanted <= 0 then return end
 
-	local round = math.max(RoundService.Round, 1)
-	local weight = RoundCore.GetPool(round, RoundService.MapName, ALL_ENEMIES, reusablePool)
+	local round, weight = poolNow()
 	local healthScale, damageScale, speedScale = RoundCore.GetScales(round)
 	RoundService.MakeRoom(wanted)
 	local spots: { vector } = {}
 	for _ = 1, wanted do
-		if not EnemiesService.HasRoom() then break end
-		local enemyData = EnemiesService.Room(RoundCore.Draw(reusablePool, weight, random:NextNumber()), reusablePool)
-		local at = pickRaise(here.Crystals[one.Who])
-		if not enemyData or not at then continue end
-		local instanceId, entity = EnemiesService.Spawn(
-			enemyData.Id,
-			at,
-			healthScale * Tune.RAISED_HEALTH,
-			damageScale * Tune.RAISED_DAMAGE,
-			speedScale
-		)
-		if not instanceId or not entity then break end
-		EnemyWorld:add(entity, Tags.Cursed)
+		local data, at = draw(weight), pickRaise(here.Crystals[one.Who])
+		if not data or not at then continue end
+		local entity =
+			spawnCursed(data, at, healthScale * Tune.RAISED_HEALTH, damageScale * Tune.RAISED_DAMAGE, speedScale)
+		if not entity then break end
 		brood[entity] = true
 		table.insert(spots, at)
 	end
@@ -416,8 +458,8 @@ local function levelAt(nav: ArenaCore.TNavGrid, x: number, y: number, z: number)
 	return if math.abs(height - y) <= 1 then height else nil
 end
 
--- Whether one of the big ones may climb out `radius` studs off the crystal at `at`, that way: room for it, and open floor for
--- the crack that brings it.
+-- Whether one of the big ones may climb out `radius` studs off the crystal at `at`, that way: room for it, and open
+-- floor for the crack that brings it.
 local function isOpenTo(nav: ArenaCore.TNavGrid, at: vector, wayX: number, wayZ: number, radius: number): boolean
 	local x, z, foot = at.x + wayX * radius, at.z + wayZ * radius, Tune.ANSWER_FOOT
 	for step = -1, 1 do
@@ -456,8 +498,15 @@ local function pickAnswer(at: vector, breaker: vector): vector?
 	return best
 end
 
--- The strikes this crystal answers, as they land; and the big ones whose crack has run its way. They are the wave's own, not
--- its dead: a burst leaves them for the squad and who it freed, but the last one's, which takes everything.
+local function spawnColossus(spot: vector)
+	RoundService.MakeRoom(1)
+	if not COLOSSUS or not EnemiesService.HasRoom() then return end
+	local healthScale, damageScale, speedScale = RoundCore.GetScales(math.max(RoundService.Round, 1))
+	EnemiesService.Spawn(COLOSSUS.Id, spot, healthScale, damageScale, speedScale)
+end
+
+-- The strikes this crystal answers, as they land; and the big ones whose crack has run its way. They are the wave's
+-- own, not its dead: a burst leaves them for the squad and who it freed, but the last one's, which takes everything.
 local function stepAnswers(one: TOpening, now: number)
 	local strike = one.Anger.Answers[one.Answered + 1]
 	local here = site
@@ -477,10 +526,7 @@ local function stepAnswers(one: TOpening, now: number)
 		local due = one.Due[index]
 		if now < due.At then continue end
 		table.remove(one.Due, index)
-		RoundService.MakeRoom(1)
-		if not COLOSSUS or not EnemiesService.HasRoom() then continue end
-		local healthScale, damageScale, speedScale = RoundCore.GetScales(math.max(RoundService.Round, 1))
-		EnemiesService.Spawn(COLOSSUS.Id, due.Spot, healthScale, damageScale, speedScale)
+		spawnColossus(due.Spot)
 	end
 end
 
@@ -489,7 +535,8 @@ local function isTaken(data: TData.TEnemy?): boolean
 	return data ~= nil and not data.IsBoss and not data.IsProp and data.Treasure == nil
 end
 
--- Where a trooper comes out of the crystal at `at`, looking out along `yaw`: the first floor that way the others do not wall.
+-- Where a trooper comes out of the crystal at `at`, looking out along `yaw`: the first floor that way the others do not
+-- wall.
 local function outOf(at: vector, yaw: number): vector
 	local nav = ArenaCore.Nav
 	if not nav then return at end
@@ -508,29 +555,56 @@ local function outOf(at: vector, yaw: number): vector
 	return at
 end
 
--- Crystal `who` is open (`isPaid` false: the console's end of the stage): its trooper out, paid, its dead gone with it, and
--- the last one's burst takes the crowd.
-local function openCrystal(who: number, now: number, isPaid: boolean)
-	local here = site
-	opening, locksAt = nil, nil
-	pieces, carriersDue = 0, 0
-	table.clear(carriers)
-	freed += 1
-	if not here then return end
-	local at = here.Crystals[who]
+-- The open floor at `at` (a scene's own ground), nil where there is none a body walks on from.
+local function openAt(at: Vector3): vector?
+	local nav = ArenaCore.Nav
+	if not nav then return nil end
+	local node = ArenaCore.NodeAt(nav, at.X, at.Y + 0.5, at.Z, 1)
+	if node == ArenaCore.NO_NODE or buffer.readu8(NavService.Blocked, node) ~= 0 then return nil end
+	return vector.create(at.X, ArenaCore.NodeHeight(nav, node), at.Z)
+end
+
+-- The big one that has come for Kane and Doc: the ray's answer, if the squad has not brought it down yet (each client
+-- finds it), else one more, out of the floor on the side of Kane's crystal Doc will turn to, told ahead of the burst so
+-- his scene is worked out from it.
+local function comeFor(here: TSite, now: number)
+	local nav = ArenaCore.Nav
+	if not nav or not COLOSSUS or isEasedOff() then return end
+	local from, way = bravoOut.ComesFrom(here.Ground)
+	local at = vector.create(from.X, here.Crystals[KANE].y, from.Z)
+	for entity, data in EnemyWorld:query(Components.Data) do
+		if data ~= COLOSSUS then continue end
+		local position = EnemyWorld:get(entity, Components.Position)
+		if position and vector.magnitude(position - at) < bravoOut.GIANT_REACH then return end
+	end
+	for radius = bravoOut.COMES_OUT, Tune.ANSWER_MAX_STUDS do
+		local x, z = at.x + way.X * radius, at.z + way.Z * radius
+		local y = levelAt(nav, x, at.y, z)
+		if not y then continue end
+		local spot = vector.create(x, y, z)
+		comesFor = { At = now + bravoOut.COMES, Spot = spot }
+		ServerNetworkMissions.BravoRaised.FireAll(KANE, { spot } :: any, true)
+		return
+	end
+end
+
+-- Its floor is given back. What two of them shared was walled for the one opened alone.
+local function freeFloor(here: TSite, who: number)
 	Foot.Free(here.Nodes[who])
 	mapRoom.Free(crystalKey(who))
-	-- The floor two of them shared was walled for the one opened alone.
 	for other, nodes in here.Nodes do
 		if isFree(other) then continue end
 		for _, node in Foot.Wall(here.Crystals[other], footOf() * Tune.WALL_SHARE) do
 			table.insert(nodes, node)
 		end
 	end
+end
 
-	local isLast = freed >= TOTAL
+-- What the burst at `at` takes, each as it gets there: what the crystals raised, or every body it may (`isWhole`).
+-- Returns the seconds until the last.
+local function doom(at: vector, now: number, isWhole: boolean, by: jecs.Entity<any>?): number
 	table.clear(reusableBodies)
-	if isLast and isPaid then
+	if isWhole then
 		for entity, data in EnemyWorld:query(Components.Data) do
 			if isTaken(data) then table.insert(reusableBodies, entity) end
 		end
@@ -539,7 +613,7 @@ local function openCrystal(who: number, now: number, isPaid: boolean)
 			table.insert(reusableBodies, entity)
 		end
 	end
-	local by = if isLast and lastBy then getCharacterEntityFromPlayer(lastBy) else nil
+
 	local longest = 0
 	for _, entity in reusableBodies do
 		local position = EnemyWorld:get(entity, Components.Position)
@@ -549,26 +623,132 @@ local function openCrystal(who: number, now: number, isPaid: boolean)
 		doomed[entity] = { At = now + after, By = by }
 	end
 	table.clear(reusableBodies)
+	return longest
+end
+
+-- The trooper's Gold, everybody alike: who took it and how much.
+local function pay(): ({ Player }, { number })
+	local takers: { Player }, golds: { number } = {}, {}
+	if not PRIZE then return takers, golds end
+	local players = Players:GetPlayers()
+	local pot = RoundCore.GetTreasurePot(PRIZE, math.max(RoundService.Round, 1), #players)
+	local each = math.floor(pot / math.max(#players, 1))
+	if each <= 0 then return takers, golds end
+	for _, player in players do
+		EconomyService.AddGold(player, each, EEconomySources.Event)
+		table.insert(takers, player)
+		table.insert(golds, math.min(each, 65535))
+	end
+	return takers, golds
+end
+
+-- Trooper `who` stands where their scene leaves them, and goes on from there as it ends; Doc stays by Kane's crystal
+-- until they come out of that one's together.
+local function standOut(here: TSite, who: number, now: number)
+	local ground = here.Ground
+	local ends, looks = bravoOut.Ends(ground, who)
+	local faces = ground.Places[who].LookVector
+	local at = openAt(ends) or outOf(here.Crystals[who], math.atan2(faces.X, faces.Z))
+	local free = now + bravoOut.FREE[who]
+	Troopers.Add(who, at, math.atan2(looks.X, looks.Z), free)
+	local dap = bravoOut.Dap(ground)
+	if who == DOC then
+		local to = here.Crystals[KANE]
+		local post = openAt(dap.Near)
+		if post then Troopers.Post(DOC, post, math.atan2(to.x - post.x, to.z - post.z)) end
+	elseif who == KANE then
+		Troopers.Stand(DOC, openAt(dap.DocStands), math.atan2(dap.DocFights.X, dap.DocFights.Z), free)
+	end
+end
+
+-- Crystal `who` is open (`isPaid` false: the console's end of the stage): its trooper out, paid, its dead gone with it,
+-- and the last one's burst takes the crowd.
+local function openCrystal(who: number, now: number, isPaid: boolean)
+	opening, locksAt = nil, nil
+	pieces, carriersDue = 0, 0
+	table.clear(carriers)
+	freed += 1
+	local here = site
+	if not here then return end
+	freeFloor(here, who)
+
+	local isLast = freed >= TOTAL
+	local by = if isLast and lastBy then getCharacterEntityFromPlayer(lastBy) else nil
+	local longest = doom(here.Crystals[who], now, isLast and isPaid, by)
 	settlesAt = now + math.max(longest, if isLast then Tune.LAST_SETTLE_SECONDS else breakerTune.SETTLE_SECONDS)
 
-	local takers: { Player }, golds: { number } = {}, {}
-	if isPaid and PRIZE then
-		local players = Players:GetPlayers()
-		local pot = RoundCore.GetTreasurePot(PRIZE, math.max(RoundService.Round, 1), #players)
-		local each = math.floor(pot / math.max(#players, 1))
-		for _, player in players do
-			if each <= 0 then break end
-			EconomyService.AddGold(player, each, EEconomySources.Event)
-			table.insert(takers, player)
-			table.insert(golds, math.min(each, 65535))
-		end
+	local takers, golds = {}, {}
+	if isPaid then
+		takers, golds = pay()
 	end
-	local speed = if isPaid then Tune.BURST_SPEED else 0
-	ServerNetworkMissions.BravoFreed.FireAll(who, takers, golds, isLast, speed)
+	-- Told ahead of the burst.
+	if isPaid and who == DOC then comeFor(here, now) end
+	ServerNetworkMissions.BravoFreed.FireAll(who, takers, golds, isLast, if isPaid then Tune.BURST_SPEED else 0)
 	tellCarriers()
-	local way = TutorialCore.BravoCaught(who, Vector3.new(at.x, at.y, at.z), here.Yaws[who]).LookVector
-	local out = math.atan2(way.X, way.Z)
-	Troopers.Add(who, outOf(at, out), out, now + breakerTune.OUT_SECONDS)
+	standOut(here, who, now)
+	if isPaid and who == KANE then
+		dapRaisesAt, dapAt = now + Tune.DAP_RAISE_AT, now + bravoOut.BLAST
+	end
+end
+
+-- Whether `data`'s body is one of the small ones the dap's blast throws.
+local function isSmall(data: TData.TEnemy?): boolean
+	return isTaken(data) and (data :: TData.TEnemy).BaseMaxHealth < SMALL_HEALTH
+end
+
+-- The dead come up round Kane and Doc, small ones, for the blast of their palms to take: they pay nothing, as every one
+-- the crystals raised.
+local function raiseForDap(here: TSite)
+	if not BASIC or isEasedOff() then return end
+	local middle = bravoOut.Dap(here.Ground).Middle
+	local round, weight = poolNow()
+	local healthScale, damageScale, speedScale = RoundCore.GetScales(round)
+	RoundService.MakeRoom(Tune.DAP_RAISED)
+	local spots: { vector } = {}
+	for index = 1, Tune.DAP_RAISED do
+		-- All round them, each somewhere in a slice of its own.
+		local angle = (index + random:NextNumber(-0.35, 0.35)) / Tune.DAP_RAISED * 2 * math.pi
+		local radius = random:NextNumber(Tune.DAP_RAISE_NEAR, Tune.DAP_RAISE_FAR)
+		local at = openAt(middle + Vector3.new(math.cos(angle), 0, math.sin(angle)) * radius)
+		if not at then continue end
+		local drawn = draw(weight)
+		local data = if drawn and isSmall(drawn) then drawn else BASIC
+		if not spawnCursed(data, at, healthScale, damageScale, speedScale) then break end
+		table.insert(spots, at)
+	end
+	if #spots > 0 then ServerNetworkMissions.BravoRaised.FireAll(KANE, spots :: any, false) end
+end
+
+-- Their palms meet: the small ones within DAP_REACH of it are thrown, each as the blast gets to it. A blow of the
+-- squad's, so nobody's own.
+local function blowDap(here: TSite, now: number)
+	local middle3 = bravoOut.Dap(here.Ground).Middle
+	local middle = vector.create(middle3.X, middle3.Y, middle3.Z)
+	for entity, data in EnemyWorld:query(Components.Data) do
+		if doomed[entity] or not isSmall(data) then continue end
+		local position = EnemyWorld:get(entity, Components.Position)
+		if not position then continue end
+		local away = vector.magnitude(position - middle)
+		if away <= Tune.DAP_REACH then doomed[entity] = { At = now + away / Tune.DAP_SPEED, By = nil } end
+	end
+end
+
+local function stepScenes(now: number)
+	local comes = comesFor
+	if comes and now >= comes.At then
+		comesFor = nil
+		spawnColossus(comes.Spot)
+	end
+	local here = site
+	if not here then return end
+	if dapRaisesAt and now >= dapRaisesAt then
+		dapRaisesAt = nil
+		raiseForDap(here)
+	end
+	if dapAt and now >= dapAt then
+		dapAt = nil
+		blowDap(here, now)
+	end
 end
 
 local function stepOpening(now: number)
@@ -690,6 +870,7 @@ end
 
 function Bravo.Step(now: number, dt: number)
 	stepDoomed(now)
+	stepScenes(now)
 	if not site and not place() then return end
 	stepBreaker(now)
 	if stage ~= 0 then
@@ -723,6 +904,7 @@ function Bravo.Reset()
 	table.clear(brood)
 	table.clear(doomed)
 	fallsAt, landsAt, locksAt, opening, lastBy = nil, nil, nil, nil, nil
+	comesFor, dapRaisesAt, dapAt = nil, nil, nil
 	isLanded = false
 	freed, stage, pieces, carriersDue, comesAt, settlesAt = 0, 0, 0, 0, 0, 0
 end

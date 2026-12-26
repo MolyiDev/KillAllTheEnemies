@@ -103,6 +103,8 @@ type TPlaying = {
 	Stage: CFrame,
 	-- The squad's pods in it, one a player (nil: the film's own).
 	Pods: { CFrame }?,
+	-- Who sits in them, in the pods' order.
+	Riders: { Player },
 	-- os.clock it was sent at, and from the word to start on, that word's.
 	StartedAt: number,
 	-- The server's word to start has not come: somebody's client has not got it all yet (StoryGo).
@@ -129,6 +131,8 @@ local remainsOf = 0
 -- followed by its arrival; one who joined in the middle sees neither, and has landed once theirs is out of the question.
 local hasLanded = false
 local begunAt = math.huge
+-- A scene that is no story's plays on bare ground too (SetBare).
+local isBare = false
 -- Which boss of the run (MatchController.BossWayNumber) last ended in a scene here.
 local goneOn: number? = nil
 -- The ending of the boss who is up (he came in his entrance here), and the scene last made ahead.
@@ -245,7 +249,7 @@ end
 -- landing on, his hole open until he comes back out of the sand; then each scene's of him that has played.
 local function followMarks()
 	local list: { storyRemains.TLeft } = {}
-	if playing or not hasLanded then
+	if playing or isBare or not hasLanded then
 		storyRemains.Set(list)
 		return
 	end
@@ -259,6 +263,14 @@ local function followMarks()
 		table.insert(list, left)
 	end
 	storyRemains.Set(list)
+end
+
+-- What the T-Rex's scenes left on the ground out of the world under another's (ReunionController: the hug stands where he
+-- fell), or back.
+function StoryScenesController.SetBare(isOn: boolean)
+	if isBare == isOn then return end
+	isBare = isOn
+	followMarks()
 end
 
 -- The scenes of the boss on the way, as the server will have them (BossIntroService, StoryScenesService): past the first of
@@ -407,6 +419,7 @@ local function begin(scene: TPlaying)
 		InstanceId = if boss then scene.InstanceId else nil,
 		StartedAt = scene.StartedAt,
 		Pods = scene.Pods,
+		Riders = scene.Riders,
 		LookAt = lookAtOf(scene),
 		OnEnded = function()
 			finish(scene, true)
@@ -422,7 +435,7 @@ local function begin(scene: TPlaying)
 	black(0)
 end
 
-local function take(sceneId: number, instanceId: number, stage: CFrame, pods: { CFrame }?)
+local function take(sceneId: number, instanceId: number, stage: CFrame, pods: { CFrame }?, riders: { Player })
 	local kind = StoryScenesCore.Kind(sceneId)
 	if not kind then return end
 	if playing then finish(playing, false) end
@@ -432,6 +445,7 @@ local function take(sceneId: number, instanceId: number, stage: CFrame, pods: { 
 		InstanceId = instanceId,
 		Stage = stage,
 		Pods = pods,
+		Riders = riders,
 		StartedAt = os.clock(),
 		IsHeld = true,
 		HasBegun = false,
@@ -456,7 +470,10 @@ local function take(sceneId: number, instanceId: number, stage: CFrame, pods: { 
 	MusicController.Duck(Tune.MUSIC_DUCK, Tune.MUSIC_DOWN_SECONDS)
 	EnemiesController.HideCrowd(true)
 	hideBodies()
-	CutsceneController.Begin(storyScene.BarShare)
+	local bar = storyScene.BarShare(sceneId)
+	CutsceneController.Begin(function(): number
+		return bar
+	end)
 	-- Until the server's word (go).
 	black(1)
 end
@@ -552,13 +569,20 @@ end
 -- ============================== Wiring ==============================
 
 ServerNetworkMissions.StoryScene.On(
-	function(sceneId: number, instanceId: number, at: Vector3, yaw: number, pods: { { At: Vector3, Yaw: number } })
+	function(
+		sceneId: number,
+		instanceId: number,
+		at: Vector3,
+		yaw: number,
+		pods: { { At: Vector3, Yaw: number } },
+		riders: { Player }
+	)
 		local frames = table.create(#pods)
 		for i, pod in pods do
 			frames[i] = PodCore.Frame(pod.At, pod.Yaw)
 		end
 		local stage = CFrame.new(at) * CFrame.Angles(0, yaw, 0)
-		take(sceneId, instanceId, stage, if #frames > 0 then frames else nil)
+		take(sceneId, instanceId, stage, if #frames > 0 then frames else nil, riders)
 	end
 )
 

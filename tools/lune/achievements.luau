@@ -474,7 +474,7 @@ check(awarded[NEW_ME] == 1, "a failed badge is asked for again")
 
 -- How many have each: thousandths of the one most have, one not made yet unknown, and never 0 for one somebody has.
 Board.OnStart()
-task.wait(6)
+task.wait(8)
 check(sharesTold ~= nil, "no shares told")
 if sharesTold then
 	check(sharesTold[1] == 1000 and sharesTold[3] == 250, "the shares")
@@ -540,6 +540,8 @@ H.Stub("ServerScriptService/Server/Services/WeaponService", {
 })
 local TimeCore = { GameClock = 0 }
 H.Stub("ReplicatedStorage/GlobalShared/Core/TimeCore", TimeCore)
+local AbilityService = { OnDecoyStood = signal() }
+H.Stub("ServerScriptService/GlobalServer/Services/AbilityService", AbilityService)
 local FeatsService = H.require("ServerScriptService/Server/Services/FeatsService")
 
 for _, player in table.clone(players) do
@@ -560,6 +562,33 @@ end
 local function settle()
 	task.wait(1.05)
 	H.step(0)
+end
+
+-- What their own Decoy dances gives them the emote; any other pose nothing.
+AbilityService.OnDecoyStood:Fire(squad[1], "Handstand")
+settle()
+check(feat(squad[1], EFeats.DecoySixSeven) == 0, "a handstand counts as a dance")
+for pose, name in { SixSeven = "SixSeven", Gangnam = "GangnamStyle", Dab = "Dab" } do
+	AbilityService.OnDecoyStood:Fire(squad[1], pose)
+	settle()
+	settle()
+	check(profiles[squad[1]].Achievements[name] ~= nil, `the Decoy's {pose} finished nothing`)
+	local emote = ({ SixSeven = "67", Gangnam = "Gangnam Style", Dab = "Dab" })[pose]
+	local isGiven = false
+	for _, prize in Core.ByName[name].Prizes do
+		if prize.Kind == "Emote" and prize.Name == emote then isGiven = true end
+	end
+	check(isGiven, `{name} does not pay {emote}`)
+	check(profiles[squad[2]].Achievements[name] == nil, "a friend's Decoy gives it")
+end
+do
+	local bravo = newProfile()
+	bravo.Missions = { Bravo = { IsDone = true } }
+	check(TitlesCore.ProgressOf(bravo, Core.ByName.RescueBravo) == 1, "Rescue Bravo done is not RESCUE BRAVO")
+	bravo.Cheated = { ["Mission:Bravo"] = 1 }
+	local clean = Core.Clean(bravo)
+	check(TitlesCore.ProgressOf(clean, Core.ByName.RescueBravo) == 0, "one a command finished counts")
+	check(bravo.Missions.Bravo.IsDone, "the save itself was changed")
 end
 
 -- A streak broken by a blow starts over; a nuke is no streak.
@@ -733,6 +762,60 @@ check(feat(runner, EFeats.FastBosses) == 1 and feat(tagalong, EFeats.FastBosses)
 judge()
 check(has(runner, "InAHurry"), "a fast boss did not finish IN A HURRY")
 lateJoiner = nil
+
+-- The emotes' three: waves in a row unhit on Hard, a boss unhit on Hard in a squad, wave 20 with four and nobody down.
+emptyRun()
+do
+	local four = {}
+	for index = 1, 4 do
+		four[index] = comeIn()
+	end
+	RoundService.Difficulty = "Normal"
+	clear(1, 6)
+	settle()
+	check(feat(four[1], EFeats.CleanWaves) == 0, "waves on Normal count as on Hard")
+	RoundService.Difficulty = "Hard"
+	clear(1, 4)
+	RoundService.OnRoundStarted:Fire(5)
+	CharacterService.OnHurt:Fire(1, four[1])
+	CharacterService.OnHurt:Fire(1, four[1])
+	RoundService.OnRoundCleared:Fire(5)
+	clear(6, 9)
+	settle()
+	judge()
+	check(feat(four[1], EFeats.CleanWaves) == 4, `hit in the fifth: {feat(four[1], EFeats.CleanWaves)} in a row`)
+	check(not has(four[1], "WhileTheyPartied"), "four waves in a row finish it")
+	check(feat(four[2], EFeats.CleanWaves) == 9 and has(four[2], "WhileTheyPartied"), "five unhit do not")
+	clear(10, 10)
+	settle()
+	judge()
+	check(has(four[1], "WhileTheyPartied"), "five in a row after a blow do not")
+
+	World = { Rex = { IsBoss = true } }
+	CharacterService.OnHurt:Fire(1, four[3])
+	EnemiesService.OnEnemyDied:Fire(nil, { IsBoss = true })
+	RoundService.Difficulty = "Normal"
+	EnemiesService.OnEnemyDied:Fire(nil, { IsBoss = true })
+	settle()
+	judge()
+	check(has(four[2], "InfiniteAura") and feat(four[2], EFeats.UnhitBosses) == 1, "a boss unhit on Hard")
+	check(not has(four[3], "InfiniteAura"), "one the boss's fight hit has it")
+	RoundService.Difficulty = "Hard"
+
+	clear(11, 20)
+	settle()
+	judge()
+	check(has(four[4], "MonkeySee"), "wave 20 with four up")
+	clear(1, 3)
+	CharacterService.OnCharacterDied:Fire(1, four[4], "Mummy")
+	CharacterService.OnCharacterReady:Fire(1, four[4])
+	local fifth = profiles[four[1]].Feats
+	fifth.WaveTogether = 0
+	clear(4, 20)
+	settle()
+	check(feat(four[1], EFeats.WaveTogether) <= 3, "one got back up and it still counts")
+	World = {}
+end
 
 -- The lab's and the market's: 25 brews over every recipe, a command's apart, and every weapon only the Queen sells.
 local BlackMarketCore = H.require("ReplicatedStorage/GlobalShared/Core/BlackMarketCore")

@@ -57,6 +57,8 @@ export type TActions = {
 	PickTab: (index: number) -> (),
 	-- Roblox's dialog for a weapon sold only here.
 	BuyRobux: (gunId: number) -> (),
+	-- The gift list for one of them (ShopController's), owned by this player or not.
+	GiftRobux: (gunId: number) -> (),
 }
 
 return nil

@@ -19,6 +19,8 @@ return table.freeze({
 	GunFour = "GunFour",
 	ShoulderLock = "ShoulderLock",
 	Zoom = "Zoom",
+	-- Held: the emote wheel; tapped: the last emote again.
+	Emotes = "Emotes",
 	SkipScene = "SkipScene",
 	Squad = "Squad",
 	-- The hotbar's slots after the gun's, in order: the abilities bought at the trader robot's stall, cast at once.

@@ -93,6 +93,8 @@ local Tune = table.freeze({
 	CORD_THICK = 0.1,
 	REEL = 2,
 	SPOKE_THICK = 0.065,
+	-- How far under the floor the net's threads wait for it.
+	UNDER = 4,
 	RING_THICK = 0.05,
 	-- Running over the floor to her it snakes this wide; picked up it hangs this share of its length low until it is taut.
 	SNAKE = 0.9,
@@ -178,6 +180,8 @@ type TWeb = {
 	Cord: { motorParts.TMover },
 	Reel: { motorParts.TMover },
 	Net: { motorParts.TMover },
+	-- How many of the net's are under it already (bringNet).
+	Brought: number,
 	-- Its knots, the middle one and then ring by ring round it, and where each was a step ago. Each rim knot's place on
 	-- the floor, when it tears off it (seconds into the drag) and whether it has. How long the string in from each knot
 	-- is and the one on to the knot beside it, and each spoke's own way.
@@ -455,6 +459,20 @@ local function stepNet(
 	end
 end
 
+-- Before it is drawn, its threads brought under it unseen, `share` of them by now: all out of their park as it is first
+-- drawn were 15 ms of one physics step for a volley's (a Studio playtest, 2026-12-25), some 200 on a phone.
+local function bringNet(web: TWeb, share: number)
+	local net = web.Net
+	local wanted = math.min(math.ceil(#net * share), #net)
+	local under = CFrame.new(web.Center - UP * Tune.UNDER)
+	for index = web.Brought + 1, wanted do
+		local mover = net[index]
+		if mover.Mesh then mover.Mesh.Scale = Vector3.zero end
+		mover.Joint.Transform = under + web.Ways[index % #SPOKES + 1] * (index % 7)
+	end
+	web.Brought = math.max(web.Brought, wanted)
+end
+
 local function drawNet(web: TWeb, thin: number)
 	local knots, net = web.Knots, web.Net
 	local count = #SPOKES
@@ -581,6 +599,7 @@ function redQueenHaul.Taut(id: number, number: number, at: Vector3, seconds: num
 		Cord = spiderFx.TakeThreads(Tune.CORD),
 		Reel = spiderFx.TakeThreads(Tune.REEL),
 		Net = spiderFx.TakeThreads(rings * count * 2),
+		Brought = 0,
 		Rings = rings,
 		Knots = table.create(knots, center),
 		Before = table.create(knots, center),
@@ -909,7 +928,11 @@ local function stepWeb(id: number, web: TWeb, jaws: Vector3?, dt: number): boole
 			stepNet(web, at, floorY, dt / steps, if root then root.CFrame else nil, closed, bunched)
 		end
 	end
-	if thin > 0 then drawNet(web, thin) end
+	if thin > 0 then
+		drawNet(web, thin)
+	else
+		bringNet(web, t / (CLIP.TAKE_UP * 0.9))
+	end
 	drawCord(web, t, hold, jaws)
 	return true
 end

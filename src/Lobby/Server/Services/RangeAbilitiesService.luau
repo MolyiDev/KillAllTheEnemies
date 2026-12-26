@@ -170,6 +170,9 @@ RangeAbilitiesService.OnStart = function()
 		end,
 		SetLure = nothing,
 		ClearLure = nothing,
+		Unfooled = function(_: vector, _: number, _: number, out: { any }): { any }
+			return out
+		end,
 		-- A wall stands anywhere in the hall and blocks nothing (the dummies keep to their stands); the biters near it
 		-- bite it.
 		PlaceWard = RangeTricksService.PlaceWard,

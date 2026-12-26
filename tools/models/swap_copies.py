@@ -36,7 +36,7 @@ local swapped, places = 0, {}
 for _, service in { "Workspace", "ServerStorage" } do
 	for _, part in game:GetService(service):GetDescendants() do
 		local now = if part:IsA("MeshPart") then new[part.MeshId] else nil
-		if not now or now.MeshId == part.MeshId then continue end
+		if not now or (now.MeshId == part.MeshId and colour(now) == colour(part)) then continue end -- (a mesh that stayed may wear a new map)
 		if not wore[colour(part) or ""] then table.insert(wrong, "a colour map of its own (left as it is): " .. part:GetFullName()) continue end
 		local size, frame, pivot = part.Size, part.CFrame, part.PivotOffset
 		local collision, fidelity = part.CollisionFidelity, part.RenderFidelity

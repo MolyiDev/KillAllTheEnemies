@@ -2,11 +2,13 @@
 -- is round it. One doll a thrower.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
+local Signal = require(ReplicatedStorage.Packages.Signal)
 local Network = require(ServerScriptService.GlobalServer.Network)
 local Field = require(script.Parent.Parent.Field)
 local AbilitiesCore = require(ReplicatedStorage.GlobalShared.Core.AbilitiesCore)
 local Components = require(ReplicatedStorage.GlobalShared.ECS.Components)
 local World = require(ReplicatedStorage.GlobalShared.ECS.Worlds.World)
+local decoyPose = require(ReplicatedStorage.GlobalShared.Utils.decoyPose)
 local getCharacterEntityFromPlayer =
 	require(ReplicatedStorage.GlobalShared.Utils.Functions.getCharacterEntityFromPlayer)
 local getCharacterFeet = require(ReplicatedStorage.GlobalShared.Utils.Functions.getCharacterFeet)
@@ -25,6 +27,9 @@ local Tune = table.freeze({
 	HURT_SECONDS = 0.3,
 	-- The pop's blast reaches no body whose feet are further than this above or below the doll's.
 	BLAST_HEIGHT = 10,
+	-- The most monsters a thrower is told their doll fooled (DecoySeen): more than are marked, since some are out of
+	-- their view.
+	MOST_SEEN = 16,
 })
 
 type TDecoy = {
@@ -40,9 +45,14 @@ type TDecoy = {
 	HurtUntil: number,
 	-- How far it draws the crowd from (flat studs): the ability's Radius, or a story's (Keep).
 	Reach: number,
+	-- A story's (Keep): what it does there is the scene's, not its own.
+	IsKept: boolean,
 }
 
 local Decoy = {}
+
+-- (player, pose) Their doll stands and does the pose of that decoyPose name.
+Decoy.OnStood = Signal.new()
 
 local decoys: { [number]: TDecoy } = {}
 -- Whose next doll stands a story's own time (Keep), how long, and how far it draws the crowd from (nil: its own).
@@ -52,6 +62,7 @@ local nextDecoyId = 0
 -- Scratch, reused so a blast allocates nothing.
 local candidates: { Types.TBody } = {}
 local struck: { Types.TBody } = {}
+local unfooled: { Types.TBody } = {}
 
 -- One blow on every body round a standing doll, credited to its thrower, and on the boss that crushed it (`crusher`)
 -- however far its feet are: its jaws were on it.
@@ -111,6 +122,42 @@ local function strike(decoy: TDecoy, crusher: Types.TBody?)
 	ServerNetworkAbilities.DecoyHit.FireAll(decoy.Id)
 end
 
+-- Tells its thrower which monsters go for their doll as it comes down (`takers`), and which bosses do not.
+local function tellSeen(decoy: TDecoy, takers: { Types.TBody })
+	if not decoy.Owner.Parent then return end
+	local field = Field.Get()
+	local feet = decoy.Feet
+
+	-- The nearest MOST_SEEN, kept in order as they are read, with the square of how far each is.
+	local fooledIds: { number } = {}
+	local fooledSq: { number } = {}
+	for _, body in takers do
+		local position = field.Feet(body)
+		local id = field.Id(body)
+		if not position or not id or field.IsBoss(body) then continue end
+		local dx, dz = position.x - feet.x, position.z - feet.z
+		local sq = dx * dx + dz * dz
+		local place = #fooledSq + 1
+		while place > 1 and fooledSq[place - 1] > sq do
+			place -= 1
+		end
+		if place > Tune.MOST_SEEN then continue end
+		table.insert(fooledIds, place, id)
+		table.insert(fooledSq, place, sq)
+		fooledIds[Tune.MOST_SEEN + 1] = nil
+		fooledSq[Tune.MOST_SEEN + 1] = nil
+	end
+
+	local bossIds: { number } = {}
+	for _, body in field.Unfooled(feet, decoy.Reach, decoy.EndsAt - field.Clock(), unfooled) do
+		local id = field.Id(body)
+		if id then table.insert(bossIds, id) end
+	end
+
+	if #fooledIds == 0 and #bossIds == 0 then return end
+	ServerNetworkAbilities.DecoySeen.Fire(decoy.Owner, fooledIds, bossIds)
+end
+
 function Decoy.Cast(caster: Types.TCaster, ability: TData.TAbility, aimPoint: Vector3)
 	local player = caster.Player
 	-- One doll a thrower: the last one goes as the next leaves the hand.
@@ -144,6 +191,7 @@ function Decoy.Cast(caster: Types.TCaster, ability: TData.TAbility, aimPoint: Ve
 		Blows = if keptFor then math.huge else ability.Blows or 1,
 		HurtUntil = 0,
 		Reach = if keptFor and keptFor.Reach then keptFor.Reach else ability.Radius or 0,
+		IsKept = keptFor ~= nil,
 	}
 	ServerNetworkAbilities.DecoyThrown.FireAll(nextDecoyId, caster.InstanceId, feet :: any, flight, life)
 end
@@ -154,9 +202,16 @@ function Decoy.Step(now: number, _: number, _: number)
 			pop(decoy, true)
 		elseif not decoy.IsOut and now >= decoy.LandsAt then
 			decoy.IsOut = true
+			-- A story's doll marks nobody: its scene shows what it does.
+			local onSeen = if decoy.IsKept
+				then nil
+				else function(takers: { Types.TBody })
+					tellSeen(decoy, takers)
+				end
 			Field.Get().SetLure(Tune.LURE_ID_BASE + decoy.Id, decoy.Feet, decoy.Reach, function(crusher)
 				strike(decoy, crusher)
-			end)
+			end, onSeen)
+			if not decoy.IsKept then Decoy.OnStood:Fire(decoy.Owner, decoyPose.Of(decoy.Id).Name) end
 		end
 	end
 end

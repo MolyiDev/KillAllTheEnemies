@@ -102,6 +102,10 @@ local Tune = table.freeze({
 	DEBUFF_CHECK_SECONDS = 0.1,
 	-- The dummies are drawn while the camera is this close to the range's middle.
 	DRAW_DISTANCE = 320,
+	-- Out of the view of a player outside the range they are placed only this often (seconds), and at once as they come in it.
+	-- VIEW_MARGIN: studs round the dummies' own reach that still count as seen (a body's height, what bites and falls).
+	UNSEEN_SECONDS = 0.1,
+	VIEW_MARGIN = 16,
 	-- Looked for again this often until the range has streamed in.
 	GATHER_RETRY_SECONDS = 1,
 	-- The hit flash (EnemiesController's): white, gone in this long.
@@ -209,6 +213,10 @@ local nextDebuffCheckAt = 0
 local kits: { [string]: Rigs.TKit } = {}
 local corpses: { Rigs.TCorpse } = {}
 local isDrawingBodies = false
+-- The ball the dummies stand in, whether it was in the view this frame, and when the bodies are next placed out of it.
+local rangeMiddle, rangeReach = Vector3.zero, 0
+local isRangeSeen = true
+local nextUnseenAt = 0
 local lastFrameAt = os.clock()
 local nextGatherAt = 0
 -- The last FieldOfView written (frame); nil while another holds the camera, so it is written again once given back.
@@ -267,6 +275,11 @@ end
 function RangeController.SetCovered(isCoveredNow: boolean)
 	isCovered = isCoveredNow
 	updateUp(UiClock.Now())
+end
+
+-- Whether a lobby screen is up (SetCovered).
+function RangeController.IsCovered(): boolean
+	return isCovered
 end
 
 local function hold(gunId: number)
@@ -396,6 +409,14 @@ local function gather()
 		if not made then return end
 		picked[index] = made
 	end
+
+	local low, high, sway = Vector3.one * math.huge, Vector3.one * -math.huge, 0
+	for _, dummy in dummies do
+		local home = dummy.Home.Position
+		low, high, sway = low:Min(home), high:Max(home), math.max(sway, dummy.SwayStuds)
+	end
+	rangeMiddle = (low + high) / 2
+	rangeReach = (high - low).Magnitude / 2 + sway + Tune.VIEW_MARGIN
 
 	for index, dummy in dummies do
 		local made = picked[index]
@@ -587,6 +608,19 @@ local function stepCorpses(dt: number)
 	end
 end
 
+-- Whether any of the dummies' ball is inside the cone round `camera`'s picture, corners and all.
+local function isInView(camera: Camera): boolean
+	local view = camera.CFrame
+	local toward = rangeMiddle - view.Position
+	local distance = toward.Magnitude
+	if distance <= rangeReach then return true end
+	local size = camera.ViewportSize
+	local aspect = size.X / math.max(size.Y, 1)
+	local corner = math.atan(math.tan(math.rad(camera.FieldOfView) / 2) * math.sqrt(1 + aspect * aspect))
+	local off = math.acos(math.clamp(view.LookVector:Dot(toward) / distance, -1, 1))
+	return off - math.asin(rangeReach / distance) < corner
+end
+
 -- Every rig's idle on while the range is drawn, off past it.
 local function setDrawing(isDrawing: boolean)
 	if isDrawing == isDrawingBodies then return end
@@ -678,7 +712,11 @@ local function frame()
 	local isDrawing = anyBody ~= nil
 		and (camera.CFrame.Position - bodies[anyBody].Dummy.Home.Position).Magnitude < Tune.DRAW_DISTANCE
 	setDrawing(isDrawing)
-	if isDrawing then drawBodies(now) end
+	isRangeSeen = isDrawing and (state.IsInside() or isInView(camera))
+	if isRangeSeen or (isDrawing and now >= nextUnseenAt) then
+		nextUnseenAt = now + Tune.UNSEEN_SECONDS
+		drawBodies(now)
+	end
 	if next(debuffsOn) and now >= nextDebuffCheckAt then
 		nextDebuffCheckAt = now + Tune.DEBUFF_CHECK_SECONDS
 		for index in debuffsOn do
@@ -1023,12 +1061,12 @@ RangeController.OnStart = function()
 		if isDown and state.IsUp() then step(1) end
 	end)
 
-	Workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(updateScale)
+	Theme.OnScreenChanged(updateScale)
 	updateScale()
 	RunService.PreRender:Connect(frameLabel("RangeController", frame))
 	-- The rigs' Roots last, after the Animator (Rigs.Hold), as a match writes its enemies' (EnemiesController).
 	RunService.PreSimulation:Connect(frameLabel("RangeRigs", function()
-		if not isDrawingBodies then return end
+		if not isRangeSeen then return end
 		for _, body in bodies do
 			local rig = body.Rig
 			if not rig.IsShown then continue end

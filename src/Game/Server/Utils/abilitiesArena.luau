@@ -49,6 +49,10 @@ local Tune = table.freeze({
 
 local abilitiesArena = {}
 
+-- Whether the kills told now are an ability's blow's (Damage, DamageOne), which charge the ultimate more than a gun's:
+-- EnemiesService tells them before it returns.
+local isAbilityBlow = false
+
 -- The list a spatial hash query is collected into.
 local collecting: { any } = {}
 
@@ -218,12 +222,16 @@ function abilitiesArena.Install()
 		Damage = function(characterEntity: jecs.Entity<any>?, enemyEntities: { any }, damage: number)
 			fought(characterEntity, #enemyEntities)
 			damage *= power()
+			isAbilityBlow = true
 			EnemiesService.DamageMultiple(characterEntity, enemyEntities, damage)
+			isAbilityBlow = false
 			RelicsService.Hit(characterEntity, nil, enemyEntities, damage)
 		end,
 		DamageOne = function(characterEntity: jecs.Entity<any>?, enemyEntity: any, damage: number)
 			fought(characterEntity, 1)
+			isAbilityBlow = true
 			EnemiesService.Damage(characterEntity, enemyEntity, damage)
+			isAbilityBlow = false
 			RelicsService.HitOne(characterEntity, nil, enemyEntity, damage)
 		end,
 		Toss = EnemyMovementService.Toss,
@@ -252,6 +260,7 @@ function abilitiesArena.Install()
 		SlowBoss = BossService.Slow,
 		SetLure = EnemyMovementService.SetLure,
 		ClearLure = EnemyMovementService.ClearLure,
+		Unfooled = BossService.Unfooled,
 		PlaceWard = DefenseService.PlaceWard,
 		RemoveWard = DefenseService.RemoveWard,
 		RestoreWard = DefenseService.RestoreWard,
@@ -282,7 +291,8 @@ function abilitiesArena.Install()
 	})
 
 	EnemiesService.OnEnemyKilled:Connect(function(killerPlayer: Player?, count: number)
-		AbilityService.Killed(killerPlayer, count)
+		local charge = RoundCore.GetUltimateCharge(math.max(RoundService.Round, 1), isAbilityBlow)
+		AbilityService.Killed(killerPlayer, count * charge)
 	end)
 	EnemiesService.OnEnemyRemoving:Connect(function(enemyEntity: any)
 		AbilityService.BodyRemoving(enemyEntity)

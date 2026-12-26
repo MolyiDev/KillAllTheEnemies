@@ -21,6 +21,7 @@ local StarterPlayer = game:GetService("StarterPlayer")
 local Workspace = game:GetService("Workspace")
 local BodyPoseController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.BodyPoseController)
 local FootstepsController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.FootstepsController)
+local isPosed = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.isPosed)
 local AtEase = require(script.Parent.AtEase)
 local Commander = require(script.Parent.Commander)
 local Curve = require(script.Parent.Curve)
@@ -164,6 +165,10 @@ local Tune = table.freeze({
 	-- Before he rises, the heap's floor heaves this often.
 	HEAP_HEAVE_EVERY = 0.25,
 	SINK_SIZES = table.freeze({ 0.6, 0.8, 1 }),
+	-- His rig is made, and each clip he comes into sight on put on it, this long before, under the floor (isPosed).
+	POSE_LEAD = 0.4,
+	-- The heap stays for his rig this long at most.
+	POSE_WAIT = 0.3,
 	CRACK_STEP = 1.6,
 	CRACK_JITTER = 0.8,
 	BURROW_EVERY = 2,
@@ -1972,6 +1977,21 @@ local function stepRebuild(dig: TDig, rex: TRex, t: number)
 	dig.HeadWas = head
 end
 
+-- `clip` on his rig held at its first pose, for him to come into sight in it.
+local function holdRex(rex: TRex, clip: string)
+	playRex(rex, clip, 0, 1, false)
+	local track = rex.Tracks[clip]
+	if track then track:AdjustSpeed(0) end
+end
+
+-- And let go from `since` seconds into it.
+local function releaseRex(rex: TRex, clip: string, since: number)
+	local track = rex.Tracks[clip]
+	if not track then return end
+	track:AdjustSpeed(1)
+	if since > 0.02 and track.Length > since then track.TimePosition = since end
+end
+
 -- His dive straight out of the Rebuild (DIVE, the boss's own: the floor heaving ahead of him harder each time), gone
 -- from sight once under.
 local function stepDive(dig: TDig, rex: TRex, t: number)
@@ -1991,6 +2011,7 @@ local function stepDive(dig: TDig, rex: TRex, t: number)
 		dig.IsUnder = true
 		rex.Model:PivotTo(dig.RexStage * CFrame.Angles(0, math.pi, 0) - UP * Tune.UNDER_DEPTH)
 	end
+	if dig.IsUnder and once(dig, "surfacePosed", T.SURFACE - Tune.POSE_LEAD, t) then holdRex(rex, "DiveRise") end
 end
 
 -- The point `distance` studs along his crack (its points, on the floor) and the way it runs there.
@@ -2046,7 +2067,8 @@ local function stepSurface(dig: TDig, rex: TRex, t: number)
 		dig.IsUnder = false
 		dig.RexAt = to
 		rex.Model:PivotTo(CFrame.lookAt(to, to + toward))
-		playRex(rex, "DiveRise", 0, 1, false)
+		if rex.Playing ~= "DiveRise" then playRex(rex, "DiveRise", 0, 1, false) end
+		releaseRex(rex, "DiveRise", t - T.SURFACE)
 		trexSounds.Play("Rise", to)
 		local floor, normal, color = ground(to)
 		if floor then trexFx.Rise(floor, normal, color) end
@@ -2099,16 +2121,27 @@ local function stepStand(dig: TDig, t: number)
 		end
 		dig.Shake = math.max(dig.Shake, 0.6)
 	end
-	if t < T.RISE then return end
-	if once(dig, "rise", T.RISE, t) then
-		-- His body for the heap at once: the Rebuild's first frame is the heap's pose.
-		fossilHeap.Gone()
+	if once(dig, "riseMade", T.RISE - Tune.POSE_LEAD, t) then
 		dig.Rex = newRex(stage.Folder)
 		local rex = dig.Rex
 		if rex then
-			rex.Model:PivotTo(dig.RexStage * CFrame.Angles(0, math.pi, 0))
-			playRex(rex, "Rebuild", 0, 1, false)
+			rex.Model:PivotTo(dig.RexStage * CFrame.Angles(0, math.pi, 0) - UP * Tune.UNDER_DEPTH)
+			holdRex(rex, "Rebuild")
 		end
+	end
+	if t < T.RISE then return end
+	-- His body for the heap at once: the Rebuild's first frame is the heap's pose, so the heap stays until it is on him.
+	local made = dig.Rex
+	local isLate = t >= T.RISE + Tune.POSE_WAIT
+	if not dig.Done.riseShown and (not made or isLate or isPosed(made.Model)) then
+		dig.Done.riseShown = true
+		fossilHeap.Gone()
+		if made then
+			made.Model:PivotTo(dig.RexStage * CFrame.Angles(0, math.pi, 0))
+			releaseRex(made, "Rebuild", t - T.RISE)
+		end
+	end
+	if once(dig, "rise", T.RISE, t) then
 		dig.RexAt = dig.RexStage.Position
 		stage.Beat(TutorialCore.EBeats.DigRex)
 	end

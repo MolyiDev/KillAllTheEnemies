@@ -22,6 +22,15 @@ event Looks {
 	data: (u8[], u8[], u8[], u8[])
 }
 
+-- To one player: the owned looks the classes screen has not shown yet (a piece won is its look), once their profile loads
+-- and as that changes, before the Sync and Looks that hold them. (look Ids)
+event Unseen {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: u8[]
+}
+
 -- To everybody (EquipmentService): what a player wears and what is drawn on them, as their profile loads and when it
 -- changes; and every other player's to one who just loaded. (player, the Ids of the pieces worn, which count drawn or
 -- not: every client shapes everybody's weapons by them; the look Ids drawn (EquipmentCore.DrawnList: by slot, then

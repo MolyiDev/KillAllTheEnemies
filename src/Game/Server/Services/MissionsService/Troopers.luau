@@ -1,6 +1,6 @@
--- Bravo's four once freed (Kinds/Bravo): each goes with the squad for the rest of the run and shoots. Monsters pay them no
--- mind and they cannot be hurt (the user's, 2026-12-24), so nobody has to look after one. Each follows a player, spread
--- over the squad, up that player's own flowfield, to a place of their own beside them.
+-- Bravo's four once freed (Kinds/Bravo): each goes with the squad for the rest of the run and shoots. Monsters pay them
+-- no mind and they cannot be hurt (the user's, 2026-12-24), so nobody has to look after one. Each follows a player,
+-- spread over the squad, up that player's own flowfield, to a place of their own beside them.
 --
 -- What each deals is SHARE of what the squad itself has been dealing lately (its kills' health and what it takes off a
 -- boss), never a number of its own: the same help on every wave, difficulty and gun. It is the player's they follow, so
@@ -17,6 +17,7 @@ local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local ArenaCore = require(ReplicatedStorage.Shared.Core.ArenaCore)
 local EnemiesCore = require(ReplicatedStorage.Shared.Core.EnemiesCore)
 local RoundCore = require(ReplicatedStorage.Shared.Core.RoundCore)
+local TutorialCore = require(ReplicatedStorage.Shared.Core.TutorialCore)
 local Components = require(ReplicatedStorage.GlobalShared.ECS.Components)
 local Tags = require(ReplicatedStorage.GlobalShared.ECS.Tags)
 local EnemyWorld = require(ReplicatedStorage.GlobalShared.ECS.Worlds.EnemyWorld)
@@ -36,8 +37,8 @@ local NO_NODE = ArenaCore.NO_NODE
 local INF = NavService.INF
 local BASIC_HEALTH = (DataCore.Enemies.ById[EEnemiesIds.Basic] or { BaseMaxHealth = 40 }).BaseMaxHealth
 
--- Who each is with a gun (by number, TutorialCore.BRAVO): seconds between two volleys and the rounds of one, how far they
--- shoot, and what they go for: Reyes what is nearest him, Kane what is nearest the player he stands by, Mira the
+-- Who each is with a gun (by number, TutorialCore.BRAVO): seconds between two volleys and the rounds of one, how far
+-- they shoot, and what they go for: Reyes what is nearest him, Kane what is nearest the player he stands by, Mira the
 -- toughest in her long reach, Doc what is nearest whoever is hurt most.
 type TGunner = { Every: number, Rounds: number, Reach: number, Eyes: "Near" | "Guard" | "Tough" | "Hurt" }
 local GUNNERS: { TGunner } = table.freeze({
@@ -55,8 +56,9 @@ local Tune = table.freeze({
 	LEAST_BODIES = 0.1,
 	-- Their steps and looks are taken this often.
 	TICK = 0.1,
-	-- A place beside the player followed: BESIDE studs off them, each their own way round (radians). They walk to it once
-	-- it is over GO_STUDS away and stop within STOP_STUDS; from over HURRY_STUDS they run, up to HURRY times as fast.
+	-- A place beside the player followed: BESIDE studs off them, each their own way round (radians). They walk to it
+	-- once it is over GO_STUDS away and stop within STOP_STUDS; from over HURRY_STUDS they run, up to HURRY times as
+	-- fast.
 	BESIDE = 8.5,
 	WAYS = table.freeze({ math.rad(35), math.rad(145), math.rad(215), math.rad(325) }),
 	GO_STUDS = 7,
@@ -68,14 +70,15 @@ local Tune = table.freeze({
 	STEP_UP = 3,
 	-- Kept this far from each other.
 	APART = 3.4,
-	-- A target is looked for this often, among at most so many bodies, with at most so many rays; how high the shot leaves
-	-- them and lands.
+	-- A target is looked for this often, among at most so many bodies, with at most so many rays; how high the shot
+	-- leaves them and lands.
 	LOOK_SECONDS = 0.3,
 	CANDIDATES = 40,
 	RAYS = 3,
 	EYE = 4,
 	CHEST = 2.5,
-	-- Turning from one body to the next takes nothing off what they deal: it is saved for the next volley, up to this long.
+	-- Turning from one body to the next takes nothing off what they deal: it is saved for the next volley, up to this
+	-- long.
 	BANK_SECONDS = 1.6,
 	-- How fast they turn, radians a second.
 	TURN = 9,
@@ -89,6 +92,10 @@ export type TTrooper = {
 	IsWalking: boolean,
 	-- The game clock they go with the squad from.
 	FreeAt: number,
+	-- A place of their own they go to and fight from instead, and the way they look there with nothing to shoot; nil
+	-- with the squad.
+	Post: vector?,
+	PostYaw: number,
 	Target: jecs.Entity<any>?,
 	LookAt: number,
 	ShootAt: number,
@@ -115,6 +122,11 @@ function Troopers.Count(): number
 	return #troopers
 end
 
+-- Whether Rescue Bravo's four are all out and with the squad.
+function Troopers.IsWhole(): boolean
+	return #troopers == #TutorialCore.BRAVO
+end
+
 -- A kill, as Kinds/Bravo's taker hears it.
 function Troopers.HeardKill(enemyEntity: jecs.Entity<any>, killer: Player?)
 	if isOurs or not killer or #troopers == 0 then return end
@@ -136,11 +148,38 @@ function Troopers.Add(index: number, at: vector, yaw: number, freeAt: number)
 		Leader = nil,
 		IsWalking = false,
 		FreeAt = freeAt,
+		Post = nil,
+		PostYaw = 0,
 		Target = nil,
 		LookAt = 0,
 		ShootAt = freeAt,
 		Bank = 0,
 	})
+end
+
+local function trooperOf(index: number): TTrooper?
+	for _, one in troopers do
+		if one.Index == index then return one end
+	end
+	return nil
+end
+
+-- Trooper `index` goes to `at` and fights from there, off the squad, looking along `yaw` with nothing to shoot, until
+-- they are stood somewhere else (Stand).
+function Troopers.Post(index: number, at: vector, yaw: number)
+	local one = trooperOf(index)
+	if not one then return end
+	one.Post, one.PostYaw = at, yaw
+end
+
+-- Trooper `index` is at `at` (nil: where they are) looking along `yaw`, their gun down, and goes with the squad from
+-- the game clock `freeAt`: a scene has them (bravoHome).
+function Troopers.Stand(index: number, at: vector?, yaw: number, freeAt: number)
+	local one = trooperOf(index)
+	if not one then return end
+	one.Post, one.Target = nil, nil
+	one.At, one.Yaw, one.FreeAt = at or one.At, yaw, freeAt
+	one.IsWalking = false
 end
 
 function Troopers.Clear()
@@ -215,7 +254,8 @@ local function collectBody(enemyEntity: jecs.Entity<any>)
 	reusableBodies[#reusableBodies + 1] = enemyEntity
 end
 
--- Whether a trooper may shoot `entity`: a monster of the crowd, a boss or an event's body, never the map's own crystals.
+-- Whether a trooper may shoot `entity`: a monster of the crowd, a boss or an event's body, never the map's own
+-- crystals.
 local function isFoe(entity: jecs.Entity<any>): boolean
 	if not EnemyWorld:contains(entity) or EnemyWorld:has(entity, Tags.Scenery) then return false end
 	if EnemyWorld:has(entity, Components.Immunity) or EnemyWorld:has(entity, Tags.Shielded) then return false end
@@ -288,8 +328,8 @@ local function pickTarget(one: TTrooper): jecs.Entity<any>?
 	return nil
 end
 
--- The way from `at` down the flowfield of the player followed, a unit, and the node it steps onto first; nil where it does
--- not lead.
+-- The way from `at` down the flowfield of the player followed, a unit, and the node it steps onto first; nil where it
+-- does not lead.
 local function downField(nav: ArenaCore.TNavGrid, at: vector, leader: jecs.Entity<any>): (vector?, number?)
 	local id = World:get(leader, Components.InstanceId)
 	local field = if id then NavService.CharacterFields[id] else nil
@@ -351,18 +391,29 @@ local function walk(one: TTrooper, dt: number, now: number)
 
 	local feet = getCharacterFeet(root, humanoid, 0)
 	local side = Tune.WAYS[one.Index]
-	local place = vector.create(feet.x + math.sin(side) * Tune.BESIDE, feet.y, feet.z + math.cos(side) * Tune.BESIDE)
+	local post = one.Post
+	local place = post
+		or vector.create(feet.x + math.sin(side) * Tune.BESIDE, feet.y, feet.z + math.cos(side) * Tune.BESIDE)
 	local away = math.sqrt(flatSq(place, one.At))
 	if one.IsWalking then
 		if away < Tune.STOP_STUDS then one.IsWalking = false end
-	elseif away > Tune.GO_STUDS then
+	elseif away > (if post then Tune.STOP_STUDS else Tune.GO_STUDS) then
 		one.IsWalking = true
 	end
-	if not one.IsWalking then return end
+	if not one.IsWalking then
+		if post and not one.Target then
+			one.Yaw += math.clamp(wrap(one.PostYaw - one.Yaw), -Tune.TURN * dt, Tune.TURN * dt)
+		end
+		return
+	end
 
 	local way: vector?, first: number? = nil, nil
 	if isStraight(nav, one.At, place) then
 		way = vector.create(place.x - one.At.x, 0, place.z - one.At.z) / math.max(away, 1e-3)
+	elseif post then
+		-- The crystal's own foot is in between: from where they are, then.
+		one.IsWalking = false
+		return
 	else
 		way, first = downField(nav, one.At, leader)
 		-- Their place is walled and they are beside the player already.

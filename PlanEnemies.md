@@ -302,7 +302,7 @@ mummy type is an R6 body. The T-Rex gets skeleton dinosaurs with his green cryst
 | Type | Cave | Dig |
 | --- | --- | --- |
 | Basic | Infested Miner | Mummy |
-| Fast | Skull Crawler | Tomb cat (stays: the user's) |
+| Fast | Cave Scorpion | Tomb cat (stays: the user's) |
 | Fast | Bent Miner | **Pterodactyl**, for the Falcon: circles, dives, its beak STICKS in the floor a moment |
 | Explosive | Burst Tick | Clay statue |
 | Armored | Cart Crab | Sarcophagus Guard (stays: the crab's match) |
@@ -335,7 +335,7 @@ mummy type is an R6 body. The T-Rex gets skeleton dinosaurs with his green cryst
 - **The Fossil Guard is gone**, its id taken over, its model and clips kept in `Assets/` only.
 - No raptor: it would be the cat again. The Falcon's model is kept (a tomb map later).
 - **Both cave missions get every enemy, by wave** (`IntroRound`), never fewer in the first mission: the boards are shared by every map
-  and mission, so an easier one would be where records are set. Proposed: Miner 1, Skull Crawler 3, Burst Tick 4, Cart Crab 5,
+  and mission, so an easier one would be where records are set. Proposed: Miner 1, Cave Scorpion 3, Burst Tick 4, Cart Crab 5,
   Rock Worm 6, Crystal Eye 7, Bent Miner 9, Web Spinner 10, Nest Walker 15. For the same reason the two maps are to be about equally hard.
 - Proposed: the dig met again for Bravo is at dusk, violet crystals all over it, not the tutorial's sunny one.
 
@@ -351,18 +351,18 @@ the clips; the state is in that folder's `STATUS.md`.
 | Type | Shard | What it does | The player's answer | Model |
 | --- | --- | --- | --- | --- |
 | Infested Miner | Basic | the bulk of the horde | shoot | five looks, done |
-| Skull Crawler | Fast | small packs, zigzags, leaps over the front line at a face (Pounce, exists) | shoot it in the air, step aside | done: four legs, five bones |
+| Cave Scorpion (was the Skull Crawler) | Fast | small packs, zigzags, leaps over the front line at a face (Pounce, exists) | shoot it in the air, step aside | done: four legs, five bones |
 | Bent Miner | Fast | scuttles round the crowd, shoots a silk line that drags a player toward the horde (new; the user's yes, 2026-12-23: "I like the bent miner's silk line drag the player towards the horde"; one at a time, any hit on it frees) | dodge the line, shoot it | done: 533 triangles, six bones |
 | Burst Tick | Explosive | digs in ahead of a player and waits as a glowing mine (new) | stay clear, or set it off as monsters pass | done: 629, six bones |
 | Cart Crab | Armored | shut in its mine cart it takes little damage; it opens to snap its claw (new) | wait for it to open: WHEN, where the Guard is WHERE | done: 745, nine bones |
-| Rock Worm | Heavy | hunts from under the floor behind a trail of cracking rock, then bursts up (new) | keep moving, lead it under the crowd: it hurts them too | done: 780, eight bones |
-| Nest Walker | Heavy, the miniboss | four eggs on its back hatch Skull Crawlers; a player can run under it (new) | shoot the eggs first | done: 954, eight bones |
+| Rock Worm | Heavy | hunts from under the floor behind a trail of cracking rock, then bursts up (new) | turn off your run as the rock boils ahead of you, lead it under the crowd: it hurts them too | done: 780, eight bones |
+| Nest Walker | Heavy, the miniboss | four eggs on its back hatch Cave Scorpions; a player can run under it (new) | shoot the eggs first | done: 954, eight bones |
 | Crystal Eye | Magic | stands over the crowd on four tall legs, stares, fires a straight beam (new) | step out of the line, get behind cover | done: 657, five bones |
 | Web Spinner | Magic | hangs from the ceiling, ties threads to monsters near it, which take less damage (new); cave maps only | kill it first: all it holds fall stunned | done: 711, nine bones |
 
 **All nine are in the game since 2026-12-24** (models, clips, moves, effects; the Spider Cave only: `Types/Enums/MapFamilies`). Their numbers are in
 `Data/Enemies/<Type>.luau`; a wave's health, damage, Gold and shards are the mummies' to within a few in a hundred at every wave. What each ended up as,
-where it differs from the table: the Skull Crawler's leap really leaves the floor (5 to 6.5 studs) and dies with its warning when shot in the air; the
+where it differs from the table: the Cave Scorpion's leap really leaves the floor (5 to 6.5 studs) and dies with its warning when shot in the air; the
 Bent Miner hauls 4.6 studs a heave, six at most, a runner straight away from it loses 45% of their speed; a Burst Tick is worth its wave's health to
 the monsters round it, paid to whoever shot it; the Cart Crab takes 0.12 shut and 1.75 as it opens; the Rock Worm is up at most two blows and never under
 more than 7.5 s; the Nest Walker throws THREE crawlers an egg and takes 0.7 of a blow with four eggs up, 1.25 with none; the Web Spinner's puppets take

@@ -1,4 +1,4 @@
--- A crowd of up to 740 bodies built on this client alone, for the benchmark's `flash/` cases: how the hit flash can
+-- A crowd of up to 600 bodies built on this client alone, for the benchmark's `flash/` cases: how the hit flash can
 -- stay on with more bodies than the engine draws Highlights (255). Studio's own probe and what it found:
 -- performance/crowd-740-2026-12-18. Nothing of the game's crowd is touched: the bodies are rigs the case owns, walked
 -- by their Root bone, and destroyed as it ends.

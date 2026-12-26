@@ -86,9 +86,18 @@ export type TField = {
 	-- A boss slowed for `seconds`; false when it shrugs it off.
 	SlowBoss: (body: TBody, seconds: number) -> boolean,
 	-- A spot bodies within `radius` go for instead of any player (a decoy), `onStruck` told of each blow on it and the
-	-- boss that crushed it, if one did; and taken away.
-	SetLure: (id: number, feet: vector, radius: number, onStruck: (crusher: TBody?) -> ()) -> (),
+	-- boss that crushed it, if one did, and `onSeen` once of the bodies that go for it as it is stood; and taken away.
+	SetLure: (
+		id: number,
+		feet: vector,
+		radius: number,
+		onStruck: (crusher: TBody?) -> (),
+		onSeen: ((takers: { TBody }) -> ())?
+	) -> (),
 	ClearLure: (id: number) -> (),
+	-- The bosses in the reach of a spot stood for `seconds` that go on ignoring it, into `out` (cleared), which is
+	-- returned.
+	Unfooled: (feet: vector, radius: number, seconds: number, out: { TBody }) -> { TBody },
 	-- Where a wall aimed at `at` (on the floor) stands, its plinth `half` studs each way and `shape` its outline seen
 	-- from above (its corners in its own space, wound from +X toward +Z: GargoyleCore.OUTLINE) turned by `yaw`: the
 	-- spot nearest the aim where nothing else (a wall, a held spot) stands under its outline (on the

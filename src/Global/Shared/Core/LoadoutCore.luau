@@ -17,7 +17,7 @@ local Tune = table.freeze({
 	-- about that gun, so it costs about what that gun does). Rounded to ROUND_TO Gems.
 	UPGRADE_SHARE = 0.12,
 	UPGRADE_GROWTH = 1.5,
-	STARTER_PRICES = { 500, 1500, 4000, 8000 },
+	STARTER_PRICES = { 500, 1500, 2700, 8000 },
 	ROUND_TO = 25,
 	-- The levels that ask for shards beside their Gems, by the level they reach: this share of the gun's price in
 	-- shards (ShardsCore). Balance.md section 16.

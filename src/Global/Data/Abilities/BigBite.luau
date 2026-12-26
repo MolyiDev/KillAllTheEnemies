@@ -11,19 +11,19 @@ local data: TData.TAbility = {
 	Description = "Roots drag every monster where you aim into a knot, and a giant mouth bursts up and swallows them whole. Survivors are spat out into a slowing swamp.",
 	Cost = 35,
 	CostStep = 8,
-	Cooldown = 10,
+	Cooldown = 9,
 	Range = 60,
 	-- Its area 1.3 times what it was since the crowd stands spaced (2026-12-14), so it takes as many.
 	Radius = 15.6,
 	Duration = 4,
-	Damage = 180,
+	Damage = 190,
 	BossShare = 0.04,
 	Levels = {
-		{ { Stat = "Damage", Label = "BITE DAMAGE", Value = 220 } },
+		{ { Stat = "Damage", Label = "BITE DAMAGE", Value = 230 } },
 		{ { Stat = "Radius", Label = "BITE SIZE", Value = 16.9 } },
 		{ { Stat = "Cooldown", Label = "COOLDOWN", Value = 8 } },
 		{
-			{ Stat = "Damage", Label = "BITE DAMAGE", Value = 290 },
+			{ Stat = "Damage", Label = "BITE DAMAGE", Value = 300 },
 			{ Stat = "Radius", Label = "BITE SIZE", Value = 18.2 },
 		},
 		{

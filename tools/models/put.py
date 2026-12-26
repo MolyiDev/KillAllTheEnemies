@@ -25,7 +25,12 @@ local ok, made = pcall(function() return game:GetService("SerializationService")
 shared.__put = nil
 assert(ok, made)
 local at: any = game:GetService("ReplicatedStorage").Models
-for _, name in string.split("PATH", "/") do if name ~= "" then at = at:FindFirstChild(name) assert(at, "no Models/PATH") end end
+for _, name in string.split("PATH", "/") do
+	if name == "" then continue end
+	at = at:FindFirstChild(name)
+	if not at and PRESENT then return {} end
+	assert(at, "no Models/PATH")
+end
 local names = if "NAMES" ~= "" then string.split("NAMES", ",") else nil
 local list = {}
 if names then

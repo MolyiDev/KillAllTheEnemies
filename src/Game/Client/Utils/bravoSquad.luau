@@ -11,6 +11,7 @@ local BodyPoseController = require(Players.LocalPlayer.PlayerScripts.GlobalClien
 local bravoFace = require(script.Parent.bravoFace)
 local equipmentPieces = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.equipmentPieces)
 local gunFx = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.gunFx)
+local warmAssets = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.warmAssets)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local EWeaponsIds = require(ReplicatedStorage.Types.Enums.Data.EWeaponsIds)
@@ -32,6 +33,8 @@ local SUIT = Color3.fromRGB(44, 52, 86)
 local KIT = table.freeze({ "BravoHelmet", "BravoVest", "BravoBoots", "BravoPack" })
 -- A shot's voices kept a gun (a stream of world cues plays on kept voices).
 local VOICES = 3
+-- The kit and guns, their images here, count as painted this long after they were put by the camera.
+local PAINT_SECONDS = 0.6
 
 export type TTrooper = {
 	Index: number,
@@ -47,6 +50,8 @@ export type TTrooper = {
 
 local templates: { Model } = {}
 local isWarming = false
+-- When the kit and the guns were put by the camera to be painted; long ago when no body could be made.
+local drawnAt = math.huge
 local pools: { [string]: { SoundsCore.TSoundPool } } = {}
 
 local function quiet(model: Model)
@@ -121,17 +126,43 @@ function bravoSquad.Warm()
 		)
 		if not isMade or not blank then
 			warn(`[bravoSquad] no body for squad Bravo: {blank}`)
+			drawnAt = -math.huge
 			return
 		end
 		for index in SQUAD do
 			templates[index] = dress(blank, index) :: Model
 		end
 		blank:Destroy()
+
+		-- Their paint is SurfaceAppearances, which come in only as they are first drawn, and nothing says when they have:
+		-- the dig opened on bare bodies (a player's report, 2026-12-25). So their images are fetched as pictures, which
+		-- can be waited for, then all of it is drawn once. The four wear one kit.
+		local drawn: { Instance } = {}
+		local pictures: { string } = {}
+		for index, template in templates do
+			for _, item in template:GetChildren() do
+				if not item:IsA("Tool") and (index > 1 or not item:IsA("Accessory")) then continue end
+				table.insert(drawn, item)
+				for _, paint in item:GetDescendants() do
+					-- Not ColorMap: a game's script may not read that one.
+					local picture = if paint:IsA("SurfaceAppearance") then paint.ColorMapContent.Uri else nil
+					if picture and not table.find(pictures, picture) then table.insert(pictures, picture) end
+				end
+			end
+		end
+		warmAssets.Set("BravoSquad", drawn, {}, pictures, function()
+			drawnAt = os.clock()
+		end)
 	end)
 end
 
 function bravoSquad.IsReady(): boolean
 	return #templates == #SQUAD
+end
+
+-- Whether New's bodies come out painted from their first frame (or never will: no body could be made).
+function bravoSquad.IsDrawn(): boolean
+	return os.clock() - drawnAt >= PAINT_SECONDS
 end
 
 -- Trooper `index` (1 Reyes to 4 Doc) stood at `frame` under `parent`, posed by the game's own hold (aiming ahead of

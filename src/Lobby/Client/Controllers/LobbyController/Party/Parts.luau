@@ -11,6 +11,7 @@ local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
+local Switched = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Switched)
 local TextFit = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TextFit)
 local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
@@ -99,8 +100,9 @@ function Parts.MissionOf(pad: Types.TPadView): TData.TMission
 	return MissionsCore.Of(pad.Mission()) or MissionsCore.LIST[1]
 end
 
--- What opens missions for this player (MissionsCore).
+-- What opens missions for this player (MissionsCore). Read again as a mission is switched off or on live.
 function Parts.Standing(state: Types.TLobbyState): MissionsCore.TStanding
+	Switched.Track()
 	local beaten = {}
 	for name, bests in state.DifficultyBests() do
 		beaten[name] = MapsCore.HasKilledBoss(bests)
@@ -141,8 +143,13 @@ end
 -- What is left of `gate`, the mission to finish before the one on the page, for the slab: its goal, or its boss.
 function Parts.GateWord(state: Types.TLobbyState, gate: TData.TMission): string
 	local boss = bossLeft(state, gate)
-	if boss then return Translate.F("KILL THE {boss}", { boss = string.upper(boss) }) end
+	if boss then return Translate.F("DEFEAT THE {boss}", { boss = string.upper(boss) }) end
 	return Translate.F("FINISH {mission}", { mission = Parts.MissionName(gate) })
+end
+
+-- The word on a mission nobody can play now: one still to come, or one switched off live.
+function Parts.ShutWord(mission: TData.TMission): string
+	return if mission.Enabled then Translate.T("CLOSED") else Translate.T("COMING SOON")
 end
 
 -- What a mission shut to this player asks for, in a sentence.
@@ -151,10 +158,10 @@ function Parts.LockSentence(state: Types.TLobbyState, mission: TData.TMission): 
 	local gate = MissionsCore.GateOf(mission)
 	if lock == "Story" and gate then
 		local boss = bossLeft(state, gate)
-		if boss then return Translate.F("Kill the {boss} first, or be invited to this one", { boss = boss }) end
-		return Translate.F("Finish {mission} first, or be invited to this one", { mission = Parts.MissionName(gate) })
+		if boss then return Translate.F("Defeat the {boss} first", { boss = boss }) end
+		return Translate.F("Finish {mission} first", { mission = Parts.MissionName(gate) })
 	elseif lock == "Level" then
-		return Translate.F("Reach level {level} for this mission, or be invited to it", { level = mission.Level })
+		return Translate.F("Reach level {level} for this mission", { level = mission.Level })
 	end
 	return Translate.T("This mission is closed for now")
 end

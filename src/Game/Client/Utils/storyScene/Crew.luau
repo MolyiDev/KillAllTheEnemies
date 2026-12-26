@@ -190,13 +190,19 @@ local function stepBody(crew: TCrew, body: TBody, t: number)
 		return
 	end
 	local frame = crew.Stage * Track.FrameAt(body.Way, t)
-	if not body.IsShown then
+	local isFirst = not body.IsShown
+	if isFirst then
 		body.IsShown = true
 		if body.Set and body.IsHeard then
 			SoundsCore.PlayWorldNamed("Horde.Rise", body.Set, frame.Position, Tune.HEARD_VOLUME)
 		end
 	end
 	stepClip(body, t)
+	if isFirst then
+		body.Placed = nil
+		body.Model:PivotTo((frame - Piece.UNDER) * body.Foot)
+		return
+	end
 	local placed = body.Placed
 	if
 		placed

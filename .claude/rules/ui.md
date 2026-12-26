@@ -71,6 +71,11 @@ never from Wally.
   (`tools/uimatt/phone_measure.py`, `phone_frame.py`; UI.md, "Phones, round 2"). On a desk screen
   (`GuiService.ViewportDisplaySize` Medium, no touch) a HUD draws it at `Theme.DESK_SCALE` (0.8) through
   `Theme.HudScale`; what stays big takes `Theme.FitScale`.
+- **What is placed off the screen's size, its scale or the top bar follows all of them** (players' reports, 2026-12-25; UI.md,
+  "Cut off or under Roblox's buttons"): a kept scale is worked out again on `Theme.OnScreenChanged`, never on `ViewportSize`
+  alone; a panel whose corner can reach Roblox's buttons takes `panelTop.Drop` (lobby) or `HudScreen.Top` (a HUD); a piece
+  placed off something that can be 0 (a scene's bar) has a least place of its own; what hangs past a piece (a Notice,
+  brackets) counts in what it keeps clear.
 - **Words are translated** (UI.md, "Words in every language"): fixed words on a label are Roblox's (AutoLocalize on);
   a sentence built with a count or a name is one `Translate.F("WAVE {wave}", ...)` template and words the code measures
   or cuts into letters go through `Translate.T` first (`UI/Translate`), each on a label with AutoLocalize off, as are

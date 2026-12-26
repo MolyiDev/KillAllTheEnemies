@@ -28,7 +28,7 @@ Runs are in `runs/` (the 2026-12-17 ones below).
 
 - **What it covers since 2026-12-22** beside those lists. Both places: the place with nothing on (`idle/stand`,
   `place/spawn`) again every 14 cases, so a phone's slowing as it heats is told from a dear case (`report` prints it),
-  and the game's memory a phase. Match: 740 bodies, waves 5, 20 and 45 as they come, first person, each debuff, every
+  and the game's memory a phase. Match: 600 bodies (740 before 2026-12-25), waves 5, 20 and 45 as they come, first person, each debuff, every
   relic at once, the stall, a potion taken off its table (`PotionTaken` in the note) and
   its Mythic Chest, every potion drunk (`drink/`, a new one by itself), the weapon pad, the siege's prize, the toasts and
   reveals, the arrival,
@@ -46,12 +46,25 @@ Runs are in `runs/` (the 2026-12-17 ones below).
   fuelled and broken down, the T-Rex's ambushes and armor; `StagesCame` in the note), a boss's execution, and the
   stall's relic, card, ability and dice bought as a player does. An enemy comes in no larger number than a wave leaves
   alive (`MostAlive`; 4 for a body as big as the Long Neck): not to be compared with older runs of 30.
+- **What came with the missions' story** (2026-12-24, evening): Rescue Bravo whole (`mission/bravo`: each of the four freed by three pieces of the
+  key, then the four in a fight), each mission's run from its opening scene to its first wave (`start/`: the console's `restart <mission>`, which also
+  starts one not in the game yet; its scene is made cold there, where a join has it fetched under its loading screen), the sunset (`light/sunset`), a
+  boss's shield held to its end (the Red Queen's eggs and swings), a boss met again once its story is told (`intro again`, `die again`; `ScenesPlayed`
+  in the note), the two new tricks, the PAUSED card, and in the lobby a mission for sale and unlocking (`party/unlock`), a party's invite, the free
+  trial's and a friend's receipts and the shop's gift list. Then, the same night: the Crystal T-Rex shot from whole plates (`armor shot`: a piece
+  of the boss bar cracks at half and flies apart), Rescue Bravo's hug (`story/BravoHug`), each trooper's own scene out of
+  their crystal (`Reyes: out` and on in `mission/bravo`), its rest, the four seeing a teammate off (`see-off`: sent to the runner alone, who is the one
+  leaving) and the way home (its end), and
+  the emote wheel (`emote/wheel`), an emote won in the lobby and the locker's EMOTES page (`show/emote toast`, `show/locker emotes`), and
+  every emote (`emote/`, a dance for one round of it, given for the bench and taken back by `BenchService`). **Written, not run yet.** A pair's emote is shown whole
+  with a copy of the player (`EmotesController.ShowPair`); the see-off as those who stay watch it needs a second player.
+- **`bench.py unheard <run> ...`**: a Studio run counts every word the server sends (`Events` in its file), and this names those no run had: what no
+  case brings about. Ask it after a feature is added, with both maps' runs and the lobby's.
 - Something that goes on by itself is a case made with `Kit.Through` (a phase lasts until the next stage is reached). A
   card only the server sends is a line in `BenchService`'s `SHOWS`: sent to the runner alone, giving nothing.
 - `tutorial/whole` starts the run over, twice. `tutorial/lobby` takes the UZI and the Decoy's levels off the save as the
   console's `tutorial on` does; `BenchService` puts them back after the case, as the bench ends, or as the player leaves.
-- Not covered: Roblox's own menu over the match (the PAUSED card), a party's invitation from another player, other
-  players' bodies, and what costs or gives for real (purchases, claims).
+- Not covered: other players' bodies, and what costs or gives for real (purchases, claims).
 
 ## One long frame taken apart (`hitch.py`, 2026-12-24)
 

@@ -8,6 +8,7 @@ local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Tra
 local ColorsCore = require(ReplicatedStorage.GlobalShared.Core.ColorsCore)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local DonationsCore = require(ReplicatedStorage.GlobalShared.Core.DonationsCore)
+local EmotesCore = require(ReplicatedStorage.GlobalShared.Core.EmotesCore)
 local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
 local LeaderboardsCore = require(ReplicatedStorage.GlobalShared.Core.LeaderboardsCore)
 local LoadoutCore = require(ReplicatedStorage.GlobalShared.Core.LoadoutCore)
@@ -112,6 +113,12 @@ local PERKS: { [string]: { Types.TReceiptRow } } = table.freeze({
 	LevelPass = {
 		{ Count = 1, Text = "REWARD ON EVERY LEVEL", Accent = Palette.Pink, Picture = EIcons.Rank },
 	},
+	OutfitSlot = {
+		{ Count = 1, Text = "MORE OUTFIT TO SAVE", Accent = Palette.Green, Picture = EIcons.Hanger },
+	},
+	EmoteSlot = {
+		{ Count = 1, Text = "MORE EMOTE ON YOUR WHEEL", Accent = Palette.Gold, Picture = EIcons.Emotes },
+	},
 	Colors = {
 		{
 			Count = #ColorsCore.SWATCHES,
@@ -185,14 +192,17 @@ local function vipRows(isRestricted: boolean): { Types.TReceiptRow }
 	return rows
 end
 
+-- Whether `offer` was paid whole as its Robux in Gems: a pass, a bundle, a slot or a market weapon given to a player who
+-- could hold no more of it (ShopService's grant). No gun's and class's prices refunded beside a bundle's contents come to
+-- that (tools/lune/bundles.luau).
+local function isPaidWhole(offer: ShopCore.TOffer, context: TContext): boolean
+	return (offer.GamePassId ~= 0 or offer.HasOwnGrant == true) and context.Refund == ShopCore.RobuxToGems(offer.Robux)
+end
+
 -- What `offer` gave, a line each, in its card's order. A gift's Gems go to the receiver, so none fly here.
 local function contentRows(offer: ShopCore.TOffer, context: TContext): { Types.TReceiptRow }
 	local paysGems = context.Receiver == nil
-	-- A pass or bundle given to a player who held it is paid whole as its Robux in Gems (ShopService's grant), which
-	-- no gun's and class's prices refunded beside a bundle's contents come to (tools/lune/bundles.luau).
-	if offer.GamePassId ~= 0 and context.Refund == ShopCore.RobuxToGems(offer.Robux) then
-		return { gemsRow(context.Refund, paysGems) }
-	end
+	if isPaidWhole(offer, context) then return { gemsRow(context.Refund, paysGems) } end
 	if offer.Section == "Passes" then
 		if offer.Name == "Vip" then
 			local rows = vipRows(context.IsRestricted)
@@ -299,6 +309,34 @@ local function contentRows(offer: ShopCore.TOffer, context: TContext): { Types.T
 	return rows
 end
 
+-- The looks `offer` gave this player, for EQUIP. Nil for a gift given away, or one paid whole in Gems.
+local function wearsOf(offer: ShopCore.TOffer, context: TContext): { number }?
+	if context.Receiver or isPaidWhole(offer, context) then return nil end
+	local wears = {}
+	for _, content in offer.Contents do
+		if content.Kind ~= "Equipment" and content.Kind ~= "Cosmetic" then continue end
+		table.insert(wears, EquipmentCore.LookByName[content.Name :: string].Id)
+	end
+
+	return if #wears > 0 then wears else nil
+end
+
+-- Where what a receipt gave is put on and taken off.
+function Receipts.WhereOf(wears: { number }): string
+	local hasPiece, hasCosmetic = false, false
+	for _, lookId in wears do
+		if EquipmentCore.LookById[lookId].Piece then
+			hasPiece = true
+		else
+			hasCosmetic = true
+		end
+	end
+	if hasPiece and hasCosmetic then return "WEAR THEM OR TAKE THEM OFF IN CHARACTER" end
+	return if hasPiece
+		then "WEAR IT OR TAKE IT OFF IN CHARACTER > EQUIPMENT"
+		else "WEAR IT OR TAKE IT OFF IN CHARACTER > COSMETICS"
+end
+
 -- The receipt for `offer`.
 function Receipts.Build(offer: ShopCore.TOffer, context: TContext): Types.TReceipt
 	local look = Parts.LOOKS[offer.Name]
@@ -331,14 +369,21 @@ function Receipts.Build(offer: ShopCore.TOffer, context: TContext): Types.TRecei
 		ArtAccent = if look then look.Accent else Palette.Pink,
 		Rows = contentRows(offer, context),
 		Tier = tierOf(offer.Robux),
+		Wears = wearsOf(offer, context),
 	}
 
-	-- A featured weapon (the Shark Launcher) is its gun's own model on the card, painted and thrown about as its shop
-	-- card is on the look picked (Parts.SHARK), and lands with its gun's rarity. A class bundle's weapon comes first
-	-- too, and keeps its class's receipt.
+	-- A featured weapon (the Shark Launcher), or one of the black market's, is its gun's own model on the card and lands
+	-- with its gun's rarity; the Shark Launcher is painted and thrown about as its shop card is, on the look picked
+	-- (Parts.SHARK). A class bundle's weapon comes first too, and keeps its class's receipt.
 	local first = offer.Contents[1]
-	if offer.Section == "Featured" and not offer.Class and first and first.Kind == "Gun" then
+	local isWeapon = offer.Section == "Market" or (offer.Section == "Featured" and not offer.Class)
+	if isWeapon and first and first.Kind == "Gun" then
 		local data = LoadoutCore.ByName[first.Name :: string]
+		if offer.Section == "Market" and data then
+			receipt.Theme = "PlusGun"
+			receipt.Accent = Parts.RARITIES[data.Rarity].Accent
+			receipt.ArtAccent = receipt.Accent
+		end
 		receipt.Gun = first.Name
 		receipt.Picture = nil
 		if data and REVEAL_TIERS[data.Rarity] then receipt.Tier = data.Rarity end
@@ -428,6 +473,7 @@ local UNDELIVERED: { [number]: { Name: string, Picture: string } } = table.freez
 	[EProducts.HealAll] = { Name = Translate.Mark("HEAL ALL"), Picture = EIcons.Potion },
 	[EProducts.NukeAll] = { Name = Translate.Mark("NUKE ALL"), Picture = EIcons.Bomb },
 	[EProducts.OutfitSlot] = { Name = Translate.Mark("OUTFIT SLOT"), Picture = EIcons.Hanger },
+	[EProducts.EmoteSlot] = { Name = Translate.Mark("EMOTE SLOT"), Picture = EIcons.Emotes },
 })
 
 -- The most purchases one card tells of: five lines with the one that says why, the tallest a receipt gets.
@@ -444,7 +490,10 @@ function Receipts.Undelivered(purchases: { Types.TUndelivered }): Types.TReceipt
 		local words = UNDELIVERED[purchase.ProductId]
 		if not words then continue end
 		local product = RunProductsCore.ById[purchase.ProductId]
-		robux += if product then product.Robux else EquipmentCore.OUTFIT_SLOT_ROBUX
+		robux += if product
+			then product.Robux
+			elseif purchase.ProductId == EProducts.EmoteSlot then EmotesCore.SLOT_ROBUX
+			else EquipmentCore.OUTFIT_SLOT_ROBUX
 		isSlot = isSlot or not product
 		only = words
 		local row = gemsRow(purchase.Gems, true)
@@ -517,6 +566,7 @@ local function auraReceipt(cosmetic: TData.TCosmetic, stat: string): Types.TRece
 		Art = "Rays",
 		ArtAccent = accent,
 		Tier = TOP_TIER,
+		Wears = { EquipmentCore.LookByName[cosmetic.Name].Id },
 		Rows = {
 			{ Text = words.Board, Accent = accent, Picture = words.Picture },
 			{
@@ -538,11 +588,13 @@ function Receipts.Donation(robux: number, total: number): Types.TReceipt
 	local accent = Theme.Rarities[tier.Rarity].Accent
 	local aura = AURA_PICTURES.Donations or EIcons.DonateHoard
 	local had, reached = DonationsCore.ReachedOf(total - robux), DonationsCore.ReachedOf(total)
+	local wears: { number }? = nil
 	local rows: { Types.TReceiptRow } = {
 		{ Count = robux, Prefix = "", Text = "ROBUX DONATED", Accent = Palette.Pink, Picture = EIcons.DonateBill },
 	}
 	if had == 0 and reached > 0 then
 		local legendary = Theme.Rarities.Legendary.Accent
+		wears = { EquipmentCore.LookByName[DonationsCore.SHADES].Id }
 		table.insert(rows, {
 			Text = "DONOR SHADES",
 			Accent = legendary,
@@ -580,6 +632,7 @@ function Receipts.Donation(robux: number, total: number): Types.TReceipt
 		Offer = "",
 		Theme = "Donation",
 		Section = "Donation",
+		Wears = wears,
 		Tab = Translate.T("THANK YOU!"),
 		Name = Translate.T(tier.Name),
 		Accent = accent,
@@ -605,6 +658,9 @@ function Receipts.Crown(cosmeticId: number): Types.TReceipt?
 	local accent = LeaderboardsCore.ACCENTS[stat]
 	local words = CROWN_WORDS[stat]
 	local hours = math.round(LeaderboardsCore.CROWN_HOLD_SECONDS / 3600)
+	local wears = { look.Id }
+	local aura = EquipmentCore.AuraOf(look)
+	if aura then table.insert(wears, aura.Id) end
 	return {
 		Offer = "",
 		Theme = `Crown{stat}`,
@@ -613,6 +669,7 @@ function Receipts.Crown(cosmeticId: number): Types.TReceipt?
 		Name = Translate.T(string.upper(cosmetic.Name)),
 		Accent = accent,
 		Look = look.Id,
+		Wears = wears,
 		Art = "Rays",
 		ArtAccent = accent,
 		Tier = "Mythic",

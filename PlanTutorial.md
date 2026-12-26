@@ -450,7 +450,7 @@ go**:
 - Daily rewards, orders, the shop, the index, equipment and a gun's levels are not taught in the first session.
 
 **The way in is built (2026-12-21)**: a new player's first join sends them to the tutorial's run before they see the lobby
-(Architecture.md, "A new player's way in"). Not played live yet: Studio cannot teleport (`tutorial run` on a live server).
+(Architecture.md, "A new player's way in"). The teleport was redone on 2026-12-25 (there too) and played in Studio, not live yet.
 
 ---
 

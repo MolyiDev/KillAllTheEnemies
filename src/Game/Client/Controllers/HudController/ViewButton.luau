@@ -104,9 +104,9 @@ function ViewButton.Build(state: Types.THudState, actions: Types.TActions, room:
 			create("UIScale")({ Scale = hand.Scale }),
 			-- AUTO-SKIP's face, field for field: the HUD's other toggle, and one baked picture for both.
 			Components.Panel({
-				Stroke = function()
-					return Palette.EdgePink:Lerp(Palette.Pink, hand.Light())
-				end,
+				Stroke = Palette.EdgePink,
+				LitStroke = Palette.Pink,
+				Lit = hand.Light,
 				Glow = function()
 					return Color3.new():Lerp(Palette.Pink, hand.Light())
 				end,

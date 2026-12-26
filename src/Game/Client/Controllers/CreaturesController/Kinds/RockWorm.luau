@@ -306,6 +306,7 @@ local RockWorm: Types.TCreatureKind = {
 		wormFx.Wound(if neck then neck.Position else at, from)
 		return false
 	end,
+	Warm = wormFx.Warm,
 	Step = function(dt: number)
 		clock += dt
 		for id, worm in worms do

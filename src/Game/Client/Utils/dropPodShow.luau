@@ -166,6 +166,13 @@ export type TPod = {
 	LandVolume: number?,
 	CraterHold: number?,
 	IsSettleHushed: boolean?,
+	-- A scene's too, nil for every other: how far up its visor is while its doors stand open (a share, nil for its
+	-- own), its bells lit so long before it lifts, how loud its lift-off is (0: not heard), and where it is once it has
+	-- lifted at `clock` and `height` studs up its own climb (nil for straight up).
+	VisorAt: ((clock: number) -> number?)?,
+	BellsBefore: number?,
+	LiftVolume: number?,
+	Flight: ((clock: number, height: number) -> CFrame?)?,
 }
 
 local folder: Folder? = nil
@@ -655,7 +662,9 @@ local function stepDown(pod: TPod, clock: number, dt: number)
 
 	local heat = 1 - span(age, 0, pod.CoolSeconds)
 	if not pod.Bore then dropPodRig.Heat(rig, heat) end
-	dropPodRig.Thrust(rig, 0.6 * (1 - span(age, 0, 0.5)))
+	local bells, liftAt = pod.BellsBefore, pod.LiftAt
+	local lit = if bells and liftAt then 0.8 * ease((clock - liftAt + bells) / bells) else 0
+	dropPodRig.Thrust(rig, math.max(0.6 * (1 - span(age, 0, 0.5)), lit))
 	local drill = pod.Bore
 	if drill then
 		-- Under the floor its drill runs down, the last of its sparks round its foot.
@@ -675,10 +684,12 @@ local function stepDown(pod: TPod, clock: number, dt: number)
 	end
 
 	local visor, ramp = doors(pod, clock)
-	dropPodRig.Visor(rig, visor)
-	dropPodRig.Ramp(rig, ramp)
 	local openAt, shutAt = pod.OpenAt, pod.ShutAt
 	local isShutting = shutAt ~= nil and clock >= shutAt and (openAt == nil or shutAt > openAt)
+	local visorAt = pod.VisorAt
+	if visorAt and not isShutting then visor = visorAt(clock) or visor end
+	dropPodRig.Visor(rig, visor)
+	dropPodRig.Ramp(rig, ramp)
 	if openAt and clock >= openAt and not isShutting then
 		if not pod.IsOpen then
 			pod.IsOpen = true
@@ -792,7 +803,7 @@ local function stepLift(pod: TPod, clock: number, t: number)
 	if not pod.IsLifting then
 		pod.IsLifting = true
 		local at = pod.At.Position
-		play("PodLiftOff", at)
+		if pod.LiftVolume ~= 0 then play("PodLiftOff", at, pod.LiftVolume) end
 		upgradePodFx.Lift(at)
 		if pod.Feel then pod.Feel(at, 0.6) end
 	end
@@ -802,7 +813,9 @@ local function stepLift(pod: TPod, clock: number, t: number)
 	local shake = Tune.LIFT_SHAKE * (1 - span(t, Tune.LIFT_DELAY, 0.8))
 	local jitter =
 		CFrame.new((math.random() - 0.5) * shake, (math.random() - 0.5) * shake, (math.random() - 0.5) * shake)
-	local frame = pod.At * CFrame.new(0, height, 0) * jitter
+	local flight = pod.Flight
+	local flown = if flight then flight(clock, height) else nil
+	local frame = (flown or pod.At * CFrame.new(0, height, 0)) * jitter
 	local exit = pod.Exit
 	if t >= pod.LiftSeconds then
 		if not exit then

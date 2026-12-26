@@ -286,6 +286,8 @@ Parts.LOOKS = table.freeze({
 	LevelPass = { Accent = Palette.Pink, Picture = EIcons.Rank, Art = "Rays" },
 	-- STYLE PASS: repainting and moving cosmetics, beside the pink premium row in violet.
 	Colors = { Accent = Palette.Violet, Picture = EIcons.StyleHat, Art = "Dots" },
+	OutfitSlot = { Accent = Palette.Green, Picture = EIcons.Hanger, Art = "Dots" },
+	EmoteSlot = { Accent = Palette.Gold, Picture = EIcons.Emotes, Art = "Dots" },
 })
 
 function Parts.Label(props: { [any]: any }): TextLabel
@@ -342,10 +344,10 @@ function Parts.Since(
 	end)
 end
 
--- Whether `offer` is the player's for good: a pass held.
+-- Whether the player has nothing more to get from `offer`, as the server says (ShopCore.IsOwned): a pass held, every slot
+-- open.
 function Parts.IsOwned(state: Types.TShopState, offer: ShopCore.TOffer): boolean
-	if offer.GamePassId ~= 0 then return state.Owned()[offer.Name] == true end
-	return false
+	return state.Owned()[offer.Name] == true
 end
 
 -- A section's header, his FEATURED / GEMS rows: its glyph, its word, `info` on the right in gold, and his rule under.
@@ -937,14 +939,10 @@ function Parts.Try(
 	}) :: TextButton
 end
 
--- The gift button beside a price (the reference's violet square): opens the list of players to give the offer to.
+-- The gift button beside a price (the reference's violet square): `open` opens the list of players to give the offer to.
 -- It grows whole under the hand, as the price beside it does, the box riding it with only a little more of its own.
-function Parts.Gift(
-	actions: Types.TShopActions,
-	offer: ShopCore.TOffer,
-	size: number,
-	props: { [any]: any }
-): TextButton
+-- `isPlain`: without the corner brackets, beside a price that has none (the black market's small cards).
+function Parts.Gift(open: () -> (), size: number, props: { [any]: any }, isPlain: boolean?): TextButton
 	local hand = Hand.React("Take")
 
 	return Components.Button({
@@ -955,13 +953,13 @@ function Parts.Gift(
 		ZIndex = 6,
 		Activated = function()
 			hand.Commit()
-			actions.OpenGift(offer.Name)
+			open()
 		end,
 		hand.Events,
 		create("UIScale")({ Scale = hand.Scale }),
 		Components.Slab({
 			Kind = "Violet",
-			Brackets = hand.Rise,
+			Brackets = if isPlain then nil else hand.Rise,
 			GlowTransparency = function()
 				return 0.65 - 0.3 * hand.Light()
 			end,

@@ -19,6 +19,7 @@ local COPIED = table.freeze({
 	"biteFx",
 	"frogFx",
 	"sinks",
+	"builtAhead",
 	"brokenFloor",
 	"thrownPieces",
 	"motorParts",

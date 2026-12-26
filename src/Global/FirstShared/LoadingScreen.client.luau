@@ -23,8 +23,20 @@ local function step(name: string)
 	table.insert(steps, string.format("%s %.1fs", name, os.clock() - startedAt))
 end
 
--- LoadingScreen's Backdrop.BASE: this cover goes up before any module can be required.
+-- LoadingScreen's Backdrop.BASE and SNAPSHOT_NAME, and its bar's words (Bar's Layout, Theme): the first cover goes up
+-- before any module can be required.
 local BASE = Color3.fromRGB(22, 16, 44)
+local SNAPSHOT_NAME = "LoadingSnapshot"
+local WORD_FONT = Font.new("rbxasset://fonts/families/Montserrat.json", Enum.FontWeight.Heavy)
+local WORD_COLOR = Color3.fromRGB(185, 169, 217)
+local WORD_HEIGHT = 34 / 1080
+local WORD_Y = 0.5 + 126 / 1080
+-- A cached join has its real screen by then, and never shows the word.
+local WORD_AFTER_SECONDS = 0.8
+local WORD_BREATH_SECONDS = 1.1
+-- The real screen not drawn this long after the place is in, its cover goes: a module that failed or never came kept it
+-- up for good. Well past the longest a phone has stood frozen there (21 s, UI.md).
+local DRAW_CAP_SECONDS = 45
 local SKIP_AFTER_SECONDS = 2
 -- The assets fill the bar this far, within this budget; the place's readiness fills the rest.
 local ASSETS_SHARE = 0.65
@@ -58,8 +70,36 @@ firstCover.Size = UDim2.fromScale(1, 1)
 firstCover.BackgroundColor3 = BASE
 firstCover.BorderSizePixel = 0
 firstCover.Parent = gui
+-- A slow join waits here for the whole place: with nothing on it, it read as a game that had crashed.
+local word = Instance.new("TextLabel")
+word.Name = "Word"
+word.AnchorPoint = Vector2.new(0.5, 0.5)
+word.Position = UDim2.fromScale(0.5, WORD_Y)
+word.Size = UDim2.fromScale(0.5, WORD_HEIGHT)
+word.BackgroundTransparency = 1
+word.FontFace = WORD_FONT
+word.TextColor3 = WORD_COLOR
+word.TextScaled = true
+word.TextTransparency = 1
+word.Text = "LOADING..."
+word.Parent = firstCover
+task.delay(WORD_AFTER_SECONDS, function()
+	if not word.Parent then return end
+	local info = TweenInfo.new(WORD_BREATH_SECONDS, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true)
+	local breath = TweenService:Create(word, info, { TextTransparency = 0 })
+	word.Destroying:Once(function()
+		breath:Cancel()
+	end)
+	breath:Play()
+end)
 gui.Parent = PlayerGui
+-- Only a cover's copy is an arrival; the plain base a teleport carries when it left first is the first cover's colour,
+-- and would hide its word.
 local arriving = TeleportService:GetArrivingTeleportGui()
+if arriving and arriving.Name ~= SNAPSHOT_NAME then
+	arriving:Destroy()
+	arriving = nil
+end
 if arriving then arriving.Parent = PlayerGui end
 ReplicatedFirst:RemoveDefaultLoadingScreen()
 
@@ -99,6 +139,8 @@ local function fetchImagesAsync()
 		if onImagesShare then onImagesShare(share) end
 	end)
 	areImagesIn = true
+	-- Behind a screen that gave up on them: how late they really were.
+	if steps[2] then print(string.format("[LoadingScreen] the images came in at %.1fs", os.clock() - startedAt)) end
 	if failedCount > 0 then warn(`[LoadingScreen] {failedCount} image requests failed`) end
 end
 
@@ -107,6 +149,16 @@ task.spawn(fetchImagesAsync)
 if not game:IsLoaded() then game.Loaded:Wait() end
 step("place loaded")
 local placeLoadedAt = os.clock()
+
+local hasGivenUp = false
+local function giveUp(why: string)
+	hasGivenUp = true
+	warn(`[LoadingScreen] {why}`)
+	gui:Destroy()
+	if arriving then arriving:Destroy() end
+end
+
+local drawCap = task.delay(DRAW_CAP_SECONDS, giveUp, `not drawn {DRAW_CAP_SECONDS} s after the place came in`)
 
 local UI = StarterPlayer:WaitForChild("StarterPlayerScripts"):WaitForChild("GlobalClient"):WaitForChild("UI")
 local LoadingGate = require(UI:WaitForChild("LoadingGate"))
@@ -172,22 +224,22 @@ end
 
 task.spawn(holdWorldAsync)
 
--- Only a cover's copy is an arrival; the plain base a teleport carries when it left first is the first cover's colour.
-local isArrival = arriving ~= nil and arriving.Name == LoadingScreen.SNAPSHOT_NAME
+if hasGivenUp then
+	LoadingGate.MarkLifted()
+	return
+end
+task.cancel(drawCap)
 local ok, screen = pcall(LoadingScreen.new, gui, {
-	Mode = if isArrival then "Arrive" else "Join",
-	Arriving = if isArrival then arriving else nil,
+	Mode = if arriving then "Arrive" else "Join",
+	Arriving = arriving,
 })
 if not ok then
 	-- A screen that cannot be drawn must not hold the world under its cover.
-	warn(`[LoadingScreen] {screen}`)
-	gui:Destroy()
-	if arriving then arriving:Destroy() end
+	giveUp(tostring(screen))
 	LoadingGate.MarkLifted()
 	return
 end
 firstCover:Destroy()
-if arriving and not isArrival then arriving:Destroy() end
 LoadingGate.Screen = screen
 screen.SetPhase("LOADING", 0, ASSETS_SHARE)
 -- With none in yet it is left to creep.

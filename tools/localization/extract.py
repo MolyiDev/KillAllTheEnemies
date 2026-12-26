@@ -26,7 +26,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 STRING = r'"((?:[^"\\\n]|\\.)*)"'
 CALL = re.compile(r'\b(?:Translate\.)?(T|F|Mark)\(\s*' + STRING + r'\s*([,)]|\.\.)')
 BUILT = re.compile(r'\b(?:Translate\.)?(T|F)\(\s*(`[^`]*\{|"[^"]*"\s*\.\.)')
-FIELD = re.compile(r'^\s*(Name|Description|Short|Title|Goal|Story|Text)\s*=\s*' + STRING + r'\s*,', re.M)
+FIELD = re.compile(r'^\s*(Name|Description|Short|Title|Goal|LetGo|Story|Text)\s*=\s*' + STRING + r'\s*,', re.M)
 CORE_NAME = re.compile(r'\bName\s*=\s*' + STRING)
 WORD_FIELD = re.compile(
     r'\b(Text|Title|Subtitle|Word|Words|Caption|Label|Hint|Message|Line|Foot|Tag|Back|Body|Info|Kind|Sub|Note|Prompt'

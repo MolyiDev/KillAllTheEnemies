@@ -261,7 +261,8 @@ LobbyEnteringController.Close = actions.Close
 
 local function update()
 	local viewport = Workspace.CurrentCamera.ViewportSize
-	local scale = Theme.FitScale(viewport.Y)
+	-- LOBBY is placed from the top, down to the design's end: so not held up at MIN_SCALE in a small window.
+	local scale = math.min(viewport.Y / Theme.DESIGN_HEIGHT, Theme.MAX_SCALE)
 	state.Scale(scale)
 	state.Width(viewport.X / scale)
 
@@ -283,6 +284,7 @@ end)
 LobbyEnteringController.OnStart = function()
 	-- On a pad: the selection on LOBBY, and B does what it does.
 	GamepadController.Screen({
+		Name = "LastRun",
 		IsOpen = state.IsOpen,
 		Close = actions.Close,
 		First = GamepadController.FirstIn("LobbyEntering", { "Lobby" }),

@@ -285,7 +285,7 @@ function BentMiner.Started(entity: any, _: number, attack: TData.TEnemyAttack, _
 
 	-- At where their run has them as it lands: one who runs on without looking is caught, one who turns is not.
 	local seconds = attack.Delay + Tune.FLIGHT
-	local ahead = feet + (EnemyMovementService.RunOf(targetId) or vector.zero) * seconds
+	local ahead = EnemyMovementService.AheadOf(targetId, feet, seconds)
 	local toX, toZ = ahead.x - position.x, ahead.z - position.z
 	local reach = math.sqrt(toX * toX + toZ * toZ)
 	if reach < 1 then

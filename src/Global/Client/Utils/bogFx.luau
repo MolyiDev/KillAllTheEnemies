@@ -7,6 +7,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 local brokenFloor = require(script.Parent.brokenFloor)
+local builtAhead = require(script.Parent.builtAhead)
 local fxPaint = require(script.Parent.fxPaint)
 local burstLayers = require(script.Parent.burstLayers)
 local fxLater = require(script.Parent.fxLater)
@@ -822,6 +823,10 @@ local function start(
 		OnLand = onLand,
 	}
 end
+
+builtAhead.Add("BogFx", slabs, bricks, function()
+	return partsOf("Rubble", rubble), partsOf("Debris", debris)
+end)
 
 -- A thorn of `kind` (Plain, Gold or Giant) spat from `from` `delay` seconds from now at body `bodyId`, flown to its chest
 -- (BodyChest, asked each frame; `target` until it answers, and where it was last once it does not) in `seconds`;

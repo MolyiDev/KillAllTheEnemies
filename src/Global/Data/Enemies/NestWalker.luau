@@ -5,7 +5,7 @@ local EShardsIds = require(ReplicatedStorage.Types.Enums.Data.EShardsIds)
 local MapFamilies = require(ReplicatedStorage.Types.Enums.MapFamilies)
 local TData = require(ReplicatedStorage.Types.TData)
 
--- The cave's miniboss: four eggs on its back hatch Skull Crawlers, and a player can run under it. Shoot the eggs first.
+-- The cave's miniboss: four eggs on its back hatch Cave Scorpions, and a player can run under it. Shoot the eggs first.
 local data: TData.TEnemy = {
 	Id = EEnemiesIds.NestWalker,
 	Name = "Nest Walker",

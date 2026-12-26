@@ -177,6 +177,8 @@ export type TWords = {
 	Shake: () -> (),
 	-- Whether anything is drawn: shown, or still dropping out.
 	IsDrawn: () -> boolean,
+	-- Off the screen, as their owner says: a gesture under way is played out, then the wave rests till they are back.
+	SetSeen: (isSeen: boolean) -> (),
 	Destroy: () -> (),
 }
 
@@ -243,6 +245,7 @@ function WorldWords.new(options: TOptions): TWords
 	local letters: { TGlyph } = {}
 	local order: { TGlyph } = {}
 	local isShown = false
+	local isSeen = true
 	local isDestroyed = false
 	local isAwake = false
 	local isRough = false
@@ -583,7 +586,7 @@ function WorldWords.new(options: TOptions): TWords
 			shake = math.sin(shakeAge * Tune.SHAKE_RATE) * Tune.SHAKE * size * fade * fade
 		end
 
-		local isMoving = isShown or shakeAge < Tune.SHAKE_SECONDS or flush > 0
+		local isMoving = (isShown and isSeen) or shakeAge < Tune.SHAKE_SECONDS or flush > 0
 		local slide = 1 - math.exp(-Tune.SLIDE * dt)
 		for _, glyph in order do
 			local state = glyph.State
@@ -820,6 +823,11 @@ function WorldWords.new(options: TOptions): TWords
 				if glyph.State ~= "Hidden" then return true end
 			end
 			return false
+		end,
+		SetSeen = function(isNow: boolean)
+			if isNow == isSeen then return end
+			isSeen = isNow
+			if isNow and isShown then wake() end
 		end,
 		Destroy = function()
 			isDestroyed = true

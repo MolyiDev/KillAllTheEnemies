@@ -16,6 +16,7 @@ local VipController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Con
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
+local EmoteToastController = require(script.Parent.EmoteToastController)
 local HeadTagController = require(script.Parent.HeadTagController)
 local LobbyController = require(script.Parent.LobbyController)
 local RangeController = require(script.Parent.RangeController)
@@ -43,12 +44,15 @@ local state: Types.TPlayerListState = {
 	EnteredAt = LobbyController.EnteredAt,
 	Away = LobbyController.Away,
 	Landing = LobbyController.Landing,
-	-- The lobby's cards on the right, a title won's toast and a free trial's, which stand where the gift's does, and the
+	-- The lobby's cards on the right, a title won's toast, an emote's and a free trial's, which stand where the gift's does, and the
 	-- Starter Pack's badge.
 	RightCardTop = function(): number?
 		local top = LobbyController.RightCardTop()
 		if TitleToastController.IsShowing() then
 			top = if top then math.min(top, TitleToastController.TOP) else TitleToastController.TOP
+		end
+		if EmoteToastController.IsShowing() then
+			top = if top then math.min(top, EmoteToastController.TOP) else EmoteToastController.TOP
 		end
 		if TrialsController.IsShowing() then
 			top = if top then math.min(top, TrialsController.TOP) else TrialsController.TOP

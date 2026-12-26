@@ -20,15 +20,15 @@ StallCore.Tune = table.freeze({
 	-- How many of each good one player may buy in a rest: every player sees the same stock and buys their own copies.
 	STOCK = 2,
 	-- Prices in waves of one player's Gold at the rest's wave (ChestsCore.WaveGold), rounded to PRICE_STEP: a relic by
-	-- its rarity at a chest's price for it (a Wooden chest is 1.5 waves for a Common, a gamble at the same price), an
+	-- its rarity at a chest's price for it (a Wooden chest is 0.75 waves for a Common, a gamble at the same price), an
 	-- upgrade card by its rarity, an ability by the charge.
 	RELIC_WAVES = table.freeze({
-		[ERarities.Common] = 1.5,
-		[ERarities.Uncommon] = 2.2,
-		[ERarities.Rare] = 3.3,
-		[ERarities.Epic] = 6,
-		[ERarities.Legendary] = 10.5,
-		[ERarities.Mythic] = 16,
+		[ERarities.Common] = 0.75,
+		[ERarities.Uncommon] = 1.1,
+		[ERarities.Rare] = 1.65,
+		[ERarities.Epic] = 3,
+		[ERarities.Legendary] = 5.25,
+		[ERarities.Mythic] = 8,
 	}),
 	CARD_WAVES = table.freeze({
 		[ERarities.Common] = 1,

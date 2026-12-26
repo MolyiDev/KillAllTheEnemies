@@ -44,7 +44,7 @@ class Studio:
             )
         except FileNotFoundError:
             raise SystemExit(f"{COMMAND} not found: it lives in ~/.local/bin (dotfiles)")
-        self.calls = 0
+        self.calls, self.place_id = 0, place_id
         self.request("initialize", {
             "protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "studio_mcp.py", "version": "1"},
         })
@@ -103,6 +103,45 @@ class Studio:
     def mode(self):
         found = re.search(r"Current Studio Mode: (\w+)", self.call("get_studio_state"))
         return found.group(1) if found else "?"
+
+    def play(self):
+        """Starts a playtest. The tool's own start can jam ("Start play hasn't finished yet" to every call, the mode
+        staying Edit): StudioTestService's is then used, and stop() ends whichever it was."""
+        self.is_test = False
+        try:
+            self.call("start_stop_play", {"is_start": True})
+            return
+        except SystemExit as reason:
+            if "hasn't finished yet" not in str(reason) or self.mode() != "Edit":
+                raise
+        self.is_test = True
+        self.luau('task.spawn(function() game:GetService("StudioTestService"):ExecutePlayModeAsync({}) end)')
+
+    def stop(self):
+        """Ends the playtest play() started: on a connection of its own if this one was cut off in the middle of an answer."""
+        try:
+            self.end_play()
+            if self.mode() == "Edit":
+                return
+        except (SystemExit, ValueError, OSError):
+            pass
+        fresh = Studio(self.place_id)
+        fresh.is_test = getattr(self, "is_test", False)
+        fresh.end_play()
+
+    def end_play(self):
+        if not getattr(self, "is_test", False):
+            self.call("start_stop_play", {"is_start": False})
+            return
+        try:
+            self.luau('game:GetService("StudioTestService"):EndTest(1)', "Server")
+        except SystemExit:
+            pass  # its answer goes with the playtest
+        for _ in range(30):
+            if self.mode() == "Edit":
+                return
+            time.sleep(1)
+        raise SystemExit("the playtest did not end")
 
     def luau(self, code, datamodel="Edit"):
         text = self.call("execute_luau", {"code": WRAP % (code, OPEN, CLOSE), "datamodel_type": datamodel})

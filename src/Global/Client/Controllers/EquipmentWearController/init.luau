@@ -31,6 +31,7 @@ local championAura = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Util
 local doomFx = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.doomFx)
 local targetHits = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.targetHits)
 local toyParade = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.toyParade)
+local animalBox = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.animalBox)
 local wornLooks = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.wornLooks)
 local Brood = require(script.Brood)
 local Crown = require(script.Crown)
@@ -61,6 +62,8 @@ local ServerNetworkEquipment = NetworkMeta.Server.Equipment
 local LocalPlayer = Players.LocalPlayer
 
 local PIECES = DataCore.Equipment.ById
+-- The Animal Box look the Bats aura is.
+local BATS = "BatSwarm"
 -- What a Gargoyle's cast borrows on a body wearing no wings (WingsCue).
 local LENT_WINGS = EquipmentCore.LookByName["Stone Wings"]
 
@@ -294,6 +297,7 @@ end
 -- `character` took a blow worth `share` of their health: the moving parts of what they wear flinch (the bull's tail
 -- tucks in).
 function EquipmentWearController.Flinch(character: Model, share: number)
+	animalBox.Cue(character, "Hit")
 	local wearer = wearers[character]
 	if not wearer then return end
 	local now = os.clock()
@@ -544,7 +548,9 @@ function EquipmentWearController.StageAura(
 		local folder = wornLooks.Of(copy) or copy
 		worn = {
 			Kind = kind,
-			Aura = if kind == "Lich" or kind == "Collector"
+			Aura = if kind == "Lich"
+					or kind == "Collector"
+					or kind == "Bats"
 				then nil
 				else championAura.Wear(kind, copy, equipmentPieces.BodyScale(copy), folder),
 			Parade = if kind == "Collector"
@@ -834,6 +840,12 @@ local function stop(worn: TWorn)
 	moving[#moving] = nil
 end
 
+-- The Animal Box look `look` is (TCosmetic.Animal), nil for any other.
+local function animalOf(look: EquipmentCore.TLook): string?
+	local cosmetic = look.Cosmetic
+	return if cosmetic then cosmetic.Animal else nil
+end
+
 local function destroy(worn: TWorn)
 	stop(worn)
 	local rig = worn.Rig
@@ -841,6 +853,8 @@ local function destroy(worn: TWorn)
 	for _, part in worn.Parts do
 		part.Accessory:Destroy()
 	end
+	local animal = animalOf(worn.Look)
+	if animal then animalBox.Shed(worn.Character, animal) end
 end
 
 -- Hides the avatar's accessories under the pieces on, coming on and still flicking off, and shows the rest: a hat
@@ -854,6 +868,8 @@ local function cover(wearer: TWearer)
 			sitsOn[part.Attachment.Name] = true
 			if isCovering then attachments[part.Attachment.Name] = true end
 		end
+		-- An animal worn as a hat covers what a hat does.
+		if isCovering and animalOf(worn.Look) and worn.Look.Place == "Head" then attachments.HatAttachment = true end
 	end
 	for _, worn in wearer.Worn do
 		mark(worn)
@@ -893,7 +909,9 @@ local function putOn(wearer: TWearer, look: EquipmentCore.TLook, isMoved: boolea
 	local values, key = adjustOf(wearer.Player, look)
 	local adjust, size, spread = EquipmentCore.AdjustFrame(values, wearer.Scale)
 	local parts = {}
-	for _, accessory in equipmentPieces.CloneModel(look.ModelName) do
+	local animal = animalOf(look)
+	if animal then animalBox.Wear(wearer.Character, animal, wearer.Folder, wearer.Scale) end
+	for _, accessory in if animal then {} else equipmentPieces.CloneModel(look.ModelName) do
 		local part = equipmentPieces.Attach(wearer.Character, accessory, wearer.Folder, adjust, size, spread)
 		if part then
 			table.insert(parts, part)
@@ -953,6 +971,7 @@ local function takeOffAura(wearer: TWearer, isInstant: boolean)
 	if wearer.AuraKind == "Lich" then doomFx.Aura(wearer.Character, false) end
 	if wearer.Aura then championAura.Shed(wearer.Aura) end
 	if wearer.Parade then toyParade.Shed(wearer.Parade, isInstant) end
+	if wearer.AuraKind == "Bats" then animalBox.Shed(wearer.Character, BATS) end
 	wearer.AuraKind, wearer.Aura, wearer.Parade = nil, nil, nil
 end
 
@@ -976,6 +995,8 @@ local function refreshAura(wearer: TWearer)
 		if kind == "Collector" then
 			wearer.Parade = toyParade.Wear(wearer.Character, wearer.Scale, false)
 			warmAssets.Collector()
+		elseif kind == "Bats" then
+			animalBox.Wear(wearer.Character, BATS, wearer.Folder, wearer.Scale)
 		elseif kind and kind ~= "Lich" then
 			wearer.Aura = championAura.Wear(kind, wearer.Character, wearer.Scale, wearer.Folder)
 		end
@@ -991,7 +1012,7 @@ local function refresh(wearer: TWearer, isMoved: boolean)
 	local wanted: { [number]: EquipmentCore.TLook } = {}
 	for _, lookId in drawnIds[wearer.Player] or {} do
 		local look = EquipmentCore.LookById[lookId]
-		if look and look.ModelName ~= "" then wanted[lookId] = look end
+		if look and (look.ModelName ~= "" or animalOf(look)) then wanted[lookId] = look end
 	end
 
 	local now = os.clock()
@@ -1077,6 +1098,7 @@ end
 -- again, but a crown's, which follows its piece's size itself.
 local function resize(wearer: TWearer, scale: number)
 	wearer.Scale = scale
+	animalBox.Resize(wearer.Character, scale)
 	for _, worn in wearer.Worn do
 		local adjust, size, spread = EquipmentCore.AdjustFrame(adjustOf(wearer.Player, worn.Look), scale)
 		for _, part in worn.Parts do
@@ -1247,6 +1269,7 @@ local function frame(dt: number)
 	returnLent(now)
 	hideOwn()
 	stepJoints(dt, now)
+	animalBox.Step(dt)
 	feedAuras(dt)
 	paintPass(now)
 end

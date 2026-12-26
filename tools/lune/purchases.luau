@@ -8,6 +8,7 @@
 local fs = require("@lune/fs")
 local luau = require("@lune/luau")
 local process = require("@lune/process")
+local serde = require("@lune/serde")
 
 local ROOT = process.args[1]
 local RUNS = tonumber(process.args[2]) or 300
@@ -15,7 +16,9 @@ local OTHER = process.args[3]
 local H = require("./harness")(ROOT)
 local ShopCore = H.require("ReplicatedStorage/GlobalShared/Core/ShopCore")
 local RunProductsCore = H.require("ReplicatedStorage/GlobalShared/Core/RunProductsCore")
+local EmotesCore = H.require("ReplicatedStorage/GlobalShared/Core/EmotesCore")
 local EquipmentCore = H.require("ReplicatedStorage/GlobalShared/Core/EquipmentCore")
+local EGiftResult = H.require("ReplicatedStorage/Types/Enums/EGiftResult")
 local EProducts = H.require("ReplicatedStorage/Types/Enums/EProducts")
 
 local PACKAGE = "Packages/_Index/anthony0br_documentservice@1.2.2/documentservice/target/roblox"
@@ -70,6 +73,10 @@ function World.new(hasPoll: boolean?)
 		Passes = {},
 		-- Passes on a free trial: Active, not Owned.
 		Trials = {},
+		-- Who is no friend of anybody's, by user id; everybody else is everybody's.
+		Strangers = {},
+		-- Whom Roblox restricts paid random items for, by user id.
+		Restricted = {},
 		-- MarketplaceService has GetPassOwnershipAsync (set before Start), and whether it errors.
 		CanTellTrials = false,
 		IsOwnershipDown = false,
@@ -284,6 +291,8 @@ function World:Start(isMatch: boolean?)
 		Players = {},
 		Closers = {},
 		Logs = {},
+		Topics = {},
+		GiftResults = {},
 		IsMatch = isMatch == true,
 		IsRunning = isMatch == true,
 		Run = 1,
@@ -323,6 +332,31 @@ function World:Start(isMatch: boolean?)
 	end
 	local services = {
 		MarketplaceService = server.Marketplace,
+		-- Told to every server up, as Roblox does, half a second later.
+		MessagingService = {
+			PublishAsync = function(_, topic, data)
+				for _, other in self.Servers do
+					local heard = other.Topics[topic]
+					if not heard or other.IsDead then continue end
+					other.Task.delay(0.5, heard, { Data = data })
+				end
+			end,
+			SubscribeAsync = function(_, topic, fn)
+				server.Topics[topic] = fn
+			end,
+		},
+		UserService = {
+			GetUserInfosByUserIdsAsync = function(_, userIds)
+				task.wait(0.05)
+				return { { Id = userIds[1], Username = `P{userIds[1]}`, DisplayName = `P{userIds[1]}` } }
+			end,
+		},
+		TeleportService = { TeleportInitFailed = signalOf(task) },
+		HttpService = {
+			JSONEncode = function(_, value)
+				return serde.encode("json", value)
+			end,
+		},
 		DataStoreService = {
 			GetDataStore = function(_, name)
 				return dataStoreOf(self, server, task, name)
@@ -332,15 +366,16 @@ function World:Start(isMatch: boolean?)
 			end,
 		},
 		RunService = {
+			Heartbeat = { Connect = function() end },
 			IsStudio = function()
 				return false
 			end,
 		},
 		PolicyService = {
-			GetPolicyInfoForPlayerAsync = function()
+			GetPolicyInfoForPlayerAsync = function(_, player)
 				task.wait(0.05)
 				if self.Now < self.PolicyDownUntil then error("500: no policy", 0) end
-				return { ArePaidRandomItemsRestricted = false }
+				return { ArePaidRandomItemsRestricted = self.Restricted[player.UserId] == true }
 			end,
 		},
 		Players = {
@@ -387,6 +422,11 @@ function World:Start(isMatch: boolean?)
 						Fire = function(player, productId, gems)
 							local card = { UserId = player.UserId, ProductId = productId, Gems = gems, At = self.Now }
 							table.insert(self.Cards, card)
+						end,
+					},
+					GiftResult = {
+						Fire = function(_, _, name, result)
+							table.insert(server.GiftResults, { Name = name, Result = result })
 						end,
 					},
 				}, { __index = silent }),
@@ -504,6 +544,7 @@ function World:Start(isMatch: boolean?)
 	server.Purchases = load(proxyOf(SERVICES .. "PurchasesService"))
 	server.Shop = load(proxyOf(SERVICES .. "ShopService"))
 	server.Trials = load(proxyOf("ServerScriptService/GlobalServer/Utils/passTrials"))
+	if self.HasEmotes then load(proxyOf(SERVICES .. "EmotesService")) end
 	server.Modules = modules
 	-- The console's `gift`, its commands kept as they are registered (what it only tells is silent).
 	server.LoadGift = function()
@@ -649,6 +690,10 @@ function World:Join(server: any, userId: number)
 		table.insert(server.Logs, `kicked: {why}`)
 		self:Leave(server, userId)
 	end
+	player.IsFriendsWithAsync = function(_, otherId)
+		server.Task.wait(0.05)
+		return not self.Strangers[otherId]
+	end
 	player.GetPropertyChangedSignal = function()
 		return signalOf(server.Task)
 	end
@@ -674,7 +719,7 @@ end
 -- `giver` picks `receiver` for a gift of `offer` and, once the dialog is up, buys it `afterSeconds` later.
 function World:Gift(server: any, giver: number, receiver: number, offer: any)
 	server.Prompted = nil
-	server.Task.spawn(server.Net.Handlers.Gift, server.Players[giver], table.find(ShopCore.OFFERS, offer), receiver)
+	server.Task.spawn(server.Net.Handlers.Gift, server.Players[giver], ShopCore.IndexOf[offer.Name], receiver)
 end
 
 function World:StorePath(userId: number): string
@@ -1212,6 +1257,28 @@ case("Outfit slots up to the last, and one past it (EquipmentService itself)", f
 	)
 end)
 
+case("Slots of the emote wheel up to the last, and one past it (EmotesService itself)", function()
+	local world = World.new()
+	world.HasEmotes = true
+	local server = world:Start()
+	world:Join(server, A)
+	world:Run(5)
+	local receipts = {}
+	local sold = EmotesCore.SLOTS - EmotesCore.FREE_SLOTS
+	for index = 1, sold + 1 do
+		receipts[index] = world:Buy(server, A, EProducts.EmoteSlot)
+		server.DialogClosed:Fire(A, EProducts.EmoteSlot, true)
+		world:Run(8)
+	end
+	for _, err in server.Errors do
+		check(false, err)
+	end
+	local slots = EmotesCore.SlotsOf(world:Stored(A).Emotes)
+	check(slots == EmotesCore.SLOTS, `{slots} slots`)
+	check(#world.Cards == 1 and world.Cards[1].ProductId == EProducts.EmoteSlot, "not told once")
+	settled(world, `{sold} slots opened, one more paid`, receipts, 0, ShopCore.RobuxToGems(EmotesCore.SLOT_ROBUX))
+end)
+
 case("The console's `gift everything`: all of it once, no Gems paid in place of a thing, nothing put on", function()
 	local world = World.new()
 	world.HasEquipment = true
@@ -1312,6 +1379,165 @@ case("A gift, and the server they are both on crashing at each step", function()
 		local after = step * 0.05
 		giftCase(after, if step % 20 == 0 then string.format("crashed %.1f s after paying", after) else nil)
 	end
+end)
+
+-- What the giver was last told of a gift (EGiftResult), nil for nothing yet.
+local function lastResult(server: any): number?
+	local last = server.GiftResults[#server.GiftResults]
+	return if last then last.Result else nil
+end
+
+-- `A` in a server, `B` (who has played and left) nowhere, or in a lobby of their own.
+local function apart(isElsewhere: boolean?): (any, any, any)
+	local world = World.new()
+	world:Settle({ B })
+	local server = world:Start()
+	world:Join(server, A)
+	local other = if isElsewhere then world:Start() else nil
+	if other then world:Join(other, B) end
+	world:Run(10)
+	return world, server, other
+end
+
+local function boxOf(world: any): { any }
+	return world.Data[`{string.gsub(world:StorePath(B), "/.*", "")}_Gifts/User_{B}`] or {}
+end
+
+case("A gift to a friend who is not in the server: who may be sent one", function()
+	local world, server = apart()
+	world:Gift(server, A, B, SMALL)
+	world:Run(3)
+	check(server.Prompted ~= nil, "an absent friend's gift was never prompted")
+
+	world.Strangers[B] = true
+	world:Gift(server, A, B, SMALL)
+	world:Run(3)
+	check(server.Prompted == nil and lastResult(server) == EGiftResult.Left, "sent to somebody who is no friend")
+	world.Strangers[B] = nil
+
+	world:Gift(server, A, 77, SMALL)
+	world:Run(3)
+	check(server.Prompted == nil and lastResult(server) == EGiftResult.NeverPlayed, "sent to one who never played")
+
+	for _, bad in { 0 / 0, -5, 1.5, math.huge } do
+		world:Gift(server, A, bad, SMALL)
+		world:Run(3)
+		check(server.Prompted == nil and lastResult(server) == EGiftResult.Left, `{bad} was taken for a player`)
+	end
+	for _, err in server.Errors do
+		check(false, err)
+	end
+	print("    a friend who has played: prompted; a stranger, a newcomer, a made up id: refused")
+end)
+
+case("A paid random item as a gift: only for somebody who may have it, here or away, and never paid as Gems", function()
+	local luck = ShopCore.ByName.Luck
+	local function ask(world: any, server: any): (boolean, number?)
+		world:Gift(server, A, B, luck)
+		world:Run(8)
+		return server.Prompted ~= nil, lastResult(server)
+	end
+
+	local world, server = apart()
+	check(world:Stored(B).IsRandomRestricted == false, "Roblox's word is not in their save")
+	check(ask(world, server), "refused for a friend away who may have it")
+	world:Buy(server, A, luck.GiftProductId)
+	world:Run(20)
+	world:Settle({ A, B })
+	local stored = world:Stored(B)
+	check(stored.Entitlements.Luck == true and stored.Gems == 0, "a friend away did not get the pass itself")
+
+	-- Restricted: away, and in the giver's server.
+	world = World.new()
+	world.Restricted[B] = true
+	world:Settle({ B })
+	server = world:Start()
+	world:Join(server, A)
+	world:Run(10)
+	local isAsked, result = ask(world, server)
+	check(not isAsked and result == EGiftResult.NotAllowed, "sold for a friend away who may not have it")
+	world:Join(server, B)
+	world:Run(10)
+	isAsked, result = ask(world, server)
+	check(not isAsked and result == EGiftResult.NotAllowed, "sold for somebody here who may not have it")
+
+	-- A save from before the word was kept.
+	world, server = apart()
+	world.Data[world:StorePath(B)].data.IsRandomRestricted = nil
+	isAsked, result = ask(world, server)
+	check(not isAsked and result == EGiftResult.NotAllowed, "sold with nothing known of them")
+
+	-- The giver restricted.
+	world = World.new()
+	world.Restricted[A] = true
+	world:Settle({ B })
+	server = world:Start()
+	world:Join(server, A)
+	world:Run(10)
+	isAsked, result = ask(world, server)
+	check(not isAsked and result == EGiftResult.NotAllowed, "sold to a giver who may not buy it")
+	print("    allowed: the pass itself; restricted, unknown, or a restricted giver: refused before paying")
+end)
+
+case("A gift to a friend offline, the giver's server crashing at each step: theirs as they next join, once", function()
+	for step = 0, 32 do
+		local world, server = apart()
+		world:Gift(server, A, B, SMALL)
+		world:Run(3)
+		local receipt = world:Buy(server, A, SMALL.GiftProductId)
+		if step > 0 then
+			world:Run(step * 0.25)
+			world:Crash(server)
+		else
+			world:Run(30)
+			check(lastResult(server) == EGiftResult.Sent, "the giver was not told")
+			check(server.GiftResults[#server.GiftResults].Name == `P{B}`, "the giver was not told who")
+			check(#boxOf(world) == 1 and world:Stored(B).Gems == 0, "it did not wait in the inbox")
+		end
+		world:Settle({ A, B })
+		check(receipt.IsTold, "never answered")
+		check(world:Stored(A).Gems == 0 and world:Stored(B).Gems == SMALL_GEMS, `step {step}: not exactly theirs`)
+		check(#boxOf(world) == 0, "the inbox still holds it")
+	end
+end)
+
+case("A gift to a friend in another lobby: there while they stand in it", function()
+	local world, server, other = apart(true)
+	world:Gift(server, A, B, SMALL)
+	world:Run(3)
+	local receipt = world:Buy(server, A, SMALL.GiftProductId)
+	world:Run(20)
+	check(other.Database.Get(other.Players[B]).Gems == SMALL_GEMS, "they have nothing 20 s later")
+	world:Settle({ A, B })
+	check(receipt.IsTold and world:Stored(B).Gems == SMALL_GEMS, "not granted exactly once")
+end)
+
+case("Slots and black market weapons as gifts, and one more than can be held", function()
+	local LoadoutCore = H.require("ReplicatedStorage/GlobalShared/Core/LoadoutCore")
+	local slot, weapon = ShopCore.ByName.EmoteSlot, ShopCore.ByName.Whip
+	local world, server = apart()
+	-- Both paid for before the first is in their save, so the second finds the weapon owned.
+	for _, offer in { slot, weapon, weapon } do
+		world:Gift(server, A, B, offer)
+		world:Run(8)
+		check(server.Prompted ~= nil and server.Prompted.ProductId == offer.GiftProductId, `{offer.Name}: not prompted`)
+		world:Buy(server, A, offer.GiftProductId)
+		world:Run(20)
+	end
+	world:Settle({ A, B })
+	local stored = world:Stored(B)
+	check(EmotesCore.SlotsOf(stored.Emotes) == EmotesCore.FREE_SLOTS + 1, "the emote slot is not open")
+	check(LoadoutCore.LevelOf(stored.Loadout.Owned, LoadoutCore.ByName.Whip) == 1, "the weapon is not theirs")
+	print(`    a slot, a weapon, and the same weapon again: {stored.Gems} Gems in its place`)
+	check(stored.Gems == ShopCore.RobuxToGems(weapon.Robux), "the second weapon was not paid as its Robux")
+	check(world:Stored(A).Gems == 0, "the giver was paid")
+
+	server = world:Start()
+	world:Join(server, A)
+	world:Run(10)
+	world:Gift(server, A, B, weapon)
+	world:Run(3)
+	check(server.Prompted == nil and lastResult(server) == EGiftResult.HasIt, "a weapon they own was sold")
 end)
 
 case("A game pass with Gems in it: the server crashes after the grant, then it syncs on every load", function()

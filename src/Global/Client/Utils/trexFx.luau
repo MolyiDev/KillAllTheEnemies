@@ -2398,7 +2398,7 @@ local function stepMaw()
 		if not isMawShown then return end
 		isMawShown = false
 		for _, mover in mawMovers do
-			mover.Joint.Transform = motorParts.PARK
+			motorParts.Hide(mover)
 		end
 		return
 	end
@@ -2630,7 +2630,7 @@ local function drawStrand(strand: TStrand)
 		local mesh = link.Mesh
 		if not mesh then continue end
 		if length < 0.01 then
-			link.Joint.Transform = motorParts.PARK
+			motorParts.Hide(link)
 			continue
 		end
 		local across = strandWidths[index]

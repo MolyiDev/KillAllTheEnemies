@@ -38,6 +38,8 @@ switches the place's Lighting (Medium: SunRays, DepthOfField off; Low: Bloom, sh
   its own: every client downloaded all 2,397 at the join, performance/load-2026-12-13): `SoundsCore` fills it in from
   `GlobalShared.Utils.soundIds` as it is warmed, looked up or played, so a cue is reached only through `SoundsCore`, and
   `warmAssets` fetches only what comes next (the held and next ladder gun, the events in play, the next boss).
+- **Jointed parts (Motor6D) that stand in the world by the hundred go in a Model**, never straight in a Folder or Workspace: loose, the engine
+  rebuilds all of them together, parked ones too (45 to 180 ms about once a second, 1 ms in a Model; performance/17). `motorParts` does it.
 - **What a scene or a boss needs is built before it, and goes after it, a few pieces a frame** (performance/bench, the T-Rex's scenes): pools by
   `motorParts.Warm` / `brokenFloor.Warm` / a kit's `WarmFloor` while `nextBoss` leads to him, a scene's parts parked at its end and destroyed a dozen a frame,
   the next scene's fetch 1.5 s later. A scene that begins on a cut takes the HUD out with `UiFade.Cut`, never the fade (its groups are a long frame each way).
@@ -49,6 +51,9 @@ switches the place's Lighting (Medium: SunRays, DepthOfField off; Low: Bloom, sh
   `StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock` everywhere**: each require path is a copy of its own at
   run time, and the rate `GraphicsQualityController` once set on its own copy stepped nothing else (performance/phone,
   round 13).
+- **Fetching a sound costs a phone's fight** (15 ms a frame at full pace, `turns/` 2026-12-25; a phone keeps 30 to 200 of
+  1,650): `warmAssets` holds its queue back while monsters are about on Low (`HEAR`). A set about to be heard is asked for
+  by name (`warmAssets.Next`), never by a `Refresh` on a timer.
 - **A stream of world cues plays on kept voices** (`SoundsCore`: a Crowd clip's one-shots, `crowdVoice`; pools for
   what fires many times a frame), never a Sound cloned and played each time: on a phone each fresh clone loads its
   audio again, and the engine's sound step went 5-6 ms -> 0.4 ms (performance/phone). Below High the Crowd bus is held
@@ -56,6 +61,9 @@ switches the place's Lighting (Medium: SunRays, DepthOfField off; Low: Bloom, sh
 - **Every particle burst goes through `fxBudget.Emit(emitter, count, at?)`**, never `emitter:Emit`: scaled by tier,
   thinned with distance from the camera's focus (none behind it), spent from one estimate of live burst particles.
   Ground warnings (`telegraphFx`) stay out: a warning is the hitbox. VFX.md section 5.
+- **A body is never shown in the frame its clip starts in**: the Animator runs after that frame is drawn, so it stands in its rest pose for it (the red
+  Queen on the floor, then up on her thread). Start the clip ahead with the body unseen, or hold it under the floor until `GlobalClient/Utils/isPosed`
+  says the clip is on it. `EnemiesController` places after the Animator (PreSimulation), so a clip played there from an event or PreRender is on in time.
 - **An emitter moved and fired twice in one frame draws only one of the bursts**, and ror and ree draw both: a boss kit
   throws through `Client/Utils/kitLayers` (`Place`), anything else takes its copies in turn.
 - **A joint that moves every frame is moved by a Motor6D's `Transform`, never its `C0` or `C1`**: a `C0`/`C1` write

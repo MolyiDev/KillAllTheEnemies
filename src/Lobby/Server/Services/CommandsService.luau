@@ -477,14 +477,9 @@ end
 
 -- Finishes the story up to its mission number `last`: each one's goal, and its boss killed on Normal.
 local function finishStory(profile: TProfile.TProfile, last: number)
-	local bests = profile.DifficultyBest or {}
 	for index = 1, last do
-		local name = MissionsCore.STORY[index].Name
-		local key = MapsCore.DifficultyKey(name, MapsCore.DIFFICULTIES[1])
-		bests[key] = math.max(bests[key] or 0, MapsCore.BossBest(1))
-		MissionsCore.Mark(profile, name, "IsDone")
+		savedThings.FinishMission(profile, MissionsCore.STORY[index])
 	end
-	profile.DifficultyBest = bests
 end
 
 -- Does to the runner what paying for `mission` does, whether or not its product is made.
@@ -640,7 +635,7 @@ end
 local function titleNamed(written: string): TitlesCore.TTitle?
 	local wanted = string.gsub(string.lower(written), "%s", "")
 	for _, entry in TitlesCore.TITLES do
-		if string.gsub(string.lower(entry.Name), "%s", "") == wanted then return entry end
+		if TitlesCore.WordOf(entry) == wanted then return entry end
 	end
 
 	return nil
@@ -724,7 +719,7 @@ end
 
 -- `tutorial on` puts you back where the tutorial's run leaves a new player, its two gifts not had yet, and plays the
 -- lobby's part of it (LobbyTutorialService); `tutorial off` ends it. `tutorial run` plays all of it as a new player does:
--- sent to its run from here (a live server only), and back to the gifts.
+-- sent to its run from here, and back to the gifts.
 local function registerTutorial()
 	Conch.register("tutorial", {
 		permissions = { PERMISSION_DEV },
@@ -771,10 +766,7 @@ local function registerTutorial()
 			if not isDone then return end
 			local player = commandContext.Player()
 			if isRun and not (player and LobbyTutorialService.Send(player)) then
-				commandContext.Log(
-					"error",
-					"Nowhere to send you: Studio cannot teleport, or you are on your way already."
-				)
+				commandContext.Log("error", "Nowhere to send you, or you are on your way already.")
 				return
 			end
 			commandContext.Log(
@@ -790,6 +782,7 @@ end
 
 -- A weapon or class given or taken from here or from the admin panel: the lobby's screens and the class worn follow.
 SaveCommandsService.OnChanged:Connect(syncAll)
+SaveCommandsService.OnMissionsChanged:Connect(LobbyService.SendMapRecords)
 
 CommandsService.OnStart = function()
 	registerWeapon()

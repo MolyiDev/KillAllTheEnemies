@@ -149,8 +149,8 @@ export type TSpec = {
 	-- not the one on show; whatever lights the button that opens the screen must light a tab here too.
 	IsWaiting: ((index: number) -> boolean)?,
 	-- What a calling tab wears, as its screen's button does: "New" (the default) the "!", "Upgrade" the up arrow, its
-	-- glow in the arrow's gold.
-	WaitingKind: Notice.TKind?,
+	-- glow in the arrow's gold. By tab where they differ.
+	WaitingKind: (Notice.TKind | (index: number) -> Notice.TKind)?,
 	IsLive: (() -> boolean)?,
 	-- Optional: the UI clock stamp something last flew into tab `index` (the lab's potions and souls): its glyph punches.
 	LandedAt: ((index: number) -> number)?,
@@ -353,7 +353,9 @@ local function tab(
 	local color = function(): Color3
 		return Palette.Lavender:Lerp(Palette.Pink, math.clamp(picked(), 0, 1))
 	end
-	local callColor = if spec.WaitingKind == "Upgrade" then Palette.Gold else Palette.Pink
+	local given = spec.WaitingKind
+	local waitingKind: Notice.TKind = if type(given) == "function" then given(index) else given or "New"
+	local callColor = if waitingKind == "Upgrade" then Palette.Gold else Palette.Pink
 	local calling = Hand.Spring(function(): number
 		return if isCalling() then 1 else 0
 	end, Timing.PICK_PERIOD)
@@ -421,7 +423,7 @@ local function tab(
 		-- Here rather than on the button: it rides the hand's scale over the glider too.
 		if spec.IsWaiting
 			then Notice.Build({
-				Kind = spec.WaitingKind or "New",
+				Kind = waitingKind,
 				Size = Layout.NOTICE,
 				IsShown = function(): boolean
 					return spec.IsOpen() and hasLanded() and isCalling()

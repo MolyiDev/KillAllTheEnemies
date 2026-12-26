@@ -277,7 +277,7 @@ local function column(mover: motorParts.TMover, ground: Vector3, width: number)
 end
 
 local function park(mover: motorParts.TMover)
-	mover.Joint.Transform = motorParts.PARK
+	motorParts.Hide(mover)
 end
 
 local function throwBricks(ground: Vector3, floor: BasePart?, count: number, distance: number)

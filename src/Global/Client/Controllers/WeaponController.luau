@@ -454,7 +454,7 @@ end
 
 -- Whether the fire button is held (a key, a pad's trigger or the touch fire button): a mounted gun's trigger.
 function WeaponController.IsTriggerHeld(): boolean
-	return isTriggerDown or WeaponController.IsTouchTriggerDown
+	return (isTriggerDown or WeaponController.IsTouchTriggerDown) and not CameraController.IsPointing
 end
 
 -- The ray through the crosshair (a free cursor's point, or the screen's centre): where it starts and its unit
@@ -1118,7 +1118,9 @@ local function drawShot(
 	muzzle: Attachment?
 )
 	local isOwn = shooter == selfCharacter
+	debug.profilebegin("Weapon.sound")
 	playSound(gun.Sound, from, isOwn)
+	debug.profileend()
 	if gun.CycleSound then
 		pendingSounds[#pendingSounds + 1] = {
 			At = os.clock() + (gun.CycleDelay or Tune.CYCLE_DELAY),
@@ -1143,7 +1145,9 @@ local function drawShot(
 	if toTarget.Magnitude < 0.5 then return end
 	local direction = toTarget.Unit
 	local pellets = math.min(gun.Pellets, GunsCore.Tune.MAX_PELLETS)
+	debug.profilebegin("Weapon.gather")
 	gatherDrawnBodies(eye, direction, gun.Range)
+	debug.profileend()
 	GunsCore.PelletDirections(
 		direction,
 		seed,
@@ -1198,7 +1202,9 @@ local function drawShot(
 			to, wall, body, bossBody, bossDistance = magnet.Middle, nil, magnet.Body, 0, 0
 			passCount = 0
 		else
+			debug.profilebegin("Weapon.castLine")
 			to, wall, body, bossBody, bossDistance = castLine(eye, unit, gun.Range, pierce)
+			debug.profileend()
 		end
 		if wall and body == 0 and domes.IsAny() then
 			local delay = if gun.ProjectileSpeed then (to - eye).Magnitude / gun.ProjectileSpeed else nil
@@ -1347,8 +1353,12 @@ local function shoot(held: TData.TGun, character: Model, tool: Tool, head: Vecto
 	else
 		local muzzle = ViewmodelController.GetMuzzle() or getMuzzle(tool)
 		local from = if muzzle then muzzle.WorldPosition else head
+		debug.profilebegin("Weapon.drawShot")
 		drawShot(gun, character, from, head, target, shotCount, isClose, isFocused, muzzle)
+		debug.profileend()
+		debug.profilebegin("Weapon.muzzle")
 		if muzzle then muzzleFlash(gun, muzzle, isClose) end
+		debug.profileend()
 	end
 	-- A beam lighting punches the view as a heavy shot does; its ticks after are a stream's rumble.
 	if gun.IsBeam and not wasBeaming and laserFx.IsOn(character) then
@@ -1646,8 +1656,9 @@ local function step(dt: number)
 	end
 
 	local head = (root :: BasePart).Position + Vector3.yAxis * GunsCore.Tune.EYE_HEIGHT
-	-- A cutscene's camera is no aim: the gun points the way the body faces, and the body is left as the scene stood it.
-	if CameraController.IsScripted() then
+	-- A cutscene's camera is no aim: the gun points the way the body faces, and the body is left as the scene stood it. Nor
+	-- is one its player turns round their own emote.
+	if CameraController.IsScripted() or CameraController.IsFacingHeld then
 		local ahead = head + (root :: BasePart).CFrame.LookVector * Vector3.new(1, 0, 1) * Tune.SCENE_AIM_DISTANCE
 		BodyPoseController.Target = ahead
 		ViewmodelController.Target = ahead
@@ -1688,7 +1699,8 @@ local function step(dt: number)
 	-- A shot that charges fires as its charge ends: begun once the trigger is held and the shot is that close to
 	-- allowed (held, the shots stay FireInterval apart), given up if the trigger is let go first.
 	local charge = (gun :: TData.TGun).Charge
-	local canShoot = isFiring and isReady and WeaponController.CanFire() and not WeaponController.IsMounted
+	local mayFire = WeaponController.CanFire() and not WeaponController.IsMounted and not CameraController.IsPointing
+	local canShoot = isFiring and isReady and mayFire
 	if charge then
 		if not canShoot then
 			cancelCharge()
@@ -1713,7 +1725,7 @@ local function step(dt: number)
 		if onPress then onPress(verdict) end
 	end
 	local isTimed = isBoulder and press.ThrowAt > 0 and now >= press.ThrowAt
-	local canThrow = isTimed and isReady and WeaponController.CanFire() and not WeaponController.IsMounted
+	local canThrow = isTimed and isReady and mayFire
 	if (canShoot or canThrow) and isCharged and (now >= nextShotAt or canThrow) then
 		chargeStartedAt = nil
 		chargeOwner = nil
@@ -1730,6 +1742,7 @@ local function step(dt: number)
 		local bursts = splash ~= nil and shaped.Spell ~= "Beat" and shaped.Spell ~= "Eye"
 		-- Into an aim magnet a shot goes whole: lined up or sent where its burst does most, it went into the crowd.
 		local isMagnet = magnet.IsAimed
+		debug.profilebegin("Weapon.pickPoint")
 		local area = if bursts and not isMagnet
 			then areaPoint(
 				head,
@@ -1750,7 +1763,10 @@ local function step(dt: number)
 			elseif (gun :: TData.TGun).Lob then swept
 			elseif isSweeping() then swept
 			else lineUp(gun :: TData.TGun, head, aimPoint)
+		debug.profileend()
+		debug.profilebegin("Weapon.shoot")
 		shoot(gun :: TData.TGun, character :: Model, tool :: Tool, head, shotPoint, isTimed)
+		debug.profileend()
 	end
 end
 

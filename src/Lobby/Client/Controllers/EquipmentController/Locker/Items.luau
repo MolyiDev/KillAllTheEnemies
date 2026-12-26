@@ -180,6 +180,9 @@ local function card(
 				end,
 				ZIndex = 6,
 			}),
+			Parts.NewRibbon(function(): boolean
+				return isOwned() and Parts.IsNew(state, lookId) and dealt() >= 1
+			end),
 			Parts.Badge("Cosmetic", ItemCard.BADGE, {
 				Name = "Worn",
 				AnchorPoint = Vector2.new(0.5, 0.5),
@@ -223,8 +226,13 @@ local function grid(
 	end)
 	-- One place's grid is drawn at a time: the others' deals never run (Parts.WhileOn).
 	state = Parts.WhileOn(state, isOn)
-	-- Owned first: dealt again as ownership changes (a bundle bought from the foot).
-	local looks = Sections.LooksFor(slot, owns)
+	-- The new ones, then the owned: dealt again as ownership changes (a bundle bought from the foot), never as a new one
+	-- is seen.
+	local looks = vide.untrack(function()
+		return Sections.LooksFor(slot, owns, function(look): boolean
+			return look.Piece == nil and Parts.IsNew(state, look.Id)
+		end)
+	end)
 	local room = source(1)
 	local cards = table.create(#looks + 1)
 	local function windowHeight(): number
@@ -345,7 +353,7 @@ local function foot(
 	end)
 	local isOn = function(): boolean
 		local section = Sections.Of(state.Section())
-		-- OUTFITS and TITLES have feet of their own.
+		-- EMOTES, OUTFITS and TITLES have feet of their own.
 		return #section.Slots > 0 and (#section.Tabs == 0 or state.Tab() == "Items")
 	end
 

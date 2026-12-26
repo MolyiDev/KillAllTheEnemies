@@ -411,7 +411,7 @@ local function pageOf(
 				Icon = EIcons.Lock,
 				Text = function()
 					local shut = MissionsCore.LockOf(mission, Parts.Standing(state))
-					if shut == "Soon" then return Translate.T("COMING SOON") end
+					if shut == "Soon" then return Parts.ShutWord(mission) end
 					if shut == "Story" then return Translate.T("LOCKED") end
 					return Translate.F("LEVEL {level}", { level = mission.Level })
 				end,

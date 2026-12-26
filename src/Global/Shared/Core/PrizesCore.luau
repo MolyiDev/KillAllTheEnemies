@@ -10,12 +10,23 @@ local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
 local LoadoutCore = require(ReplicatedStorage.GlobalShared.Core.LoadoutCore)
 
-export type TKind = "Gems" | "Xp" | "Spins" | "Brews" | "Gun" | "Class" | "Equipment" | "Cosmetic" | "OutfitSlots"
+export type TKind =
+	"Gems"
+	| "Xp"
+	| "Spins"
+	| "Brews"
+	| "Gun"
+	| "Class"
+	| "Equipment"
+	| "Cosmetic"
+	| "Emote"
+	| "OutfitSlots"
+	| "EmoteSlots"
 
--- Amount for a counted kind (Gems, Xp, Spins, Brews, OutfitSlots); Name for a gun, piece or cosmetic; ClassId for a
+-- Amount for a counted kind (Gems, Xp, Spins, Brews, OutfitSlots, EmoteSlots); Name for a gun, piece, cosmetic or emote; ClassId for a
 -- class. A thing held already pays GemsIfOwned instead (a gun or a class with none set: its price; else nothing).
--- IsEquipped puts a gun given in its tier's slot, as a gun bought is, and a piece of equipment on in a slot with none or
--- everybody's own (never over one that was won).
+-- IsEquipped puts a gun given in its tier's slot, as a gun bought is. A piece or a cosmetic is never put on by being given:
+-- its receipt's EQUIP does it, or the classes screen.
 export type TPrize = {
 	Kind: TKind,
 	Amount: number?,
@@ -83,6 +94,10 @@ function PrizesCore.OutfitSlots(count: number): TPrize
 	return { Kind = "OutfitSlots", Amount = count }
 end
 
+function PrizesCore.EmoteSlots(count: number): TPrize
+	return { Kind = "EmoteSlots", Amount = count }
+end
+
 function PrizesCore.Gun(name: string, gemsIfOwned: number?, isEquipped: boolean?): TPrize
 	assert(LoadoutCore.ByName[name], `PrizesCore: no gun named {name}`)
 	return { Kind = "Gun", Name = name, GemsIfOwned = gemsIfOwned, IsEquipped = isEquipped }
@@ -94,9 +109,9 @@ function PrizesCore.Class(classId: number): TPrize
 end
 
 -- A piece of equipment, by its Name.
-function PrizesCore.Equipment(name: string, isEquipped: boolean?): TPrize
+function PrizesCore.Equipment(name: string): TPrize
 	assert(EquipmentCore.ByName[name], `PrizesCore: no piece of equipment named {name}`)
-	return { Kind = "Equipment", Name = name, IsEquipped = isEquipped }
+	return { Kind = "Equipment", Name = name }
 end
 
 -- A cosmetic (Data/Cosmetics), by its Name.
@@ -106,6 +121,14 @@ function PrizesCore.Cosmetic(name: string): TPrize
 	return { Kind = "Cosmetic", Name = name }
 end
 
+-- An emote of the wheel (Data/Emotes), by its Name.
+function PrizesCore.Emote(name: string): TPrize
+	for _, emote in DataCore.Emotes.Every do
+		if emote.Name == name then return { Kind = "Emote", Name = name } end
+	end
+	error(`PrizesCore: no emote named {name}`)
+end
+
 -- Whether a prize of `kind` is a paid random item where PolicyService restricts them (the shop pays it as Gems there).
 function PrizesCore.IsRandom(kind: TKind): boolean
 	return kind == "Spins" or kind == "Brews"
@@ -113,7 +136,12 @@ end
 
 -- Whether a prize of `kind` is counted (has an Amount, and two of it add up to one).
 function PrizesCore.IsCounted(kind: TKind): boolean
-	return kind == "Gems" or kind == "Xp" or kind == "Spins" or kind == "Brews" or kind == "OutfitSlots"
+	return kind == "Gems"
+		or kind == "Xp"
+		or kind == "Spins"
+		or kind == "Brews"
+		or kind == "OutfitSlots"
+		or kind == "EmoteSlots"
 end
 
 -- How much of `kind` the list gives.

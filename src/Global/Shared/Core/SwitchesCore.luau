@@ -17,6 +17,7 @@ export type TKind =
 	"Weapons"
 	| "Classes"
 	| "Maps"
+	| "Missions"
 	| "Difficulties"
 	| "Enemies"
 	| "Bosses"
@@ -38,6 +39,7 @@ SwitchesCore.KINDS = table.freeze({
 	"Weapons",
 	"Classes",
 	"Maps",
+	"Missions",
 	"Difficulties",
 	"Enemies",
 	"Bosses",

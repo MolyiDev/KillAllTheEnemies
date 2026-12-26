@@ -478,7 +478,10 @@ function Popup.Build(
 				return promptDim() > 0
 			end,
 		}),
-		Gift.Build(state, actions),
+		-- Over the card, or over a screen that sells something on a card of its own (the black market).
+		Gift.Build(state, actions, function(): boolean
+			return not state.IsOpen()
+		end),
 		-- Where every screen's EXIT is and over the gift list's dim: the screen's own, standing over this dim already,
 		-- so it is never dealt in again, and kept until the card has gone, by when the screen's own has come back under
 		-- it.
@@ -488,7 +491,7 @@ function Popup.Build(
 			BackgroundTransparency = 1,
 			ZIndex = 30,
 			ExitButton.Build(function(): number
-				return if state.Popup() ~= nil then 0 else 1
+				return if state.Popup() ~= nil or Gift.IsDrawn(state) then 0 else 1
 			end, actions.ClosePopup),
 		}),
 		-- Over everything on the card, its EXIT too: the question is the one thing to answer.

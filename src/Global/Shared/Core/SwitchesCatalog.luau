@@ -9,6 +9,7 @@ local AbilitiesCore = require(ReplicatedStorage.GlobalShared.Core.AbilitiesCore)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local LoadoutCore = require(ReplicatedStorage.GlobalShared.Core.LoadoutCore)
 local MapsCore = require(ReplicatedStorage.GlobalShared.Core.MapsCore)
+local MissionsCore = require(ReplicatedStorage.GlobalShared.Core.MissionsCore)
 local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
 local SwitchesCore = require(ReplicatedStorage.GlobalShared.Core.SwitchesCore)
 local EGamePasses = require(ReplicatedStorage.Types.Enums.EGamePasses)
@@ -69,6 +70,9 @@ end
 for _, map in MapsCore.LIST do
 	add("Maps", map.Name)
 end
+for _, mission in MissionsCore.STORY do
+	add("Missions", mission.Name)
+end
 for _, difficulty in MapsCore.DIFFICULTIES do
 	add("Difficulties", difficulty)
 end
@@ -92,6 +96,7 @@ table.sort(names.Systems)
 
 local defaultClass = DataCore.Classes.ById[AbilitiesCore.DEFAULT_CLASS].Name
 kept.Classes[defaultClass] = "it is what a player of a class turned off plays"
+kept.Missions[MissionsCore.STORY[1].Name] = "it is the only one a new player can play"
 for _, gun in LoadoutCore.Starters do
 	kept.Weapons[gun.Name] = "it is what its tier holds when another weapon is turned off"
 end

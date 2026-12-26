@@ -6,6 +6,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local ServerScriptService = game:GetService("ServerScriptService")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
+local AbilityService = require(ServerScriptService.GlobalServer.Services.AbilityService)
 local DatabaseService = require(ServerScriptService.GlobalServer.Services.DatabaseService)
 local PurchasesService = require(ServerScriptService.GlobalServer.Services.PurchasesService)
 local CharacterService = require(script.Parent.CharacterService)
@@ -33,6 +34,8 @@ local STREAK_PER_BLOW = 20
 -- Game seconds from the run's first wave to its first boss's death for a fast one (IN A HURRY's words say it). Skipping
 -- all that can be, wave 20 cannot open before 165.
 local FAST_BOSS_SECONDS = 360
+-- The Decoy's dances and poses (decoyPose) that count, each once a doll.
+local DANCES = table.freeze({ SixSeven = EFeats.DecoySixSeven, Gangnam = EFeats.DecoyGangnam, Dab = EFeats.DecoyDab })
 local PISTOL = DataCore.Weapons.ById[EWeaponsIds.Glock19]
 
 local FeatsService = {}
@@ -49,6 +52,10 @@ local downed: { [Player]: true } = {}
 -- Who a blow has landed on this run, and while a boss was up since the last one fell.
 local hitInRun: { [Player]: true } = {}
 local hitByBoss: { [Player]: true } = {}
+-- The waves each has cleared in a row since a blow last landed, -1 with one landed in the wave under way.
+local cleanWaves: { [Player]: number } = {}
+-- Whether anybody has gone down in the run.
+local hasAnyFallen = false
 -- Whether anybody has been in the run beside its first player: one who leaves again has helped all the same.
 local wasShared = false
 -- TimeCore.GameClock the run's first wave came at, and whether a boss has fallen in it.
@@ -129,10 +136,15 @@ local function loner(): Player?
 	return Players:GetPlayers()[1]
 end
 
+local function isHardOrHarder(): boolean
+	return RoundService.Difficulty ~= MapsCore.DIFFICULTIES[1]
+end
+
 -- A blow landed on `player`, standing or down by it.
 local function noteHit(player: Player)
 	streaks[player] = nil
 	hitInRun[player] = true
+	cleanWaves[player] = -1
 	for _ in EnemyWorld:query(Tags.Boss):without(Tags.Ambush) do
 		hitByBoss[player] = true
 		break
@@ -152,6 +164,7 @@ FeatsService.OnPlayerDisconnected = function(player: Player)
 	downed[player] = nil
 	hitInRun[player] = nil
 	hitByBoss[player] = nil
+	cleanWaves[player] = nil
 end :: TPlayerEvents.OnPlayerDisconnected
 
 RunService.Heartbeat:Connect(function()
@@ -176,12 +189,18 @@ EnemiesService.OnEnemyDied:Connect(function(_, enemyData: TData.TEnemy)
 	if not enemyData.IsBoss then return end
 	local lone = loner()
 	if lone and not hitByBoss[lone] then FeatsService.Count(lone, EFeats.CleanBosses, 1) end
+	local players = Players:GetPlayers()
+	if isHardOrHarder() then
+		for _, player in players do
+			if hitByBoss[player] or downed[player] or RoundService.IsLateJoiner(player) then continue end
+			FeatsService.Count(player, EFeats.UnhitBosses, 1)
+		end
+	end
 	table.clear(hitByBoss)
 
-	local players = Players:GetPlayers()
 	local isFast = not hasBossFallen
 		and TimeCore.GameClock - startedAt <= FAST_BOSS_SECONDS
-		and RoundService.Difficulty ~= MapsCore.DIFFICULTIES[1]
+		and isHardOrHarder()
 		and not PurchasesService.HasSoldForRun()
 	hasBossFallen = true
 	if isFast then
@@ -203,6 +222,8 @@ RoundService.OnRoundStarted:Connect(function(round: number)
 	table.clear(bestStreaks)
 	table.clear(hitInRun)
 	table.clear(hitByBoss)
+	table.clear(cleanWaves)
+	hasAnyFallen = false
 	wasShared = #Players:GetPlayers() > 1
 	startedAt = TimeCore.GameClock
 	hasBossFallen = false
@@ -216,12 +237,18 @@ CharacterService.OnCharacterDied:Connect(function(_, player: Player?, source: an
 	if not player then return end
 	noteHit(player)
 	downed[player] = true
+	hasAnyFallen = true
 	local enemyData = if source and EnemyWorld:contains(source) then EnemyWorld:get(source, Components.Data) else nil
 	if enemyData and enemyData.IsBoss then FeatsService.Count(player, EFeats.BossDowns, 1) end
 end)
 
 CharacterService.OnCharacterReady:Connect(function(_, player: Player)
 	downed[player] = nil
+end)
+
+AbilityService.OnDecoyStood:Connect(function(player: Player, pose: string)
+	local feat = (DANCES :: { [string]: string })[pose]
+	if feat then FeatsService.Count(player, feat, 1) end
 end)
 
 RoundService.OnRoundCleared:Connect(function(round: number)
@@ -239,10 +266,20 @@ RoundService.OnRoundCleared:Connect(function(round: number)
 		end
 	end
 
+	local players = Players:GetPlayers()
+	local isTogether = #players >= FULL_SQUAD and not hasAnyFallen
+	for _, player in players do
+		if RoundService.IsLateJoiner(player) then continue end
+		if isTogether then FeatsService.Reach(player, EFeats.WaveTogether, round) end
+		local clean = (cleanWaves[player] or 0) + 1
+		cleanWaves[player] = clean
+		if clean > 0 and isHardOrHarder() then FeatsService.Reach(player, EFeats.CleanWaves, clean) end
+	end
+
 	local isUnbought = not PurchasesService.HasSoldForRun()
 	local feat = (EFeats :: { [string]: string })[`Wave{RoundService.Difficulty}`]
 	if not feat then return end
-	for _, player in Players:GetPlayers() do
+	for _, player in players do
 		-- As the records have it: a friend who came in part way did not clear the way here.
 		if RoundService.IsLateJoiner(player) then continue end
 		FeatsService.Reach(player, feat, round)

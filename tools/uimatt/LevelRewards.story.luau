@@ -78,7 +78,20 @@ local function noop() end
 return {
 	vide = vide,
 	controls = {
-		Moment = { "Rest", "Enter", "ClaimAll", "FarClaim", "CaughtUp", "Unlock", "Premium", "Far", "Refused", "Close" },
+		Moment = {
+			"Rest",
+			"First",
+			"Tenth",
+			"Enter",
+			"ClaimAll",
+			"FarClaim",
+			"CaughtUp",
+			"Unlock",
+			"Premium",
+			"Far",
+			"Refused",
+			"Close",
+		},
 	},
 	story = function(props)
 		local moment = props.controls.Moment()
@@ -87,12 +100,15 @@ return {
 		local at = os.clock() + (if isLate then LATE_AT else MOMENT_AT)
 		local opensAt = if moment == "Enter" then os.clock() + MOMENT_AT else os.clock() - 5
 		local isFar = moment == "Far" or moment == "FarClaim"
-		local level = if isFar then 412 else 23
+		-- First: a player at level 4, level 5 and the emote it brings next. Tenth: the same before level 10.
+		local level = if isFar then 412 elseif moment == "First" then 4 elseif moment == "Tenth" then 9 else 23
 		local free = if moment == "Far"
 			then 405
 			elseif moment == "FarClaim" then 380
 			elseif moment == "Premium" then 20
 			elseif moment == "CaughtUp" then 23
+			elseif moment == "First" then 3
+			elseif moment == "Tenth" then 8
 			else 15
 		local premium = if moment == "Premium" then 20 else 1
 		local hasPremium = moment == "Premium"

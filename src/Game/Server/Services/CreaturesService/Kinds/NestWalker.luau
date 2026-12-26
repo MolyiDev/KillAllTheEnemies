@@ -1,6 +1,6 @@
 -- The Nest Walker, the cave's miniboss, and the four eggs on its back. Its blows are its data's. Each egg is a body of its
 -- own (NestEgg) this carries where the walker's back is, so whatever hits a body hits it by itself; one left whole
--- hatches, every HATCH_EVERY seconds, throwing out Skull Crawlers as strong as its wave and worth nothing (Tags.Cursed).
+-- hatches, every HATCH_EVERY seconds, throwing out Cave Scorpions as strong as its wave and worth nothing (Tags.Cursed).
 -- Each egg gone bares the mother a little more; with none left she is enraged.
 -- What an egg's end or hers does is done in Step, never inside it: telling or removing a body in the middle of another's
 -- removal refills the lists EnemiesService is still telling the clients from.
@@ -32,7 +32,7 @@ local Tune = table.freeze({
 	FIRST_HATCH = 4,
 	HATCH_EVERY = 7,
 	HATCH_RETRY = 0.5,
-	-- Skull Crawlers an egg holds, thrown out in a fan this wide (degrees between two), one after another, this far from
+	-- Cave Scorpions an egg holds, thrown out in a fan this wide (degrees between two), one after another, this far from
 	-- her.
 	LITTER = 3,
 	FAN = 34,

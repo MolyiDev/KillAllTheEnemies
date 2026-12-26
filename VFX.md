@@ -4247,18 +4247,54 @@ modules, the cards drawn by rur: set `ROR_RUR`).
 The upgrade pod's protective shelter (`UpgradesCore.POD_DOME_RADIUS` = 28, in the pod's telegraph gold
 `Color3.fromRGB(255, 190, 60)`, raised at `POD_DOME_SECONDS` = 1.35 as its power comes on) and a reusable dome kit for
 future chests, events and abilities: `GlobalClient/Utils/domeFx` backed by `GlobalShared/Utils/domes` and the uploaded
-meshes/tiles at `ReplicatedStorage.Models.Events.Dome` (`Assets/effects/dome/dome.py`, `build_dome.luau`,
-`put_dome.py`). Filmed in `Assets/effects/upgradepod/preview/` (`preview.sh`: `dome`, `open`, `full`, through the real
+meshes and pictures at `ReplicatedStorage.Models.Events.Dome` (`Assets/effects/dome/`: `seamless/seamless.py`, `dome.py`,
+`upload_dome.py`, `tools/uimatt/strip.py` on the upload, `seamless/packs.py`, `build_dome.luau`, `put_dome.py`, in that order). Filmed in `Assets/effects/upgradepod/preview/` (`preview.sh`: `dome`, `open`, `full`, through the real
 modules and local `.rbxmx` models).
 
-- **Scalable geometry and tiles**: half a geodesic hemisphere (`Shell`, double-sided flat facets so players see it from
-  inside too) plus a glowing Neon floor band (`Rim`, 1.02x radius), sized to any `Radius` and tinted to any `Color`
-  (its shell tint derived from `Color`'s own hue). Tile sizes (`StudsPerTileU / V`) scale with `sqrt(radius / 16)` so
-  smaller and larger domes keep crisp, readable hexagons.
-- **Pixel-snapped UV offset** (same method as the meteor crystal's shine, section 87): `Cells` (a 32x28 honeycomb) wraps
-  all 6 faces and drifts diagonally one whole pixel at a time; `Sweep` (a 16x96 bar with a dithered dot trail) wraps the
-  4 side faces only (on `Top`/`Bottom` it drew a sideways arc across the ceiling) and climbs one pixel at a time,
-  accelerating on rise and warning.
+- **A pattern round a ball is painted on the ball's own UVs, never laid as a `Texture`** (2026-12-24, the user: "make the
+  dome textures actually connect", with a frame of RIVALS' dome). A `Texture` on a MeshPart ignores its UVs: each facet
+  takes the tile from the box side it faces, so the honeycomb began again wherever two sides met, and no tile cures it.
+  A `SurfaceAppearance` (`AlphaMode` Transparency, Pixelated) is drawn by the UVs. `Assets/effects/dome/seamless/`:
+  - **The shell is a box folded round the ball** (top and four half sides, split at equal angles; 216 triangles a side,
+    both ways): one pixel grid, near one size everywhere, each pixel on a fold with one neighbour over it. The sides
+    lie round the top in the picture; only the four upright folds are cut, with the neighbour's own pixels past the cut.
+  - **The cells are a ball's own honeycomb** (a geodesic's points; twelve pentagons in all, turned off the axes so none
+    crowns it), **each wall walked pixel by pixel from corner to corner over the folds**, asserted whole, two pixels
+    wide. Any other pattern goes through the same grid: colour a pixel by its place on the ball.
+  - **Three pictures on one mesh**, `Honey14`, `Honey28` and `Honey56` by the radius each is painted for (the tutorial's
+    pod, the upgrade pod, the siege); `domeFx.NewShell(radius)` wears the nearest by ratio, so cells stay 3 to 6 studs
+    and pixels 8 a stud (the siege's 5.5: a 1024 picture's most).
+  - **It moves by turning** (`TURN_SPEED`, one CFrame a frame): nothing can scroll a SurfaceAppearance, and a ball turned
+    has no edge. The glass is in the same picture's alpha, so the shell and six tiles became one draw.
+  - **The glass is judged in the game, in the sun, beside the old one**: at alpha 42 of 255 it stood as a solid orange
+    bowl and no offline render said so; 16 now.
+  - Fresh texture packs (`seamless/packs.py`, made see-through as the appearance is) are refused by Studio for the first
+    minutes ("No asset content representation"): wait, then look.
+- **A SurfaceAppearance streams in only once it is drawn, and only as sharp as it is drawn** (the user, 2026-12-25: "the dome
+  doesn't seem to load its texture before being used"). `PreloadAsync` skips it, and a hair of it parked under the world
+  gets its smallest copy. `GlobalClient/Utils/ghostPictures` draws a copy before the lens at 0.995 see-through for the
+  seconds before it is wanted: `domeFx.Ready(radius, seconds)`, `bossShield.Ready(kind, seconds)`. Whatever puts up
+  something big and textured in code calls its like.
+- **The scanline** `Sweep` (a 16x96 bar with a dithered dot trail) is still flat tiles on the four side faces, stepped a
+  whole pixel at a time (section 87's way) and faster on rise and warning. The sides end 0.57 of the way up at their
+  corners and it was cut to scraps there: its tile is as tall as the dome (one bar at a time) and it fades out under
+  the fold (`domeFx.SweepFade`).
+- **The bosses' shields have patterns of their own** (2026-12-25, the user's picks), so the honeycomb stays the word for a
+  dome that keeps players safe: the T-Rex's a rib cage (`Ribs`), the Spider Queen's a web (`Web`), the Red Queen's a web
+  whose threads end in blades (`Blades`). `Client/Utils/bossShield` (`Ready`, `New`, `Step`, `Drop`), placed by
+  `BossController.stepShield`; the pieces are `ReplicatedStorage.Models.BossShields` (`Assets/effects/dome/bosses/`:
+  `shields.py` paints them on the same unbroken grid round a whole ball, `ship.py`'s head has the order to ship one).
+  - **A pattern is looked through, so it is one thing known at a glance, in few bold lines of one flat colour with a faint
+    step beside them.** Hair cracks, dew, pale cores and dark lips were "too detailed, like the pixels too sharp"; random
+    shapes (cracked ground, a torn nest) were refused; what passed is woven of lines that repeat.
+  - **The far side of the ball is a part of its own at 0.3** (the web's at 1, as it was picked): both sides alike piled
+    into a tangle.
+  - **Never in the boss's own colour**: red webbing over the Red Queen lost her twice; hers is coral.
+  - **A dive takes it down with the body**: the body is moved far under the floor in one frame as its sink ends, and the
+    shield tied to it snapped away and popped up elsewhere (the user, 2026-12-25). It sinks, shrinks and fades over the
+    dive's last 0.5 s, waits where it went in, and comes up as the floor breaks (`BossController`, `ShieldUnder`).
+  - Judged on the boss in his own light (`film.sh`, `trex.sh KIND=`), never on the bare ball: the T-Rex's green was
+    washed out by a noon sky.
 - **Juicy beats and sounds** (using the bosses' shared dome effects in `trexFx` and cues in `Sounds.Bosses.TRex`,
   preloaded in `LoadingScreen.client.luau` and GPU-warmed via `domeFx.Warm()` so the tiles never pop in late):
   - **Rise**: springs up from the floor (`backOut` overshoot + vertical stretch) with a bright flash, `trexFx.ShieldUp`
@@ -5112,8 +5148,8 @@ place holding `Models.Events.DiscoBall`: the Game place does not, and keeps the 
 ## 107. Kill All The Monsters: the tutorial's scan, a wave out over the field (built 2026-12-18; filmed in ror; run in a Studio playtest, its size and sound read, not seen there)
 
 The user: "The scan should be a big shockwave, mostly like the scan for materials of Satisfactory." `TutorialController/
-Scan` throws the dome kit's shell (section 89: `Models.Events.Dome`'s double-sided facets, its honeycomb and climbing
-scanline stepped a whole pixel at a time) out from the caller as the commander raises it, with the Field's two floor
+Scan` throws the dome kit's shell (section 89: `Models.Events.Dome`'s double-sided facets, its honeycomb, whole all
+round and growing with the wave, and its climbing scanline) out from the caller as the commander raises it, with the Field's two floor
 rings of house squares running with it and each crystal flickering as its front passes. Films in
 `Assets/effects/tutorialscan/preview/` (`preview.sh moment|low`, stand-in crystals under the dusk light).
 
@@ -5604,7 +5640,9 @@ into the map as it is built; these are cut on each client as they open. Films: `
   (no rock left in the shaft, none missing round it, whole again once shut): run it after changing the map's roof or `rockCut`.
 - **`boreHoles.Make(kind, at, isRoof, isFloor)` as the thing is warned, `BreakRoof` / `BreakFloor` as it comes**: between them its models are cloned and its strips made, a hole's share a frame, so the break only swaps them in.
   A floor's hole is moved to the nearest stud that puts its edges on the ground's cells (under 1.5 studs), or its studs would not run on. A smaller hole never takes a bigger one's place; one overlapped stays until the new one breaks, and
-  goes under its burst. 36 are kept, the oldest closing first. Where it answers false (about one spot in forty) the burst is thrown on plain rock.
+  goes under its burst. 36 are kept, the oldest closing first.
+  **None stays for the run** (the user, 2026-12-25: a map full of holes looks bad, and a pod's is 1,806 triangles): 10 s after the floor is back, or after a roof's is cold, the hole, its rubble and its marks go at once, the first time they are off
+  that player's screen (`viewEdges`; `boreHoles`' `clearOne`, one a frame, stepped by `TimeController` when what drilled is gone), and the rock is as it was. Never faded out: that would cost frames. The pods' places keep their model for the next rest. The T-Rex's dens stay, his scenes' own. Where it answers false (about one spot in forty) the burst is thrown on plain rock.
 - **A roof of slabs is all steps, so the cut goes through them** (`rockCut`, 2026-12-23, after the first playtest): rock up to 9 studs lower is cut with it, a thin thing (a vine, a stalactite) however low, and where the rock beside the square is higher a `CutWall` shuts the gap.
   Only a big slab hanging lower still over its middle refuses it. **The cave has invisible slabs under its roof** (Matt's, 64.65 up): a raw ray stops on them, so the server took six studs of steps for a flat roof and sent the drill where the client could cut nothing. Every ray at a roof is `sightCast`.
 - **The kinds**: `Mega` (12.2 studs each way, eight-sided: a square body in a round hole needs one 16 wide), `Gem` (the pods' hole under the Gem Drill), `Socket` (a crystal's, in the roof), `Root` (a giant crystal's, in the floor). **The two
@@ -5671,7 +5709,7 @@ roof (`bore.HasRoof`): the same event on the server (its blow, pay, fuse and cou
   makes the roof look alive; one every 0.8 s was a drip.
 - **What the floor says before the warning**: sparks sift down off the whole of its rock (`DUST_FROM` to `DUST_TO` a second), with crumbs at the prisms' shoves. From eye height the roof is out of the picture: without them the first thing seen was the ring.
 - **The growth is the map crystals' `Push`** (120), at its own pace, so their cue (`MapCrystalGrow`) fits to the frame. Its rock comes out of the roof first, over the wake.
-- **It tears out whole, its rock with it**, and leaves `boreHoles`' Socket (123), hot violet, for the run. A plain one (1.2 times the size) comes point first and flies apart. **One to be mined turns over as it falls, its rock being the heavy end, and strikes standing**: the very
+- **It tears out whole, its rock with it**, and leaves `boreHoles`' Socket (123), hot violet, until it is cold and unseen (123). A plain one (1.2 times the size) comes point first and flies apart. **One to be mined turns over as it falls, its rock being the heavy end, and strikes standing**: the very
   `TCrystal` is handed to the event (`Take`), so nothing is swapped at the blow. With no body from the server it falls apart on its own.
 - **Violet alone** (`Amethyst`): the shower's Frost is cyan and would be taken for the cave's own. A meteor's fire, scorch and black rock are out of its landing (`meteorFx.Smash`), and so are both square rings: at 16 studs a pale frame on the floor read as a pane.
 - Cost: a plain one is kept and used again (`meteorPieces.Again`), its shine dropped below High; one BulkMoveTo with the standing ones; its light and dust are written on steps. Not measured on a phone.
@@ -5908,9 +5946,59 @@ the server's own trick modules decide on a stand-in crowd and the client's draw 
 - **A film records no `EmissiveStrength`**: a glow that moves is judged in Studio.
 - **What a kit throws all round the player keeps its copies apart** (`kitLayers.KeepApart`, on for every `codeKit`; the kits in the places do not
   have it): four young shared one emitter, and as it went to one behind the camera the pixels of the one in view hung in the air (an emitter out of
-  view stops ageing its particles). A copy is thrown again only once all it threw has died.
+  view stops ageing its particles). A copy is thrown again only once all it threw has died. **Dead by the clock is not dead**: thrown out of view, or held by a pause
+  or a slow motion, they have not aged, and a player who turned round found green cubes hanging where the copy had been (2026-12-24). So their life is
+  counted on the kit's own time, and a copy is cleared (`emitter:Clear()`) as it is taken again.
 - **A small helper is filmed close on its own too** (`preview.sh Young`: `preview/Spiderling.mp4`): among a crowd nobody saw its legs pass through each
   other. Its step (`hatchlingFx.legs`): half of it swung forward in the air, half left behind as evenly as the body goes on, `STRIDE` studs each way, so
   the feet stay where they are set down; never over 11 steps a second (a run's flickered).
 - **A skinned thing of the client's own is anchored at a home of its own** (`HOME`, over 1,024 studs from the enemies'), its bones carrying it. A headless
   Studio draws no 3D, not even in a ViewportFrame: there only its numbers can be checked.
+
+## 137. Kill All The Monsters: the players' emotes, the house look (built 2026-12-24, the user's picks between its rounds 2026-12-25; filmed in ror through the real client code, not seen in Studio)
+
+`GlobalClient/Utils/emoteFx.luau` (67, Gangnam Style, the Dab, rock paper scissors), called by `EmotesController/Show`; films
+`Assets/cinematics/emotes_fx/bodies.sh <case>`, pictures `Assets/effects/dance/`.
+
+- **The dap's drawn star, its shell and its flash of light bars are the dap's alone** (the user: "we don't use the explosion effect
+  anywhere, it was a one time only for the dap"). Round 1 had lent them to the 67, the Dab and rock paper scissors: a yellow star behind
+  the number was section 30's rejected POW burst, the white bars its rejected lens star. **A liked scene's own effect is no part of the kit.** Only the painted spikes that took its place are the 67's too.
+- **What they are now is section 39's upgrade**: a square `frame` out over the floor with a pool of light, a `fatframe` up the body in a
+  third of a second, a white-hot heart of 0.1 s, studded cubes that hang and pop, dust. Rings on the floor at half light, or sand turns them white.
+- **The user's picks, both rounds seen side by side (2026-12-25)**: round 1's dance floor under Gangnam Style (one 3x3 picture, 19 studs wide, a new colour each beat, no ring round it) and round 1's comic
+  numbers in ink with their tilt; everything else round 2's. The studded numbers are in `Assets/effects/dance/round2/`.
+- **The 67 ends in the daps' painted spikes** (138), the user's ask: white, gold, blue on the 6's side, pink on the 7's. They stand 5 studs and more behind the number: at 1 to 2.6 the
+  engine faded the number over them (a particle near what is solid behind it goes see-through). Two bursts at most of a crowd on one beat, and the lens's own.
+- At the blur of the 67 a number flies faster and is gone sooner (17 studs a second for 0.28 s, from 9 for 0.6): slow ones stood on each other as a column nobody could read.
+- **What is over a head starts clear of what the hands throw** (9.2 studs up), and the rings climb to it before it: 0.36 and 0.22 s.
+- A fat ring 11 studs wide was a slab on the floor; the thin one at 8 is a pulse. A heart over 2 studs hid the hand it was for.
+
+## 138. Kill All The Monsters: the dap's burst, the icons' painted spikes stood round the hit (built 2026-12-24; filmed in ror, run in the Game place, its look not seen there)
+
+The user, on the emotes' icons: "I like the explosions on the style of the models behind the icons, you can go with that style for the explosions vfx of the
+dap". `GlobalClient/Utils/dapRays.luau` (all three daps, the grip's wink, the far star), the spike and its paints `Assets/effects/dap/make_rays.py`.
+
+- **It is the icon's own spike** (`abilities/kit.py`'s `shard`) as a mesh on `paintedShapes`' joints, one mesh in eight paints: white before gold before deeper rings,
+  each a little further back, long and short points in turn. Plain: white, gold, then each player's own colour on their side. Super: gold over orange. Mega: gold, fire, blood.
+- **Each client lays it square to its own lens** as it is born, leaning off by up to 0.3: it is the icon's burst from everywhere, and never a spike into the camera.
+- **Painted shapes and additive light do not mix**: at `VertexColor` 1.9 (3.4 at birth) the bands burnt to flat yellow, and the light bars and rays of section 51 crossed
+  the spikes as brown and white planks. 1.3 (2.2), a smaller glow behind, no bars, no rays, no square shell.
+- **Lit by the place, so a dark one is answered** (`tintOf`: up to 4.5 times, a channel each): under the cave's roof it was a blue shadow. The mega's second clap throws a light of its own.
+- Rises in 0.07 s with an overshoot, held 0.2, drawn back in 0.17. At most 150 spikes, all three daps' colours at once: at 96 a mega one after the others rebuilt parked
+  spikes in the blast's own frame (114 ms in Studio; no frame over 25 ms after). Built 3 a frame from the answer to a hand on; under half the budget every ring is thinned to its long points.
+- **All of it or none** (the user, 2026-12-25: "when I said to you to replace the explosion pixel art with the models you should not leave the pixel art"): the first pass left the
+  drawn star of the two ink frames, a drawn burst on the floor, and Rescue Bravo's own. Now the ink frames are the same spikes with no light in them, or nothing but
+  (`dapRays.Ink`: `VertexColor` 0 is a black silhouette, 3 a white one, and the view's grade does the rest), the floor has the house's square ring alone, and Kane and Doc's
+  dap is `dapRays` in their orange and green. **A style replaced is searched for in every beat of the thing, and in every copy of it.**
+
+## 139. Kill All The Monsters: AURA, HUSS, FLOSS and COPY ME (built 2026-12-25; filmed in ree / ror through the game's own controller; approved from the films)
+
+`Client/Utils/danceFx`, on `emoteLayers` (what it shares with `emoteFx`: cubes, ring, heart, dust, a limb's trail, a colour's ramps worked out once as a `THue`).
+
+- **AURA**: four shaped emitters with a Rate (a Box throws straight up, a Cylinder fans out), the Rate set only on a pulse; twelve slabs of the floor's own colour on springs round him; a square blow and an inked +1000.
+- **HUSS**: a breath, a word and a square ring off each fist; the air of what he ducks; a loud one over the last.
+- **FLOSS**: seven studded bars at his back (the user: "It should be at the back"), **low behind the dancer and high at the ends**, or they hide him from his own player's camera, which is behind them.
+- **COPY ME**: the Decoy's own model, six parts moved one by one (BulkMoveTo cost three times it), its Size only in steps.
+- **A ring on bright sand is dull** (LightEmission 0.12, Brightness 1.15): as bright as the first emotes' it was a slab of light.
+- **A pool holds what ONE frame can throw**, no more: what is in the air does not mind its copy being moved on. Objects built 480 -> 175, 396 -> 229, 431 -> 264; engine calls 2.27 -> 1.37 ms a second for AURA (`ree --profile boundary`).
+- A word stands clear of the head from the side too: 2.3 studs over it at the least.

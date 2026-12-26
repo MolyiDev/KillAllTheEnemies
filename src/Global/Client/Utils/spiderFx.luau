@@ -1885,13 +1885,13 @@ local function throwGlob(from: Vector3, to: Vector3, flight: number, arc: number
 end
 -- ============================== Its weight ==============================
 
--- Once a frame while it is up: its thread built ahead (motorParts.Warm), so a Brood's sacs landing take lengths
+-- Once a frame while it is up: its thread built ahead (motorParts.WarmWhole), so a Brood's sacs landing take lengths
 -- already there instead of building hundreds in one frame.
 function spiderFx.Warm()
 	if not ready() then return end
 	local strand = strandTemplate
 	if not strand then return end
-	motorParts.Warm(silkThreads, strand, Tune.SILK_THREADS, Tune.SILK_WARM_FRAME)
+	motorParts.WarmWhole(silkThreads, strand, Tune.SILK_WARM_FRAME)
 end
 
 -- `part` in `color`, for a pool of its own.

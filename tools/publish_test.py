@@ -9,7 +9,10 @@ A save is what Studio last wrote to Roblox (File > Save, the MCP's save_place or
 first for the newest work. The file goes over byte for byte, so nothing is lost to a rewrite. One whose EPlaceIds does
 not name the test places is refused: running there it would take itself for the live game and teleport into it.
 
-The key is ROBLOX_OPEN_CLOUD_KEY in .env (asset:read, legacy-asset:manage, universe-places:write).
+The test universe's servers still on an older version are then closed (a join would land on one and measure the old
+game), and the versions sent are kept in performance/bench/runs/test_versions.json, which tools/phone/run_bench.sh asks for.
+
+The key is ROBLOX_OPEN_CLOUD_KEY in .env (asset:read, legacy-asset:manage, universe-places:write, universe:write).
 """
 
 import argparse
@@ -27,6 +30,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 API = "https://apis.roblox.com"
+VERSIONS = ROOT / "performance/bench/runs/test_versions.json"
 
 # The only universe this ever writes to. The key could publish to the live one too, so no option takes an id.
 TEST_UNIVERSE = 10793605229
@@ -137,9 +141,19 @@ def publish(name: str, key: str, is_dry: bool) -> str:
             content,
         )
     )
+    versions = json.loads(VERSIONS.read_text()) if VERSIONS.exists() else {}
+    VERSIONS.write_text(json.dumps(versions | {str(test): answer["versionNumber"]}))
     same = hashlib.sha256(download(test, key)).digest() == hashlib.sha256(content).digest()
     read = "read back identical" if same else "READ BACK DIFFERENT (Roblox may still be processing it)"
     return f"published version {answer['versionNumber']} to {test}, {len(content):,} bytes, {read}"
+
+
+def close_old_servers(key: str) -> None:
+    send(
+        f"{API}/cloud/v2/universes/{TEST_UNIVERSE}:restartServers",
+        {"x-api-key": key, "Content-Type": "application/json"},
+        json.dumps({"closeAllVersions": False}).encode(),
+    )
 
 
 def main() -> None:
@@ -154,13 +168,20 @@ def main() -> None:
 
     key = api_key()
     is_failed = False
-    with ThreadPoolExecutor(len(names)) as pool:
+    with ThreadPoolExecutor(1 if not args.dry_run else len(names)) as pool:
         for name, job in [(name, pool.submit(publish, name, key, args.dry_run)) for name in names]:
             try:
                 print(f"{name}: {job.result()}")
             except Exception as error:
                 is_failed = True
                 print(f"{name}: NOT published: {error}")
+    if not args.dry_run:
+        try:
+            close_old_servers(key)
+            print("the test universe's servers on older versions were told to close")
+        except Exception as error:
+            is_failed = True
+            print(f"old servers NOT closed: {error}")
     sys.exit(1 if is_failed else 0)
 
 

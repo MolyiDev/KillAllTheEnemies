@@ -30,8 +30,9 @@ LobbyTutorialCore.ESteps = table.freeze({
 	Sent = 3,
 })
 
--- What a client tells the server it has got to (Lobby.TutorialSeen), for the onboarding funnel alone: the screen off the
--- lobby, each button lit, each page open, and the lobby handed over.
+-- What a client tells the server it has got to (Lobby.TutorialSeen): the screen off the lobby, each button lit, each page
+-- open and the lobby handed over, for the onboarding funnel alone; and Ready, told by everybody: it runs, and its loading
+-- screen is drawn, so it can be sent on to another place (LobbyTutorialService.WaitReadyAsync).
 LobbyTutorialCore.ESeen = table.freeze({
 	Lifted = 1,
 	WeaponsAsked = 2,
@@ -41,6 +42,7 @@ LobbyTutorialCore.ESeen = table.freeze({
 	CharacterOpened = 6,
 	LevelAsked = 7,
 	Freed = 8,
+	Ready = 9,
 })
 
 -- A tier 1 gun, so it is in their hands from the next run's first wave; and the ability the run taught first.

@@ -151,7 +151,13 @@ local function skipCaption(state: Types.TState, clock: Types.TClock): TextLabel
 		FontFace = Theme.Font.DisplayBold,
 		TextSize = Tune.SKIP_SIZE,
 		TextColor3 = Palette.Lavender,
-		Text = if state.IsTouch then "TAP TO SKIP" else "PRESS ANY KEY TO SKIP",
+		-- Read as it comes up: a pad may be picked up while it loads.
+		Text = function(): string
+			state.SkipAt()
+			if state.IsTouch then return "TAP TO SKIP" end
+			local isPad = UserInputService.PreferredInput == Enum.PreferredInput.Gamepad
+			return if isPad then "PRESS ANY BUTTON TO SKIP" else "PRESS ANY KEY TO SKIP"
+		end,
 		ZIndex = 8,
 		TextTransparency = function()
 			if state.SkipAt() == NEVER then return 1 end

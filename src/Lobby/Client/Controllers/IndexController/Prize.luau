@@ -118,7 +118,7 @@ local function chip(actions: Types.TIndexActions, reaction: TReaction, key: numb
 					actions.MarkGlyph(Parts.PrizeKey(key, id), frame :: GuiObject, true)
 				end)
 			end),
-			ItemCard.Chip(`{Parts.GemsOf(key, id)}`, Palette.Green, true, EIcons.Gem, {
+			ItemCard.Chip(`+{Parts.GemsOf(key, id)}`, Palette.Green, true, EIcons.Gem, {
 				Position = UDim2.fromOffset(0, 0),
 			}),
 		}),
@@ -168,6 +168,8 @@ local function band(key: number, id: number, size: Vector2): Frame
 		end,
 		Size = BAND_GEM,
 		TextSize = BAND_TEXT,
+		-- Under a padlock a bare number is what it costs to open.
+		IsGain = true,
 		Lit = function(): number
 			return BAND_LIT
 		end,

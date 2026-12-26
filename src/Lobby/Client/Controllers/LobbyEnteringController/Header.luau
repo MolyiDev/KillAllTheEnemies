@@ -10,6 +10,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
+local HudScreen = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.HudScreen)
 local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
@@ -32,6 +33,8 @@ local Progress = Motion.Progress
 -- LV, the Xp earned's right edge, the bar; the chips' row.
 local Layout = table.freeze({
 	TOP = 38,
+	-- What the badge keeps off Roblox's buttons.
+	CLEAR = 24,
 	BADGE_X = -400,
 	BADGE_SIZE = Vector2.new(130, 128),
 	BADGE_GLYPH = 70,
@@ -407,13 +410,21 @@ function Header.Build(state: Types.TState, clock: Types.TClock): Frame
 		})
 	end
 
+	-- How far right of the middle the header stands, for the badge to clear Roblox's buttons on a small phone; never past
+	-- the screen's right.
+	local aside = derive(function(): number
+		local middle = state.Width() / 2
+		local buttons = HudScreen.Bar().X * HudScreen.Scale() / state.Scale()
+		local most = middle - (Layout.PANEL_X + Layout.PANEL_SIZE.X) - Layout.CLEAR
+		return math.round(math.clamp(buttons + Layout.CLEAR - (middle + Layout.BADGE_X), 0, math.max(most, 0)))
+	end)
 	local margin = Layout.MARGIN
 	local function group(name: string, x: number, size: Vector2, child: Instance): CanvasGroup
 		return create("CanvasGroup")({
 			Name = name,
 			Position = function()
 				local drop = ScreenMotion.Timing.DROP * (1 - arrived())
-				return UDim2.new(0.5, x - margin, 0, Layout.TOP - margin - math.round(drop))
+				return UDim2.new(0.5, x + aside() - margin, 0, Layout.TOP - margin - math.round(drop))
 			end,
 			Size = UDim2.fromOffset(size.X + 2 * margin, size.Y + 2 * margin),
 			BackgroundTransparency = 1,
@@ -655,12 +666,10 @@ function Header.Build(state: Types.TState, clock: Types.TClock): Frame
 		create("Frame")({
 			Name = "Burst",
 			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.new(
-				0.5,
-				Layout.BADGE_X + Layout.BADGE_SIZE.X / 2,
-				0,
-				Layout.TOP + Layout.BADGE_SIZE.Y / 2
-			),
+			Position = function()
+				local x = Layout.BADGE_X + Layout.BADGE_SIZE.X / 2 + aside()
+				return UDim2.new(0.5, x, 0, Layout.TOP + Layout.BADGE_SIZE.Y / 2)
+			end,
 			Size = UDim2.fromOffset(Layout.BADGE_SIZE.X, Layout.BADGE_SIZE.Y),
 			BackgroundTransparency = 1,
 			ZIndex = 3,
@@ -687,7 +696,9 @@ function Header.Build(state: Types.TState, clock: Types.TClock): Frame
 		create("CanvasGroup")({
 			Name = "Chips",
 			AnchorPoint = Vector2.new(0.5, 0),
-			Position = UDim2.new(0.5, 0, 0, Layout.CHIPS_Y - Layout.MARGIN),
+			Position = function()
+				return UDim2.new(0.5, aside(), 0, Layout.CHIPS_Y - Layout.MARGIN)
+			end,
 			Size = UDim2.new(1, 0, 0, Layout.CHIP_HEIGHT + 2 * Layout.MARGIN),
 			BackgroundTransparency = 1,
 			GroupTransparency = function()

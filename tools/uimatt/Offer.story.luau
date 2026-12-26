@@ -173,6 +173,7 @@ local KEYS = {
 	Witch = "WitchBundle",
 	Starter = "StarterPack",
 	Gift = "MinotaurBundle",
+	GiftAnswers = "MinotaurBundle",
 	Colors = "Colors",
 	Shark = "SharkLauncher",
 	SharkEnter = "SharkLauncher",
@@ -206,6 +207,12 @@ end
 
 local function noop() end
 
+-- Friends of every kind, more than the list's window holds.
+local FRIENDS = {}
+for index, where in { "Lobby", "Match", "Online", "Offline", "Offline", "Offline", "Offline", "Offline" } do
+	FRIENDS[index] = { UserId = 10 + index, Name = `Friend{index}`, DisplayName = `BestFriend{index}`, Where = where }
+end
+
 return {
 	vide = vide,
 	controls = {
@@ -223,6 +230,7 @@ return {
 			"Witch",
 			"Starter",
 			"Gift",
+			"GiftAnswers",
 			"Colors",
 			"Shark",
 			"SharkEnter",
@@ -269,12 +277,22 @@ return {
 			RefusedAt = source({}),
 			IsPrompting = source(moment == "Prompting"),
 			PromptToggledAt = source(-math.huge),
-			GiftOffer = source(if moment == "Gift" then "MinotaurBundle" else nil),
-			GiftToggledAt = source(if moment == "Gift" then at else -math.huge),
+			GiftOffer = source(if moment == "Gift" or moment == "GiftAnswers" then "MinotaurBundle" else nil),
+			GiftToggledAt = source(if moment == "Gift" or moment == "GiftAnswers" then at else -math.huge),
 			GiftPlayers = source({
-				{ UserId = 1, Name = "Roblox", DisplayName = "Roblox" },
-				{ UserId = 156, Name = "builderman", DisplayName = "Builderman" },
+				{ UserId = 1, Name = "Roblox", DisplayName = "Roblox", Where = "Here" },
+				{ UserId = 156, Name = "builderman", DisplayName = "Builderman", Where = "Here" },
 			}),
+			GiftFriends = source(FRIENDS),
+			GiftPick = source(if moment == "GiftAnswers" then 1 else 0),
+			GiftAnswers = source(if moment == "GiftAnswers"
+				then {
+					[156] = { Result = 1, At = -math.huge },
+					[261] = { Result = 5, At = -math.huge },
+					[11] = { Result = 4, At = -math.huge },
+					[12] = { Result = 3, At = -math.huge },
+				}
+				else {}),
 			Message = source(""),
 			MessageColor = source(Theme.Palette.Green),
 			MessageAt = source(-math.huge),

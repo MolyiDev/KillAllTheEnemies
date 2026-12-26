@@ -266,16 +266,17 @@ local function tryStart()
 	if CutsceneService.SetLeft(StoryScenesCore.Seconds(held.Scene)) then ServerNetworkMissions.StoryGo.FireAll() end
 end
 
--- Plays `sceneId` for everybody in `stage`, about body `instanceId` (0: none), `pods` the squad's coming down in it
--- (PodService.Told; nil: the film's own), the match held under it and `secondsAfterSkip` past a skip
--- (CutsceneService.Play). It starts at once with everybody's client ready for it, else as the last one is, the match held
--- meanwhile (READY_SECONDS at most).
+-- Plays `sceneId` for everybody in `stage`, about body `instanceId` (0: none), the match held under it and
+-- `secondsAfterSkip` past a skip (CutsceneService.Play). `pods`: the squad's coming down in it (PodService.Told; nil: the
+-- film's own), with `riders` in them, in their order. It starts at once with everybody's client ready for it, else as the
+-- last one is, the match held meanwhile (READY_SECONDS at most).
 function BossIntroService.PlayScene(
 	sceneId: number,
 	instanceId: number,
 	stage: CFrame,
+	secondsAfterSkip: number?,
 	pods: { { At: Vector3, Yaw: number } }?,
-	secondsAfterSkip: number?
+	riders: { Player }?
 )
 	local look = stage.LookVector
 	ServerNetworkMissions.StoryScene.FireAll(
@@ -283,7 +284,8 @@ function BossIntroService.PlayScene(
 		instanceId,
 		stage.Position,
 		math.atan2(-look.X, -look.Z),
-		pods or {}
+		pods or {},
+		riders or {}
 	)
 	CutsceneService.Play(StoryScenesCore.READY_SECONDS + StoryScenesCore.Seconds(sceneId), secondsAfterSkip)
 	-- After Play: a scene it ended clears this.

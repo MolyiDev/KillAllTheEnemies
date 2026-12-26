@@ -1,4 +1,4 @@
--- The Skull Crawler's effects (CreaturesController's SkullCrawler times them): its eyes catching light as it crouches, the
+-- The Cave Scorpion's effects (CreaturesController's SkullCrawler times them): its eyes catching light as it crouches, the
 -- two red streaks off them through its leap, the floor it leaves and the one it lands on, what bursts out of it when it is
 -- shot out of the air, and the grit its points throw as it turns. There can be hundreds: what runs is pooled and capped
 -- (the nearest leaps wear streaks), and everything else is a burst through fxBudget. What it shares is creatureFx's.
@@ -20,7 +20,8 @@ local Tune = table.freeze({
 	-- Each streak: a ribbon this wide off each eye, this long behind it in seconds.
 	STREAK_WIDTH = 0.5,
 	STREAK_SECONDS = 0.24,
-	EYE_GLOW = 2.4,
+	-- Over one small eye: any wider and the two whiten its whole front.
+	EYE_GLOW = 1,
 	-- Streaks linger this long after the leap before the pair is anybody else's.
 	FADE_SECONDS = 0.3,
 	SLABS_NEAR = 55,
@@ -51,7 +52,7 @@ local KICKS = 4
 type TShot = {
 	At: Attachment,
 	Bars: ParticleEmitter,
-	Bone: ParticleEmitter,
+	Shell: ParticleEmitter,
 	Pixels: ParticleEmitter,
 	Heart: ParticleEmitter,
 	Light: PointLight,
@@ -249,7 +250,7 @@ local function takeShot(): TShot
 	local shot = shots[shotNext]
 	if not shot then
 		local at = attachment("CrawlerShot")
-		-- The whole of it on the first frame: a white-hot heart, long bars, then its bone and its light.
+		-- The whole of it on the first frame: a white-hot heart, long bars, then its shell and its light.
 		local heart = creatureFx.NewEmitter("Core", SPRITES.BLOCK, at)
 		heart.Lifetime = NumberRange.new(0.08, 0.11)
 		heart.Speed = NumberRange.new(0)
@@ -268,16 +269,16 @@ local function takeShot(): TShot
 		bars.Color = ramp(C.RED_HOT, C.STEEL, C.RED)
 		bars.LightEmission = 1
 		bars.Brightness = 2
-		local bone = creatureFx.NewEmitter("ShotBone", SPRITES.BLOCK, at)
-		bone.EmissionDirection = Enum.NormalId.Front
-		bone.SpreadAngle = Vector2.new(75, 75)
-		bone.Lifetime = NumberRange.new(0.55, 0.95)
-		bone.Speed = NumberRange.new(16, 36)
-		bone.Drag = 1
-		bone.Acceleration = Vector3.new(0, -52, 0)
-		bone.Size = numbers({ 0, 0.75, 1, 0.42 })
-		bone.Color = ramp(C.BONE, C.BONE, C.BONE_DEEP)
-		bone.LightEmission = 0
+		local shell = creatureFx.NewEmitter("ShotShell", SPRITES.BLOCK, at)
+		shell.EmissionDirection = Enum.NormalId.Front
+		shell.SpreadAngle = Vector2.new(75, 75)
+		shell.Lifetime = NumberRange.new(0.55, 0.95)
+		shell.Speed = NumberRange.new(16, 36)
+		shell.Drag = 1
+		shell.Acceleration = Vector3.new(0, -52, 0)
+		shell.Size = numbers({ 0, 0.75, 1, 0.42 })
+		shell.Color = ramp(C.SHELL_PALE, C.SHELL, C.SHELL_DEEP)
+		shell.LightEmission = 0
 		local pixels = creatureFx.NewEmitter("ShotPixels", SPRITES.BLOCK, at)
 		pixels.Lifetime = NumberRange.new(0.35, 0.65)
 		pixels.Speed = NumberRange.new(16, 40)
@@ -301,7 +302,7 @@ local function takeShot(): TShot
 		light.Enabled = false
 		light.Parent = host
 		host.Parent = Workspace.Terrain
-		shot = { At = at, Bars = bars, Bone = bone, Pixels = pixels, Heart = heart, Light = light, LightLeft = 0 }
+		shot = { At = at, Bars = bars, Shell = shell, Pixels = pixels, Heart = heart, Light = light, LightLeft = 0 }
 		shots[shotNext] = shot
 	end
 	shotNext = shotNext % SHOTS + 1
@@ -315,7 +316,7 @@ function skullCrawlerFx.ShotDown(at: Vector3, way: Vector3)
 	fxBudget.Emit(shot.Heart, 2, at)
 	fxBudget.Emit(shot.Bars, 12, at)
 	fxBudget.Emit(shot.Pixels, 24, at)
-	fxBudget.Emit(shot.Bone, 16, at)
+	fxBudget.Emit(shot.Shell, 16, at)
 	creatureFx.Burst("Glow", 2, at)
 	creatureFx.Shake(at, 0.8, 34)
 	if creatureFx.IsNear(at, Tune.LIGHT_NEAR) then
@@ -334,7 +335,7 @@ function skullCrawlerFx.HitInAir(at: Vector3, way: Vector3)
 	shot.At.WorldCFrame = CFrame.lookAt(at, at + way + UP * 0.5)
 	fxBudget.Emit(shot.Heart, 1, at)
 	fxBudget.Emit(shot.Bars, 4, at)
-	fxBudget.Emit(shot.Bone, 5, at)
+	fxBudget.Emit(shot.Shell, 5, at)
 	fxBudget.Emit(shot.Pixels, 6, at)
 end
 

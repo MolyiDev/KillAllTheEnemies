@@ -60,6 +60,8 @@ local Tune = table.freeze({
 	-- The tilt a number is thrown at; it straightens to this share of it as the stamp settles.
 	TILT_DEG = 11,
 	TILT_SETTLED = 0.35,
+	-- A mark over a head (ShowMark) leans this share of a number's tilt.
+	MARK_TILT = 0.5,
 	-- Nearer numbers a little bigger, so a crowd's numbers have depth; never so small they stop reading.
 	NEAR_STUDS = 20,
 	FAR_STUDS = 140,
@@ -100,6 +102,11 @@ local function gradient(top: Color3, middle: Color3, bottom: Color3): ColorSeque
 		ColorSequenceKeypoint.new(1, bottom),
 	})
 end
+
+-- A warning's red, for a word that says no.
+local REFUSAL_GRADIENT =
+	gradient(Color3.fromRGB(255, 255, 255), Color3.fromRGB(255, 150, 135), Color3.fromRGB(235, 60, 55))
+local REFUSAL_STROKE = Color3.fromRGB(74, 10, 12)
 
 local Styles = table.freeze({
 	Hit = table.freeze({
@@ -185,8 +192,8 @@ local Styles = table.freeze({
 	-- A word in a blow's place (ShowWord: a treasure hunt's mound hit from too far): a warning's red, shaken as a "no".
 	Word = table.freeze({
 		TextSize = 30,
-		Gradient = gradient(Color3.fromRGB(255, 255, 255), Color3.fromRGB(255, 150, 135), Color3.fromRGB(235, 60, 55)),
-		Stroke = Color3.fromRGB(74, 10, 12),
+		Gradient = REFUSAL_GRADIENT,
+		Stroke = REFUSAL_STROKE,
 		StrokeShare = 0.11,
 		Life = 0.85,
 		PunchFrom = 2,
@@ -194,6 +201,32 @@ local Styles = table.freeze({
 		ShakePixels = 9,
 		BaseTransparency = 0,
 		ZIndex = 4,
+	} :: TStyle),
+	-- The "!" over a monster a Decoy has fooled (ShowMark): the doll's pink, straight up off its head, not thrown.
+	Fooled = table.freeze({
+		TextSize = 54,
+		Gradient = gradient(Color3.fromRGB(255, 255, 255), Color3.fromRGB(255, 150, 205), Color3.fromRGB(255, 50, 140)),
+		Stroke = Color3.fromRGB(84, 0, 44),
+		StrokeShare = 0.11,
+		Life = 0.8,
+		PunchFrom = 2.2,
+		RisePixels = 20,
+		ShakePixels = 0,
+		BaseTransparency = 0,
+		ZIndex = 4,
+	} :: TStyle),
+	-- The word over a body no Decoy fools (ShowMark's refusal), big enough to read over a boss.
+	Refused = table.freeze({
+		TextSize = 46,
+		Gradient = REFUSAL_GRADIENT,
+		Stroke = REFUSAL_STROKE,
+		StrokeShare = 0.11,
+		Life = 1.25,
+		PunchFrom = 1.8,
+		RisePixels = 30,
+		ShakePixels = 9,
+		BaseTransparency = 0,
+		ZIndex = 5,
 	} :: TStyle),
 	-- Gems a treasure body paid (ShowGems): the Gold's, in the Gem icon's blue.
 	Gems = table.freeze({
@@ -218,6 +251,8 @@ type TPopup = {
 	Style: TStyle,
 	IsLive: boolean,
 	Anchor: Vector3,
+	-- Where the body it stands over is now (a mark's: it walks on), nil for what stays where it was thrown.
+	Follow: (() -> Vector3?)?,
 	-- Negative until it shows (the Gold waits for its kill's number).
 	Age: number,
 	PunchAge: number,
@@ -297,6 +332,7 @@ local function newPopup(): TPopup
 		Style = Styles.Hit,
 		IsLive = false,
 		Anchor = Vector3.zero,
+		Follow = nil,
 		Age = 0,
 		PunchAge = 0,
 		PunchFrom = 1,
@@ -346,6 +382,7 @@ end
 
 local function release(popup: TPopup)
 	popup.IsLive = false
+	popup.Follow = nil
 	popup.Label.Visible = false
 	if lastGold == popup then lastGold = nil end
 	if lastGems == popup then lastGems = nil end
@@ -485,6 +522,21 @@ function DamageNumbersController.ShowWord(position: Vector3, word: string)
 	setText(popup)
 end
 
+-- A mark over a body's head, going with it: "!" on one a Decoy has fooled, or `refusal` (source words, as ShowWord's) on
+-- one it has not, in a warning's red. `topOf` says where over its head is now, asked each frame while it shows; nil once
+-- the body is gone, and the mark ends where it last was. Whether it was drawn. Decoys pace theirs (Utils/decoyMarks).
+function DamageNumbersController.ShowMark(topOf: () -> Vector3?, refusal: string?): boolean
+	local anchor = topOf()
+	if not anchor or not isWorthShowing(anchor, ownDistance) then return false end
+	local popup = spawn(if refusal then Styles.Refused else Styles.Fooled, anchor, 0, 0)
+	popup.Follow = topOf
+	popup.Drift = 0
+	popup.TiltDeg *= Tune.MARK_TILT
+	popup.Word = refusal or "!"
+	setText(popup)
+	return true
+end
+
 -- 1 at rest: lands at `from`, slams through 1 and settles, its rebound damped.
 local function stampScale(from: number, progress: number): number
 	local wave = math.cos(progress * Tune.PUNCH_WOBBLE)
@@ -528,6 +580,8 @@ local function update(dt: number)
 			continue
 		end
 
+		local follow = popup.Follow
+		if follow then popup.Anchor = follow() or popup.Anchor end
 		local label = popup.Label
 		local screen, isOnScreen = Camera:WorldToViewportPoint(popup.Anchor)
 		if not isOnScreen then
@@ -608,7 +662,7 @@ DamageNumbersController.OnStart = function()
 	GraphicsQualityController.OnChanged:Connect(applyGraphicsScale)
 	screenGui.Parent = LocalPlayer:WaitForChild("PlayerGui")
 	refreshViewportScale()
-	Camera:GetPropertyChangedSignal("ViewportSize"):Connect(refreshViewportScale)
+	Theme.OnScreenChanged(refreshViewportScale)
 	-- The time skipped is handed on whole, so a number rises and fades at its speed whatever the rate. Projected after
 	-- the camera's step, through the camera this frame is drawn with: at PreRender the camera had not moved yet, and
 	-- every number trailed its body by a frame as the view turned.

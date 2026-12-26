@@ -2,7 +2,7 @@
 -- telling of a trial the player may start (Toast), and the question once a trial has ended, did they like it, with its
 -- price to keep it (the shared Dialog over the lobby, once nothing else is on show).
 --
--- The toast stands where the surprise gift's and a title's toasts do, yielding to both: it comes once a lobby visit,
+-- The toast stands where the surprise gift's, a title's and an emote's toasts do, yielding to all of them: it comes once a lobby visit,
 -- after the lobby has been clear a moment, and stands aside while anything covers the lobby or another card is on the
 -- right, coming back after. TRY opens the offer's card with its question; its X turns it down for good
 -- (Shop.TrialDeclined); run out, it comes again next visit.
@@ -21,6 +21,7 @@ local GamepadController = require(Players.LocalPlayer.PlayerScripts.GlobalClient
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
 local TrialsCore = require(ReplicatedStorage.GlobalShared.Core.TrialsCore)
+local EmoteToastController = require(script.Parent.EmoteToastController)
 local LobbyController = require(script.Parent.LobbyController)
 local LobbyEnteringController = require(script.Parent.LobbyEnteringController)
 local ShopController = require(script.Parent.ShopController)
@@ -214,11 +215,12 @@ local toastActions: Types.TToastActions = {
 }
 
 -- The lobby is busy for the toast: still loading or not yet opened, a screen, the offer card or a receipt over it, the
--- last question up, or another card on the right (a party's invite, the gift, a title won).
+-- last question up, or another card on the right (a party's invite, the gift, a title or an emote won).
 local function isToastBlocked(): boolean
 	if not hasLifted or LobbyController.EnteredAt() == math.huge then return true end
 	if LobbyEnteringController.IsOpen() or LobbyController.IsCovered() or isUp() then return true end
 	if ShopController.HasReceipt() or ShopController.IsPopupUp() then return true end
+	if EmoteToastController.IsShowing() or EmoteToastController.HasWaiting() then return true end
 	return LobbyController.RightCardTop() ~= nil or TitleToastController.IsShowing() or TitlesController.HasWaiting()
 end
 
@@ -338,6 +340,7 @@ TrialsController.OnStart = function()
 	end)
 
 	GamepadController.Screen({
+		Name = "TrialOver",
 		IsOpen = isUp,
 		Close = back,
 		Bench = {

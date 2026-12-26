@@ -39,6 +39,7 @@ local burstLayers = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils
 local kitLayers = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.kitLayers)
 local thrownPieces = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.thrownPieces)
 local brokenFloor = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.brokenFloor)
+local boreFx = require(Players.LocalPlayer.PlayerScripts.Client.Utils.boreFx)
 local boreHoles = require(Players.LocalPlayer.PlayerScripts.Client.Utils.boreHoles)
 local holeWalls = require(Players.LocalPlayer.PlayerScripts.Client.Utils.holeWalls)
 
@@ -166,9 +167,15 @@ TimeCore.OnTimeScaleChange:Connect(function(scale: number)
 	SoundsCore.SetDulled(if scale > 0.01 and scale < 1 then math.min((1 - scale) / SLOWEST_DULL, 1) else 0)
 end)
 
+-- What drilled steps its own holes only while it is there: they are put away long after.
+local function stepHoles()
+	if boreHoles.IsAnyOpen() then boreFx.Step(TimeCore.TimeScale) end
+end
+
 TimeController.OnStart = function()
 	-- Before the physics step, so the speeds written are the ones it moves the body by.
 	RunService.PreSimulation:Connect(frameLabel("TimeController", stepBody))
+	RunService.PreRender:Connect(frameLabel("BoreHoles", stepHoles))
 end
 
 return Ignis.Register(TimeController)

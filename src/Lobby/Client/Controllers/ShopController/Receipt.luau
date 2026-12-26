@@ -95,6 +95,13 @@ local Layout = table.freeze({
 	BUTTON_TEXT = 34,
 	BUTTON_TRACKING = 3,
 	BUTTON_GAP = 34,
+	-- EQUIP and AWESOME! side by side, as wide as the lines over them; the line under them that says where what was got
+	-- is changed.
+	BUTTON_SPREAD = 380,
+	NOTE = 32,
+	NOTE_GAP = 20,
+	NOTE_TEXT = 26,
+	NOTE_WIDTH = 1100,
 	-- Room round a piece in its fading group: its glow, its ring and the tab over its edge (a group clips).
 	MARGIN = 48,
 	-- A row's and CONTINUE's glow reach about 34 and 40 px: at 28 they were cut off while they faded.
@@ -201,6 +208,8 @@ export type TPlace = {
 	-- Each line's middle.
 	Rows: { Vector2 },
 	Button: Vector2,
+	-- EQUIP's middle and that of the line under both; nil when nothing it gave is worn (Button is then the middle one).
+	Equip: { Button: Vector2, Note: Vector2 }?,
 	Pivot: Vector2,
 	Scale: number,
 }
@@ -217,15 +226,18 @@ type TView = {
 	CheeredAt: () -> number,
 }
 
--- Where the card, the lines and CONTINUE stand for a receipt of `rowCount` lines, the whole centred below the Gems
--- counter and shrunk if it is taller than the room there.
-function Receipt.Place(rowCount: number): TPlace
+-- Where the card, the lines and the buttons of `receipt` stand, the whole centred below the Gems counter and shrunk if it
+-- is taller than the room there.
+function Receipt.Place(receipt: Types.TReceipt): TPlace
+	local rowCount = #receipt.Rows
+	local canEquip = receipt.Wears ~= nil
 	local rowsHeight = if rowCount > 0 then rowCount * Layout.ROW.Y + (rowCount - 1) * Layout.ROW_GAP else 0
 	local total = Layout.TAB / 2
 		+ Layout.CARD.Y
 		+ (if rowCount > 0 then Layout.ROWS_GAP + rowsHeight else 0)
 		+ Layout.BUTTON_GAP
 		+ Layout.BUTTON.Y
+		+ (if canEquip then Layout.NOTE_GAP + Layout.NOTE else 0)
 	local room = Layout.DESIGN.Y - Layout.TOP_CLEAR
 	local middle = Layout.DESIGN.X / 2
 	local pivot = Vector2.new(middle, Layout.TOP_CLEAR + room / 2)
@@ -237,10 +249,18 @@ function Receipt.Place(rowCount: number): TPlace
 	end
 
 	local above = if rowCount > 0 then rowsTop + rowsHeight else cardTop + Layout.CARD.Y
+	local buttonY = above + Layout.BUTTON_GAP + Layout.BUTTON.Y / 2
+	local aside = if canEquip then Layout.BUTTON_SPREAD / 2 else 0
 	return {
 		CardCenter = Vector2.new(middle, cardTop + Layout.CARD.Y / 2),
 		Rows = rows,
-		Button = Vector2.new(middle, above + Layout.BUTTON_GAP + Layout.BUTTON.Y / 2),
+		Button = Vector2.new(middle + aside, buttonY),
+		Equip = if canEquip
+			then {
+				Button = Vector2.new(middle - aside, buttonY),
+				Note = Vector2.new(middle, buttonY + Layout.BUTTON.Y / 2 + Layout.NOTE_GAP + Layout.NOTE / 2),
+			}
+			else nil,
 		Pivot = pivot,
 		Scale = math.min((room - 2 * Layout.FIT_MARGIN) / total, 1),
 	}
@@ -837,10 +857,11 @@ local function row(view: TView, data: Types.TReceiptRow, index: number): Frame
 	})
 end
 
--- ============================== CONTINUE ==============================
+-- ============================== The buttons ==============================
 
-local function continueButton(view: TView, actions: Types.TReceiptActions): TextButton
-	local state, place, now, plan, leave = view.State, view.Place, view.Now, view.Plan, view.Leave
+-- One of the receipt's buttons, in once its reveal is over: `name` its Instance's, `word` its slab's, of gloss `kind`.
+local function button(view: TView, name: string, word: string, kind: string, at: Vector2, press: () -> ()): TextButton
+	local state, now, plan, leave = view.State, view.Now, view.Plan, view.Leave
 	local hand = Hand.React("Operate")
 	local size = Layout.BUTTON
 	local margin = Layout.ROW_MARGIN
@@ -855,9 +876,9 @@ local function continueButton(view: TView, actions: Types.TReceiptActions): Text
 	end)
 
 	return Components.Button({
-		Name = "Continue",
+		Name = name,
 		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromOffset(place.Button.X, place.Button.Y),
+		Position = UDim2.fromOffset(at.X, at.Y),
 		Size = UDim2.fromOffset(size.X + 2 * margin, size.Y + 2 * margin),
 		BackgroundTransparency = 1,
 		ZIndex = 21,
@@ -867,7 +888,7 @@ local function continueButton(view: TView, actions: Types.TReceiptActions): Text
 		Interactable = isDone,
 		Activated = function()
 			hand.Commit()
-			actions.Continue()
+			press()
 		end,
 		hand.Events,
 		create("UIScale")({
@@ -876,9 +897,9 @@ local function continueButton(view: TView, actions: Types.TReceiptActions): Text
 				return math.max(grown * hand.Scale() * (1 - Look.LEAVE_SHRINK * accelerate(leave())), 0.01)
 			end,
 		}),
-		Components.FadeGroup("Continue", shown, { Size = UDim2.fromScale(1, 1) }, {
+		Components.FadeGroup(name, shown, { Size = UDim2.fromScale(1, 1) }, {
 			Components.Slab({
-				Kind = "Go",
+				Kind = kind,
 				Brackets = hand.Rise,
 				GlowTransparency = function()
 					return Look.BUTTON_GLOW - Look.BUTTON_GLOW_LIGHT * hand.Light()
@@ -891,10 +912,10 @@ local function continueButton(view: TView, actions: Types.TReceiptActions): Text
 				Hand.WashLayer(hand, 3, 3),
 				Components.Sheen(hand.Glint, 3),
 				Lettered.Tracked({
-					Text = view.Receipt.Button or "AWESOME!",
+					Text = word,
 					Size = Layout.BUTTON_TEXT,
 					Tracking = Layout.BUTTON_TRACKING,
-					Color = Components.SlabColor("Go"),
+					Color = Components.SlabColor(kind),
 					AnchorPoint = Vector2.new(0.5, 0.5),
 					Position = UDim2.fromScale(0.5, 0.5),
 					ZIndex = 4,
@@ -904,12 +925,40 @@ local function continueButton(view: TView, actions: Types.TReceiptActions): Text
 	}) :: TextButton
 end
 
+-- AWESOME!, and with something to wear EQUIP on its left, the green one, over the line that says where it is changed.
+local function buttons(view: TView, actions: Types.TReceiptActions): { Instance }
+	local receipt, place = view.Receipt, view.Place
+	local wears, equip = receipt.Wears, place.Equip
+	local word = receipt.Button or "AWESOME!"
+	if not wears or not equip then return { button(view, "Continue", word, "Go", place.Button, actions.Continue) } end
+
+	return {
+		button(view, "Equip", "EQUIP", "Go", equip.Button, actions.Equip),
+		button(view, "Continue", word, "Violet", place.Button, actions.Continue),
+		Label({
+			Name = "Where",
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromOffset(equip.Note.X, equip.Note.Y),
+			Size = UDim2.fromOffset(Layout.NOTE_WIDTH, Layout.NOTE),
+			TextSize = Layout.NOTE_TEXT,
+			TextXAlignment = Enum.TextXAlignment.Center,
+			TextYAlignment = Enum.TextYAlignment.Center,
+			Text = Receipts.WhereOf(wears),
+			TextTransparency = function(): number
+				local shown = decelerate(Progress(view.Now(), view.Plan().ButtonAt, Look.BUTTON_IN))
+				return 1 - shown * (1 - view.Leave())
+			end,
+			ZIndex = 21,
+		}),
+	}
+end
+
 -- ============================== The receipt ==============================
 
 -- Everything a receipt draws, on the 1920 x 1080 design root.
 function Receipt.Build(state: Types.TShopState, receipt: Types.TReceipt, actions: Types.TReceiptActions): { Instance }
 	local now = state.ReceiptNow
-	local place = Receipt.Place(#receipt.Rows)
+	local place = Receipt.Place(receipt)
 	local plan = function(): Types.TReceiptPlan
 		return state.ReceiptPlan() :: Types.TReceiptPlan
 	end
@@ -1086,7 +1135,7 @@ function Receipt.Build(state: Types.TShopState, receipt: Types.TReceipt, actions
 			}),
 			rows,
 			card(view),
-			continueButton(view, actions),
+			buttons(view, actions),
 			-- Over everything they are thrown off.
 			create("Frame")({
 				Name = "Bursts",

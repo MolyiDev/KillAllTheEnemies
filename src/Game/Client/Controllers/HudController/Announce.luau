@@ -192,6 +192,8 @@ local Kills = table.freeze({
 
 -- A sound strikes on the frame the nuke, the heal and the revive go off: the picture is down with it.
 local STRUCK_FALL = 0.05
+-- Kept clear between a deed's header and its card's right end, px.
+local HEADER_RIGHT = 14
 
 -- A deed's card: its picture, colour, header (nil: none) and words, and how much it throws (an ERarities number).
 type TDeed = {
@@ -239,6 +241,42 @@ local DEEDS: { [string]: TDeed } = table.freeze({
 		IsInk = false,
 		Words = Translate.Mark("REVIVED THE SQUAD"),
 		Power = ERarities.Legendary,
+		IsCounted = false,
+		Fall = STRUCK_FALL,
+		IsSmall = false,
+	}),
+	-- Rescue Bravo's four, whole again (MissionsController.OnReunited).
+	Bravo = table.freeze({
+		Icon = EIcons.DapUp,
+		Accent = Color3.fromRGB(89, 191, 255),
+		Header = Translate.Mark("RESCUE BRAVO"),
+		IsInk = true,
+		Words = Translate.Mark("IS BACK TOGETHER!"),
+		Power = ERarities.Mythic,
+		IsCounted = false,
+		Fall = STRUCK_FALL,
+		IsSmall = false,
+	}),
+	-- Two players' lucky daps, on the blast (GlobalClient/Utils/luckyDap): the Name is both of theirs.
+	DapSuper = table.freeze({
+		-- The dap's own until its lucky ones' pictures are in EIcons.
+		Icon = (EIcons :: any).DapSuper or EIcons.DapUp,
+		Accent = Palette.Gold,
+		Header = Translate.Mark("SUPER DAP"),
+		IsInk = true,
+		Words = Translate.Mark("HIT A 1 IN 100 DAP!"),
+		Power = ERarities.Legendary,
+		IsCounted = false,
+		Fall = STRUCK_FALL,
+		IsSmall = false,
+	}),
+	DapMega = table.freeze({
+		Icon = (EIcons :: any).DapMega or EIcons.DapUp,
+		Accent = Theme.Rarities.Mythic.Accent,
+		Header = Translate.Mark("SUPER MEGA INCREDIBLE DAP"),
+		IsInk = false,
+		Words = Translate.Mark("HIT A 1 IN 1,000 DAP!"),
+		Power = ERarities.Mythic,
 		IsCounted = false,
 		Fall = STRUCK_FALL,
 		IsSmall = false,
@@ -752,6 +790,9 @@ local function deedCard(
 	local fall = function(): number
 		return deed().Fall
 	end
+	local isInk = function(): boolean
+		return deed().IsInk
+	end
 
 	-- A player's name as it is, never translated.
 	local name = derive(function(): string
@@ -782,7 +823,18 @@ local function deedCard(
 	local width = derive(function(): number
 		local widest = share()
 			* math.max(TextFit.Width(name(), layout.NameText), TextFit.Width(words(), layout.WordsText))
-		return math.clamp(taken() + math.ceil(widest), layout.WidthLeast, layout.WidthMost)
+		-- A long header ends on the card, never past its corner.
+		local header = deed().Header
+		local headed = if header
+			then layout.HeaderAt.X + BurstCard.HeaderWidth({
+				Text = function(): string
+					return header
+				end,
+				IsInk = isInk,
+				Accent = accent,
+			}) + HEADER_RIGHT
+			else 0
+		return math.clamp(math.max(taken() + math.ceil(widest), headed), layout.WidthLeast, layout.WidthMost)
 	end)
 	local wordsRoom = derive(function(): number
 		return width() - taken()

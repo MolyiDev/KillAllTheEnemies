@@ -12,6 +12,11 @@ SwitchesCore.Observe(function()
 	version(SwitchesCore.Version)
 end)
 
+-- For what asks a Core that asks the switches itself: read inside a derive, it is worked out again on every change.
+function Switched.Track()
+	version()
+end
+
 function Switched.IsOn(kind: SwitchesCore.TKind, name: string): boolean
 	version()
 	return SwitchesCore.IsOn(kind, name)

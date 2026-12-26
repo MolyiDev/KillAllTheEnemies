@@ -32,6 +32,10 @@ creatureFx.COLORS = table.freeze({
 	RED_DARK = Color3.fromRGB(72, 10, 24),
 	BONE = Color3.fromRGB(233, 213, 170),
 	BONE_DEEP = Color3.fromRGB(150, 116, 88),
+	-- The Cave Scorpion's, off its paint.
+	SHELL_PALE = Color3.fromRGB(143, 116, 230),
+	SHELL = Color3.fromRGB(90, 69, 168),
+	SHELL_DEEP = Color3.fromRGB(39, 29, 78),
 	ROCK_PALE = Color3.fromRGB(142, 170, 190),
 	ROCK = Color3.fromRGB(85, 114, 136),
 	ROCK_DEEP = Color3.fromRGB(34, 48, 62),
@@ -404,12 +408,25 @@ function creatureFx.Later(seconds: number, run: () -> ())
 	fxLater.Add(calls, clock + seconds, run)
 end
 
--- Once a frame: `dt` of enemy time, 0 while the match is held.
 -- The family's broken floor built ahead, a few slabs a call: true once it is.
 function creatureFx.WarmFloor(): boolean
 	return brokenFloor.Warm(creatureFx.Slabs(), rubbleTemplates(), Tune.MAX_SLABS, Tune.WARM_A_FRAME)
 end
 
+-- All the family's shared effects are made of, a piece a call: true once it is.
+function creatureFx.Warm(): boolean
+	if not anchor then
+		anchor = build()
+		return false
+	end
+	if not ringHolder then
+		ringHolder = buildRing()
+		return false
+	end
+	return brokenFloor.Warm(creatureFx.Slabs(), rubbleTemplates(), Tune.MAX_SLABS, 1)
+end
+
+-- Once a frame: `dt` of enemy time, 0 while the match is held.
 function creatureFx.Step(dt: number)
 	clock += dt
 	fxLater.Step(calls, clock)

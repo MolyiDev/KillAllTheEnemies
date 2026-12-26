@@ -11,6 +11,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local Workspace = game:GetService("Workspace")
 local copyCharacter = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.copyCharacter)
+local isPosed = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.isPosed)
 -- By the PlayerScripts path: fxBudget and BodyPoseController read the same copy's hidden bodies.
 local hiddenBodies = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.hiddenBodies)
 local BodyPoseController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.BodyPoseController)
@@ -19,6 +20,7 @@ local EquipmentWearController =
 	require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.EquipmentWearController)
 local wornLooks = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.wornLooks)
 local podClips = require(ReplicatedStorage.GlobalShared.Utils.podClips)
+local PodCore = require(ReplicatedStorage.Shared.Core.PodCore)
 
 local Tune = table.freeze({
 	-- A clip fades in over this long; one that does not loop is held on its last pose from this long before its end,
@@ -34,6 +36,11 @@ local Tune = table.freeze({
 	-- HAND_DRAW, 1 s, most of it in its first half) has settled as the clip ends.
 	DRAW_CLIP = "GetOut",
 	DRAW_BEFORE_END = 1.05,
+	-- A copy no clip has posed yet waits this far under its seat, this long at most (a clip that never comes).
+	UNDER = 60,
+	-- One whose pod is not in the sky yet waits this far under its landing spot: it would sit in the open there.
+	UNSEEN_UNDER = 200,
+	POSE_WAIT = 0.3,
 })
 
 -- What a rider's feet come down on in the pod: its metal cabin and ramp, whose parts take no ray. Past the ramp's foot
@@ -58,6 +65,9 @@ export type TRider = {
 	-- The clip's next foot to come down (an index into its Steps).
 	NextStep: number,
 	Seat: CFrame,
+	-- Whether it has come up into its seat, and os.clock it was first stepped (rise).
+	IsUp: boolean,
+	WaitsFrom: number?,
 	-- What reaches the real body after it was copied, put on the copy too.
 	Dressing: RBXScriptConnection,
 	-- The copy's worn pieces' folder, beside it (wornLooks'), and the copy of the gun it holds once it draws.
@@ -189,8 +199,8 @@ end
 
 -- A copy of `body` (`player`'s) to ride a pod, its root at `seat` (PodCore.SeatRoot). Nil when it cannot be copied
 -- or is no R6 body. Only its root is anchored, so its joints carry the limbs and the clips move them; nothing of it
--- collides.
-function Riders.Build(player: Player?, body: Model, seat: CFrame): TRider?
+-- collides. `isActed`: a scene moves its joints itself (bravoHome), so nothing here poses it and it plays no clip.
+function Riders.Build(player: Player?, body: Model, seat: CFrame, isActed: boolean?): TRider?
 	local puppet = copyCharacter(body)
 	if not puppet then return nil end
 	local root = puppet:FindFirstChild("HumanoidRootPart")
@@ -223,8 +233,10 @@ function Riders.Build(player: Player?, body: Model, seat: CFrame): TRider?
 		wornLooks.Set(puppet, worn)
 		ridePuppet(puppet, root, worn, EquipmentWearController.StandIn(puppet, body, worn))
 	end
-	BodyPoseController.Adopt(puppet, true)
-	BodyPoseController.Ahead(puppet, true)
+	if not isActed then
+		BodyPoseController.Adopt(puppet, true)
+		BodyPoseController.Ahead(puppet, true)
+	end
 	humanoid.EvaluateStateMachine = false
 	humanoid.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
 	local animator = humanoid:FindFirstChildOfClass("Animator")
@@ -232,7 +244,8 @@ function Riders.Build(player: Player?, body: Model, seat: CFrame): TRider?
 		animator = Instance.new("Animator")
 		animator.Parent = humanoid
 	end
-	root.CFrame = seat
+	local under = seat - Vector3.yAxis * Tune.UNDER
+	root.CFrame = under
 	puppet.Name = "PodRider"
 	puppet.Parent = Workspace
 	-- Only once parented: the Humanoid turns its Torso's collision on as it enters the Workspace.
@@ -258,11 +271,18 @@ function Riders.Build(player: Player?, body: Model, seat: CFrame): TRider?
 		Track = nil,
 		ClipAt = 0,
 		NextStep = 1,
-		Seat = seat,
+		Seat = under,
+		IsUp = false,
+		WaitsFrom = nil,
 		Dressing = dressing,
 		Worn = worn,
 		Gun = nil,
 	}
+end
+
+-- The real body held again: a copy that stood in for it before this one let go of it.
+function Riders.Keep(rider: TRider)
+	BodyPoseController.Hold(rider.Body, true)
 end
 
 -- The copy gone and its real body shown again.
@@ -343,9 +363,24 @@ local function stepFeet(rider: TRider, clip: podClips.TClip, since: number)
 	end
 end
 
+-- Whether it is in its seat: held under it until its first clip has posed it (it stood in its seat for a frame, then ran
+-- up the ramp).
+local function rise(rider: TRider): boolean
+	local now = os.clock()
+	local from = rider.WaitsFrom
+	if not from then
+		rider.WaitsFrom = now
+		return false
+	end
+	rider.IsUp = now - from >= Tune.POSE_WAIT or isPosed(rider.Puppet)
+
+	return rider.IsUp
+end
+
 -- One frame of it: its root in its seat (`seat`: PodCore.SeatRoot of its pod as it is drawn now), and a clip that
 -- does not loop held on its last pose.
 function Riders.Step(rider: TRider, seat: CFrame)
+	if not rider.IsUp and not rise(rider) then return end
 	if seat ~= rider.Seat then
 		rider.Seat = seat
 		rider.Root.CFrame = seat
@@ -368,6 +403,20 @@ function Riders.Step(rider: TRider, seat: CFrame)
 	elseif math.abs(track.TimePosition - wanted) > Tune.DRIFT then
 		track.TimePosition = wanted
 	end
+end
+
+-- One frame of it in a pod coming down, `sinceLand` seconds after it lands (before: negative): braced on the way, thrown by
+-- the landing, then sat. `pod`: the pod as it is drawn now, `isShown` whether it is yet (dropPodShow).
+function Riders.ComeDown(rider: TRider, sinceLand: number, pod: CFrame, isShown: boolean)
+	if sinceLand < 0 then
+		Riders.Play(rider, "Ride")
+	elseif sinceLand < podClips.CLIPS.Impact.Seconds then
+		Riders.Play(rider, "Impact", sinceLand)
+	else
+		Riders.Play(rider, "Seat")
+	end
+	local seat = PodCore.SeatRoot(pod)
+	Riders.Step(rider, if isShown then seat else seat - Vector3.yAxis * Tune.UNSEEN_UNDER)
 end
 
 -- Whether the clip playing (one that does not loop) has reached its end.

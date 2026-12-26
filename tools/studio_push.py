@@ -1,9 +1,10 @@
 """Puts a project's script trees into a place's Studio when Rojo cannot (no `rojo serve` running, a new place).
 
-Reads the tree from `rojo sourcemap`, builds each root asked for (Folders and scripts with their sources, nothing
-else) in a staging Folder in ServerStorage a slice at a time, then swaps each in for the instance of its name. The
-names and classes are Rojo's own, so once the plugin connects it pairs them and syncs on as if it had made them. Never
-run it while Rojo is connected to that Studio (it would make a second copy), and only in Edit mode. From the repo root:
+Reads the tree from `rojo sourcemap`, builds each root asked for (Folders and scripts with their sources, and
+whether a script is off) in a staging Folder in ServerStorage a slice at a time, then swaps each in for the instance
+of its name. The names and classes are Rojo's own, so once the plugin connects it pairs them and syncs on as if it had
+made them. Never run it while Rojo is connected to that Studio (it would make a second copy), and only in Edit mode.
+From the repo root:
 
     python3 tools/studio_push.py afk.project.json afk ServerScriptService.Server StarterPlayer.StarterPlayerScripts.Client
 
@@ -51,13 +52,21 @@ def roots_of(tree):
                 yield f"{service['name']}.{child['name']}", child
 
 
+def is_switched_off(node):
+    """Whether a script's meta.json says `Enabled: false` (paintWorker's Worker, which its clones switch on)."""
+    for meta in (f for f in node.get("filePaths", []) if f.endswith(".meta.json")):
+        with open(os.path.join(ROOT, meta)) as handle:
+            return json.load(handle).get("properties", {}).get("Enabled") is False
+    return False
+
+
 def flatten(node, path, out):
     files = [f for f in node.get("filePaths", []) if f.endswith((".luau", ".lua"))]
     source = None
     if files:
         with open(os.path.join(ROOT, files[0])) as handle:
             source = handle.read()
-    out.append((path, node["className"], source))
+    out.append((path, node["className"], source, is_switched_off(node)))
     for child in node.get("children", []):
         flatten(child, path + [child["name"]], out)
 
@@ -66,13 +75,15 @@ def build_code(items):
     lines = [f'local stage = game:GetService("ServerStorage"):FindFirstChild("{STAGE}")', "local function at(path)",
              "\tlocal node = stage", "\tfor _, name in path do node = node:FindFirstChild(name) end", "\treturn node",
              "end"]
-    for path, class_name, source in items:
+    for path, class_name, source, is_off in items:
         parent = json.dumps(path[:-1]).replace("[", "{").replace("]", "}")
         lines.append("do")
         lines.append(f'\tlocal made = Instance.new("{class_name}")')
         lines.append(f"\tmade.Name = {lua_string(path[-1])}")
         if source is not None and len(source) < SOURCE_PROPERTY_MAX:
             lines.append(f"\tmade.Source = {lua_string(source)}")
+        if is_off:
+            lines.append("\tmade.Enabled = false")
         lines.append(f"\tmade.Parent = at({parent})")
         if source is not None and len(source) >= SOURCE_PROPERTY_MAX:
             lines.append(f"\tlocal source = {lua_string(source)}")

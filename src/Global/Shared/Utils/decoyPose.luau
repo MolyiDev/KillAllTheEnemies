@@ -1,6 +1,7 @@
 -- The Decoy doll's poses, one a throw, and how a pose's numbers place the R6 body's six parts. A throw's pose comes
 -- from its decoy id, so every client stands the same one and two throws in a row never share it. Most are held; a
 -- dance (MOVES) moves on top of its pose every frame, timed from the landing.
+-- Shared, for the server to know which one a doll does (the emotes its dances give) and the emotes to dance them.
 -- Assets/models/Abilities/Decoy/decoy.py reads POSES out of this file to draw the doll's own model in each: keep each
 -- part's numbers one table of plain numbers on one line.
 --
@@ -34,6 +35,8 @@ local JOINTS = {
 	Vector3.new(0.5, -1, 0),
 	Vector3.new(-0.5, -1, 0),
 }
+
+decoyPose.JOINTS = table.freeze(JOINTS)
 
 local KEYS = { "Torso", "Head", "RightArm", "LeftArm", "RightLeg", "LeftLeg" }
 
@@ -292,14 +295,27 @@ local function leanTo(side: number, footX: number, hips: number, height: number)
 	return math.atan2((footX - hips) * side - 0.58, height)
 end
 
+-- How many times the 67's hands have traded places and back `seconds` into a stand of `lifeSeconds`. Its rate climbs as the
+-- square of the share of its life gone: this is that rate's integral. The right hand tops a quarter into each.
+function decoyPose.Trades(seconds: number, lifeSeconds: number): number
+	local life = math.max(lifeSeconds, 1)
+	local t = math.min(seconds, life)
+	local climb = Tune.SCALES_FAST - Tune.SCALES_SLOW
+	return Tune.SCALES_SLOW * t + climb * t * t * t / (3 * life * life) + Tune.SCALES_FAST * (seconds - t)
+end
+-- For the emotes' own dances (EmotesController/Bodies/Dances).
+decoyPose.Plant = plant
+decoyPose.LeanTo = leanTo
+decoyPose.RowsOf = rowsOf
+
+-- Gangnam Style's beat.
+decoyPose.BEAT_SECONDS = Tune.BEAT_SECONDS
+
 local MOVES: { [string]: TMove } = {
 	SixSeven = function(rows: TRows, seconds: number, lifeSeconds: number)
-		-- The rate climbs as the square of the share of its life gone: its phase is that rate's integral.
 		local life = math.max(lifeSeconds, 1)
 		local t = math.min(seconds, life)
-		local climb = Tune.SCALES_FAST - Tune.SCALES_SLOW
-		local turns = Tune.SCALES_SLOW * t + climb * t * t * t / (3 * life * life) + Tune.SCALES_FAST * (seconds - t)
-		local phase = turns * 2 * math.pi
+		local phase = decoyPose.Trades(seconds, lifeSeconds) * 2 * math.pi
 		local size = 1 + (Tune.SCALES_TIGHT - 1) * t / life
 
 		-- The palm is led and the shoulder end follows it: the arm's tilt is what is left between the two.

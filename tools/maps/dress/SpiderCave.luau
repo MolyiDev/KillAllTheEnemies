@@ -781,14 +781,18 @@ return function(map: any, island: any, backdrop: any)
 		local made = serde.decode("json", fs.readFile("tools/maps/dress/SpiderCave.silk.json"))
 		local ready, waiting = {}, {}
 		for _, piece in made.parts do
-			table.insert(if piece.mesh ~= "" and made.pictures.silk ~= "" then ready else waiting, piece)
+			local isSent = piece.mesh ~= "" and made.pictures[piece.picture or "silk"] ~= ""
+			table.insert(if isSent then ready else waiting, piece)
 		end
-		silk.Lay(map, ready, made.pictures)
-		local triangles = 0
+		silk.Lay(map, ready, made.pictures, nil, nil, made.packs)
+		-- What is drawn from near, and from far or below High: never both.
+		local near, far = 0, 0
 		for _, piece in ready do
-			triangles += piece.triangles
+			local isFar, isAlways = string.sub(piece.name, -3) == "Far", string.sub(piece.name, 1, 7) == "Corners"
+			if not isFar then near += piece.triangles end
+			if isFar or isAlways then far += piece.triangles end
 		end
-		print(`silk: {#ready} meshes, {triangles} triangles`)
+		print(`silk: {#ready} meshes, {near} triangles near, {far} and its ropes as pictures`)
 		for _, piece in waiting do
 			print(`  SILK NOT UPLOADED: {piece.name}`)
 		end

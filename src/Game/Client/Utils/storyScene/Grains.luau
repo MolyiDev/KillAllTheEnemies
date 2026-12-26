@@ -190,8 +190,10 @@ function Grains.Sweep(holder: Folder?)
 	local arena = Workspace:FindFirstChild("Arena")
 	for _, child in Workspace:GetChildren() do
 		if child == arena or child == holder or child:IsA("Model") then continue end
-		for _, item in child:GetDescendants() do
-			if item:IsA("ParticleEmitter") then item:Clear() end
+		-- The engine's own search: asked one by one from here, the terrain's and the pools' thousands were 7 ms of the frame an
+		-- ending starts in on a PC, some 100 on a phone.
+		for _, emitter in child:QueryDescendants("ParticleEmitter") do
+			(emitter :: ParticleEmitter):Clear()
 		end
 	end
 end

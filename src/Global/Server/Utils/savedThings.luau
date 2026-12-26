@@ -6,7 +6,10 @@ local ServerScriptService = game:GetService("ServerScriptService")
 local prizes = require(ServerScriptService.GlobalServer.Utils.prizes)
 local AbilitiesCore = require(ReplicatedStorage.GlobalShared.Core.AbilitiesCore)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
+local EmotesCore = require(ReplicatedStorage.GlobalShared.Core.EmotesCore)
 local LoadoutCore = require(ReplicatedStorage.GlobalShared.Core.LoadoutCore)
+local MapsCore = require(ReplicatedStorage.GlobalShared.Core.MapsCore)
+local MissionsCore = require(ReplicatedStorage.GlobalShared.Core.MissionsCore)
 local PotionsCore = require(ReplicatedStorage.GlobalShared.Core.PotionsCore)
 local PrizesCore = require(ReplicatedStorage.GlobalShared.Core.PrizesCore)
 local ShardsCore = require(ReplicatedStorage.GlobalShared.Core.ShardsCore)
@@ -176,15 +179,24 @@ function savedThings.GiveGold(profile: TProfile.TProfile): number
 	return 1
 end
 
--- Owns every title without its goal. They count as told, or the lobby would toast them one by one.
-function savedThings.GiveTitles(profile: TProfile.TProfile): number
+-- Whoever gave enough for them is given them again as they next donate or join (LeaderboardService). A gun held in its gold
+-- skin is in its own look again (LoadoutCore.LookOf).
+function savedThings.TakeGold(profile: TProfile.TProfile): number
+	if not profile.Loadout.HasGold then return 0 end
+	profile.Loadout.HasGold = nil
+
+	return 1
+end
+
+-- Owns `entries` without their goals. Several count as told, or the lobby would toast them one by one.
+function savedThings.GiveTitles(profile: TProfile.TProfile, entries: { TitlesCore.TTitle }): number
 	local titles: TProfile.TTitles = profile.Titles or {}
 	local granted, toasted = titles.Granted or {}, titles.Toasted or {}
 	local given = 0
-	for _, entry in TitlesCore.TITLES do
+	for _, entry in entries do
 		if TitlesCore.Owns(profile, entry) then continue end
 		granted[entry.Name] = true
-		toasted[entry.Name] = true
+		if #entries > 1 then toasted[entry.Name] = true end
 		given += 1
 	end
 	if given == 0 then return 0 end
@@ -192,6 +204,164 @@ function savedThings.GiveTitles(profile: TProfile.TProfile): number
 	profile.Titles = titles
 
 	return given
+end
+
+-- Takes back those of `entries` given by hand. Returns how many, and how many of the rest are owned by their goal, which
+-- nothing here undoes.
+function savedThings.TakeTitles(profile: TProfile.TProfile, entries: { TitlesCore.TTitle }): (number, number)
+	local titles = profile.Titles
+	local taken, earned = 0, 0
+	for _, entry in entries do
+		local wasOwned = TitlesCore.Owns(profile, entry)
+		if titles and titles.Granted then titles.Granted[entry.Name] = nil end
+		if TitlesCore.Owns(profile, entry) then
+			earned += 1
+			continue
+		end
+		if not titles or not wasOwned then continue end
+		-- Told again if it is given again.
+		if titles.Toasted then titles.Toasted[entry.Name] = nil end
+		if titles.Seen then titles.Seen[entry.Name] = nil end
+		if titles.Worn == entry.Name then titles.Worn = nil end
+		taken += 1
+	end
+
+	return taken, earned
+end
+
+-- Owns `emotes` whatever earns them (EmotesCore.Owns).
+function savedThings.GiveEmotes(profile: TProfile.TProfile, emotes: { TData.TEmote }): number
+	local save: TProfile.TEmotesSave = profile.Emotes or {}
+	local granted = save.Granted or {}
+	local given = 0
+	for _, emote in emotes do
+		if EmotesCore.Owns(profile, emote) then continue end
+		granted[emote.Name] = true
+		given += 1
+	end
+	if given == 0 then return 0 end
+	save.Granted = granted
+	profile.Emotes = save
+
+	return given
+end
+
+-- Takes back those of `emotes` given by hand. Returns how many, and how many of the rest the save still earns.
+function savedThings.TakeEmotes(profile: TProfile.TProfile, emotes: { TData.TEmote }): (number, number)
+	local save = profile.Emotes
+	local granted = if save then save.Granted else nil
+	local taken, earned = 0, 0
+	for _, emote in emotes do
+		local wasOwned = EmotesCore.Owns(profile, emote)
+		if granted then granted[emote.Name] = nil end
+		if EmotesCore.Owns(profile, emote) then
+			earned += 1
+		elseif wasOwned then
+			taken += 1
+		end
+	end
+
+	return taken, earned
+end
+
+-- Kills `mission`'s bosses where they were not: `kills` is how many on each difficulty, in MapsCore.DIFFICULTIES order.
+-- Returns whether any was left.
+local function killBosses(profile: TProfile.TProfile, mission: TData.TMission, kills: { number }): boolean
+	local bests = profile.DifficultyBest or {}
+	local isChanged = false
+	for index, bosses in kills do
+		local key = MapsCore.DifficultyKey(mission.Name, MapsCore.DIFFICULTIES[index])
+		local best = MapsCore.BossBest(bosses)
+		if (bests[key] or 0) >= best then continue end
+		bests[key] = best
+		isChanged = true
+	end
+	profile.DifficultyBest = bests
+
+	return isChanged
+end
+
+-- Finishes `mission` where it is not: its goal, and its boss on the easiest difficulty. Returns whether that changed
+-- anything.
+function savedThings.FinishMission(profile: TProfile.TProfile, mission: TData.TMission): boolean
+	local isChanged = killBosses(profile, mission, { 1 })
+	if MissionsCore.Has(profile, mission.Name, "IsDone") then return isChanged end
+	MissionsCore.Mark(profile, mission.Name, "IsDone")
+
+	return true
+end
+
+-- Opens `missions` up to difficulty number `hardest`, as somebody who played that far has them, whatever their level: every
+-- mission before each finished, each one's level passed over as paying for it does, and the bosses killed that open its
+-- difficulties. Their own goals stay to do, and what was done already is never less. Returns how many changed.
+function savedThings.OpenMissions(profile: TProfile.TProfile, missions: { TData.TMission }, hardest: number): number
+	local kills = {}
+	for index = 1, hardest - 1 do
+		kills[index] = MapsCore.UNLOCK_BOSSES[index + 1]
+	end
+
+	local function passLevel(mission: TData.TMission): boolean
+		if profile.Level >= mission.Level or MissionsCore.Has(profile, mission.Name, "IsBought") then return false end
+		MissionsCore.Mark(profile, mission.Name, "IsBought")
+		return true
+	end
+
+	local opened = 0
+	for _, mission in missions do
+		local isChanged = false
+		for _, before in MissionsCore.STORY do
+			if before == mission then break end
+			local wasShut = passLevel(before)
+			isChanged = savedThings.FinishMission(profile, before) or wasShut or isChanged
+		end
+		local wasShut = passLevel(mission)
+		isChanged = killBosses(profile, mission, kills) or wasShut or isChanged
+		if isChanged then
+			opened += 1
+		end
+	end
+
+	return opened
+end
+
+-- All a save alone keeps: every weapon and class at the top level, the gold skins, titles and emotes, and every mission
+-- open to the hardest difficulty. Equipment and the store's passes are their services' to give.
+function savedThings.GiveEverything(profile: TProfile.TProfile): number
+	return savedThings.GiveGuns(profile, DataCore.Weapons.All)
+		+ savedThings.GiveGold(profile)
+		+ savedThings.GiveClasses(profile, DataCore.Classes.All)
+		+ savedThings.GiveTitles(profile, TitlesCore.TITLES)
+		+ savedThings.GiveEmotes(profile, DataCore.Emotes.All)
+		+ savedThings.OpenMissions(profile, DataCore.Missions.All, #MapsCore.DIFFICULTIES)
+end
+
+-- Starts `missions` and every one after the first of them over, none of it done, paid for or seen: the ones after ask for
+-- it. Returns how many had anything to forget.
+function savedThings.ForgetMissions(profile: TProfile.TProfile, missions: { TData.TMission }): number
+	local all, bests, shown = profile.Missions or {}, profile.DifficultyBest or {}, profile.DifficultyShown or {}
+	local forgotten = 0
+	local isAfter = false
+	for _, mission in MissionsCore.STORY do
+		isAfter = isAfter or table.find(missions, mission) ~= nil
+		if not isAfter then continue end
+		local name = mission.Name
+		local hadAny = all[name] ~= nil
+		all[name] = nil
+		for _, difficulty in MapsCore.DIFFICULTIES do
+			local key = MapsCore.DifficultyKey(name, difficulty)
+			hadAny = hadAny or bests[key] ~= nil
+			bests[key] = nil
+		end
+		shown[name] = nil
+		if hadAny then
+			forgotten += 1
+		end
+	end
+	profile.Missions = if next(all) then all else nil
+	profile.DifficultyBest = if next(bests) then bests else nil
+	profile.DifficultyShown = if next(shown) then shown else nil
+
+	return forgotten
 end
 
 -- `amount` more of each of `shards`, never past its cap (ShopCore.MaxShards), or that many fewer (below 0), never under

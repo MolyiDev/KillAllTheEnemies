@@ -132,6 +132,7 @@ local KEYBIND_ROWS = table.freeze({
 	{ Action = EKeybinds.UpgradeHealth, Label = "UPGRADE HEALTH", Description = "Buy more max health" },
 	{ Action = EKeybinds.SkipWave, Label = "SKIP WAVE", Description = "Vote to start the next wave" },
 	{ Action = EKeybinds.AutoSkip, Label = "AUTO-SKIP", Description = "Turn auto-skip on or off" },
+	{ Action = EKeybinds.Emotes, Label = "EMOTES", Description = "Hold for the wheel, tap to play the last one again" },
 	{ Action = EKeybinds.Squad, Label = "SQUAD", Description = "Open or close the squad screen" },
 	{ Action = EKeybinds.ShoulderLock, Label = "SHOULDER LOCK", Description = "Lock the camera over your shoulder" },
 	{ Action = EKeybinds.Zoom, Label = "ZOOM", Description = "Step the camera in and out" },
@@ -798,6 +799,7 @@ SettingsController.OnStart = function()
 		end)
 	end)
 	GamepadController.Screen({
+		Name = "SettingsReset",
 		IsOpen = state.IsConfirmOpen,
 		Close = actions.CancelResetAll,
 		First = GamepadController.FirstIn("Settings", { "Cancel" }),
@@ -808,9 +810,7 @@ SettingsController.OnStart = function()
 		end,
 	})
 
-	local camera = Workspace.CurrentCamera
-	camera:GetPropertyChangedSignal("ViewportSize"):Connect(updateScale)
-	GuiService:GetPropertyChangedSignal("TopbarInset"):Connect(updateScale)
+	Theme.OnScreenChanged(updateScale)
 	updateScale()
 
 	ConsoleController.OnAccess:Connect(addMegaDebug)

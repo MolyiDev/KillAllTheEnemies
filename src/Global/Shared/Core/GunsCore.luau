@@ -97,9 +97,9 @@ GunsCore.PIECES = table.freeze({
 })
 
 -- The Gold of each step of the run's weapon upgrades, one step per loadout tier. Every run starts on the first; each
--- buy moves one step on. Set from the Gold a run has made by each step's wave (Balance.md section 9: the Minigun after
--- the first boss).
-GunsCore.LADDER_PRICES = table.freeze({ 0, 150, 1100, 9000 })
+-- buy moves one step on. Set from the Gold a run has made by each step's wave (Balance.md section 9: the Minigun a few
+-- waves before the first boss).
+GunsCore.LADDER_PRICES = table.freeze({ 0, 150, 1000, 3500 })
 -- The ladder's first gun bought from nothing in hand (WeaponService.Disarm).
 GunsCore.FIRST_PRICE = 50
 

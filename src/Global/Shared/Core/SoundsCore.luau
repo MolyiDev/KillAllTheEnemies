@@ -43,9 +43,12 @@ local CROWD_FOLDERS: { [string]: true } = {
 	Footsteps = true,
 	Horde = true,
 	Squad = true,
+	-- What the Animal Box's looks do: paws, wing beats, a snore.
+	Cosmetics = true,
 }
 -- An event's streams (Sounds.Events.<name>): the Gem Drill's bites (a crowd bites many a second) and its motor's chugs,
 -- the Crystal Siege's souls and bites, the Crusher's button hit (each shot on it, as the enemies' hits are).
+-- And the hum of a map's own crystals: dozens stand there all match, so it goes under whatever happens.
 local CROWD_EVENTS: { [string]: true } = {
 	DrillBite = true,
 	DrillChug = true,
@@ -53,11 +56,13 @@ local CROWD_EVENTS: { [string]: true } = {
 	SiegeBite = true,
 	CrusherButtonHit = true,
 	MapCrystalGrow = true,
+	MapCrystalHum = true,
 }
 -- An enemy's own moves that ask the player for an answer, or pay them for one: Focus among the crowd's cries, so a held
 -- trigger's bed ducks under them and a phone's few Crowd voices never drop one. By type, then cue.
 local FOCUS_ENEMY_CUES: { [string]: { [string]: true } } = {
 	CrystalEye = { Beam = true },
+	SkullCrawler = { Pounce = true },
 	BentMiner = { Silk = true, Caught = true, Snap = true },
 	BurstTick = { Attack = true, Blow = true },
 	CartCrab = { Ambush = true },
@@ -144,7 +149,8 @@ local buses: { [string]: SoundGroup } = {}
 
 -- The bus a clip plays on, from its top folder and what sits under it (the bag, or the clip itself). A loop is a bed,
 -- not a moment: on Beds, it neither ducks Crowd nor is ducked (the totem's hum would hold Crowd down for the whole
--- event). But the Crowd folders' own (the horde's feet): the crowd is what a moment takes down.
+-- event). But the Crowd folders' own (the horde's feet), a CROWD_EVENTS one and a monster's (the Burst Tick's pulse,
+-- the Rock Worm's trail): the crowd is what a moment takes down.
 local function busFor(sound: Sound, path: string, top: Instance, second: Instance?): string
 	local bus = BUS_BY_FOLDER[top.Name]
 	if bus then return bus end
@@ -155,15 +161,15 @@ local function busFor(sound: Sound, path: string, top: Instance, second: Instanc
 		end
 	end
 	if CROWD_FOLDERS[top.Name] then return ESoundGroups.Crowd end
-	if sound.Looped then return ESoundGroups.Beds end
 	local secondName = if second then second.Name else ""
+	if top.Name == "Events" and CROWD_EVENTS[secondName] then return ESoundGroups.Crowd end
 	if top.Name == "Enemies" and secondName ~= "Attacks" then
 		local focused = FOCUS_ENEMY_CUES[secondName]
 		local cue = if focused then string.match(path, "^[^/]+/[^/]+/([^/]+)") else nil
 		return if focused and cue and focused[cue] then ESoundGroups.Focus else ESoundGroups.Crowd
 	end
+	if sound.Looped then return ESoundGroups.Beds end
 	if top.Name == "Abilities" and string.sub(secondName, -3) == "Hit" then return ESoundGroups.Crowd end
-	if top.Name == "Events" and CROWD_EVENTS[secondName] then return ESoundGroups.Crowd end
 
 	return ESoundGroups.Focus
 end
@@ -321,6 +327,8 @@ local function admits(sound: Sound, playbackSpeed: number?): boolean
 		end
 	end
 	if live >= crowdVoices then return false end
+	-- A loop is stopped by whoever plays it, never at its clip's end: counted, each would hold a place long after it went.
+	if sound.Looped then return true end
 
 	local length = sound.TimeLength
 	local speed = sound.PlaybackSpeed * (playbackSpeed or 1)
@@ -330,9 +338,11 @@ local function admits(sound: Sound, playbackSpeed: number?): boolean
 end
 
 -- At most `count` Crowd voices at once (math.huge: no limit). Set by the client's graphics tier
--- (GraphicsQualityController).
-function SoundsCore.SetCrowdVoices(count: number)
+-- (GraphicsQualityController). Returns what it was.
+function SoundsCore.SetCrowdVoices(count: number): number
+	local before = crowdVoices
 	crowdVoices = count
+	return before
 end
 
 -- ============================== Merging ==============================

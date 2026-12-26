@@ -74,6 +74,12 @@ after three rounds:
 - **OUTFITS**: three across, each card the avatar's picture in that look, the next slot for sale gold under a padlock
   that calls every few seconds, the rest dim; a slot bought breaks open once Roblox's dialog has closed.
 
+- **EMOTES** (`Locker/Emotes`, 2026-12-24; PlanEmotes.md): the wheel the player holds (`UI/EmoteWheel`, no words) over
+  every emote as a card. A press puts one on the wheel (the slot picked, else the first empty one, else it is held and
+  the slots ask for it) or takes it off; its picture flies to its slot. The wheel has all 8 of its
+  slots, the four diagonals for sale where they stand.
+  `Locker/ForSale` is the one design of a slot for sale, OUTFITS' and the wheel's.
+
 What the user sent back, as rules for any change to it:
 
 - Pieces with brackets stand 24 apart where they can: 16 (UI.md's least) read as touching. Colour rows 18 apart (at 8

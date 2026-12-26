@@ -8,6 +8,7 @@ local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local GooberFace = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.GooberFace)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
+local Kept = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Kept)
 local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local Goober = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Radio.Goober)
@@ -251,21 +252,28 @@ function Screen.Build(
 			ZIndex = 6,
 		}),
 		goober.Bubble,
+		-- What comes in after him, each on a turn of its own: all of it in the frame it opened held a phone 0.4 s.
 		if hasStreak
-			then Streak.Build(open, view.Slipped, view.Day, Vector2.new(Layout.RIGHT_X, Layout.STREAK_Y))
+			then Kept.Part(function()
+				return Streak.Build(open, view.Slipped, view.Day, Vector2.new(Layout.RIGHT_X, Layout.STREAK_Y))
+			end)
 			else nil,
-		Goal.Build(
-			view,
-			open,
-			taken,
-			if hasStreak
-				then Vector2.new(Layout.GOAL_X, Layout.GIFT_Y)
-				else Vector2.new(Layout.RIGHT_X, Layout.BARE_GOAL_Y),
-			if hasStreak then Layout.GOAL else Layout.BARE_GOAL,
-			hasStreak
-		),
+		Kept.Part(function()
+			return Goal.Build(
+				view,
+				open,
+				taken,
+				if hasStreak
+					then Vector2.new(Layout.GOAL_X, Layout.GIFT_Y)
+					else Vector2.new(Layout.RIGHT_X, Layout.BARE_GOAL_Y),
+				if hasStreak then Layout.GOAL else Layout.BARE_GOAL,
+				hasStreak
+			)
+		end),
 		gift,
-		thanks(state, open, taken, actions.Press),
+		Kept.Part(function()
+			return thanks(state, open, taken, actions.Press)
+		end),
 		-- A press anywhere while it comes in.
 		create("TextButton")({
 			Name = "Catcher",

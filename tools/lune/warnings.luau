@@ -10,6 +10,8 @@
 -- (enemiesUpdate must never), then the warnings and the share landed by attack. Lune numbers, not Roblox ones.
 local process = require("@lune/process")
 local H = require("./harness")(process.args[1])
+-- VARIANT=<file>: a copy of enemiesUpdate run in place of the real one (a before / after).
+if process.env.VARIANT then H.Replace("ServerScriptService/Server/Utils/enemiesUpdate", process.env.VARIANT) end
 
 local DIFFICULTY = process.args[2] or "Normal"
 local MODE = process.args[3] or "line"
@@ -185,8 +187,6 @@ for t = 1, math.floor(SECONDS / DT + 0.5) do
 		local a = clock * RUN_SPEED / CIRCLE_RADIUS
 		at = vector.create(math.cos(a) * CIRCLE_RADIUS, 0, math.sin(a) * CIRCLE_RADIUS)
 		run = vector.create(-math.sin(a), 0, math.cos(a)) * RUN_SPEED
-		-- Its yaw (atan2(x, z)) falls as `a` grows.
-		turns[1] = -RUN_SPEED / CIRCLE_RADIUS
 	elseif MODE ~= "still" then
 		if turnAt and clock >= turnAt then
 			run = vector.create(-run.z * turnSide, 0, run.x * turnSide)
@@ -203,7 +203,16 @@ for t = 1, math.floor(SECONDS / DT + 0.5) do
 		run = vector.zero
 	end
 	feet[1] = at
-	runs[1] = run
+	-- Smoothed as EnemyMovementService's gatherTargets does (RUN_SMOOTHING), the turn off the smoothed run.
+	local last = runs[1]
+	local blend = 1 - math.exp(-DT / 0.35)
+	runs[1] = last + (run - last) * blend
+	local turnNow = 0
+	if vector.magnitude(last) >= 2 and vector.magnitude(runs[1]) >= 2 then
+		local turned = math.atan2(runs[1].x, runs[1].z) - math.atan2(last.x, last.z)
+		turnNow = ((turned + math.pi) % (2 * math.pi) - math.pi) / DT
+	end
+	turns[1] += (turnNow - turns[1]) * blend
 	local node = ArenaCore.NodeAt(nav, at.x, 0, at.z, 0.75)
 	if node ~= playerNode then
 		playerNode = node

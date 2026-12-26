@@ -89,7 +89,6 @@ local function piece(state: Types.TAdminState, flight: Types.TFlight): ImageLabe
 			return UDim2.fromOffset(at.X, at.Y)
 		end,
 		Size = Components.PictureBox(Tune.SIZE),
-		ImageColor3 = flight.Tint,
 		Visible = isFlying,
 		ImageTransparency = function()
 			local progress = t()

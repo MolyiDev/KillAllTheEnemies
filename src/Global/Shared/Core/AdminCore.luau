@@ -8,15 +8,21 @@ local AbilitiesCore = require(ReplicatedStorage.GlobalShared.Core.AbilitiesCore)
 local AbuseCore = require(ReplicatedStorage.GlobalShared.Core.AbuseCore)
 local AchievementsCore = require(ReplicatedStorage.GlobalShared.Core.AchievementsCore)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
+local EmotesCore = require(ReplicatedStorage.GlobalShared.Core.EmotesCore)
 local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
+local IndexCore = require(ReplicatedStorage.GlobalShared.Core.IndexCore)
 local LoadoutCore = require(ReplicatedStorage.GlobalShared.Core.LoadoutCore)
+local MapsCore = require(ReplicatedStorage.GlobalShared.Core.MapsCore)
+local MissionsCore = require(ReplicatedStorage.GlobalShared.Core.MissionsCore)
 local PassivesCore = require(ReplicatedStorage.GlobalShared.Core.PassivesCore)
 local PotionsCore = require(ReplicatedStorage.GlobalShared.Core.PotionsCore)
 local PrizesCore = require(ReplicatedStorage.GlobalShared.Core.PrizesCore)
 local OrdersCore = require(ReplicatedStorage.GlobalShared.Core.OrdersCore)
 local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
+local TitlesCore = require(ReplicatedStorage.GlobalShared.Core.TitlesCore)
 local ECosmeticsIds = require(ReplicatedStorage.Types.Enums.Data.ECosmeticsIds)
 local EClassesIds = require(ReplicatedStorage.Types.Enums.Data.EClassesIds)
+local EEmotesIds = require(ReplicatedStorage.Types.Enums.Data.EEmotesIds)
 local EEnemiesIds = require(ReplicatedStorage.Types.Enums.Data.EEnemiesIds)
 local EEquipmentIds = require(ReplicatedStorage.Types.Enums.Data.EEquipmentIds)
 local EEventsIds = require(ReplicatedStorage.Types.Enums.Data.EEventsIds)
@@ -26,6 +32,7 @@ local EShardsIds = require(ReplicatedStorage.Types.Enums.Data.EShardsIds)
 local EWeaponsIds = require(ReplicatedStorage.Types.Enums.Data.EWeaponsIds)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local ERarities = require(ReplicatedStorage.Types.Enums.ERarities)
+local TData = require(ReplicatedStorage.Types.TData)
 local TProfile = require(ReplicatedStorage.Types.TProfile)
 
 -- How much of it: a whole number (or a multiple of Step) from Min to Max, starting at Start, with the numbers offered
@@ -63,7 +70,8 @@ export type TTake = {
 
 -- How a card says what the player looked at has of it (Holdings): how many, a level, that they have it, how far an
 -- order has got, how many of the two boards' are done, that it is done, how many achievements are, a share
--- (0.5 is +50%), that it is the class they play, or that it is on.
+-- (0.5 is +50%), that it is the class they play, that it is on, how many out of HeldMost, or the hardest difficulty
+-- open (its number in MapsCore.DIFFICULTIES).
 export type THeldKind =
 	"Count"
 	| "Level"
@@ -75,6 +83,8 @@ export type THeldKind =
 	| "Share"
 	| "Playing"
 	| "On"
+	| "Of"
+	| "Difficulty"
 
 export type TAction = {
 	-- Its name on the wire.
@@ -85,14 +95,12 @@ export type TAction = {
 	-- The button's word.
 	Verb: string,
 	Icon: string,
-	-- The colour its picture takes, for the white ones (a shard); nil for a picture in its own colours.
-	Tint: Color3?,
 	-- A rarity's name, a Theme.Palette colour's, or a colour of its own.
 	Accent: string | Color3,
 	-- A tag on its details (a weapon's rarity).
 	Tag: string?,
-	-- Whose: the players picked ("Players"), one of them ("One"), or the whole server ("Server").
-	Target: "Players" | "One" | "Server",
+	-- Whose: the players picked ("Players"), one of them ("One"), the whole server ("Server"), or whoever presses it ("You").
+	Target: "Players" | "One" | "Server" | "You",
 	-- It is never done to whoever presses it.
 	IsNeverSelf: boolean?,
 	Amount: TAmount?,
@@ -103,9 +111,12 @@ export type TAction = {
 	IsDangerous: boolean?,
 	-- It sends them out: nobody is left to throw anything to.
 	IsLeaving: boolean?,
+	-- What it does is there to be watched: the panel shuts as it begins.
+	IsWatched: boolean?,
 	-- Its key in what a player has, and how that is said.
 	Held: string?,
 	HeldKind: THeldKind?,
+	HeldMost: number?,
 	-- A place on an orders board: which order stands there is each player's own.
 	Order: { Board: OrdersCore.TBoardKind, Slot: number }?,
 	-- The console command run and its arguments; `who` is CommandTypes.who's word for the players picked.
@@ -170,6 +181,14 @@ end
 
 local function amountThenWho(who: string, amount: number): { any }
 	return { amount, who }
+end
+
+local function onlyAmount(_: string, amount: number): { any }
+	return { amount }
+end
+
+local function onlyChoice(_: string, _: number, choice: any): { any }
+	return { choice }
 end
 
 -- The same bounds for taking: its last button takes everything there is.
@@ -457,7 +476,7 @@ local LEVELS: TAction = {
 local EVERYTHING: TAction = {
 	Id = "Everything",
 	Name = "EVERYTHING",
-	About = "Every weapon and class at the top level, all gear, cosmetics, gold skins, titles, passes and bundles, to keep.",
+	About = "Every mission open to Hell, every weapon and class at the top level, and all gear, looks, emotes, titles, passes and bundles.",
 	Verb = "GIVE",
 	Icon = EIcons.TreasureChest,
 	Accent = "Gold",
@@ -586,6 +605,520 @@ local function achievements(): TSection
 	return { Name = "ACHIEVEMENTS", Actions = actions }
 end
 
+-- Each mission's picture, by its Name: its own is a wide scene, too big for a card.
+local MISSION_ICONS = table.freeze({
+	Crystals = EIcons.SiegeCrystal,
+	Drill = EIcons.MegaDrill,
+	Bravo = EIcons.BravoHead,
+	TRex = EIcons.CrystalTRex,
+}) :: { [string]: string }
+
+-- The missions of the game, in the story's order.
+local PLAYED_MISSIONS: { TData.TMission } = {}
+for _, mission in MissionsCore.STORY do
+	if mission.Enabled then table.insert(PLAYED_MISSIONS, mission) end
+end
+
+-- One for each difficulty, starting on number `start`.
+local function difficulties(caption: string, start: number): TChoice
+	local options: { TOption } = {}
+	for index, name in MapsCore.DIFFICULTIES do
+		local word = string.upper(name)
+		options[index] = {
+			Word = word,
+			Short = if #word > 7 then string.sub(word, 1, 5) else nil,
+			Value = string.lower(name),
+		}
+	end
+	return { Caption = caption, Start = start, Options = options }
+end
+
+-- Every mission at once, then each: opened with no level reached and no boss killed, or started over.
+local function missions(): TSection
+	local open = difficulties("UP TO", #MapsCore.DIFFICULTIES)
+	local function give(word: string): TArgs
+		return function(who: string, _: number, difficulty: any): { any }
+			return { "mission", word, difficulty, who }
+		end
+	end
+	local function take(word: string, about: string): TTake
+		return {
+			About = about,
+			Verb = "START OVER",
+			Command = "take",
+			Args = function(who: string)
+				return { "mission", word, who }
+			end,
+		}
+	end
+	local actions: { TAction } = {
+		{
+			Id = "Missions",
+			Name = "ALL MISSIONS",
+			About = "Opens every mission, up to the difficulty picked, whatever their level and the bosses they beat.",
+			Verb = "UNLOCK",
+			Icon = EIcons.DropPod,
+			Accent = "Gold",
+			Target = "Players",
+			Choice = open,
+			Held = "Missions",
+			HeldKind = "Of",
+			HeldMost = #PLAYED_MISSIONS,
+			Command = "gift",
+			Args = give("all"),
+			Take = take("all", "Starts the whole story over: nothing done, beaten or bought in any mission."),
+		},
+	}
+	for index, mission in PLAYED_MISSIONS do
+		local word = string.lower(mission.Name)
+		table.insert(actions, {
+			Id = `Mission:{word}`,
+			Name = MissionsCore.NameOf(mission),
+			About = if index == 1
+				then "Opens it up to the difficulty picked, with no boss to beat first."
+				else "Opens it up to the difficulty picked, whatever their level. The missions before it are finished for them.",
+			Verb = "UNLOCK",
+			Icon = MISSION_ICONS[mission.Name] or EIcons.DropPod,
+			Accent = mission.Accent,
+			Target = "Players",
+			Choice = open,
+			Held = `Mission:{word}`,
+			HeldKind = "Difficulty",
+			Command = "gift",
+			Args = give(word),
+			Take = take(
+				word,
+				if index == #PLAYED_MISSIONS
+					then "Starts it over: nothing done, beaten or bought in it."
+					else "Starts it and every mission after it over: nothing done, beaten or bought in them."
+			),
+		})
+	end
+
+	return { Name = "MISSIONS", Actions = actions }
+end
+
+-- The index's pages, by their word in the `index` command, and what counts for each (IndexCore).
+local INDEX_PAGES = table.freeze({
+	{
+		Word = "enemies",
+		Name = "MONSTERS",
+		Icon = EIcons.MonsterHorde,
+		Accent = "Green",
+		Pages = { "Monsters", "Bosses" },
+	},
+	{ Word = "events", Name = "EVENTS", Icon = EIcons.MeteorShower, Accent = "Gold", Pages = { "Events" } },
+	{ Word = "potions", Name = "POTIONS", Icon = EIcons.Flask, Accent = "Violet", Pages = { "Potions" } },
+	{ Word = "relics", Name = "RELICS", Icon = EIcons.RelicBloodMoonIdol, Accent = "Mythic", Pages = { "Relics" } },
+	{ Word = "passives", Name = "PASSIVES", Icon = EIcons.UpgradeDamage, Accent = "Pink", Pages = { "Passives" } },
+}) :: { { Word: string, Name: string, Icon: string, Accent: string, Pages: { string } } }
+
+-- The index is the lobby's screen, and so is its command.
+local function indexPages(): TSection
+	local function page(word: string, name: string, icon: string, accent: string, most: number): TAction
+		local what = if word == "all" then "the whole index" else "this page of the index"
+		local function arguments(verb: string): TArgs
+			return function(who: string)
+				return { verb, word, who }
+			end
+		end
+		return {
+			Id = `Index:{word}`,
+			Name = name,
+			About = `Discovers {what}: each new one is revealed there, its prize to claim.`,
+			Verb = "DISCOVER",
+			Icon = icon,
+			Accent = accent,
+			Target = "Players",
+			Held = `Index:{word}`,
+			HeldKind = "Of",
+			HeldMost = most,
+			Command = "index",
+			Args = arguments("discover"),
+			Take = {
+				About = `Forgets {what}, as if they never met any of it. Prizes claimed stay claimed.`,
+				Verb = "FORGET",
+				Command = "index",
+				Args = arguments("forget"),
+			},
+		}
+	end
+
+	local actions = { page("all", "WHOLE INDEX", EIcons.MonsterBook, "Gold", IndexCore.TOTAL) }
+	for _, spec in INDEX_PAGES do
+		local most = 0
+		for _, name in spec.Pages do
+			most += #IndexCore.ByName[name].Entries
+		end
+		table.insert(actions, page(spec.Word, spec.Name, spec.Icon, spec.Accent, most))
+	end
+	table.insert(actions, {
+		Id = "IndexReplay",
+		Name = "REPLAY REVEALS",
+		About = "Everything found is new again: each reveal plays as they open the index.",
+		Verb = "REPLAY",
+		Icon = EIcons.Replay,
+		Accent = "Steel",
+		Target = "Players",
+		Command = "index",
+		Args = function(who: string)
+			return { "replay", who }
+		end,
+	})
+	table.insert(actions, {
+		Id = "IndexUnclaim",
+		Name = "PRIZES BACK",
+		About = "Every prize of the index waits to be claimed, and pays, again.",
+		Verb = "PUT BACK",
+		Icon = EIcons.GiftBox,
+		Accent = "Steel",
+		Target = "Players",
+		Command = "index",
+		Args = function(who: string)
+			return { "unclaim", who }
+		end,
+	})
+
+	return { Name = "INDEX", Actions = actions }
+end
+
+-- ============================== For whoever presses it ==============================
+
+-- Runs stay on the boards whatever is pressed: to try a record, a trophy or an achievement.
+local KEEP_SCORE: TAction = {
+	Id = "KeepScore",
+	Name = "KEEP SCORE",
+	About = "Your runs count for leaderboards, records and achievements whatever you use here. Press it again to stop.",
+	Verb = "SWITCH",
+	Icon = EIcons.Trophy,
+	Accent = "Gold",
+	Target = "You",
+	Command = "imacheater",
+	Args = nothing,
+}
+
+-- A lucky dap for sure, alone or with a player. In a match, a boss to try it on too.
+local function luckyDaps(isMatch: boolean): TSection
+	local actions: { TAction } = {
+		-- With nobody to answer: the blast and what it does to a boss are a real dap's.
+		{
+			Id = "DapNow",
+			Name = "DAP NOW",
+			About = if isMatch
+				then "A copy of you runs in and daps you. SUPER takes a quarter off a boss, MEGA throws it out of the map."
+				else "A copy of you runs in and daps you. In a match its blast hits the monsters too.",
+			Verb = "DAP",
+			Icon = EIcons.DapMega,
+			Accent = "Mythic",
+			Target = "You",
+			Choice = {
+				Caption = "HOW LUCKY",
+				Start = 1,
+				Options = {
+					{ Word = "SUPER", Value = "super" },
+					{ Word = "MEGA", Value = "mega" },
+					{ Word = "PLAIN", Value = "plain" },
+				},
+			},
+			IsWatched = true,
+			Command = "emote",
+			Args = function(_: string, _: number, luck: any)
+				return { "dap", luck }
+			end,
+		},
+		{
+			Id = "NextDap",
+			Name = "NEXT DAP",
+			About = "Your next dap with a player is a lucky one for sure, whoever of you holds the hand out. Set it again for each.",
+			Verb = "SET",
+			Icon = EIcons.DapSuper,
+			Accent = "Mythic",
+			Target = "You",
+			Choice = {
+				Caption = "WHICH",
+				Start = 1,
+				Options = { { Word = "SUPER", Value = "super" }, { Word = "MEGA", Value = "mega" } },
+			},
+			Command = "emote",
+			Args = function(_: string, _: number, luck: any)
+				return { "luck", luck }
+			end,
+		},
+	}
+	if not isMatch then return { Name = "LUCKY DAPS", Actions = actions } end
+
+	local enemyWords = wordsOf(EEnemiesIds)
+	local options: { TOption } = {}
+	for _, enemy in DataCore.Enemies.All do
+		if not enemy.IsBoss or enemy.VersionOf then continue end
+		table.insert(options, { Word = enemy.Boss.Title, Value = enemyWords[enemy.Id] })
+	end
+	table.insert(actions, {
+		Id = "DapBoss",
+		Name = "A BOSS TO DAP",
+		About = "Brings a boss on to try them on. A mega one kills it, so bring another after.",
+		Verb = "BRING ON",
+		Icon = EIcons.BossSigil,
+		Accent = "Mythic",
+		Target = "Server",
+		Choice = { Caption = "WHICH", Start = 1, Options = options },
+		IsWatched = true,
+		Command = "boss",
+		Args = onlyChoice,
+	})
+
+	return { Name = "LUCKY DAPS", Actions = actions }
+end
+
+-- Each trick's word in the `trick` command, and what a press does.
+local TRICKS = table.freeze({
+	Roar = { Word = "roar", About = "Roars now." },
+	BoneShield = { Word = "shield", About = "Grows its plate now." },
+	Stomp = { Word = "stomp", About = "Stomps now." },
+	Impale = { Word = "impale", About = "Its legs strike now, unfed." },
+	SoulJar = { Word = "jar", About = "Opens now, unfilled." },
+	Trophies = { Word = "trophy", About = "Hangs one more skull on it." },
+	Service = { Word = "goober", About = "Throws you what you need now." },
+	CrystalPull = { Word = "crystals", About = "Pulls its crystals home now." },
+	Hatch = { Word = "hatch", About = "Fills it: the spiderlings hatch." },
+}) :: { [string]: { Word: string, About: string } }
+
+-- The worn pieces' tricks, each set off on whoever presses: in a match, or in the lobby's shooting range.
+local function equipmentTricks(isMatch: boolean): TSection
+	local actions: { TAction } = {}
+	for _, item in byRarity(DataCore.Equipment.All) do
+		local trick = if item.Trick then TRICKS[item.Trick] else nil
+		if not trick then continue end
+		table.insert(actions, {
+			Id = `Trick:{trick.Word}`,
+			Name = string.upper(item.Name),
+			About = `{trick.About} You have to be wearing it{if isMatch then "" else ", in the shooting range"}.`,
+			Verb = "SET OFF",
+			Icon = item.Icon,
+			Accent = rarityOf(item),
+			Tag = "TRICK",
+			Target = "You",
+			IsWatched = true,
+			Command = "trick",
+			Args = words(trick.Word),
+		})
+	end
+
+	return { Name = "EQUIPMENT TRICKS", Actions = actions }
+end
+
+-- Stands in for what Roblox says of you: on, off, or Roblox's own word again.
+local function standIn(command: string, name: string, about: string, icon: string): TAction
+	return {
+		Id = `StandIn:{command}`,
+		Name = name,
+		About = about,
+		Verb = "SET",
+		Icon = icon,
+		Accent = "Steel",
+		Target = "You",
+		Choice = {
+			Caption = "COUNT AS",
+			Start = 1,
+			Options = {
+				{ Word = "ON", Value = "on" },
+				{ Word = "OFF", Value = "off" },
+				{ Word = "AS ROBLOX SAYS", Short = "REAL", Value = "reset" },
+			},
+		},
+		Command = command,
+		Args = onlyChoice,
+	}
+end
+
+-- What a new player, a returning one or a paying one meets, tried on oneself.
+local function tryOut(): TSection
+	return {
+		Name = "TRY ON YOURSELF",
+		Actions = {
+			{
+				Id = "Tutorial",
+				Name = "TUTORIAL",
+				About = "Plays the tutorial again. Your UZI and your Decoy's levels go back to a new player's.",
+				Verb = "PLAY",
+				Icon = EIcons.PlayCrest,
+				Accent = "Green",
+				Target = "You",
+				Choice = {
+					Caption = "FROM",
+					Start = 1,
+					Options = {
+						{ Word = "THE LOBBY", Value = "on" },
+						{ Word = "THE START", Value = "run" },
+					},
+				},
+				IsDangerous = true,
+				Command = "tutorial",
+				Args = onlyChoice,
+			},
+			{
+				Id = "TutorialEnd",
+				Name = "END TUTORIAL",
+				About = "Ends the lobby's part of the tutorial, its gifts not had.",
+				Verb = "END",
+				Icon = EIcons.Skip,
+				Accent = "Grey",
+				Target = "You",
+				Command = "tutorial",
+				Args = words("off"),
+			},
+			{
+				Id = "ComeBack",
+				Name = "DAYS AWAY",
+				About = "Comes back as after this many days: 3 or more open WELCOME BACK, and the daily streak slips.",
+				Verb = "AWAY FOR",
+				Icon = EIcons.GiftBox,
+				Accent = "Pink",
+				Target = "You",
+				Amount = count("DAYS", { 3, 7, 30 }, 365),
+				Command = "comeback",
+				Args = onlyAmount,
+			},
+			{
+				Id = "Results",
+				Name = "RUN RESULTS",
+				About = "Shows the results of a made-up run. Nothing is paid.",
+				Verb = "SHOW",
+				Icon = EIcons.WaveTally,
+				Accent = "Violet",
+				Target = "You",
+				Amount = { Min = 1, Max = 4, Start = 1, Picks = { 1, 2, 4 }, Caption = "SQUAD OF" },
+				Command = "results",
+				Args = onlyAmount,
+			},
+			{
+				Id = "LevelRewards",
+				Name = "LEVEL REWARDS",
+				About = "Every level reward waits to be claimed, and pays, again.",
+				Verb = "PUT BACK",
+				Icon = EIcons.Rank,
+				Accent = "Violet",
+				Target = "You",
+				Command = "levels",
+				Args = words("reset"),
+			},
+			{
+				Id = "AchievementsAgain",
+				Name = "ACHIEVEMENTS AGAIN",
+				About = "Plays every achievement you finished again, the next time you open their tab.",
+				Verb = "REPLAY",
+				Icon = EIcons.Trophy,
+				Accent = "Gold",
+				Target = "You",
+				Command = "achievements",
+				Args = words("unsee"),
+			},
+			{
+				Id = "TitlesAgain",
+				Name = "TITLES AGAIN",
+				About = "Every title you own is NEW again, and told of on your next visit.",
+				Verb = "REPLAY",
+				Icon = EIcons.TitleBanner,
+				Accent = "Gold",
+				Target = "You",
+				Command = "titles",
+				Args = words("new"),
+			},
+			{
+				Id = "InviteGift",
+				Name = "INVITE GIFT",
+				About = "Brings the surprise gift's toast in now, or forgets your invites so it can come again.",
+				Verb = "DO IT",
+				Icon = EIcons.InviteGift,
+				Accent = "Pink",
+				Target = "You",
+				Choice = {
+					Caption = "WHAT",
+					Start = 1,
+					Options = { { Word = "SHOW IT", Value = "offer" }, { Word = "FORGET IT", Value = "clear" } },
+				},
+				Command = "invite",
+				Args = onlyChoice,
+			},
+			{
+				Id = "Restock",
+				Name = "MARKET RESTOCK",
+				About = "Rolls your black market's cocoons again, for free.",
+				Verb = "RESTOCK",
+				Icon = EIcons.WebOfFortune,
+				Accent = "Mythic",
+				Target = "You",
+				Command = "market",
+				Args = words("restock"),
+			},
+			{
+				Id = "StarterClock",
+				Name = "STARTER PACK TIME",
+				About = "Sets how long your Starter Pack is still offered. Take the pack in STORE first if you own it.",
+				Verb = "LEAVE",
+				Icon = EIcons.StarterCrate,
+				Accent = "Gold",
+				Target = "You",
+				Amount = count("SECONDS", { 30, 3600, 86400 }, 432000),
+				Command = "starterpack",
+				Args = onlyAmount,
+			},
+			{
+				Id = "FreeTrial",
+				Name = "FREE TRIAL",
+				About = "Ends your free trial of COLORS now, or forgets it so it can be tried again.",
+				Verb = "DO IT",
+				Icon = EIcons.StyleHat,
+				Accent = "Pink",
+				Target = "You",
+				Choice = {
+					Caption = "WHAT",
+					Start = 1,
+					Options = { { Word = "END IT", Value = "end" }, { Word = "FORGET IT", Value = "clear" } },
+				},
+				Command = "trials",
+				Args = onlyChoice,
+			},
+			{
+				Id = "Crown",
+				Name = "CHAMPION CROWN",
+				About = "Wears a leaderboard champion's crown and aura for a day, as its #1 does.",
+				Verb = "WEAR",
+				Icon = EIcons.Crown,
+				Accent = "Gold",
+				Target = "You",
+				Choice = {
+					Caption = "WHOSE",
+					Start = 1,
+					Options = {
+						{ Word = "KILLS", Value = "kills" },
+						{ Word = "WAVE", Value = "wave" },
+						{ Word = "BOTH", Value = "both" },
+						{ Word = "DONATIONS", Short = "MONEY", Value = "donations" },
+						{ Word = "NONE", Value = "clear" },
+					},
+				},
+				Command = "crown",
+				Args = onlyChoice,
+			},
+			KEEP_SCORE,
+			standIn("premium", "PREMIUM", "Counts you as Roblox Premium: the AFK world pays double.", EIcons.Star),
+			standIn(
+				"plus",
+				"ROBLOX PLUS",
+				"Counts you as a Roblox Plus member: the Plus weapon's offer.",
+				EIcons.SpinPlus
+			),
+			standIn(
+				"policy",
+				"NO RANDOM ITEMS",
+				"Counts you as somewhere paid random items aren't allowed: the shop, spins and brews.",
+				EIcons.RoadBlock
+			),
+		},
+	}
+end
+
 -- ============================== Kept for good ==============================
 
 -- A thing given to keep and taken back: `gift` and `take` with its word in the console.
@@ -593,22 +1126,22 @@ type TKept = {
 	Id: string,
 	Name: string,
 	Icon: string,
-	Tint: Color3?,
 	Accent: string | Color3,
 	Tag: string?,
 	About: string,
 	TakeAbout: string,
-	-- `gift`'s word for the kind, and for the thing.
+	-- `gift`'s word for the kind, and for the thing (nil where the kind is one thing).
 	Kind: string,
-	Word: string,
+	Word: string?,
 	HeldKind: THeldKind,
+	HeldMost: number?,
 	-- Given at a level picked up to this one (`level`), not `gift`'s.
 	TopLevel: number?,
 }
 
 local function kept(spec: TKept): TAction
 	local function arguments(who: string): { any }
-		return { spec.Kind, spec.Word, who }
+		return if spec.Word then { spec.Kind, spec.Word, who } else { spec.Kind, who }
 	end
 	local top = spec.TopLevel
 	local function leveled(who: string, level: number): { any }
@@ -621,7 +1154,6 @@ local function kept(spec: TKept): TAction
 		About = spec.About,
 		Verb = "GIVE",
 		Icon = spec.Icon,
-		Tint = spec.Tint,
 		Accent = spec.Accent,
 		Tag = spec.Tag,
 		Target = "Players",
@@ -630,6 +1162,7 @@ local function kept(spec: TKept): TAction
 			else nil,
 		Held = spec.Id,
 		HeldKind = spec.HeldKind,
+		HeldMost = spec.HeldMost,
 		Command = if top then "level" else "gift",
 		Args = if top then leveled else arguments,
 		Take = { About = spec.TakeAbout, Verb = "TAKE", Command = "take", Args = arguments },
@@ -659,6 +1192,22 @@ local function keptWeapons(): { TSection }
 			})
 		)
 	end
+
+	table.insert(sections, {
+		Name = "WEAPON SKINS",
+		Actions = {
+			kept({
+				Id = "GoldSkins",
+				Name = "GOLD SKINS",
+				Icon = EIcons.WeaponAk47GoldEven,
+				Accent = "Gold",
+				About = "Every weapon's gold skin, theirs to keep, as a donor of 10,000 Robux has them.",
+				TakeAbout = "Takes every gold skin. Whoever donated enough for them gets them back.",
+				Kind = "goldskins",
+				HeldKind = "Owned",
+			}),
+		},
+	})
 
 	return sections
 end
@@ -715,6 +1264,84 @@ local function playAs(): TSection
 	return { Name = "PLAY AS", Actions = actions }
 end
 
+-- Emotes for the wheel, and its next slot.
+local function keptEmotes(): TSection
+	local emoteWords = wordsOf(EEmotesIds)
+	local actions = {}
+	for _, emote in byRarity(DataCore.Emotes.All) do
+		table.insert(
+			actions,
+			kept({
+				Id = `Emote:{emoteWords[emote.Id]}`,
+				Name = emote.Title,
+				Icon = emote.Icon,
+				Accent = emote.Rarity,
+				Tag = string.upper(emote.Rarity),
+				About = "An emote for their wheel, whatever earns it.",
+				TakeAbout = "Takes an emote given here. One they earned stays.",
+				Kind = "emote",
+				Word = emoteWords[emote.Id],
+				HeldKind = "Owned",
+			})
+		)
+	end
+	table.insert(actions, {
+		Id = "EmoteSlot",
+		Name = "WHEEL SLOT",
+		About = "Opens the next slot of their emote wheel, for good.",
+		Verb = "OPEN",
+		Icon = EIcons.Emotes,
+		Accent = "Gold",
+		Target = "Players",
+		Held = "EmoteSlots",
+		HeldKind = "Of",
+		HeldMost = EmotesCore.SLOTS,
+		Command = "emote",
+		Args = function(who: string)
+			return { "slot", who }
+		end,
+	})
+
+	return { Name = "EMOTES", Actions = actions }
+end
+
+local function keptTitles(): TSection
+	local actions: { TAction } = {
+		kept({
+			Id = "Titles",
+			Name = "ALL TITLES",
+			Icon = EIcons.TitleBanner,
+			Accent = "Gold",
+			About = "Every title, whatever its goal.",
+			TakeAbout = "Takes every title given here. Those they earned stay.",
+			Kind = "title",
+			Word = "all",
+			HeldKind = "Of",
+			HeldMost = #TitlesCore.TITLES,
+		}),
+	}
+	for _, entry in TitlesCore.TITLES do
+		local word = TitlesCore.WordOf(entry)
+		table.insert(
+			actions,
+			kept({
+				Id = `Title:{word}`,
+				Name = entry.Name,
+				Icon = EIcons.TitleBanner,
+				Accent = entry.Rarity,
+				Tag = string.upper(entry.Rarity),
+				About = "A title to wear over their name, whatever its goal.",
+				TakeAbout = "Takes a title given here. One they earned stays.",
+				Kind = "title",
+				Word = word,
+				HeldKind = "Owned",
+			})
+		)
+	end
+
+	return { Name = "TITLES", Actions = actions }
+end
+
 local function keptGear(): { TSection }
 	local function list(collection: { any }, ids: any, kind: string, prefix: string, what: string): { TAction }
 		local itemWords = wordsOf(ids)
@@ -742,15 +1369,32 @@ local function keptGear(): { TSection }
 		return actions
 	end
 
+	local cosmetics = list(DataCore.Cosmetics.All, ECosmeticsIds, "cosmetic", "Cosmetic", "cosmetic")
+	table.insert(cosmetics, {
+		Id = "OutfitSlot",
+		Name = "OUTFIT SLOT",
+		About = "Opens the next slot to save an outfit in, for good.",
+		Verb = "OPEN",
+		Icon = EIcons.Hanger,
+		Accent = "Green",
+		Target = "Players",
+		Held = "OutfitSlots",
+		HeldKind = "Of",
+		HeldMost = EquipmentCore.OUTFITS,
+		Command = "gear",
+		Args = function(who: string)
+			return { "slot", who }
+		end,
+	})
+
 	return {
 		{
 			Name = "EQUIPMENT",
 			Actions = list(DataCore.Equipment.All, EEquipmentIds, "gear", "Gear", "piece of equipment"),
 		},
-		{
-			Name = "COSMETICS",
-			Actions = list(DataCore.Cosmetics.All, ECosmeticsIds, "cosmetic", "Cosmetic", "cosmetic"),
-		},
+		{ Name = "COSMETICS", Actions = cosmetics },
+		keptEmotes(),
+		keptTitles(),
 	}
 end
 
@@ -768,8 +1412,7 @@ local function keptShards(): TSection
 			Name = `{string.upper(shard.Name)} SHARDS`,
 			About = "Shards for the Mutation Lab and the Web of Fortune.",
 			Verb = "GIVE",
-			Icon = EIcons.Shard,
-			Tint = shard.Color,
+			Icon = shard.Icon,
 			Accent = shard.Color,
 			Target = "Players",
 			Amount = amount,
@@ -813,8 +1456,7 @@ local function keptPotions(): TSection
 			Name = string.upper(potion.Name),
 			About = "Potions for the Mutation Lab's slots, as if brewed.",
 			Verb = "GIVE",
-			Icon = EIcons.PotionBottle,
-			Tint = DataCore.Shards.ById[potion.Shards[1]].Color,
+			Icon = potion.Icon,
 			Accent = DataCore.Shards.ById[potion.Shards[1]].Color,
 			Target = "Players",
 			Amount = amount,
@@ -861,7 +1503,7 @@ local OFFER_ICONS = table.freeze({
 	Luck = { EIcons.Clover, "Green" },
 	PotionSlot = { EIcons.PotionRack, "Violet" },
 	ExtraBrew = { EIcons.Cauldron, "Green" },
-	LevelPass = { EIcons.Ticket, "Gold" },
+	LevelPass = { EIcons.Rank, "Pink" },
 	Colors = { EIcons.StyleHat, "Pink" },
 }) :: { [string]: { string } }
 
@@ -870,6 +1512,8 @@ local function store(): { TSection }
 	local passes: TSection = { Name = "PASSES AND SLOTS", Actions = {} }
 	local packs: TSection = { Name = "GEM PACKS", Actions = {} }
 	for _, offer in ShopCore.OFFERS do
+		-- A slot has a card of its own (OutfitSlot, EmoteSlot).
+		if offer.HasOwnGrant then continue end
 		local look = OFFER_ICONS[offer.Name] or { EIcons.ShoppingBag, "Pink" }
 		local isPack = offer.GamePassId == 0 and offer.Section == "Gems"
 		local section = if offer.Section == "Gems" then packs elseif offer.Section == "Passes" then passes else bundles
@@ -936,6 +1580,24 @@ local function matchPlayer(): TTab
 							end,
 						},
 					},
+					{
+						Id = "GoldPack",
+						Name = "GOLD PACK",
+						About = "A Gold pack as if they had bought it, with its show.",
+						Verb = "GIVE",
+						Icon = EIcons.GoldSack,
+						Accent = "Gold",
+						Target = "Players",
+						Choice = {
+							Caption = "WHICH",
+							Start = 1,
+							Options = { { Word = "$1,000", Value = 1000 }, { Word = "$99,999", Value = 99999 } },
+						},
+						Command = "goldpack",
+						Args = function(who: string, _: number, gold: any)
+							return { gold, who }
+						end,
+					},
 					GEMS,
 					LEVELS,
 					{
@@ -963,6 +1625,7 @@ local function matchPlayer(): TTab
 					EVERYTHING,
 				},
 			},
+			missions(),
 			playAs(),
 			orders(),
 			achievements(),
@@ -1082,12 +1745,16 @@ local function lobbyPlayer(): TTab
 		HasProfile = true,
 		Sections = {
 			{ Name = "GIVE", Actions = { GEMS, LEVELS, EVERYTHING } },
+			missions(),
 			playAs(),
 			orders(),
 			achievements(),
+			indexPages(),
 			keptShards(),
 			movePlayers(),
 			careful(KICK, BAN, BAN_BY_NAME, UNBAN, OFF_BOARDS, ON_BOARDS, SAVE_BACKUP, DROP_BACKUP, RESET),
+			tryOut(),
+			luckyDaps(false),
 			{ Name = "BENCHMARK", Actions = { BENCH } },
 		},
 	}
@@ -1141,6 +1808,14 @@ local function relics(): { TSection }
 					Args = function(who: string, amount: number)
 						return { "give", "random", amount, who }
 					end,
+					Take = {
+						About = "Takes every relic they have.",
+						Verb = "TAKE ALL",
+						Command = "relic",
+						Args = function(who: string)
+							return { "clear", who }
+						end,
+					},
 				},
 			},
 		},
@@ -1307,12 +1982,82 @@ local function loot(): TTab
 	return { Word = "LOOT", Icon = EIcons.Rifle, Sections = sections }
 end
 
--- Every monster the Index knows (the rest are events' props, which their events bring on).
+-- A move's clip named in words: "PounceCrouch" -> "POUNCE", "Barrage4" -> "BARRAGE 4".
+local function moveName(clip: string): string
+	local name = clip
+	for _, part in { "Windup", "Sink", "Crouch", "Rise" } do
+		name = string.gsub(name, `{part}$`, "")
+	end
+	return (string.gsub(spaced(name), "(%a)(%d)", "%1 %2"))
+end
+
+-- Every move of the bosses', a section a boss with its other versions' own moves after its own (they come later in All),
+-- and dying to the one up.
+local function bossMoves(): { TSection }
+	local sections: { TSection } = {}
+	local sectionOf: { [number]: TSection } = {}
+	local known: { [string]: boolean } = {}
+	for _, enemy in DataCore.Enemies.All do
+		if not enemy.IsBoss then continue end
+		local family = enemy.VersionOf or enemy.Id
+		local section = sectionOf[family]
+		if not section then
+			section = { Name = `{enemy.Boss.Title} MOVES`, Actions = {} }
+			sectionOf[family] = section
+			table.insert(sections, section)
+		end
+		for _, attack in enemy.Attacks do
+			local clip = attack.AnimationName
+			if not clip or known[clip] then continue end
+			known[clip] = true
+			local word = string.lower(clip)
+			table.insert(section.Actions, {
+				Id = `Move:{word}`,
+				Name = moveName(clip),
+				About = if enemy.VersionOf
+					then `The {enemy.Name} up makes this move next.`
+					else "The boss up makes this move next, however far you are.",
+				Verb = "DO IT",
+				Icon = enemy.IndexIcon or enemy.Boss.Icon,
+				Accent = "Mythic",
+				Target = "Server",
+				IsWatched = true,
+				Command = "bossmove",
+				Args = words(word),
+			})
+		end
+	end
+
+	table.insert(sections, {
+		Name = "BOSS EXECUTION",
+		Actions = {
+			{
+				Id = "Execution",
+				Name = "EXECUTION",
+				About = "You die to the boss up, to see its execution. Alone, the run ends.",
+				Verb = "DIE",
+				Icon = EIcons.SkullPlain,
+				Accent = "Mythic",
+				Target = "You",
+				IsDangerous = true,
+				IsWatched = true,
+				Command = "execute",
+				Args = nothing,
+			},
+		},
+	})
+
+	return sections
+end
+
+-- Every monster the Index knows, and a boss's other versions, each with a picture of its own (the rest are events'
+-- props, which their events bring on).
 local function monsters(): TTab
 	local enemyWords = wordsOf(EEnemiesIds)
 	local bodies, bosses = {}, {}
 	for _, enemy in DataCore.Enemies.All do
-		if not enemy.IndexIcon then continue end
+		local icon = enemy.IndexIcon or (if enemy.VersionOf and enemy.Boss then enemy.Boss.Icon else nil)
+		if not icon then continue end
 		local word = enemyWords[enemy.Id]
 		table.insert(if enemy.IsBoss then bosses else bodies, {
 			Id = `Monster:{word}`,
@@ -1321,11 +2066,12 @@ local function monsters(): TTab
 				then "Comes on as its wave brings it: its stage, its intro, its fight."
 				else "Comes out of the ground round you.",
 			Verb = if enemy.IsBoss then "BRING ON" else "SPAWN",
-			Icon = enemy.IndexIcon,
+			Icon = icon,
 			Accent = if enemy.IsBoss then "Mythic" else "Green",
 			Tag = if enemy.IsBoss then "BOSS" else nil,
 			Target = "Server",
 			Amount = if enemy.IsBoss then nil else count("HOW MANY", { 1, 5, 20 }, 50),
+			IsWatched = enemy.IsBoss,
 			Command = if enemy.IsBoss then "boss" else "enemy",
 			Args = if enemy.IsBoss
 				then words(word)
@@ -1335,31 +2081,32 @@ local function monsters(): TTab
 		})
 	end
 
-	return {
-		Word = "MONSTERS",
-		Icon = EIcons.Zombie,
-		Sections = {
-			{ Name = "BOSSES", Actions = bosses },
-			{ Name = "MONSTERS", Actions = bodies },
+	local sections: { TSection } = {
+		{ Name = "BOSSES", Actions = bosses },
+		{ Name = "MONSTERS", Actions = bodies },
+	}
+	for _, section in bossMoves() do
+		table.insert(sections, section)
+	end
+	table.insert(sections, {
+		Name = "CAREFUL",
+		Actions = {
 			{
-				Name = "CAREFUL",
-				Actions = {
-					{
-						Id = "ClearMonsters",
-						Name = "CLEAR MONSTERS",
-						About = "Removes every monster alive.",
-						Verb = "CLEAR",
-						Icon = EIcons.Bomb,
-						Accent = "Mythic",
-						Target = "Server",
-						IsDangerous = true,
-						Command = "enemy",
-						Args = words("clear"),
-					},
-				},
+				Id = "ClearMonsters",
+				Name = "CLEAR MONSTERS",
+				About = "Removes every monster alive.",
+				Verb = "CLEAR",
+				Icon = EIcons.Bomb,
+				Accent = "Mythic",
+				Target = "Server",
+				IsDangerous = true,
+				Command = "enemy",
+				Args = words("clear"),
 			},
 		},
-	}
+	})
+
+	return { Word = "MONSTERS", Icon = EIcons.MonsterHorde, Sections = sections }
 end
 
 -- Each event's word in the `event` command.
@@ -1376,8 +2123,282 @@ local EVENT_WORDS = table.freeze({
 	[EEventsIds.Crusher] = "crusher",
 }) :: { [number]: string }
 
+-- What is done to the mission a run is on, by its word in the `mission` command.
+local MISSION_STEPS = table.freeze({
+	{
+		Word = "next",
+		Name = "NEXT STAGE",
+		About = "Ends the stage on as done (it pays nobody), or brings the next one now.",
+		Verb = "SKIP",
+		Icon = EIcons.Skip,
+		Accent = "Green",
+	},
+	{
+		Word = "fuel",
+		Name = "FUEL OR KEY",
+		About = "One cell for Guard the Drill's drill, or one piece of Rescue Bravo's key.",
+		Verb = "ADD ONE",
+		Icon = EIcons.EnergyBolt,
+		Accent = "Gold",
+	},
+	{
+		Word = "down",
+		Name = "BREAK DRILL",
+		About = "Guard the Drill's drill breaks down now.",
+		Verb = "BREAK",
+		Icon = EIcons.Warning,
+		Accent = "Mythic",
+	},
+	{
+		Word = "crack",
+		Name = "CRACK ARMOR",
+		About = "The Crystal T-Rex loses its next piece of armor. It has to be out.",
+		Verb = "CRACK",
+		Icon = EIcons.MeteorCrystal,
+		Accent = "Mythic",
+	},
+	{
+		Word = "clear",
+		Name = "NO MISSION",
+		About = "Takes the mission off: the run is its waves alone.",
+		Verb = "CLEAR",
+		Icon = EIcons.Trash,
+		Accent = "Grey",
+	},
+}) :: { { Word: string, Name: string, About: string, Verb: string, Icon: string, Accent: string } }
+
+-- The run given a mission, with what is done to the one it is on; and the run started over on one.
+local function runMissions(): (TSection, TSection)
+	local now: { TAction }, again: { TAction } = {}, {}
+	for _, mission in PLAYED_MISSIONS do
+		local word = string.lower(mission.Name)
+		local name = MissionsCore.NameOf(mission)
+		local icon = MISSION_ICONS[mission.Name] or EIcons.DropPod
+		table.insert(now, {
+			Id = `RunMission:{word}`,
+			Name = name,
+			About = "The run plays this mission from now on, its own boss with it.",
+			Verb = "START",
+			Icon = icon,
+			Accent = mission.Accent,
+			Target = "Server",
+			Command = "mission",
+			Args = words(word),
+		})
+		table.insert(again, {
+			Id = `RestartMission:{word}`,
+			Name = name,
+			About = "Starts the run over from wave 1 on this mission, its opening scene first. The map stays.",
+			Verb = "RESTART",
+			Icon = icon,
+			Accent = mission.Accent,
+			Target = "Server",
+			IsDangerous = true,
+			Command = "restart",
+			Args = words(word),
+		})
+	end
+
+	for _, step in MISSION_STEPS do
+		table.insert(now, {
+			Id = `MissionStep:{step.Word}`,
+			Name = step.Name,
+			About = step.About,
+			Verb = step.Verb,
+			Icon = step.Icon,
+			Accent = step.Accent,
+			Target = "Server",
+			Command = "mission",
+			Args = words(step.Word),
+		})
+	end
+	table.insert(now, {
+		Id = "SureArmor",
+		Name = "SURE ARMOR",
+		About = "Your next completed mission gives a piece of Bravo's armor you lack.",
+		Verb = "MAKE SURE",
+		Icon = EIcons.LookBravoVest,
+		Accent = "Common",
+		Target = "You",
+		Command = "mission",
+		Args = words("armor"),
+	})
+
+	return { Name = "MISSION", Actions = now }, { Name = "RUN OVER ON A MISSION", Actions = again }
+end
+
+-- The bosses' story scenes, by the first word of each in EStoryScenes, then each one's last word.
+local SCENES = table.freeze({
+	{
+		Word = "queen",
+		Name = "SPIDER QUEEN",
+		Icon = EIcons.EnemySpiderQueen,
+		Ends = "ending",
+		About = "Plays a scene of Break the Crystals. In the Spider Cave alone.",
+	},
+	{
+		Word = "red",
+		Name = "RED QUEEN",
+		Icon = EIcons.RedQueen,
+		Ends = "ending",
+		About = "Plays a scene of Guard the Drill. In the Spider Cave alone.",
+	},
+	{
+		Word = "broken",
+		Name = "BROKEN T-REX",
+		Icon = EIcons.BrokenTRex,
+		Ends = "ending",
+		About = "Plays a scene of Rescue Bravo, the run left as it is.",
+	},
+	{
+		Word = "crystal",
+		Name = "CRYSTAL T-REX",
+		Icon = EIcons.CrystalTRex,
+		Ends = "death",
+		About = "Plays a scene of Defeat the T-Rex, the run left as it is.",
+	},
+}) :: { { Word: string, Name: string, Icon: string, Ends: string, About: string } }
+
+local function storyScenes(): TSection
+	local actions: { TAction } = {}
+	for _, scene in SCENES do
+		table.insert(actions, {
+			Id = `Scene:{scene.Word}`,
+			Name = scene.Name,
+			About = scene.About,
+			Verb = "PLAY",
+			Icon = scene.Icon,
+			Accent = "Mythic",
+			Target = "Server",
+			Choice = {
+				Caption = "SCENE",
+				Start = 1,
+				Options = {
+					{ Word = "OPENING", Value = "opening" },
+					{ Word = "ENTRANCE", Value = "entrance" },
+					{ Word = "ENDING", Value = scene.Ends },
+				},
+			},
+			IsWatched = true,
+			Command = "mission",
+			Args = function(_: string, _: number, part: any)
+				return { "scene", scene.Word .. part }
+			end,
+		})
+	end
+	table.insert(actions, {
+		Id = "Scene:bravohug",
+		Name = "GROUP HUG",
+		About = "Plays the four's hug at the end of Rescue Bravo.",
+		Verb = "PLAY",
+		Icon = EIcons.BravoHead,
+		Accent = "Green",
+		Target = "Server",
+		IsWatched = true,
+		Command = "mission",
+		Args = words("scene", "bravohug"),
+	})
+
+	return { Name = "STORY SCENES", Actions = actions }
+end
+
+-- What the run sells, for nothing, to whoever presses.
+local function runShops(): TSection
+	local function free(
+		id: string,
+		name: string,
+		about: string,
+		verb: string,
+		icon: string,
+		accent: string,
+		command: string,
+		word: string
+	): TAction
+		return {
+			Id = id,
+			Name = name,
+			About = about,
+			Verb = verb,
+			Icon = icon,
+			Accent = accent,
+			Target = "You",
+			Command = command,
+			Args = words(word),
+		}
+	end
+
+	return {
+		Name = "CHESTS AND SHOPS",
+		Actions = {
+			{
+				Id = "PlaceChest",
+				Name = "CHEST",
+				About = "Puts a chest for sale in front of you.",
+				Verb = "PLACE",
+				Icon = EIcons.TreasureChest,
+				Accent = "Gold",
+				Target = "You",
+				Choice = {
+					Caption = "KIND",
+					Start = 1,
+					Options = {
+						{ Word = "WOODEN", Value = 1 },
+						{ Word = "RARE", Value = 2 },
+						{ Word = "EPIC", Value = 3 },
+						{ Word = "LEGENDARY", Short = "LEGEND", Value = 4 },
+					},
+				},
+				Command = "chest",
+				Args = function(_: string, _: number, grade: any)
+					return { grade, true }
+				end,
+			},
+			free(
+				"MythicChest",
+				"MYTHIC CHEST",
+				"The trader's Mythic Chest, as if you had paid for it.",
+				"GIVE",
+				EIcons.TreasureHunt,
+				"Mythic",
+				"shop",
+				"chest"
+			),
+			free(
+				"AbilityCharge",
+				"BOUGHT ABILITY",
+				"One of the abilities the trader sells, on your hotbar.",
+				"GIVE",
+				EIcons.AbilityCast,
+				"Violet",
+				"shop",
+				"charge"
+			),
+			free(
+				"PadClimb",
+				"BETTER OFFER",
+				"Moves the weapon pads' offer to you on to the next better weapon.",
+				"MOVE ON",
+				EIcons.UpArrow,
+				"Green",
+				"pad",
+				"climb"
+			),
+			free(
+				"PadBuy",
+				"BUY OFFER",
+				"The weapon the pads offer you, as if you had paid for it.",
+				"BUY",
+				EIcons.Rifle,
+				"Green",
+				"pad",
+				"buy"
+			),
+		},
+	}
+end
+
 local function match(): TTab
-	local events = {}
+	local events: { TAction } = {}
 	for _, event in DataCore.Events.All do
 		local word = EVENT_WORDS[event.Id]
 		if not word then continue end
@@ -1407,6 +2428,28 @@ local function match(): TTab
 	})
 
 	table.insert(events, {
+		Id = "WinSiege",
+		Name = "WIN THE SIEGE",
+		About = "Ends the Crystal Siege as held, with the crystals for this chest. Start one first.",
+		Verb = "WIN",
+		Icon = EIcons.SiegeCrystal,
+		Accent = "Green",
+		Target = "You",
+		Choice = {
+			Caption = "CHEST",
+			Start = 1,
+			Options = {
+				{ Word = "WOODEN", Value = 12 },
+				{ Word = "RARE", Value = 28 },
+				{ Word = "EPIC", Value = 50 },
+				{ Word = "LEGENDARY", Short = "LEGEND", Value = 80 },
+			},
+		},
+		Command = "siege",
+		Args = onlyChoice,
+	})
+
+	table.insert(events, {
 		Id = "ClearPod",
 		Name = "CLEAR POD",
 		About = "Sends the upgrade pod away, its cards picked at random. No event starts while it is out.",
@@ -1417,6 +2460,8 @@ local function match(): TTab
 		Command = "pod",
 		Args = words("clear"),
 	})
+
+	local missionNow, missionAgain = runMissions()
 
 	return {
 		Word = "MATCH",
@@ -1446,9 +2491,7 @@ local function match(): TTab
 						Target = "Server",
 						Amount = count("WAVE", { 10, 20, 40 }, 1000),
 						Command = "wave",
-						Args = function(_: string, amount: number)
-							return { amount }
-						end,
+						Args = onlyAmount,
 					},
 					{
 						Id = "Rest",
@@ -1461,9 +2504,45 @@ local function match(): TTab
 						Command = "rest",
 						Args = nothing,
 					},
+					{
+						Id = "Tactics",
+						Name = "MONSTER TACTICS",
+						About = "Monsters hunt as cleverly as on that difficulty. The run's own difficulty stays.",
+						Verb = "SET",
+						Icon = EIcons.ZombieTarget,
+						Accent = "Mythic",
+						Target = "Server",
+						Choice = difficulties("AS ON", 1),
+						Command = "tactics",
+						Args = onlyChoice,
+					},
+					{
+						Id = "MapCrystals",
+						Name = "MAP CRYSTALS",
+						About = "The Spider Cave's crystals fall on the crowd, or grow back.",
+						Verb = "DO IT",
+						Icon = EIcons.MeteorCrystal,
+						Accent = "Violet",
+						Target = "Server",
+						Choice = {
+							Caption = "WHAT",
+							Start = 1,
+							Options = {
+								{ Word = "BREAK THEM", Value = "break" },
+								{ Word = "GROW BACK", Value = "grow" },
+							},
+						},
+						Command = "crystals",
+						Args = onlyChoice,
+					},
 				},
 			},
+			luckyDaps(true),
+			missionNow,
 			{ Name = "EVENTS", Actions = events },
+			runShops(),
+			storyScenes(),
+			equipmentTricks(true),
 			{
 				Name = "TIME",
 				Actions = {
@@ -1517,16 +2596,70 @@ local function match(): TTab
 							Caption = "SPEED",
 						},
 						Command = "timescale",
-						Args = function(_: string, amount: number)
-							return { amount }
-						end,
+						Args = onlyAmount,
+					},
+				},
+			},
+			{
+				Name = "ON YOURSELF",
+				Actions = {
+					KEEP_SCORE,
+					{
+						Id = "GoDown",
+						Name = "GO DOWN",
+						About = "Downs you without ending the run, even alone. REVIVE brings you back.",
+						Verb = "GO DOWN",
+						Icon = EIcons.Skull,
+						Accent = "Grey",
+						Target = "You",
+						IsWatched = true,
+						Command = "killtest",
+						Args = nothing,
 					},
 				},
 			},
 			{ Name = "BENCHMARK", Actions = { BENCH } },
+			missionAgain,
 			{
 				Name = "CAREFUL",
 				Actions = {
+					{
+						Id = "PlayTutorial",
+						Name = "TUTORIAL",
+						About = "Starts the run over as the tutorial, or back as an ordinary run. For everybody.",
+						Verb = "RESTART",
+						Icon = EIcons.PlayCrest,
+						Accent = "Mythic",
+						Target = "Server",
+						Choice = {
+							Caption = "AS",
+							Start = 1,
+							Options = {
+								{ Word = "TUTORIAL", Value = "on" },
+								{ Word = "ORDINARY RUN", Short = "ORDINARY", Value = "off" },
+							},
+						},
+						IsDangerous = true,
+						Command = "tutorial",
+						Args = onlyChoice,
+					},
+					{
+						Id = "TutorialScene",
+						Name = "TUTORIAL SCENE",
+						About = "Starts the run over as the tutorial from this scene. For everybody.",
+						Verb = "PLAY",
+						Icon = EIcons.PlayCrest,
+						Accent = "Mythic",
+						Target = "Server",
+						-- TutorialCore.SCENES.LAST: the command says so of one past it.
+						Amount = count("SCENE", { 1, 4, 8 }, 13),
+						IsDangerous = true,
+						IsWatched = true,
+						Command = "tutorial",
+						Args = function(_: string, scene: number)
+							return { "scene", scene }
+						end,
+					},
 					{
 						Id = "Win",
 						Name = "WIN THE RUN",
@@ -1719,9 +2852,7 @@ local function abuse(isMatch: boolean): TTab
 					Target = "Server",
 					Amount = count("HOW MANY", { 50, 100, 200 }, 255),
 					Command = "horde",
-					Args = function(_: string, amount: number)
-						return { amount }
-					end,
+					Args = onlyAmount,
 				},
 				{
 					Id = "Nuke",
@@ -1780,6 +2911,7 @@ function AdminCore.TabsOf(isMatch: boolean): { TTab }
 	if isMatch then return { matchPlayer(), loot(), monsters(), match(), owned(), abuse(true) } end
 	local gear = keptGear()
 	table.insert(gear, 1, keptClasses())
+	table.insert(gear, equipmentTricks(false))
 
 	return {
 		lobbyPlayer(),
@@ -1837,8 +2969,8 @@ end
 
 -- What a player has, by the key its card reads it with (TAction.Held), out of their saved profile; what is only in the run
 -- is its place's to add. A thing they have none of is left out. Besides the cards' own keys: Level, Xp, Trophies, how many
--- of each kind of thing (Guns, Classes, Gears, Cosmetics, Potions, Achievements), and the order on each place of the
--- boards (OrderId:Daily:1, its Id; OrderProgress:Daily:1, how far it has got).
+-- of each kind of thing (Guns, Classes, Gears, Cosmetics, Potions, Achievements, Titles, and the Missions open), and the
+-- order on each place of the boards (OrderId:Daily:1, its Id; OrderProgress:Daily:1, how far it has got).
 function AdminCore.Holdings(profile: TProfile.TProfile, userId: number, now: number): { [string]: number }
 	local held: { [string]: number } = {
 		Gems = profile.Gems,
@@ -1852,6 +2984,11 @@ function AdminCore.Holdings(profile: TProfile.TProfile, userId: number, now: num
 		Potions = 0,
 		Orders = 0,
 		Achievements = 0,
+		Titles = 0,
+		Missions = 0,
+		EmoteSlots = EmotesCore.SlotsOf(profile.Emotes),
+		OutfitSlots = EquipmentCore.OutfitSlotsOf(EquipmentCore.SaveOf(profile.Equipment)),
+		["Index:all"] = IndexCore.TotalFound(profile),
 	}
 
 	local gunWords = wordsOf(EWeaponsIds)
@@ -1916,7 +3053,7 @@ function AdminCore.Holdings(profile: TProfile.TProfile, userId: number, now: num
 		end
 	end
 	for _, offer in ShopCore.OFFERS do
-		if ShopCore.IsOwned(profile, offer) then held[`Offer:{string.lower(offer.Name)}`] = 1 end
+		if ShopCore.HasPass(profile, offer.Name) then held[`Offer:{string.lower(offer.Name)}`] = 1 end
 	end
 	for _, entry in AchievementsCore.LIST do
 		if not profile.Achievements[entry.Name] then continue end
@@ -1924,7 +3061,36 @@ function AdminCore.Holdings(profile: TProfile.TProfile, userId: number, now: num
 		held.Achievements += 1
 	end
 
+	if profile.Loadout.HasGold then held.GoldSkins = 1 end
+	local emoteWords = wordsOf(EEmotesIds)
+	for _, emote in DataCore.Emotes.All do
+		if EmotesCore.Owns(profile, emote) then held[`Emote:{emoteWords[emote.Id]}`] = 1 end
+	end
+	for _, entry in TitlesCore.TITLES do
+		if not TitlesCore.Owns(profile, entry) then continue end
+		held[`Title:{TitlesCore.WordOf(entry)}`] = 1
+		held.Titles += 1
+	end
+	local standing = MissionsCore.StandingOf(profile)
+	for _, mission in PLAYED_MISSIONS do
+		if not MissionsCore.IsOpenBy(mission, standing) then continue end
+		held[`Mission:{string.lower(mission.Name)}`] = MapsCore.HardestOpen(profile, mission.Name)
+		held.Missions += 1
+	end
+	for _, spec in INDEX_PAGES do
+		local found = 0
+		for _, name in spec.Pages do
+			found += IndexCore.FoundCount(profile, IndexCore.ByName[name])
+		end
+		held[`Index:{spec.Word}`] = found
+	end
+
 	return held
+end
+
+-- Whether `action` is for players picked on the panel, rather than for the server or whoever presses.
+function AdminCore.NeedsPlayers(action: TAction): boolean
+	return action.Target == "Players" or action.Target == "One"
 end
 
 -- Whether a role holding only the moderator's permission (`isDeveloper` false) may do `action`.

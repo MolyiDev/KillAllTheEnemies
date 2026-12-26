@@ -17,6 +17,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 local blasts = require(script.Parent.blasts)
 local brokenFloor = require(script.Parent.brokenFloor)
+local builtAhead = require(script.Parent.builtAhead)
 local burstLayers = require(script.Parent.burstLayers)
 local fxLater = require(script.Parent.fxLater)
 local kitLayers = require(script.Parent.kitLayers)
@@ -1200,6 +1201,10 @@ function frogFx.Plan(
 		frog.ArcHeight = FrogCore.ArcHeight(frog.TakeOff, kept[1].At, true, frog.IsBull)
 	end
 end
+
+builtAhead.Add("FrogFx", slabs, bricks, function()
+	return partsOf("Rubble", rubble), partsOf("Debris", debris)
+end)
 
 -- The shooter's own toad of shot `count` still waiting for its plan, or nil.
 function frogFx.Waiting(holder: Model, count: number): TFrog?

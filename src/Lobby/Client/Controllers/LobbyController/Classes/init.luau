@@ -683,9 +683,14 @@ local function tabs(state: Types.TLobbyState, actions: Types.TLobbyActions): { I
 		Centered = true,
 		Scale = tabScale(),
 		IsWaiting = function(index: number): boolean
-			return TAB_PAGES[index] == "Classes" and state.CanUpgradeClasses()
+			local page = TAB_PAGES[index]
+			if page == "Cosmetics" then return state.HasNewCosmetic() end
+			if page == "Equipment" then return state.HasNewPiece() end
+			return page == "Classes" and state.CanUpgradeClasses()
 		end,
-		WaitingKind = "Upgrade",
+		WaitingKind = function(index: number): "Upgrade" | "New"
+			return if TAB_PAGES[index] == "Classes" then "Upgrade" else "New"
+		end,
 	})
 end
 
@@ -1084,9 +1089,6 @@ local SHOWN: { [TData.TAbilityStat]: (value: number) -> number } = table.freeze(
 local WORDS: { [TData.TAbilityStat]: (number: string) -> string } = table.freeze({
 	Cooldown = seconds,
 	Duration = seconds,
-	ChargeKills = function(number: string): string
-		return Translate.F("{count} KILLS", { count = number })
-	end,
 	AngleDeg = function(number: string): string
 		return `{number}°`
 	end,
@@ -1302,7 +1304,6 @@ end
 -- bought, the first not lit outlined.
 local function details(
 	state: Types.TLobbyState,
-	actions: Types.TLobbyActions,
 	abilities: { TData.TAbility },
 	levels: TLevels,
 	marks: { GuiObject }
@@ -1398,8 +1399,6 @@ local function details(
 			ZIndex = 4,
 			marks,
 		}),
-		statRow(state, actions, abilities, levels, 1),
-		statRow(state, actions, abilities, levels, 2),
 		Components.Panel({ Glow = Palette.Green, GlowTransparency = Gesture.ABILITY_GLOW, HasInsetLine = false }, {
 			Name = "Description",
 			-- It grows down from the middle of its top edge and shrinks back there: the panel has no transparency to fade.
@@ -1571,7 +1570,9 @@ local function classInfo(state: Types.TLobbyState, actions: Types.TLobbyActions,
 	local titleMax = ItemCard.TitleFit(names, Layout.ABILITY_SIZE)
 	local cards = table.create(#abilities + 2)
 	for index, ability in abilities do
-		cards[index] = abilityCard(state, actions, index, ability, ability == class.Ultimate, squeeze, titleMax)
+		cards[index] = Kept.Part(function(): TextButton
+			return abilityCard(state, actions, index, ability, ability == class.Ultimate, squeeze, titleMax)
+		end)
 	end
 	local rowY = Layout.ABILITY_TOP + Layout.ABILITY_SIZE.Y / 2
 	table.insert(
@@ -1705,21 +1706,25 @@ local function classInfo(state: Types.TLobbyState, actions: Types.TLobbyActions,
 	local flights = table.create(STARS)
 	for index = 1, STARS do
 		levels.StarPaidAt[index] = LevelStars.PaidAt(paidAt, index)
-		flights[index] = Flight.Build(state, {
-			From = function(): Vector2?
-				return centreOf(lobbyGuide.Payer() or state.GemsGlyph())
-			end,
-			To = function(): Vector2?
-				return centreOf(marks[index])
-			end,
-			PaidAt = levels.StarPaidAt[index],
-			Shards = levels.Shards[index],
-			-- The cost block rides the panel's foot (Bottom), which keeps its place as the panel grows over it.
-			ShardFrom = function(type: number): Vector2
-				return Layout.COST + Vector2.new(0, lift()) + ShardParts.ShardAt(SHARD_TYPES, type)
-			end,
-			IsTop = index == STARS,
-		})
+		local function build(): Frame
+			return Flight.Build(state, {
+				From = function(): Vector2?
+					return centreOf(lobbyGuide.Payer() or state.GemsGlyph())
+				end,
+				To = function(): Vector2?
+					return centreOf(marks[index])
+				end,
+				PaidAt = levels.StarPaidAt[index],
+				Shards = levels.Shards[index],
+				-- The cost block rides the panel's foot (Bottom), which keeps its place as the panel grows over it.
+				ShardFrom = function(type: number): Vector2
+					return Layout.COST + Vector2.new(0, lift()) + ShardParts.ShardAt(SHARD_TYPES, type)
+				end,
+				IsTop = index == STARS,
+			})
+		end
+		-- Seen only as a level is bought: the last of the panel.
+		flights[index] = Kept.Part(build)
 	end
 
 	return create("Frame")({
@@ -1728,8 +1733,15 @@ local function classInfo(state: Types.TLobbyState, actions: Types.TLobbyActions,
 		BackgroundTransparency = 1,
 		ZIndex = 4,
 		cards,
-		details(state, actions, abilities, levels, marks),
-		flights,
+		Kept.Part(function(): { Instance }
+			return details(state, abilities, levels, marks)
+		end),
+		Kept.Part(function(): Instance
+			return statRow(state, actions, abilities, levels, 1)
+		end),
+		Kept.Part(function(): Instance
+			return statRow(state, actions, abilities, levels, 2)
+		end),
 		-- His rect, so the price and the slabs keep their place as the panel grows over them.
 		create("Frame")({
 			Name = "Bottom",
@@ -1747,40 +1759,47 @@ local function classInfo(state: Types.TLobbyState, actions: Types.TLobbyActions,
 				BackgroundTransparency = 1,
 				ZIndex = 4,
 				Visible = isOwned,
-				costLine(state, cost, shards, levels.StarPaidAt[STARS], isGift),
+				Kept.Part(function()
+					return costLine(state, cost, shards, levels.StarPaidAt[STARS], isGift)
+				end),
 			}),
-			infoSlab(state, {
-				Index = 1,
-				At = Layout.UPGRADE,
-				IsShown = isOwned,
-				Kind = upgradeKind,
-				Content = {
-					DetailParts.SlabWords({
-						Glyph = function()
-							return if isOwned() then EIcons.Rank else EIcons.Lock
-						end,
-						Word = word,
-						Kind = upgradeKind,
-					}),
-				},
-				IsLive = canPay,
-				OnPress = function()
-					actions.UpgradeAbility(class.Id, state.ShownAbility())
-				end,
-			}),
-			infoSlab(state, {
-				Index = 2,
-				At = Layout.EQUIP,
-				Kind = wearKind,
-				Content = { DetailParts.SlabWords({ Glyph = wearGlyph, Word = wearWord, Kind = wearKind }) },
-				IsLive = function(): boolean
-					return canWear() or (not isOwned() and price ~= nil)
-				end,
-				OnPress = function()
-					actions.GetClass(class.Id)
-				end,
-			}),
+			Kept.Part(function(): TextButton
+				return infoSlab(state, {
+					Index = 1,
+					At = Layout.UPGRADE,
+					IsShown = isOwned,
+					Kind = upgradeKind,
+					Content = {
+						DetailParts.SlabWords({
+							Glyph = function()
+								return if isOwned() then EIcons.Rank else EIcons.Lock
+							end,
+							Word = word,
+							Kind = upgradeKind,
+						}),
+					},
+					IsLive = canPay,
+					OnPress = function()
+						actions.UpgradeAbility(class.Id, state.ShownAbility())
+					end,
+				})
+			end),
+			Kept.Part(function(): TextButton
+				return infoSlab(state, {
+					Index = 2,
+					At = Layout.EQUIP,
+					Kind = wearKind,
+					Content = { DetailParts.SlabWords({ Glyph = wearGlyph, Word = wearWord, Kind = wearKind }) },
+					IsLive = function(): boolean
+						return canWear() or (not isOwned() and price ~= nil)
+					end,
+					OnPress = function()
+						actions.GetClass(class.Id)
+					end,
+				})
+			end),
 		}),
+		flights,
 	})
 end
 

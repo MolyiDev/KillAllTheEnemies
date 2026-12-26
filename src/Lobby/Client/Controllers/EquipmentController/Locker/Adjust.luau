@@ -9,6 +9,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
+local Kept = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Kept)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local Controls = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.SettingsUI.Controls)
 local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
@@ -158,7 +159,10 @@ function Adjust.Build(state: Types.TEquipmentState, actions: Types.TEquipmentAct
 	end)
 	local rows = table.create(#ORDER)
 	for order, index in ORDER do
-		rows[order] = row(state, actions, look, index, order)
+		-- Each on its turn, as Colors' rows are: the page in one frame held a phone 0.15 s.
+		rows[order] = Kept.Part(function()
+			return row(state, actions, look, index, order)
+		end)
 	end
 
 	return create("Frame")({

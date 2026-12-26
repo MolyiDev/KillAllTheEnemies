@@ -284,6 +284,8 @@ function BurstTick.Removed(id: number, _: Vector3?, isKilled: boolean)
 	bursting[id] = nil
 end
 
+BurstTick.Warm = tickFx.Warm
+
 function BurstTick.Step(dt: number, clock: number)
 	for id, body in bursting do
 		local burstAt = body.BurstAt

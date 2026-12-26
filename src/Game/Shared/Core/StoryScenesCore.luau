@@ -152,7 +152,8 @@ local QUEEN_STAGES: { [string]: CFrame } = table.freeze({
 	SpiderCave = CFrame.new(-38, 2.4, 26),
 })
 -- Its opening ten further west: the four's crystals stand in it, and what comes out of the sand comes up short of them; and
--- six aside, off the dead tree at (-157, 0) that stood in his tail.
+-- six aside, off the dead tree at (-157, 0) that stood in his tail. The sand ends at x -193, half a stud past his print:
+-- moved further west, the print hangs over the edge.
 local BRAVO_OPENING_STAGES: { [string]: CFrame } = table.freeze({
 	FossilDig = CFrame.new(-124, 22, -6),
 })

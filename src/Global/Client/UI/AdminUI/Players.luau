@@ -4,6 +4,7 @@
 -- the whole match needs nobody: the rows give way to a note.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local vide = require(ReplicatedStorage.Packages.vide)
+local AdminCore = require(ReplicatedStorage.GlobalShared.Core.AdminCore)
 local Components = require(script.Parent.Parent.Components)
 local Hand = require(script.Parent.Parent.Hand)
 local Heading = require(script.Parent.Parent.Heading)
@@ -317,11 +318,13 @@ function Players.Build(
 	-- The list gives way to the note while the action needs nobody: `listShown` 1 with the list in, 0 once it is gone.
 	local givenWay = Hand.Spring(function(): number
 		local action = state.Picked()
-		return if action and action.Target == "Server" then 1 else 0
+		return if action and not AdminCore.NeedsPlayers(action) then 1 else 0
 	end, Timing.GIVE_WAY_PERIOD)
 	local listShown = derive(function(): number
 		return math.clamp(1 - givenWay(), 0, 1)
 	end)
+	-- Why nobody is picked: kept while the note leaves, the next card's having nothing to say.
+	local why = ""
 	local window: ScrollingFrame? = nil
 	local isSeen = Scrollbar.Seen(function()
 		return window
@@ -472,7 +475,15 @@ function Players.Build(
 					return 0.3 + 0.7 * listShown()
 				end,
 				TextXAlignment = Enum.TextXAlignment.Center,
-				Text = "This one is for the whole server.",
+				Text = function(): string
+					local action = state.Picked()
+					if action and not AdminCore.NeedsPlayers(action) then
+						why = if action.Target == "You"
+							then "This one is always for you."
+							else "This one is for the whole server."
+					end
+					return why
+				end,
 			}),
 		}),
 	}

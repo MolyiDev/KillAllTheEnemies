@@ -243,6 +243,7 @@ return {
 				end)
 			end,
 			BuyRobux = function() end,
+			GiftRobux = function() end,
 		})
 		local root = create("Frame")({
 			Name = "BlackMarket",

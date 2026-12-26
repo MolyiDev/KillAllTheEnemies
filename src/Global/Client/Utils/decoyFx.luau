@@ -1,6 +1,6 @@
 -- The Decoy as it is seen, in the house look (VFX.md 30 and 37): the inflatable doll (ReplicatedStorage.Models.Decoy,
 -- a place instance put in by Assets/models/Abilities/Decoy/put_model.py, Models.md 106), thrown small in an arc
--- folded into a ball, blowing itself up where it lands and springing open into a pose of its own (Utils/decoyPose),
+-- folded into a ball, blowing itself up where it lands and springing open into a pose of its own (GlobalShared/Utils/decoyPose),
 -- swaying and calling while it stands, knocked about and squeaking on every blow with its limbs
 -- flopping, swelling with its limbs spreading as its time runs out and bursting into scraps of its own colours
 -- (GlobalClient/Utils/thrownPieces) with a blast across the floor as wide as the blow it deals.
@@ -11,10 +11,10 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 local thrownPieces = require(script.Parent.thrownPieces)
 local burstLayers = require(script.Parent.burstLayers)
-local decoyPose = require(script.Parent.decoyPose)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
+local decoyPose = require(ReplicatedStorage.GlobalShared.Utils.decoyPose)
 local EAbilitiesIds = require(ReplicatedStorage.Types.Enums.Data.EAbilitiesIds)
 
 local decoyFx = {}

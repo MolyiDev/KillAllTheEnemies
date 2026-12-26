@@ -32,6 +32,9 @@ return table.freeze({
 	AfkPay = "AfkPay",
 	-- Buying an offer of the shop for somebody else. A gift already paid for still arrives.
 	Gifts = "Gifts",
+	-- The emotes: none is played or answered, and no slot is sold. LuckyDaps alone: every dap is a plain one.
+	Emotes = "Emotes",
+	LuckyDaps = "LuckyDaps",
 	-- What worn pieces do of themselves (TEquipment.Trick); their stats stay.
 	Tricks = "Tricks",
 	-- Posting to the boards and reading them; crowns are neither given nor taken back meanwhile.

@@ -237,7 +237,7 @@ export type TTools = {
 	TraceBody: (kit: TData.TEnemyBoss, from: vector, direction: vector, limit: number) -> number,
 	TraceLine: (from: vector, direction: vector, limit: number) -> (number, number),
 	FloorAt: (x: number, z: number, y: number) -> number,
-	FlatVelocity: (characterEntity: any) -> vector,
+	RunOf: (characterEntity: any?, seconds: number) -> vector,
 }
 
 local tools: TTools = nil :: any
@@ -519,7 +519,7 @@ local function throwShards(boss: TBody, rex: TRex, index: number, position: vect
 	for characterEntity, rootPart, humanoid in CharactersQuery do
 		if #spots >= count // 2 then break end
 		local feet = getCharacterFeet(rootPart, humanoid, 0)
-		local aim = feet + tools.FlatVelocity(characterEntity) * (flight * Tune.THROWN_LEAD)
+		local aim = feet + tools.RunOf(characterEntity, flight) * Tune.THROWN_LEAD
 		local way = vector.create(aim.x - position.x, 0, aim.z - position.z)
 		local distance = vector.magnitude(way)
 		if distance > Tune.PULL_FAR then continue end

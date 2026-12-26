@@ -21,6 +21,8 @@ local Score = require("./score")(H, Crowd)
 
 local SEEDS = 4
 local COPIES = { 1, 3, 6 }
+-- UpgradesCore.LIFESTEAL_KILLS: the kills a second that heal.
+local LIFESTEAL_KILLS = 2
 -- Each gun with its waves, and the boss (wave, health) it meets.
 local STRETCHES = {
 	{ Gun = "Assault Rifle", Waves = { 12, 18 }, BossWave = 20 },
@@ -138,6 +140,7 @@ local function holding(relic, copies: number, round: number)
 			end
 		end
 
+		local healsLeft, healedAt = LIFESTEAL_KILLS, 0
 		function wave.Hit() end
 
 		function wave.Volley(volley, now)
@@ -184,7 +187,7 @@ local function holding(relic, copies: number, round: number)
 			end
 		end
 
-		function wave.Kill(body)
+		function wave.Kill(body, now)
 			if kind == "Bomb" and random:NextNumber() < number then
 				later(body.x, body.z, numbers.Radius, body.max * numbers.Share)
 			end
@@ -207,7 +210,13 @@ local function holding(relic, copies: number, round: number)
 				end
 			end
 			if stats.Lifesteal then
-				local back = math.min(stats.Lifesteal, maxHealth - health)
+				-- UpgradesService's limit on the kills that heal.
+				healsLeft = math.min(healsLeft + math.max(now - healedAt, 0) * LIFESTEAL_KILLS, LIFESTEAL_KILLS)
+				healedAt = now
+				local back = if healsLeft >= 1 then math.min(stats.Lifesteal, maxHealth - health) else 0
+				if back > 0 then
+					healsLeft -= 1
+				end
 				health += back
 				self.Net -= back
 			end

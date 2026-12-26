@@ -169,7 +169,15 @@ do
 		return panInputCount > 0 or gamepadState.Thumbstick2.Magnitude > 0
 	end
 
+	-- Local change: while something over the HUD is pointed at with the mouse or the right stick (the emote wheel), they
+	-- turn no view. The devices are still read, so nothing is left tilted as it lets go.
+	local isTurnHeld = false
+	function CameraInput.setTurnHeld(isHeld: boolean)
+		isTurnHeld = isHeld
+	end
+
 	function CameraInput.getRotation(dt, disableKeyboardRotation: boolean?): Vector2
+		if isTurnHeld then return Vector2.zero end
 		local inversionVector = Vector2.new(1, UserGameSettings:GetCameraYInvertValue())
 
 		-- keyboard input is non-coalesced, so must account for time delta

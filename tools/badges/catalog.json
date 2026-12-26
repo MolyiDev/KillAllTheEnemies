@@ -138,7 +138,7 @@
     {
       "name_in_code": "ToughCookie",
       "name": "Tough Cookie",
-      "description": "Clear wave 20 on Hard. Kill the first boss on Normal to open Hard.",
+      "description": "Clear wave 20 on Hard. Defeat the first boss on Normal to open Hard.",
       "icon": "Assets/ui/achievements/badges/ToughCookie.png",
       "badgeId": 3668810369053165
     },
@@ -147,35 +147,35 @@
       "name": "Seen It All",
       "description": "See every run event. The Index keeps the list.",
       "icon": "Assets/ui/achievements/badges/SeenItAll.png",
-      "badgeId": 0
+      "badgeId": 3349030407360740
     },
     {
       "name_in_code": "DressedToKill",
       "name": "Dressed to Kill",
       "description": "Own a boss's whole set. Each boss drops its own set, piece by piece.",
       "icon": "Assets/ui/achievements/badges/DressedToKill.png",
-      "badgeId": 0
+      "badgeId": 4305062637960656
     },
     {
       "name_in_code": "MasterClass",
       "name": "Master Class",
       "description": "Max out every ability of a class. Any class. Even Human.",
       "icon": "Assets/ui/achievements/badges/MasterClass.png",
-      "badgeId": 0
+      "badgeId": 1107446101029679
     },
     {
       "name_in_code": "RelicHunter",
       "name": "Relic Hunter",
       "description": "Find every relic. Every chest could be the last one.",
       "icon": "Assets/ui/achievements/badges/RelicHunter.png",
-      "badgeId": 0
+      "badgeId": 3562719880243449
     },
     {
       "name_in_code": "Curator",
       "name": "Curator",
       "description": "Discover everything in the Index. Somebody had to write it all down.",
       "icon": "Assets/ui/achievements/badges/Curator.png",
-      "badgeId": 0
+      "badgeId": 2606607496273387
     },
     {
       "name_in_code": "Unbreakable",
@@ -278,14 +278,14 @@
     {
       "name_in_code": "InAHurry",
       "name": "In a Hurry",
-      "description": "Kill the first boss in 6 minutes on Hard or harder. No Robux items. Skip everything.",
+      "description": "Defeat the first boss in 6 minutes on Hard or harder. No Robux items. Skip everything.",
       "icon": "Assets/ui/achievements/badges/InAHurry.png",
       "badgeId": 0
     },
     {
       "name_in_code": "BoneToPick",
       "name": "Bone to Pick",
-      "description": "Defeat the Broken T-Rex. He got away. He will be back.",
+      "description": "Defeat the Broken T-Rex. It got away. It will be back.",
       "icon": "Assets/ui/achievements/badges/BoneToPick.png",
       "badgeId": 0
     },

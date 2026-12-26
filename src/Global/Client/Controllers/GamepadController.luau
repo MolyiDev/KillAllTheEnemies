@@ -42,6 +42,7 @@ local MENU_BUTTONS = table.freeze({
 	Enum.KeyCode.ButtonR3,
 })
 local MENU_TRIGGERS = table.freeze({ Enum.KeyCode.ButtonL2, Enum.KeyCode.ButtonR2 })
+local BUTTON_CLASSES = table.freeze({ TextButton = true, ImageButton = true })
 -- Full-screen buttons that catch a click behind a window or under a drag: never a place for the selection.
 local CATCHERS = table.freeze({
 	Dim = true,
@@ -132,6 +133,8 @@ export type TScreen = {
 	Refocus: (() -> any)?,
 	-- The player's ScreenGui it is drawn in, for the key pictures below. Without it the screen wears none.
 	Gui: string?,
+	-- What a player's visits call it (VisitsCore.SCREENS), where Gui does not say or another screen shares it.
+	Name: string?,
 	-- The ScreenGui its EXIT stands in, where that is not Gui (the pad's EXIT, over both party screens).
 	ExitGui: string?,
 	-- Its own pad buttons, each worn on the button it presses.
@@ -801,8 +804,10 @@ local function keepToList(spec: TScreen): () -> ()
 			return false
 		end
 		local function keep(instance: Instance)
-			if not instance:IsA("GuiButton") or not instance.Selectable or isInList(instance) then return end
-			instance.Selectable = false
+			if not BUTTON_CLASSES[instance.ClassName] then return end
+			local button = instance :: GuiButton
+			if not button.Selectable or isInList(button) then return end
+			button.Selectable = false
 		end
 
 		for _, descendant in gui:GetDescendants() do
@@ -1035,12 +1040,10 @@ end
 -- A list is never a place for the selection either (the engine makes every ScrollingFrame selectable): the right
 -- stick scrolls it, and the d-pad walks what is in it.
 local function guard(instance: Instance)
-	if instance:IsA("ScrollingFrame") then
-		instance.Selectable = false
-		return
-	end
-	if not instance:IsA("GuiButton") or not CATCHERS[instance.Name] then return end
-	instance.Selectable = false
+	-- Asked of every object of a panel that comes in or moves for its fade, thousands in a frame: one read each.
+	local class = instance.ClassName
+	if class ~= "ScrollingFrame" and not (BUTTON_CLASSES[class] and CATCHERS[instance.Name]) then return end
+	(instance :: GuiObject).Selectable = false
 end
 
 PadMarker.Moved = function()

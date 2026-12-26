@@ -621,6 +621,7 @@ local LongNeck: Types.TCreatureKind = {
 		neck.Wound = from or spot + UP
 		return false
 	end,
+	Warm = longNeckFx.Warm,
 	Step = function(dt: number)
 		clock += dt
 		local camera = Workspace.CurrentCamera

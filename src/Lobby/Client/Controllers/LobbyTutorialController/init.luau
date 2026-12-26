@@ -558,6 +558,15 @@ local function tellLifted()
 	tellSeen(ESeen.Lifted)
 end
 
+-- A client sent on while it still starts can freeze for good on the loading screen's bare cover.
+local function tellReadyAsync()
+	while not LoadingGate.Screen and not LoadingGate.IsLifted do
+		task.wait()
+	end
+	if LoadingGate.Screen then LoadingGate.Screen.WaitReady() end
+	tellSeen(ESeen.Ready)
+end
+
 -- The scene on, nil for none: the benchmark's.
 function LobbyTutorialController.PhaseOn(): string?
 	return phase
@@ -577,5 +586,9 @@ ServerNetworkLobby.TutorialStep.On(function(next: number)
 	begin()
 	stepping = RunService.Heartbeat:Connect(frameLabel("LobbyTutorialController", update))
 end)
+
+LobbyTutorialController.OnStart = function()
+	task.spawn(tellReadyAsync)
+end
 
 return Ignis.Register(LobbyTutorialController)

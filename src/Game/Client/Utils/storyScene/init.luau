@@ -43,6 +43,7 @@ local Piece = require(script.Piece)
 local Props = require(script.Props)
 local Rock = require(script.Rock)
 local Silk = require(script.Silk)
+local Track = require(script.Track)
 local Types = require(script.Types)
 local Voice = require(script.Voice)
 
@@ -78,6 +79,8 @@ export type TOptions = {
 	StartedAt: number?,
 	-- Where the squad's pods come down in it, one a player (nil: the film's own).
 	Pods: { CFrame }?,
+	-- Who sits in them, in the pods' order.
+	Riders: { Player }?,
 	-- What the player's own view looks at as the camera is given back.
 	LookAt: Vector3?,
 	-- Once, on its last frame and before anything is given back; never after Stop.
@@ -703,7 +706,7 @@ function storyScene.Play(sceneId: number, options: TOptions): boolean
 	Floor.Begin(made.Floor, stage)
 	Grains.Begin(made.Grains, stage, t)
 	Effects.Begin(made.Effects, stage, t)
-	Arrivals.Begin(made.Arrivals, stage, t, options.Pods)
+	Arrivals.Begin(made.Arrivals, stage, t, options.Pods, options.Riders)
 	for i, pod in data.Pods or {} do
 		if options.Pods and not options.Pods[i] then
 			Lens.Hush(made.Lens, pod.T, i)
@@ -734,10 +737,11 @@ function storyScene.IsPlaying(): boolean
 	return playing ~= nil
 end
 
--- The letterbox's bar as drawn, a share of the screen's height (the skip plate rides the bottom one).
-function storyScene.BarShare(): number
-	local now = playing
-	return if now then now.Built.Cover.Bar else 0
+-- How tall scene `sceneId`'s letterbox stands, a share of the screen's height, for the skip plate on its bottom bar.
+-- Off the film, never the bar as drawn: the plate is up from before the scene begins, when there is none yet.
+function storyScene.BarShare(sceneId: number): number
+	local data = dataOf(sceneId)
+	return if data then math.max(0, table.unpack(Track.Read(data.Bars).Values)) else 0
 end
 
 -- Where the rig of scene `sceneId` stands through it, in the stage's frame.

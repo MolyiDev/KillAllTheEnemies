@@ -26,14 +26,14 @@ local data: TData.TAbility = {
 	Levels = {
 		{ { Stat = "Duration", Label = "LASTS", Value = 11 } },
 		{ { Stat = "Damage", Label = "LANDING DAMAGE", Value = 600 } },
-		{ { Stat = "ChargeKills", Label = "CHARGE", Value = 38 } },
+		{ { Stat = "ChargeKills", Label = "ABILITY KILLS TO FILL", Value = 38 } },
 		{
 			{ Stat = "Duration", Label = "LASTS", Value = 13 },
 			{ Stat = "Radius", Label = "CRATER SIZE", Value = 26 },
 		},
 		{
 			{ Stat = "Damage", Label = "LANDING DAMAGE", Value = 850 },
-			{ Stat = "ChargeKills", Label = "CHARGE", Value = 36 },
+			{ Stat = "ChargeKills", Label = "ABILITY KILLS TO FILL", Value = 36 },
 		},
 	},
 }

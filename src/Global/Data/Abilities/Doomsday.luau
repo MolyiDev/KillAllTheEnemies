@@ -22,7 +22,7 @@ local data: TData.TAbility = {
 			{ Stat = "Damage", Label = "RAY DAMAGE", Value = 420 },
 			{ Stat = "GuardDamage", Label = "GUARD DAMAGE", Value = 190 },
 		},
-		{ { Stat = "ChargeKills", Label = "CHARGE", Value = 46 } },
+		{ { Stat = "ChargeKills", Label = "ABILITY KILLS TO FILL", Value = 46 } },
 		{
 			{ Stat = "Duration", Label = "GUARD TIME", Value = 13 },
 			{ Stat = "Radius", Label = "RAY WIDTH", Value = 9 },
@@ -30,7 +30,7 @@ local data: TData.TAbility = {
 		{
 			{ Stat = "Damage", Label = "RAY DAMAGE", Value = 600 },
 			{ Stat = "GuardDamage", Label = "GUARD DAMAGE", Value = 240 },
-			{ Stat = "ChargeKills", Label = "CHARGE", Value = 44 },
+			{ Stat = "ChargeKills", Label = "ABILITY KILLS TO FILL", Value = 44 },
 		},
 	},
 }

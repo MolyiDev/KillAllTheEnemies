@@ -13,6 +13,7 @@ local UserInputService = game:GetService("UserInputService")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
+local Kept = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Kept)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local TextFit = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TextFit)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
@@ -559,7 +560,7 @@ local function picker(
 	places: TPlaces,
 	grow: () -> number,
 	raise: () -> number
-): (Instance, Instance, { Instance })
+): (Instance, Instance, { any })
 	-- Hue, saturation and value held apart from the colour, which is saved in whole bytes: read back from it, a pale or
 	-- dark pick jumped in the square as the hue moved. They follow the colour only when it becomes one they do not make
 	-- (another stop or slot, a quick colour, RANDOM).
@@ -687,7 +688,7 @@ local function picker(
 	-- The quick colours: the slot's own first (its colour back), then the curated few; under them RECENT's mark and
 	-- the colours picked last, newest first, over the places still empty.
 	local size = places.Quick
-	local pieces: { Instance } = {}
+	local pieces: { any } = {}
 	local function placeAt(place: number): UDim2
 		local column = place % places.QuickAcross
 		local row = place // places.QuickAcross
@@ -699,7 +700,12 @@ local function picker(
 	for place = 0, #QUICK do
 		local name = QUICK[place]
 		local swatch = if name then ColorsCore.SWATCHES[ColorsCore.ByName[name]].Color else nil
-		table.insert(pieces, swatchChip(state, actions, name or "Own", swatch, color, isOwn, size, placeAt(place)))
+		table.insert(
+			pieces,
+			Kept.Part(function()
+				return swatchChip(state, actions, name or "Own", swatch, color, isOwn, size, placeAt(place))
+			end)
+		)
 	end
 
 	local recentRow = #QUICK + 1
@@ -866,7 +872,13 @@ function Colors.Build(state: Types.TEquipmentState, actions: Types.TEquipmentAct
 
 	local rows = {}
 	for index = 1, 4 do
-		table.insert(rows, slotRow(state, actions, look, paints, index, places))
+		-- Each on its turn, and the gradient's: the page in one frame held a phone 0.2 s.
+		table.insert(
+			rows,
+			Kept.Part(function()
+				return slotRow(state, actions, look, paints, index, places)
+			end)
+		)
 	end
 	local switchRow = {
 		IsOn = isGradient,
@@ -946,32 +958,40 @@ function Colors.Build(state: Types.TEquipmentState, actions: Types.TEquipmentAct
 						Size = UDim2.fromScale(1, 1),
 						Visible = isGradient,
 						ZIndex = 4,
-						stopPlate(state, actions, false, places, function()
-							return stopColor(false)
+						Kept.Part(function()
+							return stopPlate(state, actions, false, places, function()
+								return stopColor(false)
+							end)
 						end),
-						stopPlate(state, actions, true, places, function()
-							return stopColor(true)
+						Kept.Part(function()
+							return stopPlate(state, actions, true, places, function()
+								return stopColor(true)
+							end)
 						end),
-						fadeRow(
-							state,
-							actions,
-							"MIDDLE",
-							places.Middle,
-							places,
-							fadeOf("Middle"),
-							setFade("Middle"),
-							ColorsCore.DEFAULT_MIDDLE
-						),
-						fadeRow(
-							state,
-							actions,
-							"BLEND",
-							places.Blend,
-							places,
-							fadeOf("Blend"),
-							setFade("Blend"),
-							ColorsCore.DEFAULT_BLEND
-						),
+						Kept.Part(function()
+							return fadeRow(
+								state,
+								actions,
+								"MIDDLE",
+								places.Middle,
+								places,
+								fadeOf("Middle"),
+								setFade("Middle"),
+								ColorsCore.DEFAULT_MIDDLE
+							)
+						end),
+						Kept.Part(function()
+							return fadeRow(
+								state,
+								actions,
+								"BLEND",
+								places.Blend,
+								places,
+								fadeOf("Blend"),
+								setFade("Blend"),
+								ColorsCore.DEFAULT_BLEND
+							)
+						end),
 					}),
 				}),
 			}),

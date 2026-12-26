@@ -4,8 +4,10 @@
 -- cards and reveals only the server sends (SHOWS). Everything else a case does is the console's own commands.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
+local Workspace = game:GetService("Workspace")
 local Conch = require(ReplicatedStorage.Packages.conch)
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
+local Network = require(ServerScriptService.GlobalServer.Network)
 local NetworkMeta = require(ServerScriptService.GlobalServer.NetworkMeta)
 local AbilityService = require(script.Parent.AbilityService)
 local DatabaseService = require(script.Parent.DatabaseService)
@@ -13,8 +15,11 @@ local EquipmentService = require(script.Parent.EquipmentService)
 local SaveCommandsService = require(script.Parent.SaveCommandsService)
 local commandContext = require(script.Parent.Parent.Utils.commandContext)
 local AchievementsCore = require(ReplicatedStorage.GlobalShared.Core.AchievementsCore)
+local BlackMarketCore = require(ReplicatedStorage.GlobalShared.Core.BlackMarketCore)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
+local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
+local TrialsCore = require(ReplicatedStorage.GlobalShared.Core.TrialsCore)
 local Components = require(ReplicatedStorage.GlobalShared.ECS.Components)
 local World = require(ReplicatedStorage.GlobalShared.ECS.Worlds.World)
 local getCharacterEntityFromPlayer =
@@ -22,6 +27,7 @@ local getCharacterEntityFromPlayer =
 local plainWords = require(ReplicatedStorage.GlobalShared.Utils.plainWords)
 local EWeaponsIds = require(ReplicatedStorage.Types.Enums.Data.EWeaponsIds)
 local TPlayerEvents = require(ReplicatedStorage.Types.Events.TPlayerEvents)
+local TJoinData = require(ReplicatedStorage.Types.TJoinData)
 local TProfile = require(ReplicatedStorage.Types.TProfile)
 
 local ServerNetworkConsole = NetworkMeta.Server.Console
@@ -32,6 +38,10 @@ local BenchService = {}
 
 local PERMISSION_DEV = "command.dev"
 local MAX_FILTER = 200
+-- The private test experience, and what a link that joins it to run a bench starts with (tools/phone/run_bench.sh): nobody
+-- has to press anything on the phone. Nowhere else is a link's word taken.
+local TEST_UNIVERSE = 10793605229
+local LINK_PREFIX = "bench:"
 
 -- The match's way to another map (MatchService): a server only ever places one, so `player` goes on to a fresh run on
 -- `mapName` (in any case) and their bench starts there with `filter`. Returns why not. nil in a place with no maps.
@@ -41,6 +51,7 @@ BenchService.GoToMap = nil :: ((player: Player, mapName: string, filter: string)
 type THeld = {
 	SelectedClass: number,
 	Equipment: TProfile.TEquipmentSave?,
+	Emotes: TProfile.TEmotesSave?,
 	-- What the lobby's part of the tutorial takes back, and whether it has. Kept as the bench starts, never as that case
 	-- does: its word comes a frame after the console's `tutorial on`, which goes by a remote of its own.
 	Gifts: { Tutorial: any, Loadout: any, AbilityLevels: any },
@@ -51,6 +62,16 @@ local held: { [Player]: THeld } = {}
 -- What the runner's client is shown as the game would send it, and to them alone: nothing is given and no save changes.
 local Server = NetworkMeta.Server
 local SHARDS_SHOWN = 12
+-- A party's pad as the lobby tells it (PadsCore.EPhase, a module of the lobby's own): open, and with nobody on it.
+local PAD_OPEN, PAD_EMPTY = 2, 0
+local INVITE_SECONDS = 8
+-- A pod seen off: how far before the runner it stands, its door on them, and how high a body's root is off its feet.
+local POD_AWAY, ROOT_HEIGHT = 10, 3
+
+local function showPad(player: Player, phase: number, count: number)
+	local host = if phase == PAD_OPEN then player.UserId else 0
+	Server.Lobby.PadState.Fire(player, 1, phase, count, 4, 1, 1, false, host, INVITE_SECONDS, INVITE_SECONDS, false)
+end
 local SHOWS: { [string]: (player: Player) -> () } = {
 	Order = function(player)
 		Server.Orders.Completed.Fire(player, 1, 1)
@@ -98,6 +119,67 @@ local SHOWS: { [string]: (player: Player) -> () } = {
 	end,
 	GiftToastGone = function(player)
 		Server.Invites.Gift.Fire(player, 0, 0)
+	end,
+	-- A party's invite, from the runner themselves (nobody else is here), to a party that is there for them alone; it
+	-- lapses by itself.
+	PartyInvite = function(player)
+		showPad(player, PAD_OPEN, 1)
+		Server.Lobby.Invited.Fire(player, 1, player.UserId, INVITE_SECONDS)
+	end,
+	PartyInviteGone = function(player)
+		showPad(player, PAD_EMPTY, 0)
+	end,
+	-- The receipts nobody buys: a free trial begun, a friend's first join.
+	Trial = function(player)
+		for index, offer in ShopCore.OFFERS do
+			if TrialsCore.SECONDS[offer.Name] then Server.Shop.TrialStarted.Fire(player, index) end
+		end
+	end,
+	FriendJoined = function(player)
+		Server.Invites.Rewarded.Fire(player, "Benchmark", 100, 1, 10, false)
+	end,
+	-- What a brew, a cocoon and a claim of level rewards show as they are answered.
+	Brewed = function(player)
+		local ids = {}
+		for index = 1, math.min(3, #DataCore.Potions.All) do
+			ids[index] = DataCore.Potions.All[index].Id
+		end
+		Server.Mutation.Brewed.Fire(player, ids)
+	end,
+	MarketBought = function(player)
+		local window = BlackMarketCore.WindowAt(Workspace:GetServerTimeNow())
+		Server.BlackMarket.Bought.Fire(player, BlackMarketCore.Stock(window)[1].Id)
+	end,
+	LevelsClaimed = function(player)
+		Server.LevelRewards.Claimed.Fire(player, 1, 3, 1, 3, 500)
+	end,
+	-- What the match sells: the show alone.
+	HealedAll = function(player)
+		Network.Server.Game.HealedAll.Fire(player, player)
+	end,
+	UltimateBought = function(player)
+		Network.Server.Abilities.UltimateBought.Fire(player, 0)
+	end,
+	GemsDoubled = function(player)
+		Network.Server.Game.GemsDoubled.Fire(player, 100)
+	end,
+	-- Rescue Bravo's four seeing the runner off in a pod down before them, as if a teammate played on: the scene alone, the
+	-- run knows of no lift-off (PodService.Extract).
+	SeenOff = function(player)
+		local characterEntity = getCharacterEntityFromPlayer(player)
+		local root = if characterEntity then World:get(characterEntity, Components.HumanoidRootPart) else nil
+		if not root then return end
+		local look = root.CFrame.LookVector
+		local at = root.Position + look * POD_AWAY - Vector3.yAxis * ROOT_HEIGHT
+		local pod = { At = at, Yaw = math.atan2(look.X, look.Z) }
+		Network.Server.Cutscenes.Extraction.Fire(player, { player }, { pod }, {}, true)
+	end,
+	-- The match held by its host's Roblox menu, as its card says it; then let go. The match itself goes on.
+	Paused = function(player)
+		Network.Server.Game.MenuPaused.Fire(player, player.UserId)
+	end,
+	PausedOver = function(player)
+		Network.Server.Game.MenuPaused.Fire(player, 0)
 	end,
 	-- Somebody else's, so no total of the runner's is touched: the room's money and the toast.
 	Donation = function(player)
@@ -182,6 +264,7 @@ local function restore(player: Player)
 	DatabaseService.Update(player, function(profile)
 		profile.SelectedClass = before.SelectedClass
 		profile.Equipment = before.Equipment
+		profile.Emotes = before.Emotes
 		return true
 	end)
 end
@@ -194,6 +277,7 @@ function BenchService.Start(player: Player, filter: string): boolean
 		held[player] = {
 			SelectedClass = profile.SelectedClass,
 			Equipment = DatabaseService.DeepClone(profile.Equipment),
+			Emotes = DatabaseService.DeepClone(profile.Emotes),
 			Gifts = {
 				Tutorial = DatabaseService.DeepClone(profile.Tutorial),
 				Loadout = DatabaseService.DeepClone(profile.Loadout),
@@ -204,6 +288,19 @@ function BenchService.Start(player: Player, filter: string): boolean
 	end
 	ServerNetworkConsole.Bench.Fire(player, { IsOn = true, Filter = string.sub(filter, 1, MAX_FILTER) })
 	return true
+end
+
+-- `player`'s bench begun with `words`, on the map they name first (`@map`). Returns why not, or nil and what to say of it.
+local function begin(player: Player, words: string): (string?, string)
+	local mapName = string.match(words, "@([^,]+)")
+	if mapName then
+		local go = BenchService.GoToMap
+		local rest = string.gsub(words, "@[^,]*,?", "")
+		local refused = if go then go(player, mapName, rest) else "This place has no maps."
+		return refused, "On to that map: the benchmark starts there by itself."
+	end
+	if not BenchService.Start(player, words) then return "Your save is not open yet.", "" end
+	return nil, "Benchmark started. Leave the game alone until it says it is done."
 end
 
 Conch.register("bench", {
@@ -226,24 +323,22 @@ Conch.register("bench", {
 			commandContext.Log("normal", "Benchmark stopped.")
 			return
 		end
-		local mapName = string.match(words, "@([^,]+)")
-		if mapName then
-			local go = BenchService.GoToMap
-			local rest = string.gsub(words, "@[^,]*,?", "")
-			local refused = if go then go(player, mapName, rest) else "This place has no maps."
-			commandContext.Log(
-				if refused then "error" else "normal",
-				refused or "On to that map: the benchmark starts there by itself."
-			)
-			return
-		end
-		if not BenchService.Start(player, words) then
-			commandContext.Log("error", "Your save is not open yet.")
-			return
-		end
-		commandContext.Log("normal", "Benchmark started. Leave the game alone until it says it is done.")
+		local refused, said = begin(player, words)
+		commandContext.Log(if refused then "error" else "normal", refused or said)
 	end,
 })
+
+BenchService.OnDataLoaded = function(player: Player)
+	if game.GameId ~= TEST_UNIVERSE then return end
+	local joinData = player:GetJoinData() :: TJoinData.TJoin
+	-- Come on from another server of ours (`@map`): Roblox hands the link's words on with them, and each server sent them
+	-- to the next.
+	if joinData.TeleportData ~= nil or joinData.SourcePlaceId ~= nil then return end
+	local link = joinData.LaunchData
+	if type(link) ~= "string" or string.sub(link, 1, #LINK_PREFIX) ~= LINK_PREFIX then return end
+	local refused = begin(player, plainWords(string.sub(link, #LINK_PREFIX + 1), "/,>@%-"))
+	if refused then warn("[BenchService] the link's bench did not start:", refused) end
+end
 
 BenchService.OnPlayerDisconnected = function(player: Player)
 	restore(player)

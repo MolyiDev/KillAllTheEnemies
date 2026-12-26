@@ -6,3 +6,21 @@ event CannotAfford {
 	call: SingleAsync,
 	data: (u8, u8)
 }
+
+-- What this client plays on, once (VisitsService): its place in VisitsCore.DEVICES, and the screen's width and height.
+event Device {
+	from: Client,
+	type: Reliable,
+	call: SingleAsync,
+	data: (u8, u16, u16)
+}
+
+-- How this client is doing, every VisitsCore.PULSE_SECONDS and as the screen it has open changes: that screen's place in
+-- VisitsCore.SCREENS (0 for none), its FPS, its memory in MB, the seconds since anything was pressed, and whether its
+-- loading screen has lifted and Roblox's own menu is open.
+event Pulse {
+	from: Client,
+	type: Reliable,
+	call: SingleAsync,
+	data: (u8, u16, u16, u16, boolean, boolean)
+}

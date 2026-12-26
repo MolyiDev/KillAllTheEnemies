@@ -6,9 +6,10 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
-local Workspace = game:GetService("Workspace")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
+local HudScreen = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.HudScreen)
+local KeyWords = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.KeyWords)
 local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local SegmentBar = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.SegmentBar)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
@@ -32,6 +33,8 @@ local Look = table.freeze({
 	GOAL_WORD = 34,
 	GOAL_TAG = 20,
 	GOAL_NOTE = 24,
+	-- How much lower a note with a key in it stands: the key is taller than its words, and touched the bar.
+	GOAL_NOTE_KEY = 10,
 	-- What fills under the words (the wave's kills, the Cannon's charge: UI/SegmentBar), and the gaps round it.
 	GOAL_BAR = 340,
 	GOAL_GAP = 10,
@@ -45,10 +48,6 @@ local Look = table.freeze({
 	RESULTS_ORDER = 70,
 })
 
-local function design(): number
-	return Theme.HudScale(Workspace.CurrentCamera.ViewportSize.Y)
-end
-
 export type TGoal = {
 	-- The goal changes: its words slammed in; `isCounted`, the same goal counted on: written with a swell and no slam.
 	Set: (words: string?, isCounted: boolean?) -> (),
@@ -58,7 +57,7 @@ export type TGoal = {
 	-- comes in after, so a success is never written over the frame it is won. `isSilent`: its cue is another's.
 	Done: (words: string?, seconds: number, isSilent: boolean?) -> (),
 	-- A quiet line under them (a countdown: written each second with no slam), nil for none; `isHot`: its last seconds,
-	-- struck.
+	-- struck. A {key} in them is drawn as the goal's key (UI/KeyWords).
 	Note: (words: string?, isHot: boolean?) -> (),
 	Destroy: () -> (),
 }
@@ -66,8 +65,9 @@ export type TGoal = {
 -- What waits for a goal done to have been seen.
 type TNext = { Words: string?, Count: number?, Of: number?, Note: string? }
 
--- The goal's line: `Set` changes it (lettered, slammed in), nil takes it away.
-function Screens.Goal(): TGoal
+-- The goal's line: `Set` changes it (lettered, slammed in), nil takes it away. `key` and `padKey` are what a note's
+-- {key} is drawn as (sources).
+function Screens.Goal(key: () -> Enum.KeyCode?, padKey: () -> Enum.KeyCode?): TGoal
 	local words, slam, slamAt, stir, note, isDone, isHot, noteBump, count, of, struck, fullAt, now
 	local gui: ScreenGui
 	-- When each part of the bar filled, by its place in it.
@@ -94,6 +94,38 @@ function Screens.Goal(): TGoal
 		local hasBar = function(): boolean
 			return of() > 0
 		end
+		local noteRow = KeyWords.Row({
+			Text = note,
+			Key = key,
+			PadKey = padKey,
+			Draw = KeyWords.Labels({
+				Size = Look.GOAL_NOTE,
+				Color = function(): Color3
+					return if isHot() then Palette.Gold else Palette.White
+				end,
+				Ink = Color3.new(0, 0, 0),
+				Thickness = 2,
+				Transparency = 0.25,
+			}),
+			Row = {
+				Name = "Note",
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = function()
+					local under = if hasBar() then SegmentBar.HEIGHT + Look.GOAL_GAP else 0
+					local lower = if string.find(note(), "{key}", 1, true) then Look.GOAL_NOTE_KEY else 0
+					return UDim2.new(0.5, 0, 1, 8 + Look.GOAL_NOTE / 2 + under + lower)
+				end,
+				Size = UDim2.fromOffset(520, Look.GOAL_NOTE),
+				Visible = function()
+					return note() ~= ""
+				end,
+				create("UIScale")({
+					Scale = function()
+						return 1 + Look.GOAL_HOT * noteScale()
+					end,
+				}),
+			},
+		})
 		gui = create("ScreenGui")({
 			Name = "TutorialGoal",
 			ResetOnSpawn = false,
@@ -111,7 +143,7 @@ function Screens.Goal(): TGoal
 					Visible = function()
 						return words() ~= ""
 					end,
-					create("UIScale")({ Scale = design }),
+					create("UIScale")({ Scale = HudScreen.Scale }),
 					Lettered.Tracked({
 						Text = "GOAL",
 						Size = Look.GOAL_TAG,
@@ -183,33 +215,7 @@ function Screens.Goal(): TGoal
 							FullAt = fullAt,
 						}),
 					}),
-					create("TextLabel")({
-						Name = "Note",
-						AnchorPoint = Vector2.new(0.5, 0.5),
-						Position = function()
-							local under = if hasBar() then SegmentBar.HEIGHT + Look.GOAL_GAP else 0
-							return UDim2.new(0.5, 0, 1, 8 + Look.GOAL_NOTE / 2 + under)
-						end,
-						Size = UDim2.fromOffset(520, Look.GOAL_NOTE),
-						BackgroundTransparency = 1,
-						FontFace = Theme.Font.Display,
-						TextSize = Look.GOAL_NOTE,
-						TextColor3 = function()
-							return if isHot() then Palette.Gold else Palette.White
-						end,
-						-- Rewritten every second.
-						AutoLocalize = false,
-						Text = note,
-						Visible = function()
-							return note() ~= ""
-						end,
-						create("UIStroke")({ Thickness = 2, Color = Color3.new(0, 0, 0), Transparency = 0.25 }),
-						create("UIScale")({
-							Scale = function()
-								return 1 + Look.GOAL_HOT * noteScale()
-							end,
-						}),
-					}),
+					noteRow,
 				}),
 			}),
 		})

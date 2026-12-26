@@ -2,11 +2,14 @@
 -- The locker's one panel at the page's right (PlanCosmetics.md section 4, his mock's): the section's title and how
 -- much of it is owned, its slots centred (each a picture of what it wears, + when empty; the picked one's brackets
 -- closed), ITEMS | COLORS | ADJUST under them where the section has anything to paint or move, then the tab's content
--- (Items, Colors, Adjust, Outfits, Titles) and its foot. A look going on in a slot falls into its tile, which flashes and rings;
--- taken off, it is flicked up and a + stamps in; RANDOM's roll flickers every tile through what is owned.
+-- (Items, Colors, Adjust, Emotes, Outfits, Titles) and its foot. A look going on in a slot falls into its tile, which
+-- flashes and rings; taken off, it is flicked up and a + stamps in; RANDOM's roll flickers every tile through what is owned.
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
+-- By the PlayerScripts path: a second copy of a controller would register twice.
+local EmotesController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.EmotesController)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Heading = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Heading)
@@ -17,12 +20,14 @@ local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.
 local TabBar = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TabBar)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
+local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
 local panelTop = require(script.Parent.Parent.Parent.Parent.Utils.panelTop)
 local pageSpread = require(script.Parent.Parent.Parent.Parent.Utils.pageSpread)
 local Adjust = require(script.Parent.Adjust)
 local Bits = require(script.Parent.Bits)
 local Colors = require(script.Parent.Colors)
+local Emotes = require(script.Parent.Emotes)
 local Items = require(script.Parent.Items)
 local Outfits = require(script.Parent.Outfits)
 local Parts = require(script.Parent.Parent.Parts)
@@ -309,7 +314,7 @@ local function tabRow(state: Types.TEquipmentState, actions: Types.TEquipmentAct
 	})
 end
 
--- How much of the section is owned (titles too), or how many outfits are saved. Reads vide sources.
+-- How much of the section is owned (titles and emotes too), or how many outfits are saved. Reads vide sources.
 local function countText(state: Types.TEquipmentState, owns: (EquipmentCore.TLook) -> boolean): () -> string
 	return function(): string
 		local section = Sections.Of(state.Section())
@@ -326,6 +331,13 @@ local function countText(state: Types.TEquipmentState, owns: (EquipmentCore.TLoo
 				owned += 1
 			end
 			return Translate.F("{owned} / {total} OWNED", { owned = owned, total = #TitlesCore.TITLES })
+		end
+		if section.Key == "Emotes" then
+			local owned = 0
+			for _ in EmotesController.Owned() do
+				owned += 1
+			end
+			return Translate.F("{owned} / {total} OWNED", { owned = owned, total = #DataCore.Emotes.All })
 		end
 		local places: { [string]: true } = {}
 		for _, slot in section.Slots do
@@ -459,8 +471,7 @@ function Panel.Build(
 				}, {
 					Position = UDim2.fromOffset(Layout.HEADER.X, Layout.PLAIN_RULE_Y),
 					Visible = function()
-						local key = section().Key
-						return not hasTabs() and key ~= "Outfits" and key ~= "Titles"
+						return not hasTabs() and not Sections.IsOwnPanel(section().Key)
 					end,
 					ZIndex = 4,
 				}),
@@ -475,6 +486,11 @@ function Panel.Build(
 					return Adjust.Build(state, actions)
 				end, function(): boolean
 					return state.Tab() == "Adjust"
+				end),
+				Kept.Later(function(): any
+					return Emotes.Build(state, actions, height)
+				end, function(): boolean
+					return state.Section() == "Emotes"
 				end),
 				Kept.Later(function(): any
 					return Outfits.Build(state, actions, height)

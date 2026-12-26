@@ -13,6 +13,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 local blasts = require(script.Parent.blasts)
 local brokenFloor = require(script.Parent.brokenFloor)
+local builtAhead = require(script.Parent.builtAhead)
 local burstLayers = require(script.Parent.burstLayers)
 local fxLater = require(script.Parent.fxLater)
 local harpoonAction = require(script.Parent.harpoonAction)
@@ -1108,6 +1109,10 @@ function harpoonFx.Confirm(
 	harpoon.First = alongs[1]
 	aim(harpoon)
 end
+
+builtAhead.Add("HarpoonFx", slabs, bricks, function()
+	return partsOf("Rubble", rubble), partsOf("Debris", debris)
+end)
 
 -- When `holder`'s harpoons are all home (os.clock): never while one is still flying out, 0 with none out. The next
 -- shot waits for it (HarpoonController), as the server does.

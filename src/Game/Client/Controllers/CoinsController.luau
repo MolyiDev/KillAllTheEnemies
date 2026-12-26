@@ -30,6 +30,7 @@ local DamageNumbersController = require(script.Parent.Parent.Parent.GlobalClient
 local fxBudget = require(script.Parent.Parent.Parent.GlobalClient.Utils.fxBudget)
 local scaledEmitters = require(script.Parent.Parent.Parent.GlobalClient.Utils.scaledEmitters)
 local frameLabel = require(script.Parent.Parent.Parent.GlobalClient.Utils.frameLabel)
+local animalBox = require(script.Parent.Parent.Parent.GlobalClient.Utils.animalBox)
 local lootPieces = require(script.Parent.Parent.Parent.GlobalClient.Utils.lootPieces)
 -- By the StarterPlayer path: the copy SettingsController writes.
 local rewardFlights = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.rewardFlights)
@@ -261,8 +262,13 @@ function CoinsController.InAir(): number
 end
 
 lootPieces.Warm()
-local coinPool = ObjectPooler.new(lootPieces.Template(false), 16, 8, ObjectPooler.ReturnCF, TemporalFolder)
-local gemPool = ObjectPooler.new(lootPieces.Template(true), 8, 8, ObjectPooler.ReturnCF, TemporalFolder)
+-- A coin is a millisecond to make on a phone: more are stocked one a frame (stockCoins), and one short in a burst of kills
+-- makes the least it can.
+local COINS_AT_ONCE, COINS_SHORT = 16, 2
+local coinPool =
+	ObjectPooler.new(lootPieces.Template(false), COINS_AT_ONCE, COINS_SHORT, ObjectPooler.ReturnCF, TemporalFolder)
+local coinsStocked = COINS_AT_ONCE
+local gemPool = ObjectPooler.new(lootPieces.Template(true), 8, COINS_SHORT, ObjectPooler.ReturnCF, TemporalFolder)
 -- `sequence` (an emitter's Size) `scale` times over.
 local function scaledSize(sequence: NumberSequence, scale: number): NumberSequence
 	local keys = sequence.Keypoints
@@ -565,7 +571,16 @@ local function scatterFrame(coin: TCoin, scatter: CoinFlight.TScatter, age: numb
 end
 
 -- Every coin flies on the match's clock and holds where it is while it is stopped, a bought pack's shower too.
+-- As many as may be in the air at once, from the client's start on: made as they were first short, a wave's death was
+-- 30 ms of one frame.
+local function stockCoins()
+	if coinsStocked >= math.round(MAX_COINS * GraphicsQualityController.Scale()) then return end
+	coinsStocked += 1
+	coinPool:Repoblate(1)
+end
+
 local function update(frameDt: number)
+	stockCoins()
 	local now = os.clock()
 	local scale = TimeCore.TimeScale
 	local dt = frameDt * scale
@@ -702,6 +717,7 @@ local function update(frameDt: number)
 	if moved > 0 then Workspace:BulkMoveTo(moveParts, moveCFrames, Enum.BulkMoveMode.FireCFrameChanged) end
 
 	if gemsArrived > 0 then lootPieces.Landed(true, target) end
+	if gemsArrived + arrived > 0 then animalBox.Cue(LocalPlayer.Character, "Coin") end
 	if arrived == 0 then return end
 	lootPieces.Landed(false, target)
 end

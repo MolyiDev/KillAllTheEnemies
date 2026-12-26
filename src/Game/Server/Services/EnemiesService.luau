@@ -19,6 +19,7 @@ local EnemyWorldRef = require(ReplicatedStorage.GlobalShared.ECS.References.Enem
 local Tags = require(ReplicatedStorage.GlobalShared.ECS.Tags)
 local EnemyWorld = require(ReplicatedStorage.GlobalShared.ECS.Worlds.EnemyWorld)
 local World = require(ReplicatedStorage.GlobalShared.ECS.Worlds.World)
+local EmotesCore = require(ReplicatedStorage.GlobalShared.Core.EmotesCore)
 local IdGenerator = require(ReplicatedStorage.GlobalShared.Utils.IdGenerator)
 local domes = require(ReplicatedStorage.GlobalShared.Utils.domes)
 local getPlayerFromCharacterEntity =
@@ -72,7 +73,9 @@ local ambushDamage: { [jecs.Entity<any>]: { [Player]: number } } = {}
 local bossHealing: { [Player]: number } = {}
 -- The blasts rolling (KillAll, ReviveBlast): where each was set off, the GameClock it started at, who is paid, its
 -- speed (studs a second), how long it rolls before it takes the rest, and whether it spares what is no monster of the
--- crowd (a boss, a prop, a treasure body) and throws its kills whole instead of blowing them apart.
+-- crowd (a boss, a prop, a treasure body) and throws its kills whole instead of blowing them apart. Dap: a lucky dap's
+-- (DapBlast), a revive's for the crowd that strikes the bosses it reaches too, each once.
+type TDapFront = { IsMega: boolean, Second: jecs.Entity<any>?, Struck: { [jecs.Entity<any>]: true } }
 type TFront = {
 	Origin: vector,
 	StartedAt: number,
@@ -80,8 +83,11 @@ type TFront = {
 	Speed: number,
 	Seconds: number,
 	IsRevive: boolean,
+	Dap: TDapFront?,
 }
 local fronts: { TFront } = {}
+-- A mega dap is throwing a boss out of the map: its kill waits for no ending scene.
+local isLaunching = false
 local shieldHitAt = 0
 -- Above 0 while blows are dealt at full share (FullShare): a body's HitShare is not laid on them.
 local fullShareDepth = 0
@@ -335,6 +341,7 @@ end
 local function isDeathHeld(enemyEntity: jecs.Entity<any>, inflictorEntity: jecs.Entity<any>?, damage: number): boolean
 	-- An ambushing boss never dies: not by a nuke either.
 	if EnemyWorld:has(enemyEntity, Tags.Ambush) then return true end
+	if isLaunching then return false end
 	local hold = EnemiesService.HoldDeath
 	return hold ~= nil and EnemyWorld:has(enemyEntity, Tags.Boss) and hold(enemyEntity, inflictorEntity, damage)
 end
@@ -871,6 +878,26 @@ function EnemiesService.ReviveBlast(inflictorEntity: jecs.Entity<any>?, origin: 
 	})
 end
 
+-- A lucky dap's blast (EmotesService) rolls out from `origin` and throws the crowd as a revive's does. A super one takes
+-- EmotesCore.BOSS_SHARE off each boss it reaches; a mega one kills it in one hit, thrown out of the map with no ending
+-- scene, its kill paid as any. Both dappers are credited.
+function EnemiesService.DapBlast(
+	inflictorEntity: jecs.Entity<any>?,
+	secondEntity: jecs.Entity<any>?,
+	origin: vector,
+	isMega: boolean
+)
+	table.insert(fronts, {
+		Origin = origin,
+		StartedAt = TimeCore.GameClock,
+		Inflictor = inflictorEntity,
+		Speed = EmotesCore.BLAST_SPEED,
+		Seconds = EmotesCore.BLAST_SECONDS,
+		IsRevive = true,
+		Dap = { IsMega = isMega, Second = secondEntity, Struck = {} },
+	})
+end
+
 -- Gives a body `amount` of its health back, up to its maximum (a boss that has finished a player).
 function EnemiesService.Heal(enemyEntity: jecs.Entity<any>, amount: number)
 	if not EnemyWorld:contains(enemyEntity) then return end
@@ -1157,9 +1184,61 @@ local function stepFront(front: TFront): boolean
 	return isOver
 end
 
+-- One boss a lucky dap's front has reached. An ambushing one never dies, by this neither: it is sent off as by any blow.
+local function dapBoss(front: TFront, dap: TDapFront, enemyEntity: jecs.Entity<any>)
+	local health = EnemyWorld:get(enemyEntity, Components.CurrentHealth)
+	local maxHealth = EnemyWorld:get(enemyEntity, Components.MaxHealth)
+	local instanceId = EnemyWorld:get(enemyEntity, Components.InstanceId)
+	if not health or not maxHealth or not instanceId then return end
+	local taken = health
+	if not dap.IsMega then
+		taken = math.min(maxHealth * EmotesCore.BOSS_SHARE, health)
+		-- Past the phase it is held above, never past the one after: a quarter is as far apart as they stand.
+		local stop = EnemyWorld:get(enemyEntity, Components.HealthStop)
+		if stop then taken = math.min(taken, math.max(health - (stop - maxHealth * EmotesCore.BOSS_SHARE), 0)) end
+	end
+	local second = dap.Second
+	if second and not World:contains(second) then second = nil end
+	creditBoss(front.Inflictor, enemyEntity, if second then taken / 2 else taken)
+	if second then creditBoss(second, enemyEntity, taken / 2) end
+
+	if taken >= health and not EnemyWorld:has(enemyEntity, Tags.Ambush) then
+		isLaunching = dap.IsMega
+		EnemiesService.Kill(front.Inflictor, enemyEntity, maxHealth)
+		isLaunching = false
+		return
+	end
+	EnemyWorld:set(enemyEntity, Components.CurrentHealth, math.max(health - taken, 1))
+	isBossBarDirty = true
+	table.clear(reusablePlayers)
+	AOIService.GetSubscribedPlayersInto(instanceId, reusablePlayers)
+	if #reusablePlayers > 0 then
+		ServerNetworkEnemies.Damaged.FireList(reusablePlayers, getInflictorId(front.Inflictor), instanceId, taken)
+	end
+end
+
+local reusableBosses: { jecs.Entity<any> } = {}
+
+local function stepDap(front: TFront, dap: TDapFront)
+	local elapsed = TimeCore.GameClock - front.StartedAt
+	local reach = elapsed * front.Speed
+	table.clear(reusableBosses)
+	for enemyEntity, position in FrontQuery do
+		if dap.Struck[enemyEntity] or not EnemyWorld:has(enemyEntity, Tags.Boss) then continue end
+		local offset = position - front.Origin
+		if elapsed < front.Seconds and offset.x * offset.x + offset.z * offset.z > reach * reach then continue end
+		table.insert(reusableBosses, enemyEntity)
+	end
+	for _, enemyEntity in reusableBosses do
+		dap.Struck[enemyEntity] = true
+		dapBoss(front, dap, enemyEntity)
+	end
+end
+
 local function stepFronts()
 	for index = #fronts, 1, -1 do
 		local front = fronts[index]
+		if front.Dap then stepDap(front, front.Dap) end
 		if stepFront(front) and fronts[index] == front then table.remove(fronts, index) end
 	end
 end

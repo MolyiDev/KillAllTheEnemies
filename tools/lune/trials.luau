@@ -67,7 +67,7 @@ H.Stub(`{GLOBAL_SERVER}Services/PurchasesService`, {
 	Register = function() end,
 	WaitBeforeGrant = function() end,
 })
-H.Stub(`{GLOBAL_SERVER}Services/AnalyticsEventsService`, { SetSource = function() end })
+H.Stub(`{GLOBAL_SERVER}Services/AnalyticsEventsService`, { SetSource = function() end, LogOffer = function() end })
 local passBought = Signal.new()
 H.StubService("MarketplaceService", {
 	PromptGamePassPurchaseFinished = passBought,

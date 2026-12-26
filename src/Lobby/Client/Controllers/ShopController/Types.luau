@@ -4,11 +4,12 @@ local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
 
 export type Source<T> = (() -> T) & ((value: T) -> T)
 
--- A player in this server the gift list offers.
+-- Somebody the gift list offers. Where: in this server, or for a friend who is not (GiftFriends), where they are.
 export type TGiftPlayer = {
 	UserId: number,
 	Name: string,
 	DisplayName: string,
+	Where: "Here" | "Lobby" | "Match" | "Online" | "Offline",
 }
 
 -- One line of a receipt. `Count` rolls up from 0 between `Prefix` ("+" when nil) and `Suffix`, then `Text` in the
@@ -60,6 +61,9 @@ export type TReceipt = {
 	Tier: string,
 	-- Its button's word, nil for AWESOME!.
 	Button: string?,
+	-- What it gave that can be worn, by look Id (EquipmentCore.TLook): EQUIP beside its button puts them all on, and the
+	-- line under both says where they are changed (Receipts.WhereOf). Nil for nothing to wear.
+	Wears: { number }?,
 }
 
 -- A purchase that could not be given, and the Gems paid in its place (Shop.Undelivered).
@@ -130,10 +134,16 @@ export type TShopState = {
 	-- Whether a Robux dialog this screen asked for is up, and when that last changed: the screen dims under it.
 	IsPrompting: Source<boolean>,
 	PromptToggledAt: Source<number>,
-	-- The gift list: the offer it gifts (nil while shut), when it opened or shut, and who it offers.
+	-- The gift list: the offer it gifts (nil while shut), when it opened or shut, and who it offers: the players here, and
+	-- the friends who are not (nil while they are read).
 	GiftOffer: Source<string?>,
 	GiftToggledAt: Source<number>,
 	GiftPlayers: Source<{ TGiftPlayer }>,
+	GiftFriends: Source<{ TGiftPlayer }?>,
+	-- The player picked, by user id, while the server checks and Roblox's dialog is up (0 none), and what the server
+	-- said against each one picked since the list opened (EGiftResult) and when.
+	GiftPick: Source<number>,
+	GiftAnswers: Source<{ [number]: { Result: number, At: number } }>,
 	-- The line under the title (a gift sent, refused or received), its colour and when it changed.
 	Message: Source<string>,
 	MessageColor: Source<Color3>,
@@ -180,6 +190,8 @@ export type TReceiptActions = {
 	-- A press during the reveal lands it all at once; once it is over, it continues.
 	Press: () -> (),
 	Continue: () -> (),
+	-- Puts on what the receipt gave (TReceipt.Wears), and continues.
+	Equip: () -> (),
 }
 
 export type TShopActions = {

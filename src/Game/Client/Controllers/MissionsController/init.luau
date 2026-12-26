@@ -16,6 +16,7 @@ local Crystals = require(script.Kinds.Crystals)
 local Drill = require(script.Kinds.Drill)
 local TRex = require(script.Kinds.TRex)
 local Types = require(script.Types)
+local bravoAllies = require(script.Parent.Parent.Utils.bravoAllies)
 local UiFade = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiFade)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local warmAssets = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.warmAssets)
@@ -46,6 +47,9 @@ MissionsController.OnDone = Signal.new()
 -- (its TStageBar), as a stage comes on; and (its bar, whether it is done), as it ends.
 MissionsController.OnStageStarted = Signal.new()
 MissionsController.OnStageEnded = Signal.new()
+
+-- (at): the last of Bravo's four is out, Kane and Doc's palms met there.
+MissionsController.OnReunited = Bravo.OnReunited
 
 local state = MissionsController.State
 local KINDS: { Types.TMissionKind } = { Crystals, Drill, Bravo, TRex }
@@ -114,6 +118,25 @@ function MissionsController.SetHidden(isHidden: boolean)
 		local hide = kind.SetHidden
 		if hide then hide(isHidden) end
 	end
+end
+
+-- Bravo's four, once out (Utils/bravoAllies), for the scenes that play with them: out of sight while a scene shows them
+-- elsewhere, and back; each one's live body; stood where a scene leaves them; and gone home for good.
+function MissionsController.SetBravoHidden(isHidden: boolean)
+	bravoAllies.SetHidden(isHidden)
+end
+
+function MissionsController.BravoBody(who: number): Model?
+	return bravoAllies.Live(who)
+end
+
+function MissionsController.StandBravo(who: number, feet: Vector3, yaw: number)
+	bravoAllies.Stand(who, feet, yaw)
+end
+
+function MissionsController.ClearBravo()
+	bravoAllies.Clear()
+	bravoAllies.SetHidden(false)
 end
 
 -- Whether the run has a mission still to do: a pod taking this player home now leaves its prize behind.

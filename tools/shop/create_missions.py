@@ -35,8 +35,8 @@ MISSIONS = {
         "mission_bravo",
     ),
     "TRex": (
-        "Unlock Kill the T-Rex",
-        "Play Kill the T-Rex now, before level {level}. Finish Rescue Bravo first.",
+        "Unlock Defeat the T-Rex",
+        "Play Defeat the T-Rex now, before level {level}. Finish Rescue Bravo first.",
         "mission_trex",
     ),
 }

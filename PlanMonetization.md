@@ -263,7 +263,7 @@ selects it; 2026-12-19: a slot an ability on the hotbar, copies of one stacking 
 RB the first); the robot comes at every rest, which lasts 90 s with it (SAMM's), still ending 5 s after everybody has
 chosen; the dice 3 rolls a rest, each twice the last; round 4's layout. SAMM's prices climb with the wave ($585 an item
 at wave 24, $1,506 at wave 40, a rarer one three times that): ours are waves of one player's Gold at the rest's wave,
-a relic at a chest's price for its rarity (Common 1.5 waves, Rare 3.3, Epic 6, Legendary 10.5), a card 1 to 6, an
+a relic at a chest's price for its rarity (Common 0.75 waves, Rare 1.65, Epic 3, Legendary 5.25; twice that until 2026-12-25), a card 1 to 6, an
 ability 1.5, the dice 1, 2, 4; first numbers, balanced with everything else later.
 
 **Built 2026-12-18** (Architecture.md, "The trader robot's stall"; played in a Game place playtest by probe on Fossil

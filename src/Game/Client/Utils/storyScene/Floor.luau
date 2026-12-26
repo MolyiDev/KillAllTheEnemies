@@ -51,7 +51,9 @@ type TCell = {
 	X: number,
 	Z: number,
 	-- The floor there over the stage's own.
-	Base: number,
+	-- How far its floor is over the stage, nil until it is first lifted (hasFloor).
+	Base: number?,
+	HasNoFloor: boolean,
 	Own: number,
 	Rest: number,
 	LooseX: number,
@@ -92,7 +94,8 @@ local function newCells(data: Types.THeave): { TCell }
 		cells[i] = {
 			X = packed[i * 2 - 1] / 10 - 512,
 			Z = packed[i * 2] / 10 - 512,
-			Base = 0,
+			Base = nil,
+			HasNoFloor = false,
 			Own = random:NextNumber(Tune.OWN.Min, Tune.OWN.Max),
 			Rest = random:NextNumber(0, data.Left),
 			LooseX = random:NextNumber(-Tune.LOOSE, Tune.LOOSE),
@@ -239,6 +242,32 @@ function Floor.Leave(data: Types.TScene, stage: CFrame, holder: Folder, tier: nu
 	end
 end
 
+-- Whether there is a floor to lift at `cell`, and how high: over a hole, or under something standing there, there is
+-- none. Asked once, as it is first lifted: every cell of a scene asked as it started was 9 ms of that frame on a PC and 220 on
+-- a phone (654 of them, 2026-12-25).
+local function hasFloor(stage: CFrame, cell: TCell): (boolean, BasePart?)
+	if cell.Base then return true, nil end
+	if cell.HasNoFloor then return false, nil end
+	local base, part = Ground.At(stage, cell.X, cell.Z)
+	if not base or base > Tune.OVER or base < -Tune.UNDER then
+		cell.HasNoFloor = true
+		return false, nil
+	end
+	cell.Base = base
+	return true, part
+end
+
+-- The floor the blocks are lifted out of, for their look: the first cell's that has one.
+local function groundOf(floor: TFloor, stage: CFrame): BasePart?
+	for _, heave in floor.Heaves do
+		for _, cell in heave.Cells do
+			local _, part = hasFloor(stage, cell)
+			if part then return part end
+		end
+	end
+	return nil
+end
+
 -- On its stage from now: what stands still stands, and the blocks take the look of the floor they are lifted out of.
 function Floor.Begin(floor: TFloor, stage: CFrame)
 	floor.Stage = stage
@@ -248,19 +277,7 @@ function Floor.Begin(floor: TFloor, stage: CFrame)
 		one.Part.CFrame = stage * one.Rest
 		table.remove(floor.Still, i)
 	end
-	local ground: BasePart? = nil
-	for _, heave in floor.Heaves do
-		local cells = {}
-		for _, cell in heave.Cells do
-			local base, part = Ground.At(stage, cell.X, cell.Z)
-			-- Over a hole, or under something standing there, there is no floor to lift.
-			if not base or base > Tune.OVER or base < -Tune.UNDER then continue end
-			cell.Base = base
-			ground = ground or part
-			table.insert(cells, cell)
-		end
-		heave.Cells = cells
-	end
+	local ground = groundOf(floor, stage)
 	for _, part in floor.Parts do
 		if ground then
 			part.Material, part.MaterialVariant, part.Color = ground.Material, ground.MaterialVariant, ground.Color
@@ -334,7 +351,9 @@ local function stepHeave(floor: TFloor, heave: THeave, t: number, dt: number, co
 		end
 		local y = cell.Y
 		cell.IsStill = high <= 0 and y <= rest
-		if cell.Part == 0 and (y < Tune.LIFTED or not wear(floor, heave, cell)) then continue end
+		if cell.Part == 0 and (y < Tune.LIFTED or not hasFloor(stage, cell) or not wear(floor, heave, cell)) then
+			continue
+		end
 
 		local k = math.min(1, y)
 		local settled = math.min(1, cell.Top / 2) * math.min(1, y * 4)
@@ -342,7 +361,7 @@ local function stepHeave(floor: TFloor, heave: THeave, t: number, dt: number, co
 		count += 1
 		moveParts[count] = parts[cell.Part]
 		moveFrames[count] = stage
-			* CFrame.new(x, cell.Base + y - Tune.SUNK + shiver, z)
+			* CFrame.new(x, (cell.Base or 0) + y - Tune.SUNK + shiver, z)
 			* CFrame.fromEulerAnglesYXZ(
 				math.rad(tilt * math.tanh(slopeZ) * k + cell.LooseX * settled),
 				math.rad(cell.Turn * math.min(1, cell.Top / 3) * math.min(1, y * 3)),

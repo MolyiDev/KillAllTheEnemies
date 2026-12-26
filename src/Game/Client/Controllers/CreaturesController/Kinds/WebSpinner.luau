@@ -9,6 +9,7 @@ local creatureFx = require(script.Parent.Parent.Parent.Parent.Utils.creatureFx)
 local mummyFx = require(script.Parent.Parent.Parent.Parent.Utils.mummyFx)
 local silkLine = require(script.Parent.Parent.Parent.Parent.Utils.silkLine)
 local fxBudget = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.fxBudget)
+local viewEdges = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.viewEdges)
 local targetHits = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.targetHits)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local Types = require(script.Parent.Parent.Types)
@@ -38,6 +39,8 @@ local Tune = table.freeze({
 	-- Its own thread runs this far over it: into the roof's rock, 45 to 66 studs up.
 	SKY = 70,
 	SKY_LENGTHS = 5,
+	-- Its long hands reach this far out from under its thread (studs), and a little over.
+	REACH = 12,
 	SKY_THICK = 0.1,
 	-- A hand's thread to the roof as it climbs along: on it for this share of the Walk clip, the right hand's half a
 	-- stride after the left's.
@@ -124,6 +127,10 @@ type TSpinner = {
 	Last: Vector3?,
 	Speed: number,
 	Top: Vector3,
+	-- Its own threads to the roof are off the screen, and not laid.
+	IsOff: boolean,
+	-- Seconds not stepped yet: past NEAR it is stepped one frame in two.
+	Owed: number,
 }
 
 -- A monster falling on its face (its spinner dead) and getting up `Seconds` later.
@@ -132,6 +139,7 @@ type TFallen = { At: CFrame, StartAt: number, Seconds: number, HasLanded: boolea
 local spinners: { [number]: TSpinner } = {}
 local fallen: { [number]: TFallen } = {}
 local clock = 0
+local steps = 0
 
 local WebSpinner: Types.TCreatureKind = {}
 
@@ -143,8 +151,21 @@ local function frameOf(id: number): CFrame?
 	return if at then CFrame.new(at) else nil
 end
 
+-- Each body's bones this frame (false: its clips do not play), looked up once for all that is tied to it: a spinner and
+-- its two puppets ask for a dozen.
+local frameBones: { [number]: { [string]: Bone } | false } = {}
+local function boneOf(id: number, name: string): CFrame?
+	local bones = frameBones[id]
+	if bones == nil then
+		bones = EnemiesController.BonesOf(id) or false
+		frameBones[id] = bones
+	end
+	local bone = if bones then bones[name] else nil
+	return if bone then bone.TransformedWorldCFrame else nil
+end
+
 local function placeOf(id: number, spot: TPlace): Vector3?
-	local bone = EnemiesController.BoneOf(id, spot.Bone)
+	local bone = boneOf(id, spot.Bone)
 	if bone then return bone * spot.At end
 	local frame = frameOf(id)
 	return if frame then frame * spot.Rest else nil
@@ -165,9 +186,9 @@ end
 local function tiedPlaces(prey: number, from: Vector3?): (Vector3?, Vector3?, Vector3?, Vector3?)
 	local frame = frameOf(prey)
 	if not frame then return nil, nil, nil, nil end
-	local head = EnemiesController.BoneOf(prey, "Head")
-	local left = EnemiesController.BoneOf(prey, "ArmLeft")
-	local right = EnemiesController.BoneOf(prey, "ArmRight")
+	local head = boneOf(prey, "Head")
+	local left = boneOf(prey, "ArmLeft")
+	local right = boneOf(prey, "ArmRight")
 	local crown = if head then head.Position + UP * 1.3 else frame.Position + UP * 5
 	local way = if from then from - crown else UP
 	return crown + (if way.Magnitude > 1e-3 then way.Unit else UP) * math.min(Tune.KNOT_UP, way.Magnitude * 0.5),
@@ -537,6 +558,8 @@ function WebSpinner.Added(id: number, _: TData.TEnemy, at: Vector3, _: number, i
 		Last = nil,
 		Speed = 0,
 		Top = top,
+		IsOff = false,
+		Owed = 0,
 	}
 	if isArriving then
 		spinners[id].Hidden = -1
@@ -607,7 +630,7 @@ function WebSpinner.Removed(id: number, at: Vector3?, isKilled: boolean)
 
 	local isSeen = isKilled and at ~= nil
 	local sky = spinner.Sky
-	if sky and isSeen then
+	if sky and isSeen and not spinner.IsOff then
 		-- Cracked just over it: the long end leaps back into the dark, the short one falls with it.
 		local top = spinner.Top
 		local anchor = skyOver(top)
@@ -659,10 +682,23 @@ targetHits.Damaged:Connect(function(prey: number)
 	end
 end)
 
+WebSpinner.Warm = silkLine.WarmFight
+
 function WebSpinner.Step(dt: number, now: number)
 	clock = now
+	table.clear(frameBones)
 	silkLine.Step(dt)
+	steps += 1
+	local frameDt = dt
 	for id, spinner in spinners do
+		-- Far off and only hanging or climbing there, its threads are laid one frame in two: a frame behind a body going a
+		-- few studs a second, they are a tenth of a stud off it, from over NEAR studs away.
+		dt = frameDt + spinner.Owed
+		if (id + steps) % 2 ~= 0 and not spinner.Arriving and not spinner.Cast and not isNear(spinner.Top) then
+			spinner.Owed = dt
+			continue
+		end
+		spinner.Owed = 0
 		local arriving = spinner.Arriving
 		if arriving then stepArrival(id, spinner, arriving, dt) end
 		local at = EnemiesController.GetPosition(id)
@@ -672,8 +708,14 @@ function WebSpinner.Step(dt: number, now: number)
 			-- How far it trails behind says how fast it goes, whatever the packets' beat.
 			spinner.Speed = (at - last).Magnitude * 6
 		end
-		stepSky(id, spinner, dt)
-		stepHolds(id, spinner, dt)
+		local isOff = at ~= nil and viewEdges.IsLineOff(at, at + UP * (Tune.SKY + TOP.Rest.Y), Tune.REACH)
+		spinner.IsOff = isOff
+		if isOff and at then
+			spinner.Top = at + TOP.Rest
+		else
+			stepSky(id, spinner, dt)
+			stepHolds(id, spinner, dt)
+		end
 		if spinner.Cast then stepCast(id, spinner, spinner.Cast, dt) end
 		for hand = 1, 2 do
 			local tie = spinner.Ties[hand]

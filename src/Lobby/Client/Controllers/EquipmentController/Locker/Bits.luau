@@ -13,6 +13,7 @@ local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Co
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
+local TextFit = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TextFit)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 -- By the PlayerScripts path: a second copy of a controller would register twice.
 local GamepadController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.GamepadController)
@@ -31,13 +32,15 @@ local Progress = Motion.Progress
 local LOOKS = EquipmentCore.LookById
 -- The STYLE pass's slab, which its words take their colour from.
 local UNLOCK_KIND = "Gold"
+-- Between a button's glyph and its word.
+local WORD_GAP = 10
 
 local Bits = {}
 
 -- His mock's rects in px at 1080: the rail from the page's left, the panel's contents from its top left (its foot from
 -- its bottom: the panel grows up under the top bar, panelTop), the stage's buttons across the page.
 Bits.Layout = table.freeze({
-	-- The rail: seven lines (ItemCard's wide card: the mark at the left, the word beside it) 30 apart, centred on the
+	-- The rail: eight lines (ItemCard's wide card: the mark at the left, the word beside it) 30 apart, centred on the
 	-- span from under Roblox's top-left buttons down to the panels' bottom. Seven cards with their words under their
 	-- marks, 104 tall and 22 apart, read as crammed (the user, 2026-12-13).
 	RAIL_X = 40,
@@ -46,6 +49,7 @@ Bits.Layout = table.freeze({
 	RAIL_CARD = Vector2.new(240, 74),
 	RAIL_STEP = 104,
 	RAIL_GLYPH = 46,
+	RAIL_NOTICE = 36,
 	-- The stage's bar, centred under the avatar (its stage's middle: EquipmentController's LOCKER_CENTER) in three
 	-- groups: UNDO REDO, RANDOM RESET, FRONT. A plate with a word is its own width; one with only a mark is square.
 	-- Plates in a group stand 22 apart (their brackets at a press), groups farther, and the whole bar clear of the
@@ -551,22 +555,34 @@ function Bits.Jolt(state: Types.TEquipmentState, isAbout: () -> boolean): () -> 
 end
 
 -- A row of a glyph and a word, centred, for a plate's face, lettered in `props.Word.Color` (lavender unless given). Either
--- may be nil: a lone one is centred alone. `props.Glyph.IsLetter`: a white glyph, given the words' face.
+-- may be nil: a lone one is centred alone. `props.Glyph.IsLetter`: a white glyph, given the words' face. `props.Room`: the
+-- width both have, drawn smaller for a long word.
 function Bits.GlyphWord(glyph: any, word: any, textSize: number, glyphSize: number, props: { [any]: any }?): Frame
 	local glyphProps = if props and props.Glyph then props.Glyph else {}
 	local wordProps = if props and props.Word then props.Word else {}
 	local color = wordProps.Color or Palette.Lavender
+	local room = if props then props.Room else nil
 
 	return create("Frame")({
 		Name = "Words",
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
 		BackgroundTransparency = 1,
 		Size = UDim2.fromScale(1, 1),
 		ZIndex = 5,
+		if room
+			then create("UIScale")({
+				Scale = function(): number
+					local text = if type(word) == "function" then word() else word
+					return TextFit.Size(text, textSize, room - glyphSize - WORD_GAP) / textSize
+				end,
+			})
+			else nil,
 		create("UIListLayout")({
 			FillDirection = Enum.FillDirection.Horizontal,
 			HorizontalAlignment = Enum.HorizontalAlignment.Center,
 			VerticalAlignment = Enum.VerticalAlignment.Center,
-			Padding = UDim.new(0, 10),
+			Padding = UDim.new(0, WORD_GAP),
 			SortOrder = Enum.SortOrder.LayoutOrder,
 		}),
 		if glyph

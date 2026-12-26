@@ -1,0 +1,57 @@
+import "../Types/Player.blink"
+-- The emotes' requests (EmotesService): who owns what, who stands near whom and how lucky a dap is are the server's.
+
+-- Play an emote: a solo one plays, a pair's holds a hand out, or answers one held out near for the same. (emote Id)
+event Play {
+	from: Client,
+	type: Reliable,
+	call: SingleAsync,
+	data: u8
+}
+
+-- Answer the hand a player holds out. (that player)
+event Answer {
+	from: Client,
+	type: Reliable,
+	call: SingleAsync,
+	data: Player.Type
+}
+
+-- The sender walked off, fired or jumped: their solo emote or their hand out is over. Never ends a pair.
+event Stop {
+	from: Client,
+	type: Reliable,
+	call: SingleAsync
+}
+
+-- Put an owned emote in a slot of the wheel, or empty it with 0; one in another slot changes places. (slot, emote Id)
+event Place {
+	from: Client,
+	type: Reliable,
+	call: SingleAsync,
+	data: (u8, u8)
+}
+
+-- The closed slot of the wheel the next one bought opens, sent as its padlock is pressed. (slot)
+event Want {
+	from: Client,
+	type: Reliable,
+	call: SingleAsync,
+	data: u8
+}
+
+-- The lobby's toast told of an owned emote: it is never told again. (emote Id)
+event Told {
+	from: Client,
+	type: Reliable,
+	call: SingleAsync,
+	data: u8
+}
+
+-- The locker showed an owned emote: it is NEW no more. (emote Id)
+event Seen {
+	from: Client,
+	type: Reliable,
+	call: SingleAsync,
+	data: u8
+}

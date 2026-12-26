@@ -169,6 +169,15 @@ local function capAt(pool: TPool, scale: number): number
 	return math.max(math.round(pool.Limit * scale), 1)
 end
 
+-- Parked pieces built ahead of a fight, one a call and as many of each of `templates`: true once the pool holds what may be
+-- thrown at once (at this graphics scale, never past its limit); false while there are no templates.
+function thrownPieces.Warm(pool: TPool, templates: { BasePart }): boolean
+	if #templates == 0 then return false end
+	local parts = pool.Parts
+	local most = math.min(capAt(pool, fxBudget.Scale()), pool.Limit)
+	return motorParts.Warm(parts, templates[parts.Count % #templates + 1], most, 1)
+end
+
 -- How many of `wanted` pieces may be thrown `distance` studs from the camera: none far off, fewer as the pool fills,
 -- so a storm keeps the pieces it has instead of churning them. The range and the cap follow the graphics scale.
 function thrownPieces.Allowed(pool: TPool, wanted: number, distance: number): number
@@ -199,6 +208,7 @@ local function throw(
 	local room = roomAt(position)
 	local size = mover.Size
 	local pieces = pool.Pieces
+	if #pieces == 0 then pool.LastStep = os.clock() end
 	pieces[#pieces + 1] = {
 		Mover = mover,
 		Position = position,
@@ -282,13 +292,14 @@ end
 
 -- `timeScale` runs the pieces slower (a match's clock: 0 holds them where they are); nil is real time.
 function thrownPieces.Step(pool: TPool, timeScale: number?)
+	-- Some fifty pools are stepped a frame, nearly all of them empty: an empty one's clock stands (throw starts it).
+	local pieces = pool.Pieces
+	if #pieces == 0 then return end
 	local realNow = os.clock()
 	local dt = math.min(realNow - pool.LastStep, Tune.STEP_MAX) * (timeScale or 1)
 	pool.LastStep = realNow
 	pool.Clock += dt
 	local now = pool.Clock
-	local pieces = pool.Pieces
-	if #pieces == 0 then return end
 
 	local landed = pool.Landed
 	local fall = Vector3.new(0, Tune.GRAVITY * dt, 0)

@@ -1,18 +1,22 @@
 -- Where the lobby screens' panels start, in his 1920 x 1080 (each screen's page is scaled whole into the middle of the
 -- screen): GAP under whichever reaches lower, Roblox's top bar or the lobby's top row (the Gems counter, in its own gui
--- from the screen's top at the HUD's scale). A panel never starts higher than this, and never lower than his layout
--- put it: on a phone the bar already reaches past his tops, so nothing moves there.
+-- from the screen's top at the HUD's scale). A panel never starts higher than this, and Lift alone never lowers one: a
+-- panel laid out higher than a phone's top bar reaches takes Drop too.
 local GuiService = game:GetService("GuiService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local StarterPlayer = game:GetService("StarterPlayer")
 local Workspace = game:GetService("Workspace")
 
 local vide = require(ReplicatedStorage.Packages.vide)
+local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local Hud = require(script.Parent.Parent.Controllers.LobbyController.Hud)
 
 local camera = Workspace.CurrentCamera
 
 local DESIGN = Vector2.new(1920, 1080)
 local GAP = 32
+-- What a lowered panel keeps (Drop), less than GAP so what stands below it stays clear.
+local LEAST = 16
 
 local panelTop = {}
 
@@ -25,6 +29,14 @@ panelTop.Scale = vide.source(1)
 function panelTop.Lift(designTop: number): () -> number
 	return function(): number
 		return math.max(0, designTop - panelTop.Top())
+	end
+end
+
+-- How far a panel put at `designTop` is lowered, out from under Roblox's buttons: on a phone or in a small window the
+-- bar reaches about 160 px down the page.
+function panelTop.Drop(designTop: number): () -> number
+	return function(): number
+		return math.max(0, panelTop.Top() - GAP + LEAST - designTop)
 	end
 end
 
@@ -45,8 +57,7 @@ local function update()
 	panelTop.Scale(scale)
 end
 
-camera:GetPropertyChangedSignal("ViewportSize"):Connect(update)
-GuiService:GetPropertyChangedSignal("TopbarInset"):Connect(update)
+Theme.OnScreenChanged(update)
 update()
 
 return panelTop

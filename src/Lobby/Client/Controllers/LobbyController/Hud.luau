@@ -12,6 +12,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
+local EmoteButton = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.EmoteButton)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
@@ -24,6 +25,7 @@ local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Tra
 local Twinkle = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Twinkle)
 local PrizesCore = require(ReplicatedStorage.GlobalShared.Core.PrizesCore)
 local SwitchesCore = require(ReplicatedStorage.GlobalShared.Core.SwitchesCore)
+local Emotes = require(script.Parent.Emotes)
 local Types = require(script.Parent.Types)
 local lobbyGuide = require(script.Parent.Parent.Parent.Utils.lobbyGuide)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
@@ -43,7 +45,7 @@ local Layout = table.freeze({
 	-- Gems counter: wide, so the two read as different things (the user's reference: 58 px at 768 tall, ~86 at 1080).
 	-- Where that would run under Roblox's buttons on the left, the gap closes to LEVEL_GAP_MIN first, then the whole row
 	-- steps right into the top bar's free strip (as far as LEVEL_CLEAR short of our icons on the right), and only then
-	-- the plate shrinks, to stop LEVEL_CLEAR short of Roblox's buttons.
+	-- the plate shrinks, to stop LEVEL_CLEAR short of Roblox's buttons, its Notice counted (PLATE_CLEAR).
 	-- Inside it the level badge (a square flush with its left end), LV's top and the level's middle on it, the level
 	-- picture's middle and longer side, XP, the count's right edge, the bar, its corner and the ticks along it.
 	LEVEL_GAP = 86,
@@ -507,8 +509,9 @@ local LEVEL_CHIPS: TChipSpec = table.freeze({
 
 local Hud = {}
 
--- For LobbyController, whose main chunk has no local left to require it.
+-- For LobbyController, whose main chunk has no local left to require them.
 Hud.Guide = lobbyGuide
+Hud.Emotes = Emotes
 
 -- The pad's buttons that open the lobby's cards and slabs while no screen is up: each one's key and action name.
 local padKeys: { { Key: Enum.KeyCode, Action: string } } = {}
@@ -566,6 +569,8 @@ Hud.TOP_ROW_BOTTOM = Layout.COUNTER_MIDDLE + Layout.PLUS_SIZE / 2
 -- The Gems counter's half width, and the level plate drawn at the row's height.
 local COUNTER_HALF = (Layout.PILL_SIZE.X + Layout.PLUS_GAP + Layout.PLUS_SIZE) / 2
 local ROW_SCALE = Layout.PLUS_SIZE / Layout.LEVEL_SIZE.Y
+-- What the plate keeps off Roblox's buttons: its Notice hangs half its size past its left edge.
+local PLATE_CLEAR = Layout.LEVEL_CLEAR + Layout.LEVEL_NOTICE_SIZE / 2 - Layout.LEVEL_NOTICE.X
 
 -- How far right of the screen's middle the top row stands: none while the plate fits beside the counter at the
 -- closest gap, or while the plate is away (a screen up: the counter alone stands in the middle); past that, as far as
@@ -573,7 +578,7 @@ local ROW_SCALE = Layout.PLUS_SIZE / Layout.LEVEL_SIZE.Y
 -- the strip's left half, and the plate shrank to two thirds rather than move.
 local function rowShift(state: Types.TLobbyState): number
 	if state.IsPlateCovered() then return 0 end
-	local need = COUNTER_HALF + Layout.LEVEL_GAP_MIN + Layout.LEVEL_SIZE.X * ROW_SCALE + Layout.LEVEL_CLEAR
+	local need = COUNTER_HALF + Layout.LEVEL_GAP_MIN + Layout.LEVEL_SIZE.X * ROW_SCALE + PLATE_CLEAR
 	local short = need - state.TopbarRoom()
 	if short <= 0 then return 0 end
 	local spare = state.TopbarRoomRight() - COUNTER_HALF - Layout.LEVEL_CLEAR
@@ -658,7 +663,7 @@ end
 type TWaiting = {
 	IsCalling: () -> boolean,
 	Called: () -> number,
-	Chip: Frame?,
+	Chip: any,
 }
 
 local NOTHING_WAITS: TWaiting = table.freeze({
@@ -675,13 +680,16 @@ local NOTHING_WAITS: TWaiting = table.freeze({
 local function waiting(state: Types.TLobbyState, name: TNotice?, delay: number, size: number, at: Vector2): TWaiting
 	if not name then return NOTHING_WAITS end
 
+	local function hasNewLook(): boolean
+		return state.HasNewCosmetic() or state.HasNewPiece()
+	end
 	local isCalling = derive(function(): boolean
 		if name == "Index" then return state.IndexCount() > 0 end
 		if name == "Orders" then return state.OrdersReady() > 0 end
 		if name == "Lab" then return state.CanBrew() end
 		if name == "Weapons" then return state.CanUpgradeWeapons() end
 		if name == "Levels" then return state.LevelsReady() > 0 end
-		return state.CanUpgradeClasses()
+		return state.CanUpgradeClasses() or hasNewLook()
 	end)
 	local callDelay = Gesture.NOTICE_STAGGER * NOTICE_ORDER[name]
 	local landsAt = delay + Arrive.SLIDE + Gesture.NOTICE_AFTER
@@ -689,24 +697,36 @@ local function waiting(state: Types.TLobbyState, name: TNotice?, delay: number, 
 		return state.Now() >= state.EnteredAt() + landsAt
 	end)
 
-	return {
-		IsCalling = isCalling,
-		Called = derive(function(): number
-			if not isCalling() then return 1 end
-			return Progress(state.Now(), state.CallAt(), Gesture.CALL_SHEEN, callDelay)
-		end),
-		Chip = Notice.Build({
-			Kind = if name == "Weapons" or name == "Classes" then "Upgrade" else "New",
+	local function chip(kind: "Upgrade" | "New", isShown: () -> boolean): Frame
+		return Notice.Build({
+			Kind = kind,
 			Size = size,
 			IsShown = function()
-				return hasLanded() and isCalling()
+				return hasLanded() and isShown()
 			end,
 			Now = state.Now,
 			CallAt = state.CallAt,
 			CallDelay = callDelay,
 		}, {
 			Position = UDim2.fromOffset(at.X, at.Y),
-		}),
+		})
+	end
+
+	return {
+		IsCalling = isCalling,
+		Called = derive(function(): number
+			if not isCalling() then return 1 end
+			return Progress(state.Now(), state.CallAt(), Gesture.CALL_SHEEN, callDelay)
+		end),
+		-- CHARACTER leads to two things that wait, and wears one mark: what is new first, else the arrow.
+		Chip = if name == "Classes"
+			then {
+				chip("New", hasNewLook),
+				chip("Upgrade", function(): boolean
+					return state.CanUpgradeClasses() and not hasNewLook()
+				end),
+			}
+			else chip(if name == "Weapons" then "Upgrade" else "New", isCalling),
 	}
 end
 
@@ -804,7 +824,7 @@ local function levelPlate(state: Types.TLobbyState, actions: Types.TLobbyActions
 		return rowShift(state)
 	end, Counter.DOCK_PERIOD)
 	local room = derive(function(): number
-		return state.TopbarRoom() + shift() - COUNTER_HALF - Layout.LEVEL_CLEAR
+		return state.TopbarRoom() + shift() - COUNTER_HALF - PLATE_CLEAR
 	end)
 	local gap = derive(function(): number
 		return math.clamp(room() - Layout.LEVEL_SIZE.X * ROW_SCALE, Layout.LEVEL_GAP_MIN, Layout.LEVEL_GAP)
@@ -1849,6 +1869,20 @@ function Hud.BuildTop(state: Types.TLobbyState, actions: Types.TLobbyActions): {
 	return { levelPlate(state, actions), gemsCounter(state, actions) }
 end
 
+-- The emotes' hand on a touch screen, beside the rail's top row: with the rail's cards it comes in and steps aside.
+local function emoteHand(state: Types.TLobbyState): TextButton
+	local x = Layout.CARD_LEFT + RAIL_WIDTH + Layout.CARD_GAP + EmoteButton.SIDE / 2
+	local arrive = arrival(state, Arrive.CARDS[2], Vector2.new(-Arrive.FROM_RAIL - x, 0), "Covered", "Rail")
+	return EmoteButton.Build({
+		Position = function(): UDim2
+			return UDim2.fromOffset(x, Layout.TOUCH_RAIL_TOP + EmoteButton.SIDE / 2) + arrive()
+		end,
+		IsShown = function(): boolean
+			return true
+		end,
+	})
+end
+
 function Hud.Build(state: Types.TLobbyState, actions: Types.TLobbyActions): { Instance }
 	local children = table.create(#CARDS + #SLABS)
 	local count = 0
@@ -1860,6 +1894,7 @@ function Hud.Build(state: Types.TLobbyState, actions: Types.TLobbyActions): { In
 		count += 1
 		children[count] = slab(state, actions, index, spec)
 	end
+	children[count + 1] = emoteHand(state)
 
 	return children
 end

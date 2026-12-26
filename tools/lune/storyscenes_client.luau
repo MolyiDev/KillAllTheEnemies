@@ -266,8 +266,8 @@ local warmed: { number } = {}
 local onScreen: any = nil
 local canPlay = true
 local storyScene = {}
-function storyScene.BarShare()
-	return 0
+function storyScene.BarShare(_: number): number
+	return 0.125
 end
 function storyScene.RootOf()
 	return roblox.CFrame.new()

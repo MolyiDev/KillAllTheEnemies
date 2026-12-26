@@ -7,6 +7,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local ExitButton = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ExitButton)
+local Kept = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Kept)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local Categories = require(script.Parent.Categories)
 local Grid = require(script.Parent.Grid)
@@ -42,9 +43,16 @@ function Screen.Build(state: Types.TIndexState, actions: Types.TIndexActions): {
 				return 1 - Timing.DIM * (1 - dimFaded())
 			end,
 		}),
-		Categories.Build(state, actions, elapsed),
-		Grid.Build(state, actions, elapsed),
-		Info.Build(state, actions, elapsed),
+		-- A frame each, in the order they drop in: the three in one held a phone 590 ms as it first opened.
+		Kept.Part(function(): Frame
+			return Categories.Build(state, actions, elapsed)
+		end),
+		Kept.Part(function(): Frame
+			return Grid.Build(state, actions, elapsed)
+		end),
+		Kept.Part(function(): Frame
+			return Info.Build(state, actions, elapsed)
+		end),
 		ExitButton.Build(
 			vide.derive(function(): number
 				return ScreenMotion.Gone(state.IsOpen(), elapsed())

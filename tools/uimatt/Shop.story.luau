@@ -174,7 +174,7 @@ local SECTIONS = { Bundles = "Bundles", Gems = "Gems", Passes = "Passes", Restri
 -- The hero's page each moment opens on.
 local PAGES = { Page1 = 1, Page2 = 2, Page3 = 3, Page4 = 4, Page5 = 5, Turn = 2, Granted = 1 }
 -- The hero pages under the Shark Launcher's card.
-local SCROLLS = { Mega = 1500, Bottom = 99999, Spin = 2538, Turn = 465 }
+local SCROLLS = { Mega = 1500, Bottom = 99999, Spin = 3560, Turn = 465 }
 for page = 1, 5 do
 	SCROLLS[`Page{page}`] = 465
 end
@@ -195,6 +195,12 @@ end
 
 local function noop() end
 
+-- Friends of every kind, more than the list's window holds.
+local FRIENDS = {}
+for index, where in { "Lobby", "Match", "Online", "Offline", "Offline", "Offline", "Offline", "Offline" } do
+	FRIENDS[index] = { UserId = 10 + index, Name = `Friend{index}`, DisplayName = `BestFriend{index}`, Where = where }
+end
+
 return {
 	vide = vide,
 	controls = {
@@ -207,6 +213,8 @@ return {
 			"Granted",
 			"Owned",
 			"Gift",
+			"GiftAnswers",
+			"GiftFriends",
 			"Restricted",
 			"Leave",
 			"Mega",
@@ -270,18 +278,34 @@ return {
 			PressedAt = source({}),
 			GrantedAt = source({}),
 			RefusedAt = source({}),
-			GiftOffer = source(if moment == "Gift" then "GemsLarge" else nil),
-			GiftToggledAt = source(if moment == "Gift" then at else -math.huge),
-			GiftPlayers = source({
-				{ UserId = 1, Name = "Roblox", DisplayName = "Roblox" },
-				{ UserId = 156, Name = "builderman", DisplayName = "Builderman" },
-				{ UserId = 261, Name = "Shedletsky", DisplayName = "Shedletsky" },
-				-- Enough rows to overflow the list, for its scrollbar.
-				{ UserId = 2, Name = "John", DisplayName = "John" },
-				{ UserId = 3, Name = "Jane", DisplayName = "Jane" },
-				{ UserId = 4, Name = "Bob", DisplayName = "Bob" },
-				{ UserId = 5, Name = "Alice", DisplayName = "Alice" },
-			}),
+			GiftOffer = source(
+				if string.sub(moment, 1, 4) == "Gift"
+					then (if moment == "GiftFriends" then "ExtraSpin" else "GemsLarge")
+					else nil
+			),
+			GiftToggledAt = source(if string.sub(moment, 1, 4) == "Gift" then at else -math.huge),
+			GiftPlayers = source(if moment == "GiftFriends"
+				then {}
+				else {
+					{ UserId = 1, Name = "Roblox", DisplayName = "Roblox", Where = "Here" },
+					{ UserId = 156, Name = "builderman", DisplayName = "Builderman", Where = "Here" },
+					{ UserId = 261, Name = "Shedletsky", DisplayName = "Shedletsky", Where = "Here" },
+					-- Enough rows to overflow the list, for its scrollbar.
+					{ UserId = 2, Name = "John", DisplayName = "John", Where = "Here" },
+					{ UserId = 3, Name = "Jane", DisplayName = "Jane", Where = "Here" },
+					{ UserId = 4, Name = "Bob", DisplayName = "Bob", Where = "Here" },
+					{ UserId = 5, Name = "Alice", DisplayName = "Alice", Where = "Here" },
+				}),
+			GiftFriends = source(FRIENDS),
+			GiftPick = source(if moment == "GiftAnswers" then 1 else 0),
+			GiftAnswers = source(if moment == "GiftAnswers"
+				then {
+					[156] = { Result = 1, At = -math.huge },
+					[261] = { Result = 5, At = -math.huge },
+					[11] = { Result = 4, At = -math.huge },
+					[12] = { Result = 3, At = -math.huge },
+				}
+				else {}),
 			Message = source(if moment == "Granted" then "GIFT SENT TO BUILDERMAN!" else ""),
 			MessageColor = source(Theme.Palette.Green),
 			MessageAt = source(if moment == "Granted" then at else -math.huge),

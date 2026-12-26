@@ -211,7 +211,7 @@ gives nothing of his own; all versions keep dropping their boss's set. The only 
   seconds of the held gun (start at 1.5, the Stomp's), and is never dragged. No new crystal until the pull ends and a few seconds after: a nuke's kills would
   set it off over and over. One left 40 studs behind sinks and comes up at the next kill, so walking loses nothing. 40 with a full squad.
 - **The sac fills again only once its four are gone**, so never more than 4 a player (16 a squad). At the end each jumps on the nearest monster and bursts. They are not
-  enemies: each client draws them, the server deals the bites, no pathfinding, no place in the 740. A lighter mesh than the Spiderling's 816 triangles.
+  enemies: each client draws them, the server deals the bites, no pathfinding, no place in the 600. A lighter mesh than the Spiderling's 816 triangles.
 - On low graphics fewer of the others' are drawn, always all of one's own. Every number here is a first one: `run.luau` counts no accessory yet.
 - **Where they are**: `TricksCore.TRICKS.CrystalPull` and `Hatch` hold every number (the sac: 30 kills, a bite 0.08 s of the gun every 0.55 s, a burst 0.4 s of it over 6 studs).
   `tools/lune/versiontricks.luau` prints what each is worth a kill beside the jar, the impale and GOOBER's bomb. Console: `trick crystals`, `trick hatch`.
@@ -318,7 +318,7 @@ road pays about as much again (PlanLevels.md). The target, together about 800 Ge
 | --- | --- | --- |
 | Tier 1 Mythic (2,000) | 2.5 | 1.2 |
 | Tier 2 Mythic (4,500) | 5.6 | 2.7 |
-| Tier 3 Mythic (14,000) | 17 | 8 |
+| Tier 3 Mythic (9,300; 14,000 until 2026-12-25) | 11 | 5 |
 | Tier 4 Mythic (26,000) | 32 | 15 |
 
 One and a half to four times Survive a Million Monkeys' runs, the top a few weeks of play, the first specials in the

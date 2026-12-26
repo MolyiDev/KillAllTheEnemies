@@ -27,6 +27,8 @@ paths:
   (`fovPunch.Hold(key, degrees, seconds)`, let go with 0), never a punch that widens on the landing.
 - **An ultimate makes weapons stronger only by adding to its caster's passives** (`TEmpower.Passives`, summed by the
   match's `Utils/passives` and the range, shaped by `wornEquipment.SetBoosts`): never a number of its own on a weapon.
+- **An ability's blow goes through the field's `Damage` or `DamageOne`**: that is what makes its kill charge the
+  ultimate in full, where any other kill charges half (`RoundCore.GetUltimateCharge`).
 - **The body faces where a kind runs it, never the aim** (`AbilityController/Steer`, `Steer.Face`;
   `BodyPoseController.Ahead`).
 - **Heals reach players only through the field** (`TField.Standing`, `HealthOf`, `Heal`), never a downed one;
@@ -43,7 +45,8 @@ paths:
 - **A clip that keys some bones only goes up as a KeyframeSequence cut to them** (`GiantPod/anim/vine_only.luau`):
   Roblox's FBX importer gives every bone a pose at weight 1, which holds the rest.
 
-**Equipment and looks** (Architecture.md, EquipmentService): a new worn piece says its `Material` (how it sounds going
+**Equipment and looks** (Architecture.md, EquipmentService): **nothing given is put on by itself** but a class's own looks: it is
+marked new (`setNew`) and its receipt offers EQUIP (`TReceipt.Wears`); a new worn piece says its `Material` (how it sounds going
 on); **a new worn piece or cosmetic is made paintable from its generator on** (Models.md section 63, then `Assets/models/Equipment/paint_map.py` after every upload of its texture);
 **a trick's effects follow its piece's painted glow** (a boss's own are never painted); **no two auras may differ only
 in colour** (VFX.md 77); **a piece that floats off the body rides the root, never the Torso**, on eased springs, never

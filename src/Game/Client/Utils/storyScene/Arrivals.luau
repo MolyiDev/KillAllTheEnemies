@@ -1,5 +1,7 @@
--- Who comes in a mission's opening: the squad's pods falling round the hole, and the dead climbing out of the sand after,
--- on the match's own rigs and clips. The scene's alone: the match's own are held, and out of sight.
+-- Who comes in a mission's opening: the squad's pods falling round the hole, each with its player in the seat
+-- (PodController's Riders), and the dead climbing out of the sand after, on the match's own rigs and clips. The scene's
+-- alone: the match's own are held, and out of sight.
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local boreHoles = require(script.Parent.Parent.boreHoles)
 local dropPodShow = require(script.Parent.Parent.dropPodShow)
@@ -7,11 +9,14 @@ local meteorFx = require(script.Parent.Parent.meteorFx)
 local mummyFx = require(script.Parent.Parent.mummyFx)
 local upgradePodFx = require(script.Parent.Parent.upgradePodFx)
 local GraphicsQualityController =
-	require(game:GetService("Players").LocalPlayer.PlayerScripts.GlobalClient.Controllers.GraphicsQualityController)
+	require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.GraphicsQualityController)
+local hiddenBodies = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.hiddenBodies)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
+local PodCore = require(ReplicatedStorage.Shared.Core.PodCore)
 local EnemiesCore = require(ReplicatedStorage.Shared.Core.EnemiesCore)
 local Ground = require(script.Parent.Ground)
 local Piece = require(script.Parent.Piece)
+local Riders = require(script.Parent.Parent.Parent.Controllers.PodController.Riders)
 local Types = require(script.Parent.Types)
 
 local Arrivals = {}
@@ -56,6 +61,9 @@ type TDead = {
 -- Fall: its fall, or its drill in the rock, coming in from HeardFrom on.
 type TPod = {
 	Pod: dropPodShow.TPod,
+	-- Whose it is, until their copy is made, and the copy in its seat.
+	Player: Player?,
+	Rider: Riders.TRider?,
 	LandAt: number,
 	Fall: Sound?,
 	FallVolume: number,
@@ -126,8 +134,8 @@ function Arrivals.New(data: Types.TScene, holder: Folder, pace: () -> ()): TArri
 end
 
 -- `frames`: where the squad's own pods come down, one a player (nil: the film's own, all of them). A scene that keeps its
--- own places takes only their number.
-function Arrivals.Begin(arrivals: TArrivals, stage: CFrame, t: number, frames: { CFrame }?)
+-- own places takes only their number. `riders`: who sits in them, in the same order.
+function Arrivals.Begin(arrivals: TArrivals, stage: CFrame, t: number, frames: { CFrame }?, riders: { Player }?)
 	arrivals.Stage = stage
 	local isOwn = arrivals.Data.HasOwnPlaces == true
 	local isDrillHeard, heardFrom = false, nil :: number?
@@ -137,7 +145,8 @@ function Arrivals.Begin(arrivals: TArrivals, stage: CFrame, t: number, frames: {
 		if frames and not frames[i] then break end
 		local base = Ground.At(stage, one.At.X, one.At.Z) or 0
 		local frame = if frames and not isOwn then frames[i] else stage * CFrame.new(0, base, 0) * one.At
-		local pod = dropPodShow.New(frame, one.T, nil)
+		local player = if riders then riders[i] else nil
+		local pod = dropPodShow.New(frame, one.T, if player then player.DisplayName else nil)
 		if not pod then break end
 		pod.IsFallHeard, pod.IsLegsHeard, pod.IsBrakeHeard = true, true, true
 		local drill = pod.Bore
@@ -149,6 +158,8 @@ function Arrivals.Begin(arrivals: TArrivals, stage: CFrame, t: number, frames: {
 			isDrillHeard = isDrillHeard or one.IsBiteHeard == true
 			table.insert(arrivals.Pods, {
 				Pod = pod,
+				Player = player,
+				Rider = nil,
 				LandAt = one.T - drill.Plan.BreakAt - dropPodShow.Tune.BORE_IN_LEAD,
 				Fall = nil,
 				FallVolume = 0,
@@ -163,6 +174,8 @@ function Arrivals.Begin(arrivals: TArrivals, stage: CFrame, t: number, frames: {
 		pod.CraterHold = 0
 		table.insert(arrivals.Pods, {
 			Pod = pod,
+			Player = player,
+			Rider = nil,
 			LandAt = one.T,
 			Fall = nil,
 			FallVolume = 0,
@@ -201,11 +214,32 @@ local function stepFall(pod: TPod, t: number)
 	if share >= 1 then pod.Fall = nil end
 end
 
+-- A copy of the next player whose pod has none yet: one a frame, all of them in before the first pod is seen.
+local function seatNext(arrivals: TArrivals)
+	for _, pod in arrivals.Pods do
+		local player = pod.Player
+		if not player then continue end
+		-- Their body is not here yet: asked again next frame.
+		local body = player.Character
+		if not body or not body:FindFirstChild("HumanoidRootPart") then continue end
+		pod.Player = nil
+		-- Out of the picture under a scene (StoryScenesController): shown while it is copied, or its trails come switched off.
+		local isHidden = hiddenBodies.Is(body)
+		if isHidden then hiddenBodies.Show(body) end
+		local rider = Riders.Build(player, body, PodCore.SeatRoot(pod.Pod.At))
+		if isHidden then hiddenBodies.Hide(body) end
+		if rider then Riders.Warm(rider, { "Ride", "Impact", "Seat" }) end
+		pod.Rider = rider
+		return
+	end
+end
+
 local function stepDead(arrivals: TArrivals, dead: TDead, t: number, dt: number)
 	local data, stage = dead.Data, arrivals.Stage
 	if t < data.T then return end
 	local upAt = dead.UpAt or t + Tune.RISE_SECONDS / data.Speed - Tune.WALK_EARLY
-	if not dead.UpAt then
+	local isFirst = dead.UpAt == nil
+	if isFirst then
 		dead.UpAt = upAt
 		if dead.Spawn then dead.Spawn:Play(0, 1, data.Speed) end
 		local base = Ground.At(stage, data.At.X, data.At.Z) or 0
@@ -225,19 +259,24 @@ local function stepDead(arrivals: TArrivals, dead: TDead, t: number, dt: number)
 	elseif dead.IsPlaced then
 		return
 	end
-	dead.IsPlaced = true
+	dead.IsPlaced = not isFirst
 	local base = Ground.At(stage, dead.Feet.X, dead.Feet.Z) or 0
 	-- Up a step as it walks off one, not in a frame.
 	dead.Base = if dead.Base and isWalking
 		then dead.Base + math.clamp(base - dead.Base, -dt * Tune.STEP_SPEED, dt * Tune.STEP_SPEED)
 		else base
 	-- A rig's front is its +Z.
-	dead.Model:PivotTo(stage * CFrame.new(0, dead.Base or 0, 0) * CFrame.lookAlong(dead.Feet, -dead.Way) * dead.Foot)
+	local frame = stage * CFrame.new(0, dead.Base or 0, 0) * CFrame.lookAlong(dead.Feet, -dead.Way)
+	dead.Model:PivotTo((if isFirst then frame - Piece.UNDER else frame) * dead.Foot)
 end
 
 function Arrivals.Step(arrivals: TArrivals, t: number, dt: number)
+	seatNext(arrivals)
 	for _, pod in arrivals.Pods do
 		dropPodShow.Step(pod.Pod, t, dt)
+		local rider = pod.Rider
+		-- Its door stays shut to the scene's end.
+		if rider then Riders.ComeDown(rider, t - pod.Pod.LandAt, pod.Pod.Frame, pod.Pod.IsShown) end
 		stepFall(pod, t)
 	end
 	if #arrivals.Pods > 0 then
@@ -253,6 +292,7 @@ function Arrivals.End(arrivals: TArrivals)
 	local hasDrilled = false
 	for _, pod in arrivals.Pods do
 		hasDrilled = hasDrilled or pod.Pod.Bore ~= nil
+		if pod.Rider then Riders.Destroy(pod.Rider) end
 		dropPodShow.Destroy(pod.Pod)
 	end
 	table.clear(arrivals.Pods)

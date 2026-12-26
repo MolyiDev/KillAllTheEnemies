@@ -29,6 +29,8 @@ export type TCreatureKind = {
 	Hurt: ((id: number, at: Vector3, from: Vector3?, damage: number) -> boolean)?,
 	-- The clip of its set it falls by, killed now, when not its Death. Asked just before Removed.
 	FallOf: ((id: number) -> string?)?,
+	-- What its effects are made of built ahead of its first body, one piece a call: true once all of it is.
+	Warm: (() -> boolean)?,
 	-- Once a frame, after every body is placed and posed: the enemies' dt (0 while the match is held) and their clock.
 	Step: ((dt: number, clock: number) -> ())?,
 }

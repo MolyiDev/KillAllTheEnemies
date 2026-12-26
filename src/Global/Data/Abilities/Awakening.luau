@@ -18,14 +18,14 @@ local data: TData.TAbility = {
 	Levels = {
 		{ { Stat = "Damage", Label = "SWOOP DAMAGE", Value = 480 } },
 		{ { Stat = "Duration", Label = "AWAKE TIME", Value = 12 } },
-		{ { Stat = "ChargeKills", Label = "CHARGE", Value = 72 } },
+		{ { Stat = "ChargeKills", Label = "ABILITY KILLS TO FILL", Value = 72 } },
 		{
 			{ Stat = "Damage", Label = "SWOOP DAMAGE", Value = 560 },
 			{ Stat = "Radius", Label = "SWOOP SIZE", Value = 13 },
 		},
 		{
 			{ Stat = "Damage", Label = "SWOOP DAMAGE", Value = 620 },
-			{ Stat = "ChargeKills", Label = "CHARGE", Value = 68 },
+			{ Stat = "ChargeKills", Label = "ABILITY KILLS TO FILL", Value = 68 },
 		},
 	},
 }

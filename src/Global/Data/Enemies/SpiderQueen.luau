@@ -151,7 +151,7 @@ local data: TData.TEnemy = {
 			Delay = 0.8,
 			Length = 7.3,
 			Cooldown = 16,
-			DamageScale = 0.3,
+			DamageScale = 0.45,
 			AnimationName = "WebStorm",
 			Strikes = {
 				{ At = 1.60, From = Vector3.new(-0.12, 0, 26.00) },
@@ -205,6 +205,8 @@ local data: TData.TEnemy = {
 				{ At = 5.44, From = Vector3.new(-15.77, 0, 20.67) },
 			},
 		},
+		-- The pounce, the volley and the storm are the moves a player who looks gets out of from every spot, so it is theirs
+		-- that hit harder on who does not (1, 0.4 and 0.3 until 2026-12-25; Balance.md section 8). The Red Queen's are her own.
 		-- Crouched, then off the floor in an arc onto where its target is running, landing in a circle reaching well past
 		-- its legs (13, its legs alone, left 0.58 s of reaction near death and hit a player running on 43% of the
 		-- time: tools/lune/boss.luau).
@@ -217,7 +219,7 @@ local data: TData.TEnemy = {
 			Delay = 0.8,
 			Lead = 0.85,
 			Cooldown = 7,
-			DamageScale = 1,
+			DamageScale = 1.25,
 			HealthAbove = 0.5,
 			AnimationName = "PounceCrouch",
 		},
@@ -231,7 +233,7 @@ local data: TData.TEnemy = {
 			Lead = 0.85,
 			Chains = 1,
 			Cooldown = 7,
-			DamageScale = 1,
+			DamageScale = 1.25,
 			HealthBelow = 0.5,
 			AnimationName = "PounceCrouch",
 		},
@@ -248,7 +250,7 @@ local data: TData.TEnemy = {
 			Beats = { 0.8, 1.3, 1.8 },
 			Length = 2.75,
 			Cooldown = 7,
-			DamageScale = 0.4,
+			DamageScale = 0.5,
 			PatchRadius = 6,
 			PatchSeconds = 6,
 			HealthAbove = 0.5,
@@ -266,7 +268,7 @@ local data: TData.TEnemy = {
 			Beats = { 0.8, 1.25, 1.7, 2.15, 2.6 },
 			Length = 3.55,
 			Cooldown = 7,
-			DamageScale = 0.4,
+			DamageScale = 0.5,
 			PatchRadius = 6,
 			PatchSeconds = 6,
 			HealthBelow = 0.5,

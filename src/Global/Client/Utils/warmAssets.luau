@@ -23,6 +23,7 @@ local GunsCore = require(ReplicatedStorage.GlobalShared.Core.GunsCore)
 local LichCore = require(ReplicatedStorage.GlobalShared.Core.LichCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local podClips = require(ReplicatedStorage.GlobalShared.Utils.podClips)
+local builtAhead = require(script.Parent.builtAhead)
 local frameLabel = require(script.Parent.frameLabel)
 local TData = require(ReplicatedStorage.Types.TData)
 
@@ -127,6 +128,16 @@ local HEAR = table.freeze({
 	PER_FRAME = table.freeze({ 2, 4, 10 }),
 	IN_FLIGHT = table.freeze({ 6, 12, 24 }),
 	GIVE_UP_SECONDS = 8,
+	-- While monsters are about (SetFighting) all but what is in a player's hands come one at a time, this far apart: each
+	-- load holds up the sound step, which a phone's frame waits for: at full pace 15 ms of a fight's 95
+	-- (performance/bench/LOOP.md, turns/). Not what is asked for by name (Next: a scene asks every few seconds), nor
+	-- anything for RUSH_SECONDS after a boss's or a scene's start (Refresh).
+	FIGHT_GAP_SECONDS = table.freeze({ 1, 0, 0 }),
+	RUSH_SECONDS = 10,
+	-- A client that has let go of more than this share of what it was given, once it was given KEEP_FROM, keeps nothing
+	-- for later (a phone held 30 to 200 of 1,650): Refresh asks it for nothing ahead of time.
+	LOST_SHARE = 0.5,
+	KEEP_FROM = 60,
 })
 
 -- What a place plays whoever is in it and whatever they carry: folders under Sounds and kits under Effects, the
@@ -446,8 +457,9 @@ local EVENTS = table.freeze({
 } :: { [string]: TEvent })
 
 -- The same for what each mission's stages play and draw, by its data's Name (MissionsController), its models by their
--- paths under ReplicatedStorage.Models; Voice is GOOBER's line as it is done (TMission.Debrief).
-type TMission = { Cues: { string }, Voice: string, Drawn: { { string } } }
+-- paths under ReplicatedStorage.Models; Voice is GOOBER's line as it is done (TMission.Debrief); Banks, whole folders
+-- or single Sounds under Sounds.
+type TMission = { Cues: { string }, Voice: string, Drawn: { { string } }, Banks: { { string } }? }
 local MISSIONS = table.freeze({
 	-- Drawn from the meteor shower's pieces; in a cave they come up out of the floor (rootCrystalShow's Root cues).
 	Crystals = {
@@ -476,6 +488,8 @@ local MISSIONS = table.freeze({
 		},
 		Voice = "BravoDone",
 		Drawn = { { "Missions", "Breaker" }, { "Events", "MeteorCrystal" } },
+		-- The four's own scenes (bravoHome), what they say in them, and the hug's music, whose swell lands on one of its hits.
+		Banks = { { "BravoHome" }, { "Voices", "Bravo" }, { "Music", "HugMusic" } },
 	},
 	-- All else of his ambushes is the boss's own, who is the next boss from the run's start (Boss).
 	TRex = { Cues = {}, Voice = "RexDone", Drawn = {} },
@@ -594,6 +608,8 @@ type TGroup = {
 	-- A place's or a Set's, too big to fetch again every countdown (Refresh) and behind every other group's in the
 	-- queue.
 	IsBank: boolean,
+	-- How its Sounds wait: "Now" for what a player holds or does (HANDS), which no fight keeps waiting.
+	Wait: "Now" | "Later",
 	-- Every Sound of it has been asked for (hearOnce): with none still waiting, all of it is here.
 	IsAsked: boolean,
 }
@@ -615,14 +631,21 @@ local reach: { [Model]: number } = {}
 local stage: Folder? = nil
 local stageUntil = 0
 local stageStep: RBXScriptConnection? = nil
--- The Sounds waiting or loading; the ones waiting, in order from `hearNext`; the ones still loading and when each
--- started.
-local queued: { [Sound]: boolean } = {}
+-- The Sounds waiting or loading, and how each waits: "Now" whatever goes on, "Later" slowly while monsters are about; the
+-- ones waiting, in order from `hearNext`; the ones still loading and when each started; every one that has come in.
+type TWait = "Now" | "Later"
+local queued: { [Sound]: TWait } = {}
+local came: { [Sound]: boolean } = {}
 local hearQueue: { Sound } = {}
 local hearNext = 1
 local hearing: { Sound } = {}
 local hearingSince: { number } = {}
 local hearStep: RBXScriptConnection? = nil
+local isFighting = false
+local lastHeardAt = -math.huge
+local rushUntil = -math.huge
+-- The groups of what players hold and do, by the first word of their names.
+local HANDS = table.freeze({ Gun = true, Class = true, Trick = true })
 -- Everything fetched and staged once the world is in view takes turns: this many seconds of a frame for all of it
 -- together. The stall's four classes at once were a frame of 281 ms on a phone.
 local TURN_SECONDS = 0.003
@@ -680,8 +703,16 @@ end
 -- A new group named `name` (`isBank`: TGroup's IsBank), nil when one is held already.
 local function newGroup(name: string, isBank: boolean?): TGroup?
 	if groups[name] then return nil end
-	local group: TGroup =
-		{ Sounds = {}, Heard = {}, Staged = {}, Holders = {}, IsHeld = true, IsBank = isBank == true, IsAsked = false }
+	local group: TGroup = {
+		Sounds = {},
+		Heard = {},
+		Staged = {},
+		Holders = {},
+		IsHeld = true,
+		IsBank = isBank == true,
+		Wait = if HANDS[string.match(name, "^%a+") or ""] then "Now" else "Later",
+		IsAsked = false,
+	}
 	groups[name] = group
 	return group
 end
@@ -780,6 +811,7 @@ local function addFamily(family: TFamily, into: { Instance }, drawn: { Instance 
 	for _, name in family.Effects do
 		local kit = if effects then effects:FindFirstChild(name) else nil
 		addOnce(kit, into)
+		builtAhead.Want(name)
 		-- Its painted shapes (paintedShapes) are models like any other: one first drawn by its cast is not there for it.
 		local shapes = if kit then kit:FindFirstChild("Shapes") else nil
 		if shapes then addDrawn(shapes, into, drawn, shapes:GetChildren()) end
@@ -882,13 +914,18 @@ local function stageCopies(drawn: { Instance }, group: TGroup)
 	end
 end
 
+-- Whether monsters about slow what is fetched (HEAR.FIGHT_GAP_SECONDS): off for the benchmark's `turns/` alone.
+warmAssets.IsHeldBack = true
+
 -- Lets go of the Sounds that have loaded (or been given up on), then starts and stops a few more: the start is what
 -- fetches one, and it goes on loading stopped.
 local function stepHear()
 	local now = os.clock()
 	for i = #hearing, 1, -1 do
-		if not hearing[i].IsLoaded and now - hearingSince[i] < HEAR.GIVE_UP_SECONDS then continue end
+		local isIn = hearing[i].IsLoaded
+		if not isIn and now - hearingSince[i] < HEAR.GIVE_UP_SECONDS then continue end
 		queued[hearing[i]] = nil
+		if isIn then came[hearing[i]] = true end
 		local last = #hearing
 		hearing[i] = hearing[last]
 		hearingSince[i] = hearingSince[last]
@@ -898,9 +935,11 @@ local function stepHear()
 
 	local tier = GraphicsQualityController.Tier()
 	local perFrame, inFlight = HEAR.PER_FRAME[tier], HEAR.IN_FLIGHT[tier]
+	local gap = if isFighting and warmAssets.IsHeldBack and now >= rushUntil then HEAR.FIGHT_GAP_SECONDS[tier] else 0
 	local started = 0
 	while started < perFrame and #hearing < inFlight and hearNext <= #hearQueue do
 		local sound = hearQueue[hearNext]
+		if gap > 0 and queued[sound] == "Later" and (#hearing > 0 or now - lastHeardAt < gap) then break end
 		hearNext += 1
 		if sound.IsLoaded or not sound.Parent then
 			queued[sound] = nil
@@ -913,6 +952,7 @@ local function stepHear()
 		sound:Stop()
 		sound.Volume = volume
 		started += 1
+		lastHeardAt = now
 		table.insert(hearing, sound)
 		table.insert(hearingSince, now)
 	end
@@ -925,12 +965,17 @@ local function stepHear()
 	hearStep = nil
 end
 
--- Queues `sound` of `group` for stepHear unless it is loaded or already waiting: ahead of all that waits, but a bank's
--- behind it (a phone takes minutes over a place's sounds, and the held gun's waited for them).
-local function queueHear(sound: Sound, isFirst: boolean)
+-- Queues `sound` for stepHear unless it is loaded or already waiting: ahead of all that waits, but a bank's behind it (a
+-- phone takes minutes over a place's sounds, and the held gun's waited for them), and never one that a fight keeps
+-- waiting ahead of one it does not.
+local function queueHear(sound: Sound, wait: TWait, isFirst: boolean)
 	if queued[sound] or sound.IsLoaded then return end
-	queued[sound] = true
-	table.insert(hearQueue, if isFirst then hearNext else #hearQueue + 1, sound)
+	queued[sound] = wait
+	local place = if isFirst then hearNext else #hearQueue + 1
+	while wait == "Later" and place <= #hearQueue and queued[hearQueue[place]] == "Now" do
+		place += 1
+	end
+	table.insert(hearQueue, place, sound)
 	if not hearStep then hearStep = RunService.Heartbeat:Connect(frameLabel("WarmAssetsHear", stepHear)) end
 end
 
@@ -954,7 +999,7 @@ local function hearOnce(assets: { Instance }, group: TGroup)
 			if sound.SoundId == "" then continue end
 			group.Heard[sound] = true
 			table.insert(group.Sounds, sound)
-			queueHear(sound, not group.IsBank)
+			queueHear(sound, group.Wait, not group.IsBank)
 		end
 	end
 	group.IsAsked = true
@@ -963,7 +1008,7 @@ end
 -- Fetches again every sound of `group` that has been unloaded since it was fetched.
 local function hearAgain(group: TGroup)
 	for _, sound in group.Sounds do
-		if sound.Parent then queueHear(sound, not group.IsBank) end
+		if sound.Parent then queueHear(sound, group.Wait, not group.IsBank) end
 	end
 end
 
@@ -1116,6 +1161,13 @@ function warmAssets.Gun(gunId: number, look: number?)
 	addGunSounds(gun, assets)
 
 	fetch(assets, drawn, group)
+
+	-- One in play, not every gun of the lobby's screens (no look).
+	if not look then return end
+	builtAhead.Want(`{gun.ModelName}Fx`)
+	for _, name in (if extra then extra.Effects else nil) or {} do
+		builtAhead.Want(name)
+	end
 end
 
 -- Lets go of gun `gunId` in look `look` (nil: every look), as warmAssets.Gun was given them.
@@ -1258,6 +1310,9 @@ function warmAssets.Mission(name: string?)
 	local cues = folderAt({ "Sounds", "Events" })
 	if cues then addPrefixed(cues, mission.Cues, assets) end
 	addOnce(folderAt({ "Sounds", "Voices", "Goober", mission.Voice }), assets)
+	for _, path in mission.Banks or {} do
+		addOnce(folderAt({ "Sounds", table.unpack(path) }), assets)
+	end
 	for _, path in mission.Drawn do
 		addDrawn(folderAt({ "Models", path[1], path[2] }), assets, drawn)
 	end
@@ -1305,7 +1360,11 @@ function warmAssets.Set(
 	task.spawn(function()
 		local asked: { any } = table.clone(assets)
 		for _, picture in pictures do
-			if picture ~= "" then table.insert(asked, picture) end
+			if picture == "" then continue end
+			-- Never as a bare id: PreloadAsync fails those (preloadAssets).
+			local label = Instance.new("ImageLabel")
+			label.Image = picture
+			table.insert(asked, label)
 		end
 		preload(asked)
 		stageCopies(shown, group)
@@ -1333,7 +1392,7 @@ function warmAssets.Next(name: string)
 			table.remove(hearQueue, place)
 			queued[sound] = nil
 		end
-		queueHear(sound, true)
+		queueHear(sound, "Now", true)
 	end
 end
 
@@ -1348,12 +1407,33 @@ function warmAssets.IsHeard(name: string): boolean
 	return true
 end
 
+-- Whether monsters are about: a phone fetches little meanwhile (HEAR). Told every frame, whatever the round is at.
+function warmAssets.SetFighting(isOn: boolean)
+	isFighting = isOn
+end
+
+-- Whether what is fetched now is likely still here when it is wanted.
+local function keepsSounds(): boolean
+	local given, lost = 0, 0
+	for sound in came do
+		given += 1
+		lost += if sound.IsLoaded then 0 else 1
+	end
+	return given < HEAR.KEEP_FROM or lost / given <= HEAR.LOST_SHARE
+end
+
 -- Fetches again the lost sounds of what comes next (the guns, classes and tricks in play, the next boss, the event, the
 -- mission): a few hundred property reads when none is lost. Called each time a wave's countdown starts
 -- (MatchController), so what was fetched long ago is ready again before the fighting. Never the banks': with them a run
 -- holds 1,163 Sounds, more than a phone keeps loaded, and it was still loading 20-40 s into every wave, 2-5 ms a frame
 -- (performance/phone, round 16).
-function warmAssets.Refresh()
+-- `isAhead`: long before they are wanted, which is of no use to a client that would let go of them again (HEAR).
+function warmAssets.Refresh(isAhead: boolean?)
+	if isAhead then
+		if not keepsSounds() then return end
+	else
+		rushUntil = os.clock() + HEAR.RUSH_SECONDS
+	end
 	for _, group in groups do
 		if not group.IsBank then hearAgain(group) end
 	end

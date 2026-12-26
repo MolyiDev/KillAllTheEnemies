@@ -88,7 +88,16 @@ export type TInvitation = {
 -- An ability upgrade asked for: its key (Classes.UpgradeKey), its slot, and the Gems and shards it costs.
 export type TUpgradeAsk = { Key: string, Class: number, Slot: number, Cost: number, Shards: { ShardsCore.TCost }? }
 
-export type TNoticeKind = "Locked" | "PadsFull" | "FriendsOnly" | "Vote" | "TimeUp" | "Closed" | "Note"
+export type TNoticeKind =
+	"Locked"
+	| "PadsFull"
+	| "FriendsOnly"
+	| "Vote"
+	| "TimeUp"
+	| "Closed"
+	| "Note"
+	| "DapSuper"
+	| "DapMega"
 export type TNotice = { Kind: TNoticeKind, Text: string }
 
 export type TLobbyState = {
@@ -234,6 +243,10 @@ export type TLobbyState = {
 	OrdersReady: Source<number>,
 	CanUpgradeWeapons: Source<boolean>,
 	CanUpgradeClasses: Source<boolean>,
+	-- The locker (a cosmetic, an emote) and EQUIPMENT (a piece) have something new not shown yet
+	-- (EquipmentController.HasNew): CHARACTER and the tab it is on wear "!".
+	HasNewCosmetic: Source<boolean>,
+	HasNewPiece: Source<boolean>,
 	-- A brew could go in the Mutation Lab now (MutationController.CanBrew): the LAB card wears "!".
 	CanBrew: Source<boolean>,
 	-- How many level rewards wait to be claimed (LevelRewardsController.ReadyCount): the level plate wears "!".

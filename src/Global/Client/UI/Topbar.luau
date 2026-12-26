@@ -1,7 +1,7 @@
 --!nonstrict
 -- The designer's Squad and Settings buttons (UIMatt.md, In-Game HUD) drawn inside TopbarPlus icons: the panel with
--- its edge and corner brackets behind the icon's own image and label. The widget clips, so the brackets
--- stand inside its box rather than past it. Worn by the HUD's icons and the lobby's.
+-- its edge behind the icon's own image and label. No corner brackets: his Squad button had them, and they did not look
+-- good up there (the user, 2026-12-25). Worn by the HUD's icons and the lobby's.
 local GuiService = game:GetService("GuiService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
@@ -20,9 +20,8 @@ local source = vide.source
 local spring = vide.spring
 local Palette = Theme.Palette
 
--- Px in the topbar (unscaled): the panel stands this far inside the icon's box, its brackets one px short of it.
+-- Px in the topbar (unscaled): the panel stands this far inside the icon's box.
 local INSET = 5
-local BRACKET_LENGTH = 10
 -- The press goes in at once and comes back over this long.
 local PRESS_SECONDS = 0.24
 local PRESS_DEPTH = 0.08
@@ -42,8 +41,6 @@ local CALL_SECONDS = 0.7
 -- `OnPress` the UiClock time it has come back by, and the caller keeps `Now` ticking until then.
 export type TOptions = {
 	IsSelected: () -> boolean,
-	-- His Squad button wears corner brackets; his Settings button does not.
-	HasBrackets: boolean,
 	Now: () -> number,
 	OnPress: (settledAt: number) -> (),
 	-- Whether the icon is up; nil for always. Read as a vide source.
@@ -71,7 +68,7 @@ local function theme(): { { any } }
 		{ "IconImage", "ImageColor3", Palette.White, "Selected" },
 		{ "IconLabel", "TextSize", 15 },
 		{ "PaddingLeft", "Size", UDim2.new(0, 14, 1, 0) },
-		{ "PaddingRight", "Size", UDim2.new(0, 16, 1, 0) },
+		{ "PaddingRight", "Size", UDim2.new(0, 14, 1, 0) },
 	}
 end
 
@@ -125,10 +122,11 @@ local function skinPanel(options: TOptions, isHovered: () -> boolean, pressedAt:
 			}),
 			-- His dark drop shadow at rest, warming to a pink glow under the hand or while something waits.
 			Components.Panel({
+				Small = true,
 				HasInsetLine = false,
-				Stroke = function()
-					return Palette.EdgePink:Lerp(Palette.Pink, lit())
-				end,
+				Stroke = Palette.EdgePink,
+				LitStroke = Palette.Pink,
+				Lit = lit,
 				Glow = function()
 					return Color3.new():Lerp(Palette.Pink, glowLight())
 				end,
@@ -139,11 +137,6 @@ local function skinPanel(options: TOptions, isHovered: () -> boolean, pressedAt:
 				Name = "Face",
 				Size = UDim2.fromScale(1, 1),
 				if callAt then Components.Sheen(called, 3) else nil,
-				if options.HasBrackets
-					then Components.Brackets(nil, function()
-						return 0.6 - 0.3 * lit()
-					end, BRACKET_LENGTH)
-					else nil,
 			}),
 		}),
 	})

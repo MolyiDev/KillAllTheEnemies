@@ -20,8 +20,8 @@ export type TMode = "Equipment" | "Cosmetics"
 export type TRequest = "Equip" | "Unequip"
 
 -- The locker's rail, by place on the body: each section's look places (EquipmentCore.PLACES); TITLES (the words over
--- the name, Locker/Titles) and OUTFITS none.
-export type TSection = "Head" | "Body" | "Extras" | "Aura" | "Movement" | "Titles" | "Outfits"
+-- the name, Locker/Titles), EMOTES (the wheel's slots, Locker/Emotes) and OUTFITS none.
+export type TSection = "Head" | "Body" | "Extras" | "Aura" | "Movement" | "Emotes" | "Titles" | "Outfits"
 
 -- The locker panel's tabs under the slot row: what is worn in the picked slot, how it is painted, where it sits.
 export type TTab = "Items" | "Colors" | "Adjust"
@@ -36,6 +36,9 @@ export type TChange = {
 	At: number,
 	IsDone: boolean,
 }
+
+-- An emote being played on the stage: which (a data Id, 0 for none yet) and when it was asked for.
+export type TEmotePlay = { Emote: number, At: number }
 
 export type TEquipmentState = {
 	-- UiClock time, written only while a timed gesture runs.
@@ -77,6 +80,10 @@ export type TEquipmentState = {
 	-- save wears, how every owned look is saved painted and moved (by look Id), the outfit slots open
 	-- (EquipmentCore.OutfitSlotsOf) and the outfits (1 to those, nil for an empty one).
 	OwnedLooks: Source<{ [number]: boolean }>,
+	-- From Equipment.Unseen: the looks owned that no page has shown yet (look Id -> true; a piece's on EQUIPMENT, a
+	-- cosmetic's in the locker), and those shown since the classes screen came up, whose NEW stays until it shuts.
+	Unseen: Source<{ [number]: boolean }>,
+	SeenNow: Source<{ [number]: boolean }>,
 	Saved: Source<EquipmentCore.TDress>,
 	SavedPaints: Source<{ [number]: { ColorsCore.TPaint } }>,
 	SavedAdjusts: Source<{ [number]: { number } }>,
@@ -92,6 +99,20 @@ export type TEquipmentState = {
 	-- emptied while the page was up: the look each held and when, for its picture to go.
 	DeleteArmedAt: Source<number>,
 	Deleted: Source<{ [number]: { Dress: EquipmentCore.TDress, At: number } }>,
+	-- EMOTES: the Id in each slot of the wheel as the locker draws it (EmotesController.Layout with what was just asked for
+	-- already in it; 0 for an empty one, EmotesCore.CLOSED for one not bought), the slot picked (0 for none), the emote the hand is on (0 for none
+	-- yet), whether that one waits for a slot to be picked for it, the one the avatar plays, and the slots for sale
+	-- (whether they are sold now, as OUTFITS' OpenedAt, IsBuyingSlot and SlotCallAt, and the closed one last pressed).
+	EmoteLayout: Source<{ number }>,
+	EmoteSlot: Source<number>,
+	Emote: Source<number>,
+	IsEmoteHeld: Source<boolean>,
+	EmotePlay: Source<TEmotePlay>,
+	IsEmoteSlotSold: () -> boolean,
+	EmoteOpenedAt: Source<{ [number]: number }>,
+	IsBuyingEmoteSlot: Source<boolean>,
+	EmoteCallAt: Source<number>,
+	EmoteSlotAsked: Source<number>,
 	-- What the avatar wears on every page: the save's, or the locker's look being made (sent as it changes; a paint
 	-- tried on without the COLORS pass is shown and never sent). The last change made to it, for its gestures.
 	Dress: Source<EquipmentCore.TDress>,
@@ -189,6 +210,12 @@ export type TEquipmentActions = {
 	SaveOutfit: () -> (),
 	DeleteOutfit: () -> (),
 	BuyOutfitSlot: () -> (),
+	-- EMOTES: an emote's card pressed (on the wheel or off it: into the slot picked, else the first empty one, else it
+	-- waits for a slot; one already on the wheel is taken off, or changes places with the slot picked's), a slot of the
+	-- wheel pressed (`isDouble`: twice, which empties it; a closed one is bought), and the emote under the hand played again.
+	PressEmote: (id: number) -> (),
+	PressEmoteSlot: (slot: number, isDouble: boolean) -> (),
+	PlayEmote: () -> (),
 	-- The stage's buttons.
 	Undo: () -> (),
 	Redo: () -> (),

@@ -179,8 +179,13 @@ CameraController.ShakeMultiplier = 1
 CameraController.AimCFrame = CFrame.identity
 -- A gun is in the local player's living hands (WeaponController, each frame).
 CameraController.IsArmed = false
+-- What stands over the HUD has the mouse and the right stick (SetPointing).
+CameraController.IsPointing = false
 -- The console's `freelook`: the body holds the way it faces, so the camera can go round it.
 CameraController.IsFreeLook = false
+-- The same for an emote (EmotesController, each frame): its player turns the view round their own body and sees its front,
+-- in the middle of the screen, whatever lock or gun would have the body turn with the view.
+CameraController.IsFacingHeld = false
 
 local accumulatedTime = 0
 local activeShakes: { TShake } = {}
@@ -196,6 +201,8 @@ local seatBlend = 0
 local seatZoom = 0
 -- The distance ToggleFirstPerson went into first person from, and goes back out to.
 local thirdPersonZoom = PAD_ZOOMS[2]
+-- Whether the view was taken out of first person for the player to see their own body (PullOut).
+local isPulledOut = false
 
 -- The recoil spring, per axis (studs; +Y up). Generic until a caller sets its own shape.
 local recoilK = 25 * 25
@@ -377,6 +384,13 @@ end
 
 function CameraController.IsMouseFreed(): boolean
 	return next(mouseFreedBy) ~= nil
+end
+
+-- The emote wheel points with the mouse and the right stick: the view stands still, the gun holds and no crosshair is
+-- drawn, while the player walks on.
+function CameraController.SetPointing(isPointing: boolean)
+	CameraController.IsPointing = isPointing
+	CameraInput.setTurnHeld(isPointing)
 end
 
 -- Takes the dot away for good, for a place that draws its own crosshair where the dot would be. Safe before or after
@@ -588,6 +602,17 @@ function CameraController.ToggleFirstPerson()
 	pinZoom(thirdPersonZoom)
 end
 
+-- Out of first person while the player has to see their own body (an emote), and back in after, unless they changed the
+-- view themselves meanwhile. In third person it does nothing.
+function CameraController.PullOut(isOut: boolean)
+	if isPulledOut == isOut then return end
+	local dialed = if isSeated then seatZoom else ZoomController.GetTargetZoom()
+	local isFirstPerson = dialed <= Tune.FIRST_PERSON_ZOOM
+	if isOut and not isFirstPerson then return end
+	isPulledOut = isOut
+	if isOut or not isFirstPerson then CameraController.ToggleFirstPerson() end
+end
+
 -- The view on the seat, turned as the player turns `framed` (the PlayerModule's camera).
 local function seatFrame(view: TSeatView, framed: CFrame): CFrame
 	local turn = framed.Rotation
@@ -716,7 +741,8 @@ local function applyLock()
 	-- Without Roblox's pointer the place draws its own on the mouse (the dot, or a crosshair), but a freed mouse is
 	-- pointing at a screen: the plain pointer, which is what a player expects to click with.
 	-- On a pad a screen is worked by its selection, not a pointer.
-	local shouldShowPointer = (isFreed or (isRobloxMouse and not isPointerHidden)) and not CameraController.IsPadAim()
+	local isPlacePointer = isRobloxMouse and not isPointerHidden and not CameraController.IsPointing
+	local shouldShowPointer = (isFreed or isPlacePointer) and not CameraController.IsPadAim()
 	if shouldShowPointer ~= isPointerShown then
 		isPointerShown = shouldShowPointer
 		UserInputService.MouseIconEnabled = shouldShowPointer
@@ -741,13 +767,14 @@ local function faceAim(look: Vector3, dt: number)
 	local way = if isBodyDead then nil else Steer.Face
 	-- Free look owns the body as facing the aim does (WeaponController leaves it alone), but never turns it. So does a
 	-- stopped match: the Humanoid's AutoRotate would still turn it to the keys and the camera.
-	local isHeld = (CameraController.IsFreeLook and way == nil) or TimeCore.IsPaused
+	local isKept = CameraController.IsFreeLook or CameraController.IsFacingHeld
+	local isHeld = (isKept and way == nil) or TimeCore.IsPaused
 	local shouldFaceAim = (isMouseLocked or way ~= nil or isHeld) and not isBodyDead
 	if shouldFaceAim ~= CameraController.IsFacingAim then
 		CameraController.IsFacingAim = shouldFaceAim
 		humanoid.AutoRotate = not shouldFaceAim
 	end
-	isTurningBack = shouldFaceAim and (way ~= nil or isTurningBack)
+	isTurningBack = shouldFaceAim and (way ~= nil or isHeld or isTurningBack)
 	if not shouldFaceAim or isHeld then return end
 
 	-- The view's pitch is clamped short of straight down, so the flat look never vanishes.
@@ -775,6 +802,7 @@ local function moveDot()
 	if not frame then return end
 	local isVisible = (isMouseLocked or UserInputService.MouseEnabled or CameraController.IsPadAim())
 		and not isPointerShown
+		and not CameraController.IsPointing
 	if isVisible ~= isDotVisible then
 		isDotVisible = isVisible
 		frame.Visible = isVisible
@@ -951,7 +979,8 @@ local function stepLock(dt: number, isFirstPerson: boolean)
 	-- shoulder as the lock's does, but the mouse and the body are left alone (WeaponController turns it to the aim).
 	local isAtShoulder = CameraController.IsShoulderLocked()
 		or (CameraController.IsArmed and CameraController.IsTouchAim())
-	local targetLock = if isAtShoulder and not isFirstPerson then 1 else 0
+	local isOnBody = isFirstPerson or CameraController.IsFacingHeld
+	local targetLock = if isAtShoulder and not isOnBody then 1 else 0
 	lockBlend += (targetLock - lockBlend) * clamp(dt * Tune.LOCK_BLEND_SPEED, 0, 1)
 end
 

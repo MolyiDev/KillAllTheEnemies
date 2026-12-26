@@ -104,6 +104,10 @@ BodyPoseController.HeadOf = nil :: ((model: Model) -> (Vector3?, number, number)
 -- its left arm are the drink's, whatever else it holds.
 BodyPoseController.DrinkOf = nil :: ((model: Model) -> Types.TDrink?)?
 
+-- How much of `model`'s whole body something else acts this frame (0 to 1: an emote, EmotesController's Bodies), or nil:
+-- the pose's own joints are eased to rest by as much, and what acts it writes every Transform after the arms' pass.
+BodyPoseController.ActedOf = nil :: ((model: Model) -> number?)?
+
 -- What a body can ride (a broom: rideFx.SeatPose; a toad: toadRide.SeatPose), asked in turn until one has it:
 -- what its seated body is drawn with this frame (the frame it is carried in,
 -- the hover's lift, bank and pitch about the seat, which is then its only lean; its chest, head, legs and empty
@@ -175,6 +179,13 @@ function BodyPoseController.Hold(model: Model, isHeld: boolean)
 		rig.Seat = 0
 	end
 	BodyPoseController.HeldChanged:Fire(model, isHeld)
+end
+
+-- Whether `model` is off its feet: gliding, or sat on what it rides.
+function BodyPoseController.IsRiding(model: Model): boolean
+	local rig = rigs[model]
+	if not rig then return false end
+	return rig.Seat > 0.05 or rig.SeatPose ~= nil or (rig.Glide ~= nil and rig.Glide.Share > 0.05)
 end
 
 function BodyPoseController.IsHeld(model: Model): boolean
@@ -418,6 +429,7 @@ local function buildRig(model: Model, humanoid: Humanoid): Types.TRig?
 		HeadWeight = 0,
 		HeadNod = 0,
 		Drink = nil,
+		Acted = 0,
 		StanceChest = 0,
 		StanceChestVelocity = 0,
 		StanceDrop = 0,
@@ -621,6 +633,8 @@ local function render(dt: number)
 		end
 		local drinkOf = BodyPoseController.DrinkOf
 		rig.Drink = if drinkOf then drinkOf(model) else nil
+		local actedOf = BodyPoseController.ActedOf
+		rig.Acted = if actedOf then actedOf(model) or 0 else 0
 		local act = rig.Act
 		if act then
 			local want = act.Want

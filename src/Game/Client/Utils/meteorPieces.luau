@@ -17,6 +17,7 @@ local Workspace = game:GetService("Workspace")
 local GraphicsQualityController =
 	require(script.Parent.Parent.Parent.GlobalClient.Controllers.GraphicsQualityController)
 local meteorFx = require(script.Parent.meteorFx)
+local meteorFacets = require(script.Parent.Parent.Parent.GlobalClient.Utils.meteorFacets)
 local meteorLayouts = require(script.Parent.Parent.Parent.GlobalClient.Utils.meteorLayouts)
 local meteorShapes = require(script.Parent.Parent.Parent.GlobalClient.Utils.meteorShapes)
 
@@ -146,6 +147,9 @@ local Tune = table.freeze({
 	-- ~35 Textures written a crystal.
 	SHINE_SEEN = 140,
 	SHINE_LEAP = 3,
+	-- Where it stands still, its surfaces are only looked over once in this many pixels: which of them face the camera,
+	-- and whether it is past SHINE_SEEN at full graphics, where none is drawn (two pictures with and without were alike).
+	SHINE_FAR_EVERY = 5,
 	-- What is in the camera's view: within VIEW_CONE of where it looks (a cosine) and VIEW_FAR of it (the tutorial's
 	-- scenes in space look from far off), or nearer than VIEW_BESIDE for each size it is drawn at. One at rest out of
 	-- it is not stepped at all: the tutorial stands 50, and they were 80% of what its code cost.
@@ -475,6 +479,11 @@ type TPrism = {
 	-- Its shine: a see-through copy of it a hair wider, the tile on its sides and top, and where its bars start.
 	Shell: BasePart?,
 	Skin: { Texture },
+	-- Which way the surfaces under each of Skin look, and the prism's middle, both about the crystal's feet before its turn.
+	Facets: { { Vector3 } },
+	-- Those of Skin put out for looking away from the camera: unseen either way, each was a draw of its own.
+	Away: { [number]: boolean },
+	Heart: Vector3,
 	ShinePhase: number,
 	Color: Color3,
 	-- Its foot's frame about the crystal's feet (before the crystal's turn), and its middle off its foot.
@@ -540,6 +549,7 @@ export type TCrystal = {
 	Shake: number,
 	ShineAt: number,
 	ShinePixel: number,
+	IsShineStill: boolean,
 	-- The prism the last blow rocked (0: none yet).
 	LastStruck: number,
 	-- Sinking at its end: the clock it started; nil while it stands.
@@ -548,6 +558,9 @@ export type TCrystal = {
 	-- axis it turns about as it does; nil while it holds.
 	Fall: { From: number, By: Vector3, Seconds: number, Axis: Vector3 }?,
 	IsAwake: boolean,
+	-- Stood as built through its last step with no flash left on it, so all its prisms glow alike: that glow as last written.
+	IsCalm: boolean,
+	CalmGlow: number,
 	-- At rest out of the camera's view, or under the floor, and so not stepped.
 	IsAsleep: boolean,
 	-- Shattered with its rock left standing dull (Spend): no hum, no light.
@@ -578,10 +591,18 @@ local function shineColorOf(way: string): Color3
 end
 
 -- A shine's shell for prism `kind` of colour `way` (sized `size`), its Textures added to `skin`, or nil in a place
--- without the templates. The shell is the prism's mesh with no appearance, drawn see-through, so only its Textures
+-- without the templates. `facets` gets, for each of them, which way the surfaces under it look (meteorFacets), turned as
+-- `foot`. The shell is the prism's mesh with no appearance, drawn see-through, so only its Textures
 -- show: a Decal moved by UVOffset on the prism itself drew no shine in the game (2026-12-10), and a Texture on a
 -- mesh is laid face by face.
-local function shellOf(way: string, kind: string, size: Vector3, skin: { Texture }): BasePart?
+local function shellOf(
+	way: string,
+	kind: string,
+	size: Vector3,
+	foot: CFrame,
+	skin: { Texture },
+	facets: { { Vector3 } }
+): BasePart?
 	local found = eventModel("MeteorCrystal")
 	if not found then return nil end
 	local byKind = shells[way]
@@ -605,6 +626,8 @@ local function shellOf(way: string, kind: string, size: Vector3, skin: { Texture
 		made.Transparency = 1
 		local color = shineColorOf(way)
 		for _, face in SHINE_FACES do
+			-- No surface looks that way (half a Blade's): its Texture would draw nothing, and be written all the same.
+			if not meteorFacets[kind][face.Name] then continue end
 			local texture = tile:Clone()
 			texture.Face = face
 			texture.Color3 = color
@@ -617,8 +640,15 @@ local function shellOf(way: string, kind: string, size: Vector3, skin: { Texture
 	local shell = template:Clone()
 	shell.Size = size + Vector3.one * (2 * Tune.SHELL_PAD)
 	for _, child in shell:GetChildren() do
-		if child:IsA("Texture") then table.insert(skin, child) end
+		if not child:IsA("Texture") then continue end
+		local turned = {}
+		for _, normal in meteorFacets[kind][child.Face.Name] do
+			table.insert(turned, foot:VectorToWorldSpace(normal))
+		end
+		table.insert(skin, child)
+		table.insert(facets, turned)
 	end
+
 	return shell
 end
 
@@ -664,22 +694,27 @@ function meteorPieces.NewCrystal(
 		end
 		part.CFrame = hidden
 		part.Parent = model
-		local skin: { Texture } = {}
-		local shell = shellOf(way, prismSpec.Kind, part.Size, skin)
+		local skin: { Texture }, facets: { { Vector3 } } = {}, {}
+		local shell = shellOf(way, prismSpec.Kind, part.Size, prismSpec.Foot, skin, facets)
 		if shell then
 			shell.CFrame = hidden
 			shell.Parent = model
 		end
+		local foot = prismSpec.Foot.Rotation + prismSpec.Foot.Position * grown
+		local middle = (MIDDLES[prismSpec.Kind] or Vector3.new(0, prismSpec.Height / 2, 0)) * grown
 		prisms[i] = {
 			Spec = prismSpec,
 			Part = part,
 			Surface = part:FindFirstChildOfClass("SurfaceAppearance"),
 			Shell = shell,
 			Skin = skin,
+			Facets = facets,
+			Away = {},
+			Heart = foot * middle,
 			ShinePhase = random:NextInteger(0, SHINE_TILE - 1),
 			Color = WAY_COLORS[way],
-			Foot = prismSpec.Foot.Rotation + prismSpec.Foot.Position * grown,
-			Middle = (MIDDLES[prismSpec.Kind] or Vector3.new(0, prismSpec.Height / 2, 0)) * grown,
+			Foot = foot,
+			Middle = middle,
 			Size = part.Size,
 			Height = prismSpec.Height * grown,
 			Stretch = 1,
@@ -732,10 +767,13 @@ function meteorPieces.NewCrystal(
 		Shake = 0,
 		ShineAt = random:NextNumber(0, SHINE_TILE),
 		ShinePixel = -1,
+		IsShineStill = false,
 		LastStruck = 0,
 		SinkFrom = nil,
 		Fall = nil,
 		IsAwake = true,
+		IsCalm = false,
+		CalmGlow = -1,
 		IsAsleep = false,
 		IsSpent = false,
 		Woken = 0,
@@ -751,6 +789,7 @@ function meteorPieces.Trim(crystal: TCrystal, keeps: { number }, stumps: { numbe
 		local shell = item.Shell
 		item.Shell = nil
 		table.clear(item.Skin)
+		table.clear(item.Away)
 		if shell then shell:Destroy() end
 		if table.find(stumps, i) then
 			item.Size *= Tune.STUMP
@@ -771,6 +810,7 @@ function meteorPieces.DropShine(crystal: TCrystal)
 		if shell then shell:Destroy() end
 		item.Shell = nil
 		table.clear(item.Skin)
+		table.clear(item.Away)
 	end
 end
 
@@ -1077,9 +1117,13 @@ local function fuseOf(crystal: TCrystal, left: number, fuse: number, dt: number,
 end
 
 -- Every prism's glow (the fuse's and its own flash) and the rock's, and the light, each written on a new step.
+-- A calm crystal's glow is worked out in this many steps from none to full, finer than what is written of it (GLOW_STEP
+-- of the prisms' whole way).
+local CALM_STEPS = math.ceil((Tune.GLOW_FULL - Tune.GLOW_REST) / Tune.GLOW_STEP) * 2
+
 local function paintGlow(crystal: TCrystal, glow: number)
-	local base = Tune.GLOW_REST + (Tune.GLOW_FULL - Tune.GLOW_REST) * glow
 	local stepOf = Tune.GLOW_STEP
+	local base = Tune.GLOW_REST + (Tune.GLOW_FULL - Tune.GLOW_REST) * glow
 	for _, item in crystal.Prisms do
 		local surface = item.Surface
 		if not surface or (not item.IsOn and not item.FlyFrom) then continue end
@@ -1100,8 +1144,16 @@ local function paintGlow(crystal: TCrystal, glow: number)
 end
 
 -- Whether `crystal` may be in the camera's view, and how far from it.
+-- The view, when its owner has read it for all of theirs (Watch).
+local watched: CFrame? = nil
+
+-- For an owner of dozens, round a frame's Steps: the camera's frame once for them all, and nil after.
+function meteorPieces.Watch(view: CFrame?)
+	watched = view
+end
+
 local function inView(crystal: TCrystal): (boolean, number)
-	local view = Workspace.CurrentCamera.CFrame
+	local view = watched or Workspace.CurrentCamera.CFrame
 	local offset = crystal.Feet + crystal.Up * (Tune.MIDDLE_UP * crystal.Scale) - view.Position
 	local distance = offset.Magnitude
 	local isAhead = distance < Tune.VIEW_FAR and view.LookVector:Dot(offset) > Tune.VIEW_CONE * distance
@@ -1110,19 +1162,43 @@ end
 
 -- The shine a whole pixel up every prism when its place crosses one, faster as the fuse runs out; each prism's bars
 -- start at a place of their own, so they never climb in step.
-local function stepShine(crystal: TCrystal, dt: number, distance: number)
+-- `isStill`: it stands as it was built, so only the Textures with a surface toward the camera are written and drawn: every
+-- one is written whole, so one that comes into view is right at the next step. The cave's 37 drew 490 more things a frame
+-- with the rest left on, on High (2026-12-25).
+local function stepShine(crystal: TCrystal, dt: number, distance: number, isStill: boolean)
 	crystal.ShineAt += dt * Tune.SHINE_SPEED * (1 + Tune.SHINE_FAST * crystal.Fuse)
-	local leap = if GraphicsQualityController.Tier() < GraphicsQualityController.HIGH then Tune.SHINE_LEAP else 1
+	local reach = Tune.SHINE_SEEN * crystal.Scale
+	local isFar = distance > reach * GraphicsQualityController.Scale()
+	local isGone = distance > reach
+	local leap = if isFar
+		then Tune.SHINE_FAR_EVERY
+		elseif GraphicsQualityController.Tier() < GraphicsQualityController.HIGH then Tune.SHINE_LEAP
+		else 1
 	local pixel = math.floor(crystal.ShineAt / leap) * leap % SHINE_TILE
-	if pixel == crystal.ShinePixel then return end
-	if distance > Tune.SHINE_SEEN * crystal.Scale * GraphicsQualityController.Scale() then return end
-	crystal.ShinePixel = pixel
+	-- Woken, it may turn any way: none of it waits for the next pixel to be drawn.
+	if pixel == crystal.ShinePixel and isStill == crystal.IsShineStill then return end
+	crystal.ShinePixel, crystal.IsShineStill = pixel, isStill
+	local eye = (crystal.Turn + crystal.Feet):PointToObjectSpace((watched or Workspace.CurrentCamera.CFrame).Position)
 	for _, item in crystal.Prisms do
 		if not item.IsOn then continue end
 		-- Negative climbs on the side faces.
 		local offset = -((pixel + item.ShinePhase) % SHINE_TILE) * shineTexelStuds
-		for _, texture in item.Skin do
-			texture.OffsetStudsV = offset
+		local toward = eye - item.Heart
+		local facets, away = item.Facets, item.Away
+		for index, texture in item.Skin do
+			local isToward = not isStill and not isGone
+			if isStill and not isGone then
+				for _, normal in facets[index] do
+					if vector.dot(normal, toward) <= 0 then continue end
+					isToward = true
+					break
+				end
+			end
+			if isToward == (away[index] == true) then
+				away[index] = not isToward
+				texture.LocalTransparencyModifier = if isToward then 0 else 1
+			end
+			if isToward and not isFar then texture.OffsetStudsV = offset end
 		end
 	end
 end
@@ -1294,15 +1370,18 @@ local function draw(
 end
 
 -- Every prism's flash fading and wobble springing back over `dt`. Returns whether any still wobbles.
-local function settle(crystal: TCrystal, dt: number): boolean
-	local isMoving = false
+local function settle(crystal: TCrystal, dt: number): (boolean, boolean)
+	local isMoving, isLit = false, false
 	local fade = math.exp(-Tune.FLASH_DECAY * dt)
 	-- The spring is stepped in pieces so a stiff one stays steady over a long frame.
 	local steps = math.max(1, math.ceil(dt * 240))
 	local h = dt / steps
 	for _, item in crystal.Prisms do
 		-- A flash only changes the glow (written every step), so it moves nothing.
-		if item.Flash > 0 then item.Flash = if item.Flash > 0.02 then item.Flash * fade else 0 end
+		if item.Flash > 0 then
+			item.Flash = if item.Flash > 0.02 then item.Flash * fade else 0
+			isLit = true
+		end
 		local tilt, speed = item.Tilt, item.TiltSpeed
 		if tilt == Vector3.zero and speed == Vector3.zero then continue end
 		for _ = 1, steps do
@@ -1317,7 +1396,7 @@ local function settle(crystal: TCrystal, dt: number): boolean
 		isMoving = true
 	end
 
-	return isMoving
+	return isMoving, isLit
 end
 
 -- A point on the face of one of its standing prisms, picked at random, turned to `toward`, and that prism's colour.
@@ -1365,7 +1444,10 @@ end
 -- its phase, the controller's tick) a breath and twinkles. Quiet while it grows or sinks.
 local function stepHum(crystal: TCrystal, clock: number, left: number)
 	local isQuiet = crystal.GrownFrom ~= nil or crystal.SinkFrom ~= nil or crystal.Fall ~= nil or crystal.IsSpent
-	meteorFx.DriveHum(crystal.Hum, crystal.Fuse, left <= Tune.WARN, isQuiet)
+	-- A calm one's changes with its fuse alone, so slowly that its next twinkle is soon enough.
+	if not crystal.IsCalm or clock >= crystal.NextTwinkleAt then
+		meteorFx.DriveHum(crystal.Hum, crystal.Fuse, left <= Tune.WARN, isQuiet)
+	end
 	if isQuiet then return end
 
 	if clock >= crystal.NextTwinkleAt then
@@ -1406,10 +1488,26 @@ function meteorPieces.Step(
 	end
 	if crystal.IsAsleep then
 		crystal.IsAsleep = false
+		-- The camera may have gone round it meanwhile.
+		crystal.ShinePixel = -1
 		-- What lit it while nobody looked is long over.
 		for _, item in crystal.Prisms do
 			item.Flash = 0
 		end
+	end
+
+	if isStill and crystal.IsCalm then
+		local glow = fuseOf(crystal, left, fuse, dt, clock)
+		crystal.Fuse = 1 - math.clamp(left / math.max(fuse, 1e-3), 0, 1)
+		-- The prisms' and the rock's are written in steps of one size: neither has moved a step while this has not.
+		local step = math.round(glow * CALM_STEPS)
+		if step ~= crystal.CalmGlow then
+			crystal.CalmGlow = step
+			paintGlow(crystal, step / CALM_STEPS)
+		end
+		stepShine(crystal, dt, distance, true)
+		stepHum(crystal, clock, left)
+		return count, false
 	end
 
 	crystal.Jolt *= math.exp(-Tune.JOLT_DECAY * dt)
@@ -1424,10 +1522,10 @@ function meteorPieces.Step(
 		crystal.Shake = shake
 		crystal.Fuse = 1 - math.clamp(left / math.max(fuse, 1e-3), 0, 1)
 		paintGlow(crystal, glow)
-		stepShine(crystal, dt, distance)
+		stepShine(crystal, dt, distance, isStill)
 	end
 	stepHum(crystal, clock, left)
-	local isSettling = settle(crystal, dt)
+	local isSettling, isLit = settle(crystal, dt)
 
 	local isAwake = crystal.GrownFrom ~= nil
 		or sinkFrom ~= nil
@@ -1440,6 +1538,8 @@ function meteorPieces.Step(
 		count, isMoving = draw(crystal, clock, parts, frames, count)
 	end
 	crystal.IsAwake = isAwake or isMoving
+	crystal.IsCalm = isStill and not crystal.IsAwake and not isLit and not crystal.IsSpent
+	crystal.CalmGlow = -1
 	-- Put under the floor once, and left there: a tutorial's 38 were moved every frame until its meteor.
 	crystal.IsAsleep = isBuried
 

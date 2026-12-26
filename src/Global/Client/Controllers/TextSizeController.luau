@@ -141,10 +141,13 @@ function chain(label: Instance)
 	cap(label :: TextLabel)
 end
 
+-- Asked of every object of a tree that comes in or moves (a panel's 2,700 as it fades): one read, not three IsA calls.
+local TEXT_CLASSES = table.freeze({ TextLabel = true, TextButton = true, TextBox = true })
+
 -- A TextScaled label ignores the setting, and one with its own constraint already sets its bounds. Both are decided
 -- when the label arrives: vide parents a label's children and sets TextScaled before the label reaches PlayerGui.
 local function track(instance: Instance)
-	if not (instance:IsA("TextLabel") or instance:IsA("TextButton") or instance:IsA("TextBox")) then return end
+	if not TEXT_CLASSES[instance.ClassName] then return end
 	-- Moved within PlayerGui (DescendantAdded fires again): it may sit under other scales now.
 	if constraints[instance] then return chain(instance) end
 	if instance:FindFirstChildOfClass("UITextSizeConstraint") then return end

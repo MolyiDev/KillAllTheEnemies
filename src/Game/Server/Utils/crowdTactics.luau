@@ -31,7 +31,7 @@ local crowdTactics: { [string]: TTactics } = table.freeze({
 		AimAhead = 0.5,
 		Cover = 1,
 		EarlyWindupFrom = 1.6,
-		ChargeLeadDeg = 15,
+		ChargeLeadDeg = 45,
 	}),
 	Hard = table.freeze({
 		SwingTimed = 0.75,
@@ -40,7 +40,7 @@ local crowdTactics: { [string]: TTactics } = table.freeze({
 		AimAhead = 0.7,
 		Cover = 2,
 		EarlyWindupFrom = 1,
-		ChargeLeadDeg = 25,
+		ChargeLeadDeg = 60,
 	}),
 	Nightmare = table.freeze({
 		SwingTimed = 0.9,
@@ -49,7 +49,7 @@ local crowdTactics: { [string]: TTactics } = table.freeze({
 		AimAhead = 0.85,
 		Cover = 3,
 		EarlyWindupFrom = 0,
-		ChargeLeadDeg = 35,
+		ChargeLeadDeg = 70,
 	}),
 	Hell = table.freeze({
 		SwingTimed = 1,
@@ -58,7 +58,7 @@ local crowdTactics: { [string]: TTactics } = table.freeze({
 		AimAhead = 1,
 		Cover = 3,
 		EarlyWindupFrom = 0,
-		ChargeLeadDeg = 45,
+		ChargeLeadDeg = 80,
 	}),
 })
 

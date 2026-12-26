@@ -51,10 +51,17 @@ local KINDS: { [PrizesCore.TKind]: TKindLook } = table.freeze({
 		Word = Translate.Mark("{amount} OUTFIT SLOT"),
 		Plural = Translate.Mark("{amount} OUTFIT SLOTS"),
 	},
+	EmoteSlots = {
+		Picture = EIcons.Emotes,
+		Color = Palette.Pink,
+		Word = Translate.Mark("{amount} EMOTE SLOT"),
+		Plural = Translate.Mark("{amount} EMOTE SLOTS"),
+	},
 	Gun = { Picture = EIcons.Rifle, Color = Palette.Gold },
 	Class = { Picture = EIcons.ClassHuman, Color = Palette.Gold },
 	Equipment = { Picture = EIcons.Helmet, Color = Palette.Gold },
 	Cosmetic = { Picture = EIcons.Crown, Color = Palette.Gold },
+	Emote = { Picture = EIcons.Emotes, Color = Palette.Pink },
 } :: any)
 
 -- The band: the settings rows' face and accent (SettingsUI), a hint of the card's own accent at its top.
@@ -109,8 +116,13 @@ function PrizeParts.WordsOf(prize: TPrize): string
 	return Translate.T(string.upper(prize.Name or ""))
 end
 
--- The picture a prize is drawn with: its kind's, but an aura's own (it has no model to know it by).
+-- The picture a prize is drawn with: its kind's, but an aura's own (it has no model to know it by) and an emote's.
 function PrizeParts.PictureOf(prize: TPrize): string
+	if prize.Kind == "Emote" then
+		for _, emote in DataCore.Emotes.Every do
+			if emote.Name == prize.Name then return emote.Icon end
+		end
+	end
 	local look = if prize.Kind == "Cosmetic" then EquipmentCore.LookByName[prize.Name or ""] else nil
 	local cosmetic = if look then look.Cosmetic else nil
 	return if cosmetic and cosmetic.Aura and cosmetic.Picture then cosmetic.Picture else KINDS[prize.Kind].Picture
@@ -122,6 +134,8 @@ export type TRowSpec = {
 	Size: number,
 	TextSize: number?,
 	Scale: (() -> number)?,
+	-- "+60" for "60": where no word near says it is a prize, a picture and a number read as a price.
+	IsGain: boolean?,
 	-- 0 (dim, not won) to 1 (lit), and its payout flash 0 to 1, by the prize's place in the list.
 	Lit: ((order: number) -> number)?,
 	Flash: ((order: number) -> number)?,
@@ -207,7 +221,8 @@ function PrizeParts.Row(spec: TRowSpec, props: { [any]: any }): Frame
 				IsVerbatim = true,
 				ZIndex = zIndex,
 				Text = function()
-					return PrizeParts.WordsOf(prize())
+					local words = PrizeParts.WordsOf(prize())
+					return if spec.IsGain and PrizesCore.IsCounted(prize().Kind) then `+{words}` else words
 				end,
 				Color = color,
 			}),

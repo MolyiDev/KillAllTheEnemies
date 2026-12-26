@@ -33,11 +33,13 @@ event Arrival {
 }
 
 -- The pods lift off with the players extracting, in their slots' order, each in the pod given.
+-- Then Bravo's own pods, in their order, as the squad's last ones go home and the four with them (Rescue Bravo): none, they
+-- do not go; and whether they stay with whoever plays on and see the others off.
 event Extraction {
 	from: Server,
 	type: Reliable,
 	call: SingleAsync,
-	data: (Player.Type[], Pod.Type[])
+	data: (Player.Type[], Pod.Type[], Pod.Type[0..4], boolean)
 }
 
 -- To each player extracting, as the scene starts: what the run pays them. (the run's Gems, the bonus extracting adds,

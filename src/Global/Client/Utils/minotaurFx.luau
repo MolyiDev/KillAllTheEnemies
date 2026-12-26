@@ -9,6 +9,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 local brokenFloor = require(script.Parent.brokenFloor)
+local builtAhead = require(script.Parent.builtAhead)
 local burstLayers = require(script.Parent.burstLayers)
 local fxBudget = require(script.Parent.fxBudget)
 local fxLater = require(script.Parent.fxLater)
@@ -388,6 +389,10 @@ function minotaurFx.PushSlab(
 	if (at - Workspace.CurrentCamera.CFrame.Position).Magnitude > Tune.SLAB_RANGE then return end
 	brokenFloor.Push(slabs, chunk, color, at, facing, delay, hold)
 end
+
+builtAhead.Add("MinotaurFx", slabs, bricks, function()
+	return partsOf("Rubble", rubble), partsOf("Debris", debris)
+end)
 
 -- `count` of the floor's bricks (in `color`) thrown out of `at`: all round it, or within `fanDeg` either side of the
 -- flat unit `way`; in `into` (another world's pools: TRubble) or the match's.

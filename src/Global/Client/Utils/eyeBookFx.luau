@@ -454,7 +454,7 @@ local function put(mover: TMover?, frame: CFrame, scale: Vector3)
 end
 
 local function park(mover: TMover?)
-	if mover then mover.Joint.Transform = motorParts.PARK end
+	if mover then motorParts.Hide(mover) end
 end
 
 -- A copy of `name` (grown by `size`) held across frames, switched on.

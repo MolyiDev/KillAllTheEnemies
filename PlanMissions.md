@@ -17,7 +17,7 @@ The globe is the lobby's own in ror, the screen the game's own UI parts in rur.
 2. **The waves go on as now**, auto-skip included. The mission is done on the map in the middle of them, in stages that
    each come on a later wave. Today's events stay as optional extras between the stages.
 3. **The pods come with the boss's fall** and the shop (the user's, 2026-12-24): `RestService`'s rest, EXTRACT at the pod's door, a full
-   pod lifts off. The goal done before him brings none (NOW KILL THE BOSS!): the mission's story ends as he falls. Done after him, they
+   pod lifts off. The goal done before him brings none (NOW DEFEAT THE BOSS!): the mission's story ends as he falls. Done after him, they
    come right then, since the next boss is 20 waves off. His rest comes with the goal undone too (2026-12-20), and going home then leaves
    the mission's prize behind. Until 2026-12-24 the goal done brought pods of its own, before the boss.
 4. **Extract or stay.** Staying is today's survival: pods again after each boss, each boss beaten adding its
@@ -64,7 +64,7 @@ Each asks for something different: shoot targets, hold a spot, fight a boss, hun
 | --- | --- | --- | --- |
 | **Break the crystals** (the easy one) | CRYSTALS 0 / 6 | Two giant crystals fall at waves 3, 7 and 12. Shoot them, in any order. The last one bursts and takes the whole crowd with it | Each raises its own dead for as long as it stands |
 | **Guard the drill** | FUEL, SITES 0 / 3 | It lands, massive, and needs FUEL: every kill inside its ring flies into it. Bitten down it breaks, until somebody has stood in its ring long enough to repair it (no prompt: the user's, 2026-12-16). Filled, it bursts and goes to the next site. As long as it takes | It only runs on kills |
-| **Kill the T-Rex** | ARMOR 0 / 3, then his bar | Remade in crystal, he ambushes the squad about three times during the waves (nothing stops for him), one crystal attack each time: crack that piece and he is gone. At wave 20 he stays: the armor breaks there, each piece making him faster, then his heart ("The T-Rex's story", below) | He is the danger, and harder than the wreck |
+| **Defeat the T-Rex** | ARMOR 0 / 3, then his bar | Remade in crystal, he ambushes the squad about three times during the waves (nothing stops for him), one crystal attack each time: crack that piece and he is gone. At wave 20 he stays: the armor breaks there, each piece making him faster, then his heart ("The T-Rex's story", below) | He is the danger, and harder than the wreck |
 | **Rescue Bravo** (story) | BRAVO 0 / 4 | Four troopers shut in crystal, back to back by the dig's pit where the tutorial's scan found them, marked from the landing. Crystal rounds would hurt them inside: their crystals open only to **the breaker**, made from the drill's samples (chapter 2). Monsters in the waves glow with a piece of the key, its charge; three pieces open one. **The trooper freed stays and fights beside the squad**, so each one makes the waves easier and feels like an upgrade | Keys only come with the waves; nobody is walked anywhere |
 | **Launch the rocket** | FUEL CELLS 0 / 3 | Kills fill a cell. Carrying one, slow and with no gun, wakes a pack out of the ground that hunts its carrier, **and another every few seconds until it is loaded**, carried or dropped. Then a countdown with a rush of its own, and it takes off and wipes the map | The packs keep coming |
 
@@ -73,7 +73,7 @@ waves (Guard the drill + Rescue Bravo; the T-Rex + the crystals + Bravo). The tr
 more. The pods come once all of it is done.
 
 **A ladder, for everybody** (the user's, 2026-12-24): a mission asks for the one before it **finished**, and then for its level **or its
-Robux** (Guard the Drill 49, Rescue Bravo 49, Kill the T-Rex 99: 197 for all of it). Robux skip the level, never the story: a payer sees
+Robux** (Guard the Drill 49, Rescue Bravo 49, Defeat the T-Rex 99: 197 for all of it). Robux skip the level, never the story: a payer sees
 every chapter in one sitting, and skips nothing a free player has to play. Finished is its goal done **and its boss killed** (the
 user's: the next opening shows what his ending left), in one run or two, on any difficulty, as a guest too. One out of the game is stepped over. No bundle of them all. In the game since
 that day (`MissionsCore.LockOf`, `PriceFor`, `ROBUX`; `tools/lune/story.luau`), its three products made the same day (the user's yes; `tools/shop/create_missions.py`):
@@ -106,7 +106,7 @@ sets up the next. Every line is voiced (`BravoVoices/round3/ship.py`).
 | 1 | Break the crystals | 1 | "Bullets made from your shard can crack Bravo's crystal, but it grows right back. Something under the dig is feeding it. Go down and break it." | "The crystals down here are feeding Bravo's. Break all six." / "It worked! Bravo's crystal stopped growing back. Now we need a safe way to open it." |
 | 2 | Guard the drill | 5 | "Shooting Bravo's crystal open would hurt them. The lab can build a safer way, but it needs purer crystal, so deep that only a giant drill can reach it." | "The drill is on its way. Keep it running. Kills are its fuel." / "Samples secured. With these, the lab can build something stronger." |
 | 3 | Rescue Bravo | 7 | "With your samples the lab built the breaker. It opens the big crystals without hurting what is inside. Bravo has waited long enough." | "Kill monsters to charge the breaker. Free them one by one." / "All four are out. Welcome back, Bravo." |
-| 4 | Kill the T-Rex | 15 | "The T-Rex got away with Bravo's crystal. He has built himself a new heart and new armor out of it. Break them and take him down." | "The T-Rex is awake, and he remembers you. Break his armor first." / "His heart has gone dark. Well done, Commander." |
+| 4 | Defeat the T-Rex | 15 | "The T-Rex got away with Bravo's crystal. It has built itself a new heart and new armor out of it. Break them and take it down." | "The T-Rex is awake, and it remembers you. Break its armor first." / "Its heart has gone dark. Well done, Commander." |
 
 - **The crystals that cannot be broken still cannot**: the dig's rooted violet ones (the field round Bravo) are the
   meteor's own, as Bravo's are; crystal rounds break the giant crystals that fall in a mission and the meteor shower's,
@@ -133,7 +133,7 @@ Dropped: young crystals under the ground and old ones above (nobody would expect
 | 1. Break the crystals | the cave | Spider Queen | Six giant crystals down there feed everything above. Broken, Bravo's stops growing back |
 | 2. Guard the drill | the cave | Spider Queen, out of her shell ("The Queen's story", below) | Shooting Bravo's crystal open would hurt them. The breaker opens it safely, and needs the purest crystal, deeper than anybody can walk |
 | 3. Rescue Bravo | the dig, as the tutorial left it | T-Rex, a wreck, who gets away ("The T-Rex's story", below) | It no longer grows back, and the breaker is made |
-| 4. Kill the T-Rex | the dig | T-Rex, remade in crystal | His green heart is his own: cutting the roots did not stop him |
+| 4. Defeat the T-Rex | the dig | T-Rex, remade in crystal | His green heart is his own: cutting the roots did not stop him |
 | 5. The third boss | a farm grown over into a jungle, on other land | the Gardener (Pumpkin Head) | A root came up far away, and he grows the crystals on purpose |
 
 - **The cave is on the dig's island and runs under the dig.** The crystals sealed the pit, so the way in is an old mine on the island's
@@ -148,7 +148,7 @@ Dropped: young crystals under the ground and old ones above (nobody would expect
   | 1 | "Six of them are feeding Bravo's." | "Bullets made from your shard can crack Bravo's crystal, but it grows right back. Something under the dig is feeding it. Go down and break it." | "The crystals down here are feeding Bravo's. Break **all six**." (Determined) | "It worked! Bravo's crystal stopped growing back. Now we need a **safe way** to open it." (Glad) |
   | 2 | as today | "Shooting Bravo's crystal open would hurt them. The lab can build a safer way, but it needs purer crystal, so deep that only a giant drill can reach it." | as today | as today |
   | 3 | as today | as today | as today | as today |
-  | 4 | as today | "The T-Rex got away with Bravo's crystal. He has built himself a new heart and new armor out of it. Break them and take him down." | "The T-Rex is awake, and he remembers you. Break his **armor** first." (Determined) | "His heart has gone dark. **Well done**, Commander." (Glad) |
+  | 4 | as today | "The T-Rex got away with Bravo's crystal. It has built itself a new heart and new armor out of it. Break them and take it down." | "The T-Rex is awake, and it remembers you. Break its **armor** first." (Determined) | "Its heart has gone dark. **Well done**, Commander." (Glad) |
 - **In the cave the crystals burst out of the floor and walls**: nothing can fall there. The meteor shower is off or changed on it.
 - **The bosses trade places with their equipment**: PlanEquipment.md section "The Queen comes first". Both are
   in the game since 2026-12-23 (Balance.md sections 8 and 11).
@@ -159,7 +159,7 @@ Dropped: young crystals under the ground and old ones above (nobody would expect
 - Bravo's level is 7 (the user's, 2026-12-24; 10 was about 9 runs away, all in the cave). Proposed, not answered: a violet vein across the
   planet joining the places, lit as the player gets on.
 
-#### The T-Rex's story: broken, escaped, remade (2026-12-23; agreed with the user; in the game since 2026-12-24, both missions still switched off: `Assets/models/Bosses/TRex/story/INGAME.md`)
+#### The T-Rex's story: broken, escaped, remade (2026-12-23; agreed with the user; in the game and switched on since 2026-12-24: `Assets/models/Bosses/TRex/story/INGAME.md`)
 
 The user's: the tutorial takes from him the crystal that woke him, so in mission 4 he is to feel **remade out of a lot of
 crystals, getting back what he lost**; the old T-Rex coming back whole in mission 3 made no sense; and what is left of him at
@@ -169,7 +169,7 @@ the end of the tutorial is broken the same way as the new model. The rest was pr
 | --- | --- | --- |
 | Tutorial, up to the beam | today's model | The Cannon breaks him; his eyes catch in the last shot |
 | Tutorial from the beam on, and mission 3 (Rescue Bravo) | **the wreck** | Mission 3: beaten, he collapses, takes the crystal left from freeing Bravo and **dives under the sand** |
-| Mission 4 (Kill the T-Rex) | **the crystal T-Rex** | Armor broken, then the heart: **he dies for good** |
+| Mission 4 (Defeat the T-Rex) | **the crystal T-Rex** | Armor broken, then the heart: **he dies for good** |
 
 **Two models, on today's skeleton and at today's size**, so the clips, attacks and executions carry over and the hit areas
 measured from him still hold. The wreck is made first; the crystal one is built on it, so its crystal fills the wreck's own breaks.
@@ -232,10 +232,10 @@ heavy walk**, filmed and shown before anything is wired. The clips are made on t
 club must not cross where today's clips never took them.
 
 **The words**: GOOBER's two voiced lines of chapter 4 stay as they are. Its page says where his crystal came from (proposed):
-"The T-Rex got away with Bravo's crystal. He has built himself a new heart and new armor out of it. Break them and take him
+"The T-Rex got away with Bravo's crystal. It has built itself a new heart and new armor out of it. Break them and take it
 down." (Shortened 2026-12-24 to stay at the other pages' size.)
 
-**Built 2026-12-24, both missions still off** (`mission trex`; Architecture.md, MissionsService): the mission is done as he dies, whatever is cracked, so ARMOR 0 / 3 is progress and never the end; an ambush
+**Built 2026-12-24, both missions switched on the same day** (`mission trex`; Architecture.md, MissionsService): the mission is done as he dies, whatever is cracked, so ARMOR 0 / 3 is progress and never the end; an ambush
 waits for an event, the pod and a boss, and they for it; the page's words above are in `Data/Missions/TRex`.
 
 **It needs chapters 1 and 2 moved to the cave first**: until then the old T-Rex is their boss, on the dig, right after the Cannon broke him.
@@ -283,9 +283,9 @@ along: mission 1 is fought against her shell, mission 2 against what was in it.
 - **It stands back and fires a ray** (the user's, 2026-12-24: "I like it more if its a little far away, mostly to make its ray really good"): 64 studs from the
   crystals, exactly where the tutorial leaves them, west of the pit (the user's, 2026-12-24): `breakerTune.SITES`. That sand was also the trader's stall's and the T-Rex scenes' stage: through the whole
   mission the stall and its pods come down 36 studs west and 68 north of their place (`StoryScenesCore.ShopBy`, `arenaMap.MoveStall`: clear of the crystals and of what his scenes leave there; the Mythic Chest without its shaft), and his three scenes play at -114, 0 (`StoryScenesCore.BRAVO_STAGES`).
-- **Built** (2026-12-24, `Enabled = false` until the user has seen it): Architecture.md, MissionsService; its effects VFX.md 131. Checked by `tools/lune/bravomission.luau`,
+- **Built** (2026-12-24, switched on the same day by the user): Architecture.md, MissionsService; its effects VFX.md 131. Checked by `tools/lune/bravomission.luau`,
   filmed in ror (`Assets/effects/breaker`), played alone in Studio by the console with no script error. Round 2 of the ray the same day (the user's: "more buildup", "juicier"): an opening is 14.4 s, a charge before each strike. An opening's sounds are its own since 2026-12-24 (`Assets/sounds/Review/Breaker`); its fall, landing, legs and the pieces locking in still borrow the drill's and the pods' (`breakerShow`'s
-  CUES). Not yet: the user's word to switch it on, a squad, a phone, a whole run by play, the balance with four helpers.
+  CUES). Not yet: a squad, a phone, a whole run by play, the balance with four helpers.
 - **No outlines on the four** (the user's, 2026-12-24: "I don't think is needed"): they come half out of their crystals instead, as in the tutorial, which has the same crystals (`TutorialCore.BravoCrystals`).
 - **Open**: The carriers' mark on the screen is a bolt: no picture of the key's piece has been made.
 
@@ -299,7 +299,7 @@ ending goes on in the next mission's opening.
 | 1. Break the crystals | 5 s. The pods drill in. Silk hangs across the dark cave, one thread trembles, and a steel blade slowly pulls back out of the light | 12 s, today's: down her thread, the blades sharpened, the screech | 7 s. Her legs give way. She drags herself up her last thread and hangs still, her red light gone: it looks over. Then a crack runs down her back and red shines through |
 | 2. Guard the drill | 5 s. The same crack, close: it splits open and she is empty. Back to the whole shell hanging as the pods land under it | 10 s. The shell shakes, falls and smashes before the squad. Silence. Long red legs come down out of the dark one at a time, she lands on her old bones, her young climb onto her back, she screeches | About 17 s. She flees up onto her great web. Her eggs burst one by one, rays out of her, all of it is drawn back in, and she bursts: the web comes down with her, her legs draw in, her eyes go out, the cave's light comes back: a word (EXTERMINATED, proposed) |
 | 3. Rescue Bravo | 10.6 s. Where he fell in the tutorial: no bones, their marks in the sand and a trail; his tail slides down a hole. The squad's pods land round it and he bolts away from them, deep under the pit: he is broken, and hiding. Out of his trail climb the dead, the first wave | 12 s. The broken end of his tail circles the squad. He bursts out broken (one arm, an empty chest), stumbles, gets up and roars, and the roar cracks; his eyes light in the dark: **BROKEN T-REX** | 9 s. He falls into a heap. By his skull lies a crystal left from freeing Bravo: his eye lights, he bites it, it pulls his bones back into line, and he dives through the floor. The chip he left turns green |
-| 4. Kill the T-Rex | 8 s. Under the sand, his skull with that crystal in its teeth. It turns green from his teeth out; more scrape in and lock on, still violet, faster and faster, in close shots only. His heart beats twice and the green runs through all of him, his eye blazes, black | 18 s. The ground beats like a heart. He tears his way out with his armor cracked, comes at the squad, finds them with one eye, smashes the ground with his tail so that crystals rise all round him. He sinks low, everything dark but his heart, and roars at the sky; he bites down and stands there heaving: **CRYSTAL T-REX** | 14 s. His heart beats too fast and cannot be held: rays break out of it, everything is drawn in, and it bursts, all his crystal off him. The green goes dark from his tail to his head, he takes one more step and falls apart into plain bones. Last, his eye goes out: the one that lit up at the tutorial's end. The day comes back over the dig: **EXTINCT** |
+| 4. Defeat the T-Rex | 8 s. Under the sand, his skull with that crystal in its teeth. It turns green from his teeth out; more scrape in and lock on, still violet, faster and faster, in close shots only. His heart beats twice and the green runs through all of him, his eye blazes, black | 18 s. The ground beats like a heart. He tears his way out with his armor cracked, comes at the squad, finds them with one eye, smashes the ground with his tail so that crystals rise all round him. He sinks low, everything dark but his heart, and roars at the sky; he bites down and stands there heaving: **CRYSTAL T-REX** | 14 s. His heart beats too fast and cannot be held: rays break out of it, everything is drawn in, and it bursts, all his crystal off him. The green goes dark from his tail to his head, he takes one more step and falls apart into plain bones. Last, his eye goes out: the one that lit up at the tutorial's end. The day comes back over the dig: **EXTINCT** |
 
 - **An opening never promises what the next waves do not bring** (the user's, 2026-12-24: "nothing happens after it goes straight at them because they need to go through like 15-20 waves first"): it ends on what does come next.
 - **Mission 4's day ends as he draws near** (the user's, 2026-12-24): a sunny landing, the sun going down as the way to him fills, through a red evening, to his scenes' own sky while he is
@@ -388,7 +388,8 @@ queue's clock, **the host's alone** (the server checks it is the host's pad and 
 
 - **+15s**, once a party: what it adds flies into the clock and the button goes. **A party that fills does not cut short the time its host
   added** (`shortenIfFull` drops it to 3 s otherwise): they start it themselves. It can be pressed in the last 3 s of a full party too.
-- **START NOW**, while more than 3 s are left: the clock falls to `FULL_COUNTDOWN_SECONDS` (3), so everybody still sees it go.
+- **START NOW**, shown while more than 3 s are left: the pods launch on the press. It dropped the clock to 3 s until 2026-12-25; a player
+  reported it as a button that did nothing.
 - The clock's bar runs over the time there is now, not always over 15 s.
 
 **What is offered**: three missions and the story's, the same for everybody, changing every two hours, worked out from the clock
@@ -454,7 +455,7 @@ and 20% of a level on Normal: 100 would have doubled an hour's pay, `run.luau`),
 the planet turned by hand, a mission's page, friends invited and voting, +15s and START NOW, the poses by place, the launch falling at the
 picked place (Architecture.md, "The mission map"). **Guard the Drill** the same day (Architecture.md, MissionsService): its own model, its
 ring, its plate on the HUD, the Gem Drill event kept out of its runs; filmed and run headless, **not playtested, its model still to go
-into the Game place** (`put_mega.py`), its sounds stand-ins. Kill the T-Rex and Rescue Bravo stand on the planet locked, COMING SOON. The user plays the pods at every 20 waves after the mission for now. Not yet: the giant crystal's own model and sounds, the
+into the Game place** (`put_mega.py`), its sounds stand-ins. Defeat the T-Rex and Rescue Bravo stand on the planet locked, COMING SOON. The user plays the pods at every 20 waves after the mission for now. Not yet: the giant crystal's own model and sounds, the
 map's own sounds, the return (step 4), analytics of what is picked, the offer changing every two hours (it needs more than one
 mission), a globe picture without poles.
 

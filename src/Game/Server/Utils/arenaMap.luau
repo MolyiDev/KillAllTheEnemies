@@ -29,7 +29,7 @@ local stallBy = Vector3.zero
 local isRoofed = false
 -- The floor held for good, so nothing is ever set down on it: round each of the upgrade pod's places and, as one, round all
 -- the pods' (PODS past the furthest pod's middle), with their prompts' reach past that.
-local UPGRADE_RADIUS, UPGRADE_REACH = 12, 16
+local UPGRADE_RADIUS, UPGRADE_REACH = 12, 18
 local PODS_RADIUS, PODS_REACH = 8, 16
 local STALL_RADIUS = 26
 
@@ -40,6 +40,14 @@ local function busSounds(map: Instance)
 	if not beds or not beds:IsA("SoundGroup") then return end
 	for _, descendant in map:GetDescendants() do
 		if descendant:IsA("Sound") and not descendant.SoundGroup then descendant.SoundGroup = beds end
+	end
+end
+
+-- Nothing listens for a touch on the map, and a part left able to be touched is one more pair the physics looks at for
+-- every body moving by it, at each of a phone's 16 steps a frame (1,270 of the Spider Cave's, 2026-12-25).
+local function stopTouches(map: Instance)
+	for _, descendant in map:GetDescendants() do
+		if descendant:IsA("BasePart") then descendant.CanTouch = false end
 	end
 end
 
@@ -101,6 +109,7 @@ function arenaMap.Place(mapName: string)
 	local map = if maps then maps:FindFirstChild(mapName) else nil
 	if map then
 		busSounds(map)
+		stopTouches(map)
 		mapLight.Apply(mapName)
 		-- Scenery outside the play area (the sea, far islands): out of the arena, so the bake's grid (the arena's
 		-- bounding box) and every ray at the arena skip it, and nothing walks or stands on it.

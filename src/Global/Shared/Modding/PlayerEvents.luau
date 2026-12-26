@@ -12,7 +12,7 @@ local PlayerEvents = {}
 
 local onPlayerConnected = Ignis.RegisterLifecycle("OnPlayerConnected") :: Ignis.Lifecycle<Player, jecs.Entity<any>>
 local onPlayerDisconnected =
-	Ignis.RegisterLifecycle("OnPlayerDisconnected") :: Ignis.Lifecycle<Player, jecs.Entity<any>>
+	Ignis.RegisterLifecycle("OnPlayerDisconnected") :: Ignis.Lifecycle<Player, jecs.Entity<any>, Enum.PlayerExitReason?>
 
 function PlayerEvents.OnStart()
 	local function dispatch(player: Player)
@@ -37,9 +37,9 @@ function PlayerEvents.OnStart()
 		dispatch(player)
 	end)
 
-	Players.PlayerRemoving:Connect(function(player: Player)
+	Players.PlayerRemoving:Connect(function(player: Player, reason: Enum.PlayerExitReason?)
 		local playerEntity = WorldRef:Search(player)
-		if playerEntity then onPlayerDisconnected:Fire(player, playerEntity) end
+		if playerEntity then onPlayerDisconnected:Fire(player, playerEntity, reason) end
 		task.spawn(WorldRef.Nuke, WorldRef, player, playerEntity)
 	end)
 

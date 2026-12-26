@@ -50,6 +50,7 @@ local DEFAULTS: { [number]: { [string]: TBinding } } = table.freeze({
 		[EKeybinds.GunThree] = bind(Enum.KeyCode.Three),
 		[EKeybinds.GunFour] = bind(Enum.KeyCode.Four),
 		[EKeybinds.ShoulderLock] = bind(Enum.KeyCode.LeftShift),
+		[EKeybinds.Emotes] = bind(Enum.KeyCode.B),
 		[EKeybinds.SkipScene] = bind(Enum.KeyCode.Space),
 		[EKeybinds.Squad] = bind(Enum.KeyCode.Tab),
 		[EKeybinds.UseCharge] = bind(Enum.KeyCode.Two),
@@ -73,7 +74,10 @@ local DEFAULTS: { [number]: { [string]: TBinding } } = table.freeze({
 		[EKeybinds.UpgradeWeapon] = bind(Enum.KeyCode.DPadDown),
 		[EKeybinds.UpgradeHealth] = bind(Enum.KeyCode.DPadUp),
 		[EKeybinds.SkipWave] = bind(Enum.KeyCode.DPadRight),
+		-- Tapped it is AUTO-SKIP (the lobby: LAB), held the emote wheel: whoever else has the wheel's key acts when
+		-- EmotesController.Wheel.Acts says so, as a tap of it is let go.
 		[EKeybinds.AutoSkip] = bind(Enum.KeyCode.DPadLeft),
+		[EKeybinds.Emotes] = bind(Enum.KeyCode.DPadLeft),
 		[EKeybinds.PreviousGun] = bind(Enum.KeyCode.ButtonL1),
 		[EKeybinds.NextGun] = bind(Enum.KeyCode.ButtonR1),
 		[EKeybinds.Zoom] = bind(Enum.KeyCode.ButtonR3),

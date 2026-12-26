@@ -3,12 +3,14 @@
 -- prize is its achievement's (`Achievements`, paid by AchievementsService), so one deed is never paid twice.
 --
 -- **A page asks only for what can be met today**: a boss is on it once an enabled mission has it, among its own bosses
--- (TMission.Bosses) or its map's (MapsCore), as the type it counts as (DataCore.KindOf: another version of a boss has no
--- page of its own), and what comes only in a boss's fight (TEnemy.ComesWith) with it. A page that grows keeps what
--- was already given: the achievement and its title stay (TGoal.KeptBy), and the new entry is one more to claim.
+-- (TMission.Bosses) or its map's (MapsCore), as the very body met there (a version, TEnemy.VersionOf, has a card and
+-- kills of its own; the boss it is a version of has none unless a mission brings that one too), and what comes only in a
+-- boss's fight (TEnemy.ComesWith) with it. A page that grows keeps what was already given: the achievement and
+-- its title stay (TGoal.KeptBy), and the new entry is one more to claim.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local MapsCore = require(ReplicatedStorage.GlobalShared.Core.MapsCore)
+local MissionsCore = require(ReplicatedStorage.GlobalShared.Core.MissionsCore)
 local PrizesCore = require(ReplicatedStorage.GlobalShared.Core.PrizesCore)
 local EEnemiesIds = require(ReplicatedStorage.Types.Enums.Data.EEnemiesIds)
 local ERarities = require(ReplicatedStorage.Types.Enums.ERarities)
@@ -33,7 +35,7 @@ export type TPage = {
 	Name: TPageName,
 	Entries: { TEntry },
 	ById: { [number]: TEntry },
-	-- What the whole page gives: the Names of its achievements (AchievementsCore). BOSSES has one a boss.
+	-- What the whole page gives: the Names of its achievements (AchievementsCore). BOSSES has one a boss, where it has any.
 	Achievements: { string },
 }
 
@@ -57,17 +59,28 @@ local RELIC_PRIZES: { [number]: { Gems: number, Xp: number } } = table.freeze({
 -- The achievement of the whole index: what everything found gives is its prizes.
 IndexCore.WHOLE = "Curator"
 
--- The bosses (enemy Ids) of every mission played: each itself, and the type it counts as.
-local PLAYED_BOSSES = (function()
-	local played: { [number]: true } = {}
-	for _, mission in DataCore.Missions.All do
-		local map = MapsCore.MAPS[mission.MapName]
-		for _, bossId in mission.Bosses or (if map then map.Bosses else {}) do
+-- The missions played, in the story's order.
+local PLAYED: { TData.TMission } = {}
+for _, mission in MissionsCore.STORY do
+	if mission.Enabled then table.insert(PLAYED, mission) end
+end
+
+local function bossesOf(mission: TData.TMission): { number }
+	local map = MapsCore.MAPS[mission.MapName]
+	return mission.Bosses or (if map then map.Bosses else {})
+end
+
+-- The bosses (enemy Ids) of every mission played: each as it is met there, and those with the type each counts as.
+local MET_BOSSES, PLAYED_BOSSES = (function()
+	local met: { [number]: true }, played: { [number]: true } = {}, {}
+	for _, mission in PLAYED do
+		for _, bossId in bossesOf(mission) do
+			met[bossId] = true
 			played[bossId] = true
 			played[DataCore.KindOf(bossId)] = true
 		end
 	end
-	return table.freeze(played)
+	return table.freeze(met), table.freeze(played)
 end)()
 
 -- Whether a boss (its data Id) can be met: some mission has it, in whatever version. Asked of one version (the Crystal
@@ -76,10 +89,43 @@ function IndexCore.IsBossPlayed(bossId: number): boolean
 	return PLAYED_BOSSES[bossId] == true
 end
 
+-- Whether `enemy` comes in `mission`: a boss where it is the boss, what comes with one where that boss is in any version,
+-- and the rest on their maps.
+local function comesIn(enemy: TData.TEnemy, mission: TData.TMission): boolean
+	if enemy.IsBoss then return table.find(bossesOf(mission), enemy.Id) ~= nil end
+	if enemy.ComesWith then
+		local kind = DataCore.KindOf(enemy.ComesWith)
+		for _, bossId in bossesOf(mission) do
+			if DataCore.KindOf(bossId) == kind then return true end
+		end
+		return false
+	end
+	return enemy.Maps == nil or table.find(enemy.Maps, mission.MapName) ~= nil
+end
+
+-- The maps (MapsCore's names) `enemy` is met on, in the story's order: only those a mission is played on.
+function IndexCore.MapsOf(enemy: TData.TEnemy): { string }
+	local maps = {}
+	for _, mission in PLAYED do
+		if comesIn(enemy, mission) and not table.find(maps, mission.MapName) then
+			table.insert(maps, mission.MapName)
+		end
+	end
+	return maps
+end
+
+-- The place in the story of the first mission `enemy` comes in, past them all for one in none.
+local function firstMission(enemy: TData.TEnemy): number
+	for index, mission in PLAYED do
+		if comesIn(enemy, mission) then return index end
+	end
+	return #PLAYED + 1
+end
+
 -- An event's prop and a treasure body are the index's events, never its monsters.
 local function isListed(enemy: TData.TEnemy): boolean
-	if enemy.IsProp or enemy.Treasure or enemy.VersionOf then return false end
-	if enemy.IsBoss then return IndexCore.IsBossPlayed(enemy.Id) end
+	if enemy.IsProp or enemy.Treasure then return false end
+	if enemy.IsBoss then return MET_BOSSES[enemy.Id] == true end
 	return enemy.ComesWith == nil or IndexCore.IsBossPlayed(enemy.ComesWith)
 end
 
@@ -87,8 +133,10 @@ local function byId(a: { Id: number }, b: { Id: number }): boolean
 	return a.Id < b.Id
 end
 
--- In the order they first come in a run.
+-- In the order the game brings them: the story's first mission each comes in, then the wave it first comes on there.
 local function byArrival(a: TData.TEnemy, b: TData.TEnemy): boolean
+	local first, second = firstMission(a), firstMission(b)
+	if first ~= second then return first < second end
 	if a.IntroRound ~= b.IntroRound then return a.IntroRound < b.IntroRound end
 	return a.Id < b.Id
 end
@@ -136,20 +184,17 @@ local function newPage(order: number, name: TPageName, records: { any }, achieve
 end
 
 local BOSSES = enemies(true)
--- Each boss's own achievements, by its enemy Name, and the boss (its Id) whose fall gives each: the T-Rex has one for the
--- Broken one, who gets away, and one for the Crystal one's death. Its page asks for one once that boss can be met.
-local BOSS_ACHIEVEMENTS: { [string]: { { Name: string, Boss: number } } } = table.freeze({
-	["Skeleton T-Rex"] = table.freeze({
-		table.freeze({ Name = "BoneToPick", Boss = EEnemiesIds.BrokenTRex }),
-		table.freeze({ Name = "Extinct", Boss = EEnemiesIds.CrystalTRex }),
-	}),
-	["Spider Queen"] = table.freeze({ table.freeze({ Name = "BugSpray", Boss = EEnemiesIds.SpiderQueen }) }),
+-- The achievement each boss's fall gives, by its Id: the page asks for one once that boss can be met. The Red Queen's
+-- fall counts as the Spider Queen's (DataCore.KindOf) and has none of its own.
+local BOSS_ACHIEVEMENTS: { [number]: string } = table.freeze({
+	[EEnemiesIds.BrokenTRex] = "BoneToPick",
+	[EEnemiesIds.CrystalTRex] = "Extinct",
+	[EEnemiesIds.SpiderQueen] = "BugSpray",
 })
 local bossAchievements = {}
 for _, boss in BOSSES do
-	for _, own in BOSS_ACHIEVEMENTS[boss.Name] or {} do
-		if IndexCore.IsBossPlayed(own.Boss) then table.insert(bossAchievements, own.Name) end
-	end
+	local own = BOSS_ACHIEVEMENTS[boss.Id]
+	if own then table.insert(bossAchievements, own) end
 end
 
 -- The index's tabs, in order. A page's place is its number on the network: append, never reorder.

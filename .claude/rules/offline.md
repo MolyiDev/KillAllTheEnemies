@@ -16,6 +16,7 @@ paths:
     built-in fonts and textures (and a rur ViewportFrame) silently draw nothing. Group-owned images 403: swap ids for
     local PNGs or set `ROBLOX_ASSET_DELIVERY_API_KEY`. Never hand them a `.ROBLOSECURITY` cookie or
     `ROR_STUDIO_COOKIE=1`.
+  - Whole flat faces glowing white on a mesh from Roblox are ror's (faces of one colour have no tangent), not the model's (Models.md 141).
   - ror does not draw `ResampleMode = Pixelated` (judge pixel art in Blender and Studio); it draws a MeshPart at `Size /
     InitialSize` of its bounds (set both in lune); it draws a SurfaceAppearance's maps from `file://` paths and its
     `Color`: film a model whose glow or tint matters with them (`Assets/effects/boulder/local_rock.luau`), never a bare

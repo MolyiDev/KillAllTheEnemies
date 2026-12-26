@@ -11,7 +11,7 @@ local data: TData.TGun = {
 	Icon = EIcons.WeaponLightningStaff,
 	Rarity = "Legendary",
 	Tier = 3,
-	Price = 12000,
+	Price = 8000,
 	IsBlackMarket = true,
 	Kinds = { "Lightning" },
 	-- Placed by Balance.md section 3. Its worth is the crowd: four jumps at 60% of the bolt and every 6th cast a

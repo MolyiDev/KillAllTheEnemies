@@ -2,9 +2,10 @@
 -- the places the map keeps for what drills in and out (Workspace.Arena.Places; tools/maps/places.luau), a shaft under the
 -- floor and one over the roof, shut by Lids of the rock's own look (Arena.Bores and its Ceiling's; tools/maps/bores.luau). A
 -- drill coming through hides the Lids over its place and shows the hole's model in the shaft (Models.Events.BoreHole<Kind>, one mesh for both,
--- turned over for the roof): the floor heaves up round the mouth (brokenRim), the cut rock hot and then cooling. The roof's stays open for
--- the run; the floor's lets nobody onto it from its machine starting down it, stands open a while, and then the broken
--- floor falls back in and stays so. boreFx calls it and has everything it throws.
+-- turned over for the roof): the floor heaves up round the mouth (brokenRim), the cut rock hot and then cooling. The floor's
+-- lets nobody onto it from its machine starting down it, stands open a while, and then the broken floor falls back in.
+-- STAYS seconds after that (a roof's: after it is cold) the hole and all it threw go at once, the first time they are off
+-- this player's screen, and the rock is as it was (the user, 2026-12-25). boreFx calls it and has everything it throws.
 -- Under a rock roof a hole can be made anywhere else too (Make: the missions' and the events' machines and crystals, which
 -- come at random spots): the rock is cut as it opens (rockCut) where a kept place hides its Lids. Four kinds are only ever
 -- made for what drills or tears (VFX.md 123; Assets/models/Events/BurstHole):
@@ -16,7 +17,7 @@
 --     back in soon after Leave.
 --   Den and DenGem, the T-Rex's own in the dig's floor (floor alone, its story scenes'): plain rock, or his green crystal in it,
 --     and by what must be left clear of its debris: DenWay the way he dragged himself in, DenOut and DenGemOut the ground
---     his feet come down on. A map with a sky has these too.
+--     his feet come down on. A map with a sky has these too. They stay until their scene, or what it left, is put away.
 -- boreFx opens the last two with what they throw (Tear, Erupt, Swallow).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
@@ -25,6 +26,7 @@ local brokenRim = require(script.Parent.brokenRim)
 local rockCut = require(script.Parent.rockCut)
 local holeWalls = require(script.Parent.holeWalls)
 local fxBudget = require(script.Parent.Parent.Parent.GlobalClient.Utils.fxBudget)
+local viewEdges = require(script.Parent.Parent.Parent.GlobalClient.Utils.viewEdges)
 local megaDrillTune = require(ReplicatedStorage.Shared.Utils.megaDrillTune)
 
 local boreHoles = {}
@@ -54,7 +56,11 @@ local Tune = table.freeze({
 	WALL_OUT = 0.4,
 	-- A hole's debris reaches into another's this near, middle to middle.
 	BESIDE = 26,
-	-- Holes made stay for the run, the oldest shut again past this many.
+	-- A hole that is over is there this much longer, and then until nobody here sees it: all it threw lies within SPREAD
+	-- times its mouth's reach.
+	STAYS = 10,
+	SPREAD = 3,
+	-- The oldest made is shut again past this many.
 	MOST_MADE = 36,
 	-- One stood there open (Stand) was broken this long ago: all it threw lies still.
 	LONG_AGO = 60,
@@ -95,7 +101,8 @@ export type TKind = {
 	Model: string?,
 	-- Whether nobody is let onto it from the moment it opens: what stands in it is no machine with a skid.
 	IsKept: boolean?,
-	-- Whether it throws nothing of its own as it stands and as its floor falls back: its scene throws all that is seen.
+	-- Whether it throws nothing of its own as it stands and as its floor falls back: its scene throws all that is seen, and
+	-- has it put away.
 	IsBare: boolean?,
 }
 local function drilled(mouth: number, shaft: number, deep: number, open: number, light: number): TKind
@@ -467,6 +474,13 @@ local function shut(mouth: TMouth?)
 	if mouth.Cut then rockCut.Shut(mouth.Cut) end
 end
 
+-- The floor's side of `hole` as before anything came through it.
+local function resetFloor(hole: THole)
+	hole.LeftAt, hole.FilledAt, hole.PlugUnder = nil, nil, -1
+	hole.IsLeaving = false
+	holeWalls.Drop(hole.Walls)
+end
+
 -- `hole` is breaking open: whatever other hole reaches into its square is rock again, in the frame this one bursts. A place's
 -- can open again; one made is done with.
 local function shutOverlapping(hole: THole, mouth: TMouth)
@@ -483,9 +497,7 @@ local function shutOverlapping(hole: THole, mouth: TMouth)
 			other.Roof = new
 		else
 			other.Floor = new
-			other.LeftAt, other.FilledAt, other.PlugUnder = nil, nil, -1
-			other.IsLeaving = false
-			holeWalls.Drop(other.Walls)
+			resetFloor(other)
 		end
 	end
 end
@@ -534,6 +546,61 @@ local function unmake(index: number)
 	holeWalls.Drop(hole.Walls)
 	shut(hole.Floor)
 	shut(hole.Roof)
+end
+
+-- An open mouth of one of the map's places shut, its model kept out of the world for the next to come there.
+local function park(mouth: TMouth)
+	if mouth.Rim then brokenRim.Reset(mouth.Rim) end
+	show(mouth.Plug, nil)
+	if mouth.Model then mouth.Model.Parent = nil end
+	for _, lid in mouth.Lids do
+		lid.LocalTransparencyModifier = 0
+	end
+	mouth.IsOpen = false
+	mouth.HotAt, mouth.Heat = -math.huge, -1
+end
+
+-- Whether an open mouth has been over for STAYS seconds, and nothing of it is on this screen.
+local function isDone(hole: THole, mouth: TMouth): boolean
+	local kind = KINDS[hole.Kind]
+	local overAt
+	if mouth == hole.Roof then
+		overAt = mouth.HotAt + Tune.HOLD + kind.Cool
+	else
+		local filledAt = hole.FilledAt
+		if not filledAt then return false end
+		overAt = filledAt + Tune.FILL
+	end
+	if clock < overAt + Tune.STAYS then return false end
+	return viewEdges.IsOff(mouth.Frame.Position, kind.Mouth * Tune.SPREAD)
+end
+
+-- One mouth that is done put away, the rock whole again there: laying it again is one's share of a frame.
+local function clearOne()
+	for index, hole in holes do
+		if KINDS[hole.Kind].IsBare then continue end
+		local floor, roof = hole.Floor, hole.Roof
+		local mouth = if floor
+				and floor.IsOpen
+				and isDone(hole, floor)
+			then floor
+			elseif roof and roof.IsOpen and isDone(hole, roof) then roof
+			else nil
+		if not mouth then continue end
+		if mouth == floor then resetFloor(hole) end
+		if not hole.IsMade then
+			park(mouth)
+			return
+		end
+		shut(mouth)
+		if mouth == floor then
+			hole.Floor = nil
+		else
+			hole.Roof = nil
+		end
+		if not hole.Floor and not hole.Roof then table.remove(holes, index) end
+		return
+	end
 end
 
 -- Whether a square of `half` about `at`, in the roof, the floor or both, reaches into `hole`'s.
@@ -770,6 +837,15 @@ function boreHoles.Step(
 		stepHeat(floor, kind, shedding)
 		if filledAt then stepPlug(hole, floor, filledAt) end
 	end
+	clearOne()
+end
+
+-- Whether any is open: it still cools, fills or waits to be put away once what made it is gone.
+function boreHoles.IsAnyOpen(): boolean
+	for _, hole in holes do
+		if hole.Floor and hole.Floor.IsOpen or hole.Roof and hole.Roof.IsOpen then return true end
+	end
+	return false
 end
 
 -- Every hole shut again, as before anything drilled (a match starting over).

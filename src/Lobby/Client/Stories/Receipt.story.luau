@@ -298,6 +298,7 @@ local function bench(target: Frame, label: string, moment: string, isOffline: bo
 		Receipt.Build(state :: any, receipt, {
 			Press = function() end,
 			Continue = function() end,
+			Equip = function() end,
 		}),
 	})
 	if isOffline then swapImages(root) end

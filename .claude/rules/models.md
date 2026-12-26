@@ -23,8 +23,8 @@ paths:
   horde enemy is R6's parts at R6's size, square-edged with the round head as eight flats of four pixels and soft normals (the lean pass, Models.md 120), sculpted where its design has a
   thing (a brow and jaws on the head, cloth proud of the flesh, a hole with what is in it), the paint restrained, no
   spikes or claws** (Models.md 92, whose method comes first, and Textures.md 4, "An R6 horde enemy": never
-  a body of its own, never bare boxes or a face of paint alone, never limbs thinned to fit under cloth; up to 1,000
-  triangles). A new one starts from `Assets/models/Enemies/Zombie/zombie.py`, whose head, jaw, torso, arms and legs
+  a body of its own, never bare boxes or a face of paint alone, never limbs thinned to fit under cloth; **350 to 370
+  triangles, one budget for all** (Models.md 141: read it before any enemy)). A new one starts from `Assets/models/Enemies/Zombie/zombie.py`, whose head, jaw, torso, arms and legs
   swap (`DESIGNS`); **"variants" asked for are whole different designs, each finished as if it ships**; before one
   is shown: every build check, `cross`, `unseen.py`, the FBX read back, and each new piece seen in Blockbench from
   over and under it (it and the game draw one side of a face, the offline renders both). **How its pieces MEET is

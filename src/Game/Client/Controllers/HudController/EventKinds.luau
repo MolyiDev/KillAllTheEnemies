@@ -51,7 +51,7 @@ local EventKinds: { [string]: TKind } = table.freeze({
 	MissionBossNext = table.freeze({
 		Icon = EIcons.MeteorCrystal,
 		Accent = Palette.Green,
-		Words = Translate.Mark("NOW KILL THE BOSS!"),
+		Words = Translate.Mark("NOW DEFEAT THE BOSS!"),
 		End = "Won",
 		Power = ERarities.Mythic,
 	}),
@@ -71,7 +71,7 @@ local EventKinds: { [string]: TKind } = table.freeze({
 	MissionDrillBossNext = table.freeze({
 		Icon = EIcons.MegaDrill,
 		Accent = Palette.Green,
-		Words = Translate.Mark("NOW KILL THE BOSS!"),
+		Words = Translate.Mark("NOW DEFEAT THE BOSS!"),
 		End = "Won",
 		Power = ERarities.Mythic,
 	}),
@@ -91,7 +91,7 @@ local EventKinds: { [string]: TKind } = table.freeze({
 	MissionBravoBossNext = table.freeze({
 		Icon = EIcons.BravoHead,
 		Accent = Palette.Green,
-		Words = Translate.Mark("NOW KILL THE BOSS!"),
+		Words = Translate.Mark("NOW DEFEAT THE BOSS!"),
 		End = "Won",
 		Power = ERarities.Mythic,
 	}),
@@ -99,7 +99,7 @@ local EventKinds: { [string]: TKind } = table.freeze({
 	MissionTRexOn = table.freeze({
 		Icon = EIcons.CrystalTRex,
 		Accent = REX_ACCENT,
-		Words = Translate.Mark("BREAK HIS ARMOR"),
+		Words = Translate.Mark("BREAK ITS ARMOR"),
 	}),
 	MissionTRexDone = table.freeze({
 		Icon = EIcons.CrystalTRex,
@@ -111,7 +111,7 @@ local EventKinds: { [string]: TKind } = table.freeze({
 	TRexCracked = table.freeze({
 		Icon = EIcons.CrystalTRex,
 		Accent = REX_ACCENT,
-		Words = Translate.Mark("HE WILL BE BACK"),
+		Words = Translate.Mark("IT WILL BE BACK"),
 		End = "Won",
 		Power = ERarities.Epic,
 	}),

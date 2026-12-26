@@ -37,3 +37,5 @@ paths:
   (`GameOld.rbxl`, `LobbyOld.rbxl` in Vinegar's `Documents/KillAllTheMonsters`: every script as a file, `_tree.txt`,
   `_assets.txt`): grep them instead of reading scripts through the Studio MCP; regenerate with
   `tools/oldplaces/dump.luau`. `research/Review-*.md` review what to port.
+- **New clips or sounds before a LIVE publish: `python3 tools/grant_live.py` (what is new), then `--go`** with the Lobby, Game and AFK Studios open. Before a test publish it is `tools/grant_test.py`. One group owning both
+  the game and the asset was not enough in the test universe: a refused clip leaves a monster standing still. A grant is permanent; the user's yes for everything the game uses: 2026-12-25.

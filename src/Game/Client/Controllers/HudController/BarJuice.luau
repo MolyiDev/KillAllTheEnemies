@@ -67,6 +67,8 @@ export type TChipLook = {
 	Life: number,
 	-- The share of the bar the chips are born across, centred on the cut: nil for a point.
 	Spread: number?,
+	-- Chips that are pictures, near white and tinted (BossArmor.CHIPS), each lying its own way: nil for squares.
+	Pictures: { Image: string, Cells: { { Offset: Vector2, Rect: Vector2 } } }?,
 	-- A source of the bar's colour where it was cut.
 	Color: () -> Color3,
 }
@@ -282,19 +284,35 @@ function BarJuice.Chips(state: Types.THudState, track: Types.TBarTrack, look: TC
 				return math.clamp((state.Now() - at) / current.Life, 0, 1)
 			end)
 
+			local color: any = if index % 3 == 0 then Palette.White else lifted
+			local function transparency(): number
+				local t = age()
+				if t <= 0 or t >= 1 then return 1 end
+				local fade = math.clamp((t - (1 - CHIP_FADE_SHARE)) / CHIP_FADE_SHARE, 0, 1)
+				return fade * fade
+			end
+			local face: { [string]: any } = { BackgroundColor3 = color, BackgroundTransparency = transparency }
+			local pictures = look.Pictures
+			if pictures then
+				local cell = pictures.Cells[(index - 1) % #pictures.Cells + 1]
+				face = {
+					BackgroundTransparency = 1,
+					Image = pictures.Image,
+					ImageRectOffset = cell.Offset,
+					ImageRectSize = cell.Rect,
+					ImageColor3 = color,
+					ImageTransparency = transparency,
+					Rotation = math.floor(360 * hash(salt)),
+				}
+			end
+
 			count += 1
-			chips[count] = create("Frame")({
+			chips[count] = create(if pictures then "ImageLabel" else "Frame")({
 				Name = "Chip",
 				AnchorPoint = Vector2.new(0.5, 0.5),
 				BorderSizePixel = 0,
 				ZIndex = 8,
-				BackgroundColor3 = if index % 3 == 0 then Palette.White else lifted,
-				BackgroundTransparency = function()
-					local t = age()
-					if t <= 0 or t >= 1 then return 1 end
-					local fade = math.clamp((t - (1 - CHIP_FADE_SHARE)) / CHIP_FADE_SHARE, 0, 1)
-					return fade * fade
-				end,
+				face,
 				Size = function()
 					local side = math.max(math.round(look.Size * (1 - 0.6 * age())), 1)
 					return UDim2.fromOffset(side, side)

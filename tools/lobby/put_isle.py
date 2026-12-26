@@ -2,7 +2,7 @@
 """The planet's uploaded pictures (the dig's island: Assets/models/Lobby/Planet/isle.py) onto what a place already holds,
 its meshes left as they are:
 
-    lobby, afk   Workspace.Planet's ground and sky; and in the lobby, which alone has it, Models.MissionLight's four
+    lobby, afk   Workspace.Planet's ground and sky; and Models.MissionLight's four
                  lights and the mission map's own MapGlobe and MapClouds (made from the planet's own parts)
     game         ReplicatedStorage.Models.Planet and PlanetSpread's shells
 

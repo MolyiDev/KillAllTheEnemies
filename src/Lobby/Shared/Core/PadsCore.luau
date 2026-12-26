@@ -62,8 +62,8 @@ PadsCore.CHOOSE_MOST = 90
 -- What a host who asks to buy a mission is given for Roblox's dialog, asked before CHOOSE_MOST is up: taken off the pad
 -- under it, they would not see what they paid for open.
 PadsCore.BUY_SECONDS = 60
--- Seconds from the host starting the party to the teleport, and what it drops to once the pad is full or the host
--- presses START NOW (shown while more than that is left).
+-- Seconds from the host making the party to its launch, and what is left of them once the pad is full. START NOW
+-- launches at once, and hides for those last few.
 PadsCore.COUNTDOWN_SECONDS = 15
 PadsCore.FULL_COUNTDOWN_SECONDS = 3
 -- What the host's one press a party adds. A party that fills after it keeps its time.

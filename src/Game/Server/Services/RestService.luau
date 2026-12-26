@@ -4,6 +4,10 @@
 -- runs out or as soon as everybody has chosen (sat in a pod, or sent theirs back): the full pods lift off, the run goes
 -- on for the rest. A player can extract alone. Only the host pauses it: the party's host from the lobby's pad, or with
 -- them gone (or no pad, Studio), whoever has been in the match longest.
+--
+-- The first rest with Rescue Bravo's four all out begins with their group hug (bravoHug, the clients' ReunionController):
+-- the match is held for it, and the pods and the stall come once it lets go, run out or skipped. A boss's own ending is
+-- long over by then: his rest is owed by his death, which waits for it (StoryScenesService).
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -11,14 +15,20 @@ local ServerScriptService = game:GetService("ServerScriptService")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local Signal = require(ReplicatedStorage.Packages.Signal)
 local Network = require(ServerScriptService.GlobalServer.Network)
+local NetworkMeta = require(ServerScriptService.GlobalServer.NetworkMeta)
 local AnalyticsEventsService = require(ServerScriptService.GlobalServer.Services.AnalyticsEventsService)
+local CutsceneService = require(script.Parent.CutsceneService)
 local MissionsService = require(script.Parent.MissionsService)
 local PodService = require(script.Parent.PodService)
 local RoundService = require(script.Parent.RoundService)
 local StallService = require(script.Parent.StallService)
+local Troopers = require(script.Parent.MissionsService.Troopers)
+local arenaMap = require(script.Parent.Parent.Utils.arenaMap)
+local PodCore = require(ReplicatedStorage.Shared.Core.PodCore)
 local RestCore = require(ReplicatedStorage.Shared.Core.RestCore)
 local StallCore = require(ReplicatedStorage.Shared.Core.StallCore)
 local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
+local bravoHug = require(ReplicatedStorage.Shared.Utils.bravoHug)
 local TPlayerEvents = require(ReplicatedStorage.Types.Events.TPlayerEvents)
 
 local ServerNetworkRest = Network.Server.Rest
@@ -58,9 +68,14 @@ local bossesBeaten = 0
 local choices: { [Player]: number } = {}
 -- The players the pods are taking home; nil with no extraction on.
 local extracting: { Player }? = nil
+-- The hug before a rest: game seconds until it begins (nil: none owed), whether it holds the match now, the rest waiting on
+-- it, and whether this run has had it.
+local hugIn: number? = nil
+local isHugging = false
+local hasHugged = false
 
 function RestService.IsResting(): boolean
-	return isResting or extracting ~= nil
+	return isResting or extracting ~= nil or hugIn ~= nil or isHugging
 end
 
 -- Who may pause, the rest's timer and the whole match from Roblox's menu (PauseService): the pad's host while here,
@@ -126,7 +141,7 @@ local function finish()
 
 	extracting = leaving
 	RestService.OnExtract:Fire(leaving, bossesBeaten)
-	PodService.Extract(leaving)
+	PodService.Extract(leaving, if Troopers.IsWhole() then Troopers else nil)
 end
 
 -- The console's `win`: everybody here is taken out now, as if all had picked EXTRACT, paid for the bosses beaten so
@@ -138,12 +153,14 @@ function RestService.ExtractAll(): boolean
 	StallService.Close()
 	isResting = false
 	isPaused = false
+	-- Before the scene that takes them out ends the hug's: no rest opens under it.
+	hugIn, isHugging = nil, false
 	table.clear(choices)
 
 	bossesBeaten = RoundService.BossesBeaten()
 	extracting = players
 	RestService.OnExtract:Fire(players, bossesBeaten)
-	PodService.Extract(players)
+	PodService.Extract(players, if Troopers.IsWhole() then Troopers else nil)
 	return true
 end
 
@@ -179,7 +196,7 @@ end
 -- The trader robot's stall stands where the map places it, its floor held before the pods come down by the squad; on a
 -- map that places none it finds open floor clear of them after. The rest is longer while it stands (StallCore), for
 -- shopping.
-local function start()
+local function open()
 	isResting = true
 	cutFrom = nil
 	isPaused = false
@@ -194,9 +211,59 @@ local function start()
 	sendTimer()
 end
 
+-- Plays the hug for everybody now, the match held under it; false where it has no place or nobody has a body.
+local function playHug(): boolean
+	if not bravoHug.PLACES[arenaMap.Placed() or ""] then return false end
+	local players: { Player } = {}
+	for _, player in arrivals do
+		if player.Character then table.insert(players, player) end
+	end
+	if #players == 0 then return false end
+	NetworkMeta.Server.Missions.BravoHug.FireAll(players)
+	CutsceneService.Play(bravoHug.SECONDS, PodCore.SKIP_FADE_SECONDS)
+	return true
+end
+
+-- The console's `mission scene`: the hug by itself, whoever is out, the match going on as it was after it. Returns why not,
+-- nil when it plays.
+function RestService.ShowHug(): string?
+	if RestService.IsResting() then return "Not during the rest." end
+	if CutsceneService.IsPlaying() or TimeCore.IsPaused then return "The match is stopped: let it go first." end
+	return if playHug() then nil else "It has no place on this map, or nobody has a body."
+end
+
+local function start()
+	if Troopers.IsWhole() and not hasHugged and bravoHug.PLACES[arenaMap.Placed() or ""] then
+		hasHugged = true
+		hugIn = bravoHug.AFTER
+		return
+	end
+	open()
+end
+
+-- The hug's turn, and the rest's once it is over. Asked of the scene each frame, never hung on its end: a scene the clocks
+-- let go of (TimeCore.Reset) ends with no word, and another taking its place holds the rest for that one too.
+local function stepHug(dt: number)
+	local left = hugIn
+	if left then
+		left -= TimeCore.GetDeltaTime(dt)
+		hugIn = left
+		if left > 0 or CutsceneService.IsPlaying() then return end
+		hugIn = nil
+		isHugging = playHug()
+		if not isHugging then open() end
+		return
+	end
+	if not isHugging or CutsceneService.IsPlaying() then return end
+	isHugging = false
+	open()
+end
+
 -- A run reset mid-rest (PLAY AGAIN, Studio's loop) starts with none.
 function RestService.Reset()
 	isResting = false
+	if isHugging then CutsceneService.Drop() end
+	hugIn, isHugging, hasHugged = nil, false, false
 	extracting = nil
 	table.clear(choices)
 	StallService.Close()
@@ -269,6 +336,7 @@ end)
 
 -- On the game clock: an upgrade hand being picked holds it with the rest of the match.
 RunService.Heartbeat:Connect(function(dt: number)
+	stepHug(dt)
 	if not isResting then return end
 	PodService.Step()
 	if isPaused then

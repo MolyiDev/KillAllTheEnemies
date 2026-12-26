@@ -3,11 +3,12 @@ local EEnemiesIds = require(ReplicatedStorage.Types.Enums.Data.EEnemiesIds)
 local EStoryScenes = require(ReplicatedStorage.Types.Enums.EStoryScenes)
 local TData = require(ReplicatedStorage.Types.TData)
 
--- Rescue Bravo (PlanMissions.md section 2): not built yet. The third chapter, after the drill.
+-- Rescue Bravo (MissionsService/Kinds/Bravo): marked monsters carry the breaker's key, and it opens the four's crystals
+-- one by one. The third chapter, after the drill.
 local data: TData.TMission = {
 	Id = 4,
 	Name = "Bravo",
-	Enabled = false,
+	Enabled = true,
 	Title = { "RESCUE", "BRAVO" },
 	Short = "BRAVO",
 	Goal = "Free the four troopers. They fight with you.",

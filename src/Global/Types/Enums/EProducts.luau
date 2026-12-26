@@ -71,6 +71,9 @@ return table.freeze({
 	Donate1000000 = 3748271362,
 	-- One more outfit slot in the lobby's locker (EquipmentCore.OUTFITS), bought again for each, 49 Robux.
 	OutfitSlot = 3741757709,
+	-- One more slot on the emote wheel (EmotesCore.SLOTS), bought again for each, 49 Robux
+	-- (tools/shop/create_emote_slot.py).
+	EmoteSlot = 3751760154,
 	-- The HUD's buy-all items: heal and revive the whole squad (29 Robux), kill every enemy alive, a boss too (49).
 	HealAll = 3734121481,
 	NukeAll = 3734121479,
@@ -106,4 +109,20 @@ return table.freeze({
 	GiftExtraBrew = 3735413177,
 	GiftLevelPass = 3739864146,
 	GiftColors = 3741012386,
+	-- One more slot of the locker or the emote wheel, and the black market's weapons, for somebody else
+	-- (tools/shop/create_gifts.py).
+	GiftOutfitSlot = 3752259374,
+	GiftEmoteSlot = 3752259417,
+	GiftMarketFireball = 3752259441,
+	GiftMarketHandCrossbow = 3752259481,
+	GiftMarketSpatula = 3752259513,
+	GiftMarketWhip = 3752259546,
+	GiftMarketBoombox = 3752259583,
+	GiftMarketDiceCup = 3752259609,
+	GiftMarketFreezeRay = 3752259646,
+	GiftMarketLightningStaff = 3752259679,
+	GiftMarketElectricGuitar = 3752259712,
+	GiftMarketHarpoonGun = 3752259739,
+	GiftMarketLaserCannon = 3752259770,
+	GiftMarketEyeBook = 3752259802,
 })

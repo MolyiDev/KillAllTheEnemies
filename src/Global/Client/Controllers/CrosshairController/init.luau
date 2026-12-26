@@ -138,7 +138,7 @@ local function updateFrame()
 			or UserInputService.MouseEnabled
 			or CameraController.IsPadAim()
 	-- A screen that freed the mouse has Roblox's pointer on it instead.
-	local isVisible = isShown and hasAim and not CameraController.IsMouseFreed()
+	local isVisible = isShown and hasAim and not CameraController.IsMouseFreed() and not CameraController.IsPointing
 	state.IsVisible(isVisible)
 	local focus = WeaponController.Focus
 	if focus ~= focusDim() then

@@ -8,14 +8,19 @@ local StarterPlayer = game:GetService("StarterPlayer")
 local Signal = require(ReplicatedStorage.Packages.Signal)
 local NetworkMeta = require(StarterPlayer.StarterPlayerScripts.GlobalClient.NetworkMeta)
 local CoinsController = require(script.Parent.Parent.Parent.CoinsController)
+local DialogueController = require(script.Parent.Parent.Parent.DialogueController)
 local EdgeMarkController = require(script.Parent.Parent.Parent.EdgeMarkController)
 local EnemiesController = require(script.Parent.Parent.Parent.EnemiesController)
 local CameraController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.CameraController)
 local DamageNumbersController =
 	require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.DamageNumbersController)
+local UiFade = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiFade)
 local bravoAllies = require(script.Parent.Parent.Parent.Parent.Utils.bravoAllies)
+local BravoStage = require(script.Parent.Parent.Parent.Parent.Utils.bravoHome.Stage)
 local breakerShow = require(script.Parent.Parent.Parent.Parent.Utils.breakerShow)
 local fovPunch = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.fovPunch)
+local dapRays = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.dapRays)
+local warmAssets = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.warmAssets)
 local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
 local EnemiesCore = require(ReplicatedStorage.Shared.Core.EnemiesCore)
 local Components = require(ReplicatedStorage.GlobalShared.ECS.Components)
@@ -27,11 +32,17 @@ local breakerTune = require(ReplicatedStorage.Shared.Utils.breakerTune)
 local getCharacterEntityFromPlayer =
 	require(ReplicatedStorage.GlobalShared.Utils.Functions.getCharacterEntityFromPlayer)
 local TutorialCore = require(ReplicatedStorage.Shared.Core.TutorialCore)
+local bravoOut = require(ReplicatedStorage.Shared.Utils.bravoOut)
+local EEnemiesIds = require(ReplicatedStorage.Types.Enums.Data.EEnemiesIds)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 
 local ServerNetworkMissions = NetworkMeta.Server.Missions
 local LocalPlayer = Players.LocalPlayer
 local PIECES = breakerTune.PIECES
+local CharactersQuery = World:query(Components.HumanoidRootPart):with(Tags.Character, Tags.Alive):cached()
+local GiantsQuery = EnemyWorld:query(Components.InstanceId, Components.Data):cached()
+local HEAD_UP = Vector3.new(0, 1.5, 0)
+local KANE, DOC = 2, 4
 
 -- The mission's own blue (Data/Missions/Bravo's Accent).
 local ACCENT = Color3.fromRGB(89, 191, 255)
@@ -58,6 +69,17 @@ Bravo.Bar = {
 Bravo.OnStarted = Signal.new()
 Bravo.OnEnded = Signal.new()
 
+-- Kane and Doc's palms met: the squad is whole.
+Bravo.OnReunited = bravoAllies.OnDap
+
+-- Each one's colour on the radio, by number (TutorialCore.BRAVO; the tutorial's own).
+local MARKS = table.freeze({
+	Color3.fromRGB(255, 200, 60),
+	Color3.fromRGB(255, 110, 70),
+	Color3.fromRGB(90, 230, 255),
+	Color3.fromRGB(110, 230, 120),
+})
+
 local bar = Bravo.Bar
 local lastFrameAt = os.clock()
 -- The bodies lit and marked as carriers, by instance id, each with its mark's key.
@@ -73,6 +95,34 @@ Context.RootOf = function(): BasePart?
 	return if entity and World:has(entity, Tags.Alive) then World:get(entity, Components.HumanoidRootPart) else nil
 end
 
+local function noBar(): number
+	return 0
+end
+
+local SceneContext = BravoStage.Context
+SceneContext.Shake = CameraController.Shake
+SceneContext.Punch = fovPunch.Punch
+-- What one of them says as they come out: over the radio, wherever this player is, over the HUD. In a cutscene (`isAlone`)
+-- its controller has told the radio where its lines stand.
+SceneContext.Say = function(who: number, text: string, mood: string?, isAlone: boolean?)
+	if not isAlone then
+		if UiFade.IsHidden() then return end
+		DialogueController.Begin(noBar, true)
+	end
+	if who == 0 then
+		DialogueController.Goober(text, mood :: any)
+		return
+	end
+	DialogueController.Bravo(text, who, TutorialCore.BRAVO[who], MARKS[who], mood)
+end
+SceneContext.Heads = function(): { Vector3 }
+	local heads = {}
+	for _, root in CharactersQuery do
+		table.insert(heads, root.Position + HEAD_UP)
+	end
+	return heads
+end
+
 -- The top of body `instanceId`'s head, nil while it is not known here.
 local function topOf(instanceId: number): Vector3?
 	local feet = EnemiesController.GetPosition(instanceId)
@@ -83,6 +133,22 @@ local function topOf(instanceId: number): Vector3?
 end
 Context.TopOf = topOf
 bravoAllies.WhereIs = EnemiesController.GetPosition
+
+-- The big one the ray's strike brought up, still standing by Kane's crystal: Doc comes out facing it.
+local function findGiant()
+	local crystal = breakerShow.SpireOf(KANE)
+	local nearest, least = nil, bravoOut.GIANT_REACH
+	if not crystal then return end
+	for _, instanceId, data in GiantsQuery do
+		if data.Id ~= EEnemiesIds.StoneColossus then continue end
+		local at = EnemiesController.GetPosition(instanceId)
+		local away = if at then (at - crystal).Magnitude else math.huge
+		if away < least then
+			nearest, least = at, away
+		end
+	end
+	if nearest then bravoAllies.Giant(nearest) end
+end
 
 local function start()
 	if bar.IsUp then return end
@@ -130,12 +196,13 @@ ServerNetworkMissions.BravoSet.On(
 		pieces: number
 	)
 		breakerShow.Set(crystals, yaws, at, yaw, left, freed, pieces)
-		local places, shut = {}, {}
-		for who, feet in crystals do
-			places[who] = TutorialCore.BravoCaught(who, feet, yaws[who])
+		-- The dap's ink frames are up for three of the screen's: fetched as they show, they would never be seen.
+		warmAssets.Set("Dap", dapRays.Templates(), {}, {})
+		local shut = {}
+		for who in crystals do
 			shut[who] = not bit32.btest(freed, bit32.lshift(1, who - 1))
 		end
-		bravoAllies.Hang(places, shut)
+		bravoAllies.Hang(bravoOut.Site(crystals, yaws, at), shut)
 		bar.Places[1].Health = pieces / PIECES
 	end
 )
@@ -169,6 +236,7 @@ ServerNetworkMissions.BravoOpening.On(function(who: number, since: number)
 		unmark(instanceId, "Gone")
 	end
 	breakerShow.Opening(who, since)
+	bravoAllies.Opening(who, since)
 	bar.Rescue = EWord.Hold
 	bar.Places[1].Health = 1
 	start()
@@ -185,11 +253,15 @@ ServerNetworkMissions.BravoOpening.On(function(who: number, since: number)
 	})
 end)
 
-ServerNetworkMissions.BravoRaised.On(breakerShow.Raised)
+ServerNetworkMissions.BravoRaised.On(function(who: number, spots: { Vector3 }, isBig: boolean)
+	breakerShow.Raised(who, spots, isBig)
+	if isBig and spots[1] then bravoAllies.Giant(spots[1]) end
+end)
 
 ServerNetworkMissions.BravoFreed.On(
 	function(who: number, takers: { Player }, golds: { number }, isLast: boolean, speed: number)
 		opening = nil
+		if who == DOC then findGiant() end
 		bravoAllies.Out(who)
 		local middle = breakerShow.Freed(who, isLast, speed)
 		EdgeMarkController.End(CRYSTAL_MARK, "Done")

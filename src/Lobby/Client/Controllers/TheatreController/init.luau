@@ -17,6 +17,7 @@ local enemyImpacts = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Util
 local stepFx = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.stepFx)
 local thrownPieces = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.thrownPieces)
 local warmAssets = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.warmAssets)
+local RangeController = require(script.Parent.RangeController)
 local ShopController = require(script.Parent.ShopController)
 local Parts = require(script.Parent.ShopController.Parts)
 local Show = require(script.Parent.ShopController.Stage.Show)
@@ -469,7 +470,8 @@ end
 -- 2 ms of every frame of every screen. Held, never taken down: setting it up again would hitch as the screen shuts.
 -- Returns whether it is held.
 local function isHeld(now: number): boolean
-	if BlurController.IsBlurred() ~= isCovered then
+	-- Not every screen blurs what is behind it (the settings, the donations).
+	if (RangeController.IsCovered() or BlurController.IsBlurred()) ~= isCovered then
 		isCovered = not isCovered
 		coveredAt = now
 		if phase == "Playing" then Case.Frost(case, isCovered, now) end

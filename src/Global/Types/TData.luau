@@ -319,7 +319,8 @@ export type TEnemy = {
 	MostAlive: number?,
 	IsBoss: boolean?,
 	-- The type (an EEnemiesIds) it is another version of, for a boss a mission changes (the Broken and the Crystal T-Rex):
-	-- everything that counts, pays, drops or lists by type goes by that one (DataCore.KindOf). nil: a type of its own.
+	-- the orders, the drops and the titles go by that one (DataCore.KindOf); its card on the index and its kills there are
+	-- its own (IndexCore). nil: a type of its own.
 	VersionOf: number?,
 	-- It comes on set rounds (SpawnWeight 0); nil for one the waves draw.
 	Visits: TEnemyVisits?,
@@ -1214,6 +1215,8 @@ export type TAbility = {
 	CostStepGrowth: number?,
 	-- Seconds between two casts. An ultimate has none: it fills from kills (ChargeKills).
 	Cooldown: number?,
+	-- The kills by abilities, in the first ten waves, that fill an ultimate: any other kill charges less, and every kill
+	-- less in later waves (RoundCore.GetUltimateCharge).
 	ChargeKills: number?,
 	-- How far from the caster it reaches (flat studs): the throw, the cone's length, the beam's leash.
 	Range: number,
@@ -1563,12 +1566,64 @@ export type TEquipmentSlot = "Head" | "Torso" | "Legs" | "Accessory"
 export type TLookPlace = "Head" | "Torso" | "Legs" | "Extra" | "Aura" | "Movement"
 
 -- How a body moves, a Movement cosmetic's (TCosmetic.Movement): the Lich's glide, the Gargoyle's flight on its wings,
--- the Witch's broom, the Minotaur's bull run, the Mandrake's toad (BodyPoseController, rideFx, toadRide). Any class moves any way it owns.
-export type TMovement = "Glide" | "WingFlight" | "BroomRide" | "Stampede" | "ToadRide"
+-- the Witch's broom, the Minotaur's bull run, the Mandrake's toad (BodyPoseController, rideFx, toadRide), and the Animal Box's fox, turtle and
+-- snake (animalBox). Any class moves any way it owns.
+export type TMovement =
+	"Glide"
+	| "WingFlight"
+	| "BroomRide"
+	| "Stampede"
+	| "ToadRide"
+	| "GhostFox"
+	| "TurtleSurf"
+	| "SnakeBody"
 
 -- The aura an aura cosmetic (TCosmetic.Aura) draws on its wearer: the Lich's soul fire (doomFx) or a champion's, by its
--- board (championAura), or the Collector's toys (toyParade).
-export type TAuraKind = "Lich" | "Kills" | "Wave" | "Both" | "Donations" | "Collector"
+-- board (championAura), the Collector's toys (toyParade), or the Animal Box's bats (animalBox).
+export type TAuraKind = "Lich" | "Kills" | "Wave" | "Both" | "Donations" | "Collector" | "Bats"
+
+-- What gives an emote: everybody has it, a level reached, a mission's goal done, or an achievement, which pays it as a
+-- prize (PrizesCore.Emote).
+export type TEmoteSource = {
+	Kind: "Everybody" | "Level" | "Mission" | "Achievement",
+	Level: number?,
+	-- The mission's Name, the achievement's.
+	Mission: string?,
+	Achievement: string?,
+}
+
+-- An emote (EmotesCore; EmotesService says who plays what, EmotesController shows it), picked on the wheel.
+export type TEmote = {
+	Id: number,
+	-- The key saved in the profile: changing it renames it in every save.
+	Name: string,
+	-- false keeps it from players (DataCore's All).
+	Enabled: boolean,
+	-- What the wheel and its card call it.
+	Title: string,
+	Rarity: TRarity,
+	Description: string,
+	-- An EIcons id.
+	Icon: string,
+	-- Solo: played alone. Pair: its player waits with a hand out (EmotesCore.OFFER_SECONDS) for anybody near to answer,
+	-- whether they own it or not.
+	Kind: "Solo" | "Pair",
+	-- A dance or a pose of the Decoy's (a decoyPose name). One with no end is done over and over till its player walks off:
+	-- its Seconds are only the most.
+	Dance: string?,
+	-- Of one others near may join by the plate a hand held out has (COPY ME): the Id of what they play, from where its player
+	-- is in it to its end. That one is Enabled = false: never owned, never on a wheel.
+	Joins: number?,
+	-- Played (or its hand held out) on the move in the lobby; one without it ends as its player walks off, as all do in a run.
+	CanWalk: boolean,
+	-- How long it plays: a solo's whole length, a pair's from the hands meeting.
+	Seconds: number,
+	From: TEmoteSource,
+	-- What to do for it, as a locked one says on the wheel and in the locker.
+	Goal: string,
+	-- What the wheel says under it while it is pointed at, with {key} where the key held is said (UI/KeyWords).
+	LetGo: string,
+}
 
 -- What a piece adds in a match: a passive (PassivesCore.PASSIVES says what each is and how it is written).
 export type TEquipmentStat = TPassive
@@ -1608,6 +1663,9 @@ export type TCosmetic = {
 	Description: string,
 	-- Its accessories under ReplicatedStorage.Models.Equipment, as a piece's. Nil for an aura, which has no model.
 	ModelName: string?,
+	-- An Animal Box look's own name, drawn and moved by GlobalClient/Utils/animalBox off ReplicatedStorage.Models.AnimalBox, in place of a
+	-- ModelName. Its card draws its Picture.
+	Animal: string?,
 	-- Nil for a look with no model.
 	Material: TWornMaterial?,
 	-- An aura's (Place "Aura"): what it draws on its wearer.

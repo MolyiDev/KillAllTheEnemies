@@ -1,5 +1,5 @@
 -- The tutorial's calls on the screen, for rur: the goal under the top bar (TutorialController/Screens.Goal: GOAL
--- over FIND BRAVO, slammed in at 0.2 s; GoalWave a wave counted and won, GoalStand the charge's last seconds) and its three prompts (UI/Spotlight, as Utils/tutorialPrompt lights them), each
+-- over FIND BRAVO, slammed in at 0.2 s; GoalWave a wave counted and won, GoalStand the charge's last seconds, GoalHint how to shoot with its key drawn: F, or R2 on a Pad) and its three prompts (UI/Spotlight, as Utils/tutorialPrompt lights them), each
 -- on the real HUD's own card (the Hud story's, mounted beside it): Decoy (THE DECOY, scene 7), Barrel (the weapon card,
 -- the first wave's buy) and Cannon (the ULT card, scene 9), lit at 0.6 s, urgent from 2.2 s and taken at 3 s. Input:
 -- Keyboard, Pad, Touch, or Switch (keyboard, then the pad at 1.4 s, then touch at 1.9 s). A screen's pieces are moved
@@ -76,6 +76,16 @@ local GOALS: { [string]: { any } } = {
 			function(goal)
 				goal.Set("CLEAR THE WAVE 3/6")
 				goal.Fill(3, 6)
+			end,
+		},
+	},
+	GoalHint = {
+		{
+			0.2,
+			function(goal)
+				goal.Set("CLEAR THE WAVE 0/6")
+				goal.Fill(0, 6)
+				goal.Note(Translate.T("HOLD {key} TO SHOOT"))
 			end,
 		},
 	},
@@ -176,7 +186,7 @@ end
 
 local PAD_ART = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/keys/art/"
 -- The pad's glyphs, as the Hud story swaps them.
-for _, keyCode in { Enum.KeyCode.ButtonX, Enum.KeyCode.ButtonY, Enum.KeyCode.DPadDown } do
+for _, keyCode in { Enum.KeyCode.ButtonX, Enum.KeyCode.ButtonY, Enum.KeyCode.ButtonR2, Enum.KeyCode.DPadDown } do
 	SWAPS[KeyImages.GetForPad(keyCode)] = `{PAD_ART}{keyCode.Name}.png`
 end
 
@@ -217,7 +227,7 @@ end
 return {
 	vide = vide,
 	controls = {
-		Moment = { "Goal", "GoalWave", "GoalStand", "Decoy", "Barrel", "Cannon", "CannonOpen" },
+		Moment = { "Goal", "GoalWave", "GoalStand", "GoalHint", "Decoy", "Barrel", "Cannon", "CannonOpen" },
 		Input = { "Keyboard", "Pad", "Touch", "Switch" },
 		Before = false,
 	},
@@ -242,7 +252,9 @@ return {
 			local screens = if isBefore
 				then require(ReplicatedStorage:WaitForChild("ScreensBefore")) :: any
 				else Screens
-			local goal = screens.Goal()
+			Pad.IsActive(props.controls.Input() == "Pad")
+			Pad.IsTouch(props.controls.Input() == "Touch")
+			local goal = screens.Goal(vide.source(Enum.KeyCode.F), vide.source(Enum.KeyCode.ButtonR2))
 			if isBefore then
 				-- The goal as it was: a slam on every count, no bar, and what came next written over a goal done at once.
 				local plain = goal

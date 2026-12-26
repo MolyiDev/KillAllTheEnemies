@@ -6,6 +6,7 @@ local ServerScriptService = game:GetService("ServerScriptService")
 local EquipmentService = require(ServerScriptService.GlobalServer.Services.EquipmentService)
 local AbilitiesCore = require(ReplicatedStorage.GlobalShared.Core.AbilitiesCore)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
+local EmotesCore = require(ReplicatedStorage.GlobalShared.Core.EmotesCore)
 local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
 local LoadoutCore = require(ReplicatedStorage.GlobalShared.Core.LoadoutCore)
 local PotionsCore = require(ReplicatedStorage.GlobalShared.Core.PotionsCore)
@@ -20,7 +21,7 @@ export type TContext = {
 }
 
 -- What a grant paid. Gems: all of them, refunds and stand-ins included. Refund: the Gems paid for things held already
--- (a gun or a class owned, an outfit slot past the last). GunIds: the guns given, for the loadout's sync. Prizes: what was paid,
+-- (a gun or a class owned, a slot past the last). GunIds: the guns given, for the loadout's sync. Prizes: what was paid,
 -- merged, Gems paid in place of a thing counted as Gems.
 export type TPaid = {
 	Gems: number,
@@ -77,6 +78,19 @@ function prizes.Grant(profile: TProfile.TProfile, list: { PrizesCore.TPrize }, c
 				refund += slotGems
 			end
 			table.insert(given, prize)
+		elseif kind == "EmoteSlots" then
+			-- EmotesService sends the wheel as its layout changes.
+			for _ = 1, amount do
+				local save = profile.Emotes or {}
+				if EmotesCore.Open(save) then
+					profile.Emotes = save
+					continue
+				end
+				local slotGems = ShopCore.RobuxToGems(EmotesCore.SLOT_ROBUX)
+				gems += slotGems
+				refund += slotGems
+			end
+			table.insert(given, prize)
 		elseif kind == "Gun" then
 			local gun = LoadoutCore.ByName[prize.Name :: string]
 			if LoadoutCore.LevelOf(profile.Loadout.Owned, gun) then
@@ -102,10 +116,17 @@ function prizes.Grant(profile: TProfile.TProfile, list: { PrizesCore.TPrize }, c
 			table.insert(given, prize)
 		elseif kind == "Equipment" then
 			-- A piece has no Gems price, so one held already is nothing more. EquipmentService sends the new one.
-			EquipmentService.GivePiece(profile, prize.Name :: string, prize.IsEquipped)
+			EquipmentService.GivePiece(profile, prize.Name :: string)
 			table.insert(given, prize)
 		elseif kind == "Cosmetic" then
 			EquipmentService.GiveCosmetic(profile, prize.Name :: string)
+			table.insert(given, prize)
+		elseif kind == "Emote" then
+			local save = profile.Emotes or {}
+			local granted = save.Granted or {}
+			granted[prize.Name :: string] = true
+			save.Granted = granted
+			profile.Emotes = save
 			table.insert(given, prize)
 		end
 	end

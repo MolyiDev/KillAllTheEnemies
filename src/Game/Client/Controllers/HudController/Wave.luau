@@ -23,6 +23,7 @@ local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Pad = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Pad)
 local BossBar = require(script.Parent.BossBar)
+local EmoteButton = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.EmoteButton)
 local ViewButton = require(script.Parent.ViewButton)
 local storyRun = require(script.Parent.Parent.Parent.Utils.storyRun)
 local Types = require(script.Parent.Types)
@@ -83,6 +84,10 @@ local Layout = table.freeze({
 local SKIP_BLOCK_RIGHT = Layout.VOTES.X - Layout.VOTES_SIZE.X
 -- AUTO-SKIP is as wide as the two pieces over it. Keep it even: placed by its middle, an odd width lands on half a pixel.
 local AUTO_WIDTH = Layout.SKIP.X - SKIP_BLOCK_RIGHT
+-- The emotes' hand on a touch screen, STEP px right of the view button, each with its own reach for a finger: the view
+-- button keeps the band's middle while it is WIDE, the two share it down to PAIR, and under that (a 16:9 phone, a 4:3
+-- tablet) the hand stands left of HEAL ALL and NUKE ALL, this far from the screen's right and top.
+local HandLayout = table.freeze({ STEP = 126, WIDE = 356, PAIR = 246, SIDE = Vector2.new(420, 395) })
 
 -- His toggle's colours: a violet-edged track and a pale knob.
 local TRACK_EDGE = Color3.fromRGB(110, 90, 180)
@@ -337,7 +342,7 @@ local function plate(state: Types.THudState): ({ Instance }, () -> number)
 	end
 
 	local countTop = Layout.TOP + Layout.PREP_PLATE.Y + Layout.COUNT_GAP
-	local plateFrame = Panel({ Brackets = true, HasInsetLine = false }, {
+	local plateFrame = Panel({ HasInsetLine = false }, {
 		Name = "Plate",
 		AnchorPoint = Vector2.new(0.5, 0),
 		Position = UDim2.new(0.5, 0, 0, Layout.TOP),
@@ -706,9 +711,9 @@ local function autoSkip(state: Types.THudState, actions: Types.TActions): TextBu
 		Components.ButtonSounds,
 		create("UIScale")({ Scale = hand.Scale }),
 		Panel({
-			Stroke = function()
-				return Palette.EdgePink:Lerp(Palette.Pink, hand.Light())
-			end,
+			Stroke = Palette.EdgePink,
+			LitStroke = Palette.Pink,
+			Lit = hand.Light,
 			-- His dark drop shadow at rest, warming to a pink glow under the hand.
 			Glow = function()
 				return Color3.new():Lerp(Palette.Pink, hand.Light())
@@ -817,7 +822,7 @@ function Wave.Build(
 		return not storyRun.IsOn()
 	end
 	-- The band between the widest plate and SKIP WAVE, as tall as SKIP WAVE, in px from the top left (ViewButton).
-	local viewRoom = derive(function(): Rect
+	local band = derive(function(): Rect
 		local width = state.ScreenWidth()
 		local top = Layout.SKIP.Y
 		return Rect.new(
@@ -826,6 +831,21 @@ function Wave.Build(
 			width - Layout.SKIP.X - skipShift(state),
 			top + Layout.SKIP_SIZE.Y
 		)
+	end)
+	-- How far the view button gives way left for the hand.
+	local viewShift = derive(function(): number
+		local width = band().Width
+		return if width >= HandLayout.PAIR and width < HandLayout.WIDE then HandLayout.STEP / 2 else 0
+	end)
+	local viewRoom = derive(function(): Rect
+		local room, left = band(), Vector2.new(viewShift(), 0)
+		return Rect.new(room.Min - left, room.Max - left)
+	end)
+	local handAt = derive(function(): UDim2
+		local room = band()
+		if room.Width < HandLayout.PAIR then return UDim2.new(1, -HandLayout.SIDE.X, 0, HandLayout.SIDE.Y) end
+		local middle = (room.Min + room.Max) / 2
+		return UDim2.fromOffset(math.round(middle.X - viewShift() + HandLayout.STEP), math.round(middle.Y))
 	end)
 	return create("Frame")({
 		Name = "Wave",
@@ -841,6 +861,14 @@ function Wave.Build(
 		}),
 		-- Outside Waves: a story run's fights have a view to change too.
 		ViewButton.Build(state, actions, viewRoom),
+		-- A story's HUD (the tutorial's) shows only what it teaches.
+		EmoteButton.Build({
+			Position = handAt,
+			IsShown = function(): boolean
+				local phase = state.Phase()
+				return isWaves() and not state.IsDown() and phase ~= "Waiting" and phase ~= "Ended"
+			end,
+		}),
 		bossWindow,
 	}),
 		barDrop,

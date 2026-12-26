@@ -101,7 +101,7 @@ return {
 			Name = "Root",
 			BackgroundTransparency = 1,
 			Size = UDim2.fromOffset(1920, 1080),
-			Receipt.Build(state :: any, receipt, { Press = noop, Continue = noop }),
+			Receipt.Build(state :: any, receipt, { Press = noop, Continue = noop, Equip = noop }),
 		})
 		swapImages(root)
 		return root

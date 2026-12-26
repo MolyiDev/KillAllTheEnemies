@@ -15,6 +15,8 @@ local DT = 0.05
 -- CharacterService's Tune: health back a second once nothing has hit for REGEN_DELAY. Keep them in step.
 local REGEN_PER_SECOND = 5
 local REGEN_DELAY = 4
+-- UpgradesCore.LIFESTEAL_KILLS: the kills a second that heal.
+local LIFESTEAL_KILLS = 2
 
 return function(H)
 	local DataCore = H.require("ReplicatedStorage/GlobalShared/Core/DataCore")
@@ -124,6 +126,8 @@ return function(H)
 			-- Brood
 			local stabAt, kills, impaleDue, nextTickAt, eatFree = 0, 0, false, 0, 0
 			local bites = {}
+			-- UpgradesService's limit on the kills that heal (UpgradesCore.LIFESTEAL_KILLS).
+			local healsLeft, healedAt = LIFESTEAL_KILLS, 0
 
 			local function fired(name)
 				self.Fired[name] = (self.Fired[name] or 0) + 1
@@ -168,7 +172,13 @@ return function(H)
 			-- A body killed, by anything. Only noted: a blow dealt here would land inside the one being landed.
 			function wave.Kill(body, now)
 				if self.Lifesteal > 0 then
-					self.Healed += heal(self.Lifesteal)
+					healsLeft = math.min(healsLeft + math.max(now - healedAt, 0) * LIFESTEAL_KILLS, LIFESTEAL_KILLS)
+					healedAt = now
+					local back = if healsLeft >= 1 then heal(self.Lifesteal) else 0
+					if back > 0 then
+						healsLeft -= 1
+					end
+					self.Healed += back
 				end
 				if setName ~= "Brood" then return end
 				kills += 1

@@ -128,15 +128,15 @@ return {
 				motionUntil = math.max(motionUntil, os.clock() + seconds)
 			end,
 			OpenInvite = function() end,
-			-- The server's answer to each: it adds once, and cuts to the last seconds.
+			-- The server's answer to each: it adds once, and the party goes at once.
 			AddTime = function()
 				endsAt += PadsCore.ADD_SECONDS
 				pad.Total(endsAt - os.clock())
 				pad.IsTimeAdded(true)
 			end,
 			StartNow = function()
-				endsAt = os.clock() + PadsCore.FULL_COUNTDOWN_SECONDS
-				pad.Total(PadsCore.FULL_COUNTDOWN_SECONDS)
+				pad.Phase(EPhase.Teleporting)
+				pad.Seconds(-1)
 			end,
 		}
 

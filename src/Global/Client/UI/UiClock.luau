@@ -26,7 +26,8 @@ local now = lastFrame
 -- starting another gesture) waits in `woken` for the next frame: a key added during a traversal is undefined.
 local steppers: { [(number) -> boolean]: boolean } = {}
 local woken: { [(number) -> boolean]: boolean } = {}
-local isStepping = false
+-- The gesture running now, nil between two steps: still here on the next one when it raised an error.
+local current: ((number) -> boolean)? = nil
 -- Seconds between two steps (0: every frame), how much of the next has gone by, the slowest rate a low frame rate may
 -- take it to (nil: it never follows the frame rate), and the frame time smoothed.
 local interval = 0
@@ -69,7 +70,7 @@ local function callerLabel(): string
 end
 
 local function wake(stepper: (number) -> boolean)
-	if isStepping then
+	if current then
 		woken[stepper] = true
 	else
 		steppers[stepper] = true
@@ -120,19 +121,22 @@ RunService.PreRender:Connect(frameLabel("UiClock", function()
 	if not hasStepped then return end
 	sinceStep = if wait > 0 then math.min(math.max(sinceStep - wait, 0), wait) else 0
 
-	isStepping = true
+	-- A gesture that raised an error ended that step where it was, and is let go: kept, it would raise it every frame and
+	-- hold up the rest. Those woken are taken in here, not after the loop, which an error never reaches the end of.
+	if current then steppers[current] = nil end
+	for stepper in woken do
+		steppers[stepper] = true
+	end
+	table.clear(woken)
+
 	for stepper in steppers do
+		current = stepper
 		debug.profilebegin(labels[stepper] or "UiClock ?")
 		local isGoing = stepper(now)
 		debug.profileend()
 		if not isGoing then steppers[stepper] = nil end
 	end
-	isStepping = false
-
-	for stepper in woken do
-		steppers[stepper] = true
-	end
-	table.clear(woken)
+	current = nil
 end))
 
 return UiClock

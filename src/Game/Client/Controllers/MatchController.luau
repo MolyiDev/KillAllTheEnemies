@@ -14,6 +14,7 @@ local DamageNumbersController =
 	require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.DamageNumbersController)
 local KeybindsController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.KeybindsController)
 local MusicController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.MusicController)
+local animalBox = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.animalBox)
 local toyParade = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.toyParade)
 local warmAssets = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.warmAssets)
 local surgeShow = require(script.Parent.Parent.Utils.surgeShow)
@@ -404,7 +405,7 @@ ServerNetworkRounds.Preparing.On(function(round: number, seconds: number)
 	baseTension = 0
 	MusicController.SetLevel("Tension", 0)
 	-- The countdown is the quiet moment to fetch again what the client has let go of since (warmAssets.Refresh).
-	warmAssets.Refresh()
+	warmAssets.Refresh(true)
 	changed()
 end)
 
@@ -538,10 +539,11 @@ MatchController.OnStart = function()
 end
 
 -- The Collector Aura's toys climb onto their player while a monster is left, and are off the floor its warnings are
--- read on.
+-- read on; the Animal Box's looks mind a boss.
 MatchController.OnChanged:Connect(function()
 	local isLeft = MatchController.Remaining > 0 or MatchController.BossDataId ~= 0
 	toyParade.SetFight(MatchController.IsRunning and not MatchController.IsEnded and isLeft)
+	animalBox.SetBoss(MatchController.IsRunning and not MatchController.IsEnded and MatchController.BossDataId ~= 0)
 end)
 
 return Ignis.Register(MatchController)

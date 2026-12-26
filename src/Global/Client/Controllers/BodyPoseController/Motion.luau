@@ -135,6 +135,11 @@ local function setC0(joint: Motor6D, value: CFrame)
 	joint.C0 = value
 end
 
+-- The same, eased toward the joint's `rest` by how much of the body something else acts (TRig.Acted).
+local function poseC0(joint: Motor6D, value: CFrame, rest: CFrame, acted: number)
+	setC0(joint, if acted > 0 then value:Lerp(rest, acted) else value)
+end
+
 -- How far a travelling body (Types.TRig.IsTravelling) is moved, in the root's frame, for `posed` (its RootJoint's C0)
 -- to turn it about where its clip puts it: the C0 comes before the Transform that carries the torso from the root, so a
 -- turn of the chest (a held gun's stance) swung the whole walk about the root, 2.6 studs aside out of a drop pod. The
@@ -186,7 +191,8 @@ function Motion.Pose(rig: Types.TRig)
 	rig.ChestFrame = chest
 	local rootC0 = lean * chest * base
 	if rig.IsTravelling then rootC0 = CFrame.new(travelShift(rig, rootC0, base)) * rootC0 end
-	setC0(rootJoint, rootC0)
+	local acted = rig.Acted
+	poseC0(rootJoint, rootC0, base, acted)
 
 	-- The legs keep the lean but not the twist or kick, and turn about the torso's centre toward the walk; they pivot
 	-- with LEG_SWING of a held tool's swing, as feet turn under a full-body swing. Seated, they stay on the broom.
@@ -204,19 +210,21 @@ function Motion.Pose(rig: Types.TRig)
 			-- Hanging: each leg swung about its own hip (+ pitch its foot back, + roll its foot to the right).
 			local at = hipBase.Position
 			local index = if at.X >= 0 then 1 else 2
-			setC0(
+			poseC0(
 				hip,
 				hipFrame
 					* CFrame.new(at)
 					* CFrame.Angles(0, 0, glide.LegRolls[index])
 					* CFrame.Angles(-glide.LegPitch[index], 0, 0)
 					* CFrame.new(-at)
-					* hipBase
+					* hipBase,
+				hipBase,
+				acted
 			)
 			continue
 		end
 		if seat <= 0 then
-			setC0(hip, hipFrame * hipBase)
+			poseC0(hip, hipFrame * hipBase, hipBase, acted)
 			continue
 		end
 		-- Seated: the thigh lifted forward (its foot toward the torso's -Z) and splayed out, about the hip itself, and
@@ -225,18 +233,25 @@ function Motion.Pose(rig: Types.TRig)
 		local side = if at.X >= 0 then 1 else -1
 		local laid = if seatPose then seatPose.Legs else nil
 		if laid then
-			setC0(hip, hipFrame * CFrame.identity:Lerp(laid[if side > 0 then 1 else 2], seat) * hipBase)
+			poseC0(
+				hip,
+				hipFrame * CFrame.identity:Lerp(laid[if side > 0 then 1 else 2], seat) * hipBase,
+				hipBase,
+				acted
+			)
 			continue
 		end
 		local kick = if seatPose then seatPose.Kicks[if side > 0 then 1 else 2] else 0
-		setC0(
+		poseC0(
 			hip,
 			hipFrame
 				* CFrame.new(at)
 				* CFrame.Angles(0, 0, Tune.SEAT_SPLAY * side * seat)
 				* CFrame.Angles((Tune.SEAT_THIGH + kick) * seat, 0, 0)
 				* CFrame.new(-at)
-				* hipBase
+				* hipBase,
+			hipBase,
+			acted
 		)
 	end
 
@@ -275,7 +290,7 @@ function Motion.Pose(rig: Types.TRig)
 				+ (if rig.Hold then rig.Hold.HeadRoll or 0 else 0) * rig.Raise
 		)
 		* neckBase.Rotation
-	setC0(rig.Neck, neckC0)
+	poseC0(rig.Neck, neckC0, neckBase, acted)
 end
 
 -- `rig`'s stampede written over what the clips left on its joints (after the Animator), its arms only with empty hands. It is laid between the lean and the torso's own twist, in the frame the legs walk in, so a chest turned to a gun

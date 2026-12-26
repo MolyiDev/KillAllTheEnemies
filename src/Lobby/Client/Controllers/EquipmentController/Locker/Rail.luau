@@ -1,15 +1,21 @@
 --!nonstrict
 -- The locker's rail at the page's far left (PlanCosmetics.md section 4): a line a section, by place on the body, each
--- with its mark and its word beside it, the picked one pink with its brackets closed and its mark lifted. The cards deal in down the
--- rail as the locker comes up; a card picked pops.
+-- with its mark and its word beside it, the picked one pink with its brackets closed and its mark lifted. The cards deal in
+-- down the rail as the locker comes up; a card picked pops; one wears "!" while something won
+-- in its section has not been shown.
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
+-- By the PlayerScripts path: a second copy of a controller would register twice.
+local EmotesController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.EmotesController)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local ItemCard = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ItemCard)
 local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
+local Notice = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Notice)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
 local pageSpread = require(script.Parent.Parent.Parent.Parent.Utils.pageSpread)
 local Bits = require(script.Parent.Bits)
 local Parts = require(script.Parent.Parent.Parts)
@@ -40,6 +46,15 @@ local function card(state: Types.TEquipmentState, actions: Types.TEquipmentActio
 	local lifted = Hand.Spring(function(): number
 		return if isPicked() then 1 else 0
 	end, 0.3)
+
+	-- Something of the section's won and not shown yet: with it picked, on a tab that does not show it.
+	local hasUnseen = derive(function(): boolean
+		if section.Key == "Emotes" then return not isPicked() and next(EmotesController.New()) ~= nil end
+		if isPicked() and state.Tab() == "Items" then return false end
+		return Parts.HasUnseen(state, function(look): boolean
+			return look.Cosmetic ~= nil and table.find(section.Slots, EquipmentCore.SlotsOf[look.Place][1]) ~= nil
+		end)
+	end)
 
 	local accent = function(): Color3
 		return if isPicked() then Palette.Pink else Palette.Violet
@@ -81,6 +96,21 @@ local function card(state: Types.TEquipmentState, actions: Types.TEquipmentActio
 				end,
 			}),
 		}),
+		-- On its corner, as every card's (Notice).
+		Children = if Sections.IsOwnPanel(section.Key) and section.Key ~= "Emotes"
+			then nil
+			else {
+				Notice.Build({
+					Kind = "New",
+					Size = Layout.RAIL_NOTICE,
+					IsShown = function(): boolean
+						return dealt() >= 1 and hasUnseen()
+					end,
+				}, {
+					Position = UDim2.fromOffset(0, 0),
+					ZIndex = 7,
+				}),
+			},
 		-- Picked by a press only: on a pad, walking down the rail to another section changes nothing on the way.
 		Activated = function()
 			actions.Section(section.Key)

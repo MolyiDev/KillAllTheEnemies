@@ -41,19 +41,27 @@ BlackMarketCore.RESTOCK_PRICE = 39
 -- is kept for good, so the dearest stays under a class bundle (Balance.md section 16). A disabled one keeps its row for
 -- the day it is switched on. The price is the product's own: change both.
 BlackMarketCore.ROBUX = table.freeze({
-	["Fireball"] = { Price = 49, Product = EProducts.MarketFireball },
-	["Hand Crossbow"] = { Price = 79, Product = EProducts.MarketHandCrossbow },
-	["Spatula"] = { Price = 99, Product = EProducts.MarketSpatula },
-	["Whip"] = { Price = 129, Product = EProducts.MarketWhip },
-	["Boombox"] = { Price = 149, Product = EProducts.MarketBoombox },
-	["Dice Cup"] = { Price = 199, Product = EProducts.MarketDiceCup },
-	["Freeze Ray"] = { Price = 299, Product = EProducts.MarketFreezeRay },
-	["Lightning Staff"] = { Price = 349, Product = EProducts.MarketLightningStaff },
-	["Electric Guitar"] = { Price = 449, Product = EProducts.MarketElectricGuitar },
-	["Harpoon Gun"] = { Price = 499, Product = EProducts.MarketHarpoonGun },
-	["Laser Cannon"] = { Price = 649, Product = EProducts.MarketLaserCannon },
-	["Eye Book"] = { Price = 799, Product = EProducts.MarketEyeBook },
-} :: { [string]: { Price: number, Product: number } })
+	["Fireball"] = { Price = 49, Product = EProducts.MarketFireball, Gift = EProducts.GiftMarketFireball },
+	["Hand Crossbow"] = { Price = 79, Product = EProducts.MarketHandCrossbow, Gift = EProducts.GiftMarketHandCrossbow },
+	["Spatula"] = { Price = 99, Product = EProducts.MarketSpatula, Gift = EProducts.GiftMarketSpatula },
+	["Whip"] = { Price = 129, Product = EProducts.MarketWhip, Gift = EProducts.GiftMarketWhip },
+	["Boombox"] = { Price = 149, Product = EProducts.MarketBoombox, Gift = EProducts.GiftMarketBoombox },
+	["Dice Cup"] = { Price = 199, Product = EProducts.MarketDiceCup, Gift = EProducts.GiftMarketDiceCup },
+	["Freeze Ray"] = { Price = 299, Product = EProducts.MarketFreezeRay, Gift = EProducts.GiftMarketFreezeRay },
+	["Lightning Staff"] = {
+		Price = 349,
+		Product = EProducts.MarketLightningStaff,
+		Gift = EProducts.GiftMarketLightningStaff,
+	},
+	["Electric Guitar"] = {
+		Price = 449,
+		Product = EProducts.MarketElectricGuitar,
+		Gift = EProducts.GiftMarketElectricGuitar,
+	},
+	["Harpoon Gun"] = { Price = 499, Product = EProducts.MarketHarpoonGun, Gift = EProducts.GiftMarketHarpoonGun },
+	["Laser Cannon"] = { Price = 649, Product = EProducts.MarketLaserCannon, Gift = EProducts.GiftMarketLaserCannon },
+	["Eye Book"] = { Price = 799, Product = EProducts.MarketEyeBook, Gift = EProducts.GiftMarketEyeBook },
+} :: { [string]: { Price: number, Product: number, Gift: number } })
 
 -- Each weapon's weight in a cocoon's pick, by its rarity: so an Uncommon is always likelier than a Rare, however many
 -- of each a tier holds. A rarity with no weight is never sold here (the starters' Common).

@@ -12,6 +12,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
+local HudScreen = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.HudScreen)
 local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local Sentence = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Sentence)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
@@ -72,10 +73,11 @@ local Layout = table.freeze({
 	ROW_PITCH = 116,
 	ROW_GAP = 16,
 	ROWS_BOTTOM = 38,
-	-- The panel's top is never over TOP, and past TALLEST (four players all with two lines of items) the whole screen is
-	-- drawn smaller, so RETURN TO LOBBY stays on the shortest one.
+	-- The panel's top is never over TOP, nor over Roblox's buttons where its corner would be under them, and one too tall
+	-- for what is left (four players all with two lines of items) has the whole screen drawn smaller, so RETURN TO LOBBY
+	-- and FOOT under it stay on the shortest one.
 	TOP = 16,
-	TALLEST = 954,
+	FOOT = 16,
 	-- Drawn smaller too on a screen narrower than it (a tablet's), this far off each side.
 	SIDE = 16,
 	-- From a row's corner.
@@ -1208,15 +1210,19 @@ function Squad.Build(state: Types.THudState, actions: Types.TActions, pin: TPin?
 			Layout.ROWS.Y + rowsTall() + invitePresent() * Layout.ROW_PITCH - Layout.ROW_GAP + Layout.ROWS_BOTTOM
 		)
 	end)
+	local highest = derive(function(): number
+		return HudScreen.Top((HudScreen.Size().X - Layout.WIDTH) / 2, Layout.TOP)
+	end)
 	local fit = derive(function(): number
+		local tallest = HudScreen.Size().Y - highest() - Layout.LEAVE_GAP - Layout.LEAVE_SIZE.Y - Layout.FOOT
 		-- 0 until the HUD has measured it.
 		local screen = state.ScreenWidth()
 		local across = if screen > 0 then (screen - 2 * Layout.SIDE) / Layout.WIDTH else 1
-		return math.min(1, across, Layout.TALLEST / height())
+		return math.min(1, across, tallest / height())
 	end)
-	-- How far a tall panel stands under its usual middle, for its top to clear the screen's.
+	-- How far a tall panel stands under its usual middle, for its top to clear the screen's or Roblox's buttons.
 	local lowered = derive(function(): number
-		local over = Layout.TOP + fit() * height() / 2 - Layout.CENTER_Y * Theme.DESIGN_HEIGHT
+		local over = highest() + fit() * height() / 2 - Layout.CENTER_Y * HudScreen.Size().Y
 		return math.max(0, math.round(over))
 	end)
 	-- RETURN TO LOBBY: 1 to 0 as it drops in, last, after the rows, and shrinks away as every screen's EXIT does.

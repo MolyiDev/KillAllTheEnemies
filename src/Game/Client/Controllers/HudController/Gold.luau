@@ -734,7 +734,6 @@ function Gold.Build(state: Types.THudState): Frame
 		ring(centre, ringed),
 		Components.Slab({
 			Kind = "Gold",
-			Brackets = true,
 			GlowTransparency = function()
 				return Feed.GLOW_REST - math.max(Feed.GLOW * fed(), 0.5 * struck())
 			end,

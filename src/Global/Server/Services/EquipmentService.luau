@@ -4,6 +4,8 @@
 -- (ShopService), a class gives its own parts (ClassLooks) and puts on what it comes with, and every
 -- client draws what each player wears (Equipment.Worn, EquipmentWearController). A match reads what the worn pieces
 -- add (StatOf), whatever is drawn.
+-- **Nothing given is put on by itself but what a class comes with**: it is kept as New (TEquipmentSave), which the classes
+-- screen leads to and marks until it has shown it, and its receipt offers EQUIP (Equipment.PutOn).
 -- Every request is answered with the player's pieces (Equipment.Sync) or looks (Equipment.Looks), a refused one too, so
 -- the screen waiting on it always hears back.
 local Players = game:GetService("Players")
@@ -74,6 +76,8 @@ local wornPieces: { [Player]: { TData.TEquipment } } = {}
 -- profile change that gives one from anywhere (a shop bundle, a code) sends it again, and a new class gives its looks.
 local ownedCounts: { [Player]: number } = {}
 local classCounts: { [Player]: number } = {}
+-- The unseen looks each loaded player was last told of, as one string to compare.
+local unseenKeys: { [Player]: string } = {}
 -- Whether nobody wears anything of theirs (SetBare).
 local isBare = false
 
@@ -143,6 +147,22 @@ local function countOwned(save: TSave): number
 	end
 
 	return count
+end
+
+-- Tells the player which of the looks they own the classes screen has not shown yet (Equipment.Unseen), when that has
+-- changed. Before Sync and Looks: the grids those build again deal the new ones first.
+local function sendUnseen(player: Player, save: TSave)
+	if not HAS_LOCKER then return end
+	local ids = {}
+	for name in save.New or {} do
+		local look = EquipmentCore.LookByName[name]
+		if look and isDrawable(look) and EquipmentCore.OwnsLook(save, look) then table.insert(ids, look.Id) end
+	end
+	table.sort(ids)
+	local key = table.concat(ids, ",")
+	if (unseenKeys[player] or "") == key then return end
+	unseenKeys[player] = key
+	ServerNetworkEquipment.Unseen.Fire(player, ids)
 end
 
 -- Sends the player's pieces (Equipment.Sync): after each request about pieces, and after anything else that gives one.
@@ -221,14 +241,34 @@ local function canWearIn(save: TSave): (TLook) -> boolean
 	end
 end
 
--- Puts `look` on in `save` into an empty slot of its place (or, `isForced`, its place's first if none is), unless it is
--- drawn already. Returns whether it did.
-local function putOnEmpty(save: TSave, look: TLook, isForced: boolean): boolean
+-- Marks piece or cosmetic `name`, just given to `save`, as not shown by the classes screen yet; or, shown, worn or taken
+-- back, as not new any more. Returns whether it changed.
+local function setNew(save: TSave, name: string, isNew: boolean): boolean
+	local new = save.New or {}
+	if (new[name] == true) == isNew then return false end
+	new[name] = if isNew then true else nil
+	save.New = if next(new) then new else nil
+	return true
+end
+
+-- The slot of `dress` that another leaderboard's prize holds where `look`, one too, goes: a #1 of two boards wears one
+-- crown at a time unless they stack them by hand. Nil for none.
+local function rivalSlot(dress: EquipmentCore.TDress, look: TLook): string?
+	if not (look.Cosmetic and look.Cosmetic.Leaderboard) then return nil end
+	for _, slot in EquipmentCore.SlotsOf[look.Place] do
+		local worn = EquipmentCore.LookById[dress.Slots[slot] or 0]
+		if worn and worn.Cosmetic and worn.Cosmetic.Leaderboard then return slot end
+	end
+
+	return nil
+end
+
+-- Puts `look` on in `save`, asked for by its player: in the place of another leaderboard's prize, else in an empty slot
+-- of its place, else its place's first; nothing when it is drawn already. Returns whether it did.
+local function putOn(save: TSave, look: TLook): boolean
 	local dress = EquipmentCore.DressOf(save)
 	if EquipmentCore.SlotWith(dress.Slots, look.Id) then return false end
-	local slot = EquipmentCore.EmptySlotOf(dress.Slots, look.Place)
-	if not slot and not isForced then return false end
-	EquipmentCore.PutOn(dress, look, slot, canWearIn(save))
+	EquipmentCore.PutOn(dress, look, rivalSlot(dress, look), canWearIn(save))
 	EquipmentCore.Wear(save, dress)
 	return true
 end
@@ -270,6 +310,7 @@ function EquipmentService.Grant(player: Player, item: TData.TEquipment): boolean
 	local isNew = change(player, function(save)
 		if EquipmentCore.IsOwned(save, item) then return false end
 		save.Owned[item.Name] = true
+		setNew(save, item.Name, true)
 		return true
 	end)
 	if not isNew then return false end
@@ -287,6 +328,7 @@ function EquipmentService.Take(player: Player, item: TData.TEquipment): boolean
 		if not save.Owned[item.Name] then return false end
 		if look then takeOffDrawn(save, look) end
 		save.Owned[item.Name] = nil
+		setNew(save, item.Name, false)
 		if save.Equipped[item.Slot] == item.Name then save.Equipped[item.Slot] = "" end
 		return true
 	end)
@@ -306,6 +348,7 @@ function EquipmentService.TakeCosmetic(player: Player, cosmetic: TData.TCosmetic
 		if look then takeOffDrawn(save, look) end
 		owned[cosmetic.Name] = nil
 		if holds then holds[cosmetic.Name] = nil end
+		setNew(save, cosmetic.Name, false)
 		return true
 	end)
 	if not isTaken then return false end
@@ -323,7 +366,7 @@ function EquipmentService.GrantCosmetic(player: Player, cosmetic: TData.TCosmeti
 		local isNew = owned[cosmetic.Name] ~= true
 		owned[cosmetic.Name] = true
 		save.CosmeticsOwned = owned
-		local isPutOn = isWorn == true and look ~= nil and putOnEmpty(save, look, true)
+		local isPutOn = isWorn == true and look ~= nil and putOn(save, look)
 		return isNew or isPutOn
 	end)
 	if hasChanged then EquipmentService.SyncLooks(player) end
@@ -387,7 +430,7 @@ function EquipmentService.ChangeClass(player: Player, old: TData.TClass?, new: T
 	if hasChanged then EquipmentService.SyncLooks(player) end
 end
 
--- Gives `player` `cosmetic` until `heldUntil` (os.time()), put on when it is new to them. A hold they have already is
+-- Gives `player` `cosmetic` until `heldUntil` (os.time()), never put on. A hold they have already is
 -- written on only once less than `heldUntil - slack` of it is left. Returns whether it is new to them. Read off the
 -- cached profile first: a #1 is checked at every board read, and a write copies the whole profile. Nothing yields
 -- between the read and the write, and the owned count changing sends the equipment (OnProfileChanged).
@@ -405,7 +448,6 @@ function EquipmentService.HoldCosmetic(
 	local held = if save.CosmeticsHeldUntil then save.CosmeticsHeldUntil[name] or 0 else 0
 	if not isNew and held >= heldUntil - slack then return false end
 
-	local look = EquipmentCore.LookByName[name]
 	change(player, function(draft)
 		local owned = draft.CosmeticsOwned or {}
 		local holds = draft.CosmeticsHeldUntil or {}
@@ -413,7 +455,7 @@ function EquipmentService.HoldCosmetic(
 		holds[name] = heldUntil
 		draft.CosmeticsOwned = owned
 		draft.CosmeticsHeldUntil = holds
-		if isNew and look then putOnEmpty(draft, look, true) end
+		if isNew then setNew(draft, name, true) end
 		return true
 	end)
 
@@ -436,32 +478,27 @@ function EquipmentService.ReleaseCosmetic(player: Player, cosmetic: TData.TCosme
 		local holdsNow = draft.CosmeticsHeldUntil
 		ownedNow[name] = nil
 		if holdsNow then holdsNow[name] = nil end
+		setNew(draft, name, false)
 		return true
 	end)
 end
 
--- Puts cosmetic `name` into `profile`'s equipment (a bundle's: ShopService), on into an empty slot of its place: a new
--- look is what its buyer came for.
+-- Puts cosmetic `name` into `profile`'s equipment (a bundle's: ShopService).
 function EquipmentService.GiveCosmetic(profile: TProfile.TProfile, name: string)
 	local save = profile.Equipment or DatabaseService.DeepClone(EquipmentCore.EMPTY)
 	local owned = save.CosmeticsOwned or {}
+	if not owned[name] then setNew(save, name, true) end
 	owned[name] = true
 	save.CosmeticsOwned = owned
-	local look = EquipmentCore.LookByName[name]
-	if look then putOnEmpty(save, look, false) end
 	profile.Equipment = save
 end
 
--- Puts piece `name` into `profile`'s equipment (a prize's: prizes.Grant); `isEquipped` puts it on as well, in a slot with
--- none or everybody's own piece, never over one that was won.
-function EquipmentService.GivePiece(profile: TProfile.TProfile, name: string, isEquipped: boolean?)
-	local item = EquipmentCore.ByName[name]
+-- Puts piece `name` into `profile`'s equipment (a prize's: prizes.Grant).
+function EquipmentService.GivePiece(profile: TProfile.TProfile, name: string)
 	local save = profile.Equipment or DatabaseService.DeepClone(EquipmentCore.EMPTY)
+	if not EquipmentCore.IsOwned(save, EquipmentCore.ByName[name]) then setNew(save, name, true) end
 	save.Owned[name] = true
 	profile.Equipment = save
-	if not isEquipped then return end
-	local old = EquipmentCore.EquippedOf(save, item.Slot)
-	if not old or old.EarlyUnlock then equip(save, item) end
 end
 
 -- Whether `player`'s paint and ADJUST are drawn and may be changed: the STYLE pass (ShopCore's "Colors") held, or tried
@@ -605,9 +642,12 @@ end
 -- Roblox never refunds a receipt that is declined.
 local function grantOutfitSlot(player: Player, profile: TProfile.TProfile): (boolean, (() -> ())?)
 	if EquipmentService.OpenOutfitSlot(profile) then
-		return true, function()
-			EquipmentService.SyncLooks(player)
-		end
+		return true,
+			function()
+				EquipmentService.SyncLooks(player)
+				-- One bought on the shop's card has its receipt there; the shop drops one bought here.
+				ServerNetworkShop.Granted.Fire(player, ShopCore.IndexOf.OutfitSlot, "", 0)
+			end
 	end
 
 	local gems = ShopCore.RobuxToGems(EquipmentCore.OUTFIT_SLOT_ROBUX)
@@ -633,6 +673,7 @@ local function giveVersionPieces(save: TSave, profile: TProfile.TProfile): boole
 		if not fights[enemy.Name] or EquipmentCore.IsOwned(save, item) then continue end
 		if not SwitchesCore.IsOn("Equipment", item.Name) then continue end
 		save.Owned[item.Name] = true
+		setNew(save, item.Name, true)
 		hasGiven = true
 	end
 
@@ -647,6 +688,7 @@ EquipmentService.OnDataLoaded = function(player: Player)
 	-- A save from before a look taken off forgot its paint (EquipmentCore.Wear), read once its class looks are given.
 	change(player, EquipmentCore.ForgetUndrawn)
 	profile = DatabaseService.Get(player) :: TProfile.TProfile
+	sendUnseen(player, EquipmentCore.SaveOf(profile.Equipment))
 	EquipmentService.Sync(player)
 	EquipmentService.SyncLooks(player)
 
@@ -658,6 +700,18 @@ EquipmentService.OnDataLoaded = function(player: Player)
 		ServerNetworkEquipment.Worn.Fire(player, other, last.Worn, last.Drawn, last.Class, last.Looks)
 	end
 end :: TPlayerEvents.OnDataLoaded
+
+-- The looks `save` owns among `lookIds`, a client's list, each once; none for a list longer than there are looks, which no
+-- screen sends and would be searched whole for every look.
+local function ownedAmong(save: TSave, lookIds: { number }): { TLook }
+	local looks = {}
+	if #lookIds > #EquipmentCore.Looks then return looks end
+	for _, look in EquipmentCore.Looks do
+		if table.find(lookIds, look.Id) and EquipmentCore.OwnsLook(save, look) then table.insert(looks, look) end
+	end
+
+	return looks
+end
 
 -- A new body (a spawn, a revive) is its class's size from the start; one loaded before its profile is sized as the
 -- profile opens (broadcast).
@@ -673,6 +727,7 @@ EquipmentService.OnPlayerDisconnected = function(player: Player)
 	wornPieces[player] = nil
 	ownedCounts[player] = nil
 	classCounts[player] = nil
+	unseenKeys[player] = nil
 end :: TPlayerEvents.OnPlayerDisconnected
 
 -- A switch changed what players carry (in a match, as its run starts): what each wears is worked out and told again.
@@ -685,7 +740,9 @@ DatabaseService.OnProfileChanged:Connect(function(player: Player, profile: TProf
 	if sent[player] == nil then return end
 	followClasses(player, profile)
 	broadcast(player, profile)
-	if countOwned(EquipmentCore.SaveOf(profile.Equipment)) == ownedCounts[player] then return end
+	local save = EquipmentCore.SaveOf(profile.Equipment)
+	sendUnseen(player, save)
+	if countOwned(save) == ownedCounts[player] then return end
 	EquipmentService.Sync(player)
 	EquipmentService.SyncLooks(player)
 end)
@@ -698,12 +755,47 @@ ClientNetworkEquipment.Equip.On(function(player: Player, itemId: number)
 		change(player, function(save)
 			if not EquipmentCore.IsOwned(save, item) or EquipmentCore.IsEquipped(save, item) then return false end
 			equip(save, item)
+			setNew(save, item.Name, false)
 			return true
 		end)
 	end
 
 	EquipmentService.Sync(player)
 	EquipmentService.SyncLooks(player)
+end)
+
+-- A receipt's EQUIP: each look owned and not switched off, a piece into its slot too. Every one is looked over, so one
+-- refused (a crown lost meanwhile) leaves the rest.
+ClientNetworkEquipment.PutOn.On(function(player: Player, lookIds: { number })
+	change(player, function(save)
+		local hasChanged = false
+		for _, look in ownedAmong(save, lookIds) do
+			local item = look.Piece
+			if not SwitchesCore.IsOn(if item then "Equipment" else "Cosmetics", look.Name) then continue end
+			if not item then
+				hasChanged = putOn(save, look) or hasChanged
+			elseif not EquipmentCore.IsEquipped(save, item) then
+				equip(save, item)
+				hasChanged = true
+			end
+			hasChanged = setNew(save, look.Name, false) or hasChanged
+		end
+		return hasChanged
+	end)
+
+	EquipmentService.Sync(player)
+	EquipmentService.SyncLooks(player)
+end)
+
+-- No answer: the screen keeps its marks up while it is open, and the change is told by Unseen.
+ClientNetworkEquipment.Seen.On(function(player: Player, lookIds: { number })
+	change(player, function(save)
+		local hasChanged = false
+		for _, look in ownedAmong(save, lookIds) do
+			hasChanged = setNew(save, look.Name, false) or hasChanged
+		end
+		return hasChanged
+	end)
 end)
 
 -- What is drawn stays: only COSMETICS decides it.

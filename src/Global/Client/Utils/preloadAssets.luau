@@ -8,7 +8,7 @@ local ContentProvider = game:GetService("ContentProvider")
 local BATCH_SIZE = 40
 local MAX_PARALLEL = 6
 
--- `onProgress` hears the share of requests returned after each batch; `shouldStop` ends it early (a skip).
+-- `onProgress` hears the share returned as each comes in (by the batch, a slow phone's bar stood at 0% for 12 s); `shouldStop` ends it early (a skip).
 return function(
 	assets: { any },
 	timeoutSeconds: number,
@@ -35,15 +35,22 @@ return function(
 					batch[index - first + 1] = assets[index]
 				end
 
+				-- An Instance of several assets answers once for each: never more than the batch holds.
+				local returned = 0
 				local ok = pcall(ContentProvider.PreloadAsync, ContentProvider, batch, function(_, status)
 					if status ~= Enum.AssetFetchStatus.Success then
 						failed += 1
 					end
+					if returned >= #batch or isFinished then return end
+					returned += 1
+					completed += 1
+					onProgress(completed / total)
 				end)
 				if not ok then
 					failed += 1
 				end
-				completed += #batch
+				if returned == #batch then continue end
+				completed += #batch - returned
 				onProgress(completed / total)
 			end
 		end)

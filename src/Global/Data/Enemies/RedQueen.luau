@@ -70,10 +70,11 @@ local data: TData.TEnemy = table.clone(SpiderQueen)
 data.Id = EEnemiesIds.RedQueen
 data.VersionOf = EEnemiesIds.SpiderQueen
 data.Name = "Red Queen"
-data.Description =
-	"What was inside the bone Queen all along. She swings through on a thread, throws her young and hauls you in by her webs."
+data.Description = "What was inside the bone Queen all along. She swings on a thread and hauls you in by her webs."
 data.IndexTags = { "SWINGS", "HAULS WEBS", "THROWS YOUNG" }
 data.ModelName = "RedQueen"
+data.IndexIcon = EIcons.EnemyRedQueen
+data.IndexSilhouette = EIcons.EnemyRedQueenSilhouette
 data.IdleName = "RedIdle"
 data.BaseMaxHealth = 4600
 data.BaseMovementSpeed = 15
@@ -82,8 +83,8 @@ data.Attacks = {
 	like("ScytheFlurry", { HealthBelow = 0.75, Cooldown = 3.5 }),
 	like("WebStorm", { Cooldown = 22, DamageScale = 0.35 }),
 	-- She lands and is off again, twice more with half her health gone.
-	like("PounceCrouch", { HealthAbove = 0.5, Chains = 1, Cooldown = 7 }),
-	like("PounceCrouch", { HealthAbove = false, HealthBelow = 0.5, Chains = 2, Cooldown = 7 }),
+	like("PounceCrouch", { HealthAbove = 0.5, Chains = 1, Cooldown = 7, DamageScale = 1 }),
+	like("PounceCrouch", { HealthAbove = false, HealthBelow = 0.5, Chains = 2, Cooldown = 7, DamageScale = 1 }),
 	-- Two or three globs a spit: where they are running, on the side they would cut to, and where they stand. The webs lie
 	-- long enough for the Haul.
 	like("WebVolley", { PatchSeconds = 7.5, DamageScale = 0.5, SpineCount = { 6, 7 }, HealthAbove = 0.75 }),

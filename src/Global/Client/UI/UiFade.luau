@@ -28,6 +28,10 @@ UiFade.IsKept = vide.source(false)
 UiFade.KeptShown = vide.source(1)
 UiFade.IsKeptUp = vide.source(true)
 
+-- What stands in the screen's lower middle and under the boss's bar (the Gold, the gun, the boss's shares) steps aside
+-- for the emote wheel while the match goes on: 1 up, 0 gone, written by the wheel off its own clock.
+UiFade.Middle = vide.source(1)
+
 -- Linear 0 (gone) to 1 (up); Shown is it eased. The fade is one of UiClock's gestures (every HUD root, the crosshair
 -- and the fire button are written with it, so it keeps the tier's rate), timed from its last step.
 local progress = 1

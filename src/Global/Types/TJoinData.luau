@@ -9,6 +9,8 @@ export type TJoin = {
 	-- Set by Roblox from the invite's ExperienceInviteOptions.LaunchData: the surprise gift's tag on an invite sent from
 	-- its toast (InvitesService).
 	LaunchData: string?,
+	-- Set by Roblox on a teleport: the place they came from.
+	SourcePlaceId: number?,
 }
 
 export type TMessage = {

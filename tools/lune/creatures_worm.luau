@@ -151,7 +151,9 @@ for _, kind in { "still", "straight", "circle", "dodge", "amble" } do
 		stage.Clean()
 	end
 	print(string.format("  %-9s %.1f hits, %.1f bursts", kind, hits / total, bursts / total))
-	if kind == "dodge" or kind == "straight" then check(hits == 0, kind .. " is never hit") end
+	-- It comes up where a run leads: turning off it is the answer, running on is not (2026-12-25).
+	if kind == "dodge" then check(hits == 0, kind .. " is never hit") end
+	if kind == "straight" then check(hits > 0, kind .. " runs into it") end
 end
 
 print("3. Its blow on the crowd")

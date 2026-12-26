@@ -1,6 +1,7 @@
 -- The console's commands on what players keep, in both places: `gift` and `take` (Gems, levels, shards, potions,
--- weapons, classes, gear, cosmetics, orders, achievements and the store's offers), `level`, `playas`, `resetdata`, and
--- `savebackup` and `savehealth` for a save repaired as it loaded (DatabaseService).
+-- weapons, gold skins, classes, gear, cosmetics, emotes, titles, missions, orders, achievements and the store's offers),
+-- `level`, `playas`, `resetdata`, `savebackup` and `savehealth` for a save repaired as it loaded (DatabaseService), and
+-- `visits` for what somebody did the last times they played.
 -- What is given or taken is in the save at once; a run already going keeps the weapons it was dealt, but takes their
 -- levels at once, and a class played or levelled here.
 local HttpService = game:GetService("HttpService")
@@ -28,14 +29,20 @@ local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
 local LoadoutCore = require(ReplicatedStorage.GlobalShared.Core.LoadoutCore)
 local PotionsCore = require(ReplicatedStorage.GlobalShared.Core.PotionsCore)
+local MapsCore = require(ReplicatedStorage.GlobalShared.Core.MapsCore)
+local MissionsCore = require(ReplicatedStorage.GlobalShared.Core.MissionsCore)
 local OrdersCore = require(ReplicatedStorage.GlobalShared.Core.OrdersCore)
 local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
+local TitlesCore = require(ReplicatedStorage.GlobalShared.Core.TitlesCore)
+local VisitsCore = require(ReplicatedStorage.GlobalShared.Core.VisitsCore)
 local CommandTypes = require(ReplicatedStorage.Types.CommandTypes)
 local ECosmeticsIds = require(ReplicatedStorage.Types.Enums.Data.ECosmeticsIds)
+local EEmotesIds = require(ReplicatedStorage.Types.Enums.Data.EEmotesIds)
 local EEquipmentIds = require(ReplicatedStorage.Types.Enums.Data.EEquipmentIds)
 local EPotionsIds = require(ReplicatedStorage.Types.Enums.Data.EPotionsIds)
 local EShardsIds = require(ReplicatedStorage.Types.Enums.Data.EShardsIds)
 local EEconomySources = require(ReplicatedStorage.Types.Enums.EEconomySources)
+local TData = require(ReplicatedStorage.Types.TData)
 local TProfile = require(ReplicatedStorage.Types.TProfile)
 
 local args = Conch.args
@@ -45,11 +52,17 @@ local SaveCommandsService = {}
 -- (player) after their guns or classes changed here: the lobby sends its screens again (its CommandsService), a match
 -- reads its weapons' levels again.
 SaveCommandsService.OnChanged = Signal.new()
+-- (player) after what opens their missions changed here: the lobby sends its mission map again.
+SaveCommandsService.OnMissionsChanged = Signal.new()
 
 local PERMISSION_DEV = "command.dev"
 local MAX_POTIONS = 100
--- How many arguments a thing takes before who it is for, where it is not one.
-local PLACES = table.freeze({ potion = 3, shards = 2, order = 2, everything = 0 }) :: { [string]: number }
+-- How many arguments a thing takes before who it is for, where it is not one: given, and taken.
+local GIVE_PLACES =
+	table.freeze({ potion = 3, shards = 2, order = 2, mission = 2, goldskins = 0, everything = 0 }) :: { [string]: number }
+local TAKE_PLACES = table.freeze({ potion = 3, shards = 2, order = 2, goldskins = 0 }) :: { [string]: number }
+-- What is done with a thing that is not simply given: "Finished 3 orders for you."
+local DONE_WORDS = table.freeze({ order = "Finished", mission = "Opened" }) :: { [string]: string }
 
 -- How one thing is given to `player` or taken from them, handed what was typed after its name. Returns how much
 -- changed, what it was ("every weapon", "Pistol", "3 orders") and, when nothing did for a reason of its own, the
@@ -151,6 +164,51 @@ local function achievementWords(entries: { AchievementsCore.TAchievement }, coun
 	return if #entries == 1 then `"{entries[1].Title}"` else commandContext.Count(count, "achievement")
 end
 
+-- The missions of the game a word names (their Name, lowercased), or every one, in the story's order.
+local function missionsOf(word: string): { TData.TMission }
+	local found = {}
+	for _, mission in MissionsCore.STORY do
+		if not mission.Enabled then continue end
+		if word == savedThings.ALL or string.lower(mission.Name) == word then table.insert(found, mission) end
+	end
+
+	return found
+end
+
+local function missionWords(missions: { TData.TMission }): string
+	return if #missions == 1 then MissionsCore.NameOf(missions[1]) else "every mission"
+end
+
+-- A title by its word (TitlesCore.WordOf), or every one.
+local function titlesOf(word: string): { TitlesCore.TTitle }
+	local found = {}
+	for _, entry in TitlesCore.TITLES do
+		if word == savedThings.ALL or TitlesCore.WordOf(entry) == word then table.insert(found, entry) end
+	end
+
+	return found
+end
+
+-- Takes back what of `list` was given by hand: `take` answers how many, and how many more are theirs by playing.
+local function takeGiven<T>(
+	player: Player,
+	list: { T },
+	what: string,
+	take: (profile: TProfile.TProfile, list: { T }) -> (number, number)
+): (number, string, string?)
+	local earned = 0
+	local taken = write(player, function(profile)
+		local count, kept = take(profile, list)
+		earned = kept
+		return count
+	end)
+	local why = if earned > 0
+		then `Earned by {commandTargets.Names({ player })}: only what was given can be taken.`
+		else nil
+
+	return taken, wordsFor(list, what), why
+end
+
 local function shardWords(shards: { any }, amount: number): string
 	return `{wordsFor(shards, "kind of")} shards x{commandContext.Number(amount)}`
 end
@@ -202,25 +260,56 @@ local GIVE: { [string]: TDo } = {
 		SaveCommandsService.OnChanged:Fire(player)
 		return 1, ShopCore.FullTitle(offer)
 	end,
+	-- Open up to a difficulty, whatever their level and bosses.
+	mission = function(player, word: string, difficulty: string)
+		local missions = missionsOf(word)
+		local hardest = 1
+		for index, name in MapsCore.DIFFICULTIES do
+			if string.lower(name) == difficulty then hardest = index end
+		end
+		local opened = write(player, function(profile)
+			return savedThings.OpenMissions(profile, missions, hardest)
+		end)
+		if opened > 0 then SaveCommandsService.OnMissionsChanged:Fire(player) end
+		local note = if #missions == 1 and not MissionsCore.IsInGame(missions[1])
+			then " (closed to everybody while it is switched off)"
+			else ""
+		return opened, `{missionWords(missions)} up to {MapsCore.DIFFICULTIES[hardest]}{note}`, "Open that far already."
+	end,
+	title = function(player, word: string)
+		local entries = titlesOf(word)
+		local given = write(player, function(profile)
+			return savedThings.GiveTitles(profile, entries)
+		end)
+		return given, wordsFor(entries, "title")
+	end,
+	emote = function(player, word: string)
+		local emotes = savedThings.Named(EEmotesIds, DataCore.Emotes, word)
+		local given = write(player, function(profile)
+			return savedThings.GiveEmotes(profile, emotes)
+		end)
+		return given, wordsFor(emotes, "emote")
+	end,
+	goldskins = function(player)
+		local given = write(player, savedThings.GiveGold)
+		if given > 0 then SaveCommandsService.OnChanged:Fire(player) end
+		return given, "every gold skin"
+	end,
 	-- Finished as if earned, its Roblox badge with it.
 	achievement = function(player, word: string)
 		local entries = achievementsOf(word)
 		local given = AchievementsService.Give(player, entries)
 		return given, achievementWords(entries, given)
 	end,
-	-- All there is to own that is out (Enabled). What is counted (shards, potions, levels) and what is earned
-	-- (achievements, orders) have their own gifts.
+	-- All there is to own that is out (Enabled), every mission open with it. What is counted (shards, potions, levels) and
+	-- what is earned (achievements, orders) have their own gifts.
 	everything = function(player)
-		local given = write(player, function(profile)
-			return savedThings.GiveGuns(profile, DataCore.Weapons.All)
-				+ savedThings.GiveGold(profile)
-				+ savedThings.GiveClasses(profile, DataCore.Classes.All)
-				+ savedThings.GiveTitles(profile)
-		end)
+		local given = write(player, savedThings.GiveEverything)
 		given += EquipmentService.GrantAll(player)
 		given += ShopService.GivePasses(player)
 		if given > 0 then
 			SaveCommandsService.OnChanged:Fire(player)
+			SaveCommandsService.OnMissionsChanged:Fire(player)
 			AbilityService.Relevel(player)
 		end
 
@@ -275,6 +364,31 @@ local TAKE: { [string]: TDo } = {
 			return sum
 		end)
 		return reset, commandContext.Count(reset, "order")
+	end,
+	-- Started over, with every one after it.
+	mission = function(player, word: string)
+		local missions = missionsOf(word)
+		local forgotten = write(player, function(profile)
+			return savedThings.ForgetMissions(profile, missions)
+		end)
+		if forgotten > 0 then SaveCommandsService.OnMissionsChanged:Fire(player) end
+		local isLast = missions[1] == MissionsCore.STORY[#MissionsCore.STORY]
+		local what = if #missions == 1 and not isLast
+			then `{missionWords(missions)} and every mission after it`
+			else missionWords(missions)
+		return forgotten, what, "Nothing done in it to forget."
+	end,
+	title = function(player, word: string)
+		return takeGiven(player, titlesOf(word), "title given", savedThings.TakeTitles)
+	end,
+	emote = function(player, word: string)
+		local emotes = savedThings.Named(EEmotesIds, DataCore.Emotes, word)
+		return takeGiven(player, emotes, "emote given", savedThings.TakeEmotes)
+	end,
+	goldskins = function(player)
+		local taken = write(player, savedThings.TakeGold)
+		if taken > 0 then SaveCommandsService.OnChanged:Fire(player) end
+		return taken, "every gold skin"
 	end,
 	-- With the class, weapon, piece and cosmetics that came in it; Gems, spins and brews may be spent already.
 	offer = function(player, word: string)
@@ -331,6 +445,9 @@ local function argumentsOf(isTaking: boolean): { any }
 			CommandTypes.equipmentOrAll("piece", "The piece, or all.")
 		),
 		thing("cosmetic", `{verb} a cosmetic, or all`, CommandTypes.cosmeticOrAll("cosmetic", "The cosmetic, or all.")),
+		thing("emote", `{verb} an emote, or all`, CommandTypes.emoteOrAll("emote", "The emote, or all.")),
+		thing("title", `{verb} a title, or all`, CommandTypes.titleOrAll("title", "The title, or all.")),
+		thing("goldskins", `{verb} every weapon's gold skin`),
 		thing(
 			"shards",
 			`{verb} shards of a type, or of all`,
@@ -368,11 +485,25 @@ local function argumentsOf(isTaking: boolean): { any }
 			CommandTypes.achievementOrAll("achievement", "The achievement, or all.")
 		),
 	}
+	local mission = CommandTypes.missionOrAll("mission", "The mission, or all.")
 	if isTaking then
+		table.insert(list, thing("mission", "Start a mission and every one after it over", mission))
 		table.insert(list, 1, thing("gems", "Take Gems", CommandTypes.amount("amount", "How many Gems.")))
 		table.insert(list, 2, thing("levels", "Take levels", CommandTypes.count("levels", "How many levels.")))
 	else
-		table.insert(list, thing("everything", "Give all there is to own, weapons and classes at the top level"))
+		table.insert(
+			list,
+			thing(
+				"mission",
+				"Open a mission, or all, whatever their level and bosses: those before it are finished",
+				mission,
+				CommandTypes.difficulty("difficulty", "The hardest one open.")
+			)
+		)
+		table.insert(
+			list,
+			thing("everything", "Give all there is to own, weapons and classes at the top level, every mission open")
+		)
 	end
 
 	return list
@@ -389,7 +520,7 @@ local function registerChange(name: string, description: string, things: { [stri
 		callback = function(thing: string, ...: any)
 			-- Who it is for comes last, after what the thing takes.
 			local values = { ... }
-			local places = PLACES[thing] or 1
+			local places = (if isTaking then TAKE_PLACES else GIVE_PLACES)[thing] or 1
 			local who: string? = values[places + 1]
 			for place = 1, places do
 				local value = values[place]
@@ -426,8 +557,10 @@ local function registerChange(name: string, description: string, things: { [stri
 				local names = commandTargets.Names(changed)
 				commandContext.Log(
 					"normal",
-					if thing == "order"
-						then if isTaking then `Started {what} over for {names}.` else `Finished {what} for {names}.`
+					if DONE_WORDS[thing]
+						then if isTaking
+							then `Started {what} over for {names}.`
+							else `{DONE_WORDS[thing]} {what} for {names}.`
 						elseif isTaking then `Took {what} from {names}.`
 						else `Gave {what} to {names}.`
 				)
@@ -729,6 +862,37 @@ local function describe(name: string, recovery: TProfile.TRecovery, profile: TPr
 	return table.concat(lines, "\n")
 end
 
+local function registerVisits()
+	Conch.register("visits", {
+		permissions = { PERMISSION_DEV },
+		description = "What a player did the last times they played, and how they left.",
+		arguments = function()
+			return args.string("username", "Their username, here or gone."),
+				args.optional(args.number("count", "How many visits, the newest: 3 if left out."))
+		end,
+		callback = function(username: string, count: number?)
+			local name = string.match(username, "^%s*@?(%S+)%s*$") or username
+			local isFound, userId = pcall(Players.GetUserIdFromNameAsync, Players, name)
+			if not isFound then
+				commandContext.Log("error", `Nobody on Roblox is called {name}.`)
+				return
+			end
+			local profile, why = DatabaseService.ReadUser(userId)
+			if not profile then
+				commandContext.Log("error", why or "Their save could not be read.")
+				return
+			end
+
+			local stays = profile.Visits
+			if not stays or #stays == 0 then
+				commandContext.Log("normal", `{name} has no visits kept yet.`)
+				return
+			end
+			commandContext.Log("normal", `{name}\n{VisitsCore.Describe(stays, math.max(count or 3, 1), os.time())}`)
+		end,
+	})
+end
+
 -- `savebackup <username> show|clear`, `restore <part|all>` and `set '<part>' '<json>'`: a save repaired as it loaded,
 -- here or gone already. Restore puts the backup's part back over what they hold now (what they have done since in that
 -- part is lost; their purchases and receipts are joined, never lost), never a part whose backup is the damage itself;
@@ -872,6 +1036,7 @@ SaveCommandsService.OnStart = function()
 	registerPlayAs()
 	registerBackup()
 	registerHealth()
+	registerVisits()
 end
 
 return Ignis.Register(SaveCommandsService)

@@ -183,6 +183,12 @@ local function requireModule(proxy)
 			end,
 		},
 		Enum = (roblox :: any).Enum,
+		-- Only what a module makes to hand back to the engine (DataStoreGetOptions).
+		Instance = {
+			new = function()
+				return {}
+			end,
+		},
 		debug = { profilebegin = function() end, profileend = function() end },
 		warn = print,
 		task = Harness.Task,

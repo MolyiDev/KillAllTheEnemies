@@ -9,6 +9,8 @@ local process = require("@lune/process")
 local roblox = require("@lune/roblox")
 local Vector3 = roblox.Vector3
 local ROOT = process.args[1] or process.cwd
+-- The waves' own sizes, for how long a site takes.
+local RealRoundCore = require("./harness")(ROOT).require("ReplicatedStorage/Shared/Core/RoundCore")
 
 local checks, failed = 0, 0
 local function check(isRight: boolean, what: string)
@@ -280,10 +282,7 @@ local drill = load("src/Game/Server/Services/MissionsService/Kinds/Drill.luau", 
 		GetScales = function()
 			return 1, 1, 1
 		end,
-		-- RoundCore.GetCount's own sum (BASE_COUNT 6, COUNT_PER_ROUND 4, half as many again a player).
-		GetCount = function(wave, count)
-			return math.floor((6 + 4 * (wave - 1)) * (1 + 0.5 * (count - 1)) + 0.5)
-		end,
+		GetCount = RealRoundCore.GetCount,
 		GetTreasurePot = function()
 			return 300
 		end,

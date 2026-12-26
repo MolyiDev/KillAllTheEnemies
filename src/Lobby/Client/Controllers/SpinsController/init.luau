@@ -7,7 +7,6 @@
 -- the HUD's Gems and XP are held back by what is still to land (HeldGems, HeldXp) before they are drawn, and let
 -- through a slice per piece as each reel's prize flies into them (Payout). Selling spins is selling a random item for
 -- Robux, so it is offered only where PolicyService allows paid random items.
-local GuiService = game:GetService("GuiService")
 local MarketplaceService = game:GetService("MarketplaceService")
 local Players = game:GetService("Players")
 local PolicyService = game:GetService("PolicyService")
@@ -635,9 +634,7 @@ SpinsController.OnStart = function()
 		end)
 	end))
 
-	local camera = Workspace.CurrentCamera
-	camera:GetPropertyChangedSignal("ViewportSize"):Connect(updateScale)
-	GuiService:GetPropertyChangedSignal("TopbarInset"):Connect(updateScale)
+	Theme.OnScreenChanged(updateScale)
 	updateScale()
 end
 

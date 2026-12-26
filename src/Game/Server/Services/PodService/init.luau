@@ -12,8 +12,10 @@ local Signal = require(ReplicatedStorage.Packages.Signal)
 local Network = require(ServerScriptService.GlobalServer.Network)
 local CutsceneService = require(script.Parent.CutsceneService)
 local Spots = require(script.Spots)
+local arenaMap = require(script.Parent.Parent.Utils.arenaMap)
 local mapRoom = require(script.Parent.Parent.Utils.mapRoom)
 local PodCore = require(ReplicatedStorage.Shared.Core.PodCore)
+local TutorialCore = require(ReplicatedStorage.Shared.Core.TutorialCore)
 local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
 local Components = require(ReplicatedStorage.GlobalShared.ECS.Components)
 local getCharacterEntityFromPlayer =
@@ -36,6 +38,12 @@ type TPod = {
 	-- TimeCore.GameClock the body getting out stands free at; nil with nobody getting out.
 	FreeAt: number?,
 	IsSentBack: boolean,
+}
+
+-- Rescue Bravo's four, all out (MissionsService/Troopers, which this cannot require: it needs the bodies this stands).
+export type TBravo = {
+	Stand: (index: number, at: vector?, yaw: number, freeAt: number) -> (),
+	Clear: () -> (),
 }
 
 local PodService = {}
@@ -261,10 +269,30 @@ function PodService.SendBack(player: Player): boolean
 	return true
 end
 
+-- The four stand where seeing off the pod at `frame` leaves them, and go with the squad again from there.
+local function seeOff(bravo: TBravo, frame: CFrame)
+	for who in TutorialCore.BRAVO do
+		local _, spot = PodCore.SeeOffSpots(who)
+		local stands = frame * spot
+		local at, look = stands.Position, stands.LookVector
+		bravo.Stand(who, vector.create(at.X, at.Y, at.Z), math.atan2(look.X, look.Z), TimeCore.GameClock)
+	end
+end
+
 -- Lifts off with `players` (in their slots' order): the scene plays for everybody, and once it lets the match go
--- OnExtractionDone tells who went. A player with no pod here (the console's `win`) gets one beside them.
-function PodService.Extract(players: { Player })
+-- OnExtractionDone tells who went. A player with no pod here (the console's `win`) gets one beside them. `bravo`: the
+-- four, when all are out. They go home with everybody, on the map that is told on (PodCore.HomePods), and are gone; or
+-- they see off whoever goes and stand where that leaves them.
+function PodService.Extract(players: { Player }, bravo: TBravo?)
 	if #players == 0 then return end
+	local isEverybody = true
+	for _, player in Players:GetPlayers() do
+		if not table.find(players, player) then isEverybody = false end
+	end
+	local homePods, bravoPods = nil, nil
+	if bravo and isEverybody then
+		homePods, bravoPods = PodCore.HomePods(arenaMap.Placed(), #players)
+	end
 	local frames: { CFrame } = {}
 	local bodies: { Vector3 } = {}
 	-- Every pod still down, whoever's.
@@ -281,6 +309,8 @@ function PodService.Extract(players: { Player })
 			pods[player] = nil
 			continue
 		end
+		-- Only its body is left to stand anywhere: the scene has a pod of its own for it.
+		if homePods then continue end
 		local character = player.Character
 		local root = if character then character:FindFirstChild("HumanoidRootPart") else nil
 		local feet = if root and root:IsA("BasePart")
@@ -290,8 +320,17 @@ function PodService.Extract(players: { Player })
 		table.insert(standing, frames[i])
 	end
 
-	ServerNetworkCutscenes.Extraction.FireAll(players, podsOf(players, frames))
-	CutsceneService.Play(PodCore.EXTRACTION_SECONDS)
+	local isSeenOff = bravo ~= nil and not isEverybody and not arenaMap.IsRoofed()
+	if bravo and homePods and bravoPods then
+		bravo.Clear()
+		ServerNetworkCutscenes.Extraction.FireAll(players, podsOf(players, homePods), PodService.Told(bravoPods), false)
+		CutsceneService.Play(PodCore.HOME_LEAD_SECONDS + PodCore.HOME_SECONDS)
+	else
+		-- Before the clients hear of it, so no word of where they stood comes after.
+		if bravo and isSeenOff then seeOff(bravo, frames[1]) end
+		ServerNetworkCutscenes.Extraction.FireAll(players, podsOf(players, frames), {}, isSeenOff)
+		CutsceneService.Play(PodCore.EXTRACTION_SECONDS)
+	end
 	-- After Play: a scene it ended settles before this one is marked as playing.
 	extracting = players
 	-- The pods nobody sat in fly off empty on every client as the rest ends.

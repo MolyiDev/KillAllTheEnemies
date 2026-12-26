@@ -1,4 +1,4 @@
--- Kill the T-Rex (MissionsService/Kinds/TRex) on this client: an ambush as the HUD shows it. His body, his attack and his
+-- Defeat the T-Rex (MissionsService/Kinds/TRex) on this client: an ambush as the HUD shows it. His body, his attack and his
 -- armor's looks are BossController's; here is the piece's bar on the mission's plate, the mark that says where he is
 -- (EdgeMarkController), and the crack paid out over him.
 local Players = game:GetService("Players")

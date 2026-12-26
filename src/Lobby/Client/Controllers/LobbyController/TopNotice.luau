@@ -50,6 +50,13 @@ local KINDS: { [Types.TNoticeKind]: { Word: string, Icon: string, Accent: Color3
 	TimeUp = { Word = "TIME'S UP", Icon = EIcons.Stopwatch, Accent = Palette.Pink },
 	Closed = { Word = "CLOSED", Icon = EIcons.Warning, Accent = Palette.Gold },
 	Note = { Word = "HEADS UP", Icon = EIcons.Warning, Accent = Palette.Gold },
+	-- Two players' lucky daps (the match has a card for them: HudController/Announce).
+	DapSuper = { Word = "SUPER DAP", Icon = (EIcons :: any).DapSuper or EIcons.DapUp, Accent = Palette.Gold },
+	DapMega = {
+		Word = "SUPER MEGA INCREDIBLE DAP",
+		Icon = (EIcons :: any).DapMega or EIcons.DapUp,
+		Accent = Theme.Rarities.Mythic.Accent,
+	},
 })
 
 local TopNotice = {}

@@ -138,6 +138,23 @@ studs in front of the camera, 12 writes each:
   studs from the others rebuilt in 0.13 ms; in a Model or Folder of its own at the same spot it still rebuilt all.
   Rigs now stand at homes 1024 studs apart, 16 a home.
 
+## A rebuild of 45 to 180 ms in the cave: jointed parts in no Model (2026-12-24, 25)
+
+- One `Skeleton::buildSkeleton` a rebuild, about once a second: 22 to 33 ms in the cave's missions, 96 to 180 ms from the Red or the Spider Queen's
+  fight on, more as the run goes on, still with her gone and with nobody moving (`runs/2026-12-25_0138-game-safe-cave.json`: `idle/stand` 173 ms).
+- **It was `motorParts`' pieces, by how many there are in the world, parked ones too**: each pool had them loose in a Folder. **In one Model a pool
+  (inside its Folder) they rebuild in 1 ms.** The drill's landing played over and over in one playtest (`mission clear`, `nextwave`, `mission drill`)
+  with about 1,460 pieces, the same ones moved between the two live, the longest `buildSkeleton`:
+
+  | Loose in their Folders | In Models |
+  | --- | --- |
+  | 45, 45, 48, 52 ms | one a pool: 0, 0, 1 ms; 48 pieces each: 1 ms; 48 each with a Humanoid: 1, 1 ms |
+
+- **The rule: jointed parts (Motor6D) that stand in the world by the hundred are in a Model, never straight in a Folder or Workspace.**
+- No help, tried first: the bases in homes of 64, 1024 studs apart; the parked pieces apart; both, set while out of the world; the parked ones at
+  `Transparency` 1. Only being out of the world did.
+- **Only read it with `SceneDrawcallCount` moving**: a hidden window repeats one number and rebuilds nothing, which reads as a cure.
+
 ## Moving and hiding a skinned mesh (2026-12-17)
 
 Game place, the Client in a running match (a quiet window read 3 rebuilds in 60 frames: the match's own), six

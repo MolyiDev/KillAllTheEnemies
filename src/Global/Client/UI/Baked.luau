@@ -109,11 +109,73 @@ local function report(key: string, frame: Frame)
 	end)
 end
 
+-- The baked look of `key` laid over another at `strength` (a source, 0 to 1): how a face warms from one colour to the
+-- next without being drawn live. Nothing at 0, or where it has no picture.
+function Baked.Layer(key: string, strength: () -> number): Instance?
+	local look = looks[key]
+	if Baked.IsBaking then return nil end
+	return create("ImageLabel")({
+		Name = "Lit",
+		Size = UDim2.fromScale(1, 1),
+		BackgroundTransparency = 1,
+		ZIndex = 0,
+		Visible = function()
+			return look ~= nil and strength() > 0.005
+		end,
+		ImageTransparency = function()
+			return 1 - strength()
+		end,
+		ScaleType = Enum.ScaleType.Slice,
+		Image = if look then pages[look.Page] else "",
+		ImageRectOffset = if look then look.Offset else nil,
+		ImageRectSize = if look then look.Size else nil,
+		SliceCenter = if look then look.Slice else nil,
+		SliceScale = if look then look.SliceScale else nil,
+		if isReporting and not look
+			then vide.action(function(label: Instance)
+				report(key, label :: any)
+			end)
+			else nil,
+	})
+end
+
 -- The face of a part for `fields` (a source of its Baked.Fields key, nil where the face cannot be baked: a field that
 -- changes without end). Returns what goes in the outer frame: its BackgroundTransparency, the baked picture with
 -- `overlay` in it (what a picture stretched both ways cannot hold: a reflection across the width), and the live face
--- from `live` (its UIGradient, face and border) wherever no picture fits.
-function Baked.Face(fields: () -> string?, live: () -> { Instance }, overlay: (() -> Instance)?): { any }
+-- from `live` (its UIGradient, face and border) wherever no picture fits. `fields` may be a plain key, for a face that
+-- never changes: it is drawn once, one way or the other, with no derive or effect.
+function Baked.Face(fields: string | () -> string?, live: () -> { Instance }, overlay: (() -> any)?): { any }
+	if type(fields) == "string" then
+		local still = if Baked.IsBaking then nil else looks[fields]
+		if still then
+			return {
+				BackgroundTransparency = 1,
+				create("ImageLabel")({
+					Name = "Baked",
+					Size = UDim2.fromScale(1, 1),
+					BackgroundTransparency = 1,
+					ZIndex = 0,
+					ScaleType = Enum.ScaleType.Slice,
+					Image = pages[still.Page],
+					ImageRectOffset = still.Offset,
+					ImageRectSize = still.Size,
+					SliceCenter = still.Slice,
+					SliceScale = still.SliceScale,
+					if overlay then overlay() else nil,
+				}),
+			}
+		end
+		return {
+			BackgroundTransparency = 0,
+			if isReporting and not Baked.IsBaking
+				then vide.action(function(frame: Instance)
+					report(fields, frame :: Frame)
+				end)
+				else nil,
+			live(),
+		}
+	end
+
 	local look = derive(function(): TLook?
 		if Baked.IsBaking then return nil end
 		local key = fields()
@@ -127,11 +189,13 @@ function Baked.Face(fields: () -> string?, live: () -> { Instance }, overlay: ((
 		BackgroundTransparency = function()
 			return if isBaked() then 1 else 0
 		end,
-		-- Read once the tree stands; a slab's other kinds are baked beside the one it opens on (bake.py).
+		-- Read once the tree stands, and again as the look changes (a card that goes from one accent to another).
 		if isReporting and not Baked.IsBaking
 			then vide.action(function(frame: Instance)
-				local key = vide.untrack(fields)
-				if key and not vide.untrack(look) then report(key, frame :: Frame) end
+				vide.effect(function()
+					local key = fields()
+					if key and not look() then report(key, frame :: Frame) end
+				end)
 			end)
 			else nil,
 		vide.show(isBaked, function()

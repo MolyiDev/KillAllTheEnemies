@@ -241,10 +241,15 @@ local function heave(
 	brokenFloor.Push(pool, creatureFx.Rubble()[size], color, spot, middle + UP * out * 0.75, delay, hold)
 end
 
-local function throwRocks(at: Vector3, color: Color3, count: number, out: number, up: number, way: Vector3?)
+local function rockPool(): thrownPieces.TPool
 	local pool = rocks or thrownPieces.NewPool("PteroRocks", Tune.MAX_ROCKS)
 	rocks = pool
 	if #clods == 0 then clods = dinoFx.Chunks("Clod", Tune.CLODS) end
+	return pool
+end
+
+local function throwRocks(at: Vector3, color: Color3, count: number, out: number, up: number, way: Vector3?)
+	local pool = rockPool()
 	dinoFx.ThrowRocks(pool, clods, at, color, { Count = count, Reach = 0.8, Lift = 0.9, Out = out, Up = up, Way = way })
 end
 
@@ -814,6 +819,11 @@ function pteroFx.Step(dt: number)
 		breaks[i] = breaks[#breaks]
 		breaks[#breaks] = nil
 	end
+end
+
+-- The floor it breaks and the rocks it throws built ahead, a piece a call: true once they are.
+function pteroFx.Warm(): boolean
+	return brokenFloor.Warm(slabPool(), creatureFx.Rubble(), Tune.MAX_SLABS, 1) and thrownPieces.Warm(rockPool(), clods)
 end
 
 return pteroFx

@@ -1,8 +1,24 @@
 {
- "about": "The Spider Queen's silk in her cave (Maps.md 21), written by tools/maps/webs.py: each mesh, its middle in the map, its size, and its upload (`mesh`: rbxassetid://...; Assets/models/Maps/SpiderCave/webs/<name>.glb). `pictures`: silk.png and light.png there.",
+ "about": "The Spider Queen's silk in her cave (Maps.md 21), written by tools/maps/webs.py: each mesh, its middle in the map, its size, and its upload (`mesh`: rbxassetid://...; Assets/models/Maps/SpiderCave/webs/<file>.glb, sent by tools/maps/webs_upload.py). `picture`: a far look, and which of `pictures` it wears; `turn`, `whole`: how it is turned, its mesh's own size. `pictures`: the .png files there (`marks`: of the ones that were sent); `packs`: the texture pack of each picture with its light (tools/models/make_packs.py).",
  "pictures": {
   "silk": "rbxassetid://100536607957492",
-  "light": "rbxassetid://140179815632908"
+  "light": "rbxassetid://140179815632908",
+  "web": "rbxassetid://82116915461352",
+  "webs": "rbxassetid://86950328374714",
+  "cobweb": "rbxassetid://85941543598712"
+ },
+ "marks": {
+  "silk": "f4aacd1e44518227",
+  "light": "772b05e2e72c0b9b",
+  "web": "ab7b8496d230b085",
+  "webs": "4c9014cebff200da",
+  "cobweb": "3b4daeac73a4107b"
+ },
+ "packs": {
+  "82116915461352,140179815632908": "rbxassetid://103603904580892",
+  "86950328374714,140179815632908": "rbxassetid://74310165695493",
+  "85941543598712,140179815632908": "rbxassetid://99031891725366",
+  "100536607957492,140179815632908": "rbxassetid://139171955550857"
  },
  "parts": [
   {
@@ -17,9 +33,10 @@
     62.9646,
     15.8338
    ],
-   "triangles": 5846,
-   "made": "bfac4357a552eb58",
-   "mesh": "rbxassetid://124425322274966"
+   "triangles": 2156,
+   "made": "b9305f770b297d44",
+   "file": "Throne",
+   "mesh": "rbxassetid://112130984080248"
   },
   {
    "name": "ThroneBeads",
@@ -35,6 +52,7 @@
    ],
    "triangles": 64,
    "made": "9de7d72c738bad76",
+   "file": "ThroneBeads",
    "mesh": "rbxassetid://78706216834482"
   },
   {
@@ -49,9 +67,10 @@
     58.2494,
     23.3329
    ],
-   "triangles": 3220,
-   "made": "abd9287fcbd19aaf",
-   "mesh": "rbxassetid://124728275539114"
+   "triangles": 1088,
+   "made": "0f239208b4a88304",
+   "file": "North",
+   "mesh": "rbxassetid://135052297732329"
   },
   {
    "name": "NorthBeads",
@@ -67,6 +86,7 @@
    ],
    "triangles": 64,
    "made": "63c0920a2a520077",
+   "file": "NorthBeads",
    "mesh": "rbxassetid://115151233282869"
   },
   {
@@ -81,9 +101,10 @@
     42.1327,
     13.0357
    ],
-   "triangles": 3590,
-   "made": "73d7a8484e34e584",
-   "mesh": "rbxassetid://138444350777997"
+   "triangles": 1108,
+   "made": "5ed241d25ad99dec",
+   "file": "South",
+   "mesh": "rbxassetid://103512786135704"
   },
   {
    "name": "SouthBeads",
@@ -99,6 +120,7 @@
    ],
    "triangles": 64,
    "made": "17b9aa9d1be614bb",
+   "file": "SouthBeads",
    "mesh": "rbxassetid://116862609906420"
   },
   {
@@ -113,9 +135,10 @@
     43.2899,
     43.1811
    ],
-   "triangles": 4212,
-   "made": "23f0fcd2b5712a9f",
-   "mesh": "rbxassetid://94784063304430"
+   "triangles": 1364,
+   "made": "4543ca0c58745d30",
+   "file": "East",
+   "mesh": "rbxassetid://112042356146165"
   },
   {
    "name": "EastBeads",
@@ -131,6 +154,7 @@
    ],
    "triangles": 64,
    "made": "48d61a5fec30c130",
+   "file": "EastBeads",
    "mesh": "rbxassetid://110737792185524"
   },
   {
@@ -145,73 +169,474 @@
     21.8,
     23.133
    ],
-   "triangles": 4194,
-   "made": "df67a4ee5b1202da",
-   "mesh": "rbxassetid://81540669276582"
+   "triangles": 1688,
+   "made": "f9db2dcb0353f859",
+   "file": "Den",
+   "mesh": "rbxassetid://137033006440102"
   },
   {
    "name": "DenRopes",
    "at": [
-    -27.0875,
-    55.8833,
-    -39.5082
+    -27.0864,
+    55.8859,
+    -39.5086
    ],
    "size": [
-    24.7088,
-    16.6519,
-    10.3127
+    24.7118,
+    16.6517,
+    10.3116
    ],
-   "triangles": 240,
-   "made": "0e0c2eb74545412e",
-   "mesh": "rbxassetid://119159091854467"
+   "triangles": 72,
+   "made": "7bcbe3740ef52dbe",
+   "file": "DenRopes",
+   "mesh": "rbxassetid://78760891861099"
   },
   {
    "name": "Drapes",
    "at": [
     19.8262,
-    22.6599,
+    22.6625,
     69.9201
    ],
    "size": [
-    31.7404,
-    11.2625,
+    31.7259,
+    11.2676,
     9.2168
    ],
-   "triangles": 492,
-   "made": "b2cbbd14612fbf82",
-   "mesh": "rbxassetid://89418847003096"
+   "triangles": 180,
+   "made": "729139d2ad9ff6ad",
+   "file": "Drapes",
+   "mesh": "rbxassetid://94003182340562"
   },
   {
-   "name": "Corners",
+   "name": "ThroneFar",
    "at": [
-    -6.6151,
-    55.5164,
-    -5.3774
+    -30.0105,
+    37.6934,
+    -47.8025
    ],
    "size": [
-    244.2769,
-    33.4182,
-    238.4457
+    111.6086,
+    62.9646,
+    15.8338
    ],
-   "triangles": 9418,
-   "made": "1cc914fbd061ad97",
-   "mesh": "rbxassetid://131386779266980"
+   "triangles": 162,
+   "made": "3b2923e2844633e9",
+   "file": "ThroneFar",
+   "mesh": "rbxassetid://121893023301236",
+   "picture": "web"
   },
   {
-   "name": "CornersBeads",
+   "name": "NorthFar",
    "at": [
-    -6.6151,
-    57.6384,
-    -5.7098
+    22.7974,
+    36.1769,
+    -62.0459
    ],
    "size": [
-    243.6698,
-    28.593,
-    238.5295
+    104.2255,
+    58.2494,
+    23.3322
    ],
-   "triangles": 240,
-   "made": "e1bddbda7b6dec55",
-   "mesh": "rbxassetid://121259409952353"
+   "triangles": 149,
+   "made": "6b7cadd65760ebf6",
+   "file": "NorthFar",
+   "mesh": "rbxassetid://110072469611001",
+   "picture": "webs"
+  },
+  {
+   "name": "SouthFar",
+   "at": [
+    55.3582,
+    42.271,
+    80.7753
+   ],
+   "size": [
+    54.8641,
+    42.1327,
+    13.0357
+   ],
+   "triangles": 141,
+   "made": "8881d4c4cfce0bd6",
+   "file": "SouthFar",
+   "mesh": "rbxassetid://130915558417827",
+   "picture": "webs"
+  },
+  {
+   "name": "EastFar",
+   "at": [
+    116.091,
+    36.1553,
+    7.737
+   ],
+   "size": [
+    9.6672,
+    43.2899,
+    43.1811
+   ],
+   "triangles": 150,
+   "made": "4647a003be2e10d5",
+   "file": "EastFar",
+   "mesh": "rbxassetid://83961563423936",
+   "picture": "webs"
+  },
+  {
+   "name": "DenFar",
+   "at": [
+    -30.0265,
+    74.2,
+    -32.6226
+   ],
+   "size": [
+    28.5772,
+    22.0,
+    23.133
+   ],
+   "triangles": 226,
+   "made": "9382c131f3394b9f",
+   "file": "DenFar",
+   "mesh": "rbxassetid://86057613233497",
+   "picture": "webs"
+  },
+  {
+   "name": "Corners1",
+   "at": [
+    -19.8078,
+    67.1975,
+    37.0001
+   ],
+   "size": [
+    9.525,
+    9.525,
+    1.1802
+   ],
+   "triangles": 25,
+   "made": "e095f3ddfa1f2879",
+   "file": "Cobweb1",
+   "mesh": "rbxassetid://111871588010499",
+   "picture": "cobweb",
+   "turn": [
+    1.0,
+    0.0,
+    -0.0,
+    -0.0,
+    -1.0,
+    -0.0,
+    -0.0,
+    0.0,
+    -1.0
+   ],
+   "whole": [
+    16.51,
+    16.51,
+    2.0457
+   ]
+  },
+  {
+   "name": "Corners2",
+   "at": [
+    -120.055,
+    46.617,
+    -18.5672
+   ],
+   "size": [
+    16.51,
+    16.51,
+    2.0457
+   ],
+   "triangles": 25,
+   "made": "aa5e6109ca4c393a",
+   "file": "Cobweb2",
+   "mesh": "rbxassetid://121289804755493",
+   "picture": "cobweb",
+   "turn": [
+    1.0,
+    0.0,
+    -0.0,
+    -0.0,
+    -1.0,
+    -0.0,
+    -0.0,
+    0.0,
+    -1.0
+   ],
+   "whole": [
+    16.51,
+    16.51,
+    2.0457
+   ]
+  },
+  {
+   "name": "Corners3",
+   "at": [
+    -120.055,
+    46.617,
+    23.4328
+   ],
+   "size": [
+    16.51,
+    16.51,
+    2.0457
+   ],
+   "triangles": 25,
+   "made": "e095f3ddfa1f2879",
+   "file": "Cobweb1",
+   "mesh": "rbxassetid://111871588010499",
+   "picture": "cobweb",
+   "turn": [
+    1.0,
+    0.0,
+    -0.0,
+    -0.0,
+    -1.0,
+    -0.0,
+    -0.0,
+    0.0,
+    -1.0
+   ],
+   "whole": [
+    16.51,
+    16.51,
+    2.0457
+   ]
+  },
+  {
+   "name": "Corners4",
+   "at": [
+    -119.0447,
+    53.927,
+    -60.5672
+   ],
+   "size": [
+    16.51,
+    16.51,
+    2.0457
+   ],
+   "triangles": 25,
+   "made": "aa5e6109ca4c393a",
+   "file": "Cobweb2",
+   "mesh": "rbxassetid://121289804755493",
+   "picture": "cobweb",
+   "turn": [
+    1.0,
+    0.0,
+    -0.0,
+    -0.0,
+    -1.0,
+    -0.0,
+    -0.0,
+    0.0,
+    -1.0
+   ],
+   "whole": [
+    16.51,
+    16.51,
+    2.0457
+   ]
+  },
+  {
+   "name": "Corners5",
+   "at": [
+    106.8249,
+    51.185,
+    77.3872
+   ],
+   "size": [
+    16.51,
+    16.51,
+    2.0457
+   ],
+   "triangles": 25,
+   "made": "e095f3ddfa1f2879",
+   "file": "Cobweb1",
+   "mesh": "rbxassetid://111871588010499",
+   "picture": "cobweb",
+   "turn": [
+    -1.0,
+    0.0,
+    -0.0,
+    -0.0,
+    -1.0,
+    0.0,
+    -0.0,
+    0.0,
+    1.0
+   ],
+   "whole": [
+    16.51,
+    16.51,
+    2.0457
+   ]
+  },
+  {
+   "name": "Corners6",
+   "at": [
+    -117.565,
+    49.057,
+    -123.5672
+   ],
+   "size": [
+    16.51,
+    16.51,
+    2.0457
+   ],
+   "triangles": 25,
+   "made": "aa5e6109ca4c393a",
+   "file": "Cobweb2",
+   "mesh": "rbxassetid://121289804755493",
+   "picture": "cobweb",
+   "turn": [
+    1.0,
+    0.0,
+    -0.0,
+    -0.0,
+    -1.0,
+    -0.0,
+    -0.0,
+    0.0,
+    -1.0
+   ],
+   "whole": [
+    16.51,
+    16.51,
+    2.0457
+   ]
+  },
+  {
+   "name": "Corners7",
+   "at": [
+    35.9601,
+    67.1975,
+    78.2975
+   ],
+   "size": [
+    9.525,
+    9.525,
+    1.1802
+   ],
+   "triangles": 25,
+   "made": "e095f3ddfa1f2879",
+   "file": "Cobweb1",
+   "mesh": "rbxassetid://111871588010499",
+   "picture": "cobweb",
+   "turn": [
+    -0.0,
+    0.0,
+    -1.0,
+    -0.0,
+    -1.0,
+    0.0,
+    -1.0,
+    0.0,
+    0.0
+   ],
+   "whole": [
+    16.51,
+    16.51,
+    2.0457
+   ]
+  },
+  {
+   "name": "Corners8",
+   "at": [
+    -88.2976,
+    52.6295,
+    65.0001
+   ],
+   "size": [
+    9.525,
+    9.525,
+    1.1802
+   ],
+   "triangles": 25,
+   "made": "aa5e6109ca4c393a",
+   "file": "Cobweb2",
+   "mesh": "rbxassetid://121289804755493",
+   "picture": "cobweb",
+   "turn": [
+    1.0,
+    0.0,
+    -0.0,
+    -0.0,
+    -1.0,
+    -0.0,
+    -0.0,
+    0.0,
+    -1.0
+   ],
+   "whole": [
+    16.51,
+    16.51,
+    2.0457
+   ]
+  },
+  {
+   "name": "Corners9",
+   "at": [
+    0.9601,
+    56.5975,
+    108.8175
+   ],
+   "size": [
+    9.525,
+    9.525,
+    1.1802
+   ],
+   "triangles": 25,
+   "made": "e095f3ddfa1f2879",
+   "file": "Cobweb1",
+   "mesh": "rbxassetid://111871588010499",
+   "picture": "cobweb",
+   "turn": [
+    -0.0,
+    0.0,
+    -1.0,
+    -0.0,
+    -1.0,
+    0.0,
+    -1.0,
+    0.0,
+    0.0
+   ],
+   "whole": [
+    16.51,
+    16.51,
+    2.0457
+   ]
+  },
+  {
+   "name": "Corners10",
+   "at": [
+    -41.0399,
+    56.5975,
+    108.8175
+   ],
+   "size": [
+    9.525,
+    9.525,
+    1.1802
+   ],
+   "triangles": 25,
+   "made": "aa5e6109ca4c393a",
+   "file": "Cobweb2",
+   "mesh": "rbxassetid://121289804755493",
+   "picture": "cobweb",
+   "turn": [
+    -0.0,
+    0.0,
+    -1.0,
+    -0.0,
+    -1.0,
+    0.0,
+    -1.0,
+    0.0,
+    0.0
+   ],
+   "whole": [
+    16.51,
+    16.51,
+    2.0457
+   ]
   }
  ]
 }

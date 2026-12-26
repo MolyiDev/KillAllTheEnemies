@@ -1,6 +1,6 @@
 -- A creature's corpse thrown by what killed it (EnemiesController's clip corpses: a body with no R6 limbs to ragdoll):
 -- out of a blast (Utils/blasts), on the flight a bat sent it on (Utils/launches), or knocked out of the air by a shot (a
--- leaping Skull Crawler), its Death clip playing on it all the way. It turns whole times over, so it comes down the way its clip lies.
+-- leaping Cave Scorpion), its Death clip playing on it all the way. It turns whole times over, so it comes down the way its clip lies.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 -- Up through PlayerScripts (this module runs there), the copies that run (see HudController).
 local blasts = require(script.Parent.Parent.Parent.GlobalClient.Utils.blasts)

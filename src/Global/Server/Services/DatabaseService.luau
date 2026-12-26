@@ -100,6 +100,7 @@ local DEFAULT: TProfile.TProfile = {
 local OPTIONAL_TYPES: { [string]: string } = table.freeze({
 	AbilityLevels = "table",
 	Equipment = "table",
+	Emotes = "table",
 	Daily = "table",
 	Comeback = "table",
 	Spins = "table",
@@ -130,6 +131,7 @@ local OPTIONAL_TYPES: { [string]: string } = table.freeze({
 	DifficultyShown = "table",
 	Missions = "table",
 	PendingGift = "table",
+	IsRandomRestricted = "boolean",
 	GiftsOut = "table",
 	Onboarding = "table",
 	Recovery = "table",
@@ -138,6 +140,7 @@ local OPTIONAL_TYPES: { [string]: string } = table.freeze({
 	Trials = "table",
 	TrialsDeclined = "table",
 	StarterEndsAt = "number",
+	Visits = "table",
 })
 
 local DatabaseService = {}
@@ -672,6 +675,23 @@ local MIGRATIONS: DocumentService.Migrations = {
 			return migrated
 		end),
 	},
+	-- 4 -> 5: the Skull Crawler was made a scorpion (2026-12-25). An enemy is saved by its Name, in the index and as
+	-- "Monsters:<Name>" in the index's paid prizes.
+	{
+		backwardsCompatible = false,
+		migrate = guarded(function(data: any): any
+			local migrated = table.clone(data)
+			for key, prefix in { Index = "", IndexClaimed = "Monsters:" } :: { [string]: string } do
+				local was, now = `{prefix}Skull Crawler`, `{prefix}Cave Scorpion`
+				if type(data[key]) ~= "table" or data[key][was] == nil then continue end
+				local moved = table.clone(data[key])
+				moved[now] = moved[was]
+				moved[was] = nil
+				migrated[key] = moved
+			end
+			return migrated
+		end),
+	},
 }
 
 local store = DocumentService.DocumentStore.new({
@@ -838,11 +858,14 @@ local function closeFor(player: Player, document: any)
 end
 
 -- Why a save of somebody's cannot be read or written now, for a command's answer.
+-- ReadUser's and UpdateUser's word for somebody who has never played.
+DatabaseService.NO_SAVE = "They have no save."
+
 local function whyNot(reason: string?): string
 	if reason == "SessionLockedError" then
 		return "They are in a game now: run it where they are, or once they leave."
 	end
-	if reason == "SchemaError" then return "They have no save." end
+	if reason == "SchemaError" then return DatabaseService.NO_SAVE end
 	if reason == "BackwardsCompatibilityError" then return "Their save is from a newer server: run it there." end
 
 	return `Roblox did not answer ({reason}). Try again.`

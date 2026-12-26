@@ -50,10 +50,11 @@ local data: TData.TEnemy = table.clone(TRex)
 data.Id = EEnemiesIds.CrystalTRex
 data.VersionOf = EEnemiesIds.TRex
 data.Name = "Crystal T-Rex"
-data.Description =
-	"The ancient king, remade in crystal. It swings a club of a tail, rains crystals and breathes them. Break its armor and find its heart."
+data.Description = "The ancient king, remade in crystal. It swings its tail like a club and breathes crystals."
 data.IndexTags = { "ARMORED", "CRYSTALS", "CHARGES" }
 data.ModelName = "CrystalTRex"
+data.IndexIcon = EIcons.EnemyCrystalTRex
+data.IndexSilhouette = EIcons.EnemyCrystalTRexSilhouette
 data.AnimationSet = "CrystalTRex"
 -- Trunk and legs first (its AimShape), then chest and neck, head, and the tail in two, tall enough for both the club that
 -- drags on the floor and the light tail held up once the heart is bare.

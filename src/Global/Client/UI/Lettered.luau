@@ -14,6 +14,7 @@ local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local Icons = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Icons)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
+local TextFit = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TextFit)
 local TextSizeBoost = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TextSizeBoost)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
@@ -128,7 +129,7 @@ export type TWords = {
 	-- A light crossing the words: where its middle is across them, -1 (gone, left) to 1 (gone, right).
 	Shine: (() -> number)?,
 	-- The widest the words may draw (px): longer ones are shrunk to it about the frame's AnchorPoint.
-	MaxWidth: number?,
+	MaxWidth: (number | () -> number)?,
 	-- Only the block ("Block") or only the face ("Face"): words lettered a label each (rolling digits) draw every
 	-- block on a layer under every face, or a letter's ink paints over its neighbour's face.
 	Part: ("Block" | "Face")?,
@@ -210,11 +211,11 @@ end
 
 -- How far `text` at `size` px must shrink to draw within `maxWidth`, measured apart from the screen's UIScale (a
 -- label's TextBounds comes back under it), again as the text changes.
-local function fitOf(text: string | () -> string, size: number, maxWidth: number): () -> number
+local function fitOf(text: string | () -> string, size: number, maxWidth: number | () -> number): () -> number
 	local fit = source(1)
 	local asked = 0
 	effect(function()
-		local words = read(text)
+		local words, room = read(text), read(maxWidth)
 		asked += 1
 		local this = asked
 		task.spawn(function()
@@ -226,7 +227,7 @@ local function fitOf(text: string | () -> string, size: number, maxWidth: number
 			local isMeasured, bounds = pcall(TextService.GetTextBoundsAsync, TextService, params)
 			params:Destroy()
 			-- A measure that comes back after a newer text's is dropped.
-			if isMeasured and this == asked and bounds.X > 0 then fit(math.min(1, maxWidth / bounds.X)) end
+			if isMeasured and this == asked and bounds.X > 0 then fit(math.min(1, room / bounds.X)) end
 		end)
 	end)
 	return fit
@@ -373,7 +374,7 @@ function Lettered.Words(props: TWords): Frame
 end
 
 export type TTracked = {
-	Text: string,
+	Text: string | () -> string,
 	-- Drawn as it is, never translated (Words').
 	IsVerbatim: boolean?,
 	Size: number,
@@ -407,6 +408,12 @@ local function lettersOf(words: string, part: "Block" | "Face", layer: number, p
 	return letters
 end
 
+-- The room Tracked needs for `text`, already in the language drawn. TextFit's measure runs a little wide, which holds a
+-- small screen's rounding of each letter's box up to a whole px.
+function Lettered.TrackedWidth(text: string, size: number, tracking: number): number
+	return math.ceil(TextFit.Width(text, size)) + (utf8.len(text) or #text) * tracking
+end
+
 -- Words spaced out a letter at a time, lettered: a TextLabel has no tracking, so each letter is its own, every block on
 -- a row under every face (a letter's ink would paint over its neighbour's face, as the Gold counter's digits did).
 function Lettered.Tracked(props: TTracked): Frame
@@ -414,7 +421,8 @@ function Lettered.Tracked(props: TTracked): Frame
 	local function row(part: "Block" | "Face", layer: number): Frame
 		-- Cut into letters again when the language changes.
 		local function letters(): { Instance }
-			local words = if props.IsVerbatim then props.Text else Translate.T(props.Text)
+			local text = read(props.Text)
+			local words = if props.IsVerbatim then text else Translate.T(text)
 			return untrack(function()
 				return lettersOf(words, part, layer, props)
 			end)

@@ -8,6 +8,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 local brokenFloor = require(script.Parent.brokenFloor)
+local builtAhead = require(script.Parent.builtAhead)
 local burstLayers = require(script.Parent.burstLayers)
 local fxBudget = require(script.Parent.fxBudget)
 local fxLater = require(script.Parent.fxLater)
@@ -313,6 +314,10 @@ local function partsOf(name: string, into: { BasePart }): { BasePart }
 	end)
 	return into
 end
+
+builtAhead.Add("WitchFx", slabs, bricks, function()
+	return partsOf("Rubble", rubble), partsOf("Debris", debris)
+end)
 
 -- The floor broken up in a ring round `at` out to `radius`, standing `hold` seconds.
 function witchFx.Crater(at: Vector3, radius: number, hold: number)

@@ -501,6 +501,9 @@ local function buy(
 	local priceSize = if isBig then Layout.BIG_PRICE else Layout.PRICE
 	local center = Vector2.new(size.X - Layout.RIGHT - priceSize.X / 2, size.Y - Layout.BOTTOM - priceSize.Y / 2)
 	local gift = priceSize.Y
+	local openGift = function()
+		actions.OpenGift(offer.Name)
+	end
 	local giftX = center.X - priceSize.X / 2 - giftGap(priceSize.X) - gift / 2
 
 	return {
@@ -518,7 +521,7 @@ local function buy(
 		),
 		-- An offer with no gift product made yet cannot be given: no button for it.
 		if offer.GiftProductId ~= 0
-			then Parts.Gift(actions, offer, gift, {
+			then Parts.Gift(openGift, gift, {
 				Position = UDim2.fromOffset(giftX, center.Y),
 			})
 			else nil,
@@ -554,6 +557,9 @@ function Cards.Buy(
 	tryWidth: number?
 ): { Instance }
 	local gift = priceSize.Y
+	local openGift = function()
+		actions.OpenGift(offer.Name)
+	end
 	local tryX = center.X - priceSize.X / 2 - giftGap(priceSize.X) - (tryWidth or 0) / 2
 	local giftX = if tryWidth
 		then tryX - tryWidth / 2 - giftGap(tryWidth) - gift / 2
@@ -589,7 +595,7 @@ function Cards.Buy(
 			else nil,
 		if offer.GiftProductId ~= 0
 			then holder("GiftHolder", Vector2.new(giftX, center.Y), Vector2.new(gift, gift), {
-				Parts.Gift(actions, offer, gift, { Position = middle }),
+				Parts.Gift(openGift, gift, { Position = middle }),
 			})
 			else nil,
 	}

@@ -242,6 +242,21 @@ local function settleBrew()
 	end)
 end
 
+-- The flask goes to work on `count` brews, until the server's answer (Brewed) says what they are.
+local function startBrew(count: number)
+	local now = UiClock.Now()
+	vide.batch(function()
+		state.Shown(nil)
+		state.IsShownNew(false)
+		state.BrewedId(0)
+		state.AnsweredAt(math.huge)
+		state.Asked(count)
+		state.BrewAt(now)
+	end)
+	stir(now + Brew.WINDUP + 4)
+	uiSounds.Play("Brew")
+end
+
 local function setMenu(isOpen: boolean)
 	if state.IsMenuOpen() == isOpen then return end
 	vide.batch(function()
@@ -299,6 +314,9 @@ local function pickTab(tab: number)
 	stir(UiClock.Now() + Tune.MOTION_SECONDS)
 	SoundsCore.PlayClick()
 end
+
+-- For the benchmark: `count` brews begun with no shards taken and nobody asked (BenchService's Brewed answers).
+MutationController.BenchBrew = startBrew
 
 -- The tab `step` on from the one up, round past the end (the pad's shoulders): MUTATE and POTIONS.
 function MutationController.TurnTab(step: number)
@@ -443,18 +461,8 @@ local actions: Types.TLabActions = {
 		end
 		local picks = state.Picks()
 		local count = Mutate.Count(state)
-		local now = UiClock.Now()
 		isAsking = true
-		vide.batch(function()
-			state.Shown(nil)
-			state.IsShownNew(false)
-			state.BrewedId(0)
-			state.AnsweredAt(math.huge)
-			state.Asked(count)
-			state.BrewAt(now)
-		end)
-		stir(now + Brew.WINDUP + 4)
-		uiSounds.Play("Brew")
+		startBrew(count)
 		ClientNetworkMutation.Brew.Fire(picks[1], picks[2], count)
 	end,
 	SetMenu = setMenu,

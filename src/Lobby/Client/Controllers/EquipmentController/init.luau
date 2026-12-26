@@ -1,8 +1,8 @@
 -- The classes screen's EQUIPMENT and COSMETICS tabs over one stage (the player's avatar in the dressing room).
 -- EQUIPMENT (UIMatt.md, Equipment) puts pieces in their slots, which count: a grid filtered by slot, WEARING beside
 -- the avatar, the picked piece on the right. COSMETICS is the locker (PlanCosmetics.md section 4, Locker/): a rail of
--- body places, one panel with the place's slots, ITEMS | COLORS | ADJUST and a foot slab, OUTFITS, and UNDO | REDO |
--- RANDOM | RESET under the avatar. Every change in the locker is worn on the avatar at once and sent as the whole look
+-- body places, one panel with the place's slots, ITEMS | COLORS | ADJUST and a foot slab, EMOTES, OUTFITS, and UNDO |
+-- REDO | RANDOM | RESET under the avatar. Every change in the locker is worn on the avatar at once and sent as the whole look
 -- (Equipment.Dress), so UNDO and REDO are only looks sent again; a paint other than a look's own colours or an ADJUST
 -- off its rest without the STYLE pass is tried on (shown, never sent) and the foot sells the pass. What may be worn is EquipmentService's to
 -- decide: a look it refused goes back to what it saved. The classes screen (LobbyController) holds the page and says
@@ -18,15 +18,20 @@ local NetworkMeta = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Netw
 local copyCharacter = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.copyCharacter)
 local ColorsCore = require(ReplicatedStorage.GlobalShared.Core.ColorsCore)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
+local EmotesCore = require(ReplicatedStorage.GlobalShared.Core.EmotesCore)
 local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
 local SwitchesCore = require(ReplicatedStorage.GlobalShared.Core.SwitchesCore)
+local Switched = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Switched)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
+local EmotesController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.EmotesController)
 local ShopController = require(script.Parent.ShopController)
 local Parts = require(script.Parts)
 local Screen = require(script.Screen)
 local Bits = require(script.Locker.Bits)
+local Emotes = require(script.Locker.Emotes)
+local ForSale = require(script.Locker.ForSale)
 local Outfits = require(script.Locker.Outfits)
 local Sections = require(script.Locker.Sections)
 local classAvatar = require(script.Parent.Parent.Utils.classAvatar)
@@ -58,10 +63,12 @@ local Tune = table.freeze({
 	RECENT_COLORS = 5,
 	-- RANDOM's roll: the slots flicker this long before the look lands.
 	ROLL_SECONDS = 0.55,
-	-- The outfit slot for sale calls this often while OUTFITS is on show; a slot bought that has not come in this long
-	-- after the purchase dialog closed lets the card stop waiting.
+	-- A slot for sale (an outfit's, the emote wheel's) calls this often while its section is on show; a slot bought that
+	-- has not come in this long after the purchase dialog closed lets the card stop waiting.
 	SLOT_CALL_EVERY = 3.5,
 	SLOT_WAIT_SECONDS = 15,
+	-- The wheel asked for is drawn until the server's is the same, or this long: then the server's is.
+	EMOTES_WAIT_SECONDS = 2,
 	-- RANDOM: the chance each slot of a place wears something, by its place's slot (the first, the second, the third).
 	ODDS = table.freeze({
 		Head = table.freeze({ 0.8, 0.45, 0.2 }),
@@ -103,6 +110,8 @@ local state: Types.TEquipmentState = {
 	IsHelpOpen = source(false),
 	HelpAt = source(-math.huge),
 	OwnedLooks = source({} :: { [number]: boolean }),
+	Unseen = source({} :: { [number]: boolean }),
+	SeenNow = source({} :: { [number]: boolean }),
 	Saved = source(EquipmentCore.EmptyDress()),
 	SavedPaints = source({} :: { [number]: { ColorsCore.TPaint } }),
 	SavedAdjusts = source({} :: { [number]: { number } }),
@@ -113,6 +122,18 @@ local state: Types.TEquipmentState = {
 	SlotCallAt = source(-math.huge),
 	DeleteArmedAt = source(-math.huge),
 	Deleted = source({} :: { [number]: { Dress: TDress, At: number } }),
+	EmoteLayout = source({} :: { number }),
+	EmoteSlot = source(0),
+	Emote = source(0),
+	IsEmoteHeld = source(false),
+	EmotePlay = source({ Emote = 0, At = -math.huge }),
+	IsEmoteSlotSold = function(): boolean
+		return EmotesCore.IsSelling() and EProducts.EmoteSlot ~= 0 and Switched.IsProductOn(EProducts.EmoteSlot)
+	end,
+	EmoteOpenedAt = source({} :: { [number]: number }),
+	IsBuyingEmoteSlot = source(false),
+	EmoteCallAt = source(-math.huge),
+	EmoteSlotAsked = source(0),
 	Dress = source(EquipmentCore.EmptyDress()),
 	Changed = source(nil :: Types.TChange?),
 	Section = source("Head" :: Types.TSection),
@@ -159,10 +180,50 @@ local pendingSlot = ""
 -- What the server last sent, as it came (its bytes joined): an answer writes a source only when its part changed. A new
 -- table for the owned looks built the locker's six grids again on every answer (118 ms, LibMP, 2026-12-08).
 local heard: { [string]: string } = {}
--- The outfit slots the last answer had open, nil before the first: more in a later one were bought.
-local knownSlots: number? = nil
--- Bumped by each slot purchase asked for, so a timeout set for an older one does nothing.
-local slotAsk = 0
+-- The wheel asked for and not yet the server's, nil for none, and a count of the asks, so an older one's wait does
+-- nothing.
+local emotesAsked: { number }? = nil
+local emotesAsk = 0
+
+-- A kind of slot sold one at a time (Locker/ForSale): its product, its section, the most there are, how many are open.
+type TSale = {
+	Product: number,
+	Section: Types.TSection,
+	Most: number,
+	Slots: () -> number,
+	OpenedAt: Types.Source<{ [number]: number }>,
+	IsBuying: Types.Source<boolean>,
+	CallAt: Types.Source<number>,
+	-- Bumped by each purchase asked for, so a timeout set for an older one does nothing.
+	Ask: number,
+	-- The slots the last answer had open, nil before the first: one more in a later one was bought.
+	Known: { number }?,
+}
+local outfitSale: TSale = {
+	Product = EProducts.OutfitSlot,
+	Section = "Outfits",
+	Most = EquipmentCore.OUTFITS,
+	Slots = state.OutfitSlots,
+	OpenedAt = state.OpenedAt,
+	IsBuying = state.IsBuyingSlot,
+	CallAt = state.SlotCallAt,
+	Ask = 0,
+	Known = nil,
+}
+local emoteSale: TSale = {
+	Product = EProducts.EmoteSlot,
+	Section = "Emotes",
+	Most = EmotesCore.SLOTS,
+	Slots = function(): number
+		return EmotesCore.OpenIn(state.EmoteLayout())
+	end,
+	OpenedAt = state.EmoteOpenedAt,
+	IsBuying = state.IsBuyingEmoteSlot,
+	CallAt = state.EmoteCallAt,
+	Ask = 0,
+	Known = nil,
+}
+local SALES = table.freeze({ outfitSale, emoteSale })
 
 -- Stamps a gesture's start and keeps Now ticking for it.
 local function stamp(at: Types.Source<number>)
@@ -490,6 +551,169 @@ local function wearSaved()
 	state.Dress(EquipmentCore.CloneDress(state.Saved()))
 end
 
+-- ============================== Slots and emotes ==============================
+
+-- Roblox's dialog for a slot; the one for sale waits on it, and the slot opens once the server has it.
+local function buySlot(sale: TSale)
+	if sale.Slots() >= sale.Most or sale.IsBuying() then return end
+	if sale.Product == 0 or not SwitchesCore.IsProductOn(sale.Product) then
+		refuse()
+		return
+	end
+	sale.Ask += 1
+	sale.IsBuying(true)
+	uiSounds.Play("Open")
+	MarketplaceService:PromptProductPurchase(LocalPlayer, sale.Product)
+end
+
+-- `sale`'s slots open now are `slots`: those the last answer had not were just bought, and each breaks open in turn
+-- (ForSale.Open) while the page is up, its sounds on its padlock's click and its pop. The first of
+-- them, nil for none.
+local function openSlots(sale: TSale, slots: { number }): number?
+	local was = sale.Known
+	sale.Known = slots
+	if not was then return nil end
+	local bought = {}
+	for _, index in slots do
+		if not table.find(was, index) then table.insert(bought, index) end
+	end
+	if #bought == 0 then return nil end
+	sale.IsBuying(false)
+	sale.Ask += 1
+	if not state.IsShown() then return nil end
+
+	local now = UiClock.Now()
+	local opened = table.clone(sale.OpenedAt())
+	local open = ForSale.Open
+	for turn, index in bought do
+		local at = now + open.LEAD + open.STAGGER * (turn - 1)
+		opened[index] = at
+		forgetAt(sale.OpenedAt, index, at, at + open.SECONDS)
+		task.delay(at - now + open.CLICK, function()
+			uiSounds.Play("Stamp")
+		end)
+		task.delay(at - now + open.POP, uiSounds.Unlock, turn - 1)
+	end
+	sale.OpenedAt(opened)
+	stir(now + open.LEAD + open.STAGGER * (#bought - 1) + open.SECONDS)
+
+	return bought[1]
+end
+
+local function isSameWheel(one: { number }, other: { number }): boolean
+	if #one ~= #other then return false end
+	for slot, id in one do
+		if other[slot] ~= id then return false end
+	end
+
+	return true
+end
+
+-- Draws the server's wheel (a new slot of it breaks open).
+local function drawWheel(layout: { number })
+	emotesAsked = nil
+	if #layout == 0 then return end
+	local open = {}
+	for slot, id in layout do
+		if id ~= EmotesCore.CLOSED then table.insert(open, slot) end
+	end
+	vide.batch(function()
+		if not isSameWheel(state.EmoteLayout(), layout) then state.EmoteLayout(layout) end
+		openSlots(emoteSale, open)
+		if layout[state.EmoteSlot()] == EmotesCore.CLOSED then state.EmoteSlot(0) end
+	end)
+end
+
+local function playEmote(id: number)
+	state.EmotePlay({ Emote = id, At = UiClock.Now() })
+end
+
+-- Emote `id` (0: nothing) into `slot` of the wheel, drawn at once and asked for; one in another slot changes places with
+-- what was here, as EmotesCore.Place does. What lands is heard as it lands (Emotes).
+local function placeEmote(slot: number, id: number)
+	local layout = table.clone(state.EmoteLayout())
+	local was = if id ~= 0 then table.find(layout, id) else nil
+	if was then layout[was] = layout[slot] end
+	layout[slot] = id
+	vide.batch(function()
+		state.EmoteLayout(layout)
+		state.EmoteSlot(0)
+		state.IsEmoteHeld(false)
+	end)
+	stir(UiClock.Now() + Parts.Timing.SETTLED)
+	if id == 0 then uiSounds.Unequip() end
+
+	emotesAsked = layout
+	emotesAsk += 1
+	local asked = emotesAsk
+	EmotesController.Place(slot, id)
+	task.delay(Tune.EMOTES_WAIT_SECONDS, function()
+		if asked ~= emotesAsk or not emotesAsked then return end
+		drawWheel(EmotesController.Layout())
+		refuse()
+	end)
+end
+
+local function pressEmote(id: number)
+	local wasHeld = state.IsEmoteHeld() and state.Emote() == id
+	vide.batch(function()
+		state.Emote(id)
+		state.IsEmoteHeld(false)
+	end)
+	stir(UiClock.Now() + Parts.Timing.SETTLED)
+	if not EmotesController.Owned()[id] then
+		playEmote(id)
+		refuse()
+		return
+	end
+
+	local layout = state.EmoteLayout()
+	local slot = state.EmoteSlot()
+	local at = table.find(layout, id)
+	if at and (slot == 0 or slot == at) then
+		placeEmote(at, 0)
+		return
+	end
+	playEmote(id)
+	if slot == 0 then slot = table.find(layout, 0) or 0 end
+	if slot ~= 0 then
+		placeEmote(slot, id)
+	elseif not wasHeld then
+		state.IsEmoteHeld(true)
+		uiSounds.Play("Open")
+	end
+end
+
+local function pressEmoteSlot(slot: number, isDouble: boolean)
+	local id = state.EmoteLayout()[slot]
+	if not id then return end
+	if id == EmotesCore.CLOSED then
+		if emoteSale.IsBuying() then return end
+		state.EmoteSlotAsked(slot)
+		EmotesController.WantSlot(slot)
+		buySlot(emoteSale)
+		return
+	end
+	if state.IsEmoteHeld() then
+		placeEmote(slot, state.Emote())
+		return
+	end
+	stir(UiClock.Now() + Parts.Timing.SETTLED)
+	if state.EmoteSlot() == slot then
+		if isDouble and id ~= 0 then
+			placeEmote(slot, 0)
+		else
+			state.EmoteSlot(0)
+		end
+		return
+	end
+	vide.batch(function()
+		state.EmoteSlot(slot)
+		if id ~= 0 then state.Emote(id) end
+	end)
+	if id ~= 0 then playEmote(id) end
+end
+
 -- ============================== The page ==============================
 
 -- The class the avatar is drawn as on the stage (the one worn): LobbyController's, as the class is answered.
@@ -513,6 +737,24 @@ function EquipmentController.Owns(look: TLook): boolean
 	return owns(look)
 end
 
+-- Whether tab `mode` has something new not shown yet (a piece won; a cosmetic or an emote): it and the button that leads
+-- to it wear "!". Reads vide sources.
+function EquipmentController.HasNew(mode: Types.TMode): boolean
+	if mode == "Cosmetics" and next(EmotesController.New()) ~= nil then return true end
+	return Parts.HasUnseen(state, function(look: TLook): boolean
+		return (look.Piece ~= nil) == (mode == "Equipment")
+	end)
+end
+
+-- Puts the locker on EMOTES with emote `id` under the hand, played as the page comes up (a new one's TRY IT).
+function EquipmentController.ShowEmote(id: number)
+	pickSection("Emotes")
+	vide.batch(function()
+		state.Emote(id)
+		playEmote(id)
+	end)
+end
+
 -- Whether the player owns the piece of equipment of data Id `pieceId`. Reads a vide source.
 function EquipmentController.OwnsPiece(pieceId: number): boolean
 	local look = EquipmentCore.LookById[pieceId]
@@ -532,6 +774,48 @@ function EquipmentController.FillSaved(dress: TDress)
 	end
 end
 
+local function selectItem(id: number)
+	if state.Selected() == id then return end
+	vide.batch(function()
+		state.Selected(id)
+		stamp(state.SelectedAt)
+	end)
+end
+
+local function setFilter(filter: Types.TFilter)
+	if state.Filter() == filter then return end
+	vide.batch(function()
+		state.Filter(filter)
+		stamp(state.FilterAt)
+		local selected = PIECES[state.Selected()]
+		if selected and (filter == "All" or selected.Slot == filter) then return end
+		-- The piece the slot holds, or its first.
+		local shown = state.Equipped()[filter] or 0
+		local first = (EquipmentCore.BySlot[filter] or EquipmentCore.All)[1]
+		if shown ~= 0 then
+			selectItem(shown)
+		elseif first then
+			selectItem(first.Id)
+		end
+	end)
+end
+
+-- As a tab with something new comes on show: EQUIPMENT on the new piece's slot with it picked, its card in sight and its
+-- EQUIP under the hand; COSMETICS on ITEMS, where the cards wear NEW (the rail's "!" says which section).
+local function leadToNew()
+	if state.Mode() == "Cosmetics" then
+		if EquipmentController.HasNew("Cosmetics") then state.Tab("Items") end
+		return
+	end
+	local unseen = state.Unseen()
+	for _, item in EquipmentCore.All do
+		if not unseen[item.Id] then continue end
+		setFilter(item.Slot)
+		selectItem(item.Id)
+		return
+	end
+end
+
 -- Shows or leaves the page. `isByScreen` is the classes screen opening or shutting; false, a tab was picked.
 function EquipmentController.SetShown(isShown: boolean, isByScreen: boolean)
 	if state.IsShown() == isShown then return end
@@ -539,6 +823,7 @@ function EquipmentController.SetShown(isShown: boolean, isByScreen: boolean)
 		state.IsShown(isShown)
 		state.IsByScreen(isByScreen)
 		state.IsHelpOpen(false)
+		if isShown then leadToNew() end
 		stamp(state.ShownAt)
 	end)
 	-- A STYLE PASS trial started in Roblox's Shop is told by nothing else for now.
@@ -553,7 +838,10 @@ function EquipmentController.SetMode(mode: Types.TMode)
 		if mode ~= "Cosmetics" and isTryOn() then wearSaved() end
 		state.Mode(mode)
 		state.IsHelpOpen(false)
-		if state.IsShown() then stamp(state.ModeAt) end
+		if state.IsShown() then
+			leadToNew()
+			stamp(state.ModeAt)
+		end
 	end)
 end
 
@@ -565,6 +853,8 @@ function EquipmentController.ShowFor(page: string, isUp: boolean, isByScreen: bo
 	if isByScreen and isUp ~= state.IsScreenUp() then
 		if isUp then takeAvatar() end
 		vide.batch(function()
+			state.EmoteSlot(0)
+			state.IsEmoteHeld(false)
 			if not isUp and isTryOn() then wearSaved() end
 			state.IsScreenUp(isUp)
 			stamp(state.ScreenAt)
@@ -577,14 +867,6 @@ function EquipmentController.ShowFor(page: string, isUp: boolean, isByScreen: bo
 end
 
 -- ============================== EQUIPMENT ==============================
-
-local function selectItem(id: number)
-	if state.Selected() == id then return end
-	vide.batch(function()
-		state.Selected(id)
-		stamp(state.SelectedAt)
-	end)
-end
 
 local function setHelpOpen(isOpen: boolean)
 	if state.IsHelpOpen() == isOpen then return end
@@ -619,24 +901,6 @@ local function pressLocked(item: any)
 	end
 	refuse()
 	setHelpOpen(true)
-end
-
-local function setFilter(filter: Types.TFilter)
-	if state.Filter() == filter then return end
-	vide.batch(function()
-		state.Filter(filter)
-		stamp(state.FilterAt)
-		local selected = PIECES[state.Selected()]
-		if selected and (filter == "All" or selected.Slot == filter) then return end
-		-- The piece the slot holds, or its first.
-		local shown = state.Equipped()[filter] or 0
-		local first = (EquipmentCore.BySlot[filter] or EquipmentCore.All)[1]
-		if shown ~= 0 then
-			selectItem(shown)
-		elseif first then
-			selectItem(first.Id)
-		end
-	end)
 end
 
 -- ============================== Actions ==============================
@@ -705,6 +969,10 @@ local actions: Types.TEquipmentActions = {
 	end,
 	PressLook = pressLook,
 	PressFoot = function()
+		if state.Section() == "Emotes" then
+			pressEmote(Emotes.Focus(state))
+			return
+		end
 		local look = LOOKS[state.Picked()]
 		if look and not owns(look) then
 			getLook(look)
@@ -872,17 +1140,13 @@ local actions: Types.TEquipmentActions = {
 		ClientNetworkEquipment.DeleteOutfit.Fire(index)
 		uiSounds.Play("ReelStart")
 	end,
-	-- Roblox's dialog for the next slot; the card for sale waits on it, and the slot opens once the server has it.
 	BuyOutfitSlot = function()
-		if state.OutfitSlots() >= EquipmentCore.OUTFITS or state.IsBuyingSlot() then return end
-		if EProducts.OutfitSlot == 0 or not SwitchesCore.IsProductOn(EProducts.OutfitSlot) then
-			refuse()
-			return
-		end
-		slotAsk += 1
-		state.IsBuyingSlot(true)
-		uiSounds.Play("Open")
-		MarketplaceService:PromptProductPurchase(LocalPlayer, EProducts.OutfitSlot)
+		buySlot(outfitSale)
+	end,
+	PressEmote = pressEmote,
+	PressEmoteSlot = pressEmoteSlot,
+	PlayEmote = function()
+		playEmote(Emotes.Focus(state))
 	end,
 	Undo = function()
 		step(undos, redos)
@@ -1084,40 +1348,12 @@ end
 -- The picked thing's card name, where the pad's selection lands as the page comes up: the piece's on EQUIPMENT, the
 -- picked look's on COSMETICS.
 function EquipmentController.SelectedName(): string?
-	if state.Mode() == "Cosmetics" then return `Look{state.Picked()}` end
+	if state.Mode() == "Cosmetics" then
+		if state.Section() == "Emotes" then return `Emote{Emotes.Focus(state)}` end
+		return `Look{state.Picked()}`
+	end
 	local item = PIECES[state.Selected()]
 	return if item then item.Name else nil
-end
-
--- The outfit slots open now `slots`: those more than the last answer's were just bought, and each breaks open in turn
--- (Outfits.Open) while the page is up, the first of them picked, its sounds on its padlock's click and its pop.
--- Called inside a batch.
-local function openSlots(slots: number)
-	local was = knownSlots
-	knownSlots = slots
-	state.OutfitSlots(slots)
-	if not was or slots <= was then return end
-	state.IsBuyingSlot(false)
-	slotAsk += 1
-	if not state.IsShown() then return end
-
-	local now = UiClock.Now()
-	local opened = table.clone(state.OpenedAt())
-	local open = Outfits.Open
-	for index = was + 1, slots do
-		local at = now + open.LEAD + open.STAGGER * (index - was - 1)
-		opened[index] = at
-		forgetAt(state.OpenedAt, index, at, at + open.SECONDS)
-		task.delay(at - now + open.CLICK, function()
-			uiSounds.Play("Stamp")
-		end)
-		task.delay(at - now + open.POP, uiSounds.Unlock, index - was - 1)
-	end
-	state.OpenedAt(opened)
-	state.Outfit(was + 1)
-	state.DeleteArmedAt(-math.huge)
-	stamp(state.OutfitAt)
-	stir(now + open.LEAD + open.STAGGER * (slots - was - 1) + open.SECONDS)
 end
 
 -- Whether `bytes` differ from what was last heard under `key`, which they then are.
@@ -1157,6 +1393,15 @@ ServerNetworkEquipment.Sync.On(function(ownedIds: { number }, equippedIds: { num
 	end)
 end)
 
+-- Heard before the Sync and Looks that hold them (EquipmentService), so the grids built again deal the new ones first.
+ServerNetworkEquipment.Unseen.On(function(lookIds: { number })
+	local unseen = {}
+	for _, lookId in lookIds do
+		unseen[lookId] = true
+	end
+	state.Unseen(unseen)
+end)
+
 -- A look sent and not saved was refused: the avatar goes back to what was saved. While another is still out, a drag
 -- runs or a try-on is shown, the look being made stays.
 ServerNetworkEquipment.Looks.On(
@@ -1182,6 +1427,8 @@ ServerNetworkEquipment.Looks.On(
 		local isLooksNew = isNew("Looks", lookBytes) or isOwnedLooksNew
 		local isOutfitsNew = isNew("Outfits", outfitBytes)
 
+		-- An answer nobody here asked for (a receipt's EQUIP, a gift) refuses nothing.
+		local isAnswer = looksAsked > 0
 		looksAsked = math.max(looksAsked - 1, 0)
 		vide.batch(function()
 			if isOwnedNew then state.OwnedLooks(ownedLooks) end
@@ -1193,9 +1440,10 @@ ServerNetworkEquipment.Looks.On(
 			end
 			if isOutfitsNew then
 				local slots = outfitBytes[1] or EquipmentCore.FREE_OUTFITS
-				local outfits = {}
+				local outfits, open = {}, table.create(slots)
 				local at = 2
 				for index = 1, slots do
+					open[index] = index
 					local isSaved = outfitBytes[at] == 1
 					at += 1
 					if isSaved then
@@ -1203,12 +1451,18 @@ ServerNetworkEquipment.Looks.On(
 					end
 				end
 				state.Outfits(outfits)
-				openSlots(slots)
+				state.OutfitSlots(slots)
+				local bought = openSlots(outfitSale, open)
+				if bought then
+					state.Outfit(bought)
+					state.DeleteArmedAt(-math.huge)
+					stamp(state.OutfitAt)
+				end
 			end
 			if isSavedNew then state.Saved(saved) end
 			if looksAsked > 0 or dragFrom or isTryOn() then return end
 			if classAvatar.IsSame(state.Dress(), saved) then return end
-			local isRefused = state.IsShown() and state.Mode() == "Cosmetics"
+			local isRefused = isAnswer and state.IsShown() and state.Mode() == "Cosmetics"
 			state.Dress(EquipmentCore.CloneDress(saved))
 			if isRefused then refuse() end
 		end)
@@ -1216,38 +1470,89 @@ ServerNetworkEquipment.Looks.On(
 	end
 )
 
--- The outfit slot's dialog closed: turned down, the card stops waiting; bought, it waits for the slot to come in (the
--- server grants it once the dialog has closed), for a while.
+-- A slot's dialog closed: turned down, the card stops waiting; bought, it waits for the slot to come in (the server
+-- grants it once the dialog has closed), for a while.
 MarketplaceService.PromptProductPurchaseFinished:Connect(
 	function(userId: number, productId: number, isPurchased: boolean)
-		if userId ~= LocalPlayer.UserId or productId ~= EProducts.OutfitSlot or not state.IsBuyingSlot() then return end
-		if not isPurchased then
-			state.IsBuyingSlot(false)
-			return
+		if userId ~= LocalPlayer.UserId then return end
+		for _, sale in SALES do
+			if sale.Product ~= productId or not sale.IsBuying() then continue end
+			if not isPurchased then
+				sale.IsBuying(false)
+				continue
+			end
+			local asked = sale.Ask
+			task.delay(Tune.SLOT_WAIT_SECONDS, function()
+				if sale.Ask == asked then sale.IsBuying(false) end
+			end)
 		end
-		local asked = slotAsk
-		task.delay(Tune.SLOT_WAIT_SECONDS, function()
-			if slotAsk == asked then state.IsBuyingSlot(false) end
-		end)
 	end
 )
 
--- The outfit slot for sale calls now and then while OUTFITS is on show (Outfits: its padlock rattles, a light crosses
--- it): a wait between calls, never a frame's work.
+-- A slot for sale calls now and then while its section is on show (ForSale: its padlock rattles, a light crosses it): a
+-- wait between calls, never a frame's work.
 EquipmentController.OnStart = function()
 	task.spawn(function()
 		while true do
 			task.wait(Tune.SLOT_CALL_EVERY)
-			local isOnShow = state.IsShown() and state.Mode() == "Cosmetics" and state.Section() == "Outfits"
-			if not isOnShow or state.OutfitSlots() >= EquipmentCore.OUTFITS or state.IsBuyingSlot() then continue end
-			stamp(state.SlotCallAt)
-			stir(UiClock.Now() + Outfits.CALL_SECONDS)
+			if not state.IsShown() or state.Mode() ~= "Cosmetics" then continue end
+			for _, sale in SALES do
+				if state.Section() ~= sale.Section or sale.Slots() >= sale.Most or sale.IsBuying() then continue end
+				if sale == emoteSale and not state.IsEmoteSlotSold() then continue end
+				stamp(sale.CallAt)
+				stir(UiClock.Now() + ForSale.CALL_SECONDS)
+			end
 		end
 	end)
 end
 
--- The pass's owner is the shop: followed here for as long as the client runs. Its free trial unlocks the same.
+-- What is new is seen as its grid comes on show: a piece's under its filter, a cosmetic's on its slot's ITEMS.
 vide.root(function()
+	vide.effect(function()
+		if not state.IsShown() then return end
+		local unseen = state.Unseen()
+		if not next(unseen) then return end
+		local isPieces = state.Mode() == "Equipment"
+		local filter, slot = state.Filter(), state.Slot()
+		local isGrid = state.Tab() == "Items" and Sections.OfSlot(slot).Key == state.Section()
+		vide.untrack(function()
+			local seenNow = state.SeenNow()
+			local seen, marked = {}, table.clone(seenNow)
+			for lookId in unseen do
+				local look = LOOKS[lookId]
+				if not look or seenNow[lookId] then continue end
+				local piece = look.Piece
+				local isSeen = if piece
+					then isPieces and (filter == "All" or filter == piece.Slot)
+					else not isPieces and isGrid and EquipmentCore.PlaceOf[slot] == look.Place
+				if not isSeen then continue end
+				table.insert(seen, lookId)
+				marked[lookId] = true
+			end
+			if #seen == 0 then return end
+			state.SeenNow(marked)
+			ClientNetworkEquipment.Seen.Fire(seen)
+		end)
+	end)
+	vide.effect(function()
+		if state.IsScreenUp() then return end
+		vide.untrack(function()
+			if next(state.SeenNow()) then state.SeenNow({}) end
+		end)
+	end)
+end)
+
+-- The pass's owner is the shop: followed here for as long as the client runs. Its free trial unlocks the same.
+-- The wheel as the server has it is drawn too, unless one asked for is still on its way there.
+vide.root(function()
+	vide.effect(function()
+		local layout = EmotesController.Layout()
+		vide.untrack(function()
+			local asked = emotesAsked
+			if asked and #asked == #layout and not isSameWheel(asked, layout) then return end
+			drawWheel(layout)
+		end)
+	end)
 	vide.effect(function()
 		local hasPass = ShopController.Owns(ColorsCore.PASS) or ShopController.IsTrying(ColorsCore.PASS)
 		vide.untrack(function()

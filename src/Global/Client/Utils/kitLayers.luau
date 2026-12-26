@@ -28,8 +28,11 @@ export type TKit = {
 	AuthoredScales: { [ParticleEmitter]: number },
 	TimeScale: number,
 	-- For a kit thrown all round the player at once (KeepApart): how long each copy's particles live, and when the last
-	-- of them are gone. Nil: a copy is free again the next frame.
+	-- of them are gone, on the kit's own clock (clockOf). Nil: a copy is free again the next frame.
 	Lives: { [TLayers]: TLife }?,
+	-- That clock as TimeScale was last changed, and the os.clock it was changed at.
+	Clock: number,
+	ClockAt: number,
 	-- What the copies handed out now are painted (nil: their own colours). Set round a call and put back after it.
 	Paint: fxPaint.TPaint?,
 }
@@ -51,6 +54,8 @@ function kitLayers.New(floorSized: { [string]: boolean }): TKit
 		AuthoredScales = {},
 		TimeScale = 1,
 		Lives = nil,
+		Clock = 0,
+		ClockAt = os.clock(),
 		Paint = nil,
 	}
 	table.insert(kits, kit)
@@ -134,9 +139,15 @@ function kitLayers.CopyOf(kit: TKit, template: Instance, size: number?): TLayers
 	return { Attachment = attachment, Emitters = emitters }
 end
 
--- KeepApart's copy: one with nothing alive, else a new one, else (COPIES of them out) the first that will be free.
+-- The seconds `kit`'s particles in view have aged since it was made, a pause or a slow motion counted as they feel it.
+local function clockOf(kit: TKit): number
+	return kit.Clock + (os.clock() - kit.ClockAt) * kit.TimeScale
+end
+
+-- KeepApart's copy: one whose particles have had their time, else a new one, else (COPIES of them out) the first that
+-- will be free. Any it threw out of view have not aged, so they are cleared before it moves away from them.
 local function takeFree(kit: TKit, lives: { [TLayers]: TLife }, list: { TLayers }, name: string, size: number?): TLayers
-	local now = os.clock()
+	local now = clockOf(kit)
 	local soonest: TLayers? = nil
 	for _, copy in list do
 		if not soonest or lives[copy].FreeAt < lives[soonest].FreeAt then soonest = copy end
@@ -150,6 +161,10 @@ local function takeFree(kit: TKit, lives: { [TLayers]: TLife }, list: { TLayers 
 		end
 		lives[found] = { Seconds = seconds, FreeAt = 0 }
 		list[#list + 1] = found
+	else
+		for _, emitter in found.Emitters do
+			emitter:Clear()
+		end
 	end
 	lives[found].FreeAt = now + lives[found].Seconds
 	return found
@@ -198,6 +213,7 @@ end
 function kitLayers.SetTimeScale(kit: TKit, scale: number)
 	local clamped = math.clamp(scale, 0, 1)
 	if clamped == kit.TimeScale then return end
+	kit.Clock, kit.ClockAt = clockOf(kit), os.clock()
 	kit.TimeScale = clamped
 	for emitter, authored in kit.AuthoredScales do
 		emitter.TimeScale = authored * clamped

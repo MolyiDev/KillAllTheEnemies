@@ -73,7 +73,7 @@ local function roofOver(ceiling: Instance, x: number, y: number, z: number): num
 end
 
 -- Whether what comes down over `at`, `half` studs each way, would come through a web of the map's (its `Silk`, whose
--- meshes stand square to the world; the cobwebs up in the roof's corners, one mesh over all of the map, are not asked).
+-- meshes stand square to the world; the cobwebs up in the roof's corners are not asked).
 local function isUnderSilk(at: vector, half: number): boolean
 	local arena = Workspace:FindFirstChild("Arena")
 	local silk = if arena then arena:FindFirstChild("Silk") else nil

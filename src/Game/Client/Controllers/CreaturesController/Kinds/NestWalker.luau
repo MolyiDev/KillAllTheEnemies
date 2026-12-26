@@ -80,6 +80,12 @@ type TWalker = {
 }
 type TFlight = { From: vector, To: vector, LeftAt: number, NextShed: number, HasClip: boolean }
 
+-- Asked for every egg every frame: never put together there.
+local EGG_BONES: { string } = {}
+for number = 1, walkerTune.EGGS do
+	EGG_BONES[number] = `Egg{number}`
+end
+
 local walkers: { [number]: TWalker } = {}
 -- Each egg's number and the walker it was last seen on.
 local eggs: { [number]: { Number: number, Walker: number? } } = {}
@@ -98,7 +104,7 @@ end
 
 -- Where egg `number` of walker `id` is as drawn, or as the server has it.
 local function eggAt(id: number, number: number): Vector3?
-	local bone = EnemiesController.BoneOf(id, `Egg{number}`)
+	local bone = EnemiesController.BoneOf(id, EGG_BONES[number])
 	if bone then return bone.Position end
 	local ground = EnemiesController.GetCFrame(id)
 	local spot = walkerTune.EGG_SPOTS[number]
@@ -468,6 +474,7 @@ local NestWalker: Types.TCreatureKind = {
 		if eggs[id] then walkerFx.EggHit(at, from) end
 		return false
 	end,
+	Warm = walkerFx.Warm,
 	Step = function(dt: number)
 		clock += dt
 		local camera = Workspace.CurrentCamera

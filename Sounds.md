@@ -311,6 +311,7 @@ round was sent back for a reason that could have been known in round 1: these, i
 | "doesn't have a sound for the slam" | The preview stopped at the blow | Film past it, with the game's own sounds (11) |
 | "those same step sounds are all over the place in other parts" | One helper (a tick on a palm) made three bodies' steps and filled 100 other takes | A foot, a click, a stone and a crack of its own for each body; a foot is heard only where one lands; count what two share before showing (`Review/Infested/cave_round2.py --shared`) |
 | "you forgot to give me the leather wings option" | A material offered in one move only | Each version in every move (8) |
+| "why most of them sound like muffled or like underwater?" (the Animal Box, 63 moments) | A low pass at 1.3 to 3.4 kHz on every layer, to keep small sounds soft | No `low=` on a layer: soft is level, length and the recording chosen. `Review/Shared/bright.py` before showing: over 4 kHz the game's sounds hold -10 to -17 dB, that round held -37 |
 
 **The order.**
 
@@ -463,6 +464,8 @@ pieces, `HudController/Results`): a beat 0.3 s late is dropped, never played in 
   path, and `SoundsCore` fills it in on the client as the Sound is warmed (`warmAssets`), looked up (`FindNamed`,
   `FindTakes`, `CreatePool`) or played. So a cue is only ever reached through `SoundsCore`: never read a Sound's
   `SoundId` or clone one out of `ReplicatedStorage.Sounds` by hand, and rebuild after any change to `Sounds.txt`.
+  **A place's Studio can still hold ids from before** (Rojo never blanks a property its file leaves out): the AFK place and the Lobby kept 2,367 each until 2026-12-25, 200 of them of old takes. In Edit, count the Sounds there whose
+  `SoundId` is not empty: it must be 0.
 - **A take that is another played faster or slower is that take's id at its own PlaybackSpeed**, not an upload of its
   own: most bags are one take and copies a few percent off it, and each upload is one more download. `python3 -I
   tools/sounds/speed_copies.py "$PWD"` lists the bags whose every take matches the first resampled (correlation 0.97 or
@@ -479,7 +482,7 @@ pieces, `HudController/Results`): a beat 0.3 s late is dropped, never played in 
   **The group's audio uploads are capped**: on 2026-12-12 Open Cloud answered 429 "The limit of 2000 has been reached.
   Please try again at 2026-12-25" with four event rounds shipping. The quota is the key owner's ("User does not have
   available quota"): the user's second key, `ROBLOX_GROUP_OPEN_CLOUD_KEY` (read first by `tools/rig/upload.py`), still
-  uploads as the group. Upload only picks, and a bag no bigger than it needs.
+  uploads as the group. **That one is full too since 2026-12-24 ("try again at 2027-01-11")**; the first opened again on 2026-12-25 (`upload.py --key ROBLOX_OPEN_CLOUD_KEY`). Upload only picks, and a bag no bigger than it needs.
   **"Asset has not been reviewed"** is a fresh upload, not a fault: approval took up to a few minutes (2026-12-17, 70
   files). `GET /assets/v1/assets/<id>`'s `moderationResult` says when; then check `IsLoaded` once more. A ship script that
   lists only what has no id yet (`Review/Shared/ship_picks.py new`) is simply run again after a dropped connection.
@@ -902,7 +905,12 @@ Overwatch's importance system), duck the rest under them, and cap how often a st
    hits, kills, crits, cries, casings, debris, steps, an ability's `*Hit`, an ally's shots). `SoundsCore`'s `busFor`
    routes the bank by folder: a new top folder of streams goes in `CROWD_FOLDERS`; anything else is Focus.
 2. **A loop is a bed on Effects itself**, neither ducking nor ducked (a `Looped` line is routed there): the totem's hum
-   (-14) on Focus would have held Crowd down for the whole event. A Crowd folder's loops (the horde's feet) are Crowd's.
+   (-14) on Focus would have held Crowd down for the whole event. A Crowd folder's loops (the horde's feet) are Crowd's,
+   and so is a loop named in `CROWD_EVENTS`: **what stands all over a map hums at -30 or under and only up close**
+   (`Events/MapCrystalHum`: the event's `CrystalHum`, -22 and full to 60 studs, hummed over most of the cave: "its
+   bothering me"). So is a monster's loop (`BurstTick/Buried`, `RockWorm/Trail`). **A loop that several of a kind play
+   is voiced on the nearest one or two, never on each**: five buried ticks at -15.5 were -8.5, over any gun
+   (`tickFx`'s `pickVoiced`, the event crystals' `pickHums`).
 3. **A Sound made outside the bank takes its bus itself** (`heliRig`'s `sound`, `arenaMap`'s `busSounds`). One with
    no `SoundGroup` plays straight to the output, past the Effects bus (0.5), the slider and the duck: the aircraft's
    rotor did, at -3.9 near it, as loud as the nuke for a whole scene.
@@ -946,8 +954,9 @@ place, and in a playtest every Sound added for a while (`game.DescendantAdded`, 
 - The lobby (measured, not heard): its UI cues sit on their roles (click -13, hover -22; the shared ones since 2026-12-17:
   a number's tick -19, a Gem or XP landing -17, a card -16, a stamp -15, a piece put on -13, a reward -12 Common to -6
   Mythic; the countdown tick's -24 is the user's). The masker was the music: `Music/Lobby` at 0.45 ran 4 dB over `Tension` (400 ms
-  median -26.3, loud passages to -19.8), over the countdown tick. Now 0.28. A track with no local copy is fetched with
-  `tools/oldplaces/fetch.py` into `Assets/sounds/Library/<id>.ogg`.
+  median -26.3, loud passages to -19.8), over the countdown tick. Now 0.2: 0.28 was matched to
+  `Tension` at its full level, which a fight never reaches (0.15 to 0.95 of it), and the track itself builds, its last
+  minute 10 dB over its start. A track with no local copy is fetched with `tools/oldplaces/fetch.py` into `Assets/sounds/Library/<id>.ogg`.
 
 ### The surprise gift toast (`Review/InviteGift/`, D shipped)
 
@@ -1966,6 +1975,18 @@ taken. **A family is told by its voice, never by one shared click.** The miner's
 - **A pulse follows its light, not its clip** (the mine's: brightest 0.33 s after each beat): read the effect's code before the loop is made.
 - **`kit.write` writes a take peaking at -1 dB, its level is only in the listing**: a film mixed off the files alone plays every cue at the wrong level.
 
+### The Cave Scorpion (`Review/CaveScorpion/`, 8 moments, C for every one in one round, 30 files shipped 2026-12-25)
+
+What was the Skull Crawler (its bank paths keep that name: `Enemies/SkullCrawler`, `Enemies/Attacks/CrawlerLand`, `Horde/Rise/SkullCrawler`). Three ideas, each carried through every move: its shell, its steel, and the one
+picked, **The rasp**: an insect's hiss with a little shell and steel under it. The Nest Walker's `Hatch` ends on the same voice, a newborn's (`hatch.py`: the shipped score at its shipped gain, only the cry changed).
+
+- **An insect's hiss is pulses, never one breath**: a puff of air (a spray bottle, an octave down) over a zip's teeth, 0.04 to 0.18 s each. The pulses quicken before a move, so they tell it, and slow down and sink in a death. One long hiss reads as a snake.
+- **Bake a blow at the game's pace, not the clip's**: a clip is stretched to its attack's `Delay` (`ClipImpact` over `Delay`: this sting is at 0.59 s of the clip and 0.44 of the sound).
+- **A quick walk sets a step's length**: `Tune.CLIP_PACE_MOST` and the clip say how often a foot lands (0.087 s here), and a take is shorter than that. More takes, too: six.
+- **A click levelled by its body alone is far too tall**: each cue's tallest sample was held within 2 dB of what the shipped cue it replaces peaks at (`TALLEST`).
+- **A hit is laid by its blow, not its first sample**: a stab's recording takes up to 0.05 s to get there.
+- **Its leap's warning is on Focus** (`FOCUS_ENEMY_CUES`, `Pounce`; the user, 2026-12-25), so gunfire never covers it; the rest of its bank stays on Crowd.
+
 ### The T-Rex's six scenes (`Review/TRexStory/`, 38 moments, 43 files, C for every one in two rounds of one answer each, 2026-12-24)
 
 Whole scenes scored at once, on their finished films. Every pick was "everything together".
@@ -2033,3 +2054,11 @@ Rescue Bravo's machine opening a crystal: three charges and three strikes, the r
 - **A small thing of a boss's has her voice, 4 to 9 semitones up**, over feet no other creature has.
 - **Ten things let go 0.035 s apart are one take with ten cracks in it**, each higher; their arrivals, which the flights space, are a climb.
 - **The game's own log times the page**: the films' stub of `SoundsCore` writes every cue with its second, so a version is heard exactly where the game plays it, on every film.
+
+### HUSS, FLOSS, AURA and COPY ME (`Review/EmotesFour/`, 17 moments, C for every one in one round, one shout changed, 34 files shipped 2026-12-25)
+
+- **A word nobody recorded is built from two mouths**: a man's quick breath and short effort for the "huh", a person's mouth-made snake hiss for the "ss", 0.07 s after. Nothing of the meme's own audio is in it.
+- **Takes of one voice are held to one pitch**: "one of the huss voicelines is too acute" was a shout at 366 Hz among five at 185 to 260. Measure each take's own note (`hear_huss.py`, autocorrelation over its loudest 60 ms) before a bag is shown,
+  and when one is called out, a page with every take alone and numbered finds it in one answer.
+- **A flurry has takes of its own**, over before the next (0.11 s for punches 0.12 s apart): the normal ones would have lain on each other.
+- **What lasts between two pulses is in the pulse's own tail** (AURA's +1000, 1.5 s long for one every 1.5 s): no loop to start and stop.

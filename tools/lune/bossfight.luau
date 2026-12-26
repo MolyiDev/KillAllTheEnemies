@@ -6,11 +6,14 @@
 -- Queen's (`queen 1` to `5`: her eggs, her lanes, her fall, her webs hauled; with no room for a lane; let go in a show).
 -- The time and the hits are for comparing two bosses under the same hands, not what a real squad takes.
 -- Run from the repo root:
---   lune run tools/lune/bossfight.luau "$PWD" "<Boss Name>" [players] [fights] [pro|normal|noob]
---   for p in stops blows ambush late "order 1" "order 2" "order 3" "order 4"; do
+--   lune run tools/lune/bossfight.luau "$PWD" "<Boss Name>" [players] [fights] [pro|normal|noob|runner|blind]
+--   for p in stops lure blows ambush late "order 1" "order 2" "order 3" "order 4"; do
 --     sh -c "lune run tools/lune/bossfight.luau \"$PWD\" check $p" & done; wait
 -- (no part: all of them in turn, over two minutes)
 -- RECORD=<file.json> [QUARTER=1] [SEED=n] with "Red Queen" [players]: one of her shows written out for a film (record).
+-- HP (100), and HEAL: health a second given back all fight, as kills of the crowd do (4: 2 kills a second at 2 each, the
+-- most UpgradesCore.LIFESTEAL_KILLS lets through). DATA=<Enemy file name>=<file>[,...]: a copy of its data in its place;
+-- REPLACE=<module path under ServerScriptService/Server>=<file>[,...]: the same for a server module.
 -- `check lanes [places]` with a MAP: how often she finds a lane on it.
 -- MAP=<a built map.rbxm> fights on its floors and among its walls (tools/maps/build.luau, pull.py).
 -- WAVE (17) sets the wave its health and blows are scaled for, DPS a player's damage a second (run.luau's average hand
@@ -20,6 +23,12 @@ local process = require("@lune/process")
 local roblox = require("@lune/roblox")
 local serde = require("@lune/serde")
 local H = require("./harness")(process.args[1])
+for path, file in string.gmatch(process.env.REPLACE or "", "([%w/]+)=([^,]+)") do
+	H.Replace(`ServerScriptService/Server/{path}`, file)
+end
+for name, file in string.gmatch(process.env.DATA or "", "([%w]+)=([^,]+)") do
+	H.Replace(`ReplicatedStorage/Data/Enemies/{name}`, file)
+end
 local Vector3 = roblox.Vector3
 
 local BOSS = process.args[2] or "Broken T-Rex"
@@ -33,7 +42,8 @@ local DT = 1 / 30
 local WALK, JUMP, GRAVITY = 22, 50, 196.2
 -- A player wading in a web patch walks at this share of it (TimeController's WEB_SLOW).
 local WEB_SLOW = 0.45
-local HEALTH, REGEN, REGEN_DELAY, HURT_WINDOW = 100, 5, 4, 0.35
+local HEALTH, REGEN, REGEN_DELAY, HURT_WINDOW = tonumber(process.env.HP) or 100, 5, 4, 0.35
+local HEAL = tonumber(process.env.HEAL) or 0
 local PING = 0.1
 local MOST_SECONDS = 900
 -- The field: flat floor this many cells of 2 studs across.
@@ -45,6 +55,10 @@ local SKILLS = {
 	normal = { React = { 0.28, 0.5 }, Lapse = 0.18, Late = 0.6, Bad = 0.12, Miss = 0.2, Fire = 0.75, Running = 0.3 },
 	noob = { React = { 0.4, 0.75 }, Lapse = 0.35, Late = 0.9, Bad = 0.25, Miss = 0.4, Fire = 0.6, Running = 0.15 },
 }
+-- Never look at a warning (a tester, 2026-12-25): `blind` strafes as the rest do, `runner` runs round the boss.
+SKILLS.blind = { React = { 1e6, 1e6 }, Lapse = 0, Late = 0, Bad = 0, Miss = 1, Fire = 0.75, Running = 0.75 }
+SKILLS.runner = table.clone(SKILLS.blind)
+SKILLS.runner.IsRunner = true
 local skill = SKILLS[process.args[5] or "normal"]
 
 -- ============================== The world ==============================
@@ -340,11 +354,18 @@ H.Stub(services .. "EnemyMovementService", {
 		ways[body] = nil
 		return way
 	end,
-	LureReaching = function() end,
-	HasLure = function()
-		return false
+	-- One decoy at a time, where a check stands it (checkLure).
+	LureReaching = function(at: vector): (number?, vector?)
+		local lure = told.Lure
+		if not lure or vector.magnitude((lure.Feet - at) * vector.create(1, 0, 1)) > lure.Reach then return nil, nil end
+		return lure.Id, lure.Feet
 	end,
-	CrushLure = function() end,
+	HasLure = function(id: number): boolean
+		return told.Lure ~= nil and told.Lure.Id == id
+	end,
+	CrushLure = function()
+		told.IsCrushed = true
+	end,
 	SetVeer = function() end,
 	SetFocus = function() end,
 	AheadOf = function(id: number, feet: vector, seconds: number): vector
@@ -425,7 +446,7 @@ local RUN_BLEND = 1 - math.exp(-0.1 / 0.35)
 local runAhead = H.require("ServerScriptService/Server/Utils/runAhead")
 told.AheadOf = function(id: number, feet: vector, seconds: number): vector
 	local run = tick.CharacterRuns[id]
-	return if run then runAhead(feet, run, tick.CharacterTurns[id] or 0, seconds) else feet
+	return if run then runAhead.Of(feet, run, tick.CharacterTurns[id] or 0, seconds) else feet
 end
 local since, ticks = 0, 0
 local function stepCrowd()
@@ -635,12 +656,16 @@ local function stepPlayer(player: TPlayer, now: number, boss: any)
 	local distance = vector.magnitude(toBoss)
 	if now >= player.WayUntil and now >= player.OutUntil then
 		-- Round him at a distance of their own, one way then the other, now and then standing to shoot.
-		player.WayUntil = now + rng:NextNumber(0.8, 2.4)
-		if rng:NextNumber() < 0.3 then player.Hold = rng:NextNumber(14, 42) end
+		player.WayUntil = now + (if skill.IsRunner then 0.2 else rng:NextNumber(0.8, 2.4))
+		if rng:NextNumber() < (if skill.IsRunner then 0.03 else 0.3) then player.Hold = rng:NextNumber(14, 42) end
 		local inward = toBoss / distance
-		local side = vector.create(inward.z, 0, -inward.x) * (if rng:NextNumber() < 0.5 then 1 else -1)
+		-- A runner goes on the same way round for some 8 s.
+		if rng:NextNumber() < (if skill.IsRunner then 0.025 else 0.5) then player.Side = -(player.Side or 1) end
+		local side = vector.create(inward.z, 0, -inward.x) * (player.Side or 1)
 		local pull = math.clamp((distance - player.Hold) / 12, -1, 1)
-		player.Way = if rng:NextNumber() < 0.2 and math.abs(pull) < 0.5
+		player.Way = if not skill.IsRunner
+				and rng:NextNumber() < 0.2
+				and math.abs(pull) < 0.5
 			then vector.zero
 			else vector.normalize(side * (1.1 - math.abs(pull)) + inward * pull)
 	end
@@ -699,6 +724,7 @@ local function stepPlayer(player: TPlayer, now: number, boss: any)
 		end
 		if player.Feet == from then player.WayUntil = math.min(player.WayUntil, now + 0.1) end
 	end
+	if player.Health > 0 then player.Health = math.min(player.Health + HEAL * DT, HEALTH) end
 	if player.Health < HEALTH and now - player.HurtAt > REGEN_DELAY then
 		player.Health = math.min(player.Health + REGEN * DT, HEALTH)
 	end
@@ -1257,6 +1283,100 @@ end
 
 -- A squad whose every blow is worth many times a boss's health: each of its phases happens all the same, one after
 -- another, and only then it falls.
+-- Two decoys thrown at a boss in turn, the second as the first is gone: it goes for the first, ignores the second to its
+-- end, and BossService.Unfooled names it (the thrower's NOT FOOLED) for the second alone, and only inside its reach.
+local function checkLure(name: string, seed: number)
+	local was = data
+	for _, enemy in DataCore.Enemies.Every do
+		if enemy.Name == name then data = enemy end
+	end
+	local LIFE, REACH = 6, 44
+	local firstAt, secondAt = nil, nil
+	local wasBaited, saidOfFirst, saidOfSecond, saidFar, tookSecond = false, false, false, false, false
+	local out = {}
+	fight(seed, 1, {
+		Dps = 0,
+		Step = function(now: number, boss: any)
+			local at = EnemyWorld:get(boss, Components.Position)
+			local isOpen = not EnemyWorld:has(boss, Tags.Shielded) and not EnemyWorld:has(boss, Tags.Submerged)
+			if not firstAt then
+				if now < 3 or not isOpen then return false end
+				firstAt = now
+				told.Lure = { Id = 2001, Feet = at + vector.create(20, 0, 0), Reach = REACH }
+				saidOfFirst = #BossService.Unfooled(told.Lure.Feet, REACH, LIFE, out) > 0
+			elseif not secondAt then
+				wasBaited = wasBaited or EnemyWorld:has(boss, Tags.Baited)
+				if not wasBaited or now < firstAt + LIFE then return false end
+				secondAt = now
+				told.Lure = { Id = 2002, Feet = at + vector.create(20, 0, 0), Reach = REACH }
+				-- Its bait is let go as it next thinks: a decoy in the air for half a second leaves it the time.
+			elseif now < secondAt + LIFE then
+				if now >= secondAt + 0.5 and not saidOfSecond and not EnemyWorld:has(boss, Tags.Submerged) then
+					local left = secondAt + LIFE - now
+					saidOfSecond = #BossService.Unfooled(at, REACH, left, out) == 1
+					saidFar = #BossService.Unfooled(at + vector.create(REACH + 5, 0, 0), REACH, left, out) > 0
+				end
+				tookSecond = tookSecond or (now > secondAt + 0.5 and EnemyWorld:has(boss, Tags.Baited))
+			else
+				return true
+			end
+			return false
+		end,
+	})
+	told.Lure = nil
+	data = was
+	check(
+		wasBaited and not saidOfFirst and saidOfSecond and not saidFar and not tookSecond,
+		string.format(
+			"%s and two decoys: took the first %s (said unfooled %s), said unfooled by the second %s (out of reach %s), took it %s",
+			name,
+			tostring(wasBaited),
+			tostring(saidOfFirst),
+			tostring(saidOfSecond),
+			tostring(saidFar),
+			tostring(tookSecond)
+		)
+	)
+end
+
+-- A decoy far off: he charges it, with no player to aim at, and crushes it.
+local function checkLureCharge(name: string, seed: number)
+	local was = data
+	for _, enemy in DataCore.Enemies.Every do
+		if enemy.Name == name then data = enemy end
+	end
+	told.IsCrushed = false
+	local stoodAt, isLined = nil, false
+	fight(seed, 1, {
+		Dps = 0,
+		Step = function(now: number, boss: any)
+			local at = EnemyWorld:get(boss, Components.Position)
+			if not stoodAt then
+				if now < 3 or EnemyWorld:has(boss, Tags.Shielded) or EnemyWorld:has(boss, Tags.Submerged) then
+					return false
+				end
+				stoodAt = now
+				told.Lure = { Id = 2001, Feet = at + vector.create(45, 0, 0), Reach = 60 }
+			end
+			for _, warning in EnemyAttacksService.GetWarnings() do
+				isLined = isLined or warning.Kind == ETelegraphs.Line
+			end
+			return told.IsCrushed or now > stoodAt + 12
+		end,
+	})
+	told.Lure = nil
+	data = was
+	check(
+		isLined and told.IsCrushed,
+		string.format(
+			"%s and a decoy 45 studs off: charged it %s, crushed it %s",
+			name,
+			tostring(isLined),
+			tostring(told.IsCrushed)
+		)
+	)
+end
+
 local function checkStops(name: string, seed: number)
 	local was = data
 	for _, enemy in DataCore.Enemies.Every do
@@ -1583,6 +1703,14 @@ if BOSS == "check" then
 				checkQueenEnds(after, false)
 				checkQueenEnds(after, true)
 			end
+		end
+	end
+	if isPart("lure") then
+		for i, name in { "Spider Queen", "Skeleton T-Rex", "Crystal T-Rex" } do
+			checkLure(name, 60 + i)
+		end
+		for i, name in { "Skeleton T-Rex", "Crystal T-Rex" } do
+			checkLureCharge(name, 70 + i)
 		end
 	end
 	if isPart("blows") then

@@ -11,7 +11,7 @@ local data: TData.TGun = {
 	Icon = EIcons.WeaponGrenadeLauncher,
 	Rarity = "Rare",
 	Tier = 3,
-	Price = 8000,
+	Price = 5300,
 	Kinds = { "Blast" },
 	-- Placed by Balance.md section 3. Its worth is the crowd; into a few bodies it is under the Sniper.
 	Damage = 205,

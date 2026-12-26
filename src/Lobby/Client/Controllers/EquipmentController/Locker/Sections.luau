@@ -1,7 +1,7 @@
 -- The locker's rail (PlanCosmetics.md section 4): its sections by place on the body, never by system, each with its
 -- look slots (EquipmentCore.SlotsOf), the panel tabs it has (a section with nothing to paint or adjust has none) and
--- its word and mark. A new kind of look is a card in HEAD or EXTRAS, never a new section; TITLES and OUTFITS are not
--- looks on the body, and have panels of their own.
+-- its word and mark. A new kind of look is a card in HEAD or EXTRAS, never a new section; EMOTES, TITLES and OUTFITS are
+-- not looks on the body, and have panels of their own (IsOwnPanel).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
@@ -25,7 +25,7 @@ local SLOTS = EquipmentCore.SlotsOf
 local Sections = {}
 
 Sections.RAIL =
-	table.freeze({ "Head", "Body", "Extras", "Aura", "Movement", "Titles", "Outfits" } :: { Types.TSection })
+	table.freeze({ "Head", "Body", "Extras", "Aura", "Movement", "Emotes", "Titles", "Outfits" } :: { Types.TSection })
 
 local SECTIONS: { [string]: TSection } = table.freeze({
 	Head = table.freeze({
@@ -68,6 +68,14 @@ local SECTIONS: { [string]: TSection } = table.freeze({
 		Tabs = table.freeze({}),
 		None = "WALK",
 	}),
+	Emotes = table.freeze({
+		Key = "Emotes",
+		Word = "EMOTES",
+		Glyph = EIcons.Emotes,
+		Slots = table.freeze({}),
+		Tabs = table.freeze({}),
+		None = "",
+	}),
 	Titles = table.freeze({
 		Key = "Titles",
 		Word = "TITLES",
@@ -95,6 +103,11 @@ function Sections.Of(key: Types.TSection): TSection
 	return SECTIONS[key]
 end
 
+-- Whether section `key` holds no looks and draws its panel itself, foot and all.
+function Sections.IsOwnPanel(key: Types.TSection): boolean
+	return #SECTIONS[key].Slots == 0
+end
+
 -- The section look slot `slot` is in.
 function Sections.OfSlot(slot: string): TSection
 	for _, key in Sections.RAIL do
@@ -104,19 +117,24 @@ function Sections.OfSlot(slot: string): TSection
 	return SECTIONS.Head
 end
 
--- What a grid of look slot `slot` deals: every look of its place, the owned ones first (each part in the locker's
--- order: by rarity, then by Id), `owns` saying which.
-function Sections.LooksFor(slot: string, owns: (EquipmentCore.TLook) -> boolean): { EquipmentCore.TLook }
+-- What a grid of look slot `slot` deals: every look of its place, the owned ones not shown yet first, then the other
+-- owned (each part in the locker's order: by rarity, then by Id), `owns` and `isNew` (nil: none is) saying which.
+function Sections.LooksFor(
+	slot: string,
+	owns: (EquipmentCore.TLook) -> boolean,
+	isNew: ((EquipmentCore.TLook) -> boolean)?
+): { EquipmentCore.TLook }
 	local place = EquipmentCore.PlaceOf[slot]
-	local owned, locked = {}, {}
+	local new, owned, locked = {}, {}, {}
 	for _, look in EquipmentCore.LooksByPlace[place] or {} do
 		-- One switched off live is shown only to who owns it.
 		if not owns(look) and Parts.IsOff(look) then continue end
-		table.insert(if owns(look) then owned else locked, look)
+		table.insert(if not owns(look) then locked elseif isNew and isNew(look) then new else owned, look)
 	end
-	table.move(locked, 1, #locked, #owned + 1, owned)
+	table.move(owned, 1, #owned, #new + 1, new)
+	table.move(locked, 1, #locked, #new + 1, new)
 
-	return owned
+	return new
 end
 
 -- The class of Name `name` (a class's own look's TCosmetic.Class), nil for none.

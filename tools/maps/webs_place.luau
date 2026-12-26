@@ -1,5 +1,5 @@
 -- Lays the silk of tools/maps/webs.py (its parts.json, from files) into a built map's model, to be drawn or filmed offline.
---     lune run tools/maps/webs_place.luau <map.rbxm> <parts.json> <out.rbxm> [how strong its own light is]
+--     lune run tools/maps/webs_place.luau <map.rbxm> <parts.json> <out.rbxm> [how strong its own light is, or -] [far: as it is seen from far]
 local fs = require("@lune/fs")
 local process = require("@lune/process")
 local roblox = require("@lune/roblox")
@@ -20,10 +20,9 @@ if own then own:Destroy() end
 for _, piece in parts do
 	piece.mesh = `file://{piece.mesh}`
 end
-silk.Lay(
-	map,
-	parts,
-	{ silk = `file://{folder}/silk.png`, light = `file://{folder}/light.png` },
-	tonumber(process.args[4])
-)
+local pictures = {}
+for _, name in { "silk", "light", "web", "webs", "cobweb" } do
+	pictures[name] = `file://{folder}/{name}.png`
+end
+silk.Lay(map, parts, pictures, tonumber(process.args[4]), process.args[5] == "far")
 fs.writeFile(process.args[3], roblox.serializeModel(roots))

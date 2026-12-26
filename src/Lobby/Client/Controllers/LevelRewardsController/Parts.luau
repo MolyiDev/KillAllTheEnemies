@@ -8,6 +8,7 @@ local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Co
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
+local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local LevelRewardsCore = require(ReplicatedStorage.Shared.Core.LevelRewardsCore)
 local panelTop = require(script.Parent.Parent.Parent.Utils.panelTop)
 local Types = require(script.Parent.Types)
@@ -150,6 +151,16 @@ function Parts.TitleOf(reward: LevelRewardsCore.TReward): string
 	end
 	if reward.Kind == "OutfitSlots" then return Translate.T("1 OUTFIT SLOT") end
 	return Translate.F("{count} GEMS", { count = Components.Commas(amount) })
+end
+
+-- Whether level `level` brings an emote: owned as the level is reached (EmotesCore.Owns), never claimed, so it stands
+-- under the free row's reward.
+function Parts.HasEmote(level: number): boolean
+	for _, emote in DataCore.Emotes.All do
+		if emote.From.Kind == "Level" and emote.From.Level == level then return true end
+	end
+
+	return false
 end
 
 -- How many rewards wait on both rows now. Reads sources.

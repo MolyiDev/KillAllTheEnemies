@@ -1,4 +1,4 @@
--- Kill the T-Rex (PlanMissions.md, "Mission 4's fight"): remade in crystal, he ambushes the squad while the waves go on.
+-- Defeat the T-Rex (PlanMissions.md, "Mission 4's fight"): remade in crystal, he ambushes the squad while the waves go on.
 -- Each stage is one ambush for one piece of his armor, in BossesCore.ARMOR's order: he tears out of the floor near them,
 -- makes that piece's attack over and over, and shooting him anywhere cracks it. Not cracked in time he goes under, keeps
 -- the damage and comes back a wave later (ComesBack). Nothing stops for him, so he keeps out of everything else's way: he
@@ -239,14 +239,14 @@ end
 
 -- Lets him ambush the squad for piece `index` now. Returns whether he did, and if not, why.
 function TRex.Start(index: number): (boolean, string?)
-	if ambush then return false, "he is out." end
-	if not canCome() then return false, "he is switched off, or his model is not in the place." end
+	if ambush then return false, "it is out." end
+	if not canCome() then return false, "it is switched off, or its model is not in the place." end
 	if RoundService.State ~= RoundService.ERoundState.Fighting then return false, "no wave is being fought." end
 	if EventsService.IsBusy() then return false, "an event or the upgrade pod is on or due." end
 	local at, yaw = pickSpot()
 	if not at then
 		refusals += 1
-		return false, "no room was found for him."
+		return false, "no room was found for it."
 	end
 	if not RoundService.MakeRoom(1) then return false, "the crowd is at its cap." end
 
@@ -269,7 +269,7 @@ function TRex.Start(index: number): (boolean, string?)
 			if one and one.Entity == entity then onEnded(one, isCracked, healthLeft, damage) end
 		end,
 	})
-	if not entity then return false, "he could not come up there." end
+	if not entity then return false, "it could not come up there." end
 
 	ambush = {
 		Entity = entity,
@@ -348,7 +348,7 @@ function TRex.Crack(): string?
 	local one = ambush
 	if one and not one.IsLeaving then
 		local word = string.lower(BossesCore.ARMOR[one.Piece])
-		return if crack(one) then `His {word} cracks.` else "He is still coming up: again in a second."
+		return if crack(one) then `Its {word} cracks.` else "It is still coming up: again in a second."
 	end
 
 	local armor = if REX and REX.Boss then REX.Boss.Armor else nil
@@ -361,10 +361,10 @@ function TRex.Crack(): string?
 			if health <= most * line then continue end
 			local isDealt = EnemiesService.Damage(nil, entity, health - most * line + 1) ~= nil
 			return if isDealt
-				then `His {string.lower(BossesCore.ARMOR[piece])} breaks.`
-				else "Nothing hurts him right now: again in a moment."
+				then `Its {string.lower(BossesCore.ARMOR[piece])} breaks.`
+				else "Nothing hurts it right now: again in a moment."
 		end
-		return "His armor is off: only his heart is left."
+		return "Its armor is off: only its heart is left."
 	end
 
 	return nil

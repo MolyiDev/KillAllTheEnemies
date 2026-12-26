@@ -8,6 +8,10 @@ local Tune = table.freeze({
 	-- Eased on a sine in-out (UI.md 5o, "ease what is perceived").
 	IN = TweenInfo.new(0.5, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut),
 	OUT = TweenInfo.new(0.35, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut),
+	-- What stands over a match that goes on under it (the emote wheel): the world is still played in, so it goes only a
+	-- little soft, and at once.
+	SOFT_SIZE = 9,
+	SOFT = TweenInfo.new(0.14, Enum.EasingStyle.Sine, Enum.EasingDirection.Out),
 })
 
 local BlurController = {}
@@ -22,6 +26,9 @@ effect.Enabled = false
 effect.Parent = Lighting
 local blurIn = TweenService:Create(effect, Tune.IN, { Size = Tune.SIZE })
 local blurOut = TweenService:Create(effect, Tune.OUT, { Size = 0 })
+local softIn = TweenService:Create(effect, Tune.SOFT, { Size = Tune.SOFT_SIZE })
+local softOut = TweenService:Create(effect, Tune.SOFT, { Size = 0 })
+local isSoft = false
 
 -- The world is blurred while any reason holds it, so two screens handing over never let it clear between them.
 function BlurController.SetBlurred(reason: string, isOn: boolean)
@@ -33,8 +40,23 @@ function BlurController.SetBlurred(reason: string, isOn: boolean)
 	if shouldBlur then
 		effect.Enabled = true
 		blurIn:Play()
+	elseif isSoft then
+		softIn:Play()
 	else
 		blurOut:Play()
+	end
+end
+
+-- The world a little soft under something that does not cover it. A screen's own blur wins over it.
+function BlurController.SetSoft(isOn: boolean)
+	if isOn == isSoft then return end
+	isSoft = isOn
+	if isBlurred then return end
+	if isOn then
+		effect.Enabled = true
+		softIn:Play()
+	else
+		softOut:Play()
 	end
 end
 
@@ -45,8 +67,10 @@ end
 
 -- Switched off once it has eased out, so no blur pass runs while nothing covers the world. Playing the other tween
 -- cancels this one, which is not a completion.
-blurOut.Completed:Connect(function(playbackState: Enum.PlaybackState)
+local function cleared(playbackState: Enum.PlaybackState)
 	if playbackState == Enum.PlaybackState.Completed then effect.Enabled = false end
-end)
+end
+blurOut.Completed:Connect(cleared)
+softOut.Completed:Connect(cleared)
 
 return BlurController

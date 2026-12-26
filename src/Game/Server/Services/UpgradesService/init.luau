@@ -71,6 +71,9 @@ type TRun = {
 	-- Hands owed and not yet dealt; the one dealt (Hand) is owed too until it is picked, and stays dealt across pods.
 	Owed: number,
 	Hand: THand?,
+	-- The kills that may still heal as of the game clock they were last counted at (LIFESTEAL_KILLS).
+	HealsLeft: number?,
+	HealedAt: number?,
 }
 
 type TPod = {
@@ -110,7 +113,7 @@ local Tune = table.freeze({
 	-- A pick is taken hot this long past the pod's cooling: the player saw it hot as they pressed.
 	HOT_GRACE = 0.3,
 	-- A player picks from within POD_REACH flat and this far up or down.
-	REACH_HEIGHT = 10,
+	REACH_HEIGHT = 13,
 })
 
 -- Its dome's key in `domes`.
@@ -526,13 +529,22 @@ RoundService.OnRoundKilled:Connect(function()
 	if wavesSincePod >= UpgradesCore.WAVES_PER_POD then owePod() end
 end)
 
--- Lifesteal: a kill of his own heals the killer.
+-- Lifesteal: a kill of his own heals the killer, LIFESTEAL_KILLS a second at most.
 EnemiesService.OnEnemyDied:Connect(function(_, _, killer: Player?)
 	if not killer then return end
 	local heal = passives.Get(killer, "Lifesteal")
 	if heal <= 0 then return end
+	local run = runs[killer]
 	local characterEntity = getCharacterEntityFromPlayer(killer)
-	if characterEntity then CharacterService.Heal(characterEntity, heal) end
+	if not run or not characterEntity then return end
+	local most = UpgradesCore.LIFESTEAL_KILLS
+	local now = TimeCore.GameClock
+	-- A new run sets the game clock back: math.max keeps what was left from going under.
+	local left = math.min((run.HealsLeft or most) + math.max(now - (run.HealedAt or now), 0) * most, most)
+	run.HealedAt = now
+	run.HealsLeft = left
+	-- A kill at full health heals nothing and counts for nothing.
+	if left >= 1 and CharacterService.Heal(characterEntity, heal) > 0 then run.HealsLeft = left - 1 end
 end)
 
 UpgradesService.OnPlayerConnected = function(player: Player)

@@ -18,12 +18,12 @@ event State {
 
 -- A story scene plays for everybody, the match held meanwhile (StoryScenesService): (EStoryScenes; the boss it is about, 0
 -- for none; where its stage's middle stands and its yaw, the frame its film was made in; the pods that come down in it, one
--- a player, each where that player stands after it (none: the film's own)).
+-- a player, each where that player stands after it (none: the film's own); and who sits in them, in the pods' order).
 event StoryScene {
 	from: Server,
 	type: Reliable,
 	call: SingleAsync,
-	data: (u8, u16, Vec.Type, f32, Pod.Type[0..8])
+	data: (u8, u16, Vec.Type, f32, Pod.Type[0..8], Player.Type[])
 }
 
 -- To everybody: the scene last sent starts now. It comes with StoryScene when everybody has the scene ready, and up to
@@ -75,7 +75,7 @@ event CrystalRaised {
 
 -- To everybody: it is broken. (its place, where it stood, the players paid for it, what each was paid, already credited;
 -- whether it is the mission's last, whose burst takes the crowd with it; how fast that burst runs out, studs a second.) In
--- Kill the T-Rex, the piece of armor cracked and where he stands: no burst, its speed 0.
+-- Defeat the T-Rex, the piece of armor cracked and where he stands: no burst, its speed 0.
 event CrystalBroken {
 	from: Server,
 	type: Reliable,
@@ -201,4 +201,13 @@ event BravoShots {
 	type: Unreliable,
 	call: SingleAsync,
 	data: (u8, EnemyInstanceId.Type, u8)
+}
+
+-- To everybody: Rescue Bravo's four and the squad come together, GOOBER's photo (bravoHome's Hug), before the pods come down.
+-- (the players in it, in their slots' order.)
+event BravoHug {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: Player.Type[]
 }

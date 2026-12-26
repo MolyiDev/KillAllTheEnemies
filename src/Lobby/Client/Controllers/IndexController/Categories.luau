@@ -2,7 +2,8 @@
 -- The categories (his left panel): a card for each page with his glyph for it, its name and how many of it are
 -- found, the brackets closed round the page on show, and COMPLETION with its bar under them. A count goes up as each
 -- reveal lands, punched, and the bar slides on. A card says what its whole page gives until it is given (its
--- achievement's Gems), and wears "!" while something on it waits to be paid, as it is when the page comes up. While
+-- achievement's Gems), and wears "!" while something on it waits to be paid, as it is when the page comes up. Under the
+-- bar stands what the whole index gives (IndexCore.WHOLE: its look, Gems and title), until it is given. While
 -- anything waits on a page not on show, CLAIM ALL stands in COMPLETION's place: one press pays all of them, each struck
 -- on its page's card.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -16,9 +17,14 @@ local Notice = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Notice
 local Ribbon = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Ribbon)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local PrizeParts = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.PrizeParts)
+local TextFit = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TextFit)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local TitleText = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TitleText)
 local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
+local AchievementsCore = require(ReplicatedStorage.GlobalShared.Core.AchievementsCore)
+local IndexCore = require(ReplicatedStorage.GlobalShared.Core.IndexCore)
 local PrizesCore = require(ReplicatedStorage.GlobalShared.Core.PrizesCore)
+local TitlesCore = require(ReplicatedStorage.GlobalShared.Core.TitlesCore)
 local Parts = require(script.Parent.Parts)
 local panelTop = require(script.Parent.Parent.Parent.Utils.panelTop)
 local Types = require(script.Parent.Types)
@@ -34,20 +40,33 @@ local Layout = table.freeze({
 	SIZE = Vector2.new(440, 850),
 	MARGIN = 48,
 	-- The panel's title and COMPLETION, a section of it (Heading): the title's top left, the count's right edge, the
-	-- rule; COMPLETION's sits COMPLETION_Y lower, 19 under the last page card (CARD + 5 CARD_STEPs + CARD_SIZE), and its
-	-- bar 86 under that.
+	-- rule; COMPLETION's sits COMPLETION_Y lower, 23 under the last page card (CARD + 5 CARD_STEPs + CARD_SIZE), its bar
+	-- 14 under its rule and the whole index's prize 10 under that: a phone's panel has nothing under SIZE to spare.
 	TITLE = Vector2.new(24, 24),
 	COUNT_RIGHT = 416,
 	RULE = Vector2.new(24, 64),
 	RULE_WIDTH = 392,
-	COMPLETION_Y = 706,
-	BAR = Vector2.new(24, 792),
+	COMPLETION_Y = 676,
+	BAR = Vector2.new(24, 751),
 	BAR_SIZE = Vector2.new(392, 14),
+	-- The whole index's prize, laid out as a page card is: its look's picture, and beside it PRIZES and the look's name
+	-- over the Gems and the title, each line by its middle.
+	WHOLE = Vector2.new(24, 775),
+	WHOLE_PICTURE = 54,
+	WHOLE_WORDS = 70,
+	WHOLE_NAME_Y = 14,
+	WHOLE_NAME_TEXT = 24,
+	WHOLE_ROW_Y = 41,
+	WHOLE_ROW_TEXT = 20,
+	WHOLE_GEM = 24,
+	WHOLE_GAP = 14,
+	WHOLE_WORD_GAP = 10,
+	WHOLE_TITLE_GAP = 8,
 	-- The page cards: the first one's top left, the step down, their size; inside one the glyph's tile, the name, the
-	-- count and the NEW ribbon over the top right corner. Six pages fit over COMPLETION at 86 tall, 16 apart and 28 in
+	-- count and the NEW ribbon over the top right corner. Six pages fit over COMPLETION at 86 tall, 14 apart and 28 in
 	-- from the panel's sides: a card's brackets reach 25 px out across and 13 down at a press.
 	CARD = Vector2.new(28, 91),
-	CARD_STEP = 102,
+	CARD_STEP = 100,
 	CARD_SIZE = Vector2.new(384, 86),
 	TILE = Vector2.new(14, 11),
 	TILE_SIZE = 64,
@@ -60,14 +79,16 @@ local Layout = table.freeze({
 	NEW_ALONG = 64,
 	NEW_THICKNESS = 20,
 	NEW_TEXT = 20,
-	-- The whole page's Gems: on FOUND's line at the card's right end.
+	-- The whole page's Gems on FOUND's line at the card's right end, PRIZE over them on the name's: a bare number there
+	-- read as a price.
 	PRIZE_RIGHT = 368,
+	PRIZE_WORD_GAP = 12,
 	PRIZE_GEM = 24,
 	PRIZE_TEXT = 20,
 	-- "!" on the card's top left corner, a little inside it: clear of the panel's inner line (UI.md, "Notices").
 	NOTICE = 30,
 	NOTICE_AT = Vector2.new(5, 5),
-	-- CLAIM ALL, in COMPLETION's place: as wide as the cards, 22 under the last.
+	-- CLAIM ALL, in COMPLETION's place: as wide as the cards, 39 under the last.
 	CLAIM = Vector2.new(28, 716),
 	CLAIM_SIZE = Vector2.new(384, 88),
 	CLAIM_TEXT = 34,
@@ -113,6 +134,18 @@ local Timing = table.freeze({
 -- The bar's track.
 local TRACK = Color3.fromRGB(46, 38, 72)
 
+-- What the whole index gives: its achievement's (AchievementsCore), the XP left to the achievements' own screen as it is
+-- on the cards.
+local WHOLE = AchievementsCore.ByName[IndexCore.WHOLE]
+local WHOLE_GEMS = table.freeze({ PrizesCore.Gems(PrizesCore.AmountOf(WHOLE.Prizes, "Gems")) })
+local WHOLE_LOOK = (function(): PrizesCore.TPrize
+	for _, prize in WHOLE.Prizes do
+		if prize.Kind == "Cosmetic" then return prize end
+	end
+	error(`Categories: {WHOLE.Name} gives no look`)
+end)()
+local WHOLE_TITLE = TitlesCore.ByName[WHOLE.GivesTitle or ""]
+
 local Categories = {}
 
 local function pageCard(
@@ -151,6 +184,10 @@ local function pageCard(
 		return false
 	end)
 	local top = Layout.CARD.Y + Layout.CARD_STEP * (key - 1)
+	local function nameRoom(): number
+		local word = TextFit.Width(Translate.T("PRIZE"), Layout.PRIZE_TEXT)
+		return Layout.PRIZE_RIGHT - Layout.NAME.X - word - Layout.PRIZE_WORD_GAP
+	end
 	local isWaiting = derive(function(): boolean
 		return state.Category() ~= key and (Parts.ReadyOf(state, key)) > 0
 	end)
@@ -257,6 +294,7 @@ local function pageCard(
 				Position = UDim2.fromOffset(Layout.NAME.X, Layout.NAME.Y),
 				Text = category.Word,
 				Size = Layout.NAME_TEXT,
+				MaxWidth = nameRoom,
 				Color = accent,
 				TextXAlignment = Enum.TextXAlignment.Left,
 				ZIndex = 4,
@@ -278,6 +316,19 @@ local function pageCard(
 					end,
 				}),
 			}),
+			Lettered.Words({
+				Name = "PrizeWord",
+				AnchorPoint = Vector2.new(1, 0.5),
+				Position = UDim2.fromOffset(Layout.PRIZE_RIGHT, Layout.NAME.Y + Layout.NAME_TEXT / 2),
+				Text = "PRIZE",
+				Size = Layout.PRIZE_TEXT,
+				Color = Palette.Lavender,
+				TextXAlignment = Enum.TextXAlignment.Right,
+				ZIndex = 4,
+				Visible = function()
+					return pageGems() > 0
+				end,
+			}),
 			create("Frame")({
 				Name = "PagePrize",
 				AnchorPoint = Vector2.new(1, 0.5),
@@ -295,6 +346,7 @@ local function pageCard(
 					end,
 					Size = Layout.PRIZE_GEM,
 					TextSize = Layout.PRIZE_TEXT,
+					IsGain = true,
 					ZIndex = 4,
 				}, {
 					AutomaticSize = Enum.AutomaticSize.X,
@@ -507,6 +559,138 @@ local function claimAll(
 	}) :: TextButton
 end
 
+-- What finding everything gives, under COMPLETION's bar until it is given: `shown` is how far it is in.
+local function wholePrize(
+	state: Types.TIndexState,
+	elapsed: () -> number,
+	at: number,
+	shown: () -> number
+): { Instance }
+	local words = Layout.BAR_SIZE.X - Layout.WHOLE_WORDS
+	local wordRoom = derive(function(): number
+		return TextFit.Width(Translate.T("PRIZES"), Layout.WHOLE_ROW_TEXT) + Layout.WHOLE_WORD_GAP
+	end)
+	return Components.FadeGroup("WholePrize", shown, {
+		Position = function()
+			return UDim2.fromOffset(math.round(ScreenMotion.Title(state.IsOpen(), elapsed(), at)), 0)
+		end,
+		Size = UDim2.fromScale(1, 1),
+		ZIndex = 4,
+	}, {
+		create("Frame")({
+			Name = "Prize",
+			Position = UDim2.fromOffset(Layout.WHOLE.X, Layout.WHOLE.Y),
+			Size = UDim2.fromOffset(Layout.BAR_SIZE.X, Layout.WHOLE_PICTURE),
+			BackgroundTransparency = 1,
+			ZIndex = 4,
+			Visible = function()
+				return not state.IsFinished(WHOLE.Name)
+			end,
+			Lettered.Picture({
+				Name = "Look",
+				Picture = PrizeParts.PictureOf(WHOLE_LOOK),
+				Longest = Layout.WHOLE_PICTURE,
+				LetterSize = Layout.WHOLE_NAME_TEXT,
+				Weight = Lettered.GLYPH_WEIGHT,
+				Color = Palette.Gold,
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = UDim2.fromOffset(Layout.WHOLE_PICTURE / 2, Layout.WHOLE_PICTURE / 2),
+				ZIndex = 4,
+			}),
+			Lettered.Words({
+				Name = "Word",
+				AnchorPoint = Vector2.new(0, 0.5),
+				Position = UDim2.fromOffset(Layout.WHOLE_WORDS, Layout.WHOLE_NAME_Y),
+				Text = "PRIZES",
+				Size = Layout.WHOLE_ROW_TEXT,
+				Color = Palette.Lavender,
+				TextXAlignment = Enum.TextXAlignment.Left,
+				ZIndex = 4,
+			}),
+			Lettered.Words({
+				Name = "LookName",
+				AnchorPoint = Vector2.new(0, 0.5),
+				Position = function()
+					return UDim2.fromOffset(Layout.WHOLE_WORDS + wordRoom(), Layout.WHOLE_NAME_Y)
+				end,
+				Text = PrizeParts.WordsOf(WHOLE_LOOK),
+				IsVerbatim = true,
+				Size = Layout.WHOLE_NAME_TEXT,
+				MaxWidth = function()
+					return words - wordRoom()
+				end,
+				Color = Palette.Gold,
+				TextXAlignment = Enum.TextXAlignment.Left,
+				ZIndex = 4,
+			}),
+			create("Frame")({
+				Name = "Rest",
+				AnchorPoint = Vector2.new(0, 0.5),
+				Position = UDim2.fromOffset(Layout.WHOLE_WORDS, Layout.WHOLE_ROW_Y),
+				Size = UDim2.fromOffset(words, Layout.WHOLE_GEM),
+				BackgroundTransparency = 1,
+				ZIndex = 4,
+				create("UIListLayout")({
+					FillDirection = Enum.FillDirection.Horizontal,
+					VerticalAlignment = Enum.VerticalAlignment.Center,
+					SortOrder = Enum.SortOrder.LayoutOrder,
+					Padding = UDim.new(0, Layout.WHOLE_GAP),
+				}),
+				PrizeParts.Row({
+					Prizes = function()
+						return WHOLE_GEMS
+					end,
+					Size = Layout.WHOLE_GEM,
+					TextSize = Layout.WHOLE_ROW_TEXT,
+					IsGain = true,
+					ZIndex = 4,
+				}, {
+					LayoutOrder = 1,
+					AutomaticSize = Enum.AutomaticSize.X,
+					Size = UDim2.fromScale(0, 1),
+				}),
+				create("Frame")({
+					Name = "Title",
+					LayoutOrder = 2,
+					AutomaticSize = Enum.AutomaticSize.X,
+					Size = UDim2.fromScale(0, 1),
+					BackgroundTransparency = 1,
+					ZIndex = 4,
+					create("UIListLayout")({
+						FillDirection = Enum.FillDirection.Horizontal,
+						VerticalAlignment = Enum.VerticalAlignment.Center,
+						SortOrder = Enum.SortOrder.LayoutOrder,
+						Padding = UDim.new(0, Layout.WHOLE_TITLE_GAP),
+					}),
+					Lettered.Words({
+						Name = "Word",
+						LayoutOrder = 1,
+						Text = "TITLE",
+						Size = Layout.WHOLE_ROW_TEXT,
+						Color = Palette.Lavender,
+						ZIndex = 4,
+					}),
+					-- Still: nothing on this panel moves by itself.
+					TitleText.Build({
+						Title = WHOLE_TITLE,
+						TextSize = Layout.WHOLE_NAME_TEXT,
+						Clock = function(): number
+							return 0
+						end,
+						IsAnimated = function(): boolean
+							return false
+						end,
+						IsBare = true,
+					}, {
+						LayoutOrder = 2,
+						ZIndex = 4,
+					}),
+				}),
+			}),
+		}),
+	})
+end
+
 function Categories.Build(state: Types.TIndexState, actions: Types.TIndexActions, elapsed: () -> number): Frame
 	local drop = Parts.Drop(state, elapsed, PANEL_ORDER)
 	local faded = Parts.Faded(state, elapsed, ScreenMotion.PanelDelay(PANEL_ORDER))
@@ -551,6 +735,13 @@ function Categories.Build(state: Types.TIndexState, actions: Types.TIndexActions
 	end)
 	local completionShown = derive(function(): number
 		return 1 - claimed()
+	end)
+
+	-- The prize's row in the wave, under the bar.
+	local prizeAt = ScreenMotion.Deal(Timing.PANEL_DELAY, #Parts.CATEGORIES + 3)
+	local prizeShown = derive(function(): number
+		if not state.IsOpen() then return completionShown() end
+		return ScreenMotion.Shown(true, elapsed(), prizeAt) * completionShown()
 	end)
 
 	local cards = {}
@@ -641,6 +832,7 @@ function Categories.Build(state: Types.TIndexState, actions: Types.TIndexActions
 						create("UICorner")({ CornerRadius = UDim.new(0, 2) }),
 					}),
 				}),
+				wholePrize(state, elapsed, prizeAt, prizeShown),
 			}),
 		}),
 		-- With the Chrome's margin, so a group does not clip the cards' glow and brackets as they fade.

@@ -1,0 +1,38 @@
+import "../Types/Player.blink"
+import "../Types/Vec.blink"
+
+-- To one player: their emotes, as their profile loads, as it changes and after every request, a refused one too. (owned
+-- emote Ids; the Id in each slot of the wheel, 0 for an empty one, EmotesCore.CLOSED for one not bought; the owned ones the
+-- locker has not shown yet; the owned ones no toast has told of)
+event Sync {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (u8[], u8[], u8[], u8[])
+}
+
+-- To everybody: a player plays a solo emote, or holds a hand out for a pair's. (player, emote Id)
+event Started {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (Player.Type, u8)
+}
+
+-- To everybody: a held out hand was answered. (who held it out, who answered, emote Id, the middle between them on the
+-- floor, seconds from now to the hands meeting, how lucky: EDapLuck, and rock, paper, scissors' throws: EmotesCore.Throws)
+-- The same player twice: they dap a copy of themselves, which each client draws (EmotesService.DapAlone).
+event Paired {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (Player.Type, Player.Type, u8, Vec.Type, f32, u8, u8[])
+}
+
+-- To everybody: a player's emote is over before its time. A pair's ends for both, with one event.
+event Ended {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: Player.Type
+}

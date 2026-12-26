@@ -147,6 +147,13 @@ function Kept.InTurn(isWanted: (() -> boolean)?): () -> boolean
 	return isBuilt
 end
 
+-- A part of a page built as it is picked (a class's panel), for a frame's children: on its turn, in the order they are
+-- given, the first in the same frame. Whole, such a panel was a 320 ms frame on a phone at every pick. What comes in on
+-- a wave is given in the wave's order; a part read by others (a list it fills) is asked for only once it is there.
+function Kept.Part(build: () -> any): () -> any
+	return vide.show(Kept.InTurn(), build)
+end
+
 -- How long after the loading screen starts lifting the shut screens start being built, and the least time left between
 -- two turns. A slow device is left longer: AHEAD_GAP_SHARE times what the last turn held its frame. Small pieces share a
 -- turn, AHEAD_TURN_SECONDS of them; a large one has its own, so a heavy screen is given to the line in parts.
@@ -158,10 +165,13 @@ local AHEAD_TURN_SECONDS = 0.003
 type TAhead = { IsBuilt: (boolean?) -> boolean }
 local ahead: { TAhead } = {}
 local nextAheadAt = math.huge
+-- A screen is up: the shut ones wait (Kept.Hold).
+local isHeld = false
 -- How many at the head of them are there before the rest: the pieces of a screen most players open.
 local firstCount = 0
 
 local function buildAhead(now: number): boolean
+	if isHeld then return false end
 	if now < nextAheadAt then return true end
 	local from = os.clock()
 	while #ahead > 0 and os.clock() - from < AHEAD_TURN_SECONDS do
@@ -179,6 +189,16 @@ LoadingGate.OnLifted(function()
 	nextAheadAt = UiClock.Now() + AHEAD_SECONDS
 	if #ahead > 0 then UiClock.Wake(buildAhead) end
 end)
+
+-- The shut screens' pieces wait while a screen is up, and go on a moment after it shuts: a phone's first screen opened
+-- against them, 80 to 160 ms of every fourth frame (2026-12-25, phone-r5-open1). What it wants itself is never held.
+function Kept.Hold(isOn: boolean)
+	if isHeld == isOn then return end
+	isHeld = isOn
+	if isOn or #ahead == 0 or not LoadingGate.IsLifted then return end
+	nextAheadAt = UiClock.Now() + AHEAD_SECONDS
+	UiClock.Wake(buildAhead)
+end
 
 -- Whether a piece has been wanted yet, for good from then on: what is seldom opened (the settings, ORDERS), or a row a
 -- list has not scrolled to, is never built for a player who never comes to it.

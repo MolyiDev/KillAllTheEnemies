@@ -18,6 +18,7 @@ local SwitchesCore = require(ReplicatedStorage.GlobalShared.Core.SwitchesCore)
 local TitlesCore = require(ReplicatedStorage.GlobalShared.Core.TitlesCore)
 local EClassesIds = require(ReplicatedStorage.Types.Enums.Data.EClassesIds)
 local ECosmeticsIds = require(ReplicatedStorage.Types.Enums.Data.ECosmeticsIds)
+local EEmotesIds = require(ReplicatedStorage.Types.Enums.Data.EEmotesIds)
 local EEnemiesIds = require(ReplicatedStorage.Types.Enums.Data.EEnemiesIds)
 local EEquipmentIds = require(ReplicatedStorage.Types.Enums.Data.EEquipmentIds)
 local EEventsIds = require(ReplicatedStorage.Types.Enums.Data.EEventsIds)
@@ -173,6 +174,7 @@ local enemies = namesOf(EEnemiesIds, DataCore.Enemies)
 local weapons = namesOf(EWeaponsIds, DataCore.Weapons)
 local classes = namesOf(EClassesIds, DataCore.Classes)
 local equipment = namesOf(EEquipmentIds, DataCore.Equipment)
+local emotes = namesOf(EEmotesIds, DataCore.Emotes)
 local cosmetics = namesOf(ECosmeticsIds, DataCore.Cosmetics)
 local potions = namesOf(EPotionsIds, DataCore.Potions)
 local shards = namesOf(EShardsIds, DataCore.Shards)
@@ -206,6 +208,8 @@ local storyScenes: { TOption } = {}
 for name in EStoryScenes :: { [string]: number } do
 	table.insert(storyScenes, { Word = string.lower(name) })
 end
+-- No boss's scene: Rescue Bravo's group hug (RestService.ShowHug).
+table.insert(storyScenes, { Word = "bravohug" })
 table.sort(storyScenes, function(a, b)
 	return a.Word < b.Word
 end)
@@ -215,6 +219,11 @@ for index, name in MapsCore.DIFFICULTIES do
 	difficulties[index] = { Word = string.lower(name) }
 end
 
+-- The ones not in the game yet too.
+local everyMission: { TOption } = {}
+for index, mission in DataCore.Missions.Every do
+	everyMission[index] = { Word = string.lower(mission.Name) }
+end
 local missions: { TOption } = {}
 for index, mission in MissionsCore.LIST do
 	missions[index] = { Word = string.lower(mission.Name) }
@@ -277,7 +286,7 @@ end
 -- A title's word is its Name without spaces, as the lobby's `titles` looks it up.
 local titles: { TOption } = { ALL }
 for _, entry in TitlesCore.TITLES do
-	local word = string.gsub(string.lower(entry.Name), "%s", "")
+	local word = TitlesCore.WordOf(entry)
 	local isSame = word == string.lower(entry.Name)
 	table.insert(titles, { Word = word, Shown = if isSame then nil else shownAs(word, entry.Name) })
 end
@@ -374,6 +383,7 @@ return {
 	mapName = choice("map_name", maps),
 	mapOrAll = choice("map_or_all", joined({ ALL }, maps)),
 	missionOrAll = choice("mission_or_all", joined({ ALL }, missions)),
+	missionOrNone = choice("mission_or_none", joined(wordsOf({ "none" }), everyMission)),
 	rarityOrRandom = choice("rarity_or_random", rarities),
 	upgradeName = choice("upgrade_name", upgrades),
 	relicName = choice("relic_name", relics),
@@ -385,6 +395,7 @@ return {
 	classOrAll = choice("class_or_all", joined({ ALL }, classes)),
 	equipmentOrAll = choice("equipment_or_all", joined({ ALL }, equipment)),
 	cosmeticOrAll = choice("cosmetic_or_all", joined({ ALL }, cosmetics)),
+	emoteOrAll = choice("emote_or_all", joined({ ALL }, emotes)),
 	titleOrAll = choice("title_or_all", titles),
 	offerName = choice("offer_name", offers),
 	abuseKind = choice("abuse_kind", abuses),
@@ -407,6 +418,8 @@ return {
 		"trick_name",
 		wordsOf({ "roar", "shield", "stomp", "impale", "jar", "trophy", "goober", "crystals", "hatch" })
 	),
+	dapLuck = choice("dap_luck", wordsOf({ "super", "mega" })),
+	dapKind = choice("dap_kind", wordsOf({ "super", "mega", "plain" })),
 	onOff = choice("on_off", wordsOf({ "on", "off" })),
 	-- What the `results` squad moves in: everybody one movement, a different one each (mix), or none.
 	stageMovement = choice(

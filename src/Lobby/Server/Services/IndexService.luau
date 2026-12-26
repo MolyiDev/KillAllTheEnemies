@@ -11,6 +11,7 @@ local NetworkMeta = require(ServerScriptService.GlobalServer.NetworkMeta)
 local AnalyticsEventsService = require(ServerScriptService.GlobalServer.Services.AnalyticsEventsService)
 local DatabaseService = require(ServerScriptService.GlobalServer.Services.DatabaseService)
 local commandContext = require(ServerScriptService.GlobalServer.Utils.commandContext)
+local commandTargets = require(ServerScriptService.GlobalServer.Utils.commandTargets)
 local prizes = require(ServerScriptService.GlobalServer.Utils.prizes)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local IndexCore = require(ReplicatedStorage.GlobalShared.Core.IndexCore)
@@ -155,11 +156,11 @@ type TTargets = {
 	Passives: { TData.TUpgrade },
 }
 
--- Every enemy with a page, once: another version of a boss is the boss's (DataCore.KindOf).
+-- Every enemy but the bosses the index does not list (IndexCore: the plain T-Rex, whom no mission brings).
 local function allEnemies(): { TData.TEnemy }
 	local list = {}
 	for _, enemy in DataCore.Enemies.All do
-		if not enemy.VersionOf then table.insert(list, enemy) end
+		if not enemy.IsBoss or IndexCore.ByName.Bosses.ById[enemy.Id] then table.insert(list, enemy) end
 	end
 
 	return list
@@ -207,12 +208,13 @@ local function none(): nil
 	return nil
 end
 
--- Changes the executor's entry (by Name, nil when not found, to the new one or nil) of each enemy `target` names with
+-- Changes `player`'s entry (by Name, nil when not found, to the new one or nil) of each enemy `target` names with
 -- `changeEnemy`, of each recipe with `changePotion`, of each event with `changeEvent`, of each relic with `changeRelic`
 -- and of each passive with `changePassive`. The enemies, the events, the relics and the passives are sent here, so an
 -- open screen plays what changed; the recipes are the lab's (Mutation.Found), which MutationService sends on any write.
 -- Returns how many it touched.
 local function edit(
+	player: Player,
 	target: string,
 	changeEnemy: (entry: TProfile.TIndexEntry?) -> TProfile.TIndexEntry?,
 	changePotion: ((found: TProfile.TPotionFound?) -> TProfile.TPotionFound?)?,
@@ -220,7 +222,6 @@ local function edit(
 	changeRelic: ((entry: TProfile.TRelicEntry?) -> TProfile.TRelicEntry?)?,
 	changePassive: ((entry: TProfile.TPassiveEntry?) -> TProfile.TPassiveEntry?)?
 ): number
-	local player = commandContext.Player()
 	local targets = named(target)
 	local enemies = targets.Enemies
 	local potions: { TData.TPotion } = if changePotion then targets.Potions else {}
@@ -228,12 +229,11 @@ local function edit(
 	local relics: { TData.TRelic } = if changeRelic then targets.Relics else {}
 	local passives: { TData.TUpgrade } = if changePassive then targets.Passives else {}
 	local count = #enemies + #potions + #events + #relics + #passives
-	if not player or count == 0 then return 0 end
+	if count == 0 or not DatabaseService.Get(player) then return 0 end
 	DatabaseService.Update(player, function(profile)
 		local index = profile.Index or {}
 		for _, enemy in enemies do
-			local name = DataCore.Enemies.ById[DataCore.KindOf(enemy.Id)].Name
-			index[name] = changeEnemy(index[name])
+			index[enemy.Name] = changeEnemy(index[enemy.Name])
 		end
 		profile.Index = if next(index) then index else nil
 		if changeEvent and #events > 0 then
@@ -275,6 +275,50 @@ local function edit(
 	return count
 end
 
+-- What `index discover`, `forget` and `replay` do to one player's: how many it touched.
+local function discover(player: Player, target: string): number
+	return edit(player, target, function(entry)
+		return entry or { Kills = 0, IsNew = true }
+	end, function(found)
+		return found or { Brewed = 1, IsNew = true }
+	end, function(entry)
+		return entry or { Met = 1, IsNew = true }
+	end, function(entry)
+		return entry or { Found = 1, IsNew = true }
+	end, function(entry)
+		return entry or { Found = 1, IsNew = true }
+	end)
+end
+
+local function forget(player: Player, target: string): number
+	return edit(player, target, none, none, none, none, none)
+end
+
+local function replay(player: Player): number
+	return edit(player, "all", function(entry)
+		return if entry then { Kills = entry.Kills, IsNew = true } else nil
+	end, function(found)
+		return if found then { Brewed = found.Brewed, IsNew = true } else nil
+	end, function(entry)
+		return if entry then { Met = entry.Met, Completed = entry.Completed, IsNew = true } else nil
+	end, function(entry)
+		return if entry then { Found = entry.Found, IsNew = true } else nil
+	end, function(entry)
+		return if entry then { Found = entry.Found, IsNew = true } else nil
+	end)
+end
+
+local function unclaim(player: Player): number
+	local isDone = DatabaseService.Update(player, function(profile)
+		profile.IndexClaimed = nil
+		return true
+	end)
+	local profile = DatabaseService.Get(player)
+	if isDone and profile then sendClaimed(player, profile) end
+
+	return if isDone then 1 else 0
+end
+
 local function registerIndex()
 	Conch.register("index", {
 		permissions = { PERMISSION_DEV },
@@ -289,6 +333,7 @@ local function registerIndex()
 							"name",
 							"The enemy, potion, event, relic or passive, enemies, potions, events, relics, passives or all."
 						),
+						CommandTypes.whoOrYou(),
 					},
 				},
 				{
@@ -299,15 +344,16 @@ local function registerIndex()
 							"name",
 							"The enemy, potion, event, relic or passive, enemies, potions, events, relics, passives or all."
 						),
+						CommandTypes.whoOrYou(),
 					},
 				},
 				{
 					description = "Show every found enemy, potion, event, relic and passive as just found, so each reveal plays again",
-					arguments = { args.literal("replay") },
+					arguments = { args.literal("replay"), CommandTypes.whoOrYou() },
 				},
 				{
 					description = "Forget every prize paid, so each page pays again as it is looked at",
-					arguments = { args.literal("unclaim") },
+					arguments = { args.literal("unclaim"), CommandTypes.whoOrYou() },
 				},
 				{
 					description = "Set how many of an enemy you have defeated (it is discovered if it was not)",
@@ -315,61 +361,51 @@ local function registerIndex()
 						args.literal("kills"),
 						CommandTypes.enemyName("name", "The enemy."),
 						CommandTypes.amount("amount", "How many defeated."),
+						CommandTypes.whoOrYou(),
 					},
 				},
 			})
 		end,
-		callback = function(action: string, target: string?, amount: number?)
-			if action == "discover" then
-				local count = edit(target or "all", function(entry)
-					return entry or { Kills = 0, IsNew = true }
-				end, function(found)
-					return found or { Brewed = 1, IsNew = true }
-				end, function(entry)
-					return entry or { Met = 1, IsNew = true }
-				end, function(entry)
-					return entry or { Found = 1, IsNew = true }
-				end, function(entry)
-					return entry or { Found = 1, IsNew = true }
-				end)
-				commandContext.Log("normal", `Discovered {count}: open the index to see them revealed.`)
-			elseif action == "forget" then
-				local count = edit(target or "all", none, none, none, none, none)
-				commandContext.Log("normal", `Forgot {count}.`)
-			elseif action == "replay" then
-				local count = edit("all", function(entry)
-					return if entry then { Kills = entry.Kills, IsNew = true } else nil
-				end, function(found)
-					return if found then { Brewed = found.Brewed, IsNew = true } else nil
-				end, function(entry)
-					return if entry then { Met = entry.Met, Completed = entry.Completed, IsNew = true } else nil
-				end, function(entry)
-					return if entry then { Found = entry.Found, IsNew = true } else nil
-				end, function(entry)
-					return if entry then { Found = entry.Found, IsNew = true } else nil
-				end)
-				commandContext.Log("normal", `Everything found is new again ({count} checked): open the index.`)
-			elseif action == "unclaim" then
-				local player = commandContext.Player()
-				if not player then return end
-				DatabaseService.Update(player, function(profile)
-					profile.IndexClaimed = nil
-					return true
-				end)
-				local profile = DatabaseService.Get(player)
-				if profile then sendClaimed(player, profile) end
-				commandContext.Log("normal", "Every prize found waits again: open the index.")
-			elseif action == "kills" then
-				local kills = math.max(math.floor(amount or 0), 0)
-				local count = edit(target or "", function(entry)
-					return { Kills = kills, IsNew = if entry then entry.IsNew else true }
-				end)
-				if count == 0 then
-					commandContext.Log("error", `Unknown enemy: {target}`)
-				else
-					commandContext.Log("normal", `{target} defeated: {kills}.`)
-				end
+		-- Who it is for comes last: after what is named, and the kills' number.
+		callback = function(action: string, ...: any)
+			local values = { ... }
+			local takesName = action ~= "replay" and action ~= "unclaim"
+			local target: string = if takesName then values[1] else "all"
+			local who: string? = values[if action == "kills" then 3 elseif takesName then 2 else 1]
+			local targets = commandTargets.Of(who, true)
+			if #targets == 0 then return end
+
+			local kills = if action == "kills" then math.max(math.floor(values[2]), 0) else 0
+			local count = 0
+			local changed = {}
+			for _, player in targets do
+				local touched = if action == "discover"
+					then discover(player, target)
+					elseif action == "forget" then forget(player, target)
+					elseif action == "replay" then replay(player)
+					elseif action == "unclaim" then unclaim(player)
+					else edit(player, target, function(entry)
+						return { Kills = kills, IsNew = if entry then entry.IsNew else true }
+					end)
+				if touched == 0 then continue end
+				count = math.max(count, touched)
+				table.insert(changed, player)
 			end
+			if #changed == 0 then
+				commandContext.Log("error", `Nothing called {target} is in the index, or their profile is loading.`)
+				return
+			end
+
+			local names = commandTargets.Names(changed)
+			commandContext.Log(
+				"normal",
+				if action == "discover"
+					then `Discovered {count} for {names}: the index reveals them.`
+					elseif action == "forget" then `Forgot {count} for {names}.`
+					elseif action == "replay" then `Everything found is new again for {names}: open the index.`
+					elseif action == "unclaim" then `Every prize found waits again for {names}: open the index.`
+					else `{target} defeated by {names}: {kills}.`
+			)
 		end,
 	})
 end

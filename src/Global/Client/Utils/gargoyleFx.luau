@@ -5,6 +5,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 local brokenFloor = require(script.Parent.brokenFloor)
+local builtAhead = require(script.Parent.builtAhead)
 local burstLayers = require(script.Parent.burstLayers)
 local fxLater = require(script.Parent.fxLater)
 local fxPaint = require(script.Parent.fxPaint)
@@ -111,13 +112,14 @@ local Tune = table.freeze({
 	FLOOR_SEARCH = 40,
 	FLOOR_COLOR = Color3.fromRGB(200, 190, 170),
 	-- A shard: a chip of the statue's stone SHARD_SIZE big with the kit's `Shard` ribbon behind it, flown on an arc
-	-- SHARD_ARC studs high at its middle, turning SHARD_SPIN times a second; at most SHARDS in the air (the oldest
-	-- lands at once past them), none thrown over SHARD_RANGE studs from the camera (its blow still lands).
+	-- SHARD_ARC studs high at its middle, turning SHARD_SPIN times a second; at most SHARDS in the air (eight statues' 9
+	-- and the Gargoyle's own 4; the oldest lands at once past them), none thrown over SHARD_RANGE studs from the camera
+	-- (its blow still lands).
 	SHARD_SIZE = Vector3.new(0.9, 0.8, 1.8),
 	SHARD_COLOR = Color3.fromRGB(150, 146, 138),
 	SHARD_ARC = 2.2,
 	SHARD_SPIN = 2.5,
-	SHARDS = 72,
+	SHARDS = 76,
 	SHARD_RANGE = 240,
 	-- A shard leaving its chest spits SHARD_OUT of the hit's layers along its way, at SHARD_OUT_SIZE.
 	SHARD_OUT = {
@@ -556,6 +558,10 @@ function gargoyleFx.Shard(
 		OnLand = onLand,
 	}
 end
+
+builtAhead.Add("GargoyleFx", slabs, bricks, function()
+	return partsOf("Rubble", rubble), partsOf("Debris", debris)
+end)
 
 -- Its turn: it leaves its thrower's chest as it is now, spitting stone along its way.
 local function launchShard(shard: TShard)

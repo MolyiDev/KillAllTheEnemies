@@ -9,12 +9,12 @@ import "../Types/Vec.blink"
 -- To the owner: the class they play this run, its slots' levels (the ultimate last), the casts each slot has paid for
 -- this run (its price), their ultimate's meter and whether the console set their casts free of cost and cooldown
 -- (`cooldowns off`), on every spawn, every paid cast and every time the meter moves.
--- (classId, levels, casts, kills banked, isCooldownFree)
+-- (classId, levels, casts, charge banked, isCooldownFree)
 event State {
 	from: Server,
 	type: Reliable,
 	call: SingleAsync,
-	data: (DataId.Type, u8[], u16[], u16, boolean)
+	data: (DataId.Type, u8[], u16[], f32, boolean)
 }
 
 -- To the caster, in the shooting range: an ability's slot can be cast again in so many seconds, sent once its last
@@ -28,12 +28,12 @@ event Cooling {
 }
 
 -- To the buyer: CHARGE NOW was bought. Fired just before the State that fills the meter, for the show of it filling.
--- (kills banked before it)
+-- (charge banked before it)
 event UltimateBought {
 	from: Server,
 	type: Reliable,
 	call: SingleAsync,
-	data: u16
+	data: f32
 }
 
 -- A decoy was thrown, to everybody. (decoy, thrower, the floor it lands on, seconds in the air, seconds it stands)
@@ -42,6 +42,15 @@ event DecoyThrown {
 	type: Reliable,
 	call: SingleAsync,
 	data: (u8, CharacterInstanceId.Type, Vec.Type, f32, f32)
+}
+
+-- To its thrower: what their decoy did as it came down, for the marks over them. (the monsters going for it, nearest the
+-- doll first, the bosses in its reach that do not)
+event DecoySeen {
+	from: Server,
+	type: Unreliable,
+	call: SingleAsync,
+	data: (EnemyInstanceId.Type[], EnemyInstanceId.Type[])
 }
 
 -- An enemy's blow landed on a decoy: it squeaks. (decoy)

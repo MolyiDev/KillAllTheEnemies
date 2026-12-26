@@ -1377,6 +1377,7 @@ end
 function siegeShow.Falling(at: Vector3, yaw: number, count: number, seconds: number)
 	local current = begin(at, yaw, count, TimeCore.GameClock + seconds)
 	current.Warning = upgradePodFx.NewWarning(Tune.ZONE_RADIUS)
+	domeFx.Ready(Layout.DOME_RADIUS, seconds + Tune.DOME_RAISE)
 	if seconds > 1 then SoundsCore.PlayFlatNamed(EVENTS, Cue.Start) end
 end
 

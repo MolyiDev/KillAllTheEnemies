@@ -9,6 +9,7 @@ local creatureFx = require(script.Parent.creatureFx)
 -- Up through PlayerScripts (this module runs there), the copies that run (see HudController).
 local fxBudget = require(script.Parent.Parent.Parent.GlobalClient.Utils.fxBudget)
 local motorParts = require(script.Parent.Parent.Parent.GlobalClient.Utils.motorParts)
+local viewEdges = require(script.Parent.Parent.Parent.GlobalClient.Utils.viewEdges)
 local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
 
 local UP = Vector3.yAxis
@@ -17,6 +18,8 @@ local C = creatureFx.COLORS
 local Tune = table.freeze({
 	-- Threads out at once, of every line, loose end and lace.
 	LIMIT = 300,
+	-- Built ahead of the fight: what three Web Spinners at their threads hold.
+	WARMED = 90,
 	-- A little short of white: full white blooms into a bar.
 	COLOR = Color3.fromRGB(206, 210, 220),
 	-- Each length runs on this share of its width past its ends, so a bend shows no notch.
@@ -55,6 +58,13 @@ local Tune = table.freeze({
 	-- Farther than this from the camera's focus a line is laid in FAR_SHARE of its lengths.
 	FAR = 80,
 	FAR_SHARE = 0.4,
+	-- How far a held line sways and hangs off the straight one between its ends (studs), at most.
+	STRAYS = 6,
+	-- A sag this near where it is going is there.
+	SETTLED = 1e-4,
+	-- A length whose size moved less than this is not written again.
+	SCALE_STEP = 0.004,
+	WIDE_STEP = 0.0005,
 })
 
 -- A line's own colour and material in place of the fight's glowing silk (a story scene's: the cave's webs near the lens).
@@ -66,6 +76,9 @@ export type TLine = {
 	Points: { Vector3 },
 	Thick: number,
 	Age: number,
+	-- Each length's thickness and reach as last written: a hung line only slides along, so most frames change neither.
+	Wides: { number },
+	Longs: { number },
 	-- How low it hangs, a share of its length; eased toward SagTo at SagRate a second.
 	Sag: number,
 	SagTo: number,
@@ -163,6 +176,19 @@ local function widthAt(along: number): number
 	return Tune.MIDDLE + (Tune.TIED - Tune.MIDDLE) * math.abs(2 * along - 1) ^ Tune.TIED_POWER
 end
 
+-- That for each length of a line of `lengths`, worked out once.
+local widths: { [number]: { number } } = {}
+local function widthsOf(lengths: number): { number }
+	local found = widths[lengths]
+	if found then return found end
+	local made = table.create(lengths)
+	for n = 1, lengths do
+		made[n] = widthAt((n - 0.5) / lengths)
+	end
+	widths[lengths] = made
+	return made
+end
+
 -- How many lengths a line at `at` gets of the `lengths` its owner would like: fewer far off and on a weaker device.
 function silkLine.LengthsAt(at: Vector3, lengths: number): number
 	local share = if creatureFx.IsNear(at, Tune.FAR) then math.max(fxBudget.Share(), Tune.FAR_SHARE) else Tune.FAR_SHARE
@@ -195,13 +221,12 @@ end
 
 -- `count` lengths of `look` built ahead and parked, at most `most` this call: true once they are.
 function silkLine.Warm(count: number, look: TLook?, most: number): boolean
-	local template = thread(look)
-	for _ = 1, most do
-		local free = pool.Free[template]
-		if (if free then #free else 0) >= count or pool.Count >= pool.Limit then return true end
-		motorParts.Warm(pool, template, pool.Count + 1, 1)
-	end
-	return false
+	return motorParts.WarmFree(pool, thread(look), count, most)
+end
+
+-- The fight's own threads built ahead, one a call: true once they are.
+function silkLine.WarmFight(): boolean
+	return silkLine.Warm(Tune.WARMED, nil, 1)
 end
 
 -- A line of `lengths` lengths `thick` across, nowhere until it is laid; nil when the pool is spent. `look`: not the
@@ -214,6 +239,8 @@ function silkLine.New(lengths: number, thick: number, look: TLook?): TLine?
 		Points = table.create(lengths + 1, Vector3.zero),
 		Thick = thick,
 		Age = 0,
+		Wides = {},
+		Longs = {},
 		Sag = 0,
 		SagTo = 0,
 		SagRate = 12,
@@ -262,13 +289,11 @@ end
 -- The line laid from `from` to `to` this frame, `dt` of enemy time since the last.
 function silkLine.Lay(line: TLine, from: Vector3, to: Vector3, dt: number)
 	line.Age += dt
-	line.Sag += (line.SagTo - line.Sag) * (1 - math.exp(-line.SagRate * dt))
+	local sag = line.Sag + (line.SagTo - line.Sag) * (1 - math.exp(-line.SagRate * dt))
+	if math.abs(line.SagTo - sag) < Tune.SETTLED then sag = line.SagTo end
+	line.Sag = sag
 	line.RingAge += dt
 	local left = if line.RingAge < 2 then math.exp(-line.RingAge * Tune.RING_DECAY) else 0
-	local turn = if left > 0 then line.RingAge * Tune.RING_HZ * 2 * math.pi else 0
-	-- From rest: it swings out first, then back.
-	local swing = line.Ring * left * math.sin(turn)
-	local ripple = line.Ring * left * 0.35 * math.sin(turn * 2.3)
 	local hump, humpAge = -1, line.HumpAge
 	if humpAge then
 		humpAge += dt
@@ -282,31 +307,89 @@ function silkLine.Lay(line: TLine, from: Vector3, to: Vector3, dt: number)
 		end
 	end
 
-	local way, side, over = axesOf(from, to)
-	local drop = line.Sag * way.Magnitude
 	local lengths = #line.Movers
 	local points = line.Points
+	-- Its joints are kept even unseen: a cut starts from them.
+	if viewEdges.IsLineOff(from, to, Tune.STRAYS) then
+		for n = 0, lengths do
+			points[n + 1] = from:Lerp(to, n / lengths)
+		end
+		return
+	end
+
+	local isRinging = left > 0 and line.Ring > 0
+	local hasHump = line.HumpAge ~= nil
+	local way, side, over = axesOf(from, to)
+	local span = way.Magnitude
+	local wide = widthsOf(lengths)
+	local wides, longs = line.Wides, line.Longs
+	-- Taut and still: every length lies one way, turned once for them all.
+	if sag == 0 and not isRinging and not hasHump and span > 1e-3 then
+		local up = if math.abs(way.Y) > 0.99 * span then Vector3.xAxis else UP
+		local turned = CFrame.lookAt(Vector3.zero, way, up)
+		local step = way / lengths
+		local at = from + step * 0.5
+		local reach = span / lengths
+		points[1] = from
+		for n, mover in line.Movers do
+			mover.Joint.Transform = turned + at
+			at += step
+			points[n + 1] = from + step * n
+			local thick = line.Thick * wide[n]
+			local long = reach + thick * Tune.OVERLAP * 2
+			local old = wides[n]
+			if old and math.abs(thick - old) <= Tune.WIDE_STEP and math.abs(long - longs[n]) <= Tune.SCALE_STEP then
+				continue
+			end
+			wides[n], longs[n] = thick, long;
+			(mover.Mesh :: SpecialMesh).Scale = Vector3.new(thick, thick, long)
+		end
+		return
+	end
+
+	local turn = if isRinging then line.RingAge * Tune.RING_HZ * 2 * math.pi else 0
+	-- From rest: it swings out first, then back.
+	local swing = line.Ring * left * math.sin(turn)
+	local ripple = line.Ring * left * 0.35 * math.sin(turn * 2.3)
+	local drop = sag * span
 	local thick = line.Thick * (1 + Tune.RING_SWELL * left * math.min(line.Ring, 1))
 	local last, lastSwell = from, 0
 	points[1] = from
 	for n = 1, lengths do
 		local along = n / lengths
 		local arch = 4 * along * (1 - along)
-		local swell = if line.HumpAge then math.max(1 - math.abs(along - hump) / Tune.HUMP, 0) else 0
+		local swell = if hasHump then math.max(1 - math.abs(along - hump) / Tune.HUMP, 0) else 0
 		local point = from
 			+ way * along
 			- UP * (drop * arch)
 			+ side * (swing * math.sin(math.pi * along) + ripple * math.sin(2 * math.pi * along))
 			+ over * (Tune.HUMP_UP * swell * arch)
 		points[n + 1] = point
-		local wide = widthAt((n - 0.5) / lengths) * (1 + Tune.HUMP_SWELL * math.max(swell, lastSwell))
-		layThread(line.Movers[n], last, point, thick * wide)
+		local widened = wide[n] * (1 + Tune.HUMP_SWELL * math.max(swell, lastSwell))
+		local mover = line.Movers[n]
+		local length = (point - last).Magnitude
+		if length < 1e-3 then
+			-- One of no length is not there.
+			(mover.Mesh :: SpecialMesh).Scale = Vector3.zero
+			wides[n], longs[n] = -1, 0
+		else
+			local up = if math.abs(point.Y - last.Y) > 0.99 * length then Vector3.xAxis else UP
+			mover.Joint.Transform = CFrame.lookAt((last + point) * 0.5, point, up)
+			local across = thick * widened
+			local long = length + across * Tune.OVERLAP * 2
+			local old = wides[n]
+			if not old or math.abs(across - old) > Tune.WIDE_STEP or math.abs(long - longs[n]) > Tune.SCALE_STEP then
+				wides[n], longs[n] = across, long;
+				(mover.Mesh :: SpecialMesh).Scale = Vector3.new(across, across, long)
+			end
+		end
 		last, lastSwell = point, swell
 	end
 end
 
 -- The line laid through `points` (one more than its lengths), one width all along: for a line moved by its owner's sums.
 function silkLine.LayThrough(line: TLine, points: { Vector3 })
+	table.clear(line.Wides)
 	local own, last = line.Points, points[1]
 	own[1] = last
 	for n, mover in line.Movers do
@@ -320,6 +403,7 @@ end
 -- The line flying, from what threw it to its `tip`: coils `loose_` studs wide running back along it.
 function silkLine.Fly(line: TLine, from: Vector3, tip: Vector3, coil: number, dt: number)
 	line.Age += dt
+	table.clear(line.Wides)
 	local way, side, over = axesOf(from, tip)
 	local lengths = #line.Movers
 	local points = line.Points

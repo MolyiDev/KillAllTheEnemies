@@ -43,6 +43,7 @@ local SpitterPod = require(script.Kinds.SpitterPod)
 local Doom = require(script.Passives.Doom)
 local Horns = require(script.Passives.Horns)
 local StoneHeart = require(script.Passives.StoneHeart)
+local AnimalRides = require(script.Movements.AnimalRides)
 local ToadRide = require(script.Movements.ToadRide)
 local Local = require(script.Local)
 local Steer = require(script.Steer)
@@ -95,7 +96,7 @@ local PASSIVES: { [TData.TPassiveKind]: Types.TPassive } = table.freeze({
 })
 
 -- A Movement look whose class has no passive of its own to draw it from: a module in Movements/ and its line here.
-local MOVEMENTS: { Types.TPassive } = table.freeze({ ToadRide })
+local MOVEMENTS: { Types.TPassive } = table.freeze({ ToadRide, AnimalRides })
 
 local Tune = table.freeze({
 	AIM_RANGE = 400,
@@ -196,7 +197,7 @@ AbilityController.Arrival =
 AbilityController.ChargedAt = -math.huge
 AbilityController.BeamUntil = 0
 AbilityController.BeamSeconds = 0
--- os.clock CHARGE NOW last filled the meter, and the kills it held before.
+-- os.clock CHARGE NOW last filled the meter, and the charge it held before.
 AbilityController.BoughtAt = -math.huge
 AbilityController.BoughtFrom = 0
 

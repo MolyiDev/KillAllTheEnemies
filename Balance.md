@@ -37,7 +37,7 @@ weapons (PlanWeapons.md). **Every class bundle's weapon is its tier's Mythic** (
 | --- | --- | --- | --- |
 | 1 | Pistol | UZI, Revolver; Rare Multi Pistol, Epic Fireball, Legendary Hand Crossbow, Mythic Spatula, Mythic Potion Flask (the Witch Bundle's) | 700-900, specials 1,200-2,100 |
 | 2 | Double Barrel | SMG, Pump Shotgun; Rare Auto Shotgun, Epic Whip, Legendary Boombox, Mythic Dice Cup, Mythic Frog Launcher (the Mandrake's) | 1,800-2,600, specials 3,400-5,000 |
-| 3 | Assault Rifle | AK-47, Sniper; Rare SCAR (the free rewards' prize, section 14), Rare Grenade Launcher, and the specials of section 3's table | 6,000-7,000, specials from 7,500 |
+| 3 | Assault Rifle | AK-47, Sniper; Rare SCAR (the free rewards' prize, section 14), Rare Grenade Launcher, and the specials of section 3's table | 4,000-4,700, specials 5,000-9,700 (a third less since 2026-12-25) |
 | 4 | Starter Minigun | Heavy Sniper, Machine Gun, and the specials of section 3's table | 12,000-13,000, specials 25,000-28,000 |
 
 Each gun's price and rarity are in its data file.
@@ -489,6 +489,27 @@ four numbers, and none of them is a shorter warning than a player can answer:
 off on any side (near) or 30 to 60 ahead (far). Not in it: the shields, the webs she slings from her line, her young, his
 guards, and the walk between moves.
 
+### Her dodgeable moves (2026-12-25)
+
+The Spider Queen's, after the tester above: a player who never looks lost about 140 health a minute to her. Only the moves a player who looks gets
+out of from every spot hit harder: `DamageScale` 1.25 for the pounce (1), 0.45 for the web storm (0.3), 0.5 for the volleys (0.4). Her
+blades, her drop and the web from her line (the user's own near-certain hit, and most of what a careful player takes) are as they were, and so
+is the Red Queen, who copies her attacks: her pounce says its own `DamageScale` now.
+
+| A fight at wave 17, 100 health (6 fights; the T-Rex 3) | Before: health, falls | Now | Broken T-Rex |
+| --- | --- | --- | --- |
+| Looks (`normal`) | 220, 0.2 | 233, 0.3 | 397, 0 |
+| Reacts late (`noob`) | 340, 0.2 | 373, 0.3 | |
+| Strafes, never looks (`blind`) | 412, 0.7 | 473, 1.3 | 1,085, 6 |
+| Runs round her, never looks (`runner`) | 524, 1.7 | 601, 2.8 | |
+
+Before the bosses' aim was fixed later that day (section 9, "Every enemy's aim").
+
+- **On one who stands through everything from afar she now throws more than he does on the same wave** (948 a minute, 814; 730 before), up close
+  less (1,053, 1,295). In a fight he takes over twice as much. Volleys at 0.65 made it 1,064 and landed little more: left out.
+- A player of 180 health healing 2 a second (tried at volleys of 0.65) still almost never fell to her (0 to 0.25 a fight): what holds a strong player up is health
+  and healing, not her blows.
+
 ### The Crystal T-Rex, over the wreck (2026-12-24)
 
 Mission 4's boss has to be harder than mission 3's (the Broken T-Rex, today's T-Rex in every number) and still fair. Measured two ways: each
@@ -633,9 +654,9 @@ estimate.
 - **A body is worth more than one bullet.** A Basic takes 3 or 4 pistol shots in the first waves, and 0.3 s of a new Assault
   Rifle or Minigun, up to 0.9 by the end of its stretch. Only the shotgun's blast puts one down at once.
 - **Each gun step comes as the gun held starts to lose the wave.** The Double Barrel after wave 3, the Assault Rifle
-  after wave 9, the Starter Minigun after wave 22 (the first boss's Gold and two waves), for a player who buys nothing
-  else. Health levels and abilities push each a wave or two later. The first boss is the Assault Rifle's exam, and the
-  Minigun what its Gold goes toward.
+  after wave 9, the Starter Minigun after wave 17 (22 before 2026-12-25), for a player who buys nothing
+  else. Health levels and abilities push each a wave or two later. The first boss is the Minigun's exam
+  (the Rifle's until 2026-12-25), and what its Gold goes toward is chests and the stall.
 - **A wave grows from seconds to over a minute and a half, in a saw's teeth**: about 6 s of fire at wave 1, 24 at 9, 13 at 10,
   44 at 22, 14 at 23, 49 at 45, 83 at 60.
 - **Each boss lasts longer than the one before**: about 3, 4 and 5 minutes with the free guns, under half of what its
@@ -933,6 +954,160 @@ shot and 45 a second, the first monkey takes 4 shots and a big one 12; waves 1 t
 pays 10 (a big one 15, a bomber 12); the gun steps cost 150, 750 and 2,500, the last bought about wave 20; each tier's
 free gun deals 45, 100, 186 and 605 a second; a health level costs 10 more each time, from 10.
 
+### Fewer, slower monsters to start (2026-12-25)
+
+A player: Guard the Drill on Normal "spawns in so many enemies when u auto skip its unplayable"; the user: it is the
+early game. It was auto-skip in every mission: the next wave opens with the last one still up, and on the Pistol two
+or three waves pile up before the second gun can be bought.
+
+- **Waves 1 to 13 bring 5, 7, 8, 10, 13, 17, 21, 26, 31, 36, 41, 46 and 52** (`RoundCore`'s `OPENING_COUNTS`; 6 to 54, 4
+  more a wave, before), and from 14 (58) on the line is as it was. Survive a Million Monkeys brings 5, 7, 7, 9, 12, 16, 17,
+  21, 22, 28, 29, 36, 39, read off its waves and again off its body count on screen, which had about 24 alive as wave 6
+  opened for a slow player skipping.
+- **Monsters start at 0.8 of their speed** and climb evenly to all of it by wave 10 (`OPENING_SPEED`).
+- **Skipping is never held back for the crowd** (the user's: the big swarms are the game).
+
+A player who stands still on the free guns and auto-skips, no abilities, in the Spider Cave with the drill (six seeds):
+
+| Pace | Alive as waves 4, 6, 8, 10 open | Second gun | Downs by wave 14 | Health lost |
+| --- | --- | --- | --- | --- |
+| 1, before | 17, 49, 5, 31 | 44 s | 1.8 | 353 |
+| 1, now | 8, 20, 1, 19 | 33 s | 1.0 | 315 |
+| 0.75, before | 13, 42, 3, 18 | 35 s | 1.0 | 194 |
+| 0.75, now | 5, 0, 0, 0 | 25 s | 0 | 28 |
+
+- **Pouring a wave in over 7 s, as that game does, was tried and left out**: with these waves it took the 0.75 player from 0
+  downs to 0.2, and from 50 health lost to 136 (at the old gun prices): new ones keep coming while the old are up.
+- **The Rifle costs 1,000 Gold (1,100)**: fewer early kills left it a wave late; it is back after wave 9. The Minigun's price is
+  the next section's.
+
+- **`run.luau SKIP=1` cannot show this**: it takes each wave as dead before the next opens. The table is from a crowd kept
+  going from wave to wave. Not playtested.
+
+### Set beside Survive a Million Monkeys' whole run (2026-12-25)
+
+Its Gold counter read every second through two of the user's solo runs to its second boss, with every purchase and both shops
+(their guns were levelled, which makes them faster and changes no price). **Its income is ours**: about $10.7 a kill
+all run, 7,400 to 7,900 earned by the first boss and 28,000 to 41,000 by the second (ours 7,758 and 41,371), so its prices
+can be read against ours as they are:
+
+| | Theirs | Ours before | Ours now |
+| --- | --- | --- | --- |
+| The last gun | 2,500, waves 14 to 17 | 9,000, after wave 22 | 3,500, after 17 |
+| The basic chest, a Common on the counter: wave 22 | 506 | 1,030 | 515 |
+| The same at wave 40 | 1,506 | 2,485 | 1,245 |
+| A chest after five bought, wave 22 | 506 | 1,815 | 515 |
+| The first boss's fight | about 1:35 | 2:41 | 1:34 |
+
+- **Chests and the counter's relics cost half** (`ChestsCore`'s `PRICE_WAVES` 0.75, `StallCore`'s `RELIC_WAVES`), and a chest no longer
+  climbs with the ones bought (`PRICE_CLIMB` 0, 12% before). A relic still sells for half its price. Its Commons give what ours
+  do (6 to 10%). Upgrade cards, one-use abilities and the dice keep their prices, so a roll (1 wave) now costs more than a Common.
+- **The Minigun costs 3,500** (9,000, and 8,000 for a few hours): the first boss is its exam now, no longer the Rifle's. From wave
+  16 to the boss kills a second went from about 2.3 to 6 (theirs 7.5). The waves' health was left as it was.
+- **A boss's health has a line of its own to wave 40** (`RoundCore`'s `BOSS_HEALTH`: nothing more to wave 16, 1.6 times at 20, down to
+  the old 1.36 at 40), so the first lasts 1:34 with the Minigun; the ones at 40 and 60 are as they were. A slow player who
+  meets it by wave 16, still on the Rifle, has the old fight (2:05). One who reaches wave 20 without buying the Minigun has a
+  longer one than before (about 3:50 by the same sum, 2:41 before).
+- **A run past wave 50 is stronger** (`deep.luau` to 100, three runs): 76, 73 and 78 relics at wave 100 (59, 49 and 41), its boss 1.9, 4.5
+  and 2.8 minutes (3.8, 5.1 and 6.1), and the first run weapon level bought about wave 70 (none by 100). To watch.
+- An hour of runs pays a regular 2,239 Gems and a good player 2,997 (1,838 and 2,708): the first boss falls sooner. A new one's
+  1,137 is the same.
+
+**Its Gems** (one run to wave 42, 3,610 kills, about 18 minutes: 21,113; one of 10 kills: 50, so about 5 a kill and the rest from
+bosses). A run as long pays 978 here, so one of our Gems is about 21 of theirs. Prices in such runs:
+
+| | Theirs | Ours |
+| --- | --- | --- |
+| Classes sold for Gems, cheapest up (theirs read again on `samm/sammstats.mp4`) | 0.7, 1.4, 3.6, 5.7, 14, 47, 118 | 4.1, 8.2, 14, 20, 28 |
+| Tier 2 weapons | 0.9 to 2.4 | 2.0 to 4.6 |
+| Tier 3 weapons | 2.1 to 4.3 | 4.1 to 9.5 (6.1 to 14 until the same day) |
+| Tier 4 weapons | 12 to 21 | 12 to 27 |
+| A tier 4 weapon's first level | 0.9 (free Minigun) to 1.8 (RPG), +20 to 27% | 1.5 (+10%) |
+
+- By the day ours is the kinder: at an hour a day theirs pays about 80,000 (runs 66,000, login 12,000 averaged over its week, bounties
+  2,000) and ours 7,600, of which runs are 39%. A tier 4 weapon is 3 to 5.6 days there and 1.6 to 3.4 here, their dearest
+  class 31 days, ours 3.5.
+- **Theirs pays going deep far more**: about 6 times as much for a run to 42 as for one to 22 by the kills; ours 2.3 times
+  (wave 40 against 20). Nothing was changed for it.
+- **Tier 3 weapons cost a third less** (the user's yes): AK-47 4,000 (6,000), Sniper 4,700 (7,000), SCAR 5,000 (7,500), Grenade Launcher
+  5,300 (8,000), Freeze Ray 6,700 (10,000), Lightning Staff 8,000 (12,000), Electric Guitar 9,300 (14,000), Boulder 9,700 (14,500);
+  their levels and shards follow, and the Assault Rifle's levels with them (`STARTER_PRICES` 4,000 -> 2,700: 4,275 in all). The Robux
+  prices of the market's three (299, 349, 449) were left: a Robux there now buys 21 to 23 Gems' worth, the smallest pack 25.
+- **Its long goals**: the Valkyrie, 1,000,000 Gems, and the Commander, 2,500,000 (about 35 hours of runs, a month at an hour a day),
+  **each 599 Robux in its bundle, its cheapest class bundles**; and the Techie, 10,000 medals (a raid 150, an event 50 to 70, a
+  bounty 25 to 100) or 0.3% from its Medal Vault. Our dearest class is about four days.
+- **Its cheap classes** (Medic 15,000, Engineer 30,000) are under two long runs where our Witch is four, but its short runs pay little (5
+  a kill): a new player who dies about wave 12 is by estimate at the Medic in a bit over an hour, as here at the Witch (1.3).
+- **Its Gem packs**: 15,000 for 149, 40,000 for 339, 150,000 for 1,099, 1,000,000 for 3,499, 5,000,000 for 6,999. In runs a 100 Robux buys
+  0.5 to 3.4 there, 2.6 to 3.9 here: our small packs are far kinder, the biggest about even.
+
+**Do the cheaper chests make a run easy?** `deep.luau`'s player is never hurt, so the crowd was kept going wave to wave with a player who
+is: standing still, auto-skip, free guns, average cards, every health level, chests bought one each 40 s once the Minigun is
+in hand, no abilities, bosses not fought (four seeds; the same run but for the chests' and the counter's prices):
+
+| Pace, wave | Alive: old, now | Downs so far: old, now | Relics: old, now |
+| --- | --- | --- | --- |
+| 1, wave 40 | 707, 700 | 15, 14 | 9, 17 |
+| 0.75, wave 40 | 694, 692 | 6.8, 6.0 | 10, 17 |
+| 0.5, wave 40 | 327, 259 | 0.5, 0.2 | 12, 20 |
+| 0.5, wave 60 | 692, 476 | 2.0, 1.2 | 20, 40 |
+
+- **No: to wave 40 it hardly moves**, and a slow or medium player still ends under a full map. The user fell at wave 42 of the other game with
+  about 19 relics, where ours now has 17 to 20. **Past wave 60 is where it adds up** (6.9 times the gun's power against 4.0): if deep
+  runs prove too easy, a small `PRICE_CLIMB` is the number to bring back. Paid guns, levelled classes and squads were not played.
+
+### Warnings that threaten who does not look (2026-12-25)
+
+A tester, on Normal: "NEVER get hit", "I also did not even have to dodge besides running around", "the health regen is just ridiculous",
+"lower attack speed for enemies", "make threats actually challenging". The user's reading, borne out: it is the warned attacks, not the
+swings, which are random to a player and leave no room to dodge. `tools/lune/runner.luau` (new: the real enemy, attack and creature
+services against a player who runs) at wave 29, 150 alive: **a player running in circles who never looks met 250 warnings a minute in the cave and 4
+landed**. The rule for a boss is now the crowd's too: a warning is a dodge for who looks and a hit for who does not. Two faults:
+
+- **Reach.** A warned attack starts only on a spot in its `Range`, and a runner covers 22 studs in the second it is shown: the spot ahead of them was
+  past the Cave Scorpion's 20, so it went where they had been. `Range` is now the scorpion's 30 (20), the Pterodactyl's 38 (26), the Cursed
+  Priest's 42 (30), and with the spot ahead out of reach it waits (`enemiesUpdate`).
+- **Aim.** A run is smoothed over 0.35 s, so on a turn it points where they headed that long ago: everything led round a circling player landed 4
+  studs off (`runAhead.CaughtUp`; the swings keep the old aim, on purpose).
+- **Fewer**: `Cooldown` 7 (3.5), 7 (4.2) and 6.5 (3.5). Circles, wind-ups and damage are as they were.
+- **The healing was on kills**, not the regeneration (5 a second after 4 s unhurt): 6 kills a second at 2 each gave back every blow. It counts
+  2 kills a second at most (`UpgradesCore.LIFESTEAL_KILLS`), so a second card or copy still adds all of its own. The Double Axe's own heal is apart.
+
+Normal, wave 29, 150 alive, 180 health, 2 health a kill, no armour, abilities or mercy, 6 seeds, before -> now:
+
+| Player | Warned blows a minute, cave | Fossil Dig | Falls a minute, cave | Fossil Dig |
+| --- | --- | --- | --- | --- |
+| Runs in circles, never looks | 4 -> 50 | 9 -> 59 | 0 -> 3.0 | 0.4 -> 5.4 |
+| Runs through the crowd, turning all the time, never looks | 11 -> 14 | 13 -> 9 | 0 -> 1.2 | 0 -> 0.6 |
+| The same, and out of every warning seen 0.4 s | 0 -> 0 | 0.2 -> 0.4 | 0 -> 0 | 0 -> 0 |
+
+- Early (100 health, no healing, 4 seeds): a circling player who never looks falls 0 -> 0.3 a minute at wave 5 and about 2 -> 3.5 at 10; one who
+  looks takes no warned blow at either.
+- **Tried and taken out the same day**: monsters stepping in as they swing. It only added the blows nobody can dodge.
+- **The bosses already land on who does not look**: `bossfight.luau`'s `blind` (strafes, never looks) falls 5 to 8 times a fight to the T-Rexes and
+  the Red Queen. Only the Spider Queen was raised (section 8, "Her dodgeable moves").
+- One seed misleads. Not playtested.
+
+**Every enemy's aim, the same day** (the user's "fix all the enemies"): whatever leads a player does it by `Utils/runAhead`, along their arc from
+where they head now. It was late or straight in the Bent Miner's line, the Rock Worm's burst (which led half its wind-up too), the Crystal Eye's
+beam (aimed where they stood), the Guard's charge (it left out its own run there, and turned 15 degrees at most: `ChargeLeadDeg` 45, 60, 70, 80
+by difficulty, from 15, 25, 35, 45) and every boss's lead. Each alone at wave 29, a player circling who never looks, share of its warnings that
+land, before -> now: Bent Miner 4% -> 95%, Rock Worm 0 -> 82%, Crystal Eye 6 -> 49%, Guard 2 -> 8% (at 45 degrees; still easy to run past). One
+who looks is hit by none of the first three, and 0.2% of the Guard's.
+
+- In a whole crowd it adds little, those four being few (6 seeds, warned blows a minute on the circler): cave 63 -> 72 at wave 29, 22 -> 32 at 10,
+  Fossil Dig 60 -> 57. One who looks: 0 in both. One who stands and leaves each circle late: 0.5 -> 2.5 at wave 10, no falls.
+- The Burst Tick led by the arc landed no more (25% -> 17%), so it was put back as it was.
+
+| A boss fight at wave 17, 100 health: health lost, before -> now | Looks | Reacts late | Runs round it, never looks |
+| --- | --- | --- | --- |
+| Spider Queen | 196 -> 210 | 458 -> 447 | 500 -> 924 |
+| Red Queen | 230 -> 158 | 632 -> 607 | 895 -> 1,336 |
+| Broken T-Rex | 360 -> 315 | 871 -> 719 | 1,233 -> 1,449 |
+| Crystal T-Rex | 381 -> 331 | 851 -> 742 | 1,389 -> 1,418 |
+
+8 fights each (the last column 3, but 8 for the Red Queen). This table is after her moves were raised (section 8).
+
 ### The boss at any wave (2026-12-17)
 
 **The user's rule, after Survive a Million Monkeys**: a player who goes slow must not wait for ever for the boss. In it, the
@@ -1007,7 +1182,7 @@ The user reached the first boss in 2:22 of play ("it's too little"): its way wen
   cards add up wave for wave to what they did, every upgrade's ceiling is where it was (Damage +50% at Common), and all
   twenty levels are dealt by about wave 50 (48 before). A potion's effects still add the `Value` itself. `run.luau`
   counts the cards the same way (`cardsBy`, `cardSum`).
-- **The ladder keeps its waves.** The Rifle's 1,100 still buys it after wave 9; the Minigun went from 4,000 to 9,000 so
+- **The ladder keeps its waves** (prices since 2026-12-25: 1,000 and 3,500, the Minigun before the first boss). The Rifle's 1,100 still buys it after wave 9; the Minigun went from 4,000 to 9,000 so
   that the first boss is still the Rifle's: bought after wave 22 (the boss's 487 Gold and two waves), after 21 for a
   player who completes every event (`TREASURE=1`), never before the boss. At 4,000 it came after wave 17 and the boss
   at 20 would have been the Minigun's. The Rifle now holds 13 waves, its last ones about 40 s each and half the bodies
@@ -1440,7 +1615,7 @@ the Minigun holds 50,000 by wave 45 otherwise). The Human spends about 43,500 in
 43,000 since 2026-12-22, as their waves end sooner; the price climbs (section 7) decide which ability gets cast. **Measured with `TIME=0`** (since 2026-12-17, section 9, "The boss at any wave"): with the bosses, the pod and the
 events coming by time, a slower class meets them sooner and the grid shrinks to hide what it is slower by.
 
-**Set again on 2026-12-22.** Read as above, the old numbers had no order below the Lich: at level 1 the Witch was behind
+**Set again on 2026-12-22** (and on 2026-12-25, whose numbers stand: "The ultimate's charge" below). Read as above, the old numbers had no order below the Lich: at level 1 the Witch was behind
 the Human, and the Mandrake, the Gargoyle and the Minotaur within 34 s of each other. A Human at level 6 also beat every
 class but the Lich at level 1 by one and a half to three minutes, so a purchase played worse than what it replaced. The Human is as it
 was; the five sold are stronger, most of it at levels 2 to 4. Normal player, time to wave 45 and downs:
@@ -1620,6 +1795,81 @@ What placed each class (the numbers are in the data and the Cores):
 - **Lich**: Corpse Lance and the Grasp hit harder, the Doomsday guards' blows level with the ray (they never levelled).
   The Lich's level 6 does not go under about 30:08 by its own numbers.
 
+### The ultimate's charge (2026-12-25)
+
+A player's suggestion ("Gain more ult by using abilities instead of gun spamming") and the user's: an ultimate takes as long
+to fill in wave 60 as in wave 10, an ability's kill fills what it did, a weapon's less. Until then every kill charged 1, in any
+wave, so the same ultimate filled two to four times as fast from wave 23 as in wave 10.
+
+**The rule** (`RoundCore.GetUltimateCharge`, on the server alone; no `ChargeKills` changed): an ability's kill charges 1 and
+any other (a gun's, a relic's, a trick's, a nuke's) `OTHER_KILL_CHARGE`, 0.5, both divided by `KILL_PACE`: 1 to wave 10, 2.6 at
+wave 22, 3 at wave 60, straight lines between and on past it. So nothing fills faster than it did.
+
+**Why the pace is that shape**: what matters is bodies a second, not bodies. From wave 10 to 22 they come about 2.6 times as
+fast (the last guns); after it a wave's bodies and its seconds grow together. Against wave 10, wave 60 is 2.2 to 2.6 times as
+fast for the model's player, who stands and skips nothing, about 3 at half the model's time, and about 4 for one held only by
+the skip. The line sits between them: a slow player's last waves fill slower, one who skips everything fills quicker.
+
+**The five sold classes were set again with it** (the user's go, the same day). The charge took most from them, since their power is
+in their ultimates: the rule alone left the Gargoyle behind the free Human at levels 1 and 4 and the Minotaur behind it at
+level 6. **No ultimate's `ChargeKills` was touched** (an ability's kill fills what it did); their abilities were raised, which
+is where the user wants the play. Normal player, time to wave 45, downs after the comma (in brackets: before the charge
+changed, then with it alone):
+
+| Class | Level 1 | Level 4 | Level 6 |
+| --- | --- | --- | --- |
+| Human | 25:49, 30 (24:42; the same) | 23:56, 22 (22:43; the same) | 23:34, 21 (22:06; the same) |
+| Witch | 25:01, 34 (24:04; 25:36) | 23:08, 17 (22:26; 23:51) | 22:27, 16 (21:23; 23:11) |
+| Mandrake | 24:36, 23 (20:50; 24:54) | 22:42, 13 (19:56; 23:26) | 21:34, 8 (19:16; 21:42) |
+| Gargoyle | 24:02, 13 (22:34; 26:45) | 22:23, 3 (20:52; 24:59) | 20:36, 1 (20:10; 22:03) |
+| Minotaur | 22:44, 15 (22:01; 25:09) | 21:02, 9 (20:09; 23:26) | 20:06, 6 (19:19; 22:46) |
+| Lich | 22:15, 14 (21:04; 23:31) | 20:32, 8 (19:36; 21:24) | 19:34, 4 (18:31; 20:06) |
+
+The order holds at every level, but not every gap is the 40 s asked for: 48, 25, 34, 78, 29 s at level 1; 48, 26, 19, 81, 30 at
+level 4; 67, 53, 58, 30, 32 at level 6. A class just bought at level 4 against the one under it at level 6: Witch +26 s,
+Mandrake -15, Gargoyle -49, Minotaur -26, Lich -26. Pro, levels 1 and 6 (four blocks): Human 25:39, 24:08; Witch 24:24,
+21:19; Mandrake 24:46, 22:30; Gargoyle 25:13, 20:11; Minotaur 21:57, 19:26; Lich 22:18, 19:23. Noob: 25:52, 23:50; 25:24,
+22:12; 25:04, 22:17; 26:07, 22:11; 23:14, 20:43; 23:30, 20:42. The Gargoyle's noob is 15 s behind the Human's at level 1, and
+the Minotaur ties or passes the Lich for both, as on 2026-12-22.
+
+**What moved** (level 1, then the levels that set it; before in brackets):
+
+- **Witch**: Potion Toss 86 / 116 / 122 (78 / 105 / 110); the Cauldron 114 / 128 (96 / 104).
+- **Mandrake**: thorns 21 / 22 / 24 / 25 (18 / 20 / 21 / 23); Big Bite 190 / 230 / 300 / 350 (180 / 220 / 290 / 350), every 9 s (10).
+- **Gargoyle**: Shatter 30 Gold and 3 more a cast (40, 5), 145 / 160 / 175 / 185 a shard (80 / 100 / 115 / 140), 8 shards a statue
+  and 9 at level 3 (5, 7, 9), every 6.5 s and 5.5 at level 5 (7, 6). **More shards never hurt a boss more**: a volley's each go
+  at a body of their own. Its cooldown does nothing to a run, its price does.
+- **Minotaur**: **the Bull Rush's price grew faster every cast (`CostStepGrowth` 3) and ate the class's Gold by the late
+  waves**: 6 more a cast now (12), nothing more. That was worth more than any damage. Heap 140 / 210 / 320 / 500 (80 / 130 / 200
+  / 300), half width 5.5 / 7 (4 / 5.5), every 9 s, 7 at level 5 (12, 9). Ghost Axe 370 / 460 / 640 / 900 (230 / 300 / 420 / 560), 30 / 34 /
+  38 studs long (24 / 28 / 32), half width 7.5 (6), every 11 / 9 / 7 s (13 / 11 / 8), 4 more a cast (8).
+- **Lich**: Corpse Lance 88 / 116 / 168 / 228 a spike (65 / 90 / 135 / 210), 5 more a cast (8), every 5.5 s at level 5 (6). Grave Grasp
+  255 / 320 / 470 / 570 (200 / 260 / 390 / 520), radius 8.5 / 9.5 / 10.5 (7 / 8.2 / 9.5), every 9 s, 7.5 at level 5 (12, 9.5), 5 more a
+  cast (8).
+- **What did nothing**: longer or harder ultimates (Awakening's swoops half as hard again and 1.4 times as long: 8 s; Frenzy 1.4
+  times as long: 1 s; Doomsday's guards: 2 s), and a cheaper, harder Stone Ward.
+
+**The Decoy's price, tried and not changed** (2026-12-25, a player's "make decoys actually do something"; the same eight blocks,
+levels 1 / 4 / 6). Its `CostStepGrowth` is 4: at 3 the Human runs 25:29 / 23:37 / 23:16 (4 more casts a run), at 2 25:18 / 23:27 /
+23:19 (6 more), which leaves the Witch 17 and 19 s ahead at levels 1 and 4; at 0 24:22 / 22:17 / 21:52 with 10, 5 and 3 downs, ahead
+of the Witch and the Mandrake at levels 1 and 4: the climb is what holds the free class in its place.
+
+Seconds to fill, each wave's countdown counted, normal player, no skips (before the change -> now). Every one is longer than
+it was, and close to flat over the run:
+
+| Class, level | Waves 8-12 | 18-22 | 31-40 | 51-62 |
+| --- | --- | --- | --- | --- |
+| Human 1 | 102 -> 128 | 25 -> 106 | 25 -> 130 | 39 -> 210 |
+| Witch 1 | 39 -> 72 | 20 -> 76 | 16 -> 61 | 22 -> 102 |
+| Mandrake 1 | 103 -> 180 | 54 -> 226 | 30 -> 151 | 33 -> 269 |
+| Gargoyle 1 | 58 -> 94 | 28 -> 97 | 18 -> 80 | 25 -> 137 |
+| Minotaur 1 | 26 -> 47 | 13 -> 45 | 12 -> 41 | 16 -> 41 |
+| Lich 1 | 32 -> 55 | 16 -> 59 | 15 -> 49 | 19 -> 64 |
+| Lich 6 | 18 -> 36 | 11 -> 34 | 10 -> 30 | 12 -> 27 |
+
+(`run.luau` prints it as `RAWCHARGE wave seconds ability-kills other-kills`: the seconds the meter was filling and the kills
+that filled it.)
+
 ### What the tool does not show
 
 - **A noob Mandrake plants few pods**: the bot waits its 2.5 s on an ability with a 1 s cooldown, so it plants about
@@ -1637,7 +1887,8 @@ What placed each class (the numbers are in the data and the Cores):
 - **Bosses**: an ability on a boss is not counted (run.luau's boss fights are the gun's). By hand, every blow of the two
   abilities landing at each cooldown on a boss at wave 20, the most they can do at level 6 went, on 2026-12-22, from 647 to 734 a
   second for the Gargoyle (all eight statues in reach of him), 341 to 413 for the Minotaur, 254 to 296 for the Witch, 94 to
-  118 for the Mandrake, and stayed 714 for the Lich, beside a gun's 315 to 685. The Orbital Cannon's boss
+  118 for the Mandrake, and stayed 714 for the Lich, beside a gun's 315 to 685. **Since 2026-12-25**: 984 for
+  the Gargoyle, 875 for the Lich, 828 for the Minotaur, 356 for the Witch, the Mandrake the same. The Orbital Cannon's boss
   share is a share a tick, so its shorter beam takes a third less off a boss.
 - **Health levels, cards other than Damage, potions and equipment** are not in it.
 
@@ -1705,13 +1956,13 @@ alone; a starter and the Human ask for Gems all the way; no level asks for Boss 
 never finish one).
 
 - **A weapon's level 5 asks for 10% of its price in shards and level 6 for 20%** (`SHARD_SHARES`), in its own two types: the
-  AK-47 35 Basic and 10 Armored, then 75 and 25; the Eye Book 110 Basic and 40 Magic, then 220 and 85.
+  AK-47 25 Basic and 8 Armored, then 50 and 15; the Eye Book 110 Basic and 40 Magic, then 220 and 85.
 - **A weapon never sold for shards asks for at least as many as its tier's Mythic** (the user's: it does not matter that it
   was bought in a bundle), and the best of all for the most: the Shark Launcher 640 in all, the Eye Book 455. Its two
   types are picked for that count as well as for what it is.
 - **An ability asks for its class's one type** (Witch and Lich Magic, Mandrake Basic, Gargoyle Armored, Minotaur Heavy): the
   three between them ask for what a weapon of the class's price would, at least 5 and then 10 each (the Witch's).
-- Hours of runs for both levels, nothing else bought with the shards: a tier 1 weapon under half an hour, the AK-47 1.5 for
+- Hours of runs for both levels, nothing else bought with the shards: a tier 1 weapon under half an hour, the AK-47 0.8 for
   a regular, the Eye Book 4.6, the Shark Launcher 5.2, the Lich's three abilities 5.0 (a new player three times that, a
   good one half). Under a third of the weapon's own price, so levelling never costs more shards than the next weapon.
 - `tools/lune/levels.luau` presses every one on the real services; `economy.luau`'s last table is the hours.
@@ -1757,14 +2008,14 @@ two of any tier.
 
 ## 17. The achievements
 
-`AchievementsCore.LIST`, set on 2026-12-16. Forty-seven since 2026-12-24, each paid once: **340,250 Gems and 11,415 XP in all**. The T-Rex has two since then: BONE TO PICK (the Broken one, Rare, 400) and
+`AchievementsCore.LIST`, set on 2026-12-16. Fifty-one since 2026-12-24, each paid once: **341,050 Gems and 11,485 XP in all** (the Decoy's 67, Gangnam Style and Dab, Common, 100 each, and RESCUE BRAVO, Rare, 500; each also gives its emote). The T-Rex has two since then: BONE TO PICK (the Broken one, Rare, 400) and
 EXTINCT (the Crystal one, Uncommon 200 -> Epic 1,000).
 
 | Rarity | How many | Gems each | Gems in all | XP each |
 | --- | --- | --- | --- | --- |
-| Common | 6 | 50-100 | 500 | 10 |
+| Common | 9 | 50-100 | 800 | 10 |
 | Uncommon | 9 | 100-300 | 1,950 | 20 |
-| Rare | 10 | 300-3,000 | 6,300 | 40 |
+| Rare | 11 | 300-3,000 | 6,800 | 40 |
 | Epic | 9 | 1,000-5,000 | 16,500 | 75 |
 | Legendary | 5 | 5,000-10,000 | 40,000 | 300-500 |
 | Mythic | 2 | 15,000 and 50,000 | 65,000 | 800 and 1,500 |
@@ -1772,7 +2023,7 @@ EXTINCT (the Crystal one, Uncommon 200 -> Epic 1,000).
 
 - **The seven added the same day** (the user's yes to the list): MISSION ACCOMPLISHED (a mission done, 100), HOME SAFE (a pod
   ridden home, 200), MAD SCIENTIST (25 brews, 300), WELL OILED (Guard the Drill and it never breaks down, 400), OLD SCHOOL
-  (wave 10 alone on the Pistol, 1,500), WEB COLLECTOR (the eleven weapons only the Queen sells, 109,250 Gems' worth, pays a
+  (wave 10 alone on the Pistol, 1,500), WEB COLLECTOR (the eleven weapons only the Queen sells, 100,550 Gems' worth, pays a
   tenth as every class does: 10,000) and IN A HURRY (the first boss in 6:00 on Hard or harder, 5,000). **Two numbers to
   play**: OLD SCHOOL (the model's standing player takes 157 s for wave 8 alone on a level 1 Pistol) and the 6:00 (wave 20
   cannot open before 2:45, the user's pace gets there at about 3:45, a T-Rex lasts 2 to 3 minutes).
@@ -1804,16 +2055,17 @@ EXTINCT (the Crystal one, Uncommon 200 -> Epic 1,000).
 
 | Page | How many today | Gems each | XP each | Gems in all | The whole page (its achievement) |
 | --- | --- | --- | --- | --- | --- |
-| MONSTERS | 10 | 25 | 5 | 250 | MONSTER EXPERT 500 (new) |
-| BOSSES | 1 | 250 | 50 | 250 | BONE TO PICK 400, EXTINCT 1,000 (one of 200 until 2026-12-24) |
+| MONSTERS | 21 | 25 | 5 | 525 | MONSTER EXPERT 500 (new) |
+| BOSSES | 4 (each version its own since 2026-12-25) | 250 | 50 | 1,000 | BUG SPRAY 400, BONE TO PICK 400, EXTINCT 1,000 |
 | EVENTS | 10 | 50 | 10 | 500 | SEEN IT ALL 1,000 (as it was) |
 | POTIONS | 21 | 50 | 10 | 1,050 | POTION MASTER 1,000 (new) |
 | RELICS | 33 | 25, 50, 100, 200 by rarity | 5, 10, 15, 25 | 2,175 | RELIC HUNTER 3,000 (as it was) |
 | PASSIVES | 10 | 25 | 5 | 250 | POWERED UP 250 (new) |
-| **All** | **85** | | | **4,475** (810 XP) | **1,750 new** |
+| **All** | **99** | | | **5,500** (1,015 XP) | **1,750 new** |
 
-So 6,225 new Gems in all, about a regular's day of play. By the end of a day, an hour a day, discoveries + new achievements
-(how many events, cards and relics a run brings is a guess at the script's foot, the relics' above all):
+So 7,250 new Gems in all, a little over a regular's day of play. By the end of a day, an hour a day, discoveries + new achievements
+(how many events, cards and relics a run brings is a guess at the script's foot, the relics' above all; the table is from 2026-12-22,
+with 85 discoveries):
 
 | | First run | Day 1 | Day 2 | Day 7 | Day 28 | Day 60 |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -1859,13 +2111,13 @@ after the first month (the runs again on 2026-12-19, with the growing wave Gems 
 | The Lich | 27,000 | 7.5 | 5.7 | 4.8 |
 | The Lich's three abilities to the top | 12,825 | 4.0 | 3.1 | 2.7 |
 | Every class | 73,000 | 18 | 14 | 13 |
-| Every weapon, class and level Gems sell | 279,275 | 61 | 50 | 42 |
+| Every weapon, class and level Gems sell (2026-12-25) | 259,150 | 53 | 41 | 36 |
 | The Eye Book, in shards | | needs a boss | 16 | 13 |
 
 - **A run's mission pays 100 Gems** (40 before, a tenth of a regular's run: finishing it hardly mattered; a quarter now), the
   ones to come 140, 180 and 200.
 - **The free guns' levels cost what they are worth** (`LoadoutCore`'s `STARTER_PRICES`, by tier): now that levels count in a
-  run, a free gun at the top is worth about its tier's first paid one, so it costs about that (775, 2,350, 6,325, 12,650).
+  run, a free gun at the top is worth about its tier's first paid one, so it costs about that (775, 2,350, 4,275, 12,650; the third 6,325 until 2026-12-25).
   At one price for all, 775 Gems bought the free Minigun half again its damage.
 - **An ability's levels are priced by its class** (`AbilitiesCore.UpgradeCost`: a tenth of the class's price, 500 at least): all
   three to the top cost about half the class again. They were 2,325 for every class, an hour's play for the Lich's.
@@ -1929,7 +2181,7 @@ list) the results' revive climbed and NUKE and HEAL ALL went to its prices; CHAR
 
 ### A mission opened before its level (2026-12-24, the user's)
 
-`MissionsCore.ROBUX`: Guard the Drill 49 (level 5, about 4 runs), Rescue Bravo 49 (level 7, 2 more), Kill the T-Rex 99 (level 15, 8
+`MissionsCore.ROBUX`: Guard the Drill 49 (level 5, about 4 runs), Rescue Bravo 49 (level 7, 2 more), Defeat the T-Rex 99 (level 15, 8
 more); 197 for the whole story. Cheap on purpose: all the levels it skips are about 4 hours, and the cheapest weapon sold for Robux is
 49. Only the level is sold: the mission before must be finished, which also keeps a starter's guns off the T-Rex. One that opened some
 other way under the dialog pays its worth in Gems.

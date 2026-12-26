@@ -54,6 +54,7 @@ local hudLocks = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.h
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local dropPodRig = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.dropPodRig)
 local frameLabel = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.frameLabel)
+local bravoSquad = require(script.Parent.Parent.Utils.bravoSquad)
 local tutorialPrompt = require(script.Parent.Parent.Utils.tutorialPrompt)
 local hiddenBodies = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.hiddenBodies)
 local warmAssets = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.warmAssets)
@@ -155,13 +156,15 @@ local DECOY_DANCES = table.freeze({ "Gangnam", "SixSeven" })
 -- its audio is here starts late or not at all (the first radio lines and beeps, in the first playtest), and the
 -- planet's map streamed in on screen in stripes.
 local LOAD_SECONDS = 8
--- Opening on the map (the dig, or the landing for somebody back in it) it waits for that scene's own sounds alone, this
--- long at most: they were fetched under the loading screen, which waits for them OPENING_HOLD at most (Tutorial.Coming).
+-- Opening on the map (the dig, or the landing for somebody back in it) it waits for that scene's own sounds and people alone,
+-- this long at most: they were fetched under the loading screen, which waits for them OPENING_HOLD at most (Tutorial.Coming).
 -- The planet, a minute away, streams in under the dig instead: waited for, it was 4 s of black after the loading
 -- screen on every join (the user's, 2026-12-22).
 local OPENING_PARTS = table.freeze({ "Dig", "Intro" })
 local OPENING_SECONDS = 1.5
 local OPENING_HOLD = 6
+-- And for squad Bravo, whom the dig opens on, to be painted, this long at most.
+local SQUAD_HOLD = 20
 -- Where the lens waits for them, from Bravo's middle: the map round them streams in under the black.
 local OPENING_EYE = Vector3.new(0, 14, 40)
 -- And this long at most under the loading screen, were it never to lift.
@@ -756,7 +759,8 @@ local function show(dt: number): (CFrame, number)
 		local isCovered = not LoadingGate.IsLifted and waited < COVER_SECONDS
 		local opening = openingOf(made)
 		local most = if opening then OPENING_SECONDS else LOAD_SECONDS
-		if isCovered or (waited < most and not ((opening or isWarm) and soundsIn(opening))) then
+		local isPainted = opening ~= "Dig" or bravoSquad.IsDrawn()
+		if isCovered or (waited < most and not ((opening or isWarm) and isPainted and soundsIn(opening))) then
 			local digStage = made.DigStage
 			if opening and digStage then return CFrame.lookAt(digStage.Bravo + OPENING_EYE, digStage.Bravo), 60 end
 			if planet then
@@ -1317,8 +1321,8 @@ StationController.OnSelfCharacterRemoving = function()
 	selfCharacter = nil
 end
 
--- This run is the tutorial's: the sounds it opens on are fetched first, and the loading screen stays up for them, so it
--- lifts onto the scene; the rest of the station's come once the screen's own assets are in.
+-- This run is the tutorial's: the sounds it opens on and squad Bravo are fetched first, and the loading screen stays up
+-- for them, so it lifts onto the scene whole; the rest of the station's come once the screen's own assets are in.
 ServerNetworkTutorial.Coming.On(function()
 	local first: { Instance } = {}
 	for _, part in OPENING_PARTS do
@@ -1326,13 +1330,17 @@ ServerNetworkTutorial.Coming.On(function()
 		if folder then table.insert(first, folder) end
 	end
 	warmAssets.Set("TutorialOpening", {}, {}, {}, nil, first)
+	bravoSquad.Warm()
 	LoadingGate.OnLoaded(function()
 		warmAssets.Place("Station")
 	end)
 	if LoadingGate.IsLifted then return end
 	LoadingGate.IsHeld = true
 	local waited = 0
-	while waited < OPENING_HOLD and not (soundsIn("Dig") and soundsIn("Intro")) do
+	while
+		(waited < OPENING_HOLD and not (soundsIn("Dig") and soundsIn("Intro")))
+		or (waited < SQUAD_HOLD and not bravoSquad.IsDrawn())
+	do
 		waited += task.wait()
 	end
 	LoadingGate.IsHeld = false

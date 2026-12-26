@@ -16,6 +16,7 @@ local DonationsCore = require(ReplicatedStorage.GlobalShared.Core.DonationsCore)
 local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
 local IndexCore = require(ReplicatedStorage.GlobalShared.Core.IndexCore)
 local LoadoutCore = require(ReplicatedStorage.GlobalShared.Core.LoadoutCore)
+local MissionsCore = require(ReplicatedStorage.GlobalShared.Core.MissionsCore)
 local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
 local EEnemiesIds = require(ReplicatedStorage.Types.Enums.Data.EEnemiesIds)
 local EFeats = require(ReplicatedStorage.Types.Enums.EFeats)
@@ -28,7 +29,8 @@ local TProfile = require(ReplicatedStorage.Types.TProfile)
 -- index (Of: IndexCore.TPageName), Index of all of it. Events counts every event completed; Guns the weapons got (never
 -- the free starters), GunLevel the most levels bought for one; AnyClassMax the ability levels of the class that has the
 -- most; MarketGuns the weapons only the black market sells; Brews the potions brewed; Set the pieces held of the boss's
--- set nearest whole; Donated the Robux given to the game in all (TProfile.Donations). Achievements is the achievements
+-- set nearest whole; Donated the Robux given to the game in all (TProfile.Donations); Mission is
+-- the mission named Of with its goal done. Achievements is the achievements
 -- finished besides Of, the one that asks for them, and whole for good once Of itself is.
 export type TGoalKind =
 	"Level"
@@ -56,6 +58,7 @@ export type TGoalKind =
 	| "Feat"
 	| "Achievements"
 	| "Donated"
+	| "Mission"
 
 export type TGoal = {
 	Kind: TGoalKind,
@@ -456,7 +459,7 @@ TitlesCore.TITLES = table.freeze({
 		Particles = "Wisps",
 		Crest = EIcons.AuraGrand,
 	}, "Clear wave 20 on Hell alone, with no hits"),
-	title(43, "100%", "Mythic", { Kind = "Achievements", Of = "HundredPercent", Target = 46 }, {
+	title(43, "100%", "Mythic", { Kind = "Achievements", Of = "HundredPercent", Target = 53 }, {
 		Font = "Montserrat",
 		Weight = heavy,
 		Colors = { rgb(255, 250, 214), rgb(255, 206, 70), rgb(255, 160, 30), rgb(255, 232, 140) },
@@ -830,11 +833,18 @@ function TitlesCore.ProgressOf(profile: TProfile.TProfile, entry: TWithGoal): nu
 	elseif kind == "Feat" then
 		local feats = profile.Feats
 		value = if feats then feats[goal.Of or ""] or 0 else 0
+	elseif kind == "Mission" then
+		value = if MissionsCore.Has(profile, goal.Of or "", "IsDone") then 1 else 0
 	elseif kind == "Donated" then
 		value = if profile.Donations then profile.Donations.Robux else 0
 	end
 
 	return math.clamp(value, 0, TitlesCore.TargetOf(entry))
+end
+
+-- Its word in the console and on the admin panel: its Name without capitals or spaces ("armyofone").
+function TitlesCore.WordOf(entry: TTitle): string
+	return (string.gsub(string.lower(entry.Name), "%s", ""))
 end
 
 -- Whether `profile` owns `entry`: its goal met, or given by hand. `progress` is its ProgressOf where already worked out.

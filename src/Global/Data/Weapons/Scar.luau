@@ -11,7 +11,7 @@ local data: TData.TGun = {
 	Icon = EIcons.WeaponScar,
 	Rarity = "Rare",
 	Tier = 3,
-	Price = 7500,
+	Price = 5000,
 	-- The free rewards' prize for every step done (FreeRewardsCore.GRAND); the price stays its worth. Rare since
 	-- 2026-12-06, between the Sniper and the Grenade Launcher (Balance.md section 3).
 	IsFreeReward = true,

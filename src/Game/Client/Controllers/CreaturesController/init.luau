@@ -7,9 +7,11 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local EnemiesController = require(script.Parent.EnemiesController)
+local MatchController = require(script.Parent.MatchController)
 local TelegraphController = require(script.Parent.TelegraphController)
 local creatureFx = require(script.Parent.Parent.Utils.creatureFx)
 local frameLabel = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.frameLabel)
+local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
 local BentMiner = require(script.Kinds.BentMiner)
 local BurstTick = require(script.Kinds.BurstTick)
@@ -41,9 +43,16 @@ local KINDS: { [number]: Types.TCreatureKind } = table.freeze({
 	[EEnemiesIds.WebSpinner] = WebSpinner,
 })
 -- Each kind once: one that has two bodies (a walker and her eggs) is in KINDS twice, and stepped twice its clock runs double.
-local STEPPED: { Types.TCreatureKind } = {}
-for _, kind in KINDS do
-	if kind.Step and not table.find(STEPPED, kind) then table.insert(STEPPED, kind) end
+local STEPPED: { (dt: number, clock: number) -> () } = {}
+do
+	local taken: { [Types.TCreatureKind]: true } = {}
+	for name, id in EEnemiesIds :: { [string]: number } do
+		local kind = KINDS[id]
+		if not kind or not kind.Step or taken[kind] then continue end
+		taken[kind] = true
+		-- A label each: which of them a crowd's frame went to (the benchmark, a phone's trace).
+		table.insert(STEPPED, frameLabel(`Creature.{name}`, kind.Step :: any))
+	end
 end
 -- Whose each act is, by its ten (ECreatureActs), for one told of a body this client was never shown.
 local ACT_KINDS: { [number]: Types.TCreatureKind } = table.freeze({
@@ -154,15 +163,40 @@ TelegraphController.OnTakenBack:Connect(function(warningId: number)
 	end
 end)
 
+-- The kinds of this map whose effects are still to be built, one piece a frame from the match's start: made by the first
+-- blow that breaks the floor, a crater alone was 4 ms on a PC and about 60 on a phone. nil until the match is on.
+local cold: { Types.TCreatureKind }? = nil
+
+local function coldKinds(): { Types.TCreatureKind }
+	local list = {}
+	for _, enemy in DataCore.Enemies.All do
+		local kind = KINDS[enemy.Id]
+		if not kind or not kind.Warm or table.find(list, kind) then continue end
+		if enemy.Maps and not table.find(enemy.Maps, MatchController.MapName) then continue end
+		table.insert(list, kind)
+	end
+	return list
+end
+
+local function warmNext()
+	if not MatchController.IsRunning then return end
+	local list = cold or coldKinds()
+	cold = list
+	local kind = list[#list]
+	if not kind or not creatureFx.Warm() then return end
+	if (kind.Warm :: any)() then table.remove(list) end
+end
+
 CreaturesController.OnStart = function()
 	-- PreRender: the bodies are placed and posed at PreSimulation (EnemiesController), so a line drawn to a bone here is
 	-- drawn where the bone is this frame.
 	RunService.PreRender:Connect(frameLabel("CreaturesController", function(dt: number)
 		local enemyDt = TimeCore.GetEnemyDeltaTime(dt)
 		local clock = TimeCore.EnemyClock
+		warmNext()
 		creatureFx.Step(enemyDt)
-		for _, kind in STEPPED do
-			(kind.Step :: any)(enemyDt, clock)
+		for _, step in STEPPED do
+			step(enemyDt, clock)
 		end
 	end))
 end

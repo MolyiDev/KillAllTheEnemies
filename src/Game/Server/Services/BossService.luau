@@ -73,9 +73,6 @@ local Tune = table.freeze({
 	FRESH_WEIGHT = 2,
 	FRESH_SECONDS = 20,
 	REPEAT_SHARE = 0.25,
-	-- A player's run is read smoothed over about this many seconds: one frame's velocity is a jump, a dodge's first
-	-- step or a knockback, and a lead off it throws a charge or a spine to the wrong side.
-	VELOCITY_SMOOTHING = 0.35,
 	-- A charge leads its target at most this many degrees off the straight line to them: wide enough that a runner
 	-- who keeps running meets it, since its wind-up and run give them seconds to cross a narrower lead.
 	CHARGE_LEAD_ARC = 45,
@@ -490,8 +487,6 @@ local bosses: { [any]: TBoss } = {}
 local finishers: { [TData.TEnemyAttack]: TData.TEnemyAttack } = {}
 local reusableDefenses: { number } = {}
 local reusableFootprint: { [number]: boolean } = {}
--- Each standing character's flat run, smoothed (trackVelocities).
-local smoothedVelocities: { [any]: vector } = {}
 -- The enemy clock each character caught in a brood's web is held until (catchInWeb).
 local webbedUntil: { [any]: number } = {}
 -- A brood's web as the two warnings it shows, built once per attack (webShapesOf).
@@ -697,9 +692,12 @@ local function canFaceLine(kit: TData.TEnemyBoss, from: vector, yaw: number, dir
 	return not isOffFront(kit, yaw, direction) or turnWay(kit, from, yaw, yawOf(direction)) ~= nil
 end
 
--- A character's run, flat and smoothed (studs a second): zero for nobody, or before it has been seen.
-local function flatVelocity(characterEntity: any): vector
-	return smoothedVelocities[characterEntity] or vector.zero
+-- How far a character's run takes them in `seconds`, along their arc as the crowd leads them
+-- (EnemyMovementService.AheadOf): a player circling a boss is met on their circle. Zero for nobody (a decoy).
+local function runOf(characterEntity: any?, seconds: number): vector
+	local characterId = if characterEntity then World:get(characterEntity, Components.InstanceId) else nil
+	if not characterId then return vector.zero end
+	return EnemyMovementService.AheadOf(characterId, vector.zero, seconds)
 end
 
 -- `direction` turned back toward `base` until it is at most `maxAngle` radians off it (both flat and of length 1).
@@ -710,10 +708,9 @@ local function clampTurn(base: vector, direction: vector, maxAngle: number): vec
 	return vector.create(math.sin(yaw), 0, math.cos(yaw))
 end
 
--- Where a target at `feet` running at `velocity` would be `seconds` on, `share` of the way: at most `maxLead` off
--- (LEAD_MAX when nil).
-local function leadPoint(feet: vector, velocity: vector, seconds: number, share: number, maxLead: number?): vector
-	local offset = velocity * (seconds * share)
+-- Where a target at `feet` is `share` of the way along their `run` (runOf): at most `maxLead` off (LEAD_MAX when nil).
+local function leadPoint(feet: vector, run: vector, share: number, maxLead: number?): vector
+	local offset = run * share
 	local length = vector.magnitude(offset)
 	local limit = maxLead or Tune.LEAD_MAX
 	if length > limit then
@@ -934,16 +931,16 @@ local function splitOverBeats(total: number, count: number): { number }
 	return split
 end
 
--- Where a salvo's `count` spines land on a target at `feet` running at `velocity`, its circles showing for `warning`:
+-- Where a salvo's `count` spines land on a target at `feet` whose `run` (runOf) is the `warning` its circles show for:
 -- the first where they are running to, the second on the side they would cut to on seeing it, then where they stand
 -- (stopping is no answer), the other side, and the rest round the first. Standing still: round them on three sides.
-local function salvoSpots(attack: TData.TEnemyAttack, feet: vector, velocity: vector, warning: number, count: number)
-	local speed = vector.magnitude(velocity)
-	local ahead = leadPoint(feet, velocity, warning, attack.Lead or 0)
-	local isRunning = speed > Tune.STILL_SPEED
+local function salvoSpots(attack: TData.TEnemyAttack, feet: vector, run: vector, warning: number, count: number)
+	local distance = vector.magnitude(run)
+	local ahead = leadPoint(feet, run, attack.Lead or 0)
+	local isRunning = distance > Tune.STILL_SPEED * warning
 	local angle = math.random() * 2 * math.pi
 	local across = if isRunning
-		then vector.create(velocity.z / speed, 0, -velocity.x / speed)
+		then vector.create(run.z / distance, 0, -run.x / distance)
 		else vector.create(math.cos(angle), 0, math.sin(angle))
 	if math.random() < 0.5 then across = -across end
 	local flick = across * Tune.SPINE_FLICK
@@ -1002,7 +999,7 @@ local function startVolley(
 				local feet = getCharacterFeet(rootPart, humanoid, 0)
 				local dx, dz = feet.x - position.x, feet.z - position.z
 				if dx * dx + dz * dz > range * range then continue end
-				local spots = salvoSpots(attack, feet, flatVelocity(characterEntity), warning, share[i])
+				local spots = salvoSpots(attack, feet, runOf(characterEntity, warning), warning, share[i])
 				-- The first is due now, so runSteps throws it in this same pass.
 				for n, spot in spots do
 					schedule(boss, TimeCore.EnemyClock + (n - 1) * Tune.SPINE_STAGGER, function()
@@ -1336,7 +1333,7 @@ end
 -- looks down runs into it; one who stops or cuts away gets out.
 local function diveAim(burrow: TBurrow): vector
 	local feet = burrow.TargetFeet
-	local aim = leadPoint(feet, flatVelocity(burrow.Target), burrow.Warning, burrow.Attack.Lead or 0)
+	local aim = leadPoint(feet, runOf(burrow.Target, burrow.Warning), burrow.Attack.Lead or 0)
 	local direction = flatDirection(feet, aim)
 	if not direction then return feet end
 	-- From the floor under them: an R6 body's feet are read 2 studs over it, and a way from there ends at once, on a ledge.
@@ -1584,12 +1581,12 @@ end
 
 -- ============================== Pounce ==============================
 
--- Where a pounce at a target at `feet` running at `velocity` lands `seconds` from now: Lead of the way to where they
--- will be, on floor enemies stand on (the nav grid's), else under their feet. nil: no floor there at all.
-local function pounceSpot(attack: TData.TEnemyAttack, feet: vector, velocity: vector, seconds: number): vector?
+-- Where a pounce at a target at `feet` lands, their `run` (runOf) being what they cover until then: Lead of the way
+-- along it, on floor enemies stand on (the nav grid's), else under their feet. nil: no floor there at all.
+local function pounceSpot(attack: TData.TEnemyAttack, feet: vector, run: vector): vector?
 	local nav = ArenaCore.Nav
 	if not nav then return feet end
-	local aim = leadPoint(feet, velocity, seconds, attack.Lead or 0)
+	local aim = leadPoint(feet, run, attack.Lead or 0)
 	for _, spot in { aim, feet } do
 		local node = ArenaCore.NodeAt(nav, spot.x, feet.y + 0.75, spot.z, ArenaCore.MAX_STEP)
 		if node ~= NO_NODE then return vector.create(spot.x, ArenaCore.NodeHeight(nav, node), spot.z) end
@@ -1705,7 +1702,7 @@ local function beginPounce(
 	chains: number
 ): boolean
 	local leave = (boss.Kit.PounceLeave or 0.8) * windupTempoOf(boss, share)
-	local land = pounceSpot(attack, feet, flatVelocity(characterEntity), leave + flightOf(attack, position, feet))
+	local land = pounceSpot(attack, feet, runOf(characterEntity, leave + flightOf(attack, position, feet)))
 	if not land then return false end
 	launchPounce(boss, index, attack, now, position, land, share, chains)
 	return true
@@ -2023,7 +2020,7 @@ local function throwWeb(boss: TBoss, brood: TBrood, web: TData.TEnemyWeb, now: n
 	local position = EnemyWorld:get(boss.Entity, Components.Position) or feet
 	-- In the air by how far off its target stands: near it, there is next to no warning.
 	local delay = BossesCore.WebDelay(web, vector.magnitude(vector.create(feet.x - position.x, 0, feet.z - position.z)))
-	local aim = leadPoint(feet, flatVelocity(target), delay, web.Lead)
+	local aim = leadPoint(feet, runOf(target, delay), web.Lead)
 	local landing = vector.create(aim.x, floorAt(aim.x, aim.z, feet.y), aim.z)
 	local attack = brood.Attack
 	local circle, middle = webShapesOf(attack, web)
@@ -2751,15 +2748,42 @@ local function baitOf(boss: TBoss, now: number, position: vector): TBait?
 	return taken
 end
 
+-- Every boss within `radius` flat studs of a decoy at `feet` that goes on ignoring it for the `seconds` it stands, into
+-- `out` (cleared), which is returned: behind its shield, or wise to them for longer than that. One that has a decoy
+-- already, or is under the floor, is not among them.
+function BossService.Unfooled(feet: vector, radius: number, seconds: number, out: { any }): { any }
+	table.clear(out)
+	local now = TimeCore.EnemyClock
+	for entity, boss in bosses do
+		if boss.Bait or EnemyWorld:has(entity, Tags.Submerged) then continue end
+		local isWise = (boss.WiseUntil.Lure or 0) >= now + seconds
+		if not isWise and not EnemyWorld:has(entity, Tags.Shielded) then continue end
+		local position = EnemyWorld:get(entity, Components.Position)
+		if not position then continue end
+		local dx, dz = feet.x - position.x, feet.z - position.z
+		if dx * dx + dz * dz <= radius * radius then out[#out + 1] = entity end
+	end
+
+	return out
+end
+
 -- ============================== Choosing ==============================
 
 -- Makes every boss up take `name` (an attack's clip name or kind, any case) as its next move, out of range or
--- cooling down as it may be: the console's, to see and tune each move. Returns how many bosses took it.
+-- cooling down as it may be: the console's, to see and tune each move. Returns how many bosses took it: one that has no
+-- such move does not.
 function BossService.ForceNext(name: string): number
 	local count = 0
+	local wanted = string.lower(name)
 	for _, boss in bosses do
-		boss.Forced = string.lower(name)
-		count += 1
+		for _, attack in boss.Data.Attacks do
+			if string.lower(attack.AnimationName or "") ~= wanted and string.lower(attack.Kind) ~= wanted then
+				continue
+			end
+			boss.Forced = wanted
+			count += 1
+			break
+		end
 	end
 
 	return count
@@ -2899,7 +2923,7 @@ local function chargeLine(
 	local toFeet = flatDirection(position, feet)
 	if not toFeet then return nil, 0, false end
 	local arrives = attack.Delay * tempo + vector.magnitude(feet - position) / runSpeed(attack, tempo)
-	local aim = leadPoint(feet, flatVelocity(characterEntity), arrives, attack.Lead or 0, math.huge)
+	local aim = leadPoint(feet, runOf(characterEntity, arrives), attack.Lead or 0, math.huge)
 	local direction = clampTurn(toFeet, flatDirection(position, aim) or toFeet, math.rad(Tune.CHARGE_LEAD_ARC))
 	local length = traceBody(boss.Kit, position, direction, attack.Radius or 70)
 	local along = vector.dot(vector.create(feet.x - position.x, 0, feet.z - position.z), direction)
@@ -3173,7 +3197,7 @@ local function think(boss: TBoss, now: number, position: vector, yaw: number, sh
 			if not snaredFeet and (distance > attack.Range or isTooNear) then continue end
 			local aimFeet = snaredFeet or feet
 			local aimEntity = if snaredFeet then snaredEntity else characterEntity
-			if not pounceSpot(attack, aimFeet, flatVelocity(aimEntity), 0) then continue end
+			if not pounceSpot(attack, aimFeet, vector.zero) then continue end
 			if snaredFeet then weightScale = Tune.SNARED_WEIGHT end
 			move = function()
 				beginPounce(boss, index, attack, now, position, aimFeet, aimEntity, share, attack.Chains or 0)
@@ -3315,7 +3339,7 @@ local lent = {
 	TraceBody = traceBody,
 	TraceLine = traceLine,
 	FloorAt = floorAt,
-	FlatVelocity = flatVelocity,
+	RunOf = runOf,
 	AheadOf = EnemyMovementService.AheadOf,
 	StartSlam = startSlam,
 	MinionOf = minionOf,
@@ -3488,22 +3512,6 @@ local function runSteps(boss: TBoss, now: number)
 	end
 end
 
--- Eases each standing character's smoothed run toward its velocity now, over `dt` real seconds
--- (Tune.VELOCITY_SMOOTHING), and forgets the ones gone.
-local function trackVelocities(dt: number)
-	local blend = 1 - math.exp(-dt / Tune.VELOCITY_SMOOTHING)
-	for characterEntity, rootPart in CharactersQuery do
-		local velocity = rootPart.AssemblyLinearVelocity
-		local flat = vector.create(velocity.X, 0, velocity.Z)
-		local last = smoothedVelocities[characterEntity]
-		smoothedVelocities[characterEntity] = if last then last + (flat - last) * blend else flat
-	end
-
-	for characterEntity in smoothedVelocities do
-		if not World:contains(characterEntity) then smoothedVelocities[characterEntity] = nil end
-	end
-end
-
 -- Somebody shown a boss late sees the crystals it has left standing, or the swing it is on.
 EnemiesService.OnShownLate:Connect(function(player: Player, entity: any)
 	local boss = bosses[entity]
@@ -3619,11 +3627,6 @@ RunService.Heartbeat:Connect(function(dt: number)
 	local enemyDt = TimeCore.GetEnemyDeltaTime(dt)
 	if enemyDt <= 0 then return end
 	local now = TimeCore.EnemyClock
-	if next(bosses) == nil then
-		table.clear(smoothedVelocities)
-	else
-		trackVelocities(dt)
-	end
 
 	for entity, position, yaw, health, maxHealth, data in BossQuery do
 		local boss = bosses[entity] or adopt(entity, data, position)

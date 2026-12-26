@@ -120,6 +120,16 @@ function Kit.PressExit(gui: string)
 	if spec and spec.Close then spec.Close() end
 end
 
+-- Whether the screen the benchmark calls `name` (its Bench's Name) is up.
+function Kit.IsUp(name: string): () -> boolean
+	return function()
+		for _, spec in GamepadController.Screens do
+			if spec.Bench and spec.Bench.Name == name and spec.IsOpen() then return true end
+		end
+		return false
+	end
+end
+
 -- What shuts `spec` for the benchmark, nil for one that only goes by itself.
 function Kit.CloseOf(spec: GamepadController.TScreen): (() -> ())?
 	local bench = spec.Bench

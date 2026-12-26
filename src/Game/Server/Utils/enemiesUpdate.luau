@@ -22,6 +22,7 @@ local EnemyWorld = require(ReplicatedStorage.GlobalShared.ECS.Worlds.EnemyWorld)
 local SpatialHash = require(ReplicatedStorage.GlobalShared.Utils.SpatialHash)
 local domes = require(ReplicatedStorage.GlobalShared.Utils.domes)
 local crowdTactics = require(ServerScriptService.Server.Utils.crowdTactics)
+local runAhead = require(ServerScriptService.Server.Utils.runAhead)
 local TData = require(ReplicatedStorage.Types.TData)
 
 local clamp = math.clamp
@@ -130,6 +131,8 @@ local INTERCEPT_RANGE = 30
 local RUN_STILL = 2
 -- The reaction a warning's partners allow for: a player who sees the first warning turns or stops this long after it.
 local COVER_REACTION = 0.3
+-- How many times a charge works out where it meets a runner: its own run there grows as the spot moves off.
+local CHARGE_MEETS = 3
 -- Salts of a body's id for its tactics' shares, so the swing and the aim pick bodies of their own.
 local SWING_SALT, AIM_SALT = 0.618034, 0.754878
 -- A lure's path cost is cut to this share, so a body in its reach goes for it ahead of any player in sight.
@@ -186,6 +189,9 @@ export type TTick = {
 	TargetTactics: { [number]: crowdTactics.TTactics }?,
 	-- Which of those are lures (EnemyMovementService.SetLure), by the square of how far each draws bodies from.
 	Lures: { [number]: number },
+	-- For each lure just stood whose taker is told who goes for it: the bodies that do, filled this tick. nil on every
+	-- other tick.
+	Watched: { [number]: { any } }?,
 	-- Which characters stand in a dome (domes): bodies still path to them and punch their dome's wall, never hurting
 	-- them or dropping area warnings on them. Optional: a harness's tick leaves it out.
 	Sheltered: { [number]: domes.TDome }?,
@@ -696,6 +702,7 @@ local function fillSpots(feet: vector, run: vector?, turn: number, landIn: numbe
 		return 1
 	end
 
+	run = runAhead.CaughtUp(run, turn)
 	spots[1] = aheadOf(feet, run, turn, landIn)
 	if cover < 1 then return 1 end
 	local seen = feet + run * min(COVER_REACTION, landIn)
@@ -710,8 +717,8 @@ local function fillSpots(feet: vector, run: vector?, turn: number, landIn: numbe
 	return 4
 end
 
--- The way a Charge faces as it starts: at its target's feet, turned toward where their run carries them while it winds
--- up and runs to them, by at most `maxDeg`.
+-- The way a Charge faces as it starts: at where its target's run meets it, its wind-up and its own run there counted,
+-- turned at most `maxDeg` off the straight line to them.
 local function chargeYaw(
 	pos: vector,
 	feet: vector,
@@ -723,8 +730,13 @@ local function chargeYaw(
 	local toX, toZ = feet.x - pos.x, feet.z - pos.z
 	local straight = atan2(toX, toZ)
 	if not run or maxDeg <= 0 then return straight end
-	local there = aheadOf(feet, run, turn, attack.Delay + sqrt(toX * toX + toZ * toZ) / (attack.Speed or 30))
-	local diff = (atan2(there.x - pos.x, there.z - pos.z) - straight + math.pi) % TAU - math.pi
+	local headed = runAhead.CaughtUp(run, turn)
+	local speed = attack.Speed or 30
+	for _ = 1, CHARGE_MEETS do
+		local there = aheadOf(feet, headed, turn, attack.Delay + sqrt(toX * toX + toZ * toZ) / speed)
+		toX, toZ = there.x - pos.x, there.z - pos.z
+	end
+	local diff = (atan2(toX, toZ) - straight + math.pi) % TAU - math.pi
 	local limit = math.rad(maxDeg)
 
 	return straight + clamp(diff, -limit, limit)
@@ -856,6 +868,7 @@ return function(query: any, tick: TTick, aggroCounts: { [number]: number }): num
 	local hasBarricadeField = barricadeField ~= nil and barricadeField.IsReady
 	local charFeet = tick.CharacterFeet
 	local lures = tick.Lures
+	local watched = tick.Watched
 	local sheltered = tick.Sheltered
 	local hasSheltered = sheltered ~= nil and next(sheltered) ~= nil
 	local focuses = tick.Focuses
@@ -1047,6 +1060,10 @@ return function(query: any, tick: TTick, aggroCounts: { [number]: number }): num
 		end
 
 		if targetId > 0 and not isFleeing then aggroCounts[targetId] = (aggroCounts[targetId] or 0) + 1 end
+		if watched and speed > 0 and not isFleeing then
+			local takers = watched[targetId]
+			if takers then takers[#takers + 1] = entity end
+		end
 		local targetDome = if hasSheltered and targetId > 0
 			then (sheltered :: { [number]: domes.TDome })[targetId]
 			else nil
@@ -1655,7 +1672,9 @@ return function(query: any, tick: TTick, aggroCounts: { [number]: number }): num
 						faceYaw = chargeYaw(newPos, feet, run, turn, attack, tactics.ChargeLeadDeg)
 					end
 					if attack.AtTarget then
-						-- The first spot free, on standable floor and in its reach (Range, MinRange); none: not yet.
+						-- The first spot free, on standable floor and in its reach (Range, MinRange); none: not yet. It
+						-- waits too while the first spot, where their run takes them, is out of reach: the others only
+						-- cut off ways out of that one, and alone they land where the runner has been.
 						local spotCount = if tactics and isPicked(instanceId, AIM_SALT, tactics.AimAhead)
 							then fillSpots(
 								feet,
@@ -1672,7 +1691,10 @@ return function(query: any, tick: TTick, aggroCounts: { [number]: number }): num
 							local spot = spots[i]
 							local sx, sz = spot.x - newPos.x, spot.z - newPos.z
 							local reach = sqrt(sx * sx + sz * sz)
-							if reach > attack.Range or reach < minRange then continue end
+							if reach > attack.Range or reach < minRange then
+								if i == 1 then break end
+								continue
+							end
 							local spotY = spot.y
 							if grid then
 								local spotNode = floorNode(spot.x, targetY, spot.z)

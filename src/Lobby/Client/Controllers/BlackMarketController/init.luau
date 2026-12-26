@@ -20,6 +20,7 @@ local NetworkMeta = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Netw
 local CameraController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.CameraController)
 local GamepadController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.GamepadController)
 local MutationController = require(script.Parent.MutationController)
+local ShopController = require(script.Parent.ShopController)
 local WeaponsController = require(script.Parent.WeaponsController)
 local BlackMarketCore = require(ReplicatedStorage.GlobalShared.Core.BlackMarketCore)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
@@ -392,6 +393,10 @@ local actions: Types.TActions = {
 		if not robux or robux.Product == 0 or WeaponsController.Levels()[gunId] then return end
 		if not BlackMarketCore.IsForRobux(gun) then return end
 		MarketplaceService:PromptProductPurchase(LocalPlayer, robux.Product)
+	end,
+	GiftRobux = function(gunId: number)
+		local gun = DataCore.Weapons.ById[gunId]
+		if gun then ShopController.OpenGift(gun.Name) end
 	end,
 	Restock = function()
 		if not state.CanRestock() or BlackMarketCore.RESTOCK_PRODUCT == 0 then return end

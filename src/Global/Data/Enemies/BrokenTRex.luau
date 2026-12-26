@@ -19,7 +19,10 @@ local data: TData.TEnemy = table.clone(TRex)
 data.Id = EEnemiesIds.BrokenTRex
 data.VersionOf = EEnemiesIds.TRex
 data.Name = "Broken T-Rex"
+data.Description = "What the Cannon left of the ancient king. It still bites, charges and dives underground."
 data.ModelName = "BrokenTRex"
+data.IndexIcon = EIcons.EnemyBrokenTRex
+data.IndexSilhouette = EIcons.EnemyBrokenTRexSilhouette
 data.Boss = table.freeze(kit)
 
 return table.freeze(data)

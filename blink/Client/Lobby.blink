@@ -64,7 +64,7 @@ event AnswerInvite {
 	data: (u8, boolean)
 }
 
--- How far into the tutorial's lobby part I am (LobbyTutorialCore.ESeen): only counted, for the onboarding funnel.
+-- How far into the tutorial's lobby part I am (LobbyTutorialCore.ESeen), for the onboarding funnel, and that I can be sent on to another place.
 event TutorialSeen {
 	from: Client,
 	type: Reliable,

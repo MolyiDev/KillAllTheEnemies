@@ -88,6 +88,36 @@ local CAVE = {
 	}),
 }
 
+-- With Bravo's four going home too (Farewell; bravoHome's Home has the beats): its own seconds after the black it is
+-- built in, the last of them the way back into it. The words are its own.
+Timeline.HOME = table.freeze({
+	LIFT = 0,
+	STAGGER = 0,
+	LIFT_ACCEL = 0,
+	OVER = 0,
+	BRACE = 0,
+	SHOT_WINDOW = 0,
+	SHOT_AWAY = math.huge,
+	FADE_OUT = PodCore.HOME_LEAD_SECONDS + PodCore.HOME_SECONDS - 1,
+	LINES = table.freeze({}),
+}) :: TExtraction
+
+-- With the four seeing off whoever goes (bravoHome's SeeOff has the beats, 0 its first): the whole of it is seen from
+-- beside the seat, the four through the glass until they are small on the floor, then the pods from the floor as ever.
+Timeline.SEE_OFF = table.freeze({
+	LIFT = PodCore.SEE_OFF_LEAD_SECONDS + 3.15,
+	STAGGER = 0,
+	LIFT_ACCEL = 0,
+	OVER = 0,
+	BRACE = 0,
+	SHOT_WINDOW = 0,
+	SHOT_AWAY = PodCore.SEE_OFF_LEAD_SECONDS + 5.3,
+	FADE_OUT = 8,
+	LINES = table.freeze({
+		{ 0.3, "Tender", Translate.Mark("Pods sealed. Bringing you <font color='#FFC13B'>home</font>!") },
+	}),
+}) :: TExtraction
+
 -- The lift-off's beats for `count` pods, on a map with a rock roof (`isCave`) or a sky.
 function Timeline.ExtractionFor(count: number, isCave: boolean): TExtraction
 	if not isCave then return Timeline.EXTRACTION end

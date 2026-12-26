@@ -613,6 +613,11 @@ python3 Assets/models/Lobby/Planet/put_planet.py <lobby|afk> <x> <y> <z>   # the
 - **`preview.json` carries a resized piece's size twice** (`s` and `Size`: `place.luau` sets `Size` after `s`): a
   preview that changed only `s` drew every stretched piece at its old size (an open corner, a "seam" that was not in
   the place).
+- **After any `plan` or `redo`, `python3 tools/lobby/hall_gaps.py plan <dump of the place> <out>`, then `push <out>`** (2026-12-25, from a player's
+  picture of space showing in the hall's corner). The stretch moves a short piece by its middle and keeps its width, so the ceiling's
+  slats, which touched before it, stood up to 2.5 studs apart, open to space, and passed for a design. The tool puts both *edges* of each through the
+  stretch. It also fills what the map came with: 0.61 between the side walls' ends and the end wall's face, and the 0.04 left between two
+  blocks that meet on bevelled edges (`PLAY.Building.Closers`: a hidden strip behind each).
 - **The planet** (`Assets/models/Lobby/Planet`): a 1,968-stud globe painted in pixels (6 studs a pixel under the
   station), a cloud shell (`AlphaMode` Transparency) and two inside-out Neon shells as its rim; its poles lie on the
   horizon, so the clouds turn about the part's own X.
@@ -641,10 +646,12 @@ python3 tools/lobby/audit.py lobby|afk      # counts, then the first 60 of each 
   along the whole edge of a floor at its level, which that floor could reach over. **JOIN**: two arrow strips end to
   end on one line.
 - **What it reports that is meant** (2026-12-14): the plaza floor's back edge at z 68 beside the SHOP's body and the
-  outer pillars (their bounding boxes, behind buildings); the floor's edge at x -167 under the PLAY porch; the end
-  wall's corners at x -362.15 (inside the walls); the AFK map's rim; the plaza strips starting under the ring's rim and
+  outer pillars (their bounding boxes, behind buildings); the floor's edge at x -167 under the PLAY porch; one sample at each of the end wall's corners (behind the wall's foot); the AFK map's rim; the plaza strips starting under the ring's rim and
   the SHOP's ending in its step; the hall's two strips under the fountain; the leaderboards' #1 plinth's glow 0.12
   inside its rings; a statue's torso in the AFK world. Anything else is a fault.
+- **It reads floors: a slit up a wall's corner or in a ceiling is `tools/lobby/see_through.py`'s** (`<dump.json> <out>`, offline, ten seconds): ror draws
+  which part is in front from 159 standing points, and a thin strip of nothing between two parts that nearly touch is listed with its
+  picture. Run it with the audit. The plants, the hologram, the pillars and the big windows' corners are not faults.
 - **It sees collision, not the picture**: a mesh's rays meet its collision geometry, and "occupied" reads bounding
   boxes, so a mesh wall's bevelled foot is judged by its box. Look at walls' feet in ror (a level ray at z -13 slips
   through the end wall's alcove mesh where its two halves meet; nothing shows there).
@@ -852,6 +859,8 @@ said first. The checks exist now. **Do the steps in order, and show the user not
   at. It is theirs: say so, never delete it from the place, and take it out only inside your own playtest.
 - **The instance ids the user quotes (UniqueId) cannot be read** from the MCP: work from the picture and the place described.
 - **Studio draws no 3D while its window is hidden**; `render.py` matched a screenshot of theirs closely. Trust it, and say so.
+- **Blocks sealed inside the rock come out after every import** (the user, 2026-12-25): `python3 tools/maps/sealed.py <Map> --remove`, then save. It takes only what no air from the spawn reaches (33 in the Spider Cave,
+  188 in the Fossil Dig: about 2,650 triangles in all, so tidiness more than speed), never `Earth` nor anything by a hole. `routes.luau` read the same before and after. The maps before it: `Assets/maps/before_sealed_2026-12-25`.
 
 ## 19. The station (the tutorial's set)
 
@@ -957,12 +966,19 @@ Assets/models/Lobby/RecoveryBay/film.sh [WxH]     # the offline film it was desi
   client draws its own). The dress puts one on the rock face nearest each of his 31 that holds all of its base, and eight more over
   the open floor (`HUNG_OVER`). Broken, a floor one opens its floor; all grow back at each rest. `crystals break|grow` in the console.
 - **Her webs** (2026-12-24, asked for by the user "in the web style of the web of fortune place"; in the dress since the same day): `tools/maps/webs.py <built map>` makes them with the Web of Fortune's own kit (section 17, round 9) into
-  `Assets/models/Maps/SpiderCave/webs/`: her GREAT WEB (48 studs across, upright behind the squad's landing: the map's one landmark, and where she sits in her scenes), three small ones between pillars, a drape, ten cobwebs in the steps of the roof. 27,000 triangles in 11 meshes, nothing collides.
+  `Assets/models/Maps/SpiderCave/webs/`: her GREAT WEB (48 studs across, upright behind the squad's landing: the map's one landmark, and where she sits in her scenes), three small ones between pillars, a drape, ten cobwebs in the steps of the roof. Nothing collides.
   Each rope goes where a ray finds rock. It prints its faults, which must be 0: ends in the air, threads through rock or crystal, silk where a drill comes through, silk lower than 11 over a floor.
   What did not work: long drapes across the play area (nearly straight, laddered: bridges), sails whose feet stand on the floor, a hub in the sheet's middle when one side has no tie (it is the middle of its outline). Silk is near white only with a faint light of its own (emissive 0.3, cold): in the cave's shade it went a dull violet.
-  `webs_place.luau` lays them in a built map to be drawn from the files. The dress lays them from their uploads: `dress/SpiderCave.silk.json`, which `webs.py` writes (where each stands; an upload's id is kept only while its mesh is the same) and
-  `silk.luau` reads into the map's `Silk` folder. **After a build that moves any rock**: `den.luau`'s cut is in the dress already, so `webs.py <built map>`, upload what it lists with no id, build again. Counted: 13 meshes and 31,708 triangles, and 25 parts of the den; below High the client drops the roof's
-  cobwebs and the small webs' drops (`MapCrystalsController`'s `trimSilk`): 8 meshes, 21,858. Not measured on a phone. What drills or smashes down through the roof keeps out from over a web (`roofSites`, by each mesh's box): 116 spots left for the giant drill in ten areas, 1,853 for the Gem Drill (`tools/ree/roofsites.sh`).
+  `webs_place.luau` lays them in a built map to be drawn from the files (`far` as its last word: the far look). The dress lays them from their uploads: `dress/SpiderCave.silk.json`, which `webs.py` writes (where each stands; an upload's id is kept only while its mesh is the same) and
+  `silk.luau` reads into the map's `Silk` folder. **After a build that moves any rock**: `den.luau`'s cut is in the dress already, so `webs.py <built map>`, `webs_upload.py --go`, `tools/models/make_packs.py` for a new picture (its pack into `packs`), build again.
+- **Each web is there twice** (2026-12-25, the user: "optimized, they are like 32k triangles"; `tools/maps/webs_mesh.py`): SOLID, and `<name>Far`, the same threads painted on a bulged sheet of a few dozen triangles, its long ropes still solid.
+  `Client/Utils/mapSilk` has one of the two in the world: solid within 25 studs (times `Scale()`) on High graphics alone and for as long as a story scene plays, else the picture (solid until the pictures have loaded). 31,708 triangles before; 8,162 with all of them solid, 1,394 with none. From the landing Studio counts 41,770 -> 19,207 in view.
+  Why it was so many: the lobby's kit is made to be stood beside (a closed three-faced rod, a bend kept for a twentieth of a stud), and it was used as it is on webs seen from 20 studs and more; the roof's ten cobwebs, a third of it, were one mesh as wide as the map, never culled.
+  A thread is now two faces on a `DoubleSided` part (the third is never needed for its outline), bends kept past 0.1 stud, ends inside what it ties. The cobwebs are pictures alone, two designs hung ten times. **A picture's V runs down it in the glb and up it in the `.mesh` ror reads** (`in_file`);
+  **a sheet in a corner of the roof is a mirrored frame**, so its belly is built the other way (the first ones bellied into the rock: seen in Studio, not in the counts). `Throne.npz` keeps the closed threads, so the films do not change. Its overdraw on a phone is not measured. Before and after: `preview/webs_light/`.
+- **The webs stand still in the game and move only in the cinematics** (the user, 2026-12-25, after a film of them swinging when shot through or shaken: "we should leave them still"; the cost, and most are pictures by the time they are hit).
+  The scenes have a web of their own on bones. The shelved draft and its film: `webs/alive/`, `preview/webs_alive/`.
+  What drills or smashes down through the roof keeps out from over a web (`roofSites`, by each mesh's box): 116 spots left for the giant drill in ten areas, 1,853 for the Gem Drill (`tools/ree/roofsites.sh`).
 - **Her den** (2026-12-24, round 4 of her films; in the dress since the same day, cut once the crystals are hung): a shaft 20 studs square cut up into the roof right over the top of her great web, black at its end. The user asked whether she "would need to be always there in the map": between scenes she is in it, so nothing of her stands in the map.
   `lune run tools/maps/den.luau <built map> <out>` cuts it (each rock over the square laid again as strips round it, its corners stepped, its walls going dark to black Neon) BEFORE `webs.py`, which then hangs its silk (`Den`, a funnel tied to the roof; `DenRopes`, five ropes to the web's top, on their own so that a scene may move or cut them).
   The great web's ties are written down in `webs.py` (`THRONE_PINS`): a new hole near a web moves what the rays find, and with it every thread her blades stand on. Films: `DEN` in `Assets/cinematics/queen_story/kit.py`. Preview: `preview/den.png`.

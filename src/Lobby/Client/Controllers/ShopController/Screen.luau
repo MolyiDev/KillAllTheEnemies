@@ -574,7 +574,7 @@ function Screen.Build(state: Types.TShopState, actions: Types.TShopActions): { a
 		}),
 		exit(state, actions, elapsed),
 		message(state),
-		Gift.Build(state, actions),
+		Gift.Build(state, actions, state.IsOpen),
 	}
 end
 

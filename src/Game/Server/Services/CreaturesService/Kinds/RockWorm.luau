@@ -45,9 +45,6 @@ local Tune = table.freeze({
 	-- or in by how far off it they are.
 	RING = 26,
 	RING_EASE = 8,
-	-- Where it comes up: this share of the way to where a runner would be as it does. One who keeps running is through
-	-- the circle in time; one who slows down in it is not.
-	LEAD = 0.5,
 	-- Under this long with nobody caught, it comes up on the first roomy floor; past LAST_UNDER, on any.
 	MAX_UNDER = 6.2,
 	LAST_UNDER = 7,
@@ -213,12 +210,13 @@ local function pickTarget(head: vector): number?
 	return best
 end
 
--- Where it comes up under target `id`, the floor under them at `floor`: ahead of a runner by LEAD, on open floor.
-local function aimAt(id: number, floor: vector): vector
-	local run = EnemyMovementService.RunOf(id) or vector.zero
-	local lead = vector.magnitude(run) * Tune.LEAD
+-- Where it comes up under target `id`, the floor under them at `floor`: where their run has them `seconds` on, on open
+-- floor. One who runs on without looking is caught, one who turns or stops is not.
+local function aimAt(id: number, floor: vector, seconds: number): vector
+	local offset = EnemyMovementService.AheadOf(id, floor, seconds) - floor
+	local lead = vector.magnitude(offset)
 	if lead < 1 then return floor end
-	local way = vector.normalize(run)
+	local way = offset / lead
 	return Shared.FloorAt(floor + way * EnemyMovementService.RunLength(floor, way, lead)) or floor
 end
 
@@ -279,7 +277,7 @@ local function tryBoil(entity: any, worm: TWorm, id: number?, feet: vector?, now
 	if id and feet and worm.HasTurn and under >= Tune.MIN_UNDER and Shared.FlatDistance(feet, head) <= Tune.CATCH then
 		local path = if ArenaCore.Nav then pathTo(id, head) else 0
 		if path and path <= Tune.CATCH_PATH then
-			local spot = aimAt(id, Shared.FloorAt(feet) or feet)
+			local spot = aimAt(id, Shared.FloorAt(feet) or feet, burst.Delay)
 			if not isTaken(burst, spot, 0, feet) then
 				boil(entity, worm, spot, now)
 				return true

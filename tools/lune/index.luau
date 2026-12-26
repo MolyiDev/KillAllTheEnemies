@@ -73,11 +73,12 @@ local function stub()
 	)
 end
 
-local IndexCore, PrizesCore, TitlesCore, AchievementsCore, DataCore, SwitchesCore, Service
+local IndexCore, PotionsCore, PrizesCore, TitlesCore, AchievementsCore, DataCore, SwitchesCore, Service
 local function load()
 	stub()
 	DataCore = H.require(GLOBAL .. "DataCore")
 	IndexCore = H.require(GLOBAL .. "IndexCore")
+	PotionsCore = H.require(GLOBAL .. "PotionsCore")
 	PrizesCore = H.require(GLOBAL .. "PrizesCore")
 	TitlesCore = H.require(GLOBAL .. "TitlesCore")
 	AchievementsCore = H.require(GLOBAL .. "AchievementsCore")
@@ -170,7 +171,8 @@ for order, page in IndexCore.PAGES do
 		target += AchievementsCore.TargetOf(entry)
 		table.insert(words, `{entry.Title} {PrizesCore.AmountOf(entry.Prizes, "Gems")} Gems`)
 	end
-	check(target == #page.Entries, `{page.Name}'s achievements ask for {target} of {#page.Entries}`)
+	-- A boss may have one a version (the T-Rex's Broken and Crystal): the page's own are checked by name below.
+	check(page.Name == "Bosses" or target == #page.Entries, `{page.Name}'s ask for {target} of {#page.Entries}`)
 	print(
 		string.format(
 			"%-9s %2d  %5d Gems  page: %s",
@@ -187,12 +189,63 @@ check(
 	"the whole index's target"
 )
 
--- The T-Rex waits for a mission on a map that has him; his guards come in the waves too.
-for _, name in { "Skeleton T-Rex" } do
-	check(not has(IndexCore.ByName.Bosses.Entries, name), `{name} is asked for`)
-	check(not has(IndexCore.ByName.Monsters.Entries, name), `{name} is asked for`)
+-- Each boss as a mission brings it: a version is its own entry, and the plain T-Rex, whom none brings, is not there.
+local BOSS_PRIZES = { "BoneToPick", "Extinct", "BugSpray" }
+-- In the order the story brings them.
+local BOSSES = { "Spider Queen", "Red Queen", "Broken T-Rex", "Crystal T-Rex" }
+local looks = {}
+check(#IndexCore.ByName.Bosses.Entries == #BOSSES, `{#IndexCore.ByName.Bosses.Entries} bosses are listed`)
+for index, name in BOSSES do
+	local entry = IndexCore.ByName.Bosses.Entries[index]
+	check(entry ~= nil and entry.Name == name, `the {name} is not boss {index}`)
+	check(not has(IndexCore.ByName.Monsters.Entries, name), `the {name} is a monster`)
+end
+for _, entry in IndexCore.ByName.Bosses.Entries do
+	for _, field in { "IndexIcon", "IndexSilhouette", "Description" } do
+		local value = entry.Data[field]
+		check(value ~= nil and not looks[value], `the {entry.Name} has no {field} of its own`)
+		if value then looks[value] = true end
+	end
+end
+for _, page in IndexCore.PAGES do
+	check(not has(page.Entries, "Skeleton T-Rex"), `the plain T-Rex is on {page.Name}`)
+end
+-- A kill of any of them opens the lab's card of the bosses' shards.
+for _, entry in IndexCore.ByName.Bosses.Entries do
+	check(
+		PotionsCore.IsShardMet({ [entry.Name] = { Kills = 1 } }, entry.Data.Shard.Type),
+		`the {entry.Name} opens no shards`
+	)
+end
+check(#IndexCore.ByName.Bosses.Achievements == #BOSS_PRIZES, "the bosses' page has another count of prizes")
+for _, name in BOSS_PRIZES do
+	check(table.find(IndexCore.ByName.Bosses.Achievements, name) ~= nil, `the bosses' page gives no {name}`)
 end
 check(has(IndexCore.ByName.Monsters.Entries, "Egg Sac"), "the Spider Queen's egg sacs are gone")
+-- The cave's monsters before the dig's, each map's by the wave they first come on, and each found where a mission is.
+for _, name in { "Monsters", "Bosses" } do
+	local lastMap, lastWave = "SpiderCave", 0
+	for _, entry in IndexCore.ByName[name].Entries do
+		local maps = IndexCore.MapsOf(entry.Data)
+		check(#maps == 1, `the {entry.Name} is found on {#maps} maps`)
+		if maps[1] ~= lastMap then
+			check(lastMap == "SpiderCave" and maps[1] == "FossilDig", `the {entry.Name} is out of its map's place`)
+			lastMap, lastWave = maps[1], 0
+		end
+		check(entry.Data.IntroRound >= lastWave, `the {entry.Name} is out of its wave's place`)
+		lastWave = entry.Data.IntroRound
+		print(string.format("%-9s %-18s %-11s wave %d", name, entry.Name, maps[1] or "", lastWave))
+	end
+end
+
+-- The details panel gives a description three lines and cuts what is past them without a word: the longest that fits.
+local MOST_LETTERS = 114
+for _, page in IndexCore.PAGES do
+	for _, entry in page.Entries do
+		local line: string = entry.Data.Description
+		check(#line <= MOST_LETTERS, `{entry.Name}'s description is {#line} letters, over {MOST_LETTERS}`)
+	end
+end
 
 -- ============================== Claiming
 
@@ -350,11 +403,31 @@ do
 	print(`{renames} renamed relics came through the migrations`)
 end
 
--- ============================== A mission on a map with the T-Rex
+-- ============================== A save from before the T-Rex's missions
 
+-- Both of them off, as they were until 2026-12-24: a player who finished every page then, and one who found it all but
+-- was not paid for it yet.
+local HIS_MISSIONS = { "TRex", "Bravo" }
+for _, name in HIS_MISSIONS do
+	H.Rewrite[`ReplicatedStorage/Data/Missions/{name}`] = function(source: string): string
+		local off, changed = string.gsub(source, "Enabled = true", "Enabled = false")
+		check(changed == 1, `{name} is not on in the game`)
+		return off
+	end
+end
+H.Forget()
+load()
+for _, name in { "Broken T-Rex", "Crystal T-Rex" } do
+	check(not has(IndexCore.ByName.Bosses.Entries, name), `the {name} is asked for with no mission of his`)
+end
 local now = 1790000000
-local finished = profiles[two]
-finished.Index["Skeleton T-Rex"] = nil
+local three = {}
+profiles[three] = newProfile()
+for name in IndexCore.ByName do
+	discover(profiles[three], name)
+end
+claim(three, 0)
+local finished = profiles[three]
 for _, name in { "MonsterExpert", "Curator", "BugSpray" } do
 	finished.Achievements[name] = now
 end
@@ -362,30 +435,25 @@ local late = newProfile()
 discover(late, "Monsters")
 discover(late, "Bosses")
 
-local missions = H.require("ReplicatedStorage/Data/Missions/Drill")
-local grown = table.clone(missions)
-grown.MapName = "Baseplate"
-local EEnemiesIds = H.require("ReplicatedStorage/Types/Enums/Data/EEnemiesIds")
-grown.Bosses = { EEnemiesIds.CrystalTRex, EEnemiesIds.SpiderQueen }
+-- The game as it is again.
+for _, name in HIS_MISSIONS do
+	H.Rewrite[`ReplicatedStorage/Data/Missions/{name}`] = nil
+end
 H.Forget()
-H.Stub("ReplicatedStorage/Data/Missions/Drill", grown)
 load()
-check(has(IndexCore.ByName.Bosses.Entries, "Skeleton T-Rex"), "a map has him and the page does not")
+check(#IndexCore.ByName.Bosses.Entries == #BOSSES, "his missions are on and the page has not grown")
 check(has(IndexCore.ByName.Monsters.Entries, "Long Neck"), "the Long Neck is missing")
-check(
-	#IndexCore.ByName.Bosses.Achievements == 2,
-	"the page asks for him with no prize, or for the Broken one no mission has here"
-)
+check(#IndexCore.ByName.Bosses.Achievements == #BOSS_PRIZES, "the grown page has another count of prizes")
 -- Whoever finished the page keeps what it gave, and has him to find and claim.
 for _, name in { "Monster Expert", "Curator" } do
 	check(TitlesCore.Owns(finished, TitlesCore.ByName[name]), `{name} was taken back as the page grew`)
 end
 local again = ready(finished)
 check(not again.MonsterExpert and not again.Curator and not again.BugSpray, "a grown page paid twice")
-check(claim(two, 0) == 0, "a grown page paid for what is not found")
-finished.Index["Skeleton T-Rex"] = { Kills = 1 }
+check(claim(three, 0) == 0, "a grown page paid for what is not found")
+finished.Index["Broken T-Rex"] = { Kills = 1 }
 finished.BossFights = { ["Skeleton T-Rex"] = 1, ["Broken T-Rex"] = 1 }
-count, gems = claim(two, 0)
+count, gems = claim(three, 0)
 check(count == 1 and gems == 250, `he paid {count}, {gems}`)
 check(not ready(finished).Extinct, "EXTINCT for the one who got away")
 check(ready(finished).BoneToPick, "no BONE TO PICK for the one who got away")

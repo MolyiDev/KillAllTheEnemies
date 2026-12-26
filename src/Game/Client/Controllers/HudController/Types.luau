@@ -250,6 +250,10 @@ export type TBossBar = {
 	-- A boss in armor (TEnemyBoss.Armor, the Crystal T-Rex): how many of its pieces the ambushes cracked before it came,
 	-- nil for a boss with none. Its bar's segments are the pieces, the last one its heart.
 	Armor: Source<number?>,
+	-- By segment, left to right: the UiClock time its piece of armor cracked (math.huge while it is whole), and how many
+	-- segments still stand (BossArmor).
+	CrackedAt: { Source<number> },
+	Standing: Source<number>,
 	Escaped: Source<boolean>,
 	Seconds: Source<number>,
 	SecondAt: Source<number>,

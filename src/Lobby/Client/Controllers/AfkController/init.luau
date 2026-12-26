@@ -328,7 +328,7 @@ AfkController.OnStart = function()
 	watchInput()
 	watchFloating()
 	local camera = Workspace.CurrentCamera
-	camera:GetPropertyChangedSignal("ViewportSize"):Connect(updateScale)
+	Theme.OnScreenChanged(updateScale)
 	updateScale()
 
 	task.spawn(function()

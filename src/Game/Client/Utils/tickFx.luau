@@ -31,6 +31,10 @@ local Tune = table.freeze({
 	BEAT = 2.4,
 	NEAR = 32,
 	CLOSE = 17,
+	-- Only the nearest mine's pulse is heard: a field of them was louder than a gun. It passes to another once that one is
+	-- VOICE_LEAD studs nearer, over VOICE_FADE.
+	VOICE_LEAD = 4,
+	VOICE_FADE = 0.4,
 	-- The wave out to its blast's edge takes this long, and its reach stays lit this long after it lands there.
 	WAVE_SECONDS = 0.5,
 	FLARE_SECONDS = 0.55,
@@ -72,14 +76,18 @@ export type TMine = {
 	Clock: number,
 	NextBeat: number,
 	SinceBeat: number,
-	-- Its pulse as heard, a loop of its clip's length; nil with no such sound.
+	-- Its pulse as heard, a loop of its clip's length (nil with no such sound), its Volume in the bank, and the share of it
+	-- it is at: 0 but on the nearest mine (voiced).
 	Sound: Sound?,
+	Volume: number,
+	Voice: number,
 	IsUsed: boolean,
 }
 
 type TBlast = { Host: Attachment, Emitters: { [string]: ParticleEmitter } }
 
 local mines: { TMine } = {}
+local voiced: TMine? = nil
 local blastCopies: { TBlast } = {}
 local nextBlast = 1
 local slabs: brokenFloor.TPool? = nil
@@ -136,6 +144,7 @@ local function newMine(): TMine
 	local sound = if source then source:Clone() else nil
 	if sound then
 		sound.Looped = true
+		sound.Volume = 0
 		sound.Parent = host
 	end
 
@@ -150,6 +159,8 @@ local function newMine(): TMine
 		NextBeat = 0,
 		SinceBeat = math.huge,
 		Sound = sound,
+		Volume = if source then source.Volume else 0,
+		Voice = 0,
 		IsUsed = false,
 	}
 	mines[#mines + 1] = mine
@@ -196,10 +207,6 @@ function tickFx.Plant(at: Vector3, radius: number, delay: number): TMine?
 	planted.NextBeat = delay
 	planted.SinceBeat = math.huge
 	planted.Host.WorldPosition = at + Vector3.new(0, 1.7, 0)
-	if planted.Sound then
-		planted.Sound.TimePosition = 0
-		planted.Sound:Play()
-	end
 	return planted
 end
 
@@ -211,15 +218,48 @@ end
 -- Its light goes: it bursts, climbs out or is out of view.
 function tickFx.Lift(mine: TMine)
 	mine.IsUsed = false
+	mine.Voice = 0
+	if voiced == mine then voiced = nil end
 	if mine.Sound then mine.Sound:Stop() end
 	floorWarning.ShowPiece(mine.Reach, false, folder)
 	floorWarning.ShowPiece(mine.Wave, false, folder)
 end
 
-local function stepMine(mine: TMine, dt: number, seen: Vector3)
-	-- Held with the match.
+-- The mine whose pulse is heard: the nearest to `seen`, the one heard so far kept until another is clearly nearer.
+local function pickVoiced(seen: Vector3)
+	local best: TMine? = nil
+	local nearest = math.huge
+	for _, mine in mines do
+		if not mine.IsUsed then continue end
+		local distance = (seen - mine.At).Magnitude - (if mine == voiced then Tune.VOICE_LEAD else 0)
+		if distance < nearest then
+			best, nearest = mine, distance
+		end
+	end
+	voiced = best
+end
+
+-- Its pulse, coming up while it is the one heard and dying away once it is not; held with the match.
+local function stepVoice(mine: TMine, dt: number)
 	local sound = mine.Sound
-	if sound and sound.Playing ~= (dt > 0) then sound.Playing = dt > 0 end
+	if not sound then return end
+	local step = dt / Tune.VOICE_FADE
+	local last = mine.Voice
+	local voice = math.clamp(last + (if mine == voiced then step else -step), 0, 1)
+	if voice ~= last then
+		mine.Voice = voice
+		sound.Volume = mine.Volume * voice
+	end
+	local isOn = dt > 0 and voice > 0
+	if sound.Playing ~= isOn then sound.Playing = isOn end
+	if last > 0 or voice == 0 then return end
+	-- Come in where its light is: the loop breathes on the clip's own beat.
+	local length = sound.TimeLength
+	sound.TimePosition = if length > 0 then mine.Clock % length else 0
+end
+
+local function stepMine(mine: TMine, dt: number, seen: Vector3)
+	stepVoice(mine, dt)
 	mine.Clock += dt
 	mine.SinceBeat += dt
 	if mine.Clock >= mine.NextBeat then
@@ -494,12 +534,20 @@ end
 function tickFx.Step(dt: number)
 	local seen = focus()
 	if seen then
+		pickVoiced(seen)
 		for _, mine in mines do
 			if mine.IsUsed then stepMine(mine, dt, seen) end
 		end
 	end
 	if slabs then brokenFloor.Step(slabs, TimeCore.TimeScale) end
 	if pieces then thrownPieces.Step(pieces, TimeCore.TimeScale) end
+end
+
+-- The floor and shell it breaks into built ahead, a piece a call: true once they are.
+function tickFx.Warm(): boolean
+	if not brokenFloor.Warm(slabPool(), slabTemplates, Tune.SLAB_POOL, 1) then return false end
+	local pool = piecePool()
+	return thrownPieces.Warm(pool, { shell[1].Part, shell[2].Part, shell[3].Part })
 end
 
 return tickFx

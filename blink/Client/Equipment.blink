@@ -33,6 +33,23 @@ event ClearColors {
 	call: SingleAsync
 }
 
+-- Wear what a receipt has just given (its EQUIP), over whatever is there with every slot of its place full: a piece in its
+-- slot, a cosmetic in one of its place. (look Ids, TLook.Id)
+event PutOn {
+	from: Client,
+	type: Reliable,
+	call: SingleAsync,
+	data: u8[]
+}
+
+-- The classes screen showed these owned looks: they are NEW no more. (look Ids)
+event Seen {
+	from: Client,
+	type: Reliable,
+	call: SingleAsync,
+	data: u8[]
+}
+
 -- Save what is worn now as outfit number n (1 to the slots open, EquipmentCore.OutfitSlotsOf), over what it held. (n)
 event SaveOutfit {
 	from: Client,

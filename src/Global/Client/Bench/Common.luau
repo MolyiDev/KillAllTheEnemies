@@ -5,17 +5,25 @@ local AssetService = game:GetService("AssetService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local StarterPlayer = game:GetService("StarterPlayer")
 local Workspace = game:GetService("Workspace")
 local AbilityController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.AbilityController)
+local EmotesController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.EmotesController)
 local GamepadController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.GamepadController)
+local UiFade = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiFade)
 local lookPaint = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.lookPaint)
+local warmAssets = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.warmAssets)
 local Kit = require(script.Parent.Kit)
 local Types = require(script.Parent.Types)
 local AbilitiesCore = require(ReplicatedStorage.GlobalShared.Core.AbilitiesCore)
 local ColorsCore = require(ReplicatedStorage.GlobalShared.Core.ColorsCore)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
+local EmotesCore = require(ReplicatedStorage.GlobalShared.Core.EmotesCore)
 local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
 local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
+local TricksCore = require(ReplicatedStorage.GlobalShared.Core.TricksCore)
+local EDapLuck = require(ReplicatedStorage.Types.Enums.EDapLuck)
+local EEmotesIds = require(ReplicatedStorage.Types.Enums.Data.EEmotesIds)
 local EWeaponsIds = require(ReplicatedStorage.Types.Enums.Data.EWeaponsIds)
 
 type TCase = Types.TCase
@@ -33,6 +41,17 @@ local Tune = table.freeze({
 	MAX_OUT = 9,
 	LOOK_SECONDS = 3,
 	TRICK_SECONDS = 3,
+	-- One whose show goes on past that: the spiderlings live their LIFE and burst.
+	TRICK_SECONDS_OF = table.freeze({ Hatch = TricksCore.TRICKS.Hatch.LIFE + 3 }) :: { [string]: number },
+	-- The emote wheel stood open, and its way out.
+	WHEEL_SECONDS = 2.5,
+	WHEEL_SHUT_SECONDS = 1,
+	-- What an emote is given past its own length: the server's answer, and its last pose let go.
+	EMOTE_ROOM = 1,
+	-- A dance goes on until its dancer moves: so long of it, a whole round of the longest and into its second.
+	DANCE_SECONDS = 15,
+	-- A whole pair, its run at each other included.
+	PAIR_SECONDS = 6,
 	PAINT_SECONDS = 2.5,
 	-- The painted model the paint is timed on: 256 x 80 and it glows, about a gun's texture (most are 128 x 128).
 	PAINT_MODEL = "SpiderLegs",
@@ -48,7 +67,7 @@ local Tune = table.freeze({
 
 local MIB = 1024 * 1024
 
--- How a trick's word in the console differs from its name; a trick with none plays of itself while its piece is worn.
+-- Each trick's word in the console (`trick`).
 local TRICK_WORDS: { [string]: string } = table.freeze({
 	Roar = "roar",
 	BoneShield = "shield",
@@ -57,7 +76,11 @@ local TRICK_WORDS: { [string]: string } = table.freeze({
 	SoulJar = "jar",
 	Trophies = "trophy",
 	Service = "goober",
+	CrystalPull = "crystals",
+	Hatch = "hatch",
 })
+-- Those that play of themselves while their piece is worn.
+local WORN_TRICKS: { [string]: true } = table.freeze({ Bite = true, SilkTrail = true })
 
 local function wait(seconds: number)
 	task.wait(seconds)
@@ -151,10 +174,12 @@ function Common.Guns(cases: { TCase }, ready: () -> string?, hold: (word: string
 		table.insert(cases, {
 			Name = `gun/{key}`,
 			Before = function()
+				-- As a run's ladder has it ready before it is drawn (WeaponRunController).
+				warmAssets.Gun(id, 0)
 				local why = ready()
 				if why then return why end
 				hold(string.lower(key), id)
-				wait(1.2)
+				wait(2)
 				return nil
 			end,
 			Phases = {
@@ -169,6 +194,7 @@ function Common.Guns(cases: { TCase }, ready: () -> string?, hold: (word: string
 			After = function()
 				Kit.Trigger(false)
 				wait(0.4)
+				warmAssets.ForgetGun(id, 0)
 			end,
 		})
 	end
@@ -247,6 +273,8 @@ function Common.Looks(cases: { TCase }, ready: () -> string?)
 		local trick = if look.Piece then look.Piece.Trick else nil
 		local word = if trick then TRICK_WORDS[trick] else nil
 		if not trick then continue end
+		-- A new one is never measured as a walk in silence.
+		if not word and not WORN_TRICKS[trick] then warn(`[bench] no word for the trick {trick} (TRICK_WORDS)`) end
 		table.insert(cases, {
 			Name = `trick/{trick}`,
 			Times = 2,
@@ -260,7 +288,7 @@ function Common.Looks(cases: { TCase }, ready: () -> string?)
 			Phases = {
 				{
 					Name = "trick",
-					Seconds = Tune.TRICK_SECONDS,
+					Seconds = Tune.TRICK_SECONDS_OF[trick] or Tune.TRICK_SECONDS,
 					Run = function()
 						if word then
 							task.spawn(Kit.Command, `trick {word}`)
@@ -274,6 +302,117 @@ function Common.Looks(cases: { TCase }, ready: () -> string?)
 				Kit.Walk(false)
 			end,
 		})
+	end
+end
+
+-- A pair's emote whole, with a copy of the player's own body as the other one (EmotesController.ShowPair).
+local function pairCase(name: string, id: number, luck: number, ready: () -> string?): TCase
+	local isShown = false
+	return {
+		Name = name,
+		Times = 2,
+		Before = function()
+			isShown = false
+			return ready()
+		end,
+		Phases = {
+			{
+				Name = "both",
+				Seconds = Tune.PAIR_SECONDS,
+				Run = function()
+					isShown = EmotesController.ShowPair(id, luck)
+				end,
+			},
+		},
+		IsUp = function(): boolean
+			return isShown
+		end,
+	}
+end
+
+-- Every emote owned and told of already, so the lobby's toasts of them come over no other case.
+function Common.GiveEmotes()
+	Kit.Command("emote give all")
+	wait(1)
+	for id in EmotesController.Untold() do
+		EmotesController.MarkTold(id)
+	end
+end
+
+-- The wheel opened and shut, then every emote played, all of them given for it (BenchService puts the save back): one of a
+-- pair's is its hand held out for as long as nobody answers, then the whole of it, a dap at each luck.
+function Common.Emotes(cases: { TCase }, ready: () -> string?)
+	local wasOpen = false
+	table.insert(cases, {
+		Name = "emote/wheel",
+		Times = 2,
+		Before = function()
+			wasOpen = false
+			local why = ready()
+			if why then return why end
+			Common.GiveEmotes()
+			return nil
+		end,
+		Phases = {
+			{
+				Name = "open",
+				Seconds = Tune.WHEEL_SECONDS,
+				Run = function()
+					EmotesController.Wheel.Open()
+				end,
+				Each = function()
+					-- What it does to the view while it is up, and nothing else in the bench.
+					if UiFade.Middle() < 0.5 then wasOpen = true end
+				end,
+			},
+			{
+				Name = "shut",
+				Seconds = Tune.WHEEL_SHUT_SECONDS,
+				Run = function()
+					EmotesController.Wheel.Shut()
+				end,
+			},
+		},
+		IsUp = function(): boolean
+			return wasOpen
+		end,
+	})
+	for _, emote in DataCore.Emotes.All do
+		local isPair = emote.Kind == "Pair"
+		local hasPlayed = false
+		table.insert(cases, {
+			Name = `emote/{emote.Name}`,
+			Times = 2,
+			Before = function()
+				hasPlayed = false
+				local why = ready()
+				if why then return why end
+				Common.GiveEmotes()
+				return nil
+			end,
+			Phases = {
+				{
+					Name = if isPair then "hand out" else "play",
+					Seconds = (
+						if isPair then EmotesCore.OFFER_SECONDS else math.min(emote.Seconds, Tune.DANCE_SECONDS)
+					) + Tune.EMOTE_ROOM,
+					Run = function()
+						EmotesController.Play(emote.Id)
+					end,
+					Each = function()
+						if EmotesController.Of(Players.LocalPlayer) then hasPlayed = true end
+					end,
+				},
+			},
+			IsUp = function(): boolean
+				return hasPlayed
+			end,
+			After = EmotesController.Stop,
+		})
+		if not isPair then continue end
+		for name, luck in if emote.Id == EEmotesIds.Dap then EDapLuck else { Plain = EDapLuck.Plain } do
+			table.insert(cases, pairCase(`emote/{emote.Name}/{name}`, emote.Id, luck, ready))
+		end
 	end
 end
 

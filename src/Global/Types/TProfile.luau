@@ -145,7 +145,8 @@ export type TOutfit = {
 -- (EquipmentCore.LOOK_SLOTS) -> the Name of the look it draws (an owned piece's own or an owned cosmetic's), "" for
 -- none; a slot never set draws what EquipmentCore.FOLLOWS says (the piece its place holds, so a new player sees what
 -- they wear) or nothing. CosmeticsOwned: cosmetic Name -> true. CosmeticsHeldUntil: a cosmetic owned only for a while
--- (a champion's crown or aura, TCosmetic.Leaderboard) -> the os.time() it is kept until. The optional ones are nil
+-- (a champion's crown or aura, TCosmetic.Leaderboard) -> the os.time() it is kept until. New: each piece and cosmetic
+-- given and not shown by the classes screen yet, true; what a class comes with is never in it. The optional ones are nil
 -- until first written.
 export type TEquipmentSave = {
 	Owned: { [string]: boolean },
@@ -153,6 +154,7 @@ export type TEquipmentSave = {
 	Looks: { [string]: string }?,
 	CosmeticsOwned: { [string]: boolean }?,
 	CosmeticsHeldUntil: { [string]: number }?,
+	New: { [string]: boolean }?,
 	-- How each repainted look worn is painted, by its Name: a paint code a slot in order (ColorsCore.Encode), "" for the
 	-- slot's own colour. A look taken off forgets its paint (EquipmentCore.Wear).
 	Colors: { [string]: { string } }?,
@@ -197,6 +199,18 @@ export type TMutation = {
 	BagSlots: number?,
 }
 
+-- The emotes (EmotesCore), by data Name. Which are owned is worked out from the rest of the profile, never kept, but for
+-- one given by hand (Granted). Layout: the wheel's slot ("1" on, clockwise from the top) -> Name, "" for a slot emptied by
+-- hand; a slot never set holds EmotesCore.DEFAULT's. Bought: the slots bought, by the same number. Seen: each owned one the
+-- locker has shown (an owned one not in it is NEW). Told: each owned one the lobby's toast has told of, once.
+export type TEmotesSave = {
+	Layout: { [string]: string }?,
+	Bought: { [string]: boolean }?,
+	Seen: { [string]: boolean }?,
+	Told: { [string]: boolean }?,
+	Granted: { [string]: boolean }?,
+}
+
 -- The titles (TitlesCore), by Name: TProfile.Titles.
 export type TTitles = {
 	Worn: string?,
@@ -216,10 +230,29 @@ export type TTrial = {
 	IsAsked: boolean?,
 }
 
+-- One stay on one server (VisitsCore, VisitsService). At: the os.time() their save opened. Place: "Lobby", "Game",
+-- "Tutorial" or "AFK". Seconds: how long, as last written. Log: what they did, each line its time and words. Skipped:
+-- lines let go from the middle. LoadSeconds: from the join to their loading screen lifting (nil: it never did). End: why
+-- they left (VisitsCore.CauseOf; nil while they are there, or when the server crashed). Last: how they were just then.
+export type TStay = {
+	At: number,
+	Place: string,
+	Seconds: number,
+	Log: { string },
+	Skipped: number?,
+	Device: string?,
+	LoadSeconds: number?,
+	End: string?,
+	Last: string?,
+}
+
 export type TInviteGift = {
 	IsPaid: boolean,
 	Declines: number,
 }
+
+-- A gift paid for: its receipt id, the offer's Name, and who gets it (their display name nil when Roblox would not say).
+export type TGiftOut = { Id: string, Offer: string, UserId: number, Name: string? }
 
 export type TProfile = {
 	Version: number,
@@ -250,6 +283,8 @@ export type TProfile = {
 	AbilityLevels: { [string]: number }?,
 	-- Nil until the first piece is got, equipped or hidden, so adding it needed no store wipe.
 	Equipment: TEquipmentSave?,
+	-- Nil until the wheel is first changed or an emote seen, so adding it needed no store wipe.
+	Emotes: TEmotesSave?,
 	-- The daily and weekly order boards (OrdersCore). Each is nil until its first write, and a board from a past period
 	-- is dealt again on the next one, so the default stays {}.
 	Orders: {
@@ -359,17 +394,21 @@ export type TProfile = {
 	-- The offers whose free trial's toast in the lobby was turned down with its X, by offer Name: never told again (TRY
 	-- on its card still starts one). Nil until the first.
 	TrialsDeclined: { [string]: boolean }?,
-	-- A gift picked in the shop and not paid for yet (ShopService): the offer's Name and who gets it. Nil until the
-	-- first gift, so adding it needed no store wipe.
-	PendingGift: { Offer: string, UserId: number }?,
-	-- Gifts paid for and not yet in their receiver's inbox, each by its receipt id. Nil until the first.
-	GiftsOut: { { Id: string, Offer: string, UserId: number } }?,
+	-- A gift picked and not paid for yet (ShopService): the offer's Name, who gets it and their display name (nil when
+	-- Roblox would not say). Nil until the first gift, so adding it needed no store wipe.
+	PendingGift: { Offer: string, UserId: number, Name: string? }?,
+	-- Whether PolicyService last said paid random items are restricted for them (ShopService.keepPolicy): read only while
+	-- they are away, for a gift of one. Nil until it has answered.
+	IsRandomRestricted: boolean?,
+	-- Gifts paid for and not yet in their receiver's inbox. Nil until the first.
+	GiftsOut: { TGiftOut }?,
 	-- Processed purchase receipt ids, newest last (DatabaseService.ClaimReceipt).
 	Receipts: { string },
 	Tutorial: {
 		Step: number,
-		-- How many times the lobby has sent them to the tutorial's run (LobbyTutorialService). Nil until the first.
-		Sent: number?,
+		-- How many times they have come into the tutorial's run (TutorialService): sent there and never in is not counted.
+		-- Nil until the first. (`Sent`, in older saves, counted the sending and is read by nothing.)
+		Arrivals: number?,
 		-- They have seen the intro down to the pod's landing (TutorialService): left half way, the tutorial starts there
 		-- the next time. Nil until then.
 		HasLanded: boolean?,
@@ -395,6 +434,9 @@ export type TProfile = {
 		-- that differ from the defaults (0 is a slot left empty). Nil until the first, so adding it needed no store wipe.
 		Keybinds: { [string]: { [string]: TKeybind } }?,
 	},
+	-- Their last visits, oldest first, never more than VisitsCore.Limits lets it grow. Nil until the first, so adding it
+	-- needed no store wipe.
+	Visits: { TStay }?,
 	-- A save found damaged as it loaded and repaired (DatabaseService): nil until the first.
 	Recovery: TRecovery?,
 	-- Kept off every leaderboard by the console's `unboard` (LeaderboardService.SetOffBoards) until `reboard`: nothing of

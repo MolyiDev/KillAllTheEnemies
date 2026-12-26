@@ -39,7 +39,7 @@ export type TAchievement = {
 
 local AchievementsCore = {}
 
--- What each rarity pays. The whole list comes to 340,250 Gems (Balance.md section 17, where a change is
+-- What each rarity pays. The whole list comes to 341,050 Gems (Balance.md section 17, where a change is
 -- argued).
 local XP: { [TData.TRarity]: number } = table.freeze({
 	Common = 10,
@@ -65,8 +65,9 @@ type TSpec = {
 	GivesTitle: string?,
 	Hint: string?,
 	IsHardest: boolean?,
-	-- A cosmetic (its Name) given with the Gems and XP.
+	-- A cosmetic (its Name) given with the Gems and XP, and an emote.
 	Cosmetic: string?,
+	Emote: string?,
 }
 
 local function achievement(spec: TSpec): TAchievement
@@ -78,6 +79,7 @@ local function achievement(spec: TSpec): TAchievement
 	assert(goal.KeptBy == nil or goal.KeptBy == spec.Name, `AchievementsCore: {spec.Name}'s goal is kept by another`)
 	local prizes = { PrizesCore.Gems(spec.Gems), PrizesCore.Xp(spec.Xp or XP[spec.Rarity]) }
 	if spec.Cosmetic then table.insert(prizes, PrizesCore.Cosmetic(spec.Cosmetic)) end
+	if spec.Emote then table.insert(prizes, PrizesCore.Emote(spec.Emote)) end
 
 	return table.freeze({
 		Id = spec.Id,
@@ -164,6 +166,43 @@ AchievementsCore.LIST = table.freeze({
 		Rarity = "Common",
 		Gems = 100,
 		Goal = { Kind = "Feat", Of = EFeats.Missions, Target = 1 },
+	}),
+	-- The Decoy picks its own pose (decoyPose): what it dances is the player's to dance from then on.
+	achievement({
+		Id = 48,
+		Name = "SixSeven",
+		Title = "SIX SEVEN",
+		Description = "Get your Decoy to do the 67",
+		Note = "It picks its own moves. Keep throwing.",
+		Picture = EIcons.AchievementSixSeven,
+		Rarity = "Common",
+		Gems = 100,
+		Goal = { Kind = "Feat", Of = EFeats.DecoySixSeven, Target = 1 },
+		Emote = "67",
+	}),
+	achievement({
+		Id = 49,
+		Name = "GangnamStyle",
+		Title = "GANGNAM STYLE",
+		Description = "Get your Decoy to dance Gangnam Style",
+		Note = "It learned from the best.",
+		Picture = EIcons.AchievementGangnam,
+		Rarity = "Common",
+		Gems = 100,
+		Goal = { Kind = "Feat", Of = EFeats.DecoyGangnam, Target = 1 },
+		Emote = "Gangnam Style",
+	}),
+	achievement({
+		Id = 51,
+		Name = "Dab",
+		Title = "DAB ON THEM",
+		Description = "Get your Decoy to dab",
+		Note = "The monsters did not see it coming.",
+		Picture = EIcons.AchievementDab,
+		Rarity = "Common",
+		Gems = 100,
+		Goal = { Kind = "Feat", Of = EFeats.DecoyDab, Target = 1 },
+		Emote = "Dab",
 	}),
 	-- UNCOMMON: the first days.
 	achievement({
@@ -284,7 +323,7 @@ AchievementsCore.LIST = table.freeze({
 		Name = "BoneToPick",
 		Title = "BONE TO PICK",
 		Description = "Defeat the Broken T-Rex",
-		Note = "He got away. He will be back.",
+		Note = "It got away. It will be back.",
 		Picture = EIcons.BrokenTRex,
 		Rarity = "Rare",
 		Gems = 400,
@@ -357,6 +396,18 @@ AchievementsCore.LIST = table.freeze({
 		Rarity = "Rare",
 		Gems = 400,
 		Goal = { Kind = "Feat", Of = EFeats.CleanDrills, Target = 1 },
+	}),
+	achievement({
+		Id = 50,
+		Name = "RescueBravo",
+		Title = "RESCUE BRAVO",
+		Description = "Free all four of squad Bravo",
+		Note = "Kane owes you one. He pays in daps.",
+		Picture = EIcons.EmoteDap,
+		Rarity = "Rare",
+		Gems = 500,
+		Goal = { Kind = "Mission", Of = "Bravo", Target = 1 },
+		Emote = "Dap",
 	}),
 	achievement({
 		Id = 19,
@@ -440,7 +491,7 @@ AchievementsCore.LIST = table.freeze({
 		Name = "ToughCookie",
 		Title = "TOUGH COOKIE",
 		Description = "Clear wave 20 on Hard",
-		Note = "Kill the first boss on Normal to open Hard.",
+		Note = "Defeat the first boss on Normal to open Hard.",
 		Picture = EIcons.SkullHorned,
 		Rarity = "Epic",
 		Gems = 1500,
@@ -466,6 +517,43 @@ AchievementsCore.LIST = table.freeze({
 		Rarity = "Epic",
 		Gems = 1000,
 		GivesTitle = "Potion Master",
+	}),
+	-- An emote each, for what is hard enough to show off.
+	achievement({
+		Id = 52,
+		Name = "WhileTheyPartied",
+		Title = "WHILE THEY PARTIED",
+		Description = "Clear 5 waves in a row without getting hit, on Hard or harder",
+		Note = "You were in the gym.",
+		Picture = EIcons.AchievementHuss,
+		Rarity = "Epic",
+		Gems = 1500,
+		Goal = { Kind = "Feat", Of = EFeats.CleanWaves, Target = 5 },
+		Emote = "Huss",
+	}),
+	achievement({
+		Id = 53,
+		Name = "InfiniteAura",
+		Title = "INFINITE AURA",
+		Description = "Beat a boss without getting hit once, on Hard or harder",
+		Note = "It never even touched you.",
+		Picture = EIcons.AchievementAura,
+		Rarity = "Epic",
+		Gems = 1500,
+		Goal = { Kind = "Feat", Of = EFeats.UnhitBosses, Target = 1 },
+		Emote = "Aura",
+	}),
+	achievement({
+		Id = 54,
+		Name = "MonkeySee",
+		Title = "MONKEY SEE",
+		Description = "Clear wave 20 with a squad of 4 and nobody going down",
+		Note = "Everybody did what the good one did.",
+		Picture = EIcons.AchievementCopyMe,
+		Rarity = "Epic",
+		Gems = 1500,
+		Goal = { Kind = "Feat", Of = EFeats.WaveTogether, Target = 20 },
+		Emote = "Copy Me",
 	}),
 	-- The whole index (IndexCore.WHOLE), and the look nobody can get another way.
 	achievement({
@@ -531,7 +619,7 @@ AchievementsCore.LIST = table.freeze({
 		Id = 43,
 		Name = "InAHurry",
 		Title = "IN A HURRY",
-		Description = "Kill the first boss in 6 minutes on Hard or harder",
+		Description = "Defeat the first boss in 6 minutes on Hard or harder",
 		Note = "No Robux items. Skip everything.",
 		Picture = EIcons.Stopwatch,
 		Rarity = "Legendary",
@@ -678,6 +766,9 @@ function AchievementsCore.CountsOf(profile: TProfile.TProfile): { [string]: numb
 	for name, times in profile.BossFights or {} do
 		counts[`Boss:{name}`] = times
 	end
+	for name, mission in profile.Missions or {} do
+		counts[`Mission:{name}`] = if mission.IsDone then 1 else 0
+	end
 	for name, entry in profile.Events or {} do
 		counts[`Event:{name}`] = entry.Completed or 0
 		counts[`Met:{name}`] = entry.Met
@@ -780,6 +871,15 @@ function AchievementsCore.Clean(profile: TProfile.TProfile): TProfile.TProfile
 		if isKept(key, entry.Found) then passives[name] = { Found = left(key, entry.Found) } end
 	end
 	clean.Index, clean.BossFights, clean.Events, clean.Relics = index, fights, events, relics
+	if profile.Missions then
+		local missions = table.clone(profile.Missions) :: any
+		for name, mission in profile.Missions do
+			if not mission.IsDone or left(`Mission:{name}`, 1) > 0 then continue end
+			missions[name] = table.clone(mission)
+			missions[name].IsDone = nil
+		end
+		clean.Missions = missions
+	end
 	clean.Passives = passives
 
 	local records = {}

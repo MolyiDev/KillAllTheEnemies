@@ -5,13 +5,14 @@ local EShardsIds = require(ReplicatedStorage.Types.Enums.Data.EShardsIds)
 local MapFamilies = require(ReplicatedStorage.Types.Enums.MapFamilies)
 local TData = require(ReplicatedStorage.Types.TData)
 
--- A miner's skull walking on her legs: comes on in a zigzag and leaps over the front line onto a face (its Pounce), so
--- the answer is to shoot it in the air or step aside.
+-- A black scorpion grown in the Queen's crystals: comes on in a zigzag and leaps over the front line onto a face (its
+-- Pounce), so the answer is to shoot it in the air or step aside. It was a miner's skull on legs until 2026-12-25, whose
+-- name its id, files, sounds and assets keep.
 local data: TData.TEnemy = {
 	Id = EEnemiesIds.SkullCrawler,
-	Name = "Skull Crawler",
+	Name = "Cave Scorpion",
 	Enabled = true,
-	Description = "A miner's skull on spider legs. It zigzags through the crowd and leaps at your face.",
+	Description = "A scorpion as big as a dog. It zigzags through the crowd and leaps at your face.",
 	ModelName = "SkullCrawler",
 	IndexIcon = EIcons.EnemySkullCrawler,
 	IndexSilhouette = EIcons.EnemySkullCrawlerSilhouette,
@@ -19,9 +20,9 @@ local data: TData.TEnemy = {
 	IsCreature = true,
 	Sounds = { Group = "Enemies.SkullCrawler", Idle = "Idle", Attack = "Attack", Death = "Death" },
 	Colors = {
-		Skin = Color3.fromRGB(233, 213, 170),
-		Top = Color3.fromRGB(255, 186, 60),
-		Legs = Color3.fromRGB(58, 36, 48),
+		Skin = Color3.fromRGB(66, 44, 128),
+		Top = Color3.fromRGB(255, 82, 48),
+		Legs = Color3.fromRGB(40, 28, 78),
 	},
 	CollisionSize = Vector3.new(2.2, 3.4, 2.2),
 	Mass = 0.7,
@@ -34,10 +35,11 @@ local data: TData.TEnemy = {
 		{ Kind = "Melee", Range = 1.5, Delay = 0.45, Cooldown = 0.8, DamageScale = 1 },
 		{
 			Kind = "Pounce",
-			Range = 20,
+			-- Past where a runner (22 studs a second) is as it lands: nearer, it could never be thrown ahead of one.
+			Range = 30,
 			MinRange = 8,
 			Delay = 1,
-			Cooldown = 3.5,
+			Cooldown = 7,
 			DamageScale = 1.5,
 			Radius = 4,
 			AtTarget = true,

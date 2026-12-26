@@ -64,8 +64,11 @@ function MissionsCore.MapOf(mission: TData.TMission): MapsCore.TMap
 	return MapsCore.MAPS[mission.MapName] or MapsCore.MAPS[MapsCore.DEFAULT]
 end
 
-local function isInGame(mission: TData.TMission): boolean
-	return mission.Enabled and MapsCore.IsOn(MissionsCore.MapOf(mission))
+-- Whether it can be played now: built, and neither it nor its map switched off live.
+function MissionsCore.IsInGame(mission: TData.TMission): boolean
+	return mission.Enabled
+		and SwitchesCore.IsOn("Missions", mission.Name)
+		and MapsCore.IsOn(MissionsCore.MapOf(mission))
 end
 
 -- The mission to finish before `mission`: the nearest one before it in the story that is in the game, so one switched
@@ -74,7 +77,7 @@ function MissionsCore.GateOf(mission: TData.TMission): TData.TMission?
 	local gate: TData.TMission? = nil
 	for _, each in story do
 		if each == mission then break end
-		if isInGame(each) then gate = each end
+		if MissionsCore.IsInGame(each) then gate = each end
 	end
 	return gate
 end
@@ -120,7 +123,7 @@ end
 
 -- What keeps a host of `standing` from picking it, nil when it is open to them.
 function MissionsCore.LockOf(mission: TData.TMission, standing: TStanding): TLock?
-	if not isInGame(mission) then return "Soon" end
+	if not MissionsCore.IsInGame(mission) then return "Soon" end
 	local gate = MissionsCore.GateOf(mission)
 	if gate and MissionsCore.LeftOf(gate, standing) then return "Story" end
 	if standing.Level < mission.Level and not standing.Bought[mission.Name] then return "Level" end

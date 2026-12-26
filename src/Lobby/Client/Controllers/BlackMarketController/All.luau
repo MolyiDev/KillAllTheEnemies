@@ -1,7 +1,8 @@
 --!nonstrict
 -- The ALL page: every weapon sold only here (BlackMarketCore.Exclusive) as two rows of small cards in the band the
 -- cocoons' cards take, each bought for Robux at any time, in stock or not. One that hangs in a cocoon now says IN
--- STOCK, so shards can be spent on it instead.
+-- STOCK, so shards can be spent on it instead. The gift beside each price buys it for somebody else, and stays once the
+-- weapon is owned.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
@@ -16,6 +17,7 @@ local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local BlackMarketCore = require(ReplicatedStorage.GlobalShared.Core.BlackMarketCore)
 local TData = require(ReplicatedStorage.Types.TData)
 local OwnedPlate = require(script.Parent.OwnedPlate)
+local ShopParts = require(script.Parent.Parent.ShopController.Parts)
 local Types = require(script.Parent.Types)
 
 local create = vide.create
@@ -44,8 +46,12 @@ local Layout = table.freeze({
 	PICTURE_AT = Vector2.new(188, 60),
 	NAME_Y = 112,
 	NAME_TEXT = 22,
-	SLAB = Vector2.new(246, 42),
+	-- The price and the gift beside it, together as wide as the card is inside its edge.
+	SLAB = Vector2.new(190, 42),
+	SLAB_X = 111,
 	SLAB_Y = 160,
+	GIFT = 42,
+	GIFT_X = 241,
 	SLAB_TEXT = 24,
 	OWNED_TEXT = 22,
 	ROBUX = 22,
@@ -243,7 +249,7 @@ local function card(
 			}, {
 				Name = "Slab",
 				AnchorPoint = Vector2.new(0.5, 0.5),
-				Position = UDim2.fromOffset(Layout.CARD.X / 2, Layout.SLAB_Y),
+				Position = UDim2.fromOffset(Layout.SLAB_X, Layout.SLAB_Y),
 				Size = UDim2.fromOffset(Layout.SLAB.X, Layout.SLAB.Y),
 				ZIndex = 4,
 				Visible = function()
@@ -283,8 +289,13 @@ local function card(
 				}),
 			}),
 			OwnedPlate.Build(Layout.SLAB, Layout.OWNED_TEXT, fall, struck, {
-				Position = UDim2.fromOffset(Layout.CARD.X / 2, Layout.SLAB_Y),
+				Position = UDim2.fromOffset(Layout.SLAB_X, Layout.SLAB_Y),
 			}),
+			if robux.Gift ~= 0
+				then ShopParts.Gift(function()
+					actions.GiftRobux(gun.Id)
+				end, Layout.GIFT, { Position = UDim2.fromOffset(Layout.GIFT_X, Layout.SLAB_Y) }, true)
+				else nil,
 		}),
 	})
 end

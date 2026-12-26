@@ -1,8 +1,8 @@
--- Scalable energy domes in the house look (Assets/effects/dome, VFX.md 89): half a geodesic ball of flat facets with a
--- glowing rim on the floor and two pixel-snapped UV-offset Texture layers (a drifting honeycomb `Cells` and a climbing
--- scanline `Sweep`, stepped one whole pixel at a time as the meteor crystal's shine is), rising on a snappy spring with
--- a floor shockwave, shimmering with hexagonal impact ripples when shots or abilities strike it from inside, blinking
--- faster over its last seconds, and bursting outward in a shockwave when it drops.
+-- Scalable energy domes in the house look (Assets/effects/dome, VFX.md 89): half a ball of flat facets with a glowing
+-- rim on the floor, a honeycomb painted whole over the shell's own UVs (dome/seamless: no line ever breaks, and the
+-- shell turns to move it) and a climbing scanline `Sweep`, stepped one whole pixel at a time. It rises on a snappy
+-- spring with a floor shockwave, shimmers with hexagonal impact ripples when shots or abilities strike it from inside,
+-- blinks faster over its last seconds, and bursts outward in a shockwave when it drops.
 --
 -- Any system (the upgrade pod, a chest, an ability, an event) can stand a dome of any radius and colour through
 -- `domeFx.New`; passing a `Key` registers it in `GlobalShared/Utils/domes` with its shell Part so sightCast stops rays
@@ -12,6 +12,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 local fxBudget = require(script.Parent.fxBudget)
 local fxLater = require(script.Parent.fxLater)
+local ghostPictures = require(script.Parent.ghostPictures)
 local scaledEmitters = require(script.Parent.scaledEmitters)
 local trexFx = require(script.Parent.trexFx)
 local voxels = require(script.Parent.voxels)
@@ -22,9 +23,7 @@ local domeFx = {}
 
 local UP = Vector3.yAxis
 local WHITE = Color3.new(1, 1, 1)
--- Cells wrap all 6 faces so the apex stays seamless inside and out; Sweep runs only on the 4 side faces so the
--- horizontal scanline climbs cleanly up the walls instead of cutting sideways across the ceiling.
-local ALL_FACES = Enum.NormalId:GetEnumItems()
+-- The scanline runs only on the 4 side faces, so it climbs the walls instead of cutting sideways across the ceiling.
 local SIDE_FACES = table.freeze({
 	Enum.NormalId.Front,
 	Enum.NormalId.Back,
@@ -37,17 +36,17 @@ local Sprites = table.freeze({
 	BLOCK = "rbxassetid://89149759592651",
 })
 
--- Default gold look (matches the upgrade pod's landing zone). Callers can pass any Color / ShellColor.
+-- Default gold look (matches the upgrade pod's landing zone). Callers can pass any Color.
 local DEFAULT_COLOR = Color3.fromRGB(255, 190, 60)
 -- Shared boss dome cues (Sounds.Bosses.TRex: ShieldUp, ShieldHit, ShieldBreak).
 local SOUND_GROUP = "Bosses.TRex"
 
--- Reference geometry and tile pixel sizes from Assets/effects/dome/dome.py.
-local REF_RADIUS = 16
--- Reference radius where trexFx's boss shield bursts play at authored size 1 (reusing the boss's own template).
+-- Radius where trexFx's boss shield bursts play at authored size 1 (reusing the boss's own template).
 local BOSS_SHIELD_RADIUS = 28
-local CELLS_PX_U, CELLS_PX_V = 32, 28
-local CELLS_STUDS_U, CELLS_STUDS_V = 6.4, 5.6
+-- The honeycomb pictures by the radius each is painted for (dome/seamless): a dome wears the nearest, so its cells and
+-- pixels stay near one size in the world.
+local HONEY_SIZES = table.freeze({ 14, 28, 56 })
+-- The scanline's tile (Assets/effects/dome/dome.py): its height in pixels, and its shape.
 local SWEEP_PX_V = 96
 local SWEEP_STUDS_U, SWEEP_STUDS_V = 3.2, 19.2
 local RIM_OUT = 1.02
@@ -59,19 +58,23 @@ local Tune = table.freeze({
 	RISE_OVERSHOOT = 1.75,
 	RISE_STRETCH = 0.18,
 	-- Steady shell and texture look.
-	SHELL_TRANSPARENCY = 0.84,
 	CELLS_TRANSPARENCY = 0.36,
 	SWEEP_TRANSPARENCY = 0.24,
 	RIM_TRANSPARENCY = 0.16,
 	RIM_HEIGHT = 0.56,
 	-- Texture over-bright multiplier (Texture.Color3 past 1 glows as light, meteorPieces' trick).
-	CELLS_BRIGHT = 1.75,
 	SWEEP_BRIGHT = 1.95,
-	-- Pixel-snapped scroll speeds (pixels of each tile per second).
-	CELLS_SPEED_U = 3.6,
-	CELLS_SPEED_V = 2.2,
+	-- The honeycomb is painted whole round the shell, so it moves by the shell turning (radians a second); its glow at
+	-- rest and what a flash adds.
+	TURN_SPEED = 0.05,
+	GLOW = 0.8,
+	GLOW_FLASH = 1.6,
+	-- The scanline's climb, a whole pixel at a time (pixels a second).
 	SWEEP_SPEED_V = 42,
 	SWEEP_WARN_BOOST = 1.4,
+	-- The scanline fades out over these shares of the dome's height (SweepFade).
+	SWEEP_FADE_FROM = 0.36,
+	SWEEP_FADE_TO = 0.56,
 	-- Subtle rim breath (Hz, amplitude) and sparse ambient rim sparks per second (at reference radius).
 	BREATH_HZ = 0.9,
 	BREATH_AMP = 0.08,
@@ -103,7 +106,6 @@ export type TDomeSpec = {
 	At: Vector3,
 	Radius: number,
 	Color: Color3?,
-	ShellColor: Color3?,
 	Parent: Instance?,
 	Register: boolean?,
 	IsSilent: boolean?,
@@ -115,25 +117,23 @@ export type TDome = {
 	At: Vector3,
 	Radius: number,
 	Color: Color3,
-	ShellColor: Color3,
 	SparkColor: ColorSequence,
 	IsSilent: boolean,
 	Model: Model,
 	Shell: BasePart,
 	Rim: BasePart,
 	Light: PointLight,
-	Cells: { Texture },
+	Look: SurfaceAppearance?,
 	Sweeps: { Texture },
-	CellsTexelU: number,
-	CellsTexelV: number,
 	SweepTexelV: number,
-	-- Scroll accumulators in tile pixels, and last integer pixels written.
-	CellU: number,
-	CellV: number,
+	-- How far the shell has turned (radians) and the scanline climbed (tile pixels), and what was last written of each.
+	Turn: number,
 	SweepV: number,
-	LastCellU: number,
-	LastCellV: number,
+	LastTurn: number,
 	LastSweepV: number,
+	-- The scanline's see-through as the look asks it, and as written with its fade.
+	SweepTrans: number,
+	LastSweepTrans: number,
 	-- Lifecycle clocks (domeFx's match-scaled clock).
 	BornAt: number,
 	BurstAt: number?,
@@ -436,22 +436,10 @@ local function trexScaleFor(radius: number): number
 	return math.clamp(math.round(radius / BOSS_SHIELD_RADIUS * 8) / 8, 0.25, 1.5)
 end
 
--- Tile size scales gently with radius so small domes stay crisp and huge domes keep readable hex cells.
-local function tileScaleFor(radius: number): number
-	return math.clamp(math.sqrt(math.max(radius, 1) / REF_RADIUS), 0.55, 1.75)
-end
-
 local function applyTileSizes(dome: TDome, radius: number)
-	local scale = tileScaleFor(radius)
-	local cellsU, cellsV = CELLS_STUDS_U * scale, CELLS_STUDS_V * scale
-	local sweepU, sweepV = SWEEP_STUDS_U * scale, SWEEP_STUDS_V * scale
-	dome.CellsTexelU = cellsU / CELLS_PX_U
-	dome.CellsTexelV = cellsV / CELLS_PX_V
+	-- A tile as tall as the dome, so one bar climbs it at a time; its pixels square.
+	local sweepU, sweepV = radius * SWEEP_STUDS_U / SWEEP_STUDS_V, radius
 	dome.SweepTexelV = sweepV / SWEEP_PX_V
-	for _, texture in dome.Cells do
-		texture.StudsPerTileU = cellsU
-		texture.StudsPerTileV = cellsV
-	end
 	for _, texture in dome.Sweeps do
 		texture.StudsPerTileU = sweepU
 		texture.StudsPerTileV = sweepV
@@ -462,11 +450,15 @@ end
 local function placeGeometry(dome: TDome, radius: number, height: number, rimHeight: number)
 	local at = dome.At
 	local moved = at ~= dome.LastAt
-	if moved or math.abs(radius - dome.LastShellRadius) > 0.01 or math.abs(height - dome.LastShellHeight) > 0.01 then
+	local isSized = math.abs(radius - dome.LastShellRadius) > 0.01 or math.abs(height - dome.LastShellHeight) > 0.01
+	if isSized then
 		dome.LastShellRadius = radius
 		dome.LastShellHeight = height
 		dome.Shell.Size = Vector3.new(2 * radius, height, 2 * radius)
-		dome.Shell.CFrame = CFrame.new(at.X, at.Y + height * 0.5, at.Z)
+	end
+	if moved or isSized or dome.Turn ~= dome.LastTurn then
+		dome.LastTurn = dome.Turn
+		dome.Shell.CFrame = CFrame.new(at.X, at.Y + height * 0.5, at.Z) * CFrame.Angles(0, dome.Turn, 0)
 	end
 	if moved or math.abs(radius - dome.LastRimRadius) > 0.01 or math.abs(rimHeight - dome.LastRimHeight) > 0.005 then
 		dome.LastRimRadius = radius
@@ -480,16 +472,18 @@ end
 
 local function setLook(
 	dome: TDome,
-	shellTrans: number,
 	cellsTrans: number,
 	sweepTrans: number,
 	rimTrans: number,
 	flash: number,
 	lightBrightness: number
 )
-	if dome.LastShellTrans ~= shellTrans then
-		dome.LastShellTrans = shellTrans
-		dome.Shell.Transparency = shellTrans
+	-- The glass and the walls are one picture (the glass faint in its alpha): solid at rest, both fading together.
+	local look = dome.Look
+	local trans = math.clamp((cellsTrans - Tune.CELLS_TRANSPARENCY) / (1 - Tune.CELLS_TRANSPARENCY), 0.02, 1)
+	if dome.LastShellTrans ~= trans then
+		dome.LastShellTrans = trans
+		dome.Shell.Transparency = trans
 	end
 	if dome.LastRimTrans ~= rimTrans then
 		dome.LastRimTrans = rimTrans
@@ -501,14 +495,15 @@ local function setLook(
 		dome.Rim.Color = rimColor
 	end
 
-	local cellsColor = brightColor(dome.Color, Tune.CELLS_BRIGHT + flash * 1.1, flash * 0.65)
-	for _, texture in dome.Cells do
-		texture.Transparency = cellsTrans
-		texture.Color3 = cellsColor
+	if look then
+		local cellsColor = dome.Color:Lerp(WHITE, flash * 0.65)
+		look.Color = cellsColor
+		look.EmissiveTint = cellsColor
+		look.EmissiveStrength = Tune.GLOW + flash * Tune.GLOW_FLASH
 	end
 	local sweepColor = brightColor(dome.Color, Tune.SWEEP_BRIGHT + flash * 1.0, 0.2 + flash * 0.6)
+	dome.SweepTrans = sweepTrans
 	for _, texture in dome.Sweeps do
-		texture.Transparency = sweepTrans
 		texture.Color3 = sweepColor
 	end
 	if dome.LastLight ~= lightBrightness then
@@ -534,60 +529,90 @@ local function clearDome(dome: TDome)
 	if idx then swapRemove(active, idx) end
 end
 
+local function still(part: BasePart)
+	part.Anchored = true
+	part.CanCollide = false
+	part.CanQuery = false
+	part.CanTouch = false
+	part.CastShadow = false
+end
+
+-- The honeycomb a dome of `radius` wears, by the radius it is painted for.
+local function honeyFor(radius: number): number
+	local nearest = HONEY_SIZES[1]
+	for _, size in HONEY_SIZES do
+		-- By ratio: 40 is as far from 28 as from 56.
+		if math.abs(math.log(radius / size)) < math.abs(math.log(radius / nearest)) then nearest = size end
+	end
+	return nearest
+end
+
 -- ============================== Public API
+
+-- A shell with the honeycomb for `radius` painted on it and its scanline's four Textures, not yet in the world; nothing
+-- with no dome kit in the place.
+function domeFx.NewShell(radius: number): (BasePart?, SurfaceAppearance?, { Texture })
+	local template = templateOf() :: any
+	if not template then return nil, nil, {} end
+	local shell = template.Shell:Clone() :: BasePart
+	still(shell)
+	shell.Material = Enum.Material.SmoothPlastic
+	local look = template[`Honey{honeyFor(radius)}`]:Clone() :: SurfaceAppearance
+	look.Parent = shell
+	local sweeps = table.create(#SIDE_FACES)
+	for i, face in SIDE_FACES do
+		local texture = template.Sweep:Clone() :: Texture
+		texture.Face = face
+		texture.Parent = shell
+		sweeps[i] = texture
+	end
+	return shell, look, sweeps
+end
+
+-- How far gone the scanline is (0 to 1) with its bar at `share` of the shell's height: it is flat tiles on the four
+-- sides, which end 0.57 of the way up at their corners, so it fades out under there and is never cut.
+function domeFx.SweepFade(share: number): number
+	return math.clamp((share - Tune.SWEEP_FADE_FROM) / (Tune.SWEEP_FADE_TO - Tune.SWEEP_FADE_FROM), 0, 1)
+end
 
 -- Where domes and ripples live: outside Workspace.Arena so nothing aims at them except through `domes`.
 function domeFx.Folder(): Folder
 	return getFolder()
 end
 
--- Parks a tiny hidden copy of the Dome meshes and all three Texture tiles under the world so Roblox keeps them
--- uploaded in the GPU texture cache from join (PreloadAsync alone can evict unused textures before Wave 3).
+-- Keeps the dome's pieces in the scene from join: its rim and ripple parked far under the world, each honeycomb a ghost
+-- (ghostPictures) that Ready draws at full size before it is wanted.
 function domeFx.Warm()
 	if isWarmed then return end
 	local template = templateOf()
 	if not template then return end
 	isWarmed = true
-	local holder = Instance.new("Model")
-	holder.Name = "DomeWarm"
-	local parked = CFrame.new(0, -4400, 0)
-	for _, name in { "Shell", "Rim" } do
-		local src = template:FindFirstChild(name)
-		if not src or not src:IsA("BasePart") then continue end
-		local part = src:Clone()
-		part.Size = Vector3.one * 0.2
-		part.CFrame = parked
-		part.Anchored = true
-		part.CanCollide = false
-		part.CanQuery = false
-		part.CanTouch = false
-		part.CastShadow = false
-		if name == "Shell" then
-			for _, tileName in { "Cells", "Sweep", "Ripple" } do
-				local tile = template:FindFirstChild(tileName)
-				if tile and tile:IsA("Texture") then
-					local copy = tile:Clone()
-					copy.Face = Enum.NormalId.Front
-					copy.Parent = part
-				end
-			end
-		end
-		part.Parent = holder
+	for _, size in HONEY_SIZES do
+		local shell = domeFx.NewShell(size)
+		if shell then ghostPictures.Keep(`Honey{size}`, shell) end
 	end
-	holder.Parent = domeFx.Folder()
+	local rim = template:FindFirstChild("Rim")
+	if not rim or not rim:IsA("BasePart") then return end
+	local part = rim:Clone()
+	local ripple = template:FindFirstChild("Ripple")
+	if ripple and ripple:IsA("Texture") then ripple:Clone().Parent = part end
+	part.Name = "DomeWarm"
+	part.Size = Vector3.one * 0.2
+	part.CFrame = CFrame.new(0, -4400, 0)
+	still(part)
+	part.Parent = domeFx.Folder()
 end
 
--- Stands a new dome described by `spec` (At, Radius, optional Key, Color, ShellColor, Parent, Register).
+-- A dome of `radius` goes up within `seconds`: its honeycomb streams in, unseen, until then.
+function domeFx.Ready(radius: number, seconds: number)
+	domeFx.Warm()
+	ghostPictures.Draw(`Honey{honeyFor(radius)}`, seconds)
+end
+
+-- Stands a new dome described by `spec` (At, Radius, optional Key, Color, Parent, Register).
 function domeFx.New(spec: TDomeSpec): TDome
 	local template = templateOf()
 	local color = spec.Color or DEFAULT_COLOR
-	local shellColor: Color3
-	if spec.ShellColor then
-		shellColor = spec.ShellColor
-	else
-		local h, s, v = color:ToHSV()
-		shellColor = Color3.fromHSV(h, math.min(s * 1.1, 1), v * 0.62)
-	end
 	local radius = math.max(spec.Radius, 1)
 	local at = spec.At
 	local isSilent = spec.IsSilent == true
@@ -597,64 +622,33 @@ function domeFx.New(spec: TDomeSpec): TDome
 
 	local shell: BasePart
 	local rim: BasePart
-	local cells: { Texture } = {}
+	local look: SurfaceAppearance? = nil
 	local sweeps: { Texture } = {}
 
 	if template then
-		local shellTemplate = template:FindFirstChild("Shell") :: BasePart
-		local rimTemplate = template:FindFirstChild("Rim") :: BasePart
-		shell = shellTemplate:Clone()
-		rim = rimTemplate:Clone()
-		local cellsTile = template:FindFirstChild("Cells")
-		local sweepTile = template:FindFirstChild("Sweep")
-		if cellsTile and cellsTile:IsA("Texture") then
-			for _, face in ALL_FACES do
-				local tex = cellsTile:Clone()
-				tex.Face = face
-				tex.Parent = shell
-				cells[#cells + 1] = tex
-			end
-		end
-		if sweepTile and sweepTile:IsA("Texture") then
-			for _, face in SIDE_FACES do
-				local tex = sweepTile:Clone()
-				tex.Face = face
-				tex.Parent = shell
-				sweeps[#sweeps + 1] = tex
-			end
-		end
+		local made, madeLook, madeSweeps = domeFx.NewShell(radius)
+		shell, look, sweeps = made :: BasePart, madeLook, madeSweeps
+		rim = (template:FindFirstChild("Rim") :: BasePart):Clone()
 	else
 		local fallbackShell = Instance.new("Part")
-		fallbackShell.Name = "Shell"
 		fallbackShell.Shape = Enum.PartType.Ball
 		fallbackShell.Material = Enum.Material.ForceField
+		still(fallbackShell)
 		shell = fallbackShell
 		local fallbackRim = Instance.new("Part")
-		fallbackRim.Name = "Rim"
 		fallbackRim.Shape = Enum.PartType.Cylinder
 		rim = fallbackRim
 	end
 
 	shell.Name = "Shell"
-	shell.Color = shellColor
-	shell.Material = if template then Enum.Material.SmoothPlastic else Enum.Material.ForceField
-	shell.Transparency = Tune.SHELL_TRANSPARENCY
-	shell.Anchored = true
-	shell.CanCollide = false
-	shell.CanQuery = false
-	shell.CanTouch = false
-	shell.CastShadow = false
+	shell.Color = color
 	shell.Parent = model
 
+	still(rim)
 	rim.Name = "Rim"
 	rim.Color = color
 	rim.Material = Enum.Material.Neon
 	rim.Transparency = Tune.RIM_TRANSPARENCY
-	rim.Anchored = true
-	rim.CanCollide = false
-	rim.CanQuery = false
-	rim.CanTouch = false
-	rim.CastShadow = false
 	rim.Parent = model
 
 	local light = Instance.new("PointLight")
@@ -670,24 +664,21 @@ function domeFx.New(spec: TDomeSpec): TDome
 		At = at,
 		Radius = radius,
 		Color = color,
-		ShellColor = shellColor,
 		SparkColor = sparkSequence(color),
 		IsSilent = isSilent,
 		Model = model,
 		Shell = shell,
 		Rim = rim,
 		Light = light,
-		Cells = cells,
+		Look = look,
 		Sweeps = sweeps,
-		CellsTexelU = 0.2,
-		CellsTexelV = 0.2,
 		SweepTexelV = 0.2,
-		CellU = 0,
-		CellV = 0,
+		Turn = 0,
 		SweepV = 0,
-		LastCellU = -1,
-		LastCellV = -1,
+		LastTurn = -1,
 		LastSweepV = -1,
+		SweepTrans = 1,
+		LastSweepTrans = -1,
 		BornAt = clock,
 		BurstAt = nil,
 		WarnLeft = nil,
@@ -711,7 +702,7 @@ function domeFx.New(spec: TDomeSpec): TDome
 	applyTileSizes(dome, radius)
 	local startRadius = radius * Tune.RISE_FROM
 	placeGeometry(dome, startRadius, startRadius, Tune.RIM_HEIGHT)
-	setLook(dome, 0.4, 0.08, 0, 0, 1, 0.35)
+	setLook(dome, 0.08, 0, 0, 1, 0.35)
 	model.Parent = spec.Parent or getFolder()
 
 	active[#active + 1] = dome
@@ -864,21 +855,8 @@ end
 -- ============================== Per-frame step
 
 local function stepUv(dome: TDome, dt: number, sweepBoost: number)
-	dome.CellU = (dome.CellU + dt * Tune.CELLS_SPEED_U) % CELLS_PX_U
-	dome.CellV = (dome.CellV + dt * Tune.CELLS_SPEED_V) % CELLS_PX_V
+	dome.Turn = (dome.Turn + dt * Tune.TURN_SPEED) % (2 * math.pi)
 	dome.SweepV = (dome.SweepV + dt * Tune.SWEEP_SPEED_V * sweepBoost) % SWEEP_PX_V
-
-	local cellU = math.floor(dome.CellU)
-	local cellV = math.floor(dome.CellV)
-	if cellU ~= dome.LastCellU or cellV ~= dome.LastCellV then
-		dome.LastCellU, dome.LastCellV = cellU, cellV
-		local offU = cellU * dome.CellsTexelU
-		local offV = -cellV * dome.CellsTexelV
-		for _, texture in dome.Cells do
-			texture.OffsetStudsU = offU
-			texture.OffsetStudsV = offV
-		end
-	end
 
 	local sweepV = math.floor(dome.SweepV)
 	if sweepV ~= dome.LastSweepV then
@@ -886,6 +864,14 @@ local function stepUv(dome: TDome, dt: number, sweepBoost: number)
 		local offV = -sweepV * dome.SweepTexelV
 		for _, texture in dome.Sweeps do
 			texture.OffsetStudsV = offV
+		end
+	end
+	local fade = domeFx.SweepFade(sweepV / SWEEP_PX_V)
+	local trans = math.round((dome.SweepTrans + (1 - dome.SweepTrans) * fade) * 40) / 40
+	if trans ~= dome.LastSweepTrans then
+		dome.LastSweepTrans = trans
+		for _, texture in dome.Sweeps do
+			texture.Transparency = trans
 		end
 	end
 end
@@ -905,7 +891,6 @@ local function stepDome(dome: TDome, dt: number)
 		local flash = math.max(1 - u * 3.5, 0)
 		setLook(
 			dome,
-			Tune.SHELL_TRANSPARENCY + (1 - Tune.SHELL_TRANSPARENCY) * fade,
 			Tune.CELLS_TRANSPARENCY + (1 - Tune.CELLS_TRANSPARENCY) * fade,
 			Tune.SWEEP_TRANSPARENCY + (1 - Tune.SWEEP_TRANSPARENCY) * fade,
 			Tune.RIM_TRANSPARENCY + (1 - Tune.RIM_TRANSPARENCY) * fade,
@@ -958,7 +943,6 @@ local function stepDome(dome: TDome, dt: number)
 		dome.LastLookKey = lookKey
 		setLook(
 			dome,
-			math.clamp(Tune.SHELL_TRANSPARENCY - riseFlash * 0.32 + dip * 0.4, 0.3, 0.96),
 			math.clamp(Tune.CELLS_TRANSPARENCY - flash * 0.26 + dip, 0.04, 0.85),
 			math.clamp(Tune.SWEEP_TRANSPARENCY - flash * 0.12 + dip * 0.5, 0, 0.7),
 			math.clamp(Tune.RIM_TRANSPARENCY - flash * 0.16 + dip * 0.6, 0, 0.7),

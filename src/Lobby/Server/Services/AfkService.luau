@@ -14,6 +14,7 @@ local NetworkMeta = require(ServerScriptService.GlobalServer.NetworkMeta)
 local AnalyticsEventsService = require(ServerScriptService.GlobalServer.Services.AnalyticsEventsService)
 local DatabaseService = require(ServerScriptService.GlobalServer.Services.DatabaseService)
 local ShopService = require(ServerScriptService.GlobalServer.Services.ShopService)
+local VisitsService = require(ServerScriptService.GlobalServer.Services.VisitsService)
 local LobbyService = require(script.Parent.LobbyService)
 local AfkCore = require(ReplicatedStorage.Shared.Core.AfkCore)
 local ConfigsCore = require(ReplicatedStorage.GlobalShared.Core.ConfigsCore)
@@ -141,7 +142,10 @@ local function move(player: Player, placeId: number, data: { [string]: any }?): 
 	local options = Instance.new("TeleportOptions")
 	if data then options:SetTeleportData(data) end
 	local ok, err = pcall(TeleportService.TeleportAsync, TeleportService, placeId, { player }, options)
-	if ok then return true end
+	if ok then
+		VisitsService.MarkSent(player, if placeId == EPlaceIds.Lobby then "lobby" else "AFK world")
+		return true
+	end
 
 	moving[player] = nil
 	warn(`[AfkService] teleport for {player.Name} failed: {err}`)

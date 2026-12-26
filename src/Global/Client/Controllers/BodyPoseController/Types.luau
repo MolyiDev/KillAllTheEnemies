@@ -140,6 +140,8 @@ export type TRig = {
 	HeadNod: number,
 	-- What it is drinking (nil: nothing).
 	Drink: TDrink?,
+	-- How much of the whole body is acted by something else (BodyPoseController.ActedOf), 0 to 1.
+	Acted: number,
 	-- A stance something has the whole body take (BodyPoseController.Stance: a charge's head-down lean): the chest's
 	-- lean (+ back), the torso's drop (studs, at an avatar's own size) and the head's nod (+ up), each sprung toward
 	-- what was asked (Want), on top of everything else.

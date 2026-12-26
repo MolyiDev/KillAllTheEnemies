@@ -583,6 +583,8 @@ local function keyCap(spec: TSpec, lit: () -> number, scale: () -> number, props
 					BackgroundTransparency = 1,
 					FontFace = Font.Display,
 					TextSize = math.round(size * 0.62),
+					-- A key's name, never translated.
+					AutoLocalize = false,
 					Text = Components.KeyLabel(spec.Key),
 					TextColor3 = Palette.Ink,
 					ZIndex = 4,
@@ -1198,7 +1200,7 @@ function WorldPrompt.Show(prompt: ProximityPrompt, picture: string?, placement: 
 		if prompt.HoldDuration > 0 then SoundsCore.PlayClick() end
 	end)
 
-	local resize = Workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(function()
+	local stopResize = Theme.OnScreenChanged(function()
 		scale(Theme.HudScale(Workspace.CurrentCamera.ViewportSize.Y))
 	end)
 
@@ -1207,7 +1209,7 @@ function WorldPrompt.Show(prompt: ProximityPrompt, picture: string?, placement: 
 		if isHidden then return end
 		isHidden = true
 		tl.Leave(UiClock.Now())
-		resize:Disconnect()
+		stopResize()
 		holdBegan:Disconnect()
 		holdEnded:Disconnect()
 		triggered:Disconnect()

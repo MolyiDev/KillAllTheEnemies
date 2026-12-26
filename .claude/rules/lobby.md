@@ -20,6 +20,10 @@ Maps.md 15) and `DropBayController` draws their pods and plays the launch
 has the rest (the sky: `SkyController`, never a second Sky, SunRays or Atmosphere; leaderboards and champions' crowns, the range's
 dummies, the SHOP's theatre, the offer card, ORDERS, the free rewards).
 
+- **Nothing teleports a player who has just joined before `LobbyTutorialService.WaitReadyAsync(player)`** (their client says
+  its loading screen is drawn): one sent on while it still starts can freeze for good on a blank cover, and
+  `playerPresence` alone lets that happen. A new teleport is `TeleportAsync` (`ReservedServerId`), never
+  `TeleportToPrivateServer` (Architecture.md, "A new player's way in").
 - **The lobby has no `Workspace.Arena`**, and `sightCast` with no params casts at the arena: a client that needs the
   lobby's floor or walls casts with params including `Workspace.Lobby` (`stepFx`, `WhipController`,
   `RangeCore.SightParams`).
@@ -47,4 +51,7 @@ player to another server before Roblox's 20-minute kick. Architecture.md, The AF
   renders and rebuilds it offline (`preview.py dump` / `render`, the range's, the leaderboards room's and the show
   rooms' generators). Read `Maps.md` section 9 before changing anything there, and after any change run the audit
   on the Lobby and the AFK place (`tools/lobby/audit.py lobby|afk`, Maps.md 16: slits onto the planet, glows past
-  their plates, lines short of their corners, arrows off their floors; the user finds the rest by eye).
+  their plates, lines short of their corners, arrows off their floors), and `tools/lobby/see_through.py` on a dump (slits in walls' corners and ceilings, which the audit cannot see); the user finds the rest by eye.
+- **The Lobby and the AFK place stream with `Workspace.StreamingMinRadius` at 1024** (set in Studio, in no script or project file), so nothing of them is
+  ever let go. At its default, 64, a phone short of memory threw `Workspace.Lobby.BlackMarket` out whole (5,613 instances, Atomic) and took it back, over
+  and over: one 930 ms frame each time, in whatever the player was doing (`Replicator GC Job > Part/Model Removals`, performance/bench/LOOP.md).

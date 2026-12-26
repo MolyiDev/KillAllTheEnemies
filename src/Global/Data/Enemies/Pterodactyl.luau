@@ -38,11 +38,12 @@ local data: TData.TEnemy = {
 	Attacks = {
 		{
 			Kind = "Pounce",
-			Range = 26,
+			-- Past where a runner (22 studs a second) is as it lands: nearer, it could never be thrown ahead of one.
+			Range = 38,
 			MinRange = 6,
 			Delay = 1.25,
 			-- Longer than the stun and the climb back up, so it never dives again from the floor.
-			Cooldown = 4.2,
+			Cooldown = 7,
 			DamageScale = 1.5,
 			Radius = 5,
 			AtTarget = true,

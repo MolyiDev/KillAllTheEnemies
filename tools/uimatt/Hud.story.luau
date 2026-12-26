@@ -7,7 +7,7 @@
 -- slots after it (Bought: four at rest, the second a stack of three, BoughtFull: nine, BoughtGot: a fifth flying in,
 -- BoughtStack: a copy of the third flying onto it, BoughtUsed: the third cast and the row closing up, BoughtStackUsed: a
 -- copy cast off the stack, BoughtLast: the only one cast and the gun back in the middle, BoughtDenied) and the squad's
--- announcements (Nuke, Heal, Revive, Joined, and BossNuke under a boss's bar with a long name), a bought Gold pack (GoldPack, GoldPackBig), the Gold counter fed by kills (Coins, and
+-- announcements (Nuke, Heal, Revive, Joined, two players' lucky daps DapSuper and DapMega, and BossNuke under a boss's bar with a long name), a bought Gold pack (GoldPack, GoldPackBig), the Gold counter fed by kills (Coins, and
 -- CoinsBig for a big streak), a wave's pay (WavePay), Gold spent (Spend) and a purchase refused for want of it (Broke),
 -- CHARGE NOW bought (UltBought from 62%,
 -- UltBoughtEmpty from nothing), CHARGE NOW coming in as wave 11 starts (ChargeArrive) and going as the meter fills
@@ -54,8 +54,9 @@
 -- The run's mission (MissionPanel): Mission (its plate lands with its banner, then opens on a pair of crystals as they
 -- fall), MissionBroken (the pair shot down, one broken and then the other: its count punched, and it closes) and
 -- MissionDone (the last one: DONE! and the pods' banner); RexAmbush, RexCracked and RexGone (the T-Rex's: he comes for his
--- back's armor and is shot, it cracks, or he goes under with it whole), and on the boss's bar BossArmor, BossArmorBreak and
--- BossHeart (his segments named, two of them cracked; his back breaking off; only his heart left); DrillFuel (the drill's plate: this player walks into its ring
+-- back's armor and is shot, it cracks, or he goes under with it whole), and on the boss's bar BossArmor, BossArmorArrive,
+-- BossArmorCrack, BossArmorBreak and BossHeart (two of his pieces cracked, still, and as he comes on; his head cracking at
+-- half; his back breaking off; only his heart left); DrillFuel (the drill's plate: this player walks into its ring
 -- and its fuel climbs, bitten the while) and DrillDown (bitten down, then repaired from inside its ring).
 -- The Crusher's own panel (CrusherPanel): Crusher (it lands, charges as the crowd under it climbs, is armed: SHOOT IT!,
 -- and slams, a pip lit and its Gold rolled up), CrusherDone (its last slam: ALL CRUSHED!, the banner where it stood) and
@@ -176,6 +177,7 @@ local OrderToast = require(hud.OrderToast)
 local Toast = require(hud.Toast)
 local BarJuice = require(hud.BarJuice)
 local BossBar = require(hud.BossBar)
+local BossArmorArt = require(hud.BossArmorArt)
 -- GOOBER's line over the HUD (Goober): the dialogue's radio, GOOBER's face and the room the toast makes for it.
 local GooberBench = {
 	Radio = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Radio),
@@ -219,6 +221,7 @@ local SWAPS = {
 	[Icons.Pictures.CritDamage.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures29.png",
 	[Icons.Pictures.Horseshoe.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures30.png",
 	[Icons.IMAGE] = ROOT .. "Icons.png",
+	[BossArmorArt.IMAGE] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/boss_armor/Armor.png",
 	[Icons.PANEL_TEXTURE] = ROOT .. "PanelTexture.png",
 	[Icons.SHOWCASE] = ROOT .. "Showcase.png",
 	[Icons.MEDAL] = ROOT .. "Medal.png",
@@ -273,6 +276,8 @@ local DEEDS = {
 	BossNuke = { Kind = "Nuke", Name = "Dragonslayer_99_XxX", Count = 740 },
 	Heal = { Kind = "Heal", Name = "Molyi", Count = 0 },
 	Revive = { Kind = "Revive", Name = "Molyi", Count = 0 },
+	DapSuper = { Kind = "DapSuper", Name = "MOLYI + TEX", Count = 0 },
+	DapMega = { Kind = "DapMega", Name = "MOLYI + TEX", Count = 0 },
 	Joined = { Kind = "Joined", Name = "Dragonslayer99", Count = 0 },
 }
 
@@ -505,6 +510,8 @@ local function state(phase: string, moment: string)
 			Treasure = source(nil),
 			Event = source(nil),
 			Armor = source(nil),
+			CrackedAt = { source(math.huge), source(math.huge), source(math.huge), source(math.huge) },
+			Standing = source(0),
 			Escaped = source(false),
 			Seconds = source(-1),
 			IsDigging = source(false),
@@ -879,6 +886,8 @@ return {
 			"Heal",
 			"Revive",
 			"Joined",
+			"DapSuper",
+			"DapMega",
 			"HealthBuy",
 			"HealthMaxed",
 			"Boss",
@@ -889,6 +898,8 @@ return {
 			"BossOwned",
 			"BossShield",
 			"BossArmor",
+			"BossArmorArrive",
+			"BossArmorCrack",
 			"BossArmorBreak",
 			"BossHeart",
 			"Way",
@@ -2144,7 +2155,12 @@ return {
 		-- In WayFull the way fills a second in, and the boss comes on as RoundService brings it.
 		local wayFullAt = MOMENT_AT + 1 + RoundCore.BOSS_ARRIVE_SECONDS
 		local bossAt = startedAt
-			+ (if moment == "BossArrive" then MOMENT_AT elseif moment == "WayFull" then wayFullAt else -5)
+			+ (
+				if moment == "BossArrive" or moment == "BossArmorArrive"
+					then MOMENT_AT
+					elseif moment == "WayFull" then wayFullAt
+					else -5
+			)
 		-- The way: 400 bodies, kills coming in batches ten times a second, as the server sends them.
 		local function wayKills(t: number): number
 			local batches = math.max(math.floor((t - MOMENT_AT) * 10), 0)
@@ -2165,6 +2181,11 @@ return {
 			end
 			if moment == "BossArmor" then return 0.93, 0.05 end
 			if moment == "BossHeart" then return 0.17, 0.5 end
+			if moment == "BossArmorArrive" then return 1, 0 end
+			-- His head cracks at half: a stream of hits past it.
+			if moment == "BossArmorCrack" then
+				return 0.4 - 0.006 * math.clamp(math.floor((t - MOMENT_AT) * 10), 0, 14), 0.4
+			end
 			-- His back breaks off: a stream of hits past its line.
 			if moment == "BossArmorBreak" then
 				local share = 0.53 - 0.006 * math.clamp(math.floor((t - MOMENT_AT) * 10), 0, 12)
@@ -2391,7 +2412,7 @@ return {
 				and not (moment == "BossFall" and t >= MOMENT_AT + 0.6)
 			local share, mine = bossShare(t)
 			seen.DataId = if isUp then 1 else 0
-			local isRex = moment == "BossArmor" or moment == "BossArmorBreak" or moment == "BossHeart"
+			local isRex = string.sub(moment, 1, 9) == "BossArmor" or moment == "BossHeart"
 			seen.Name = if not isUp then "" elseif isRex then "Crystal T-Rex" else "The Cove King"
 			seen.Cracked = if isRex then 2 else nil
 			seen.Share = if isUp then share else 0
@@ -2432,6 +2453,9 @@ return {
 			-- Up before the story began: its arrival is long over.
 			if isUp and bossAt < startedAt and hudState.Boss.AppearedAt() > bossAt then
 				hudState.Boss.AppearedAt(bossAt)
+				for _, crackedAt in hudState.Boss.CrackedAt do
+					if crackedAt() < math.huge then crackedAt(bossAt) end
+				end
 			end
 			local isLongUp = (isTreasureMoment and moment ~= "Treasure")
 				or moment == "TotemBroken"

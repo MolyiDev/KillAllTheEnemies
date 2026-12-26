@@ -25,6 +25,9 @@ local Tune = table.freeze({
 	MIDDLE = Vector3.new(178, 1695, 0),
 	-- Degrees a second the painted sky turns about the world's up.
 	SKY_TURN = 0.3,
+	-- And the steps it is written in, under a pixel of a 1080 screen (0.065 degrees): each write has the engine work the
+	-- sky and its reflections out again, 1 ms of a phone's every frame.
+	SKY_STEP = 0.04,
 	-- The shells' size (studs across; a part's limit is 2048) and how far in front of them the giant and the moon hang.
 	SHELL = 2000,
 	BODY_AT = 800,
@@ -156,6 +159,10 @@ local shot: TShot? = nil
 local nextShotAt = 0
 local rocksAt = 0
 local heartShown = 0
+local skyShown = -1
+-- What moves with the eye, moved in one call a frame.
+local moveParts: { BasePart } = {}
+local moveFrames: { CFrame } = {}
 local clock = 0
 local random = Random.new(Tune.SEED)
 
@@ -324,11 +331,18 @@ local function step(dt: number)
 	if MissionMapController.IsOpen() then return end
 	local eye = Workspace.CurrentCamera.CFrame
 	local off = eye.Position - middle
-	if sky then sky.SkyboxOrientation = Vector3.new(0, (clock * Tune.SKY_TURN) % 360, 0) end
+	local turned = math.floor(clock * Tune.SKY_TURN / Tune.SKY_STEP)
+	if sky and turned ~= skyShown then
+		skyShown = turned
+		sky.SkyboxOrientation = Vector3.new(0, turned * Tune.SKY_STEP % 360, 0)
+	end
 
 	local breath = math.sin(clock * 2 * math.pi / Tune.TWINKLE)
+	local count = 0
 	for _, shell in shells do
-		shell.Part.CFrame = CFrame.Angles(0, math.rad(clock * shell.Turn % 360), 0) + middle + off * shell.Follow
+		count += 1
+		moveParts[count] = shell.Part
+		moveFrames[count] = CFrame.Angles(0, math.rad(clock * shell.Turn % 360), 0) + middle + off * shell.Follow
 		if shell.Breath == 0 then continue end
 		local clear = math.round((0.5 + 0.5 * breath * shell.Breath) * Tune.TWINKLE_CLEAR * 25) / 25
 		if clear == shell.Clear then continue end
@@ -346,16 +360,19 @@ local function step(dt: number)
 		local at = eye.Position + (body.Toward * Tune.BODY_AT - off * (1 - body.Follow)) * fit
 		-- Each is seen from its +Z.
 		local frame = CFrame.lookAlong(at, body.Toward)
-		body.Part.CFrame = frame
-		body.Glow.CFrame = frame
 		local moving = body.Moving
-		body.Extra.CFrame = frame
+		moveParts[count + 1], moveFrames[count + 1] = body.Part, frame
+		moveParts[count + 2], moveFrames[count + 2] = body.Glow, frame
+		moveParts[count + 3] = body.Extra
+		moveFrames[count + 3] = frame
 			* CFrame.new(moving.Way * breathOf(moving.Breath) * fit)
 			* moving.Tip
 			* CFrame.Angles(0, math.rad(clock * moving.Spin % 360), 0)
+		count += 3
 		local surface = body.Surface
 		if surface and hasBeaten then surface.EmissiveStrength = heart end
 	end
+	Workspace:BulkMoveTo(moveParts, moveFrames, Enum.BulkMoveMode.FireCFrameChanged)
 
 	rocksAt += dt
 	if rocksAt >= 1 / Tune.ROCK_RATE then

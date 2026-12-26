@@ -90,6 +90,8 @@ local PASSIVES: { [TData.TPassiveKind]: Types.TPassive } = table.freeze({
 local Tune = table.freeze({
 	-- A cast is accepted this much early against its cooldown: the caster's client counts it down on its own clock.
 	COOLDOWN_TOLERANCE = 0.9,
+	-- A meter this near full is full: its charge goes out rounded (f32), and the client must never read full first.
+	CHARGE_TOLERANCE = 0.001,
 })
 
 type TLoadout = {
@@ -103,7 +105,7 @@ type TLoadout = {
 	CastAt: { [number]: number },
 	-- Casts each slot has paid for this run: its price (AbilitiesCore.CastCost).
 	Casts: { number },
-	-- Kills banked toward the ultimate.
+	-- What the kills have charged the ultimate so far, against its ChargeKills.
 	Charge: number,
 	-- On a quick field: the slots whose last cast is not done yet, and when the ultimate's meter fills again (nil: it
 	-- is not waiting).
@@ -120,6 +122,8 @@ AbilityService.RunClass = nil :: number?
 -- (player, ability, isUltimate, root) A cast went out, paid and its kind told: what a cast sets off beside it (a
 -- relic's).
 AbilityService.OnCast = Signal.new()
+-- (player, pose) A player's Decoy stands and does that pose or dance (a decoyPose name).
+AbilityService.OnDecoyStood = Decoy.OnStood
 
 local loadouts: { [Player]: TLoadout } = {}
 -- Each player's bought abilities on the hotbar (AbilitiesCore.CHARGED_SLOT on): a slot an ability, its copies stacked in
@@ -390,16 +394,18 @@ function AbilityService.CanFillUltimate(player: Player): boolean
 	return loadout.Charge < chargeKillsOf(player, loadout)
 end
 
--- Kills fill the meter, a volley at a time (`killerPlayer`'s `count` bodies). Not while the ultimate is out: it would
--- refill itself. Never on a quick field, whose meter fills by itself.
-function AbilityService.Killed(killerPlayer: Player?, count: number)
+-- Kills fill the meter, a volley at a time: `charge` is what `killerPlayer`'s are worth together (the match's
+-- RoundCore.GetUltimateCharge: an ability's more than a gun's, each less in later waves). Not while the ultimate is out:
+-- it would refill itself. Never on a quick field, whose meter fills by itself.
+function AbilityService.Killed(killerPlayer: Player?, charge: number)
 	local field = Field.Current
 	if not killerPlayer or not field or field.QuickSeconds then return end
 	local loadout = loadoutOf(killerPlayer)
 	if isOut(killerPlayer, ultimateOf(loadout)) then return end
 	local needed = chargeKillsOf(killerPlayer, loadout)
 	if loadout.Charge >= needed then return end
-	loadout.Charge = math.min(loadout.Charge + count, needed)
+	local filled = loadout.Charge + charge
+	loadout.Charge = if filled >= needed - Tune.CHARGE_TOLERANCE then needed else filled
 	sendState(killerPlayer, loadout)
 end
 

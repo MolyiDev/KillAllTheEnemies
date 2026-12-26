@@ -466,6 +466,8 @@ local function stepHeld(id: number, silk: TSilk, dt: number)
 	end
 end
 
+BentMiner.Warm = silkLine.WarmFight
+
 function BentMiner.Step(dt: number)
 	silkLine.Step(dt)
 	for id, silk in silks do

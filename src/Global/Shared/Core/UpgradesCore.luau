@@ -37,8 +37,9 @@ UpgradesCore.POD_MOST_HANDS = 12
 UpgradesCore.POD_COOL_SECONDS = 25
 -- Seconds after the last hand is picked before it takes off, so the last card's flight is seen.
 UpgradesCore.POD_LEAVE_SECONDS = 1.6
--- Studs (flat, from its middle) a player picks from: its prompts reach a little past its faces.
-UpgradesCore.POD_REACH = 14
+-- Studs (flat, from its middle) a player picks from: a little past its prompts' own reach (upgradePodShow's
+-- PROMPT_REACH, 17.5 out at most), so a press at their edge is never refused.
+UpgradesCore.POD_REACH = 18
 -- Studs across its foot: the nav grid's wall and the floor that must be clear to land on.
 UpgradesCore.POD_RADIUS = 5
 -- Its dome: raised as its power comes on (game seconds after it lands), DOME_RADIUS studs round its middle, so every
@@ -51,6 +52,10 @@ UpgradesCore.POD_DOME_RADIUS = 28
 UpgradesCore.REROLL_PRICE = 50
 -- Armor never takes off more than this share of a blow.
 UpgradesCore.MAX_ARMOR = 0.6
+-- Lifesteal heals for this many kills a second at most, whatever each heals: an ultimate's 25 at once gave the whole bar
+-- back, and a run through the crowd at wave 29 healed all it lost (Balance.md section 9). Its two descriptions
+-- (Data/Upgrades/Lifesteal, Data/Relics/Leech) say the number: change them together.
+UpgradesCore.LIFESTEAL_KILLS = 2
 -- Discount never takes off more than this share of an ability's price.
 UpgradesCore.MAX_DISCOUNT = 0.5
 -- Speed never adds more than this share to the walk (22 to 30.8 studs a second): the boss warnings are measured
@@ -103,7 +108,7 @@ function UpgradesCore.Cost(gold: number, discount: number): number
 	return math.floor(gold * (1 - math.min(discount, UpgradesCore.MAX_DISCOUNT)) + 0.5)
 end
 
--- The kills an ultimate needs after Overcharge, whole since the meter counts kills.
+-- The charge an ultimate needs after Overcharge, in whole kills (TAbility.ChargeKills).
 function UpgradesCore.ChargeKills(kills: number, overcharge: number): number
 	return math.ceil(kills / (1 + overcharge))
 end

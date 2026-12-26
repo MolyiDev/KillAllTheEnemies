@@ -8,7 +8,8 @@
 -- Moment: Rest (the host alone, Break the Crystals on Normal, a party of 4, Hard open, Nightmare next), Locked (Hard
 -- next, the first boss not killed yet), Unlock (Hard's padlock gives and Nightmare says what it asks), UnlockTwo (Hard,
 -- then Nightmare), UnlockEnter (the screen coming in with an unlock to play), Sealed (every rung past Hard untold: `--actions` presses Hell), Turn
--- (to the drill, whose ladder is untouched), Story (Bravo's page with the drill not finished), StoryBoss (only its boss left), Buy (the drill's page a
+-- (to the drill, whose ladder is untouched), Story (Bravo's page with the drill not finished), StoryBoss (only its boss left),
+-- Closed (his page, switched off live), Buy (the drill's page a
 -- level short of it, for sale), Bought (the same, paid for: it unlocks and CREATE comes of the price), OpenEnter (the
 -- screen coming in with a mission reached to unlock), Enter (the screen coming in), Pick (a mission not open yet put on the
 -- page), Difficulty (Hell picked, every one open), Size (a party of 2), Access (friends), Join (a friend sits down), Votes (two friends vote, one changes their mind, both agree), Guest
@@ -22,6 +23,7 @@ local BakedLooks = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Ba
 local Icons = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Icons)
 local MapsCore = require(ReplicatedStorage.GlobalShared.Core.MapsCore)
 local MissionsCore = require(ReplicatedStorage.GlobalShared.Core.MissionsCore)
+local SwitchesCore = require(ReplicatedStorage.GlobalShared.Core.SwitchesCore)
 local PadsCore = require(ReplicatedStorage.Shared.Core.PadsCore)
 local EEquipmentIds = require(ReplicatedStorage.Types.Enums.Data.EEquipmentIds)
 local Party = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.LobbyController.Party)
@@ -72,7 +74,7 @@ end
 local HEADS = { "Molyi", "BananaLord", "Luna", "Fartshot" }
 local MOMENT_AT = 0.2
 -- The mission on the page as a moment starts, where it is not the first.
-local FIRST = { Story = 4, StoryBoss = 4, Buy = 2, Bought = 2, OpenEnter = 2 }
+local FIRST = { Story = 4, StoryBoss = 4, Closed = 4, Buy = 2, Bought = 2, OpenEnter = 2 }
 
 local function swapImages(root: Instance)
 	-- On every change of Image too: a picture that follows a pick changes its id rather than being made again.
@@ -113,6 +115,7 @@ return {
 			"Turn",
 			"Story",
 			"StoryBoss",
+			"Closed",
 			"Buy",
 			"Bought",
 			"OpenEnter",
@@ -131,17 +134,7 @@ return {
 	},
 	story = function(props)
 		local moment = props.controls.Moment()
-		-- As if every mission were in the game and had its product.
-		local lockOf = MissionsCore.LockOf
-		MissionsCore.LockOf = function(mission, standing)
-			local gate = MissionsCore.GateOf(mission)
-			local isStory = moment == "Story" or moment == "StoryBoss"
-			if isStory and gate and MissionsCore.LeftOf(gate, standing) then return "Story" end
-			return lockOf(mission, standing)
-		end
-		MissionsCore.PriceFor = function(mission, standing)
-			return if MissionsCore.LockOf(mission, standing) == "Level" then MissionsCore.ROBUX[mission.Name] else nil
-		end
+		SwitchesCore.Set((if moment == "Closed" then { Missions = { Bravo = true } } else {}) :: any)
 		local start = os.clock()
 		local at = start + MOMENT_AT
 		local isGuest = moment == "Guest"

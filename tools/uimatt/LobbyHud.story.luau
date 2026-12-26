@@ -148,6 +148,8 @@ return {
 			"Rest",
 			"Enter",
 			"LevelUp",
+			-- An emote won and not seen: CHARACTER wears "!".
+			"NewEmote",
 			"XpFed",
 			"Gems",
 			"Fed",
@@ -223,6 +225,8 @@ return {
 			IndexCount = source(before[2]),
 			CanUpgradeWeapons = source(before[3] > 0),
 			CanUpgradeClasses = source(before[4] > 0),
+			HasNewCosmetic = source(moment == "NewEmote"),
+			HasNewPiece = source(false),
 			CanBrew = source(before[1] > 0),
 			-- The level plate's "!": rewards wait whenever orders do.
 			LevelsReady = source(if before[1] > 0 then 3 else 0),

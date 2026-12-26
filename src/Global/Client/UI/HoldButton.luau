@@ -1,15 +1,22 @@
 -- A press held until it fills, the one way anything is held (HOLD TO SKIP under a scene, HOLD TO CLOSE on the save's
 -- notice): the clock that fills as it is held, ticking up, and drains back once let go short; and what a button wears
 -- for it, a white wash over its face with a bar along its bottom as it fills, then a flash and a ring as it goes
--- through. The owner steps the clock on its frame and says what a press that went through does (OnDone).
+-- through. The owner steps the clock on its frame and says what a press that went through does (OnDone). Its words name
+-- the key where it is said, HOLD [SPACE] TO SKIP (Words).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
+local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
+local KeyWords = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.KeyWords)
+local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
+local Pad = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Pad)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local uiSounds = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.uiSounds)
 
 local create = vide.create
+local derive = vide.derive
 local source = vide.source
 local Palette = Theme.Palette
 local Progress = Motion.Progress
@@ -47,6 +54,21 @@ export type TClock = {
 	Step: (now: number, dt: number) -> (),
 	-- Back to empty, for a plate coming up again.
 	Reset: () -> (),
+}
+
+export type TWords = {
+	-- The sentence with its key in it ("HOLD {key} TO SKIP"), and with none to name (a touch screen, an unbound key):
+	-- both marked for translation (Translate.Mark).
+	Text: string,
+	Plain: string,
+	-- An Enum.KeyCode or a source of one or nil.
+	Key: any,
+	PadKey: any,
+	Size: number,
+	Tracking: number,
+	Color: Color3 | () -> Color3,
+	Visible: (() -> boolean)?,
+	ZIndex: number,
 }
 
 local HoldButton = {}
@@ -122,6 +144,51 @@ function HoldButton.Pointer(clock: TClock): any
 			if isPointer(input) then clock.Hold(false) end
 		end,
 	}
+end
+
+-- A hold's words with its key among them (KeyWords), centred in the frame they are given to; and how wide they are, for
+-- a plate cut to them.
+function HoldButton.Words(spec: TWords): (Frame, () -> number)
+	local row, said = KeyWords.Row({
+		Text = function(): string
+			return Translate.T(spec.Text)
+		end,
+		Plain = function(): string
+			return Translate.T(spec.Plain)
+		end,
+		Key = spec.Key,
+		PadKey = spec.PadKey,
+		Draw = function(text: () -> string, order: number): Frame
+			return Lettered.Tracked({
+				LayoutOrder = order,
+				Text = text,
+				IsVerbatim = true,
+				Size = spec.Size,
+				Tracking = spec.Tracking,
+				Color = spec.Color,
+				Visible = function(): boolean
+					return text() ~= ""
+				end,
+				ZIndex = spec.ZIndex,
+			})
+		end,
+		Row = { Name = "Words", Visible = spec.Visible, ZIndex = spec.ZIndex },
+	})
+
+	local width = derive(function(): number
+		local key = said.Key()
+		local gap = if key then KeyWords.GAP else 0
+		local total = 0
+		for _, text in { said.Before(), said.After() } do
+			if text ~= "" then
+				total += Lettered.TrackedWidth(text, spec.Size, spec.Tracking) + gap
+			end
+		end
+		if not key then return total end
+		return total + (if Pad.IsActive() then KeyWords.PAD_KEY else Components.WordKeyWidth(key))
+	end)
+
+	return row, width
 end
 
 -- Drawn over a button's face, as its children at `zIndex` and over: the wash and the bar in `color` as it fills, and

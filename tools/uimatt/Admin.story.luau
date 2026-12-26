@@ -8,6 +8,8 @@
 -- the server), Long (the longest names and words), Open, Give (a press answered: the flights), Refuse (one turned down),
 -- Danger (one press on a dangerous one), Everything (the card that gives all there is to own), Tab (another tab picked), Shut, Passives (the LOOT tab's passives, two set),
 -- Achievements and AchievementTake (the PLAYER tab's achievements, a few done; the switch on TAKE),
+-- Missions and MissionTake (the lobby's PLAYER tab, some open; the switch on TAKE), Index, TryOut, Titles, RunMission, Shops
+-- and Scenes (the match's), Daps and LobbyDaps (the lucky daps in each place), Tricks, BossMoves, Shards (the lobby's),
 -- Joining (built before the client's screen has a
 -- size, as it is on a join: it must only not throw), for `rur-native sequence`. It writes the
 -- sources as AdminController does. Top: the panels' top in design px (190 on a phone).
@@ -56,6 +58,35 @@ local SWAPS = {
 	[Icons.Pictures.WeaponLaserCannonEven.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures22.png",
 	[Icons.Pictures.WeaponRocketLauncherEven.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures23.png",
 	[Icons.Pictures.WeaponEyeBookEvenWhite.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures26.png",
+	[Icons.Pictures.LookBravoVest.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures50.png",
+	[Icons.Pictures.CrystalTRex.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures57.png",
+	[Icons.Pictures.DropPod.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures44.png",
+	[Icons.Pictures.BravoHead.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures49.png",
+	[Icons.Pictures.WeaponAk47GoldEven.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures51.png",
+	[Icons.Pictures.KindAbilityHot.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures31.png",
+	[Icons.Pictures.GemHeapUnder35.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures32.png",
+	[Icons.Pictures.GemPouchUnder35.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures34.png",
+	[Icons.Pictures.DonateStackUnder75.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures39.png",
+	[Icons.Pictures.GearUnder135.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures40.png",
+	[Icons.Pictures.ArrowUnder130.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures42.png",
+	[Icons.Pictures.ReviveUnder100.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures43.png",
+	[Icons.Pictures.StyleHatUnder90.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures45.png",
+	[Icons.Pictures.GemChestUnder80.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures46.png",
+	[Icons.Pictures.WeaponDoubleAxeGoldEven.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures52.png",
+	[Icons.Pictures.WeaponGlock19GoldEven.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures53.png",
+	[Icons.Pictures.WeaponSpas12GoldEven.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures55.png",
+	[Icons.Pictures.RankUnder85.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures41.png",
+	[Icons.Pictures.PotionRackUnder80.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures33.png",
+	[Icons.Pictures.SpinPlusUnder45.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures35.png",
+	[Icons.Pictures.PotionRackUnder25.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures36.png",
+	[Icons.Pictures.PotionGoldRush.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures37.png",
+	[Icons.Pictures.ShardMagic.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures38.png",
+	[Icons.Pictures.MeteorShowerUnder80.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures47.png",
+	[Icons.Pictures.ShoppingBagUnder80.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures48.png",
+	[Icons.Pictures.WeaponM249GoldEven.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures54.png",
+	[Icons.Pictures.EnemySkullCrawler.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures56.png",
+	[Icons.Pictures.EmotesUnder80.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures58.png",
+	[Icons.Pictures.EmoteSixSevenUnder100.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures59.png",
 	[Icons.SHOWCASE] = ROOT .. "Showcase.png",
 	[Icons.SHOWCASE_FLOOR] = ROOT .. "ShowcaseFloor.png",
 	[Icons.IMAGE] = ROOT .. "Icons.png",
@@ -90,10 +121,8 @@ local NAMES =
 	{ "Molyi", "Ballistic_Ben", "Nova", "TheRealDragonSlayer99", "Kit", "Ash", "Pixel", "Juniper", "Rook", "Sable" }
 
 local TABS = {
-	Weapons = 2,
-	Relics = 3,
-	Monsters = 4,
-	Match = 5,
+	Monsters = 3,
+	Match = 4,
 	LobbyGear = 3,
 	Store = 5,
 	Owned = 5,
@@ -106,6 +135,32 @@ local JUMPS = {
 	Passives = "DAMAGE PASSIVES",
 	Achievements = "ACHIEVEMENTS",
 	AchievementTake = "ACHIEVEMENTS",
+	Missions = "MISSIONS",
+	MissionTake = "MISSIONS",
+	Index = "INDEX",
+	TryOut = "TRY ON YOURSELF",
+	Titles = "EMOTES",
+	RunMission = "MISSION",
+	Shops = "CHESTS AND SHOPS",
+	Scenes = "STORY SCENES",
+	Daps = "LUCKY DAPS",
+	LobbyDaps = "LUCKY DAPS",
+	Tricks = "EQUIPMENT TRICKS",
+	BossMoves = "SPIDER QUEEN MOVES",
+	Shards = "SHARDS",
+}
+local LOBBY = {
+	Lobby = true,
+	LobbyGear = true,
+	Store = true,
+	Potion = true,
+	Missions = true,
+	MissionTake = true,
+	Index = true,
+	TryOut = true,
+	Titles = true,
+	LobbyDaps = true,
+	Shards = true,
 }
 -- The card picked, by its Id, where it is not the tab's first.
 local PICKED = {
@@ -122,6 +177,19 @@ local PICKED = {
 	Passives = "Passive:critdamage",
 	Achievements = "Achievement:partycrasher",
 	AchievementTake = "Achievement:babysteps",
+	Missions = "Mission:trex",
+	MissionTake = "Mission:drill",
+	Index = "Index:all",
+	TryOut = "Crown",
+	Titles = "Title:exterminator",
+	RunMission = "RunMission:bravo",
+	Shops = "PlaceChest",
+	Scenes = "Scene:red",
+	Daps = "DapNow",
+	LobbyDaps = "DapNow",
+	Tricks = "Trick:roar",
+	BossMoves = "Move:impale",
+	Shards = "Shards:boss",
 }
 -- The Moments with one player picked, whose things the cards show.
 local LOOKED = {
@@ -135,6 +203,10 @@ local LOOKED = {
 	Passives = true,
 	Achievements = true,
 	AchievementTake = true,
+	Missions = true,
+	MissionTake = true,
+	Index = true,
+	Titles = true,
 }
 
 -- What a player some way in has, by AdminCore.Holdings' keys.
@@ -164,6 +236,17 @@ local HELD = {
 	["Achievement:pestcontrol"] = 1,
 	["Achievement:babysteps"] = 1,
 	["Achievement:finderskeepers"] = 1,
+	Missions = 2,
+	["Mission:crystals"] = 4,
+	["Mission:drill"] = 3,
+	["Index:all"] = 41,
+	["Index:enemies"] = 18,
+	["Index:relics"] = 23,
+	["Emote:wave"] = 1,
+	EmoteSlots = 4,
+	Titles = 12,
+	["Title:exterminator"] = 1,
+	GoldSkins = 1,
 }
 for slot, id in { 1, 3, 7, 10, 12 } do
 	HELD[`OrderId:Daily:{slot}`] = id
@@ -207,6 +290,19 @@ return {
 			"Passives",
 			"Achievements",
 			"AchievementTake",
+			"Missions",
+			"MissionTake",
+			"Index",
+			"TryOut",
+			"Titles",
+			"RunMission",
+			"Shops",
+			"Scenes",
+			"Daps",
+			"LobbyDaps",
+			"Tricks",
+			"BossMoves",
+			"Shards",
 			"Joining",
 		},
 		Top = 118,
@@ -214,7 +310,7 @@ return {
 	story = function(props)
 		local moment = props.controls.Moment()
 		local now = UiClock.Now()
-		local isLobby = moment == "Lobby" or moment == "LobbyGear" or moment == "Store" or moment == "Potion"
+		local isLobby = LOBBY[moment] == true
 		local tabs = AdminCore.TabsOf(not isLobby)
 		local held = if LOOKED[moment] then HELD else nil
 
@@ -234,7 +330,6 @@ return {
 		for index = 1, 40 do
 			flights[index] = {
 				Icon = source(nil),
-				Tint = source(Color3.new(1, 1, 1)),
 				At = source(-math.huge),
 				Index = source(index),
 				To = source(1),
@@ -273,7 +368,9 @@ return {
 			AmountAt = source(-math.huge),
 			Choice = source(if moment == "Potion" then 6 elseif first.Choice then first.Choice.Start else 1),
 			Text = source(""),
-			IsTaking = source(moment == "Taking" or moment == "TakeFly" or moment == "AchievementTake"),
+			IsTaking = source(
+				moment == "Taking" or moment == "TakeFly" or moment == "AchievementTake" or moment == "MissionTake"
+			),
 			Held = source(held),
 			JumpTo = source(JUMPS[moment] or ""),
 			Caught = source(0),

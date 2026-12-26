@@ -12,6 +12,8 @@ local LATE_FRAMES = 25
 -- The read out holds a few frames itself: they are not hitches of the game's.
 local BLIND_FRAMES = 4
 local TOP = 44
+-- The longest of a step's frames read out.
+local MOST_FRAMES = 14
 local control = LibMP.Control
 
 local old = ReplicatedStorage:FindFirstChild("HitchProbe")
@@ -154,6 +156,16 @@ probe.OnInvoke = function(what: string)
 		return true
 	elseif what == "Read" then
 		isOn = false
+		-- More than one answer holds would come back cut short, and be lost whole.
+		table.sort(snaps, function(a, b)
+			return a.Ms > b.Ms
+		end)
+		for index = #snaps, MOST_FRAMES + 1, -1 do
+			table.remove(snaps, index)
+		end
+		table.sort(snaps, function(a, b)
+			return a.At < b.At
+		end)
 		local list = {}
 		for _, snap in snaps do
 			local ok, answer = pcall(read, snap)

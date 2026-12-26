@@ -187,6 +187,8 @@ export type Server_MapCrystals_EnemyInstanceId_Type = number
 export type Server_MapCrystals_Vec_Type = Vector3
 export type Server_Admin_Held = { Key: string, Count: number }
 export type Server_Abuse_Start = { Kind: number, Seconds: number, By: string, ById: number, Amount: number, Players: { number }, IsLate: boolean }
+export type Server_Emotes_Player_Type = Player
+export type Server_Emotes_Vec_Type = Vector3
 export type Client_Index_DataId_Type = number
 export type Client_Classes_DataId_Type = number
 export type Client_Mutation_DataId_Type = number
@@ -194,6 +196,7 @@ export type Client_Stall_DataId_Type = number
 export type Client_Admin_Request = { Id: number, Action: string, Players: { number }, Amount: number, Choice: number, Text: string, IsTaking: boolean }
 export type Client_Console_BenchStepKind = ("Class" | "Looks" | "Done" | "Tutorial" | "Undo" | "Show")
 export type Client_Console_BenchStepRequest = { Kind: ("Class" | "Looks" | "Done" | "Tutorial" | "Undo" | "Show"), Names: string }
+export type Client_Emotes_Player_Type = Player
 
 
 
@@ -307,6 +310,12 @@ return {
 		},
 		Tutorial = {
 		},
+		Emotes = {
+			Player = {
+			},
+			Vec = {
+			},
+		},
 	},
 	Client = {
 		Lobby = {
@@ -372,6 +381,10 @@ return {
 		Profile = {
 		},
 		Missions = {
+		},
+		Emotes = {
+			Player = {
+			},
 		},
 	},
 

@@ -2,7 +2,9 @@
 -- what it holds and costs, and what the passes add. A pass or a bundle is kept in the profile by its Name
 -- (TProfile.Entitlements), whether it was bought here, on the game's page, or given.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local BlackMarketCore = require(ReplicatedStorage.GlobalShared.Core.BlackMarketCore)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
+local EmotesCore = require(ReplicatedStorage.GlobalShared.Core.EmotesCore)
 local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
 local LoadoutCore = require(ReplicatedStorage.GlobalShared.Core.LoadoutCore)
 local PrizesCore = require(ReplicatedStorage.GlobalShared.Core.PrizesCore)
@@ -19,7 +21,8 @@ local TProfile = require(ReplicatedStorage.Types.TProfile)
 -- is paid as RANDOM_ITEM_GEMS instead. A class's bundle gives the class, which is bought with Gems as well (TClass.Price).
 export type TContent = PrizesCore.TPrize
 
-export type TSection = "Featured" | "Bundles" | "Gems" | "Passes"
+-- Market: a black market weapon, on no card of the shop (ShopCore.GIFTS).
+export type TSection = "Featured" | "Bundles" | "Gems" | "Passes" | "Market"
 
 export type TOffer = {
 	Name: string,
@@ -42,6 +45,9 @@ export type TOffer = {
 	Class: number?,
 	-- A paid random item (the daily spins): never offered where PolicyService restricts them.
 	IsRandomItem: boolean?,
+	-- Bought for oneself, it is granted by the service it belongs to (EquipmentService, EmotesService,
+	-- BlackMarketService), which shows it opening on its own screen; ShopService grants only its gift.
+	HasOwnGrant: boolean?,
 }
 
 local ShopCore = {}
@@ -87,6 +93,7 @@ local cosmetic = PrizesCore.Cosmetic
 local spins = PrizesCore.Spins
 local brews = PrizesCore.Brews
 local outfitSlots = PrizesCore.OutfitSlots
+local emoteSlots = PrizesCore.EmoteSlots
 
 -- A gun the shop sells: never one kept for another way of getting it.
 local function gun(name: string, isEquipped: boolean?): TContent
@@ -120,6 +127,22 @@ local function pass(
 	}
 end
 
+-- One more slot of something that holds only so many, bought again for each.
+local function slot(name: string, title: string, robux: number, description: string, content: TContent): TOffer
+	return {
+		Name = name,
+		Section = "Passes",
+		Title = title,
+		Description = description,
+		Robux = robux,
+		ProductId = (EProducts :: any)[name],
+		GamePassId = 0,
+		GiftProductId = (EProducts :: any)[`Gift{name}`],
+		Contents = { content },
+		HasOwnGrant = true,
+	}
+end
+
 local function commas(value: number): string
 	local text = tostring(math.floor(value))
 	while true do
@@ -128,6 +151,11 @@ local function commas(value: number): string
 		if count == 0 then return text end
 	end
 end
+
+-- The smallest Gem pack, and the Gems a Robux buys in it: what a bundle's saving and a pack's bonus are measured against.
+local SMALL_PACK_GEMS = 2500
+local SMALL_PACK_ROBUX = 99
+local BASE_GEMS_PER_ROBUX = SMALL_PACK_GEMS / SMALL_PACK_ROBUX
 
 local function gemPack(name: string, amount: number, robux: number): TOffer
 	return {
@@ -279,7 +307,7 @@ ShopCore.OFFERS = table.freeze({
 		GiftProductId = EProducts.GiftStarterPack,
 		Contents = {
 			gun("AK-47", true),
-			piece("Mini GOOBER", true),
+			piece("Mini GOOBER"),
 			gems(6000),
 			spins(3),
 			brews(3),
@@ -299,7 +327,7 @@ ShopCore.OFFERS = table.freeze({
 		-- Cannon's place since 2026-12-06: PlanWeapons.md section 3).
 		Contents = { gun("Multi Pistol"), gun("Auto Shotgun"), gun("Grenade Launcher"), gun("Harpoon Gun") },
 	},
-	gemPack("GemsSmall", 2500, 99),
+	gemPack("GemsSmall", SMALL_PACK_GEMS, SMALL_PACK_ROBUX),
 	gemPack("GemsMedium", 7000, 249),
 	gemPack("GemsLarge", 15000, 499),
 	gemPack("GemsHuge", 33000, 999),
@@ -351,24 +379,68 @@ ShopCore.OFFERS = table.freeze({
 	-- STYLE PASS, Name "Colors" (ColorsCore.PASS: the save, the pass and its gift keep the old key): every swatch for
 	-- repainting cosmetics and ADJUST for moving them. A slot's own colour and a look's rest are free.
 	pass("Colors", "STYLE PASS", 199, "Paint your looks any color, every part its own, and move, turn and size them."),
+	-- On a card of the shop as well as on their own screens: there the last slot open takes its price away, and with it
+	-- the only place to give one from.
+	slot(
+		"OutfitSlot",
+		"OUTFIT SLOT",
+		EquipmentCore.OUTFIT_SLOT_ROBUX,
+		"One more slot to save a whole outfit in, forever.",
+		outfitSlots(1)
+	),
+	slot(
+		"EmoteSlot",
+		"EMOTE SLOT",
+		EmotesCore.SLOT_ROBUX,
+		"One more slot on your emote wheel, forever.",
+		emoteSlots(1)
+	),
 } :: { TOffer })
 
+-- What `robux` buys in the smallest Gem pack: a gift that cannot be held is paid as this.
+function ShopCore.RobuxToGems(robux: number): number
+	return math.floor(robux * BASE_GEMS_PER_ROBUX)
+end
+
+-- Everything one player can buy for another, and the list the network's offer indexes are in: the shop's offers first, in
+-- their order, then the black market's weapons, given from their own cards there. One owned by the time it arrives is
+-- paid as the Robux it cost.
+ShopCore.GIFTS = table.clone(ShopCore.OFFERS) :: { TOffer }
+for _, weapon in BlackMarketCore.Exclusive do
+	local robux = BlackMarketCore.ROBUX[weapon.Name]
+	table.insert(ShopCore.GIFTS, {
+		Name = weapon.Name,
+		Section = "Market",
+		Title = string.upper(weapon.Name),
+		Description = "",
+		Robux = robux.Price,
+		ProductId = robux.Product,
+		GamePassId = 0,
+		GiftProductId = robux.Gift,
+		Contents = { PrizesCore.Gun(weapon.Name, ShopCore.RobuxToGems(robux.Price)) },
+		HasOwnGrant = true,
+	})
+end
+table.freeze(ShopCore.GIFTS)
+
 ShopCore.ByName = {} :: { [string]: TOffer }
+-- An offer's index in GIFTS, as the network names it.
+ShopCore.IndexOf = {} :: { [string]: number }
 -- A developer product's offer, and whether it is the gift copy.
 ShopCore.ByProduct = {} :: { [number]: { Offer: TOffer, IsGift: boolean } }
 ShopCore.ByPass = {} :: { [number]: TOffer }
-for _, offer in ShopCore.OFFERS do
+for index, offer in ShopCore.GIFTS do
+	assert(not ShopCore.ByName[offer.Name], `ShopCore: two offers named {offer.Name}`)
 	ShopCore.ByName[offer.Name] = offer
+	ShopCore.IndexOf[offer.Name] = index
 	if offer.ProductId ~= 0 then ShopCore.ByProduct[offer.ProductId] = { Offer = offer, IsGift = false } end
 	if offer.GiftProductId ~= 0 then ShopCore.ByProduct[offer.GiftProductId] = { Offer = offer, IsGift = true } end
 	if offer.GamePassId ~= 0 then ShopCore.ByPass[offer.GamePassId] = offer end
 end
 table.freeze(ShopCore.ByName)
+table.freeze(ShopCore.IndexOf)
 table.freeze(ShopCore.ByProduct)
 table.freeze(ShopCore.ByPass)
-
--- Gems a Robux buys in the smallest pack: what a bundle's saving and a pack's bonus are measured against.
-local BASE_GEMS_PER_ROBUX = (ShopCore.ByName.GemsSmall.Contents[1].Amount :: number) / ShopCore.ByName.GemsSmall.Robux
 
 -- The system each of these passes is for: with it switched off the pass would be bought for nothing.
 local NEEDS = table.freeze({
@@ -376,6 +448,7 @@ local NEEDS = table.freeze({
 	PotionSlot = ESystems.MutationLab,
 	ExtraBrew = ESystems.MutationLab,
 	LevelPass = ESystems.LevelRewards,
+	EmoteSlot = ESystems.Emotes,
 } :: { [string]: string })
 
 -- Passes Roblox itself has off sale, by offer Name: its prompt would only fail. Written by the lobby's client as it asks
@@ -386,7 +459,9 @@ ShopCore.OffSale = {} :: { [string]: boolean }
 -- for. Asked before a prompt only: an offer paid for, here or on the game's page, is granted whatever this says.
 function ShopCore.IsOnSale(offer: TOffer): boolean
 	if ShopCore.OffSale[offer.Name] or not SwitchesCore.IsOn("Products", offer.Name) then return false end
-	local needed = NEEDS[offer.Name]
+	-- A product sold on another screen is switched off by its own name (MarketFireball).
+	if not SwitchesCore.IsProductOn(offer.ProductId) then return false end
+	local needed = if offer.Section == "Market" then ESystems.BlackMarket else NEEDS[offer.Name]
 	if needed and not SwitchesCore.IsSystemOn(needed) then return false end
 	for _, content in offer.Contents do
 		local name = content.Name
@@ -480,14 +555,21 @@ function ShopCore.HasPass(profile: TProfile.TProfile, name: string): boolean
 	return profile.Entitlements[name] == true
 end
 
--- Whether `offer` cannot be bought again by this profile: a pass held.
+-- Whether `offer` can give this profile nothing more: a pass held, a slot of which every one is open, a market weapon owned.
 function ShopCore.IsOwned(profile: TProfile.TProfile, offer: TOffer): boolean
 	if offer.GamePassId ~= 0 then return ShopCore.HasPass(profile, offer.Name) end
-	return false
+	if not offer.HasOwnGrant then return false end
+	local content = offer.Contents[1]
+	if content.Kind == "OutfitSlots" then
+		return EquipmentCore.OutfitSlotsOf(EquipmentCore.SaveOf(profile.Equipment)) >= EquipmentCore.OUTFITS
+	elseif content.Kind == "EmoteSlots" then
+		return EmotesCore.SlotsOf(profile.Emotes) >= EmotesCore.SLOTS
+	end
+	return LoadoutCore.LevelOf(profile.Loadout.Owned, LoadoutCore.ByName[content.Name :: string]) ~= nil
 end
 
 -- Everything an offer gives, counted in Gems (a gun or a class at its price, a spin or a brew at RANDOM_ITEM_GEMS, an
--- outfit slot at its Robux in the smallest Gem pack). A piece of equipment has no price.
+-- slot at its Robux in the smallest Gem pack). A piece of equipment has no price.
 function ShopCore.GemsWorth(offer: TOffer): number
 	local worth = 0
 	for _, content in offer.Contents do
@@ -501,6 +583,8 @@ function ShopCore.GemsWorth(offer: TOffer): number
 			worth += (content.Amount :: number) * ShopCore.RANDOM_ITEM_GEMS
 		elseif content.Kind == "OutfitSlots" then
 			worth += (content.Amount :: number) * ShopCore.RobuxToGems(EquipmentCore.OUTFIT_SLOT_ROBUX)
+		elseif content.Kind == "EmoteSlots" then
+			worth += (content.Amount :: number) * ShopCore.RobuxToGems(EmotesCore.SLOT_ROBUX)
 		end
 	end
 
@@ -524,11 +608,6 @@ end
 function ShopCore.GemsBonus(offer: TOffer): number
 	local amount = offer.Contents[1].Amount :: number
 	return amount / (offer.Robux * BASE_GEMS_PER_ROBUX) - 1
-end
-
--- What `robux` buys in the smallest Gem pack: a gift that cannot be held is paid as this.
-function ShopCore.RobuxToGems(robux: number): number
-	return math.floor(robux * BASE_GEMS_PER_ROBUX)
 end
 
 -- What the Gems a run pays are multiplied by.

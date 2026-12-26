@@ -1,0 +1,388 @@
+-- The players' emotes as this client sees them, in both places: what the server says is played (EmotesService), each on its
+-- clock, handed to what draws it: the bodies (Bodies), what the hands throw (Show), the wheel (Wheel) and the plate over a
+-- hand held out (Answers). What the local player owns and the wheel holds is here too, for the wheel and the locker.
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local StarterPlayer = game:GetService("StarterPlayer")
+local Workspace = game:GetService("Workspace")
+local Ignis = require(ReplicatedStorage.Packages.Ignis)
+local Signal = require(ReplicatedStorage.Packages.Signal)
+local vide = require(ReplicatedStorage.Packages.vide)
+local NetworkMeta = require(StarterPlayer.StarterPlayerScripts.GlobalClient.NetworkMeta)
+local BodyPoseController = require(script.Parent.BodyPoseController)
+local CameraController = require(script.Parent.CameraController)
+local WeaponController = require(script.Parent.WeaponController)
+local Answers = require(script.Answers)
+local Bodies = require(script.Bodies)
+local Show = require(script.Show)
+local Types = require(script.Types)
+local Wheel = require(script.Wheel)
+local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
+local EmotesCore = require(ReplicatedStorage.GlobalShared.Core.EmotesCore)
+local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
+local EEmotesIds = require(ReplicatedStorage.Types.Enums.Data.EEmotesIds)
+local EDapLuck = require(ReplicatedStorage.Types.Enums.EDapLuck)
+local EPlaceIds = require(ReplicatedStorage.Types.Enums.EPlaceIds)
+local TCharacterEvents = require(ReplicatedStorage.Types.Events.TCharacterEvents)
+local TData = require(ReplicatedStorage.Types.TData)
+local TPlayerEvents = require(ReplicatedStorage.Types.Events.TPlayerEvents)
+local copyCharacter = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.copyCharacter)
+local frameLabel = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.frameLabel)
+
+local ServerNetworkEmotes = NetworkMeta.Server.Emotes
+local ClientNetworkEmotes = NetworkMeta.Client.Emotes
+local LocalPlayer = Players.LocalPlayer
+local source = vide.source
+
+-- A long frame is played as this much of one.
+local MAX_DT = 0.1
+-- In a run whoever walks off is done with any emote; elsewhere some are played on the move (TEmote.CanWalk).
+local IS_MATCH = game.PlaceId == EPlaceIds.Game
+-- Walked for this long, one that cannot walk is let go.
+local WALK_SECONDS = 0.12
+-- How long after a mega dap's hands meet a boss's death is still its doing: from there, not from the blast, as the kill
+-- may come before a slow client has seen the drawn frames through.
+local LAUNCH_SECONDS = 2.7
+
+local EmotesController = {}
+
+-- The local player's, as vide sources: the emotes owned (Id -> true), the Id in each open slot of the wheel (0: empty) and
+-- the owned ones the locker has not shown yet, and those the lobby's toast has not told of.
+EmotesController.Owned = source({} :: { [number]: boolean })
+EmotesController.Layout = source({} :: { number })
+EmotesController.New = source({} :: { [number]: boolean })
+EmotesController.Untold = source({} :: { [number]: boolean })
+EmotesController.IsLoaded = source(false)
+-- The local player's last emote, which a tap plays again (0 before the first).
+EmotesController.Last = source(0)
+-- The wheel's hand: whoever else has its key asks Wheel.Acts, and code opens and shuts it (Open, Shut).
+EmotesController.Wheel = Wheel
+
+-- (playing) a solo emote or a hand held out began; (pair) a hand was answered; (player) one ended before its time or as it
+-- should, a pair's told once for each of the two.
+EmotesController.OnStarted = Signal.new() :: Signal.Signal<Types.TPlaying>
+EmotesController.OnPaired = Signal.new() :: Signal.Signal<Types.TPair>
+EmotesController.OnEnded = Signal.new() :: Signal.Signal<Player>
+-- (id) an emote came to be owned while the client ran.
+EmotesController.OnUnlocked = Signal.new() :: Signal.Signal<number>
+
+local playing: { [Player]: Types.TPlaying } = {}
+local pairsPlaying: { Types.TPair } = {}
+local selfHumanoid: Humanoid? = nil
+local walkedFor = 0
+-- The copies of players that dap them, each while its pair plays (joinCopy), and where each runs from and to.
+type TCopy = { Model: Model, From: Vector3, To: Vector3 }
+local copies: { [Types.TPair]: TCopy } = {}
+-- When (os.clock) the last mega dap's hands met.
+local megaAt = -math.huge
+
+local function listed(ids: { number }): { [number]: boolean }
+	local set = {}
+	for _, id in ids do
+		set[id] = true
+	end
+
+	return set
+end
+
+function EmotesController.Of(player: Player): Types.TPlaying?
+	return playing[player]
+end
+
+-- Every emote being played, by its player. Read, never written.
+function EmotesController.All(): { [Player]: Types.TPlaying }
+	return playing
+end
+
+-- Whether a mega dap has just gone off: a boss that dies now was thrown out of the map by it.
+function EmotesController.IsLaunching(): boolean
+	return os.clock() - megaAt < LAUNCH_SECONDS
+end
+
+-- Whether the local player may play one now, for the wheel and the plates; the server asks its own.
+function EmotesController.CanPlay(): boolean
+	local held = playing[LocalPlayer]
+	return selfHumanoid ~= nil and selfHumanoid.Health > 0 and not TimeCore.IsPaused and not (held and held.Pair)
+end
+
+function EmotesController.Play(id: number)
+	if not EmotesController.CanPlay() then return end
+	if EmotesController.Owned()[id] then EmotesController.Last(id) end
+	ClientNetworkEmotes.Play.Fire(id)
+end
+
+function EmotesController.Answer(player: Player)
+	if EmotesController.CanPlay() then ClientNetworkEmotes.Answer.Fire(player) end
+end
+
+-- The local player's solo emote or hand held out is let go (a shot fired, a step taken). Nothing for a pair.
+function EmotesController.Stop()
+	local held = playing[LocalPlayer]
+	if held and not held.Pair then ClientNetworkEmotes.Stop.Fire() end
+end
+
+function EmotesController.Place(slot: number, id: number)
+	ClientNetworkEmotes.Place.Fire(slot, id)
+end
+
+-- The closed slot the purchase about to be asked for opens.
+function EmotesController.WantSlot(slot: number)
+	ClientNetworkEmotes.Want.Fire(slot)
+end
+
+function EmotesController.MarkSeen(id: number)
+	if EmotesController.New()[id] then ClientNetworkEmotes.Seen.Fire(id) end
+end
+
+function EmotesController.MarkTold(id: number)
+	if EmotesController.Untold()[id] then ClientNetworkEmotes.Told.Fire(id) end
+end
+
+local function finish(player: Player)
+	local held = playing[player]
+	if not held then return end
+	playing[player] = nil
+	Bodies.End(held)
+	Show.End(held)
+	EmotesController.OnEnded:Fire(player)
+end
+
+local function dropPair(pair: Types.TPair)
+	local at = table.find(pairsPlaying, pair)
+	if at then table.remove(pairsPlaying, at) end
+	for _, player in { pair.One, pair.Two } do
+		local held = playing[player]
+		if held and held.Pair == pair then finish(player) end
+	end
+	local copy = copies[pair]
+	if copy then
+		copies[pair] = nil
+		copy.Model:Destroy()
+	end
+end
+
+local function start(player: Player, emote: TData.TEmote)
+	finish(player)
+	local held: Types.TPlaying = { Player = player, Emote = emote, Clock = 0, Pair = nil }
+	playing[player] = held
+	Bodies.Start(held)
+	Show.Start(held)
+	EmotesController.OnStarted:Fire(held)
+end
+
+local function wayBetween(one: Player, two: Player): Vector3
+	local first = one.Character and one.Character.PrimaryPart
+	local second = two.Character and two.Character.PrimaryPart
+	local way = if first and second then (second.Position - first.Position) * Vector3.new(1, 0, 1) else Vector3.zero
+
+	return if way.Magnitude > 0.1 then way.Unit else Vector3.xAxis
+end
+
+-- Both players' emote from here on is the pair of them.
+local function join(
+	one: Player,
+	two: Player,
+	emote: TData.TEmote,
+	middle: Vector3,
+	seconds: number,
+	luck: number,
+	throws: { number }
+): Types.TPair
+	finish(one)
+	finish(two)
+	local ink = if #throws == 0 then EmotesCore.INK else 0
+	local pair: Types.TPair = {
+		One = one,
+		Two = two,
+		Emote = emote,
+		Middle = middle,
+		Way = wayBetween(one, two),
+		Clock = 0,
+		MeetsAt = seconds,
+		EndsAt = seconds + ink + EmotesCore.PairSeconds(emote, throws),
+		Luck = luck,
+		Throws = throws,
+		IsMine = one == LocalPlayer or two == LocalPlayer,
+	}
+	playing[one] = { Player = one, Emote = emote, Clock = 0, Pair = pair }
+	playing[two] = { Player = two, Emote = emote, Clock = 0, Pair = pair }
+	table.insert(pairsPlaying, pair)
+	Bodies.Meet(pair)
+	Show.Meet(pair)
+	EmotesController.OnPaired:Fire(pair)
+
+	return pair
+end
+
+-- `one` and a copy of their own body, running at them from beyond `middle`. The copy stands in for a Player: a table with
+-- what the emotes' pieces read of one. False for a body that cannot be copied now.
+local function joinCopy(
+	one: Player,
+	emote: TData.TEmote,
+	middle: Vector3,
+	seconds: number,
+	luck: number,
+	throws: { number }
+): boolean
+	local character = one.Character
+	local root = if character then character.PrimaryPart else nil
+	local copy = if character and root then copyCharacter(character) else nil
+	local copyRoot = if copy then copy:FindFirstChild("HumanoidRootPart") :: BasePart? else nil
+	if not root or not copy or not copyRoot then return false end
+	copy.PrimaryPart = copyRoot
+	copyRoot.Anchored = true
+	local ahead = (middle - root.Position) * Vector3.new(1, 0, 1)
+	local way = if ahead.Magnitude > 0.1 then ahead.Unit else Vector3.zAxis
+	local to = Vector3.new(middle.X, root.Position.Y, middle.Z) + way * EmotesCore.APART / 2
+	local from = to + way * (EmotesCore.COPY_FROM - EmotesCore.APART)
+	copy:PivotTo(CFrame.lookAt(from, from - way))
+	copy.Parent = Workspace
+	BodyPoseController.Adopt(copy, true)
+
+	local other: any = {
+		Name = one.Name,
+		DisplayName = one.DisplayName,
+		UserId = -1,
+		Character = copy,
+		Parent = Players,
+	}
+	local pair = join(one, other, emote, middle, seconds, luck, throws)
+	copies[pair] = { Model = copy, From = from, To = to }
+
+	return true
+end
+
+-- Shows this client alone a whole pair of emote `id`, as `luck` (EDapLuck): the local player and a copy of their own body
+-- running at them. Nothing is sent and nobody is hurt: for the benchmark and the probes (EmotesService.DapAlone is the one
+-- that counts). False when it cannot be shown now.
+function EmotesController.ShowPair(id: number, luck: number?): boolean
+	local emote = DataCore.Emotes.ById[id]
+	local character = LocalPlayer.Character
+	local root = if character then character.PrimaryPart else nil
+	if not emote or emote.Kind ~= "Pair" or not root or not EmotesController.CanPlay() then return false end
+	local seconds = EmotesCore.MeetSeconds(EmotesCore.COPY_FROM)
+	local throws = if emote.Id == EEmotesIds.RockPaperScissors then EmotesCore.Throws(Random.new()) else {}
+
+	return joinCopy(LocalPlayer, emote, EmotesCore.CopyMiddle(root), seconds, luck or EDapLuck.Plain, throws)
+end
+
+-- Carries a pair's copy to its mark as the other player's own client would.
+local function stepCopy(pair: Types.TPair)
+	local copy = copies[pair]
+	if not copy then return end
+	local share = math.clamp(pair.Clock / (pair.MeetsAt * 0.92), 0, 1)
+	local at = copy.From:Lerp(copy.To, share * share * (3 - 2 * share))
+	copy.Model:PivotTo(CFrame.lookAt(at, at - pair.Way))
+end
+
+-- How fast a pair's clock runs: slow while a lucky dap's drawn frames are up.
+local function speedOf(pair: Types.TPair): number
+	local since = pair.Clock - pair.MeetsAt
+	return if since >= 0 and since < EmotesCore.INK then EmotesCore.INK_SPEED[pair.Luck] else 1
+end
+
+local function step(dt: number)
+	Show.Update(dt)
+	if TimeCore.IsPaused then return end
+	dt = math.min(dt, MAX_DT)
+	for index = #pairsPlaying, 1, -1 do
+		local pair = pairsPlaying[index]
+		local was = pair.Clock
+		pair.Clock += dt * speedOf(pair)
+		if pair.Luck == EDapLuck.Mega and was < pair.MeetsAt and pair.Clock >= pair.MeetsAt then megaAt = os.clock() end
+		stepCopy(pair)
+		Bodies.StepPair(pair, dt)
+		Show.StepPair(pair, dt)
+		if pair.Clock >= pair.EndsAt then dropPair(pair) end
+	end
+	for player, held in playing do
+		if held.Pair then
+			held.Clock = held.Pair.Clock
+			continue
+		end
+		held.Clock += dt
+		Bodies.Step(held, dt)
+		Show.Step(held, dt)
+		local seconds = if held.Emote.Kind == "Pair" then EmotesCore.OFFER_SECONDS else held.Emote.Seconds
+		if held.Clock >= seconds then finish(player) end
+	end
+
+	-- Walked off, or a shot fired, from one that cannot walk. Till then its player's view goes round them.
+	local mine = playing[LocalPlayer]
+	local isStood = mine ~= nil and not mine.Pair and (IS_MATCH or not mine.Emote.CanWalk)
+	local isLeaving = (selfHumanoid ~= nil and (selfHumanoid.MoveDirection.Magnitude > 0.1 or selfHumanoid.Jump))
+		or WeaponController.IsTriggerHeld()
+	CameraController.IsFacingHeld = isStood and not isLeaving
+	walkedFor = if isStood and isLeaving then walkedFor + dt else 0
+	if walkedFor >= WALK_SECONDS then
+		walkedFor = 0
+		EmotesController.Stop()
+	end
+end
+
+EmotesController.OnStart = function()
+	Wheel.Build(EmotesController)
+	Answers.Build(EmotesController)
+	Show.Build()
+	RunService.PreAnimation:Connect(frameLabel("Emotes", step))
+end
+
+EmotesController.OnSelfCharacterAdded = function(character)
+	selfHumanoid = character.Humanoid
+end :: TCharacterEvents.OnSelfCharacterAdded
+
+EmotesController.OnSelfCharacterRemoving = function()
+	selfHumanoid = nil
+	finish(LocalPlayer)
+end :: TCharacterEvents.OnSelfCharacterRemoving
+
+EmotesController.OnPlayerDisconnected = function(player: Player)
+	local held = playing[player]
+	if held and held.Pair then dropPair(held.Pair) end
+	finish(player)
+end :: TPlayerEvents.OnPlayerDisconnected
+
+ServerNetworkEmotes.Sync.On(function(owned: { number }, layout: { number }, new: { number }, untold: { number })
+	local had = EmotesController.Owned()
+	local isFirst = not EmotesController.IsLoaded()
+	EmotesController.Owned(listed(owned))
+	EmotesController.Layout(layout)
+	EmotesController.New(listed(new))
+	EmotesController.Untold(listed(untold))
+	EmotesController.IsLoaded(true)
+	if isFirst then return end
+	for _, id in owned do
+		if not had[id] then EmotesController.OnUnlocked:Fire(id) end
+	end
+end)
+
+ServerNetworkEmotes.Started.On(function(player: Player?, id: number)
+	local emote = DataCore.Emotes.ById[id]
+	if player and emote then start(player, emote) end
+end)
+
+ServerNetworkEmotes.Paired.On(
+	function(one: Player?, two: Player?, id: number, middle: any, seconds: number, luck: number, throws)
+		local emote = DataCore.Emotes.ById[id]
+		if not one or not two or not emote then return end
+		local at = Vector3.new(middle.x, middle.y, middle.z)
+		if one == two then
+			joinCopy(one, emote, at, seconds, luck, throws)
+		else
+			join(one, two, emote, at, seconds, luck, throws)
+		end
+	end
+)
+
+ServerNetworkEmotes.Ended.On(function(player: Player?)
+	local held = if player then playing[player] else nil
+	if not held then return end
+	if held.Pair then
+		dropPair(held.Pair)
+	else
+		finish(held.Player)
+	end
+end)
+
+return Ignis.Register(EmotesController)

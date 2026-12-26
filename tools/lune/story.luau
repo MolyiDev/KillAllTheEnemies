@@ -115,6 +115,18 @@ finish(skipped, "Crystals")
 check(lockOf("Drill", skipped) == "Soon" and lockOf("Bravo", skipped) == nil, "one switched off is skipped over")
 byName.Drill.Enabled = true
 
+-- One switched off live: shut, unsold, skipped by the story, and what was finished past it still counts.
+local closed = profile(1)
+finish(closed, "Crystals")
+MissionsCore.Mark(closed, "Drill", "IsBought")
+finish(closed, "Drill")
+SwitchesCore.Set({ Missions = { Bravo = true } })
+check(lockOf("Bravo", closed) == "Soon" and priceOf("Bravo", closed) == nil, "a mission off live is shut and unsold")
+check(lockOf("TRex", closed) == "Level" and priceOf("TRex", closed) == 99, "the next asks for the one before it")
+check(first(closed) == "Drill", "the furthest one left open is shown first")
+SwitchesCore.Set({})
+check(lockOf("Bravo", closed) == "Level" and lockOf("TRex", closed) == "Story", "and back on it is asked for again")
+
 -- A product off live, or not made yet, is for sale to nobody.
 local buyer = profile(1)
 finish(buyer, "Crystals")

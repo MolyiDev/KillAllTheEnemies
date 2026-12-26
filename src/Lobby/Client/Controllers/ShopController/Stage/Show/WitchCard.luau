@@ -19,6 +19,7 @@ local COPIED = table.freeze({
 	"cauldronFx",
 	"rideFx",
 	"flaskFx",
+	"builtAhead",
 	"brokenFloor",
 	"thrownPieces",
 	"motorParts",
@@ -26,6 +27,7 @@ local COPIED = table.freeze({
 	"kitLayers",
 	"fxLater",
 	"fxPaint",
+	"frameLabel",
 	"heldRide",
 })
 -- The modules the moves are handed (WitchMoves' show.Fx).

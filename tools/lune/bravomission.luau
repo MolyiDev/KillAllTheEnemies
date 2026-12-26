@@ -140,6 +140,14 @@ local EnemyWorld = H.require("ReplicatedStorage/GlobalShared/ECS/Worlds/EnemyWor
 local World = H.require("ReplicatedStorage/GlobalShared/ECS/Worlds/World")
 local EnemiesCore = H.require("ReplicatedStorage/Shared/Core/EnemiesCore")
 local breakerTune = H.require("ReplicatedStorage/Shared/Utils/breakerTune")
+local bravoOut = H.require("ReplicatedStorage/Shared/Utils/bravoOut")
+local function sites(crystals: { vector }): { any }
+	local out = {}
+	for who, at in crystals do
+		out[who] = Vector3.new(at.x, at.y, at.z)
+	end
+	return out
+end
 local DataCore = H.require("ReplicatedStorage/GlobalShared/Core/DataCore")
 local TutorialCore = H.require("ReplicatedStorage/Shared/Core/TutorialCore")
 local hash = EnemiesCore.EnemiesSpatialHash
@@ -464,7 +472,9 @@ for _ = 1, 3 do
 	check(#answers == #anger.Answers, `it answers {#anger.Answers} strikes ({#answers})`)
 	local giants = 0
 	for body in bodies do
-		if EnemyWorld:get(body, Components.Data).Name == "Stone Colossus" then giants += 1 end
+		if EnemyWorld:get(body, Components.Data).Name == "Stone Colossus" then
+			giants += 1
+		end
 	end
 	check(giants == #anger.Answers, `each with a Colossus ({giants})`)
 	local set = last("BravoSet") :: any
@@ -477,17 +487,59 @@ for _ = 1, 3 do
 		check(ahead < 0 or clear >= 9.9, `the crack keeps off the ray ({math.floor(clear)} studs)`)
 		check(vector.magnitude(off) < 26, "and near its crystal")
 	end
-	step(1.5)
+	if index == 3 then
+		-- The squad has brought the strike's one down.
+		for body in table.clone(bodies) do
+			if EnemyWorld:get(body, Components.Data).Name == "Stone Colossus" then remove(body) end
+		end
+	end
+	step(0.8)
+	if index == 3 then
+		-- (Its own: not a strike's.)
+		local comes = last("BravoRaised") :: any
+		check(comes[5] == true and comes[3] == 2, "a Colossus comes for Doc, told as he is out")
+	end
+	step(0.7)
 	giants = 0
 	for body in bodies do
-		if EnemyWorld:get(body, Components.Data).Name == "Stone Colossus" then giants += 1 end
+		if EnemyWorld:get(body, Components.Data).Name == "Stone Colossus" then
+			giants += 1
+		end
+	end
+	if index == 4 then
+		-- The dead come up round Kane and Doc, and are still there as they run at each other.
+		local dap = bravoOut.Dap(bravoOut.Site(sites(set[3]), set[4], Vector3.new(set[5].x, set[5].y, set[5].z)))
+		local middle = vector.create(dap.Middle.X, dap.Middle.Y, dap.Middle.Z)
+		local function round(): number
+			local count = 0
+			for body in bodies do
+				if flat(EnemyWorld:get(body, Components.Position), middle) < 26 then
+					count += 1
+				end
+			end
+			return count
+		end
+		step(bravoOut.DAP - 1.5 + 0.5 - 0.3)
+		local before = round()
+		check(before >= 6, `the dead come up round their dap ({before})`)
+		check(flat(where(4) :: vector, middle) < 8, "Doc is there for it")
+		step(1)
+		check(round() == 0, `and its blast takes them ({round()} left)`)
 	end
 	step(4)
-	if index == 3 then check(giants == 1, "Doc's stays for the squad") end
+	if index == 3 then
+		check(giants == 1, "Doc's stays for the squad")
+		step(4)
+		local crystal = set[3][2]
+		local off = flat(where(4) :: vector, crystal)
+		check(off < 15, `Doc stays by Kane's crystal ({math.floor(off)} studs)`)
+	end
 	if index == 4 then
 		giants = 0
 		for body in bodies do
-			if EnemyWorld:get(body, Components.Data).Name == "Stone Colossus" then giants += 1 end
+			if EnemyWorld:get(body, Components.Data).Name == "Stone Colossus" then
+				giants += 1
+			end
 		end
 		check(giants == 0, `the last burst takes every one ({giants} left)`)
 	end

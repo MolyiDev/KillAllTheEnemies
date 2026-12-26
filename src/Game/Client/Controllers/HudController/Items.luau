@@ -172,7 +172,10 @@ local function card(state: Types.THudState, actions: Types.TActions, item: TItem
 			end,
 		}),
 		Components.Card({
-			Accent = shaded(item.Accent, OFF_ACCENT),
+			Accent = item.Accent,
+			LitAccent = if off then OFF_ACCENT else nil,
+			Lit = off,
+			Glow = shaded(item.Accent, OFF_ACCENT),
 			Tint = 0.45,
 			GlowTransparency = function()
 				local e = math.clamp(emphasis(), 0, 1)

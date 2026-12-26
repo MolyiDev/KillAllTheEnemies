@@ -2,7 +2,9 @@
 
     python3 tools/maps/webs.py <built map.rbxm> [out folder]        plan and build (default out: Assets/models/Maps/SpiderCave/webs)
 
-Writes <name>.mesh / .glb a region, silk.png, parts.json (the meshes, where each stands, what is checked) and, in the default folder, tools/maps/dress/SpiderCave.silk.json, which the cave's dress lays them from. Everything is in the map's own coordinates. Three things are hung, and why there:
+Each web is made twice from the same threads (webs_mesh.py): solid, for near, and `<name>Far`, a picture on a bulged sheet, for far and for low graphics (Client/Utils/mapSilk shows one of the two); the roof's cobwebs are pictures alone.
+
+Writes <name>.mesh / .glb a region, silk.png, web.png / webs.png / cobweb.png (the pictures), parts.json (the meshes, where each stands, what is checked) and, in the default folder, tools/maps/dress/SpiderCave.silk.json, which the cave's dress lays them from. Everything is in the map's own coordinates. Three things are hung, and why there:
     ORBS     her great web (Throne) behind the squad's landing, the one landmark and where she sits in the scenes, and three small ones between pillars
     DRAPES   ropes from pillar to pillar, over every head
     CORNERS  cobwebs in the steps of the roof
@@ -21,6 +23,8 @@ import numpy as np
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.join(ROOT, "tools", "lobby"))
 import web_models as W  # noqa: E402
+import webs_mesh as M  # noqa: E402
+from black_market_flags import write_glb  # noqa: E402
 
 OUT = os.path.join(ROOT, "Assets", "models", "Maps", "SpiderCave", "webs")
 DRESS = os.path.join(ROOT, "tools", "maps", "dress", "SpiderCave.silk.json")
@@ -200,6 +204,7 @@ def orb(rock, name, hub, facing, radius, thick, pins, seed=11, spokes=17):
         web.beads.append((W.at_share(lines[i], rng.uniform(0.35, 0.9)), 0.24 * thick))
     made.sheet(web, frame)
     made.hub, made.facing, made.right, made.up, made.radius = frame[0], facing, right, up, radius
+    made.sides = count  # its first threads are its frame
     return made
 
 
@@ -306,7 +311,8 @@ def den(rock, throne, thick=2.0, seed=23, count=15):
     """The silk of her den: lines from the roof all round it, over the lip and up its walls to the dark, ringed as a funnel is, and ropes from the lip to the top of her great web."""
     made = Silk("Den", seed)
     rng = made.rng
-    lines = []
+    lines, funnel, rings = [], [], []
+    made.funnel, made.outside, made.period = (funnel, rings, DEN), [], 5  # for its picture
     for k in range(count):
         a = 2 * math.pi * (k + rng.uniform(-0.2, 0.2)) / count
         way = V(math.cos(a), 0, math.sin(a))
@@ -330,6 +336,9 @@ def den(rock, throne, thick=2.0, seed=23, count=15):
         # Thickest where it is stuck to the roof and over the lip, thinning to a hair in the dark: no end of it is seen.
         made.line(points, np.interp(points[:, 1] - DEN[1], (-1.3, 3.0, 9.5, 13.5, 19.9), (0.21, 0.16, 0.12, 0.08, 0.015)) * thick + (np.arange(len(points)) == 0) * 0.14 * thick * tied, -way)
         lines.append((points, foot is not None))
+        funnel.append((made.loose.free[-1][0][-7:], made.loose.free[-1][1][-7:]))
+        if tied:
+            made.outside.append((made.loose.free[-1][0][:4], made.loose.free[-1][1][:4], -way))
     def ring(height, wide, bow):
         """Round the funnel at a height over the rock's face, sagging in between line and line."""
         at = []
@@ -338,11 +347,13 @@ def den(rock, throne, thick=2.0, seed=23, count=15):
             j = max(1, min(len(some) - 1, int(np.searchsorted(some[:, 1] - DEN[1], height))))
             u = (height - (some[j - 1][1] - DEN[1])) / (some[j][1] - some[j - 1][1])
             at.append(some[j - 1] + (some[j] - some[j - 1]) * u)
+        rings.append([])
         for p, q in zip(at, at[1:] + at[:1]):
             inn = unit((DEN - (p + q) / 2) * V(1, 0, 1))
             far = np.linalg.norm(q - p)
             arc = np.array([p + (q - p) * t + (inn * bow * far * 0.6 - V(0, bow * far, 0)) * 4 * t * (1 - t) for t in np.linspace(0, 1, 7)])
             made.line(arc, W.joined(7, wide * 0.7 * thick, wide * thick), inn)
+            rings[-1].append(made.loose.free[-1][:2])
         return at
     lip = ring(-1.2, 0.26, 0.10)
     for height, wide in ((1.2, 0.15), (3.8, 0.13), (6.8, 0.11), (10.4, 0.08), (14.5, 0.04)):
@@ -353,6 +364,7 @@ def den(rock, throne, thick=2.0, seed=23, count=15):
             mid = unit((DEN - (p + q) / 2) * V(1, 0, 1))
             far = np.linalg.norm(q - p)
             made.line(np.array([p + (q - p) * t + (mid * 0.10 * far - V(0, 0.05 * far, 0)) * 4 * t * (1 - t) for t in np.linspace(0, 1, 7)]), W.joined(7, 0.10 * thick, 0.16 * thick), V(0, -1, 0))
+            made.outside.append(made.loose.free[-1])
     # Up to it from the great web: ropes off the top of its frame, spread, the way she takes.
     ropes = Silk("DenRopes", seed)  # on their own: a scene that tears the great web down takes them off
     all_ = np.concatenate(throne.lines[:len(throne.webs[0][0].threads)])
@@ -366,6 +378,44 @@ def den(rock, throne, thick=2.0, seed=23, count=15):
         rope = np.array([start + (end - start) * t - V(0, 0.05 * far, 0) * 4 * t * (1 - t) for t in np.linspace(0, 1, 9)])
         ropes.line(rope, W.joined(9, 0.19 * thick, 0.30 * thick), throne.facing)
     return made, ropes
+
+
+def in_file(path, stood):
+    """A mesh file of webs_mesh's arrays. -> its part's place, size and triangles."""
+    P, N, T, F = stood
+    middle, size, count = W.write_joined(path, [(P, N, T * (1, -1) + (0, 1), F)])
+    # A picture's places run down it: as they are in the file that is sent, and write_joined turns them over in the one ror reads.
+    write_glb(os.path.splitext(path)[0] + ".glb", dict(positions=(P - middle).astype(np.float32), normals=N.astype(np.float32), uvs=T.astype(np.float32), colors=np.full((len(P), 4), 255, np.uint8), faces=F), os.path.splitext(os.path.basename(path))[0], True)
+    return dict(mesh=path, at=middle, size=size, triangles=count)
+
+
+def pictures(regions, out):
+    """The far looks: the pictures, and a part for each mesh laid with them."""
+    web, webs, cobweb = M.Picture(1024, 1024), M.Picture(1024, 1024), M.Picture(1024, 512)
+    named = {made.name: made for made in regions}
+    file = lambda name: os.path.join(out, f"{name}.mesh")
+    parts = []
+    for name, picture, sheet, box in (("Throne", web, "web", (0, 0, 1024)), ("North", webs, "webs", (0, 0, 508)), ("South", webs, "webs", (516, 0, 508)), ("East", webs, "webs", (0, 516, 508))):
+        stood, lost = M.orb_far(named[name], picture, box)
+        print(f"  {name}Far: {100 * lost:.2f}% of its picture is off its sheet")
+        parts.append(dict(name=name + "Far", picture=sheet, **in_file(file(name + "Far"), stood)))
+    if "Den" in named:
+        parts.append(dict(name="DenFar", picture="webs", **in_file(file("DenFar"), M.den_far(named["Den"], webs, (516, 516, 508, 508)))))
+    looks = []
+    for k, seed in enumerate((30, 31)):
+        one = W.cobweb(seed=seed, radius=M.COBWEB, thick=M.COBWEB / 5.0, radials=6, rings=5, juice=0.5)
+        looks.append(in_file(file(f"Cobweb{k + 1}"), M.cobweb_far(one, cobweb, (512 * k, 0, 508))))
+    for k, (size, corner, out_) in enumerate(named["Corners"].hung):
+        look, down = looks[k % 2], V(0, -1, 0)
+        turn = np.stack([out_, down, np.cross(out_, down)], 1)
+        share = size / M.COBWEB
+        # Its name says Corners: what falls through the roof does not go round these (roofSites).
+        parts.append(dict(name=f"Corners{k + 1}", picture="cobweb", mesh=look["mesh"], triangles=look["triangles"], at=(corner + turn @ np.array(look["at"]) * share).tolist(), size=(np.array(look["size"]) * share).tolist(), whole=look["size"], turn=turn.reshape(-1).tolist()))
+    for name, picture in (("web", web), ("webs", webs), ("cobweb", cobweb)):
+        picture.save(os.path.join(out, f"{name}.png"))
+    for part in parts:
+        print(f"  {part['name']}: {part['triangles']} triangles")
+    return parts
 
 
 def built(made):
@@ -474,28 +524,40 @@ def plan(rock):
         drape(rock, drapes, a, b, high, sag, thick, 7 + k * 6)
     made.append(drapes)
     roof = Silk("Corners", 5)
+    roof.hung = []  # drawn as pictures: its threads are here to be checked
     where = corners(rock, V(-10, 60, -10), 10, 40, (13, 10, 7.5), [(-25, -44, 30), *((x, z, 16) for x, z in rock.bores)], 6)
     for k, (size, corner, out) in enumerate(where):
         web = W.cobweb(seed=30 + k, radius=size, thick=size / 5.0, radials=6, rings=5, juice=0.5)
         frame = W.stood(corner, corner - V(0, 5, 0), corner + out * 5, corner + out * 5 + np.cross(out, V(0, 1, 0)) * 3 - V(0, 5, 0))
         roof.sheet(web, frame)
+        roof.hung.append((size, corner, out))
         roof.ends.append(corner + V(0, 0.1, 0))
         print("  corner", np.round(corner), size)
     made.append(roof)
     return made
 
 
-def write_dress(parts):
+PICTURES = ("silk", "light", "web", "webs", "cobweb")
+
+
+def mark(path):
+    return hashlib.sha256(open(path, "rb").read()).hexdigest()[:16]
+
+
+def write_dress(parts, out):
     """What the cave's dress lays its `Silk` folder from: where each mesh stands and its upload. An upload is kept while its mesh is the one that was uploaded (`made`: the file's own mark); a new one waits for its id (`mesh` empty: the dress leaves it out and says so)."""
     before = json.load(open(DRESS)) if os.path.exists(DRESS) else {}
-    known = {p["name"]: p for p in before.get("parts", [])}
+    # By the mesh's own mark: the roof's cobwebs are two meshes, hung ten times.
+    known = {p["made"]: p["mesh"] for p in before.get("parts", []) if p["mesh"]}
     rows = []
     for part in parts:
-        made = hashlib.sha256(open(part["mesh"], "rb").read()).hexdigest()[:16]
-        old = known.get(part["name"], {})
-        rows.append(dict(name=part["name"], at=[round(float(v), 4) for v in part["at"]], size=[round(float(v), 4) for v in part["size"]], triangles=part["triangles"], made=made, mesh=old.get("mesh", "") if old.get("made") == made else ""))
-    about = "The Spider Queen's silk in her cave (Maps.md 21), written by tools/maps/webs.py: each mesh, its middle in the map, its size, and its upload (`mesh`: rbxassetid://...; Assets/models/Maps/SpiderCave/webs/<name>.glb). `pictures`: silk.png and light.png there."
-    json.dump(dict(about=about, pictures=before.get("pictures", dict(silk="", light="")), parts=rows), open(DRESS, "w"), indent=1)
+        made = mark(part["mesh"])
+        row = dict(name=part["name"], at=[round(float(v), 4) for v in part["at"]], size=[round(float(v), 4) for v in part["size"]], triangles=part["triangles"], made=made, file=os.path.splitext(os.path.basename(part["mesh"]))[0], mesh=known.get(made, ""))
+        rows.append(row | {key: part[key] if key == "picture" else [round(float(v), 4) for v in part[key]] for key in ("picture", "turn", "whole") if key in part})
+    about = "The Spider Queen's silk in her cave (Maps.md 21), written by tools/maps/webs.py: each mesh, its middle in the map, its size, and its upload (`mesh`: rbxassetid://...; Assets/models/Maps/SpiderCave/webs/<file>.glb, sent by tools/maps/webs_upload.py). `picture`: a far look, and which of `pictures` it wears; `turn`, `whole`: how it is turned, its mesh's own size. `pictures`: the .png files there (`marks`: of the ones that were sent); `packs`: the texture pack of each picture with its light (tools/models/make_packs.py)."
+    marks, was, ids = {name: mark(os.path.join(out, f"{name}.png")) for name in PICTURES}, before.get("marks", {}), before.get("pictures", {})
+    images = {name: ids.get(name, "") if was.get(name) == marks[name] else "" for name in PICTURES}
+    json.dump(dict(about=about, pictures=images, marks=marks, packs=before.get("packs", {}), parts=rows), open(DRESS, "w"), indent=1)
 
 
 def main(path, out):
@@ -510,18 +572,21 @@ def main(path, out):
     from PIL import Image
 
     Image.new("RGB", (64, 64), (255, 255, 255)).save(os.path.join(out, "light.png"))
-    parts, total = [], 0
+    parts = []
     for made in regions:
-        for kind, stood in zip(("", "Beads"), built(made)):
+        if made.name == "Corners":
+            continue
+        closed, beads = built(made) if made.webs else ([], [])
+        for kind, stood in (("", [M.solid(made)]), ("Beads", beads)):
             if not stood:
                 continue
             file = os.path.join(out, f"{made.name}{kind}.mesh")
             middle, size, count = W.write_joined(file, stood)
-            total += count
             parts.append(dict(name=made.name + kind, mesh=file, at=middle, size=size, triangles=count))
             print(f"  {made.name}{kind}: {count} triangles")
             if made.name == "Throne":
-                # Her great web as numbers, for the films, where it moves (Assets/cinematics/queen_story/webrig.py).
+                # Her great web as numbers, for the films, where it moves (Assets/cinematics/queen_story/webrig.py): its threads closed.
+                stood = stood if kind else closed
                 P, N, T, F = (np.concatenate(v) for v in ([m[0] for m in stood], [m[1] for m in stood], [m[2] for m in stood], [m[3] + b for m, b in zip(stood, np.cumsum([0] + [len(m[0]) for m in stood]))]))
                 np.savez_compressed(os.path.join(out, f"Throne{kind}.npz"), P=P[F], N=N[F][:, 0], UV=T[F])
                 if not kind:
@@ -530,10 +595,13 @@ def main(path, out):
             np.savez_compressed(os.path.join(out, "DenLines.npz"), hub=DEN, long=[len(v) for v in made.lines], lines=np.concatenate(made.lines))
         elif made.name == "DenRopes":
             np.savez_compressed(os.path.join(out, "DenRopes.npz"), lines=np.array(made.lines))
+    far = pictures(regions, out)
+    parts += far
     json.dump(parts, open(os.path.join(out, "parts.json"), "w"), indent=1)
     if os.path.abspath(out) == OUT:
-        write_dress(parts)
-    print(f"{total} triangles, {len(parts)} meshes, FAULTS {faults}")
+        write_dress(parts, out)
+    solid = sum(p["triangles"] for p in parts if not p["name"].endswith("Far"))
+    print(f"{len(parts)} pieces, {solid} triangles with every web solid, FAULTS {faults}")
 
 
 if __name__ == "__main__":

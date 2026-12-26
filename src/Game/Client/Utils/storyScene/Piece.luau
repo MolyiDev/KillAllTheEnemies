@@ -2,6 +2,9 @@
 local Piece = {}
 
 Piece.PARK = CFrame.new(0, -2000, 0)
+-- How far under its place a body is held for the frame its first clip is started in: the clip is on it only once that
+-- frame is drawn (GlobalClient/Utils/isPosed).
+Piece.UNDER = Vector3.new(0, 60, 0)
 
 -- `part` held where it is put: nobody walks into it, shoots it or finds it.
 function Piece.Loosen(part: BasePart)

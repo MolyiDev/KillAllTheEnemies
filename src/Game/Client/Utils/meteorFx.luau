@@ -534,7 +534,7 @@ local function buildCrystal(anchor: Attachment, bursts: { [string]: ParticleEmit
 	afterglow.ZOffset = -0.5
 	bursts[`Afterglow{suffix}`] = afterglow
 
-	local bars = bursts.Bars:Clone()
+	local bars = scaledEmitters.Copy(particles, bursts.Bars)
 	bars.Name = "CrystalBars"
 	bars.SpreadAngle = Vector2.new(180, 180)
 	bars.Color = colors(WHITE, ramp.Pale, ramp.Hue)
@@ -542,7 +542,7 @@ local function buildCrystal(anchor: Attachment, bursts: { [string]: ParticleEmit
 	scaledEmitters.Add(particles, bars)
 	bursts[`CrystalBars{suffix}`] = bars
 
-	local rays = bursts.Rays:Clone()
+	local rays = scaledEmitters.Copy(particles, bursts.Rays)
 	rays.Name = "CrystalRays"
 	rays.SpreadAngle = Vector2.new(180, 180)
 	rays.Color = colors(ramp.Pale, ramp.Hue, ramp.Pink)
@@ -550,7 +550,7 @@ local function buildCrystal(anchor: Attachment, bursts: { [string]: ParticleEmit
 	scaledEmitters.Add(particles, rays)
 	bursts[`CrystalRays{suffix}`] = rays
 
-	local shade = bursts.Shade:Clone()
+	local shade = scaledEmitters.Copy(particles, bursts.Shade)
 	shade.Name = "CrystalShade"
 	shade.SpreadAngle = Vector2.new(180, 180)
 	shade.Color = colors(ramp.Deep, ramp.Cool)
@@ -682,7 +682,7 @@ function meteorFx.Dress(isOn: boolean)
 	if made.Bursts[`Glints{BLUE_SUFFIX}`] then return end
 	buildCrystal(made.Anchor, made.Bursts, Blue, BLUE_SUFFIX)
 	-- The heart's edge is fire's: its own, cold.
-	local core = made.Bursts.Core:Clone()
+	local core = scaledEmitters.Copy(particles, made.Bursts.Core)
 	core.Name = `Core{BLUE_SUFFIX}`
 	core.Color = colors(WHITE, Blue.Pale, Blue.Hue)
 	scaledEmitters.Add(particles, core)
@@ -1177,7 +1177,7 @@ local function tintedEmitter(name: string, tint: Color3, build: (Color3) -> Colo
 	local key = `{name}{packed(tint)}`
 	local made = kitOf()
 	if made.Bursts[key] then return key end
-	local copy = made.Bursts[name]:Clone()
+	local copy = scaledEmitters.Copy(particles, made.Bursts[name])
 	copy.Name = key
 	copy.Color = build(tint)
 	-- Copied in the frame the kit was built, it is still the flat square.

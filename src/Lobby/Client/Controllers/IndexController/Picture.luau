@@ -13,12 +13,12 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local InertialBlend = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.inertialBlend)
-local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local GunPicture = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.GunPicture)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local TData = require(ReplicatedStorage.Types.TData)
 local Parts = require(script.Parent.Parts)
+local Revealed = require(script.Parent.Revealed)
 
 local create = vide.create
 local Palette = Theme.Palette
@@ -63,6 +63,10 @@ type TFraming = { Yaw: number, Fit: number, Look: Vector2 }
 local FRAMINGS: { [string]: TFraming } = table.freeze({
 	TRex = table.freeze({ Yaw = -21, Fit = 1.26, Look = Vector2.new(-0.12, -0.04) }),
 	SpiderQueen = table.freeze({ Yaw = REST_YAW, Fit = 1.65, Look = Vector2.new(-0.07, 0.13) }),
+	-- Measured on their captures, still: as big as the Queen, centred, on her floor.
+	BrokenTRex = table.freeze({ Yaw = -21, Fit = 1.10, Look = Vector2.new(-0.161, -0.095) }),
+	CrystalTRex = table.freeze({ Yaw = -21, Fit = 1.05, Look = Vector2.new(-0.12, -0.07) }),
+	RedQueen = table.freeze({ Yaw = REST_YAW, Fit = 1.65, Look = Vector2.new(-0.07, 0.13) }),
 	SpiderEggSac = table.freeze({ Yaw = REST_YAW, Fit = 1.11, Look = Vector2.new(0, -0.04) }),
 	Spiderling = table.freeze({ Yaw = REST_YAW, Fit = 2.71, Look = Vector2.new(-0.04, 0.51) }),
 	-- The Tomb Cat bounds leaning 42 degrees, so mid stride it is far ahead of its rest box. Measured on its capture
@@ -73,7 +77,7 @@ local FRAMINGS: { [string]: TFraming } = table.freeze({
 	LongNeck = table.freeze({ Yaw = REST_YAW, Fit = 1.08, Look = Vector2.new(-0.106, -0.085) }),
 	-- The Spider Queen's cave family: legs and claws wider than a mummy stands tall, the Web Spinner's body over its feet.
 	-- Measured on their captures as well.
-	SkullCrawler = table.freeze({ Yaw = REST_YAW, Fit = 1.50, Look = Vector2.new(-0.097, -0.057) }),
+	SkullCrawler = table.freeze({ Yaw = REST_YAW, Fit = 1.50, Look = Vector2.new(-0.043, -0.037) }),
 	BentMiner = table.freeze({ Yaw = REST_YAW, Fit = 1.23, Look = Vector2.new(0.029, -0.142) }),
 	BurstTick = table.freeze({ Yaw = REST_YAW, Fit = 1.22, Look = Vector2.new(0.058, -0.030) }),
 	CartCrab = table.freeze({ Yaw = REST_YAW, Fit = 2.05, Look = Vector2.new(-0.105, -0.048) }),
@@ -480,48 +484,16 @@ function Picture.Build(enemy: () -> TData.TEnemy?, spec: { [any]: any }, props: 
 end
 
 -- `enemy()`'s picture as Build draws it standing at rest, rendered (TEnemy.IndexIcon, and its white silhouette
--- TEnemy.IndexSilhouette: no ViewportFrame, Assets/ui/rendered/live). `spec` is Build's Lit, Burned and Transparency,
--- each optional: the silhouette, tinted as Build's is, fades in as the lit picture fades out. Under the hand, a poke or
--- a drag it stays still. `props` are the box's own.
-function Picture.Still(enemy: () -> TData.TEnemy?, spec: { [any]: any }, props: { [any]: any }): Frame
-	local faded = spec.Transparency or function()
-		return 0
-	end
-	local lit = spec.Lit or function()
-		return 1
-	end
-	local burned = spec.Burned
-
-	return create("Frame")({
-		BackgroundTransparency = 1,
-		props,
-		Components.Picture(function()
-			local shown = enemy()
-			return if shown then shown.IndexIcon else nil
-		end, {
-			Name = "Lit",
-			Size = UDim2.fromScale(1, 1),
-			ImageTransparency = function()
-				return 1 - lit() * (1 - faded())
-			end,
-		}),
-		-- Only a picture that can be unknown has a silhouette.
-		if spec.Lit
-			then Components.Picture(function()
-				local shown = enemy()
-				return if shown then shown.IndexSilhouette else nil
-			end, {
-				Name = "Silhouette",
-				Size = UDim2.fromScale(1, 1),
-				ImageColor3 = function()
-					return Parts.SILHOUETTE:Lerp(Palette.White, if burned then burned() else 0)
-				end,
-				ImageTransparency = function()
-					return 1 - (1 - lit()) * (1 - faded())
-				end,
-			})
-			else nil,
-	}) :: Frame
+-- TEnemy.IndexSilhouette: no ViewportFrame, Assets/ui/rendered/live). Under the hand, a poke or a drag it stays still.
+-- `spec` is Revealed's; `props` are the box's own.
+function Picture.Still(enemy: () -> TData.TEnemy?, spec: Revealed.TSpec, props: { [any]: any }): Frame
+	return Revealed.Build(function()
+		local shown = enemy()
+		return if shown then shown.IndexIcon else nil
+	end, function()
+		local shown = enemy()
+		return if shown then shown.IndexSilhouette else nil
+	end, spec, props)
 end
 
 return Picture

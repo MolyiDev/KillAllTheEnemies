@@ -13,6 +13,7 @@ local BossIntroService = require(script.Parent.BossIntroService)
 local BossService = require(script.Parent.BossService)
 local CharacterService = require(script.Parent.CharacterService)
 local ChestsService = require(script.Parent.ChestsService)
+local CutsceneService = require(script.Parent.CutsceneService)
 local DebuffsService = require(script.Parent.DebuffsService)
 local EconomyService = require(script.Parent.EconomyService)
 local EnemiesService = require(script.Parent.EnemiesService)
@@ -50,6 +51,7 @@ local RelicsCore = require(ReplicatedStorage.GlobalShared.Core.RelicsCore)
 local RoundCore = require(ReplicatedStorage.Shared.Core.RoundCore)
 local StallCore = require(ReplicatedStorage.Shared.Core.StallCore)
 local TutorialCore = require(ReplicatedStorage.Shared.Core.TutorialCore)
+local bravoHug = require(ReplicatedStorage.Shared.Utils.bravoHug)
 local OrdersCore = require(ReplicatedStorage.GlobalShared.Core.OrdersCore)
 local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
 local Components = require(ReplicatedStorage.GlobalShared.ECS.Components)
@@ -251,6 +253,12 @@ local function registerBoss()
 				commandContext.Log("error", `Unknown enemy: {name}`)
 				return
 			end
+			-- The scene playing gives the camera back as it ends: an intro begun under it is cut there, its bars and its
+			-- black left on the screen.
+			if CutsceneService.IsPlaying() then
+				commandContext.Log("error", "Not during a scene: try again once it is over.")
+				return
+			end
 			local healthScale = RoundCore.GetBossHealthScale(RoundCore.BOSS_EVERY, #Players:GetPlayers())
 			local enemyEntity = BossIntroService.Arrive(dataId, healthScale)
 			if not enemyEntity then
@@ -276,7 +284,7 @@ local function registerBossMove()
 			local count = BossService.ForceNext(move)
 			commandContext.Log(
 				if count > 0 then "normal" else "error",
-				if count > 0 then `Next move: {move}.` else "No boss up."
+				if count > 0 then `Next move: {move}.` else "No boss up that has that move."
 			)
 		end,
 	})
@@ -552,7 +560,7 @@ end
 local function registerMission()
 	Conch.register("mission", {
 		permissions = { PERMISSION_DEV },
-		description = "Give the run a mission now (crystals, drill, bravo, trex). next ends the stage on as done, or brings the next one; clear takes the mission off; fuel and down fill a cell of the mission's drill (or bring a piece of the breaker's key) or break it down; crack cracks the T-Rex's next piece of armor, or breaks it off him as the boss; scene <name> plays a story scene; armor makes your next completed mission give a piece for sure.",
+		description = "Give the run a mission now (crystals, drill, bravo, trex). next ends the stage on as done, or brings the next one; clear takes the mission off; fuel and down fill a cell of the mission's drill (or bring a piece of the breaker's key) or break it down; crack cracks the T-Rex's next piece of armor, or breaks it off as the boss; scene <name> plays a story scene; armor makes your next completed mission give a piece for sure.",
 		arguments = function()
 			return CommandTypes.missionWord(
 				"mission",
@@ -562,7 +570,10 @@ local function registerMission()
 		end,
 		callback = function(word: string, scene: string?)
 			if word == "scene" then
-				local refused = if scene then StoryScenesService.Play(scene) else "Which scene?"
+				local refused = if not scene
+					then "Which scene?"
+					elseif scene == string.lower(bravoHug.NAME) then RestService.ShowHug()
+					else StoryScenesService.Play(scene)
 				commandContext.Log(if refused then "error" else "normal", refused or `Playing {scene}.`)
 				return
 			end
@@ -570,7 +581,7 @@ local function registerMission()
 				local did = MissionsService.CrackArmor()
 				commandContext.Log(
 					if did then "normal" else "error",
-					did or "The run is not on the T-Rex's mission, or he is not out (`mission next` brings him)."
+					did or "The run is not on the T-Rex's mission, or it is not out (`mission next` brings it)."
 				)
 				return
 			end
@@ -1233,9 +1244,17 @@ end
 local function registerRestart()
 	Conch.register("restart", {
 		permissions = { PERMISSION_DEV },
-		description = "Start the run over from wave 1, every player on a fresh body.",
-		arguments = function() end,
-		callback = function()
+		description = "Start the run over from wave 1, every player on a fresh body; with a mission (crystals, drill, bravo, trex), as its run starts, its opening scene first; none: on no mission.",
+		arguments = function()
+			return args.optional(
+				CommandTypes.missionOrNone("mission", "The mission it is for, or none. Default: its own.")
+			)
+		end,
+		callback = function(mission: string?)
+			if mission then
+				MissionsService.Choose(MISSION_WORDS[mission], true)
+				StoryScenesService.IsAlwaysOpening = MISSION_WORDS[mission] ~= nil
+			end
 			MatchService.Restart()
 			commandContext.Log("normal", "Run restarted.")
 		end,

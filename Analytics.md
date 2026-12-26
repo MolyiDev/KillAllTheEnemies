@@ -47,7 +47,7 @@ version 2 (`ONBOARDING_VERSION`; 2026-12-21, with the tutorial's way in). A step
 | # | Steps | Done when (where) |
 | --- | --- | --- |
 | 1 | `Joined` | Their profile is open in the lobby, the first time (AnalyticsEventsService) |
-| 2-3 | `LobbyLoaded`, `SentToTutorial` | Past their loading and any pre-roll ad, then the teleport to the tutorial's run went out (LobbyTutorialService). The gap is the lobby's load |
+| 2-3 | `LobbyLoaded`, `SentToTutorial` | Their client says its loading screen is drawn, past any pre-roll ad, then the teleport to the tutorial's run went out (LobbyTutorialService). The gap is the lobby's load |
 | 4-6 | `ArrivedInTutorial`, `TutorialLoaded`, `TutorialScreenLifted` | The Game place has their profile, their client its assets, their loading screen lifted (MatchService). 3 to 4 is the teleport |
 | 7-17 | `SceneQuietEvening`, `SceneDeadRising`, `SceneRexBurst`, `SceneCommandDeck`, `SceneToThePod`, `SceneTheDrop`, `SceneTheLanding`, `PodHit`, `SceneInsideThePod`, `DecoyAsked`, `DecoyThrown` | The intro: each numbered scene as it starts on their client (PlanTutorial.md, "The scenes, numbered"), the dig's beats, the pod's hit, the Decoy's prompt and the throw (TutorialService) |
 | 18-44 | `PodOpened`, `DecoyPopped`, `Wave1Started`, `Wave1FirstKill`, `Wave1Cleared`, `GunOffered`, `GunBought`, `Wave2Started`, `ScanCalled`, `Wave2HalfDead`, `Wave2Cleared`, `CrystalAsked`, `StandStarted`, `StandHalfway`, `TRexArrived`, `TRexIntroOver`, `CannonAsked`, `CannonCalled`, `TRexDown`, `ShardTaken`, `PodCalled`, `PodLanded`, `PodBoarded`, `SceneLiftOff`, `ScenePhoto`, `SceneDigAfter`, `TutorialOver` | The story, beat by beat on the server's clock (TutorialService's phases), the escape's scenes on the client's word |
@@ -59,12 +59,13 @@ version 2 (`ONBOARDING_VERSION`; 2026-12-21, with the tutorial's way in). A step
 How far a first run gets is the Run funnel broken down by `First`, not here.
 
 - **Who never had the tutorial is counted no further** than the step before it (`GATES`): a friend's match first, a
-  teleport that kept failing, the tutorial switched off, or sent three times and never through it (`TutorialMissed` says
+  teleport that kept failing, the tutorial switched off, or in it three times and never through it (`TutorialMissed` says
   which). Past `TutorialOver` only who finished it is counted. So every later step is somebody who played it all.
 - **The tutorial's run is no run** in the Run funnel or the economy: no `Started`, no `RunEnded`, no Gold told
   (`unsavedRun`). Left half way, the next join sends them to it again, from the landing once they
   have seen it (`Tutorial.HasLanded`), from the start before that; steps done already are not told twice.
-- **`OnboardingLeft`** says, every time a player before the end of their first run leaves a server without being sent on,
+- **`OnboardingLeft`** says, every time a player before the end of their first run leaves a server without being sent on
+  (one who gave up on a teleport that never took them counts: `StuckTeleport`, below),
   the step they had last done and how long they stood on it: the funnel counts a player once, this every time.
 - `tutorial run` (the lobby's) plays all of it as a new player does, but a console command silences the analytics.
 
@@ -163,8 +164,9 @@ amounts.
 | `WeaponTaken` | its level | tier, weapon | Which weapons are brought to runs and which are dead. Four a run |
 | `FirstBuy` | wave | what (`Weapon`, `Health`, `Ability`, `Chest`, `Reroll`), which of their runs | Do new players find that Gold is spent, and when. Runs started less these never bought anything |
 | `TutorialBeat` | seconds it took | the beat (a story phase: `Wave`, `Upgrade`, `Shoot`, `Charge`, ...; `Decoy`; `FirstMove`, `FirstShot`), how it ended | **Did the new player do it, or did the show do it for them?** `Played`, `Pressed` (the prompt by themselves), `PressedForThem` (its ladder ran out), `Ignored` (never done: the server went on), `Helped` (GOOBER's ray ended a wave they were not fighting), `Stuck` (forced on), `Left` (RETURN TO LOBBY in it), `Skipped` (held to skip: `Escape`, or `Intro` with the seconds of it they sat through; the scenes a skip runs past are not told to the onboarding funnel, though Roblox fills in the steps before a later one). Many `PressedForThem` on one prompt: it is not understood |
-| `TutorialMissed` | 1 | why: `Invited`, `Failed`, `GaveUp`, `SwitchedOff` | New players who start with no tutorial, and why |
+| `TutorialMissed` | 1 | why: `Invited`, `Failed`, `NoAnswer` (the teleport neither started nor failed in 30 s), `GaveUp`, `SwitchedOff` | New players who start with no tutorial, and why |
 | `OnboardingLeft` | seconds on the step | the last step done, where (wave band, `Lobby`) | **Every drop before a first run is over**, with how long they stood there |
+| `Left` | seconds on that server | why, where (wave band, `Lobby`, `AFK`, `Tutorial`), the screen open (`Shop`, ..., or `None`) | **Why do players leave, new or not?** Every time somebody leaves the game (never one a teleport took on). The causes are below |
 | `PlayerDeath` | wave | what downed them, class, wave band | Which enemy or event kills, when, and whom. An event's blow is the event's name |
 | `BossFight` | seconds | boss, outcome (`Beaten`, `Wiped`, `Left`), map and difficulty | Is each boss too hard, too easy or too long. One a player in it |
 | `RestChoice` | bosses beaten | choice (`Extracted`, `ExtractedEarly`, `SentBack`, `LeftEmpty`), `Boss 1` to `Boss 4+` | Is the extraction bonus worth taking, and does anybody notice the pod. `ExtractedEarly` is home with the run's mission not done (its prize left behind, since 2026-12-20): many of them, a mission too long or its prize too small |
@@ -173,7 +175,7 @@ amounts.
 | `UpgradePicked` | 1 | card, rarity, `Hand` or `Auto` | Which cards nobody wants, and (`Auto`) how many never reach the pod |
 | `OrderDone` | 1 | board, order | Which orders nobody finishes (`MissionDone` before 2026-12-17) |
 | `AchievementDone` | 1 | achievement | The same for achievements |
-| `Offer` | 1 | offer, stage (`Shown`, `Asked`, `Bought`), wave band | Of who saw it, who bought it. `Revive` and `DoubleGems` are shown on the results (a doubling earned by its ad counts as `Bought`); `QuickRevive`, `RunWeapon` (the pads) and `MythicChest` (the trader robot's, also `Shown` as its stall opens) are asked for. `Mission Drill`, `Mission Bravo` and `Mission TRex` (a mission opened before its level) are `Asked` on the mission map. The other Robux products are on Roblox's own pages |
+| `Offer` | 1 | offer, stage (`Shown`, `Asked`, `Tried` (its free trial begun), `Bought`), wave band | Of who saw it, who bought it. `Revive` and `DoubleGems` are shown on the results (a doubling earned by its ad counts as `Bought`); `QuickRevive`, `RunWeapon` (the pads) and `MythicChest` (the trader robot's, also `Shown` as its stall opens) are asked for. `Mission Drill`, `Mission Bravo` and `Mission TRex` (a mission opened before its level) are `Asked` on the mission map. The other Robux products are on Roblox's own pages |
 | `Comeback` | days away (1 for `Taken`) | `Back` or `Taken`, `Gift` or `No gift` | How many come back after 3 days or more and after how long, and whether the gift is taken |
 | `MarketVisit` | 1 | `Walk` or `Called`, `Bought` or `Nothing` | Does a visit to the Queen end in a purchase |
 | `CannotAfford` | 1 | kind, item, where | **What players want and cannot pay for**: a price too high, or the next thing to offer. Once a session for each thing, 20 at most. Kinds: `Weapon`, `WeaponLevel`, `MarketWeapon`, `Class`, `AbilityLevel`, `PotionSlot`, `RunWeapon`, `RunHealth`, `RunAbility`, `Reroll`, `Chest`, `Stall` (a good on the trader robot's stall), `StallDice` |
@@ -181,6 +183,49 @@ amounts.
 Left out on purpose: daily claims and codes (the economy has them by source), potions drunk, relics found, titles,
 levels gained (no decision waits on them yet), and the shop's screens opened (only the client knows; it needs a network
 event as `CannotAfford` does, and is the next worth adding: PlanMonetization.md section 5 asks for each offer's views).
+
+## Why somebody left, and what one player did
+
+Roblox's charts have no names and come up to a day late. **The visits** answer "what did this player do, and why did they
+go?" by name, the moment they leave: each save keeps its last ones (`TProfile.Visits`, `VisitsCore`, `VisitsService`).
+
+- **A stay is one server**: the place, the device and its window, how long the load took, a line for each thing done (the
+  tutorial's steps, runs, waves, downs, bosses, screens and for how long, Gems got and paid, Robux prices shut or paid,
+  trials, what they could not afford), and at its end the cause and how they were just then (seconds since a press, FPS,
+  ping, memory, the screen open, Roblox's menu open, seconds since a teleport set off). Stays joined by a teleport are
+  one visit.
+- **Read them** with `python3 tools/visits.py` (everybody of the last 24 hours, or by username; needs the Lobby place
+  open in Studio) or the console's `visits <username>`. Written every 2 minutes as they play, and as they leave.
+- **What the client says** (`VisitController`: every 10 s and as a screen opens) is only written down, never acted on.
+- A console command silences `Left` and never the visits, which say one was used.
+
+The cause, the first that fits (`VisitsCore.CauseOf`). It is what shows, never what they thought: Roblox says only
+whether somebody was kicked.
+
+| Cause | Means |
+| --- | --- |
+| `Kicked` | By the game (a restart, a save that would not load) or by Roblox |
+| `SentOn` | A teleport took them within 20 s: no drop, no event |
+| `StuckTeleport` | They waited 20 s or more on a teleport that never took them. The 20 s is a guess until the live numbers are in: many here, with their next stay beginning soon after in the save, means it is too short |
+| `StillLoading` | Their loading screen never lifted |
+| `WentSilent` | Their game had not been heard from for 25 s: a crash, a lost connection, or the app put away. High memory on a phone points to a crash |
+| `Downed` | On the floor in a run |
+| `Idle` | Nothing pressed for a minute |
+| `AfterLosing` | Within a minute of their squad falling |
+| `Lag` | Under 15 FPS or over 400 ms |
+| `InScreen` | With a screen open: field 3 says which |
+| `Playing` | None of these |
+
+**They can never fill a save.** Roblox takes 4,194,304 characters a key; the visits stop at 40,000 (1%): 10 visits, 60
+lines a stay of 80 characters, the oldest going first (`VisitsCore.Limits`; `tools/lune/visits.luau` plays 400 full stays
+into it). **Nor can the rest of it, however long somebody plays** (`tools/lune/savesize.luau`, 2026-12-25): a save holds
+each thing of the game once and a count beside it, never a list of what was done, so playtime only makes numbers longer.
+Every part full and every number at its longest is 149,000 characters (3.6%). **Only new content makes it longer**: a key
+is full at 84 times today's (at 31 times for a developer's damaged save, which keeps its own backup). With all of
+today's content added again every year for 10 years and 104 codes a year it is 635,000 (15%), that damaged one 1,595,000
+(38%). A save past 2,000,000 all the same drops its visits first and logs an error.
+
+A new screen gets a line in `VisitsCore.SCREENS`, by its `GamepadController.Screen`'s `Name`, else its `Gui`.
 
 ## What is never sent
 
@@ -202,7 +247,7 @@ under "Other".
 | Limit | Roblox | Ours |
 | --- | --- | --- |
 | Events a minute | 120 + 20 a player | about 8 a player on average, 107 in the busiest minute of four players' run to wave 40 (200 allowed) |
-| Custom event names | 100 | 16 |
+| Custom event names | 100 | 17 |
 | Funnels, steps in one | 10, 100 | 2, 16 |
 | Currencies | 10 | 3 |
 | Transaction types | 20 | 8 |

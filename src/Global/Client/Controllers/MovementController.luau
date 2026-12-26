@@ -25,6 +25,12 @@ local STANDING = 0
 local FRONT = 1
 -- The default Animate's walk and run Animations (R6 plays the same clip for both).
 local ANIMATE_WALK_CLIPS = table.freeze({ WalkAnim = true, RunAnim = true })
+-- The default Animate walks on any Running speed over this, at the body's scale.
+local ANIMATE_WALK_SPEED = 0.01
+-- A walk nobody ended (endStuckWalk): how long the body has stood still, and the push that ends it. The engine tells of
+-- no change under about half a stud a second.
+local STUCK_SECONDS = 0.05
+local STUCK_NUDGE = 1
 -- The states the engine enters on its own that the body never takes: a wall's studs would be climbed and a bump trips
 -- it over; nothing in either place is swum or sat on.
 local UNUSED_STATES = table.freeze({
@@ -55,6 +61,10 @@ local lastSpeed = 1
 -- The default Animate's walk, while it is the one playing.
 local animateWalk: AnimationTrack? = nil
 local lastIsFacingAim = false
+-- Whether the speed Humanoid.Running last told is a walk's: all the default Animate knows of the body.
+local isToldWalking = false
+-- Since when the body has stood still while told to be walking.
+local stillSince: number? = nil
 
 -- The nearest of the eight sectors to `move` as seen from the camera, read off its flat right and forward so a view
 -- tipped down does not squash the diagonals.
@@ -95,6 +105,36 @@ local function sampleAnimateWalk()
 	lastPlayedAt = os.clock()
 	lastTimePosition = track.TimePosition
 	lastSpeed = track.Speed
+end
+
+-- A key let go just before a landing leaves the body a crawl (up to half a stud a second) as it goes from Landed to
+-- Running. The engine tells that speed and never the last drop to 0, too small a change, so the default Animate walked
+-- in place until the next move. A push too small to see makes it tell both the push and the stop after it.
+local function endStuckWalk(character: TCharacter.TCharacter)
+	local lastSince = stillSince
+	stillSince = nil
+	if not isToldWalking then return end
+
+	-- Along the floor alone: the hips still settle up and down for a quarter of a second after a landing.
+	local root = character.HumanoidRootPart
+	local velocity = root.AssemblyLinearVelocity
+	if Vector3.new(velocity.X, 0, velocity.Z).Magnitude > ANIMATE_WALK_SPEED then return end
+
+	local body = character.Humanoid
+	if root.Anchored or not body.EvaluateStateMachine then return end
+	if body:GetState() ~= Enum.HumanoidStateType.Running then return end
+
+	-- A usual stop is told a step after the body is still.
+	local now = os.clock()
+	local since = lastSince or now
+	if now - since < STUCK_SECONDS then
+		stillSince = since
+		return
+	end
+
+	-- Cleared here, not by the stop it causes: a push nobody tells of is never repeated.
+	isToldWalking = false
+	root.AssemblyLinearVelocity = velocity + root.CFrame.LookVector * STUCK_NUDGE
 end
 
 -- The default Animate loads a fresh walk for every start, from the top of the clip; picked up again within FADE_OUT
@@ -188,6 +228,8 @@ MovementController.OnSelfCharacterAdded = function(character: TCharacter.TCharac
 	currentSector = STANDING
 	lastTrack = nil
 	animateWalk = nil
+	isToldWalking = false
+	stillSince = nil
 	lastIsFacingAim = CameraController.IsFacingAim
 	useMarkedWalk(character)
 
@@ -236,12 +278,16 @@ MovementController.OnSelfCharacterAdded = function(character: TCharacter.TCharac
 	-- the frame that flips.
 	connections[3] = RunService.Heartbeat:Connect(frameLabel("MovementController", function()
 		sampleAnimateWalk()
+		endStuckWalk(character)
 		local isFacingAim = CameraController.IsFacingAim
 		if isFacingAim == lastIsFacingAim then return end
 		lastIsFacingAim = isFacingAim
 		moveDirection()
 	end))
 	connections[4] = animator.AnimationPlayed:Connect(onAnimationPlayed)
+	connections[5] = body.Running:Connect(function(speed: number)
+		isToldWalking = speed > ANIMATE_WALK_SPEED * character:GetScale()
+	end)
 end :: TCharacterEvents.OnCharacterAdded
 
 MovementController.OnSelfCharacterRemoving = function()

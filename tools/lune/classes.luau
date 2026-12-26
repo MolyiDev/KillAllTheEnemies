@@ -162,6 +162,8 @@ return function(H)
 			Dealt = {}, -- by ability name
 			Casts = {},
 			Spent = 0,
+			-- By wave, while the ultimate's meter fills: the seconds, and the kills the abilities and the gun made.
+			Charging = {},
 		}
 		-- Paid casts a slot this run (the price climbs).
 		local paid = { 0, 0 }
@@ -204,6 +206,10 @@ return function(H)
 			local readySince = {}
 			local chargedAt = nil
 			local ultOut = false
+			-- Whether the blow landing now is an ability's (deal), not the gun's.
+			local isAbilityBlow = false
+			local charging = self.Charging[self.Round] or { Seconds = 0, Ability = 0, Gun = 0 }
+			self.Charging[self.Round] = charging
 			-- Frenzy / Midnight Ride / Doomsday / Awakening: what the ultimate empowers until `empowerUntil`.
 			local empowerUntil, empowerSlot, empowerCooldown = -math.huge, 0, 0
 			local giantUntil, guardUntil = -math.huge, -math.huge
@@ -254,7 +260,9 @@ return function(H)
 					damage[body] = taken * m
 					self.Dealt[name] = (self.Dealt[name] or 0) + math.min(taken * m * (body.takenScale or 1), body.hp)
 				end
+				isAbilityBlow = true
 				ctx.Land(damage)
+				isAbilityBlow = false
 			end
 
 			-- The bodies within `radius` of (x, z); with `pad`, measured to their near side plus it.
@@ -1595,7 +1603,11 @@ return function(H)
 			function wave.Hit(_body, _now) end
 
 			function wave.Kill(body, now)
-				if not ultOut and class then charge = math.min(charge + 1, abilities[3].ChargeKills) end
+				if not ultOut and class and charge < abilities[3].ChargeKills then
+					charging[if isAbilityBlow then "Ability" else "Gun"] += 1
+					local worth = RoundCore.GetUltimateCharge(self.Round, isAbilityBlow)
+					charge = math.min(charge + worth, abilities[3].ChargeKills)
+				end
 				if className == "Lich" and body == marked then
 					local piles2 = if body.graspedAt and now - body.graspedAt <= 0.6
 						then Doom.GRASPED_PILES
@@ -1637,6 +1649,9 @@ return function(H)
 					self.Regen += back
 				end
 				if not class then return end
+				if not ultOut and charge < abilities[3].ChargeKills then
+					charging.Seconds += dt
+				end
 
 				-- Gun damage in a giant's hands.
 				gun.Damage = baseShot * (if now < giantUntil then multiplier(now) / (1 + self.DamageBonus) else 1)

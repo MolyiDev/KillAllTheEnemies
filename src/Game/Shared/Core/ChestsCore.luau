@@ -28,10 +28,11 @@ ChestsCore.Tune = table.freeze({
 	RARE_CHANCE = 0.15,
 	-- Its price: PRICE_WAVES waves of one player's Gold at the wave it came on (a Gold Zombie's pot for one player is
 	-- RoundCore.TREASURE_GOLD_WAVES of one), times PRICE_GRADE by its grade, PRICE_CLIMB more for each chest its buyer
-	-- opened before in the run, rounded to PRICE_STEP.
-	PRICE_WAVES = 1.5,
+	-- opened before in the run (none since 2026-12-25: a chest costs what its wave says, however many were bought), rounded
+	-- to PRICE_STEP.
+	PRICE_WAVES = 0.75,
 	PRICE_GRADE = table.freeze({ 1, 2.2, 4, 7 }),
-	PRICE_CLIMB = 0.12,
+	PRICE_CLIMB = 0,
 	PRICE_STEP = 5,
 	-- Bought, its Gold flies into it over COIN_SECONDS, then it rattles and pops open OPENS[grade] after (chestFx's
 	-- Build each must be over); a boss's opens OPENS[grade] after its prompt. Both sides time it alike: the server

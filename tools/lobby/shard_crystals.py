@@ -3,13 +3,14 @@ meshes, the same paint) in the seven shards' colours, from the repo's root:
 
     python3 tools/lobby/shard_crystals.py build     seven colour maps (and each drawn 8 times over, for ror), the ramps
     python3 tools/lobby/shard_crystals.py dress lobby|afk    after a repaint: the crystals that stand there take the new meshes (Models.Events.MeteorCrystal, put
-                                                    first) and looks.rbxm's looks, each by the colour map it wears (versions/before_connected/asset_ids.json)
+                                                    first) and looks.rbxm's looks, each by the colour map it wears (versions/*/asset_ids.json)
 
 A colourway is a ramp (Textures.md, "A cut gem"), so a shard's map is the violet one with each of its eight tones
 swapped for the shard's: tone 3 the shard's own colour (Data/Shards), lighter toward white above it, and below it
 darker, fuller and its hue turned a step toward violet, so a dark tone is never the light one with grey in it. The
 glow map is the meteor crystal's own (what glows goes by tone)."""
 import colorsys
+import glob
 import json
 import os
 import sys
@@ -29,14 +30,14 @@ SHARDS = {
 ORDER = ("Basic", "Fast", "Magic", "Heavy", "Armored", "Boss", "Explosive")
 # The prisms: the mesh Roblox made of each (meteor_crystal.rbxm), its size, and its box's middle from its foot.
 PRISMS = {
-    "Spire": ("rbxassetid://93671525981005", (2.761808, 9.4, 2.12578), (-0.00531, 4.7, -0.02827)),
-    "Tower": ("rbxassetid://116050864564717", (2.073444, 6.267026, 1.709566), (0.01019, 3.13351, 0.02496)),
-    "Pillar": ("rbxassetid://119922030957962", (1.890894, 5.9, 1.429996), (0.02932, 2.95, 0.0347)),
-    "Blade": ("rbxassetid://109898029758812", (1.946846, 6.5, 1.1260381), (0.03601, 3.25, 0.0078)),
-    "Stub": ("rbxassetid://95077780981215", (1.796988, 3.52668, 1.504626), (0.01571, 1.76334, -0.01538)),
-    "Shard": ("rbxassetid://73097153500828", (1.171652, 3.5, 0.91222596), (-0.05368, 1.75, 0.00263)),
+    "Spire": ("rbxassetid://93498103473884", (2.761808, 9.4, 2.12578), (-0.00531, 4.7, -0.02827)),
+    "Tower": ("rbxassetid://138916460086642", (2.073444, 6.267026, 1.709566), (0.01019, 3.13351, 0.02496)),
+    "Pillar": ("rbxassetid://96004748929819", (1.890894, 5.9, 1.429996), (0.02932, 2.95, 0.0347)),
+    "Blade": ("rbxassetid://104133894592834", (1.946846, 6.5, 1.1260381), (0.03601, 3.25, 0.0078)),
+    "Stub": ("rbxassetid://86161425577723", (1.796988, 3.52668, 1.504626), (0.01571, 1.76334, -0.01538)),
+    "Shard": ("rbxassetid://78536301137800", (1.171652, 3.5, 0.91222596), (-0.05368, 1.75, 0.00263)),
 }
-GLOW = "rbxassetid://84260168084694"
+GLOW = "rbxassetid://121231946198088"
 GROW = 8
 
 
@@ -95,8 +96,8 @@ def dress(place):
     sys.path.insert(0, os.path.join(ROOT, "tools"))
     from studio_mcp import PLACES, Studio
     data = open(os.path.join(OUT, "looks.rbxm"), "rb").read()
-    old = json.load(open(os.path.join(OUT, "versions", "before_connected", "asset_ids.json")))
-    known = ",".join(f'["{v["image"]}"]="{name}"' for source in (old, ids()) for name, v in source.items())
+    olds = [json.load(open(path)) for path in glob.glob(os.path.join(OUT, "versions", "*", "asset_ids.json"))]
+    known = ",".join(f'["{v["image"]}"]="{name}"' for source in (*olds, ids()) for name, v in source.items())
     studio = Studio(PLACES[place])
     assert studio.mode() == "Edit", "in a playtest"
     studio.luau(f"shared.__looks = buffer.create({len(data)})\nreturn true")

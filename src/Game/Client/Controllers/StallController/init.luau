@@ -112,6 +112,8 @@ local Tune = table.freeze({
 	SWEEP_UP = 9,
 	SWEEP_OUT = 4,
 	SWEEP_GAP = 0.06,
+	-- Seconds between two new relics made after it.
+	MAKE_GAP = 0.05,
 	-- A copy flying to its buyer: FLY seconds along an arc ARC studs high.
 	FLY = 0.55,
 	ARC = 4,
@@ -758,7 +760,17 @@ local function dealEvent(event: string)
 	end
 end
 
--- Its counter sweep: this player's old relics knocked off to the sides, the new ones made, hidden till dealt.
+-- The counter's pads whose new relic is still to be made (sweep), the last first, and the next one made. One table for the
+-- 200 locals.
+local unmade = { Pads = {} :: { number } }
+
+function unmade.Make()
+	local pad = table.remove(unmade.Pads)
+	if pad then newGood(EStands.Relics, pad) end
+end
+
+-- Its counter sweep: this player's old relics knocked off to the sides, the new ones made, hidden till dealt: one at a
+-- time (all six in one frame held a phone 0.1 s), done well before the first is taken out (Clips' Take7).
 local function sweep()
 	local placed = pieces
 	if not placed then return end
@@ -780,7 +792,8 @@ local function sweep()
 			end)
 			table.insert(leaving, old)
 		end
-		newGood(EStands.Relics, pad)
+		table.insert(unmade.Pads, pad)
+		fxLater.Add(calls, clock + Tune.MAKE_GAP * #unmade.Pads, unmade.Make)
 	end
 end
 
@@ -831,6 +844,14 @@ end
 
 local function rerollAct(): Robot.TAct
 	local isSwept = false
+	-- Over or cut: the new relics on their pads, dealt or not.
+	local function finish()
+		if not isSwept then sweep() end
+		while unmade.Pads[1] do
+			unmade.Make()
+		end
+		dropTheRest()
+	end
 	return {
 		Clip = "Reroll",
 		IsBusy = true,
@@ -845,14 +866,8 @@ local function rerollAct(): Robot.TAct
 				dealEvent(event)
 			end
 		end,
-		OnEnd = function()
-			if not isSwept then sweep() end
-			dropTheRest()
-		end,
-		OnCancel = function()
-			if not isSwept then sweep() end
-			dropTheRest()
-		end,
+		OnEnd = finish,
+		OnCancel = finish,
 	}
 end
 
@@ -1355,10 +1370,13 @@ local function stepGoods(placed: Pieces.TPieces, camera: Vector3)
 		lightPad(placed, good.Stand, good.Pad, isLit and (not isOut or Goods.IsOpening(good)) and not good.LeftAt)
 	end
 	stepNearGood()
+	-- One destroyed a frame: swept off a few hundredths apart, a phone's frame held several, 0.1 s of it.
+	local hasDestroyed = false
 	for index = #leaving, 1, -1 do
 		local good = leaving[index]
 		Goods.Step(good, clock, camera)
-		if Goods.IsGone(good, clock) then
+		if not hasDestroyed and Goods.IsGone(good, clock) then
+			hasDestroyed = true
 			Goods.Destroy(good)
 			table.remove(leaving, index)
 		end
@@ -1423,6 +1441,7 @@ end
 local function clear()
 	waiting = nil
 	table.clear(building)
+	table.clear(unmade.Pads)
 	local show = robotShow
 	if show then
 		Cues.Clear(show.Cues)

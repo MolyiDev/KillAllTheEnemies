@@ -153,11 +153,7 @@ end)()
 local MONSTERS: { TData.TEnemy } = recordsOf("Monsters")
 local BOSSES: { TData.TEnemy } = recordsOf("Bosses")
 
--- What an event's mark is tinted while unknown, as its silhouette burns (a pale lilac: the picture is in colour, so it
--- cannot burn white), and once it has come through (white: its own colours).
-local BURN = Color3.fromRGB(214, 204, 255)
-
--- The pages: MONSTERS (everything a wave is drawn from) and BOSSES, each in the order its enemies first come, then
+-- The pages: MONSTERS (everything a wave is drawn from) and BOSSES, each in the order the game brings its enemies, then
 -- EVENTS, the run's events, POTIONS, the Mutation Lab's recipes, RELICS, the run's relics, and PASSIVES, the run's
 -- upgrades. Their keys are IndexCore.PAGES' places.
 local function categories(): { Types.TCategory }
@@ -261,12 +257,6 @@ function Parts.PaysText(event: TData.TEvent): string
 	return string.upper(table.concat(event.Pays, " + "))
 end
 
--- An event's mark's or a relic's model's tint through its reveal (Burned, Lit): dark while unknown, pale as it burns,
--- its own colours once it has come through.
-function Parts.EventTint(burned: number, lit: number): Color3
-	return Parts.SILHOUETTE:Lerp(BURN, burned):Lerp(Palette.White, lit)
-end
-
 -- A relic's rarity on its four-cell bar, by ERarities number: the rarities' own word and accent
 -- (Theme.RaritiesByNumber), and its step, how far the bar fills.
 Parts.RELIC_RARITY_STEPS = 4
@@ -316,10 +306,10 @@ function Parts.Threat(enemy: TData.TEnemy)
 	return THREATS[#THREATS]
 end
 
--- Where it comes, for FOUND IN: its maps' names, or ALL MAPS for one that comes on every map.
+-- Where it is met, for FOUND IN: its maps' names (IndexCore.MapsOf), or ALL MAPS for one the waves bring on any.
 function Parts.MapsText(enemy: TData.TEnemy): string
-	local maps = enemy.Maps
-	if not maps then return "ALL MAPS" end
+	if not enemy.Maps and not enemy.IsBoss and not enemy.ComesWith then return "ALL MAPS" end
+	local maps = IndexCore.MapsOf(enemy)
 	local names = table.create(#maps)
 	for index, name in maps do
 		local map = MapsCore.MAPS[name]

@@ -1,6 +1,6 @@
 -- The scan's wave (PlanTutorial.md section 3, the scan; the user's, 2026-12-18: "a big shockwave, mostly like the scan
--- for materials of Satisfactory"): a see-through dome of the dome kit's shell (ReplicatedStorage.Models.Events.Dome,
--- VFX.md 89: double-sided flat facets, a honeycomb and a climbing scanline, each stepped a whole pixel at a time)
+-- for materials of Satisfactory"): a see-through dome of the dome kit's shell (domeFx.NewShell, VFX.md 89: double-sided
+-- flat facets, a honeycomb painted whole over them that grows with the wave, and a climbing scanline)
 -- thrown out from the caller over the whole field at one speed (a front that travels, the crystals lighting one after
 -- another as it reaches them), its foot a band of light burning white then the crystals' violet where it runs over the
 -- ground, everything fading as it reaches out. A rare moment: the
@@ -8,6 +8,7 @@
 -- A plain module: TutorialController makes one, steps it and lets it go.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
+local domeFx = require(script.Parent.Parent.Parent.Parent.GlobalClient.Utils.domeFx)
 
 local Scan = {}
 
@@ -20,12 +21,9 @@ export type TScan = {
 	Model: Model,
 	Shell: BasePart,
 	Rim: BasePart,
-	Cells: { Texture },
 	Sweeps: { Texture },
-	-- The scroll in tile pixels, and the whole pixels last written.
-	CellU: number,
+	-- The scanline's climb in tile pixels, and the whole pixels last written.
 	SweepV: number,
-	LastCellU: number,
 	LastSweepV: number,
 	-- What the step last wrote, so a frame that changes nothing writes nothing.
 	LastRadius: number,
@@ -40,27 +38,23 @@ local Tune = table.freeze({
 	RIM_FROM = 2.4,
 	RIM_TO = 0.5,
 	RIM_WHITE = 0.18,
-	-- See-through at the start (shell, honeycomb, scanline, band) and gone by the end, the band holding longest.
-	SHELL = 0.74,
-	CELLS = 0.1,
+	-- See-through at the start (honeycomb and its glass, scanline, band) and gone by the end, the band holding longest.
+	CELLS = 0.02,
 	SWEEP = 0.05,
 	RIM = 0,
 	RIM_HOLD = 0.55,
-	-- How much brighter than its colour the honeycomb and scanline are drawn (a Texture's Color3 above 1 brightens it).
-	CELLS_BRIGHT = 1.9,
+	-- The honeycomb's glow, and how much brighter than its colour the scanline is drawn (a Texture's Color3 above 1
+	-- brightens it).
+	CELLS_GLOW = 2,
 	SWEEP_BRIGHT = 2.4,
-	-- Tile pixels a second: the honeycomb drifts, the scanline climbs fast (it is the scan).
-	CELLS_SPEED = 4,
+	-- Tile pixels a second: the scanline climbs fast (it is the scan).
 	SWEEP_SPEED = 130,
-	-- The tiles' studs: one size for the whole run, so the grid is the world's and the wave runs through it.
-	CELLS_STUDS = Vector2.new(19, 16.6),
-	SWEEP_STUDS = Vector2.new(9.5, 57),
 	-- A step of the radius worth writing (the shell's Size is a geometry rebuild).
 	RADIUS_STEP = 0.6,
 })
 
-local CELLS_PX, SWEEP_PX = 32, 96
-local SIDES = table.freeze({ Enum.NormalId.Front, Enum.NormalId.Back, Enum.NormalId.Left, Enum.NormalId.Right })
+-- The scanline's tile (dome.py): its height in pixels, and its width as a share of that.
+local SWEEP_PX, SWEEP_ACROSS = 96, 1 / 6
 local WHITE = Color3.new(1, 1, 1)
 
 local function bright(color: Color3, scale: number): Color3
@@ -84,45 +78,24 @@ function Scan.New(at: Vector3, reach: number, seconds: number, color: Color3): T
 	local models = ReplicatedStorage:FindFirstChild("Models")
 	local events = if models then models:FindFirstChild("Events") else nil
 	local kit = if events then events:FindFirstChild("Dome") else nil
-	local shellTemplate = if kit then kit:FindFirstChild("Shell") else nil
 	local rimTemplate = if kit then kit:FindFirstChild("Rim") else nil
-	if not shellTemplate or not rimTemplate then return nil end
+	local shell, look, sweeps = domeFx.NewShell(reach)
+	if not shell or not look or not rimTemplate then return nil end
 
 	local model = Instance.new("Model")
 	model.Name = "TutorialScan"
-	local shell = shellTemplate:Clone() :: BasePart
-	still(shell)
-	local h, s, v = color:ToHSV()
-	shell.Color = Color3.fromHSV(h, math.min(s * 1.1, 1), v * 0.62)
-	shell.Material = Enum.Material.SmoothPlastic
+	look.Color = color
+	look.EmissiveTint = color
+	look.EmissiveStrength = Tune.CELLS_GLOW
 	shell.Parent = model
 	local rim = rimTemplate:Clone() :: BasePart
 	still(rim)
 	rim.Material = Enum.Material.Neon
 	rim.Parent = model
 
-	local cells, sweeps = {}, {}
-	local cellsTile = kit and kit:FindFirstChild("Cells")
-	if cellsTile and cellsTile:IsA("Texture") then
-		for _, face in Enum.NormalId:GetEnumItems() do
-			local made = cellsTile:Clone()
-			made.Face = face
-			made.StudsPerTileU, made.StudsPerTileV = Tune.CELLS_STUDS.X, Tune.CELLS_STUDS.Y
-			made.Color3 = bright(color, Tune.CELLS_BRIGHT)
-			made.Parent = shell
-			table.insert(cells, made)
-		end
-	end
-	local sweepTile = kit and kit:FindFirstChild("Sweep")
-	if sweepTile and sweepTile:IsA("Texture") then
-		for _, face in SIDES do
-			local made = sweepTile:Clone()
-			made.Face = face
-			made.StudsPerTileU, made.StudsPerTileV = Tune.SWEEP_STUDS.X, Tune.SWEEP_STUDS.Y
-			made.Color3 = bright(color:Lerp(WHITE, 0.35), Tune.SWEEP_BRIGHT)
-			made.Parent = shell
-			table.insert(sweeps, made)
-		end
+	local sweepColor = bright(color:Lerp(WHITE, 0.35), Tune.SWEEP_BRIGHT)
+	for _, texture in sweeps do
+		texture.Color3 = sweepColor
 	end
 	model.Parent = Workspace
 
@@ -135,11 +108,8 @@ function Scan.New(at: Vector3, reach: number, seconds: number, color: Color3): T
 		Model = model,
 		Shell = shell,
 		Rim = rim,
-		Cells = cells,
 		Sweeps = sweeps,
-		CellU = 0,
 		SweepV = 0,
-		LastCellU = -1,
 		LastSweepV = -1,
 		LastRadius = -1,
 		LastLook = -1,
@@ -160,6 +130,11 @@ function Scan.Step(scan: TScan, dt: number): boolean
 		local height = radius * Tune.HEIGHT
 		scan.Shell.Size = Vector3.new(2 * radius, height, 2 * radius)
 		scan.Shell.CFrame = CFrame.new(at.X, at.Y + height / 2, at.Z)
+		-- One bar of it climbs the wave at a time.
+		for _, texture in scan.Sweeps do
+			texture.StudsPerTileU, texture.StudsPerTileV = height * SWEEP_ACROSS, height
+			texture.OffsetStudsV = -scan.LastSweepV * height / SWEEP_PX
+		end
 		local rimHeight = Tune.RIM_FROM + (Tune.RIM_TO - Tune.RIM_FROM) * u
 		scan.Rim.Size = Vector3.new(2 * radius * 1.02, rimHeight, 2 * radius * 1.02)
 		scan.Rim.CFrame = CFrame.new(at.X, at.Y + rimHeight / 2, at.Z)
@@ -170,33 +145,22 @@ function Scan.Step(scan: TScan, dt: number): boolean
 	if look ~= scan.LastLook then
 		scan.LastLook = look
 		local fade = look ^ 0.8
-		scan.Shell.Transparency = Tune.SHELL + (1 - Tune.SHELL) * fade
-		for _, texture in scan.Cells do
-			texture.Transparency = Tune.CELLS + (1 - Tune.CELLS) * fade
-		end
-		for _, texture in scan.Sweeps do
-			texture.Transparency = Tune.SWEEP + (1 - Tune.SWEEP) * fade
-		end
+		scan.Shell.Transparency = Tune.CELLS + (1 - Tune.CELLS) * fade
 		local rimFade = math.clamp((look - Tune.RIM_HOLD) / (1 - Tune.RIM_HOLD), 0, 1)
 		scan.Rim.Transparency = Tune.RIM + (1 - Tune.RIM) * rimFade
 		scan.Rim.Color = WHITE:Lerp(scan.Color, math.clamp(look / Tune.RIM_WHITE, 0, 1))
 	end
 
-	-- Whole pixels at a time, as the dome kit and the crystal's shine step.
-	scan.CellU = (scan.CellU + dt * Tune.CELLS_SPEED) % CELLS_PX
+	-- A whole pixel at a time, as the dome kit steps, fading out before the shell's sides end.
 	scan.SweepV = (scan.SweepV + dt * Tune.SWEEP_SPEED) % SWEEP_PX
-	local cellU = math.floor(scan.CellU)
-	if cellU ~= scan.LastCellU then
-		scan.LastCellU = cellU
-		for _, texture in scan.Cells do
-			texture.OffsetStudsU = cellU * Tune.CELLS_STUDS.X / CELLS_PX
-		end
-	end
 	local sweepV = math.floor(scan.SweepV)
 	if sweepV ~= scan.LastSweepV then
 		scan.LastSweepV = sweepV
+		local offset = -sweepV * scan.LastRadius * Tune.HEIGHT / SWEEP_PX
+		local clear = Tune.SWEEP + (1 - Tune.SWEEP) * math.max(look ^ 0.8, domeFx.SweepFade(sweepV / SWEEP_PX))
 		for _, texture in scan.Sweeps do
-			texture.OffsetStudsV = -sweepV * Tune.SWEEP_STUDS.Y / SWEEP_PX
+			texture.OffsetStudsV = offset
+			texture.Transparency = clear
 		end
 	end
 

@@ -13,7 +13,7 @@ local data: TData.TGun = {
 	Tier = 3,
 	-- Its worth in the tier's order, beside the Electric Guitar's: the Gargoyle bundle is the only way to get it
 	-- (PlanEquipment.md section 6).
-	Price = 14500,
+	Price = 9700,
 	Bundle = "Gargoyle",
 	Kinds = { "Blast" },
 	-- A rock formed over the palm and thrown down the aim, every throw's bigger up to the 8th (BoulderCore.STAGES:

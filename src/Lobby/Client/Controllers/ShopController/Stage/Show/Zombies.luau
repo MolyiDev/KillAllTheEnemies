@@ -116,6 +116,8 @@ export type TZombie = {
 	Owed: number,
 	Arrived: number,
 	IsLanded: boolean,
+	-- Its Spawn is not on its bones until the frame it is made in is drawn (GlobalClient/Utils/isPosed): held under.
+	IsFresh: boolean,
 	-- How long it takes to climb out of the floor coming in (0: it falls in, or was there from the first frame).
 	RiseSeconds: number,
 	-- How far over the floor its feet are as it comes in (0 once down): the crowd's spacing takes it in near the floor.
@@ -282,6 +284,7 @@ function Zombies.New(
 		Owed = 0,
 		Arrived = if isArriving then 0 else math.huge,
 		IsLanded = not isArriving,
+		IsFresh = isRising,
 		RiseSeconds = if isRising then (if data and data.RiseSeconds then data.RiseSeconds else RISE) else 0,
 		Over = 0,
 		Sunk = 0,
@@ -571,6 +574,10 @@ local function stepCorpse(zombie: TZombie, dt: number)
 	end
 end
 
+-- How far under the floor a body is held while IsFresh, in studs: out of the picture, as the stage's floor lets what is
+-- just under it show through.
+local FRESH_UNDER = 1000
+
 function Zombies.Step(zombie: TZombie, dt: number, clock: number)
 	local state = zombie.State
 	if state == "Gone" or state == "Burst" then return end
@@ -660,7 +667,9 @@ function Zombies.Step(zombie: TZombie, dt: number, clock: number)
 	if state == "Carried" then
 		place(zombie, onGround(zombie, CFrame.new(zombie.Feet) * zombie.Turn, zombie.Tumble))
 	else
-		place(zombie, onGround(zombie, groundFrame(zombie.Feet + UP * height, zombie.Facing), CFrame.identity))
+		local over = if zombie.IsFresh then -FRESH_UNDER else height
+		zombie.IsFresh = false
+		place(zombie, onGround(zombie, groundFrame(zombie.Feet + UP * over, zombie.Facing), CFrame.identity))
 	end
 
 	-- The flash of a blow it stood.

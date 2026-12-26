@@ -1612,6 +1612,9 @@ ServerNetworkBosses.Intro.On(
 			-- Black at once: the body comes in standing over the heap until its clip starts.
 			black(1)
 			isWaiting(true)
+		else
+			-- It comes with its Intro on it: its rig here a frame before, it stood on its stage in its rest pose.
+			EnemiesController.Hide(instanceId, true)
 		end
 
 		-- Its rig comes off the renderer's queue within a frame or two of its arrival.
@@ -1621,6 +1624,7 @@ ServerNetworkBosses.Intro.On(
 			local hasRig = EnemiesController.GetModel(instanceId) ~= nil
 			if not hasRig and os.clock() - waitedFrom < Tune.RIG_WAIT then return end
 			connection:Disconnect()
+			EnemiesController.Hide(instanceId, false)
 			begin(instanceId, enemyData, stage, waitedFrom, rebuilds)
 		end))
 	end

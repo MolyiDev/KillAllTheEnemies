@@ -265,9 +265,11 @@ local function upgradeCard(spec: TCardSpec): TextButton
 		return Motion.Bump(ready())
 	end
 
+	local base = function(): Color3
+		return if isMaxed() then Palette.Gold elseif stamps.CanAfford() then Palette.Green else Palette.Steel
+	end
 	local accent = function(): Color3
-		local base = if isMaxed() then Palette.Gold elseif stamps.CanAfford() then Palette.Green else Palette.Steel
-		return base:Lerp(Palette.Gold, punch())
+		return base():Lerp(Palette.Gold, punch())
 	end
 
 	local label = function(): string
@@ -340,7 +342,11 @@ local function upgradeCard(spec: TCardSpec): TextButton
 		end,
 		hand.Events,
 		Components.Card({
-			Accent = accent,
+			Accent = base,
+			IsStepped = true,
+			LitAccent = Palette.Gold,
+			Lit = punch,
+			Glow = accent,
 			Band = BAND,
 			GlowTransparency = function()
 				return 0.7 - math.max(0.55 * punch(), 0.3 * readyPop(), 0.4 * hand.Light())

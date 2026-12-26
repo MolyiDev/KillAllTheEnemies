@@ -208,8 +208,9 @@ local Tune = table.freeze({
 	BORE_IN_LEAD = 0.65,
 	-- A player standing where it lands is put this far out of its middle (its body is solid).
 	CLEAR_OUT = 6.5,
-	-- Its prompts: within this reach of a face (a little short of the server's), held this long.
-	PROMPT_REACH = 6.5,
+	-- Its prompts: within this reach of a vase's point, 7.5 studs out of its middle (a little short of the server's
+	-- UpgradesCore.POD_REACH: raise both), held this long. Under 11, the vase stood at is the only one in reach.
+	PROMPT_REACH = 10,
 	PROMPT_HOLD = 0.25,
 	-- A vase's plate stands this far under its prompt's point.
 	PROMPT_AROUND = 0.2,
@@ -1055,6 +1056,8 @@ function upgradePodShow.Call(at: Vector3, yaw: number, seconds: number, hotSecon
 	if current.IsPowered then
 		raiseDome(current, true)
 		startHum(current)
+	else
+		domeFx.Ready(UpgradesCore.POD_DOME_RADIUS, math.max(seconds, 0) + Tune.POWER_FULL)
 	end
 	upgradePodPieces.ShowShield(made, not current.IsLanded)
 	upgradePodPieces.Heat(made, 1)

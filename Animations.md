@@ -815,6 +815,10 @@ Players are R6 and walk on Roblox's default Animate. `BodyPoseController` lays t
   under the pose and the arms have the last word.
 - **"In the air" is read off the vertical speed, not `Humanoid.FloorMaterial`**, which is simulated only for the local
   body.
+- **A walk can be left playing on a body standing still** (2026-12-25): a key let go 0.05 to 0.14 s before a landing left
+  0.01 to 0.5 studs a second as `Landed` became `Running`; the engine told that speed and never the drop to 0, and the
+  default Animate walks on anything over 0.01. `MovementController.endStuckWalk` pushes the root 1 stud a second for a
+  step, so the engine tells the push and the stop (0.3 was not told; the body moves under 0.003 studs).
 - **Per frame:** one gun lookup per body, no tables built. The same pose runs for every body on every client, from
   replicated velocity and the relayed aim (`Weapons.Aims`).
 - **A gun drawn in a scene comes from where the arms hang** (`BodyPoseController.DrawFromHands`, the drop pod's copy
@@ -3399,7 +3403,7 @@ What it took:
 ## 60. The Decoy's poses: one held pose a throw, sprung open, on the R6 doll (2026-12-15, filmed in ror through the real decoyFx, not played)
 
 Asked for as "random positions when it is thrown ... not an animation, only a pose ... the most satisfying and juicier
-it can be", with the wave fixed. `src/Global/Client/Utils/decoyPose.luau` holds them (the champions' key format,
+it can be", with the wave fixed. `src/Global/Shared/Utils/decoyPose.luau` holds them (the champions' key format,
 section 45) and how they place the six parts; `decoyFx` stands the thrower's copied avatar (or the block doll) in
 them and `Assets/models/Abilities/Decoy/decoy.py` draws the doll's own model in them from the same file.
 
@@ -4091,6 +4095,8 @@ recreation also dropped something". `Bravo.md` says who does what; this is what 
   arrived. Talking hands are at 12.
 - **Film the game's own scene, never a copy of its beats**: `Assets/cinematics/bravo_dig/dig.sh` runs `Dig` itself on
   stand-in bodies (`before` is the frozen files laid over); `bravo_shut/field.sh` runs `Field`, `bare` for the bodies alone.
+- **"Make sure all the animations are smooth" is measured, never looked for on a sheet of stills** (the user, 2026-12-24, on the films of `Assets/cinematics/bravo_home`): stepped 60 times a second, every limb, gun and the lens, what changes speed or turns in ONE frame, and every gun inside a body (`film.sh`, `SMOOTH=1 REPORT=1`).
+  It found what 28 stills had hidden: arms put on a point behind their shoulder flipping over in a frame (swing them round the shoulder), a body standing still for the one frame its legs change source and then catching up, a new stance throwing a foot already on its way, a rifle through its own owner's leg. A blow may start in a frame; a gesture never.
 
 ## 72. A pocket butler who floats, frets and throws: one act on springs, in code (the Mini GOOBER, 2026-12-21, the film liked, unplayed)
 
@@ -4371,3 +4377,43 @@ How it is built: Architecture.md, "The missions' story scenes". The lens came ou
 - **What a lamp's shadows need still casts one**: with his heart's shadow off, the lamp beside it burnt his leg white.
 - **A long clip's travel is in the bones, the rig stands where the scene ENDS**: then handing him to his Idle is a clip swapped for another in place, under the last black.
 
+
+## 82. A boxer as an R6 body moves, in code (the HUSS emote, 2026-12-25, nine takes, the ninth filmed in ree / ror, not judged yet)
+
+Five takes were sent back. The first four were a real boxer's poses put on an R6 body: upright, feet together, both arms bunched at
+the chin like two boxes. The user: "I don't like the huss animations. Research the references" (`Assets/animations/R6Reference`). What the drawings
+say of a punch, `Assets/cinematics/emotes_new/src/.../Dances.luau`:
+
+- **Draw it beside the reference before filming**: `Assets/cinematics/emotes_new/r6/draw.py <Dance> out.png [from to count]` runs the dance in lune and
+  draws it with the references' own drawer, from the side and from behind. Four takes looked at only in films hid that the silhouette was one block.
+- **The torso does it**: leaning 23 at rest, 28 to 42 in a punch; turned 44 one way and 48 the other; dropped 0.45 to 1.3 studs.
+- **A leg does not belong to its hip** (the user, of the sixth take, which aimed each leg from its foot at the hip and dragged the foot after it: "you're forcing too much for the leg to stay on the hip when in
+  the r6 references they don't"). Read off every clip of `ref.json`, each leg's top against its joint: ahead of it nearly always (0.4 to 1.3 studs, the trailing leg's too), up into the body by as much as
+  1.4 as it passes under, pulled 0.3 to 0.8 OUT as it trails; 1.0 to 1.5 off in all, at some moment of every clip but the Idle. **And the two are never alike**: one stands whole and near upright (-15 to 15 degrees)
+  before the chest, which is the knee, the other lies 50 to 80 back. Two legs opened alike from the hips are a pair of compasses. So a leg is written by itself, its sole's place and its own tip
+  (`FEET`, a stance's `Legs`, laid by `stand`), the body goes over it, and where its top ends up is only READ: `r6/beside.py Huss out.png <t> ...` draws ours under the references with both legs' numbers.
+- **Its legs never rest either**: every punch comes out of the floor, the back foot gathered in under the chest on the left's and shot out behind on the right's; in the flurry, a run on the spot.
+- **An arm out leaves its shoulder too**, 0.35 ahead (theirs 0.4 to 0.5).
+- **The hand that is not out is drawn straight back along its own line, a stud past the ribs**, its elbow behind the back. That is the silhouette (one fist ahead, one elbow behind), and why it reads as a
+  straight: the two arms are pistons, never swings. At rest the back hand is NOT drawn back, or he carries a tube on his shoulder.
+- **The two sides are two punches**: the left a quick jab, the right with the whole back leg in it, one low at the body.
+- **A punch is three frames** (the user, of the seventh take: "The punches go too slow, look correctly how to animate punches"). Stepped through frame by frame, R6 fighters' own (YouTube `S47-9wwNA8E` and
+  `2FwaIG87LYo` at 60 a second, `F0-B9sJYBcY`, `2XNwnPyd110` at 30): **the blow 2 to 4 frames (0.03 to 0.07 s), the chest going round over 100 degrees in them; before it a wind-up the opposite way, 6 to 10
+  frames, slowing to a stop; after it the pose stays out and goes on a little the same way, ever slower, 0.1 to 0.3 s; then 6 frames home.** Ours went out and came back on one even curve, 9 to 11 frames each way:
+  smooth, and no blow in it. Faster playing would not have mended that; the shares of the time did. As built: `STRIKE` 0.058, a wind-up key that is come to rest in (`Still`), the out pose, and the
+  same pose `carried` on (chest 4 degrees further in, 9 further round, the arms still pointing where they did). In a combination the carrying on IS the next one's wind-up.
+- **That tutorial's list of a weak pose**: limbs and torso not all the way out, torso not turned enough to the punch, the other hand unclear, the head looking down. A strong one: the arm's reach is clear, the
+  torso turned all the way for it, the other hand balances it, the head faces ahead.
+- **Read it before filming**: `r6/speed.py Huss 0 7` prints each blow's frames and studs a frame (2 to 2.7 here; section 3's band is 1.8 to 2.6, over 3 a jump cut). The `REPORT` of `film.sh` calls every such blow a
+  POP: that is what it is; between blows nothing may be.
+- Spaced 0.2 to 0.24 s in a burst, 0.12 in the flurry (ten of them), feet landing with the fist (0.09 s).
+- **A punch lands at head height** (the user, of the eighth take: "They go down instead of head height or close to it"). A chest leaning into it takes its forward shoulder down with it: every fist landed 1.4 to 2.4 studs
+  over the floor, his own head at 3.7. An arm is written as whoever faces it sees it, off its shoulder, over level, inward, and laid on the chest by the chest's whole turn (`aimed`), so the body can lean as it
+  likes; the arm's root comes up to the chin (0.85 to 1 stud, as the references' limbs leave their joints) and it points 14 over level: fists at 3.4 to 4 now, nearly level. Tipping it up from a low
+  shoulder instead (30 degrees) got the height and read as an uppercut; standing the chest up got it and lost the body. `r6/speed.py` prints each fist's height and the head's.
+- **An ending is part of the move, and is looked at** (the user, of the ninth take: "The arms go like crazy when the animation finishes"). Two faults, in every dance's: its clock ran on while the body was being given back, so the next
+  punch was thrown out of a body half way home; and chest and legs went first while an arm waited to be near its rest, so arms aimed off a turned chest swung round on one that had turned back. Now a dance let go of slows to a stop
+  in 0.07 s, **every slide and turn of it goes home by its own number** (`Moves.Danced`'s `left`: an arm comes down before the body; the shortest turn took it round behind), kept out of the floor, and the body's own comes in
+  under all of it at once (`stepShares`), 0.33 s in all. In the game for 67, Gangnam Style and the Dab too. **Measured**: `Assets/cinematics/emotes_new/r6/ends.sh` lets every emote go at several moments and prints what each part turns over the straight way back
+  (HUSS's arms 370 degrees too much, COPY ME's 368, FLOSS's 137, Gangnam Style's 85; now under 40, but for a handstand caught in its flip). Run it after any new dance.
+- **The same legs in the other three**: FLOSS's knee gives on the side the hips have swung off, AURA gathers over one leg and goes up off it with the other trailing, COPY ME throws in a lunge. Its poses stay the Decoy's.

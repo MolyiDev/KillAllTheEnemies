@@ -6,12 +6,11 @@ local Lighting = game:GetService("Lighting")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
-local Workspace = game:GetService("Workspace")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local vide = require(ReplicatedStorage.Packages.vide)
 local Network = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Network)
+local HudScreen = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.HudScreen)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
-local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local UiFade = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiFade)
@@ -72,15 +71,11 @@ local grey: ColorCorrectionEffect? = nil
 
 local function mount()
 	-- Laid out at 1080 and scaled to the screen about its middle, as the HUD is.
-	local scale = create("UIScale")({ Scale = 1 })
+	local scale = create("UIScale")({ Scale = HudScreen.Scale })
 	local root = Card.Build(state, scale)
-	local function fit()
-		local s = Theme.HudScale(Workspace.CurrentCamera.ViewportSize.Y)
-		scale.Scale = s
-		root.Size = UDim2.fromScale(1 / s, 1 / s)
-	end
-	fit()
-	Workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(fit)
+	vide.effect(function()
+		root.Size = HudScreen.Fill()
+	end)
 
 	local isShowing = derive(function(): boolean
 		return isHeld() or now() - releasedAt() < Card.Timing.OUT

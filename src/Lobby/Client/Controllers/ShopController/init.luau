@@ -35,16 +35,20 @@ local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
+local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
 local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
 local SwitchesCore = require(ReplicatedStorage.GlobalShared.Core.SwitchesCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local Parts = require(script.Parts)
 local Backdrop = require(script.Backdrop)
+local Gift = require(script.Gift)
+local GiftFriends = require(script.GiftFriends)
 local Popup = require(script.Popup)
 local Receipt = require(script.Receipt)
 local Receipts = require(script.Receipts)
 local Screen = require(script.Screen)
 local Stage = require(script.Stage)
+local EGiftResult = require(ReplicatedStorage.Types.Enums.EGiftResult)
 local ERarities = require(ReplicatedStorage.Types.Enums.ERarities)
 local ESystems = require(ReplicatedStorage.Types.Enums.ESystems)
 local Types = require(script.Types)
@@ -56,6 +60,7 @@ local ServerNetworkShop = NetworkMeta.Server.Shop
 local ClientNetworkShop = NetworkMeta.Client.Shop
 local ServerNetworkInvites = NetworkMeta.Server.Invites
 local ServerNetworkLeaderboards = NetworkMeta.Server.Leaderboards
+local ClientNetworkEquipment = NetworkMeta.Client.Equipment
 local LocalPlayer = Players.LocalPlayer
 local Palette = Theme.Palette
 local source = vide.source
@@ -98,7 +103,14 @@ local Tune = table.freeze({
 	POPUP_DISPLAY_ORDER = 6,
 })
 
-local GIFT_REFUSED = 1
+-- What is said of a gift the server refused after the list was shut (the row says it while it is up: Gift.ANSWERS).
+local REFUSALS = table.freeze({
+	[EGiftResult.HasIt] = Translate.Mark("THEY HAVE THIS ALREADY"),
+	[EGiftResult.Left] = Translate.Mark("THEY LEFT THE SERVER"),
+	[EGiftResult.NotAllowed] = Translate.Mark("THEY CANNOT TAKE THIS GIFT"),
+	[EGiftResult.NeverPlayed] = Translate.Mark("THEY HAVE NEVER PLAYED"),
+	[EGiftResult.Failed] = Translate.Mark("THAT DID NOT WORK, TRY AGAIN"),
+})
 
 local ShopController = {}
 
@@ -128,6 +140,9 @@ local state: Types.TShopState = {
 	GiftOffer = source(nil :: string?),
 	GiftToggledAt = source(-math.huge),
 	GiftPlayers = source({} :: { Types.TGiftPlayer }),
+	GiftFriends = source(nil :: { Types.TGiftPlayer }?),
+	GiftPick = source(0),
+	GiftAnswers = source({} :: { [number]: { Result: number, At: number } }),
 	Message = source(""),
 	MessageColor = source(Palette.Gold),
 	MessageAt = source(-math.huge),
@@ -425,6 +440,7 @@ local function closeGift()
 	if not state.GiftOffer() then return end
 	vide.batch(function()
 		state.GiftOffer(nil)
+		state.GiftPick(0)
 		state.GiftToggledAt(UiClock.Now())
 	end)
 	stir(UiClock.Now() + 0.5)
@@ -498,16 +514,17 @@ end
 
 -- Shuts the offer card: one step back, the gift list over it first. Its pieces leave with it (Popup.LEAVE_SECONDS).
 function ShopController.ClosePopup()
-	if not state.IsPopupUp() then return end
-	tryOnDeal = nil
+	if state.IsPopupUp() then tryOnDeal = nil end
 	if state.IsTryUp() then
 		closeTry()
 		return
 	end
-	if state.GiftOffer() then
+	-- Up with no card under it too: over the black market.
+	if state.GiftOffer() and not state.IsOpen() then
 		closeGift()
 		return
 	end
+	if not state.IsPopupUp() then return end
 	vide.batch(function()
 		state.IsPopupUp(false)
 		state.PopupAt(UiClock.Now())
@@ -522,13 +539,58 @@ local function giftPlayers(): { Types.TGiftPlayer }
 	local list = {}
 	for _, player in Players:GetPlayers() do
 		if player == LocalPlayer then continue end
-		table.insert(list, { UserId = player.UserId, Name = player.Name, DisplayName = player.DisplayName })
+		table.insert(
+			list,
+			{ UserId = player.UserId, Name = player.Name, DisplayName = player.DisplayName, Where = "Here" }
+		)
 	end
 	table.sort(list, function(a, b)
 		return string.lower(a.DisplayName) < string.lower(b.DisplayName)
 	end)
 
 	return list
+end
+
+-- Reads the friends for the list that is up, in the background, less whoever is in this server.
+local function readGiftFriends()
+	task.spawn(function()
+		local read = GiftFriends.Read()
+		local list = {}
+		for _, friend in read or {} do
+			if not Players:GetPlayerByUserId(friend.UserId) then table.insert(list, friend) end
+		end
+		state.GiftFriends(list)
+	end)
+end
+
+-- Whether this player may buy `offer` for somebody else now.
+local function isGiftable(offer: ShopCore.TOffer): boolean
+	if offer.GiftProductId == 0 or not Parts.IsOffered(state, offer) then return false end
+	if not SwitchesCore.IsSystemOn(ESystems.Gifts) or not SwitchesCore.IsProductOn(offer.GiftProductId) then
+		return false
+	end
+	-- Nor a bundle holding spins or brews, where random items are restricted.
+	return not (state.IsRestricted() and (offer.IsRandomItem or ShopCore.HasRandomContent(offer)))
+end
+
+-- Opens the gift list for offer `name` over whatever screen is up; refused, its price shakes.
+function ShopController.OpenGift(name: string)
+	local offer = ShopCore.ByName[name]
+	if not offer or not isGiftable(offer) then
+		refuse(name)
+		return
+	end
+
+	vide.batch(function()
+		state.GiftPlayers(giftPlayers())
+		state.GiftFriends(nil)
+		state.GiftPick(0)
+		state.GiftAnswers({})
+		state.GiftOffer(name)
+		state.GiftToggledAt(UiClock.Now())
+	end)
+	stir(UiClock.Now() + 1)
+	readGiftFriends()
 end
 
 -- The hero card turns to `page` (wrapped round its pages), sliding the way `step` says.
@@ -589,37 +651,17 @@ local actions: Types.TShopActions = {
 			MarketplaceService:PromptProductPurchase(LocalPlayer, id)
 		end
 	end,
-	OpenGift = function(name: string)
-		local offer = ShopCore.ByName[name]
-		-- A bundle holding spins or brews may not be bought for somebody else where random items are restricted.
-		local isRandom = offer ~= nil and (offer.IsRandomItem or ShopCore.HasRandomContent(offer))
-		local isOn = offer ~= nil
-			and Parts.IsOffered(state, offer)
-			and SwitchesCore.IsSystemOn(ESystems.Gifts)
-			and SwitchesCore.IsProductOn(offer.GiftProductId)
-		if not offer or not isOn or offer.GiftProductId == 0 or (isRandom and state.IsRestricted()) then
-			refuse(name)
-			return
-		end
-
-		vide.batch(function()
-			state.GiftPlayers(giftPlayers())
-			state.GiftOffer(name)
-			state.GiftToggledAt(UiClock.Now())
-		end)
-		stir(UiClock.Now() + 1)
-	end,
+	OpenGift = ShopController.OpenGift,
 	CloseGift = closeGift,
-	-- The server checks the pick and prompts the gift product; its answer comes back as GiftResult.
+	-- The server checks the pick and prompts the gift product; its answer comes back as GiftResult. The list stays up, so
+	-- a pick refused, or a dialog turned down, leaves the rest of it to pick from.
 	SendGift = function(userId: number)
 		local name = state.GiftOffer()
-		if not name then return end
-		local index = table.find(ShopCore.OFFERS, ShopCore.ByName[name])
-		if not index then return end
-		closeGift()
+		if not name or state.GiftPick() ~= 0 then return end
+		state.GiftPick(userId)
 		stampOffer(state.PressedAt, name)
 		setPrompting(true)
-		ClientNetworkShop.Gift.Fire(index, userId)
+		ClientNetworkShop.Gift.Fire(ShopCore.IndexOf[name], userId)
 	end,
 	-- Held on where it opens while the panel grows in: its scale changes how many screen px that is.
 	MarkScroll = function(frame: ScrollingFrame, tops: { [ShopCore.TSection]: number }, startY: number)
@@ -805,6 +847,16 @@ local function continueReceipt()
 	BlurController.SetBlurred("Receipt", false)
 end
 
+-- Heard as the first of what goes on; the server puts on what the player owns of it (EquipmentService).
+local function equipReceipt()
+	local receipt = state.Receipt()
+	local wears = if receipt then receipt.Wears else nil
+	if not wears or not isWaiting(UiClock.Now()) then return end
+	ClientNetworkEquipment.PutOn.Fire(wears)
+	uiSounds.Equip(EquipmentCore.LookById[wears[1]].Material)
+	continueReceipt()
+end
+
 local receiptActions: Types.TReceiptActions = {
 	Press = function()
 		local now = UiClock.Now()
@@ -815,6 +867,7 @@ local receiptActions: Types.TReceiptActions = {
 		end
 	end,
 	Continue = continueReceipt,
+	Equip = equipReceipt,
 }
 
 -- A line's Gems burst out of its icon into the pill; what other flights still hold stays held. With no pill or no
@@ -828,7 +881,7 @@ local function payGems(receipt: Types.TReceipt, index: number, now: number)
 	end
 
 	-- Worked out rather than read off the icon: a hurried line is placed in the same frame, before it is laid out.
-	local place = Receipt.Place(#receipt.Rows)
+	local place = Receipt.Place(receipt)
 	local from = root.AbsolutePosition + Receipt.IconAt(place, index) * state.Scale()
 	local others = heldGems() - gems
 	flight.Burst(from, gems, now, function(owed: number)
@@ -1001,7 +1054,10 @@ local function step(now: number)
 	for name, at in state.PressedAt() do
 		if now - at > Tune.PROMPT_TIMEOUT then clearOffer(state.PressedAt, name) end
 	end
-	if state.IsPrompting() and now - state.PromptToggledAt() > Tune.PROMPT_TIMEOUT then setPrompting(false) end
+	if state.IsPrompting() and now - state.PromptToggledAt() > Tune.PROMPT_TIMEOUT then
+		setPrompting(false)
+		state.GiftPick(0)
+	end
 
 	-- The hero's page counts on while it is looked at and nothing is over the shop, and turns on by itself.
 	local dt = now - lastStep
@@ -1066,7 +1122,7 @@ local function turnHero(way: number)
 	end)
 end
 
--- What the benchmark presses on the shop: each page of the hero, its film playing.
+-- What the benchmark presses on the shop: each page of the hero, its film playing, and who to give the first gift to.
 local function benchPages(): { GamepadController.TScreenPress }
 	local presses: { GamepadController.TScreenPress } = {}
 	for _, key in Parts.HERO do
@@ -1077,6 +1133,16 @@ local function benchPages(): { GamepadController.TScreenPress }
 				actions.PickPage(table.find(Parts.HERO, key) or 1)
 			end,
 		})
+	end
+	for _, offer in ShopCore.OFFERS do
+		if offer.GiftProductId == 0 then continue end
+		table.insert(presses, {
+			Name = "gift list",
+			Press = function()
+				actions.OpenGift(offer.Name)
+			end,
+		})
+		break
 	end
 
 	return presses
@@ -1136,6 +1202,7 @@ ShopController.OnStart = function()
 	-- On a pad: the selection on its first card as it opens, B shuts it, LB / RB turn its sections. Over it, the gift
 	-- list (B shuts the list first) and the receipt (its own keys continue it).
 	GamepadController.Screen({
+		Name = "GiftList",
 		IsOpen = function()
 			return state.GiftOffer() ~= nil
 		end,
@@ -1148,16 +1215,19 @@ ShopController.OnStart = function()
 		end,
 	})
 	GamepadController.Screen({
+		Name = "Offer",
 		IsOpen = state.IsPopupUp,
 		Close = ShopController.ClosePopup,
 		First = GamepadController.FirstIn("Offer", { "Price", "Plus" }),
 	})
 	GamepadController.Screen({
+		Name = "TryTrial",
 		IsOpen = state.IsTryUp,
 		Close = closeTry,
 		First = GamepadController.FirstIn("Offer", { "Answer" }),
 	})
 	GamepadController.Screen({
+		Name = "Receipt",
 		IsOpen = function()
 			return state.Receipt() ~= nil
 		end,
@@ -1310,7 +1380,7 @@ ShopController.OnStart = function()
 				ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
 				DisplayOrder = Tune.POPUP_DISPLAY_ORDER,
 				Enabled = function()
-					return state.Popup() ~= nil
+					return state.Popup() ~= nil or (not state.IsOpen() and Gift.IsDrawn(state))
 				end,
 				create("Frame")({
 					Name = "Root",
@@ -1366,6 +1436,9 @@ MarketplaceService.PromptProductPurchaseFinished:Connect(
 		setPrompting(false)
 		local entry = ShopCore.ByProduct[productId]
 		if entry and not isPurchased then clearOffer(state.PressedAt, entry.Offer.Name) end
+		if not entry or not entry.IsGift then return end
+		state.GiftPick(0)
+		if isPurchased then closeGift() end
 	end
 )
 MarketplaceService.PromptGamePassPurchaseFinished:Connect(function(player: Player, passId: number, isPurchased: boolean)
@@ -1435,8 +1508,10 @@ end)
 -- In the same frame as the profile it changed, so the hold puts the pill back before it draws the new Gems. The price
 -- lets go now; the card cheers once the receipt has left.
 ServerNetworkShop.Granted.On(function(index: number, giver: string, refund: number)
-	local offer = ShopCore.OFFERS[index]
+	local offer = ShopCore.GIFTS[index]
 	if not offer then return end
+	-- A slot bought in the locker opens there, in front of its buyer.
+	if giver == "" and refund == 0 and offer.HasOwnGrant and not state.PressedAt()[offer.Name] then return end
 	clearOffer(state.PressedAt, offer.Name)
 	-- Its receipt plays once the card it was bought from has gone.
 	if giver == "" and state.Popup() == offer.Name then ShopController.ClosePopup() end
@@ -1444,23 +1519,30 @@ ServerNetworkShop.Granted.On(function(index: number, giver: string, refund: numb
 end)
 
 ServerNetworkShop.GiftResult.On(function(index: number, receiver: string, result: number)
-	local offer = ShopCore.OFFERS[index]
+	local offer = ShopCore.GIFTS[index]
 	if not offer then return end
 	clearOffer(state.PressedAt, offer.Name)
-	if result == GIFT_REFUSED then
-		-- Refused before Roblox's dialog came up, so nothing will answer it.
-		setPrompting(false)
-		refuse(offer.Name)
-		say(
-			if receiver ~= ""
-				then Translate.F("{name} CANNOT TAKE THIS GIFT", { name = string.upper(receiver) })
-				else Translate.T("THEY LEFT THE SERVER"),
-			Palette.Pink
-		)
+	if result == EGiftResult.Sent then
+		enqueue(receiptOf(offer, "", receiver, 0))
 		return
 	end
 
-	enqueue(receiptOf(offer, "", receiver, 0))
+	-- Refused before Roblox's dialog came up, so nothing will answer it.
+	setPrompting(false)
+	local picked = state.GiftPick()
+	if state.GiftOffer() ~= offer.Name or picked == 0 then
+		refuse(offer.Name)
+		say(Translate.T(REFUSALS[result] or REFUSALS[EGiftResult.Failed]), Palette.Pink)
+		return
+	end
+	local answers = table.clone(state.GiftAnswers())
+	answers[picked] = { Result = result, At = UiClock.Now() }
+	vide.batch(function()
+		state.GiftPick(0)
+		state.GiftAnswers(answers)
+	end)
+	stir(UiClock.Now() + 0.6)
+	uiSounds.Play("Back")
 end)
 
 -- In the same frame as the profile it paid, as Granted.

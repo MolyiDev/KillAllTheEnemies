@@ -12,6 +12,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 local brokenFloor = require(script.Parent.brokenFloor)
+local builtAhead = require(script.Parent.builtAhead)
 local burstLayers = require(script.Parent.burstLayers)
 local floorWarning = require(script.Parent.floorWarning)
 local fxBudget = require(script.Parent.fxBudget)
@@ -432,6 +433,10 @@ local function throwOut(
 		)
 	end
 end
+
+builtAhead.Add("LichFx", slabs, bricks, function()
+	return partsOf("Rubble", rubble), partsOf("Debris", debris)
+end)
 
 -- `count` of the floor's bricks thrown out of `at` (on the floor): all round it, or within `fanDeg` either side of
 -- the flat unit `way`.

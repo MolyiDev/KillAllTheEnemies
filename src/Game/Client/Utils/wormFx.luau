@@ -7,6 +7,7 @@ local Workspace = game:GetService("Workspace")
 local brokenFloor = require(script.Parent.Parent.Parent.GlobalClient.Utils.brokenFloor)
 local fxBudget = require(script.Parent.Parent.Parent.GlobalClient.Utils.fxBudget)
 local thrownPieces = require(script.Parent.Parent.Parent.GlobalClient.Utils.thrownPieces)
+local viewEdges = require(script.Parent.Parent.Parent.GlobalClient.Utils.viewEdges)
 local creatureFx = require(script.Parent.creatureFx)
 local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
 
@@ -27,6 +28,9 @@ local Tune = table.freeze({
 	-- how a hunting worm is seen.
 	SOLID_SEEN = 95,
 	LEAST_SHARE = 0.6,
+	-- A step of the ridge breaks the floor unless it is this many studs off the screen: its slabs are gone in a second, and
+	-- each looks for its floor.
+	RIDGE_OFF = 14,
 	-- A hole opens and shuts in this long.
 	HOLE_RADIUS = 3.5,
 	HOLE_OPENS = 0.08,
@@ -185,12 +189,17 @@ local function slab(at: Vector3, leans: Vector3, size: number, color: Color3, de
 	brokenFloor.Push(pool, creatureFx.Rubble()[size], color, at, at + leans * 2 + UP * 2.4, delay, hold)
 end
 
+local function rockPool(): thrownPieces.TPool
+	local pool = rocks or thrownPieces.NewPool("WormRocks", Tune.MAX_ROCKS)
+	rocks = pool
+	return pool
+end
+
 -- `count` rocks of the floor thrown from round `at`: out at `out` and up at `up` studs a second, most along `way` (flat)
 -- when given.
 local function throwRocks(at: Vector3, count: number, out: number, up: number, way: Vector3?)
 	local distance = creatureFx.DistanceTo(at)
-	local pool = rocks or thrownPieces.NewPool("WormRocks", Tune.MAX_ROCKS)
-	rocks = pool
+	local pool = rockPool()
 	local color, floor = creatureFx.FloorAt(at)
 	if not floor then return end
 	local templates = creatureFx.Rubble()
@@ -219,7 +228,10 @@ function wormFx.Ridge(at: Vector3, way: Vector3, step: number)
 		{ "Grit", 4 },
 		{ "Seep", 2 },
 	})
-	if not isSolidSeen(at) then return end
+	if viewEdges.IsOff(at, Tune.RIDGE_OFF) or not isSolidSeen(at) then return end
+	-- No slab left to push up: the look for the floor under it was most of what a crowd of trails cost.
+	local pool = slabPool()
+	if #pool.Slabs >= pool.Limit then return end
 	local color, floor = creatureFx.FloorAt(at)
 	if not floor then return end
 	-- The big one on this side, a smaller one leaning on it from the other: a ridge, never a row of teeth.
@@ -412,6 +424,17 @@ function wormFx.Slam(at: Vector3, foot: Vector3, strength: number)
 	creatureFx.Ring("RingRock", 2, at + UP * 0.4, 0.6)
 	creatureFx.Crater(at, 4, 1.6, 0.5)
 	throwRocks(at, 6, 13, 20)
+end
+
+-- What it is made of built ahead, a piece a call: true once it is.
+function wormFx.Warm(): boolean
+	if #anchors == 0 then
+		build()
+		return false
+	end
+	local rubble = creatureFx.Rubble()
+	return brokenFloor.Warm(slabPool(), rubble, Tune.MAX_SLABS, 1)
+		and thrownPieces.Warm(rockPool(), { rubble[1], rubble[2] })
 end
 
 -- Once a frame: `dt` of enemy time, 0 while the match is held.

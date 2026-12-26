@@ -35,7 +35,6 @@ local bravoSquad = require(script.Parent.Parent.Utils.bravoSquad)
 local sceneBar = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Radio.sceneBar)
 local storyRun = require(script.Parent.Parent.Utils.storyRun)
 local tutorialPrompt = require(script.Parent.Parent.Utils.tutorialPrompt)
-local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local Pad = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Pad)
 local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
@@ -75,6 +74,8 @@ local ESteps = TutorialCore.ESteps
 local SCENES = TutorialCore.SCENES
 local EBeats = TutorialCore.EBeats
 local LocalPlayer = Players.LocalPlayer
+local FIRE_KEY = KeybindsController.Key(EKeybinds.Fire, EKeybindsPlatform.PC)
+local FIRE_PAD_KEY = KeybindsController.Key(EKeybinds.Fire, EKeybindsPlatform.Gamepad)
 
 local TutorialController = {}
 
@@ -456,13 +457,12 @@ local function onWave(run: TStory)
 	run.UnshotFor, run.UnshotSince = 0, os.clock()
 end
 
--- How to shoot, by what is in their hands.
+-- How to shoot, by what is in their hands: a key or a pad's button is drawn in its place (Screens.Goal).
 local function shootWords(): string
-	if Pad.IsTouch() then return Translate.T("HOLD THE FIRE BUTTON TO SHOOT") end
-	local platform = if Pad.IsActive() then EKeybindsPlatform.Gamepad else EKeybindsPlatform.PC
-	local key = KeybindsController.Key(EKeybinds.Fire, platform)()
-	if key == Enum.KeyCode.MouseLeftButton or not key then return Translate.T("HOLD LEFT CLICK TO SHOOT") end
-	return Translate.F("HOLD {key} TO SHOOT", { key = Components.KeyLabel(key) })
+	local key = if Pad.IsActive() then FIRE_PAD_KEY() else FIRE_KEY()
+	if Pad.IsTouch() or not key then return Translate.T("HOLD THE FIRE BUTTON TO SHOOT") end
+	if key == Enum.KeyCode.MouseLeftButton then return Translate.T("HOLD LEFT CLICK TO SHOOT") end
+	return Translate.T("HOLD {key} TO SHOOT")
 end
 
 -- The first wave with no shot fired: how to, under the goal, until one is (a new player is never told otherwise).
@@ -558,6 +558,7 @@ end
 -- from there; then GOOBER's word on Bravo, who stay still in their crystals (the user's, 2026-12-22).
 local function onScan(run: TStory, at: Vector3, reyes: Vector3)
 	say(Translate.Mark("Something's in the crystals. <font color='#FFC13B'>Scanning.</font>"), 1.8, "Scanning")
+	domeFx.Ready(Tune.SCAN_REACH, TutorialCore.SCAN_LANDS)
 	callRay(run, at, function(ground: Vector3)
 		pulse(run, ground)
 	end)
@@ -961,7 +962,7 @@ local function onOnePod(run: TStory, at: Vector3, door: Vector3)
 			CameraController.Shake(Tune.POD_SHAKE * strength, Tune.POD_SHAKE_ROUGHNESS, Tune.POD_SHAKE_SECONDS)
 		end
 	end
-	domeFx.Warm()
+	domeFx.Ready(TutorialCore.POD_DOME_RADIUS, wait + Tune.DOME_AFTER)
 	later(run, Tune.FLIP_AFTER, StationController.FlipShard)
 	later(run, wait + Tune.DOME_AFTER, function()
 		local now = run.PodFrame
@@ -1298,7 +1299,7 @@ ServerNetworkCutscenes.TutorialField.On(function(crystals, scene: number)
 	end
 	story = {
 		Field = if #specs > 0 then Field.New(specs) else nil,
-		Goal = Screens.Goal(),
+		Goal = Screens.Goal(FIRE_KEY, FIRE_PAD_KEY),
 		Step = 0,
 		Later = {},
 		Rex = Vector3.zero,

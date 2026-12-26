@@ -2,9 +2,9 @@
 -- The enemy grid (his middle panel): the page on show, each of its enemies as his card with the enemy's own rig on it,
 -- a dark silhouette under a padlock until it is discovered. A page's cards are dealt in when the screen opens and when
 -- the page is picked, and swept away as another is; the picked card's brackets close round it. The EVENTS page deals
--- the same cards with each event's own models (or its mark), dark under the padlock until it is met; the POTIONS page
--- the recipe's bottle in its colour, or its silhouette under the padlock until it is brewed; the RELICS page each
--- relic's own model, dark under the padlock until it is found.
+-- the same cards with each event's own models (or its mark), a silhouette under the padlock until it is met; the
+-- POTIONS page the recipe's bottle in its colour, or its silhouette under the padlock until it is brewed; the RELICS
+-- page each relic's own model, a silhouette under the padlock until it is found.
 --
 -- A discovery not shown yet is drawn unknown until its page comes up, then revealed on its card (Parts.Known): the
 -- padlock rattles, springs open and blows away, the silhouette burns white, the card pops, flashes and throws a ring,
@@ -29,6 +29,7 @@ local EventPicture = require(script.Parent.EventPicture)
 local Parts = require(script.Parent.Parts)
 local Picture = require(script.Parent.Picture)
 local Prize = require(script.Parent.Prize)
+local Revealed = require(script.Parent.Revealed)
 local padlock = require(script.Parent.Parent.Parent.Utils.padlock)
 local panelTop = require(script.Parent.Parent.Parent.Utils.panelTop)
 local Types = require(script.Parent.Types)
@@ -296,8 +297,8 @@ local function enemyCard(
 	}, order, dealt, room)
 end
 
--- An event's card: its models rendered, or its mark for one without them, in its own colours once met, dark under the
--- padlock before; under the hand it lifts and leans like a thing picked up.
+-- An event's card: its models rendered, or its mark for one without them, once met, its silhouette under the padlock
+-- before; under the hand it lifts and leans like a thing picked up.
 local function eventCard(
 	state: Types.TIndexState,
 	actions: Types.TIndexActions,
@@ -329,7 +330,7 @@ local function eventCard(
 		end,
 		Picture = function(burned: () -> number, lit: () -> number, hand)
 			-- Its models rendered (no ViewportFrame) as tall as the models' room, or its mark for one without them.
-			return Components.Picture(event.Icon, {
+			return Revealed.Of(event.Icon, { Burned = burned, Lit = lit }, {
 				Name = "Mark",
 				AnchorPoint = Vector2.new(0.5, 0.5),
 				Position = UDim2.fromScale(0.5, 0.5),
@@ -339,16 +340,13 @@ local function eventCard(
 				Rotation = function()
 					return Timing.EVENT_LEAN * hand.Rise()
 				end,
-				ImageColor3 = function()
-					return Parts.EventTint(burned(), lit())
-				end,
 			})
 		end,
 	}, order, dealt, room)
 end
 
--- A relic's card: its model rendered once found, dark under the padlock before, the card in its rarity's accent; under
--- the hand it lifts and leans like a thing picked up, as an event's mark does.
+-- A relic's card: its model rendered once found, its silhouette under the padlock before, the card in its rarity's
+-- accent; under the hand it lifts and leans like a thing picked up, as an event's mark does.
 local function relicCard(
 	state: Types.TIndexState,
 	actions: Types.TIndexActions,
@@ -381,12 +379,9 @@ local function relicCard(
 		end,
 		Picture = function(burned: () -> number, lit: () -> number, hand)
 			-- Its model rendered (TRelic.Icon: no ViewportFrame).
-			return Components.Picture(relic.Icon, {
+			return Revealed.Of(relic.Icon, { Burned = burned, Lit = lit }, {
 				Rotation = function()
 					return Timing.EVENT_LEAN * hand.Rise()
-				end,
-				ImageColor3 = function()
-					return Parts.EventTint(burned(), lit())
 				end,
 				Name = "Relic",
 				AnchorPoint = Vector2.new(0.5, 0.5),
@@ -397,8 +392,8 @@ local function relicCard(
 	}, order, dealt, room)
 end
 
--- A recipe's card: its own picture once brewed, dark under the padlock before. A recipe new from the lab is revealed
--- on it as an enemy is.
+-- A recipe's card: its own picture once brewed, its silhouette under the padlock before. A recipe new from the lab is
+-- revealed on it as an enemy is.
 local function potionCard(
 	state: Types.TIndexState,
 	actions: Types.TIndexActions,
@@ -430,14 +425,11 @@ local function potionCard(
 			actions.SelectPotion(id)
 		end,
 		Picture = function(burned: () -> number, lit: () -> number, _)
-			return Components.Picture(recipe.Icon, {
+			return Revealed.Of(recipe.Icon, { Burned = burned, Lit = lit }, {
 				Name = "Bottle",
 				AnchorPoint = Vector2.new(0.5, 0.5),
 				Position = UDim2.fromScale(0.5, 0.5),
 				Size = Components.PictureBox(Layout.BOTTLE),
-				ImageColor3 = function()
-					return Parts.EventTint(burned(), lit())
-				end,
 			})
 		end,
 	}, order, dealt, room)

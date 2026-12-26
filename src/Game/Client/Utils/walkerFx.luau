@@ -136,13 +136,18 @@ local function throw(at: Vector3, direction: Vector3?, list: { { any } })
 	end
 end
 
+local function piecePool(): thrownPieces.TPool
+	local pool = pieces or thrownPieces.NewPool("WalkerPieces", Tune.MAX_PIECES)
+	pieces = pool
+	return pool
+end
+
 -- `count` stud pieces in `colors` in turn, thrown out at `out` and up at `up` studs a second from round `at`; over the
 -- floor's own colour with none.
 local function throwPieces(at: Vector3, count: number, out: number, up: number, colors: { Color3 }?)
 	local camera = Workspace.CurrentCamera
 	if not camera then return end
-	local pool = pieces or thrownPieces.NewPool("WalkerPieces", Tune.MAX_PIECES)
-	pieces = pool
+	local pool = piecePool()
 	local color, floor = creatureFx.FloorAt(at)
 	local floorY = if floor then floor.Y else thrownPieces.FloorUnder(at)
 	local wanted = math.round(count * math.max(fxBudget.Share(), Tune.LEAST_SHARE))
@@ -293,6 +298,15 @@ end
 -- Once a frame, on the match's clock.
 function walkerFx.Step()
 	if pieces then thrownPieces.Step(pieces, TimeCore.TimeScale) end
+end
+
+-- What it is made of built ahead, a piece a call: true once it is.
+function walkerFx.Warm(): boolean
+	if #anchors == 0 then
+		build()
+		return false
+	end
+	return thrownPieces.Warm(piecePool(), { creatureFx.Rubble()[1] })
 end
 
 return walkerFx

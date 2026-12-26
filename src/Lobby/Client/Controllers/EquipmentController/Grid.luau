@@ -15,6 +15,7 @@ local ItemCard = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Item
 local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local Kept = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Kept)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
+local Notice = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Notice)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local Scrollbar = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Scrollbar)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
@@ -47,6 +48,7 @@ local Layout = table.freeze({
 	TAB_SIZE = Vector2.new(77, 47),
 	TAB_BRACKET_LENGTH = 12,
 	TAB_MARK = 30,
+	TAB_NOTICE = 26,
 	-- ITEMS, a panel's title (Heading): the title row's left and middle, the count's right and middle, the rule.
 	HEADER = Vector2.new(24, 110),
 	COUNT = Vector2.new(498, 112),
@@ -216,7 +218,26 @@ local function tab(
 		}),
 	}) :: TextButton
 
-	return { button, mark }, hand.Scale
+	-- A piece won and not shown yet is under it. Never on ALL, which shows every one.
+	local notice = if filter == "All"
+		then nil
+		else Notice.Build({
+			Kind = "New",
+			Size = Layout.TAB_NOTICE,
+			IsShown = function(): boolean
+				return not isPicked()
+					and dealt() >= 1
+					and Parts.HasUnseen(state, function(look): boolean
+						return look.Piece ~= nil and look.Piece.Slot == filter
+					end)
+			end,
+		}, {
+			-- On its top right corner, as a page tab's.
+			Position = UDim2.fromOffset(Layout.TAB_LEFTS[index] + size.X + 2, Layout.TAB_TOP + 5),
+			ZIndex = 7,
+		})
+
+	return { button, mark, notice }, hand.Scale
 end
 
 -- The tab row, in a container of its own: the pad walks it with the cards (LobbyController's List).
@@ -380,6 +401,9 @@ local function card(
 				end,
 				ZIndex = 6,
 			}),
+			Parts.NewRibbon(function(): boolean
+				return isOwned() and Parts.IsNew(state, item.Id) and dealt() >= 1
+			end),
 			-- Struck in from big as it is put on.
 			Parts.Badge("Check", ItemCard.BADGE, {
 				Name = "Worn",

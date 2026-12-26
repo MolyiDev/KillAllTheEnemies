@@ -82,6 +82,9 @@ type TEnding = {
 
 local StoryScenesService = {}
 
+-- A run opens on its mission's scene whoever is in it has beaten (the console's `restart`).
+StoryScenesService.IsAlwaysOpening = false
+
 local ending: TEnding? = nil
 -- The bosses (data Ids) that have fallen in their ending in this run.
 local hasFallen: { [number]: true } = {}
@@ -142,7 +145,7 @@ local function beginEnding(held: TEnding)
 	local rest = held.Stage:PointToWorldSpace(Tune.RESTS[held.Scene] or Vector3.zero) :: any
 	EnemyWorld:set(held.Entity, Components.Position, rest)
 	EnemiesCore.EnemiesSpatialHash:Update(held.Entity, rest)
-	BossIntroService.PlayScene(held.Scene, held.InstanceId, held.Stage, nil, PodCore.SKIP_FADE_SECONDS)
+	BossIntroService.PlayScene(held.Scene, held.InstanceId, held.Stage, PodCore.SKIP_FADE_SECONDS)
 	-- After it: a scene it ended settles before this one is marked as playing.
 	held.HasBegun = true
 end
@@ -198,7 +201,7 @@ local function openingOf(): number?
 	end
 	if not scene then return nil end
 	for _, player in Players:GetPlayers() do
-		if not hasBeaten(player, name) then return scene end
+		if StoryScenesService.IsAlwaysOpening or not hasBeaten(player, name) then return scene end
 	end
 
 	return nil
@@ -246,9 +249,11 @@ end
 
 -- `scene` plays with no boss in it, the match held under it and for the moment a skip takes to go to black.
 local function play(scene: number, stage: CFrame)
-	local frames = podsOf(scene, stage, #Players:GetPlayers())
+	-- In the order PodService.Arrive stands them at their pods after it.
+	local riders = Players:GetPlayers()
+	local frames = podsOf(scene, stage, #riders)
 	local pods = if frames then PodService.Told(frames) else nil
-	BossIntroService.PlayScene(scene, 0, stage, pods, PodCore.SKIP_FADE_SECONDS)
+	BossIntroService.PlayScene(scene, 0, stage, PodCore.SKIP_FADE_SECONDS, pods, riders)
 end
 
 -- What an opening leaves on the map, in the world: who it leaves standing, and where the squad's pods came down in it, a

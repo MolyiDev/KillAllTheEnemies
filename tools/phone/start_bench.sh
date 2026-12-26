@@ -21,11 +21,18 @@ is_green() {
 }
 look() { adb exec-out screencap -p > "$picture"; }
 
-for _ in $(seq 30); do
+# Whether the panel is up within some 5 s: pressed again sooner, a slow phone shuts the one it was about to show.
+is_up() {
+    for _ in $(seq 5); do
+        sleep 0.6
+        look
+        if is_green "$picture" 1345,340; then return 0; fi
+    done
+    return 1
+}
+for _ in $(seq 10); do
     if [ "$place" = game ]; then press 879 95; else press 734 95; fi
-    sleep 1.5
-    look
-    if is_green "$picture" 1345,340; then break; fi
+    if is_up; then break; fi
 done
 is_green "$picture" 1345,340 || { echo "the admin panel never came up: look at $picture" >&2; exit 1; }
 # Its search, the card it finds, and the card's ONLY field.

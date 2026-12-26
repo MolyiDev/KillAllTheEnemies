@@ -157,6 +157,8 @@ local Tune = table.freeze({
 	DOWN_CLOCK_AFTER = 1,
 	-- The camera this close to the head is first person (Roblox's own zoom-in puts it at the head).
 	FIRST_PERSON_STUDS = 1.5,
+	-- How often the top bar is measured again, in seconds (updateTopbarRoom).
+	TOPBAR_LOOK = 1,
 	-- More enemies than this and NUKE ALL asks to be bought; under this share of health, HEAL ALL does.
 	NUKE_PROMPT_ENEMIES = 30,
 	HEAL_PROMPT_SHARE = 0.4,
@@ -294,6 +296,8 @@ local state: Types.THudState = {
 		Treasure = source(nil),
 		Event = source(nil),
 		Armor = source(nil),
+		CrackedAt = { source(math.huge), source(math.huge), source(math.huge), source(math.huge) },
+		Standing = source(0),
 		Escaped = source(false),
 		Seconds = source(-1),
 		IsDigging = source(false),
@@ -605,8 +609,9 @@ local settingsIcon: any = nil
 -- The HudLive root's gui, the space the top bar's icons are measured against (updateTopbarRoom).
 local liveGui: ScreenGui? = nil
 -- Whether SQUAD wears its word, and where its right edge stood when it last did (screen px).
-local isSquadLabelled = true
-local squadLabelRight = 0
+-- Whether SQUAD shows its word, and where its worded button ends (updateTopbarRoom); when they are measured again, and the
+-- screen they were measured on.
+local topbarRoom = { IsLabelled = true, LabelRight = 0, NextAt = 0, Viewport = Vector2.zero }
 -- Now runs while a gesture moves (Tune.MOTION_SECONDS past the last one that started) or the squad's announcement is
 -- up.
 local stir = UiClock.Motion(state.Now)
@@ -1666,9 +1671,13 @@ end
 -- buttons) ran into the wave plate, and Settings into SKIP WAVE's vote count. SQUAD drops its word while its worded
 -- width, with the admin panel's button after it for who has one, would reach the widest middle piece (the boss's bar),
 -- and the skip block steps left (state.TopbarRight). The screen's design width (state.ScreenWidth) is measured with it.
-local function updateTopbarRoom()
+-- Once every TOPBAR_LOOK and as the screen changes: a read of where a thing stands lays the whole UI out there and then,
+-- 4 ms on a phone.
+local function updateTopbarRoom(now: number, viewport: Vector2)
 	local gui = liveGui
 	if not gui or not squadIcon or not settingsIcon then return end
+	if now < topbarRoom.NextAt and viewport == topbarRoom.Viewport then return end
+	topbarRoom.NextAt, topbarRoom.Viewport = now + Tune.TOPBAR_LOOK, viewport
 	local scale = state.Scale()
 	local left, width = gui.AbsolutePosition.X, gui.AbsoluteSize.X
 	local designWidth = math.round(width / scale)
@@ -1678,11 +1687,11 @@ local function updateTopbarRoom()
 	if state.TopbarRight() ~= right then state.TopbarRight(right) end
 
 	local squad = squadIcon.widget
-	if isSquadLabelled then squadLabelRight = squad.AbsolutePosition.X + squad.AbsoluteSize.X end
+	if topbarRoom.IsLabelled then topbarRoom.LabelRight = squad.AbsolutePosition.X + squad.AbsoluteSize.X end
 	local middleLeft = left + width / 2 - (BossBar.WIDTH / 2 + Theme.EDGE) * scale
-	local shouldLabel = squadLabelRight + AdminController.IconWidth() <= middleLeft
-	if shouldLabel == isSquadLabelled then return end
-	isSquadLabelled = shouldLabel
+	local shouldLabel = topbarRoom.LabelRight + AdminController.IconWidth() <= middleLeft
+	if shouldLabel == topbarRoom.IsLabelled then return end
+	topbarRoom.IsLabelled = shouldLabel
 	squadIcon:setLabel(if shouldLabel then "SQUAD" else "")
 end
 
@@ -1855,7 +1864,7 @@ local function update(dt: number)
 	local gameNow = TimeCore.GameClock
 	local viewport = Workspace.CurrentCamera.ViewportSize
 	state.Scale(Theme.HudScale(viewport.Y))
-	updateTopbarRoom()
+	updateTopbarRoom(now, viewport)
 	if toasts.MarketHeld ~= 0 then toasts.Market(now) end
 	if #toasts.Queue > 0 then toasts.Next(now) end
 	-- Each group under its own MicroProfiler label (performance/phone).
@@ -2047,7 +2056,6 @@ local function createTopbarIcons()
 
 	Topbar.Dress(squadIcon, {
 		IsSelected = state.IsSquadOpen,
-		HasBrackets = true,
 		Now = state.Now,
 		OnPress = holdMotion,
 		IsShown = isUiShown,
@@ -2066,7 +2074,6 @@ local function createTopbarIcons()
 
 	Topbar.Dress(settingsIcon, {
 		IsSelected = SettingsController.IsOpen,
-		HasBrackets = false,
 		Now = state.Now,
 		OnPress = holdMotion,
 		IsShown = isUiShown,
@@ -2609,6 +2616,11 @@ MissionsController.OnDone:Connect(function()
 	)
 end)
 
+-- Rescue Bravo's four are whole again: slammed down on the blast of Kane and Doc's palms.
+MissionsController.OnReunited:Connect(function()
+	announce("Bravo", "SQUAD BRAVO", 0)
+end)
+
 MissionsController.OnStageStarted:Connect(function(stage)
 	local now = UiClock.Now()
 	stir(now + EventPanels.Mission.MOTION_SECONDS)
@@ -2856,8 +2868,16 @@ HudController.OnStart = function()
 			if isDown then turnHotbar() end
 		end)
 	end
-	KeybindsController.Bind(EKeybinds.AutoSkip, function(isDown: boolean)
-		if isDown then actions.ToggleAutoSkip() end
+	-- Required here: the main chunk is at Luau's 200 locals.
+	local EmotesController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.EmotesController)
+	local luckyDap = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.luckyDap)
+	local EDapLuck = require(ReplicatedStorage.Types.Enums.EDapLuck)
+	KeybindsController.Bind(EKeybinds.AutoSkip, function(isDown: boolean, input: InputObject)
+		if EmotesController.Wheel.Acts(isDown, input) then actions.ToggleAutoSkip() end
+	end)
+	-- A super or a mega dap, for the whole squad, slammed down on its blast.
+	luckyDap.OnBlast(EmotesController, function(pair, names: string)
+		announce(if pair.Luck == EDapLuck.Mega then "DapMega" else "DapSuper", names, 0)
 	end)
 	-- Pressed through the icon, as a click is: its select / deselect open the screen, so the two never disagree.
 	KeybindsController.Bind(EKeybinds.Squad, function(isDown: boolean)
@@ -2870,6 +2890,7 @@ HudController.OnStart = function()
 	end)
 	GamepadController.PushButton(Enum.KeyCode.ButtonSelect, onSelect)
 	GamepadController.Screen({
+		Name = "Squad",
 		IsOpen = state.IsSquadOpen,
 		Close = actions.CloseSquad,
 		Bench = {
@@ -2882,6 +2903,7 @@ HudController.OnStart = function()
 		Root = padWindow("HudSquad", "Squad"),
 	})
 	GamepadController.Screen({
+		Name = "Results",
 		IsOpen = state.Results.IsOpen,
 		First = GamepadController.FirstIn("HudTop", { "PlayAgain", "Revive", "Lobby" }),
 		Root = padWindow("HudTop", "Results"),
@@ -2939,6 +2961,10 @@ HudController.OnStart = function()
 		local lowerShown = Hand.Spring(function()
 			return if state.IsDown() then 0 else 1
 		end, Tune.LOWER_PERIOD, 1)
+		-- The Gold and the hotbar's row step aside for the emote wheel too (UiFade.Middle).
+		local middleShown = vide.derive(function(): number
+			return lowerShown() * UiFade.Middle()
+		end)
 		local fightShown = Hand.Spring(function()
 			local downState = state.Down
 			return if state.IsDown() and downState.StoodAt() < downState.At() then 0 else 1
@@ -2997,7 +3023,10 @@ HudController.OnStart = function()
 		-- A list: mount keeps only the first value a component returns.
 		return {
 			hudRoot("Hud", Tune.DISPLAY_ORDERS.Base, {
-				Components.FadeGroup("Lower", lowerShown, { Size = UDim2.fromScale(1, 1) }, { upgrades, hotbar }),
+				Components.FadeGroup("Lower", lowerShown, { Size = UDim2.fromScale(1, 1) }, {
+					upgrades,
+					Components.FadeGroup("Middle", UiFade.Middle, { Size = UDim2.fromScale(1, 1) }, { hotbar }),
+				}),
 			}),
 			live,
 			events,
@@ -3042,13 +3071,13 @@ HudController.OnStart = function()
 			hudRoot("HudCharges", Tune.DISPLAY_ORDERS.Live, {
 				Components.FadeGroup(
 					"LowerLive",
-					lowerShown,
+					middleShown,
 					{ Size = UDim2.fromScale(1, 1) },
 					Hotbar.Charges.Build(state, actions, Hotbar.GUN_SLOT, Hotbar.GUN_SIZE)
 				),
 			}),
 			hudRoot("HudGold", Tune.DISPLAY_ORDERS.Live, {
-				Components.FadeGroup("LowerLive", lowerShown, { Size = UDim2.fromScale(1, 1) }, { goldCounter }),
+				Components.FadeGroup("LowerLive", middleShown, { Size = UDim2.fromScale(1, 1) }, { goldCounter }),
 			}),
 			hudRoot("HudTop", Tune.DISPLAY_ORDERS.Top, {
 				stepsAside("Banners", { huntPanel, announceBanner }),

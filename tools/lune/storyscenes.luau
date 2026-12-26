@@ -2,7 +2,7 @@
 -- BossIntroService, RoundService, EnemiesService, PodService, RestService, MatchService and clock: a squad lands after its
 -- opening, a boss with an entrance comes in it with nobody in his way, and one with an ending falls in it: the scene
 -- first, then every reward once, whatever happens under it (the killer gone, everybody down, a skip, a restart, a nuke,
--- somebody joining). Run after changing any of them:
+-- somebody joining); and Bravo's hug comes after his ending and before the rest's pods. Run after changing any of them:
 --   lune run tools/lune/storyscenes.luau "$PWD"
 local fs = require("@lune/fs")
 local process = require("@lune/process")
@@ -369,6 +369,16 @@ H.Stub(
 		end,
 	})
 )
+-- Rescue Bravo's four are all out.
+local isWhole = false
+H.Stub(
+	SERVICES .. "MissionsService/Troopers",
+	quiet({
+		IsWhole = function()
+			return isWhole
+		end,
+	})
+)
 local gold = 0
 H.Stub(SERVICES .. "EconomyService", {
 	AddGold = function(_, amount)
@@ -409,7 +419,7 @@ H.Stub(SERVICES .. "PodService/Spots", {
 		return CFrame.new(body)
 	end,
 })
-for _, name in { "abilitiesArena", "tricksArena", "mapRoom" } do
+for _, name in { "abilitiesArena", "tricksArena", "emotesArena", "mapRoom" } do
 	H.Stub(UTILS .. name, quiet())
 end
 H.Stub(UTILS .. "arrivalTimes", quiet())
@@ -431,6 +441,9 @@ H.Stub(UTILS .. "arenaMap", {
 		return placed
 	end,
 	Place = function() end,
+	IsRoofed = function()
+		return placed == "SpiderCave"
+	end,
 })
 H.Stub(UTILS .. "navFoot", {
 	IsOpen = function()
@@ -561,6 +574,17 @@ H.Stub(SERVICES .. "CharacterService", CharacterService)
 
 H.Rewrite["ReplicatedStorage/Shared/Core/PodCore"] = function(source: string): string
 	return (string.gsub(source, "PodCore%.FOOT%.Magnitude", "vector.magnitude(PodCore.FOOT)"))
+end
+H.Rewrite["ReplicatedStorage/Shared/Core/TutorialCore"] = function(source: string): string
+	return (
+		string.gsub(
+			source,
+			"Vector3%.new(%(BossesCore%.HEAP_ROOT%.X, 0, BossesCore%.HEAP_ROOT%.Z%))%.Magnitude",
+			function(at)
+				return `vector.magnitude(Vector3.new{at})`
+			end
+		)
+	)
 end
 local TimeCore = H.require("ReplicatedStorage/GlobalShared/Core/TimeCore")
 local DataCore = H.require("ReplicatedStorage/GlobalShared/Core/DataCore")
@@ -1331,6 +1355,128 @@ for _, wasTimedOut in { false, true } do
 	check(count("Missions.StoryGo") == 0 and not TimeCore.IsCutscene, "a skipped scene starts")
 	areFast = true
 end
+
+-- ============================== Bravo's hug, before a rest ==============================
+
+on("FossilDig")
+local bravoHug = H.require("ReplicatedStorage/Shared/Utils/bravoHug")
+local HUG = "Missions.BravoHug"
+-- The squad of `size` and the Broken T-Rex put down, past his ending: the rest is owed as the wave he fell in clears.
+local function toHug(name: string, size: number, isOut: boolean)
+	newRun(name, size)
+	isWhole = isOut
+	startRun()
+	local data = bossOf.Broken
+	local boss = toBoss(data)
+	hit(players[1], boss, 1e7)
+	flush()
+	check(TimeCore.IsCutscene and count(HUG) == 0, "the hug came over his ending")
+	run(StoryScenesCore.Seconds(data.Boss.EndingScene) - 0.1)
+	check(count(HUG) == 0 and restsOpened == 0, "a rest under his ending")
+	run(0.2)
+	RoundService.Stop()
+	RoundService.State = RoundService.ERoundState.Fighting
+	RoundService.Rest()
+	check(restsOpened == 1, "no rest after him")
+end
+
+toHug("the four are not all out", 2, false)
+run(0.1)
+check(count("Rest.Started") == 1 and count("Rest.Pods") == 1 and count(HUG) == 0, "no plain rest")
+run(bravoHug.AFTER + 1)
+check(count(HUG) == 0, "a hug with somebody still shut in")
+
+toHug("the four are all out", 3, true)
+run(bravoHug.AFTER - 0.2)
+check(count(HUG) == 0 and count("Rest.Started") == 0 and count("Rest.Pods") == 0, "it did not wait its moment")
+check(RestService.IsResting(), "the wait for it is no rest")
+run(0.4)
+check(count(HUG) == 1 and TimeCore.IsCutscene, "no hug")
+check(#last(HUG).Args[1] == 3 and last(HUG).Args[1][1] == players[1], "not the whole squad in it, in their order")
+run(bravoHug.SECONDS - 0.4)
+check(count("Rest.Started") == 0 and count("Rest.Pods") == 0, "the pods came down under it")
+run(0.6)
+check(count("Rest.Started") == 1 and count("Rest.Pods") == 1 and not TimeCore.IsCutscene, "no rest after it")
+-- Another rest of the same run has none.
+RoundService.EndRest()
+run(0.1)
+RoundService.State = RoundService.ERoundState.Fighting
+RoundService.Rest()
+run(0.1)
+check(count(HUG) == 1, "played twice in a run")
+
+toHug("the hug skipped", 2, true)
+run(bravoHug.AFTER + 2)
+heard["Cutscenes.VoteSkip"](players[1])
+run(0.5)
+check(count("Rest.Started") == 0, "one of two skipped it")
+heard["Cutscenes.VoteSkip"](players[2])
+run(SKIP + 0.1)
+check(count("Rest.Started") == 1 and not TimeCore.IsCutscene, "skipped, and no rest")
+
+toHug("somebody leaves under the hug", 2, true)
+run(bravoHug.AFTER + 1)
+heard["Cutscenes.VoteSkip"](players[1])
+leave(players[2])
+run(SKIP + 0.2)
+check(count("Rest.Started") == 1, "the last to skip left, and the rest waits for ever")
+
+toHug("somebody joins under the hug", 1, true)
+run(bravoHug.AFTER + 1)
+join()
+check(count("Rest.Started") == 0, "a joiner was told of a rest that is not on")
+run(bravoHug.SECONDS)
+check(count("Rest.Started") == 1 and #last("Rest.Pods").Args[1] == 2, "no pod for who joined")
+
+toHug("down in it", 2, true)
+down(players[2])
+run(bravoHug.AFTER + 1)
+check(#last(HUG).Args[1] == 2, "who is down is left out of it")
+run(bravoHug.SECONDS)
+check(count("Rest.Started") == 1, "no rest")
+
+for _, wait in { 0.5, bravoHug.AFTER + 2 } do
+	toHug(`restarted {wait} s in`, 1, true)
+	run(wait)
+	isWhole = false
+	local hugs = count(HUG)
+	restart()
+	run(bravoHug.SECONDS + 1)
+	check(count(HUG) == hugs and count("Rest.Started") == 0, "the last run's hug or rest came in this one")
+	check(not RestService.IsResting(), "it is still waiting")
+end
+
+toHug("the clocks let go of it", 1, true)
+run(bravoHug.AFTER + 1)
+TimeCore.Reset()
+run(0.2)
+check(count("Rest.Started") == 1, "the rest waits for a scene that is gone")
+
+toHug("everybody taken out by the console", 1, true)
+run(bravoHug.AFTER + 1)
+check(RestService.ExtractAll(), "not taken out")
+run(0.2)
+check(count("Rest.Started") == 0 and count("Cutscenes.Extraction") == 1, "a rest opened under the lift-off")
+
+on("SpiderCave")
+newRun("a map with no place for it", 1)
+isWhole = true
+startRun()
+run(PodCore.ARRIVAL_SECONDS + 1)
+RoundService.Rest()
+run(0.1)
+check(count(HUG) == 0 and count("Rest.Started") == 1, "no plain rest")
+check(RestService.ShowHug() ~= nil, "shown where it has no place")
+
+on("FossilDig")
+newRun("the hug by itself", 1)
+isWhole = false
+startRun()
+run(PodCore.ARRIVAL_SECONDS + 1)
+check(RestService.ShowHug() == nil and count(HUG) == 1 and TimeCore.IsCutscene, "the console's does not play")
+check(RestService.ShowHug() ~= nil, "played twice at once")
+run(bravoHug.SECONDS + 0.2)
+check(not TimeCore.IsCutscene and count("Rest.Started") == 0, "it left a rest behind it")
 
 -- ============================== The console ==============================
 

@@ -17,6 +17,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 local blasts = require(script.Parent.blasts)
 local brokenFloor = require(script.Parent.brokenFloor)
+local builtAhead = require(script.Parent.builtAhead)
 local burstLayers = require(script.Parent.burstLayers)
 local fxLater = require(script.Parent.fxLater)
 local kitLayers = require(script.Parent.kitLayers)
@@ -482,6 +483,10 @@ local function partsOf(name: string, into: { BasePart }): { BasePart }
 	end)
 	return into
 end
+
+builtAhead.Add("SharkFx", slabs, bricks, function()
+	return partsOf("Rubble", rubble), partsOf("Debris", debris)
+end)
 
 -- What a shark flies through and breaks: the arena in a match (sightCast's own: nil), the lobby's world in the lobby.
 local function getCastParams(): RaycastParams?

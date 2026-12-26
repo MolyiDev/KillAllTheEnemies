@@ -39,6 +39,7 @@ local Layout = table.freeze({
 	LOCK = 28,
 	TITLE_X = 100,
 	TITLE_TEXT = 30,
+	EMOTE_TEXT = 20,
 	BUTTON = Vector2.new(330, 18),
 	BUTTON_SIZE = Vector2.new(174, 59),
 	BUTTON_TEXT = 22,
@@ -567,6 +568,7 @@ function Card.Build(
 	local hand = Hand.React("Operate", function(): boolean
 		return not motion.IsShownClaimed()
 	end)
+	local hasEmote = row == "Free" and Parts.HasEmote(level)
 	local edge = derive(function(): Color3
 		return motion.Accent():Lerp(Color3.new(), 0.15)
 	end)
@@ -658,7 +660,10 @@ function Card.Build(
 			Lettered.Words({
 				Name = "Title",
 				AnchorPoint = Vector2.new(0, 0.5),
-				Position = UDim2.fromOffset(Layout.TITLE_X, Card.SIZE.Y / 2),
+				Position = UDim2.fromOffset(
+					Layout.TITLE_X,
+					Card.SIZE.Y / 2 - (if hasEmote then Layout.EMOTE_TEXT / 2 + 2 else 0)
+				),
 				Size = Layout.TITLE_TEXT,
 				MaxWidth = Layout.BUTTON.X - Layout.TITLE_X - 12,
 				TextXAlignment = Enum.TextXAlignment.Left,
@@ -667,10 +672,26 @@ function Card.Build(
 				end,
 				IsVerbatim = true,
 				Text = function(): string
-					return Parts.TitleOf(motion.Reward())
+					-- A gain: beside a padlock a bare amount reads as a price.
+					return `+{Parts.TitleOf(motion.Reward())}`
 				end,
 				ZIndex = 4,
 			}),
+			-- The emote that level brings, under what the row pays.
+			if hasEmote
+				then Lettered.Words({
+					Name = "Emote",
+					AnchorPoint = Vector2.new(0, 0.5),
+					Position = UDim2.fromOffset(Layout.TITLE_X, Card.SIZE.Y / 2 + Layout.TITLE_TEXT / 2 + 2),
+					Size = Layout.EMOTE_TEXT,
+					MaxWidth = Layout.BUTTON.X - Layout.TITLE_X - 12,
+					TextXAlignment = Enum.TextXAlignment.Left,
+					Color = Palette.Gold,
+					IsVerbatim = true,
+					Text = Translate.T("+ NEW EMOTE"),
+					ZIndex = 4,
+				})
+				else nil,
 			claimButton(motion, press),
 			plaque(motion, level),
 		}),

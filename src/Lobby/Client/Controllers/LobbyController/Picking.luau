@@ -186,7 +186,7 @@ function Picking.New(state: Types.TLobbyState, deps: TDeps): TPicking
 	function picking.Mission(id: number)
 		local mission = MissionsCore.Of(id)
 		if not mission or not state.IsChoosing() then return end
-		if not state.IsHost() and mission.Enabled then ClientNetworkLobby.VoteMission.Fire(id) end
+		if not state.IsHost() and MissionsCore.IsInGame(mission) then ClientNetworkLobby.VoteMission.Fire(id) end
 		if id == state.PickMission() then return end
 		local now = UiClock.Now()
 		vide.batch(function()

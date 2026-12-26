@@ -36,6 +36,7 @@ local DataCore = H.require(GLOBAL .. "DataCore")
 local GunsCore = H.require(GLOBAL .. "GunsCore")
 local LoadoutCore = H.require(GLOBAL .. "LoadoutCore")
 local MapsCore = H.require(GLOBAL .. "MapsCore")
+local MissionsCore = H.require(GLOBAL .. "MissionsCore")
 local RelicsCore = H.require(GLOBAL .. "RelicsCore")
 local ShopCore = H.require(GLOBAL .. "ShopCore")
 local TitlesCore = H.require(GLOBAL .. "TitlesCore")
@@ -196,6 +197,18 @@ local function checkAll(what: string)
 		check(isOn("Difficulties", MapsCore.DifficultyOn(difficulty)), `{what}: {difficulty} is played as one off`)
 	end
 	check(isAnyOpen, `{what}: a new player has no difficulty to play`)
+
+	-- The missions: one off is shut to everybody, and a new player has the first one while its map is on.
+	local standing = MissionsCore.StandingOf(profile)
+	for _, mission in MissionsCore.STORY do
+		local canBePlayed = isOn("Missions", mission.Name) and MapsCore.IsOn(MissionsCore.MapOf(mission))
+		local isShut = MissionsCore.LockOf(mission, standing) == "Soon"
+		check(isShut == not (mission.Enabled and canBePlayed), `{what}: the mission {mission.Name}`)
+	end
+	local start = MissionsCore.FirstFor(standing)
+	if MapsCore.IsOn(MissionsCore.MapOf(start)) then
+		check(MissionsCore.IsOpenBy(start, standing), `{what}: a new player has no mission`)
+	end
 
 	-- The shop: nothing on sale that is off or gives something off.
 	for _, offer in ShopCore.OFFERS do

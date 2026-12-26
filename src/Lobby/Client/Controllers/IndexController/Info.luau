@@ -18,6 +18,7 @@ local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Icons = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Icons)
+local Kept = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Kept)
 local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
@@ -39,6 +40,7 @@ local LabParts = require(script.Parent.Parent.MutationController.Parts)
 local EventPicture = require(script.Parent.EventPicture)
 local Parts = require(script.Parent.Parts)
 local Picture = require(script.Parent.Picture)
+local Revealed = require(script.Parent.Revealed)
 local panelTop = require(script.Parent.Parent.Parent.Utils.panelTop)
 local Types = require(script.Parent.Types)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
@@ -102,6 +104,12 @@ local Layout = table.freeze({
 	TAG_PAD = 10,
 	TAG_GAP = 10,
 	TAG_TEXT = 21,
+	-- Tags too wide for a line take a second over it, the stage that much shorter; past TAG_LINES they shrink to fit: a
+	-- phone's stage has one line to give.
+	TAG_LINES = 2,
+	TAG_LINE_GAP = 8,
+	-- The least they shrink to, in percent.
+	TAG_LEAST = 40,
 	NAME = Vector2.new(24, 486),
 	NAME_SIZE = Vector2.new(392, 56),
 	DESCRIPTION = Vector2.new(24, 552),
@@ -154,6 +162,8 @@ local Timing = table.freeze({
 	HOP = -18,
 	HOP_PERIOD = 0.4,
 	HOP_DAMPING = 0.4,
+	-- The stage giving a line up to the tags, and taking it back.
+	TAGS_PERIOD = 0.3,
 	FLOOR_RING = 0.6,
 	FLOOR_RING_GROW = 0.5,
 	-- An event's mark floats (px) and leans (degrees) on two slow clocks, so it never repeats a beat.
@@ -182,9 +192,6 @@ local UNKNOWN_PASSIVE = Translate.Mark("Pick it in a run to discover it.")
 -- The panel is raised to just under the top bar, its bottom staying put: the stage grows into the room, its picture
 -- kept in its middle, and what is written under it keeps its place.
 local lift = panelTop.Lift(Layout.PANEL_Y)
-local function lowered(): number
-	return math.round(lift() / 2)
-end
 
 local Info = {}
 
@@ -242,6 +249,10 @@ local MOST_EFFECTS = 4
 type TTagWord = { Word: string, Color: Color3, IsFilled: boolean? } | { IsPlus: true }
 local PLUS: TTagWord = table.freeze({ IsPlus = true })
 
+-- The tags as they are laid: each one's width (none until all are measured) and line (from 1), how many lines, and how
+-- far all of them shrink.
+type TTagRow = { Words: { TTagWord }, Widths: { number }, Lines: { number }, Count: number, Scale: number }
+
 -- A tag (Components.Tag): the category strong in its colour (lettered white on pink and violet as the rarities are, ink
 -- on the brighter ones), or a quiet one in it.
 -- `width` fixes its width (its word centred in it); nil sizes it to its word.
@@ -260,11 +271,41 @@ local function tag(word: string, color: Color3, isFilled: boolean, order: number
 	}, { Name = word, LayoutOrder = order })
 end
 
+-- Which line each tag of `widths` (design px) stands on, how many lines that is, and how far all of them shrink: 1 unless
+-- they need more than TAG_LINES at full size.
+local function wrapTags(widths: { number }): ({ number }, number, number)
+	local lines, count, scale = table.create(#widths, 1), 1, 1
+	for percent = 100, Layout.TAG_LEAST, -2 do
+		scale = percent / 100
+		local room, x = Layout.NAME_SIZE.X / scale, 0
+		count = 1
+		for index, width in widths do
+			if x > 0 and x + Layout.TAG_GAP + width > room then
+				count += 1
+				x = 0
+			end
+			x += width + if x > 0 then Layout.TAG_GAP else 0
+			lines[index] = count
+		end
+		if count <= Layout.TAG_LINES then break end
+	end
+	return lines, count, scale
+end
+
+-- A source of the Icon of `record()`: an event, a recipe, a relic or a passive, or nil for none.
+local function iconOf(record: () -> { Icon: string }?): () -> string?
+	return function()
+		local current = record()
+		return if current then current.Icon else nil
+	end
+end
+
 -- The stage: the picked enemy on its floor between his rings; on the EVENTS page the picked event's models or mark
--- (`subject.Event`, nil on the other pages) floating there instead, dark under the "?" until met; on the POTIONS page
--- the picked recipe's bottle (`subject.Potion`), a dark one under the "?" until brewed; on the RELICS page the picked
--- relic's model (`subject.Relic`) floating as a mark does, dark under the "?" until found. `subject` holds them and how known each is (Enemy, Known, Event, EventKnown, Potion, IsBrewed, Relic,
--- RelicKnown).
+-- (`subject.Event`, nil on the other pages) floating there instead, a silhouette under the "?" until met; on the
+-- POTIONS page the picked recipe's bottle (`subject.Potion`), its silhouette under the "?" until brewed; on the RELICS
+-- page the picked relic's model (`subject.Relic`) floating as a mark does, a silhouette under the "?" until found.
+-- `subject` holds them and how known each is (Enemy, Known, Event, EventKnown, Potion, IsBrewed, Relic, RelicKnown), and
+-- how much of the stage's foot the tags take (Shortened).
 local function stage(
 	state: Types.TIndexState,
 	actions: Types.TIndexActions,
@@ -275,6 +316,10 @@ local function stage(
 	local event, eventKnown = subject.Event, subject.EventKnown
 	local potion, isBrewed = subject.Potion, subject.IsBrewed
 	local relic, relicKnown = subject.Relic, subject.RelicKnown
+	local shortened = subject.Shortened
+	local function lowered(): number
+		return math.round((lift() - shortened()) / 2)
+	end
 	-- It grows in from nearly its size, fading through a group of its own (Info.Build), and leaves with its panel.
 	local stageScale = derive(function(): number
 		local grown = ScreenMotion.Arrived(state.IsOpen(), elapsed(), Timing.STAGE_DELAY)
@@ -317,6 +362,10 @@ local function stage(
 	local risen = derive(function(): number
 		if not state.IsOpen() then return 1 end
 		return Progress(state.Now(), cameAt(), Timing.ARRIVE)
+	end)
+	-- How far gone the picture on the stage is: with the stage, and as it arrives.
+	local pictureFade = derive(function(): number
+		return math.max(stageFade(), 1 - Motion.Out(risen()))
 	end)
 	local enemySinceLit = Parts.SinceLit(state, revealedId)
 	local eventSinceLit = Parts.EventSinceLit(state, revealedEventId)
@@ -510,11 +559,11 @@ local function stage(
 		Position = function()
 			return UDim2.fromOffset(
 				Layout.STAGE.X + Layout.STAGE_SIZE.X / 2,
-				Layout.STAGE.Y + (Layout.STAGE_SIZE.Y + lift()) / 2
+				Layout.STAGE.Y + (Layout.STAGE_SIZE.Y + lift() - shortened()) / 2
 			)
 		end,
 		Size = function()
-			return UDim2.fromOffset(Layout.STAGE_SIZE.X, Layout.STAGE_SIZE.Y + lift())
+			return UDim2.fromOffset(Layout.STAGE_SIZE.X, Layout.STAGE_SIZE.Y + lift() - shortened())
 		end,
 		ZIndex = 3,
 		create("UIScale")({ Scale = stageScale }),
@@ -572,9 +621,7 @@ local function stage(
 			Picture.Still(shownEnemy, {
 				Burned = burned,
 				Lit = lit,
-				Transparency = function()
-					return math.max(stageFade(), 1 - Motion.Out(risen()))
-				end,
+				Transparency = pictureFade,
 			}, {
 				Name = "Enemy",
 				AnchorPoint = Vector2.new(0.5, 0.5),
@@ -595,10 +642,12 @@ local function stage(
 			}),
 			3
 		),
-		Components.Picture(function()
-			local recipe = potion()
-			return if recipe then recipe.Icon else EIcons.PotionBottle
-		end, {
+		Revealed.Of(iconOf(potion), {
+			Lit = function(): number
+				return if isBrewed() then 1 else 0
+			end,
+			Transparency = pictureFade,
+		}, {
 			Name = "Bottle",
 			Visible = function()
 				return potion() ~= nil
@@ -609,13 +658,6 @@ local function stage(
 				return UDim2.fromOffset(Layout.BOTTLE.X, Layout.BOTTLE.Y + lowered() + math.round(drop + hop()))
 			end,
 			Size = Components.PictureBox(Layout.BOTTLE_SIZE),
-			ImageColor3 = function()
-				local recipe = potion()
-				return if recipe and isBrewed() then Palette.White else Parts.SILHOUETTE
-			end,
-			ImageTransparency = function()
-				return math.max(stageFade(), 1 - Motion.Out(risen()))
-			end,
 			ZIndex = 3,
 			create("UIScale")({
 				Scale = function()
@@ -634,10 +676,7 @@ local function stage(
 				Visible = function()
 					return event() ~= nil
 				end,
-				Components.Picture(function(): string
-					local current = event()
-					return if current then current.Icon else EIcons.Lock
-				end, {
+				Revealed.Of(iconOf(event), { Burned = eventBurned, Lit = eventLit, Transparency = pictureFade }, {
 					Name = "Mark",
 					AnchorPoint = Vector2.new(0.5, 0.5),
 					Position = markAt,
@@ -650,12 +689,6 @@ local function stage(
 							then UDim2.fromOffset(Layout.EVENT_MODELS_SIZE, Layout.EVENT_MODELS_SIZE)
 							else Components.PictureBox(Layout.EVENT_SIZE)
 					end,
-					ImageColor3 = function()
-						return Parts.EventTint(eventBurned(), eventLit())
-					end,
-					ImageTransparency = function()
-						return math.max(stageFade(), 1 - Motion.Out(risen()))
-					end,
 					ZIndex = 2,
 					create("UIScale")({ Scale = markScale }),
 				}),
@@ -665,17 +698,8 @@ local function stage(
 		-- The relic's model rendered (TRelic.Icon), clipped to the face: it floats as a mark does.
 		clipped(
 			"RelicRoom",
-			Components.Picture(function()
-				local current = relic()
-				return if current then current.Icon else nil
-			end, {
+			Revealed.Of(iconOf(relic), { Burned = relicBurned, Lit = relicLit, Transparency = pictureFade }, {
 				Rotation = markRattle,
-				ImageColor3 = function()
-					return Parts.EventTint(relicBurned(), relicLit())
-				end,
-				ImageTransparency = function()
-					return math.max(stageFade(), 1 - Motion.Out(risen()))
-				end,
 				Name = "Relic",
 				AnchorPoint = Vector2.new(0.5, 0.5),
 				Position = markAt,
@@ -727,6 +751,7 @@ local function stage(
 				Prizes = prizes,
 				Size = Layout.PRIZE_SIZE,
 				TextSize = Layout.PRIZE_TEXT,
+				IsGain = true,
 				Lit = prizeLit,
 				ZIndex = 5,
 			}, {
@@ -906,42 +931,46 @@ function Info.Build(state: Types.TIndexState, actions: Types.TIndexActions, elap
 	local chipWidth = (Layout.STATS_WIDTH - Layout.CHIP_GAP) / 2
 	local effectsTop = Layout.STATS_TOP + StatParts.Look.LINE_ROW_HEIGHT + Layout.EFFECTS_GAP
 	local chipsTop = effectsTop + Layout.EFFECTS_TITLE + Layout.EFFECT_GAP
-	local chips = table.create(MOST_EFFECTS)
-	for index = 1, MOST_EFFECTS do
-		local column = (index - 1) % 2
-		local line = (index - 1) // 2
-		local chip = function(): TEffectChip?
-			return recipeChips()[index]
+	local function buildChips(): { Frame }
+		local chips = table.create(MOST_EFFECTS)
+		for index = 1, MOST_EFFECTS do
+			local column = (index - 1) % 2
+			local line = (index - 1) // 2
+			local chip = function(): TEffectChip?
+				return recipeChips()[index]
+			end
+			chips[index] = StatParts.Bonus({
+				IsStacked = true,
+				Icon = function()
+					local current = chip()
+					return if current then current.Icon else EIcons.Potion
+				end,
+				Amount = function()
+					local current = chip()
+					return if current then current.Amount else ""
+				end,
+				Words = function()
+					local current = chip()
+					return if current then current.Words else ""
+				end,
+				Accent = function()
+					local current = chip()
+					return if current and current.IsUnknown then Palette.Lavender else Palette.Green
+				end,
+			}, {
+				Name = `Effect{index}`,
+				Position = UDim2.fromOffset(
+					Layout.STAGE.X + column * (chipWidth + Layout.CHIP_GAP),
+					chipsTop + line * (StatParts.Look.STACKED_HEIGHT + Layout.EFFECT_GAP)
+				),
+				Size = UDim2.fromOffset(chipWidth, StatParts.Look.STACKED_HEIGHT),
+				Visible = function()
+					return chip() ~= nil
+				end,
+			})
 		end
-		chips[index] = StatParts.Bonus({
-			IsStacked = true,
-			Icon = function()
-				local current = chip()
-				return if current then current.Icon else EIcons.Potion
-			end,
-			Amount = function()
-				local current = chip()
-				return if current then current.Amount else ""
-			end,
-			Words = function()
-				local current = chip()
-				return if current then current.Words else ""
-			end,
-			Accent = function()
-				local current = chip()
-				return if current and current.IsUnknown then Palette.Lavender else Palette.Green
-			end,
-		}, {
-			Name = `Effect{index}`,
-			Position = UDim2.fromOffset(
-				Layout.STAGE.X + column * (chipWidth + Layout.CHIP_GAP),
-				chipsTop + line * (StatParts.Look.STACKED_HEIGHT + Layout.EFFECT_GAP)
-			),
-			Size = UDim2.fromOffset(chipWidth, StatParts.Look.STACKED_HEIGHT),
-			Visible = function()
-				return chip() ~= nil
-			end,
-		})
+
+		return chips
 	end
 
 	-- Each tag word's width in design px (its plate's pads included; the "+" bare), measured by TextService off the
@@ -1040,33 +1069,58 @@ function Info.Build(state: Types.TIndexState, actions: Types.TIndexActions, elap
 		return words
 	end)
 
-	-- How far the row is shrunk to fit the panel (two bosses' shards are wider than it): 1 until every word is measured.
-	local tagsFit = derive(function(): number
-		local widths = tagWidths()
-		Translate.Version()
-		local natural = 0
-		for index, entry in tagWords() do
+	-- The tags, their widths and how they are laid (wrapTags): one answer, so the row is built once for each change and
+	-- never from the words of one pick and the lines of another. One line until every word is measured.
+	local tagRow = derive(function(): TTagRow
+		local words, widths = tagWords(), tagWidths()
+		local each = table.create(#words)
+		for index, entry in words do
+			-- Its key is the word in the player's language: read again in another.
 			local width = widths[widthKey(entry)]
-			if not width then return 1 end
-			natural += width + if index > 1 then Layout.TAG_GAP else 0
+			if not width then
+				return { Words = words, Widths = {}, Lines = table.create(#words, 1), Count = 1, Scale = 1 }
+			end
+			each[index] = width
 		end
-		return math.min(1, Layout.NAME_SIZE.X / natural)
+		local lines, count, scale = wrapTags(each)
+		return { Words = words, Widths = each, Lines = lines, Count = count, Scale = scale }
 	end)
+	local tagsScale = derive(function(): number
+		return tagRow().Scale
+	end)
+	-- What the tags' lines past the first take off the stage's foot.
+	local shortened = Hand.Spring(function(): number
+		return (tagRow().Count - 1) * (Layout.TAG_HEIGHT + Layout.TAG_LINE_GAP) * tagsScale()
+	end, Timing.TAGS_PERIOD)
 
-	-- Rebuilt for each pick, as the subject becomes known and as a word is measured: a row's tags are laid out once. The
-	-- old row is destroyed after vide has unparented it: it unparents a branch's instances after its cleanup, and a
-	-- destroyed instance's Parent is locked.
+	-- A frame a line, rebuilt for each pick, as the subject becomes known and as its words are measured. The old lines
+	-- are destroyed after vide has unparented them: it unparents a branch's instances after its cleanup, and a destroyed
+	-- instance's Parent is locked.
 	local tags = derive(function()
-		local words = tagWords()
-		local widths = tagWidths()
-		-- Built again in another language.
-		Translate.Version()
+		local laid = tagRow()
 		return vide.untrack(function()
-			measureTags(words)
-			local row = table.create(#words)
-			for index, entry: any in words do
+			measureTags(laid.Words)
+			local lines = table.create(laid.Count)
+			for line = 1, laid.Count do
+				lines[line] = create("Frame")({
+					Name = `Line{line}`,
+					LayoutOrder = line,
+					AutomaticSize = Enum.AutomaticSize.X,
+					Size = UDim2.fromOffset(0, Layout.TAG_HEIGHT),
+					BackgroundTransparency = 1,
+					ZIndex = 4,
+					create("UIListLayout")({
+						FillDirection = Enum.FillDirection.Horizontal,
+						VerticalAlignment = Enum.VerticalAlignment.Center,
+						SortOrder = Enum.SortOrder.LayoutOrder,
+						Padding = UDim.new(0, Layout.TAG_GAP),
+					}),
+				})
+			end
+			for index, entry: any in laid.Words do
+				local line = lines[laid.Lines[index]]
 				if entry.IsPlus then
-					row[index] = Label({
+					Label({
 						Name = "Plus",
 						LayoutOrder = index,
 						AutomaticSize = Enum.AutomaticSize.X,
@@ -1075,17 +1129,18 @@ function Info.Build(state: Types.TIndexState, actions: Types.TIndexActions, elap
 						TextSize = Layout.TAG_TEXT,
 						TextColor3 = Palette.Lavender,
 						Text = "+",
-					})
+					}).Parent =
+						line
 					continue
 				end
-				row[index] = tag(entry.Word, entry.Color, entry.IsFilled == true, index, widths[widthKey(entry)])
+				tag(entry.Word, entry.Color, entry.IsFilled == true, index, laid.Widths[index]).Parent = line
 			end
 			vide.cleanup(function()
-				for _, item in row do
+				for _, item in lines do
 					task.defer(item.Destroy, item)
 				end
 			end)
-			return row
+			return lines
 		end)
 	end)
 
@@ -1162,21 +1217,19 @@ function Info.Build(state: Types.TIndexState, actions: Types.TIndexActions, elap
 						Size = UDim2.fromOffset(Layout.NAME_SIZE.X, Layout.TAG_HEIGHT),
 						BackgroundTransparency = 1,
 						ZIndex = 4,
-						-- Shrunk from its left to fit the panel: two bosses' shards are wider than it.
+						-- From the foot up, so the last line keeps the one line's place.
 						create("Frame")({
-							Name = "Row",
-							AnchorPoint = Vector2.new(0, 0.5),
-							Position = UDim2.fromScale(0, 0.5),
-							AutomaticSize = Enum.AutomaticSize.X,
-							Size = UDim2.fromOffset(0, Layout.TAG_HEIGHT),
+							Name = "Lines",
+							AnchorPoint = Vector2.new(0, 1),
+							Position = UDim2.fromScale(0, 1),
+							AutomaticSize = Enum.AutomaticSize.XY,
 							BackgroundTransparency = 1,
 							ZIndex = 4,
-							create("UIScale")({ Scale = tagsFit }),
+							create("UIScale")({ Scale = tagsScale }),
 							create("UIListLayout")({
-								FillDirection = Enum.FillDirection.Horizontal,
-								VerticalAlignment = Enum.VerticalAlignment.Center,
+								FillDirection = Enum.FillDirection.Vertical,
 								SortOrder = Enum.SortOrder.LayoutOrder,
-								Padding = UDim.new(0, Layout.TAG_GAP),
+								Padding = UDim.new(0, Layout.TAG_LINE_GAP),
 							}),
 							tags,
 						}),
@@ -1249,260 +1302,288 @@ function Info.Build(state: Types.TIndexState, actions: Types.TIndexActions, elap
 						end,
 					}),
 				}),
-				-- An enemy's numbers, and in their place a recipe's: never both, never one page's left empty. They keep
+				-- An enemy's numbers, and in their place a recipe's: never both, never one page's left empty, and each built
+				-- the first time its page is up. They keep
 				-- their place as the panel grows over them, as the description does, and are laid from under it down.
-				create("Frame")({
-					Name = "EnemyStats",
-					Position = function()
-						return UDim2.fromOffset(0, lift())
-					end,
-					Size = UDim2.fromOffset(Layout.SIZE.X, Layout.SIZE.Y),
-					BackgroundTransparency = 1,
-					Visible = function()
+				vide.show(
+					Kept.InTurn(function()
 						return not isPotions() and not isEvents() and not isRelics()
-					end,
-					ZIndex = 4,
-					row("Defeated", Timing.ROWS.STATS, {
-						statRow(1, {
-							Icon = EIcons.Skull,
-							Caption = "DEFEATED",
-							Value = function()
-								return Components.Commas(if isKnown() then math.round(kills()) else 0)
+					end),
+					function(): Frame
+						return create("Frame")({
+							Name = "EnemyStats",
+							Position = function()
+								return UDim2.fromOffset(0, lift())
 							end,
-						}),
-					}),
-					row("FoundIn", Timing.ROWS.STATS, {
-						statRow(2, {
-							Icon = EIcons.WaveFlag,
-							Caption = "FOUND IN",
-							Value = function()
-								return Parts.MapsText(enemy())
+							Size = UDim2.fromOffset(Layout.SIZE.X, Layout.SIZE.Y),
+							BackgroundTransparency = 1,
+							Visible = function()
+								return not isPotions() and not isEvents() and not isRelics()
 							end,
-						}),
-					}),
-					row("Health", Timing.ROWS.STATS_LOW, {
-						statRow(3, {
-							Icon = EIcons.Revive,
-							Caption = "HEALTH",
-							Value = function()
-								return if isKnown() then Components.Commas(math.round(health())) else Parts.UNKNOWN
-							end,
-							Color = Palette.Pink,
-						}),
-					}),
-					row("Threat", Timing.ROWS.STATS_LOW, {
-						statRow(4, {
-							Icon = EIcons.Warning,
-							Caption = "THREAT",
-							Value = function()
-								return if isKnown() then threat().Word else Parts.UNKNOWN
-							end,
-							Color = function()
-								return if isKnown() then threat().Accent else Palette.Lavender
-							end,
-							Accent = function()
-								return threat().Accent
-							end,
-							Cells = Parts.THREAT_STEPS,
-							Fill = function()
-								return if isKnown() then threatShown() / Parts.THREAT_STEPS else 0
-							end,
-							Head = function()
-								return math.clamp(
-									math.abs((if isKnown() then threat().Step else 0) - threatShown()),
-									0,
-									1
-								)
-							end,
-						}),
-					}),
-				}),
+							ZIndex = 4,
+							row("Defeated", Timing.ROWS.STATS, {
+								statRow(1, {
+									Icon = EIcons.Skull,
+									Caption = "DEFEATED",
+									Value = function()
+										return Components.Commas(if isKnown() then math.round(kills()) else 0)
+									end,
+								}),
+							}),
+							row("FoundIn", Timing.ROWS.STATS, {
+								statRow(2, {
+									Icon = EIcons.WaveFlag,
+									Caption = "FOUND IN",
+									Value = function()
+										return Parts.MapsText(enemy())
+									end,
+								}),
+							}),
+							row("Health", Timing.ROWS.STATS_LOW, {
+								statRow(3, {
+									Icon = EIcons.Revive,
+									Caption = "HEALTH",
+									Value = function()
+										return if isKnown()
+											then Components.Commas(math.round(health()))
+											else Parts.UNKNOWN
+									end,
+									Color = Palette.Pink,
+								}),
+							}),
+							row("Threat", Timing.ROWS.STATS_LOW, {
+								statRow(4, {
+									Icon = EIcons.Warning,
+									Caption = "THREAT",
+									Value = function()
+										return if isKnown() then threat().Word else Parts.UNKNOWN
+									end,
+									Color = function()
+										return if isKnown() then threat().Accent else Palette.Lavender
+									end,
+									Accent = function()
+										return threat().Accent
+									end,
+									Cells = Parts.THREAT_STEPS,
+									Fill = function()
+										return if isKnown() then threatShown() / Parts.THREAT_STEPS else 0
+									end,
+									Head = function()
+										return math.clamp(
+											math.abs((if isKnown() then threat().Step else 0) - threatShown()),
+											0,
+											1
+										)
+									end,
+								}),
+							}),
+						})
+					end
+				),
 				-- An event's: how many times it came and was completed, what it pays, and how rare it is on the rarities'
 				-- bar, laid as an enemy's four rows.
-				create("Frame")({
-					Name = "EventStats",
-					Position = function()
-						return UDim2.fromOffset(0, lift())
-					end,
-					Size = UDim2.fromOffset(Layout.SIZE.X, Layout.SIZE.Y),
-					BackgroundTransparency = 1,
-					Visible = isEvents,
-					ZIndex = 4,
-					row("Seen", Timing.ROWS.STATS, {
-						statRow(1, {
-							Icon = EIcons.Magnifier,
-							Caption = "SEEN",
-							Value = function()
-								return `x{Components.Commas(if isMet() then math.round(met()) else 0)}`
-							end,
+				vide.show(Kept.InTurn(isEvents), function(): Frame
+					return create("Frame")({
+						Name = "EventStats",
+						Position = function()
+							return UDim2.fromOffset(0, lift())
+						end,
+						Size = UDim2.fromOffset(Layout.SIZE.X, Layout.SIZE.Y),
+						BackgroundTransparency = 1,
+						Visible = isEvents,
+						ZIndex = 4,
+						row("Seen", Timing.ROWS.STATS, {
+							statRow(1, {
+								Icon = EIcons.Magnifier,
+								Caption = "SEEN",
+								Value = function()
+									return `x{Components.Commas(if isMet() then math.round(met()) else 0)}`
+								end,
+							}),
 						}),
-					}),
-					row("Completed", Timing.ROWS.STATS, {
-						statRow(2, {
-							Icon = EIcons.Trophy,
-							Caption = "COMPLETED",
-							Value = function()
-								return `x{Components.Commas(if isMet() then math.round(completed()) else 0)}`
-							end,
+						row("Completed", Timing.ROWS.STATS, {
+							statRow(2, {
+								Icon = EIcons.Trophy,
+								Caption = "COMPLETED",
+								Value = function()
+									return `x{Components.Commas(if isMet() then math.round(completed()) else 0)}`
+								end,
+							}),
 						}),
-					}),
-					row("Pays", Timing.ROWS.STATS_LOW, {
-						statRow(3, {
-							Icon = function()
-								return if paysGems() then EIcons.Gem else EIcons.GoldCoin
-							end,
-							Caption = "PAYS",
-							Value = function()
-								local current = event()
-								return if current and isMet() then Parts.PaysText(current) else Parts.UNKNOWN
-							end,
-							ValueWidth = Layout.STATS_WIDTH * StatParts.Look.NUMBERS_SHARE,
-							Color = function()
-								if not isMet() then return Palette.Lavender end
-								return if paysGems() then Theme.Color.Gem else Palette.Gold
-							end,
+						row("Pays", Timing.ROWS.STATS_LOW, {
+							statRow(3, {
+								Icon = function()
+									return if paysGems() then EIcons.Gem else EIcons.GoldCoin
+								end,
+								Caption = "PAYS",
+								Value = function()
+									local current = event()
+									return if current and isMet() then Parts.PaysText(current) else Parts.UNKNOWN
+								end,
+								ValueWidth = Layout.STATS_WIDTH * StatParts.Look.NUMBERS_SHARE,
+								Color = function()
+									if not isMet() then return Palette.Lavender end
+									return if paysGems() then Theme.Color.Gem else Palette.Gold
+								end,
+							}),
 						}),
-					}),
-					row("Rarity", Timing.ROWS.STATS_LOW, {
-						statRow(4, {
-							Icon = EIcons.Star,
-							Caption = "RARITY",
-							Value = function()
-								local current = rarity()
-								return if current and isMet() then current.Word else Parts.UNKNOWN
-							end,
-							Color = function()
-								local current = rarity()
-								return if current and isMet() then current.Accent else Palette.Lavender
-							end,
-							Accent = function()
-								local current = rarity()
-								return if current then current.Accent else Palette.Lavender
-							end,
-							Cells = Parts.RARITY_STEPS,
-							Fill = function()
-								return if isMet() then rarityShown() / Parts.RARITY_STEPS else 0
-							end,
-							Head = function()
-								local current = rarity()
-								local goal = if current and isMet() then current.Step else 0
-								return math.clamp(math.abs(goal - rarityShown()), 0, 1)
-							end,
+						row("Rarity", Timing.ROWS.STATS_LOW, {
+							statRow(4, {
+								Icon = EIcons.Star,
+								Caption = "RARITY",
+								Value = function()
+									local current = rarity()
+									return if current and isMet() then current.Word else Parts.UNKNOWN
+								end,
+								Color = function()
+									local current = rarity()
+									return if current and isMet() then current.Accent else Palette.Lavender
+								end,
+								Accent = function()
+									local current = rarity()
+									return if current then current.Accent else Palette.Lavender
+								end,
+								Cells = Parts.RARITY_STEPS,
+								Fill = function()
+									return if isMet() then rarityShown() / Parts.RARITY_STEPS else 0
+								end,
+								Head = function()
+									local current = rarity()
+									local goal = if current and isMet() then current.Step else 0
+									return math.clamp(math.abs(goal - rarityShown()), 0, 1)
+								end,
+							}),
 						}),
-					}),
-				}),
+					})
+				end),
 				-- A relic's: how many times it was found, and how rare it is on the rarities' bar.
-				create("Frame")({
-					Name = "RelicStats",
-					Position = function()
-						return UDim2.fromOffset(0, lift())
-					end,
-					Size = UDim2.fromOffset(Layout.SIZE.X, Layout.SIZE.Y),
-					BackgroundTransparency = 1,
-					Visible = function()
+				vide.show(
+					Kept.InTurn(function()
 						return isRelics() and passive() == nil
-					end,
-					ZIndex = 4,
-					row("Found", Timing.ROWS.STATS, {
-						statRow(1, {
-							Icon = EIcons.Magnifier,
-							Caption = "FOUND",
-							Value = function()
-								return `x{Components.Commas(if isFound() then math.round(relicFound()) else 0)}`
+					end),
+					function(): Frame
+						return create("Frame")({
+							Name = "RelicStats",
+							Position = function()
+								return UDim2.fromOffset(0, lift())
 							end,
-						}),
-					}),
-					row("RelicRarity", Timing.ROWS.STATS_LOW, {
-						statRow(2, {
-							Icon = EIcons.Star,
-							Caption = "RARITY",
-							Value = function()
-								local current = relicRarity()
-								return if current and isFound() then current.Word else Parts.UNKNOWN
+							Size = UDim2.fromOffset(Layout.SIZE.X, Layout.SIZE.Y),
+							BackgroundTransparency = 1,
+							Visible = function()
+								return isRelics() and passive() == nil
 							end,
-							Color = function()
-								local current = relicRarity()
-								return if current and isFound() then current.Accent else Palette.Lavender
-							end,
-							Accent = function()
-								local current = relicRarity()
-								return if current then current.Accent else Palette.Lavender
-							end,
-							Cells = Parts.RELIC_RARITY_STEPS,
-							Fill = function()
-								return if isFound() then relicRarityShown() / Parts.RELIC_RARITY_STEPS else 0
-							end,
-							Head = function()
-								local current = relicRarity()
-								local goal = if current and isFound() then current.Step else 0
-								return math.clamp(math.abs(goal - relicRarityShown()), 0, 1)
-							end,
-						}),
-					}),
-				}),
+							ZIndex = 4,
+							row("Found", Timing.ROWS.STATS, {
+								statRow(1, {
+									Icon = EIcons.Magnifier,
+									Caption = "FOUND",
+									Value = function()
+										return `x{Components.Commas(if isFound() then math.round(relicFound()) else 0)}`
+									end,
+								}),
+							}),
+							row("RelicRarity", Timing.ROWS.STATS_LOW, {
+								statRow(2, {
+									Icon = EIcons.Star,
+									Caption = "RARITY",
+									Value = function()
+										local current = relicRarity()
+										return if current and isFound() then current.Word else Parts.UNKNOWN
+									end,
+									Color = function()
+										local current = relicRarity()
+										return if current and isFound() then current.Accent else Palette.Lavender
+									end,
+									Accent = function()
+										local current = relicRarity()
+										return if current then current.Accent else Palette.Lavender
+									end,
+									Cells = Parts.RELIC_RARITY_STEPS,
+									Fill = function()
+										return if isFound() then relicRarityShown() / Parts.RELIC_RARITY_STEPS else 0
+									end,
+									Head = function()
+										local current = relicRarity()
+										local goal = if current and isFound() then current.Step else 0
+										return math.clamp(math.abs(goal - relicRarityShown()), 0, 1)
+									end,
+								}),
+							}),
+						})
+					end
+				),
 				-- A passive's: how many of its cards were taken, and the most a run takes.
-				create("Frame")({
-					Name = "PassiveStats",
-					Position = function()
-						return UDim2.fromOffset(0, lift())
-					end,
-					Size = UDim2.fromOffset(Layout.SIZE.X, Layout.SIZE.Y),
-					BackgroundTransparency = 1,
-					Visible = function()
+				vide.show(
+					Kept.InTurn(function()
 						return passive() ~= nil
-					end,
-					ZIndex = 4,
-					row("Picked", Timing.ROWS.STATS, {
-						statRow(1, {
-							Icon = EIcons.Check,
-							Caption = "PICKED",
-							Value = function()
-								return `x{Components.Commas(if isFound() then math.round(relicFound()) else 0)}`
+					end),
+					function(): Frame
+						return create("Frame")({
+							Name = "PassiveStats",
+							Position = function()
+								return UDim2.fromOffset(0, lift())
 							end,
-						}),
-					}),
-					row("MostARun", Timing.ROWS.STATS_LOW, {
-						statRow(2, {
-							Icon = EIcons.UpArrow,
-							Caption = "MOST A RUN",
-							Value = function()
-								return if isFound() then `x{math.round(passiveMost())}` else Parts.UNKNOWN
+							Size = UDim2.fromOffset(Layout.SIZE.X, Layout.SIZE.Y),
+							BackgroundTransparency = 1,
+							Visible = function()
+								return passive() ~= nil
 							end,
+							ZIndex = 4,
+							row("Picked", Timing.ROWS.STATS, {
+								statRow(1, {
+									Icon = EIcons.Check,
+									Caption = "PICKED",
+									Value = function()
+										return `x{Components.Commas(if isFound() then math.round(relicFound()) else 0)}`
+									end,
+								}),
+							}),
+							row("MostARun", Timing.ROWS.STATS_LOW, {
+								statRow(2, {
+									Icon = EIcons.UpArrow,
+									Caption = "MOST A RUN",
+									Value = function()
+										return if isFound() then `x{math.round(passiveMost())}` else Parts.UNKNOWN
+									end,
+								}),
+							}),
+						})
+					end
+				),
+				vide.show(Kept.InTurn(isPotions), function(): Frame
+					return create("Frame")({
+						Name = "PotionStats",
+						Position = function()
+							return UDim2.fromOffset(0, lift())
+						end,
+						Size = UDim2.fromOffset(Layout.SIZE.X, Layout.SIZE.Y),
+						BackgroundTransparency = 1,
+						Visible = isPotions,
+						ZIndex = 4,
+						row("Brewed", Timing.ROWS.STATS, {
+							statRow(1, {
+								Icon = EIcons.Flask,
+								Caption = "BREWED",
+								Value = function()
+									return `x{Components.Commas(if isBrewed() then math.round(brewed()) else 0)}`
+								end,
+							}),
 						}),
-					}),
-				}),
-				create("Frame")({
-					Name = "PotionStats",
-					Position = function()
-						return UDim2.fromOffset(0, lift())
-					end,
-					Size = UDim2.fromOffset(Layout.SIZE.X, Layout.SIZE.Y),
-					BackgroundTransparency = 1,
-					Visible = isPotions,
-					ZIndex = 4,
-					row("Brewed", Timing.ROWS.STATS, {
-						statRow(1, {
-							Icon = EIcons.Flask,
-							Caption = "BREWED",
-							Value = function()
-								return `x{Components.Commas(if isBrewed() then math.round(brewed()) else 0)}`
-							end,
+						row("Effects", Timing.ROWS.STATS_LOW, {
+							Label({
+								Name = "EffectsTitle",
+								Position = UDim2.fromOffset(Layout.STAGE.X, effectsTop),
+								Size = UDim2.fromOffset(Layout.STATS_WIDTH, Layout.EFFECTS_TITLE),
+								FontFace = Font.DisplayBold,
+								TextSize = 20,
+								TextYAlignment = Enum.TextYAlignment.Center,
+								TextColor3 = Palette.Lavender,
+								Text = "EFFECTS",
+							}),
+							buildChips(),
 						}),
-					}),
-					row("Effects", Timing.ROWS.STATS_LOW, {
-						Label({
-							Name = "EffectsTitle",
-							Position = UDim2.fromOffset(Layout.STAGE.X, effectsTop),
-							Size = UDim2.fromOffset(Layout.STATS_WIDTH, Layout.EFFECTS_TITLE),
-							FontFace = Font.DisplayBold,
-							TextSize = 20,
-							TextYAlignment = Enum.TextYAlignment.Center,
-							TextColor3 = Palette.Lavender,
-							Text = "EFFECTS",
-						}),
-						chips,
-					}),
-				}),
+					})
+				end),
 			}),
 		}),
 		-- With the Chrome's margin, so the group does not clip the stage's glow and brackets as it fades.
@@ -1525,6 +1606,7 @@ function Info.Build(state: Types.TIndexState, actions: Types.TIndexActions, elap
 					IsBrewed = isBrewed,
 					Relic = relic,
 					RelicKnown = relicKnown,
+					Shortened = shortened,
 				}),
 			}),
 		}),

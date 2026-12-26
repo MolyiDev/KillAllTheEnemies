@@ -16,6 +16,13 @@ PodCore.SKIP_FADE_SECONDS = 0.3
 PodCore.ARRIVAL_SKIP_TAIL_SECONDS = 2.8
 PodCore.ARRIVAL_AFTER_SKIP_SECONDS = PodCore.SKIP_FADE_SECONDS + PodCore.ARRIVAL_SKIP_TAIL_SECONDS
 PodCore.EXTRACTION_SECONDS = 9
+-- Rescue Bravo's four out and everybody extracting: they go home with the squad, in the lift-off's place (bravoHome's
+-- Home). Its own seconds, and the black before them in which each client builds it.
+PodCore.HOME_LEAD_SECONDS = 0.5
+PodCore.HOME_SECONDS = 17
+-- Some extracting with the four out: the four see them off (bravoHome's SeeOff), running to the first pod's door over
+-- the first of these, in the lift-off's own EXTRACTION_SECONDS.
+PodCore.SEE_OFF_LEAD_SECONDS = 1.6
 -- Once a pod has taken a player home, the EXTRACTED panel waits this long for PLAY AGAIN or LOBBY before they go back
 -- to the lobby (the results' wait).
 PodCore.EXTRACTED_SECONDS = 20
@@ -56,11 +63,69 @@ PodCore.PROMPT_EXTRACT = "PodExtract"
 PodCore.PROMPT_GET_OUT = "PodGetOut"
 PodCore.PROMPT_SEND_BACK = "PodSendBack"
 
+-- The going home is told on the one ground it was made for, seen toward the pit: its middle there, each pod by whose it
+-- is (the squad's by their places, Bravo's by number: across, deep) and what all their doors look at.
+local HOME = table.freeze({
+	Map = "FossilDig",
+	At = Vector3.new(-114, 22, 0),
+	Door = Vector2.new(-1, -26),
+	Squad = table.freeze({
+		Vector2.new(-21.5, -3),
+		Vector2.new(-27.5, 10),
+		Vector2.new(14.5, 21.5),
+		Vector2.new(27, 11.5),
+	}),
+	Bravo = table.freeze({ Vector2.new(-14, 8), Vector2.new(4, 13), Vector2.new(24.5, -1.5), Vector2.new(15.5, 8.5) }),
+})
+PodCore.HOME_MAP = HOME.Map
+PodCore.HOME_AT = HOME.At
+
+-- Where Bravo's four stand to see a pod off, by number, worked out from the pod alone: a line across its door that
+-- whoever is in the seat has in the window, each apart (across to its right, out of its door). Then how far round from
+-- it each turns and how far they step as they go back to the squad.
+type TSeer = { Across: number, Out: number, Turn: number, Step: number }
+local SEERS: { TSeer } = table.freeze({
+	table.freeze({ Across = 3.2, Out = 13.6, Turn = 0.2, Step = 1.6 }),
+	table.freeze({ Across = -9.8, Out = 12.2, Turn = -0.95, Step = 2.6 }),
+	table.freeze({ Across = 9.9, Out = 12.4, Turn = 0.8, Step = 1.8 }),
+	table.freeze({ Across = -2.7, Out = 12.8, Turn = -0.35, Step = 1 }),
+})
+
 -- Slot `index` of `count`'s turn round the arc (radians, 0 the middle).
 local function turnOf(index: number, count: number): number
 	local shown = math.min(count, PodCore.SLOTS)
 	local slot = (index - 1) % PodCore.SLOTS + 1
 	return (slot - (shown + 1) / 2) * PodCore.ARC_STEP
+end
+
+-- A place of the going home's, `across` studs to the right of whoever looks toward the pit and `deep` toward it.
+local function homeFrame(spot: Vector2): CFrame
+	local at = HOME.At + Vector3.new(spot.Y, 0, spot.X)
+	return CFrame.lookAt(at, HOME.At + Vector3.new(HOME.Door.Y, 0, HOME.Door.X))
+end
+
+-- The pods of the going home on the map `mapName` for a squad of `count`: the squad's, and Bravo's by number. Nil where
+-- it is not told.
+function PodCore.HomePods(mapName: string?, count: number): ({ CFrame }?, { CFrame }?)
+	if mapName ~= HOME.Map or count < 1 or count > #HOME.Squad then return nil, nil end
+	local squad, bravo = table.create(count), table.create(#HOME.Bravo)
+	for i = 1, count do
+		squad[i] = homeFrame(HOME.Squad[i])
+	end
+	for who, spot in HOME.Bravo do
+		bravo[who] = homeFrame(spot)
+	end
+
+	return squad, bravo
+end
+
+-- Where Bravo's `who` stands to see a pod off, and as they are given back to the squad after it, looking the way they
+-- go: both in the pod's frame, on its floor.
+function PodCore.SeeOffSpots(who: number): (Vector3, CFrame)
+	local seer = SEERS[who]
+	local at = Vector3.new(seer.Across, 0, -seer.Out)
+	local away = math.atan2(-at.X, -at.Z) - seer.Turn
+	return at, CFrame.new(at) * CFrame.Angles(0, away, 0) * CFrame.new(0, 0, -seer.Step)
 end
 
 -- The way back up a pod's fall (a unit vector) from where it stands at `frame`: over its own back, so it comes in

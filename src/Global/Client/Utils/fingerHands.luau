@@ -151,11 +151,11 @@ local MESHES: { [string]: string } = table.freeze({
 	BaseShort = "rbxassetid://134863651490883",
 	Base = "rbxassetid://100121115038410",
 	BaseLong = "rbxassetid://81035566844095",
-	TipShort = "rbxassetid://118103304314653",
-	Tip = "rbxassetid://128191971350308",
-	TipLong = "rbxassetid://137240723378342",
+	TipShort = "rbxassetid://129758989298460",
+	Tip = "rbxassetid://89349522308499",
+	TipLong = "rbxassetid://102305092834485",
 	ThumbBase = "rbxassetid://88800224818025",
-	ThumbTip = "rbxassetid://102300193910551",
+	ThumbTip = "rbxassetid://117029511325194",
 })
 
 local function dress(part: MeshPart, name: string)

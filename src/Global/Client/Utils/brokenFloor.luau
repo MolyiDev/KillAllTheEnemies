@@ -236,6 +236,7 @@ local function stand(
 	dress(mover.Part, template, floor)
 
 	local slabs = pool.Slabs
+	if #slabs == 0 then pool.LastStep = os.clock() end
 	slabs[#slabs + 1] =
 		{ Mover = mover, Rest = rest, Down = down, StartsAt = startsAt, SinksAt = sinksAt, IsSettled = false }
 	return true
@@ -374,13 +375,14 @@ end
 
 -- `timeScale` runs the slabs slower (a match's clock: 0 holds them where they are); nil is real time.
 function brokenFloor.Step(pool: TPool, timeScale: number?)
+	-- An empty pool's clock stands: Push starts it.
+	local slabs = pool.Slabs
+	if #slabs == 0 then return end
 	local realNow = os.clock()
 	local dt = math.min(realNow - pool.LastStep, Tune.STEP_MAX) * (timeScale or 1)
 	pool.LastStep = realNow
 	pool.Clock += dt
 	local now = pool.Clock
-	local slabs = pool.Slabs
-	if #slabs == 0 then return end
 
 	for index = #slabs, 1, -1 do
 		local slab = slabs[index]

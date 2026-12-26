@@ -630,6 +630,22 @@ local function offLure()
 	return math.deg(math.acos(math.clamp(to.x * math.sin(yaw) + to.z * math.cos(yaw), -1, 1)))
 end
 local offStart = offLure()
+-- Who chose it, told for one step (tick.Watched): the crowd in its reach with nothing else to do, never the boss.
+tick.Watched = { [lureId] = {} }
+bossTicks(1)
+local takers = tick.Watched[lureId]
+tick.Watched = nil
+local reached, tookOut, tookBoss = 0, 0, false
+for _, body in takers do
+	local at = EnemyWorld:get(body, Components.Position)
+	if vector.magnitude((at - lureAt) * vector.create(1, 0, 1)) > 33 then tookOut += 1 end
+	tookBoss = tookBoss or body == bossEntity
+end
+for _, at in EnemyWorld:query(Components.Position) do
+	if vector.magnitude((at - lureAt) * vector.create(1, 0, 1)) <= 32 then reached += 1 end
+end
+print(string.format("a decoy's takers: %d of the %d bodies in its reach", #takers, reached))
+assert(#takers > 0 and tookOut == 0 and not tookBoss, "a decoy's takers are the crowd in its reach alone")
 bossTicks(30)
 local offUnbaited = offLure()
 EnemyWorld:add(bossEntity, Tags.Baited)

@@ -1,4 +1,4 @@
--- Kill the T-Rex (MissionsService and Kinds/TRex) and which boss comes next, on the real RoundService, EnemiesService and
+-- Defeat the T-Rex (MissionsService and Kinds/TRex) and which boss comes next, on the real RoundService, EnemiesService and
 -- clock, with BossService's ambush, the events and the pods stood in for: three ambushes at any pace of play, solo and
 -- four, him shot, ignored, half shot; the boss's way filling while he is out; a run cleared under him; and the mission
 -- done by his death alone. No run may hang, and nothing may be out together with him. Then how long a piece takes the
@@ -155,13 +155,11 @@ H.Stub(SERVICES .. "EconomyService", {
 })
 H.Stub(UTILS .. "unsavedRun", { IsOn = false })
 H.Stub("ReplicatedStorage/GlobalShared/Core/ConfigsCore", { Observe = function() end })
--- Both of the T-Rex's missions switched on here alone: a run is begun with one as the lobby will, and the index sees them.
-local isOffInGame = true
+-- Both of the T-Rex's missions are switched on here whatever the game says, so the rules are checked while one is held
+-- back too.
 for _, name in { "TRex", "Bravo" } do
 	H.Rewrite[`ReplicatedStorage/Data/Missions/{name}`] = function(source: string): string
-		local on, count = string.gsub(source, "Enabled = false", "Enabled = true")
-		if count ~= 1 then isOffInGame = false end
-		return on
+		return (string.gsub(source, "Enabled = false", "Enabled = true"))
 	end
 end
 local function none(): number
@@ -302,6 +300,23 @@ for _, data in DataCore.Missions.Every do
 end
 assert(MISSION, "no mission named TRex")
 
+-- ============================== Switched off live ==============================
+
+where = "the mission switched off live"
+local SwitchesCore = H.require("ReplicatedStorage/GlobalShared/Core/SwitchesCore")
+local OFF = { Missions = { TRex = true } }
+MissionsService.Choose("TRex")
+check(MissionsService.ChosenName() == "TRex", "it is not chosen while on")
+SwitchesCore.Set(OFF)
+MissionsService.DropIfOff()
+check(MissionsService.ChosenName() == nil, "off by the time the switches come, it is still played")
+MissionsService.Choose("TRex")
+check(MissionsService.ChosenName() == nil, "a later arrival of the party brings it back")
+MissionsService.Choose("TRex", true)
+check(MissionsService.ChosenName() == "TRex", "the console cannot test it while it is off")
+SwitchesCore.Set({})
+MissionsService.Choose(nil)
+
 -- ============================== Which boss comes ==============================
 
 local ALL = DataCore.Enemies.ById
@@ -344,7 +359,10 @@ for _, entry in IndexCore.ByName.Bosses.Entries do
 	table.insert(pages, entry.Name)
 end
 table.sort(pages)
-check(table.concat(pages, ", ") == "Skeleton T-Rex, Spider Queen", `the index's bosses are {table.concat(pages, ", ")}`)
+check(
+	table.concat(pages, ", ") == "Broken T-Rex, Crystal T-Rex, Red Queen, Spider Queen",
+	`the index's bosses are {table.concat(pages, ", ")}`
+)
 local fresh: any = { Equipment = table.clone(EquipmentCore.EMPTY) }
 for _, id in { EEnemiesIds.TRex, B, C } do
 	check(IndexCore.IsBossPlayed(id), `{id} is played by no mission`)
@@ -870,9 +888,6 @@ check(
 check(#visits == 0 and arrivals[1] and arrivals[1].Id == B, "the map's own did not come in his place")
 missing[C] = nil
 
-where = "in the game as it is"
-check(isOffInGame, "one of the two missions is switched on before its time")
-
 -- ============================== How long a piece takes ==============================
 
 -- The damage a second of the average hand of cards on the free guns, off run.luau's event bodies (its health over its
@@ -902,6 +917,13 @@ for _, row in FIRE do
 	end
 	print(line)
 end
+
+where = "switched off in the middle of a run"
+MissionsService.Choose("TRex")
+SwitchesCore.Set(OFF)
+MissionsService.DropIfOff()
+check(MissionsService.ChosenName() == "TRex", "a run that has begun loses its mission")
+SwitchesCore.Set({})
 
 print(`\n{checks - failed} of {checks} checks passed`)
 if failed > 0 then process.exit(1) end

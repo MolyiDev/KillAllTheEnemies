@@ -234,11 +234,12 @@ Queue.Reliable[97] = table.create(256)
 Queue.Reliable[98] = table.create(256)
 Queue.Reliable[99] = table.create(256)
 Queue.Unreliable[7] = table.create(256)
-Queue.Reliable[100] = table.create(256)
 Queue.Unreliable[8] = table.create(256)
+Queue.Reliable[100] = table.create(256)
+Queue.Unreliable[9] = table.create(256)
 Queue.Reliable[101] = table.create(256)
 Queue.Reliable[102] = table.create(256)
-Queue.Unreliable[9] = table.create(256)
+Queue.Unreliable[10] = table.create(256)
 Queue.Reliable[103] = table.create(256)
 Queue.Reliable[104] = table.create(256)
 Queue.Reliable[105] = table.create(256)
@@ -250,20 +251,20 @@ Queue.Reliable[110] = table.create(256)
 Queue.Reliable[111] = table.create(256)
 Queue.Reliable[112] = table.create(256)
 Queue.Reliable[113] = table.create(256)
-Queue.Unreliable[10] = table.create(256)
+Queue.Unreliable[11] = table.create(256)
 Queue.Reliable[114] = table.create(256)
 Queue.Reliable[115] = table.create(256)
 Queue.Reliable[116] = table.create(256)
 Queue.Reliable[117] = table.create(256)
 Queue.Reliable[118] = table.create(256)
 Queue.Reliable[119] = table.create(256)
-Queue.Unreliable[11] = table.create(256)
+Queue.Unreliable[12] = table.create(256)
 Queue.Reliable[120] = table.create(256)
 Queue.Reliable[121] = table.create(256)
 Queue.Reliable[122] = table.create(256)
 Queue.Reliable[123] = table.create(256)
-Queue.Unreliable[12] = table.create(256)
 Queue.Unreliable[13] = table.create(256)
+Queue.Unreliable[14] = table.create(256)
 Queue.Reliable[124] = table.create(256)
 Queue.Reliable[125] = table.create(256)
 Queue.Reliable[126] = table.create(256)
@@ -285,7 +286,7 @@ Queue.Reliable[141] = table.create(256)
 Queue.Reliable[142] = table.create(256)
 Queue.Reliable[143] = table.create(256)
 Queue.Reliable[144] = table.create(256)
-Queue.Unreliable[14] = table.create(256)
+Queue.Unreliable[15] = table.create(256)
 Queue.Reliable[145] = table.create(256)
 Queue.Reliable[146] = table.create(256)
 Queue.Reliable[147] = table.create(256)
@@ -296,7 +297,7 @@ Queue.Reliable[151] = table.create(256)
 Queue.Reliable[152] = table.create(256)
 Queue.Reliable[153] = table.create(256)
 Queue.Reliable[154] = table.create(256)
-Queue.Unreliable[15] = table.create(256)
+Queue.Unreliable[16] = table.create(256)
 Queue.Reliable[155] = table.create(256)
 Queue.Reliable[156] = table.create(256)
 Queue.Reliable[157] = table.create(256)
@@ -312,7 +313,7 @@ Queue.Reliable[166] = table.create(256)
 Queue.Reliable[167] = table.create(256)
 Queue.Reliable[168] = table.create(256)
 Queue.Reliable[169] = table.create(256)
-Queue.Unreliable[16] = table.create(256)
+Queue.Unreliable[17] = table.create(256)
 Queue.Reliable[170] = table.create(256)
 Queue.Reliable[171] = table.create(256)
 Queue.Reliable[172] = table.create(256)
@@ -377,13 +378,13 @@ Queue.Reliable[230] = table.create(256)
 Queue.Reliable[231] = table.create(256)
 Queue.Reliable[232] = table.create(256)
 Queue.Reliable[233] = table.create(256)
-Queue.Unreliable[17] = table.create(256)
 Queue.Unreliable[18] = table.create(256)
+Queue.Unreliable[19] = table.create(256)
 Queue.Reliable[234] = table.create(256)
 Queue.Reliable[235] = table.create(256)
 Queue.Reliable[236] = table.create(256)
 Queue.Reliable[237] = table.create(256)
-Queue.Unreliable[19] = table.create(256)
+Queue.Unreliable[20] = table.create(256)
 Queue.Reliable[238] = table.create(256)
 Queue.Reliable[239] = table.create(256)
 Queue.Reliable[240] = table.create(256)
@@ -1707,8 +1708,8 @@ function SerdesFunctions.Server_Weapons_ReadEVENT_Aims(): ({ { Character: number
 end
 
 function SerdesFunctions.Server_Abilities_ReadEVENT_State(): (number, { number }, { number }, number, boolean)
-	-- Read BLOCK: 9 bytes
-	local BLOCK_START = Read(9)
+	-- Read BLOCK: 11 bytes
+	local BLOCK_START = Read(11)
 	local Value1 = buffer.readu16(RecieveBuffer, BLOCK_START + 0)
 	-- START ARRAY
 	local Length = buffer.readu16(RecieveBuffer, BLOCK_START + 2)
@@ -1740,8 +1741,8 @@ function SerdesFunctions.Server_Abilities_ReadEVENT_State(): (number, { number }
 		table.insert(Value3, Item_1)
 	end
 	-- END ARRAY
-	local Value4 = buffer.readu16(RecieveBuffer, BLOCK_START + 6)
-	local Value5 = (buffer.readu8(RecieveBuffer, BLOCK_START + 8) == 1)
+	local Value4 = buffer.readf32(RecieveBuffer, BLOCK_START + 6)
+	local Value5 = (buffer.readu8(RecieveBuffer, BLOCK_START + 10) == 1)
 	return Value1, Value2, Value3, Value4, Value5
 end
 
@@ -1754,9 +1755,9 @@ function SerdesFunctions.Server_Abilities_ReadEVENT_Cooling(): (number, number)
 end
 
 function SerdesFunctions.Server_Abilities_ReadEVENT_UltimateBought(): (number)
-	-- Read BLOCK: 2 bytes
-	local BLOCK_START = Read(2)
-	local Value = buffer.readu16(RecieveBuffer, BLOCK_START + 0)
+	-- Read BLOCK: 4 bytes
+	local BLOCK_START = Read(4)
+	local Value = buffer.readf32(RecieveBuffer, BLOCK_START + 0)
 	return Value
 end
 
@@ -1772,6 +1773,42 @@ function SerdesFunctions.Server_Abilities_ReadEVENT_DecoyThrown(): (number, numb
 	local Value4 = buffer.readf32(RecieveBuffer, BLOCK_START + 15)
 	local Value5 = buffer.readf32(RecieveBuffer, BLOCK_START + 19)
 	return Value1, Value2, Value3, Value4, Value5
+end
+
+function SerdesFunctions.Server_Abilities_ReadEVENT_DecoySeen(): ({ number }, { number })
+	-- Read BLOCK: 4 bytes
+	local BLOCK_START = Read(4)
+	-- START ARRAY
+	local Length = buffer.readu16(RecieveBuffer, BLOCK_START + 0)
+	if Length < 0 then error(`Expected "Length" to be larger than 0, got {Length} instead.`) end
+	if Length > 65535 then error(`Expected "Length" to be smaller than 65535, got {Length} instead.`) end
+	local Value1 = table.create(Length)
+		-- Read BLOCK: 2 bytes
+	local ARRAY_START_1 = Read(2 * Length)
+	for Index = 1, Length do
+		-- Read 2
+		local OPERATION_OFFSET_0 = ARRAY_START_1
+		ARRAY_START_1 += 2
+		local Item_1 = buffer.readu16(RecieveBuffer, OPERATION_OFFSET_0)
+		table.insert(Value1, Item_1)
+	end
+	-- END ARRAY
+	-- START ARRAY
+	Length = buffer.readu16(RecieveBuffer, BLOCK_START + 2)
+	if Length < 0 then error(`Expected "Length" to be larger than 0, got {Length} instead.`) end
+	if Length > 65535 then error(`Expected "Length" to be smaller than 65535, got {Length} instead.`) end
+	local Value2 = table.create(Length)
+		-- Read BLOCK: 2 bytes
+	local ARRAY_START_1 = Read(2 * Length)
+	for Index = 1, Length do
+		-- Read 2
+		local OPERATION_OFFSET_0 = ARRAY_START_1
+		ARRAY_START_1 += 2
+		local Item_1 = buffer.readu16(RecieveBuffer, OPERATION_OFFSET_0)
+		table.insert(Value2, Item_1)
+	end
+	-- END ARRAY
+	return Value1, Value2
 end
 
 function SerdesFunctions.Server_Abilities_ReadEVENT_DecoyHit(): (number)
@@ -3435,9 +3472,9 @@ function SerdesFunctions.Server_Cutscenes_ReadEVENT_Arrival(): ({ Player }, { { 
 	return Value1, Value2, Value3
 end
 
-function SerdesFunctions.Server_Cutscenes_ReadEVENT_Extraction(): ({ Player }, { { At: Vector3, Yaw: number } })
-	-- Read BLOCK: 4 bytes
-	local BLOCK_START = Read(4)
+function SerdesFunctions.Server_Cutscenes_ReadEVENT_Extraction(): ({ Player }, { { At: Vector3, Yaw: number } }, { { At: Vector3, Yaw: number } }, boolean)
+	-- Read BLOCK: 6 bytes
+	local BLOCK_START = Read(6)
 	-- START ARRAY
 	local Length = buffer.readu16(RecieveBuffer, BLOCK_START + 0)
 	if Length < 0 then error(`Expected "Length" to be larger than 0, got {Length} instead.`) end
@@ -3480,7 +3517,37 @@ function SerdesFunctions.Server_Cutscenes_ReadEVENT_Extraction(): ({ Player }, {
 		table.insert(Value2, Item_1)
 	end
 	-- END ARRAY
-	return Value1, Value2
+	-- START ARRAY
+	Length = buffer.readu8(RecieveBuffer, BLOCK_START + 4)
+	if Length < 0 then error(`Expected "Length" to be larger than 0, got {Length} instead.`) end
+	if Length > 4 then error(`Expected "Length" to be smaller than 4, got {Length} instead.`) end
+	local Value3 = table.create(Length)
+		-- Read BLOCK: 16 bytes
+	local ARRAY_START_1 = Read(16 * Length)
+	for Index = 1, Length do
+		local Item_1 = {} :: any
+		-- Read 4
+		local OPERATION_OFFSET_0 = ARRAY_START_1
+		ARRAY_START_1 += 4
+		local X = buffer.readf32(RecieveBuffer, OPERATION_OFFSET_0)
+		-- Read 4
+		local OPERATION_OFFSET_1 = ARRAY_START_1
+		ARRAY_START_1 += 4
+		local Y = buffer.readf32(RecieveBuffer, OPERATION_OFFSET_1)
+		-- Read 4
+		local OPERATION_OFFSET_2 = ARRAY_START_1
+		ARRAY_START_1 += 4
+		local Z = buffer.readf32(RecieveBuffer, OPERATION_OFFSET_2)
+		Item_1.At = Vector3.new(X, Y, Z)
+		-- Read 4
+		local OPERATION_OFFSET_3 = ARRAY_START_1
+		ARRAY_START_1 += 4
+		Item_1.Yaw = buffer.readf32(RecieveBuffer, OPERATION_OFFSET_3)
+		table.insert(Value3, Item_1)
+	end
+	-- END ARRAY
+	local Value4 = (buffer.readu8(RecieveBuffer, BLOCK_START + 5) == 1)
+	return Value1, Value2, Value3, Value4
 end
 
 function SerdesFunctions.Server_Cutscenes_ReadEVENT_Extracted(): (number, number, number, number, number)
@@ -5366,6 +5433,9 @@ if not RunService:IsRunning() then
 			DecoyThrown = {
 				On = NOOP
 			},
+			DecoySeen = {
+				On = NOOP
+			},
 			DecoyHit = {
 				On = NOOP
 			},
@@ -5967,6 +6037,26 @@ local function StepReplication()
     table.clear(SendInstances)
 end
 RunService.Heartbeat:Connect(StepReplication)
+-- Added by blink/postprocess.py: what each event costs while a benchmark runs (see there).
+local Costs = {
+	Frame = require(ReplicatedStorage.GlobalShared.Utils.frameCosts),
+	Reliable = { [32] = "Net.MatchStarted", [33] = "Net.MatchEnded", [34] = "Net.MatchResumed", [35] = "Net.ReviveBlast", [36] = "Net.PlayAgainVotes", [37] = "Net.ReturnTimer", [38] = "Net.GemsDoubled", [39] = "Net.NukedAll", [40] = "Net.HealedAll", [41] = "Net.GoldBought", [42] = "Net.Score", [43] = "Net.TimeScale", [44] = "Net.MenuPaused", [45] = "Net.Preparing", [46] = "Net.Started", [47] = "Net.Remaining", [48] = "Net.Cleared", [49] = "Net.Votes", [50] = "Net.Rewards", [51] = "Net.BossWay", [52] = "Net.RestOwed", [53] = "Net.Pace", [54] = "Net.Surge", [55] = "Net.Added", [56] = "Net.Removed", [57] = "Net.Health", [58] = "Net.Healed", [59] = "Net.HealthLevel", [60] = "Net.Revived", [61] = "Net.Added", [62] = "Net.Removed", [63] = "Net.Acted", [64] = "Net.Killed", [65] = "Net.KilledMultiple", [66] = "Net.Damaged", [67] = "Net.DamagedMultiple", [68] = "Net.AttackStarted", [69] = "Net.Telegraph", [70] = "Net.TelegraphEnded", [71] = "Net.BossHealth", [72] = "Net.Positions", [73] = "Net.TypesForMatch", [74] = "Net.Intro", [75] = "Net.ThrownClear", [76] = "Net.Move", [77] = "Net.Shield", [78] = "Net.Knocked", [79] = "Net.Webbed", [80] = "Net.Execution", [81] = "Net.Gold", [82] = "Net.Coins", [83] = "Net.BossGems", [84] = "Net.Equipped", [85] = "Net.Leveled", [86] = "Net.Ladder", [87] = "Net.Chained", [88] = "Net.Harpooned", [89] = "Net.Sharked", [90] = "Net.Skulled", [91] = "Net.DeathsHead", [92] = "Net.Chomped", [93] = "Net.Frogged", [94] = "Net.Focused", [95] = "Net.Charging", [96] = "Net.State", [97] = "Net.Cooling", [98] = "Net.UltimateBought", [99] = "Net.DecoyThrown", [100] = "Net.DecoyPopped", [101] = "Net.Foamed", [102] = "Net.OrbitalCalled", [103] = "Net.OrbitalEnded", [104] = "Net.BullRushStarted", [105] = "Net.BullRushCaught", [106] = "Net.BullRushBraking", [107] = "Net.BullRushEnded", [108] = "Net.GhostAxeRaised", [109] = "Net.GhostAxeSlammed", [110] = "Net.GhostAxeDropped", [111] = "Net.FrenzyLeapt", [112] = "Net.FrenzyLanded", [113] = "Net.FrenzyEnded", [114] = "Net.DoomMoved", [115] = "Net.DoomedLine", [116] = "Net.BonePilesLaid", [117] = "Net.BonePilesGone", [118] = "Net.CorpseLanced", [119] = "Net.GraspBurst", [120] = "Net.GraspSlammed", [121] = "Net.GraspGone", [122] = "Net.DoomsdayCalled", [123] = "Net.DoomsdayRay", [124] = "Net.DoomsdayStruck", [125] = "Net.DoomsdayEnded", [126] = "Net.DoomsdayGuardDied", [127] = "Net.PotionThrown", [128] = "Net.PotionThrownAtBody", [129] = "Net.PotionBurned", [130] = "Net.PotionThrownAtSpot", [131] = "Net.PotionMended", [132] = "Net.PotionHealed", [133] = "Net.CauldronPlanted", [134] = "Net.CauldronBoiled", [135] = "Net.CauldronHealed", [136] = "Net.CauldronGone", [137] = "Net.RideStarted", [138] = "Net.RideHealed", [139] = "Net.RideMended", [140] = "Net.RideEnded", [141] = "Net.StatueDropped", [142] = "Net.StatueCrumbled", [143] = "Net.StatueBitten", [144] = "Net.StatueWorn", [145] = "Net.StatuesShatter", [146] = "Net.ShardsThrown", [147] = "Net.StatuesWoke", [148] = "Net.StatueFlew", [149] = "Net.StatueSwooped", [150] = "Net.StatueSettled", [151] = "Net.PodSprouted", [152] = "Net.PodGrown", [153] = "Net.PodWorn", [154] = "Net.PodWithered", [155] = "Net.PodGlobbed", [156] = "Net.BiteCast", [157] = "Net.OvergrowthStarted", [158] = "Net.OvergrowthEnded", [159] = "Net.PodCalled", [160] = "Net.PodGone", [161] = "Net.Offer", [162] = "Net.Picked", [163] = "Net.Reset", [164] = "Net.Passive", [165] = "Net.Stat", [166] = "Net.Held", [167] = "Net.Lost", [168] = "Net.Reset", [169] = "Net.Boost", [170] = "Net.Dropped", [171] = "Net.Taken", [172] = "Net.Offer", [173] = "Net.Hit", [174] = "Net.Struck", [175] = "Net.Swing", [176] = "Net.Debuffed", [177] = "Net.DebuffBurst", [178] = "Net.SkipVotes", [179] = "Net.Skipped", [180] = "Net.Arrival", [181] = "Net.Extraction", [182] = "Net.Extracted", [183] = "Net.TutorialIntro", [184] = "Net.TutorialStep", [185] = "Net.TutorialCount", [186] = "Net.TutorialField", [187] = "Net.TutorialShard", [188] = "Net.Started", [189] = "Net.Timer", [190] = "Net.Pods", [191] = "Net.Choice", [192] = "Net.Ended", [193] = "Net.Fired", [194] = "Net.Charged", [195] = "Net.InPlay", [196] = "Net.TreasureStarted", [197] = "Net.TreasureSpill", [198] = "Net.TreasureDigging", [199] = "Net.TreasureEnded", [200] = "Net.TreasureShares", [201] = "Net.TotemFalling", [202] = "Net.TotemLanded", [203] = "Net.TotemRaised", [204] = "Net.TotemShares", [205] = "Net.TotemEnded", [206] = "Net.HuntStarted", [207] = "Net.HuntMound", [208] = "Net.HuntStep", [209] = "Net.HuntDug", [210] = "Net.HuntCoins", [211] = "Net.HuntOpened", [212] = "Net.HuntTooFar", [213] = "Net.HuntEnded", [214] = "Net.MeteorStarted", [215] = "Net.MeteorFalling", [216] = "Net.MeteorCrystal", [217] = "Net.MeteorStep", [218] = "Net.MeteorMined", [219] = "Net.MeteorBurst", [220] = "Net.MeteorTooFar", [221] = "Net.MeteorEnded", [222] = "Net.DrillFalling", [223] = "Net.DrillLanded", [224] = "Net.DrillProgress", [225] = "Net.DrillVein", [226] = "Net.DrillEnded", [227] = "Net.PotatoStarted", [228] = "Net.PotatoPassed", [229] = "Net.PotatoBlast", [230] = "Net.PotatoEnded", [231] = "Net.SiegeFalling", [232] = "Net.SiegeLanded", [233] = "Net.SiegeGunners", [234] = "Net.SiegeSouls", [235] = "Net.SiegeProgress", [236] = "Net.SiegeEnded", [237] = "Net.BoulderRise", [238] = "Net.BoulderTarget", [239] = "Net.BoulderSquash", [240] = "Net.BoulderHit", [241] = "Net.BoulderBump", [242] = "Net.BoulderSlam", [243] = "Net.BoulderCrack", [244] = "Net.BoulderEnded", [245] = "Net.CrusherFalling", [246] = "Net.CrusherCycle", [247] = "Net.CrusherCount", [248] = "Net.CrusherTrigger", [249] = "Net.CrusherImpact", [250] = "Net.CrusherEnded", [251] = "Net.ChestPlaced", [252] = "Net.ChestOpened", [253] = "Net.ChestGone", [254] = "Net.ChestWarded" } :: { [number]: string },
+	Unreliable = { [2] = "Net.Debuffed", [3] = "Net.DebuffBurst", [4] = "Net.ShieldHit", [5] = "Net.Shot", [6] = "Net.Aims", [7] = "Net.DecoySeen", [8] = "Net.DecoyHit", [9] = "Net.FoamSprayed", [10] = "Net.OrbitalMoved", [11] = "Net.HornsShoved", [12] = "Net.GraspMoved", [13] = "Net.DoomsdayRaySteered", [14] = "Net.DoomsdayGuardsMoved", [15] = "Net.GargoyleBitten", [16] = "Net.PodsSpat", [17] = "Net.Proc", [18] = "Net.SiegeAims", [19] = "Net.SiegeShots", [20] = "Net.BoulderMove" } :: { [number]: string },
+	Name = nil :: string?,
+	At = 0,
+}
+
+-- `Name` is about to be read: the time since the last one is that one's. Nil once a packet is through.
+function Costs.Next(Name: string?)
+	local Now = os.clock()
+	local Last = Costs.Name
+	if Last then
+		local Seconds = Costs.Frame.Seconds
+		Seconds[Last] = (Seconds[Last] or 0) + Now - Costs.At
+	end
+	Costs.Name, Costs.At = Name, Now
+end
+
 Reliable.OnClientEvent:Connect(function(Buffer: buffer, Instances: {Instance})
 	RecieveCursor = 0
 	RecieveBuffer = Buffer
@@ -5982,6 +6072,7 @@ Reliable.OnClientEvent:Connect(function(Buffer: buffer, Instances: {Instance})
 		-- Read BLOCK: 1 bytes
 		local BLOCK_START = Read(1)
 		local Index = buffer.readu8(RecieveBuffer, BLOCK_START + 0)
+		if Costs.Frame.IsOn then Costs.Next(Costs.Reliable[Index]) end
 		if Index == 32 then
 			local Value: number = SerdesFunctions.Server_Game_ReadEVENT_MatchStarted()
 			if Events.Reliable[32] ~= nil then
@@ -7473,14 +7564,14 @@ Reliable.OnClientEvent:Connect(function(Buffer: buffer, Instances: {Instance})
 				table.insert(Queue.Reliable[180], {Value1, Value2, Value3} :: {any})
 			end
 		elseif Index == 181 then
-			local Value1: { Player }, Value2: { { At: Vector3, Yaw: number } } = SerdesFunctions.Server_Cutscenes_ReadEVENT_Extraction()
+			local Value1: { Player }, Value2: { { At: Vector3, Yaw: number } }, Value3: { { At: Vector3, Yaw: number } }, Value4: boolean = SerdesFunctions.Server_Cutscenes_ReadEVENT_Extraction()
 			if Events.Reliable[181] ~= nil then
-				task.spawn(Events.Reliable[181], Value1, Value2)
+				task.spawn(Events.Reliable[181], Value1, Value2, Value3, Value4)
 			else
 				if #Queue.Reliable[181] > 256 then
 					warn("[Blink]: Event queue of \"Extraction\" exceeded 256, did you forget to implement a listener?")
 				end
-				table.insert(Queue.Reliable[181], {Value1, Value2} :: {any})
+				table.insert(Queue.Reliable[181], {Value1, Value2, Value3, Value4} :: {any})
 			end
 		elseif Index == 182 then
 			local Value1: number, Value2: number, Value3: number, Value4: number, Value5: number = SerdesFunctions.Server_Cutscenes_ReadEVENT_Extracted()
@@ -8214,6 +8305,7 @@ Reliable.OnClientEvent:Connect(function(Buffer: buffer, Instances: {Instance})
 			end
 		end
 	end
+	if Costs.Name then Costs.Next(nil) end
 end)
 Unreliable.OnClientEvent:Connect(function(Buffer: buffer, Instances: {Instance})
 	RecieveCursor = 0
@@ -8230,6 +8322,7 @@ Unreliable.OnClientEvent:Connect(function(Buffer: buffer, Instances: {Instance})
 		-- Read BLOCK: 1 bytes
 		local BLOCK_START = Read(1)
 		local Index = buffer.readu8(RecieveBuffer, BLOCK_START + 0)
+		if Costs.Frame.IsOn then Costs.Next(Costs.Unreliable[Index]) end
 		if Index == 2 then
 			local Value1: { number }, Value2: number, Value3: number, Value4: number = SerdesFunctions.Server_Enemies_ReadEVENT_Debuffed()
 			if Events.Unreliable[2] ~= nil then
@@ -8256,72 +8349,78 @@ Unreliable.OnClientEvent:Connect(function(Buffer: buffer, Instances: {Instance})
 				task.spawn(Events.Unreliable[6], Value1)
 			end
 		elseif Index == 7 then
-			local Value: number = SerdesFunctions.Server_Abilities_ReadEVENT_DecoyHit()
+			local Value1: { number }, Value2: { number } = SerdesFunctions.Server_Abilities_ReadEVENT_DecoySeen()
 			if Events.Unreliable[7] ~= nil then
-				task.spawn(Events.Unreliable[7], Value)
+				task.spawn(Events.Unreliable[7], Value1, Value2)
 			end
 		elseif Index == 8 then
-			local Value1: number, Value2: Vector3 = SerdesFunctions.Server_Abilities_ReadEVENT_FoamSprayed()
+			local Value: number = SerdesFunctions.Server_Abilities_ReadEVENT_DecoyHit()
 			if Events.Unreliable[8] ~= nil then
-				task.spawn(Events.Unreliable[8], Value1, Value2)
+				task.spawn(Events.Unreliable[8], Value)
 			end
 		elseif Index == 9 then
-			local Value1: number, Value2: Vector3 = SerdesFunctions.Server_Abilities_ReadEVENT_OrbitalMoved()
+			local Value1: number, Value2: Vector3 = SerdesFunctions.Server_Abilities_ReadEVENT_FoamSprayed()
 			if Events.Unreliable[9] ~= nil then
 				task.spawn(Events.Unreliable[9], Value1, Value2)
 			end
 		elseif Index == 10 then
-			local Value1: number, Value2: Vector3, Value3: number = SerdesFunctions.Server_Abilities_ReadEVENT_HornsShoved()
+			local Value1: number, Value2: Vector3 = SerdesFunctions.Server_Abilities_ReadEVENT_OrbitalMoved()
 			if Events.Unreliable[10] ~= nil then
-				task.spawn(Events.Unreliable[10], Value1, Value2, Value3)
+				task.spawn(Events.Unreliable[10], Value1, Value2)
 			end
 		elseif Index == 11 then
-			local Value1: number, Value2: Vector3, Value3: Vector3 = SerdesFunctions.Server_Abilities_ReadEVENT_GraspMoved()
+			local Value1: number, Value2: Vector3, Value3: number = SerdesFunctions.Server_Abilities_ReadEVENT_HornsShoved()
 			if Events.Unreliable[11] ~= nil then
 				task.spawn(Events.Unreliable[11], Value1, Value2, Value3)
 			end
 		elseif Index == 12 then
-			local Value1: number, Value2: Vector3, Value3: Vector3, Value4: Vector3, Value5: number, Value6: number = SerdesFunctions.Server_Abilities_ReadEVENT_DoomsdayRaySteered()
+			local Value1: number, Value2: Vector3, Value3: Vector3 = SerdesFunctions.Server_Abilities_ReadEVENT_GraspMoved()
 			if Events.Unreliable[12] ~= nil then
-				task.spawn(Events.Unreliable[12], Value1, Value2, Value3, Value4, Value5, Value6)
+				task.spawn(Events.Unreliable[12], Value1, Value2, Value3)
 			end
 		elseif Index == 13 then
-			local Value1: number, Value2: { Vector3 }, Value3: { Vector3 } = SerdesFunctions.Server_Abilities_ReadEVENT_DoomsdayGuardsMoved()
+			local Value1: number, Value2: Vector3, Value3: Vector3, Value4: Vector3, Value5: number, Value6: number = SerdesFunctions.Server_Abilities_ReadEVENT_DoomsdayRaySteered()
 			if Events.Unreliable[13] ~= nil then
-				task.spawn(Events.Unreliable[13], Value1, Value2, Value3)
+				task.spawn(Events.Unreliable[13], Value1, Value2, Value3, Value4, Value5, Value6)
 			end
 		elseif Index == 14 then
-			local Value1: number, Value2: { number } = SerdesFunctions.Server_Abilities_ReadEVENT_GargoyleBitten()
+			local Value1: number, Value2: { Vector3 }, Value3: { Vector3 } = SerdesFunctions.Server_Abilities_ReadEVENT_DoomsdayGuardsMoved()
 			if Events.Unreliable[14] ~= nil then
-				task.spawn(Events.Unreliable[14], Value1, Value2)
+				task.spawn(Events.Unreliable[14], Value1, Value2, Value3)
 			end
 		elseif Index == 15 then
-			local Value1: { number }, Value2: { number } = SerdesFunctions.Server_Abilities_ReadEVENT_PodsSpat()
+			local Value1: number, Value2: { number } = SerdesFunctions.Server_Abilities_ReadEVENT_GargoyleBitten()
 			if Events.Unreliable[15] ~= nil then
 				task.spawn(Events.Unreliable[15], Value1, Value2)
 			end
 		elseif Index == 16 then
-			local Value1: Player, Value2: number, Value3: Vector3, Value4: number = SerdesFunctions.Server_Relics_ReadEVENT_Proc()
+			local Value1: { number }, Value2: { number } = SerdesFunctions.Server_Abilities_ReadEVENT_PodsSpat()
 			if Events.Unreliable[16] ~= nil then
-				task.spawn(Events.Unreliable[16], Value1, Value2, Value3, Value4)
+				task.spawn(Events.Unreliable[16], Value1, Value2)
 			end
 		elseif Index == 17 then
-			local Value1: { number }, Value2: { Vector3 } = SerdesFunctions.Server_Events_ReadEVENT_SiegeAims()
+			local Value1: Player, Value2: number, Value3: Vector3, Value4: number = SerdesFunctions.Server_Relics_ReadEVENT_Proc()
 			if Events.Unreliable[17] ~= nil then
-				task.spawn(Events.Unreliable[17], Value1, Value2)
+				task.spawn(Events.Unreliable[17], Value1, Value2, Value3, Value4)
 			end
 		elseif Index == 18 then
-			local Value1: { number }, Value2: { Vector3 } = SerdesFunctions.Server_Events_ReadEVENT_SiegeShots()
+			local Value1: { number }, Value2: { Vector3 } = SerdesFunctions.Server_Events_ReadEVENT_SiegeAims()
 			if Events.Unreliable[18] ~= nil then
 				task.spawn(Events.Unreliable[18], Value1, Value2)
 			end
 		elseif Index == 19 then
-			local Value1: Vector3, Value2: Vector3 = SerdesFunctions.Server_Events_ReadEVENT_BoulderMove()
+			local Value1: { number }, Value2: { Vector3 } = SerdesFunctions.Server_Events_ReadEVENT_SiegeShots()
 			if Events.Unreliable[19] ~= nil then
 				task.spawn(Events.Unreliable[19], Value1, Value2)
 			end
+		elseif Index == 20 then
+			local Value1: Vector3, Value2: Vector3 = SerdesFunctions.Server_Events_ReadEVENT_BoulderMove()
+			if Events.Unreliable[20] ~= nil then
+				task.spawn(Events.Unreliable[20], Value1, Value2)
+			end
 		end
 	end
+	if Costs.Name then Costs.Next(nil) end
 end)
 
 
@@ -9618,12 +9717,22 @@ local Returns = table.freeze({
 					end
 				end
 			},
-			DecoyHit = {
-				On = function(Listener: (Value: number) -> ()): () -> ()
+			DecoySeen = {
+				On = function(Listener: (Value1: { number }, Value2: { number }) -> ()): () -> ()
 					Events.Unreliable[7] = Listener
 					return function (): ()
 						if Events.Unreliable[7] == Listener then
 							Events.Unreliable[7] = nil
+						end
+					end
+				end
+			},
+			DecoyHit = {
+				On = function(Listener: (Value: number) -> ()): () -> ()
+					Events.Unreliable[8] = Listener
+					return function (): ()
+						if Events.Unreliable[8] == Listener then
+							Events.Unreliable[8] = nil
 						end
 					end
 				end
@@ -9644,10 +9753,10 @@ local Returns = table.freeze({
 			},
 			FoamSprayed = {
 				On = function(Listener: (Value1: number, Value2: Vector3) -> ()): () -> ()
-					Events.Unreliable[8] = Listener
+					Events.Unreliable[9] = Listener
 					return function (): ()
-						if Events.Unreliable[8] == Listener then
-							Events.Unreliable[8] = nil
+						if Events.Unreliable[9] == Listener then
+							Events.Unreliable[9] = nil
 						end
 					end
 				end
@@ -9682,10 +9791,10 @@ local Returns = table.freeze({
 			},
 			OrbitalMoved = {
 				On = function(Listener: (Value1: number, Value2: Vector3) -> ()): () -> ()
-					Events.Unreliable[9] = Listener
+					Events.Unreliable[10] = Listener
 					return function (): ()
-						if Events.Unreliable[9] == Listener then
-							Events.Unreliable[9] = nil
+						if Events.Unreliable[10] == Listener then
+							Events.Unreliable[10] = nil
 						end
 					end
 				end
@@ -9846,10 +9955,10 @@ local Returns = table.freeze({
 			},
 			HornsShoved = {
 				On = function(Listener: (Value1: number, Value2: Vector3, Value3: number) -> ()): () -> ()
-					Events.Unreliable[10] = Listener
+					Events.Unreliable[11] = Listener
 					return function (): ()
-						if Events.Unreliable[10] == Listener then
-							Events.Unreliable[10] = nil
+						if Events.Unreliable[11] == Listener then
+							Events.Unreliable[11] = nil
 						end
 					end
 				end
@@ -9940,10 +10049,10 @@ local Returns = table.freeze({
 			},
 			GraspMoved = {
 				On = function(Listener: (Value1: number, Value2: Vector3, Value3: Vector3) -> ()): () -> ()
-					Events.Unreliable[11] = Listener
+					Events.Unreliable[12] = Listener
 					return function (): ()
-						if Events.Unreliable[11] == Listener then
-							Events.Unreliable[11] = nil
+						if Events.Unreliable[12] == Listener then
+							Events.Unreliable[12] = nil
 						end
 					end
 				end
@@ -10006,20 +10115,20 @@ local Returns = table.freeze({
 			},
 			DoomsdayRaySteered = {
 				On = function(Listener: (Value1: number, Value2: Vector3, Value3: Vector3, Value4: Vector3, Value5: number, Value6: number) -> ()): () -> ()
-					Events.Unreliable[12] = Listener
+					Events.Unreliable[13] = Listener
 					return function (): ()
-						if Events.Unreliable[12] == Listener then
-							Events.Unreliable[12] = nil
+						if Events.Unreliable[13] == Listener then
+							Events.Unreliable[13] = nil
 						end
 					end
 				end
 			},
 			DoomsdayGuardsMoved = {
 				On = function(Listener: (Value1: number, Value2: { Vector3 }, Value3: { Vector3 }) -> ()): () -> ()
-					Events.Unreliable[13] = Listener
+					Events.Unreliable[14] = Listener
 					return function (): ()
-						if Events.Unreliable[13] == Listener then
-							Events.Unreliable[13] = nil
+						if Events.Unreliable[14] == Listener then
+							Events.Unreliable[14] = nil
 						end
 					end
 				end
@@ -10320,10 +10429,10 @@ local Returns = table.freeze({
 			},
 			GargoyleBitten = {
 				On = function(Listener: (Value1: number, Value2: { number }) -> ()): () -> ()
-					Events.Unreliable[14] = Listener
+					Events.Unreliable[15] = Listener
 					return function (): ()
-						if Events.Unreliable[14] == Listener then
-							Events.Unreliable[14] = nil
+						if Events.Unreliable[15] == Listener then
+							Events.Unreliable[15] = nil
 						end
 					end
 				end
@@ -10470,10 +10579,10 @@ local Returns = table.freeze({
 			},
 			PodsSpat = {
 				On = function(Listener: (Value1: { number }, Value2: { number }) -> ()): () -> ()
-					Events.Unreliable[15] = Listener
+					Events.Unreliable[16] = Listener
 					return function (): ()
-						if Events.Unreliable[15] == Listener then
-							Events.Unreliable[15] = nil
+						if Events.Unreliable[16] == Listener then
+							Events.Unreliable[16] = nil
 						end
 					end
 				end
@@ -10706,10 +10815,10 @@ local Returns = table.freeze({
 			},
 			Proc = {
 				On = function(Listener: (Value1: Player, Value2: number, Value3: Vector3, Value4: number) -> ()): () -> ()
-					Events.Unreliable[16] = Listener
+					Events.Unreliable[17] = Listener
 					return function (): ()
-						if Events.Unreliable[16] == Listener then
-							Events.Unreliable[16] = nil
+						if Events.Unreliable[17] == Listener then
+							Events.Unreliable[17] = nil
 						end
 					end
 				end
@@ -10889,7 +10998,7 @@ local Returns = table.freeze({
 				end
 			},
 			Extraction = {
-				On = function(Listener: (Value1: { Player }, Value2: { { At: Vector3, Yaw: number } }) -> ()): () -> ()
+				On = function(Listener: (Value1: { Player }, Value2: { { At: Vector3, Yaw: number } }, Value3: { { At: Vector3, Yaw: number } }, Value4: boolean) -> ()): () -> ()
 					Events.Reliable[181] = Listener
 					for Index, Arguments in Queue.Reliable[181] do
 						task.spawn(Listener, table.unpack(Arguments))
@@ -11658,20 +11767,20 @@ local Returns = table.freeze({
 			},
 			SiegeAims = {
 				On = function(Listener: (Value1: { number }, Value2: { Vector3 }) -> ()): () -> ()
-					Events.Unreliable[17] = Listener
+					Events.Unreliable[18] = Listener
 					return function (): ()
-						if Events.Unreliable[17] == Listener then
-							Events.Unreliable[17] = nil
+						if Events.Unreliable[18] == Listener then
+							Events.Unreliable[18] = nil
 						end
 					end
 				end
 			},
 			SiegeShots = {
 				On = function(Listener: (Value1: { number }, Value2: { Vector3 }) -> ()): () -> ()
-					Events.Unreliable[18] = Listener
+					Events.Unreliable[19] = Listener
 					return function (): ()
-						if Events.Unreliable[18] == Listener then
-							Events.Unreliable[18] = nil
+						if Events.Unreliable[19] == Listener then
+							Events.Unreliable[19] = nil
 						end
 					end
 				end
@@ -11734,10 +11843,10 @@ local Returns = table.freeze({
 			},
 			BoulderMove = {
 				On = function(Listener: (Value1: Vector3, Value2: Vector3) -> ()): () -> ()
-					Events.Unreliable[19] = Listener
+					Events.Unreliable[20] = Listener
 					return function (): ()
-						if Events.Unreliable[19] == Listener then
-							Events.Unreliable[19] = nil
+						if Events.Unreliable[20] == Listener then
+							Events.Unreliable[20] = nil
 						end
 					end
 				end
