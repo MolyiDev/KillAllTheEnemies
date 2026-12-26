@@ -53,7 +53,7 @@ local BACKGROUND = Color3.fromRGB(40, 40, 60)
 -- The counter's screen, the counter at its bottom middle as in a match; its bottom BELOW px are past the story's edge,
 -- so the counter sits near the story's bottom.
 local SCREEN = Vector2.new(480, 480)
-local BELOW = 180
+local BELOW = 4
 local START_GOLD = 60
 
 local function swapImages(root: Instance)
@@ -78,6 +78,9 @@ local function counterState(): any
 		GoldDeniedAt = source(-math.huge),
 		GoldPack = { Amount = source(0), At = source(-math.huge) },
 		Wallet = Gold.NewWallet(),
+		-- No bought ability held: the counter at its full size.
+		Now = source(0),
+		Charges = { Abilities = source({}) },
 	}
 end
 

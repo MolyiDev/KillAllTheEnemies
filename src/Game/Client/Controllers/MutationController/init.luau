@@ -14,6 +14,7 @@ local vide = require(ReplicatedStorage.Packages.vide)
 local NetworkMeta = require(StarterPlayer.StarterPlayerScripts.GlobalClient.NetworkMeta)
 local SettingsController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.SettingsController)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
+local HeldPictures = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.HeldPictures)
 local Kept = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Kept)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
@@ -59,10 +60,9 @@ local Layout = table.freeze({
 	-- The picture's middle in from the chip's left: where a shard lands.
 	CHIP_PICTURE_X = 32,
 	CHIP_TEXT = 22,
-	-- How far over the screen's bottom the potions' card ends: over the Gold counter, as a line said over the HUD does (over
-	-- first person's health bar too: hudLine.Raised), clear of the glow round it, and OVER_LINE over a line that comes in
-	-- while it is up.
-	CARD_BOTTOM = Gold.HEIGHT + hudLine.OVER_GOLD + 18,
+	-- How far over the Gold counter's top the potions' card ends: as a line said over the HUD does, clear of the glow
+	-- round it; and OVER_LINE over a line that comes in while it is up.
+	CARD_OVER_GOLD = hudLine.OVER_GOLD + 18,
 	OVER_LINE = 16,
 	-- Room round a panel inside the group that fades it, for its glow and brackets (a CanvasGroup clips).
 	MARGIN = 64,
@@ -101,10 +101,10 @@ local cardPlan = source(PotionCard.NOTHING)
 local cardAt = source(-math.huge)
 local cardLeaveAt = source(0)
 -- What it tells next, one at a time, once the line and the toast that stand in its place have gone and its pictures are ready.
+-- Its pictures are held from when it is told, through a scene too; AskedAt: when its turn came (0 before).
 type TWaiting = { Told: PotionCard.TTold, AskedAt: number, Held: { ImageLabel } }
 local waiting: { TWaiting } = {}
--- Where the waiting one's pictures and the card's own are held (PotionCard.Hold), and the card's.
-local holder: Frame? = nil
+-- The card's own pictures, held while it is up.
 local cardHeld: { ImageLabel } = {}
 local cardSounds = uiSounds.NewScore()
 
@@ -180,7 +180,7 @@ local function chip(): Frame
 		Name = "EnergyChip",
 		AnchorPoint = Vector2.new(0, 0.5),
 		Position = function()
-			return Gold.RIGHT + UDim2.fromOffset(Layout.CHIP_GAP - math.round(24 * (1 - shown())), 0)
+			return Gold.Right() + UDim2.fromOffset(Layout.CHIP_GAP - math.round(24 * (1 - shown())), 0)
 		end,
 		Size = function()
 			local width = Layout.CHIP_TEXT_X + wordsWidth() + Layout.CHIP_TEXT_END
@@ -251,7 +251,7 @@ local function card(): Frame
 		Bottom = function(): number
 			-- Read off its own clock, which runs all the while it is up.
 			now()
-			local bottom = Layout.CARD_BOTTOM + hudLine.Raised
+			local bottom = Gold.Top() + Layout.CARD_OVER_GOLD
 			return math.round(bottom + hudLine.RoomAt(UiClock.Now(), bottom, Layout.OVER_LINE))
 		end,
 	})
@@ -299,15 +299,11 @@ local function stepCard()
 		cardSounds.Clear()
 	end
 	hudLine.IsBannerCut = false
-	if not hudLine.IsBannerUp and cardHeld[1] then PotionCard.LetGo(cardHeld) end
+	if not hudLine.IsBannerUp and cardHeld[1] then HeldPictures.LetGo(cardHeld) end
 	local first = waiting[1]
 	if not first or hudLine.IsBannerUp or hudLine.IsUp() or UiClock.Now() < hudLine.ToastUntil then return end
-	-- Its pictures are asked for as its turn comes, on a HUD that is drawn.
-	if not first.Held[1] and holder then
-		first.Held = PotionCard.Hold(first.Told, holder)
-		first.AskedAt = UiClock.Now()
-	end
-	if not PotionCard.IsReady(first.Held) and UiClock.Now() - first.AskedAt < Timing.WARM then return end
+	if first.AskedAt == 0 then first.AskedAt = UiClock.Now() end
+	if not HeldPictures.IsReady(first.Held) and UiClock.Now() - first.AskedAt < Timing.WARM then return end
 
 	table.remove(waiting, 1)
 	cardHeld = first.Held
@@ -325,7 +321,6 @@ local function stepCard()
 end
 
 MutationController.OnStart = function()
-	holder = create("Frame")({ Name = "Held", BackgroundTransparency = 1 }) :: Frame
 	vide.mount(function()
 		return create("ScreenGui")({
 			Name = "Mutation",
@@ -344,7 +339,6 @@ MutationController.OnStart = function()
 					end,
 					BackgroundTransparency = 1,
 					create("UIScale")({ Scale = scale }),
-					holder,
 					chip(),
 					-- Built once the loading screen has lifted, or as the first potion is told.
 					Kept.Later(card, function(): boolean
@@ -401,9 +395,10 @@ local function show(told: PotionCard.TTold)
 	local last = waiting[#waiting]
 	if last and last.Told.Lasts == told.Lasts then
 		table.move(told.List, 1, #told.List, #last.Told.List + 1, last.Told.List)
-		PotionCard.LetGo(last.Held)
+		HeldPictures.LetGo(last.Held)
+		last.Held = PotionCard.Hold(last.Told)
 	else
-		table.insert(waiting, { Told = told, AskedAt = 0, Held = {} })
+		table.insert(waiting, { Told = told, AskedAt = 0, Held = PotionCard.Hold(told) })
 	end
 end
 

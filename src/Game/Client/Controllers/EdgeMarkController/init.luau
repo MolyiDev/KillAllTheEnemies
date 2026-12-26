@@ -9,6 +9,7 @@ local StarterPlayer = game:GetService("StarterPlayer")
 local Workspace = game:GetService("Workspace")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local vide = require(ReplicatedStorage.Packages.vide)
+local Pad = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Pad)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local UiFade = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiFade)
@@ -22,12 +23,14 @@ local create = vide.create
 local Tune = table.freeze({
 	-- What a pinned mark keeps clear of: the HUD's columns at the sides, in px at 1080 at the HUD's scale (UPGRADES and
 	-- the Gold packs end 286 in from the left, ABILITIES and HEAL ALL start 357 in from the right: measured in a
-	-- playtest), and shares of the screen at the top (the strip and the boss bar) and the bottom (the hotbar, a phone's
-	-- thumbstick and jump button: UI.md, "Phones, round 2", within the bottom quarter).
+	-- playtest), and shares of the screen at the top (the strip and the boss bar) and the bottom (the Gold over the bought
+	-- abilities, 199 px at 1080; on a touch screen the thumbstick and jump button, within the bottom quarter: UI.md,
+	-- "Phones, round 2").
 	LEFT_CLEAR = 300,
 	RIGHT_CLEAR = 370,
 	TOP = 0.2,
-	BOTTOM = 0.25,
+	BOTTOM = 0.2,
+	TOUCH_BOTTOM = 0.25,
 	-- Pinned, a mark follows its spot this fast (seconds to close about two thirds of the gap): a thing passing
 	-- behind the camera moves its spot across the screen in one frame, and the mark slides there. On screen it is
 	-- exact, unless it is still catching up from further than CATCH_UP px (at 1080).
@@ -260,7 +263,8 @@ local function step()
 	local scale = Theme.HudScale(viewport.Y)
 	local reach = Mark.Layout.REACH * scale
 	local left, right = Tune.LEFT_CLEAR * scale + reach, viewport.X - Tune.RIGHT_CLEAR * scale - reach
-	local top, bottom = viewport.Y * Tune.TOP + reach, viewport.Y * (1 - Tune.BOTTOM) - reach
+	local under = if Pad.IsTouch() then Tune.TOUCH_BOTTOM else Tune.BOTTOM
+	local top, bottom = viewport.Y * Tune.TOP + reach, viewport.Y * (1 - under) - reach
 	frame.Camera = camera
 	frame.Focus = camera.Focus.Position
 	frame.Middle = viewport / 2

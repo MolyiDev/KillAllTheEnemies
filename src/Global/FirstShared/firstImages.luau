@@ -2,7 +2,7 @@
 -- glyphs, the pictures named there), which the loading screen asks for before anything else and waits for.
 return table.freeze({
 	"rbxassetid://137719641917080",
-	"rbxassetid://94897820467330",
+	"rbxassetid://129875658612880",
 	"rbxassetid://128777165997482",
 	"rbxassetid://121967489305929",
 	"rbxassetid://102572397664855",

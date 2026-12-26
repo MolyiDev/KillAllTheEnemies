@@ -1,6 +1,6 @@
 --!nonstrict
--- The hotbar's white frame round a slot in hand, as he drew it (UIMatt.md, Round Money and Hotbar): one piece for the
--- gun's slot and the bought abilities' slots after it (Hotbar, Charges).
+-- The white frame round a bought ability's slot (Charges) and the echo it throws, as he drew the slot in hand's
+-- (UIMatt.md, Round Money and Hotbar).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)

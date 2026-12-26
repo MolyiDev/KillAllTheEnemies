@@ -152,6 +152,7 @@ local function updateFrame()
 	end
 	if not isVisible then return end
 
+	state.SightsUp(WeaponController.SightsUp())
 	local mouse = CameraController.Pointer()
 	if mouse ~= lastMouse then
 		lastMouse = mouse

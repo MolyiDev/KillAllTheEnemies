@@ -68,8 +68,9 @@ export type TSpec = {
 local Layout = table.freeze({
 	LEFT = 40,
 	-- On a touch screen an order's place is under the thumb on the stick: the card's right end stands this far left of
-	-- the screen's middle, clear of the Gold counter, and the card past the stick wherever the screen is wide enough.
-	TOUCH_FROM_MIDDLE = 200,
+	-- the screen's middle, clear of the bought abilities' row (200), and the card past the stick wherever the screen is
+	-- wide enough.
+	TOUCH_FROM_MIDDLE = 224,
 	TOP = 864,
 	LEAST = 400,
 	WIDEST = 620,

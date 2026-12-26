@@ -265,6 +265,10 @@ reorganised for mobile where it helps, not a phone-only layout or a text floor. 
 - **In a HUD, `UI/HudScreen`** has the screen's size and Roblox's top bar in the HUD's px: `Top(left, least)` is the highest a
   piece may start, `FitMiddle` the scale of a centred panel (SQUAD, the results, EXTRACTED). Below `Theme.MIN_SCALE` the screen
   is shorter than 1080 design px, so a height is never taken from `DESIGN_HEIGHT`.
+- **The boss's bar under SQUAD on phones no wider than 16:9** (2026-12-26): the top bar's own icons (`state.TopbarLeft`) reach over the
+  strip, the boss's bar and an event's panel there, so each stands under them, by its own width (`BossBar`'s `underIcons`); what hangs
+  off the bar follows it (`barDrop`, `barBottom`). See it with the Hud story's `Icons` at 781, 1920 wide, `--topbar-inset 159`.
+- **A lit button with words close by**: `Spotlight.Focus(..., room)` holds the ring's reach (up to 26 px as it breathes) to `room`.
 - **`Theme.HudScale` changes with what the player holds** (a pad on a phone), so `Theme.OnScreenChanged(run)` is the one
   listener: the screen's size, the preferred input, the display size and the top bar. A phone (`Small` with `TouchEnabled`) is never held up at 0.6, pad
   or not; a small PC window reads as `Small` too and still is.
@@ -1204,7 +1208,7 @@ rur's loopback client while `MatchMutation.harness.luau` fires its real Blink ev
 - **A piece beside or over another is placed from that piece, under its scale**, never by numbers copied from it: the
   chip and the old banner kept the money plate's old place at the full scale, so once the Gold counter moved and the HUD
   drew at `Theme.HudScale` the chip hung 14 px low on a PC and 62 on a phone, and the banner covered the counter there.
-  They read `Gold.RIGHT` and `Gold.HEIGHT` now (`Assets/ui/hud/preview/mutation/beside-the-gold-counter.png`). What is
+  They read `Gold.Right()` and `Gold.Top()` now (`Assets/ui/hud/preview/mutation/beside-the-gold-counter.png`). What is
   drawn over the HUD in the middle of the top from a ScreenGui of its own asks `GlobalClient/Utils/screenTop` for the
   bottom edge of what stands there (`HudController` answers), as the admin banner does: at a fixed place it covered the
   boss's DAMAGE SHARE and DROPS.
@@ -1724,6 +1728,11 @@ Bench `tools/uimatt/Loading.story.luau`.
   behind its map. Both builders of ids run it.
   A place that opens on none of the UI says so (`LoadingGate.NeedsImages`: the tutorial's intro, a mission's opening). What it
   is held for can be skipped only where `LoadingGate.CanSkipHold` says so (the tutorial's: PRESS ANY KEY TO SKIP).
+- **Fetched is not ready** (2026-12-26): the engine readies a picture only while something on the screen draws it, so a page fetched
+  behind the screen and first drawn as a HUD came up was blurred or missing for 8 to 10 s on the A13 (the gun, the next boss's face,
+  GOOBER's own), whose map was loading then. `UI/HeldPictures` draws what is about to be needed, too small and faint to see, through
+  scenes and hidden HUDs; `Utils/hudAhead` holds a match's first HUD so while its opening plays, `PotionCard` its bottles. Let go
+  once drawn: each page held is a phone's memory.
 - **What holds it is our own start, not the downloads.** On the A13 the lobby was ready 29 s after the screen began, 21 of
   them after the place was in, with the client frozen (Survive a Million Monkeys: 26 s from launch to playable, ours 48
   and 58). The lobby built every shut screen at the join, the locker's 16,000 objects twice (again as the profile came).
@@ -7225,7 +7234,7 @@ world's half, `Assets/effects/items/README.md` the beats).
 
 ## Kill All The Monsters: the hotbar's bought abilities (`HudController/Charges`, 2026-12-19, rendered in rur, not playtested)
 
-A slot an ability bought at the stall after the gun's (ten with it), copies stacked with an `xN` tag; BeACastleLord's
+A slot an ability bought at the stall (three at most and no gun's slot since 2026-12-26), copies stacked with an `xN` tag; BeACastleLord's
 hotbar (`../BeACastleLord/src/FeedTheCore/Client/UI/Components/hotbarSlot.luau`) carried over onto pictures and our
 gloss cards.
 
@@ -7235,7 +7244,7 @@ gloss cards.
 - **A slot is its ability, not an index** (`vide.values` on the list; a stack makes each ability one entry, and
   `AtLevel` caches its copies, so the record is a stable identity): a slot slides to its new place on a firm spring
   and leaves with its own exit, where index frames swapped pictures and showed the last ability twice as it left.
-- The row is pushed, not re-laid out: every standing slot, the gun's too, dips 4 px as the count changes
+- The row is pushed, not re-laid out: every standing slot dips 4 px as the count changes
   (`Charges.Flinch`); a leaving slot is kicked up before it drops; a press is flash, dip, key pressed in, a 12 degree
   knock of the picture, the house sheen and a light from the slot's floor in its colour, all on the frame of the press.
 - **The gap between casts is BeACastleLord's square cooldown wipe**: two halves of the face, each clipping a full copy
@@ -8156,7 +8165,12 @@ a square) is drawn in a box by `GunPicture.Gun`; three things went wrong with gu
 Both pictures are baked for the standard box's SHAPE by `Assets/ui/rendered/guns/even.py` from each gun's measured
 scale there (`even.py measure`, `GunScales.story.luau`): drawn in a box of another shape or lean they are uneven again,
 so a screen that wants them takes the standard box. A gun captured again (`live/capture.py`) or a new one needs
-`even.py` and `build.py --upload` after it. Tried on the weapons screen's list and tier tabs and put back: in cards about
+`even.py` and `build.py --upload` after it. **A gun whose MODEL changes shape needs all of it
+again** (the Pistol's and Rocket Launcher's sights, 2026-12-26): its card model (`Assets/ui/classes/cards/localize.luau` on the new `.rbxm`,
+its new maps downloaded into `Assets/models/Guns/meshes` first), `live/capture.py`, `even.py measure` (a taller gun is drawn smaller: the
+launcher 1.76 -> 1.62), `even.py`, the gold ones (`GunSources/Gold/icons.py`, in a venv with DracoPy), then `build.py --upload` in the
+background (over 2 minutes). For a look first, set `capture.RENDERED` and `even.RENDERED` to a folder of the preview's
+(`guns/preview/sights/`), so nothing unseen can be packed. Tried on the weapons screen's list and tier tabs and put back: in cards about
 120 px wide every gun came out small (a pistol 65 px high:
 `Assets/ui/blackmarket/preview/picture_final/weapons_screen_standard_box_tryout.png`).
 
@@ -8401,13 +8415,22 @@ stands between the Gold counter and the toast under the crosshair (the user's as
   (Lettered's Shine: warming to white did not show on letters already near white); it falls out tipping.
 - **Plain words take the billboards' pale lower half, lit words and the name the deep one** (Lettered's at a card's
   size), so the gold words stand out of the speaker's colour. Display face, 40 px (30 until 2026-12-21), rows 1.3 of it for the block.
-- **Over the HUD** the line's lowest edge stands `hudLine.OVER_GOLD` over `Gold.HEIGHT`, GOOBER's face at 3 px a pixel
+- **Over the HUD** the line's lowest edge stands `hudLine.OVER_GOLD` over `Gold.Top()`, GOOBER's face at 3 px a pixel
   (4 in a scene), and **the toast rises out of its way** while it is up (`Utils/hudLine`: the line's top, eased as
   room over 0.14 s, about the face's slam, so the two meet for two frames at most at 60 fps). Easing the line's top
   instead held the toast still for 0.1 s, while the top climbed to the toast's bottom.
-- **In first person the health bar stands over the Gold on every device, and the line over it** (`hudLine.Raise`, the user's,
-  2026-12-23: the line's second row was drawn over the bar. The bottom left was tried and dropped: a phone's thumb is
-  there, and one place for all is better than two). Preview: `Assets/ui/dialogue/preview/first_person_bar_2026-12-23.png`.
+- **First person keeps the screen's middle clear** (the user's, 2026-12-26: "there is a lot on the center ... and
+  doesn't look immersive"; this replaces 2026-12-23's bar over the Gold). The health bar lies along the bottom left
+  corner on every device, as Rivals' (`Hotbar`'s `Health`: 16 over the edge, under a phone's stick at rest); there is no
+  gun slot; the Gold rests at the bottom edge at its full size and **only while bought abilities are held steps up over
+  them as a slim strip** (`Gold`'s `Slim`), in third person too. What stands over the counter asks `Gold.Top()`,
+  `Gold.Right()` and `Gold.CountTop()` as it is drawn, never a constant: they move. Whoever stood clear of the old stack
+  came down into the room it left (the user asked for it by name): GOOBER's line, the potions' card and the toast end
+  18, 36 and 20 over `Gold.Top()`, the spectate card has its foot on the Gold's (REVIVE over it, or on that foot itself
+  with nobody to watch), an order's card on a touch screen ends 224 left of the middle (the row reaches 200), edge marks
+  keep a fifth of the screen's bottom clear (a quarter on touch). The tag under the crosshair (`ReadyTag`) stays there:
+  it is placed by the crosshair, not by the Gold. Rounds and mock-ups: `Assets/ui/phone/preview/first_person_health/`;
+  Hud.story's `BoughtFirst`, `BoughtLast`.
 - **A scene that hands back lets its line go** (`DialogueController.End`), never leaves it where its bar was.
 - **A story that draws the line warms `Theme.Font.Display`** as DialogueController does as it starts, or the line is
   laid out from the stand-in advance and its letters stand apart. Bench: `Hud.story.luau`'s `Goober` control (with

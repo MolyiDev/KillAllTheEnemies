@@ -1,31 +1,40 @@
 # First-person guns
 
-How a gun is held in first person (`ViewmodelController`), and how to add or fix one without a round of guessing.
-Section 7 is the gun worn across the back, section 8 the same grips in third person, section 10 how to check a hold on
-a model not yet in the game, sections 11 onward each self-posed or special hold. The look was matched to screenshots
-of a first-person arena shooter at 90 FOV; this game's base FOV is 70.
+How a gun is held in first person (`ViewmodelController`), and how to add or fix one without a round of guessing. **Before
+touching any hold: sections 1, 27 (the method, step by step) and 28 (sights).** Section 7 is the gun worn across the back, 8 the
+same grips in third person, 9 the aim, 10 a model not yet in the game, 11 to 26 each self-posed or special hold. Base FOV 70.
+
+**Two kinds of hold live side by side until every gun has been redone** (state: `Assets/models/Guns/preview/viewmodel/round-rivals/
+README.md`). REDONE: it has a `Fist` (the Pistol in `OWN_HOLDS`, `Heavy`, `Launcher`); copy these. OLD: no `Fist` (`Rifle`, `Pistol`,
+`Cannon`, `Shark`, `Frog`): their numbers, their thick left arm and their thin right one are what is being replaced. Never
+copy one, never tune one: redo the gun by section 27.
 
 ## 1. The picture to hit
 
-Judge every gun on the straight-ahead frame:
+Settled with the user on 2026-12-26, against a Rivals video of every weapon (`references/Rivals120FovAllWeapons.mp4`, 120 FOV) and
+the photos of the real guns. Judge every gun held AND with the right click.
 
-- **The barrel runs along the view.** The gun sits under the eye and a little right; its barrel line ends just below
-  and right of the crosshair (about 2% right, 6-9% down the screen). Parked far right and turned inward it reads as
-  pointing elsewhere.
-- **Arms run forward, never down or up into the gun.** The shoulders are behind and below the camera, so an arm enters
-  from the bottom edge and runs along the gun to its hand. An arm coming down onto a handle is fixed by moving the GUN
-  (lower, further), not the shoulder.
-- **Left arm from the bottom left** to the handguard or top handle, beside the gun, not across it. The right arm is
-  mostly hidden under the gun.
-- **Hands on the model's real grips** (the user checks each gun's handles), never placed by a guess from the box.
-- **An arm is one fixed block, the same on screen in every hold**: `ARM_THICKNESS` (0.3) studs across for every stud its
-  hand sits from the eye at the hold's rest, `ARM_LENGTH_RATIO` (3) times as long. It hangs off the hand toward its
-  shoulder (a direction only: never stretched to reach it), and its cut end leaves the view under the eye. One width in
-  studs for every hold made far holds' arms look thin. Each arm is sized at its own hand's depth (the rifle's left hand
-  sits twice as far out as its right).
-- **A thicker arm still lands on the grip**: grips were placed for a 0.3 stud arm whose hand end sat 0.1 past the hand
-  point (`PLACED_ARM_THICKNESS`, `PLACED_ARM_REACH`). Every arm keeps that hand end and stands off the barrel's line by
-  its extra half-thickness. Change a gun's `Hands` for the gun, never to fit an arm's size.
+- **The hand HOLDS the grip**: the handle is inside the fist, never touched by its side. Look at the model from its side first
+  and find each handle: a top handle, a trigger grip, a front grip.
+- **A forearm lies LEVEL and runs along the view, seen from above.** Extend both edges of the reference's arm: they meet at the
+  crosshair. An arm that stands up from the bottom of the screen is wrong ("not even how they are in the handgun").
+- **A pistol**: both arms straight ahead side by side, the left one lower, a third of it showing, tilted a little with its outer
+  edge up.
+- **A long gun**: the right arm is hidden under the gun; the left comes from the bottom of the screen, a little from the left and
+  from below, to the front grip. It passes beside or under the magazine and the drum, never through them.
+- **An arm goes to the left only as far as it must** ("I don't like how the arms go too much to the left").
+- **The two arms never go through each other**, nor an arm through the gun.
+- **Arms are one Minecraft box** (as BeACastleLord's: `ARM_LENGTH_RATIO` 3 times as long as thick), both of a gun the same, at the
+  gun's own scale (`ARM_SCALE`): sized any other way the gun looks massive. On a thin gun that is too thick: about 1.5 to 2.2 times
+  the gun's body is right, and the AK-47 at 2.8 was sent back (`Arm` 0.75 there).
+- **An arm is cut off, never endless, and its cut end stays under the bottom edge**, held and aimed.
+- **The gun leaves the crosshair and the crowd free**: its tip ends a little under and right of the crosshair. Too big on screen =
+  further away (`Grip.Z` more negative) or a smaller `Scale`.
+- **Always held, as in Counter-Strike and Valorant**: no run pose, the gun ready at every moment. `Utils/viewMotion` has every move (raise,
+  sway, step, lean, landing, kick), all springs, a feel a hold, so one cuts into another and no loop starts over. Rivals is the
+  reference for where hands go, not a thing to copy whole: its run swing was liked and still refused ("a 100% copy of rivals").
+- **Third person is not touched for first person's sake** (the Rocket Launcher's is "cheff kiss"): what first person alone needs is a
+  field of its hold (`LeftAhead`, `RightDrop`), never a change to the gun's `Hands` or its model.
 
 ## 2. What each gun carries (its data file)
 
@@ -49,7 +58,7 @@ Which grip each hand takes:
 - **Heavy:** right on the rear handle, left on the TOP carry handle. A handle across the gun looks like a thin post
   from the side: look at a three-quarter view before deciding it is a sight.
 - **Launcher:** right on the trigger grip, left on a fore grip AHEAD of it, 1.3 studs or more apart. A grip behind the
-  trigger's (a real RPG-7's) does not work on an R6 body (section 10).
+  trigger's (a real RPG-7's) does not work on an R6 body in third person (section 10); tried for first person and put back.
 
 ## 3. Adding or fixing a gun
 
@@ -65,8 +74,8 @@ Which grip each hand takes:
    blue the left, green line the barrel. Move the numbers until each ball is ON its grip and the green line runs down
    the barrel's middle. Muzzle on the picture's left = the model is backwards: set or remove `IsFlipped`.
 4. Run again and read the first-person frames against section 1 (the red cross is the crosshair).
-5. Right on its side view but wrong in first person: the HOLD is wrong (section 4). Check what else uses that hold
-   first (`tools/ree/guns.sh` with no names renders every gun).
+5. Right on its side view but wrong in first person: the HOLD is wrong. Give the gun a hold of its own in `OWN_HOLDS`, by section
+   27; a shared hold moved for one gun moves every other.
 6. Motion (raise, look, shots, walk, jump, a free cursor's aim, the upgrade flourish):
    `MESHES=Assets/models/Guns/meshes tools/ree/viewmodel.sh "<gun Name>" <model file> <out dir>`; a fifth argument
    `'"Debug":true'` prints how far each moving piece of the copy is off its rest. A skin is filmed by its Tool's name
@@ -88,11 +97,13 @@ Camera space: +X right, +Y up, -Z forward. At FOV 70 a point is on screen while 
 | `Grip` | where the barrel line passes at the right hand's depth |
 | `Cant` | resting pitch (X, up), yaw (Y, inward) and roll (Z), radians |
 | `FocusGrip`, `FocusCant` | `Grip` and `Cant` with the aim held (section 9): nearer the middle, squarer to the view |
-| `Right`, `Left` | the shoulders. Keep Z positive (behind the camera) and Y near -1, or an arm's cut end shows |
+| `Right`, `Left` | the shoulders. ONLY A DIRECTION from the hand (the arm's length is its own). Far behind the hand (Z 8) for a level forearm; X and Y then turn it by a few degrees each |
 | `LeftDrop`, `LeftSide` | lower the left hand, or move it left of the gun's middle, so the arm sits beside the gun |
 | `Back`, `Climb` | how far a shot pushes the gun back and tips it up |
 | `Reach` | (optional) the hold is drawn this many times as far from the eye as a gun's, at full size: its sway, bob and raise grow by it (so on screen they are a gun's), and so do the placed arm's thickness and hand end |
-| `ArmLength` | (optional) arms this many times as long as thick, for a hand that reaches far past its rest |
+| `Fist` | (optional) how far past the grip the hand's end is, in arm widths: the grip is in the fist and the arms are at the gun's scale. `Arm` makes them thicker or thinner, `RightDrop` lowers the right hand, `Stand` moves both off the barrel's line. Without it the arms are the old kind |
+| `LeftAhead` | (optional) studs the left hand is further ahead than its mark, in first person alone. Comes with the AK-47, Grenade Launcher and Freeze Ray: not in `src` before them |
+| `SightReach` | (optional) a model with a `Sight` attachment is aimed down its sights, its back end this far from the eye (section 9) |
 
 **A tool that poses itself** (the Eye Book's "Book" first) goes through this same controller, never a first-person view
 of its own (a second view gave plain thin arms unlike every gun's). Its controller answers `ViewmodelController.Posers
@@ -100,46 +111,46 @@ of its own (a second view gave plain thin arms unlike every gun's). Its controll
 own Welds, transparency and glow (`POSED_HOLDS`, `TMirror`). Its `Grip` is only where its palm rests (the point the rig
 turns about and the depth its arms are sized at). **A posed copy is drawn at full size** (its parts ride the held tool's
 Welds; a `Scale` under 1 splits them), so a big thing is kept small on screen by distance (`Reach`). The Eye Book is
-drawn 4 to 5 studs out (`Reach` 2.67): near and shrunk, it hid its effects; its casting hand reaches 7.7 studs, so
-`ArmLength` 6 (at 3 the left arm's cut end was on screen in half the casting frames). `GetHandle()` is where the copy
+drawn 4 to 5 studs out (`Reach` 2.67): near and shrunk, it hid its effects. `GetHandle()` is where the copy
 was drawn; `GetHandlePart()` is the copy's Handle, for effects that ride it (`Client/Utils/heldRide`, VFX.md section 6):
 an effect placed from `GetHandle()` alone trails the view when the copy is placed after it in the frame.
 
-How to move things:
+How to move things (a hold with a `Fist`):
 
-- Muzzle too low: raise `Grip.Y`, or add `Cant.X` (0.05 is 3 degrees). Too far right: lower `Grip.X`.
-- Gun too small: raise `Scale`, or bring `Grip.Z` toward 0. Nothing nearer than depth 0.5 should be on screen (the near
-  plane clips it).
-- **Heavy is seen from above and behind**: a minigun's rear grip stands up off its back, and with the eye level with
-  it the grip hid the gun. The barrel line starts under the bottom edge (`Grip.Y` -1.12) and climbs 8.6 degrees
-  (`Cant.X` 0.15), putting the muzzle's top about one muzzle's width (7% of the screen) under the crosshair, focused 10%
-  (a fat muzzle right under it read as too close). Work out another such gun the same way: the grip's top and the
-  muzzle as `y / depth` at their own depths, then the pitch between them.
-- An arm covers the gun: move the hand aside (`LeftSide`), push the gun further, or move that shoulder out and down. A
-  hand on a rear handle near the camera: lower the gun until the hand is at the bottom edge.
-- The left arm crosses the gun: move `Left.X` further left so it comes in diagonally (Heavy's went from (-0.45, -1.0,
-  0.4) to (-0.8, -1.3, 0.3)). On a top handle `LeftSide` and `LeftDrop` stay 0 (moved off, the hand held nothing: the
-  bar is 0.1 studs wide on screen) and the arm comes over the gun.
-- A hold is shared: after moving one, render every gun that uses it (`rg -l 'Hold = "Heavy"' src/Global/Data/Weapons`).
+- Tip too low: raise `Grip.Y`, or add `Cant.X` (0.05 is 3 degrees). Too far right: lower `Grip.X`.
+- Gun too big: `Grip.Z` further from 0 first, then `Scale` (the arms follow the scale).
+- An arm stands up out of the bottom edge: its shoulder is under the hand. Put it far behind (Z 8), Y near the hand's own.
+- The left arm is in the magazine, the drum or the right arm: the hand further ahead (`LeftAhead`) and to the side (`LeftSide`), then the
+  arm from further left or below (`Left.X`, `Left.Y`), the least that clears. Measure it (section 27): **from the eye an arm
+  through a drum looks right**, and 50 to 70% of three left arms was inside their guns.
+- A cut end in view: a steeper `Left.Y`, or `Arm` up a little. Never a longer arm.
+- **Heavy**: seen from above and behind, the grip standing up off the gun's back. Its barrel line starts under the bottom edge and climbs
+  (`Cant.X` 0.17) to end under the crosshair; `Cant.Y` stays small (0.05), or the barrel points to the left of the middle. On a top
+  handle `LeftSide` stays near 0 (moved off, the hand held nothing).
+- A hold is shared: `rg -l 'Hold = "Heavy"' src/Global/Data/Weapons` says by whom. Look at all of them after moving one, or give the
+  gun its own in `OWN_HOLDS`.
 - **A fat cannon on the shoulder has its own hold, "Cannon"** (the Laser Cannon): on the Launcher hold its pack filled
-  half the screen and in third person sat inside the head. First person it is smaller (0.65), further out and lower
-  (Grip (0.6, -0.78, -2.0)); third person further out and higher with more blade (Models.md section 29). A gun whose
-  back is far wider than its barrel needs its back's place checked, not only its muzzle's.
+  half the screen and in third person sat inside the head. A gun whose back is far wider than its barrel needs its back's place
+  checked, not only its muzzle's.
 
 ## 5. Mistakes already made
 
-- Reading the reference's code and keeping our own placement: copy the reference's LAYOUT first (measured off its
-  screenshots), then adapt.
+- **"Shoulders go behind and BELOW the camera"** (this file's own rule until 2026-12-26): it made arms that stand up from the bottom of the
+  screen. Behind, yes; the direction is level.
+- **A check that only counts an arm inside the gun pushes the hands off their handles**: a round went out with every hand beside its
+  grip. The first number is how much of the grip is in the fist; the second is the rest.
+- **Every weapon redone in one go**: each correction then meant all of them again. A few at a time, each shown first.
+- **Hands placed by the gun's box, or by the reference's**: the model's own handles, seen from the side, first.
+- **The arms' size taken from the hand's depth**: every gun looked massive beside them. They are at the gun's scale.
 - Placing the gun by a share of its box height: a scope or long magazine moved every gun differently. It is placed by
   its barrel (`Barrel`).
-- Arms hung from above or beside the eye came down onto the gun. Shoulders go behind and below the camera.
-- A gun bob at a different step rate from the camera's beats and the hands shake: `Tune.BOB_STRIDE` is the camera's.
+- A gun bob at a different step rate from the camera's beats and the hands shake: `viewMotion`'s `BOB_STRIDE` is the camera's.
 - Feeding the look sway the final camera (bob, recoil, shake) rattles: it reads `CameraController.AimCFrame`.
 - Coins homing on the chest in first person fly through the view: each homes on a point beside the body
   (`CoinsController`'s `FIRST_PERSON_SIDE`).
-- **A preview's arm is the controller's own block** (thickness by the hand's depth, length, end past the hand, shift off
-  the tool), or it proves nothing about clipping: a thin stand-in hid the Dice Cup's arm through the cup and the Whip's
-  handle through the arm, both found first in the user's playtest. Every preview of a held thing draws the game's arms.
+- **A preview's arm is the controller's own block**, or it proves nothing about clipping: a thin stand-in hid the Dice Cup's arm
+  through the cup and the Whip's handle through the arm, both found first in the user's playtest. Every preview of a held thing
+  draws the game's arms.
 - **Keep a liked grip; nudge the hand point alone to clear a clip.** Moving the Dice Cup's grip to another side put the
   arm over the mouth all the time and was sent back.
 - **Never put a held tool's model back in the Tool**, even for an instant: the PlayerModule set its
@@ -153,7 +164,8 @@ How to move things:
 ## 6. Known rough spots
 
 - A model without a `Muzzle` gets the middle of its front (every current model names one).
-- The offline renders have bare arms and untextured guns: sleeves and skins are seen only in a playtest.
+- The offline renders have bare arms: sleeves are seen only in a playtest. `tools/ree`'s have untextured guns too; the round's `film.sh`
+  (section 27) draws the real paint.
 - A gun with a `Spin` piece (Models.md section 18) turns it in first person from `gunSpin.Get`, after the slide's parts.
 - **A harness that stands in for the engine must keep up with what the controller reads**: `viewmodel.sh` once moved
   every MeshPart flat under the model (pieces stopped moving: the copy tells a piece's parts by the piece they sit
@@ -321,12 +333,19 @@ it. Touch has no aim button (the one-button rule).
 | --- | --- | --- |
 | The shot's cone closes, for real | `GunsCore.SpreadDeg(gun, isFocused)`: `Weapons.Fire` carries the flag, both servers and `Weapons.Shot` use it | `FOCUS_SPREAD` 0.4 of the cone |
 | The crosshair closes with it | `CrosshairController.spreadOf`: it draws the cone, so it cannot shrink unless the cone does | |
-| The gun comes to the middle | `ViewmodelController`: `Grip` to `FocusGrip`, `Cant` to `FocusCant` | per hold |
+| The gun comes to the middle | `ViewmodelController`: `Grip` to `FocusGrip`, `Cant` to `FocusCant`; with a `Sight` and a `SightReach`, the sight's tip to the exact middle (section 28) | per hold |
 | Barrels that turn wind up, cold | `gunSpin.Drive(tool)` each frame it is held: no heat, only a shot heats | full speed in 0.3 s |
-| The view pushes in | `WeaponController.FocusFov()`, subtracted by the match's `TweensController` and the lobby's `RangeController` (each its place's only FieldOfView writer) | 4.5 degrees off 70 |
+| The view pushes in | `WeaponController.FocusFov()`, subtracted by the match's `TweensController` and the lobby's `RangeController` (each its place's only FieldOfView writer) | 4.5 degrees off 70; 10 down a gun's sights |
 | The screen's edges dim | `CrosshairController`'s `FocusDim` ScreenGui, four gradients under the HUD, off when not focused | 0.5 at the edge |
 | A stream shivers half as much | `WeaponController.shakeView` | `STREAM_SHAKE_FOCUS` 0.5 |
 
+- **Down the sights** (first person only; the guns that have them: section 28). The tip is on the middle in 0.22 s and the crosshair's corners
+  and dot fade out (`WeaponController.SightsUp`; the hit marks stay): the sights are then the crosshair, so they may not lie. A tenth of
+  the sway, step and lean is left (`SIGHTS_STEADY`), and the gun does not turn toward a near target (at a wall 9 studs away the tip was
+  9 px off until `stepAim` let go of it).
+- **Aiming is the camera's zoom, never the gun coming nearer**: it stays as far from the eye, in Rivals too (its world grows 2.9 times, its gun
+  2.6). A gun that must feel closer gets more zoom. 10 degrees is the user's pick.
+- **A gun whose right click is its own** (the Minigun's spin) is not aimed down sights.
 - **Measured off the reference, not felt** (a Rivals minigun clip, phase correlation between frames at 1080p): aiming
   pushes the view in about 8% (ours: 70 to 65.5 is 7.6%); from the hip the view jitters about 3 px a frame, changing
   direction 15 to 25 times a second; aimed, about half; it fades in and out over 0.2 s. Measure a reference with
@@ -344,7 +363,7 @@ it. Touch has no aim button (the one-button rule).
   <model file> <out dir> 12.2` (the last number is the seconds recorded: the default 9.8 stops before the act). Sheets:
   `Assets/models/Guns/preview/viewmodel/focus/`.
 - **Not done**: a spin-up sound (needs a listening round), other players seeing barrels wind up before the first shot
-  (focus is not replicated), any cost for holding the aim all match.
+  (focus is not replicated).
 
 ## 10. Checking a hold before the model is in the game (the Rocket Launcher, 2026-12-01)
 
@@ -478,7 +497,7 @@ on it, a `Tip` on the strings under the strumming hand.
     strings from the side or above, never from below ("the right hand is going through the guitar"). The fist (1.08
     studs across at this depth) stands `FIRST_PERSON_OUT` (0.57) further out than third person's
     (`guitarMotion.StrumHandFirstPerson`); the right shoulder is far out right at the strings' depth (5.5, -1.2, -3.9).
-    From behind the eye the arm ran through the body; from low beyond the guitar it came up from under. `ArmLength` 7.
+    From behind the eye the arm ran through the body; from low beyond the guitar it came up from under.
   - **The left shoulder** is low and out left (-2.4, -4.6, -2.0): the fretting arm comes in diagonally under the neck,
     the headstock clear.
   - **The pyro's charge shows on the body's back** (Models.md 33).
@@ -556,7 +575,7 @@ lessons are for every melee weapon.
 ### The hold and how it was checked
 
 - `HOLDS`: the right palm 4 studs out low on the right (`Reach` 2.1), the haft rising to the head over the right
-  corner; right shoulder out and under on the right, left low on the left, `ArmLength` 7. `VIEW_REST` is that palm:
+  corner; right shoulder out and under on the right, left low on the left. `VIEW_REST` is that palm:
   change them together.
 - Filmed in ror (`Assets/effects/axe/preview.sh fpidle`, `fp`, `fpslow`, `fpslowright`, `fpslam`, `fpslamslow`). A
   sheet of twelve frames misses a sweep whole (across the view in 0.14 s): grab frames a twentieth of a second apart
@@ -602,7 +621,8 @@ copy's Handle at the copy's size) and the next shell slide in.
 
 ## 24. A ray rifle (the Freeze Ray, 2026-12-07)
 
-A Rifle-hold gun with nothing of its own here: its `Barrel` and `Spin` are gunAction's and gunSpin's pieces. Each shot
+Its `Barrel` and `Spin` are gunAction's and gunSpin's pieces; its left hand is to go under the cyan
+glass (the user), clear of the front ring's icicles: ready, not in `src` yet. Each shot
 charges first: its crystal sits in front of the drawn muzzle (first person's copy's, at 0.45 of its size), and the ray
 starts there and follows it each frame from Terrain, never parented to the gun (`freezeFx`, VFX.md 79); first person
 draws the ray at 0.55 of its width, its neck reaching 0.6 as far.
@@ -618,10 +638,8 @@ Cannon with its own numbers, measured with `Assets/models/GunSources/SharkLaunch
   degrees, the head leaned toward the left shoulder away from the launcher, as a shoulder launcher's gunner leans.
   Measured against the round head (a cylinder 0.6 in radius, not the box `clear.py` prints): tilted with the head
   upright the cradle went 0.38 into it; leaned, 0.21, the same as untilted.
-- **First person** (`ViewmodelController`'s `Shark`): Scale 0.42, Grip (0.8, -1.14, -2.0), Cant (0.207, 0.04, 0) (its
-  resting 0.05 plus the tilt's 0.157): the fin's top under and right of the crosshair, the shark's head and channel in
-  view, the cylinder cut by the corner. The focused numbers (FocusGrip (0.62, -1.1, -1.95), FocusCant (0.197, 0.02, 0))
-  are not measured.
+- **First person** (`ViewmodelController`'s `Shark`): smaller, lower and further right than the Cannon, `Tilt` on top of its Cant: the fin's top under and right of the crosshair, the shark's head and channel in
+  view, the cylinder cut by the corner. An old-kind hold (no `Fist`); its aim was never measured.
 - **Its pieces in first person** are sharkAction's (`IsShark`, its `Shift`; each set's fade written the first frame
   whatever the copy was cloned with), and its charge windows take the held ones' Transparency (`Cells`).
 - **`ViewmodelController.GetPiece(name)`**: the copy's mesh of a moving piece while first person is drawn (nil
@@ -636,3 +654,60 @@ hidden; the rock is `boulderFx`'s, riding first person's copy of the Handle at 0
 draws its spot over the hand (Animations.md 48), right of the crosshair at about its height. The user's last round
 ("the arm is too up / middle of the screen and the boulder is too tiny"): `FIRST_PERSON_SHIFT` (1.5, -1.9, -2.6), the
 rock 0.85. Judged in ror's `fp` film only, not measured against the other holds' corners.
+
+## 27. Redoing a gun's first person, step by step (2026-12-26)
+
+One to three guns a round, each hold with its aim and its sights together, all of it shown before anything is in the game.
+Tools: `Assets/models/Guns/preview/viewmodel/round-rivals/` (`R` below).
+
+1. **The model from its side**, with its hand points on it: which handle each hand takes. A picture that shows the wrong
+   handle held is a round lost.
+2. **The reference**: the nearest weapon in the video, held and aimed, cut to our FOV; extend its arm's edges and see where they
+   meet. And photos of the REAL gun (its handles, its sights).
+3. **A holds file** (`R/round13_src/holds.py` is one) and `python3 R/try_hold.py <holds.py> --draw <folder>`: it works on a copy, so
+   Rojo sends nothing to the user's Studio. It prints the numbers and draws the gun held and aimed, in seconds. Start from the AK-47's
+   for a rifle, the Pistol's for a pistol, the Launcher's for a tube.
+4. **Search instead of guessing**: a loop in the holds file over `LeftAhead`, `LeftSide`, `LeftDrop`, `Left` and `Arm`
+   (names `"AK-47#1"`, ...) and `--best 5`. A hundred take about a minute.
+5. **Look from outside too** (`ror video <folder>/record/scene.rbxm --camera ...` from the left and from below): that is where a hand
+   off its grip shows.
+6. **Film it** beside the game's: `R/film.sh before|after`, joined by `R/join.sh`. Look at frames of it fired, run, turned and
+   heated.
+7. **Show**: reference, now, new, held and with the right click, close enough to read. Then wait for the yes.
+8. **Into the game**: the hold into `OWN_HOLDS`; the model's generator, bake, checks, upload, texture packs and gold version
+   (Models.md 20); `Hands` and `Barrel` as the bake prints them (a taller model changes both); the back's fit (section 7); the
+   icons (UI.md, "guns in the standard box"), shown first. Play it held, aimed and fired; save the places.
+
+| What `try_hold.py` prints | The bar |
+| --- | --- |
+| `in hand` | 80% of the grip and up; 65% on a thin gun with thin arms. A pistol's second hand holds the first one |
+| `through` | under 5% or so, and never a drum or a magazine |
+| `arms` | under 1%, except a pistol's two hands |
+| `cut end` | under 0 |
+| `arm/gun` | about 1.5 to 2.2; a gun wider than its arms is lower and right too |
+
+**What the user corrected, in the order it came**: the wrong handle held; an arm through the drum; hands overlapping; arms too thick, too
+far left, endless; hands beside the grip; the gun pointing left of the middle; motion too smooth, then too much a copy; arms from below;
+the left hand not tilted; the arms too thick on a thin gun. Go through that list before showing.
+
+## 28. Iron sights (2026-12-26)
+
+The right click aims down a gun's own sights: they are the crosshair then. A model has them when its generator gives a `sight` point
+(the front tip), which `build_rbxm.luau` makes a `Sight` attachment, and its hold has a `SightReach`.
+
+In the game: the Pistol and the Rocket Launcher. Ready and shown: the AK-47, the Grenade Launcher and the Freeze Ray.
+
+- **A sight is the gun's OWN, never one post put on every gun** (sent back on three guns at once). It grows out of the shapes the model
+  has, is never wider than what it stands on, and is in the gun's own metal (the Freeze Ray's are its silver steel, not black).
+- **What a model is known by stays.** The Grenade Launcher's ladder was taken off for a clean aim and asked back: it is aimed THROUGH, its
+  lower rungs out, a post inside it.
+- **Look at the real one first**: an AK's rear sight is a small notch on the end of the sloped block between the wood and the body, its front
+  one a post on a wedge; an M79's is a leaf on a clamp, leaning back.
+- **Low**: "too large vertically" twice. The Pistol's is 40% of its slide's height, the least that clears what is between the eye and
+  the tip.
+- **The front tip stands half a pixel (0.125 units) under the top of the back sight**, so the back frames it. Level looked wrong; a whole
+  pixel under hid the enemies behind the back sight.
+- **The front post's tip is yellow** over an orange pixel (`pack_paint.sight_face`, `is_post`): the one colour that says "here" on
+  every gun. It stays readable beside a glow (the Freeze Ray's line at full heat).
+- **Every box shows its underside unless it rests wholly on the gun**: a frame's top bar without one looks hollow from the eye.
+- The gun must clear itself: whatever stands between the eye and the tip and is taller than the tip hides the target.

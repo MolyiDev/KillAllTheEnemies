@@ -31,8 +31,8 @@ local data: TData.TGun = {
 	Length = 6,
 	IsPixelArt = true,
 	Hold = "Launcher",
-	Hands = { Right = Vector2.new(0.329, 0.431), Left = Vector2.new(0.541, 0.447) },
-	Barrel = 0.773,
+	Hands = { Right = Vector2.new(0.329, 0.361), Left = Vector2.new(0.541, 0.374) },
+	Barrel = 0.647,
 	-- The rocket is what leaves: nothing is ejected.
 	HasCasing = false,
 	Sound = "RocketLauncher",

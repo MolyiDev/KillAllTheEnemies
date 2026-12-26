@@ -18,6 +18,7 @@ local GunPicture = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Gu
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local HealthUpgrade = require(script.Parent.HealthUpgrade)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
+local Pad = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Pad)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local RunProductsCore = require(ReplicatedStorage.GlobalShared.Core.RunProductsCore)
 local WeaponUpgrade = require(script.Parent.WeaponUpgrade)
@@ -67,6 +68,8 @@ local TAG_TEXT = 20
 -- does. As the next step deals in, the gun rises DEAL_RISE into place and its price and name half that; what was bought
 -- fades up LEAVE_RISE as it goes.
 local PICTURE_CENTER = Vector2.new(74, 63)
+-- With no key to clear (touch) it stands in the card's middle, as the kit does.
+local PICTURE_CENTER_TOUCH = Vector2.new(CARD / 2, PICTURE_CENTER.Y)
 local PICTURE_SIZE = 126
 local PICTURE_TILT = GunPicture.CARD_TILT
 -- The HEALTH card's first-aid kit, where his glyph sits: its box, high on the card as the gun is (the row under it is
@@ -411,11 +414,20 @@ local function dealtTransparency(motion: TCardMotion): () -> number
 	end
 end
 
-local function dealtPosition(motion: TCardMotion, center: Vector2): () -> UDim2
+local function dealtPosition(motion: TCardMotion, centerOf: () -> Vector2): () -> UDim2
 	return function()
+		local center = centerOf()
 		local rise = if motion.Leaving() < 1 then 0 else DEAL_RISE * (1 - Motion.Decelerate(motion.Deal()))
 		return UDim2.fromOffset(center.X, center.Y + math.round(rise))
 	end
+end
+
+local function gunCenter(): Vector2
+	return if Pad.IsTouch() then PICTURE_CENTER_TOUCH else PICTURE_CENTER
+end
+
+local function kitCenter(): Vector2
+	return KIT_CENTER
 end
 
 -- The step on offer, or the last one in hand once the ladder is climbed.
@@ -455,7 +467,7 @@ local function healthCard(state: Types.THudState, actions: Types.TActions): Text
 				AnchorPoint = Vector2.new(0.5, 0.5),
 				Size = UDim2.fromOffset(KIT_SIZE, KIT_SIZE),
 				ZIndex = 2,
-				Position = dealtPosition(motion, KIT_CENTER),
+				Position = dealtPosition(motion, kitCenter),
 				create("UIScale")({
 					Scale = function()
 						return 1 + 0.12 * motion.ReadyPop() + PICTURE_RISE * motion.Rise()
@@ -466,7 +478,7 @@ local function healthCard(state: Types.THudState, actions: Types.TActions): Text
 	})
 end
 
--- The weapon: the gun of the next step and its price. A buy sends its gun off to the hotbar (WeaponUpgrade). `top` is
+-- The weapon: the gun of the next step and its price. A buy sends its gun off to the hands (WeaponUpgrade). `top` is
 -- where it stands now.
 local function weaponCard(state: Types.THudState, actions: Types.TActions, top: () -> number): TextButton
 	local weapon = state.Weapon
@@ -504,7 +516,7 @@ local function weaponCard(state: Types.THudState, actions: Types.TActions, top: 
 				AnchorPoint = Vector2.new(0.5, 0.5),
 				Size = UDim2.fromOffset(PICTURE_SIZE, PICTURE_SIZE),
 				ZIndex = 2,
-				Position = dealtPosition(motion, PICTURE_CENTER),
+				Position = dealtPosition(motion, gunCenter),
 				create("UIScale")({
 					Scale = function()
 						return 1 + 0.12 * motion.ReadyPop() + PICTURE_RISE * motion.Rise()
@@ -661,7 +673,8 @@ function Upgrades.Build(state: Types.THudState, actions: Types.TActions): (Frame
 		children,
 	}),
 		function(): UDim2
-			return UDim2.fromOffset(LEFT + PICTURE_CENTER.X, math.round(weaponTop() + PICTURE_CENTER.Y))
+			local center = gunCenter()
+			return UDim2.fromOffset(LEFT + center.X, math.round(weaponTop() + center.Y))
 		end
 end
 

@@ -19,6 +19,7 @@ local GunsCore = require(ReplicatedStorage.GlobalShared.Core.GunsCore)
 local RelicsCore = require(ReplicatedStorage.GlobalShared.Core.RelicsCore)
 local uiSounds = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.uiSounds)
 local hudLine = require(script.Parent.Parent.Parent.Utils.hudLine)
+local Gold = require(script.Parent.Gold)
 local ReadyTag = require(script.Parent.ReadyTag)
 local Types = require(script.Parent.Types)
 local ERarities = require(ReplicatedStorage.Types.Enums.ERarities)
@@ -29,9 +30,9 @@ local derive = vide.derive
 local Palette = Theme.Palette
 local STEPS = #GunsCore.LADDER_PRICES
 
--- In px at 1080: the card's sizes and how far over the screen's bottom (clear of the Gold counter and first person's
--- health bar), and how far over a line GOOBER says over the HUD (hudLine) it rises while one is up; its picture, which
--- breaks out of the card's left end over its rays; its words' places and sizes; the weapon's ladder steps.
+-- In px at 1080: the card's sizes and how far over the Gold counter's top it ends (it moves with it: Gold.Top), and how
+-- far over a line GOOBER says over the HUD (hudLine) it rises while one is up; its picture, which breaks out of the
+-- card's left end over its rays; its words' places and sizes; the weapon's ladder steps.
 local Layout = table.freeze({
 	-- It is as wide as the widest of its header, its name and its line, between these.
 	LEAST = 420,
@@ -42,7 +43,7 @@ local Layout = table.freeze({
 	LINE_STEP = 25,
 	READ_LEAST = 22,
 	TEXT_LEAST = 18,
-	BOTTOM = 344,
+	OVER_GOLD = 20,
 	OVER_LINE = 16,
 	PICTURE = 176,
 	PICTURE_AT = Vector2.new(84, 60),
@@ -349,8 +350,9 @@ function Toast.Build(state: Types.THudState): Frame
 		Name = "Toast",
 		AnchorPoint = Vector2.new(0.5, 1),
 		Position = function()
-			local room = hudLine.RoomAt(clock(), Layout.BOTTOM, Layout.OVER_LINE)
-			return UDim2.new(0.5, 0, 1, -Layout.BOTTOM - math.round(room - BurstCard.Dip(burst)))
+			local bottom = Gold.Top() + Layout.OVER_GOLD
+			local room = hudLine.RoomAt(clock(), bottom, Layout.OVER_LINE)
+			return UDim2.new(0.5, 0, 1, -math.round(bottom + room - BurstCard.Dip(burst)))
 		end,
 		Size = function()
 			return UDim2.fromOffset(size().X, size().Y)

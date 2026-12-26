@@ -176,36 +176,53 @@ function Floor.New(data: Types.TScene, holder: Folder, pace: () -> ()): TFloor
 		if i % 24 == 0 then pace() end
 	end
 	for _, one in data.Still or {} do
-		newStill(one, holder, floor)
+		if not one.IsLeft then newStill(one, holder, floor) end
 	end
 	pace()
 	return floor
 end
 
--- How high over the floor what goes under it ever lifts `cell`: of `bumps`, over all of `data`'s seconds.
-local function highestOf(data: Types.THeave, bumps: { Track.TTrack }, cell: TCell): number
-	local along = data.Way or Vector3.xAxis
-	local most = 0
-	for t = data.At, data.Till, Tune.LEFT_STEP do
-		for _, bump in bumps do
-			local high = Track.At(bump, t, 3)
-			if high <= most then continue end
-			local dx, dz = cell.X - Track.At(bump, t, 1), cell.Z - Track.At(bump, t, 2)
-			local u, q = dx * along.X + dz * along.Z, dx * along.Z - dz * along.X
-			local long = Track.At(bump, t, if u > 0 then 4 else 5)
-			local r = (u / long) ^ 2 + (q / Track.At(bump, t, 6)) ^ 2
-			if r < 1 then most = math.max(most, high * (1 - r ^ 0.85)) end
+-- What goes under `data`'s floor, every LEFT_STEP seconds of it: where, how high and how far it reaches ahead, behind and to
+-- the sides, six numbers a time each.
+local function liftsOf(data: Types.THeave): { number }
+	local lifts = {}
+	for _, raw in data.Bumps do
+		local bump = Track.Read(raw)
+		for t = data.At, data.Till, Tune.LEFT_STEP do
+			if Track.At(bump, t, 3) <= 0 then continue end
+			for channel = 1, 6 do
+				table.insert(lifts, Track.At(bump, t, channel))
+			end
 		end
+	end
+	return lifts
+end
+
+-- How high over the floor `lifts` (liftsOf) ever take `cell`, going `along`.
+local function highestOf(lifts: { number }, along: Vector3, cell: TCell): number
+	local x, z, alongX, alongZ = cell.X, cell.Z, along.X, along.Z
+	local most = 0
+	for i = 1, #lifts, 6 do
+		local high = lifts[i + 2]
+		if high <= most then continue end
+		local dx, dz = x - lifts[i], z - lifts[i + 1]
+		local u, q = dx * alongX + dz * alongZ, dx * alongZ - dz * alongX
+		local eu, eq = u / (if u > 0 then lifts[i + 3] else lifts[i + 4]), q / lifts[i + 5]
+		local r = eu * eu + eq * eq
+		if r < 1 then most = math.max(most, high * (1 - r ^ 0.85)) end
 	end
 	return most * cell.Own
 end
 
--- What `data`'s floor leaves behind once it is over, on `stage` into `holder`: all that stood still in it, and the blocks that
--- never lay flat again (a heave taken away before its scene's end left none), fewer below High.
-function Floor.Leave(data: Types.TScene, stage: CFrame, holder: Folder, tier: number)
+-- What `data`'s floor leaves behind once it is over, on `stage` into `holder`: all that stood still on it, and the blocks that
+-- never lay flat again (a heave taken away before its scene's end left none), fewer below High. `pace`: called between its
+-- pieces.
+function Floor.Leave(data: Types.TScene, stage: CFrame, holder: Folder, tier: number, pace: () -> ())
 	local stood = { Still = {} } :: any
 	for _, one in data.Still or {} do
+		if one.IsSceneOnly then continue end
 		newStill(one, holder, stood)
+		pace()
 	end
 	for _, one in stood.Still do
 		one.Part.CFrame = stage * one.Rest
@@ -214,16 +231,14 @@ function Floor.Leave(data: Types.TScene, stage: CFrame, holder: Folder, tier: nu
 	local left = Tune.LEFT[tier]
 	for _, heave in data.Heaves or {} do
 		if heave.Till < data.Seconds - 0.1 then continue end
-		local bumps = table.create(#heave.Bumps)
-		for i, raw in heave.Bumps do
-			bumps[i] = Track.Read(raw)
-		end
+		local lifts, along = liftsOf(heave), heave.Way or Vector3.xAxis
 		for _, cell in newCells(heave) do
 			if left <= 0 then return end
 			if cell.Rest < Tune.LEFT_LEAST then continue end
+			pace()
 			local base, ground = Ground.At(stage, cell.X, cell.Z)
 			if not base or not ground or base > Tune.OVER or base < -Tune.UNDER then continue end
-			local top = highestOf(heave, bumps, cell)
+			local top = highestOf(lifts, along, cell)
 			if top <= Tune.PROUD then continue end
 			left -= 1
 			local y = math.min(cell.Rest, top)

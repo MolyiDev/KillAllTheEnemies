@@ -703,7 +703,7 @@ end
 local function registerShop()
 	Conch.register("shop", {
 		permissions = { PERMISSION_DEV },
-		description = "The trader robot's stall (open it with `rest`): `shop chest` gives you the Mythic Chest as if you had paid for it, `shop charge` a random ability on your hotbar (a copy of one you hold stacks on it).",
+		description = "The trader robot's stall (open it with `rest`): `shop chest` gives you the Mythic Chest as if you had paid for it, `shop charge` a random ability under your Gold (a copy of one you hold stacks on it; three different ones at most).",
 		arguments = function()
 			return CommandTypes.shopAction("what", "chest or charge")
 		end,
@@ -718,10 +718,10 @@ local function registerShop()
 			local pool = StallCore.ABILITIES_SOLD
 			local ability = pool[math.random(1, #pool)]
 			if not AbilityService.GiveCharge(player, ability) then
-				commandContext.Log("error", `Your hotbar has no room for {ability.Name}.`)
+				commandContext.Log("error", `You hold three abilities already: no room for {ability.Name}.`)
 				return
 			end
-			commandContext.Log("normal", `{ability.Name} on your hotbar.`)
+			commandContext.Log("normal", `{ability.Name} is under your Gold.`)
 		end,
 	})
 end

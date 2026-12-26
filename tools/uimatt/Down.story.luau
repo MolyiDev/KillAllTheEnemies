@@ -3,7 +3,8 @@
 --     --story tools/uimatt/Down.story.luau --viewport 1920x1080 --scale 1 --background 40,40,60 \
 --     --controls '{"Moment": "Enter"}' --from 0 --duration 4.5 --fps 30 --dir <out>
 -- Moment: Rest (down a while, watching a squadmate), Enter (the down from its first frame), Revived (the rebuild
--- starting REVIVED_AT in), Wipe (the down ending without a revive). A press is `--actions` clicking `Revive`.
+-- starting REVIVED_AT in), Wipe (the down ending without a revive), Alone (nobody to
+-- watch), AloneRevived, MateStands and MateFalls (somebody to watch comes, or goes, REVIVED_AT in). A press is `--actions` clicking `Revive`.
 -- rur reads the project file as plain JSON, so strip its comments into a copy first. The HUD's group-owned images 403
 -- offline, so they are swapped for the local PNGs they were made from.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -68,10 +69,11 @@ end
 return {
 	vide = vide,
 	controls = {
-		Moment = { "Rest", "Enter", "Revived", "Wipe" },
+		Moment = { "Rest", "Enter", "Revived", "Wipe", "Alone", "AloneRevived", "MateStands", "MateFalls" },
 	},
 	story = function(props)
 		local moment = props.controls.Moment()
+		local isRevive = moment == "Revived" or moment == "AloneRevived"
 		local startedAt = os.clock()
 		local down = {
 			Clock = source(startedAt),
@@ -80,7 +82,7 @@ return {
 			RebuildAt = source(-math.huge),
 			StoodAt = source(-math.huge),
 			IsRebuilding = source(false),
-			Watched = source("ChapexEZ"),
+			Watched = source(if moment == "MateStands" or string.sub(moment, 1, 5) == "Alone" then "" else "ChapexEZ"),
 			WatchedHealth = source(64),
 			WatchedMax = source(100),
 			Mates = source(2),
@@ -102,14 +104,14 @@ return {
 		RunService.Heartbeat:Connect(function()
 			local now = os.clock()
 			local t = now - startedAt
-			if moment == "Revived" and t >= REVIVED_AT and not down.IsRebuilding() then
+			if isRevive and t >= REVIVED_AT and not down.IsRebuilding() then
 				down.RebuildAt(now)
 				down.IsRebuilding(true)
 				down.Watched("")
 			end
-			if moment == "Revived" and t >= REVIVED_AT + STOOD_AFTER and down.StoodAt() < down.At() then
-				down.StoodAt(now)
-			end
+			if isRevive and t >= REVIVED_AT + STOOD_AFTER and down.StoodAt() < down.At() then down.StoodAt(now) end
+			if moment == "MateStands" and t >= REVIVED_AT then down.Watched("ChapexEZ") end
+			if moment == "MateFalls" and t >= REVIVED_AT then down.Watched("") end
 			if moment == "Wipe" and t >= REVIVED_AT then state.IsDown(false) end
 			down.Clock(now)
 		end)

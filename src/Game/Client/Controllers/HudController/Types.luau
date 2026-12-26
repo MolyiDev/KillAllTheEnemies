@@ -30,9 +30,10 @@ export type TWeaponUpgrade = {
 	-- UiClock time while the card or the show is moving, math.huge otherwise (every gesture reads as finished). The
 	-- weapon's pieces time themselves off this rather than Now, which ticks for every coin that lands.
 	Clock: Source<number>,
-	-- UiClock time the server confirmed a buy, and the one its gun lands in the hotbar at.
+	-- UiClock time the server confirmed a buy, and where on the screen its gun is held while a show runs (design px), for
+	-- what flies there.
 	BoughtAt: Source<number>,
-	LandAt: Source<number>,
+	HandAt: Source<UDim2>,
 	-- UiClock time of the last ask, the last refusal, and when the offer last became affordable.
 	AskedAt: Source<number>,
 	DeniedAt: Source<number>,
@@ -440,6 +441,8 @@ export type THudState = {
 	-- How far the top bar's right icons (Settings) reach in from the HUD's right edge, in its 1080 px. They keep their
 	-- own size while the HUD scales, so on a phone they stand where SKIP WAVE's block was drawn.
 	TopbarRight: Source<number>,
+	-- Where its left icons (SQUAD, the admin panel's) end, from the HUD's left edge, in the same px.
+	TopbarLeft: Source<number>,
 	-- The screen's width in the HUD's design px, 0 before it is measured.
 	ScreenWidth: Source<number>,
 	-- UiClock time, written only in frames where something is moving (init's motion window), so a quiet HUD redraws
@@ -664,7 +667,7 @@ export type THudState = {
 		},
 	},
 
-	-- The Gold pack the local player last bought: its Gold and the UiClock time it arrived (Hotbar's stamp and strike,
+	-- The Gold pack the local player last bought: its Gold and the UiClock time it arrived (Gold's strike,
 	-- the pack's slab in Upgrades).
 	GoldPack: {
 		Amount: Source<number>,
@@ -710,9 +713,6 @@ export type THudState = {
 		Clock: Source<number>,
 	},
 
-	-- The gun held in hand, in the look it is held in, for its slot's picture.
-	Gun: Source<TData.TGun?>,
-	GunAt: Source<number>,
 	Weapon: TWeaponUpgrade,
 	Vital: THealthUpgrade,
 	-- The class's abilities, in slot order, and its ultimate; and the class they are (its id), set after their names,
@@ -725,7 +725,7 @@ export type THudState = {
 		Press: (relicId: number) -> (),
 		HasOpened: boolean,
 	},
-	-- The hotbar's slots after the gun's (AbilityController.Charges): the abilities bought at the stall in its order (the
+	-- The bought abilities' row (AbilityController.Charges): the abilities bought at the stall in its order (the
 	-- newest last) and the copies stacked in each, when one last came in, the slot it went to and where from on the
 	-- screen (design px; nil: nowhere) and how big its model stood there (its longest side, design px; nil: it had none), the last cast, when and from which slot, and the last press refused and on which.
 	Charges: {
@@ -751,15 +751,13 @@ export type THudState = {
 	-- The squadmates down, for a player standing (the chips by the boss strip, and HEAL ALL as REVIVE ALL).
 	Downed: Source<{ Player }>,
 	-- The bindings the HUD draws caps for, the player's own.
-	Keys: { Skip: TKey, Upgrade: TKey, Health: TKey, Gun: TKey, Charges: { TKey } },
-	-- The same on a pad, and the two that turn the hotbar.
+	Keys: { Skip: TKey, Upgrade: TKey, Health: TKey, Charges: { TKey } },
+	-- The same on a pad.
 	PadKeys: {
 		Skip: TKey,
 		AutoSkip: TKey,
 		Upgrade: TKey,
 		Health: TKey,
-		Previous: TKey,
-		Next: TKey,
 		Charges: { TKey },
 	},
 

@@ -46,7 +46,7 @@ end
 
 -- Where a line over the HUD stands: its lowest edge in screen px over the screen's bottom.
 local function overGold(): number
-	return math.round(Theme.HudScale(screenSize().Y) * (Gold.HEIGHT + hudLine.Raised + hudLine.OVER_GOLD))
+	return math.round(Theme.HudScale(screenSize().Y) * (Gold.Top() + hudLine.OVER_GOLD))
 end
 
 -- A line over the HUD came in with its top `top` screen px over the screen's bottom, or went (nil).

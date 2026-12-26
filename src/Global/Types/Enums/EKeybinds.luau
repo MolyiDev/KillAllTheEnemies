@@ -23,14 +23,9 @@ return table.freeze({
 	Emotes = "Emotes",
 	SkipScene = "SkipScene",
 	Squad = "Squad",
-	-- The hotbar's slots after the gun's, in order: the abilities bought at the trader robot's stall, cast at once.
+	-- The bought abilities' slots, in order: from the trader robot's stall, cast at once. (UseChargeFour to UseChargeNine
+	-- were saved until 2026-12-26: names not to be used again.)
 	UseCharge = "UseCharge",
 	UseChargeTwo = "UseChargeTwo",
 	UseChargeThree = "UseChargeThree",
-	UseChargeFour = "UseChargeFour",
-	UseChargeFive = "UseChargeFive",
-	UseChargeSix = "UseChargeSix",
-	UseChargeSeven = "UseChargeSeven",
-	UseChargeEight = "UseChargeEight",
-	UseChargeNine = "UseChargeNine",
 })

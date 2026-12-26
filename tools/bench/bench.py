@@ -354,6 +354,12 @@ def phone_run(label, with_dumps, catch=False):
                     print(f"DISCONNECTED (code {cut[1]}) in {case}: stopped here", flush=True)
                     is_cut = True
                     break
+                # Said with no code when the account joins from somewhere else: most likely the user, playing.
+                gone = re.search(r"Client has been disconnected with reason: (.+)", line)
+                if gone and start:
+                    print(f"DISCONNECTED ({gone[1].strip()}) in {case}: stopped here", flush=True)
+                    is_cut = True
+                    break
                 # The phone's own cap on the game's frames (SurfaceFlinger's word for it): 60 with none.
                 cap = re.match(r"DFS = (\d+)", line)
                 if cap and start and int(cap[1]) < 60:

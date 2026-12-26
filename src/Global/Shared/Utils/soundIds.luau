@@ -4430,4 +4430,5 @@ return table.freeze({
 	["Bosses/TRexStory/FirstRoar"] = 108658859563809,
 	["Bosses/TRexStory/DrawsAir"] = 122323670413202,
 	["Bosses/TRexStory/RoarBelow"] = 98088214979921,
+	["Bosses/TRexStory/BitesThrough"] = 116510861523099,
 } :: { [string]: number })

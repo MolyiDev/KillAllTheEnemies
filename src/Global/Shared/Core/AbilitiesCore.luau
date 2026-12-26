@@ -47,12 +47,12 @@ for _, class in DataCore.Classes.Every do
 	shardCosts[class] = LoadoutCore.LevelShards(worth, kinds, SHARD_TIME_SHARE, SHARD_LEAST)
 end
 
--- The hotbar's slots after the gun's: an ability bought at the trader robot's stall each (any class's, each copy cast
--- once and never for Gold), its copies stacked in its slot up to MOST_COPIES, in the order they were bought, the last
--- copy cast closing its gap. On the wire the first is CHARGED_SLOT, past any class's slots, and the next ones follow it
--- (ChargeIndex); the hotbar holds ten with the gun.
+-- The bought abilities' slots: one from the trader robot's stall each (any class's, each copy cast once and never for
+-- Gold), its copies stacked in its slot up to MOST_COPIES, in the order they were bought, the last copy cast closing
+-- its gap. On the wire the first is CHARGED_SLOT, past any class's slots, and the next ones follow it (ChargeIndex).
+-- Three different ones at most (the user's, 2026-12-26: a choice, and a row a phone has room for under the Gold).
 AbilitiesCore.CHARGED_SLOT = 9
-AbilitiesCore.MOST_CHARGES = 9
+AbilitiesCore.MOST_CHARGES = 3
 AbilitiesCore.MOST_COPIES = 99
 -- A charge cast is held off the next one this long: a double press spends one.
 AbilitiesCore.CHARGE_GAP = 0.6
@@ -68,7 +68,7 @@ end
 -- Each ability's copy at each level above the first, made on first ask.
 local leveled: { [TData.TAbility]: { [number]: TData.TAbility } } = {}
 
--- The slot on the wire that casts the bought ability at `index` (1 beside the gun), and back (nil for a class's slot).
+-- The slot on the wire that casts the bought ability at `index` (1 the first), and back (nil for a class's slot).
 function AbilitiesCore.ChargeSlot(index: number): number
 	return AbilitiesCore.CHARGED_SLOT + index - 1
 end
@@ -78,7 +78,7 @@ function AbilitiesCore.ChargeIndex(slot: number): number?
 	return if index >= 1 and index <= AbilitiesCore.MOST_CHARGES then index else nil
 end
 
--- Whether a hotbar holding `abilities` (its bought slots, `counts` copies in each) has room for one more of the ability
+-- Whether a player holding `abilities` (its bought slots, `counts` copies in each) has room for one more of the ability
 -- `abilityId`: on its stack, or in a free slot.
 function AbilitiesCore.HasRoomFor(abilities: { TData.TAbility }, counts: { number }, abilityId: number): boolean
 	for index, bought in abilities do

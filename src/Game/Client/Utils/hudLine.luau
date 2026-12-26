@@ -1,7 +1,7 @@
 -- The line GOOBER says over the HUD (DialogueController's, out of a scene) stands over the Gold counter, and the toast
 -- under the crosshair (HudController/Toast) rises out of its way while it is up: where its top stands is kept here for
--- both, in px at 1080 (under the HUD's scale) over the screen's bottom, and what stands between it and the counter. The
--- potions banner (MutationController) stands there too: it comes once neither is up, and the next toast waits for it.
+-- both, in px at 1080 (under the HUD's scale) over the screen's bottom. The potions banner (MutationController) stands
+-- there too: it comes once neither is up, and the next toast waits for it.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
@@ -18,8 +18,6 @@ local hudLine = {}
 
 -- Px at 1080 between the Gold counter's top (its brackets' included) and the line's lowest edge.
 hudLine.OVER_GOLD = 18
--- And what is on the counter under the line, its gap with it: the first-person health bar (Hotbar writes it), or 0.
-hudLine.Raised = 0
 -- When the toast up has gone (UiClock; HudController's), whether the potions banner is up, and a toast that cannot wait
 -- for it (a weapon just bought) asking it to go.
 hudLine.ToastUntil = -math.huge

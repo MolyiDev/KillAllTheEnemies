@@ -4425,3 +4425,4 @@ Bosses/TRexStory/CrystalsGoIn|rbxassetid://86396871417338|1.901|1|Effects|
 Bosses/TRexStory/FirstRoar|rbxassetid://108658859563809|1.8228|1|Effects|
 Bosses/TRexStory/DrawsAir|rbxassetid://122323670413202|0.8027|1|Effects|
 Bosses/TRexStory/RoarBelow|rbxassetid://98088214979921|1.9317|1|Effects|
+Bosses/TRexStory/BitesThrough|rbxassetid://116510861523099|1.8121|1|Effects|

@@ -48,8 +48,9 @@ export type TCall = {
 }
 
 export type TSpotlight = {
-	-- Lights `target`, ringed in `color`, `call` beside it.
-	Focus: (target: TTarget, color: Color3, call: TCall?) -> (),
+	-- Lights `target`, ringed in `color`, `call` beside it. With words close by, the ring reaches no further out of it than
+	-- `room` px at 1080.
+	Focus: (target: TTarget, color: Color3, call: TCall?, room: number?) -> (),
 	-- Points at `target` in `color` with nothing else touched: the arrow on its `side`, pointing at it, clear of `clear`
 	-- px at 1080 beside it (a bar the HUD draws there).
 	Point: (target: TTarget, color: Color3, side: TSide, clear: number?) -> (),
@@ -85,6 +86,8 @@ local Tune = table.freeze({
 	WORLD_HOLE = 220,
 	PAD = 10,
 	RING = 4,
+	-- The most the ring grows as it breathes, over the pad; a third of it at the least.
+	BREATH = 6,
 	RING_PULSE_HZ = 2.2,
 	DOT = 8,
 	DOT_GAP = 22,
@@ -620,6 +623,8 @@ function Spotlight.New(order: number): TSpotlight
 	local pointedAt, pointClear = 0, 0
 	local lineFrom: GuiObject? = nil
 	local iris = spring(Tune.IRIS_HZ, Tune.IRIS_DAMPING)
+	-- How far out of the target the ring may reach, its breath and all, px at 1080 (Focus).
+	local ringRoom = math.huge
 	local urgent = spring(Tune.URGENT_HZ, Tune.URGENT_DAMPING)
 	local isLeaving = false
 	local isStepping = false
@@ -665,7 +670,9 @@ function Spotlight.New(order: number): TSpotlight
 			end
 		end
 
-		local pad = Tune.PAD * unit * scale
+		local thickness = math.max(2, math.round(Tune.RING * unit * scale))
+		local most = math.max(ringRoom * unit - thickness, 0)
+		local pad = math.min(Tune.PAD * unit * scale, math.max(most - Tune.BREATH * unit * scale, 0))
 		local tightPosition = lastPosition - Vector2.new(pad, pad)
 		local tightSize = lastSize + Vector2.new(pad, pad) * 2
 		local share = math.clamp(iris.X, 0, 1.1)
@@ -681,7 +688,7 @@ function Spotlight.New(order: number): TSpotlight
 
 		-- The ring breathes and the hole with it: both draw out from one box, so the dim's edge stays under the ring.
 		local pulse = 0.5 + 0.5 * math.sin(clock * Tune.RING_PULSE_HZ * math.pi * 2)
-		local grow = (2 + 4 * pulse) * unit * scale
+		local grow = math.min(Tune.BREATH * (1 + 2 * pulse) / 3 * unit * scale, most)
 		local boxPosition = UDim2.fromOffset(math.round(position.X - grow), math.round(position.Y - grow))
 		local boxSize = UDim2.fromOffset(math.round(size.X + grow * 2), math.round(size.Y + grow * 2))
 		hole.Position, hole.Size = boxPosition, boxSize
@@ -698,7 +705,7 @@ function Spotlight.New(order: number): TSpotlight
 		local dimShare = if isGliding then 1 else math.clamp(share, 0, 1)
 		dim.Transparency = if side then 1 else 1 - (1 - Tune.DIM_TRANSPARENCY) * dimShare
 		ringStroke.Color = color:Lerp(WHITE, pulse * 0.5)
-		ringStroke.Thickness = math.max(2, math.round(Tune.RING * unit * scale))
+		ringStroke.Thickness = thickness
 		ringStroke.Transparency = 1 - math.clamp(share, 0, 1)
 		if side then
 			local ink = math.max(1, math.round(Tune.RING * unit * 0.6))
@@ -856,8 +863,9 @@ function Spotlight.New(order: number): TSpotlight
 	end
 
 	return {
-		Focus = function(next: TTarget, nextColor: Color3, nextCall: TCall?)
+		Focus = function(next: TTarget, nextColor: Color3, nextCall: TCall?, room: number?)
 			side = nil
+			ringRoom = room or math.huge
 			hole.Visible, arrow.Visible, ringInk.Visible = true, false, false
 			inkDots(false)
 			focus(next, nextColor, nextCall)
@@ -865,6 +873,7 @@ function Spotlight.New(order: number): TSpotlight
 		Point = function(next: TTarget, nextColor: Color3, nextSide: TSide, clear: number?)
 			side = nextSide
 			pointedAt, pointClear = clock, clear or 0
+			ringRoom = math.huge
 			hole.Visible, ringInk.Visible = false, true
 			inkDots(true)
 			-- One picture for every side, turned: the icons' ArrowUp is another shape, and read as another arrow.

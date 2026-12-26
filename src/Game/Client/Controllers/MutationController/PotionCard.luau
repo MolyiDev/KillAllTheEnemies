@@ -10,6 +10,7 @@ local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local BurstCard = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.BurstCard)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
+local HeldPictures = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.HeldPictures)
 local Icons = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Icons)
 local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
@@ -345,23 +346,15 @@ function PotionCard.AddSounds(score: uiSounds.TScore, plan: TPlan, at: number)
 	end
 end
 
--- Draws every picture `told` is told with in `holder`, too faint and small to see, for as long as they are kept: the engine
--- has a picture ready only while something on the screen draws it (fetched ahead and let go, or held by a hidden label, the
--- opened bottle was missing for its first 0.4 s: measured in Studio, 2026-12-26).
-function PotionCard.Hold(told: TTold, holder: Instance): { ImageLabel }
-	local seen, labels = {}, {}
+-- The width its icons' pages are held at (HeldPictures.Hold): the bottle is the card's biggest, a fourth of its page.
+local HELD = 512
+
+-- Every picture `told` is told with, made ready before its turn (UI/HeldPictures).
+function PotionCard.Hold(told: TTold): { ImageLabel }
+	local images = {}
 	local function add(name: string)
 		local picture = Icons.Pictures[name]
-		if not picture or seen[picture.Image] then return end
-		seen[picture.Image] = true
-		local label = Instance.new("ImageLabel")
-		-- Over a px whatever the HUD's scale: under one it may not be drawn at all.
-		label.Size = UDim2.fromOffset(4, 4)
-		label.BackgroundTransparency = 1
-		label.ImageTransparency = 0.99
-		label.Image = picture.Image
-		label.Parent = holder
-		table.insert(labels, label)
+		if picture then table.insert(images, picture.Image) end
 	end
 	for _, drunk in told.List do
 		local potion = DataCore.Potions.ById[drunk.Recipe]
@@ -374,22 +367,7 @@ function PotionCard.Hold(told: TTold, holder: Instance): { ImageLabel }
 		end
 	end
 
-	return labels
-end
-
--- Whether every picture held is ready to be drawn.
-function PotionCard.IsReady(labels: { ImageLabel }): boolean
-	for _, label in labels do
-		if not label.IsLoaded then return false end
-	end
-	return true
-end
-
-function PotionCard.LetGo(labels: { ImageLabel })
-	for _, label in labels do
-		label:Destroy()
-	end
-	table.clear(labels)
+	return HeldPictures.Hold(images, HELD)
 end
 
 -- How full a step's bottle is at `now`, 1 to 0, a gulp at a time.

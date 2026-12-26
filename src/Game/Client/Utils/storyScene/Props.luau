@@ -17,8 +17,8 @@ local Props = {}
 local PARK = Piece.PARK
 
 local Tune = table.freeze({
-	-- A crystal's glow is rounded to this; finer in a scene with no more than FEW of them alight, where one close to the
-	-- lens is seen to step.
+	-- A crystal's glow is rounded to this; finer in a scene with no more than FEW of them alight besides what is IsKept,
+	-- where one close to the lens is seen to step.
 	SHINE_STEP = 0.25,
 	FEW = 12,
 	FEW_SHINE_STEP = 0.04,
@@ -231,7 +231,13 @@ function Props.New(data: Types.TScene, holder: Folder, pace: () -> ()): TProps
 		if not first then continue end
 		-- Of many alike, some of the smaller ones.
 		local size = first.Part.Size
-		if isFew and #looks == 1 and math.max(size.X, size.Y, size.Z) < Tune.SMALL and #(data.Props or {}) > 40 then
+		if
+			isFew
+			and not one.IsKept
+			and #looks == 1
+			and math.max(size.X, size.Y, size.Z) < Tune.SMALL
+			and #(data.Props or {}) > 40
+		then
 			small += 1
 			if small % leftOut == 0 then
 				first.Part:Destroy()
@@ -248,7 +254,7 @@ function Props.New(data: Types.TScene, holder: Folder, pace: () -> ()): TProps
 			IsStill = false,
 			IsGone = false,
 		})
-		if one.Shine then
+		if one.Shine and not one.IsKept then
 			alight += 1
 		end
 		pace()

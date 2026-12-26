@@ -523,6 +523,7 @@ the client is told by one message, `Missions.StoryScene` (the scene, the boss's 
   none of it while a scene plays (each was filmed on bare ground). Rescue Bravo's hole stands open from the landing until he comes (`boreHoles.Stand`; the
   player's walls are `holeWalls`, the crowd's `Kinds/Bravo`'s `denNodes`), then filled and low like every hole that is fought over. In both his missions the
   stall and its pods are set up off all of it (`StoryScenesCore.ShopBy`: the one place on the dig with room; his bones lay in the shop before).
+  Mission 4's opening leaves its broken floor and its hole closed (2026-12-26): a hole stands open only where `StoryScenesCore.HoleOn` has one. The ground is made ahead (`storyRemains.Prepare`, a thousandth of a second a frame once the map is in) and laid one thing a frame.
 - **What a mission stands on the map stands in its opening**: `TMissionKind.Lay`, before the scene and again as the run begins (Bravo's crystals; the scene's
   stage, its trail and its dead are laid clear of them). The other scenes hide it (`MissionsController.SetHidden`).
 - **An entrance** is `BossIntroService.Arrive`'s, in place of `Bosses.Intro`: the boss stands where the scene ends,
@@ -1105,15 +1106,15 @@ own yet): GOOBER's shop at every rest after a boss.
   `AbilityController.Arrival`** (its `Charges` comes just before `Bought`) and let go with its model's size, so its picture starts as big as the model
   stood (`Charges.FromSize`) and the model waits for the HUD's next step (`UiClock.HasStepped`: a phone's HUD draws 24 times a second). Bought by
   somebody else, it is the pod's orb: each player's vases are their own. A stall that closes hands over whatever was still in the air.
-- **The hotbar's bought abilities** (the user's, 2026-12-19: a slot an ability, never different ones stacked in one, and
+- **The bought abilities' row** (the user's, 2026-12-19: a slot an ability, never different ones stacked in one, and
   copies of the same one stacked in its slot with an `xN` tag; `AbilitiesCore.CHARGED_SLOT` on, `HudController/Charges`):
-  up to nine abilities after the gun's slot, ten slots with it, `MOST_COPIES` (99) on a stack, any class's abilities at
-  the buyer's own level of them, in the order bought, each copy cast once, free and with no cooldown but a 0.6 s gap, on
-  its slot's own keybind (`UseCharge` to `UseChargeNine`: 2 to 0; a pad's RB casts the first, where the hotbar's turn
-  was, so R2 keeps firing) or a tap. Room is `AbilitiesCore.HasRoomFor` on both sides (the stall's HOTBAR FULL, the
-  chest's pick). A stack's last copy cast closes the gap, so the slots after it move a key down; the row, the gun with it, stays centred
-  (`Charges.Spread`, `Hotbar.GunSlotAt`) and past seven slots they shrink alike to stay inside 1,200 design px, clear
-  of a phone's thumbstick and jump button. On the wire slot `CHARGED_SLOT + i - 1` casts the i-th, and the client waits
+  **three different abilities at most** (`MOST_CHARGES`, the user's, 2026-12-26; nine before), `MOST_COPIES` (99) on a
+  stack, any class's abilities at the buyer's own level of them, in the order bought, each copy cast once, free and with
+  no cooldown but a 0.6 s gap, on its slot's own keybind (`UseCharge` to `UseChargeThree`: 1 to 3; a pad's RB casts the
+  first, so R2 keeps firing) or a tap. Room is `AbilitiesCore.HasRoomFor` on both sides (the stall's ABILITIES FULL, the
+  chest's pick). A stack's last copy cast closes the gap, so the slots after it move a key down; the row stays centred.
+  **The gun has no slot** (it is seen in hand and nothing is ever equipped): a bought one flies to the hands
+  (`state.Weapon.HandAt`). On the wire slot `CHARGED_SLOT + i - 1` casts the i-th, and the client waits
   for the server's `Charges` after a cast before its next (one second at most), so an index always names the slot it saw.
   Never empowered by an ultimate. A press of any of them while the last one's cast is out is its kind's (Recast), and
   `Wants` (the Ghost Axe's slam) reaches it as a slot's does. Gone with the run.

@@ -4,6 +4,7 @@
 -- reveals, the whole tutorial scene by scene, the squad's fall and its way home.
 local ContentProvider = game:GetService("ContentProvider")
 local Players = game:GetService("Players")
+local ProximityPromptService = game:GetService("ProximityPromptService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local Workspace = game:GetService("Workspace")
@@ -28,6 +29,9 @@ local Goods = require(script.Parent.Parent.Controllers.StallController.Goods)
 local StationController = require(script.Parent.Parent.Controllers.StationController)
 local StoryScenesController = require(script.Parent.Parent.Controllers.StoryScenesController)
 local TutorialController = require(script.Parent.Parent.Controllers.TutorialController)
+local WeaponRunController = require(script.Parent.Parent.Controllers.WeaponRunController)
+local goalGuide = require(script.Parent.Parent.Utils.goalGuide)
+local megaDrillShow = require(script.Parent.Parent.Utils.megaDrillShow)
 local missionDusk = require(script.Parent.Parent.Utils.missionDusk)
 local Network = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Network)
 local NetworkMeta = require(StarterPlayer.StarterPlayerScripts.GlobalClient.NetworkMeta)
@@ -39,9 +43,11 @@ local StoryScenesCore = require(ReplicatedStorage.Shared.Core.StoryScenesCore)
 local StallCore = require(ReplicatedStorage.Shared.Core.StallCore)
 local TutorialCore = require(ReplicatedStorage.Shared.Core.TutorialCore)
 local PodCore = require(ReplicatedStorage.Shared.Core.PodCore)
+local hudLocks = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.hudLocks)
 local bravoHug = require(ReplicatedStorage.Shared.Utils.bravoHug)
 local bravoOut = require(ReplicatedStorage.Shared.Utils.bravoOut)
 local breakerTune = require(ReplicatedStorage.Shared.Utils.breakerTune)
+local megaDrillTune = require(ReplicatedStorage.Shared.Utils.megaDrillTune)
 local CommandTypes = require(ReplicatedStorage.Types.CommandTypes)
 local TData = require(ReplicatedStorage.Types.TData)
 local EDapLuck = require(ReplicatedStorage.Types.Enums.EDapLuck)
@@ -123,6 +129,18 @@ local Tune = table.freeze({
 	BOTTLE_AWAY = 4,
 	TABLE_AWAY = 4,
 	PAY_SECONDS = 4,
+	-- A new player's buttons, one at a time from this wave (all but the last are due by it), and how long they are given.
+	LESSONS_WAVE = 6,
+	LESSONS_SECONDS = 45,
+	-- Under what NUKE ALL asks at: no line comes while it does.
+	LESSONS_CROWD = 15,
+	-- More bodies than NUKE ALL asks to be bought over.
+	NUKE_CROWD = 60,
+	-- A held prompt let go this soon was tapped.
+	TAP_SECONDS = 0.1,
+	-- How far into the drill's ring its guard stands, and how long.
+	IN_RING = 0.6,
+	RING_SECONDS = 15,
 	-- What an event's card counts up.
 	CARD_GOLD = 5000,
 	CARD_GEMS = 25,
@@ -607,6 +625,76 @@ local function addUltimate(cases: { Types.TCase })
 	end)
 end
 
+-- The HUD's own words to a player in a fight: a first run's buttons coming in one at a time with GOOBER's line on each
+-- (Lessons), the next gun told of under the crosshair as the Gold covers it (ReadyTag), and NUKE ALL asking to be bought
+-- over a crowd and leaving with it.
+local function addAsks(cases: { Types.TCase })
+	local BUTTONS: { hudLocks.TName } = { "Health", "Ability2", "Skip", "Ultimate", "AutoSkip", "GoldPacks" }
+	local came, fewest = 0, #BUTTONS
+	local function countCame(): number
+		local count = 0
+		for _, name in BUTTONS do
+			if hudLocks.Shown(name) then
+				count += 1
+			end
+		end
+		return count
+	end
+	add(cases, "hud/first run", function()
+		came, fewest = 0, #BUTTONS
+		local why = emptied()
+		if why then return why end
+		Kit.Command(`wave {Tune.LESSONS_WAVE}`)
+		Kit.Command("nextwave")
+		task.wait(1)
+		return crowded(Tune.LESSONS_CROWD)
+	end, {
+		{ Name = "before", Seconds = 5 },
+		{ Name = "all but its own hidden", Seconds = 1.5, Run = command("lessons") },
+		{
+			Name = "one at a time",
+			Seconds = Tune.LESSONS_SECONDS,
+			Each = function()
+				came = countCame()
+				fewest = math.min(fewest, came)
+			end,
+		},
+	}, function()
+		Kit.Command("lessons off")
+		Kit.Command("enemy clear")
+	end)
+	cases[#cases].IsUp = function(): boolean
+		return fewest < #BUTTONS
+	end
+	cases[#cases].Note = function()
+		return { Fewest = fewest, ButtonsCame = came }
+	end
+
+	-- Bought, the next one is offered, and is told of as soon as its card has dealt it in.
+	local boughtAt = 0
+	add(cases, "hud/next gun", function()
+		local why = atCrowd()
+		if why then return why end
+		if not WeaponRunController.Offer() then return "no gun left to buy" end
+		boughtAt = WeaponRunController.BoughtAt
+		Kit.Command(`gold {Tune.GOLD}`)
+		return nil
+	end, {
+		{ Name = "before", Seconds = 4 },
+		{ Name = "bought, the next told", Seconds = 9, Run = WeaponRunController.Upgrade },
+	})
+	cases[#cases].Note = function()
+		return { Bought = WeaponRunController.BoughtAt > boughtAt }
+	end
+
+	add(cases, "hud/nuke asks", emptied, {
+		{ Name = "before", Seconds = 4 },
+		{ Name = "crowd in", Seconds = 5, Run = command(`horde {Tune.NUKE_CROWD}`) },
+		{ Name = "asked", Seconds = 5 },
+		{ Name = "crowd gone", Seconds = 4, Run = command("enemy clear") },
+	})
+end
+
 -- The bosses this map can bring: its own, its missions' and the tutorial's.
 local function bossesHere(): { [number]: boolean }
 	local mapName = MatchController.MapName
@@ -983,12 +1071,34 @@ local function bravoSteps(): { Types.TPhase }
 	return steps
 end
 
+-- In the drill's ring with a gun, as its guard stands: it fills by that alone, and digs monsters up while it is quiet.
+local ringFuel = 0
+local function guardDrill()
+	ringFuel = megaDrillShow.Bar.Places[1].Health
+	local at, root = goalGuide.Place(), Kit.Root()
+	if not at or not root then return end
+	local out = (root.Position - at) * Vector3.new(1, 0, 1)
+	local way = if out.Magnitude > 0.1 then out.Unit else Vector3.zAxis
+	local from = at + way * megaDrillTune.RING * Tune.IN_RING + Vector3.new(0, Tune.STAND, 0)
+	Kit.Stand(CFrame.lookAt(from, Vector3.new(at.X, from.Y, at.Z)))
+	Kit.Trigger(true)
+end
+
 -- What a mission's stage is put through beside its coming, by its console word; one with none here is only ended.
 local STAGE_DONE: Types.TPhase = { Name = "done", Seconds = 5, Run = command("mission next") }
 local MISSION_STEPS: { [string]: { Types.TPhase } } = {
 	bravo = bravoSteps(),
 	drill = {
-		{ Name = "fuelled", Seconds = 4, Run = command("mission fuel") },
+		{ Name = "guarded in its ring", Seconds = Tune.RING_SECONDS, Run = guardDrill },
+		{
+			Name = "fuelled",
+			Seconds = 4,
+			Run = function()
+				ringFuel = megaDrillShow.Bar.Places[1].Health - ringFuel
+				Kit.Trigger(false)
+				task.spawn(Kit.Command, "mission fuel")
+			end,
+		},
 		{ Name = "breaks down", Seconds = 6, Run = command("mission down") },
 		STAGE_DONE,
 	},
@@ -1058,7 +1168,7 @@ local function addMissions(cases: { Types.TCase })
 			return stagesCame > 0
 		end
 		cases[#cases].Note = function()
-			return { StagesCame = stagesCame, Done = MissionsController.State.Done }
+			return { StagesCame = stagesCame, Done = MissionsController.State.Done, RingFuel = ringFuel }
 		end
 	end
 end
@@ -1201,6 +1311,31 @@ local function addPlaces(cases: { Types.TCase })
 		{ Name = "bare", Seconds = 2, Each = Kit.Spin(0.25) },
 		{ Name = "grow back", Seconds = 5, Run = command("crystals grow") },
 	}, command("crystals grow"))
+end
+
+-- The prompt on the screen, the last of them to come up; nil with none.
+local promptUp: ProximityPrompt? = nil
+ProximityPromptService.PromptShown:Connect(function(prompt: ProximityPrompt)
+	promptUp = prompt
+end)
+ProximityPromptService.PromptHidden:Connect(function(prompt: ProximityPrompt)
+	if promptUp == prompt then promptUp = nil end
+end)
+local wasTapped = false
+
+-- The held prompt on the screen only tapped, three times over: it says HOLD TO BUY (PromptController).
+local function tapPrompt()
+	wasTapped = false
+	for _ = 1, 3 do
+		local prompt = promptUp
+		if prompt and prompt.HoldDuration > 0 then
+			prompt:InputHoldBegin()
+			task.wait(Tune.TAP_SECONDS)
+			prompt:InputHoldEnd()
+			wasTapped = true
+		end
+		task.wait(1)
+	end
 end
 
 -- What the rest's stall was paid for, by its name (the note: a refused one shows nothing), and whether its potion got to the body's hand (its case's note: refused by the server, the phase shows nothing).
@@ -1404,6 +1539,13 @@ local function addRun(cases: { Types.TCase })
 		{ Name = "pods", Seconds = 12, Run = command("rest") },
 		{ Name = "stall", Seconds = 8, Each = Kit.Spin(0.125) },
 		{ Name = "potion taken", Seconds = 9, Run = takePotion, Each = watchPotion },
+		{
+			Name = "relic only tapped",
+			Seconds = 5,
+			Run = function()
+				takeFrom(StallCore.EStands.Relics, 1, tapPrompt)
+			end,
+		},
 		{ Name = "relic bought", Seconds = 5, Run = buy("Relic", StallCore.EStands.Relics) },
 		{ Name = "card bought", Seconds = 5, Run = buy("Card", StallCore.EStands.Cards) },
 		{ Name = "ability bought", Seconds = 5, Run = buy("Ability", StallCore.EStands.Abilities) },
@@ -1419,7 +1561,7 @@ local function addRun(cases: { Types.TCase })
 		},
 	})
 	cases[#cases].Note = function()
-		return { PotionTaken = isPotionTaken, Paid = table.clone(paidFor) }
+		return { PotionTaken = isPotionTaken, Tapped = wasTapped, Paid = table.clone(paidFor) }
 	end
 	for _, kind in Kit.Words(CommandTypes.abuseKind) do
 		if kind == "stop" then continue end
@@ -1638,6 +1780,7 @@ function Cases.Build(): { Types.TCase }
 	addParts(cases)
 	addTurns(cases)
 	addUltimate(cases)
+	addAsks(cases)
 	Common.Guns(cases, atCrowd, function(word: string)
 		Kit.Command(`weapon give {word}`)
 	end)

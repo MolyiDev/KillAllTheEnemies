@@ -13,6 +13,7 @@
 -- moving, writing only what changed. The words are translated here (UI/Translate's T: cut into letters, the engine's
 -- own translation cannot reach them).
 local StarterPlayer = game:GetService("StarterPlayer")
+local Workspace = game:GetService("Workspace")
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
@@ -69,6 +70,8 @@ local Tune = table.freeze({
 	WAVE = 0.07,
 	WAVE_RATE = 5,
 	WAVE_PHASE = 0.55,
+	-- A bob of less than this many px of the screen (a phone's px are 3 of its own) is not seen.
+	WAVE_SEEN = 0.5,
 	ROCK = 3,
 	-- A hop: each letter jumps HOP of its size over HOP_SECONDS, HOP_STAGGER after the one before, its face HOP_LIFT
 	-- of it off its block at the top, growing HOP_GROW, flashing white. One asked while the last still rolls is let go,
@@ -177,7 +180,8 @@ export type TWords = {
 	Shake: () -> (),
 	-- Whether anything is drawn: shown, or still dropping out.
 	IsDrawn: () -> boolean,
-	-- Off the screen, as their owner says: a gesture under way is played out, then the wave rests till they are back.
+	-- Off the screen or too far for their wave to show (IsWaveSeen), as their owner says: a gesture under way is played
+	-- out, then the wave rests till they are back.
 	SetSeen: (isSeen: boolean) -> (),
 	Destroy: () -> (),
 }
@@ -212,6 +216,15 @@ local function faceColors(accent: Color3): ColorSequence
 		ColorSequenceKeypoint.new(0.51, accent:Lerp(WHITE, Tune.LOW_PALE)),
 		ColorSequenceKeypoint.new(1, accent:Lerp(WHITE, Tune.LOW_PALER)),
 	})
+end
+
+-- Whether the wave of letters `studs` tall shows on the screen from `distance` away. Resting, they cost nothing: a wave
+-- rewrites four labels a letter at every step.
+function WorldWords.IsWaveSeen(studs: number, distance: number): boolean
+	local view = Workspace.CurrentCamera
+	if not view then return true end
+	local perStud = view.ViewportSize.Y / (2 * math.tan(math.rad(view.FieldOfView) / 2) * math.max(distance, 1))
+	return Tune.WAVE * studs * perStud >= Tune.WAVE_SEEN
 end
 
 -- Words of `options.Size` px letters in Theme's display face, hidden until shown.

@@ -159,7 +159,7 @@ end
 
 -- The radio line, drawn under `parent` (a frame filling the screen), timed on `clock` (UiClock.Now); `placed` is told
 -- where a bare line's top stands in px over the screen's bottom whenever that changes (its lowest edge moves with what
--- it stands on: first person's health bar coming on), and nil as it goes, for what must make room for it. `sizeOf` is
+-- it stands on: the Gold stepping up over the bought abilities), and nil as it goes, for what must make room for it. `sizeOf` is
 -- the screen's size in px (`parent`'s own unless given).
 function Radio.New(
 	parent: GuiObject,

@@ -922,7 +922,7 @@ goes back into `guns.py`. It keys a gun by the pack's name (`Glock-19`, `M107`),
 
 | Gun | Piece | What it does |
 | --- | --- | --- |
-| Glock-19 | `Slide` (its top and both sights) | runs back 1.25 units over the barrel, which stays |
+| Glock-19 | `Slide` (its top and its sights) | runs back 1.25 units over the barrel, which stays |
 | Revolver | `Hammer`, `Cylinder` | the hammer tips back 35 degrees about its foot; the cylinder turns a quarter a shot and stays |
 | UZI, UMP45, M16, AK-47, SCAR, Dragunov, M249 SAW | `Bolt` (made: a handle each side of the receiver) | runs back 2 to 2.5 units |
 | M107 | `Barrel` (the barrel and its brake), `Bolt` | the barrel recoils 1.25 units into the handguard and comes home slowly |
@@ -935,7 +935,12 @@ goes back into `guns.py`. It keys a gun by the pack's name (`Glock-19`, `M107`),
   about the hinge; a scaled copy uses its own scaled attachments), timed by `gunAction.MOTIONS[name]`: snapped (thrown
   by the shot, coasts home), worked (eased both ways, its far end on the cycle sound), stepped (never comes home).
 - **A piece on its way home goes back out from where it is** (`From`), never from rest.
-- **The bolt handles are the only boxes added**, on BOTH sides: first person sees a gun's left side and top, so a
+- **Iron sights to aim down (2026-12-26)**: `guns.py`'s `drop` leaves out the pack's wedges, `sight_box` adds the posts
+  (`pack_paint.sight_face`: the front one's tip alight), `sight` is that tip, which `build_rbxm.luau` writes as the `Sight` attachment
+  (Viewmodel.md 9). The Rocket Launcher's are in its generator (`SIGHT`). A taller model changes `Hands` and `Barrel`: copy the bake's.
+  After the upload: `make_packs.py` and `wear_packs.luau`, `put.py` in all three places, then `Gold/` (its README; `choice.json` keeps the
+  gold guns' tips gold) with `paint_maps.py`, and the back fit. The ones before: `BlockyPack/versions/before_sights/`.
+- **The bolt handles are the only other boxes added**, on BOTH sides: first person sees a gun's left side and top, so a
   handle on the right alone would never be seen by its holder. Painted into empty texture by `bake.paint_added`.
 - **The left hand goes with the piece it holds** (`TGun.LeftHandOn`): first person moves the hand by the piece's
   transform, third person by `gunAction.Shift`.

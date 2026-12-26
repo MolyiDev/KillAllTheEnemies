@@ -25,6 +25,8 @@ export type TState = {
 	-- Design pixels from the middle to the edge of the gun's cone, and how far its last shot threw the corners out.
 	Spread: vide.Source<number>,
 	Kick: vide.Source<number>,
+	-- 0 to 1: a gun's sights stand in for the corners and the dot; its hits are still marked.
+	SightsUp: vide.Source<number>,
 	IsArmed: vide.Source<boolean>,
 	ArmedAt: vide.Source<number>,
 	IsOnTarget: vide.Source<boolean>,
@@ -145,6 +147,7 @@ function Crosshair.State(): TState
 		Unit = source(1),
 		Position = source(UDim2.new()),
 		IsVisible = source(true),
+		SightsUp = source(0),
 		Spread = source(0),
 		Kick = source(0),
 		IsArmed = source(false),
@@ -190,7 +193,7 @@ local function moving(state: TState): TMotion
 	return {
 		Shown = derive(function()
 			local t = armedT()
-			return if state.IsArmed() then math.min(t * 3, 1) else 1 - t
+			return (if state.IsArmed() then math.min(t * 3, 1) else 1 - t) * (1 - state.SightsUp())
 		end),
 		Reach = derive(function()
 			local t = armedT()
@@ -365,7 +368,7 @@ local function dot(into: TLayers, state: TState, motion: TMotion)
 		end,
 		motion.Face,
 		function()
-			return 1
+			return 1 - state.SightsUp()
 		end
 	)
 end

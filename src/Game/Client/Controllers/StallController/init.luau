@@ -640,7 +640,7 @@ local function onPress(good: Goods.TGood)
 	end
 	local charges = AbilityController.Charges
 	if good.Kind == "Ability" and not AbilitiesCore.HasRoomFor(charges.Abilities, charges.Counts, good.Id) then
-		refuse(good, Translate.Mark("HOTBAR FULL"))
+		refuse(good, Translate.Mark("ABILITIES FULL"))
 		return
 	end
 	setMood("Thinking")

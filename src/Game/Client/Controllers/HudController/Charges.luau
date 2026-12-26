@@ -1,9 +1,9 @@
 --!nonstrict
--- The hotbar's slots after the gun's (AbilityController.Charges, AbilitiesCore.CHARGED_SLOT on): an ability bought at
--- the trader robot's stall in each, its copies stacked on it (xN), cast by its key (2 to 0), a tap, or a pad's RB for
--- the first. A slot is its ability (vide's values: the record is one entry, AtLevel's copy cached), so it slides to a
--- new place rather than its picture swapping. The row, the gun's slot with it, stays centred (UI.md, "the hotbar's
--- bought abilities").
+-- The bought abilities' row, centred at the screen's bottom under the Gold (AbilityController.Charges,
+-- AbilitiesCore.CHARGED_SLOT on): an ability bought at the trader robot's stall in each slot, its copies stacked on it
+-- (xN), cast by its key (1 to 3), a tap, or a pad's RB for the first. The gun has no slot: it is seen in hand. A slot
+-- is its ability (vide's values: the record is one entry, AtLevel's copy cached), so it slides to a new place rather
+-- than its picture swapping (UI.md, "the hotbar's bought abilities").
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
@@ -24,12 +24,11 @@ local untrack = vide.untrack
 local Palette = Theme.Palette
 
 local Layout = table.freeze({
-	-- A slot at its biggest, a little smaller than the gun's (156) and level with its middle, GAP between any two.
-	SLOT = 128,
-	GAP = 20,
-	-- The whole row, the gun's slot in it, is never wider than this (design px): past it the bought slots shrink
-	-- alike (eight or nine of them).
-	WIDEST = 1200,
+	-- A slot, GAP between any two, and how far over the screen's bottom they end. No smaller: a phone draws 120 as 44
+	-- points, a finger's least.
+	SLOT = 120,
+	GAP = 16,
+	BOTTOM = 16,
 	KEY = 6,
 	KEY_SIZE = 30,
 	-- The picture's box as a share of the slot, one for every ability: each picture reaches 0.9 of its half along
@@ -63,8 +62,8 @@ local Arrive = table.freeze({
 	LIFT_SECONDS = 0.28,
 	LEAVE_SECONDS = 0.5,
 })
--- The row pushed: every slot standing in it (the gun's too) dips FLINCH px and settles over SECONDS as one comes or
--- goes, so it reads as shoved rather than re-laid out.
+-- The row pushed: every slot standing in it dips FLINCH px and settles over SECONDS as one comes or goes, so it reads
+-- as shoved rather than re-laid out.
 local Shove = table.freeze({
 	FLINCH = 4,
 	SECONDS = 0.22,
@@ -86,7 +85,7 @@ local Got = table.freeze({
 	HANDED_LEAST = 0.6,
 	HANDED_MOST = 4,
 	LAND_SECONDS = 0.5,
-	LAND_PUNCH = 0.24,
+	LAND_PUNCH = 0.16,
 	LAND_FLASH = 0.85,
 	ECHO = 24,
 	ECHO_SECONDS = 0.42,
@@ -102,8 +101,8 @@ local Used = table.freeze({
 	LIGHT = 0.75,
 	KEY_PRESS = 0.18,
 	KNOCK = 12,
-	RISE = 70,
-	GROW = 0.6,
+	RISE = 44,
+	GROW = 0.4,
 	POP = 0.3,
 })
 -- A stack's count knocked by LOSS as one is cast (a copy landing slams it in: Lettered).
@@ -142,14 +141,16 @@ local FLOOR_LIGHT = NumberSequence.new({
 	NumberSequenceKeypoint.new(1, 0),
 })
 
+-- The row's middle.
+local ROW = UDim2.new(0.5, 0, 1, -Layout.BOTTOM - Layout.SLOT / 2)
+
 local Charges = {}
 
 -- Seconds a copy is in the air to its slot.
 Charges.FLY = Got.FLY
 
--- How many bought slots the row is laid out for, sprung as one comes or goes (not whole while it moves): what the gun's
--- slot and these both place themselves by, each its own spring on the same count, so they move as one.
-function Charges.Spread(state: Types.THudState): () -> number
+-- How many slots the row is laid out for, sprung as one comes or goes (not whole while it moves).
+local function spreadOf(state: Types.THudState): () -> number
 	return Hand.Spring(function(): number
 		return #state.Charges.Abilities()
 	end, Spread.PERIOD, Spread.DAMPING)
@@ -157,7 +158,7 @@ end
 
 -- The dip (design px, down) of a slot standing in the row as it is pushed: Shove.FLINCH the moment the bought slots'
 -- count changes, settled by Shove.SECONDS. Derived, so at rest it holds 0 and nothing reading it is run again.
-function Charges.Flinch(state: Types.THudState): () -> number
+local function flinchOf(state: Types.THudState): () -> number
 	local count = derive(function(): number
 		return #state.Charges.Abilities()
 	end)
@@ -174,25 +175,9 @@ function Charges.Flinch(state: Types.THudState): () -> number
 	end
 end
 
--- A bought slot's side with the row laid out for `count` of them beside a gun's slot `gunSize` across.
-local function sideOf(count: number, gunSize: number): number
-	if count <= 0 then return Layout.SLOT end
-	return math.min(Layout.SLOT, (Layout.WIDEST - gunSize - count * Layout.GAP) / count)
-end
-
-local function rowWidth(count: number, gunSize: number): number
-	return gunSize + math.max(count, 0) * (Layout.GAP + sideOf(count, gunSize))
-end
-
--- The gun's slot's middle off the screen's centre line, with the row laid out for `count`.
-function Charges.GunOffset(count: number, gunSize: number): number
-	return math.round(gunSize / 2 - rowWidth(count, gunSize) / 2)
-end
-
--- Bought slot `index`'s middle off the screen's centre line, with the row laid out for `count`.
-local function slotOffset(index: number, count: number, gunSize: number): number
-	local side = sideOf(count, gunSize)
-	return math.round(gunSize - rowWidth(count, gunSize) / 2 + index * Layout.GAP + (index - 0.5) * side)
+-- Slot `index`'s middle off the screen's centre line, with the row laid out for `count`.
+local function slotOffset(index: number, count: number): number
+	return math.round((index - (math.max(count, 1) + 1) / 2) * (Layout.SLOT + Layout.GAP))
 end
 
 -- Where `ability` stands in `list`, or nil.
@@ -296,10 +281,8 @@ local function sweepLayer(
 	})
 end
 
--- What every slot reads of the row, worked out once for all of them: the gun's slot's middle and side first.
+-- What every slot reads of the row, worked out once for all of them.
 type TRow = {
-	At: UDim2,
-	GunSize: number,
 	Spread: () -> number,
 	-- The ability the last copy to come in was of, 0 to 1 through its flight in (1 with nowhere to fly from), and 0 to
 	-- 1 through `seconds` of the landing after it, and when it landed.
@@ -320,7 +303,7 @@ type TRow = {
 }
 
 -- `ability`'s slot, standing at `index` in the row (vide's values: a source, as it slides) while `present`, its
--- middle off the gun's slot's as the row lays it out. Returns it and how long it is kept once it has gone.
+-- middle where the row lays it out. Returns it and how long it is kept once it has gone.
 local function slot(
 	state: Types.THudState,
 	actions: Types.TActions,
@@ -331,7 +314,6 @@ local function slot(
 ): (Frame, number)
 	local charges = state.Charges
 	local now = state.Now
-	local at, gunSize = row.At, row.GunSize
 	local accent = AbilityColumn.AccentOf(ability.Kind)
 
 	local copies = derive(function(): number
@@ -411,7 +393,7 @@ local function slot(
 		Size = UDim2.fromOffset(Layout.SLOT, Layout.SLOT),
 		Visible = isDrawn,
 		Position = function()
-			if not isDrawn() then return at end
+			if not isDrawn() then return ROW end
 			local rise = Arrive.RISE * (1 - presence())
 			local dip = Used.DIP * Motion.Bump(used())
 			local lift = Arrive.LIFT * Motion.Bump(leaving())
@@ -419,14 +401,13 @@ local function slot(
 			local jolt = if row.DeniedAbility() == ability
 				then JOLT * Motion.Shake(row.Denied(), charges.DeniedAt())
 				else 0
-			local x = slotOffset(slide(), row.Spread(), gunSize)
-			return at + UDim2.fromOffset(x + math.round(jolt), math.round(rise + dip + flinch - lift))
+			local x = slotOffset(slide(), row.Spread())
+			return ROW + UDim2.fromOffset(x + math.round(jolt), math.round(rise + dip + flinch - lift))
 		end,
 		create("UIScale")({
 			Scale = function()
 				if not isDrawn() then return 0 end
-				local side = sideOf(row.Spread(), gunSize) / Layout.SLOT
-				return side * math.max(presence(), 0) * (hand.Scale() + Got.LAND_PUNCH * landed())
+				return math.max(presence(), 0) * (hand.Scale() + Got.LAND_PUNCH * landed())
 			end,
 		}),
 		SlotFrame.Round(Layout.HELD_OUTSET, 0.09, { Name = "Held" }),
@@ -584,13 +565,12 @@ local function slot(
 	return card, Arrive.LEAVE_SECONDS
 end
 
--- The row's slots after the gun's, whose slot's middle is `at` and side `gunSize`: `state.Charges` drawn,
--- `actions.CastCharge` on a press or a tap.
-function Charges.Build(state: Types.THudState, actions: Types.TActions, at: UDim2, gunSize: number): { Instance }
+-- The row: `state.Charges` drawn, `actions.CastCharge` on a press or a tap.
+function Charges.Build(state: Types.THudState, actions: Types.TActions): { Instance }
 	local charges = state.Charges
 	local now = state.Now
 
-	local spread = Charges.Spread(state)
+	local spread = spreadOf(state)
 	-- What the last copy in, the last cast and the last refusal were on, as the slots stood then (the server's word on
 	-- a cast comes after the press; the HUD sets the list before it stamps).
 	local gotAbility = derive(function(): TData.TAbility?
@@ -615,7 +595,7 @@ function Charges.Build(state: Types.THudState, actions: Types.TActions, at: UDim
 	local usedOffset = derive(function(): number
 		charges.UsedAt()
 		return untrack(function()
-			return slotOffset(charges.UsedIndex(), spread(), gunSize)
+			return slotOffset(charges.UsedIndex(), spread())
 		end)
 	end)
 
@@ -645,8 +625,6 @@ function Charges.Build(state: Types.THudState, actions: Types.TActions, at: UDim
 		return math.clamp(usedFor() / Used.SECONDS, 0, 1)
 	end
 	local row: TRow = {
-		At = at,
-		GunSize = gunSize,
 		Spread = spread,
 		GotAbility = gotAbility,
 		Flight = flight,
@@ -664,13 +642,17 @@ function Charges.Build(state: Types.THudState, actions: Types.TActions, at: UDim
 		Gap = gap,
 		DeniedAbility = deniedAbility,
 		Denied = denied,
-		Flinch = Charges.Flinch(state),
+		Flinch = flinchOf(state),
 	}
 
 	local slots = create("Frame")({
 		Name = "BoughtSlots",
 		Size = UDim2.fromScale(1, 1),
 		BackgroundTransparency = 1,
+		-- Gone with the Gold over them as the results come up.
+		Visible = function()
+			return state.Phase() ~= "Ended"
+		end,
 		vide.values(charges.Abilities, function(ability: TData.TAbility, index: () -> number, present: () -> boolean)
 			return slot(state, actions, ability, index, present, row)
 		end),
@@ -689,15 +671,14 @@ function Charges.Build(state: Types.THudState, actions: Types.TActions, at: UDim
 		end,
 		Position = function()
 			local rise = math.round(Used.RISE * Motion.Decelerate(usedShare()))
-			return at + UDim2.fromOffset(usedOffset(), -rise)
+			return ROW + UDim2.fromOffset(usedOffset(), -rise)
 		end,
 		ImageTransparency = function()
 			return Motion.Accelerate(usedShare())
 		end,
 		create("UIScale")({
 			Scale = function()
-				local side = sideOf(spread(), gunSize) / Layout.SLOT
-				return side * (1 + Used.GROW * Motion.Decelerate(usedShare()))
+				return 1 + Used.GROW * Motion.Decelerate(usedShare())
 			end,
 		}),
 	})
@@ -713,7 +694,7 @@ function Charges.Build(state: Types.THudState, actions: Types.TActions, at: UDim
 		end,
 		Position = function()
 			local index = indexOf(charges.Abilities(), gotAbility()) or charges.GotIndex()
-			local to = at + UDim2.fromOffset(slotOffset(index, spread(), gunSize), 0)
+			local to = ROW + UDim2.fromOffset(slotOffset(index, spread()), 0)
 			local from = charges.From()
 			if not from then return to end
 			local t = flight()
@@ -729,12 +710,11 @@ function Charges.Build(state: Types.THudState, actions: Types.TActions, at: UDim
 		end,
 		create("UIScale")({
 			Scale = function()
-				local side = sideOf(spread(), gunSize) / Layout.SLOT
 				local size = charges.FromSize()
-				if not size then return side * (Got.START + (1 - Got.START) * Motion.Decelerate(flight())) end
+				if not size then return Got.START + (1 - Got.START) * Motion.Decelerate(flight()) end
 				local start = size * Got.HANDED_FIT / (Layout.SLOT * Layout.PICTURE)
 				start = math.clamp(start, Got.HANDED_LEAST, Got.HANDED_MOST)
-				return start + (side - start) * Motion.Accelerate(flight())
+				return start + (1 - start) * Motion.Accelerate(flight())
 			end,
 		}),
 	})

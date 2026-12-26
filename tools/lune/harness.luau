@@ -49,6 +49,8 @@ local STUBS = {
 local Harness = {
 	Gravity = 196.2,
 	Heartbeats = {},
+	-- What waits for the next step alone (a signal's Once).
+	Next = {},
 	PlaceId = 0,
 	Task = require("@lune/task"),
 	Os = os,
@@ -81,6 +83,11 @@ end
 local signal = {
 	Connect = function(_, fn)
 		table.insert(Harness.Heartbeats, fn)
+		return { Disconnect = function() end }
+	end,
+	-- Run as the next step begins.
+	Once = function(_, fn)
+		table.insert(Harness.Next, fn)
 		return { Disconnect = function() end }
 	end,
 }
@@ -158,6 +165,7 @@ end
 function Harness.Forget()
 	table.clear(cache)
 	table.clear(Harness.Heartbeats)
+	table.clear(Harness.Next)
 end
 
 local function requireModule(proxy)
@@ -260,6 +268,11 @@ function Harness.require(path: string)
 end
 
 function Harness.step(dt: number)
+	local waiting = Harness.Next
+	Harness.Next = {}
+	for _, fn in waiting do
+		fn(dt)
+	end
 	for _, fn in Harness.Heartbeats do
 		fn(dt)
 	end

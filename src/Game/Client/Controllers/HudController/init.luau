@@ -170,9 +170,8 @@ local Tune = table.freeze({
 	RETURN_BAR_STEPS = 193,
 	-- How long Now keeps ticking after anything starts a timed gesture: the longest one is shorter.
 	MOTION_SECONDS = 1.6,
-	-- PREVIOUS GUN and NEXT GUN (the pad's shoulders) turn the hotbar's slot in hand, with a tick in the hands.
-	HOTBAR_RUMBLE = 0.15,
-	HOTBAR_RUMBLE_SECONDS = 0.04,
+	-- Where first person holds its gun on the screen, for the bought one that flies there.
+	HAND_IN_VIEW = UDim2.fromScale(0.55, 0.75),
 	-- SKIP WAVE's cooldown fill moves in this many steps, about one a pixel across the button.
 	SKIP_FILL_STEPS = 300,
 	-- The most time one HUD update takes in: it runs at the UI's rate (8 a second at the slowest), and a hitch past
@@ -238,6 +237,7 @@ end
 local state: Types.THudState = {
 	Scale = source(1),
 	TopbarRight = source(0),
+	TopbarLeft = source(0),
 	ScreenWidth = source(0),
 	Now = source(UiClock.Now()),
 	Breath = source(UiClock.Now()),
@@ -473,8 +473,6 @@ local state: Types.THudState = {
 		Hold = source(OrderToast.HOLD),
 		Clock = source(0),
 	},
-	Gun = source(nil :: TData.TGun?),
-	GunAt = source(-math.huge),
 	Weapon = {
 		Offer = source(GunsCore.STARTER_LADDER[2] :: GunsCore.TLadderStep?),
 		Held = source(GunsCore.STARTER_LADDER[1] :: GunsCore.TLadderStep?),
@@ -482,7 +480,7 @@ local state: Types.THudState = {
 		CanAfford = source(false),
 		Clock = source(math.huge),
 		BoughtAt = source(-math.huge),
-		LandAt = source(-math.huge),
+		HandAt = source(Tune.HAND_IN_VIEW),
 		AskedAt = source(-math.huge),
 		DeniedAt = source(-math.huge),
 		ReadyAt = source(-math.huge),
@@ -546,7 +544,6 @@ local state: Types.THudState = {
 		Skip = KeybindsController.Key(MatchController.SKIP_ACTION, EKeybindsPlatform.PC),
 		Upgrade = KeybindsController.Key(WeaponRunController.UPGRADE_ACTION, EKeybindsPlatform.PC),
 		Health = KeybindsController.Key(HealthController.UPGRADE_ACTION, EKeybindsPlatform.PC),
-		Gun = KeybindsController.Key(EKeybinds.GunOne, EKeybindsPlatform.PC),
 		Charges = KeybindsController.Keys(AbilityController.CHARGE_ACTIONS, EKeybindsPlatform.PC),
 	}),
 	PadKeys = table.freeze({
@@ -554,8 +551,6 @@ local state: Types.THudState = {
 		AutoSkip = KeybindsController.Key(EKeybinds.AutoSkip, EKeybindsPlatform.Gamepad),
 		Upgrade = KeybindsController.Key(WeaponRunController.UPGRADE_ACTION, EKeybindsPlatform.Gamepad),
 		Health = KeybindsController.Key(HealthController.UPGRADE_ACTION, EKeybindsPlatform.Gamepad),
-		Previous = KeybindsController.Key(EKeybinds.PreviousGun, EKeybindsPlatform.Gamepad),
-		Next = KeybindsController.Key(EKeybinds.NextGun, EKeybindsPlatform.Gamepad),
 		Charges = KeybindsController.Keys(AbilityController.CHARGE_ACTIONS, EKeybindsPlatform.Gamepad),
 	}),
 	Results = {
@@ -638,7 +633,6 @@ local lastCountdown = 0
 local isRestHeld = false
 local lastVotes = 0
 local wasSkipOpen = false
-local lastGun: any = nil
 -- WeaponRunController's stamps as last seen, and whether the offer was affordable last frame.
 local lastUpgradedAt = -math.huge
 local lastAskedAt = -math.huge
@@ -657,8 +651,8 @@ local vitalUntil = -math.huge
 -- the bar grows from that to the truth once the level lands.
 local barMax = 0
 local barGrowsFrom = 0
--- The gun the local character's Tool holds, in the look it is held in, kept by ChildAdded / ChildRemoved.
-local heldGun: TData.TGun? = nil
+-- The Tool the local character holds, kept by ChildAdded / ChildRemoved: a bought gun's picture flies to it.
+local heldTool: Tool? = nil
 local selfHumanoid: Humanoid? = nil
 -- The health bar's chase, in health, and the Gem Drill's, in a share of its whole.
 local healthChase = BarJuice.NewChase(0)
@@ -1307,7 +1301,7 @@ local function stampWeapon(at: vide.Source<number>, now: number)
 	weaponUntil = now + WeaponUpgrade.Timing.TOTAL
 end
 
-local function updateWeapon(now: number): boolean
+local function updateWeapon(now: number)
 	local weapon = state.Weapon
 	local offer = WeaponRunController.Offer()
 	weapon.Step(math.max(WeaponController.Step, 1))
@@ -1315,11 +1309,9 @@ local function updateWeapon(now: number): boolean
 	weapon.Offer(offer)
 
 	-- A step up the ladder or, past its top, a run weapon level.
-	local isBought = WeaponRunController.BoughtAt ~= lastUpgradedAt
-	if isBought then
+	if WeaponRunController.BoughtAt ~= lastUpgradedAt then
 		lastUpgradedAt = WeaponRunController.BoughtAt
 		stampWeapon(weapon.BoughtAt, now)
-		weapon.LandAt(now + WeaponUpgrade.Timing.FLIGHT)
 		toasts.Weapon(now)
 	end
 
@@ -1346,7 +1338,6 @@ local function updateWeapon(now: number): boolean
 	end
 
 	weapon.Clock(if now < weaponUntil then now else math.huge)
-	return isBought
 end
 
 -- Stamps one of the HEALTH card's gestures, as stampWeapon does the weapon card's.
@@ -1355,17 +1346,28 @@ local function stampVital(at: vide.Source<number>, now: number)
 	vitalUntil = now + HealthUpgrade.Timing.TOTAL
 end
 
--- Where the middle of the health bar is on the screen, in the HUD's design px: over the head, or above the Gold in
--- first person.
+-- A world point on the screen, in the HUD's design px.
+local function onScreen(at: Vector3): UDim2
+	local point = Workspace.CurrentCamera:WorldToViewportPoint(at)
+	local scale = state.Scale()
+	return UDim2.fromOffset(math.round(point.X / scale), math.round(point.Y / scale))
+end
+
+-- Where the gun in hand is on the screen: its handle, or where first person holds it.
+local function handPoint(): UDim2
+	local handle = if heldTool then heldTool:FindFirstChild("Handle") else nil
+	if state.IsFirstPerson() or not handle then return Tune.HAND_IN_VIEW end
+	return onScreen((handle :: BasePart).Position)
+end
+
+-- Where the middle of the health bar is on the screen, in the HUD's design px: over the head, or in the corner in first
+-- person.
 local function healthBarPoint(): UDim2
 	local head = state.Head()
 	if not head or state.IsFirstPerson() then return Hotbar.HEALTH end
 
 	-- Raised along the camera's up, as the bars' billboards are (Overhead.OFFSET).
-	local camera = Workspace.CurrentCamera
-	local point = camera:WorldToViewportPoint(head.Position + camera.CFrame.UpVector * Overhead.OFFSET.Y)
-	local scale = state.Scale()
-	return UDim2.fromOffset(math.round(point.X / scale), math.round(point.Y / scale))
+	return onScreen(head.Position + Workspace.CurrentCamera.CFrame.UpVector * Overhead.OFFSET.Y)
 end
 
 local function updateVital(now: number)
@@ -1406,17 +1408,6 @@ local function updateVital(now: number)
 	end
 
 	vital.Clock(if now < vitalUntil then now else math.huge)
-end
-
--- `isBought`: the new gun is a bought upgrade, which lands in its slot with its own punch (Hotbar).
-local function updateGun(now: number, isBought: boolean)
-	local gun = WeaponController.Gun
-	if gun ~= lastGun then
-		lastGun = gun
-		if not isBought then stamp(state.GunAt, now) end
-	end
-
-	state.Gun(heldGun)
 end
 
 -- Mirrors one of AbilityController's stamps, and keeps Now ticking for the gesture it starts; true when it is new.
@@ -1762,7 +1753,8 @@ end
 -- The top bar's icons keep their own size while the HUD scales with the screen: on a phone SQUAD (after Roblox's own
 -- buttons) ran into the wave plate, and Settings into SKIP WAVE's vote count. SQUAD drops its word while its worded
 -- width, with the admin panel's button after it for who has one, would reach the widest middle piece (the boss's bar),
--- and the skip block steps left (state.TopbarRight). The screen's design width (state.ScreenWidth) is measured with it.
+-- and the skip block steps left (state.TopbarRight); an icon that reaches it all the same (a phone no wider than 16:9)
+-- sends the bar down under it (state.TopbarLeft). The screen's design width (state.ScreenWidth) is measured with it.
 -- Once every TOPBAR_LOOK and as the screen changes: a read of where a thing stands lays the whole UI out there and then,
 -- 4 ms on a phone.
 local function updateTopbarRoom(now: number, viewport: Vector2)
@@ -1782,9 +1774,14 @@ local function updateTopbarRoom(now: number, viewport: Vector2)
 	if topbarRoom.IsLabelled then topbarRoom.LabelRight = squad.AbsolutePosition.X + squad.AbsoluteSize.X end
 	local middleLeft = left + width / 2 - (BossBar.WIDTH / 2 + Theme.EDGE) * scale
 	local shouldLabel = topbarRoom.LabelRight + AdminController.IconWidth() <= middleLeft
-	if shouldLabel == topbarRoom.IsLabelled then return end
-	topbarRoom.IsLabelled = shouldLabel
-	squadIcon:setLabel(if shouldLabel then "SQUAD" else "")
+	if shouldLabel ~= topbarRoom.IsLabelled then
+		topbarRoom.IsLabelled = shouldLabel
+		squadIcon:setLabel(if shouldLabel then "SQUAD" else "")
+	end
+
+	local iconsRight = math.max(squad.AbsolutePosition.X + squad.AbsoluteSize.X, AdminController.IconRight())
+	local leftEnd = math.max(0, math.round((iconsRight - left) / scale))
+	if state.TopbarLeft() ~= leftEnd then state.TopbarLeft(leftEnd) end
 end
 
 -- Every player's relics as cards on their squad row (Relics), by player then relic id, the clock their gestures run
@@ -2065,7 +2062,7 @@ local function update(dt: number)
 	Teammates.Step(state.Mates, HealthController.HealthOf, now, dt)
 	debug.profileend()
 	debug.profilebegin("Hud.gun")
-	updateGun(now, updateWeapon(now))
+	updateWeapon(now)
 	if chargeFlight then chargeFlight.Step(now) end
 	debug.profileend()
 	debug.profilebegin("Hud.abilities")
@@ -2247,14 +2244,6 @@ local function createTopbarIcons()
 	})
 end
 
--- LB / RB turn the hotbar's slot in hand. The gun is all it holds so far, so the slot swings and settles in place.
-local function turnHotbar()
-	if not state.Gun() or #AbilityController.Charges.Abilities > 0 then return end
-	stamp(state.GunAt, UiClock.Now())
-	SoundsCore.PlayHover()
-	GamepadController.Rumble(Tune.HOTBAR_RUMBLE, Tune.HOTBAR_RUMBLE_SECONDS)
-end
-
 -- The pad's cursor Select brought onto the HUD: whether it is still up, and what lets it go (B does too).
 local padCursor = {
 	IsUp = function(): boolean
@@ -2356,12 +2345,11 @@ local function announceEventEnd(kind: string, name: string, count: number)
 	end)
 end
 
--- The Tool the character holds, for the gun slot's picture (its Name carries the gun and its look: GunsCore.ToolName).
+-- The Tool the character holds, for where a bought gun flies.
 local function watchHeldTool(character: Model)
 	local function refresh()
 		if LocalPlayer.Character ~= character then return end
-		local tool = character:FindFirstChildOfClass("Tool")
-		heldGun = if tool then GunsCore.FromToolName(tool.Name) else nil
+		heldTool = character:FindFirstChildOfClass("Tool")
 	end
 	local function onChild(child: Instance)
 		if child:IsA("Tool") then refresh() end
@@ -2976,7 +2964,7 @@ end :: TCharacterEvents.OnCharacterAdded
 HudController.OnSelfCharacterRemoving = function()
 	state.Head(nil)
 	selfHumanoid = nil
-	heldGun = nil
+	heldTool = nil
 end :: TCharacterEvents.OnCharacterRemoving
 
 -- One of the HUD's ScreenGuis, drawn while `isUp` says (isHudUp unless given). Any write in a ScreenGui lays out every
@@ -3023,6 +3011,7 @@ HudController.OnStart = function()
 		return BossBar.CardAt(state.Boss, itemId)
 	end
 	-- Required here: the main chunk is at Luau's 200 locals.
+	require(script.Parent.Parent.Utils.hudAhead).Start()
 	local Conch = require(ReplicatedStorage.Packages.conch)
 	Conch.register("lessons", {
 		permissions = {},
@@ -3055,12 +3044,7 @@ HudController.OnStart = function()
 		canSendInvites = RunService:IsStudio() or (ok and canInvite == true)
 	end)
 
-	-- The pad (GamepadController): the hotbar's shoulders, Select's cursor, and the windows that take the selection.
-	for _, action in { EKeybinds.PreviousGun, EKeybinds.NextGun } do
-		KeybindsController.Bind(action, function(isDown: boolean)
-			if isDown then turnHotbar() end
-		end)
-	end
+	-- The pad (GamepadController): Select's cursor, and the windows that take the selection.
 	-- Required here: the main chunk is at Luau's 200 locals.
 	local EmotesController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.EmotesController)
 	local luckyDap = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.luckyDap)
@@ -3164,7 +3148,7 @@ HudController.OnStart = function()
 		local lowerShown = Hand.Spring(function()
 			return if state.IsDown() then 0 else 1
 		end, Tune.LOWER_PERIOD, 1)
-		-- The Gold and the hotbar's row step aside for the emote wheel too (UiFade.Middle).
+		-- The Gold and the bought abilities' row step aside for the emote wheel too (UiFade.Middle).
 		local middleShown = vide.derive(function(): number
 			return lowerShown() * UiFade.Middle()
 		end)
@@ -3228,7 +3212,7 @@ HudController.OnStart = function()
 			hudRoot("Hud", Tune.DISPLAY_ORDERS.Base, {
 				Components.FadeGroup("Lower", lowerShown, { Size = UDim2.fromScale(1, 1) }, {
 					upgrades,
-					Components.FadeGroup("Middle", UiFade.Middle, { Size = UDim2.fromScale(1, 1) }, { hotbar }),
+					hotbar,
 				}),
 			}),
 			live,
@@ -3276,7 +3260,7 @@ HudController.OnStart = function()
 					"LowerLive",
 					middleShown,
 					{ Size = UDim2.fromScale(1, 1) },
-					Hotbar.Charges.Build(state, actions, Hotbar.GUN_SLOT, Hotbar.GUN_SIZE)
+					Hotbar.Charges.Build(state, actions)
 				),
 			}),
 			hudRoot("HudGold", Tune.DISPLAY_ORDERS.Live, {
@@ -3309,13 +3293,15 @@ HudController.OnStart = function()
 		}
 	end, LocalPlayer:WaitForChild("PlayerGui"))
 
-	-- The health bar follows the camera, so what flies to it (HealthUpgrade) is told where it is, only while something
-	-- does and at the UI's rate. Projected after the camera's step, through the camera this frame is drawn with: at
-	-- PreRender it was a frame behind the head as the view turned.
+	-- The health bar and the hands follow the camera, so what flies to them (HealthUpgrade, WeaponUpgrade) is told
+	-- where they are, only while something does and at the UI's rate. Projected after the camera's step, through the
+	-- camera this frame is drawn with: at PreRender it was a frame behind the head as the view turned.
 	RunService:BindToRenderStep("HudHealthBar", Enum.RenderPriority.Camera.Value + 2, function()
-		if UiClock.Now() >= vitalUntil or not UiClock.HasStepped() then return end
+		local now = UiClock.Now()
+		if now >= math.max(vitalUntil, weaponUntil) or not UiClock.HasStepped() then return end
 		debug.profilebegin("HudHealthBar")
-		state.Vital.BarAt(healthBarPoint())
+		if now < vitalUntil then state.Vital.BarAt(healthBarPoint()) end
+		if now < weaponUntil then state.Weapon.HandAt(handPoint()) end
 		debug.profileend()
 	end)
 	RunService.PreRender:Connect(function(dt: number)

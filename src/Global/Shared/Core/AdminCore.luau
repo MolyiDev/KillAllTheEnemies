@@ -2366,7 +2366,7 @@ local function runShops(): TSection
 			free(
 				"AbilityCharge",
 				"BOUGHT ABILITY",
-				"One of the abilities the trader sells, on your hotbar.",
+				"One of the abilities the trader sells, under your Gold.",
 				"GIVE",
 				EIcons.AbilityCast,
 				"Violet",

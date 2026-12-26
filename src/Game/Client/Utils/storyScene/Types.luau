@@ -17,6 +17,8 @@ export type TProp = {
 	Shine: TRaw?,
 	-- A splinter, thrown and soon gone: left out below High.
 	IsSpare: boolean?,
+	-- Seen close, or one of the pieces something is made of: never left out, whatever the device.
+	IsKept: boolean?,
 }
 -- Loose bits thrown at once (or over Over seconds), as an emitter throws them.
 export type TGrains = {
@@ -68,8 +70,17 @@ export type TStillPart = {
 	Variant: string?,
 	HasShadow: boolean?,
 }
--- At and Rise: shoved up out of the floor by so many studs at that second (nil: there from the start).
-export type TStill = { Model: string, Turn: number?, At: number?, Rise: number?, Parts: { TStillPart } }
+-- At and Rise: shoved up out of the floor by so many studs at that second (nil: there from the start). IsSceneOnly: none
+-- of it is left on the map after the scene. IsLeft: it is only there after it (what rose a part at a time, in one).
+export type TStill = {
+	Model: string,
+	Turn: number?,
+	At: number?,
+	Rise: number?,
+	IsSceneOnly: boolean?,
+	IsLeft: boolean?,
+	Parts: { TStillPart },
+}
 -- Way: its place (3), how bright; with an Angle a spot light, and what it is aimed at (3). IsSpare: not on a weak device.
 export type TLamp = {
 	Color: Color3,

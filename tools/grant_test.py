@@ -1,11 +1,12 @@
 """Lets the private TEST universe use the group's own animations and sounds, 50 a request, by Open Cloud with
 ROBLOX_OPEN_CLOUD_KEY from .env (the user's yes, 2026-12-25). It can grant to no other universe.
 
-    python3 tools/grant_test.py [--dry-run] [file of ids ...]
+    python3 tools/grant_test.py [--dry-run] [--code] [file of ids ...]
 
 Animations and audio play only in the experiences they are granted to, so a new one is refused in the test game (403,
 "Requester does not have permission") until this has run: monsters stand still and nothing is heard. The ids are every
-animation and sound in the Studios open now (Lobby, Game, AFK), those the code names, and those in the files given."""
+animation and sound in the Studios open now (Lobby, Game, AFK), those the code names, and those in the files given.
+--code leaves the Studios out (listing one that plays takes minutes): enough for a new sound."""
 import json
 import os
 import pathlib
@@ -68,7 +69,7 @@ def main():
     ids = set()
     for path in [one for one in sys.argv[1:] if not one.startswith("--")]:
         ids |= set(re.findall(r"\d{8,}", open(path).read()))
-    for name, place_id in PLACES.items():
+    for name, place_id in ({} if "--code" in sys.argv else PLACES).items():
         try:
             here = set(Studio(place_id, wait=5).luau(FIND) or [])
         except SystemExit as reason:

@@ -327,7 +327,7 @@ function Guide.New(host: THost, hasGift: boolean): TGuide
 	-- ---------- The buttons he asks for ----------
 
 	local light = Spotlight.New(Stage.SPOTLIGHT_ORDER)
-	type TWanted = { Press: string, On: any, Name: string, Color: Color3, Word: string? }
+	type TWanted = { Press: string, On: any, Name: string, Color: Color3, Word: string?, Room: number? }
 	local wanted: TWanted? = nil
 	local litAt: number? = nil
 	local askedAt, lookAt = 0, 0
@@ -365,7 +365,12 @@ function Guide.New(host: THost, hasGift: boolean): TGuide
 		litAt = t
 		light.SetUrgent(false)
 		light.SetLineFrom(goober.Head)
-		light.Focus(button, target.Color, if target.Word then { Word = target.Word, IsAbove = true } else nil)
+		light.Focus(
+			button,
+			target.Color,
+			if target.Word then { Word = target.Word, IsAbove = true } else nil,
+			target.Room
+		)
 		if Pad.IsActive() then host.Select(button) end
 	end
 
@@ -901,7 +906,8 @@ function Guide.New(host: THost, hasGift: boolean): TGuide
 			goober.Say({ Text = SAYS.Equip, Mood = "Determined" })
 		end)
 		on(upAt + Tune.ASK_EQUIP, function()
-			ask({ Press = "EquipShown", Name = "Equip", Color = Palette.Green })
+			-- How long the potion lasts is written 11 px over it.
+			ask({ Press = "EquipShown", Name = "Equip", Color = Palette.Green, Room = 9 })
 		end)
 	end
 

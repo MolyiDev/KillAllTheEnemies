@@ -203,6 +203,10 @@ local Tune = table.freeze({
 	-- A shot is a focused one from FOCUS_SHOT of the way, so the cone closes as the crosshair draws it.
 	FOCUS_IN_RATE = 12,
 	FOCUS_IN_RATE_HEAVY = 5,
+	-- A gun aimed down its sights (first person): 90% in 0.22 s, and a deeper zoom, eased between guns.
+	FOCUS_IN_RATE_SIGHTED = 18,
+	FOCUS_FOV_SIGHTED = 10,
+	FOCUS_FOV_RATE = 14,
 	FOCUS_OUT_RATE = 25,
 	-- Closer to rest than this in both place and speed, the spring is at rest.
 	FOCUS_SETTLE = 1e-3,
@@ -329,6 +333,8 @@ local isTriggerDown = false
 -- Whether the trigger (or the touch button) was down last frame: a timed press is one that goes down.
 local wasPressed = false
 local isFocusDown = false
+-- The zoom a full focus has by now, degrees.
+local focusZoom = Tune.FOCUS_FOV
 -- The focus spring's speed, shares a second.
 local focusVelocity = 0
 -- Whether the server was last told the aim is held (Weapons.Focus).
@@ -439,7 +445,12 @@ local bossContactAt: { [number]: number } = {}
 
 -- Degrees the field of view closes by now, for whoever writes it (the match's TweensController, the lobby's range).
 function WeaponController.FocusFov(): number
-	return WeaponController.Focus * Tune.FOCUS_FOV
+	return WeaponController.Focus * focusZoom
+end
+
+-- How far a gun's own sights are up to the eye, 0 to 1: the crosshair gives way to them.
+function WeaponController.SightsUp(): number
+	return if ViewmodelController.IsSighted() then WeaponController.Focus else 0
 end
 
 -- Degrees the last heavy shot closes the field of view by now, for the same writers. Snapped to 0 at its tail, so a
@@ -1344,7 +1355,9 @@ local function shoot(held: TData.TGun, character: Model, tool: Tool, head: Vecto
 		if cast then cast(gun, character, target, shotCount, true, isTimed) end
 		-- One carried as a gun (the Harpoon Gun) kicks as a gun does; its caster draws everything that leaves it.
 		if not GUN_HOLDS[gun.Hold] then
-			local kickDeg = kickOf(gun)
+			local kickDeg, poseKick = kickOf(gun)
+			-- No kick of its own (viewMotion): a raise cut short.
+			ViewmodelController.Kick(poseKick)
 			local impulse = (Tune.KICK_PEAK_BASE + Tune.KICK_PEAK_PER_DEG * kickDeg) / RECOIL_PEAK_PER_IMPULSE
 			CameraController.SetRecoilSpring(Tune.RECOIL_FREQUENCY, Tune.RECOIL_DAMPING, Tune.RECOIL_ROLL)
 			CameraController.AddRecoil(impulse, impulse * Tune.KICK_SIDE_SHARE * random:NextNumber(-1, 1))
@@ -1591,15 +1604,19 @@ local function stepFocus(isArmed: boolean, tool: Tool?, dt: number)
 		ClientNetworkWeapons.Focus.Fire(isHeld)
 	end
 	if isHeld and tool then gunSpin.Drive(tool) end
+	local gun = WeaponController.Gun
+	local isSighted = ViewmodelController.IsSighted()
+	local zoom = if isSighted then Tune.FOCUS_FOV_SIGHTED else Tune.FOCUS_FOV
+	focusZoom += (zoom - focusZoom) * (1 - math.exp(-Tune.FOCUS_FOV_RATE * dt))
 	local focus = WeaponController.Focus
 	local goal = if isHeld then 1 else 0
 	if focus == goal and focusVelocity == 0 then return end
 
 	-- The spring's exact step (stable at any frame time): offset and speed decay together at `rate`.
-	local gun = WeaponController.Gun
 	local rate = if not isHeld
 		then Tune.FOCUS_OUT_RATE
 		elseif gun and gun.Hold == "Heavy" then Tune.FOCUS_IN_RATE_HEAVY
+		elseif isSighted then Tune.FOCUS_IN_RATE_SIGHTED
 		else Tune.FOCUS_IN_RATE
 	local offset = focus - goal
 	local carry = focusVelocity + rate * offset

@@ -3,10 +3,11 @@
 --   rur-native render --headless --offline --rojo <game.project.json without its comments> \
 --     --story tools/uimatt/Hud.story.luau --viewport 1920x1080 --scale 1 --background 40,40,60 --time 1.5 \
 --     --controls '{"Phase": "Fighting"}' --dir <out>
--- The weapon card's moments (Moment: Ready, Denied, Buy, Maxed), the gun slot's (Arrive, Swap), the bought abilities'
--- slots after it (Bought: four at rest, the second a stack of three, BoughtFull: nine, BoughtGot: a fifth flying in,
--- BoughtStack: a copy of the third flying onto it, BoughtUsed: the third cast and the row closing up, BoughtStackUsed: a
--- copy cast off the stack, BoughtLast: the only one cast and the gun back in the middle, BoughtDenied) and the squad's
+-- The weapon card's moments (Moment: Ready, Denied, Buy, Maxed), the bought abilities' under the Gold (Bought: three at
+-- rest, the second a stack of three, BoughtFirst: the first flying in, the Gold stepping up slim over it, BoughtGot: a
+-- third flying in, BoughtStack: a copy of the second flying onto it, BoughtUsed: the first of three cast and the row
+-- closing up, BoughtStackUsed: a copy cast off the stack, BoughtLast: the only one cast and the Gold back down,
+-- BoughtDenied) and the squad's
 -- announcements (Nuke, Heal, Revive, Joined, two players' lucky daps DapSuper and DapMega, and BossNuke under a boss's bar with a long name), a bought Gold pack (GoldPack, GoldPackBig), the Gold counter fed by kills (Coins, and
 -- CoinsBig for a big streak), a wave's pay (WavePay), Gold spent (Spend) and a purchase refused for want of it (Broke),
 -- CHARGE NOW bought (UltBought from 62%,
@@ -494,7 +495,7 @@ end
 -- The bought abilities' slots' keys, 2 to 0 as KeybindsCore's defaults, and abilities to fill them with (any class's,
 -- never an ultimate).
 local CHARGE_KEYS = {}
-for _, key in { "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Zero" } do
+for _, key in { "One", "Two", "Three" } do
 	table.insert(CHARGE_KEYS, function()
 		return (Enum.KeyCode :: any)[key]
 	end)
@@ -510,6 +511,7 @@ local function state(phase: string, moment: string)
 	return {
 		Scale = source(1),
 		TopbarRight = source(0),
+		TopbarLeft = source(0),
 		ScreenWidth = source(0),
 		Now = source(os.clock()),
 		Breath = source(os.clock()),
@@ -789,8 +791,6 @@ local function state(phase: string, moment: string)
 			Out = source(Toast.OUT),
 			Clock = source(os.clock()),
 		},
-		Gun = source(DataCore.Weapons.ById[LADDER[1].Gun]),
-		GunAt = source(-math.huge),
 		IsReviveOffered = source(false),
 		CanRevive = false,
 		Weapon = {
@@ -800,7 +800,7 @@ local function state(phase: string, moment: string)
 			CanAfford = source(false),
 			Clock = source(math.huge),
 			BoughtAt = source(-math.huge),
-			LandAt = source(-math.huge),
+			HandAt = source(UDim2.fromScale(0.55, 0.75)),
 			AskedAt = source(-math.huge),
 			DeniedAt = source(-math.huge),
 			ReadyAt = source(-math.huge),
@@ -874,9 +874,6 @@ local function state(phase: string, moment: string)
 			Skip = Enum.KeyCode.N,
 			Upgrade = Enum.KeyCode.V,
 			Health = Enum.KeyCode.C,
-			Gun = function()
-				return Enum.KeyCode.One
-			end,
 			Charges = CHARGE_KEYS,
 		},
 		PadKeys = {
@@ -884,8 +881,6 @@ local function state(phase: string, moment: string)
 			AutoSkip = Enum.KeyCode.DPadLeft,
 			Upgrade = Enum.KeyCode.DPadDown,
 			Health = Enum.KeyCode.DPadUp,
-			Previous = Enum.KeyCode.ButtonL1,
-			Next = Enum.KeyCode.ButtonR1,
 			Charges = {
 				function()
 					return Enum.KeyCode.ButtonR1
@@ -921,7 +916,7 @@ return {
 		Touch = false,
 		-- Drawn as with a pad in hand (Pad.IsActive): its buttons' pictures instead of the keys.
 		Pad = false,
-		-- The camera in first person: the view button's eye (with Touch), the health bar over the Gold.
+		-- The camera in first person: the view button's eye (with Touch), the health bar in the bottom left corner.
 		FirstPerson = false,
 		-- The debug readout up in the corner, as the settings' DEBUG INFO draws it in a match.
 		Debug = false,
@@ -932,6 +927,9 @@ return {
 		Offer = 2,
 		-- Three squadmates down: their chips by the boss strip, and HEAL ALL asking to be bought as REVIVE ALL.
 		Downed = false,
+		-- How far the top bar's left icons reach in, in design px, drawn as plain squares (0: none): 781 on a phone,
+		-- with `--topbar-inset 159`. At 1920 wide (16:9) they reach over the boss's bar, which goes under them.
+		Icons = 0,
 		Moment = {
 			"Rest",
 			"Ready",
@@ -941,8 +939,6 @@ return {
 			"Buy",
 			"Maxed",
 			"Market",
-			"Arrive",
-			"Swap",
 			"Nuke",
 			"TeachHealth",
 			"TeachAbility",
@@ -1030,7 +1026,7 @@ return {
 			"ChargeArrive",
 			"ChargeLeave",
 			"Bought",
-			"BoughtFull",
+			"BoughtFirst",
 			"BoughtGot",
 			"BoughtHanded",
 			"BoughtUsed",
@@ -1088,7 +1084,6 @@ return {
 			hudState.Weapon.Offer(LADDER[offer])
 			hudState.Weapon.Held(LADDER[offer - 1])
 			hudState.Weapon.Step(offer - 1)
-			hudState.Gun(DataCore.Weapons.ById[LADDER[offer - 1].Gun])
 		end
 		local lesson = LESSONS[moment]
 		if lesson then
@@ -1206,12 +1201,10 @@ return {
 			weapon.Held(LADDER[step])
 			weapon.Offer(LADDER[step + 1])
 			weapon.BoughtAt(at)
-			weapon.LandAt(at + WeaponUpgrade.Timing.FLIGHT)
 			-- Told by the toast, as HudController's queue tells a buy.
 			hudState.Toast.Kind("Weapon")
 			hudState.Toast.Hold(Toast.WEAPON_HOLD)
 			hudState.Toast.At(at)
-			hudState.Gun(DataCore.Weapons.ById[LADDER[step].Gun])
 		elseif moment == "Market" then
 			-- The black market's new stock, as HudController's queue tells it: the Eye Book, a Mythic.
 			hudState.Toast.Kind("Market")
@@ -1236,27 +1229,29 @@ return {
 			hudState.BarMax(200)
 			hudState.Health(200)
 			hudState.BarHealth(200)
-		elseif moment == "Arrive" then
-			local gun = hudState.Gun()
-			hudState.Gun(nil)
-			task.delay(MOMENT_AT, hudState.Gun, gun)
-		elseif moment == "Swap" then
-			hudState.Gun(DataCore.Weapons.ById[LADDER[2].Gun])
-			hudState.GunAt(at)
 		elseif string.sub(moment, 1, 6) == "Bought" then
 			-- The hotbar's bought abilities (Charges), set as HudController's updateAbilities mirrors them (the second
 			-- slot a stack of three); a cast's word from the server comes 0.1 s after the press.
 			local charges = hudState.Charges
-			local held = if moment == "BoughtFull" then 9 elseif moment == "BoughtLast" then 1 else 4
+			local held = if moment == "BoughtFirst"
+				then 0
+				elseif moment == "BoughtLast" then 1
+				elseif moment == "BoughtGot" or moment == "BoughtHanded" then 2
+				else 3
 			local list = table.move(BOUGHT, 1, held, 1, {})
 			local counts = table.create(held, 1)
 			if held > 1 then counts[2] = 3 end
 			charges.Abilities(list)
 			charges.Counts(counts)
-			if moment == "BoughtGot" or moment == "BoughtHanded" or moment == "BoughtStack" then
+			if
+				moment == "BoughtFirst"
+				or moment == "BoughtGot"
+				or moment == "BoughtHanded"
+				or moment == "BoughtStack"
+			then
 				task.delay(MOMENT_AT, function()
 					local more, moreCounts = table.clone(list), table.clone(counts)
-					local index = if moment == "BoughtStack" then 3 else #list + 1
+					local index = if moment == "BoughtStack" then 2 else #list + 1
 					more[index] = BOUGHT[index]
 					moreCounts[index] = (counts[index] or 0) + 1
 					charges.Abilities(more)
@@ -1267,7 +1262,7 @@ return {
 					charges.GotAt(os.clock())
 				end)
 			elseif moment == "BoughtUsed" or moment == "BoughtLast" or moment == "BoughtStackUsed" then
-				local index = if moment == "BoughtUsed" then 3 elseif moment == "BoughtStackUsed" then 2 else 1
+				local index = if moment == "BoughtUsed" then 1 elseif moment == "BoughtStackUsed" then 2 else 1
 				task.delay(MOMENT_AT, function()
 					charges.UsedIndex(index)
 					charges.Used(list[index])
@@ -2685,7 +2680,7 @@ return {
 		local abilities, ultimate, flight, ultPicture = Shop.Abilities(hudState, ACTIONS)
 		chargeFlight = flight
 		local hotbar = Hotbar.Build(hudState)
-		local bought = Hotbar.Charges.Build(hudState, ACTIONS, Hotbar.GUN_SLOT, Hotbar.GUN_SIZE)
+		local bought = Hotbar.Charges.Build(hudState, ACTIONS)
 		local weaponUpgrade = WeaponUpgrade.Build(hudState, weaponPicture, Upgrades.PICTURE_SIZE, Upgrades.PICTURE_TILT)
 		local healthUpgrade = HealthUpgrade.Build(hudState, Upgrades.HEALTH_PICTURE, Upgrades.HEALTH_PICTURE_SIZE)
 		-- Where a match draws it: over the character, in the middle of the screen (the designer's stood right of it).
@@ -2693,6 +2688,7 @@ return {
 			AnchorPoint = Vector2.new(0.5, 0.5),
 			Position = UDim2.new(0.5, 0, 0, 465),
 			Size = UDim2.fromOffset(200, 22),
+			Visible = not props.controls.FirstPerson(),
 		})
 		local squad = Squad.Build(
 			hudState,
@@ -2783,7 +2779,7 @@ return {
 			radio.SetBar(function(): number
 				return 0.1
 			end, function(): number
-				return Gold.HEIGHT + GooberBench.Line.Raised + GooberBench.Line.OVER_GOLD
+				return Gold.Top() + GooberBench.Line.OVER_GOLD
 			end)
 			local sheets = GooberBench.Sheets
 			local face = GooberBench.Face.New(os.clock, {
@@ -2844,6 +2840,19 @@ return {
 			local width = math.round(root.AbsoluteSize.X)
 			if hudState.ScreenWidth() ~= width then hudState.ScreenWidth(width) end
 		end)
+		local iconsEnd = props.controls.Icons()
+		if iconsEnd > 0 then
+			hudState.TopbarLeft(iconsEnd)
+			for index = 1, 7 do
+				local icon = Instance.new("Frame")
+				icon.Name = "TopbarIcon"
+				icon.Size = UDim2.fromOffset(96, 96)
+				icon.Position = UDim2.fromOffset(iconsEnd - 96 - (index - 1) * 107, 51)
+				icon.BackgroundColor3 = Color3.fromRGB(28, 26, 32)
+				icon.ZIndex = 50
+				icon.Parent = root
+			end
+		end
 		return root
 	end,
 }

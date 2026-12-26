@@ -91,6 +91,7 @@ local MARKS: { [number]: boolean } = table.freeze({
 	[EStoryScenes.BrokenOpening] = true,
 	[EStoryScenes.BrokenEntrance] = true,
 	[EStoryScenes.BrokenEnding] = true,
+	[EStoryScenes.CrystalOpening] = true,
 	[EStoryScenes.CrystalEntrance] = true,
 })
 -- The scenes that end in the day, whatever their mission lay in.
@@ -247,7 +248,7 @@ local function openingOf(): number?
 end
 
 -- What the T-Rex's scenes leave on the ground (storyRemains), none of it under a scene: where he fell and hid, from the
--- landing on, his hole open until he comes back out of the sand; then each scene's of him that has played.
+-- landing on, the hole it leaves open so until he comes back out of the sand; then each scene's of him that has played.
 local function followMarks()
 	local list: { storyRemains.TLeft } = {}
 	if playing or isBare or not hasLanded then
@@ -257,7 +258,8 @@ local function followMarks()
 	local opening = openingOf()
 	local stage = if opening then StoryScenesCore.StageOf(opening, MatchController.MapName) else nil
 	if opening and stage and MARKS[opening] then
-		local isOpen = not hasBossCome and MatchController.BossWayNumber <= 1
+		local isLeftOpen = StoryScenesCore.HoleOn(opening, MatchController.MapName) ~= nil
+		local isOpen = isLeftOpen and not hasBossCome and MatchController.BossWayNumber <= 1
 		table.insert(list, { Scene = opening, Stage = stage, IsOpen = isOpen })
 	end
 	for _, left in marks do
@@ -315,7 +317,10 @@ local function prepare(scene: number?)
 	if scene == warmed then return end
 	warmed, told = scene, nil
 	looksAt = 0
-	if scene then storyScene.Warm(scene) end
+	if not scene then return end
+	storyScene.Warm(scene)
+	local stage = if MARKS[scene] then StoryScenesCore.StageOf(scene, MatchController.MapName) else nil
+	if stage then storyRemains.Prepare(scene, stage) end
 end
 
 local function warm()
@@ -398,8 +403,11 @@ local function finish(scene: TPlaying, isOut: boolean)
 	end
 	black(1)
 	liftedAt = os.clock()
-	-- Under the black, which lifts off it.
-	UiFade.Cut(false)
+	-- Under the black, which lifts off it, and a frame after the scene is put away: both in one were a phone's 0.36 s.
+	-- (task.delay(0) runs in this same frame's Heartbeat).
+	RunService.PreRender:Once(function()
+		if not StoryScenesController.IsPlaying() then UiFade.Cut(false) end
+	end)
 end
 
 local function lookAtOf(scene: TPlaying): Vector3

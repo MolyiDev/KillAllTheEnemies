@@ -122,8 +122,8 @@ export type TSlot = {
 	Casts: number,
 }
 
--- The hotbar's slots after the gun's (AbilitiesCore.CHARGED_SLOT on): abilities bought at the trader robot's stall,
--- any class's, an ability a slot with its copies stacked in it (Counts), each copy cast once, in the hotbar's order (the
+-- The bought abilities' slots (AbilitiesCore.CHARGED_SLOT on): abilities bought at the trader robot's stall, any
+-- class's, an ability a slot with its copies stacked in it (Counts), each copy cast once, in the order bought (the
 -- newest last), as the server last said.
 export type TCharges = {
 	Abilities: { TData.TAbility },
@@ -149,19 +149,13 @@ export type TCharges = {
 local AbilityController = {}
 
 -- The abilities' actions by slot (their keys are the player's, KeybindsCore), the ultimate's and the bought abilities'
--- by their slot after the gun's.
+-- by their slot in the row.
 AbilityController.ACTIONS = table.freeze({ EKeybinds.AbilityOne, EKeybinds.AbilityTwo })
 AbilityController.ULTIMATE_ACTION = EKeybinds.Ultimate
 AbilityController.CHARGE_ACTIONS = table.freeze({
 	EKeybinds.UseCharge,
 	EKeybinds.UseChargeTwo,
 	EKeybinds.UseChargeThree,
-	EKeybinds.UseChargeFour,
-	EKeybinds.UseChargeFive,
-	EKeybinds.UseChargeSix,
-	EKeybinds.UseChargeSeven,
-	EKeybinds.UseChargeEight,
-	EKeybinds.UseChargeNine,
 })
 AbilityController.Charges = {
 	Abilities = {},

@@ -99,3 +99,5 @@ switches the place's Lighting (Medium: SunRays, DepthOfField off; Low: Bloom, sh
   own model's paint flat. A preview whose log says `yielded` or `script error` drew nothing.
 - The measurements behind all of it, the harnesses to re-run, and how far ree / rur / ror match Studio:
   `performance/optimization-2026-11-26/RESULTS.md`.
+- **A weapon in first person**: Viewmodel.md 1, 27 and 28 before any hold (`HOLDS`, `OWN_HOLDS`) or sight is touched: one to three guns a round, tried with `try_hold.py` on a
+  copy, shown held and with the right click before it is in the game. A hold without a `Fist` is an old one: never a source to copy.

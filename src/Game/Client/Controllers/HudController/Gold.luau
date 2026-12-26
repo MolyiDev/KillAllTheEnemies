@@ -1,12 +1,14 @@
 --!nonstrict
--- The run's Gold over the hotbar: a gold gloss slab, the lobby Gems counter's sibling, the coin inside its left end and
--- the count beside it in digits that roll like an odometer's (a digit that changes slides out and the next slides in
--- after it, up for Gold coming in and down for Gold spent). Coins land in the body all through a fight, so the counter
--- answers their RATE, never each one (UI.md 5j): while Gold pours in a light runs across the slab again and again,
--- faster and brighter the harder it pours, and the coin and the count swell with it. A run of landings is a streak;
--- once it goes quiet it is banked, and the counter strikes (a white flash, the coin and count punched, one light
--- across, and for a big one a ring and chips off the coin), as it does when a bought pack's last coin lands. Gold spent
--- squeezes the coin; a refusal shakes the slab under a red wash; at rest the light catches the coin now and then.
+-- The run's Gold at the screen's bottom middle: a gold gloss slab, the lobby Gems counter's sibling, the coin inside
+-- its left end and the count beside it in digits that roll like an odometer's (a digit that changes slides out and the
+-- next slides in after it, up for Gold coming in and down for Gold spent). Coins land in the body all through a fight,
+-- so the counter answers their RATE, never each one (UI.md 5j): while Gold pours in a light runs across the slab again
+-- and again, faster and brighter the harder it pours, and the coin and the count swell with it. A run of landings is a
+-- streak; once it goes quiet it is banked, and the counter strikes (a white flash, the coin and count punched, one
+-- light across, and for a big one a ring and chips off the coin), as it does when a bought pack's last coin lands. Gold
+-- spent squeezes the coin; a refusal shakes the slab under a red wash; at rest the light catches the coin now and then.
+-- While bought abilities are held (Charges) it steps up over their row as a slim strip, so first person keeps its gun
+-- in view, and comes back down to its full size once the last is used.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local TextService = game:GetService("TextService")
@@ -14,6 +16,7 @@ local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local TextSizeBoost = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TextSizeBoost)
 local CoinFlight = require(script.Parent.Parent.Parent.Utils.coinFlight)
@@ -26,14 +29,13 @@ local source = vide.source
 local Palette = Theme.Palette
 local Font = Theme.Font
 
--- At 1080, x from the screen's middle: the slab's size and how far over the screen's bottom it ends (its top where his
--- money block's was, so what stands over it does not move); the coin's middle in the slab and its longer side (inside
--- the slab's edge all round); the digits' left, right margin and size, and a digit's width at that size until the
--- font's own are measured.
+-- At 1080, x from the screen's middle: the slab's size and how far over the screen's bottom it ends; the coin's middle
+-- in the slab and its longer side (inside the slab's edge all round); the digits' left, right margin and size, and a
+-- digit's width at that size until the font's own are measured.
 local Layout = table.freeze({
 	WIDTH = 300,
 	HEIGHT = 80,
-	BOTTOM = 200,
+	BOTTOM = 24,
 	COIN_X = 44,
 	COIN = 60,
 	TEXT_LEFT = 84,
@@ -41,6 +43,21 @@ local Layout = table.freeze({
 	TEXT = 44,
 	DIGIT = 25,
 	SLOTS = 11,
+})
+-- The same over the bought abilities' row (its top is 136, its frames' 140), and how it gets there and back: on the
+-- row's own spring, CLEAR seconds after the last one is used, once its slot has shrunk out of the way.
+local Slim = table.freeze({
+	WIDTH = 212,
+	HEIGHT = 48,
+	BOTTOM = 151,
+	COIN_X = 30,
+	COIN = 42,
+	TEXT_LEFT = 58,
+	TEXT_RIGHT = 10,
+	TEXT = 32,
+	PERIOD = 0.3,
+	DAMPING = 0.85,
+	CLEAR = 0.25,
 })
 -- The lettered digits' ink round them and their block's drop, which their windows and the coin make room for.
 local DIGIT_INK = Lettered.InkOf(Layout.TEXT)
@@ -147,12 +164,31 @@ local Life = table.freeze({
 
 local Gold = {}
 
--- Where the counter's top stands over the screen's bottom, for what must stay clear of it.
-Gold.HEIGHT = Layout.BOTTOM + Layout.HEIGHT
+-- How far it is from its full size at the screen's edge (0) to the slim strip over the abilities (1).
+local slimmed = source(0)
+
+-- `field` of the slab's layout as it stands now.
+local function laid(field: string): number
+	return Motion.Lerp((Layout :: any)[field], (Slim :: any)[field], slimmed())
+end
+
+-- Where the counter's top stands over the screen's bottom, for what must stay clear of it. It moves (Slim), so these
+-- are asked for as they are used; read in a vide scope they run again as it does.
+function Gold.Top(): number
+	return laid("BOTTOM") + laid("HEIGHT")
+end
+
 -- The middle of the counter's right side, for what stands beside it.
-Gold.RIGHT = UDim2.new(0.5, Layout.WIDTH / 2, 1, -Layout.BOTTOM - Layout.HEIGHT / 2)
+function Gold.Right(): UDim2
+	return UDim2.new(0.5, math.round(laid("WIDTH") / 2), 1, -math.round(laid("BOTTOM") + laid("HEIGHT") / 2))
+end
+
 -- The middle of the count along the slab's top, where a price leaves it.
-Gold.COUNT_TOP = UDim2.new(0.5, 43, 1, -Gold.HEIGHT)
+function Gold.CountTop(): UDim2
+	local middle = (laid("TEXT_LEFT") + laid("WIDTH") - laid("TEXT_RIGHT")) / 2 - laid("WIDTH") / 2
+	return UDim2.new(0.5, math.round(middle), 1, -math.round(Gold.Top()))
+end
+
 -- How long a bought pack's show runs, for the clock.
 Gold.PACK_SECONDS = Pack.TOTAL
 
@@ -312,7 +348,7 @@ end
 -- A big strike's chips, thrown off the coin (its middle at `from` in the slab) as `travel` runs 0 to 1: born past its
 -- edge, flying out against drag and falling a little, spinning, shrinking and fading to nothing. Across a fan on the
 -- coin's open side, never over the count.
-local function chips(travel: () -> number, isThrown: () -> boolean, from: Vector2): { Frame }
+local function chips(travel: () -> number, isThrown: () -> boolean, from: () -> Vector2): { Frame }
 	local pieces = table.create(Strike.CHIPS)
 	for index = 1, Strike.CHIPS do
 		local share = (index - 1 + (scatter(index, 1) - 0.5) * 0.8) / (Strike.CHIPS - 1)
@@ -330,7 +366,9 @@ local function chips(travel: () -> number, isThrown: () -> boolean, from: Vector
 			AnchorPoint = Vector2.new(0.5, 0.5),
 			Position = function()
 				local t = travel()
-				local at = from + out * (Strike.CHIP_BORN + reach * Motion.Out(t)) + Vector2.new(0, Strike.FALL * t * t)
+				local at = from()
+					+ out * (Strike.CHIP_BORN + reach * Motion.Out(t))
+					+ Vector2.new(0, Strike.FALL * t * t)
 				return UDim2.fromOffset(at.X, at.Y)
 			end,
 			Size = function()
@@ -444,15 +482,15 @@ local function band(travel: () -> number, strength: () -> number): Frame
 	})
 end
 
--- One ring off the slab, its own shape growing by px as `ringed` runs 0 to 1.
-local function ring(position: UDim2, ringed: () -> number): Frame
+-- One ring off the slab (`size`), its own shape growing by px as `ringed` runs 0 to 1.
+local function ring(position: () -> UDim2, size: () -> UDim2, ringed: () -> number): Frame
 	return create("Frame")({
 		Name = "Ring",
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = position,
 		Size = function()
 			local grow = math.round(Strike.RING_REACH * Motion.Out(ringed()))
-			return UDim2.fromOffset(Layout.WIDTH + 2 * grow, Layout.HEIGHT + 2 * grow)
+			return size() + UDim2.fromOffset(2 * grow, 2 * grow)
 		end,
 		BackgroundTransparency = 1,
 		Visible = function()
@@ -604,7 +642,7 @@ local function digitSlot(
 end
 
 -- The count in rolling digits, from the slab's TEXT_LEFT, swelling with `scale` from its left and shrunk to fit past
--- seven digits.
+-- seven digits (six on the slim strip).
 local function digits(state: Types.THudState, scale: () -> number): Frame
 	-- Which way the wheels last turned, up as Gold comes in and down as it is spent: worked out where the text is, so a
 	-- slot whose character changes reads it already up to date.
@@ -631,8 +669,8 @@ local function digits(state: Types.THudState, scale: () -> number): Frame
 		return placesOf(text(), widths())
 	end)
 	local fit = derive(function(): number
-		local room = Layout.WIDTH - Layout.TEXT_LEFT - Layout.TEXT_RIGHT
-		return math.min(1, room / math.max(places().Width, 1))
+		local room = laid("WIDTH") - laid("TEXT_LEFT") - laid("TEXT_RIGHT")
+		return math.min(laid("TEXT") / Layout.TEXT, room / math.max(places().Width, 1))
 	end)
 
 	local blocks = table.create(Layout.SLOTS)
@@ -644,7 +682,9 @@ local function digits(state: Types.THudState, scale: () -> number): Frame
 	return create("Frame")({
 		Name = "Count",
 		AnchorPoint = Vector2.new(0, 0.5),
-		Position = UDim2.new(0, Layout.TEXT_LEFT, 0.5, 0),
+		Position = function()
+			return UDim2.new(0, math.round(laid("TEXT_LEFT")), 0.5, 0)
+		end,
 		Size = UDim2.fromOffset(Layout.WIDTH - Layout.TEXT_LEFT, Layout.TEXT),
 		BackgroundTransparency = 1,
 		ZIndex = 6,
@@ -674,8 +714,42 @@ function Gold.Build(state: Types.THudState): Frame
 	local wallet = state.Wallet
 	local clock = wallet.Clock
 	local fed = wallet.Fed
-	local coinAt = Vector2.new(Layout.COIN_X, Layout.HEIGHT / 2)
-	local centre = UDim2.new(0.5, 0, 1, -Layout.BOTTOM - Layout.HEIGHT / 2)
+
+	-- Up over the bought abilities while any is held, and until the last one's slot is out of the way.
+	local charges = state.Charges
+	local hasHeld = false
+	local emptiedAt = derive(function(): number
+		if #charges.Abilities() > 0 then
+			hasHeld = true
+			return math.huge
+		end
+		return if hasHeld then vide.untrack(state.Now) else -math.huge
+	end)
+	local isOverRow = derive(function(): boolean
+		if #charges.Abilities() > 0 then return true end
+		-- Before the first is ever held it reads no clock.
+		local at = emptiedAt()
+		return at > -math.huge and state.Now() - at < Slim.CLEAR
+	end)
+	local stepped = Hand.Spring(function(): number
+		return if isOverRow() then 1 else 0
+	end, Slim.PERIOD, Slim.DAMPING)
+	vide.effect(function()
+		slimmed(stepped())
+	end)
+
+	local size = derive(function(): UDim2
+		return UDim2.fromOffset(math.round(laid("WIDTH")), math.round(laid("HEIGHT")))
+	end)
+	local centre = derive(function(): UDim2
+		return UDim2.new(0.5, 0, 1, -math.round(laid("BOTTOM") + laid("HEIGHT") / 2))
+	end)
+	local coinAt = derive(function(): Vector2
+		return Vector2.new(math.round(laid("COIN_X")), math.round(laid("HEIGHT")) / 2)
+	end)
+	local coinSize = derive(function(): number
+		return laid("COIN") / Layout.COIN
+	end)
 
 	-- Each gesture is derived, so it holds one value outside its own stretch and what hangs off it is written only while
 	-- it moves.
@@ -731,7 +805,7 @@ function Gold.Build(state: Types.THudState): Frame
 		Visible = function()
 			return state.Phase() ~= "Ended"
 		end,
-		ring(centre, ringed),
+		ring(centre, size, ringed),
 		Components.Slab({
 			Kind = "Gold",
 			GlowTransparency = function()
@@ -741,9 +815,9 @@ function Gold.Build(state: Types.THudState): Frame
 			Name = "Slab",
 			AnchorPoint = Vector2.new(0.5, 0.5),
 			Position = function()
-				return centre + UDim2.fromOffset(jolt(), 0)
+				return centre() + UDim2.fromOffset(jolt(), 0)
 			end,
-			Size = UDim2.fromOffset(Layout.WIDTH, Layout.HEIGHT),
+			Size = size,
 			create("UIScale")({
 				Scale = function()
 					return (1 + Feed.SWELL * fed() + Strike.PUNCH * punched()) * (1 - Life.DIP * squeezed())
@@ -768,12 +842,16 @@ function Gold.Build(state: Types.THudState): Frame
 				LetterSize = Layout.TEXT,
 				Color = Palette.Gold,
 				AnchorPoint = Vector2.new(0.5, 0.5),
-				Position = UDim2.fromOffset(coinAt.X, coinAt.Y - DIGIT_DEEP / 2),
+				Position = function()
+					local at = coinAt()
+					return UDim2.fromOffset(at.X, at.Y - DIGIT_DEEP / 2 * coinSize())
+				end,
 				ZIndex = 6,
 				create("UIScale")({
 					Scale = function()
 						return (1 + Feed.COIN_SWELL * fed() + Strike.COIN_PUNCH * punched())
 							* (1 - Life.SQUEEZE * squeezed())
+							* coinSize()
 					end,
 				}),
 				twinkle(glinted),

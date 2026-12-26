@@ -147,6 +147,7 @@ local function fetchImagesAsync()
 	addImages(require(client:WaitForChild("UI"):WaitForChild("Icons")), others)
 	local _, othersFailed = fetch(others, IMAGES_SECONDS, never, function() end)
 	failedCount += othersFailed
+	print(string.format("[LoadingScreen] the UI's other %d images in at %.1fs", #others, os.clock() - startedAt))
 	if failedCount > 0 then warn(`[LoadingScreen] {failedCount} image requests failed`) end
 end
 

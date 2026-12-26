@@ -38,8 +38,8 @@ local derive = vide.derive
 local Layout = table.freeze({
 	LEFT = 40,
 	-- On a touch screen that corner is under the thumb on the stick: the card's right end stands this far left of the
-	-- screen's middle, where the bigger card's is (StruckCard), clear of the Gold counter.
-	TOUCH_FROM_MIDDLE = 200,
+	-- screen's middle, where the bigger card's is (StruckCard), clear of the bought abilities' row (200).
+	TOUCH_FROM_MIDDLE = 224,
 	TOP = 888,
 	-- As wide as the widest of its header, its title and its prizes, between these.
 	LEAST = 340,

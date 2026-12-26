@@ -33,6 +33,7 @@ local vide = require(ReplicatedStorage.Packages.vide)
 local RoundCore = require(ReplicatedStorage.Shared.Core.RoundCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
+local HudScreen = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.HudScreen)
 local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
@@ -165,6 +166,9 @@ local Boss = table.freeze({
 	LOOT_INK = 2,
 	LOOT_ROW = 50,
 })
+
+-- Under the top bar's icons, for the piece that makes way for them.
+local ICONS_GAP = 4
 
 -- The room round the strip's panel for its shade (about 34 px under it), inside the group it fades out as.
 local SHADE_ROOM = 40
@@ -2102,9 +2106,18 @@ function BossBar.Build(
 		return byPhase() * (1 - away())
 	end)
 
-	-- How far an event's bar stands lower than its place now: out of the countdown's way.
+	-- How far a piece `width` wide in the strip's place stands under it: below the top bar's left icons where they reach
+	-- over it (a phone no wider than 16:9).
+	local function underIcons(width: number): number
+		if (state.ScreenWidth() - width) / 2 - Theme.EDGE >= state.TopbarLeft() then return 0 end
+		return math.clamp(HudScreen.Bar().Y + ICONS_GAP - Layout.TOP, 0, BossBar.MOST_DROP)
+	end
+
+	-- How far the piece up stands lower than its place now: under those icons, and an event's bar out of the
+	-- countdown's way.
 	local lowered = derive(function(): number
-		return if isEventBar() then math.round(countingDrop()) else 0
+		local under = Lerp(underIcons(Layout.STRIP.X), underIcons(Boss.SIZE.X), mix())
+		return math.round(if isEventBar() then math.max(under, countingDrop()) else under)
 	end)
 
 	local size = derive(function(): Vector2
@@ -2203,7 +2216,7 @@ function BossBar.Build(
 	-- Its bottom edge on the screen: the strip's, the grown bar's, or the window's top once tucked behind the plate.
 	-- A panel in its place stands where the strip's top is (its gap under the strip is EventPanel's and Announce's).
 	local bottom = derive(function(): number
-		if isHeld() then return Layout.TOP - EventPanel.Layout.GAP end
+		if isHeld() then return Layout.TOP - EventPanel.Layout.GAP + underIcons(EventPanel.Layout.WIDTH) end
 		local height = size().Y
 		return math.max(windowTop + Lerp(-(height + 10), resting + lowered(), shown()) + height, windowTop)
 	end)

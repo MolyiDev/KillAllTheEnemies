@@ -99,6 +99,8 @@ local Goods = {}
 
 -- A price's letters' size, px at its own scale.
 Goods.PRICE_TEXT = Tune.TAG_TEXT
+-- A name's letters, at their tallest.
+local NAME_STUDS = NameFit.TALL / Tune.NAME_PX
 
 export type TKind = "Relic" | "Card" | "Ability" | "Dice" | "Potion"
 
@@ -1011,11 +1013,12 @@ function Goods.Step(good: TGood, clock: number, camera: Vector3)
 			good.Words.Hide()
 		end
 	end
-	-- Nineteen words waving at once were 10 ms a frame on a phone: the ones off the screen rest.
+	-- Nineteen words waving at once were 10 ms a frame on a phone: the ones off the screen rest, and so do the names too
+	-- far for it to show (past 13 studs on a phone, 36 at 1080). A price is never drawn that small.
 	if isOffered then
 		local isSeen = distance < Tune.SEEN_NEAR or isOnScreen(good.Rest.Position + UP * good.Middle)
 		good.Words.SetSeen(isSeen)
-		if good.NameWords then good.NameWords.SetSeen(isSeen) end
+		if good.NameWords then good.NameWords.SetSeen(isSeen and WorldWords.IsWaveSeen(NAME_STUDS, distance)) end
 	end
 	local isPriced = good.Words.IsDrawn()
 	if good.TagGui.Enabled ~= isPriced then good.TagGui.Enabled = isPriced end

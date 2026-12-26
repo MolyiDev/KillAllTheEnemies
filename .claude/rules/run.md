@@ -102,8 +102,8 @@ Who owns what (Architecture.md, The run, has each one's detail):
   **An upgrade or an ability comes out of its vase, which stays** (`StallController/Vases`, `Client/Utils/vaseOpen`, VFX.md 119): the main file is near Luau's 200 locals, so what a buy
   gains goes there.
   **Two counters' goods stand over twice `REACH` apart**, so one BUY never reaches both (out to `LOOK_REACH` only the good
-  looked straight at has it): `tools/lune/stall.luau` after moving a piece, a map's `stall.json` or `REACH`. Its one-use abilities go to the hotbar, a slot an ability after the gun's (copies stack in it), ten slots in
-  all (`AbilityService.GiveCharge`, `CHARGED_SLOT`).
+  looked straight at has it): `tools/lune/stall.luau` after moving a piece, a map's `stall.json` or `REACH`. Its one-use abilities go to the row under the Gold, a slot an ability (copies stack in it), three different
+  ones at most (`AbilityService.GiveCharge`, `AbilitiesCore.MOST_CHARGES`).
   GOOBER and the chest play their uploaded clips on the stall's clock (`StallController/Rig`, `Clips` written by
   `Assets/models/TraderRobot/anim/game_clips.py`), and **the chest's goods are timed on both sides from
   `StallCore.Chest`**: change those numbers with its clips.

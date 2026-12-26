@@ -70,6 +70,9 @@ local stage: Types.TStageBar = KINDS[1].Bar
 -- GOOBER's line still to say, until the HUD it stands over is up: a scene hides it, and has its letterbox for lines of
 -- its own.
 local line: TData.TMissionLine? = nil
+-- He speaks this long after it is: his face and letters are built then, and the HUD's own return is a phone's long frame.
+local SAY_AFTER = 0.35
+local hudUpAt = math.huge
 
 local function noBar(): number
 	return 0
@@ -77,7 +80,13 @@ end
 
 local function sayLine()
 	local said = line
-	if not said or UiFade.IsHidden() then return end
+	if not said or UiFade.IsHidden() then
+		hudUpAt = math.huge
+		return
+	end
+	local now = os.clock()
+	hudUpAt = math.min(hudUpAt, now)
+	if now - hudUpAt < SAY_AFTER then return end
 	line = nil
 	DialogueController.Begin(noBar, true)
 	DialogueController.Goober(said.Text, said.Mood :: any)

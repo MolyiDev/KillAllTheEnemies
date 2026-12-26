@@ -315,6 +315,12 @@ function goalGuide.New(spec: TSpec): TGoal
 	return goal
 end
 
+-- Where the run wants this player now, on the floor; nil with nothing standing.
+function goalGuide.Place(): Vector3?
+	local spot = shown
+	return if spot then spot.At else nil
+end
+
 -- `name` of `goal` is on its way to `at` (its foot on the floor): the way there is worked out meanwhile.
 function goalGuide.Expect(goal: TGoal, name: any, at: Vector3)
 	local had = goal.Spots[name]

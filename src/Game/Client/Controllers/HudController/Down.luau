@@ -2,9 +2,9 @@
 -- Being down, on the HUD (DownedController owns the down; the look is Assets/effects/death's): the fight's HUD steps
 -- off (init), YOU DIED with the pink skull is dealt in the middle and flies up into the WAVE plate's place, where it
 -- stamps down as a plate for as long as the player is down, saying under it what brings them back, and turns into
--- REVIVING as they are brought back; the spectate card where the gold and the hotbar were (the squadmate watched, their
--- health, the arrows), with the player's own big REVIVE over it; and, for a player standing, a chip by the boss strip
--- for each downed squadmate. Every gesture here reads state.Down.Clock, written only while down or just back up.
+-- REVIVING as they are brought back; the spectate card where the Gold was (the squadmate watched, their health, the
+-- arrows), with the player's own big REVIVE over it; and, for a player standing, a chip by the boss strip for each
+-- downed squadmate. Every gesture here reads state.Down.Clock, written only while down or just back up.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
@@ -49,9 +49,9 @@ local Layout = table.freeze({
 	PLATE_GAP = 14,
 	LINE_TOP = 118,
 	LINE_TEXT = 20,
-	-- The spectate card where the gold and the hotbar were: its centre's height over the screen's bottom and its size,
-	-- then its pieces from its top left.
-	CARD_FROM_BOTTOM = 122,
+	-- The spectate card where the Gold was, its foot on the counter's (24): its centre's height over the screen's
+	-- bottom and its size, then its pieces from its top left.
+	CARD_FROM_BOTTOM = 70,
 	CARD_SIZE = Vector2.new(470, 92),
 	-- SPECTATING, a header stamp (UI/Stamp) on the middle of the top edge, clear of the card's corner brackets.
 	TAG = Vector2.new(235, 0),
@@ -69,7 +69,9 @@ local Layout = table.freeze({
 	ARROW_PICTURE = 24,
 	-- The player's own REVIVE over the card, as big as the reference's: its centre's height over the screen's bottom
 	-- (its bottom 16 px over the card's tag, clear of its brackets at a press's peak), its size, the heart and the word.
-	REVIVE_FROM_BOTTOM = 241,
+	REVIVE_FROM_BOTTOM = 189,
+	-- With nobody to watch there is no card under it: its foot is on the Gold's (24), where the card's would be.
+	REVIVE_ALONE = 66,
 	REVIVE_SIZE = Vector2.new(320, 84),
 	REVIVE_HEART = 46,
 	REVIVE_GAP = 12,
@@ -867,9 +869,10 @@ end
 -- ============================== Your REVIVE ==============================
 
 -- The player's own REVIVE (the Robux revive during a run), big and green over the spectate card where the eye already
--- is. It is the down's one call to act, so it lands as a reward does and goes as one: grown in with a flash, a ring
--- and the heart stamped; a press flashes and rings; the revive itself seals its brackets, flashes it white and swells
--- it away. The beats are curves of Down.Clock off their stamps, and a moment not come yet reads no clock.
+-- is, or in the card's place with nobody to watch. It is the down's one call to act, so it lands as a reward does and
+-- goes as one: grown in with a flash, a ring and the heart stamped; a press flashes and rings; the revive itself seals
+-- its brackets, flashes it white and swells it away. The beats are curves of Down.Clock off their stamps, and a moment
+-- not come yet reads no clock.
 local function reviveButton(state: Types.THudState, actions: Types.TActions): TextButton
 	local down = state.Down
 	local size = Layout.REVIVE_SIZE
@@ -914,6 +917,13 @@ local function reviveButton(state: Types.THudState, actions: Types.TActions): Te
 	local scale = derive(function(): number
 		return grown() * (1 - away())
 	end)
+	-- 1 over the spectate card, 0 at the screen's foot with nobody to watch. Kept as it was once the down is over, so it
+	-- never slides while it swells away.
+	local isRaised = false
+	local raised = Hand.Spring(function()
+		if state.IsDown() and not isRevived() then isRaised = down.Watched() ~= "" end
+		return if isRaised then 1 else 0
+	end, Gesture.CARD_IN, 1)
 	local whiteFlash = derive(function(): number
 		local landing = if since() < landAt then 0 else flashOf(since() - landAt, 1)
 		return math.max(landing, flashOf(pressAge(), Gesture.PRESS_FLASH), flashOf(revivedAge(), 1))
@@ -950,7 +960,10 @@ local function reviveButton(state: Types.THudState, actions: Types.TActions): Te
 	return Components.Button({
 		Name = "Revive",
 		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.new(0.5, 0, 1, -Layout.REVIVE_FROM_BOTTOM),
+		Position = function()
+			local up = Layout.REVIVE_ALONE + (Layout.REVIVE_FROM_BOTTOM - Layout.REVIVE_ALONE) * raised()
+			return UDim2.new(0.5, 0, 1, -math.round(up))
+		end,
 		Size = UDim2.fromOffset(size.X, size.Y),
 		BackgroundTransparency = 1,
 		ZIndex = 5,

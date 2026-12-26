@@ -23,6 +23,8 @@ local Tune = table.freeze({
 
 -- The share of the board's width a name may take before it is cut short with dots.
 NameFit.ROOM = Tune.WIDE / 220
+-- A name's letters at their tallest, px.
+NameFit.TALL = Tune.TALL
 
 -- `name`'s letters' size in px, and how far up (px) its words' middle stands from the board's. Measured in the player's
 -- language, as the board's words draw it.

@@ -244,6 +244,7 @@ H.Stub(CLIENT .. "Utils/storyRemains", {
 	Set = function(list)
 		marks = list
 	end,
+	Prepare = function() end,
 	Step = function() end,
 })
 
@@ -448,7 +449,7 @@ check(taken[1] == 7, "his body was not taken")
 check(onScreen.Light == "day", "the scene gives back the dusk")
 run(14.4)
 isWhole("after his death", "day")
-areLeft("dead", "CrystalEntrance")
+areLeft("dead", "CrystalOpening, CrystalEntrance")
 check(#laid == 1 and laid[1].Anchored and laid[1].CanCollide == false, "his bones do not lie")
 check(saidWords.IsLately("Extinct") and not saidWords.IsLately("BugSpray"), "the word was not said")
 MissionsController.State.IsDone = true
@@ -470,7 +471,7 @@ check(#warmed == 0, "a scene that will not play again is fetched")
 bosses[12] = boss
 run(0.1)
 check(#laid == 0, "he walks in beside his own bones")
-areLeft("he is back", "CrystalEntrance")
+areLeft("he is back", "CrystalOpening, CrystalEntrance")
 bosses[12] = nil
 run(0.1)
 check(#laid == 0 and light == "day", "his second fall left bones, or took the day")
