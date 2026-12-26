@@ -926,9 +926,9 @@ local function titleLine(
 	})
 end
 
--- Two lines over a wide card's price, centred on it: a small lavender word and a big gold one, as far over the price
--- on a taller card.
-local function overPrice(size: Vector2, small: string, big: string | () -> string): Frame
+-- What a wide card's offer would cost in `gems`, over its price and centred on it: a small lavender WORTH and the Gems
+-- big and gold, as far over the price on a taller card.
+local function overPrice(size: Vector2, gems: number): Frame
 	local priceX = size.X - Layout.RIGHT - Layout.BIG_PRICE.X / 2
 	return create("Frame")({
 		Name = "OverPrice",
@@ -943,15 +943,15 @@ local function overPrice(size: Vector2, small: string, big: string | () -> strin
 			TextSize = 22,
 			TextColor3 = Palette.Lavender,
 			TextXAlignment = Enum.TextXAlignment.Center,
-			Text = small,
+			Text = "WORTH",
 		}),
-		Lettered.Words({
+		Lettered.Amount({
 			AnchorPoint = Vector2.new(0.5, 0.5),
 			Position = UDim2.fromOffset(210, 30 + 26),
+			Lead = EIcons.Gem,
 			Size = 52,
-			MaxWidth = 420,
 			Color = Palette.Gold,
-			Text = big,
+			Text = Components.Commas(gems),
 			ZIndex = 4,
 		}),
 	})
@@ -1084,7 +1084,7 @@ local function bundlePage(
 					ZIndex = 2,
 				})
 				else nil,
-			overPrice(size, "WORTH", `{Components.Commas(ShopCore.GemsWorth(offer))} GEMS`),
+			overPrice(size, ShopCore.GemsWorth(offer)),
 			if page.IsBare then nil else buy(state, actions, offer, size, true, page.Since, page.Called),
 		},
 	}
@@ -1946,7 +1946,7 @@ function Cards.Shark(state: Types.TShopState, actions: Types.TShopActions, spec:
 		title("SHARK", "LAUNCHER", accent, Layout.WIDE_TITLE, Layout.BIG_TITLE, shift),
 		tagRow(Layout.LEFT, Layout.WIDE_TAGS, kindTags),
 		chips(state, cardCheer, since, items, Layout.WIDE_CHIPS),
-		overPrice(size, "WORTH", `{Components.Commas(ShopCore.GemsWorth(offer))} GEMS`),
+		overPrice(size, ShopCore.GemsWorth(offer)),
 		if spec.IsBare then nil else buy(state, actions, offer, size, true, since, called),
 	})
 end

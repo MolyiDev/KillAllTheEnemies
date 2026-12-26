@@ -17,8 +17,11 @@ local Props = {}
 local PARK = Piece.PARK
 
 local Tune = table.freeze({
-	-- A crystal's glow is rounded to this.
+	-- A crystal's glow is rounded to this; finer in a scene with no more than FEW of them alight, where one close to the
+	-- lens is seen to step.
 	SHINE_STEP = 0.25,
+	FEW = 12,
+	FEW_SHINE_STEP = 0.04,
 	-- Below High one in so many of the smaller crystals is left out, by tier, and how small that is (studs of its
 	-- longest side).
 	LEFT_OUT = table.freeze({ 2, 3 }),
@@ -54,6 +57,8 @@ type TLamp = { Pod: number?, Part: Part, Light: any, IsAimed: boolean, Way: Trac
 type TRay = { Data: Types.TRay, Way: Track.TTrack, Low: Attachment, Top: Attachment, Beams: { Beam }, IsOn: boolean }
 export type TProps = {
 	Props: { TProp },
+	-- What their glow is rounded to.
+	GlowStep: number,
 	Lamps: { TLamp },
 	Rays: { TRay },
 	Field: { { Part: BasePart, Rest: CFrame, Foot: Vector3 } },
@@ -198,6 +203,7 @@ end
 function Props.New(data: Types.TScene, holder: Folder, pace: () -> ()): TProps
 	local props: TProps = {
 		Props = {},
+		GlowStep = Tune.FEW_SHINE_STEP,
 		Lamps = {},
 		Rays = {},
 		Field = {},
@@ -212,7 +218,7 @@ function Props.New(data: Types.TScene, holder: Folder, pace: () -> ()): TProps
 	local tier = GraphicsQualityController.Tier()
 	local isFew = tier ~= GraphicsQualityController.HIGH
 	local leftOut = Tune.LEFT_OUT[tier]
-	local small = 0
+	local small, alight = 0, 0
 	local story = storyOf()
 	for _, one in if story then data.Props or {} else {} do
 		if isFew and one.IsSpare then continue end
@@ -242,8 +248,12 @@ function Props.New(data: Types.TScene, holder: Folder, pace: () -> ()): TProps
 			IsStill = false,
 			IsGone = false,
 		})
+		if one.Shine then
+			alight += 1
+		end
 		pace()
 	end
+	if alight > Tune.FEW then props.GlowStep = Tune.SHINE_STEP end
 
 	for _, one in data.Lamps or {} do
 		if one.IsSpare and tier == GraphicsQualityController.LOW then continue end
@@ -300,8 +310,8 @@ function Props.Hush(props: TProps, pod: number)
 	end
 end
 
-local function glow(look: TLook, shine: number)
-	shine = math.round(shine / Tune.SHINE_STEP) * Tune.SHINE_STEP
+local function glow(look: TLook, shine: number, step: number)
+	shine = math.round(shine / step) * step
 	if shine == look.Glow then return end
 	look.Glow = shine
 	local surface = look.Surface
@@ -355,7 +365,7 @@ function Props.Step(props: TProps, t: number)
 			prop.IsStill = t >= Track.EndsAt(prop.Way)
 		end
 		local shine = prop.Shine
-		if shine then glow(shown, Track.At(shine, t)) end
+		if shine then glow(shown, Track.At(shine, t), props.GlowStep) end
 	end
 	if count > 0 then
 		for i = #parts, count + 1, -1 do

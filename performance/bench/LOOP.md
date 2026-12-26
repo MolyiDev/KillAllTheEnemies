@@ -212,3 +212,196 @@ Round 4 (2026-12-25, from 10:32; from 11:00 on the fight and the maps, as the us
 - `wave/45`'s one long frame of ours (`CameraController` 41 to 46 ms, 1,253 threads) is a boss's scene handing back, under its own black: left.
 - **The loop stopped here, 2026-12-25 22:50**: what is left in a wave's long frames is the engine's (voice statistics, meshes unpacked after a join, a cache read of 275 ms), and in its ordinary ones nothing of ours above 5 ms. Open: joining a dance, several dancing at once and an emote in a crowd are not in the bench yet; Lobby and AFK last measured this morning.
 
+## The check before a publish, night of 2026-12-26
+
+- **New cases:** `emote/together/joined` and `/dancing` (copies of the player's own body round them: `EmotesController.ShowDancers`; 3 in a match, 11 in the lobby), `emote/in a crowd` (255 alive), `emote/daps on <boss>` (the real super and mega), `show/brew guide`, `show/how to brew`.
+- **A mission's case starts from `wave 3`**: a boss's way fills by time alone (after 5.5 minutes), and that or a boss's rest holds every stage back. `phone-check-dig` measured both missions on an empty map (`StagesCame` 0).
+- **`r1-dig` and `r6-dig` never played the tutorial's scenes 2 to 4** (`load` 45 s, scene 1 at 11,000 triangles): no measure of it. Those that did, 2026-12-22 and 23: scene 1 at 51 to 75 ms; with the new loading (`phone-new-tutorial`) 61.
+- **Ids written bare in an ability's Core were not granted to the test game** (Bog, Gargoyle, Lich: 42 clips): `tools/grant_test.py` reads them now. In the live game they load.
+- Results: Studio, Dig 297 + 61 cases, no error; phone, Dig, Cave (17) and the lobby at version 10 (160), no error of ours. `boss/SpiderQueen` froze 533 and 621 ms once and at most 266 ms when recorded again: none of our labels in it.
+- **`start_stop_play` can hang with the mode at Edit** (`bench.py` prints nothing while it does): stop the bench and start again, the second call takes StudioTestService's way. Killing the `timeout` round a bench ends the bench too.
+
+## The next loop (asked by the user 2026-12-26, to start once the other sessions have ended)
+
+"Optimize and playtest the game a lot of times on the phone, fix anything you find." The rules at the top hold, and these:
+
+- **Before round 1:** `ListAgents`; ask every session still open in this project whether it is finished, and wait for the ones that are not. Then every headless check
+  (`.claude/rules/checks.md`), Selene, StyLua, compile; the three places saved with Studio the same as the disk; `tools/grant_test.py`; `tools/publish_test.py`.
+- **A round:** the phone plays the whole game on the TEST versions (Lobby, both maps, the tutorial, the missions, the bosses, the AFK world), with the errors of its
+  log kept from start to end. Read the errors first, then what never opened, then the freezes, then the slowest. Fix, check in Studio, save, publish to TEST, run
+  again what changed. A number is claimed only from two runs or from `turns/`: one run differs from the next by up to a third.
+- **Playing is more than the benchmark:** each round also a run from the lobby's pad to its end the way a player does it, with pictures read by eye (a thing unpainted,
+  cut off, empty, standing still, floating), and one thing nobody has tried: leaving half way, joining late, dying in a scene, buying while something plays.
+- **Each round ends with** a short table to the user (before, after), what was fixed, what waits for them, and lines here.
+- **It ends** when a whole round finds no error and nothing left worth fixing. Not after a number of rounds.
+- **For the user, never decided alone:** how anything looks or sounds, prices and balance, Robux, passes and badges, a feature taken out. Written down; the loop goes on.
+
+**The live game.** Published only when it is BROKEN for players and the fix cannot wait, and only in a loop whose prompt says so. Broken means a player cannot join, start or
+finish a run, loses their save or something they bought, is stuck on a screen, or a server stops. Slow, ugly, one piece not drawn, or an error nobody notices is not: that goes to TEST.
+Before `tools/publish_live.py --broken "..."`, all of these:
+1. The fault is seen to happen in what is live now (`published: true` in the versions list, or its code read), not only in newer work never published.
+2. The fix is made, checked in Studio, and played on the phone from the TEST game, with the errors read.
+3. Everything else that goes out with it is known: a publish sends all that is saved. With work in it that somebody has not finished or the user has not approved, the fix
+   waits for them, unless it can be put on the version that is live now.
+4. No session is half way through an edit, and the three saves are the same as the disk. Nothing of the user's is closed to get past "Server is busy": it is written down.
+After it: read back, join the live game once on the phone, and tell the user at once what was broken, what went out and the versions before it, to go back to.
+
+**One live publish asked for, 2026-12-26 02:40** ("Can you publish yourself when you're finished?"): of this night's version, once the final round is clean (the cave and the
+Dig in Studio, both maps on the phone, the squad start's last fix seen). `tools/publish_live.py --asked "..."`, once; used up by it. Not with a failure open.
+
+**The loop started 2026-12-26 02:50** (the user's prompt; they are asleep). First this night's version goes live, then the rounds. The prompt also lets the three places' Studio
+windows be closed and opened. Where it stands:
+- [x] Squad start's last fixes in the tree (`~/.cache/katm-squad-start/review-fixes.patch`, from the session that closed); headless checks pass.
+- [x] Lobby and AFK saved in step with the tree but for one comment in LoadingScreen.client (test Lobby 15, AFK 7); their Studios are closed.
+- [x] Cave in Studio (`v60-cave`, 67 cases), both maps on the phone (`phone-v60-dig`, `phone-v60-cave`, 13 and 13), on Game v60: no error, no stall.
+- [x] The stuck player's case with two players in Studio: told of the run at 45 s while loading, lifted onto the results after the wipe. Game saved (3499), test 61.
+- [x] On the phone `phone-v61-game`, `phone-v15-lobby` and pictures of the UI (`phone-look-ui`: every baked look moved); the Dig in Studio with the fixes (`final-dig`, waits for the scratch file dig.go).
+- [x] **Published live 2026-12-26 03:39: Game 3500, AFK 652, Lobby 3598**, read back identical (the one publish asked for is used up). Refused while the Game place was open in
+  Studio: `close_place` first, `open_place` after.
+- [x] Joined on the phone: lobby in 16.4 s, a solo Break the Crystals from PLAY to the results, no script error. **Tonight's version is done.**
+- **Round 1** starts 03:50 from Game 3500 / Lobby 3598; its "before" is `phone-v15-lobby`, `phone-v60-dig`, `phone-v60-cave`, `phone-v61-game`.
+- [x] `phone-v61-game` 5 of 5, `phone-v15-lobby` 97 of 97, no script error. GOOBER's 27 clips were never granted to the test universe (grant_test.py reads Clips.luau now).
+
+**Targets for the rounds, found on the way:**
+1. **The seconds after a join to the lobby**: the first case of every lobby run freezes whatever its screen is (SaveNotice at index 0: 3219, 1975, 758 and 2034-3664 ms in the last four
+   runs; 54-321 at index 8 on the 25th). Not the screen's. In v15's 2034 ms frame `LobbyController` ran 464 ms and `UiClock` 953 (434-499 and 113-135 in the runs before): ours. The
+   3664 ms one has under 2 ms of ours in it: the phone's.
+2. Bravo's mission, 799 ms once (`phone-v60-dig`, phase stage; under 3 ms of ours in it); the tutorial's load, 587 ms (`Net.TutorialIntro` 261, `CameraController` 118, `Net.TutorialField` 87).
+2b. **The tutorial's stand** (18 s, the first big fight a new player sees): 97-152 ms a frame in every phone run since the 22nd, its neighbours 45; `RenderCPUFrameTime` 60 of it.
+3. `event/gold` end, 416 ms once in Studio (`v60-cave`; 17 the night before).
+4. Rows still empty while a list scrolls (seen in `phone-look-ui`'s pictures: Level Rewards, the locker's Titles, the index's Potions): built or shown a moment late.
+- [x] The UI looked at in 178 pictures of the phone (`phone-look-ui`): every baked look drawn, none missing or swapped.
+5. The loading screen into a match is bare (no title, no bar) for about 14 s on the phone, between the lobby's 0% and the Game place's 88%.
+
+**Round 1, fixed so far:**
+- The lobby's first seconds: each of the three leaderboards built its 50 rows in one frame (33-35 ms on a PC, three in a row, then the donate screen, 19): rows are built as somebody
+  stands on them and the list comes near, a few a frame (6-7 ms a board); the donate screen on its turn, in parts. The daily screen, which opens by itself, was built whole in that
+  frame (35 ms on a PC): in parts, and it opens once they are there (`DailyController.Prepare`). Phone, first case after the join: longest frame 836 -> 374 ms, then 402 -> 203
+  (`phone-r1-join`, `phone-r1-join2`).
+- **A place opened by `open_place` is not synced**: Rojo's plugin asks "Connect" and waits. `tools/studio_sources.py lobby|game|afk [--save]` sends what differs; `ready.py` / a save after it.
+  The Studio open now is one window: `close_place`, then `open_place` for another place.
+- **The full lobby run did not confirm the join's gain** (`phone-r1-lobby`: 829 ms at the first open, under 40 of ours in it): what is left there is the phone short of memory. Ours went from
+  half a second to under 40 ms. The lobby whole: 66.6 -> 68.0 ms over 92 shared cases (v13), no gain.
+- The index's categories a piece at a time (14 ms on a PC in one frame -> 3.3). The donate screen registers at the start, not a second after the lift: the phone's runs had left
+  `screen/Donate` out without a word since 12-25.
+- The theatre's show stands still unseen and goes on when looked at again (taken down after 45 s): set up at every look back, `TheatreController` was a 72-77 ms frame each.
+- The tutorial's stand: a crystal nobody sees is over with its jolt, flash and white at once (`meteorPieces.Step`'s calmDown). `phone-r1-tut2` measures it, `phone-r1-tutmid` records 9 s into it.
+- Lobby test 18, Game test 62. `bench.py phone --dumps=9`: a dump that many seconds into each phase.
+- The theatre: 47-66 ms in a frame at each look back -> 0-7 (`phone-r1-look`, `phone-r1-lobby2`), one spot 37.
+- The stand after calmDown: 99 -> 93 ms, within the noise. In its middle (`phone-r1-tutmid`) no one thing is heavy: 520 draws (wave 20: 191), the server's messages 17 ms a frame, the crystals'
+  instances 13, TutorialController 11 (its field 0.2-0.4 ms on a PC). The draws: a struck crystal's shine was on for every face, hidden ones too; by facing with a slack now
+  (`stepShine`). Game test 63; `phone-r1-tut3` and `phone-r1-cave` measure it.
+- The bare 14 s into a match: a pad's launch holds the cover for the fall, and the teleport left with the flat base alone. A teleport now carries the join's own screen, title and bar, until its cover
+  is up (`TeleportCoverController.keepJoiningAsync`); and a copy could be taken before its title was drawn (`WaitReady` read the real clock). Checked in Studio by what the copy holds; **the teleport
+  itself is still to be seen on the phone** (PLAY from the lobby). Lobby test 19, AFK test 8 (all of the round's lobby work); Game saved, publish once `r1c` is over.
+- `phone-r1-tut3` thrown away: Android took back a third of the game's memory from scene 3 on (a 10 s frame), all of it 40% slower.
+- **The tutorial's draws, found by hiding one kind of thing at a time in Studio** (`LocalTransparencyModifier` on each group, `Stats.SceneDrawcallCount`): the climbing shine of the field's 55
+  crystals, 180 of the stand's 490. Below High the 51 that are not Bravo's go without it, as the cave's do. Draws: second wave 364 -> 150, the stand 588 -> 359, the shard 421 -> 199. Game test 64.
+  calmDown and the slack of the round's first two tries measured nothing and are out again.
+- `phone-r1-cave`: 7 shared cases 48.9 -> 45.7 ms, longest frames 246 -> 214 on average.
+- A receipt's lines, buttons and particles a piece at a time under the falling card (the same picture to the pixel); the box's page likewise (14.3 -> 6.9 ms on a PC). Lobby test 20.
+- `phone-r1-tut4` (Game 64): draws halved on the phone too (the stand 554 -> 300, RenderCPU 60 -> 49 ms), **the frame did not follow** (99 -> 100 ms; the whole tutorial 22.3 -> 23.5 fps): what
+  holds it is scripts, and they cost more the longer the frame is. Shown in Studio with 90 ms of busy wait a frame (`slow.py`): TutorialController x5.8, UiClock x5.2, WeaponController x3.3. The
+  crystals' wobble took 24 steps a prism there: its exact solution now (`meteorPieces.settle`), 1.39 -> 0.93 ms. The rest of the stand is a crowd fight's, spread thin. Game test 65.
+- `UiClock`'s labels were one caller off on a live client (it inlines): the dumps' "?:0". Fixed.
+- **Publishing to test closes its servers**: a phone run on one is sent to the lobby. `publish_test.py` refuses while a bench reads the phone (`--under-phone`).
+- `phone-r1-lobby3` (Lobby 21): 26 shared cases 69.2 -> 57.2 ms, longest frames 240 -> 206 on average; the index's opening 1633 -> 156, a receipt's own 148 -> 0.
+- **Open: a freeze of 1 to 5 s in the first seconds of the lobby**, in most of the long lobby runs, none of it in our labels (under 100 ms). Not the first join of a version (310 ms), not every join
+  (five of 280-435 ms), nor of a match before it (seven more tries: four without one).
+- **It is not the game's**: caught twice with `tools/phone/threads.py` (new: which threads ran, and what they waited for, beside any run): for 3.5 s all of the client's 156 threads slept, no CPU, no
+  storage wait, only the sound going on. **It is Roblox's Android app**: it reads the phone every 15 s (`rbx.perfdata` in logcat), and the fourth reading, about 60 s after the
+  app starts, sometimes stops everything for 2.5 to 5 s (5 of 14 starts; never one of the other hundred). Whatever the case on then is, throw its longest frame away; a player gets it once a start.
+- A shorter one (329 ms, lobby's first walk) was the storage: the app's own files being written while the worker that draws read. Not ours either.
+- **A player who left as an event named them lost everybody else the rest of the packet** (`Expected an Instance, got nil`: Blink raised an error; a joining phone never got its bench words, and would
+  have lost its profile). Only that event is passed over now, and a list keeps a gap (`blink/postprocess.py`'s `tolerate`; `tools/lune/leavers.luau`, which fails on the old code). Lobby test 23, Game test 66.
+- **Played by hand on the phone** (PLAY, SOLO, BREAK THE CRYSTALS, a death in wave 1, LOBBY): the loading screen keeps its title and bar through both teleports. One tap of `adb shell input tap` is
+  too short to be heard at 15 fps: `input swipe x y x y+2 130` is a finger's.
+- **The join** (`[JP]` timers in the lobby's entry script, `join-*.html` dumps): our modules load in 1.7 s and start in 0.5, then come ten frames of 0.5 to 1.6 s. In them: a sound stopped while it
+  loads is released on a worker that holds FMOD's lock until it is in, and the sound step stood behind it 413 and 463 ms (`warmAssets.stepHear` started and stopped every sound of the place). A
+  sound given its id fetches itself, so the first fetch starts nothing now: `release` 25.9 -> 4.3 ms a frame. Roblox's own `PlayerBillboards` takes 760 ms once (voice chat's; not ours).
+- The loading screen waited for all 73 pages of pictures and lifted at its 6 s cap with none in, 11 joins of 13; it waits for the first screen's 29 now, the baked faces with them (they were never
+  waited for). In by 7.3 to 11.3 s after its start, before or just as it lifts.
+- That was not enough (0% at the cap on two joins of four): they were asked for only once every script had loaded, 5.3 s in, behind the map. Their ids are in ReplicatedFirst now
+  (`firstImages`, written by `tools/uimatt/first_images.py`) and asked for at once: **in by 4.0-4.6 s on eight joins of eight, the lobby open at 8.2-9.3 s instead of 10.0-13.7** (10.3-11.2 the first
+  join of a new server). The six music tracks are no longer loaded at every join, and the lobby's sounds and models start with the lift, not under it.
+- Loading the lobby's sounds: 24.9 s of the phone's CPU in its first minute -> 8.9.
+- What is left of the join: 1.7 s our modules, 0.5 their starts, about 1.5 Roblox's own menus (`PlayerBillboards`, `AppChatMain`, `TopBarApp`, `SettingsHub`), then `PadsCore.GetPads`, whose three
+  yields each cost a frame of over a second (3.5-5.5 s) while the profile is long in. A dump of those frames never came (the phone answers 5 s late, and its ring has lost them).
+- `studio_sources.py` and `ready.py` never looked at a place's entry script nor at `GlobalFirstShared`: they do now, and a new file is made.
+- Lobby test 34, Game test 67, AFK test 9: the same code in all three.
+- `phone-r1-tut5` (Game 67): the whole tutorial 23.9 -> 27.6 fps, the stand 100 -> 83 ms, scene 1 62 -> 38, Bravo's stand 69 -> 45 (its 806 ms freeze 115), longest 806 -> 399.
+- `phone-r1-dig`: 5 shared cases 42.9 -> 41.0 ms. `mission/bravo`'s 850 ms (799 before) as the pods and the stall come: 780 ms of it the main worker reading the storage, 350 MB left on the phone.
+- The lobby streams in round a body, which came only once its avatar was off the web: round a spawn until then **made it worse** (open at 10.9-14.0 s against 8.1-10.2 without, joins side by side): out again, Lobby test 36.
+- `phone-r1-lobby4`, `-lobby5`: 10 to 15% slower than `-lobby3`, hot or cool, everything alike: not the game but the phone's own load, 25 `logcat` left by the night's chains and `threads.py` beside
+  the run. Every run since about 04:30 carried more and more of it, so round 1's gains are larger than its table says. Cleaned at 08:38; `phone-r1-lobby6` is the first clean one.
+
+### Round 2 (2026-12-26, from 08:40)
+
+- `phone-r1-lobby6`, the first clean run: 59.4 ms on ten shared cases (73.9 as the round began, 60.0 in `-lobby3`): the lobby is no slower.
+- **Sounds fetched again in a match froze it for half a second.** A phone lets go of most of what it was given (415 of 443 at 40 s, 288 of 571 at 60). Tried side by side in a match (17 lots of 15 lost
+  sounds each way, `lostprobe`): started and stopped, a frame of 418 to 563 ms followed in 7; given their id again, none over 81 once the match had settled (159 to 243 in its first half minute); all came back both ways.
+  `warmAssets.fetchAgain` gives the id. Game test 69, Lobby 37, AFK 10.
+- **The tutorial, three clean runs: 24.6, 26.6, 24.4 fps, 25.2 on average, from 22.1** (`-r2-tut`, `-tut2`, `-tut3`). One run says no more than +-12% (27.6 was a phone 3 degrees colder): quote three. Slower than before: the drop,
+  38 -> 46 ms, longest 190 -> 305-486. `WarmAssetsStage` and `Turns` there 0.3 -> 1.5-4 ms: `runOrdered` lets the next group go only once this one's sounds are in, so the models come later since the sounds truly load.
+- `phone-r2-cave`, clean: 51.5 -> 50.4 ms (v60 -> now, every frame counted alike), wave/20 78 -> 74: hardly past what two runs differ by. `cmp.py`'s 73 -> 65 was the mean of its two phases.
+- A UI sound the phone let go of costs nothing to play (`PlayOnRemove` clone destroyed, 35 tries: longest frame after, median 47 and most 134, against 52 and 224 playing nothing). Left as it is.
+- Looked at and left: `PhysicsStepTime` 15 of a wave's 80 has 5 of our own `PreSimulation` hooks in it; `Sound|stepInstances` is under 0.2 with nothing loading.
+- **A boss's entrance froze a phone (every boss, every run; 376-416 ms in the tutorial).** Each thing it does in one frame, tried alone on the phone in a calm field (9 times each, longest frame after, median): nothing 46 ms; the
+  HUD's fade **149** (`UiFade` puts it in groups), its cut 49; the name card built **65-104** (28 of script); the grade 46, the blur 39, a camera cut of 30 or 150 studs 37-45, `warmAssets.Refresh` 40.
+  So below High the HUD goes with the cut (`UiFade.Cut`, back under the black; at High the fade as it was), and each boss's card is made ahead (`BossIntroController.ReadyCard`: the next boss's, and the tutorial's T-Rex, which
+  is no next boss). **On the phone: the stand's last frame 360-404 -> 156 and 174 ms, the drop 46 -> 31 ms a frame** (`phone-r2-tut4`, `-tut5`).
+- **A boss's blow cost 40 to 100 ms of `BossController` in the frame it landed** (quake, barrage, stomp, tail, dive; the Queens' scythes and volleys): `brokenFloor.Crater`. From slabs already there 0.1 ms on a PC; each one built, and
+  once the pool is full each one destroyed for it, makes it up to 5.8 (52 of both in the quake's last). The pool held as many of all 24 chunks and craters ask for about six. Now: the nearest one to spare stands in (`pick`), what is
+  built ahead is what craters ask for (`likely`), all of a boss's pool is (320 and 200), four rebuilt a crater at most, and the Spider Queen's floor and the tutorial's T-Rex's are built ahead too (`BossController.warmNext`).
+  Why not resize a slab instead (the user asked)? 52 in one frame on a PC: used as they are 0.04 ms, resized 2.2, destroyed and built 4.7. So the right mix first; four are left to rebuild, too few to matter.
+  Two more of the kind: **the Red Queen's shots destroyed and built 30 threads each**, every volley and scythe (their rings are of a second shade, and `WarmWhole` turned them back: 210 are kept apart now, `spiderFx.Warm`), and
+  **every match's pod landed on a cold pool**, 27 slabs in that frame (`meteorFx` in `builtAhead`). Seen by counting `motorParts.Take`'s builds a frame in Studio while the moves are played.
+  Check: `lune run tools/lune/craters.luau "$PWD"` (the most built by one blow 51 -> 4). Not on the phone yet.
+- **FOUND, IN THE LIVE GAME TOO (Lobby 3598): the lobby left near black after a run's results, its dim taking every press.** `LobbyEnteringController.update` wrote its clock only up to 0.67 s after the close: a long frame over that end left the cut half way for good. Seen once
+  on the phone after a tutorial (Lobby 40), not in 3 other closes; made again in Studio with a 0.5 s freeze (old code: layer on, black, presses taken; fixed: gone). It writes until what it drew is past the end. In test Lobby 41, not live: the user is told.
+- **Every run of a mission opens with its opening, its boss beaten or not (the user, 2026-12-26)**: `StoryScenesService.openingOf`. Test Game 92. The T-Rex's first monsters standing are another session's work.
+- **The black lobby's fix seen on the phone (test Lobby 41), 13:40 to 13:50**: two real trips back from the tutorial, LOBBY pressed 1 s after the results opened and at once: bright both times, the daily screen came and went, the buttons there.
+  (The phone locks with a code when it is let sleep: `stay_on` stays on through a loop.) Today's new sounds (GOOBER's lines, GunReady, UltReady) were refused in the test universe: granted with `tools/grant_test.py`.
+- `phone-r2-lobby4` (Lobby 41, begun at 29.9 C, `phone-r2-lobby3` at 28.6): the turns a gap of 4 apart (`Kept`) cost 12.2 ms a frame by the pads (14.6 at 2), the same work over a longer while: little gained, nothing lost, kept. The 3.6 s stall once at the range is the known one (the phone's, no thread of ours running).
+- `phone-r2-afk4` (AFK 13): first walk 64 -> 46 ms, pads 76 -> 65 and 62 -> 64, the rest alike. **Round 2 done, 14:04.**
+- **Round 3** (Game 93, Lobby 41, AFK 13; `r3a.sh`): `phone-r3-dig`, `phone-r3-cave` with `phone-v60-*`'s cases (the live version) and the bosses, `phone-r3-game`. Then by hand: a whole ordinary run, leaving half way, dying in it, a mission played again with its opening.
+- `phone-r3-dig` (Game 93) against `phone-v60-dig` (live's): 70 shared phases, our labels 12.4 -> 12.8 ms, GPU 24.4 -> 23.2, means 8% up: **heat** (skin 38 to 39 and thermal status 1 at the end, 36 to 37.6 then; a hot afternoon). The bosses, run last, are not to be read from it: again, cooler.
+  To look at with `--catch` on that run: one frame of 201 ms in `EnemiesController` at the tutorial's stand (174 in all in `phone-r2-tut5`, nothing of ours), 165 in the camera's step of Bravo's see-off. `MaxLabels` are the longest frame's own: a spike hidden under a longer one before is not a new one.
+- **No live publish until the user says they are done (2026-12-26 14:05: "I'm still working on other things, wait for me to finish to publish").** The black lobby's fix waits with the rest: do not use the emergency rule for it.
+- **The user on the solo countdowns (2026-12-26 12:30): the 3 s after CREATE stays (START NOW skips it).** Wave 1 has no countdown already where the opening leaves its monsters standing (`RoundService.BeginStanding`: Break the Crystals, Guard the Drill, Rescue Bravo, until their boss is beaten).
+  The 5 s (`RoundCore.PREPARE_SECONDS`) is left with no opening (no mission, or its boss beaten) and in the T-Rex's mission, whose opening leaves nobody. Left as it is.
+- **A tester's feedback (the user showed it, 2026-12-26 10:20): the first loading 22 s, WAITING FOR THE SQUAD alone, 31 s from CREATE to a shot, countdowns when solo.** Their visit (`tools/visits.py`) was 12-25 21:03,
+  before the live publish: the words are gone since. The 22 s was the tutorial's screen (23 s for them). It waits HOLD_SECONDS (8) for its opening at most, and on the phone nothing of it was in by then, every time. Why, in the order found:
+  the group held Bravo's 31 lines (3 are said there), the dead and the T-Rex (seen 10.6 and 18.4 s in); 105 sounds "Pod..." of an ordinary arrival were queued ahead (56 of them the upgrade pod's vases; every match waited for them too);
+  and `EnemiesController.getTemplate` asked for every clip of every type and boss at once, a hundred requests in front (`ContentProvider.RequestQueueSize` 160). Now Dig, Stand, Arrival, Cave and RockRoof are split by when each is
+  first seen, and those clips come with warmAssets in their turn. **Test Game 83: the opening in at 5.8 and 5.7 s, the screen off at 12.7 and 12.8 (14.5 to 14.7 before)**, the stand 4.6 to 7.7 s behind it.
+  A new player's join on the phone: a link with launchData `tutorial` (`BenchService.IsTutorialAsked`, the test game alone; a fresh server each, 60 s apart).
+  **For the user: take the 3 s after CREATE and the 5 s before wave 1 away when solo?** Asked, not answered.
+- **Bosses with the slabs' fix on the phone** (`phone-r2-boss` -> `-boss2`, Game 84, started 1.6 degrees warmer): longest frame of the T-Rex's quake 112 -> 57, stomp 89 -> 46, tail 115 -> 63, barrage 120 -> 80, the Crystal's dive 82 -> 43;
+  the mean of all 34.1 -> 32.4 ms. The Red Queen's volleys (`-r1-cave2` -> `-r2-cave2`) 165 -> 77 and 117 -> 74. Her scythecross still has 89 ms of `BossController1` in one frame. wave/20 77 (74 to 78 before), the cave's starts as they were.
+  Left, none of it in our labels: the T-Rex's summon 268 and 296, intros and deaths 170 to 270, one 799 at the Queen's broodrise (once). `phone-r2-catch` records them.
+- **The new order of loading made the landing dearer** (start/trex 34 -> 55 ms for its 6 s): the monsters' staging came in it, and every staged copy was moved each frame until 3 s after the last of all. Each leaves on its own now
+  (`stagedUntil`); `phone-r2-start` measures it.
+- The cave's crystals were all stood in the frame the server says so (`Net.Stood` 325 ms in both openings; at a rest too): one a frame now (`MapCrystalsController.stepRising`). Not on the phone yet.
+- `phone-r2-start` (Game 85): the landing no better (57 ms), the first wave worse (34 -> 51): with the clips left to the ordered groups, nothing was staged in the 13 s opening (6 to 202 instances, 900 before) and all of it in the landing and the wave. The clips
+  come as the screen is let go now, beside the rest (`warmAssets.Clips`; after the stand in the tutorial). Game 86, `phone-r2-start2`. **If the landing is not back at about 34, that part is taken out again.**
+- Both Queens' silk (900 threads) was built in her entrance, 15 a frame (3 to 4 ms a frame on a PC): two a frame while the way leads to her (`spiderFx.WarmAhead`).
+- `phone-r2-catch`, what the freezes are: an entrance's 233 ms is the packet that brings her (73), and `StorySceneBuild` run in dozens of heartbeats inside one frame (50): the engine catches up on heartbeats after a long frame, seen in 1 recording of 11.
+  Built at PreRender now. A 203 ms: voice chat's statistics again. **713 and 198 ms (`Write Marshalled`, `AsyncTask`) are the recording being written: never read a `--catch` run's longest frames.**
+- **Landing back: `phone-r2-start2` (Game 86)** 57.3 -> 32.7 ms, first wave 50.7 -> 33.4, opening 33.5. Tutorial joins 12.4, 12.4 (86), 12.2 (87): the clips part stays. `Place Arrival` a frame later saved nothing measurable: taken out.
+- `phone-r2-cavestart` (Game 86): cave openings 442 -> 160 and 424 -> 241 ms, landing 467 -> 221; Red Queen intro 55 -> 49 mean (211 -> 166), scythecross BossController1 89 -> 28, flurry 32 -> 18, eggburst 335 -> 127. Left: drill landing 53 ms mean, her death 249.
+- **A whole tutorial played by hand on the phone (Game 87) and back to the lobby**: plays right to the end, skips too, results 207 kills. Found: the travelling screen a narrow column for 9 s (a copy taken while the app was upright: `LoadingScreen.Fit`), the desert behind EXTRACTED
+  in its last second (`StationController.Escape`, another session's fix). Both unpublished until played again.
+- `phone-r2-crystal` (Game 87): his entrance's own part is gone (`StorySceneBuild` 51 and `Net.StoryScene` 45 ms -> under 5 in all), the 206 ms frame is not: nothing of ours in it, nor in the breath's 215. Leave them.
+- **The drop's 250 ms is Roblox's** (`phone-r2-tutcatch`: 199 ms of `Dynamic Flag Reloader`). Its slower mean is ours: `runOrdered` now lets the next group's models go one ahead of the last one's sounds (`fetchorder.luau`, whose
+  Sounds still came only when played: brought up to date).
+- `tools/phone/mpline.py`: one long frame laid out in time, a thread at a time, or a timer frame by frame (`--series`).
+- **Two freezes come in every tutorial run**: the stand's last frame, as the T-Rex's entrance begins (376-416 ms, 48-50 of them `BossIntroController.begin`, the rest the engine), and scene 1's first (341-411). To be read in
+  `phone-r2-tutcatch` (`--catch`). `tutorial scene 9` in Studio is no stand-in: it builds the whole field in the frame before.
+
+**For the user, in the morning (nothing waits on these):**
+- **Worth a live publish when you are up** (not an emergency, so not done): the test game has the fix for lost events when a player leaves (a joining player could miss their first messages), pictures
+  that are there as the loading screen lifts, a lobby that opens about 2 s sooner on a phone, and the round's cuts.
+- An order's Gems and XP are held back from the HUD until ORDERS is opened (OrdersController, on purpose), so the top bar said LV 11 and 33,724 while the player list said 12 and
+  34.3K, for as long as the board stayed shut. Leave it, or let them land by themselves?
+- Joining the live lobby with your account took the WELCOME BACK gift (500 Gems, 2 spins, a brew), and a solo run left to die at wave 1 (0 kills) is on it.

@@ -36,6 +36,7 @@ local nukeFx = require(script.Parent.Parent.Utils.nukeFx)
 local saidWords = require(script.Parent.Parent.Utils.saidWords)
 local storyRemains = require(script.Parent.Parent.Utils.storyRemains)
 local storyScene = require(script.Parent.Parent.Utils.storyScene)
+local LoadingGate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.LoadingGate)
 local UiFade = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiFade)
 local frameLabel = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.frameLabel)
 local hiddenBodies = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.hiddenBodies)
@@ -286,7 +287,7 @@ end
 -- The scene that comes next, fetched and made while there is time (one is kept made at a time): the opening until the
 -- squad has landed, then the entrance of the boss the way leads to, and once he is up his ending.
 local function nextScene(): number?
-	if not hasLanded or isBetweenRuns then return openingOf() end
+	if (not hasLanded and not MatchController.IsBehind) or isBetweenRuns then return openingOf() end
 	if endingNext then return endingNext end
 	local boss = nextBoss.Of()
 	local kit = if boss then boss.Boss else nil
@@ -319,6 +320,11 @@ end
 
 local function warm()
 	oweScenes()
+	-- A scene the run opens on has none of the UI in it: its images come in behind it. A run already on has no opening.
+	-- Nor has one that began without this player.
+	if openingOf() and not MatchController.IsRunning and not MatchController.IsBehind then
+		LoadingGate.NeedsImages = false
+	end
 	local isOver = MatchController.IsEnded
 	if isBetweenRuns and not isOver then
 		-- Revived, or another run: the opening made for it is dropped for neither before its word has come.
@@ -608,7 +614,7 @@ end)
 
 MatchController.OnMatchStarted:Connect(function()
 	if playing then finish(playing, false) end
-	hasLanded = false
+	hasLanded = MatchController.IsBehind
 	endingNext = nil
 	begunAt = os.clock()
 	goneOn = nil

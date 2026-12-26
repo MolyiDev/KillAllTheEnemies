@@ -6,8 +6,8 @@ local megaDrillTune = {}
 -- and a half times the Gem Drill each way.
 megaDrillTune.SCALE = 3.5
 
--- Its ring, studs out from its middle: one ring for the whole mission. A kill inside it is FUEL, and a player standing in
--- it repairs the drill (no prompt, nothing held).
+-- Its ring, studs out from its middle: one ring for the whole mission. A player standing in it fills the drill, and
+-- repairs it when it is broken down (no prompt, nothing held); a kill inside it is FUEL on top.
 megaDrillTune.RING = 40
 
 -- The cells of its tanks, which its FUEL lights from the bottom up.

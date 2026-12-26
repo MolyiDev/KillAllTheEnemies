@@ -266,9 +266,10 @@ local function update()
 	state.Scale(scale)
 	state.Width(viewport.X / scale)
 
-	local now = os.clock()
-	if state.IsOpen() or now - state.ToggledAt() < Timing.CLOSE + Timing.CUT_CLOSE + 0.1 then
-		state.Now(now)
+	-- Until what it has drawn is past the end of the close, not the clock: a freeze over that end (a phone's, as the camera
+	-- goes back to the lobby) left the cut half way, a black lobby whose dim took every press.
+	if state.IsOpen() or state.Now() < state.ToggledAt() + Timing.CLOSE + Timing.CUT_CLOSE then
+		state.Now(os.clock())
 		stepSounds()
 	end
 end

@@ -44,6 +44,7 @@ local Shred = require(script.Shred)
 local Vases = require(script.Vases)
 local bore = require(script.Parent.Parent.Utils.bore)
 local chestHoleFx = require(script.Parent.Parent.Utils.chestHoleFx)
+local clearWords = require(script.Parent.Parent.Utils.clearWords)
 local meteorFx = require(script.Parent.Parent.Utils.meteorFx)
 local nearTip = require(script.Parent.Parent.Utils.nearTip)
 local podGuide = require(script.Parent.Parent.Utils.podGuide)
@@ -139,11 +140,6 @@ local Tune = table.freeze({
 	CHEST_PROMPT_UP = 3,
 	CHEST_MIDDLE = 4.4,
 	CHEST_FOOT = 2.6,
-	-- The room the BUY plate keeps for a price on its far end: PRICE_PX letters (WorldPrompt's), the coin PRICE_COIN of
-	-- them wide with its gap and air, each digit PRICE_DIGIT.
-	PRICE_PX = WorldPrompt.PRICE_TEXT,
-	PRICE_COIN = 1.6,
-	PRICE_DIGIT = 0.66,
 	-- The BUY prompt goes to the good the crosshair is nearest (its angle off the camera's look, degrees), of those within
 	-- StallCore's REACH of the body, or its LOOK_REACH for one within LOOK degrees of the crosshair; each stud from the body
 	-- counts BODY_WEIGHT degrees. The good it is on is let go only for one STICK degrees better, and keeps it STICK degrees
@@ -157,8 +153,8 @@ local Tune = table.freeze({
 	GLIDE_ROOM = 3,
 	-- The prices stand a size in the world, as Survive a Million Monkeys' do (nearer, bigger): letters PRICE_STUDS tall,
 	-- drawn at least PRICE_LEAST and at most PRICE_MOST of their px size, in PRICE_STEP steps. A price whose box would
-	-- cover a nearer one's on the screen (CROWD_ROOM px of it, its letters' height LINE of their size) is put away, and
-	-- comes back only clear of every nearer one by CROWD_CLEAR px and CROWD_HOLD seconds after it went.
+	-- cover a nearer one's on the screen or go under the HUD (CROWD_ROOM px of it, its letters' height LINE of their
+	-- size) is put away, and comes back only clear of both by CROWD_CLEAR px and CROWD_HOLD seconds after it went.
 	PRICE_STUDS = 0.8,
 	PRICE_LEAST = 0.45,
 	PRICE_MOST = 1.3,
@@ -952,7 +948,7 @@ local function fitBuyPrompt()
 		local price = priceOf(good)
 		if price then digits = math.max(digits, #UiComponents.Commas(price)) end
 	end
-	local priceRoom = math.ceil(Tune.PRICE_PX * (Tune.PRICE_COIN + digits * Tune.PRICE_DIGIT))
+	local priceRoom = WorldPrompt.PriceRoom(digits)
 	task.spawn(function()
 		local widest = 0
 		for _, name in names do
@@ -1102,7 +1098,7 @@ local function newChestPrompt(placed: Pieces.TPieces, chest: Pieces.TChest)
 	PromptController.Draw(StallCore.CHEST_PROMPT, nil, {
 		Around = Tune.CHEST_MIDDLE - Tune.CHEST_FOOT,
 		Centre = chest.Frame.Position + UP * Tune.CHEST_MIDDLE - spotAt,
-		PriceRoom = math.ceil(Tune.PRICE_PX * (Tune.PRICE_COIN + #robux * Tune.PRICE_DIGIT)),
+		PriceRoom = WorldPrompt.PriceRoom(#robux),
 		PriceLead = "Robux",
 	})
 	local prompt = Instance.new("ProximityPrompt")
@@ -1311,7 +1307,7 @@ local function stepPrices()
 		local box = good.ScreenBox
 		local tall = Goods.PRICE_TEXT * good.PriceScaleWritten * Tune.LINE
 		local room = if good.IsCrowded then -Tune.CROWD_CLEAR else Tune.CROWD_ROOM
-		local isCovered = false
+		local isCovered = clearWords.IsUnderHud(box.X, box.Z, box.Y - tall, box.Y, room)
 		for other = 1, index - 1 do
 			local near = shownPrices[other]
 			if near.IsCrowded then continue end
@@ -1917,11 +1913,7 @@ local function drinkPotion(buyer: Player, pad: number, count: number, good: Good
 			goods[keyOf(EStands.Potions, pad)] = nil
 		end
 		onPower = function()
-			MutationController.ShowDrunk(
-				potion.Id,
-				StallCore.POTION_RARITY,
-				Translate.Mark("ACTIVE UNTIL GOOBER COMES BACK")
-			)
+			MutationController.ShowDrunk(potion.Id, StallCore.POTION_RARITY, Translate.Mark("UNTIL GOOBER COMES BACK"))
 		end
 		thankFor(StallCore.POTION_RARITY)
 	end

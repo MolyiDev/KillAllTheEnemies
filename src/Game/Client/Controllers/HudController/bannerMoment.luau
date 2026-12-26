@@ -30,8 +30,10 @@ return function(state: Types.THudState, isOwn: (kind: string) -> boolean): TMome
 		local over = at() + seconds
 		return if isMine() then math.min(state.Now(), over) else over
 	end)
+	-- Held at `seconds` itself, never `clock() - at()`: (at + seconds) - at rounds to a hair under it for most times,
+	-- and a card long faded then stands for good, holding down whatever goes under it.
 	local elapsed = derive(function(): number
-		return clock() - at()
+		return if isMine() then math.min(state.Now() - at(), seconds) else seconds
 	end)
 
 	return {

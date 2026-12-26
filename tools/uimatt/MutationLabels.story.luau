@@ -1,5 +1,5 @@
 -- A copy of Mutation.story.luau for the labels' renders: three potions last more than one match (their xN), and
--- Gained (the MUTATE page, +24 SHARDS rising from its tab 0.2 s in, as after a dissolve: render at 1 s).
+-- Gained (the BREW page, +24 SHARDS rising from its tab 0.2 s in, as after a dissolve: render at 1 s).
 -- The lobby's Mutation Lab with a fixed state, for rur to render beside the designer's Monster Mutation render
 -- (Assets/ui/UIMatt/renders/17_Monster_Mutation.png, the same renderer and background):
 --   rur-native render --headless --offline --rojo <lobby.project.json without its comments> \
@@ -12,7 +12,7 @@
 -- Potions (the POTIONS page: two slots open, one filled, the pass's closed, nine potions held), Full (every slot open
 -- and filled), BagOpen (Potions with a bag slot just bought breaking open 0.2 s in: film it with `rur-native
 -- sequence`), Dissolve (picking potions to dissolve, two picked), Enter / Leave (opening / shutting 0.2 s in: film
--- them with `rur-native sequence`), Switch (POTIONS picked over MUTATE 0.2 s in: the tab bar's pick, to film). Shards:
+-- them with `rur-native sequence`), Switch (POTIONS picked over BREW 0.2 s in: the tab bar's pick, to film). Shards:
 -- the two picked (Bosses: MAGIC and BOSS, four effect lines). Luck: 2 is the Luck pass. The
 -- group-owned images 403 offline, so they are swapped for the local PNGs they were made from. The enemy rigs live in
 -- the places, not on disk, so the energy pictures come out empty here: judge them in a playtest.
@@ -194,6 +194,7 @@ return {
 			Gems = source(48250),
 			Picks = source(picks),
 			PickedAt = source({}),
+			PickFlights = source({}),
 			BrewCount = source(
 				if moment == "Batch" then count elseif moment == "Menu" or moment == "Buy" then 5 else 1
 			),
@@ -207,6 +208,7 @@ return {
 			BrewedId = source(0),
 			Shown = source(if moment == "Shown" then shownPotion else nil),
 			IsShownNew = source(moment == "Shown"),
+			EquipAt = source(math.huge),
 			Batch = source(if moment == "Shown" then { shownPotion } else {}),
 			Flights = source({}),
 			LandedAt = source({ -math.huge, -math.huge }),
@@ -224,6 +226,14 @@ return {
 			RefusedText = source(""),
 			SlottedSlot = source(0),
 			SlottedAt = source(-math.huge),
+			IsHowToOpen = source(false),
+			HowToAt = source(-math.huge),
+			GuideStage = source(0),
+			Stock = source({}),
+			IsOut = source(false),
+			ExitAway = source(0),
+			HelpAt = source(-math.huge),
+			Jolt = source(Vector2.zero),
 		}
 
 		-- The batch the Batch moment brews: the rest rolled as a brew rolls them (none past `Rarity`), sorted, the rarest
@@ -313,6 +323,8 @@ return {
 				SetMenu = noop,
 				PickCount = noop,
 				TogglePotion = noop,
+				EquipShown = noop,
+				SetHowTo = noop,
 				Dissolve = noop,
 				CancelDissolve = noop,
 				BuySlot = noop,

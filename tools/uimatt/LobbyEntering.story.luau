@@ -4,7 +4,8 @@
 --     --story tools/uimatt/LobbyEntering.story.luau --viewport 1920x1080 --scale 1 --background 40,40,60 --time 1.5 \
 --     --controls '{"Moment": "Rest", "Squad": 2}' --dir <out>
 -- Moment: Rest (everything landed, his numbers), Open (the screen going up 0.2 s in, for `rur-native sequence`).
--- Squad: 1 to 4. Bought: true for a run something was bought in with Robux. The stage behind is a still of the recovery bay
+-- Squad: 1 to 4. Bought: true for a run something was bought in with Robux. Tutorial: the tutorial's run (with Squad 1).
+-- Arrow: the tutorial's arrow by LOBBY, landed. The stage behind is a still of the recovery bay
 -- (Assets/models/Lobby/RecoveryBay/preview/stage.png, its film's last frame) with stand-ins for avatars.
 -- rur reads the project file as plain JSON, so strip its comments into a copy first. The group-owned images 403
 -- offline, so they are swapped for the local PNGs they were made from.
@@ -14,6 +15,8 @@ local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Icons = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Icons)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
+local Arrow = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.LobbyTutorialController.Arrow)
+local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local Controller = StarterPlayer.StarterPlayerScripts.Client.Controllers.LobbyEnteringController
 local Header = require(Controller.Header)
 local OffBoards = require(Controller.OffBoards)
@@ -96,15 +99,19 @@ return {
 		Squad = 2,
 		-- Something bought with Robux in the run: OFF THE LEADERBOARDS at the bottom left.
 		Bought = false,
+		Tutorial = false,
+		Arrow = false,
 	},
 	story = function(props)
 		local moment = props.controls.Moment()
 		local size = math.clamp(math.floor(props.controls.Squad()), 1, 4)
 		local isRest = moment == "Rest"
+		local isTutorial = props.controls.Tutorial()
 
 		local squad = table.create(size)
 		for index = 1, size do
-			squad[index] = { UserId = index, Name = NAMES[index], ClassId = 1, Kills = KILLS[index] }
+			squad[index] =
+				{ UserId = index, Name = NAMES[index], ClassId = 1, Kills = if isTutorial then 34 else KILLS[index] }
 		end
 
 		local slots, turns, mvp = Squad.Arrange(squad)
@@ -136,11 +143,11 @@ return {
 				MapName = "Baseplate",
 				Wave = 21,
 				BestWaveBefore = 18,
-				Seconds = 820,
+				Seconds = if isTutorial then 262 else 820,
 				BestSecondsBefore = 700,
 				Gems = 7505,
 				BestGemsBefore = 5200,
-				Kills = 1001,
+				Kills = if isTutorial then 34 else 1001,
 				BestKillsBefore = 1240,
 				SquadKills = 2013,
 				LevelBefore = 8,
@@ -149,6 +156,7 @@ return {
 				XpBosses = 4,
 				Squad = squad,
 				WasBought = if props.controls.Bought() then true else nil,
+				TutorialGold = if isTutorial then 559 else nil,
 			}),
 			Members = source(members),
 			TotalGems = source(16365),
@@ -196,6 +204,16 @@ return {
 			OffBoards.Build(state, clock),
 		})
 		swapImages(root)
+		if props.controls.Arrow() then
+			task.defer(function()
+				local button = root:FindFirstChild("Lobby", true)
+				Arrow.Beside(53, button, Theme.Palette.Green)
+				-- rur draws nothing of PlayerGui: its piece is moved onto the story, whose px are the screen's.
+				local holder = game:GetService("Players").LocalPlayer.PlayerGui.TutorialArrow:FindFirstChild("Arrow")
+				holder.ZIndex = 20
+				holder.Parent = root
+			end)
+		end
 		return root
 	end,
 }

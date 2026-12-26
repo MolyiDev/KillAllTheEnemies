@@ -15,9 +15,7 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
-local ServerScriptService = game:GetService("ServerScriptService")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
-local DatabaseService = require(ServerScriptService.GlobalServer.Services.DatabaseService)
 local BossIntroService = require(script.Parent.BossIntroService)
 local BossService = require(script.Parent.BossService)
 local CharacterService = require(script.Parent.CharacterService)
@@ -29,7 +27,6 @@ local RoundService = require(script.Parent.RoundService)
 local TimeService = require(script.Parent.TimeService)
 local arenaMap = require(script.Parent.Parent.Utils.arenaMap)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
-local MapsCore = require(ReplicatedStorage.GlobalShared.Core.MapsCore)
 local SwitchesCore = require(ReplicatedStorage.GlobalShared.Core.SwitchesCore)
 local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
 local ArenaCore = require(ReplicatedStorage.Shared.Core.ArenaCore)
@@ -81,9 +78,6 @@ type TEnding = {
 }
 
 local StoryScenesService = {}
-
--- A run opens on its mission's scene whoever is in it has beaten (the console's `restart`).
-StoryScenesService.IsAlwaysOpening = false
 
 local ending: TEnding? = nil
 -- The bosses (data Ids) that have fallen in their ending in this run.
@@ -186,22 +180,13 @@ end
 
 -- ============================== An opening ==============================
 
--- Whether `player` has put down the boss of mission `name`, on any difficulty.
-local function hasBeaten(player: Player, name: string): boolean
-	local profile = DatabaseService.Get(player)
-	return profile ~= nil and MapsCore.HasKilledBoss(MapsCore.DifficultyBestsOf(profile, name))
-end
-
+-- The run's mission's, on every run of it, its boss beaten or not (the user, 2026-12-26): whoever has seen it holds to
+-- skip it.
 local function openingOf(): number?
 	local name = MissionsService.ChosenName()
 	if not name then return nil end
-	local scene: number? = nil
 	for _, data in DataCore.Missions.Every do
-		if data.Name == name then scene = data.OpeningScene end
-	end
-	if not scene then return nil end
-	for _, player in Players:GetPlayers() do
-		if StoryScenesService.IsAlwaysOpening or not hasBeaten(player, name) then return scene end
+		if data.Name == name then return data.OpeningScene end
 	end
 
 	return nil
@@ -259,6 +244,11 @@ end
 -- What an opening leaves on the map, in the world: who it leaves standing, and where the squad's pods came down in it, a
 -- frame a player, and what they look at (nil: they land as in any run, by the arrival's last beat).
 export type TLeft = { Stands: { StoryScenesCore.TStand }?, Pods: { CFrame }?, LookAt: Vector3? }
+
+-- An opening is on: the squad is not down yet.
+function StoryScenesService.IsOpening(): boolean
+	return afterOpening ~= nil
+end
 
 -- Plays the run's mission's opening, `onDone` once it is over (skipped too, never after Reset) with what it leaves. False
 -- when there is none to play now: nothing is held and `onDone` is never called.

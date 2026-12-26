@@ -35,7 +35,7 @@ Runs are in `runs/` (the 2026-12-17 ones below).
   the wipe and its REVIVE, and `tutorial/whole`, one phase a scene or beat. Lobby: each offer's card, the hero's films, a
   receipt, the trial's question, the weapons' COLORS, WELCOME BACK, the gift's toast, a donation's rain, a spin, the
   daily gun, the index's and achievements' reveals, the theatre, a visit to the black market, the party's invite list,
-  and `tutorial/lobby` (GOOBER's gifts).
+  and `tutorial/lobby` (the run's results, then GOOBER's gifts).
 - **A match's bench is of the map it is on** (2026-12-24): only that map's enemies, bosses and missions are in it. The
   Spider Cave is what a phone that joins the Game place gets; the Fossil Dig has the tutorial, the tomb's family, the
   dinosaurs, the three T-Rexes and his story. `ofmap` asks for what differs by the map alone, and `@` and a map goes
@@ -101,6 +101,12 @@ first frame is never in it. Traps:
 
 ## Traps
 
+- **Look at what else runs on the phone before a run that is compared** (`adb shell 'ps -A -o ARGS | grep ^logcat'`, 2026-12-26): a
+  script that is killed leaves its `adb logcat` running, on the phone too (25 of them after a night of chains, each reading
+  every line), and a recorder beside the run (`tools/phone/threads.py`) takes half a core: together 10 to 25% on every frame.
+- **A freeze of 2.5 to 5 s about 60 s after the app starts is Roblox's own** (2026-12-26): its Android app reads the phone every
+  15 s (`rbx.perfdata`), and after the fourth reading every thread of the client sometimes sleeps (5 starts of 14, never
+  after another). It lands on whatever case is on then, a lobby run's first or second: that `Max` says nothing.
 - **A phone nobody touches spoils its own bench, twice** (2026-12-22). Samsung's Game Booster locks the touch screen after
   3 minutes and holds the game to 15 fps, then to 5 ten minutes later (every phase reads a flat 65 or 200 ms, with the
   scripts' and the GPU's times unchanged); Roblox drops the player at 20 (code 278), and the client goes on running cases

@@ -38,6 +38,8 @@ switches the place's Lighting (Medium: SunRays, DepthOfField off; Low: Bloom, sh
   its own: every client downloaded all 2,397 at the join, performance/load-2026-12-13): `SoundsCore` fills it in from
   `GlobalShared.Utils.soundIds` as it is warmed, looked up or played, so a cue is reached only through `SoundsCore`, and
   `warmAssets` fetches only what comes next (the held and next ladder gun, the events in play, the next boss).
+  **A sound is never stopped nor destroyed while it loads**: the engine's sound step stands behind it until it is in (400
+  ms a frame at a phone's join, 2026-12-26); one given its id fetches itself, and one let go of comes back with its id given again.
 - **Jointed parts (Motor6D) that stand in the world by the hundred go in a Model**, never straight in a Folder or Workspace: loose, the engine
   rebuilds all of them together, parked ones too (45 to 180 ms about once a second, 1 ms in a Model; performance/17). `motorParts` does it.
 - **What a scene or a boss needs is built before it, and goes after it, a few pieces a frame** (performance/bench, the T-Rex's scenes): pools by
@@ -76,6 +78,9 @@ switches the place's Lighting (Medium: SunRays, DepthOfField off; Low: Bloom, sh
 - **A damped spring stepped once a frame goes through `GlobalClient/Utils/springStep`**, never `velocity += ...` by hand: a
   stiff one gains speed on every slow frame (stiffness 22 at 24 fps threw the Lich's crown out of the world on a phone,
   and was perfect on every PC).
+- **What comes between the eye and the fight is drawn see-through** (`GlobalClient/Utils/nearView`, VFX.md 141): a loose piece near the lens by how much of
+  the view it fills, a crystal while it stands nearer than the player's own body. `thrownPieces`, `brokenFloor`, the coins, the shards, the admin rains and `meteorPieces` do it by
+  themselves; a new thing that flies at the player or stands tall on the map asks `nearView` too. Never a skinned mesh (a rebuild a write).
 - **A thing of many parts rides one part of it**: every piece on a Weld to its heart, only the heart placed each frame
   (the Boulder: one write a frame where it cost 38).
 - **Never `Pixelated` on an appearance built on an EditableImage**: the engine then samples a tiny copy and the whole

@@ -156,8 +156,10 @@ export type Server_Console_BenchOrder = { IsOn: boolean, Filter: string }
 export type Server_Settings_Keybind = { Primary: number, Alt: number }
 export type Server_Settings_Keybinds = {[string]: { Primary: number, Alt: number }}
 export type Server_Loadout_Player_Type = Player
+export type Server_Boxes_BoxCounts = { Box: number, Openings: number, Fill: number, Stars: number }
+export type Server_Boxes_BoxResult = { Prize: number, Looks: { number }, Back: number }
 export type Server_Results_Member = { UserId: number, Name: string, ClassId: number, Kills: number, Dress: { number }? }
-export type Server_Results_Record = { MapName: string, Wave: number, BestWaveBefore: number, Seconds: number, BestSecondsBefore: number, Gems: number, BestGemsBefore: number?, Kills: number, BestKillsBefore: number?, SquadKills: number, LevelBefore: number, XpBefore: number, XpWaves: number, XpBosses: number, Squad: { { UserId: number, Name: string, ClassId: number, Kills: number, Dress: { number }? } }, WasBought: boolean? }
+export type Server_Results_Record = { MapName: string, Wave: number, BestWaveBefore: number, Seconds: number, BestSecondsBefore: number, Gems: number, BestGemsBefore: number?, Kills: number, BestKillsBefore: number?, SquadKills: number, LevelBefore: number, XpBefore: number, XpWaves: number, XpBosses: number, Squad: { { UserId: number, Name: string, ClassId: number, Kills: number, Dress: { number }? } }, WasBought: boolean?, TutorialGold: number? }
 export type Server_Orders_OrderBoard = { Ids: { number }, Progress: { number }, Claimed: { boolean }, Seen: { number }?, SecondsLeft: number }
 export type Server_Index_DataId_Type = number
 export type Server_Classes_DataId_Type = number
@@ -166,7 +168,7 @@ export type Server_Equipment_Player_Type = Player
 export type Server_Shop_Trial = { Offer: number, State: number, EndsAt: number, IsAsked: boolean }
 export type Server_Mutation_DataId_Type = number
 export type Server_Mutation_Vec_Type = Vector3
-export type Server_Mutation_Lab = { Discovered: { number }, EnergyIds: { number }, EnergyCounts: { number }, PotionIds: { number }, PotionRecipes: { number }, PotionRarities: { number }, PotionMatches: { number }, Equipped: { number }, BagSlots: number, SlotKinds: { number }, SlotsOpen: { boolean }, BrewsLeft: number, BrewsPerDay: number, SecondsLeft: number, Luck: number, FoundIds: { number }, FoundCounts: { number }, FoundNew: { boolean } }
+export type Server_Mutation_Lab = { Discovered: { number }, EnergyIds: { number }, EnergyCounts: { number }, PotionIds: { number }, PotionRecipes: { number }, PotionRarities: { number }, PotionMatches: { number }, Equipped: { number }, BagSlots: number, SlotKinds: { number }, SlotsOpen: { boolean }, BrewsLeft: number, BrewsPerDay: number, SecondsLeft: number, Luck: number, FoundIds: { number }, FoundCounts: { number }, FoundNew: { boolean }, Guide: number }
 export type Server_BlackMarket_Player_Type = Player
 export type Server_WeaponPads_Vec_Type = Vector3
 export type Server_Stall_DataId_Type = number
@@ -223,6 +225,8 @@ return {
 		Comeback = {
 		},
 		Spins = {
+		},
+		Boxes = {
 		},
 		Results = {
 		},
@@ -316,6 +320,8 @@ return {
 			Vec = {
 			},
 		},
+		Squad = {
+		},
 	},
 	Client = {
 		Lobby = {
@@ -329,6 +335,8 @@ return {
 		Comeback = {
 		},
 		Spins = {
+		},
+		Boxes = {
 		},
 		Results = {
 		},

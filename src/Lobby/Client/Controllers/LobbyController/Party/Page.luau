@@ -25,6 +25,7 @@ local MapsCore = require(ReplicatedStorage.GlobalShared.Core.MapsCore)
 local MissionsCore = require(ReplicatedStorage.GlobalShared.Core.MissionsCore)
 local uiSounds = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.uiSounds)
 local Parts = require(script.Parent.Parts)
+local drawnHeight = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.drawnHeight)
 local padlock = require(script.Parent.Parent.Parent.Parent.Utils.padlock)
 local Types = require(script.Parent.Parent.Types)
 local TData = require(ReplicatedStorage.Types.TData)
@@ -42,31 +43,37 @@ local Progress = Motion.Progress
 local Layout = table.freeze({
 	WIDTH = 788,
 	PAD = 30,
-	HERO = 258,
-	TAGS_Y = 24,
+	HERO = 247,
+	TAGS_Y = 19,
 	TAG = 32,
 	TAG_TEXT = 21,
-	NAME_Y = 62,
+	NAME_Y = 54,
 	NAME_STEP = 57,
 	NAME_TEXT = 60,
 	NAME_WIDTH = 460,
-	-- The story under the name, wrapped in its column left of the picture: STORY_LINES as written, and room for one
-	-- more at TextFit's least.
-	STORY_Y = 184,
+	-- The story under the name, wrapped in its column left of the picture: room for three lines, and four at TextFit's
+	-- least.
+	STORY_Y = 174,
 	STORY_TEXT = 21,
 	STORY_WIDTH = 450,
-	STORY_LINES = 3,
 	STORY_HEIGHT = 72,
-	PRIZES_Y = 268,
-	PRIZES_HEIGHT = 96,
-	-- The well's left: its word over the Gems and the XP. Its right: a card a piece of armor.
-	PRIZES_WORD = Vector2.new(20, 24),
+	PRIZES_Y = 256,
+	PRIZES_HEIGHT = 112,
+	-- The well's left: its word over the Gems and the XP, over what the run pays besides. Its right: a card a piece of
+	-- armor.
+	PRIZES_WORD = Vector2.new(20, 18),
 	PRIZE_X = 14,
-	PRIZE_MIDDLE = 63,
+	PRIZE_MIDDLE = 52,
 	PRIZE_STEP = 154,
-	PRIZE_PICTURE = 46,
+	PRIZE_PICTURE = 40,
 	PRIZE_TEXT = 36,
 	PRIZES_TEXT = 21,
+	-- What the waves and the bosses pay too: a strip along the well's foot in the Gems' blue, faded out before the first
+	-- piece of armor (393).
+	RUN = Vector2.new(380, 32),
+	RUN_GLYPH = 24,
+	RUN_TEXT = 20,
+	RUN_WORDS = 48,
 	PIECE = Vector2.new(74, 82),
 	PIECE_GAP = 10,
 	PIECES_RIGHT = 9,
@@ -204,6 +211,33 @@ local function lockOver(
 			ZIndex = 3,
 		}),
 	})
+end
+
+-- The size that keeps a mission's story whole in its box, measured as it is drawn at the page's `scale` and in the
+-- player's language, again as either changes: letters do not shrink evenly, so one fitted at 1080's px took a line more
+-- on a phone and lost its last words. The least, which always fits, until the measure is in.
+local function storySize(story: string, scale: () -> number): () -> number
+	local size = source(TextFit.LEAST)
+	local asked = 0
+	vide.effect(function()
+		local words = Translate.T(story)
+		local drawnAt = scale()
+		asked += 1
+		local mine = asked
+		-- Deferred: a source is never set inside the effect. A measure yields, so a newer one may be in already.
+		task.defer(function()
+			local fitted = TextFit.LEAST
+			for tried = Layout.STORY_TEXT, TextFit.LEAST + 1, -1 do
+				local height = drawnHeight(words, Font.DisplayBold, tried, Layout.STORY_WIDTH, drawnAt)
+				if height and height <= Layout.STORY_HEIGHT then
+					fitted = tried
+					break
+				end
+			end
+			if mine == asked then size(fitted) end
+		end)
+	end)
+	return size
 end
 
 local function pageOf(
@@ -452,8 +486,7 @@ local function pageOf(
 			end,
 			Size = UDim2.fromOffset(Layout.STORY_WIDTH, Layout.STORY_HEIGHT),
 			FontFace = Font.DisplayBold,
-			-- TextFit measures in a wider face than this one, which makes up for what a wrapped line wastes.
-			TextSize = TextFit.Fit(mission.Story, Layout.STORY_TEXT, Layout.STORY_WIDTH * Layout.STORY_LINES),
+			TextSize = storySize(mission.Story, state.PageScale),
 			TextWrapped = true,
 			Text = mission.Story,
 			TextColor3 = Color3.fromRGB(226, 216, 255),
@@ -533,6 +566,63 @@ local function armor(state: Types.TLobbyState, elapsed: () -> number): (() -> TD
 	end
 
 	return named, cards
+end
+
+-- How the strip under the mission's prizes and its lit edge fade toward the armor.
+local RUN_FADE = NumberSequence.new({
+	NumberSequenceKeypoint.new(0, 0),
+	NumberSequenceKeypoint.new(0.5, 0.2),
+	NumberSequenceKeypoint.new(1, 1),
+})
+
+-- That the mission's prizes are not all a run pays: its waves and bosses pay Gems of their own. Read as the whole pay,
+-- the mission's 100 made a class 40 runs away where it is about 12.
+local function runPay(): Frame
+	local edge = Components.WELL_EDGE
+	local corner = Components.WELL_CORNER - edge
+	return create("Frame")({
+		Name = "RunPay",
+		AnchorPoint = Vector2.new(0, 1),
+		Position = UDim2.new(0, edge, 1, -edge),
+		Size = UDim2.fromOffset(Layout.RUN.X, Layout.RUN.Y),
+		BackgroundTransparency = 1,
+		ClipsDescendants = true,
+		ZIndex = 5,
+		-- Taller than the strip by its corners, which are cut off at the top: round only in the well's own corner.
+		create("Frame")({
+			Name = "Light",
+			AnchorPoint = Vector2.new(0, 1),
+			Position = UDim2.fromScale(0, 1),
+			Size = UDim2.new(1, 0, 1, corner),
+			BackgroundColor3 = Theme.Color.Gem,
+			BackgroundTransparency = 0.7,
+			BorderSizePixel = 0,
+			ZIndex = 5,
+			create("UICorner")({ CornerRadius = UDim.new(0, corner) }),
+			create("UIGradient")({ Transparency = RUN_FADE }),
+		}),
+		Components.Hairline(1, Theme.Color.Gem, 0.45, { Size = UDim2.new(1, 0, 0, 1), ZIndex = 6 }, false, RUN_FADE),
+		Lettered.Picture({
+			Picture = EIcons.Gem,
+			Longest = Layout.RUN_GLYPH,
+			LetterSize = Layout.RUN_TEXT,
+			Weight = Lettered.GLYPH_WEIGHT,
+			Color = Theme.Color.Gem,
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.new(0, 29, 0.5, -1),
+			ZIndex = 6,
+		}),
+		Lettered.Words({
+			AnchorPoint = Vector2.new(0, 0.5),
+			Position = UDim2.new(0, Layout.RUN_WORDS, 0.5, -1),
+			Text = "WAVES AND BOSSES PAY TOO",
+			Size = Layout.RUN_TEXT,
+			Color = Theme.Color.Gem,
+			MaxWidth = Layout.RUN.X - Layout.RUN_WORDS,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			ZIndex = 6,
+		}),
+	})
 end
 
 -- What it pays: each number rolls from what it was to what it is, for another mission or a harder one.
@@ -618,7 +708,7 @@ local function prizes(state: Types.TLobbyState, elapsed: () -> number): Frame
 			-- The armor under the hand says its name here.
 			Text = function()
 				local piece = named()
-				return if piece then string.upper(piece.Name) else "PRIZES"
+				return if piece then string.upper(piece.Name) else "MISSION BONUS"
 			end,
 			Size = Layout.PRIZES_TEXT,
 			Color = function()
@@ -628,6 +718,7 @@ local function prizes(state: Types.TLobbyState, elapsed: () -> number): Frame
 			TextXAlignment = Enum.TextXAlignment.Left,
 			ZIndex = 5,
 		}),
+		runPay(),
 		band,
 		pieces,
 	})

@@ -53,6 +53,7 @@ VisitsCore.SCREENS = table.freeze({
 	"Codes",
 	"FreeRewards",
 	"Mutation",
+	"Boxes",
 	"BlackMarket",
 	"Donate",
 	"Comeback",

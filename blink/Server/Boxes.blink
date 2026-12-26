@@ -1,0 +1,36 @@
+-- One box's counts (TProfile.TBoxSave): how many were opened, how full the bar to a sure Legendary is, the Legendaries on
+-- the path to the Mythic.
+struct BoxCounts {
+	Box: u8,
+	Openings: u32,
+	Fill: u8,
+	Stars: u8
+}
+
+-- One opening: the prize (its place in the box's Prizes), which of its looks were given (their places in its Looks, none
+-- for one owned already) and the Gems it paid back.
+struct BoxResult {
+	Prize: u8,
+	Looks: u8[..8],
+	Back: u16
+}
+
+-- To one player: their snacks and every box they have opened, once their profile loads and after each change of them.
+-- Only while there is a box in the game. (snacks nobody paid for, bought ones, the boxes)
+event State {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (u16, u16, BoxCounts[])
+}
+
+-- To one player, after every Open, in the same frame as the State and the profile it changed: what came out, in the
+-- order it was drawn, and what it was paid with; nothing when it was refused. It may be fewer than asked: the snacks
+-- there were, or all that was left before the box was complete. The screen holds the HUD's numbers back until what is
+-- paid back has flown into them. (box id, snacks eaten, Gems paid, the openings)
+event Opened {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (u8, u8, u32, BoxResult[..10])
+}

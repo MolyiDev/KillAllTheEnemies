@@ -1,8 +1,9 @@
 -- The Mutation Lab (UIMatt.md, Monster Mutation): brew potions out of the shards kills drop (Data/Shards),
 -- dissolve them back into shards, and pick which are drunk in the next match. MutationService decides everything (a
 -- brew's rarity, a slot, the Gems, a refund); this draws what it is told and sends requests. Selling a brew for Robux
--- is selling a random item, so it is offered only where PolicyService allows paid random items. The lobby's LAB card opens it; while it is up the world behind is blurred and heard under
--- water. The index's POTIONS page reads what is found here (Found, MarkSeen).
+-- is selling a random item, so it is offered only where PolicyService allows paid random items. The lobby's LAB card
+-- opens it; while it is up the world behind is blurred and heard under water. The index's POTIONS page reads what is
+-- found here (Found, MarkSeen). Whoever has never brewed is taught their first potion as they open it (Visit, Guide).
 local MarketplaceService = game:GetService("MarketplaceService")
 local Players = game:GetService("Players")
 local PolicyService = game:GetService("PolicyService")
@@ -22,15 +23,20 @@ local PotionsCore = require(ReplicatedStorage.GlobalShared.Core.PotionsCore)
 local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
+local HowTo = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.HowTo)
 local Kept = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Kept)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
+local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
+local TypedLine = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TypedLine)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local ERarities = require(ReplicatedStorage.Types.Enums.ERarities)
 local Brew = require(script.Brew)
 local Flight = require(script.Flight)
+local Guide = require(script.Guide)
 local Mutate = require(script.Mutate)
 local Parts = require(script.Parts)
+local Picks = require(script.Picks)
 local Potions = require(script.Potions)
 local Screen = require(script.Screen)
 local Tray = require(script.Tray)
@@ -38,6 +44,7 @@ local Types = require(script.Types)
 local cannotAfford = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.cannotAfford)
 local frameLabel = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.frameLabel)
 local uiSounds = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.uiSounds)
+local warmAssets = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.warmAssets)
 
 local ServerNetworkMutation = NetworkMeta.Server.Mutation
 local ClientNetworkMutation = NetworkMeta.Client.Mutation
@@ -72,6 +79,9 @@ local Tune = table.freeze({
 	-- Brews bought are brewed once Roblox's dialog is closed, or this long after they arrived if it never says so (the
 	-- shop's receipt waits as long).
 	MAX_DIALOG_WAIT = 10,
+	-- EQUIP slams onto the potion's card this long after it lands.
+	EQUIP_DELAY = 0.45,
+	EQUIP_LANDS = 0.15,
 })
 
 local MutationController = {}
@@ -101,6 +111,7 @@ local state: Types.TLabState = {
 	CanBuyBrew = source(false),
 	Picks = source({} :: { number }),
 	PickedAt = source({} :: { [number]: number }),
+	PickFlights = source({} :: { Types.TPickFlight }),
 	BrewCount = source(1),
 	IsMenuOpen = source(false),
 	MenuAt = source(-math.huge),
@@ -111,6 +122,7 @@ local state: Types.TLabState = {
 	BrewedId = source(0),
 	Shown = source(nil :: Types.TPotion?),
 	IsShownNew = source(false),
+	EquipAt = source(math.huge),
 	Batch = source({} :: { Types.TPotion }),
 	Flights = source({} :: { Types.TFlight }),
 	LandedAt = source({ -math.huge, -math.huge }),
@@ -128,6 +140,14 @@ local state: Types.TLabState = {
 	RefusedText = source(""),
 	SlottedSlot = source(0),
 	SlottedAt = source(-math.huge),
+	IsHowToOpen = source(false),
+	HowToAt = source(-math.huge),
+	GuideStage = source(PotionsCore.EGuide.None),
+	Stock = source({} :: { [number]: Types.TStock }),
+	IsOut = source(false),
+	ExitAway = source(0),
+	HelpAt = source(-math.huge),
+	Jolt = source(Vector2.zero),
 }
 
 local stir = UiClock.Motion(state.Now)
@@ -153,6 +173,8 @@ local landedCount = 0
 local random = Random.new()
 -- The bag slots bought as of the last Sync, nil before the first: more in the next were just bought.
 local knownBagSlots: number? = nil
+-- GOOBER's first brew while he teaches it.
+local guide: Guide.TGuide? = nil
 
 -- Whether the screen is up. Reads a vide source, so a view that calls it follows it.
 function MutationController.IsOpen(): boolean
@@ -164,9 +186,10 @@ function MutationController.Energy(): { [number]: number }
 	return state.Energy()
 end
 
--- What the LAB card wears: a brew could go now (a brew left, and two types with enough shards). Reads vide sources.
+-- What the LAB card wears: a brew could go now (a brew left, and two types with enough shards), or GOOBER waits there with
+-- the first one. Reads vide sources.
 function MutationController.CanBrew(): boolean
-	return Parts.CanBrew(state)
+	return Parts.CanBrew(state) or state.GuideStage() ~= PotionsCore.EGuide.None
 end
 
 -- The recipes found (potion data Id -> { Brewed, IsNew }), for the index's POTIONS page. Reads a vide source.
@@ -238,6 +261,7 @@ local function settleBrew()
 		state.AnsweredAt(math.huge)
 		state.Shown(nil)
 		state.IsShownNew(false)
+		state.EquipAt(math.huge)
 		state.Batch({})
 	end)
 end
@@ -248,6 +272,7 @@ local function startBrew(count: number)
 	vide.batch(function()
 		state.Shown(nil)
 		state.IsShownNew(false)
+		state.EquipAt(math.huge)
 		state.BrewedId(0)
 		state.AnsweredAt(math.huge)
 		state.Asked(count)
@@ -276,9 +301,29 @@ local function setDissolving(isDissolving: boolean)
 	stir(UiClock.Now() + 0.6)
 end
 
+local function setHowTo(isOpen: boolean)
+	if state.IsHowToOpen() == isOpen then return end
+	vide.batch(function()
+		state.IsHowToOpen(isOpen)
+		state.HowToAt(UiClock.Now())
+	end)
+	stir(UiClock.Now() + (if isOpen then HowTo.OPEN_SECONDS else HowTo.CLOSE_SECONDS + 0.1))
+	if isOpen then uiSounds.Play("Open") end
+end
+
+local function dropGuide()
+	local current = guide
+	guide = nil
+	if current then current.Destroy() end
+end
+
 function MutationController.Open()
 	if state.IsOpen() then return end
 	vide.batch(function()
+		state.ExitAway(0)
+		state.HelpAt(-math.huge)
+		state.IsHowToOpen(false)
+		state.HowToAt(-math.huge)
 		state.IsOpen(true)
 		state.ToggledAt(UiClock.Now())
 		state.Clock(os.time())
@@ -293,6 +338,9 @@ function MutationController.Close()
 	if not state.IsOpen() then return end
 	isAwaitingPurchase = false
 	setMenu(false)
+	setHowTo(false)
+	-- Left half way, he starts again from where they were the next time they come.
+	dropGuide()
 	vide.batch(function()
 		state.IsOpen(false)
 		state.ToggledAt(UiClock.Now())
@@ -315,12 +363,17 @@ local function pickTab(tab: number)
 	SoundsCore.PlayClick()
 end
 
+-- Whether nothing but what GOOBER asks for, or HOW TO BREW's own button, may be pressed now.
+local function isHeld(): boolean
+	return guide ~= nil or state.IsHowToOpen()
+end
+
 -- For the benchmark: `count` brews begun with no shards taken and nobody asked (BenchService's Brewed answers).
 MutationController.BenchBrew = startBrew
 
--- The tab `step` on from the one up, round past the end (the pad's shoulders): MUTATE and POTIONS.
+-- The tab `step` on from the one up, round past the end (the pad's shoulders): BREW and POTIONS.
 function MutationController.TurnTab(step: number)
-	if not state.IsOpen() then return end
+	if not state.IsOpen() or isHeld() then return end
 	pickTab((state.Tab() - 1 + step) % 2 + 1)
 end
 
@@ -331,8 +384,16 @@ local function setPicks(picks: { number }, pickedId: number?)
 		state.Picks(picks)
 		if pickedId then
 			local pickedAt = table.clone(state.PickedAt())
-			pickedAt[pickedId] = now
+			pickedAt[pickedId] = now + Picks.FLIGHT
 			state.PickedAt(pickedAt)
+			-- After the last one, which may still be in the air.
+			local flights = table.clone(state.PickFlights())
+			if #flights >= Picks.POOL then table.remove(flights, 1) end
+			table.insert(flights, { ShardId = pickedId, Slot = #picks, At = now })
+			state.PickFlights(flights)
+			schedule(now + Picks.FLIGHT, function()
+				uiSounds.Play("Stamp", -3)
+			end)
 		end
 	end)
 	stir(now + Tune.MOTION_SECONDS)
@@ -359,7 +420,7 @@ local function launch(planned: { Types.TFlight }, since: number): number
 	return lastLanding
 end
 
--- The picked potions crunch where they stand and throw their shards into the MUTATE tab. Drawn at once on the guess;
+-- The picked potions crunch where they stand and throw their shards into the BREW tab. Drawn at once on the guess;
 -- the server's Dissolved confirms it, or a refusal says so and the cards come back.
 local function dissolvePicked()
 	local picks = state.DissolvePicks()
@@ -410,6 +471,51 @@ local function dissolvePicked()
 	stir(lastLanding + 2)
 	uiSounds.Play("Dissolve")
 	ClientNetworkMutation.Dissolve.Fire(ids)
+end
+
+-- Into the first free slot, or out of its slot; while potions are picked to dissolve, picked or let go.
+local function togglePotion(potionId: number)
+	local potion = potionById(potionId)
+	if not potion then return end
+	local now = UiClock.Now()
+	if state.IsDissolving() then
+		if table.find(state.Equipped(), potionId) then
+			refuse(`Potion{potionId}`, Translate.T("TAKE IT OUT OF ITS SLOT TO DISSOLVE IT"))
+			return
+		end
+		local picks = table.clone(state.DissolvePicks())
+		picks[potionId] = if picks[potionId] then nil else true
+		state.DissolvePicks(picks)
+		stir(now + 1)
+		if picks[potionId] then
+			uiSounds.Play("Deal")
+		else
+			SoundsCore.PlayClick()
+		end
+		return
+	end
+	local slotIndex = table.find(state.Equipped(), potionId)
+	if not slotIndex and not Parts.HasFreeSlot(state) then
+		refuse(`Potion{potionId}`, Translate.T("YOUR SLOTS ARE FULL: TAKE ONE OUT FIRST"))
+		return
+	end
+	-- Drawn at once; the server's Sync confirms it, or puts it back.
+	local equipped = table.clone(state.Equipped())
+	if slotIndex then
+		table.remove(equipped, slotIndex)
+		ClientNetworkMutation.Unequip.Fire(potionId)
+		uiSounds.Play("Back")
+	else
+		table.insert(equipped, potionId)
+		ClientNetworkMutation.Equip.Fire(potionId)
+		uiSounds.Play("PotionIn")
+	end
+	vide.batch(function()
+		state.Equipped(equipped)
+		state.SlottedSlot(slotIndex or #equipped)
+		state.SlottedAt(now)
+	end)
+	stir(now + 1)
 end
 
 local actions: Types.TLabActions = {
@@ -471,6 +577,17 @@ local actions: Types.TLabActions = {
 		setMenu(false)
 		stir(UiClock.Now() + 0.6)
 	end,
+	EquipShown = function()
+		local shown = state.Shown()
+		if not shown then return end
+		-- GOOBER's is drawn in its slot once it has flown there (Guide).
+		if guide then
+			ClientNetworkMutation.Equip.Fire(shown.Id)
+			return
+		end
+		if not table.find(state.Equipped(), shown.Id) then togglePotion(shown.Id) end
+	end,
+	SetHowTo = setHowTo,
 	Dissolve = function()
 		if not state.IsDissolving() then
 			setDissolving(true)
@@ -483,57 +600,7 @@ local actions: Types.TLabActions = {
 		setDissolving(false)
 		SoundsCore.PlayClick()
 	end,
-	TogglePotion = function(potionId: number)
-		local potion = potionById(potionId)
-		if not potion then return end
-		local now = UiClock.Now()
-		if state.IsDissolving() then
-			if table.find(state.Equipped(), potionId) then
-				refuse(`Potion{potionId}`, Translate.T("TAKE IT OUT OF ITS SLOT TO DISSOLVE IT"))
-				return
-			end
-			local picks = table.clone(state.DissolvePicks())
-			picks[potionId] = if picks[potionId] then nil else true
-			state.DissolvePicks(picks)
-			stir(now + 1)
-			if picks[potionId] then
-				uiSounds.Play("Deal")
-			else
-				SoundsCore.PlayClick()
-			end
-			return
-		end
-		local slotIndex = table.find(state.Equipped(), potionId)
-		if not slotIndex then
-			local open = 0
-			for _, slot in state.Slots() do
-				if slot.IsOpen then
-					open += 1
-				end
-			end
-			if #state.Equipped() >= open then
-				refuse(`Potion{potionId}`, Translate.T("YOUR SLOTS ARE FULL: TAKE ONE OUT FIRST"))
-				return
-			end
-		end
-		-- Drawn at once; the server's Sync confirms it, or puts it back.
-		local equipped = table.clone(state.Equipped())
-		if slotIndex then
-			table.remove(equipped, slotIndex)
-			ClientNetworkMutation.Unequip.Fire(potionId)
-			uiSounds.Play("Back")
-		else
-			table.insert(equipped, potionId)
-			ClientNetworkMutation.Equip.Fire(potionId)
-			uiSounds.Play("PotionIn")
-		end
-		vide.batch(function()
-			state.Equipped(equipped)
-			state.SlottedSlot(slotIndex or #equipped)
-			state.SlottedAt(now)
-		end)
-		stir(now + 1)
-	end,
+	TogglePotion = togglePotion,
 	BuySlot = function(kind: number)
 		local index = 0
 		for at, slot in state.Slots() do
@@ -580,6 +647,85 @@ local actions: Types.TLabActions = {
 	end,
 }
 
+-- The actions the screen's pieces call: while GOOBER teaches only the press he asks for goes through, and he is told of it.
+local pressed: Types.TLabActions = table.clone(actions)
+for name, act in actions :: { [string]: (any, any) -> () } do
+	if name == "Stir" or name == "SetHowTo" then continue end
+	(pressed :: any)[name] = function(first: any, second: any)
+		local current = guide
+		if not current then
+			if not state.IsHowToOpen() then act(first, second) end
+			return
+		end
+		if not current.Allows(name, first) then return end
+		act(first, second)
+		current.Pressed(name, first)
+	end
+end
+
+-- GOOBER comes to teach the first brew over the lab just opened. `isBench`: the server is asked for nothing.
+local function startGuide(hasGift: boolean, isBench: boolean?)
+	local gui = LocalPlayer.PlayerGui:FindFirstChild("Mutation")
+	if not gui then return end
+	pickTab(1)
+	setDissolving(false)
+	guide = Guide.New({
+		State = state,
+		Gui = gui,
+		Select = function(button: GuiObject)
+			GamepadController.SetFocus(button)
+		end,
+		Stir = actions.Stir,
+		Take = function()
+			if isBench then return end
+			ClientNetworkMutation.Guide.Fire(false)
+		end,
+		Done = function()
+			if isBench then return end
+			state.GuideStage(PotionsCore.EGuide.None)
+			ClientNetworkMutation.Guide.Fire(true)
+		end,
+		TurnTab = function(tab: number)
+			state.Tab(tab)
+			state.TabAt(UiClock.Now())
+			state.Unseen(0)
+		end,
+		Slot = function(potionId: number)
+			state.Equipped({ potionId })
+			state.SlottedSlot(1)
+			state.SlottedAt(UiClock.Now())
+		end,
+	}, hasGift)
+end
+
+-- The LAB card pressed: the lab, and GOOBER in it for whoever has never brewed. The benchmark opens it with Open.
+function MutationController.Visit()
+	if state.IsOpen() then return end
+	MutationController.Open()
+	local stage = state.GuideStage()
+	if stage ~= PotionsCore.EGuide.None then startGuide(stage == PotionsCore.EGuide.Owed) end
+end
+
+-- For the benchmark: HOW TO BREW opened and shut over the lab, as its button does.
+MutationController.BenchHowTo = setHowTo
+
+-- For the benchmark: the lab with GOOBER coming in and giving his shards, up to the first card he lights. Nothing is asked
+-- of the server or saved, whoever runs it, and the shards drawn are taken back as it shuts.
+function MutationController.BenchGuide()
+	if state.IsOpen() then return end
+	MutationController.Open()
+	local energy, discovered = state.Energy(), state.Discovered()
+	startGuide(true, true)
+	local current = guide
+	if not current then return end
+	local destroy = current.Destroy
+	current.Destroy = function()
+		destroy()
+		state.Energy(energy)
+		state.Discovered(discovered)
+	end
+end
+
 local function updateScale()
 	local viewport = Workspace.CurrentCamera.ViewportSize
 	local design = Screen.DESIGN
@@ -611,6 +757,16 @@ local function scheduleLanding(at: number, rarity: number, flyAt: number)
 	end)
 end
 
+-- EQUIP slams onto the potion's card once it has landed at `landAt`, unless it is brewed over by then, or every slot is
+-- full.
+local function scheduleEquip(landAt: number)
+	local at = landAt + Tune.EQUIP_DELAY
+	state.EquipAt(at)
+	schedule(at + Tune.EQUIP_LANDS, function()
+		if state.EquipAt() == at and Parts.HasFreeSlot(state) then uiSounds.Play("Stamp") end
+	end)
+end
+
 -- A batch's beats: each card opening and climbing a step a rarity, the last one landing as the brew's prize (a landing
 -- a card would pile up); then each potion thrown out of its own card into the POTIONS tab, one after another.
 local function scheduleBatch(times: Brew.TTimes, cards: { Brew.TCard })
@@ -621,6 +777,7 @@ local function scheduleBatch(times: Brew.TTimes, cards: { Brew.TCard })
 		end
 	end
 	scheduleLanding(times.LandAt, times.Rarity, times.FlyAt)
+	scheduleEquip(times.LandAt)
 
 	local lastLanding = times.FlyAt
 	for index, potion in state.Batch() do
@@ -651,7 +808,13 @@ local function scheduleReveal()
 	for step = ERarities.Common, times.Rarity do
 		scheduleStep(Brew.StepMoment(times, step), step)
 	end
+	-- GOOBER's has a landing of its own.
+	if guide and guide.IsTeaching() then
+		stir(times.LandAt + 1)
+		return
+	end
 	scheduleLanding(times.LandAt, times.Rarity, times.FlyAt)
+	scheduleEquip(times.LandAt)
 
 	local looks: { Types.TFlightLook } = {}
 	for index, potion in state.Batch() do
@@ -758,7 +921,17 @@ MutationController.OnStart = function()
 	-- On a pad: the selection on its first card as it opens, B shuts it, LB / RB turn its tabs.
 	GamepadController.Screen({
 		IsOpen = MutationController.IsOpen,
-		Close = MutationController.Close,
+		-- B: HOW TO BREW first, or GOOBER's SKIP.
+		Close = function()
+			local current = guide
+			if state.IsHowToOpen() then
+				setHowTo(false)
+			elseif current then
+				current.Skip()
+			else
+				MutationController.Close()
+			end
+		end,
 		Bench = { Open = MutationController.Open },
 		First = GamepadController.FirstIn("Mutation", { "Energy*", "Slot*", "Exit" }),
 		Prev = function()
@@ -775,7 +948,7 @@ MutationController.OnStart = function()
 				Key = Enum.KeyCode.ButtonX,
 				Button = { "Brew" },
 				Press = function()
-					if state.Tab() == 1 then actions.Brew() end
+					if state.Tab() == 1 then pressed.Brew() end
 				end,
 			},
 		},
@@ -801,7 +974,7 @@ MutationController.OnStart = function()
 				BackgroundTransparency = 1,
 				create("UIScale")({ Scale = state.Scale }),
 				Kept.Show(isDrawn, function(): { any }
-					return Screen.Build(state, actions)
+					return Screen.Build(state, pressed)
 				end),
 			}),
 		})
@@ -818,6 +991,8 @@ MutationController.OnStart = function()
 				stir(now + 1)
 			end
 		end
+		local current = guide
+		if current and not current.Step() then dropGuide() end
 		landFlights(now)
 		releaseLeaving(now)
 		if #dueSounds > 0 then playDueSounds(now) end
@@ -827,6 +1002,16 @@ MutationController.OnStart = function()
 			state.Clock(os.time())
 		end
 	end))
+
+	-- On a pad the selection goes to GOT IT with the card, and back with it.
+	vide.root(function()
+		vide.effect(function()
+			if not state.IsHowToOpen() then return end
+			vide.cleanup(vide.untrack(function()
+				return GamepadController.PushFocus(GamepadController.FirstIn("Mutation", { "GotIt" }))
+			end))
+		end)
+	end)
 
 	local camera = Workspace.CurrentCamera
 	camera:GetPropertyChangedSignal("ViewportSize"):Connect(updateScale)
@@ -842,6 +1027,27 @@ MutationController.OnStart = function()
 		if not ok or policy.ArePaidRandomItemsRestricted then return end
 		state.CanBuyBrew(true)
 	end)
+end
+
+-- What GOOBER's first brew sounds and is drawn with, fetched only for whoever it waits for.
+local hasWarmed = false
+local function warmGuide()
+	if hasWarmed then return end
+	hasWarmed = true
+	TypedLine.Warm(Theme.Font.Display)
+	Guide.Warm()
+	local sounds = ReplicatedStorage.Sounds
+	local lines = sounds.Voices.Goober
+	warmAssets.Set("BrewGuide", {}, {}, {}, nil, {
+		sounds.UI.Welcome,
+		lines.Ready,
+		lines.OnMe,
+		lines.TryIt,
+		lines.ThatWeapon,
+		lines.BiggerPop,
+		lines.OnMeAgain,
+		lines.YourCall,
+	})
 end
 
 ServerNetworkMutation.Sync.On(function(lab)
@@ -870,11 +1076,20 @@ ServerNetworkMutation.Sync.On(function(lab)
 		found[recipeId] = { Brewed = lab.FoundCounts[index], IsNew = lab.FoundNew[index] }
 	end
 
+	local equipped = lab.Equipped
+	if guide then
+		-- Gifts still in the air, and a potion still on its way to its slot, are not there yet.
+		guide.Hold(energy, discovered, lab.Guide ~= PotionsCore.EGuide.Owed)
+		if guide.IsHoldingSlot() then equipped = {} end
+	end
+	if lab.Guide ~= PotionsCore.EGuide.None then warmGuide() end
+
 	vide.batch(function()
+		state.GuideStage(lab.Guide)
 		state.Discovered(discovered)
 		state.Energy(energy)
 		state.Potions(potions)
-		state.Equipped(lab.Equipped)
+		state.Equipped(equipped)
 		state.BagSlots(lab.BagSlots)
 		if knownBagSlots and lab.BagSlots > knownBagSlots then openBagSlots(knownBagSlots, lab.BagSlots) end
 		knownBagSlots = lab.BagSlots
@@ -909,6 +1124,7 @@ ServerNetworkMutation.Brewed.On(function(potionIds: { number })
 	end
 	if #batch == 0 then
 		settleBrew()
+		if guide then guide.Answered(nil, nil) end
 		if #potionIds == 0 then refuse("Brew", Translate.T("THE BREW FIZZLED: CHECK YOUR SHARDS AND BREWS")) end
 		return
 	end
@@ -927,6 +1143,7 @@ ServerNetworkMutation.Brewed.On(function(potionIds: { number })
 		state.AnsweredAt(UiClock.Now())
 	end)
 	scheduleReveal()
+	if guide then guide.Answered(best, Brew.Times(state)) end
 end)
 
 -- Every Dissolve is answered: what went (the cards already crunched on the guess), or none when it was refused.

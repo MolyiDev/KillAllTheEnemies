@@ -14,6 +14,7 @@ local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local Signal = require(ReplicatedStorage.Packages.Signal)
 local Network = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Network)
 local BossIntroController = require(script.Parent.BossIntroController)
+local CutsceneController = require(script.Parent.CutsceneController)
 local EnemiesController = require(script.Parent.EnemiesController)
 local MatchController = require(script.Parent.MatchController)
 -- Through PlayerScripts, the copy that runs (see HudController).
@@ -32,6 +33,7 @@ local bossShield = require(script.Parent.Parent.Utils.bossShield)
 local clawFx = require(script.Parent.Parent.Utils.clawFx)
 local creatureFx = require(script.Parent.Parent.Utils.creatureFx)
 local nextBoss = require(script.Parent.Parent.Utils.nextBoss)
+local storyRun = require(script.Parent.Parent.Utils.storyRun)
 local Live = require(script.Parent.Parent.Utils.storyScene.Live)
 local Crystal = require(script.Crystal)
 local Execution = require(script.Execution)
@@ -269,6 +271,12 @@ end
 local bosses: { [number]: TBoss } = {}
 -- Effects due on the game clock, for a boss already gone (its fall).
 local later: { { At: number, Run: () -> () } } = {}
+
+-- What is still to come of a boss's fall (its thud, its bones settling) never does: a scene was cut to black over it.
+function BossController.Hush()
+	table.clear(later)
+end
+
 local bones: { [Model]: { [string]: Bone } } = {}
 -- The clock trexFx runs on: the fight's, or real time while the intro holds the match (its effects play through it).
 local fxClock = 0
@@ -1297,15 +1305,24 @@ local function forget(boss: TBoss)
 	bosses[boss.InstanceId] = nil
 end
 
--- The T-Rex the run's way leads to, once all he breaks and throws is built (its AnimationSet).
+-- The boss the run's way leads to, once all it breaks and throws is built (its AnimationSet).
 local warmedFor = ""
 
 -- Built a little a frame long before he comes: made by the blow that needs it, it holds the frame he bursts out in.
 local function warmNext()
 	local coming = nextBoss.Of()
-	local set = if coming then coming.AnimationSet else nil
-	if coming and coming.Boss and coming.Boss.Swings then
-		if warmedFor ~= "RedQueen" and RedQueen.Warm() then warmedFor = "RedQueen" end
+	-- The tutorial brings its T-Rex itself, whatever the run's next boss would be.
+	local set = if storyRun.IsOn() then "TRex" elseif coming then coming.AnimationSet else nil
+	local isHere = next(bosses) ~= nil
+	local isRed = coming ~= nil and coming.Boss ~= nil and coming.Boss.Swings and set ~= "TRex"
+	-- A Queen's silk waits out the run's opening and landing, its dearest seconds: 3 ms of a phone's every frame there.
+	if (isRed or set == "Spider") and not isHere and CutsceneController.IsPlaying() then return end
+	if isRed then
+		if warmedFor ~= "RedQueen" and RedQueen.Warm(isHere) then warmedFor = "RedQueen" end
+		return
+	end
+	if set == "Spider" then
+		if warmedFor ~= set and spiderFx.WarmAhead(isHere) and spiderFx.WarmFloor() then warmedFor = set end
 		return
 	end
 	if set == warmedFor or (set ~= "TRex" and set ~= "CrystalTRex") then return end

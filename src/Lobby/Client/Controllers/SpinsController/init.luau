@@ -598,7 +598,7 @@ local function updateSecondsLeft(now: number)
 		state.FreeLeft(state.FreePerDay())
 		updateMode()
 	end
-	local left = math.max(math.ceil(dayEndsAt - now), 0)
+	local left = math.max(0, math.ceil(dayEndsAt - now))
 	if left ~= state.SecondsLeft() then state.SecondsLeft(left) end
 end
 

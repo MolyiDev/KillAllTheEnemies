@@ -86,7 +86,8 @@ end
 
 local Reveal = {}
 
-export type TLine = { Text: string, Color: Color3 }
+-- `Lead`: a currency's picture before a line that is an amount (Lettered.Amount).
+export type TLine = { Text: string, Color: Color3, Lead: string? }
 
 -- Every length and place in the px of the frame it is parented to.
 export type TSpec = {
@@ -276,8 +277,10 @@ function Reveal.Build(spec: TSpec): Frame
 	for index, line in spec.Lines do
 		local at = arriveAt + Timing.LINE + Timing.LINE_STEP * (index - 1)
 		local place = under(spec.LineY + spec.LineGap * (index - 1))
-		lines[index] = Lettered.Words({
+		local lettered: (any) -> Frame = if line.Lead then Lettered.Amount else Lettered.Words
+		lines[index] = lettered({
 			Name = "Line",
+			Lead = line.Lead,
 			AnchorPoint = Vector2.new(0.5, 0.5),
 			Position = function()
 				local rise = 1 - Motion.Decelerate(since(at, 0.3))

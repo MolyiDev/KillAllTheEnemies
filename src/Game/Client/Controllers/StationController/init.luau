@@ -157,14 +157,39 @@ local DECOY_DANCES = table.freeze({ "Gangnam", "SixSeven" })
 -- planet's map streamed in on screen in stripes.
 local LOAD_SECONDS = 8
 -- Opening on the map (the dig, or the landing for somebody back in it) it waits for that scene's own sounds and people alone,
--- this long at most: they were fetched under the loading screen, which waits for them OPENING_HOLD at most (Tutorial.Coming).
+-- this long at most: they were fetched under the loading screen, which waits for them HOLD_SECONDS at most (Tutorial.Coming).
 -- The planet, a minute away, streams in under the dig instead: waited for, it was 4 s of black after the loading
 -- screen on every join (the user's, 2026-12-22).
-local OPENING_PARTS = table.freeze({ "Dig", "Intro" })
 local OPENING_SECONDS = 1.5
-local OPENING_HOLD = 6
--- And for squad Bravo, whom the dig opens on, to be painted, this long at most.
-local SQUAD_HOLD = 20
+-- Opening on the landing, whose sounds come behind the dig's.
+local LANDING_SECONDS = 4
+-- The loading screen waits this long at most for what the intro opens on (warmAssets' groups, squad Bravo's paint among them):
+-- at 20, new players sat 21 and 23 s on it (2026-12-26). It can be skipped meanwhile.
+local HOLD_SECONDS = 8
+-- How long after it the stand is looked for, for the log alone.
+local STAND_SECONDS = 30
+local OPENING_GROUPS = table.freeze({ "Place Dig", "Set BravoSquad" })
+-- The rest behind the intro as it plays, in the order it is wanted: each scene's, then what a player just out of the pod
+-- holds and fights, then the story's end on the dig (the Cannon, the photo).
+-- The stand first: the first of the dead is 10.6 s into the dig and the T-Rex 18.4, and waited for with the rest, none of it
+-- was in when the hold gave up on a phone.
+local FETCH_ORDER = table.freeze({
+	"Place Stand",
+	"Clips",
+	"Boss ",
+	"Place Deck",
+	"Place Drop",
+	"Place Landing",
+	"Class ",
+	"Gun ",
+	"Enemies",
+	"Place Game",
+	"Place Tutorial",
+	"Set TutorialWreck",
+})
+local INTRO_PLACES = table.freeze({ "Dig", "Stand", "Deck", "Drop", "Landing" })
+-- A skip stays black this long at most for the landing's sounds.
+local SKIP_WAIT_SECONDS = 1.5
 -- Where the lens waits for them, from Bravo's middle: the map round them streams in under the black.
 local OPENING_EYE = Vector3.new(0, 14, 40)
 -- And this long at most under the loading screen, were it never to lift.
@@ -216,6 +241,13 @@ local function tagScene(scene: Scenes.TScene?, into: number?)
 		sceneTag = tag
 	end
 	Scenes.Write(tag :: Scenes.TTag, scene, into or 0)
+end
+
+-- Everything the intro draws and plays fetched, each once.
+local function fetchIntro()
+	for _, name in INTRO_PLACES do
+		warmAssets.Place(name)
+	end
 end
 
 -- Brings the station in, lit; nil where the place has no model of it.
@@ -706,6 +738,7 @@ end
 -- Held to skip (this client's own: the intro plays on it alone): it goes black, its line gone (show cuts it).
 local function skip(made: TStation)
 	made.SkippedAt = os.clock()
+	warmAssets.SkipTo("Place Landing")
 	beat(made, TutorialCore.EBeats.Skipped)
 	endSkip(made)
 	DialogueController.End(true)
@@ -758,7 +791,7 @@ local function show(dt: number): (CFrame, number)
 		-- Nothing of it plays under the loading screen of a client slower than the server waited for.
 		local isCovered = not LoadingGate.IsLifted and waited < COVER_SECONDS
 		local opening = openingOf(made)
-		local most = if opening then OPENING_SECONDS else LOAD_SECONDS
+		local most = if opening == "Intro" then LANDING_SECONDS elseif opening then OPENING_SECONDS else LOAD_SECONDS
 		local isPainted = opening ~= "Dig" or bravoSquad.IsDrawn()
 		if isCovered or (waited < most and not ((opening or isWarm) and isPainted and soundsIn(opening))) then
 			local digStage = made.DigStage
@@ -798,7 +831,8 @@ local function show(dt: number): (CFrame, number)
 		end)
 	end
 	local skippedAt = made.SkippedAt
-	local isDark = skippedAt ~= nil and os.clock() - skippedAt >= PodCore.SKIP_FADE_SECONDS
+	local darkFor = if skippedAt then os.clock() - skippedAt - PodCore.SKIP_FADE_SECONDS else -1
+	local isDark = darkFor >= SKIP_WAIT_SECONDS or (darkFor >= 0 and soundsIn("Intro"))
 	local jump = if isDark then SCENES.DECOY else made.Jump
 	if jump then
 		made.Jump, made.SkippedAt = nil, nil
@@ -946,10 +980,29 @@ local momentSpeed = Vector3.zero
 local escape: Escape.TEscape? = nil
 -- The run to the one pod before the escape (StationController.Board), until the escape takes it over.
 local boarding: Boarding.TRun? = nil
+-- When the story was held to skip after the Cannon's press (os.clock): what plays goes on under the black until the
+-- server has the escape open on its results. Kept to the escape's end.
+local storySkippedAt: number? = nil
+
+-- The story held to skip (this client's own, as the intro's): it goes black, its line gone, and once it is the server is
+-- asked for its end (TutorialService's skipToResults).
+local function skipStory()
+	local at = os.clock()
+	storySkippedAt = at
+	CutsceneController.End()
+	DialogueController.End(true)
+	local overlay = if moment then moment.Overlay elseif boarding then boarding.Overlay else nil
+	if overlay then Overlay.Black(overlay, 1, 1 / PodCore.SKIP_FADE_SECONDS) end
+	task.delay(PodCore.SKIP_FADE_SECONDS, function()
+		-- Not one of a run started over meanwhile.
+		if storySkippedAt == at then ClientNetworkCutscenes.TutorialBeat.Fire(TutorialCore.EBeats.Skipped) end
+	end)
+end
 
 local function endMoment(made: Moments.TMoment)
 	if moment ~= made then return end
 	moment = nil
+	CutsceneController.End()
 	tagScene(nil)
 	local character = selfCharacter
 	local root = if character then character:FindFirstChild("HumanoidRootPart") else nil
@@ -988,6 +1041,7 @@ end
 local function dropMoment(made: Moments.TMoment, body: Model?)
 	if moment ~= made then return end
 	moment = nil
+	CutsceneController.End()
 	tagScene(nil)
 	Moments.Destroy(made)
 	freeSelf(body)
@@ -1067,7 +1121,8 @@ function StationController.Moment(kind: Moments.TKind, spec: Moments.TArgs): boo
 		else
 			tagScene(Scenes.Of(made.Kind, made.Clock))
 		end
-		if isOver then task.defer(endMoment, made) end
+		-- Skipped, it holds its black until the escape opens.
+		if isOver and not storySkippedAt then task.defer(endMoment, made) end
 		return frame, fov
 	end, nil, true)
 	-- Another scene took the camera (a boss's intro): the moment ends where it is, its beats unsaid.
@@ -1079,11 +1134,17 @@ function StationController.Moment(kind: Moments.TKind, spec: Moments.TArgs): boo
 	return true
 end
 
--- The Cannon is called (the player's press, or for them): the moment waiting for it goes on. False with no moment up.
-function StationController.PressMoment(): boolean
+-- The Cannon is called (the player's press, or for them): the moment waiting for it goes on, and from here to the
+-- escape's results a hold skips the story (`onSkip` as it is done). Never before: the press is theirs. False with no
+-- moment up.
+function StationController.PressMoment(onSkip: () -> ()): boolean
 	local made = moment
 	if not made then return false end
 	Moments.Press(made)
+	CutsceneController.Begin(Overlay.Bar, function()
+		skipStory()
+		onSkip()
+	end)
 	return true
 end
 
@@ -1190,6 +1251,7 @@ local function endBoarding()
 	local made = boarding
 	if not made then return end
 	boarding = nil
+	CutsceneController.End()
 	Boarding.End(made, true)
 	if made.Held then freeSelf(selfCharacter) end
 	DialogueController.End()
@@ -1200,6 +1262,7 @@ end
 local function endEscape(made: Escape.TEscape)
 	if escape ~= made then return end
 	escape = nil
+	storySkippedAt = nil
 	tagScene(nil)
 	Escape.Destroy(made)
 	CutsceneController.End()
@@ -1215,10 +1278,10 @@ local function endEscape(made: Escape.TEscape)
 end
 
 -- The tutorial's escape (Escape) from the pod at `pod`, held as a scene (the server's cutscene: hold to skip cuts it to
--- its results);
--- `say` says its line (GOOBER's, with its face), `onBeat` hears its beats (Lift, Clear, Results);
--- `dome`, the pod's dome standing since it landed, and `stood`, the pod as it stands (on os.clock), are the scene's from
--- then (each made with none). It ends at its length.
+-- its results; the story skipped before it, skipStory, opens it on them). `say` says its line (GOOBER's, with its face),
+-- `onBeat` hears its beats (Lift, Clear, Results); `dome`, the pod's dome standing since it landed, and `stood`, the pod
+-- as it stands (on os.clock), are the scene's from then (each made with none). Its results stay up on the black until the
+-- player has left or a new run starts.
 function StationController.Escape(
 	pod: CFrame,
 	say: (text: string, hold: number?) -> (),
@@ -1231,7 +1294,12 @@ function StationController.Escape(
 	local run = boarding
 	boarding = nil
 	local character = selfCharacter
-	if moment then endMoment(moment) end
+	-- With the story skipped, no scene hands back to the player's view: only its black goes on.
+	if moment and storySkippedAt then
+		dropMoment(moment, character)
+	elseif moment then
+		endMoment(moment)
+	end
 	-- The server holds it on the pod's seat from here.
 	if run and run.Held then freeSelf(character) end
 	-- `tutorial scene <n>` past its start: run on to the scene's on its first frame, its line unsaid on the way.
@@ -1253,7 +1321,11 @@ function StationController.Escape(
 	hideSelf()
 	UiFade.SetHidden(true)
 	DialogueController.Begin(Overlay.Bar)
-	CutsceneController.Begin(Overlay.Bar, "Squad")
+	if storySkippedAt then
+		Escape.Skip(made, storySkippedAt)
+	else
+		CutsceneController.Begin(Overlay.Bar)
+	end
 	CameraController.Script(function(dt: number): (CFrame, number)
 		local camera = Workspace.CurrentCamera
 		if escape ~= made then return camera.CFrame, camera.FieldOfView end
@@ -1274,7 +1346,9 @@ function StationController.Escape(
 			Scenes.Settle({})
 			Escape.Cut(made)
 		end
-		local frame, fov = Escape.Step(made, if isFrozen then 0 else dt)
+		-- Held on its last frame, all black, never handed back here: the teleport's cover comes a moment after the server
+		-- ends the run, and on a phone the dig was seen round the results meanwhile. A new run ends it (stopAll).
+		local frame, fov = Escape.Step(made, if isFrozen or made.Clock >= Escape.LENGTH then 0 else dt)
 		-- Its own black is in: nothing is left to skip.
 		if made.Clock >= Escape.T.BLACK then CutsceneController.End() end
 		-- Cut to its results by a skip, its last scenes are not told as seen.
@@ -1283,7 +1357,6 @@ function StationController.Escape(
 		else
 			tagScene(Scenes.Of("Escape", made.Clock))
 		end
-		if made.Clock >= Escape.LENGTH then task.defer(endEscape, made) end
 		return frame, fov
 	end, nil, true)
 	return true
@@ -1307,6 +1380,7 @@ local function stopAll()
 	end
 	local running = escape
 	if running then endEscape(running) end
+	storySkippedAt = nil
 	endBoarding()
 	takeRider(nil)
 end
@@ -1321,36 +1395,53 @@ StationController.OnSelfCharacterRemoving = function()
 	selfCharacter = nil
 end
 
--- This run is the tutorial's: the sounds it opens on and squad Bravo are fetched first, and the loading screen stays up
--- for them, so it lifts onto the scene whole; the rest of the station's come once the screen's own assets are in.
+-- This run is the tutorial's: what its intro opens on is fetched first, and the loading screen stays up for it, so it lifts
+-- onto that whole; everything after comes in behind the intro, a scene at a time.
 ServerNetworkTutorial.Coming.On(function()
-	local first: { Instance } = {}
-	for _, part in OPENING_PARTS do
-		local folder = soundsOf(part)
-		if folder then table.insert(first, folder) end
-	end
-	warmAssets.Set("TutorialOpening", {}, {}, {}, nil, first)
+	warmAssets.InOrder(OPENING_GROUPS, FETCH_ORDER)
+	LoadingGate.NeedsImages = false
+	local isCovered = not LoadingGate.IsLifted
+	LoadingGate.IsHeld = isCovered
+	LoadingGate.CanSkipHold = isCovered
 	bravoSquad.Warm()
-	LoadingGate.OnLoaded(function()
-		warmAssets.Place("Station")
-	end)
-	if LoadingGate.IsLifted then return end
-	LoadingGate.IsHeld = true
+	fetchIntro()
+	-- Ahead of an ordinary run's arrival, which was asked for before this was known to be the tutorial.
+	warmAssets.Next("Place Dig")
+	if not isCovered then return end
 	local waited = 0
-	while
-		(waited < OPENING_HOLD and not (soundsIn("Dig") and soundsIn("Intro")))
-		or (waited < SQUAD_HOLD and not bravoSquad.IsDrawn())
-	do
+	-- What the screen is held for, and when each was in: which one a slow join waited for is in its log.
+	local owed: { [string]: () -> boolean } = {
+		Dig = function()
+			return warmAssets.IsIn("Place Dig")
+		end,
+		Bravo = bravoSquad.IsDrawn,
+	}
+	local came: { string } = {}
+	while waited < HOLD_SECONDS and not LoadingGate.IsLifted and next(owed) do
+		waited += task.wait()
+		for name, isIn in owed do
+			if not isIn() then continue end
+			owed[name] = nil
+			table.insert(came, `{name} {string.format("%.1f", waited)} s`)
+		end
+	end
+	for name in owed do
+		table.insert(came, `{name} not in`)
+	end
+	print(`[StationController] held {string.format("%.1f", waited)} s: {table.concat(came, ", ")}`)
+	LoadingGate.IsHeld = false
+	local heldFor = waited
+	while waited < heldFor + STAND_SECONDS and not warmAssets.IsIn("Place Stand") do
 		waited += task.wait()
 	end
-	LoadingGate.IsHeld = false
+	print(`[StationController] the stand came {string.format("%.1f", waited - heldFor)} s behind it`)
 end)
 
 -- The tutorial's run starts on the intro, its pod landing at `pod`.
 ServerNetworkCutscenes.TutorialIntro.On(function(pod)
 	stopAll()
 	holdAt = nil
-	warmAssets.Place("Station")
+	fetchIntro()
 	toldScene = 0
 	local refused = enter(show, PodCore.Frame(pod.At, pod.Yaw), true)
 	PodController.EndHold()
@@ -1358,6 +1449,7 @@ ServerNetworkCutscenes.TutorialIntro.On(function(pod)
 		-- The scene it starts at, told just before it (the field's).
 		local made = station
 		if made then made.Jump = jumpScene end
+		if (jumpScene or 0) >= SCENES.LANDING then warmAssets.SkipTo("Place Landing") end
 		jumpScene = nil
 		return
 	end
@@ -1428,7 +1520,7 @@ StationController.OnStart = function()
 				close(false)
 				return
 			end
-			warmAssets.Place("Station")
+			fetchIntro()
 			if word == "play" then
 				local landing = landingAhead()
 				if not landing then

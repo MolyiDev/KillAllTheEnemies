@@ -42,7 +42,7 @@ of new players.**
 Once a player, for good. **Where exactly do we lose somebody who opened the game for the first time?** Every step is
 something everybody passes, whatever they do (Roblox counts each earlier step as done once a later one comes): what a
 player may do or not (move, shoot, press a prompt themselves) is `TutorialBeat`'s, below. 70 steps of Roblox's 100,
-version 2 (`ONBOARDING_VERSION`; 2026-12-21, with the tutorial's way in). A step is told where it happens:
+version 3 (`ONBOARDING_VERSION`; 2026-12-26, with the Revolver as the lobby's gift). A step is told where it happens:
 
 | # | Steps | Done when (where) |
 | --- | --- | --- |
@@ -52,7 +52,7 @@ version 2 (`ONBOARDING_VERSION`; 2026-12-21, with the tutorial's way in). A step
 | 7-17 | `SceneQuietEvening`, `SceneDeadRising`, `SceneRexBurst`, `SceneCommandDeck`, `SceneToThePod`, `SceneTheDrop`, `SceneTheLanding`, `PodHit`, `SceneInsideThePod`, `DecoyAsked`, `DecoyThrown` | The intro: each numbered scene as it starts on their client (PlanTutorial.md, "The scenes, numbered"), the dig's beats, the pod's hit, the Decoy's prompt and the throw (TutorialService) |
 | 18-44 | `PodOpened`, `DecoyPopped`, `Wave1Started`, `Wave1FirstKill`, `Wave1Cleared`, `GunOffered`, `GunBought`, `Wave2Started`, `ScanCalled`, `Wave2HalfDead`, `Wave2Cleared`, `CrystalAsked`, `StandStarted`, `StandHalfway`, `TRexArrived`, `TRexIntroOver`, `CannonAsked`, `CannonCalled`, `TRexDown`, `ShardTaken`, `PodCalled`, `PodLanded`, `PodBoarded`, `SceneLiftOff`, `ScenePhoto`, `SceneDigAfter`, `TutorialOver` | The story, beat by beat on the server's clock (TutorialService's phases), the escape's scenes on the client's word |
 | 45 | `SentToLobby` | The teleport home went out (MatchService) |
-| 46-56 | `ArrivedInLobby`, `LobbyScreenLifted`, `WeaponsAsked`, `WeaponsOpened`, `UziAsked`, `UziTaken`, `CharacterAsked`, `CharacterOpened`, `DecoyLevelAsked`, `DecoyLevelTaken`, `LobbyIsTheirs` | The lobby's two gifts: each button lit, each page open (the client's word, `Lobby.TutorialSeen`), each gift had (the profile), the lobby handed over |
+| 46-56 | `ArrivedInLobby`, `LobbyScreenLifted`, `WeaponsAsked`, `WeaponsOpened`, `GiftGunAsked`, `GiftGunTaken`, `CharacterAsked`, `CharacterOpened`, `DecoyLevelAsked`, `DecoyLevelTaken`, `LobbyIsTheirs` | The lobby's two gifts: each button lit, each page open (the client's word, `Lobby.TutorialSeen`), each gift had (the profile), the lobby handed over. Between `LobbyScreenLifted` and `WeaponsAsked` stand the run's results, until LOBBY is pressed |
 | 57-67 | `PadEntered`, `PartyMade`, `SentToRun`, `ArrivedInRun`, `RunLoaded`, `RunStarted`, `RunScreenLifted`, `FirstWaveStarted`, `FirstKill`, `FirstWaveCleared`, `FirstRunOver` | The first real run, from a pad (or a party joined) to its end: the results, a pod home, or RETURN TO LOBBY |
 | 68-70 | `BackInLobby`, `SecondRun`, `SecondRunCleared5` | Back, and a second run to wave 5 |
 
@@ -135,6 +135,7 @@ amounts.
 | `Weapon` | Gems (the lobby), Gold (a run's ladder) | Shop | the weapon |
 | `WeaponLevel` | Gems, Shards (the last two levels) | Shop | the weapon |
 | `Class` | Gems | Shop | the class |
+| `Box` | Gems | Shop | (the box is field 3) | A cosmetic box: its price less what the pieces already owned paid back, one event a press |
 | `AbilityLevel` | Gems, Shards (the last two levels) | Shop | (the ability is field 3) |
 | `PotionSlot` | Gems | Shop | |
 | `PotionBag` | Gems | Shop | (a slot of the bag of potions held) |
@@ -163,7 +164,7 @@ amounts.
 | `ClassRun` | wave reached | class, result, map and difficulty | Which classes go far, and which nobody plays |
 | `WeaponTaken` | its level | tier, weapon | Which weapons are brought to runs and which are dead. Four a run |
 | `FirstBuy` | wave | what (`Weapon`, `Health`, `Ability`, `Chest`, `Reroll`), which of their runs | Do new players find that Gold is spent, and when. Runs started less these never bought anything |
-| `TutorialBeat` | seconds it took | the beat (a story phase: `Wave`, `Upgrade`, `Shoot`, `Charge`, ...; `Decoy`; `FirstMove`, `FirstShot`), how it ended | **Did the new player do it, or did the show do it for them?** `Played`, `Pressed` (the prompt by themselves), `PressedForThem` (its ladder ran out), `Ignored` (never done: the server went on), `Helped` (GOOBER's ray ended a wave they were not fighting), `Stuck` (forced on), `Left` (RETURN TO LOBBY in it), `Skipped` (held to skip: `Escape`, or `Intro` with the seconds of it they sat through; the scenes a skip runs past are not told to the onboarding funnel, though Roblox fills in the steps before a later one). Many `PressedForThem` on one prompt: it is not understood |
+| `TutorialBeat` | seconds it took | the beat (a story phase: `Wave`, `Upgrade`, `Shoot`, `Charge`, ...; `Decoy`; `FirstMove`, `FirstShot`), how it ended | **Did the new player do it, or did the show do it for them?** `Played`, `Pressed` (the prompt by themselves), `PressedForThem` (its ladder ran out), `Ignored` (never done: the server went on), `Helped` (GOOBER's ray ended a wave they were not fighting), `Stuck` (forced on), `Left` (RETURN TO LOBBY in it), `Skipped` (held to skip: `Rex`, his arrival; the phase held in after the Cannon's press, `Charge` to `OnePod`, with `Escape` after it; `Escape` alone; or `Intro` with the seconds of it they sat through; the scenes a skip runs past are not told to the onboarding funnel, though Roblox fills in the steps before a later one). Many `PressedForThem` on one prompt: it is not understood |
 | `TutorialMissed` | 1 | why: `Invited`, `Failed`, `NoAnswer` (the teleport neither started nor failed in 30 s), `GaveUp`, `SwitchedOff` | New players who start with no tutorial, and why |
 | `OnboardingLeft` | seconds on the step | the last step done, where (wave band, `Lobby`) | **Every drop before a first run is over**, with how long they stood there |
 | `Left` | seconds on that server | why, where (wave band, `Lobby`, `AFK`, `Tutorial`), the screen open (`Shop`, ..., or `None`) | **Why do players leave, new or not?** Every time somebody leaves the game (never one a teleport took on). The causes are below |

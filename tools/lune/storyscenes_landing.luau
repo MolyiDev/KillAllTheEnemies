@@ -124,6 +124,21 @@ H.Stub("StarterPlayer/StarterPlayerScripts/Client/Controllers/CutsceneController
 		end,
 	},
 })
+-- What the run is to this client, and what listens to it.
+local onChanged: { () -> () } = {}
+local match: any = setmetatable({
+	HasNoArrival = false,
+	OnChanged = {
+		Connect = function(_, fn)
+			table.insert(onChanged, fn)
+		end,
+	},
+}, {
+	__index = function()
+		return silent
+	end,
+})
+H.Stub("StarterPlayer/StarterPlayerScripts/Client/Controllers/MatchController", match)
 local lens: any = nil
 H.Stub("Players/LocalPlayer/PlayerScripts/GlobalClient/Controllers/CameraController", {
 	Script = function(step)
@@ -159,9 +174,24 @@ H.Stub("StarterPlayer/StarterPlayerScripts/Client/Utils/dropPodShow", {
 		return roblox.Vector3.zero
 	end,
 })
-H.Stub(NAME .. "/Riders", {
-	Build = function() end,
-})
+-- A copy in each seat, counted until it is let go of.
+local copies = 0
+H.Stub(
+	NAME .. "/Riders",
+	setmetatable({
+		Build = function(player, body)
+			copies += 1
+			return { Player = player, Body = body, Seat = roblox.CFrame.new() }
+		end,
+		Destroy = function()
+			copies -= 1
+		end,
+	}, {
+		__index = function()
+			return silent
+		end,
+	})
+)
 H.StubService("Workspace", {
 	CurrentCamera = { ViewportSize = roblox.Vector2.new(1920, 1080), CFrame = roblox.CFrame.new(), FieldOfView = 70 },
 })
@@ -189,6 +219,8 @@ local PodCore = H.require("ReplicatedStorage/Shared/Core/PodCore")
 local Timeline = H.require(NAME .. "/Timeline")
 local PodController = H.require(NAME)
 PodController.OnStart()
+where = "the run's word before the client is up"
+check(black() == 1, "no black under the loading screen")
 
 local function flush()
 	while deferred[1] do
@@ -246,6 +278,31 @@ run(PodCore.ARRIVAL_SECONDS + 0.05, function()
 end)
 check(fell > 60 and not pods[1].IsStood, "its fall is not seen")
 check(not PodController.IsPlaying(), "it outlasts the server's hold")
+
+where = "one leaves as the pods land"
+local body = { FindFirstChild = function() end }
+local stays = { DisplayName = "stays", Character = body }
+local leaves = { DisplayName = "leaves", Character = body }
+copies = 0
+heard.Arrival({ stays, leaves }, { { At = roblox.Vector3.zero, Yaw = 0 }, { At = roblox.Vector3.zero, Yaw = 0 } })
+flush()
+check(copies == 2, `{copies} copies for two`)
+run(1)
+PodController.OnPlayerDisconnected(leaves)
+check(copies == 1, `{copies} copies with one of two gone`)
+run(PodCore.ARRIVAL_SECONDS + 3)
+check(copies == 0, `{copies} copies left behind`)
+
+-- The run began without this player: their own view, with no arrival waited for.
+where = "taking over a body"
+PodController.HoldBlack()
+check(black() == 1, "no black held")
+match.HasNoArrival = true
+for _, listener in onChanged do
+	listener()
+end
+run(2)
+check(black() == 0, "the black never lifts")
 
 print(`{checks} checks, {failed} failed`)
 process.exit(if failed > 0 then 1 else 0)

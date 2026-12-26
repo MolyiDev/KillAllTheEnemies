@@ -28,6 +28,7 @@ local GraphicsQualityController =
 	require(script.Parent.Parent.Parent.GlobalClient.Controllers.GraphicsQualityController)
 local DamageNumbersController = require(script.Parent.Parent.Parent.GlobalClient.Controllers.DamageNumbersController)
 local fxBudget = require(script.Parent.Parent.Parent.GlobalClient.Utils.fxBudget)
+local nearView = require(script.Parent.Parent.Parent.GlobalClient.Utils.nearView)
 local scaledEmitters = require(script.Parent.Parent.Parent.GlobalClient.Utils.scaledEmitters)
 local frameLabel = require(script.Parent.Parent.Parent.GlobalClient.Utils.frameLabel)
 local animalBox = require(script.Parent.Parent.Parent.GlobalClient.Utils.animalBox)
@@ -187,6 +188,9 @@ type TCoin = {
 	ReleaseAt: number,
 	HasLanded: boolean,
 	IsLying: boolean,
+	-- How near the eye it starts to fade, and how see-through it was last written (nearView).
+	Reach: number,
+	Faded: number,
 }
 
 -- One boss's Gems: when their pull starts and whether its order is set, those thrown, and how many are still to be
@@ -220,6 +224,7 @@ type TRetired = {
 	Part: BasePart,
 	IsGem: boolean,
 	IsBig: boolean,
+	Faded: number,
 	ReturnAt: number,
 }
 
@@ -237,6 +242,7 @@ local random = Random.new()
 -- Reused every frame for one BulkMoveTo of every coin.
 local moveParts: { BasePart } = table.create(MAX_COINS)
 local moveCFrames: { CFrame } = table.create(MAX_COINS)
+local moveCoins: { TCoin } = table.create(MAX_COINS)
 -- Reused per kill: who lands when, shuffled apart from where it was thrown.
 local hangOrder: { number } = table.create(COINS_PER_KILL)
 -- The jackpot's burst (jackpotBurst) in each look it was asked for, built on the first.
@@ -292,6 +298,10 @@ for _, child in bigGemTemplate:GetChildren() do
 	end
 end
 local bigGemPool = ObjectPooler.new(bigGemTemplate, 16, 8, ObjectPooler.ReturnCF, TemporalFolder)
+-- How near the eye each starts to fade (nearView).
+local COIN_REACH = nearView.Reach(lootPieces.Template(false).Size.Magnitude)
+local GEM_REACH = nearView.Reach(lootPieces.Template(true).Size.Magnitude)
+local BIG_GEM_REACH = nearView.Reach(bigGemTemplate.Size.Magnitude)
 -- A lying boss's Gem's middle stands this far over the floor (it stands table up).
 local GEM_HALF_HEIGHT = bigGemTemplate.Size.Y / 2
 
@@ -391,6 +401,8 @@ local function newCoin(at: Vector3, value: number, isGem: boolean?, target: Base
 		ReleaseAt = math.huge,
 		HasLanded = false,
 		IsLying = false,
+		Reach = if isBig then BIG_GEM_REACH elseif isGem then GEM_REACH else COIN_REACH,
+		Faded = 0,
 	}
 	-- Switched on only once placed: on at the parking spot, the trails would draw a ribbon from there.
 	for _, trail in coin.Trails do
@@ -410,8 +422,13 @@ local function retireCoin(index: number, now: number)
 	setTrails(coin, false)
 	coin.Wake.Enabled = false
 	coin.Part.Transparency = 1
-	retired[#retired + 1] =
-		{ Part = coin.Part, IsGem = coin.IsGem, IsBig = coin.IsBig, ReturnAt = now + lootPieces.RETIRE_SECONDS }
+	retired[#retired + 1] = {
+		Part = coin.Part,
+		IsGem = coin.IsGem,
+		IsBig = coin.IsBig,
+		Faded = coin.Faded,
+		ReturnAt = now + lootPieces.RETIRE_SECONDS,
+	}
 	CoinsController.PendingGold -= coin.Value
 
 	local last = #coins
@@ -424,6 +441,7 @@ local function returnRetired(now: number)
 		local entry = retired[i]
 		if now < entry.ReturnAt then continue end
 		entry.Part.Transparency = 0
+		if entry.Faded > 0 then nearView.Write(entry.Part, 0) end
 		if entry.IsBig then
 			bigGemPool:Return(entry.Part)
 		elseif entry.IsGem then
@@ -570,6 +588,20 @@ local function scatterFrame(coin: TCoin, scatter: CoinFlight.TScatter, age: numb
 	return CFrame.new(at + Vector3.new(0, bob, 0)) * upright, at
 end
 
+-- The first `count` of the coins moved this frame faded by how close they are to the eye.
+local function fadeNear(count: number)
+	local eye = nearView.Eye()
+	for i = 1, count do
+		local coin = moveCoins[i]
+		local reach = coin.Reach
+		local toEye = moveCFrames[i].Position - eye
+		local away = toEye:Dot(toEye)
+		if away < reach * reach or coin.Faded > 0 then
+			coin.Faded = nearView.Fade(coin.Part, coin.Faded, math.sqrt(away), reach)
+		end
+	end
+end
+
 -- Every coin flies on the match's clock and holds where it is while it is stopped, a bought pack's shower too.
 -- As many as may be in the air at once, from the client's start on: made as they were first short, a wave's death was
 -- 30 ms of one frame.
@@ -628,6 +660,7 @@ local function update(frameDt: number)
 
 	table.clear(moveParts)
 	table.clear(moveCFrames)
+	table.clear(moveCoins)
 	for i = #coins, 1, -1 do
 		local coin = coins[i]
 		local scatter = coin.Scatter
@@ -640,6 +673,7 @@ local function update(frameDt: number)
 			end
 			moved += 1
 			moveParts[moved] = coin.Part
+			moveCoins[moved] = coin
 			moveCFrames[moved] = cframe
 			continue
 		end
@@ -656,6 +690,7 @@ local function update(frameDt: number)
 			coin.Turn += Spin.FLIP * (if age < shower.HangAt then 1 else SHOWER_SPIN) * dt
 			moved += 1
 			moveParts[moved] = coin.Part
+			moveCoins[moved] = coin
 			moveCFrames[moved] = CFrame.new(target + showerAt(shower, age))
 				* CFrame.Angles(0, coin.Turn, Spin.TILT)
 				* STAND
@@ -711,10 +746,14 @@ local function update(frameDt: number)
 
 		moved += 1
 		moveParts[moved] = coin.Part
+		moveCoins[moved] = coin
 		moveCFrames[moved] = cframe
 	end
 
-	if moved > 0 then Workspace:BulkMoveTo(moveParts, moveCFrames, Enum.BulkMoveMode.FireCFrameChanged) end
+	if moved > 0 then
+		Workspace:BulkMoveTo(moveParts, moveCFrames, Enum.BulkMoveMode.FireCFrameChanged)
+		fadeNear(moved)
+	end
 
 	if gemsArrived > 0 then lootPieces.Landed(true, target) end
 	if gemsArrived + arrived > 0 then animalBox.Cue(LocalPlayer.Character, "Coin") end

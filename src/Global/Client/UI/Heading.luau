@@ -223,6 +223,8 @@ function Heading.Info(
 	spec: {
 		Text: any,
 		Glyph: any?,
+		-- The glyph's outline (Lettered.Picture's Weight; nil: its words' ink).
+		GlyphWeight: number?,
 		Color: any?,
 		RichText: boolean?,
 		Slide: (() -> number)?,
@@ -271,6 +273,7 @@ function Heading.Info(
 					Picture = spec.Glyph,
 					Longest = Look.INFO_GLYPH,
 					LetterSize = Look.INFO,
+					Weight = spec.GlyphWeight,
 					Color = color,
 					LayoutOrder = 1,
 					ImageTransparency = faded,

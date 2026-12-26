@@ -6,7 +6,9 @@
 -- its own pool, which is its cap, and steps it once a frame on its own clock.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local floorGaps = require(script.Parent.floorGaps)
 local motorParts = require(script.Parent.motorParts)
+local nearView = require(script.Parent.nearView)
 local sightCast = require(ReplicatedStorage.GlobalShared.Utils.sightCast)
 
 local brokenFloor = {}
@@ -55,6 +57,17 @@ local Tune = table.freeze({
 	FLOOR_LOOK_UP = 4,
 	FLOOR_SEARCH = 14,
 	STEP_MAX = 1 / 20,
+	-- With no copy of the slab wanted to spare, one off it by up to this share of its size stands in for it (pick).
+	STAND_IN = 0.45,
+	-- With the pool full and nothing near enough to spare, a crater has this many rebuilt for it; the rest of what it
+	-- lacks is not drawn.
+	REBUILT_MOST = 4,
+	-- What is built ahead: this share of it the smaller pieces of a clump, and the size it is drawn for leaning this
+	-- much to the small ones (most craters are a step's or a spine's, few a stomp's).
+	WARM_SUBS = 0.55,
+	WARM_SMALL = 2.2,
+	-- How far a slab's face is off its middle, as a share of its length, for how near the eye it stands (nearView).
+	FACE = 0.3,
 })
 
 type TSlab = {
@@ -65,6 +78,12 @@ type TSlab = {
 	StartsAt: number,
 	SinksAt: number,
 	IsSettled: boolean,
+	-- Where it rests, how near the eye it starts to fade there, how far its face is off its middle, and how see-through
+	-- it was last written (nearView).
+	Spot: Vector3,
+	Reach: number,
+	Face: number,
+	Faded: number,
 }
 
 export type TPool = {
@@ -116,22 +135,17 @@ function brokenFloor.NewPool(name: string, limit: number, params: RaycastParams?
 	return pool
 end
 
--- Parked slabs built ahead of a fight, `most` a call and as many of each of `templates`, until `pool` holds `target` in
--- all: true once it does. A crater's sixty built as it opens are a long frame in the middle of its blow (motorParts.Warm).
-function brokenFloor.Warm(pool: TPool, templates: { BasePart }, target: number, most: number): boolean
-	if #templates == 0 then return false end
-	local parts = pool.Parts
-	for _ = 1, most do
-		if motorParts.Warm(parts, templates[parts.Count % #templates + 1], target, 1) then return true end
-	end
-	return false
+-- A slab back to its pool, solid for whoever takes it next.
+local function release(pool: TPool, slab: TSlab)
+	if slab.Faded > 0 then nearView.Write(slab.Mover.Part, 0) end
+	motorParts.Release(pool.Parts, slab.Mover)
 end
 
 -- Every slab in every pool of the arena back under the floor at once (a run starting over: TimeController).
 function brokenFloor.ClearAll()
 	for _, pool in pools do
 		for _, slab in pool.Slabs do
-			motorParts.Release(pool.Parts, slab.Mover)
+			release(pool, slab)
 		end
 		table.clear(pool.Slabs)
 	end
@@ -139,7 +153,7 @@ end
 
 -- Every slab out of the floor, in every pool, written into `parts`, `spots` (where each rests) and `reaches` (half
 -- its longest side); returns how many. Nothing can query a slab, so what has to see past them (a scene's camera) asks
--- here.
+-- here, and fades them itself: each is handed over solid, or Step would make one solid again after it was faded.
 function brokenFloor.Standing(parts: { BasePart }, spots: { Vector3 }, reaches: { number }): number
 	local count = 0
 	for _, pool in pools do
@@ -148,6 +162,10 @@ function brokenFloor.Standing(parts: { BasePart }, spots: { Vector3 }, reaches: 
 			if now < slab.StartsAt then continue end
 			local mover = slab.Mover
 			local size = mover.Size
+			if slab.Faded > 0 then
+				slab.Faded = 0
+				nearView.Write(mover.Part, 0)
+			end
 			count += 1
 			parts[count] = mover.Part
 			spots[count] = slab.Rest.Position
@@ -162,6 +180,8 @@ end
 local function floorAt(pool: TPool, at: Vector3): (Vector3?, Vector3, BasePart?)
 	local flat = pool.FlatFloor
 	if flat then return Vector3.new(at.X, flat, at.Z), Vector3.yAxis, nil end
+	-- Nothing is pushed up out of an open hole.
+	if floorGaps.IsOver(at) then return nil, Vector3.yAxis, nil end
 	local params = pool.Params
 	local result = sightCast(
 		at + Vector3.yAxis * Tune.FLOOR_LOOK_UP,
@@ -237,9 +257,43 @@ local function stand(
 
 	local slabs = pool.Slabs
 	if #slabs == 0 then pool.LastStep = os.clock() end
-	slabs[#slabs + 1] =
-		{ Mover = mover, Rest = rest, Down = down, StartsAt = startsAt, SinksAt = sinksAt, IsSettled = false }
+	local extent = mover.Size.Magnitude
+	slabs[#slabs + 1] = {
+		Mover = mover,
+		Rest = rest,
+		Down = down,
+		StartsAt = startsAt,
+		SinksAt = sinksAt,
+		IsSettled = false,
+		Spot = rest.Position,
+		Reach = nearView.Reach(extent),
+		Face = extent * Tune.FACE,
+		Faded = 0,
+	}
 	return true
+end
+
+-- Whether taking a copy of `template` has another destroyed for it.
+local function isRebuilt(pool: TPool, template: BasePart): boolean
+	local parts = pool.Parts
+	if parts.Count < parts.Limit then return false end
+	local parked = parts.Free[template]
+	return not parked or not parked[1]
+end
+
+-- `template`, or with the pool full and none of it to spare, the nearest to its size there is of `pool`'s (pick's rule).
+local function spareOf(pool: TPool, template: BasePart): BasePart
+	if not isRebuilt(pool, template) then return template end
+	local want = sizeOf(template)
+	local spare, spareOff = template, want.Magnitude * Tune.STAND_IN
+	for other, parked in pool.Parts.Free do
+		if not parked[1] then continue end
+		local off = (sizeOf(other) - want).Magnitude
+		if off < spareOff then
+			spare, spareOff = other, off
+		end
+	end
+	return spare
 end
 
 -- Pushes a copy of `template` (in `color`) up out of the floor under `at` after `delay` seconds, its studded top (+Y)
@@ -253,23 +307,35 @@ function brokenFloor.Push(
 	delay: number,
 	hold: number
 )
-	local size = sizeOf(template)
+	local chosen = spareOf(pool, template)
+	local size = sizeOf(chosen)
 	local rest, normal, floor = restOn(pool, at, facing, size)
 	if not rest then return end
 
 	local startsAt = pool.Clock + delay
-	stand(pool, template, color, rest, normal * depthOf(size), startsAt, startsAt + Tune.RISE + hold, floor)
+	stand(pool, chosen, color, rest, normal * depthOf(size), startsAt, startsAt + Tune.RISE + hold, floor)
 end
 
--- The one of `templates` nearest `want` in size (X across, Y deep, Z tall).
-local function nearest(templates: { BasePart }, want: Vector3): BasePart
+-- The one of `templates` nearest `want` in size (X across, Y deep, Z tall): of `pool`'s to spare, when one of those is
+-- near enough. Every template has the same few copies or none, and a crater asks for a few of them: building what it
+-- lacked, and destroying others to make room once the pool was full, was up to 52 of each in the frame of a boss's blow
+-- (5.8 ms on a PC, 85 to 100 on a phone; 0.2 for one that is all there).
+local function pick(pool: TPool, templates: { BasePart }, want: Vector3): BasePart
+	local free = pool.Parts.Free
 	local best, bestOff = templates[1], math.huge
+	local spare: BasePart?, spareOff = nil, math.huge
 	for _, template in templates do
 		local off = (sizeOf(template) - want).Magnitude
 		if off < bestOff then
 			best, bestOff = template, off
 		end
+		if off >= spareOff then continue end
+		local parked = free[template]
+		if parked and parked[1] then
+			spare, spareOff = template, off
+		end
 	end
+	if spare and spareOff <= bestOff + want.Magnitude * Tune.STAND_IN then return spare end
 	return best
 end
 
@@ -280,6 +346,33 @@ local function drawSize(width: NumberRange, depth: NumberRange, height: NumberRa
 		random:NextNumber(depth.Min, depth.Max),
 		random:NextNumber(height.Min, height.Max)
 	) * scale
+end
+
+-- The one of `templates` a crater of some size asks for next, small ones the most.
+local function likely(templates: { BasePart }): BasePart
+	local scale = Tune.SIZE_MIN + (Tune.SIZE_MAX - Tune.SIZE_MIN) * random:NextNumber() ^ Tune.WARM_SMALL
+	local want = if random:NextNumber() < Tune.WARM_SUBS
+		then drawSize(Tune.SUB_WIDTH, Tune.SUB_DEPTH, Tune.SUB_HEIGHT, scale)
+		else drawSize(Tune.WIDTH, Tune.DEPTH, Tune.HEIGHT, scale)
+	local best, bestOff = templates[1], math.huge
+	for _, template in templates do
+		local off = (sizeOf(template) - want).Magnitude
+		if off < bestOff then
+			best, bestOff = template, off
+		end
+	end
+	return best
+end
+
+-- Parked slabs built ahead of a fight, `most` a call, of `templates` as craters ask for them, until `pool` holds
+-- `target` in all: true once it does. A crater's sixty built as it opens are a long frame in the middle of its blow
+-- (motorParts.Warm).
+function brokenFloor.Warm(pool: TPool, templates: { BasePart }, target: number, most: number): boolean
+	if #templates == 0 then return false end
+	for _ = 1, most do
+		if motorParts.Warm(pool.Parts, likely(templates), target, 1) then return true end
+	end
+	return false
 end
 
 -- While `isOn` no blow leaves a crater (a story scene's lens on the floor, behind where its slabs would stand).
@@ -308,6 +401,7 @@ function brokenFloor.Crater(
 		else math.clamp(radius / Tune.SIZE_RADIUS, Tune.SIZE_MIN, Tune.SIZE_MAX)
 	local openAt = if shape then shape.OpenAt else nil
 	local openRadius = if shape then shape.OpenRadius else nil
+	local rebuilt = 0
 
 	for ring = 1, rings do
 		local ringRadius = radius * ring / rings
@@ -325,7 +419,7 @@ function brokenFloor.Crater(
 			if openAt and openRadius and (spot - openAt).Magnitude < openRadius then continue end
 			local at = spot
 				+ Vector3.new(random:NextNumber(-irregular, irregular), 0, random:NextNumber(-irregular, irregular))
-			local template = nearest(templates, drawSize(Tune.WIDTH, Tune.DEPTH, Tune.HEIGHT, ringSize))
+			local template = pick(pool, templates, drawSize(Tune.WIDTH, Tune.DEPTH, Tune.HEIGHT, ringSize))
 			local templateSize = sizeOf(template)
 			local rest, normal, floor = restOn(pool, at, facing, templateSize)
 			if not rest then continue end
@@ -334,7 +428,7 @@ function brokenFloor.Crater(
 			-- The clump sinks as one, so it sinks as deep as its highest piece needs.
 			local pieces = random:NextInteger(0, Tune.SUB_ROCKS)
 			for k = 1, pieces do
-				local piece = nearest(templates, drawSize(Tune.SUB_WIDTH, Tune.SUB_DEPTH, Tune.SUB_HEIGHT, ringSize))
+				local piece = pick(pool, templates, drawSize(Tune.SUB_WIDTH, Tune.SUB_DEPTH, Tune.SUB_HEIGHT, ringSize))
 				local shift = Vector3.new(
 					random:NextInteger(-1, 1) + Tune.SUB_SHIFT,
 					random:NextInteger(-1, 1) + Tune.SUB_SHIFT,
@@ -348,9 +442,17 @@ function brokenFloor.Crater(
 			local down = normal * depth
 			local startsAt = pool.Clock + delay
 			local sinksAt = startsAt + Tune.RISE + hold + random:NextNumber(0, Tune.HOLD_JITTER)
+			if isRebuilt(pool, template) then
+				if rebuilt >= Tune.REBUILT_MOST then continue end
+				rebuilt += 1
+			end
 			-- A part pool caps its parts, not each template's: one template can be out while others are free.
 			if not stand(pool, template, color, rest, down, startsAt, sinksAt, floor) then continue end
 			for k = 1, pieces do
+				if isRebuilt(pool, clumpTemplates[k]) then
+					if rebuilt >= Tune.REBUILT_MOST then continue end
+					rebuilt += 1
+				end
 				stand(pool, clumpTemplates[k], color, rest + clumpShifts[k], down, startsAt, sinksAt, floor)
 			end
 		end
@@ -384,10 +486,21 @@ function brokenFloor.Step(pool: TPool, timeScale: number?)
 	pool.Clock += dt
 	local now = pool.Clock
 
+	-- A pool in another world is not what the player's camera looks at.
+	local eye = if pool.FlatFloor then nearView.NOWHERE else nearView.Eye()
+
 	for index = #slabs, 1, -1 do
 		local slab = slabs[index]
 		local age = now - slab.StartsAt
 		if age < 0 then continue end
+		-- One standing by the lens fills the view with the fight behind it. A settled one too: the camera moves.
+		local toEye = slab.Spot - eye
+		local face = slab.Face
+		local within = slab.Reach + face
+		local away = toEye:Dot(toEye)
+		if away < within * within or slab.Faded > 0 then
+			slab.Faded = nearView.Fade(slab.Mover.Part, slab.Faded, math.sqrt(away) - face, slab.Reach)
+		end
 		local drop
 		if age < Tune.RISE then
 			drop = 1 - overshoot(age / Tune.RISE)
@@ -398,7 +511,7 @@ function brokenFloor.Step(pool: TPool, timeScale: number?)
 		else
 			local u = (now - slab.SinksAt) / Tune.SINK
 			if u >= 1 then
-				motorParts.Release(pool.Parts, slab.Mover)
+				release(pool, slab)
 				slabs[index] = slabs[#slabs]
 				slabs[#slabs] = nil
 				continue

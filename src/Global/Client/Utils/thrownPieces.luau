@@ -5,8 +5,10 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
+local floorGaps = require(script.Parent.floorGaps)
 local fxBudget = require(script.Parent.fxBudget)
 local motorParts = require(script.Parent.motorParts)
+local nearView = require(script.Parent.nearView)
 local sightCast = require(ReplicatedStorage.GlobalShared.Utils.sightCast)
 
 local thrownPieces = {}
@@ -71,6 +73,9 @@ type TPiece = {
 	-- The room it was thrown in, which it stays inside (thrownPieces.Rooms).
 	Room: TRoom?,
 	RestUntil: number,
+	-- How near the eye it starts to fade, and how see-through it was last written (nearView).
+	Reach: number,
+	Faded: number,
 }
 
 -- A piece thrown to be followed by the eye (an overkill's head): bouncing as it says with no LIFE cut, lying Rest
@@ -122,11 +127,17 @@ function thrownPieces.NewPool(name: string, limit: number, place: { Parent: Inst
 	return pool
 end
 
+-- A piece back to its pool, solid for whoever takes it next.
+local function release(pool: TPool, piece: TPiece)
+	if piece.Faded > 0 then nearView.Write(piece.Mover.Part, 0) end
+	motorParts.Release(pool.Parts, piece.Mover)
+end
+
 -- Every piece of every pool in Workspace gone at once (a run starting over: TimeController).
 function thrownPieces.ClearAll()
 	for pool in pools do
 		for _, piece in pool.Pieces do
-			motorParts.Release(pool.Parts, piece.Mover)
+			release(pool, piece)
 		end
 		table.clear(pool.Pieces)
 	end
@@ -220,6 +231,8 @@ local function throw(
 		SearchedTo = position.Y - Tune.FLOOR_SEARCH,
 		Half = size.Y / 2,
 		Extent = size.Magnitude,
+		Reach = nearView.Reach(size.Magnitude),
+		Faded = 0,
 		Born = pool.Clock,
 		Bounces = 0,
 		SinkUntil = 0,
@@ -259,7 +272,7 @@ end
 
 local function remove(pool: TPool, index: number)
 	local pieces = pool.Pieces
-	motorParts.Release(pool.Parts, pieces[index].Mover)
+	release(pool, pieces[index])
 	pieces[index] = pieces[#pieces]
 	pieces[#pieces] = nil
 end
@@ -268,7 +281,10 @@ end
 local function lookDown(pool: TPool, piece: TPiece, position: Vector3): number
 	local lookFrom = position + Vector3.new(0, Tune.FLOOR_LOOK_UP, 0)
 	piece.SearchedTo = lookFrom.Y - Tune.FLOOR_SEARCH
-	return pool.FlatFloor or thrownPieces.FloorUnder(lookFrom, pool.FloorParams)
+	if pool.FlatFloor then return pool.FlatFloor end
+	-- Down an open hole: the floor over it is only out of sight.
+	if floorGaps.IsOver(position) then return -math.huge end
+	return thrownPieces.FloorUnder(lookFrom, pool.FloorParams)
 end
 
 -- A piece has come down to its floor: look again right under it (the floor it was thrown over may be a slope's other
@@ -302,11 +318,19 @@ function thrownPieces.Step(pool: TPool, timeScale: number?)
 	local now = pool.Clock
 
 	local landed = pool.Landed
+	-- A pool in another world is not what the player's camera looks at.
+	local eye = if pool.FlatFloor then nearView.NOWHERE else nearView.Eye()
 	local fall = Vector3.new(0, Tune.GRAVITY * dt, 0)
 	local sink = Vector3.new(0, Tune.SINK_SPEED * dt, 0)
 	for index = #pieces, 1, -1 do
 		local piece = pieces[index]
 		local position = piece.Position
+		local toEye = position - eye
+		local reach = piece.Reach
+		local away = toEye:Dot(toEye)
+		if away < reach * reach or piece.Faded > 0 then
+			piece.Faded = nearView.Fade(piece.Mover.Part, piece.Faded, math.sqrt(away), reach)
+		end
 		if piece.RestUntil > 0 then
 			if now < piece.RestUntil then continue end
 			piece.RestUntil = 0

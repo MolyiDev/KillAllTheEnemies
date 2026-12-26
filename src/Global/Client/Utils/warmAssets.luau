@@ -121,7 +121,7 @@ local GUN_EXTRAS = table.freeze({
 	SkullStaff = { Models = { "FlamingSkull" }, Effects = { "SkullFx" } },
 } :: { [string]: TGunExtra })
 
--- Sounds fetched by a start (hearOnce): this many started a frame (about 70 us each on a PC) and this many in flight,
+-- Sounds fetched ahead (hearOnce): this many asked for a frame (about 70 us each on a PC) and this many in flight,
 -- by graphics tier (GraphicsQualityController's LOW, MEDIUM, HIGH: a phone decodes each several times slower, so it
 -- takes them fewer at a time), each given up on past this many seconds.
 local HEAR = table.freeze({
@@ -213,6 +213,7 @@ local PLACES = table.freeze({
 					"Count",
 					"Deal",
 					"Gem",
+					"GunReady",
 					"Heart",
 					"OpenResults",
 					"Radio",
@@ -220,6 +221,7 @@ local PLACES = table.freeze({
 					"Reveal",
 					"Reward",
 					"Stamp",
+					"UltReady",
 				},
 			},
 		},
@@ -246,6 +248,8 @@ local PLACES = table.freeze({
 			{ "Sounds", "UI", "Order" },
 			{ "Sounds", "UI", "Achievements" },
 			{ "Sounds", "UI", "Shared", "Open" },
+			-- The match's own music: a whole track, so well before the wave that brings it up.
+			{ "Sounds", "Music", "Tension" },
 			-- GOOBER's lines as every run's pods drop and lift (PodController's Timeline).
 			{ "Sounds", "Voices", "Goober", "PodsAway" },
 			{ "Sounds", "Voices", "Goober", "DoorsOpen" },
@@ -288,57 +292,165 @@ local PLACES = table.freeze({
 			podClips.CLIPS.GetIn.Id,
 		},
 	},
-	-- A map with a rock roof on top of the Game's (MapCrystalsController, as the map comes in): what drills through it (the
-	-- pods' Bore cues and the ones with a drill) and its crystals.
+	-- What every run's pods play and draw as they bring the squad down, by itself or at the end of a mission's opening:
+	-- fetched before all the rest of the Game's (MatchController). The run waits for it, so only what a landing plays: by "Pod" it
+	-- took the upgrade pod's vases too, 105 sounds that a phone loads six at a time. The Game's brings the rest.
+	Arrival = {
+		Sounds = {},
+		Effects = {},
+		Picked = {
+			{
+				Folder = { "Sounds", "Events" },
+				Prefixes = {
+					"DropPodBrake",
+					"DropPodHum",
+					"DropPodLegs",
+					"DropPodRide",
+					"DropPodSettle",
+					"DropPodVisor",
+					"PodCool",
+					"PodDoorSlam",
+					"PodFall",
+					"PodLand",
+					"PodUnlatch",
+				},
+			},
+		},
+		Fetched = {
+			{ "Sounds", "Voices", "Goober", "PodsAway" },
+			{ "Sounds", "Voices", "Goober", "DoorsOpen" },
+		},
+		Drawn = { { "Models", "Events", "DropPod" } },
+		Clips = {
+			podClips.CLIPS.Ride.Id,
+			podClips.CLIPS.Impact.Id,
+			podClips.CLIPS.Seat.Id,
+			podClips.CLIPS.GetOut.Id,
+		},
+	},
+	-- A map with a rock roof on top of the Game's (MapCrystalsController, as the map comes in): what drills the squad through
+	-- it, which the run waits for (the pods' Bore cues and the one with a drill), and RockRoof, all the rest of it.
 	Cave = {
 		Sounds = {},
 		Effects = {},
 		Picked = {
 			{
 				Folder = { "Sounds", "Events" },
-				Prefixes = { "Bore", "BoulderBurst", "BoulderCrack", "Crystal", "MapCrystal", "Rain" },
+				Prefixes = { "Bore", "BoulderBurst", "BoulderCrack" },
 			},
 		},
 		Fetched = {},
 		Drawn = {
 			{ "Models", "Events", "DropPodCave" },
-			{ "Models", "Events", "UpgradePodCave" },
 			{ "Models", "Events", "BoreHolePod" },
+		},
+	},
+	RockRoof = {
+		Sounds = {},
+		Effects = {},
+		Picked = { { Folder = { "Sounds", "Events" }, Prefixes = { "Crystal", "MapCrystal", "Rain" } } },
+		Fetched = {},
+		Drawn = {
+			{ "Models", "Events", "UpgradePodCave" },
 			{ "Models", "Events", "BoreHoleUpgrade" },
 			{ "Models", "Events", "BoreHoleRobot" },
 			{ "Models", "Events", "BoreHoleSocket" },
 			{ "Models", "Events", "MeteorCrystal" },
 		},
 	},
-	-- The AFK world is the lobby's code.
-	-- The tutorial's station (StationController): its scene's cues and the commander's footsteps, the headset it is
-	-- drawn with and the pod it leaves in, the planet it falls at and the meteors coming down on it, and the pod's own
-	-- fall and landing (dropPodShow's Events cues).
-	Station = {
-		-- Voices: every line Bravo and GOOBER say in the tutorial (DialogueController).
-		Sounds = { "Station", "Voices" },
-		Effects = {},
-		Picked = {},
+	-- The tutorial's intro, a set for each stretch of it in the order it plays (StationController, FETCH_ORDER). Its dig,
+	-- which the loading screen waits for: the cues, what is said in it, and the meteor's blow. Of Bravo's 31 lines most are
+	-- their rescue's: a new player waited for all of them.
+	Dig = {
+		Sounds = {},
+		Effects = { "TRexFx" },
+		Picked = {
+			{
+				Folder = { "Sounds", "Voices", "Bravo" },
+				Prefixes = { "Reyes_Quiet", "Reyes_Command", "Reyes_Contact" },
+			},
+		},
+		Fetched = { { "Sounds", "Station", "Dig" } },
+		Drawn = {},
+	},
+	-- Their stand: the dead climbing out and the T-Rex bursting up.
+	Stand = {
+		Sounds = {},
+		Effects = { "EnemyFx", "TRexFx" },
+		-- Only what he plays there (Dig): the rest of his bank is the boss's.
+		Picked = {
+			{ Folder = { "Sounds", "Bosses", "TRex" }, Prefixes = { "Crack", "Rebuild", "Rise", "Roar", "Sink" } },
+		},
 		Fetched = {
+			{ "Animations", "Enemies", "Mummy" },
+			{ "Animations", "Enemies", "MummyCat" },
+			{ "Animations", "Enemies", "TRex" },
+		},
+		Drawn = {
+			{ "Models", "Enemies", "Mummy" },
+			{ "Models", "Enemies", "Mummy2" },
+			{ "Models", "Enemies", "Mummy3" },
+			{ "Models", "Enemies", "Mummy4" },
+			{ "Models", "Enemies", "Mummy5" },
+			{ "Models", "Enemies", "MummyCat" },
+			{ "Models", "Enemies", "TRex" },
+		},
+	},
+	-- The station: its room (its meshes and its studs), its cues, the commander's footsteps and headset, what hangs in its
+	-- windows (and in the photo's), and the pod they sit in.
+	Deck = {
+		Sounds = {},
+		Effects = {},
+		-- Bravo's last words, over the radio.
+		Picked = {
+			{
+				Folder = { "Sounds", "Voices", "Bravo" },
+				Prefixes = { "Kane_FallBack", "Doc_KaneDown", "Mira_No", "Reyes_Anyone" },
+			},
+		},
+		Fetched = {
+			{ "Sounds", "Station", "Deck" },
+			{ "Sounds", "Station", "Voice" },
+			{ "Sounds", "Station", "Events" },
+			{ "Sounds", "Station", "Intro" },
 			{ "Sounds", "Footsteps", "Stone" },
 			{ "Sounds", "Footsteps", "Hoof", "Stomp" },
-			{ "Sounds", "Events", "PodFall" },
-			{ "Sounds", "Events", "PodLand" },
-			{ "Sounds", "Events", "DropPodSettle" },
-			{ "Sounds", "Events", "DropPodLegs" },
-			{ "Sounds", "Events", "DropPodBrake" },
-			-- The room itself: its meshes and its studs.
+			{ "Sounds", "Voices", "Goober" },
 			{ "Models", "Station" },
 		},
 		Drawn = {
 			{ "Models", "StationHeadset" },
-			-- What hangs in the station's windows, and in the photo's.
 			{ "Models", "SkyPieces" },
 			{ "Models", "Events", "DropPod" },
+		},
+	},
+	-- The drop: the planet it falls at and the meteors coming down on it.
+	Drop = {
+		Sounds = {},
+		Effects = {},
+		Picked = {},
+		Fetched = { { "Sounds", "Events", "PodFall" } },
+		Drawn = {
 			{ "Models", "Events", "Meteor" },
 			{ "Models", "Planet" },
 			{ "Models", "PlanetSpread" },
 		},
+	},
+	-- The landing and the dark pod (dropPodShow's Events cues). A skip cuts straight to it, past the Deck's: what both play
+	-- is in both.
+	Landing = {
+		Sounds = {},
+		Effects = {},
+		Picked = {},
+		Fetched = {
+			{ "Sounds", "Station", "Intro" },
+			{ "Sounds", "Events", "PodLand" },
+			{ "Sounds", "Events", "DropPodSettle" },
+			{ "Sounds", "Events", "DropPodLegs" },
+			{ "Sounds", "Events", "DropPodBrake" },
+			{ "Sounds", "Voices", "Goober" },
+		},
+		Drawn = { { "Models", "Events", "DropPod" } },
 	},
 	-- The tutorial's story on the dig (TutorialController, StationController's Cannon): the caller and the satellite,
 	-- the ray's kit (Lich's, recoloured on the client) and the Cannon's beam, and the sounds the Cannon's scene layers.
@@ -359,6 +471,7 @@ local PLACES = table.freeze({
 			{ "Models", "OrbitalCaller" },
 		},
 	},
+	-- The AFK world is the lobby's code.
 	Lobby = {
 		Sounds = { "Footsteps", "Equip", "Build", "Weapons", "Impacts", "Casings", "Debris" },
 		Effects = { "StepFx", "EnemyFx", "LeaderboardFx", "ToadRideFx" },
@@ -425,6 +538,7 @@ local PLACES = table.freeze({
 			{ "Sounds", "UI", "ClickHud" },
 			{ "Sounds", "UI", "HoverHud" },
 			{ "Sounds", "UI", "InviteGift" },
+			{ "Sounds", "Lobby", "MonsterBox" },
 			{ "Sounds", "UI", "StarterPack" },
 			{ "Sounds", "UI", "Bundles" },
 			{ "Sounds", "UI", "WeaponUpgrade" },
@@ -600,6 +714,7 @@ local STAGE = table.freeze({
 -- Roar`) from its warm until it is let go (forget), so a second word for the same class or gun (every Worn, every Sync)
 -- costs nothing: its Sounds (Refresh fetches a held group's again), the sources it staged copies of and those copies.
 type TGroup = {
+	Name: string,
 	Sounds: { Sound },
 	Heard: { [Sound]: boolean },
 	Staged: { Instance },
@@ -612,6 +727,8 @@ type TGroup = {
 	Wait: "Now" | "Later",
 	-- Every Sound of it has been asked for (hearOnce): with none still waiting, all of it is here.
 	IsAsked: boolean,
+	-- Everything of it but its Sounds has been fetched, and its copies staged.
+	IsIn: boolean,
 }
 local groups: { [string]: TGroup } = {}
 -- Instances already sent to PreloadAsync, for good (families and kits are shared between classes and guns), and the
@@ -629,13 +746,16 @@ local warming: { Model } = {}
 -- How far each staged copy reaches from its pivot (half its box's diagonal).
 local reach: { [Model]: number } = {}
 local stage: Folder? = nil
-local stageUntil = 0
+-- When each leaves the camera (os.clock): on its own, or a place's hundreds were all moved every frame until the last.
+local stagedUntil: { [Model]: number } = {}
 local stageStep: RBXScriptConnection? = nil
 -- The Sounds waiting or loading, and how each waits: "Now" whatever goes on, "Later" slowly while monsters are about; the
 -- ones waiting, in order from `hearNext`; the ones still loading and when each started; every one that has come in.
 type TWait = "Now" | "Later"
 local queued: { [Sound]: TWait } = {}
 local came: { [Sound]: boolean } = {}
+-- Of those loading, the ones left to come by themselves (stepHear).
+local unasked: { [Sound]: boolean } = {}
 local hearQueue: { Sound } = {}
 local hearNext = 1
 local hearing: { Sound } = {}
@@ -652,6 +772,19 @@ local TURN_SECONDS = 0.003
 local turns: { thread } = {}
 local turnEndsAt = 0
 local turnStep: RBXScriptConnection? = nil
+-- The fetches gone about one after another (InOrder), nil with none: the first words of the groups fetched at once and of the
+-- rest in their order, the ones waiting, and the one going on. All at once they share the line, and what is wanted
+-- first comes in last.
+type TOrdered = {
+	AtOnce: { string },
+	Order: { string },
+	Waiting: { { Group: TGroup, Run: () -> () } },
+	Current: TGroup?,
+	IsRunning: boolean,
+}
+local ordered: TOrdered? = nil
+-- The next goes on after this long whatever is still missing: one picture that never comes holds up nothing.
+local ORDER_SECONDS = 10
 -- The instances staged in this frame's turns, and who waits for the next one's.
 local stagedNow = 0
 local waitingNext: { thread } = {}
@@ -704,6 +837,7 @@ end
 local function newGroup(name: string, isBank: boolean?): TGroup?
 	if groups[name] then return nil end
 	local group: TGroup = {
+		Name = name,
 		Sounds = {},
 		Heard = {},
 		Staged = {},
@@ -712,6 +846,7 @@ local function newGroup(name: string, isBank: boolean?): TGroup?
 		IsBank = isBank == true,
 		Wait = if HANDS[string.match(name, "^%a+") or ""] then "Now" else "Later",
 		IsAsked = false,
+		IsIn = false,
 	}
 	groups[name] = group
 	return group
@@ -731,6 +866,7 @@ local function forget(name: string)
 		local index = table.find(warming, holder)
 		if index then table.remove(warming, index) end
 		reach[holder] = nil
+		stagedUntil[holder] = nil
 		holder:Destroy()
 	end
 end
@@ -871,21 +1007,25 @@ end
 
 local function stepStage()
 	local camera = Workspace.CurrentCamera
-	local isWarming = os.clock() < stageUntil and camera ~= nil
-	local view = if isWarming then (camera :: Camera).CFrame else nil
+	local now = os.clock()
+	-- In the order they came, so the first still held ends what is over.
+	while warming[1] and (not camera or now >= stagedUntil[warming[1]]) do
+		local holder = table.remove(warming, 1) :: Model
+		stagedUntil[holder] = nil
+		placeStaged(holder, nil)
+	end
 	for _, holder in warming do
-		placeStaged(holder, view)
+		placeStaged(holder, (camera :: Camera).CFrame)
 	end
 
-	if isWarming then return end
-	table.clear(warming)
+	if warming[1] then return end
 	local step = stageStep
 	if step then step:Disconnect() end
 	stageStep = nil
 end
 
 -- A copy of each of `drawn` that has none put in the scene for `group`, each on its turn (takeTurn: it yields) until the
--- group is let go, held behind the camera until STAGE.SECONDS after the last, then parked. Placed as it is made, so none
+-- group is let go, held behind the camera for STAGE.SECONDS, then parked. Placed as it is made, so none
 -- is ever seen where its source stands.
 local function stageCopies(drawn: { Instance }, group: TGroup)
 	for _, source in drawn do
@@ -909,7 +1049,7 @@ local function stageCopies(drawn: { Instance }, group: TGroup)
 		table.insert(warming, holder)
 		table.insert(group.Holders, holder)
 
-		stageUntil = os.clock() + STAGE.SECONDS
+		stagedUntil[holder] = os.clock() + STAGE.SECONDS
 		if not stageStep then stageStep = RunService.PreRender:Connect(frameLabel("WarmAssetsStage", stepStage)) end
 	end
 end
@@ -917,15 +1057,35 @@ end
 -- Whether monsters about slow what is fetched (HEAR.FIGHT_GAP_SECONDS): off for the benchmark's `turns/` alone.
 warmAssets.IsHeldBack = true
 
--- Lets go of the Sounds that have loaded (or been given up on), then starts and stops a few more: the start is what
--- fetches one, and it goes on loading stopped.
+-- Gives `sound` its id again, which fetches it as the first time did, where it stands. Never by a start and a stop: **a
+-- stop while it loads holds the engine's sound step until it is in** (two frames of 800 ms at a phone's join; in a match,
+-- 420 to 560 ms after 7 of 17 lots of 15, against none this way; all of both came back, 2026-12-26). One playing is
+-- loading already.
+local function fetchAgain(sound: Sound)
+	if sound.Playing then return end
+	local id = sound.SoundId
+	sound.SoundId = ""
+	sound.SoundId = id
+end
+
+-- Lets go of the Sounds that have loaded (or been given up on), then has a few more fetched. One given its id just now
+-- fetches itself, and so does one still loading from elsewhere. One that had come and been let go of is given its id again,
+-- and so is one that has not come by itself in GIVE_UP_SECONDS.
 local function stepHear()
 	local now = os.clock()
 	for i = #hearing, 1, -1 do
-		local isIn = hearing[i].IsLoaded
+		local sound = hearing[i]
+		local isIn = sound.IsLoaded
 		if not isIn and now - hearingSince[i] < HEAR.GIVE_UP_SECONDS then continue end
-		queued[hearing[i]] = nil
-		if isIn then came[hearing[i]] = true end
+		if not isIn and sound.Parent and unasked[sound] then
+			unasked[sound] = nil
+			hearingSince[i] = now
+			fetchAgain(sound)
+			continue
+		end
+		unasked[sound] = nil
+		queued[sound] = nil
+		if isIn then came[sound] = true end
 		local last = #hearing
 		hearing[i] = hearing[last]
 		hearingSince[i] = hearingSince[last]
@@ -941,16 +1101,16 @@ local function stepHear()
 		local sound = hearQueue[hearNext]
 		if gap > 0 and queued[sound] == "Later" and (#hearing > 0 or now - lastHeardAt < gap) then break end
 		hearNext += 1
-		if sound.IsLoaded or not sound.Parent then
+		SoundsCore.Wake(sound)
+		if sound.IsLoaded or not sound.Parent or sound.SoundId == "" then
 			queued[sound] = nil
 			continue
 		end
-		-- Muted and stopped in the same frame, so nothing is heard and nothing clones it playing or silent.
-		local volume = sound.Volume
-		sound.Volume = 0
-		sound:Play()
-		sound:Stop()
-		sound.Volume = volume
+		if came[sound] then
+			fetchAgain(sound)
+		else
+			unasked[sound] = true
+		end
 		started += 1
 		lastHeardAt = now
 		table.insert(hearing, sound)
@@ -979,10 +1139,10 @@ local function queueHear(sound: Sound, wait: TWait, isFirst: boolean)
 	if not hearStep then hearStep = RunService.Heartbeat:Connect(frameLabel("WarmAssetsHear", stepHear)) end
 end
 
--- Every Sound in or under `assets`, woken (SoundsCore.Wake: the tree's come with no SoundId) and fetched by a start of
--- the Sound itself (stepHear). PreloadAsync fails on an audio asset this client has not played yet (13 of 13 takes a
--- bag, even one at a time, 2026-12-11). A Sound in the DataModel fetches its audio on its own once it has an id, but
--- the engine lets go of hundreds again as it needs the room, and only a start brings one back. What a Sound loads is
+-- Every Sound in or under `assets`, woken on its turn (stepHear: the tree's come with no SoundId, and one fetches its
+-- audio from the moment it has one). PreloadAsync fails on an audio asset this client has not played yet (13 of 13 takes a
+-- bag, even one at a time, 2026-12-11). The engine lets go of hundreds
+-- again as it needs the room, and only a start, or its id given again (fetchAgain), brings one back. What a Sound loads is
 -- kept only while a loaded Sound holds it (a muted copy started and destroyed had lost it 45 s later, the source
 -- started where it stands had not), and even then not for good: a match's earliest fetches were unloaded again a
 -- minute in (the boss bank, 20 gun takes), so what a held group has lost is fetched again (hearAgain). It yields
@@ -995,8 +1155,6 @@ local function hearOnce(assets: { Instance }, group: TGroup)
 			if not sound:IsA("Sound") or group.Heard[sound] then continue end
 			takeTurn()
 			if not group.IsHeld then return end
-			SoundsCore.Wake(sound)
-			if sound.SoundId == "" then continue end
 			group.Heard[sound] = true
 			table.insert(group.Sounds, sound)
 			queueHear(sound, group.Wait, not group.IsBank)
@@ -1031,21 +1189,93 @@ local function preload(asked: { any })
 	coroutine.yield()
 end
 
+-- Whether every Sound of `group` is here, but for what the client gave up on (HEAR.GIVE_UP_SECONDS).
+local function isHeard(group: TGroup): boolean
+	if not group.IsAsked then return false end
+	for _, sound in group.Sounds do
+		if queued[sound] and not sound.IsLoaded then return false end
+	end
+
+	return true
+end
+
+-- Where group `name` comes in `names` (their first words), nil where it does not.
+local function placeIn(names: { string }, name: string): number?
+	for index, first in names do
+		if string.sub(name, 1, #first) == first then return index end
+	end
+	return nil
+end
+
+-- Goes about the fetches of `list` one after another, the first in its order next, whatever has been asked for
+-- meanwhile. Behind the loading screen's hold: what is fetched at once is what that waits for. The next goes once the
+-- models of the one before it are in, its sounds one group behind: waiting for those too, the models came so late that
+-- they were staged through the pod's drop. No further ahead, or a skip's sounds would wait behind them all (SkipTo).
+local function runOrdered(list: TOrdered)
+	list.IsRunning = true
+	local before: TGroup? = nil
+	while true do
+		LoadingGate.WaitHeld()
+		local best, bestAt = 0, math.huge
+		for index, waiting in list.Waiting do
+			local at = placeIn(list.Order, waiting.Group.Name) or #list.Order + 1
+			if at < bestAt then
+				best, bestAt = index, at
+			end
+		end
+		if best == 0 then break end
+
+		local nextUp = table.remove(list.Waiting, best) :: { Group: TGroup, Run: () -> () }
+		local group = nextUp.Group
+		list.Current = group
+		task.spawn(nextUp.Run)
+		local since = os.clock()
+		while
+			list.Current == group
+			and group.IsHeld
+			and not (group.IsIn and (not before or isHeard(before)))
+			and os.clock() - since < ORDER_SECONDS
+		do
+			task.wait()
+		end
+		before = group
+	end
+	list.Current = nil
+	list.IsRunning = false
+	-- All of it is in: whatever is asked for from here on is fetched as it always is.
+	if ordered == list then ordered = nil end
+end
+
+-- `run` (it yields) fetches all of `group`: now, or on its turn while there is an order.
+local function start(group: TGroup, run: () -> ())
+	local function whole()
+		if group.IsHeld then run() end
+		group.IsIn = true
+	end
+	local list = ordered
+	if not list or placeIn(list.AtOnce, group.Name) then
+		task.spawn(whole)
+		return
+	end
+	table.insert(list.Waiting, { Group = group, Run = whole })
+	if not list.IsRunning then task.spawn(runOrdered, list) end
+end
+
 -- Every sound among `assets` is fetched by hearOnce. PreloadAsync walks the rest's descendants for their content (a
 -- model's meshes, a kit's particle textures) unless they were sent before, then the models in `drawn` (all among
 -- `assets`) are staged for `group`, unless it was let go meanwhile. It yields, so it runs on its own thread, a piece a
 -- turn (takeTurn); a failed fetch is only fetched again on first use.
 local function fetch(assets: { Instance }, drawn: { Instance }, group: TGroup)
-	if #assets == 0 then return end
-	local sounds = ReplicatedStorage:FindFirstChild("Sounds")
-	local rest: { Instance } = {}
-	for _, asset in assets do
-		if asset:IsA("Sound") or (sounds and asset:IsDescendantOf(sounds)) or sent[asset] then continue end
-		sent[asset] = true
-		table.insert(rest, asset)
-	end
+	start(group, function()
+		-- On its turn: what a group far back in an order had marked as sent, an earlier one would have gone without.
+		local sounds = ReplicatedStorage:FindFirstChild("Sounds")
+		local rest: { Instance } = {}
+		for _, asset in assets do
+			if asset:IsA("Sound") or (sounds and asset:IsDescendantOf(sounds)) or sent[asset] then continue end
+			sent[asset] = true
+			table.insert(rest, asset)
+		end
 
-	task.spawn(function()
 		hearOnce(assets, group)
 		preload(rest)
 		stageCopies(drawn, group)
@@ -1356,8 +1586,8 @@ function warmAssets.Set(
 	for _, id in clipIds do
 		addClip(id, assets)
 	end
-	task.spawn(hearOnce, sounds or {}, group)
-	task.spawn(function()
+	start(group, function()
+		task.spawn(hearOnce, sounds or {}, group)
 		local asked: { any } = table.clone(assets)
 		for _, picture in pictures do
 			if picture == "" then continue end
@@ -1399,12 +1629,38 @@ end
 -- Whether every sound of group `name` is here, but for what the client gave up on (HEAR.GIVE_UP_SECONDS).
 function warmAssets.IsHeard(name: string): boolean
 	local group = groups[name]
-	if not group or not group.IsAsked then return false end
-	for _, sound in group.Sounds do
-		if queued[sound] and not sound.IsLoaded then return false end
-	end
+	return group ~= nil and isHeard(group)
+end
 
-	return true
+-- Whether all of group `name` is here, its Sounds too.
+function warmAssets.IsIn(name: string): boolean
+	local group = groups[name]
+	return group ~= nil and group.IsIn and isHeard(group)
+end
+
+-- From now until all of it is in, what is fetched comes one group after another: those whose names start with one of
+-- `atOnce` as they are asked for, the rest once the loading screen is held for nothing, in the order of `order`, then
+-- whatever else as it was asked for.
+function warmAssets.InOrder(atOnce: { string }, order: { string })
+	local list = ordered
+	if list then
+		list.AtOnce, list.Order = atOnce, order
+		return
+	end
+	ordered = { AtOnce = atOnce, Order = order, Waiting = {}, Current = nil, IsRunning = false }
+end
+
+-- The order goes on from `name`, one of its own: what it had before that waits behind all of the order, and the next
+-- starts beside the one going on. Nothing with no order.
+function warmAssets.SkipTo(name: string)
+	local list = ordered
+	local from = if list then table.find(list.Order, name) else nil
+	if not list or not from then return end
+	local order = table.create(#list.Order)
+	table.move(list.Order, from, #list.Order, 1, order)
+	table.move(list.Order, 1, from - 1, #order + 1, order)
+	list.Order = order
+	list.Current = nil
 end
 
 -- Whether monsters are about: a phone fetches little meanwhile (HEAR). Told every frame, whatever the round is at.
@@ -1466,6 +1722,34 @@ local function mapBound(): { [Instance]: true }
 		bound[instance] = nil
 	end
 	return bound
+end
+
+-- Fetches `timed`, the clips of the match's types, once: as soon as the loading screen is held for nothing, beside whatever else
+-- comes, or in their turn where the order names them ("Clips"). In front of what the screen waits for they held it 8 s on a
+-- phone; behind everything, all that waits for them was staged in the landing and the first wave instead of the opening.
+function warmAssets.Clips(timed: { Animation })
+	local group = newGroup("Clips", true)
+	if not group then return end
+	group.IsAsked = true
+	local function run()
+		local rest: { Instance } = {}
+		for _, clip in timed do
+			if sent[clip] then continue end
+			sent[clip] = true
+			table.insert(rest, clip)
+		end
+		preload(rest)
+	end
+	local list = ordered
+	if list and placeIn(list.Order, "Clips") then
+		start(group, run)
+		return
+	end
+	task.spawn(function()
+		LoadingGate.WaitHeld()
+		run()
+		group.IsIn = true
+	end)
 end
 
 -- Fetches what the map's own monsters among `dataIds` (the match's types) are made of and play, once: a match has one

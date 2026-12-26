@@ -18,7 +18,7 @@ export type TToastState = {
 	-- What the friend's first join pays (Invites.Gift).
 	Gems: Source<number>,
 	-- When it came in and when it last left (UiClock time): it is up while ShownAt is the later. Answer: how it left
-	-- ("Invite" lifts it away; "Close", and "Aside" for its time running out or standing aside, slide it out).
+	-- ("Invite" lifts it away; "Close", and "Aside" for its time running out or a screen covering it, slide it out).
 	ShownAt: Source<number>,
 	GoneAt: Source<number>,
 	Answer: Source<string>,

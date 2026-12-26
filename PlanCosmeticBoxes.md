@@ -451,13 +451,33 @@ nothing until they are good in the hand.
 - **What only the game can show, tried here**: a gun in hand on each ride and running sideways while aiming; over each boss's armour and each class; first person; the Ghost Fox on stairs and in the cave; dying, reviving, the pods, the turret's seat;
   a full lobby of them on the phone (the A13), where a `Size` written on a skinned mesh (rabbit, cat, toad, the turtle's water) is the first suspect. Below High the far ones are thinned by `Scale()`.
 
-**2. The draw, on the server, with no screen.** A box is one data file (`Data/Boxes`: pieces, odds, price, its switch).
+**2. The draw, on the server, with no screen: BUILT 2026-12-25, switched off, not played in Studio.** `Data/Boxes/AnimalBox` (`Enabled = false`), `BoxesCore` (the rules, both sides), `BoxesService` (the lobby's), `Boxes.Open` / `State` / `Opened` (Meta network),
+`TProfile.Boxes` and `.Snacks`, the switch `Boxes`, `EEconomySources.Box`, the prize kind `Snacks`; the console's `box`. `lune run tools/lune/boxes.luau "$PWD"`: a million draws in six states and 4,000 whole players. What it settled:
+- **The 5th Legendary is the Mythic only until it is owned**; then the path stays full and Legendaries are Legendaries. While the last star is lit the cards must show it: the Mythic's 1.1% and the Legendary's 0. **A Mythic by luck empties neither the bar nor the stars.**
+- **A Mythic owned already pays 10,000 Gems** (settled 2026-12-26, left to me by the user: four times a Legendary's, under two days of a regular's Gems, Balance.md 18): 1 in 1,000 openings, 201 Gems back an opening on average, 234 at most.
+- A press that completes the box part way opens and charges only what was left. A piece switched off live is not drawn, nor the Nine Tails with any of its three off; its share goes to the rest.
+- **Bought snacks are eaten before free ones**, as only the free ones still work where random items are restricted; there, only free ones are eaten.
+- With no box out nobody is given or told anything. The first load with one out gives the free snack.
+- Not in yet: the analytics events of section 10 (which to add is the user's to say), and `Enabled` of the 21 cosmetics, turned on with the box.
+
+What it was to be: a box is one data file (`Data/Boxes`: pieces, odds, price, its switch).
 - `BoxesService` draws, pays a duplicate and saves in one `DatabaseService.Update` (the bar, the Legendaries had, the openings), before anything moves on the screen; ten is one write. `EEconomySources.Box`, `SwitchesCore.IsOn`, the analytics of section 10.
 - A cat's look not owned yet is drawn inside the prize; the Mythic gives its three at once.
 - `ShopService.IsRandomRestricted`: those players open with free snacks alone (section 5b).
 - A headless check draws a million: the odds shown are the odds drawn, a Legendary by 100, a Mythic by the fifth, no opening that can only give Gems back.
 
-**3. The screen and the opening.** `BoxFeed` and `boxShow` become a controller (one `GamepadController.Screen`, words through `Translate`, `uiSounds`). Upload the box and its effects; bake its faces (above); long languages (`textfit.py`), the phone's shape, the controller.
+**3. The screen and the opening: WRITTEN 2026-12-26, out in Studio and the test places only** (`BoxesCore.IsOut`; the box itself stays `Enabled = false`).
+- `Lobby/Client/Controllers/BoxesController`: `init` (state, the ask and its answer, sounds, the counters held back), `Items`, `Plan` (when everything falls), `Screen`, `Opening`, `Mythic`, `Path`, `Snacks`, `Parts`, `Layout`, `Stage` (the player's own small box, the plaza dimmed, the camera), `Stand` (the big one and its prompt in the plaza's corner).
+- `Lobby/Client/Utils/cosmeticBox`: the box itself. **`boxShow`, `boxSnack` and `boxTimes` live there and the films read them through links**: one copy.
+- While the box is not `Enabled` the AUTO SKIP pass counts as owned, and an owned cosmetic with `Enabled = false` shows in its owner's locker (`EquipmentCore.HeldLooks`), so what comes out can be worn and judged.
+- `tools/uimatt/Boxes.story.luau` draws the real screen at any moment (`At`, `Prizes`); `BoxesController.BenchOpen(places, snacks, gems)` plays an opening with nothing opened or paid.
+- **Its cost on the phone (A13, 2026-12-26, before these fixes)**: the plaza's monster 2 ms of every lobby frame, ten opened 311 ms and the Mythic 264 ms in one frame, the screen 44 ms a frame. Since: `Stand` rests it off screen and moves it 12 times a second
+  past 45 studs, `boxShow` writes only what changed (`set`, `put`, one `BulkMoveTo`; so nobody else writes its lamp: `LampShare`), and an opening's pieces are built one a frame (`Soon`). What an opening shows stands still until its moment (`Parts.Within`): each chip, card and ember was worked out every frame from the press on. The phone since (before the baked faces): the box's code 2.0 -> 0.6 ms a frame, ten opened 311 -> 129 ms at its longest, the Mythic 264 -> 171, the screen 136 -> 70. `boxShow` is a function a phase (`readNow`, `wantPose`, the `kick`s, `layBody`); a change to it is checked with `Assets/effects/cosmeticbox/tracks.sh`.
+- Every prompt of the lobby is on F, the game's key (`tools/lobby/prompt_keys.luau`, run in the Lobby and the AFK place).
+- **Baked 2026-12-26**: its 16 faces, on the two pages there were (190 looks); `Boxes.story.luau`'s Moments (Rest, Menu, All, Best, Broken, Mythic) show them all to `bake.py harvest` and `compare`.
+- Left: the snacks' + opens GEMS until SNACKS exists (step 5), where to earn snacks said beside NO SNACKS LEFT (step 5, when they can be earned), long languages.
+
+What it was to be: `BoxFeed` and `boxShow` become a controller (one `GamepadController.Screen`, words through `Translate`, `uiSounds`). Upload the box and its effects; bake its faces (above); long languages (`textfit.py`), the phone's shape, the controller.
 
 **4. The lobby.** The stand between SHOP and SHOOTING RANGE in the Lobby and the AFK place (the lobby audit after), a little monster for each opener, what others see, the chat's lines. Twenty opening at once on the A13.
 

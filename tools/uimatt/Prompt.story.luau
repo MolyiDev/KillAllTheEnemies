@@ -6,8 +6,10 @@
 -- Moment: Story (the whole life: in at 0.2, held at 1.4 and let go half full, held again at 2.5 to full at 3.3, gone
 -- at 4.5), Rest, Enter (in at 0.2), Hold (held from 0.2), LetGo (held from 0.2, let go at 0.6), Done (full at 0.2),
 -- Leave (gone at 0.2), Alone (at rest with no words under its title: GET OUT, the title in the middle), Extract (at
--- rest, the drop pod's EXTRACT over what it pays). The plate is drawn at the 1080 design size; the pictures
--- swap to their local PNGs. Touch: drawn as on a touch screen (Pad.IsTouch), the hand where the key stands.
+-- rest, the drop pod's EXTRACT over the Gems it pays), NoBonus (the same, paying none), Chest and Reroll (at rest, over their
+-- Gold), Pad (at rest, the weapon pad's BUY over its Robux, with
+-- Gun, a weapon's name). The plate is drawn
+-- at the 1080 design size; the pictures swap to their local PNGs. Touch: drawn as on a touch screen (Pad.IsTouch), the hand where the key stands.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local StarterPlayer = game:GetService("StarterPlayer")
@@ -16,6 +18,8 @@ local BakedLooks = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Ba
 local Icons = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Icons)
 local Pad = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Pad)
 local WorldPrompt = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.WorldPrompt)
+local LoadoutCore = require(ReplicatedStorage.GlobalShared.Core.LoadoutCore)
+local RunProductsCore = require(ReplicatedStorage.GlobalShared.Core.RunProductsCore)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 
 local create = vide.create
@@ -23,7 +27,7 @@ local source = vide.source
 
 local ROOT = "file:///home/molyi/Projects/KillAllTheMonsters/"
 local BACKDROP = ROOT .. "Assets/models/Lobby/AfkWorld/preview/current_plaza.png"
-local SWAPS = {}
+local SWAPS = { [Icons.IMAGE] = `{ROOT}Assets/ui/hud/Icons.png` }
 -- The icons and the baked gloss faces are group-owned and 403 offline: each page from its file.
 for page, image in Icons.PICTURE_PAGES do
 	SWAPS[image] = `{ROOT}Assets/ui/rendered/Pictures{page}.png`
@@ -34,6 +38,7 @@ end
 local TITLE = "AFK WORLD"
 local SUB = "EARN GEMS AND XP JUST BY BEING THERE"
 local HOLD_SECONDS = 0.8
+local PAD_PRICE = tostring(RunProductsCore.ROBUX.RunWeapon)
 
 -- Each moment's script: { seconds from the start, what happens }.
 local SCRIPTS = table.freeze({
@@ -46,11 +51,20 @@ local SCRIPTS = table.freeze({
 	Leave = { { -5, "Arrive" }, { 0.2, "Leave" } },
 	Alone = { { -5, "Arrive" } },
 	Extract = { { -5, "Arrive" } },
+	NoBonus = { { -5, "Arrive" } },
+	Chest = { { -5, "Arrive" } },
+	Reroll = { { -5, "Arrive" } },
+	Pad = { { -5, "Arrive" } },
 })
--- Each moment's words where they are not the AFK world's: { title, the line under it }.
+-- Each moment's words where they are not the AFK world's: { title, the line under it, its
+-- picture, the picture before that line }.
 local WORDS = table.freeze({
 	Alone = { "GET OUT", "" },
-	Extract = { "EXTRACT", "NO BONUS GEMS" },
+	Extract = { "EXTRACT", "+500  +40%", EIcons.GemChest, EIcons.Gem },
+	NoBonus = { "EXTRACT", "NO BONUS GEMS", EIcons.GemChest },
+	Chest = { "OPEN", "250", EIcons.TreasureChest, EIcons.GoldCoin },
+	Reroll = { "REROLL", "150", EIcons.Dice, EIcons.GoldCoin },
+	Pad = { "BUY", PAD_PRICE, nil, "Robux" },
 })
 
 local function swapImages(root: Instance)
@@ -62,8 +76,23 @@ end
 return {
 	vide = vide,
 	controls = {
-		Moment = { "Story", "Rest", "Enter", "Hold", "LetGo", "Done", "Leave", "Alone", "Extract" },
+		Moment = {
+			"Story",
+			"Rest",
+			"Enter",
+			"Hold",
+			"LetGo",
+			"Done",
+			"Leave",
+			"Alone",
+			"Extract",
+			"NoBonus",
+			"Chest",
+			"Reroll",
+			"Pad",
+		},
 		Touch = false,
+		Gun = "Minigun",
 	},
 	story = function(props)
 		local moment = props.controls.Moment()
@@ -95,13 +124,18 @@ return {
 		local words = WORDS[moment]
 		local title = if words then words[1] else TITLE
 		local sub = if words then words[2] else SUB
+		local subLead = if words then words[4] else nil
 		local plate = WorldPrompt.Plate({
 			Title = title,
 			Sub = sub,
-			Key = Enum.KeyCode.E,
-			PadKey = Enum.KeyCode.ButtonX,
-			Picture = if moment == "Alone" then nil else EIcons.Gem,
-			WordsWidth = WorldPrompt.Measure(title, sub),
+			SubLead = subLead,
+			Key = Enum.KeyCode.F,
+			PadKey = Enum.KeyCode.ButtonL3,
+			Picture = if moment == "Alone" or moment == "Pad"
+				then nil
+				else (if words then words[3] else nil) or EIcons.Gem,
+			Gun = if moment == "Pad" then source(LoadoutCore.ByName[props.controls.Gun()]) else nil,
+			WordsWidth = WorldPrompt.Measure(title, sub, subLead ~= nil),
 			Hold = function() end,
 		}, tl)
 		plate.Position = UDim2.fromScale(0.5, 0.5)

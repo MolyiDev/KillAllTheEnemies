@@ -1,6 +1,6 @@
 --!nonstrict
 -- Every screen's tab bar, one look and one gesture wherever tabs pick what a screen shows (the daily screen's DAILY |
--- SPIN, the orders' DAILY | WEEKLY, the Mutation Lab's MUTATE | POTIONS, the shop's sections, the classes page's
+-- SPIN, the orders' DAILY | WEEKLY, the Mutation Lab's BREW | POTIONS, the shop's sections, the classes page's
 -- CLASSES | EQUIPMENT): his dark plates with a glyph and a word, his pink slab gliding under the one on show, and on a
 -- panel's header the page's words at the right and the rule under it all. The daily screen's header is the model
 -- (the user, 2026-11-30: the screens' bars differed in size, padding and gesture, and the daily one's was the better).

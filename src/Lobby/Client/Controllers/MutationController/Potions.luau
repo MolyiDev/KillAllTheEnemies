@@ -5,7 +5,7 @@
 -- grid is the bag (PotionsCore.BagSize): the potions, then its empty slots, then its closed ones, the first of those
 -- bought for Gems on a press, its padlock breaking open as the slot comes back bought (the index's, Utils/padlock).
 -- DISSOLVE turns the grid to picking potions to give back a share of their shards: picked cards go red, and the second
--- press crunches them and throws their shards into the MUTATE tab.
+-- press crunches them and throws their shards into the BREW tab.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
@@ -146,6 +146,12 @@ local function shakeOf(state: Types.TLabState, who: string): () -> number
 end
 
 -- ============================== Slots ==============================
+
+-- The middle of slot `index`'s bottle, in the panel's raised layer.
+function Potions.SlotAt(index: number): Vector2
+	local x = Parts.LEFT + (index - 1) * (Layout.SLOT_SIZE.X + Layout.SLOT_GAP)
+	return Vector2.new(x, Layout.SLOTS_Y) + Layout.SLOT_BOTTLE
+end
 
 local function slot(state: Types.TLabState, actions: Types.TLabActions, index: number): TextButton
 	local x = Parts.LEFT + (index - 1) * (Layout.SLOT_SIZE.X + Layout.SLOT_GAP)
@@ -1099,11 +1105,11 @@ function Potions.Build(state: Types.TLabState, actions: Types.TLabActions, shown
 	local info = derive(function(): string
 		if state.IsDissolving() then
 			if picked() == 0 then return "PICK POTIONS TO DISSOLVE" end
-			return Translate.F("+{count} SHARDS BACK", { count = pickedRefund(state) })
+			return Translate.F("+{count} BACK", { count = pickedRefund(state) })
 		end
 		local count = #state.Potions()
 		-- The bag's empty slots stand where this said it on the grid.
-		if count == 0 then return "NO POTIONS YET: BREW ONE ON THE MUTATE PAGE" end
+		if count == 0 then return "NO POTIONS YET: BREW ONE ON THE BREW PAGE" end
 		return Translate.F("{count} / {size} POTIONS", { count = count, size = PotionsCore.BagSize(state.BagSlots()) })
 	end)
 
@@ -1119,6 +1125,10 @@ function Potions.Build(state: Types.TLabState, actions: Types.TLabActions, shown
 		Parts.Header("YOUR POTIONS", "", Layout.GRID_HEADER_Y, EIcons.PotionBottle, Palette.Gold, {}, gridTitled),
 		Heading.Info({
 			Text = info,
+			Glyph = derive(function(): string?
+				return if state.IsDissolving() and picked() > 0 then EIcons.Shard else nil
+			end),
+			GlyphWeight = Lettered.GLYPH_WEIGHT,
 			Slide = gridTitled.Slide,
 			Shown = function()
 				return 1 - gridTitled.Faded()

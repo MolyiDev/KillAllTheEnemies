@@ -810,15 +810,16 @@ local function addPrompts(rest: TRestPod)
 	local bonus = math.floor(RestCore.ExtractBonus(RestController.Bosses()) * 100 + 0.5)
 	local mission = MissionsController.State
 	local prize = if mission.IsDone then mission.Gems else 0
-	-- What it pays, on the line under EXTRACT.
-	local pays = Translate.Mark("NO BONUS GEMS")
-	if prize > 0 and bonus > 0 then
-		pays = Translate.F("+{prize} GEMS  +{bonus}%", { prize = prize, bonus = bonus })
-	elseif prize > 0 then
-		pays = Translate.F("+{prize} GEMS", { prize = prize })
-	elseif bonus > 0 then
-		pays = Translate.F("+{bonus}% GEMS", { bonus = bonus })
-	end
+	-- What it pays, on the line under EXTRACT after a Gem; words alone for no pay.
+	local gains = {}
+	if prize > 0 then table.insert(gains, `+{prize}`) end
+	if bonus > 0 then table.insert(gains, `+{bonus}%`) end
+	local isPaid = #gains > 0
+	local pays = if isPaid then table.concat(gains, "  ") else Translate.Mark("NO BONUS GEMS")
+	PromptController.Draw(PodCore.PROMPT_EXTRACT, EIcons.GemChest, {
+		Around = 0,
+		SubLead = if isPaid then EIcons.Gem else nil,
+	})
 	local extract = newPrompt(PodCore.PROMPT_EXTRACT, Translate.Mark("EXTRACT"), pays, door)
 	local out = newPrompt(PodCore.PROMPT_GET_OUT, Translate.Mark("GET OUT"), "", door)
 	local send = newPrompt(PodCore.PROMPT_SEND_BACK, Translate.Mark("SEND IT BACK"), "", lever)
@@ -1447,6 +1448,13 @@ function PodController.HoldBlack()
 	UiFade.SetHidden(true)
 end
 
+-- The run began without this player: the black gives way to their own view, with no arrival to wait for.
+local function takeOver()
+	if not MatchController.HasNoArrival or not isHeld() or playing then return end
+	PodController.OnTaking:Fire()
+	release()
+end
+
 -- After a scene: the black lifts off the player's own view and the bars slide away.
 local function stepAfter()
 	if not isOverlayUp() then return end
@@ -1514,6 +1522,8 @@ local function overlay()
 end
 
 MatchController.OnChanged:Connect(tellCard)
+
+MatchController.OnChanged:Connect(takeOver)
 
 ServerNetworkCutscenes.Arrival.On(beginArrival)
 
@@ -1599,6 +1609,14 @@ end)
 PodController.OnPlayerDisconnected = function(player: Player)
 	local rest = restPods[player]
 	if rest then freeRest(rest, false) end
+	-- Gone as the pods land: nobody steps out of theirs. A lift-off's are on their way out of the server.
+	local scene = playing
+	if not scene or scene.Kind ~= "Arrival" then return end
+	for _, actor in scene.Actors do
+		if actor.Player ~= player or not actor.Rider then continue end
+		Riders.Destroy(actor.Rider)
+		actor.Rider = nil
+	end
 end :: TPlayerEvents.OnPlayerDisconnected
 
 PodController.OnSelfCharacterAdded = function(character)
@@ -1614,10 +1632,11 @@ PodController.OnStart = function()
 	isHeld(true)
 	black(1)
 	UiFade.SetHidden(true)
+	-- Its word may have come before this.
+	takeOver()
 	LoadingGate.OnLifted(function()
 		heldUntil = os.clock() + Tune.HOLD_SECONDS
 	end)
-	PromptController.Draw(PodCore.PROMPT_EXTRACT, EIcons.GemChest)
 	PromptController.Draw(PodCore.PROMPT_GET_OUT)
 	PromptController.Draw(PodCore.PROMPT_SEND_BACK, EIcons.WaveFlag)
 	GamepadController.Screen({

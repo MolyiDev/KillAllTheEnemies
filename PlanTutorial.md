@@ -186,17 +186,21 @@ pod) is section 3's table, not a scene.
 
 ## 2. Intro cinematic (about 70 s)
 
-Client only, on the Game place, opening as the teleport's loading screen leaves. The match is held
-(`CutsceneService`). **HOLD TO SKIP is on two parts of the tutorial only** (the user's, 2026-12-22; before that on none):
-the intro from Bravo to the landing (scenes 1 to 6), which cuts to scene 7, shut in the dark pod, since the Decoy is the
-player's own press; and the escape (scenes 11 to 13), which cuts to its results. The T-Rex's arrival and the Orbital
-Cannon's scene are never skipped. The intro's hold is its client's alone (`CutsceneController.Begin`'s `skip` a function):
-black over `PodCore.SKIP_FADE_SECONDS`, the intro run on to scene 7 in one frame as `tutorial scene 7` does, so the server
-hears every beat in order. The escape's is the squad's vote (`"Squad"`; `TutorialService`'s `board` turns
-`CutsceneService.IsSkippable` on). Each is logged (`TutorialBeat`: `Intro` or `Escape`, `Skipped`; `EBeats.Skipped` tells the intro's), and the scenes it runs
-past are not told as seen. Played in Studio on a PC, not on a phone. Radio words are subtitles, **one line on screen at a
-time**, each gone before the next, and the story reads without them. The sound carries this intro more than any other
-scene in the game: the radio is the story.
+Client only, on the Game place, opening as the teleport's loading screen leaves. The match is held (`CutsceneService`).
+**HOLD TO SKIP is on every scene of the tutorial** (the user's, 2026-12-26; from 2026-12-22 the T-Rex's arrival and the
+Cannon had none): the intro from Bravo to the landing (scenes 1 to 6), which cuts to scene 7, shut in the dark pod,
+since the Decoy is the player's own press; the T-Rex's arrival, which cuts back to the player as any boss's does; **from
+the Cannon's press on** (never before it: the press is theirs), one hold through the beam, the shard and the run to the
+pod, which goes black and straight to the escape's results (`StationController`'s `skipStory`, `EBeats.Skipped`,
+`TutorialService`'s `skipToResults`: he is killed all the same, for the index); and the escape (scenes 11 to 13), which
+cuts to its results. The intro's hold is its client's alone (`CutsceneController.Begin`'s `skip` a function): black over
+`PodCore.SKIP_FADE_SECONDS`, the intro run on to scene 7 in one frame as `tutorial scene 7` does, so the server hears
+every beat in order. The arrival's and the escape's are the squad's vote. Each is logged (`TutorialBeat`: `Intro`,
+`Rex`, the phase the Cannon's was held in, or `Escape`, with `Skipped`), and the scenes it runs past are not told as
+seen. The results' black holds until the teleport's cover is over it (a new run in Studio): handed back on the escape's
+own clock, a phone showed the dig round the panel for a second. Played in Studio on a PC. Radio words are subtitles,
+**one line on screen at a time**, each gone before the next, and the story reads without them. The sound carries this
+intro more than any other scene in the game: the radio is the story.
 
 | # | Shot | Seconds | What it does |
 | --- | --- | --- | --- |
@@ -359,8 +363,9 @@ A scene of its own (a real run's extraction is the pods' lift-off of section 4b,
    2026-12-15). Cut to black.
 5. Results, framed as a win, never a death screen: **BRAVO FOUND, all four alive** (their four names), **CRYSTAL
    SAMPLE**. No Gems: the tutorial gives nothing to keep, no Gems, XP, shards or anything else (the user's,
-   2026-12-20; `unsavedRun`). Then, as what comes next, **BREAK THE CRYSTALS 0/6, THE FIRST STEP TO BRAVO** (2026-12-21: the mission
-   the first PLAY opens on; it said RESCUE BRAVO 0/4, ten levels away).
+   2026-12-20; `unsavedRun`) but its kills in the lobby's index, whose prizes wait there (the user's, 2026-12-26). Then, as what comes next, **BREAK THE CRYSTALS 0/6, THE FIRST STEP TO BRAVO** (2026-12-21: the mission
+   the first PLAY opens on; it said RESCUE BRAVO 0/4, ten levels away). It is the story's last card and leaves by itself
+   after 5 s: what the player did is on the lobby's results, which wait for them (section 5; the user's, 2026-12-26).
 
 ---
 
@@ -423,10 +428,16 @@ Survive a Million Monkeys' (its lobby part: 40 s, three walks, nine presses, ove
 walking**, each on the real button where it always is, the only one that works while it is lit, **and then the player is let
 go**:
 
+**Before the first gift, their run's results** (the user's, 2026-12-26: the end told the story and nothing of the player): the
+lobby opens on the recovery bay as after any run, their pod home and MATCH STATS beside it, with three cards: KILLS, GOLD
+EARNED and TIME. No Gems, Xp, wave or best, since the tutorial pays none and sets none. It stays until LOBBY is pressed. LOBBY is taught
+quietly: nothing dimmed, lit or said, only a small arrow nudging at its left (over it, it would cover TIME), once the
+numbers have been up 3 s and it has not been pressed.
+
 | # | Lit | What happens | GOOBER |
 | --- | --- | --- | --- |
-| 1 | WEAPONS (its slab slams in) | The weapons screen, on the UZI | "You went down there with a pistol. Never again." |
-| 2 | FREE | 700 is struck out in front of them and FREE slams over it; the Gems fly out of GOOBER's own face into the gun; NEW WEAPON, UZI, 30 counted up to 48 damage a second, +59% | "This one's on me." / "Now THAT is a weapon!" |
+| 1 | WEAPONS (its slab slams in) | The weapons screen, on the Revolver | "You went down there with a pistol. Never again." |
+| 2 | FREE | 900 is struck out in front of them and FREE slams over it; the Gems fly out of GOOBER's own face into the gun; NEW WEAPON, REVOLVER, 30 counted up to 73 damage a second, +142% | "This one's on me." / "Now THAT is a weapon!" |
 | 3 | CHARACTER (slams in) | The classes screen, on the Decoy | "Your Decoy saved you. Let's make it better." |
 | 4 | UPGRADE TO LV 2 | Struck out and paid the same way; LEVEL 2, DECOY, pop damage 100 to 130, +30% | "On me again." / "A bigger pop. They'll hate it." |
 | - | nothing | PLAY slams in, then the rest of the HUD, and the body walks: the lobby is theirs; a little arrow nudges over PLAY while the line is up | "You're ready, Commander. Drop in alone, or bring friends!" |
@@ -442,7 +453,7 @@ go**:
   first wave; the ability is the first one the run taught.
 - **Who played a run without the tutorial has them too** (2026-12-21: a friend's match came first, it could not be
   reached, or it was left three times), on their first time back in the lobby.
-- **The gifts are the lobby's, never the run's pay** (the user's, 2026-12-21; the run still keeps nothing, section 4).
+- **The gifts are the lobby's, never the run's pay** (the user's, 2026-12-21; the run still keeps nothing but its kills in the index, section 4).
 - **Nothing else is in the lobby yet**: the rest of the HUD, the top bar's icons, the daily screen and every toast stay
   away until the tutorial is over, and the body is held.
 - **Which step is worked out from the save**: whoever leaves half way comes back to the gift they have not had. It is over
@@ -523,7 +534,8 @@ in a plan of its own (PlanMissions.md); the pod in place of the aircraft, one a 
 3. **The voices:** generated takes or recorded actors, in a voice round.
 4. **The troopers once freed in real runs:** decided, they fight beside the squad until the end (PlanMissions.md
    section 2, 2026-12-16).
-5. The lobby's free first thing: decided, the UZI and the Decoy's second level (section 5, 2026-12-21).
+5. The lobby's free first thing: decided, the Revolver and the Decoy's second level (section 5; the UZI until
+   2026-12-26: its 4 a hit under the Pistol's 12 read as a weaker gun, whatever its damage a second).
 6. Later, optional: the drop as a cosmetic **entrance** for real runs.
 7. **The AI's name:** GOOBER (proposed).
 8. Later, optional: **GOOBER in the lobby** (if the lobby is the station), floating by the tutorial's last step and

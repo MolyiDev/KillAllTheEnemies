@@ -137,6 +137,7 @@ leaderboards; anything that helps their run takes them off. Yours comes off eith
 | `win` | Extract the whole squad now |
 | `rest` | Open the rest after a boss now (a drop pod by each player) |
 | `tutorial on\|off` / `tutorial scene <n>` | `on`: the run starts over as the tutorial's (TutorialService): everything of the run cleared, your body fresh, parked off the map and unhurtable, and the intro in place of the pods' arrival (the station, the fall through space under the meteors, the landing, which raises a ring of the dead where it lands and kills it for real, paid to you), then its story with no waves (PlanTutorial.md section 3: the Decoy, the first weapon and the first wave, the scan, Bravo in their crystals, the stand, the T-Rex and the Cannon, the shard, one pod, the escape and its results), each beat moving on by itself if not played; the end turns the tutorial off and sends you home (Studio: an ordinary run starts). `off`: the run starts over as an ordinary one. `scene <n>` starts it over the same way from one of its 13 numbered scenes (PlanTutorial.md, "The scenes, numbered"): 1 to 7 run the intro on to the scene's start in a frame (its lines unsaid, the sounds and bursts it set off settled); 8 starts the story at the scan, 9 at the stand's end (the T-Rex's intro, then his charge), 10 the same with the Cannon called at once, 11 to 13 the escape from the scene's start; past the intro the guns are bought, the minigun given and Bravo lit as by then |
+| `lessons` / `lessons off` | The HUD as in a player's first run, from now: its buttons gone but the gun's and the first ability's, each brought in and explained by GOOBER in its turn (HudController/Lessons); `off` shows them all. On your client alone |
 | `station play [seconds]\|look\|scenes` | The tutorial's intro on your client alone (StationController): `play` plays it with you as the commander (the station's scene, the fall, the landing in front of you; nobody raised or killed), `play <seconds>` holds it still that far in (again with a later number while held: on to that), `look` flies round the station (WASD, Q, E, right mouse); again to leave. `scenes` shows or hides the tutorial's scene number and seconds into it in the screen's corner while any of its scenes plays (on in Studio; PlanTutorial.md, "The scenes, numbered") |
 | `pause enemies\|spawns\|all\|reset` | Toggle a pause |
 | `timescale <scale>` / `timescale reset` | Speed the match up or down |
@@ -200,8 +201,9 @@ leaderboards; anything that helps their run takes them off. Yours comes off eith
 | `levels set <level>` | Set your level |
 | `levels pass` | Give or take the premium pass |
 | `levels reset` | Unclaim every level reward |
+| `box <action> [count] [box]` | A cosmetic box with no screen, by the real rules, kept from players or not: `open` up to 10 and read what came out, `snacks` gives BOX SNACKS as a free prize does, `show` its counts, `clear` starts it over (its counts, the snacks, everything it gives) |
 | `comeback <days> [day]` | Come back as after that many days away, on that day of the daily streak: WELCOME BACK opens once nothing covers the lobby (3 days or more; the 14 days between two gifts are forgotten) |
-| `tutorial on` / `tutorial off` / `tutorial run` (the Lobby's) | Play the tutorial's lobby part again from its first gift: your UZI and your Decoy's levels go back to a new player's, everything else is kept / end it / all of it as a new player has it: sent to its run at once, then back here for the gifts. The run itself is the Game place's `tutorial` |
+| `tutorial on` / `tutorial off` / `tutorial run` (the Lobby's) | Play the tutorial's lobby part again, a made-up tutorial's results first, then from its first gift: your Revolver and your Decoy's levels go back to a new player's, everything else is kept / end it / all of it as a new player has it: sent to its run at once, then back here for the gifts. The run itself is the Game place's `tutorial` |
 | `titles give <title\|all> [who]` | Own a title without its goal (its name without spaces: `armyofone`) |
 | `titles new` / `titles clear` | Make every owned title NEW and its toast due again (it plays next visit) / take back every title given, seen and worn |
 | `index discover\|forget <name\|enemies\|potions\|events\|relics\|passives\|all> [who]` | Discover or forget index entries (an event: met; a relic or a passive: found once) |
@@ -214,7 +216,7 @@ leaderboards; anything that helps their run takes them off. Yours comes off eith
 | `market window <offset>` | Sell the stock of another half hour, for everybody in this server (0: back to now) |
 | `market clear` | Drop your restock |
 | `potions give <potion\|all> [rarity] [count] [who]` | Give potions |
-| `potions brews` / `potions slot` / `potions clear` | Today's brews, the Gems slot, empty the lab |
+| `potions brews` / `potions slot` / `potions clear` | Today's brews, the Gems slot, empty the lab (GOOBER teaches the first brew again) |
 | `invite friend\|gift <userId>` | Fake a friend joining by invite (an id, or `@Name` of somebody here) |
 | `invite offer` / `invite clear` | Show the gift toast, clear invites |
 | `results <1-4> [movement]` | Show results of a made-up run. `movement`: everybody in `glide`, `wingflight`, `broomride`, `stampede` or `toadride`, `mix` (a different one each), or `none`; left out, you in your own and the rest walking |

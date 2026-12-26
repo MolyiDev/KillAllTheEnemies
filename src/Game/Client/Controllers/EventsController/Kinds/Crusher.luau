@@ -1,7 +1,8 @@
 -- The Crusher (EventsService/Kinds/Crusher) on this client: the server's word handed to Utils/crusherShow, which draws
 -- it, and the world it needs filled in (the camera's shake and lens punch, words and figures over it, coins thrown to a
 -- player, the players' bodies pancaked). Bar is what the HUD's crusher panel draws. Its screen mark
--- (EdgeMarkController) shows while it is far or out of view, jolted as it arms.
+-- (EdgeMarkController) shows while it is far or out of view, jolted as it arms; arrows on the floor lead to the edge of
+-- its plate, never under it, until the player is by it (goalGuide).
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
@@ -15,6 +16,7 @@ local WeaponController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.
 local DamageNumbersController =
 	require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.DamageNumbersController)
 local crusherShow = require(script.Parent.Parent.Parent.Parent.Utils.crusherShow)
+local goalGuide = require(script.Parent.Parent.Parent.Parent.Utils.goalGuide)
 local fovPunch = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.fovPunch)
 local Components = require(ReplicatedStorage.GlobalShared.ECS.Components)
 local World = require(ReplicatedStorage.GlobalShared.ECS.Worlds.World)
@@ -40,6 +42,11 @@ Crusher.Bar = crusherShow.Bar
 -- Its screen mark: its key, and how far off the camera's focus it shows while on screen (it stands 52 studs tall).
 local MARK_KEY = "Crusher"
 local MARK_FROM = 70
+-- The arrows end this far past its plate's corner; its beat runs out as far.
+local GOAL_PAST = 6
+local GOAL_STOP = crusherTune.Size.PLATE_HALF * math.sqrt(2) + GOAL_PAST
+local GOAL_UP = Vector3.new(0, 4, 0)
+local goal = goalGuide.New({ Priority = goalGuide.EPriority.Event, Until = "Near" })
 
 local lastFrameAt = os.clock()
 -- Its button (Data/Enemies/CrusherButton), an aim magnet while armed.
@@ -83,12 +90,15 @@ end
 ServerNetworkEvents.CrusherFalling.On(function(at: Vector3, seconds: number)
 	crusherShow.Falling(at, seconds)
 	addMark(at)
+	goalGuide.Expect(goal, MARK_KEY, at)
 	Crusher.OnStarted:Fire()
 end)
 
 ServerNetworkEvents.CrusherCycle.On(
 	function(at: Vector3, slams: number, total: number, armedIn: number, autoIn: number, isShown: boolean)
-		if not crusherShow.Cycle(at, slams, total, armedIn, autoIn, isShown) then return end
+		local isNew = crusherShow.Cycle(at, slams, total, armedIn, autoIn, isShown)
+		goalGuide.Stand(goal, MARK_KEY, at, GOAL_STOP, GOAL_STOP, at + GOAL_UP)
+		if not isNew then return end
 		addMark(at)
 		Crusher.OnStarted:Fire()
 	end
@@ -105,6 +115,7 @@ ServerNetworkEvents.CrusherImpact.On(crusherShow.Impact)
 ServerNetworkEvents.CrusherEnded.On(function(outcome: number, gold: number, gems: number)
 	crusherShow.Ended(outcome, gold, gems)
 	EdgeMarkController.End(MARK_KEY, if outcome == crusherShow.EOutcome.Done then "Done" else "Gone")
+	goalGuide.Drop(goal, MARK_KEY, false)
 	Crusher.OnEnded:Fire(outcome, gold, gems)
 end)
 

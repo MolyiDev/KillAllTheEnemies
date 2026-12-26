@@ -2,6 +2,7 @@
 -- dot, answering the local player's shots, aim, focus (the cone closes and the screen's edges dim), hits, kills
 -- (targetHits, in both places) and hurts. Turrets credit their owner's character too, so a hit or kill counts as the
 -- player's only within HIT_WINDOW of their own last shot.
+local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -137,8 +138,12 @@ local function updateFrame()
 		else UserInputService.MouseBehavior == Enum.MouseBehavior.LockCenter
 			or UserInputService.MouseEnabled
 			or CameraController.IsPadAim()
-	-- A screen that freed the mouse has Roblox's pointer on it instead.
-	local isVisible = isShown and hasAim and not CameraController.IsMouseFreed() and not CameraController.IsPointing
+	-- A screen that freed the mouse has Roblox's pointer on it instead, and so does Roblox's own menu.
+	local isVisible = isShown
+		and hasAim
+		and not CameraController.IsMouseFreed()
+		and not CameraController.IsPointing
+		and not GuiService.MenuIsOpen
 	state.IsVisible(isVisible)
 	local focus = WeaponController.Focus
 	if focus ~= focusDim() then

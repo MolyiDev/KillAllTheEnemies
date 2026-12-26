@@ -78,6 +78,8 @@ local function flight(state: Types.THudState, from: () -> UDim2, size: number, t
 			local isPull, k = stage(since(state))
 			return if isPull then Motion.Lerp(THROW_TURN, Hotbar.GUN_TILT, k) else Motion.Lerp(tilt, THROW_TURN, k)
 		end,
+		Even = true,
+		Rim = GunPicture.DARK_RIM,
 	}, {
 		Name = "Flight",
 		AnchorPoint = Vector2.new(0.5, 0.5),

@@ -2,7 +2,7 @@
 -- The right of the results (UIMatt.md, Lobby Entering › Match Stats Container and Lobby Button), on his drawn rects at
 -- 1080 with x from the screen's right edge: MATCH STATS over four cards (the Gems earned, the squad's kills, the wave
 -- reached, the time survived, the first two with the player's best on the map at the right of their line), and LOBBY
--- under them.
+-- under them. The tutorial's run has three of its own (the kills, the Gold, the time), with no best to beat.
 --
 -- The cards slide in from the right one after another, each number counting up and landing with a swell as a light
 -- crosses its card; a new best is stamped on after its number lands. LOBBY drops in last and catches the light now and
@@ -43,6 +43,8 @@ local Layout = table.freeze({
 	LABEL_TEXT = 21,
 	VALUE = Vector2.new(21, 44),
 	VALUE_TEXT = 46,
+	-- A card with no line under its number: how much lower its word and number stand, to sit in its middle.
+	BARE_DROP = 10,
 	SUB = Vector2.new(21, 100),
 	SUB_TEXT = 20,
 	-- A second figure on the line under the number, ending where the line's start is in from the left.
@@ -95,8 +97,8 @@ local Colors = table.freeze({
 	WAVE = Color3.fromRGB(89, 191, 255),
 })
 
--- One card: its accent, word, picture, the number it counts to and how that is written, its line under it (and a
--- second figure at that line's right), and whether a new best is stamped on.
+-- One card: its accent, word, picture, the number it counts to and how that is written, its line under it, if any (and
+-- a second figure at that line's right), and whether a new best is stamped on.
 type TCard = {
 	Name: string,
 	Accent: Color3,
@@ -104,9 +106,9 @@ type TCard = {
 	Picture: string,
 	Value: (state: Types.TState) -> number,
 	Format: (value: number) -> string,
-	Sub: (state: Types.TState) -> string,
+	Sub: ((state: Types.TState) -> string)?,
 	SubRight: ((state: Types.TState) -> string)?,
-	IsNewBest: (state: Types.TState) -> boolean,
+	IsNewBest: ((state: Types.TState) -> boolean)?,
 }
 
 local function clockText(seconds: number): string
@@ -222,6 +224,50 @@ local CARDS: { TCard } = {
 	},
 }
 
+-- The tutorial's (TMatchRecord.TutorialGold): what they did in it. It pays no Gems and counts no waves.
+local TUTORIAL_CARDS: { TCard } = {
+	{
+		Name = "Kills",
+		Accent = Colors.KILLS,
+		Word = "KILLS",
+		Picture = EIcons.Skull,
+		Value = function(state)
+			local record = state.Record()
+			return if record then record.Kills else 0
+		end,
+		Format = Components.Commas,
+	},
+	{
+		Name = "Gold",
+		Accent = Palette.Gold,
+		Word = "GOLD EARNED",
+		Picture = EIcons.GoldCoin,
+		Value = function(state)
+			local record = state.Record()
+			return if record then record.TutorialGold or 0 else 0
+		end,
+		Format = function(value)
+			return `${Components.Commas(value)}`
+		end,
+	},
+	{
+		Name = "Time",
+		Accent = Colors.WAVE,
+		Word = "TIME",
+		Picture = EIcons.Stopwatch,
+		Value = function(state)
+			local record = state.Record()
+			return if record then record.Seconds else 0
+		end,
+		Format = clockText,
+	},
+}
+
+local function isTutorial(state: Types.TState): boolean
+	local record = state.Record()
+	return record ~= nil and record.TutorialGold ~= nil
+end
+
 local Stats = {}
 
 -- A piece of the column at `y`, `height` tall: it drops in and fades up from `delay`, as every screen's pieces do
@@ -324,7 +370,8 @@ end
 local function card(state: Types.TState, clock: Types.TClock, spec: TCard, delay: number): Frame
 	local countAt = delay + Timing.COUNT_DELAY
 	local landsAt = countAt + Timing.COUNT
-	local subRight = spec.SubRight
+	local sub, subRight, isBest = spec.Sub, spec.SubRight, spec.IsNewBest
+	local bare = if sub then 0 else Layout.BARE_DROP
 	local counted = function(): number
 		return Motion.Out(clock.Since(countAt, Timing.COUNT))
 	end
@@ -350,7 +397,7 @@ local function card(state: Types.TState, clock: Types.TClock, spec: TCard, delay
 		Size = UDim2.fromScale(1, 1),
 		Lettered.Words({
 			AnchorPoint = Vector2.new(0, 0.5),
-			Position = UDim2.fromOffset(Layout.LABEL.X, Layout.LABEL.Y + Layout.LABEL_TEXT / 2),
+			Position = UDim2.fromOffset(Layout.LABEL.X, Layout.LABEL.Y + bare + Layout.LABEL_TEXT / 2),
 			Size = Layout.LABEL_TEXT,
 			Color = spec.Accent,
 			TextXAlignment = Enum.TextXAlignment.Left,
@@ -360,7 +407,7 @@ local function card(state: Types.TState, clock: Types.TClock, spec: TCard, delay
 		Lettered.Words({
 			Name = "Value",
 			AnchorPoint = Vector2.new(0, 0.5),
-			Position = UDim2.fromOffset(Layout.VALUE.X, Layout.VALUE.Y + Layout.VALUE_TEXT / 2),
+			Position = UDim2.fromOffset(Layout.VALUE.X, Layout.VALUE.Y + bare + Layout.VALUE_TEXT / 2),
 			Size = Layout.VALUE_TEXT,
 			Color = spec.Accent,
 			TextXAlignment = Enum.TextXAlignment.Left,
@@ -377,18 +424,20 @@ local function card(state: Types.TState, clock: Types.TClock, spec: TCard, delay
 			}),
 		}),
 		-- Through F: a count in a sentence.
-		Lettered.Words({
-			AnchorPoint = Vector2.new(0, 0.5),
-			Position = UDim2.fromOffset(Layout.SUB.X, Layout.SUB.Y + Layout.SUB_TEXT / 2),
-			Size = Layout.SUB_TEXT,
-			Color = Palette.Lavender,
-			TextXAlignment = Enum.TextXAlignment.Left,
-			IsVerbatim = true,
-			ZIndex = 4,
-			Text = function()
-				return spec.Sub(state)
-			end,
-		}),
+		if sub
+			then Lettered.Words({
+				AnchorPoint = Vector2.new(0, 0.5),
+				Position = UDim2.fromOffset(Layout.SUB.X, Layout.SUB.Y + Layout.SUB_TEXT / 2),
+				Size = Layout.SUB_TEXT,
+				Color = Palette.Lavender,
+				TextXAlignment = Enum.TextXAlignment.Left,
+				IsVerbatim = true,
+				ZIndex = 4,
+				Text = function()
+					return sub(state)
+				end,
+			})
+			else nil,
 		if subRight
 			then Lettered.Words({
 				Name = "SubRight",
@@ -430,11 +479,13 @@ local function card(state: Types.TState, clock: Types.TClock, spec: TCard, delay
 				return clock.Since(landsAt, Timing.SHEEN)
 			end, 5),
 		}),
-		vide.show(function()
-			return spec.IsNewBest(state)
-		end, function()
-			return newBest(state, clock, spec.Accent, landsAt + Timing.BEST_DELAY)
-		end),
+		if isBest
+			then vide.show(function()
+				return isBest(state)
+			end, function()
+				return newBest(state, clock, spec.Accent, landsAt + Timing.BEST_DELAY)
+			end)
+			else nil,
 	})
 end
 
@@ -521,7 +572,7 @@ end
 
 -- The column's sounds: each card coming in and its number landing, NEW BEST stamped on, LOBBY settling.
 function Stats.Score(state: Types.TState, score: uiSounds.TScore)
-	for index, spec in CARDS do
+	for index, spec in if isTutorial(state) then TUTORIAL_CARDS else CARDS do
 		local dealAt = Timing.CARDS_DELAY + (index - 1) * Timing.CARD_STAGGER
 		local landsAt = dealAt + Timing.COUNT_DELAY + Timing.COUNT
 		score.Add(dealAt, function()
@@ -530,7 +581,7 @@ function Stats.Score(state: Types.TState, score: uiSounds.TScore)
 		score.Add(landsAt, function()
 			uiSounds.Play("CountLand", -2)
 		end)
-		if not spec.IsNewBest(state) then continue end
+		if not spec.IsNewBest or not spec.IsNewBest(state) then continue end
 		score.Add(landsAt + Timing.BEST_DELAY + Timing.BEST * 0.5, function()
 			uiSounds.Play("Stamp")
 		end)
@@ -540,15 +591,18 @@ function Stats.Score(state: Types.TState, score: uiSounds.TScore)
 	end)
 end
 
-function Stats.Build(state: Types.TState, clock: Types.TClock, actions: Types.TActions): Frame
-	local cards = table.create(#CARDS)
-	for index, spec in CARDS do
+-- The shadow, MATCH STATS and `specs`' cards. Fewer than the run's four stand down by LOBBY, their title over them.
+local function column(state: Types.TState, clock: Types.TClock, specs: { TCard }): Frame
+	local first = #Layout.CARD_TOPS - #specs
+	local top = Layout.HEADER_Y + Layout.CARD_TOPS[first + 1] - Layout.CARD_TOPS[1]
+	local cards = table.create(#specs)
+	for index, spec in specs do
 		local delay = Timing.CARDS_DELAY + (index - 1) * Timing.CARD_STAGGER
 		cards[index] = dealt(
 			state,
 			clock,
 			`{spec.Name}Card`,
-			Layout.CARD_TOPS[index],
+			Layout.CARD_TOPS[first + index],
 			Layout.CARD_HEIGHT,
 			delay,
 			card(state, clock, spec, delay)
@@ -556,19 +610,18 @@ function Stats.Build(state: Types.TState, clock: Types.TClock, actions: Types.TA
 	end
 
 	return create("Frame")({
-		Name = "Stats",
+		Name = "Column",
 		Size = UDim2.fromScale(1, 1),
 		BackgroundTransparency = 1,
-		ZIndex = 3,
 		Scrim(
 			Vector2.new(
 				Layout.WIDTH + 2 * Layout.SCRIM_REACH.X,
-				Layout.LOBBY_Y + Layout.LOBBY_HEIGHT - Layout.HEADER_Y + 2 * Layout.SCRIM_REACH.Y
+				Layout.LOBBY_Y + Layout.LOBBY_HEIGHT - top + 2 * Layout.SCRIM_REACH.Y
 			),
 			Layout.SCRIM_FEATHER,
 			Layout.SCRIM_STRENGTH,
 			{
-				Position = UDim2.new(1, -Layout.LEFT - Layout.SCRIM_REACH.X, 0, Layout.HEADER_Y - Layout.SCRIM_REACH.Y),
+				Position = UDim2.new(1, -Layout.LEFT - Layout.SCRIM_REACH.X, 0, top - Layout.SCRIM_REACH.Y),
 				ZIndex = 0,
 				GroupTransparency = function()
 					if not state.IsOpen() then return 1 - clock.Shown() end
@@ -576,19 +629,28 @@ function Stats.Build(state: Types.TState, clock: Types.TClock, actions: Types.TA
 				end,
 			}
 		),
-		dealt(
-			state,
-			clock,
-			"Header",
-			Layout.HEADER_Y,
-			Layout.RULE_Y + 1,
-			Timing.HEADER_DELAY,
-			header(state, clock),
-			true
-		),
+		dealt(state, clock, "Header", top, Layout.RULE_Y + 1, Timing.HEADER_DELAY, header(state, clock), true),
 		cards,
+	})
+end
+
+function Stats.Build(state: Types.TState, clock: Types.TClock, actions: Types.TActions): Frame
+	return create("Frame")({
+		Name = "Stats",
+		Size = UDim2.fromScale(1, 1),
+		BackgroundTransparency = 1,
+		ZIndex = 3,
+		vide.show(function()
+			return isTutorial(state)
+		end, function()
+			return column(state, clock, TUTORIAL_CARDS)
+		end, function()
+			return column(state, clock, CARDS)
+		end),
 		create("CanvasGroup")({
 			Name = "LobbyGroup",
+			-- Over the column's shadow, whichever column is up.
+			ZIndex = 2,
 			Position = function()
 				local drop = ScreenMotion.Timing.PIECE_DROP
 					* (1 - Motion.Decelerate(clock.Since(Timing.LOBBY_DELAY, ScreenMotion.Timing.IN)))

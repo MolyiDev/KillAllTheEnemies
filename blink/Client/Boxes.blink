@@ -1,0 +1,8 @@
+-- The box screen's request (BoxesService): open this many of a box. What it costs, what comes out and how many are
+-- opened are the server's. (box id, how many)
+event Open {
+	from: Client,
+	type: Reliable,
+	call: SingleAsync,
+	data: (u8, u8)
+}

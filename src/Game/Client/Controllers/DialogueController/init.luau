@@ -22,7 +22,17 @@ local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClo
 
 local DialogueController = {}
 
+-- Over the scenes' letterboxes and their black (50), under HOLD TO SKIP (60); under the squad screen while that is open
+-- (HudController's DISPLAY_ORDERS), whose rows it would be written across.
+local ORDER = 55
+local UNDER_SQUAD_ORDER = 11
+
+-- Lines said so far: whoever said one knows by it whether another has taken its place.
+DialogueController.LineId = 0
+
 local screen: ScreenGui? = nil
+-- Lines stand over the HUD, no scene up (Begin).
+local isOverHud = false
 local radio: Radio.TRadio? = nil
 local goober: Radio.TPortrait? = nil
 -- Bravo's portraits, made as each first speaks.
@@ -48,13 +58,19 @@ local function step(now: number): boolean
 	local current = radio
 	if not current then return false end
 	local isUp = current.Step(now)
-	if not isUp and screen then screen.Enabled = false end
+	local gui = screen
+	if gui then
+		local order = if isOverHud and hudLine.IsSquadUp then UNDER_SQUAD_ORDER else ORDER
+		if gui.DisplayOrder ~= order then gui.DisplayOrder = order end
+		if not isUp then gui.Enabled = false end
+	end
 	return isUp
 end
 
 -- A scene with its letterbox is up: lines sit in its bottom bar (`bar`, its height as drawn: a share of the screen's);
 -- with `isBare`, none is: they stand over the HUD's Gold counter.
 function DialogueController.Begin(bar: () -> number, isBare: boolean?)
+	isOverHud = isBare == true
 	if radio then radio.SetBar(bar, if isBare then overGold else nil) end
 end
 
@@ -64,9 +80,15 @@ function DialogueController.Goober(text: string, mood: GooberFace.TMood?, hold: 
 	local current = radio
 	if not current or not screen then return end
 	screen.Enabled = true
+	DialogueController.LineId += 1
 	current.Say(text, Goober.NAME, Goober.COLOR, hold, goober, mood)
 	speak.Say("Goober", text)
 	UiClock.Wake(step)
+end
+
+-- Whether a line is up, whoever's.
+function DialogueController.IsSpeaking(): boolean
+	return screen ~= nil and screen.Enabled
 end
 
 -- GOOBER's face as it is drawn while it speaks (a story's spotlight runs its squares from it); its Parent is nil while
@@ -94,6 +116,7 @@ function DialogueController.Bravo(
 		bravo[index] = portrait
 	end
 	screen.Enabled = true
+	DialogueController.LineId += 1
 	current.Say(text, speaker, color, hold, portrait, mood)
 	speak.Say("Bravo", text)
 	UiClock.Wake(step)
@@ -104,6 +127,7 @@ function DialogueController.Say(text: string, speaker: string, color: Color3, ho
 	local current = radio
 	if not current or not screen then return end
 	screen.Enabled = true
+	DialogueController.LineId += 1
 	current.Say(text, speaker, color, hold)
 	-- A voice with no face has no file: the line before stops all the same.
 	speak.Hush()
@@ -136,8 +160,8 @@ DialogueController.OnStart = function()
 	local made = Instance.new("ScreenGui")
 	made.Name = "Dialogue"
 	made.ResetOnSpawn = false
-	-- Over the scenes' letterboxes and their black (50), under HOLD TO SKIP (60), across the whole screen as the bars are.
-	made.DisplayOrder = 55
+	-- Across the whole screen, as the scenes' bars are.
+	made.DisplayOrder = ORDER
 	made.ScreenInsets = Enum.ScreenInsets.None
 	made.Enabled = false
 	local area = Instance.new("Frame")

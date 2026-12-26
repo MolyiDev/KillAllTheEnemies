@@ -17,6 +17,7 @@ local EdgeMarkController = require(script.Parent.Parent.Parent.EdgeMarkControlle
 local EnemiesController = require(script.Parent.Parent.Parent.EnemiesController)
 local CameraController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.CameraController)
 local roofBreak = require(script.Parent.Parent.Parent.Parent.Utils.roofBreak)
+local goalGuide = require(script.Parent.Parent.Parent.Parent.Utils.goalGuide)
 local totemFx = require(script.Parent.Parent.Parent.Parent.Utils.totemFx)
 local fovPunch = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.fovPunch)
 local targetHits = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.targetHits)
@@ -37,6 +38,11 @@ local FALL_LEAN_AXIS = UP:Cross(FALL_SIDE_WAY).Unit
 -- Its screen mark's key, and how far off the camera's focus it shows while on screen.
 local MARK_KEY = "CursedTotem"
 local MARK_FROM = 40
+-- As what the event asks of this player (goalGuide): arrows on the floor to GOAL_STOP studs off it, its beat out
+-- GOAL_RING, until they shoot it.
+local GOAL_STOP = 9
+local GOAL_RING = 14
+local goal = goalGuide.New({ Priority = goalGuide.EPriority.Event, Until = "Struck" })
 -- Its cues, each a clip or a bag of takes under ReplicatedStorage.Sounds.Events, silent until it is there.
 local SOUND_GROUP = "Events"
 
@@ -836,6 +842,7 @@ end
 ServerNetworkEvents.TotemFalling.On(function(at: Vector3, radius: number, seconds: number)
 	local current = newState(at, radius, TimeCore.GameClock + seconds)
 	current.Warning = totemFx.NewWarning(radius)
+	goalGuide.Expect(goal, MARK_KEY, at)
 	current.Roof = roofBreak.New(at, Tune.ROOF_TALL, Tune.ROOF_RADIUS, Tune.ROOF_KINDS)
 	-- Its start's call, heard flat by everybody (not at its crater): with every event's call.
 	if seconds >= Tune.WARN_HEARD then SoundsCore.PlayFlatNamed(SOUND_GROUP, "TotemCall") end
@@ -856,6 +863,7 @@ ServerNetworkEvents.TotemLanded.On(function(instanceId: number, at: Vector3, rai
 	bar.SinksAt = TimeCore.GameClock + sinksIn
 	bar.Outcome = -1
 	bar.Paid = 0
+	goalGuide.Stand(goal, MARK_KEY, at, GOAL_STOP, GOAL_RING, at + UP * totemFx.MIDDLE_UP)
 end)
 
 ServerNetworkEvents.TotemRaised.On(function(instanceId: number, ids: { number }, raiseIn: number)
@@ -919,6 +927,7 @@ ServerNetworkEvents.TotemEnded.On(function(_, outcome: number, at: Vector3, paid
 		MARK_KEY,
 		if outcome == EOutcome.Broken then "Done" elseif outcome == EOutcome.Sank then "Lost" else "Gone"
 	)
+	goalGuide.Drop(goal, MARK_KEY, outcome == EOutcome.Broken)
 	finish(outcome, at)
 	-- Its prize out of the broken totem, held back from the HUD's Gold until the coins land.
 	if outcome == EOutcome.Broken and paid > 0 then
@@ -928,9 +937,10 @@ ServerNetworkEvents.TotemEnded.On(function(_, outcome: number, at: Vector3, paid
 end)
 
 -- A blow on it: jolted along the blow, its glow heated toward white, a twinkle where it landed.
-local function struck(bodyId: number, at: Vector3)
+local function struck(bodyId: number, attackerId: number, at: Vector3)
 	local current = state
 	if not current or current.InstanceId ~= bodyId or not current.IsDown then return end
+	goalGuide.Struck(goal, MARK_KEY, attackerId)
 	local camera = Workspace.CurrentCamera
 	local away = if camera then at - camera.CFrame.Position else Vector3.xAxis
 	away = Vector3.new(away.X, 0, away.Z)
@@ -941,8 +951,8 @@ local function struck(bodyId: number, at: Vector3)
 	totemFx.Hit(at)
 end
 
-targetHits.Damaged:Connect(function(bodyId: number, _, _, chest: Vector3)
-	struck(bodyId, chest)
+targetHits.Damaged:Connect(function(bodyId: number, attackerId: number, _, chest: Vector3)
+	struck(bodyId, attackerId, chest)
 end)
 -- One of its monsters going (killed, or crumbling with it): the curse let out of it.
 targetHits.Killed:Connect(function(bodyId: number, _, _, _, chest: Vector3)

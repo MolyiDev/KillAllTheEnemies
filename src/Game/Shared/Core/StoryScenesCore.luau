@@ -69,7 +69,30 @@ local SCENES: { [number]: TScene } = table.freeze({
 		EndsAt = CFrame.new(0.2547, 0, -0.7355, 0, -0.017452, 0, 0.999848),
 	}),
 	[EStoryScenes.BrokenEnding] = table.freeze({ Name = "BrokenEnding", Kind = "Ending", Seconds = 8.8 }),
-	[EStoryScenes.CrystalOpening] = table.freeze({ Name = "CrystalOpening", Kind = "Opening", Seconds = 8.4 }),
+	[EStoryScenes.CrystalOpening] = table.freeze({
+		Name = "CrystalOpening",
+		Kind = "Opening",
+		Seconds = 19.4,
+		-- As BrokenOpening's: its data's Dead, as far as each has walked, and its Pods.
+		Stands = table.freeze({
+			{ At = Vector3.new(4.9, 0, 19.5) },
+			{ At = Vector3.new(-0.1, 0, 26.9) },
+			{ At = Vector3.new(11.8, 0, 18.9) },
+			{ At = Vector3.new(6.7, 0, 27.9) },
+			{ At = Vector3.new(0.3, 0, 34.5) },
+			{ At = Vector3.new(18, 0, 21.8) },
+			{ At = Vector3.new(13.6, 0, 25.9) },
+			{ At = Vector3.new(6.9, 0, 36.3) },
+			{ At = Vector3.new(15.2, 0, 33.3) },
+			{ At = Vector3.new(9.8, 0, 23.5) },
+		}),
+		Pods = table.freeze({
+			CFrame.new(3, 0, -8.5, 0, -0.579658, 0, 0.81486),
+			CFrame.new(-28.2, 0, 9.9, 0, 0.954408, 0, 0.298506),
+			CFrame.new(17.8, 0, -9.6, 0, -0.731334, 0, 0.68202),
+			CFrame.new(-33.4, 0, 23.8, 0, 0.99232, 0, 0.1237),
+		}),
+	}) :: any,
 	[EStoryScenes.CrystalEntrance] = table.freeze({
 		Name = "CrystalEntrance",
 		Kind = "Entrance",

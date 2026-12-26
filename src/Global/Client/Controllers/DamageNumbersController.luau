@@ -9,14 +9,17 @@ local RunService = game:GetService("RunService")
 local StarterPlayer = game:GetService("StarterPlayer")
 local Workspace = game:GetService("Workspace")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
+local vide = require(ReplicatedStorage.Packages.vide)
 local CharacterController = require(script.Parent.CharacterController)
 local GraphicsQualityController = require(script.Parent.GraphicsQualityController)
 local WeaponController = require(script.Parent.WeaponController)
 local targetHits = require(script.Parent.Parent.Utils.targetHits)
+local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local UiFade = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiFade)
 local frameLabel = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.frameLabel)
+local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 
 local LocalPlayer = Players.LocalPlayer
 local Camera = Workspace.CurrentCamera
@@ -69,6 +72,9 @@ local Tune = table.freeze({
 	FAR_SCALE = 0.72,
 	-- After the kill's number, so the eye reads the blow, then the pay.
 	GOLD_DELAY = 0.12,
+	-- The Gem before Gems' number: its longer side against the letters' size, and the px between them.
+	LEAD = 1.2,
+	LEAD_GAP = 4,
 	GOLD_LIFT = Vector3.new(0, 2.5, 0),
 	-- Above the chest the number was aimed at, so it starts clear of the head.
 	DAMAGE_LIFT = Vector3.new(0, 1.6, 0),
@@ -263,6 +269,11 @@ type TPopup = {
 	Stacks: number,
 	Drift: number,
 	TiltDeg: number,
+	-- The Gem before a Gems number, its pictures (faded with the text) and the room beside the text it stands in: made the
+	-- first time the popup is one.
+	Lead: Frame?,
+	LeadArt: { ImageLabel },
+	Room: UIPadding?,
 	-- What the label's Rotation and its text and stroke Transparency were last written to: both hold still between the
 	-- punch and the fade, and an unchanged write is still a reflection call (performance/optimization-2026-11-26).
 	ShownRotation: number,
@@ -338,6 +349,9 @@ local function newPopup(): TPopup
 		PunchFrom = 1,
 		Amount = 0,
 		Word = nil,
+		Lead = nil,
+		LeadArt = {},
+		Room = nil,
 		Stacks = 0,
 		Drift = 0,
 		TiltDeg = 0,
@@ -366,12 +380,56 @@ local function setText(popup: TPopup)
 	local amount = formatAmount(popup.Amount)
 	popup.Label.Text = if popup.Style == Styles.Gold
 		then `+${amount}`
-		elseif popup.Style == Styles.Gems then Translate.F("+{amount} GEMS", { amount = amount })
+		elseif popup.Style == Styles.Gems then `+{amount}`
 		else amount
+end
+
+-- The Gem on `popup`'s left, or gone from it: a popup is any number in turn, and only a treasure's is ever Gems. The room
+-- is the label's padding, so picture and number are centred as one.
+local function setLead(popup: TPopup, isShown: boolean)
+	local lead, room = popup.Lead, popup.Room
+	if not isShown then
+		if lead and room and lead.Visible then
+			lead.Visible = false
+			room.PaddingLeft = UDim.new()
+		end
+		return
+	end
+	if not lead or not room then
+		-- Lettered as beside every other amount, in a root of its own: its derives want a scope. Never unmounted, as the
+		-- popup is used again all session.
+		local made: Frame
+		vide.root(function()
+			made = Lettered.Picture({
+				Name = "Lead",
+				Picture = EIcons.Gem,
+				Longest = Styles.Gems.TextSize * Tune.LEAD,
+				LetterSize = Styles.Gems.TextSize,
+				Weight = Lettered.GLYPH_WEIGHT,
+				Color = Theme.Color.Gem,
+				AnchorPoint = Vector2.new(1, 0.5),
+				Position = UDim2.new(0, -Tune.LEAD_GAP, 0.5, 0),
+				Parent = popup.Label,
+			})
+		end)
+		local art = {}
+		for _, piece in made:GetDescendants() do
+			if not piece:IsA("ImageLabel") then continue end
+			piece.ImageTransparency = popup.ShownTransparency
+			table.insert(art, piece)
+		end
+		local padding = Instance.new("UIPadding")
+		padding.Parent = popup.Label
+		popup.Lead, popup.LeadArt, popup.Room = made, art, padding
+		lead, room = made, padding
+	end
+	(lead :: Frame).Visible = true
+	(room :: UIPadding).PaddingLeft = UDim.new(0, (lead :: Frame).Size.X.Offset + Tune.LEAD_GAP)
 end
 
 local function applyStyle(popup: TPopup, style: TStyle)
 	popup.Style = style
+	setLead(popup, style == Styles.Gems)
 	local label = popup.Label
 	label.TextSize = style.TextSize
 	label.ZIndex = style.ZIndex
@@ -626,6 +684,9 @@ local function update(dt: number)
 			popup.ShownTransparency = transparency
 			label.TextTransparency = transparency
 			popup.Stroke.Transparency = transparency
+			for _, piece in popup.LeadArt do
+				piece.ImageTransparency = transparency
+			end
 		end
 		if not label.Visible then label.Visible = true end
 	end

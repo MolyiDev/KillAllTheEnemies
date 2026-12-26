@@ -34,8 +34,8 @@ local Tune = table.freeze({
 	STEP_SPEED = 14,
 	-- Up to pace over this long.
 	PACE_IN = 0.5,
-	-- The film's sound (Assets/sounds/Review/TRexStory/scenes.py, `bed`): two falls, come in from HEARD_FROM on, no legs
-	-- and no brakes; the two farther landings under the near ones, one settling.
+	-- The film's sound (Assets/sounds/Review/TRexStory/scenes.py, `bed`): two falls, come in from HEARD_FROM on (or the
+	-- pod's own HeardFrom), no legs and no brakes; the two farther landings under the near ones, one settling.
 	FALLS_HEARD = 2,
 	HEARD_FROM = 4.25,
 	HEARD_IN = 0.35,
@@ -180,7 +180,7 @@ function Arrivals.Begin(arrivals: TArrivals, stage: CFrame, t: number, frames: {
 			Fall = nil,
 			FallVolume = 0,
 			IsFallAsked = i > Tune.FALLS_HEARD,
-			HeardFrom = Tune.HEARD_FROM,
+			HeardFrom = one.HeardFrom or Tune.HEARD_FROM,
 		})
 	end
 	-- With those heard in the film not there, the first that comes is.
@@ -275,6 +275,11 @@ function Arrivals.Step(arrivals: TArrivals, t: number, dt: number)
 	for _, pod in arrivals.Pods do
 		dropPodShow.Step(pod.Pod, t, dt)
 		local rider = pod.Rider
+		-- They left the server under the scene: their pod comes down empty.
+		if rider and rider.Player and not rider.Player.Parent then
+			Riders.Destroy(rider)
+			pod.Rider, rider = nil, nil
+		end
 		-- Its door stays shut to the scene's end.
 		if rider then Riders.ComeDown(rider, t - pod.Pod.LandAt, pod.Pod.Frame, pod.Pod.IsShown) end
 		stepFall(pod, t)

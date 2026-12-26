@@ -1,8 +1,9 @@
 --!nonstrict
 -- The Mutation Lab's part of a match on this player's screen: the shards a kill dropped for them (Mutation.EnergyDropped),
 -- each its type's model popping out of the body, hanging and pulled into the player as a coin is (shardDrops), a chip
--- beside the Gold counter counting it as it lands; and the potions they drank as the run started (Mutation.Drunk), on a
--- banner over the counter. Both are placed from the counter (HudController/Gold) and drawn at the HUD's scale.
+-- beside the Gold counter counting it as it lands; and the potions they drank as the run started (Mutation.Drunk) or at
+-- the trader's (ShowDrunk), on a card over the counter (PotionCard). Both are placed from the counter (HudController/Gold)
+-- and drawn at the HUD's scale.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -13,6 +14,7 @@ local vide = require(ReplicatedStorage.Packages.vide)
 local NetworkMeta = require(StarterPlayer.StarterPlayerScripts.GlobalClient.NetworkMeta)
 local SettingsController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.SettingsController)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
+local Kept = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Kept)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
@@ -23,14 +25,15 @@ local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
 local PotionsCore = require(ReplicatedStorage.GlobalShared.Core.PotionsCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
-local ERarities = require(ReplicatedStorage.Types.Enums.ERarities)
 local frameLabel = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.frameLabel)
 local hudLine = require(script.Parent.Parent.Utils.hudLine)
 local shardDrops = require(script.Parent.Parent.Utils.shardDrops)
 local Gold = require(script.Parent.HudController.Gold)
+local PotionCard = require(script.PotionCard)
 local TCharacter = require(ReplicatedStorage.Types.TCharacter)
 -- By the StarterPlayer path: the copy SettingsController writes.
 local rewardFlights = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.rewardFlights)
+local uiSounds = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.uiSounds)
 
 local ServerNetworkMutation = NetworkMeta.Server.Mutation
 local LocalPlayer = Players.LocalPlayer
@@ -56,16 +59,11 @@ local Layout = table.freeze({
 	-- The picture's middle in from the chip's left: where a shard lands.
 	CHIP_PICTURE_X = 32,
 	CHIP_TEXT = 22,
-	-- How far over the screen's bottom the banner ends: over the Gold counter, as a line said over the HUD does.
-	BANNER_BOTTOM = Gold.HEIGHT + hudLine.OVER_GOLD,
-	ROW = 64,
-	-- Effects go two to a line; a potion of a boss's shards (three or four) takes this much more for its second line.
-	EFFECT_LINE = 24,
-	EFFECT_TEXT = 20,
-	NAME_TEXT = 22,
-	TITLE_TEXT = 24,
-	BANNER_WIDTH = 720,
-	BOTTLE = 48,
+	-- How far over the screen's bottom the potions' card ends: over the Gold counter, as a line said over the HUD does (over
+	-- first person's health bar too: hudLine.Raised), clear of the glow round it, and OVER_LINE over a line that comes in
+	-- while it is up.
+	CARD_BOTTOM = Gold.HEIGHT + hudLine.OVER_GOLD + 18,
+	OVER_LINE = 16,
 	-- Room round a panel inside the group that fades it, for its glow and brackets (a CanvasGroup clips).
 	MARGIN = 64,
 })
@@ -76,35 +74,39 @@ local Timing = table.freeze({
 	CHIP_IN = 0.2,
 	CHIP_OUT = 0.3,
 	PUNCH = 0.25,
-	-- The banner: in, held, out; its rows land one after another.
-	BANNER = 5,
-	BANNER_IN = 0.3,
-	BANNER_OUT = 0.35,
-	ROW_STAGGER = 0.18,
+	-- The longest the potions' card waits for its pictures.
+	WARM = 1.5,
 })
 
--- The banner over what was drunk as the run started.
-local MATCH_TITLE = Translate.Mark("POTIONS ACTIVE THIS MATCH")
+-- How long what was drunk as the run started lasts, on its card.
+local ALL_MATCH = Translate.Mark("ALL MATCH")
 
 local MutationController = {}
 
 local scale = source(1)
--- Seconds on screen: it stands still while the chip and the banner are hidden (isUp), so a drop or a potion landing
+-- Seconds on screen: it stands still while the chip and the card are hidden (isUp), so a drop or a potion landing
 -- under the upgrade cards waits for them to go instead of running out unseen.
 local clock = 0
 local now = source(clock)
 local motionUntil = -math.huge
--- Sounds of drops and potions that landed while hidden, by name, played as the chip and the banner come back (voice).
+-- Sounds of drops that landed while hidden, by name, played as the chip comes back (voice).
 local heldSounds: { [string]: boolean } = {}
 -- The chip: the kind on it, how many in a row, the last drop's stamp and the first's.
 local chipKind = source(0)
 local chipCount = source(0)
 local chipAt = source(-math.huge)
 local chipStartedAt = source(-math.huge)
--- The banner: what was drunk ({ Recipe, Rarity }) and when.
-local drunk = source({} :: { { Recipe: number, Rarity: number } })
-local drunkAt = source(-math.huge)
-local drunkTitle = source(MATCH_TITLE)
+-- The potions' card: what it tells, when it came and how many seconds after that it leaves.
+local cardPlan = source(PotionCard.NOTHING)
+local cardAt = source(-math.huge)
+local cardLeaveAt = source(0)
+-- What it tells next, one at a time, once the line and the toast that stand in its place have gone and its pictures are ready.
+type TWaiting = { Told: PotionCard.TTold, AskedAt: number, Held: { ImageLabel } }
+local waiting: { TWaiting } = {}
+-- Where the waiting one's pictures and the card's own are held (PotionCard.Hold), and the card's.
+local holder: Frame? = nil
+local cardHeld: { ImageLabel } = {}
+local cardSounds = uiSounds.NewScore()
 
 -- The player's body, which the shards fly into.
 local selfRoot: BasePart? = nil
@@ -121,21 +123,14 @@ local function isUp(): boolean
 	return not SettingsController.IsOpen() and UiFade.IsUp()
 end
 
--- `name`'s sound now, or as the chip and the banner come back if hidden: a sound is heard with what it voices, once
--- however many drops landed meanwhile.
+-- `name`'s sound now, or as the chip comes back if hidden: a sound is heard with what it voices, once however many drops
+-- landed meanwhile.
 local function voice(name: string)
 	if isUp() then
 		SoundsCore.PlayUINamed("UI.Mutation", name)
 	else
 		heldSounds[name] = true
 	end
-end
-
-local function rarityOf(rarity: number)
-	for name, value in ERarities do
-		if value == rarity then return Theme.Rarities[name] end
-	end
-	return Theme.Rarities.Common
 end
 
 -- A panel fading as a whole, body and all: the group stands MARGIN out round its holder, so the panel's glow and
@@ -247,165 +242,18 @@ local function chip(): Frame
 	})
 end
 
--- A potion's effects as the banner words them, two to a line.
-local function effectLines(entry: { Recipe: number, Rarity: number }): { string }
-	local recipe = DataCore.Potions.ById[entry.Recipe]
-	if not recipe then return {} end
-	local effects = PotionsCore.Effects(recipe, entry.Rarity)
-	local described = table.create(#effects)
-	for index, effect in effects do
-		described[index] = PotionsCore.Describe(effect, Translate.T)
-	end
-
-	return PotionsCore.TwoToALine(described)
-end
-
--- A row's height for `lineCount` lines of effects: one in ROW, each further one EFFECT_LINE more.
-local function rowHeight(lineCount: number): number
-	return Layout.ROW + Layout.EFFECT_LINE * math.max(lineCount - 1, 0)
-end
-
-local function banner(): Frame
-	local elapsed = derive(function(): number
-		return math.min(now() - drunkAt(), Timing.BANNER)
-	end)
-	local shown = derive(function(): number
-		local at = elapsed()
-		if at >= Timing.BANNER then return 0 end
-		local coming = Motion.Decelerate(math.clamp(at / Timing.BANNER_IN, 0, 1))
-		local going = 1 - Motion.Accelerate(Progress(at, Timing.BANNER - Timing.BANNER_OUT, Timing.BANNER_OUT))
-		return math.min(coming, going)
-	end)
-	-- Each row's effect lines, each row's top in the panel, and the panel's height under the last.
-	local rowLines = derive(function(): { { string } }
-		local list = {}
-		for index, entry in drunk() do
-			list[index] = effectLines(entry)
-		end
-		return list
-	end)
-	local tops = derive(function(): { number }
-		local list = {}
-		local at = 44
-		for index, lines in rowLines() do
-			list[index] = at
-			at += rowHeight(#lines)
-		end
-		list[#list + 1] = at
-		return list
-	end)
-	local height = derive(function(): number
-		local list = tops()
-		return list[#list] + 2
-	end)
-
-	return create("Frame")({
-		Name = "Drunk",
-		AnchorPoint = Vector2.new(0.5, 1),
-		Position = function()
-			return UDim2.new(0.5, 0, 1, math.round(20 * (1 - shown())) - Layout.BANNER_BOTTOM)
+local function card(): Frame
+	return PotionCard.Build({
+		Clock = now,
+		At = cardAt,
+		Plan = cardPlan,
+		LeaveAt = cardLeaveAt,
+		Bottom = function(): number
+			-- Read off its own clock, which runs all the while it is up.
+			now()
+			local bottom = Layout.CARD_BOTTOM + hudLine.Raised
+			return math.round(bottom + hudLine.RoomAt(UiClock.Now(), bottom, Layout.OVER_LINE))
 		end,
-		Size = function()
-			return UDim2.fromOffset(Layout.BANNER_WIDTH, height())
-		end,
-		BackgroundTransparency = 1,
-		Visible = function()
-			return shown() > 0.01
-		end,
-		create("UIScale")({
-			Scale = function()
-				return 0.9 + 0.1 * shown()
-			end,
-		}),
-		fading(
-			shown,
-			Components.Panel({ Brackets = true, HasInsetLine = false }, {
-				Position = UDim2.fromOffset(Layout.MARGIN, Layout.MARGIN),
-				Size = UDim2.new(1, -Layout.MARGIN * 2, 1, -Layout.MARGIN * 2),
-				create("TextLabel")({
-					Position = UDim2.fromOffset(20, 14),
-					Size = UDim2.new(1, -40, 0, Layout.TITLE_TEXT),
-					BackgroundTransparency = 1,
-					FontFace = Font.Display,
-					TextSize = Layout.TITLE_TEXT,
-					TextXAlignment = Enum.TextXAlignment.Left,
-					TextColor3 = Palette.Gold,
-					Text = drunkTitle,
-					ZIndex = 3,
-				}),
-				vide.indexes(drunk, function(entry: () -> { Recipe: number, Rarity: number }, index: number)
-					local landed = derive(function(): number
-						return Motion.Decelerate(
-							Progress(elapsed(), Timing.BANNER_IN + Timing.ROW_STAGGER * (index - 1), 0.3)
-						)
-					end)
-					local look = derive(function()
-						return rarityOf(entry().Rarity)
-					end)
-					local alpha = function(): number
-						return 1 - landed()
-					end
-					local lines = derive(function(): { string }
-						return rowLines()[index] or {}
-					end)
-					return create("Frame")({
-						Name = `Row{index}`,
-						Position = function()
-							return UDim2.fromOffset(20 + math.round(30 * (1 - landed())), tops()[index] or 44)
-						end,
-						Size = function()
-							return UDim2.new(1, -40, 0, rowHeight(#lines()) - 6)
-						end,
-						BackgroundTransparency = 1,
-						ZIndex = 3,
-						Components.Picture(function()
-							return PotionsCore.Picture(entry().Recipe)
-						end, {
-							AnchorPoint = Vector2.new(0.5, 0.5),
-							Position = UDim2.fromOffset(Layout.BOTTLE / 2, (Layout.ROW - 6) / 2),
-							Size = Components.PictureBox(Layout.BOTTLE),
-							ImageTransparency = alpha,
-						}),
-						create("TextLabel")({
-							Position = UDim2.fromOffset(Layout.BOTTLE + 14, 4),
-							Size = UDim2.new(1, -Layout.BOTTLE - 14, 0, Layout.NAME_TEXT),
-							BackgroundTransparency = 1,
-							FontFace = Font.Display,
-							TextSize = Layout.NAME_TEXT,
-							TextXAlignment = Enum.TextXAlignment.Left,
-							TextColor3 = function()
-								return look().Accent
-							end,
-							TextTransparency = alpha,
-							AutoLocalize = false,
-							Text = function()
-								local recipe = DataCore.Potions.ById[entry().Recipe]
-								if not recipe then return "" end
-								return `{Translate.T(string.upper(recipe.Name))}  ·  {Translate.T(look().Text)}`
-							end,
-						}),
-						create("TextLabel")({
-							Position = UDim2.fromOffset(Layout.BOTTLE + 14, 30),
-							Size = function()
-								return UDim2.new(1, -Layout.BOTTLE - 14, 0, rowHeight(#lines()) - 36)
-							end,
-							BackgroundTransparency = 1,
-							FontFace = Font.DisplayBold,
-							TextSize = Layout.EFFECT_TEXT,
-							TextXAlignment = Enum.TextXAlignment.Left,
-							TextColor3 = Palette.White,
-							TextTransparency = alpha,
-							TextYAlignment = Enum.TextYAlignment.Top,
-							LineHeight = Layout.EFFECT_LINE / Layout.EFFECT_TEXT,
-							AutoLocalize = false,
-							Text = function()
-								return table.concat(lines(), "\n")
-							end,
-						}),
-					})
-				end),
-			})
-		),
 	})
 end
 
@@ -442,7 +290,42 @@ local function throwDropped()
 	table.clear(dropped)
 end
 
+-- The card told to go (hudLine.IsBannerCut), and the next one waiting brought in once its place is free.
+local function stepCard()
+	local since = clock - cardAt()
+	hudLine.IsBannerUp = since < cardLeaveAt() + PotionCard.LEAVE
+	if hudLine.IsBannerUp and hudLine.IsBannerCut and since < cardLeaveAt() then
+		cardLeaveAt(since)
+		cardSounds.Clear()
+	end
+	hudLine.IsBannerCut = false
+	if not hudLine.IsBannerUp and cardHeld[1] then PotionCard.LetGo(cardHeld) end
+	local first = waiting[1]
+	if not first or hudLine.IsBannerUp or hudLine.IsUp() or UiClock.Now() < hudLine.ToastUntil then return end
+	-- Its pictures are asked for as its turn comes, on a HUD that is drawn.
+	if not first.Held[1] and holder then
+		first.Held = PotionCard.Hold(first.Told, holder)
+		first.AskedAt = UiClock.Now()
+	end
+	if not PotionCard.IsReady(first.Held) and UiClock.Now() - first.AskedAt < Timing.WARM then return end
+
+	table.remove(waiting, 1)
+	cardHeld = first.Held
+	local plan = PotionCard.Plan(first.Told, scale())
+	if not plan then return end
+	hudLine.IsBannerUp = true
+	vide.batch(function()
+		cardPlan(plan)
+		cardLeaveAt(plan.LeaveAt)
+		cardAt(clock)
+	end)
+	stir(plan.LeaveAt + PotionCard.LEAVE + 0.1)
+	cardSounds.Clear()
+	PotionCard.AddSounds(cardSounds, plan, clock)
+end
+
 MutationController.OnStart = function()
+	holder = create("Frame")({ Name = "Held", BackgroundTransparency = 1 }) :: Frame
 	vide.mount(function()
 		return create("ScreenGui")({
 			Name = "Mutation",
@@ -461,19 +344,26 @@ MutationController.OnStart = function()
 					end,
 					BackgroundTransparency = 1,
 					create("UIScale")({ Scale = scale }),
+					holder,
 					chip(),
-					banner(),
+					-- Built once the loading screen has lifted, or as the first potion is told.
+					Kept.Later(card, function(): boolean
+						return cardAt() > -math.huge
+					end),
 				}),
 			}),
 		})
 	end, LocalPlayer:WaitForChild("PlayerGui"))
 
-	-- The chip's and the banner's clock runs only while one is up, and on screen.
+	-- The chip's and the card's clock runs only while one is up, and on screen.
 	RunService.PreRender:Connect(frameLabel("MutationController", function(dt: number)
 		-- The shards are in the world: they fly whatever the HUD is doing, at the match's speed.
 		if #dropped > 0 then throwDropped() end
 		shardDrops.Step(dt * TimeCore.TimeScale, if rewardFlights.IsShown then selfRoot else nil, land)
 		if not isUp() then return end
+		-- As the HUD reads its own: it follows the device in hand too, not the screen alone. The card is measured at it.
+		if waiting[1] or clock < motionUntil then scale(Theme.HudScale(Workspace.CurrentCamera.ViewportSize.Y)) end
+		stepCard()
 		if next(heldSounds) then
 			for name in heldSounds do
 				SoundsCore.PlayUINamed("UI.Mutation", name)
@@ -482,11 +372,10 @@ MutationController.OnStart = function()
 		end
 		if clock >= motionUntil then return end
 
-		-- Read while something is up, as the HUD reads its own: it follows the device in hand too, not the screen alone.
-		scale(Theme.HudScale(Workspace.CurrentCamera.ViewportSize.Y))
 		local step = math.min(dt, UiClock.MAX_STEP)
 		clock += step
 		now(clock)
+		cardSounds.Step(clock)
 	end))
 end
 
@@ -507,19 +396,21 @@ ServerNetworkMutation.EnergyDropped.On(function(shardId: number, at: Vector3)
 	dropped[#dropped + 1] = { Type = shardId, At = at }
 end)
 
-local function showBanner(list: { { Recipe: number, Rarity: number } }, title: string)
-	vide.batch(function()
-		drunkTitle(title)
-		drunk(list)
-		drunkAt(clock)
-	end)
-	stir(Timing.BANNER + 0.1)
-	voice("Potions")
+-- `told` on the card, with what still waits and lasts as long.
+local function show(told: PotionCard.TTold)
+	local last = waiting[#waiting]
+	if last and last.Told.Lasts == told.Lasts then
+		table.move(told.List, 1, #told.List, #last.Told.List + 1, last.Told.List)
+		PotionCard.LetGo(last.Held)
+	else
+		table.insert(waiting, { Told = told, AskedAt = 0, Held = {} })
+	end
 end
 
--- One potion drunk during the run (the trader's, StallController), under `title` (source words).
-function MutationController.ShowDrunk(recipeId: number, rarity: number, title: string)
-	showBanner({ { Recipe = recipeId, Rarity = rarity } }, title)
+-- One potion drunk in the world during the run (the trader's, StallController), as it takes hold; `lasts`: how long
+-- (source words).
+function MutationController.ShowDrunk(recipeId: number, rarity: number, lasts: string)
+	show({ List = { { Recipe = recipeId, Rarity = rarity } }, Lasts = lasts, IsFromHand = true })
 end
 
 ServerNetworkMutation.Drunk.On(function(recipeIds: { number }, rarities: { number })
@@ -527,7 +418,7 @@ ServerNetworkMutation.Drunk.On(function(recipeIds: { number }, rarities: { numbe
 	for index, recipeId in recipeIds do
 		list[index] = { Recipe = recipeId, Rarity = rarities[index] }
 	end
-	showBanner(list, MATCH_TITLE)
+	show({ List = list, Lasts = ALL_MATCH, IsFromHand = false })
 end)
 
 return Ignis.Register(MutationController)

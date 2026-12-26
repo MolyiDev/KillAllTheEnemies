@@ -13,8 +13,8 @@ local speak = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Radio.s
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local TypedLine = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TypedLine)
-local Pieces = require(script.Parent.Pieces)
 local Timing = require(script.Parent.Timing)
+local burstPieces = require(script.Parent.Parent.Parent.Utils.burstPieces)
 
 local create = vide.create
 local Progress = Motion.Progress
@@ -248,7 +248,7 @@ function ComebackGoober.Build(spec: {
 					ZIndex = 30,
 				}),
 			}),
-			Pieces.Burst({
+			burstPieces.Burst({
 				Since = taken,
 				At = Taken.OFF + 2 * Taken.OFF_STEP,
 				Center = at,

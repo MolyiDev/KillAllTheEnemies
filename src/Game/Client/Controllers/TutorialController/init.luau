@@ -33,6 +33,7 @@ local meteorFx = require(script.Parent.Parent.Utils.meteorFx)
 local siegeFx = require(script.Parent.Parent.Utils.siegeFx)
 local bravoSquad = require(script.Parent.Parent.Utils.bravoSquad)
 local sceneBar = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Radio.sceneBar)
+local raiseShard = require(script.Parent.Parent.Utils.raiseShard)
 local storyRun = require(script.Parent.Parent.Utils.storyRun)
 local tutorialPrompt = require(script.Parent.Parent.Utils.tutorialPrompt)
 local Pad = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Pad)
@@ -45,6 +46,8 @@ local warmAssets = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.
 local domeFx = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.domeFx)
 local upgradePodFx = require(script.Parent.Parent.Utils.upgradePodFx)
 -- Through PlayerScripts, the copies that run.
+local BossController = require(script.Parent.BossController)
+local BossIntroController = require(script.Parent.BossIntroController)
 local AbilityController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.AbilityController)
 local Cues = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.AbilityController.Cues)
 local DamageNumbersController =
@@ -55,6 +58,7 @@ local KeybindsController = require(Players.LocalPlayer.PlayerScripts.GlobalClien
 local MusicController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.MusicController)
 local WeaponController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.WeaponController)
 local frameLabel = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.frameLabel)
+local thrownPieces = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.thrownPieces)
 local uiSounds = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.uiSounds)
 local AbilitiesCore = require(ReplicatedStorage.GlobalShared.Core.AbilitiesCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
@@ -62,6 +66,7 @@ local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
 local BossesCore = require(ReplicatedStorage.Shared.Core.BossesCore)
 local PodCore = require(ReplicatedStorage.Shared.Core.PodCore)
 local TutorialCore = require(ReplicatedStorage.Shared.Core.TutorialCore)
+local EEnemiesIds = require(ReplicatedStorage.Types.Enums.Data.EEnemiesIds)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local EKeybinds = require(ReplicatedStorage.Types.Enums.EKeybinds)
 local EKeybindsPlatform = require(ReplicatedStorage.Types.Enums.EKeybindsPlatform)
@@ -234,6 +239,8 @@ type TStory = {
 	-- there, never before), and whether GOOBER's line over the prompt is still up.
 	IsCast: boolean,
 	IsReadySaid: boolean,
+	-- Held to skip after the Cannon's press: nothing more of the story is shown but the escape's results.
+	IsSkipped: boolean,
 	-- `tutorial scene <n>`'s scene the story started at (0 from the start): at the Cannon's, it is called as its prompt
 	-- comes up.
 	JumpTo: number,
@@ -349,6 +356,14 @@ local function castCannon(run: TStory)
 	ClientNetworkCutscenes.TutorialBeat.Fire(EBeats.Cannon)
 end
 
+-- The Cannon's scene goes on from its press, to be skipped from there. False with no scene up.
+local function pressMoment(run: TStory): boolean
+	return StationController.PressMoment(function()
+		run.IsSkipped = true
+		table.clear(run.Later)
+	end)
+end
+
 -- The Cannon called under the charge (the press, or for them in the end): the scene goes on to the
 -- hands and is cast as the thumb comes down on the button (its "Press" beat), so nothing of it is heard before; with no
 -- scene up, cast at once.
@@ -362,7 +377,7 @@ local function pressCannon(run: TStory)
 	-- let down the ability's own path: that sends it at once and plays its call ahead (CastAhead), before the thumb.
 	local slot = AbilityController.Slots[ultimateSlot()]
 	if slot then slot.UsedAt = os.clock() end
-	if not StationController.PressMoment() then castCannon(run) end
+	if not pressMoment(run) then castCannon(run) end
 end
 
 -- The commander's ultimate is the story's: under the charge the press is the scene's (the server casts it); before,
@@ -833,8 +848,8 @@ local function onCannon(run: TStory, at: Vector3)
 	if prompt then prompt.Done() end
 	clearPrompt(run)
 	quietReady(run)
-	if StationController.PressMoment() then return end
-	if cannonScene(run, if run.Rex.Magnitude > 0 then run.Rex else at) then StationController.PressMoment() end
+	if pressMoment(run) then return end
+	if cannonScene(run, if run.Rex.Magnitude > 0 then run.Rex else at) then pressMoment(run) end
 end
 
 -- The shard thrown out of his armor on an arc, spinning, straight to the commander: into the hand the Cannon's scene
@@ -907,7 +922,7 @@ local function onEscape(run: TStory, at: Vector3, door: Vector3)
 		or if door.Magnitude > 0 then CFrame.lookAt(at, Vector3.new(door.X, at.Y, door.Z)) else CFrame.new(at)
 	-- No T-Rex killed (`tutorial scene` at the escape): his remains laid by the pod all the same, so its last scene has
 	-- them to look at.
-	if not fossilHeap.Laid() then fossilHeap.Lay(Remains.Beside(frame)) end
+	if not run.IsSkipped and not fossilHeap.Laid() then fossilHeap.Lay(Remains.Beside(frame)) end
 	local isPlaying = StationController.Escape(frame, function(text: string, hold: number?)
 		say(text, hold, "Tender")
 	end, function(beat: string)
@@ -921,6 +936,14 @@ local function onEscape(run: TStory, at: Vector3, door: Vector3)
 			run.CloseResults = Screens.Results()
 		end
 	end, run.PodDome, pod)
+	if run.IsSkipped then
+		-- Neither his fall, his bones landing nor any shard still in the air plays on under the results.
+		BossController.Hush()
+		thrownPieces.ClearAll()
+		raiseShard.Clear()
+		if run.Shard then run.Shard:Destroy() end
+		run.Shard = nil
+	end
 	-- The pod's dome is the escape's from here (it bursts it on the lift-off).
 	if isPlaying then
 		run.PodDome = nil
@@ -1085,7 +1108,7 @@ local function stepPod(run: TStory)
 	local untilAt = run.PodUntil
 	-- Under a scene the goal is out of sight: its ticks would count nothing.
 	if not untilAt or StationController.IsSceneUp() then return end
-	local left = math.max(math.ceil(untilAt - TimeCore.GameClock), 0)
+	local left = math.max(0, math.ceil(untilAt - TimeCore.GameClock))
 	if left == run.PodShown then return end
 	run.PodShown = left
 	if left > 0 then
@@ -1120,7 +1143,7 @@ local function stepStand(run: TStory)
 	-- The Cannon's charge fills under the goal, in tenths of a second (the bar's own spring runs between them).
 	local held = math.clamp(TutorialCore.STAND - (untilAt - now), 0, TutorialCore.STAND)
 	run.Goal.Fill(math.floor(held * 10) / 10, TutorialCore.STAND)
-	local left = math.max(math.ceil(untilAt - now), 0)
+	local left = math.max(0, math.ceil(untilAt - now))
 	-- The T-Rex's intro stops the match a hair before this clock is there: it is held then, not once he is done.
 	if TimeCore.IsPaused and untilAt - now < Tune.STAND_NEAR then left = 0 end
 	if left == run.StandShown then return end
@@ -1307,6 +1330,7 @@ ServerNetworkCutscenes.TutorialField.On(function(crystals, scene: number)
 		IsCalled = false,
 		IsCast = false,
 		IsReadySaid = false,
+		IsSkipped = false,
 		JumpTo = scene,
 		RexFrame = nil,
 		Wreck = nil,
@@ -1376,6 +1400,8 @@ ServerNetworkCutscenes.TutorialField.On(function(crystals, scene: number)
 	-- What its scenes draw, fetched now (the satellite came in late, at the moment it was needed).
 	warmAssets.Place("Tutorial")
 	warmAssets.Set("TutorialWreck", Wreck.Drawn(), {}, {})
+	-- He comes as the stand ends, no next boss of the run's.
+	BossIntroController.ReadyCard(EEnemiesIds.TRex)
 	-- Squad Bravo's bodies, for the intro's dig and their crystals (their avatar is fetched).
 	bravoSquad.Warm()
 	-- And their fingers, in hand from the first frame.
@@ -1427,13 +1453,15 @@ end)
 -- raises it then).
 ServerNetworkCutscenes.TutorialShard.On(function(from: Vector3, at: Vector3, seconds: number)
 	local run = story
-	if not run or not run.Field then return end
+	if not run or not run.Field or run.IsSkipped then return end
 	Field.Shard(run.Field, from, at, seconds)
 end)
 
 ServerNetworkCutscenes.TutorialStep.On(function(number: number, at: Vector3, to: Vector3)
 	local run = story
 	if not run then return end
+	-- Told before the server heard of the skip.
+	if run.IsSkipped and number ~= ESteps.Escape then return end
 	-- The intro cut short (or never played): no crystal is left under the sand, and the T-Rex is out of his heap.
 	grow(run, nil, false)
 	grow(run, nil, true)

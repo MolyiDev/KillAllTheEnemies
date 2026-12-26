@@ -50,6 +50,7 @@ for kind, collection in
 		Potions = DataCore.Potions,
 		Equipment = DataCore.Equipment,
 		Cosmetics = DataCore.Cosmetics,
+		Boxes = DataCore.Boxes,
 	} :: { [string]: any }
 do
 	for _, data in collection.Every do

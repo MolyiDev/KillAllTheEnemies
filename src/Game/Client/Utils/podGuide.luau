@@ -6,7 +6,8 @@
 -- pours in at its door; let go, it fades where it lies. Local to this client. It plays no sound (the user's,
 -- 2026-12-19).
 -- The same trail leads to a thing with no door too (NewRound: the tutorial's crystal to shoot): straight from the player
--- to so far short of it whatever side they come from, and swung round their feet onto another (Aim).
+-- to so far short of it whatever side they come from, and swung round their feet onto another (Aim); or round what is
+-- in the way, by the corners its owner keeps up (Corners: goalGuide's, for a run's missions and events).
 -- On os.clock, as the rest's pods: it runs while the match is held.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -51,6 +52,8 @@ local Tune = table.freeze({
 	THICKNESS = 0.1,
 	FLOOR_FROM = 8,
 	FLOOR_SEARCH = 30,
+	-- Where its owner knows the floor (FloorAt), it is looked for from this far over that, as far under it.
+	FLOOR_NEAR = 2.5,
 	FOLLOW = 0.08,
 	RECAST = 0.3,
 	-- Within SETTLED studs of its spot it stands on it, so an arrow at rest is written no more.
@@ -132,6 +135,10 @@ type TSlot = {
 	Lit: number,
 }
 
+-- One straight stretch of a way with corners: its end nearer the thing, its end nearer the player, the way out from the
+-- one to the other (flat) and how long it is.
+type TLeg = { From: Vector3, To: Vector3, Unit: Vector3, Length: number }
+
 -- The way as it stands this frame: the pod's middle, its door's way and its side, where the player stands, the arc
 -- round the pod (Sign the side it goes round, ArcLength how far along it, 0: none) and the straight line on from its
 -- end to the player (flat, at the pod's middle's height).
@@ -145,6 +152,9 @@ type TPath = {
 	LineStart: Vector3,
 	LineUnit: Vector3,
 	Length: number,
+	-- The stretches of one with corners, from the player's end in (LegCount of them; 0: it has none).
+	Legs: { TLeg },
+	LegCount: number,
 }
 
 export type TGuide = {
@@ -155,6 +165,10 @@ export type TGuide = {
 	IsRound: boolean,
 	Floor: RaycastParams?,
 	SwungAt: number,
+	-- Where a round guide's way turns between the player and the thing, the nearest to them first (nil or empty:
+	-- nowhere), each on the floor; and the floor's height at a point of the way, nil where its owner knows none.
+	Corners: { Vector3 }?,
+	FloorAt: ((at: Vector3) -> number?)?,
 	Color: Color3,
 	Pale: Color3,
 	GetFrom: () -> Vector3?,
@@ -278,6 +292,45 @@ end
 
 -- ===== The way
 
+-- A way with corners, from the player at `from` stretch by stretch to the first point `radius` off the thing.
+local function planLegs(path: TPath, corners: { Vector3 }, from: Vector3, radius: number)
+	local middle = path.Middle
+	local at = from
+	local length, count = 0, 0
+	local outX, outZ = from.X - middle.X, from.Z - middle.Z
+	local isIn = outX * outX + outZ * outZ <= radius * radius
+	for index = 1, if isIn then 0 else #corners + 1 do
+		local to = corners[index] or middle
+		local way = Vector3.new(to.X - at.X, 0, to.Z - at.Z)
+		local far = way.Magnitude
+		if far < 1e-3 then continue end
+		local unit = way / far
+		-- Where the stretch comes within `radius` of the thing, if it does.
+		local off = Vector3.new(at.X - middle.X, 0, at.Z - middle.Z)
+		local along = off:Dot(unit)
+		local under = along * along - off:Dot(off) + radius * radius
+		local reach = if under >= 0 then -along - math.sqrt(under) else math.huge
+		local isLast = reach >= 0 and reach <= far
+		local walked = if isLast then reach else far
+		count += 1
+		local leg = path.Legs[count]
+		if not leg then
+			leg = { From = at, To = at, Unit = unit, Length = 0 }
+			path.Legs[count] = leg
+		end
+		leg.To, leg.From = at, at:Lerp(to, walked / far)
+		leg.Unit, leg.Length = -unit, walked
+		length += walked
+		path.Front = -unit
+		at = to
+		if isLast then break end
+	end
+	path.LegCount = count
+	path.Side = UP:Cross(path.Front)
+	path.ArcLength = 0
+	path.Length = length
+end
+
 -- The way from the ramp's end to the player at `from`: straight when that clears the pod, else round it on the side
 -- the player is on to where a straight line leaves the circle for them (its tangent, or straight out from a player
 -- inside it).
@@ -287,6 +340,12 @@ local function plan(guide: TGuide, from: Vector3)
 	local radius = guide.Stop
 	local flatFrom = Vector3.new(from.X, middle.Y, from.Z)
 	path.From = from
+	path.LegCount = 0
+	local corners = guide.Corners
+	if guide.IsRound and corners and corners[1] then
+		planLegs(path, corners, from, radius)
+		return
+	end
 	if guide.IsRound then
 		-- Standing within its end, there is nothing left to walk: no arrow.
 		local out = flatFrom - middle
@@ -330,11 +389,21 @@ local function plan(guide: TGuide, from: Vector3)
 end
 
 -- The point `along` studs out from the ramp's end and the way toward the pod there (flat, at the pod's middle's
--- height): the first stretch turned to face the door.
+-- height; with corners, at about the floor's): the first stretch turned to face the door.
 local function pointAt(guide: TGuide, along: number): (Vector3, Vector3)
 	local path = guide.Path
 	local at, forward
-	if along <= path.ArcLength then
+	if path.LegCount > 0 then
+		local left = along
+		local leg = path.Legs[path.LegCount]
+		for index = path.LegCount - 1, 1, -1 do
+			if left <= leg.Length then break end
+			left -= leg.Length
+			leg = path.Legs[index]
+		end
+		at = leg.From:Lerp(leg.To, math.min(left / math.max(leg.Length, 1e-3), 1))
+		forward = -leg.Unit
+	elseif along <= path.ArcLength then
 		local angle = path.Sign * along / guide.Stop
 		local cosA, sinA = math.cos(angle), math.sin(angle)
 		at = path.Middle + (path.Front * cosA + path.Side * sinA) * guide.Stop
@@ -356,6 +425,14 @@ end
 
 -- The floor under `at`, and its normal.
 local function floorUnder(guide: TGuide, at: Vector3): (Vector3, Vector3)
+	local floorAt = guide.FloorAt
+	local known = if floorAt then floorAt(at) else nil
+	if known then
+		local over = Vector3.new(at.X, known + Tune.FLOOR_NEAR, at.Z)
+		local near = sightCast(over, Vector3.new(0, -Tune.FLOOR_NEAR * 2, 0), guide.Floor)
+		if near and near.Normal.Y > 0.3 then return near.Position, near.Normal end
+		return Vector3.new(at.X, known, at.Z), UP
+	end
 	local top = math.max(guide.Path.Middle.Y, guide.Path.From.Y) + Tune.FLOOR_FROM
 	local hit = sightCast(Vector3.new(at.X, top, at.Z), Vector3.new(0, -Tune.FLOOR_SEARCH, 0), guide.Floor)
 	if not hit then return Vector3.new(at.X, guide.Path.Middle.Y, at.Z), UP end
@@ -651,6 +728,8 @@ local function newGuide(
 		IsRound = false,
 		Floor = nil,
 		SwungAt = -math.huge,
+		Corners = nil,
+		FloorAt = nil,
 		Color = color,
 		Pale = pale,
 		GetFrom = getFrom,
@@ -668,6 +747,8 @@ local function newGuide(
 			LineStart = middle,
 			LineUnit = front,
 			Length = 0,
+			Legs = {},
+			LegCount = 0,
 		},
 	}
 	table.insert(guides, guide)

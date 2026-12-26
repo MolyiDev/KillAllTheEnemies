@@ -250,6 +250,15 @@ function CharacterService.StandAt(player: Player, at: CFrame)
 	if heldUntil[player] then root.Anchored = true end
 end
 
+-- Holds `player`'s body still and unhurt where it stands until LetGo, the one they have or the one that comes: they are
+-- still loading, and nobody moves it.
+function CharacterService.HoldStill(player: Player)
+	heldUntil[player] = math.huge
+	local characterEntity = getCharacterEntityFromPlayer(player)
+	local root = if characterEntity then World:get(characterEntity, Components.HumanoidRootPart) else nil
+	if root then root.Anchored = true end
+end
+
 -- Lets a body StandAt holds go, into the fight.
 function CharacterService.LetGo(player: Player)
 	if heldUntil[player] == math.huge then heldUntil[player] = os.clock() end

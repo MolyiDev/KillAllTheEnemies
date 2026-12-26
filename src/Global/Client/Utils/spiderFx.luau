@@ -117,7 +117,7 @@ local Tune = table.freeze({
 	PIECES = 72,
 	SLABS = 200,
 	-- Built ahead of a scene it breaks the floor in (WarmFloor), this many a call.
-	WARM_SLABS = 48,
+	WARM_SLABS = 200,
 	WARM_A_FRAME = 2,
 	RED = Color3.fromRGB(255, 58, 42),
 	-- A crack: a glowing square lying on the floor every STEP studs of the cut, each thrown SWAY aside so it is no
@@ -357,6 +357,10 @@ local Tune = table.freeze({
 	-- All SILK_THREADS are built ahead while it is up, SILK_WARM_FRAME a frame (about a second of its intro): a
 	-- Brood's sacs took 640 in a playtest, and a body a web holds 108 more.
 	SILK_WARM_FRAME = 15,
+	SILK_AHEAD_FRAME = 1,
+	SILK_HERE_FRAME = 2,
+	-- Of them, the rings of a coloured silk's shots: seven in the air at once, GLOB_RINGS of RING_LENGTHS each.
+	SILK_RINGS = 210,
 	-- Where the web leaves its blades.
 	CAST_JET = NumberRange.new(12, 16),
 	CAST_PIXELS = NumberRange.new(12, 16),
@@ -1097,6 +1101,8 @@ local globParts = motorParts.NewPool("SpiderGlobs", Tune.GLOBS)
 local moteParts = motorParts.NewPool("SpiderMotes", Tune.DAZE_MOTES * 2)
 local silkThreads = motorParts.NewPool("SpiderThreads", Tune.SILK_THREADS)
 local silkBalls = motorParts.NewPool("SpiderSilk", Tune.SILK_BALLS)
+-- The ring templates whose copies are all built (Warm).
+local hasRings: { [BasePart]: boolean } = {}
 local templates: Instance? = nil
 -- Its templates as they are thrown: a fresh copy a burst a frame, on the clock Update is given (Utils/kitLayers).
 local kit = kitLayers.New(FLOOR_SIZED)
@@ -1887,11 +1893,25 @@ end
 
 -- Once a frame while it is up: its thread built ahead (motorParts.WarmWhole), so a Brood's sacs landing take lengths
 -- already there instead of building hundreds in one frame.
-function spiderFx.Warm()
-	if not ready() then return end
+function spiderFx.Warm(most: number?): boolean
+	if not ready() then return false end
 	local strand = strandTemplate
-	if not strand then return end
-	motorParts.WarmWhole(silkThreads, strand, Tune.SILK_WARM_FRAME)
+	if not strand then return false end
+	local perCall = most or Tune.SILK_WARM_FRAME
+	-- A coloured silk's shot is wound in rings of another shade: a volley's kept apart, once, or each shot had 30 threads
+	-- destroyed for its own and WarmWhole turned them back.
+	local ring = if look then look.Ring else nil
+	if ring and not hasRings[ring] then
+		hasRings[ring] = motorParts.WarmFree(silkThreads, ring, Tune.SILK_RINGS, perCall, true)
+		return false
+	end
+	return motorParts.WarmWhole(silkThreads, strand, perCall, ring)
+end
+
+-- As Warm, while the way leads to her: a few a frame through a wave, or her entrance built it all (a phone's 40 ms a frame).
+-- `isHere`: a boss is in the arena already, so it is wanted sooner.
+function spiderFx.WarmAhead(isHere: boolean): boolean
+	return spiderFx.Warm(if isHere then Tune.SILK_HERE_FRAME else Tune.SILK_AHEAD_FRAME)
 end
 
 -- `part` in `color`, for a pool of its own.

@@ -28,6 +28,9 @@ local SOUND_GROUP = "Events"
 local Tune = table.freeze({
 	-- Built this many a frame as the map comes in: each is some forty parts and textures.
 	BUILDS_A_FRAME = 1,
+	-- And stood this many a frame: as a run starts, and at a rest, the server stands all of them in one packet (325 ms of a
+	-- phone's opening).
+	RAISES_A_FRAME = 1,
 	-- The view shakes full within NEAR studs of a break and not at all past REACH.
 	SHAKE_NEAR = 20,
 	SHAKE_REACH = 120,
@@ -57,6 +60,8 @@ local spots: { [number]: MapCrystalsCore.TSpot } = {}
 local waiting: { MapCrystalsCore.TSpot } = {}
 local isUp: { [number]: boolean } = {}
 local told: { [number]: TTold } = {}
+-- The slots told to stand and not drawn so yet, in the order they were told (each at most once).
+local rising: { number } = {}
 local isRead = false
 local arena: Instance?
 local hums: { THum } = {}
@@ -88,16 +93,27 @@ mapCrystalsShow.OnFeel = function(at: Vector3, feel: Vector3)
 end
 
 local function raise(slot: number, crystal: TTold)
-	targetHits.Barren[crystal.InstanceId] = true
-	releaseAt[crystal.InstanceId] = nil
 	mapCrystalsShow.Stand(slot, crystal.InstanceId, crystal.MaxHealth, crystal.Stage, crystal.IsShown)
+end
+
+-- One broken again meanwhile is told of no more, and one cracked stands as it is by now.
+local function stepRising()
+	for _ = 1, Tune.RAISES_A_FRAME do
+		local slot = table.remove(rising, 1)
+		if not slot then return end
+		local crystal = told[slot]
+		if crystal and isUp[slot] then raise(slot, crystal) end
+	end
 end
 
 local function readMap()
 	local map = Workspace:FindFirstChild("Arena")
 	if not map then return end
 	isRead, arena = true, map
-	if bore.HasRoof() then warmAssets.Place("Cave") end
+	if bore.HasRoof() then
+		warmAssets.Place("Cave")
+		warmAssets.Place("RockRoof")
+	end
 	spots = MapCrystalsCore.Read(map)
 	for _, spot in spots do
 		table.insert(waiting, spot)
@@ -178,6 +194,7 @@ local function step()
 		-- With the crystals all up the map is whole.
 		if #waiting == 0 and arena then mapSilk.Take(arena) end
 	end
+	stepRising()
 	mapSilk.Step(real)
 	mapCrystalsShow.Step(dt * TimeCore.TimeScale, TimeCore.TimeScale)
 	stepHum(dt)
@@ -196,7 +213,10 @@ ServerNetworkMapCrystals.Stood.On(
 	function(slot: number, instanceId: number, maxHealth: number, stage: number, isShown: boolean)
 		local crystal = { InstanceId = instanceId, MaxHealth = maxHealth, Stage = stage, IsShown = isShown }
 		told[slot] = crystal
-		if isUp[slot] then raise(slot, crystal) end
+		targetHits.Barren[instanceId] = true
+		releaseAt[instanceId] = nil
+		-- One not built yet stands as it is (build).
+		if isUp[slot] and not table.find(rising, slot) then table.insert(rising, slot) end
 	end
 )
 

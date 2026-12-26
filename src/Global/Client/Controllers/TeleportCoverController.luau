@@ -7,6 +7,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterGui = game:GetService("StarterGui")
 local StarterPlayer = game:GetService("StarterPlayer")
 local TeleportService = game:GetService("TeleportService")
+local Workspace = game:GetService("Workspace")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local LoadingGate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.LoadingGate)
 local LoadingScreen = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.LoadingScreen)
@@ -25,6 +26,10 @@ local screen: LoadingScreen.TLoadingScreen? = nil
 -- os.clock before which a teleport's cover waits (HoldUntil), and the cover waiting for it.
 local holdUntil = 0
 local heldCover: thread? = nil
+-- What a teleport that leaves before its cover is up carries (plainGui, then the join's own screen).
+local resting: ScreenGui? = nil
+-- What a teleport would carry now, laid out again as the screen turns or is resized.
+local carried: ScreenGui? = nil
 
 local function screenGui(name: string): ScreenGui
 	local made = Instance.new("ScreenGui")
@@ -37,7 +42,21 @@ local function screenGui(name: string): ScreenGui
 	return made
 end
 
--- What the teleport shows if it leaves before the cover is up: the screen's flat base rather than Roblox's default.
+-- Hands the engine a copy of `made`, a still picture, fitted to the screen as it is now: a teleport that fails may take
+-- what it was given.
+local function give(made: ScreenGui)
+	carried = made
+	LoadingScreen.Fit(made, Workspace.CurrentCamera.ViewportSize)
+	TeleportService:SetTeleportGui(made:Clone())
+end
+
+-- `made` is what a teleport carries until its cover is up.
+local function rest(made: ScreenGui)
+	resting = made
+	give(made)
+end
+
+-- Until the join's screen is drawn: the screen's flat base rather than Roblox's default.
 local function plainGui(): ScreenGui
 	local plain = screenGui("LoadingPlain")
 	local base = Instance.new("Frame")
@@ -55,8 +74,22 @@ local function carry(from: LoadingScreen.TLoadingScreen, isStill: () -> boolean)
 		from.WaitReady()
 		if not isStill() then return end
 		local snapshot = from.Snapshot()
-		if snapshot then TeleportService:SetTeleportGui(snapshot) end
+		if snapshot then give(snapshot) end
 	end)
+end
+
+-- The join's own screen kept as it stands once its title is up. A pad's launch holds its cover until the pods have
+-- fallen, and its teleport may be gone by then: on the flat base alone, a phone showed nothing for 14 s.
+local function keepJoiningAsync()
+	while not LoadingGate.Screen and not LoadingGate.IsLifted do
+		task.wait()
+	end
+	local joining = LoadingGate.Screen
+	if not joining then return end
+	joining.WaitReady()
+	if LoadingGate.Screen ~= joining then return end
+	local snapshot = joining.Snapshot()
+	if snapshot then rest(snapshot) end
 end
 
 -- Puts the cover up over the game with `words` over the bar, and hands the teleport a still copy once its title is
@@ -100,7 +133,7 @@ function TeleportCoverController.Uncover()
 	if not current or not made then return end
 	screen = nil
 	gui = nil
-	TeleportService:SetTeleportGui(plainGui())
+	if resting then rest(resting) end
 	StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Chat, true)
 	current.Leave(nil, function()
 		made:Destroy()
@@ -116,7 +149,11 @@ local function wordsFor(placeId: number): string
 end
 
 TeleportCoverController.OnStart = function()
-	TeleportService:SetTeleportGui(plainGui())
+	rest(plainGui())
+	Workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(function()
+		if carried then give(carried) end
+	end)
+	task.spawn(keepJoiningAsync)
 	Player.OnTeleport:Connect(function(teleportState: Enum.TeleportState, placeId: number)
 		if teleportState == Enum.TeleportState.RequestedFromServer or teleportState == Enum.TeleportState.Started then
 			local waitSeconds = holdUntil - os.clock()

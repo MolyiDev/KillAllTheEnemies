@@ -1097,13 +1097,13 @@ function RedQueen.Release(boss: Types.TBoss)
 	clipsOn[id] = nil
 end
 
--- What she throws built a few pieces a call while the way leads to her: true once it is.
-function RedQueen.Warm(): boolean
+-- What she throws built a few pieces a call while the way leads to her (`isHere`: spiderFx.WarmAhead): true once it is.
+function RedQueen.Warm(isHere: boolean): boolean
 	spiderFx.SetSilk(SILK)
-	spiderFx.Warm()
+	local hasSilk = spiderFx.WarmAhead(isHere)
 	-- Another Queen may be in the arena while this one is built.
 	spiderFx.SetSilk(nil)
-	return spiderFx.WarmFloor() and creatureFx.WarmFloor() and redQueenEggs.Warm()
+	return hasSilk and spiderFx.WarmFloor() and creatureFx.WarmFloor() and redQueenEggs.Warm()
 end
 
 return RedQueen

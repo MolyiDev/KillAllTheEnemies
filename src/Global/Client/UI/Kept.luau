@@ -102,18 +102,45 @@ end
 
 -- How much of a frame the pieces built in turn may take, past the first of them.
 local TURN_SECONDS = 0.005
-type TTurn = { IsBuilt: (boolean?) -> boolean, IsWanted: () -> boolean, IsWaiting: boolean }
+type TTurn = { IsBuilt: (boolean?) -> boolean, IsWanted: () -> boolean, IsWaiting: boolean, IsAhead: boolean }
 -- The pieces waiting their turn, in the order they were asked for.
 local turns: { TTurn } = {}
 local turning: RBXScriptConnection? = nil
+-- A screen is up: the shut ones wait (Kept.Hold).
+local isHeld = false
+-- A shut screen is being built ahead of its open: the pieces it is made with (IsAhead) are taken a gap apart while no
+-- screen is up, TURN_GAP_SHARE times what the last held its frame. One every frame, they were 20 ms of a phone's frames
+-- for the lobby's first half minute.
+local isBuildingAhead = false
+local TURN_GAP_SHARE = 4
+local nextTurnAt = 0
+
+-- The place in line of the piece to build now: what is on show passes what is not.
+local function nextTurn(isGapOver: boolean): number?
+	if isHeld or isGapOver then return if turns[1] then 1 else nil end
+	for index, piece in turns do
+		if not piece.IsAhead then return index end
+	end
+	return nil
+end
 
 local function buildTurns()
 	local from = os.clock()
-	while #turns > 0 and os.clock() - from < TURN_SECONDS do
-		local piece = table.remove(turns, 1) :: TTurn
+	local isGapOver = from >= nextTurnAt
+	while os.clock() - from < TURN_SECONDS do
+		local at = nextTurn(isGapOver)
+		if not at then break end
+		local piece = table.remove(turns, at) :: TTurn
 		piece.IsWaiting = false
 		-- Scrolled past before its turn: asked for again as it comes back.
-		if vide.untrack(piece.IsWanted) then piece.IsBuilt(true) end
+		if not vide.untrack(piece.IsWanted) then continue end
+		isBuildingAhead = piece.IsAhead
+		piece.IsBuilt(true)
+		isBuildingAhead = false
+	end
+	if isGapOver then
+		local now = os.clock()
+		nextTurnAt = now + (now - from) * TURN_GAP_SHARE
 	end
 	if #turns > 0 or not turning then return end
 	turning:Disconnect()
@@ -131,6 +158,7 @@ function Kept.InTurn(isWanted: (() -> boolean)?): () -> boolean
 			return true
 		end,
 		IsWaiting = false,
+		IsAhead = isBuildingAhead,
 	}
 	vide.effect(function()
 		if not piece.IsWanted() or piece.IsWaiting or vide.untrack(isBuilt) then return end
@@ -165,8 +193,6 @@ local AHEAD_TURN_SECONDS = 0.003
 type TAhead = { IsBuilt: (boolean?) -> boolean }
 local ahead: { TAhead } = {}
 local nextAheadAt = math.huge
--- A screen is up: the shut ones wait (Kept.Hold).
-local isHeld = false
 -- How many at the head of them are there before the rest: the pieces of a screen most players open.
 local firstCount = 0
 
@@ -178,7 +204,11 @@ local function buildAhead(now: number): boolean
 		local piece = table.remove(ahead, 1) :: TAhead
 		firstCount = math.max(firstCount - 1, 0)
 		-- One opened meanwhile is built already.
-		if not vide.untrack(piece.IsBuilt) then piece.IsBuilt(true) end
+		if not vide.untrack(piece.IsBuilt) then
+			isBuildingAhead = true
+			piece.IsBuilt(true)
+			isBuildingAhead = false
+		end
 	end
 	nextAheadAt = UiClock.Now() + math.max(AHEAD_GAP_SECONDS, (os.clock() - from) * AHEAD_GAP_SHARE)
 

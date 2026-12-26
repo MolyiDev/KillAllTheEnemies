@@ -445,6 +445,8 @@ def write_luau(local_pages, entries, is_upload):
     lines += ["\t}),", "})", ""]
     open(target, "w").write("\n".join(lines))
     print(f"[BAKE] wrote {os.path.relpath(target, ROOT)}")
+    if is_upload:
+        subprocess.run([sys.executable, os.path.join(ROOT, "tools/uimatt/first_images.py")], check=True)
 
 
 # ---------------------------------------------------------------- compare

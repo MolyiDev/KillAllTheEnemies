@@ -2056,14 +2056,14 @@ EXTINCT (the Crystal one, Uncommon 200 -> Epic 1,000).
 | Page | How many today | Gems each | XP each | Gems in all | The whole page (its achievement) |
 | --- | --- | --- | --- | --- | --- |
 | MONSTERS | 21 | 25 | 5 | 525 | MONSTER EXPERT 500 (new) |
-| BOSSES | 4 (each version its own since 2026-12-25) | 250 | 50 | 1,000 | BUG SPRAY 400, BONE TO PICK 400, EXTINCT 1,000 |
+| BOSSES | 5 (each version its own since 2026-12-25; the tutorial's T-Rex since 2026-12-26) | 250 | 50 | 1,250 | BUG SPRAY 400, BONE TO PICK 400, EXTINCT 1,000 |
 | EVENTS | 10 | 50 | 10 | 500 | SEEN IT ALL 1,000 (as it was) |
 | POTIONS | 21 | 50 | 10 | 1,050 | POTION MASTER 1,000 (new) |
 | RELICS | 33 | 25, 50, 100, 200 by rarity | 5, 10, 15, 25 | 2,175 | RELIC HUNTER 3,000 (as it was) |
 | PASSIVES | 10 | 25 | 5 | 250 | POWERED UP 250 (new) |
-| **All** | **99** | | | **5,500** (1,015 XP) | **1,750 new** |
+| **All** | **100** | | | **5,750** (1,065 XP) | **1,750 new** |
 
-So 7,250 new Gems in all, a little over a regular's day of play. By the end of a day, an hour a day, discoveries + new achievements
+So 7,500 new Gems in all, a little over a regular's day of play. By the end of a day, an hour a day, discoveries + new achievements
 (how many events, cards and relics a run brings is a guess at the script's foot, the relics' above all; the table is from 2026-12-22,
 with 85 discoveries):
 
@@ -2073,6 +2073,8 @@ with 85 discoveries):
 | Regular (wave 25) | 847 | 1,595 + 554 | 2,088 + 720 | 3,298 + 750 | 4,133 + 1,750 | 4,321 + 1,750 |
 | Good (wave 45) | 1,287 | 1,852 + 533 | 2,725 + 733 | 3,855 + 750 | 4,461 + 1,750 | 4,475 + 1,750 |
 
+- **The tutorial's kills count** (the user's, 2026-12-26): its mummies, its Tomb Cats and the T-Rex are 300 Gems waiting on a new player's
+  first look at the index, on top of the table (the `pace` tables have them in).
 - **A new player's first run gives about 310**: under half of the first paid gun (700), so it skips nothing. Their first day is a
   quarter richer, the first week a tenth; after a month it pays nearly nothing.
 - **One deed, one pay**: a page has no prize beside its achievement's. MONSTER EXPERT is 500 and POWERED UP 250, since ten

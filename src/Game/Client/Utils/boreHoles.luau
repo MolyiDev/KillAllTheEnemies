@@ -16,8 +16,9 @@
 --   Root, where a giant crystal burst out of the floor (floor alone), shut to everybody from the moment it opens, whose floor falls
 --     back in soon after Leave.
 --   Den and DenGem, the T-Rex's own in the dig's floor (floor alone, its story scenes'): plain rock, or his green crystal in it,
---     and by what must be left clear of its debris: DenWay the way he dragged himself in, DenOut and DenGemOut the ground
---     his feet come down on. A map with a sky has these too. They stay until their scene, or what it left, is put away.
+--     and by what must be left clear of its debris: DenShaft the way a lens goes in, DenWay the way he dragged himself in,
+--     DenOut and DenGemOut the ground his feet come down on. A map with a sky has these too. They stay
+--     until their scene, or what it left, is put away.
 -- boreFx opens the last two with what they throw (Tear, Erupt, Swallow).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
@@ -25,6 +26,7 @@ local bore = require(script.Parent.bore)
 local brokenRim = require(script.Parent.brokenRim)
 local rockCut = require(script.Parent.rockCut)
 local holeWalls = require(script.Parent.holeWalls)
+local floorGaps = require(script.Parent.Parent.Parent.GlobalClient.Utils.floorGaps)
 local fxBudget = require(script.Parent.Parent.Parent.GlobalClient.Utils.fxBudget)
 local viewEdges = require(script.Parent.Parent.Parent.GlobalClient.Utils.viewEdges)
 local megaDrillTune = require(ReplicatedStorage.Shared.Utils.megaDrillTune)
@@ -104,6 +106,8 @@ export type TKind = {
 	-- Whether it throws nothing of its own as it stands and as its floor falls back: its scene throws all that is seen, and
 	-- has it put away.
 	IsBare: boolean?,
+	-- Whether it goes on under its black floor (a scene's own shaft, which its lens goes down): that floor is not in it.
+	IsThrough: boolean?,
 }
 local function drilled(mouth: number, shaft: number, deep: number, open: number, light: number): TKind
 	return {
@@ -182,6 +186,8 @@ KINDS.DenWay = KINDS.Den
 KINDS.DenOut = KINDS.Den
 KINDS.DenGem = den(1.8, GREEN, 30, 26, "DenGem")
 KINDS.DenGemOut = KINDS.DenGem
+KINDS.DenShaft = table.clone(KINDS.Den)
+KINDS.DenShaft.IsThrough = true
 
 -- The ground a machine standing in a hole keeps, which no debris comes up on: the pod's four legs and the way out of its door,
 -- the upgrade pod's four ways up to it. And what is still kept as it goes: whoever the pod let out stands before its door.
@@ -204,6 +210,7 @@ local LEAVING: { [string]: { brokenRim.TClear } } = {
 	DenOut = { { From = Vector2.new(0, 7), To = Vector2.new(0, 24), Reach = 7.5 } },
 }
 LEAVING.DenGemOut = LEAVING.DenOut
+LEAVING.DenShaft = { { From = Vector2.new(0, 6), To = Vector2.new(0, 24), Reach = 5 } }
 table.insert(STANDING.Pod, LEAVING.Pod[1])
 
 type TPiece = { Part: BasePart, Offset: CFrame }
@@ -433,6 +440,7 @@ local function modelOf(hole: THole, mouth: TMouth): Model?
 		elseif not part:FindFirstChild("Joint") then
 			-- Its Pit, and the Deep under it.
 			if part.Name == "Pit" then mouth.Pit = part end
+			if part.Name == "Deep" and kind.IsThrough then part.Transparency = 1 end
 			part.CFrame = mouth.Frame * rest
 		end
 	end
@@ -459,6 +467,7 @@ end
 
 local function shut(mouth: TMouth?)
 	if not mouth then return end
+	floorGaps.Close(mouth)
 	if mouth.Model then mouth.Model:Destroy() end
 	-- Kept out of the model while it was not in the mouth.
 	local function drop(pieces: { TPiece })
@@ -550,6 +559,7 @@ end
 
 -- An open mouth of one of the map's places shut, its model kept out of the world for the next to come there.
 local function park(mouth: TMouth)
+	floorGaps.Close(mouth)
 	if mouth.Rim then brokenRim.Reset(mouth.Rim) end
 	show(mouth.Plug, nil)
 	if mouth.Model then mouth.Model.Parent = nil end
@@ -700,6 +710,7 @@ end
 function boreHoles.BreakFloor(at: Vector3, look: Vector3?, isLeaving: boolean, kind: string?): boolean
 	local hole, mouth = holeAt(at, false, kind)
 	if not hole or not mouth or not open(hole, mouth) then return false end
+	floorGaps.Open(mouth, hole.At, KINDS[hole.Kind].Mouth)
 	hole.LeftAt = nil
 	hole.IsLeaving = isLeaving or KINDS[hole.Kind].IsKept == true
 	if hole.FilledAt then
@@ -730,6 +741,7 @@ function boreHoles.Stand(kind: string, at: Vector3, look: Vector3, isFilled: boo
 	local hole, mouth = holeAt(at, false, kind)
 	if not isBroken or not hole or not mouth then return false end
 	if not isFilled then return true end
+	floorGaps.Close(mouth)
 	hole.FilledAt = now - Tune.LONG_AGO / 2
 	if mouth.Rim then brokenRim.Settle(mouth.Rim, now - Tune.LONG_AGO / 2) end
 	return true
@@ -827,6 +839,7 @@ function boreHoles.Step(
 		if leftAt and clock >= leftAt + kind.Open then
 			hole.LeftAt = nil
 			hole.FilledAt = clock
+			floorGaps.Close(floor)
 			if floor.Rim then brokenRim.Settle(floor.Rim, clock) end
 			if not kind.IsBare then fill(hole.At, kind.Mouth, kind.Heat == VIOLET) end
 		end

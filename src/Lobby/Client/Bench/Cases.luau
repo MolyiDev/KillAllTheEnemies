@@ -12,6 +12,7 @@ local Kit = require(GlobalBench.Kit)
 local Types = require(GlobalBench.Types)
 local EmotesController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.EmotesController)
 local BlackMarketController = require(script.Parent.Parent.Controllers.BlackMarketController)
+local BoxesController = require(script.Parent.Parent.Controllers.BoxesController)
 local ComebackController = require(script.Parent.Parent.Controllers.ComebackController)
 local DailyController = require(script.Parent.Parent.Controllers.DailyController)
 local EmoteToastController = require(script.Parent.Parent.Controllers.EmoteToastController)
@@ -31,6 +32,7 @@ local SpinsController = require(script.Parent.Parent.Controllers.SpinsController
 local TitleToastController = require(script.Parent.Parent.Controllers.TitleToastController)
 local TitlesController = require(script.Parent.Parent.Controllers.TitlesController)
 local BlackMarketCore = require(ReplicatedStorage.GlobalShared.Core.BlackMarketCore)
+local BoxesCore = require(ReplicatedStorage.GlobalShared.Core.BoxesCore)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local MapsCore = require(ReplicatedStorage.GlobalShared.Core.MapsCore)
 local MissionsCore = require(ReplicatedStorage.GlobalShared.Core.MissionsCore)
@@ -464,6 +466,93 @@ local function addShows(cases: { Types.TCase })
 		IsUp = MutationController.IsOpen,
 		After = MutationController.Close,
 	})
+	-- A cosmetic box's screen and its openings: one prize, ten fed with snacks and the Mythic, with nothing given or spent.
+	-- Where no box is out (a live place until one is on) they are skipped.
+	table.insert(cases, {
+		Name = "show/box",
+		Before = function()
+			tidy()
+			for _, box in DataCore.Boxes.Every do
+				if BoxesCore.IsOut(box) then return nil end
+			end
+			return "no box is out here"
+		end,
+		Phases = {
+			{
+				Name = "screen",
+				Seconds = 4,
+				Run = function()
+					LobbyController.SwapTo(BoxesController.Open, BoxesController.IsOpen)
+				end,
+			},
+			{
+				Name = "one opened",
+				Seconds = 7,
+				Run = function()
+					BoxesController.BenchOpen({ 10 }, 0, 1000)
+				end,
+			},
+			-- Places in the box's Prizes, a duplicate below 0.
+			{
+				Name = "ten opened",
+				Seconds = 16,
+				Run = function()
+					BoxesController.BenchOpen({ 2, -10, -11, 12, -13, 10, -6, 7, -5, 11 }, 10, 0)
+				end,
+			},
+			{
+				Name = "the mythic",
+				Seconds = 18,
+				Run = function()
+					BoxesController.BenchOpen({ 1 }, 0, 1000)
+				end,
+			},
+		},
+		IsUp = BoxesController.IsOpen,
+		After = BoxesController.Close,
+	})
+	-- The lab for somebody who never brewed: GOOBER in with his shards, up to the card he lights and waits at. Nothing is
+	-- given nor saved.
+	table.insert(cases, {
+		Name = "show/brew guide",
+		Before = function()
+			tidy()
+			return nil
+		end,
+		Phases = {
+			{ Name = "comes in", Seconds = 5, Run = MutationController.BenchGuide },
+			{ Name = "shards given", Seconds = 4 },
+		},
+		IsUp = MutationController.IsOpen,
+		After = MutationController.Close,
+	})
+	table.insert(cases, {
+		Name = "show/how to brew",
+		Before = function()
+			tidy()
+			MutationController.Open()
+			task.wait(2)
+			return nil
+		end,
+		Phases = {
+			{
+				Name = "open",
+				Seconds = 3,
+				Run = function()
+					MutationController.BenchHowTo(true)
+				end,
+			},
+			{
+				Name = "shut",
+				Seconds = 1.5,
+				Run = function()
+					MutationController.BenchHowTo(false)
+				end,
+			},
+		},
+		IsUp = MutationController.IsOpen,
+		After = MutationController.Close,
+	})
 	table.insert(cases, {
 		Name = "show/level rewards",
 		Before = function()
@@ -588,7 +677,8 @@ local function addMarket(cases: { Types.TCase })
 	})
 end
 
--- GOOBER's two gifts, played through: each lit button pressed for the runner. What it takes back of the save first is
+-- The tutorial's results, up past the arrow by LOBBY and then put away, and GOOBER's two gifts, played through: each lit
+-- button pressed for the runner. What it takes back of the save first is
 -- held, and put back after (BenchService).
 local LOBBY_SCENES = table.freeze({ "Weapons", "Gun", "Armed", "Character", "Ability", "Raised", "Free" })
 local function addTutorial(cases: { Types.TCase })
@@ -632,6 +722,9 @@ local function addTutorial(cases: { Types.TCase })
 			end,
 		}
 	end
+	local phases = Kit.Through(stages, at)
+	table.insert(phases, 1, { Name = "Results", Seconds = 7 })
+	table.insert(phases, 2, { Name = "ResultsClose", Seconds = 1, Run = LobbyEnteringController.Close })
 	table.insert(cases, {
 		Name = "tutorial/lobby",
 		Before = function()
@@ -641,7 +734,7 @@ local function addTutorial(cases: { Types.TCase })
 			Kit.Command("tutorial on")
 			return nil
 		end,
-		Phases = Kit.Through(stages, at),
+		Phases = phases,
 		Note = function()
 			return { Reached = LOBBY_SCENES[reached] or (if reached == 0 then "nothing" else "the end") }
 		end,
@@ -750,7 +843,7 @@ function Cases.Build(): { Types.TCase }
 		task.wait(RangeCore.ABILITY_QUICK_SECONDS)
 	end)
 	Common.Looks(cases, inRange)
-	Common.Emotes(cases, inTheClear)
+	Common.Emotes(cases, inTheClear, 11)
 	Common.Paint(cases)
 
 	return cases

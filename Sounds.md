@@ -486,10 +486,11 @@ pieces, `HudController/Results`): a beat 0.3 s late is dropped, never played in 
   **"Asset has not been reviewed"** is a fresh upload, not a fault: approval took up to a few minutes (2026-12-17, 70
   files). `GET /assets/v1/assets/<id>`'s `moderationResult` says when; then check `IsLoaded` once more. A ship script that
   lists only what has no id yet (`Review/Shared/ship_picks.py new`) is simply run again after a dropped connection.
-- **A sound is fetched by playing it, and the first play waits for it**: a cue the client has not played yet starts
+- **A sound is fetched as it is given its id, and the first play waits for it**: a cue the client has not played yet starts
   0.4 s late in Studio (about a second live), and PreloadAsync does not fetch audio (`Failure` on 13 of 13 takes, one
-  at a time too, 2026-12-11). `GlobalClient/Utils/warmAssets` starts each Sound where it stands, muted and stopped in
-  the frame: the Game place's folders as the loading screen's assets are in, a class's, a gun's, a worn trick's, an
+  at a time too, 2026-12-11). `GlobalClient/Utils/warmAssets` gives each Sound its id on its turn, a few in
+  flight, and the id again to one the client has let go of (never a start and a stop: stopped while it loads, it holds the
+  engine's sound step until it is in, frames of 400 to 800 ms on a phone, 2026-12-26): the Game place's folders as the loading screen's assets are in, a class's, a gun's, a worn trick's, an
   event's and the next boss's bank as they become someone's or come into play, and again each wave's countdown
   (`warmAssets.Refresh`), since the client lets go of what it fetched a minute or more ago. **The place's own lists
   and a `Set`'s are left out of that** (2026-12-20): with them a run holds 1,163 Sounds, more than a phone keeps loaded,
@@ -958,6 +959,11 @@ place, and in a playtest every Sound added for a while (`game.DescendantAdded`, 
   `Tension` at its full level, which a fight never reaches (0.15 to 0.95 of it), and the track itself builds, its last
   minute 10 dB over its start. A track with no local copy is fetched with `tools/oldplaces/fetch.py` into `Assets/sounds/Library/<id>.ogg`.
 
+### The next gun can be paid for, the ultimate is ready (`Review/GunReady/`, E and C shipped, one round each)
+
+Heard over a fight as its tag lands (-11 dB; the ultimate's -9). Round 1 as first built was all over 4 kHz (-1 dB): a rack,
+coins and clicks have no body of their own, so a struck plate and a mace carry them. `uiSounds.Play("GunReady")`, `"UltReady"` (steel struck, magic climbing out of it).
+
 ### The surprise gift toast (`Review/InviteGift/`, D shipped)
 
 - **A cue the user names is reused as is, everything else gets its own** ("get new sounds other than the 'coming in'
@@ -1027,8 +1033,10 @@ lips leaving the bottle with a breath (C) over the lips alone. "Everything toget
 - **A cue that builds has a beat of its own before its blow** (`Swell`, 0.2 s before `Power`).
 - **What bounces is told by its material**: cork, wood and felt, or metal, stone and bone (`HEAVY`).
 
-### The match's potions banner and souls (`Review/MatchMutation/`, shipped)
+### The match's potions and souls (`Review/MatchMutation/`, shipped)
 
+- **The potions' card plays the drink itself** (`PotionCard.AddSounds`, 2026-12-26): the stall's `DrinkPop` and `DrinkGulp1` to
+  `3`, `uiSounds`' reward by rarity as the light strikes, a `Throw` as each is tossed. The old banner's one cue is retired.
 - **The souls' count is a bag, not a climb**: the picked takes play as authored. (A number on a screen climbs: "One thing
   happening, one sound".)
 - zapsplat's `Attach_Single_Block_Base` 1 and 4 rattle (many clicks); 2, 3 and 5 are one click.

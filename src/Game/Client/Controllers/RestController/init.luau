@@ -19,6 +19,7 @@ local UiFade = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiFade
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local RestCore = require(ReplicatedStorage.Shared.Core.RestCore)
 local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
+local goalGuide = require(script.Parent.Parent.Utils.goalGuide)
 local nearTip = require(script.Parent.Parent.Utils.nearTip)
 local Panel = require(script.Panel)
 local TPlayerEvents = require(ReplicatedStorage.Types.Events.TPlayerEvents)
@@ -222,6 +223,10 @@ end)
 
 -- A run started over mid-rest (PLAY AGAIN, Studio's loop) has none.
 MatchController.OnMatchStarted:Connect(close)
+-- A rest's floor is its pods' and its stall's: no mission's arrows on it.
+goalGuide.Context.IsResting = function(): boolean
+	return RestController.IsUp() or RestController.IsWaiting
+end
 
 RestController.OnPlayerDisconnected = function(player: Player)
 	choices[player] = nil

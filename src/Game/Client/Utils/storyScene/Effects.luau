@@ -37,6 +37,8 @@ export type TEffects = {
 	Next: number,
 	Stage: CFrame,
 	Fires: { TFire },
+	-- One went out this frame.
+	WasFire: boolean,
 	Puffs: { [Types.TEffect]: TPuff },
 	-- What a breath or a roar comes out of, as the kit asks for it: the scene's clock now.
 	Clock: number,
@@ -109,6 +111,7 @@ function Effects.New(data: Types.TScene, holder: Folder, pace: () -> ()): TEffec
 		Next = 1,
 		Stage = CFrame.identity,
 		Fires = {},
+		WasFire = false,
 		Puffs = {},
 		Clock = 0,
 		IsOver = true,
@@ -361,6 +364,7 @@ end
 -- A frame of them at the scene's second `t`. `skull`: his as drawn now; `lens`: the picture's camera.
 function Effects.Step(effects: TEffects, t: number, dt: number, skull: CFrame?, lens: CFrame)
 	effects.Clock = t
+	effects.WasFire = false
 	stepFlat(effects, t)
 	local stage = effects.Stage
 	while true do
@@ -400,7 +404,15 @@ function Effects.Step(effects: TEffects, t: number, dt: number, skull: CFrame?, 
 		end
 	end
 
-	for _, one in effects.Fires do
+	for i = #effects.Fires, 1, -1 do
+		local one = effects.Fires[i]
+		local till = one.Data.Till
+		if till and t >= till then
+			EyeFire.Destroy(one.Fire)
+			table.remove(effects.Fires, i)
+			effects.WasFire = true
+			continue
+		end
 		local head = skull or (if one.Way then stage * Track.FrameAt(one.Way, t) else nil)
 		if not head then continue end
 		EyeFire.Step(one.Fire, math.max(dt, 1e-4), head, lens, one.Data.Surge or 0)
@@ -412,7 +424,8 @@ end
 
 -- Whether his eyes write the light too (Light's `isForced`).
 function Effects.HasFire(effects: TEffects): boolean
-	return #effects.Fires > 0
+	-- One more frame after the last is out: it has put back the light it found.
+	return #effects.Fires > 0 or effects.WasFire
 end
 
 function Effects.End(effects: TEffects)

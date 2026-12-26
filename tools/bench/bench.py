@@ -10,7 +10,8 @@ each measured by the game itself (src/*/Client/Bench) and, in Studio, by its Mic
         --hidden runs without: what the scripts and the UI cost is right, what the world costs to draw is missing.
     python3 tools/bench/bench.py phone <label> [--dumps] [--catch]
         Reads a bench running on the phone (adb logcat) until it is done: start it there with the console's `bench`
-        or the admin panel. --dumps fetches a MicroProfiler dump as every phase begins (tools/phone/mp.py); the dump
+        or the admin panel. --dumps fetches a MicroProfiler dump as every phase begins (tools/phone/mp.py), --dumps=9 that
+        many seconds into it (the middle of a long one); the dump
         hitches the phone, so read a phase's max and p99 from a run without it. --catch records every
         phase through, CATCH_FRAMES at a time, and keeps only the dump a frame of 200 ms or more fell in (the phone's
         profiler records the frames after it is asked, never those before). Each dump handed over is a hitch of its own.
@@ -391,7 +392,7 @@ def phone_run(label, with_dumps, catch=False):
                     # A dump is the frames after it is asked for: DUMP_FRAMES are 2.5 s of a phone's crowd, inside a phase of 4.
                     # By a thread, or the words of the phases after it are read late and theirs show the next one.
                     name = re.sub(r"[^\w]+", "-", f"{case} {data['Phase']}")
-                    timer = threading.Timer(0.3, dump, (name,))
+                    timer = threading.Timer(0.3 if with_dumps is True else float(with_dumps), dump, (name,))
                     timer.daemon = True
                     timer.start()
                 elif kind == "FREEZE":

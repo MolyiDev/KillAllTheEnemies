@@ -1,8 +1,8 @@
 -- The surprise gift's toast (Toast): offered once a lobby visit by the server (Invites.Gift), it names one friend to
 -- invite. INVITE sends Roblox's invite to that friend, tagged so the server pays the gift when they come
 -- (InvitesService); the X turns it down. Left alone it goes by itself after Toast.LAPSE_SECONDS, untold to the server,
--- so it comes again next visit. It stands aside while the lobby says something covers it (SetBlocked) and comes back
--- after. What the gift pays is the server's.
+-- so it comes again next visit. It waits while the lobby says something covers it (SetBlocked), and covered once it is
+-- up it is lost for the visit. What the gift pays is the server's.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -68,7 +68,7 @@ local offers = 0
 -- INVITE's pad button, held while it is up.
 local releasePadKey: (() -> ())? = nil
 
--- Whether anything covers the lobby (a screen, a pad, a party's invite): the toast slides out and comes back after.
+-- Whether anything covers the lobby (a screen, a pad, a party's invite): the toast waits, or if up leaves for good.
 function InviteGiftController.SetBlocked(isBlockedNow: boolean)
 	isBlocked = isBlockedNow
 end
@@ -187,10 +187,10 @@ local function pickFriend(): Types.TFriend?
 	return nil
 end
 
--- Each frame: in once it is due and nothing covers the lobby, aside while something does, out for good once its time
--- has run, the stamp's sound and the light's calls.
+-- Each frame: in once it is due and nothing covers the lobby, out for good once its time has run or something covers it
+-- (brought back, it came again at every menu shut), the stamp's sound and the light's calls.
 local function step(now: number)
-	if isUp() and now >= state.ShownAt() + Toast.LAPSE_SECONDS then dueAt = math.huge end
+	if isUp() and (isBlocked or now >= state.ShownAt() + Toast.LAPSE_SECONDS) then dueAt = math.huge end
 	local isWanted = os.clock() >= dueAt and not isBlocked
 	if isWanted and not isUp() then
 		show(now)

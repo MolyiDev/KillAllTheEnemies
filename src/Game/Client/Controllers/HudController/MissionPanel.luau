@@ -45,7 +45,6 @@ local Layout = table.freeze({
 	BAR_HEIGHT = 20,
 	BAR_CELLS = 10,
 	BAR_SIDE = 14,
-	OPEN_HEIGHT = 64,
 	-- The drill's: its bars in from its left past their pictures (this big, about this x), and its word under them.
 	ICON = 30,
 	ICON_X = 29,
@@ -87,7 +86,7 @@ local CRYSTAL = Color3.fromRGB(226, 110, 255)
 
 -- What the drill's plate says to do: kill in its ring; get into it; be seen mending it; get back to one broken down.
 local EWord = table.freeze({
-	Kill = 0,
+	Stay = 0,
 	GetIn = 1,
 	Repairing = 2,
 	GoRepair = 3,
@@ -100,12 +99,14 @@ local EWord = table.freeze({
 	Carriers = 40,
 	Hold = 41,
 	Freed = 50,
+	-- The crystals'.
+	Shoot = 60,
 })
 local REX_GREEN = Color3.fromRGB(74, 235, 120)
 local AMBER = Color3.fromRGB(255, 193, 59)
 local BREAKER_BLUE = Color3.fromRGB(89, 191, 255)
 local WORDS = table.freeze({
-	[EWord.Kill] = table.freeze({ Text = "KILL IN THE RING", Color = Color3.fromRGB(255, 193, 59) }),
+	[EWord.Stay] = table.freeze({ Text = "STAY IN THE RING", Color = Color3.fromRGB(255, 193, 59) }),
 	[EWord.GetIn] = table.freeze({ Text = "GET IN THE RING", Color = Palette.White }),
 	[EWord.Repairing] = table.freeze({ Text = "REPAIRING", Color = Palette.Green }),
 	[EWord.GoRepair] = table.freeze({ Text = "GET CLOSE TO REPAIR", Color = Color3.fromRGB(255, 92, 92) }),
@@ -116,6 +117,7 @@ local WORDS = table.freeze({
 	[EWord.Cracked + 2] = table.freeze({ Text = "BACK CRACKED!", Color = REX_GREEN }),
 	[EWord.Cracked + 3] = table.freeze({ Text = "HEAD CRACKED!", Color = REX_GREEN }),
 	[EWord.Gone] = table.freeze({ Text = "IT WILL BE BACK", Color = Palette.White }),
+	[EWord.Shoot] = table.freeze({ Text = "SHOOT THE CRYSTALS", Color = AMBER }),
 	[EWord.Carriers] = table.freeze({ Text = "KILL THE BLUE ONES", Color = BREAKER_BLUE }),
 	[EWord.Hold] = table.freeze({ Text = "HOLD THEM OFF", Color = AMBER }),
 	[EWord.Freed + 1] = table.freeze({ Text = "REYES IS FREE!", Color = Palette.Green }),
@@ -209,7 +211,8 @@ local PLATES: { [string]: TPlate } = table.freeze({
 			{ Look = HEALTH_LOOK, Cells = Layout.BAR_CELLS },
 			{ Look = HEALTH_LOOK, Cells = Layout.BAR_CELLS },
 		},
-		Open = Layout.OPEN_HEIGHT,
+		Word = Layout.WORD_MIDDLE,
+		Open = Layout.WORD_OPEN_HEIGHT,
 		Hold = Timing.CLOSE_HOLD,
 	},
 	Drill = {
@@ -261,8 +264,8 @@ local function whole(): number
 	return 1
 end
 
--- What the plate says now: Bravo's own word, the T-Rex's by his piece and how he stands (Kinds/TRex's EStand), else the
--- drill's.
+-- What the plate says now: Bravo's own word, the T-Rex's by his piece and how he stands (Kinds/TRex's EStand), the
+-- drill's by its ring, else the crystals'.
 local function wordOf(seen: TPairSeen): number
 	if seen.Rescue then return seen.Rescue end
 	local piece = seen.Piece
@@ -270,8 +273,9 @@ local function wordOf(seen: TPairSeen): number
 		if seen.Stand == 2 then return EWord.Gone end
 		return (if seen.Stand == 1 then EWord.Cracked else EWord.Crack) + piece
 	end
+	if seen.IsInRing == nil then return EWord.Shoot end
 	if seen.IsDown then return if seen.IsInRing then EWord.Repairing else EWord.GoRepair end
-	return if seen.IsInRing then EWord.Kill else EWord.GetIn
+	return if seen.IsInRing then EWord.Stay else EWord.GetIn
 end
 
 -- Its sources in the HUD's state (Types.TMissionState).
@@ -289,6 +293,14 @@ function MissionPanel.NewState(): Types.TMissionState
 		Word = source(EWord.GetIn),
 		WordAt = source(-math.huge),
 	}
+end
+
+-- The banner that says what a stage asks as it comes on (EventKinds), nil for one that comes with a show of its own.
+function MissionPanel.GoalKind(seen: TPairSeen): string?
+	local word = wordOf(seen)
+	if word == EWord.Shoot then return "GoalCrystals" end
+	if word == EWord.Carriers then return "GoalBravo" end
+	return if seen.IsInRing ~= nil then "GoalDrill" else nil
 end
 
 -- What the banner says of a stage just ended: the piece the T-Rex was cracked of, nil for any other end.
@@ -419,13 +431,13 @@ local function drawBars(state: Types.THudState, plate: TPlate, isOpen: () -> boo
 			FontFace = Theme.Font.Display,
 			TextSize = Layout.WORD_SIZE,
 			TextColor3 = function()
-				return (WORDS[panel.Word()] or WORDS[EWord.Kill]).Color:Lerp(
+				return (WORDS[panel.Word()] or WORDS[EWord.Stay]).Color:Lerp(
 					Palette.White,
 					Motion.Fade(struck(), 0, Timing.WORD)
 				)
 			end,
 			Text = function()
-				return (WORDS[panel.Word()] or WORDS[EWord.Kill]).Text
+				return (WORDS[panel.Word()] or WORDS[EWord.Stay]).Text
 			end,
 			Visible = isOpen,
 			ZIndex = 2,

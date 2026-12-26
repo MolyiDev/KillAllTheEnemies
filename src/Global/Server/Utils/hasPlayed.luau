@@ -1,5 +1,6 @@
--- Whether a profile has been in a run that counted. The tutorial's keeps nothing (unsavedRun), so whoever has only
--- played that has not: they are who the lobby sends to it, and whom the onboarding funnel counts.
+-- Whether a profile has been in a run that counted, or through the tutorial. Whoever left the tutorial half way has not
+-- (its kills are kept only once it is over: the Game place's IndexService): they are who the lobby sends to it, and whom
+-- the onboarding funnel counts.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TProfile = require(ReplicatedStorage.Types.TProfile)
 

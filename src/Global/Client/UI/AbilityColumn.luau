@@ -194,6 +194,9 @@ AbilityColumn.Card = table.freeze({
 -- The column's right edge and the charge bar's, from the screen's right, for what stands under it (CHARGE NOW).
 AbilityColumn.RIGHT = RIGHT
 AbilityColumn.CHARGE_RIGHT = CHARGE_RIGHT
+-- A card's picture: its middle in the card and its side, for what flies into it (HudController/ReadyTag).
+AbilityColumn.PICTURE_AT = GLYPH
+AbilityColumn.PICTURE_SIZE = PICTURE
 -- The charge bar's far edge, its brackets past it, for what stands beside the ULT card (UI/Spotlight's call).
 AbilityColumn.CHARGE_LEFT = CHARGE_RIGHT + 16
 -- Each ability's card colour, by kind (AccentOf).
@@ -336,6 +339,7 @@ local function abilityCard(state: TState, actions: TActions, index: number): Tex
 	end
 
 	local lock: hudLocks.TName = if index == 1 then "Ability1" else "Ability2"
+	local presence = hudLocks.PresenceOf(lock)
 	return Components.Button({
 		Name = `Ability{index}`,
 		Visible = function()
@@ -372,7 +376,7 @@ local function abilityCard(state: TState, actions: TActions, index: number): Tex
 			create("UIScale")({
 				Scale = function()
 					local pop = 1 - ready()
-					return hand.Scale() - USED_DIP * used() + READY_POP * pop * pop
+					return presence() * (hand.Scale() - USED_DIP * used() + READY_POP * pop * pop)
 				end,
 			}),
 			-- Built again when the server names another class: the card is the slot's, its picture the class's.
@@ -468,6 +472,7 @@ end
 local function ultimate(state: TState, actions: TActions, top: number): ({ Frame }, Frame)
 	local ult = state.Ultimate
 	local hand = Hand.React("Take", ult.IsReady)
+	local presence = hudLocks.PresenceOf("Ultimate")
 
 	local isLit = function(): boolean
 		return ult.IsReady() or ult.Burning() > 0
@@ -595,7 +600,7 @@ local function ultimate(state: TState, actions: TActions, top: number): ({ Frame
 			create("UIScale")({
 				Scale = function()
 					local pop = 1 - charged()
-					return hand.Scale() + 0.1 * used() + 0.14 * pop * pop + 0.06 * held() - 0.08 * off()
+					return presence() * (hand.Scale() + 0.1 * used() + 0.14 * pop * pop + 0.06 * held() - 0.08 * off())
 				end,
 			}),
 			function()
@@ -721,9 +726,11 @@ local function ultimate(state: TState, actions: TActions, top: number): ({ Frame
 
 	local charge = create("Frame")({
 		Name = "Charge",
-		Position = UDim2.new(1, -CHARGE_RIGHT, 0, top),
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.new(1, -CHARGE_RIGHT + CHARGE_TAG.X / 2, 0, top + (CHARGE_BAR.Y + CHARGE_BAR_SIZE.Y) / 2),
 		Size = UDim2.fromOffset(CHARGE_TAG.X, CHARGE_BAR.Y + CHARGE_BAR_SIZE.Y),
 		BackgroundTransparency = 1,
+		create("UIScale")({ Scale = presence }),
 		create("Frame")({
 			Name = "Bar",
 			Position = UDim2.fromOffset(CHARGE_BAR.X, CHARGE_BAR.Y),

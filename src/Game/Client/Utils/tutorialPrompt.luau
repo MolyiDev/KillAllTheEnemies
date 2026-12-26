@@ -25,7 +25,15 @@ local LOUDER, PRESS_FOR = 3.5, 10
 -- Over the HUD and a scene's letterbox (50), under the lines spoken (55) and HOLD TO SKIP (60).
 local SPOTLIGHT_ORDER = 52
 -- The ScreenGui each card is in (HudController's roots), by the card's own name.
-local ROOTS = table.freeze({ Weapon = "Hud", Ability1 = "HudAbilities", Ultimate = "HudUltimate" })
+local ROOTS = table.freeze({
+	Weapon = "Hud",
+	Health = "Hud",
+	Ability1 = "HudAbilities",
+	Ability2 = "HudAbilities",
+	Ultimate = "HudUltimate",
+	SkipWave = "HudLive",
+	AutoSkip = "HudLive",
+})
 
 export type TSpec = {
 	-- The HUD's card it is on (ROOTS), lit once it is drawn.

@@ -15,6 +15,12 @@ LoadingGate.IsReady = false
 LoadingGate.IsLifted = false
 -- The place wants the screen kept up over it, ready or not: the player is being sent on to another one.
 LoadingGate.IsHeld = false
+-- What it is held for can be done without: the player may skip the wait once the place is ready.
+LoadingGate.CanSkipHold = false
+-- What a run opens on is still coming in (MatchController): its start waits for that, not the screen itself.
+LoadingGate.IsOpeningOwed = false
+-- The place opens on something with none of the UI in it (the tutorial's intro): its images are not waited for.
+LoadingGate.NeedsImages = true
 -- The join's own screen while it is up (LoadingScreen.client), for a teleport that leaves from under it.
 LoadingGate.Screen = nil :: any
 -- The words under the bar once the assets are in, while the place gets ready (source words: the bar translates them).
@@ -67,6 +73,14 @@ function LoadingGate.MarkLoaded()
 	table.clear(loadedCallbacks)
 end
 
+-- Yields while the place holds the screen up (IsHeld) or a run waits for its opening: what only comes in behind it waits,
+-- or the two downloads share the line and the player waits for both.
+function LoadingGate.WaitHeld()
+	while LoadingGate.IsHeld or LoadingGate.IsOpeningOwed do
+		task.wait()
+	end
+end
+
 function LoadingGate.MarkReady()
 	LoadingGate.IsReady = true
 end
@@ -75,6 +89,7 @@ end
 function LoadingGate.MarkLifted()
 	if LoadingGate.IsLifted then return end
 	LoadingGate.IsLifted = true
+	LoadingGate.IsOpeningOwed = false
 	-- Lifted before its load was done (skipped, broken, past the deadline): the world is in view, so it counts.
 	LoadingGate.MarkLoaded()
 	for _, callback in liftedCallbacks do

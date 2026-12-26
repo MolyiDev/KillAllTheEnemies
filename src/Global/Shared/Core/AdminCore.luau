@@ -939,7 +939,7 @@ local function tryOut(): TSection
 			{
 				Id = "Tutorial",
 				Name = "TUTORIAL",
-				About = "Plays the tutorial again. Your UZI and your Decoy's levels go back to a new player's.",
+				About = "Plays the tutorial again. Your Revolver and your Decoy's levels go back to a new player's.",
 				Verb = "PLAY",
 				Icon = EIcons.PlayCrest,
 				Accent = "Green",

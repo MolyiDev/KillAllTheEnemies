@@ -52,7 +52,7 @@ paths:
   the game draws it at: a `ScaleTo`, a `CollisionSize` it is grown to): 8 a stud in the game, never finer because the
   model is big (Models.md 90).
   **A relic or a prop seen close**: Models.md 131's list first (`Relics/kit5.py`): the bosses' paint with no bare face, every
-  tooth, claw and spike the house's (never a bare pyramid), what grows out of a body built into it, one model at a time with a
+  tooth, claw and spike the house's (never a bare pyramid), a tooth out from under a lip that hangs over it with its root inside the mouth, what grows out of a body built into it, one model at a time with a
   maker of its own. References: `round5/` of `Relics`, `Potions` and `TraderRobot/goods`; **never those folders' older files**.
   **An R6 enemy's clips** (a horde type's Idle, Walk, blows, Spawn): Animations.md 55's "Before authoring" list first,
   then its legs from section 56's table (`Assets/animations/R6Reference/legs.py`): **a walk's leg hangs ahead of and

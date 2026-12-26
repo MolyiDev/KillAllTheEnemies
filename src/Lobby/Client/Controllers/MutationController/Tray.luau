@@ -1,5 +1,5 @@
 --!nonstrict
--- A batch's potions on the MUTATE page, one card each in a row where the shards' cards stand (they make way while it is
+-- A batch's potions on the BREW page, one card each in a row where the shards' cards stand (they make way while it is
 -- up). BREW pressed for more than one, the shards fade down and the cards deal in sealed, their bottles shaking as the
 -- flask brews; once the answer is in they open one after another (Brew.Times' Cards), lowest rarity first and the
 -- best last: a quick climb through the rarities, then the landing, harder the rarer (a punch, one flash, one ring,
@@ -163,9 +163,9 @@ end
 -- The shards' header while the tray is up: what is brewing, then what was brewed; and how many have opened.
 function Tray.Title(state: Types.TLabState, soulsShown: () -> number): () -> string
 	return derive(function(): string
-		if soulsShown() > 0.5 then return "SELECT SHARDS" end
+		if soulsShown() > 0.5 then return "YOUR SHARDS" end
 		local times = Brew.Times(state)
-		if not times then return "SELECT SHARDS" end
+		if not times then return "YOUR SHARDS" end
 		local count = countOf(state, times)
 		if not times.Cards or state.Now() < times.LandAt then
 			return Translate.F("BREWING {count} POTIONS", { count = count })
@@ -176,7 +176,7 @@ end
 
 function Tray.Info(state: Types.TLabState, soulsShown: () -> number): () -> string
 	return derive(function(): string
-		if soulsShown() > 0.5 then return "" end
+		if soulsShown() > 0.5 then return "MONSTERS DROP THEM" end
 		-- The cards open in the batch's order, the rarest last.
 		local times = Brew.Times(state)
 		local cards = if times then times.Cards else nil
@@ -505,7 +505,7 @@ local function trayCard(state: Types.TLabState, index: number): Frame
 	})
 end
 
--- Every card slot, among the MUTATE page's pieces.
+-- Every card slot, among the BREW page's pieces.
 function Tray.Build(state: Types.TLabState): { () -> Frame? }
 	local cards = table.create(PotionsCore.MAX_BATCH)
 	for index = 1, PotionsCore.MAX_BATCH do

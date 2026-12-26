@@ -137,6 +137,19 @@ local function sample(
 	}
 end
 
+-- Shows `player` the results of a made-up tutorial, as its run leaves a new player (the console's `tutorial on`).
+function ResultsService.ShowTutorial(player: Player)
+	local profile = DatabaseService.Get(player)
+	if not profile then return end
+	local record = sample(player, profile, 1)
+	record.Wave, record.BestWaveBefore = 0, 0
+	record.Gems, record.XpWaves, record.XpBosses = 0, 0, 0
+	record.Kills, record.SquadKills, record.Squad[1].Kills = 34, 34, 34
+	record.Seconds = 262
+	record.TutorialGold = 559
+	ServerNetworkResults.Show.Fire(player, record)
+end
+
 local function registerResults()
 	Conch.register("results", {
 		permissions = { PERMISSION_DEV },

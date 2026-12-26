@@ -5,6 +5,7 @@
 -- gives them a copy (RelicsService.OnFound). The passives go in TProfile.Passives: one is found each time a run gives a
 -- player a card of it (UpgradesService.OnFound). A kill comes dozens of times a second and a profile write clones the
 -- whole profile, so the counts gather in memory and are written every FLUSH_SECONDS, and once more as the player leaves.
+-- **The tutorial's kills count too, written only once it is behind the player** (isHeld).
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -17,6 +18,7 @@ local RelicsService = require(script.Parent.RelicsService)
 local UpgradesService = require(script.Parent.UpgradesService)
 local unsavedRun = require(script.Parent.Parent.Utils.unsavedRun)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
+local IndexCore = require(ReplicatedStorage.GlobalShared.Core.IndexCore)
 local TData = require(ReplicatedStorage.Types.TData)
 local TPlayerEvents = require(ReplicatedStorage.Types.Events.TPlayerEvents)
 
@@ -65,6 +67,13 @@ local function isKnown(player: Player, name: string): boolean
 	return true
 end
 
+-- Discovers `name` for everybody in the match who has not met it.
+local function discover(name: string)
+	for _, player in Players:GetPlayers() do
+		if not isKnown(player, name) then add(player, name, 0) end
+	end
+end
+
 -- Adds each name's `times` to its entry's Found in `entries` (a profile's Relics or Passives), a new one IsNew.
 local function addFound(entries: { [string]: { Found: number, IsNew: boolean? } }, counts: { [string]: number })
 	for name, times in counts do
@@ -77,11 +86,21 @@ local function addFound(entries: { [string]: { Found: number, IsNew: boolean? } 
 	end
 end
 
+-- Whether `player`'s counts wait: in the tutorial, until they finish it or walk out of it (TutorialService's markDone).
+-- A save with an index is no new player's (hasPlayed): written half way, it would keep whoever drops out from ever
+-- being sent back. Their counts go as they leave, since they play it again.
+local function isHeld(player: Player): boolean
+	if not unsavedRun.IsOn then return false end
+	local profile = DatabaseService.Get(player)
+	return not profile or profile.Tutorial.Step == 0
+end
+
 -- Kept when the profile is not open, so it goes in with the next flush.
 local function flush(player: Player)
 	local counts, met, found = pending[player], pendingEvents[player], pendingRelics[player]
 	local taken = pendingPassives[player]
 	if not counts and not met and not found and not taken then return end
+	if isHeld(player) then return end
 	local isWritten = DatabaseService.Update(player, function(profile)
 		if counts then
 			local index = profile.Index or {}
@@ -159,13 +178,12 @@ RunService.Heartbeat:Connect(function()
 end)
 
 EnemiesService.OnEnemyDied:Connect(function(_, enemyData: TData.TEnemy, killer: Player?)
-	if unsavedRun.IsOn then return end
 	-- By its own name, another version of a boss too: each has its card.
 	local name = enemyData.Name
 	if killer then add(killer, name, 1) end
-	for _, player in Players:GetPlayers() do
-		if player ~= killer and not isKnown(player, name) then add(player, name, 0) end
-	end
+	discover(name)
+	local tutorialBoss = IndexCore.TutorialBossOf(enemyData)
+	if tutorialBoss then discover(tutorialBoss.Name) end
 end)
 
 -- The counts of `eventId` still to be written for `player`, made on first use.

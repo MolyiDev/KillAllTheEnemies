@@ -61,7 +61,7 @@ local SEEN_STEPS: { [number]: string } = table.freeze({
 	[ESeen.Lifted] = "LobbyScreenLifted",
 	[ESeen.WeaponsAsked] = "WeaponsAsked",
 	[ESeen.WeaponsOpened] = "WeaponsOpened",
-	[ESeen.GunAsked] = "UziAsked",
+	[ESeen.GunAsked] = "GiftGunAsked",
 	[ESeen.CharacterAsked] = "CharacterAsked",
 	[ESeen.CharacterOpened] = "CharacterOpened",
 	[ESeen.LevelAsked] = "DecoyLevelAsked",
@@ -87,7 +87,7 @@ local turnedAway: { [Player]: boolean } = {}
 -- The gift of the step a player was on is theirs now, by the profile.
 local function logGift(player: Player, profile: TProfile.TProfile, was: number)
 	if was == ESteps.Weapon and LoadoutCore.LevelOf(profile.Loadout.Owned, LobbyTutorialCore.GUN) then
-		AnalyticsEventsService.LogOnboarding(player, "UziTaken")
+		AnalyticsEventsService.LogOnboarding(player, "GiftGunTaken")
 	elseif was == ESteps.Ability then
 		local class = LobbyTutorialCore.CLASS
 		local ability = AbilitiesCore.AbilityAt(class, LobbyTutorialCore.SLOT)

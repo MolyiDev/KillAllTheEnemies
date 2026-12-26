@@ -36,11 +36,13 @@ local Layout = table.freeze({
 	PICTURE_Y = 92,
 	PRIZES_Y = 198,
 	PRIZES_HEIGHT = 46,
-	PRIZE_X = 132,
-	PRIZE_STEP = 170,
+	PRIZE_X = 208,
+	PRIZE_STEP = 158,
 	PRIZE_PICTURE = 34,
 	PRIZE_TEXT = 26,
 	PRIZES_TEXT = 20,
+	-- The most MISSION BONUS may take in a longer language.
+	PRIZES_WIDTH = 180,
 })
 
 local Card = {}
@@ -222,8 +224,9 @@ function Card.Build(
 			Lettered.Words({
 				AnchorPoint = Vector2.new(0, 0.5),
 				Position = UDim2.new(0, 16, 0.5, 0),
-				Text = "PRIZES",
+				Text = "MISSION BONUS",
 				Size = Layout.PRIZES_TEXT,
+				MaxWidth = Layout.PRIZES_WIDTH,
 				Color = Palette.Gold,
 				TextXAlignment = Enum.TextXAlignment.Left,
 				ZIndex = 7,

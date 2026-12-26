@@ -1,8 +1,9 @@
 -- The mission's drill (MissionsService/Kinds/Drill) as this client draws it (MissionsController/Kinds/Drill feeds it the
 -- server's word, and `Assets/effects/megadrill` films it through this module): its zone on the floor, its fall from
 -- orbit on four fires, its landing in the meteor's blast; its legs stomping down one by one, the twelve lamp posts of
--- its ring coming up round it, its string breaking the ground; then running on what its ring kills: each one's fuel
--- flies into a hopper, kicks the motor up and lights its tanks a cell at a time, the head riding down as they fill.
+-- its ring coming up round it, its string breaking the ground; then running on who stands in its ring, a light going
+-- out of each of them into a hopper, and on what is killed there, whose fuel flies in: both kick the motor up and light
+-- its tanks a cell at a time, the head riding down as they fill.
 -- Bitten down it breaks down: it sags, smokes and sparks, its lamps and its ring red; and the players in its ring weld it
 -- back with light of their own, its lamp posts turned green one after another, until it kicks back to life. Full, it winds
 -- up, bursts, winds its head back, folds and lifts off. Under a rock roof (drillBore) it grinds in through it with its
@@ -144,6 +145,10 @@ local Tune = table.freeze({
 	WELD_EVERY = 0.15,
 	MEND_EVERY = 0.7,
 	WELD_SIZE = 1.1,
+	-- Filled: a light of fuel off each player in its ring every FEED_EVERY seconds, kicking its motor up FEED_KICK.
+	FEED_EVERY = 0.8,
+	FEED_SIZE = 1.3,
+	FEED_KICK = 0.3,
 	-- Whole again: it jumps this far up, and a wave throws the crowd.
 	START_POP = 2.6,
 	START_REACH = 34,
@@ -264,6 +269,7 @@ type TShown = {
 	AlarmBeat: number,
 	SparkAt: number,
 	WeldAt: number,
+	FeedAt: number,
 	-- Its sag, a spring: 0 upright, 1 down.
 	Sag: number,
 	SagVelocity: number,
@@ -528,6 +534,7 @@ local function begin(site: number, at: Vector3, landsAt: number): TShown
 		AlarmBeat = 0,
 		SparkAt = -math.huge,
 		WeldAt = -math.huge,
+		FeedAt = -math.huge,
 		Sag = 0,
 		SagVelocity = 0,
 		SagAxis = Vector3.xAxis,
@@ -895,32 +902,52 @@ local function stepSag(current: TShown, dt: number): CFrame
 		* CFrame.fromAxisAngle(current.SagAxis, Tune.SAG * current.Sag)
 end
 
--- The light each player in its ring sends into it while it has health to get back, welding where it lands; and whether this
--- player is one of them.
-local function stepRepair(current: TShown)
+-- A light off each player in its ring into the place `spotOf` picks for them; `onArrive` as each goes in.
+local function sendLights(
+	current: TShown,
+	spotOf: (current: TShown, from: Vector3) -> Vector3,
+	color: Color3,
+	size: number,
+	onArrive: (spot: Vector3) -> ()
+)
 	local own = Context.RootOf()
-	bar.IsInRing = own ~= nil and megaDrillRing.Holds(current.At, own.Position)
-	if current.Health >= 0.995 or current.LeftAt or current.EruptingAt or drillClock < current.WeldAt then return end
-	current.WeldAt = drillClock + (if current.IsDown then Tune.WELD_EVERY else Tune.MEND_EVERY)
 	table.clear(reusableRoots)
 	Context.Roots(reusableRoots)
 	for _, root in reusableRoots do
-		if not megaDrillRing.Holds(current.At, root.Position) then continue end
-		local spot = hullSpot(current, root.Position)
+		local from = root.Position
+		if not megaDrillRing.Holds(current.At, from) then continue end
+		local spot = spotOf(current, from)
 		siegeFx.Soul(
-			root.Position,
+			from,
 			function(): Vector3
 				return spot
 			end,
-			Palette.Repair,
+			color,
 			root == own,
 			function()
-				if shown ~= current then return end
-				kit.Weld(spot)
+				if shown == current then onArrive(spot) end
 			end,
-			Tune.WELD_SIZE
+			size
 		)
 	end
+end
+
+-- Mended by who stands in its ring while it has health to get back, welded where their light lands.
+local function stepRepair(current: TShown)
+	if current.Health >= 0.995 or current.LeftAt or current.EruptingAt or drillClock < current.WeldAt then return end
+	current.WeldAt = drillClock + (if current.IsDown then Tune.WELD_EVERY else Tune.MEND_EVERY)
+	sendLights(current, hullSpot, Palette.Repair, Tune.WELD_SIZE, kit.Weld)
+end
+
+-- Filled by who stands in its ring as it digs: their light goes into a hopper and kicks the motor up.
+local function stepFeed(current: TShown, now: number)
+	if now < current.DigsAt or drillClock < current.FeedAt then return end
+	if current.IsDown or current.LeftAt or current.EruptingAt then return end
+	current.FeedAt = drillClock + Tune.FEED_EVERY
+	sendLights(current, hopperBy, Palette.Fuel, Tune.FEED_SIZE, function(mouth: Vector3)
+		current.Revs = math.min(current.Revs + Tune.FEED_KICK, 1)
+		kit.Flare(mouth, 2)
+	end)
 end
 
 -- Its beacon and floodlights: the fuel's amber as it runs, red as it is down or near it, green while it is being repaired,
@@ -1145,7 +1172,10 @@ local function stepStanding(current: TShown, now: number, dt: number)
 	stepLanded(current, dt)
 	stepLegs(current, since)
 	stepBoot(current, now, since)
+	local own = Context.RootOf()
+	bar.IsInRing = own ~= nil and megaDrillRing.Holds(current.At, own.Position)
 	stepRepair(current)
+	stepFeed(current, now)
 	stepFuel(current, dt)
 	local share = stepMotor(current, now, dt, since)
 	stepDownLoops(current, gemDrillPieces.Middle(drawn), dt)

@@ -14,6 +14,7 @@ local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local PrizesCore = require(ReplicatedStorage.GlobalShared.Core.PrizesCore)
 local LevelRewardsCore = require(ReplicatedStorage.Shared.Core.LevelRewardsCore)
+local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local Pieces = require(script.Parent.Pieces)
 local Timing = require(script.Parent.Timing)
 local Types = require(script.Parent.Types)
@@ -76,6 +77,10 @@ function Goal.Build(
 	local isFull = derive(function(): boolean
 		return shown() >= whole
 	end)
+	-- Gems are still missing for the gun.
+	local function isShort(): boolean
+		return gun ~= nil and not isFull()
+	end
 	local reward = LevelRewardsCore.RewardAt(view.Level + 1, "Free", false)
 
 	local picture = if gun
@@ -144,23 +149,27 @@ function Goal.Build(
 				end,
 				ZIndex = 4,
 			}, { Position = UDim2.fromOffset(left, top) }),
-			Lettered.Words({
+			Lettered.Amount({
 				Name = "Left",
+				Lead = EIcons.Gem,
+				HasLead = isShort,
+				Before = "ONLY",
 				AnchorPoint = Vector2.new(0, 0.5),
 				Position = UDim2.fromOffset(left, top + 37),
 				Text = function(): string
 					if isFull() then return Translate.T("YOU CAN BUY IT NOW!") end
 					local rest = Components.Commas(math.ceil(whole - shown()))
-					if gun then return Translate.F("ONLY {gems} GEMS TO GO", { gems = rest }) end
+					if gun then return Translate.F("{gems} TO GO", { gems = rest }) end
 					return Translate.F("ONLY {xp} XP TO GO", { xp = rest })
 				end,
-				IsVerbatim = true,
 				Size = LINE,
 				Color = function(): Color3
 					return (if isFull() then Palette.Green else Palette.Gold):Lerp(Palette.White, 0.7 * lit())
 				end,
-				MaxWidth = barWidth,
-				TextXAlignment = Enum.TextXAlignment.Left,
+				-- The Gem and the word before it take their room only while they show.
+				MaxWidth = function(): number
+					return if isShort() then barWidth - 6 * LINE else barWidth
+				end,
 				ZIndex = 4,
 			}),
 		},

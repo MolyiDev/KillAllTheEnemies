@@ -2,8 +2,10 @@
 -- brings it (a meteor out of the sky; under a rock roof nothing falls, and it bursts up out of the floor it is rooted in:
 -- Utils/rootCrystalShow), the crystal coming up, beating faster toward each raise and throwing its light to every body it
 -- wakes, its blows and the prisms breaking off it as its health goes, its breaking, and the last one's burst rolling out
--- over the map. Drawn with the meteor shower's pieces and effects (meteorPieces, meteorFx), its cluster grown SCALE times:
--- a stand-in until the giant crystal has a model of its own. The HUD reads Bar.
+-- over the map. The one nearest the player is the one asked for, as the tutorial asks for its own (goalGuide): arrows
+-- to it and a white beat on it, until they shoot it. Drawn with the meteor shower's pieces and effects (meteorPieces,
+-- meteorFx), its cluster grown SCALE times: a stand-in until the giant crystal has a model of its own. The HUD reads
+-- Bar.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Players = game:GetService("Players")
 local StarterPlayer = game:GetService("StarterPlayer")
@@ -17,6 +19,8 @@ local CameraController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.
 local DamageNumbersController =
 	require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.DamageNumbersController)
 local bore = require(script.Parent.Parent.Parent.Parent.Utils.bore)
+local crystalWhite = require(script.Parent.Parent.Parent.Parent.Utils.crystalWhite)
+local goalGuide = require(script.Parent.Parent.Parent.Parent.Utils.goalGuide)
 local meteorFx = require(script.Parent.Parent.Parent.Parent.Utils.meteorFx)
 local meteorPieces = require(script.Parent.Parent.Parent.Parent.Utils.meteorPieces)
 local rootCrystalShow = require(script.Parent.Parent.Parent.Parent.Utils.rootCrystalShow)
@@ -71,6 +75,12 @@ local Tune = table.freeze({
 	HIT_FX_SECONDS = 0.1,
 	PEDESTAL_HOLD = 1.4,
 	BARREN_HOLD = 1,
+	-- Asked for (goalGuide), it goes this white with each beat, all of it as it calls (its white copies this much
+	-- bigger than its prisms); the arrows end STOP studs off it, and its rings run RING out.
+	WHITE = 0.6,
+	WHITE_GROW = 1.05,
+	STOP = 12,
+	RING = 18,
 	-- A screen mark over it, past this many studs off the camera's focus.
 	MARK_FROM = 40,
 	-- The view's answer, full within NEAR studs and gone at REACH.
@@ -127,6 +137,8 @@ type TStanding = {
 	HitFxAt: number,
 	Stage: number,
 	IsDone: boolean,
+	-- Made as it is first asked for.
+	White: crystalWhite.TGlow?,
 }
 
 -- A wave of the last burst still to be thrown.
@@ -162,6 +174,24 @@ local waves: { TWave } = {}
 local lastFrameAt = os.clock()
 local clock = 0
 local random = Random.new()
+
+local function markKey(slot: number): string
+	return `GiantCrystal{slot}`
+end
+
+-- The two standing, as what the run asks of this player: the nearest beats white until they shoot it.
+local goal = goalGuide.New({
+	Priority = goalGuide.EPriority.Mission,
+	Until = "Struck",
+	Beat = function(slot: number, isLoud: boolean)
+		local crystal = crystals[slot]
+		if not crystal or crystal.IsDone then return end
+		local white = crystal.White or crystalWhite.Glow(crystal.Drawn, Tune.WHITE_GROW)
+		crystal.White = white
+		crystalWhite.Flash(white, if isLoud then 1 else Tune.WHITE)
+		if isLoud then EdgeMarkController.Hit(markKey(slot)) end
+	end,
+})
 local reusableParts: { BasePart } = {}
 local reusableFrames: { CFrame } = {}
 
@@ -185,10 +215,6 @@ rootCrystalShow.OnFeel = feel
 -- Its place in the pair, 1 or 2.
 local function placeOf(slot: number): TPlace
 	return bar.Places[(slot - 1) % #bar.Places + 1]
-end
-
-local function markKey(slot: number): string
-	return `GiantCrystal{slot}`
 end
 
 -- The way up the path of the meteor that brings place `slot`.
@@ -372,6 +398,8 @@ local function stepCrystal(slot: number, crystal: TStanding, dt: number, count: 
 		then 0
 		else 1 - math.clamp((crystal.RaisesAt - TimeCore.GameClock) / math.max(crystal.RaiseIn, 0.1), 0, 1)
 	local left = Tune.FUSE - (Tune.FUSE - Tune.REST_LEFT) * charge
+	local white = crystal.White
+	if white then crystalWhite.Settle(white, dt) end
 	local isGone
 	count, isGone = meteorPieces.Step(drawn, clock, dt, left, Tune.FUSE, reusableParts, reusableFrames, count)
 	if isGone then
@@ -449,8 +477,10 @@ end
 function Crystals.Clear()
 	for slot in falls do
 		dropFall(slot)
+		goalGuide.Drop(goal, slot, false)
 	end
 	for slot in crystals do
+		goalGuide.Drop(goal, slot, false)
 		dropCrystal(slot)
 		EdgeMarkController.End(markKey(slot), "Gone")
 	end
@@ -490,6 +520,7 @@ ServerNetworkMissions.CrystalFalling.On(function(slot: number, at: Vector3, radi
 	showPair(slot)
 	local place = placeOf(slot)
 	place.State, place.Health = EPlace.Sky, 1
+	goalGuide.Expect(goal, slot, at)
 	local isRooted = bore.HasRoof()
 	falls[slot] = {
 		At = at,
@@ -535,9 +566,11 @@ ServerNetworkMissions.CrystalLanded.On(
 			HitFxAt = -math.huge,
 			Stage = 0,
 			IsDone = false,
+			White = nil,
 		}
 		crystals[slot] = crystal
 		addMark(slot, crystal)
+		goalGuide.Stand(goal, slot, at, Tune.STOP, Tune.RING, meteorPieces.MiddleOf(drawn))
 		local place = placeOf(slot)
 		place.State, place.Health = EPlace.Standing, health
 		mineTo(crystal, health, false)
@@ -605,6 +638,7 @@ PieceEvents.OnBroken:Connect(
 		end
 		endCrater(slot, Tune.PEDESTAL_HOLD)
 		EdgeMarkController.End(markKey(slot), "Done")
+		goalGuide.Drop(goal, slot, true)
 		local place = placeOf(slot)
 		place.State, place.Health = EPlace.Broken, 0
 
@@ -645,11 +679,12 @@ PieceEvents.OnBroken:Connect(
 	end
 )
 
-targetHits.Damaged:Connect(function(bodyId: number, _, damage: number, chest: Vector3)
+targetHits.Damaged:Connect(function(bodyId: number, attackerId: number, damage: number, chest: Vector3)
 	local camera = Workspace.CurrentCamera
 	if not camera then return end
 	for slot, crystal in crystals do
 		if crystal.InstanceId ~= bodyId or crystal.IsDone then continue end
+		goalGuide.Struck(goal, slot, attackerId)
 		local drawn = crystal.Drawn
 		meteorPieces.Strike(drawn, damage, chest, camera.CFrame.Position)
 		if clock - crystal.HitFxAt < Tune.HIT_FX_SECONDS then return end

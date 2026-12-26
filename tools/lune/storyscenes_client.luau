@@ -202,6 +202,7 @@ H.Stub(RUNNING .. "Controllers/MusicController", {
 		now.Music = level
 	end,
 })
+H.Stub(GLOBAL .. "UI/LoadingGate", { NeedsImages = true })
 H.Stub(GLOBAL .. "UI/UiFade", {
 	SetHidden = function(isHidden)
 		now.Hud = not isHidden
@@ -411,7 +412,7 @@ check(
 	onScreen and not now.Crowd and hidden[body] and not now.Hud and now.Plate and now.Music < 1,
 	"the match is in the picture"
 )
-run(8.5)
+run(StoryScenesCore.Seconds(EStoryScenes.CrystalOpening) + 0.1)
 check(now.HoldBlack and not now.Hud, "no black held for the pods")
 isWhole("after the opening", "day")
 land()

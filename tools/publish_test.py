@@ -160,7 +160,13 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Publish the latest saves to the test universe.")
     parser.add_argument("places", nargs="*", metavar="place", help="lobby, game, afk (default: all)")
     parser.add_argument("--dry-run", action="store_true", help="download and check, send nothing")
+    parser.add_argument("--under-phone", action="store_true",
+                        help="publish though the phone is on a run: for a place it is not on, whose own is the newest")
     args = parser.parse_args()
+    # The old servers are told to close: a run on one is sent to the lobby and its reader waits for good (2026-12-26).
+    if not args.dry_run and not args.under_phone:
+        if subprocess.run(["pgrep", "-f", "tools/bench/bench.py phone"], capture_output=True).returncode == 0:
+            sys.exit("The phone is on a benchmark: this would close its server. After it, or --under-phone.")
     names = args.places or list(PLACES)
     unknown = [name for name in names if name not in PLACES]
     if unknown:

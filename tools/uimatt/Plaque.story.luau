@@ -5,11 +5,13 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
+local Icons = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Icons)
 local LeaderboardsCore = require(ReplicatedStorage.GlobalShared.Core.LeaderboardsCore)
 local Statue = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.LeaderboardController.Statue)
 
 local create = vide.create
 
+local MARKS = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/hud/Icons.png"
 local PLAQUES = {
 	{ Kind = "Kills", Name = "TowerHearts", Value = 17889514 },
 	{ Kind = "Wave", Name = "ForgiveMyParanoia", Value = 530 },
@@ -47,6 +49,10 @@ return {
 			})
 			for _, child in gui:GetChildren() do
 				child.Parent = flat
+			end
+			-- Group-owned, so it 403s offline: from its file.
+			for _, one in flat:GetDescendants() do
+				if one:IsA("ImageLabel") and one.Image == Icons.IMAGE then one.Image = MARKS end
 			end
 			table.insert(pieces, flat)
 		end

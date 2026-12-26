@@ -41,6 +41,8 @@ StatParts.Look = table.freeze({
 	VALUE_TEXT = 32,
 	NEXT_TEXT = 24,
 	NEXT_GAP = 8,
+	-- The least air between a caption and its number.
+	VALUE_GAP = 16,
 	-- The next number is raised this much: a bigger text leaves more room under its digits, so with the two boxes'
 	-- bottoms level the smaller number's digits stood 3 px lower (measured off a render).
 	NEXT_RISE = 3,
@@ -224,19 +226,31 @@ local function bar(
 	})
 end
 
--- A stat's row, ROW_HEIGHT high: its picture, caption and number, the next level's words after the number in green,
--- and under them a level bar of `Cells` cells, or a line where `Cells` is nil. `spec` fields that may be sources: Icon
--- (an EIcons picture, nil for none), Caption, Value (its words), Next (the words after it, "→ 270" or "+5.5"; nil or ""
--- for none), ValueWidth (px the number may take, shrunk to fit past it: a long line of words), Color (the number's
--- lettered colour, else the bar's Accent, else gold: never white, which leaves its lower half and block without a
--- colour), Flash (0 to 1, the number lit green as a level lands), Punch (0 to 1, the picture swelling as it lands),
--- Accent (the bar's). Plain: Cells, and the bar's sources Fill, Ghost and Head (`bar`). `props` places the row.
+-- A stat's row, ROW_HEIGHT high: its picture, caption and number, the next level's words after the number in green, and
+-- under them a level bar of `Cells` cells, or a line where `Cells` is nil. `spec` fields that may be sources: Icon (an
+-- EIcons picture, nil for none), Caption, Value (its words), Next (the words after it, "→ 270" or "+5.5"; nil or "" for
+-- none), ValueWidth (px the number may take, shrunk to fit past it; without one, what the caption leaves of a row of a
+-- set width), Color (the number's lettered colour, else the bar's Accent, else gold: never white, which leaves its
+-- lower half and block without a colour), Flash (0 to 1, the number lit green as a level lands), Punch (0 to 1, the
+-- picture swelling as it lands), Accent (the bar's). Plain: Cells, and the bar's sources Fill, Ghost and Head (`bar`).
+-- `props` places the row.
 function StatParts.Meter(spec: { [string]: any }, props: { [any]: any }): Frame
 	local flash = spec.Flash or zero
 	local punch = spec.Punch or zero
 	local hasIcon = spec.Icon ~= nil
 	local color = function(): Color3
 		return read(spec.Color) or read(spec.Accent) or Palette.Gold
+	end
+	local rowWidth = if typeof(props.Size) == "UDim2" then props.Size.X.Offset else 0
+	local valueWidth = spec.ValueWidth
+	if not valueWidth and rowWidth > 0 then
+		valueWidth = derive(function(): number
+			local caption = TextFit.Width(Translate.T(read(spec.Caption) or ""), Look.CAPTION_TEXT)
+			local nextWords = read(spec.Next) or ""
+			local after = if nextWords == "" then 0 else TextFit.Width(nextWords, Look.NEXT_TEXT) + Look.NEXT_GAP
+			local captionX = if hasIcon then Look.CAPTION_X else 0
+			return math.max(rowWidth - captionX - caption - Look.VALUE_GAP - after, Look.VALUE_TEXT)
+		end)
 	end
 
 	return create("Frame")({
@@ -294,7 +308,7 @@ function StatParts.Meter(spec: { [string]: any }, props: { [any]: any }): Frame
 				Color = function()
 					return color():Lerp(Palette.Green, flash())
 				end,
-				MaxWidth = spec.ValueWidth,
+				MaxWidth = valueWidth,
 				TextXAlignment = Enum.TextXAlignment.Right,
 				ZIndex = 6,
 			}),

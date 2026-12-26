@@ -224,6 +224,10 @@ local everyMission: { TOption } = {}
 for index, mission in DataCore.Missions.Every do
 	everyMission[index] = { Word = string.lower(mission.Name) }
 end
+local boxNames: { string } = {}
+for index, box in DataCore.Boxes.Every do
+	boxNames[index] = box.Name
+end
 local missions: { TOption } = {}
 for index, mission in MissionsCore.LIST do
 	missions[index] = { Word = string.lower(mission.Name) }
@@ -408,6 +412,8 @@ return {
 	achievementOrAll = choice("achievement_or_all", achievements),
 	difficulty = choice("difficulty", difficulties),
 	pauseTarget = choice("pause_target", wordsOf({ "enemies", "spawns", "all", "reset" })),
+	boxAction = choice("box_action", wordsOf({ "open", "snacks", "show", "clear" })),
+	boxName = choice("box_name", wordsOf(boxNames)),
 	storyAction = choice("story_action", wordsOf({ "done", "buy", "clear" })),
 	marketAction = choice("market_action", wordsOf({ "show", "restock", "window", "clear" })),
 	switchAction = choice("switch_action", wordsOf({ "show", "names", "off", "on", "clear" })),

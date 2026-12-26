@@ -45,7 +45,8 @@ TutorialCore.EBeats = table.freeze({
 	-- being pressed for a player who never did. Both only tell how a new player gets on.
 	Scene = 20,
 	PressedFor = 21,
-	-- The intro was held to skip: told before the beats it is run on through. Only tells how a new player gets on.
+	-- The intro was held to skip: told before the beats it is run on through, and only tells how a new player gets on.
+	-- In the story, what follows the Cannon's press was, and the picture is black: the server goes on to the results.
 	Skipped = 22,
 })
 

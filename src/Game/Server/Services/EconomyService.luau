@@ -21,6 +21,8 @@ local ServerNetworkResults = NetworkMeta.Server.Results
 local EconomyService = {}
 
 local gold: { [Player]: number } = {}
+-- All the Gold each player has been paid this run, spent or not.
+local runGold: { [Player]: number } = {}
 -- The Gems each player's play has earned this run, the 2x pass included.
 local runGems: { [Player]: number } = {}
 -- What the run's difficulty multiplies them by.
@@ -41,12 +43,17 @@ function EconomyService.GetGold(player: Player): number
 	return gold[player] or 0
 end
 
+function EconomyService.GetRunGold(player: Player): number
+	return runGold[player] or 0
+end
+
 -- `source` (EEconomySources) says where it came from and `item` which of them, for the analytics.
 function EconomyService.AddGold(player: Player, amount: number, source: string, item: string?)
 	if amount <= 0 or not player.Parent then return end
 	local added = math.floor(amount)
 	local balance = (gold[player] or 0) + added
 	gold[player] = balance
+	runGold[player] = (runGold[player] or 0) + added
 	sendGold(player)
 	if not unsavedRun.IsOn then AnalyticsEventsService.LogGold(player, added, balance, source, item) end
 end
@@ -119,6 +126,7 @@ end
 -- A new run: everyone back to zero Gold, and nothing earned yet.
 function EconomyService.ResetRun()
 	table.clear(runGems)
+	table.clear(runGold)
 	table.clear(gemsLeftOver)
 	for player in friendGems do
 		friendGems[player] = nil
@@ -153,6 +161,7 @@ end :: TPlayerEvents.OnPlayerConnected
 
 EconomyService.OnPlayerDisconnected = function(player: Player)
 	gold[player] = nil
+	runGold[player] = nil
 	runGems[player] = nil
 	gemsLeftOver[player] = nil
 	friendGems[player] = nil

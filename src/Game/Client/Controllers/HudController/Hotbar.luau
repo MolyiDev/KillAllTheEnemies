@@ -259,6 +259,8 @@ local function gunSlot(state: Types.THudState): Frame
 			Transparency = function()
 				return if isAwaiting() then 1 else 0
 			end,
+			Even = true,
+			Rim = GunPicture.DARK_RIM,
 		}, {
 			Name = "Gun",
 			AnchorPoint = Vector2.new(0.5, 0.5),

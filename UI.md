@@ -205,6 +205,27 @@ reorganised for mobile where it helps, not a phone-only layout or a text floor. 
 - **Clear the phone's own controls** (on the 2411 x 1080 canvas): Roblox's top bar is 159 tall, its buttons end 647
   in; thumbstick top about 818, jump button top about 830 at the right; the fire button about 354-602 from the right,
   572-821 down. The match HUD's columns end above them; HEAL ALL / NUKE ALL / CHARGE NOW stand beside the abilities.
+- **HEAL ALL and NUKE ALL are on the screen only while the moment asks for one** (the user, 2026-12-26, from a player's
+  "the first mission starts with 13 buttons"): `state.AskedItem`, one at a time, a squadmate down, then low health, then a
+  crowd over 30 (health before the crowd: a late wave is over that line nearly all along). Each leaves a little past the line
+  it came at, or it would blink. Moments `AskNuke` and `AskSwap`, control `Downed` (Hud.story). A pad's cursor on a card is let
+  go as the card leaves; anything else that comes and goes under a selection owes the same.
+- **A player's first run brings the other buttons in one at a time** (the user, the same day; `HudController/Lessons`): each
+  pops in the moment it is of use (`hudLocks.PresenceOf`, what its piece is scaled by) and GOOBER says one line of what it
+  is for, with `Spotlight.Point` on it: no dim, no slow motion, no press asked for. HEALTH at the first blow, the second
+  ability from wave 2, SKIP WAVE from 4, the ultimate from 5, AUTO-SKIP once a wave was skipped, the Gold packs at 6 or at a
+  buy refused, with nothing said (GOOBER never sells for Robux). One at a time and 8 s apart, never over a toast, a banner, a
+  boss or another line; a key pressed or a squadmate's vote before its turn brings the button in at once.
+  - **An arrow over the fight is gold with an ink outline**: in GOOBER's pale blue it was lost on the dig's sky. **One picture
+    turned for every side** (`EIcons.Arrow`): `ArrowUp` is another shape and read as another arrow (the user).
+  - The squares from his face to the arrow lead the eye there and fade in 1.6 s: all line long they crossed the player.
+  - HEAL ALL and NUKE ALL stand where the arrow of a right-hand button would: such a lesson waits for them to go, and one
+    cut short before it could be read is said again in its turn.
+  - The squares' ink is a UIStroke: a Frame's border does not fade with its BackgroundTransparency.
+  - Alone, a vote skips the wave at once and `MatchController.Votes` never says so: what waits on a skip reads `VotedAt`.
+  - What pops in on a loose spring leaves on a calm one (`Items`): on the loose one it was cut off at full speed.
+  - Moments `TeachHealth`, `TeachAbility`, `TeachSkip`, `TeachUltimate`, `TeachAuto` (Hud.story), console `lessons`, check
+    `tools/lune/lessons.luau`; films `Assets/ui/items_on_demand/teach/preview/`.
 - **Every lobby panel starts under the top bar** (190 on a phone, `panelTop`), never at his 100 or 160: a panel his
   layout puts higher is shortened, not slid under the bar.
 - **The lobby HUD scales by the whole height** (`Hud.ScaleFor`). Its top row steps right into the top bar's free
@@ -247,6 +268,41 @@ reorganised for mobile where it helps, not a phone-only layout or a text floor. 
 - **`Theme.HudScale` changes with what the player holds** (a pad on a phone), so `Theme.OnScreenChanged(run)` is the one
   listener: the screen's size, the preferred input, the display size and the top bar. A phone (`Small` with `TouchEnabled`) is never held up at 0.6, pad
   or not; a small PC window reads as `Small` too and still is.
+
+### One thing in one place: words over words (2026-12-26)
+
+The user's sheet of six: GOOBER's line across a toast, the world's words under the wave plate and through each other,
+FOUND IN's maps over its caption, Roblox's arrow in the crosshair, a timer at `-0s`, a black gun on its dark card.
+
+- **What makes room is told where the other piece is drawn now, not where it was laid out.** GOOBER's line rises with
+  first person's health bar, but the toast was told its top once, as the line came in: going into first person after
+  that left the toast 44 px low, across the words. `Radio`'s `placed` is called whenever the drawn top changes.
+- **Over the Gold counter only one thing is told at a time**: the line, the toast and the potions' card share that
+  place (`Utils/hudLine`). The toast rises over a line; the card waits for both to go and holds the next toast back, but
+  a weapon just bought sends it away. The line goes under the squad screen while that is open.
+- **Words on an AlwaysOnTop billboard ask `Utils/clearWords` each frame before they are drawn**: every ScreenGui paints
+  over them and they paint over each other. Hidden under the HUD's middle top (`screenTop`, which now says how wide it
+  is too) or behind a nearer word, and back 12 px and 0.35 s clear, so a step to the side never blinks them. The pod's
+  vase names and marker and the chests' tags do; the stall's prices keep their own and ask it about the HUD.
+- **A gesture's age is held at its length itself** (`math.min(now - at, seconds)`), never worked back from its end:
+  `bannerMoment` had `(at + 3.6) - at`, a hair under 3.6 for most times, so a faded announcement counted as standing for
+  good and held down whatever goes under it (the pod's marker hid 100 px too early; only a playtest showed it).
+- **What pops under a caption grows down from its top**: a number growing from its middle covers the caption at every hit
+  (a treasure's YOUR LOOT; `BossBar`'s `sunk` lowers it by half of what it grew). At rest it looks right: look at the
+  top of the pop.
+- **A stat's number never reaches its caption**: `StatParts.Meter` fits it to what the caption, measured in the player's
+  language, leaves of the row.
+- **A nearly black gun on a dark card wears a ring** (`GunPicture.Gun` with `Even` and `Rim = GunPicture.DARK_RIM`): the
+  weapon card, the slot and the flight between them alike, or the ring would blink on and off along the way. They are
+  the Web of Fortune's own pictures (there in the rarity's colour), here in a square box, so the ring's width varies a
+  little from gun to gun ("guns in the standard box").
+- **Roblox draws its arrow over `MouseIconEnabled = false` when the mouse comes back into the window** (a reported engine
+  bug), until the property changes: `CameraController` writes it true for one frame and false again on a window focused
+  or a mouse moved again by the edge. The crosshair is not drawn under Roblox's own menu.
+- **Check**: `python3 tools/uimatt/overlap.py [--phone] [--set Goober=true] [Story ...]` lists every word over another
+  word or under a plate, in every story's every Moment. A popup over the screen it opened from and a stamp are meant; a
+  starred story is drawn without its baked plates, so its cards look see-through and are not; `Admin Joining` has no
+  screen size on purpose. Give `--at` several times for what pops.
 
 ### UI time is `UiClock`, never `os.clock()` (2026-11-30)
 
@@ -922,9 +978,9 @@ The gloss faces (`Card`, `Slab`, `FlatSlab`, `DarkPlate`, `Panel`, `Plaque`) are
   to it showed a seam across its middle (2026-12-25). Before and after: `Assets/ui/baked/preview/topbar_buttons_before_after.png`.
 - **A card that goes from one accent to another is a picture an accent** (`Card`'s and `Tag`'s `IsStepped`: the ability and
   ultimate cards, the upgrade cards, the boss's tag), and one that fades has the second colour laid over it (`LitAccent`,
-  `Lit`: NUKE ALL going grey, an upgrade's punch to gold), its `Glow` given apart. A word tag (`Tag`) is baked by its height
+  `Lit`: an upgrade's punch to gold), its `Glow` given apart. A word tag (`Tag`) is baked by its height
   too. The boss tag's short moments (shielded, fallen, a loot's, an event's) stay live: their pictures would open a
-  second page. **The page is 97% full** (2026-12-25): a new look most likely opens one (4 MB more, and a draw of its own).
+  second page. **There are two pages** since 2026-12-26: the first is full, the second 14% (36 looks), so a new look costs no page.
 - **A builder handed to `Baked.Face` builds everything afresh and returns instances only**: it runs again each time the
   face goes back to live, so a colour goes on the outer frame (`liveGradient`), never as a property in its list (the HUD
   failed to build on it, 2026-12-25). Before and after: `Assets/ui/baked/preview/hud_pieces_before_after.png`.
@@ -1118,7 +1174,26 @@ brews go first; then it sells the count picked (`PotionsCore.BREW_PRODUCTS`). Re
   as blank), one ring, the glow up, the tag stamped from 1.55x; Epic and up get Showcase rays, a Mythic's card shakes.
 - **Each potion flies out of its own card**, staggered.
 
-### The lab in a match: the soul chip and the potions banner (2026-11-26, rendered in rur, not playtested)
+### A first time taught on the real screen, and the "?" (2026-12-26)
+
+A player wrote that brewing is confusing. A page of words over a screen somebody just opened is closed unread, so:
+
+- **The first time is played, not read**: GOOBER (`MutationController/Guide`) gives the shards of one potion and lights one
+  real button at a time (`UI/Spotlight`); only the lit one takes a press, and it is the game's own button. SKIP stands
+  beside him from the first ask, and leaving half way picks up at the brew. The next screen to teach copies this shape:
+  a gift, two to four presses, a sure good result.
+- **The "?" is `UI/HowTo`**, one part for every screen: a button as tall as the tabs, and a card of three pictures with a
+  line each. It lands beside the tabs as GOOBER jumps into it, so its place is known from then on.
+- **Say what the button does**: it read DRINK, but pressing it only equips the potion, so it says EQUIP and EQUIPPED, and
+  the card says when it is drunk.
+- **A line stays until its voice has ended**: the last bubble left at 2 s under a 2.8 s clip. A hold is the clip's length
+  and half a second.
+- **What is missing says how much and from where**: "3 / 8" on a shard there are too few of, and the monsters that drop it
+  (their silhouettes) on one never met, never a dark card or "???".
+- Filmed on the real controller with a stand-in server: `Assets/ui/mutation/guide/render.py live Play|Back|Skip|Regular`
+  (`SCREEN=2400x1080 SCALE=0.566` for a phone).
+
+### The lab in a match: the soul chip and the potions' card (the card remade 2026-12-26, played in Studio)
 
 `Game/Client/Controllers/MutationController`. Bench: `tools/uimatt/MatchMutation.story.luau`, the real controller on
 rur's loopback client while `MatchMutation.harness.luau` fires its real Blink events from the server.
@@ -1127,13 +1202,24 @@ rur's loopback client while `MatchMutation.harness.luau` fires its real Blink ev
   Each panel sits in a CanvasGroup standing `MARGIN` out round it, faded whole.
 - **A chip beside a plate grows from its side** (left middle, away from the plate).
 - **A piece beside or over another is placed from that piece, under its scale**, never by numbers copied from it: the
-  chip and the banner kept the money plate's old place at the full scale, so once the Gold counter moved and the HUD
+  chip and the old banner kept the money plate's old place at the full scale, so once the Gold counter moved and the HUD
   drew at `Theme.HudScale` the chip hung 14 px low on a PC and 62 on a phone, and the banner covered the counter there.
   They read `Gold.RIGHT` and `Gold.HEIGHT` now (`Assets/ui/hud/preview/mutation/beside-the-gold-counter.png`). What is
   drawn over the HUD in the middle of the top from a ScreenGui of its own asks `GlobalClient/Utils/screenTop` for the
   bottom edge of what stands there (`HudController` answers), as the admin banner does: at a fixed place it covered the
   boss's DAMAGE SHARE and DROPS.
 - **A new kind takes the chip over in place**, punched: restarting its way in blinked it out for a frame.
+- **What a potion gives is told by drinking it** (`MutationController/PotionCard`, on `UI/BurstCard`'s pieces): one card, a
+  potion at a time in the order of their rarity, its stopper out, emptied gulp by gulp with an effect landing on each, then
+  whole again as its light strikes, and tossed as the next one falls. `Plan` works out every beat once, for the picture and
+  the sound alike. The one drunk at GOOBER's stall skips the stopper and the gulps: the body has just done them.
+  Bench: `tools/uimatt/PotionCard.story.luau` (`Assets/ui/potions_taken/mock.py card film Three 8`; `Every` tells all 21).
+- **A picture is ready only while something on the screen draws it** (measured in Studio, 2026-12-26). Each of these left it
+  missing for its first 0.35 s as it was shown: `PreloadAsync` by its id (it answers Failure at once), `PreloadAsync` on a
+  label since destroyed or never parented, a label with `Visible = false`, one at `ImageTransparency = 1`. A label of a
+  few px at 0.99, kept on the screen, has it ready in the same frame (`PotionCard.Hold`, `IsReady`, `LetGo`).
+- **A new potion needs three more pictures**, `Potion<Name>Open`, `Empty` and `Stopper`: `bottles.py`, then `lay.py --ship`, in
+  `Assets/ui/potions_taken` (its README), then `Assets/ui/rendered/build.py --upload`.
 
 ### A page under another screen's tab: Equipment (2026-11-23)
 
@@ -1593,7 +1679,16 @@ by `Assets/ui/edge_mark/render.sh`.
 | Boulder Run | the boulder | only to whoever it hunts, only off screen | none (being hunted brings it in) | none | burst: taken |
 | Hot Potato | the bomb | to all but its holder, only off screen (the mark over the bomb shows it in view) | each pass | none (its moment is felt, never read) | went off: taken |
 | Treasure hunt | nothing: finding the mounds is the event (the user, 2026-12-10) | | | | |
+| The upgrade pod (`UpgradePickController`, 2026-12-26) | the pod | while it holds a hand for this player, on screen from 40, over its words, whose px it is stood on (the user's: as the missions' and events') | each loud beat of its arrows | the last 5 s before the rest is picked for them | all picked: taken; left: gone |
 | A rest's pod (`PodController`) | its door (the EXTRACT card's chest, green) and its lever (the KEEP GOING card's flag, pink) | while the choice is open and the player stands free, from any distance; each folds into its own prompt as that shows; the lever's only on screen (`IsPinnable = false`: it would pin on top of the door's) | none | none | sat in: the door's taken; sent back: the lever's taken; the other gone |
+- **Arrows on the floor and a gold beat go with the mark where the player has somewhere to go** (2026-12-26, VFX.md 140,
+  `Utils/goalGuide`): a mission's crystals, the Cursed Totem (until shot); the mission's drill (into its ring), the Gem Drill, the
+  Crystal Siege (to its turrets), the Crusher (to its plate's edge, never under it), the upgrade pod (while it holds a hand for them, over all the others: it
+  leaves), until they are there. Never what comes to the
+  player or runs from them (treasure bodies, the potato, the boulder, Bravo's carriers, the T-Rex), the meteors' crystals (more
+  marks on a floor being warned, and 13 s each) nor the hunt (finding is the event).
+- **A mission's goal is said as each of its stages comes**, a banner under GOAL (`MissionPanel.GoalKind`), and stays as the line
+  under its plate's bars: SHOOT THE CRYSTALS.
 - **The pod's marks** (2026-12-14, the user: players who did not find the prompts thought the rest was a bug): the
   same picture and colour on the card at the top and over the pod say which card is chosen where, so the cards stay
   read, never pressed. An ended mark plays its end whole even when what ended it also unwants it (`place`), or a pod
@@ -1621,8 +1716,14 @@ Bench `tools/uimatt/Loading.story.luau`.
   45 s at most), the tap to skip is not offered before then (it hears the taps on the ad's own buttons), and every
   sound bus is held silent by an `AdHold` equalizer. Checked on a simulated 20 s ad (a probe answering `IsHere`); the
   real one is the Player Emulator's Show Preroll Ad, which only a person can turn on.
-- **It waits for the UI's images and nothing else** (2026-12-21), asked for while the place still replicates and for 6 s
-  at most once it is in; the UI's sounds, the music, the dome and the T-Rex's kit come in behind it.
+- **It waits for the first screen's images and nothing else** (2026-12-21), asked for while the place still replicates and
+  for 6 s at most once it is in; the UI's other images, its sounds, the music, the dome and the T-Rex's kit come in behind
+  it. The first screen's are 29 of the 75: the baked faces' two pages, the flat glyphs and the pages of the pictures named in
+  `tools/uimatt/first_images.py` (2026-12-26: a picture on a place's first screen is named there, by its EIcons name). The
+  script writes their ids in `GlobalFirstShared.firstImages`, in ReplicatedFirst: asked for before the place comes in, not
+  behind its map. Both builders of ids run it.
+  A place that opens on none of the UI says so (`LoadingGate.NeedsImages`: the tutorial's intro, a mission's opening). What it
+  is held for can be skipped only where `LoadingGate.CanSkipHold` says so (the tutorial's: PRESS ANY KEY TO SKIP).
 - **What holds it is our own start, not the downloads.** On the A13 the lobby was ready 29 s after the screen began, 21 of
   them after the place was in, with the client frozen (Survive a Million Monkeys: 26 s from launch to playable, ours 48
   and 58). The lobby built every shut screen at the join, the locker's 16,000 objects twice (again as the profile came).
@@ -1738,9 +1839,12 @@ toasts (`ToastParts.Offer`, `TitleToastController/Toast`). Films: `Assets/ui/ann
 (`InvitesService`, `Invites.Gift`), after SAMM's "Invite @Name to play!". The payout is the shop's receipt.
 
 - **Something the player did not ask for never covers the screen** ("it should be just a prompt on the right"): an
-  unasked offer is a toast on the right in the party invite card's language, sliding in from the edge and standing
-  aside while any screen, pad, invite or loading screen is up (`SetBlocked`). The receipt is for what the player is
+  unasked offer is a toast on the right in the party invite card's language, sliding in from the edge and waiting
+  while any screen, pad, invite or loading screen is up (`SetBlocked`). The receipt is for what the player is
   owed.
+- **It is shown once: covered by a screen while it is up, it is lost for the visit** (the user, 2026-12-26). It used to
+  come back with its 8 s started over, so a player going through the menus met it at every one they shut, 7 times in
+  42 s. The free trial's follows the same rule; a title's or an emote's comes back only if it had not landed yet.
 - **The reference's size, measured, not the sibling's**: SAMM's prompt is 392 x 97, right edge 38 px in on 1080; ours
   was 392 x 112 there until 2026-12-23, and is now 150 tall and as wide as its row (380 to 470), the friend's head and
   shoulders breaking out of a low frame with a green online dot, the X inside the top right corner ("the 'x' should be inside the ui").
@@ -1941,8 +2045,17 @@ longer); the old card's film is kept in `Assets/ui/extracted/preview/before`.
 ### The roll for armor (`Utils/armorRoll`, `UI/PieceCard`, 2026-12-21, rendered in rur, its values read in a Game playtest)
 
 - **The mission map says it among the PRIZES**: a card a piece (`PieceCard`: its picture, its 5% on the rarity's band, a green
-  tick once owned), and the piece under the hand says its name where PRIZES stands. The well grew 56 -> 96 px; the room came
+  tick once owned), and the piece under the hand says its name where MISSION BONUS stands. The well grew 56 -> 96 px; the room came
   out of CREATE (112 -> 84) and the size row (108 -> 100).
+- **A prize that is not the whole pay says so** (a player, 2026-12-26: "a mission gives 100 gems and the first class costs 4,000,
+  that's 40 missions"; it is about 12 runs, the waves and the boss paying 194 of a run's 333): the map's PRIZES became MISSION BONUS
+  over a strip along the well's foot, WAVES AND BOSSES PAY TOO (`Party/Page`'s `runPay`), and the waiting party's card says MISSION
+  BONUS. As a bare white sentence under the numbers it "looks cheap": a line beside lettered prizes stands on a strip of its own,
+  lit in its prize's colour, lettered, with its picture. The well is 112 px, the room out of the hero (258 -> 247).
+  The strip and its lit edge fade out before the first piece of armor: a line running in behind a card reads as a mistake (the
+  user's; `Components.Hairline`'s `fade`).
+- **A mission's story is measured as it is drawn** (`Party/Page`'s `storySize`, `Utils/drawnHeight` at the page's scale): fitted at
+  1080's px it took a fourth line on a phone and lost its last words (101 of 116 letters drawn at 0.5 and under; all of them now).
 - **EXTRACTED plays it on a strip over its buttons**, after the Gems' strike, while there is a piece left to win. A light runs
   along the four, the same first pass whatever comes of it. **A miss is only that pass** (0.7 s, no word, no thump): four in
   five are misses. **A win is the light coming round again**, slower at each card, stopping with the brackets shut: the card
@@ -6464,7 +6577,7 @@ highlights). Treat such reports as possible live failures, not a Studio quirk.
   owns).
 - **Keep completion as state, not a one-shot signal**: workers started before `OnCompleted:Wait()` could fire it before
   a waiter existed and strand the screen. Never assume an async API yields before returning; check empty, immediate,
-  failed and slow cases. (This game's `GlobalClient/Utils/preloadAssets` keeps the rule.)
+  failed and slow cases. (This game's `GlobalFirstShared/preloadAssets` keeps the rule.)
 - Last Wave's preloader: at most 8 workers, batches of 50, counting failed requests as returned, stopping scheduling
   on its deadline or a skip. Deadlines live in one module (`loadingTimeouts`): optional cosmetics continue without
   blocking, essential stages (the floor, the party, avatars, acknowledgements) fail the one affected player with a
@@ -6866,6 +6979,13 @@ This game's loading screen and `TeleportCoverController` came from it; what stil
   its own title is laid out. A flow that knows a teleport is coming calls `TeleportCoverController.Cover(words)` and
   its give-up path `Uncover`; it never draws its own black (two old covers went up first and hid the new one).
   Teleports cannot run in Studio: their timing is checked in a published test.
+  Until a cover's title is up the teleport carries the join's own screen, its bar empty (`keepJoiningAsync`): a pad's
+  launch holds its cover for the fall, and a phone gone before it showed the flat base alone for 14 s. A copy is taken by
+  the clock the screen is drawn at (`WaitReady`): by the real one, a long frame gave a copy with nothing on it yet.
+  The copy runs no code, and a phone's join is drawn upright before the app turns: it is laid out again at every change of
+  the screen's size (`LoadingScreen.Fit`), or it stands as a narrow column for the whole trip (seen 2026-12-26, 9 s). Its text caps are laid
+  out again with it (TextSizeController's: kept, the letters stood small, far apart), and its backdrop fills the box, not
+  `ViewportSize`, which leaves the notch out. Compare a Fitted copy with a screen drawn at that size, fonts set.
 - A logo assembled from letters is drawn in the logo's own block style, never morphed from a font (two drawing
   languages read as a swap, not an assembly).
 
@@ -7161,6 +7281,11 @@ Every discovery pays, and the screen had to say so without a piece more to look 
 
 - **A prize takes the place of something that said nothing.** A locked card's Gems stand on its name plate, where "???" was:
   no card has a piece more than it had. A chip on every card was busier, and prizes in the details alone were never seen.
+- **An amount is its currency's icon, then the number, never the word** ("+73 GEMS", "250 GOLD", "10,000 ROBUX"; the user,
+  2026-12-26): `Lettered.Amount` (`Lead`, `Before` for the words ahead of it: FRIEND BOOST, ONLY), `TPlacement.SubLead` on a
+  prompt, `Lead` on a `Reveal` line, `Icon` with `HasIcon` on a Tag, `Glyph` on `Heading.Info`. The icon is always on the left, as a
+  `$` is. A word stays where the icon is drawn beside it already (GEMS under a pile), in a full sentence, and where nothing is counted
+  (NO BONUS GEMS).
 - **A prize never looks like a price** (the user, 2026-12-25: "it seems like something you can buy"): a Gem and a bare number under a
   padlock, or under a thing's name, is what a shop shows. PRIZE or PRIZES stands beside it where there is room (the page cards, the
   whole index's), and the amount is a gain everywhere (`PrizeParts.Row`'s `IsGain`: "+25"). Options:
@@ -7581,7 +7706,10 @@ The AFK place runs the lobby's whole HUD, so its own UI is two pieces built from
   both until each piece lands. The line under the panel: gold for the idle move coming, pink for a move refused.
 - **The keeper's prompt** (`UI/WorldPrompt`, every Custom prompt's look): Roblox draws nothing for a Custom prompt, so
   its key, ActionText and ObjectText stand on a `DarkPlate` with a picture of what it gives off the far end
-  (`PromptController.Draw(name, EIcons.Gem)`). **A ScreenGui placed under its thing each frame (after the camera's
+  (`PromptController.Draw(name, EIcons.Gem)`). **An amount on its second line is the currency's icon and the number,
+  never the word** ("250 GOLD"; the user, 2026-12-26): `TPlacement.SubLead`, the ObjectText the number alone; the big
+  picture and the layout stay. The weapon pad's (BUY over its Robux) hangs the weapon it sells there
+  (`WorldPrompt.SetGun`, a source: the pad changes weapon under a plate that is up). **A ScreenGui placed under its thing each frame (after the camera's
   step), centred on the thing and kept inside the screen, never a BillboardGui**: always-on-top billboards are drawn nearest last, so a head tag between the camera and
   the keeper covered it (2026-12-06). A new prompt is a Custom-style ProximityPrompt in Studio and one
   `PromptController.Draw` from the system that answers it, with the thing's middle and half height
@@ -8245,6 +8373,20 @@ their sounds. Bench: `tools/uimatt/GameTitle.story.luau` (New, Shipped), films b
   to others and overlap"), and each digit advances its width plus the ink, so faces stand an outline apart (at their
   own width the `0` sat inside the `6`; a single label of this font touches too, and a TextLabel has no tracking).
 
+
+## Kill All The Monsters: what can be used now, by the crosshair (`HudController/ReadyTag`, 2026-12-26, played in the Game place)
+
+A tester had the Double Barrel's Gold for over 30 s and never saw it: its card turned green in the left column, silently. The
+user: "not as big as the tutorial", but where the player looks, with a sound. The ultimate got the same, in gold.
+
+- **A thin tag under the crosshair** (picture, name, key; no key on touch) for 1.75 s, then **its picture flies into its own
+  card**, which answers: the eye learns where the thing is. Looks and films: `Assets/ui/gun_ready`.
+- **It is a kind of the toast** (`toasts` in `HudController`): it waits for a relic, an upgrade or the market's card, and they
+  wait for it. Anything else to tell under the crosshair joins that queue, never a second one.
+- **It waits, letting others by, while it would not be seen** (down, a screen, a scene, an execution, its card not taught yet), is
+  dropped if the thing is bought or cast meanwhile, and folds up at once if that happens while it is up.
+- A gun is told once, once more 15 s later, then never; the levels past the ladder's top and the tutorial never.
+- After a change to the queue: `lune run Assets/ui/gun_ready/queue.luau "$PWD"`.
 
 ## Kill All The Monsters: GOOBER's line lettered and over the Gold counter (`DialogueController`, `TypedLine`, 2026-12-20, rendered in rur, not playtested)
 

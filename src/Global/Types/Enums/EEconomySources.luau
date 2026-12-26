@@ -27,6 +27,8 @@ return table.freeze({
 	FreeReward = "FreeReward",
 	Invite = "Invite",
 	Code = "Code",
+	-- The shards GOOBER hands over for the first brew (MutationService).
+	BrewGuide = "BrewGuide",
 	-- The tutorial's first session (TutorialService).
 	Tutorial = "Tutorial",
 	-- Paid for with Robux: an offer of one's own, one given by another player, and the results' doubling (its rewarded
@@ -43,6 +45,8 @@ return table.freeze({
 	MarketWeapon = "MarketWeapon",
 	Class = "Class",
 	AbilityLevel = "AbilityLevel",
+	-- A cosmetic box: its price, less what the pieces already owned paid back.
+	Box = "Box",
 	PotionSlot = "PotionSlot",
 	PotionBag = "PotionBag",
 	Brew = "Brew",

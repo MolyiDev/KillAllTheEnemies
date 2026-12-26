@@ -17,6 +17,7 @@ local MusicController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.C
 local animalBox = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.animalBox)
 local toyParade = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.toyParade)
 local warmAssets = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.warmAssets)
+local bore = require(script.Parent.Parent.Utils.bore)
 local surgeShow = require(script.Parent.Parent.Utils.surgeShow)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local MapsCore = require(ReplicatedStorage.GlobalShared.Core.MapsCore)
@@ -74,14 +75,39 @@ export type THomeward = {
 
 export type TScore = { ClassId: number, Kills: number, Deaths: number, Gold: number }
 
--- The longest a join is kept under its loading screen for the scene its run opens on.
+-- The longest a join is kept under its loading screen for what its run opens on.
 local OPENING_WAIT_SECONDS = 6
+-- What a run opens on is fetched first, with the line to itself (warmAssets.InOrder, by the first words of the groups): the
+-- mission's story scene, the pods, and under a rock roof what they drill in through.
+local OPENING_GROUPS = table.freeze({ "Set Story ", "Place Arrival", "Place Cave" })
+-- The rest behind it, in the order it is wanted: what is in the squad's hands, the monsters and the rest of the first
+-- wave, then what comes waves later.
+local FETCH_ORDER = table.freeze({
+	"Class ",
+	"Gun ",
+	"Place RockRoof",
+	"Enemies",
+	"Place Game",
+	"Mission ",
+	"Event ",
+	"Boss ",
+	"Set Stall",
+})
 
 local MatchController = {}
 
 -- Whether the scene the run opens on, if any, can be drawn (StoryScenesController writes it: it requires this).
 MatchController.IsOpeningReady = function(): boolean
 	return true
+end
+
+-- Whether all a run opens on is here. One already on (a late joiner's) has no opening left to wait for, and the
+-- tutorial's has its own hold (StationController).
+local function isOpeningIn(): boolean
+	if MatchController.IsRunning or MatchController.IsBehind or LoadingGate.IsHeld then return true end
+	return MatchController.IsOpeningReady()
+		and warmAssets.IsIn("Place Arrival")
+		and (not bore.HasRoof() or warmAssets.IsIn("Place Cave"))
 end
 
 -- Votes to skip the rest of the preparation, or the wave once it has run RoundCore.GetSkipAfterSeconds.
@@ -108,6 +134,10 @@ local isPromptUp = false
 local heldDoubling = 0
 
 MatchController.IsRunning = false
+-- The run began without this player, who was still loading: they saw nothing of its opening. HasNoArrival: their body is
+-- theirs, with no arrival to play first.
+MatchController.IsBehind = false
+MatchController.HasNoArrival = false
 -- The map this match is played on (a MapsCore name), from MatchStarted.
 MatchController.MapName = MapsCore.DEFAULT
 -- Everybody is down and the run is held under the results (MatchEnded), until a revive resumes it or it starts over.
@@ -123,6 +153,12 @@ MatchController.SkipOpensAt = 0
 MatchController.Owed = 0
 MatchController.Votes = 0
 MatchController.VotesNeeded = 0
+-- Whether a vote to skip would count now: HudController's word, which knows all that holds a wave.
+MatchController.IsSkipOpen = false
+-- This player's last vote that did: when (os.clock()), and in which round. Alone, the wave is skipped with it and its
+-- count (Votes) never comes.
+MatchController.VotedAt = -math.huge
+MatchController.VotedRound = 0
 -- Bodies still to kill in the rounds being fought.
 MatchController.Remaining = 0
 MatchController.Gold = 0
@@ -182,6 +218,10 @@ function MatchController.IsReviveBuild(): boolean
 end
 
 function MatchController.VoteStart()
+	if MatchController.IsSkipOpen then
+		MatchController.VotedAt = os.clock()
+		MatchController.VotedRound = MatchController.Round
+	end
 	ClientNetworkRounds.VoteStart.Fire()
 end
 
@@ -277,13 +317,31 @@ local function leaveResults()
 	heldDoubling = 0
 end
 
+-- As this loads, before anything asks for a fetch. The tutorial's run puts its own order in place of it.
+LoadingGate.IsOpeningOwed = not LoadingGate.IsLifted
+warmAssets.InOrder(OPENING_GROUPS, FETCH_ORDER)
+
 ServerNetworkGame.MatchStarted.On(function(mapIndex: number)
 	local map = MapsCore.LIST[mapIndex]
 	MatchController.MapName = if map then map.Name else MapsCore.DEFAULT
+	-- Another run, which this player sees from its start. The first's word may come behind Squad.Behind's.
+	if MatchController.IsRunning or MatchController.IsEnded then
+		MatchController.IsBehind = false
+		MatchController.HasNoArrival = false
+	end
 	leaveResults()
 	changed()
 	LoadingGate.MarkReady()
 	MatchController.OnMatchStarted:Fire()
+end)
+
+NetworkMeta.Server.Squad.Behind.On(function(isLoading: boolean)
+	MatchController.IsBehind = true
+	MatchController.HasNoArrival = not isLoading
+	-- The HUD is what they see first, and nothing of the opening is worth their wait.
+	LoadingGate.NeedsImages = true
+	LoadingGate.IsOpeningOwed = false
+	changed()
 end)
 
 ServerNetworkGame.MatchEnded.On(function(results: NetworkTypes.Server_Game_Results)
@@ -515,19 +573,19 @@ MatchController.OnPlayerDisconnected = function(player: Player)
 end :: TPlayerEvents.OnPlayerDisconnected
 
 MatchController.OnStart = function()
-	-- The run starts once the whole squad is in (MatchService), which is what the loading screen waits on.
-	LoadingGate.SetWaiting("WAITING FOR THE SQUAD")
 	KeybindsController.Bind(MatchController.SKIP_ACTION, function(isDown: boolean)
 		if isDown then MatchController.VoteStart() end
 	end)
+	warmAssets.Place("Arrival")
 	-- Last thing on start, as every module's network listeners were connected when it loaded, and only once the
 	-- loading screen's assets are in, so the first countdown never runs under it.
 	LoadingGate.OnLoaded(function()
 		-- What the run opens on is drawn whole from its first frame, never blank while its paint comes in.
 		local giveUpAt = os.clock() + OPENING_WAIT_SECONDS
-		while not MatchController.IsOpeningReady() and os.clock() < giveUpAt do
+		while not isOpeningIn() and os.clock() < giveUpAt do
 			task.wait()
 		end
+		LoadingGate.IsOpeningOwed = false
 		ClientNetworkGame.GameLoaded.Fire()
 		-- After the screen's own assets, so the join is no slower; the run's first wave is still a countdown away.
 		warmAssets.Place("Game")

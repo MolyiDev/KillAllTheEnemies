@@ -182,7 +182,7 @@ function SiegePanel.Sync(
 	if time ~= panel.Time() then panel.Time(time) end
 	if seen.IsStanding ~= panel.IsStanding() then panel.IsStanding(seen.IsStanding) end
 	if seen.IsMounted ~= panel.IsMounted() then panel.IsMounted(seen.IsMounted) end
-	local shieldLeft = if seen.IsStanding then math.max(math.ceil(seen.StartsAt - TimeCore.GameClock), 0) else 0
+	local shieldLeft = if seen.IsStanding then math.max(0, math.ceil(seen.StartsAt - TimeCore.GameClock)) else 0
 	if shieldLeft ~= panel.ShieldLeft() then panel.ShieldLeft(shieldLeft) end
 	local bite = BarJuice.Step(chase, seen.Health, 1, dt, now, false)
 	if bite > 0 then stir(now + SiegePanel.MOTION_SECONDS) end

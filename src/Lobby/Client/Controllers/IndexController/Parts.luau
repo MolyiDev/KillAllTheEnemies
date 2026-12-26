@@ -306,8 +306,10 @@ function Parts.Threat(enemy: TData.TEnemy)
 	return THREATS[#THREATS]
 end
 
--- Where it is met, for FOUND IN: its maps' names (IndexCore.MapsOf), or ALL MAPS for one the waves bring on any.
+-- Where it is met, for FOUND IN: its maps' names (IndexCore.MapsOf), ALL MAPS for one the waves bring on any, or
+-- TUTORIAL for the boss met nowhere else.
 function Parts.MapsText(enemy: TData.TEnemy): string
+	if IndexCore.IsTutorialOnly(enemy) then return "TUTORIAL" end
 	if not enemy.Maps and not enemy.IsBoss and not enemy.ComesWith then return "ALL MAPS" end
 	local maps = IndexCore.MapsOf(enemy)
 	local names = table.create(#maps)

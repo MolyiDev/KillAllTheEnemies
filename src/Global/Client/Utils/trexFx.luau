@@ -178,6 +178,8 @@ local Tune = table.freeze({
 	FRONT_BRICK_CHANCE = 0.3,
 	FRONT_DUST_CHANCE = 0.6,
 	FRONT_SHADE_CHANCE = 0.5,
+	-- The longest any of its layers lives.
+	FRONT_LIFE = 0.9,
 	-- A slab of floor lifted where it passes, at this chance a point (times its strength), facing its middle.
 	FRONT_SLAB_CHANCE = 0.3,
 	FRONT_SLAB_HOLD = 0.3,
@@ -420,8 +422,8 @@ local Tune = table.freeze({
 	-- once.
 	PIECES = 96,
 	SLABS = 320,
-	-- Built before he comes, this many a frame: a stomp and the crater he bursts out of.
-	WARM_SLABS = 96,
+	-- Built before he comes, this many a frame: all of them, or his first blows build what they lack (brokenFloor).
+	WARM_SLABS = 320,
 	WARM_A_FRAME = 2,
 	SLAB_RANGE = 160,
 	BRICK_OUT = NumberRange.new(8, 20),
@@ -772,6 +774,8 @@ local floorColor: Color3? = nil
 local pulls: { [string]: { Life: number, Rate: number } } = {}
 local hasWarned = false
 local waves: { TWave } = {}
+-- When what each copy of the front threw has had its time.
+local fronts: { [TLayers]: number } = {}
 local rides: { TRide } = {}
 local spines: { TSpine } = {}
 -- Each floor layer's emitter, and the colour key it was last tinted to.
@@ -2186,6 +2190,16 @@ end
 
 -- Rolls each wave on; answers where and how strong one went under `body` this frame, if one did.
 local function stepWaves(dt: number, body: Vector3?): (Vector3?, number)
+	-- An emitter out of the view stops ageing its particles, so what it threw in view hangs in the air (VFX.md 136): no
+	-- copy is moved where it is not seen, and one the camera has left behind is cleared once its time is up.
+	for copy, over in fronts do
+		if clock < over then continue end
+		fronts[copy] = nil
+		for _, emitter in copy.Emitters do
+			emitter:Clear()
+		end
+	end
+	local camera = Workspace.CurrentCamera
 	local rays = Tune.FRONT_RAYS
 	local passedAt, passedStrength = nil, 0
 	local was = kit.Paint
@@ -2211,13 +2225,17 @@ local function stepWaves(dt: number, body: Vector3?): (Vector3?, number)
 			local point = wave.Center + Vector3.new(math.cos(turn), 0, math.sin(turn)) * wave.Radius
 			local floor, normal, color = trexFx.FloorUnder(point)
 			if not floor then continue end
-			local found = place("Front", floor + normal * Tune.LIFT, normal)
-			tint("Front", found, color)
-			emit(found, "Lick", 1)
-			emit(found, "Stand", random:NextInteger(1, 2))
-			emit(found, "FloorPixels", 1)
-			if random:NextNumber() < Tune.FRONT_DUST_CHANCE then emit(found, "Dust", 1) end
-			if random:NextNumber() < Tune.FRONT_SHADE_CHANCE then emit(found, "FloorShade", 1) end
+			local _, isSeen = camera:WorldToViewportPoint(floor)
+			if isSeen then
+				local found = place("Front", floor + normal * Tune.LIFT, normal)
+				fronts[found] = clock + Tune.FRONT_LIFE
+				tint("Front", found, color)
+				emit(found, "Lick", 1)
+				emit(found, "Stand", random:NextInteger(1, 2))
+				emit(found, "FloorPixels", 1)
+				if random:NextNumber() < Tune.FRONT_DUST_CHANCE then emit(found, "Dust", 1) end
+				if random:NextNumber() < Tune.FRONT_SHADE_CHANCE then emit(found, "FloorShade", 1) end
+			end
 			if random:NextNumber() < Tune.FRONT_BRICK_CHANCE * wave.Strength then
 				throw(bricks, color, floor, floor.Y, 1, Tune.BRICK_OUT, Tune.BRICK_LIFT, 0.5)
 			end

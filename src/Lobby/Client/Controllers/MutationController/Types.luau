@@ -20,6 +20,21 @@ export type TSlot = {
 	IsOpen: boolean,
 }
 
+-- What GOOBER's gift is doing to a shard card (Guide): when its first shard broke it open, when the last one landed, and
+-- when it reached a brew's worth.
+export type TStock = {
+	At: number?,
+	LastAt: number,
+	FullAt: number?,
+}
+
+-- A shard on its way from its card into an ingredient slot, in the panel's raised layer.
+export type TPickFlight = {
+	ShardId: number,
+	Slot: number,
+	At: number,
+}
+
 export type TFound = {
 	Brewed: number,
 	IsNew: boolean,
@@ -66,7 +81,7 @@ export type TLabState = {
 	Now: Source<number>,
 	IsOpen: Source<boolean>,
 	ToggledAt: Source<number>,
-	-- The page on show: 1 MUTATE, 2 POTIONS; and when it was last picked.
+	-- The page on show: 1 BREW, 2 POTIONS; and when it was last picked.
 	Tab: Source<number>,
 	TabAt: Source<number>,
 
@@ -91,9 +106,11 @@ export type TLabState = {
 	-- Whether this player may buy a brew with Robux (PolicyService: paid random items allowed).
 	CanBuyBrew: Source<boolean>,
 
-	-- The shards picked for the next brew (EShardsIds, in the order picked, at most two), and when each was picked.
+	-- The shards picked for the next brew (EShardsIds, in the order picked, at most two), and when each lands in its slot,
+	-- flown there from its card (PickFlights, the last two picks).
 	Picks: Source<{ number }>,
 	PickedAt: Source<{ [number]: number }>,
+	PickFlights: Source<{ TPickFlight }>,
 	-- How many BREW makes at once: a count from the menu (PotionsCore.BREW_COUNTS), held to what the shards and the
 	-- brews allow. The menu under it: open or not, and when it last opened or shut.
 	BrewCount: Source<number>,
@@ -112,9 +129,11 @@ export type TLabState = {
 	Shown: Source<TPotion?>,
 	-- Whether the potion just shown is the first of its recipe (the card's NEW POTION).
 	IsShownNew: Source<boolean>,
+	-- When EQUIP slams onto the card under the potion shown (math.huge: not up).
+	EquipAt: Source<number>,
 	-- Every potion the last BREW made, the rarest last; Shown is the rarest.
 	Batch: Source<{ TPotion }>,
-	-- Pictures in the air (TFlight), and when the last one landed on each tab (1 MUTATE, 2 POTIONS).
+	-- Pictures in the air (TFlight), and when the last one landed on each tab (1 BREW, 2 POTIONS).
 	Flights: Source<{ TFlight }>,
 	LandedAt: Source<{ number }>,
 	-- Potions landed on the POTIONS tab since it was last on show: the tab calls while there are any.
@@ -140,6 +159,20 @@ export type TLabState = {
 	-- A potion put in or taken out of a slot: that slot's index (0 for none) and when.
 	SlottedSlot: Source<number>,
 	SlottedAt: Source<number>,
+
+	-- HOW TO BREW, what the ? opens: whether it is up, and when that last changed.
+	IsHowToOpen: Source<boolean>,
+	HowToAt: Source<number>,
+
+	-- GOOBER's taught first brew (Guide). Where the player is with it (PotionsCore.EGuide); what his gift is doing to each
+	-- card; whether the potion is off its card, in the reveal or on its way to a slot; how far EXIT is taken away (0 to 1);
+	-- when the ? comes up (it always is but while he teaches); and how far the lab is knocked.
+	GuideStage: Source<number>,
+	Stock: Source<{ [number]: TStock }>,
+	IsOut: Source<boolean>,
+	ExitAway: Source<number>,
+	HelpAt: Source<number>,
+	Jolt: Source<Vector2>,
 }
 
 export type TLabActions = {
@@ -156,6 +189,10 @@ export type TLabActions = {
 	PickCount: (count: number) -> (),
 	-- A potion card pressed: into the first free slot, or out of its slot; picking potions to dissolve, picked or let go.
 	TogglePotion: (potionId: number) -> (),
+	-- EQUIP on the potion just brewed.
+	EquipShown: () -> (),
+	-- The ? pressed, or GOT IT.
+	SetHowTo: (isOpen: boolean) -> (),
 	-- DISSOLVE pressed: picking starts, or the picked potions dissolve. CANCEL: picking stops.
 	Dissolve: () -> (),
 	CancelDissolve: () -> (),

@@ -124,7 +124,7 @@ function Shell.Build(
 	pages: Types.TPagesInfo,
 	morph: () -> number,
 	top: () -> number,
-	content: { Instance }
+	content: { () -> Instance? }
 ): ({ Instance }, { Instance }, { Instance })
 	local elapsed = elapsedOf(state)
 	-- How much of the screen is there, 0 to 1: its fade, on the clock both ways.

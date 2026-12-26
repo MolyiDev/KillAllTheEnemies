@@ -17,6 +17,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 local jecs = require(ReplicatedStorage.Packages.jecs)
 local NetworkMeta = require(ServerScriptService.GlobalServer.NetworkMeta)
+local Raises = require(script.Parent.Parent.Raises)
 local Troopers = require(script.Parent.Parent.Troopers)
 local BossIntroService = require(script.Parent.Parent.Parent.BossIntroService)
 local EconomyService = require(script.Parent.Parent.Parent.EconomyService)
@@ -80,16 +81,11 @@ local Tune = table.freeze({
 	CARRY_HEALTH = 4,
 	AGAIN_SECONDS = 1.5,
 	-- The dead raised while it opens a crystal (how many: breakerTune.ANGER, this much more of it an extra player, at
-	-- most RAISE_MOST at once): round the crystal being opened, RAISE_MIN to RAISE_MAX studs off it, a little tougher
-	-- than the wave's.
+	-- most RAISE_MOST at once), round the crystal being opened (RAISES). A floor counts as level with it within
+	-- RAISE_STEP.
 	RAISE_PER_PLAYER = 0.5,
 	RAISE_MOST = 24,
-	RAISE_MIN_STUDS = 12,
-	RAISE_MAX_STUDS = 26,
 	RAISE_STEP = 3,
-	RAISE_TRIES = 8,
-	RAISED_HEALTH = 1.1,
-	RAISED_DAMAGE = 1,
 	-- The big one a crystal answers a strike with: this far off it, ANSWER_CLEAR studs or more off the ray, on level
 	-- floor ANSWER_FOOT each way with nothing between them past the crystal's own foot; of the floors found, the one
 	-- nearest the squad that leaves whoever is nearest it ANSWER_OFF studs, so it is seen and nobody stands on it.
@@ -117,6 +113,9 @@ local Tune = table.freeze({
 	DAP_SPEED = 95,
 	DAP_HEAVY = 2.5,
 })
+
+-- What comes up round a crystal as it opens (Raises), a little tougher than the wave's.
+local RAISES: Raises.TSpec = table.freeze({ Least = 12, Most = 26, Health = 1.1, Damage = 1 })
 local BASIC = DataCore.Enemies.ById[EEnemiesIds.Basic]
 local SMALL_HEALTH = (if BASIC then BASIC.BaseMaxHealth else 40) * Tune.DAP_HEAVY
 
@@ -379,22 +378,7 @@ end
 
 -- ============================== The opening
 
-local function pickRaise(at: vector): vector?
-	local nav = ArenaCore.Nav
-	if not nav then return nil end
-	for _ = 1, Tune.RAISE_TRIES do
-		local angle = random:NextNumber(0, 2 * math.pi)
-		local radius = random:NextNumber(Tune.RAISE_MIN_STUDS, Tune.RAISE_MAX_STUDS)
-		local x, z = at.x + math.cos(angle) * radius, at.z + math.sin(angle) * radius
-		local node = ArenaCore.NodeAt(nav, x, at.y + Tune.RAISE_STEP, z, 0)
-		if node == ArenaCore.NO_NODE or buffer.readu8(NavService.Blocked, node) ~= 0 then continue end
-		local y = ArenaCore.NodeHeight(nav, node)
-		if math.abs(y - at.y) <= Tune.RAISE_STEP then return vector.create(x, y, z) end
-	end
-	return nil
-end
-
--- A body the crystals raise at `at`, which pays nothing: nil with no room for it.
+-- A body raised at `at` for the dap, which pays nothing: nil with no room for it.
 local function spawnCursed(
 	data: TData.TEnemy,
 	at: vector,
@@ -419,21 +403,7 @@ local function raise(one: TOpening, now: number)
 		alive += 1
 	end
 	local wanted = math.min(math.round(anger.Count * more), math.round(anger.Most * more) - alive, Tune.RAISE_MOST)
-	if wanted <= 0 then return end
-
-	local round, weight = poolNow()
-	local healthScale, damageScale, speedScale = RoundCore.GetScales(round)
-	RoundService.MakeRoom(wanted)
-	local spots: { vector } = {}
-	for _ = 1, wanted do
-		local data, at = draw(weight), pickRaise(here.Crystals[one.Who])
-		if not data or not at then continue end
-		local entity =
-			spawnCursed(data, at, healthScale * Tune.RAISED_HEALTH, damageScale * Tune.RAISED_DAMAGE, speedScale)
-		if not entity then break end
-		brood[entity] = true
-		table.insert(spots, at)
-	end
+	local spots = Raises.Round(here.Crystals[one.Who], wanted, RAISES, brood)
 	if #spots > 0 then ServerNetworkMissions.BravoRaised.FireAll(one.Who, spots :: any, false) end
 end
 

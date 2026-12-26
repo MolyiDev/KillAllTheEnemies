@@ -159,9 +159,12 @@ local Tune = table.freeze({
 	FIRST_PERSON_STUDS = 1.5,
 	-- How often the top bar is measured again, in seconds (updateTopbarRoom).
 	TOPBAR_LOOK = 1,
-	-- More enemies than this and NUKE ALL asks to be bought; under this share of health, HEAL ALL does.
+	-- More enemies than this and NUKE ALL asks to be bought; under this share of health, HEAL ALL does. Each is only on
+	-- the screen while it asks, so it leaves a little past where it came: at the edge itself it would blink in and out.
 	NUKE_PROMPT_ENEMIES = 30,
+	NUKE_LEAVE_ENEMIES = 24,
 	HEAL_PROMPT_SHARE = 0.4,
+	HEAL_LEAVE_SHARE = 0.5,
 	-- The results' way out takes this long; their countdown's bar moves in this many steps, one a pixel.
 	RESULTS_CLOSE_SECONDS = 0.5,
 	RETURN_BAR_STEPS = 193,
@@ -349,9 +352,7 @@ local state: Types.THudState = {
 		Word = source("Rest"),
 	},
 	RunSeconds = source(0),
-	IsNukeIdle = source(true),
-	IsNukePrompted = source(false),
-	IsHealPrompted = source(false),
+	AskedItem = source(""),
 	Announce = {
 		Kind = source(""),
 		Name = source(""),
@@ -760,6 +761,7 @@ local function updateRound(now: number, gameNow: number)
 	if canSkip and not wasSkipOpen then stamp(state.SkipOpenedAt, now) end
 	wasSkipOpen = canSkip
 	state.CanSkip(canSkip)
+	MatchController.IsSkipOpen = canSkip
 	-- One cooldown across the countdown and the wave's opening seconds: SKIP WAVE fills from the moment a countdown
 	-- starts. Rounded to the fill's own pixels, so a frame that would not move it writes nothing.
 	local skipCooldownSeconds = RoundCore.PREPARE_SECONDS + RoundCore.GetSkipAfterSeconds(MatchController.Round)
@@ -826,7 +828,8 @@ local function seeTreasure(data: TData.TEnemy, treasure: TData.TEnemyTreasure)
 	bossSeen.Top[2].Cut = loot.SecondCut
 	bossSeen.Treasure = TREASURE_LOOKS[treasure.Currency]
 	bossSeen.IsDigging = loot.IsDigging
-	bossSeen.Seconds = if loot.IsDigging then -1 else math.max(math.ceil(loot.DigAt - TimeCore.GameClock), 0)
+	-- The 0 first: a time just past rounds up to -0, which the other way round is kept and written "-0s".
+	bossSeen.Seconds = if loot.IsDigging then -1 else math.max(0, math.ceil(loot.DigAt - TimeCore.GameClock))
 	bossSeen.Cut = if isOver then loot.Paid else loot.OwnCut
 	bossSeen.IsEscaped = loot.Outcome == EventsController.Treasure.EOutcome.DugOut
 	-- A run ending takes it away with nothing to show.
@@ -850,7 +853,7 @@ local function seeTotem()
 	bossSeen.Event = TOTEM_LOOK
 	bossSeen.Treasure = TREASURE_LOOKS.Gold
 	bossSeen.IsDigging = false
-	bossSeen.Seconds = if isUp then math.max(math.ceil(totem.SinksAt - TimeCore.GameClock), 0) else -1
+	bossSeen.Seconds = if isUp then math.max(0, math.ceil(totem.SinksAt - TimeCore.GameClock)) else -1
 	bossSeen.Cut = if isUp then totem.OwnCut else totem.Paid
 	bossSeen.IsEscaped = totem.Outcome == EventsController.Totem.EOutcome.Sank
 	-- A run ending takes it away with nothing to show.
@@ -875,7 +878,7 @@ local function updateHunt(now: number)
 		if left < panel.Left() then stamp(panel.DugAt, now) end
 		panel.Left(left)
 	end
-	local seconds = math.max(math.ceil(hunt.EndsAt - TimeCore.GameClock), 0)
+	local seconds = math.max(0, math.ceil(hunt.EndsAt - TimeCore.GameClock))
 	if seconds ~= panel.Seconds() then
 		stamp(panel.TickAt, now)
 		panel.Seconds(seconds)
@@ -1120,14 +1123,18 @@ local function updateHealth(now: number, dt: number)
 	local shock = DownedController.Shock(os.clock())
 	if shock ~= state.Shock() then state.Shock(shock) end
 
-	-- A squadmate down asks first (HEAL ALL as REVIVE ALL), then the nuke, then the player's own low health.
-	local canPrompt = MatchController.IsRunning and not isDown
-	local isRevive = canPrompt and #state.Downed() > 0
-	local isNuke = canPrompt and not isRevive and EnemiesController.Count > Tune.NUKE_PROMPT_ENEMIES
-	local isHeal = canPrompt and not isNuke and maxHealth > 0 and share < Tune.HEAL_PROMPT_SHARE
-	state.IsNukeIdle(EnemiesController.Count == 0 and MatchController.Remaining == 0)
-	state.IsNukePrompted(isNuke)
-	state.IsHealPrompted(isRevive or isHeal)
+	-- A squadmate down asks first (HEAL ALL as REVIVE ALL), then the player's own low health, then the nuke: a late
+	-- wave's crowd is over the nuke's line nearly all along, and would keep the heal off the screen for good.
+	local last = state.AskedItem()
+	local crowd = if last == "Nuke" then Tune.NUKE_LEAVE_ENEMIES else Tune.NUKE_PROMPT_ENEMIES
+	local hurtShare = if last == "Heal" then Tune.HEAL_LEAVE_SHARE else Tune.HEAL_PROMPT_SHARE
+	local asked = if not MatchController.IsRunning or isDown
+		then ""
+		elseif #state.Downed() > 0 then "Revive"
+		elseif maxHealth > 0 and share < hurtShare then "Heal"
+		elseif EnemiesController.Count > crowd then "Nuke"
+		else ""
+	if asked ~= last then state.AskedItem(asked) end
 end
 
 -- The announcements waiting for the toast (Toast), oldest first, when the one up has gone (UiClock), and what runs its
@@ -1154,29 +1161,84 @@ local toasts = {
 	DifficultyHeld = 0,
 	DifficultyAt = 0,
 	Stir = UiClock.Motion(state.Toast.Clock),
+	-- What can be used now (ReadyTag). The gun last told of, how many times, and the UiClock time it may be told again.
+	ReadyGun = 0,
+	ReadyTold = 0,
+	ReadyFrom = 0,
+	-- The filling of the ultimate last told of (AbilityController.ChargedAt).
+	UltTold = -math.huge,
+	-- One is on its way to its card, which answers as it lands.
+	IsLanding = false,
+	-- GOOBER is explaining a button (Lessons).
+	IsLessonUp = false,
 }
+-- A gun not bought is told of once more, this long after the first time, and then no more.
+toasts.READY_AGAIN = 15
+toasts.READY_TIMES = 2
+
+-- When the one up has gone, off its own stamps: a ready tag's once its card has answered too.
+function toasts.Settle()
+	local toast = state.Toast
+	local echo = if Toast.Ready.IsKind(toast.Kind()) then Toast.Ready.ECHO else 0
+	toasts.GoneAt = toast.At() + Toast.IN + toast.Hold() + toast.Out() + echo
+	EventPanels.HudLine.ToastUntil = toasts.GoneAt
+end
 
 -- The next waiting, once the one up has gone: a weapon upgrade's short stay, a relic's whole one alone or less with
 -- more behind it.
 function toasts.Next(now: number)
 	local queue = toasts.Queue
 	if #queue == 0 or now < toasts.GoneAt + Toast.NEXT then return end
-	if now < (queue[1].From or 0) then return end
-	local entry = table.remove(queue, 1)
+	local index = toasts.Pick()
+	if not index or now < (queue[index].From or 0) then return end
+	-- The potions banner stands in the same place: one after the other, a weapon just bought sending it away.
+	if EventPanels.HudLine.IsBannerUp then
+		if queue[index].Kind == "Weapon" then EventPanels.HudLine.IsBannerCut = true end
+		return
+	end
+	local entry = table.remove(queue, index)
+	local isReady = Toast.Ready.IsKind(entry.Kind)
 	local hold = if entry.Kind == "Weapon"
 		then Toast.WEAPON_HOLD
 		elseif #queue > 0 then Toast.HOLD_QUEUED
+		elseif isReady then Toast.Ready.HOLD
 		else Toast.HOLD
 	local toast = state.Toast
-	toasts.GoneAt = now + Toast.IN + hold + Toast.OUT
 	toast.Kind(entry.Kind)
 	toast.Copies(if entry.Count then entry.Count() else entry.Copies)
 	toast.Hold(hold)
-	toast.Out(Toast.OUT)
+	toast.Out(if isReady then Toast.Ready.OUT else Toast.OUT)
 	toast.At(now)
 	toast.Relic(entry.Slot)
 	toast.Gun(entry.Gun or 0)
+	toasts.IsLanding = isReady
+	if entry.Kind == "GunReady" then toasts.ReadyFrom = now + toasts.READY_AGAIN end
+	toasts.Settle()
 	toasts.Stir(toasts.GoneAt)
+end
+
+-- The place in the queue of the next to come: the first, but for a ready tag nobody would see now (the body down, a
+-- screen or a scene up), which waits while those behind it go by. One whose thing was bought or cast while it waited is
+-- dropped.
+function toasts.Pick(): number?
+	local queue = toasts.Queue
+	local index = 1
+	while index <= #queue do
+		local entry = queue[index]
+		if not Toast.Ready.IsKind(entry.Kind) then return index end
+		if not toasts.IsReady(entry.Kind, entry.Gun) then
+			table.remove(queue, index)
+			-- Not told after all: it may be, once the Gold covers it again.
+			if entry.Kind == "GunReady" and entry.Gun == toasts.ReadyGun then
+				toasts.ReadyTold -= 1
+				toasts.ReadyFrom = 0
+			end
+			continue
+		end
+		if toasts.CanTell(entry.Kind) then return index end
+		index += 1
+	end
+	return nil
 end
 
 -- A find or drop of the local player's, told in turn (a run of finds one after another, never one over another): the
@@ -1193,7 +1255,7 @@ function toasts.Add(entry: any, now: number)
 		local hold = math.min(current, math.max(Toast.HOLD_QUEUED, now - toast.At() - Toast.IN))
 		if hold < current then
 			toast.Hold(hold)
-			toasts.GoneAt = toast.At() + Toast.IN + hold + toast.Out()
+			toasts.Settle()
 		end
 	end
 	toasts.Next(now)
@@ -1208,6 +1270,15 @@ function toasts.Market(now: number)
 	toasts.Next(now)
 end
 
+-- The one up leaves at once, quickly.
+function toasts.Cut(now: number)
+	local toast = state.Toast
+	toast.Hold(now - toast.At() - Toast.IN)
+	toast.Out(Toast.CUT)
+	toasts.GoneAt = now + Toast.CUT
+	toasts.IsLanding = false
+end
+
 -- A weapon upgrade bought: told before anything waiting. One already up stays, telling the new gun for a whole stay
 -- from now; a relic's still up leaves at once, quickly, and is not told again.
 function toasts.Weapon(now: number)
@@ -1218,16 +1289,12 @@ function toasts.Weapon(now: number)
 	if isStaying and toast.Kind() == "Weapon" then
 		local hold = t + Toast.WEAPON_HOLD
 		toast.Hold(hold)
-		toasts.GoneAt = toast.At() + Toast.IN + hold + toast.Out()
+		toasts.Settle()
 		toasts.Stir(toasts.GoneAt)
 		return
 	end
 
-	if isStaying then
-		toast.Hold(t - Toast.IN)
-		toast.Out(Toast.CUT)
-		toasts.GoneAt = now + Toast.CUT
-	end
+	if isStaying then toasts.Cut(now) end
 	local first = toasts.Queue[1]
 	if not first or first.Kind ~= "Weapon" then table.insert(toasts.Queue, 1, { Kind = "Weapon", Copies = 0 }) end
 	toasts.Next(now)
@@ -1584,6 +1651,31 @@ local function isHudUp(): boolean
 	return not SettingsController.IsOpen() and not AdminController.IsOpen() and UiFade.IsUp()
 end
 
+-- The first run's buttons, each brought in and explained in its turn. One thing told of at a time: a lesson waits for the
+-- toasts, the banners, any line spoken and a boss, and a ready tag waits for the lesson (toasts.CanTell).
+local lessons = require(script.Lessons).New(state, {
+	IsBusy = function(now: number): boolean
+		local phase = state.Phase()
+		return (phase ~= "Preparing" and phase ~= "Fighting")
+			or now < state.Announce.At() + Announce.SECONDS
+			or now < toasts.GoneAt
+			or toasts.Pick() ~= nil
+			or MatchController.BossDataId ~= 0
+			or TimeCore.IsPaused
+	end,
+	IsHidden = function(): boolean
+		return not isHudUp() or state.IsDown() or state.IsSquadOpen() or state.Phase() == "Ended"
+	end,
+})
+
+NetworkMeta.Server.Squad.FirstRun.On(function(isFirst: boolean)
+	if isFirst then
+		lessons.Begin(UiClock.Now())
+	else
+		lessons.End()
+	end
+end)
+
 -- The squad screen can be opened over the upgrade cards (its own root, over theirs), so only the settings screen and a
 -- boss's intro take it away.
 local function isSquadUp(): boolean
@@ -1859,6 +1951,79 @@ function relicCards.Wake(now: number)
 	relicCards.Stir(untilAt)
 end
 
+-- The next gun on the ladder while the Gold covers it, 0 for none: the levels past its top are not told of, as they
+-- never end.
+function toasts.GunToBuy(): number
+	local offer = state.Weapon.Offer()
+	if not offer or not state.Weapon.CanAfford() then return 0 end
+	return if state.Weapon.Step() < #WeaponRunController.Ladder then offer.Gun else 0
+end
+
+-- Whether what a ready tag of `kind` tells is still so.
+function toasts.IsReady(kind: string, gunId: number?): boolean
+	if kind == "UltReady" then return state.Ultimate.IsReady() end
+	return gunId ~= nil and gunId ~= 0 and toasts.GunToBuy() == gunId
+end
+
+-- Whether a ready tag of `kind` would be seen now, and its card.
+function toasts.CanTell(kind: string): boolean
+	return MatchController.IsRunning
+		and Toast.Ready.HasCard(kind)
+		and state.Phase() ~= "Ended"
+		and not state.IsDown()
+		and not state.IsSquadOpen()
+		and isHudUp()
+		and not BossController.IsExecutionOn()
+		and not toasts.IsLessonUp
+end
+
+-- The ready tag up: its card answers as it lands. Until it sets off it is cut short once it is no longer so, or not seen.
+function toasts.StepLanding(now: number)
+	if not toasts.IsLanding then return end
+	local toast = state.Toast
+	local kind = toast.Kind()
+	local landsAt = toasts.GoneAt - Toast.Ready.ECHO
+	if now < landsAt then
+		local isLeaving = now >= landsAt - Toast.Ready.OUT
+		if isLeaving or (toasts.IsReady(kind, toast.Gun()) and toasts.CanTell(kind)) then return end
+		toasts.Cut(now)
+		return
+	end
+
+	toasts.IsLanding = false
+	if kind == "UltReady" then
+		stamp(state.Ultimate.ChargedAt, now)
+	else
+		stampWeapon(state.Weapon.ReadyAt, now)
+	end
+end
+
+-- Tells of the next gun as the Gold comes to cover it, and of the ultimate as it fills. The tutorial teaches both itself.
+function toasts.StepReady(now: number)
+	toasts.StepLanding(now)
+
+	local isTaught = Toast.Ready.IsTaught()
+	if chargedSeen ~= toasts.UltTold then
+		toasts.UltTold = chargedSeen
+		if not isTaught and state.Ultimate.IsReady() then toasts.Add({ Kind = "UltReady", Copies = 0 }, now) end
+	end
+
+	local gunId = if isTaught then 0 else toasts.GunToBuy()
+	if gunId == 0 then return end
+	if gunId ~= toasts.ReadyGun then
+		toasts.ReadyGun = gunId
+		toasts.ReadyTold = 0
+		toasts.ReadyFrom = 0
+	end
+	-- The card deals the next gun in first.
+	local isDealt = now >= state.Weapon.BoughtAt() + WeaponUpgrade.Timing.TOTAL
+	if toasts.ReadyTold >= toasts.READY_TIMES or now < toasts.ReadyFrom or not isDealt then return end
+	toasts.ReadyTold += 1
+	-- Not again while it waits: its turn says when (Next).
+	toasts.ReadyFrom = math.huge
+	toasts.Add({ Kind = "GunReady", Copies = 0, Gun = gunId }, now)
+end
+
 local function update(dt: number)
 	local now = UiClock.Now()
 	local gameNow = TimeCore.GameClock
@@ -1905,6 +2070,8 @@ local function update(dt: number)
 	debug.profileend()
 	debug.profilebegin("Hud.abilities")
 	updateAbilities(now, gameNow)
+	toasts.IsLessonUp = lessons.Step(now)
+	toasts.StepReady(now)
 	debug.profileend()
 	debug.profilebegin("Hud.squad")
 	updateSquad(now, dt)
@@ -1918,9 +2085,8 @@ local function update(dt: number)
 	-- A prompted item breathes for as long as it asks, a full ultimate for as long as it waits, a paused rest's number
 	-- for as long as it is held, a meteor crystal's beat for as long as one stands, and a treasure's tag while it digs.
 	local isRestPaused = state.Phase() == "Resting" and state.IsRestPaused()
-	local isPrompted = state.IsNukePrompted() or state.IsHealPrompted()
 	if
-		isPrompted
+		state.AskedItem() ~= ""
 		or state.Ultimate.IsReady()
 		or isRestPaused
 		or isMeteorBeating
@@ -2024,6 +2190,7 @@ local function setSquadOpen(isOpen: boolean)
 	stamp(state.SquadToggledAt, UiClock.Now())
 	if isOpen then relicCards.Wake(UiClock.Now()) end
 	CameraController.SetMouseFreed("Squad", isOpen)
+	EventPanels.HudLine.IsSquadUp = isOpen
 end
 
 -- A top bar press keeps Now ticking until it has come back.
@@ -2088,14 +2255,21 @@ local function turnHotbar()
 	GamepadController.Rumble(Tune.HOTBAR_RUMBLE, Tune.HOTBAR_RUMBLE_SECONDS)
 end
 
--- Whether the pad's cursor Select brought onto the HUD is still up (B lets it go).
-local isCursorUp: () -> boolean = function(): boolean
-	return false
+-- The pad's cursor Select brought onto the HUD: whether it is still up, and what lets it go (B does too).
+local padCursor = {
+	IsUp = function(): boolean
+		return false
+	end,
+	Release = function() end,
+}
+
+function padCursor.Push(target: any)
+	padCursor.Release, padCursor.IsUp = GamepadController.PushCursor(target)
 end
 
 -- Select. With nothing up, the pad's selection comes onto SQUAD on the top bar, from where the d-pad reaches every
--- button on the HUD, a second Select hops to Settings and B lets go; while an item asks to be bought (HEAL ALL, NUKE
--- ALL breathing beside the pair) it goes straight to that, and a second Select on from it to the top bar. With the
+-- button on the HUD, a second Select hops to Settings and B lets go; while an item asks to be bought (HEAL ALL or
+-- NUKE ALL, up only then) it goes straight to that, and a second Select on from it to the top bar. With the
 -- squad screen up it swaps to the settings screen, and back.
 local function onSelect()
 	local squad, settings = squadIcon, settingsIcon
@@ -2111,10 +2285,11 @@ local function onSelect()
 		return
 	end
 
-	local prompted = if state.IsNukePrompted() then "NukeAll" elseif state.IsHealPrompted() then "HealAll" else nil
-	local item = if prompted then GamepadController.FirstIn("HudItems", { prompted })() else nil
-	if item and not isCursorUp() then
-		_, isCursorUp = GamepadController.PushCursor(item)
+	local asked = state.AskedItem()
+	local card = if asked == "Nuke" then "NukeAll" else "HealAll"
+	local item = if asked ~= "" then GamepadController.FirstIn("HudItems", { card })() else nil
+	if item and not padCursor.IsUp() then
+		padCursor.Push(item)
 		return
 	end
 	if item and GuiService.SelectedObject ~= item and GuiService.SelectedObject ~= squad:getInstance("ClickRegion") then
@@ -2123,12 +2298,12 @@ local function onSelect()
 	end
 
 	local squadButton = squad:getInstance("ClickRegion")
-	if isCursorUp() then
+	if padCursor.IsUp() then
 		local settingsButton = settings:getInstance("ClickRegion")
 		GamepadController.SetFocus(if GuiService.SelectedObject == squadButton then settingsButton else squadButton)
 		return
 	end
-	_, isCursorUp = GamepadController.PushCursor(squadButton)
+	padCursor.Push(squadButton)
 end
 
 -- A HUD window, by name, under its layer: what the pad's selection is kept inside while it is up.
@@ -2332,7 +2507,7 @@ EventsController.Hunt.OnStarted:Connect(function()
 		panel.FoundAt(-math.huge)
 		panel.Left(math.max(hunt.Mounds - hunt.Dug, 0))
 		panel.DugAt(-math.huge)
-		panel.Seconds(math.max(math.ceil(hunt.EndsAt - TimeCore.GameClock), 0))
+		panel.Seconds(math.max(0, math.ceil(hunt.EndsAt - TimeCore.GameClock)))
 		panel.TickAt(-math.huge)
 		state.Now(now)
 	end)
@@ -2593,7 +2768,7 @@ EventsController.Crusher.OnEnded:Connect(function(outcome: number, gold: number,
 end)
 
 -- The run's mission: said as it starts and as it is done; its plate opens on a stage's two bars as it comes (a pair of
--- crystals, the drill) and closes once it is done.
+-- crystals, the drill), under a banner that says what it asks, and closes once it is done.
 MissionsController.OnBegun:Connect(function()
 	local data = MissionsController.DataOf()
 	-- One with no words of its own yet says the crystals'.
@@ -2628,6 +2803,8 @@ MissionsController.OnStageStarted:Connect(function(stage)
 		EventPanels.Mission.Started(state, stage, now)
 		state.Now(now)
 	end)
+	local goal = EventPanels.Mission.GoalKind(stage)
+	if goal then announce(goal, Translate.Mark("GOAL"), 0) end
 end)
 
 MissionsController.OnStageEnded:Connect(function(stage, isDone: boolean)
@@ -2845,6 +3022,22 @@ HudController.OnStart = function()
 	EquipmentDropController.CardAt = function(itemId: number): Vector2?
 		return BossBar.CardAt(state.Boss, itemId)
 	end
+	-- Required here: the main chunk is at Luau's 200 locals.
+	local Conch = require(ReplicatedStorage.Packages.conch)
+	Conch.register("lessons", {
+		permissions = {},
+		description = "Bring the HUD's buttons in one at a time as in a first run, from now; `lessons off` shows them all",
+		arguments = function()
+			return Conch.args.optional(Conch.args.literal("off"))
+		end,
+		callback = function(off: string?)
+			if off then
+				lessons.End()
+			else
+				lessons.Begin(UiClock.Now())
+			end
+		end,
+	})
 	-- The HUD's own bar replaces the platform's, which would show the same number twice.
 	StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Health, false)
 	StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Backpack, false)
@@ -2915,6 +3108,14 @@ HudController.OnStart = function()
 		vide.effect(function()
 			if not SettingsController.IsOpen() and settingsIcon then settingsIcon:deselect() end
 		end)
+		-- An item leaves as its moment passes: the pad's cursor on it is let go, never left on a card that is gone with
+		-- the body standing still.
+		vide.effect(function()
+			state.AskedItem()
+			local selected = GuiService.SelectedObject
+			local layer = LocalPlayer.PlayerGui:FindFirstChild("HudItems")
+			if selected and layer and selected:IsDescendantOf(layer) then padCursor.Release() end
+		end)
 
 		-- Built in this order (each card's marks are drawn at random as it is built), then split by how often they are
 		-- written (hudRoot).
@@ -2944,9 +3145,11 @@ HudController.OnStart = function()
 		local enemiesLeft, leftBottom = EventPanels.EnemiesLeft.Build(state, middleBottom, clearOfSquare, bannerBottom)
 		EventPanels.ScreenTop.Follow(function(): number
 			return state.Scale() * math.max(middleBottom(), clearOfSquare(), bannerBottom(), leftBottom())
+		end, function(): number
+			return state.Scale() * barReach()
 		end)
 		local upgrades, weaponPicture = Upgrades.Build(state, actions)
-		local abilitySlots, ultimateSlot, flight = Shop.Abilities(state, actions)
+		local abilitySlots, ultimateSlot, flight, ultPicture = Shop.Abilities(state, actions)
 		chargeFlight = flight
 		local hotbar = Hotbar.Build(state)
 		local goldCounter = Gold.Build(state)
@@ -3085,6 +3288,14 @@ HudController.OnStart = function()
 				healthUpgrade,
 				orderToast,
 				Toast.Later(state),
+				Toast.Ready.Later(
+					state,
+					Toast.IN,
+					weaponPicture,
+					Upgrades.PICTURE_SIZE,
+					ultPicture,
+					AbilityColumn.PICTURE_SIZE
+				),
 				results,
 			}, { if flight then flight.Layer else nil }),
 			hudRoot("HudSquad", Tune.DISPLAY_ORDERS.Squad, { squad }, nil, isSquadUp),
@@ -3167,6 +3378,8 @@ RelicsController.OnReset:Connect(function()
 	state.Toast.At(-math.huge)
 	table.clear(toasts.Queue)
 	toasts.GoneAt = -math.huge
+	toasts.IsLanding = false
+	toasts.ReadyGun = 0
 	state.Relics.Near(nil)
 end)
 

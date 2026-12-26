@@ -37,6 +37,15 @@ event Dissolve {
 	data: u16[]
 }
 
+-- GOOBER's taught first brew (PotionsCore.FIRST): false as it starts, which gives its shards once; true once it is over or
+-- skipped, so it never starts again.
+event Guide {
+	from: Client,
+	type: Reliable,
+	call: SingleAsync,
+	data: boolean
+}
+
 -- Buy the potion slot sold for Gems.
 event BuySlot {
 	from: Client,

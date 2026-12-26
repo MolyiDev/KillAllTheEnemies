@@ -2,7 +2,6 @@
 -- whole match is stopped at once while it plays (TimeService.SetCutscene: nobody can be hurt), for the real seconds
 -- the client's scene runs, and everybody watching can hold to skip it: once every player here has, it ends at once.
 -- One plays at a time; a new one ends the one before.
-local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local ServerScriptService = game:GetService("ServerScriptService")
@@ -10,6 +9,7 @@ local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local Signal = require(ReplicatedStorage.Packages.Signal)
 local Network = require(ServerScriptService.GlobalServer.Network)
 local TimeService = require(script.Parent.TimeService)
+local watching = require(ServerScriptService.Server.Utils.watching)
 local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
 local TPlayerEvents = require(ReplicatedStorage.Types.Events.TPlayerEvents)
 
@@ -20,9 +20,6 @@ local CutsceneService = {}
 
 -- (wasSkipped), as a scene lets the match go: its own end or the skip.
 CutsceneService.OnEnded = Signal.new()
--- Whether a hold skips the scenes (TutorialService writes it: of the tutorial's only the escape is, its client draws no
--- plate over the others either).
-CutsceneService.IsSkippable = true
 
 -- Real seconds the scene playing has left; 0 for none.
 local holdLeft = 0
@@ -55,7 +52,7 @@ local function sendVotes()
 		end
 	end
 
-	ServerNetworkCutscenes.SkipVotes.FireAll(count, #Players:GetPlayers())
+	ServerNetworkCutscenes.SkipVotes.FireAll(count, #watching.All())
 end
 
 -- The scene playing runs `seconds` more from now: one that waited for the clients to have it starts here. False when it
@@ -91,9 +88,9 @@ end
 -- Ends the scene once everybody here has held to skip it, or (one that plays on after a skip) holds the match only as
 -- long as it still runs.
 local function checkSkip()
-	if holdLeft <= 0 or isSkipped or not CutsceneService.IsSkippable then return end
+	if holdLeft <= 0 or isSkipped then return end
 	sendVotes()
-	for _, player in Players:GetPlayers() do
+	for _, player in watching.All() do
 		if not skipVotes[player] then return end
 	end
 
@@ -123,7 +120,7 @@ end :: TPlayerEvents.OnPlayerDisconnected
 
 -- Needs no character: a downed player watches too.
 ClientNetworkCutscenes.VoteSkip.On(function(player: Player)
-	if holdLeft <= 0 or isSkipped or skipVotes[player] or not CutsceneService.IsSkippable then return end
+	if holdLeft <= 0 or isSkipped or skipVotes[player] then return end
 	skipVotes[player] = true
 	checkSkip()
 end)

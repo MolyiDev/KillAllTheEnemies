@@ -199,13 +199,25 @@ local function buildPlate(statue: TStatue, plate: BasePart): SurfaceGui
 				MaxWidth = Plaque.NAME_WIDTH,
 			}),
 		}),
-		Lettered.Words({
-			LayoutOrder = 3,
-			Text = statue.Detail,
-			IsVerbatim = true,
-			Size = Plaque.DETAIL,
-			Color = Palette.Gold,
-		}),
+		if statue.Kind == "Donations"
+			then Lettered.Amount({
+				LayoutOrder = 3,
+				Lead = "Robux",
+				Text = statue.Detail,
+				Size = Plaque.DETAIL,
+				Color = Palette.Gold,
+				-- Nobody has given yet: no mark with no number.
+				Visible = function(): boolean
+					return statue.Detail() ~= ""
+				end,
+			})
+			else Lettered.Words({
+				LayoutOrder = 3,
+				Text = statue.Detail,
+				IsVerbatim = true,
+				Size = Plaque.DETAIL,
+				Color = Palette.Gold,
+			}),
 	}) :: SurfaceGui
 end
 
@@ -387,7 +399,7 @@ function Statue.Show(statue: TStatue, row: Types.TRow?, detail: string?)
 	elseif statue.Kind == "Kills" then
 		statue.Detail(Translate.F("{count} KILLS", { count = Components.Commas(row.Value) }))
 	elseif statue.Kind == "Donations" then
-		statue.Detail(Translate.F("{robux} ROBUX", { robux = Components.Commas(row.Value) }))
+		statue.Detail(Components.Commas(row.Value))
 	else
 		statue.Detail(Translate.F("WAVE {wave}", { wave = Components.Commas(row.Value) }))
 	end

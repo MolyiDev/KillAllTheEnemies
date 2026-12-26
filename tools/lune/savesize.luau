@@ -219,6 +219,8 @@ local function fullest(times: number, codes: number): { [string]: any }
 		Daily = { Day = 28, LastDay = AT },
 		Comeback = { LastSeen = AT, LastGift = AT, IsOwed = true },
 		Spins = { Day = AT, Used = LONG, Bought = LONG },
+		Boxes = named(DataCore.Boxes.Every, times, always({ Openings = LONG, Fill = LONG, Stars = LONG })),
+		Snacks = { Free = LONG, Bought = LONG },
 		LevelRewards = { Free = LONG, Premium = LONG },
 		LastMatch = {
 			MapName = longest,
@@ -238,6 +240,7 @@ local function fullest(times: number, codes: number): { [string]: any }
 			XpBosses = LONG,
 			Squad = fill(4, member),
 			WasBought = true,
+			TutorialGold = LONG,
 		},
 		Stats = { Deaths = LONG, Trophies = LONG },
 		Index = named(enemies, times, always({ Kills = LONG, IsNew = true })),

@@ -1,6 +1,7 @@
 -- The upgrade pod's marker (UpgradePickController's BillboardGui over the pod) for rur: its content drawn in a Frame of
 -- the billboard's pixel size (240 x 84) over a stand-in of the pod's top, twice: hot (x2, HOT 12) and cooled (x1, 12s).
--- A copy of the controller's marker as this tree has it (the controller cannot be required offline):
+-- A copy of the controller's marker as this tree has it (the controller cannot be required offline), whole: the frame
+-- that folds it away while something covers it is left out:
 --   ./render.sh <tree> UpgradePodMarker game 900x400 1 '' <out.png>
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")

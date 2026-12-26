@@ -86,6 +86,8 @@ local Tune = table.freeze({
 	SKIP_SECONDS = 0.4,
 	SKIP_BREATH = 2.4,
 	READY_CAP_SECONDS = 5,
+	-- The most a UITextSizeConstraint can hold (TextSizeController): a label past it goes without.
+	CAP_MOST = 100,
 	-- The teleport copy goes this many frames after the screen has drawn its own title under it.
 	ARRIVING_FRAMES = 2,
 })
@@ -170,6 +172,50 @@ local function skipCaption(state: Types.TState, clock: Types.TClock): TextLabel
 	})
 end
 
+-- The design's scale on a screen of `size`: it fits both ways.
+local function scaleOn(size: Vector2): number
+	return math.min(size.Y / Tune.DESIGN.Y, size.X / Tune.DESIGN.X)
+end
+
+-- Every UIScale on `piece` and over it, up to `top`.
+local function scaleOf(piece: Instance, top: Instance): number
+	local scale = 1
+	local at: Instance? = piece
+	while at and at ~= top do
+		local uiScale = at:FindFirstChildOfClass("UIScale")
+		if uiScale then
+			scale *= uiScale.Scale
+		end
+		at = at.Parent
+	end
+	return scale
+end
+
+-- Lays a Snapshot out for a screen of `size`: it runs no code, and a phone's join is drawn upright before the app turns,
+-- so the copy a teleport carried stood as a narrow column in the middle of the screen.
+function LoadingScreen.Fit(copy: ScreenGui, size: Vector2)
+	local root = copy:FindFirstChild("Loading")
+	local whole = copy:FindFirstChild("Whole", true)
+	local uiScale = if root then root:FindFirstChildOfClass("UIScale") else nil
+	if not root or not root:IsA("GuiObject") or not uiScale or size.X <= 1 or size.Y <= 1 then return end
+	local scale = scaleOn(size)
+	uiScale.Scale = scale
+	root.Size = UDim2.fromScale(1 / scale, 1 / scale)
+	-- Of the box rather than of `size`, which leaves a phone's notch out of the screen.
+	if whole and whole:IsA("GuiObject") then whole.Size = UDim2.fromScale(1, 1) end
+	-- TextSizeController's caps, which nothing moves here: kept, the letters stood small in the places of big ones.
+	for _, cap in copy:GetDescendants() do
+		local label = cap.Parent
+		if not cap:IsA("UITextSizeConstraint") or not label or not label:IsA("TextLabel") then continue end
+		local most = math.max(1, math.round(label.TextSize * scaleOf(label, copy)))
+		if most > Tune.CAP_MOST then
+			cap:Destroy()
+		else
+			cap.MaxTextSize = most
+		end
+	end
+end
+
 -- Draws into `parent` (a ScreenGui, or a story's frame), covering it.
 function LoadingScreen.new(parent: Instance, options: TOptions?): TLoadingScreen
 	local settings = options or {}
@@ -238,7 +284,7 @@ function LoadingScreen.new(parent: Instance, options: TOptions?): TLoadingScreen
 	local function layout()
 		local size = (parent :: GuiBase2d).AbsoluteSize
 		if size.X <= 0 or size.Y <= 0 then return end
-		local scale = math.min(size.Y / Tune.DESIGN.Y, size.X / Tune.DESIGN.X)
+		local scale = scaleOn(size)
 		state.Scale(scale)
 		state.Width(size.X / scale)
 		state.Height(size.Y / scale)
@@ -370,7 +416,8 @@ function LoadingScreen.new(parent: Instance, options: TOptions?): TLoadingScreen
 	function screen.WaitReady()
 		local waited = 0
 		while not isGone and state.LeaveAt() == NEVER and waited < Tune.READY_CAP_SECONDS do
-			if os.clock() >= state.BeganAt() + UP_SECONDS then return end
+			-- By the clock it is drawn at: a long frame leaves the real one past a title still to be drawn.
+			if state.Now() >= state.BeganAt() + UP_SECONDS then return end
 			waited += task.wait()
 		end
 	end
@@ -384,8 +431,15 @@ function LoadingScreen.new(parent: Instance, options: TOptions?): TLoadingScreen
 		for _, descendant in copy:GetDescendants() do
 			if UNFROZEN[descendant.Name] then descendant:Destroy() end
 		end
+		-- Its bar empty, as the next place's starts.
+		for _, name in { "Fill", "EdgeLane" } do
+			local piece = copy:FindFirstChild(name, true)
+			if piece and piece:IsA("GuiObject") then piece.Visible = false end
+		end
+		local percent = copy:FindFirstChild("Percent", true)
+		if percent and percent:IsA("TextLabel") then percent.Text = "0%" end
 		local phase = copy:FindFirstChild("Phase", true)
-		if phase and phase:IsA("TextLabel") then phase.Text = (string.gsub(phase.Text, "%.*$", "...")) end
+		if phase and phase:IsA("TextLabel") then phase.Text = string.gsub(phase.Text, "%.*$", "", 1) .. "..." end
 		return copy
 	end
 

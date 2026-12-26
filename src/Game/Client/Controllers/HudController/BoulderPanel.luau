@@ -119,7 +119,7 @@ function BoulderPanel.Sync(
 			stir(now + Timing.HUNTED)
 		end
 	end
-	local left = math.max(math.ceil(seen.CracksAt - TimeCore.GameClock), 0)
+	local left = math.max(0, math.ceil(seen.CracksAt - TimeCore.GameClock))
 	if left ~= boulder.Left() then boulder.Left(left) end
 	if seen.Steps ~= boulder.Steps() then
 		if seen.Steps > boulder.Steps() then stamp(boulder.GrewAt, now) end

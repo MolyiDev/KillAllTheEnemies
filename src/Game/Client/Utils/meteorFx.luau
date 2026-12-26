@@ -12,6 +12,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 local brokenFloor = require(script.Parent.Parent.Parent.GlobalClient.Utils.brokenFloor)
+local builtAhead = require(script.Parent.Parent.Parent.GlobalClient.Utils.builtAhead)
 local floorWarning = require(script.Parent.Parent.Parent.GlobalClient.Utils.floorWarning)
 local fxBudget = require(script.Parent.Parent.Parent.GlobalClient.Utils.fxBudget)
 local fxPaint = require(script.Parent.Parent.Parent.GlobalClient.Utils.fxPaint)
@@ -1273,6 +1274,8 @@ function meteorFx.FreeHum(hum: THum)
 	hum.Rate = 0
 	hum.Motes.Rate = 0
 	hum.Motes:Clear()
+	-- A crystal broken while it was see-through took its motes out with it (meteorPieces).
+	hum.Motes.LocalTransparencyModifier = 0
 	hum.Part.CFrame = CFrame.new(0, -500, 0)
 	table.insert(freeHums, hum)
 end
@@ -1330,5 +1333,15 @@ function meteorFx.Step(scale: number)
 	reachFx.Step(reachKit, scale)
 	stepScorches()
 end
+
+-- Every match opens on a landing of its own (the squad's pods), whatever falls after: from the start, on no kit's word.
+-- Cold, a pod's crater was 27 slabs built in the frame it lands. Not all of the pool: a crystal's crater (Smash) takes the
+-- floor's own slabs from it.
+builtAhead.Add("MeteorFx", slabs, pieces, function()
+	local thrown = table.clone(rocks())
+	table.move(hots(), 1, #hots(), #thrown + 1, thrown)
+	return rocks(), thrown
+end)
+builtAhead.Want("MeteorFx")
 
 return meteorFx

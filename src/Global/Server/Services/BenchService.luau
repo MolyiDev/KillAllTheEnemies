@@ -42,6 +42,8 @@ local MAX_FILTER = 200
 -- has to press anything on the phone. Nowhere else is a link's word taken.
 local TEST_UNIVERSE = 10793605229
 local LINK_PREFIX = "bench:"
+-- A link with this joins a run as a new player joins the tutorial's (MatchService).
+local LINK_TUTORIAL = "tutorial"
 
 -- The match's way to another map (MatchService): a server only ever places one, so `player` goes on to a fresh run on
 -- `mapName` (in any case) and their bench starts there with `filter`. Returns why not. nil in a place with no maps.
@@ -327,6 +329,12 @@ Conch.register("bench", {
 		commandContext.Log(if refused then "error" else "normal", refused or said)
 	end,
 })
+
+-- Whether `player` came by a link to the tutorial's run, as the lobby sends a new player to it: in the test experience alone.
+function BenchService.IsTutorialAsked(player: Player): boolean
+	if game.GameId ~= TEST_UNIVERSE then return false end
+	return (player:GetJoinData() :: TJoinData.TJoin).LaunchData == LINK_TUTORIAL
+end
 
 BenchService.OnDataLoaded = function(player: Player)
 	if game.GameId ~= TEST_UNIVERSE then return end

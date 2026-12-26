@@ -580,7 +580,7 @@ local function mount(spec: {
 		if not isUp then return false end
 		if spec.Step then spec.Step(at) end
 		local returnAt = spec.ReturnAt()
-		local seconds = if returnAt then math.max(math.ceil(returnAt - os.clock()), 0) else nil
+		local seconds = if returnAt then math.max(0, math.ceil(returnAt - os.clock())) else nil
 		if seconds ~= secondsLeft() then
 			local before = secondsLeft()
 			secondsLeft(seconds)
@@ -759,15 +759,14 @@ local function payRow(clock: TClock, spec: { [string]: any }): Frame
 			ZIndex = 4,
 		}),
 		if spec.Note
-			then Lettered.Words({
+			then Lettered.Amount({
 				Name = "Note",
+				Lead = EIcons.Gem,
+				Before = "FRIEND BOOST",
 				AnchorPoint = Vector2.new(0, 0.5),
 				Position = UDim2.fromOffset(Layout.ROW_LABEL_X, Layout.ROW_NOTE_Y),
 				Size = Layout.ROW_NOTE_SIZE,
-				MaxWidth = 330,
 				Color = Palette.Lavender,
-				TextXAlignment = Enum.TextXAlignment.Left,
-				IsVerbatim = true,
 				Text = spec.Note,
 				ZIndex = 4,
 			})
@@ -843,9 +842,7 @@ function extractedPanel.Extracted(run: TRun, order: number, buttons: TButtons): 
 			Name = "RunGems",
 			Icon = EIcons.Gem,
 			Label = "RUN GEMS",
-			Note = if run.FriendGems > 0
-				then Translate.F("FRIEND BOOST  +{gems} GEMS", { gems = Components.Commas(run.FriendGems) })
-				else nil,
+			Note = if run.FriendGems > 0 then `+{Components.Commas(run.FriendGems)}` else nil,
 			Color = Colors.GEM,
 			Amount = run.RunGems,
 		},

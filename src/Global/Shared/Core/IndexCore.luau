@@ -4,9 +4,9 @@
 --
 -- **A page asks only for what can be met today**: a boss is on it once an enabled mission has it, among its own bosses
 -- (TMission.Bosses) or its map's (MapsCore), as the very body met there (a version, TEnemy.VersionOf, has a card and
--- kills of its own; the boss it is a version of has none unless a mission brings that one too), and what comes only in a
--- boss's fight (TEnemy.ComesWith) with it. A page that grows keeps what was already given: the achievement and
--- its title stay (TGoal.KeptBy), and the new entry is one more to claim.
+-- kills of its own; the boss it is a version of has none unless a mission or the tutorial brings that one too), and what
+-- comes only in a boss's fight (TEnemy.ComesWith) with it. A page that grows keeps what was already given: the
+-- achievement and its title stay (TGoal.KeptBy), and the new entry is one more to claim.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local MapsCore = require(ReplicatedStorage.GlobalShared.Core.MapsCore)
@@ -59,6 +59,10 @@ local RELIC_PRIZES: { [number]: { Gems: number, Xp: number } } = table.freeze({
 -- The achievement of the whole index: what everything found gives is its prizes.
 IndexCore.WHOLE = "Curator"
 
+-- The bosses only the tutorial brings, played once and never again: whoever missed it finds one by beating another
+-- version of it (TutorialBossOf), or the whole index would be out of their reach for good.
+local TUTORIAL_BOSSES: { [number]: boolean } = table.freeze({ [EEnemiesIds.TRex] = true })
+
 -- The missions played, in the story's order.
 local PLAYED: { TData.TMission } = {}
 for _, mission in MissionsCore.STORY do
@@ -89,6 +93,17 @@ function IndexCore.IsBossPlayed(bossId: number): boolean
 	return PLAYED_BOSSES[bossId] == true
 end
 
+-- Whether the tutorial is the one place `enemy` is met.
+function IndexCore.IsTutorialOnly(enemy: TData.TEnemy): boolean
+	return TUTORIAL_BOSSES[enemy.Id] == true and not MET_BOSSES[enemy.Id]
+end
+
+-- The boss of the tutorial's alone that `enemy` is another version of, nil for none.
+function IndexCore.TutorialBossOf(enemy: TData.TEnemy): TData.TEnemy?
+	local boss = if enemy.VersionOf then DataCore.Enemies.ById[enemy.VersionOf] else nil
+	return if boss and IndexCore.IsTutorialOnly(boss) then boss else nil
+end
+
 -- Whether `enemy` comes in `mission`: a boss where it is the boss, what comes with one where that boss is in any version,
 -- and the rest on their maps.
 local function comesIn(enemy: TData.TEnemy, mission: TData.TMission): boolean
@@ -103,7 +118,8 @@ local function comesIn(enemy: TData.TEnemy, mission: TData.TMission): boolean
 	return enemy.Maps == nil or table.find(enemy.Maps, mission.MapName) ~= nil
 end
 
--- The maps (MapsCore's names) `enemy` is met on, in the story's order: only those a mission is played on.
+-- The maps (MapsCore's names) `enemy` is met on, in the story's order: only those a mission is played on, so none for
+-- one of the tutorial's alone.
 function IndexCore.MapsOf(enemy: TData.TEnemy): { string }
 	local maps = {}
 	for _, mission in PLAYED do
@@ -114,8 +130,10 @@ function IndexCore.MapsOf(enemy: TData.TEnemy): { string }
 	return maps
 end
 
--- The place in the story of the first mission `enemy` comes in, past them all for one in none.
+-- The place in the story of the first mission `enemy` comes in: 0, before them all, for the tutorial's, and past them all
+-- for one in none.
 local function firstMission(enemy: TData.TEnemy): number
+	if IndexCore.IsTutorialOnly(enemy) then return 0 end
 	for index, mission in PLAYED do
 		if comesIn(enemy, mission) then return index end
 	end
@@ -125,7 +143,7 @@ end
 -- An event's prop and a treasure body are the index's events, never its monsters.
 local function isListed(enemy: TData.TEnemy): boolean
 	if enemy.IsProp or enemy.Treasure then return false end
-	if enemy.IsBoss then return MET_BOSSES[enemy.Id] == true end
+	if enemy.IsBoss then return MET_BOSSES[enemy.Id] == true or TUTORIAL_BOSSES[enemy.Id] == true end
 	return enemy.ComesWith == nil or IndexCore.IsBossPlayed(enemy.ComesWith)
 end
 

@@ -156,7 +156,7 @@ type TTargets = {
 	Passives: { TData.TUpgrade },
 }
 
--- Every enemy but the bosses the index does not list (IndexCore: the plain T-Rex, whom no mission brings).
+-- Every enemy but the bosses the index does not list (IndexCore: one whose mission is off).
 local function allEnemies(): { TData.TEnemy }
 	local list = {}
 	for _, enemy in DataCore.Enemies.All do

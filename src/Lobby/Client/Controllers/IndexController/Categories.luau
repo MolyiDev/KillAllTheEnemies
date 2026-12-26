@@ -11,6 +11,7 @@ local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
+local Kept = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Kept)
 local Heading = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Heading)
 local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local Notice = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Notice)
@@ -744,9 +745,12 @@ function Categories.Build(state: Types.TIndexState, actions: Types.TIndexActions
 		return ScreenMotion.Shown(true, elapsed(), prizeAt) * completionShown()
 	end)
 
+	-- Each on a turn of its own: all in the panel's frame held a phone 170 ms.
 	local cards = {}
 	for key, category in Parts.CATEGORIES do
-		cards[key] = pageCard(state, actions, category, elapsed)
+		cards[key] = Kept.Part(function(): Instance
+			return pageCard(state, actions, category, elapsed)
+		end)
 	end
 	local margin = Layout.MARGIN
 	-- Raised to just under the top bar, its bottom staying put: everything on it rides up with the top.
@@ -832,7 +836,9 @@ function Categories.Build(state: Types.TIndexState, actions: Types.TIndexActions
 						create("UICorner")({ CornerRadius = UDim.new(0, 2) }),
 					}),
 				}),
-				wholePrize(state, elapsed, prizeAt, prizeShown),
+				Kept.Part(function(): Instance
+					return wholePrize(state, elapsed, prizeAt, prizeShown)
+				end),
 			}),
 		}),
 		-- With the Chrome's margin, so a group does not clip the cards' glow and brackets as they fade.
@@ -847,7 +853,9 @@ function Categories.Build(state: Types.TIndexState, actions: Types.TIndexActions
 				Size = UDim2.new(1, -2 * margin, 1, -2 * margin),
 				BackgroundTransparency = 1,
 				cards,
-				claimAll(state, actions, ready, claimShown, isLive),
+				Kept.Part(function(): Instance
+					return claimAll(state, actions, ready, claimShown, isLive)
+				end),
 			}),
 		}),
 	})

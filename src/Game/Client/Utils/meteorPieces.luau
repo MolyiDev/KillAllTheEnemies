@@ -19,6 +19,7 @@ local GraphicsQualityController =
 local meteorFx = require(script.Parent.meteorFx)
 local meteorFacets = require(script.Parent.Parent.Parent.GlobalClient.Utils.meteorFacets)
 local meteorLayouts = require(script.Parent.Parent.Parent.GlobalClient.Utils.meteorLayouts)
+local nearView = require(script.Parent.Parent.Parent.GlobalClient.Utils.nearView)
 local meteorShapes = require(script.Parent.Parent.Parent.GlobalClient.Utils.meteorShapes)
 
 local meteorPieces = {}
@@ -156,6 +157,12 @@ local Tune = table.freeze({
 	VIEW_CONE = 0.4,
 	VIEW_BESIDE = 20,
 	VIEW_FAR = 600,
+	-- Nearer the eye than the player's body by NEAR_RAMP studs or more it is NEAR_MOST see-through, going there and back
+	-- over NEAR_SECONDS in NEAR_STEPS (each is some fifty writes a crystal).
+	NEAR_RAMP = 4,
+	NEAR_MOST = 0.8,
+	NEAR_SECONDS = 0.2,
+	NEAR_STEPS = 6,
 	SHELL_PAD = 0.05,
 	-- Its bars' colour (shineColorOf).
 	SHINE_BRIGHT = 2.4,
@@ -567,6 +574,9 @@ export type TCrystal = {
 	IsSpent: boolean,
 	-- How far its rock is lit again as it is pushed (Push), as last written.
 	Woken: number,
+	-- How see-through it is for standing between the eye and the player's body, and as last written.
+	Fade: number,
+	Faded: number,
 }
 
 -- The faces of a prism's shell the shine is laid on: every side and the top (its crown's facets look up).
@@ -777,6 +787,8 @@ function meteorPieces.NewCrystal(
 		IsAsleep = false,
 		IsSpent = false,
 		Woken = 0,
+		Fade = 0,
+		Faded = 0,
 	}
 end
 
@@ -1146,18 +1158,49 @@ end
 -- Whether `crystal` may be in the camera's view, and how far from it.
 -- The view, when its owner has read it for all of theirs (Watch).
 local watched: CFrame? = nil
+-- How far from its eye the player's body stands (nearView.BodyAway), read with it.
+local watchedBody: number? = nil
 
 -- For an owner of dozens, round a frame's Steps: the camera's frame once for them all, and nil after.
 function meteorPieces.Watch(view: CFrame?)
 	watched = view
+	watchedBody = if view then nearView.BodyAway() else nil
 end
 
-local function inView(crystal: TCrystal): (boolean, number)
+local function inView(crystal: TCrystal): (boolean, number, number)
 	local view = watched or Workspace.CurrentCamera.CFrame
 	local offset = crystal.Feet + crystal.Up * (Tune.MIDDLE_UP * crystal.Scale) - view.Position
 	local distance = offset.Magnitude
-	local isAhead = distance < Tune.VIEW_FAR and view.LookVector:Dot(offset) > Tune.VIEW_CONE * distance
-	return isAhead or distance < Tune.VIEW_BESIDE * crystal.Scale, distance
+	local depth = view.LookVector:Dot(offset)
+	local isAhead = distance < Tune.VIEW_FAR and depth > Tune.VIEW_CONE * distance
+	return isAhead or distance < Tune.VIEW_BESIDE * crystal.Scale, distance, depth
+end
+
+-- See-through while it stands nearer the eye than the player's own body does (`depth` along the view), so it never hides
+-- the fight; one they face, to break, is past their body and stays solid. Out of the view it is solid again at once.
+local function stepFade(crystal: TCrystal, isSeen: boolean, depth: number, dt: number)
+	local body = if watched then watchedBody else nearView.BodyAway()
+	if not isSeen or not body then
+		crystal.Fade = 0
+	else
+		local goal = math.clamp((body - depth) / Tune.NEAR_RAMP, 0, 1)
+		local step = dt / Tune.NEAR_SECONDS
+		crystal.Fade += math.clamp(goal - crystal.Fade, -step, step)
+	end
+	local faded = math.round(crystal.Fade * Tune.NEAR_STEPS) / Tune.NEAR_STEPS * Tune.NEAR_MOST
+	if faded == crystal.Faded then return end
+
+	crystal.Faded = faded
+	crystal.Rock.LocalTransparencyModifier = faded
+	-- Its motes go out whole: one of them near the lens is a bright square over the view.
+	crystal.Hum.Motes.LocalTransparencyModifier = faded / Tune.NEAR_MOST
+	for _, item in crystal.Prisms do
+		item.Part.LocalTransparencyModifier = faded
+		-- Those facing away are out already (stepShine).
+		for index, texture in item.Skin do
+			if not item.Away[index] then texture.LocalTransparencyModifier = faded end
+		end
+	end
 end
 
 -- The shine a whole pixel up every prism when its place crosses one, faster as the fuse runs out; each prism's bars
@@ -1196,7 +1239,7 @@ local function stepShine(crystal: TCrystal, dt: number, distance: number, isStil
 			end
 			if isToward == (away[index] == true) then
 				away[index] = not isToward
-				texture.LocalTransparencyModifier = if isToward then 0 else 1
+				texture.LocalTransparencyModifier = if isToward then crystal.Faded else 1
 			end
 			if isToward and not isFar then texture.OffsetStudsV = offset end
 		end
@@ -1373,9 +1416,15 @@ end
 local function settle(crystal: TCrystal, dt: number): (boolean, boolean)
 	local isMoving, isLit = false, false
 	local fade = math.exp(-Tune.FLASH_DECAY * dt)
-	-- The spring is stepped in pieces so a stiff one stays steady over a long frame.
-	local steps = math.max(1, math.ceil(dt * 240))
-	local h = dt / steps
+	-- The spring over the whole frame at once (its exact solution, damped under critical), its four shares worked out once
+	-- for every prism: in steps of 1/240 s a phone's long frame took 24 a prism.
+	local decay = Tune.WOBBLE_DAMP / 2
+	local rate = math.sqrt(Tune.WOBBLE_STIFF - decay * decay)
+	local left = math.exp(-decay * dt)
+	local swung = left * math.sin(rate * dt) / rate
+	local held = left * math.cos(rate * dt)
+	local tiltKept, tiltGained = held + decay * swung, swung
+	local speedKept, speedLost = held - decay * swung, Tune.WOBBLE_STIFF * swung
 	for _, item in crystal.Prisms do
 		-- A flash only changes the glow (written every step), so it moves nothing.
 		if item.Flash > 0 then
@@ -1384,10 +1433,7 @@ local function settle(crystal: TCrystal, dt: number): (boolean, boolean)
 		end
 		local tilt, speed = item.Tilt, item.TiltSpeed
 		if tilt == Vector3.zero and speed == Vector3.zero then continue end
-		for _ = 1, steps do
-			speed += (-Tune.WOBBLE_STIFF * tilt - Tune.WOBBLE_DAMP * speed) * h
-			tilt += speed * h
-		end
+		tilt, speed = tilt * tiltKept + speed * tiltGained, speed * speedKept - tilt * speedLost
 		if tilt.Magnitude > Tune.WOBBLE_MAX then tilt = tilt.Unit * Tune.WOBBLE_MAX end
 		if tilt.Magnitude < 1e-3 and speed.Magnitude < 1e-2 then
 			tilt, speed = Vector3.zero, Vector3.zero
@@ -1448,7 +1494,7 @@ local function stepHum(crystal: TCrystal, clock: number, left: number)
 	if not crystal.IsCalm or clock >= crystal.NextTwinkleAt then
 		meteorFx.DriveHum(crystal.Hum, crystal.Fuse, left <= Tune.WARN, isQuiet)
 	end
-	if isQuiet then return end
+	if isQuiet or crystal.Faded > 0 then return end
 
 	if clock >= crystal.NextTwinkleAt then
 		crystal.NextTwinkleAt = clock + Tune.TWINKLE_EVERY + (Tune.TWINKLE_FAST - Tune.TWINKLE_EVERY) * crystal.Fuse
@@ -1480,7 +1526,8 @@ function meteorPieces.Step(
 ): (number, boolean)
 	local isBuried = crystal.GrownFrom == math.huge
 	if isBuried and crystal.IsAsleep then return count, false end
-	local isSeen, distance = inView(crystal)
+	local isSeen, distance, depth = inView(crystal)
+	stepFade(crystal, isSeen, depth, dt)
 	local isStill = not crystal.IsAwake and crystal.GrownFrom == nil and crystal.SinkFrom == nil and left > Tune.WARN
 	if isStill and not isSeen and crystal.Jolt == Vector3.zero then
 		crystal.IsAsleep = true

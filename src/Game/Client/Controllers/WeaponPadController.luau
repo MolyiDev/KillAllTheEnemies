@@ -15,6 +15,9 @@ local NetworkMeta = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Netw
 local PromptController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.PromptController)
 local WeaponController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.WeaponController)
 local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
+local UiComponents = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
+local WorldPrompt = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.WorldPrompt)
+local StoryScenesController = require(script.Parent.StoryScenesController)
 local glowView = require(script.Parent.Parent.Utils.glowView)
 local padPrompt = require(script.Parent.Parent.Utils.padPrompt)
 local weaponPadShow = require(script.Parent.Parent.Utils.weaponPadShow)
@@ -22,6 +25,7 @@ local bodyFit = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.bod
 local frameLabel = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.frameLabel)
 local warmAssets = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.warmAssets)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
+local RunProductsCore = require(ReplicatedStorage.GlobalShared.Core.RunProductsCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
 local WeaponPadCore = require(ReplicatedStorage.Shared.Core.WeaponPadCore)
@@ -32,6 +36,8 @@ local LocalPlayer = Players.LocalPlayer
 local ServerNetworkPads = NetworkMeta.Server.WeaponPads
 local ClientNetworkPads = NetworkMeta.Client.WeaponPads
 local EVENTS = "Events"
+-- What every weapon on it costs, in Robux.
+local PRICE = UiComponents.Commas(RunProductsCore.ById[WeaponPadCore.PRODUCT].Robux)
 
 local Tune = table.freeze({
 	-- Its lights go out this many times as fast as they came on, its prompt let go.
@@ -133,7 +139,7 @@ local function newShown(spot: Vector3, gun: TData.TGun): TShown
 	prompt.Name = WeaponPadCore.PROMPT
 	prompt.Style = Enum.ProximityPromptStyle.Custom
 	prompt.ActionText = Translate.Mark("BUY")
-	prompt.ObjectText = ""
+	prompt.ObjectText = PRICE
 	prompt.KeyboardKeyCode = Enum.KeyCode.F
 	-- X and the face buttons are abilities and the jump; the stick's press is free (the pod's).
 	prompt.GamepadKeyCode = Enum.KeyCode.ButtonL3
@@ -141,6 +147,7 @@ local function newShown(spot: Vector3, gun: TData.TGun): TShown
 	prompt.MaxActivationDistance = WeaponPadCore.REACH
 	prompt.RequiresLineOfSight = false
 	prompt.Exclusivity = Enum.ProximityPromptExclusivity.OneGlobally
+	WorldPrompt.SetGun(prompt, gun)
 	prompt.Parent = weaponPadShow.PointOver(pad, Tune.PROMPT_UP)
 
 	local entry: TShown = {
@@ -202,6 +209,7 @@ local function settle(gun: TData.TGun)
 	if here and (here == nearest or (here - eye).Magnitude - best < Tune.MOVE_GAIN) then return end
 	entry.Spot = nearest
 	entry.CameAt = clock
+	WorldPrompt.SetGun(entry.Prompt, gun)
 	weaponPadShow.Sink(entry.Pad, clock, nearest, gun)
 end
 
@@ -210,6 +218,13 @@ local function step()
 	local dt = math.min(real - lastFrameAt, 1 / 15) * TimeCore.TimeScale
 	lastFrameAt = real
 	clock += dt
+	-- A story scene has the picture. Kept whole for its end: made again there, it was one long frame.
+	local isScene = StoryScenesController.IsPlaying()
+	if shown then weaponPadShow.SetHidden(shown.Pad, isScene) end
+	if isScene then
+		padPrompt.IsInReach = false
+		return
+	end
 	local gun = offered
 	if gun and clock - lookedAt >= Tune.LOOK then
 		lookedAt = clock
@@ -251,6 +266,7 @@ ServerNetworkPads.Offer.On(function(gunId: number, points: { Vector3 }, ahead: {
 		leave()
 	elseif gun ~= last then
 		weaponPadShow.Swap(entry.Pad, gun, clock)
+		WorldPrompt.SetGun(entry.Prompt, gun)
 	end
 end)
 
@@ -277,7 +293,10 @@ WeaponPadController.OnSelfCharacterRemoving = function()
 end :: TCharacterEvents.OnCharacterRemoving
 
 WeaponPadController.OnStart = function()
-	PromptController.Draw(WeaponPadCore.PROMPT, nil, { Around = Tune.AROUND })
+	PromptController.Draw(WeaponPadCore.PROMPT, nil, {
+		Around = Tune.AROUND,
+		SubLead = "Robux",
+	})
 	RunService.PreRender:Connect(frameLabel("WeaponPadController", step))
 end
 

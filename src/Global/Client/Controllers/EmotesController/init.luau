@@ -41,6 +41,8 @@ local MAX_DT = 0.1
 local IS_MATCH = game.PlaceId == EPlaceIds.Game
 -- Walked for this long, one that cannot walk is let go.
 local WALK_SECONDS = 0.12
+-- How far from the local player the copies of ShowDancers stand (studs).
+local DANCERS_AWAY = 7
 -- How long after a mega dap's hands meet a boss's death is still its doing: from there, not from the blast, as the kill
 -- may come before a slow client has seen the drawn frames through.
 local LAUNCH_SECONDS = 2.7
@@ -74,6 +76,8 @@ local walkedFor = 0
 -- The copies of players that dap them, each while its pair plays (joinCopy), and where each runs from and to.
 type TCopy = { Model: Model, From: Vector3, To: Vector3 }
 local copies: { [Types.TPair]: TCopy } = {}
+-- The copies that dance round the local player (ShowDancers), by what stands in for each one's Player.
+local dancers: { [Player]: Model } = {}
 -- When (os.clock) the last mega dap's hands met.
 local megaAt = -math.huge
 
@@ -146,6 +150,10 @@ local function finish(player: Player)
 	Bodies.End(held)
 	Show.End(held)
 	EmotesController.OnEnded:Fire(player)
+	local dancer = dancers[player]
+	if not dancer then return end
+	dancers[player] = nil
+	dancer:Destroy()
 end
 
 local function dropPair(pair: Types.TPair)
@@ -215,8 +223,27 @@ local function join(
 	return pair
 end
 
--- `one` and a copy of their own body, running at them from beyond `middle`. The copy stands in for a Player: a table with
--- what the emotes' pieces read of one. False for a body that cannot be copied now.
+-- A copy of `one`'s body, its root anchored and it not in the world yet, and what stands in for its Player: a table with
+-- what the emotes' pieces read of one. Nil for a body that cannot be copied now.
+local function copyOf(one: Player): (any?, Model?)
+	local character = one.Character
+	local copy = if character then copyCharacter(character) else nil
+	local copyRoot = if copy then copy:FindFirstChild("HumanoidRootPart") :: BasePart? else nil
+	if not copy or not copyRoot then return nil, nil end
+	copy.PrimaryPart = copyRoot
+	copyRoot.Anchored = true
+
+	return {
+		Name = one.Name,
+		DisplayName = one.DisplayName,
+		UserId = -1,
+		Character = copy,
+		Parent = Players,
+	},
+		copy
+end
+
+-- `one` and a copy of their own body, running at them from beyond `middle`. False for a body that cannot be copied now.
 local function joinCopy(
 	one: Player,
 	emote: TData.TEmote,
@@ -227,11 +254,9 @@ local function joinCopy(
 ): boolean
 	local character = one.Character
 	local root = if character then character.PrimaryPart else nil
-	local copy = if character and root then copyCharacter(character) else nil
-	local copyRoot = if copy then copy:FindFirstChild("HumanoidRootPart") :: BasePart? else nil
-	if not root or not copy or not copyRoot then return false end
-	copy.PrimaryPart = copyRoot
-	copyRoot.Anchored = true
+	if not root then return false end
+	local other, copy = copyOf(one)
+	if not other or not copy then return false end
 	local ahead = (middle - root.Position) * Vector3.new(1, 0, 1)
 	local way = if ahead.Magnitude > 0.1 then ahead.Unit else Vector3.zAxis
 	local to = Vector3.new(middle.X, root.Position.Y, middle.Z) + way * EmotesCore.APART / 2
@@ -240,13 +265,6 @@ local function joinCopy(
 	copy.Parent = Workspace
 	BodyPoseController.Adopt(copy, true)
 
-	local other: any = {
-		Name = one.Name,
-		DisplayName = one.DisplayName,
-		UserId = -1,
-		Character = copy,
-		Parent = Players,
-	}
 	local pair = join(one, other, emote, middle, seconds, luck, throws)
 	copies[pair] = { Model = copy, From = from, To = to }
 
@@ -265,6 +283,38 @@ function EmotesController.ShowPair(id: number, luck: number?): boolean
 	local throws = if emote.Id == EEmotesIds.RockPaperScissors then EmotesCore.Throws(Random.new()) else {}
 
 	return joinCopy(LocalPlayer, emote, EmotesCore.CopyMiddle(root), seconds, luck or EDapLuck.Plain, throws)
+end
+
+-- Shows this client alone emote `id` played by the local player with `count` copies of their own body round them at the
+-- same, or at what it lets others join it with (TEmote.Joins). Nothing is sent: for the benchmark. False when it cannot
+-- be shown now.
+function EmotesController.ShowDancers(id: number, count: number): boolean
+	local emote = DataCore.Emotes.ById[id]
+	local character = LocalPlayer.Character
+	local root = if character then character.PrimaryPart else nil
+	if not emote or emote.Kind == "Pair" or not root or not EmotesController.CanPlay() then return false end
+	local theirs = if emote.Joins then DataCore.Emotes.ById[emote.Joins] else emote
+	start(LocalPlayer, emote)
+	for index = 1, count do
+		local other, copy = copyOf(LocalPlayer)
+		if not other or not copy then return false end
+		local turn = CFrame.Angles(0, index / count * 2 * math.pi, 0)
+		copy:PivotTo(CFrame.new(root.Position) * turn * CFrame.new(0, 0, DANCERS_AWAY) * CFrame.Angles(0, math.pi, 0))
+		copy.Parent = Workspace
+		BodyPoseController.Adopt(copy, true)
+		dancers[other] = copy
+		start(other, theirs)
+	end
+
+	return true
+end
+
+-- The copies of ShowDancers go, and the local player's own emote with them.
+function EmotesController.DropDancers()
+	for other in table.clone(dancers) do
+		finish(other)
+	end
+	finish(LocalPlayer)
 end
 
 -- Carries a pair's copy to its mark as the other player's own client would.

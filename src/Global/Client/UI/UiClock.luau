@@ -63,9 +63,9 @@ function UiClock.FromOs(at: number): number
 	return at - lost
 end
 
--- Called from Wake or Motion: the line that called them.
-local function callerLabel(): string
-	local source, line = debug.info(3, "sl")
+-- The label of the line that called Wake or Motion, which read it themselves: a live client inlines this, and a level
+-- counted from in here is one off there (its dumps said "?:0").
+local function labelOf(source: string?, line: number?): string
 	return `UiClock {string.match(source or "?", "[^%.]+$")}:{line or 0}`
 end
 
@@ -80,7 +80,7 @@ end
 -- Runs `stepper` with the clock every frame from the next one until it answers false. A stepper writes its clock
 -- first and answers after, so its last write is at or past the end of what it draws.
 function UiClock.Wake(stepper: (number) -> boolean)
-	if not labels[stepper] then labels[stepper] = callerLabel() end
+	if not labels[stepper] then labels[stepper] = labelOf(debug.info(2, "sl")) end
 	wake(stepper)
 end
 
@@ -93,7 +93,7 @@ function UiClock.Motion(clock: (number) -> any): (number) -> ()
 		clock(at)
 		return at < untilAt
 	end
-	labels[step] = callerLabel()
+	labels[step] = labelOf(debug.info(2, "sl"))
 
 	return function(at: number)
 		if at <= untilAt then return end

@@ -1,9 +1,9 @@
--- The tutorial's last part (PlanTutorial.md section 5): back from the dig, GOOBER gives the commander their first gun and
--- their first ability level, paying for both out of its own face, and leaves them in the lobby: PLAY is never pressed for
--- them. Four presses, each on the real button where it always is, the only one that works while it is lit
--- (Utils/lobbyGuide, Shield); the HUD's slabs come in one by one as they are asked for, and the rest of the lobby once
--- both gifts are had. Which step the player is on is the server's (LobbyTutorialService): this plays it, so whoever
--- leaves half way comes back to the gift they have not had.
+-- The tutorial's last part (PlanTutorial.md section 5): back from the dig, their run's results put away, GOOBER gives
+-- the commander their first gun and their first ability level, paying for both out of its own face, and leaves them
+-- in the lobby: PLAY is never pressed for them. Four presses, each on the real button where it always is, the only
+-- one that works while it is lit (Utils/lobbyGuide, Shield); the HUD's slabs come in one by one as they are asked
+-- for, and the rest of the lobby once both gifts are had. Which step the player is on is the server's
+-- (LobbyTutorialService): this plays it, so whoever leaves half way comes back to the gift they have not had.
 --
 -- A scene is a phase: what it does over time is its beats (after), and it ends on what the lobby shows (CHECKS), never on
 -- a timer, so a slow server or a refused press only lights the button again. The last one (Free) alone runs out by itself.
@@ -15,6 +15,7 @@ local Workspace = game:GetService("Workspace")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local NetworkMeta = require(StarterPlayer.StarterPlayerScripts.GlobalClient.NetworkMeta)
 local LobbyController = require(script.Parent.LobbyController)
+local LobbyEnteringController = require(script.Parent.LobbyEnteringController)
 local WeaponsController = require(script.Parent.WeaponsController)
 local GooberFace = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.GooberFace)
 local LevelStars = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.LevelStars)
@@ -54,6 +55,9 @@ local Tune = table.freeze({
 	LINE_ORDER = 55,
 	-- The lobby seen a moment before GOOBER speaks.
 	FIRST = 0.7,
+	-- Their run's results, up before it: LOBBY is pointed at this long after they open, their numbers landed for 3 s, if
+	-- it has not been pressed.
+	RESULTS_ARROW = 4.8,
 	-- On the HUD: its slab comes in this long after the line starts, and is lit as it has landed.
 	SLAB = 0.55,
 	SLAB_LANDS = 0.3,
@@ -135,6 +139,7 @@ local function drawn(gui: string, name: string): GuiObject?
 end
 
 local HUD = "Lobby"
+local RESULTS = "LobbyEntering"
 local LIT: { [string]: TLit } = table.freeze({
 	Weapons = {
 		Gui = HUD,
@@ -150,7 +155,7 @@ local LIT: { [string]: TLit } = table.freeze({
 		Name = "Equip",
 		Press = "Get",
 		Color = Palette.Green,
-		Word = Translate.Mark("TAKE THE UZI"),
+		Word = Translate.Mark("TAKE THE REVOLVER"),
 		PadKey = Enum.KeyCode.ButtonA,
 		Seen = ESeen.GunAsked,
 	},
@@ -179,8 +184,9 @@ local LobbyTutorialController = {}
 -- The server's word on the step the player is on.
 local step = ESteps.None
 local phase: TPhase? = nil
--- Before the first phase: since when nothing has been over the lobby.
+-- Before the first phase: since when nothing has been over the lobby, and since when the run's results have been up.
 local clearSince = 0
+local resultsSince: number? = nil
 -- What the phase still has to do, by UiClock time, soonest first (each phase asks for its beats in order).
 local beats: { { At: number, Run: () -> () } } = {}
 local line: Line.TLine? = nil
@@ -188,7 +194,7 @@ local spotlight: Spotlight.TSpotlight? = nil
 local shield: Shield.TShield? = nil
 -- Takes away what the last gift was worth, while it is up.
 local payoff: (() -> ())? = nil
--- Takes away the arrow over PLAY, while it is up.
+-- Takes away the arrow over PLAY, or by the results' LOBBY, while it is up.
 local arrow: (() -> ())? = nil
 -- The button lit, or being looked for; since when it has been lit, when it is next looked for, and since when it has
 -- been missing.
@@ -489,9 +495,25 @@ local function begin()
 	clearSince = UiClock.Now()
 end
 
--- Before the first scene: whatever is up (a last run's results) goes first, and the lobby is seen a moment before
+-- The results of their run are up: LOBBY is pointed at once they have been read, and nothing else is lit or held.
+local function pointAtLobby(now: number)
+	if not LobbyEnteringController.IsOpen() then
+		resultsSince = nil
+		if arrow then arrow() end
+		arrow = nil
+		return
+	end
+	if arrow then return end
+	resultsSince = resultsSince or now
+	if now - (resultsSince :: number) < Tune.RESULTS_ARROW then return end
+	local button = drawn(RESULTS, "Lobby")
+	if button then arrow = Arrow.Beside(Tune.ARROW_ORDER, button, Palette.Green) end
+end
+
+-- Before the first scene: whatever is up (their run's results) goes first, and the lobby is seen a moment before
 -- GOOBER speaks.
 local function open(now: number)
+	pointAtLobby(now)
 	if not LoadingGate.IsLifted or state.IsCovered() then
 		clearSince = now
 	elseif now >= state.EnteredAt() + Tune.FIRST and now - clearSince >= Tune.FIRST then

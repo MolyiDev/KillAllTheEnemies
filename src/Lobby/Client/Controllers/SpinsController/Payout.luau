@@ -7,6 +7,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
+local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local SpinsCore = require(ReplicatedStorage.Shared.Core.SpinsCore)
 local Parts = require(script.Parent.Parts)
 local rewardFlights = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.rewardFlights)
@@ -60,11 +61,6 @@ end
 -- When the `rank`th piece of `count` lands, after they set off.
 function Payout.ArriveAt(rank: number, count: number): number
 	return Tune.FIRST + Tune.SPAN * ((rank - 1) / math.max(count - 1, 1)) ^ Tune.CLOSING
-end
-
-local function cubic(a: Vector2, b: Vector2, c: Vector2, d: Vector2, t: number): Vector2
-	local u = 1 - t
-	return a * (u * u * u) + b * (3 * u * u * t) + c * (3 * u * t * t) + d * (t * t * t)
 end
 
 -- Reel `reel`'s pieces; `from` is its landed card's middle in his 1920 x 1080, read as they fly.
@@ -182,7 +178,7 @@ function Payout.Build(state: Types.TSpinsState, reel: number, from: () -> Vector
 				local across = Vector2.new(-trip.Y, trip.X) / math.max(distance, 1)
 				local turn = if thrown.Heading:Dot(across) >= 0 then 1 else -1
 				local s = (t - thrown.HangAt) / math.max(thrown.Arrive - thrown.HangAt, 1e-3)
-				local at = cubic(
+				local at = Motion.Curve(
 					hang,
 					hang + thrown.Heading * distance * Tune.CARRY,
 					land - trip * 0.35 + across * (turn * distance * thrown.Bow),

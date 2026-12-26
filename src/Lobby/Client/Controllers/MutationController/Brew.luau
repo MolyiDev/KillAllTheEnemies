@@ -66,9 +66,11 @@ Brew.LAST_STEP = 0.13
 -- The tray leaves this long after the last potion has left it.
 Brew.TRAY_LEAVE = 0.3
 -- The pour: pixels a slot, spread over this much of the wind-up, each flying this long.
-Brew.MOTES = 10
-Brew.POUR_SPREAD = 0.55
+Brew.MOTES = 26
+Brew.POUR_SPREAD = 0.62
 Brew.MOTE_FLIGHT = 0.5
+-- The first of it lands in the bottle this far into the wind-up, which fills from then on.
+Brew.POUR_LANDS = 0.28
 Brew.BUBBLES = 8
 
 -- How hard a rarity lands, 0 (Common) to 1 (Mythic).

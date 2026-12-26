@@ -58,6 +58,7 @@ export type THeave = {
 	Bumps: { TRaw },
 	Way: Vector3?,
 }
+-- T under 0: it stood open long before the scene.
 export type THole = { At: Vector3, T: number, Kind: string, Look: Vector3, Shut: number?, Hot: number? }
 export type TStillPart = {
 	Name: string,
@@ -80,13 +81,16 @@ export type TLamp = {
 	Pod: number?,
 	Way: TRaw,
 }
--- Land: how loud it lands, a share. IsBiteHeard: its drill is heard in the rock, coming in from HeardFrom on.
+-- Land: how loud it lands, a share. IsBiteHeard: its drill is heard in the rock. HeardFrom: the second it is heard
+-- coming from.
 export type TPod = { T: number, At: CFrame, Land: number?, IsBiteHeard: boolean?, HeardFrom: number? }
 export type TRay = { At: number, Till: number, Way: TRaw, Colors: { Color3 }, Taper: number }
 export type TDead = { T: number, At: Vector3, Facing: Vector3, Kind: string, Speed: number, Walk: number }
 export type TEffect = {
 	Kind: string,
 	T: number,
+	-- His eyes': out again.
+	Till: number?,
 	At: Vector3?,
 	Size: number?,
 	Box: Vector3?,
@@ -276,6 +280,8 @@ export type TScene = {
 	Grains: { TGrains }?,
 	Heaves: { THeave }?,
 	Holes: { THole }?,
+	-- What the map lies on out of the picture from one second to another: the lens is down a hole.
+	Under: { number }?,
 	-- What stands still in it, a mesh a colour, each made in the frame Turn (a yaw) stands in.
 	Still: { TStill }?,
 	Rays: { TRay }?,

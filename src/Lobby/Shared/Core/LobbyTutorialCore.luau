@@ -45,8 +45,10 @@ LobbyTutorialCore.ESeen = table.freeze({
 	Ready = 9,
 })
 
--- A tier 1 gun, so it is in their hands from the next run's first wave; and the ability the run taught first.
-LobbyTutorialCore.GUN = LoadoutCore.ByName.UZI
+-- A tier 1 gun, so it is in their hands from the next run's first wave, and one that shows more a hit than the Pistol's
+-- 12: a fast gun's small numbers read as a weaker gun, whatever its damage a second.
+LobbyTutorialCore.GUN = LoadoutCore.ByName.Revolver
+-- The ability the run taught first.
 LobbyTutorialCore.CLASS = DataCore.Classes.ById[EClassesIds.Human]
 LobbyTutorialCore.SLOT = 1
 

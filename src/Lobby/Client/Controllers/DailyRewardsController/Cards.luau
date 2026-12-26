@@ -1100,12 +1100,12 @@ function Cards.Build(
 		return { group, over }
 	end
 	for slot = 1, WEEK do
-		-- Each on a turn of its own while the screen is shut; day 7's at once, for its gun's picture.
+		-- Each on a turn of its own; day 7's at once, for its gun's picture.
 		children[slot] = if slot == WEEK
 			then build(slot)
-			else Kept.Later(function(): { Instance }
+			else Kept.Part(function(): { Instance }
 				return build(slot)
-			end, state.IsOpen)
+			end)
 	end
 
 	return children, glyphs, gunPiece

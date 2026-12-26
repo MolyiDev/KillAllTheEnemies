@@ -14,7 +14,6 @@
 -- the scene was made for where the map has it (StoryScenesCore.StageOf), else on a stage picked as for any boss. Whoever
 -- and whatever stands where it ends is moved clear, onto open floor. It plays once a run, and the Spider Queen's in her own
 -- cave alone (StoryScenesCore.EntranceOf): any other time the boss comes in its Intro.
-local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local ServerScriptService = game:GetService("ServerScriptService")
@@ -27,6 +26,7 @@ local CutsceneService = require(script.Parent.CutsceneService)
 local EnemiesService = require(script.Parent.EnemiesService)
 local Foot = require(ServerScriptService.Server.Utils.navFoot)
 local arenaMap = require(ServerScriptService.Server.Utils.arenaMap)
+local watching = require(ServerScriptService.Server.Utils.watching)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local SwitchesCore = require(ReplicatedStorage.GlobalShared.Core.SwitchesCore)
 local ArenaCore = require(ReplicatedStorage.Shared.Core.ArenaCore)
@@ -248,7 +248,7 @@ end
 -- Whether the scene waiting can start: everybody who can see the game has it. One still under their loading screen holds
 -- nobody.
 local function isEverybodyReady(sceneId: number): boolean
-	for _, player in Players:GetPlayers() do
+	for _, player in watching.All() do
 		if readyFor[player] ~= sceneId and playerPresence.IsHere(player) then return false end
 	end
 
@@ -263,7 +263,9 @@ local function tryStart()
 	-- Played, it is let go of there: what plays it again makes it again, and says so again.
 	table.clear(readyFor)
 	-- Skipped while it waited: nothing starts.
-	if CutsceneService.SetLeft(StoryScenesCore.Seconds(held.Scene)) then ServerNetworkMissions.StoryGo.FireAll() end
+	if CutsceneService.SetLeft(StoryScenesCore.Seconds(held.Scene)) then
+		ServerNetworkMissions.StoryGo.FireList(watching.All())
+	end
 end
 
 -- Plays `sceneId` for everybody in `stage`, about body `instanceId` (0: none), the match held under it and
@@ -279,7 +281,8 @@ function BossIntroService.PlayScene(
 	riders: { Player }?
 )
 	local look = stage.LookVector
-	ServerNetworkMissions.StoryScene.FireAll(
+	ServerNetworkMissions.StoryScene.FireList(
+		watching.All(),
 		sceneId,
 		instanceId,
 		stage.Position,

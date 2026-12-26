@@ -125,6 +125,7 @@ local TRANSACTION_TYPES: { [string]: string } = table.freeze({
 	[EEconomySources.MarketWeapon] = "Shop",
 	[EEconomySources.Class] = "Shop",
 	[EEconomySources.AbilityLevel] = "Shop",
+	[EEconomySources.Box] = "Shop",
 	[EEconomySources.PotionSlot] = "Shop",
 	[EEconomySources.PotionBag] = "Shop",
 	[EEconomySources.Brew] = "Shop",
@@ -141,6 +142,7 @@ local TRANSACTION_TYPES: { [string]: string } = table.freeze({
 -- third field instead, in the place of a shard's type.
 local BOUGHT_IN_FIELD = table.freeze({
 	[EEconomySources.Ability] = true,
+	[EEconomySources.Box] = true,
 	[EEconomySources.AbilityLevel] = true,
 	[EEconomySources.Brew] = true,
 	[EEconomySources.Stall] = true,
@@ -178,7 +180,7 @@ local RUN_STEPS = table.freeze({
 --
 -- CHANGING THE STEPS: put them in their place here and raise the version. Whoever began under another version is
 -- logged no further, so the new numbers hold only players who could pass them. 100 steps at most.
-local ONBOARDING_VERSION = 2
+local ONBOARDING_VERSION = 3
 local ONBOARDING_STEPS = table.freeze({
 	-- The lobby, on the way through (LobbyTutorialService).
 	"Joined",
@@ -234,8 +236,8 @@ local ONBOARDING_STEPS = table.freeze({
 	"LobbyScreenLifted",
 	"WeaponsAsked",
 	"WeaponsOpened",
-	"UziAsked",
-	"UziTaken",
+	"GiftGunAsked",
+	"GiftGunTaken",
 	"CharacterAsked",
 	"CharacterOpened",
 	"DecoyLevelAsked",
@@ -617,6 +619,12 @@ function AnalyticsEventsService.LogWaveCleared(player: Player, number: number)
 	if run and run.Number == "Second" and number >= 5 then
 		AnalyticsEventsService.LogOnboarding(player, "SecondRunCleared5")
 	end
+end
+
+-- Whether the run `player` is in is the first they ever play (the tutorial's is none).
+function AnalyticsEventsService.IsFirstRun(player: Player): boolean
+	local run = runs[player]
+	return run ~= nil and run.Number == "First"
 end
 
 -- A run begins for `player`: one session of the funnel, whose breakdowns Roblox reads off this first step alone.

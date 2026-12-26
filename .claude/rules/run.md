@@ -16,7 +16,7 @@ Who owns what (Architecture.md, The run, has each one's detail):
   never a button: `RestService` asks, `PodController` draws; PlanTutorial.md 4b). Every body in a pod is a copy
   playing a `podClips` clip with its root held in the seat (`PodController/Riders`); the pod is `dropPodRig`
   (global, the lobby's too) moved by `dropPodShow`.
-- **MatchService** (arrival, setup, the wipe, revives), **RoundService** + **RoundCore** (waves, the boss, rewards paid
+- **MatchService** (arrival, setup, the wipe, revives; **the opening plays for whoever is in, with everybody's body in it, and the first wave waits for all**: Architecture.md), **RoundService** + **RoundCore** (waves, the boss, rewards paid
   once per clear, kill Gold: **shared out in a squad, never made**, `Utils/squadShare`), **BossService** (executions: a player killed while a boss is up is finished in a scene
   every client plays; PlanBosses.md). A scene camera sees past what stands in it (`Client/Utils/clearView`, which
   writes `LocalTransparencyModifier`, never `Transparency`); a new scene camera steps a view of its own.
@@ -70,6 +70,10 @@ Who owns what (Architecture.md, The run, has each one's detail):
   (`MissionsService.IsUndone`). A stage never ends but by being done. **Its progress comes from kills, and what is not killing brings monsters of its own that keep coming**: one
   monster kept alive must never make a mission safe. **Which boss comes next is asked of `RoundService.NextBoss` / `Client/Utils/nextBoss`**, never
   of the map: a mission may have its own (`TMission.Bosses`), and each has the one, back every time the run goes on. Defeat the T-Rex is done by his first death, not by its stages.
+- **What a mission's thing digs up round itself comes from `MissionsService/Raises`**, never a copy of it: the kind says when and
+  how many.
+- **What a mission or an event asks the player to go to is shown on the floor by `Client/Utils/goalGuide`** (VFX.md 140), one trail at
+  a time, never by a trail of its own: a new one keeps a goal there, unless its thing comes to the player or finding it is the event.
 - **What opens a mission is `MissionsCore.LockOf`, for everybody**: the one before it in the story finished (its goal and its boss: `LeftOf`), then its level or its Robux
   (`PriceFor`). Never a level read alone, and never a mission sold that is off or whose turn has not come.
 - **StoryScenesService** (the missions' story scenes): an opening as the squad lands, an entrance in place of the Intro,

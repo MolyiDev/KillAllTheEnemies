@@ -42,10 +42,10 @@ Parts.RIGHT = 1592
 Parts.TOP = 286
 
 -- The header is every tab bar's (TabBar), its rule ROOM px higher than his, and the pages' first rows stand under it
--- as the daily screen's do: the MUTATE page's rows his ROOM px higher (Mutate, Tray), the room going to its cards.
+-- as the daily screen's do: the BREW page's rows his ROOM px higher (Mutate, Tray), the room going to its cards.
 Parts.ROOM = 24
 
--- The room the panel's rise and the header make goes to the MUTATE page's cards: the top row (the slots, the result
+-- The room the panel's rise and the header make goes to the BREW page's cards: the top row (the slots, the result
 -- card) and the shards' cards under it each grow by a share, the shards' header and cards moving down by the top row's.
 function Parts.TopGrowth(): number
 	return math.floor((Parts.Lift() + Parts.ROOM) / 2)
@@ -67,6 +67,18 @@ function Parts.CanBrew(state: Types.TLabState): boolean
 	end
 
 	return enough >= 2
+end
+
+-- Whether an open slot has no potion in it. Reads vide sources.
+function Parts.HasFreeSlot(state: Types.TLabState): boolean
+	local open = 0
+	for _, slot in state.Slots() do
+		if slot.IsOpen then
+			open += 1
+		end
+	end
+
+	return #state.Equipped() < open
 end
 
 -- The screen's open and shut is every screen's (ScreenMotion).
@@ -249,8 +261,8 @@ function Parts.Header(
 end
 
 -- A word tag (x10, NEW POTION, EPIC; Components.Tag) in `accent`, its word in ink or white. `text`, `accent`,
--- `isInk`, `textSize` and `padX` may be sources. Its size is the caller's (`props.Size`), the word centred; or, given `padX`, it is that many
--- px wider than its word on each side and only its height is the caller's.
+-- `isInk`, `textSize` and `padX` may be sources. Its size is the caller's (`props.Size`), the word centred; or, given
+-- `padX`, it is that many px wider than its word on each side and only its height is the caller's.
 function Parts.Tag(text: any, accent: any, isInk: any, textSize: any, props: { [any]: any }, padX: any?): Frame
 	local size: UDim2 = props.Size
 	return Components.Tag({

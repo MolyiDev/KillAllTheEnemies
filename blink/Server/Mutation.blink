@@ -31,6 +31,8 @@ struct Lab {
 	FoundIds: u8[],
 	FoundCounts: u32[],
 	FoundNew: boolean[],
+	-- Where they are with GOOBER's taught first brew (PotionsCore.EGuide).
+	Guide: u8,
 }
 
 -- To one player: their lab, once their profile loads, after every change to it, and as a new UTC day starts.

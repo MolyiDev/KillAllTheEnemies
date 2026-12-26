@@ -198,7 +198,7 @@ function EquipmentService.SyncLooks(player: Player)
 	local save = EquipmentCore.SaveOf(profile.Equipment)
 
 	local ownedIds, owned = {}, {}
-	for _, look in EquipmentCore.Looks do
+	for _, look in EquipmentCore.HeldLooks do
 		if not EquipmentCore.OwnsLook(save, look) then continue end
 		table.insert(owned, look)
 		if look.Cosmetic then table.insert(ownedIds, look.Id) end
@@ -705,8 +705,8 @@ end :: TPlayerEvents.OnDataLoaded
 -- screen sends and would be searched whole for every look.
 local function ownedAmong(save: TSave, lookIds: { number }): { TLook }
 	local looks = {}
-	if #lookIds > #EquipmentCore.Looks then return looks end
-	for _, look in EquipmentCore.Looks do
+	if #lookIds > #EquipmentCore.HeldLooks then return looks end
+	for _, look in EquipmentCore.HeldLooks do
 		if table.find(lookIds, look.Id) and EquipmentCore.OwnsLook(save, look) then table.insert(looks, look) end
 	end
 

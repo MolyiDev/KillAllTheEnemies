@@ -67,4 +67,10 @@ function Motion.Lerp(a: number, b: number, t: number): number
 	return a + (b - a) * t
 end
 
+-- A cubic curve from `a` to `d`, setting off toward `b` and coming in from `c`: a throw that turns on its way.
+function Motion.Curve(a: Vector2, b: Vector2, c: Vector2, d: Vector2, t: number): Vector2
+	local u = 1 - t
+	return a * (u * u * u) + b * (3 * u * u * t) + c * (3 * u * t * t) + d * (t * t * t)
+end
+
 return Motion

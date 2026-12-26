@@ -8,8 +8,8 @@ local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Co
 local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
-local Pieces = require(script.Parent.Pieces)
 local Timing = require(script.Parent.Timing)
+local burstPieces = require(script.Parent.Parent.Parent.Utils.burstPieces)
 local Types = require(script.Parent.Types)
 
 local create = vide.create
@@ -103,7 +103,7 @@ local function card(
 			BackgroundTransparency = 1,
 			ClipsDescendants = true,
 			ZIndex = 2,
-			Pieces.Rays(at - Vector2.new(4, HEADER + 4), size.X * 1.5, accent, 1),
+			burstPieces.Rays(at - Vector2.new(4, HEADER + 4), size.X * 1.5, accent, 1),
 		}),
 		Lettered.Words({
 			Name = "Kind",
@@ -271,7 +271,7 @@ function Gift.Build(spec: TSpec): ({ any }, { any })
 		table.insert(row, spat(open, index, prize, spec.From, pictureAt, spec.Picture))
 		table.insert(
 			row,
-			Pieces.Burst({
+			burstPieces.Burst({
 				Since = open,
 				At = Timing.PrizeLands(index),
 				Center = center,
@@ -286,7 +286,7 @@ function Gift.Build(spec: TSpec): ({ any }, { any })
 		-- Let go: a puff of its colour.
 		table.insert(
 			row,
-			Pieces.Burst({
+			burstPieces.Burst({
 				Since = taken,
 				At = Timing.PrizeLeaves(prize.Kind),
 				Center = pictureAt,

@@ -18,6 +18,8 @@ local meteorPieces = require(script.Parent.Parent.Parent.Utils.meteorPieces)
 local mummyFx = require(script.Parent.Parent.Parent.Utils.mummyFx)
 local raiseShard = require(script.Parent.Parent.Parent.Utils.raiseShard)
 local siegeFx = require(script.Parent.Parent.Parent.Utils.siegeFx)
+local GraphicsQualityController =
+	require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.GraphicsQualityController)
 local trexFx = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.trexFx)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local TutorialCore = require(ReplicatedStorage.Shared.Core.TutorialCore)
@@ -224,6 +226,10 @@ local function build(field: TField)
 	if isBravo then
 		local _, keeps, stumps = TutorialCore.BravoCluster(i)
 		meteorPieces.Trim(crystal, keeps, stumps)
+	elseif GraphicsQualityController.Tier() < GraphicsQualityController.HIGH then
+		-- As the cave's (mapCrystalsShow): 51 climbing shines were 180 of the 490 draws of the stand. The four's, seen from
+		-- up close, keep theirs.
+		meteorPieces.DropShine(crystal)
 	end
 	meteorPieces.Show(crystal)
 	local isLit = isBravo or spec.Size >= Tune.LIT_SIZE

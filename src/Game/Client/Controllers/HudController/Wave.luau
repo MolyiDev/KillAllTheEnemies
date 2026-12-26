@@ -25,6 +25,7 @@ local Pad = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Pad)
 local BossBar = require(script.Parent.BossBar)
 local EmoteButton = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.EmoteButton)
 local ViewButton = require(script.Parent.ViewButton)
+local hudLocks = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.hudLocks)
 local storyRun = require(script.Parent.Parent.Parent.Utils.storyRun)
 local Types = require(script.Parent.Types)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
@@ -86,8 +87,8 @@ local SKIP_BLOCK_RIGHT = Layout.VOTES.X - Layout.VOTES_SIZE.X
 local AUTO_WIDTH = Layout.SKIP.X - SKIP_BLOCK_RIGHT
 -- The emotes' hand on a touch screen, STEP px right of the view button, each with its own reach for a finger: the view
 -- button keeps the band's middle while it is WIDE, the two share it down to PAIR, and under that (a 16:9 phone, a 4:3
--- tablet) the hand stands left of HEAL ALL and NUKE ALL, this far from the screen's right and top.
-local HandLayout = table.freeze({ STEP = 126, WIDE = 356, PAIR = 246, SIDE = Vector2.new(420, 395) })
+-- tablet) the hand stands under HEAL ALL's place (Items), over the fire button, this far from the screen's right and top.
+local HandLayout = table.freeze({ STEP = 126, WIDE = 356, PAIR = 246, SIDE = Vector2.new(420, 511) })
 
 -- His toggle's colours: a violet-edged track and a pale knob.
 local TRACK_EDGE = Color3.fromRGB(110, 90, 180)
@@ -265,6 +266,14 @@ local function plate(state: Types.THudState): ({ Instance }, () -> number)
 		return Vector3.new(0, 1, 1)
 	end
 
+	-- WAITING FOR SQUAD: x its lift, y its transparency. It gives way as REST does.
+	local waiting = function(): Vector2
+		if phase() == "Waiting" then return Vector2.new(0, 0) end
+		if state.PreviousPhase() ~= "Waiting" then return Vector2.new(0, 1) end
+		local t = since(Timing.OUT)
+		return Vector2.new(Lerp(0, -Layout.PREP_PLATE.Y * 0.7, Motion.InBack(t)), t)
+	end
+
 	local isPaused = function()
 		return phase() == "Resting" and state.IsRestPaused()
 	end
@@ -367,13 +376,15 @@ local function plate(state: Types.THudState): ({ Instance }, () -> number)
 			Lettered.Words({
 				Name = "Waiting",
 				AnchorPoint = Vector2.new(0.5, 0.5),
-				Position = UDim2.fromScale(0.5, 0.5),
+				Position = function()
+					return UDim2.new(0.5, 0, 0.5, math.round(waiting().X))
+				end,
 				Size = Layout.CAPTION_SIZE,
 				MaxWidth = Layout.PREP_PLATE.X - 24,
 				Color = Palette.Lavender,
 				Text = "WAITING FOR SQUAD",
-				Visible = function()
-					return phase() == "Waiting"
+				TextTransparency = function()
+					return waiting().Y
 				end,
 			}),
 			-- Lettered in the wave's pink.
@@ -542,7 +553,7 @@ end
 
 -- His SKIP WAVE slab. It is grey and filling while it cools down (through the countdown and the wave's opening seconds)
 -- and turns green, with a punch and a sweep of light, when the vote opens.
-local function skipButton(state: Types.THudState, actions: Types.TActions): TextButton
+local function skipButton(state: Types.THudState, actions: Types.TActions, presence: () -> number): TextButton
 	local isLive = state.CanSkip
 	local hand = Hand.React("Operate", isLive)
 
@@ -575,7 +586,7 @@ local function skipButton(state: Types.THudState, actions: Types.TActions): Text
 		Components.ButtonSounds,
 		create("UIScale")({
 			Scale = function()
-				return hand.Scale() + punch()
+				return presence() * (hand.Scale() + punch())
 			end,
 		}),
 		Components.Slab({
@@ -652,7 +663,7 @@ local function skipButton(state: Types.THudState, actions: Types.TActions): Text
 	}) :: TextButton
 end
 
-local function votes(state: Types.THudState): Frame
+local function votes(state: Types.THudState, presence: () -> number): Frame
 	local punch = function()
 		local k = Motion.Fade(state.Now(), state.VotesAt(), Timing.PUNCH)
 		return k * k
@@ -660,8 +671,12 @@ local function votes(state: Types.THudState): Frame
 
 	return Components.Plaque({
 		Name = "Votes",
-		Position = UDim2.new(1, -Layout.VOTES.X, 0, Layout.VOTES.Y),
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.new(1, -Layout.VOTES.X + Layout.VOTES_SIZE.X / 2, 0, Layout.VOTES.Y + Layout.VOTES_SIZE.Y / 2),
 		Size = UDim2.fromOffset(Layout.VOTES_SIZE.X, Layout.VOTES_SIZE.Y),
+		create("UIScale")({
+			Scale = presence,
+		}),
 		Lettered.Words({
 			AnchorPoint = Vector2.new(0.5, 0.5),
 			Position = UDim2.fromScale(0.5, 0.5),
@@ -686,6 +701,7 @@ end
 local function autoSkip(state: Types.THudState, actions: Types.TActions): TextButton
 	local isOn = state.IsAutoSkip
 	local hand = Hand.React("Operate")
+	local presence = hudLocks.PresenceOf("AutoSkip")
 	local knob = Hand.Spring(function()
 		return if isOn() then 1 else 0
 	end, 0.2, 0.72)
@@ -707,9 +723,16 @@ local function autoSkip(state: Types.THudState, actions: Types.TActions): TextBu
 			hand.Commit()
 			actions.ToggleAutoSkip()
 		end,
+		Visible = function()
+			return hudLocks.Shown("AutoSkip")
+		end,
 		hand.Events,
 		Components.ButtonSounds,
-		create("UIScale")({ Scale = hand.Scale }),
+		create("UIScale")({
+			Scale = function()
+				return presence() * hand.Scale()
+			end,
+		}),
 		Panel({
 			Stroke = Palette.EdgePink,
 			LitStroke = Palette.Pink,
@@ -788,6 +811,7 @@ local function skipShift(state: Types.THudState): number
 end
 
 local function skipBlock(state: Types.THudState, actions: Types.TActions): Frame
+	local presence = hudLocks.PresenceOf("Skip")
 	return create("Frame")({
 		Name = "Skip",
 		Position = function()
@@ -797,10 +821,10 @@ local function skipBlock(state: Types.THudState, actions: Types.TActions): Frame
 		BackgroundTransparency = 1,
 		Visible = function()
 			local phase = state.Phase()
-			return phase == "Preparing" or phase == "Fighting"
+			return (phase == "Preparing" or phase == "Fighting") and hudLocks.Shown("Skip")
 		end,
-		skipButton(state, actions),
-		votes(state),
+		skipButton(state, actions, presence),
+		votes(state, presence),
 		autoSkip(state, actions),
 	})
 end

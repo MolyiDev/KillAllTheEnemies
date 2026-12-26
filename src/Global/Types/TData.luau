@@ -1708,6 +1708,30 @@ export type TCosmetic = {
 	Glow: string?,
 }
 
+-- One thing a cosmetic box can give (BoxesCore draws it by its rarity). Looks: the cosmetics it is (Data/Cosmetics Names), all
+-- given at once; with IsOneLook, one of them a win, one its player has not got yet (the cat's four coats).
+export type TBoxPrize = {
+	Name: string,
+	Rarity: TRarity,
+	Looks: { string },
+	IsOneLook: boolean?,
+	-- Under its name on the screen. Picture: an EIcons id, for a prize of several looks (nil: its first look's).
+	Line: string,
+	Picture: string?,
+}
+
+-- A cosmetic box (PlanCosmeticBoxes.md): opened for Price Gems or for Snacks BOX SNACKS. Its odds, its promises and what
+-- a prize already owned pays are every box's alike (BoxesCore).
+export type TBox = {
+	Id: number,
+	-- The key its counts are saved under (TProfile.Boxes): changing it renames it in every save.
+	Name: string,
+	Enabled: boolean,
+	Price: number,
+	Snacks: number,
+	Prizes: { TBoxPrize },
+}
+
 -- What a piece does on its own in a match, past its stats (TricksCore.TRICKS has each one's numbers and words): the
 -- code behind each is a kind module on each side (EquipmentTricksService/Tricks, EquipmentTricksController/Tricks).
 export type TEquipmentTrick =

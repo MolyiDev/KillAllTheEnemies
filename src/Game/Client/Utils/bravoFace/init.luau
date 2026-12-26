@@ -102,7 +102,10 @@ local hasWarned = false
 
 local function editable(size: Vector2): EditableImage?
 	local ok, image = pcall(function()
-		return AssetService:CreateEditableImage({ Size = size })
+		local made = AssetService:CreateEditableImage({ Size = size })
+		-- Where an experience may not use them one is still made, and only a write to it throws.
+		if made then made:WritePixelsBuffer(Vector2.zero, Vector2.one, buffer.create(4)) end
+		return made
 	end)
 	if ok and image then return image end
 	if not hasWarned then warn(`[bravoFace] no EditableImage ({image}): the still faces show`) end

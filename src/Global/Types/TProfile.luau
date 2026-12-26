@@ -55,6 +55,8 @@ export type TMatchRecord = {
 	-- Something was bought with Robux in the run (PurchasesService.HasSoldForRun): from then on it counted on no
 	-- leaderboard, which the lobby's results say. Nil for none.
 	WasBought: boolean?,
+	-- The tutorial's run, which sets no record and pays nothing: the run Gold earned in it. Nil for any other run.
+	TutorialGold: number?,
 }
 
 -- Lifetime figures, shown on the head tags. Trophies are runs that set a new best wave on their map.
@@ -131,6 +133,21 @@ export type TSpins = {
 	Bought: number,
 }
 
+-- A cosmetic box's counts (BoxesCore): how many were opened, how full the bar to a sure Legendary is, and the
+-- Legendaries it gave since the last sure Mythic.
+export type TBoxSave = {
+	Openings: number,
+	Fill: number,
+	Stars: number,
+}
+
+-- The BOX SNACKS held (BoxesCore), each an opening of any box. Those paid for are counted apart: where paid random items
+-- are restricted only the free ones open a box.
+export type TSnacks = {
+	Free: number,
+	Bought: number,
+}
+
 -- A saved look (the cosmetics locker's OUTFITS): what each look slot draws and how each of those looks is painted and
 -- adjusted, as TEquipmentSave keeps them. Never the class.
 export type TOutfit = {
@@ -185,7 +202,8 @@ export type TPotionFound = {
 -- than the slots open. BrewDay / BrewsUsed: the UTC day brews were last used on and how many. Found: by recipe Name.
 -- HasGemSlot: the slot bought with Gems. BrewsBought: brews bought with Robux and not used yet (nil for none, so adding
 -- it needed no store wipe); the day's free ones go first. BagSlots: the bag's slots bought on top of
--- PotionsCore.BAG_FREE (nil for none, so adding it needed no store wipe).
+-- PotionsCore.BAG_FREE (nil for none, so adding it needed no store wipe). Guide: GOOBER's taught first brew
+-- (PotionsCore.FIRST): "Given" once its shards are, "Done" once it is over or skipped (nil before it).
 export type TMutation = {
 	Energy: { [string]: number },
 	Potions: { TPotion },
@@ -197,6 +215,7 @@ export type TMutation = {
 	HasGemSlot: boolean,
 	BrewsBought: number?,
 	BagSlots: number?,
+	Guide: string?,
 }
 
 -- The emotes (EmotesCore), by data Name. Which are owned is worked out from the rest of the profile, never kept, but for
@@ -297,6 +316,11 @@ export type TProfile = {
 	Comeback: TComeback?,
 	-- Nil until the first spin or purchase, so adding it needed no store wipe.
 	Spins: TSpins?,
+	-- The cosmetic boxes, by data Name (Data/Boxes): a box is only in it once opened. Nil until the player first loads
+	-- with a box in the game, which is when their free snack is given, so adding it needed no store wipe.
+	Boxes: { [string]: TBoxSave }?,
+	-- Nil until the first snack, so adding it needed no store wipe.
+	Snacks: TSnacks?,
 	-- The level rewards (LevelRewardsCore): the last level claimed on the free row and on the premium row (claims go in
 	-- order). Nil until the first claim, so adding it needed no store wipe.
 	LevelRewards: { Free: number, Premium: number }?,

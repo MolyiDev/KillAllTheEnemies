@@ -1013,12 +1013,12 @@ local function gemsNote(clock: TClock, spec: { [string]: any }): Frame
 				ZIndex = 2,
 			}),
 		}),
-		Lettered.Words({
+		Lettered.Amount({
 			LayoutOrder = 2,
+			Lead = EIcons.Gem,
+			Before = spec.Words,
 			Size = Layout.LOST_SIZE,
-			MaxWidth = Layout.LOST_WIDTH,
 			Color = spec.Color,
-			IsVerbatim = true,
 			TextTransparency = hidden,
 			Text = spec.Text,
 			ZIndex = 2,
@@ -1054,11 +1054,9 @@ local function gemsCard(state: Types.THudState, clock: TClock, gems: TGems): Fra
 				Delay = Timing.LOST_DELAY,
 				Icon = EIcons.Warning,
 				Color = Palette.Gold,
+				Words = "MISSION PRIZE LOST",
 				Text = function()
-					return Translate.F(
-						"MISSION PRIZE LOST  {gems} GEMS",
-						{ gems = Components.Commas(results.MissionLost()) }
-					)
+					return Components.Commas(results.MissionLost())
 				end,
 			})
 		end),
@@ -1072,8 +1070,9 @@ local function gemsCard(state: Types.THudState, clock: TClock, gems: TGems): Fra
 				Delay = Timing.FRIENDS_DELAY,
 				Icon = EIcons.Friends,
 				Color = Palette.Lavender,
+				Words = "FRIEND BOOST",
 				Text = function()
-					return Translate.F("FRIEND BOOST  +{gems} GEMS", { gems = Components.Commas(results.FriendGems()) })
+					return `+{Components.Commas(results.FriendGems())}`
 				end,
 			})
 		end),

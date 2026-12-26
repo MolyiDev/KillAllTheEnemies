@@ -78,6 +78,10 @@ Read it before changing a rule here.
   real boolean from a maybe-nil field.
 - Invert and leave early: guard clauses at the top, one line each (`if not entity then return end`), so the body sits
   at one indent level (StyLua `collapse_simple_statement = "ConditionalOnly"`, Selene `one_line_if = "allow"`).
+- Whole seconds left are `math.max(0, math.ceil(left))`, the 0 first: `math.ceil(-0.3)` is -0, which `math.max(-0, 0)`
+  keeps, and it is written "-0s" (`math.round` the same).
+- A time's age is `math.min(now - at, seconds)`, never `(at + seconds) - at`: that rounds under `seconds` for most times,
+  and `age < seconds` then stays true for good (a faded banner stood all match).
 - Constant keys with a dot: `ESoundsIds.ClickHud`, not `ESoundsIds["ClickHud"]`. Brackets for variable keys.
 - Never use Instance attributes (`SetAttribute`, `GetAttribute`, `GetAttributeChangedSignal`). Tuning lives in code,
   keyed by name where it must be per-instance (`MapsCore.MAPS`).

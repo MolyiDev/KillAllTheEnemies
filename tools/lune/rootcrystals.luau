@@ -369,6 +369,8 @@ local env = setmetatable({
 		return found
 	end,
 }, { __index = getfenv() })
+local RAISES = "src/Game/Server/Services/MissionsService/Raises.luau"
+modules.Raises = luau.load(fs.readFile(`{ROOT}/{RAISES}`), { debugName = RAISES, environment = env })()
 local FILE = "src/Game/Server/Services/MissionsService/Kinds/Crystals.luau"
 local Crystals = luau.load(fs.readFile(`{ROOT}/{FILE}`), { debugName = FILE, environment = env })()
 

@@ -3,7 +3,7 @@
 --     --story tools/uimatt/Loading.story.luau --viewport 1920x1080 --scale 1 --time 3 \
 --     --controls '{"Moment": "Join"}' --dir <out>
 -- or `rur-native sequence ... --from 0 --to 8 --fps 30` for the whole of it.
--- Moment: Join (the assets in steps to 0.65, WAITING FOR THE SQUAD, ready at 3.4 s, the payoff, the way out), Slow
+-- Moment: Join (the assets in steps to 0.65, GETTING READY, ready at 3.4 s, the payoff, the way out), Slow
 -- (a long wait that creeps and never ends, with the skip prompt from 2 s), Fast (everything in before the bar opens:
 -- it fills in one sweep), Cover (a teleport out: the squares close in over the game, the title and an empty bar come
 -- up), Arrive (that cover, its still copy taken as a teleport would, and the arriving place's screen taking over under
@@ -120,7 +120,7 @@ return {
 				task.wait(load.Step)
 				screen.SetProgress(share)
 			end
-			screen.SetPhase("WAITING FOR THE SQUAD", 0.65, 1)
+			screen.SetPhase("GETTING READY", 0.65, 1)
 			if load.Ready == math.huge then return end
 			task.wait(load.Ready)
 			screen.Complete()

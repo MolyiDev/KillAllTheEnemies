@@ -1,7 +1,8 @@
 -- The Gem Drill (EventsService/Kinds/Drill) on this client: the server's word handed to Utils/gemDrillShow, which draws
 -- it, and the world it needs filled in (the camera's shake and lens punch, words and figures over it, coins thrown to a
 -- player, this player's body). Bar is what the HUD's drill panel draws. Its screen mark (EdgeMarkController) shows
--- only while it is far or out of view: near and on screen, its own health bar stands over it.
+-- only while it is far or out of view: near and on screen, its own health bar stands over it. Arrows on the floor lead
+-- to it until the player is by it (goalGuide).
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
@@ -14,6 +15,7 @@ local DamageNumbersController =
 	require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.DamageNumbersController)
 local gemDrillPieces = require(script.Parent.Parent.Parent.Parent.Utils.gemDrillPieces)
 local gemDrillShow = require(script.Parent.Parent.Parent.Parent.Utils.gemDrillShow)
+local goalGuide = require(script.Parent.Parent.Parent.Parent.Utils.goalGuide)
 local fovPunch = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.fovPunch)
 local Components = require(ReplicatedStorage.GlobalShared.ECS.Components)
 local World = require(ReplicatedStorage.GlobalShared.ECS.Worlds.World)
@@ -39,6 +41,12 @@ local MARK_KEY = "GemDrill"
 local MARK_COLOR = Color3.fromRGB(80, 205, 255)
 local MARK_FROM = 60
 local MARK_AT = gemDrillPieces.BAR_AT + Vector3.new(0, 3, 0)
+
+-- The arrows end GOAL_STOP studs off it, near enough to keep the crowd from it, and its beat runs out GOAL_RING.
+local GOAL_STOP = 20
+local GOAL_RING = 20
+local GOAL_UP = Vector3.new(0, 6, 0)
+local goal = goalGuide.New({ Priority = goalGuide.EPriority.Event, Until = "Near" })
 
 local lastFrameAt = os.clock()
 -- Whether it was jammed last frame: a jam jolts its mark.
@@ -79,6 +87,7 @@ end
 ServerNetworkEvents.DrillFalling.On(function(at: Vector3, yaw: number, seconds: number)
 	gemDrillShow.Falling(at, yaw, seconds)
 	addMark(at)
+	goalGuide.Expect(goal, MARK_KEY, at)
 	Drill.OnStarted:Fire()
 end)
 
@@ -98,6 +107,7 @@ ServerNetworkEvents.DrillLanded.On(
 			addMark(at)
 			Drill.OnStarted:Fire()
 		end
+		goalGuide.Stand(goal, MARK_KEY, at, GOAL_STOP, GOAL_RING, at + GOAL_UP)
 	end
 )
 
@@ -112,6 +122,7 @@ ServerNetworkEvents.DrillEnded.On(function(outcome: number, gold: number, gems: 
 		MARK_KEY,
 		if outcome == EOutcome.Done then "Done" elseif outcome == EOutcome.Broken then "Lost" else "Gone"
 	)
+	goalGuide.Drop(goal, MARK_KEY, outcome == EOutcome.Done)
 	Drill.OnEnded:Fire(outcome, gold, gems)
 end)
 

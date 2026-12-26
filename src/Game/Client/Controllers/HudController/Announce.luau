@@ -57,6 +57,9 @@ local Layout = table.freeze({
 	GLYPH = Vector2.new(50, 42),
 	PICTURE_SIZE = 56,
 	TEXT_LEFT = 96,
+	-- Room past a line's measure: on a small screen a letter is drawn in whole px, and a line measured to the px was
+	-- cut short (SHOOT THE...).
+	TEXT_SLACK = 1.1,
 	-- Between the longer line and the right edge.
 	TEXT_RIGHT = 28,
 	NAME_TOP = 15,
@@ -1067,7 +1070,7 @@ function Announce.Build(
 	local width = derive(function(): number
 		local name = EventPanel.Width(nameText(kind(), announce.Name()), Layout.NAME_SIZE)
 		local words = EventPanel.Width(Translate.T(kind().Words), Layout.WORDS_SIZE)
-		local fitted = Layout.TEXT_LEFT + math.ceil(math.max(name, words)) + Layout.TEXT_RIGHT
+		local fitted = Layout.TEXT_LEFT + math.ceil(math.max(name, words) * Layout.TEXT_SLACK) + Layout.TEXT_RIGHT
 		return math.clamp(fitted, Layout.WIDTH_LEAST, Layout.WIDTH_MOST)
 	end)
 	-- Its middle: straight under the strip or the bar, and under the countdown's square while one runs.

@@ -3,8 +3,8 @@
 -- wait hidden, and what is real in it is done here on its beats (TutorialCore.EBeats); then the story's phases (section
 -- 3) run on the server's clock, each ended by a timer if the player does not end it, each told to the client that draws
 -- it (TutorialCore.ESteps, TutorialController).
--- Its kills pay run Gold alone: nothing of it is kept but the tutorial being done (unsavedRun). The commander cannot
--- die: a blow leaves them 1 health at the least.
+-- Its kills pay run Gold alone: nothing of it is kept but the tutorial being done and those kills in the index
+-- (unsavedRun). The commander cannot die: a blow leaves them 1 health at the least.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -383,6 +383,9 @@ local PHASE_STEPS: { [string]: string } = table.freeze({
 	OnePod = "PodCalled",
 	Escape = "PodBoarded",
 })
+-- The phases a hold skips from the Cannon's press on (skipToResults).
+local SKIPPED_PHASES: { [string]: boolean } =
+	table.freeze({ Charge = true, Cannon = true, Down = true, Shard = true, OnePod = true })
 -- How a beat ended (TutorialBeat's): they played it, pressed its prompt, had it pressed for them, never did it and it went
 -- on, had GOOBER end it, it was stuck, or they went back to the lobby in it.
 type THow = "Played" | "Pressed" | "PressedForThem" | "Ignored" | "Helped" | "Stuck" | "Left" | "Skipped"
@@ -549,7 +552,6 @@ local jumpTo: number? = nil
 function TutorialService.SetOn(isOn: boolean, scene: number?)
 	TutorialService.IsOn = isOn
 	unsavedRun.IsOn = isOn
-	CutsceneService.IsSkippable = not isOn
 	jumpTo = if isOn then scene else nil
 	AbilityService.RunClass = if isOn then EClassesIds.Human else nil
 	if not isOn then return end
@@ -1599,25 +1601,29 @@ local function castCannon(run: TStory)
 	cannonCalled(run, at)
 end
 
--- The beam is on him: his armor shatters and he falls (his death scene), the world at its own speed again, and the
--- shard thrown out of it straight to the commander's hand. Its blast clears the field: every one of the dead left from
--- the stand drops with him (the user's, 2026-12-20: no fight after the Cannon, only the way out).
-local function rexDown(run: TStory)
+-- He is killed where he stands, theirs in the index, the world at its own speed again and none of the dead still on its
+-- way up. Gives back where, nil with him gone already.
+local function killRex(run: TStory): vector?
 	TimeService.SetEnemyCrawl(1)
-	local rex = run.Rex
-	local at, yaw = rexAt(run), 0
-	local playerFeet = feetOf(run.Player) or at or vector.zero
-	local killer = getCharacterEntityFromPlayer(run.Player)
-	if rex and at then
-		yaw = EnemyWorld:get(rex, Components.Yaw) or 0
-		EnemyWorld:remove(rex, Components.Immunity)
-		EnemiesService.Kill(killer, rex, math.huge)
-	end
 	table.clear(digShards)
-	killWhere(killer, function(_, entity: any): boolean
+	local rex, at = run.Rex, rexAt(run)
+	if not rex or not at then return nil end
+	run.RexFell, run.RexYaw = at, EnemyWorld:get(rex, Components.Yaw) or 0
+	EnemyWorld:remove(rex, Components.Immunity)
+	EnemiesService.Kill(getCharacterEntityFromPlayer(run.Player), rex, math.huge)
+	return at
+end
+
+-- The beam is on him: his armor shatters and he falls (his death scene), and the shard is thrown out of it straight to
+-- the commander's hand. Its blast clears the field: every one of the dead left from the stand drops with him (the
+-- user's, 2026-12-20: no fight after the Cannon, only the way out).
+local function rexDown(run: TStory)
+	local rex = run.Rex
+	local at = killRex(run)
+	local playerFeet = feetOf(run.Player) or at or vector.zero
+	killWhere(getCharacterEntityFromPlayer(run.Player), function(_, entity: any): boolean
 		return entity ~= rex
 	end)
-	run.RexFell, run.RexYaw = at, yaw
 	tell(run.Player, ESteps.Down, (at or playerFeet) + vector.create(0, 9, 0), playerFeet)
 	phaseTo(run, "Down")
 end
@@ -1728,29 +1734,54 @@ local function startStand(run: TStory)
 	planStand(run)
 end
 
--- In the pod: the escape plays as a held scene, and the story is over once it has.
-local function board(run: TStory)
+-- In the pod: the escape plays as a held scene, and the story is over once it has. `isSkipped`: its client opens it on
+-- its results (skipToResults), so no pod is stood for it.
+local function board(run: TStory, isSkipped: boolean?)
 	local frame = run.PodFrame
 	if not frame then return end
-	-- Stood with its dome up since it landed; at once with no landing seen (`tutorial scene` at the escape).
-	standPod("TutorialOnePod", frame, run.Player)
-	podDome(frame, true)
+	if not isSkipped then
+		-- Stood with its dome up since it landed; at once with no landing seen (`tutorial scene` at the escape).
+		standPod("TutorialOnePod", frame, run.Player)
+		podDome(frame, true)
+	end
 	hold(run.Player, PodCore.SeatRoot(frame), true)
 	CharacterService.SetGod(run.Player, true)
 	madeGod[run.Player] = true
 	-- Played before the phase is the escape's: a scene still playing ends as this one starts, and its end must not be
 	-- taken for the escape's. Live: the crowd claws at the pod's dome and its fire burns under it (a held match froze
-	-- both).
-	-- The one scene of the tutorial's a hold skips here (the intro's skip is its client's own): to its results.
-	CutsceneService.IsSkippable = true
+	-- both). A hold skips it to its results.
 	CutsceneService.Play(
-		TutorialCore.ESCAPE_SECONDS,
+		if isSkipped then TutorialCore.ESCAPE_RESULTS_SECONDS else TutorialCore.ESCAPE_SECONDS,
 		PodCore.SKIP_FADE_SECONDS + TutorialCore.ESCAPE_RESULTS_SECONDS,
 		true
 	)
 	-- With the door's way: a client that never saw the pod fall (`tutorial scene`) faces it by that.
 	tellPod(run, ESteps.Escape, frame)
 	phaseTo(run, "Escape")
+end
+
+-- Held to skip from the Cannon's press on (EBeats.Skipped, once their picture is black): what is left of the story up to
+-- the escape is settled in one go, he counted as killed, and the escape opened on its results. The steps it runs past
+-- are not told as seen. Pays nothing the scene would not have.
+local function skipToResults(run: TStory)
+	-- In at the pod's door as the black came in: the escape is on, and is cut as its own skip cuts it.
+	if run.Phase == "Escape" then
+		CutsceneService.Skip()
+		return
+	end
+	if not SKIPPED_PHASES[run.Phase] then return end
+	local player = run.Player
+	TimeService.EndSlowMotion(0, TutorialCore.PROMPT_OUT)
+	AbilityService.Detonate(player, AbilitiesCore.UltimateSlot(AbilityService.GetClass(player)))
+	WeaponService.Disarm(player)
+	killRex(run)
+	EnemiesService.ClearAll()
+	-- No pod is seen: wherever the first one came down will do, with no place looked for.
+	run.PodFrame = run.PodFrame or landing
+	run.How = "Skipped"
+	board(run, true)
+	-- The escape's own beat too.
+	run.How = "Skipped"
 end
 
 -- The story's step on the game clock: what the phase does, and when it moves on.
@@ -1952,7 +1983,7 @@ function TutorialService.Decline(player: Player)
 	markDone(player)
 end
 
--- The story is over: the tutorial marked done (its run paid nothing to keep: unsavedRun), and the run ended.
+-- The story is over: the tutorial marked done, which lets its kills into the index (IndexService), and the run ended.
 local function finish(run: TStory)
 	story = nil
 	local player = run.Player
@@ -2318,6 +2349,11 @@ ClientNetworkCutscenes.TutorialBeat.On(function(player: Player, beat: number, cr
 		AnalyticsEventsService.LogOnboarding(player, step)
 		return
 	elseif beat == EBeats.Skipped then
+		local told = story
+		if told and told.Player == player then
+			skipToResults(told)
+			return
+		end
 		-- With the seconds of it they sat through.
 		local wait = waited
 		if not beats[player] or not wait or skippedIntro[player] then return end
@@ -2423,12 +2459,12 @@ AbilityService.OnCast:Connect(function(player: Player, _, isUltimate: boolean, r
 	cannonCalled(run, rexAt(run) or toVector(root.Position))
 end)
 
--- The escape's scene is over, played out or skipped.
+-- A scene that held the match is over, played out or skipped: the T-Rex's arrival, or the escape.
 CutsceneService.OnEnded:Connect(function(wasSkipped: boolean)
 	local run = story
-	if not run or run.Phase ~= "Escape" then return end
+	if not run or (run.Phase ~= "Rex" and run.Phase ~= "Escape") then return end
 	if wasSkipped then run.How = "Skipped" end
-	finish(run)
+	if run.Phase == "Escape" then finish(run) end
 end)
 
 -- The commander's first steps and their first shot, told once each with the seconds they took to find them.

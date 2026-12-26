@@ -22,6 +22,7 @@ local MatchController = require(script.Parent.MatchController)
 local chestBeam = require(script.Parent.Parent.Utils.chestBeam)
 local chestFx = require(script.Parent.Parent.Utils.chestFx)
 local chestWard = require(script.Parent.Parent.Utils.chestWard)
+local clearWords = require(script.Parent.Parent.Utils.clearWords)
 local huntPieces = require(script.Parent.Parent.Utils.huntPieces)
 local sceneProps = require(script.Parent.Parent.Utils.sceneProps)
 local cannotAfford = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.cannotAfford)
@@ -126,6 +127,7 @@ type TTag = {
 	Gui: BillboardGui,
 	Main: WorldWords.TWords,
 	Seconds: WorldWords.TWords,
+	Clear: clearWords.TWords,
 	IsEnabled: boolean,
 }
 
@@ -367,13 +369,14 @@ local function newTag(chest: TShown): TTag
 	seconds.Root.Parent = gui
 
 	gui.Parent = playerGui or LocalPlayer:WaitForChild("PlayerGui")
-	return { Gui = gui, Main = main, Seconds = seconds, IsEnabled = false }
+	return { Gui = gui, Main = main, Seconds = seconds, Clear = clearWords.New(), IsEnabled = false }
 end
 
 local function freeTag(tag: TTag)
 	tag.Main.Destroy()
 	tag.Seconds.Destroy()
 	tag.Gui:Destroy()
+	clearWords.Drop(tag.Clear)
 end
 
 -- Its prompt at its mouth (a prompt on the floor loses its line of sight to the floor and flickers): OPEN and its price
@@ -387,7 +390,7 @@ local function newPrompt(chest: TShown): ProximityPrompt
 	prompt.Name = ChestsCore.PROMPT
 	prompt.Style = Enum.ProximityPromptStyle.Custom
 	prompt.ActionText = Translate.Mark("OPEN")
-	prompt.ObjectText = if chest.Owner then "" else Translate.F("{price} GOLD", { price = priceOf(chest) })
+	prompt.ObjectText = if chest.Owner then "" else tostring(priceOf(chest))
 	prompt.KeyboardKeyCode = Enum.KeyCode.F
 	-- X and the face buttons are abilities and the jump; the stick's press is free (the pod's).
 	prompt.GamepadKeyCode = Enum.KeyCode.ButtonL3
@@ -484,7 +487,7 @@ local function stepWaiting(chest: TShown, clock: number)
 		chestBeam.Warn(chest.Beam, clock, chest.EndsAt)
 	end
 	local tag = chest.Tag
-	local seconds = if chest.IsWarned then math.max(math.ceil(left), 0) else 0
+	local seconds = if chest.IsWarned then math.max(0, math.ceil(left)) else 0
 	if chest.Seconds ~= seconds then
 		chest.Seconds = seconds
 		tag.Seconds.Set(if seconds > 0 then `{seconds}s` else "")
@@ -494,7 +497,7 @@ local function stepWaiting(chest: TShown, clock: number)
 	local shownPrice = chest.Price
 	local price = priceOf(chest)
 	if price ~= shownPrice then
-		chest.Prompt.ObjectText = Translate.F("{price} GOLD", { price = price })
+		chest.Prompt.ObjectText = tostring(price)
 		tag.Main.Set(tostring(price))
 	end
 	local isShort = MatchController.Gold < price
@@ -505,8 +508,8 @@ local function stepWaiting(chest: TShown, clock: number)
 	tag.Main.Accent(priceAccent(chest))
 end
 
--- Its tag slamming in while this player (standing at `root`) is near it and it is theirs to open, dropping out
--- otherwise; its billboard on only while anything of it is drawn.
+-- Its tag slamming in while this player (standing at `root`) is near it, it is theirs to open and nothing covers it
+-- (the HUD, a nearer chest's: clearWords), dropping out otherwise; its billboard on only while anything of it is drawn.
 local function stepTag(chest: TShown, root: BasePart?)
 	local isNear = false
 	if chest.IsUp and chest.IsRaised and root then
@@ -514,6 +517,15 @@ local function stepTag(chest: TShown, root: BasePart?)
 		isNear = away.X * away.X + away.Z * away.Z < Tune.TAG_NEAR * Tune.TAG_NEAR
 	end
 	local tag = chest.Tag
+	if isNear then
+		local gui = tag.Gui
+		local up = Workspace.CurrentCamera.CFrame.UpVector * gui.StudsOffset.Y
+		local foot = chest.Beam.Anchor.Position + gui.StudsOffsetWorldSpace + up
+		local height = Tune.TAG_TEXT + (if chest.Seconds > 0 then Tune.TAG_SECONDS else 0)
+		isNear = clearWords.Place(tag.Clear, foot, 0, tag.Main.Root.Size.X.Offset, height)
+	else
+		clearWords.Lift(tag.Clear)
+	end
 	if isNear ~= chest.IsNear then
 		chest.IsNear = isNear
 		if isNear then
@@ -691,7 +703,7 @@ end
 
 ChestsController.OnStart = function()
 	playerGui = LocalPlayer:WaitForChild("PlayerGui") :: PlayerGui
-	PromptController.Draw(ChestsCore.PROMPT, EIcons.TreasureChest, { Around = 2.2 })
+	PromptController.Draw(ChestsCore.PROMPT, EIcons.TreasureChest, { Around = 2.2, SubLead = EIcons.GoldCoin })
 	RunService.PreRender:Connect(frameLabel("ChestsController", step))
 end
 

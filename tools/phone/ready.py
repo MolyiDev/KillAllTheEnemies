@@ -21,11 +21,15 @@ TREES = {
     "src/Game/Shared": "game.ReplicatedStorage.Shared",
     "src/Global/Types": "game.ReplicatedStorage.Types",
     "src/Global/Data": "game.ReplicatedStorage.Data",
+    "src/Global/FirstShared": "game.ReplicatedFirst.GlobalFirstShared",
 }
-SIZES = """local out = {}
-for _, d in %s:QueryDescendants("LuaSourceContainer") do
+SIZES = """local out, root = {}, %s
+local all = root:QueryDescendants("LuaSourceContainer")
+if root:IsA("LuaSourceContainer") then table.insert(all, root) end
+for _, d in all do
 	local path, at = d.Name, d.Parent
-	while at and at ~= %s do path = at.Name .. "/" .. path at = at.Parent end
+	while d ~= root and at and at ~= root do path = at.Name .. "/" .. path at = at.Parent end
+	if d == root then path = "." end
 	table.insert(out, path .. "=" .. #d.Source)
 end
 return table.concat(out, "\\n")"""
@@ -38,8 +42,8 @@ def on_disk(tree):
         path = file.relative_to(ROOT / tree).parent / name
         if name == "init":
             path = path.parent
-        if str(path) != ".":
-            sizes[str(path)] = len(file.read_bytes())
+        # "." is the tree's own root: the place's entry script.
+        sizes[str(path)] = len(file.read_bytes())
     return sizes
 
 
@@ -55,7 +59,7 @@ def main():
     if rest != "FossilDig5":
         wrong.append(f"map and scripts at rest: {rest}, not FossilDig5")
     for tree, root in TREES.items():
-        there = dict(line.rsplit("=", 1) for line in studio.luau(SIZES % (root, root)).splitlines())
+        there = dict(line.rsplit("=", 1) for line in studio.luau(SIZES % root).splitlines())
         here = on_disk(tree)
         wrong += [f"{tree}/{p}" for p in here if there.get(p) != str(here[p])]
         wrong += [f"{tree}/{p}: in Studio alone" for p in there if p not in here]

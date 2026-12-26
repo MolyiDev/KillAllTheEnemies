@@ -199,6 +199,8 @@ type TSwap = {
 	-- bar's left, in screen px (SetTopbarLeft).
 	Screens: vide.Source<{ TScreen }>,
 	TopbarLeft: number,
+	-- Whether one of them takes the HUD's Gems counter down.
+	IsBare: () -> boolean,
 }
 -- HeldGems, IsLandingGems: sources of the Gems it pays that are still in the air, for the counter to hold back.
 export type TScreen = {
@@ -206,6 +208,8 @@ export type TScreen = {
 	Close: () -> (),
 	HeldGems: (() -> number)?,
 	IsLandingGems: (() -> boolean)?,
+	-- Whether it takes the HUD's Gems counter down too, having one of its own.
+	IsBare: (() -> boolean)?,
 }
 
 local LobbyController = {}
@@ -380,7 +384,13 @@ local hasOpenedDaily = false
 -- Whether the classes screen has left for the offer card over it (ShopController's) and comes back as the card goes: it
 -- still counts as up, keeping its blur, its sound under water and the class on show.
 local isClassesCovered = false
-local swap: TSwap = { At = 0, Screens = source({} :: { TScreen }), TopbarLeft = 0 }
+local swap = { At = 0, Screens = source({} :: { TScreen }), TopbarLeft = 0 } :: TSwap
+swap.IsBare = function(): boolean
+	for _, screen in swap.Screens() do
+		if screen.IsBare and screen.IsBare() then return true end
+	end
+	return false
+end
 -- Every character's root, to see who stands on which spot of a pad.
 local bodies: { [Model]: BasePart } = {}
 -- While on a pad: the spots the camera's shot frames (Shot.Taken's bits) and the viewport shape it was framed for.
@@ -635,6 +645,7 @@ local function updateCover()
 			or SettingsController.IsOpen()
 			or ShopController.IsPopupUp()
 			or (BlackMarketController.IsVisiting() and not BlackMarketController.IsOpen())
+			or swap.IsBare()
 	)
 	if not restamp(state.IsCovered, state.CoveredAt, isCovered) then return end
 
@@ -1328,7 +1339,7 @@ local actions: Types.TLobbyActions = {
 	end,
 	OpenLab = function()
 		if LobbyController.IsClosed("MutationLab") then return end
-		MutationController.Open()
+		MutationController.Visit()
 	end,
 	-- Over the shop it glides to `section`; over any other screen it takes that screen's place.
 	OpenShop = function(section: string?)
@@ -1684,16 +1695,20 @@ local function update()
 			and not CodesController.IsOpen()
 			and not ShopController.HasReceipt()
 			and not Hud.Guide.IsTalking()
-		if state.IsDailyReady() and not hasOpenedDaily and isFree then
-			hasOpenedDaily = true
-			DailyController.Open()
+		local isOwed = state.IsDailyReady() and not hasOpenedDaily and isFree
+		-- It opens, and calls, once it is built.
+		if not isOwed or DailyController.Prepare() then
+			if isOwed then
+				hasOpenedDaily = true
+				DailyController.Open()
+			end
+			nextDailyCall = now + DAILY_CALL_SECONDS
+			state.CallAt(now)
+			stir(now + math.max(DAILY_CALL_SHEEN, Hud.NOTICE_CALL_SECONDS))
 		end
-		nextDailyCall = now + DAILY_CALL_SECONDS
-		state.CallAt(now)
-		stir(now + math.max(DAILY_CALL_SHEEN, Hud.NOTICE_CALL_SECONDS))
 	end
-	-- The surprise gift's toast waits for the loading screen to lift, and stands aside while anything covers the lobby or
-	-- a party's invite is on show.
+	-- The surprise gift's toast waits while the loading screen, a screen, the guide or a party's invite is up, and is lost
+	-- if one comes over it.
 	local isInvited = state.Invitation() ~= nil and state.InvitationGoneAt() < state.InvitationAt()
 	InviteGiftController.SetBlocked(not LoadingGate.IsLifted or isScreenUp() or isInvited or Hud.Guide.IsOn())
 	InviteGiftController.SetRightMargin(state.RightMargin())
@@ -2664,11 +2679,9 @@ LobbyController.OnStart = function()
 	-- The loading screen holds until the profile is in, and the HUD comes in as it lifts, so its arrival is seen.
 	if ProfileController.IsLoaded then LoadingGate.MarkReady() end
 	ProfileController.OnChanged:Connect(LoadingGate.MarkReady)
-	-- After the screen's own assets, so the join is no slower.
-	LoadingGate.OnLoaded(function()
-		warmAssets.Place("Lobby")
-	end)
 	LoadingGate.OnLifted(function()
+		-- Not under the screen, whose images are in while the lobby is still being built: the join would be slower.
+		warmAssets.Place("Lobby")
 		state.EnteredAt(UiClock.Now() + ENTER_DELAY)
 		stir(state.EnteredAt() + Hud.ARRIVE_SECONDS)
 		nextDailyCall = state.EnteredAt() + Hud.ARRIVE_SECONDS

@@ -49,6 +49,9 @@ local naturalMinZoom = PLACE_MIN_ZOOM
 local naturalMaxZoom = PLACE_MAX_ZOOM
 
 local Tune = table.freeze({
+	-- The mouse still for this long, last seen this near the window's edge (px), is taken to have left the window.
+	AWAY_SECONDS = 0.1,
+	AWAY_EDGE = 80,
 	-- Where the locked view sits off the head, and how fast it slides there and back (per second).
 	SHOULDER_OFFSET = Vector3.new(3, 0.5, 0),
 	LOCK_BLEND_SPEED = 10,
@@ -219,6 +222,12 @@ local isRobloxMouse = false
 local isPointerHidden = false
 -- What MouseIconEnabled was last set to here; nil until the first frame writes it.
 local isPointerShown: boolean? = nil
+-- Roblox may be drawing its arrow though MouseIconEnabled is false: it does whenever the mouse comes back into the
+-- window, until the property changes. Written true for one frame and false again (applyLock), it goes.
+local isPointerStale = false
+-- Where the mouse last moved to, and when (os.clock()): how it is told that it left the window and came back.
+local movedTo = Vector2.zero
+local movedAt = -math.huge
 -- The dot, and what was last written to it. Off once a place draws its own crosshair on the mouse (HideDot).
 local isDotWanted = true
 local dot: Frame? = nil
@@ -541,9 +550,9 @@ function CameraController.CutToShot(back: number)
 	pendingRelease = { LookAt = nil, ShotBack = back }
 end
 
--- A cutscene has the camera (Script).
-function CameraController.IsScripted(): boolean
-	return scripted ~= nil
+-- A cutscene has the camera (Script): any, or the one of `step`.
+function CameraController.IsScripted(step: ((dt: number) -> (CFrame, number))?): boolean
+	return if step then scripted == step else scripted ~= nil
 end
 
 -- Pushes a held shot's eye along its view at `speed` studs a second; its spring brings it back.
@@ -743,6 +752,10 @@ local function applyLock()
 	-- On a pad a screen is worked by its selection, not a pointer.
 	local isPlacePointer = isRobloxMouse and not isPointerHidden and not CameraController.IsPointing
 	local shouldShowPointer = (isFreed or isPlacePointer) and not CameraController.IsPadAim()
+	if isPointerStale then
+		isPointerStale = false
+		shouldShowPointer = true
+	end
 	if shouldShowPointer ~= isPointerShown then
 		isPointerShown = shouldShowPointer
 		UserInputService.MouseIconEnabled = shouldShowPointer
@@ -1197,6 +1210,21 @@ CameraController.OnSelfCharacterRemoving = function()
 	selfHumanoid = nil
 end :: TCharacterEvents.OnCharacterRemoving
 
+-- Whether the mouse, moved again after standing still by the window's edge, came back in from outside it: nothing says
+-- it left. Standing there and never leaving costs one frame of the arrow, no more.
+local function onMouseMoved(input: InputObject)
+	if input.UserInputType ~= Enum.UserInputType.MouseMovement then return end
+	local now = os.clock()
+	local size = Workspace.CurrentCamera.ViewportSize
+	local toEdge = math.min(movedTo.X, movedTo.Y, size.X - movedTo.X, size.Y - movedTo.Y)
+	if now - movedAt > Tune.AWAY_SECONDS and toEdge < Tune.AWAY_EDGE then isPointerStale = true end
+	movedTo, movedAt = UserInputService:GetMouseLocation(), now
+end
+
+local function onWindowFocused()
+	isPointerStale = true
+end
+
 local function registerCommands()
 	Conch.register("camera", {
 		permissions = {},
@@ -1248,6 +1276,8 @@ end
 
 CameraController.OnStart = function()
 	registerCommands()
+	UserInputService.InputChanged:Connect(onMouseMoved)
+	UserInputService.WindowFocused:Connect(onWindowFocused)
 	if not isRobloxMouse then createDot() end
 	KeybindsController.Bind(EKeybinds.ShoulderLock, function(isDown: boolean)
 		-- First person is always locked, so the lock key there does nothing; nor with Roblox's own pointer.

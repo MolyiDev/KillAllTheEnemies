@@ -6,6 +6,7 @@ local Workspace = game:GetService("Workspace")
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
 local ObjectPooler = require(ReplicatedStorage.GlobalShared.Utils.ObjectPooler)
+local nearView = require(script.Parent.Parent.Parent.GlobalClient.Utils.nearView)
 local scaledEmitters = require(script.Parent.Parent.Parent.GlobalClient.Utils.scaledEmitters)
 local CoinFlight = require(script.Parent.coinFlight)
 local shardPieces = require(script.Parent.shardPieces)
@@ -72,9 +73,12 @@ type TShard = {
 	Side: number,
 	Rotation: CFrame,
 	Flight: CoinFlight.TFlight?,
+	-- How near the eye it starts to fade, and how see-through it was last written (nearView).
+	Reach: number,
+	Faded: number,
 }
 local shards: { TShard } = table.create(Flight.MAX)
-local retired: { { Type: number, Part: BasePart, ReturnAt: number } } = {}
+local retired: { { Type: number, Part: BasePart, Faded: number, ReturnAt: number } } = {}
 local pools: { [number]: ObjectPooler.ObjectPoolerAPI<BasePart> } = {}
 local flightRandom = Random.new()
 local moveParts: { BasePart } = table.create(Flight.MAX)
@@ -97,7 +101,8 @@ local function retireShard(index: number, now: number)
 	local shard = shards[index]
 	shardPieces.Light(shard.Part, false)
 	shard.Part.Transparency = 1
-	retired[#retired + 1] = { Type = shard.Type, Part = shard.Part, ReturnAt = now + Flight.RETIRE }
+	retired[#retired + 1] =
+		{ Type = shard.Type, Part = shard.Part, Faded = shard.Faded, ReturnAt = now + Flight.RETIRE }
 	local last = #shards
 	shards[index] = shards[last]
 	shards[last] = nil
@@ -108,6 +113,7 @@ local function returnRetired(now: number)
 		local entry = retired[i]
 		if now < entry.ReturnAt then continue end
 		entry.Part.Transparency = 0
+		if entry.Faded > 0 then nearView.Write(entry.Part, 0) end
 		poolOf(entry.Type):Return(entry.Part)
 		retired[i] = retired[#retired]
 		retired[#retired] = nil
@@ -155,6 +161,8 @@ function shardDrops.Throw(drops: { TDrop }, root: BasePart?, land: (shardId: num
 			Side = if math.abs(across) > 0.5 then math.sign(across) else 1,
 			Rotation = CFrame.identity,
 			Flight = nil,
+			Reach = nearView.Reach(part.Size.Magnitude),
+			Faded = 0,
 		}
 		-- Switched on only once placed: on at the parking spot, the trails would draw a ribbon from there.
 		shardPieces.Light(part, true)
@@ -195,6 +203,7 @@ function shardDrops.Step(dt: number, root: BasePart?, land: (shardId: number) ->
 	local target = root.Position + CHEST_UP
 	local aside = camera.CFrame.RightVector * FIRST_PERSON.SIDE
 	local behind = camera.CFrame.LookVector * -FIRST_PERSON.BACK
+	local eye = nearView.Eye()
 	local moved = 0
 	table.clear(moveParts)
 	table.clear(moveCFrames)
@@ -227,6 +236,10 @@ function shardDrops.Step(dt: number, root: BasePart?, land: (shardId: number) ->
 			shard.Turn += (Flight.TUMBLE + flight.Velocity.Magnitude * Flight.TUMBLE_PER_STUD) * dt
 			local turn = shard.Turn
 			cframe = CFrame.new(flight.Position) * CFrame.Angles(turn, turn * 0.7, turn * 0.4) * shard.Rotation
+		end
+		local away = (cframe.Position - eye).Magnitude
+		if away < shard.Reach or shard.Faded > 0 then
+			shard.Faded = nearView.Fade(shard.Part, shard.Faded, away, shard.Reach)
 		end
 		moved += 1
 		moveParts[moved] = shard.Part

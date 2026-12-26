@@ -1,7 +1,8 @@
--- The mission's drill's ring (megaDrillTune.RING), where a kill is fuel and a player repairs it: twelve lamp posts that
--- come up out of the floor round it and its outline on the floor, both in its state's light. Running, the fuel's amber,
--- brighter with this player inside; broken down, red and blinking, its posts turned green one after another by its repair
--- and the floor filling with it; winding up to burst, gold; gone back into the floor as it leaves. megaDrillShow steps it.
+-- The mission's drill's ring (megaDrillTune.RING), where a player standing fills it and repairs it: twelve lamp posts
+-- that come up out of the floor round it and its outline on the floor, both in its state's light. Running, the fuel's
+-- amber, brighter with this player inside; broken down, red and blinking, its posts turned green one after another by
+-- its repair and the floor filling with it; winding up to burst, gold; gone back into the floor as it leaves.
+-- megaDrillShow steps it.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 local gemDrillPieces = require(script.Parent.gemDrillPieces)

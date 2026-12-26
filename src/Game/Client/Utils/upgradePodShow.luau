@@ -24,6 +24,7 @@ local Workspace = game:GetService("Workspace")
 local vide = require(ReplicatedStorage.Packages.vide)
 local bore = require(script.Parent.bore)
 local boreFx = require(script.Parent.boreFx)
+local clearWords = require(script.Parent.clearWords)
 local fallLean = require(script.Parent.fallLean)
 local meteorFx = require(script.Parent.meteorFx)
 local nearTip = require(script.Parent.nearTip)
@@ -177,7 +178,7 @@ local Tune = table.freeze({
 	FLASH_SECONDS = 0.35,
 	-- Its name over its jewel in the world's letters (NAME_TEXT px in a box NAME_BOX): NAME_STUDS tall, drawn at least
 	-- NAME_LEAST and at most NAME_MOST of their px size in NAME_STEP steps, gone past NAME_FAR studs and while the tip
-	-- stands there.
+	-- stands there, or a nearer vase's name or the HUD covers it (clearWords).
 	NAME_TEXT = 36,
 	NAME_BOX = Vector2.new(420, 90),
 	NAME_UP = 0.5,
@@ -284,6 +285,7 @@ type THeld = {
 	NameWords: WorldWords.TWords,
 	NameScale: UIScale,
 	NameShare: number,
+	NameClear: clearWords.TWords,
 	IsNamed: boolean,
 	Accent: Color3?,
 }
@@ -623,7 +625,7 @@ end
 
 -- The reroll's price on its prompt.
 local function writeReroll()
-	faces[DIE_FACE].Prompt.ObjectText = if hand then Translate.F("{price} GOLD", { price = hand.RerollPrice }) else ""
+	faces[DIE_FACE].Prompt.ObjectText = if hand then tostring(hand.RerollPrice) else ""
 end
 
 -- Face `face`'s name over its vase in its rarity.
@@ -895,6 +897,7 @@ local function newHeld(item: BasePart): THeld
 		NameWords = words,
 		NameScale = scale,
 		NameShare = 1,
+		NameClear = clearWords.New(),
 		IsNamed = false,
 		Accent = nil,
 	}
@@ -956,6 +959,7 @@ local function resetFaces()
 			held.NameWords.Hide()
 			held.NameGui.Enabled = false
 			held.IsNamed = false
+			clearWords.Lift(held.NameClear)
 		end
 	end
 end
@@ -1490,6 +1494,14 @@ local function stepName(made: upgradePodPieces.TPod, face: TFace, held: THeld)
 		and tipFace ~= face.Index
 		and distance < Tune.NAME_FAR
 		and passes > Tune.NAME_BEHIND
+	if isNamed then
+		local root = held.NameWords.Root
+		local foot = held.Item.Position + view.CFrame.UpVector * (upgradeVase.BOX.Top + Tune.NAME_UP)
+		local width = root.Size.X.Offset * held.NameShare
+		isNamed = clearWords.Place(held.NameClear, foot, 0, width, Tune.NAME_TEXT * held.NameShare)
+	else
+		clearWords.Lift(held.NameClear)
+	end
 	if isNamed ~= held.IsNamed then
 		held.IsNamed = isNamed
 		if isNamed then
@@ -1875,12 +1887,19 @@ function upgradePodShow.Step(realDt: number)
 
 	marker.IsHot(current.IsHot)
 	local left = if current.IsHot then current.HotSeconds - age else current.Seconds - age
-	marker.Seconds(math.max(math.ceil(left), 0))
+	marker.Seconds(math.max(0, math.ceil(left)))
 	local punch = if current.IsHot and left < Tune.HOT_TICKS then math.round((left % 1) ^ 3 * 20) / 20 else 0
 	if marker.Punch() ~= punch then marker.Punch(punch) end
 	if not current.GoneAt and hand == nil and #flights == 0 then marker.Owed(0) end
 
 	if current.IsAway then upgradePodShow.Drop() end
+end
+
+-- Where it stands while it holds a hand for this player, nil in the air, on its way out or with nothing left for them.
+function upgradePodShow.Waiting(): Vector3?
+	local current = shown
+	if not current or not current.IsLanded or current.GoneAt or marker.Owed() == 0 then return nil end
+	return current.At
 end
 
 -- Told to go: its cards sink, its doors shut and it lifts off (still in the sky, it burns up where it is).
@@ -1985,7 +2004,7 @@ function upgradePodShow.Init(onTriggered: (face: TFace) -> ())
 		end)
 		if index ~= DIE_FACE then Context.DrawPrompt(face.Prompt.Name, nil, { Around = Tune.PROMPT_AROUND }) end
 	end
-	Context.DrawPrompt(`UpgradePod{DIE_FACE}`, EIcons.Dice)
+	Context.DrawPrompt(`UpgradePod{DIE_FACE}`, EIcons.Dice, { Around = 0, SubLead = EIcons.GoldCoin })
 	return podOf()
 end
 

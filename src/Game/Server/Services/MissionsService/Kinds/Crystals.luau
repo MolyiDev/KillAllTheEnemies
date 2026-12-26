@@ -17,8 +17,8 @@ local EconomyService = require(script.Parent.Parent.Parent.EconomyService)
 local EnemiesService = require(script.Parent.Parent.Parent.EnemiesService)
 local EnemyMovementService = require(script.Parent.Parent.Parent.EnemyMovementService)
 local Shares = require(script.Parent.Parent.Parent.EventsService.Shares)
-local NavService = require(script.Parent.Parent.Parent.NavService)
 local RoundService = require(script.Parent.Parent.Parent.RoundService)
+local Raises = require(script.Parent.Parent.Raises)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
 local ArenaCore = require(ReplicatedStorage.Shared.Core.ArenaCore)
@@ -33,11 +33,9 @@ local mapRoom = require(script.Parent.Parent.Parent.Parent.Utils.mapRoom)
 local roofSites = require(script.Parent.Parent.Parent.Parent.Utils.roofSites)
 local EEnemiesIds = require(ReplicatedStorage.Types.Enums.Data.EEnemiesIds)
 local EEconomySources = require(ReplicatedStorage.Types.Enums.EEconomySources)
-local TData = require(ReplicatedStorage.Types.TData)
 
 local ServerNetworkMissions = NetworkMeta.Server.Missions
 
-local ALL_ENEMIES = DataCore.Enemies.All
 -- A pair pays what one of the run's events does: the Gold Zombie's jackpot for the same wave and party, half a crystal
 -- (RoundCore.GetTreasurePot, Balance.md section 9).
 local GOLD_ZOMBIE = DataCore.Enemies.ById[EEnemiesIds.GoldZombie]
@@ -92,14 +90,6 @@ local Tune = table.freeze({
 	RAISE_PER_PLAYER = 1,
 	MOST_ALIVE = 5,
 	MOST_PER_PLAYER = 2,
-	RAISE_MIN_STUDS = 10,
-	RAISE_MAX_STUDS = 17,
-	RAISE_STEP = 3,
-	RAISE_TRIES = 8,
-	-- What it makes of the wave's monster: this many times the wave's health and damage (never its speed: this is the
-	-- easy mission).
-	RAISED_HEALTH = 1.2,
-	RAISED_DAMAGE = 1.1,
 	-- A broken one's dead go as its burst reaches them, this many studs a second; the last one's takes the crowd, slower,
 	-- so it is seen to roll out over the map.
 	CRUMBLE_SPEED = 90,
@@ -110,6 +100,9 @@ local Tune = table.freeze({
 	-- Its health is sent at most this often while blows land.
 	HEALTH_SECONDS = 0.1,
 })
+
+-- What comes up round one (Raises): a little tougher than the wave's, never faster: this is the easy mission.
+local RAISES: Raises.TSpec = table.freeze({ Least = 10, Most = 17, Health = 1.2, Damage = 1.1 })
 
 type TCrystal = {
 	-- Its place in the mission, 1 to TOTAL.
@@ -153,8 +146,6 @@ local doomed: { [jecs.Entity<any>]: TDoomed } = {}
 -- Holes broken ones left, their nodes walled until each clock.
 local pits: { { At: number, Nodes: { number } } } = {}
 local healthAccumulator = 0
-local random = Random.new()
-local reusablePool: { TData.TEnemy } = {}
 local reusableBodies: { jecs.Entity<any> } = {}
 local reusableKilled: { [any]: { jecs.Entity<any> } } = {}
 -- doomed's key for a kill that is nobody's.
@@ -231,7 +222,7 @@ local function pickPair(): (vector?, vector?)
 		table.insert(spots, at)
 	end
 	-- Never one in the other's raises.
-	if bestApart < Tune.RAISE_MAX_STUDS * 2 then return nil, nil end
+	if bestApart < RAISES.Most * 2 then return nil, nil end
 
 	return bestA, bestB
 end
@@ -396,25 +387,6 @@ local function land(crystal: TCrystal, now: number)
 	table.clear(reusableBodies)
 end
 
--- A floor round it to raise one on, at its own level. nil when none is found.
-local function pickRaise(crystal: TCrystal): vector?
-	local nav = ArenaCore.Nav
-	if not nav then return nil end
-	for _ = 1, Tune.RAISE_TRIES do
-		local angle = random:NextNumber(0, 2 * math.pi)
-		local radius = random:NextNumber(Tune.RAISE_MIN_STUDS, Tune.RAISE_MAX_STUDS)
-		local x = crystal.At.x + math.cos(angle) * radius
-		local z = crystal.At.z + math.sin(angle) * radius
-		local node = ArenaCore.NodeAt(nav, x, crystal.At.y + Tune.RAISE_STEP, z, 0)
-		-- Walled: an event's body, or the upgrade pod's dome.
-		if node == ArenaCore.NO_NODE or buffer.readu8(NavService.Blocked, node) ~= 0 then continue end
-		local y = ArenaCore.NodeHeight(nav, node)
-		if math.abs(y - crystal.At.y) <= Tune.RAISE_STEP then return vector.create(x, y, z) end
-	end
-
-	return nil
-end
-
 -- A boss up or a rest owed or open: it raises nothing (a rest comes whether the mission is done or not).
 local function isEasedOff(): boolean
 	return RoundService.IsBossTime() or RoundService.IsRestTime()
@@ -433,30 +405,7 @@ local function raise(crystal: TCrystal, now: number)
 		Tune.RAISE_COUNT + Tune.RAISE_PER_PLAYER * extra,
 		Tune.MOST_ALIVE + Tune.MOST_PER_PLAYER * extra - alive
 	)
-	if wanted <= 0 then return end
-
-	local round = math.max(RoundService.Round, 1)
-	local weight = RoundCore.GetPool(round, RoundService.MapName, ALL_ENEMIES, reusablePool)
-	local healthScale, damageScale, speedScale = RoundCore.GetScales(round)
-	RoundService.MakeRoom(wanted)
-	local spots: { vector } = {}
-	for _ = 1, wanted do
-		if not EnemiesService.HasRoom() then break end
-		local enemyData = EnemiesService.Room(RoundCore.Draw(reusablePool, weight, random:NextNumber()), reusablePool)
-		local at = pickRaise(crystal)
-		if not enemyData or not at then continue end
-		local instanceId, entity = EnemiesService.Spawn(
-			enemyData.Id,
-			at,
-			healthScale * Tune.RAISED_HEALTH,
-			damageScale * Tune.RAISED_DAMAGE,
-			speedScale
-		)
-		if not instanceId or not entity then break end
-		EnemyWorld:add(entity, Tags.Cursed)
-		crystal.Brood[entity] = true
-		table.insert(spots, at)
-	end
+	local spots = Raises.Round(crystal.At, wanted, RAISES, crystal.Brood)
 	if #spots > 0 then ServerNetworkMissions.CrystalRaised.FireAll(crystal.Slot, spots :: any) end
 end
 

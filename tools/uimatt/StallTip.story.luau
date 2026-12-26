@@ -169,9 +169,7 @@ return {
 
 		-- The plate under the good, as WorldPrompt places it; Joined carries the price on its far end.
 		local priceRoom = if moment == "Joined" then 130 else 0
-		local slotRoom = if moment == "Chosen"
-			then math.ceil(WorldPrompt.PRICE_TEXT * (1.6 + #tostring(picked.Price) * 0.66))
-			else nil
+		local slotRoom = if moment == "Chosen" then WorldPrompt.PriceRoom(#tostring(picked.Price)) else nil
 		local wordsWidth = WorldPrompt.Measure("BUY", picked.Name) + priceRoom
 		local now = source(os.clock())
 		local tl = WorldPrompt.Timeline(now)

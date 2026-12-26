@@ -1230,11 +1230,11 @@ local function setPass(hasPass: boolean)
 	send(state.Dress())
 end
 
--- The looks owned in EquipmentCore.Looks' order, as the server packs them (a piece's with the piece).
+-- The looks owned in EquipmentCore.HeldLooks' order, as the server packs them (a piece's with the piece).
 local function ownedLooksOf(ownedLooks: { [number]: boolean }): { TLook }
 	local owned = {}
 	local ownedPieces = state.Owned()
-	for _, look in EquipmentCore.Looks do
+	for _, look in EquipmentCore.HeldLooks do
 		local isOwned = if look.Piece then ownedPieces[look.Piece.Id] == true else ownedLooks[look.Id] == true
 		if isOwned then table.insert(owned, look) end
 	end

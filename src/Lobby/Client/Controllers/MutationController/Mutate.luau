@@ -1,6 +1,6 @@
 --!nonstrict
--- The MUTATE page on his panel: the two shards picked (ingredient slots), the potion they make (the result card), the
--- shards held (SELECT SHARDS), how many to brew at once (countPicker) and BREW POTION, which sells that many brews for
+-- The BREW page on his panel: the two shards picked (ingredient slots), the potion they make (the result card), the
+-- shards held (YOUR SHARDS), how many to brew at once (countPicker) and BREW POTION, which sells that many brews for
 -- Robux once the day's are used.
 --
 -- A brew is beats off its stamps (Brew.Times): BREW pressed pours both shards into the flask as pixels while the
@@ -35,6 +35,7 @@ local countPicker = require(script.Parent.Parent.Parent.Utils.countPicker)
 local TData = require(ReplicatedStorage.Types.TData)
 local Types = require(script.Parent.Types)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
+local EShardsIds = require(ReplicatedStorage.Types.Enums.Data.EShardsIds)
 
 local create = vide.create
 local derive = vide.derive
@@ -80,12 +81,16 @@ local Layout = table.freeze({
 		[4] = { Y = { 111, 128, 145, 162 }, Text = 16 },
 	},
 	RARITY_TAG_Y = 182,
+	-- How far the words rise for EQUIP under them.
+	EQUIP_RAISE = 40,
+	-- Of the bottle's picture, where the glass it fills starts and ends, from its top.
+	GLASS = Vector2.new(0.36, 0.9),
 	-- Every tag on the card: its height, its letters, its word this far off its sides, and the gap beside it.
 	TAG_HEIGHT = 26,
 	TAG_TEXT = 20,
 	TAG_PAD = 14,
 	TAG_GAP = 12,
-	-- SELECT SHARDS and the cards under it: six across his panel's column, 25 apart (the bracket check: a 190 px Take
+	-- YOUR SHARDS and the cards under it: six across his panel's column, 25 apart (the bracket check: a 190 px Take
 	-- card reaches 17 px at its press). More kinds share the column down to CARD_MIN wide; past that the row scrolls.
 	HEADER_Y = 538,
 	CARDS_Y = 602,
@@ -99,6 +104,8 @@ local Layout = table.freeze({
 	CARD_COUNT_Y = 135,
 	CARD_COUNT_TEXT = 21,
 	CHECK = 26,
+	-- The outline of what drops a type not found yet.
+	DROPPER = 108,
 	-- BREW POTION, 42 px off the count trigger: past the reach of a 1022 px Operate slab at its press. Every screen's
 	-- primary slab is 78 px (a 72 px face in its rim), its bottom his 917.
 	BREW = Rect.new(570, 839, 1592, 917),
@@ -130,10 +137,14 @@ local Timing = table.freeze({
 	-- The open's staging is every screen's wave from the top left (ScreenMotion.Deal), in the page's rows: the slots
 	-- and the result, the shards' title, the shards, the bottom row. Each card grows onto its place; the title slides
 	-- in from the left as every title does; the glyphs between the slots and the result and the bottom row drop in.
-	-- A pick: the picture drops into its slot and the slot flashes.
+	-- A pick landing: the slot flashes, swells and throws a ring.
 	PICK = 0.34,
+	HIT = 0.5,
 	PICK_DROP = 30,
 	PICK_FLASH = 0.22,
+	-- EQUIP falling onto the result card, and when in it it lands.
+	EQUIP = 0.34,
+	EQUIP_LANDS = 0.15,
 	-- A refusal's shake.
 	REFUSE = 0.4,
 	REFUSE_SHAKE = 8,
@@ -167,6 +178,28 @@ end
 -- Where brewed potions leave from: the result card's flask, in the panel's raised layer.
 function Mutate.FlaskAt(): Vector2
 	return Layout.RESULT.Min + Layout.FLASK_CENTRE + Vector2.new(0, topShift())
+end
+
+-- The middle of a type's card, and of ingredient slot `order`'s picture, in the panel's raised layer: a picked shard flies
+-- from one into the other (Picks).
+function Mutate.CardAt(shardId: number): Vector2
+	local index = 1
+	for at, shard in PotionsCore.SHARDS do
+		if shard.Id == shardId then index = at end
+	end
+	return Vector2.new(
+		Parts.LEFT + 2 + (index - 1) * (CARD_WIDTH + Layout.CARD_GAP) + CARD_WIDTH / 2,
+		Layout.CARDS_Y + topGrowth() + Layout.CARD_SHARD_Y + math.round(cardsGrowth() / 2)
+	)
+end
+
+function Mutate.SlotAt(order: number): Vector2
+	return Layout.INGREDIENTS[order] + Layout.PICTURE_CENTRE + Vector2.new(0, topShift())
+end
+
+-- The row the slots and the result stand in, in the panel's raised layer.
+function Mutate.TopRow(): Rect
+	return Rect.new(Parts.LEFT, Layout.RESULT.Min.Y, Parts.RIGHT, Layout.RESULT.Max.Y + topGrowth())
 end
 
 -- The result card's look at `now`: the accent it wears, the rarity on its tag (0 for none), and how far into the
@@ -283,6 +316,17 @@ local function shakeOf(state: Types.TLabState, who: string): () -> number
 	end)
 end
 
+-- What drops each type, for a card not found yet: one of its monsters' outline.
+local DROPPERS = table.freeze({
+	[EShardsIds.Basic] = EIcons.EnemyBasicSilhouette,
+	[EShardsIds.Fast] = EIcons.EnemyFastSilhouette,
+	[EShardsIds.Explosive] = EIcons.EnemyExplodingSilhouette,
+	[EShardsIds.Heavy] = EIcons.EnemyHeavySilhouette,
+	[EShardsIds.Armored] = EIcons.EnemySarcophagusGuardSilhouette,
+	[EShardsIds.Magic] = EIcons.EnemyCursedPriestSilhouette,
+	[EShardsIds.Boss] = EIcons.EnemyTRexSilhouette,
+})
+
 -- ============================== Ingredients ==============================
 
 local function ingredient(state: Types.TLabState, actions: Types.TLabActions, index: number, shown: () -> number)
@@ -291,8 +335,16 @@ local function ingredient(state: Types.TLabState, actions: Types.TLabActions, in
 	local hand = Hand.React("Take", function(): boolean
 		return state.Picks()[index] ~= nil and not Brew.IsBusy(state)
 	end)
+	-- The slot is empty until its shard has flown in from its card, and is struck by it.
 	local pick = derive(function(): number?
-		return state.Picks()[index]
+		local shardId = state.Picks()[index]
+		if not shardId then return nil end
+		return if state.Now() >= (state.PickedAt()[shardId] or 0) then shardId else nil
+	end)
+	local hit = derive(function(): number
+		local shardId = pick()
+		local pickedAt = if shardId then state.PickedAt()[shardId] else nil
+		return if pickedAt then Progress(state.Now(), pickedAt, Timing.HIT) else 1
 	end)
 	local accent = derive(function(): Color3
 		local shardId = pick()
@@ -343,9 +395,10 @@ local function ingredient(state: Types.TLabState, actions: Types.TLabActions, in
 		hand.Events,
 		create("UIScale")({
 			Scale = function()
-				return shown() * hand.Scale()
+				return shown() * hand.Scale() * (1 + 0.1 * (1 - Motion.Decelerate(hit())))
 			end,
 		}),
+		Parts.Burst(hit, 46, accent, { ZIndex = 0 }),
 		Components.Card({
 			Accent = accent,
 			Tint = 0.3,
@@ -468,7 +521,7 @@ local function motes(state: Types.TLabState): { Frame }
 			-- Fixed per mote, so a pour looks the same every time but no two motes share a path.
 			local bend = (if index % 2 == 0 then 1 else -1) * (0.12 + 0.05 * (index % 4)) * trip.Magnitude
 			local launch = (index - 1) / Brew.MOTES * Brew.POUR_SPREAD + (side - 1) * 0.06
-			local size = 6 + (index % 3) * 2
+			local size = 9 + (index % 4) * 4
 			local t = derive(function(): number?
 				local times = Brew.Times(state)
 				if not times then return nil end
@@ -754,6 +807,151 @@ local function resultCard(state: Types.TLabState, actions: Types.TLabActions, sh
 		}) :: TextLabel
 	end
 
+	-- How full the bottle is while it brews, 0 to 1, and empty from the climb's first step, which colours the bottle
+	-- itself.
+	local filled = derive(function(): number
+		local times = Brew.Times(state)
+		if not times or state.Now() >= math.min(times.RevealAt, times.LandAt) then return 0 end
+		return Motion.Out(Progress(state.Now(), times.BrewAt + Brew.POUR_LANDS, Brew.WINDUP - Brew.POUR_LANDS))
+	end)
+	-- Pick `order`'s colour in the bottle's own shape, the first under the second: the white bottle seen through a window
+	-- as tall as its share.
+	local function pour(order: number): Frame
+		local foot = if order == 1 then Layout.GLASS.Y else (Layout.GLASS.X + Layout.GLASS.Y) / 2
+		local tall = derive(function(): number
+			return (Layout.GLASS.Y - Layout.GLASS.X) / 2 * math.clamp(filled() * 2 - (order - 1), 0, 1)
+		end)
+		local side = function(): number
+			return Components.PictureBox(Layout.BOTTLE + topGrowth()).X.Offset
+		end
+		-- Its surface from the picture's top, slopping while it fills.
+		local surface = derive(function(): number
+			if tall() <= 0 then return 0 end
+			return math.round((foot - tall()) * side() + 3 * math.sin(state.Now() * 19 + order))
+		end)
+		return create("Frame")({
+			Name = `Pour{order}`,
+			Position = function()
+				local at = flaskCentre()
+				return UDim2.fromOffset(at.X.Offset - side() / 2, at.Y.Offset - side() / 2 + surface())
+			end,
+			Size = function()
+				return UDim2.fromOffset(side(), math.ceil(tall() * side()) + 4)
+			end,
+			BackgroundTransparency = 1,
+			ClipsDescendants = true,
+			Visible = function()
+				return tall() > 0
+			end,
+			ZIndex = 6,
+			Components.Picture(EIcons.PotionBottleWhite, {
+				Name = "Colour",
+				Position = function()
+					return UDim2.fromOffset(0, -surface())
+				end,
+				Size = function()
+					return UDim2.fromOffset(side(), side())
+				end,
+				ImageColor3 = function()
+					local shardId = state.Picks()[order]
+					return if shardId then Parts.Shard(shardId).Color else Palette.White
+				end,
+			}),
+		})
+	end
+
+	-- EQUIP, slammed onto the potion's own card once it is made: left in the bag it does nothing. Not up with every slot
+	-- full; EQUIPPED once it is in one.
+	local isEquipped = derive(function(): boolean
+		local shownPotion = state.Shown()
+		return shownPotion ~= nil and table.find(state.Equipped(), shownPotion.Id) ~= nil
+	end)
+	local canEquip = derive(function(): boolean
+		if state.Shown() == nil or state.EquipAt() == math.huge then return false end
+		return isEquipped() or Parts.HasFreeSlot(state)
+	end)
+	-- Seconds since it came up: before all of it, reading no clock, while it is not.
+	local equipAge = derive(function(): number
+		return if canEquip() then state.Now() - state.EquipAt() else -math.huge
+	end)
+	local equipUp = derive(function(): number
+		return Progress(equipAge(), 0, Timing.EQUIP)
+	end)
+	local equipHand = Hand.React("Operate", function(): boolean
+		return equipUp() >= 1 and not isEquipped()
+	end)
+	local equipKind = function(): string
+		return if isEquipped() then "Off" else "Go"
+	end
+	local equip = Components.Button({
+		Name = "Equip",
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.new(0, (Layout.TEXT_X - 10 + rect.Width - 16) / 2, 1, -36),
+		Size = UDim2.fromOffset(rect.Width - 16 - Layout.TEXT_X + 10, 48),
+		BackgroundTransparency = 1,
+		ZIndex = 8,
+		Visible = function()
+			return equipUp() > 0
+		end,
+		Interactable = Parts.Uncovered(state),
+		Activated = function()
+			if equipUp() < 1 or isEquipped() then return end
+			equipHand.Commit()
+			actions.EquipShown()
+		end,
+		equipHand.Events,
+		create("UIScale")({
+			Scale = function()
+				local t = equipUp()
+				-- Falls onto its place from half as big again.
+				local fall = if t < 0.45
+					then Motion.Lerp(1.55, 0.95, Motion.Accelerate(t / 0.45))
+					else Motion.Lerp(0.95, 1, Motion.OutBack((t - 0.45) / 0.55))
+				return fall * equipHand.Scale()
+			end,
+		}),
+		Parts.Burst(function(): number
+			return Progress(equipAge(), Timing.EQUIP_LANDS, 0.5)
+		end, 34, Palette.Green, { ZIndex = 0 }),
+		Components.Slab({ Kind = equipKind, GlowTransparency = 0.35 }, {
+			Name = "Slab",
+			Size = UDim2.fromScale(1, 1),
+			Hand.WashLayer(equipHand, 3, 3),
+			create("Frame")({
+				Name = "Hot",
+				Size = UDim2.fromScale(1, 1),
+				BackgroundColor3 = Palette.White,
+				BorderSizePixel = 0,
+				ZIndex = 6,
+				BackgroundTransparency = function()
+					return 1 - 0.9 * (1 - Motion.Out(Progress(equipAge(), 0.13, 0.4)))
+				end,
+				create("UICorner")({ CornerRadius = UDim.new(0, 3) }),
+			}),
+			Components.Sheen(function(): number
+				return Progress(equipAge(), 0.55, 0.6)
+			end, 3, 7),
+			Lettered.Words({
+				Name = "Word",
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = UDim2.fromScale(0.5, 0.5),
+				Size = 27,
+				MaxWidth = 330,
+				Color = function(): Color3
+					return Components.SlabColor(equipKind())
+				end,
+				Text = function(): string
+					return if isEquipped() then "EQUIPPED" else "EQUIP"
+				end,
+				ZIndex = 4,
+			}),
+		}),
+	})
+	-- The words make room for it as it lands.
+	local raised = derive(function(): number
+		return math.round(Layout.EQUIP_RAISE * Motion.Decelerate(Progress(equipAge(), 0, 0.2)))
+	end)
+
 	local card = Components.Button({
 		Name = "Result",
 		AnchorPoint = Vector2.new(0.5, 0.5),
@@ -845,20 +1043,26 @@ local function resultCard(state: Types.TLabState, actions: Types.TLabActions, sh
 							return if isFaded() then 0.35 else 0
 						end,
 						ZIndex = 5,
+						Visible = function()
+							return not state.IsOut()
+						end,
 						create("UIScale")({
 							Scale = function()
 								if brewing() then
 									local times = Brew.Times(state)
-									local wobble = if times then math.sin(state.Now() * 22) * 0.03 else 0
+									local wobble = if times then math.sin(state.Now() * 22) * 0.045 else 0
 									return climbPunch() * (1 + wobble)
 								end
 								return punch()
 							end,
 						}),
 					}),
+					pour(1),
+					pour(2),
 					front,
 				}),
 			}),
+			equip,
 			Components.Hairline(1, accent, 0.6, {
 				Name = "Divider",
 				Position = UDim2.fromOffset(Layout.DIVIDER_X, Layout.DIVIDER.X),
@@ -870,7 +1074,7 @@ local function resultCard(state: Types.TLabState, actions: Types.TLabActions, sh
 			create("Frame")({
 				Name = "Words",
 				Position = function()
-					return UDim2.fromOffset(math.round(24 * textAway()), topShift())
+					return UDim2.fromOffset(math.round(24 * textAway()), topShift() - raised())
 				end,
 				Size = UDim2.fromScale(1, 1),
 				BackgroundTransparency = 1,
@@ -1020,6 +1224,24 @@ local function energyCard(
 	local isKnown = derive(function(): boolean
 		return state.Discovered()[shardId] == true or (state.Energy()[shardId] or 0) > 0
 	end)
+	-- GOOBER's gift landing on it (Guide): the first shard breaks it open, each after thumps it, the one that makes a brew
+	-- strikes it.
+	local stock = derive(function(): Types.TStock?
+		return state.Stock()[shardId]
+	end)
+	local function struckAt(field: "At" | "LastAt" | "FullAt", seconds: number): () -> number
+		return derive(function(): number
+			local now = stock()
+			local at = if now then now[field] else nil
+			return if at then Progress(state.Now(), at, seconds) else 1
+		end)
+	end
+	local broke = struckAt("At", 0.6)
+	local full = struckAt("FullAt", 0.6)
+	local thumps = struckAt("LastAt", 0.22)
+	local thumped = function(): number
+		return 1 - Motion.Out(thumps())
+	end
 	local isPicked = derive(function(): boolean
 		return table.find(state.Picks(), shardId) ~= nil
 	end)
@@ -1037,8 +1259,14 @@ local function energyCard(
 		return if isKnown() then kind.Color:Lerp(Dimmed.DARK, Dimmed.ACCENT * dim()) else Parts.LOCKED
 	end
 	local shake = shakeOf(state, `Energy{shardId}`)
-	-- The held count rolls down as a brew spends it.
-	local count = Hand.Spring(held, 0.35)
+	local isShort = derive(function(): boolean
+		return isKnown() and held() < kind.Cost
+	end)
+	-- The held count rolls down as a brew spends it; a gift's shards count up one by one as they land.
+	local rolled = Hand.Spring(held, 0.35)
+	local count = function(): number
+		return if stock() and state.BrewAt() == -math.huge then held() else rolled()
+	end
 	-- The shard grows with the card, its top staying put.
 	local shardCentre = function(): UDim2
 		return UDim2.fromOffset(CARD_WIDTH / 2, Layout.CARD_SHARD_Y + math.round(cardsGrowth() / 2))
@@ -1069,21 +1297,40 @@ local function energyCard(
 		hand.Events,
 		create("UIScale")({
 			Scale = function()
-				return dealt() * hand.Scale()
+				local struck = 0.16 * (1 - Motion.Decelerate(broke())) + 0.13 * (1 - Motion.Decelerate(full()))
+				return dealt() * hand.Scale() * (1 + struck + 0.035 * thumped())
 			end,
 		}),
+		Parts.Burst(broke, 44, kind.Color, { ZIndex = 0 }),
+		Parts.Burst(full, 60, kind.Color, { ZIndex = 0 }),
 		Components.Card({
 			Accent = accent,
 			Tint = 0.3,
 			Brackets = hand.Rise,
 			BracketsClosed = isPicked,
 			GlowTransparency = function()
-				return if isPicked() then 0.45 else 0.75 - 0.25 * hand.Light()
+				local lit = 0.35 * thumped() + 0.5 * (1 - full())
+				return math.clamp((if isPicked() then 0.45 else 0.75 - 0.25 * hand.Light()) - lit, 0.05, 1)
 			end,
 		}, {
 			Name = "Card",
 			Size = UDim2.fromScale(1, 1),
 			Hand.WashLayer(hand, 6, 2),
+			create("Frame")({
+				Name = "Struck",
+				Size = UDim2.fromScale(1, 1),
+				BackgroundColor3 = Palette.White,
+				BorderSizePixel = 0,
+				ZIndex = 9,
+				Visible = function()
+					return stock() ~= nil
+				end,
+				BackgroundTransparency = function()
+					local white = math.max(1 - Motion.Out(broke()), 0.7 * (1 - Motion.Out(full())), 0.22 * thumped())
+					return 1 - 0.95 * white
+				end,
+				create("UICorner")({ CornerRadius = UDim.new(0, 3) }),
+			}),
 			create("Frame")({
 				Name = "Fade",
 				Size = UDim2.fromScale(1, 1),
@@ -1103,12 +1350,12 @@ local function energyCard(
 					Visible = isKnown,
 					ZIndex = 3,
 				}),
-				Components.Picture(EIcons.Lock, {
-					Name = "Lock",
+				Components.Picture(DROPPERS[shardId], {
+					Name = "Dropper",
 					AnchorPoint = Vector2.new(0.5, 0.5),
 					Position = shardCentre,
-					Size = Components.PictureBox(64),
-					ImageColor3 = Color3.fromRGB(120, 110, 150),
+					Size = Components.PictureBox(Layout.DROPPER),
+					ImageColor3 = kind.Color:Lerp(Color3.fromRGB(38, 28, 74), 0.72),
 					Visible = function()
 						return not isKnown()
 					end,
@@ -1127,9 +1374,7 @@ local function energyCard(
 						if not isKnown() then return Palette.Lavender end
 						return kind.Color:Lerp(Dimmed.DARK, Dimmed.COUNT * dim())
 					end,
-					Text = function()
-						return if isKnown() then PotionsCore.ShardWord(kind) else "???"
-					end,
+					Text = PotionsCore.ShardWord(kind),
 				}),
 				Lettered.Words({
 					Name = "Count",
@@ -1141,12 +1386,14 @@ local function energyCard(
 					ZIndex = 4,
 					Color = function(): Color3
 						if not isKnown() then return Palette.Lavender end
-						return kind.Color:Lerp(Dimmed.DARK, Dimmed.COUNT * dim())
+						return if isShort() then Palette.White:Lerp(kind.Color, 0.35) else kind.Color
 					end,
 					IsVerbatim = true,
 					Text = function()
-						if not isKnown() then return Translate.T("LOCKED") end
-						return `x{math.max(math.round(count()), 0)}`
+						-- EXPLOSIVE / MONSTERS under one's outline: what drops it.
+						if not isKnown() then return Translate.T("MONSTERS") end
+						local now = math.max(0, math.round(count()))
+						return if isShort() then `{now} / {kind.Cost}` else `x{now}`
 					end,
 				}),
 			}),

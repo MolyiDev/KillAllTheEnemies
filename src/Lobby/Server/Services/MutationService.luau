@@ -1,8 +1,9 @@
 -- The Mutation Lab in the lobby (PotionsCore): each player's lab told to their screen (Mutation.Sync), brewing potions
 -- from two types of shards (Data/Shards), dissolving them back, putting them in and out of the slots, the slot and the
--- bag's slots sold for Gems, brews sold for Robux, the index's potion reveals marked as played, and the `potions`
--- console command. The shards are dropped and the potions drunk in the Game place (its MutationService). The rarity is
--- rolled here and the potion written in the same write that spends the shards and the brew.
+-- bag's slots sold for Gems, brews sold for Robux, the index's potion reveals marked as played, GOOBER's taught first
+-- brew (PotionsCore.FIRST: its shards given once, its potion sure to be Epic), and the `potions` console command. The
+-- shards are dropped and the potions drunk in the Game place (its MutationService). The rarity is rolled here and the
+-- potion written in the same write that spends the shards and the brew.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
@@ -13,6 +14,7 @@ local AnalyticsEventsService = require(ServerScriptService.GlobalServer.Services
 local DatabaseService = require(ServerScriptService.GlobalServer.Services.DatabaseService)
 local PurchasesService = require(ServerScriptService.GlobalServer.Services.PurchasesService)
 local ShopService = require(ServerScriptService.GlobalServer.Services.ShopService)
+local VisitsService = require(ServerScriptService.GlobalServer.Services.VisitsService)
 local commandContext = require(ServerScriptService.GlobalServer.Utils.commandContext)
 local commandSaves = require(ServerScriptService.GlobalServer.Utils.commandSaves)
 local commandTargets = require(ServerScriptService.GlobalServer.Utils.commandTargets)
@@ -56,6 +58,9 @@ local function isOpen(): boolean
 	return SwitchesCore.IsSystemOn(ESystems.MutationLab)
 end
 
+-- The shards GOOBER's first brew takes, its types never met by whoever he gave them to.
+local FIRST_RECIPE = DataCore.Potions.ById[PotionsCore.FIRST.Recipe]
+
 local function send(player: Player, profile: TProfile.TProfile)
 	local now = os.time()
 	local isRestricted = ShopService.IsRandomRestricted(player)
@@ -64,7 +69,9 @@ local function send(player: Player, profile: TProfile.TProfile)
 
 	local discovered, energyIds, energyCounts = {}, {}, {}
 	for _, shard in PotionsCore.SHARDS do
-		if PotionsCore.IsShardMet(profile.Index, shard.Id) then table.insert(discovered, shard.Id) end
+		-- Shards he gave stay known once they are spent.
+		local isGiven = mutation ~= nil and mutation.Guide ~= nil and table.find(FIRST_RECIPE.Shards, shard.Id) ~= nil
+		if isGiven or PotionsCore.IsShardMet(profile.Index, shard.Id) then table.insert(discovered, shard.Id) end
 		local held = if mutation then mutation.Energy[shard.Name] or 0 else 0
 		if held <= 0 then continue end
 		table.insert(energyIds, shard.Id)
@@ -98,6 +105,9 @@ local function send(player: Player, profile: TProfile.TProfile)
 		table.insert(slotsOpen, slot.IsOpen)
 	end
 
+	local brewsLeft = PotionsCore.BrewsLeft(mutation, DailyRewardsCore.Today(now), perDay)
+	local canGuide = isOpen() and SwitchesCore.IsOn("Potions", FIRST_RECIPE.Name)
+
 	ServerNetworkMutation.Sync.Fire(player, {
 		Discovered = discovered,
 		EnergyIds = energyIds,
@@ -110,13 +120,14 @@ local function send(player: Player, profile: TProfile.TProfile)
 		BagSlots = if mutation then mutation.BagSlots or 0 else 0,
 		SlotKinds = slotKinds,
 		SlotsOpen = slotsOpen,
-		BrewsLeft = PotionsCore.BrewsLeft(mutation, DailyRewardsCore.Today(now), perDay),
+		BrewsLeft = brewsLeft,
 		BrewsPerDay = perDay,
 		SecondsLeft = DailyRewardsCore.SecondsLeft(now),
 		Luck = ShopCore.Luck(profile, isRestricted),
 		FoundIds = foundIds,
 		FoundCounts = foundCounts,
 		FoundNew = foundNew,
+		Guide = if canGuide then PotionsCore.GuideOf(mutation, brewsLeft) else PotionsCore.EGuide.None,
 	})
 end
 
@@ -131,7 +142,8 @@ local function rollOver()
 end
 
 -- Brews `recipe` into `mutation`: spends both types' shards and a brew (the day's free ones first, then a bought one),
--- rolls the rarity, and returns the new potion's Id, or 0 when the shards, the brew or the bag's room are not there.
+-- rolls the rarity (GOOBER's first brew has its own, PotionsCore.FIRST), and returns the new potion's Id, or 0 when the
+-- shards, the brew or the bag's room are not there.
 local function brew(mutation: TProfile.TMutation, recipe: TData.TPotion, today: number, perDay: number, luck: number)
 	if PotionsCore.BrewsLeft(mutation, today, perDay) <= 0 then return 0 end
 	if PotionsCore.BagRoom(mutation.BagSlots or 0, #mutation.Potions) <= 0 then return 0 end
@@ -140,6 +152,7 @@ local function brew(mutation: TProfile.TMutation, recipe: TData.TPotion, today: 
 		if (mutation.Energy[shard.Name] or 0) < shard.Cost then return 0 end
 	end
 
+	local isTaught = mutation.Guide ~= nil and recipe == FIRST_RECIPE and PotionsCore.HasNeverBrewed(mutation)
 	local held: { [string]: number? } = mutation.Energy
 	for _, shardId in recipe.Shards do
 		local shard = DataCore.Shards.ById[shardId]
@@ -158,7 +171,8 @@ local function brew(mutation: TProfile.TMutation, recipe: TData.TPotion, today: 
 		mutation.BrewsBought = if bought > 0 then bought else nil
 	end
 
-	return savedThings.AddPotion(mutation, recipe, PotionsCore.RollRarity(random:NextNumber(), luck))
+	local rarity = if isTaught then PotionsCore.FIRST.Rarity else PotionsCore.RollRarity(random:NextNumber(), luck)
+	return savedThings.AddPotion(mutation, recipe, rarity)
 end
 
 local function holds(mutation: TProfile.TMutation, potionId: number): boolean
@@ -377,6 +391,7 @@ ClientNetworkMutation.Brew.On(function(player: Player, first: number, second: nu
 		end)
 	end
 
+	if recipe and #made > 0 then VisitsService.Note(player, `Brewed {#made} {recipe.Name}`) end
 	ServerNetworkMutation.Brewed.Fire(player, made)
 end)
 
@@ -396,6 +411,40 @@ ClientNetworkMutation.Dissolve.On(function(player: Player, potionIds: { number }
 	ServerNetworkMutation.Dissolved.Fire(player, gone)
 end)
 
+-- GOOBER's first brew: its shards on `isOver` false, once a player and only before a first potion; true ends it for good.
+ClientNetworkMutation.Guide.On(function(player: Player, isOver: boolean)
+	local isDone = DatabaseService.Update(player, function(profile)
+		local mutation = profile.Mutation or PotionsCore.Empty()
+		if isOver then
+			if mutation.Guide == "Done" then return false end
+			mutation.Guide = "Done"
+			profile.Mutation = mutation
+			return true
+		end
+
+		if not isOpen() or mutation.Guide or not PotionsCore.HasNeverBrewed(mutation) then return false end
+		mutation.Guide = "Given"
+		profile.Mutation = mutation
+		for _, shardId in FIRST_RECIPE.Shards do
+			local shard = DataCore.Shards.ById[shardId]
+			savedThings.AddShards(profile, { shard }, shard.Cost)
+		end
+		AnalyticsEventsService.SetSource(profile, EEconomySources.BrewGuide)
+		return true
+	end)
+	if not isDone then return end
+
+	local profile = DatabaseService.Get(player)
+	local hasBrewed = profile ~= nil and not PotionsCore.HasNeverBrewed(profile.Mutation)
+	VisitsService.Note(
+		player,
+		if not isOver
+			then "First brew: GOOBER gives the shards"
+			elseif hasBrewed then "First brew: done"
+			else "First brew: skipped"
+	)
+end)
+
 ClientNetworkMutation.Equip.On(function(player: Player, potionId: number)
 	local isDone = DatabaseService.Update(player, function(profile)
 		local mutation = profile.Mutation
@@ -409,6 +458,7 @@ ClientNetworkMutation.Equip.On(function(player: Player, potionId: number)
 	-- A refused request is answered too, so the screen drops what it guessed.
 	local profile = DatabaseService.Get(player)
 	if not isDone and profile then send(player, profile) end
+	if isDone then VisitsService.NoteOnce(player, "Equipped a potion") end
 end)
 
 ClientNetworkMutation.Unequip.On(function(player: Player, potionId: number)

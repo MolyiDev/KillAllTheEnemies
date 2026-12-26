@@ -67,6 +67,7 @@
 -- it goes).
 -- rur reads the project file as plain JSON, so strip its comments into a copy first. The HUD's group-owned images 403
 -- offline, so they are swapped for the local PNGs they were made from.
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local StarterPlayer = game:GetService("StarterPlayer")
@@ -188,6 +189,66 @@ local GooberBench = {
 	Sheets = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/models/TraderRobot/face/",
 	Text = "Commander, I'm getting something from the crystals. <font color='#FFC13B'>Scanning.</font>",
 	At = 0.5,
+}
+-- GOOBER explaining a button as it comes in, in a player's first run (TeachHealth, TeachSkip): what is on the screen
+-- by then, the card, where the arrow stands and what is said, for as long as its voice (teach/voices.py) and a moment to
+-- read. `Hurt`: the blow that brings the button.
+local hudLocks = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.hudLocks)
+local Spotlight = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Spotlight)
+local AbilityColumn = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.AbilityColumn)
+local LESSONS = {
+	TeachHealth = {
+		Open = { "Weapon", "Ability1", "Items" },
+		Lock = "Health",
+		Card = "Health",
+		Side = "Right",
+		Round = 1,
+		Hurt = 38,
+		Mood = "Worried",
+		Text = "That hurt! This gives you <font color='#FFC13B'>more health.</font>",
+	},
+	TeachSkip = {
+		Open = { "Weapon", "Ability1", "Ability2", "Health", "Items" },
+		Lock = "Skip",
+		Card = "SkipWave",
+		Side = "Under",
+		Round = 4,
+		Mood = "Wink",
+		Text = "Too easy? This calls the <font color='#FFC13B'>next wave.</font>",
+	},
+	TeachAbility = {
+		Open = { "Weapon", "Ability1", "Health", "Items" },
+		Lock = "Ability2",
+		Card = "Ability2",
+		Side = "Left",
+		Round = 2,
+		Mood = "Glad",
+		Text = "A <font color='#FFC13B'>second ability!</font> It costs Gold too.",
+	},
+	TeachUltimate = {
+		Open = { "Weapon", "Ability1", "Ability2", "Health", "Skip", "Items" },
+		Lock = "Ultimate",
+		Card = "Ultimate",
+		Side = "Left",
+		Clear = AbilityColumn.CHARGE_LEFT - AbilityColumn.RIGHT,
+		Round = 5,
+		Mood = "Determined",
+		Text = "Kill monsters to charge your <font color='#FFC13B'>ultimate!</font>",
+	},
+	TeachAuto = {
+		Open = { "Weapon", "Ability1", "Ability2", "Health", "Skip", "Ultimate", "Items" },
+		Lock = "AutoSkip",
+		Card = "AutoSkip",
+		Side = "Under",
+		Round = 6,
+		Mood = "Wink",
+		Text = "Turn this on and I'll <font color='#FFC13B'>skip for you.</font>",
+	},
+	-- The blow, the button, its line and arrow, and both gone, in seconds.
+	HurtAt = 0.8,
+	ComesAt = 1.3,
+	SaysAt = 1.6,
+	GoesAt = 4.9,
 }
 
 local source = vide.source
@@ -574,7 +635,6 @@ local function state(phase: string, moment: string)
 			Word = source("Rest"),
 		},
 		RunSeconds = source(0),
-		IsNukeIdle = source(moment == "NukeIdle"),
 		Downed = source(table.freeze({})),
 		CanQuickRevive = true,
 		Down = {
@@ -589,8 +649,7 @@ local function state(phase: string, moment: string)
 			WatchedMax = source(0),
 			Mates = source(0),
 		},
-		IsNukePrompted = source(false),
-		IsHealPrompted = source(false),
+		AskedItem = source(""),
 		Announce = {
 			Kind = source(""),
 			Name = source(""),
@@ -869,11 +928,15 @@ return {
 		-- GOOBER says a line over the HUD (DialogueController's out of a scene) half a second in: it stands over the
 		-- Gold counter, and the toast (Market) rises out of its way.
 		Goober = false,
+		-- The ladder's step the weapon card sells (2 to 4; the one before it in hand): the black guns on their dark card.
+		Offer = 2,
 		-- Three squadmates down: their chips by the boss strip, and HEAL ALL asking to be bought as REVIVE ALL.
 		Downed = false,
 		Moment = {
 			"Rest",
 			"Ready",
+			"GunReady",
+			"UltReady",
 			"Denied",
 			"Buy",
 			"Maxed",
@@ -881,7 +944,13 @@ return {
 			"Arrive",
 			"Swap",
 			"Nuke",
-			"NukeIdle",
+			"TeachHealth",
+			"TeachAbility",
+			"TeachSkip",
+			"TeachUltimate",
+			"TeachAuto",
+			"AskNuke",
+			"AskSwap",
 			"BossNuke",
 			"Heal",
 			"Revive",
@@ -1013,6 +1082,39 @@ return {
 		relicCounts = if moment == "SquadKinds" or moment == "SquadKindsLand" then KIND_RELICS else SQUAD_RELICS
 		cardsLandAt = if moment == "SquadKindsLand" then math.huge else -math.huge
 		local hudState = state(props.controls.Phase(), moment)
+		-- A story that mounts this one (TutorialCalls) has controls of its own.
+		local offer = if props.controls.Offer then props.controls.Offer() else 2
+		if offer ~= 2 then
+			hudState.Weapon.Offer(LADDER[offer])
+			hudState.Weapon.Held(LADDER[offer - 1])
+			hudState.Weapon.Step(offer - 1)
+			hudState.Gun(DataCore.Weapons.ById[LADDER[offer - 1].Gun])
+		end
+		local lesson = LESSONS[moment]
+		if lesson then
+			hudLocks.LockAll()
+			for _, name in lesson.Open do
+				hudLocks.Open(name, -math.huge)
+			end
+			hudState.Round(lesson.Round)
+			hudState.Abilities[2].Cooling(0)
+			hudState.Abilities[2].Seconds(0)
+			hudState.Ultimate.Charge(0.2)
+			if moment == "TeachUltimate" then
+				-- The squad's kills filling it as it is said.
+				for kill = 1, 8 do
+					task.delay(LESSONS.SaysAt + 0.35 * kill, hudState.Ultimate.Charge, 0.2 + 0.02 * kill)
+				end
+			end
+			task.delay(LESSONS.ComesAt, function()
+				hudLocks.Open(lesson.Lock, os.clock())
+			end)
+			if lesson.Hurt then
+				task.delay(LESSONS.HurtAt, function()
+					hudState.Health(hudState.MaxHealth() - lesson.Hurt)
+				end)
+			end
+		end
 		hudState.IsFirstPerson(props.controls.FirstPerson())
 		if props.controls.FirstPerson() then hudState.Vital.BarAt(Hotbar.HEALTH) end
 		if props.controls.Downed() then
@@ -1021,7 +1123,7 @@ return {
 				{ DisplayName = "ChapexEZ" },
 				{ DisplayName = "xXDragonSlayerXx99" },
 			}))
-			hudState.IsHealPrompted(true)
+			hudState.AskedItem("Revive")
 		end
 		-- The squad screen, once built (SquadScroll scrolls a row of it).
 		local squadFrame: Frame? = nil
@@ -1067,7 +1169,32 @@ return {
 				event(seconds + 0.3 + 0.22 * ((coin - 1) / 3) ^ 0.8, 0, -amount / 4)
 			end
 		end
-		if moment == "Ready" then
+		if moment == "GunReady" or moment == "UltReady" then
+			-- What can be used now, by the crosshair (ReadyTag): the Gold covers the next gun, or the meter fills.
+			local toast = hudState.Toast
+			local isUlt = moment == "UltReady"
+			if isUlt then
+				local ult = hudState.Ultimate
+				ult.Charge(0.97)
+				task.delay(MOMENT_AT, function()
+					ult.Charge(1)
+					ult.IsReady(true)
+					ult.ChargedAt(os.clock())
+				end)
+				task.delay(MOMENT_AT + Toast.IN + Toast.Ready.HOLD + Toast.Ready.OUT, function()
+					ult.ChargedAt(os.clock())
+				end)
+			else
+				wallet.Gold = 160
+				weapon.CanAfford(true)
+				weapon.ReadyAt(at + Toast.IN + Toast.Ready.HOLD + Toast.Ready.OUT)
+			end
+			toast.Kind(moment)
+			toast.Gun(LADDER[2].Gun)
+			toast.Hold(Toast.Ready.HOLD)
+			toast.Out(Toast.Ready.OUT)
+			toast.At(at)
+		elseif moment == "Ready" then
 			wallet.Gold = 160
 			weapon.CanAfford(true)
 			weapon.ReadyAt(at)
@@ -1540,6 +1667,7 @@ return {
 				later(3.2, function()
 					missionSeen.Pair.IsUp = true
 					MissionPanel.Started(hudState, missionSeen.Pair, os.clock())
+					say(MissionPanel.GoalKind(missionSeen.Pair) :: string, "GOAL", 0)
 				end)
 				later(3.9, function()
 					places[1].State = 1
@@ -1841,6 +1969,14 @@ return {
 			task.delay(MOMENT_AT + 0.6, function()
 				Announce.FromBar(hudState, "TotemDown", "CURSED TOTEM", 420, os.clock())
 			end)
+		elseif moment == "AskNuke" then
+			-- The nuke asks to be bought, and its moment passes two and a half seconds later.
+			task.delay(MOMENT_AT, hudState.AskedItem, "Nuke")
+			task.delay(MOMENT_AT + 2.5, hudState.AskedItem, "")
+		elseif moment == "AskSwap" then
+			-- One asks in the place of the other.
+			hudState.AskedItem("Nuke")
+			task.delay(MOMENT_AT, hudState.AskedItem, "Heal")
 		elseif moment == "Treasure" then
 			hudState.Announce.Kind("GoldOn")
 			hudState.Announce.Name("GOLD ENEMY")
@@ -2546,7 +2682,7 @@ return {
 		local announce, bannerBottom = Announce.Build(hudState, eventBarDrop, middleBottom, clearOfSquare)
 		local enemiesLeft = EnemiesLeft.Build(hudState, middleBottom, clearOfSquare, bannerBottom)
 		local upgrades, weaponPicture = Upgrades.Build(hudState, ACTIONS)
-		local abilities, ultimate, flight = Shop.Abilities(hudState, ACTIONS)
+		local abilities, ultimate, flight, ultPicture = Shop.Abilities(hudState, ACTIONS)
 		chargeFlight = flight
 		local hotbar = Hotbar.Build(hudState)
 		local bought = Hotbar.Charges.Build(hudState, ACTIONS, Hotbar.GUN_SLOT, Hotbar.GUN_SIZE)
@@ -2597,6 +2733,14 @@ return {
 				healthUpgrade,
 				orderToast,
 				Toast.Build(hudState),
+				Toast.Ready.Build(
+					hudState,
+					Toast.IN,
+					weaponPicture,
+					Upgrades.PICTURE_SIZE,
+					ultPicture,
+					AbilityColumn.PICTURE_SIZE
+				),
 				squad,
 				if flight then flight.Layer else nil,
 			}),
@@ -2623,7 +2767,7 @@ return {
 			})
 			layer(4, { debugUi }).Parent = root
 		end
-		if props.controls.Goober() then
+		if props.controls.Goober() or lesson then
 			-- Measured as DialogueController measures it as it starts, so the line is laid out from its letters' widths.
 			GooberBench.Typed.Warm(Theme.Font.Display)
 			local area = create("Frame")({
@@ -2649,13 +2793,48 @@ return {
 				Voxel = `{sheets}echo_voxel.png`,
 				Clock = os.clock,
 			})
-			local saidAt = startedAt + GooberBench.At
+			local saidAt = startedAt + (if lesson then LESSONS.SaysAt else GooberBench.At)
+			local light = if lesson then Spotlight.New(52) else nil
+			if light then
+				-- The renderer draws the story's own tree only: the light's pieces are laid over it.
+				local gui = Players.LocalPlayer.PlayerGui:FindFirstChild("Spotlight") :: ScreenGui
+				local over = create("Frame")({
+					Name = "Spotlight",
+					Size = UDim2.fromScale(1, 1),
+					BackgroundTransparency = 1,
+					ZIndex = 40,
+				})
+				over.Parent = root
+				for _, piece in gui:GetChildren() do
+					piece.Parent = over
+				end
+				gui.ChildAdded:Connect(function(piece)
+					piece.Parent = over
+				end)
+			end
+			local isGone = false
 			local isSaid = false
 			RunService.Heartbeat:Connect(function()
 				local now = os.clock()
 				if not isSaid and now >= saidAt then
 					isSaid = true
-					radio.Say(GooberBench.Text, GooberBench.Face.NAME, GooberBench.Face.COLOR, 30, face, "Scanning")
+					local text = if lesson then lesson.Text else GooberBench.Text
+					local mood = if lesson then lesson.Mood else "Scanning"
+					radio.Say(text, GooberBench.Face.NAME, GooberBench.Face.COLOR, 30, face, mood)
+					if light then
+						-- The ULT card's own name is its column's too.
+						for _, piece in root:GetDescendants() do
+							if piece.Name == lesson.Card and piece:IsA("GuiButton") then
+								light.Point(piece, Theme.Palette.Gold, lesson.Side, lesson.Clear)
+							end
+						end
+						light.SetLineFrom(face.Frame)
+					end
+				end
+				if light and not isGone and now >= startedAt + LESSONS.GoesAt then
+					isGone = true
+					light.Leave()
+					radio.Leave()
 				end
 				radio.Step(now)
 			end)

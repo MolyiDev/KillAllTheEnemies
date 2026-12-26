@@ -45,7 +45,7 @@ local ASSETS_SHARE = 0.65
 local ASSETS_SECONDS = 6
 local IMAGES_SECONDS = 60
 local REST_SECONDS = 60
--- The UI's sounds and the music woken a frame, once the images are in.
+-- The UI's sounds woken a frame, once the images are in.
 local WAKES_PER_FRAME = 6
 -- Past this, the screen pays off and lifts whatever the place says. Counted from the end of this player's own ad, and
 -- over playerPresence's cap and MatchService's waits together: a run starts once a squadmate's ad is over too.
@@ -120,27 +120,33 @@ local function addImages(value: any, into: { Instance })
 	table.insert(into, label)
 end
 
--- Every image the UI draws from (Icons' atlases, the panel texture and the showcase art): all the screen waits for.
--- Asked for while the rest of the place still replicates, so the two downloads overlap: Icons and preloadAssets require
--- nothing, so both load as soon as they are in themselves.
+-- What the first screen is drawn from (firstImages): all the loading screen waits for, asked for at once, while the rest
+-- of the place still replicates: a request made once its scripts have loaded stands behind the whole map's (a phone's
+-- first image came 7.8 s in). The UI's other images (the rest of Icons' atlases, the showcase art) come behind them.
 local images: { Instance } = {}
 local areImagesIn = false
 local imagesShare = 0
 local onImagesShare: ((share: number) -> ())? = nil
 
 local function fetchImagesAsync()
-	local client = StarterPlayer:WaitForChild("StarterPlayerScripts"):WaitForChild("GlobalClient")
-	addImages(require(client:WaitForChild("UI"):WaitForChild("Icons")), images)
-	local fetch = require(client:WaitForChild("Utils"):WaitForChild("preloadAssets"))
-	local _, failedCount = fetch(images, IMAGES_SECONDS, function()
+	local function never()
 		return false
-	end, function(share: number)
+	end
+	addImages(require(script.Parent:WaitForChild("firstImages")), images)
+	local fetch = require(script.Parent:WaitForChild("preloadAssets"))
+	local _, failedCount = fetch(images, IMAGES_SECONDS, never, function(share: number)
 		imagesShare = share
 		if onImagesShare then onImagesShare(share) end
 	end)
 	areImagesIn = true
 	-- Behind a screen that gave up on them: how late they really were.
 	if steps[2] then print(string.format("[LoadingScreen] the images came in at %.1fs", os.clock() - startedAt)) end
+
+	local others: { Instance } = {}
+	local client = StarterPlayer:WaitForChild("StarterPlayerScripts"):WaitForChild("GlobalClient")
+	addImages(require(client:WaitForChild("UI"):WaitForChild("Icons")), others)
+	local _, othersFailed = fetch(others, IMAGES_SECONDS, never, function() end)
+	failedCount += othersFailed
 	if failedCount > 0 then warn(`[LoadingScreen] {failedCount} image requests failed`) end
 end
 
@@ -163,7 +169,7 @@ local drawCap = task.delay(DRAW_CAP_SECONDS, giveUp, `not drawn {DRAW_CAP_SECOND
 local UI = StarterPlayer:WaitForChild("StarterPlayerScripts"):WaitForChild("GlobalClient"):WaitForChild("UI")
 local LoadingGate = require(UI:WaitForChild("LoadingGate"))
 local LoadingScreen = require(UI:WaitForChild("LoadingScreen"))
-local preloadAssets = require(UI.Parent:WaitForChild("Utils"):WaitForChild("preloadAssets"))
+local preloadAssets = require(script.Parent:WaitForChild("preloadAssets"))
 local SoundsCore =
 	require(ReplicatedStorage:WaitForChild("GlobalShared"):WaitForChild("Core"):WaitForChild("SoundsCore"))
 local playerPresence = require(ReplicatedStorage.GlobalShared:WaitForChild("Utils"):WaitForChild("playerPresence"))
@@ -247,22 +253,24 @@ if imagesShare > 0 then screen.SetProgress(imagesShare) end
 onImagesShare = screen.SetProgress
 
 -- What the first screen neither draws nor plays, fetched behind it: a wait on it held a cached PC's join 4 s (2026-12-21).
--- The UI's sounds and the music come first, woken a few a frame (their Sounds come with no id: SoundsCore), and one
--- asked for before its turn wakes by itself. Then the dome's and the upgrade pod's meshes and textures, with the boss
+-- The UI's sounds come first, woken a few a frame (their Sounds come with no id: SoundsCore), and one asked for before
+-- its turn wakes by itself. Never the music, which each place wakes as it first plays it: the engine loads a whole track
+-- it is given and lets go of it again, and a phone's sound step stood 500 ms behind that (2026-12-26). Then the dome's and the upgrade pod's meshes and textures, with the boss
 -- dome's effects and cues they share, so the dome's pixelated tiles appear at once on its first rise and a pod falls
 -- drawn: a wave or more away. An event's own models come with it (warmAssets.Events).
 local function fetchRestAsync()
+	-- Behind what the screen waits for, which it would slow down. A run waits for its squad, with time to spare.
+	while game.PlaceId ~= EPlaceIds.Game and not LoadingGate.IsReady and not LoadingGate.IsLifted do
+		task.wait()
+	end
+	LoadingGate.WaitHeld()
 	local sounds = ReplicatedStorage:WaitForChild("Sounds")
 	local woken = 0
-	for _, name in { "UI", "Music" } do
-		local folder = sounds:FindFirstChild(name)
-		if not folder then continue end
-		for _, sound in folder:GetDescendants() do
-			if not sound:IsA("Sound") then continue end
-			SoundsCore.Wake(sound)
-			woken += 1
-			if woken % WAKES_PER_FRAME == 0 then task.wait() end
-		end
+	for _, sound in sounds:WaitForChild("UI"):GetDescendants() do
+		if not sound:IsA("Sound") then continue end
+		SoundsCore.Wake(sound)
+		woken += 1
+		if woken % WAKES_PER_FRAME == 0 then task.wait() end
 	end
 
 	local rest: { Instance } = {}
@@ -306,7 +314,8 @@ local function leave()
 	end)
 end
 
--- Never in a run: its start waits for every screen to lift, and the arrival plays as they do.
+-- Never in a run, whose start waits for every screen to lift and whose arrival plays as they do, but for the tutorial's
+-- hold (below).
 if game.PlaceId ~= EPlaceIds.Game then
 	task.delay(SKIP_AFTER_SECONDS, function()
 		-- The skip hears every tap, those on an ad's own buttons too.
@@ -320,7 +329,12 @@ if game.PlaceId ~= EPlaceIds.Game then
 	end)
 end
 
-while not areImagesIn and not screen.IsLeaving() and os.clock() - placeLoadedAt < ASSETS_SECONDS do
+while
+	not areImagesIn
+	and LoadingGate.NeedsImages
+	and not screen.IsLeaving()
+	and os.clock() - placeLoadedAt < ASSETS_SECONDS
+do
 	task.wait()
 end
 onImagesShare = nil
@@ -337,13 +351,18 @@ step("past ads")
 
 -- A run's late joiner is given a body only once their ad is over (CharacterService): the screen waits for it.
 local function isPlaceReady(): boolean
+	-- A place that has come to need the UI's images since they were passed over (a run that began without this player).
+	local areImagesDue = LoadingGate.NeedsImages and not areImagesIn and os.clock() - placeLoadedAt < ASSETS_SECONDS
 	return LoadingGate.IsReady
 		and not LoadingGate.IsHeld
+		and not areImagesDue
 		and (game.PlaceId ~= EPlaceIds.Game or LocalPlayer.Character ~= nil)
 end
 
 local waited = 0
 while not isPlaceReady() and not screen.IsLeaving() and waited < READY_CAP_SECONDS do
+	-- Ready but for what it is held for: straight in, if they would rather (only the first call shows it).
+	if LoadingGate.IsReady and LoadingGate.IsHeld and LoadingGate.CanSkipHold then screen.ShowSkip(leave) end
 	waited += task.wait()
 end
 if screen.IsLeaving() then return end

@@ -126,7 +126,10 @@ function Sections.LooksFor(
 ): { EquipmentCore.TLook }
 	local place = EquipmentCore.PlaceOf[slot]
 	local new, owned, locked = {}, {}, {}
-	for _, look in EquipmentCore.LooksByPlace[place] or {} do
+	for _, look in EquipmentCore.HeldLooks do
+		if look.Place ~= place then continue end
+		-- One kept from players is there only for who holds it (the console's, a box tried out).
+		if look.Cosmetic and not look.Cosmetic.Enabled and not owns(look) then continue end
 		-- One switched off live is shown only to who owns it.
 		if not owns(look) and Parts.IsOff(look) then continue end
 		table.insert(if not owns(look) then locked elseif isNew and isNew(look) then new else owned, look)

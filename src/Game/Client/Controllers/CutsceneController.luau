@@ -3,7 +3,8 @@
 -- (the player's SKIP SCENE keys, Space and a pad's X by default, or the plate itself under a finger or the mouse) it
 -- fills, ticking up (UI/HoldButton), and once full the vote goes to the server and the plate shows how many of the
 -- squad have held. Once everybody has, the server skips the scene: OnSkipped tells the scene playing to cut to its end.
--- The tutorial's intro plays on one client alone: its hold is that client's, with no vote (Begin's `skip`).
+-- The tutorial's intro, and its scenes from the Cannon's press to the pod, play on one client alone: their hold is that
+-- client's, with no vote (Begin's `skip`).
 local ContextActionService = game:GetService("ContextActionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -29,7 +30,6 @@ local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local EKeybinds = require(ReplicatedStorage.Types.Enums.EKeybinds)
 local EKeybindsPlatform = require(ReplicatedStorage.Types.Enums.EKeybindsPlatform)
 local frameLabel = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.frameLabel)
-local storyRun = require(script.Parent.Parent.Utils.storyRun)
 
 local ServerNetworkCutscenes = Network.Server.Cutscenes
 local ClientNetworkCutscenes = Network.Client.Cutscenes
@@ -84,10 +84,6 @@ local Tune = table.freeze({
 	RUMBLE_SECONDS = 0.12,
 })
 
--- Who skips a scene (Begin): "Squad" by the squad's vote, in the tutorial too; a function by this client alone, called
--- as its hold is done.
-export type TSkip = "Squad" | () -> ()
-
 local CutsceneController = {}
 
 -- Everybody watching held: the scene playing cuts to its end.
@@ -109,9 +105,6 @@ end)
 local tallest = 0
 
 local isUp = false
--- Whether the scene up can be skipped: the tutorial's only where its scene says so (Begin), and no plate comes in for
--- the others.
-local isSkippable = false
 -- This client's own skip of the scene up, nil where the squad votes.
 local ownSkip: (() -> ())? = nil
 local isOwn = source(false)
@@ -120,7 +113,7 @@ local hold = HoldButton.Clock({
 	DrainSeconds = Tune.DRAIN_SECONDS,
 	Ticks = Tune.TICKS,
 	CanHold = function(): boolean
-		return isUp and isSkippable and not isSent()
+		return isUp and not isSent()
 	end,
 	OnDone = function()
 		isSent(true)
@@ -137,18 +130,18 @@ local hold = HoldButton.Clock({
 local fill = hold.Fill
 
 -- A scene is up on this client: the plate comes in on its bottom bar (`bar`, its height as drawn: a share of the
--- screen's) and a hold can start. `skip`: who skips it (TSkip); by default the squad, and in the tutorial nobody.
-function CutsceneController.Begin(bar: () -> number, skip: TSkip?)
+-- screen's) and a hold can start. The squad's vote skips it, or with `skip` this client alone: called as its hold is
+-- done. With the plate up already (a scene that goes on into the next) it stays, a hold under way with it, and skips as
+-- this one says.
+function CutsceneController.Begin(bar: () -> number, skip: (() -> ())?)
 	tallest = 0
 	barShare(bar)
+	ownSkip = skip
+	isOwn(skip ~= nil)
 	if isUp then return end
 	isUp = true
-	isSkippable = skip ~= nil or not storyRun.IsOn()
-	ownSkip = if type(skip) == "function" then skip else nil
-	isOwn(ownSkip ~= nil)
 	hold.Reset()
 	isSent(false)
-	if not isSkippable then return end
 	isShown(true)
 	shownAt(UiClock.Now())
 end

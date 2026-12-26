@@ -27,6 +27,7 @@ export type TKind =
 	| "Potions"
 	| "Equipment"
 	| "Cosmetics"
+	| "Boxes"
 	| "Products"
 	| "Systems"
 -- What is off, by kind, then Name -> true.
@@ -49,6 +50,7 @@ SwitchesCore.KINDS = table.freeze({
 	"Potions",
 	"Equipment",
 	"Cosmetics",
+	"Boxes",
 	"Products",
 	"Systems",
 } :: { TKind })

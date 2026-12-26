@@ -102,14 +102,14 @@ function TitlesController.TakeWaiting(): { number }
 	return taken
 end
 
--- The toast that held titles `ids` is done (answered or run out): none is toasted again, on any visit.
+-- The toast that held titles `ids` is done (answered, run out, or covered once it had landed): none is toasted again, on
+-- any visit.
 function TitlesController.MarkToasted(ids: { number })
 	if #ids == 0 then return end
 	ClientNetworkTitles.Toasted.Fire(ids)
 end
 
--- Titles taken for a toast that was pushed aside before it was answered or ran out (another card came to its place):
--- they wait for the next one.
+-- Titles taken for a toast that was pushed aside before it had landed: they wait for the next one.
 function TitlesController.PutBack(ids: { number })
 	local seen = state.Seen()
 	for index = #ids, 1, -1 do

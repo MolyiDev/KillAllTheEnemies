@@ -87,6 +87,12 @@ local BAND = table.freeze({
 	WORDS = 24,
 })
 
+local EDGE_FADE = NumberSequence.new({
+	NumberSequenceKeypoint.new(0, 0.85),
+	NumberSequenceKeypoint.new(0.5, 0.05),
+	NumberSequenceKeypoint.new(1, 0.85),
+})
+
 local PrizeParts = {}
 
 PrizeParts.KINDS = KINDS
@@ -256,10 +262,9 @@ export type TBandSpec = {
 	ZIndex: number?,
 }
 
--- The band's lit top edge in the card's accent, bright in the middle and gone at the ends: a hairline (whole px under
--- any scale) with the fade on the line itself.
+-- The band's lit top edge in the card's accent, bright in the middle and gone at the ends.
 local function litEdge(accent: () -> Color3, zIndex: number): Frame
-	local edge = Components.Hairline(
+	return Components.Hairline(
 		2,
 		function(): Color3
 			return accent():Lerp(Palette.White, 0.25)
@@ -269,18 +274,10 @@ local function litEdge(accent: () -> Color3, zIndex: number): Frame
 			Name = "Edge",
 			Size = UDim2.new(1, 0, 0, 2),
 			ZIndex = zIndex,
-		}
+		},
+		false,
+		EDGE_FADE
 	)
-	create("UIGradient")({
-		Transparency = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 0.85),
-			NumberSequenceKeypoint.new(0.5, 0.05),
-			NumberSequenceKeypoint.new(1, 0.85),
-		}),
-		Parent = edge:FindFirstChildWhichIsA("Frame"),
-	})
-
-	return edge
 end
 
 -- One line of the band's prizes: the counted ones, or (`isNamed`) those with a name of their own, which come after them

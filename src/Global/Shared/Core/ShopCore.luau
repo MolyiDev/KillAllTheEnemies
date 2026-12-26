@@ -292,10 +292,10 @@ ShopCore.OFFERS = table.freeze({
 		},
 	},
 	-- The way in, once (the user's, 2026-12-09 and 21): a head start across the game and nothing a bundle sells, so no
-	-- bundle loses to it. The lobby's tutorial has given the UZI, so its gun is a later tier's and the one every player
-	-- knows, its accessory is its own and worn from the next run's first wave (both put on as it is bought), the Gems are
-	-- the first class's, and spins, brews and an outfit slot send the player into the other screens. Bought before
-	-- 2026-12-21 it held the Revolver, before 2026-12-09 the Potion Flask and Broom Ride, which its buyers keep.
+	-- bundle loses to it. The lobby's tutorial has given a tier 1 gun, so this one is a later tier's and the one every
+	-- player knows, its accessory is its own and worn from the next run's first wave (both put on as it is bought), the
+	-- Gems are the first class's, and spins, brews and an outfit slot send the player into the other screens. Bought
+	-- before 2026-12-21 it held the Revolver, before 2026-12-09 the Potion Flask and Broom Ride, which its buyers keep.
 	{
 		Name = "StarterPack",
 		Section = "Bundles",

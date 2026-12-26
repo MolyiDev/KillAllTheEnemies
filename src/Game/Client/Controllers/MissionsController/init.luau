@@ -1,5 +1,6 @@
 -- The run's mission as this client shows it (MissionsService): what it is and how far it has got, for the HUD's goal
 -- (HudController/MissionPanel), and one kind a mission (Kinds/*, answering Types.luau) that draws its pieces on the map.
+-- What a mission or an event asks of this player is shown on the floor (Utils/goalGuide), told here when it may be.
 -- GOOBER says its chapter's lines over the HUD as the run takes it on and as it is done (TMission.Brief, Debrief).
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -17,11 +18,18 @@ local Drill = require(script.Kinds.Drill)
 local TRex = require(script.Kinds.TRex)
 local Types = require(script.Types)
 local bravoAllies = require(script.Parent.Parent.Utils.bravoAllies)
+local goalGuide = require(script.Parent.Parent.Utils.goalGuide)
 local UiFade = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiFade)
+local CharacterController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.CharacterController)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local warmAssets = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.warmAssets)
 local frameLabel = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.frameLabel)
 local uiSounds = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.uiSounds)
+local Components = require(ReplicatedStorage.GlobalShared.ECS.Components)
+local Tags = require(ReplicatedStorage.GlobalShared.ECS.Tags)
+local World = require(ReplicatedStorage.GlobalShared.ECS.Worlds.World)
+local getCharacterEntityFromPlayer =
+	require(ReplicatedStorage.GlobalShared.Utils.Functions.getCharacterEntityFromPlayer)
 local TData = require(ReplicatedStorage.Types.TData)
 
 local ServerNetworkMissions = NetworkMeta.Server.Missions
@@ -152,6 +160,23 @@ for _, kind in KINDS do
 	kind.OnEnded:Connect(function(isDone: boolean)
 		MissionsController.OnStageEnded:Fire(kind.Bar, isDone)
 	end)
+end
+
+-- This player's body while it stands: down, there is nowhere to go.
+goalGuide.Context.RootOf = function(): BasePart?
+	local entity = getCharacterEntityFromPlayer(Players.LocalPlayer)
+	return if entity and World:has(entity, Tags.Alive) then World:get(entity, Components.HumanoidRootPart) else nil
+end
+-- Never over a scene, the results, a boss (he is the danger then, and the missions ease off) or a rest about to open.
+goalGuide.Context.IsFree = function(): boolean
+	return not UiFade.IsHidden()
+		and MatchController.IsRunning
+		and not MatchController.IsEnded
+		and not MatchController.IsRestOwed
+		and MatchController.BossDataId == 0
+end
+goalGuide.Context.IsSelf = function(attackerId: number): boolean
+	return attackerId ~= 0 and attackerId == CharacterController.GetLocalCharacterId()
 end
 
 MissionsController.OnStart = function()

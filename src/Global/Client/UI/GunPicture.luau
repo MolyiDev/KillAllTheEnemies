@@ -60,6 +60,8 @@ GunPicture.FLAT_LIGHT = Color3.fromRGB(150, 146, 136)
 -- How far a gun on a card is turned in its own plane, in degrees (a `Rotation`): the barrel climbs to the right.
 -- One value, so a gun stands the same on the weapon upgrade card in a match and on the lobby's weapons screen.
 GunPicture.CARD_TILT = -18
+-- The ring (Gun's Rim) round a gun on a dark card: most are nearly black, and lost on it.
+GunPicture.DARK_RIM = Palette.Steel:Lerp(Palette.White, 0.35)
 -- The standard fitted box: a gun leaned FIT_LEAN in a box this shape is drawn as big as its leaned outline lets it, so a
 -- long gun fills the width and a short one the height and they read the same size side by side (in a square a revolver
 -- came out twice a rifle). Each gun's `Even` picture puts its shadow as far under it on screen as any other's and its

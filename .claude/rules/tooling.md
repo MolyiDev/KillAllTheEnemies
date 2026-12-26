@@ -33,6 +33,13 @@ paths:
   `[perf]` counts to `adb logcat`. `performance/phone/README.md` opens with where the work stands and what is next,
   then the setup and the traps: a frame rounds up to the next refresh, Studio at 240 fps understates per-event work.
 
+- **A place opened by the Studio MCP (`open_place`) has no Rojo**: its plugin waits for a click on Connect. Send it the
+  disk's scripts with `python3 tools/studio_sources.py lobby|game|afk [--check] [--save]` (new files too; a module that is
+  gone from the disk is deleted by hand there), then publish.
+- **`publish_test.py` closes the test universe's servers on older versions**, a phone's run with them: it refuses while a
+  bench reads the phone, but for `--under-phone` (the phone is in a place whose version is the newest).
+- **What a freeze on the phone was** is told by `tools/phone/threads.py record` beside the run (which threads ran, what
+  they waited for): a dump taken for it is a 3 s freeze of its own, and comes too late for a frame of a join.
 - **The old places, offline:** `research/OldGame` and `research/OldLobby` (gitignored) dump the user's saved copies
   (`GameOld.rbxl`, `LobbyOld.rbxl` in Vinegar's `Documents/KillAllTheMonsters`: every script as a file, `_tree.txt`,
   `_assets.txt`): grep them instead of reading scripts through the Studio MCP; regenerate with

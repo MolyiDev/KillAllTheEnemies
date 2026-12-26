@@ -1,8 +1,10 @@
 -- The run, start to finish: wait for the party, bring it down in its pods (PodService), run rounds until everybody is down or has
 -- extracted, hold it under the results (a revive picks it back up, PLAY AGAIN starts it over), send them back to the
 -- lobby.
--- The first round waits for every player the pad sent (JoinData) to be loaded, past any pre-roll ad and known to every
--- client: those who never came until WAIT_FOR_PARTY_SECONDS, one here who never gets that far until STRAGGLER_SECONDS.
+-- The opening and the pods play as soon as the first of the squad is in, with everybody's body in them: one still loading
+-- stands where their pod left them, held, until they take it over (settle). The first wave waits for every player the pad
+-- sent (JoinData) to be loaded, past any pre-roll ad and known to every client: those who never came until
+-- WAIT_FOR_PARTY_SECONDS, one here who never gets that far until STRAGGLER_SECONDS.
 -- A join with no token (Studio, a follow) is a party of one on the easy map. The first arrival's token picks the map
 -- (arenaMap), so every map is played in this one place. While the run takes friends it is listed for the lobby
 -- (JoinData.OpenAsync), which sends on whoever its players invite.
@@ -31,6 +33,7 @@ local VisitsService = require(ServerScriptService.GlobalServer.Services.VisitsSe
 local JoinData = require(ServerScriptService.GlobalServer.Utils.JoinData)
 local AbilityService = require(ServerScriptService.GlobalServer.Services.AbilityService)
 local CharacterService = require(script.Parent.CharacterService)
+local CutsceneService = require(script.Parent.CutsceneService)
 local DefenseService = require(script.Parent.DefenseService)
 local EconomyService = require(script.Parent.EconomyService)
 local EnemiesService = require(script.Parent.EnemiesService)
@@ -59,6 +62,7 @@ local tricksArena = require(ServerScriptService.Server.Utils.tricksArena)
 local emotesArena = require(ServerScriptService.Server.Utils.emotesArena)
 local unsavedRun = require(ServerScriptService.Server.Utils.unsavedRun)
 local arrivalTimes = require(ServerScriptService.Server.Utils.arrivalTimes)
+local watching = require(ServerScriptService.Server.Utils.watching)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
 local ConfigsCore = require(ReplicatedStorage.GlobalShared.Core.ConfigsCore)
@@ -97,12 +101,19 @@ local TProfile = require(ReplicatedStorage.Types.TProfile)
 
 local ServerNetworkGame = Network.Server.Game
 local ServerNetworkCutscenes = Network.Server.Cutscenes
+local ServerNetworkSquad = NetworkMeta.Server.Squad
 local ClientNetworkCharacters = Network.Client.Characters
 local ServerNetworkEnemies = Network.Server.Enemies
 local ClientNetworkGame = Network.Client.Game
 
 local Tune = table.freeze({
-	WAIT_FOR_PARTY_SECONDS = 15,
+	WAIT_FOR_PARTY_SECONDS = 45,
+	-- A token nobody could read by then (expired, or the store failed) plays the default map.
+	TOKEN_WAIT_SECONDS = 15,
+	-- The first of the squad in waits this long for the rest, who are often a moment behind; and this long for one with no
+	-- body yet, whom the opening would be without.
+	APART_AFTER_SECONDS = 1,
+	BODIES_WAIT_SECONDS = 5,
 	-- Somebody here whose client never says it has loaded, or whose body never comes, is waited for this long from their
 	-- arrival (as long as a pre-roll ad is: playerPresence), then the squad starts and they come into the run once ready.
 	STRAGGLER_SECONDS = 45,
@@ -198,6 +209,8 @@ local MatchService = {}
 
 MatchService.EMatchState = EMatchState
 MatchService.State = EMatchState.Waiting
+-- This server's first run has started: a run started over waits for the whole squad, all of it here already.
+MatchService.HasStarted = false
 MatchService.SupposedPlayers = 0
 MatchService.MapName = MapsCore.DEFAULT
 -- The difficulty the party's host picked (MapsCore.DIFFICULTIES).
@@ -215,6 +228,11 @@ local liftedPlayers: { [Player]: boolean } = {}
 -- The run has started and its arrival has not played yet, and the thread that plays it anyway past the wait.
 local isArrivalOwed = false
 local arrivalThread: thread? = nil
+-- os.clock the first of the squad was in at, before the run.
+local firstInAt: number? = nil
+-- Players whose run began while they still loaded, and whether its first wave waits for the squad.
+local behind: { [Player]: true } = {}
+local isBeginOwed = false
 local fetchedPlayers: { [Player]: boolean } = {}
 local dataPlayers: { [Player]: boolean } = {}
 local readyPlayers: { [Player]: boolean } = {}
@@ -313,42 +331,122 @@ local function sendScores()
 	end
 end
 
--- Where the player stands as this run begins: their best wave on its map, which the results' NEW BEST is measured
--- against, and the rest of what the lobby's record compares the run with.
-local function beginRun(player: Player, isLate: boolean)
+-- What `run` has to beat, by `player`'s record of this kind of run (RecordKey): their best wave on its map, which the
+-- results' NEW BEST is measured against, and the rest of what the lobby's record compares the run with.
+local function readRecord(player: Player, run: typeof(RUN_STUB))
 	local profile = DatabaseService.Get(player)
 	local record = if profile then profile.Records[RoundService.RecordKey] else nil
 	bestAtStart[player] = if record then record.HighestReached else 0
+	run.BestSecondsBefore = if record then record.BestSeconds or 0 else 0
+	run.BestKillsBefore = if record then record.BestKills or 0 else 0
+	run.BestGemsBefore = if record then record.BestGems or 0 else 0
+end
 
+local function beginRun(player: Player, isLate: boolean)
+	local profile = DatabaseService.Get(player)
 	local run = table.clone(RUN_STUB)
+	readRecord(player, run)
 	if profile then
 		run.LevelBefore = profile.Level
 		run.XpBefore = profile.Xp
 	end
-	run.BestSecondsBefore = if record then record.BestSeconds or 0 else 0
-	run.BestKillsBefore = if record then record.BestKills or 0 else 0
-	run.BestGemsBefore = if record then record.BestGems or 0 else 0
 	run.IsLate = isLate
 	runs[player] = run
 	RunAnalyticsService.Begin(player, MatchService.MapName, MatchService.Difficulty, isLate)
+	-- The tutorial brings its own buttons in.
+	local isFirst = not TutorialService.IsOn and AnalyticsEventsService.IsFirstRun(player)
+	ServerNetworkSquad.FirstRun.Fire(player, isFirst)
+end
+
+-- Loaded, past any ad, their token read and profile opened, with a character every client knows.
+local function isReady(player: Player): boolean
+	if not loadedPlayers[player] or not fetchedPlayers[player] or not dataPlayers[player] then return false end
+	return readyPlayers[player] == true and herePlayers[player] == true and not undressedPlayers[player]
+end
+
+-- `player` still loads as the run goes on: their body is held where it stands until it is theirs.
+local function leaveBehind(player: Player)
+	behind[player] = true
+	watching.Set(player, false)
+	CharacterService.HoldStill(player)
+	ServerNetworkSquad.Behind.Fire(player, true)
+end
+
+-- The run going on, told to `player`, for whom no arrival comes.
+local function sendRun(player: Player)
+	ServerNetworkGame.MatchStarted.Fire(player, MapsCore.INDEX[MatchService.MapName] or 0)
+	ServerNetworkSquad.Behind.Fire(player, false)
+	RoundService.SendState(player)
+	MissionsService.SendState(player)
+	EventsService.SendState(player)
+end
+
+-- `player` is in after the run began, or waited for no more: their body is theirs. One whose save has yet to open is told
+-- of the run as it does (OnDataLoaded).
+local function settle(player: Player)
+	behind[player] = nil
+	watching.Set(player, loadedPlayers[player] == true)
+	CharacterService.LetGo(player)
+	if dataPlayers[player] then sendRun(player) end
+end
+
+-- Whether the first wave waits for nobody any more.
+local function isSquadIn(): boolean
+	local now = os.clock()
+	for player in behind do
+		if now - (waitingSince[player] or now) < Tune.STRAGGLER_SECONDS then return false end
+	end
+	return isWaitOver or #Players:GetPlayers() >= MatchService.SupposedPlayers
+end
+
+-- The run's records are of the squad as its first wave comes: somebody waited for may have never come.
+local function setRecords()
+	local key = MapsCore.RecordKey(MatchService.MapName, #Players:GetPlayers())
+	if key == RoundService.RecordKey then return end
+	RoundService.RecordKey = key
+	for player, run in runs do
+		readRecord(player, run)
+	end
+end
+
+-- Nobody is waited for any more: one still loading takes their chances in the wave as anybody does. Held on, their body
+-- could not fall, and the squad's wipe would never come; told nothing, a wipe would leave them under their loading screen.
+local function endWait()
+	isBeginOwed = false
+	if waitThread then task.cancel(waitThread) end
+	waitThread = nil
+	setRecords()
+	for player in behind do
+		settle(player)
+	end
+end
+
+-- The first countdown, once the squad is down and all of it is in.
+local function tryBegin()
+	if not isBeginOwed or isArrivalOwed or MatchService.State ~= EMatchState.Running then return end
+	if StoryScenesService.IsOpening() or not isSquadIn() then return end
+	endWait()
+	RoundService.Begin()
 end
 
 -- The pods bring the squad down (`isAfterOpening`: only the end of it is seen), and the first countdown follows its scene,
 -- which holds the match. `left`: what the mission's opening leaves on the map (StoryScenesService). Monsters standing are the
--- first wave, with no countdown, and the squad is at the pods it saw come down.
+-- first wave, with no countdown, and the squad is at the pods it saw come down; with somebody still loading they come with
+-- the wave instead.
 local function land(left: StoryScenesService.TLeft?)
 	if MatchService.State ~= EMatchState.Running then return end
-	local stands = if left then left.Stands else nil
 	if left then
 		PodService.Arrive(Players:GetPlayers(), true, left.Pods, left.LookAt)
 	else
 		PodService.Arrive(Players:GetPlayers())
 	end
-	if stands then
-		RoundService.BeginStanding(stands)
-	else
-		RoundService.Begin()
+	local stands = if left then left.Stands else nil
+	if not stands or not isSquadIn() then
+		tryBegin()
+		return
 	end
+	endWait()
+	RoundService.BeginStanding(stands)
 end
 
 local function arrive()
@@ -361,7 +459,10 @@ local function arrive()
 
 	-- The tutorial's intro brings them down instead, and begins the waves itself once they are out.
 	if TutorialService.IsOn then
-		if TutorialService.Begin(Players:GetPlayers()) then return end
+		if TutorialService.Begin(Players:GetPlayers()) then
+			isBeginOwed = false
+			return
+		end
 		-- No room for its landing on this map: an ordinary run, kept as one.
 		warn("[MatchService] the tutorial has nowhere to land: an ordinary run instead")
 		TutorialService.SetOn(false)
@@ -375,7 +476,7 @@ end
 local function tryArrive()
 	if not isArrivalOwed then return end
 	for _, player in Players:GetPlayers() do
-		if not liftedPlayers[player] then return end
+		if not behind[player] and not liftedPlayers[player] then return end
 	end
 
 	arrive()
@@ -383,13 +484,12 @@ end
 
 local function startMatch()
 	MatchService.State = EMatchState.Running
+	MatchService.HasStarted = true
+	isBeginOwed = true
 	arrivalTimes.Mark("started")
 	-- What is switched off now reaches what players carry, before anything below reads their weapons and class.
 	SwitchesCore.Settle()
 	MatchService.Difficulty = MapsCore.DifficultyOn(MatchService.Difficulty)
-	if waitThread and coroutine.running() ~= waitThread then task.cancel(waitThread) end
-	waitThread = nil
-
 	local players = Players:GetPlayers()
 	RoundService.RecordKey = MapsCore.RecordKey(MatchService.MapName, #players)
 	RoundService.MapName = MatchService.MapName
@@ -400,7 +500,13 @@ local function startMatch()
 	table.clear(bestAtStart)
 	table.clear(runs)
 	for _, player in players do
-		beginRun(player, false)
+		-- Theirs begins as their save opens (OnDataLoaded).
+		if dataPlayers[player] then beginRun(player, false) end
+		if isReady(player) then
+			watching.Set(player, true)
+		else
+			leaveBehind(player)
+		end
 	end
 
 	TimeService.Reset()
@@ -424,7 +530,8 @@ local function startMatch()
 	end
 
 	ServerNetworkEnemies.TypesForMatch.FireAll(getAllEnemyIds())
-	ServerNetworkGame.MatchStarted.FireAll(MapsCore.INDEX[MatchService.MapName] or 0)
+	-- One still loading is told as they come in: their screen would lift in the middle of a scene.
+	ServerNetworkGame.MatchStarted.FireList(watching.All(), MapsCore.INDEX[MatchService.MapName] or 0)
 	EnemyMovementService.IsRunning = true
 	isArrivalOwed = true
 	if arrivalThread then task.cancel(arrivalThread) end
@@ -455,30 +562,48 @@ local function checkArrived(player: Player)
 	logArrival(player)
 end
 
--- Loaded, past any ad, their token read and profile opened, with a character every client knows.
-local function isReady(player: Player): boolean
-	if not loadedPlayers[player] or not fetchedPlayers[player] or not dataPlayers[player] then return false end
-	return readyPlayers[player] == true and herePlayers[player] == true and not undressedPlayers[player]
+-- Whether the run may begin with the rest of the squad still loading: the first run alone, never the tutorial's, once
+-- everybody has a body to be shown or their time is up.
+local function canStartApart(): boolean
+	if not firstInAt or MatchService.HasStarted or TutorialService.IsOn then return false end
+	local waited = os.clock() - firstInAt
+	if waited >= Tune.BODIES_WAIT_SECONDS then return true end
+	local players = Players:GetPlayers()
+	if waited < Tune.APART_AFTER_SECONDS or #players < MatchService.SupposedPlayers then return false end
+	for _, player in players do
+		if not readyPlayers[player] then return false end
+	end
+
+	return true
 end
 
 local function tryStart()
 	if MatchService.State ~= EMatchState.Waiting or not isArenaBaked then return end
 	local now = os.clock()
+	local isWaiting = false
 	local present = 0
 	for _, player in Players:GetPlayers() do
 		if isReady(player) then
 			present += 1
 		elseif not isWaitOver or now - (waitingSince[player] or now) < Tune.STRAGGLER_SECONDS then
-			return
+			isWaiting = true
 		end
 	end
+	if present == 0 then
+		firstInAt = nil
+		return
+	end
+	if not firstInAt then
+		firstInAt = now
+		-- A hair past each: a thread's clock and this one may differ by as much.
+		task.delay(Tune.APART_AFTER_SECONDS + 0.05, tryStart)
+		task.delay(Tune.BODIES_WAIT_SECONDS + 0.05, tryStart)
+	end
 
-	if present == 0 then return end
-
-	-- Before the timeout, the whole party; after it, whoever made it. No beat once they are: the screens are still up,
-	-- and the pods bring them down to a countdown once every one has lifted (arrive).
-	if not isWaitOver and present < math.max(MatchService.SupposedPlayers, 1) then return end
-	startMatch()
+	-- Before the timeout, the whole party; after it, whoever made it. The pods bring them down once every loading screen
+	-- that is in has lifted (arrive).
+	local isWhole = not isWaiting and (isWaitOver or present >= math.max(MatchService.SupposedPlayers, 1))
+	if isWhole or canStartApart() then startMatch() end
 end
 
 -- `player` is waited for from now, STRAGGLER_SECONDS at most.
@@ -500,6 +625,11 @@ local function resetRun()
 	RunAnalyticsService.EndAll("Wiped", getWaveReached(), math.floor(TimeCore.GameClock))
 	TutorialService.Stop()
 	isArrivalOwed = false
+	isBeginOwed = false
+	for player in behind do
+		CharacterService.LetGo(player)
+	end
+	table.clear(behind)
 	if arrivalThread then task.cancel(arrivalThread) end
 	arrivalThread = nil
 	table.clear(buying)
@@ -788,15 +918,8 @@ local function packedDressOf(player: Player): { number }?
 	return packed
 end
 
--- Writes `player`'s run as it stands into their profile for the lobby to show (TProfile.LastMatch), with the longest
--- run on the map, and a trophy the first time this run beats their best wave. As the run ends, and as they leave it.
--- The tutorial's is never written (unsavedRun).
-local function saveRun(player: Player, wave: number, seconds: number)
-	if unsavedRun.IsOn then return end
-	local run = runs[player]
-	local score = scores[player]
-	if not run or not score then return end
-
+-- Everybody in the run, for the lobby's record of it, and their kills together.
+local function squadOf(): ({ TProfile.TMatchMember }, number)
 	local squad: { TProfile.TMatchMember } = {}
 	local squadKills = 0
 	for member, memberScore in scores do
@@ -809,6 +932,20 @@ local function saveRun(player: Player, wave: number, seconds: number)
 			Dress = packedDressOf(member),
 		}
 	end
+
+	return squad, squadKills
+end
+
+-- Writes `player`'s run as it stands into their profile for the lobby to show (TProfile.LastMatch), with the longest
+-- run on the map, and a trophy the first time this run beats their best wave. As the run ends, and as they leave it.
+-- The tutorial's is saveTutorial's, and only once it is seen through (unsavedRun).
+local function saveRun(player: Player, wave: number, seconds: number)
+	if unsavedRun.IsOn then return end
+	local run = runs[player]
+	local score = scores[player]
+	if not run or not score then return end
+
+	local squad, squadKills = squadOf()
 
 	-- A friend who came in part way through gets no trophy and no record for a run they did not play from the start,
 	-- and nor does a run with console commands in it (runCheats).
@@ -857,6 +994,36 @@ local function saveRun(player: Player, wave: number, seconds: number)
 			profile.Stats = stats
 		end
 
+		return true
+	end)
+end
+
+-- Writes the tutorial's run, seen through, for the lobby to show: what `player` did in it. No record or trophy comes of it,
+-- and what it does not have (a wave, Gems, Xp, a best) is 0: the lobby shows none of those (TutorialGold).
+local function saveTutorial(player: Player)
+	local run = runs[player]
+	local score = scores[player]
+	if not run or not score then return end
+
+	local squad, squadKills = squadOf()
+	local seconds = math.floor(TimeCore.GameClock)
+	DatabaseService.Update(player, function(profile)
+		profile.LastMatch = {
+			MapName = MatchService.MapName,
+			Wave = 0,
+			BestWaveBefore = 0,
+			Seconds = seconds,
+			BestSecondsBefore = 0,
+			Gems = 0,
+			Kills = score.Kills,
+			SquadKills = squadKills,
+			LevelBefore = run.LevelBefore,
+			XpBefore = run.XpBefore,
+			XpWaves = 0,
+			XpBosses = 0,
+			Squad = squad,
+			TutorialGold = EconomyService.GetRunGold(player),
+		}
 		return true
 	end)
 end
@@ -916,6 +1083,8 @@ end
 
 local function checkWiped()
 	if MatchService.State ~= EMatchState.Running or next(reviving) ~= nil or next(testDowns) ~= nil then return end
+	-- Nothing has come yet: a fall is stood up again (OnCharacterDied).
+	if isBeginOwed then return end
 	-- Down as its boss fell: they have won, and its kill, after the scene, stands them back up.
 	if StoryScenesService.IsEnding() then return end
 	-- A body a boss is finishing is not down for good yet: a revive bought in time breaks them out.
@@ -1116,11 +1285,10 @@ MatchService.OnStart = function()
 		if accessCode then pcall(JoinData.CloseAsync, game.JobId) end
 	end)
 
+	task.delay(Tune.TOKEN_WAIT_SECONDS, placeArena)
 	waitThread = task.delay(Tune.WAIT_FOR_PARTY_SECONDS, function()
 		waitThread = nil
 		isWaitOver = true
-		-- A token nobody could read (expired, or the store failed) plays the default map.
-		task.spawn(placeArena)
 		tryStart()
 	end)
 end
@@ -1137,6 +1305,7 @@ MatchService.OnPlayerConnected = function(player: Player)
 	end)
 	-- Their body waits for their ad (CharacterService), and the run stands on it meanwhile.
 	if MatchService.State == EMatchState.Running then reviving[player] = true end
+	if isBeginOwed then leaveBehind(player) end
 	task.spawn(function()
 		playerPresence.WaitAsync(player)
 		if not player.Parent then return end
@@ -1173,6 +1342,10 @@ MatchService.OnPlayerConnected = function(player: Player)
 			task.spawn(placeArena)
 		end
 	else
+		if not MatchService.HasStarted and BenchService.IsTutorialAsked(player) then
+			if not isArenaPlaced then MatchService.MapName = "FossilDig" end
+			TutorialService.SetOn(true)
+		end
 		task.spawn(placeArena)
 	end
 
@@ -1196,10 +1369,8 @@ MatchService.OnDataLoaded = function(player: Player)
 		beginRun(player, RoundService.IsLateJoiner(player))
 		MutationService.Drink(player)
 		ServerNetworkEnemies.TypesForMatch.Fire(player, getAllEnemyIds())
-		ServerNetworkGame.MatchStarted.Fire(player, MapsCore.INDEX[MatchService.MapName] or 0)
-		RoundService.SendState(player)
-		MissionsService.SendState(player)
-		EventsService.SendState(player)
+		-- One behind is told as they come in (settle).
+		if not behind[player] then sendRun(player) end
 	elseif isRunOver() and not runs[player] then
 		sendLateArrivalBack(player)
 	end
@@ -1221,6 +1392,8 @@ MatchService.OnPlayerDisconnected = function(player: Player)
 	loadedPlayers[player] = nil
 	herePlayers[player] = nil
 	liftedPlayers[player] = nil
+	behind[player] = nil
+	watching.Set(player, false)
 	fetchedPlayers[player] = nil
 	dataPlayers[player] = nil
 	readyPlayers[player] = nil
@@ -1242,6 +1415,7 @@ MatchService.OnPlayerDisconnected = function(player: Player)
 	-- Leaving can be what makes the rest of the party "everyone", or what leaves nobody standing.
 	task.defer(tryStart)
 	task.defer(tryArrive)
+	task.defer(tryBegin)
 	task.defer(checkWiped)
 	task.defer(checkPlayAgain)
 end :: TPlayerEvents.OnPlayerDisconnected
@@ -1251,6 +1425,8 @@ CharacterService.OnCharacterReady:Connect(function(_, player: Player)
 	arrivalTimes.Mark(`{player.Name} body`)
 	reviving[player] = nil
 	testDowns[player] = nil
+	-- One that came, or was stood up again, while its player loads.
+	if behind[player] then CharacterService.HoldStill(player) end
 	tryStart()
 end)
 
@@ -1267,6 +1443,11 @@ CharacterService.OnCharacterDied:Connect(function(_, player: Player?)
 				return true
 			end)
 		end
+	end
+	-- A fall before the first wave has no wave's end to be revived at.
+	if player and isBeginOwed then
+		task.defer(CharacterService.Revive, player)
+		return
 	end
 	-- After every other listener: a boss may claim the body to finish it (BossService), and a claimed body is not
 	-- down for good yet.
@@ -1390,10 +1571,14 @@ RestService.OnExtract:Connect(function(players: { Player }, bossesBeaten: number
 	end
 end)
 
--- The tutorial's story is over (its escape played): its run ends, and the squad goes to the lobby (Studio: an ordinary
--- run starts over).
+-- The tutorial's story is over (its escape played): its run ends, and the squad goes to the lobby, which shows it to them
+-- (Studio: an ordinary run starts over).
 TutorialService.OnFinished:Connect(function()
 	if MatchService.State ~= EMatchState.Running then return end
+	-- Before the run is cleared.
+	for _, player in Players:GetPlayers() do
+		saveTutorial(player)
+	end
 	MatchService.State = EMatchState.Returning
 	resetRun()
 	returnToLobby()
@@ -1641,6 +1826,7 @@ end)
 -- start for this player.
 ClientNetworkGame.GameLoaded.On(function(player: Player)
 	loadedPlayers[player] = true
+	if not behind[player] then watching.Set(player, true) end
 	arrivalTimes.Mark(`{player.Name} loaded`)
 	logArrival(player)
 	resendScores()
@@ -1656,8 +1842,21 @@ ClientNetworkGame.ScreenLifted.On(function(player: Player)
 	tryArrive()
 end)
 
+-- While the first wave waits for the squad: those behind come in, past whatever scene is on, which nobody can come into the
+-- middle of. One who connected after the squad was down is stood beside it.
+local function stepBehind()
+	if isArrivalOwed or CutsceneService.IsPlaying() then return end
+	for player in behind do
+		if readyPlayers[player] and not PodService.ExitOf(player) then PodService.StandBeside(player) end
+		if isReady(player) then settle(player) end
+	end
+	tryBegin()
+end
+
 RunService.Heartbeat:Connect(function()
-	if MatchService.State ~= EMatchState.Running or TimeCore.GameClock < nextScoresAt then return end
+	if MatchService.State ~= EMatchState.Running then return end
+	if isBeginOwed then stepBehind() end
+	if TimeCore.GameClock < nextScoresAt then return end
 	nextScoresAt = TimeCore.GameClock + Tune.SCORE_INTERVAL
 	sendScores()
 end)

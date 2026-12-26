@@ -465,6 +465,9 @@ export type Server_Events_Player_Type = Player
 export type Server_Events_Vec_Type = Vector3
 export type Server_Chests_Player_Type = Player
 export type Server_Chests_Vec_Type = Vector3
+-- Added by blink/postprocess.py: the event just read names a player who is not here (see there).
+local IsAbsent = false
+
 function SerdesFunctions.Client_Game_WriteEVENT_GameLoaded(Value: nil): ()
 	-- Allocate BLOCK: 1 bytes
 	local BLOCK_START = Allocate(1)
@@ -740,8 +743,8 @@ end
 function SerdesFunctions.Server_Game_ReadEVENT_MatchResumed(): (Player)
 	RecieveInstanceCursor += 1
 	local Value = RecieveInstances[RecieveInstanceCursor]
-	if typeof(Value) ~= "Instance" then error(`Expected an Instance, got {typeof(Value)} instead.`) end
-	if not Value:IsA("Player") then error(`Expected an Instance of type "Player", got "{Value.ClassName}" instead.`) end
+	if Value and not Value:IsA("Player") then error(`Expected an Instance of type "Player", got "{Value.ClassName}" instead.`) end
+	if not Value then IsAbsent = true end
 	return Value
 end
 
@@ -750,8 +753,8 @@ function SerdesFunctions.Server_Game_ReadEVENT_ReviveBlast(): (Player, Vector3)
 	local BLOCK_START = Read(12)
 	RecieveInstanceCursor += 1
 	local Value1 = RecieveInstances[RecieveInstanceCursor]
-	if typeof(Value1) ~= "Instance" then error(`Expected an Instance, got {typeof(Value1)} instead.`) end
-	if not Value1:IsA("Player") then error(`Expected an Instance of type "Player", got "{Value1.ClassName}" instead.`) end
+	if Value1 and not Value1:IsA("Player") then error(`Expected an Instance of type "Player", got "{Value1.ClassName}" instead.`) end
+	if not Value1 then IsAbsent = true end
 	local X = buffer.readf32(RecieveBuffer, BLOCK_START + 0)
 	local Y = buffer.readf32(RecieveBuffer, BLOCK_START + 4)
 	local Z = buffer.readf32(RecieveBuffer, BLOCK_START + 8)
@@ -787,8 +790,8 @@ function SerdesFunctions.Server_Game_ReadEVENT_NukedAll(): (Player, Vector3, num
 	local BLOCK_START = Read(14)
 	RecieveInstanceCursor += 1
 	local Value1 = RecieveInstances[RecieveInstanceCursor]
-	if typeof(Value1) ~= "Instance" then error(`Expected an Instance, got {typeof(Value1)} instead.`) end
-	if not Value1:IsA("Player") then error(`Expected an Instance of type "Player", got "{Value1.ClassName}" instead.`) end
+	if Value1 and not Value1:IsA("Player") then error(`Expected an Instance of type "Player", got "{Value1.ClassName}" instead.`) end
+	if not Value1 then IsAbsent = true end
 	local X = buffer.readf32(RecieveBuffer, BLOCK_START + 0)
 	local Y = buffer.readf32(RecieveBuffer, BLOCK_START + 4)
 	local Z = buffer.readf32(RecieveBuffer, BLOCK_START + 8)
@@ -800,8 +803,8 @@ end
 function SerdesFunctions.Server_Game_ReadEVENT_HealedAll(): (Player)
 	RecieveInstanceCursor += 1
 	local Value = RecieveInstances[RecieveInstanceCursor]
-	if typeof(Value) ~= "Instance" then error(`Expected an Instance, got {typeof(Value)} instead.`) end
-	if not Value:IsA("Player") then error(`Expected an Instance of type "Player", got "{Value.ClassName}" instead.`) end
+	if Value and not Value:IsA("Player") then error(`Expected an Instance of type "Player", got "{Value.ClassName}" instead.`) end
+	if not Value then IsAbsent = true end
 	return Value
 end
 
@@ -810,8 +813,8 @@ function SerdesFunctions.Server_Game_ReadEVENT_GoldBought(): (Player, number)
 	local BLOCK_START = Read(4)
 	RecieveInstanceCursor += 1
 	local Value1 = RecieveInstances[RecieveInstanceCursor]
-	if typeof(Value1) ~= "Instance" then error(`Expected an Instance, got {typeof(Value1)} instead.`) end
-	if not Value1:IsA("Player") then error(`Expected an Instance of type "Player", got "{Value1.ClassName}" instead.`) end
+	if Value1 and not Value1:IsA("Player") then error(`Expected an Instance of type "Player", got "{Value1.ClassName}" instead.`) end
+	if not Value1 then IsAbsent = true end
 	local Value2 = buffer.readu32(RecieveBuffer, BLOCK_START + 0)
 	return Value1, Value2
 end
@@ -821,8 +824,8 @@ function SerdesFunctions.Server_Game_ReadEVENT_Score(): (Player, number, number,
 	local BLOCK_START = Read(12)
 	RecieveInstanceCursor += 1
 	local Value1 = RecieveInstances[RecieveInstanceCursor]
-	if typeof(Value1) ~= "Instance" then error(`Expected an Instance, got {typeof(Value1)} instead.`) end
-	if not Value1:IsA("Player") then error(`Expected an Instance of type "Player", got "{Value1.ClassName}" instead.`) end
+	if Value1 and not Value1:IsA("Player") then error(`Expected an Instance of type "Player", got "{Value1.ClassName}" instead.`) end
+	if not Value1 then IsAbsent = true end
 	local Value2 = buffer.readu16(RecieveBuffer, BLOCK_START + 0)
 	local Value3 = buffer.readu32(RecieveBuffer, BLOCK_START + 2)
 	local Value4 = buffer.readu16(RecieveBuffer, BLOCK_START + 6)
@@ -936,8 +939,8 @@ function SerdesFunctions.Server_Characters_ReadEVENT_Added(): (Player, number)
 	local BLOCK_START = Read(2)
 	RecieveInstanceCursor += 1
 	local Value1 = RecieveInstances[RecieveInstanceCursor]
-	if typeof(Value1) ~= "Instance" then error(`Expected an Instance, got {typeof(Value1)} instead.`) end
-	if not Value1:IsA("Player") then error(`Expected an Instance of type "Player", got "{Value1.ClassName}" instead.`) end
+	if Value1 and not Value1:IsA("Player") then error(`Expected an Instance of type "Player", got "{Value1.ClassName}" instead.`) end
+	if not Value1 then IsAbsent = true end
 	local Value2 = buffer.readu16(RecieveBuffer, BLOCK_START + 0)
 	return Value1, Value2
 end
@@ -970,8 +973,8 @@ function SerdesFunctions.Server_Characters_ReadEVENT_HealthLevel(): (Player, num
 	local BLOCK_START = Read(1)
 	RecieveInstanceCursor += 1
 	local Value1 = RecieveInstances[RecieveInstanceCursor]
-	if typeof(Value1) ~= "Instance" then error(`Expected an Instance, got {typeof(Value1)} instead.`) end
-	if not Value1:IsA("Player") then error(`Expected an Instance of type "Player", got "{Value1.ClassName}" instead.`) end
+	if Value1 and not Value1:IsA("Player") then error(`Expected an Instance of type "Player", got "{Value1.ClassName}" instead.`) end
+	if not Value1 then IsAbsent = true end
 	local Value2 = buffer.readu8(RecieveBuffer, BLOCK_START + 0)
 	return Value1, Value2
 end
@@ -979,8 +982,8 @@ end
 function SerdesFunctions.Server_Characters_ReadEVENT_Revived(): (Player)
 	RecieveInstanceCursor += 1
 	local Value = RecieveInstances[RecieveInstanceCursor]
-	if typeof(Value) ~= "Instance" then error(`Expected an Instance, got {typeof(Value)} instead.`) end
-	if not Value:IsA("Player") then error(`Expected an Instance of type "Player", got "{Value.ClassName}" instead.`) end
+	if Value and not Value:IsA("Player") then error(`Expected an Instance of type "Player", got "{Value.ClassName}" instead.`) end
+	if not Value then IsAbsent = true end
 	return Value
 end
 
@@ -1235,8 +1238,8 @@ function SerdesFunctions.Server_Bosses_ReadEVENT_ThrownClear(): (Player, Vector3
 	local BLOCK_START = Read(12)
 	RecieveInstanceCursor += 1
 	local Value1 = RecieveInstances[RecieveInstanceCursor]
-	if typeof(Value1) ~= "Instance" then error(`Expected an Instance, got {typeof(Value1)} instead.`) end
-	if not Value1:IsA("Player") then error(`Expected an Instance of type "Player", got "{Value1.ClassName}" instead.`) end
+	if Value1 and not Value1:IsA("Player") then error(`Expected an Instance of type "Player", got "{Value1.ClassName}" instead.`) end
+	if not Value1 then IsAbsent = true end
 	local X = buffer.readf32(RecieveBuffer, BLOCK_START + 0)
 	local Y = buffer.readf32(RecieveBuffer, BLOCK_START + 4)
 	local Z = buffer.readf32(RecieveBuffer, BLOCK_START + 8)
@@ -1316,8 +1319,8 @@ function SerdesFunctions.Server_Bosses_ReadEVENT_Execution(): (number, Player, n
 	local Value1 = buffer.readu16(RecieveBuffer, BLOCK_START + 0)
 	RecieveInstanceCursor += 1
 	local Value2 = RecieveInstances[RecieveInstanceCursor]
-	if typeof(Value2) ~= "Instance" then error(`Expected an Instance, got {typeof(Value2)} instead.`) end
-	if not Value2:IsA("Player") then error(`Expected an Instance of type "Player", got "{Value2.ClassName}" instead.`) end
+	if Value2 and not Value2:IsA("Player") then error(`Expected an Instance of type "Player", got "{Value2.ClassName}" instead.`) end
+	if not Value2 then IsAbsent = true end
 	local Value3 = buffer.readu8(RecieveBuffer, BLOCK_START + 2)
 	local X = buffer.readf32(RecieveBuffer, BLOCK_START + 3)
 	local Y = buffer.readf32(RecieveBuffer, BLOCK_START + 7)
@@ -1377,8 +1380,8 @@ function SerdesFunctions.Server_Weapons_ReadEVENT_Ladder(): (Player, { number },
 	local BLOCK_START = Read(4)
 	RecieveInstanceCursor += 1
 	local Value1 = RecieveInstances[RecieveInstanceCursor]
-	if typeof(Value1) ~= "Instance" then error(`Expected an Instance, got {typeof(Value1)} instead.`) end
-	if not Value1:IsA("Player") then error(`Expected an Instance of type "Player", got "{Value1.ClassName}" instead.`) end
+	if Value1 and not Value1:IsA("Player") then error(`Expected an Instance of type "Player", got "{Value1.ClassName}" instead.`) end
+	if not Value1 then IsAbsent = true end
 	-- START ARRAY
 	local Length = buffer.readu16(RecieveBuffer, BLOCK_START + 0)
 	if Length < 0 then error(`Expected "Length" to be larger than 0, got {Length} instead.`) end
@@ -3180,8 +3183,8 @@ function SerdesFunctions.Server_Upgrades_ReadEVENT_Picked(): (Player, number, nu
 	local BLOCK_START = Read(3)
 	RecieveInstanceCursor += 1
 	local Value1 = RecieveInstances[RecieveInstanceCursor]
-	if typeof(Value1) ~= "Instance" then error(`Expected an Instance, got {typeof(Value1)} instead.`) end
-	if not Value1:IsA("Player") then error(`Expected an Instance of type "Player", got "{Value1.ClassName}" instead.`) end
+	if Value1 and not Value1:IsA("Player") then error(`Expected an Instance of type "Player", got "{Value1.ClassName}" instead.`) end
+	if not Value1 then IsAbsent = true end
 	local Value2 = buffer.readu8(RecieveBuffer, BLOCK_START + 0)
 	local Value3 = buffer.readu8(RecieveBuffer, BLOCK_START + 1)
 	local Value4 = (buffer.readu8(RecieveBuffer, BLOCK_START + 2) == 1)
@@ -3197,8 +3200,8 @@ function SerdesFunctions.Server_Upgrades_ReadEVENT_Passive(): (Player, string, n
 	local BLOCK_START = Read(6)
 	RecieveInstanceCursor += 1
 	local Value1 = RecieveInstances[RecieveInstanceCursor]
-	if typeof(Value1) ~= "Instance" then error(`Expected an Instance, got {typeof(Value1)} instead.`) end
-	if not Value1:IsA("Player") then error(`Expected an Instance of type "Player", got "{Value1.ClassName}" instead.`) end
+	if Value1 and not Value1:IsA("Player") then error(`Expected an Instance of type "Player", got "{Value1.ClassName}" instead.`) end
+	if not Value1 then IsAbsent = true end
 	local Length = buffer.readu16(RecieveBuffer, BLOCK_START + 0)
 	local Value2 = buffer.readstring(RecieveBuffer, Read(Length), Length)
 	local Value3 = buffer.readf32(RecieveBuffer, BLOCK_START + 2)
@@ -3218,8 +3221,8 @@ function SerdesFunctions.Server_Relics_ReadEVENT_Held(): (Player, number, number
 	local BLOCK_START = Read(16)
 	RecieveInstanceCursor += 1
 	local Value1 = RecieveInstances[RecieveInstanceCursor]
-	if typeof(Value1) ~= "Instance" then error(`Expected an Instance, got {typeof(Value1)} instead.`) end
-	if not Value1:IsA("Player") then error(`Expected an Instance of type "Player", got "{Value1.ClassName}" instead.`) end
+	if Value1 and not Value1:IsA("Player") then error(`Expected an Instance of type "Player", got "{Value1.ClassName}" instead.`) end
+	if not Value1 then IsAbsent = true end
 	local Value2 = buffer.readu16(RecieveBuffer, BLOCK_START + 0)
 	local Value3 = buffer.readu8(RecieveBuffer, BLOCK_START + 2)
 	local Value4 = buffer.readu8(RecieveBuffer, BLOCK_START + 3)
@@ -3235,8 +3238,8 @@ function SerdesFunctions.Server_Relics_ReadEVENT_Lost(): (Player, number, number
 	local BLOCK_START = Read(3)
 	RecieveInstanceCursor += 1
 	local Value1 = RecieveInstances[RecieveInstanceCursor]
-	if typeof(Value1) ~= "Instance" then error(`Expected an Instance, got {typeof(Value1)} instead.`) end
-	if not Value1:IsA("Player") then error(`Expected an Instance of type "Player", got "{Value1.ClassName}" instead.`) end
+	if Value1 and not Value1:IsA("Player") then error(`Expected an Instance of type "Player", got "{Value1.ClassName}" instead.`) end
+	if not Value1 then IsAbsent = true end
 	local Value2 = buffer.readu16(RecieveBuffer, BLOCK_START + 0)
 	local Value3 = buffer.readu8(RecieveBuffer, BLOCK_START + 2)
 	return Value1, Value2, Value3
@@ -3251,8 +3254,8 @@ function SerdesFunctions.Server_Relics_ReadEVENT_Boost(): (Player, number, numbe
 	local BLOCK_START = Read(6)
 	RecieveInstanceCursor += 1
 	local Value1 = RecieveInstances[RecieveInstanceCursor]
-	if typeof(Value1) ~= "Instance" then error(`Expected an Instance, got {typeof(Value1)} instead.`) end
-	if not Value1:IsA("Player") then error(`Expected an Instance of type "Player", got "{Value1.ClassName}" instead.`) end
+	if Value1 and not Value1:IsA("Player") then error(`Expected an Instance of type "Player", got "{Value1.ClassName}" instead.`) end
+	if not Value1 then IsAbsent = true end
 	local Value2 = buffer.readu16(RecieveBuffer, BLOCK_START + 0)
 	local Value3 = buffer.readf32(RecieveBuffer, BLOCK_START + 2)
 	return Value1, Value2, Value3
@@ -3263,8 +3266,8 @@ function SerdesFunctions.Server_Relics_ReadEVENT_Proc(): (Player, number, Vector
 	local BLOCK_START = Read(18)
 	RecieveInstanceCursor += 1
 	local Value1 = RecieveInstances[RecieveInstanceCursor]
-	if typeof(Value1) ~= "Instance" then error(`Expected an Instance, got {typeof(Value1)} instead.`) end
-	if not Value1:IsA("Player") then error(`Expected an Instance of type "Player", got "{Value1.ClassName}" instead.`) end
+	if Value1 and not Value1:IsA("Player") then error(`Expected an Instance of type "Player", got "{Value1.ClassName}" instead.`) end
+	if not Value1 then IsAbsent = true end
 	local Value2 = buffer.readu16(RecieveBuffer, BLOCK_START + 0)
 	local X = buffer.readf32(RecieveBuffer, BLOCK_START + 2)
 	local Y = buffer.readf32(RecieveBuffer, BLOCK_START + 6)
@@ -3298,8 +3301,8 @@ function SerdesFunctions.Server_Relics_ReadEVENT_Taken(): (number, Player)
 	local Value1 = buffer.readu16(RecieveBuffer, BLOCK_START + 0)
 	RecieveInstanceCursor += 1
 	local Value2 = RecieveInstances[RecieveInstanceCursor]
-	if typeof(Value2) ~= "Instance" then error(`Expected an Instance, got {typeof(Value2)} instead.`) end
-	if not Value2:IsA("Player") then error(`Expected an Instance of type "Player", got "{Value2.ClassName}" instead.`) end
+	if Value2 and not Value2:IsA("Player") then error(`Expected an Instance of type "Player", got "{Value2.ClassName}" instead.`) end
+	if not Value2 then IsAbsent = true end
 	return Value1, Value2
 end
 
@@ -3426,9 +3429,8 @@ function SerdesFunctions.Server_Cutscenes_ReadEVENT_Arrival(): ({ Player }, { { 
 	for Index = 1, Length do
 		RecieveInstanceCursor += 1
 		local Item_1 = RecieveInstances[RecieveInstanceCursor]
-		if typeof(Item_1) ~= "Instance" then error(`Expected an Instance, got {typeof(Item_1)} instead.`) end
-		if not Item_1:IsA("Player") then error(`Expected an Instance of type "Player", got "{Item_1.ClassName}" instead.`) end
-		table.insert(Value1, Item_1)
+		if Item_1 and not Item_1:IsA("Player") then error(`Expected an Instance of type "Player", got "{Item_1.ClassName}" instead.`) end
+		Value1[Index] = Item_1
 	end
 	-- END ARRAY
 	-- START ARRAY
@@ -3483,9 +3485,8 @@ function SerdesFunctions.Server_Cutscenes_ReadEVENT_Extraction(): ({ Player }, {
 	for Index = 1, Length do
 		RecieveInstanceCursor += 1
 		local Item_1 = RecieveInstances[RecieveInstanceCursor]
-		if typeof(Item_1) ~= "Instance" then error(`Expected an Instance, got {typeof(Item_1)} instead.`) end
-		if not Item_1:IsA("Player") then error(`Expected an Instance of type "Player", got "{Item_1.ClassName}" instead.`) end
-		table.insert(Value1, Item_1)
+		if Item_1 and not Item_1:IsA("Player") then error(`Expected an Instance of type "Player", got "{Item_1.ClassName}" instead.`) end
+		Value1[Index] = Item_1
 	end
 	-- END ARRAY
 	-- START ARRAY
@@ -3683,9 +3684,8 @@ function SerdesFunctions.Server_Rest_ReadEVENT_Pods(): ({ Player }, { { At: Vect
 	for Index = 1, Length do
 		RecieveInstanceCursor += 1
 		local Item_1 = RecieveInstances[RecieveInstanceCursor]
-		if typeof(Item_1) ~= "Instance" then error(`Expected an Instance, got {typeof(Item_1)} instead.`) end
-		if not Item_1:IsA("Player") then error(`Expected an Instance of type "Player", got "{Item_1.ClassName}" instead.`) end
-		table.insert(Value1, Item_1)
+		if Item_1 and not Item_1:IsA("Player") then error(`Expected an Instance of type "Player", got "{Item_1.ClassName}" instead.`) end
+		Value1[Index] = Item_1
 	end
 	-- END ARRAY
 	-- START ARRAY
@@ -3725,8 +3725,8 @@ function SerdesFunctions.Server_Rest_ReadEVENT_Choice(): (Player, number)
 	local BLOCK_START = Read(1)
 	RecieveInstanceCursor += 1
 	local Value1 = RecieveInstances[RecieveInstanceCursor]
-	if typeof(Value1) ~= "Instance" then error(`Expected an Instance, got {typeof(Value1)} instead.`) end
-	if not Value1:IsA("Player") then error(`Expected an Instance of type "Player", got "{Value1.ClassName}" instead.`) end
+	if Value1 and not Value1:IsA("Player") then error(`Expected an Instance of type "Player", got "{Value1.ClassName}" instead.`) end
+	if not Value1 then IsAbsent = true end
 	local Value2 = buffer.readu8(RecieveBuffer, BLOCK_START + 0)
 	return Value1, Value2
 end
@@ -3803,8 +3803,8 @@ function SerdesFunctions.Server_Events_ReadEVENT_TreasureSpill(): (number, Vecto
 	local Value2 = Vector3.new(X, Y, Z)
 	RecieveInstanceCursor += 1
 	local Value3 = RecieveInstances[RecieveInstanceCursor]
-	if typeof(Value3) ~= "Instance" then error(`Expected an Instance, got {typeof(Value3)} instead.`) end
-	if not Value3:IsA("Player") then error(`Expected an Instance of type "Player", got "{Value3.ClassName}" instead.`) end
+	if Value3 and not Value3:IsA("Player") then error(`Expected an Instance of type "Player", got "{Value3.ClassName}" instead.`) end
+	if not Value3 then IsAbsent = true end
 	local Value4 = buffer.readu16(RecieveBuffer, BLOCK_START + 14)
 	return Value1, Value2, Value3, Value4
 end
@@ -3981,8 +3981,8 @@ function SerdesFunctions.Server_Events_ReadEVENT_HuntCoins(): (number, Vector3, 
 	local Value2 = Vector3.new(X, Y, Z)
 	RecieveInstanceCursor += 1
 	local Value3 = RecieveInstances[RecieveInstanceCursor]
-	if typeof(Value3) ~= "Instance" then error(`Expected an Instance, got {typeof(Value3)} instead.`) end
-	if not Value3:IsA("Player") then error(`Expected an Instance of type "Player", got "{Value3.ClassName}" instead.`) end
+	if Value3 and not Value3:IsA("Player") then error(`Expected an Instance of type "Player", got "{Value3.ClassName}" instead.`) end
+	if not Value3 then IsAbsent = true end
 	local Value4 = buffer.readu8(RecieveBuffer, BLOCK_START + 14)
 	local Value5 = buffer.readu16(RecieveBuffer, BLOCK_START + 15)
 	return Value1, Value2, Value3, Value4, Value5
@@ -4004,9 +4004,8 @@ function SerdesFunctions.Server_Events_ReadEVENT_HuntOpened(): (number, Vector3,
 	for Index = 1, Length do
 		RecieveInstanceCursor += 1
 		local Item_1 = RecieveInstances[RecieveInstanceCursor]
-		if typeof(Item_1) ~= "Instance" then error(`Expected an Instance, got {typeof(Item_1)} instead.`) end
-		if not Item_1:IsA("Player") then error(`Expected an Instance of type "Player", got "{Item_1.ClassName}" instead.`) end
-		table.insert(Value3, Item_1)
+		if Item_1 and not Item_1:IsA("Player") then error(`Expected an Instance of type "Player", got "{Item_1.ClassName}" instead.`) end
+		Value3[Index] = Item_1
 	end
 	-- END ARRAY
 	-- START ARRAY
@@ -4107,8 +4106,8 @@ function SerdesFunctions.Server_Events_ReadEVENT_MeteorStep(): (number, number, 
 	local Value2 = buffer.readu8(RecieveBuffer, BLOCK_START + 2)
 	RecieveInstanceCursor += 1
 	local Value3 = RecieveInstances[RecieveInstanceCursor]
-	if typeof(Value3) ~= "Instance" then error(`Expected an Instance, got {typeof(Value3)} instead.`) end
-	if not Value3:IsA("Player") then error(`Expected an Instance of type "Player", got "{Value3.ClassName}" instead.`) end
+	if Value3 and not Value3:IsA("Player") then error(`Expected an Instance of type "Player", got "{Value3.ClassName}" instead.`) end
+	if not Value3 then IsAbsent = true end
 	local Value4 = buffer.readu16(RecieveBuffer, BLOCK_START + 3)
 	local Value5 = buffer.readu16(RecieveBuffer, BLOCK_START + 5)
 	return Value1, Value2, Value3, Value4, Value5
@@ -4130,9 +4129,8 @@ function SerdesFunctions.Server_Events_ReadEVENT_MeteorMined(): (number, Vector3
 	for Index = 1, Length do
 		RecieveInstanceCursor += 1
 		local Item_1 = RecieveInstances[RecieveInstanceCursor]
-		if typeof(Item_1) ~= "Instance" then error(`Expected an Instance, got {typeof(Item_1)} instead.`) end
-		if not Item_1:IsA("Player") then error(`Expected an Instance of type "Player", got "{Item_1.ClassName}" instead.`) end
-		table.insert(Value3, Item_1)
+		if Item_1 and not Item_1:IsA("Player") then error(`Expected an Instance of type "Player", got "{Item_1.ClassName}" instead.`) end
+		Value3[Index] = Item_1
 	end
 	-- END ARRAY
 	-- START ARRAY
@@ -4247,9 +4245,8 @@ function SerdesFunctions.Server_Events_ReadEVENT_DrillVein(): (number, { Player 
 	for Index = 1, Length do
 		RecieveInstanceCursor += 1
 		local Item_1 = RecieveInstances[RecieveInstanceCursor]
-		if typeof(Item_1) ~= "Instance" then error(`Expected an Instance, got {typeof(Item_1)} instead.`) end
-		if not Item_1:IsA("Player") then error(`Expected an Instance of type "Player", got "{Item_1.ClassName}" instead.`) end
-		table.insert(Value2, Item_1)
+		if Item_1 and not Item_1:IsA("Player") then error(`Expected an Instance of type "Player", got "{Item_1.ClassName}" instead.`) end
+		Value2[Index] = Item_1
 	end
 	-- END ARRAY
 	-- START ARRAY
@@ -4299,8 +4296,8 @@ function SerdesFunctions.Server_Events_ReadEVENT_PotatoStarted(): (Player, numbe
 	local BLOCK_START = Read(13)
 	RecieveInstanceCursor += 1
 	local Value1 = RecieveInstances[RecieveInstanceCursor]
-	if typeof(Value1) ~= "Instance" then error(`Expected an Instance, got {typeof(Value1)} instead.`) end
-	if not Value1:IsA("Player") then error(`Expected an Instance of type "Player", got "{Value1.ClassName}" instead.`) end
+	if Value1 and not Value1:IsA("Player") then error(`Expected an Instance of type "Player", got "{Value1.ClassName}" instead.`) end
+	if not Value1 then IsAbsent = true end
 	local Value2 = buffer.readf32(RecieveBuffer, BLOCK_START + 0)
 	local Value3 = buffer.readf32(RecieveBuffer, BLOCK_START + 4)
 	local Value4 = buffer.readu8(RecieveBuffer, BLOCK_START + 8)
@@ -4313,16 +4310,15 @@ function SerdesFunctions.Server_Events_ReadEVENT_PotatoPassed(): (Player, Player
 	local BLOCK_START = Read(2)
 	RecieveInstanceCursor += 1
 	local Value1 = RecieveInstances[RecieveInstanceCursor]
-	if typeof(Value1) ~= "Instance" then error(`Expected an Instance, got {typeof(Value1)} instead.`) end
-	if not Value1:IsA("Player") then error(`Expected an Instance of type "Player", got "{Value1.ClassName}" instead.`) end
+	if Value1 and not Value1:IsA("Player") then error(`Expected an Instance of type "Player", got "{Value1.ClassName}" instead.`) end
+	if not Value1 then IsAbsent = true end
 	local Value2
 	RecieveInstanceCursor += 1
 	if typeof(RecieveInstances[RecieveInstanceCursor]) == "Instance" then
 		RecieveInstanceCursor -= 1
 		RecieveInstanceCursor += 1
 		Value2 = RecieveInstances[RecieveInstanceCursor]
-		if typeof(Value2) ~= "Instance" then error(`Expected an Instance, got {typeof(Value2)} instead.`) end
-		if not Value2:IsA("Player") then error(`Expected an Instance of type "Player", got "{Value2.ClassName}" instead.`) end
+		if Value2 and not Value2:IsA("Player") then error(`Expected an Instance of type "Player", got "{Value2.ClassName}" instead.`) end
 	end
 	local Value3 = (buffer.readu8(RecieveBuffer, BLOCK_START + 0) == 1)
 	local Value4 = buffer.readu8(RecieveBuffer, BLOCK_START + 1)
@@ -4338,8 +4334,7 @@ function SerdesFunctions.Server_Events_ReadEVENT_PotatoBlast(): (Player?, Vector
 		RecieveInstanceCursor -= 1
 		RecieveInstanceCursor += 1
 		Value1 = RecieveInstances[RecieveInstanceCursor]
-		if typeof(Value1) ~= "Instance" then error(`Expected an Instance, got {typeof(Value1)} instead.`) end
-		if not Value1:IsA("Player") then error(`Expected an Instance of type "Player", got "{Value1.ClassName}" instead.`) end
+		if Value1 and not Value1:IsA("Player") then error(`Expected an Instance of type "Player", got "{Value1.ClassName}" instead.`) end
 	end
 	local X = buffer.readf32(RecieveBuffer, BLOCK_START + 0)
 	local Y = buffer.readf32(RecieveBuffer, BLOCK_START + 4)
@@ -4356,9 +4351,8 @@ function SerdesFunctions.Server_Events_ReadEVENT_PotatoBlast(): (Player?, Vector
 	for Index = 1, Length do
 		RecieveInstanceCursor += 1
 		local Item_1 = RecieveInstances[RecieveInstanceCursor]
-		if typeof(Item_1) ~= "Instance" then error(`Expected an Instance, got {typeof(Item_1)} instead.`) end
-		if not Item_1:IsA("Player") then error(`Expected an Instance of type "Player", got "{Item_1.ClassName}" instead.`) end
-		table.insert(Value6, Item_1)
+		if Item_1 and not Item_1:IsA("Player") then error(`Expected an Instance of type "Player", got "{Item_1.ClassName}" instead.`) end
+		Value6[Index] = Item_1
 	end
 	-- END ARRAY
 	-- START ARRAY
@@ -4440,9 +4434,8 @@ function SerdesFunctions.Server_Events_ReadEVENT_SiegeGunners(): ({ Player }, { 
 	for Index = 1, Length do
 		RecieveInstanceCursor += 1
 		local Item_1 = RecieveInstances[RecieveInstanceCursor]
-		if typeof(Item_1) ~= "Instance" then error(`Expected an Instance, got {typeof(Item_1)} instead.`) end
-		if not Item_1:IsA("Player") then error(`Expected an Instance of type "Player", got "{Item_1.ClassName}" instead.`) end
-		table.insert(Value1, Item_1)
+		if Item_1 and not Item_1:IsA("Player") then error(`Expected an Instance of type "Player", got "{Item_1.ClassName}" instead.`) end
+		Value1[Index] = Item_1
 	end
 	-- END ARRAY
 	-- START ARRAY
@@ -4622,9 +4615,8 @@ function SerdesFunctions.Server_Events_ReadEVENT_SiegeEnded(): (number, number, 
 	for Index = 1, Length do
 		RecieveInstanceCursor += 1
 		local Item_1 = RecieveInstances[RecieveInstanceCursor]
-		if typeof(Item_1) ~= "Instance" then error(`Expected an Instance, got {typeof(Item_1)} instead.`) end
-		if not Item_1:IsA("Player") then error(`Expected an Instance of type "Player", got "{Item_1.ClassName}" instead.`) end
-		table.insert(Value5, Item_1)
+		if Item_1 and not Item_1:IsA("Player") then error(`Expected an Instance of type "Player", got "{Item_1.ClassName}" instead.`) end
+		Value5[Index] = Item_1
 	end
 	-- END ARRAY
 	-- START ARRAY
@@ -4695,8 +4687,7 @@ function SerdesFunctions.Server_Events_ReadEVENT_BoulderTarget(): (Player?)
 		RecieveInstanceCursor -= 1
 		RecieveInstanceCursor += 1
 		Value = RecieveInstances[RecieveInstanceCursor]
-		if typeof(Value) ~= "Instance" then error(`Expected an Instance, got {typeof(Value)} instead.`) end
-		if not Value:IsA("Player") then error(`Expected an Instance of type "Player", got "{Value.ClassName}" instead.`) end
+		if Value and not Value:IsA("Player") then error(`Expected an Instance of type "Player", got "{Value.ClassName}" instead.`) end
 	end
 	return Value
 end
@@ -4718,8 +4709,8 @@ function SerdesFunctions.Server_Events_ReadEVENT_BoulderHit(): (Player, Vector3)
 	local BLOCK_START = Read(12)
 	RecieveInstanceCursor += 1
 	local Value1 = RecieveInstances[RecieveInstanceCursor]
-	if typeof(Value1) ~= "Instance" then error(`Expected an Instance, got {typeof(Value1)} instead.`) end
-	if not Value1:IsA("Player") then error(`Expected an Instance of type "Player", got "{Value1.ClassName}" instead.`) end
+	if Value1 and not Value1:IsA("Player") then error(`Expected an Instance of type "Player", got "{Value1.ClassName}" instead.`) end
+	if not Value1 then IsAbsent = true end
 	local X = buffer.readf32(RecieveBuffer, BLOCK_START + 0)
 	local Y = buffer.readf32(RecieveBuffer, BLOCK_START + 4)
 	local Z = buffer.readf32(RecieveBuffer, BLOCK_START + 8)
@@ -4777,9 +4768,8 @@ function SerdesFunctions.Server_Events_ReadEVENT_BoulderEnded(): (number, Vector
 	for Index = 1, Length do
 		RecieveInstanceCursor += 1
 		local Item_1 = RecieveInstances[RecieveInstanceCursor]
-		if typeof(Item_1) ~= "Instance" then error(`Expected an Instance, got {typeof(Item_1)} instead.`) end
-		if not Item_1:IsA("Player") then error(`Expected an Instance of type "Player", got "{Item_1.ClassName}" instead.`) end
-		table.insert(Value3, Item_1)
+		if Item_1 and not Item_1:IsA("Player") then error(`Expected an Instance of type "Player", got "{Item_1.ClassName}" instead.`) end
+		Value3[Index] = Item_1
 	end
 	-- END ARRAY
 	-- START ARRAY
@@ -4860,9 +4850,8 @@ function SerdesFunctions.Server_Events_ReadEVENT_CrusherTrigger(): (number, { Pl
 	for Index = 1, Length do
 		RecieveInstanceCursor += 1
 		local Item_1 = RecieveInstances[RecieveInstanceCursor]
-		if typeof(Item_1) ~= "Instance" then error(`Expected an Instance, got {typeof(Item_1)} instead.`) end
-		if not Item_1:IsA("Player") then error(`Expected an Instance of type "Player", got "{Item_1.ClassName}" instead.`) end
-		table.insert(Value2, Item_1)
+		if Item_1 and not Item_1:IsA("Player") then error(`Expected an Instance of type "Player", got "{Item_1.ClassName}" instead.`) end
+		Value2[Index] = Item_1
 	end
 	-- END ARRAY
 	local Value3 = buffer.readf32(RecieveBuffer, BLOCK_START + 3)
@@ -4882,9 +4871,8 @@ function SerdesFunctions.Server_Events_ReadEVENT_CrusherImpact(): (number, numbe
 	for Index = 1, Length do
 		RecieveInstanceCursor += 1
 		local Item_1 = RecieveInstances[RecieveInstanceCursor]
-		if typeof(Item_1) ~= "Instance" then error(`Expected an Instance, got {typeof(Item_1)} instead.`) end
-		if not Item_1:IsA("Player") then error(`Expected an Instance of type "Player", got "{Item_1.ClassName}" instead.`) end
-		table.insert(Value3, Item_1)
+		if Item_1 and not Item_1:IsA("Player") then error(`Expected an Instance of type "Player", got "{Item_1.ClassName}" instead.`) end
+		Value3[Index] = Item_1
 	end
 	-- END ARRAY
 	-- START ARRAY
@@ -4895,9 +4883,8 @@ function SerdesFunctions.Server_Events_ReadEVENT_CrusherImpact(): (number, numbe
 	for Index = 1, Length do
 		RecieveInstanceCursor += 1
 		local Item_1 = RecieveInstances[RecieveInstanceCursor]
-		if typeof(Item_1) ~= "Instance" then error(`Expected an Instance, got {typeof(Item_1)} instead.`) end
-		if not Item_1:IsA("Player") then error(`Expected an Instance of type "Player", got "{Item_1.ClassName}" instead.`) end
-		table.insert(Value4, Item_1)
+		if Item_1 and not Item_1:IsA("Player") then error(`Expected an Instance of type "Player", got "{Item_1.ClassName}" instead.`) end
+		Value4[Index] = Item_1
 	end
 	-- END ARRAY
 	-- START ARRAY
@@ -4954,8 +4941,7 @@ function SerdesFunctions.Server_Chests_ReadEVENT_ChestPlaced(): (number, number,
 		RecieveInstanceCursor -= 1
 		RecieveInstanceCursor += 1
 		Value4 = RecieveInstances[RecieveInstanceCursor]
-		if typeof(Value4) ~= "Instance" then error(`Expected an Instance, got {typeof(Value4)} instead.`) end
-		if not Value4:IsA("Player") then error(`Expected an Instance of type "Player", got "{Value4.ClassName}" instead.`) end
+		if Value4 and not Value4:IsA("Player") then error(`Expected an Instance of type "Player", got "{Value4.ClassName}" instead.`) end
 	end
 	local X = buffer.readf32(RecieveBuffer, BLOCK_START + 5)
 	local Y = buffer.readf32(RecieveBuffer, BLOCK_START + 9)
@@ -4973,8 +4959,8 @@ function SerdesFunctions.Server_Chests_ReadEVENT_ChestOpened(): (number, Player,
 	local Value1 = buffer.readu16(RecieveBuffer, BLOCK_START + 0)
 	RecieveInstanceCursor += 1
 	local Value2 = RecieveInstances[RecieveInstanceCursor]
-	if typeof(Value2) ~= "Instance" then error(`Expected an Instance, got {typeof(Value2)} instead.`) end
-	if not Value2:IsA("Player") then error(`Expected an Instance of type "Player", got "{Value2.ClassName}" instead.`) end
+	if Value2 and not Value2:IsA("Player") then error(`Expected an Instance of type "Player", got "{Value2.ClassName}" instead.`) end
+	if not Value2 then IsAbsent = true end
 	local Value3 = buffer.readf32(RecieveBuffer, BLOCK_START + 2)
 	local Value4 = buffer.readu8(RecieveBuffer, BLOCK_START + 6)
 	local Value5 = buffer.readu16(RecieveBuffer, BLOCK_START + 7)
@@ -6095,6 +6081,10 @@ Reliable.OnClientEvent:Connect(function(Buffer: buffer, Instances: {Instance})
 			end
 		elseif Index == 34 then
 			local Value: Player = SerdesFunctions.Server_Game_ReadEVENT_MatchResumed()
+			if IsAbsent then
+				IsAbsent = false
+				continue
+			end
 			if Events.Reliable[34] ~= nil then
 				task.spawn(Events.Reliable[34], Value)
 			else
@@ -6105,6 +6095,10 @@ Reliable.OnClientEvent:Connect(function(Buffer: buffer, Instances: {Instance})
 			end
 		elseif Index == 35 then
 			local Value1: Player, Value2: Vector3 = SerdesFunctions.Server_Game_ReadEVENT_ReviveBlast()
+			if IsAbsent then
+				IsAbsent = false
+				continue
+			end
 			if Events.Reliable[35] ~= nil then
 				task.spawn(Events.Reliable[35], Value1, Value2)
 			else
@@ -6145,6 +6139,10 @@ Reliable.OnClientEvent:Connect(function(Buffer: buffer, Instances: {Instance})
 			end
 		elseif Index == 39 then
 			local Value1: Player, Value2: Vector3, Value3: number = SerdesFunctions.Server_Game_ReadEVENT_NukedAll()
+			if IsAbsent then
+				IsAbsent = false
+				continue
+			end
 			if Events.Reliable[39] ~= nil then
 				task.spawn(Events.Reliable[39], Value1, Value2, Value3)
 			else
@@ -6155,6 +6153,10 @@ Reliable.OnClientEvent:Connect(function(Buffer: buffer, Instances: {Instance})
 			end
 		elseif Index == 40 then
 			local Value: Player = SerdesFunctions.Server_Game_ReadEVENT_HealedAll()
+			if IsAbsent then
+				IsAbsent = false
+				continue
+			end
 			if Events.Reliable[40] ~= nil then
 				task.spawn(Events.Reliable[40], Value)
 			else
@@ -6165,6 +6167,10 @@ Reliable.OnClientEvent:Connect(function(Buffer: buffer, Instances: {Instance})
 			end
 		elseif Index == 41 then
 			local Value1: Player, Value2: number = SerdesFunctions.Server_Game_ReadEVENT_GoldBought()
+			if IsAbsent then
+				IsAbsent = false
+				continue
+			end
 			if Events.Reliable[41] ~= nil then
 				task.spawn(Events.Reliable[41], Value1, Value2)
 			else
@@ -6175,6 +6181,10 @@ Reliable.OnClientEvent:Connect(function(Buffer: buffer, Instances: {Instance})
 			end
 		elseif Index == 42 then
 			local Value1: Player, Value2: number, Value3: number, Value4: number, Value5: number = SerdesFunctions.Server_Game_ReadEVENT_Score()
+			if IsAbsent then
+				IsAbsent = false
+				continue
+			end
 			if Events.Reliable[42] ~= nil then
 				task.spawn(Events.Reliable[42], Value1, Value2, Value3, Value4, Value5)
 			else
@@ -6305,6 +6315,10 @@ Reliable.OnClientEvent:Connect(function(Buffer: buffer, Instances: {Instance})
 			end
 		elseif Index == 55 then
 			local Value1: Player, Value2: number = SerdesFunctions.Server_Characters_ReadEVENT_Added()
+			if IsAbsent then
+				IsAbsent = false
+				continue
+			end
 			if Events.Reliable[55] ~= nil then
 				task.spawn(Events.Reliable[55], Value1, Value2)
 			else
@@ -6345,6 +6359,10 @@ Reliable.OnClientEvent:Connect(function(Buffer: buffer, Instances: {Instance})
 			end
 		elseif Index == 59 then
 			local Value1: Player, Value2: number = SerdesFunctions.Server_Characters_ReadEVENT_HealthLevel()
+			if IsAbsent then
+				IsAbsent = false
+				continue
+			end
 			if Events.Reliable[59] ~= nil then
 				task.spawn(Events.Reliable[59], Value1, Value2)
 			else
@@ -6355,6 +6373,10 @@ Reliable.OnClientEvent:Connect(function(Buffer: buffer, Instances: {Instance})
 			end
 		elseif Index == 60 then
 			local Value: Player = SerdesFunctions.Server_Characters_ReadEVENT_Revived()
+			if IsAbsent then
+				IsAbsent = false
+				continue
+			end
 			if Events.Reliable[60] ~= nil then
 				task.spawn(Events.Reliable[60], Value)
 			else
@@ -6505,6 +6527,10 @@ Reliable.OnClientEvent:Connect(function(Buffer: buffer, Instances: {Instance})
 			end
 		elseif Index == 75 then
 			local Value1: Player, Value2: Vector3 = SerdesFunctions.Server_Bosses_ReadEVENT_ThrownClear()
+			if IsAbsent then
+				IsAbsent = false
+				continue
+			end
 			if Events.Reliable[75] ~= nil then
 				task.spawn(Events.Reliable[75], Value1, Value2)
 			else
@@ -6555,6 +6581,10 @@ Reliable.OnClientEvent:Connect(function(Buffer: buffer, Instances: {Instance})
 			end
 		elseif Index == 80 then
 			local Value1: number, Value2: Player, Value3: number, Value4: Vector3, Value5: number = SerdesFunctions.Server_Bosses_ReadEVENT_Execution()
+			if IsAbsent then
+				IsAbsent = false
+				continue
+			end
 			if Events.Reliable[80] ~= nil then
 				task.spawn(Events.Reliable[80], Value1, Value2, Value3, Value4, Value5)
 			else
@@ -6615,6 +6645,10 @@ Reliable.OnClientEvent:Connect(function(Buffer: buffer, Instances: {Instance})
 			end
 		elseif Index == 86 then
 			local Value1: Player, Value2: { number }, Value3: { number } = SerdesFunctions.Server_Weapons_ReadEVENT_Ladder()
+			if IsAbsent then
+				IsAbsent = false
+				continue
+			end
 			if Events.Reliable[86] ~= nil then
 				task.spawn(Events.Reliable[86], Value1, Value2, Value3)
 			else
@@ -7375,6 +7409,10 @@ Reliable.OnClientEvent:Connect(function(Buffer: buffer, Instances: {Instance})
 			end
 		elseif Index == 162 then
 			local Value1: Player, Value2: number, Value3: number, Value4: boolean = SerdesFunctions.Server_Upgrades_ReadEVENT_Picked()
+			if IsAbsent then
+				IsAbsent = false
+				continue
+			end
 			if Events.Reliable[162] ~= nil then
 				task.spawn(Events.Reliable[162], Value1, Value2, Value3, Value4)
 			else
@@ -7395,6 +7433,10 @@ Reliable.OnClientEvent:Connect(function(Buffer: buffer, Instances: {Instance})
 			end
 		elseif Index == 164 then
 			local Value1: Player, Value2: string, Value3: number = SerdesFunctions.Server_Upgrades_ReadEVENT_Passive()
+			if IsAbsent then
+				IsAbsent = false
+				continue
+			end
 			if Events.Reliable[164] ~= nil then
 				task.spawn(Events.Reliable[164], Value1, Value2, Value3)
 			else
@@ -7415,6 +7457,10 @@ Reliable.OnClientEvent:Connect(function(Buffer: buffer, Instances: {Instance})
 			end
 		elseif Index == 166 then
 			local Value1: Player, Value2: number, Value3: number, Value4: number, Value5: Vector3 = SerdesFunctions.Server_Relics_ReadEVENT_Held()
+			if IsAbsent then
+				IsAbsent = false
+				continue
+			end
 			if Events.Reliable[166] ~= nil then
 				task.spawn(Events.Reliable[166], Value1, Value2, Value3, Value4, Value5)
 			else
@@ -7425,6 +7471,10 @@ Reliable.OnClientEvent:Connect(function(Buffer: buffer, Instances: {Instance})
 			end
 		elseif Index == 167 then
 			local Value1: Player, Value2: number, Value3: number = SerdesFunctions.Server_Relics_ReadEVENT_Lost()
+			if IsAbsent then
+				IsAbsent = false
+				continue
+			end
 			if Events.Reliable[167] ~= nil then
 				task.spawn(Events.Reliable[167], Value1, Value2, Value3)
 			else
@@ -7445,6 +7495,10 @@ Reliable.OnClientEvent:Connect(function(Buffer: buffer, Instances: {Instance})
 			end
 		elseif Index == 169 then
 			local Value1: Player, Value2: number, Value3: number = SerdesFunctions.Server_Relics_ReadEVENT_Boost()
+			if IsAbsent then
+				IsAbsent = false
+				continue
+			end
 			if Events.Reliable[169] ~= nil then
 				task.spawn(Events.Reliable[169], Value1, Value2, Value3)
 			else
@@ -7465,6 +7519,10 @@ Reliable.OnClientEvent:Connect(function(Buffer: buffer, Instances: {Instance})
 			end
 		elseif Index == 171 then
 			local Value1: number, Value2: Player = SerdesFunctions.Server_Relics_ReadEVENT_Taken()
+			if IsAbsent then
+				IsAbsent = false
+				continue
+			end
 			if Events.Reliable[171] ~= nil then
 				task.spawn(Events.Reliable[171], Value1, Value2)
 			else
@@ -7665,6 +7723,10 @@ Reliable.OnClientEvent:Connect(function(Buffer: buffer, Instances: {Instance})
 			end
 		elseif Index == 191 then
 			local Value1: Player, Value2: number = SerdesFunctions.Server_Rest_ReadEVENT_Choice()
+			if IsAbsent then
+				IsAbsent = false
+				continue
+			end
 			if Events.Reliable[191] ~= nil then
 				task.spawn(Events.Reliable[191], Value1, Value2)
 			else
@@ -7725,6 +7787,10 @@ Reliable.OnClientEvent:Connect(function(Buffer: buffer, Instances: {Instance})
 			end
 		elseif Index == 197 then
 			local Value1: number, Value2: Vector3, Value3: Player, Value4: number = SerdesFunctions.Server_Events_ReadEVENT_TreasureSpill()
+			if IsAbsent then
+				IsAbsent = false
+				continue
+			end
 			if Events.Reliable[197] ~= nil then
 				task.spawn(Events.Reliable[197], Value1, Value2, Value3, Value4)
 			else
@@ -7855,6 +7921,10 @@ Reliable.OnClientEvent:Connect(function(Buffer: buffer, Instances: {Instance})
 			end
 		elseif Index == 210 then
 			local Value1: number, Value2: Vector3, Value3: Player, Value4: number, Value5: number = SerdesFunctions.Server_Events_ReadEVENT_HuntCoins()
+			if IsAbsent then
+				IsAbsent = false
+				continue
+			end
 			if Events.Reliable[210] ~= nil then
 				task.spawn(Events.Reliable[210], Value1, Value2, Value3, Value4, Value5)
 			else
@@ -7925,6 +7995,10 @@ Reliable.OnClientEvent:Connect(function(Buffer: buffer, Instances: {Instance})
 			end
 		elseif Index == 217 then
 			local Value1: number, Value2: number, Value3: Player, Value4: number, Value5: number = SerdesFunctions.Server_Events_ReadEVENT_MeteorStep()
+			if IsAbsent then
+				IsAbsent = false
+				continue
+			end
 			if Events.Reliable[217] ~= nil then
 				task.spawn(Events.Reliable[217], Value1, Value2, Value3, Value4, Value5)
 			else
@@ -8025,6 +8099,10 @@ Reliable.OnClientEvent:Connect(function(Buffer: buffer, Instances: {Instance})
 			end
 		elseif Index == 227 then
 			local Value1: Player, Value2: number, Value3: number, Value4: number, Value5: number = SerdesFunctions.Server_Events_ReadEVENT_PotatoStarted()
+			if IsAbsent then
+				IsAbsent = false
+				continue
+			end
 			if Events.Reliable[227] ~= nil then
 				task.spawn(Events.Reliable[227], Value1, Value2, Value3, Value4, Value5)
 			else
@@ -8035,6 +8113,10 @@ Reliable.OnClientEvent:Connect(function(Buffer: buffer, Instances: {Instance})
 			end
 		elseif Index == 228 then
 			local Value1: Player, Value2: Player?, Value3: boolean, Value4: number = SerdesFunctions.Server_Events_ReadEVENT_PotatoPassed()
+			if IsAbsent then
+				IsAbsent = false
+				continue
+			end
 			if Events.Reliable[228] ~= nil then
 				task.spawn(Events.Reliable[228], Value1, Value2, Value3, Value4)
 			else
@@ -8155,6 +8237,10 @@ Reliable.OnClientEvent:Connect(function(Buffer: buffer, Instances: {Instance})
 			end
 		elseif Index == 240 then
 			local Value1: Player, Value2: Vector3 = SerdesFunctions.Server_Events_ReadEVENT_BoulderHit()
+			if IsAbsent then
+				IsAbsent = false
+				continue
+			end
 			if Events.Reliable[240] ~= nil then
 				task.spawn(Events.Reliable[240], Value1, Value2)
 			else
@@ -8275,6 +8361,10 @@ Reliable.OnClientEvent:Connect(function(Buffer: buffer, Instances: {Instance})
 			end
 		elseif Index == 252 then
 			local Value1: number, Value2: Player, Value3: number, Value4: number, Value5: number, Value6: number = SerdesFunctions.Server_Chests_ReadEVENT_ChestOpened()
+			if IsAbsent then
+				IsAbsent = false
+				continue
+			end
 			if Events.Reliable[252] ~= nil then
 				task.spawn(Events.Reliable[252], Value1, Value2, Value3, Value4, Value5, Value6)
 			else
@@ -8400,6 +8490,10 @@ Unreliable.OnClientEvent:Connect(function(Buffer: buffer, Instances: {Instance})
 			end
 		elseif Index == 17 then
 			local Value1: Player, Value2: number, Value3: Vector3, Value4: number = SerdesFunctions.Server_Relics_ReadEVENT_Proc()
+			if IsAbsent then
+				IsAbsent = false
+				continue
+			end
 			if Events.Unreliable[17] ~= nil then
 				task.spawn(Events.Unreliable[17], Value1, Value2, Value3, Value4)
 			end

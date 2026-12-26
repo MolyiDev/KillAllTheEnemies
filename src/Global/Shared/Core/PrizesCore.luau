@@ -14,6 +14,7 @@ export type TKind =
 	"Gems"
 	| "Xp"
 	| "Spins"
+	| "Snacks"
 	| "Brews"
 	| "Gun"
 	| "Class"
@@ -23,7 +24,7 @@ export type TKind =
 	| "OutfitSlots"
 	| "EmoteSlots"
 
--- Amount for a counted kind (Gems, Xp, Spins, Brews, OutfitSlots, EmoteSlots); Name for a gun, piece, cosmetic or emote; ClassId for a
+-- Amount for a counted kind (Gems, Xp, Spins, Snacks, Brews, OutfitSlots, EmoteSlots); Name for a gun, piece, cosmetic or emote; ClassId for a
 -- class. A thing held already pays GemsIfOwned instead (a gun or a class with none set: its price; else nothing).
 -- IsEquipped puts a gun given in its tier's slot, as a gun bought is. A piece or a cosmetic is never put on by being given:
 -- its receipt's EQUIP does it, or the classes screen.
@@ -85,6 +86,11 @@ function PrizesCore.Spins(count: number): TPrize
 	return { Kind = "Spins", Amount = count }
 end
 
+-- BOX SNACKS, each an opening of any cosmetic box (BoxesCore).
+function PrizesCore.Snacks(count: number): TPrize
+	return { Kind = "Snacks", Amount = count }
+end
+
 -- Mutation Lab brews kept to use later.
 function PrizesCore.Brews(count: number): TPrize
 	return { Kind = "Brews", Amount = count }
@@ -131,7 +137,7 @@ end
 
 -- Whether a prize of `kind` is a paid random item where PolicyService restricts them (the shop pays it as Gems there).
 function PrizesCore.IsRandom(kind: TKind): boolean
-	return kind == "Spins" or kind == "Brews"
+	return kind == "Spins" or kind == "Snacks" or kind == "Brews"
 end
 
 -- Whether a prize of `kind` is counted (has an Amount, and two of it add up to one).
@@ -139,6 +145,7 @@ function PrizesCore.IsCounted(kind: TKind): boolean
 	return kind == "Gems"
 		or kind == "Xp"
 		or kind == "Spins"
+		or kind == "Snacks"
 		or kind == "Brews"
 		or kind == "OutfitSlots"
 		or kind == "EmoteSlots"

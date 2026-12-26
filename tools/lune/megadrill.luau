@@ -1,6 +1,7 @@
--- Guard the Drill's rules (MissionsService/Kinds/Drill, the real file) against services that stand in: what is fuel and
--- what is not, the breakdown and the repair by standing near, a boss, the bursts, the three sites, and a run cut short.
--- Then how long a site takes, by wave and party. Run after changing the kind or megaDrillTune:
+-- Guard the Drill's rules (MissionsService/Kinds/Drill, the real file) against services that stand in: what fills it (a
+-- player standing in its ring, and kills there on top), what it digs up when it is quiet, the breakdown and the repair
+-- by standing near, a boss, the bursts, the three sites, and a run cut short. Then how long a site takes, by wave and
+-- party. Run after changing the kind or megaDrillTune:
 --
 --     lune run tools/lune/megadrill.luau "$PWD"
 local fs = require("@lune/fs")
@@ -79,6 +80,9 @@ local tune = load("src/Game/Shared/Utils/megaDrillTune.luau", {})
 
 local clock = 0
 local round, isBoss, isRoom = 3, false, true
+local state = "Fighting"
+local cursed: { [any]: boolean } = {}
+local spawned = 0
 local ward: any = nil
 local held: { [string]: any } = {}
 local sent: { any } = {}
@@ -113,6 +117,18 @@ local Enemies = {
 		end
 		return count
 	end,
+	HasRoom = function()
+		return true
+	end,
+	Room = function(data)
+		return data
+	end,
+	Spawn = function(_, at)
+		spawned += 1
+		local entity = `raised{spawned}`
+		bodies[entity] = { Data = {}, Position = at, MaxHealth = 10 }
+		return spawned, entity
+	end,
 	AddKillTaker = function(taker)
 		table.insert(takers, taker)
 	end,
@@ -141,6 +157,9 @@ local Events = setmetatable({}, {
 	end,
 })
 local EnemyWorld = {
+	add = function(_, entity, tag)
+		if tag == "Cursed" then cursed[entity] = true end
+	end,
 	get = function(_, entity, component)
 		return if bodies[entity] then bodies[entity][component] else nil
 	end,
@@ -190,7 +209,7 @@ for _, x in { -49, -47 } do
 end
 table.insert(caveScan.Spots, vector.create(-45, 0, -73))
 local GOLD = 9
-local drill = load("src/Game/Server/Services/MissionsService/Kinds/Drill.luau", {
+local modules: { [string]: any } = {
 	jecs = {},
 	NetworkMeta = { Server = { Missions = Events } },
 	DefenseService = {
@@ -233,8 +252,16 @@ local drill = load("src/Game/Server/Services/MissionsService/Kinds/Drill.luau", 
 		end,
 		Push = function() end,
 	},
-	NavService = { INF = 0xffffffff, CharacterFields = { { IsReady = true, Dist = buffer.create(8) } } },
+	NavService = {
+		INF = 0xffffffff,
+		Blocked = buffer.create(8),
+		CharacterFields = { { IsReady = true, Dist = buffer.create(8) } },
+	},
 	RoundService = setmetatable({
+		ERoundState = { Resting = "Resting" },
+		MakeRoom = function()
+			return true
+		end,
 		IsBossTime = function()
 			return isBoss
 		end,
@@ -246,10 +273,10 @@ local drill = load("src/Game/Server/Services/MissionsService/Kinds/Drill.luau", 
 		end,
 	}, {
 		__index = function(_, key)
-			return if key == "Round" then round else nil
+			return if key == "Round" then round elseif key == "State" then state else nil
 		end,
 	}),
-	DataCore = { Enemies = { ById = { [GOLD] = { Treasure = {} } } } },
+	DataCore = { Enemies = { All = {}, ById = { [GOLD] = { Treasure = {} } } } },
 	TimeCore = setmetatable({}, {
 		__index = function()
 			return clock
@@ -283,12 +310,18 @@ local drill = load("src/Game/Server/Services/MissionsService/Kinds/Drill.luau", 
 			return 1, 1, 1
 		end,
 		GetCount = RealRoundCore.GetCount,
+		GetPool = function()
+			return 1
+		end,
+		Draw = function()
+			return { Id = 1 }
+		end,
 		GetTreasurePot = function()
 			return 300
 		end,
 	},
 	Components = Components,
-	Tags = {},
+	Tags = { Cursed = "Cursed" },
 	EnemyWorld = EnemyWorld,
 	World = World,
 	getCharacterEntityFromPlayer = function(player)
@@ -335,7 +368,9 @@ local drill = load("src/Game/Server/Services/MissionsService/Kinds/Drill.luau", 
 	EEnemiesIds = { GoldZombie = GOLD },
 	EEconomySources = { Event = "Event" },
 	TData = {},
-})
+}
+modules.Raises = load("src/Game/Server/Services/MissionsService/Raises.luau", modules)
+local drill = load("src/Game/Server/Services/MissionsService/Kinds/Drill.luau", modules)
 
 -- ============================== The run
 
@@ -431,7 +466,7 @@ body(16)
 step(4.4)
 check(last("DrillState")[3] == false, "it is not repaired by standing near")
 check(thrown >= 1, "starting again throws nobody")
-check(math.abs(last("DrillState")[1] - share) < 1e-6, "breaking down cost fuel")
+check(last("DrillState")[1] >= share - 1e-6, "breaking down cost fuel")
 check(ward.Pull < 1, "the crowd does not come back to it")
 
 -- Under a boss nothing bites it.
@@ -439,6 +474,44 @@ isBoss = true
 ward.Bite(nil, 1e6)
 step(0.2)
 check(last("DrillState")[3] == false and ward.Pull > 1000, "a boss's time breaks it")
+isBoss = false
+
+-- Standing in its ring fills it, a rest's quiet does not, nor standing outside; and left alone it digs up a few that
+-- pay nothing.
+local function fuelNow(): number
+	step(0.2)
+	return last("DrillState")[1]
+end
+local from = fuelNow()
+step(6)
+local filled = fuelNow() - from
+check(math.abs(filled - 6.2 / 60) < 0.01, `6 s in its ring fill {filled} of it`)
+check(spawned > 0 and spawned <= 5, `{spawned} were dug up`)
+for entity, dugUp in bodies do
+	if type(entity) ~= "string" then continue end
+	check(cursed[entity], "one dug up pays")
+	local away = vector.magnitude(dugUp.Position)
+	check(away < tune.RING and away > 12, "one is dug up out of its ring or under it")
+end
+step(20)
+check(spawned <= 5, "it digs up more than may stand")
+state = "Resting"
+from = fuelNow()
+step(3)
+check(math.abs(fuelNow() - from) < 1e-6, "a rest's quiet fills it")
+state = "Fighting"
+one.Position = Vector3.new(tune.RING + 2, 0, 0)
+from = fuelNow()
+step(3)
+check(math.abs(fuelNow() - from) < 1e-6, "it fills with nobody inside")
+one.Position = Vector3.new(0, 0, 20)
+isBoss = true
+local dug = spawned
+for entity in table.clone(bodies) do
+	if type(entity) == "string" then remove(entity, false) end
+end
+step(12)
+check(spawned == dug, "it digs some up under a boss")
 isBoss = false
 
 -- Filled: it winds up, bursts over its ring, pays, and the far ones live.
@@ -506,6 +579,20 @@ end
 check(feats.CleanDrills == #players, `a clean drill counts for {feats.CleanDrills or 0} of {#players}`)
 drill.Reset()
 
+-- One player who only stands there, and kills nothing: every site is done, in a minute each, his burst taking the
+-- crowd.
+one.Position = Vector3.new(90, 0, 0)
+check(drill.Start(1), "it does not come again")
+step(3.2 + tune.BOOT_SECONDS)
+one.Position = Vector3.new(0, 0, 20)
+local stood = clock
+while drill.IsOn() and clock - stood < 120 do
+	step(0.1)
+end
+check(math.abs(clock - stood - 60 - tune.ERUPT_SECONDS) < 1.5, `standing there takes {clock - stood} s`)
+print(`a site filled by standing alone: {string.format("%.1f", clock - stood)} s`)
+drill.Reset()
+
 -- Under a rock roof: a warning as long as its way in, three places and never one twice, the second far from the first, the third
 -- clear of both their holes in the roof where the map has one; the hole it goes down walled off, and floor again once it has filled.
 isRoofed = true
@@ -555,12 +642,12 @@ check(apart == 40, `the second site was near the first in {40 - apart} runs of 4
 print(`under a roof: the nearest two sites of a run stood {string.format("%.0f", closest)} studs apart`)
 isRoofed = false
 
-print("\nkills a site takes (and how many of its wave's bodies that is):")
+print("\nkills alone a site takes (and how many of its wave's bodies that is):")
 for _, party in { 1, 2, 4 } do
 	local line = {}
 	for _, wave in { 3, 7, 12, 20 } do
-		local bodiesOf = math.floor((6 + 4 * (wave - 1)) * (1 + 0.5 * (party - 1)) + 0.5)
-		local kills = math.ceil(bodiesOf * 1.3 / tune.CELLS) * tune.CELLS
+		local bodiesOf = RealRoundCore.GetCount(wave, party)
+		local kills = math.ceil(bodiesOf * 2.6 / tune.CELLS) * tune.CELLS
 		table.insert(line, `wave {wave}: {kills} ({string.format("%.1f", kills / bodiesOf)} waves)`)
 	end
 	print(`  {party} player{if party > 1 then "s" else ""}: {table.concat(line, "   ")}`)

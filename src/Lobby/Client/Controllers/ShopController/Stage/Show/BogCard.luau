@@ -21,6 +21,7 @@ local COPIED = table.freeze({
 	"sinks",
 	"builtAhead",
 	"brokenFloor",
+	"nearView",
 	"thrownPieces",
 	"motorParts",
 	"burstLayers",

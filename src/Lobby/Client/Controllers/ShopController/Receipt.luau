@@ -16,6 +16,7 @@ local RunService = game:GetService("RunService")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
+local Kept = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Kept)
 local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local GunPicture = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.GunPicture)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
@@ -1068,9 +1069,13 @@ function Receipt.Build(state: Types.TShopState, receipt: Types.TReceipt, actions
 		ZIndex = 3,
 	})
 
+	-- What comes after the landing is built on its turns under the falling card (Kept.Part), a second before the first
+	-- line prints: with it, the frame a receipt opened in was 300 ms on a phone.
 	local rows = table.create(#receipt.Rows)
 	for index, data in receipt.Rows do
-		rows[index] = row(view, data, index)
+		rows[index] = Kept.Part(function(): Frame
+			return row(view, data, index)
+		end)
 	end
 
 	return {
@@ -1102,7 +1107,9 @@ function Receipt.Build(state: Types.TShopState, receipt: Types.TReceipt, actions
 			Size = UDim2.fromScale(1, 1),
 			BackgroundTransparency = 1,
 			ZIndex = 2,
-			Motes.Field(moteTheme, fieldClock, dim),
+			Kept.Part(function()
+				return Motes.Field(moteTheme, fieldClock, dim)
+			end),
 		}),
 		-- Everything else, shrunk about the place's pivot when it is taller than the room.
 		create("Frame")({
@@ -1135,14 +1142,18 @@ function Receipt.Build(state: Types.TShopState, receipt: Types.TReceipt, actions
 			}),
 			rows,
 			card(view),
-			buttons(view, actions),
+			Kept.Part(function(): { Instance }
+				return buttons(view, actions)
+			end),
 			-- Over everything they are thrown off.
 			create("Frame")({
 				Name = "Bursts",
 				Size = UDim2.fromScale(1, 1),
 				BackgroundTransparency = 1,
 				ZIndex = 22,
-				Motes.Bursts(moteTheme, clock, bursts),
+				Kept.Part(function()
+					return Motes.Bursts(moteTheme, clock, bursts)
+				end),
 			}),
 		}),
 	}

@@ -4,14 +4,19 @@
 -- from the speaker's face to the key. The hole is one Frame the target's size wearing a huge UIStroke in the dim's
 -- colour, so the target stays pressable through it. It irises onto the target and back out, never pops, and glides from
 -- one target to the next. Drawing only: its owner says what to light. Stepped on UiClock while it is up.
+-- Point is its light way, for a button explained and never asked for (the first run's lessons): no dim and no call, a
+-- ring closing on the button from near it, an arrow hopping beside it and the squares to the arrow, with the fight going
+-- on behind; Leave lets it go with nothing pressed.
 -- The key never moves on its own: a cap dipping by itself reads as a press the player did not make. Its light breathes
 -- with the ring's, and it moves for a hand (Press, Clear).
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local Workspace = game:GetService("Workspace")
+local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
+local Icons = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Icons)
 local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local Pad = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Pad)
 local TextFit = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TextFit)
@@ -21,6 +26,9 @@ local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClo
 local uiSounds = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.uiSounds)
 
 export type TTarget = GuiObject | () -> Vector3?
+
+-- Where Point's arrow stands by its target.
+export type TSide = "Left" | "Right" | "Under"
 
 -- What is written beside the target.
 export type TCall = {
@@ -42,6 +50,9 @@ export type TCall = {
 export type TSpotlight = {
 	-- Lights `target`, ringed in `color`, `call` beside it.
 	Focus: (target: TTarget, color: Color3, call: TCall?) -> (),
+	-- Points at `target` in `color` with nothing else touched: the arrow on its `side`, pointing at it, clear of `clear`
+	-- px at 1080 beside it (a bar the HUD draws there).
+	Point: (target: TTarget, color: Color3, side: TSide, clear: number?) -> (),
 	-- The squares run from the middle of this GuiObject (the speaker's face) to the target while it is on screen; nil
 	-- hides them.
 	SetLineFrom: (from: GuiObject?) -> (),
@@ -51,6 +62,8 @@ export type TSpotlight = {
 	Press: () -> (),
 	-- The press was taken: the call punched out and a ring thrown off the target, as it irises back out.
 	Clear: () -> (),
+	-- Lets go with nothing pressed (Point's end): it irises out and no more.
+	Leave: () -> (),
 	-- Gone: now, or once its iris is out if it is irising out (Clear).
 	Destroy: () -> (),
 }
@@ -109,6 +122,18 @@ local Tune = table.freeze({
 	ECHO_REACH = 150,
 	ECHO_SECONDS = 0.45,
 	ECHO_RING = 14,
+	-- Point: the ring comes in from this far round the target; the arrow's longer side, its gap to the target at its
+	-- nearest, and how far and how often it hops off.
+	POINT_FROM = 70,
+	ARROW = 84,
+	-- Its ink outline, as a share of the picture's cell.
+	ARROW_OUTLINE = 0.035,
+	ARROW_GAP = 26,
+	ARROW_HOP = 20,
+	ARROW_HOP_HZ = 1.7,
+	-- Point's squares lead the eye there and are gone, since they cross the fight: up this long, then faded over this.
+	POINT_LINE = 1.3,
+	POINT_LINE_FADE = 0.35,
 	STROKE = 6000,
 	-- A target lost for less than this keeps its hole: a FadeGroup hides its content for a frame as it moves it out of
 	-- its CanvasGroup (the HUD's kept column at the end of its fade in), and one frame of goal 0 flung the iris open
@@ -417,6 +442,17 @@ function Spotlight.New(order: number): TSpotlight
 	ringStroke.LineJoinMode = Enum.LineJoinMode.Miter
 	ringStroke.Parent = ring
 
+	-- Point's ring wears an ink edge, as its arrow does.
+	local ringInk = Instance.new("Frame")
+	ringInk.Name = "RingInk"
+	ringInk.BackgroundTransparency = 1
+	ringInk.Visible = false
+	ringInk.Parent = screen
+	local ringInkStroke = Instance.new("UIStroke")
+	ringInkStroke.Color = Theme.Palette.Ink
+	ringInkStroke.LineJoinMode = Enum.LineJoinMode.Miter
+	ringInkStroke.Parent = ringInk
+
 	local echo = Instance.new("Frame")
 	echo.Name = "Echo"
 	echo.BackgroundTransparency = 1
@@ -455,11 +491,38 @@ function Spotlight.New(order: number): TSpotlight
 		return call, tint, alpha, dip, glow, size
 	end)
 
+	-- Point's arrow: the icons' own, its left the right one mirrored so its light stays above. Ink copies round it are its
+	-- outline: with nothing dimmed it stands on a bright sky as often as on a dark cave, and bare it was lost on the sky.
+	local arrow = Instance.new("Frame")
+	arrow.Name = "Arrow"
+	arrow.AnchorPoint = Vector2.new(0.5, 0.5)
+	arrow.BackgroundTransparency = 1
+	arrow.ZIndex = 3
+	arrow.Visible = false
+	local arrowPictures: { ImageLabel } = {}
+	for index = 0, 8 do
+		local turn = index * math.pi / 4
+		local off = if index < 8 then Vector2.new(math.cos(turn), math.sin(turn)) * Tune.ARROW_OUTLINE else Vector2.zero
+		local picture = Components.Picture(EIcons.Arrow, {
+			Position = UDim2.fromScale(off.X, off.Y),
+			Size = UDim2.fromScale(1, 1),
+			ImageColor3 = Theme.Palette.Ink,
+			ZIndex = if index < 8 then 1 else 2,
+		})
+		picture.Parent = arrow
+		table.insert(arrowPictures, picture)
+	end
+	local arrowFace = arrowPictures[#arrowPictures]
+	arrow.Parent = screen
+
 	-- The squares, how many are out, and the size and colour they all wear.
 	local color = WHITE
 	local dots: { Frame } = {}
 	local dotFades: { number } = {}
 	local dotsOut, dotSide, dotColor = 0, 0, WHITE
+	-- The ink round each square: Point's, over whatever the fight is. A stroke, since a Frame's border does not fade with it.
+	local dotInks: { UIStroke } = {}
+	local isDotInked = false
 	local function dotAt(index: number): Frame
 		local existing = dots[index]
 		if existing then return existing end
@@ -471,10 +534,22 @@ function Spotlight.New(order: number): TSpotlight
 		dot.Visible = false
 		dot.Size = UDim2.fromOffset(dotSide, dotSide)
 		dot.BackgroundColor3 = dotColor
+		local ink = Instance.new("UIStroke")
+		ink.Color = Theme.Palette.Ink
+		ink.LineJoinMode = Enum.LineJoinMode.Miter
+		ink.Enabled = isDotInked
+		ink.Parent = dot
 		dot.Parent = screen
 		dots[index] = dot
+		dotInks[index] = ink
 		dotFades[index] = 0
 		return dot
+	end
+	local function inkDots(isInked: boolean)
+		isDotInked = isInked
+		for _, ink in dotInks do
+			ink.Enabled = isInked
+		end
 	end
 	local function showDots(count: number)
 		for index = math.min(count, dotsOut) + 1, math.max(count, dotsOut) do
@@ -500,7 +575,8 @@ function Spotlight.New(order: number): TSpotlight
 		half: Vector2,
 		isUnder: boolean,
 		unit: number,
-		at: number
+		at: number,
+		strength: number
 	): number
 		local start = face.AbsolutePosition - origin.AbsolutePosition
 		start += Vector2.new(face.AbsoluteSize.X / 2, if isUnder then face.AbsoluteSize.Y else 0)
@@ -523,7 +599,7 @@ function Spotlight.New(order: number): TSpotlight
 				else bend + direction * (distance - rise)
 			-- In twentieths, so the squares along the middle write nothing.
 			local solid = math.min(distance / fadeIn, (reach - distance) / fadeOut, 1)
-			local fade = math.round((1 - solid) * 20) / 20
+			local fade = math.round((1 - solid * strength) * 20) / 20
 			distance += gap
 			count += 1
 			local dot = dotAt(count)
@@ -531,6 +607,7 @@ function Spotlight.New(order: number): TSpotlight
 			if dotFades[count] ~= fade then
 				dotFades[count] = fade
 				dot.BackgroundTransparency = fade
+				dotInks[count].Transparency = fade
 			end
 		end
 
@@ -538,6 +615,9 @@ function Spotlight.New(order: number): TSpotlight
 	end
 
 	local target: TTarget? = nil
+	-- Pointing (Point), and where the arrow stands; nil under a story's light.
+	local side: TSide? = nil
+	local pointedAt, pointClear = 0, 0
 	local lineFrom: GuiObject? = nil
 	local iris = spring(Tune.IRIS_HZ, Tune.IRIS_DAMPING)
 	local urgent = spring(Tune.URGENT_HZ, Tune.URGENT_DAMPING)
@@ -591,6 +671,10 @@ function Spotlight.New(order: number): TSpotlight
 		local share = math.clamp(iris.X, 0, 1.1)
 		local openPosition = if isGliding then glidePosition else -viewport * 0.1
 		local openSize = if isGliding then glideSize else viewport * 1.2
+		if side and not isGliding then
+			local from = Vector2.one * Tune.POINT_FROM * unit
+			openPosition, openSize = tightPosition - from, tightSize + from * 2
+		end
 		local position = openPosition:Lerp(tightPosition, share)
 		local size = openSize:Lerp(tightSize, share)
 		drawnPosition, drawnSize = position, size
@@ -601,12 +685,28 @@ function Spotlight.New(order: number): TSpotlight
 		local boxPosition = UDim2.fromOffset(math.round(position.X - grow), math.round(position.Y - grow))
 		local boxSize = UDim2.fromOffset(math.round(size.X + grow * 2), math.round(size.Y + grow * 2))
 		hole.Position, hole.Size = boxPosition, boxSize
+		if side then
+			-- Whole inside the screen, for a button along its edge.
+			local inset = math.ceil(Tune.RING * unit)
+			local least = Vector2.new(inset, inset)
+			local from = Vector2.new(boxPosition.X.Offset, boxPosition.Y.Offset)
+			local to = (from + Vector2.new(boxSize.X.Offset, boxSize.Y.Offset)):Min(viewport - least)
+			from = from:Max(least)
+			boxPosition, boxSize = UDim2.fromOffset(from.X, from.Y), UDim2.fromOffset(to.X - from.X, to.Y - from.Y)
+		end
 		ring.Position, ring.Size = boxPosition, boxSize
 		local dimShare = if isGliding then 1 else math.clamp(share, 0, 1)
-		dim.Transparency = 1 - (1 - Tune.DIM_TRANSPARENCY) * dimShare
+		dim.Transparency = if side then 1 else 1 - (1 - Tune.DIM_TRANSPARENCY) * dimShare
 		ringStroke.Color = color:Lerp(WHITE, pulse * 0.5)
 		ringStroke.Thickness = math.max(2, math.round(Tune.RING * unit * scale))
 		ringStroke.Transparency = 1 - math.clamp(share, 0, 1)
+		if side then
+			local ink = math.max(1, math.round(Tune.RING * unit * 0.6))
+			ringInk.Position = boxPosition - UDim2.fromOffset(-ink, -ink)
+			ringInk.Size = boxSize - UDim2.fromOffset(ink * 2, ink * 2)
+			ringInkStroke.Thickness = ringStroke.Thickness + ink * 2
+			ringInkStroke.Transparency = ringStroke.Transparency
+		end
 
 		-- The call lands with the iris; taken, it punches out and shrinks away while the iris opens.
 		local taken = clock - takenAt
@@ -666,18 +766,42 @@ function Spotlight.New(order: number): TSpotlight
 			echoStroke.Transparency = thrown ^ 1.5
 		end
 
+		-- The arrow, hopping at the target; it grows in with the ring and shrinks out with it.
+		if side then
+			local hop = Tune.ARROW_GAP + Tune.ARROW_HOP * math.abs(math.sin(clock * Tune.ARROW_HOP_HZ * math.pi))
+			local out = (Tune.ARROW / 2 + hop + pointClear) * unit
+			local middle = tightPosition + tightSize / 2
+			local spot = if side == "Under"
+				then Vector2.new(middle.X, tightPosition.Y + tightSize.Y + out)
+				elseif side == "Left" then Vector2.new(tightPosition.X - out, middle.Y)
+				else Vector2.new(tightPosition.X + tightSize.X + out, middle.Y)
+			local long = Components.PictureBox(Tune.ARROW * unit * share).X.Offset
+			arrow.Position = UDim2.fromOffset(math.round(spot.X), math.round(spot.Y))
+			arrow.Size = UDim2.fromOffset(long, long)
+			arrowFace.ImageColor3 = color:Lerp(WHITE, 0.2 * pulse)
+			arrow.Visible = long > 2
+		end
+
 		-- To the key (the target with none), once the iris is nearly closed.
 		local count = 0
 		local face = lineFrom
 		if face and face.Parent and face.AbsoluteSize.X > 0 and share > 0.6 then
 			local to, half = position + size / 2, size / 2
+			if side then
+				half = arrow.AbsoluteSize / 2
+				to = arrow.AbsolutePosition - originAt + half
+			end
 			if callAt.Visible then
 				local cap = if capAt.Visible then capAt else callAt
 				half = cap.AbsoluteSize / 2
 				to = cap.AbsolutePosition - originAt + half
 			end
-			-- A call over a button at the screen's foot is under the face.
-			count = marchDots(face, to, half, call ~= nil and call.IsAbove == true, unit, clock)
+			-- A call over a button at the screen's foot is under the face, unless the face stands under the button.
+			local isUnder = call ~= nil and call.IsAbove == true and face.AbsolutePosition.Y - originAt.Y < position.Y
+			local strength = if side
+				then math.clamp(1 - (clock - pointedAt - Tune.POINT_LINE) / Tune.POINT_LINE_FADE, 0, 1)
+				else 1
+			if strength > 0 then count = marchDots(face, to, half, isUnder, unit, clock, strength) end
 		end
 		showDots(count)
 
@@ -707,28 +831,53 @@ function Spotlight.New(order: number): TSpotlight
 
 	screen.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
 
+	local function focus(next: TTarget, nextColor: Color3, nextCall: TCall?)
+		local wasShown = target ~= nil and not isLeaving
+		if wasShown and next ~= target and iris.X > 0.5 then
+			isGliding = true
+			glidePosition, glideSize = drawnPosition, drawnSize
+			iris.X, iris.V = 0, 0
+		elseif not wasShown then
+			isGliding = false
+			iris.X, iris.V = 0, 0
+			urgent.X, urgent.V, urgent.Goal = 0, 0, 0
+			takenAt = -math.huge
+			-- Pointing, whoever speaks is heard and no more.
+			if not side then uiSounds.Play("Open") end
+		end
+		target = next
+		color = nextColor
+		shown(nextCall)
+		callColor(nextColor)
+		isLeaving = false
+		iris.Hz, iris.Damping = Tune.IRIS_HZ, Tune.IRIS_DAMPING
+		iris.Goal = 1
+		wake()
+	end
+
 	return {
 		Focus = function(next: TTarget, nextColor: Color3, nextCall: TCall?)
-			local wasShown = target ~= nil and not isLeaving
-			if wasShown and next ~= target and iris.X > 0.5 then
-				isGliding = true
-				glidePosition, glideSize = drawnPosition, drawnSize
-				iris.X, iris.V = 0, 0
-			elseif not wasShown then
-				isGliding = false
-				iris.X, iris.V = 0, 0
-				urgent.X, urgent.V, urgent.Goal = 0, 0, 0
-				takenAt = -math.huge
-				uiSounds.Play("Open")
+			side = nil
+			hole.Visible, arrow.Visible, ringInk.Visible = true, false, false
+			inkDots(false)
+			focus(next, nextColor, nextCall)
+		end,
+		Point = function(next: TTarget, nextColor: Color3, nextSide: TSide, clear: number?)
+			side = nextSide
+			pointedAt, pointClear = clock, clear or 0
+			hole.Visible, ringInk.Visible = false, true
+			inkDots(true)
+			-- One picture for every side, turned: the icons' ArrowUp is another shape, and read as another arrow.
+			arrow.Rotation = if nextSide == "Under" then -90 else 0
+			local picture = Icons.Pictures[EIcons.Arrow]
+			local cell = Icons.PICTURE_CELL_SIZE
+			local isMirrored = nextSide == "Right"
+			for _, label in arrowPictures do
+				label.Image = picture.Image
+				label.ImageRectOffset = picture.Offset + (if isMirrored then Vector2.new(cell.X, 0) else Vector2.zero)
+				label.ImageRectSize = if isMirrored then Vector2.new(-cell.X, cell.Y) else cell
 			end
-			target = next
-			color = nextColor
-			shown(nextCall)
-			callColor(nextColor)
-			isLeaving = false
-			iris.Hz, iris.Damping = Tune.IRIS_HZ, Tune.IRIS_DAMPING
-			iris.Goal = 1
-			wake()
+			focus(next, nextColor, nil)
 		end,
 		SetLineFrom = function(from: GuiObject?)
 			lineFrom = from
@@ -747,6 +896,14 @@ function Spotlight.New(order: number): TSpotlight
 			pressedAt, takenAt = clock, clock
 			iris.Hz, iris.Damping = Tune.LEAVE_HZ, Tune.LEAVE_DAMPING
 			-- Its urgency stays through it (Focus takes it off): eased down here, a loud call shrank under its own punch.
+			iris.Goal = 0
+			wake()
+		end,
+		Leave = function()
+			if not target or isLeaving then return end
+			isGliding = false
+			isLeaving = true
+			iris.Hz, iris.Damping = Tune.IRIS_HZ, Tune.LEAVE_DAMPING
 			iris.Goal = 0
 			wake()
 		end,

@@ -115,6 +115,7 @@ local function build(extra: Instance): string
 	prompt.Name = "FreeRewards"
 	prompt.HoldDuration = 0
 	prompt.Style = Enum.ProximityPromptStyle.Custom
+	prompt.KeyboardKeyCode = Enum.KeyCode.F
 	prompt.ActionText = "Free Rewards"
 	prompt.ObjectText = "SCAR + Gems"
 

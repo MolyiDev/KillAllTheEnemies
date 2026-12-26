@@ -24,7 +24,7 @@ play, and keep segments current):
 
 | Segment | Who | Offers |
 | --- | --- | --- |
-| Never paid | no Robux purchase | the Starter Pack (built 2026-12-21: 99 R$, an AK-47, the Mini GOOBER, 6,000 Gems, 3 spins, 3 brews and an outfit slot: the tutorial gives the UZI, so its Revolver was worth nothing by then; the lobby's badge, 5 days from the first lobby after their first match); the cheapest revive; nothing else unasked |
+| Never paid | no Robux purchase | the Starter Pack (built 2026-12-21: 99 R$, an AK-47, the Mini GOOBER, 6,000 Gems, 3 spins, 3 brews and an outfit slot: the tutorial gives a tier 1 gun (the Revolver since 2026-12-26), so the one it held was worth nothing by then; the lobby's badge, 5 days from the first lobby after their first match); the cheapest revive; nothing else unasked |
 | Paid once | one purchase | a bundle a day on the lobby's badge once the Starter Pack is held or over (built 2026-12-21: Architecture.md, "The Starter Pack's five days"); a second, better-value pack a few days later; the revive at its normal price |
 | Regular | a purchase every week or two | bundles a tier up from their usual, a season of looks, the VIP pass (exists) if not owned |
 | Big spender (top few %) | most Robux over 30 days | the exclusive and the biggest (limited cosmetics, the champions' things): uniqueness over discounts, as the research says whales buy |

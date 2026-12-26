@@ -54,10 +54,20 @@ local state: Types.TDailyScreenState = {
 }
 
 local stir = UiClock.Motion(state.Now)
+-- Asked for ahead of its opening (Prepare), and whether every piece of its first page is there.
+local isAsked = source(false)
+local isBuilt = false
 
 -- Whether the screen is up. Reads a vide source, so a view that calls it follows it.
 function DailyController.IsOpen(): boolean
 	return state.IsOpen()
+end
+
+-- Builds the screen for an opening nobody pressed for, a piece a frame; true once it is all there. Built whole in the
+-- frame it opened, it was a freeze of 0.46 s on a phone as the player came in.
+function DailyController.Prepare(): boolean
+	if not isBuilt and not vide.untrack(isAsked) then isAsked(true) end
+	return isBuilt
 end
 
 -- How many things wait on the screen: today's reward and each free spin left. Reads vide sources.
@@ -218,65 +228,92 @@ DailyController.OnStart = function()
 		end,
 		Root = GamepadController.RootOf("Daily"),
 	})
-	Kept.Mount(function()
-		vide.effect(function()
-			if DailyRewardsController.ClaimsShown() == 0 then return end
-			vide.untrack(moveOnToSpin)
-		end)
+	Kept.Mount(
+		function()
+			vide.effect(function()
+				if DailyRewardsController.ClaimsShown() == 0 then return end
+				vide.untrack(moveOnToSpin)
+			end)
 
-		local morph = Shell.Morph(state)
-		local spinShape = SpinsController.BuildShape()
-		local spinPanel = vide.derive(function(): Vector2
-			local shape = spinShape()
-			return Vector2.new(shape.Top, shape.Height)
-		end)
-		local top = Shell.Top(morph, spinPanel)
-		local rewardsPage, rewardsFlights =
-			DailyRewardsController.BuildPage(Shell.Lift(top, DAILY, DailyRewardsController.IsShown))
-		local spinsPage, spinsFlights, shake =
-			SpinsController.BuildPage(Shell.Lift(top, SPIN, SpinsController.IsShown), spinShape)
-		local back, middle, front = Shell.Build(state, actions, {
-			Day = DailyRewardsController.Day,
-			HasSlipped = DailyRewardsController.HasSlipped,
-			FreePerDay = SpinsController.FreePerDay,
-			IsWaiting = isWaiting,
-			IsSpinning = SpinsController.IsSpinning,
-			Shake = shake,
-			SpinShape = spinPanel,
-		}, morph, top, { rewardsPage, spinsPage })
-		-- Drawn only while it is up, still leaving, or a reward's Gems are still in the air: shut, it costs nothing.
-		local isDrawn = vide.derive(function(): boolean
-			return state.IsOpen()
-				or state.Now() - state.ToggledAt() < Shell.LEAVE_SECONDS
-				or DailyRewardsController.IsPayingOut()
-		end)
+			local morph = Shell.Morph(state)
+			local spinShape = SpinsController.BuildShape()
+			local spinPanel = vide.derive(function(): Vector2
+				local shape = spinShape()
+				return Vector2.new(shape.Top, shape.Height)
+			end)
+			local top = Shell.Top(morph, spinPanel)
+			-- Each page on a turn of its own, the rewards' cards on theirs after them.
+			local rewardsFlights = source(nil :: Instance?)
+			local spinsFlights = source(nil :: Instance?)
+			local spinsShake = source(nil :: (() -> number)?)
+			local rewardsPage = Kept.Part(function(): Frame
+				local page, flights =
+					DailyRewardsController.BuildPage(Shell.Lift(top, DAILY, DailyRewardsController.IsShown))
+				rewardsFlights(flights)
+				-- Behind its cards in the line.
+				local isLast = Kept.InTurn()
+				vide.effect(function()
+					isBuilt = isLast()
+				end)
+				return page
+			end)
+			local spinsPage = Kept.Part(function(): Frame
+				local page, flights, shake =
+					SpinsController.BuildPage(Shell.Lift(top, SPIN, SpinsController.IsShown), spinShape)
+				spinsFlights(flights)
+				spinsShake(shake)
+				return page
+			end)
+			local back, middle, front = Shell.Build(state, actions, {
+				Day = DailyRewardsController.Day,
+				HasSlipped = DailyRewardsController.HasSlipped,
+				FreePerDay = SpinsController.FreePerDay,
+				IsWaiting = isWaiting,
+				IsSpinning = SpinsController.IsSpinning,
+				Shake = function(): number
+					local shake = spinsShake()
+					return if shake then shake() else 0
+				end,
+				SpinShape = spinPanel,
+			}, morph, top, { rewardsPage, spinsPage })
+			-- Drawn only while it is up, still leaving, or a reward's Gems are still in the air: shut, it costs nothing.
+			local isDrawn = vide.derive(function(): boolean
+				return state.IsOpen()
+					or state.Now() - state.ToggledAt() < Shell.LEAVE_SECONDS
+					or DailyRewardsController.IsPayingOut()
+			end)
 
-		-- One full-screen layer each, stacked by ZIndex (siblings drawn by ZIndex, not by order): the dim and the panel,
-		-- the pages on it, the header over them, the flights over all.
-		local function layer(name: string, zIndex: number, children: { Instance }): Frame
-			return create("Frame")({
-				Name = name,
-				Size = UDim2.fromScale(1, 1),
-				BackgroundTransparency = 1,
-				ZIndex = zIndex,
-				children,
+			-- One full-screen layer each, stacked by ZIndex (siblings drawn by ZIndex, not by order): the dim and the panel,
+			-- the pages on it, the header over them, the flights over all.
+			local function layer(name: string, zIndex: number, children: { Instance }): Frame
+				return create("Frame")({
+					Name = name,
+					Size = UDim2.fromScale(1, 1),
+					BackgroundTransparency = 1,
+					ZIndex = zIndex,
+					children,
+				})
+			end
+
+			return create("ScreenGui")({
+				Name = "Daily",
+				ResetOnSpawn = false,
+				IgnoreGuiInset = true,
+				ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets,
+				ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+				DisplayOrder = Tune.DISPLAY_ORDER,
+				Enabled = isDrawn,
+				layer("Back", 1, back),
+				layer("Pages", 2, middle),
+				layer("Front", 3, front),
+				layer("Flights", 4, { spinsFlights, rewardsFlights }),
 			})
+		end,
+		LocalPlayer:WaitForChild("PlayerGui"),
+		function(): boolean
+			return state.IsOpen() or isAsked()
 		end
-
-		return create("ScreenGui")({
-			Name = "Daily",
-			ResetOnSpawn = false,
-			IgnoreGuiInset = true,
-			ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets,
-			ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
-			DisplayOrder = Tune.DISPLAY_ORDER,
-			Enabled = isDrawn,
-			layer("Back", 1, back),
-			layer("Pages", 2, middle),
-			layer("Front", 3, front),
-			layer("Flights", 4, { spinsFlights, rewardsFlights }),
-		})
-	end, LocalPlayer:WaitForChild("PlayerGui"), state.IsOpen)
+	)
 
 	local camera = Workspace.CurrentCamera
 	camera:GetPropertyChangedSignal("ViewportSize"):Connect(updateScale)

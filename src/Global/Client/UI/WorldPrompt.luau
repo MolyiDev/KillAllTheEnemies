@@ -16,6 +16,7 @@ local Workspace = game:GetService("Workspace")
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(script.Parent.Components)
+local GunPicture = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.GunPicture)
 local Hand = require(script.Parent.Hand)
 local Lettered = require(script.Parent.Lettered)
 local Motion = require(script.Parent.Motion)
@@ -28,6 +29,7 @@ local WorldWords = require(script.Parent.WorldWords)
 local frameLabel = require(script.Parent.Parent.Utils.frameLabel)
 local uiSounds = require(script.Parent.Parent.Utils.uiSounds)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
+local TData = require(ReplicatedStorage.Types.TData)
 
 local create = vide.create
 local derive = vide.derive
@@ -62,6 +64,9 @@ export type TTimeline = {
 export type TSpec = {
 	Title: string | () -> string,
 	Sub: string | () -> string,
+	-- A currency's picture (an EIcons name, or "Robux") before the words under the title, in its word's place: "250"
+	-- after a coin.
+	SubLead: string?,
 	-- When its words last changed (they slide in again then); nil: they never do.
 	ChangedAt: (() -> number)?,
 	-- A price on its far end, in the world's lettering after `PriceLead` (an EIcons picture), in PriceRoom px kept for it
@@ -72,6 +77,8 @@ export type TSpec = {
 	Key: Enum.KeyCode,
 	PadKey: Enum.KeyCode,
 	Picture: string?,
+	-- A weapon in the picture's place, in its own box.
+	Gun: (() -> TData.TGun?)?,
 	WordsWidth: number,
 	Hold: (isHeld: boolean) -> (),
 }
@@ -83,11 +90,13 @@ export type TSpec = {
 -- reach is measured from, which need not be the thing's middle (a turret's seat). `MinWords` is the least room its
 -- words take (px at 1080): a prompt whose words change while it shows (the stall's one BUY, gliding from good to good)
 -- gives the widest it will say, so the plate never changes size.
+-- `SubLead` is a currency's picture (an EIcons name, or "Robux") before its ObjectText, which is then the number alone.
 -- `PriceRoom` keeps room on its far end for a price (WorldPrompt.SetPrice; the stall's goods'), after `PriceLead`.
 export type TPlacement = {
 	Around: number,
 	Centre: Vector3?,
 	MinWords: number?,
+	SubLead: string?,
 	PriceRoom: number?,
 	PriceLead: string?,
 }
@@ -99,6 +108,8 @@ local WorldPrompt = {}
 
 -- Each prompt's price on its plate (SetPrice), kept while the prompt is.
 local prices: { [ProximityPrompt]: (TPrice?) -> TPrice? } = setmetatable({}, { __mode = "k" }) :: any
+-- The weapon each prompt gives (SetGun), the same way.
+local guns: { [ProximityPrompt]: (TData.TGun?) -> TData.TGun? } = setmetatable({}, { __mode = "k" }) :: any
 
 local WHITE = Palette.White
 local GOLD = Palette.Gold
@@ -126,13 +137,26 @@ local Layout = table.freeze({
 	TITLE_Y = 36,
 	SUB = 25,
 	SUB_Y = 73,
+	-- The picture before the words under the title: its longer side (Roblox's own mark's, a solid shape, less), its
+	-- middle past the words' edge, and how far it moves them over.
+	SUB_LEAD = 28,
+	SUB_MARK = 24,
+	SUB_LEAD_X = 14,
+	SUB_LEAD_ROOM = 34,
 	-- The picture hangs off the far end: this much of it over the words' room, its middle this far out and up.
 	PICTURE = 104,
 	PICTURE_OVER = 30,
 	PICTURE_OUT = 6,
 	PICTURE_UP = 6,
-	-- A price on its far end: letters PRICE px.
+	-- A weapon in its place: its box, of GunPicture.FIT's shape, hung and placed the same way.
+	GUN = Vector2.new(210, 110),
+	GUN_OVER = 50,
+	GUN_OUT = 26,
+	-- A price on its far end: letters PRICE px, its lead picture PRICE_LEAD of them wide with its gap and air, each
+	-- digit PRICE_DIGIT.
 	PRICE = 40,
+	PRICE_LEAD = 1.6,
+	PRICE_DIGIT = 0.66,
 	-- DarkPlate's corner, which the fuse and the echoes keep.
 	CORNER = 5,
 	-- The fade group's room round the plate, for its echoes, its thump and its sparks.
@@ -144,8 +168,10 @@ local Layout = table.freeze({
 	ADVANCE = 0.72,
 })
 
--- A price's letters, for whoever keeps room for one (TPlacement.PriceRoom).
-WorldPrompt.PRICE_TEXT = Layout.PRICE
+-- The room a price of `digits` characters takes after its lead picture (TPlacement.PriceRoom).
+function WorldPrompt.PriceRoom(digits: number): number
+	return math.ceil(Layout.PRICE * (Layout.PRICE_LEAD + digits * Layout.PRICE_DIGIT))
+end
 
 local Timing = table.freeze({
 	-- Arrival: the plate grows in from 0.6 and fades in; the key, the words and the picture follow it.
@@ -255,12 +281,15 @@ local function measure(params: GetTextBoundsParams, text: string, size: number, 
 	return if ok then bounds.X else (utf8.len(text) or #text) * size * Layout.ADVANCE
 end
 
--- How wide `title` and `sub` are drawn at the plate's sizes. Yields.
-function WorldPrompt.Measure(title: string, sub: string): number
+-- How wide `title` and `sub` (after its picture when `hasSubLead`) are drawn at the plate's sizes. Yields.
+function WorldPrompt.Measure(title: string, sub: string, hasSubLead: boolean?): number
 	local params = Instance.new("GetTextBoundsParams")
 	params.Width = 100000
 	local titleWidth = measure(params, title, Layout.TITLE, Font.Display)
 	local subWidth = measure(params, sub, Layout.SUB, Font.Display)
+	if hasSubLead and sub ~= "" then
+		subWidth += Layout.SUB_LEAD_ROOM
+	end
 	params:Destroy()
 	return math.ceil(math.max(titleWidth, subWidth))
 end
@@ -604,8 +633,7 @@ local function keyCap(spec: TSpec, lit: () -> number, scale: () -> number, props
 	})
 end
 
--- A line of the prompt's words (`line`: Text, Size, Font, Color, Y, Width, Delay), sliding in from the left `Delay`
--- after the plate arrives.
+-- How far in a line of the prompt's words is (0 to 1), from `Delay` after the plate arrives or its words last changed.
 local function arrivalOf(tl: TTimeline, line): () -> number
 	local changedAt = line.ChangedAt
 	return derive(function(): number
@@ -615,31 +643,60 @@ local function arrivalOf(tl: TTimeline, line): () -> number
 	end)
 end
 
-local function words(tl: TTimeline, line): TextLabel
+-- A line of the prompt's words (`line`: Text, Size, Font, Color, Y, Width, Delay, and Lead, a picture before them),
+-- sliding in from the left as it arrives.
+local function words(tl: TTimeline, line): { Instance }
 	local arrived = arrivalOf(tl, line)
+	local lead = line.Lead
+	local leadRoom = if lead then Layout.SUB_LEAD_ROOM else 0
+	local function slide(): number
+		return -20 * (1 - Motion.Decelerate(arrived()))
+	end
+	local function faded(): number
+		return 1 - Motion.Out(math.min(arrived() / 0.6, 1))
+	end
+	local function said(): string
+		local text = line.Text
+		return if type(text) == "function" then text() else text
+	end
 
-	return create("TextLabel")({
+	local label = create("TextLabel")({
 		AnchorPoint = Vector2.new(0, 0.5),
 		Position = function()
-			return UDim2.fromOffset(Layout.WORDS_LEFT - 20 * (1 - Motion.Decelerate(arrived())), line.Y)
+			return UDim2.fromOffset(Layout.WORDS_LEFT + leadRoom + slide(), line.Y)
 		end,
-		Size = UDim2.fromOffset(line.Width, line.Size),
+		Size = UDim2.fromOffset(line.Width - leadRoom, line.Size),
 		BackgroundTransparency = 1,
 		FontFace = line.Font,
 		TextSize = line.Size,
 		TextColor3 = line.Color,
 		TextXAlignment = Enum.TextXAlignment.Left,
-		TextTransparency = function()
-			return 1 - Motion.Out(math.min(arrived() / 0.6, 1))
-		end,
+		TextTransparency = faded,
 		-- Translated here, as Measure measured it: the engine's own translation would draw words of another width.
 		AutoLocalize = false,
 		Text = function(): string
-			local text = line.Text
-			return Translate.T(if type(text) == "function" then text() else text)
+			return Translate.T(said())
 		end,
 		ZIndex = 10,
 	})
+	if not lead then return { label } end
+
+	return {
+		label,
+		Components.Mark(lead, if Components.IsFlatMark(lead) then Layout.SUB_MARK else Layout.SUB_LEAD, WHITE, {
+			Name = "Lead",
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = function()
+				return UDim2.fromOffset(Layout.WORDS_LEFT + Layout.SUB_LEAD_X + slide(), line.Y)
+			end,
+			ImageTransparency = faded,
+			-- Never a coin with no number (a boss's chest is free to its player).
+			Visible = function(): boolean
+				return said() ~= ""
+			end,
+			ZIndex = 10,
+		}),
+	}
 end
 
 -- The prompt's action lettered (`line` as words' less Font, Color as its colour, its Y a number or a function of the
@@ -762,12 +819,6 @@ local function heads(fill: () -> number, isFront: () -> boolean): Frame
 	})
 end
 
--- The plate drawn from `tl`: grows in with its pieces one after another and one echo; waits still but for a sheen now
--- and then (the key only answers the hand); a hold presses it in, lights the key gold and runs two gold fronts from the
--- key along its top and bottom edges to meet at the far end, a charge filling the face behind them, sparks off the
--- fronts, a pulse on each tick and a tremble over the last part; let go short, it drains back; gone through, it
--- flashes, thumps, throws an echo and a burst of sparks, punches the key and the picture, and the brackets close round
--- it. Make it inside a vide root.
 -- The price on a plate's far end, `width` by `height`, slamming in with the plate and as it changes.
 local function priceWords(spec: TSpec, width: number, height: number, tl: TTimeline): Frame
 	local price = spec.Price :: () -> TPrice?
@@ -794,10 +845,22 @@ local function priceWords(spec: TSpec, width: number, height: number, tl: TTimel
 	return lettered.Root
 end
 
+-- The room what it gives takes on the plate's far end, past the words.
+local function pictureRoomOf(hasPicture: boolean, hasGun: boolean): number
+	if hasGun then return Layout.GUN.X - Layout.GUN_OVER end
+	return if hasPicture then Layout.PICTURE - Layout.PICTURE_OVER else 0
+end
+
+-- The plate drawn from `tl`: grows in with its pieces one after another and one echo; waits still but for a sheen now
+-- and then (the key only answers the hand); a hold presses it in, lights the key gold and runs two gold fronts from the
+-- key along its top and bottom edges to meet at the far end, a charge filling the face behind them, sparks off the
+-- fronts, a pulse on each tick and a tremble over the last part; let go short, it drains back; gone through, it
+-- flashes, thumps, throws an echo and a burst of sparks, punches the key and the picture, and the brackets close round
+-- it. Make it inside a vide root.
 function WorldPrompt.Plate(spec: TSpec, tl: TTimeline): TextButton
 	local now = tl.Now
 	local height = Layout.HEIGHT
-	local pictureRoom = if spec.Picture then Layout.PICTURE - Layout.PICTURE_OVER else 0
+	local pictureRoom = pictureRoomOf(spec.Picture ~= nil, spec.Gun ~= nil)
 	local priceRoom = if spec.Price then spec.PriceRoom or 0 else 0
 	local width = Layout.WORDS_LEFT + spec.WordsWidth + Layout.WORDS_RIGHT + pictureRoom + priceRoom
 	local hand = Hand.React("Operate")
@@ -826,6 +889,12 @@ function WorldPrompt.Plate(spec: TSpec, tl: TTimeline): TextButton
 	end)
 	local flash = derive(function(): number
 		return flashOf(now(), tl.DoneAt(), Timing.FLASH)
+	end)
+	-- What it gives comes in last, swells with the charge and is punched as the prompt goes through.
+	local pictureScale = derive(function(): number
+		local t = now()
+		local swell = if isCharging(tl, t) then fill() else 0
+		return arriveOf(tl, t, 0, 0.14, 0.32) * (1 + 0.1 * swell) * (1 + 0.28 * punchOf(t, tl.DoneAt(), 0.36))
 	end)
 
 	local body = create("Frame")({
@@ -936,6 +1005,7 @@ function WorldPrompt.Plate(spec: TSpec, tl: TTimeline): TextButton
 		}),
 		words(tl, {
 			Text = spec.Sub,
+			Lead = spec.SubLead,
 			ChangedAt = spec.ChangedAt,
 			Size = Layout.SUB,
 			Font = Font.Display,
@@ -944,8 +1014,21 @@ function WorldPrompt.Plate(spec: TSpec, tl: TTimeline): TextButton
 			Width = spec.WordsWidth,
 			Delay = 0.15,
 		}),
-		if spec.Picture
-			then Components.Picture(spec.Picture, {
+		if spec.Gun
+			then GunPicture.Gun(spec.Gun, {
+				Fit = GunPicture.FIT,
+				Lean = GunPicture.FIT_LEAN,
+				Even = true,
+				Rim = GunPicture.DARK_RIM,
+			}, {
+				Name = "Gun",
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = UDim2.fromOffset(width - Layout.GUN.X / 2 + Layout.GUN_OUT, height / 2 - Layout.PICTURE_UP),
+				Size = UDim2.fromOffset(Layout.GUN.X, Layout.GUN.Y),
+				ZIndex = 11,
+				create("UIScale")({ Scale = pictureScale }),
+			})
+			elseif spec.Picture then Components.Picture(spec.Picture, {
 				Name = "Picture",
 				AnchorPoint = Vector2.new(0.5, 0.5),
 				Position = UDim2.fromOffset(
@@ -954,15 +1037,7 @@ function WorldPrompt.Plate(spec: TSpec, tl: TTimeline): TextButton
 				),
 				Size = UDim2.fromOffset(Layout.PICTURE, Layout.PICTURE),
 				ZIndex = 11,
-				create("UIScale")({
-					Scale = derive(function(): number
-						local t = now()
-						local swell = if isCharging(tl, t) then fill() else 0
-						return arriveOf(tl, t, 0, 0.14, 0.32)
-							* (1 + 0.1 * swell)
-							* (1 + 0.28 * punchOf(t, tl.DoneAt(), 0.36))
-					end),
-				}),
+				create("UIScale")({ Scale = pictureScale }),
 			})
 			else nil,
 		if spec.Price then priceWords(spec, width, height, tl) else nil,
@@ -1021,13 +1096,56 @@ function WorldPrompt.SetPrice(prompt: ProximityPrompt, price: TPrice?)
 	current(price)
 end
 
+-- The weapon `prompt` gives, in the place of its plate's picture: set before the prompt first shows (its plate is laid
+-- out with room for it), and again as it changes. Written only then.
+function WorldPrompt.SetGun(prompt: ProximityPrompt, gun: TData.TGun)
+	local current = guns[prompt]
+	if not current then
+		guns[prompt] = source(gun)
+	elseif current() ~= gun then
+		current(gun)
+	end
+end
+
+-- What reads where the middle of `prompt`'s thing is now (TPlacement's Centre), by what the prompt sits on: decided
+-- once, as a prompt's parent does not change while it shows. It reads nil with nowhere to be.
+local function middleGetter(prompt: ProximityPrompt, centre: Vector3?): () -> Vector3?
+	local offset = centre or Vector3.zero
+	local host = prompt.Parent
+	local hostPart = if host and host:IsA("Attachment") then host.Parent else host
+	-- The part `centre` is given in, when it is.
+	local centrePart: BasePart? = if centre and hostPart and hostPart:IsA("BasePart") then hostPart else nil
+	return if centrePart
+		then function()
+			return centrePart.CFrame * offset
+		end
+		elseif host and host:IsA("Attachment") then function()
+			return host.WorldPosition
+		end
+		elseif host and host:IsA("BasePart") then function()
+			return host.Position
+		end
+		elseif host and host:IsA("Model") then function()
+			return host:GetPivot() * offset
+		end
+		else function()
+			return nil
+		end
+end
+
+-- Where the middle of `prompt`'s thing is now.
+function WorldPrompt.MiddleOf(prompt: ProximityPrompt, placement: TPlacement?): Vector3?
+	return middleGetter(prompt, if placement then placement.Centre else nil)()
+end
+
 -- Draws `prompt`'s plate under its thing by `placement` (nil: under the prompt's own point), with `picture` (an EIcons
 -- name) if it gives one. Yields while it measures the words. Returns the function that takes it down. It is a
 -- ScreenGui placed under the thing each frame, not a BillboardGui: always-on-top billboards are drawn nearest last, so a
 -- player's head tag in front of the prompt's part covered it, and a ScreenGui is drawn over every billboard.
 function WorldPrompt.Show(prompt: ProximityPrompt, picture: string?, placement: TPlacement?): () -> ()
+	local subLead = if placement then placement.SubLead else nil
 	local wordsWidth = math.max(
-		WorldPrompt.Measure(prompt.ActionText, prompt.ObjectText),
+		WorldPrompt.Measure(prompt.ActionText, prompt.ObjectText, subLead ~= nil),
 		if placement then placement.MinWords or 0 else 0
 	)
 	local priceRoom = if placement then placement.PriceRoom else nil
@@ -1036,15 +1154,15 @@ function WorldPrompt.Show(prompt: ProximityPrompt, picture: string?, placement: 
 		price = source(nil :: TPrice?)
 		prices[prompt] = price
 	end
+	local gun = guns[prompt]
 	local around = if placement then placement.Around else 0
 	local centre = if placement then placement.Centre else nil
-	local offset = centre or Vector3.zero
 	-- The plate's half size in design px, for keeping it inside the screen.
 	local half = Vector2.new(
 		Layout.WORDS_LEFT
 			+ wordsWidth
 			+ Layout.WORDS_RIGHT
-			+ (if picture then Layout.PICTURE - Layout.PICTURE_OVER else 0)
+			+ pictureRoomOf(picture ~= nil, gun ~= nil)
 			+ (priceRoom or 0),
 		Layout.HEIGHT
 	) / 2
@@ -1064,33 +1182,14 @@ function WorldPrompt.Show(prompt: ProximityPrompt, picture: string?, placement: 
 	local maxDistance = prompt.MaxActivationDistance
 		+ math.max(prompt.MaxActivationDistance * 2, Players.LocalPlayer.CameraMaxZoomDistance)
 
-	-- The thing's middle, by what the prompt sits on (decided once: a prompt's parent does not change while it shows).
-	local host = prompt.Parent
-	local hostPart = if host and host:IsA("Attachment") then host.Parent else host
-	-- The part `centre` is given in, when it is.
-	local centrePart: BasePart? = if centre and hostPart and hostPart:IsA("BasePart") then hostPart else nil
-	local middleOf: () -> Vector3? = if centrePart
-		then function()
-			return centrePart.CFrame * offset
-		end
-		elseif host and host:IsA("Attachment") then function()
-			return host.WorldPosition
-		end
-		elseif host and host:IsA("BasePart") then function()
-			return host.Position
-		end
-		elseif host and host:IsA("Model") then function()
-			return host:GetPivot() * offset
-		end
-		else function()
-			return nil
-		end
+	local middleOf = middleGetter(prompt, centre)
 
 	local gui: ScreenGui
 	local unmount = vide.root(function()
 		local plate = WorldPrompt.Plate({
 			Title = title,
 			Sub = sub,
+			SubLead = subLead,
 			ChangedAt = changedAt,
 			Price = price,
 			PriceLead = if placement then placement.PriceLead else nil,
@@ -1098,6 +1197,7 @@ function WorldPrompt.Show(prompt: ProximityPrompt, picture: string?, placement: 
 			Key = prompt.KeyboardKeyCode,
 			PadKey = prompt.GamepadKeyCode,
 			Picture = picture,
+			Gun = gun,
 			WordsWidth = wordsWidth,
 			-- A finger or the mouse on the plate, which Roblox's own prompt UI would have taken.
 			Hold = function(isHeld: boolean)

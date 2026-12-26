@@ -21,6 +21,7 @@ local COPIED = table.freeze({
 	"flaskFx",
 	"builtAhead",
 	"brokenFloor",
+	"nearView",
 	"thrownPieces",
 	"motorParts",
 	"burstLayers",

@@ -3,9 +3,9 @@
 -- price to keep it (the shared Dialog over the lobby, once nothing else is on show).
 --
 -- The toast stands where the surprise gift's, a title's and an emote's toasts do, yielding to all of them: it comes once a lobby visit,
--- after the lobby has been clear a moment, and stands aside while anything covers the lobby or another card is on the
--- right, coming back after. TRY opens the offer's card with its question; its X turns it down for good
--- (Shop.TrialDeclined); run out, it comes again next visit.
+-- after the lobby has been clear a moment, and is lost for the visit once anything covers the lobby or another card
+-- comes on the right. TRY opens the offer's card with its question; its X turns it down for good (Shop.TrialDeclined);
+-- run out or lost, it comes again next visit.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -74,8 +74,8 @@ local toast: Types.TToastState = {
 }
 -- Now is written only while something moves, so the toast at rest redraws nothing.
 local stirToast = UiClock.Motion(toast.Now)
--- The offer the toast tells of; whether it is done for this visit (run out or TRY pressed); since when the lobby has
--- been clear for it, when the light next crosses TRY and when its length stamps down (UiClock time).
+-- The offer the toast tells of; whether it is done for this visit (run out, covered or answered); since when the lobby
+-- has been clear for it, when the light next crosses TRY and when its length stamps down (UiClock time).
 local toastOffer: string? = nil
 local isToastDone = false
 local clearSince = math.huge
@@ -187,7 +187,9 @@ local function showToast(at: number, name: string)
 	uiSounds.Play("Deal")
 end
 
+-- However it goes, it is done for the visit: brought back, it came again at every menu shut.
 local function hideToast(at: number, answer: string)
+	isToastDone = true
 	vide.batch(function()
 		toast.Answer(answer)
 		toast.GoneAt(at)
@@ -201,14 +203,12 @@ local toastActions: Types.TToastActions = {
 	Try = function()
 		local name = toastOffer
 		if not isToastUp() or not name then return end
-		isToastDone = true
 		hideToast(UiClock.Now(), "Try")
 		ShopController.ShowTrial(name)
 	end,
 	Close = function()
 		local name = toastOffer
 		if not isToastUp() or not name then return end
-		isToastDone = true
 		hideToast(UiClock.Now(), "Close")
 		ShopController.DeclineTrial(name)
 	end,
@@ -224,22 +224,18 @@ local function isToastBlocked(): boolean
 	return LobbyController.RightCardTop() ~= nil or TitleToastController.IsShowing() or TitlesController.HasWaiting()
 end
 
--- Each frame (in a vide.batch): in once the lobby has been clear a moment and a trial may start, aside while anything
--- covers it, done for the visit once its time has run or it was answered; the stamp's sound and the light's calls.
+-- Each frame (in a vide.batch): in once the lobby has been clear a moment and a trial may start, done for the visit
+-- once its time has run, anything covers it or it was answered; the stamp's sound and the light's calls.
 local function stepToast()
 	-- Done and gone, its pad button let go: nothing more this visit.
 	if isToastDone and not releasePadKey and not isToastUp() then return end
 	local at = UiClock.Now()
 
-	if isToastUp() and at >= toast.ShownAt() + Toast.LAPSE_SECONDS then
-		isToastDone = true
-		hideToast(at, "Aside")
-	end
+	if isToastUp() and at >= toast.ShownAt() + Toast.LAPSE_SECONDS then hideToast(at, "Aside") end
 	local name = if isToastDone then nil else ShopController.TrialToTell()
 	if not name or isToastBlocked() then
 		clearSince = math.huge
-		-- Pushed aside, or its trial no longer free to take (started from the shop, the pass bought): it comes back once
-		-- the place is clear, if it still may.
+		-- Covered, or its trial no longer free to take (started from the shop, the pass bought).
 		if isToastUp() then hideToast(at, "Aside") end
 	elseif clearSince == math.huge then
 		clearSince = at

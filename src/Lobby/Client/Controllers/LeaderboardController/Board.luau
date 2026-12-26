@@ -13,6 +13,7 @@ local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
+local Kept = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Kept)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local Scrollbar = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Scrollbar)
 local TabBar = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TabBar)
@@ -26,6 +27,7 @@ local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 
 local create = vide.create
 local derive = vide.derive
+local source = vide.source
 local Palette = Theme.Palette
 local Font = Theme.Font
 local Progress = Motion.Progress
@@ -51,6 +53,8 @@ local Layout = table.freeze({
 	ROW_LEFT = 24,
 	-- The first row's top on the list's canvas.
 	ROWS_TOP = 6,
+	-- How much further the list is built each time it is scrolled near the end of what is.
+	REACH_STEP = 64 * 8,
 	-- The pinned row: its height, and its gap over the panel's bottom, where the small print stands.
 	OWN_H = 58,
 	OWN_BOTTOM = 46,
@@ -605,10 +609,20 @@ function Board.Build(board: Types.TBoard, actions: Types.TActions, canvas: Vecto
 	-- in from the panel's right as from its left.
 	local slabWidth = panelSize.X - 2 * Layout.SLAB_SIDE
 
+	-- A row is built once somebody stands on it and the list has come near it, a few a frame: all 50 of the three boards
+	-- were three freezes of 0.4 s on a phone as the lobby came into view.
+	local reach = source(windowHeight)
 	local rows = {}
 	for index, slot in board.Slots do
 		local top = Board.RowSpan(index)
-		rows[index] = slotRow(board, slot, index, rowWidth, top < windowHeight)
+		rows[index] = vide.show(
+			Kept.InTurn(function(): boolean
+				return slot.Row() ~= nil and top < reach()
+			end),
+			function(): Frame
+				return slotRow(board, slot, index, rowWidth, top < windowHeight)
+			end
+		)
 	end
 
 	local holder, window = Scrollbar.Window({
@@ -635,6 +649,10 @@ function Board.Build(board: Types.TBoard, actions: Types.TActions, canvas: Vecto
 			rows,
 		}),
 	})
+	window:GetPropertyChangedSignal("CanvasPosition"):Connect(function()
+		local seenTo = window.CanvasPosition.Y / Scrollbar.Units(window) + windowHeight
+		if seenTo + Layout.REACH_STEP / 2 > vide.untrack(reach) then reach(seenTo + Layout.REACH_STEP) end
+	end)
 
 	local heads = create("Frame")({
 		Name = "Heads",

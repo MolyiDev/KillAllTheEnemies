@@ -1569,10 +1569,11 @@ local function strike(escape: TEscape)
 	escape.Dead = nil
 end
 
--- Held to skip: it plays on under a black coming in. False with nothing left to skip (its own black is in).
-function Escape.Skip(escape: TEscape): boolean
+-- Held to skip: it plays on under a black coming in. `since` (os.clock): held in the scene before it, whose black it
+-- goes on with. False with nothing left to skip (its own black is in).
+function Escape.Skip(escape: TEscape, since: number?): boolean
 	if escape.SkippedAt or escape.Clock >= T.BLACK then return false end
-	escape.SkippedAt = os.clock()
+	escape.SkippedAt = since or os.clock()
 	Overlay.Black(escape.Overlay, 1, 1 / PodCore.SKIP_FADE_SECONDS)
 	return true
 end

@@ -21,6 +21,7 @@ local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lett
 local ExitButton = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ExitButton)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Heading = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Heading)
+local Kept = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Kept)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
@@ -493,13 +494,13 @@ local function tagPlate(state: TState, preview: () -> number, size: Vector2): Fr
 			Position = UDim2.fromOffset(20, Layout.CAPTION_Y),
 			ZIndex = 5,
 		}),
-		Lettered.Words({
+		Lettered.Amount({
 			Name = "From",
+			Before = "FROM",
+			Lead = "Robux",
 			Text = function()
-				local tier = DonationsCore.TIERS[preview()]
-				return Translate.F("FROM {robux} ROBUX", { robux = Components.Commas(tier.Robux) })
+				return Components.Commas(DonationsCore.TIERS[preview()].Robux)
 			end,
-			IsVerbatim = true,
 			Size = Layout.CAPTION_TEXT,
 			Color = Palette.Gold,
 			AnchorPoint = Vector2.new(1, 0.5),
@@ -527,6 +528,8 @@ export type TReward = {
 	Accent: Color3,
 	-- Its tag's words: who it is for, or YOURS once it is.
 	For: string,
+	-- A currency's mark before them, when they are an amount.
+	ForLead: string?,
 	IsOwned: () -> boolean,
 	-- How far the picture is over its rest (px, down positive) and its size against its rest (nil: as it is), by the
 	-- screen's clock.
@@ -574,6 +577,10 @@ local function rewardCard(spec: TReward, size: Vector2): Frame
 		Components.Tag({
 			Text = function()
 				return if spec.IsOwned() then "YOURS" else spec.For
+			end,
+			Icon = spec.ForLead,
+			HasIcon = function(): boolean
+				return not spec.IsOwned()
 			end,
 			Accent = function()
 				return if spec.IsOwned() then Palette.Green else spec.Accent
@@ -632,8 +639,10 @@ function Donate.Build(state: TState, actions: TActions): { Instance }
 	local rowWidth = count * Layout.PILLAR + (count - 1) * Layout.GAP
 	local left = corner.X + (Layout.WIDTH - rowWidth) / 2
 
+	-- The pillars and the rewards are built each on a turn of its own.
 	local pillars = {}
 	local hands = {}
+	local handCount = vide.source(0)
 	for index, tier in DonationsCore.TIERS do
 		local foot = Vector2.new(
 			left + (index - 1) * (Layout.PILLAR + Layout.GAP) + Layout.PILLAR / 2,
@@ -642,12 +651,18 @@ function Donate.Build(state: TState, actions: TActions): { Instance }
 		local size = Vector2.new(Layout.PILLAR, Layout.PILLAR_H + (index - 1) * Layout.STEP)
 		local bill = Layout.BILL + (index - 1) * Layout.BILL_STEP
 		local at = ScreenMotion.Deal(0, 1, index, Timing.STAGGER)
-		pillars[index], hands[index] = pillar(state, actions, index, tier, foot, size, bill, at, elapsed)
+		pillars[index] = Kept.Part(function(): Instance
+			local piece
+			piece, hands[index] = pillar(state, actions, index, tier, foot, size, bill, at, elapsed)
+			handCount(vide.untrack(handCount) + 1)
+			return piece
+		end)
 	end
 
 	-- The tier the rewards show: the pillar under the hand, else the next one up from what this player has given (the
 	-- top one once every tier is reached).
 	local preview = derive(function(): number
+		handCount()
 		for index, hand in hands do
 			if hand.IsHovered() then return index end
 		end
@@ -664,92 +679,103 @@ function Donate.Build(state: TState, actions: TActions): { Instance }
 	local function rewardAt(order: number): number
 		return linesAt + Timing.REWARDS_LEAD + order * Timing.STAGGER
 	end
-	rewards[1] = rising(state, elapsed, rewardAt(0), rect(Layout.SIDE, tagSize), tagPlate(state, preview, tagSize))
+	rewards[1] = Kept.Part(function(): Instance
+		return rising(state, elapsed, rewardAt(0), rect(Layout.SIDE, tagSize), tagPlate(state, preview, tagSize))
+	end)
 	-- The shades come down onto their card as the meme's do, settle a hair past their rest, and catch a light now and then.
 	local shadesAt = rewardAt(1)
 	local shadesX = Layout.SIDE + Layout.TAG_W + Layout.REWARDS_GAP
-	rewards[2] = rising(
-		state,
-		elapsed,
-		shadesAt,
-		rect(shadesX, cardSize),
-		rewardCard({
-			Name = "Donor Shades",
-			Picture = EIcons.LookDonorShades,
-			PictureSize = Layout.SHADES_PICTURE,
-			Accent = Theme.Rarities.Legendary.Accent,
-			For = "EVERY DONOR",
-			IsOwned = function(): boolean
-				return DonationsCore.ReachedOf(state.Total()) > 0
-			end,
-			Lift = function(): number
-				local into = elapsed() - shadesAt - Shared.DEAL * 0.5
-				if not state.IsOpen() or into >= Timing.SHADES_DROP_SECONDS + Timing.SHADES_SETTLE_SECONDS then
-					return 0
-				end
-				if into < 0 then return -Timing.SHADES_DROP end
-				if into < Timing.SHADES_DROP_SECONDS then
-					return -Timing.SHADES_DROP * (1 - Motion.Decelerate(into / Timing.SHADES_DROP_SECONDS))
-				end
-				local settle = (into - Timing.SHADES_DROP_SECONDS) / Timing.SHADES_SETTLE_SECONDS
-				return Timing.SHADES_SETTLE * math.sin(math.pi * settle)
-			end,
-			Sheen = function(): number
-				local since = (state.Now() - state.ToggledAt()) % Timing.SHEEN_EVERY
-				return math.clamp(since / Timing.SHEEN_SECONDS, 0, 1)
-			end,
-		}, cardSize)
-	)
-	rewards[3] = rising(
-		state,
-		elapsed,
-		rewardAt(2),
-		rect(shadesX + cardWidth + Layout.REWARDS_GAP, cardSize),
-		rewardCard({
-			Name = "Gold Weapons",
-			Picture = EIcons.WeaponAk47Gold,
-			PictureSize = Layout.GOLD_PICTURE,
-			Accent = Palette.Gold,
-			For = "10,000 ROBUX",
-			IsOwned = function(): boolean
-				return state.Total() >= DonationsCore.GOLD_ROBUX
-			end,
-			Lift = function(): number
-				return Timing.FLOAT * math.sin(state.Now() * 2 * math.pi / Timing.FLOAT_SECONDS + 2)
-			end,
-			Sheen = function(): number
-				local since = (state.Now() - state.ToggledAt() + Timing.SHEEN_EVERY / 4) % Timing.SHEEN_EVERY
-				return math.clamp(since / Timing.SHEEN_SECONDS, 0, 1)
-			end,
-		}, cardSize)
-	)
-	rewards[4] = rising(
-		state,
-		elapsed,
-		rewardAt(3),
-		rect(shadesX + 2 * (cardWidth + Layout.REWARDS_GAP), cardSize),
-		rewardCard({
-			Name = "Money Aura",
-			Picture = EIcons.AuraMoney,
-			PictureSize = Layout.AURA_PICTURE,
-			Accent = Theme.Rarities.Mythic.Accent,
-			For = "#1 DONOR ONLY",
-			IsOwned = function(): boolean
-				return state.Rank() == 1
-			end,
-			Lift = function(): number
-				return Timing.FLOAT * math.sin(state.Now() * 2 * math.pi / Timing.FLOAT_SECONDS)
-			end,
-			-- Breathing a beat after its float.
-			Swell = function(): number
-				return 1 + Timing.BREATH * math.sin(state.Now() * 2 * math.pi / Timing.FLOAT_SECONDS + 1.3)
-			end,
-			Sheen = function(): number
-				local since = (state.Now() - state.ToggledAt() + Timing.SHEEN_EVERY / 2) % Timing.SHEEN_EVERY
-				return math.clamp(since / Timing.SHEEN_SECONDS, 0, 1)
-			end,
-		}, cardSize)
-	)
+	rewards[2] = Kept.Part(function(): Instance
+		return rising(
+			state,
+			elapsed,
+			shadesAt,
+			rect(shadesX, cardSize),
+			rewardCard({
+				Name = "Donor Shades",
+				Picture = EIcons.LookDonorShades,
+				PictureSize = Layout.SHADES_PICTURE,
+				Accent = Theme.Rarities.Legendary.Accent,
+				For = "EVERY DONOR",
+				IsOwned = function(): boolean
+					return DonationsCore.ReachedOf(state.Total()) > 0
+				end,
+				Lift = function(): number
+					local into = elapsed() - shadesAt - Shared.DEAL * 0.5
+					if not state.IsOpen() or into >= Timing.SHADES_DROP_SECONDS + Timing.SHADES_SETTLE_SECONDS then
+						return 0
+					end
+					if into < 0 then return -Timing.SHADES_DROP end
+					if into < Timing.SHADES_DROP_SECONDS then
+						return -Timing.SHADES_DROP * (1 - Motion.Decelerate(into / Timing.SHADES_DROP_SECONDS))
+					end
+					local settle = (into - Timing.SHADES_DROP_SECONDS) / Timing.SHADES_SETTLE_SECONDS
+					return Timing.SHADES_SETTLE * math.sin(math.pi * settle)
+				end,
+				Sheen = function(): number
+					local since = (state.Now() - state.ToggledAt()) % Timing.SHEEN_EVERY
+					return math.clamp(since / Timing.SHEEN_SECONDS, 0, 1)
+				end,
+			}, cardSize)
+		)
+	end)
+
+	rewards[3] = Kept.Part(function(): Instance
+		return rising(
+			state,
+			elapsed,
+			rewardAt(2),
+			rect(shadesX + cardWidth + Layout.REWARDS_GAP, cardSize),
+			rewardCard({
+				Name = "Gold Weapons",
+				Picture = EIcons.WeaponAk47Gold,
+				PictureSize = Layout.GOLD_PICTURE,
+				Accent = Palette.Gold,
+				For = Components.Commas(DonationsCore.GOLD_ROBUX),
+				ForLead = "Robux",
+				IsOwned = function(): boolean
+					return state.Total() >= DonationsCore.GOLD_ROBUX
+				end,
+				Lift = function(): number
+					return Timing.FLOAT * math.sin(state.Now() * 2 * math.pi / Timing.FLOAT_SECONDS + 2)
+				end,
+				Sheen = function(): number
+					local since = (state.Now() - state.ToggledAt() + Timing.SHEEN_EVERY / 4) % Timing.SHEEN_EVERY
+					return math.clamp(since / Timing.SHEEN_SECONDS, 0, 1)
+				end,
+			}, cardSize)
+		)
+	end)
+
+	rewards[4] = Kept.Part(function(): Instance
+		return rising(
+			state,
+			elapsed,
+			rewardAt(3),
+			rect(shadesX + 2 * (cardWidth + Layout.REWARDS_GAP), cardSize),
+			rewardCard({
+				Name = "Money Aura",
+				Picture = EIcons.AuraMoney,
+				PictureSize = Layout.AURA_PICTURE,
+				Accent = Theme.Rarities.Mythic.Accent,
+				For = "#1 DONOR ONLY",
+				IsOwned = function(): boolean
+					return state.Rank() == 1
+				end,
+				Lift = function(): number
+					return Timing.FLOAT * math.sin(state.Now() * 2 * math.pi / Timing.FLOAT_SECONDS)
+				end,
+				-- Breathing a beat after its float.
+				Swell = function(): number
+					return 1 + Timing.BREATH * math.sin(state.Now() * 2 * math.pi / Timing.FLOAT_SECONDS + 1.3)
+				end,
+				Sheen = function(): number
+					local since = (state.Now() - state.ToggledAt() + Timing.SHEEN_EVERY / 2) % Timing.SHEEN_EVERY
+					return math.clamp(since / Timing.SHEEN_SECONDS, 0, 1)
+				end,
+			}, cardSize)
+		)
+	end)
 
 	local chrome = create("CanvasGroup")({
 		Name = "Chrome",
@@ -802,30 +828,61 @@ function Donate.Build(state: TState, actions: TActions): { Instance }
 		BackgroundTransparency = 1,
 		GroupTransparency = linesFaded,
 		ZIndex = 3,
-		label({
+		-- Nothing given yet, a sentence; else what was given after Roblox's mark, and their place on the board.
+		create("Frame")({
 			Name = "Stand",
 			AnchorPoint = Vector2.new(0.5, 0.5),
 			Position = UDim2.fromScale(0.5, 0.5),
-			Size = UDim2.new(1, -80, 0, Layout.STAND_TEXT + 6),
-			TextSize = Layout.STAND_TEXT,
-			RichText = true,
-			Text = function()
-				local total = math.round(state.Total() * counted())
-				if state.Total() <= 0 then return Translate.T("YOU HAVE NOT DONATED YET") end
-				local gold = Palette.Gold:ToHex()
-				local robux = Components.Commas(total)
-				local rank = state.Rank()
-				if rank <= 0 then
-					return Translate.F("YOU HAVE DONATED <font color='#{gold}'>{robux} ROBUX</font>", {
-						gold = gold,
-						robux = robux,
-					})
-				end
-				return Translate.F(
-					"YOU HAVE DONATED <font color='#{gold}'>{robux} ROBUX</font>  ·  <font color='#{gold}'>#{rank}</font> ON {board}",
-					{ gold = gold, robux = robux, rank = rank, board = Translate.T(LeaderboardsCore.TITLES.Donations) }
-				)
-			end,
+			AutomaticSize = Enum.AutomaticSize.X,
+			Size = UDim2.fromOffset(0, Layout.STAND_TEXT + 6),
+			BackgroundTransparency = 1,
+			ZIndex = 3,
+			create("UIListLayout")({
+				FillDirection = Enum.FillDirection.Horizontal,
+				VerticalAlignment = Enum.VerticalAlignment.Center,
+				Padding = UDim.new(0, 8),
+				SortOrder = Enum.SortOrder.LayoutOrder,
+			}),
+			label({
+				LayoutOrder = 1,
+				AutomaticSize = Enum.AutomaticSize.X,
+				Size = UDim2.fromOffset(0, Layout.STAND_TEXT + 6),
+				TextSize = Layout.STAND_TEXT,
+				Text = function()
+					return Translate.T(if state.Total() <= 0 then "YOU HAVE NOT DONATED YET" else "YOU HAVE DONATED")
+				end,
+			}),
+			Components.Icon("Robux", {
+				LayoutOrder = 2,
+				Size = Components.GlyphBox(Layout.STAND_TEXT),
+				ImageColor3 = Palette.Gold,
+				Visible = function(): boolean
+					return state.Total() > 0
+				end,
+				ZIndex = 3,
+			}),
+			label({
+				LayoutOrder = 3,
+				AutomaticSize = Enum.AutomaticSize.X,
+				Size = UDim2.fromOffset(0, Layout.STAND_TEXT + 6),
+				TextSize = Layout.STAND_TEXT,
+				RichText = true,
+				Visible = function(): boolean
+					return state.Total() > 0
+				end,
+				Text = function()
+					local gold = Palette.Gold:ToHex()
+					local robux = Components.Commas(math.round(state.Total() * counted()))
+					local given = `<font color='#{gold}'>{robux}</font>`
+					local rank = state.Rank()
+					if rank <= 0 then return given end
+					local place = Translate.F(
+						"<font color='#{gold}'>#{rank}</font> ON {board}",
+						{ gold = gold, rank = rank, board = Translate.T(LeaderboardsCore.TITLES.Donations) }
+					)
+					return `{given}  ·  {place}`
+				end,
+			}),
 		}),
 	})
 

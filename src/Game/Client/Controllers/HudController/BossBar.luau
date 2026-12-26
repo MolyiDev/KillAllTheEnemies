@@ -1733,6 +1733,19 @@ local function lootCut(state: Types.THudState, parts: TTreasureParts): Frame
 		return look.Accent
 	end)
 
+	local function slamAt(): number
+		return if isJackpot() then math.max(boss.CutAt(), boss.DefeatedAt()) else boss.CutAt()
+	end
+	local function grown(): number
+		return 1 + 0.14 * rise() + 0.35 * jackpot()
+	end
+	-- How far the number's middle goes down as it slams: its top stays where it rests, or it would cover the caption at
+	-- every hit.
+	local sunk = derive(function(): number
+		if shown() == 0 then return 0 end
+		return Boss.LOOT_TEXT / 2 * (grown() * Lettered.Slam(state.Now(), slamAt()) - 1)
+	end)
+
 	local width, row = Boss.LOOT_WIDTH, Boss.LOOT_ROW
 	return create("Frame")({
 		Name = "Loot",
@@ -1762,7 +1775,9 @@ local function lootCut(state: Types.THudState, parts: TTreasureParts): Frame
 		create("Frame")({
 			Name = "Row",
 			AnchorPoint = Vector2.new(1, 0.5),
-			Position = UDim2.new(1, 0, 0, Layout.DROPS_CAPTION + row / 2),
+			Position = function()
+				return UDim2.new(1, 0, 0, Layout.DROPS_CAPTION + row / 2 + sunk())
+			end,
 			Size = UDim2.fromOffset(width, row),
 			BackgroundTransparency = 1,
 			create("UIListLayout")({
@@ -1775,7 +1790,7 @@ local function lootCut(state: Types.THudState, parts: TTreasureParts): Frame
 			-- Grows from its right end, the number's: what changes is read where it is.
 			create("UIScale")({
 				Scale = function()
-					return shown() * (1 + 0.14 * rise() + 0.35 * jackpot())
+					return shown() * grown()
 				end,
 			}),
 			Lettered.Picture({
@@ -1806,9 +1821,7 @@ local function lootCut(state: Types.THudState, parts: TTreasureParts): Frame
 				Color = accent,
 				IsLeaning = true,
 				Clock = state.Now,
-				SlamAt = function()
-					return if isJackpot() then math.max(boss.CutAt(), boss.DefeatedAt()) else boss.CutAt()
-				end,
+				SlamAt = slamAt,
 				TextXAlignment = Enum.TextXAlignment.Right,
 			}),
 		}),

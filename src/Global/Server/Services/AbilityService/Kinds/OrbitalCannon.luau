@@ -356,9 +356,10 @@ function OrbitalCannon.IsOut(player: Player): boolean
 end
 
 -- A story puts out `player`'s beam before its time (the tutorial's, once it has done what it was called for).
+-- One still on its way down too (its scene skipped before it lands).
 function OrbitalCannon.Detonate(player: Player)
 	local beam = beams[player]
-	if beam and beam.HasFired then endBeam(beam) end
+	if beam then endBeam(beam) end
 end
 
 function OrbitalCannon.Clear()

@@ -1149,76 +1149,94 @@ function Info.Build(
 					Position = UDim2.fromOffset(margin, margin),
 					Size = UDim2.fromOffset(Layout.SIZE.X, Layout.SIZE.Y),
 					BackgroundTransparency = 1,
-					statsRow("ActionRow", Timing.ROWS.ACTION, false, {
-						slab(actionLook, actionHand, nil, {
-							Name = "Action",
-							Visible = isOwned,
-							grown(Timing.ROWS.ACTION),
-							-- Under the cost it pays, so it rides up with what is written on the panel.
+					-- A turn each (Kept.Part): whole, they were a frame of 90 ms on a phone.
+					Kept.Part(function(): any
+						return statsRow("ActionRow", Timing.ROWS.ACTION, false, {
+							slab(actionLook, actionHand, nil, {
+								Name = "Action",
+								Visible = isOwned,
+								grown(Timing.ROWS.ACTION),
+								-- Under the cost it pays, so it rides up with what is written on the panel.
+								Position = function()
+									return UDim2.fromOffset(
+										Layout.ACTION.X + Layout.SLAB_SIZE.X / 2,
+										Layout.ACTION.Y + Layout.SLAB_SIZE.Y / 2 - lift()
+									)
+								end,
+								Activated = function()
+									actionHand.Commit()
+									actions.Upgrade()
+								end,
+							}),
+						})
+					end),
+					paintRows,
+					-- The ? and what it opens ride up with the name, as the button under the cost does.
+					Kept.Part(function(): any
+						return DetailParts.Help(actions.ToggleHelp, helpArrived, {
 							Position = function()
 								return UDim2.fromOffset(
-									Layout.ACTION.X + Layout.SLAB_SIZE.X / 2,
-									Layout.ACTION.Y + Layout.SLAB_SIZE.Y / 2 - lift()
+									Layout.NAME.X + Layout.NAME_SIZE.X - Layout.HELP_SIZE / 2,
+									Layout.HELP_Y + Layout.HELP_SIZE / 2 - lift()
+								)
+							end,
+							Visible = hasSpecial,
+						})
+					end),
+					Kept.Part(function(): any
+						return DetailParts.Explain({
+							Width = Layout.NAME_SIZE.X,
+							Texts = wornSpecials,
+							Key = function()
+								return gun().Id
+							end,
+							Opened = helpOpened,
+						}, {
+							Position = function()
+								return UDim2.fromOffset(
+									Layout.NAME.X + Layout.NAME_SIZE.X / 2,
+									Layout.EXPLAIN_Y - lift()
+								)
+							end,
+						})
+					end),
+					Kept.Part(function(): any
+						return statsRow("SmallRow", Timing.ROWS.STARS, false, {
+							small("TRY", Layout.TRY, 1, grown(Timing.ROWS.SMALL, 1), actions.Try),
+							showButton(Layout.SHOW, 3, grown(Timing.ROWS.SMALL, 2)),
+						})
+					end),
+					Kept.Part(function(): any
+						return paintRow("PaintSmallRow", Timing.ROWS.STARS, {
+							small("RANDOM", Layout.TRY, 1, nil, actions.RandomColors),
+							small("RESET", Layout.SHOW, 3, nil, actions.ResetColors),
+						})
+					end),
+					Kept.Part(function(): any
+						return colorsButton(grown(Timing.ROWS.SMALL, 2, thirds))
+					end),
+					Kept.Part(function(): any
+						return slab(equipLook, equipHand, tickPop, {
+							Name = "Equip",
+							grown(Timing.ROWS.EQUIP),
+							Position = function()
+								return UDim2.fromOffset(
+									Layout.EQUIP.X + Layout.SLAB_SIZE.X / 2 + lockedJolt(),
+									Layout.EQUIP.Y + Layout.SLAB_SIZE.Y / 2
 								)
 							end,
 							Activated = function()
-								actionHand.Commit()
-								actions.Upgrade()
+								equipHand.Commit()
+								if state.IsSellingPass() then
+									actions.BuyPass()
+								elseif level() then
+									actions.Equip()
+								else
+									actions.Get()
+								end
 							end,
-						}),
-					}),
-					paintRows,
-					-- The ? and what it opens ride up with the name, as the button under the cost does.
-					DetailParts.Help(actions.ToggleHelp, helpArrived, {
-						Position = function()
-							return UDim2.fromOffset(
-								Layout.NAME.X + Layout.NAME_SIZE.X - Layout.HELP_SIZE / 2,
-								Layout.HELP_Y + Layout.HELP_SIZE / 2 - lift()
-							)
-						end,
-						Visible = hasSpecial,
-					}),
-					DetailParts.Explain({
-						Width = Layout.NAME_SIZE.X,
-						Texts = wornSpecials,
-						Key = function()
-							return gun().Id
-						end,
-						Opened = helpOpened,
-					}, {
-						Position = function()
-							return UDim2.fromOffset(Layout.NAME.X + Layout.NAME_SIZE.X / 2, Layout.EXPLAIN_Y - lift())
-						end,
-					}),
-					statsRow("SmallRow", Timing.ROWS.STARS, false, {
-						small("TRY", Layout.TRY, 1, grown(Timing.ROWS.SMALL, 1), actions.Try),
-						showButton(Layout.SHOW, 3, grown(Timing.ROWS.SMALL, 2)),
-					}),
-					paintRow("PaintSmallRow", Timing.ROWS.STARS, {
-						small("RANDOM", Layout.TRY, 1, nil, actions.RandomColors),
-						small("RESET", Layout.SHOW, 3, nil, actions.ResetColors),
-					}),
-					colorsButton(grown(Timing.ROWS.SMALL, 2, thirds)),
-					slab(equipLook, equipHand, tickPop, {
-						Name = "Equip",
-						grown(Timing.ROWS.EQUIP),
-						Position = function()
-							return UDim2.fromOffset(
-								Layout.EQUIP.X + Layout.SLAB_SIZE.X / 2 + lockedJolt(),
-								Layout.EQUIP.Y + Layout.SLAB_SIZE.Y / 2
-							)
-						end,
-						Activated = function()
-							equipHand.Commit()
-							if state.IsSellingPass() then
-								actions.BuyPass()
-							elseif level() then
-								actions.Equip()
-							else
-								actions.Get()
-							end
-						end,
-					}, { IsOn = isGift, Since = struck }),
+						}, { IsOn = isGift, Since = struck })
+					end),
 				}),
 			})
 		end, state.IsOpen),

@@ -1,7 +1,8 @@
 -- The toast a title just won comes in on (Toast), in the surprise gift's place on the right: the best of what waits
 -- (TitlesController.TakeWaiting) with how many more came with it, once the loading screen has lifted and nothing
 -- covers the lobby, no party's invite or gift's toast stands there, and a moment has passed since; pushed aside by one
--- of them, it comes back after. Answered or run out, its titles are never toasted again (TitlesController.MarkToasted).
+-- of them before it has landed, it comes back after. Landed, its titles are never toasted again
+-- (TitlesController.MarkToasted): the locker's NEW does the reminding.
 -- WEAR wears it through TitlesController.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -48,7 +49,7 @@ local state: Types.TToastState = {
 
 local stir = UiClock.Motion(state.Now)
 
--- The titles the toast on show holds, put back if it is pushed aside.
+-- The titles the toast on show holds, put back if it is pushed aside before it has landed.
 local shown: { number } = {}
 local clearSince = math.huge
 local stampAt = math.huge
@@ -82,7 +83,7 @@ local function hide(now: number, answer: string)
 	stir(now + Toast.LEAVE_SECONDS)
 end
 
--- The toast is done with its titles (answered or run out), not pushed aside.
+-- The toast is done with its titles: answered, run out, or pushed aside once seen.
 local function finish(now: number, answer: string)
 	hide(now, answer)
 	TitlesController.MarkToasted(shown)
@@ -114,9 +115,13 @@ local function step(now: number)
 	if isBlocked() then
 		clearSince = math.huge
 		if isUp() then
-			-- Pushed aside (the gift's toast came to its place): its titles come back once the place is clear.
-			hide(now, "Aside")
-			TitlesController.PutBack(shown)
+			-- Pushed aside: only one that had not landed comes back, or it came again at every menu shut.
+			if stampAt < math.huge then
+				hide(now, "Aside")
+				TitlesController.PutBack(shown)
+			else
+				finish(now, "Aside")
+			end
 		end
 	elseif clearSince == math.huge then
 		clearSince = now

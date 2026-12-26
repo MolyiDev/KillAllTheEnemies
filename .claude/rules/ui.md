@@ -28,6 +28,8 @@ never from Wally.
   details panel's pieces), `UI/StatParts` (every stat), `UI/Timer` (a time running out). A new look is a change to the shared part, made once for every
   screen: matching numbers screen by screen drifted for six rounds in one day. Before showing a UI change, compare it
   across screens (`tools/uimatt/compare.py rest` and `film`) and run `tools/uimatt/sweep.py`.
+- **An amount of a currency is its icon, then the number, never the word** (`Lettered.Amount`; a prompt's
+  `TPlacement.SubLead`): UI.md, "An amount is its currency's icon".
 - **Whatever announces something with a picture is `UI/BurstCard`** (whole, or its pieces for a card with its own way in):
   the picture is the only thing that slams, nothing passes over it, the header unrolls after its pop, and the card is as
   wide as its words to a maximum. A sentence that is read is `UI/Sentence` (near white, numbers in gold), never lavender
@@ -76,6 +78,10 @@ never from Wally.
   alone; a panel whose corner can reach Roblox's buttons takes `panelTop.Drop` (lobby) or `HudScreen.Top` (a HUD); a piece
   placed off something that can be 0 (a scene's bar) has a least place of its own; what hangs past a piece (a Notice,
   brackets) counts in what it keeps clear.
+- **No word over another, nor under a plate** (UI.md, "One thing in one place"): run `tools/uimatt/overlap.py` after a UI
+  change; an AlwaysOnTop billboard's words ask `Utils/clearWords` before they are drawn, and whatever stands over the
+  Gold counter goes through `Utils/hudLine`; what pops under a caption grows down, not from its middle. At most two UI
+  check scripts at a time (each runs several renders).
 - **Words are translated** (UI.md, "Words in every language"): fixed words on a label are Roblox's (AutoLocalize on);
   a sentence built with a count or a name is one `Translate.F("WAVE {wave}", ...)` template and words the code measures
   or cuts into letters go through `Translate.T` first (`UI/Translate`), each on a label with AutoLocalize off, as are
@@ -99,10 +105,12 @@ never from Wally.
   still asked, one stamp a level (`LevelStars`; UI.md, "Levels bought").
 - A world point drawn on the screen (a lock-on mark) is projected in a `BindToRenderStep` after the camera's
   (`Enum.RenderPriority.Camera.Value + 2`), through the camera the frame is drawn with, never at PreRender.
+- **Every prompt is on F**, in the lobby too (E is the second ability's key; the user, 2026-12-26).
 - **A ProximityPrompt is drawn in the house look**, never Roblox's: Style Custom in Studio, and the system that answers
   it asks `PromptController.Draw(name, picture?, placement?)`, which shows `UI/WorldPrompt`: a ScreenGui under the
   thing the prompt is for (`WorldPrompt.TPlacement`: its middle and half height), centred on it and kept inside the
-  screen, so first person still shows it.
+  screen, so first person still shows it. **A held one only tapped says HOLD TO BUY over its thing** by itself
+  (`PromptController`'s `HOLD_WORDS`, by its ActionText: a new action adds its line there).
 - **Only what is in view as a screen opens comes in** (`Scrollbar.Seen`, UI.md "A screen's life"): a piece out of its
   scroll's window then stands at rest and reads no clock, the test inside its clock derive (vide runs a derive on every
   tick of what it reads, read or not).

@@ -158,8 +158,9 @@ local function frame(name: string, zIndex: number): Frame
 end
 
 -- The radio line, drawn under `parent` (a frame filling the screen), timed on `clock` (UiClock.Now); `placed` is told
--- where a bare line's top stands in px over the screen's bottom as it comes in, and nil as it goes, for what must
--- make room for it. `sizeOf` is the screen's size in px (`parent`'s own unless given).
+-- where a bare line's top stands in px over the screen's bottom whenever that changes (its lowest edge moves with what
+-- it stands on: first person's health bar coming on), and nil as it goes, for what must make room for it. `sizeOf` is
+-- the screen's size in px (`parent`'s own unless given).
 function Radio.New(
 	parent: GuiObject,
 	clock: () -> number,
@@ -229,6 +230,7 @@ function Radio.New(
 		Meter = table.create(Tune.METER_BARS, -1),
 		PortraitScale = -1,
 		IsPortraitShown = false,
+		Top = nil :: number?,
 		Center = Vector2.zero,
 		WindowH = -1,
 	}
@@ -371,7 +373,6 @@ function Radio.New(
 		groupH = math.max(wordsH, leadH)
 		group.Size = UDim2.fromOffset(groupW, groupH)
 		sizes.TraceW = groupW + 2 * px(Tune.TRACE_PAST)
-		if placed then placed(if bare then bare() + groupH else nil) end
 
 		local barGap = px(Tune.METER_GAP)
 		for index, meterBar in meterBars do
@@ -426,6 +427,11 @@ function Radio.New(
 				size.Y - barH + math.ceil(roomH / 2)
 			)
 		local windowH = if bare then size.Y else barH + sizes.TraceH
+		local top = if bare then bare() + groupH else nil
+		if placed and top ~= drawn.Top then
+			drawn.Top = top
+			placed(top)
+		end
 		if center ~= drawn.Center or windowH ~= drawn.WindowH then
 			drawn.Center, drawn.WindowH = center, windowH
 			window.Size = UDim2.new(1, 0, 0, windowH)
@@ -548,6 +554,7 @@ function Radio.New(
 		portrait = nil
 		name.Hide()
 		nameText = ""
+		drawn.Top = nil
 		if placed then placed(nil) end
 	end
 

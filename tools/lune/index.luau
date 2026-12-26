@@ -189,10 +189,10 @@ check(
 	"the whole index's target"
 )
 
--- Each boss as a mission brings it: a version is its own entry, and the plain T-Rex, whom none brings, is not there.
+-- Each boss as a mission brings it, a version its own entry, and before them the plain T-Rex, the tutorial's alone.
 local BOSS_PRIZES = { "BoneToPick", "Extinct", "BugSpray" }
--- In the order the story brings them.
-local BOSSES = { "Spider Queen", "Red Queen", "Broken T-Rex", "Crystal T-Rex" }
+-- In the order the game brings them.
+local BOSSES = { "Skeleton T-Rex", "Spider Queen", "Red Queen", "Broken T-Rex", "Crystal T-Rex" }
 local looks = {}
 check(#IndexCore.ByName.Bosses.Entries == #BOSSES, `{#IndexCore.ByName.Bosses.Entries} bosses are listed`)
 for index, name in BOSSES do
@@ -207,8 +207,11 @@ for _, entry in IndexCore.ByName.Bosses.Entries do
 		if value then looks[value] = true end
 	end
 end
-for _, page in IndexCore.PAGES do
-	check(not has(page.Entries, "Skeleton T-Rex"), `the plain T-Rex is on {page.Name}`)
+for _, entry in IndexCore.ByName.Bosses.Entries do
+	check(
+		IndexCore.IsTutorialOnly(entry.Data) == (entry.Name == "Skeleton T-Rex"),
+		`the {entry.Name}: the tutorial's alone or not`
+	)
 end
 -- A kill of any of them opens the lab's card of the bosses' shards.
 for _, entry in IndexCore.ByName.Bosses.Entries do
@@ -227,6 +230,10 @@ for _, name in { "Monsters", "Bosses" } do
 	local lastMap, lastWave = "SpiderCave", 0
 	for _, entry in IndexCore.ByName[name].Entries do
 		local maps = IndexCore.MapsOf(entry.Data)
+		if IndexCore.IsTutorialOnly(entry.Data) then
+			check(#maps == 0, `the {entry.Name} is found on a map besides the tutorial`)
+			continue
+		end
 		check(#maps == 1, `the {entry.Name} is found on {#maps} maps`)
 		if maps[1] ~= lastMap then
 			check(lastMap == "SpiderCave" and maps[1] == "FossilDig", `the {entry.Name} is out of its map's place`)
@@ -281,7 +288,6 @@ local veteran = newProfile()
 for name in IndexCore.ByName do
 	discover(veteran, name)
 end
-veteran.Index["Skeleton T-Rex"] = { Kills = 2 }
 veteran.Index["A Monster Long Gone"] = { Kills = 9 }
 local two = {}
 profiles[two] = veteran
@@ -301,6 +307,126 @@ SwitchesCore.Set({ Systems = { IndexPrizes = true } } :: any)
 check(claim(one, 0) == 0, "claimed while off")
 SwitchesCore.Set({} :: any)
 check(claim(one, 0) == 2, "what waited while off is gone")
+
+-- ============================== The tutorial's kills
+
+-- The Game place's IndexService on the real unsavedRun and hasPlayed: what the tutorial kills is in the index once it is
+-- behind the player, and never makes whoever drops out of it somebody who has played.
+do
+	local GAME = "ServerScriptService/Server/"
+	local present = {}
+	local connected = {}
+	local function fakeSignal(name: string)
+		return {
+			Connect = function(_, fn)
+				connected[name] = fn
+			end,
+		}
+	end
+	H.StubService("Players", {
+		GetPlayers = function()
+			return present
+		end,
+	})
+	H.Stub(GAME .. "Services/EnemiesService", { OnEnemyDied = fakeSignal("Died") })
+	H.Stub(
+		GAME .. "Services/EventsService",
+		{ OnEventMet = fakeSignal("Met"), OnEventCompleted = fakeSignal("Completed") }
+	)
+	H.Stub(GAME .. "Services/RelicsService", { OnFound = fakeSignal("Relic") })
+	H.Stub(GAME .. "Services/UpgradesService", { OnFound = fakeSignal("Passive") })
+	local realClock = H.Os
+	local now = 0
+	H.Os = setmetatable({
+		clock = function()
+			return now
+		end,
+	}, { __index = os }) :: any
+	H.Replace(GAME .. "Services/GameIndex", ROOT .. "/src/Game/Server/Services/IndexService.luau")
+	local GameIndex = H.require(GAME .. "Services/GameIndex")
+	local unsavedRun = H.require(GAME .. "Utils/unsavedRun")
+	local hasPlayed = H.require("ServerScriptService/GlobalServer/Utils/hasPlayed")
+	local ids = H.require("ReplicatedStorage/Types/Enums/Data/EEnemiesIds")
+	local function data(id: number): any
+		return DataCore.Enemies.ById[id]
+	end
+	local function join(step: number): any
+		local player = {}
+		profiles[player] = newProfile()
+		profiles[player].Tutorial = { Step = step }
+		table.clear(present)
+		present[1] = player
+		return player
+	end
+	local function wait()
+		now += 4
+		H.step(1)
+	end
+	local function fight(player: any)
+		for _ = 1, 9 do
+			connected.Died(nil, data(ids.Basic), player)
+		end
+		connected.Died(nil, data(ids.Fast), player)
+		connected.Died(nil, data(ids.Heavy), player)
+		connected.Died(nil, data(ids.TRex), player)
+	end
+
+	unsavedRun.IsOn = true
+	local finisher = join(0)
+	fight(finisher)
+	local written = writes
+	wait()
+	check(
+		profiles[finisher].Index == nil and writes == written,
+		"the tutorial's kills were written half way through it"
+	)
+	profiles[finisher].Tutorial.Step = 1
+	unsavedRun.IsOn = false
+	wait()
+	local index = profiles[finisher].Index
+	check(index ~= nil and index.Mummy.Kills == 9, "the tutorial's mummies do not count")
+	check(index ~= nil and index["Skeleton T-Rex"] ~= nil, "the tutorial's T-Rex does not count")
+	check(index ~= nil and index["Skeleton T-Rex"].IsNew == true, "the T-Rex is not to be revealed")
+	check(writes == written + 1, "the tutorial's kills took more than one write")
+	GameIndex.OnPlayerDisconnected(finisher)
+	local paidCount, paidGems = claim(finisher, 0)
+	check(paidCount == 3 and paidGems == 2 * 25 + 250, `the tutorial's finds paid {paidCount}, {paidGems}`)
+	print(`the tutorial's finds pay {paidGems} Gems on two monsters and the T-Rex`)
+
+	-- Through it, the server shutting down before the next flush: written as they leave.
+	unsavedRun.IsOn = true
+	local quick = join(0)
+	fight(quick)
+	profiles[quick].Tutorial.Step = 1
+	GameIndex.OnPlayerDisconnected(quick)
+	check(profiles[quick].Index ~= nil and profiles[quick].Index.Mummy.Kills == 9, "lost by whoever left at once")
+
+	-- Out of it half way: sent back to it, and what they did before does not count twice.
+	local dropped = join(0)
+	fight(dropped)
+	GameIndex.OnPlayerDisconnected(dropped)
+	unsavedRun.IsOn = false
+	wait()
+	check(profiles[dropped].Index == nil, "a tutorial left half way was written")
+	check(not hasPlayed(profiles[dropped]), "whoever drops out of the tutorial is never sent back to it")
+
+	-- Never in the tutorial: another version of him finds him, with no kill of his.
+	local late = join(0)
+	connected.Died(nil, data(ids.SpiderQueen), late)
+	connected.Died(nil, data(ids.RedQueen), late)
+	wait()
+	check(profiles[late].Index["Skeleton T-Rex"] == nil, "a Queen found the T-Rex")
+	connected.Died(nil, data(ids.BrokenTRex), late)
+	wait()
+	local his = profiles[late].Index["Skeleton T-Rex"]
+	check(his ~= nil and his.Kills == 0, "the Broken T-Rex does not find the whole one")
+	check(profiles[late].Index["Broken T-Rex"].Kills == 1, "the Broken T-Rex's own kill")
+	-- And whoever has him keeps the kills they had.
+	connected.Died(nil, data(ids.CrystalTRex), finisher)
+	wait()
+	check(profiles[finisher].Index["Skeleton T-Rex"].Kills == 1, "a version's kill was counted as his")
+	H.Os = realClock
+end
 
 -- ============================== The pages' achievements
 
@@ -778,6 +904,10 @@ if process.args[2] == "pace" then
 			local profile = newProfile()
 			profile.Index, profile.Events, profile.Relics, profile.Passives = {}, {}, {}, {}
 			profile.Mutation = { Found = {} }
+			-- What the tutorial's kills found.
+			for _, name in { "Mummy", "Tomb Cat", "Skeleton T-Rex" } do
+				profile.Index[name] = { Kills = 1 }
+			end
 			local owed, bossShards = 0, 0
 			local function run()
 				for _, entry in IndexCore.ByName.Monsters.Entries do
@@ -785,7 +915,7 @@ if process.args[2] == "pace" then
 					local isMet = if enemy.ComesWith then player.Boss > 0 else enemy.IntroRound <= player.Wave
 					if isMet then profile.Index[entry.Name] = { Kills = 1 } end
 				end
-				if player.Boss > 0 then profile.Index[IndexCore.ByName.Bosses.Entries[1].Name] = { Kills = 1 } end
+				if player.Boss > 0 then profile.Index["Spider Queen"] = { Kills = 1 } end
 				for _ = 1, times(player.Events) do
 					profile.Events[anyOf(DataCore.Events.All).Name] = { Met = 1 }
 				end

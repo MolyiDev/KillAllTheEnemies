@@ -214,8 +214,9 @@ end
 
 -- The column in two frames, the ability cards and the ultimate's card, charge bar and CHARGE NOW (HudController gives
 -- each a ScreenGui of its own: the ultimate animates every frame it is ready, and the cards would be laid out again
--- with it), and the flight a bought fill takes into the ULT card's bar (nil with no CHARGE NOW product).
-function Shop.Abilities(state: Types.THudState, actions: Types.TActions): (Frame, Frame, TChargeFlight?)
+-- with it), the flight a bought fill takes into the ULT card's bar (nil with no CHARGE NOW product), and where the
+-- middle of that card's picture is on the screen.
+function Shop.Abilities(state: Types.THudState, actions: Types.TActions): (Frame, Frame, TChargeFlight?, UDim2)
 	local cards, ultimatePieces, well, ultTop = AbilityColumn.Build(state, actions)
 	local buy, flight = nil, nil
 	if state.Ultimate.CanBuy then
@@ -254,7 +255,8 @@ function Shop.Abilities(state: Types.THudState, actions: Types.TActions): (Frame
 		}),
 	})
 
-	return column, ultimateColumn, flight
+	local pictureAt = AbilityColumn.PICTURE_AT
+	return column, ultimateColumn, flight, UDim2.new(1, pictureAt.X - RIGHT, 0, ultTop + pictureAt.Y)
 end
 
 return Shop

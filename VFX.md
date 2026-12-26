@@ -5945,7 +5945,7 @@ the server's own trick modules decide on a stand-in crowd and the client's draw 
 - **Its last blow is told by its body**: it swells, shakes and lights for as long as the sound that ends in the burst.
 - **A film records no `EmissiveStrength`**: a glow that moves is judged in Studio.
 - **What a kit throws all round the player keeps its copies apart** (`kitLayers.KeepApart`, on for every `codeKit`; the kits in the places do not
-  have it): four young shared one emitter, and as it went to one behind the camera the pixels of the one in view hung in the air (an emitter out of
+  have it; the T-Rex's wave, up to 100 bursts a second, never moves its emitter where the camera does not see and clears it after 0.9 s, 2026-12-26): four young shared one emitter, and as it went to one behind the camera the pixels of the one in view hung in the air (an emitter out of
   view stops ageing its particles). A copy is thrown again only once all it threw has died. **Dead by the clock is not dead**: thrown out of view, or held by a pause
   or a slow motion, they have not aged, and a player who turned round found green cubes hanging where the copy had been (2026-12-24). So their life is
   counted on the kit's own time, and a copy is cleared (`emitter:Clear()`) as it is taken again.
@@ -6002,3 +6002,39 @@ dap". `GlobalClient/Utils/dapRays.luau` (all three daps, the grip's wink, the fa
 - **A ring on bright sand is dull** (LightEmission 0.12, Brightness 1.15): as bright as the first emotes' it was a slab of light.
 - **A pool holds what ONE frame can throw**, no more: what is in the air does not mind its copy being moved on. Objects built 480 -> 175, 396 -> 229, 431 -> 264; engine calls 2.27 -> 1.37 ms a second for AURA (`ree --profile boundary`).
 - A word stands clear of the head from the side too: 2.3 studs over it at the least.
+
+## 140. Kill All The Monsters: the way to what a run asks for, round the rock (built 2026-12-26; filmed in ror in the real cave)
+
+A tester stood at wave 6 with 0 of 6 crystals broken: the goal was said once, under a fight. The user: the mission's crystal should
+pulse and have arrows to it as the tutorial's does, and so should whatever else in the game needs it. `Client/Utils/goalGuide` is
+that for every mission and event: `New` a goal, `Expect` its thing while it falls, `Stand` it, `Struck` / `Drop` it.
+
+- **An arrow through a wall is worse than none.** A straight trail left the floor on 7 of 10 ways in the cave and 3 of 10 on the
+  dig, so `navRoute` floods the client's nav grid once from each thing (a slice of 1 ms a frame, started as it falls) and pulls the
+  way straight into corners. A corner is dropped only once the next is walked straight to: the rest of the trail stays put.
+- **It asks, then lets be.** A thing to shoot: until this player hits it, again after 12 s without a hit. A place to be: until they
+  are in it, again 12 studs out of it. A trail that is always there is decoration by the second minute.
+- **It calls less and less**: three beats 0.5 s apart with the tutorial's cue, then a ring every 1.8 s, silent; again after 10, 20
+  and 30 s, never while the player is on their way.
+- **Never under a boss, in a rest or in a scene**, and one trail at a time: the upgrade pod's goes over an event's, an event's over the mission's.
+- Who has one, and what never does: UI.md, "Edge marks". Film: `Assets/effects/missioncrystals/cave.sh <map> goal`; the ways:
+  `tools/lune/navroute.luau`.
+
+## 141. Kill All The Monsters: what comes between the eye and the fight is see-through (built 2026-12-26; filmed in ror; coins, bricks, crystals and slabs run in the Game place, the admin rains not yet)
+
+A tester "couldn't even see the T-Rex": coins, shells, bricks off bodies and crystals stood in front of the camera, one of them
+filling the whole screen. `GlobalClient/Utils/nearView` fades them, writing `LocalTransparencyModifier` alone.
+
+- **A loose piece fades by how much of the view it fills, not by studs**: solid from 3.5 times its own length away, gone at 1. A coin
+  starts at 7 studs and is gone at 2; a shell only within 3, so first person keeps its brass. `thrownPieces` does it for every
+  pool of its own, the coins, the shards and the admin rains for theirs (their trails and glints with them).
+- **A slab of broken floor** (`brokenFloor`) fades the same way, measured to its face: a boss's blow leaves them standing for seconds, up to
+  9 studs long, and one by the lens is a wall of plain floor. A scene's camera fades slabs too (`clearView`): it takes each from `Standing`, handed over solid.
+- **A crystal fades by where it stands, not how near it is**: nearer along the view than the player's own body, 80% at most, so its
+  outline still says it is there; its motes and twinkles go out whole (one by the lens is a white square). One the player faces, to
+  break it, is past their body and stays solid.
+- **Never a monster**: every write on a skinned mesh rebuilds its cluster (performance/17), and a threat is not hidden.
+- **What it costs**: nothing measurable (six pieces crossing solid and see-through in a pool of 154: 4.11 ms after a write, 4.09 without; Studio on
+  the PC, not a phone).
+- **Not under a scene's camera** (Scriptable), and a piece goes back to its pool solid.
+- Film: `Assets/effects/nearview/preview.sh <map> <near|beside|slab><before|after>`. In ror a script's `CurrentCamera` is not the film's: set it.

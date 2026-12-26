@@ -26,6 +26,8 @@ local EnemiesController = require(script.Parent.EnemiesController)
 local MatchController = require(script.Parent.MatchController)
 -- Through PlayerScripts, the copy that runs (see HudController).
 local CameraController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.CameraController)
+local GraphicsQualityController =
+	require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.GraphicsQualityController)
 local MusicController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.MusicController)
 local clearView = require(script.Parent.Parent.Utils.clearView)
 local trexFx = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.trexFx)
@@ -40,6 +42,7 @@ local spiderLegs = require(script.Parent.Parent.Utils.spiderLegs)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local BossesCore = require(ReplicatedStorage.Shared.Core.BossesCore)
+local Kept = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Kept)
 local NameCard = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.NameCard)
 local UiFade = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiFade)
 local Components = require(ReplicatedStorage.GlobalShared.ECS.Components)
@@ -520,6 +523,9 @@ BossIntroController.IsPlaying = source(false)
 local playing: TPlaying? = nil
 -- The next boss last fetched (warmNextBoss), 0 for none.
 local warmedId = 0
+-- Name cards built before their boss comes (ReadyCard), by its id: in the entrance's own first frame one held a phone
+-- 60 ms. false while a card waits for its turn.
+local ready: { [number]: NameCard.TCard | false } = {}
 -- What the overlay draws: the bars in (0 to 1), the black (0 to 1), the white flash.
 local bars = source(0)
 local black = source(0)
@@ -1321,8 +1327,8 @@ local function finish(intro: TPlaying)
 	CameraController.Script(nil, intro.Stage.Position + UP * Tune.LOOK_HEIGHT)
 	BossIntroController.IsPlaying(false)
 	CutsceneController.End()
-	-- Back in while the black lifts off the player's own view.
-	UiFade.SetHidden(false)
+	-- Back in while the black lifts off the player's own view: with a fade of its own, or, cut, under the black alone.
+	UiFade.Cut(false)
 	intro.Card.Destroy()
 	endedAt = os.clock()
 	isOverlayUp(true)
@@ -1441,6 +1447,46 @@ local function barShare(): number
 	return Tune.BARS * (1 - (1 - bars()) ^ 3)
 end
 
+local function styleOf(enemyData: TData.TEnemy, isRebuild: boolean): TStyle
+	return if isRebuild then STYLES.TRexRebuild else STYLES[enemyData.AnimationSet] or STYLES.TRex
+end
+
+local function newCard(enemyData: TData.TEnemy, style: TStyle): NameCard.TCard
+	local kit = enemyData.Boss :: TData.TEnemyBoss
+	local card = NameCard.new(style.Card, 7)
+	card.Set(kit.Title, kit.Subtitle, style.Glow)
+	card.Root.Parent = overlayGui
+	return card
+end
+
+-- Boss `id`'s card built on a turn of the shut screens' line, for its next entrance. Of the run's next boss it is asked for
+-- here; whoever brings another (the tutorial its T-Rex) asks ahead of it.
+function BossIntroController.ReadyCard(id: number)
+	local boss = ENEMIES[id]
+	local kit = if boss then boss.Boss else nil
+	if not kit or ready[id] ~= nil then return end
+	ready[id] = false
+	vide.root(function(destroy)
+		local isDue = Kept.Due(function()
+			return false
+		end)
+		vide.effect(function()
+			if not isDue() then return end
+			task.defer(destroy)
+			-- It came before its card's turn.
+			if ready[id] ~= false then return end
+			ready[id] = newCard(boss, styleOf(boss, kit.Rebuild ~= nil))
+		end)
+	end)
+end
+
+-- The card for an entrance starting now: the one made ready, or one made here.
+local function takeCard(enemyData: TData.TEnemy, style: TStyle): NameCard.TCard
+	local made = ready[enemyData.Id]
+	ready[enemyData.Id] = nil
+	return made or newCard(enemyData, style)
+end
+
 -- `startedAt`: when the server's hold began, as near as this side knows (the event's arrival), so the view is handed
 -- back as the match lets go even when the rig was late.
 local function begin(instanceId: number, enemyData: TData.TEnemy, stage: CFrame, startedAt: number, isRebuild: boolean)
@@ -1463,11 +1509,9 @@ local function begin(instanceId: number, enemyData: TData.TEnemy, stage: CFrame,
 	focus.FarIntensity = Tune.FAR_BLUR
 	focus.Parent = Lighting
 
-	local style = if rebuild then STYLES.TRexRebuild else STYLES[enemyData.AnimationSet] or STYLES.TRex
+	local style = styleOf(enemyData, isRebuild)
 	local data = rebuild or kit.Intro
-	local card = NameCard.new(style.Card, 7)
-	card.Set(kit.Title, kit.Subtitle, style.Glow)
-	card.Root.Parent = overlayGui
+	local card = takeCard(enemyData, style)
 	local light: PointLight? = nil
 	if rebuild then
 		-- In the terrain, so it is placed by its WorldPosition alone.
@@ -1540,8 +1584,13 @@ local function begin(instanceId: number, enemyData: TData.TEnemy, stage: CFrame,
 	end
 	BossIntroController.IsPlaying(true)
 	CutsceneController.Begin(barShare)
-	-- Every screen's UI fades out as the bars slide in.
-	UiFade.SetHidden(true)
+	-- Every screen's UI fades out as the bars slide in. Below High it goes with the cut to him: the fade puts the whole
+	-- HUD in groups in this one frame, 31 ms on a PC and about twelve times that on a phone.
+	if GraphicsQualityController.Tier() < GraphicsQualityController.HIGH then
+		UiFade.Cut(true)
+	else
+		UiFade.SetHidden(true)
+	end
 	CameraController.Script(cameraStep)
 end
 
@@ -1649,6 +1698,7 @@ end)
 -- The boss is the one HudController's NEXT BOSS strip names.
 local function warmNextBoss()
 	local boss = nextBoss.Of()
+	if boss then BossIntroController.ReadyCard(boss.Id) end
 	local id = if boss then boss.Id else 0
 	if id == warmedId then return end
 	warmedId = id

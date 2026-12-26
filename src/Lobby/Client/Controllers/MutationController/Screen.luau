@@ -1,7 +1,7 @@
 --!nonstrict
--- The Mutation Lab on his 1920 x 1080 (UIMatt.md, Monster Mutation): the lobby dimmed, his panel with the MUTATE |
--- POTIONS tabs, the brews left, the page on show (Mutate, Potions) and EXIT. The HUD's pills stay up over it. Pieces
--- arrive staged by what the screen is for: the panel and its page, the tabs; EXIT with the panel.
+-- The Mutation Lab on his 1920 x 1080 (UIMatt.md, Monster Mutation): the lobby dimmed, his panel with the BREW |
+-- POTIONS tabs and the ? (HowToBrew), the brews left, the page on show (Mutate, Potions) and EXIT. The HUD's pills stay
+-- up over it. Pieces arrive staged by what the screen is for: the panel and its page, the tabs; EXIT with the panel.
 --
 -- The panel is raised to just under the top bar, its bottom staying put: everything on it, and what flies and shows
 -- over it, is laid in his rects in a layer raised with its top (`lift`); the pages keep their bottom rows in place and
@@ -12,6 +12,7 @@ local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local ExitButton = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ExitButton)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
+local HowTo = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.HowTo)
 local Kept = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Kept)
 local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
@@ -21,8 +22,10 @@ local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local Brew = require(script.Parent.Brew)
 local Flight = require(script.Parent.Flight)
+local HowToBrew = require(script.Parent.HowToBrew)
 local Mutate = require(script.Parent.Mutate)
 local Parts = require(script.Parent.Parts)
+local Picks = require(script.Parent.Picks)
 local Potions = require(script.Parent.Potions)
 local formatCountdown = require(ReplicatedStorage.GlobalShared.Utils.Functions.formatCountdown)
 local Types = require(script.Parent.Types)
@@ -43,7 +46,7 @@ local Layout = table.freeze({
 	TAB_GLYPH_FROM_MIDDLE = { -54, -59 },
 	TOAST_Y = 146,
 	TOAST_TEXT = 22,
-	-- The shards a dissolve gave back, rising over the MUTATE tab.
+	-- The shards a dissolve gave back, rising over the BREW tab.
 	GAINED_TEXT = 24,
 	GAINED_RISE = 34,
 })
@@ -55,21 +58,27 @@ local Timing = table.freeze({
 	PAGE_PERIOD = 0.12,
 	-- A refusal's line over the panel, and how long it stays.
 	TOAST = 2.4,
+	-- The ? growing into its place as GOOBER goes into it.
+	HELP = 0.36,
 	-- A Legendary's or Mythic's landing lights the whole view in its colour.
 	SCREEN_FLASH = 0.6,
-	-- How long the shards given back stay over the MUTATE tab.
+	-- How long the shards given back stay over the BREW tab.
 	GAINED = 1.6,
 })
 
 -- The lab's two tabs, laid out by TabBar and found again by TabTop.
 local TABS = table.freeze({
-	table.freeze({ Word = "MUTATE", Glyph = EIcons.Flask }),
+	table.freeze({ Word = "BREW", Glyph = EIcons.Flask }),
 	table.freeze({ Word = "POTIONS", Glyph = EIcons.PotionBottle }),
 })
 
 local Screen = {}
 
 Screen.DESIGN = Layout.DESIGN
+-- How far a pad has the tabs shifted now: 0 off one.
+Screen.PadShift = function(): number
+	return 0
+end
 
 local tabMetrics: TabBar.TMetrics? = nil
 
@@ -87,6 +96,17 @@ function Screen.TabGlyphAt(index: number): Vector2
 	return Screen.TabTop(index) + Vector2.new(Layout.TAB_GLYPH_FROM_MIDDLE[index], TabBar.Layout.TAB_SIZE.Y / 2)
 end
 
+-- The middle of the ? after the last tab, in the lab's raised layer. On a pad it stands past RB's picture, `shift` (the
+-- tabs') again.
+function Screen.HelpAt(shift: number): Vector2
+	local size = (tabMetrics or TabBar.Metrics(TABS)).Size
+	return Screen.TabTop(#TABS)
+		+ Vector2.new(
+			size.X / 2 + TabBar.Layout.TAB_SPACE + HowTo.BUTTON.X / 2 + 2 * shift,
+			TabBar.Layout.TAB_SIZE.Y / 2
+		)
+end
+
 -- The brews left today, or how long until there are more: the header's words (TabBar's Info), the same on both tabs.
 local function brewsWords(state: Types.TLabState): string
 	local left = state.BrewsLeft()
@@ -96,7 +116,7 @@ local function brewsWords(state: Types.TLabState): string
 	return Translate.F("NEW BREWS IN {time}", { time = formatCountdown(state.BrewsBackAt() - state.Clock()) })
 end
 
--- The shards a dissolve gave back, rising over the MUTATE tab as the last of them lands, then fading.
+-- The shards a dissolve gave back, rising over the BREW tab as the last of them lands, then fading.
 local function gained(state: Types.TLabState, shift: () -> number): Frame
 	local t = derive(function(): number
 		return Progress(state.Now(), state.GainedAt(), Timing.GAINED)
@@ -254,6 +274,7 @@ function Screen.Build(state: Types.TLabState, actions: Types.TLabActions): { any
 	end)
 	-- On a pad the tabs stand right of LB's picture, inside the panel.
 	local shift = Components.PadTabShift()
+	Screen.PadShift = shift
 	local panel = Parts.PANEL
 	local tabBar = TabBar.Build({
 		Tabs = TABS,
@@ -302,7 +323,8 @@ function Screen.Build(state: Types.TLabState, actions: Types.TLabActions): { any
 		create("Frame")({
 			Name = "Lab",
 			Position = function()
-				return UDim2.fromOffset(0, math.round(panelDrop()) - Parts.Lift())
+				local jolt = state.Jolt()
+				return UDim2.fromOffset(jolt.X, math.round(panelDrop()) - Parts.Lift() + jolt.Y)
 			end,
 			Size = UDim2.fromScale(1, 1),
 			BackgroundTransparency = 1,
@@ -341,6 +363,13 @@ function Screen.Build(state: Types.TLabState, actions: Types.TLabActions): { any
 					BackgroundTransparency = 1,
 					ZIndex = 4,
 					tabBar,
+					HowTo.Button(function()
+						actions.SetHowTo(true)
+					end, function(): number
+						return Motion.OutBack(Progress(state.Now(), state.HelpAt(), Timing.HELP))
+					end, function(): Vector2
+						return Screen.HelpAt(shift())
+					end),
 				}),
 			}),
 		}),
@@ -353,16 +382,30 @@ function Screen.Build(state: Types.TLabState, actions: Types.TLabActions): { any
 			Size = UDim2.fromScale(1, 1),
 			BackgroundTransparency = 1,
 			ZIndex = 8,
+			Picks.Build(state),
 			Flight.Build(state),
 			gained(state, shift),
 			toast(state),
 		}),
 		ExitButton.Build(
 			derive(function(): number
-				return ScreenMotion.Gone(state.IsOpen(), elapsed())
+				-- Away while GOOBER teaches, whose seat is in its place.
+				return math.max(ScreenMotion.Gone(state.IsOpen(), elapsed()), state.ExitAway())
 			end),
 			actions.Close,
 			{ Interactable = Parts.Uncovered(state) }
+		),
+		Kept.Show(
+			derive(function(): boolean
+				return state.IsHowToOpen() or state.Now() - state.HowToAt() < HowTo.CLOSE_SECONDS
+			end),
+			function(): { any }
+				return {
+					HowToBrew.Build(state, function()
+						actions.SetHowTo(false)
+					end),
+				}
+			end
 		),
 	}
 end

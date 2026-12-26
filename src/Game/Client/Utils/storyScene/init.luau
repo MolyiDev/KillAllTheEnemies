@@ -45,6 +45,7 @@ local Rock = require(script.Rock)
 local Silk = require(script.Silk)
 local Track = require(script.Track)
 local Types = require(script.Types)
+local Under = require(script.Under)
 local Voice = require(script.Voice)
 
 local Tune = table.freeze({
@@ -98,6 +99,7 @@ type TBuilt = {
 	Bodies: { Body.TBody },
 	Chunks: Chunks.TChunks,
 	Rock: Rock.TRock,
+	Under: Under.TUnder,
 	Props: Props.TProps,
 	Floor: Floor.TFloor,
 	Grains: Grains.TGrains,
@@ -132,6 +134,9 @@ local storyScene = {}
 local playing: TPlaying? = nil
 -- The scene made ahead, or being made: one at a time, the next to come.
 local built: TBuilt? = nil
+-- The kits under ReplicatedStorage.Effects that the T-Rex's scenes throw, and the Spider Queen's.
+local HIS_KITS = table.freeze({ "TRexFx" })
+local HER_KITS = table.freeze({ "TRexFx", "SpiderFx" })
 -- When each scene's models and pictures were all in (Warm).
 local drawnAt: { [number]: number } = {}
 local building: { Id: number, Thread: thread, IsRushed: boolean, Until: number }? = nil
@@ -234,6 +239,7 @@ local function make(sceneId: number, data: Types.TScene, pace: () -> ()): TBuilt
 		Bodies = bodies,
 		Chunks = chunks,
 		Rock = rock,
+		Under = Under.New(data),
 		Props = props,
 		Floor = floor,
 		Grains = grains,
@@ -436,6 +442,23 @@ function storyScene.Refresh(sceneId: number)
 	if data then warmAssets.Next(`Set {setOf(data)}`) end
 end
 
+-- The pictures of the kits scene `data` throws (Effects): its boss's own fetch may come long after an opening.
+local function kitPictures(data: Types.TScene): { string }
+	local kits = ReplicatedStorage:FindFirstChild("Effects")
+	local pictures: { string } = {}
+	local seen: { [string]: boolean } = {}
+	for _, name in if storyOf(data) == Types.HIS then HIS_KITS else HER_KITS do
+		local kit = if kits then kits:FindFirstChild(name) else nil
+		for _, one in if kit then kit:GetDescendants() else {} do
+			if not (one:IsA("ParticleEmitter") or one:IsA("Beam") or one:IsA("Trail")) then continue end
+			if one.Texture == "" or seen[one.Texture] then continue end
+			seen[one.Texture] = true
+			table.insert(pictures, one.Texture)
+		end
+	end
+	return pictures
+end
+
 -- Fetches and makes scene `sceneId` ahead of its time, a little a frame. Asked again it does nothing.
 function storyScene.Warm(sceneId: number)
 	local data = dataOf(sceneId)
@@ -488,11 +511,11 @@ function storyScene.Warm(sceneId: number)
 		for _, worn in picturesOf(data, story) do
 			table.insert(drawn, worn)
 		end
-		warmAssets.Set(setOf(data), drawn, clips, {}, done, sounds)
+		warmAssets.Set(setOf(data), drawn, clips, kitPictures(data), done, sounds)
 	end)
 
 	local connection: RBXScriptConnection
-	connection = RunService.Heartbeat:Connect(frameLabel("StorySceneBuild", function()
+	connection = RunService.PreRender:Connect(frameLabel("StorySceneBuild", function()
 		local job = building
 		if job and job.Id == sceneId then
 			build(sceneId, false)
@@ -538,6 +561,7 @@ local function giveBack(now: TPlaying)
 	Air.End(made.Air)
 	Voice.End(made.Voice)
 	Rock.End(made.Rock)
+	Under.End(made.Under)
 	for _, hole in now.Holes do
 		boreHoles.Drop(hole.At)
 	end
@@ -559,11 +583,15 @@ local function openHoles(now: TPlaying)
 	local stage = now.Stage
 	for _, data in now.Built.Data.Holes or {} do
 		local at = stage * data.At
-		if not boreHoles.Make(data.Kind, at, false, true) then
+		local isOld = data.T < 0
+		local isMade = if isOld
+			then boreHoles.Stand(data.Kind, at, stage:VectorToWorldSpace(data.Look), false)
+			else boreHoles.Make(data.Kind, at, false, true)
+		if not isMade then
 			warn(`[storyScene] no hole {data.Kind} at {at}`)
 			continue
 		end
-		table.insert(now.Holes, { Data = data, At = at, IsOpen = false, IsShut = false })
+		table.insert(now.Holes, { Data = data, At = at, IsOpen = isOld, IsShut = false })
 	end
 	if #now.Holes > 0 then boreFx.RunFree(true) end
 end
@@ -609,6 +637,7 @@ local function draw(now: TPlaying, t: number, dt: number): (CFrame, number)
 	Light.Step(made.Light, t, Effects.HasFire(made.Effects))
 	Cover.Step(made.Cover, t)
 	Rock.Step(made.Rock, t)
+	Under.Step(made.Under, t)
 	Body.Step(made.Body, t)
 	for _, body in made.Bodies do
 		Body.Step(body, t)
@@ -697,6 +726,7 @@ function storyScene.Play(sceneId: number, options: TOptions): boolean
 	Light.Begin(made.Light)
 	Cover.Begin(made.Cover)
 	Rock.Begin(made.Rock, stage)
+	Under.Begin(made.Under)
 	Body.Begin(made.Body, stage, t, options.Boss, options.InstanceId)
 	for _, body in made.Bodies do
 		Body.Begin(body, stage, t)
@@ -718,11 +748,11 @@ function storyScene.Play(sceneId: number, options: TOptions): boolean
 	Air.Begin(made.Air, stage, t)
 	Voice.Begin(made.Voice, stage, t)
 	CameraController.Script(step)
-	-- Another scene took the lens: this one is over where it is.
+	-- Another scene took the lens: this one is over where it is. Asked of the lens, never of the time alone: one frame
+	-- longer than LOST_SECONDS ended the scene for whoever had it.
 	now.Watch = RunService.Heartbeat:Connect(frameLabel("StorySceneWatch", function()
-		if playing == now and os.clock() - now.SteppedAt > Tune.LOST_SECONDS and CameraController.IsScripted() then
-			storyScene.Stop()
-		end
+		if playing ~= now or os.clock() - now.SteppedAt <= Tune.LOST_SECONDS then return end
+		if CameraController.IsScripted() and not CameraController.IsScripted(step) then storyScene.Stop() end
 	end))
 	return true
 end

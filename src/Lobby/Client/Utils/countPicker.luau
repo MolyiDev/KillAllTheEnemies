@@ -2,7 +2,7 @@
 -- How many a button makes at once (the Mutation Lab's BREW, the daily SPIN): a trigger beside it (the count picked)
 -- and the menu it unrolls upward (the smallest count nearest the trigger). One plate slides to the row under the hand,
 -- its leading edge on a quicker spring so it stretches toward the row and snaps shut on it; each row's hover is a step
--- higher. A row may say what that many would cost in Robux. A press anywhere else folds it. Its presses click here
+-- higher. A row may say what that many would cost. A press anywhere else folds it. Its presses click here
 -- (the trigger is a Components.Button, which clicks on its own): the caller plays none.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
@@ -35,6 +35,7 @@ local Layout = table.freeze({
 	ROW_TEXT = 26,
 	PRICE_TEXT = 21,
 	ROBUX = 16,
+	GEM = 24,
 })
 
 local Timing = table.freeze({
@@ -63,8 +64,9 @@ export type TProps = {
 	IsLive: () -> boolean,
 	-- Whether a count can be had now (dimmed when not; it can still be picked).
 	IsReachable: ((count: number) -> boolean)?,
-	-- What that many would cost in Robux now, or nil when it would not be bought.
+	-- What that many would cost now, or nil when it would not be bought: in Robux, or as Currency says.
 	Price: ((count: number) -> number?)?,
+	Currency: "Gems"?,
 	SetOpen: (isOpen: boolean) -> (),
 	Pick: (count: number) -> (),
 	-- Off while something covers the trigger.
@@ -283,12 +285,18 @@ local function menu(props: TProps, open: () -> number): { Instance }
 					Padding = UDim.new(0, 5),
 					SortOrder = Enum.SortOrder.LayoutOrder,
 				}),
-				Components.Icon("Robux", {
-					LayoutOrder = 1,
-					Size = Components.GlyphBox(Layout.ROBUX),
-					ImageColor3 = Palette.Gold,
-					ZIndex = 5,
-				}),
+				if props.Currency == "Gems"
+					then Components.Picture(EIcons.Gem, {
+						LayoutOrder = 1,
+						Size = Components.PictureBox(Layout.GEM),
+						ZIndex = 5,
+					})
+					else Components.Icon("Robux", {
+						LayoutOrder = 1,
+						Size = Components.GlyphBox(Layout.ROBUX),
+						ImageColor3 = Palette.Gold,
+						ZIndex = 5,
+					}),
 				label({
 					LayoutOrder = 2,
 					AutomaticSize = Enum.AutomaticSize.X,
@@ -296,11 +304,11 @@ local function menu(props: TProps, open: () -> number): { Instance }
 					FontFace = Font.DisplayBold,
 					TextSize = Layout.PRICE_TEXT,
 					TextYAlignment = Enum.TextYAlignment.Center,
-					TextColor3 = Palette.Gold,
+					TextColor3 = if props.Currency == "Gems" then Theme.Color.Gem else Palette.Gold,
 					AutoLocalize = false,
 					Text = function()
-						local robux = price()
-						return if robux then tostring(robux) else ""
+						local cost = price()
+						return if cost then Components.Commas(cost) else ""
 					end,
 					ZIndex = 5,
 				}),

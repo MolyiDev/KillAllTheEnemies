@@ -1,6 +1,6 @@
 --!nonstrict
 -- Pictures thrown out of a piece and pulled into a tab (Types.TFlight): the potions a brew made, into POTIONS; the
--- shards a dissolve gave back, into MUTATE. Two phases (UI.md, collect animations): a throw against drag that slows and
+-- shards a dissolve gave back, into BREW. Two phases (UI.md, collect animations): a throw against drag that slows and
 -- hangs, then a pull that keeps the throw's direction before it turns and speeds into the tab, bent by a share of the
 -- trip. Landings are shuffled and spaced so they tick in one by one. One pool of pictures draws them all.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")

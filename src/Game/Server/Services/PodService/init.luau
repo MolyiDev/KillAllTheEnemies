@@ -14,6 +14,7 @@ local CutsceneService = require(script.Parent.CutsceneService)
 local Spots = require(script.Spots)
 local arenaMap = require(script.Parent.Parent.Utils.arenaMap)
 local mapRoom = require(script.Parent.Parent.Utils.mapRoom)
+local watching = require(script.Parent.Parent.Utils.watching)
 local PodCore = require(ReplicatedStorage.Shared.Core.PodCore)
 local TutorialCore = require(ReplicatedStorage.Shared.Core.TutorialCore)
 local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
@@ -61,6 +62,11 @@ local random = Random.new()
 local heldPods = 0
 -- Where each player last stepped out of a pod (the arrival's or a rest's): their root's CFrame at its ramp's foot.
 local exits: { [Player]: CFrame } = {}
+
+local function rootOf(player: Player): BasePart?
+	local entity = getCharacterEntityFromPlayer(player)
+	return if entity then World:get(entity, Components.HumanoidRootPart) else nil
+end
 
 -- The player's root while their body stands (not downed, loaded), or nil.
 local function standingRoot(player: Player): BasePart?
@@ -130,7 +136,7 @@ function PodService.Arrive(players: { Player }, isAfterOpening: boolean?, shown:
 			root.CFrame = CFrame.lookAt(at, Vector3.new(lookAt.X, at.Y, lookAt.Z))
 			exits[arriving[i]] = root.CFrame
 		end
-		ServerNetworkCutscenes.Arrival.FireAll(arriving, podsOf(arriving, shown), lookAt)
+		ServerNetworkCutscenes.Arrival.FireList(watching.All(), arriving, podsOf(arriving, shown), lookAt)
 		return true
 	end
 
@@ -145,10 +151,27 @@ function PodService.Arrive(players: { Player }, isAfterOpening: boolean?, shown:
 		exits[arriving[i]] = root.CFrame
 	end
 
-	ServerNetworkCutscenes.Arrival.FireAll(arriving, podsOf(arriving, frames), nil)
+	ServerNetworkCutscenes.Arrival.FireList(watching.All(), arriving, podsOf(arriving, frames), nil)
 	CutsceneService.Play(PodCore.ARRIVAL_SECONDS, PodCore.ARRIVAL_AFTER_SKIP_SECONDS)
 	if isAfterOpening then CutsceneService.Skip() end
 	return true
+end
+
+-- Stands `player`, who came after the squad was down, by one of it, as if a pod of theirs had been there.
+function PodService.StandBeside(player: Player)
+	local own = rootOf(player)
+	if not own then return end
+	local mate: BasePart? = nil
+	local bodies: { Vector3 } = {}
+	for _, other in Players:GetPlayers() do
+		local root = if other ~= player then rootOf(other) else nil
+		if not root then continue end
+		if not mate or exits[other] then mate = root end
+		table.insert(bodies, Spots.FeetOf(root))
+	end
+	-- Nobody to stand by: where they are.
+	if mate then own.CFrame = PodCore.FootRoot(Spots.Rest(Spots.FeetOf(mate), {}, bodies, random)) end
+	exits[player] = own.CFrame
 end
 
 -- Where one pod lands for the bodies `roots` (the tutorial's intro): where the arrival would set its first, with room

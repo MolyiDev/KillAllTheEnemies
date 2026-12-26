@@ -10,6 +10,7 @@ local Workspace = game:GetService("Workspace")
 local GlobalBench = Players.LocalPlayer.PlayerScripts.GlobalClient.Bench
 local Common = require(GlobalBench.Common)
 local CameraController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.CameraController)
+local EmotesController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.EmotesController)
 local FlashCrowd = require(script.Parent.FlashCrowd)
 local Kit = require(GlobalBench.Kit)
 local Parts = require(script.Parent.Parts)
@@ -43,6 +44,8 @@ local bravoOut = require(ReplicatedStorage.Shared.Utils.bravoOut)
 local breakerTune = require(ReplicatedStorage.Shared.Utils.breakerTune)
 local CommandTypes = require(ReplicatedStorage.Types.CommandTypes)
 local TData = require(ReplicatedStorage.Types.TData)
+local EDapLuck = require(ReplicatedStorage.Types.Enums.EDapLuck)
+local EEmotesIds = require(ReplicatedStorage.Types.Enums.Data.EEmotesIds)
 local EEnemiesIds = require(ReplicatedStorage.Types.Enums.Data.EEnemiesIds)
 local EStoryScenes = require(ReplicatedStorage.Types.Enums.EStoryScenes)
 
@@ -54,6 +57,11 @@ local Tune = table.freeze({
 	-- Of one kind (mass/), and in the fight a part is taken out of (part/).
 	MASS = 150,
 	PARTS_CROWD = 600,
+	-- The wave a mission's stages are brought into: past the first, which would start its run's own mission over.
+	MISSION_WAVE = 3,
+	-- The crowd a squad's emotes are measured in, and how long a lucky dap on a boss is looked at.
+	EMOTE_CROWD = 255,
+	DAP_SECONDS = 9,
 	-- The fight things are turned off and on in (turns/), and with (true) or without in this order.
 	TURNS_CROWD = 255,
 	TURNS = table.freeze({ true, false, false, true, true, false, false, true }),
@@ -723,6 +731,67 @@ local function addBosses(cases: { Types.TCase })
 	end
 end
 
+-- What an emote is in a match: a squad dancing and a mega dap with a late wave round them, and the lucky daps done for real
+-- on a boss (EmotesService.DapAlone), whose slow motion is everybody's and whose mega throws him out of the map.
+local function addEmotes(cases: { Types.TCase })
+	add(cases, "emote/in a crowd", function()
+		local why = crowded(Tune.EMOTE_CROWD)
+		if why then return why end
+		Common.GiveEmotes()
+		return nil
+	end, {
+		{ Name = "crowd", Seconds = 3 },
+		{
+			Name = "squad dances",
+			Seconds = 6,
+			Run = function()
+				EmotesController.ShowDancers(EEmotesIds.Floss, 3)
+			end,
+		},
+		{
+			Name = "mega dap",
+			Seconds = 7,
+			Run = function()
+				EmotesController.DropDancers()
+				EmotesController.ShowPair(EEmotesIds.Dap, EDapLuck.Mega)
+			end,
+		},
+	}, EmotesController.DropDancers)
+	local here = bossesHere()
+	for key, id in EEnemiesIds :: { [string]: number } do
+		local boss = DataCore.Enemies.ById[id]
+		if not boss or not boss.Enabled or not boss.IsBoss or not here[id] or not boss.Boss then continue end
+		if boss.Boss.EntranceScene then continue end
+		local isDapped = false
+		local function dap(luck: string): Types.TPhase
+			return {
+				Name = luck,
+				Seconds = Tune.DAP_SECONDS,
+				Run = command(`emote dap {luck}`),
+				Each = function()
+					local held = EmotesController.Of(Players.LocalPlayer)
+					if held and held.Pair then isDapped = true end
+				end,
+			}
+		end
+		add(cases, `emote/daps on {key}`, function()
+			isDapped = false
+			return emptied()
+		end, {
+			{ Name = "intro", Seconds = Tune.INTRO_SECONDS, Run = command(`boss {string.lower(key)}`) },
+			dap("super"),
+			dap("mega"),
+		}, function()
+			guard()
+			Kit.Command("enemy clear")
+		end)
+		cases[#cases].IsUp = function(): boolean
+			return isDapped
+		end
+		return
+	end
+end
+
 local function addEvents(cases: { Types.TCase })
 	for _, word in Kit.Words(CommandTypes.eventKind) do
 		if word == "clear" then continue end
@@ -968,6 +1037,9 @@ local function addMissions(cases: { Types.TCase })
 				stagesCame = 0
 				Kit.Command("event clear")
 				Kit.Command("pod clear")
+				-- From a wave with no boss's way behind it: one full (it fills by time alone in a long bench) or a boss's rest
+				-- holds every stage back, and a phone's run measured both missions on an empty map (2026-12-26).
+				Kit.Command(`wave {Tune.MISSION_WAVE}`)
 				Kit.Command("nextwave")
 				task.wait(1)
 				return nil
@@ -1286,7 +1358,7 @@ local function addRun(cases: { Types.TCase })
 		{ Name = "bought", Seconds = 5, Run = command("pad buy") },
 	})
 	add(cases, "run/shards", emptied, { { Name = "fly in", Seconds = 4, Run = Kit.Show("Shards") } })
-	add(cases, "run/potions drunk", emptied, { { Name = "banner", Seconds = 5, Run = Kit.Show("PotionsDrunk") } })
+	add(cases, "run/potions drunk", emptied, { { Name = "banner", Seconds = 9, Run = Kit.Show("PotionsDrunk") } })
 	add(cases, "run/equipment won", emptied, { { Name = "reveal", Seconds = 8, Run = Kit.Show("EquipmentDrop") } })
 	for _, toast in { "Order", "Achievement", "Difficulty", "MarketStocked" } do
 		add(cases, `toast/{toast}`, emptied, { { Name = "show", Seconds = 7, Run = Kit.Show(toast) } })
@@ -1331,7 +1403,7 @@ local function addRun(cases: { Types.TCase })
 	add(cases, "run/rest", emptied, {
 		{ Name = "pods", Seconds = 12, Run = command("rest") },
 		{ Name = "stall", Seconds = 8, Each = Kit.Spin(0.125) },
-		{ Name = "potion taken", Seconds = 7, Run = takePotion, Each = watchPotion },
+		{ Name = "potion taken", Seconds = 9, Run = takePotion, Each = watchPotion },
 		{ Name = "relic bought", Seconds = 5, Run = buy("Relic", StallCore.EStands.Relics) },
 		{ Name = "card bought", Seconds = 5, Run = buy("Card", StallCore.EStands.Cards) },
 		{ Name = "ability bought", Seconds = 5, Run = buy("Ability", StallCore.EStands.Abilities) },
@@ -1571,7 +1643,8 @@ function Cases.Build(): { Types.TCase }
 	end)
 	Common.Abilities(cases, atCrowd, command("ult"))
 	Common.Looks(cases, atCrowd)
-	Common.Emotes(cases, emptied)
+	Common.Emotes(cases, emptied, 3)
+	addEmotes(cases)
 	addEvents(cases)
 	addCards(cases)
 	addSunset(cases)

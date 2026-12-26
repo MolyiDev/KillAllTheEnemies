@@ -10,7 +10,7 @@ local data: TData.TMission = {
 	Enabled = true,
 	Title = { "GUARD", "THE DRILL" },
 	Short = "DRILL",
-	Goal = "Stay close. Kills are its fuel.",
+	Goal = "Stay in its ring until it is full.",
 	CountLabel = "SITES",
 	Picture = "rbxassetid://103268895933723",
 	Hero = { X = -190, Y = 96, Size = 372 },
@@ -27,7 +27,7 @@ local data: TData.TMission = {
 	Level = 5,
 	Story = "Shooting Bravo's crystal open would hurt them. The lab can build a safer way, but it needs purer crystal, so deep that only a giant drill can reach it.",
 	Brief = {
-		Text = "The drill is on its way. Keep it running. <font color='#FFC13B'>Kills</font> are its fuel.",
+		Text = "The drill is on its way. <font color='#FFC13B'>Stay in its ring.</font> That keeps it running.",
 		Mood = "Determined",
 	},
 	Debrief = {

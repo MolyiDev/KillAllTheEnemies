@@ -30,6 +30,7 @@ local ShopController = require(script.Parent.ShopController)
 local WeaponsController = require(script.Parent.WeaponsController)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local LoadingGate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.LoadingGate)
+local Kept = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Kept)
 local Scrollbar = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Scrollbar)
 local Translate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Translate)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
@@ -355,7 +356,7 @@ local function mount(view: TView, parts: Instance)
 	prompt.ObjectText = LeaderboardsCore.TITLES.Donations
 	prompt.HoldDuration = 0
 	prompt.MaxActivationDistance = Tune.PROMPT_DISTANCE
-	prompt.KeyboardKeyCode = Enum.KeyCode.E
+	prompt.KeyboardKeyCode = Enum.KeyCode.F
 	prompt.Triggered:Connect(askDonate)
 	prompt.Parent = plate
 end
@@ -559,7 +560,7 @@ local function mountDonate()
 		Root = GamepadController.RootOf("Donate"),
 		Gui = "Donate",
 	})
-	vide.mount(function()
+	Kept.Mount(function()
 		local isDrawn = vide.derive(function(): boolean
 			return donate.IsOpen() or donate.Now() - donate.ToggledAt() < Donate.LEAVE_SECONDS
 		end)
@@ -573,7 +574,7 @@ local function mountDonate()
 			Enabled = isDrawn,
 			Donate.Build(donate, { Close = LeaderboardController.CloseDonate, Ask = askTier }),
 		})
-	end, LocalPlayer:WaitForChild("PlayerGui"))
+	end, LocalPlayer:WaitForChild("PlayerGui"), LeaderboardController.IsDonateOpen)
 
 	RunService.PreRender:Connect(frameLabel("LeaderboardDonate", stepDonate))
 	local camera = Workspace.CurrentCamera
@@ -597,8 +598,8 @@ LeaderboardController.OnStart = function()
 		end
 		showDouble()
 		RunService.Heartbeat:Connect(frameLabel("LeaderboardController", step))
-		mountDonate()
 	end)
+	mountDonate()
 end
 
 return Ignis.Register(LeaderboardController)

@@ -750,6 +750,12 @@ function weaponPadShow.PointOver(pad: TPad, height: number): Attachment
 	return point
 end
 
+-- `pad` out of the world, its sign and its prompt with it, or back in it as it was.
+function weaponPadShow.SetHidden(pad: TPad, isHidden: boolean)
+	local parent = if isHidden then nil else Workspace
+	if pad.Folder.Parent ~= parent then pad.Folder.Parent = parent end
+end
+
 -- Everything of `pad` gone at once.
 function weaponPadShow.Free(pad: TPad)
 	pad.Sign.Unmount()

@@ -54,6 +54,8 @@ local Tune = table.freeze({
 	-- and most of the phone's 10 ms of client scripts (performance/phone). The grace keeps a look round from
 	-- restarting the show.
 	UNSEEN_GRACE = 1.5,
+	-- Unseen, the show stands still where it is; past this many seconds it is taken down, to start again when next seen.
+	REST_SECONDS = 45,
 	BOUNDS_SECONDS = 3,
 	-- A show that could not be set up (no body to copy yet, the zombies not in) is tried again this much later.
 	RETRY_SECONDS = 1,
@@ -156,6 +158,8 @@ local inViewAt = -math.huge
 -- Whether a screen covers the lobby, and when that last changed.
 local isCovered = false
 local coveredAt = 0
+-- Since when the show on stands still with nobody looking, or nil.
+local restingFrom: number? = nil
 
 -- The local body's copy as the scene's hero: the character as the lobby dresses it, less what it holds and wears
 -- from the equipment screen (ShopController's avatarCopy). None until the body's appearance is in: a copy taken just
@@ -216,7 +220,7 @@ end
 
 -- Whether the show's sound is to be heard.
 local function isHeard(): boolean
-	return not isCovered and not screens.IsMuted()
+	return not isCovered and not restingFrom and not screens.IsMuted()
 end
 
 -- The sound's toggle told to what plays the shows' sounds outside this module: the shark's hooks and the bricks'
@@ -493,6 +497,10 @@ local function step()
 	local isNear = distance <= Tune.RUN_DISTANCE and isLooked
 	local isSeen = distance <= Tune.STOP_DISTANCE and isLooked
 
+	if isSeen and restingFrom then
+		restingFrom = nil
+		applyHeard()
+	end
 	if isNear ~= screens.IsActive() then screens.IsActive(isNear) end
 	Screens.Step(screens)
 	if phase == "Off" then
@@ -504,7 +512,15 @@ local function step()
 		end
 		asked = nil
 	elseif not isSeen then
-		-- Nothing of a show runs unseen: the one on is taken down and comes back from its start, behind the frost.
+		-- Nothing of a show runs unseen. A look round the plaza finds it again where it was: set up at every look back, it
+		-- was a frame of 75 ms on a phone each time.
+		if not restingFrom then
+			restingFrom = now
+			applyHeard()
+		end
+		if now - restingFrom < Tune.REST_SECONDS then return end
+		restingFrom = nil
+		applyHeard()
 		if phase == "Playing" and current then asked = current.Entry end
 		goDark(now)
 		Case.Frost(case, true, now)

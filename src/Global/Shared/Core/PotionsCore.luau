@@ -8,6 +8,7 @@ local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
 local luckyOdds = require(ReplicatedStorage.GlobalShared.Utils.luckyOdds)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local EProducts = require(ReplicatedStorage.Types.Enums.EProducts)
+local EPotionsIds = require(ReplicatedStorage.Types.Enums.Data.EPotionsIds)
 local ERarities = require(ReplicatedStorage.Types.Enums.ERarities)
 local TData = require(ReplicatedStorage.Types.TData)
 local TProfile = require(ReplicatedStorage.Types.TProfile)
@@ -78,6 +79,19 @@ PotionsCore.REFUNDS = table.freeze({
 	[ERarities.Epic] = 0.5,
 	[ERarities.Legendary] = 0.75,
 	[ERarities.Mythic] = 1,
+})
+-- The first brew, taught by GOOBER (MutationController/Guide): the recipe whose shards he hands over, exactly one brew of
+-- them, and the rarity it is sure to come out at, so nobody's first potion is a dull one.
+PotionsCore.FIRST = table.freeze({
+	Recipe = EPotionsIds.TriggerStorm,
+	Rarity = ERarities.Epic,
+})
+-- Where a player is with it, as Mutation.Sync tells it: nothing to show, the shards still to be given, or given and no
+-- potion brewed yet.
+PotionsCore.EGuide = table.freeze({
+	None = 0,
+	Owed = 1,
+	Given = 2,
 })
 -- The matches a potion lasts: the best rarity two, every other one.
 PotionsCore.MYTHIC_MATCHES = 2
@@ -294,6 +308,26 @@ end
 -- before it had one.
 function PotionsCore.BagRoom(bought: number, held: number): number
 	return math.max(PotionsCore.BagSize(bought) - held, 0)
+end
+
+-- Whether `mutation` has never made a potion.
+function PotionsCore.HasNeverBrewed(mutation: TProfile.TMutation?): boolean
+	return mutation == nil or (next(mutation.Found) == nil and #mutation.Potions == 0)
+end
+
+-- Where the player whose lab is `mutation` is with the taught first brew (EGuide), with `brewsLeft` brews: it starts only
+-- when it can be brewed to its end, and shards given and spent elsewhere since are not given twice.
+function PotionsCore.GuideOf(mutation: TProfile.TMutation?, brewsLeft: number): number
+	local stage = if mutation then mutation.Guide else nil
+	if stage == "Done" or brewsLeft <= 0 or not PotionsCore.HasNeverBrewed(mutation) then
+		return PotionsCore.EGuide.None
+	end
+	if not mutation or stage ~= "Given" then return PotionsCore.EGuide.Owed end
+	for _, shardId in DataCore.Potions.ById[PotionsCore.FIRST.Recipe].Shards do
+		local shard = DataCore.Shards.ById[shardId]
+		if (mutation.Energy[shard.Name] or 0) < shard.Cost then return PotionsCore.EGuide.None end
+	end
+	return PotionsCore.EGuide.Given
 end
 
 -- A profile's lab before its first shard.

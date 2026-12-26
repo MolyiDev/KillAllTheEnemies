@@ -174,7 +174,7 @@ local function grant(
 		profile.Entitlements[offer.Name] = true
 	end
 
-	return prizes.Grant(profile, offer.Contents, { IsRandomRestricted = isRandomRestricted }).Refund
+	return prizes.Grant(profile, offer.Contents, { IsRandomRestricted = isRandomRestricted, IsPaid = true }).Refund
 end
 
 -- The locker hears of an outfit slot an offer opened (EquipmentService sends its slots with the looks).
@@ -237,11 +237,13 @@ function ShopService.SetStarterLeft(player: Player, seconds: number?): boolean
 	end)
 end
 
--- Starts the clock of `player`'s Starter Pack in the first lobby they load into with a match behind them, held already
--- or not, so its card goes from every shop in the end.
+-- Starts the clock of `player`'s Starter Pack in the first lobby they load into with a match behind them (the
+-- tutorial's is none), held already or not, so its card goes from every shop in the end.
 local function startStarterClock(player: Player)
 	local profile = DatabaseService.Get(player)
-	if IS_MATCH or not profile or profile.StarterEndsAt or not profile.LastMatch then return end
+	if IS_MATCH or not profile or profile.StarterEndsAt then return end
+	local last = profile.LastMatch
+	if not last or last.TutorialGold then return end
 	ShopService.SetStarterLeft(player, ShopCore.STARTER_SECONDS)
 end
 

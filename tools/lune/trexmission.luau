@@ -360,7 +360,7 @@ for _, entry in IndexCore.ByName.Bosses.Entries do
 end
 table.sort(pages)
 check(
-	table.concat(pages, ", ") == "Broken T-Rex, Crystal T-Rex, Red Queen, Spider Queen",
+	table.concat(pages, ", ") == "Broken T-Rex, Crystal T-Rex, Red Queen, Skeleton T-Rex, Spider Queen",
 	`the index's bosses are {table.concat(pages, ", ")}`
 )
 local fresh: any = { Equipment = table.clone(EquipmentCore.EMPTY) }

@@ -1,5 +1,5 @@
--- An arrow over a button of the HUD, pointing down at it: it drops in, nudges toward the button and follows it as it
--- moves. Drawing only, and never in a press's way: nothing is lit or held under it.
+-- An arrow over a button, pointing down at it, or at its left, pointing across: it drops in, nudges toward the button and
+-- follows it as it moves. Drawing only, and never in a press's way: nothing is lit or held under it.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
@@ -15,6 +15,8 @@ local Tune = table.freeze({
 	-- Px at 1080: the arrow's length, its tip's least room over the button, and how far a nudge lifts it.
 	LONG = 84,
 	GAP = 12,
+	-- At its left: clear of its brackets, open under the hand.
+	SIDE_GAP = 26,
 	LIFT = 16,
 	NUDGE_SECONDS = 0.8,
 	-- Lettered as the spotlight's words are; its ink is one of the weights build.py bakes the picture at.
@@ -28,8 +30,7 @@ local Tune = table.freeze({
 
 local Arrow = {}
 
--- Points at `target` in `color`, in a ScreenGui at `order`. The returned function takes it away.
-function Arrow.Over(order: number, target: GuiObject, color: Color3): () -> ()
+local function point(order: number, target: GuiObject, color: Color3, isBeside: boolean): () -> ()
 	local screen = Instance.new("ScreenGui")
 	screen.Name = "TutorialArrow"
 	screen.DisplayOrder = order
@@ -48,7 +49,7 @@ function Arrow.Over(order: number, target: GuiObject, color: Color3): () -> ()
 	local unmount, holder = vide.root(function()
 		return create("Frame")({
 			Name = "Arrow",
-			AnchorPoint = Vector2.new(0.5, 1),
+			AnchorPoint = if isBeside then Vector2.new(1, 0.5) else Vector2.new(0.5, 1),
 			Size = UDim2.fromOffset(Tune.LONG, Tune.LONG),
 			BackgroundTransparency = 1,
 			scale :: any,
@@ -59,7 +60,7 @@ function Arrow.Over(order: number, target: GuiObject, color: Color3): () -> ()
 				Weight = Tune.WEIGHT,
 				Color = color,
 				IsLetter = true,
-				Rotation = 90,
+				Rotation = if isBeside then 0 else 90,
 				ImageTransparency = clear,
 				AnchorPoint = Vector2.new(0.5, 0.5),
 				Position = UDim2.fromScale(0.5, 0.5),
@@ -87,8 +88,9 @@ function Arrow.Over(order: number, target: GuiObject, color: Color3): () -> ()
 		local nudging = math.max(now - shownAt - Tune.IN, 0)
 		local lift = 0.5 - 0.5 * math.cos(nudging / Tune.NUDGE_SECONDS * 2 * math.pi)
 		local corner = target.AbsolutePosition - origin.AbsolutePosition
-		local x = math.round(corner.X + target.AbsoluteSize.X / 2)
-		local y = math.round(corner.Y - (Tune.GAP + Tune.LIFT * lift + Tune.DROP * away) * unit)
+		local off = ((if isBeside then Tune.SIDE_GAP else Tune.GAP) + Tune.LIFT * lift + Tune.DROP * away) * unit
+		local x = math.round(if isBeside then corner.X - off else corner.X + target.AbsoluteSize.X / 2)
+		local y = math.round(if isBeside then corner.Y + target.AbsoluteSize.Y / 2 else corner.Y - off)
 
 		if x ~= drawnX or y ~= drawnY then
 			drawnX, drawnY = x, y
@@ -108,6 +110,16 @@ function Arrow.Over(order: number, target: GuiObject, color: Color3): () -> ()
 	return function()
 		goneAt = math.min(goneAt, UiClock.Now())
 	end
+end
+
+-- Points down at `target` in `color`, in a ScreenGui at `order`. The returned function takes it away.
+function Arrow.Over(order: number, target: GuiObject, color: Color3): () -> ()
+	return point(order, target, color, false)
+end
+
+-- The same, from its left.
+function Arrow.Beside(order: number, target: GuiObject, color: Color3): () -> ()
+	return point(order, target, color, true)
 end
 
 return Arrow

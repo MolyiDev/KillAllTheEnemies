@@ -402,6 +402,7 @@ local Tomb = {
 	IsLaunching = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.EmotesController).IsLaunching,
 	-- What the map's own monsters are made of, fetched (GlobalClient/Utils/warmAssets): here for the 200 locals.
 	WarmEnemies = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.warmAssets).Enemies,
+	WarmClips = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.warmAssets).Clips,
 	SetFighting = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.warmAssets).SetFighting,
 	BURROW_ACT = require(ReplicatedStorage.Types.Enums.ECreatureActs).Burrow,
 	STATE_ACT = require(ReplicatedStorage.Types.Enums.ECreatureActs).State,
@@ -820,12 +821,13 @@ local function reserveFor(dataId: number): { TData.TEnemyModel }
 	return reserve
 end
 
-local function getTemplate(enemyData: TData.TEnemy, key: number): TData.TEnemyModel?
+-- `isAhead`: built before anybody needs it, so its clips are left to warmAssets, which fetches them in their turn.
+local function getTemplate(enemyData: TData.TEnemy, key: number, isAhead: boolean?): TData.TEnemyModel?
 	local cached = templates[key]
 	if cached then return cached end
 	-- A plain rig (Swap): the type's own template with its Highlight taken out.
 	if key < 0 then
-		local own = getTemplate(enemyData, -key)
+		local own = getTemplate(enemyData, -key, isAhead)
 		if not own then return nil end
 		local plain = own:Clone()
 		local flash = plain:FindFirstChild("Flash")
@@ -878,25 +880,14 @@ local function getTemplate(enemyData: TData.TEnemy, key: number): TData.TEnemyMo
 		groundLifts[key] = CFrame.new(0, mesh.Position.Y - mesh.Root.WorldPosition.Y, 0)
 	end
 
-	-- Every clip the server times a blow by is fetched now, ahead of the round: a clip played the first time it is
-	-- asked for is still downloading and starts after the blow it shows.
+	-- A body wanted now (a type the match never named) has every clip the server times a blow by fetched at once: a clip
+	-- played the first time it is asked for is still downloading and starts after the blow it shows. The match's own types'
+	-- come with warmAssets.Clips (TypesForMatch).
 	local clips = EnemiesCore.GetClips(enemyData)
 	clipsById[enemyData.Id] = clips
-	local preload: { Animation } = {}
-	for _, clip in clips.Attacks do
-		table.insert(preload, clip)
+	if not isAhead then
+		task.spawn(ContentProvider.PreloadAsync, ContentProvider, EnemiesCore.GetTimedClips(enemyData))
 	end
-
-	if clips.Idle then table.insert(preload, clips.Idle) end
-	if clips.Walk then table.insert(preload, clips.Walk) end
-	if clips.Named.Spawn then table.insert(preload, clips.Named.Spawn) end
-	-- A boss plays its whole set, each clip timed by the server.
-	if enemyData.Boss or enemyData.IsCreature then
-		for _, clip in clips.Named do
-			table.insert(preload, clip)
-		end
-	end
-	task.spawn(ContentProvider.PreloadAsync, ContentProvider, preload)
 	local ragdollRig = Ragdoll.MeasureRig(template)
 	-- A body that never walks (a spider's egg sac) has nothing to fall with: it pops.
 	if not ragdollRig and not clips.Death and enemyData.BaseMovementSpeed > 0 then
@@ -3403,15 +3394,21 @@ end
 -- The match's types, its map's own among them (TEnemy.Maps): their templates owed and what they are made of fetched
 -- during preparation, before the first round.
 ServerNetworkEnemies.TypesForMatch.On(function(dataIds: { number })
+	local ahead: { Animation } = {}
 	for _, dataId in dataIds do
 		local enemyData = ENEMIES[dataId]
 		if not enemyData then continue end
+		if not enemyData.IsProp and EnemiesCore.HasModel(enemyData) then
+			local timed = EnemiesCore.GetTimedClips(enemyData)
+			table.move(timed, 1, #timed, #ahead + 1, ahead)
+		end
 		if enemyData.IsBoss then
-			getTemplate(enemyData, enemyData.Id)
+			getTemplate(enemyData, enemyData.Id, true)
 		elseif enemyData.Maps then
 			Swap.Owe(enemyData)
 		end
 	end
+	Tomb.WarmClips(ahead)
 	Tomb.WarmEnemies(dataIds)
 end)
 
@@ -3523,7 +3520,7 @@ EnemiesController.OnStart = function()
 		local budget = drainRigQueue(Tune.MAX_CLONES_PER_FRAME)
 		local unbuilt = if budget > 0 then table.remove(unbuiltRigs) else nil
 		if unbuilt then
-			getTemplate(unbuilt.Data, unbuilt.Key)
+			getTemplate(unbuilt.Data, unbuilt.Key, true)
 			budget -= 1
 		end
 		refillReserves(budget)

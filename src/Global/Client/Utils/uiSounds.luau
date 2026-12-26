@@ -17,6 +17,7 @@ export type TCue =
 	| "Deal"
 	| "Dissolve"
 	| "GemBurst"
+	| "GunReady"
 	| "Heart"
 	| "Open"
 	| "OpenInvite"
@@ -32,6 +33,7 @@ export type TCue =
 	| "Throw"
 	| "Type"
 	| "TypeDelete"
+	| "UltReady"
 -- A rarity by its name or its ERarities number.
 type TRarity = string | number
 

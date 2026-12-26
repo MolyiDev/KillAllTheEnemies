@@ -268,9 +268,10 @@ return {
 		local selected = EEnemiesIds.Basic
 		if isReveal then selected = EEnemiesIds.SarcophagusGuard end
 		if moment == "Unknown" then selected = EEnemiesIds.Slammer end
-		if moment == "Bosses" then selected = EEnemiesIds.BrokenTRex end
-		-- The page as it opens on two of its four found, the T-Rex's; the Queen's two are still silhouettes.
+		if moment == "Bosses" then selected = EEnemiesIds.TRex end
+		-- The page as it opens on three of its five found, the T-Rex's; the Queen's two are still silhouettes.
 		if moment == "Bosses" then
+			kills[EEnemiesIds.TRex] = 1
 			kills[EEnemiesIds.BrokenTRex] = 5
 			kills[EEnemiesIds.CrystalTRex] = 2
 		end

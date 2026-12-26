@@ -1018,8 +1018,15 @@ end
 -- keeps to the side its AnchorPoint names (a lip anchored to its parent's bottom stays on it); `color` and
 -- `transparency` (either may be a source) paint it. A frame that thin snaps to a row more or less, or none, by where
 -- it lands. Never in a frame sized by AutomaticSize: the line's Scale size inside a Scale-sized frame grew a price's
--- automatic width to the whole card.
-function Components.Hairline(px: number, color: any, transparency: any, props: TProps, isVertical: boolean?): Frame
+-- automatic width to the whole card. `fade` is its transparency along its length, over `transparency`.
+function Components.Hairline(
+	px: number,
+	color: any,
+	transparency: any,
+	props: TProps,
+	isVertical: boolean?,
+	fade: NumberSequence?
+): Frame
 	local holder = create("Frame")({
 		Name = "Line",
 		BackgroundTransparency = 1,
@@ -1041,6 +1048,7 @@ function Components.Hairline(px: number, color: any, transparency: any, props: T
 		BorderSizePixel = 0,
 		ZIndex = props.ZIndex or 1,
 		Parent = holder,
+		if fade then create("UIGradient")({ Rotation = if isVertical then 90 else 0, Transparency = fade }) else nil,
 	})
 
 	return holder
@@ -1866,6 +1874,7 @@ local function tagPlate(spec: TProps, squareSide: string?, isHalf: boolean, prop
 				then Components.Mark(spec.Icon, math.round(tall * Look.TAG_ICON), wordColor, {
 					LayoutOrder = 1,
 					ImageTransparency = fade,
+					Visible = spec.HasIcon,
 					ZIndex = 4,
 				})
 				else nil,
@@ -1899,8 +1908,8 @@ end
 -- tag repaints every step. Plain: IsQuiet, Height (px, 30 by default), Width (px: a fixed width, the word centred; nil,
 -- as wide as its word), IsStepped (true, or a source, while an Accent that is a source stands at one of a few colours: it
 -- is baked then), TextSize and Pad (px each side of the word; either may be a source, to fit a narrow slot),
--- Icon (an EIcons picture before the word), AutoLocalize (false for a number rewritten often). `props` is the outer
--- Frame's.
+-- Icon (an EIcons picture before the word), HasIcon (a source: whether it shows now; nil, always), AutoLocalize (false
+-- for a number rewritten often). `props` is the outer Frame's.
 function Components.Tag(spec: TProps, props: TProps?): Frame
 	return tagPlate(spec, nil, false, props or NO_PROPS)
 end

@@ -16,6 +16,7 @@ local DailyRewardsCore = require(ReplicatedStorage.Shared.Core.DailyRewardsCore)
 local Cards = require(script.Parent.Parent.DailyRewardsController.Cards)
 local Pieces = require(script.Parent.Pieces)
 local Timing = require(script.Parent.Timing)
+local burstPieces = require(script.Parent.Parent.Parent.Utils.burstPieces)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 
 local create = vide.create
@@ -296,7 +297,7 @@ function Streak.Build(open: () -> number, from: number, to: number, center: Vect
 		ZIndex = 5,
 		Content = {
 			tiles,
-			Pieces.Burst({
+			burstPieces.Burst({
 				Since = open,
 				At = LANDS,
 				Center = goal,

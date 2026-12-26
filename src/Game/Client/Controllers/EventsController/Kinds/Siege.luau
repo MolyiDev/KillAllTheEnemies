@@ -5,7 +5,8 @@
 -- hands on the turret's grips (BodyPoseController.GripOf, for every gunner on every client), and the trigger and
 -- crosshair drive the turret: drawn at once here, sent to the server about fifteen times a second (Siege.SiegeAim). A
 -- jump gets off. Bar is what the HUD's siege panel draws. Its screen mark (EdgeMarkController) shows the crystal to a
--- player manning no turret while it is far or out of view, jolted at each tenth of its health lost.
+-- player manning no turret while it is far or out of view, jolted at each tenth of its health lost; so do arrows on the
+-- floor, to its turrets, until they are by them (goalGuide).
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -22,6 +23,7 @@ local DamageNumbersController =
 local PromptController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.PromptController)
 local WeaponController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.WeaponController)
 local siegeShow = require(script.Parent.Parent.Parent.Parent.Utils.siegeShow)
+local goalGuide = require(script.Parent.Parent.Parent.Parent.Utils.goalGuide)
 local bodyFit = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.bodyFit)
 local fovPunch = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.fovPunch)
 local wornLooks = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.wornLooks)
@@ -238,6 +240,16 @@ local function aimPoint(): Vector3
 	return if hit then hit.Position else origin + direction * Tune.AIM_REACH * 0.5
 end
 
+-- The arrows end GOAL_PAST studs out past its turrets, and its beat runs out to them.
+local GOAL_PAST = 3
+local goal = goalGuide.New({
+	Priority = goalGuide.EPriority.Event,
+	Until = "Near",
+	IsWanted = function(): boolean
+		return not siegeShow.Bar.IsMounted
+	end,
+})
+
 -- The crystal's mark: shown to a player manning no turret, while it is far or out of view.
 local function addMark(at: Vector3)
 	local up = Vector3.yAxis * Tune.MARK_UP
@@ -260,12 +272,16 @@ ServerNetworkEvents.SiegeFalling.On(function(at: Vector3, yaw: number, count: nu
 	dismount()
 	siegeShow.Falling(at, yaw, count, seconds)
 	addMark(at)
+	goalGuide.Expect(goal, MARK_KEY, at)
 	Siege.OnStarted:Fire()
 end)
 
 ServerNetworkEvents.SiegeLanded.On(
 	function(at: Vector3, yaw: number, count: number, left: number, health: number, isShown: boolean)
-		if not siegeShow.Landed(at, yaw, count, left, health, isShown) then return end
+		local isNew = siegeShow.Landed(at, yaw, count, left, health, isShown)
+		local out = SiegeCore.Tune.GUN_RADIUS
+		goalGuide.Stand(goal, MARK_KEY, at, out + GOAL_PAST, out, at + Vector3.yAxis * Tune.MARK_UP)
+		if not isNew then return end
 		addMark(at)
 		Siege.OnStarted:Fire()
 	end
@@ -273,16 +289,21 @@ ServerNetworkEvents.SiegeLanded.On(
 
 ServerNetworkEvents.SiegeGunners.On(function(players: { Player }, indices: { number })
 	siegeShow.Gunners(players, indices)
-	local found = table.find(players, LocalPlayer)
-	if found then
-		mount(indices[found])
+	-- One who has just left is a gap in the list (blink/postprocess.py), where a table.find would stop.
+	local gunOf: { [Player]: number } = {}
+	for i, player in players do
+		gunOf[player] = indices[i]
+	end
+	local own = gunOf[LocalPlayer]
+	if own then
+		mount(own)
 	else
 		dismount()
 	end
 	for player in hiddenGuns do
-		if not table.find(players, player) then hideGun(player, false) end
+		if not gunOf[player] then hideGun(player, false) end
 	end
-	for _, player in players do
+	for player in gunOf do
 		if not hiddenGuns[player] then hideGun(player, true) end
 	end
 end)
@@ -315,6 +336,7 @@ ServerNetworkEvents.SiegeEnded.On(
 			MARK_KEY,
 			if outcome == EOutcome.Done then "Done" elseif outcome == EOutcome.Broken then "Lost" else "Gone"
 		)
+		goalGuide.Drop(goal, MARK_KEY, false)
 		Siege.OnEnded:Fire(outcome, step + 1, gold, gems)
 	end
 )

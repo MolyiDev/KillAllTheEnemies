@@ -1,12 +1,15 @@
 -- Guard the Drill (PlanMissions.md section 2): a giant drill comes down at three sites, one a stage, each on a later wave.
--- It runs on FUEL: every monster killed inside its ring (megaDrillTune.RING) is fuel, whoever killed it, and full it bursts
--- and goes on to the next site. Its noise draws the crowd, which bites it as a wall (a ward, DefenseService). Bitten down
--- it BREAKS DOWN: it takes no fuel and nobody bites it, until the players standing in its ring have repaired it, with no
--- prompt and nothing to hold. Standing there mends it while it runs too, slower. So the whole mission is one thing to
--- know: stay in the ring and kill. On a map with a rock roof it drills in through it and, full, away down through the
--- floor to the next site (Client/Utils/drillBore): only where it fits (roofSites), its hole walled off until it fills.
+-- It fills while anybody standing is inside its ring (megaDrillTune.RING), FILL_SECONDS for all of it, and full it
+-- bursts and goes on to the next site. Every monster killed in there is FUEL on top, whoever killed it: a squad that
+-- fights is done sooner, and nobody has to know it (the user's, 2026-12-26: a child sees they must be inside, not that
+-- they must kill). Its noise draws the crowd, which bites it as a wall (a ward, DefenseService). Bitten down it BREAKS
+-- DOWN: nothing fills it and nobody bites it, until the players standing in its ring have repaired it, with no prompt
+-- and nothing to hold. Standing there mends it while it runs too, slower. So the whole mission is one thing to know:
+-- stay in the ring. On a map with a rock roof it drills in through it and, full, away down through the floor to the
+-- next site (Client/Utils/drillBore): only where it fits (roofSites), its hole walled off until it fills.
 --
--- It is never lost and has no timer. Only kills fill it, so a wave's last monster kept alive gets nobody further. The
+-- It is never lost and has no timer. A wave's last monster kept alive makes it no safer: running with a player inside
+-- and hardly a monster about, it digs some up round it (raise). A rest's quiet does not fill it. The
 -- run's events, upgrade pod and bosses come on top of it (but the Gem Drill, which would be taken for it: Without); it
 -- holds its floor (mapRoom), and nothing bites it while a boss is coming or up.
 local Players = game:GetService("Players")
@@ -21,6 +24,7 @@ local EnemyMovementService = require(script.Parent.Parent.Parent.EnemyMovementSe
 local FeatsService = require(script.Parent.Parent.Parent.FeatsService)
 local NavService = require(script.Parent.Parent.Parent.NavService)
 local RoundService = require(script.Parent.Parent.Parent.RoundService)
+local Raises = require(script.Parent.Parent.Raises)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
 local ArenaCore = require(ReplicatedStorage.Shared.Core.ArenaCore)
@@ -82,8 +86,21 @@ local Tune = table.freeze({
 	THROW_STUDS = 34,
 	THROW_PUSH = 16,
 	THROW_UP = 32,
-	-- The fuel it takes: this many of its wave's bodies (the party's count), in whole cells.
-	FUEL_WAVES = 1.3,
+	-- Standing in its ring fills it in FILL_SECONDS, one player as fast as four. Kills alone take this many of its
+	-- wave's bodies (the party's count), in whole cells: with both, a squad that fights is done in about the time 1.3
+	-- waves of kills alone took.
+	FILL_SECONDS = 60,
+	FUEL_WAVES = 2.6,
+	-- What it digs up (RAISES): every RAISE_SECONDS while fewer than QUIET monsters stand within QUIET_STUDS of it,
+	-- RAISE_COUNT of them, up to MOST_ALIVE standing (each _PER_PLAYER more for each player past the first).
+	RAISE_SECONDS = 5,
+	QUIET = 4,
+	QUIET_PER_PLAYER = 2,
+	QUIET_STUDS = RING + 15,
+	RAISE_COUNT = 2,
+	RAISE_PER_PLAYER = 1,
+	MOST_ALIVE = 5,
+	MOST_PER_PLAYER = 2,
 	-- Its health: HEALTH times the wave's damage scale (a Basic bites 8 times it: 200 bites) and this share more for each
 	-- player past the first. A bite is lessened by how far the crowd is past its wave's own count, so a swarm brought on
 	-- by skipping meets as much of it.
@@ -105,6 +122,9 @@ local Tune = table.freeze({
 	-- Its fuel and health are sent at most this often while they change.
 	SEND_SECONDS = 0.1,
 })
+
+-- What it digs up when it is quiet (Raises), inside its ring: the wave's own, no tougher.
+local RAISES: Raises.TSpec = table.freeze({ Least = 24, Most = 38, Health = 1, Damage = 1 })
 
 -- Its outline, its front +Z: a square OUTLINE each way, wound the way +X turns toward +Z.
 local SHAPE: { Vector3 } = table.freeze({
@@ -144,9 +164,13 @@ type TDrill = {
 	MaxHealth: number,
 	IsDown: boolean,
 	Repairers: number,
+	-- The game clock it may dig monsters up at next, and those it has that still stand.
+	RaiseAt: number,
+	Brood: { [jecs.Entity<any>]: boolean },
 	-- What its ward draws the crowd by now.
 	Pull: number,
-	-- Full: the game clock it bursts at, and who brought the last of its fuel (its burst's kills are theirs).
+	-- Full: the game clock it bursts at, and who brought the last of its fuel, else who stood in its ring first (its
+	-- burst's kills are theirs).
 	EruptsAt: number?,
 	LastBy: jecs.Entity<any>?,
 	IsDirty: boolean,
@@ -407,6 +431,7 @@ local function land(drill: TDrill, now: number)
 	drill.Pull = Tune.PULL
 	DefenseService.SetPull(drill.WardId, Tune.PULL)
 	drill.DigsAt = now + megaDrillTune.BOOT_SECONDS
+	drill.RaiseAt = drill.DigsAt + Tune.RAISE_SECONDS
 	local at: any = drill.At
 	ServerNetworkMissions.DrillLanded.FireAll(drill.Site, at, 0, 1, false, megaDrillTune.BOOT_SECONDS, false)
 	throwCrowd(drill.At)
@@ -474,14 +499,15 @@ local function finish(drill: TDrill, now: number, outcome: number)
 	ServerNetworkMissions.DrillDone.FireAll(outcome, takers, golds, Tune.BURST_SPEED, reach)
 end
 
--- The players standing in its ring.
+-- The players standing in its ring; the first of them has its burst while no kill has fed it.
 local function countRepairers(drill: TDrill): number
 	local count = 0
-	for _, root in CharactersQuery do
+	for characterEntity, root in CharactersQuery do
 		local feet = root.Position
 		local dx, dz = feet.X - drill.At.x, feet.Z - drill.At.z
 		if dx * dx + dz * dz <= RING * RING then
 			count += 1
+			if not drill.LastBy then drill.LastBy = characterEntity end
 		end
 	end
 	return count
@@ -506,8 +532,38 @@ local function repair(drill: TDrill, dt: number)
 	throwCrowd(drill.At)
 end
 
--- This frame's fuel, sent at once; the cell that fills it sets off its burst.
-local function flushFuel(drill: TDrill, now: number)
+-- Filled by whoever stands in its ring as it digs: one is enough, and more are no faster. A rest's quiet fills nothing.
+local function fill(drill: TDrill, now: number, dt: number)
+	if drill.IsDown or drill.Repairers == 0 or now < drill.DigsAt then return end
+	if RoundService.State == RoundService.ERoundState.Resting then return end
+	drill.Fuel = math.min(drill.Fuel + drill.FuelNeeded / Tune.FILL_SECONDS * dt, drill.FuelNeeded)
+	drill.IsDirty = true
+end
+
+-- Too quiet round it with a player inside: it digs a few up.
+local function raise(drill: TDrill, now: number)
+	if now < drill.RaiseAt or drill.IsDown or drill.Repairers == 0 or isEasedOff() then return end
+	drill.RaiseAt = now + Tune.RAISE_SECONDS
+	local extra = math.max(#Players:GetPlayers() - 1, 0)
+	table.clear(reusableBodies)
+	EnemiesSpatialHash:QueryRadius(drill.At.x, drill.At.z, Tune.QUIET_STUDS, collectBody)
+	local near = #reusableBodies
+	table.clear(reusableBodies)
+	if near >= Tune.QUIET + Tune.QUIET_PER_PLAYER * extra then return end
+
+	local alive = 0
+	for _ in drill.Brood do
+		alive += 1
+	end
+	local wanted = math.min(
+		Tune.RAISE_COUNT + Tune.RAISE_PER_PLAYER * extra,
+		Tune.MOST_ALIVE + Tune.MOST_PER_PLAYER * extra - alive
+	)
+	Raises.Round(drill.At, wanted, RAISES, drill.Brood)
+end
+
+-- This frame's kills in its ring, sent at once.
+local function flushFuel(drill: TDrill)
 	local count = #fuelFroms + #fuelNobody
 	if count == 0 then return end
 	for _, from in fuelNobody do
@@ -519,9 +575,6 @@ local function flushFuel(drill: TDrill, now: number)
 	table.clear(fuelBy)
 	drill.Fuel = math.min(drill.Fuel + count, drill.FuelNeeded)
 	drill.IsDirty = true
-	if drill.Fuel < drill.FuelNeeded then return end
-	drill.EruptsAt = now + megaDrillTune.ERUPT_SECONDS
-	send(drill)
 end
 
 -- The bodies a burst has reached, blown apart together: one volley for each player whose burst it is.
@@ -585,6 +638,8 @@ function Drill.Start(index: number): (boolean, string?)
 		MaxHealth = 0,
 		IsDown = false,
 		Repairers = 0,
+		RaiseAt = math.huge,
+		Brood = {},
 		Pull = Tune.PULL,
 		EruptsAt = nil,
 		LastBy = nil,
@@ -651,7 +706,15 @@ function Drill.Step(now: number, dt: number)
 	end
 
 	repair(drill, dt)
-	flushFuel(drill, now)
+	fill(drill, now, dt)
+	flushFuel(drill)
+	-- The last of it sets off its burst.
+	if drill.Fuel >= drill.FuelNeeded then
+		drill.EruptsAt = now + megaDrillTune.ERUPT_SECONDS
+		send(drill)
+	else
+		raise(drill, now)
+	end
 	local pull = if drill.IsDown or drill.EruptsAt or isEasedOff() then Tune.PULL_NONE else Tune.PULL
 	if pull ~= drill.Pull then
 		drill.Pull = pull
@@ -726,6 +789,7 @@ end)
 
 EnemiesService.OnEnemyRemoving:Connect(function(enemyEntity: jecs.Entity<any>)
 	doomed[enemyEntity] = nil
+	if active then active.Brood[enemyEntity] = nil end
 end)
 
 return Drill

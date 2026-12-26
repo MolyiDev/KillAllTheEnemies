@@ -19,6 +19,7 @@ local GunsCore = require(ReplicatedStorage.GlobalShared.Core.GunsCore)
 local RelicsCore = require(ReplicatedStorage.GlobalShared.Core.RelicsCore)
 local uiSounds = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.uiSounds)
 local hudLine = require(script.Parent.Parent.Parent.Utils.hudLine)
+local ReadyTag = require(script.Parent.ReadyTag)
 local Types = require(script.Parent.Types)
 local ERarities = require(ReplicatedStorage.Types.Enums.ERarities)
 local TData = require(ReplicatedStorage.Types.TData)
@@ -101,6 +102,8 @@ Toast.WEAPON_HOLD = Timing.WEAPON_HOLD
 Toast.NEXT = Timing.NEXT
 Toast.OUT = Timing.OUT
 Toast.CUT = Timing.CUT
+-- The queue's other look, for what can be used now (init has no local left for it).
+Toast.Ready = ReadyTag
 
 local function rarityOf(relic: TData.TRelic)
 	return Theme.RaritiesByNumber[relic.Rarity] or Theme.Rarities.Common
@@ -192,6 +195,7 @@ function Toast.Build(state: Types.THudState): Frame
 	end)
 	local isUp = derive(function(): boolean
 		local t = elapsed()
+		if ReadyTag.IsKind(toast.Kind()) then return false end
 		return t > 0 and t < Timing.IN + toast.Hold() + toast.Out()
 	end)
 	local isWeapon = derive(function(): boolean

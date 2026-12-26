@@ -164,8 +164,11 @@ type TPolicy = {
 	IsSlow: boolean?,
 	-- Their client never answers.
 	IsMute: boolean?,
-	-- Holds to skip every second of the run: the escape goes to its results, the T-Rex's arrival plays on.
+	-- Holds to skip every second of the run: the intro, the T-Rex's arrival and the escape.
 	IsSkipping: boolean?,
+	-- And what follows the Cannon's press, this step of it told (ESteps' name): the rest of the story goes to its results.
+	-- "Escape": held a breath before the pod's door, told only once the escape is on.
+	SkipsAt: string?,
 }
 local POLICIES: { [string]: TPolicy } = {
 	normal = { Moves = "circle", Shoots = true, Presses = 2.5 },
@@ -186,6 +189,12 @@ local POLICIES: { [string]: TPolicy } = {
 	turner = { Moves = "turn", Shoots = true, Presses = 2.5 },
 	slow = { Moves = "stay", Shoots = true, Presses = 6, IsSlow = true },
 	skipper = { Moves = "circle", Shoots = true, Presses = 2.5, IsSkipping = true },
+	["skips press"] = { Moves = "circle", Shoots = true, Presses = 2.5, IsSkipping = true, SkipsAt = "Charge" },
+	["skips beam"] = { Moves = "circle", Shoots = true, Presses = 2.5, IsSkipping = true, SkipsAt = "Cannon" },
+	["skips fall"] = { Moves = "run", Shoots = true, Presses = 2.5, IsSkipping = true, SkipsAt = "Down" },
+	["skips shard"] = { Moves = "circle", Shoots = true, Presses = 2.5, IsSkipping = true, SkipsAt = "Shard" },
+	["skips pod"] = { Moves = "stay", Shoots = true, Presses = 2.5, IsSkipping = true, SkipsAt = "OnePod" },
+	["skips door"] = { Moves = "circle", Shoots = true, Presses = 2.5, SkipsAt = "Escape" },
 }
 local ORDER = {
 	"normal",
@@ -206,7 +215,16 @@ local ORDER = {
 	"turner",
 	"slow",
 	"skipper",
+	"skips press",
+	"skips beam",
+	"skips fall",
+	"skips shard",
+	"skips pod",
+	"skips door",
 }
+-- What a hold after the Cannon's press runs past, never told as seen.
+local STORY_END: { [string]: boolean } =
+	{ CannonCalled = true, TRexDown = true, ShardTaken = true, PodCalled = true, PodLanded = true }
 
 local function signal()
 	local listeners = {}
@@ -421,6 +439,7 @@ local function newGame()
 		if isKill then
 			G.Gold += 25
 			G.Kills += 1
+			if EnemyWorld:has(body, Tags.Boss) then G.RexKills = (G.RexKills or 0) + 1 end
 		end
 		removing:Fire(body, isKill)
 		if not EnemyWorld:has(body, Tags.Submerged) then hash:Remove(body) end
@@ -802,6 +821,13 @@ local function play(name: string): boolean
 	G.OnTold = function(event: string, _, step: number)
 		if event ~= "TutorialStep" then return end
 		if step == ESteps.Help then G.Helped = (G.Helped or 0) + 1 end
+		if policy.SkipsAt and steps[step] == policy.SkipsAt then
+			-- The hold and its black. At the charge: after the press, before the thumb is on the button.
+			local at = if step == ESteps.Charge then press + 0.5 else 0.3
+			send(EBeats.Skipped, at)
+			-- The escape cut to its results says its dig is emptied.
+			send(EBeats.Clear, at + 0.1)
+		end
 		if IS_LOG then print(string.format("    %6.1f told %s", clock, steps[step] or "?")) end
 		if step == ESteps.Charge then
 			-- How the slow motion takes the two of them: his way off them, and where he is from where they look.
@@ -1035,9 +1061,28 @@ local function play(name: string): boolean
 		for _, each in rows do
 			if each.Phase == "Escape" and each.Seconds > TutorialCore.ESCAPE_RESULTS_SECONDS + 2 then
 				table.insert(fails, "the escape is not skipped")
-			elseif each.Phase == "Rex" and each.Seconds < 3 then
-				table.insert(fails, "the T-Rex's arrival is skipped")
+			elseif each.Phase == "Rex" and each.Seconds > 2 then
+				table.insert(fails, "the T-Rex's arrival is not skipped")
 			end
+		end
+	end
+	if policy.SkipsAt then
+		local told = table.concat(G.Beats, " | ")
+		if not string.find(told, "Escape [%d%.]+ Skipped") then
+			table.insert(fails, "the escape is not told as skipped")
+		end
+		local last = rows[#rows]
+		if last.Phase ~= "Escape" or last.Seconds > TutorialCore.ESCAPE_RESULTS_SECONDS + 2 then
+			table.insert(fails, "the story does not go to its results")
+		end
+		if (G.RexKills or 0) ~= 1 then table.insert(fails, `the T-Rex is killed {G.RexKills or 0} times`) end
+		local standing = 0
+		for _ in G.Bodies do
+			standing += 1
+		end
+		if standing > 0 then table.insert(fails, `{standing} are left standing under the results`) end
+		if TimeCore.TimeScale ~= 1 then
+			table.insert(fails, `the world is left at {TimeCore.TimeScale} of its speed`)
 		end
 	end
 	local gap = G.RexGap
@@ -1076,6 +1121,7 @@ local function play(name: string): boolean
 	end
 	for _, step in FUNNEL do
 		if table.find(G.Funnel, step) or ((policy.IsMute or policy.IsSkipping) and CLIENT_ONLY[step]) then continue end
+		if policy.SkipsAt and (STORY_END[step] or CLIENT_ONLY[step]) then continue end
 		table.insert(fails, `the funnel never hears {step}`)
 	end
 	if IS_LOG or process.env.BEATS then print("             " .. table.concat(G.Beats, " | ")) end

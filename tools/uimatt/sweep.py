@@ -27,6 +27,9 @@ LOBBY_UTILS = {name.split(".")[0] for name in os.listdir(os.path.join(ROOT, "src
     os.path.join(ROOT, "src/Lobby/Client/Utils")) else set()
 
 
+CRASHED = "rur crashed three times"
+
+
 def plain_project(name):
     # rur reads the project as plain JSON; ours are JSONC.
     text = open(os.path.join(ROOT, f"{name}.project.json")).read()
@@ -61,18 +64,27 @@ def run(projects, path, moment, place, out_dir):
     # A bench that reads the modules beside it (PanelLooks, TagLooks) has the folder mounted, as its header says.
     mount = ["--mount", "ReplicatedStorage/UiStories=tools/uimatt"] if "UiStories" in open(path).read() else []
     for attempt in (place, "game" if place == "lobby" else "lobby"):
-        result = subprocess.run(
-            ["rur-native", "sequence", "--headless", "--offline", "--rojo", projects[attempt], *mount, "--story", path,
-             "--viewport", "1920x1080", "--scale", "1", "--from", "0", "--to", "3.5", "--fps", "10", "--no-png",
-             "--no-video", "--controls", controls, "--dir", out_dir],
-            cwd=ROOT, capture_output=True, text=True, timeout=300)
-        output = result.stdout + result.stderr
+        # rur itself can crash (in the graphics driver, with many at once): run again, and said if it never gets through,
+        # or a run that checked nothing passes for a clean one.
+        for _ in range(3):
+            result = subprocess.run(
+                ["rur-native", "sequence", "--headless", "--offline", "--rojo", projects[attempt], *mount, "--story", path,
+                 "--viewport", "1920x1080", "--scale", "1", "--from", "0", "--to", "3.5", "--fps", "10", "--no-png",
+                 "--no-video", "--controls", controls, "--dir", out_dir],
+                cwd=ROOT, capture_output=True, text=True, timeout=300)
+            output = result.stdout + result.stderr
+            if '"status":"' in output:
+                break
+        else:
+            return CRASHED
         if '"status":"ok"' in output or not re.search(r"is not a valid member|Unable to find|not found", output):
             return output
     return output
 
 
 def errors(output):
+    if output == CRASHED:
+        return [("NOT CHECKED: " + CRASHED, "")]
     found = []
     for match in re.finditer(r'\{"kind":"error","message":"((?:[^"\\]|\\.)*)","time":([\d.e-]+),"trace":"((?:[^"\\]|\\.)*)"', output):
         message = json.loads(f'"{match.group(1)}"').strip().replace("\n", " | ")

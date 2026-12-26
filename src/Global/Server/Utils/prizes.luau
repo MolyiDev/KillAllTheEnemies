@@ -5,6 +5,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 local EquipmentService = require(ServerScriptService.GlobalServer.Services.EquipmentService)
 local AbilitiesCore = require(ReplicatedStorage.GlobalShared.Core.AbilitiesCore)
+local BoxesCore = require(ReplicatedStorage.GlobalShared.Core.BoxesCore)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local EmotesCore = require(ReplicatedStorage.GlobalShared.Core.EmotesCore)
 local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
@@ -18,6 +19,8 @@ export type TContext = {
 	-- PolicyService restricts paid random items for this player and these prizes were paid for: a spin or a brew is
 	-- paid as ShopCore.RANDOM_ITEM_GEMS each instead. Prizes nobody paid for (a level's free row) are never restricted.
 	IsRandomRestricted: boolean?,
+	-- Paid for with Robux: a snack is then counted as bought, and never turned away for there being too many.
+	IsPaid: boolean?,
 }
 
 -- What a grant paid. Gems: all of them, refunds and stand-ins included. Refund: the Gems paid for things held already
@@ -70,6 +73,16 @@ function prizes.Grant(profile: TProfile.TProfile, list: { PrizesCore.TPrize }, c
 				profile.Mutation = mutation
 			end
 			table.insert(given, prize)
+		elseif kind == "Snacks" then
+			if isRestricted then
+				gems += amount * BoxesCore.SNACK_GEMS
+				continue
+			end
+			local snacks = profile.Snacks or BoxesCore.NoSnacks()
+			local taken = BoxesCore.AddSnacks(snacks, amount, context ~= nil and context.IsPaid == true)
+			profile.Snacks = snacks
+			gems += (amount - taken) * BoxesCore.SNACK_GEMS
+			if taken > 0 then table.insert(given, PrizesCore.Snacks(taken)) end
 		elseif kind == "OutfitSlots" then
 			for _ = 1, amount do
 				if EquipmentService.OpenOutfitSlot(profile) then continue end

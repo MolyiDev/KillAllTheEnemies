@@ -520,12 +520,9 @@ export type THudState = {
 	-- Whole seconds since the run began.
 	RunSeconds: Source<number>,
 
-	-- No monster up and none on its way: the nuke is drawn off, and still sold. And which buy-all item is asking: the nuke
-	-- when the crowd is big, the heal when a squadmate is down (as REVIVE ALL) or health is low. One at a time: a
-	-- squadmate down first, then the nuke.
-	IsNukeIdle: Source<boolean>,
-	IsNukePrompted: Source<boolean>,
-	IsHealPrompted: Source<boolean>,
+	-- Which buy-all item the moment calls for, the only one on the screen: "Revive" with a squadmate down (HEAL ALL as
+	-- REVIVE ALL), then "Heal" at low health, then "Nuke" over a big crowd, "" for none.
+	AskedItem: Source<"" | "Revive" | "Nuke" | "Heal">,
 
 	-- The squad item last used, for its banner: "Nuke", "Heal" or "" before any, who used it, the bodies a nuke
 	-- kills (an event's first count: its kills or Gold), its second count (an event's Gems, or Gold after kills), and
@@ -689,7 +686,8 @@ export type THudState = {
 	},
 
 	-- The announcement under the crosshair (Toast), one at a time: what it tells ("New", "Copy" or "Dropped" for a
-	-- relic, "Good" for an upgrade or an ability bought at the stall (its slot has Info), "Weapon" for a weapon upgrade bought), the relic card and copies it tells of, the UiClock time it came, how
+	-- relic, "Good" for an upgrade or an ability bought at the stall (its slot has Info), "Weapon" for a weapon upgrade bought, "GunReady" and
+	-- "UltReady" for what can be used now: ReadyTag draws those), the relic card and copies it tells of, the UiClock time it came, how
 	-- long it stays (less with more waiting behind it) and takes to leave (less when a weapon upgrade cuts it short),
 	-- and its own clock, written only while one is up.
 	Toast: {

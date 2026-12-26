@@ -117,7 +117,7 @@ local function tile(state: Types.TAdminState, actions: Types.TAdminActions, spec
 	end, ROLL)
 	local text = derive(function(): string
 		if not held() then return "-" end
-		local now = Parts.Brief(math.max(math.round(rolled()), 0))
+		local now = Parts.Brief(math.max(0, math.round(rolled())))
 		return if spec.Most then `{now}/{spec.Most}` else now
 	end)
 	local column, line = (index - 1) % Layout.COLUMNS, (index - 1) // Layout.COLUMNS

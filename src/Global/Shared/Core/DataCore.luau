@@ -84,6 +84,7 @@ DataCore.Classes = collect(ReplicatedStorage.Data.Classes, true) :: TCollection<
 DataCore.Upgrades = collect(ReplicatedStorage.Data.Upgrades, true) :: TCollection<TData.TUpgrade>
 DataCore.Equipment = collect(ReplicatedStorage.Data.Equipment, true) :: TCollection<TData.TEquipment>
 DataCore.Cosmetics = collect(ReplicatedStorage.Data.Cosmetics, true) :: TCollection<TData.TCosmetic>
+DataCore.Boxes = collect(ReplicatedStorage.Data.Boxes, true) :: TCollection<TData.TBox>
 DataCore.Emotes = collect(ReplicatedStorage.Data.Emotes, true) :: TCollection<TData.TEmote>
 DataCore.Shards = collect(ReplicatedStorage.Data.Shards, true) :: TCollection<TData.TShard>
 DataCore.Potions = collect(ReplicatedStorage.Data.Potions, true) :: TCollection<TData.TPotion>

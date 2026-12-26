@@ -3,10 +3,11 @@
 -- springs, how its wearer moves, and the two ways a toy is placed: anchored in the world, or on a joint to the body it
 -- rides, which the engine carries wherever the pose ends up this frame.
 local Players = game:GetService("Players")
+local ReplicatedFirst = game:GetService("ReplicatedFirst")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 local fxBudget = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.fxBudget)
-local preloadAssets = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.preloadAssets)
+local preloadAssets = require(ReplicatedFirst.GlobalFirstShared.preloadAssets)
 
 local Kit = {}
 

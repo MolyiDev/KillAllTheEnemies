@@ -1,0 +1,20 @@
+-- A player whose squad's run has begun while they still load (Game/Server/Services/MatchService). Here and not beside the
+-- run's own events (Game): the main network has no id to spare.
+
+-- To them alone: true as the run begins without them, so their loading screen waits for nothing of its opening; false once
+-- their body is theirs, with no arrival to play first. It may come before or behind the run's own word (Game.MatchStarted).
+event Behind {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: boolean
+}
+
+-- To each player as the run begins for them: whether it is the first they ever play, whose HUD brings its buttons in one
+-- at a time (HudController/Lessons).
+event FirstRun {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: boolean
+}

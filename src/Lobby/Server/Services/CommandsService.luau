@@ -4,22 +4,26 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 local Conch = require(ReplicatedStorage.Packages.conch)
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
+local BoxesService = require(script.Parent.BoxesService)
 local ClassesService = require(script.Parent.ClassesService)
 local ComebackService = require(script.Parent.ComebackService)
 local LobbyTutorialService = require(script.Parent.LobbyTutorialService)
 local LoadoutService = require(script.Parent.LoadoutService)
 local LobbyService = require(script.Parent.LobbyService)
 local RangeService = require(script.Parent.RangeService)
+local ResultsService = require(script.Parent.ResultsService)
 local AnalyticsEventsService = require(ServerScriptService.GlobalServer.Services.AnalyticsEventsService)
 local DatabaseService = require(ServerScriptService.GlobalServer.Services.DatabaseService)
 local EquipmentService = require(ServerScriptService.GlobalServer.Services.EquipmentService)
 local SaveCommandsService = require(ServerScriptService.GlobalServer.Services.SaveCommandsService)
 local AbilitiesCore = require(ReplicatedStorage.GlobalShared.Core.AbilitiesCore)
+local BoxesCore = require(ReplicatedStorage.GlobalShared.Core.BoxesCore)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
 local MapsCore = require(ReplicatedStorage.GlobalShared.Core.MapsCore)
 local MissionsCore = require(ReplicatedStorage.GlobalShared.Core.MissionsCore)
 local OrdersCore = require(ReplicatedStorage.GlobalShared.Core.OrdersCore)
+local PrizesCore = require(ReplicatedStorage.GlobalShared.Core.PrizesCore)
 local TitlesCore = require(ReplicatedStorage.GlobalShared.Core.TitlesCore)
 local DailyRewardsCore = require(ReplicatedStorage.Shared.Core.DailyRewardsCore)
 local LobbyTutorialCore = require(ReplicatedStorage.Shared.Core.LobbyTutorialCore)
@@ -27,6 +31,7 @@ local LevelRewardsCore = require(ReplicatedStorage.Shared.Core.LevelRewardsCore)
 local commandContext = require(ServerScriptService.GlobalServer.Utils.commandContext)
 local commandSaves = require(ServerScriptService.GlobalServer.Utils.commandSaves)
 local commandTargets = require(ServerScriptService.GlobalServer.Utils.commandTargets)
+local prizes = require(ServerScriptService.GlobalServer.Utils.prizes)
 local savedThings = require(ServerScriptService.GlobalServer.Utils.savedThings)
 local CommandTypes = require(ReplicatedStorage.Types.CommandTypes)
 local EClassesIds = require(ReplicatedStorage.Types.Enums.Data.EClassesIds)
@@ -631,6 +636,76 @@ local function registerComeback()
 	})
 end
 
+-- What `player` holds for `box`: how many were opened, where both promises stand, their snacks.
+local function tellBox(player: Player, box: TData.TBox)
+	local profile = DatabaseService.Get(player)
+	if not profile then return end
+	local save = if profile.Boxes then profile.Boxes[box.Name] else nil
+	local counts = save or BoxesCore.Empty()
+	local snacks = profile.Snacks or BoxesCore.NoSnacks()
+	commandContext.Log(
+		"normal",
+		`{box.Name}: {counts.Openings} opened, a Legendary in {BoxesCore.LeftToLegendary(counts)} or less, {counts.Stars} of {BoxesCore.MYTHIC_EVERY} to the Mythic. {snacks.Free} free snacks and {snacks.Bought} bought.`
+	)
+end
+
+-- `box open <count>` opens a cosmetic box by the real rules, kept from players or not, and writes what came out; `box
+-- snacks <count>` gives BOX SNACKS as a free prize does; `box show` tells the counts; `box clear` forgets them, with the
+-- snacks and everything the box gives, as before its first opening.
+local function registerBox()
+	Conch.register("box", {
+		permissions = { PERMISSION_DEV },
+		description = "Open a cosmetic box with no screen, give its snacks, or start it over.",
+		arguments = function()
+			return CommandTypes.boxAction("action", "open, snacks, show or clear."),
+				args.optional(CommandTypes.count("count", "How many boxes (up to 10) or snacks (default: 1).")),
+				args.optional(CommandTypes.boxName("box", "The box (default: the first)."))
+		end,
+		callback = function(action: string, typedCount: number?, name: string?)
+			local player = commandContext.Player()
+			if not player then return end
+			local box = DataCore.Boxes.Every[1]
+			for _, other in DataCore.Boxes.Every do
+				if other.Name == name then box = other end
+			end
+			local count = math.max(math.floor(typedCount or 1), 1)
+
+			if action == "open" then
+				local opened = BoxesService.Open(player, box, count)
+				if not opened then
+					commandContext.Log("error", "Nothing opened: not enough snacks or Gems, or the box is complete.")
+					return
+				end
+				for _, result in opened.Results do
+					local prize = box.Prizes[result.Prize]
+					local what = if #result.Looks > 0
+						then table.concat(result.Looks, ", ")
+						else `owned, {result.Back} Gems back`
+					commandContext.Log("normal", `{prize.Rarity} {prize.Name}: {what}`)
+				end
+				commandContext.Log("normal", `Paid {opened.Snacks} snacks and {opened.Gems} Gems.`)
+			elseif action == "snacks" then
+				commit(function(profile)
+					prizes.Grant(profile, { PrizesCore.Snacks(count) })
+				end)
+			elseif action == "clear" then
+				commit(function(profile)
+					if profile.Boxes then profile.Boxes[box.Name] = nil end
+					profile.Snacks = nil
+				end)
+				for _, prize in box.Prizes do
+					for _, look in prize.Looks do
+						for _, cosmetic in DataCore.Cosmetics.Every do
+							if cosmetic.Name == look then EquipmentService.TakeCosmetic(player, cosmetic) end
+						end
+					end
+				end
+			end
+			tellBox(player, box)
+		end,
+	})
+end
+
 -- A title by its Name written any way (case and spaces aside: armyofone), nil for none.
 local function titleNamed(written: string): TitlesCore.TTitle?
 	local wanted = string.gsub(string.lower(written), "%s", "")
@@ -718,12 +793,12 @@ local function registerTitles()
 end
 
 -- `tutorial on` puts you back where the tutorial's run leaves a new player, its two gifts not had yet, and plays the
--- lobby's part of it (LobbyTutorialService); `tutorial off` ends it. `tutorial run` plays all of it as a new player does:
--- sent to its run from here, and back to the gifts.
+-- lobby's part of it, a made-up run's results first (LobbyTutorialService, ResultsService); `tutorial off` ends it.
+-- `tutorial run` plays all of it as a new player does: sent to its run from here, and back to the gifts.
 local function registerTutorial()
 	Conch.register("tutorial", {
 		permissions = { PERMISSION_DEV },
-		description = "Play the lobby's part of the tutorial again (your UZI and your Decoy's levels go back to a new player's), or end it.",
+		description = "Play the lobby's part of the tutorial again (your Revolver and your Decoy's levels go back to a new player's), or end it.",
 		arguments = function()
 			return args.overload({
 				{
@@ -769,6 +844,7 @@ local function registerTutorial()
 				commandContext.Log("error", "Nowhere to send you, or you are on your way already.")
 				return
 			end
+			if isOn and not isRun and player then ResultsService.ShowTutorial(player) end
 			commandContext.Log(
 				"normal",
 				if isRun
@@ -794,6 +870,7 @@ CommandsService.OnStart = function()
 	registerStory()
 	registerLevels()
 	registerComeback()
+	registerBox()
 	registerTitles()
 	registerTutorial()
 end

@@ -20,6 +20,7 @@ local Goal = require(script.Parent.Goal)
 local Pieces = require(script.Parent.Pieces)
 local Streak = require(script.Parent.Streak)
 local Timing = require(script.Parent.Timing)
+local burstPieces = require(script.Parent.Parent.Parent.Utils.burstPieces)
 local Types = require(script.Parent.Types)
 
 local create = vide.create
@@ -228,7 +229,7 @@ function Screen.Build(
 			Reach = Layout.TITLE_REACH,
 			ZIndex = 8,
 		}),
-		Pieces.Burst({
+		burstPieces.Burst({
 			Since = open,
 			At = Open.HEAD + Open.HEAD_FALL,
 			Center = headAt,

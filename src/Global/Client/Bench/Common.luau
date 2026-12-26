@@ -50,6 +50,9 @@ local Tune = table.freeze({
 	EMOTE_ROOM = 1,
 	-- A dance goes on until its dancer moves: so long of it, a whole round of the longest and into its second.
 	DANCE_SECONDS = 15,
+	-- Several at it at once, and how long the copies' coming is let settle first.
+	TOGETHER_SECONDS = 7,
+	COPIES_SECONDS = 1,
 	-- A whole pair, its run at each other included.
 	PAIR_SECONDS = 6,
 	PAINT_SECONDS = 2.5,
@@ -339,9 +342,36 @@ function Common.GiveEmotes()
 	end
 end
 
+-- The local player at emote `id` with `count` more round them (EmotesController.ShowDancers), once they are there.
+local function togetherCase(name: string, id: number, count: number, ready: () -> string?): TCase
+	local isShown = false
+	return {
+		Name = name,
+		Before = function()
+			isShown = false
+			return ready()
+		end,
+		Phases = {
+			{
+				Name = "they come",
+				Seconds = Tune.COPIES_SECONDS,
+				Run = function()
+					isShown = EmotesController.ShowDancers(id, count)
+				end,
+			},
+			{ Name = "together", Seconds = Tune.TOGETHER_SECONDS },
+		},
+		IsUp = function(): boolean
+			return isShown
+		end,
+		After = EmotesController.DropDancers,
+	}
+end
+
 -- The wheel opened and shut, then every emote played, all of them given for it (BenchService puts the save back): one of a
 -- pair's is its hand held out for as long as nobody answers, then the whole of it, a dap at each luck.
-function Common.Emotes(cases: { TCase }, ready: () -> string?)
+-- `others`: how many more than the player may dance here at once.
+function Common.Emotes(cases: { TCase }, ready: () -> string?, others: number)
 	local wasOpen = false
 	table.insert(cases, {
 		Name = "emote/wheel",
@@ -414,6 +444,8 @@ function Common.Emotes(cases: { TCase }, ready: () -> string?)
 			table.insert(cases, pairCase(`emote/{emote.Name}/{name}`, emote.Id, luck, ready))
 		end
 	end
+	table.insert(cases, togetherCase("emote/together/joined", EEmotesIds.CopyMe, others, ready))
+	table.insert(cases, togetherCase("emote/together/dancing", EEmotesIds.Floss, others, ready))
 end
 
 -- Editable images (lookPaint's paintings): how much memory this device lets a client have in them, found by filling it

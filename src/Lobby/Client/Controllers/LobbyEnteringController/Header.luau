@@ -5,7 +5,8 @@
 --
 -- The badge is stamped down and the panel drops in; the chips are dealt, then each pours its Xp into the bar in turn:
 -- it lights and a light crosses it, the bar fills and +XP counts with it. A level crossed punches LV and the badge,
--- flashes the bar back to the start and throws a ring and a burst of motes off the badge.
+-- flashes the bar back to the start and throws a ring and a burst of motes off the badge. The tutorial's run pays no Xp:
+-- none of it is up for that one.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
@@ -278,9 +279,15 @@ local function chip(clock: Types.TClock, pour: TPour, index: number): Frame
 	})
 end
 
+local function isShown(state: Types.TState): boolean
+	local record = state.Record()
+	return record == nil or record.TutorialGold == nil
+end
+
 -- The panel's sounds: the badge stamped, each chip coming in, its Xp pouring into the bar. LEVEL UP plays as the bar
 -- crosses it (Build).
 function Header.Score(state: Types.TState, score: uiSounds.TScore)
+	if not isShown(state) then return end
 	score.Add(Timing.BADGE_DELAY + Timing.BADGE * 0.6, function()
 		uiSounds.Play("Stamp", -1)
 	end)
@@ -659,6 +666,9 @@ function Header.Build(state: Types.TState, clock: Types.TClock): Frame
 		Name = "Header",
 		Size = UDim2.fromScale(1, 1),
 		BackgroundTransparency = 1,
+		Visible = function()
+			return isShown(state)
+		end,
 		ZIndex = 2,
 		group("PanelGroup", Layout.PANEL_X, Layout.PANEL_SIZE, panel),
 		group("BadgeGroup", Layout.BADGE_X, Layout.BADGE_SIZE, badge),

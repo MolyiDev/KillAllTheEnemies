@@ -63,9 +63,10 @@ local TAG_RIGHT = 22
 local TAG_HEIGHT = 30
 local TAG_TEXT = 20
 
--- The weapon card's gun, where his shotgun glyph sits and leaning as it does. As the next step deals in, the gun
--- rises DEAL_RISE into place and its price and name half that; what was bought fades up LEAVE_RISE as it goes.
-local PICTURE_CENTER = Vector2.new(86, 60)
+-- The weapon card's gun, about where his shotgun glyph sits, its barrel clear of the key's badge, and leaning as it
+-- does. As the next step deals in, the gun rises DEAL_RISE into place and its price and name half that; what was bought
+-- fades up LEAVE_RISE as it goes.
+local PICTURE_CENTER = Vector2.new(74, 63)
 local PICTURE_SIZE = 126
 local PICTURE_TILT = GunPicture.CARD_TILT
 -- The HEALTH card's first-aid kit, where his glyph sits: its box, high on the card as the gun is (the row under it is
@@ -86,18 +87,13 @@ local JOLT = 7
 -- Under the hand: how much the picture grows with the card's rise.
 local PICTURE_RISE = 0.08
 -- A story hides a card until it is taught (hudLocks): the weapon card stands in the HEALTH card's place while that one
--- is hidden and moves down to its own as HEALTH comes in, on the hotbar row's spring (Charges' Spread); a card coming
--- in grows from nothing on the hotbar slot's loose spring, whose overshoot is the punch (Hotbar's Arrive).
+-- is hidden and moves down to its own as HEALTH comes in, on the hotbar row's spring (Charges' Spread).
 local Lift = table.freeze({
 	PERIOD = 0.3,
 	DAMPING = 0.85,
 })
-local Arrive = table.freeze({
-	PERIOD = 0.39,
-	DAMPING = 0.52,
-	-- Under this much of its size the card is not drawn.
-	GONE = 0.02,
-})
+-- Under this much of its size a card coming in is not drawn.
+local GONE = 0.02
 
 local PACKS = table.freeze({
 	{
@@ -133,8 +129,8 @@ local Upgrades = {}
 Upgrades.Card = Card
 
 -- A Robux buy's price over the top edge of the slab it is put in, as the packs wear theirs: a green word tag
--- (Components.Tag) with Roblox's glyph.
-function Upgrades.PriceTag(robux: number): Frame
+-- (Components.Tag) with Roblox's glyph. `isCentred`: in the middle of the edge, for a small card.
+function Upgrades.PriceTag(robux: number, isCentred: boolean?): Frame
 	return Components.Tag({
 		Accent = Palette.Green,
 		Icon = "Robux",
@@ -143,8 +139,8 @@ function Upgrades.PriceTag(robux: number): Frame
 		TextSize = TAG_TEXT,
 	}, {
 		Name = "Price",
-		AnchorPoint = Vector2.new(1, 0),
-		Position = UDim2.new(1, -TAG_RIGHT, 0, TAG_TOP),
+		AnchorPoint = Vector2.new(if isCentred then 0.5 else 1, 0),
+		Position = if isCentred then UDim2.new(0.5, 0, 0, TAG_TOP) else UDim2.new(1, -TAG_RIGHT, 0, TAG_TOP),
 		ZIndex = 4,
 	})
 end
@@ -329,7 +325,7 @@ local function upgradeCard(spec: TCardSpec): TextButton
 	return Components.Button({
 		Name = spec.Name,
 		Visible = function()
-			return spec.Presence() > Arrive.GONE
+			return spec.Presence() > GONE
 		end,
 		Position = function()
 			return UDim2.fromOffset(LEFT, math.round(spec.Top()))
@@ -365,7 +361,7 @@ local function upgradeCard(spec: TCardSpec): TextButton
 			Rotation = wobble,
 			create("UIScale")({
 				Scale = function()
-					return math.max(spec.Presence(), 0) * (hand.Scale() - 0.06 * press() + 0.14 * punch())
+					return spec.Presence() * (hand.Scale() - 0.06 * press() + 0.14 * punch())
 				end,
 			}),
 			spec.Picture({ Leaving = leaving, Deal = deal, Ready = ready, ReadyPop = readyPop, Rise = hand.Rise }),
@@ -422,13 +418,6 @@ local function dealtPosition(motion: TCardMotion, center: Vector2): () -> UDim2
 	end
 end
 
--- 0 while `name` is kept hidden, 1 once it is drawn, past 1 for a moment as it comes in.
-local function presenceOf(name: hudLocks.TName): () -> number
-	return Hand.Spring(function(): number
-		return if hudLocks.Shown(name) then 1 else 0
-	end, Arrive.PERIOD, Arrive.DAMPING)
-end
-
 -- The step on offer, or the last one in hand once the ladder is climbed.
 local function shownStep(state: Types.THudState)
 	return state.Weapon.Offer() or state.Weapon.Held()
@@ -442,7 +431,7 @@ local function healthCard(state: Types.THudState, actions: Types.TActions): Text
 		Top = function()
 			return TOP
 		end,
-		Presence = presenceOf("Health"),
+		Presence = hudLocks.PresenceOf("Health"),
 		Stamps = vital,
 		Timing = HealthUpgrade.Timing,
 		Key = state.Keys.Health,
@@ -484,7 +473,7 @@ local function weaponCard(state: Types.THudState, actions: Types.TActions, top: 
 	return upgradeCard({
 		Name = "Weapon",
 		Top = top,
-		Presence = presenceOf("Weapon"),
+		Presence = hudLocks.PresenceOf("Weapon"),
 		Stamps = weapon,
 		Timing = WeaponUpgrade.Timing,
 		Key = state.Keys.Upgrade,
@@ -508,6 +497,8 @@ local function weaponCard(state: Types.THudState, actions: Types.TActions, top: 
 			end, {
 				Rotation = PICTURE_TILT,
 				Transparency = dealtTransparency(motion),
+				Even = true,
+				Rim = GunPicture.DARK_RIM,
 			}, {
 				Name = "Gun",
 				AnchorPoint = Vector2.new(0.5, 0.5),
@@ -546,6 +537,7 @@ local function pack(state: Types.THudState, index: number, actions: Types.TActio
 		return (1 - t) * (1 - t)
 	end
 	local hand = Hand.React("Take")
+	local presence = hudLocks.PresenceOf("GoldPacks")
 
 	-- Anchored at its centre, so it swells from the middle.
 	return Components.Button({
@@ -564,7 +556,8 @@ local function pack(state: Types.THudState, index: number, actions: Types.TActio
 		hand.Events,
 		create("UIScale")({
 			Scale = function()
-				return hand.Scale() + BOUGHT_POP * pop() + BECKON_POP * math.sin(math.pi * math.min(beckoned() * 2, 1))
+				local swell = BOUGHT_POP * pop() + BECKON_POP * math.sin(math.pi * math.min(beckoned() * 2, 1))
+				return presence() * (hand.Scale() + swell)
 			end,
 		}),
 		Components.Slab({

@@ -6,6 +6,7 @@ local Workspace = game:GetService("Workspace")
 local GraphicsQualityController =
 	require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.GraphicsQualityController)
 local lootPieces = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.lootPieces)
+local nearView = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.nearView)
 local Types = require(script.Parent.Types)
 
 local Tune = table.freeze({
@@ -41,9 +42,11 @@ type TDrop = {
 	-- The coin's turn as the pull took it, which its tumble starts from.
 	Rotation: CFrame,
 	Last: Vector3,
+	-- How see-through it was last written, for being near the eye (nearView).
+	Faded: number,
 }
 
-type TRetired = { Part: BasePart, ReturnAt: number }
+type TRetired = { Part: BasePart, Faded: number, ReturnAt: number }
 
 local Spin = lootPieces.Spin
 local STAND = lootPieces.STAND
@@ -75,6 +78,8 @@ function Rain.New(kind: "Gem" | "Coin"): Types.TEffect
 	local owed = 0
 	local heardAt = 0
 	local half = (if isGem then lootPieces.GEM_WIDTH else lootPieces.COIN_DIAMETER) / 2
+	-- How near the eye one starts to fade.
+	local fadeReach = nearView.Reach(lootPieces.Template(isGem).Size.Magnitude)
 
 	local function drop(now: number, body: BasePart)
 		local angle = math.random() * 2 * math.pi
@@ -103,6 +108,7 @@ function Rain.New(kind: "Gem" | "Coin"): Types.TEffect
 			Turn = math.random() * 2 * math.pi,
 			Rotation = CFrame.identity,
 			Last = from,
+			Faded = 0,
 		})
 	end
 
@@ -134,7 +140,7 @@ function Rain.New(kind: "Gem" | "Coin"): Types.TEffect
 		local each = drops[index]
 		lootPieces.Light(each.Part, false)
 		each.Part.Transparency = 1
-		table.insert(retired, { Part = each.Part, ReturnAt = now + lootPieces.RETIRE_SECONDS })
+		table.insert(retired, { Part = each.Part, Faded = each.Faded, ReturnAt = now + lootPieces.RETIRE_SECONDS })
 		drops[index] = drops[#drops]
 		drops[#drops] = nil
 	end
@@ -145,6 +151,7 @@ function Rain.New(kind: "Gem" | "Coin"): Types.TEffect
 			if now < each.ReturnAt then continue end
 			each.Part.Parent = nil
 			each.Part.Transparency = 0
+			if each.Faded > 0 then nearView.Write(each.Part, 0) end
 			table.insert(pool, each.Part)
 			retired[index] = retired[#retired]
 			retired[#retired] = nil
@@ -172,6 +179,7 @@ function Rain.New(kind: "Gem" | "Coin"): Types.TEffect
 		if #retired > 0 then returnRetired(now) end
 
 		local chest = if body then body.Position + lootPieces.CHEST_UP else nil
+		local eye = nearView.Eye()
 		local isTaken = false
 		local moved = 0
 		table.clear(moveParts)
@@ -203,6 +211,10 @@ function Rain.New(kind: "Gem" | "Coin"): Types.TEffect
 				end
 				isPulled = pulled > 0 and chest ~= nil
 				at = if isPulled then spot:Lerp(chest :: Vector3, pulled * pulled * pulled) else spot
+			end
+			local away = (at - eye).Magnitude
+			if away < fadeReach or each.Faded > 0 then
+				each.Faded = nearView.Fade(each.Part, each.Faded, away, fadeReach)
 			end
 			moved += 1
 			moveParts[moved] = each.Part

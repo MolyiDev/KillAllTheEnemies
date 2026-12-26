@@ -222,12 +222,13 @@ local crowdBus: SoundGroup? = buses[ESoundGroups.Crowd]
 
 -- ============================== Waking ==============================
 -- Fills in `instance`'s SoundId when it is one of the tree's Sounds not woken yet: it starts fetching its audio then.
--- Anything else is left be, so a caller may hand it every descendant of a folder.
-local function wake(instance: Instance)
+-- Anything else is left be, so a caller may hand it every descendant of a folder. Returns whether it was woken now.
+local function wake(instance: Instance): boolean
 	local id = dormantIds[instance]
-	if not id then return end
+	if not id then return false end
 	dormantIds[instance] = nil
 	(instance :: Sound).SoundId = id
+	return true
 end
 
 -- For a fetch ahead of any play (warmAssets, the loading screen).

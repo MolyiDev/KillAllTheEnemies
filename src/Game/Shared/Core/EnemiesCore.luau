@@ -199,4 +199,23 @@ function EnemiesCore.GetClips(enemyData: TData.TEnemy): TClips
 	return result
 end
 
+-- The clips the server times `enemyData`'s blows by, and those it stands, walks and comes up on; a boss's and a creature's
+-- whole set: what has to be here before the body is.
+function EnemiesCore.GetTimedClips(enemyData: TData.TEnemy): { Animation }
+	local set = EnemiesCore.GetClips(enemyData)
+	local timed: { Animation } = {}
+	for _, clip in set.Attacks do
+		table.insert(timed, clip)
+	end
+	if set.Idle then table.insert(timed, set.Idle) end
+	if set.Walk then table.insert(timed, set.Walk) end
+	if set.Named.Spawn then table.insert(timed, set.Named.Spawn) end
+	if not enemyData.Boss and not enemyData.IsCreature then return timed end
+
+	for _, clip in set.Named do
+		table.insert(timed, clip)
+	end
+	return timed
+end
+
 return EnemiesCore

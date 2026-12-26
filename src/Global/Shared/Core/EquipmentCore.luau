@@ -136,6 +136,8 @@ end
 EquipmentCore.LOOK_IDS = 128
 -- Every look in the order the locker deals them: by rarity, then by place, the pieces' before the cosmetics'.
 EquipmentCore.Looks = {} :: { TLook }
+-- Looks, then the cosmetics kept from players: what a save may hold, for whoever reads an owner's looks.
+EquipmentCore.HeldLooks = {} :: { TLook }
 EquipmentCore.LooksByPlace = {} :: { [string]: { TLook } }
 EquipmentCore.LookById = {} :: { [number]: TLook }
 EquipmentCore.LookByName = {} :: { [string]: TLook }
@@ -165,6 +167,7 @@ for _, item in DataCore.Equipment.Every do
 	EquipmentCore.LookOfPiece[item.Id] = look
 	if item.Enabled then table.insert(EquipmentCore.Looks, look) end
 end
+local keptLooks: { TLook } = {}
 for _, cosmetic in DataCore.Cosmetics.Every do
 	assert(cosmetic.Id < EquipmentCore.LOOK_IDS, `EquipmentCore: cosmetic Id {cosmetic.Id} past LOOK_IDS`)
 	assert(not EquipmentCore.ByName[cosmetic.Name], `EquipmentCore: cosmetic {cosmetic.Name} has a piece's Name`)
@@ -188,7 +191,10 @@ for _, cosmetic in DataCore.Cosmetics.Every do
 	})
 	EquipmentCore.LookById[look.Id] = look
 	EquipmentCore.LookByName[look.Name] = look
-	if not cosmetic.Enabled then continue end
+	if not cosmetic.Enabled then
+		table.insert(keptLooks, look)
+		continue
+	end
 	table.insert(EquipmentCore.Looks, look)
 	local class = cosmetic.Class
 	if class then
@@ -201,6 +207,8 @@ table.sort(EquipmentCore.Looks, function(a: TLook, b: TLook): boolean
 	if a.Place ~= b.Place then return placeIndex(a.Place) < placeIndex(b.Place) end
 	return a.Id < b.Id
 end)
+table.move(EquipmentCore.Looks, 1, #EquipmentCore.Looks, 1, EquipmentCore.HeldLooks)
+table.move(keptLooks, 1, #keptLooks, #EquipmentCore.HeldLooks + 1, EquipmentCore.HeldLooks)
 for _, place in EquipmentCore.PLACES do
 	EquipmentCore.LooksByPlace[place] = {}
 end
@@ -297,6 +305,7 @@ table.freeze(EquipmentCore.ByName)
 table.freeze(EquipmentCore.BySlot)
 table.freeze(EquipmentCore.Starters)
 table.freeze(EquipmentCore.Looks)
+table.freeze(EquipmentCore.HeldLooks)
 table.freeze(EquipmentCore.LooksByPlace)
 table.freeze(EquipmentCore.LookById)
 table.freeze(EquipmentCore.LookByName)

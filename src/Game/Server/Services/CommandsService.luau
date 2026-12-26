@@ -1251,10 +1251,7 @@ local function registerRestart()
 			)
 		end,
 		callback = function(mission: string?)
-			if mission then
-				MissionsService.Choose(MISSION_WORDS[mission], true)
-				StoryScenesService.IsAlwaysOpening = MISSION_WORDS[mission] ~= nil
-			end
+			if mission then MissionsService.Choose(MISSION_WORDS[mission], true) end
 			MatchService.Restart()
 			commandContext.Log("normal", "Run restarted.")
 		end,

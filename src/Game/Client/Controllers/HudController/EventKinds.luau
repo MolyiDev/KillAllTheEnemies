@@ -41,6 +41,22 @@ local EventKinds: { [string]: TKind } = table.freeze({
 		Accent = Color3.fromRGB(226, 110, 255),
 		Words = Translate.Mark("BREAK THE CRYSTALS"),
 	}),
+	-- What it asks, said as each of its stages comes on (MissionPanel.GoalKind).
+	GoalCrystals = table.freeze({
+		Icon = EIcons.MeteorCrystal,
+		Accent = Color3.fromRGB(226, 110, 255),
+		Words = Translate.Mark("SHOOT THE CRYSTALS"),
+	}),
+	GoalDrill = table.freeze({
+		Icon = EIcons.MegaDrill,
+		Accent = Palette.Gold,
+		Words = Translate.Mark("STAY IN THE DRILL'S RING"),
+	}),
+	GoalBravo = table.freeze({
+		Icon = EIcons.BravoHead,
+		Accent = Color3.fromRGB(89, 191, 255),
+		Words = Translate.Mark("KILL THE BLUE ONES"),
+	}),
 	MissionDone = table.freeze({
 		Icon = EIcons.MeteorCrystal,
 		Accent = Palette.Green,

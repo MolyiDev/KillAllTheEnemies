@@ -79,7 +79,9 @@ def main():
     for path in pathlib.Path(ROOT, "src").rglob("*.luau"):
         if path.name == "Icons.luau" or path.parent.name == "paintMaps":  # images: open to every experience of ours
             continue
-        found = r"\b\d{12,16}\b" if path.name == "soundIds.luau" else r"rbxassetid://(\d{8,})"
+        # These name their clips by their numbers alone: GOOBER's, and the abilities' bodies'.
+        is_bare = path.name in ("soundIds.luau", "Clips.luau", "BogCore.luau", "GargoyleCore.luau", "LichCore.luau")
+        found = r"\b\d{12,16}\b" if is_bare else r"rbxassetid://(\d{8,})"
         ids |= set(re.findall(found, path.read_text()))
     ids = sorted(ids)
     print(f"{len(ids)} animations and sounds")

@@ -63,6 +63,9 @@ local Tune = table.freeze({
 	-- A light crossing the words (Shine): a band of the colour this far to white, over the middle BAND of the face.
 	SHINE_PALE = 0.2,
 	BAND = 0.08,
+	-- An Amount's picture and the gap beside it, as shares of its letters.
+	LEAD = 1.2,
+	LEAD_GAP = 0.2,
 })
 
 -- The baked under-layer's cell (Assets/ui/rendered/build.py's LETTER_SCALE and LETTER_LIFT: change them together), and
@@ -108,6 +111,9 @@ local OWN_KEYS = table.freeze({
 	IsLetter = true,
 	Weight = true,
 	Tint = true,
+	Lead = true,
+	HasLead = true,
+	Before = true,
 })
 
 export type TWords = {
@@ -657,6 +663,73 @@ function Lettered.Picture(props: TPicture): Frame
 		Size = box,
 		ZIndex = zIndex,
 		pieces,
+		restOf(props),
+	})
+end
+
+-- An amount of a currency: its picture, then the number, never the currency's word ("+73 GEMS"). `Lead` is the picture
+-- (an EIcons name, or a flat mark: Robux) and `Before` the words ahead of it, translated here (FRIEND BOOST); `HasLead`,
+-- a source, says whether those two show now (nil: always). Text (in the player's language already), Size, Color,
+-- MaxWidth (the number's alone) and TextTransparency are Words', every other key the row's.
+function Lettered.Amount(props: TWords): Frame
+	local size = props.Size
+	local zIndex = props.ZIndex or 1
+	local hasLead = props.HasLead
+
+	return create("Frame")({
+		Name = "Amount",
+		BackgroundTransparency = 1,
+		-- As tall as Words, the picture standing out of it, so it takes a line's place and moves nothing round it.
+		Size = UDim2.fromOffset(0, size + Lettered.DeepOf(size)),
+		AutomaticSize = Enum.AutomaticSize.X,
+		ZIndex = zIndex,
+		create("UIListLayout")({
+			FillDirection = Enum.FillDirection.Horizontal,
+			VerticalAlignment = Enum.VerticalAlignment.Center,
+			Padding = UDim.new(0, math.round(size * Tune.LEAD_GAP)),
+			SortOrder = Enum.SortOrder.LayoutOrder,
+		}),
+		if props.Before
+			then {
+				Lettered.Words({
+					Text = props.Before,
+					Size = size,
+					Color = props.Color,
+					TextTransparency = props.TextTransparency,
+					Visible = hasLead,
+					ZIndex = zIndex,
+				}),
+				-- One more gap: the picture stands nearer its number than the words before it.
+				create("Frame")({
+					Name = "Gap",
+					LayoutOrder = 1,
+					Size = UDim2.fromOffset(0, 1),
+					BackgroundTransparency = 1,
+					Visible = hasLead,
+				}),
+			}
+			else nil,
+		Lettered.Picture({
+			LayoutOrder = 2,
+			Picture = props.Lead,
+			Longest = math.round(size * Tune.LEAD),
+			LetterSize = size,
+			Weight = Lettered.GLYPH_WEIGHT,
+			Color = props.Color,
+			ImageTransparency = props.TextTransparency,
+			Visible = hasLead,
+			ZIndex = zIndex,
+		}),
+		Lettered.Words({
+			LayoutOrder = 3,
+			Text = props.Text,
+			IsVerbatim = true,
+			Size = size,
+			MaxWidth = props.MaxWidth,
+			Color = props.Color,
+			TextTransparency = props.TextTransparency,
+			ZIndex = zIndex,
+		}),
 		restOf(props),
 	})
 end
